@@ -1,6 +1,6 @@
-// The end of a block of RIFE or of DistilDRBA (docs/engines.md, "Second convolutions and heads"): its last
-// layer, a transposed 4 × 4 of stride 2, and what the blocks after it need of its outputs, in one launch. The
-// outputs themselves are never written. C++20: read by nvcc too.
+// The end of a block of RIFE, of DistilDRBA or of GMFSS's IFNet (docs/engines.md, "Second convolutions and
+// heads"): its last layer, a transposed 4 × 4 of stride 2, and what the blocks after it need of its outputs,
+// in one launch. The outputs themselves are never written. C++20: read by nvcc too.
 #pragma once
 
 #include <cstdint>
@@ -26,13 +26,13 @@ class Head {
   enum class Gives : std::uint8_t {
     kTables,  // its flow, its mask and its features (tables.h)
     kAdded,   // the same, its flow added to that of the block before, of the same reduction
-    kFlow,    // its flow and its mask: the last block of DistilDRBA
+    kFlow,    // its flow and its mask: the last block of DistilDRBA, all those of the IFNet
     kMotion,  // the last block of RIFE: the flow of all of them, and the mask
   };
   virtual ~Head() = default;
-  // layer: from 64, 96, 128 or 192 channels to 52, or from 32 for the last block. height × width: those of
-  // its input, the output of the chain. The weights go through stream. Null on a CUDA error, or
-  // cudaErrorInvalidValue if no kernel does it.
+  // layer: from 64, 96, 128 or 192 channels to 52, or from 32 for the last block; with kFlow, to 20 or more,
+  // of which the first 20 are made. height × width: those of its input, the output of the chain. The weights
+  // go through stream. Null on a CUDA error, or cudaErrorInvalidValue if no kernel does it.
   static std::unique_ptr<Head> create(const RifeNativeConv& layer, Gives gives, int height, int width,
                                       cudaStream_t stream, cudaError_t& error);
   // dead: what nobody reads any more; tables: those of the network, where the head writes in the one of its

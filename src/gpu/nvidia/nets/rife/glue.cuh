@@ -31,9 +31,13 @@ using resident::as_word;
 
 inline constexpr int kGroups = 4, kMultipliers = 2;  // of a block; per group
 inline constexpr int kThreads = kGroups * (1 + kMultipliers) * 32;
-inline constexpr int kChannels = 32;             // stored per point of the input
-inline constexpr int kPitch = 15;                // finished outputs across a strip, of the sixteen of an mma
-inline constexpr int kRow = 32 * kChannels * 2;  // bytes: a row of the input of a strip
+inline constexpr int kPitch = 15;  // finished outputs across a strip, of the sixteen of an mma
+
+// What a network gives its blocks.
+enum class Net : std::uint8_t {
+  kRife,   // the images, their encodings, the flow; the mask and the features of the block before
+  kPlain,  // GMFSS's: the images, the flow, the mask, which adds up from a block to the next as the flow does
+};
 
 // D: the reduction of the block; Last: that of the block before, D itself for the second block of 8 8 4 2 1,
 // twice D otherwise, 0 for the first block, which has no flow.
@@ -42,9 +46,16 @@ inline constexpr int kRow = 32 * kChannels * 2;  // bytes: a row of the input of
 // samples its column, a set per row. At half size too, the four samples of a row in four sets: the flows are
 // then linear down the lane. At a quarter and an eighth, the points are far apart in the images: the lanes of
 // a quad take the four samples of the same point, which the caches serve twice as fast.
-template <int D, int Last, int Cout>
+template <int D, int Last, int Cout, Net Of = Net::kRife>
 struct Shape {
+  static constexpr bool kPlain = Of == Net::kPlain;
+  static constexpr int kChannels = kPlain ? 16 : 32;  // stored per point of the input
+  static constexpr int kSixteens = kChannels / 16;
+  static constexpr int kRow = 32 * kChannels * 2;          // bytes: a row of the input of a strip
+  static constexpr int kSampled = kPlain ? 1 : kTextures;  // textures of an image
+  static constexpr int kOf = kPlain ? 5 : 4;               // values of a texel of the flows: with the mask
   static constexpr bool kFirst = Last == 0, kSame = Last == D;
+  static constexpr bool kFeatures = !kFirst && !kPlain;
   static constexpr int kReduce = D, kLast = Last;
   static constexpr int kFlows = kFirst ? 0 : Last == 8 ? 1 : Last == 4 ? 2 : 3;
   static constexpr int kTables = kFirst ? 1 : kFlows;  // of flows: what the arrays hold, never none
@@ -57,9 +68,9 @@ struct Shape {
   static constexpr int kTurn = D == 1 || kSame || kFirst ? 1 : 2;  // batches per turn of the sampler's loop
   static constexpr int kAcross = kSame ? 3 : 2;  // rows and columns of features around a point
   static constexpr int kTiles = Cout / 8;
-  static constexpr bool kHeld = Cout == 16;            // the weights stay in registers
-  static constexpr int kProducts = 9 * 2 * kTiles;     // per 16 outputs
-  static constexpr int kWeights = kProducts * 32 * 8;  // bytes
+  static constexpr int kProducts = 9 * kSixteens * kTiles;  // per 16 outputs
+  static constexpr bool kHeld = kProducts == 36;            // the weights stay in registers
+  static constexpr int kWeights = kProducts * 32 * 8;       // bytes
   // Rows of a group in shared memory: an RTX 20 gives 64 KB to a block.
   static constexpr int kRing = D == 1 ? 6 : Cout > 48 ? 3 : 4;
   static constexpr int kCounts = kGroups * kRing * kRow, kHeldAt = kCounts + kGroups * 16;
@@ -79,9 +90,10 @@ struct Shape {
 struct Params {
   cudaTextureObject_t image[2][kTextures]{};  // of A, of B
   Tables tables;
-  const __half* time = nullptr;  // the instant
-  char* out = nullptr;           // halves
-  int pixel = 0;                 // bytes from a pixel of the output to the next
+  const void* masks[kFlowTables]{};  // kPlain: of each table of flows
+  const __half* time = nullptr;      // the instant
+  char* out = nullptr;               // halves
+  int pixel = 0;                     // bytes from a pixel of the output to the next
   int oh = 0, ow = 0;
   const uint4* w = nullptr;  // packed (nets/rife/glue.cu), a slice of Cout outputs after the other
   const float* bias = nullptr;
@@ -115,13 +127,14 @@ class Progress {
   int seen_ = 0;
 };
 
-// The seven values of an image at a position, as the texture units return them: halves by two; floats on a
-// Blackwell card, which has no fetch in halves, to pack once they are there.
+// The values of an image at a position, three or seven, as the texture units return them: halves by two;
+// floats on a Blackwell card, which has no fetch in halves, to pack once they are there.
+template <int Textures>
 struct Fetched {
 #if __CUDA_ARCH__ >= 1200
-  float v[7];
+  float v[2 * Textures + 1];
 #else
-  std::uint32_t v[4];
+  std::uint32_t v[Textures + 1];
 #endif
 };
 #if __CUDA_ARCH__ < 1200
@@ -134,27 +147,35 @@ __device__ __forceinline__ uint2 sample(cudaTextureObject_t t, float x, float y)
   return v;
 }
 #endif
-__device__ __forceinline__ void fetch(Fetched& f, const cudaTextureObject_t (&image)[kTextures], float x,
-                                      float y) {
+template <int Textures>
+__device__ __forceinline__ void fetch(Fetched<Textures>& f, const cudaTextureObject_t (&image)[kTextures],
+                                      float x, float y) {
 #if __CUDA_ARCH__ >= 1200
-  const float4 colours = tex2D<float4>(image[0], x, y), first = tex2D<float4>(image[1], x, y),
-               last = tex2D<float4>(image[2], x, y);
-  f = {colours.x, colours.y, colours.z, first.x, first.y, last.x, last.y};
+  const float4 colours = tex2D<float4>(image[0], x, y);
+  f.v[0] = colours.x, f.v[1] = colours.y, f.v[2] = colours.z;
+#pragma unroll
+  for (int k = 1; k < Textures; ++k) {
+    const float4 two = tex2D<float4>(image[k], x, y);
+    f.v[2 * k + 1] = two.x, f.v[2 * k + 2] = two.y;
+  }
 #else
   const uint2 colours = sample(image[0], x, y);
-  f = {colours.x, colours.y, sample(image[1], x, y).x, sample(image[2], x, y).x};
+  f.v[0] = colours.x, f.v[1] = colours.y;
+#pragma unroll
+  for (int k = 1; k < Textures; ++k) f.v[k + 1] = sample(image[k], x, y).x;
 #endif
 }
-// The same by two halves: r g, b and nothing, e0 e1, e2 e3.
-__device__ __forceinline__ void halves(const Fetched& f, std::uint32_t (&to)[4]) {
+// The same by two halves: r g, b and nothing, then each pair of the encoding.
+template <int Textures>
+__device__ __forceinline__ void halves(const Fetched<Textures>& f, std::uint32_t (&to)[Textures + 1]) {
 #if __CUDA_ARCH__ >= 1200
   to[0] = ptx::half2_bits(f.v[0], f.v[1]);
   to[1] = ptx::half2_bits(f.v[2], 0.F);
-  to[2] = ptx::half2_bits(f.v[3], f.v[4]);
-  to[3] = ptx::half2_bits(f.v[5], f.v[6]);
+#pragma unroll
+  for (int k = 1; k < Textures; ++k) to[k + 1] = ptx::half2_bits(f.v[2 * k + 1], f.v[2 * k + 2]);
 #else
 #pragma unroll
-  for (int i = 0; i < 4; ++i) to[i] = f.v[i];
+  for (int i = 0; i <= Textures; ++i) to[i] = f.v[i];
 #endif
 }
 
@@ -212,13 +233,6 @@ struct Sampler {
   __device__ __forceinline__ int own() const { return S::kQuads ? (lane >> 2) + 8 * (lane & 3) : lane; }
   __device__ __forceinline__ int column(int set) const { return S::kQuads ? (lane >> 2) + 8 * set : lane; }
 
-  __device__ __forceinline__ static void floats(uint2 v, float (&to)[4]) {
-    const float2 a = __half22float2(as_half2(v.x)), b = __half22float2(as_half2(v.y));
-    to[0] = a.x;
-    to[1] = a.y;
-    to[2] = b.x;
-    to[3] = b.y;
-  }
   // The texel (y, x) of a table, clamped down, x being in it.
   __device__ __forceinline__ static unsigned texel(const FlowTable& f, int y, int x) {
     return static_cast<unsigned>(min(max(y, 0), f.height - 1)) * static_cast<unsigned>(f.width) +
@@ -226,8 +240,29 @@ struct Sampler {
   }
   __device__ __forceinline__ static int inside(int x, int width) { return min(max(x, 0), width - 1); }
 
-  // What a point keeps: r g, b and nothing, e0 e1, e2 e3 of both images, then the flows.
-  static constexpr int kWords = 10;
+  // A texel of the tables of flows, with the mask where it goes with them; the values it holds.
+  struct Texel {
+    uint2 flow;
+    std::uint32_t mask;
+  };
+  using Values = float[S::kOf];
+  __device__ __forceinline__ Texel texel_at(int j, unsigned at) const {
+    Texel t{__ldg(static_cast<const uint2*>(p.tables.flow[j].data) + at), 0U};
+    if constexpr (S::kPlain) t.mask = __ldg(static_cast<const unsigned short*>(p.masks[j]) + at);
+    return t;
+  }
+  __device__ __forceinline__ static void floats(const Texel& t, Values& to) {
+    const float2 a = __half22float2(as_half2(t.flow.x)), b = __half22float2(as_half2(t.flow.y));
+    to[0] = a.x;
+    to[1] = a.y;
+    to[2] = b.x;
+    to[3] = b.y;
+    if constexpr (S::kPlain) to[4] = __half2float(__ushort_as_half(static_cast<unsigned short>(t.mask)));
+  }
+
+  // What a point keeps: of both images, r g, b and nothing, e0 e1, e2 e3; then the flows, and the mask.
+  static constexpr int kColours = 2 * (S::kSampled + 1), kMoved = S::kPlain ? 3 : 2;
+  static constexpr int kWords = kColours + kMoved;
   struct Words {
     std::uint32_t w[kWords];
   };
@@ -239,17 +274,18 @@ struct Sampler {
       S::kQuads ? 4 : S::kRows;  // flows of a batch that go to the input: per set, or per row
   struct Batch {
     float x[4][2], y[4][2];  // of the sets, in both images, at full size
-    std::uint32_t flow[kKept][2];
+    std::uint32_t flow[kKept][kMoved];
   };
   struct Flight {
-    Fetched v[4][2];
-    std::uint32_t flow[kKept][2];
+    Fetched<S::kSampled> v[4][2];
+    std::uint32_t flow[kKept][kMoved];
   };
-  __device__ __forceinline__ static void pack(const float (&flow)[4], std::uint32_t (&to)[2]) {
+  __device__ __forceinline__ static void pack(const Values& flow, std::uint32_t (&to)[kMoved]) {
     to[0] = as_word(__floats2half2_rn(flow[0], flow[1]));
     to[1] = as_word(__floats2half2_rn(flow[2], flow[3]));
+    if constexpr (S::kPlain) to[2] = as_word(__floats2half2_rn(flow[4], 0.F));
   }
-  __device__ __forceinline__ static void point(Batch& b, int set, const float (&flow)[4], int x, int y) {
+  __device__ __forceinline__ static void point(Batch& b, int set, const Values& flow, int x, int y) {
 #pragma unroll
     for (int i = 0; i < 2; ++i) {
       b.x[set][i] = static_cast<float>(x) + .5F + flow[2 * i];
@@ -262,10 +298,9 @@ struct Sampler {
 #pragma unroll
       for (int i = 0; i < 2; ++i) fetch(f.v[s][i], p.image[i], b.x[s][i], b.y[s][i]);
 #pragma unroll
-    for (int k = 0; k < kKept; ++k) {
-      f.flow[k][0] = b.flow[k][0];
-      f.flow[k][1] = b.flow[k][1];
-    }
+    for (int k = 0; k < kKept; ++k)
+#pragma unroll
+      for (int i = 0; i < kMoved; ++i) f.flow[k][i] = b.flow[k][i];
   }
   // The batch waits for the sums, through a parameter that is always zero.
   __device__ __forceinline__ void hold(Batch& b, const Words& sum) const {
@@ -273,7 +308,7 @@ struct Sampler {
     for (int s = 0; s < 4; ++s)
 #pragma unroll
       for (int i = 0; i < 2; ++i)
-        b.x[s][i] = __uint_as_float(__float_as_uint(b.x[s][i]) ^ (sum.w[2 * s + i] & p.zero));
+        b.x[s][i] = __uint_as_float(__float_as_uint(b.x[s][i]) ^ (sum.w[(2 * s + i) % kColours] & p.zero));
   }
   // A loop that never runs (at: any number the compiler knows nothing of): what is written before stays
   // before.
@@ -289,14 +324,14 @@ struct Sampler {
   // before the first of the four rows at scale 8 (one time in two), before the third at scale 4, before the
   // second and the fourth at scale 2.
   struct Lines {
-    float v[S::kTables][2][S::kSide][4];
+    Values v[S::kTables][2][S::kSide];
   };
   struct Across {
     int at[2];  // columns of texels
     float far;  // where the first sample is between them
   };
   struct Rows {
-    uint2 v[2];
+    Texel v[2];
   };
   struct Asked {
     Rows coarse, middle, fine[2];
@@ -309,19 +344,18 @@ struct Sampler {
   __device__ __forceinline__ Rows read(int j, const Across& a, int y) const {
     Rows r;
 #pragma unroll
-    for (int i = 0; i < 2; ++i)
-      r.v[i] = __ldg(static_cast<const uint2*>(p.tables.flow[j].data) + texel(p.tables.flow[j], y, a.at[i]));
+    for (int i = 0; i < 2; ++i) r.v[i] = texel_at(j, texel(p.tables.flow[j], y, a.at[i]));
     return r;
   }
   __device__ __forceinline__ void resample(int j, const Across& a, const Rows& t,
-                                           float (&to)[S::kSide][4]) const {
-    float v[2][4];
+                                           Values (&to)[S::kSide]) const {
+    Values v[2];
     floats(t.v[0], v[0]);
     floats(t.v[1], v[1]);
 #pragma unroll
     for (int e = 0; e < S::kSide; ++e)
 #pragma unroll
-      for (int c = 0; c < 4; ++c)
+      for (int c = 0; c < S::kOf; ++c)
         to[e][c] =
             fmaf(v[1][c] - v[0][c], a.far + static_cast<float>(e) / static_cast<float>(S::scale(j)), v[0][c]);
   }
@@ -329,7 +363,7 @@ struct Sampler {
 #pragma unroll
     for (int e = 0; e < S::kSide; ++e)
 #pragma unroll
-      for (int c = 0; c < 4; ++c) l.v[j][0][e][c] = l.v[j][1][e][c];
+      for (int c = 0; c < S::kOf; ++c) l.v[j][0][e][c] = l.v[j][1][e][c];
     resample(j, a, t, l.v[j][1]);
   }
   // The turns before the row i of the four numbered k.
@@ -355,19 +389,21 @@ struct Sampler {
       resample(j, a[j], r[1], l.v[j][1]);
     }
   }
-  // The flow at the row i of the four and at the column e of the lane, in pixels.
-  __device__ __forceinline__ void flow_at(const Lines& l, float coarse, int i, int e, float (&to)[4]) const {
+  // The flow at the row i of the four and at the column e of the lane, in pixels. The mask is not a length:
+  // it does not grow with the scale of its table.
+  __device__ __forceinline__ void flow_at(const Lines& l, float coarse, int i, int e, Values& to) const {
     const float far[3] = {coarse + static_cast<float>(i),
                           i < 2 ? 2.5F + static_cast<float>(i) : static_cast<float>(i) - 1.5F,
                           (i & 1) == 0 ? 1.5F : .5F};
 #pragma unroll
-    for (int c = 0; c < 4; ++c) {
+    for (int c = 0; c < S::kOf; ++c) {
       float v = 0.F;
 #pragma unroll
       for (int j = 0; j < S::kFlows; ++j) {
-        const float near = static_cast<float>(S::scale(j)) - far[j];
+        const float unit = c < 4 ? 1.F : 1.F / static_cast<float>(S::scale(j));
+        const float near = (static_cast<float>(S::scale(j)) - far[j]) * unit;
         v = j == 0 ? l.v[j][0][e][c] * near : fmaf(l.v[j][0][e][c], near, v);
-        v = fmaf(l.v[j][1][e][c], far[j], v);
+        v = fmaf(l.v[j][1][e][c], far[j] * unit, v);
       }
       to[c] = v;
     }
@@ -376,21 +412,21 @@ struct Sampler {
   __device__ __forceinline__ void aim(Batch& b, Lines& l, const Across (&a)[S::kFlows], const Asked& t, int k,
                                       int from, int x) const {
     const float coarse = (k & 1) != 0 ? .5F : 4.5F;
-    float sum[4] = {};
+    Values sum = {};
 #pragma unroll
     for (int n = 0; n < 4 / S::kSide; ++n) {
       const int i = from + n;
       turns(l, a, t, k, i);
 #pragma unroll
       for (int e = 0; e < S::kSide; ++e) {
-        float flow[4];
+        Values flow;
         flow_at(l, coarse, i, e, flow);
         point(b, n * S::kSide + e, flow, S::full(x, e), 4 * k + i);
         if constexpr (S::kSide == 1)
           pack(flow, b.flow[n]);
         else
 #pragma unroll
-          for (int c = 0; c < 4; ++c) sum[c] = n + e == 0 ? flow[c] : sum[c] + flow[c];
+          for (int c = 0; c < S::kOf; ++c) sum[c] = n + e == 0 ? flow[c] : sum[c] + flow[c];
       }
     }
     if constexpr (S::kSide == 2) pack(sum, b.flow[0]);
@@ -399,7 +435,7 @@ struct Sampler {
   // --- Flow, a sample per lane ---
   // One flow, of scale 8: the four texels around each of the four samples.
   struct Corners {
-    uint2 v[4][4];
+    Texel v[4][4];
   };
   __device__ __forceinline__ static int eighths(int at, int e) {
     return 2 * S::full(at, e) - 7;
@@ -414,16 +450,16 @@ struct Sampler {
 #pragma unroll
       for (int i = 0; i < 4; ++i)
         t.v[s][i] =
-            __ldg(static_cast<const uint2*>(p.tables.flow[0].data) +
-                  (rows[i >> 1] + static_cast<unsigned>(inside(c + (i & 1), p.tables.flow[0].width))));
+            texel_at(0, rows[i >> 1] + static_cast<unsigned>(inside(c + (i & 1), p.tables.flow[0].width)));
     }
   }
   __device__ __forceinline__ void aim(Batch& b, const Corners& t, int left, int y) const {
     if constexpr (S::kFirst) {
-      const float still[4] = {};
+      const Values still = {};
 #pragma unroll
       for (int s = 0; s < 4; ++s) {
-        b.flow[s][0] = b.flow[s][1] = 0U;
+#pragma unroll
+        for (int i = 0; i < kMoved; ++i) b.flow[s][i] = 0U;
         point(b, s, still, S::full(left + column(s), lane & 1), S::full(y, lane >> 1 & 1));
       }
       return;
@@ -436,15 +472,18 @@ struct Sampler {
       const float a = static_cast<float>(eighths(x, lane & 1) & 15);
       const float w[4] = {(16.F - a) * (16.F - d) / 32.F, a * (16.F - d) / 32.F, (16.F - a) * d / 32.F,
                           a * d / 32.F};
-      float flow[4], v[4][4];
+      Values flow, v[4];
 #pragma unroll
-      for (int i = 0; i < 4; ++i)
-        floats(make_uint2(t.v[s][i].x ^ (before & p.zero), t.v[s][i].y ^ (before & p.zero)), v[i]);
+      for (int i = 0; i < 4; ++i) {
+        const Texel& of = t.v[s][i];
+        floats({{of.flow.x ^ (before & p.zero), of.flow.y ^ (before & p.zero)}, of.mask}, v[i]);
+      }
 #pragma unroll
-      for (int c = 0; c < 4; ++c) {
-        flow[c] = v[0][c] * w[0];
+      for (int c = 0; c < S::kOf; ++c) {
+        const float unit = c < 4 ? 1.F : 1.F / 8.F;  // as in flow_at
+        flow[c] = v[0][c] * (w[0] * unit);
 #pragma unroll
-        for (int i = 1; i < 4; ++i) flow[c] = fmaf(v[i][c], w[i], flow[c]);
+        for (int i = 1; i < 4; ++i) flow[c] = fmaf(v[i][c], w[i] * unit, flow[c]);
       }
       pack(flow, b.flow[s]);
       point(b, s, flow, S::full(x, lane & 1), S::full(y, lane >> 1 & 1));
@@ -458,40 +497,51 @@ struct Sampler {
     Words r;
 #pragma unroll
     for (int i = 0; i < 2; ++i) {
-      std::uint32_t w[4];
+      std::uint32_t w[kColours / 2];
       halves(f.v[set][i], w);
 #pragma unroll
-      for (int k = 0; k < 4; ++k) r.w[4 * i + k] = w[k];
+      for (int k = 0; k < kColours / 2; ++k) r.w[kColours / 2 * i + k] = w[k];
     }
-    r.w[8] = f.flow[kKept == 4 ? set : 0][0];
-    r.w[9] = f.flow[kKept == 4 ? set : 0][1];
-    return r;
-  }
-  // a and b: two points of the quad. The lanes without the bit take the sum of a with their neighbour, the
-  // others that of b.
-  __device__ __forceinline__ Words both(const Words& a, const Words& b, int bit) const {
-    const bool second = (lane & bit) != 0;
-    Words r;
 #pragma unroll
-    for (int i = 0; i < kWords; ++i) {
-      const std::uint32_t mine = second ? b.w[i] : a.w[i], theirs = second ? a.w[i] : b.w[i];
-      r.w[i] = as_word(__hadd2(as_half2(mine), as_half2(__shfl_sync(0xffffffffU, theirs, lane ^ bit))));
-    }
+    for (int i = 0; i < kMoved; ++i) r.w[kColours + i] = f.flow[kKept == 4 ? set : 0][i];
     return r;
   }
+  // The four samples of a point, two values each: added in floats and rounded once. In halves, each sum loses
+  // as much as the images do by being halves, and where the motion is ambiguous the network amplifies it.
+  __device__ __forceinline__ static std::uint32_t added(const std::uint32_t (&v)[4]) {
+    float2 sum = __half22float2(as_half2(v[0]));
+#pragma unroll
+    for (int i = 1; i < 4; ++i) {
+      const float2 one = __half22float2(as_half2(v[i]));
+      sum.x += one.x;
+      sum.y += one.y;
+    }
+    return as_word(__floats2half2_rn(sum.x, sum.y));
+  }
+  // Each lane of a quad has a sample of four points, and takes those of the point that has its number.
   __device__ __forceinline__ Words gather(const Flight& f) const {
+    const Words of[4] = {words(f, 0), words(f, 1), words(f, 2), words(f, 3)};
+    Words r = of[0];
     if constexpr (S::kQuads) {
-      const Words a = both(words(f, 0), words(f, 1), 1), b = both(words(f, 2), words(f, 3), 1);
-      return both(a, b, 2);
-    } else {
-      Words r = words(f, 0);
-      const Words other[3] = {words(f, 1), words(f, 2), words(f, 3)};
+      const bool odd = (lane & 1) != 0, low = (lane & 2) != 0;
 #pragma unroll
-      for (int i = 0; i < 8; ++i)
-        r.w[i] = as_word(__hadd2(__hadd2(as_half2(r.w[i]), as_half2(other[0].w[i])),
-                                 __hadd2(as_half2(other[1].w[i]), as_half2(other[2].w[i]))));
-      return r;
+      for (int i = 0; i < kWords; ++i) {
+        const std::uint32_t a[2] = {odd ? of[1].w[i] : of[0].w[i], odd ? of[0].w[i] : of[1].w[i]};
+        const std::uint32_t b[2] = {odd ? of[3].w[i] : of[2].w[i], odd ? of[2].w[i] : of[3].w[i]};
+        // The word n is of the point of the lane whose number differs by the bits n.
+        std::uint32_t v[4] = {low ? b[0] : a[0], low ? b[1] : a[1], low ? a[0] : b[0], low ? a[1] : b[1]};
+#pragma unroll
+        for (int n = 1; n < 4; ++n) v[n] = __shfl_sync(0xffffffffU, v[n], lane ^ n);
+        r.w[i] = added(v);
+      }
+    } else {
+#pragma unroll
+      for (int i = 0; i < kColours; ++i) {
+        const std::uint32_t v[4] = {of[0].w[i], of[1].w[i], of[2].w[i], of[3].w[i]};
+        r.w[i] = added(v);
+      }
     }
+    return r;
   }
 
   // --- Features of the block before ---
@@ -507,7 +557,7 @@ struct Sampler {
   // The texels in the order the interpolation wants: the nearest, then the other; or before, at, after.
   __device__ __forceinline__ Near read_features(int x, int y) const {
     Near n{};
-    if constexpr (!S::kFirst) {
+    if constexpr (S::kFeatures) {
       const FlowTable& f = p.tables.flow[S::kTables - 1];
 #pragma unroll
       for (int i = 0; i < S::kAcross; ++i) {
@@ -533,7 +583,7 @@ struct Sampler {
     return r;
   }
   __device__ __forceinline__ static Five across(const Near& n, std::uint32_t time) {
-    if constexpr (S::kFirst) {
+    if constexpr (!S::kFeatures) {
       return {as_half2(0U), as_half2(0U), as_half2(0U), as_half2(0U), as_half2(time)};
     } else {
       Five t[S::kAcross];
@@ -552,7 +602,9 @@ struct Sampler {
   __device__ __forceinline__ static constexpr int last_of(int y) {
     return S::kAcross == 3 ? y + 1 : (y + 1) >> 1;
   }
-  __device__ __forceinline__ static constexpr bool moves(int y) { return S::kAcross == 3 || (y & 1) != 0; }
+  __device__ __forceinline__ static constexpr bool moves(int y) {
+    return S::kFeatures && (S::kAcross == 3 || (y & 1) != 0);
+  }
 
   // --- Rows ---
   // The point of the lane goes to its place in the next row of the ring; zeros outside the input.
@@ -560,16 +612,20 @@ struct Sampler {
 #pragma unroll
     for (int m = 0; m < kMultipliers; ++m) taken[m].wait(row + 1 - S::kRing);
     const std::uint32_t at =
-        ring + static_cast<std::uint32_t>(row % S::kRing * kRow) + place(own() >> 1, own() & 1, 0, 0);
+        ring + static_cast<std::uint32_t>(row % S::kRing * S::kRow) + place(own() >> 1, own() & 1, 0, 0);
     ptx::sts128(at, make_uint4(s.w[0], s.w[1], s.w[2], s.w[3]));
-    ptx::sts128(at + 512, make_uint4(s.w[4], s.w[5], s.w[6], s.w[7]));
-    ptx::sts128(at + 1024,
-                make_uint4(as_word(five.v[0]), as_word(five.v[1]), as_word(five.v[2]), as_word(five.v[3])));
-    ptx::sts128(at + 1536, make_uint4(s.w[8], s.w[9], as_word(five.v[4]), 0U));
+    if constexpr (S::kPlain) {
+      ptx::sts128(at + 512, make_uint4(s.w[4], s.w[5], s.w[6] | as_word(five.v[4]), 0U));
+    } else {
+      ptx::sts128(at + 512, make_uint4(s.w[4], s.w[5], s.w[6], s.w[7]));
+      ptx::sts128(at + 1024,
+                  make_uint4(as_word(five.v[0]), as_word(five.v[1]), as_word(five.v[2]), as_word(five.v[3])));
+      ptx::sts128(at + 1536, make_uint4(s.w[8], s.w[9], as_word(five.v[4]), 0U));
+    }
     if ((left | y) < 0) {
       if (left + own() < 0 || y < 0)
 #pragma unroll
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < S::kChannels / 8; ++i)
           ptx::sts128(at + static_cast<std::uint32_t>(i * 512), make_uint4(0U, 0U, 0U, 0U));
       __syncwarp();
     }
@@ -638,7 +694,7 @@ struct Sampler {
     way.feature[S::kAcross - 1] = across(way.coming[coming_at(r)], time);
   }
   __device__ __forceinline__ static Five features_of(const Way& way, int odd) {
-    if constexpr (S::kFirst)
+    if constexpr (!S::kFeatures)
       return way.feature[0];
     else if constexpr (S::kAcross == 3)
       return mix(way.feature[0], way.feature[1], way.feature[2]);
@@ -710,7 +766,7 @@ struct Multiplier {
 
   // The weights of a product: the row and the column of the tap, the sixteen inputs, the n8 tile.
   __host__ __device__ static constexpr int product(int dy, int dx, int k, int n) {
-    return ((dy * 3 + dx) * 2 + k) * S::kTiles + n;
+    return ((dy * 3 + dx) * S::kSixteens + k) * S::kTiles + n;
   }
   using Held = uint2[S::kHeld ? S::kProducts : 1];
   __device__ __forceinline__ uint2 weight(const Held& w, int dy, int dx, int k, int n) const {
@@ -728,18 +784,18 @@ struct Multiplier {
     Sums own, after;
   };
   struct Parts {
-    std::uint32_t even[2][4], odd[2][4];
+    std::uint32_t even[S::kSixteens][4], odd[S::kSixteens][4];
   };
   // The next row of the ring, once it is there; its place is free again as soon as it is read.
   __device__ __forceinline__ void take(Parts& a, int& row) const {
     made.wait(row + 1);
-    const std::uint32_t from = ring + static_cast<std::uint32_t>(row % S::kRing * kRow);
+    const std::uint32_t from = ring + static_cast<std::uint32_t>(row % S::kRing * S::kRow);
     // The strip starts one column to the left of its first output: its odd columns are the even ones of the
     // input.
     const std::uint32_t even = from + place(lane & 15, 1, lane >> 4, 0),
                         odd = from + place(lane & 15, 0, lane >> 4, 0);
 #pragma unroll
-    for (int k = 0; k < 2; ++k) {
+    for (int k = 0; k < S::kSixteens; ++k) {
       ptx::ldmatrix4(a.odd[k], odd + static_cast<std::uint32_t>(k * 1024));
       ptx::ldmatrix4(a.even[k], even + static_cast<std::uint32_t>(k * 1024));
     }
@@ -751,9 +807,9 @@ struct Multiplier {
   // The products of a row of taps.
   template <int Dy>
   __device__ __forceinline__ void add(Out& o, const Parts& a, const Held& w) const {
-    const auto tap = [&](Sums& sum, const std::uint32_t (&in)[2][4], int dx) {
+    const auto tap = [&](Sums& sum, const std::uint32_t (&in)[S::kSixteens][4], int dx) {
 #pragma unroll
-      for (int k = 0; k < 2; ++k)
+      for (int k = 0; k < S::kSixteens; ++k)
 #pragma unroll
         for (int n = 0; n < S::kTiles; ++n) {
           const uint2 b = weight(w, Dy, dx, k, n);
@@ -819,16 +875,16 @@ struct Multiplier {
 // --- Entry ---
 
 // blockIdx.y: the slice of Cout outputs. Throws: with what p.dead holds to throw away.
-template <int D, int Last, int Cout, Acc A, bool Throws>
+template <int D, int Last, int Cout, Acc A, bool Throws, Net Of>
 __global__ void __launch_bounds__(kThreads, 1) glue(const Params p) {
-  using S = Shape<D, Last, Cout>;
+  using S = Shape<D, Last, Cout, Of>;
   const uint4* const weights = p.w + blockIdx.y * (S::kWeights / 16);
   extern __shared__ __align__(128) unsigned char raw[];
   if constexpr (Throws) discard(p.dead);
   const int tid = static_cast<int>(threadIdx.x), warp = tid >> 5, lane = tid & 31;
   const int group = warp % kGroups, rank = warp / kGroups - 1;  // −1: the sampler
   const std::uint32_t base = ptx::smem_u32(raw),
-                      ring = base + static_cast<std::uint32_t>(group * S::kRing * kRow);
+                      ring = base + static_cast<std::uint32_t>(group * S::kRing * S::kRow);
   const std::uint32_t counts = base + S::kCounts + static_cast<std::uint32_t>(group * 16);
   if (tid < kGroups)
     ptx::sts128(base + S::kCounts + static_cast<std::uint32_t>(tid * 16), make_uint4(0U, 0U, 0U, 0U));

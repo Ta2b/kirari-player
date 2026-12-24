@@ -1,6 +1,6 @@
-// Images of four bytes per texel in linear memory, each with the texture through which the card interpolates
-// it where a kernel asks (kernels/texel.cuh): colours on ten bits each, or two halves. C++20: read by nvcc
-// too.
+// Images in linear memory, each with the texture through which the card interpolates it where a kernel asks
+// (kernels/texel.cuh): a word per texel, colours on ten bits each or two halves; or two words, colours in
+// halves. C++20: read by nvcc too.
 #pragma once
 
 #include <cstddef>
@@ -13,7 +13,10 @@
 
 namespace kirari::gpu::cuda {
 
-enum class Texels : std::uint8_t { kColours, kHalves };
+enum class Texels : std::uint8_t { kColours, kHalves, kColoursInHalves };
+__host__ __device__ constexpr int texel_words(Texels texels) {
+  return texels == Texels::kColoursInHalves ? 2 : 1;
+}
 // What a fetch reads past the borders: their texels again, or zeros.
 enum class Outside : std::uint8_t { kRepeated, kZeros };
 
@@ -40,8 +43,8 @@ class Textures {
 
   // Once: the images, one after the other in memory.
   cudaError_t create(std::span<const Image> images);
-  // The texels from an image to the next one, when it has this size.
-  static std::size_t stride(int height, int width);
+  // The words from an image to the next one, when it has this size.
+  static std::size_t stride(int height, int width, Texels texels = Texels::kHalves);
 
   std::uint32_t* texels(std::size_t image) const { return texels_[image]; }
   cudaTextureObject_t texture(std::size_t image) const { return textures_[image]; }

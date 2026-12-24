@@ -512,6 +512,16 @@ outputs (64, 32, then 16) that divides the layer's (`nets/gmfss/plan.cuh`), and 
 and their weights. The sums are then made for the few rows that a wave of GridNet is about to read, in the L2: the
 pushed features are never written whole. Beyond 128 sources, a pixel has its sums made apart, by atomics.
 
+**The IFNet** of the fusion (`nets/gmfss/ifnet_native.cpp`) is that of an earlier RIFE, on the images at half size: four
+blocks, without encodings nor features, whose masks add up as the flows do. Its blocks are RIFE's: the assembly
+(`nets/rife/glue.cuh`, `Net::kPlain`), then the same trunk (`nets/rife/trunk.h`), whose head leaves a table of flows and
+one of masks. `ifnet_image.cu` makes the texels of the two images from their planes, then the image of the middle.
+Before, each block had its input written in full, the common engine around its residual layers, and read again what all
+the blocks before had given. At 1080p (images of 960 × 544), by created image: L4, 2.36 → 1.40 ms at 900 MHz (−40 %),
+1.55 → 0.92 ms at 1,620 MHz (−40 %); T4, 4.46 → 2.89 ms (−35 %). Against ONNX Runtime in FP32, six pairs of real 720p
+pictures at two instants (L4), its image has 71.2 to 81.3 dB, 74.2 on average, against 71.5 to 81.3, and 74.4, before.
+f16 sums in the assembly of the last two blocks, as RIFE's, would leave 73.2 on average, for no time (L4).
+
 **GMFlow's transformer**, 833 of the pair's 1,042 GMAC at 1080p, has kernels of its own from the RTX 30 on, one block
 of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
 

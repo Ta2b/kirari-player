@@ -34,7 +34,8 @@ class Glue {
     const Frame* b = nullptr;
     const void* time = nullptr;  // the instant, one half
     Tables tables;
-    Dead dead{};  // what nobody reads any more
+    const void* masks[kFlowTables] = {};  // GMFSS: the mask of each table of flows, instead of tables.mask
+    Dead dead{};                          // what nobody reads any more
     Walk walk{};
   };
   // Images of height × width. out: conv.cout halves per pixel, at 1 / (2 · reduce) of the image.
