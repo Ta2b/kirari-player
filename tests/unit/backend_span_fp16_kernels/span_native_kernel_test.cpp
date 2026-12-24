@@ -14,6 +14,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -77,35 +78,38 @@ bool canary_intact(const unsigned char* device) {
   return true;
 }
 
-// An RGBA16 UNORM surface of width×height, set to zero.
+// A slot of the ring of width×height, set to zero.
 struct Surface {
   cudaArray_t array = nullptr;
-  cudaSurfaceObject_t object = 0;
-  int width = 0, height = 0;
-  Surface(int w, int h) : width(w), height(h) {
-    const cudaChannelFormatDesc format = cudaCreateChannelDesc<ushort4>();
-    REQUIRE(cudaMallocArray(&array, &format, static_cast<std::size_t>(w), static_cast<std::size_t>(h),
+  RingSurface ring;
+  std::size_t words, pitch, rows;  // of 32 bits, in a pixel; bytes of a row
+  Surface(int width, int height, RingPacking packing, bool dither)
+      : ring{.packing = packing, .dither = dither},
+        words(packing == RingPacking::Rgb10a2 ? 1 : 2),
+        pitch(static_cast<std::size_t>(width) * words * sizeof(std::uint32_t)),
+        rows(static_cast<std::size_t>(height)) {
+    const cudaChannelFormatDesc format =
+        words == 1 ? cudaCreateChannelDesc<unsigned int>() : cudaCreateChannelDesc<ushort4>();
+    REQUIRE(cudaMallocArray(&array, &format, static_cast<std::size_t>(width), rows,
                             cudaArraySurfaceLoadStore) == cudaSuccess);
-    const std::vector<ushort4> zero(static_cast<std::size_t>(w) * static_cast<std::size_t>(h));
-    REQUIRE(cudaMemcpy2DToArray(array, 0, 0, zero.data(), static_cast<std::size_t>(w) * sizeof(ushort4),
-                                static_cast<std::size_t>(w) * sizeof(ushort4), static_cast<std::size_t>(h),
-                                cudaMemcpyHostToDevice) == cudaSuccess);
+    const std::vector<unsigned char> zero(pitch * rows);
+    REQUIRE(cudaMemcpy2DToArray(array, 0, 0, zero.data(), pitch, pitch, rows, cudaMemcpyHostToDevice) ==
+            cudaSuccess);
     cudaResourceDesc resource{};
     resource.resType = cudaResourceTypeArray;
     resource.res.array.array = array;
-    REQUIRE(cudaCreateSurfaceObject(&object, &resource) == cudaSuccess);
+    REQUIRE(cudaCreateSurfaceObject(&ring.object, &resource) == cudaSuccess);
   }
   Surface(const Surface&) = delete;
   Surface& operator=(const Surface&) = delete;
   ~Surface() {
-    cudaDestroySurfaceObject(object);
+    cudaDestroySurfaceObject(ring.object);
     cudaFreeArray(array);
   }
-  std::vector<ushort4> read() const {
-    std::vector<ushort4> host(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
-    REQUIRE(cudaMemcpy2DFromArray(host.data(), static_cast<std::size_t>(width) * sizeof(ushort4), array, 0, 0,
-                                  static_cast<std::size_t>(width) * sizeof(ushort4),
-                                  static_cast<std::size_t>(height), cudaMemcpyDeviceToHost) == cudaSuccess);
+  std::vector<std::uint32_t> read() const {
+    std::vector<std::uint32_t> host(pitch / sizeof(std::uint32_t) * rows);
+    REQUIRE(cudaMemcpy2DFromArray(host.data(), pitch, array, 0, 0, pitch, rows, cudaMemcpyDeviceToHost) ==
+            cudaSuccess);
     return host;
   }
 };
@@ -176,13 +180,17 @@ TEST_CASE("Native FP16 SPAN: nothing is read or written beyond the work area and
 
 TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[cuda][span_native][parity]") {
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
+  const auto [packing, dither] =
+      GENERATE(std::pair{RingPacking::Rgba16, false}, std::pair{RingPacking::Rgb10a2, false},
+               std::pair{RingPacking::Rgb10a2, true});
   const auto [height, width] = GENERATE(std::pair{540, 960}, std::pair{480, 854});
   // Whole surface, or smaller than the output (cropped slot: nothing beyond is written).
   const int trim = GENERATE(0, 6);
   const SpanWinograd winograd = GENERATE(SpanWinograd::Off, SpanWinograd::Resident);
   if (winograd == SpanWinograd::Resident && !SpanFp8Net::resident_winograd(span_fp8::kChannels))
     SKIP("no GPU that holds the resident Winograd");
-  INFO(width << "x" << height << ", trim " << trim << ", Winograd mode " << static_cast<int>(winograd));
+  INFO(width << "x" << height << ", trim " << trim << ", Winograd mode " << static_cast<int>(winograd)
+             << ", packing " << static_cast<int>(packing) << ", dither " << dither);
   Random random;
   span_fp8::Package package = random_package(random, 64, 8);
   vary_pixel(package);
@@ -202,42 +210,40 @@ TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[
           cudaSuccess);
   DeviceBytes out(in_count * 4 * sizeof(__half));
   const int out_w = 2 * width - trim, out_h = 2 * height - trim;
-  const Surface fused(out_w, out_h);
+  const Surface fused(out_w, out_h, packing, dither);
   // The reference is written over the whole surface: write_rgba16 reads the FP16 output with its full width
   // (2 × width), then only the part the cropped slot receives is compared.
-  const Surface reference(2 * width, 2 * height);
-  const Surface alone(out_w, out_h);
+  const Surface reference(2 * width, 2 * height, packing, dither);
+  const Surface alone(out_w, out_h, packing, dither);
 
   net->bind(workspace.data);
   REQUIRE(net->launch_body(nullptr, in.data, error));
-  REQUIRE(net->launch_tail(nullptr, out.data, SpanFp8Ring{{.object = fused.object}, out_w, out_h}, error));
+  REQUIRE(net->launch_tail(nullptr, out.data, SpanFp8Ring{fused.ring, out_w, out_h}, error));
   const WriteParams params{
-      .rgb = out.data, .width = 2 * width, .height = 2 * height, .surface = {.object = reference.object}};
+      .rgb = out.data, .width = 2 * width, .height = 2 * height, .surface = reference.ring};
   REQUIRE(launch_write_rgba16(params, nullptr) == cudaSuccess);
   // Without an FP16 output: the ring alone, the same image.
   REQUIRE(net->launch_body(nullptr, in.data, error));
-  REQUIRE(net->launch_tail(nullptr, nullptr, SpanFp8Ring{{.object = alone.object}, out_w, out_h}, error));
+  REQUIRE(net->launch_tail(nullptr, nullptr, SpanFp8Ring{alone.ring, out_w, out_h}, error));
   REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
 
-  const std::vector<ushort4> a = fused.read();
-  const std::vector<ushort4> b = reference.read();
-  const std::vector<ushort4> c = alone.read();
+  const std::vector<std::uint32_t> a = fused.read(), b = reference.read(), c = alone.read();
+  const std::uint32_t top = packing == RingPacking::Rgb10a2 ? 1023U : 65535U;  // of the red
   std::size_t differ = 0, differ_alone = 0, low = 0, high = 0;
-  for (int y = 0; y < out_h; ++y) {
-    for (int x = 0; x < out_w; ++x) {
-      const auto at =
-          static_cast<std::size_t>(y) * static_cast<std::size_t>(out_w) + static_cast<std::size_t>(x);
-      const auto in_full =
-          static_cast<std::size_t>(y) * static_cast<std::size_t>(2 * width) + static_cast<std::size_t>(x);
-      if (std::memcmp(&a[at], &b[in_full], sizeof(ushort4)) != 0) ++differ;
-      if (std::memcmp(&c[at], &b[in_full], sizeof(ushort4)) != 0) ++differ_alone;
-      if (b[in_full].x == 0) ++low;
-      if (b[in_full].x == 65535) ++high;
+  for (std::size_t y = 0; y < fused.rows; ++y) {
+    for (std::size_t x = 0; x < static_cast<std::size_t>(out_w); ++x) {
+      const std::uint32_t* const want = &b[(y * static_cast<std::size_t>(2 * width) + x) * fused.words];
+      const std::size_t at = (y * static_cast<std::size_t>(out_w) + x) * fused.words;
+      const std::size_t bytes = fused.words * sizeof(std::uint32_t);
+      if (std::memcmp(&a[at], want, bytes) != 0) ++differ;
+      if (std::memcmp(&c[at], want, bytes) != 0) ++differ_alone;
+      if ((*want & top) == 0U) ++low;
+      if ((*want & top) == top) ++high;
     }
   }
   CHECK(differ == 0);
   CHECK(differ_alone == 0);
-  CHECK(low > 0);  // both bounds of unorm16 were used
+  CHECK(low > 0);  // both bounds were used
   CHECK(high > 0);
 }
 

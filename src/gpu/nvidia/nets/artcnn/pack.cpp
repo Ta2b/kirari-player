@@ -96,6 +96,9 @@ struct Fours {
 
 // --- Layers ---
 
+// Of the weights whose sums go through an activation, which doubles them (positive()).
+constexpr double kActivated = .5;
+
 // The 32 inputs of a pair of pixels: five rows of six columns of the luma, a one, nothing. The kernel takes
 // half from the luma: `one` has it back.
 struct Window {
@@ -133,10 +136,46 @@ void pack_wide(const RifeNativeConv& conv, int half_of, const Fours& to) {
                   const float w = conv.weights[at((o * 9 + t) * C + 16 * c + input)];
                   v += kCell[at(y)][at(t / 3)] * kCell[at(x)][at(t % 3)] * double{w};
                 }
-                return (y == 1 || y == 2) && (x == 0 || x == 3) ? .5 * v : v;
+                return kActivated * ((y == 1 || y == 2) && (x == 0 || x == 3) ? .5 * v : v);
               }));
     for (int tile = 0; tile < 2; ++tile) {
-      const auto bias = [&](int i) { return .5 * double{conv.bias[at(first + channel(tile, 2 * l.k + i))]}; };
+      const auto bias = [&](int i) {
+        return kActivated * .5 * double{conv.bias[at(first + channel(tile, 2 * l.k + i))]};
+      };
+      to.put(word++, lane, half(bias(0)) | half(bias(1)) << 16U);
+    }
+  }
+}
+
+// With the help of others (Shape::kFollowed), a warp has all the outputs, at two points of the rows: the
+// first one brings to both rows, and its sums go on with the second one. Those of the point −1 are the
+// opposite ones, for both warps to do the same.
+template <class S>
+void pack_points(const RifeNativeConv& conv, int half_of, const Fours& to) {
+  constexpr int C = S::kChannels;
+  constexpr std::array<std::array<int, kPoints / 2>, 2> kRowsOf{{{1, 0}, {2, 3}}};
+  constexpr std::array<int, kPoints> kColumnsOf{0, 1, 3, 2};
+  const auto output_of = [](int tile, int output) { return 16 * (tile / 2) + channel(tile % 2, output); };
+  for (int lane = 0; lane < 32; ++lane) {
+    const Lane l(lane);
+    int word = 0;
+    for (const int y : kRowsOf[at(half_of)])
+      for (const int x : kColumnsOf)
+        for (int c = 0; c < S::kChunks; ++c)
+          for (int tile = 0; tile < C / 8; ++tile)
+            for (int k = 0; k < 2; ++k)
+              to.put(word++, lane, l.word(k, [&](int output, int input) {
+                double v = 0.;
+                for (int t = 0; t < 9; ++t) {
+                  const float w = conv.weights[at((output_of(tile, output) * 9 + t) * C + 16 * c + input)];
+                  v += kCell[at(y)][at(t / 3)] * kCell[at(x)][at(t % 3)] * double{w};
+                }
+                return kActivated * (y == 2 ? -v : v) * ((y == 1 || y == 2) && (x == 0 || x == 3) ? .5 : 1.);
+              }));
+    for (int tile = 0; tile < C / 8; ++tile) {
+      const auto bias = [&](int i) {
+        return half_of == 0 ? kActivated * double{conv.bias[at(output_of(tile, 2 * l.k + i))]} : 0.;
+      };
       to.put(word++, lane, half(bias(0)) | half(bias(1)) << 16U);
     }
   }
@@ -168,7 +207,7 @@ void pack_ends(const Folded& net, int half_of, const Fours& to) {
       for (int tile = 0; tile < 4; ++tile)
         for (int k = 0; k < 2; ++k)
           to.put(word++, lane, l.word(k, [&](int output, int input) {
-            return window(first + channel(tile % 2, output), tile / 2, 16 * c + input);
+            return kActivated * window(first + channel(tile % 2, output), tile / 2, 16 * c + input);
           }));
     for (const Point& p : kProduct)
       for (int c = 0; c < S::kTaps; ++c)
@@ -239,8 +278,8 @@ void pack_borders(const std::array<RifeNativeConv, 7>& conv, int width, int half
       const Lane l(lane);
       for (int tile = 0; tile < 4; ++tile)
         to.put(tile, lane, l.word(0, [&](int output, int input) {
-          return taken.light(net.first, {}, first + channel(tile % 2, output), tile / 2, 1 - taken.side,
-                             input);
+          return kActivated * taken.light(net.first, {}, first + channel(tile % 2, output), tile / 2,
+                                          1 - taken.side, input);
         }));
       for (int j = 0; j < 2 * taken.sums(); ++j)
         to.put(S::kBorderSums + j, lane, l.word(j % 2, [&](int output, int input) {
@@ -260,8 +299,13 @@ std::vector<std::uint32_t> pack(const std::array<RifeNativeConv, 7>& conv, int w
   std::vector<std::uint32_t> to(at(S::kFours) * 32 * 4);
   const Folded net(conv, 0, 0);
   for (int half_of = 0; half_of < 2; ++half_of) {
-    for (int layer = 0; layer < kWide; ++layer)
-      pack_wide<S>(conv[at(2 + layer)], half_of, {to, at((2 * layer + half_of) * S::kWideFours) * 32});
+    for (int layer = 0; layer < kWide; ++layer) {
+      const Fours words{to, at((2 * layer + half_of) * S::kWideFours) * 32};
+      if constexpr (S::kFollowed)
+        pack_points<S>(conv[at(2 + layer)], half_of, words);
+      else
+        pack_wide<S>(conv[at(2 + layer)], half_of, words);
+    }
     pack_ends<S>(net, half_of, {to, at(S::kEndsAt + half_of * S::kEndFours) * 32});
     pack_borders<S>(conv, width, half_of, to);
   }
@@ -270,5 +314,7 @@ std::vector<std::uint32_t> pack(const std::array<RifeNativeConv, 7>& conv, int w
 
 template std::vector<std::uint32_t> pack<Shape<16>>(const std::array<RifeNativeConv, 7>&, int);
 template std::vector<std::uint32_t> pack<Shape<32>>(const std::array<RifeNativeConv, 7>&, int);
+template std::vector<std::uint32_t> pack<Shape<16, kTuring>>(const std::array<RifeNativeConv, 7>&, int);
+template std::vector<std::uint32_t> pack<Shape<32, kTuring>>(const std::array<RifeNativeConv, 7>&, int);
 
 }  // namespace kirari::gpu::cuda::artcnn

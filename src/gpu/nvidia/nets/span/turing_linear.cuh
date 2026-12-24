@@ -22,9 +22,6 @@
 
 namespace kirari::gpu::cuda::span_native::turing {
 
-using cuda::resident::Share;
-using cuda::resident::share;
-
 // --- Geometry ---
 
 enum class Layer : std::uint8_t { kFirst, kConcat, kPixel };
@@ -66,8 +63,10 @@ struct LinearParams {
   char* out = nullptr;            // by lines; to_pixel: halves, 3 planes of 4·fh rows of 4·fw, or null
   const uint4* w = nullptr;       // pack_linear
   int fh = 0, fw = 0;
-  unsigned row = 0;       // bytes of a row of a tensor
-  RingSurface surface{};  // to_pixel: ring slot, object 0: none
+  unsigned row = 0;             // bytes of a row of a tensor
+  span_lines::Shares shares{};  // of the tiles
+  bool back = false;            // from the last tile to the first one
+  RingSurface surface{};        // to_pixel: ring slot, object 0: none
   int surf_w = 0, surf_h = 0;
 };
 
@@ -172,10 +171,11 @@ class LinearWarp {
       add(sum, x, step + g);
     }
   }
-  // The 3×3 of the image, a step ahead.
+  // The 3×3 of the image, three steps ahead: the memory takes longer to answer than a step.
   __device__ __forceinline__ void add_image(Sums& sum, int x0, int y0) const {
-    std::uint32_t next[kHigh][4];
-    const auto call = [&](int step) {
+    constexpr int kAhead = 3;
+    std::uint32_t next[kAhead][kHigh][4];
+    const auto call = [&](std::uint32_t (&to)[kHigh][4], int step) {
       const Word w = word(step, j_);
 #pragma unroll
       for (int y = 0; y < kHigh; ++y) {
@@ -185,16 +185,19 @@ class LinearWarp {
 #pragma unroll
         for (int x = 0; x < 4; ++x) {
           const int across = x0 + 4 * me_.cell + x + w.across;
-          next[y][x] = ok && cuda::resident::within(across, p_.fw) ? load(p_.image + (row + across) * 4) : 0U;
+          to[y][x] = ok && cuda::resident::within(across, p_.fw) ? load(p_.image + (row + across) * 4) : 0U;
         }
       }
     };
-    call(0);
+#pragma unroll
+    for (int i = 0; i < kAhead; ++i) call(next[i], i);
 #pragma unroll 1
     for (int step = 0; step < kImageSteps; ++step) {
       std::uint32_t x[kHigh][4];
-      std::memcpy(x, next, sizeof(x));
-      if (step + 1 < kImageSteps) call(step + 1);
+      std::memcpy(x, next[0], sizeof(x));
+#pragma unroll
+      for (int i = 0; i + 1 < kAhead; ++i) std::memcpy(next[i], next[i + 1], sizeof(x));
+      if (step + kAhead < kImageSteps) call(next[kAhead - 1], step + kAhead);
       add(sum, x, S::kLines + step);
     }
   }
@@ -257,32 +260,80 @@ class LinearWarp {
         }
       }
   }
-  // DepthToSpace(4, CRD): the output 16 c + 4 i + j is the pixel (4 y + i, 4 x + j) of the plane c. A lane
-  // has two neighbours of a row, in the three colours.
+  // DepthToSpace(4, CRD): the output 16 c + 4 i + j is the pixel (4 y + i, 4 x + j) of the plane c. Of each
+  // of the four pixels of its cell, a lane has two neighbours of a row, and the lane next to it the other
+  // two: they trade a half, and each has two pixels whole, eight neighbours. So a store of the warp fills
+  // lines of 128 bytes, which cost the memory pipe and the L2 as much in pieces.
   __device__ __forceinline__ void store_pixels(const Sums& sum, int x0, int y0) const {
-    const long wide = 4L * p_.fw, plane = wide * 4 * p_.fh;
+    constexpr int kRowsOut = kHigh * 2;  // of a lane: every other one
+    const bool second = (j_ & 1) != 0;
+    std::uint32_t row[kRowsOut][3][4];
 #pragma unroll
-    for (int y = 0; y < kHigh; ++y)
+    for (int n = 0; n < kRowsOut; ++n)
 #pragma unroll
-      for (int x = 0; x < 4; ++x) {
-        const int px = x0 + 4 * me_.cell + x, py = y0 + y;
-        if (py >= p_.fh || px >= p_.fw) continue;
+      for (int c = 0; c < 3; ++c)
 #pragma unroll
-        for (int i = 0; i < 2; ++i) {
-          const int ox = 4 * px + 2 * (j_ & 1), oy = 4 * py + 2 * i + (j_ >> 1);
-          const __half2 r = pair(sum, y, x, i), g = pair(sum, y, x, 2 + i), b = pair(sum, y, x, 4 + i);
-          if (p_.out != nullptr) {
-            auto* const to = reinterpret_cast<__half2*>(p_.out + (oy * wide + ox) * 2);
-            to[0] = r;
-            to[plane / 2] = g;
-            to[plane] = b;
-          }
-          if (p_.surface.object == 0 || oy >= p_.surf_h) continue;
-          if (ox < p_.surf_w) store_ring(p_.surface, ox, oy, __low2half(r), __low2half(g), __low2half(b));
-          if (ox + 1 < p_.surf_w)
-            store_ring(p_.surface, ox + 1, oy, __high2half(r), __high2half(g), __high2half(b));
+        for (int k = 0; k < 2; ++k) {
+          const std::uint32_t low = as_word(pair(sum, n / 2, k, 2 * c + n % 2));
+          const std::uint32_t high = as_word(pair(sum, n / 2, 2 + k, 2 * c + n % 2));
+          const std::uint32_t kept = second ? high : low;
+          const std::uint32_t got = __shfl_xor_sync(0xFFFFFFFFU, second ? low : high, 1U);
+          row[n][c][2 * k] = second ? got : kept;
+          row[n][c][2 * k + 1] = second ? kept : got;
         }
+    const int px = x0 + 4 * me_.cell + (second ? 2 : 0);
+    // One code for the four rows: unrolled, it does not fit in the instruction cache.
+#pragma unroll 1
+    for (int n = 0; n < kRowsOut; ++n) {
+      const int py = y0 + n / 2;
+      if (py < p_.fh) store_row(row[0], px, 4 * py + 2 * (n % 2) + (j_ >> 1));
+#pragma unroll
+      for (int i = 0; i + 1 < kRowsOut; ++i) std::memcpy(row[i], row[i + 1], sizeof(row[i]));
+    }
+  }
+  // Eight neighbours of the row oy in the three colours, those of the pixels px and px + 1.
+  __device__ __forceinline__ void store_row(const std::uint32_t (&row)[3][4], int px, int oy) const {
+    if (p_.out != nullptr) {
+      const long wide = 4L * p_.fw, plane = wide * 4 * p_.fh;
+      char* const to = p_.out + (oy * wide + 4L * px) * 2;
+      const bool whole =
+          ((reinterpret_cast<std::uintptr_t>(p_.out) | static_cast<std::uintptr_t>(2 * wide)) & 15U) == 0U;
+#pragma unroll
+      for (int c = 0; c < 3; ++c) {
+        if (whole) {
+          if (px < p_.fw)
+            *reinterpret_cast<uint4*>(to + c * plane * 2) = {row[c][0], row[c][1], row[c][2], row[c][3]};
+          continue;
+        }
+#pragma unroll
+        for (int k = 0; k < 2; ++k)
+          if (px + k < p_.fw)
+            *reinterpret_cast<uint2*>(to + c * plane * 2 + k * 8) = {row[c][2 * k], row[c][2 * k + 1]};
       }
+    }
+    if (p_.surface.object == 0 || oy >= p_.surf_h) return;
+    const int ox = 4 * px, end = min(p_.surf_w, 4 * p_.fw);
+    __half2 left[3][4];
+    std::memcpy(left, row, sizeof(left));
+    if (ox + 8 <= end) {
+#pragma unroll
+      for (int k = 0; k < 4; k += 2)
+        store_ring_four(p_.surface, ox + 2 * k, oy, {left[0][k], left[0][k + 1]},
+                        {left[1][k], left[1][k + 1]}, {left[2][k], left[2][k + 1]});
+      return;
+    }
+    // On the right edge, one after the other.
+#pragma unroll 1
+    for (int x = ox; x < end; x += 2) {
+      store_ring(p_.surface, x, oy, __low2half(left[0][0]), __low2half(left[1][0]), __low2half(left[2][0]));
+      if (x + 1 < end)
+        store_ring(p_.surface, x + 1, oy, __high2half(left[0][0]), __high2half(left[1][0]),
+                   __high2half(left[2][0]));
+#pragma unroll
+      for (int c = 0; c < 3; ++c)
+#pragma unroll
+        for (int k = 0; k < 3; ++k) left[c][k] = left[c][k + 1];
+    }
   }
 
   const LinearParams& p_;
@@ -303,12 +354,11 @@ __global__ void __launch_bounds__(kLinearThreads, 1) linear(const LinearParams p
     reinterpret_cast<uint4*>(raw)[i] = __ldg(p.w + i);
   __syncthreads();
   const LinearWarp<C, L> warp(p, thread & 31);
-  const int strips = (p.fw + kSpan - 1) / kSpan, highs = (p.fh + kHigh - 1) / kHigh;
-  const Share mine = share(strips * highs);
+  const span_lines::Run run = run_of(p.shares, static_cast<int>(blockIdx.x));
 #pragma unroll 1
-  for (auto n = static_cast<unsigned>(rank); n < mine.count; n += kLinearWarps) {
-    const int i = static_cast<int>(mine.first + n), strip = i / highs;
-    warp.tile(strip, (i - strip * highs) * kHigh);
+  for (int n = rank; n < run.left; n += kLinearWarps) {
+    const span_lines::Place at = place_of(p.shares, run, p.back ? run.left - 1 - n : n);
+    warp.tile(at.strip, at.row * kHigh);
   }
 #endif
 }

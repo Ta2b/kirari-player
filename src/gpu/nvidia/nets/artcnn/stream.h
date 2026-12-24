@@ -20,48 +20,99 @@ template <int C, int kBytes = kFull>
 struct Shape {
   static_assert((C == 16 || C == 32) && (kBytes == kFull || kBytes == kTuring));
   static constexpr int kChannels = C, kShared = kBytes;
-  // With 32 channels, a warp takes the sixteen pairs of a unit and half of the channels; with 16, half of the
-  // 32 pairs and all the channels. The same places in shared memory.
+  static constexpr bool kRoomy = kBytes == kFull;
+  // With 16 channels, a warp takes half of the 32 pairs of columns of a unit, and all the channels. With 32,
+  // it takes the sixteen pairs of a unit; the weights of the wide layers then leave no register for what
+  // comes after the sums: their warps leave these where the next activation will be, and others finish the
+  // work in place.
+  static constexpr bool kFollowed = C == 32;
   static constexpr int kChunks = C / 16, kGroups = 2 / kChunks;
   static constexpr int kUnit = 32 * kGroups, kSpan = 2 * kUnit;  // columns of a unit, of a strip
   // The columns of a strip whose neighbours were all computed: five less on each side.
   static constexpr int kReach = 5, kUseful = kSpan - 2 * kReach;
   static constexpr int kTaps = 6;  // columns that a pair sees in the last layer
 
-  // --- Shared memory, in bytes ---
-  static constexpr int kLine = 128, kPlane = kPairs * kLine;  // a pair of columns, a row of a unit
-  static constexpr int kSlot = kPoints * kPlane, kThin = kRows * kPlane;  // of a unit
+  // --- Activations in shared memory ---
   // Two buffers for an activation, one for each unit of a strip, so that one is filled while the other is
-  // read. In the memory of an RTX 20, the last ones only have one, which costs a few percent (simulated).
-  static constexpr int kDouble = kBytes == kFull ? kWide + 1
-                                 : C == 32       ? 0
-                                                 : 1;  // the activations that have two
-  static constexpr int kSlots = kWide + (kDouble < kWide ? kDouble : kWide);
-  static constexpr int kThinAt = kSlots * kSlot;  // the rows of the last activation
-  static constexpr int kEdgeAt =
-      kThinAt + (kDouble > kWide ? 2 : 1) * kThin;  // the last pairs of the left units
-  static constexpr int kEdge = kPoints * kLine;
-  static constexpr int kThinEdgeAt = kEdgeAt + kWide * 2 * kEdge, kThinEdge = 2 * kRows * kLine;
-  // With 32 channels, the weights leave no register for the last two rows of the activations between two wide
-  // layers: a unit of a warp has them here.
-  static constexpr bool kKeeps = C == 32;
-  static constexpr int kKeptAt = kThinEdgeAt + 2 * kThinEdge, kKept = 2 * kPlane / 2;
-  static constexpr int kPartAt = kKeptAt + (kKeeps ? (kWide - 1) * 4 * kKept : 0);  // sums of the last layer
-  static constexpr int kPart = 1024;                                                // of a unit
-  static constexpr int kColumns = kSpan + 4;                                        // of the rings
+  // read. There is less room on an RTX 20: a single one after the first activation with 16 channels, at both
+  // ends of the network with 32.
+  __host__ __device__ static constexpr int buffers(int activation) {
+    return kRoomy || (kFollowed ? activation != 0 && activation != kWide : activation == 0) ? 2 : 1;
+  }
+  __host__ __device__ static constexpr int buffer(int activation, int side) {
+    if (kRoomy) return 2 * activation + side;
+    if (kFollowed) return activation == 0 ? 0 : 2 * activation - 1 + (activation == kWide ? 0 : side);
+    return activation == 0 ? side : 1 + activation;
+  }
+  // The rows of a unit are in a buffer at the points of a transform (kPoints), each in runs: one for each
+  // column of a pair and each eight channels, where the pairs of columns have sixteen bytes each. The eight
+  // that an ldmatrix reads are on distinct banks, and all that a lane reads or writes in a unit is at fixed
+  // distances from what it has in the first run.
+  //
+  // After the pairs of the unit, a run has a second place for the last one of a left unit, which the right
+  // one still reads when the next stage writes the left one again. A right unit has no use for its own: there
+  // are the zeros that the left units find on their left. Where all the buffers but the first ones are
+  // single, these have one place more.
+  static constexpr int kUnitPairs = kUnit / 2, kEights = C / 8;
+  static constexpr int kZeros = kFollowed || kRoomy ? 0 : 1;
+  static constexpr int kRun = 16 * (kUnitPairs + 1 + kZeros), kPlane = 2 * kEights * kRun;
+  static constexpr int kSlot = kPoints * kPlane;
+  // The place of a point among the four. Those of a warp of a followed layer are one after the other, in the
+  // order that it takes them.
+  __host__ __device__ static constexpr int plane(int point) {
+    return (kFollowed && point < 2 ? 1 - point : point) * kPlane;
+  }
+  // The last activation has its two rows as they are, and a pair sees two others on its left. With 16
+  // channels, they have buffers of their own. With 32, they are where the second points of the two warps
+  // were, and the second place of the last pair but one is in a buffer of another activation.
+  static constexpr int kLastRun = kFollowed ? kRun : 16 * (kUnitPairs + 2 + kZeros),
+                       kLastPlane = kFollowed ? 2 * kPlane : 2 * kEights * kLastRun,
+                       kLastFirst = kFollowed ? kPlane : 0;
+  static constexpr int kLastSlot = kFollowed ? kSlot : kRows * kLastPlane;
+  __host__ __device__ static constexpr int slot(int activation, int side) {
+    const int i = buffer(activation, side), wide = buffer(kWide, 0);
+    return i < wide ? i * kSlot : wide * kSlot + (i - wide) * kLastSlot;
+  }
+  // How many pairs of a unit the one on its right needs.
+  __host__ __device__ static constexpr int near(int activation) { return activation == kWide ? 2 : 1; }
+  // How far the second place of a pair is from its own, `back` pairs before the end of a left unit.
+  __host__ __device__ static constexpr int away(int activation, int back) {
+    if (!kFollowed) return 16 * near(activation);
+    return back == 1 ? 16 : slot(kWide - 1, 1) - slot(kWide, 0) + 16 * back;
+  }
+  __host__ __device__ static constexpr int zeros(int activation) {
+    if (kFollowed) return slot(1, 1) + 16 * kUnitPairs;
+    if (kRoomy) return slot(activation, 1) + 16 * kUnitPairs;
+    return slot(activation, 0) + 16 * (kUnitPairs + near(activation));
+  }
+
+  // --- The rest of it ---
+  static constexpr int kPartAt = slot(kWide, 1) + kLastSlot;  // sums of the last layer, for two stages
+  static constexpr int kPart = 1024;                          // of a unit
+  static constexpr int kColumns = kSpan + 4;                  // of the rings
   // Stages that the rings hold, and rows. Those of the stage t take the places of rows that the ends of the
   // network still read until the stage t - kBack.
-  static constexpr int kTurns = kBytes == kFull ? 15 : 11, kRing = kTurns * kRows,
+  static constexpr int kTurns = kRoomy ? 12 : 11, kRing = kTurns * kRows,
                        kBack = kTurns - (kRows + 8) / kRows;
-  static constexpr int kLag =
-      kBack - 2 < 5 ? kBack - 2 : 5;  // from the stage that comes in to the one that goes out
+  // From the stage that comes in to the one that goes out: about the time that a row takes through the
+  // network.
+  static constexpr int kLag = kFollowed || !kRoomy ? 4 : 5;
+  static_assert(kLag < kBack);
+  // Red and blue, unless there is no room: the image is then read a second time, when its rows go out.
+  static constexpr bool kColours = !kFollowed || kRoomy;
   static constexpr int kColourAt = kPartAt + 4 * kPart, kColour = kColumns * 4;
-  static constexpr int kLightAt = kColourAt + kRing * kColour, kLight = kColumns * 2;
-  static constexpr int kZeroAt = (kLightAt + kRing * kLight + 127) / 128 * 128;  // a line
-  static constexpr int kCountAt = kZeroAt + 128, kCounts = 32;
+  // The luma: the last rows of the ring are above the first ones too, and some columns on the left of all,
+  // for what a pixel reads around it to be at fixed distances. A second time a column further if there is
+  // room, for the pairs that begin on an odd one to be words.
+  static constexpr int kAbove = 10, kLeft = 6, kLight = (kColumns + kLeft) * 2;
+  static constexpr bool kTwice = kRoomy;
+  static constexpr int kLightAt = kColourAt + (kColours ? kRing * kColour : 0),
+                       kOdd = (kAbove + kRing) * kLight + 2;
+  static_assert(kLight % 4 == 0);
+  static constexpr int kCountAt = (kLightAt + (kTwice ? 2 : 1) * kOdd + 15) / 16 * 16, kCounts = 32;
   static constexpr int kStagesAt = kCountAt + kCounts * 4, kTableAt = kStagesAt + 4;
-  static constexpr int kStages = (kShared - kTableAt) / 4;
-  static_assert(kStages > 100);
+  static constexpr int kStages = (kShared - kTableAt) / 4 - 2;
+  static_assert(kStagesAt % 16 == 0 && kStages > 100);
 
   // Stages before the first one that gives rows: a row needs the luma from seven rows above it on; the first
   // one of the image, only the two rows above.
@@ -71,8 +122,9 @@ struct Shape {
   static constexpr unsigned kInside = 16, kAside = C == 16 ? 24 : 18;
 
   // --- Weights, in words of a lane ---
-  // Wide: the points of the rows, those of the columns but the last one, inputs, tiles; then two biases.
-  static constexpr int kWideWords = kPoints * 4 * kChunks * 4 + 2, kWideFours = (kWideWords + 3) / 4;
+  // Wide: the points of the rows, those of the columns, inputs, tiles; then the biases, a word for each tile.
+  static constexpr int kWideWords = kPoints * 4 * kChunks * 4 + 2 * kChunks,
+                       kWideFours = (kWideWords + 3) / 4;
   // Ends: the first layer, the last one, what this one takes from the luma.
   static constexpr int kFirst = 16, kLast = kSums * kTaps * 2, kLuma = 2 * kGroups;
   static constexpr int kEndWords = kFirst + kLast + kLuma, kEndFours = (kEndWords + 3) / 4;
@@ -94,7 +146,7 @@ struct Params {
   float luma[3] = {};
   float red = 0.F, blue = 0.F;  // of green: what the two others say of it
   float low = 0.F, high = 1.F;  // of the enlarged luma
-  std::uint32_t zero = 0;       // always: what the compiler cannot know, see Wide::multiply
+  std::uint32_t zero = 0;       // always: what the compiler cannot know, see Turn
 };
 
 }  // namespace kirari::gpu::cuda::artcnn

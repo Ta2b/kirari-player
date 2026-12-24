@@ -1,5 +1,5 @@
 // A ring slot as seen by the CUDA kernels: the surface and its packing. The kernels write it through
-// store_ring (pixel_kernels.cuh), the only write function of the ring.
+// store_ring and store_ring_four (pixel_kernels.cuh), the only write functions of the ring.
 #pragma once
 
 #include <cstdint>

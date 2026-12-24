@@ -79,8 +79,9 @@ __device__ inline std::uint32_t unorm10_dithered(float v, int x, int y) {
   return biased >= 1023.0F ? 1023U : static_cast<std::uint32_t>(biased);
 }
 
-// An RGB pixel into a ring slot, opaque alpha (the only ring writing function). RGBA16: unorm16 of each
-// channel; RGB10A2: r | g << 10 | b << 20 | 3 << 30 (kernels/spec/ring_pack.h), dithered if surface.dither.
+// An RGB pixel into a ring slot, opaque alpha (only store_ring_four, below, writes there too). RGBA16:
+// unorm16 of each channel; RGB10A2: r | g << 10 | b << 20 | 3 << 30 (kernels/spec/ring_pack.h), dithered if
+// surface.dither.
 __device__ inline void store_ring(const RingSurface& surface, int x, int y, float fr, float fg, float fb) {
   if (surface.packing == RingPacking::Rgb10a2) {
     const std::uint32_t pr = surface.dither ? unorm10_dithered(fr, x, y) : unorm10(fr);
@@ -97,6 +98,45 @@ __device__ inline void store_ring(const RingSurface& surface, int x, int y, floa
 // The same from the FP16 of a tensor: RGBA16 bit-identical to what write_rgba16 wrote (ref::to_rgba16).
 __device__ inline void store_ring(const RingSurface& surface, int x, int y, __half r, __half g, __half b) {
   store_ring(surface, x, y, __half2float(r), __half2float(g), __half2float(b));
+}
+
+// The same for four neighbours of a row, the first one at a multiple of four: 16 bytes at a time. The words
+// of unorm16 come out of the mantissa of a sum rounded down, as an SM converts few floats to integers at a
+// time.
+__device__ inline void store_ring_four(const RingSurface& surface, int x, int y, const __half2 (&r)[2],
+                                       const __half2 (&g)[2], const __half2 (&b)[2]) {
+  const auto at = [](const __half2(&v)[2], int k) {
+    return __half2float((k & 1) == 0 ? __low2half(v[k >> 1]) : __high2half(v[k >> 1]));
+  };
+  if (surface.packing == RingPacking::Rgb10a2) {
+    const auto store = [&](auto code) {
+      std::uint32_t pixel[4];
+#pragma unroll
+      for (int k = 0; k < 4; ++k)
+        pixel[k] = code(at(r, k), x + k) | (code(at(g, k), x + k) << 10U) | (code(at(b, k), x + k) << 20U) |
+                   (3U << 30U);
+      surf2Dwrite(make_uint4(pixel[0], pixel[1], pixel[2], pixel[3]), surface.object,
+                  x * static_cast<int>(sizeof(std::uint32_t)), y);
+    };
+    if (surface.dither)
+      store([y](float v, int px) { return unorm10_dithered(v, px, y); });
+    else
+      store([](float v, int) { return unorm10(v); });
+    return;
+  }
+  const auto word = [](float v) {
+    return __float_as_uint(__fadd_rd(fmaf(__saturatef(v), 65535.0F, 0.5F), 8388608.0F));
+  };
+  std::uint32_t two[4][2];  // red and green, blue and one
+#pragma unroll
+  for (int k = 0; k < 4; ++k) {
+    two[k][0] = __byte_perm(word(at(r, k)), word(at(g, k)), 0x5410);
+    two[k][1] = word(at(b, k)) | 0xFFFF0000U;
+  }
+#pragma unroll
+  for (int k = 0; k < 4; k += 2)
+    surf2Dwrite(make_uint4(two[k][0], two[k][1], two[k + 1][0], two[k + 1][1]), surface.object,
+                (x + k) * static_cast<int>(sizeof(ushort4)), y);
 }
 
 struct Sum {

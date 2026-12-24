@@ -25,7 +25,7 @@ class Net final : public ArtcnnNet {
                                            const Card& card, cudaError_t& failure) {
     auto net = std::unique_ptr<Net>(new Net());
     failure = allow_shared(artcnn::stream<S>, S::kShared);
-    const std::vector<std::uint32_t> w = artcnn::pack<artcnn::Shape<S::kChannels>>(layers.conv, width);
+    const std::vector<std::uint32_t> w = artcnn::pack<S>(layers.conv, width);
     if (failure == cudaSuccess) failure = net->weights_.upload(w.data(), w.size() * sizeof(w[0]), nullptr);
     // The upload is on the default stream; the network then runs on a non-blocking one.
     if (failure == cudaSuccess) failure = cudaStreamSynchronize(nullptr);
