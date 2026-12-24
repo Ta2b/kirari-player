@@ -147,6 +147,7 @@ class Loaded final : public Glue {
     p.bias = bias_.as<const float>();
     p.slope = slope_;
     p.dead = in.dead;
+    p.walk = in.walk;
     make_.kernel.of(p.dead)<<<grid_, assembly::kThreads, static_cast<std::size_t>(make_.shared), stream>>>(p);
     return cudaGetLastError();
   }

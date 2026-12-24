@@ -13,6 +13,13 @@
 
 namespace kirari::gpu::cuda::rife {
 
+// The way of a launch over the image: by so many parts, all its blocks in the same one, from the left or from
+// the right.
+struct Walk {
+  int parts = 1;
+  bool back = false;
+};
+
 class Glue {
  public:
   virtual ~Glue() = default;
@@ -28,6 +35,7 @@ class Glue {
     const void* time = nullptr;  // the instant, one half
     Tables tables;
     Dead dead{};  // what nobody reads any more
+    Walk walk{};
   };
   // Images of height × width. out: conv.cout halves per pixel, at 1 / (2 · reduce) of the image.
   virtual cudaError_t run(cudaStream_t stream, const Inputs& in, int height, int width, void* out) const = 0;

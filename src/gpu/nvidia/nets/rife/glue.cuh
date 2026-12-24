@@ -18,6 +18,7 @@
 #include "gpu/nvidia/kernels/conv/resident.cuh"
 #include "gpu/nvidia/kernels/discard.cuh"
 #include "gpu/nvidia/nets/rife/frames.h"
+#include "gpu/nvidia/nets/rife/glue.h"
 #include "gpu/nvidia/nets/rife/tables.h"
 
 namespace kirari::gpu::cuda::rife::assembly {
@@ -88,6 +89,7 @@ struct Params {
   float slope = 1.F;       // of the activation, for negative sums; at most 1
   std::uint32_t zero = 0;  // what the compiler cannot know: see Sampler::apart
   Dead dead;
+  Walk walk;
 };
 
 // --- Between the warps of a group ---
@@ -837,23 +839,30 @@ __global__ void __launch_bounds__(kThreads, 1) glue(const Params p) {
   Progress made{counts}, taken[kMultipliers] = {Progress{counts + 4}, Progress{counts + 8}};
   Progress mine{counts + 4 + static_cast<std::uint32_t>(max(rank, 0) * 4)};
 
-  // The rows of every strip, or of every four strips abreast, one after the other, shared between the groups
-  // of the launch, or between its blocks.
+  // In a part, the rows of every strip, or of every four strips abreast, one after the other, shared between
+  // the groups of the launch, or between its blocks.
   constexpr unsigned kWide = S::kAbreast ? kGroups : 1, kSharers = kGroups / kWide;
   const unsigned rows = static_cast<unsigned>(p.oh),
                  strips = static_cast<unsigned>((p.ow + kPitch - 1) / kPitch);
-  const unsigned all = rows * ((strips + kWide - 1) / kWide), sharers = gridDim.x * kSharers;
+  const unsigned columns = (strips + kWide - 1) / kWide, sharers = gridDim.x * kSharers;
   const unsigned at = blockIdx.x * kSharers + static_cast<unsigned>(group) % kSharers;
-  const unsigned from = at * all / sharers, to = (at + 1) * all / sharers;
   const auto segments = [&](const auto& each) {
+    const unsigned parts = static_cast<unsigned>(p.walk.parts);
     int row = 0;
 #pragma unroll 1
-    for (unsigned u = from; u < to;) {
-      const unsigned column = u / rows, first = u - column * rows, count = umin(rows - first, to - u);
-      const unsigned strip = column * kWide + static_cast<unsigned>(group) % kWide;
-      if (strip < strips)
-        each(Segment{static_cast<int>(strip), static_cast<int>(first), static_cast<int>(first + count)}, row);
-      u += count;
+    for (unsigned k = 0; k < parts; ++k) {
+      const unsigned part = p.walk.back ? parts - 1U - k : k;
+      const unsigned left = part * columns / parts, all = rows * ((part + 1U) * columns / parts - left);
+      const unsigned to = left * rows + (at + 1U) * all / sharers;
+#pragma unroll 1
+      for (unsigned u = left * rows + at * all / sharers; u < to;) {
+        const unsigned column = u / rows, first = u - column * rows, count = umin(rows - first, to - u);
+        const unsigned strip = column * kWide + static_cast<unsigned>(group) % kWide;
+        if (strip < strips)
+          each(Segment{static_cast<int>(strip), static_cast<int>(first), static_cast<int>(first + count)},
+               row);
+        u += count;
+      }
     }
   };
 

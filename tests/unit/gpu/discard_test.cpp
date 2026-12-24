@@ -92,6 +92,21 @@ TEST_CASE("Discard: the rows of an image, and nothing between them", "[gpu][disc
   }
 }
 
+// The images of a pair of RIFE, twelve bytes per pixel, at the sizes timed on an L4.
+TEST_CASE("L2: back and forth over what it does not hold", "[gpu][discard]") {
+  constexpr std::int64_t kMega = 1 << 20;
+  const auto gains = [](std::int64_t width, std::int64_t height, std::int64_t megabytes) {
+    return gains_back_and_forth(2 * 12 * width * height, megabytes * kMega);
+  };
+  CHECK(gains(2560, 1440, 48));
+  CHECK(gains(1920, 1088, 48));
+  CHECK(gains(1760, 992, 48));
+  CHECK_FALSE(gains(1920, 816, 48));
+  CHECK_FALSE(gains(1600, 896, 48));
+  CHECK_FALSE(gains(1280, 736, 48));
+  CHECK_FALSE(gains(1920, 1088, 6));  // an RTX 30
+}
+
 TEST_CASE("Discard: nothing by default", "[gpu][discard]") {
   for (const Dead::Run& run : Dead{}.runs) CHECK(run.rows == 0);
 }

@@ -92,6 +92,13 @@ std::expected<void, Refusal> RifeFusedEngine::add_block(const RifeNativePiece& p
 std::expected<void, Refusal> RifeFusedEngine::spare_memory(std::int64_t tables) {
   Card card;
   if (auto ok = cuda_check(read_card(card), "CUDA RIFE: card"); !ok) return ok;
+  // Every assembly reads the images. The last ones, at a quarter, a half and full size, start from the right,
+  // from the left and from the right.
+  const auto images = static_cast<std::int64_t>(2 * rife::kTextures * Textures::stride(height(), width()) *
+                                                sizeof(std::uint32_t));
+  if (gains_back_and_forth(images, card.cache))
+    for (std::size_t k = 0; k < blocks_.size(); ++k)
+      if (plan_.reduce[k] < 8) blocks_[k].walk = {.parts = 4, .back = plan_.reduce[k] != 2};
   // By an instant, with the flow of the image and its mask. An L2 that holds it all sends little of it to the
   // memory: throwing dead lines away then costs more than it saves (docs/engines.md, "What the L2 keeps").
   std::int64_t written = tables + static_cast<std::int64_t>(5 * plane());
@@ -125,6 +132,7 @@ std::expected<void, Refusal> RifeFusedEngine::chain(cudaStream_t stream, const C
   Dead read;  // by an assembly, of the block before
   for (std::size_t k = 0; k < blocks_.size(); ++k) {
     const Block& block = blocks_[k];
+    glue.walk = block.walk;
     if (auto ok = cuda_check(block.glue->run(stream, glue, height(), width(), work), "native RIFE: assembly");
         !ok)
       return ok;
