@@ -779,10 +779,12 @@ TEST_CASE("play.toml keeps the grade and interpolation from before a session sho
   PlaySettings running;  // the current chain, Ctrl+0 shortcut applied
   running.grade = false;
   running.rife_factor = 0;
-  const PlaySettings saved = with_kept_choices(KeptChoices{.grade = true, .rife = std::pair{2, 1}}, running);
+  const PlaySettings saved =
+      with_kept_choices(KeptChoices{.grade = true, .rife = MotionRate{2, 1, false}}, running);
   CHECK(saved.grade);
   CHECK(saved.rife_factor == 2);
   CHECK(saved.rife_factor_den == 1);
+  CHECK_FALSE(saved.rife_auto);
   const PlaySettings untouched = with_kept_choices(KeptChoices{}, running);
   CHECK(untouched == running);
 }
@@ -813,7 +815,7 @@ TEST_CASE("play.toml does not keep what a preset fitted to one video", "[app][se
   PlaySettings off = episode;
   off.rife_factor = 0;
   kept = {.grade = std::nullopt,
-          .rife = std::pair{episode.rife_factor, episode.rife_factor_den},
+          .rife = motion_rate(episode),
           .fit = PresetFit{Preset::Auto, machine, kTypicalSource}};
   CHECK(with_kept_choices(kept, off) == episode);
 }

@@ -86,10 +86,7 @@ PlaySettings rederived(const PlaySettings& settings, const Machine& machine, con
                        const PlayOptions& file_options, const KeptChoices& kept) {
   PlaySettings out =
       settings_for(with_chain(settings, apply_preset(settings, machine, source)), file_options);
-  if (kept.rife) {
-    out.rife_factor = settings.rife_factor;
-    out.rife_factor_den = settings.rife_factor_den;
-  }
+  if (kept.rife) set_motion_rate(out, motion_rate(settings));
   log_channel("app")->info("chain rebuilt for this screen and engine ({} p, ×{})", out.work_height,
                            out.rife_factor);
   return out;

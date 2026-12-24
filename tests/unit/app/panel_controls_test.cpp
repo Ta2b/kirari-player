@@ -10,6 +10,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <imgui.h>
 
+#include "app/play/i18n/i18n.h"
+#include "app/play/settings/settings.h"
+#include "app/play/ui/menu/settings_chain_tabs.h"
+#include "app/play/ui/menu/settings_panel.h"
+#include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
 
 namespace kirari::app::play {
@@ -34,6 +39,25 @@ class Frame {
   ~Frame() { ImGui::DestroyContext(); }
   Frame(const Frame&) = delete;
   Frame& operator=(const Frame&) = delete;
+};
+
+// The same with the menu's fonts and layout state (panel_state.h).
+class MenuFrame {
+ public:
+  MenuFrame() {
+    ImGuiIO& io = ImGui::GetIO();
+    io.Fonts->Clear();  // the interface font takes the place of ImGui's
+    load_fonts(*io.Fonts, fallbacks_, state_.bold);
+    unsigned char* pixels = nullptr;
+    int side = 0;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &side, &side);
+    io.UserData = &state_;
+  }
+
+ private:
+  Frame frame_;
+  std::vector<FontFile> fallbacks_;
+  panel::State state_;
 };
 
 // What a window of this width draws, read back through ImGui's log.
@@ -176,19 +200,55 @@ TEST_CASE("A text wider than its box is broken into lines", "[app][panel]") {
   CHECK(height(170.0F) > height(500.0F));
 }
 
+TEST_CASE("A greyed button choice still shows which one is chosen", "[app][panel]") {
+  const Frame frame;
+  ImGui::GetStyle().Colors[ImGuiCol_Button] = theme::kRaised;
+  constexpr std::array<const char*, 2> kNames{"Steady", "Highest rate"};
+  const auto colors = [&](int chosen) {
+    std::vector<ImU32> seen;
+    for (int i = 0; i < 2; ++i) {  // the first frame lays the window out
+      ImGui::NewFrame();
+      ImGui::SetNextWindowSize(ImVec2(700.0F, 400.0F));
+      ImGui::Begin("menu");
+      ImGui::BeginDisabled();
+      panel::segments("##pacing", chosen, kNames);
+      ImGui::EndDisabled();
+      seen.clear();
+      for (const ImDrawVert& vertex : ImGui::GetWindowDrawList()->VtxBuffer) seen.push_back(vertex.col);
+      ImGui::End();
+      ImGui::Render();
+    }
+    return seen;
+  };
+  CHECK(colors(0) != colors(1));
+}
+
+TEST_CASE("The frame pacing stays shown, greyed, with the interpolation off", "[app][panel]") {
+  const MenuFrame frame;
+  i18n::set_language(i18n::Language::English);
+  SettingsChoices choices;
+  choices.rife_available = true;
+  PlaySettings settings;
+  const auto tab = [&] { return drawn(1'000.0F, [&] { fluidity_tab(settings, choices); }); };
+  REQUIRE(settings.rife_auto);
+  CHECK(tab().contains("Highest rate"));
+
+  settings.rife_auto = false;  // as the list's "Off" writes it
+  settings.rife_factor = 0;
+  const std::string off = tab();
+  CHECK(off.contains("Highest rate"));
+  CHECK_FALSE(off.contains("Fixed"));
+
+  settings.rife_factor = 2;  // --rife=2
+  const std::string fixed = tab();
+  CHECK(fixed.contains("Fixed (×2)"));
+  CHECK_FALSE(fixed.contains("Highest rate"));
+}
+
 // The rail would slide under the pointer that drags its handle: "Max (144 fps)" is longer than "143 fps", and
 // the value turns bold when it leaves its default.
 TEST_CASE("A slider whose longest text is known keeps its rail when the value changes", "[app][panel]") {
-  const Frame frame;
-  std::vector<FontFile> fallbacks;
-  panel::State state;
-  ImGuiIO& io = ImGui::GetIO();
-  io.Fonts->Clear();  // the interface font takes the place of ImGui's
-  load_fonts(*io.Fonts, fallbacks, state.bold);
-  unsigned char* pixels = nullptr;
-  int side = 0;
-  io.Fonts->GetTexDataAsRGBA32(&pixels, &side, &side);
-  io.UserData = &state;
+  const MenuFrame frame;
   const auto rail = [](const std::string& value, bool modified) {
     ImGui::NewFrame();
     ImGui::SetNextWindowSize(ImVec2(400.0F, 200.0F));

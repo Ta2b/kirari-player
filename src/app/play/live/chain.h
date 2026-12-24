@@ -53,20 +53,30 @@ struct LoadedLooks {
 
 // --- Session shortcuts ---
 
+// The interpolation's multiplier, 0 when it is off, and whether the Auto follows the screen instead of it.
+struct MotionRate {
+  int factor = 0;
+  int den = 1;
+  bool automatic = false;
+  friend bool operator==(const MotionRate&, const MotionRate&) = default;
+};
+
+MotionRate motion_rate(const PlaySettings& settings);
+void set_motion_rate(PlaySettings& settings, const MotionRate& rate);
+
 // The play.toml values that a session shortcut (Ctrl+G, interpolation, turn everything off) replaced in the
 // chain; nothing: the chain follows the file. They survive the reopenings of a video's chain (Player::kept).
 struct KeptChoices {
   std::optional<bool> grade;
-  std::optional<std::pair<int, int>> rife;  // factor, denominator
+  std::optional<MotionRate> rife;
   // The preset this video's chain was last derived from, even once an edit has made it Custom: play.toml does
   // not keep what it fitted to this video (without_source_fit).
   std::optional<PresetFit> fit;
 };
 
-// The factor (and its denominator) after Ctrl+I: off if it was running; otherwise the one the session had
-// kept (×2 or ×5/2 and not ×3), failing that kDefaultRifeFactor.
-std::pair<int, int> toggled_interpolation(int factor, int den,
-                                          const std::optional<std::pair<int, int>>& kept);
+// The interpolation after Ctrl+I: off if it was running; otherwise as the session had it (×2 or ×5/2),
+// failing that the Auto, as the menu turns it on: a fixed multiplier takes the frame pacing away.
+MotionRate toggled_interpolation(const MotionRate& now, const std::optional<MotionRate>& kept);
 
 // What the gpu thread reads of these settings from its first frame, in playback as in the export: the
 // reduction, the Debanding box (before SPAN where the engine does it, otherwise at render) and the

@@ -382,9 +382,8 @@ void vrr_notes(const SettingsChoices& choices) {
   }
 }
 
-// A fixed factor during playback (command line, calibration, fallback): the line shows it and brings it back
-// to the Auto. In Auto, nothing: the Auto targets the presentation instants (core/free_rate.h), without
-// another mode.
+// A fixed factor during playback (command line): the line shows it and brings it back to the Auto. In Auto,
+// nothing: the Auto targets the presentation instants (core/free_rate.h), without another mode.
 void fixed_combo(PlaySettings& d) {
   const std::string shown = i18n::tr_format("Fixed ({})", factor_text(factor_of(d)));
   if (panel::begin_combo(panel::left(i18n::tr("Mode")).c_str(), shown.c_str())) {
@@ -421,6 +420,18 @@ void pacing_combo(PlaySettings& d) {
   panel::choice(i18n::tr("Frame pacing"), d.steady_pacing, panel::defaults().steady_pacing, std::span(modes),
                 {.body = i18n::tr("What to show when the card can't render every refresh. No effect with "
                                   "VRR.")});
+}
+
+// During playback. "Off" is a fixed factor of zero: the pacing stays there, greyed, for when it is on again.
+void playback_rate(PlaySettings& d, const SettingsChoices& choices, bool on) {
+  if (d.rife_auto || !on)
+    pacing_combo(d);
+  else
+    fixed_combo(d);
+  ImGui::BeginDisabled(!d.rife_auto);
+  fps_limit_row(d, choices);
+  ImGui::EndDisabled();
+  keep_up_checkbox(d);
 }
 
 // The export's multiplier: always fixed, independent of the screen.
@@ -542,14 +553,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     if (exporting) {
       multiplier_combo(d, choices.source_fps);
     } else {
-      if (d.rife_auto)
-        pacing_combo(d);
-      else
-        fixed_combo(d);
-      ImGui::BeginDisabled(!d.rife_auto);
-      fps_limit_row(d, choices);
-      ImGui::EndDisabled();
-      keep_up_checkbox(d);
+      playback_rate(d, choices, on);
     }
     ImGui::EndDisabled();
     panel::end_boxes();

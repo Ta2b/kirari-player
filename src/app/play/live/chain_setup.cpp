@@ -58,6 +58,7 @@ std::string_view ChainEngines::motion_name() const {
 }
 
 std::string ChainEngines::motion_label(const PlaySettings& settings) const {
+  if (settings.rife_factor < 2) return {};  // turned off during playback, its engine still loaded
   const bool gmfss = gmfss_use == GmfssUse::Only;
   const std::string cadence = settings.rife_auto ? i18n::tr("Auto") : factor_text(factor_of(settings));
   if (use_drba()) {

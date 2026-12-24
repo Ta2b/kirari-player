@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <array>
 #include <format>
-#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -22,6 +21,7 @@
 #include "app/play/ui/visible_error.h"
 #include "audio/devices.h"
 #include "chain/plan/source_fit.h"
+#include "core/auto_limits.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/overloaded.h"
@@ -53,12 +53,19 @@ double fps_of(const media::Rational& rate) {
 
 // --- Session shortcuts ---
 
+MotionRate motion_rate(const PlaySettings& settings) {
+  return {.factor = settings.rife_factor, .den = settings.rife_factor_den, .automatic = settings.rife_auto};
+}
+
+void set_motion_rate(PlaySettings& settings, const MotionRate& rate) {
+  settings.rife_factor = rate.factor;
+  settings.rife_factor_den = rate.den;
+  settings.rife_auto = rate.automatic;
+}
+
 PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings) {
   if (kept.grade) settings.grade = *kept.grade;
-  if (kept.rife) {
-    settings.rife_factor = kept.rife->first;
-    settings.rife_factor_den = kept.rife->second;
-  }
+  if (kept.rife) set_motion_rate(settings, *kept.rife);
   if (kept.fit) {
     const ChainSettings chain = without_source_fit(settings, *kept.fit);
     settings = with_chain(std::move(settings), chain);
@@ -88,11 +95,10 @@ bool grade_changed(const PlaySettings& a, const PlaySettings& b) {
 
 }  // namespace
 
-std::pair<int, int> toggled_interpolation(int factor, int den,
-                                          const std::optional<std::pair<int, int>>& kept) {
-  if (factor >= 2) return {0, den};
-  if (kept && kept->first >= 2) return *kept;
-  return {kDefaultRifeFactor, 1};
+MotionRate toggled_interpolation(const MotionRate& now, const std::optional<MotionRate>& kept) {
+  if (now.factor >= 2) return {.factor = 0, .den = now.den, .automatic = now.automatic};
+  if (kept && kept->factor >= 2) return *kept;
+  return {.factor = core::kAutoMaxStep, .den = 1, .automatic = true};
 }
 
 namespace {
@@ -113,7 +119,7 @@ i18n::Translated skipped_toast(const ControlsView& view) {
 // A shortcut changes the chain for the session: play.toml keeps what it had before.
 void keep_for_file(Chain& to, bool grade, bool rife) {
   if (grade && !to.kept.grade) to.kept.grade = to.running.grade;
-  if (rife && !to.kept.rife) to.kept.rife = std::pair{to.running.rife_factor, to.running.rife_factor_den};
+  if (rife && !to.kept.rife) to.kept.rife = motion_rate(to.running);
 }
 
 // --- Tracks ---
@@ -218,6 +224,13 @@ bool motion_held_off(Chain& to, const PlaySettings& wanted, std::int64_t now_us)
   return true;
 }
 
+// What the screen says of the interpolation that now plays.
+i18n::Translated motion_toast(const PlaySettings& s) {
+  if (s.rife_factor < 2) return i18n::ui_tr("Interpolation off");
+  if (s.rife_auto) return i18n::ui_tr("Interpolation: Auto");
+  return i18n::ui_tr_format("Interpolation {}", factor_text(factor_of(s)));
+}
+
 // The multiplier changed live. An interpolation refused at opening does not run; another factor changes
 // nothing, the panel keeps "Retry".
 void apply_factor(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
@@ -229,10 +242,7 @@ void apply_factor(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   }
   log_channel("app")->info("live interpolation: {}", factor_text(factor_of(wanted)));
   to.live.set_rife_factor(factor_of(wanted));
-  controls.notify(wanted.rife_factor >= 2
-                      ? i18n::ui_tr_format("Interpolation {}", factor_text(factor_of(wanted)))
-                      : i18n::ui_tr(("Interpolation off")),
-                  now_us);
+  controls.notify(motion_toast(wanted), now_us);
 }
 
 namespace {
@@ -289,10 +299,10 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   PlaySettings& r = to.running;
   Controls& controls = to.ui.controls();
   i18n::set_language(interface_language(wanted.language));
-  if (factor_of(wanted) != factor_of(r)) apply_factor(to, wanted, now_us);
-  if (wanted.rife_auto != r.rife_auto) {
-    if (wanted.rife_auto) controls.notify(i18n::ui_tr("Interpolation: Auto"), now_us);
-  }
+  if (factor_of(wanted) != factor_of(r))
+    apply_factor(to, wanted, now_us);
+  else if (wanted.rife_auto && !r.rife_auto)
+    controls.notify(motion_toast(wanted), now_us);
   if (to.header_text) to.session.set_header({to.header_text(wanted)});
   apply_live_motion(to, wanted, now_us);
   if (wanted.downscale != r.downscale) {
@@ -374,10 +384,7 @@ void try_motion_again(Chain& to) {
 bool motion_asked_again(Chain& to, std::int64_t now_us) {
   if (to.motion == nullptr || !cut_holds(*to.motion, to.running)) return false;
   try_motion_again(to);
-  to.ui.controls().notify(to.running.rife_auto
-                              ? i18n::ui_tr("Interpolation: Auto")
-                              : i18n::ui_tr_format("Interpolation {}", factor_text(factor_of(to.running))),
-                          now_us);
+  to.ui.controls().notify(motion_toast(to.running), now_us);
   return true;
 }
 
@@ -386,8 +393,7 @@ void toggle_motion(Chain& to, std::int64_t now_us) {
   if (motion_asked_again(to, now_us)) return;
   PlaySettings wanted = to.running;
   keep_for_file(to, false, true);
-  std::tie(wanted.rife_factor, wanted.rife_factor_den) =
-      toggled_interpolation(wanted.rife_factor, wanted.rife_factor_den, to.kept.rife);
+  set_motion_rate(wanted, toggled_interpolation(motion_rate(wanted), to.kept.rife));
   if (!motion_held_off(to, wanted, now_us)) switch_chain(to, wanted, now_us);
 }
 
@@ -518,8 +524,7 @@ void step_episode_from(Chain& to, const StepEpisode& step, std::int64_t now_us) 
 void follow_menu(KeptChoices& kept, const PlaySettings& running, const PlaySettings& wanted) {
   // The menu that changes one of these settings chooses it for good; otherwise the shortcut stays.
   if (wanted.grade != running.grade) kept.grade.reset();
-  if (wanted.rife_factor != running.rife_factor || wanted.rife_factor_den != running.rife_factor_den)
-    kept.rife.reset();
+  if (motion_rate(wanted) != motion_rate(running)) kept.rife.reset();
   // A preset that gives this video the same chain applies live: it is the one Custom would leave.
   if (kept.fit && wanted.preset != Preset::Custom) kept.fit->preset = wanted.preset;
 }

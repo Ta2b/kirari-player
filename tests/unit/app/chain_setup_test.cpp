@@ -67,6 +67,8 @@ TEST_CASE("GMFSS alone takes the working size without a RIFE engine", "[app][cha
   CHECK(chain.motion_label(settings).find("Auto") != std::string::npos);
   settings.rife_auto = false;
   CHECK(chain.motion_label(settings).find("×10") != std::string::npos);
+  settings.rife_factor = 0;  // turned off during playback: the engine stays loaded
+  CHECK(chain.motion_label(settings).empty());
 }
 
 TEST_CASE("GMFSS's label names no reduced motion: it is estimated at the work size", "[app][chain][gmfss]") {
@@ -376,17 +378,32 @@ TEST_CASE("C45-01: a kept reduced precision is shown on screen, quantified or no
   CHECK(with_layers.contains("+50"));
 }
 
-TEST_CASE("B08-01: Ctrl+I turns interpolation back on at the factor the session had, not at ×3",
+TEST_CASE("B08-01: Ctrl+I turns interpolation back on as the session had it, failing that in Auto",
           "[app][chain]") {
-  using Pair = std::pair<int, int>;
-  // On: Ctrl+I cuts it, the denominator stays.
-  CHECK(toggled_interpolation(5, 2, std::nullopt) == Pair{0, 2});
-  // Cut by Ctrl+I or Ctrl+0: the factor kept for the session comes back, ×5/2 included.
-  CHECK(toggled_interpolation(0, 2, Pair{5, 2}) == Pair{5, 2});
-  CHECK(toggled_interpolation(0, 1, Pair{2, 1}) == Pair{2, 1});
-  // Nothing kept (play.toml without interpolation), or a kept factor that did not interpolate: the default.
-  CHECK(toggled_interpolation(0, 1, std::nullopt) == Pair{kDefaultRifeFactor, 1});
-  CHECK(toggled_interpolation(0, 1, Pair{0, 1}) == Pair{kDefaultRifeFactor, 1});
+  // On: Ctrl+I cuts it, the denominator and the Auto stay.
+  CHECK(toggled_interpolation({5, 2, false}, std::nullopt) == MotionRate{0, 2, false});
+  CHECK(toggled_interpolation({10, 1, true}, std::nullopt) == MotionRate{0, 1, true});
+  // Cut by Ctrl+I or Ctrl+0: what the session kept comes back, ×5/2 and the Auto included.
+  CHECK(toggled_interpolation({0, 2, false}, MotionRate{5, 2, false}) == MotionRate{5, 2, false});
+  CHECK(toggled_interpolation({0, 1, false}, MotionRate{2, 1, false}) == MotionRate{2, 1, false});
+  CHECK(toggled_interpolation({0, 1, true}, MotionRate{10, 1, true}) == MotionRate{10, 1, true});
+  // Nothing kept, or kept off (the menu's "Off", a preset without interpolation): as the menu turns it on. A
+  // fixed ×3 took the frame pacing out of the menu.
+  const MotionRate automatic{core::kAutoMaxStep, 1, true};
+  CHECK(toggled_interpolation({0, 1, false}, std::nullopt) == automatic);
+  CHECK(toggled_interpolation({0, 1, false}, MotionRate{0, 1, false}) == automatic);
+}
+
+TEST_CASE("Session: what Ctrl+I changed goes back to play.toml as it was, the Auto included",
+          "[app][chain]") {
+  PlaySettings off;  // the menu's "Off"
+  off.rife_factor = 0;
+  off.rife_auto = false;
+  PlaySettings playing = off;
+  set_motion_rate(playing, toggled_interpolation(motion_rate(playing), std::nullopt));
+  REQUIRE(playing.rife_auto);
+  const PlaySettings filed = with_kept_choices(KeptChoices{.rife = motion_rate(off)}, playing);
+  CHECK(motion_rate(filed) == motion_rate(off));
 }
 
 TEST_CASE("B39-02: the playback facts go at the top of the report, video, display, output, chain",
