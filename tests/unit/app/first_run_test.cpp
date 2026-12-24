@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -10,6 +13,7 @@
 #include "app/play/bench/calibration_offer.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/player/player_notices.h"
+#include "app/play/ui/engine_screen.h"
 #include "core/file_sync.h"
 #include "core/settings.h"
 #include "core/text_file.h"
@@ -433,6 +437,60 @@ TEST_CASE("CUDA is not offered to whoever had it at hand, nor when it cannot pla
   // None of these counts as an offer made.
   CHECK_FALSE(std::filesystem::exists(notices));
   CHECK_FALSE(engine_offer(notices, kRtx, kHere, before).empty());
+}
+
+TEST_CASE("CUDA chosen on a machine whose RTX does not render: said once per card", "[app][first_run]") {
+  const kirari::test::ScratchDir dir("idle-rtx");
+  const auto notices = dir / "notices.toml";
+  const GpuFacts radeon{
+      .name = "AMD Radeon RX 9070 XT", .vendor = GpuVendor::Amd, .vram_bytes = 16 * kGiB, .wmma = true};
+  const std::vector<std::string> both{radeon.name, "NVIDIA GeForce RTX 3050"};
+  const core::Settings cuda = using_engine(core::Settings{}, core::EngineId::Cuda);
+  CHECK(idle_rtx_notice(notices, radeon, std::vector{radeon.name}, kHere, cuda).empty());  // no RTX here
+  CHECK(idle_rtx_notice(notices, kRtx, both, kHere, cuda).empty());                        // it renders
+  CHECK(idle_rtx_notice(notices, radeon, both, EnginesHere{.os = core::Os::Linux}, cuda).empty());
+  CHECK(idle_rtx_notice(notices, radeon, both, kHere, using_engine(cuda, core::EngineId::Vulkan)).empty());
+  CHECK_FALSE(std::filesystem::exists(notices));
+
+  const i18n::Translated said = idle_rtx_notice(notices, radeon, both, kHere, cuda);
+  CHECK(said.str().contains(radeon.name));
+  CHECK(said.str().contains("Settings > Video > General"));
+  CHECK(idle_rtx_notice(notices, radeon, both, kHere, cuda).empty());  // the next launches
+}
+
+TEST_CASE("Before any video, the menu and the report name the engine that will open", "[app][first_run]") {
+  constexpr core::EngineId kVulkan = core::EngineId::Vulkan;
+  const core::Settings cuda = using_engine(core::Settings{}, core::EngineId::Cuda);
+  const GpuFacts radeon{
+      .name = "AMD Radeon RX 9070 XT", .vendor = GpuVendor::Amd, .vram_bytes = 16 * kGiB, .wmma = true};
+  const GpuFacts gtx{.name = "NVIDIA GeForce GTX 1660", .vendor = GpuVendor::Nvidia, .vram_bytes = 6 * kGiB};
+  GpuFacts old = kRtx;
+  old.driver = std::to_string((575U << 22U) | (64U << 14U));
+  GpuFacts nvk = kRtx;
+  nvk.mesa_nvk = true;
+  nvk.tensor_cores = false;
+
+  CHECK(engine_to_open(kRtx, kHere, cuda) == core::EngineId::Cuda);
+  CHECK(fallback_note(cuda, engine_to_open(kRtx, kHere, cuda), kRtx).empty());
+  // The choice stays in the settings, Vulkan plays meanwhile, and the note says what CUDA lacks.
+  struct Case {
+    GpuFacts gpu;
+    const char* reason;
+  };
+  for (const auto& [gpu, reason] :
+       {Case{radeon, "needs an NVIDIA RTX card"}, Case{gtx, "needs an NVIDIA RTX card"},
+        Case{old, "is too old"}, Case{nvk, "needs the NVIDIA driver"}}) {
+    INFO(gpu.name << ", " << reason);
+    CHECK(engine_to_open(gpu, kHere, cuda) == kVulkan);
+    CHECK(fallback_note(cuda, kVulkan, gpu).contains(reason));
+    CHECK(wizard_tier(gpu, kHere, cuda) ==
+          wizard_tier(gpu, kHere, using_engine(cuda, core::EngineId::Vulkan)));
+  }
+  CHECK(engine_to_open(kRtx, EnginesHere{.os = core::Os::Linux}, cuda) == kVulkan);
+  CHECK(engine_to_open(kRtx, kHere, using_engine(cuda, kVulkan)) == kVulkan);
+  core::Settings none;
+  none.preferred = {};
+  CHECK_FALSE(engine_to_open(kRtx, kHere, none));
 }
 
 // E58-02: the assistant's level is the engine's, like playback's and the menu's, not the table's CUDA rank.

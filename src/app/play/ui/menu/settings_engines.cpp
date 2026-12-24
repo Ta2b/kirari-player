@@ -174,13 +174,16 @@ void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
 void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu) {
   section(i18n::tr("Engine"));
   const std::optional<core::EngineId> in_use = choices.engine_in_use;
+  // Without a video, the engine shown may stand in for the preferred one (engine_note): picking it is a
+  // choice.
+  const bool plays = !choices.no_video;
   const core::EngineId shown = draft.value_or(in_use.value_or(core::EngineId::Vulkan));
   ImGui::BeginDisabled(choices.switchable.size() < 2);
   if (panel::begin_combo(panel::left(i18n::tr("Backend")).c_str(),
                          std::string(engine_label(shown)).c_str())) {
     for (const core::EngineId id : choices.switchable) {
       if (panel::option(std::string(engine_label(id)).c_str(), shown == id))
-        draft = id == in_use ? std::nullopt : std::optional(id);
+        draft = plays && id == in_use ? std::nullopt : std::optional(id);
     }
     ImGui::EndCombo();
   }

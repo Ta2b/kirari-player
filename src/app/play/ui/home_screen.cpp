@@ -173,6 +173,8 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   GmfssMenuProbe probe;
   const GmfssAvailability gmfss = probe.read(places);
   const std::optional<DisplayFacts> display = window_display(h.screen.window());
+  const std::optional<core::EngineId> engine =
+      engine_to_open(gpu_facts(h.screen), engines_here(h.paths), st.engines);
   SettingsChoices choices{
       .models = model ? model->available : std::vector<std::string>{},
       .default_model = model ? model->default_name : std::string(),
@@ -193,7 +195,9 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .rife_folder = places.empty() ? std::string() : core::to_utf8(places.front()),
       .refresh_motion_models =
           motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), true, std::move(probe)),
-      .engine_in_use = st.engines.preferred[usage(core::Usage::Upscale)],
+      .engine_in_use = engine,
+      // Without the module, the box only has Vulkan: no card to blame.
+      .engine_note = on_cuda ? fallback_note(st.engines, engine, gpu_facts(h.screen)) : std::string(),
       .source_file = {},
       .kernel_check_allowed = h.options.kernel_check};
   // Video > General without an open video: the card, its tier, the sound outputs, as during playback.
@@ -215,15 +219,15 @@ RelaunchTracks session_kept(const HomeScreen& h, const HomeState& st) {
 }
 
 // For the report, which can be asked for here before any video.
-void note_home_facts(const HomeState& st, const PlaySettings& running) {
+void note_home_facts(const HomeScreen& h, const HomeState& st, const PlaySettings& running) {
   note_preset_facts(running);
-  if (const auto engine = st.engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)])
+  if (const auto engine = engine_to_open(gpu_facts(h.screen), engines_here(h.paths), st.engines))
     note_chosen_engine(engine_label(*engine));
 }
 
 void show_home_settings(const HomeScreen& h, const HomeState& st, const PlaySettings& running) {
   h.ui.set_settings(running, home_choices(h, st, running), true);
-  note_home_facts(st, running);
+  note_home_facts(h, st, running);
 }
 
 constexpr std::string_view kHomeStage = "home screen";  // i18n-ok: log
@@ -408,7 +412,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   LatestWriter writer;
   const auto save = [&] {
     st.saved = settings_to_save(running, from_file, started, h.options);
-    note_home_facts(st, running);
+    note_home_facts(h, st, running);
     writer.post("play.toml", save_job(h.settings_path, st.saved));
     dirty = false;
     saved_at = host_now_us();

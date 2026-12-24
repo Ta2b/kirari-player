@@ -29,15 +29,26 @@ i18n::Translated relaunch_notice(const PlayOptions& options, const std::optional
 }
 
 i18n::Translated fallback_notice(std::optional<RefusalCode> passed_over, std::optional<core::EngineId> wanted,
-                                 std::optional<core::EngineId> in_use, bool tensor_cores,
-                                 std::span<const std::string> cards) {
+                                 std::optional<core::EngineId> in_use, bool tensor_cores) {
   if (!wanted || !in_use || wanted == in_use) return {};
-  if (offered_engines({*wanted}, tensor_cores, cards).empty()) return {};
+  if (offered_engines({*wanted}, tensor_cores, {}).empty()) return {};
   if (passed_over == RefusalCode::SdkRejected)
     return i18n::ui_tr_format("{} needs a newer graphics driver: {} is used, slower", engine_label(*wanted),
                               engine_label(*in_use));
   return i18n::ui_tr_format("{} unavailable: {} is used, slower (Settings > Video > General)",
                             engine_label(*wanted), engine_label(*in_use));
+}
+
+i18n::Translated idle_rtx_notice(const std::filesystem::path& notices, const GpuFacts& gpu,
+                                 std::span<const std::string> cards, const EnginesHere& here,
+                                 const core::Settings& engines) {
+  const bool asked =
+      engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda;
+  if (!asked || !here.on_cuda || gpu.tensor_cores || !names_an_rtx(cards)) return {};
+  if (!first_notice(notices, "engines", "rtx_idle", gpu.name)) return {};
+  log_channel("app")->info("CUDA chosen, {} renders with Vulkan: said once", gpu.name);
+  return i18n::ui_tr_format("{} plays with Vulkan; CUDA needs the RTX card (Settings > Video > General)",
+                            gpu.name);
 }
 
 i18n::Translated engine_offer(const std::filesystem::path& notices, const GpuFacts& gpu,

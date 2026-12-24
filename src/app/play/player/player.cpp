@@ -357,9 +357,12 @@ void announce_once(Player& player, Announced& announced, UpdateNews& news, Updat
   if (auto notice = take_update_notice(news, mode)) player.add_notice(*notice);
   if (!announced.machine) {
     announced.machine = true;
-    if (!scripted)
-      player.add_notice(engine_offer(paths::notices(player.settings_path.parent_path()), gpu,
-                                     engines_here(player.paths), player.engines));
+    if (!scripted) {
+      const std::filesystem::path notices = paths::notices(player.settings_path.parent_path());
+      const EnginesHere here = engines_here(player.paths);
+      player.add_notice(engine_offer(notices, gpu, here, player.engines));
+      player.add_notice(idle_rtx_notice(notices, gpu, player.screen.device_names(), here, player.engines));
+    }
     announce_profile(player, saved, host);
   }
 }
@@ -894,9 +897,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       library_wanted = wanted;
       // The chosen engine refuses this GPU (driver too old, damaged module): another one replaces it, slower;
       // said on screen once, the reason in the log and in Video > General.
-      engine_fallback =
-          fallback_notice(library->passed_over_code(), wanted, engine_of_library(library->path()),
-                          here.tensor_cores, (*screen)->device_names());
+      engine_fallback = fallback_notice(library->passed_over_code(), wanted,
+                                        engine_of_library(library->path()), here.tensor_cores);
     }
 
     const CalibrationHost hosted = host();  // at this opening

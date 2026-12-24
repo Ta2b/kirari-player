@@ -101,7 +101,7 @@ PlaySettings rederived(const PlaySettings& settings, const Machine& machine, con
 }
 
 // The machine a calibration is compared with. The engine that will play SPAN and RIFE: the library already
-// open if the choice has not moved since (opened_for), otherwise the preferred one if it is installed.
+// open if the choice has not moved since (opened_for), otherwise the one that will open (plays_on_cuda).
 CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const BackendLibrary* library,
                                  const std::optional<core::EngineId>& opened_for,
                                  const core::Settings& engines, const PlayerPaths& paths) {
@@ -109,7 +109,7 @@ CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const
       engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)];
   const bool on_cuda = library != nullptr && preferred == opened_for
                            ? engine_of_library(library->path()) == core::EngineId::Cuda
-                           : preferred == core::EngineId::Cuda && cuda_backend_present(paths);
+                           : plays_on_cuda(here, engines_here(paths), engines);
   return {.gpu = here.name,
           .display_height = display_height(window),
           .on_cuda = on_cuda,

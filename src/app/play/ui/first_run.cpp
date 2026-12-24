@@ -207,7 +207,14 @@ core::Settings settings_after(const FirstRunView& view, core::Settings settings)
 bool plays_on_cuda(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& engines) {
   return here.on_cuda &&
          engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda &&
-         cuda_driver_problem(gpu).empty();
+         gpu.tensor_cores && cuda_driver_problem(gpu).empty();
+}
+
+std::optional<core::EngineId> engine_to_open(const GpuFacts& gpu, const EnginesHere& here,
+                                             const core::Settings& engines) {
+  const std::optional<core::EngineId> preferred =
+      engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)];
+  return !preferred || plays_on_cuda(gpu, here, engines) ? preferred : core::EngineId::Vulkan;
 }
 
 Tier wizard_tier(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& engines) {

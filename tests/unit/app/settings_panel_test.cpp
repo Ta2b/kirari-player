@@ -32,6 +32,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/user_keys.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_calibration.h"
@@ -291,6 +292,33 @@ TEST_CASE("Menu: the anime grade has its box, and greys its settings when it is 
   menu.choices.source_hdr = true;
   menu.press("Anime grade");
   CHECK(menu.running.grade);
+}
+
+// Vulkan stands in for a CUDA this card does not play: picking it there is how to give CUDA up.
+TEST_CASE("Menu: on the home screen, the engine shown can be chosen in place of the preferred one",
+          "[app][settings][panel]") {
+  SettingsChoices home = episode();
+  home.no_video = true;
+  home.engine_in_use = core::EngineId::Vulkan;
+  home.engine_note = "why CUDA does not play";
+  home.switchable = {core::EngineId::Vulkan};
+  SECTION("Vulkan alone here: named, with the reason") {
+    PanelRig menu({}, home);
+    menu.page(1, "General");
+    CHECK(menu.text().contains("Vulkan"));
+    CHECK(menu.text().contains(home.engine_note));
+  }
+  SECTION("an RTX elsewhere in the machine") {
+    home.switchable.push_back(core::EngineId::Cuda);
+    const core::EngineId picked = GENERATE(core::EngineId::Vulkan, core::EngineId::Cuda);
+    PanelRig menu({}, home);
+    menu.page(1, "General");
+    menu.choose("Backend", std::string(engine_label(picked)).c_str());
+    REQUIRE(menu.actions.size() == 1);
+    const auto* use = std::get_if<UseEngine>(menu.actions.data());
+    REQUIRE(use != nullptr);
+    CHECK(use->id == picked);
+  }
 }
 
 // The setting keeps the card's name: a second line of the same name could not mean the second card.
