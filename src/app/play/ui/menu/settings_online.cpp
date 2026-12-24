@@ -105,10 +105,11 @@ void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   account_line(ListService::AniList, lists, state, accounts.anilist);
   panel::check(
       i18n::tr("Update my AniList list"), d.anilist_list, panel::defaults().anilist_list,
-      {.body = i18n::tr("When you have watched 85% of an episode, its number goes to your AniList list "
-                        "(never backwards: an episode watched again changes nothing). Each series "
-                        "of a folder is asked once, on a small card at the top left. Recommended: "
-                        "off, it uses the Internet."),
+      {.body = i18n::tr(
+           "When you reach 85% of an episode, having watched at least 2 minutes of it (less if it is "
+           "short), its number goes to your AniList list (never backwards: an episode watched again changes "
+           "nothing). Each series of a folder is asked once, on a small card at the top left. Recommended: "
+           "off, it uses the Internet."),
        .unavailable = accounts.anilist ? std::string_view() : i18n::tr("Connect AniList first.")});
   ImGui::Spacing();
   account_line(ListService::MyAnimeList, lists, state, accounts.mal);

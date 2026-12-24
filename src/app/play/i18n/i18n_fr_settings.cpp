@@ -177,13 +177,14 @@ constexpr std::array kSettingsPages{
           "tard. Recommandé : désactivé, vos amis le voient."},
     Entry{"Anime lists", "Listes d'anime"},
     Entry{"Update my AniList list", "Mettre à jour ma liste AniList"},
-    Entry{
-        "When you have watched 85% of an episode, its number goes to your AniList list (never backwards: an "
-        "episode watched again changes nothing). Each series of a folder is asked once, on a small card at "
-        "the top left. Recommended: off, it uses the Internet.",
-        "Quand 85 % d'un épisode est vu, son numéro part dans votre liste AniList (jamais en arrière : un "
-        "épisode revu ne change rien). Chaque série d'un dossier est demandée une fois, sur une petite carte "
-        "en haut à gauche. Recommandé : désactivé, il passe par Internet."},
+    Entry{"When you reach 85% of an episode, having watched at least 2 minutes of it (less if it is short), "
+          "its number goes to your AniList list (never backwards: an episode watched again changes nothing). "
+          "Each series of a folder is asked once, on a small card at the top left. Recommended: off, it uses "
+          "the Internet.",
+          "Quand vous arrivez à 85 % d'un épisode, après en avoir regardé au moins 2 minutes (moins s'il est "
+          "court), son numéro part dans votre liste AniList (jamais en arrière : un épisode revu ne change "
+          "rien). Chaque série d'un dossier est demandée une fois, sur une petite carte en haut à gauche. "
+          "Recommandé : désactivé, il passe par Internet."},
     Entry{"Connect AniList first.", "Connectez d'abord AniList."},
     Entry{"Update my MyAnimeList list", "Mettre à jour ma liste MyAnimeList"},
     Entry{

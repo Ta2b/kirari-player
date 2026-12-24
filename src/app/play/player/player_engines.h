@@ -36,6 +36,7 @@
 #include "app/play/screen/windows_hdr.h"
 #include "app/play/session/discord_presence.h"
 #include "app/play/session/list_tracker.h"
+#include "app/play/session/played_time.h"
 #include "app/play/session/theme_finder.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/update_thread.h"
@@ -228,6 +229,9 @@ struct Player {
   // The episode shown on Discord, if the setting wants it: play()'s, so that the activity goes from one
   // episode to the next without leaving the profile.
   DiscordPresence& discord;
+  // The time of the current video really played, for the lists: counted with the lists off too, so turning
+  // them on before the end of an episode still counts it.
+  PlayedTime played;
   // The tracking of AniList and MyAnimeList lists (list_tracker.h): play()'s, created when the first setting
   // is turned on and shared with the interface (its card and the menu). The episodes it could not send yet
   // wait from one video to the next.

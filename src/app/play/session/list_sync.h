@@ -1,7 +1,9 @@
 // The progress sent to the AniList and MyAnimeList lists (settings off by default): an episode counts as
-// watched at 85 % of its length (the ending theme and the preview come after), once per episode. The list
-// only moves forward: a rewatched episode does not move back a series that is already further. Here the rules
-// and the messages, without network; the series comes from the confirmed folder (series_folders.h).
+// watched at 85 % of its length (the ending theme and the preview come after), once per episode, and only if
+// some of it was played: a click near the end to find a scene again is not an episode watched. The list only
+// moves forward, so such a mistake could only be undone on the site. A rewatched episode does not move back a
+// series that is already further. Here the rules and the messages, without network; the series comes from the
+// confirmed folder (series_folders.h).
 #pragma once
 
 #include <cstdint>
@@ -15,9 +17,13 @@
 namespace kirari::app::play {
 
 inline constexpr double kWatchedShare = 0.85;
+// The playback an episode needs (played_time.h), or a tenth of it below 20 minutes: less than what follows
+// kWatchedShare, so an episode resumed before that point and played to its end always counts.
+inline constexpr std::int64_t kWatchedPlayedUs = 120'000'000;
+inline constexpr std::int64_t kWatchedPlayedPart = 10;
 
-// The episode is watched at this position (unknown duration: never).
-bool episode_watched(std::int64_t position_us, std::int64_t duration_us);
+// The episode is watched at this position, played_us of it having been played (unknown duration: never).
+bool episode_watched(std::int64_t position_us, std::int64_t duration_us, std::int64_t played_us);
 
 // The user's entry for the series, as the list holds it before the send, and what the service says of the
 // series.

@@ -129,6 +129,7 @@ struct Scene {
             .name = file_episode_name(file),
             .position_us = static_cast<std::int64_t>(share * 1'400'000'000),
             .duration_us = 1'400'000'000,
+            .played_us = static_cast<std::int64_t>(share * 1'400'000'000),
             .anilist = true,
             .mal = true};
   }
@@ -547,6 +548,24 @@ TEST_CASE("Lists: a question left without an answer goes with its video", "[app]
   // Tracking turned off meanwhile: nothing asks again.
   tracker.follow({.file = scene.folder / "Show - 02.mkv"});
   CHECK_FALSE(tracker.question());
+}
+
+TEST_CASE("Lists: a click near the end of an episode does not move the list", "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed({.anilist_id = 1, .title = "Show", .name_title = "Show"});
+  scene.services.answer("SaveMediaListEntry", "{}");
+  scene.services.answer("Media(id:1)",
+                        R"({"data":{"Media":{"episodes":24,"mediaListEntry":{"progress":3}}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  tracker.follow(scene.at("Show - 12", 0.01));
+  REQUIRE(eventually([&] { return tracker.folder_series().has_value(); }));
+  ListWatch clicked = scene.at("Show - 12", 0.9);
+  clicked.played_us = 20'000'000;
+  tracker.follow(clicked);
+  // The next episode is the first question asked: the twelfth was not queued before it.
+  scene.watch(tracker, "Show - 04");
+  CHECK(scene.services.asked("progress:4,status:CURRENT") == 1);
+  CHECK(scene.services.asked("progress:12") == 0);
 }
 
 TEST_CASE("Lists: a video opened again counts again", "[app][list_tracker]") {

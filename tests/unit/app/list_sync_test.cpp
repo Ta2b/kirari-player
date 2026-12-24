@@ -20,9 +20,9 @@
 using namespace kirari::app::play;
 
 TEST_CASE("Tracking: an episode watched at 85%, a list that only moves forward", "[app][list_sync]") {
-  CHECK_FALSE(episode_watched(84'000'000, 100'000'000));
-  CHECK(episode_watched(85'000'000, 100'000'000));
-  CHECK_FALSE(episode_watched(85'000'000, 0));
+  CHECK_FALSE(episode_watched(84'000'000, 100'000'000, 84'000'000));
+  CHECK(episode_watched(85'000'000, 100'000'000, 85'000'000));
+  CHECK_FALSE(episode_watched(85'000'000, 0, 85'000'000));
   CHECK(list_update(5, {.progress = 4}, 12) == ListUpdate{.progress = 5, .completed = false});
   CHECK(list_update(12, {.progress = 11}, 12) == ListUpdate{.progress = 12, .completed = true});
   CHECK(list_update(7, {}, 0) == ListUpdate{.progress = 7, .completed = false});
@@ -32,6 +32,21 @@ TEST_CASE("Tracking: an episode watched at 85%, a list that only moves forward",
   // The last number of the series reached by a jump: completed only when its place in the series is sure.
   CHECK(list_update(13, {}, 13) == ListUpdate{.progress = 13, .completed = false});
   CHECK(list_update(13, {}, 13, true) == ListUpdate{.progress = 13, .completed = true});
+}
+
+TEST_CASE("Tracking: an episode clicked near its end is not watched", "[app][list_sync]") {
+  constexpr std::int64_t kSecond = 1'000'000;
+  constexpr std::int64_t kEpisode = 24 * 60 * kSecond;
+  CHECK_FALSE(episode_watched(kEpisode * 9 / 10, kEpisode, 0));
+  CHECK_FALSE(episode_watched(kEpisode * 9 / 10, kEpisode, 119 * kSecond));
+  CHECK(episode_watched(kEpisode * 9 / 10, kEpisode, 120 * kSecond));
+  // A short asks for a tenth of itself, not for two minutes it may not have.
+  constexpr std::int64_t kShort = 3 * 60 * kSecond;
+  CHECK_FALSE(episode_watched(kShort * 9 / 10, kShort, 17 * kSecond));
+  CHECK(episode_watched(kShort * 9 / 10, kShort, 18 * kSecond));
+  // Resumed just before 85 %, then played to the end: counted, whatever the length.
+  for (const std::int64_t length : {kShort, 12 * 60 * kSecond, kEpisode, 120 * 60 * kSecond})
+    CHECK(episode_watched(length, length, length * 15 / 100));
 }
 
 TEST_CASE("Tracking: AniList and MyAnimeList messages", "[app][list_sync]") {
