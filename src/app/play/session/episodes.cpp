@@ -260,8 +260,9 @@ void share_picture_numbers(std::vector<Video>& videos) {
 
 // "12 - Jupiter Jazz 1" beside "11 - Toys in the Attic" and "13 - Jupiter Jazz 2": the numbers before the
 // titles follow each other, they are the episodes. The same one before several numbers is the title's: "86 -
-// Eighty Six 10", "86 - Eighty Six 11".
-void share_title_numbers(std::vector<Video>& videos) {
+// Eighty Six 10", "86 - Eighty Six 11". In a part of a folder ("03 - Honky Tonk Women" and "12 - Jupiter Jazz
+// 1" opened together), the neighbours may be missing: several numbers are enough.
+void share_title_numbers(std::vector<Video>& videos, bool whole_folder) {
   struct Series {
     using Number = std::pair<int, int>;           // with its part: "12.5" is not episode 12
     std::set<Number> held;                        // the episodes read without a doubt
@@ -290,7 +291,8 @@ void share_title_numbers(std::vector<Video>& videos) {
     };
     const int episode = video.by_title->episode;
     if (series.distinct && !series.held.contains({episode, video.by_title->part}) &&
-        (known(episode - 1) || known(episode + 1)))
+        (known(episode - 1) || known(episode + 1) ||
+         (!whole_folder && series.held.size() + series.before_title.size() > 1)))
       video.place = video.by_title;
   }
 }
@@ -334,9 +336,9 @@ void share_pairs(std::vector<Video>& videos) {
 }
 
 // The places the names say together.
-void share_places(std::vector<Video>& videos) {
+void share_places(std::vector<Video>& videos, bool whole_folder) {
   share_picture_numbers(videos);
-  share_title_numbers(videos);
+  share_title_numbers(videos, whole_folder);
   share_pairs(videos);
   share_years(videos);
 }
@@ -362,7 +364,7 @@ std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir
       videos.push_back(std::move(video));
   }
   if (error) return std::nullopt;
-  share_places(videos);
+  share_places(videos, /*whole_folder=*/true);
   std::ranges::sort(videos, before);
   return videos;
 }
@@ -444,7 +446,7 @@ std::filesystem::path first_to_play(std::span<const std::filesystem::path> video
     if (!shelf.empty() && video.shelf < shelf.front().shelf) shelf.clear();
     shelf.push_back(std::move(video));
   }
-  share_places(shelf);
+  share_places(shelf, /*whole_folder=*/false);
   const auto name = [](const Video& video) { return core::to_utf8(video.path.filename()); };
   return std::ranges::min_element(shelf,
                                   [&](const Video& a, const Video& b) {

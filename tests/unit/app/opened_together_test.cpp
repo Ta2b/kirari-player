@@ -106,6 +106,26 @@ TEST_CASE("Opened together: the first is the one the others follow, in any order
   std::filesystem::remove_all(root);
 }
 
+// The neighbours that tell the numbers of a whole folder (episodes.h) are not opened.
+TEST_CASE("Opened together: a few episodes of a folder start with the lowest number before the titles",
+          "[app][drop]") {
+  constexpr std::array<std::array<std::string_view, 2>, 4> kPairs{{
+      {"/s/03 - Honky Tonk Women.mkv", "/s/12 - Jupiter Jazz 1.mkv"},
+      {"/s/12 - Jupiter Jazz 1.mkv", "/s/25 - The Real Folk Blues 2.mkv"},
+      {"/s/13 - Jupiter Jazz 2.mkv", "/s/25 - The Real Folk Blues 1.mkv"},
+      {"/s/86 - Eighty Six 09.mkv", "/s/86 - Eighty Six 11.mkv"},  // the title's number, not an episode
+  }};
+  std::uint64_t at_ms = 5'000;
+  OpenedTogether together;
+  for (const auto& pair : kPairs) {
+    const std::array<std::string_view, 2> reversed{pair[1], pair[0]};
+    CAPTURE(pair);
+    CHECK(played(together, pair, at_ms, 200) == pair[0]);
+    CHECK(played(together, reversed, at_ms + 60'000, 200) == pair[0]);
+    at_ms += 120'000;
+  }
+}
+
 // Without an episode, in the order of the names; two files of one name, whichever comes first.
 TEST_CASE("Opened together: specials, extras and copies have an order too", "[app][drop]") {
   constexpr std::array<std::string_view, 2> kExtras{"/s/NCED.mkv", "/s/Show S00E02.mkv"};
