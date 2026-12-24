@@ -9,12 +9,6 @@
 
 namespace kirari::gpu::cuda::rife {
 
-std::unexpected<Refusal> not_made(cudaError_t error, std::string_view part) {
-  if (error == cudaErrorInvalidValue)
-    return refuse(RefusalCode::FormatUnsupported, std::format("CUDA {}: outside the kernels", part));
-  return std::unexpected(cuda_refusal(error, std::format("CUDA {}", part)));
-}
-
 std::expected<Trunk, Refusal> Trunk::create(std::string_view name, const RifeNativePiece& piece,
                                             Head::Gives gives, int height, int width, cudaStream_t loading) {
   const auto refused = [name](cudaError_t error, std::string_view part) {
@@ -26,10 +20,10 @@ std::expected<Trunk, Refusal> Trunk::create(std::string_view name, const RifeNat
     return refused(cudaErrorInvalidValue, "layers");
   Trunk trunk;
   cudaError_t error = cudaSuccess;
-  trunk.down_ = Down::create(piece[1], height, width, loading, error);
+  trunk.down_ = Down::create(piece[1], 2 * height, 2 * width, 1, loading, error);
   if (!trunk.down_) return refused(error, "second convolution");
   trunk.chain_ = residual::Chain::create(std::span(piece).subspan(2, piece.size() - kAround), height, width,
-                                         loading, error);
+                                         1, loading, error);
   if (!trunk.chain_) return refused(error, "residual layers");
   trunk.head_ = Head::create(piece.back(), gives, height, width, loading, error);
   if (!trunk.head_) return refused(error, "last layer");
@@ -38,7 +32,8 @@ std::expected<Trunk, Refusal> Trunk::create(std::string_view name, const RifeNat
 
 std::expected<void, Refusal> Trunk::run(cudaStream_t stream, const void* in, const Tables& tables,
                                         const Motion& motion) const {
-  if (auto ok = cuda_check(down_->run(stream, in, chain_->input(), chain_->gap()), "second convolution"); !ok)
+  if (auto ok = cuda_check(down_->run(stream, in, chain_->input(), chain_->gaps()), "second convolution");
+      !ok)
     return ok;
   if (auto ok = cuda_check(chain_->run(stream), "residual layers"); !ok) return ok;
   return cuda_check(head_->run(stream, *chain_, tables, motion), "end of a block");

@@ -12,8 +12,8 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
-#include "gpu/nvidia/kernels/conv/residual_parts.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
+#include "gpu/nvidia/kernels/strips.cuh"
 #include "gpu/nvidia/kernels/texel.cuh"
 #include "gpu/nvidia/nets/tfix/confidence.h"
 #include "gpu/nvidia/nets/tfix/flow.cuh"
@@ -23,8 +23,6 @@ namespace kirari::gpu::cuda::tfix::input {
 
 using resident::as_half2;
 using resident::as_word;
-using residual::inverse;
-using residual::over;
 
 inline constexpr int kSide = 2, kUseful = 32 - 2 * kSide;  // columns of a strip
 inline constexpr int kWarps = 16, kThreads = kWarps * 32;
@@ -39,18 +37,16 @@ inline constexpr float kFar = -1.e6F;          // a position where a texture has
 struct Params {
   const Frame* frames = nullptr;  // of the window
   int first = 0, supports = 1;    // of the launch
-  LastFlow flow;                  // of the size of the output
+  BlockFlow flow;                 // of the size of the output
   Planes to;
-  int strips = 0, each = 0, more = 0;  // each: rows of a warp; the first `more` have another one
-  unsigned by_height = 0, by_strips = 0;
+  int strips = 0;          // of a support
+  unsigned by_strips = 0;  // residual::inverse
+  StripShares shares;      // of the strips of all the supports
 };
 inline void cut(Params& p, int blocks) {
   p.strips = (p.flow.width + 2 + kUseful - 1) / kUseful;  // a column of zeros on each side
-  const int rows = p.supports * p.strips * p.flow.height, warps = blocks * kWarps;
-  p.each = rows / warps;
-  p.more = rows % warps;
-  p.by_height = inverse(p.flow.height);
-  p.by_strips = inverse(p.strips);
+  p.by_strips = residual::inverse(p.strips);
+  p.shares = share_strips(p.supports * p.strips, p.flow.height, blocks * kWarps);
 }
 
 // What the five values around a point weigh once they are enlarged twice, then blurred on six pixels: less on
@@ -274,16 +270,10 @@ __global__ void __launch_bounds__(kThreads, 1) assemble(const Params p) {
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
   const Warp worker{p, ptx::smem_u32(raw) + static_cast<std::uint32_t>(warp * kLines + (kSide + lane) * 16),
                     lane};
-  const int rank = static_cast<int>(blockIdx.x) * kWarps + warp;
-  int from = rank * p.each + min(rank, p.more), left = p.each + (rank < p.more ? 1 : 0);
-#pragma unroll 1
-  while (left > 0) {
-    const int strip = over(from, p.by_height), row = from - strip * p.flow.height,
-              count = min(left, p.flow.height - row), support = over(strip, p.by_strips);
-    worker.run(support, strip - support * p.strips, row, row + count);
-    from += count;
-    left -= count;
-  }
+  each_strip(p.shares, static_cast<int>(blockIdx.x) * kWarps + warp, [&](int strip, int from, int end) {
+    const int support = residual::over(strip, p.by_strips);
+    worker.run(support, strip - support * p.strips, from, end);
+  });
 }
 
 }  // namespace kirari::gpu::cuda::tfix::input

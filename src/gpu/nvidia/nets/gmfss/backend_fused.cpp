@@ -10,6 +10,7 @@
 #include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
+#include "gpu/nvidia/nets/native_piece.h"
 #include "gpu/nvidia/sched/graphs.h"
 #include "onnx/gmfss_fused.h"
 #include "onnx/gmfss_native.h"
@@ -37,18 +38,7 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> native_ifnet(
   auto layers = onnx::gmfss_ifnet_blocks(*bytes, manifest.height, manifest.width);
   if (!layers) return std::unexpected(std::move(layers.error()));
   std::array<RifeNativePiece, 4> pieces;
-  for (std::size_t k = 0; k < pieces.size(); ++k) {
-    for (onnx::RifeNativeLayer& layer : (*layers)[k]) {
-      pieces[k].push_back({.transposed = layer.transposed,
-                           .cin = layer.cin,
-                           .cout = layer.cout,
-                           .stride = layer.stride,
-                           .weights = std::move(layer.weights),
-                           .bias = std::move(layer.bias),
-                           .slope = std::move(layer.slope),
-                           .scale = std::move(layer.scale)});
-    }
-  }
+  for (std::size_t k = 0; k < pieces.size(); ++k) pieces[k] = native_piece(std::move((*layers)[k]));
   return pieces;
 }
 

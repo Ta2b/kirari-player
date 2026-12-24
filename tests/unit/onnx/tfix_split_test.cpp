@@ -230,8 +230,8 @@ TEST_CASE("The TemporalFix models of the catalog split into pieces", "[onnx][onn
     REQUIRE(encoder);
     CHECK(encoder->size() == 1);
     CHECK_FALSE(split_tfix(*bytes, *split, TfixRole::Window, 67, 120));
-    // The native kernels: the encoder cut before its Resize, then chains of 3 × 3 convolutions (the separable
-    // ones folded).
+    // The native kernels: the encoder cut before its Resize, then chains of 3 × 3 convolutions, some of them
+    // separable.
     const SplitTensor from{.name = split->encode_input, .dims = {1, 3, 68, 120}};
     const SplitTensor to{.name = split->encode_last};
     const auto cut = extract_subgraph((*encoder)[0].model, std::span(&from, 1), std::span(&to, 1), "e");

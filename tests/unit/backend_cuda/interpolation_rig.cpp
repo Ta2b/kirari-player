@@ -144,11 +144,52 @@ gpu::cuda::RifeNativeConv native(const onnx::GmfssGridConv& conv) {
                                 .cout = conv.cout,
                                 .stride = conv.stride,
                                 .weights = conv.weights,
+                                .depth = {},
                                 .bias = conv.bias,
                                 .slope = {},
                                 .scale = {}};
   if (conv.out_slope != 1.F) out.slope.assign(static_cast<std::size_t>(conv.cout), conv.out_slope);
   return out;
+}
+
+gpu::cuda::RifeNativeConv residual_layer(Draw& draw, int channels, Residual kind) {
+  const auto count = static_cast<std::size_t>(channels);
+  gpu::cuda::RifeNativeConv layer;
+  if (kind == Residual::kDense) {
+    layer = native(draw.conv(channels, channels));
+  } else {
+    const auto reach = [](int terms) { return std::sqrt(3.F / static_cast<float>(terms)); };
+    layer.cin = layer.cout = channels;
+    layer.weights = draw.numbers(count * count, reach(channels));
+    layer.depth = draw.numbers(9 * count, reach(9));
+    layer.bias = draw.numbers(count, .25F);
+  }
+  layer.slope.assign(count, kSlope);
+  layer.scale = draw.numbers(count, 1.F);
+  return layer;
+}
+
+Values replayed(const gpu::cuda::RifeNativeConv& layer, const Values& in) {
+  onnx::GmfssGridConv conv{.transposed = layer.transposed,
+                           .cin = layer.cin,
+                           .cout = layer.cout,
+                           .stride = layer.stride,
+                           .weights = layer.weights,
+                           .bias = layer.bias,
+                           .out_slope = layer.slope.empty() ? 1.F : layer.slope.front()};
+  const auto inputs = static_cast<std::size_t>(layer.cin);
+  if (!layer.depth.empty()) {
+    conv.weights.resize(9 * layer.weights.size());
+    for (std::size_t i = 0; i < conv.weights.size(); ++i) {
+      const std::size_t input = i % inputs, tap = i / inputs % 9, output = i / inputs / 9;
+      conv.weights[i] = layer.weights[output * inputs + input] * layer.depth[input * 9 + tap];
+    }
+  }
+  if (layer.scale.empty()) return convolved(conv, in, nullptr);
+  const std::size_t each = conv.weights.size() / layer.scale.size();
+  for (std::size_t i = 0; i < conv.weights.size(); ++i) conv.weights[i] *= layer.scale[i / each];
+  for (std::size_t i = 0; i < conv.bias.size(); ++i) conv.bias[i] *= layer.scale[i];
+  return convolved(conv, in, &in);
 }
 
 onnx::GmfssGridConv first_conv(Draw& draw, const Values& in, int outputs, int stride) {
@@ -167,15 +208,16 @@ std::unique_ptr<gpu::cuda::residual::Chain> carrying(const Values& values) {
   const std::vector<gpu::cuda::RifeNativeConv> layer{{.cin = values.channels,
                                                       .cout = values.channels,
                                                       .weights = std::vector<float>(9 * channels * channels),
+                                                      .depth = {},
                                                       .bias = std::vector<float>(channels),
                                                       .slope = std::vector<float>(channels, 1.F),
                                                       .scale = std::vector<float>(channels)}};
   cudaError_t error = cudaSuccess;
-  auto chain = gpu::cuda::residual::Chain::create(layer, values.height, values.width, nullptr, error);
+  auto chain = gpu::cuda::residual::Chain::create(layer, values.height, values.width, 1, nullptr, error);
   REQUIRE(chain != nullptr);
   const std::vector<std::uint16_t> halves = packed(values, Layout::kPixels, values.channels);
   const std::size_t row = static_cast<std::size_t>(values.width) * channels * sizeof(std::uint16_t);
-  const std::size_t gap = static_cast<std::size_t>(chain->gap()) * channels * sizeof(std::uint16_t);
+  const std::size_t gap = static_cast<std::size_t>(chain->gaps().pixels) * channels * sizeof(std::uint16_t);
   REQUIRE(cudaMemcpy2D(chain->input(), row + gap, halves.data(), row, row,
                        static_cast<std::size_t>(values.height), cudaMemcpyHostToDevice) == cudaSuccess);
   REQUIRE(chain->run(nullptr) == cudaSuccess);

@@ -130,6 +130,8 @@ __host__ __device__ constexpr int step(int plan, int i) {
 // A thread of the block, and what it keeps in registers from one tile to the next. Own, the kernel's, gives:
 //   source(x, y, piece)  the address of a piece of 8 channels of a pixel of the input;
 //   entered(four)        four values of the input, once their activation is applied;
+//   outside()            if it has one: the address of 16 bytes that stand for the input around the image, in
+//                        place of zeros;
 //   kFree                whether the tiles away from the borders of the image do without the tests;
 //   constants()          its biases, in shared memory (Shape::kBias);
 //   leave(m, at)         the outputs of the tile at `at`, whose sums are in m;
@@ -198,16 +200,22 @@ struct Worker {
     const auto source = [&](int c, int r) { return own().source(x0 + c, at.y - 1 + r, piece); };
     const std::uint32_t to0 = v + park(me.warp, c0, 0) + (piece << 4);
     const std::uint32_t to1 = v + park(me.warp, c1, r1) + (piece << 4);
-    // Zeros around the image.
+    // Zeros around the image, or what the kernel puts there.
+    const auto copy = [&](std::uint32_t to, const char* from, bool ok) {
+      if constexpr (requires(const Own& kernel) { kernel.outside(); })
+        copy16(to, ok ? from : own().outside(), true);
+      else
+        copy16(to, from, ok);
+    };
     const auto copies = [&](bool inside) {
       const bool ok0 = inside || within(x0 + c0, p.fw), ok1 = inside || within(x0 + c1, p.fw);
       const auto row = [&](int r) { return inside || within(at.y - 1 + r, p.fh); };
 #pragma unroll
       for (int r = 0; r < kPy; ++r)
-        copy16(to0 + static_cast<std::uint32_t>(r * kPx * S::kPlane), source(c0, r), ok0 && row(r));
+        copy(to0 + static_cast<std::uint32_t>(r * kPx * S::kPlane), source(c0, r), ok0 && row(r));
 #pragma unroll
       for (int r = 0; r < kPy; r += 2)
-        copy16(to1 + static_cast<std::uint32_t>(r * kPx * S::kPlane), source(c1, r + r1), ok1 && row(r + r1));
+        copy(to1 + static_cast<std::uint32_t>(r * kPx * S::kPlane), source(c1, r + r1), ok1 && row(r + r1));
     };
     if (C == 64 || piece < kPieces) {
       if (Own::kFree && at.x > 0 && at.x + kWidth < p.fw && at.y > 0 && at.y + kHeight < p.fh)

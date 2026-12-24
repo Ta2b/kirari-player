@@ -74,7 +74,7 @@ __device__ __forceinline__ void shuffle(cn::Params p, int first_y, __half* input
 #pragma unroll
       for (int nt = 0; nt < kCt / 8; ++nt) acc[f][nt].clear();
     const uint4* weights = p.w + phase * 9 * kSteps * (kCt / 16) * 32;
-    cn::accumulate<kKc, kCt, 3, 1, kRows, cn::Acc::kF32>(acc, input, weights, 0, kSteps, 0, 9, warp, lane);
+    cn::accumulate<kKc, kCt, 3, 1, kRows, cn::Acc::kF32>(acc, input, weights, 0, kSteps, warp, lane);
     const float* bias = p.bias + phase * kCt;
     store_ring(acc, p, bias, x0, y0, warp, lane, phase);
   }

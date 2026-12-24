@@ -88,52 +88,24 @@ int conv_stride(const ir::Node& node, bool transposed, int kernel, std::int64_t 
   return stride == 1 || stride == 2 ? stride : 0;
 }
 
-// A 1 × 1 Conv (stored as 3 × 3, its only tap at the center) or a per-channel one (stored as a diagonal 3 ×
-// 3), as a layer of [cout][9][cin]; otherwise the weights as they are.
-std::vector<float> expand(const ir::Tensor& weight, const RifeNativeLayer& layer, bool depthwise) {
-  const auto cin = static_cast<std::size_t>(layer.cin);
-  const auto cout = static_cast<std::size_t>(layer.cout);
-  if (!depthwise && weight.dims[2] == layer.kernel)
-    return conv_weights_tap_major(weight.floats, layer.cout, layer.cin, layer.kernel * layer.kernel,
-                                  layer.transposed);
-  std::vector<float> out(cout * 9 * cin, 0.0F);
-  for (std::size_t o = 0; o < cout; ++o) {
-    if (depthwise) {
-      for (std::size_t t = 0; t < 9; ++t) out[(o * 9 + t) * cin + o] = weight.floats[o * 9 + t];
-    } else {
-      for (std::size_t c = 0; c < cin; ++c) out[(o * 9 + 4) * cin + c] = weight.floats[o * cin + c];
-    }
-  }
-  return out;
-}
-
-// A 1 × 1 Conv that follows a convolution with nothing between them (the separable convolution: per channel
-// then 1 × 1): folded into the previous layer, W'[o] = Σ_m P[o][m] W[m], b'[o] = Σ_m P[o][m] b[m] + c[o].
-// Exact computation in reals; the kernels see a single 3 × 3 convolution.
-std::expected<void, Refusal> fold_pointwise(Walk& walk, const ir::Node& node, const ir::Tensor& weight,
-                                            const std::vector<float>& bias) {
+// The 1 × 1 Conv of a separable layer, right after the per-channel one: b[o] = Σ_m W[o][m] · b[m] + b'[o].
+std::expected<void, Refusal> add_pointwise(Walk& walk, const ir::Node& node, const ir::Tensor& weight,
+                                           const std::vector<float>& bias) {
+  const auto cin = static_cast<std::size_t>(weight.dims[1]), cout = static_cast<std::size_t>(weight.dims[0]);
+  if (walk.stage != Stage::Conv || walk.layers.empty() || walk.layers.back().depth.empty() ||
+      !walk.layers.back().weights.empty() || static_cast<std::size_t>(walk.layers.back().cout) != cin)
+    return unknown(node.name + ": 1 × 1 that does not follow a convolution by channels");
   RifeNativeLayer& last = walk.layers.back();
-  const auto mid = static_cast<std::size_t>(last.cout);
-  const auto cout = static_cast<std::size_t>(weight.dims[0]);
-  if (last.transposed || static_cast<std::size_t>(weight.dims[1]) != mid)
-    return unknown(node.name + ": 1 × 1 that does not follow a 3 × 3 convolution");
-  const std::size_t row = 9U * static_cast<std::size_t>(last.cin);
-  std::vector<float> folded(cout * row);
-  std::vector<float> folded_bias(cout);
+  std::vector<float> both(cout);
   for (std::size_t o = 0; o < cout; ++o) {
-    double b = bias[o];
-    for (std::size_t m = 0; m < mid; ++m) b += static_cast<double>(weight.floats[o * mid + m]) * last.bias[m];
-    folded_bias[o] = static_cast<float>(b);
-    for (std::size_t i = 0; i < row; ++i) {
-      double sum = 0.0;
-      for (std::size_t m = 0; m < mid; ++m)
-        sum += static_cast<double>(weight.floats[o * mid + m]) * last.weights[m * row + i];
-      folded[o * row + i] = static_cast<float>(sum);
-    }
+    double sum = bias[o];
+    for (std::size_t m = 0; m < cin; ++m)
+      sum += static_cast<double>(weight.floats[o * cin + m]) * last.bias[m];
+    both[o] = static_cast<float>(sum);
   }
   last.cout = static_cast<int>(cout);
-  last.weights = std::move(folded);
-  last.bias = std::move(folded_bias);
+  last.weights = weight.floats;
+  last.bias = std::move(both);
   return {};  // stage stays Conv: the scale, the residual and the activation follow
 }
 
@@ -184,9 +156,12 @@ std::expected<void, Refusal> add_conv(Walk& walk, const ir::Node& node, const st
   if (!kernel) return std::unexpected(kernel.error());
   auto bias = conv_bias(walk, node, static_cast<std::size_t>(layer.cout));
   if (!bias) return std::unexpected(std::move(bias.error()));
-  if (*kernel == 1 && walk.stage == Stage::Conv && !walk.layers.empty())
-    return fold_pointwise(walk, node, *weight, *bias);
-  layer.weights = expand(*weight, layer, depthwise);
+  if (*kernel == 1) return add_pointwise(walk, node, *weight, *bias);
+  if (depthwise)
+    layer.depth = weight->floats;  // without weights until its 1 × 1
+  else
+    layer.weights = conv_weights_tap_major(weight->floats, layer.cout, layer.cin, layer.kernel * layer.kernel,
+                                           layer.transposed);
   layer.bias = std::move(*bias);
   walk.layers.push_back(std::move(layer));
   walk.layer_input.push_back(input);
@@ -302,6 +277,8 @@ std::expected<std::vector<RifeNativeLayer>, Refusal> rife_native_layers(std::spa
   // A Mul not followed by its Add, or a residual without activation, at the end of the piece.
   if (walk.stage == Stage::Scaled || walk.stage == Stage::Added)
     return unknown("residual unfinished at the end of the piece");
+  if (std::ranges::any_of(walk.layers, [](const RifeNativeLayer& l) { return l.weights.empty(); }))
+    return unknown("convolution by channels without its 1 × 1");
   return std::move(walk.layers);
 }
 
@@ -316,6 +293,7 @@ std::expected<void, Refusal> rife_native_check(std::span<const RifeNativeLayer> 
       return unknown(std::format("layer {}: {} input channels instead of {}", i, layer.cin, channels));
     if (layer.transposed != last)
       return unknown(std::format("layer {}: the transposed one is only at the end", i));
+    if (!layer.depth.empty()) return unknown(std::format("layer {}: separable", i));
     if (last && (layer.cout != out_channels || !layer.slope.empty() || !layer.scale.empty()))
       return unknown(std::format("transposed with {} channels without activation expected", out_channels));
     if (!layer.scale.empty() && layer.cin != layer.cout) return unknown(std::format("layer {}: residual", i));

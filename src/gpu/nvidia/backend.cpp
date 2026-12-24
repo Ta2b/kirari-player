@@ -26,7 +26,6 @@
 #include "gpu/nvidia/nets/rife/engine.h"
 #include "gpu/nvidia/nets/span/engine.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
-#include "gpu/nvidia/nets/tfix/tfix_plan.h"
 #include "gpu/nvidia/sched/activations.h"
 #include "onnx/drba_split.h"
 #include "onnx/gmfss_fused.h"
@@ -146,11 +145,9 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   backend->log_ = init.log;
   backend->cache_dir_ = init.cache_dir;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
-  // Two bench trials, without a bit of BackendInit::trials (trial_options.h, kTrialEnv).
+  // A bench trial, without a bit of BackendInit::trials (trial_options.h, kTrialEnv).
   const char* const ordered = std::getenv("KIRARI_AB_ORDERED_REDUCTIONS");  // env: bench
-  const char* const tfix_sums = std::getenv("KIRARI_AB_TFIX_SUMS");         // env: bench
   backend->ordered_reductions_ = ordered != nullptr && std::string_view(ordered) == "1";
-  if (tfix_sums != nullptr) backend->tfix_sums_ = tfix_plan::sums_named(tfix_sums);
   int count = 0;
   if (auto ok = cuda_check(cudaGetDeviceCount(&count), "cudaGetDeviceCount"); !ok) {
     // A driver that is too old and a missing card keep their code; the rest reports a missing component.

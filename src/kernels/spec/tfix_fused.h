@@ -1,8 +1,8 @@
 // "Fused" TemporalFix (docs/temporalfix.md): pifroggi's network cut into five small engines (the encoder, one
 // image; blocks 0 to 2; the confidence head), the six support images in a batch of six, and everything else
-// in CUDA kernels (tfix_fused_kernels.cu): 5 × 5 blur and pyramids, Resize, grids and GridSample (the warp
-// library), Concat, confidence and final blend. This file gives the sizes of the split and the layout of the
-// buffers; the kernels and the engine read it.
+// in kernels of ours (gpu/nvidia/nets/tfix, glsl/tfix_fused_*.comp): 5 × 5 blur and pyramids, Resize, grids
+// and GridSample, Concat, confidence and final blend. This file gives the sizes of the split and the layout
+// of the buffers; the kernels and the engines read it.
 //
 // The graph, read on s1, s2 and s3 (reference: tools/temporalfix/fused_reference.py, 78 dB from the whole
 // graph):
@@ -112,10 +112,11 @@ constexpr TfixPacked tfix_packed(int height, int width, bool half) {
 
 // What the CUDA encoder keeps instead (gpu/nvidia/nets/tfix/frame.h), all that the window samples in texels
 // of four bytes, three colours of ten bits or two halves: the network's image; its levels 4 and 2, the image
-// then the features by twos, one after the other; level 8 in planes, like TfixPacked. Offsets in bytes from
-// the first multiple of kTfixTexelBase in the buffer.
+// then the features by twos, one after the other; level 8 by points of kTfixCoarse halves. Offsets in bytes
+// from the first multiple of kTfixTexelBase in the buffer.
 inline constexpr std::size_t kTfixTexelBase = 512;  // where a texture may start
 inline constexpr int kTfixTexelRow = 8;             // its rows: a multiple of these texels
+inline constexpr int kTfixCoarse = 8;               // three colours, zero, four features
 
 struct TfixTexels {
   std::size_t image = 0;
@@ -142,7 +143,8 @@ constexpr TfixTexels tfix_texels(int height, int width) {
     at += 3 * bytes;
   }
   t.coarse = at;
-  t.bytes = at + 2U * tfix_align(static_cast<std::size_t>(tfix_level(0, height, width).elements()));
+  t.bytes =
+      at + 2U * tfix_align(static_cast<std::size_t>(tfix_level(0, height, width, kTfixCoarse).elements()));
   return t;
 }
 

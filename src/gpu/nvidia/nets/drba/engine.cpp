@@ -61,9 +61,9 @@ std::expected<void, Refusal> DrbaFusedEngine::build(std::span<const RifeNativePi
   const int t = plan_.tail;
   cudaError_t error = cudaSuccess;
   frames_ = drba::Frames::create(height() / t, width() / t, error);
-  if (!frames_) return rife::not_made(error, "DistilDRBA, images of a trio");
+  if (!frames_) return not_made(error, "DistilDRBA, images of a trio");
   encoder_ = rife::Encoder::create(pieces.front(), height() / t, width() / t, t, loading, error);
-  if (!encoder_) return rife::not_made(error, "DistilDRBA, encoder");
+  if (!encoder_) return not_made(error, "DistilDRBA, encoder");
   for (int k = 0; k < kernels::kDrbaFusedBlocks; ++k) {
     using Gives = rife::Head::Gives;
     const RifeNativePiece& piece = pieces[static_cast<std::size_t>(k) + 1];
@@ -75,7 +75,7 @@ std::expected<void, Refusal> DrbaFusedEngine::build(std::span<const RifeNativePi
                             height() / (2 * scale), width() / (2 * scale), loading);
     if (!trunk) return std::unexpected(std::move(trunk.error()));
     auto glue = drba::Glue::create(piece.front(), k, height() / scale, width() / scale, loading, error);
-    if (!glue) return rife::not_made(error, name + ", input");
+    if (!glue) return not_made(error, name + ", input");
     blocks_.push_back({.glue = std::move(glue), .trunk = std::move(*trunk)});
   }
   // The weights are there before another lane launches the network.

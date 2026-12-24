@@ -184,22 +184,19 @@ __global__ void __launch_bounds__(kTileWidth* kTileHeight) levels(const LevelsPa
   const Six rows = six(y, p.height, height), columns = six(x, p.width, width);
   const float3 c = colours_at(p, rows, columns);
   const Traits t = traits_at(p, rows, columns);
+  const std::uint32_t first = ptx::half2_bits(t.a.x, t.a.y), second = ptx::half2_bits(t.b.x, t.b.y);
   if (size == 0) {
-    const long plane = static_cast<long>(height) * width;
-    auto* const to = static_cast<__half*>(p.to.coarse) + static_cast<long>(y) * width + x;
-    const float values[] = {c.x, c.y, c.z, t.a.x, t.a.y, t.b.x, t.b.y};
-#pragma unroll
-    for (int i = 0; i < kernels::kTfixPyramid; ++i) to[i * plane] = __float2half_rn(values[i]);
+    static_cast<uint4*>(p.to.coarse)[static_cast<long>(y) * width + x] =
+        make_uint4(ptx::half2_bits(c.x, c.y), ptx::half2_bits(c.z, 0.F), first, second);
     return;
   }
   const long at = static_cast<long>(y) * texel_row(width) + x;
   (size == 1 ? p.to.colours[0] : p.to.colours[1])[at] = ten_bits(c);
   auto* const traits = (size == 1 ? p.to.traits[0] : p.to.traits[1]) + at;
-  traits[0] = ptx::half2_bits(t.a.x, t.a.y);
+  traits[0] = first;
   // The second image starts where a texture may.
   constexpr long kBase = kernels::kTfixTexelBase / sizeof(std::uint32_t);
-  traits[(static_cast<long>(height) * texel_row(width) + kBase - 1) / kBase * kBase] =
-      ptx::half2_bits(t.b.x, t.b.y);
+  traits[(static_cast<long>(height) * texel_row(width) + kBase - 1) / kBase * kBase] = second;
 }
 
 }  // namespace
