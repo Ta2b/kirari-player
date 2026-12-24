@@ -6,13 +6,13 @@
 // as not to start again at each opening; a refusal kept for SPAN is read as soon as SPAN is loaded, before
 // the other networks.
 //
-// A design choice, kept on measurement for SPAN: the verdict runs at opening, before playback, and not on a
-// separate thread once playback has started. SPAN alone, cold: 1.1 s in 1080p and 0.7 s in 720p on an RTX
-// 4070 Ti. Each other network adds the build of its Vulkan reference (its pieces cached on the disk like any
-// Vulkan engine) and a few passes: not measured, paid once per verdict key (card, driver, module, model,
-// size); a known key costs a read of kernel-verdicts.tsv. The references are built and run one network at a
-// time in one Vulkan instance, each released before the next, so that the video memory holds one reference
-// network beside the CUDA chain.
+// A design choice, kept on measurement: the verdict runs at opening, before playback, and not on a separate
+// thread once playback has started. In 1080p, on an L4 with 12 processors, RIFE 4.25 takes 0.8 s for the
+// reference's frames and passes, 0.3 s for CUDA's and 0.07 s to compare them; SPAN's reference, 0.5 s. Each
+// network adds the build of its Vulkan reference (its pieces cached on the disk like any Vulkan engine). All
+// this is paid once per verdict key (card, driver, module, model, size); a known key costs a read of
+// kernel-verdicts.tsv. The references are built and run one network at a time in one Vulkan instance, each
+// released before the next, so that the video memory holds one reference network beside the CUDA chain.
 #pragma once
 
 #include <cstdint>
@@ -47,7 +47,7 @@ struct VerdictPlan {
   std::vector<JudgedNetwork> networks;
 };
 // The warp playback gives the motion networks (ChainEngines::upscale): Catmull-Rom with cubic_warp when
-// motion RIFE is loaded, the global motion with any motion network; no slot.
+// motion RIFE is loaded; no slot.
 WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings);
 // The reference's play on the CUDA side: the same, plus the ring slot. Both sides must give the same shots,
 // or judge_networks refuses the network.

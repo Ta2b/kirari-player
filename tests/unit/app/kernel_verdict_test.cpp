@@ -2,19 +2,28 @@
 // the cache (app/play/engines/kernel_verdict.h).
 #include "app/play/engines/kernel_verdict.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "../../support/scratch_dir.h"
 #include "core/utf8_path.h"
 #include "gpu/backend.h"
+#include "kernels/ref/resample.h"
+#include "kernels/ref/warp.h"
+#include "kernels/spec/warp.h"
 
 namespace kirari::app::play {
 namespace {
@@ -26,12 +35,147 @@ std::filesystem::path fresh_dir(const std::string& name) {
   return dir;
 }
 
+// Images of floats, compared as the tensors that hold them.
+VerdictMeasure measured(const kernels::RgbImage& reference, const kernels::RgbImage& output) {
+  return measure_verdict(tensor_image(reference, gpu::TensorType::F32),
+                         tensor_image(output, gpu::TensorType::F32));
+}
+
+// The deviations over an area of planes first to end - 1.
+struct Deviation {
+  double squares = 0.0;
+  double shift = 0.0;
+  double pixels = 0.0;
+  double db() const { return squares == 0.0 ? INFINITY : 10.0 * std::log10(pixels / squares); }
+  double bias() const { return std::abs(shift) / pixels; }
+};
+Deviation deviation(const kernels::RgbImage& want, const kernels::RgbImage& got, const kernels::Window& at,
+                    std::size_t first = 0, std::size_t end = 3) {
+  Deviation sum;
+  for (std::size_t c = first; c < end; ++c)
+    for (int y = at.y; y < at.y + at.height; ++y)
+      for (int x = at.x; x < at.x + at.width; ++x) {
+        const double gap = double{got.planes[c].at(x, y)} - double{want.planes[c].at(x, y)};
+        const double d = std::isfinite(gap) ? gap : 1.0;
+        sum.squares += d * d;
+        sum.shift += d;
+        sum.pixels += 1.0;
+      }
+  return sum;
+}
+
+double detail_of(const kernels::RgbImage& image) {
+  double sum = 0.0;
+  const auto add = [&](double gap) { sum += std::isfinite(gap) ? gap * gap : 0.0; };
+  for (const kernels::PlaneF& plane : image.planes)
+    for (int y = 0; y < plane.height; ++y)
+      for (int x = 0; x < plane.width; ++x) {
+        if (x + 1 < plane.width) add(double{plane.at(x + 1, y)} - double{plane.at(x, y)});
+        if (y + 1 < plane.height) add(double{plane.at(x, y + 1)} - double{plane.at(x, y)});
+      }
+  return sum;
+}
+
+std::size_t levels_of(const kernels::RgbImage& image) {
+  std::size_t count = 0;
+  for (const kernels::PlaneF& plane : image.planes) {
+    std::set<long> seen;
+    for (int y = 0; y < std::max(1, plane.height / 3); ++y)
+      for (int x = 0; x < plane.width; ++x)
+        if (std::isfinite(plane.at(x, y)))
+          seen.insert(std::lround(std::clamp(plane.at(x, y), 0.0F, 1.0F) * 1023.0F));
+    count += seen.size();
+  }
+  return count;
+}
+
+// Every criterion by its definition, one pixel after another and in double: measure_verdict walks the images
+// once, by runs of pixels, and adds in single precision.
+VerdictMeasure by_definition(const kernels::RgbImage& want, const kernels::RgbImage& got) {
+  const int width = want.width();
+  const int height = want.height();
+  const auto whole = kernels::Window{.x = 0, .y = 0, .width = width, .height = height};
+  VerdictMeasure m{.psnr_db = deviation(want, got, whole).db(),
+                   .tile_db = INFINITY,
+                   .line_db = INFINITY,
+                   .same_size = true};
+  for (int y = 0; y < height; ++y)
+    m.line_db = std::min(m.line_db, deviation(want, got, {.x = 0, .y = y, .width = width, .height = 1}).db());
+  for (int x = 0; x < width; ++x)
+    m.line_db =
+        std::min(m.line_db, deviation(want, got, {.x = x, .y = 0, .width = 1, .height = height}).db());
+  constexpr int kTile = kKernelVerdictTile;
+  const int across = std::max(1, (width + kTile / 2) / kTile);
+  const int down = std::max(1, (height + kTile / 2) / kTile);
+  for (int row = 0; row < down; ++row)
+    for (int column = 0; column < across; ++column) {
+      const kernels::Window tile{.x = column * kTile,
+                                 .y = row * kTile,
+                                 .width = column + 1 < across ? kTile : width - column * kTile,
+                                 .height = row + 1 < down ? kTile : height - row * kTile};
+      m.tile_db = std::min(m.tile_db, deviation(want, got, tile).db());
+      for (std::size_t c = 0; c < 3; ++c)
+        m.tile_bias = std::max(m.tile_bias, deviation(want, got, tile, c, c + 1).bias());
+    }
+  for (std::size_t c = 0; c < 3; ++c)
+    m.plane_bias = std::max(m.plane_bias, deviation(want, got, whole, c, c + 1).bias());
+  m.detail = detail_of(got) / detail_of(want);
+  if (levels_of(want) >= 3 * kKernelVerdictLevelsFrom)
+    m.levels = static_cast<double>(levels_of(got)) / static_cast<double>(levels_of(want));
+  return m;
+}
+
+TEST_CASE("Verdict: the measure is that of its definition", "[app][kernel_verdict]") {
+  // Runs of 32 pixels: none, some and a rest, a whole number; the strips of the border's tiles.
+  const auto [width, height] =
+      GENERATE(std::pair{20, 12}, std::pair{97, 65}, std::pair{128, 150}, std::pair{301, 100});
+  const auto type = GENERATE(gpu::TensorType::F16, gpu::TensorType::F32);
+  const kernels::RgbImage want = float_image(tensor_image(verdict_image(width, height), type));
+  kernels::RgbImage got = want;
+  std::uint32_t seed = 4242U;
+  for (kernels::PlaneF& plane : got.planes)
+    for (float& v : plane.data) {
+      seed = seed * 1664525U + 1013904223U;
+      v += (static_cast<float>(seed >> 8U) / 16777216.0F - 0.4F) * 0.05F;
+    }
+  const auto broken = GENERATE(0.0F, NAN, INFINITY);
+  if (broken != 0.0F) {
+    got.planes[0].at(width / 2, height / 2) = broken;
+    got.planes[1].at(0, 0) = -broken;
+    got.planes[2].at(width - 1, height - 1) = broken;
+  }
+  got = float_image(tensor_image(got, type));
+  CAPTURE(width, height, broken);
+  const VerdictMeasure m = measure_verdict(tensor_image(want, type), tensor_image(got, type));
+  const VerdictMeasure defined = by_definition(want, got);
+  const auto near = [](double value) { return Catch::Matchers::WithinRel(value, 1e-6); };
+  CHECK(m.same_size);
+  CHECK_THAT(m.psnr_db, near(defined.psnr_db));
+  CHECK_THAT(m.tile_db, near(defined.tile_db));
+  CHECK_THAT(m.line_db, near(defined.line_db));
+  CHECK_THAT(m.plane_bias, near(defined.plane_bias));
+  CHECK_THAT(m.tile_bias, near(defined.tile_bias));
+  CHECK_THAT(m.detail, near(defined.detail));
+  CHECK(m.levels == defined.levels);
+}
+
+TEST_CASE("Verdict: an image at twice its size is the reference's", "[app][kernel_verdict]") {
+  for (const auto& [width, height] : {std::pair{2, 2}, std::pair{50, 34}, std::pair{320, 180}}) {
+    CAPTURE(width, height);
+    const TensorImage small = tensor_image(verdict_image(width, height), gpu::TensorType::F16);
+    const auto want =
+        kernels::ref::resize(float_image(small), 2 * width, 2 * height, kernels::Filter::Bilinear);
+    REQUIRE(want);
+    CHECK((doubled_image(small).bytes == tensor_image(*want, gpu::TensorType::F16).bytes));
+  }
+}
+
 TEST_CASE("Verdict: the frame is the same on every call and stays within [0, 1]", "[app][kernel_verdict]") {
   const kernels::RgbImage a = verdict_image(96, 64);
   CHECK(a == verdict_image(96, 64));
   for (const kernels::PlaneF& plane : a.planes)
     for (const float v : plane.data) REQUIRE((v >= 0.0F && v <= 1.0F));
-  CHECK(std::isinf(verdict_psnr(a, a)));
+  CHECK(std::isinf(measured(a, a).psnr_db));
 }
 
 TEST_CASE("Verdict: a slight deviation passes the threshold, a wrong frame does not",
@@ -40,14 +184,14 @@ TEST_CASE("Verdict: a slight deviation passes the threshold, a wrong frame does 
   kernels::RgbImage near = a;
   for (kernels::PlaneF& plane : near.planes)
     for (float& v : plane.data) v += 1.0F / 1024.0F;  // FP16 rounding
-  CHECK(verdict_psnr(a, near) > kKernelVerdictMinDb);
+  CHECK(measured(a, near).psnr_db > kKernelVerdictMinDb);
   kernels::RgbImage swapped = a;  // two planes swapped: a wrong layout
   std::swap(swapped.planes[0], swapped.planes[2]);
-  CHECK(verdict_psnr(a, swapped) < kKernelVerdictMinDb);
+  CHECK(measured(a, swapped).psnr_db < kKernelVerdictMinDb);
   kernels::RgbImage broken = a;  // a NaN counts as a whole error
   broken.planes[1].data[5] = std::nanf("");
-  CHECK(verdict_psnr(a, broken) < verdict_psnr(a, near));
-  CHECK(verdict_psnr(a, verdict_image(32, 48)) == 0.0);
+  CHECK(measured(a, broken).psnr_db < measured(a, near).psnr_db);
+  CHECK(measured(a, verdict_image(32, 48)).psnr_db == 0.0);
 }
 
 TEST_CASE("Verdict: a wrong tile passes the global PSNR, not the per-tile judgment",
@@ -58,13 +202,33 @@ TEST_CASE("Verdict: a wrong tile passes the global PSNR, not the per-tile judgme
   for (kernels::PlaneF& plane : hole.planes)
     for (int y = 200; y < 232; ++y)
       for (int x = 300; x < 332; ++x) plane.data[plane.index(x, y)] = 0.0F;
-  CHECK(verdict_psnr(a, hole) > 30.0);  // the former floor
-  CHECK(verdict_worst_tile_psnr(a, hole) < kKernelVerdictTileMinDb);
+  CHECK(measured(a, hole).psnr_db > 30.0);  // the former floor
+  CHECK(measured(a, hole).tile_db < kKernelVerdictTileMinDb);
   // FP16 alone stays far above both thresholds.
-  const auto f16 = tensor_bytes(a, gpu::TensorType::F16);
-  const kernels::RgbImage near = image_from_bytes(f16, 1024, 576, gpu::TensorType::F16);
-  CHECK(verdict_worst_tile_psnr(a, near) > 60.0);
-  CHECK(std::isinf(verdict_worst_tile_psnr(a, a)));
+  const kernels::RgbImage near = float_image(tensor_image(a, gpu::TensorType::F16));
+  CHECK(measured(a, near).tile_db > 60.0);
+  CHECK(std::isinf(measured(a, a).tile_db));
+}
+
+// 800 × 450 leaves two rows under its seven tiles: right kernels of GMFSS kept 32.05 dB on them, for a floor
+// of 32.
+TEST_CASE("Verdict: a strip narrower than half a tile is judged with its neighbour",
+          "[app][kernel_verdict]") {
+  const auto shifted_under = [](int from, int height) {
+    const kernels::RgbImage a = verdict_image(256, height);
+    kernels::RgbImage b = a;
+    for (kernels::PlaneF& plane : b.planes)
+      for (int y = from; y < height; ++y)
+        for (int x = 0; x < plane.width; ++x) plane.at(x, y) += 0.05F;
+    return measured(a, b);
+  };
+  // 26 dB on the rows that deviate: two of the 66 of their tiles, then all of them.
+  const VerdictMeasure strip = shifted_under(128, 130);
+  CHECK(strip.tile_db > 40.0);
+  CHECK(strip.tile_bias < kKernelVerdictTileBias);
+  const VerdictMeasure half = shifted_under(128, 160);
+  CHECK(half.tile_db < 27.0);
+  CHECK(half.tile_bias > kKernelVerdictTileBias);
 }
 
 // The defects the audits proved visible and above 30 dB, the former floor (rapports 08 and 63): each one has
@@ -74,18 +238,15 @@ TEST_CASE("Verdict: the defects a PSNR lets through are refused, FP16 rounding i
   constexpr int kW = 960;
   constexpr int kH = 540;
   const kernels::RgbImage a = verdict_image(kW, kH);
-  const auto refused = [&](const kernels::RgbImage& b) {
-    return !verdict_failure(measure_verdict(a, b)).empty();
-  };
+  const auto refused = [&](const kernels::RgbImage& b) { return !verdict_failure(measured(a, b)).empty(); };
   const auto changed = [&](auto&& change) {
     kernels::RgbImage b = a;
     change(b);
     return b;
   };
   // FP16 rounding, and a noise of RMS 0.005 (46 dB) without a sign: they pass every criterion.
-  const kernels::RgbImage f16 =
-      image_from_bytes(tensor_bytes(a, gpu::TensorType::F16), kW, kH, gpu::TensorType::F16);
-  CHECK(verdict_failure(measure_verdict(a, f16)).empty());
+  const kernels::RgbImage f16 = float_image(tensor_image(a, gpu::TensorType::F16));
+  CHECK(verdict_failure(measured(a, f16)).empty());
   std::uint32_t seed = 12345U;
   const kernels::RgbImage noisy = changed([&](kernels::RgbImage& b) {
     for (kernels::PlaneF& plane : b.planes)
@@ -94,20 +255,20 @@ TEST_CASE("Verdict: the defects a PSNR lets through are refused, FP16 rounding i
         v += (static_cast<float>(seed >> 8U) / 16777216.0F - 0.5F) * 0.0173F;
       }
   });
-  INFO(verdict_measure_text(measure_verdict(a, noisy)));
-  CHECK(verdict_failure(measure_verdict(a, noisy)).empty());
+  INFO(verdict_measure_text(measured(a, noisy)));
+  CHECK(verdict_failure(measured(a, noisy)).empty());
   // A uniform shift of 8 levels: 30.5 dB, refused by the plane bias.
   const kernels::RgbImage offset = changed([](kernels::RgbImage& b) {
     for (kernels::PlaneF& plane : b.planes)
       for (float& v : plane.data) v += 8.0F / 255.0F;
   });
-  CHECK(verdict_psnr(a, offset) > 30.0);
+  CHECK(measured(a, offset).psnr_db > 30.0);
   CHECK(refused(offset));
   // A blue cast of 13 levels.
   const kernels::RgbImage cast = changed([](kernels::RgbImage& b) {
     for (float& v : b.planes[2].data) v += 13.0F / 255.0F;
   });
-  CHECK(verdict_psnr(a, cast) > 30.0);
+  CHECK(measured(a, cast).psnr_db > 30.0);
   CHECK(refused(cast));
   // A 3 × 3 blur of the whole image.
   const kernels::RgbImage blur = changed([&](kernels::RgbImage& b) {
@@ -126,7 +287,7 @@ TEST_CASE("Verdict: the defects a PSNR lets through are refused, FP16 rounding i
     for (kernels::PlaneF& plane : b.planes)
       for (int x = 0; x < kW; ++x) plane.at(x, 300) += 0.4F;
   });
-  CHECK(verdict_worst_tile_psnr(a, row) > kKernelVerdictTileMinDb);
+  CHECK(measured(a, row).tile_db > kKernelVerdictTileMinDb);
   CHECK(refused(row));
   const kernels::RgbImage seams = changed([](kernels::RgbImage& b) {
     for (kernels::PlaneF& plane : b.planes)
@@ -140,49 +301,41 @@ TEST_CASE("Verdict: the defects a PSNR lets through are refused, FP16 rounding i
       for (int y = 128; y < 192; ++y)
         for (int x = 256; x < 320; ++x) plane.at(x, y) += 0.05F;
   });
-  CHECK(verdict_worst_tile_psnr(a, tile) > kKernelVerdictTileMinDb);
+  CHECK(measured(a, tile).tile_db > kKernelVerdictTileMinDb);
   CHECK(refused(tile));
   // A NaN is a whole error; another size is refused.
   const kernels::RgbImage nan = changed([](kernels::RgbImage& b) { b.planes[1].data[5] = std::nanf(""); });
-  CHECK(measure_verdict(a, nan).psnr_db < measure_verdict(a, f16).psnr_db);
+  CHECK(measured(a, nan).psnr_db < measured(a, f16).psnr_db);
   CHECK(refused(verdict_image(32, 48)));
 }
 
-// GMFSS on a film of 1920 × 800: its reference, FP16, moves a line by a tenth of a pixel, and a right output
-// was refused.
-TEST_CASE("Verdict: a network that estimates its motion has another floor for its rows and columns",
-          "[app][kernel_verdict]") {
-  constexpr int kW = 960;
-  constexpr int kH = 540;
-  const kernels::RgbImage behind = verdict_image(kW, kH);
-  // A dark line one pixel wide, from the top to the bottom, `moved` pixels to the right.
+// A motion wrong by an eighth of a pixel in one place, where there are thin lines, like hair. The usual
+// floors let it through.
+TEST_CASE("Verdict: a network that estimates its motion has higher floors", "[app][kernel_verdict]") {
+  const kernels::RgbImage behind = verdict_image(960, 540, VerdictCells::kApart);
+  // Eight dark lines one pixel wide on one tile, `moved` pixels to the right.
   const auto drawn = [&](float moved) {
     kernels::RgbImage image = behind;
     for (kernels::PlaneF& plane : image.planes)
-      for (int y = 0; y < kH; ++y) {
-        plane.at(300, y) = std::lerp(0.0F, plane.at(300, y), moved);
-        plane.at(301, y) = std::lerp(plane.at(301, y), 0.0F, moved);
-      }
+      for (int y = 384; y < 448; ++y)
+        for (int x = 324; x < 384; x += 8) {
+          plane.at(x, y) = std::lerp(0.0F, plane.at(x, y), moved);
+          plane.at(x + 1, y) = std::lerp(plane.at(x + 1, y), 0.0F, moved);
+        }
     return image;
   };
   const kernels::RgbImage still = drawn(0.0F);
   const auto failure = [&](const kernels::RgbImage& b, const VerdictFloors& floors) {
-    return verdict_failure(measure_verdict(still, b), floors);
+    INFO(verdict_measure_text(measured(still, b)));
+    return verdict_failure(measured(still, b), floors);
   };
-  const kernels::RgbImage near = drawn(0.12F);
-  INFO(verdict_measure_text(measure_verdict(still, near)));
-  CHECK(failure(near, {}).contains("row or column"));
-  CHECK(failure(near, kGmfssVerdictFloors).empty());
-  // Half a pixel away, a wrong row and a seam are refused all the same.
-  CHECK_FALSE(failure(drawn(0.5F), kGmfssVerdictFloors).empty());
-  kernels::RgbImage row = still;
-  kernels::RgbImage seam = still;
-  for (kernels::PlaneF& plane : row.planes)
-    for (int x = 0; x < kW; ++x) plane.at(x, 200) += 0.4F;
-  for (kernels::PlaneF& plane : seam.planes)
-    for (int y = 0; y < kH; ++y) plane.at(127, y) += 0.3F;
-  CHECK(measure_verdict(still, row).line_db < kGmfssVerdictFloors.line_db);
-  CHECK(measure_verdict(still, seam).line_db < kGmfssVerdictFloors.line_db);
+  CHECK(failure(drawn(0.04F), kGmfssVerdictFloors).empty());
+  const kernels::RgbImage beside = drawn(0.125F);
+  CHECK(failure(beside, {}).empty());
+  CHECK(failure(beside, kGmfssVerdictFloors).contains("worst tile"));
+  // Rounding alone moves lines as much in a small image.
+  CHECK(gmfss_verdict_floors(640, 360).tile_db == kGmfssVerdictFloors.tile_db);
+  CHECK(failure(beside, gmfss_verdict_floors(640, 272)).empty());
 }
 
 // F63-01: a noise of 5 levels RMS (34 dB) and a 6-bit or 8-bit banding (47 dB) passed the 30 dB floor; FP16
@@ -192,7 +345,7 @@ TEST_CASE("Verdict: a 5-level noise and a banded gradient are refused, FP16 is n
   constexpr int kW = 960;
   constexpr int kH = 540;
   const kernels::RgbImage a = verdict_image(kW, kH);
-  const auto failure = [&](const kernels::RgbImage& b) { return verdict_failure(measure_verdict(a, b)); };
+  const auto failure = [&](const kernels::RgbImage& b) { return verdict_failure(measured(a, b)); };
   std::uint32_t seed = 777U;
   const auto noise = [&](float rms) {
     kernels::RgbImage b = a;
@@ -206,8 +359,8 @@ TEST_CASE("Verdict: a 5-level noise and a banded gradient are refused, FP16 is n
     return b;
   };
   const kernels::RgbImage five = noise(0.02F);
-  INFO(verdict_measure_text(measure_verdict(a, five)));
-  CHECK(measure_verdict(a, five).psnr_db > 30.0);
+  INFO(verdict_measure_text(measured(a, five)));
+  CHECK(measured(a, five).psnr_db > 30.0);
   CHECK_FALSE(failure(five).empty());
   CHECK(failure(noise(0.005F)).empty());
   const auto quantized = [&](int bits) {
@@ -220,18 +373,17 @@ TEST_CASE("Verdict: a 5-level noise and a banded gradient are refused, FP16 is n
   for (const int bits : {6, 8}) {
     const kernels::RgbImage banded = quantized(bits);
     CAPTURE(bits);
-    INFO(verdict_measure_text(measure_verdict(a, banded)));
-    CHECK(measure_verdict(a, banded).psnr_db > kKernelVerdictMinDb);
+    INFO(verdict_measure_text(measured(a, banded)));
+    CHECK(measured(a, banded).psnr_db > kKernelVerdictMinDb);
     CHECK(failure(banded).contains("banding"));
   }
-  const kernels::RgbImage f16 =
-      image_from_bytes(tensor_bytes(a, gpu::TensorType::F16), kW, kH, gpu::TensorType::F16);
-  CHECK(measure_verdict(a, f16).levels > 0.95);
+  const kernels::RgbImage f16 = float_image(tensor_image(a, gpu::TensorType::F16));
+  CHECK(measured(a, f16).levels > 0.95);
   CHECK(failure(f16).empty());
   CHECK(failure(quantized(12)).empty());
   // A frame without a gradient to count is not judged on its levels.
   const kernels::RgbImage flat(64, 48);
-  CHECK(measure_verdict(flat, flat).levels == 1.0);
+  CHECK(measured(flat, flat).levels == 1.0);
 }
 
 // F08-02: the scene's frames drawn together are the frames drawn one by one.
@@ -241,6 +393,58 @@ TEST_CASE("Verdict: the scene's frames share one background, the same images", "
   CHECK(frames[0] == verdict_scene_frame(1, 96, 64));
   CHECK(frames[1] == verdict_scene_frame(2, 96, 64));
   CHECK(verdict_scene_frames(0, 0, 96, 64).empty());
+}
+
+// The global motion's shots give a still flow: its estimate has to take over there, and a warp that leaves it
+// out has to show.
+TEST_CASE("Verdict: the global motion follows the slow pan", "[app][kernel_verdict]") {
+  const std::array sizes{std::pair{320, 240}, std::pair{512, 384}, std::pair{640, 360}, std::pair{800, 450}};
+  for (const auto& [width, height] : sizes) {
+    CAPTURE(width, height);
+    const std::vector<kernels::RgbImage> frames = verdict_scene_frames(1, 2, width, height);
+    const kernels::RgbImage slow = verdict_slow_pan(frames[1]);
+    const kernels::PanEstimate pan = kernels::ref::pan_estimate(frames[0], slow);
+    CHECK(pan.sure);
+    CHECK(std::hypot(pan.dx - 1.0F, pan.dy - 1.0F) < 0.7F);
+    kernels::ref::Motion motion{.mask = kernels::PlaneF(width, height),
+                                .area = {.x = 0, .y = 0, .width = width, .height = height},
+                                .pan_lock = true,
+                                .at_instant = true};
+    for (kernels::PlaneF& plane : motion.flow) plane = kernels::PlaneF(width, height);
+    std::ranges::fill(motion.mask.data, 0.0625F);
+    const auto followed = kernels::ref::warp_blend_at(frames[0], slow, motion, 0.4F);
+    motion.pan_lock = false;
+    const auto left_out = kernels::ref::warp_blend_at(frames[0], slow, motion, 0.4F);
+    REQUIRE((followed && left_out));
+    CHECK(measured(*followed, *left_out).psnr_db < 0.5 * kWarpVerdictFloors.image_db);
+  }
+}
+
+// Where the cells are alike, a motion and the same one plus a cell look the same.
+TEST_CASE("Verdict: cells apart have each a colour of their own", "[app][kernel_verdict]") {
+  constexpr int kCell = 48;
+  // How many cells above the saturated band have the colour of the one before them, dark lines left out.
+  const auto alike = [](const kernels::RgbImage& frame) {
+    int count = 0;
+    for (int y = 0; y + kCell <= frame.height() * 7 / 8; y += kCell) {
+      std::array<float, 3> before{};
+      for (int x = 0; x + kCell <= frame.width(); x += kCell) {
+        std::array<float, 3> color{};
+        for (std::size_t c = 0; c < 3; ++c)
+          for (int k = 1; k < kCell; ++k)
+            color[c] = std::max(color[c], frame.planes[c].at(x + k, y + kCell / 2));
+        float apart = 0.0F;
+        for (std::size_t c = 0; c < 3; ++c) apart = std::max(apart, std::abs(color[c] - before[c]));
+        count += apart < 0.01F ? 1 : 0;
+        before = color;
+      }
+    }
+    return count;
+  };
+  const int same = alike(verdict_image(1920, 1080));
+  const int own = alike(verdict_image(1920, 1080, VerdictCells::kApart));
+  INFO(same << " cells of 720 alike, then " << own);
+  CHECK(own * 4 < same);
 }
 
 TEST_CASE("Verdict: the frame has saturated flats, pure black and white", "[app][kernel_verdict]") {
@@ -266,13 +470,15 @@ TEST_CASE("Verdict: the frame has saturated flats, pure black and white", "[app]
 
 TEST_CASE("Verdict: the bytes of an F16 and F32 tensor make the round trip", "[app][kernel_verdict]") {
   const kernels::RgbImage a = verdict_image(20, 12);
-  const auto f32 = tensor_bytes(a, gpu::TensorType::F32);
-  CHECK(f32.size() == 3U * 20U * 12U * 4U);
-  CHECK(image_from_bytes(f32, 20, 12, gpu::TensorType::F32) == a);
-  const auto f16 = tensor_bytes(a, gpu::TensorType::F16);
-  CHECK(f16.size() == 3U * 20U * 12U * 2U);
-  CHECK(verdict_psnr(a, image_from_bytes(f16, 20, 12, gpu::TensorType::F16)) > 60.0);
-  CHECK(image_from_bytes(f16, 20, 11, gpu::TensorType::F16).width() == 0);  // wrong size
+  const TensorImage f32 = tensor_image(a, gpu::TensorType::F32);
+  CHECK(f32.bytes.size() == 3U * 20U * 12U * 4U);
+  CHECK(float_image(f32) == a);
+  TensorImage f16 = tensor_image(a, gpu::TensorType::F16);
+  CHECK(f16.bytes.size() == 3U * 20U * 12U * 2U);
+  CHECK(measure_verdict(f32, f16).psnr_db > 60.0);
+  f16.height = 11;  // not the size of its bytes
+  CHECK(float_image(f16).width() == 0);
+  CHECK_FALSE(measure_verdict(f16, f16).same_size);
 }
 
 TEST_CASE("Verdict: a damaged line is no verdict, and the file keeps the latest keys",

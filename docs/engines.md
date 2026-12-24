@@ -55,11 +55,19 @@ is loaded: a card that refuses one of its kernels says so there. A model without
   copies go along the rows of the rings, where one address is enough; the end of a block asks for the weights of its
   1 × 1 a step early and takes half of its hyperbolic tangents during the products of the other half. The product that
   each move of a tile comes before was chosen on an L4 (`kPlans`);
-- f16 sums in the blocks, f32 in conv_1, conv_cat and to_pixel, where most of the error of the f16 sums came from.
+- f16 sums in the blocks, f32 in conv_1, conv_cat and to_pixel, where most of the error of the f16 sums came from;
+- a second form of these three layers, for the cards that sum in f32 at half the rate, the GeForce ones: conv_1 and
+  conv_cat sum the products of a tensor or of the image in f16, and these sums in f32; to_pixel goes by the resident
+  Winograd like the blocks, and back into pixels in f32 (`nets/span/pixel.cuh`). The values are taken around a middle,
+  which the biases give back: 0.5 for the colours, and for the output of conv_cat what the network answers to a flat
+  grey picture (`nets/span/centred.h`).
 
 At load it is timed against the direct kernels (`nets/span/kernel_trial.h`) on an image of dithered edges, pure
 colours and shadows, where it must give the same picture within 50 dB, kept from a gain of 2 % on, and judged
-against the CPU computation like them. The four AnimeJaNai models at 480p, 720p and 1080p give 58 dB or more there.
+against the CPU computation like them. The second form is then timed against the first in the same way, and takes its
+place only from a gain of 4 % on, as it costs about 3 dB: no list of cards, and one that nobody has measured keeps f32
+sums unless it shows that they cost it. The four AnimeJaNai models at 480p, 720p and 1080p give 58 dB or more there,
+60 dB or more in the second form.
 The edges between its pure colours are soft, like those of a picture: on a hard-edged chequerboard of them, the
 parity of two right f16 computations falls to 36 dB, and no threshold would tell a wrong one.
 
@@ -82,9 +90,15 @@ the network at 1080p, 14.38 → 13.77 ms and 6.65 → 6.33 ms, five ABBA rounds)
 round); 1.8 ± 1.5 % and 3.2 ± 0.6 % at 1,620 MHz, with rests too short to keep the card off its power limit.
 Dropped: all the blocks in one launch, by teams of SMs that follow each other down the image (5.7 % faster at 900 MHz,
 17 to 24 % slower at 1,620), and named barriers between the warps instead of one for all (10 to 22 % slower).
-An L4 sums in f32 as fast as in f16, a GeForce half as fast: the three outer layers cost a little more there. Left
-to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN OUT --fp16 --winograd-resident
---bench 300` against `--winograd-unrolled` and `--no-winograd`, then `tools/bench/pr_bench.sh`.
+The second form was measured at the f32 rate of a GeForce imitated on the L4, every f32 product issued twice, not on a
+GeForce: at 900 MHz and 1080p, to the ring, b8f64 takes 14.35 ms instead of 15.43 and b5f48 6.87 instead of 7.64 (−7.0
+and −10.1 %), to_pixel by the Winograd for 1.4 and 3.2 % of it (five ABBA rounds); 6 to 11 % less at 480p, 720p and 1440p.
+Where f32 goes at the full rate it gains 1 to 4 %, and the f32 sums stay.
+Dropped: this to_pixel in the waves of the body, on a ring of its input. It gains nothing at 900 MHz, 2.3 ± 0.7 % on b5f48
+alone at 1,620 MHz, and the whole network would then wait for the slot of the display, not its last layer alone.
+Left to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN OUT --fp16 --winograd-resident
+--bench 300` against `--winograd-resident-runs`, `--winograd-unrolled` and `--no-winograd`, then
+`tools/bench/pr_bench.sh`.
 
 Compute Sanitizer finds no error in it (L4: memcheck, synccheck, racecheck). racecheck warns about the steps of a
 warp that write over what they have just read, the transform of the inputs and the products: each store depends on
@@ -106,7 +120,9 @@ the L2 (3 to 6 MB) cannot hold the rings of the waves.
   of sixteen rows by eight columns, loaded and stored whole. A load costs the memory pipe of an SM two cycles per
   line that it touches, whatever it takes there (measured on a T4).
 - conv_1, conv_cat and to_pixel share one kernel, in f32 sums. to_pixel writes whole lines, to its output as to the
-  ring: two neighbouring lanes trade halves, so that each has eight neighbours of a row.
+  ring: two neighbouring lanes trade halves, so that each has eight neighbours of a row. The second form above gains
+  nothing here: a product of eight inputs is too small for its additions (T4 at the f32 rate of a GeForce, 1080p: b8f64
+  +0.4 %, b5f48 −0.9 %, for 1.5 to 2.3 dB).
 - Each layer goes through the whole image, and the memory sets the pace: 5.1 GB for a 1080p picture at 64 channels, at
   237 GB/s (T4, `ncu`). Two things keep more of it in the L2: the SMs go down neighbouring strips side by side
   (`nets/span/shares.h`), so that the border that they share is still there, 11 % fewer bytes read at 1080p; and every
@@ -223,7 +239,8 @@ the playback paths: the ingestion of NV12 and P010 host frames (and of planar on
 source: 10-bit H.264, 4:4:4) in the source's colour, with the downscale filter and the debanding; for SPAN the ring
 epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
 for interpolation two instants and two consecutive pairs (`rife_time`, `rife_frames`), the warp as played (filter,
-global motion, the law from the middle, the poses, frames at twice the flow's size when SPAN plays, the ring write),
+poses, the law from the middle, the frames enlarged to twice the flow's size when SPAN plays), then the global motion on
+its own, written into the ring,
 DistilDRBA's call that only changes the instant and GMFSS's second pair. Not judged: the other formats a CPU decoder
 hands over (8-bit planar 4:2:0, 4:2:2, 12-bit 4:2:0), among them an AV1 source on a card whose NVDEC does not take it;
 the poses written straight into a ring slot, as playback does (`warp_blend_poses_ring`), seen towards a tensor only;
@@ -231,7 +248,8 @@ a pair after a still one. Every network loaded under CUDA is judged: the motion
 at 720p, which GMFSS played without a Vulkan counterpart, is removed (audit 6, H04). A verdict's key also
 holds the `KIRARI_AB_*` bench variables that change the CUDA kernels (`src/app/play/player/bench_env.h`). Each image
 must pass every criterion: PSNR, worst 64×64 tile, worst row or column, mean shift of a plane and of a tile (level
-shift, colour cast) and detail ratio (blur or added noise), and the distinct levels of the sky gradient (banding).
+shift, colour cast) and detail ratio (blur or added noise), and the distinct levels of the sky gradient (banding). All
+come from one reading of the two images, as their tensors hold them (`measure_verdict`, one thread per plane).
 The floors in `kernel_verdict.h` are 40 dB over the image and 25 on a tile, a row or a column, deduced for SPAN and
 TemporalFix, measured for the networks that interpolate (below). A refusal moves the whole chain to Vulkan, with a
 notice on screen and in the log; with a preset, the chain is derived again for Vulkan's tier before it loads there. A
@@ -248,38 +266,87 @@ that says so; "Retry" in Video > General forgets the kept refusals and reopens C
 driver, CUDA and Vulkan modules, network, model, size and trials (`kernel-verdicts.tsv`; a full file drops its
 passed verdicts, the least recently opened first, before its refusals and crashes); a missing Vulkan reference is
 retried after a day, and a reference out of video memory, like a CUDA pass out of memory, is not kept (said on
-screen). Opening cost: the SPAN verdict was measured at 1.1 s (0.7 s for the reference); the other networks are not
-measured yet and are paid once per key. A kept refusal applies even with the check turned off, which is done by
-`--no-kernel-check` or the Advanced checkbox "Check the kernels" (on by default), which also turns off the Vulkan
-checks below. Code:
+screen). Opening cost, paid once per key: the build of each Vulkan reference, then, for RIFE 4.25 at 1080p on an L4 with
+12 processors, 1.2 s of frames, passes and comparison. A kept refusal applies even with the check turned off, which is
+done by `--no-kernel-check` or the Advanced checkbox "Check the kernels" (on by default), which also turns off the
+Vulkan checks below. Code:
 `src/app/play/engines/kernel_verdict.h`, `verdict_probes.h`, `verdict_judge.h` and
 `src/app/play/live/chain_verdict.h`.
 
-**The floors of the networks that interpolate** (L4, driver 580.82.07). Right kernels at twelve sizes, from 640 × 360 to
-2560 × 1440 (54 for RIFE 4.25), against fifteen faults put on purpose in one residual layer of eight, at 640 × 360,
-1280 × 720 and 1920 × 1080: a weight lost for sixteen channels, a channel 10 % too strong, the biases of other
-channels, a slope lost, mirrored weights, the last column, row or cell not written, a cell at zero, the image read two
-pixels too far, the wrong tensor, a layer not run. The lowest that right kernels keep, and the highest that a fault
-leaves on its worst image:
+**The floors of the networks that interpolate** (L4, driver 580.82.07) lie between right kernels, at 52 sizes from
+320 × 240 to 2560 × 1600 and with both filters of RIFE's warp, and fifteen faults put on purpose in one residual layer
+of eight, from 480 × 360 to 1920 × 1080: a weight lost for sixteen channels, a channel 10 % too strong, the biases of
+other channels, a slope lost, mirrored weights, the last column, row or cell not written, a cell at zero, the image read
+two pixels too far, the wrong tensor, a layer not run. The lowest that right kernels keep, then the floor:
 
-| | RIFE 4.25 | RIFE 4.22 lite | DistilDRBA |
-|---|---|---|---|
-| Over the image, right | 51.9 dB | 57.9 dB | 66.5 dB |
-| Over the image, wrong | 46.9 dB | 48.9 dB | 52.1 dB |
-| Worst tile, right | 28.9 dB | 33.4 dB | 53.2 dB |
-| Worst tile, one cell wrong | 22.2 dB | 20.8 dB | 22.4 dB |
-| Worst row or column, right | 27.8 dB | 36.2 dB | 50.6 dB |
-| Worst row or column, one cell wrong | 19.5 dB | 19.7 dB | 20.7 dB |
+| | RIFE 4.25 | RIFE 4.22 lite | DistilDRBA | Global motion |
+|---|---|---|---|---|
+| Over the image | 52.6 dB, 48 | 51.7 dB, 48 | 65.2 dB, 58 | 72.7 dB, 60 |
+| Worst tile | 35.6 dB, 32 | 35.7 dB, 32 | 49.8 dB, 40 | 68.4 dB, 50 |
+| Worst row or column | 30.9 dB, 26 | 29.3 dB, 26 | 47.4 dB, 40 | 68.3 dB, 50 |
+| Faults refused at each size | 13 to 15 of 15 | 14 or 15 of 15 | 12 to 14 of 15 | see below |
 
-- 40 dB over the image let three of these faults through in DistilDRBA and one in RIFE 4.22 lite: the floor is now
-  50 dB for RIFE and 58 for DistilDRBA. The fifteenth fault still passes at some sizes, eight channels of a single
-  pixel at zero, which leaves 45 to 65 dB.
-- 25 dB on a tile, a row or a column stay: they fall between a right image and one with a wrong cell.
+- RIFE's lowest are with the Catmull-Rom filter, playback's default, which sharpens deviations too: up to 2.4 dB under
+  the bilinear one.
+- Two faults pass at some sizes: a channel 10 % too strong in RIFE, which leaves at least 48.3 dB over the image and
+  33.0 on a tile, and eight channels of a single pixel at zero, 50.6 and 34.4. At 480 × 360, two more change nothing in
+  DistilDRBA.
+- 25 dB on a tile let a wrong one through in a large image: among the two thousand tiles of a 4K one, it leaves 58 dB.
+- The networks are judged without the global motion of playback's warps (`kernels/spec/warp_pan.h`). It replaces their
+  motion all at once where the two are less than a pixel apart, and the rounding of a right kernel decides that for some
+  pixels: with it, right kernels of DistilDRBA went down to 45.2 dB over the image, 56.1 at 1920 × 1080, and the chain
+  went to Vulkan. It has images of its own: a slow pan, and a motion given to both sides, still but over a quarter of
+  the frame, which goes against the pan. A warp that leaves the global motion out, takes it everywhere, forgets its
+  fade, reverses it or finds a pan a tenth too short keeps at most 56, 46 and 44 dB there (imitated on the processor, at
+  16 sizes).
+- After SPAN, a motion warps frames twice as large: the check enlarges the pair's own. It drew the scene at that size,
+  another image, whose cells and lines are elsewhere: two motions that differ where the pair is flat give the same image
+  of it, and not of that one. Right kernels of RIFE 4.25 kept 50.5 dB there, 29.0 on a tile and 25.9 on a row or a
+  column; they keep 59.2, 36.5 and 35.4 on the pair enlarged (bilinear).
+- A strip narrower than half a tile, at the right or at the bottom, is judged with the tile beside it, for every
+  network. At 800 × 450, 32 × 2 pixels were a tile of their own, on which right kernels of GMFSS kept 32.05 dB.
 - Counting only the deviation that a shift of one pixel does not explain separates them no better: not kept.
-- GMFSS keeps 40 dB over the image, and has 16 for its rows and columns: measured while its Vulkan reference still
-  rounded GMFlow's positions to FP16 ("Fused networks", below), which put a thin line a tenth of a pixel away, enough
-  to go under 25. Against the exact pair (ONNX Runtime, FP32), the worst column of a 1920 × 800 image had 24.9 dB under
-  Vulkan and 43.0 under CUDA, which the former floor refused.
+
+**GMFSS's floors** are 45 dB over the image, 32 on a tile and 25 on a row or a column; 33, 24 and 17 for an image of
+fewer pixels than 640 × 360. They were 40, 25 and 16, and told little: right kernels went down to 44.9, 26.5 and
+20.0 dB, an earlier form of them, as right, was refused at 2560 × 1600, and a fault could leave 25 dB on a tile and
+pass. Two causes:
+
+- the Vulkan reference rounded GMFlow's positions to FP16 ("Fused networks", below). It is now as close to the exact
+  pair (ONNX Runtime, FP32) as CUDA's kernels: 52.5, 61.7 and 58.6 dB at 640 × 360, 1280 × 720 and 1920 × 1080, against
+  50.2, 60.7 and 58.7 (L4);
+- the cells of the scene's sky were all alike: several motions are right there, a cell apart, and GMFlow, which compares
+  a token with all those of the image, gave now one, now the other, by the smallest rounding. Each cell now has a colour
+  of its own (`VerdictCells::kApart`), and its motion one answer. The other networks keep the former scene, on which
+  theirs is as sure.
+
+From 640 × 360 to 3440 × 1440, right kernels at 43 sizes on the L4 and five on a T4 keep at least 48.6 dB over the
+image, 35.6 on a tile and 28.8 on a row or a column. Against them, 285 faults put on purpose, one at a time, in all the
+stages of the network: an edge row or column not written, a cell or eight rows at zero, eight rows read one too far or
+left from the wave before, a wave of rows lost or cut short, a splat lost, its sides swapped or its instant 0.03 off,
+weights lost, mirrored or 10 % too strong. At 640 × 360, 1280 × 720 and 1920 × 1080 (L4), those refused, and the most
+visible of those that pass, by the worst tile of what it changes in the right image:
+
+| Stage | Refused | The most visible that passes | Its worst tile |
+|---|---|---|---|
+| GMFlow, features | 25 of 39 | sixteen inputs lost at a tap, 640 × 360 | 38.1 dB |
+| GMFlow, transformer | 40 of 75 | last column not written, 1280 × 720 | 32.2 dB |
+| GMFlow, matchings | 51 of 108 | last row not written, 1920 × 1080 | 32.2 dB |
+| GMFlow, upsampling | 6 of 36 | eight rows left from the wave before, 1280 × 720 | 34.3 dB |
+| Motions, MetricNet | 40 of 210 | eight rows left from the wave before, 1920 × 1080 | 32.2 dB |
+| FeatureNet | 49 of 114 | eight rows at zero, 1280 × 720 | 32.3 dB |
+| Splats | 27 of 39 | a wave of rows cut short, 1920 × 1080 | 40.0 dB |
+| IFNet | 59 of 135 | last row not written, 1920 × 1080 | 32.1 dB |
+| GridNet | 58 of 99 | a wave of rows read one away, 1920 × 1080 | 35.3 dB |
+
+In all, 132, 109 and 114 of the 285 at the three sizes. On the former scene with this reference, right kernels go down
+to 26.8 dB on a tile (2560 × 1440). Floors four decibels under them refuse 128 faults at 640 × 360 and 85 at
+1920 × 1080, and let through one that leaves 22.8 dB on a tile.
+
+Under 640 × 360, GMFlow has few tokens to find a motion with, and CUDA's rounding moves it more: at 640 × 272, 41 dB
+against the exact pair, where Vulkan has 51. Right kernels at 14 sizes from 320 × 240 up keep 36.5, 28.1 and 20.8 dB.
+The lower floors refuse 88 of the 285 faults at 384 × 288 and 79 at 640 × 272, and let none through that leaves less
+than 24 dB on a tile.
 
 ### The encoder
 
@@ -644,23 +711,32 @@ trial registry (a `reserved path: name` comment, checked by `tools/ci/check-tria
 ### The final warp
 
 One kernel per law and filter (`kernels/warp/warp.cu`) moves the two frames of a pair to the output's instant, at the
-output's size. It reads the motion as RIFE and DistilDRBA write it under CUDA, the four values of a point side by side
-(`motion.cuh`), and the frames by aligned words of four halves: the weights of a Catmull-Rom row are shifted onto the
-two words that hold its points, 24 reads of 8 bytes per frame and pixel instead of 48 of 2 (`image.cuh`). That takes
-rows that start on 8 bytes, a width multiple of 4; the borders and the other widths read point by point. The pair's
-global motion (`pan.cu`) serves all its warps.
+output's size.
 
-L4 (58 SMs, 900 MHz, driver 580.82.07), the kernel alone, five ABBA rounds, before → after, 95 % interval of 0.6
-points at most (1.7 for the middle at 4K), Catmull-Rom to the RGBA16 ring:
+- **The motion**, which RIFE and DistilDRBA write under CUDA with the four values of a point side by side, is read
+  between its points by the texture units (`motion.cuh`): a fetch for the flow, one for the mask, instead of eight loads
+  and their blends. Its rows hold a multiple of 16 points, which the padding of both networks gives. A texture is made
+  once (`KeptTextures`, `kernels/texel.h`): the chain writes its motions into the same few tensors.
+- **The frames** are read by aligned words of four halves: the weights of a Catmull-Rom row are shifted onto the two
+  words that hold its points, 24 reads of 8 bytes per frame and pixel instead of 48 of 2 (`image.cuh`), and the 16
+  points are summed in FP16, two at a time. That takes rows that start on 8 bytes, a width multiple of 4; the borders
+  and the other widths read point by point.
+- **The instants that keep the poses** are computed at the points of the motion, by a kernel of their own that blends
+  the flows in FP32: where two motions nearly cancel, an instant magnifies the 8-bit weights of the texture units.
+- The pair's global motion (`pan.cu`) serves all its warps.
+
+L4 (58 SMs, 900 MHz, driver 580.82.07), the kernel alone, ABBA rounds, 95 % interval of 2 points at most, Catmull-Rom to
+the RGBA16 ring; the kernels of version 0.13.1 → these:
 
 | Output, motion | At the instant | From the middle | From the middle, global motion | Poses kept (their field: once per warp) |
 |---|---|---|---|---|
-| 3840 × 2160, 1080p | 2.17 → 1.07 ms (−50 %) | 2.52 → 1.29 ms (−49 %) | 2.84 → 1.28 ms (−55 %) | 2.58 + 0.47 → 1.24 + 0.24 ms (−52 %) |
-| 2560 × 1440, 720p | 0.96 → 0.48 ms (−50 %) | 1.12 → 0.54 ms (−51 %) | 1.26 → 0.58 ms (−54 %) | 1.15 + 0.21 → 0.56 + 0.11 ms (−51 %) |
-| 1920 × 1080, 1080p | 0.56 → 0.29 ms (−49 %) | 0.65 → 0.32 ms (−51 %) | 0.72 → 0.34 ms (−53 %) | 0.67 + 0.47 → 0.33 + 0.24 ms (−50 %) |
+| 3840 × 2160, 1080p | 2.17 → 0.91 ms (−58 %) | 2.52 → 0.93 ms (−63 %) | 2.84 → 0.99 ms (−65 %) | 2.58 + 0.47 → 0.98 + 0.24 ms (−60 %) |
+| 2560 × 1440, 720p | 0.96 → 0.40 ms (−58 %) | 1.12 → 0.42 ms (−62 %) | 1.26 → 0.45 ms (−65 %) | 1.15 + 0.21 → 0.44 + 0.11 ms (−60 %) |
+| 1920 × 1080, 1080p | 0.56 → 0.27 ms (−53 %) | 0.65 → 0.27 ms (−58 %) | 0.72 → 0.28 ms (−61 %) | 0.67 + 0.47 → 0.30 + 0.24 ms (−52 %) |
 
-Bilinear, 4K: 0.85 → 0.78 ms at the instant, 1.09 → 0.83 ms from the middle. Against the images of the former kernels:
-75.6 to 76.6 dB, 71.5 dB in 10 bits, 0.001 apart at most.
+At 1,620 MHz, where the memory of the L4 gives an SM as many bytes per cycle as that of an RTX 4070 Ti, a 4K image takes
+0.78 to 0.83 ms. That is what the memory takes to give the two frames and the motion and to receive the image: 182 MB at
+235 GB/s, 0.78 ms (deduced). What is left to gain is in bytes: 0.72 ms to a 10-bit ring.
 
 ### Precision given up for speed
 
@@ -672,7 +748,7 @@ f16 elsewhere.
 
 | Where | Sums | Loss | Gain | At the Quality notch |
 |---|---|---|---|---|
-| SPAN, resident Winograd, Balance notch, from the RTX 30 on (`nets/span/resident.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on three real 1080p pictures (L4), against ONNX Runtime in FP32: b8f64 75.2, 76.2 and 77.3 dB, b5f48 75.9, 77.3 and 78.1; direct f32 sums 78.2, 81.3 and 78.7, then 78.6, 81.7 and 79.3; direct f16 sums 66.0, 67.4 and 65.9, then 67.3, 69.1 and 67.3 | above | the Quality notch: direct kernels, f32 |
+| SPAN, resident Winograd, Balance notch, from the RTX 30 on (`nets/span/resident.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers, or, where the trial at load finds it 4 % faster, f16 by tensor or by image, then f32 (`Acc::kRuns`), and to_pixel like the blocks, back into pixels in f32 | on three real 1080p pictures (L4), against ONNX Runtime in FP32: b8f64 75.2, 76.2 and 77.3 dB, b5f48 75.9, 77.3 and 78.1; with the second form 72.7, 72.1 and 74.0, then 73.4, 73.0 and 74.6, 2.5 to 4.3 dB less, and 62.0 dB against 67.2 on the worst square of 64 pixels; direct f32 sums 78.2, 81.3 and 78.7, then 78.6, 81.7 and 79.3; direct f16 sums 66.0, 67.4 and 65.9, then 67.3, 69.1 and 67.3 | above | the Quality notch: direct kernels, f32 |
 | SPAN on an RTX 20, Balance notch (`nets/span/turing_block.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on the same three pictures (T4), against ONNX Runtime in FP32: b8f64 74.8, 75.4 and 76.9 dB, b5f48 75.7, 76.6 and 78.1 | above | the Quality notch: direct kernels, f32 |
 | SPAN, direct kernels, Balance notch, where the trial at load refuses the resident Winograd (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
 | ArtCNN (`nets/artcnn/stream.cuh`) | f16, transformed weights in f16 | on three real 1080p pictures (L4), against ONNX Runtime in FP32: 32 channels 75.0, 75.2 and 73.5 dB, 16 channels 75.2, 76.0 and 73.9; its layers one by one, before, 78.4, 81.7 and 78.4, then 75.5, 79.3 and 77.1. The worst square of 64 pixels: 68.2 dB, against 67.2. No pixel is further than 0.7 of a level of 255 | above | the same |
@@ -685,6 +761,7 @@ f16 elsewhere.
 | Second convolutions of 16 and 32 inputs (`kernels/conv/down.cuh`), heads of RIFE's last two blocks (`nets/rife/head.cuh`) | f16; f32 for the layers of the blocks before | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.4 to 80.5 dB, against 69.5 to 80.7 with f32 sums everywhere; 4.22 lite 74.5 to 80.3, against 74.5 to 78.6. The worst square of 64 pixels: 64.9 and 64.0 dB, against 60.5 and 64.0 | above; f32 sums there, +2 % on an instant of 4.25 at 1080p at the f32 rate of a GeForce. f16 before them too would take 3 % off it, and leave 49.7 dB on the hardest image of the verdict at twelve sizes, against 51.8: not kept | the same |
 | GMFlow from the RTX 30 on (`nets/gmflow`) | f16, input transform and transformed weights in f16, the MLP's second layer over 128 hidden channels at most, then f32; the queries and the keys of the attentions, the tokens of the global matching in 8 bits, each with its own scale; f32 in the softmaxes, the norms and the local matching | against ONNX Runtime in FP32, the whole pair, four pairs of real 720p pictures that move (L4): created frame 65.7 to 72.3 dB, the flow wrong by 0.007 to 0.018 pixel on average; 70.0 to 73.3 dB with f32 sums everywhere. Not kept, simulated on the same pairs: the MLP or the values of the attentions in 8 bits, three times that error in the flow | above; the former layers of the transformer in f32 sums, +47 % on the pair at 1080p (L4) | the same |
 | GMFlow's transformer on an RTX 20, the quarter (`nets/gmflow/attention_net.cu`, `mlp_net.cu`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | the same |
+| The final warp (`kernels/warp`) | f16 over the points of a Catmull-Rom read, whose rows were added in f32; the motion between its points by the texture units, whose weights have 8 bits | against the CPU reference, in the 16-bit ring, a drawn scene from 1080p to 4K (L4): 71.5 dB at the instant and 72.0 from the middle, against 75.4 and 75.3 before; 0.3 dB less with the poses kept | −16 to −23 % of the warp to 4K at 900 MHz, −6 to −14 % at 1,620 MHz (L4) | the same |
 
 Decision (audit 5, G04), without a new measurement: SPAN's vertical Winograd is kept; it only runs on the
 measurement card, where each load times it and checks it, and keeps it only for a gain of 2 % or more (audit 6,

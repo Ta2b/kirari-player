@@ -134,6 +134,7 @@ kirari_add_unit_tests(app
     sample_demand_test.cpp
     screenshot_files_test.cpp
     screenshot_saver_test.cpp
+    semaphore_wait_test.cpp
     series_card_test.cpp
     series_match_test.cpp
     session_clock_test.cpp

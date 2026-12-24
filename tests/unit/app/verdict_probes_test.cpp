@@ -3,11 +3,18 @@
 #include "app/play/engines/verdict_probes.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <format>
+#include <iterator>
+#include <map>
 #include <memory>
+#include <ranges>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -20,6 +27,7 @@
 #include "app/play/settings/settings.h"
 #include "core/frame.h"
 #include "core/ring.h"
+#include "kernels/ref/half.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
@@ -70,16 +78,20 @@ struct Warped {
   bool previous = false;  // the poses' previous middle
   float t = 0.0F;
   int width = 0;  // of a and b
+  std::uintptr_t a = 0;
+  std::uintptr_t b = 0;
+  gpu::RingWrite sync;  // of a warp into a ring slot
 };
 
 class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
  public:
+  std::string name = "host";
   bool ring_targets = true;
   std::vector<Warped> warps;
   std::vector<gpu::Lane> ran;  // the lane of each engine call
   std::vector<float> splats;   // the instant of each splat batch
 
-  gpu::BackendCaps capabilities() const override { return {.name = "host", .ring_targets = ring_targets}; }
+  gpu::BackendCaps capabilities() const override { return {.name = name, .ring_targets = ring_targets}; }
   std::expected<gpu::Artifact, Refusal> build(const gpu::ModelSpec& /*model*/,
                                               const gpu::ShapeSet& /*shapes*/,
                                               gpu::Progress& /*progress*/) override {
@@ -124,28 +136,39 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
   std::expected<void, Refusal> rife_crop(const gpu::Tensor& /*padded*/, const gpu::Tensor& /*out*/) override {
     return {};
   }
-  std::expected<void, Refusal> warp_blend(const gpu::Tensor& a, const gpu::Tensor& /*b*/,
+  std::expected<void, Refusal> warp_blend(const gpu::Tensor& a, const gpu::Tensor& b,
                                           const gpu::Motion& motion, float t,
                                           const gpu::Tensor& /*out*/) override {
-    warps.push_back(
-        {.op = "warp_blend", .motion = motion, .t = t, .width = static_cast<int>(a.shape.dims[3])});
+    warps.push_back({.op = "warp_blend",
+                     .motion = motion,
+                     .t = t,
+                     .width = static_cast<int>(a.shape.dims[3]),
+                     .a = a.handle,
+                     .b = b.handle});
     return {};
   }
-  std::expected<void, Refusal> warp_blend_poses(const gpu::Tensor& a, const gpu::Tensor& /*b*/,
+  std::expected<void, Refusal> warp_blend_poses(const gpu::Tensor& a, const gpu::Tensor& b,
                                                 const gpu::Motion& motion, const gpu::Motion* previous,
                                                 float t, const gpu::Tensor& /*out*/) override {
     warps.push_back({.op = "warp_blend_poses",
                      .motion = motion,
                      .previous = previous != nullptr,
                      .t = t,
-                     .width = static_cast<int>(a.shape.dims[3])});
+                     .width = static_cast<int>(a.shape.dims[3]),
+                     .a = a.handle,
+                     .b = b.handle});
     return {};
   }
-  std::expected<void, Refusal> warp_blend_ring(const gpu::Tensor& a, const gpu::Tensor& /*b*/,
+  std::expected<void, Refusal> warp_blend_ring(const gpu::Tensor& a, const gpu::Tensor& b,
                                                const gpu::Motion& motion, float t,
-                                               const gpu::RingTarget& /*target*/) override {
-    warps.push_back(
-        {.op = "warp_blend_ring", .motion = motion, .t = t, .width = static_cast<int>(a.shape.dims[3])});
+                                               const gpu::RingTarget& target) override {
+    warps.push_back({.op = "warp_blend_ring",
+                     .motion = motion,
+                     .t = t,
+                     .width = static_cast<int>(a.shape.dims[3]),
+                     .a = a.handle,
+                     .b = b.handle,
+                     .sync = target.sync});
     return {};
   }
   std::expected<void, Refusal> read_ring(const RingSlotDesc& /*slot*/, const gpu::RingWrite& /*sync*/,
@@ -178,16 +201,20 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
     splats.push_back(t);
     return {};
   }
-  // Each tensor reads back as zeros: the passes' images are not judged here, only their calls.
-  std::expected<void, Refusal> write_tensor(const gpu::Tensor& /*tensor*/,
-                                            std::span<const std::byte> /*bytes*/) override {
+  // A tensor reads back as it was written, an output as zeros: the passes' images are not judged here, only
+  // their calls.
+  std::expected<void, Refusal> write_tensor(const gpu::Tensor& tensor,
+                                            std::span<const std::byte> bytes) override {
+    written[tensor.handle].assign(bytes.begin(), bytes.end());
     return {};
   }
-  std::expected<void, Refusal> read_tensor(const gpu::Tensor& /*tensor*/,
-                                           std::span<std::byte> bytes) override {
+  std::expected<void, Refusal> read_tensor(const gpu::Tensor& tensor, std::span<std::byte> bytes) override {
     std::ranges::fill(bytes, std::byte{0});
+    if (const auto kept = written.find(tensor.handle); kept != written.end())
+      std::ranges::copy(kept->second, bytes.begin());
     return {};
   }
+  std::map<std::uintptr_t, std::vector<std::byte>> written;
 
   std::size_t count(std::string_view op) const {
     return static_cast<std::size_t>(std::ranges::count(warps, op, &Warped::op));
@@ -201,45 +228,105 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
 constexpr int kWidth = 64;
 constexpr int kHeight = 32;
 
+// The image of 3 × height × width that the pass wrote.
+TensorImage image_of(const RecordingBackend& backend, std::uintptr_t handle, int width, int height) {
+  return {.width = width, .height = height, .bytes = backend.written.at(handle)};
+}
+
+// The warp at twice the size reads the frames of the last warp made at its instant, enlarged.
+void check_doubled_frames(const RecordingBackend& backend) {
+  const auto large = std::ranges::find(backend.warps, 2 * kWidth, &Warped::width);
+  REQUIRE(large != backend.warps.end());
+  const auto made_before = std::ranges::subrange(backend.warps.begin(), large) | std::views::reverse;
+  const auto small = std::ranges::find(made_before, large->t, &Warped::t);
+  REQUIRE(small != made_before.end());
+  for (const auto& [from, to] : {std::pair{small->a, large->a}, std::pair{small->b, large->b}}) {
+    CHECK((backend.written.at(to) == doubled_image(image_of(backend, from, kWidth, kHeight)).bytes));
+  }
+}
+
+// Value c of the flow given at (x, y) of its padded planes, in the backend's own layout (gpu::Motion).
+float given_flow(const RecordingBackend& backend, const gpu::Motion& motion, std::size_t c, std::size_t x,
+                 std::size_t y) {
+  const auto width = static_cast<std::size_t>(motion.flow.shape.dims[3]);
+  const std::size_t points = width * static_cast<std::size_t>(motion.flow.shape.dims[2]);
+  const std::size_t i = y * width + x;
+  std::uint16_t half = 0;
+  std::memcpy(&half,
+              backend.written.at(motion.flow.handle).data() +
+                  sizeof(half) * (backend.name == "cuda" ? 4 * i + c : c * points + i),
+              sizeof(half));
+  return kernels::ref::half_to_float(half);
+}
+
+// The global motion serves the last warps only, one per law through op: a slow pan, and a motion that owes
+// nothing to the network, still but over the lower right quarter of its planes.
+void check_global_motion(const RecordingBackend& backend, std::string_view op,
+                         const std::vector<bool>& laws) {
+  REQUIRE(backend.warps.size() > laws.size());
+  const auto networks = static_cast<std::ptrdiff_t>(backend.warps.size() - laws.size());
+  for (const Warped& w : backend.warps | std::views::take(networks)) CHECK_FALSE(w.motion.pan_lock);
+  const std::vector<kernels::RgbImage> pair = verdict_scene_frames(1, 2, kWidth, kHeight);
+  for (std::size_t i = 0; i < laws.size(); ++i) {
+    const Warped& w = backend.warps[static_cast<std::size_t>(networks) + i];
+    CHECK(w.op == op);
+    CHECK(w.motion.pan_lock);
+    CHECK(w.motion.at_instant == laws[i]);
+    CHECK((backend.written.at(w.a) == tensor_image(pair[0], gpu::TensorType::F16).bytes));
+    CHECK((backend.written.at(w.b) == tensor_image(verdict_slow_pan(pair[1]), gpu::TensorType::F16).bytes));
+    const auto right = static_cast<std::size_t>(w.motion.flow.shape.dims[3]) - 1;
+    const auto bottom = static_cast<std::size_t>(w.motion.flow.shape.dims[2]) - 1;
+    constexpr std::array kAway{1.0F, 0.5F, -1.5F, -0.75F};
+    for (std::size_t c = 0; c < 4; ++c) {
+      CHECK(given_flow(backend, w.motion, c, 0, 0) == 0.0F);
+      CHECK(given_flow(backend, w.motion, c, right, 0) == 0.0F);
+      CHECK(given_flow(backend, w.motion, c, right / 2, bottom) == 0.0F);
+      CHECK(given_flow(backend, w.motion, c, right, bottom) == kAway[c]);
+      CHECK(given_flow(backend, w.motion, c, right / 2 + 1, bottom / 2 + 1) == kAway[c]);
+    }
+    CHECK(backend.written.contains(w.motion.mask.handle));
+  }
+}
+
 TEST_CASE("Verdict passes: the RIFE verdict warps like playback", "[app][kernel_verdict]") {
   RecordingBackend backend;
+  backend.name = "cuda";
   Engine engine({"input"}, {"flow", "mask"});
   const RingSlotDesc slot{.width = kWidth, .height = kHeight};
   const RifeProbe probe{.geometry = kernels::rife_geometry(kWidth, kHeight),
                         .width = kWidth,
                         .height = kHeight,
                         .motion = true,
-                        .play = {.warp = kernels::RifeWarp::CatmullRom, .pan_lock = true, .slot = &slot}};
+                        .play = {.warp = kernels::RifeWarp::CatmullRom, .slot = &slot}};
   const auto shots = rife_verdict_pass(backend, engine, probe);
   INFO((shots ? "" : shots.error().detail));
   REQUIRE(shots);
-  // Playback's filter and global motion on every warp but the poses', which keep the pair's own motion.
-  for (const Warped& w : backend.warps) {
-    CHECK(w.motion.warp == kernels::RifeWarp::CatmullRom);
-    CHECK(w.motion.pan_lock == (w.op != "warp_blend_poses"));
-  }
+  for (const Warped& w : backend.warps) CHECK(w.motion.warp == kernels::RifeWarp::CatmullRom);
   CHECK(backend.in_place == 2);  // its two pairs, as playback gives them to a motion
   CHECK(backend.copied == 0);
-  const auto from_middle = [](const Warped& w) { return !w.motion.at_instant && w.t != 0.5F; };
-  CHECK(std::ranges::count_if(backend.warps, from_middle) >= 3);
   CHECK(backend.count("warp_blend_poses") == 1);
   CHECK(std::ranges::any_of(backend.warps, [](const Warped& w) { return w.previous; }));
-  CHECK(std::ranges::any_of(backend.warps, [](const Warped& w) { return w.width == 2 * kWidth; }));
-  CHECK(backend.count("warp_blend_ring") == 1);
-  // The ring's shot is compared with the tensor shot of the same warp, clamped.
-  const auto ring = std::ranges::find_if(*shots, [](const VerdictShot& s) { return s.clamped; });
-  REQUIRE(ring != shots->end());
-  CHECK((*shots)[ring->reference].what.starts_with("from the middle"));
-  for (const VerdictShot& shot : *shots) CHECK(shot.floors.image_db == kRifeVerdictFloors.image_db);
-  // Without a slot (the reference side), the same shots but the ring's.
+  check_doubled_frames(backend);
+  // From the middle and at the instant, in the ring like playback's intermediate frames.
+  check_global_motion(backend, "warp_blend_ring", {false, true});
+  CHECK(std::ranges::count(*shots, true, &VerdictShot::clamped) == 2);
+  // Both in one slot: the second write waits for the first one's read (core/ring.h).
+  CHECK(std::prev(backend.warps.end(), 2)->sync.signal_value == 1);
+  CHECK(backend.warps.back().sync.wait_value == 2);
+  CHECK(backend.warps.back().sync.signal_value == 3);
+  for (const VerdictShot& shot : *shots)
+    CHECK(shot.floors.image_db == (shot.clamped ? kWarpVerdictFloors : kRifeVerdictFloors).image_db);
+  // Without a slot (the reference side), the same shots, all in tensors.
   RecordingBackend reference;
   Engine reference_engine({"input"}, {"flow", "mask"});
   RifeProbe plain = probe;
   plain.play.slot = nullptr;
   const auto reference_shots = rife_verdict_pass(reference, reference_engine, plain);
   REQUIRE(reference_shots);
-  CHECK(reference_shots->size() + 1 == shots->size());
-  CHECK(reference.count("warp_blend_ring") == 0);
+  REQUIRE(reference_shots->size() == shots->size());
+  for (std::size_t i = 0; i < shots->size(); ++i) CHECK((*shots)[i].reference == i);
+  CHECK(std::ranges::none_of(*reference_shots, &VerdictShot::clamped));
+  check_global_motion(reference, "warp_blend", {false, true});
   // Without SPAN, nothing at twice the size: for a 4K source those frames are 8K.
   RecordingBackend alone;
   Engine alone_engine({"input"}, {"flow", "mask"});
@@ -276,26 +363,25 @@ TEST_CASE("Verdict passes: DistilDRBA takes the calls that keep images and playb
                          .width = kWidth,
                          .height = kHeight,
                          .motion = true,
-                         .play = {.pan_lock = true, .slot = &slot}});
+                         .play = {.slot = &slot}});
   REQUIRE(shots);
   CHECK(engine.times_only == 1);
   CHECK(engine.follows == 1);
   CHECK(backend.in_place == 4);  // two trios
   CHECK(backend.copied == 0);
-  // The two instants first (the cross parity's rows), then the instant alone, twice the size, the ring.
+  // The two instants first (the cross parity's rows), then the instant alone, twice the size, the global
+  // motion in the ring.
   REQUIRE(shots->size() == 5);
   CHECK((*shots)[0].what == "t 0.25");
   CHECK((*shots)[1].what == "t 0.75");
   CHECK((*shots)[2].what.find("times only") != std::string::npos);
   CHECK((*shots)[4].clamped);
-  CHECK((*shots)[4].reference == 1);
-  for (const VerdictShot& shot : *shots) CHECK(shot.floors.image_db == kDrbaVerdictFloors.image_db);
-  for (const Warped& w : backend.warps) {
-    CHECK(w.motion.pan_lock);
-    CHECK(w.motion.at_instant);
-  }
-  CHECK(std::ranges::any_of(backend.warps, [](const Warped& w) { return w.width == 2 * kWidth; }));
-  CHECK(backend.count("warp_blend_ring") == 1);
+  CHECK((*shots)[4].reference == 4);
+  for (const VerdictShot& shot : *shots)
+    CHECK(shot.floors.image_db == (shot.clamped ? kWarpVerdictFloors : kDrbaVerdictFloors).image_db);
+  for (const Warped& w : backend.warps) CHECK(w.motion.at_instant);
+  check_doubled_frames(backend);
+  check_global_motion(backend, "warp_blend_ring", {true});
   // Without SPAN, nothing at twice the size.
   RecordingBackend alone;
   Engine alone_engine({"pair01", "pair12"}, {"flow", "mask"});
@@ -304,7 +390,7 @@ TEST_CASE("Verdict passes: DistilDRBA takes the calls that keep images and playb
                              .width = kWidth,
                              .height = kHeight,
                              .motion = true,
-                             .play = {.pan_lock = true, .doubled = false}}));
+                             .play = {.doubled = false}}));
   CHECK(std::ranges::all_of(alone.warps, [](const Warped& w) { return w.width == kWidth; }));
 }
 
@@ -418,7 +504,8 @@ TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the firs
   CHECK((*shots)[2].what == "pair 1 t 0.25");
   CHECK((splats_itself ? fusion.instants : backend.splats) == std::vector<float>{0.25F, 0.5F, 0.25F});
   CHECK((splats_itself ? backend.splats : fusion.instants).empty());
-  for (const VerdictShot& shot : *shots) CHECK(shot.floors.line_db == kGmfssVerdictFloors.line_db);
+  for (const VerdictShot& shot : *shots)
+    CHECK(shot.floors.line_db == gmfss_verdict_floors(kWidth, kHeight).line_db);
 }
 
 TEST_CASE("Verdict passes: the ingestion reads host frames of the source's colour with playback's spec",

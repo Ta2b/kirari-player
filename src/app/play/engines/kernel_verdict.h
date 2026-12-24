@@ -7,8 +7,8 @@
 // The measurement is not a PSNR alone: a PSNR dilutes what the audits proved visible and still above 30 dB
 // (a uniform shift of 8 levels, a colour cast of 13 levels, a 3 × 3 blur, one wrong full-width row, a seam
 // every 128 columns). Each of these defects has its own criterion below, deduced from the FP16 rounding and
-// from the defects it must catch. The floors of RIFE and DistilDRBA are measured, between right kernels and
-// kernels broken on purpose (docs/engines.md, "Kernel verdict"); the cross parity
+// from the defects it must catch. The floors of the networks that interpolate are measured, between right
+// kernels and kernels broken on purpose (docs/engines.md, "Kernel verdict"); the cross parity
 // (tests/unit/backend_cuda/cross_parity.h) judges with the same floors.
 #pragma once
 
@@ -49,17 +49,25 @@ struct VerdictFloors {
   double tile_db = kKernelVerdictTileMinDb;
   double line_db = kKernelVerdictLineMinDb;
 };
-// RIFE and DistilDRBA, measured on an NVIDIA L4. From 640 × 360 to 2560 × 1440, right kernels keep at least
-// 55.1 and 65.5 dB over the image, 35.0 dB on a tile, 32.7 on a row or a column. With a fault in one of eight
-// layers (a weight lost for sixteen channels, a channel 10 % too strong, a cell not written), at most 48.9
-// and 52.1 dB are left on the worst image, which the floor above let through.
-inline constexpr VerdictFloors kRifeVerdictFloors{.image_db = 50.0};
-inline constexpr VerdictFloors kDrbaVerdictFloors{.image_db = 58.0};
-// GMFSS. A dark line one pixel wide, as long as the image, keeps 22 dB on its own row or column once it lands
-// a tenth of a pixel away, and FP16 rounding separates two right computations of the flow by as much: the
-// reference keeps 20.0 dB against float sums at 640 × 360 and 24.7 dB at 1920 × 800 (NVIDIA L4). A wrong row
-// and a seam stay under 11 dB.
-inline constexpr VerdictFloors kGmfssVerdictFloors{.line_db = 16.0};
+// RIFE and DistilDRBA, measured on an NVIDIA L4. From 320 × 240 to 2560 × 1600, right kernels keep at least
+// 51 and 65 dB over the image, 35 and 49 on a tile, 29 and 47 on a row or a column; RIFE's lowest are with
+// the Catmull-Rom warp. A 4K image has two thousand tiles: over it, one wrong tile weighs nothing.
+inline constexpr VerdictFloors kRifeVerdictFloors{.image_db = 48.0, .tile_db = 32.0, .line_db = 26.0};
+inline constexpr VerdictFloors kDrbaVerdictFloors{.image_db = 58.0, .tile_db = 40.0, .line_db = 40.0};
+// The global motion of playback's warps, on a motion given to both sides: no network rounds before it. Right
+// kernels keep at least 72 dB over the image and 68 on a tile, a row or a column; the dither of a ring slot
+// of ten bits leaves 66 everywhere. An estimate a tenth short leaves 48, 38 and 35.
+inline constexpr VerdictFloors kWarpVerdictFloors{.image_db = 60.0, .tile_db = 50.0, .line_db = 50.0};
+// GMFSS, on a scene of its own (VerdictCells::kApart), measured on an NVIDIA L4 and a T4. From 640 × 360 to
+// 3440 × 1440, right kernels keep at least 48 dB over the image, 35 on a tile, 28 on a row or a column. Of
+// 285 faults, those that these floors let through leave at least 32 dB on every tile of a right image.
+inline constexpr VerdictFloors kGmfssVerdictFloors{.image_db = 45.0, .tile_db = 32.0};
+// A smaller image leaves few tokens to find its motion, which rounding moves more: right kernels keep 36, 28
+// and 20 dB there.
+inline constexpr VerdictFloors kGmfssSmallVerdictFloors{.image_db = 33.0, .tile_db = 24.0, .line_db = 17.0};
+constexpr const VerdictFloors& gmfss_verdict_floors(int width, int height) {
+  return width * height < 640 * 360 ? kGmfssSmallVerdictFloors : kGmfssVerdictFloors;
+}
 
 // The mean signed deviation of a whole plane: a level shift or a colour cast moves it, FP16 rounding does
 // not (its errors average out, well under 0.1 level). One 8-bit level.
@@ -81,52 +89,86 @@ inline constexpr int kKernelVerdictLevelsFrom = 64;
 
 // --- Frames ---
 
+// The flat areas of the verdict's image, a lattice of cells. kAlike: the sky's have one colour, the others
+// five in an order that comes back. Its motion then has several answers, a cell apart, and a network that
+// looks for it over the whole image gives now one, now the other: the smallest rounding decides. kApart: each
+// cell has a colour of its own, and its motion one answer.
+enum class VerdictCells : std::uint8_t { kAlike, kApart };
+
 // The verdict's image: flat areas, one-pixel dark lines, gradient and fine noise, like an anime image, with a
 // band of saturated primaries and pure black and white flats (where FP16 overflows and clamps show); the same
 // at each call for a given size.
-kernels::RgbImage verdict_image(int width, int height);
+kernels::RgbImage verdict_image(int width, int height, VerdictCells cells = VerdictCells::kAlike);
+
+// A bright disc ringed with a dark line two pixels wide, drawn over an image: the shape that moves in the
+// scenes.
+struct Disc {
+  float cx = 0;
+  float cy = 0;
+  float radius = 0;
+};
+void draw_disc(kernels::RgbImage& image, const Disc& disc);
 
 // Image index of a short anime scene: verdict_image's background sliding, a ringed shape crossing it in the
 // opposite direction (two motions, occlusions, thin lines). The interpolation and stabilization networks
 // read consecutive frames of it.
-kernels::RgbImage verdict_scene_frame(int index, int width, int height);
+kernels::RgbImage verdict_scene_frame(int index, int width, int height,
+                                      VerdictCells cells = VerdictCells::kAlike);
 // Frames first to first + count - 1 of the same scene, its background drawn once: the same images as
 // verdict_scene_frame, for the cost of one background (a 4K background is most of a frame's time).
-std::vector<kernels::RgbImage> verdict_scene_frames(int first, int count, int width, int height);
+std::vector<kernels::RgbImage> verdict_scene_frames(int first, int count, int width, int height,
+                                                    VerdictCells cells = VerdictCells::kAlike);
+// The frame that follows one of the scene, read a little further: its background has slid by one pixel each
+// way since that one, not five and two. The global motion of playback's warps (kernels/spec/warp_pan.h)
+// follows such a slow pan, and its estimate finds nothing sound in the scene's own slide.
+kernels::RgbImage verdict_slow_pan(const kernels::RgbImage& next);
+
+// --- Images of tensors ---
+
+// An image as its tensor holds it: three planes one after another (NCHW, a batch of 1), in F16 or F32. The
+// passes keep their images so, and the comparison reads them so: in floats, those of a chain up to 4K take
+// more than a gigabyte, and the system half a second to give it.
+struct TensorImage {
+  int width = 0;
+  int height = 0;
+  gpu::TensorType type = gpu::TensorType::F16;
+  std::vector<std::byte> bytes;
+
+  std::size_t plane_bytes() const {
+    return static_cast<std::size_t>(width) * static_cast<std::size_t>(height) *
+           (type == gpu::TensorType::F16 ? 2U : 4U);
+  }
+  // The size said is that of the bytes.
+  bool sound() const { return width > 0 && height > 0 && bytes.size() == 3 * plane_bytes(); }
+};
+TensorImage tensor_image(const kernels::RgbImage& image, gpu::TensorType type);
+kernels::RgbImage float_image(const TensorImage& image);  // empty if it is not sound
+// The image at twice its size, as kernels::ref::resize makes it with the bilinear filter, but row by row: a
+// quarter of the time.
+TensorImage doubled_image(const TensorImage& image);
 
 // --- Measurement ---
 
-// PSNR of b against a (peak 1.0); infinite if equal. Different sizes: 0.
-double verdict_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b);
-// The lowest PSNR of the tile × tile pixel tiles (those at the border, smaller, count too).
-double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b,
-                               int tile = kKernelVerdictTile);
-
-// Every criterion of output against reference. A NaN or an infinity counts as a whole error.
+// Every criterion of output against reference. A NaN or an infinity counts as a whole error. The PSNRs have a
+// peak of 1.0, and are infinite for equal images; images of different sizes leave them at 0.
 struct VerdictMeasure {
   double psnr_db = 0.0;
-  double tile_db = 0.0;     // worst kKernelVerdictTile tile
-  double line_db = 0.0;     // worst whole row or column
+  double tile_db = 0.0;  // worst kKernelVerdictTile tile (from half a tile to one and a half at the border)
+  double line_db = 0.0;  // worst whole row or column
   double plane_bias = 0.0;  // largest |mean signed deviation| of a plane
   double tile_bias = 0.0;   // largest |mean signed deviation| of a plane on one tile
   double detail = 1.0;      // energy of the neighbour differences, output / reference
   double levels = 1.0;      // distinct levels of the top third, output / reference (banding)
   bool same_size = false;
 };
-VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels::RgbImage& output);
+// clamped: the reference limited to [0, 1] first, for an output read back from a ring slot.
+VerdictMeasure measure_verdict(const TensorImage& reference, const TensorImage& output, bool clamped = false);
 // The first criterion that refuses, in words for the log; empty: the output passes.
 std::string verdict_failure(const VerdictMeasure& m, const VerdictFloors& floors = {});
 // The lowest of the three PSNR, the number the cache and the log keep.
 double verdict_score_db(const VerdictMeasure& m);
 // "41.2 dB, tile 33.0, line 36.4, bias 0.0003/0.0011, detail 1.002", for the log and the report.
 std::string verdict_measure_text(const VerdictMeasure& m);
-
-// --- Tensor bytes ---
-
-// The bytes of an NCHW tensor (batch 1) of the image, in F16 or F32; and the reverse.
-std::vector<std::byte> tensor_bytes(const kernels::RgbImage& image, gpu::TensorType type);
-kernels::RgbImage image_from_bytes(std::span<const std::byte> bytes, int width, int height,
-                                   gpu::TensorType type);
 
 // --- Cache ---
 

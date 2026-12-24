@@ -123,8 +123,6 @@ inline constexpr TrialOption kTrialEnv[]{
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Tool,      "",           "docs/engines.md"},
     // Presentation.
-    // Measure: ABBA of the display losses in HDR10, --b-env="KIRARI_AB_GRADE_QUEUE_WAIT=1".
-    {"KIRARI_AB_GRADE_QUEUE_WAIT",            Trial::Fallback,  "2027-01-31", "docs/anime-hdr.md"},
     // Measure: the ABBA on current main the document asks for, depth 2 against 3, skips and latency.
     {"KIRARI_AB_SWAP_DEPTH",                  Trial::Candidate, "2027-01-31", "docs/interpolation.md"},
 };

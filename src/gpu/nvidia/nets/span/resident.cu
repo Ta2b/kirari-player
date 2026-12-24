@@ -1,6 +1,8 @@
 // The native SPAN with the resident Winograd (docs/engines.md), behind SpanFp8Body like
 // nets/span/native16.cu: the blocks by nets/span/resident.cuh, in f16, the linear layers around them by
-// nets/span/linear.cuh and to_pixel by the direct kernel of nets/span/native.cuh, in f32.
+// nets/span/linear.cuh and to_pixel by the direct kernel of nets/span/native.cuh, in f32; or, where that is
+// half the rate, the former with their products in f16 by runs added in f32 (Acc::kRuns) and to_pixel by the
+// resident Winograd too (nets/span/pixel.cuh), on values around a middle (nets/span/centred.h).
 //
 // The body goes down the image in bands: each layer finishes one row before the one it reads, and the tensors
 // of the blocks are rings of a few more rows than a band (nets/span/band_plan.h). The gate writes a block's
@@ -14,13 +16,16 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/span/band_plan.h"
+#include "gpu/nvidia/nets/span/centred.h"
 #include "gpu/nvidia/nets/span/joined.h"
 #include "gpu/nvidia/nets/span/linear.cuh"
 #include "gpu/nvidia/nets/span/net.h"
+#include "gpu/nvidia/nets/span/pixel.cuh"
 #include "gpu/nvidia/nets/span/resident.cuh"
 
 namespace kirari::gpu::cuda {
@@ -35,10 +40,12 @@ using span_bands::Wave;
 constexpr std::int64_t kAlign = 256;
 static_assert(span_bands::kCell == sn::resident::kCellH);
 
-template <int C>
+// Sums: of the layers around the blocks.
+template <int C, sn::Acc Sums>
 class ResidentBody final : public SpanFp8Body {
   static constexpr int kBlocks = SpanFp8Weights::kBlocks, kTensors = 1 + span_bands::kRings;
-  static constexpr bool kSharedWeights = C == 48;  // of to_pixel (SpanSharedWeights::Auto)
+  static constexpr bool kRuns = Sums == sn::Acc::kRuns;
+  static constexpr bool kSharedWeights = C == 48;  // of the direct to_pixel (SpanSharedWeights::Auto)
 
  public:
   ResidentBody(int height, int width) : fh_(height / 2), fw_(width / 2) {}
@@ -61,10 +68,22 @@ class ResidentBody final : public SpanFp8Body {
     const sn::Joined joined = sn::join(weights.concat, weights.first, C);
     if (!sent(prepare())) return false;
     configure_band(weights.band);
-    if (!put(first_, weights.first.bias, C, sn::linear::pack<C, 0>(nullptr, image.data())) ||
-        !put(cat_, joined.bias.data(), C,
-             sn::linear::pack<C, 3>(joined.tensors.data(), joined.image.data())) ||
-        !put(pixel_, weights.pixel.bias, sn::kPixel, sn::pack(weights.pixel.weights, sn::kPixel, 9, C)))
+    const float *first = weights.first.bias, *cat = joined.bias.data(), *pixel = weights.pixel.bias;
+    sn::Centred centred;
+    std::vector<std::uint32_t> last;
+    if constexpr (kRuns) {
+      centred = sn::centre(weights, image, joined, C);
+      if (!sent(outside_.upload(centred.outside.data(), centred.outside.size() * sizeof(std::uint16_t))))
+        return false;
+      centred.pixel = sn::pixel::pack_bias(centred.pixel.data());
+      first = centred.first.data(), cat = centred.joined.data(), pixel = centred.pixel.data();
+      last = sn::pixel::pack<C>(weights.pixel.weights);
+    } else {
+      last = sn::pack(weights.pixel.weights, sn::kPixel, 9, C);
+    }
+    if (!put(first_, first, C, sn::linear::pack<C, 0>(nullptr, image.data())) ||
+        !put(cat_, cat, C, sn::linear::pack<C, 3>(joined.tensors.data(), joined.image.data())) ||
+        !put(pixel_, pixel, sn::kPixel, last))
       return false;
     for (int b = 0; b < used_; ++b) {
       const auto& conv = weights.conv[b];
@@ -114,8 +133,7 @@ class ResidentBody final : public SpanFp8Body {
       error = "neither output nor surface";
       return false;
     }
-    sn::Params p;
-    p.in[0] = reinterpret_cast<const __half*>(tensor(Tensor::S));
+    std::conditional_t<kRuns, sn::pixel::Params, sn::Params> p;
     p.out = static_cast<__half*>(output);
     p.w = pixel_.w.template as<uint4>();
     p.bias = pixel_.b.template as<float>();
@@ -124,11 +142,19 @@ class ResidentBody final : public SpanFp8Body {
     p.surface = ring.surface;
     p.surf_w = ring.width;
     p.surf_h = ring.height;
-    const dim3 grid(static_cast<unsigned>((fw_ + sn::kTW - 1) / sn::kTW),
-                    static_cast<unsigned>((fh_ + sn::kTH - 1) / sn::kTH));
-    sn::conv_kernel<C, sn::kPixel, 9, 1, sn::Src::kNhwc, sn::Mode::kPixel, false, sn::Acc::kF32,
-                    kSharedWeights>
-        <<<grid, sn::kThreads, sn::smem_bytes(C, sn::kPixel, 9, kSharedWeights), stream>>>(p);
+    if constexpr (kRuns) {
+      p.in = tensor(Tensor::S);
+      p.outside = outside_.template as<char>();
+      p.y1 = fh_;
+      const unsigned blocks = winograd::share_tiles(p, sms_);
+      sn::pixel::convolution<C><<<blocks, sn::pixel::kThreads, sn::pixel::Shape<C>::kShared, stream>>>(p);
+    } else {
+      p.in[0] = reinterpret_cast<const __half*>(tensor(Tensor::S));
+      const dim3 grid(static_cast<unsigned>((fw_ + sn::kTW - 1) / sn::kTW),
+                      static_cast<unsigned>((fh_ + sn::kTH - 1) / sn::kTH));
+      sn::conv_kernel<C, sn::kPixel, 9, 1, sn::Src::kNhwc, sn::Mode::kPixel, false, Sums, kSharedWeights>
+          <<<grid, sn::kThreads, sn::smem_bytes(C, sn::kPixel, 9, kSharedWeights), stream>>>(p);
+    }
     return !failed(error);
   }
 
@@ -173,8 +199,9 @@ class ResidentBody final : public SpanFp8Body {
     };
     allow(sn::resident::kConvolution<C, false>, sn::resident::Shape<C>::kShared);
     allow(sn::resident::kConvolution<C, true>, sn::resident::Shape<C>::kShared);
-    allow(sn::linear::convolution<C, 0>, sn::linear::Shape<C, 0>::kShared);
-    allow(sn::linear::convolution<C, 3>, sn::linear::Shape<C, 3>::kShared);
+    allow(sn::linear::convolution<C, 0, Sums>, sn::linear::Shape<C, 0>::kShared);
+    allow(sn::linear::convolution<C, 3, Sums>, sn::linear::Shape<C, 3>::kShared);
+    if constexpr (kRuns) allow(sn::pixel::convolution<C>, sn::pixel::Shape<C>::kShared);
     return result;
   }
 
@@ -214,8 +241,9 @@ class ResidentBody final : public SpanFp8Body {
     p.fw = fw_;
     p.y0 = rows.from;
     p.y1 = rows.to;
-    sn::linear::convolution<C, Rings><<<static_cast<unsigned>(sms_), sn::linear::Shape<C, Rings>::kThreads,
-                                        sn::linear::Shape<C, Rings>::kShared, stream>>>(p);
+    sn::linear::convolution<C, Rings, Sums>
+        <<<static_cast<unsigned>(sms_), sn::linear::Shape<C, Rings>::kThreads,
+           sn::linear::Shape<C, Rings>::kShared, stream>>>(p);
   }
 
   // The convolution i of block b; Gate: the third one, with the end of the block.
@@ -271,16 +299,22 @@ class ResidentBody final : public SpanFp8Body {
   bool cached_ = false;  // the L2 holds the tensors: what was read is thrown away
   bool bound_ = false;
   Conv first_, cat_, pixel_;
+  DeviceBuffer outside_;  // of conv_cat's output, for Acc::kRuns (centred.h)
   std::array<std::array<Conv, 3>, kBlocks> conv_;
   std::array<Conv, kBlocks> gate_;
   std::array<char*, kTensors> t_{};
 };
 
+template <sn::Acc Sums>
+std::unique_ptr<SpanFp8Body> body(int height, int width, int channels) {
+  if (channels == 48) return std::make_unique<ResidentBody<48, Sums>>(height, width);
+  return std::make_unique<ResidentBody<64, Sums>>(height, width);
+}
+
 }  // namespace
 
-std::unique_ptr<SpanFp8Body> make_span_resident_body(int height, int width, int channels) {
-  if (channels == 48) return std::make_unique<ResidentBody<48>>(height, width);
-  return std::make_unique<ResidentBody<64>>(height, width);
+std::unique_ptr<SpanFp8Body> make_span_resident_body(int height, int width, int channels, bool runs) {
+  return runs ? body<sn::Acc::kRuns>(height, width, channels) : body<sn::Acc::kF32>(height, width, channels);
 }
 
 int span_resident_shared(int channels) {

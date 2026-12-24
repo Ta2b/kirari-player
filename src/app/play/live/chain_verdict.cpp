@@ -350,7 +350,6 @@ void note_verdict_fact(const VerdictPlan& plan, const ChainJudgement& result) {
 WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings) {
   return {.warp = settings.cubic_warp && c.rife_motion ? kernels::RifeWarp::CatmullRom
                                                        : kernels::RifeWarp::Bilinear,
-          .pan_lock = c.rife_motion || c.drba_motion,
           .doubled = c.engine != nullptr};
 }
 
@@ -593,7 +592,7 @@ ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const 
               return cuda_pass(c, network, cuda_side(play, slot));
             });
       },
-      // Five sweeps of each shot, four 4K shots for SPAN to 4K: seconds of work, off the window's thread.
+      // Tenths of a second for the shots of a network at 4K: off the window's thread.
       .measure = [](const VerdictShots& reference,
                     const VerdictShots& shots) -> std::expected<std::optional<ShotsMeasure>, Refusal> {
         return run_pumped_borrowing<std::optional<ShotsMeasure>>(

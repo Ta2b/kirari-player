@@ -98,12 +98,10 @@ TEST_CASE("Chain verdict: the warp of playback is judged under its own key", "[a
   // Without motion RIFE loaded, the warp stays bilinear (ChainEngines::upscale).
   WarpPlay play = played_warp(c, settings);
   CHECK(play.warp == kernels::RifeWarp::Bilinear);
-  CHECK_FALSE(play.pan_lock);
   c.rife_motion = std::make_unique<NamedEngine>();
   c.engine = std::make_unique<NamedEngine>();
   play = played_warp(c, settings);
   CHECK(play.warp == kernels::RifeWarp::CatmullRom);
-  CHECK(play.pan_lock);
   CHECK(play.slot == nullptr);
   const VerdictPlan cubic = plan_verdict(base_key(), c, play);
   const VerdictPlan bilinear = plan_verdict(base_key(), c);
@@ -141,9 +139,10 @@ TEST_CASE(
   std::vector<VerdictNetwork> networks;
   for (const JudgedNetwork& j : plan.networks) networks.push_back(j.network);
 
-  const kernels::RgbImage right = verdict_image(64, 48);
-  kernels::RgbImage wrong = right;
-  for (float& v : wrong.planes[1].data) v = 1.0F - v;  // a green plane inverted: a wrong kernel
+  kernels::RgbImage image = verdict_image(64, 48);
+  const TensorImage right = tensor_image(image, gpu::TensorType::F16);
+  for (float& v : image.planes[1].data) v = 1.0F - v;  // a green plane inverted: a wrong kernel
+  const TensorImage wrong = tensor_image(image, gpu::TensorType::F16);
   int reference_calls = 0;
   int native_calls = 0;
   const VerdictRuns runs{

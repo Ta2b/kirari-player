@@ -85,21 +85,16 @@ void put(gpu::Backend& backend, const gpu::Tensor& tensor, const kernels::RgbIma
   REQUIRE(tensor.shape.dims[2] == image.height());
   REQUIRE(tensor.shape.dims[3] == image.width());
   const auto written =
-      backend.kernels()->write_tensor(tensor, app::play::tensor_bytes(image, gpu::TensorType::F16));
+      backend.kernels()->write_tensor(tensor, app::play::tensor_image(image, gpu::TensorType::F16).bytes);
   INFO((written ? "" : written.error().detail));
   REQUIRE(written);
 }
 
-kernels::RgbImage take(gpu::Backend& backend, const gpu::Tensor& tensor) {
-  REQUIRE(tensor.shape.dims[1] == 3);
-  const auto width = static_cast<int>(tensor.shape.dims[3]);
-  const auto height = static_cast<int>(tensor.shape.dims[2]);
-  backend.drain();  // the work of the other lanes too (GMFSS's pair, TemporalFix's encoder)
-  std::vector<std::byte> bytes(3 * static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 2);
-  const auto read = backend.kernels()->read_tensor(tensor, bytes);
-  INFO((read ? "" : read.error().detail));
-  REQUIRE(read);
-  return app::play::image_from_bytes(bytes, width, height, gpu::TensorType::F16);
+app::play::TensorImage take(gpu::Backend& backend, const gpu::Tensor& tensor) {
+  auto taken = app::play::take_verdict_image(backend, tensor);
+  INFO((taken ? "" : taken.error().detail));
+  REQUIRE(taken);
+  return std::move(*taken);
 }
 
 // --- Scene ---
@@ -108,25 +103,27 @@ kernels::RgbImage scene_frame(int index, int width, int height) {
   return app::play::verdict_scene_frame(index, width, height);
 }
 
-std::vector<kernels::RgbImage> images_of(std::expected<app::play::VerdictShots, Refusal> shots) {
+std::vector<app::play::TensorImage> images_of(std::expected<app::play::VerdictShots, Refusal> shots) {
   INFO((shots ? "" : shots.error().detail));
   REQUIRE(shots);
-  std::vector<kernels::RgbImage> images;
+  std::vector<app::play::TensorImage> images;
   for (app::play::VerdictShot& shot : *shots) images.push_back(std::move(shot.image));
   return images;
 }
 
 // --- Judgement ---
 
-void judge(const std::string& network, const kernels::RgbImage& reference, const kernels::RgbImage& cuda,
-           const app::play::VerdictFloors& floors) {
-  REQUIRE(cuda.width() == reference.width());
-  REQUIRE(cuda.height() == reference.height());
+void judge(const std::string& network, const app::play::TensorImage& reference,
+           const app::play::TensorImage& cuda, const app::play::VerdictFloors& floors) {
+  REQUIRE(cuda.width == reference.width);
+  REQUIRE(cuda.height == reference.height);
   const app::play::VerdictMeasure measure = app::play::measure_verdict(reference, cuda);
+  const kernels::RgbImage wants = app::play::float_image(reference);
+  const kernels::RgbImage gots = app::play::float_image(cuda);
   double worst = 0.0;
   for (std::size_t c = 0; c < 3; ++c) {
-    const auto& want = reference.planes[c].data;
-    const auto& got = cuda.planes[c].data;
+    const auto& want = wants.planes[c].data;
+    const auto& got = gots.planes[c].data;
     for (std::size_t i = 0; i < want.size(); ++i) {
       const double gap = std::abs(static_cast<double>(got[i]) - static_cast<double>(want[i]));
       worst = std::max(worst, std::isfinite(gap) ? gap : 1.0);
@@ -140,7 +137,7 @@ void judge(const std::string& network, const kernels::RgbImage& reference, const
 #ifdef KIRARI_PARITY_REPORT
   std::ofstream(KIRARI_PARITY_REPORT, std::ios::app)
       << "croisee." << network << '\t' << shown(measure.psnr_db) << '\t' << floors.image_db << '\t' << worst
-      << '\t' << reference.planes[0].area() << '\t' << shown(measure.tile_db) << '\n';
+      << '\t' << wants.planes[0].area() << '\t' << shown(measure.tile_db) << '\n';
 #endif
   INFO("player's verdict: " << app::play::verdict_measure_text(measure));
   CHECK(app::play::verdict_failure(measure, floors).empty());

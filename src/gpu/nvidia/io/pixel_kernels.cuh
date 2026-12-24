@@ -47,10 +47,15 @@ __device__ inline int mirror_index(int i, int n) {
   return i < 0 ? 0 : (i >= n ? n - 1 : i);
 }
 
-// kernels/spec/color.h unorm16: clamp, × 65535, + 0.5, truncation.
-__device__ inline unsigned short unorm16(float v) {
-  v = v != v ? 0.0F : fminf(fmaxf(v, 0.0F), 1.0F);  // NaN gives 0
-  return static_cast<unsigned short>(v * 65535.0F + 0.5F);
+// kernels/spec/color.h unorm16: clamp (NaN gives 0), × 65535, + 0.5, truncation, in the low half of a word
+// whose high half is to be masked. It comes out of the mantissa of a sum rounded down, as an SM converts few
+// floats to integers at a time.
+__device__ inline std::uint32_t unorm16_word(float v) {
+  return __float_as_uint(__fadd_rd(fmaf(__saturatef(v), 65535.0F, 0.5F), 8388608.0F));
+}
+// The four channels of a pixel of the ring, alpha opaque.
+__device__ inline uint2 unorm16_pixel(float r, float g, float b) {
+  return make_uint2(__byte_perm(unorm16_word(r), unorm16_word(g), 0x5410), unorm16_word(b) | 0xFFFF0000U);
 }
 
 // kernels/spec/ring_pack.h, with the same roundings (without contraction into FMA): unorm10, ring_hash,
@@ -79,9 +84,9 @@ __device__ inline std::uint32_t unorm10_dithered(float v, int x, int y) {
   return biased >= 1023.0F ? 1023U : static_cast<std::uint32_t>(biased);
 }
 
-// An RGB pixel into a ring slot, opaque alpha (only store_ring_four, below, writes there too). RGBA16:
-// unorm16 of each channel; RGB10A2: r | g << 10 | b << 20 | 3 << 30 (kernels/spec/ring_pack.h), dithered if
-// surface.dither.
+// An RGB pixel into a ring slot, opaque alpha (only store_ring_two and store_ring_four, below, write there
+// too). RGBA16: unorm16 of each channel; RGB10A2: r | g << 10 | b << 20 | 3 << 30 (kernels/spec/ring_pack.h),
+// dithered if surface.dither.
 __device__ inline void store_ring(const RingSurface& surface, int x, int y, float fr, float fg, float fb) {
   if (surface.packing == RingPacking::Rgb10a2) {
     const std::uint32_t pr = surface.dither ? unorm10_dithered(fr, x, y) : unorm10(fr);
@@ -91,8 +96,7 @@ __device__ inline void store_ring(const RingSurface& surface, int x, int y, floa
     surf2Dwrite(pixel, surface.object, x * static_cast<int>(sizeof(std::uint32_t)), y);
     return;
   }
-  const ushort4 pixel = make_ushort4(unorm16(fr), unorm16(fg), unorm16(fb), 65535);
-  surf2Dwrite(pixel, surface.object, x * static_cast<int>(sizeof(ushort4)), y);
+  surf2Dwrite(unorm16_pixel(fr, fg, fb), surface.object, x * static_cast<int>(sizeof(ushort4)), y);
 }
 
 // The same from the FP16 of a tensor: RGBA16 bit-identical to what write_rgba16 wrote (ref::to_rgba16).
@@ -100,9 +104,23 @@ __device__ inline void store_ring(const RingSurface& surface, int x, int y, __ha
   store_ring(surface, x, y, __half2float(r), __half2float(g), __half2float(b));
 }
 
-// The same for four neighbours of a row, the first one at a multiple of four: 16 bytes at a time. The words
-// of unorm16 come out of the mantissa of a sum rounded down, as an SM converts few floats to integers at a
-// time.
+// The same for two neighbours of a row, the first one even: 16 bytes at a time in RGBA16.
+__device__ inline void store_ring_two(const RingSurface& surface, int x, int y, __half2 r, __half2 g,
+                                      __half2 b) {
+  if (surface.packing == RingPacking::Rgb10a2) {
+    store_ring(surface, x, y, __low2half(r), __low2half(g), __low2half(b));
+    store_ring(surface, x + 1, y, __high2half(r), __high2half(g), __high2half(b));
+    return;
+  }
+  const uint2 first =
+      unorm16_pixel(__half2float(__low2half(r)), __half2float(__low2half(g)), __half2float(__low2half(b)));
+  const uint2 second =
+      unorm16_pixel(__half2float(__high2half(r)), __half2float(__high2half(g)), __half2float(__high2half(b)));
+  surf2Dwrite(make_uint4(first.x, first.y, second.x, second.y), surface.object,
+              x * static_cast<int>(sizeof(ushort4)), y);
+}
+
+// The same for four neighbours of a row, the first one at a multiple of four: 16 bytes at a time.
 __device__ inline void store_ring_four(const RingSurface& surface, int x, int y, const __half2 (&r)[2],
                                        const __half2 (&g)[2], const __half2 (&b)[2]) {
   const auto at = [](const __half2(&v)[2], int k) {
@@ -124,18 +142,12 @@ __device__ inline void store_ring_four(const RingSurface& surface, int x, int y,
       store([](float v, int) { return unorm10(v); });
     return;
   }
-  const auto word = [](float v) {
-    return __float_as_uint(__fadd_rd(fmaf(__saturatef(v), 65535.0F, 0.5F), 8388608.0F));
-  };
-  std::uint32_t two[4][2];  // red and green, blue and one
+  uint2 pixel[4];
 #pragma unroll
-  for (int k = 0; k < 4; ++k) {
-    two[k][0] = __byte_perm(word(at(r, k)), word(at(g, k)), 0x5410);
-    two[k][1] = word(at(b, k)) | 0xFFFF0000U;
-  }
+  for (int k = 0; k < 4; ++k) pixel[k] = unorm16_pixel(at(r, k), at(g, k), at(b, k));
 #pragma unroll
   for (int k = 0; k < 4; k += 2)
-    surf2Dwrite(make_uint4(two[k][0], two[k][1], two[k + 1][0], two[k + 1][1]), surface.object,
+    surf2Dwrite(make_uint4(pixel[k].x, pixel[k].y, pixel[k + 1].x, pixel[k + 1].y), surface.object,
                 (x + k) * static_cast<int>(sizeof(ushort4)), y);
 }
 
