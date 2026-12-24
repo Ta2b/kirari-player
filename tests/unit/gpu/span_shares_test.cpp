@@ -1,5 +1,6 @@
 // Who computes which rows of SPAN on an RTX 20 (nets/span/shares.h), without CUDA: each row of each strip is
-// computed once, inside the image, and the tiles of a run are those its warps go through.
+// computed once, inside the image, the tiles of a run are those its warps go through, and its rows taken one
+// by one (place_of) are the same.
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>
@@ -15,7 +16,7 @@ namespace {
 constexpr int kHigh = 3;  // rows of a tile (kRows, nets/span/turing_block.cuh)
 
 struct Outcome {
-  bool inside = true, once = true, counted = true;
+  bool inside = true, once = true, counted = true, placed = true;
   int most = 0, near = 0;  // tiles of the longest run; per cent of the borders computed side by side
 };
 
@@ -34,6 +35,8 @@ Outcome play(const Shares& s) {
       const int rows = std::min(left, s.rows - first);
       if (strip < 0 || strip >= s.strips || first < 0 || rows <= 0) return {.inside = false};
       for (int i = 0; i < rows; ++i) {
+        const Place place = place_of(s, run, run.left - left + i);
+        out.placed = out.placed && place.strip == strip && place.row == first + i;
         int& when = at(strip, first + i);
         out.once = out.once && when < 0;
         when = tiles + (i + 1) / kHigh;
@@ -63,9 +66,9 @@ TEST_CASE("SPAN on an RTX 20: each row is computed once", "[gpu][span]") {
         for (const Shares& s :
              {share_out(strips, rows, sms, kHigh), Shares{.strips = strips, .rows = rows, .sms = sms}}) {
           const Outcome out = play(s);
-          if (out.inside && out.once && out.counted) continue;
-          CAPTURE(sms, strips, rows, s.parts, s.top, s.step, out.inside, out.once, out.counted);
-          FAIL("a row is missing, computed twice or not counted");
+          if (out.inside && out.once && out.counted && out.placed) continue;
+          CAPTURE(sms, strips, rows, s.parts, s.top, s.step, out.inside, out.once, out.counted, out.placed);
+          FAIL("a row is missing, computed twice, not counted or not where place_of has it");
         }
       }
 }

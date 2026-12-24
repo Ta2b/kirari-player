@@ -111,7 +111,8 @@ class TuringBody final : public SpanFp8Body {
     static_cast<void>(cudaGetLastError());
     surround<C><<<sms_, st::kLinearThreads, 0, stream>>>(tensors_, image_.bytes(), image_);
     const auto* const image = static_cast<const char*>(input);
-    linear<Layer::kFirst>(stream, first_, {.image = image, .out = tensor(kX)});
+    // Each launch takes the way of the one before back: the first block goes down.
+    linear<Layer::kFirst>(stream, first_, {.image = image, .out = tensor(kX), .back = true});
     for (int b = 0; b < used_; ++b) {
       const Tensor from = b == 1 ? kS : kX;
       block<false>(stream, conv_[b][0], from, kT1);
@@ -119,7 +120,10 @@ class TuringBody final : public SpanFp8Body {
       block<true>(stream, conv_[b][2], kT2, b == 0 ? kS : kX, from);
     }
     linear<Layer::kConcat>(stream, concat_,
-                           {.image = image, .in = {tensor(kS), tensor(kX), tensor(kT1)}, .out = tensor(kT2)});
+                           {.image = image,
+                            .in = {tensor(kS), tensor(kX), tensor(kT1)},
+                            .out = tensor(kT2),
+                            .back = used_ % 2 != 0});
     return !failed(error);
   }
 
@@ -135,6 +139,7 @@ class TuringBody final : public SpanFp8Body {
     linear<Layer::kPixel>(stream, pixel_,
                           {.in = {tensor(kT2)},
                            .out = static_cast<char*>(output),
+                           .back = used_ % 2 == 0,
                            .surface = ring.surface,
                            .surf_w = ring.width,
                            .surf_h = ring.height});
@@ -155,6 +160,7 @@ class TuringBody final : public SpanFp8Body {
     cudaError_t result = read_card(card);
     sms_ = static_cast<unsigned>(card.sms);
     shares_ = span_lines::share_out(image_.blocks(), image_.height, card.sms, st::kRows);
+    tiles_ = span_lines::share_out(image_.blocks(), (image_.height + st::kHigh - 1) / st::kHigh, card.sms, 1);
     const auto allow = [&](auto* kernel, int shared) {
       if (result == cudaSuccess) result = allow_shared(kernel, shared);
     };
@@ -172,6 +178,7 @@ class TuringBody final : public SpanFp8Body {
     p.fh = image_.height;
     p.fw = image_.width;
     p.row = image_.row();
+    p.shares = tiles_;
     st::linear<C, L><<<sms_, st::kLinearThreads, st::LinearShape<C, L>::kShared, stream>>>(p);
   }
 
@@ -202,7 +209,7 @@ class TuringBody final : public SpanFp8Body {
   Layout image_;
   int used_ = kBlocks;
   unsigned sms_ = 1;
-  span_lines::Shares shares_;
+  span_lines::Shares shares_, tiles_;  // rows for the blocks, tiles for the linear layers
   DeviceBuffer first_, concat_, pixel_;
   std::array<std::array<Conv, 3>, kBlocks> conv_;
   char* tensors_ = nullptr;

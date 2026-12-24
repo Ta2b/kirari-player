@@ -1,5 +1,6 @@
-// Which rows of a tensor each SM of an RTX 20 computes, for the 3×3 of SPAN's blocks (nets/span/turing.cu):
-// one block of threads per SM, in strips of 32 pixels (nets/span/lines.h), from the top to the bottom.
+// Which rows of a tensor each SM of an RTX 20 computes (nets/span/turing.cu): one block of threads per SM, in
+// strips of 32 pixels (nets/span/lines.h), from the top to the bottom. For the layers around SPAN's blocks, a
+// row here is one of tiles.
 //
 // Two neighbouring strips read each other's border. When the SMs that compute them go down side by side, the
 // L2 still holds these lines; otherwise the memory, which is what limits these cards, sends them twice. So
@@ -34,6 +35,17 @@ constexpr Run run_of(const Shares& s, int sm) {
   if (s.step > 1) return {sm - alone, s.top, all / others};
   const int from = (sm - alone) * all / others, end = (sm - alone + 1) * all / others;
   return {from / rows, s.top + from % rows, end - from};
+}
+
+// The row i of a run.
+struct Place {
+  int strip, row;
+};
+constexpr Place place_of(const Shares& s, const Run& run, int i) {
+  const int below = i - std::min(s.rows - run.first, run.left);
+  if (below < 0) return {run.strip, run.first + i};
+  const int each = s.rows - s.top;
+  return {run.strip + (1 + below / each) * s.step, s.top + below % each};
 }
 
 // The tiles of a run, `high` rows each: a piece of a strip takes a row more above it and below it.
