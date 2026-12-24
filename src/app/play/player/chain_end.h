@@ -26,12 +26,19 @@ enum class AfterChain : std::uint8_t {
   Fails,    // play() says the failure, or relaunches: the window stays as it is
 };
 
-// quit: the user asked for it; back_home: the end of a video brings back to the home screen (Player).
+// Whether the end of a video brings back to the home screen: a double-click does not make the player go away
+// without being asked. Only a driven launch on a file (trials, snapshots, benchmark, separate settings
+// folder) closes there.
+constexpr bool ends_at_home(bool from_home, bool scripted) {
+  return from_home || !scripted;
+}
+
+// quit: the user asked for it; back_home: ends_at_home.
 constexpr AfterChain after_chain(bool reopens, bool quit, bool failed, bool back_home) {
   if (reopens) return AfterChain::Reopens;
   if (quit) return AfterChain::Leaves;
   if (failed) return AfterChain::Fails;
-  // Opened on a file, the player closes at its end as if q had been pressed.
+  // The end of a driven launch is as if q had been pressed.
   return back_home ? AfterChain::Home : AfterChain::Leaves;
 }
 

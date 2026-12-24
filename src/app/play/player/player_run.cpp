@@ -953,8 +953,7 @@ void log_chain_end(const Player& p, const ChainEngines& c, const Chain& chain, c
   }
 }
 
-// The file stopped well before its end: said on what follows. A video opened by double-click then goes back
-// to the home screen, which says why, rather than closing the window in the middle of an episode.
+// The file stopped well before its end: said on what follows, the next video or the home screen.
 void note_cut_short(Player& p, const Chain& chain, const Session& session,
                     const std::optional<Refusal>& failure) {
   const std::optional<std::int64_t> cut_us = session.cut_short_at();
@@ -966,7 +965,6 @@ void note_cut_short(Player& p, const Chain& chain, const Session& session,
                            format_position(whole_us));
   p.cut_short = i18n::ui_tr_format("\"{}\" stops at {} of {}: the file may be incomplete", name,
                                    format_clock(*cut_us, whole_us), format_clock(whole_us, whole_us));
-  if (!scripted_run(p.options) && !p.options.data_dir) p.back_home = true;
 }
 
 std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Chain& chain,
