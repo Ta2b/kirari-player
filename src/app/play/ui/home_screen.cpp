@@ -79,10 +79,6 @@ namespace {
 
 using core::Overloaded;
 
-constexpr std::size_t usage(core::Usage u) {
-  return static_cast<std::size_t>(u);
-}
-
 // The dialog's answer, returned by SDL on another thread depending on the system. Shared with the callback:
 // the home screen can close before it.
 class FilePick {

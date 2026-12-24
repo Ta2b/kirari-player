@@ -3,8 +3,8 @@
 The player runs SPAN or ArtCNN (upscaling), TemporalFix (stabilization) and interpolation (RIFE, DistilDRBA,
 GMFSS) on one of two backends, chosen at first launch or in Video > General and kept in `settings.toml`. An RTX
 that arrives after the first launch is offered CUDA once, on the first video (`engine_offer`). The other way round,
-a CUDA chosen on a machine where no RTX renders any more stays in `settings.toml`: Vulkan plays, the menu and the
-report say so (`engine_to_open`), and CUDA plays again as soon as an RTX renders.
+a CUDA chosen on a machine where no RTX renders any more stays in `settings.toml` until the assistant is run again:
+Vulkan plays, the menu and the report say so (`engine_to_open`), and CUDA plays again as soon as an RTX renders.
 
 | Backend | Cards | Code |
 |---|---|---|
