@@ -48,7 +48,7 @@ bool free_status_news(const core::FreeInfo& written, const core::FreeInfo& now) 
 // --- Counters and frame rates ---
 
 std::optional<std::string> ChainStats::rife() const {
-  if (!interpolates_) return std::nullopt;
+  if (!interpolates_ || live_.factor_now().num == 0) return std::nullopt;  // 0: turned off during playback
   const RifeCounts c = live_.counts();
   std::string line =
       i18n::tr_format("{} {}: {} pairs, {} interpolated, {} held drawings, {} cuts, {} late", engine_,

@@ -61,6 +61,17 @@ TEST_CASE(
   CHECK(kernels.reads.load() == seen);
 }
 
+TEST_CASE("ChainStats: no interpolation line once it is turned off, its engine still loaded",
+          "[app][stats]") {
+  LiveSettings live;
+  CountingKernels kernels;
+  const ChainStats stats(live, kernels, true, "RIFE", 24.0);
+  live.set_rife_factor({.num = 2, .den = 1});
+  CHECK(stats.rife().value_or("").starts_with("RIFE ×2"));
+  live.set_rife_factor({.num = 0, .den = 1});
+  CHECK_FALSE(stats.rife());
+}
+
 // A slow reading in flight when the chain stops. stop() must wait for it: the backend is destroyed right
 // after, and the reading would read released kernels.
 TEST_CASE("ChainStats: stop() waits for the sample in flight before releasing the kernels (A30-07)",

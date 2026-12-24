@@ -14,6 +14,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
 #include "app/play/ui/menu/settings_panel.h"
+#include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
 
 namespace kirari::app::play {
@@ -199,8 +200,29 @@ TEST_CASE("A text wider than its box is broken into lines", "[app][panel]") {
   CHECK(height(170.0F) > height(500.0F));
 }
 
-// The rail would slide under the pointer that drags its handle: "Max (144 fps)" is longer than "143 fps", and
-// the value turns bold when it leaves its default.
+TEST_CASE("A greyed button choice still shows which one is chosen", "[app][panel]") {
+  const Frame frame;
+  ImGui::GetStyle().Colors[ImGuiCol_Button] = theme::kRaised;
+  constexpr std::array<const char*, 2> kNames{"Steady", "Highest rate"};
+  const auto colors = [&](int chosen) {
+    std::vector<ImU32> seen;
+    for (int i = 0; i < 2; ++i) {  // the first frame lays the window out
+      ImGui::NewFrame();
+      ImGui::SetNextWindowSize(ImVec2(700.0F, 400.0F));
+      ImGui::Begin("menu");
+      ImGui::BeginDisabled();
+      panel::segments("##pacing", chosen, kNames);
+      ImGui::EndDisabled();
+      seen.clear();
+      for (const ImDrawVert& vertex : ImGui::GetWindowDrawList()->VtxBuffer) seen.push_back(vertex.col);
+      ImGui::End();
+      ImGui::Render();
+    }
+    return seen;
+  };
+  CHECK(colors(0) != colors(1));
+}
+
 TEST_CASE("The frame pacing stays shown, greyed, with the interpolation off", "[app][panel]") {
   const MenuFrame frame;
   i18n::set_language(i18n::Language::English);
@@ -223,6 +245,8 @@ TEST_CASE("The frame pacing stays shown, greyed, with the interpolation off", "[
   CHECK_FALSE(fixed.contains("Highest rate"));
 }
 
+// The rail would slide under the pointer that drags its handle: "Max (144 fps)" is longer than "143 fps", and
+// the value turns bold when it leaves its default.
 TEST_CASE("A slider whose longest text is known keeps its rail when the value changes", "[app][panel]") {
   const MenuFrame frame;
   const auto rail = [](const std::string& value, bool modified) {

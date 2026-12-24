@@ -114,12 +114,9 @@ inline bool segments(const std::string& id, int& chosen, std::span<const char* c
   bool changed = false;
   ImGui::PushID(id.c_str());
   const GreyIfDisabled grey;
-  // The current choice can be seen even when greyed, without an accent (GreyIfDisabled): the buttons'
-  // background is an almost transparent white veil, the choice takes three times as much.
+  // The current choice can be seen even when greyed, without an accent (GreyIfDisabled).
   const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
-  const ImVec4 base = ImGui::GetStyleColorVec4(ImGuiCol_Button);
-  const ImVec4 lit = disabled ? ImVec4(base.x, base.y, base.z, std::min(1.0F, base.w * 3.0F))
-                              : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
+  const ImVec4 lit = disabled ? theme::kRaisedActive : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
   ImGui::BeginGroup();
   for (std::size_t i = 0; i < names.size(); ++i) {
     if (i > 0) ImGui::SameLine(0.0F, ImGui::GetStyle().ItemInnerSpacing.x);
