@@ -43,9 +43,9 @@ struct Reopen {
 std::optional<Reopen> stopped_preparation(Player& p, const Refusal& refusal, const PlaySettings& settings,
                                           std::int64_t start_us, bool start_paused);
 
-// What play.toml keeps of these settings, taken from with_kept_choices. The options they go against no longer
-// hold (set_options_left).
-PlaySettings settings_kept(const Player& p, const PlaySettings& settings);
+// What play.toml keeps of the settings that play (with_kept_choices, settings_to_save). The options they go
+// against no longer hold (set_options_left).
+PlaySettings settings_kept(const Player& p, const KeptChoices& kept, const PlaySettings& settings);
 
 // One opening of the chain: engines, HDR, threads, session and main loop, until the end of the file, q, or a
 // setting that asks to reopen it. start_paused: the reopened playback waits for the user on its first frame.

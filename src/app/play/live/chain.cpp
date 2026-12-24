@@ -17,6 +17,7 @@
 #include "app/play/screen/look_catalog.h"
 #include "app/play/session/chapters.h"
 #include "app/play/session/present_stats.h"
+#include "app/play/settings/settings_options.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/visible_error.h"
 #include "audio/devices.h"
@@ -63,9 +64,18 @@ void set_motion_rate(PlaySettings& settings, const MotionRate& rate) {
   settings.rife_auto = rate.automatic;
 }
 
-PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings) {
+namespace {
+
+PlaySettings without_shortcuts(const KeptChoices& kept, PlaySettings settings) {
   if (kept.grade) settings.grade = *kept.grade;
   if (kept.rife) set_motion_rate(settings, *kept.rife);
+  return settings;
+}
+
+}  // namespace
+
+PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings) {
+  settings = without_shortcuts(kept, std::move(settings));
   if (kept.fit) {
     const ChainSettings chain = without_source_fit(settings, *kept.fit);
     settings = with_chain(std::move(settings), chain);
@@ -73,8 +83,9 @@ PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings) {
   return settings;
 }
 
-PlaySettings with_kept_choices(const Chain& to, PlaySettings settings) {
-  return with_kept_choices(to.kept, std::move(settings));
+std::vector<std::string> options_left(const KeptChoices& kept, PlaySettings running,
+                                      const PlaySettings& started, const PlayOptions& options) {
+  return options_left(without_shortcuts(kept, std::move(running)), started, options);
 }
 
 void set_live_picture(LiveSettings& live, const PlaySettings& settings) {

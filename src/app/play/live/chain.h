@@ -41,6 +41,7 @@ namespace kirari::app::play {
 
 struct ShotWork;      // chain_shots.h
 struct MotionMemory;  // motion_cut.h
+struct PlayOptions;   // options.h
 
 // --- Looks ---
 
@@ -167,7 +168,10 @@ struct Chain {
 // The settings play.toml keeps: the grade and interpolation chosen in the menu, not those of a session
 // shortcut (Chain::kept).
 PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings);
-PlaySettings with_kept_choices(const Chain& to, PlaySettings settings);
+// The options the user has gone against (settings_options.h): neither a session shortcut nor what the preset
+// fits to the video counts.
+std::vector<std::string> options_left(const KeptChoices& kept, PlaySettings running,
+                                      const PlaySettings& started, const PlayOptions& options);
 
 // Once per round: reads the analysed shot of the upcoming frame (chain_shots.h), otherwise the scene seen
 // live, and sends its light to the grade when it changes.

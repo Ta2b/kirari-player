@@ -21,7 +21,8 @@ bool grade_moved(const PlaySettings& running, const PlaySettings& started) {
   return running.grade_values.*Member != started.grade_values.*Member;
 }
 
-// The options that give a setting (settings_for), and whether the player has changed it since.
+// The options that give a setting (settings_for), and whether the player has changed it since: only what the
+// option gives, as a preset built again for another machine changes the rest.
 struct SettingOption {
   std::string_view name;
   bool (*changed)(const PlaySettings& running, const PlaySettings& started);
@@ -33,7 +34,7 @@ constexpr std::array kSettingOptions{
     SettingOption{"--model", &moved<&PlaySettings::model>},
     SettingOption{"--work-height", &moved<&PlaySettings::work_height>},
     SettingOption{"--rife-model", &moved<&PlaySettings::rife_model, &PlaySettings::motion_engine>},
-    SettingOption{"--motion", &moved<&PlaySettings::motion_engine, &PlaySettings::rife_model>},
+    SettingOption{"--motion", &moved<&PlaySettings::motion_engine>},
     SettingOption{
         "--rife",
         &moved<&PlaySettings::rife_factor, &PlaySettings::rife_factor_den, &PlaySettings::rife_auto>},

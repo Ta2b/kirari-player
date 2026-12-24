@@ -202,8 +202,7 @@ void refit(KeptChoices& kept, PresetFit fit) {
 
 // The playback's settings into play.toml, without the session shortcuts.
 void save_playing(const Player& player, const PlaySettings& settings) {
-  if (auto written = save_settings(player.settings_path,
-                                   settings_kept(player, with_kept_choices(player.kept, settings)));
+  if (auto written = save_settings(player.settings_path, settings_kept(player, player.kept, settings));
       !written)
     log_channel("app")->warn("{}", written.error().detail);
 }
@@ -230,8 +229,7 @@ void save_before_leaving(Player& player, const std::expected<std::optional<Reope
 
 // The options that still give their setting: a chain built again must not undo what the menu changed.
 PlayOptions holding(const Player& player, const PlaySettings& settings) {
-  return without_options(
-      player.options, options_left(with_kept_choices(player.kept, settings), player.started, player.options));
+  return without_options(player.options, options_left(player.kept, settings, player.started, player.options));
 }
 
 // The settings the video opens with, as save_playing would write them: an option of this launch is not a
