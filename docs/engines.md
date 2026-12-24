@@ -239,8 +239,8 @@ nothing away. Neither does a card whose L2 has already sent these lines to the m
 
 `st.global.cs` marks what it writes as the first to leave. ArtCNN's enlarged image goes out this way where the blocks
 keep columns from a strip to the next: it leaves the L2 sooner or later, and would take these with it. Measured on an L4
-at 1080p, for an image: the memory gives 23 MB and takes 67, no more than without these columns (27 and 68). When they
-were longer, thrown away by nobody and beside an image written the ordinary way: 42 and 96.
+at 1080p, for an image: the memory gives 11 MB and takes 63, against 15 and 67 without these columns, and 12 and 75 when
+nobody throws them away. At 1440p some of them go out: 61 and 127, against 44 and 110.
 
 A kernel that throws lines away is compiled twice, with its discards and without (`Both`, `kernels/discard.cuh`). In a
 single version, the launches that had nothing to throw away jumped over them at their head, and took 0.3 to 0.4 µs
