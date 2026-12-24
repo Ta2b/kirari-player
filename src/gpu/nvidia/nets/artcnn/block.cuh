@@ -210,7 +210,11 @@ struct Block {
   __device__ __forceinline__ bool reached(int i, int units) const { return reach(look(i), units); }
   // seen: whether an earlier look saw them.
   __device__ __forceinline__ void wait(int i, int units, bool seen = false) const {
-    while (!seen) seen = reached(i, units);
+    while (!seen) {
+      seen = reached(i, units);
+      if constexpr (S::kPauses)
+        if (!seen) __nanosleep(20);
+    }
   }
   __device__ __forceinline__ Count count(int i) const { return Count(base + S::kCountAt + 4 * i); }
   // Units that nobody computes: they are there, and done with. No need to wait for anything, but for the

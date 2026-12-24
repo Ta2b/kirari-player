@@ -29,6 +29,9 @@ struct Shape {
   // Whether the last of these activations comes from the warps that read it, for others not to wait for it:
   // an RTX 20 waits much more than it computes. Elsewhere it comes from the warps of the image.
   static constexpr bool kFinished = kFollowed && !kRoomy;
+  // Whether a warp pauses between two looks at a count, which leaves the scheduler and the shared memory to
+  // those that have something to do. Measured on a T4: 4 % less time with 16 channels, 2 % more with 32.
+  static constexpr bool kPauses = C == 16 && !kRoomy;
   static constexpr int kChunks = C / 16, kGroups = 2 / kChunks;
   static constexpr int kUnit = 32 * kGroups, kSpan = 2 * kUnit;  // columns of a unit, of a strip
   // The columns of a strip whose neighbours were all computed: five less on each side.
