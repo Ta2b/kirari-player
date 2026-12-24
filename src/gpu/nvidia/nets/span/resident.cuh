@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "gpu/nvidia/kernels/conv/winograd.cuh"
+#include "gpu/nvidia/kernels/discard.cuh"
 #include "gpu/nvidia/nets/span/native.cuh"
 
 namespace kirari::gpu::cuda::span_native::resident {
@@ -38,6 +39,7 @@ struct Params : winograd::Params {  // in: NHWC, C halves per pixel
   Ring skip_ring, out_ring;
   const uint4* w1 = nullptr;  // pack_gate
   const float* b1 = nullptr;
+  Dead dead;  // what the launches before have finished with
 };
 
 __device__ __forceinline__ __half2 tanh2(__half2 v) {
@@ -240,6 +242,7 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
 template <int C, bool Gate, int A, int B>
 __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor the shared memory
+  discard(p.dead);
   extern __shared__ __align__(128) unsigned char raw[];
   Block<C, Gate> block(p, raw, static_cast<int>(threadIdx.x));
   winograd::run<A, B>(block);
