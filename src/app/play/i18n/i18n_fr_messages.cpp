@@ -190,6 +190,7 @@ constexpr std::array kMessages{
     Entry{"Keep", "Garder"},
     Entry{"preparing engines and first measurement", "préparation des moteurs et première mesure"},
     Entry{"q: quit", "q : quitter"},
+    Entry{"↑ ↓ then Enter: resume, q: quit", "↑ ↓ puis Entrée : reprendre, q : quitter"},
     Entry{"registry: HKCU\\{} (error {})", "registre : HKCU\\{} (erreur {})"},
     Entry{"registry: HKCU\\{}: {} (error {})", "registre : HKCU\\{} : {} (erreur {})"},
     Entry{"searching for a finer picture ({})", "recherche d'une image plus fine ({})"},

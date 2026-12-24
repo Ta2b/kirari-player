@@ -420,11 +420,6 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     h.ui.set_running(running);
     dirty = true;
   };
-  // The next video plays with it: said here too.
-  const auto volume_key = [&](const Input& key) {
-    change_volume(h.ui.controls(), key, host_now_us());
-    changed(running);
-  };
   const core::KeyMap& keys = configured_keys();
   const std::int64_t opened = host_now_us();
   std::vector<Input> actions;
@@ -455,6 +450,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
         continue;
       }
       if (h.ui.handle(event, host_now_us(), actions)) continue;
+      if (event.type == SDL_EVENT_KEY_DOWN && recent_key(view, event.key)) continue;
       if (auto input = input_of(event, keys)) actions.push_back(*input);
     }
     if (!chosen) chosen = pick->take().or_else([&] { return recent_actions(view, recent); });
@@ -467,8 +463,11 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                             [&](const ToggleFullscreen&) { h.screen.set_fullscreen(!h.screen.fullscreen()); },
                             [&](const LeaveFullscreen&) { step_back(h); },
                             [&](const ToggleSettings&) { h.ui.toggle_settings(); },
-                            [&](const ToggleMute& mute) { volume_key(mute); },
-                            [&](const VolumeStep& step) { volume_key(step); },
+                            // The next video plays with it: said here too.
+                            [&](const ToggleMute& mute) {
+                              change_volume(h.ui.controls(), mute, host_now_us());
+                              changed(running);
+                            },
                             [&](const ApplySettings& apply) { changed(apply.settings); },
                             [&](const RestartPlayer& restart) {
                               changed(restart.settings);  // written when leaving the home screen, then the

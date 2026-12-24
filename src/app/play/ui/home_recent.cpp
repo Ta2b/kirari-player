@@ -1,6 +1,7 @@
 // The "Resume" list in the home screen loop (home_recent.h).
 #include "app/play/ui/home_recent.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <expected>
 #include <utility>
@@ -20,6 +21,7 @@ constexpr std::size_t kRecentShown = 6;  // a home screen card without scrolling
 
 void RecentStore::load(HomeView& view) const {
   view.recent = on ? recent_rows(recent_videos(file, kRecentShown)) : std::vector<RecentRow>{};
+  view.chosen_recent.reset();  // another video may stand there
 }
 
 RecentStore recent_store(const HomeScreen& h, const HomeState& st, HomeView& view) {
@@ -27,6 +29,25 @@ RecentStore recent_store(const HomeScreen& h, const HomeState& st, HomeView& vie
                           .on = h.options.resume && st.engines.resume_position};
   store.load(view);
   return store;
+}
+
+bool recent_key(HomeView& view, const SDL_KeyboardEvent& key) {
+  if (!key.down || (key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) != 0) return false;
+  std::optional<std::size_t>& chosen = view.chosen_recent;
+  if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
+    if (!chosen) return false;
+    if (!key.repeat) view.open_recent = chosen;
+    return true;
+  }
+  if (key.key != SDLK_UP && key.key != SDLK_DOWN) return false;
+  if (view.recent.empty()) return true;
+  const std::size_t last = view.recent.size() - 1;
+  if (key.key == SDLK_DOWN)
+    chosen = chosen ? std::min(*chosen + 1, last) : 0;
+  else
+    chosen = !chosen ? last : *chosen > 0 ? *chosen - 1 : 0;
+  view.reveal_chosen = true;
+  return true;
 }
 
 std::optional<std::filesystem::path> recent_actions(HomeView& view, const RecentStore& store) {

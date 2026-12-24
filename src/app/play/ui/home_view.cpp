@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 #include <imgui.h>
 
@@ -30,8 +31,18 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   const float height = ImGui::GetFrameHeight() * 1.3F;
   const float width = ImGui::GetContentRegionAvail().x - cross - style.ItemSpacing.x;
   const ImVec2 at = ImGui::GetCursorScreenPos();
-  if (ImGui::Selectable("##resume", false, ImGuiSelectableFlags_None, {width, height}))
+  const bool chosen = view.chosen_recent == index;
+  // A single line lit: the pointer left on another one does not light it while the arrows choose.
+  const bool dark = view.chosen_recent && !chosen;
+  if (dark) ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4{});
+  if (ImGui::Selectable("##resume", chosen, ImGuiSelectableFlags_None, {width, height}))
     view.open_recent = index;
+  if (dark) ImGui::PopStyleColor();
+  if (chosen && std::exchange(view.reveal_chosen, false)) ImGui::ScrollToItem();
+  if (ImGui::IsItemHovered()) {
+    const ImVec2 moved = ImGui::GetIO().MouseDelta;
+    if (moved.x != 0.0F || moved.y != 0.0F) view.chosen_recent.reset();  // the mouse chooses again
+  }
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip(core::to_utf8(row.file));
   ImDrawList* draw = ImGui::GetWindowDrawList();
   const float text_y = at.y + ((height - ImGui::GetTextLineHeight()) * 0.5F) - (1.5F * scale);
@@ -39,8 +50,8 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   const float pad = style.FramePadding.x;
   const std::string title = ellipsize_title(row.title, width - left_w - (3.0F * pad));
   draw->AddText({at.x + pad, text_y}, ImGui::GetColorU32(ImGuiCol_Text), title.c_str());
-  draw->AddText({at.x + width - left_w - pad, text_y}, ImGui::GetColorU32(ImGuiCol_TextDisabled),
-                row.remaining.c_str());
+  draw->AddText({at.x + width - left_w - pad, text_y},
+                ImGui::GetColorU32(chosen ? ImGuiCol_Text : ImGuiCol_TextDisabled), row.remaining.c_str());
   if (row.progress >= 0.0F) {
     const float bar = std::max(2.0F * scale, 1.0F);
     const ImVec2 from{at.x + pad, at.y + height - bar - (2.0F * scale)};
@@ -146,7 +157,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
     ImGui::Spacing();
     if (!settings && ImGui::Button(i18n::tr("Settings (p)"))) view.show_settings = true;
     if (!settings) ImGui::SameLine();
-    note(i18n::tr("q: quit"));
+    note(view.recent.empty() ? i18n::tr("q: quit") : i18n::tr("↑ ↓ then Enter: resume, q: quit"));
   }
   ImGui::End();
 }
