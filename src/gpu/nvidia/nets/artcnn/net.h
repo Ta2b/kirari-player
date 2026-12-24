@@ -1,4 +1,4 @@
-// Native ArtCNN (docs/engines.md): the seven convolutions and the end of the RGB wrapper (DepthToSpace,
+// Native ArtCNN (docs/cuda-kernels.md): the seven convolutions and the end of the RGB wrapper (DepthToSpace,
 // upscaled colour, bounds) in one launch (nets/artcnn/stream.cuh), in f16. Input 1×3×H×W and output
 // 1×3×2H×2W in FP16 NCHW, like the ONNX. Header without std::expected: it is read by nvcc in C++20;
 // nets/artcnn/engine.cpp converts.

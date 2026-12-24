@@ -6,7 +6,8 @@ The documents below are short and describe the current code.
 | Document | Subject |
 |---|---|
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modules, threads, log, code rules |
-| [`engines.md`](engines.md) | Vulkan, the CUDA backend (native kernels), the kernel verdict, shipping the module |
+| [`engines.md`](engines.md) | Vulkan, the CUDA backend, the kernel verdict, shipping the module |
+| [`cuda-kernels.md`](cuda-kernels.md) | Our CUDA kernels, network by network: their shape, their time on the chips of an RTX 20 and of an RTX 40 |
 | [`interpolation.md`](interpolation.md) | The motion engines, frame pacing, Auto mode |
 | [`temporalfix.md`](temporalfix.md) | Temporal stabilization before SPAN |
 | [`anime-hdr.md`](anime-hdr.md) | The anime HDR grade, bright lights, HDR or SDR output, the grade in export |

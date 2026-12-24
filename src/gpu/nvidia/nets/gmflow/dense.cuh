@@ -1,5 +1,5 @@
-// The MLP of GMFlow's transformer, from the RTX 30 on (docs/engines.md): x + LN(W2 · GELU(W1 · [x, message]))
-// in the place of x, 1,024 hidden channels.
+// The MLP of GMFlow's transformer, from the RTX 30 on (docs/cuda-kernels.md): x + LN(W2 · GELU(W1 · [x,
+// message])) in the place of x, 1,024 hidden channels.
 //
 // One block per SM, on 128 tokens at a time, a pass, which stay in shared memory while the weights go through
 // it by stages of 8 KB (nets/gmflow/stages.h): half of what a block of 64 tokens would ask from the L2. The

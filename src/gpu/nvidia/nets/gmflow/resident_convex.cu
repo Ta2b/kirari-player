@@ -1,7 +1,7 @@
 // GMFlow's convex upsampling through the kernels that keep one block per SM, from the RTX 30 on
-// (docs/engines.md). The 3 × 3 of the mask reads the 128 features and the flow: the resident Winograd takes
-// the features (kernels/conv/net.h), and nets/gmflow/convex_mask.cuh all the rest. One direction after the
-// other, so that the hidden layer of only one is in the L2.
+// (docs/cuda-kernels.md). The 3 × 3 of the mask reads the 128 features and the flow: the resident Winograd
+// takes the features (kernels/conv/net.h), and nets/gmflow/convex_mask.cuh all the rest. One direction after
+// the other, so that the hidden layer of only one is in the L2.
 #include <bit>
 #include <cstddef>
 #include <cstdint>

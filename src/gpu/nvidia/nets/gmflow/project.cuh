@@ -1,5 +1,5 @@
-// The projections of GMFlow's transformer, from the RTX 30 on (docs/engines.md): what the two attentions of a
-// block (nets/gmflow/window_attention.cuh) read of the tokens of a wave, in the order of the regions of
+// The projections of GMFlow's transformer, from the RTX 30 on (docs/cuda-kernels.md): what the two attentions
+// of a block (nets/gmflow/window_attention.cuh) read of the tokens of a wave, in the order of the regions of
 // nets/gmflow/windows.h. The queries of the second one are missing: the first one leaves them.
 //
 // The keys are the tokens themselves, the same for both: q · Wk t is Wkᵀ q · t, and the weights of the

@@ -1,5 +1,5 @@
-// The window attention of GMFlow's transformer, from the RTX 30 on (docs/engines.md): softmax(q · kᵀ) · v,
-// the LayerNorm and the residual, on the regions of nets/gmflow/windows.h. The merge that follows the
+// The window attention of GMFlow's transformer, from the RTX 30 on (docs/cuda-kernels.md): softmax(q · kᵀ) ·
+// v, the LayerNorm and the residual, on the regions of nets/gmflow/windows.h. The merge that follows the
 // attention is in v already, and the projection of the keys in q (nets/gmflow/project.cuh). The
 // self-attention also leaves the queries of the cross-attention of its block, the product of what it writes.
 //

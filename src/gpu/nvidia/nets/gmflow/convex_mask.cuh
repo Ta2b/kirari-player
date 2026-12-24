@@ -1,4 +1,4 @@
-// The end of GMFlow's convex upsampling, from the RTX 30 on (docs/engines.md): what the flow adds to the
+// The end of GMFlow's convex upsampling, from the RTX 30 on (docs/cuda-kernels.md): what the flow adds to the
 // hidden layer of the mask, its ReLU, the 1 × 1 that makes nine logits for each pixel of a cell, their
 // softmax, and the enlarged flow. What the features give to the hidden layer comes from the resident Winograd
 // (nets/gmflow/resident_convex.cu). Reference: GMFlow (arXiv 2111.13680), the convex upsampler of RAFT

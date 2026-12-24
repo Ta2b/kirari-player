@@ -1,6 +1,6 @@
-// RIFE's assembly (docs/engines.md): the input of a block and the first convolution of that block, in one
-// launch. The input itself, up to 28 channels at full size, is never written: its points go from the texture
-// units to the products through shared memory (nets/rife/glue.cuh). C++20: read by nvcc too.
+// RIFE's assembly (docs/cuda-kernels.md): the input of a block and the first convolution of that block, in
+// one launch. The input itself, up to 28 channels at full size, is never written: its points go from the
+// texture units to the products through shared memory (nets/rife/glue.cuh). C++20: read by nvcc too.
 #pragma once
 
 #include <cuda_runtime_api.h>

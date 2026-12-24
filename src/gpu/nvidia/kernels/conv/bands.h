@@ -1,4 +1,4 @@
-// The schedule of a network of convolutions by chains and bands, without CUDA (docs/engines.md).
+// The schedule of a network of convolutions by chains and bands, without CUDA (docs/cuda-kernels.md).
 //
 // A layer over the whole image writes a tensor the L2 does not hold: the memory carries it there and back,
 // for longer than the layer takes to compute. A chain of layers therefore goes down the image in waves: in

@@ -1,7 +1,7 @@
 // The SPAN of a ".span8" package computed in f32 on the CPU: a computation written separately from the
 // kernels, against which the backend judges, at load time, what the native kernels return on the card
 // (SpanFp8Engine, test at load time). It mostly serves the architectures where the kernels have never run in
-// front of us (RTX 50: docs/engines.md, native FP16 SPAN).
+// front of us (RTX 50: docs/cuda-kernels.md, native FP16 SPAN).
 //
 // The graph is that of AnimeJaNai's "unshuffle" SPAN (onnx_weights.h): 2×2 unshuffle (channel c·4 + dy·2 +
 // dx), conv_1 (3×3), blocks (c1, Relu, c2, Relu, c3; output (x + c3)·tanh(att(c3))), concatenation of the

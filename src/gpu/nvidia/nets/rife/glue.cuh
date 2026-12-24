@@ -1,7 +1,7 @@
-// The kernel of RIFE's assembly (nets/rife/glue.h; docs/engines.md, "RIFE's assembly"): the input of a block,
-// that is the flow so far, the two images and their encodings warped by it, the mask and the features of the
-// block before; then its first convolution, a 3 × 3 of stride 2, 28 inputs to Cout outputs. The first block
-// has the images, their encodings and the instant alone.
+// The kernel of RIFE's assembly (nets/rife/glue.h; docs/cuda-kernels.md, "RIFE's assembly"): the input of a
+// block, that is the flow so far, the two images and their encodings warped by it, the mask and the features
+// of the block before; then its first convolution, a 3 × 3 of stride 2, 28 inputs to Cout outputs. The first
+// block has the images, their encodings and the instant alone.
 //
 // Nothing of the input goes through the card's memory. The warps of a block work in groups of three, one per
 // quarter of the SM. A sampler goes down a strip of the image, a row of the input at a time: the texture

@@ -1,4 +1,5 @@
-// The native FP16 SPAN (docs/engines.md) behind SpanFp8Body: the kernels of nets/span/native.cuh. 3 · blocks
+// The native FP16 SPAN (docs/cuda-kernels.md) behind SpanFp8Body: the kernels of nets/span/native.cuh. 3 ·
+// blocks
 // + 3 launches per frame, like a SPAN launched layer by layer, but:
 //   - the unshuffle is fused into the load of conv_1 (one launch fewer);
 // - the concatenation no longer exists: conv_cat reads the four tensors where their convolutions wrote them
@@ -321,7 +322,7 @@ class NativeBody final : public SpanFp8Body {
   // A wave: conv_1 up to row front.end, then each layer as far as the previous one allows. What a layer reads
   // has just been written by the previous one and still fits in L2. The buffers shared between layers (T1,
   // T2, X0 and X1 from one block to the next) stay correct: the layer that rewrites a buffer follows by at
-  // least three rows the one that still reads it, which never goes back there (docs/engines.md).
+  // least three rows the one that still reads it, which never goes back there (docs/cuda-kernels.md).
   void wave(cudaStream_t stream, const __half* input, Front front) const {
     sn::Params p = params(first_, t_[kS0]);
     p.in[0] = input;

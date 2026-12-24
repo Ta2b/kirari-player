@@ -1,6 +1,7 @@
-// What the resident convolutions share (kernels/conv/winograd.cuh, kernels/conv/strip.cuh; docs/engines.md):
-// the kernels whose weights stay in the registers of one block per SM, while the image goes through shared
-// memory. The tiles of a launch shared between its blocks, a row of a ring, and halves by pairs and by fours.
+// What the resident convolutions share (kernels/conv/winograd.cuh, kernels/conv/strip.cuh;
+// docs/cuda-kernels.md): the kernels whose weights stay in the registers of one block per SM, while the image
+// goes through shared memory. The tiles of a launch shared between its blocks, a row of a ring, and halves by
+// pairs and by fours.
 #pragma once
 
 #include <cstdint>

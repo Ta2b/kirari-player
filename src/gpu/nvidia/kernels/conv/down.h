@@ -1,4 +1,4 @@
-// The second convolution of a block of the interpolation networks and of TemporalFix (docs/engines.md,
+// The second convolution of a block of the interpolation networks and of TemporalFix (docs/cuda-kernels.md,
 // "Second convolutions and heads"): 3 × 3 of stride 2 to twice as many channels, and its activation. RIFE,
 // DistilDRBA, GMFSS's IFNet and TemporalFix have one before each run of residual layers. C++20: read by nvcc
 // too.

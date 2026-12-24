@@ -5,9 +5,10 @@
 // high as the image, for the six supports together: in a band the confidence's input, its head and the blend
 // follow each other.
 //
-// The L2 sends what is written back to the memory once its results take about half of it (docs/engines.md,
-// "What the L2 keeps"): a band has as many columns as stay below. On a card whose L2 holds too little to keep
-// its multiprocessors busy, the whole image and all the supports go at once, through the memory.
+// The L2 sends what is written back to the memory once its results take about half of it
+// (docs/cuda-kernels.md, "What the L2 keeps"): a band has as many columns as stay below. On a card whose L2
+// holds too little to keep its multiprocessors busy, the whole image and all the supports go at once, through
+// the memory.
 //
 // tests/unit/gpu/tfix_bands_test.cpp replays the bands on the host.
 #pragma once

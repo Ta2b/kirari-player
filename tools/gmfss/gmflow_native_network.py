@@ -1,4 +1,4 @@
-"""GMFlow of GMFSS Fortuna split as the native one would be (docs/engines.md), in PyTorch on the CPU.
+"""GMFlow of GMFSS Fortuna split as the native one would be (docs/cuda-kernels.md), in PyTorch on the CPU.
 
 Each step is that of a planned kernel: the tensors between two kernels are rounded to the storage format (FP16, or
 E4M3 at the input of an FP8 GEMM), the sums are done in f32 or, if the recipe says so, in f16 by packets of k (16 in

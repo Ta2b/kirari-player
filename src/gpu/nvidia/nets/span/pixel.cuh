@@ -1,7 +1,7 @@
 // to_pixel, the last layer of the native SPAN, by the resident Winograd (kernels/conv/winograd.cuh;
-// docs/engines.md): the form for the cards that sum in f32 at half the rate. A third of the products of the
-// direct 3×3, in f16, on values around a middle (nets/span/centred.h). The sums go back to pixels in f32: in
-// f16, the last additions of the transform would round the picture itself, and lose 10 dB.
+// docs/cuda-kernels.md): the form for the cards that sum in f32 at half the rate. A third of the products of
+// the direct 3×3, in f16, on values around a middle (nets/span/centred.h). The sums go back to pixels in f32:
+// in f16, the last additions of the transform would round the picture itself, and lose 10 dB.
 //
 // A lane has the three colours of two neighbours, for four rows of the picture: they go from its registers
 // to the ring, 16 bytes at a time.

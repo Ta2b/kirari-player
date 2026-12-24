@@ -1,5 +1,5 @@
 // The heads of the blocks (head.h): the kernel of each number of inputs, the blocks of a launch, the
-// weights packed. Measured on an L4 (docs/engines.md, "Second convolutions and heads").
+// weights packed. Measured on an L4 (docs/cuda-kernels.md, "Second convolutions and heads").
 #include <algorithm>
 #include <array>
 #include <cstddef>

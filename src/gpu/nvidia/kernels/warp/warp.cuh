@@ -1,4 +1,4 @@
-// The CUDA warp: what moves images along a flow, written once for its clients (docs/engines.md): RIFE's
+// The CUDA warp: what moves images along a flow, written once for its clients (docs/cuda-kernels.md): RIFE's
 // image, GMFSS, and the final warp, whose own reads are in motion.cuh and image.cuh.
 //
 // - The tap (Tap): position x + flow in FP32, clamped to a window, then a bilinear or Catmull-Rom read of an

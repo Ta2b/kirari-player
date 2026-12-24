@@ -1,6 +1,6 @@
 // How the warps of a block wait for each other without a bar.sync, which would hold the tensor cores until
-// the last one comes (docs/engines.md): a warp counts in shared memory what it is done with, and those who
-// need it look at the count.
+// the last one comes (docs/cuda-kernels.md): a warp counts in shared memory what it is done with, and those
+// who need it look at the count.
 #pragma once
 
 #include <cstdint>

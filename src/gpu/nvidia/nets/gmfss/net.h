@@ -1,9 +1,9 @@
 // Sections: Fused native network; Pair native network; Native IFNet.
 //
 // The GridNet of the GMFSS Fortuna Union fusion through the kernels of nets/gmfss/network.cuh
-// (docs/engines.md), and the splats that fill its inputs (nets/gmfss/splat.h); the fusion's IFNet, native too
-// (Native IFNet section), gives it its frame. The output: the three planes of the frame at twice the size,
-// clamped to [0, 1]. Header without std::expected: it is read by nvcc in C++20.
+// (docs/cuda-kernels.md), and the splats that fill its inputs (nets/gmfss/splat.h); the fusion's IFNet,
+// native too (Native IFNet section), gives it its frame. The output: the three planes of the frame at twice
+// the size, clamped to [0, 1]. Header without std::expected: it is read by nvcc in C++20.
 
 #pragma once
 
@@ -41,10 +41,10 @@ class GmfssNativeNet {
 
 // --- Pair native network ---
 
-// GMFSS's native FeatureNet and MetricNet (docs/engines.md); GMFlow and the MetricNet's input are the "flow",
-// native too (nets/gmflow, onnx/gmfss_pair_split.h). The inputs and outputs are those of the pair, in FP16
-// planes, but the features, which only the splats of the fusion read. Header without std::expected: it is
-// read by nvcc in C++20.
+// GMFSS's native FeatureNet and MetricNet (docs/cuda-kernels.md); GMFlow and the MetricNet's input are the
+// "flow", native too (nets/gmflow, onnx/gmfss_pair_split.h). The inputs and outputs are those of the pair, in
+// FP16 planes, but the features, which only the splats of the fusion read. Header without std::expected: it
+// is read by nvcc in C++20.
 //
 // The features of a frame depend only on it: the engine can reuse the three outputs of a frame already passed
 // through features() if the player has identified the same source.

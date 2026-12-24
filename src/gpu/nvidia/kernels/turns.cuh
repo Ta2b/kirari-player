@@ -1,4 +1,4 @@
-// A barrier that the warps of a block pass without stopping (docs/engines.md).
+// A barrier that the warps of a block pass without stopping (docs/cuda-kernels.md).
 //
 // bar.sync holds every warp at the same place, and the tensor cores run dry until the last one comes. Here a
 // warp counts itself in once it has done its part of a turn (its copies are in shared memory, it no longer

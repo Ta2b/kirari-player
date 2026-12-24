@@ -59,8 +59,8 @@ Shape shape_for(const Layer& layer, const cn::Config& cfg) {
 }  // namespace
 
 // The widest tile of outputs that divides the layer's: a block then reads its inputs once for the most
-// outputs. Every layer of the three networks gains from it at every size (docs/engines.md, "Shapes of
-// GMFSS").
+// outputs. Every layer of the three networks gains from it at every size (docs/cuda-kernels.md, "GMFSS's
+// networks").
 bool ConvNet::pick_shape(Layer& layer, std::string& error) const {
   const int kc = layer.kind == Kind::kShuffle ? 64 : 16;
   const int rows = cn::stride_of(layer.kind) == 2 ? 1 : 2;

@@ -1,9 +1,9 @@
 // Sections: Geometry; Block; Weights.
 //
 // The residual layer of the coarse blocks of the interpolation networks, 128 or 192 channels,
-// y = PReLU(x + β · 3×3(x)), with its nine products per pixel (docs/engines.md, "Residual layers"). What the
-// first blocks of a network get wrong, all the others start from: the created image shows the rounding noise
-// of these layers. The tensor cores add in halves the products of one tap for 32 or 48 inputs, with the
+// y = PReLU(x + β · 3×3(x)), with its nine products per pixel (docs/cuda-kernels.md, "Residual layers"). What
+// the first blocks of a network get wrong, all the others start from: the created image shows the rounding
+// noise of these layers. The tensor cores add in halves the products of one tap for 32 or 48 inputs, with the
 // weights of the model; everything after that is in f32, and what a pixel loses when it is rounded goes to
 // the next layer beside it.
 //

@@ -1,7 +1,7 @@
-// The whole of ArtCNN in one launch, in f16 (docs/engines.md, "ArtCNN"). One block per SM goes down strips of
-// the image, two rows at a stage, and keeps the weights in its registers: the activations stay in its shared
-// memory. The memory of the card only sees the frame come in, the enlarged one go out and, with 32 channels
-// on an RTX 30 or 40, the last columns of a strip for the next one.
+// The whole of ArtCNN in one launch, in f16 (docs/cuda-kernels.md, "ArtCNN"). One block per SM goes down
+// strips of the image, two rows at a stage, and keeps the weights in its registers: the activations stay in
+// its shared memory. The memory of the card only sees the frame come in, the enlarged one go out and, with 32
+// channels on an RTX 30 or 40, the last columns of a strip for the next one.
 //
 // The network is folded first (nets/artcnn/pack.h): its linear layers go two by two into 5×5 ones. What is
 // left is a 5×5 of the luma, three 3×3 of C channels, and a last 5×5 that gives the four phases of the

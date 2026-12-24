@@ -1,6 +1,6 @@
 #pragma once
-// Kernels of the attention layers of the native GMFlow transformer (docs/engines.md), on the fragments of
-// kernels/conv/conv.cuh (mma.sync m16n8k16, two m16n8k8 on sm_75; ldmatrix; cp.async from sm_80 on).
+// Kernels of the attention layers of the native GMFlow transformer (docs/cuda-kernels.md), on the fragments
+// of kernels/conv/conv.cuh (mma.sync m16n8k16, two m16n8k8 on sm_75; ldmatrix; cp.async from sm_80 on).
 //
 // The tokens are stored [batch][height · width][128] FP16. A layer is two launches:
 // 1. qkv_kernel: the 128 → 384 GEMM (q, k, v at once), sums according to Acc. q is read in query at batch b,

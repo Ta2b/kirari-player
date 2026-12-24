@@ -1,7 +1,7 @@
-// The 3×3 of the native SPAN's blocks by the resident Winograd (kernels/conv/winograd.cuh; docs/engines.md):
-// 24 products for eight pixels, against 48 for the vertical transform of nets/span/wino.cuh. Two kernels: a
-// 3×3 with its ReLU, and the end of a block, its third 3×3 with (v + x) · tanh(W1 · v + b1), whose 1×1 the
-// same warps compute.
+// The 3×3 of the native SPAN's blocks by the resident Winograd (kernels/conv/winograd.cuh;
+// docs/cuda-kernels.md): 24 products for eight pixels, against 48 for the vertical transform of
+// nets/span/wino.cuh. Two kernels: a 3×3 with its ReLU, and the end of a block, its third 3×3 with (v + x) ·
+// tanh(W1 · v + b1), whose 1×1 the same warps compute.
 //
 // The cells of a layer start one row above those of the layer it reads (Params::top): in the bands of
 // nets/span/resident.cu, each layer then finishes one row before the one it reads, like the direct 3×3, not a

@@ -1,4 +1,4 @@
-// GMFSS's pair in the CUDA backend (onnx/gmfss_pair_split.h, docs/engines.md): "building" a ".gmfsspair"
+// GMFSS's pair in the CUDA backend (onnx/gmfss_pair_split.h, docs/cuda-kernels.md): "building" a ".gmfsspair"
 // manifest returns an artifact without building anything; "loading" reads GMFlow, the FeatureNet and the
 // MetricNet of the whole pair it names back into our kernels. A refusal here sends GMFSS to Vulkan. Its input
 // comes from two RGB images by rife_input's kernel, without its constant planes.

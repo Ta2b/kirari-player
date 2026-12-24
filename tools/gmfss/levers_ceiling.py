@@ -6,7 +6,7 @@ shapes of a 1080p playback, files it in its chunk (lines 0, 1, 2 and tail, like 
 two times for each chunk and each variant:
 - the ceiling: the slower of compute and bytes, layer by layer;
 - "in sequence": compute plus bytes, roughly what a kernel that does not overlap its loading does (conv_kernel
-  today, docs/engines.md).
+  today, docs/cuda-kernels.md).
 
 Variants, each on the layers it touches only:
 - direct f16: 160 Tflop/s;

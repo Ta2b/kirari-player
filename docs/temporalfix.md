@@ -30,10 +30,11 @@ The whole window is a CUDA graph (`src/gpu/nvidia/nets/tfix`):
   8 by points of sixteen bytes. Five planes of halves at the size of the frame, two at half size, where Vulkan keeps
   seven and three;
 - **the encoder**, two launches per frame. The first is the kernel that RIFE and DistilDRBA share (`encoder.h`,
-  [`engines.md`](engines.md), "The encoder"): the image in texels, at half size the mean of the frame's pixels by fours,
-  and the four convolutions. The second makes the three reduced sizes (`frame.cu`): a blur, then a resize, which weigh six
-  pixels in a row and in a column. For the largest, a block sums along the rows first, in whole numbers, and keeps
-  these sums in shared memory for the columns; the texture units do the two others, on SMs that take turns with it;
+  [`cuda-kernels.md`](cuda-kernels.md), "The encoder"): the image in texels, at half size the mean of the frame's pixels
+  by fours, and the four convolutions. The second makes the three reduced sizes (`frame.cu`): a blur, then a resize,
+  which weigh six pixels in a row and in a column. For the largest, a block sums along the rows first, in whole numbers,
+  and keeps these sums in shared memory for the columns; the texture units do the two others, on SMs that take turns
+  with it;
 - **the blocks** (`blocks.h`), each for the six frames of a window, by turns of as many as the L2 cache holds the
   results of (`bands.h`): at full size on an RTX 4070 Ti, two at 1080p for block 2, one at 1440p, where block 1 goes by
   three; six elsewhere, at half size always. One kernel makes the input of a block and its first convolution
@@ -63,12 +64,12 @@ encoder has one step more, the kernel above:
 | half size, 1920 × 1080 | 4.82 → 2.44 → 1.27 | 0.33 → 0.25 → 0.23 → 0.11 |
 | half size, 2560 × 1440 | 8.06 → 4.02 → 2.12 | 0.61 → 0.43 → 0.37 → 0.17 |
 
-The turns, the bands and the lines thrown away ([`engines.md`](engines.md), "What the L2 keeps") count more where the
-memory is slower next to the SMs. Asked for 1,620 MHz, where the memory of an L4 gives as many bytes per cycle as that
-of an RTX 4070 Ti (its 72 W do not always hold that clock), they alone take a full-size window from 3.69 to 2.83 ms at
-1080p and from 8.92 to 5.14 at 1440p; at half size, from 0.95 to 0.82 and from 1.75 to 1.43. An RTX 20, whose L2 is too
-small for them, only gains what its strips no longer do twice and what its assemblies no longer wait for: 11.15 → 10.12
-ms at 1080p on a T4 at 900 MHz.
+The turns, the bands and the lines thrown away ([`cuda-kernels.md`](cuda-kernels.md), "What the L2 keeps") count more
+where the memory is slower next to the SMs. Asked for 1,620 MHz, where the memory of an L4 gives as many bytes per cycle
+as that of an RTX 4070 Ti (its 72 W do not always hold that clock), they alone take a full-size window from 3.69 to 2.83
+ms at 1080p and from 8.92 to 5.14 at 1440p; at half size, from 0.95 to 0.82 and from 1.75 to 1.43. An RTX 20, whose L2
+is too small for them, only gains what its strips no longer do twice and what its assemblies no longer wait for: 11.15 →
+10.12 ms at 1080p on a T4 at 900 MHz.
 
 On ten bits and at positions rounded to 1/256 of a pixel, the image stays 77 to 78 dB from the same window in FP32 (Light
 and Strong, 640 × 352, simulated); the sums in f16 below set the precision. The head by Winograd leaves 90 dB alone.

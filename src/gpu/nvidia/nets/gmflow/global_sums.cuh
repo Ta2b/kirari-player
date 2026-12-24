@@ -1,5 +1,5 @@
-// GMFlow's global matching and the propagation of its flow, from the RTX 30 on (docs/engines.md): each token
-// against all those of the other image, or of its own, and the mean of their places, or of their flows,
+// GMFlow's global matching and the propagation of its flow, from the RTX 30 on (docs/cuda-kernels.md): each
+// token against all those of the other image, or of its own, and the mean of their places, or of their flows,
 // weighted by the softmax of the scores. Reference: GMFlow (arXiv 2111.13680).
 //
 // One block per SM. A warp keeps 32 queries and their sums in its registers, and the keys of the image come

@@ -1,6 +1,6 @@
-// The linear layers of the native SPAN around its blocks (docs/engines.md): conv_1, a 3×3 of the image, and
-// conv_cat, a 1×1 over conv_1, the first block, the last one and the first ReLU of the last. The companions
-// of nets/span/resident.cuh, whose rings they read and write.
+// The linear layers of the native SPAN around its blocks (docs/cuda-kernels.md): conv_1, a 3×3 of the image,
+// and conv_cat, a 1×1 over conv_1, the first block, the last one and the first ReLU of the last. The
+// companions of nets/span/resident.cuh, whose rings they read and write.
 //
 // conv_1 has no ReLU: its share of conv_cat is again a 3×3 of the image, which is ten times smaller than
 // conv_1 and is read a second time instead of keeping conv_1 for the whole image.

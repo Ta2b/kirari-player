@@ -1,5 +1,5 @@
 // The launches of DistilDRBA's assembly (glue.h): the kernels of each block, their weights, the sums they
-// keep. Measured on an L4 (docs/engines.md, "DistilDRBA").
+// keep. Measured on an L4 (docs/cuda-kernels.md, "DistilDRBA").
 #include <algorithm>
 #include <array>
 #include <cstddef>

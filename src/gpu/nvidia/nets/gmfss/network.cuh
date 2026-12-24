@@ -1,5 +1,5 @@
-// GMFSS's small native networks (docs/engines.md), lists of onnx/gmfss_grid.h convolutions: the GridNet of
-// the fusion (nets/gmfss/native_net.cu), the FeatureNet and the MetricNet of the pair
+// GMFSS's small native networks (docs/cuda-kernels.md), lists of onnx/gmfss_grid.h convolutions: the GridNet
+// of the fusion (nets/gmfss/native_net.cu), the FeatureNet and the MetricNet of the pair
 // (nets/gmfss/pair_native_net.cu). Two versions plan and launch them. From the RTX 30 on, the resident
 // kernels (nets/gmfss/resident.cu), whose layers go down the image by bands. On the RTX 20, which have
 // neither their instructions nor their shared memory, the convolutions of kernels/conv/conv.cuh

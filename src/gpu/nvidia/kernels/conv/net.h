@@ -1,7 +1,7 @@
-// A network of convolutions through the resident kernels (docs/engines.md): its layers are cut into chains
-// that go down the image by bands (kernels/conv/bands.h), its tensors are placed in one area by lifetime. A
-// layer is a Unit, the launches of a kernel with its weights: kernels/conv/units.cu makes those of a
-// convolution, and a network may bring its own (the end of the GridNet, nets/gmfss/grid_tail.cuh). From
+// A network of convolutions through the resident kernels (docs/cuda-kernels.md): its layers are cut into
+// chains that go down the image by bands (kernels/conv/bands.h), its tensors are placed in one area by
+// lifetime. A layer is a Unit, the launches of a kernel with its weights: kernels/conv/units.cu makes those
+// of a convolution, and a network may bring its own (the end of the GridNet, nets/gmfss/grid_tail.cuh). From
 // sm_80 on, with the shared memory of a resident Winograd. C++20: read by nvcc too.
 #pragma once
 

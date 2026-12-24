@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Emulation of GMFSS's native FeatureNet and MetricNet (docs/engines.md) against ONNX Runtime.
+"""Emulation of GMFSS's native FeatureNet and MetricNet (docs/cuda-kernels.md) against ONNX Runtime.
 
 Recomputes in PyTorch what onnx/gmfss_pair_native.cpp and nets/gmfss/pair_native_net.cu do, with the FP16
 roundings at the same places as the kernels of nets/rife/native.cuh: input PReLU rounded when the tile is loaded,

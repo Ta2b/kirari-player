@@ -1,6 +1,6 @@
-// The native FP16 SPAN (docs/engines.md) in the CUDA backend, through its ".span8" package: named refusals of
-// an unusable package (without going through the kernels), the same image replayed by graph as in direct
-// launch, and moving tiles taken over with a new background.
+// The native FP16 SPAN (docs/cuda-kernels.md) in the CUDA backend, through its ".span8" package: named
+// refusals of an unusable package (without going through the kernels), the same image replayed by graph as in
+// direct launch, and moving tiles taken over with a new background.
 #include <algorithm>
 #include <array>
 #include <cstdint>

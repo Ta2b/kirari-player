@@ -1,4 +1,4 @@
-# gpu_span_fp8: the ".span8" weight package of the native FP16 SPAN (docs/engines.md), its size guards, and
+# gpu_span_fp8: the ".span8" weight package of the native FP16 SPAN (docs/cuda-kernels.md), its size guards, and
 # the CPU f32 SPAN that judges the kernels at load time (forward.h). Pure C++, without CUDA: the package is
 # read and checked everywhere, the kernels that consume it live in the CUDA backend (nets/span/native16.cu).
 kirari_add_module(gpu_span_fp8 SOURCES forward.cpp package.cpp

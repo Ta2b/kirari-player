@@ -1,5 +1,5 @@
 // The convolutions the resident Winograd (kernels/conv/winograd.cuh) does not take, direct, in f16: the 3×3
-// of stride 2, and the 3×3 of 16 inputs or of eight outputs (docs/engines.md).
+// of stride 2, and the 3×3 of 16 inputs or of eight outputs (docs/cuda-kernels.md).
 //
 // The weights stay in the registers of one block per SM. The block goes down a strip of the image, one row of
 // the input per stage (two at stride 2), and keeps in registers the sums the next rows will finish: a row is

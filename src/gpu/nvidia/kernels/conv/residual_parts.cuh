@@ -1,6 +1,6 @@
 // Sections: Parameters; Eight channels.
 //
-// What the two kernels of the residual layers share (docs/engines.md, "Residual layers"): Winograd
+// What the two kernels of the residual layers share (docs/cuda-kernels.md, "Residual layers"): Winograd
 // (kernels/conv/residual.cuh), and the products as they are (kernels/conv/residual_direct.cuh). Both keep the
 // weights of a slice of the outputs in the registers of a block, and split its warps between multipliers,
 // which only feed the tensor cores, and movers, which bring the image in and take the sums away.

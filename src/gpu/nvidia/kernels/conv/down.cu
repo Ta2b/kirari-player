@@ -1,5 +1,5 @@
 // The second convolutions of the blocks (down.h): the kernel of each number of inputs, the blocks of a
-// launch, the weights packed. Measured on an L4 (docs/engines.md, "Second convolutions and heads").
+// launch, the weights packed. Measured on an L4 (docs/cuda-kernels.md, "Second convolutions and heads").
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -54,7 +54,7 @@ Make make() {
           }};
 }
 
-// The coarse blocks add in f32: the networks make more of what they round (docs/engines.md, "Residual
+// The coarse blocks add in f32: the networks make more of what they round (docs/cuda-kernels.md, "Residual
 // layers").
 constexpr conv_native::Acc kFine = conv_native::Acc::kF16, kCoarse = conv_native::Acc::kF32;
 

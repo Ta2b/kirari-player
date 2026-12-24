@@ -1,4 +1,4 @@
-// The native SPAN of an RTX 20 (docs/engines.md, "SPAN on an RTX 20"), behind SpanFp8Body like
+// The native SPAN of an RTX 20 (docs/cuda-kernels.md, "SPAN on an RTX 20"), behind SpanFp8Body like
 // nets/span/resident.cu: the blocks by nets/span/turing_block.cuh, in f16, the linear layers around them by
 // nets/span/turing_linear.cuh, in f32.
 //

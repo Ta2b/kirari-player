@@ -1,5 +1,5 @@
 // The 3×3 of the native SPAN's blocks by Winograd F(2, 3) along pairs of rows (Lavin and Gray;
-// docs/engines.md): the vertical transform, the shape the player keeps (SpanWinograd::Vertical and its
+// docs/cuda-kernels.md): the vertical transform, the shape the player keeps (SpanWinograd::Vertical and its
 // variants). At 64 and 48 channels, f16 sums only: the Quality level (f32) keeps the direct convolution.
 
 #pragma once

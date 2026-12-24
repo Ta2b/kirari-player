@@ -1,7 +1,7 @@
 // What a launch may throw away (kernels/discard.cuh): results that nobody reads again. The L2 keeps what the
 // launches write, but past about half of its size it sends the oldest back to the memory to have room for
-// the next, whether they still serve or not (docs/engines.md, "What the L2 keeps"). Thrown away, they leave
-// without this transfer. With the rules on what it still holds. C++20: read by nvcc too.
+// the next, whether they still serve or not (docs/cuda-kernels.md, "What the L2 keeps"). Thrown away, they
+// leave without this transfer. With the rules on what it still holds. C++20: read by nvcc too.
 #pragma once
 
 #include <algorithm>
@@ -34,7 +34,7 @@ constexpr bool still_held(std::int64_t written, std::int64_t cache) {
 
 // Whether launches that all read the same `read` bytes gain from going over them back and forth, each from
 // where the one before ended: not where the L2 holds nearly all of them, nor where its few megabytes keep
-// nothing from a launch to the next (docs/engines.md, "RIFE's assembly").
+// nothing from a launch to the next (docs/cuda-kernels.md, "RIFE's assembly").
 constexpr bool gains_back_and_forth(std::int64_t read, std::int64_t cache) {
   constexpr std::int64_t kFew = 16 << 20;
   return cache >= kFew && 5 * read > 4 * cache;

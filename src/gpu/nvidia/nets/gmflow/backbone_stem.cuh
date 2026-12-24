@@ -1,7 +1,7 @@
 // The 7 × 7 of stride 2 that opens GMFlow's backbone, from the three planes of an image to 64 outputs, with
-// the weights in the registers of one block per SM (docs/engines.md). The block goes down strips of the image
-// as those of kernels/conv/strip.cuh do, two rows of the input per stage, and keeps in registers the sums
-// that the next rows will finish.
+// the weights in the registers of one block per SM (docs/cuda-kernels.md). The block goes down strips of the
+// image as those of kernels/conv/strip.cuh do, two rows of the input per stage, and keeps in registers the
+// sums that the next rows will finish.
 //
 // A row of the kernel and the pixel on its left, whose weight is zero, read eight values of a plane, from the
 // column 2x − 4: the sixteen bytes that a row of an ldmatrix takes, were they aligned. They are copied apart

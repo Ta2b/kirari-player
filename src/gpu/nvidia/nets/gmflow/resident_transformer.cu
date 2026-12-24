@@ -1,5 +1,5 @@
-// GMFlow's transformer through the kernels that keep one block per SM, from the RTX 30 on (docs/engines.md):
-// the projections (nets/gmflow/project.cuh), the attention on whole regions
+// GMFlow's transformer through the kernels that keep one block per SM, from the RTX 30 on
+// (docs/cuda-kernels.md): the projections (nets/gmflow/project.cuh), the attention on whole regions
 // (nets/gmflow/window_attention.cuh) and the MLP (nets/gmflow/dense.cuh), at one scale.
 //
 // The regions go by waves: q, k and v of a wave are computed, read by its attentions and written over by the
