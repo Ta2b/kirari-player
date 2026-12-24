@@ -6,24 +6,40 @@ namespace {
 
 constexpr std::size_t kBase = 512;  // what the address of a texture is a multiple of, at most
 constexpr std::size_t kInBase = kBase / sizeof(std::uint32_t);
+constexpr std::size_t kMostKept = 32;
+
+cudaChannelFormatDesc format_of(Texels texels) {
+  constexpr auto kFloat = cudaChannelFormatKindFloat;
+  switch (texels) {
+    case Texels::kColours:
+      return {10, 10, 10, 2, cudaChannelFormatKindUnsignedNormalized1010102};
+    case Texels::kHalves:
+      return cudaCreateChannelDesc(16, 16, 0, 0, kFloat);
+    case Texels::kColoursInHalves:
+      return cudaCreateChannelDesc(16, 16, 16, 16, kFloat);
+    case Texels::kOneHalf:
+      break;
+  }
+  return cudaCreateChannelDesc(16, 0, 0, 0, kFloat);
+}
+
+std::size_t row_bytes(const TexelImage& image) {
+  return static_cast<std::size_t>(texel_row(image.width, image.texels)) *
+         static_cast<std::size_t>(texel_bytes(image.texels));
+}
 
 }  // namespace
 
-cudaError_t texture_on(const std::uint32_t* texels, const TexelImage& image, Outside outside,
+cudaError_t texture_on(const void* texels, const TexelImage& image, Outside outside,
                        cudaTextureObject_t& to) {
   cudaResourceDesc from{};
   from.resType = cudaResourceTypePitch2D;
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the description of a resource is not const
-  from.res.pitch2D.devPtr = const_cast<std::uint32_t*>(texels);
-  const int beside = image.texels == Texels::kColoursInHalves ? 16 : 0;  // bits of the third and the fourth
-  from.res.pitch2D.desc =
-      image.texels == Texels::kColours
-          ? cudaChannelFormatDesc{10, 10, 10, 2, cudaChannelFormatKindUnsignedNormalized1010102}
-          : cudaCreateChannelDesc(16, 16, beside, beside, cudaChannelFormatKindFloat);
+  from.res.pitch2D.devPtr = const_cast<void*>(texels);
+  from.res.pitch2D.desc = format_of(image.texels);
   from.res.pitch2D.width = static_cast<std::size_t>(image.width);
   from.res.pitch2D.height = static_cast<std::size_t>(image.height);
-  from.res.pitch2D.pitchInBytes =
-      static_cast<std::size_t>(texel_row(image.width) * texel_words(image.texels)) * sizeof(std::uint32_t);
+  from.res.pitch2D.pitchInBytes = row_bytes(image);
   cudaTextureDesc read{};
   read.addressMode[0] = read.addressMode[1] =
       outside == Outside::kZeros ? cudaAddressModeBorder : cudaAddressModeClamp;
@@ -33,8 +49,8 @@ cudaError_t texture_on(const std::uint32_t* texels, const TexelImage& image, Out
 }
 
 std::size_t Textures::stride(int height, int width, Texels texels) {
-  const auto row = static_cast<std::size_t>(texel_row(width) * texel_words(texels));
-  return (static_cast<std::size_t>(height) * row + kInBase - 1) / kInBase * kInBase;
+  const std::size_t bytes = static_cast<std::size_t>(height) * row_bytes({height, width, texels});
+  return (bytes + kBase - 1) / kBase * kInBase;
 }
 
 Textures::~Textures() {
@@ -60,6 +76,28 @@ cudaError_t Textures::create(std::span<const Image> images) {
     at += stride(image.height, image.width, image.texels);
   }
   return cudaSuccess;
+}
+
+cudaError_t KeptTextures::on(const void* texels, const TexelImage& image, cudaTextureObject_t& to) {
+  for (const Kept& kept : kept_) {
+    if (kept.texels == texels && kept.image == image) {
+      to = kept.texture;
+      return cudaSuccess;
+    }
+  }
+  if (kept_.size() == kMostKept) {  // those of images long gone, that a launch under way may still read
+    if (const cudaError_t error = cudaDeviceSynchronize(); error != cudaSuccess) return error;
+    clear();
+  }
+  if (const cudaError_t error = texture_on(texels, image, Outside::kRepeated, to); error != cudaSuccess)
+    return error;
+  kept_.push_back({texels, image, to});
+  return cudaSuccess;
+}
+
+void KeptTextures::clear() {
+  for (const Kept& kept : kept_) static_cast<void>(cudaDestroyTextureObject(kept.texture));
+  kept_.clear();
 }
 
 }  // namespace kirari::gpu::cuda

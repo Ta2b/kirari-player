@@ -12,6 +12,7 @@
 
 #include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
+#include "gpu/nvidia/kernels/texel.h"
 #include "gpu/nvidia/kernels/warp/warp.h"
 #include "gpu/nvidia/sched/pool.h"
 #include "gpu/nvidia/tensor_access.h"
@@ -56,6 +57,11 @@ std::expected<void, Refusal> check_motion(const Motion& motion) {
       motion.flow.shape.dims[3] != motion.mask.shape.dims[3]) {
     return refuse(RefusalCode::ShapeInvalid, "motion: FP16 1×4 flow and 1×1 mask of the same size expected");
   }
+  if (const int width = width_of(motion.mask); width != texel_row(width, Texels::kOneHalf)) {
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("motion: rows of {} points, a multiple of {} expected", width,
+                              texel_row(1, Texels::kOneHalf)));
+  }
   const kernels::Window& w = motion.area;
   if (w.x < 0 || w.y < 0 || w.width < 1 || w.height < 1 || w.width > width_of(motion.flow) - w.x ||
       w.height > height_of(motion.flow) - w.y) {
@@ -64,6 +70,15 @@ std::expected<void, Refusal> check_motion(const Motion& motion) {
                               w.x, w.y, width_of(motion.flow), height_of(motion.flow)));
   }
   return {};
+}
+
+FlowPoints points_of(const Motion& motion) {
+  return {.flow = tensor_address(motion.flow),
+          .plane_width = width_of(motion.flow),
+          .window_x = motion.area.x,
+          .window_y = motion.area.y,
+          .window_width = motion.area.width,
+          .window_height = motion.area.height};
 }
 
 // The previous pair's motion, if there is one: same planes and same window as motion.
@@ -122,26 +137,23 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
   if (auto ok = check_warp_target(a, b, out, target.ring, t); !ok) return ok;
   if (auto ok = check_motion(motion); !ok) return ok;
   if (auto ok = bind_joined(target.ring); !ok) return ok;
-  WarpBlendParams params{
-      .a = tensor_address(a),
-      .b = tensor_address(b),
-      .width = width_of(a),
-      .height = height_of(a),
-      .flow = tensor_address(motion.flow),
-      .mask = tensor_address(motion.mask),
-      .plane_width = width_of(motion.flow),
-      .plane_height = height_of(motion.flow),
-      .window_x = motion.area.x,
-      .window_y = motion.area.y,
-      .window_width = motion.area.width,
-      .window_height = motion.area.height,
-      .time = t,
-      .cubic = motion.warp == kernels::RifeWarp::CatmullRom,
-      .from_middle = poses.keep || (t != 0.5F && !motion.at_instant),
-      .pan_time = motion.at_instant && !poses.keep ? t : 0.5F,
-      .keep_poses = poses.keep,
-      .previous_flow = poses.previous != nullptr ? tensor_address(poses.previous->flow) : nullptr,
-      .out = out != nullptr ? tensor_address(*out) : nullptr};
+  const auto textures = textures_of(motion);
+  if (!textures) return std::unexpected(textures.error());
+  WarpBlendParams params{.a = tensor_address(a),
+                         .b = tensor_address(b),
+                         .width = width_of(a),
+                         .height = height_of(a),
+                         .motion = *textures,
+                         .window_x = motion.area.x,
+                         .window_y = motion.area.y,
+                         .window_width = motion.area.width,
+                         .window_height = motion.area.height,
+                         .time = t,
+                         .cubic = motion.warp == kernels::RifeWarp::CatmullRom,
+                         .from_middle = poses.keep || (t != 0.5F && !motion.at_instant),
+                         .pan_time = motion.at_instant && !poses.keep ? t : 0.5F,
+                         .keep_poses = poses.keep,
+                         .out = out != nullptr ? tensor_address(*out) : nullptr};
   const std::array reads{a.handle, b.handle, motion.flow.handle, motion.mask.handle,
                          poses.previous != nullptr ? poses.previous->flow.handle : std::uintptr_t{0}};
   // The backend's scratch of the warp (the global motion, the pose field) under fixed keys, as the output: a
@@ -156,8 +168,20 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
   return launch_into(target, "warp and blend", [&](RingSurface surface) {
     WarpBlendParams into = params;
     into.surface = surface;
-    return launch_warp(into);
+    return launch_warp(into, motion, poses.previous);
   });
+}
+
+std::expected<MotionTextures, Refusal> CudaBackend::textures_of(const Motion& motion) {
+  const TexelImage flow{
+      .height = height_of(motion.flow), .width = width_of(motion.flow), .texels = Texels::kColoursInHalves};
+  TexelImage mask = flow;
+  mask.texels = Texels::kOneHalf;
+  MotionTextures to;
+  cudaError_t error = motion_textures_.on(tensor_address(motion.flow), flow, to.flow);
+  if (error == cudaSuccess) error = motion_textures_.on(tensor_address(motion.mask), mask, to.mask);
+  if (auto ok = cuda_check(error, "cudaCreateTextureObject"); !ok) return std::unexpected(ok.error());
+  return to;
 }
 
 // pan_global only depends on a and b (pan_time only enters at the warp): the pair's estimate serves all its
@@ -179,7 +203,8 @@ std::expected<void, Refusal> CudaBackend::estimate_pan(const Tensor& a, const Te
   return {};
 }
 
-std::expected<void, Refusal> CudaBackend::launch_warp(const WarpBlendParams& base) {
+std::expected<void, Refusal> CudaBackend::launch_warp(const WarpBlendParams& base, const Motion& motion,
+                                                      const Motion* previous) {
   WarpBlendParams params = base;
   if (params.keep_poses) {
     const auto points =
@@ -191,8 +216,10 @@ std::expected<void, Refusal> CudaBackend::launch_warp(const WarpBlendParams& bas
       if (auto ok = pool_malloc(pose_field_, points * sizeof(float), stream_); !ok) return ok;
       pose_field_points_ = points;
     }
-    if (auto ok = cuda_check(launch_pose_field(params, pose_field_, stream_), "pose_field<<<>>>"); !ok)
-      return ok;
+    const cudaError_t launched =
+        launch_pose_field(points_of(motion), previous != nullptr ? tensor_address(previous->flow) : nullptr,
+                          params.time, pose_field_, stream_);
+    if (auto ok = cuda_check(launched, "pose_field<<<>>>"); !ok) return ok;
     params.pose_field = pose_field_;
   }
   return cuda_check(launch_warp_blend(params, stream_), "warp_blend<<<>>>");
@@ -213,15 +240,7 @@ std::expected<std::uint64_t, Refusal> CudaBackend::flow_max_start(const Motion& 
   if (ready) ready = order({motion.flow.handle}, {reinterpret_cast<std::uintptr_t>(slot.device)});
   if (ready) ready = cuda_check(cudaMemsetAsync(slot.device, 0, kHistogramBytes, stream_), "cudaMemsetAsync");
   if (ready) {
-    const FlowMaxParams params{.flow = tensor_address(motion.flow),
-                               .plane_width = width_of(motion.flow),
-                               .plane_height = height_of(motion.flow),
-                               .window_x = motion.area.x,
-                               .window_y = motion.area.y,
-                               .window_width = motion.area.width,
-                               .window_height = motion.area.height,
-                               .result = slot.device};
-    ready = cuda_check(launch_flow_max(params, stream_), "flow_max<<<>>>");
+    ready = cuda_check(launch_flow_max(points_of(motion), slot.device, stream_), "flow_max<<<>>>");
   }
   if (ready) {
     ready =
