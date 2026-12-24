@@ -142,12 +142,21 @@ void check_assembly(const RifeFusedPlan& plan, int h, int w, std::uint32_t seed)
         rife::Glue::create(native(conv), plan.reduce[i], k == 0 ? 0 : plan.reduce[i - 1], nullptr, error);
     INFO(cudaGetErrorString(error));
     REQUIRE(glue != nullptr);
-    const Device out(want.v.size() * sizeof(std::uint16_t));
-    REQUIRE(glue->run(nullptr,
-                      {.a = &frames->at(0), .b = &frames->at(1), .time = time.get(), .tables = pass.tables()},
-                      h, w, out.get()) == cudaSuccess);
-    check_node(std::format("rife.assembly.{}.{}", plan.blocks, k), download_half(out.get(), want.v.size()),
-               want.v, kAssembly);
+    const auto run = [&](const rife::Walk& walk) {
+      const Device out(want.v.size() * sizeof(std::uint16_t));
+      REQUIRE(glue->run(nullptr,
+                        {.a = &frames->at(0),
+                         .b = &frames->at(1),
+                         .time = time.get(),
+                         .tables = pass.tables(),
+                         .walk = walk},
+                        h, w, out.get()) == cudaSuccess);
+      return download_half(out.get(), want.v.size());
+    };
+    const std::vector<double> got = run({});
+    check_node(std::format("rife.assembly.{}.{}", plan.blocks, k), got, want.v, kAssembly);
+    CHECK(run({.parts = 4}) == got);
+    CHECK(run({.parts = 4, .back = true}) == got);
     if (k + 1 < plan.blocks) pass.add(k);
   }
 }

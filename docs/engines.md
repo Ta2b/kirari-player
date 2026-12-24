@@ -325,6 +325,26 @@ launch that writes a texel must ask for: a texture ignores the policy of its own
 faster alone, and the frame 0.5 to 1.1 % slower once SPAN runs between two pairs, at the ratio of compute to memory of an
 RTX 4070 Ti: not kept.
 
+The launches wait for this memory alone: on an L4 they take as long at 1,620 MHz as at 900. So the last three blocks go
+over the images by quarters, back and forth (`rife::Walk`): from the right, from the left, from the right. Each starts
+with what the one before read last, which a large L2 still holds, and the result has the same bits. A quarter costs each
+SM the start of a strip, in all 2 % of the instant at 720p, where the L2 holds the images anyway: the blocks do so only
+above four fifths of an L2 of 16 MB or more (`gains_back_and_forth`, `kernels/discard.h`), that is at 1080p on an RTX
+4070 Ti, at 1440p on an RTX 4090. From the same side every time, quarters are slower than none. L4, driver 580.82.07,
+three ABBA rounds for 4.25 at 1080p, two otherwise (at 1,620 MHz, the ratio of compute to memory of an RTX 4070 Ti):
+
+| L4 | 4.25, instant | 4.25, pair | 4.22 lite, instant | 4.22 lite, pair |
+|---|---|---|---|---|
+| 1920 × 1080, 1,620 MHz | 1.907 → 1.833 ms (−3.8 %) | 2.039 → 1.977 ms (−3.0 %) | 1.980 → 1.902 ms (−4.0 %) | 2.093 → 2.010 ms (−4.0 %) |
+| 2560 × 1440, 1,620 MHz | 3.977 → 3.786 ms (−4.8 %) | 4.295 → 4.085 ms (−4.9 %) | | |
+| 1920 × 1080, 900 MHz | 2.785 → 2.756 ms (−1.1 %) | 2.960 → 2.929 ms (−1.0 %) | 2.901 → 2.864 ms (−1.3 %) | 3.047 → 3.005 ms (−1.4 %) |
+| 2560 × 1440, 900 MHz | 5.130 → 4.963 ms (−3.3 %) | 5.433 → 5.269 ms (−3.0 %) | | |
+
+Beside two images of SPAN the launches of a pair of 4.25 gain as much, 2.48 → 2.42 ms (1080p, 1,620 MHz, CUPTI). Tried
+on top of it and not kept: the first block, which has no flow, on images that the encoder's texels are reduced to
+beforehand (0.2 % of a pair at best); the images in the memory that the card compresses by itself (0.5 to 1 % on real
+frames).
+
 L4 and T4 at 900 MHz, driver 580.82.07, five ABBA rounds (three at 1920 × 800 and 2560 × 1440), former kernels →
 assembly, 95 % interval of 0.2 points at most on the L4, 0.9 on the T4:
 
@@ -596,7 +616,7 @@ f16 elsewhere.
 | GMFSS, FeatureNet, MetricNet and GridNet from the RTX 30 on (`nets/gmfss/resident.cu`) | f16, input transform and transformed weights in f16; f32 in GridNet's end | against ONNX Runtime in FP32, six pairs of real 720p pictures, four of which move (L4): created frame 73.0 to 76.7 dB, against 76.5 to 80.2 with f32 sums; at most half a level of 255 between the two | above | the same |
 | Residual layers of RIFE, DistilDRBA and GMFSS's IFNet from the RTX 20 on (`kernels/conv/residual.cuh`, `residual_direct.cuh`) | f16, input transform and transformed weights in f16, at 32 to 96 channels; one product in f16, then f32, at 128 and 192 | against ONNX Runtime in FP32, four scenes that move, made of real 1080p pictures (L4), created image: RIFE 4.25 69.5 to 79.6 dB, against 69.5 to 79.9 with f32 sums; 4.22 lite 74.5 to 79.7, against 74.6 to 80.0; DistilDRBA 77.4 to 81.1, against 77.5 to 81.5. The worst square of 64 pixels, on a pan of 41 pixels per image: 62.9, 63.3 and 64.2 dB, against 63.6, 63.2 and 69.4 | above; f32 sums at 32 to 96 channels, +17 % on a created image of RIFE 4.25 at 1080p, +14 % of 4.22 lite, +12 % of DistilDRBA (L4) | the same |
 | The encoder of RIFE, DistilDRBA and TemporalFix (`kernels/conv/encoder.cuh`) | f16; f32 in its first layer, whose products cancel each other the most: colours are all positive | against the Vulkan reference, the worst image of the verdict at eight sizes, 640 × 360 to 2560 × 1440 (L4): RIFE 4.25 51.8 dB, against 51.7 with f32 sums everywhere; 4.22 lite 55.7, against 57.5; DistilDRBA 63.5, against 65.1 | above; an f16 first layer too would take 7 % off the encoder at the f32 rate of a GeForce (deduced), and leave 49.8 dB in 4K on RIFE 4.25, for a floor of 50: not kept | the same |
-| RIFE's assembly of the blocks that read the image at full and half size (`nets/rife/glue.cuh`) | f16; f32 at the quarter and the eighth | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.5 to 80.7 dB, against 69.5 to 81.5 with f32 sums everywhere; 4.22 lite 74.6 to 80.5, against 74.7 to 81.1. The worst square of 64 pixels: 64.3 and 61.6 dB, against 66.0 and 66.9 | above; f32 sums here and in the residual layers, an instant at 1080p +22 % for 4.25, +18 % for 4.22 lite (L4), +50 and +37 % at the f32 rate of a GeForce | the same |
+| RIFE's assembly of the blocks that read the image at full and half size (`nets/rife/glue.cuh`) | f16; f32 at the quarter and the eighth | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.5 to 80.7 dB, against 69.5 to 81.5 with f32 sums everywhere; 4.22 lite 74.6 to 80.5, against 74.7 to 81.1. The worst square of 64 pixels: 64.3 and 61.6 dB, against 66.0 and 66.9 | above; f32 sums here and in the residual layers, an instant at 1080p +22 % for 4.25, +18 % for 4.22 lite (L4), +50 and +37 % at the f32 rate of a GeForce. Here alone, +0.7 % for 4.25 at that rate, for 0.1 dB on average over six real 720p pairs: not kept | the same |
 | Second convolutions of 16 and 32 inputs (`kernels/conv/down.cuh`), heads of RIFE's last two blocks (`nets/rife/head.cuh`) | f16; f32 for the layers of the blocks before | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.4 to 80.5 dB, against 69.5 to 80.7 with f32 sums everywhere; 4.22 lite 74.5 to 80.3, against 74.5 to 78.6. The worst square of 64 pixels: 64.9 and 64.0 dB, against 60.5 and 64.0 | above; f32 sums there, +2 % on an instant of 4.25 at 1080p at the f32 rate of a GeForce. f16 before them too would take 3 % off it, and leave 49.7 dB on the hardest image of the verdict at twelve sizes, against 51.8: not kept | the same |
 | GMFlow from the RTX 30 on (`nets/gmflow`) | f16, input transform and transformed weights in f16, the MLP's second layer over 128 hidden channels at most, then f32; the queries and the keys of the attentions, the tokens of the global matching in 8 bits, each with its own scale; f32 in the softmaxes, the norms and the local matching | against ONNX Runtime in FP32, the whole pair, four pairs of real 720p pictures that move (L4): created frame 65.2 to 72.3 dB, the flow wrong by 0.007 to 0.017 pixel on average; 70.0 to 73.3 dB with f32 sums everywhere. Not kept, simulated on the same pairs: the MLP or the values of the attentions in 8 bits, three times that error in the flow | above; the former layers of the transformer in f32 sums, +47 % on the pair at 1080p (L4) | the same |
 | GMFlow's transformer on an RTX 20, the quarter (`nets/gmflow/attention_net.cu`, `mlp_net.cu`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | the same |
