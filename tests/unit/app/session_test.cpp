@@ -1079,21 +1079,25 @@ TEST_CASE("Display sync: the speed follows the output cadence, 1 without resync"
 TEST_CASE("Display latency: the chosen frame is the one that falls at its appearance", "[app][session]") {
   kirari::app::play::FrenchUi french;
   // 60 Hz, 1 ms render, free queue: the frame appears 1 + 8.3 ms after it is chosen on average; frames are
-  // therefore chosen up to 1 + 8.3 + 8.3 = 17.7 ms ahead of the clock.
+  // therefore chosen up to 1 + 8.3 + 8.3 = 17.7 ms ahead of the clock. The first render alone does not count.
   Rig rig(SessionConfig{.display_period_us = 16'667});
   rig.session.handle(ring_frame(0, 0));
   rig.tick();  // priming: 0 on screen
-  rig.session.handle(ring_frame(1, 20'000));
+  rig.session.handle(ring_frame(1, 1'000));
+  rig.run_clock(0);
+  rig.tick();
+  CHECK(rig.shown_pts() == 1'000);
+  rig.session.handle(ring_frame(2, 20'000));
   rig.run_clock(2'000);
   rig.tick();
-  CHECK(rig.shown_pts() == 0);
+  CHECK(rig.shown_pts() == 1'000);
   rig.run_clock(3'000);
   rig.tick();
   CHECK(rig.shown_pts() == 20'000);
 
   // Imposed latency: 30 ms, plus half a period.
   rig.session.set_video_latency(30'000);
-  rig.session.handle(ring_frame(2, 55'000));
+  rig.session.handle(ring_frame(3, 55'000));
   rig.run_clock(16'000);
   rig.tick();
   CHECK(rig.shown_pts() == 20'000);
