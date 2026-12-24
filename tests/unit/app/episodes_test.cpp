@@ -341,6 +341,8 @@ TEST_CASE("Neighbouring episode: continuous playback stays in the series", "[app
            Pair{"ドラゴンボール - 153", "ドラゴンボールZ - 01", true},
            Pair{"K - 13", "Kanon - 01"},
            Pair{"Overlord II - 13", "Overlord III - 01", true},
+           Pair{"Gintama - 201", "Gintama° - 01", true},
+           Pair{"进击的巨人 第一季 - 25", "进击的巨人 第二季 - 01", true},
            Pair{"Haikyuu!! Second Season - 25", "Haikyuu!! Third Season - 01", true},
            Pair{"Strike Witches 2 - 12", "Strike Witches 3 - 01", true},
            Pair{"Akira Quest Part 2 - 12", "Akira Quest Part 3 - 01", true},
@@ -354,6 +356,8 @@ TEST_CASE("Neighbouring episode: continuous playback stays in the series", "[app
            Pair{"Sousou no Frieren - 16 [2023]", "Sousou no Frieren - 17 [2024]", true},
            Pair{"Mushoku Tensei (2021) S01E23", "Mushoku Tensei (2023) S02E01", true},
            Pair{"Overlord (2015) - 13", "Overlord II (2018) - 01", true},
+           Pair{"Evangelion 3.33 You Can (Not) Redo (2012)", "Evangelion 3.0+1.11 Thrice Upon a Time (2021)",
+                true},
            // A number read in the title: a date, the episode itself.
            Pair{"202310062300010001-葬送のフリーレン 第5話", "202310132300010001-葬送のフリーレン 第6話",
                 true},

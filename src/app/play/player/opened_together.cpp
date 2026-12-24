@@ -57,14 +57,22 @@ std::optional<std::filesystem::path> opens_now(const std::filesystem::path& vide
 
 std::vector<std::filesystem::path> opened_with(const std::filesystem::path& video) {
   // The launch gives an absolute path, the player keeps the one it was given.
-  const auto whole = [](const std::filesystem::path& path) {
+  const auto folder = [](const std::filesystem::path& path) {
     std::error_code error;
-    return std::filesystem::absolute(path, error).lexically_normal();
+    return std::filesystem::absolute(path, error).lexically_normal().parent_path();
   };
   Gesture& now = gesture();
   const std::scoped_lock lock(now.mutex);
   const std::vector<std::filesystem::path>& videos = now.together.videos();
-  return std::ranges::contains(videos, whole(video), whole) ? videos : std::vector<std::filesystem::path>();
+  return !videos.empty() && folder(videos.front()) == folder(video) ? videos
+                                                                    : std::vector<std::filesystem::path>();
+}
+
+void forget_gesture() {
+  Gesture& now = gesture();
+  const std::scoped_lock lock(now.mutex);
+  now.together = {};
+  ++now.received;
 }
 
 std::uint64_t videos_received() {

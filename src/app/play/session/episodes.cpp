@@ -469,13 +469,16 @@ std::string without_digits(std::string_view title) {
 }
 
 // Whether a title is this one, or goes on after it: "K" does not begin "Kanon". Japanese writes no space:
-// "ドラゴンボール" begins "ドラゴンボール超" and "ドラゴンボールZ".
+// "ドラゴンボール" begins "ドラゴンボール超" and "ドラゴンボールZ". Nor does a sign: "Gintama°".
 bool begins(std::string_view title, std::string_view head) {
   // The first of the three bytes of a kana or an ideogram.
   const auto wide = [](char c) { return static_cast<unsigned char>(c) >= 0xE3; };
+  // The first of the two of a sign from U+0080 to U+00BF.
+  const auto sign = [](char c) { return static_cast<unsigned char>(c) == 0xC2; };
   if (head.empty() || !title.starts_with(head)) return false;
-  return title.size() == head.size() || title[head.size()] == ' ' || wide(title[head.size()]) ||
-         (head.size() >= 3 && wide(head[head.size() - 3]));
+  if (title.size() == head.size()) return true;
+  const char after = title[head.size()];
+  return after == ' ' || wide(after) || sign(after) || (head.size() >= 3 && wide(head[head.size() - 3]));
 }
 
 // "Dan Da Dan" and "Dandadan".
@@ -488,7 +491,7 @@ bool same_letters(std::string_view a, std::string_view b) {
 // of the films, the seasons or the episodes of one series go up with their numbers.
 bool another_version(const EpisodePlace& here, const EpisodePlace& next) {
   return here.series == next.series && here.year != 0 && next.year != 0 && here.year != next.year &&
-         std::pair(next.season, next.episode) <= std::pair(here.season, here.episode);
+         std::pair(next.season, next.episode) < std::pair(here.season, here.episode);
 }
 
 // EpisodesBeside::goes_on, for the videos `here` and `next` of the folder `dir`.

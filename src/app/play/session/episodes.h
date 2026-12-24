@@ -32,7 +32,7 @@ struct EpisodesBeside {
   // another one, which only a key opens. Names without an episode number do not tell: true.
   bool goes_on = false;
 };
-// together: the videos opened by the gesture that opened current (opened_together.h). After the last episode
+// together: the videos of this folder opened by the last gesture (opened_together.h). After the last episode
 // of a series, the next of them follows, whatever its series.
 EpisodesBeside episodes_beside(const std::filesystem::path& current,
                                std::span<const std::filesystem::path> together = {});

@@ -33,8 +33,12 @@ class OpenedTogether {
 
 // The gesture this process is receiving, whatever the screen that reads it. From any thread.
 std::optional<std::filesystem::path> opens_now(const std::filesystem::path& video, std::uint64_t at_ns);
-// The videos of the last gesture when this one is among them, nothing otherwise. From any thread.
+// The videos of the last gesture when this one is of their folder, nothing otherwise: an episode that was not
+// opened with them can play between two of them. From any thread.
 std::vector<std::filesystem::path> opened_with(const std::filesystem::path& video);
+// The home screen comes back, or the user picks a video in the player: those opened by a gesture before no
+// longer follow.
+void forget_gesture();
 // How many videos this process received: another one can join the gesture while the first plays.
 std::uint64_t videos_received();
 

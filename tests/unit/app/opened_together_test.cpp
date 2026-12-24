@@ -166,6 +166,35 @@ TEST_CASE("Opened together: the launch that became the player is of the gesture"
   CHECK(played(fourth, kBefore, 40, 300) == "/s/ep1.mkv");
 }
 
+// Through the gesture the process keeps, as the player reads it at each end of a video.
+TEST_CASE("Opened together: a series goes on by itself, then the next video opened follows", "[app][drop]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-opened-series";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  for (const char* name : {"Akira Quest - 11", "Akira Quest - 12", "Banana Fish - 01", "Zeta - 03"})
+    std::ofstream(dir / (std::string(name) + ".mkv")) << "video";
+  const auto chain = [&dir] {
+    std::vector<std::string> names;
+    for (std::optional next(dir / "Akira Quest - 11.mkv"); next;) {
+      names.push_back(next->stem().string());
+      const EpisodesBeside beside = episodes_beside(*next, opened_with(*next));
+      next = beside.goes_on ? beside.next : std::nullopt;
+    }
+    return names;
+  };
+  const std::uint64_t before = videos_received();
+  CHECK(opens_now(dir / "Zeta - 03.mkv", 900'000 * kMs));
+  CHECK(opens_now(dir / "Akira Quest - 11.mkv", 900'300 * kMs) == dir / "Akira Quest - 11.mkv");
+  CHECK(videos_received() == before + 2);
+  CHECK(chain() == std::vector<std::string>{"Akira Quest - 11", "Akira Quest - 12", "Zeta - 03"});
+  CHECK(opened_with(dir.parent_path() / "Akira Quest - 12.mkv").empty());  // another folder
+  // Picked by hand later: alone.
+  forget_gesture();
+  CHECK(videos_received() == before + 3);
+  CHECK(chain() == std::vector<std::string>{"Akira Quest - 11", "Akira Quest - 12"});
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Opened together: a season passed to the player asks the disk once, for its first episode",
           "[app][drop]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));

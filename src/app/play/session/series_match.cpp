@@ -517,8 +517,10 @@ std::string story_title(std::string_view title) {
   const Season season = season_of(words);
   std::size_t end = season.number > 0 ? season.at : words.size();
   for (std::size_t i = 1; i < end; ++i) {
-    const bool rank = season_word(words[i]);  // "Second Season", "Final Season"
-    if (words[i].subtitle || later_part(std::span(words).subspan(i, std::min<std::size_t>(2, end - i))))
+    const bool rank = season_word(words[i]);               // "Second Season", "Final Season"
+    const bool ordered = words[i].text.starts_with("第");  // "第二季", "第2期"
+    if (words[i].subtitle || ordered ||
+        later_part(std::span(words).subspan(i, std::min<std::size_t>(2, end - i))))
       end = i;
     else if (rank && i > 1)
       end = i - 1;
