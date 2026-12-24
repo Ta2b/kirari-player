@@ -34,7 +34,7 @@ namespace kirari::app::play {
 
 // One image a pass returns. reference: the index of the reference pass's image it must match (the same index
 // for the networks whose two sides run the same pass). clamped: read back from a ring slot (RGBA16 UNORM),
-// to compare with the reference clamped to [0, 1]. floors: those of its network.
+// to compare with the reference clamped to [0, 1]. floors: those of its network, or of the warp alone.
 struct VerdictShot {
   std::string what;
   std::size_t reference = 0;
@@ -99,24 +99,25 @@ std::expected<VerdictShots, Refusal> span_playback_pass(gpu::Backend& backend, g
 
 // --- Interpolation and stabilization ---
 
-// The warp as playback reads it (chain/run/upscale_warp.h, blend): the filter of a and b
-// (Catmull-Rom with cubic_warp) and the global motion (pan_lock, always on for the motion variants).
-// slot: a ring slot of the frames' size, on the CUDA side only, where the backend writes intermediate frames
-// into the ring (warp_blend_ring); its shot is compared with the reference's tensor shot, clamped. doubled:
-// the motion warps SPAN's frames, twice the flow's size; without SPAN, that shot would only cost its 8K
-// frames.
+// The warp as playback reads it (chain/run/upscale_warp.h, blend): the filter of a and b (Catmull-Rom with
+// cubic_warp). doubled: the motion warps SPAN's frames, twice the flow's size; without SPAN, that shot would
+// only cost its 8K frames. slot: a ring slot of the frames' size, on the CUDA side only, which the warps of
+// the global motion write like playback's intermediate frames (warp_blend_ring).
+//
+// The global motion (kernels/spec/warp_pan.h), always on with a motion variant, is judged apart: the
+// networks' shots go without it, and the last ones warp a slow pan (verdict_slow_pan) along a motion given to
+// both sides.
 struct WarpPlay {
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
-  bool pan_lock = false;
   bool doubled = true;
   const RingSlotDesc* slot = nullptr;
 };
 
 // RIFE (fused, image or motion) at geometry, on frames of width × height: motion, the flow and mask warped
 // and blended at the instant; otherwise the padded image cropped. planes: the input's planes. Motion adds
-// playback's other warps, after the four instants: the law from the middle (RIFE at ½, the warp at ⅓), the
-// poses from the previous pair's middle, the frames at twice the flow's size (play.doubled), and the ring
-// write when play.slot is given.
+// playback's other warps, after the four instants: the poses from the middles of the two pairs (RIFE at ½,
+// the warp at ⅓), the law from the middle on frames at twice the flow's size (play.doubled), and the global
+// motion, from the middle and at the instant.
 struct RifeProbe {
   kernels::RifeGeometry geometry;
   int width = 0;
@@ -131,7 +132,7 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
 
 // DistilDRBA (pair01, pair12) at geometry, over four frames, an instant on each side of the middle; then the
 // call that only changes the instant (rife_time, next_times_only) and, for motion, the frames at twice the
-// flow's size (play.doubled) and the ring write when play.slot is given.
+// flow's size (play.doubled) and the global motion.
 struct DrbaProbe {
   kernels::RifeGeometry geometry;
   int width = 0;

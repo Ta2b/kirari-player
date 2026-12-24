@@ -230,6 +230,7 @@ CudaBackend::~CudaBackend() {
   log_profile();
   stages_.clear();
   slots_.clear();
+  motion_textures_.clear();
   for (auto& timing : role_timing_) timing.reset();
   for (auto& timing : span_parts_) timing.reset();
   if (retired_done_ != nullptr) cudaEventDestroy(retired_done_);

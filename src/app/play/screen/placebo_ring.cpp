@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "app/play/screen/placebo_impl.h"
+#include "app/play/screen/semaphore_wait.h"
 #include "core/log.h"
 
 #ifdef _WIN32
@@ -300,11 +301,16 @@ bool PlaceboRing::wait_ready(const RingFrame& frame, std::uint64_t timeout_ns) c
   if (ready(frame) || lost_) return !lost_;
   if (wait_ == nullptr) return false;
   const Slot& slot = slots_[frame.slot];
-  const VkSemaphoreWaitInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
-                                 .semaphoreCount = 1,
-                                 .pSemaphores = &slot.semaphore,
-                                 .pValues = &frame.ready_value};
-  const VkResult waited = wait_(device_, &info, timeout_ns);
+  const auto waited = [&] {
+#ifdef __linux__
+    if (external_) return wait_by_counter(counter_, device_, slot.semaphore, frame.ready_value, timeout_ns);
+#endif
+    const VkSemaphoreWaitInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
+                                   .semaphoreCount = 1,
+                                   .pSemaphores = &slot.semaphore,
+                                   .pValues = &frame.ready_value};
+    return wait_(device_, &info, timeout_ns);
+  }();
   if (waited == VK_ERROR_DEVICE_LOST) {
     lost_ = true;
     return false;

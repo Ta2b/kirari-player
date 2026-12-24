@@ -2,7 +2,9 @@
 // the slots written by gpu (vkWaitSemaphores, WAIT_ANY, 100 ms at most, plus a wake-up semaphore of its own),
 // dates each finished write when the wait returns and wakes main. main does not probe "is the head written?"
 // every millisecond: it sleeps until its deadline or until woken, and the write latency is measured at the
-// exact time.
+// exact time. Under Linux, facing CUDA, NVIDIA's driver may give it up to 10 ms late (semaphore_wait.h): read
+// in time, the heaviest chains lose 2 % of their images at the limit of the card, and the others gain
+// nothing.
 //
 // A slot is watched from its reception by main (watch) to the reading of its date (take). forget_all, before
 // the ring's semaphores are destroyed, returns once the thread waits for none of them any more.

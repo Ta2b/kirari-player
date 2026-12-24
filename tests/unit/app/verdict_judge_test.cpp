@@ -337,21 +337,21 @@ TEST_CASE("Chain verdict: a ring shot is compared with the reference clamped to 
 
 TEST_CASE("Chain verdict: each shot has the floors of its network", "[app][kernel_verdict]") {
   const kernels::RgbImage image = verdict_image(640, 480);
-  kernels::RgbImage line = image;  // 20 dB on its column, 48 dB over the image
+  kernels::RgbImage line = image;  // 25.5 dB on its column, 53.6 dB over the image
   for (kernels::PlaneF& plane : line.planes)
-    for (int y = 0; y < 480; ++y) plane.at(100, y) += 0.1F;
+    for (int y = 0; y < 480; ++y) plane.at(100, y) += 0.053F;
   const VerdictShots reference{{.what = "t 0.25", .image = image}};
-  const auto strict = measure_shots(reference, {{.what = "t 0.25", .image = line}});
-  REQUIRE(strict);
-  CHECK(strict->failure.contains("row or column"));
-  const auto moved =
-      measure_shots(reference, {{.what = "t 0.25", .image = line, .floors = kGmfssVerdictFloors}});
-  REQUIRE(moved);
-  CHECK(moved->failure.empty());
+  const auto usual = measure_shots(reference, {{.what = "t 0.25", .image = line}});
+  REQUIRE(usual);
+  CHECK(usual->failure.empty());
   const auto rife =
       measure_shots(reference, {{.what = "t 0.25", .image = line, .floors = kRifeVerdictFloors}});
   REQUIRE(rife);
-  CHECK(rife->failure.contains("PSNR"));
+  CHECK(rife->failure.contains("row or column"));
+  const auto drba =
+      measure_shots(reference, {{.what = "t 0.25", .image = line, .floors = kDrbaVerdictFloors}});
+  REQUIRE(drba);
+  CHECK(drba->failure.contains("PSNR"));
 }
 
 // --- SPAN's playback pass on a host backend ---

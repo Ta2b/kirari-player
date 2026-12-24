@@ -204,6 +204,16 @@ void check_warp(const WarpCase& wc) {
             ->warp_blend(ta->tensor(), tb->tensor(), outside, 0.5F, out->tensor())
             .error()
             .code == RefusalCode::ShapeInvalid);
+  // Rows of the motion that the texture units cannot read (kernels/texel.h, texel_row).
+  auto short_flow = alloc(4, ph, pw - 8);
+  auto short_mask = alloc(1, ph, pw - 8);
+  const gpu::Motion unaligned{.flow = short_flow->tensor(),
+                              .mask = short_mask->tensor(),
+                              .area = {.x = 0, .y = 0, .width = 8, .height = 8}};
+  CHECK(loaded.backend->kernels()
+            ->warp_blend(ta->tensor(), tb->tensor(), unaligned, 0.5F, out->tensor())
+            .error()
+            .code == RefusalCode::ShapeInvalid);
 }
 
 TEST_CASE("CUDA backend: warp and blend by the motion, against the reference",
@@ -211,11 +221,11 @@ TEST_CASE("CUDA backend: warp and blend by the motion, against the reference",
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   // The images at the size of the motion, then larger. The last width is not a multiple of 4: its rows do not
   // all start on 8 bytes, and Catmull-Rom reads point by point (kernels/warp/image.cuh).
-  const kernels::Window small{.x = 0, .y = 4, .width = 40, .height = 24};
+  const kernels::Window small{.x = 8, .y = 4, .width = 40, .height = 24};
   const kernels::Window wide{.x = 2, .y = 8, .width = 60, .height = 32};
-  for (const WarpCase& wc : {WarpCase{.pw = 40, .ph = 32, .w = 40, .h = 24, .area = small},
-                             WarpCase{.pw = 40, .ph = 32, .w = 60, .h = 36, .area = small},
-                             WarpCase{.pw = 40, .ph = 32, .w = 80, .h = 48, .area = small},
+  for (const WarpCase& wc : {WarpCase{.pw = 48, .ph = 32, .w = 40, .h = 24, .area = small},
+                             WarpCase{.pw = 48, .ph = 32, .w = 60, .h = 36, .area = small},
+                             WarpCase{.pw = 48, .ph = 32, .w = 80, .h = 48, .area = small},
                              WarpCase{.pw = 64, .ph = 48, .w = 60, .h = 32, .area = wide},
                              WarpCase{.pw = 64, .ph = 48, .w = 90, .h = 48, .area = wide}}) {
     CAPTURE(wc.w, wc.h);

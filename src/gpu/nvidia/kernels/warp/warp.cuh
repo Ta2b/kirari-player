@@ -1,22 +1,15 @@
-// The CUDA warp: what moves images along a flow, written once for its clients (docs/engines.md): RIFE,
-// DistilDRBA, TemporalFix, GMFSS, and the final warp, whose own reads are in motion.cuh and image.cuh.
+// The CUDA warp: what moves images along a flow, written once for its clients (docs/engines.md): RIFE's
+// image, GMFSS, and the final warp, whose own reads are in motion.cuh and image.cuh.
 //
 // - The tap (Tap): position x + flow in FP32, clamped to a window, then a bilinear or Catmull-Rom read of an
 //   FP16 plane.
-// - The flow at any scale: a tensor smaller than the image (output of a RIFE block), enlarged bilinearly at
-//   half pixel at the read points only.
-// - Gathering per block of threads: the region of a coarse tensor that the block reads, copied once into
-//   shared memory by 16-byte reads, then read there by each thread.
+// - The flow at any scale: a tensor smaller than the image, enlarged bilinearly at half pixel at the read
+//   points only.
 //
-// The reduction by a factor D (half-pixel Resize 1/D of RIFE's graph) is evaluated at the sampled points: the
-// mean of the 2 × 2 full-resolution pixels D x + D/2 − 1 + {0, 1}, never an image reduced first.
-//
-// Method taken from the public description of libaji (gathering per block, warp at the sampling points,
-// specialization by shape); no line of its code (it has no licence).
+// Method taken from the public description of libaji (warp at the sampling points, specialization by shape);
+// no line of its code (it has no licence).
 #pragma once
 
-#include <cstddef>
-#include <cstdint>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
@@ -67,18 +60,19 @@ __device__ __forceinline__ float bilinear(const __half* plane, const Tap& t, int
                t.wx, t.wy);
 }
 
+// −t (1 − t)² / 2, (3 t³ − 5 t² + 2) / 2, (−3 t³ + 4 t² + t) / 2 and −t² (1 − t) / 2, in nine operations.
 __device__ __forceinline__ void catmull_rom_weights(float t, float (&w)[4]) {
-  const float t2 = t * t;
-  const float t3 = t2 * t;
-  w[0] = -0.5F * t3 + t2 - 0.5F * t;
-  w[1] = 1.5F * t3 - 2.5F * t2 + 1.0F;
-  w[2] = -1.5F * t3 + 2.0F * t2 + 0.5F * t;
-  w[3] = 0.5F * t3 - 0.5F * t2;
+  const float u = 1.0F - t;
+  const float a = -0.5F * t * u;
+  w[0] = a * u;
+  w[3] = a * t;
+  w[1] = fmaf(-2.0F, w[0], u + w[3]);
+  w[2] = fmaf(-2.0F, w[3], t + w[0]);
 }
 
 // Catmull-Rom (kernels/spec/warp.h: RifeWarp) over the 4 × 4 points around tap t, clamped to the window
 // (repeated borders), output clamped to the four central points (local anti-ringing). The points are clamped
-// along the loop, which keeps fewer registers alive (the end of RIFE, GMFSS's pull).
+// along the loop, which keeps fewer registers alive.
 __device__ __forceinline__ float catmull_rom(const __half* plane, const Tap& t, int stride, const Bounds& b) {
   float wx[4];
   float wy[4];
@@ -129,64 +123,6 @@ __device__ __forceinline__ Axis coarse_axis(int p, float inv_scale, int n) {
 
 __device__ __forceinline__ float lerp2(float a, float b, float c, float e, const Axis& x, const Axis& y) {
   return (a * (1.0F - x.w) + b * x.w) * (1.0F - y.w) + (c * (1.0F - x.w) + e * x.w) * y.w;
-}
-
-// The region [lo, hi] (bounds included) of a coarse grid of n points that the full-resolution points [p_lo,
-// p_hi] enlarged by a factor 1 / inv_scale read: the same arithmetic as coarse_axis, hence exact.
-struct Span {
-  int lo, hi;
-};
-
-__device__ __forceinline__ Span coarse_span(int p_lo, int p_hi, float inv_scale, int n) {
-  return {static_cast<int>(coarse_at(p_lo, inv_scale, n)),
-          min(static_cast<int>(coarse_at(p_hi, inv_scale, n)) + 1, n - 1)};
-}
-
-// A coarse tensor gathered into shared memory: a region of rows × cols pixels, each pixel carrying stride
-// halves (channels first .. first + stride − 1 of the source, in order).
-struct Staged {
-  const __half* data;
-  int row0, col0, cols, stride;
-  __device__ __forceinline__ const __half* at(int row, int col) const {
-    return data + ((row - row0) * cols + (col - col0)) * stride;
-  }
-};
-
-// Gathers into dst the region [rows] × [cols] of channels first .. first + count − 1 of an FP16 tensor of
-// height × width pixels, stored in planes (pitch 0) or per pixel (pitch channels, multiple of 8); dst keeps
-// stride channels per pixel (multiple of 8, at least count). Per pixel, 16-byte reads: first a multiple of 8,
-// src aligned on 16 bytes, and first + 8 ⌈count / 8⌉ ≤ pitch (otherwise the last read overflows onto the next
-// pixel, or past the tensor). All the threads of the block take part; the caller synchronizes afterwards.
-__device__ __forceinline__ void stage_region(__half* dst, int stride, const __half* src, int height,
-                                             int width, int pitch, int first, int count, Span rows,
-                                             Span cols) {
-  const int nr = rows.hi - rows.lo + 1;
-  const int nc = cols.hi - cols.lo + 1;
-  const int threads = static_cast<int>(blockDim.x * blockDim.y);
-  const int tid = static_cast<int>(threadIdx.y * blockDim.x + threadIdx.x);
-  if (pitch > 0) {
-    const int chunks = (count + 7) / 8;
-    const int total = nr * nc * chunks;
-    for (int i = tid; i < total; i += threads) {
-      const int q = i % chunks;
-      const int pixel = i / chunks;
-      const int r = rows.lo + pixel / nc;
-      const int c = cols.lo + pixel % nc;
-      const auto* from = reinterpret_cast<const uint4*>(
-          src + (static_cast<std::int64_t>(r) * width + c) * pitch + first + 8 * q);
-      *reinterpret_cast<uint4*>(dst + pixel * stride + 8 * q) = *from;
-    }
-    return;
-  }
-  const std::int64_t plane = static_cast<std::int64_t>(height) * width;
-  const int total = nr * nc * count;
-  for (int i = tid; i < total; i += threads) {
-    const int pixel = i % (nr * nc);
-    const int ch = i / (nr * nc);
-    const int r = rows.lo + pixel / nc;
-    const int c = cols.lo + pixel % nc;
-    dst[pixel * stride + ch] = src[(first + ch) * plane + static_cast<std::int64_t>(r) * width + c];
-  }
 }
 
 }  // namespace kirari::gpu::cuda::warp

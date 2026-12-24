@@ -45,13 +45,12 @@ source:
   warp redone outside the network) so that the warp reads those copies. The interpolator then warps frames that are
   already graded, in the output's space (PQ BT.2020 in HDR10) (3 RGB channels, without carrying a 4th mask channel in
   the ring, while keeping the crest of fine sparks in motion).
-  Its input is awaited on the host before the grade is submitted: submitted at once, it waited for CUDA (15.9 ms
-  median) in libplacebo's only queue, the screen's, and each composition sent meanwhile stayed behind it (15.1 ms
-  median instead of 1.87 ms); 163 of the 165 skipped frames of an nsys trace followed one (RTX 4070 Ti, KDE
-  Wayland 165 Hz, HDR10, TemporalFix + SPAN + RIFE 4.25). The effect on the display losses in HDR10 is not
-  measured yet. `KIRARI_AB_GRADE_QUEUE_WAIT=1` (fallback) gives back the wait in the queue: it is decided by
-  2027-01-31 on an ABBA of display losses in HDR10, with and without it
-  (`tools/bench/bench.sh --b-env="KIRARI_AB_GRADE_QUEUE_WAIT=1"`).
+  Its input is awaited on the host before the grade is submitted: submitted at once, the grade waits for CUDA in
+  libplacebo's only queue, the screen's, and each composition sent meanwhile stays behind it. The host reads the
+  semaphore's counter, because NVIDIA's driver under Linux wakes it up to 10 ms late (`semaphore_wait.h`). Images per
+  second in motion, out of 165, median of four or five runs of 6 s (L4 at 900 MHz, about an RTX 4060; driver 580.82.07;
+  1080p to 4K, TemporalFix at full size + SPAN b8f64 + RIFE 4.25 ×7, HDR grade with its looks): 70.5 by the driver's
+  wait, 133.2 by a wait in the queue, 154.6 and 155.2 by the counter. Windows keeps the driver's wait: not measured.
   The flash limiter and sharpening stay on the screen, after that grade. In HDR10 they read the source's light back
   through its curve on grays (`src/render/grade_curve.h`) and act as on the path below: sharpened in PQ codes, a
   40 / 235 edge at 50 % rose to 1,010 nits on a 361-nit flat instead of 410 (lavapipe, shipped LUTs).

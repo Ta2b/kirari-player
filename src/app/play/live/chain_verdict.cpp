@@ -350,7 +350,6 @@ void note_verdict_fact(const VerdictPlan& plan, const ChainJudgement& result) {
 WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings) {
   return {.warp = settings.cubic_warp && c.rife_motion ? kernels::RifeWarp::CatmullRom
                                                        : kernels::RifeWarp::Bilinear,
-          .pan_lock = c.rife_motion || c.drba_motion,
           .doubled = c.engine != nullptr};
 }
 
