@@ -7,6 +7,7 @@ version comes from `project()` in `CMakeLists.txt`; `vcpkg.json` copies it (`too
 
 | Version | Highlights |
 |---|---|
+| 0.13.2 | [v0.13.2](https://github.com/Ta2b/kirari-player/releases/tag/v0.13.2): every CUDA kernel rewritten, two to six times faster on RTX 20 to 40 cards; videos open sooner; the corrections of audits 7 to 10 |
 | 0.13.1 | [v0.13.1](https://github.com/Ta2b/kirari-player/releases/tag/v0.13.1): updates installed by the player itself (to install by hand once), calibration offered by the assistant and kept as a profile, English Windows installer |
 | 0.13.0 | [v0.13.0](https://github.com/Ta2b/kirari-player/releases/tag/v0.13.0): no more TensorRT, native CUDA kernels and a bundled Vulkan engine, flash limiter, reworked HDR grade, redesigned interface, openings and endings, anime lists |
 | 0.12.0 | [v0.12.0](https://github.com/Ta2b/kirari-player/releases/tag/v0.12.0) |

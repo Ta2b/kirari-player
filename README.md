@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MPL%202.0-blue.svg" alt="License MPL 2.0"></a>
-  <img src="https://img.shields.io/badge/version-0.13.1-informational.svg" alt="Version 0.13.1">
+  <img src="https://img.shields.io/badge/version-0.13.2-informational.svg" alt="Version 0.13.2">
   <img src="https://img.shields.io/badge/platforms-Linux%20%C2%B7%20Windows-lightgrey.svg" alt="Linux and Windows">
 </p>
 

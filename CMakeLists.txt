@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(kirari
-  VERSION 0.13.1
+  VERSION 0.13.2
   DESCRIPTION "Anime video player: real-time upscaling, interpolation and HDR"
   LANGUAGES CXX)
 
