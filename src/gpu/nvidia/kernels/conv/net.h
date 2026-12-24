@@ -69,6 +69,9 @@ struct Tensor {
   bool before = false;  // in the area, written before the first layer
   bool after = false;   // read after the last one
 };
+// The place of a tensor whose rows are all in memory.
+Place whole(const Tensor& tensor, void* data);
+
 struct Layer {
   int from = 0, skip = -1, to = 0;
   std::unique_ptr<Unit> unit;

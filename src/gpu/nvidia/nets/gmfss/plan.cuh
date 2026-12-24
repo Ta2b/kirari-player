@@ -54,7 +54,7 @@ struct Item : Placed {
   std::int64_t bytes = 0;
   int first = 0;      // first write (-1: written before the first convolution)
   int last = 0;       // last read (the number of convolutions: read after the last)
-  int external = -1;  // rank among the tensors given at launch; -1: in the zone
+  int external = -1;  // rank among the external tensors; -1: in the zone
 };
 
 // The launched rows and ih, the input rows they read (beyond, the zero border of a lower image).
@@ -90,10 +90,13 @@ class ConvNet final : public Network {
   bool validate_layout(Layer& layer, std::string& error) const;
   bool build(const onnx::GmfssGridStep& step, cudaStream_t stream, Layer& layer, std::string& error);
   __half* address(int id, void* zone, std::span<const void* const> bound) const;
+  void fill_inputs(cudaStream_t stream, void* zone, std::span<const void* const> pushed) const;
 
   int height_;
   int width_;
   std::vector<Item> tensors_;
+  std::vector<int> grouped_;  // copied by groups of eight channels at the end
+  const splat::GridInputs* inputs_ = nullptr;
   bool tail_ = false;
   std::vector<Layer> layers_;
   std::int64_t zone_bytes_ = 0;

@@ -13,6 +13,8 @@
 #include "gpu/nvidia/kernels/conv/net.h"
 #include "gpu/nvidia/nets/gmfss/grid_tail.cuh"
 #include "gpu/nvidia/nets/gmfss/network.cuh"
+#include "gpu/nvidia/nets/gmfss/splat.h"
+#include "kernels/spec/gmfss.h"
 
 namespace kirari::gpu::cuda::gmfss_plan {
 namespace {
@@ -90,6 +92,25 @@ bool ends_joined(const GmfssGrid& grid) {
          first.conv.cout == 4 * gmfss_tail::kC && last.conv.cout == gmfss_tail::kColours;
 }
 
+// --- Inputs of the GridNet ---
+
+// Some rows of an input (nets/gmfss/splat.h), as a layer that reads what both sides push there.
+class Input final : public resident::Unit {
+ public:
+  Input(const splat::GridInputs& inputs, int input) : inputs_(inputs), input_(input) {}
+
+  bands::Reach reach() const override { return bands::Reach::kSame; }
+  bands::Cost cost() const override { return inputs_.cost(input_); }
+  void launch(cudaStream_t stream, const resident::Place& from, const resident::Place* more,
+              const resident::Place& to, bands::Rows rows) const override {
+    inputs_.fill(stream, input_, from.data, more->data, to, rows);
+  }
+
+ private:
+  const splat::GridInputs& inputs_;
+  int input_;
+};
+
 // --- Network ---
 
 class ResidentNetwork final : public Network {
@@ -110,6 +131,7 @@ class ResidentNetwork final : public Network {
     const std::size_t count = grid.steps.size() - (joined_ ? 2 : 0);
     for (std::size_t i = 0; i < count; ++i) {
       const GmfssGridStep& step = grid.steps[i];
+      if (io.inputs != nullptr) add_inputs(step, static_cast<int>(grid.tensors.size()), *io.inputs, layers);
       resident::Layer& layer = layers.emplace_back();
       layer.from = step.from;
       layer.skip = step.skip;
@@ -166,27 +188,58 @@ class ResidentNetwork final : public Network {
     for (const int id : io.written) of(id).before = true;
     for (const int id : io.kept) of(id).after = true;
     if (io.image >= 0) of(io.image).channels = 3, of(io.image).form = resident::Form::kPlanes;
-    if (io.grid)
+    auto bound = static_cast<int>(io.external.size());
+    for (const int id : io.grouped) of(id).form = resident::Form::kGroups, of(id).bound = bound++;
+    if (io.inputs != nullptr) {
       for (int id = 1; id < onnx::kGmfssGridInputs; ++id) of(id).form = resident::Form::kGroups;
+      for (int pushed = 0; pushed < kPushed; ++pushed) {
+        const int level = pushed % image_of(1) - 1;  // −1: an image
+        resident::Tensor from = of(level + 1);
+        from.bound = bound++;
+        from.channels = level < 0 ? kernels::kGmfssImagePlanes : from.channels / 2;
+        if (level < 0) from.form = resident::Form::kPlanes;
+        tensors.push_back(from);
+      }
+    }
     if (joined_)
       of(io.rgb) = {.height = height_,
                     .width = width_,
                     .channels = 4 * gmfss_tail::kColours,
                     .form = resident::Form::kPlanes,
-                    .bound = static_cast<int>(io.external.size())};
+                    .bound = bound};
     return tensors;
+  }
+
+  // The inputs of the GridNet that a convolution is the first to read; first: the rank of what the sides push
+  // among the tensors.
+  static void add_inputs(const GmfssGridStep& step, int first, const splat::GridInputs& inputs,
+                         std::vector<resident::Layer>& layers) {
+    for (const int id : {step.from, step.skip}) {
+      if (id < 0 || id >= onnx::kGmfssGridInputs ||
+          std::ranges::find(layers, id, &resident::Layer::to) != layers.end())
+        continue;
+      resident::Layer& layer = layers.emplace_back();
+      layer.from = first + (id == 0 ? image_of(0) : features_of(0, id - 1));
+      layer.skip = first + (id == 0 ? image_of(1) : features_of(1, id - 1));
+      layer.to = id;
+      layer.unit = std::make_unique<Input>(inputs, id);
+    }
   }
 
   // The PReLU of an input goes to the convolution that writes it, when nothing else reads that input, not
   // even as a residual: it is then applied once per value, not once per value read.
   static std::vector<Slopes> folded(const GmfssGrid& grid, const Io& io) {
+    const auto read_after = [&](int id) {
+      return std::ranges::find(io.kept, id) != io.kept.end() ||
+             std::ranges::find(io.grouped, id) != io.grouped.end();
+    };
     std::vector<Slopes> slopes;
     for (const GmfssGridStep& s : grid.steps) slopes.push_back({s.conv.in_slope, s.conv.out_slope});
     for (std::size_t i = 0; i < grid.steps.size(); ++i) {
       const int t = grid.steps[i].from;
       std::ptrdiff_t reads = 0;
       for (const GmfssGridStep& s : grid.steps) reads += (s.from == t ? 1 : 0) + (s.skip == t ? 1 : 0);
-      if (reads != 1 || std::ranges::find(io.kept, t) != io.kept.end()) continue;
+      if (reads != 1 || read_after(t)) continue;
       for (std::size_t j = 0; j < i; ++j)
         if (grid.steps[j].to == t && slopes[j].out == 1.F) std::swap(slopes[j].out, slopes[i].in);
     }

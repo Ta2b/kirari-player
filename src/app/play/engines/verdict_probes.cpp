@@ -862,7 +862,9 @@ struct NamedTensors {
   }
 };
 
-std::expected<NamedTensors, Refusal> gmfss_tensors(gpu::Backend& backend, const kernels::RifeGeometry& g) {
+// pushed: with those of the splats that the fusion reads.
+std::expected<NamedTensors, Refusal> gmfss_tensors(gpu::Backend& backend, const kernels::RifeGeometry& g,
+                                                   bool pushed) {
   NamedTensors named;
   std::optional<Refusal> refused;
   const auto add = [&](std::string name, int channels, int scale) {
@@ -881,10 +883,10 @@ std::expected<NamedTensors, Refusal> gmfss_tensors(gpu::Backend& backend, const 
       const int channels = kernels::gmfss_warped_channels(level);
       if (level > 1) add(std::format("source{}_{}", side, level), channels, 1 << level);
       add(std::format("motion{}_{}", side, level), kernels::kGmfssMotionChannels, 1 << level);
-      add(std::format("warped{}_{}", side, level), channels, 1 << level);
+      if (pushed) add(std::format("warped{}_{}", side, level), channels, 1 << level);
     }
   }
-  if (!refused) {
+  if (!refused && pushed) {
     auto time = verdict_tensor(backend, 1, 1, 1);
     if (time)
       named.tensors.emplace_back("time", std::move(*time));
@@ -944,13 +946,14 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
     return std::unexpected(Refusal{RefusalCode::ModelMismatch, "verdict: GMFSS of another shape"});
   gpu::KernelOps& ops = *backend.kernels();
   const kernels::RifeGeometry& g = probe.geometry;
-  auto named = gmfss_tensors(backend, g);
+  // A fusion that does the splats itself has neither their planes nor the instant among its inputs.
+  const bool pushed = std::ranges::contains(fusion.input_names(), "time");
+  auto named = gmfss_tensors(backend, g, pushed);
   if (!named) return std::unexpected(std::move(named.error()));
   auto pair_outputs = named->ordered(pair.output_names());
   if (!pair_outputs) return std::unexpected(std::move(pair_outputs.error()));
   auto fusion_inputs = named->ordered(fusion.input_names());
   if (!fusion_inputs) return std::unexpected(std::move(fusion_inputs.error()));
-  const gpu::Tensor time = *named->at("time");
   auto images = scene_tensors(backend, 3, probe.width, probe.height);
   if (!images) return std::unexpected(std::move(images.error()));
   auto frames = verdict_tensor(backend, kernels::kGmfssFramePlanes, g.padded_width, g.padded_height);
@@ -976,16 +979,12 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
     backend.use_lane(gpu::Lane::Interpolate);
     for (const float t : kPairInstants[pair_index]) {
       if (t <= 0.0F) continue;
-      const std::vector<gpu::KernelOps::SplatJob> jobs = splat_jobs(*named, t);
       std::array results{(*padded)->tensor()};
-      // Like fuse_gmfss: the splats written into the fusion's input when the backend can, otherwise the
-      // splats then the fusion.
-      auto fused = ops.gmfss_fuse_splats(fusion, jobs, time, t, *fusion_inputs, results);
-      if (!fused && fused.error().code == RefusalCode::FormatUnsupported) {
-        fused = ops.soft_splat_fill(jobs, time, t);
-        if (fused) fused = backend.enqueue(fusion, *fusion_inputs, results);
-      }
-      if (!fused) return std::unexpected(std::move(fused.error()));
+      if (!fusion.next_instant(t))
+        if (auto ok = ops.soft_splat_fill(splat_jobs(*named, t), *named->at("time"), t); !ok)
+          return std::unexpected(std::move(ok.error()));
+      if (auto ok = backend.enqueue(fusion, *fusion_inputs, results); !ok)
+        return std::unexpected(std::move(ok.error()));
       if (auto ok = ops.rife_crop((*padded)->tensor(), (*cropped)->tensor()); !ok)
         return std::unexpected(std::move(ok.error()));
       auto image = take_verdict_image(backend, (*cropped)->tensor());

@@ -109,12 +109,6 @@ class GuardedKernelOps final : public KernelOps {
                                                float t) override {
     return guarded_detail::call("soft_splat_fill", [&] { return in_->soft_splat_fill(jobs, time, t); });
   }
-  std::expected<void, Refusal> gmfss_fuse_splats(Engine& fusion, std::span<const SplatJob> jobs,
-                                                 const Tensor& time, float t, std::span<const Tensor> inputs,
-                                                 std::span<Tensor> outputs) override {
-    return guarded_detail::call(
-        "gmfss_fuse_splats", [&] { return in_->gmfss_fuse_splats(fusion, jobs, time, t, inputs, outputs); });
-  }
   std::expected<void, Refusal> rife_pair(const Tensor& a, const Tensor& b, float t,
                                          const Tensor& input) override {
     return guarded_detail::call("rife_pair", [&] { return in_->rife_pair(a, b, t, input); });

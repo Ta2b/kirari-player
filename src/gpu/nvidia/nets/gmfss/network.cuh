@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "gpu/nvidia/nets/gmfss/splat.h"
 #include "onnx/gmfss_grid.h"
 
 namespace kirari::gpu::cuda::gmfss_plan {
@@ -30,17 +31,30 @@ struct Placed {
   std::int64_t offset = 0;
 };
 
-// What the network takes and returns outside its convolutions. external: the tensors whose memory is given at
-// launch (in the order of bound); image: one of them, three FP16 planes (-1: none); written: those of the
-// zone filled before the first convolution; kept: those read after the last, the network's outputs.
+// What the network takes and returns outside its convolutions. Given at launch, one address each, in this
+// order:
+//   external: tensors of its own, of which image is three FP16 planes (−1: none);
+//   grouped: outputs, by groups of eight channels ([group][row][column][8]);
+//   with inputs (the GridNet), what each side pushes there: its image, then its features.
+// In the zone: written, filled before the first convolution; kept, read after the last.
 struct Io {
   std::vector<int> external;
   int image = -1;
+  std::vector<int> grouped;
   std::vector<int> written;
   std::vector<int> kept;
-  int rgb = -1;       // optional final image, in kept
-  bool grid = false;  // the GridNet: its three feature inputs come in C8 groups
+  int rgb = -1;  // optional final image, in kept
+  // What fills the first tensors of the GridNet: it asks for their rows when its convolutions read them.
+  const splat::GridInputs* inputs = nullptr;
 };
+// The rank of what a side pushes, among the addresses that the inputs read.
+constexpr int image_of(int side) {
+  return side * (1 + splat::kLevels);
+}
+constexpr int features_of(int side, int level) {
+  return image_of(side) + 1 + level;
+}
+inline constexpr int kPushed = image_of(2);
 
 // A network planned for a size: height × width at level 0 (kGmfssFullLevel at twice that).
 class Network {
@@ -62,8 +76,8 @@ class Network {
   // The last two convolutions run as one, or by bands.
   virtual bool tail() const = 0;
 
-  // The convolutions on stream; bound: the memory of the external tensors, in the order of Io::external. With
-  // rgb, tries to write directly into three planes. Returns true if these planes were written.
+  // The convolutions on stream; bound: the memory given at launch, in the order of Io. With rgb, tries to
+  // write directly into three planes. Returns true if these planes were written.
   virtual bool run(cudaStream_t stream, void* zone, std::span<const void* const> bound,
                    __half* rgb = nullptr) const = 0;
 };

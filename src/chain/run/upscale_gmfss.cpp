@@ -50,7 +50,8 @@ std::expected<void, Refusal> gmfss_fits(const UpscaleSetup& s) {
 }
 
 // The named tensors of both graphs, at padded planes g: per side, half and feature at 1/2, then per level l
-// (1/2, 1/4, 1/8) source (levels 2 and 3), motion and warped; finally time, 1 × 1 × 1 × 1.
+// (1/2, 1/4, 1/8) source (levels 2 and 3) and motion; with the splats before the fusion, warped too, and
+// finally time, 1 × 1 × 1 × 1.
 std::expected<void, Refusal> allocate_named(gpu::Backend& backend, GmfssGraphs& gmfss,
                                             const kernels::RifeGeometry& g) {
   std::vector<std::pair<std::string, std::array<int, 2>>> wanted;  // name, planes and divisor
@@ -62,7 +63,8 @@ std::expected<void, Refusal> allocate_named(gpu::Backend& backend, GmfssGraphs& 
       if (level > 1) wanted.push_back({std::format("source{}_{}", side, level), {channels, 1 << level}});
       wanted.push_back(
           {std::format("motion{}_{}", side, level), {kernels::kGmfssMotionChannels, 1 << level}});
-      wanted.push_back({std::format("warped{}_{}", side, level), {channels, 1 << level}});
+      if (gmfss.pushed_before)
+        wanted.push_back({std::format("warped{}_{}", side, level), {channels, 1 << level}});
     }
   }
   for (const auto& [name, dims] : wanted) {
@@ -76,8 +78,10 @@ std::expected<void, Refusal> allocate_named(gpu::Backend& backend, GmfssGraphs& 
       gmfss.named.emplace_back(set == 0 ? name : name + "#1", std::move(tensor));
     }
   }
+  if (!gmfss.pushed_before) return {};
   std::unique_ptr<gpu::TensorBuffer> time;
   if (auto ok = alloc_planes(backend, time, 1, 1, 1); !ok) return ok;
+  gmfss.time = time->tensor();
   gmfss.named.emplace_back("time", std::move(time));
   return {};
 }
@@ -138,19 +142,28 @@ void list_splats(GmfssGraphs& gmfss, std::uint32_t set) {
   }
 }
 
-void record_feature_views(GmfssGraphs& gmfss, std::span<const std::string> names) {
-  auto& views = gmfss.features;
+// The ranks of the features among the names of a graph; false if one is missing.
+bool rank_features(std::span<const std::string> names, GmfssGraphs::FeatureViews::Ranks& ranks) {
   for (std::size_t side = 0; side < 2; ++side) {
     for (std::size_t level = 0; level < kernels::kGmfssLevels; ++level) {
       const std::string name = std::format("{}{}_{}", level == 0 ? "feature" : "source", side, level + 1);
       const auto found = std::ranges::find(names, name);
-      if (found == names.end()) return;
-      const auto index = static_cast<std::size_t>(found - names.begin());
-      views.outputs[side][level] = index;
-      for (std::size_t set = 0; set < 2; ++set)
-        views.banks[views.bound[set][side]][level] = gmfss.pair_outputs[set][index];
+      if (found == names.end()) return false;
+      ranks[side][level] = static_cast<std::size_t>(found - names.begin());
     }
   }
+  return true;
+}
+
+void record_feature_views(GmfssGraphs& gmfss, std::span<const std::string> pair,
+                          std::span<const std::string> fusion) {
+  auto& views = gmfss.features;
+  if (!rank_features(pair, views.outputs)) return;
+  if (!gmfss.pushed_before && !rank_features(fusion, views.inputs)) return;
+  for (std::size_t set = 0; set < 2; ++set)
+    for (std::size_t side = 0; side < 2; ++side)
+      for (std::size_t level = 0; level < kernels::kGmfssLevels; ++level)
+        views.banks[views.bound[set][side]][level] = gmfss.pair_outputs[set][views.outputs[side][level]];
   views.present = true;
 }
 
@@ -171,8 +184,10 @@ void bind_feature_views(GmfssGraphs& gmfss, std::uint32_t set, bool reuse) {
     const auto& planes = views.banks[views.bound[set][side]];
     for (std::size_t level = 0; level < planes.size(); ++level) {
       gmfss.pair_outputs[set][views.outputs[side][level]] = planes[level];
-      // list_splats puts the image before the three feature levels, for each side.
-      gmfss.splats[set][side * (planes.size() + 1) + level + 1].source = planes[level];
+      if (gmfss.pushed_before)  // list_splats puts the image before the three feature levels, for each side
+        gmfss.splats[set][side * (planes.size() + 1) + level + 1].source = planes[level];
+      else
+        gmfss.fusion_inputs[set][views.inputs[side][level]] = planes[level];
     }
   }
 }
@@ -192,18 +207,18 @@ std::expected<void, Refusal> GmfssStage::allocate() {
       !ok)
     return ok;
   if (auto ok = alloc_planes(backend, graphs_.out, 3, g.padded_width, g.padded_height); !ok) return ok;
-  if (auto ok = allocate_named(backend, graphs_, g); !ok) return ok;
-  graphs_.time = *named_tensor(graphs_, "time");
   const auto pair_outputs = setup_.gmfss.pair->output_names();
   const auto fusion_inputs = setup_.gmfss.fusion->input_names();
+  graphs_.pushed_before = std::ranges::contains(fusion_inputs, "time");
+  if (auto ok = allocate_named(backend, graphs_, g); !ok) return ok;
   for (std::uint32_t set = 0; set < 2; ++set) {
     if (auto ok = order_tensors(graphs_, set, pair_outputs, graphs_.pair_outputs[set], "pair"); !ok)
       return ok;
     if (auto ok = order_tensors(graphs_, set, fusion_inputs, graphs_.fusion_inputs[set], "fusion"); !ok)
       return ok;
-    list_splats(graphs_, set);
+    if (graphs_.pushed_before) list_splats(graphs_, set);
   }
-  record_feature_views(graphs_, pair_outputs);
+  record_feature_views(graphs_, pair_outputs, fusion_inputs);
   return {};
 }
 
@@ -299,35 +314,24 @@ std::expected<void, Refusal> GmfssStage::interpolate(float t, const gpu::Tensor&
 }
 
 std::expected<void, Refusal> GmfssStage::fuse(float t, const gpu::Tensor& padded) {
-  gpu::KernelOps& ops = *setup_.backend->kernels();
   if (!pair_ready_) {  // the "pair" graph serves all the frames of the pair
     if (auto ok = run_pair(); !ok) return ok;
   }
-  graphs_.jobs.clear();
-  for (const GmfssGraphs::Splat& splat : graphs_.splats[set_]) {
-    graphs_.jobs.push_back({.source = splat.source,
-                            .motion = splat.motion,
-                            .s = kernels::gmfss_side_time(splat.side, t),
-                            .out = splat.warped});
+  gpu::Engine& fusion = *setup_.gmfss.fusion;
+  if (!fusion.next_instant(t)) {
+    KIRARI_TRACE("gmfss.splats");  // Nsight Systems: sending the eight splats and the instant
+    graphs_.jobs.clear();
+    for (const GmfssGraphs::Splat& splat : graphs_.splats[set_]) {
+      graphs_.jobs.push_back({.source = splat.source,
+                              .motion = splat.motion,
+                              .s = kernels::gmfss_side_time(splat.side, t),
+                              .out = splat.warped});
+    }
+    if (auto ok = setup_.backend->kernels()->soft_splat_fill(graphs_.jobs, graphs_.time, t); !ok) return ok;
   }
   std::array results{padded};
-  const std::vector<gpu::Tensor>& inputs = graphs_.fusion_inputs[set_];
-  if (splats_fused_) {
-    auto fused = ops.gmfss_fuse_splats(*setup_.gmfss.fusion, graphs_.jobs, graphs_.time, t, inputs, results);
-    if (fused) {
-      ++fusions_;
-      return {};
-    }
-    if (fused.error().code != RefusalCode::FormatUnsupported)
-      return blame_stage(std::move(fused), kMotionRefusalKey);
-    splats_fused_ = false;
-  }
-  {
-    KIRARI_TRACE("gmfss.splats");  // Nsight Systems: sending the eight splats and the instant
-    if (auto ok = ops.soft_splat_fill(graphs_.jobs, graphs_.time, t); !ok) return ok;
-  }
-  if (auto ok =
-          blame_stage(setup_.backend->enqueue(*setup_.gmfss.fusion, inputs, results), kMotionRefusalKey);
+  if (auto ok = blame_stage(setup_.backend->enqueue(fusion, graphs_.fusion_inputs[set_], results),
+                            kMotionRefusalKey);
       !ok)
     return ok;
   ++fusions_;

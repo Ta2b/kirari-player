@@ -1,6 +1,7 @@
 // GMFSS's pair in the CUDA backend (onnx/gmfss_pair_split.h, docs/engines.md): "building" a ".gmfsspair"
 // manifest returns an artifact without building anything; "loading" reads GMFlow, the FeatureNet and the
-// MetricNet of the whole pair it names back into our kernels. A refusal here sends GMFSS to Vulkan.
+// MetricNet of the whole pair it names back into our kernels. A refusal here sends GMFSS to Vulkan. Its input
+// comes from two RGB images by rife_input's kernel, without its constant planes.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -12,7 +13,11 @@
 #include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
+#include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/sched/graphs.h"
+#include "gpu/nvidia/tensor_access.h"
+#include "kernels/spec/gmfss.h"
+#include "kernels/spec/rife.h"
 #include "onnx/gmfss_fused.h"
 #include "onnx/gmfss_pair_native.h"
 #include "onnx/gmfss_pair_split.h"
@@ -23,6 +28,41 @@ namespace {
 constexpr char kGmfssCudaTag[] = "cuda-fixe-v1";
 
 }  // namespace
+
+std::expected<void, Refusal> CudaBackend::gmfss_frames(const Tensor& a, const Tensor& b,
+                                                       const Tensor& frames) {
+  if (!fp16_planes(a, 3) || !fp16_planes(b, 3) || a.shape.dims != b.shape.dims) {
+    return refuse(RefusalCode::ShapeInvalid, "gmfss_frames: two RGB FP16 frames of the same size expected");
+  }
+  if (!fp16_planes(frames, kernels::kGmfssFramePlanes) ||
+      !kernels::rife_fits(width_of(a), height_of(a), width_of(frames), height_of(frames))) {
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("gmfss_frames: FP16 tensor 1×{}×h×w, multiples of 64 at least equal to "
+                              "the frame {}x{}, expected",
+                              kernels::kGmfssFramePlanes, width_of(a), height_of(a)));
+  }
+  const kernels::RifeGeometry g =
+      kernels::rife_window(width_of(a), height_of(a), width_of(frames), height_of(frames));
+  if (auto ok = bind(); !ok) return ok;
+  const RifeInputParams params{.a = tensor_address(a),
+                               .b = tensor_address(b),
+                               .width = g.width,
+                               .height = g.height,
+                               .padded_width = g.padded_width,
+                               .padded_height = g.padded_height,
+                               .left = g.left,
+                               .top = g.top,
+                               .black = 0.0F,  // the chain ingests in limited range: black is 0
+                               .input = tensor_address(frames),
+                               .planes = kernels::kGmfssFramePlanes,
+                               .replicate = true};
+  if (auto ok = order({a.handle, b.handle}, {frames.handle}); !ok) return ok;
+  GpuTiming& timing = stage("GMFSS input");
+  timing.begin(stream_);
+  auto launched = cuda_check(launch_rife_input(params, stream_), "rife_input<<<>>> (GMFSS)");
+  timing.end(stream_);
+  return launched;
+}
 
 std::expected<Artifact, Refusal> CudaBackend::build_gmfss_pair(const ModelSpec& model, const ShapeSet& shapes,
                                                                Progress& progress) {

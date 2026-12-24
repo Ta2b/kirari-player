@@ -1,8 +1,8 @@
 // Sections: Fused native network; Pair native network; Native IFNet.
 //
 // The GridNet of the GMFSS Fortuna Union fusion through the kernels of nets/gmfss/network.cuh
-// (docs/engines.md); the fusion's IFNet, native too (Native IFNet section), gives it its frame. The inputs
-// are those of the fusion, in FP16 planes; the output, the three planes of the frame at twice the size,
+// (docs/engines.md), and the splats that fill its inputs (nets/gmfss/splat.h); the fusion's IFNet, native too
+// (Native IFNet section), gives it its frame. The output: the three planes of the frame at twice the size,
 // clamped to [0, 1]. Header without std::expected: it is read by nvcc in C++20.
 
 #pragma once
@@ -13,21 +13,13 @@
 #include <string>
 
 #include "gpu/nvidia/kernels/conv/layer.h"
+#include "gpu/nvidia/nets/gmfss/splat.h"
 #include "onnx/gmfss_grid.h"
 #include "onnx/gmfss_pair_grid.h"
 
 // --- Fused native network ---
 
 namespace kirari::gpu::cuda {
-
-// The input planes: warped0_1..3 and warped1_1..3 (3 + 64, 128 and 192 planes at the size of the fusion, its
-// half and its quarter), then the IFNet's frame (3 planes).
-struct GmfssNativeInputs {
-  std::array<const void*, 3> warped0{};
-  std::array<const void*, 3> warped1{};
-  const void* rife = nullptr;
-  bool packed_features = false;  // the splats wrote the six slices of x1 to x3
-};
 
 class GmfssNativeNet {
  public:
@@ -37,10 +29,10 @@ class GmfssNativeNet {
   // goes beyond what the kernels do, or on a CUDA error (memory).
   static std::unique_ptr<GmfssNativeNet> create(const onnx::GmfssGrid& grid, int height, int width,
                                                 cudaStream_t stream, std::string& error);
+  // Before run: the index of the instant, and the IFNet's image.
+  virtual const splat::GridInputs& inputs() const = 0;
   // The network on stream: out receives 3 FP16 planes of 2·height × 2·width.
-  virtual cudaError_t run(cudaStream_t stream, const GmfssNativeInputs& in, void* out) const = 0;
-  // x1 to x3 by C8 groups, those of A then those of B: a splat can write them directly.
-  virtual std::array<void*, 3> feature_inputs() const = 0;
+  virtual cudaError_t run(cudaStream_t stream, const std::array<splat::Side, 2>& sides, void* out) const = 0;
   // The tail (PixelShuffle then conv_last) runs as one, or by bands.
   virtual bool tail() const = 0;
 };
@@ -51,16 +43,16 @@ class GmfssNativeNet {
 
 // GMFSS's native FeatureNet and MetricNet (docs/engines.md); GMFlow and the MetricNet's input are the "flow",
 // native too (nets/gmflow, onnx/gmfss_pair_split.h). The inputs and outputs are those of the pair, in FP16
-// planes, so that the splats and the fusion read them as before. Header without std::expected: it is read by
-// nvcc in C++20.
+// planes, but the features, which only the splats of the fusion read. Header without std::expected: it is
+// read by nvcc in C++20.
 //
 // The features of a frame depend only on it: the engine can reuse the three outputs of a frame already passed
 // through features() if the player has identified the same source.
 
 namespace kirari::gpu::cuda {
 
-// The FeatureNet outputs for a frame: feature_1 (64 planes at the size of the fusion), source_2 (128 planes
-// at half) and source_3 (192 at the quarter).
+// The FeatureNet outputs for a frame, by groups of eight channels ([group][row][column][8]): feature_1 (64
+// channels at the size of the fusion), source_2 (128 at half) and source_3 (192 at the quarter).
 struct GmfssPairFeatures {
   std::array<void*, onnx::kGmfssFeatureLevels> levels{};
 };

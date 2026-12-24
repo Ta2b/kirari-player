@@ -33,21 +33,22 @@ constexpr int kHeight = 64, kWidth = 96;  // of the fusion: the images are twice
 // Random numbers through ten layers, the worst case for the sums in f16.
 constexpr double kNmse = 2e-4;
 
-// A tensor of the card, by planes.
-class Planes {
+// A tensor of the card, by planes or by groups of eight channels.
+class OnCard {
  public:
-  explicit Planes(const Values& values) {
-    const std::vector<std::uint16_t> halves = packed(values, Layout::kPlanes, values.channels);
+  explicit OnCard(const Values& values, Layout layout = Layout::kPlanes) {
+    const std::vector<std::uint16_t> halves = packed(values, layout, values.channels);
     REQUIRE(memory_.upload(halves.data(), halves.size() * 2) == cudaSuccess);
   }
-  Planes(int height, int width, int channels) : height_(height), width_(width), channels_(channels) {
+  OnCard(int height, int width, int channels, Layout layout = Layout::kPlanes)
+      : layout_(layout), height_(height), width_(width), channels_(channels) {
     REQUIRE(memory_.allocate(bytes()) == cudaSuccess);
   }
   void* data() const { return memory_.as<void>(); }
   Values read() const {
     std::vector<std::uint16_t> halves(bytes() / 2);
     REQUIRE(cudaMemcpy(halves.data(), data(), bytes(), cudaMemcpyDeviceToHost) == cudaSuccess);
-    return unpacked(halves, Layout::kPlanes, height_, width_, channels_);
+    return unpacked(halves, layout_, height_, width_, channels_);
   }
 
  private:
@@ -56,6 +57,7 @@ class Planes {
            static_cast<std::size_t>(channels_) * 2;
   }
   DeviceBuffer memory_;
+  Layout layout_ = Layout::kPlanes;
   int height_ = 0, width_ = 0, channels_ = 0;
 };
 
@@ -176,18 +178,18 @@ TEST_CASE("Native GMFSS: a GridNet at random weights against its convolutions in
           "[backend_cuda][cuda][gmfss][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   const GmfssGrid grid = grid_net();
+  // Motions of zero: each pixel goes to its own place, whatever its weight.
   Draw draw(21);
-  std::array<Values, 3> warped0, warped1;
-  for (int l = 0; l < 3; ++l) {
-    const int channels = l == 0 ? 3 + onnx::kGmfssFeatureChannels : 64 * (l + 1);
-    for (auto* warped : {&warped0, &warped1})
-      (*warped)[static_cast<std::size_t>(l)] = draw.values(kHeight >> l, kWidth >> l, channels, 1.F);
+  std::array<Values, 2> images;
+  std::array<std::array<Values, 3>, 2> features;
+  for (std::size_t side = 0; side < 2; ++side) {
+    images[side] = draw.values(kHeight, kWidth, 3, 1.F);
+    for (int l = 0; l < 3; ++l)
+      features[side][static_cast<std::size_t>(l)] = draw.values(kHeight >> l, kWidth >> l, 64 * (l + 1), 1.F);
   }
   const Values rife = draw.values(kHeight, kWidth, 3, 1.F);
-  std::vector<Values> tensors{joined(joined(slice(warped0[0], 0, 3), rife), slice(warped1[0], 0, 3)),
-                              joined(slice(warped0[0], 3, onnx::kGmfssFeatureChannels),
-                                     slice(warped1[0], 3, onnx::kGmfssFeatureChannels)),
-                              joined(warped0[1], warped1[1]), joined(warped0[2], warped1[2])};
+  std::vector<Values> tensors{joined(joined(images[0], rife), images[1])};
+  for (std::size_t l = 0; l < 3; ++l) tensors.push_back(joined(features[0][l], features[1][l]));
   replay(grid, tensors);
   Values& want = tensors.back();
   for (double& v : want.v) v = std::clamp(v, 0., 1.);
@@ -196,14 +198,22 @@ TEST_CASE("Native GMFSS: a GridNet at random weights against its convolutions in
   const auto net = gpu::cuda::GmfssNativeNet::create(grid, kHeight, kWidth, nullptr, error);
   INFO(error);
   REQUIRE(net != nullptr);
-  const std::array<Planes, 3> in0{Planes(warped0[0]), Planes(warped0[1]), Planes(warped0[2])},
-      in1{Planes(warped1[0]), Planes(warped1[1]), Planes(warped1[2])};
-  const Planes frame(rife), out(2 * kHeight, 2 * kWidth, 3);
-  REQUIRE(net->run(nullptr,
-                   {.warped0 = {in0[0].data(), in0[1].data(), in0[2].data()},
-                    .warped1 = {in1[0].data(), in1[1].data(), in1[2].data()},
-                    .rife = frame.data()},
-                   out.data()) == cudaSuccess);
+  std::vector<OnCard> held;
+  std::array<gpu::cuda::splat::Side, 2> sides;
+  for (std::size_t side = 0; side < 2; ++side) {
+    sides[side].image = held.emplace_back(images[side]).data();
+    for (std::size_t l = 0; l < 3; ++l) {
+      const int height = kHeight >> l, width = kWidth >> l;
+      sides[side].features[l] = held.emplace_back(features[side][l], Layout::kGroups).data();
+      sides[side].motions[l] = held.emplace_back(Values(height, width, 3)).data();
+    }
+  }
+  const OnCard out(2 * kHeight, 2 * kWidth, 3);
+  const std::vector<std::uint16_t> middle = packed(rife, Layout::kPlanes, 3);
+  REQUIRE(cudaMemcpy(net->inputs().middle(), middle.data(), middle.size() * 2, cudaMemcpyHostToDevice) ==
+          cudaSuccess);
+  REQUIRE(net->inputs().index(nullptr, sides, .5F) == cudaSuccess);
+  REQUIRE(net->run(nullptr, sides, out.data()) == cudaSuccess);
   const Values got = out.read();
   check_node("gmfss.grid", got.v, want.v, kNmse);
   check_node("gmfss.grid.edges", edges(got), edges(want), kNmse);
@@ -221,9 +231,10 @@ TEST_CASE("Native GMFSS: a FeatureNet and a MetricNet at random weights against 
 
   std::vector<Values> tensors{draw.values(2 * kHeight, 2 * kWidth, 3, 1.F)};
   replay(nets.features, tensors);
-  const Planes image(tensors[0]);
-  const std::array<Planes, 3> levels{Planes(kHeight, kWidth, 64), Planes(kHeight / 2, kWidth / 2, 128),
-                                     Planes(kHeight / 4, kWidth / 4, 192)};
+  const OnCard image(tensors[0]);
+  const std::array<OnCard, 3> levels{OnCard(kHeight, kWidth, 64, Layout::kGroups),
+                                     OnCard(kHeight / 2, kWidth / 2, 128, Layout::kGroups),
+                                     OnCard(kHeight / 4, kWidth / 4, 192, Layout::kGroups)};
   REQUIRE(net->features(nullptr, image.data(), {{levels[0].data(), levels[1].data(), levels[2].data()}}) ==
           cudaSuccess);
   for (std::size_t l = 0; l < levels.size(); ++l)
@@ -231,8 +242,8 @@ TEST_CASE("Native GMFSS: a FeatureNet and a MetricNet at random weights against 
 
   tensors = {draw.values(kHeight, kWidth, onnx::kGmfssMetricPlanes, 1.F)};
   replay(nets.metric, tensors);
-  const Planes in(tensors[0]);
-  std::vector<Planes> motion;
+  const OnCard in(tensors[0]);
+  std::vector<OnCard> motion;
   for (int k = 0; k < 6; ++k) motion.emplace_back(kHeight >> k % 3, kWidth >> k % 3, 3);
   gpu::cuda::GmfssPairMotion out;
   for (std::size_t k = 0; k < 6; ++k) out.motion[k] = motion[k].data();

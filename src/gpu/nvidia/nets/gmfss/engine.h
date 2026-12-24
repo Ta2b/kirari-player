@@ -1,8 +1,8 @@
 // Sections: Fused engine; Pair engine.
 //
-// The GMFSS Fortuna Union fusion seen as a gpu::Engine (docs/engines.md), with the inputs and the output of
-// the whole fusion it replaces: the stage (upscale_gmfss.cpp) does not see the difference. The native IFNet
-// writes the "rife" frame, then the native GridNet combines it with the other inputs.
+// The GMFSS Fortuna Union fusion seen as a gpu::Engine (docs/engines.md). It reads what the pair wrote, and
+// the instant by next_instant: the splats that the whole fusion takes as inputs are part of it. The native
+// IFNet writes the "rife" frame, then the native GridNet combines it with what both sides push.
 
 #pragma once
 
@@ -11,7 +11,6 @@
 #include <cuda_runtime_api.h>
 #include <expected>
 #include <memory>
-#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -39,42 +38,39 @@ class GmfssFusedEngine final : public Engine {
   static std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct(
       const onnx::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int height, int width,
       cudaStream_t stream);
-  ~GmfssFusedEngine() override;
-  GmfssFusedEngine(const GmfssFusedEngine&) = delete;
-  GmfssFusedEngine& operator=(const GmfssFusedEngine&) = delete;
-
   std::span<const std::string> input_names() const override;
   std::span<const std::string> output_names() const override;
   bool banded_tail() const { return native_->tail(); }
 
+  bool next_instant(float t) override {
+    instant_ = t;
+    return true;
+  }
   // The inputs in the order of input_names(), the output 1 × 3 × 2h × 2w.
   std::expected<void, Refusal> enqueue(cudaStream_t stream, std::span<const Tensor> inputs,
-                                       std::span<const Tensor> outputs, bool packed_features = false);
+                                       std::span<const Tensor> outputs);
 
-  struct SplatTarget {
-    Tensor planar;  // the old slice, to find it among the caller's splats
-    void* pixels = nullptr;
-    int pitch = 0;  // negative: a plane per C8 group (SoftSplatParams::out_pitch)
+  // What a side pushes, by name: its image, the features and the motions of the three levels. The first side,
+  // then the second one.
+  enum Input : std::size_t {
+    kHalf,
+    kFeatures,
+    kMotions = kFeatures + splat::kLevels,
+    kSide = kMotions + splat::kLevels
   };
-  // Where the splats can write the six feature slices for the GridNet, which reads them by C8 groups; nothing
-  // if inputs are not the contract's.
-  std::optional<std::array<SplatTarget, 6>> packed_splats(std::span<const Tensor> inputs) const;
-
-  // The inputs of the fusion, by name.
-  enum Input : std::size_t { kHalf0, kHalf1, kTime, kW01, kW02, kW03, kW11, kW12, kW13, kInputs };
+  static constexpr std::size_t kInputs = 2 * kSide;
 
  private:
   GmfssFusedEngine() = default;
-  std::expected<void, Refusal> enqueue_native(cudaStream_t stream, std::span<const Tensor> inputs,
-                                              const Tensor& out, bool packed_features = false);
+  std::expected<void, Refusal> enqueue_native(cudaStream_t stream, const std::array<splat::Side, 2>& sides,
+                                              const Tensor& out) const;
 
   std::unique_ptr<GmfssIfnetNative> native_ifnet_;
   std::unique_ptr<GmfssNativeNet> native_;
   GmfssContract contract_;
-  int height_ = 0;
-  int width_ = 0;
-  void* rife_ = nullptr;  // the IFNet's frame, 3 FP16 planes
-  // The fusion, IFNet included, in one graph per address set.
+  float instant_ = .5F;
+  // The fusion, IFNet included, in one graph per address set. The index of the splats, which depends on the
+  // instant, goes before it.
   static constexpr std::size_t kMaxGraphs = 64;
   FusedGraphs graphs_{kMaxGraphs, "GMFSS fusion"};
 
@@ -90,7 +86,8 @@ class GmfssFusedEngine final : public Engine {
 // whole pair it replaces: the stage (upscale_gmfss.cpp) does not see the difference. Native GMFlow
 // (nets/gmflow/pair_flow_net.h) writes half0, half1, the flows (the first two planes of each motion{k}_{l})
 // and the MetricNet's input; then the FeatureNet of each frame and the MetricNet through the kernels of
-// nets/gmfss/net.h.
+// nets/gmfss/net.h. The features are not in planes but in groups of eight channels (nets/gmfss/splat.h): only
+// the fused engine reads them.
 
 namespace kirari::gpu::cuda {
 

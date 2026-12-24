@@ -1,6 +1,5 @@
 // GMFSS's native FeatureNet and MetricNet (nets/gmfss/net.h): each network planned once by
-// nets/gmfss/network.cuh, in a shared zone. The FeatureNet reads the image in planes and its three outputs,
-// stored per pixel, come back in planes; the MetricNet's input first goes per pixel, and its output (2
+// nets/gmfss/network.cuh, in a shared zone. The MetricNet's input first goes per pixel, and its output (2
 // channels out of 8) becomes the metric of the six motions: tanh × 10, then the reductions of the pair's
 // linear Resize (half_pixel: the half is the 2 × 2 mean, the quarter that of pixels 4x + 1 and 4x + 2 on each
 // axis).
@@ -48,30 +47,6 @@ __global__ void pack_metric(const __half* planes, long plane, __half* out) {
   to[1] = make_uint4(w[4], w[5], w[6], w[7]);
 }
 
-// The count channels of a tensor stored per pixel (ld channels) into count planes. Transposing a tile in
-// shared memory makes the reads per pixel and the writes per plane contiguous.
-constexpr int kUnpackSide = 32, kUnpackThreads = 256;
-
-__global__ void unpack_tiles(const __half* in, int ld, int plane, int count, __half* out) {
-  __shared__ __half transposed[kUnpackSide][kUnpackSide + 2];
-  const int left = static_cast<int>(blockIdx.x) * kUnpackSide;
-  const int first = static_cast<int>(blockIdx.y) * kUnpackSide;
-  const int thread = static_cast<int>(threadIdx.x);
-#pragma unroll
-  for (int i = thread; i < kUnpackSide * kUnpackSide; i += kUnpackThreads) {
-    const int x = i / kUnpackSide, c = i % kUnpackSide;
-    if (left + x < plane && first + c < count)
-      transposed[x][c] = in[static_cast<std::size_t>(left + x) * ld + first + c];
-  }
-  __syncthreads();
-#pragma unroll
-  for (int i = thread; i < kUnpackSide * kUnpackSide; i += kUnpackThreads) {
-    const int x = i % kUnpackSide, c = i / kUnpackSide;
-    if (left + x < plane && first + c < count)
-      out[static_cast<std::size_t>(first + c) * plane + left + x] = transposed[x][c];
-  }
-}
-
 class Net final : public GmfssPairNativeNet {
  public:
   Net(int height, int width)
@@ -83,14 +58,18 @@ class Net final : public GmfssPairNativeNet {
   bool plan(const onnx::GmfssPairNets& nets, cudaStream_t stream, std::string& error) {
     const Io feature_io{.external = {onnx::kGmfssFeatureImage},
                         .image = onnx::kGmfssFeatureImage,
+                        .grouped = {1, 2, 3},
                         .written = {},
-                        .kept = {1, 2, 3}};
+                        .kept = {}};
     if (!features_->plan(nets.features, feature_io, stream, error)) {
       error = "FeatureNet, " + error;
       return false;
     }
-    const Io metric_io{
-        .external = {}, .image = -1, .written = {onnx::kGmfssMetricInput}, .kept = {kGmfssMetricOutput}};
+    const Io metric_io{.external = {},
+                       .image = -1,
+                       .grouped = {},
+                       .written = {onnx::kGmfssMetricInput},
+                       .kept = {kGmfssMetricOutput}};
     if (!metric_->plan(nets.metric, metric_io, stream, error)) {
       error = "MetricNet, " + error;
       return false;
@@ -107,18 +86,9 @@ class Net final : public GmfssPairNativeNet {
   }
 
   cudaError_t features(cudaStream_t stream, const void* image, const GmfssPairFeatures& out) const override {
-    const std::array<const void*, 1> bound{image};
+    const std::array<const void*, 1 + kGmfssFeatureLevels> bound{image, out.levels[0], out.levels[1],
+                                                                 out.levels[2]};
     features_->run(stream, zone_.as<void>(), bound);
-    for (int level = 0; level < kGmfssFeatureLevels; ++level) {
-      const gmfss_plan::Placed t = features_->tensor(level + 1);
-      const long plane = static_cast<long>(t.height) * t.width;
-      const auto* input = Network::at(zone_.as<void>(), t);
-      auto* output = static_cast<__half*>(out.levels[static_cast<std::size_t>(level)]);
-      const dim3 grid(static_cast<unsigned>((plane + kUnpackSide - 1) / kUnpackSide),
-                      static_cast<unsigned>((t.channels + kUnpackSide - 1) / kUnpackSide));
-      unpack_tiles<<<grid, kUnpackThreads, 0, stream>>>(input, t.channels, static_cast<int>(plane),
-                                                        t.channels, output);
-    }
     return cudaGetLastError();
   }
 

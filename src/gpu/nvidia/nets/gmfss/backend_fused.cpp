@@ -97,16 +97,14 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_fused(co
 
 std::expected<void, Refusal> CudaBackend::enqueue_gmfss_fused(GmfssFusedEngine& engine,
                                                               std::span<const Tensor> inputs,
-                                                              std::span<Tensor> outputs,
-                                                              bool packed_features) {
+                                                              std::span<Tensor> outputs) {
   if (auto ok = bind(); !ok) return ok;
   if (auto ok = order_engine(&engine, inputs, outputs); !ok) return ok;
   const Shape shape = outputs.empty() ? Shape{} : outputs[0].shape;
-  const char* mode = packed_features ? "CUDA direct, direct splats" : "CUDA direct";
-  GpuTiming& timing = stage_named("GMFSS fusion {} {}×{}", mode, shape.dims[3], shape.dims[2]);
+  GpuTiming& timing = stage_named("GMFSS fusion CUDA direct {}×{}", shape.dims[3], shape.dims[2]);
   role(Role::Interpolation).begin(stream_);
   timing.begin(stream_);
-  auto queued = engine.enqueue(stream_, inputs, outputs, packed_features);
+  auto queued = engine.enqueue(stream_, inputs, outputs);
   timing.end(stream_);
   role(Role::Interpolation).end(stream_);
   if (std::string notice = engine.take_notice(); !notice.empty())

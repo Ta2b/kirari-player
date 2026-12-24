@@ -17,8 +17,8 @@ struct LayerParams : Params {
   const char* more = nullptr;  // added before the activation: a residual, or out itself after other inputs
   char* out = nullptr;         // may be more: a tile reads its own pixels before it writes them
   Ring more_ring, out_ring;
-  Stride in_at, out_at;  // out_at: of more too
-  float in_slope = 1.F, out_slope = 1.F;
+  Stride in_at, out_at;             // out_at: of more too
+  __half2 in_slope{}, out_slope{};  // the slope in both halves: no register to hold it
 };
 
 template <int C, bool In, bool More, bool Out>
@@ -42,7 +42,7 @@ struct Layer : Worker<C, Layer<C, In, More, Out>, LayerParams> {
            static_cast<unsigned>(x * p.in_at.pixel + piece * p.in_at.piece);
   }
   __device__ __forceinline__ Four entered(Four v) const {
-    if constexpr (In) return resident::rectified(v, __float2half2_rn(p.in_slope));
+    if constexpr (In) return resident::rectified(v, p.in_slope);
     return v;
   }
   __device__ __forceinline__ void leave(std::uint32_t m, int2 at) const {
@@ -73,7 +73,7 @@ struct Layer : Worker<C, Layer<C, In, More, Out>, LayerParams> {
 #pragma unroll
     for (int i = 0; i < kCellH * kCellW; ++i) {
       if constexpr (More) o[i] = o[i] + Four{as_half2(more[i].x), as_half2(more[i].y)};
-      if constexpr (Out) o[i] = resident::rectified(o[i], __float2half2_rn(p.out_slope));
+      if constexpr (Out) o[i] = resident::rectified(o[i], p.out_slope);
     }
     const auto store = [&](bool all) {
 #pragma unroll

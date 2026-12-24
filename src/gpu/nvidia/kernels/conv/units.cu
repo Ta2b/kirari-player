@@ -13,6 +13,7 @@
 #include "gpu/nvidia/kernels/conv/image.cuh"
 #include "gpu/nvidia/kernels/conv/net.h"
 #include "gpu/nvidia/kernels/conv/strip.cuh"
+#include "gpu/nvidia/kernels/conv/winograd_double.cuh"
 #include "gpu/nvidia/kernels/conv/winograd_layer.cuh"
 
 namespace kirari::gpu::cuda::resident {
@@ -61,14 +62,22 @@ class Loaded : public Unit {
 
 // --- Winograd ---
 
+// K: kSame, or kDouble, whose outputs go by phases (kernels/conv/winograd_double.cuh).
+template <Kind K>
 class Winograd final : public Loaded {
  public:
-  static constexpr int kC = 64;
-  static bool takes(const Conv& c) { return c.kind == Kind::kSame && c.cin > 16 && c.cout > 8; }
+  static constexpr bool kDoubles = K == Kind::kDouble;
+  static constexpr int kC = 64, kTaps = kDoubles ? 2 : 3, kPhases = kDoubles ? winograd::kPhases : 1;
+  static constexpr int kStep = kDoubles ? 2 : 1;  // the rows of the output that one of the input makes
+  using S = winograd::Shape<kC, kTaps>;
+  using Cell = winograd::Cell<kTaps>;
+  static bool takes(const Conv& c) {
+    return c.kind == K && c.cin > 16 && c.cout > 8 && !(kDoubles && c.more);
+  }
 
   Winograd(const Conv& c, int sms)
       : groups_(padded(c.cin) / kC),
-        pieces_(padded(c.cout) / kC),
+        pieces_(kPhases * padded(c.cout) / kC),
         height_(c.ih),
         width_(c.iw),
         sms_(share_of(sms, pieces_)),
@@ -81,28 +90,31 @@ class Winograd final : public Loaded {
     for (int g = 0; g < groups_; ++g) {
       std::vector<std::uint32_t> packed;
       for (int piece = 0; piece < pieces_; ++piece) {
-        const std::vector<std::uint32_t> part = winograd::pack<kC>(
-            [&](int o, int tap, int i) { return weight(c, piece * kC + o, tap, g * kC + i); },
+        const auto of = [&](int tap) {
+          return kDoubles ? winograd::phase_tap(piece % kPhases, tap / kTaps, tap % kTaps) : tap;
+        };
+        const std::vector<std::uint32_t> part = winograd::pack<kC, kTaps>(
+            [&](int o, int tap, int i) { return weight(c, piece / kPhases * kC + o, of(tap), g * kC + i); },
             [](int place) { return place; });
         packed.insert(packed.end(), part.begin(), part.end());
       }
       if (!Loaded::load(weights_[static_cast<std::size_t>(g)], packed, stream, error)) return false;
     }
-    const std::vector<float> zeros(static_cast<std::size_t>(pieces_ * kC), 0.F);
-    if (!Loaded::load(zeros_, zeros, stream, error) || !load_bias(c, pieces_ * kC, stream, error))
+    const std::vector<float> zeros(static_cast<std::size_t>(pieces_ / kPhases * kC), 0.F);
+    if (!Loaded::load(zeros_, zeros, stream, error) || !load_bias(c, pieces_ / kPhases * kC, stream, error))
       return false;
     for (int g = 0; g < groups_; ++g)
-      if (!allow(kernel(g), winograd::Shape<kC>::kShared, error)) return false;
+      if (!allow(kernel(g), S::kShared, error)) return false;
     return true;
   }
 
-  Reach reach() const override { return Reach::kSame; }
+  Reach reach() const override { return kDoubles ? Reach::kDouble : Reach::kSame; }
   bands::Cost cost() const override {
     const double activations = (in_slope_ != 1.F ? 180. : 0.) + (more_ || groups_ > 1 ? 256. : 0.);
     return {.launches = groups_,
             .pieces = pieces_,
-            .high = winograd::kHeight,
-            .across = (width_ + winograd::kWidth - 1) / winograd::kWidth,
+            .high = kStep * Cell::kHigh,
+            .across = (width_ + Cell::kAcross - 1) / Cell::kAcross,
             .tile = 4770. + activations,
             .start = 12800.};
   }
@@ -114,13 +126,13 @@ class Winograd final : public Loaded {
     p.out = to.data;
     p.out_ring = to.ring;
     p.out_at = to.at;
-    p.in_slope = in_slope_;
-    p.out_slope = out_slope_;
+    p.in_slope = __float2half2_rn(in_slope_);
+    p.out_slope = __float2half2_rn(out_slope_);
     p.fh = height_;
     p.fw = width_;
-    p.y0 = p.top = rows.from;
-    p.y1 = rows.to;
-    const dim3 grid(winograd::blocks_for(winograd::tiles_for(width_, rows.count()), sms_),
+    p.y0 = p.top = rows.from / kStep;
+    p.y1 = (rows.to + kStep - 1) / kStep;
+    const dim3 grid(winograd::blocks_for(winograd::tiles_for<kTaps>(width_, p.y1 - p.y0), sms_),
                     static_cast<unsigned>(pieces_));
     for (int g = 0; g < groups_; ++g) {
       const Place* const before = g > 0 ? &to : more;
@@ -128,17 +140,17 @@ class Winograd final : public Loaded {
       p.more = before != nullptr ? before->data : nullptr;
       p.more_ring = before != nullptr ? before->ring : Ring{};
       p.w = weights_[static_cast<std::size_t>(g)].as<const uint4>();
-      p.bias = (g + 1 == groups_ ? bias_ : zeros_).as<const float>();
-      kernel(g)<<<grid, winograd::kThreads, winograd::Shape<kC>::kShared, stream>>>(p);
+      p.bias = (g == 0 ? bias_ : zeros_).as<const float>();
+      kernel(g)<<<grid, winograd::kThreads, S::kShared, stream>>>(p);
     }
   }
 
  private:
-  // The first launch adds the residual, the next ones what the one before has left; the last one ends with
-  // the activation.
+  // The first launch adds the bias and the residual, the next ones what the one before has left; the last one
+  // ends with the activation.
   winograd::LayerKernel kernel(int g) const {
-    return winograd::layer_kernel<kC>(in_slope_ != 1.F, more_ || g > 0,
-                                      g + 1 == groups_ && out_slope_ != 1.F);
+    const bool in = in_slope_ != 1.F, more = more_ || g > 0, out = g + 1 == groups_ && out_slope_ != 1.F;
+    return kDoubles ? winograd::transposed_kernel(in, more, out) : winograd::layer_kernel<kC>(in, more, out);
   }
 
   int groups_, pieces_, height_, width_, sms_;
@@ -175,11 +187,11 @@ class Strip final : public Loaded {
   Reach reach() const override { return R; }
   bands::Cost cost() const override {
     // The products at seven tenths of the peak; the weights at 18 bytes per cycle.
-    const double products = double{S::kSpan} * Cin * Cout * (S::kDouble ? 16 : 9);
+    const double products = double{S::kSpan} * Cin * Cout * 9;
     return {.launches = 1,
             .pieces = pieces_,
-            .high = S::kGives,
-            .across = (across() + S::kSpan - 1) / S::kSpan,
+            .high = 1,
+            .across = (ow_ + S::kSpan - 1) / S::kSpan,
             .tile = products / (.7 * 512.),
             .start = 2500. + S::kWords * strip::kThreads * 4 / 18.};
   }
@@ -201,14 +213,11 @@ class Strip final : public Loaded {
     p.y1 = rows.to;
     p.in_slope = in_slope_;
     p.out_slope = out_slope_;
-    const strip::Units units = strip::units<S>(rows.from, rows.to);
-    const dim3 grid(S::Way::blocks(across(), units.bottom - units.top, sms_), static_cast<unsigned>(pieces_));
+    const dim3 grid(S::Way::blocks(ow_, rows.count(), sms_), static_cast<unsigned>(pieces_));
     kernel_<<<grid, strip::kThreads, S::kShared, stream>>>(p);
   }
 
  private:
-  int across() const { return S::kDouble ? iw_ : ow_; }
-
   int pieces_, ih_, iw_, ow_, sms_;
   float in_slope_, out_slope_;
   strip::Kernel kernel_;
@@ -290,7 +299,8 @@ std::unique_ptr<Unit> make_unit(const Conv& c, const bands::Card& card, cudaStre
     error = "PReLU of a slope above 1";
     return nullptr;
   }
-  if (Winograd::takes(c)) return made<Winograd>(c, sms, stream, error);
+  if (Winograd<Kind::kSame>::takes(c)) return made<Winograd<Kind::kSame>>(c, sms, stream, error);
+  if (Winograd<Kind::kDouble>::takes(c)) return made<Winograd<Kind::kDouble>>(c, sms, stream, error);
   if (!c.more) {
     if (c.kind == Kind::kImage && c.cin == 3 && cout == 64 && c.iw % 2 == 0)
       return made<Image<64>>(c, sms, stream, error);
@@ -300,10 +310,6 @@ std::unique_ptr<Unit> make_unit(const Conv& c, const bands::Card& card, cudaStre
       return made<Strip<Reach::kHalf, 64, 128>>(c, sms, stream, error);
     if (is(Kind::kHalf, 128) && cout % 64 == 0)
       return made<Strip<Reach::kHalf, 128, 64>>(c, sms, stream, error);
-    if (is(Kind::kDouble, 128) && cout % 64 == 0)
-      return made<Strip<Reach::kDouble, 128, 32>>(c, sms, stream, error);
-    if (is(Kind::kDouble, 192) && cout % 64 == 0)
-      return made<Strip<Reach::kDouble, 192, 32>>(c, sms, stream, error);
   }
   error = "no resident kernel for " + std::to_string(c.cin) + " inputs and " + std::to_string(c.cout) +
           " outputs";
