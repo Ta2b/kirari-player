@@ -880,7 +880,7 @@ TEST_CASE("The OSD states the time per frame and the skipped frames", "[app][ses
   CHECK(osd[0] == "SPAN ×2");
   CHECK(osd[1].find("sautées 0") != std::string::npos);
   // Without a known output period, neither target nor miss.
-  CHECK(osd[2] == "fluidité 0,0 i/s · manquées 0 · retard p95 0,0 ms");
+  CHECK(osd[2] == "fluidité 0,0 FPS · manquées 0 · retard p95 0,0 ms");
   CHECK(osd[3].starts_with("00:00:00.000"));
 }
 
