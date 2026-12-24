@@ -11,7 +11,6 @@
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
-#include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/verdict/span_fp8_check.h"
 #include "gpu/span_fp8/package.h"
 #include "kernels/ref/half.h"
@@ -81,7 +80,7 @@ std::unexpected<Refusal> failed(cudaError_t error, const char* step) {
 // processor's computation on the crop. Returns the PSNR; refusal under kArtcnnCheckDb or on a non-finite
 // value.
 std::expected<double, Refusal> check(const ArtcnnNet& net, const onnx::ArtcnnNative& model, int height,
-                                     int width, void* workspace) {
+                                     int width) {
   const int side_h = std::min(kCheckSide, height), side_w = std::min(kCheckSide, width);
   // A crop that covers the whole axis has no inner border: everything there is compared.
   const int exact_h = 2 * (side_h == height ? side_h : side_h - kCheckMargin);
@@ -113,8 +112,7 @@ std::expected<double, Refusal> check(const ArtcnnNet& net, const onnx::ArtcnnNat
                               static_cast<std::size_t>(side_h), cudaMemcpyHostToDevice, s.stream);
         e != cudaSuccess)
       return failed(e, "cudaMemcpy2DAsync");
-  if (cudaError_t e = net.launch(s.stream, s.input, s.output, workspace); e != cudaSuccess)
-    return failed(e, "launch");
+  if (cudaError_t e = net.launch(s.stream, s.input, s.output); e != cudaSuccess) return failed(e, "launch");
   if (cudaError_t e = cudaStreamSynchronize(s.stream); e != cudaSuccess) return failed(e, "run");
   std::vector<std::uint16_t> corner(index(3, 0, 0, exact_h, exact_w));
   const std::size_t pitch = std::size_t{4} * static_cast<std::size_t>(width);  // 2W pixels FP16
@@ -148,8 +146,7 @@ std::expected<double, Refusal> check(const ArtcnnNet& net, const onnx::ArtcnnNat
   return psnr;
 }
 
-// The layers for the kernels: the luma folded into the first (3 → C, weights w · luma[c], exact in real
-// numbers), the rest as is.
+// The layers for the kernel.
 ArtcnnLayers kernel_layers(const onnx::ArtcnnNative& model) {
   ArtcnnLayers out;
   for (std::size_t i = 0; i < out.conv.size(); ++i) {
@@ -161,11 +158,6 @@ ArtcnnLayers kernel_layers(const onnx::ArtcnnNative& model) {
     to.bias = from.bias;
     to.slope = from.slope;
   }
-  RifeNativeConv& first = out.conv[0];
-  first.cin = 3;
-  first.weights.clear();
-  for (const float w : model.layers[0].weights)  // [cout][9][1] to [cout][9][3]
-    for (const float l : model.luma) first.weights.push_back(w * l);
   out.luma = model.luma;
   out.low = model.low;
   out.high = model.high;
@@ -179,10 +171,9 @@ ArtcnnLayers kernel_layers(const onnx::ArtcnnNative& model) {
 
 namespace kirari::gpu::cuda {
 
-std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::load(
-    const std::filesystem::path& path, std::uint32_t crc, int height, int width,
-    const std::shared_ptr<SharedActivations>& shared) {
-  if (!shared) return refuse(RefusalCode::GraphInvalid, "native ArtCNN: activation area missing");
+std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::load(const std::filesystem::path& path,
+                                                                         std::uint32_t crc, int height,
+                                                                         int width) {
   auto bytes = read_artcnn(path);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   if (span_fp8::crc32(*bytes) != crc)
@@ -202,31 +193,13 @@ std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::load(
   engine->input_ = Shape{.dims = {1, 3, height, width}};
   engine->output_ = Shape{.dims = {1, 3, std::int64_t{2} * height, std::int64_t{2} * width}};
   engine->channels_ = model->channels;
-  const std::int64_t need = engine->net_->workspace_bytes();
-  if (shared->bytes() < need) {
-    // Checked on a private zone first: a refused ArtCNN does not leave the lane's zone enlarged.
-    void* own = nullptr;
-    if (cudaError_t e = cudaMalloc(&own, static_cast<std::size_t>(need)); e != cudaSuccess)
-      return failed(e, "cudaMalloc");
-    auto db = check(*engine->net_, *model, height, width, own);
-    cuda_warn(cudaFree(own), "cudaFree");
-    if (!db) return std::unexpected(std::move(db.error()));
-    engine->check_db_ = *db;
-    if (auto ok = shared->reserve(need); !ok) return std::unexpected(std::move(ok.error()));
-    return engine;
-  }
-  if (auto ok = shared->reserve(need); !ok) return std::unexpected(std::move(ok.error()));
-  // The lanes finish before the check on its private stream, which writes into the zone.
-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
-  auto db = check(*engine->net_, *model, height, width, shared->data());
+  auto db = check(*engine->net_, *model, height, width);
   if (!db) return std::unexpected(std::move(db.error()));
   engine->check_db_ = *db;
   return engine;
 }
 
-std::expected<void, Refusal> ArtcnnEngine::enqueue(cudaStream_t stream,
-                                                   const std::shared_ptr<SharedActivations>& arena,
-                                                   std::span<const Tensor> inputs,
+std::expected<void, Refusal> ArtcnnEngine::enqueue(cudaStream_t stream, std::span<const Tensor> inputs,
                                                    std::span<const Tensor> outputs) {
   if (inputs.size() != 1 || outputs.size() != 1)
     return refuse(RefusalCode::ShapeInvalid, "native ArtCNN: one input and one output expected");
@@ -236,14 +209,11 @@ std::expected<void, Refusal> ArtcnnEngine::enqueue(cudaStream_t stream,
       !(out.shape == output_))
     return refuse(RefusalCode::ShapeInvalid,
                   "native ArtCNN: tensors of a shape or type different from the engine");
-  if (!arena) return refuse(RefusalCode::GraphInvalid, "native ArtCNN: activation area missing");
-  const std::int64_t need = net_->workspace_bytes();
-  if (auto ok = arena->reserve(need); !ok) return ok;
   // NOLINTBEGIN(performance-no-int-to-ptr): a tensor carries its CUDA address as an integer
   const auto* source = reinterpret_cast<const void*>(in.handle + in.offset);
   auto* target = reinterpret_cast<void*>(out.handle + out.offset);
   // NOLINTEND(performance-no-int-to-ptr)
-  if (cudaError_t e = net_->launch(stream, source, target, arena->data()); e != cudaSuccess)
+  if (cudaError_t e = net_->launch(stream, source, target); e != cudaSuccess)
     return std::unexpected(cuda_refusal(e, "native ArtCNN"));
   return {};
 }
