@@ -928,10 +928,14 @@ path (SPAN b8f64 15.4 ms against 8.3 ms before the resident Winograd, in playbac
 
 ## Scheduling
 
-The whole chain runs on a single CUDA stream, except GMFSS alone, which keeps its four lanes (`gpu/lanes.h`:
-measurement, upscaling, then interpolation and, at the same rank, the pair, so that the next pair runs during the
-fusions of the current one); `--one-lane` brings it back to one stream for profiling. A card with less than 4.4 GiB
-free at opening has one lane, and GMFSS alone then says so on screen.
+The whole chain runs on a single CUDA stream. GMFSS had four of them (`gpu/lanes.h`: measurement, upscaling, then
+interpolation and, at the same rank, the pair, so that the next pair runs during the fusions of the current one), which
+took 3.6 % less time per instant on an RTX 4070 Ti with the former kernels. Those of today take a whole SM per block and
+fit the L2 cache, and two networks at once lose both. In the player, on an L4 (GMFSS ×2 and the small SPAN, to 4K HDR at
+165 Hz, medians of three rounds), four streams then one, in images per second in motion: at 1080 lines, 29.1 and 30.1 at
+900 MHz, 29.9 and 34.6 at 1,620 MHz; at 720 lines, 43.8 and 43.7, both in time. `--gmfss-lanes` (fallback) gives the
+four streams back, on a card with 4.4 GiB free at opening, to measure them on a GeForce: it is deleted on 2027-01-31,
+with `gpu/lanes.h`, unless they give more images there.
 
 Under Vulkan, the backend adopts libplacebo's device and takes the second queue of its graphics family,
 otherwise of its compute family (`placebo_open.cpp`). On NVIDIA, the second queue of the compute family costs

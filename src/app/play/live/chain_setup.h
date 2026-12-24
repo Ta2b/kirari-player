@@ -173,7 +173,7 @@ struct ChainEngines {
   int rife_planes = kernels::kRifeInputChannels;
   bool skip_held = false;               // --skip-held (UpscaleSetup::skip_held)
   bool span_tiles_check = false;        // --span-tiles-check (UpscaleSetup::span_reuse)
-  bool one_lane = false;                // --one-lane (UpscaleSetup::one_lane)
+  bool one_lane = false;                // without --gmfss-lanes (UpscaleSetup::one_lane)
   bool smooth_drawings = false;         // --smooth-drawings (UpscaleSetup::smooth_drawings)
   std::unique_ptr<gpu::Engine> engine;  // SPAN
   // Temporal stabilization before SPAN (chain_temporal.cpp), at the work size: the window and the encoder of

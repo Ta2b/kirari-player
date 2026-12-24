@@ -48,6 +48,10 @@ inline constexpr TrialOption kTrialOptions[]{
     // Measure: --snapshot at the same PTS with and without it, RIFE 4.25 at 1080p, Vulkan and CUDA; deleted at
     // the date unless the image variant shows a fault the motion variant cannot fix.
     {"--rife-image",             Trial::Fallback,  "2027-01-31", "docs/interpolation.md"},
+    // GMFSS: the parallel lanes, a former default.
+    // Measure: bench.sh --b="--debug --gmfss-lanes", GMFSS ×2 at 1080 lines on an RTX 4070 Ti, Windows and
+    // Linux; deleted at the date with gpu/lanes.h, unless they give more images there.
+    {"--gmfss-lanes",            Trial::Fallback,  "2027-01-31", "docs/engines.md"},
     // The ring, the held frames and shot by shot.
     {"--ring-rgb10a2",           Trial::Candidate, "2027-01-15", "docs/ARCHITECTURE.md"},
     {"--no-ring-rgb10a2",        Trial::Candidate, "2027-01-15", "docs/ARCHITECTURE.md"},
@@ -74,7 +78,6 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--hdr-metadata",           Trial::Tool,      "",           "docs/anime-hdr.md"},
     {"--present",                Trial::Tool,      "",           "docs/ARCHITECTURE.md"},
     {"--no-vrr",                 Trial::Tool,      "",           "docs/interpolation.md"},
-    {"--one-lane",               Trial::Tool,      "",           "docs/ARCHITECTURE.md"},
     {"--profile-dispatches",     Trial::Tool,      "",           "docs/engines.md"},
     {"--smooth-drawings",        Trial::Tool,      "",           "docs/interpolation.md"},
     {"--pause-at",               Trial::Tool,      "",           "docs/ARCHITECTURE.md"},

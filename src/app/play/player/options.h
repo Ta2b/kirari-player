@@ -147,9 +147,8 @@ struct PlayOptions {
   bool vk_coopmat_m8 = false;       // --vk-coopmat-m8: Intel Xe2's 8 × 16 × 16 tiles (kTrialVkCoopmatM8).
   bool vk_weights_columns = false;  // --vk-weights-columns: matrix weights in columns, RDNA 3 and 4.
   bool vk_autotune = false;         // --vk-autotune: Vulkan measures each layer (kTrialVkAutotune).
-  // --one-lane: a single compute queue (UpscaleSetup::one_lane) even for GMFSS alone, which otherwise takes
-  // four, to profile each engine's own cost.
-  bool one_lane = false;
+  // --gmfss-lanes: GMFSS alone on four compute queues (gpu/lanes.h) instead of one, the former default.
+  bool gmfss_lanes = false;
   // In playback, an instant identical to the displayed frame is neither computed nor written: the default
   // (docs/interpolation.md); --no-skip-held, as a fallback, writes it.
   bool skip_held = true;

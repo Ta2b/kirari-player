@@ -407,7 +407,7 @@ TEST_CASE("gpu stage: measurements, SPAN and RIFE each on its lane, SPAN before 
     CHECK(rig.backend.count("engine span") == 4);  // one pass per source frame
     CHECK(rig.backend.count("warp_blend") == 6);   // on RIFE's lane, taken up after SPAN
   }
-  SECTION("--one-lane: everything on the Upscale lane") {
+  SECTION("a single lane: everything on the Upscale one") {
     Rig rig;
     UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
     s.one_lane = true;

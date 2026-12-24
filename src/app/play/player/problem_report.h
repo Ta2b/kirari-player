@@ -48,8 +48,7 @@ void note_chosen_engine(std::string_view engine);
 void note_build_failure(std::string_view code, std::string_view detail);
 // At each opening of a chain: the facts of the one before (another video, a retry) would read as this one's.
 // "Kernel verdict" stays while CUDA is set aside (Player::cuda_set_aside): this chain plays under Vulkan
-// because of it, and no verdict runs there to say it again. "CUDA lanes" stays too: it belongs to the
-// backend, which outlives the chain.
+// because of it, and no verdict runs there to say it again.
 void forget_chain_facts(bool cuda_set_aside);
 std::vector<std::pair<std::string, std::string>> report_facts();
 void clear_report_facts();

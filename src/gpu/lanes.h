@@ -34,8 +34,8 @@ constexpr std::size_t lane_index(Lane lane) {
 // host waits for its read-backs to decide on the pair; at the lowest priority, it waited for SPAN to give
 // back the SMs (p95 of the host wait: 14 ms, the length of a SPAN). Then upscaling, then interpolation. The
 // GMFSS pair stays at the lowest rank. Queue priorities only act at block boundaries, and only with several
-// lanes (GMFSS alone): a single lane has nothing to order. Interpolation ahead of upscaling was measured and
-// set aside.
+// lanes (the player's --gmfss-lanes): a single lane has nothing to order. Interpolation ahead of upscaling
+// was measured and set aside.
 constexpr int lane_rank(Lane lane) {
   switch (lane) {
     case Lane::Measure:

@@ -261,7 +261,7 @@ void kept_encoding_survives_span(const std::string& file) {
   REQUIRE(loaded.backend != nullptr);
   REQUIRE(loaded.backend->capabilities().rife_fused);
   gpu::Backend& backend = *loaded.backend;
-  backend.use_lane(gpu::Lane::Upscale);  // everything on the Upscale lane: a single zone, like --one-lane
+  backend.use_lane(gpu::Lane::Upscale);  // everything on the Upscale lane: a single zone, as in the player
   constexpr int h = 384;
   constexpr int w = 640;
   const fs::path scratch = kirari::test::scratch_root() / "kirari-rife-fused-encode-test";

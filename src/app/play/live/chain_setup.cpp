@@ -332,18 +332,18 @@ void note_drba_fused(ChainEngines& c, const DrbaFusedUse& fused, bool tried) {
     log_channel("app")->warn("fused DistilDRBA unavailable ({}): whole DistilDRBA", fused.declined);
 }
 
-// GMFSS alone gains from the parallel lanes (−3.6 % per instant on a 4070 Ti, three series); --one-lane keeps
-// a single lane, for profiling. Then shot by shot (settle_shot_plan).
+// --gmfss-lanes: GMFSS alone on the parallel lanes. Then shot by shot (settle_shot_plan).
 void settle_chain(ChainEngines& c, const PlayOptions& o) {
-  if (c.gmfss_use == GmfssUse::Only && !o.one_lane) c.one_lane = false;
+  if (c.gmfss_use == GmfssUse::Only && o.gmfss_lanes) c.one_lane = false;
   settle_shot_plan(c);
 }
 
 }  // namespace
 
 void take_trials(ChainEngines& c, const PlayOptions& o) {
-  // A single lane except for GMFSS alone (settle_chain): on a 4070 Ti in native CUDA (SPAN ×2 to 4K, RIFE,
-  // TemporalFix), the parallel lanes make 149.7 frames per second in motion against 157.6 with one queue.
+  // A single lane: a kernel takes the whole card and its cache, and two of them at once slow each other down.
+  // Images per second in motion, one lane against four: 157.6 and 149.7 on a 4070 Ti (SPAN ×2 to 4K, RIFE,
+  // TemporalFix), 34.6 and 29.9 on an L4 (SPAN ×2 to 4K, GMFSS ×2).
   c.one_lane = true;
   c.skip_held = o.skip_held;
   c.span_tiles_check = o.span_tiles_check;

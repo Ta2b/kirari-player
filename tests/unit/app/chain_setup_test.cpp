@@ -8,7 +8,6 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/live/chain.h"
-#include "app/play/player/player_engines.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/ui/chain_notices.h"
 #include "app/play/ui/engine_screen.h"
@@ -547,22 +546,7 @@ TEST_CASE("ChainEngines::upscale: warp after SPAN above 1080 lines, overall moti
   CHECK(motion.upscale(s, nullptr, nullptr, 1920, 1080, {}).pan_lock);
 }
 
-// The other chains play on one lane whatever the card has: the notice would announce a loss they do not have.
-TEST_CASE("The single-lane notice is for a chain that plays several lanes", "[app][chain]") {
-  const auto open_on_a_full_card = [] {
-    backend_log()(gpu::BackendLogLevel::Info,
-                  "a single compute lane: 3000 MiB free on 8188 at opening, 4506 expected for four");
-  };
-  open_on_a_full_card();
-  CHECK_FALSE(take_single_lane_notice(true, 1));  // SPAN and RIFE
-  CHECK(take_single_lane_notice(false, 1));       // GMFSS alone
-  CHECK_FALSE(take_single_lane_notice(false, 1));
-  open_on_a_full_card();
-  CHECK_FALSE(take_single_lane_notice(false, 4));  // the card had room again at the next opening
-  CHECK(take_single_lane_notice(false, 1));
-}
-
-// A single path except GMFSS alone, whatever the options say; the tile check passes.
+// A single lane, GMFSS included; the tile check passes.
 TEST_CASE("Trial options: one lane by default, the tile control passed to the stage", "[app][chain]") {
   PlayOptions o;
   ChainEngines c;
