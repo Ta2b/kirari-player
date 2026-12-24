@@ -165,7 +165,8 @@ launch, then this one; 95 % interval of 2 points at most:
 The shares of the blocks measured on each card, and the last activation of an RTX 20 with 32 channels, came after this
 table. At 900 MHz the L4 takes 3.3, 1.9 and 1.5 % less with 16 channels, from the smallest image to the largest; with 32,
 0.6 % more at 720p, then 1.0 % less at both others. At 1080p the T4 takes 6.4 % less with 16 channels, 1.5 % less with 32
-(four to six ABBA rounds).
+(four to six ABBA rounds). Then an RTX 20 gained 15 to 18 % on its counts (below); as the middle of the image waits less
+since, the shares were measured again: with 32 channels 1.3, 3.4 and 3.8 % less, from the smallest image to the largest.
 
 The layers one by one waited for the card's memory, and gained nothing from the clock. The products alone would take 1.65
 and 0.52 ms on the L4 at 1080p and 900 MHz (deduced from their number): its tensor cores work three quarters of the time
@@ -387,8 +388,8 @@ its share of the image. Two kernels:
   and 13 % at 128, had 6 to 9 dB more: not kept.
 
 Most of the warps only multiply, four bring the image in and take the sums away. They wait for each other through counts
-in shared memory, one of each kind per buffer; a barrier would hold the tensor cores until the last warp comes. The
-tensors have a frame of zeros around the image: nothing is tested when they are read.
+in shared memory (`kernels/count.cuh`), one of each kind per buffer; a barrier would hold the tensor cores until the last
+warp comes. The tensors have a frame of zeros around the image: nothing is tested when they are read.
 
 L4 (58 SMs) and T4 (40 SMs, the generation of the RTX 20) at 900 MHz, driver 580.82.07, five ABBA rounds (three for GMFSS
 on the T4), former layers → these, 95 % interval of 0.1 points at most on the L4, 1 point on the T4 unless said:
@@ -408,6 +409,31 @@ The image must not depend on which warp comes first. Eight layers of each shape 
 at 2,040, 900 and 300 MHz on the L4, give the same bits. Compute Sanitizer's memcheck and synccheck find no error on
 either card; racecheck does not follow an order made by atomics, and passes on the L4 with a barrier added to each wait
 (`Count::wait()`) and before the writes that take the place of what the same warp has read.
+
+### Counts on an RTX 20
+
+The warps of most kernels wait for each other through these counts, to which each of the 32 lanes of a warp added one.
+Later cards add for a whole warp with one instruction, 2.1 cycles of the SM (counted on an L4). An RTX 20 adds for one
+lane after the other: 32 cycles, during which the loads of the other warps take twice as long (T4). A single lane takes
+2.1 there: it counts for its warp, once the others have come and a fence is passed. The kernels of the later cards are
+the same, bit for bit. T4 at 900 MHz, driver 580.82.07, three ABBA rounds:
+
+| Network | 1280 × 720 | 1920 × 1080 |
+|---|---|---|
+| ArtCNN, 32 channels | 3.04 → 2.50 ms (−18 %) | 6.59 → 5.51 ms (−16 %) |
+| ArtCNN, 16 channels | 1.12 → 0.96 ms (−15 %) | 2.47 → 2.11 ms (−15 %) |
+| RIFE 4.25, pair | 3.66 → 3.32 ms (−9 %) | 7.20 → 6.73 ms (−7 %) |
+| RIFE 4.25, instant | 3.32 → 2.96 ms (−11 %) | 6.37 → 5.85 ms (−8 %) |
+| RIFE 4.22 lite, pair | 3.57 → 3.28 ms (−8 %) | 7.60 → 7.11 ms (−6 %) |
+| RIFE 4.22 lite, instant | 3.18 → 2.88 ms (−9 %) | 6.75 → 6.25 ms (−7 %) |
+| DistilDRBA, trio | 1.58 → 1.46 ms (−8 %) | 2.50 → 2.26 ms (−10 %) |
+| DistilDRBA, trio that follows | 1.41 → 1.29 ms (−9 %) | 2.23 → 2.00 ms (−10 %) |
+| DistilDRBA, instant | 1.17 → 1.06 ms (−10 %) | 1.84 → 1.63 ms (−12 %) |
+| TemporalFix, a frame at full size | 5.20 → 4.95 ms (−5 %) | 11.15 → 10.75 ms (−4 %) |
+| TemporalFix, a frame at half size | 1.46 → 1.34 ms (−8 %) | 2.98 → 2.77 ms (−7 %) |
+
+GMFSS takes as long as before (pair: 98.8 and 258 ms). SPAN and the encoder do not count this way: their warps meet at
+barriers.
 
 ### Second convolutions and heads
 

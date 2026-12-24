@@ -16,6 +16,7 @@
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/resident.cuh"
+#include "gpu/nvidia/kernels/count.cuh"
 #include "gpu/nvidia/kernels/discard.cuh"
 #include "gpu/nvidia/nets/rife/frames.h"
 #include "gpu/nvidia/nets/rife/tables.h"
@@ -101,17 +102,14 @@ class Progress {
  public:
   __device__ __forceinline__ explicit Progress(std::uint32_t count) : count_(count) {}
   // One more, by every lane once its own copies or reads are behind it.
-  __device__ __forceinline__ void done() const {
-    asm volatile("{ .reg .u32 r; atom.release.cta.shared.add.u32 r, [%0], 1; }" ::"r"(count_) : "memory");
-  }
+  __device__ __forceinline__ void done() const { count_.done(); }
   // By the other warp: until `rows` are done.
   __device__ __forceinline__ void wait(int rows) {
-    while (seen_ < rows * 32)
-      asm volatile("ld.acquire.cta.shared.u32 %0, [%1];" : "=r"(seen_) : "r"(count_) : "memory");
+    while (seen_ < rows * 32) seen_ = count_.look();
   }
 
  private:
-  std::uint32_t count_;
+  Count count_;
   int seen_ = 0;
 };
 

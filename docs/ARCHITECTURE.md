@@ -40,9 +40,9 @@ models through it, and so does the CUDA backend, which uses neither the passes n
 between networks lives with its backend, and is searched there before writing another copy:
 
 - CUDA: `src/gpu/nvidia/kernels/` (`ptx.cuh`: `cp.async`, `ldmatrix`, `mma` and a quad sum over four lanes;
-  `turns.cuh`: a barrier that the warps pass without stopping; `conv/`: a layer at a time by tiles, `conv_native`
-  (`conv.cuh`), and networks whose weights stay in registers, run by bands (`net.h`), for new ones; `warp/`: bilinear
-  sampling, warp and blend);
+  `turns.cuh`: a barrier that the warps pass without stopping; `count.cuh`: what each warp is done with, for the others
+  to wait on; `conv/`: a layer at a time by tiles, `conv_native` (`conv.cuh`), and networks whose weights stay in
+  registers, run by bands (`net.h`), for new ones; `warp/`: bilinear sampling, warp and blend);
 - GLSL: `src/kernels/glsl/` (`common.glsl`, `half.glsl`, `tensor.glsl`, `planes.glsl`) and the constants generated
   from `src/kernels/spec` (`glsl.cpp`);
 - host: the weight readers of `src/onnx` (one layout conversion for all the native networks).

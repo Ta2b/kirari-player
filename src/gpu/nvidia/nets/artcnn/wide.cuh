@@ -175,7 +175,7 @@ struct WideWorker {
   __device__ __forceinline__ void give_second(int i, const Giver<S>& to, Two& near, int side) {
     const int e = i / 2;
     if (e == 2) {
-      b.fence();
+      Count::settle();
       b.count(b.done(layer) + half).add();
       b.count(b.given(layer + 1) + half).add();
     } else if (i % 2 == 0) {

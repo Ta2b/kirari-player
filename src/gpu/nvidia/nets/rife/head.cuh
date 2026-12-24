@@ -9,7 +9,7 @@
 // Twelve warps of a block only multiply: each keeps in registers the weights of a point of the rows, for one
 // parity of the rows of outputs. Four others put the sums together and write the texels. All of them bring
 // the pixels in, the multipliers between two steps. The warps wait for each other through counts in shared
-// memory (residual::Count).
+// memory (kernels/count.cuh).
 #pragma once
 
 #include <cstddef>
@@ -20,6 +20,7 @@
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/residual_parts.cuh"
+#include "gpu/nvidia/kernels/count.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/nets/rife/tables.h"
 
@@ -31,7 +32,6 @@ using resident::as_half2;
 using resident::as_word;
 using resident::sts64;
 using residual::as;
-using residual::Count;
 using residual::Eight;
 using residual::eight;
 using residual::Four;
