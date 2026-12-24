@@ -1,4 +1,4 @@
-// Sections: Textures; The image; The reduced sizes.
+// Sections: Textures; The reduced sizes.
 //
 // The frames of TemporalFix (frame.h). A reduced size is, in the graph, a blur over five pixels by five, 1 4
 // 6 4 1, with zeros outside the image, then a linear Resize: together, six pixels in a row and in a column,
@@ -28,175 +28,237 @@ std::byte* aligned(const void* buffer) {
   return reinterpret_cast<std::byte*>(at / kernels::kTfixTexelBase * kernels::kTfixTexelBase);
 }
 
-// --- The image ---
-
-constexpr int kThreads = 256;
-
-template <bool Half>
-__global__ void __launch_bounds__(kThreads) image(const ImageParams p) {
-  const int i = static_cast<int>(blockIdx.x * kThreads + threadIdx.x);
-  if (i >= p.height * p.width) return;
-  const int y = i / p.width, x = i - y * p.width;
-  const long plane = static_cast<long>(p.height) * p.width;
-  const auto* const rgb = static_cast<const __half*>(p.rgb);
-  const auto colour = [&](int c) {
-    if constexpr (!Half) return __half2float(rgb[c * plane + i]);
-    const int wide = 2 * p.width;
-    const __half* const at = rgb + c * 4 * plane + 2L * y * wide + 2 * x;
-    return .25F *
-           (__half2float(at[0]) + __half2float(at[1]) + __half2float(at[wide]) + __half2float(at[wide + 1]));
-  };
-  const float3 v = {colour(0), colour(1), colour(2)};
-  p.texels[static_cast<long>(y) * texel_row(p.width) + x] = ten_bits(v);
-  if constexpr (Half) {
-    auto* const to = static_cast<__half*>(p.planes) + i;
-    to[0] = __float2half_rn(v.x);
-    to[plane] = __float2half_rn(v.y);
-    to[2 * plane] = __float2half_rn(v.z);
-  }
-}
-
 // --- The reduced sizes ---
 
-constexpr int kTileWidth = 32, kTileHeight = 8;
 constexpr int kSizes = kernels::kTfixLevels;
+// A block makes thirty-two columns of a size and, of its rows, those that cover kCover rows of the image. It
+// starts with the sums along the rows of the image, for the half size, and of the encoding.
+constexpr int kWarps = 8, kThreads = 32 * kWarps, kCover = 32;
+constexpr int kPixelRows = kCover + kWarps, kPointRows = kCover / 2 + kWarps;
+__host__ __device__ constexpr int rows_in(int size) {
+  return kCover / 8 << size;
+}
 
 struct LevelsParams {
-  cudaTextureObject_t image = 0;
+  const std::uint32_t* texels = nullptr;
+  cudaTextureObject_t image = 0;  // the same
   const uint2* encoded = nullptr;
   Kept to;
   int height = 0, width = 0;
   // Of each size, NOLINTNEXTLINE(modernize-avoid-c-arrays): read in a kernel
   int heights[kSizes] = {}, widths[kSizes] = {}, across[kSizes] = {}, before[kSizes] = {};  // blocks
+  int mixed = 0;  // the first blocks, of which the odd ones are for the half size
 };
 
-// The six pixels in a row that a point of a reduced size weighs, from the pixel `first`: those of the blur
-// around the pixel before its centre, times 1 - t, and around the one after, times t.
+// The six pixels in a row that a row or a column of a reduced size weighs: those of the blur around the pixel
+// before its centre, times 1 - t, and around the one after, times t.
 struct Six {
-  int first;
-  float of[6];
+  int first;  // inside the image or not
+  float t;
 };
 __device__ __forceinline__ Six six(int point, int from, int to) {
   const float s = fminf(
       fmaxf((static_cast<float>(point) + .5F) * (static_cast<float>(from) / static_cast<float>(to)) - .5F,
             0.F),
       static_cast<float>(from - 1));
-  const float down = floorf(s), t = (s - down) / 16.F, u = 1.F / 16.F - t;
-  return {static_cast<int>(down) - 2,
-          {u, fmaf(4.F, u, t), fmaf(6.F, u, 4.F * t), fmaf(4.F, u, 6.F * t), fmaf(4.F, t, u), t}};
+  const float down = floorf(s);
+  return {static_cast<int>(down) - 2, s - down};
+}
+// The first of six pixels, and of five points of the encoding, that hold all of these inside.
+__device__ __forceinline__ int first_pixel(const Six& at, int from) {
+  return min(max(at.first, 0), from - 6);
+}
+__device__ __forceinline__ int first_point(const Six& at, int from) {
+  return min(max((at.first - 1) >> 1, 0), from / 2 - 5);
 }
 
-// The same by twos: where a fetch weighs two pixels as they must be, and how much it counts.
-struct Fetches {
-  float at[3], weight[3];
+// Their weights: in 4096ths, or by three fetches, each between two pixels; and those of the points, halves by
+// twos.
+struct alignas(16) Weights {
+  int pixel, point;
+  std::uint32_t points[5];
+  union {
+    struct {
+      std::uint32_t of[6], sum;
+    } pixels;
+    struct {
+      float at[3], of[3];
+    } fetches;
+  };
 };
-__device__ __forceinline__ Fetches by_twos(const Six& s) {
-  Fetches f;
+// A pixel is worth three quarters of the nearest point of the encoding, half its size, and a quarter of the
+// next one. Pixels outside the image are worth nothing; the encoding has its borders repeated.
+__device__ __forceinline__ Weights weights(int point, int from, int to, bool fetched) {
+  const Six at = six(point, from, to);
+  const float t = at.t / 16.F, u = 1.F / 16.F - t;
+  const float blur[6] = {u, fmaf(4.F, u, t), fmaf(6.F, u, 4.F * t), fmaf(4.F, u, 6.F * t), fmaf(4.F, t, u),
+                         t};
+  Weights w{.pixel = first_pixel(at, from), .point = first_point(at, from), .points = {}, .pixels = {}};
+  float pixels[6] = {}, points[5] = {};
 #pragma unroll
-  for (int k = 0; k < 3; ++k) {
-    f.weight[k] = s.of[2 * k] + s.of[2 * k + 1];
-    f.at[k] = static_cast<float>(s.first + 2 * k) + .5F + s.of[2 * k + 1] * ptx::inverse_fast(f.weight[k]);
-  }
-  return f;
-}
-
-// The same over the points of the encoding, half the size of the image: a pixel is worth three quarters of
-// the nearest one and a quarter of the next one. Pixels outside the image are worth nothing; the encoding
-// has its borders repeated.
-struct Five {
-  int first;
-  float of[5];
-};
-__device__ __forceinline__ Five of_encoding(const Six& s, int pixels) {
-  // From an odd pixel, 2 q + 1, which comes after the point q.
-  const int late = s.first & 1 ? 0 : 1, start = s.first - late;
-  float v[8];
-  v[7] = 0.F;
+  for (int j = 0; j < 6; ++j) {
+    const int pixel = at.first + j, near = pixel >> 1;
+    const int next = min(max(near + 2 * (pixel & 1) - 1, 0), from / 2 - 1);
+    const float v = pixel >= 0 && pixel < from ? blur[j] : 0.F;
 #pragma unroll
-  for (int j = 0; j < 7; ++j) {
-    const float here = j < 6 ? s.of[j < 6 ? j : 0] : 0.F, before = j > 0 ? s.of[j > 0 ? j - 1 : 0] : 0.F;
-    const int pixel = start + j;
-    v[j] = pixel >= 0 && pixel < pixels ? .25F * (late != 0 ? before : here) : 0.F;
-  }
-  return {(start - 1) / 2,
-          {fmaf(3.F, v[0], v[1]), fmaf(3.F, v[1] + v[2], v[0] + v[3]), fmaf(3.F, v[3] + v[4], v[2] + v[5]),
-           fmaf(3.F, v[5] + v[6], v[4] + v[7]), v[6]}};
-}
-
-struct Traits {
-  float2 a, b;
-};
-__device__ __forceinline__ Traits traits_at(const LevelsParams& p, const Six& down, const Six& across) {
-  const int height = p.height / 2, width = p.width / 2;
-  const Five rows = of_encoding(down, p.height), columns = of_encoding(across, p.width);
-  Traits sum{};
+    for (int k = 0; k < 6; ++k)
+      if (pixel == w.pixel + k) pixels[k] = v;
 #pragma unroll
-  for (int i = 0; i < 5; ++i) {
-    const long row = static_cast<long>(min(max(rows.first + i, 0), height - 1)) * width;
-    Traits of_row{};
-#pragma unroll
-    for (int j = 0; j < 5; ++j) {
-      const uint2 v = __ldg(p.encoded + (row + min(max(columns.first + j, 0), width - 1)) * (kEncoded / 4));
-      const float2 a = ptx::unpack_half2(v.x), b = ptx::unpack_half2(v.y);
-      const float w = columns.of[j];
-      of_row = {{fmaf(w, a.x, of_row.a.x), fmaf(w, a.y, of_row.a.y)},
-                {fmaf(w, b.x, of_row.b.x), fmaf(w, b.y, of_row.b.y)}};
+    for (int k = 0; k < 5; ++k) {
+      if (near == w.point + k) points[k] += .75F * v;
+      if (next == w.point + k) points[k] += .25F * v;
     }
-    const float w = rows.of[i];
-    sum = {{fmaf(w, of_row.a.x, sum.a.x), fmaf(w, of_row.a.y, sum.a.y)},
-           {fmaf(w, of_row.b.x, sum.b.x), fmaf(w, of_row.b.y, sum.b.y)}};
   }
-  return sum;
+#pragma unroll
+  for (int k = 0; k < 5; ++k) w.points[k] = ptx::half2_bits(points[k], points[k]);
+  if (fetched) {
+#pragma unroll
+    for (int k = 0; k < 3; ++k) {
+      w.fetches.of[k] = blur[2 * k] + blur[2 * k + 1];
+      w.fetches.at[k] =
+          static_cast<float>(at.first + 2 * k) + .5F + blur[2 * k + 1] * ptx::inverse_fast(w.fetches.of[k]);
+    }
+  } else {
+#pragma unroll
+    for (int k = 0; k < 6; ++k) {
+      w.pixels.of[k] = static_cast<std::uint32_t>(pixels[k] * 4096.F + .5F);
+      w.pixels.sum += w.pixels.of[k];
+    }
+  }
+  return w;
 }
-__device__ __forceinline__ float3 colours_at(const LevelsParams& p, const Six& down, const Six& across) {
-  const Fetches rows = by_twos(down), columns = by_twos(across);
+
+// Of a row of the image, in whole numbers: red and green on sixteen bits each, six of them after the point;
+// blue, with the alpha above it, and four bits after the point.
+__device__ __forceinline__ uint2 row_of_image(const uint2 (&v)[3], const Weights& columns) {
+  std::uint32_t r = 32U, g = 32U << 10U, b = 128U;  // to round
+#pragma unroll
+  for (int k = 0; k < 6; ++k) {
+    const std::uint32_t t = k % 2 == 0 ? v[k / 2].x : v[k / 2].y, w = columns.pixels.of[k];
+    r += (t & 0x3ffU) * w;
+    g += (t & 0xffc00U) * w;
+    b += (t >> 20U) * w;
+  }
+  return {(g & 0xffff0000U) | r >> 6U, b >> 8U};
+}
+// Of six such rows, a texel. The alpha, three in every pixel, goes from the blue.
+__device__ __forceinline__ std::uint32_t texel_of_rows(const uint2 (&v)[6], const Weights& rows,
+                                                       const Weights& columns) {
+  std::uint32_t r = 1U << 17U, g = 1U << 17U, b = (1U << 15U) - 12U * rows.pixels.sum * columns.pixels.sum;
+#pragma unroll
+  for (int k = 0; k < 6; ++k) {
+    r += (v[k].x & 0xffffU) * rows.pixels.of[k];
+    g += (v[k].x >> 16U) * rows.pixels.of[k];
+    b += v[k].y * rows.pixels.of[k];
+  }
+  return r >> 18U | (g >> 8U & 0xffc00U) | (b << 4U & 0x3ff00000U) | 3U << 30U;
+}
+// The four features of five points in a row of the encoding, then of five such rows.
+__device__ __forceinline__ uint2 of_encoding(const uint2 (&v)[5], const Weights& weights) {
+  __half2 a{}, b{};
+#pragma unroll
+  for (int k = 0; k < 5; ++k) {
+    const __half2 w = resident::as_half2(weights.points[k]);
+    a = k == 0 ? __hmul2(resident::as_half2(v[k].x), w) : __hfma2(resident::as_half2(v[k].x), w, a);
+    b = k == 0 ? __hmul2(resident::as_half2(v[k].y), w) : __hfma2(resident::as_half2(v[k].y), w, b);
+  }
+  return {resident::as_word(a), resident::as_word(b)};
+}
+__device__ __forceinline__ float3 fetched(cudaTextureObject_t image, const Weights& rows,
+                                          const Weights& columns) {
+  float4 v[9];
+#pragma unroll
+  for (int k = 0; k < 9; ++k) v[k] = tex2D<float4>(image, columns.fetches.at[k % 3], rows.fetches.at[k / 3]);
   float3 sum{};
 #pragma unroll
-  for (int i = 0; i < 3; ++i)
-#pragma unroll
-    for (int j = 0; j < 3; ++j) {
-      const float4 v = tex2D<float4>(p.image, columns.at[j], rows.at[i]);
-      const float w = rows.weight[i] * columns.weight[j];
-      sum = {fmaf(w, v.x, sum.x), fmaf(w, v.y, sum.y), fmaf(w, v.z, sum.z)};
-    }
+  for (int k = 0; k < 9; ++k) {
+    const float w = rows.fetches.of[k / 3] * columns.fetches.of[k % 3];
+    sum = {fmaf(w, v[k].x, sum.x), fmaf(w, v[k].y, sum.y), fmaf(w, v[k].z, sum.z)};
+  }
   return sum;
 }
 
-__global__ void __launch_bounds__(kTileWidth* kTileHeight) levels(const LevelsParams p) {
-  const int block = static_cast<int>(blockIdx.x);
-  const int size = block >= p.before[1] ? (block >= p.before[2] ? 2 : 1) : 0;
-  const int height = size == 0   ? p.heights[0]
-                     : size == 1 ? p.heights[1]
-                                 : p.heights[2],
-            width = size == 0   ? p.widths[0]
-                    : size == 1 ? p.widths[1]
-                                : p.widths[2],
-            blocks = size == 0   ? p.across[0]
-                     : size == 1 ? p.across[1]
-                                 : p.across[2],
-            before = size == 0   ? 0
-                     : size == 1 ? p.before[1]
-                                 : p.before[2];
-  const int down = (block - before) / blocks, across = block - before - down * blocks;
-  const int thread = static_cast<int>(threadIdx.x);
-  const int y = down * kTileHeight + thread / kTileWidth, x = across * kTileWidth + thread % kTileWidth;
-  if (y >= height || x >= width) return;
-  const Six rows = six(y, p.height, height), columns = six(x, p.width, width);
-  const float3 c = colours_at(p, rows, columns);
-  const Traits t = traits_at(p, rows, columns);
-  const std::uint32_t first = ptx::half2_bits(t.a.x, t.a.y), second = ptx::half2_bits(t.b.x, t.b.y);
-  if (size == 0) {
-    static_cast<uint4*>(p.to.coarse)[static_cast<long>(y) * width + x] =
-        make_uint4(ptx::half2_bits(c.x, c.y), ptx::half2_bits(c.z, 0.F), first, second);
-    return;
+__global__ void __launch_bounds__(kThreads) levels(const LevelsParams p) {
+  const int thread = static_cast<int>(threadIdx.x), warp = thread / 32, lane = thread % 32;
+  // The half size keeps the arithmetic units busy, the two others the texture units: they take turns.
+  const int turn = static_cast<int>(blockIdx.x);
+  const int block = turn < p.mixed ? turn / 2 + turn % 2 * p.before[2] : turn;
+  const int size = block >= p.before[2] ? 2 : block >= p.before[1] ? 1 : 0;
+  const bool half = size == 2;
+  const auto of = [size](const int (&v)[kSizes]) { return size == 0 ? v[0] : size == 1 ? v[1] : v[2]; };
+  const int height = of(p.heights), width = of(p.widths), blocks = of(p.across), before = of(p.before);
+  const int down = (block - before) / blocks, x = (block - before - down * blocks) * 32 + lane;
+  const int count = rows_in(size), top = down * count;
+
+  // The columns weigh the same for all the warps, the rows for all the columns.
+  __shared__ Weights axes[2][32];
+  __shared__ uint2 pixels[kPixelRows][32], points[kPointRows][32];
+  if (warp == 0) axes[0][lane] = weights(x, p.width, width, !half);
+  if (warp == 1) axes[1][lane] = weights(top + lane, p.height, height, !half);
+  __syncthreads();
+  const Weights columns = axes[0][lane];
+  const Six start = six(top, p.height, height);
+  const int pixel = first_pixel(start, p.height), point = first_point(start, p.height);
+  if (half) {
+    constexpr int kEach = kPixelRows / kWarps;
+    uint2 v[kEach][3];
+#pragma unroll
+    for (int i = 0; i < kEach; ++i) {
+      const long y = min(pixel + warp * kEach + i, p.height - 1);
+      const auto* const from =
+          reinterpret_cast<const uint2*>(p.texels + y * texel_row(p.width) + columns.pixel);
+#pragma unroll
+      for (int k = 0; k < 3; ++k) v[i][k] = __ldg(from + k);
+    }
+#pragma unroll
+    for (int i = 0; i < kEach; ++i) pixels[warp * kEach + i][lane] = row_of_image(v[i], columns);
   }
-  const long at = static_cast<long>(y) * texel_row(width) + x;
-  (size == 1 ? p.to.colours[0] : p.to.colours[1])[at] = ten_bits(c);
-  auto* const traits = (size == 1 ? p.to.traits[0] : p.to.traits[1]) + at;
-  traits[0] = first;
+  {
+    constexpr int kEach = kPointRows / kWarps;
+    uint2 v[kEach][5];
+#pragma unroll
+    for (int i = 0; i < kEach; ++i) {
+      const long y = min(point + warp * kEach + i, p.height / 2 - 1);
+#pragma unroll
+      for (int k = 0; k < 5; ++k) v[i][k] = __ldg(p.encoded + y * (p.width / 2) + columns.point + k);
+    }
+#pragma unroll
+    for (int i = 0; i < kEach; ++i) points[warp * kEach + i][lane] = of_encoding(v[i], columns);
+  }
+  __syncthreads();
+  if (x >= width) return;
+
+  const long row = texel_row(width);
   // The second image starts where a texture may.
   constexpr long kBase = kernels::kTfixTexelBase / sizeof(std::uint32_t);
-  traits[(static_cast<long>(height) * texel_row(width) + kBase - 1) / kBase * kBase] = second;
+  const long second = (height * row + kBase - 1) / kBase * kBase;
+  std::uint32_t* const colours = (size == 1 ? p.to.colours[0] : p.to.colours[1]) + x;
+  std::uint32_t* const traits = (size == 1 ? p.to.traits[0] : p.to.traits[1]) + x;
+#pragma unroll 1
+  for (int i = warp * count / kWarps, end = min((warp + 1) * count / kWarps, height - top); i < end; ++i) {
+    const Weights rows = axes[1][i];
+    const long y = top + i;
+    uint2 v[5];
+#pragma unroll
+    for (int k = 0; k < 5; ++k) v[k] = points[rows.point - point + k][lane];
+    const uint2 features = of_encoding(v, rows);
+    if (size == 0) {
+      const float3 c = fetched(p.image, rows, columns);
+      static_cast<uint4*>(p.to.coarse)[y * width + x] =
+          make_uint4(ptx::half2_bits(c.x, c.y), ptx::half2_bits(c.z, 0.F), features.x, features.y);
+      continue;
+    }
+    if (half) {
+      uint2 sums[6];
+#pragma unroll
+      for (int k = 0; k < 6; ++k) sums[k] = pixels[rows.pixel - pixel + k][lane];
+      colours[y * row] = texel_of_rows(sums, rows, columns);
+    } else {
+      colours[y * row] = ten_bits(fetched(p.image, rows, columns));
+    }
+    traits[y * row] = features.x;
+    traits[y * row + second] = features.y;
+  }
 }
 
 }  // namespace
@@ -258,18 +320,10 @@ cudaError_t Frames::find(const void* buffer, Frame& frame) {
   return cudaSuccess;
 }
 
-cudaError_t launch_image(const ImageParams& params, cudaStream_t stream) {
-  const auto blocks = static_cast<unsigned>((params.height * params.width + kThreads - 1) / kThreads);
-  if (params.planes != nullptr)
-    image<true><<<blocks, kThreads, 0, stream>>>(params);
-  else
-    image<false><<<blocks, kThreads, 0, stream>>>(params);
-  return cudaGetLastError();
-}
-
 cudaError_t launch_levels(cudaTextureObject_t image, const void* encoded, const Kept& to, int height,
                           int width, cudaStream_t stream) {
-  LevelsParams p{.image = image,
+  LevelsParams p{.texels = to.image,
+                 .image = image,
                  .encoded = static_cast<const uint2*>(encoded),
                  .to = to,
                  .height = height,
@@ -279,11 +333,13 @@ cudaError_t launch_levels(cudaTextureObject_t image, const void* encoded, const 
     const kernels::TfixDims size = kernels::tfix_level(i, height, width);
     p.heights[i] = size.height;
     p.widths[i] = size.width;
-    p.across[i] = (size.width + kTileWidth - 1) / kTileWidth;
+    p.across[i] = (size.width + 31) / 32;
     p.before[i] = blocks;
-    blocks += p.across[i] * ((size.height + kTileHeight - 1) / kTileHeight);
+    blocks += p.across[i] * ((size.height + rows_in(i) - 1) / rows_in(i));
   }
-  levels<<<static_cast<unsigned>(blocks), kTileWidth * kTileHeight, 0, stream>>>(p);
+  const int others = p.before[2];
+  p.mixed = blocks >= 2 * others ? 2 * others : 0;
+  levels<<<static_cast<unsigned>(blocks), kThreads, 0, stream>>>(p);
   return cudaGetLastError();
 }
 
