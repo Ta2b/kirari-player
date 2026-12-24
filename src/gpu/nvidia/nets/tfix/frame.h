@@ -54,20 +54,9 @@ class Frames {
   std::unordered_map<const void*, Frame> known_;
 };
 
-// The two ends of the encoder, around its convolutions. First, the image that the network sees: rgb, three
-// planes in FP16, or at half size the mean of its pixels by fours, which then goes to `planes` too, for the
-// convolutions.
-struct ImageParams {
-  const void* rgb = nullptr;
-  void* planes = nullptr;  // null at full size
-  int height = 0, width = 0;
-  std::uint32_t* texels = nullptr;
-};
-cudaError_t launch_image(const ImageParams& params, cudaStream_t stream);
-
-// Then the three reduced sizes, from these texels and from the output of the last convolution, half the size
-// of the image, kEncoded halves per point of which the first four count.
-inline constexpr int kEncoded = 8;
+// The three reduced sizes, from the texels of the image and from what the encoder gives
+// (nets/tfix/encoder.h), half its size, kEncoded halves per point.
+inline constexpr int kEncoded = 4;
 cudaError_t launch_levels(cudaTextureObject_t image, const void* encoded, const Kept& to, int height,
                           int width, cudaStream_t stream);
 

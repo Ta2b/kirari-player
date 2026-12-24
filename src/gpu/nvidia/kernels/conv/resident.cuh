@@ -71,6 +71,13 @@ __device__ __forceinline__ __half2 rectified(__half2 v, __half2 slope) {
   return __hmul2(v, as_half2((as_word(slope) & negative) | (0x3c003c00U & ~negative)));
 #endif
 }
+// v times a word or the other, by the sign of each half: a PReLU whose factors are the caller's.
+__device__ __forceinline__ std::uint32_t by_sign(std::uint32_t v, std::uint32_t positive,
+                                                 std::uint32_t negative) {
+  unsigned below;
+  asm("prmt.b32 %0, %1, %1, 0xbb99;" : "=r"(below) : "r"(v));  // the sign bits, spread
+  return as_word(__hmul2(as_half2(v), as_half2((negative & below) | (positive & ~below))));
+}
 __device__ __forceinline__ Four rectified(Four v, __half2 slope) {
   return {rectified(v.a, slope), rectified(v.b, slope)};
 }

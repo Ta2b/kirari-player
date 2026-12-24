@@ -1,8 +1,8 @@
 // The kernels that link the blocks of RIFE in the CUDA backend (docs/engines.md, "RIFE's assembly", "Second
 // convolutions and heads"), without a model, for the catalogue's two splits (4.25: 8, 8, 4, 2, 1; 4.22 lite:
-// 8, 4, 2, 1): the encoder, the assembly of each block with the tables it reads, the heads with the tables
-// they write, the end of the network. Random data, against the same steps in double
-// (kernels/ref/rife_fused.h, conv_reference.h).
+// 8, 4, 2, 1): the assembly of each block with the tables it reads, the heads with the tables they write, the
+// end of the network. Random data, against the same steps in double (kernels/ref/rife_fused.h,
+// conv_reference.h). The encoder: encoder_test.cpp.
 #include "kernels/ref/rife_fused.h"
 
 #include <algorithm>
@@ -27,7 +27,6 @@
 #include "gpu/nvidia/kernels/conv/layer.h"
 #include "gpu/nvidia/kernels/conv/residual.h"
 #include "gpu/nvidia/kernels/texel.h"
-#include "gpu/nvidia/nets/rife/encoder.h"
 #include "gpu/nvidia/nets/rife/frames.h"
 #include "gpu/nvidia/nets/rife/glue.h"
 #include "gpu/nvidia/nets/rife/head.h"
@@ -263,49 +262,7 @@ void check_end(const RifeFusedPlan& plan, int h, int w, std::uint32_t seed) {
   }
 }
 
-// --- Encoder ---
-
-void check_encoder(int h, int w, std::uint32_t seed) {
-  INFO(std::format("{}x{}", w, h));
-  Draw draw(seed);
-  const std::array<onnx::GmfssGridConv, 4> convs{
-      draw.conv(3, 16, 2, false, 1.F, kSlope), draw.conv(16, 16, 1, false, 1.F, kSlope),
-      draw.conv(16, 16, 1, false, 1.F, kSlope), draw.conv(16, 4, 2, true)};
-  std::vector<cuda::RifeNativeConv> layers;
-  std::ranges::transform(convs, std::back_inserter(layers), native);
-  // Around [0, 1], a little out of it: the colours stored are clamped, the encoding is not.
-  Values image = draw.values(h, w, 3, .55F);
-  for (double& v : image.v) v = as_half(v + .5);
-  Values encoding = image;
-  for (const onnx::GmfssGridConv& conv : convs) encoding = convolved(conv, encoding, nullptr);
-
-  cudaError_t error = cudaSuccess;
-  const auto encoder = rife::Encoder::create(layers, h, w, 1, nullptr, error);
-  const auto frames = rife::Frames::create(h, w, error);
-  REQUIRE(encoder != nullptr);
-  REQUIRE(frames != nullptr);
-  const Device from(image.v.size() * sizeof(std::uint16_t)),
-      workspace(static_cast<std::size_t>(encoder->workspace_bytes()));
-  upload_half(from.get(), by_planes(image));
-  const rife::Encoded& to = frames->at(1).texels;
-  REQUIRE(encoder->run(nullptr, from.get(), to, workspace.get()) == cudaSuccess);
-  CHECK(colours_apart(to.colours[0], by_planes(image), h, w) <= .5);
-  std::vector<double> got;
-  for (std::size_t k = 0; k < 2; ++k)
-    std::ranges::copy(read_pair(to.pairs[0] + k * cuda::Textures::stride(h, w), h, w),
-                      std::back_inserter(got));
-  check_node("rife.encoder", got, by_planes(encoding), 1e-6);
-}
-
 }  // namespace
-
-TEST_CASE("Fused RIFE: the CUDA encoder follows the double-precision reference",
-          "[backend_cuda][cuda][rife_fused][parity]") {
-  if (!has_cuda()) SKIP("no NVIDIA GPU");
-  check_encoder(64, 128, 1);
-  check_encoder(128, 192, 2);
-  check_encoder(96, 352, 3);  // not whole tiles
-}
 
 TEST_CASE("Fused RIFE: the CUDA assembly of each block follows the double-precision reference",
           "[backend_cuda][cuda][rife_fused][parity]") {

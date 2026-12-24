@@ -156,6 +156,36 @@ leaves on its worst image:
   Against the exact pair (ONNX Runtime, FP32), the worst column of a 1920 × 800 image has 24.9 dB under Vulkan and
   43.0 under CUDA, which the former floor refused.
 
+### The encoder
+
+RIFE, DistilDRBA and TemporalFix start with the same small network, once per image: a 3 × 3 of stride 2 from the three
+colours to sixteen channels, two 3 × 3 that keep them, then a layer of their own, a transposed 4 × 4 for the first two,
+a 3 × 3 for the third. The common engine made it in four launches, with three tensors in the card's memory between them.
+One launch now makes the four layers (`kernels/conv/encoder.cuh`), and nothing between two of them leaves the shared
+memory:
+
+- a block per SM, whose warps each hold all the weights in their registers. It goes down strips of 128 columns, one row
+  of every layer per step; between two layers there are only two to four rows;
+- a row of inputs is read once: a warp adds it at once to the three rows of outputs that take it;
+- a warp waits for its two neighbours only, whose columns it reads, at a barrier of its own;
+- the rows of the image come to the L2 two steps ahead. Without this, the products waited for the card's memory a sixth
+  of the time at 1080p (L4, 900 MHz).
+
+The same launch writes the image as texels, which the blocks sample (below). DistilDRBA's sixteen channels of encoding,
+and their mean by fours, do not leave room for the weights of its last layer in the registers: these stay in shared
+memory. TemporalFix needs the reduced sizes of the image and of its encoding: a second launch makes the three
+(`nets/tfix/frame.cu`), as six rows of pixels more do not fit in the first.
+
+L4, driver 580.82.07, 1920 × 1080, five ABBA rounds, common engine → this kernel, in ms (95 % interval of 0.8 points at
+most):
+
+| Clock | RIFE 4.25, pair | RIFE 4.22 lite, pair | DistilDRBA, trio | TemporalFix, a frame at full size | at half size |
+|---|---|---|---|---|---|
+| 900 MHz | 3.69 → 3.23 | 3.82 → 3.34 | 1.45 → 1.43 | 0.69 → 0.30 | 0.21 → 0.11 |
+| 1,620 MHz | 2.74 → 2.39 | 2.82 → 2.47 | 1.01 → 0.99 | | |
+
+DistilDRBA works on an image reduced by four or by eight: half of what its encoder takes is the reading of the full one.
+
 ### RIFE's assembly
 
 Each block of RIFE reads up to 28 channels at the size of the image: the two images and their encodings warped by the
@@ -414,6 +444,7 @@ f16 elsewhere.
 | TemporalFix (`nets/tfix`) | f16 | against the Vulkan reference, 1080p (L4): 53.6 to 58.2 dB at full size, 66.0 to 70.5 at half size | with dense layers in the place of the separable ones, f32 sums gave up to 8 dB more, for +17 % on the window at the rate of a GeForce (L4, docs/temporalfix.md) | the same |
 | GMFSS, FeatureNet, MetricNet and GridNet from the RTX 30 on (`nets/gmfss/resident.cu`) | f16, input transform and transformed weights in f16; f32 in GridNet's end | against ONNX Runtime in FP32, six pairs of real 720p pictures, four of which move (L4): created frame 73.0 to 76.7 dB, against 76.5 to 80.2 with f32 sums; at most half a level of 255 between the two | above | the same |
 | Residual layers of RIFE, DistilDRBA and GMFSS's IFNet from the RTX 20 on (`kernels/conv/residual.cuh`, `residual_direct.cuh`) | f16, input transform and transformed weights in f16, at 32 to 96 channels; one product in f16, then f32, at 128 and 192 | against ONNX Runtime in FP32, four scenes that move, made of real 1080p pictures (L4), created image: RIFE 4.25 69.5 to 79.6 dB, against 69.5 to 79.9 with f32 sums; 4.22 lite 74.5 to 79.7, against 74.6 to 80.0; DistilDRBA 77.4 to 81.1, against 77.5 to 81.5. The worst square of 64 pixels, on a pan of 41 pixels per image: 62.9, 63.3 and 64.2 dB, against 63.6, 63.2 and 69.4 | above; f32 sums at 32 to 96 channels, +17 % on a created image of RIFE 4.25 at 1080p, +14 % of 4.22 lite, +12 % of DistilDRBA (L4) | the same |
+| The encoder of RIFE, DistilDRBA and TemporalFix (`kernels/conv/encoder.cuh`) | f16; f32 in its first layer, whose products cancel each other the most: colours are all positive | against the Vulkan reference, the worst image of the verdict at eight sizes, 640 × 360 to 2560 × 1440 (L4): RIFE 4.25 51.8 dB, against 51.7 with f32 sums everywhere; 4.22 lite 55.7, against 57.5; DistilDRBA 63.5, against 65.1 | above; an f16 first layer too would take 7 % off the encoder at the f32 rate of a GeForce (deduced), and leave 49.8 dB in 4K on RIFE 4.25, for a floor of 50: not kept | the same |
 | RIFE's assembly of the blocks that read the image at full and half size (`nets/rife/glue.cuh`) | f16; f32 at the quarter and the eighth | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.5 to 80.7 dB, against 69.5 to 81.5 with f32 sums everywhere; 4.22 lite 74.6 to 80.5, against 74.7 to 81.1. The worst square of 64 pixels: 64.3 and 61.6 dB, against 66.0 and 66.9 | above; f32 sums here and in the residual layers, an instant at 1080p +22 % for 4.25, +18 % for 4.22 lite (L4), +50 and +37 % at the f32 rate of a GeForce | the same |
 | Second convolutions of 16 and 32 inputs (`kernels/conv/down.cuh`), heads of RIFE's last two blocks (`nets/rife/head.cuh`) | f16; f32 for the layers of the blocks before | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.4 to 80.5 dB, against 69.5 to 80.7 with f32 sums everywhere; 4.22 lite 74.5 to 80.3, against 74.5 to 78.6. The worst square of 64 pixels: 64.9 and 64.0 dB, against 60.5 and 64.0 | above; f32 sums there, +2 % on an instant of 4.25 at 1080p at the f32 rate of a GeForce. f16 before them too would take 3 % off it, and leave 49.7 dB on the hardest image of the verdict at twelve sizes, against 51.8: not kept | the same |
 | GMFlow's transformer from the RTX 30 on (`nets/gmflow/resident_transformer.cu`) | f16, the MLP's second layer over 64 hidden channels at most, then f32 | against ONNX Runtime in FP32, four pairs of real 720p pictures that move (L4): created frame 67.7 to 73.1 dB, against 70.0 to 73.3 with f32 sums | above; the former layers in f32 sums, +47 % on the pair at 1080p (L4) | the same |

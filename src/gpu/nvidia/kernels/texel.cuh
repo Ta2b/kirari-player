@@ -17,6 +17,31 @@ __device__ __forceinline__ std::uint32_t ten_bits(float3 v) {
   return bits(v.x) | bits(v.y) << 10U | bits(v.z) << 20U | 3U << 30U;
 }
 
+// The same of two pixels: a sum with 2^23 has the rounded value in its low bits, without the detour of a
+// conversion to an integer. Colours between zero and one.
+__device__ __forceinline__ uint2 ten_bits_within(float2 r, float2 g, float2 b) {
+  const auto bits = [](float r, float g, float b) {
+    const auto of = [](float c) { return __float_as_uint(fmaf(c, 1023.F, 8388608.F)); };
+    // The bits of 2^23 in the three places, taken away, and those of the alpha.
+    constexpr std::uint32_t kRest = (3U << 30U) - 0x4b000000U * (1U + (1U << 10U) + (1U << 20U));
+    return of(r) + (of(g) << 10U) + (of(b) << 20U) + kRest;
+  };
+  return {bits(r.x, g.x, b.x), bits(r.y, g.y, b.y)};
+}
+// Any colours, a word for the two pixels.
+__device__ __forceinline__ uint2 ten_bits_by_two(std::uint32_t r, std::uint32_t g, std::uint32_t b) {
+  const auto within = [](std::uint32_t two) {
+    std::uint32_t v;
+    asm("add.sat.f16x2 %0, %1, %2;" : "=r"(v) : "r"(two), "r"(0U));
+    return __half22float2(resident::as_half2(v));
+  };
+  return ten_bits_within(within(r), within(g), within(b));
+}
+__device__ __forceinline__ uint2 ten_bits_by_two(float2 r, float2 g, float2 b) {
+  const auto within = [](float2 v) { return float2{__saturatef(v.x), __saturatef(v.y)}; };
+  return ten_bits_within(within(r), within(g), within(b));
+}
+
 struct Texel {
 #if __CUDA_ARCH__ >= 1200
   float v[4];

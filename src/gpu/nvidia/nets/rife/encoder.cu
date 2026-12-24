@@ -1,13 +1,16 @@
-// The encoder (encoder.h), a launch per layer. The first and the last have their own kernels, which leave out
-// the products by zero of the common ones (kernels/conv/conv.cuh). The first has the image at hand: it
-// reduces it and stores its colours for the assembly. The last stores the encoding from the registers of its
-// sums. FP32 sums.
+// Sections: The reduced image; The last layer; Launches.
+//
+// The encoder (encoder.h). One launch makes the four layers (kernels/conv/encoder.cuh), in f16 sums, and
+// stores the colours of the image that it reads. DistilDRBA has one before, which reduces the image and
+// stores the colours of the three sizes.
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
+#include "gpu/nvidia/kernels/card.h"
+#include "gpu/nvidia/kernels/conv/encoder.cuh"
 #include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/kernels/texel.cuh"
 #include "gpu/nvidia/kernels/texel.h"
@@ -18,97 +21,56 @@ namespace {
 
 using namespace conv_native;
 
-constexpr int kChannels = 16;
+using encoder::kLayers;
 
-// --- First layer ---
+// --- The reduced image ---
 
-// The pixel (y, x) of an image of three planes reduced by step: the mean of the four around its centre. Its
-// rows have width pixels.
-__device__ __forceinline__ float3 pixel(const Params& p, int step, int width, int y, int x) {
-  const int first = step / 2 - (step > 1 ? 1 : 0);
-  const __half* const at = p.in + static_cast<long>(step * y + first) * width + step * x + first;
+struct Reduction {
+  const __half* in = nullptr;  // three planes, reduce times as high and as wide
+  int reduce = 1, height = 0, width = 0;
+  __half* planes = nullptr;
+  std::uint32_t *colours = nullptr, *by_two = nullptr, *by_four = nullptr;
+};
+
+// The pixel (y, x) of the image reduced by step: the mean of the four around its centre.
+__device__ __forceinline__ float3 pixel(const Reduction& p, int step, int y, int x) {
+  const int wide = p.reduce * p.width, first = step / 2 - 1;
+  const long plane = static_cast<long>(p.reduce * p.height) * wide;
+  const __half* const at = p.in + static_cast<long>(step * y + first) * wide + step * x + first;
   const auto colour = [&](int c) {
-    const __half* const from = at + c * p.in_plane;
-    if (step == 1) return __half2float(from[0]);
+    const __half* const from = at + c * plane;
     return ((__half2float(from[0]) + __half2float(from[1])) +
-            (__half2float(from[width]) + __half2float(from[width + 1]))) *
+            (__half2float(from[wide]) + __half2float(from[wide + 1]))) *
            .25F;
   };
   return {colour(0), colour(1), colour(2)};
 }
 
-// An RGB tap fits in the first half of K.
-__device__ __forceinline__ void mma_k8(Frag<Acc::kF32>& acc, std::uint32_t left, std::uint32_t right,
-                                       std::uint32_t weight) {
-  const std::uint32_t a[2] = {left, right};
-  acc.mma(a, weight);
+// A thread per pixel, of the three sizes one after the other.
+constexpr int kPixels = 256;
+__global__ void __launch_bounds__(kPixels) reduced_image(const Reduction p) {
+  int i = static_cast<int>(blockIdx.x * kPixels + threadIdx.x), step = p.reduce, height = p.height,
+      width = p.width;
+  std::uint32_t* to = p.colours;
+#pragma unroll
+  for (int size = 1; size < 3; ++size) {
+    if (i < height * width) break;
+    i -= height * width;
+    step *= 2, height /= 2, width /= 2;
+    to = size == 1 ? p.by_two : p.by_four;
+  }
+  if (i >= height * width) return;
+  const int y = i / width, x = i - y * width;
+  const float3 v = pixel(p, step, y, x);
+  to[y * texel_row(width) + x] = ten_bits(v);
+  if (step != p.reduce) return;
+  const int plane = height * width;
+  p.planes[i] = __float2half_rn(v.x);
+  p.planes[plane + i] = __float2half_rn(v.y);
+  p.planes[2 * plane + i] = __float2half_rn(v.z);
 }
 
-// A tile of 4 × 32 outputs. Of the image it reads, it stores the 8 × 64 pixels under its outputs, and, for an
-// image reduced first, those reduced by 2 and by 4 more, which come from other rows of it.
-using First = Geometry<3, 2, 1>;
-constexpr int kFirstShared = std::max(First::kIR * First::kIC * static_cast<int>(sizeof(uint2)),
-                                      First::kTH* kTW*(kChannels + 8) * static_cast<int>(sizeof(__half)));
-
-template <bool Reduced>
-__global__ void __launch_bounds__(kThreads, 2)
-    from_image(const Params p, const Encoded to, const int reduce) {
-  extern __shared__ __align__(16) unsigned char raw[];
-  const int thread = static_cast<int>(threadIdx.x), warp = thread / 32, lane = thread % 32;
-  const int t = lane & 3, g = lane / 4;
-  const int y0 = static_cast<int>(blockIdx.y) * First::kTH, x0 = static_cast<int>(blockIdx.x) * kTW;
-  const int step = Reduced ? reduce : 1, width = step * p.iw;
-  for (int i = thread; i < First::kIR * First::kIC; i += kThreads) {
-    const int row = i / First::kIC, col = i % First::kIC;
-    const int y = 2 * y0 - 1 + row, x = 2 * x0 - 1 + col;
-    uint2 v{};
-    if (y >= 0 && y < p.ih && x >= 0 && x < p.iw) {
-      const float3 rgb = pixel(p, step, width, y, x);
-      v = make_uint2(ptx::half2_bits(rgb.x, rgb.y), ptx::half2_bits(rgb.z, 0.F));
-      if (row >= 1 && row <= 2 * First::kTH && col >= 1 && col <= 2 * kTW)
-        to.colours[0][static_cast<long>(y) * texel_row(p.iw) + x] = ten_bits(rgb);
-    }
-    reinterpret_cast<uint2*>(raw)[i] = v;
-  }
-  if constexpr (Reduced) {
-    if (y0 + warp < p.oh && x0 + lane < p.ow)
-      to.colours[1][(y0 + warp) * texel_row(p.ow) + x0 + lane] =
-          ten_bits(pixel(p, 2 * step, width, y0 + warp, x0 + lane));
-    const int y = y0 / 2 + lane / 16, x = x0 / 2 + lane % 16;
-    if (warp == 0 && y < p.oh / 2 && x < p.ow / 2)
-      to.colours[2][y * texel_row(p.ow / 2) + x] = ten_bits(pixel(p, 4 * step, width, y, x));
-  }
-  __syncthreads();
-  Frag<Acc::kF32> acc[2][2];
-#pragma unroll
-  for (int f = 0; f < 2; ++f) {
-    acc[f][0].clear();
-    acc[f][1].clear();
-  }
-#pragma unroll
-  for (int tap = 0; tap < 9; ++tap) {
-    const uint4 w = __ldg(p.w + 32 * tap + lane);
-#pragma unroll
-    for (int f = 0; f < 2; ++f) {
-      std::uint32_t a[2]{};
-      if (t < 2) {
-        const auto* from = reinterpret_cast<const std::uint32_t*>(raw);
-        const int at = 2 * ((2 * warp + tap / 3) * First::kIC + 2 * (16 * f + g) + tap % 3) + t;
-        a[0] = from[at];
-        a[1] = from[at + 32];
-      }
-      mma_k8(acc[f][0], a[0], a[1], w.x);
-      mma_k8(acc[f][1], a[0], a[1], w.z);
-    }
-  }
-  __syncthreads();
-  auto* const out = reinterpret_cast<__half*>(raw);
-  stage<kChannels, 1, Acc::kF32>(acc, out, p.bias, warp, lane);
-  __syncthreads();
-  store<kChannels, 1, Out::kNhwc>(out, p, y0, x0, 0, 0);
-}
-
-// --- Last layer ---
+// --- The last layer ---
 
 // The transposed convolution as one of 3 × 3 at half the size, with four times as many outputs: 2C · py + C ·
 // px + c is the channel c of C of the pixel (py, px) of the four an input pixel becomes, its phase. The tap
@@ -141,189 +103,220 @@ RifeNativeConv by_fours(const RifeNativeConv& conv) {
   return out;
 }
 
-// A tile of 4 × 32 inputs, of four pixels each. The outputs by tiles of eight: with 4 channels, those of both
-// phases of a row; with 16, half of those of one phase.
-using Last = Geometry<3, 1, 1>;
-constexpr int kLastShared = smem_bytes(kChannels, kChannels, 3, 1, 1);
+struct NetParams : encoder::Params {
+  // The channels by twos, an image for each pair, `stride` texels after the one before; then those reduced.
+  std::uint32_t *pairs = nullptr, *halves = nullptr;
+  int stride = 0, half_stride = 0;
+  const uint4* last = nullptr;  // the weights of this layer, if they are not with the others
+};
 
+// A product has the outputs of four channels at both rows of a column of phases. The row above takes the
+// inputs y - 1 and y, the one below y and y + 1: a lane has one of them, so that two rows of inputs make all
+// its outputs.
 template <int Channels>
-struct Phases {
+struct Net : encoder::Whole {
   static_assert(Channels == 4 || Channels == 16);
-  static constexpr int kTiles = 4 * Channels / 8;
-  __host__ __device__ static constexpr bool serves(int tile, int tap) {
-    const int phase = 8 * tile / Channels, dy = tap / 3 - phase / 2, dx = tap % 3 - phase % 2;
-    return (dy == 0 || dy == 1) && (Channels == 4 || dx == 0 || dx == 1);
+  using Params = NetParams;
+  static constexpr int kFours = Channels / 4;
+  // By a row of inputs, a column of phases and four channels: the four words of two taps next to each other.
+  // Then those of the biases. The weights of sixteen channels do not fit in the registers, they stay in
+  // shared memory.
+  static constexpr int kTaps = 4 * kFours, kQuads = kTaps + 1;
+  static constexpr bool kKept = Channels == 4;
+  static constexpr int kWords = kKept ? 4 * kQuads : 0;
+  // Then what the lanes of the row above leave to those of the row below, for the mean of the four phases.
+  static constexpr int kQuadsAt = encoder::kShared, kMeansAt = kQuadsAt + kQuads * 32 * 16;
+  static constexpr int kShared = kKept ? encoder::kShared : kMeansAt + encoder::kWarps * 16 * 32;
+  using Sums = Frag<Acc::kF16>[2][kFours];  // the outputs that lack a row of inputs
+
+  template <class W>
+  __device__ __forceinline__ static void image(const W& w, const encoder::Two& v, int i,
+                                               const typename W::Spot& at) {
+    if constexpr (kKept) encoder::Whole::image(w, v, i, at);
+  }
+  template <class W>
+  __device__ __forceinline__ static void start(const W& w) {
+    if constexpr (!kKept) {
+#pragma unroll
+      for (int i = w.warp * 32 + w.lane; i < kQuads * 32; i += encoder::kThreads)
+        ptx::sts128(w.base + static_cast<std::uint32_t>(kQuadsAt + i * 16), __ldg(w.p.last + i));
+      __syncthreads();  // a warp reads those of all the others
+    }
+  }
+  __device__ __forceinline__ static void clear(Sums& sum) {
+#pragma unroll
+    for (int k = 0; k < 2 * kFours; ++k) sum[k / kFours][k % kFours].clear();
+  }
+  template <class W>
+  __device__ __forceinline__ static uint4 quad(const W& w, const encoder::Held<kWords>& b, int at) {
+    if constexpr (kKept) {
+      const int from = encoder::kLastAt + 4 * at;
+      return {b[from], b[from + 1], b[from + 2], b[from + 3]};
+    } else {
+      return ptx::lds128(w.base + static_cast<std::uint32_t>(kQuadsAt + (at * 32 + w.lane) * 16));
+    }
+  }
+  template <class W>
+  __device__ __forceinline__ static void add(const W& w, Sums& sum, const encoder::Columns& a,
+                                             const encoder::Held<kWords>& b, int row) {
+#pragma unroll
+    for (int k = 0; k < 2 * kFours; ++k) {
+      const int px = k / kFours;
+      const uint4 v = quad(w, b, 2 * kFours * row + k);
+      sum[px][k % kFours].mma(a[px], v.x, v.y);
+      sum[px][k % kFours].mma(a[px + 1], v.z, v.w);
+    }
+  }
+  // a: the unit i of the features; spot(i): where it is.
+  template <class W, class Spots>
+  __device__ __forceinline__ static void last(const W& w, Sums& sum, const encoder::Columns& a,
+                                              const encoder::Held<kWords>& b, int i, const Spots& spot) {
+    add(w, sum, a, b, 1);
+    const int t = w.lane & 3, below = t >> 1, unit = i - below;
+    const auto at = spot(unit);
+    const int x = w.warp * encoder::kTile + (w.lane >> 2), column = w.column(at.strip, x);
+    const bool given[2] = {w.gives(unit, at, x), w.gives(unit, at, x + 8)};
+    const uint4 biases = quad(w, b, kTaps);
+    const std::uint32_t bias[4] = {biases.x, biases.y, biases.z, biases.w};
+    std::uint32_t both[2][kFours];  // the sums of two phases
+    std::uint32_t* to =
+        w.p.pairs + ((t & 1) * w.p.stride + (2 * at.y + below) * texel_row(2 * w.p.width) + 2 * column);
+#pragma unroll
+    for (int four = 0; four < kFours; ++four) {
+#pragma unroll
+      for (int h = 0; h < 2; ++h) {
+        const std::uint32_t left = W::biased(sum[0][four], bias[four], h),
+                            right = W::biased(sum[1][four], bias[four], h);
+        w.give(given[h], to + 16 * h, left, right);
+        both[h][four] = resident::as_word(__hadd2(resident::as_half2(left), resident::as_half2(right)));
+      }
+      to += 2 * w.p.stride;
+    }
+    if constexpr (!kKept) {
+      const std::uint32_t place =
+          w.base + static_cast<std::uint32_t>(kMeansAt + ((w.warp * 2 + (t & 1)) * 8 + (w.lane >> 2)) * 32);
+      std::uint32_t* half = w.p.halves + ((t & 1) * w.p.half_stride + at.y * texel_row(w.p.width) + column);
+      uint4 above[2];
+#pragma unroll
+      for (int h = 0; h < 2; ++h) {
+        above[h] = ptx::lds128(place + 16 * h);
+        if (below == 0) ptx::sts128(place + 16 * h, {both[h][0], both[h][1], both[h][2], both[h][3]});
+      }
+#pragma unroll
+      for (int four = 0; four < kFours; ++four) {
+#pragma unroll
+        for (int h = 0; h < 2; ++h) {
+          const std::uint32_t first[4] = {above[h].x, above[h].y, above[h].z, above[h].w};
+          const __half2 all = __hadd2(resident::as_half2(first[four]), resident::as_half2(both[h][four]));
+          w.give(given[h] && below != 0, half + 8 * h,
+                 resident::as_word(__hmul2(all, __float2half2_rn(.25F))));
+        }
+        half += 2 * w.p.half_stride;
+      }
+    }
+    clear(sum);
+    add(w, sum, a, b, 0);
+  }
+
+  // The word k of the four `at` of a lane.
+  static std::uint32_t word(const Dense& dense, int at, int k, int lane) {
+    const int n = lane / 4, below = n / 4, row = at / (2 * kFours), px = at / kFours % 2;
+    if (at == kTaps) {
+      const auto bias = [&](int c) -> std::uint32_t {
+        return __half_as_ushort(__float2half_rn(dense.bias[static_cast<std::size_t>(4 * k + c)]));
+      };
+      return k < kFours ? bias(lane % 2 * 2) | bias(lane % 2 * 2 + 1) << 16U : 0U;
+    }
+    const int output = Channels * (2 * below + px) + 4 * (at % kFours) + n % 4,
+              tap = 3 * (below + row) + px + k / 2, input = 2 * (lane % 4) + 8 * (k % 2);
+    return dense.bits(output, tap, input) | std::uint32_t{dense.bits(output, tap, input + 1)} << 16U;
   }
 };
 
-// Two channels of a pixel.
-__device__ __forceinline__ std::uint32_t texel_of(float2 v, float2 bias) {
-  return ptx::half2_bits(v.x + bias.x, v.y + bias.y);
-}
-
-// stride: from a pair of channels to the next one in to.pairs, at the size of the encoding, then reduced.
 template <int Channels>
-__global__ void __launch_bounds__(kThreads, 2)
-    to_texels(const Params p, const Encoded to, const std::size_t stride, const std::size_t half_stride) {
-  using F = Phases<Channels>;
-  constexpr int kLd = kChannels + 8;
+__global__ void __launch_bounds__(encoder::kThreads, 1) net_encoder(const NetParams p) {
   extern __shared__ __align__(16) unsigned char raw[];
-  auto* const s = reinterpret_cast<__half*>(raw);
-  const int warp = static_cast<int>(threadIdx.x) / 32, lane = static_cast<int>(threadIdx.x) % 32;
-  const int y0 = static_cast<int>(blockIdx.y) * Last::kTH, x0 = static_cast<int>(blockIdx.x) * kTW;
-  load_nhwc<kChannels, 1, Last::kIR, Last::kIC>(s, p, 0, y0 - 1, x0 - 1);
-  cp_async_wait_all();
-  __syncthreads();
-  Frag<Acc::kF32> acc[2][F::kTiles];
-#pragma unroll
-  for (int f = 0; f < 2; ++f)
-#pragma unroll
-    for (int tile = 0; tile < F::kTiles; ++tile) acc[f][tile].clear();
-#pragma unroll
-  for (int tap = 0; tap < 9; ++tap) {
-    uint4 w[F::kTiles / 2];
-#pragma unroll
-    for (int two = 0; two < F::kTiles / 2; ++two)
-      if (F::serves(2 * two, tap) || F::serves(2 * two + 1, tap))
-        w[two] = __ldg(p.w + 32 * (9 * two + tap) + lane);
-#pragma unroll
-    for (int f = 0; f < 2; ++f) {
-      const int at = ((warp + tap / 3) * Last::kIC + 16 * f + tap % 3 + (lane & 15)) * kLd + (lane >> 4) * 8;
-      std::uint32_t a[4];
-      ldmatrix4(a, smem_u32(s) + static_cast<std::uint32_t>(2 * at));
-#pragma unroll
-      for (int two = 0; two < F::kTiles / 2; ++two) {
-        if (F::serves(2 * two, tap)) acc[f][2 * two].mma(a, w[two].x, w[two].y);
-        if (F::serves(2 * two + 1, tap)) acc[f][2 * two + 1].mma(a, w[two].z, w[two].w);
-      }
-    }
-  }
-  // A lane has two channels of a pixel out of eight, at each phase: with 4 channels, those of one phase of a
-  // row or of the other.
-  const int y = y0 + warp, t = lane & 3;
-  if (y >= p.oh) return;
-  const float2* const bias = reinterpret_cast<const float2*>(p.bias);
-#pragma unroll
-  for (int f = 0; f < 2; ++f)
-#pragma unroll
-    for (int h = 0; h < 2; ++h) {
-      const int x = x0 + 16 * f + 8 * h + lane / 4;
-      if (x >= p.ow) continue;
-      const long row = texel_row(2 * p.ow);
-      if constexpr (Channels == 4) {
-#pragma unroll
-        for (int py = 0; py < 2; ++py)
-          to.pairs[0][(t & 1) * stride + (2 * y + py) * row + 2 * x + t / 2] =
-              texel_of(acc[f][py].pair(h), __ldg(bias + (t & 1)));
-      } else {
-#pragma unroll
-        for (int half = 0; half < 2; ++half) {
-          const int pair = 4 * half + t;
-          const float2 b = __ldg(bias + pair);
-          float2 sum{};
-#pragma unroll
-          for (int py = 0; py < 2; ++py) {
-            const float2 left = acc[f][4 * py + half].pair(h), right = acc[f][4 * py + 2 + half].pair(h);
-            sum = {sum.x + left.x + right.x, sum.y + left.y + right.y};
-            *reinterpret_cast<uint2*>(to.pairs[0] + (pair * stride + (2 * y + py) * row + 2 * x)) =
-                make_uint2(texel_of(left, b), texel_of(right, b));
-          }
-          to.pairs[1][pair * half_stride + static_cast<long>(y) * texel_row(p.ow) + x] =
-              texel_of({.25F * sum.x, .25F * sum.y}, b);
-        }
-      }
-    }
+  encoder::Worker<Net<Channels>>(p, raw).run();
 }
 
 // --- Launches ---
 
-dim3 tiles_of(int rows, int height, int width) {
-  return {static_cast<unsigned>((width + kTW - 1) / kTW), static_cast<unsigned>((height + rows - 1) / rows)};
-}
-
-struct Layer {
-  DeviceBuffer weights, bias, slope;
-};
-
-// Channels: of the encoding.
+// Channels: of the encoding, 4 for RIFE and 16 for DistilDRBA.
 template <int Channels>
 class Loaded final : public Encoder {
  public:
   Loaded(int height, int width, int reduce) : height_(height), width_(width), reduce_(reduce) {}
 
   static bool takes(std::span<const RifeNativeConv> layers) {
-    if (layers.size() != 4) return false;
-    for (std::size_t i = 0; i < 4; ++i) {
-      const RifeNativeConv& l = layers[i];
-      const bool first = i == 0, last = i == 3;
-      if (l.cin != (first ? 3 : kChannels) || l.cout != (last ? Channels : kChannels) ||
-          l.transposed != last || l.stride != (first || last ? 2 : 1) || l.slope.empty() != last ||
-          !l.scale.empty())
-        return false;
-    }
-    return true;
+    return encoder::takes(layers) && layers[3].cout == Channels && layers[3].stride == 2 &&
+           layers[3].transposed;
   }
 
   cudaError_t load(std::span<const RifeNativeConv> convs, cudaStream_t stream) {
-    for (std::size_t i = 0; i < layers_.size(); ++i) {
-      const RifeNativeConv conv = i == 3 ? by_fours(convs[i]) : convs[i];
-      Layer& layer = layers_[i];
-      const Dense dense = dense_weights(conv, Kind::kSame, kChannels);
-      const std::vector<std::uint32_t> weights = packed_weights(dense, kChannels);
-      cudaError_t error =
-          layer.weights.upload(weights.data(), weights.size() * sizeof(std::uint32_t), stream);
-      if (error == cudaSuccess)
-        error = layer.bias.upload(dense.bias.data(), dense.bias.size() * sizeof(float), stream);
-      if (error == cudaSuccess && !conv.slope.empty())
-        error = layer.slope.upload(conv.slope.data(), conv.slope.size() * sizeof(float), stream);
-      if (error != cudaSuccess) return error;
-    }
-    return cudaSuccess;
+    using Of = Net<Channels>;
+    std::array<Dense, kLayers> dense;
+    for (std::size_t i = 0; i < kLayers; ++i)
+      dense[i] =
+          dense_weights(i + 1 == kLayers ? by_fours(convs[i]) : convs[i], Kind::kSame, encoder::kChannels);
+    const Dense& last = dense.back();
+    std::vector<std::uint32_t> packed =
+        encoder::pack<Of>(dense, [&](int at, int lane) { return Of::word(last, at / 4, at % 4, lane); });
+    const std::size_t common = packed.size();
+    if (!Of::kKept)
+      for (int i = 0; i < Of::kQuads * 32 * 4; ++i)
+        packed.push_back(Of::word(last, i / 4 / 32, i % 4, i / 4 % 32));
+    if (const cudaError_t error =
+            weights_.upload(packed.data(), packed.size() * sizeof(std::uint32_t), stream);
+        error != cudaSuccess)
+      return error;
+    Card card;
+    if (const cudaError_t error = read_card(card); error != cudaSuccess) return error;
+    encoder::cut(params_, height_ / 2, width_ / 2);
+    params_.in_row = width_ * static_cast<int>(sizeof(__half));
+    params_.in_plane = static_cast<long>(height_) * params_.in_row;
+    params_.w = weights_.as<const uint4>();
+    params_.last = params_.w + common / 4;
+    params_.slope = convs[0].slope.front();
+    params_.stride = static_cast<int>(Textures::stride(height_, width_));
+    params_.half_stride = static_cast<int>(Textures::stride(height_ / 2, width_ / 2));
+    blocks_ = std::min(card.sms, params_.units);
+    return allow_shared(net_encoder<Channels>, Of::kShared);
   }
 
-  // Two tensors that take turns between the layers.
-  std::int64_t workspace_bytes() const override { return 2 * tensor_bytes(); }
+  // The planes of the reduced image.
+  std::int64_t workspace_bytes() const override {
+    return reduce_ == 1 ? 0 : std::int64_t{3} * height_ * width_ * static_cast<int>(sizeof(__half));
+  }
 
   cudaError_t run(cudaStream_t stream, const void* image, const Encoded& to, void* workspace) const override {
-    auto* const ws = static_cast<std::byte*>(workspace);
-    __half* const turn[2] = {reinterpret_cast<__half*>(ws), reinterpret_cast<__half*>(ws + tensor_bytes())};
-    const int h = height_ / 2, w = width_ / 2;
-    Params p = params(0, static_cast<const __half*>(image), turn[0]);
-    p.ih = height_;
-    p.iw = width_;
-    p.in_plane = static_cast<long>(reduce_) * height_ * reduce_ * width_;
-    constexpr bool kReduced = Channels == 16;
-    from_image<kReduced><<<tiles_of(First::kTH, h, w), kThreads, kFirstShared, stream>>>(p, to, reduce_);
-    constexpr int kRows = 2;  // per warp, of the common kernel
-    const Launch middle = pick_for(Kind::kSame, kChannels, kChannels, kRows);
-    for (int i = 1; i < 3; ++i)
-      middle(tiles_of(kWarps * kRows, h, w), smem_bytes(kChannels, kChannels, 3, 1, kRows), stream,
-             params(i, turn[i - 1], turn[i % 2]));
-    to_texels<Channels><<<tiles_of(Last::kTH, h, w), kThreads, kLastShared, stream>>>(
-        params(3, turn[0], nullptr), to, Textures::stride(height_, width_), Textures::stride(h, w));
+    NetParams p = params_;
+    p.in = static_cast<const char*>(image);
+    p.colours = to.colours[0];
+    p.pairs = to.pairs[0];
+    p.halves = to.pairs[1];
+    if (reduce_ != 1) {
+      const Reduction reduction{.in = static_cast<const __half*>(image),
+                                .reduce = reduce_,
+                                .height = height_,
+                                .width = width_,
+                                .planes = static_cast<__half*>(workspace),
+                                .colours = to.colours[0],
+                                .by_two = to.colours[1],
+                                .by_four = to.colours[2]};
+      const int pixels = height_ * width_ + height_ * width_ / 4 + height_ * width_ / 16;
+      reduced_image<<<static_cast<unsigned>((pixels + kPixels - 1) / kPixels), kPixels, 0, stream>>>(
+          reduction);
+      p.in = static_cast<const char*>(workspace);
+    }
+    net_encoder<Channels>
+        <<<static_cast<unsigned>(blocks_), encoder::kThreads, Net<Channels>::kShared, stream>>>(p);
     return cudaGetLastError();
   }
 
  private:
-  std::int64_t tensor_bytes() const {
-    return align256(std::int64_t{height_ / 2} * (width_ / 2) * kChannels * static_cast<int>(sizeof(__half)));
-  }
-  Params params(int i, const __half* from, __half* to) const {
-    const Layer& layer = layers_[static_cast<std::size_t>(i)];
-    Params p;
-    p.in = from;
-    p.out = to;
-    p.ih = p.oh = height_ / 2;
-    p.iw = p.ow = width_ / 2;
-    p.in_ld = p.out_ld = p.out_ch = p.cin = kChannels;
-    p.w = layer.weights.as<const uint4>();
-    p.bias = layer.bias.as<const float>();
-    p.slope = layer.slope.as<const float>();
-    return p;
-  }
-
-  int height_, width_, reduce_;
-  std::array<Layer, 4> layers_;
+  int height_, width_, reduce_, blocks_ = 1;
+  NetParams params_;
+  DeviceBuffer weights_;
 };
 
 template <int Channels>
