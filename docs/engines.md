@@ -176,15 +176,19 @@ and their mean by fours, do not leave room for the weights of its last layer in 
 memory. TemporalFix needs the reduced sizes of the image and of its encoding: a second launch makes the three
 (`nets/tfix/frame.cu`), as six rows of pixels more do not fit in the first.
 
-L4, driver 580.82.07, 1920 × 1080, five ABBA rounds, common engine → this kernel, in ms (95 % interval of 0.8 points at
-most):
+Common engine → this kernel, in ms: 900 MHz, driver 580.82.07, ABBA rounds, 95 % interval of 0.3 points at most on the
+L4 at 1080p, of 2 elsewhere (3.3 for the smallest figure of the T4):
 
-| Clock | RIFE 4.25, pair | RIFE 4.22 lite, pair | DistilDRBA, trio | TemporalFix, a frame at full size | at half size |
+| Card, size | RIFE 4.25, pair | RIFE 4.22 lite, pair | DistilDRBA, trio | TemporalFix, a frame at full size | at half size |
 |---|---|---|---|---|---|
-| 900 MHz | 3.69 → 3.23 | 3.82 → 3.34 | 1.45 → 1.43 | 0.69 → 0.30 | 0.21 → 0.11 |
-| 1,620 MHz | 2.74 → 2.39 | 2.82 → 2.47 | 1.01 → 0.99 | | |
+| L4, 1280 × 720 | 1.92 → 1.73 | 1.86 → 1.67 | 0.87 → 0.89 | | |
+| L4, 1920 × 1080 | 3.69 → 3.23 | 3.82 → 3.34 | 1.46 → 1.43 | 0.69 → 0.30 | 0.21 → 0.11 |
+| L4, 2560 × 1440 | 7.24 → 5.90 | 7.39 → 6.09 | 2.26 → 2.24 | | |
+| T4, 1920 × 1080 | 8.00 → 6.71 | 8.70 → 7.47 | 2.53 → 2.49 | 1.55 → 0.65 | 0.47 → 0.19 |
 
-DistilDRBA works on an image reduced by four or by eight: half of what its encoder takes is the reading of the full one.
+DistilDRBA works on an image reduced by four or by eight: half of what its encoder takes is the reading of the full one,
+and a block has few rows to give after the first ones, which only fill its shared memory. At 720p this costs more than
+the rest saves: 1.6 % of a trio, 0.3 % of one that follows another, which has a single image to encode.
 
 ### RIFE's assembly
 
