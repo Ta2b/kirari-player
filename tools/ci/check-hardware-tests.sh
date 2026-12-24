@@ -50,7 +50,7 @@ while read -r executable floor; do
     echo "parity cases of $executable: $cases (floor $floor)"
   fi
 done <<'FLOORS'
-backend_cuda/kirari_backend_cuda_tests 47
+backend_cuda/kirari_backend_cuda_tests 55
 backend_span_fp16_kernels/kirari_span_native_kernel_tests 9
 FLOORS
 exit "$status"

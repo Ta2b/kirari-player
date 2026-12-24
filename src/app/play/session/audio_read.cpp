@@ -75,7 +75,7 @@ std::expected<OpenedAudio, Refusal> open_audio(const std::filesystem::path& file
     return candidate.kind == media::TrackKind::Audio && audio_codec_info(candidate);
   });
   if (track == tracks.end()) return refuse(RefusalCode::TrackUnavailable, "no decodable audio track");
-  const media::TrackInfo audio_track = *track;
+  const media::TrackInfo& audio_track = *track;
   const std::array<int, 1> keep{audio_track.index};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
   return OpenedAudio{std::move(*demuxer), audio_track};
