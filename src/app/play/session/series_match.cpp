@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <format>
 #include <iterator>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -287,7 +288,9 @@ struct Fit {
   Likeness likeness = Likeness::Head;
   bool later_part = false;
   bool synonym = false;
-  bool film = false;  // of one episode, whose title only begins with a numbered name: "Demon Slayer - 01"
+  // Of a title the name only begins:
+  bool extra = false;  // one episode, for a numbered name: "Demon Slayer - 01"
+  int since = 0;       // the year, when the name says neither one nor a season
   auto operator<=>(const Fit&) const = default;
 };
 
@@ -395,13 +398,26 @@ bool needs_very_title(const AniListSeries& series, const EpisodeName& name, cons
          (name.film && series.episodes > 1 && series.format != "MOVIE");
 }
 
-// A film or a music video. Not every series of one episode: the first stage of "Steel Ball Run" is one.
-bool one_film(const AniListSeries& series) {
-  return series.episodes == 1 && (series.format == "MOVIE" || series.format == "MUSIC");
+// A film, a special or an OVA of one episode, which AniList can put before its series ("Honzuki no
+// Gekokujou"). Not a series it puts first: the first stage of "Steel Ball Run" is one of one episode.
+bool is_extra(const AniListSeries& series, bool first) {
+  return series.episodes == 1 && !(first && (series.format == "ONA" || series.format.starts_with("TV")));
 }
 
+// Several series can have a title the name begins, and nothing in it tells them apart. Without a season nor a
+// year, it is the first of them: "Code Geass" is "Code Geass: Lelouch of the Rebellion" (2006), whatever
+// AniList puts first ("Code Geass: Rozé of the Recapture", 2024).
+void rank_heads(Fit& one, const AniListSeries& series, const EpisodeName& name, const Wanted& wanted,
+                bool first) {
+  if (one.likeness != Likeness::Head || name.film) return;
+  one.extra = is_extra(series, first);
+  if (wanted.season <= 1 && wanted.year == 0)
+    one.since = series.year > 0 ? series.year : std::numeric_limits<int>::max();
+}
+
+// first: AniList puts the candidate before the others.
 std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, const Wanted& wanted,
-                       const std::vector<std::string>& own) {
+                       const std::vector<std::string>& own, bool first) {
   const AniListSeries& series = candidate.from->series;
   const std::vector<TitleRead>& titles = candidate.titles;
   const std::optional<int> years = years_apart(series, wanted);
@@ -410,8 +426,8 @@ std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, cons
   const SeasonFit season = season_fit(titles, wanted, own);
   const bool found = later && season != SeasonFit::Missing;
   // Its titles say another season, and none the first one.
-  const bool first = std::ranges::contains(titles, 1, [](const TitleRead& t) { return t.season.number; });
-  const bool other = !found && !first && std::ranges::any_of(titles, [](const TitleRead& t) {
+  const bool opening = std::ranges::contains(titles, 1, [](const TitleRead& t) { return t.season.number; });
+  const bool other = !found && !opening && std::ranges::any_of(titles, [](const TitleRead& t) {
     return t.season.number > 1 && t.season.sure;
   });
   const bool exact_only = needs_very_title(series, name, wanted, season);
@@ -424,12 +440,12 @@ std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, cons
     // "Overlord II", "The Final Season" asked for as such: the title of the file says the season itself.
     const bool named = !later && whole && (!synonym || titles[i].season.number > 0);
     if (!found && !named && (other || (!whole && titles[i].season.number > 1))) continue;
-    const Fit one{.season = season,
-                  .years = *years,
-                  .likeness = *like,
-                  .later_part = later_part(titles[i].words),
-                  .synonym = synonym,
-                  .film = *like == Likeness::Head && !name.film && one_film(series)};
+    Fit one{.season = season,
+            .years = *years,
+            .likeness = *like,
+            .later_part = later_part(titles[i].words),
+            .synonym = synonym};
+    rank_heads(one, series, name, wanted, first);
     if (!best || one < *best) best = one;
   }
   return best;
@@ -453,7 +469,8 @@ bool short_name_of(const Candidate& first, const Candidate& chosen, const Episod
                    const Wanted& wanted) {
   const AniListSeries& series = first.from->series;
   const AniListSeries& other = chosen.from->series;
-  if (name.film || wanted.season > 1 || wanted.year > 0 || series.episodes == 1) return false;
+  if (name.film || wanted.season > 1 || wanted.year > 0) return false;
+  if (series.episodes == 1 || series.format == "SPECIAL") return false;
   if (other.episodes != 1 && (series.year == 0 || series.year >= other.year)) return false;
   return episodes_agree(series, name, wanted.season) &&
          std::ranges::any_of(own_titles(first),
@@ -478,7 +495,7 @@ std::optional<SeriesMatch> match_series(const EpisodeName& name,
     const Candidate* chosen = nullptr;
     std::optional<Fit> best;
     for (const Candidate& candidate : read) {
-      const std::optional<Fit> one = fit(candidate, name, wanted, own);
+      const std::optional<Fit> one = fit(candidate, name, wanted, own, &candidate == &read.front());
       if (!one || (wanted.season_guessed && one->season != SeasonFit::Found) || (best && *best <= *one))
         continue;
       best = one;

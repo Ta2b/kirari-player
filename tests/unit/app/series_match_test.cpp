@@ -453,10 +453,59 @@ TEST_CASE("Series of a file: a first episode that AniList makes a series of", "[
                 candidate(220622, 2027, {"JoJo no Kimyou na Bouken: Steel Ball Run - 4th-6th STAGE"})),
       of_format("ONA", 11,
                 candidate(210482, 2026, {"JoJo no Kimyou na Bouken: Steel Ball Run - 2nd & 3rd STAGE"}))};
-  const auto found = found_for(anilist, "JoJo no Kimyou na Bouken - Steel Ball Run - 01");
+  auto found = found_for(anilist, "JoJo no Kimyou na Bouken - Steel Ball Run - 01");
   REQUIRE(found);
   CHECK(found->series.mal_id == 61469);
   CHECK(found->episode == 1);
+  // The stages that follow it, and not the ones of the year after.
+  found = found_for(anilist, "JoJo no Kimyou na Bouken - Steel Ball Run - 05");
+  REQUIRE(found);
+  CHECK(found->series.mal_id == 210482);
+}
+
+TEST_CASE("AniList search: what AniList puts before the first series", "[app][series_match]") {
+  // An OVA of one episode.
+  const std::vector<SeriesCandidate> honzuki{
+      of_format(
+          "OVA", 1,
+          candidate(40841, 2020,
+                    {"Honzuki no Gekokujou: Shisho ni Naru Tame ni wa Shudan wo Erandeiraremasen OVA"})),
+      of_format("TV", 24, candidate(57466, 2026, {"Honzuki no Gekokujou: Ryoushu no Youjo"})),
+      of_format("TV", 14,
+                candidate(39468, 2019,
+                          {"Honzuki no Gekokujou: Shisho ni Naru Tame ni wa Shudan wo Erandeiraremasen",
+                           "Ascendance of a Bookworm"}))};
+  CHECK(chosen("Honzuki no Gekokujou - 01", honzuki) == 39468);
+  CHECK(chosen("Honzuki no Gekokujou S01E05", honzuki) == 39468);
+  // Specials of several episodes.
+  const std::vector<SeriesCandidate> arise{
+      of_format(
+          "SPECIAL", 4,
+          candidate(21575, 2013, {"Koukaku Kidoutai ARISE Specials", "Ghost in the Shell: Arise Specials"})),
+      of_format(
+          "ONA", 1,
+          candidate(29255, 0,
+                    {"Koukaku Kidoutai ARISE - EPISODE:[.jp]", "Ghost in the Shell: Arise - EPISODE:[.jp]"})),
+      of_format("TV", 10,
+                candidate(29325, 2015,
+                          {"Koukaku Kidoutai ARISE: ALTERNATIVE ARCHITECTURE",
+                           "Ghost in the Shell Arise: Alternative Architecture"}))};
+  CHECK(chosen("Ghost in the Shell - Arise - 05", arise) == 29325);
+  CHECK(chosen("Koukaku Kidoutai Arise - 01", arise) == 29325);
+  // The last season, or a spin-off.
+  const std::vector<SeriesCandidate> kaguya{
+      of_format("TV", 13,
+                candidate(43608, 2022, {"Kaguya-sama wa Kokurasetai: Ultra Romantic"},
+                          {"Kaguya-sama wa Kokurasetai 3rd Season"})),
+      of_format("TV", 0, candidate(1, 0, {"Kaguya-sama wa Kokurasetai: Kanketsu-hen"})),
+      of_format("TV", 12,
+                candidate(37999, 2019, {"Kaguya-sama wa Kokurasetai: Tensaitachi no Renai Zunousen"}))};
+  CHECK(chosen("Kaguya-sama wa Kokurasetai - 05", kaguya) == 37999);
+  CHECK(chosen("Kaguya-sama wa Kokurasetai S03E05", kaguya) == 43608);
+  CHECK(chosen("Kaguya-sama wa Kokurasetai (2022) - 05", kaguya) == 43608);
+  CHECK(chosen("Code Geass S01E01",
+               {of_format("ONA", 12, candidate(56835, 2024, {"Code Geass: Dakkan no Rozé"})),
+                of_format("TV", 25, candidate(1575, 2006, {"Code Geass: Hangyaku no Lelouch"}))}) == 1575);
 }
 
 // The short name of a franchise, cut from the rest in the title of a sequel only.
