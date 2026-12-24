@@ -175,8 +175,9 @@ launch, then this one; 95 % interval of 2 points at most:
 The shares of the blocks measured on each card, and the last activation of an RTX 20 with 32 channels, came after this
 table. At 900 MHz the L4 takes 3.3, 1.9 and 1.5 % less with 16 channels, from the smallest image to the largest; with 32,
 0.6 % more at 720p, then 1.0 % less at both others. At 1080p the T4 takes 6.4 % less with 16 channels, 1.5 % less with 32
-(four to six ABBA rounds). Then an RTX 20 gained 15 to 18 % on its counts (below); as the middle of the image waits less
-since, the shares were measured again: with 32 channels 1.3, 3.4 and 3.8 % less, from the smallest image to the largest.
+(four to six ABBA rounds). Then an RTX 20 gained on its counts (below), and as the middle of the image waits less since,
+its shares were measured again with 32 channels. Two ABBA rounds, from the smallest image to the largest: 3.10 → 2.48,
+6.65 → 5.30 and 11.63 → 9.33 ms with 32 channels, 1.16 → 0.99, 2.49 → 2.14 and 4.25 → 3.62 ms with 16.
 
 The layers one by one waited for the card's memory, and gained nothing from the clock. The products alone would take 1.65
 and 0.52 ms on the L4 at 1080p and 900 MHz (deduced from their number): its tensor cores work three quarters of the time
@@ -426,24 +427,31 @@ The warps of most kernels wait for each other through these counts, to which eac
 Later cards add for a whole warp with one instruction, 2.1 cycles of the SM (counted on an L4). An RTX 20 adds for one
 lane after the other: 32 cycles, during which the loads of the other warps take twice as long (T4). A single lane takes
 2.1 there: it counts for its warp, once the others have come and a fence is passed. The kernels of the later cards are
-the same, bit for bit. T4 at 900 MHz, driver 580.82.07, three ABBA rounds:
+the same, bit for bit. T4 at 900 MHz, driver 580.82.07, two ABBA rounds (three for DistilDRBA), in batches of 40 to 75
+ms: longer ones reach the 70 W of the card, whose clock then falls.
 
 | Network | 1280 × 720 | 1920 × 1080 |
 |---|---|---|
-| ArtCNN, 32 channels | 3.04 → 2.50 ms (−18 %) | 6.59 → 5.51 ms (−16 %) |
-| ArtCNN, 16 channels | 1.12 → 0.96 ms (−15 %) | 2.47 → 2.11 ms (−15 %) |
-| RIFE 4.25, pair | 3.66 → 3.32 ms (−9 %) | 7.20 → 6.73 ms (−7 %) |
-| RIFE 4.25, instant | 3.32 → 2.96 ms (−11 %) | 6.37 → 5.85 ms (−8 %) |
-| RIFE 4.22 lite, pair | 3.57 → 3.28 ms (−8 %) | 7.60 → 7.11 ms (−6 %) |
-| RIFE 4.22 lite, instant | 3.18 → 2.88 ms (−9 %) | 6.75 → 6.25 ms (−7 %) |
+| ArtCNN, 32 channels | 3.10 → 2.48 ms (−20 %) | 6.65 → 5.30 ms (−20 %) |
+| ArtCNN, 16 channels | 1.16 → 0.99 ms (−14 %) | 2.49 → 2.14 ms (−14 %) |
+| RIFE 4.25, pair | 3.68 → 3.32 ms (−10 %) | 6.90 → 6.18 ms (−10 %) |
+| RIFE 4.25, instant | 3.34 → 2.94 ms (−12 %) | 6.24 → 5.51 ms (−12 %) |
+| RIFE 4.22 lite, pair | 3.51 → 3.21 ms (−9 %) | 7.03 → 6.40 ms (−9 %) |
+| RIFE 4.22 lite, instant | 3.17 → 2.85 ms (−10 %) | 6.36 → 5.72 ms (−10 %) |
 | DistilDRBA, trio | 1.58 → 1.46 ms (−8 %) | 2.50 → 2.26 ms (−10 %) |
 | DistilDRBA, trio that follows | 1.41 → 1.29 ms (−9 %) | 2.23 → 2.00 ms (−10 %) |
 | DistilDRBA, instant | 1.17 → 1.06 ms (−10 %) | 1.84 → 1.63 ms (−12 %) |
-| TemporalFix, a frame at full size | 5.20 → 4.95 ms (−5 %) | 11.15 → 10.75 ms (−4 %) |
-| TemporalFix, a frame at half size | 1.46 → 1.34 ms (−8 %) | 2.98 → 2.77 ms (−7 %) |
+| TemporalFix at full size, without its encoder | 5.04 → 4.66 ms (−8 %) | 10.28 → 9.54 ms (−7 %) |
+| TemporalFix at half size, without its encoder | 1.50 → 1.37 ms (−8 %) | 2.99 → 2.77 ms (−7 %) |
 
 GMFSS takes as long as before (pair: 98.8 and 258 ms). SPAN and the encoder do not count this way: their warps meet at
 barriers.
+
+A warp that waits looks at the count again and again, and each look takes a turn of the scheduler and one of the shared
+memory. A pause of 20 ns between two looks leaves these to the warps that have something to do: ArtCNN with 16 channels
+takes 3.3, 4.0 and 3.9 % less on the T4, from 720p to 1440p (0.95, 2.05 and 3.49 ms, three ABBA rounds); 80 ns give the
+same. The others come late instead, and look without a pause: ArtCNN with 32 channels would take 2 % more, RIFE 0.5 to
+1.5 %, DistilDRBA and TemporalFix 2 %.
 
 ### Second convolutions and heads
 
