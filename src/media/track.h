@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/frame.h"
 #include "core/types.h"
@@ -56,6 +57,9 @@ struct TrackInfo {
   bool original = false;          // the content's original language (Matroska's FlagOriginal)
   bool commentary = false;
   bool hearing_impaired = false;
+  // The broadcast programs that name it, each one a picture with its sounds and subtitles (MPEG-TS); empty:
+  // none does, or the container has no programs.
+  std::vector<int> programs;
   std::int64_t duration_us = 0;  // 0 if unknown
 
   int width = 0;  // video: logical size of the stream, without crop or rounding
@@ -76,6 +80,9 @@ struct TrackInfo {
   // (FieldMode::MatchFields).
   bool interlaced = false;
   bool field_match = false;
+  // Its images are rebuilt from their fields: Deinterlacer needs every line of them, and the repeated fields
+  // the pictures announce.
+  constexpr bool in_fields() const { return interlaced || telecined(); }
   Rational sample_aspect;  // pixel shape (SAR): the stream's, otherwise the container's; {0, 1} if unknown
   // What the container tags (codecpar): nothing if unset, or outside these three values.
   std::optional<ColorMatrix> color_matrix;
@@ -107,7 +114,8 @@ void follow_resize(TrackInfo& track, const DecodedFrame& seen);
 // The planar format, read by both ingestions, in which a CUDA chain receives the images of a track that NVDEC
 // does not take: 4:4:4, whose surfaces no ingestion reads (frame_data.h), and H.264 over 8 bits before the
 // RTX 50 series. Nothing for the others: NVDEC's interleaved chroma, a 4:2:2 that only CUDA reads whole, or a
-// container that does not say.
+// container that does not say. Judged from the track alone, not from what the card decodes: an AV1 track that
+// an RTX 20 leaves to the CPU gets nothing either.
 std::optional<PixelFormat> software_planar_format(const TrackInfo& track);
 
 // Why the video track's images would be refused (no decoder for them, pixel format nothing converts, RGB,

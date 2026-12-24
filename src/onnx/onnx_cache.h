@@ -41,7 +41,7 @@ std::string feature_input_name(std::string_view features, int k);
 int feature_channels(const EncoderCache& cache);
 
 // The encoder alone: input cache.input (1 × 3 × H × W, H and W free), output the features (stored in
-// DepthToSpace at half size). Refused: ModelUnreadable, FieldMissing (source or encoded absent from the
+// DepthToSpace at half size). Refused: ModelUnreadable, ModelMismatch (source or encoded absent from the
 // graph), FieldOutOfRange (channels not a multiple of 4 at half size), those of extract_subgraph.
 std::expected<std::vector<std::byte>, Refusal> cached_encoder(std::span<const std::byte> model,
                                                               const EncoderCache& cache);

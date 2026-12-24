@@ -1,6 +1,6 @@
-// TemporalFix's operations outside the usual families: Equal and Where (on shapes, folded once the size is
-// fixed), Expand (broadcast to a shape), ConstantOfShape and CumSum (running sum along an axis). ONNX
-// booleans live as I64, 0 or 1: Equal returns them, Where reads any nonzero value as true.
+// TemporalFix's operations outside the usual families: Equal, Not and Where (on shapes, folded once the size
+// is fixed), Expand (broadcast to a shape), Tile, ConstantOfShape and CumSum (running sum along an axis).
+// ONNX booleans live as I64, 0 or 1: Equal and Not return them, Where reads any nonzero value as true.
 #include <cstdint>
 #include <format>
 #include <limits>

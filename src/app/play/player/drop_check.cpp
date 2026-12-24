@@ -17,6 +17,8 @@ namespace {
 // Well under the bound of the whole question (kProbeLimit), which would refuse the dropped video.
 constexpr std::chrono::milliseconds kCurrentFileLimit{2000};
 constexpr std::chrono::milliseconds kWaitStep{10};
+// The launches of one gesture come some tens of milliseconds apart; alone, a video's own opening hides this.
+constexpr std::chrono::milliseconds kSettle{150};
 
 }  // namespace
 
@@ -34,12 +36,14 @@ void DropCheck::start(std::filesystem::path video, std::filesystem::path current
   task_.reset();
   video_ = std::move(video);
   current_ = std::move(current);
+  ask_at_ = std::chrono::steady_clock::now() + kSettle;
 }
 
 std::optional<DropCheck::Answer> DropCheck::take() {
   if (!video_ || held_) return std::nullopt;
   std::optional<std::expected<bool, Refusal>> found;
   if (!task_) {
+    if (std::chrono::steady_clock::now() < ask_at_) return std::nullopt;
     auto started = PumpedTask<bool>::start(
         "dropped-video", true,
         [look = look_, video = *video_, current = current_] { return look(video, current); });
@@ -68,6 +72,7 @@ std::optional<DropCheck::Answer> DropCheck::wait() {
   while (video_ && !held_) {
     if (auto answer = take()) return answer;
     pump_window_events();
+    if (window_close_requested()) return std::nullopt;  // the event stays queued: the caller's loop reads it
     std::this_thread::sleep_for(kWaitStep);
   }
   return std::nullopt;

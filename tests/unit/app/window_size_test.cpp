@@ -5,6 +5,7 @@
 #include "app/play/ui/ui_scale.h"
 
 using kirari::app::play::auto_ui_scale;
+using kirari::app::play::default_window_fit;
 using kirari::app::play::default_window_scale;
 using kirari::app::play::window_size_for;
 using kirari::app::play::WindowSize;
@@ -44,4 +45,15 @@ TEST_CASE("Window: the default one follows the interface where the desktop stays
   // place.
   CHECK(default_window_scale(1.0F, 2.0F) == 2.0F);
   CHECK(default_window_scale(1.5F, 1.0F) == 1.5F);
+}
+
+// The image alone filled the 720 usable rows of a 1366 × 768 laptop: the title bar or the controls went off
+// it.
+TEST_CASE("Window: the default one leaves room for its title bar on a small display", "[app][window]") {
+  CHECK(default_window_fit({1280, 720}, 1366, 720) == WindowSize{1152, 648});
+  CHECK(default_window_fit({1280, 720}, 1024, 700) == WindowSize{922, 518});
+  // Room enough, or an unknown area: as it was.
+  CHECK(default_window_fit({1280, 720}, 1920, 1040) == WindowSize{1280, 720});
+  CHECK(default_window_fit({1728, 972}, 1920, 1152) == WindowSize{1728, 972});
+  CHECK(default_window_fit({1280, 720}, 0, 0) == WindowSize{1280, 720});
 }

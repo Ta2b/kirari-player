@@ -99,7 +99,7 @@ jobs:
       CXX: ${{ matrix.cxx }}
     # Ubuntu packages, compilers and meson come from the image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:caa2082c7caa
+      image: ghcr.io/ta2b/kirari-ci:98f9c95e6666
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -237,9 +237,9 @@ jobs:
     name: Linux player (${{ matrix.name }})
     if: inputs.linux_player
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
     # The regular scope runs tsan on the chosen tests and asan on the fuzz targets; the complete one,
-    # asan-ubsan and tsan on the whole player, longer.
+    # asan-ubsan and tsan on the whole player, longer: tsan takes 75 to 95 minutes depending on the runner.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -250,7 +250,7 @@ jobs:
       KIRARI_TEST_VULKAN_VALIDATION: ${{ matrix.validation }}
     # Ubuntu packages, compilers and meson come from the image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:caa2082c7caa
+      image: ghcr.io/ta2b/kirari-ci:98f9c95e6666
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -699,7 +699,7 @@ jobs:
     timeout-minutes: 90
     # Ubuntu packages, compilers and meson come from the image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:caa2082c7caa
+      image: ghcr.io/ta2b/kirari-ci:98f9c95e6666
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}

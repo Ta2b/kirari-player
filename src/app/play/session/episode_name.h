@@ -17,8 +17,16 @@ struct EpisodeName {
   int season = 0;     // 0: not written
   int episode = 0;    // from 1
   bool film = false;  // a film ("Title 2025 1080p"): without a number, counted as episode 1 online
+  // Of season 0 ("S00E02", a "Specials" folder): its number is not one of the series' episodes.
+  bool special = false;
+  int year =
+      0;  // written after the title ("(2019)", "2025 1080p"), which tells a version of the series; 0: none
   bool operator==(const EpisodeName&) const = default;
 };
+
+// A folder as the readers below take it, after the one above it ("Frieren/Season 1"): it gives the title of a
+// name that only has the number, and a folder that only says the season leaves the title to the one above.
+std::string naming_folder(const std::filesystem::path& dir);
 
 // The title and the episode of a name (without extension); without an episode number, a film if a year
 // follows the title ("Chainsaw.Man.The.Movie.Reze.Arc.2025.1080p"); nothing otherwise, nor for an episode 00,
@@ -40,6 +48,9 @@ struct NumberPair {
   auto operator<=>(const NumberPair&) const = default;
 };
 
+// A word that says the number of an episode by itself: "S01E04", "EP02", "2x05", "02v2", "05A".
+bool numbers_episode(std::string_view word);
+
 // The place of an episode in its series, to order a folder whatever the release group: the title in lower
 // case, the season (an unwritten one is the first, 0 holds the specials, "SP01" included), the number and its
 // decimals in thousandths ("12.5": 500), the last number of a file of several episodes ("01-02"). Nothing for
@@ -59,12 +70,20 @@ std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_vie
 // of "Conan" by itself, but the 264th of "Conan 2" beside its 263rd, which only the folder tells
 // (episodes.cpp). Nothing without such a number.
 std::optional<EpisodePlace> place_by_picture_number(std::string_view stem, std::string_view folder = {});
+// The place of a name by the number the title of the episode follows, when the name alone prefers a later
+// one: "12 - Jupiter Jazz 1" is episode 1 of "12 - Jupiter Jazz" by itself, as "86 - Eighty Six 10" is the
+// tenth of its series, but the twelfth of its folder beside "11 - Toys in the Attic". Nothing when both
+// agree.
+std::optional<EpisodePlace> place_before_title(std::string_view stem, std::string_view folder = {});
 // The place of joined numbers read again with this meaning; nothing if the season written beside them denies
 // it.
 std::optional<EpisodePlace> read_as(EpisodePlace place, PairMeaning meaning);
 
-// Two files of the same series: a title and a season read in both names, equal regardless of case. A mixed
-// folder (episodes of different series, a film) has no neighbour for the themes.
+// Two names of the same series: the title, regardless of case, and the season. A year in both tells two
+// versions apart; one name alone often writes it.
+bool same_series(const EpisodeName& a, const EpisodeName& b);
+// Two files of the same series, read in both names. A mixed folder (episodes of different series, a film) has
+// no neighbour for the themes.
 bool same_series(const std::filesystem::path& a, const std::filesystem::path& b);
 // The episode whose credits a file is compared with: the next one of the folder when it is of the same
 // series, otherwise the previous one; the last episode of a series often stands before another series.

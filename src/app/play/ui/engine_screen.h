@@ -67,9 +67,9 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const Playe
 // result. false: the user closed the window.
 std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange& request);
 
-// The tab's line when the preferred engine refused this GPU and another one replaces it; empty otherwise.
-// CUDA refused: the driver, read again, says why (too old, or NVK).
-std::string fallback_note(const core::Settings& engines, const std::filesystem::path& library,
+// The tab's line when the preferred engine does not run on this GPU and another one replaces it (in_use);
+// empty otherwise. For CUDA, the card and its driver say why, before any opening too.
+std::string fallback_note(const core::Settings& engines, std::optional<core::EngineId> in_use,
                           const GpuFacts& gpu, std::optional<RefusalCode> refused = std::nullopt);
 
 }  // namespace kirari::app::play

@@ -21,6 +21,7 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/crash_dump.h"
 #include "app/play/player/player_machine.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
@@ -36,7 +37,10 @@
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
+#include "app/play/ui/show_errors.h"
+#include "app/play/ui/visible_error.h"
 #include "app/play/ui/wizard.h"
+#include "app/play/ui/wizard_screens.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
@@ -65,7 +69,7 @@ constexpr std::size_t usage(core::Usage u) {
 // Keyboard navigation of the interface, for the duration of the screen.
 class KeyboardNav {
  public:
-  explicit KeyboardNav(PlayerUi& ui) : ui_(ui) { ui_.set_keyboard_nav(true); }
+  explicit KeyboardNav(PlayerUi& ui) : ui_(ui) { ui_.set_keyboard_nav(true, true); }
   ~KeyboardNav() { ui_.set_keyboard_nav(false); }
   KeyboardNav(const KeyboardNav&) = delete;
   KeyboardNav& operator=(const KeyboardNav&) = delete;
@@ -103,6 +107,7 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
   std::int64_t last_event_us = started;
   std::int64_t last_shown_us = 0;
   const KeyboardNav nav(ui);
+  ShowErrors errors("wizard");
   DeferredDrops drops;  // the video of a second launch waits for the end of the assistant
   while (!view.done && !view.cancelled) {
     // Each "Next", "Skip" or "Back" saves the choices made so far; "Start the calibration" starts it.
@@ -133,8 +138,8 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
     const bool scripted = next_key < options.keys.size() || snapshot.path.has_value();
     if (!measuring || scripted || measuring_frame_due(host_now_us(), last_shown_us, pressed)) {
       last_shown_us = host_now_us();
-      if (auto shown = screen.show(ShowRequest{.ui = ui.welcome(host_now_us(), view)}); !shown)
-        return std::unexpected(std::move(shown.error()));
+      auto shown = screen.show(ShowRequest{.ui = ui.welcome(host_now_us(), view)});
+      if (errors.ends(shown)) return std::unexpected(std::move(shown.error()));
     }
     // One frame every 16 ms (250 ms at rest), earlier if an event arrives.
     (void)SDL_WaitEventTimeout(nullptr, welcome_wait_ms(host_now_us() - last_event_us, scripted));
@@ -192,7 +197,7 @@ void keep_before_wizard(const std::filesystem::path& play_path) {
 
 // "Open with" and the default player, on a thread, the window pumped: under Linux update-desktop-database and
 // xdg-mime take up to tens of seconds on a slow disk, and KDE would offer to kill the frozen window.
-void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& engines) {
+void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& engines, Controls& controls) {
   const auto log = log_channel("app");
   const PlayerPlace place = place_of(paths);
   // Once, without confirmation (it adds an entry, it takes nobody's place).
@@ -212,10 +217,16 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
   const auto make_default = [place, just_registered] {
     return just_registered ? default_once_registered(place, *just_registered) : choose_as_default(place);
   };
-  if (auto made = run_pumped<std::string>("default-player", make_default))
+  const auto made = run_pumped<std::string>("default-player", make_default);
+  if (made)
     log->info("default player: {}", *made);
   else
     log->warn("default player: {}", made.error().detail);
+  // Said on the video, until seen: Windows' settings are in front of it, with what remains to do there.
+  controls.defer(
+      made ? i18n::Translated::data(*made)
+           : i18n::ui_tr_format("Kirari is not the default video player: {}", visible_error(made.error())),
+      true);
 }
 
 // The level estimated for this card, and what Auto plays there with the choices made so far (play.toml's for
@@ -268,7 +279,7 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   const Wizard& wizard = shown.wizard;
   const bool asked = std::exchange(shown.bench_asked, false);
   if (current(wizard) != WizardStep::Bench) {
-    if (shown.bench) shown.bench->cancel();
+    leave_bench(shown);
     return;
   }
   // On battery the card is throttled and the measure would not be followed: the button waits for mains power
@@ -295,10 +306,7 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   shown.profile_followed = profile_followed(measured, host, base);
   shown.profile_kept = profile_kept(measured, host, base);
   if (!asked) {
-    // Back on the screen: a measure finished with the same tastes stays, its profile written at the end;
-    // other tastes, a stop or a failure need a new one.
-    const auto done = shown.bench ? shown.bench->result() : std::nullopt;
-    if (!done || !*done || stale()) shown.bench.reset();
+    back_on_bench(shown, shown.bench && stale());
     return;
   }
   if (!bench_wanted(wizard) || shown.bench_on_battery) {
@@ -308,7 +316,8 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   }
   // The engines the assistant chose, saved at the end: an RTX measures under the CUDA it will play, not under
   // the Vulkan of settings.toml before the assistant.
-  BenchPlan plan = calibration_plan(s.screen, s.paths, data_dir, settings_after(shown, engines));
+  BenchPlan plan =
+      calibration_plan(s.screen, s.paths, data_dir, shown.facts.hdr_display, settings_after(shown, engines));
   // Written by finish_wizard if the measure is kept: "Cancel" or the estimate leave the profile as it was.
   plan.write_profile = false;
   const int height = plan.display_height;
@@ -367,7 +376,7 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
                                     matrix_units(gpu), plays_on_cuda(gpu, here, engines)));
     log->info("wizard: settings by hand, Custom from the estimate for this card");
   }
-  integrate(s.paths, wizard, engines);
+  integrate(s.paths, wizard, engines, s.ui.controls());
   for (const std::string& line : wizard_summary(wizard)) log->info("wizard: {}", line);
   if (auto written = save_settings(play_path, chosen_play); !written) log->warn("{}", written.error().detail);
   if (auto written = save_engine_settings(s.engines_path, engines); !written)
@@ -384,6 +393,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   const auto log = log_channel("app");
   const GpuFacts gpu = gpu_facts(s.screen);
   log->info("wizard: {}", gpu_line(gpu));
+  note_crash_stage("setup assistant");
   // The language from before the assistant: chosen at the Welcome screen, applied live, it comes back if
   // cancelled.
   const i18n::Language language_before = i18n::language();
@@ -392,9 +402,6 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   const std::filesystem::path play_path = paths::play_settings(s.engines_path.parent_path());
   view.during_playback = during_playback;
   const bool from_start = s.options.first_run || s.restart_wizard;
-  view.facts.steady_recommended = std::ranges::any_of(view.engines, [](const EngineRow& row) {
-    return row.offer.id == core::EngineId::Cuda && row.usable && row.chosen;
-  });
   view.card = gpu;
   view.video_waiting = !during_playback && !s.options.file.empty();
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
@@ -506,10 +513,9 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
                             .engines_path = paths::engine_settings(p.settings_path.parent_path()),
                             .restart_wizard = true};
   const auto* use = std::get_if<UseEngine>(&request);
+  const core::Settings before = p.engines;
   if (use != nullptr) {
     p.engines = using_engine(std::move(p.engines), use->id);
-    if (auto written = save_engine_settings(screen.engines_path, p.engines); !written)
-      log->warn("{}", written.error().detail);
   } else {
     auto shown = run_engine_screen(screen, p.engines, true, p.next_key, p.snapshot);
     if (!shown) return std::unexpected(std::move(shown.error()));
@@ -519,9 +525,27 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   const gpu::BackendInit probe{
       .render = &p.screen.device(), .cache_dir = p.paths.engines, .log = backend_log()};
   auto library = open_backend(p.paths, p.engines, probe);
+  const bool cut_short = !library && (library.error().code == RefusalCode::DeviceLost ||
+                                      library.error().code == RefusalCode::Cancelled);
+  const std::optional<core::EngineId> now = library ? engine_of_library((*library)->path()) : std::nullopt;
+  // CUDA refused on a card that is not NVIDIA while an RTX is in the machine (laptop with two cards): the
+  // cause is stated, with where to change it.
+  const bool rtx_elsewhere = use != nullptr && use->id == core::EngineId::Cuda &&
+                             gpu_facts(p.screen).vendor != GpuVendor::Nvidia &&
+                             names_an_rtx(p.screen.device_names());
+  if (use != nullptr) {
+    // Cut short, the opening says nothing of the engine: the choice stays.
+    if (cut_short ||
+        keeps_engine_choice(use->id, now, library ? (*library)->passed_over_code() : std::nullopt,
+                            rtx_elsewhere)) {
+      if (auto written = save_engine_settings(screen.engines_path, p.engines); !written)
+        log->warn("{}", written.error().detail);
+    } else {
+      p.engines = before;
+    }
+  }
   if (!library) {
-    if (library.error().code == RefusalCode::DeviceLost || library.error().code == RefusalCode::Cancelled)
-      return std::unexpected(std::move(library.error()));
+    if (cut_short) return std::unexpected(std::move(library.error()));
     log->warn("engines: {}; {} stays in service", library.error().detail,
               core::to_utf8(p.library->path().filename()));
     p.add_notice(i18n::ui_tr("Engine unchanged: no other one opens (see log)"));
@@ -530,16 +554,9 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   p.library = std::move(*library);
   p.cuda_set_aside = false;
   log->info("engines: {}", core::to_utf8(p.library->path().filename()));
-  const std::optional<core::EngineId> now = engine_of_library(p.library->path());
   const std::string name =
       now ? std::string(engine_label(*now)) : core::to_utf8(p.library->path().filename());
   if (use != nullptr && now != use->id) {
-    // CUDA refused on a card that is not NVIDIA while an RTX is in the machine (laptop with two cards): the
-    // cause is stated, with where to change it.
-    const auto cards = p.screen.device_names();
-    const bool rtx_elsewhere =
-        use->id == core::EngineId::Cuda && gpu_facts(p.screen).vendor != GpuVendor::Nvidia &&
-        std::ranges::any_of(cards, [](const std::string& card) { return card.contains("RTX"); });
     p.add_notice(rtx_elsewhere ? i18n::ui_tr_format("{} does not open on this GPU: choose the NVIDIA card in "
                                                     "Settings > Video > General ({} stays active)",
                                                     engine_label(use->id), name)
@@ -551,14 +568,16 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   return true;
 }
 
-std::string fallback_note(const core::Settings& engines, const std::filesystem::path& library,
+std::string fallback_note(const core::Settings& engines, std::optional<core::EngineId> in_use,
                           const GpuFacts& gpu, std::optional<RefusalCode> refused) {
   const std::optional<core::EngineId> preferred = engines.preferred[usage(core::Usage::Upscale)];
-  const std::optional<core::EngineId> in_use = engine_of_library(library);
   if (!preferred || !in_use || preferred == in_use) return {};
   if (*preferred == core::EngineId::Cuda) {
     if (const std::string problem = cuda_driver_problem(gpu); !problem.empty())
       return i18n::tr_format("{}: {} replaces it.", problem, engine_label(*in_use));
+    if (!gpu.tensor_cores)
+      return i18n::tr_format("CUDA is chosen but needs an NVIDIA RTX card: {} replaces it.",
+                             engine_label(*in_use));
   }
   // The driver refused by the engine's runtime (cudaErrorInsufficientDriver): the action that helps.
   if (refused == RefusalCode::SdkRejected)

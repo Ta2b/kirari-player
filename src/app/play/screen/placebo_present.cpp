@@ -10,6 +10,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include "app/play/ui/visible_error.h"
+
 namespace kirari::app::play {
 namespace {
 
@@ -108,14 +110,14 @@ VkSwapchainCreateFlagsKHR present_flags(PresentLevel level, const PresentCaps& c
 
 // The colour spaces the surface offers: says, in the log, whether an HDR screen can receive HDR10
 // (A2B10G10R10 + HDR10_ST2084) or whether the driver only offers sRGB.
-void log_surface_color_spaces(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR surface) {
+bool surface_offers_hdr10(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR surface) {
   const auto formats_of = reinterpret_cast<PFN_vkGetPhysicalDeviceSurfaceFormatsKHR>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceSurfaceFormatsKHR"));
-  if (formats_of == nullptr || surface == VK_NULL_HANDLE) return;
+  if (formats_of == nullptr || surface == VK_NULL_HANDLE) return false;
   std::uint32_t count = 0;
-  if (formats_of(vk->phys_device, surface, &count, nullptr) != VK_SUCCESS || count == 0) return;
+  if (formats_of(vk->phys_device, surface, &count, nullptr) != VK_SUCCESS || count == 0) return false;
   std::vector<VkSurfaceFormatKHR> formats(count);
-  if (formats_of(vk->phys_device, surface, &count, formats.data()) != VK_SUCCESS) return;
+  if (formats_of(vk->phys_device, surface, &count, formats.data()) != VK_SUCCESS) return false;
   std::string text;
   bool hdr10 = false;
   for (const VkSurfaceFormatKHR& format : formats) {
@@ -126,6 +128,7 @@ void log_surface_color_spaces(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR su
   log.info("Vulkan surface: {} configurations, HDR10 (ST2084) {}{}",
            formats.size(),  // i18n-ok: log
            hdr10 ? "offered" : "missing", text);
+  return hdr10;
 }
 
 // The chosen level and what allowed it, in the log.
@@ -135,6 +138,58 @@ void log_present_level(spdlog::logger& log, PresentLevel level, const PresentCap
       "absolute date {}, calibrated timestamps {}, wp_presentation {})",
       name(level), c.present_id2, c.present_wait2, c.timing, c.timing_absolute, c.calibrated,
       c.wayland_presentation);
+}
+
+std::optional<Refusal> unshown_refusal(VkResult refused, bool lasting) {
+  if (refused == VK_ERROR_DEVICE_LOST)
+    return Refusal{RefusalCode::DeviceLost, "vkQueuePresentKHR: the screen's Vulkan device is lost"};
+  if (!lasting) return std::nullopt;
+  switch (refused) {
+    case VK_SUCCESS:
+    case VK_ERROR_SURFACE_LOST_KHR:
+    case VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT:
+      // The key says the screen, not the card; the path stays that of a loss (relaunch that recreates).
+      return Refusal{.code = RefusalCode::DeviceLost,
+                     .detail = "window surface lost (screen unplugged or output destroyed)",
+                     .key = std::string(kSurfaceLostKey)};
+    case VK_ERROR_OUT_OF_DEVICE_MEMORY:
+      return Refusal{RefusalCode::GpuMemoryExhausted, "vkQueuePresentKHR: VK_ERROR_OUT_OF_DEVICE_MEMORY"};
+    default:
+      return Refusal{RefusalCode::VendorCallFailed,
+                     std::format("vkQueuePresentKHR (VkResult {})", static_cast<int>(refused))};
+  }
+}
+
+bool driver_lost_device(VkInstance instance, VkDevice device, PFN_vkGetInstanceProcAddr get_proc_addr) {
+  if (device == VK_NULL_HANDLE || get_proc_addr == nullptr) return false;
+  const auto device_proc =
+      reinterpret_cast<PFN_vkGetDeviceProcAddr>(get_proc_addr(instance, "vkGetDeviceProcAddr"));
+  if (device_proc == nullptr) return false;
+  const auto create = reinterpret_cast<PFN_vkCreateSemaphore>(device_proc(device, "vkCreateSemaphore"));
+  const auto destroy = reinterpret_cast<PFN_vkDestroySemaphore>(device_proc(device, "vkDestroySemaphore"));
+  const auto counter =
+      reinterpret_cast<PFN_vkGetSemaphoreCounterValue>(device_proc(device, "vkGetSemaphoreCounterValue"));
+  const auto wait = reinterpret_cast<PFN_vkWaitSemaphores>(device_proc(device, "vkWaitSemaphores"));
+  if (create == nullptr || destroy == nullptr || counter == nullptr || wait == nullptr) return false;
+  const VkSemaphoreTypeCreateInfo type{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
+                                       .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
+                                       .initialValue = 0};
+  const VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, .pNext = &type};
+  VkSemaphore asked = VK_NULL_HANDLE;
+  if (const VkResult made = create(device, &info, nullptr, &asked); made != VK_SUCCESS)
+    return made == VK_ERROR_DEVICE_LOST;
+  std::uint64_t value = 0;
+  bool lost = counter(device, asked, &value) == VK_ERROR_DEVICE_LOST;
+  if (!lost) {
+    // Already reached: returns at once. A driver may say the loss to a wait and not to a reading.
+    const VkSemaphoreWaitInfo reached{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
+                                      .semaphoreCount = 1,
+                                      .pSemaphores = &asked,
+                                      .pValues = &value};
+    lost = wait(device, &reached, 0) == VK_ERROR_DEVICE_LOST;
+  }
+  destroy(device, asked, nullptr);
+  return lost;
 }
 
 }  // namespace kirari::app::play

@@ -23,7 +23,7 @@ void read_folder_numbers(const fs::path& file, NumberedEpisode& seen) {
   std::error_code error;
   for (fs::directory_iterator it(file.parent_path(), error), end; !error && it != end; it.increment(error)) {
     if (!same_series(it->path(), file)) continue;
-    const auto place = episode_place(core::to_utf8(it->path().stem()));
+    const auto place = episode_place(core::to_utf8(it->path().stem()), naming_folder(file.parent_path()));
     if (!counts_in_list(place)) continue;
     if (const auto name = file_episode_name(it->path())) {
       seen.lowest = std::min(seen.lowest, name->episode);

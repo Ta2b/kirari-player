@@ -165,10 +165,10 @@ TEST_CASE("native GMFSS: the IFNet is found and extracted in the fusions of both
   // Without a union GridNet, or in front of a base fusion (four images): refused, no native fusion.
   const auto headless = gmfss_ifnet_tensor(mini_fusion("rife", "gmfss.fusionnet.other.weight"));
   REQUIRE_FALSE(headless);
-  CHECK(headless.error().code == RefusalCode::FieldMissing);
+  CHECK(headless.error().code == RefusalCode::ModelMismatch);
   const auto base = gmfss_ifnet(mini_fusion("rife", std::string(kHead), 4), 32, 32);
   REQUIRE_FALSE(base);
-  CHECK(base.error().code == RefusalCode::FieldMissing);
+  CHECK(base.error().code == RefusalCode::ModelMismatch);
 }
 
 TEST_CASE("native GMFSS: the GridNet and the four IFNet blocks are read in the exported fusion",

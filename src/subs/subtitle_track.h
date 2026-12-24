@@ -59,13 +59,12 @@ class SubtitleTrack {
                                                     TextMarkup markup = TextMarkup::Srt);
   // Complete ASS or SSA script, in memory.
   static std::expected<SubtitleTrack, Refusal> from_ass(const AssLibrary& library, std::string_view script);
-  // Complete SRT file, in memory.
-  static std::expected<SubtitleTrack, Refusal> from_srt(const AssLibrary& library, std::string_view file,
-                                                        TextLook look = TextLook::Outline);
-  // External file of an extension that external_script() knows, of at most kMaxScriptBytes.
+  // External file of an extension that external_script() knows, of at most kMaxScriptBytes. tags: what its
+  // name adds to the video's (".fr.forced"), where the encoding is read first (text_encoding.h: name_hint).
   static std::expected<SubtitleTrack, Refusal> load(const AssLibrary& library,
                                                     const std::filesystem::path& path,
-                                                    TextLook look = TextLook::Outline);
+                                                    TextLook look = TextLook::Outline,
+                                                    std::optional<std::string_view> tags = std::nullopt);
 
   // Adds a packet; a duplicate, seen again after a seek, is ignored. Refused: timestamp, duration or size out
   // of bounds; full track (kMaxTrackBytes, kMaxTrackEvents), reported once, the following packets discarded

@@ -210,10 +210,39 @@ constexpr std::array kRead = {
     Read{"Show S2 1 of 12", "show", 1, 2},
     Read{"Show OVA 1 of 2 [1080p]", "show ova", 1},
     Read{"Show - The Trial 1 of 12", "show - the trial", 1},
+    // --- "2 of 12", then a title that holds a number ---
+    Read{"Show 02 of 12 The War Part 1", "show", 2},
+    Read{"[Grp]_Show_03_of_12_The_War_Part_2", "show", 3},
+    Read{"Show 2 of 12 Apollo 13", "show", 2},
+    Read{"86 1 of 12 The War Part 1", "86", 1},
+    Read{"Show Part 1 of 2 05", "show part 1 of 2", 5},
     Read{"Show 01 of 05 - The Last Battle", "show", 1},
     Read{"Show 1 of 12 - 7 Blades", "show", 1},
     Read{"Show 1 of 12 [10][1080p]", "show", 1},
     Read{"Mob Psycho 100 1 of 12", "mob psycho 100", 1},
+    // --- A dash between the season and the episode, an episode in several parts ---
+    Read{"Show S01-E05 1080p", "show", 5},
+    Read{"Show.S02-EP05.1080p", "show", 5, 2},
+    Read{"Show - 05A", "show", 5, 1, 1},
+    Read{"Show - 05b [1080p]", "show", 5, 1, 2},
+    Read{"Show S01E05A 1080p", "show", 5, 1, 1},
+    Read{"Show - 12Bv2", "show", 12, 1, 2},
+    Read{"[Group][Show][05B][1080p]", "show", 5, 1, 2},
+    Read{"Show 3D - 05", "show 3d", 5},
+    Read{"Show 05 10bit", "show", 5},
+    // --- "10b", the depth of the picture or of the sound, but the second part of the tenth episode ---
+    Read{"Show 05 1080p 10b x265", "show", 5},
+    Read{"Show 05 HEVC 10b FLAC 24b", "show", 5},
+    Read{"Show 12 [10b][1080p]", "show", 12},
+    Read{"Show 12 [1080p][10b]", "show", 12},
+    Read{"[Group][Show][05][10b][1080p]", "show", 5},
+    Read{"Mob Psycho 100 - 10b", "mob psycho 100", 10, 1, 2},
+    Read{"[VCB-Studio] Mob Psycho 100 [10B][Ma10p_1080p]", "mob psycho 100", 10, 1, 2},
+    Read{"[Group] Show [10b][1080p]", "show", 10, 1, 2},
+    Read{"[Group][Mob Psycho 100][10b][1080p]", "mob psycho 100", 10, 1, 2},
+    Read{"Show 10B 1080p", "show", 10, 1, 2},
+    Read{"Show S2 10b", "show", 10, 2, 2},
+    Read{"Show 2 Episode 10b", "show 2", 10, 1, 2},
     // --- "Épisode", composed or not ---
     Read{"Naruto Épisode 05 VOSTFR", "naruto", 5},
     Read{"Naruto épisode 5", "naruto", 5},
@@ -235,6 +264,32 @@ TEST_CASE("Episode place: the number, the season and the title of real names", "
     CHECK(place->episode == read.episode);
     CHECK(place->part == read.part);
     CHECK(place->last == (read.last > 0 ? read.last : read.episode));
+  }
+}
+
+// The other reading a folder can prefer (episodes_test.cpp): only where the name alone took a later number.
+TEST_CASE("Episode place: the number before the title of the episode", "[app][episodes]") {
+  struct Before {
+    std::string_view stem;
+    std::string_view series;
+    int episode = 0;
+  };
+  for (const Before& read : std::array{
+           Before{"12 - Jupiter Jazz 1", "my show", 12}, Before{"003 - Team 7", "my show", 3},
+           Before{"24 - Apollo 13 VOSTFR [1080p]", "my show", 24}, Before{"12 - 7 Blades", "my show", 12},
+           Before{"Naruto 012 - Room 10", "naruto", 12}, Before{"86 - Eighty Six 10", "my show", 86}}) {
+    INFO(read.stem);
+    const auto place = place_before_title(read.stem, kFolder);
+    CHECK(place.has_value());
+    if (!place) continue;
+    CHECK(place->series == read.series);
+    CHECK(place->episode == read.episode);
+  }
+  for (const std::string_view stem :
+       {"01 - Room 10", "13 - The Last Battle Part 2", "Naruto - 003 - Team 7", "Show - 05", "86 - 12 VOSTFR",
+        "Show S01E12 - Jupiter Jazz 1", "E12 - Jupiter Jazz 1", "Suzume (2022)"}) {
+    INFO(stem);
+    CHECK_FALSE(place_before_title(stem, kFolder));
   }
 }
 
@@ -268,6 +323,77 @@ TEST_CASE("Episode place: a film or a bonus without a number has none", "[app][e
         "Title.1080p.WEB-DL.DDP5.1.H.264-GRP", "Show S2 [1080p]"}) {
     INFO(stem);
     CHECK_FALSE(episode_place(stem, kFolder));
+  }
+}
+
+TEST_CASE("Episode name: a film's year in parentheses", "[app][episodes]") {
+  struct Film {
+    std::string_view stem;
+    std::string_view title;
+    int year = 0;
+  };
+  for (const Film& film :
+       std::array{Film{"Kimi no Na wa (2016) [BD 1080p]", "Kimi no Na wa", 2016},
+                  Film{"[Group] Suzume no Tojimari (2022) [BD 1080p]", "Suzume no Tojimari", 2022},
+                  Film{"Your Name (2016) 1080p BluRay x264", "Your Name", 2016},
+                  Film{"Blade Runner 2049 (2017) [1080p]", "Blade Runner 2049", 2017},
+                  Film{"Your.Name.2016.1080p.BluRay", "Your Name", 2016},
+                  Film{"Suzume (2022) [1080p] [BluRay] [5.1] [YTS.MX]", "Suzume", 2022},
+                  Film{"The Menu (2022) [1080p]", "The Menu", 2022},
+                  Film{"The.Lorax.2012.DVDRip.XviD.AC3.Hive-CM8", "The Lorax", 2012},
+                  Film{"Akira 1988 1080p BluRay x265 10b", "Akira", 1988},
+                  Film{"Akira (1988) [10b][1080p]", "Akira", 1988},
+                  Film{"Ghost in the Shell 1995 BluRay 1080p 24b FLAC", "Ghost in the Shell", 1995}}) {
+    INFO(film.stem);
+    CHECK(episode_name(film.stem, kFolder) ==
+          EpisodeName{.title = std::string(film.title), .episode = 1, .film = true, .year = film.year});
+  }
+  // The year of a series before what is not an episode of it.
+  for (const std::string_view stem :
+       {"Soma (2015) - Menu", "Show (2019) NCOP1 [1080p]", "(2016) [1080p]", "Show (2019) NCOP1a [1080p]",
+        "[VCB-Studio] Show (2019) [NCOP][Ma10p_1080p]", "[VCB-Studio] Show (2019) [NCED_EP03][Ma10p_1080p]",
+        "[VCB-Studio] Show (2019) [Menu01][Ma10p_1080p]", "[VCB-Studio] Show (2019) [PV01][Ma10p_1080p]",
+        "[VCB-Studio] Show (2019) [OVA][Ma10p_1080p]", "[Group] Show (2019) [OAD]", "Show (2019) [SP][1080p]",
+        "Show (2019) [CM Collection][1080p]", "Show (2019) [Trailer 2]", "Show (2019) [Extras] [1080p]",
+        "[Group] Show (2019) [Creditless OP][1080p]", "[Group] Show (2019) [Clean Opening]",
+        "Show 2019 NCOP 1080p"}) {
+    INFO(stem);
+    CHECK_FALSE(episode_name(stem, kFolder));
+  }
+}
+
+// The layout of media libraries: the title is the folder's above the season's.
+TEST_CASE("Episode name: a folder that only says the season leaves the title to the one above",
+          "[app][episodes]") {
+  struct InFolder {
+    std::string_view file;
+    EpisodeName name;
+  };
+  const std::array kInFolders = {
+      InFolder{"/anime/Frieren/Season 1/S01E05.mkv", {"Frieren", 1, 5}},
+      InFolder{"/anime/Frieren/Season 01/05.mkv", {"Frieren", 1, 5}},
+      InFolder{"/anime/Frieren/Season 1/05 - Phantoms of the Dead.mkv", {"Frieren", 1, 5}},
+      InFolder{"/anime/Frieren/Saison 2/Episode 05.mkv", {"Frieren", 2, 5}},
+      InFolder{"/anime/[Group] Frieren (BD 1080p)/S02 [1080p]/05.mkv", {"Frieren", 2, 5}},
+      InFolder{"/anime/Frieren/2nd Season/05.mkv", {"Frieren", 2, 5}},
+      // The season written in the name wins over the folder's.
+      InFolder{"/anime/Frieren/Season 1/S02E05.mkv", {"Frieren", 2, 5}},
+      InFolder{"/anime/Frieren/Season 1/Dandadan - 05.mkv", {"Dandadan", 0, 5}},
+      InFolder{"/anime/Frieren/Specials/S00E02.mkv",
+               {.title = "Frieren", .season = 0, .episode = 2, .special = true}},
+      InFolder{"/anime/Frieren/Specials/02.mkv",
+               {.title = "Frieren", .season = 0, .episode = 2, .special = true}},
+      InFolder{"/anime/Special A/05.mkv", {"Special A", 0, 5}},
+  };
+  for (const InFolder& one : kInFolders) {
+    INFO(one.file);
+    CHECK(file_episode_name(core::path_from_utf8(one.file)) == one.name);
+  }
+  // No title above either: nothing is asked for a season's name.
+  for (const std::string_view file :
+       {"/Season 1/S01E05.mkv", "Season 1/S01E05.mkv", "/anime/Frieren/Season 1/Specials/S00E01.mkv"}) {
+    INFO(file);
+    CHECK_FALSE(file_episode_name(core::path_from_utf8(file)));
   }
 }
 

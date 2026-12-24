@@ -32,8 +32,11 @@ namespace kirari::subs {
 // Live atlases at most, at subs and render combined: a moving sign needs one per frame of the player's ring
 // (kMaxKeptSubtitles). Created on demand, 8 MiB each for a drawing that covers a 4K output.
 inline constexpr std::size_t kMaxAtlasesInFlight = 14;
-// Maximum side of an atlas, in pixels: the 2D size Vulkan guarantees.
-inline constexpr int kMaxAtlasSide = 4096;
+// Side of an atlas on any card, in pixels: the 2D size Vulkan guarantees. Two drawings that cover a 4K output
+// exceed it.
+inline constexpr int kGuaranteedAtlasSide = 4096;
+// Side of an atlas on a card whose textures allow it: beyond, the memory of the atlases is the limit.
+inline constexpr int kMaxAtlasSide = 8192;
 // Rectangles at most in a subtitle image.
 inline constexpr std::size_t kMaxRectsPerFrame = 16384;
 // Render requests without an answer at most, per requester: this is also the bound of subs's mailbox for

@@ -1,12 +1,20 @@
-// Windows ends the session: the player is asked to quit, and the system waits for it, for a bounded time.
+// The system ends the player (session, terminal): it is asked to quit, and Windows waits for it, for a
+// bounded time.
 #include "app/play/player/session_end.h"
 
 #include <atomic>
 #include <chrono>
 #include <future>
 #include <thread>
+#include <tuple>
 
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
+
+#ifndef _WIN32
+#include <csignal>
+#endif
 
 namespace kirari::app::play {
 namespace {
@@ -49,5 +57,37 @@ TEST_CASE("Session end: a player already leaving is awaited, not asked again", "
   CHECK(gate.ask(5000ms));
   CHECK(quits.load() == 0);
 }
+
+#ifndef _WIN32
+TEST_CASE("Session end: a terminal that closes asks the player to quit", "[session-end]") {
+  // Catch2 takes SIGTERM; SDL only takes it over from the system, as in the player.
+  const auto catch_handler = std::signal(SIGTERM, SIG_DFL);
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  {
+    SessionEnd session_end;
+    session_end.listen();
+    REQUIRE(std::raise(SIGHUP) == 0);
+    SDL_PumpEvents();
+    CHECK(SDL_HasEvent(SDL_EVENT_QUIT));
+  }
+  // Left as it was found: a player launched with nohup keeps outliving its terminal.
+  struct sigaction ignored{};
+  ignored.sa_handler = SIG_IGN;
+  struct sigaction before{};
+  REQUIRE(sigaction(SIGHUP, &ignored, &before) == 0);
+  CHECK(before.sa_handler == SIG_DFL);
+  {
+    SessionEnd session_end;
+    session_end.listen();
+    struct sigaction now{};
+    REQUIRE(sigaction(SIGHUP, nullptr, &now) == 0);
+    CHECK(now.sa_handler == SIG_IGN);
+  }
+  sigaction(SIGHUP, &before, nullptr);
+  SDL_Quit();
+  std::ignore = std::signal(SIGTERM, catch_handler);
+}
+#endif
 
 }  // namespace kirari::app::play

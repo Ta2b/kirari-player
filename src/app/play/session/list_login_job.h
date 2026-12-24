@@ -12,6 +12,7 @@
 #include <stop_token>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "app/play/session/list_accounts.h"
 #include "app/play/session/list_login.h"
@@ -41,6 +42,7 @@ class ListLoginJob {
   // MyAnimeList: the address of the error page, if the return could not come (port taken).
   void paste_mal(std::string pasted);
   void cancel();
+  // Quick, as the rest: the file is written in the background, and the account leaves accounts() then.
   void disconnect(ListService service);
 
   ListLoginState state() const;
@@ -51,6 +53,9 @@ class ListLoginJob {
   void launch(ListService service, std::function<void(const std::stop_token&)> work,
               std::optional<std::stop_source> browser = std::nullopt);
   void finish(ListService service, std::expected<ListAccount, Refusal> found);
+  // The accounts of leaving_, one after the other until there is none.
+  void write_departures();
+  void forget_account(ListService service);
 
   std::filesystem::path settings_dir_;
   std::filesystem::path accounts_file_;
@@ -60,7 +65,11 @@ class ListLoginJob {
   ListAccounts accounts_;
   std::optional<std::string> mal_pasted_;
   std::stop_source browser_wait_;  // stopped by paste_mal: the pasted address takes the place of the return
-  std::jthread thread_;            // last: stopped and joined before the rest
+  std::vector<ListService> leaving_;  // to disconnect
+  bool departing_ = false;            // departures_ is running
+  // Last: stopped and joined before the rest. A disconnection asked for just before the closing is written.
+  std::jthread thread_;
+  std::jthread departures_;
 };
 
 }  // namespace kirari::app::play

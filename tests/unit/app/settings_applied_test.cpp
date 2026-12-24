@@ -20,6 +20,7 @@ TEST_CASE("D50-08: a language preference reloads the video to choose the tracks 
   PlaySettings wanted = running;
   wanted.language_version = running.language_version == LanguageVersion::Original ? LanguageVersion::Dubbed
                                                                                   : LanguageVersion::Original;
+  wanted.language_presets = language_presets_for(wanted.own_language, wanted.language_version);
   const Change change = change_between(running, wanted, true);
   CHECK(change.cost == ChangeCost::Reopen);
   CHECK(change.reason.contains("tracks are chosen again"));

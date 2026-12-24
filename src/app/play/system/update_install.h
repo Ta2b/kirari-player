@@ -135,7 +135,7 @@ std::optional<Refusal> lacking_install_space(const core::UpdatePackage& package,
 // How download_update may go about it.
 struct DownloadWhen {
   // A video plays, read again before each step: the download is bounded in rate and the unpacking waits for
-  // the closing of the restart. Empty: no video.
+  // the end of the video or the restart. Empty: no video.
   std::function<bool()> playing;
   // Asked by the user ("Install now"): without the wait after a failure, and a version refused here is tried
   // again.
@@ -167,9 +167,15 @@ std::expected<onnx::KeyLock, Refusal> lock_install(const std::filesystem::path& 
 std::int64_t retry_delay_seconds(int failures);
 
 // At launch: unpacked folders and copied .AppImages that update.toml no longer names, the files a rollback
-// set aside, and the downloads of other versions.
-void clean_install_leftovers(const InstallPlace& place, const std::filesystem::path& app_data,
-                             const UpdateState& state);
+// set aside, what an .AppImage renamed or removed left beside it (its old image, its trial), and the
+// downloads of other versions. An update.toml that does not read says nothing of them:
+// they stay for a later launch.
+void clean_install_leftovers(const InstallPlace& place, const std::filesystem::path& state_file);
+
+// The prepared update of this copy that update.toml names (ready_*), while it is still there; empty without
+// one, or for another copy's. prepared_whole: with every file its package lists.
+std::filesystem::path prepared_here(const UpdateState& state, const InstallPlace& place);
+bool prepared_whole(const std::filesystem::path& ready, const InstallPlace& place);
 
 // This copy is in trial, or an installation or a rollback of it is unfinished (update_record.h): nothing goes
 // over it before. installs_at_close: something to install over this copy at closing, not blocked; a
@@ -209,8 +215,18 @@ std::expected<void, Refusal> prepare_downloaded(const std::filesystem::path& sta
                                                 const InstallPlace& place, const std::stop_token& stop,
                                                 const Unpack& unpack);
 
-// At the closing of a restart the user asked for (update_thread.h): the prepared update (or, if a video left
-// no time to prepare it, the downloaded file, prepared now) is put in place and tried (self_test);
+// A restart asked to install (UpdateState::install_asked) a download that a video left unprepared.
+bool asked_unprepared(const UpdateState& state, const InstallPlace& place);
+// It is prepared before the window goes (prepare_asked_update, update_screen.h): what the updates thread is
+// preparing is waited for, not done twice, and no delay holds it, the user asked. Another process
+// installing: left to the closing, which waits for it.
+std::expected<void, Refusal> prepare_asked(const std::filesystem::path& state_file, const InstallPlace& place,
+                                           const std::stop_token& stop);
+std::expected<void, Refusal> prepare_asked(const std::filesystem::path& state_file, const InstallPlace& place,
+                                           const std::stop_token& stop, const Unpack& unpack);
+
+// At the closing of a restart the user asked for (update_thread.h): the prepared update (or the downloaded
+// file, prepared now, if nothing could prepare it before) is put in place and tried (self_test);
 // update.toml forgets it, the copy keeps the trial (update_trial.h). A swap or a trial that fails puts the
 // old files back. Nothing goes over a version of this copy still in trial or a swap still kept. True when an
 // update was installed. held: the install lock, taken by the caller; without it, it is taken here.
@@ -232,8 +248,11 @@ std::expected<bool, Refusal> install_if_asked(const std::filesystem::path& state
                                               const onnx::KeyLock& held, const SelfTest& self_test,
                                               const Unpack& unpack);
 
-// The closing could not take the install lock (why): an installation asked for by a player that restarts is
-// said to have failed at the next video, and the request goes in any case.
-void install_held_back(const std::filesystem::path& state_file, bool restarting, const Refusal& why);
+// The preparation was refused, or the closing could not take the install lock (why): an installation asked
+// for by a player that restarts is said to have failed at the next video, and the request goes in any case.
+// version: the one asked for, which a preparation that found the download changed no longer leaves in
+// update.toml; empty, read there.
+void install_held_back(const std::filesystem::path& state_file, bool restarting, const Refusal& why,
+                       std::string version = {});
 
 }  // namespace kirari::app::play

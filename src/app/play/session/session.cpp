@@ -96,6 +96,7 @@ void Session::command(const Command& command) {
                  // replays keep it doubled.
                  [this](const cmd::Seek& seek) {
                    seek_lost_at_us_.reset();
+                   burst_.reset();  // the next arrow starts from this target
                    seek_to(seek.target_us, seek.exact);
                  },
                  [this](const cmd::SeekRelative& seek) {
@@ -335,7 +336,6 @@ void Session::on_refusal(const StageRefusal& refusal) {
   for (const std::string& line : refusal_lines_.push(refusals_.back(), std::chrono::steady_clock::now()))
     log_channel("app")->warn("{}", line);
   if (refusals_.size() > kMaxRefusals) refusals_.erase(refusals_.begin());
-  osd_at_us_.reset();  // the refusal appears at the next round
   if (refusal.refusal.code == RefusalCode::SourceResized) resized_ = true;
   if (refusal.fatal && !resized_ && !failure_)
     failure_ = Refusal{.code = refusal.refusal.code,
@@ -519,12 +519,13 @@ void Session::choose(std::int64_t host_now) {
     last_fresh_host_us_ = host_now;
     return;
   }
-  const ClockSnapshot now = clock_.snapshot();
+  ClockSnapshot now = clock_.snapshot();
   watch_clock(now, host_now);
   if (!now.valid || now.epoch != epoch_) return;  // clock not started yet: the frame stays
   // A stopped clock is still valid: with the display's lead, it would call for the frames after the one a
   // pause, a step or a seek holds. They stay in the queue (step_from_queue, resume).
   if (paused_) return;
+  if (follow_jump()) now = clock_.snapshot();
   // The frame chosen now appears after display_delay_us; it must be the one whose pts is closest to that
   // instant, within half a period.
   const std::int64_t period = display_period();
@@ -860,7 +861,10 @@ void Session::pace(const RingFrame& frame, std::int64_t visible_us) {
   // The lag is only read during playback: while paused or before starting, the clock is frozen.
   const ClockSnapshot now = clock_.snapshot();
   const bool running = !paused_ && now.valid && now.epoch == epoch_ && frame.pts_us != kNoPts;
-  stats_.paced(frame.pts_us, running ? now.media_at(visible_us) - frame.pts_us : 0, pacing_period_us(),
+  // A slow passage of a variable-rate file is not late on the announced rate: its own dates say so.
+  const std::int64_t nominal = pacing_period_us();
+  const std::int64_t period = nominal > 0 ? std::max(nominal, frame.spacing_us) : 0;
+  stats_.paced(frame.pts_us, running ? now.media_at(visible_us) - frame.pts_us : 0, period,
                frame.uninterpolated, frame.planned_gap_us);
 }
 

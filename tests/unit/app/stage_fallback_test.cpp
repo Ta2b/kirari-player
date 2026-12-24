@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "app/play/export/export_checks.h"
 #include "app/play/player/links.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/ui/visible_error.h"
@@ -352,6 +353,21 @@ TEST_CASE("a TemporalFix refused at preparation is said on screen, under its own
     CHECK(stage_notice(notes).empty());
     CHECK(stage_panel_note(notes).find("Temporal stabilization") != std::string::npos);
   }
+  {
+    // Fused, it leaves the place to its graph with the encoder's cache where there is one: nothing is missing
+    // from the picture, on screen or in an exported file.
+    std::vector<StageNote> notes;
+    bool fresh = false;
+    InnerFallbacks inner(&memory, "ep02.mkv", notes, fresh);
+    inner.failed(ChainStage::Upscale, key, why, fused_temporal_part(true));
+    CHECK(stage_notice(notes).empty());
+    CHECK(stage_panel_note(notes).find("fallback engine") != std::string::npos);
+    CHECK_FALSE(export_chain_gap({.temporal_fix_wanted = true, .temporal_fix = true, .notes = notes}));
+    // That graph refused too: said by its name.
+    inner.failed(ChainStage::Upscale, "temporal-fix", why, StagePart::TemporalFix);
+    CHECK(stage_notice(notes).str().find("Temporal stabilization") != std::string::npos);
+  }
+  CHECK(fused_temporal_part(false) == StagePart::TemporalFix);
   // GMFSS replaced by RIFE says so, apart from a fallback of RIFE's own engine.
   std::vector<StageNote> notes;
   bool fresh = false;
@@ -483,6 +499,13 @@ TEST_CASE("A TemporalFix refusal during playback only removes it, SPAN stays", "
   CHECK(plan->notes[0].fresh);
   CHECK(stage_notice(plan->notes).str().find("Temporal stabilization") != std::string::npos);
   CHECK(stage_panel_note(plan->notes).find("Upscaling") == std::string::npos);
+  // A setting that reloads the chain does not say it again: the panel keeps it.
+  memory.note_said();
+  plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep01.mkv", true);
+  REQUIRE(plan);
+  CHECK(plan->settings.temporal_fix == TemporalFix::Off);
+  REQUIRE(plan->notes.size() == 1);
+  CHECK(stage_notice(plan->notes).empty());
   // The next video of the same size does not rebuild it; another size tries it again.
   plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep02.mkv", true);
   REQUIRE(plan);
@@ -491,6 +514,19 @@ TEST_CASE("A TemporalFix refusal during playback only removes it, SPAN stays", "
   CHECK_FALSE(plan->notes[0].fresh);  // in the panel only
   CHECK(stage_notice(plan->notes).empty());
   plan = plan_stages(wanted, memory, kWidth / 2, kHeight / 2, kLibrary, "ep03.mkv", true);
+  REQUIRE(plan);
+  CHECK(plan->settings.temporal_fix == TemporalFix::Normal);
+  // So do another strength, and the half size of a full one.
+  PlaySettings lighter = wanted;
+  lighter.temporal_fix = TemporalFix::Light;
+  plan = plan_stages(lighter, memory, kWidth, kHeight, kLibrary, "ep01.mkv", true);
+  REQUIRE(plan);
+  CHECK(plan->settings.temporal_fix == TemporalFix::Light);
+  PlaySettings full = wanted;
+  full.temporal_fix_full = true;
+  StageMemory after_full;
+  REQUIRE(retreat_stage(&after_full, temporal, full, true, true, kWidth, kHeight, kLibrary, "ep01.mkv"));
+  plan = plan_stages(wanted, after_full, kWidth, kHeight, kLibrary, "ep01.mkv", true);
   REQUIRE(plan);
   CHECK(plan->settings.temporal_fix == TemporalFix::Normal);
   // TemporalFix already off: nothing to remove.
@@ -579,14 +615,50 @@ TEST_CASE("C31-09: a full video memory only removes the stage for its video", "[
   REQUIRE(next);
   CHECK(next->settings.upscale);
   CHECK(next->notes.empty());
-  // The shortcut (holds) says the same thing as the menu (find): remembered for ep01 only.
-  CHECK(memory.holds(ChainStage::Upscale, "ep01.mkv"));
-  CHECK_FALSE(memory.holds(ChainStage::Upscale, "ep02.mkv"));
   // A real refusal with the same signature still applies to every video.
   refuse(memory, ChainStage::Upscale, wanted);
   next = plan(wanted, memory, true, "ep02.mkv");
   REQUIRE(next);
   CHECK_FALSE(next->settings.upscale);
+}
+
+TEST_CASE("The shortcut holds an interpolation off only where a reopening would refuse it",
+          "[stage_fallback]") {
+  StageMemory memory;
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
+  const auto refused = [&](const PlaySettings& s, int width, int height,
+                           const std::filesystem::path& file = "ep01.mkv") {
+    return motion_refused(s, memory, width, height, kLibrary, file);
+  };
+  CHECK_FALSE(refused(wanted, kWidth, kHeight));
+  refuse(memory, ChainStage::Motion, wanted);
+  CHECK(refused(wanted, kWidth, kHeight));
+  CHECK(refused(wanted, kWidth, kHeight, "ep02.mkv"));
+  // Another size, or another engine: never tried.
+  CHECK_FALSE(refused(wanted, kWidth / 2, kHeight / 2));
+  PlaySettings other = wanted;
+  other.motion_engine = MotionEngine::DistilDrba;
+  CHECK_FALSE(refused(other, kWidth, kHeight));
+  // Cancelled or without memory: for its video only.
+  memory.forget();
+  refuse(memory, ChainStage::Motion, wanted, true);
+  CHECK(refused(wanted, kWidth, kHeight));
+  CHECK_FALSE(refused(wanted, kWidth, kHeight, "ep02.mkv"));
+}
+
+TEST_CASE("A refused stage stays refused after a live change of the reduction filter", "[stage_fallback]") {
+  PlaySettings opened = chain(PrecisionTier::Balanced);
+  opened.downscale = Downscale::Area;
+  PlaySettings running = opened;
+  running.downscale = Downscale::Hermite;
+  const Refusal lost{
+      .code = RefusalCode::VendorCallFailed, .detail = "enqueue", .key = fatal_stage_key(kMotionRefusalKey)};
+  StageMemory memory;
+  REQUIRE(retreat_stage(&memory, lost, opened, true, true, kWidth, kHeight, kLibrary, "ep01.mkv") ==
+          ChainStage::Motion);
+  const auto reopened = plan(running, memory);
+  REQUIRE(reopened);
+  CHECK(reopened->settings.rife_factor == 0);
 }
 
 TEST_CASE("A full video memory only keeps an internal fallback for its video", "[stage_fallback]") {
@@ -601,6 +673,11 @@ TEST_CASE("A full video memory only keeps an internal fallback for its video", "
   CHECK(first.refused(ChainStage::Motion, key, StagePart::Gmfss) != nullptr);
   InnerFallbacks next(&memory, "ep02.mkv", notes, fresh);
   CHECK(next.refused(ChainStage::Motion, key, StagePart::Gmfss) == nullptr);
+  // A derived model a full disk refuses: the same, the space can come back.
+  const std::string fused = inner_key("rife-fused", kLibrary, {}, kWidth, kHeight);
+  first.failed(ChainStage::Motion, fused, Refusal{RefusalCode::InsufficientSpace, "12 MiB free"});
+  CHECK(first.refused(ChainStage::Motion, fused) != nullptr);
+  CHECK(next.refused(ChainStage::Motion, fused) == nullptr);
   // A real refusal of the same engine holds for every video.
   next.failed(ChainStage::Motion, key, Refusal{RefusalCode::OperatorUnknown, "graph not taken"},
               StagePart::Gmfss);

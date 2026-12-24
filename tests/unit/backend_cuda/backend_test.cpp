@@ -19,6 +19,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/worse.h"
 #include "backend_fixture.h"
 #include "backend_frames.h"
 #include "core/sha256.h"
@@ -110,7 +111,7 @@ TEST_CASE("CUDA backend: NV12 BT.709 ingestion against the reference", "[backend
       for (int x = 0; x < w; ++x) {
         const float want = expected->planes[static_cast<std::size_t>(c)].at(x, y);
         const float have = got[static_cast<std::size_t>((c * h + y) * w + x)];
-        worst = std::max(worst, static_cast<double>(std::fabs(want - have)));
+        worst = worse(worst, static_cast<double>(std::fabs(want - have)));
       }
     }
   }
@@ -169,7 +170,7 @@ TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the wa
     double changed = 0.0;
     for (std::size_t i = 0; i < want.size(); ++i) {
       const double delta = std::fabs(static_cast<double>(want[i]) - static_cast<double>(got[i]));
-      worst = std::max(worst, delta);
+      worst = worse(worst, delta);
       changed = std::max(changed, delta);
     }
     CHECK(worst <= 3.0 / 1000.0 + 1e-3);
@@ -191,7 +192,7 @@ TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the wa
     const auto separate = download((*apart_out)->tensor());
     double apart = 0.0;
     for (std::size_t i = 0; i < separate.size(); ++i)
-      apart = std::max(apart, std::fabs(static_cast<double>(separate[i]) - static_cast<double>(got[i])));
+      apart = worse(apart, std::fabs(static_cast<double>(separate[i]) - static_cast<double>(got[i])));
     CHECK(apart <= 1e-3);
     // And that of kernels/ref/deband.h, under the bounds of the Vulkan shader (vk_backend/deband_test.cpp):
     // another offset where the card's sine and cosine round to the next pixel, on one point in a hundred.
@@ -205,7 +206,7 @@ TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the wa
     for (std::size_t i = 0; i < separate.size(); ++i) {
       const double delta = std::fabs(static_cast<double>(separate[i]) -
                                      static_cast<double>(reference->planes[i / plane].data[i % plane]));
-      from_reference = std::max(from_reference, delta);
+      from_reference = worse(from_reference, delta);
       if (delta > kernels::tolerance::kRgbF16) ++elsewhere;
     }
     CHECK(from_reference <= kernels::ref::kDebandSpread + kernels::tolerance::kRgbF16);
@@ -370,7 +371,7 @@ TEST_CASE("CUDA backend: ingestion of software-decoded frames, like those of NVD
       for (int x = 0; x < w; ++x) {
         const float want = expected->planes[static_cast<std::size_t>(c)].at(x, y);
         const float have = got[static_cast<std::size_t>((c * h + y) * w + x)];
-        worst = std::max(worst, static_cast<double>(std::fabs(want - have)));
+        worst = worse(worst, static_cast<double>(std::fabs(want - have)));
       }
     }
   }
@@ -429,7 +430,7 @@ TEST_CASE("CUDA backend: Area reduction fused into ingestion, ratio 1.5 (1080p t
         }
         const double want = sum / 2.25;
         const double have = got[static_cast<std::size_t>((c * oh + y) * ow + x)];
-        worst = std::max(worst, std::fabs(want - have));
+        worst = worse(worst, std::fabs(want - have));
       }
     }
   }
@@ -521,7 +522,7 @@ TEST_CASE("CUDA backend: fused triangle and cubic reductions, against the refere
             }
           }
           const double have = got[static_cast<std::size_t>((c * oh + y) * ow + x)];
-          worst = std::max(worst, std::fabs(sum / total - have));
+          worst = worse(worst, std::fabs(sum / total - have));
         }
       }
     }

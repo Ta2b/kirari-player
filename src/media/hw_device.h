@@ -52,6 +52,10 @@ struct HwDevice {
 // render device's.
 std::expected<HwDevice, Refusal> open_hw_device(AVCodecID codec, HwApi api, const DecoderOptions& options);
 
+// FFmpeg's NVDEC decoder of this codec, or null: none is compiled in, or NVDEC does not decode the codec. Its
+// name does not follow the codec's (mpeg2_cuvid decodes mpeg2video).
+const AVCodec* cuvid_decoder(AVCodecID codec);
+
 #if defined(KIRARI_HAVE_VA)
 // VA-API on the first render node (/dev/dri/renderD*) whose driver decodes this codec; prefer_igpu puts the
 // Intel iGPU first (it decodes AV1 and leaves the dedicated GPU to rendering).

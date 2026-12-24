@@ -3,6 +3,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -14,7 +15,15 @@ struct ExternalSubtitle {
   std::string label;     // "External · French · Épisode 01.fr.srt"
   std::string language;  // the tag read in the name ("fr", "eng"); empty without a known language
   bool forced = false;   // "forced" in the name: signs and foreign lines only, never the dialogue track
+  // What the name adds to the video's (".fr.forced"), without a word of the title; nothing: the file is not
+  // named after the video.
+  std::optional<std::string> tags = std::nullopt;
+  std::string groups;  // its [ ] and ( ) tags that the video's name does not have (" [english]")
 };
+
+// What the choice of a dialogue track reads as the file's title (media::is_full_dialogue): what its name adds
+// to the video's, whose words ("Song", "Sign") say nothing of the track; the whole name for the other files.
+std::string choice_title(const ExternalSubtitle& subtitle);
 
 // Menu index of the first external track: beyond any container stream.
 inline constexpr int kExternalSubtitleBase = 100'000;
@@ -29,5 +38,9 @@ inline constexpr std::size_t kMaxExternalSubtitles = 16;
 // if the folder cannot be read.
 std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::path& video,
                                                       std::span<const std::string> wanted = {});
+
+// ExternalSubtitle::tags of a file added by hand while `video` plays.
+std::optional<std::string> tags_after_video(const std::filesystem::path& subtitles,
+                                            const std::filesystem::path& video);
 
 }  // namespace kirari::app::play

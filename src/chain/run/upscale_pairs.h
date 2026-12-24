@@ -22,7 +22,8 @@ class PairJudge {
   void judge(const DecodedFrame& frame, PairFacts& facts);
   // A cut between two frames measured outside the current pair (DistilDRBA's next frame and its bridge,
   // Smooth's lead): the same judgment, pre-analysis shots and score relative to the area outside black bars.
-  bool cut_between(const gpu::PairScores& scores, std::int64_t left_pts_us, std::int64_t right_pts_us) const;
+  // left_us, right_us: their instants among the shots (shot_us).
+  bool cut_between(const gpu::PairScores& scores, std::int64_t left_us, std::int64_t right_us) const;
 
   std::uint64_t pairs() const { return pairs_; }
   std::uint64_t cuts() const { return cuts_; }

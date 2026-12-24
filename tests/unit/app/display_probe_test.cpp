@@ -99,6 +99,19 @@ TEST_CASE("F22-01: the chain reopened by a move to another screen reads the new 
 
 }  // namespace
 
+// A television or a dock slow to answer at launch: its VRR, its OLED and its primaries are taken once it
+// reads, without waiting for the window to change screen or state.
+TEST_CASE("Periodic readings: a screen whose EDID did not read is asked again", "[app][display]") {
+  CHECK(periodic_reads(true, false, false).display);
+  CHECK(periodic_reads(true, true, false).display);          // --sdr: the OLED care and the VRR still follow
+  CHECK_FALSE(periodic_reads(false, false, false).display);  // not at each refresh rate reading
+  CHECK_FALSE(periodic_reads(true, false, true).display);    // known: only a move reads it again
+  CHECK(periodic_reads(true, false, true).peak);
+  CHECK_FALSE(periodic_reads(true, true, true).peak);  // --sdr: nothing follows it
+  CHECK_FALSE(periodic_reads(true, true, false).peak);
+  CHECK_FALSE(periodic_reads(false, false, true).peak);
+}
+
 TEST_CASE("B11-05: a slow display probe does not hold back the thread that requests it", "[display_probe]") {
   Gate gate;
   DisplayProbe probe(nullptr, slow_readers(gate), &wake_count, &gate);

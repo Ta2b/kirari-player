@@ -43,9 +43,10 @@ struct DisplaySdl {
 };
 DisplaySdl display_sdl(SDL_Window* window);
 double display_refresh_hz(SDL_Window* window, const DisplaySdl& sdl);
-// A hidden benchmark run (--display-hz) simulates the calibrated screen's refresh rate, whatever screen its
-// hidden window lands on: display_refresh_hz then returns it. 0: the window's screen. Set once at launch.
-void simulate_refresh_hz(double hz);
+// A hidden benchmark run simulates the calibrated screen, whatever screen its hidden window lands on:
+// display_refresh_hz then returns this refresh rate (--display-hz), and content_peak this HDR peak in nits
+// (--display-peak). 0: the window's screen. Set once at launch.
+void simulate_display(double hz, double peak_nits);
 std::optional<double> content_peak_nits(SDL_Window* window, const DisplaySdl& sdl);
 // The same peak with its source and, under Windows, DXGI's full field. Off the presenting thread
 // (display_probe.h): DXGI, the registry and the EDID are read there.
@@ -56,7 +57,7 @@ struct PeakFacts {
   bool windows = false;
   bool sdl_hdr = false;           // SDL says HDR is active, with a headroom above 1
   double headroom = 1.0;          // SDL's HDR headroom
-  double sdr_white_nits = 203.0;  // Windows: the "SDR content brightness" slider
+  double sdr_white_nits = 203.0;  // Windows: the "SDR content brightness" slider; Wayland: reference white
   // What the system says of HDR on this screen: "Use HDR" under Windows, the output's "highDynamicRange" in
   // KWin's file under Linux. It goes before SDL, which does not always see an active HDR, and whose headroom
   // also passes 1 on an SDR screen KWin dims by software. Nothing: the system does not say.
@@ -80,6 +81,8 @@ std::optional<bool> kwin_hdr(const std::optional<KwinOutput>& kwin, bool sdl_hdr
 // An unplugged laptop (SDL_GetPowerInfo): the card is throttled there, the benchmark notes it. Auto is not
 // capped there: its ceiling stays the screen's maximum.
 bool on_battery();
+// A machine without a battery: a desktop.
+bool no_battery();
 // What SDL (and, under Windows, the display configuration) says about the HDR of the window's screen, for the
 // log: enough to understand why an HDR screen is seen as SDR.
 std::string describe_hdr(SDL_Window* window);

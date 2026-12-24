@@ -25,7 +25,7 @@ namespace kirari::app::play {
 struct BenchRun {
   Tier level = Tier::Normal;
   std::int64_t presents = 0;    // screen presentations during the run
-  std::int64_t dropped = 0;     // frames that arrived too late, never shown
+  std::int64_t dropped = 0;     // frames that arrived too late, never shown; each is also a missed one
   std::int64_t missing = 0;     // missed frames (GPU late), apart from intended ones
   std::int64_t lag_p95_us = 0;  // presentation delay, 95th percentile
   std::int64_t period_us = 0;   // screen period; 0: unknown (60 Hz)
@@ -43,6 +43,10 @@ inline constexpr std::int64_t kMinPresents = 120;  // under this number, the run
 // --seconds=10 --stats=s.tsv` on the RTX 4070 Ti, missing/dropped over time, tells where the start ends.
 inline constexpr std::int64_t kBenchWarmupUs = 1'000'000;
 
+// The frames a run lost, skipped or never made (lost_frames, frame_stats.h).
+std::int64_t lost_frames(const BenchRun& run);
+// Their share of the presentations; 1 for a run that presented nothing.
+double loss_rate(const BenchRun& run);
 // Does the machine hold this level? A run that is too short, or below its target frame rate, does not hold.
 bool holds(const BenchRun& run);
 
@@ -131,9 +135,10 @@ std::optional<std::string> next_rife_model(const std::string& held);
 // motion warp; the throughput changes. 7: fused Vulkan RIFE in motion mode, the warp outside the network; the
 // throughput changes. 8: Vulkan carries the native recipes (RIFE, SPAN, DistilDRBA), the throughput changes;
 // without matrix units, the level plays ArtCNN C4F16 instead of SPAN, like Auto (a version 7 measured SPAN
-// there). CUDA 6: native kernels only, without TensorRT.
-inline constexpr std::int64_t kBenchVersion = 8;
-inline constexpr std::int64_t kCudaBenchVersion = 6;
+// there). CUDA 6: native kernels only, without TensorRT. 9 and CUDA 7: a skipped frame counts once instead of
+// twice, and SPAN takes half the time under CUDA; an older file judged its levels too harshly.
+inline constexpr std::int64_t kBenchVersion = 9;
+inline constexpr std::int64_t kCudaBenchVersion = 7;
 std::string format_bench(const BenchResult& result);
 std::expected<BenchResult, Refusal> parse_bench(std::string_view toml);
 std::expected<BenchResult, Refusal> load_bench(

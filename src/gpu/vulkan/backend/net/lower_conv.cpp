@@ -472,8 +472,8 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   const std::uint32_t cout_g = static_cast<std::uint32_t>(result[1]) / groups;
   const std::uint32_t quads = default_quads(cout_g);
   std::vector<KernelChoice> out;
-  // The coopmat variants, first for a family of the allow list, after the others otherwise
-  // (Target::matrix_first): without the autotuner, a device outside the list keeps the direct kernel.
+  // The coopmat variants, first for an identified family, after the others otherwise
+  // (Target::matrix_first): without the autotuner, a device of an unknown family keeps the direct kernel.
   std::vector<KernelChoice> matrix;
   const bool conv = node.op == lower::OpKind::Conv;
   if (conv && matrix_eligible(graph, node, target)) {

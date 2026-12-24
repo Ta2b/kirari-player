@@ -30,6 +30,8 @@
 namespace kirari::gpu::vk::test {
 namespace {
 
+using kirari::test::worse;
+
 namespace fs = std::filesystem;
 
 // A synthetic anime drawing: flat areas, gradient, sharp lines; shift moves it to the right.

@@ -131,7 +131,7 @@ TEST_CASE("free rate: the starved pair in strong motion lowers the time that set
   rate.cost(2, 2 * 10'000, now);
   rate.cost(2, 2 * 50'000, now, true);
   rate.starved(now, true);
-  CHECK(rate.info(now).heavy_service_us == 44'000);
+  CHECK(rate.need_us(now, true) == 48'400);  // 44 ms × kMargin
   CHECK(rate.info(now).service_us == 10'000);
   // Without a heavy measurement, the spacing comes from the calm time × kHeavyGuess: that is what comes down.
   FreeRate guess;

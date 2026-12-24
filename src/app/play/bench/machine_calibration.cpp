@@ -24,6 +24,7 @@
 #include "core/log.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
+#include "core/wall_clock.h"
 #include "media/bench_clip.h"
 
 #ifndef TOML_EXCEPTIONS
@@ -157,7 +158,7 @@ double loss_per_image(const BenchReading& reading, double target_fps) {
   const double framed_us = static_cast<double>(reading.new_frames) *
                            static_cast<double>(std::max<std::int64_t>(reading.interval_mean_us, 0));
   const double images = std::max(presented_us, framed_us) * 1e-6 * std::max(target_fps, 1.0);
-  const auto lost = static_cast<double>(reading.run.dropped + reading.run.missing);
+  const auto lost = static_cast<double>(lost_frames(reading.run));
   return images > 0.0 ? lost / images : 1.0;
 }
 
@@ -572,16 +573,10 @@ CalibrationUse calibration_use(const MachineCalibration& calibration, const Cali
   if (calibration.display_hz > 0.0 && host.display_hz > 0.0 &&
       std::abs(calibration.display_hz - host.display_hz) > 0.05 * host.display_hz)
     return CalibrationUse::OtherMachine;
-  // Vulkan's bounds under CUDA throttle the card, CUDA's under Vulkan overflow it.
-  // The engine asked for counts, not the one that played: a CUDA chain that the kernel verdict sent to
-  // Vulkan during the runs goes there again in playback, and the Vulkan bounds are the right ones.
-  // Measured under CUDA, played under Vulkan: CUDA's bounds overflow Vulkan, whatever was asked.
-  if (calibration.engine == "cuda" && !host.on_cuda) return CalibrationUse::OtherEngine;
-  if (calibration.requested_engine.empty()) {
-    if ((calibration.engine == "cuda") != host.on_cuda) return CalibrationUse::OtherEngine;
-  } else if ((calibration.requested_engine == "cuda") != host.asks_cuda.value_or(host.on_cuda)) {
-    return CalibrationUse::OtherEngine;
-  }
+  // Vulkan's bounds under CUDA throttle the card, CUDA's under Vulkan overflow it. Except the Vulkan of a
+  // CUDA chain that the kernel verdict refused during the runs: playback opens on CUDA and goes there again.
+  const bool sent_to_vulkan = calibration.engine != "cuda" && calibration.requested_engine == "cuda";
+  if ((calibration.engine == "cuda") != host.on_cuda && !sent_to_vulkan) return CalibrationUse::OtherEngine;
   if (host.kernel_check && kernel_check_differs(calibration, *host.kernel_check, host.on_cuda))
     return CalibrationUse::OtherChecks;
   if (host.fast_precision && precision_differs(calibration, *host.fast_precision, host.on_cuda))
@@ -643,9 +638,9 @@ std::string unplayed_part(const ChainCandidate& chain, const BenchReading& readi
   if (!reading.played) return {};
   const PlayedStages& played = *reading.played;
   if (chain.span && !played.span) return "SPAN";
-  if (chain.rife && !played.rife) return "interpolation";
+  if (chain.rife && !played.rife) return std::string(kUnplayedMotion);
   // Stabilization runs before SPAN: without SPAN there is none to play.
-  if (chain.span && asked.steady && played.temporal_fix_refused) return "stabilization";
+  if (chain.span && asked.steady && played.temporal_fix_refused) return std::string(kUnplayedSteady);
   const CalibrationModels& models = chain.finer ? asked.finer : asked.models;
   // A missing model plays the default one (model_lookup.h): a lighter chain than the one measured.
   if (chain.span && !models.span.empty() && !played.span_model.empty() && played.span_model != models.span)
@@ -653,6 +648,21 @@ std::string unplayed_part(const ChainCandidate& chain, const BenchReading& readi
   if (chain.rife && !models.rife.empty() && !played.rife_model.empty() && played.rife_model != models.rife)
     return played.rife_model;
   return {};
+}
+
+std::string unplayed_words(const CandidateTrial& trial) {
+  if (trial.unplayed == kUnplayedSteady) return i18n::tr("stabilization");
+  if (trial.unplayed == kUnplayedMotion) return i18n::tr("interpolation");
+  return trial.unplayed;  // SPAN, or the model played in place of the one asked for
+}
+
+std::string unplayed_parts(const MachineCalibration& calibration) {
+  std::string parts;
+  for (const CandidateTrial& trial : calibration.tried) {
+    const std::string part = unplayed_words(trial);
+    if (!part.empty() && !parts.contains(part)) parts += (parts.empty() ? "" : ", ") + part;
+  }
+  return parts;
 }
 
 namespace {
@@ -688,8 +698,7 @@ CandidateTrial measured_trial(const ChainCandidate& chain,
   trial.lost_per_image = loss_per_image(*reading, trial.target_fps);
   trial.engine = reading->engine;
   const auto presents = std::max<std::int64_t>(reading->run.presents, 1);
-  trial.lost_percent = 100.0 * static_cast<double>(reading->run.dropped + reading->run.missing) /
-                       static_cast<double>(presents);
+  trial.lost_percent = 100.0 * static_cast<double>(lost_frames(reading->run)) / static_cast<double>(presents);
   // The credited frame rate the verdict judged, bounded by the target: at 144 Hz, Auto goes beyond the
   // target, and a raw rate above it read as a miss of another chain.
   if (const double credited = credited_fps(*reading); credited > 0.0)
@@ -923,6 +932,18 @@ std::expected<CalibrationWish, Refusal> measurable_wish(const CalibrationWish& w
 
 }  // namespace
 
+TrialPlayer watching_battery(TrialPlayer play, std::function<bool()> on_battery, bool& seen) {
+  return [play = std::move(play), on_battery = std::move(on_battery), &seen](
+             const ChainCandidate& chain, int index, bool first) -> std::expected<BenchReading, Refusal> {
+    auto reading = play(chain, index, first);
+    if (!seen && on_battery()) {
+      seen = true;
+      log_channel("app")->warn("machine calibration: went on battery, measurement underestimated");
+    }
+    return reading;
+  };
+}
+
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,
@@ -937,7 +958,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.display_height = display_height;
   out.display_hz = plan.display_hz;
   out.models = calibration_models(tier, plan.matrices);
-  out.date = std::format("{:%F}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
+  out.date = core::local_today();
   std::error_code error;
   // Never in the current folder; the folder goes on exit, runs finished or refused.
   if (plan.work_dir.empty() || !plan.work_dir.is_absolute())
@@ -959,13 +980,8 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.on_battery = on_battery();
   if (out.on_battery)
     log->warn("machine calibration: on battery, measurement underestimated (redo on mains power)");
-  const TrialPlayer play = [&](const ChainCandidate& chain, int index,
-                               bool first) -> std::expected<BenchReading, Refusal> {
-    // Read again at each run: a laptop unplugged along the way throttles its card.
-    if (!out.on_battery && on_battery()) {
-      out.on_battery = true;
-      log->warn("machine calibration: went on battery, measurement underestimated");
-    }
+  const auto play_chain = [&](const ChainCandidate& chain, int index,
+                              bool first) -> std::expected<BenchReading, Refusal> {
     const std::filesystem::path settings = plan.work_dir / std::format("chain-{}.toml", index);
     const CalibrationModels models = chain.finer ? finer_models(plan.matrices) : out.models;
     if (auto written = save_settings(settings, trial_settings(chain, base, models)); !written)
@@ -973,6 +989,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
     return play_variant(plan, Variant{.name = describe(chain), .settings = settings}, index, stop,
                         first ? plan.first_allowance : plan.build_allowance);
   };
+  const TrialPlayer play = watching_battery(play_chain, on_battery, out.on_battery);
   const bool steady = base.temporal_fix != TemporalFix::Off;
   auto trials =
       run_calibration_trials(play, stop, watch,

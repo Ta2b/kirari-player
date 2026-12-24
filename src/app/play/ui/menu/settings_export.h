@@ -64,6 +64,8 @@ struct ExportDraft {
 void export_experimental_note();
 // The footer's button, when the Export tab is open: nothing to draw before the tab has prepared the job.
 void export_button(ExportDraft& draft, std::vector<Input>& actions);
+// What it says: an existing file is only replaced through a button that says so.
+const char* export_button_label(const ExportDraft& draft);
 // The export's chain follows playback's until it is changed in the tab: a setting applied to playback after
 // a first look at the tab is exported too.
 void follow_playback(ExportDraft& draft, const PlaySettings& running);

@@ -42,6 +42,7 @@
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/after_gap.h"
 #include "app/play/player/chain_end.h"
+#include "app/play/player/chain_teardown.h"
 #include "app/play/player/close_watch.h"
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/disk_question.h"
@@ -64,7 +65,6 @@
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/display_follow.h"
 #include "app/play/screen/host_facts.h"
-#include "app/play/screen/look_catalog.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/session/cadence_watch.h"
 #include "app/play/session/episodes.h"
@@ -104,6 +104,7 @@
 #include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "core/vrr_floor.h"
+#include "core/wall_clock.h"
 #include "media/demuxer.h"
 #include "media/selection.h"
 
@@ -116,7 +117,8 @@ namespace {
 // The screen's flash limiter reads the chain at each shown frame (flash_dim_at); the link goes before it.
 using FlashDimsLink = std::unique_ptr<PlaceboScreen, void (*)(PlaceboScreen*)>;
 FlashDimsLink link_flash_dims(PlaceboScreen& screen, const Chain& chain) {
-  screen.set_flash_dims([&chain](std::int64_t pts_us) { return flash_dim_at(chain, pts_us); });
+  screen.set_flash_dims(
+      [&chain](std::int64_t pts_us, std::int64_t at_us) { return flash_dim_at(chain, pts_us, at_us); });
   return {&screen, [](PlaceboScreen* linked) { linked->set_flash_dims({}); }};
 }
 
@@ -169,10 +171,25 @@ void follow_drop_check(Player& p, Chain& chain) {
   p.ui.controls().notify(refused_drop_text(answer->video, *answer->refused), host_now_us());
 }
 
+bool asks_to_quit(const std::vector<Input>& actions) {
+  return std::ranges::any_of(actions, [](const Input& input) {
+    const Command* command = std::get_if<Command>(&input);
+    return command != nullptr && std::holds_alternative<cmd::Quit>(*command);
+  });
+}
+
 void poll_chain_inputs(Player& p, Chain& chain, LoopWake& wake, const core::KeyMap& keys,
                        std::vector<Input>& actions, ModalRepaint& modal) {
   const ModalRepaint::Armed armed(modal);
+  std::vector<std::string> after_quit;
   wake.drain([&](const SDL_Event& event) {
+    // Another launch's video read after the quit of this same round: given back to the queue, for the player
+    // that starts again on it (start_again_on_left_video).
+    if (event.type == SDL_EVENT_DROP_FILE && event.drop.source != nullptr && event.drop.data != nullptr &&
+        std::string_view(event.drop.source) == kForwardedDrop && asks_to_quit(actions)) {
+      after_quit.emplace_back(event.drop.data);
+      return;
+    }
     if (auto drop = dropped(event)) {  // video, subtitles or refusal
       if (drop->kind == DropKind::Video)
         p.drop_check.start(std::move(drop->path), chain.file);
@@ -183,6 +200,7 @@ void poll_chain_inputs(Player& p, Chain& chain, LoopWake& wake, const core::KeyM
     if (p.ui.handle(event, host_now_us(), actions)) return;  // input in the interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   });
+  if (!after_quit.empty()) push_forwarded_files(after_quit);
   follow_drop_check(p, chain);
   follow_episodes(p, chain);
   // The online services (series, credits, Discord, lists) at a human pace: each round redid their
@@ -208,8 +226,6 @@ constexpr std::int32_t kPausedWaitMs = 33;
 constexpr std::int64_t kDisplayPollUs = 500'000;
 // Opening the file through the pipeline (demuxer, telecine, subtitles): the probe's bound.
 constexpr std::chrono::seconds kSourceOpenLimit{20};
-// Tearing down a healthy chain (CUDA engines included) takes seconds (placebo_open.cpp).
-constexpr std::chrono::seconds kTeardownLimit{60};
 
 // The wait when nothing was presented. An interface animation (menu, bar, hover): one interface frame per
 // kUiFrameUs, not at the video's pace nor the pause's 33 ms.
@@ -261,12 +277,11 @@ void announce_start(Player& p, const ChainEngines& c, std::int64_t start_us, std
 }
 
 // The screen before the first frame: the user's LUT folder (created at the first launch: they only have to
-// drop their .cube files there), the looks, the grade, the finishing and the grain.
+// drop their .cube files there), the looks of an HDR output, the grade, the finishing and the grain.
 void prepare_screen(Player& p, const PlaySettings& settings, const render::GradeChoice& grade) {
   std::error_code made;
   std::filesystem::create_directories(paths::luts(p.paths), made);
-  if (std::ranges::any_of(look_slots(settings), [](const LookLayer& l) { return !l.key.empty(); }))
-    apply_looks(p.screen, settings, paths::luts(p.paths));
+  apply_looks(p.screen, settings, paths::luts(p.paths));
   p.screen.set_grade(grade);
   p.screen.set_finish(settings.final_scaler, settings.deband, settings.sharpness);
   p.screen.set_grain(settings.grain);
@@ -340,22 +355,23 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
   // HDR follows the system (system_hdr): HDR10 output if the screen accepts enough of it, otherwise graded
   // SDR, the swapchain in SDR as with --sdr.
   settings.hdr_native = hdr_wanted(settings.hdr_mode, p.options.sdr, peak_seen);
-  if (!settings.hdr_native)
-    log->info("SDR output ({}): graded SDR picture", sdr_cause(settings.hdr_mode, p.options.sdr));
   p.screen.set_sdr_output(!settings.hdr_native);
   // The source's colour as the stream tags it: the screen converts gamut, curve, HDR10, HLG.
   const ColorInfo source = media::track_color(p.video).value_or(ColorInfo{});
   const bool source_hdr = source.transfer == Transfer::Pq || source.transfer == Transfer::Hlg;
+  if (!settings.hdr_native)
+    log->info("SDR output ({}): {}", sdr_cause(settings.hdr_mode, p.options.sdr),
+              settings.grade && !source_hdr ? "graded SDR picture" : "no anime grade");
   p.screen.set_source_color(source);
   const std::string label_text = std::format("{}{}{}", c.motion_label(settings),
                                              // HDR, if it really runs on an HDR10 output.
-                                             settings.hdr_native ? "HDR · " : "", c.span_label());
-  announce_playback(p, source, settings.hdr_native, label_text);
+                                             settings.hdr_native ? "HDR · " : "", c.span_label(settings));
+  announce_playback(p, source, settings, label_text);
   auto live = std::make_shared<LiveSettings>();
   live->set_rife_factor(c.interpolates() ? factor_of(played) : Factor{});
-  live->set_reduction(reduction_of(settings.downscale));
-  set_live_motion(*live, settings);
+  set_live_picture(*live, settings);
   live->set_pair_marks(settings.stats.pairs);
+  live->set_film_grain(settings.grain > 0);
   return {.auto_peak = auto_peak,
           .source_hdr = source_hdr,
           .label_text = label_text,
@@ -370,6 +386,20 @@ UpscaleSetup graded(UpscaleSetup setup, const ChainEngines& c, Player& p) {
     setup.grader = p.screen.source_grader(c.backend_name == "cuda", setup.slots.front().generation);
   }
   return setup;
+}
+
+// The loss of the device behind a refusal that does not say it (the screen or its ring, NVDEC): playback is
+// then handled as a GPU loss (message, relaunch). Nothing on a healthy device.
+std::optional<Refusal> loss_behind(const Player& p, const ChainEngines& c, const Refusal& refusal) {
+  if (refusal.code == RefusalCode::DeviceLost) return std::nullopt;
+  std::optional<Refusal> lost = p.screen.device_lost();
+  if (!lost) {
+    if (auto healthy = c.backend->kernels()->health();
+        !healthy && healthy.error().code == RefusalCode::DeviceLost)
+      lost = std::move(healthy.error());
+  }
+  if (lost) log_channel("app")->warn("{}: the device is lost ({})", refusal.detail, lost->detail);
+  return lost;
 }
 
 std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
@@ -436,6 +466,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
       },
       std::move(*read));
   if (!pipeline) {
+    // A dead device refuses the ring too: retiring a stage would not bring it back.
+    if (auto lost = loss_behind(p, c, pipeline.error())) return std::unexpected(std::move(*lost));
     // The refused ring or stage retires a stage, and the chain reopens at the same place without it; neither
     // names its stage: interpolation first (kRingRefusalKey).
     if (stage_refused && retreat(p, c, ring_refusal(pipeline.error()))) {
@@ -478,7 +510,7 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
   config.extra = &chain_stats;
   config.latency = &color.live->latency();
   config.on_written = [live = color.live](const RingFrame& frame, std::int64_t done_us) {
-    live->auto_written(frame.left.value, frame.right.value, frame.submitted_us, done_us, frame.repeated);
+    live->auto_written(frame.pair.value, frame.submitted_us, done_us, frame.repeated);
   };
   log->info("{}", color.label_text);
   for (const std::string& line : config.tracks) log->info("{}", line);
@@ -492,6 +524,7 @@ void announce_chain_notices(Player& p, const ChainEngines& c, std::int64_t start
   announce_start(p, c, start_us, duration_us);
   p.prepared.clear();  // the next opening counts its steps again
   p.notice = joined_notices(stage_notice(c.stage_notes), p.notice);
+  if (p.stages != nullptr) p.stages->note_said();
   if (!p.notice.empty()) {
     p.ui.controls().warn(p.notice, host_now_us());
     p.notice = {};
@@ -620,9 +653,10 @@ struct LoopRunner {
     });
   }
 
-  // The tracks now playing go to Player, and with the pause to the guard of a frozen presentation, whose
-  // relaunch reads nothing from this thread. Every round compares, only a change copies.
+  // The tracks now playing go to Player, and with the position and the pause to the guard of a frozen
+  // presentation, whose relaunch reads nothing from this thread. Every round compares, only a change copies.
   void follow_tracks() {
+    follow_stall_position(session.kept_target_us());
     const TrackMenu& menu = pipeline.tracks();
     if (!take_marks(playing_marks, {.audio = menu.audio_selected,
                                     .subtitle = menu.subtitle_selected,
@@ -711,7 +745,6 @@ struct LoopRunner {
   }
 
   void finish_writes() {
-    if (!chain.reopen) p.discord.show(std::nullopt);  // the home screen or the exit: no more episode to show
     if (chain.dirty) writer.post("play.toml", save_job(p.settings_path, saved_settings()));
     follow_opened_file(true);
     remember(true);
@@ -762,7 +795,7 @@ struct LoopRunner {
     std::optional<CloseWatch> stuck;  // over the end of follow, whose thread a display call can hold
     apply_auto();
     apply_floor();
-    DisplayFollow follow(p, chain, session, screen_state, source_fps,
+    DisplayFollow follow(p, chain, session, screen_state,
                          {.apply_auto = [this] { apply_auto(); }, .apply_floor = [this] { apply_floor(); }},
                          log_channel("app"), &LoopWake::push, &wake);
     if (p.display)
@@ -781,8 +814,11 @@ struct LoopRunner {
     }
     follow_tracks();  // a round that failed too: its loss relaunches on the tracks it played
     screen_saver.want(false);
-    stuck.emplace(kTeardownLimit,
-                  [tell = !session.quit_asked() && !scripted_run(p.options)] { exit_chain_stuck(tell); });
+    guard_chain_end(stuck, p, !session.quit_asked() && !scripted_run(p.options),
+                    relaunch_from_stuck(Reopen{.next_file = chain.next_file,
+                                               .next_start_us = chain.next_start_us,
+                                               .next_paused = chain.next_paused},
+                                        p.relaunch_tracks()));
   }
 };
 
@@ -820,17 +856,21 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .running = settings,
                .opened = c.opened,
                .auto_peak = color.auto_peak,
+               .dirty = settings_unwritten(p.settings_path),  // refused during the last video: tried again
                .kept = p.kept,
+               .library = library_name(p),
                .motion = &p.motion,
                .retry_cuda = p.cuda_set_aside ? std::function<void()>([&p] { forget_kept_refusals(p); })
                                               : std::function<void()>(),
                .episodes = &p.episodes,
+               .luts_dir = paths::luts(p.paths),
                .file = p.options.file,
+               .video = p.video,
                .display = p.display,
                .header_text =
                    [&c](const PlaySettings& s) {
                      return std::format("{}{}{}", c.motion_label(s), s.hdr_native ? "HDR · " : "",
-                                        c.span_label());
+                                        c.span_label(s));
                    },
                .source_hdr = color.source_hdr,
                .kernels = c.backend->kernels(),
@@ -947,6 +987,15 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
     chain.next_file.reset();
   }
   if (!chain.reopen || failure) return std::nullopt;
+  p.kept = chain.kept;  // the reopened chain keeps the session shortcuts
+  if (!chain_reopens(chain.reopen.has_value(), session.quit_asked())) {
+    log_channel("app")->info("closed while the chain was about to reopen");
+    if (*chain.reopen != chain.running) {  // a setting: written as the player leaves
+      p.unsaved = chain.reopen;
+      p.unsaved->volume = p.ui.controls().volume();
+    }
+    return std::nullopt;
+  }
   Reopen reopen{.settings = *chain.reopen,
                 .position_us = reopen_start_us(session, chain.reopen_at_us),
                 .paused = session.paused() && !chain.next_file,
@@ -959,23 +1008,17 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
                 .next_paused = chain.next_paused,
                 .rederive = chain.rederive};
   reopen.settings.volume = p.ui.controls().volume();
-  p.kept = chain.kept;  // the reopened chain keeps the session shortcuts
   p.keep_tracks(tracks_for_settings(p.relaunch_tracks(), chain.running, reopen.settings));
   return reopen;
 }
 
-// True if the failure became a GPU loss here.
-bool check_post_teardown_health(const ChainEngines& c, std::optional<Refusal>& failure) {
-  // A fatal refusal first seen elsewhere (NVDEC on waking, the screen) on a dead device: the backend says so,
-  // and playback is handled as a GPU loss (message, relaunch).
-  if (!failure || failure->code == RefusalCode::DeviceLost) return false;
-  if (auto healthy = c.backend->kernels()->health();
-      !healthy && healthy.error().code == RefusalCode::DeviceLost) {
-    log_channel("app")->warn("{}: the device is lost ({})", failure->detail, healthy.error().detail);
-    failure = std::move(healthy.error());
-    return true;
-  }
-  return false;
+// True if the failure became a GPU loss here: a fatal refusal first seen elsewhere (NVDEC on waking).
+bool check_post_teardown_health(const Player& p, const ChainEngines& c, std::optional<Refusal>& failure) {
+  if (!failure) return false;
+  std::optional<Refusal> lost = loss_behind(p, c, *failure);
+  if (!lost) return false;
+  failure = std::move(lost);
+  return true;
 }
 
 // A GPU loss with a CUDA chain (keep_cuda_loss): the key that makes the relaunch play it under Vulkan.
@@ -984,32 +1027,22 @@ void classify_chain_loss(const Player& p, const ChainEngines& c, Refusal& failur
     failure.key = std::string(kCudaCrashKey);
 }
 
-// The teardown that follows takes seconds (joining threads, waiting for the GPU, engines): window visible and
-// frozen, Windows marks it "Not responding" after five seconds (chain_end.h: what replaces its last frame).
-void mask_before_teardown(Player& p, AfterChain after) {
-  if (after == AfterChain::Leaves) {
-    SDL_HideWindow(p.screen.window());
-    SDL_SyncWindow(p.screen.window());
-  } else if (after != AfterChain::Fails) {
-    show_loading(p.screen, p.ui, i18n::ui_tr("Loading"));
-  }
-}
-
-// The teardown begins. A player leaving for good (closing, relaunch) stops taking the files of other
-// launches: nobody would read them (single_instance.h). A teardown stuck past kTeardownLimit exits the
-// process, saying so when the user did not ask to quit (a reopening, a failure, the end of the video) and the
-// run is not scripted.
-void guard_teardown(std::optional<CloseWatch>& guard, const Player& p, AfterChain after) {
-  if (after == AfterChain::Leaves || (p.paths.relaunch != nullptr && *p.paths.relaunch))
-    mark_instance_closing();
-  const bool asked = after == AfterChain::Leaves && p.quit;
-  guard.emplace(kTeardownLimit, [tell = !asked && !scripted_run(p.options)] { exit_chain_stuck(tell); });
+// A refusal of the ring or of the stage's start: a loss there is classified like one in playback.
+Refusal classified_at_opening(const Player& p, const ChainEngines& c, Refusal refusal) {
+  classify_chain_loss(p, c, refusal, loss_near_sleep(p.woke_us, suspend_aware_now_us()));
+  return refusal;
 }
 
 // The preset's chain was built for CUDA; Vulkan plays it one tier lower (auto_bench.h): reopened rebuilt for
 // it rather than played too heavy. The benchmark measures the requested chain as is.
 bool rebuilt_for_vulkan(const Player& p, const PlaySettings& settings, const ChainEngines& c) {
   return c.moved_to_vulkan && settings.preset != Preset::Custom && !p.options.bench_out;
+}
+
+// Nobody reads the next launch's files any more once the player leaves, and its last writes wait for the
+// disk. A failure has something to say first.
+void refuse_files_if_leaving(const Session& session, const std::optional<Refusal>& failure) {
+  if (session.quit_asked() && !failure && !session.failure()) mark_instance_closing();
 }
 
 }  // namespace
@@ -1052,7 +1085,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   std::optional<Reopen> early_reopen;
   auto pipeline =
       open_chain_pipeline(p, settings, c, color.live, config, start_us, start_paused, early_reopen);
-  if (!pipeline) return std::unexpected(std::move(pipeline.error()));
+  if (!pipeline) return std::unexpected(classified_at_opening(p, c, std::move(pipeline.error())));
   if (!*pipeline) return early_reopen;
   (*pipeline)->inbox().set_waker(&LoopWake::push, &wake);
   const WriteWatch watching(p.screen, &LoopWake::push, &wake);  // 6.5
@@ -1100,11 +1133,13 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   note_crash_stage(std::format("playing {}", file_name));
   loop.run(failure);
   note_crash_stage(std::format("closing the chain of {}", file_name));
+  refuse_files_if_leaving(session, failure);
   loop.finish_writes();
   p.quit = session.quit_asked();
   log_chain_end(p, c, chain, session, telemetry, loop.cadence, color.span_variant, bench_period_us);
   std::optional<Reopen> reopen =
       resolve_chain_reopen(p, c, chain, session, **pipeline, loop.opened_file.growing, failure);
+  if (!reopen) p.discord.show(std::nullopt);  // the home screen or the exit: no more episode to show
 
   // --- Teardown ---
   // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).
@@ -1115,18 +1150,19 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const bool near_sleep = loop.lost_on_gap || loss_near_sleep(p.woke_us, suspend_aware_now_us());
   if (failure && failure->code == RefusalCode::DeviceLost) p.screen.flush();  // a lost device shows there
   if (failure) classify_chain_loss(p, c, *failure, near_sleep);
-  if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss)
+  if (failure && failure->code == RefusalCode::DeviceLost &&
+      p.loss_right.allows(loss_reason(*failure), core::unix_now_s()))
     (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, loss_reason(*failure),
                        p.relaunch_tracks());
   const AfterChain after = after_chain(reopen.has_value(), p.quit, failure.has_value(), p.back_home);
-  guard_teardown(teardown, p, after);
+  guard_teardown(teardown, p, after, reopen);
   session.end();
   p.screen.flush();
   mask_before_teardown(p, after);
   chain_stats.stop();  // its reading reads the backend's kernels, destroyed by prepared->reset()
   pipeline->reset();
   // Lost only now: classified here, the relaunch follows in play() (LossRelaunch reads the key).
-  if (check_post_teardown_health(c, failure) && failure) classify_chain_loss(p, c, *failure, near_sleep);
+  if (check_post_teardown_health(p, c, failure) && failure) classify_chain_loss(p, c, *failure, near_sleep);
   keep_gpu_profile(c.backend->kernels()->gpu_profile(), options.stats, p.options.bench_out);  // 0.2
   prepared->reset();
   if (failure) return std::unexpected(std::move(*failure));

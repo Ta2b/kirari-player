@@ -3,6 +3,7 @@
 // answers (disks asleep, machine off) would otherwise hold the picture, the keys and the close button.
 #pragma once
 
+#include <chrono>
 #include <expected>
 #include <filesystem>
 #include <functional>
@@ -41,7 +42,8 @@ class DropCheck {
         }) {}
   explicit DropCheck(Look look) : look_(std::move(look)) {}  // the question to the disk, for the tests
 
-  // The last dropped video is the one that counts: a season dropped at once is a single question.
+  // The last dropped video is the one that counts, asked about once kSettle has passed without another: a
+  // season opened at once (opened_together.h) is a single question.
   void start(std::filesystem::path video, std::filesystem::path current);
   // Once per round of the loop, never waits: the answer of the disk, once. Nothing until it comes, nor for
   // the current video, which goes on.
@@ -61,6 +63,7 @@ class DropCheck {
   std::optional<std::filesystem::path> video_;
   std::filesystem::path current_;
   std::optional<PumpedTask<bool>> task_;
+  std::chrono::steady_clock::time_point ask_at_;
   bool held_ = false;
 };
 

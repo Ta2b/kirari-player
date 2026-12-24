@@ -1,13 +1,16 @@
 // play.toml loses nothing: a refused write is caught up at the next one, a return to an older version keeps
 // the values and keys of the newer one.
+#include <array>
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -18,8 +21,10 @@
 
 #include "../../support/scratch_dir.h"
 #include "app/play/live/chain.h"
+#include "app/play/player/options.h"
 #include "app/play/settings/invalid_copies.h"
 #include "app/play/settings/settings.h"
+#include "app/play/settings/settings_options.h"
 
 namespace kirari::app::play {
 namespace {
@@ -90,6 +95,107 @@ TEST_CASE("play.toml: a refused write is carried over by the next one (A22-02)",
   CHECK(reread->sharpness == 40);
   CHECK(reread->volume == 0.5F);
   std::filesystem::remove(path);
+}
+
+// The write of path refused while this lives (a folder in its place), reading either refused with it or, with
+// readable, giving back the file as it was.
+class RefusedWrites {
+ public:
+  RefusedWrites(const std::filesystem::path& path, bool readable) : path_(path), text_(read_text(path)) {
+    std::filesystem::remove(path_);
+    std::filesystem::create_directories(path_ / "full");
+    readable_ = readable;
+  }
+  void release() {
+    std::filesystem::remove_all(path_);
+    if (!text_.empty()) write_text(path_, text_);
+  }
+  // Refused, then read again: at once when the disk only refuses writes.
+  std::expected<void, Refusal> save(const PlaySettings& settings) {
+    auto written = save_settings(path_, settings);
+    if (readable_) release();
+    return written;
+  }
+
+ private:
+  std::filesystem::path path_;
+  std::string text_;
+  bool readable_ = false;
+};
+
+TEST_CASE("Settings whose last save failed reach the next video", "[app][settings]") {
+  const bool readable = GENERATE(true, false);  // a disk full, or a file another program holds
+  CAPTURE(readable);
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-next-video.toml";
+  std::filesystem::remove_all(path);
+  PlaySettings first;
+  first.volume = 1.0F;
+  first.hdr_mode = HdrMode::On;
+  REQUIRE(save_settings(path, first));
+  const auto video = load_settings(path);
+  REQUIRE(video);
+  PlaySettings played = *video;
+  played.volume = 0.8F;
+  RefusedWrites refused(path, readable);
+  CHECK_FALSE(refused.save(played));
+  CHECK(settings_unwritten(path));
+  // The next video, and the one after, whose reading starts from the first's.
+  for (int next = 0; next < 2; ++next) {
+    const auto reread = load_settings(path);
+    REQUIRE(reread);
+    CHECK(reread->volume == 0.8F);
+    CHECK(reread->hdr_mode == HdrMode::On);
+  }
+  refused.release();
+  if (readable) CHECK(peek_settings(path)->volume == 0.8F);  // the updates thread
+  // The disk has room again: the settings read are written, once.
+  const auto last = load_settings(path);
+  REQUIRE(last);
+  CHECK(settings_unwritten(path));
+  REQUIRE(save_settings(path, *last));
+  CHECK_FALSE(settings_unwritten(path));
+  CHECK(read_text(path).contains("volume = 0.8"));
+  std::filesystem::remove_all(path);
+}
+
+TEST_CASE("play.toml: a refused write does not take back what another launch wrote since",
+          "[app][settings]") {
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-refused-merge.toml";
+  std::filesystem::remove_all(path);
+  REQUIRE(save_settings(path, PlaySettings{}));
+  PlaySettings ours = *load_settings(path);
+  ours.volume = 0.8F;
+  RefusedWrites refused(path, true);
+  CHECK_FALSE(refused.save(ours));
+  write_text(path, "[audio]\nvolume = 0.6\ndelay_ms = 120\n");
+  const auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK(reread->volume == 0.8F);         // ours, not written yet
+  CHECK(reread->audio_delay_ms == 120);  // the other launch's
+  // An older snapshot refused later does not replace it, and the write that goes through ends it.
+  REQUIRE(save_settings(path, *reread));
+  CHECK_FALSE(settings_unwritten(path));
+  CHECK(load_settings(path)->volume == 0.8F);
+  std::filesystem::remove_all(path);
+}
+
+TEST_CASE("play.toml: a refused first write is not lost with the file still missing", "[app][settings]") {
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-refused-first.toml";
+  std::filesystem::remove_all(path);
+  PlaySettings chosen;
+  chosen.volume = 0.8F;
+  const std::uint64_t older = settings_ticket();
+  RefusedWrites refused(path, true);
+  CHECK_FALSE(refused.save(chosen));
+  REQUIRE_FALSE(std::filesystem::exists(path));
+  CHECK(load_settings(path)->volume == 0.8F);
+  // An older snapshot refused after it does not take its place.
+  std::filesystem::create_directories(path / "full");
+  PlaySettings before;
+  before.volume = 0.3F;
+  CHECK_FALSE(save_settings(path, before, older));
+  std::filesystem::remove_all(path);
+  CHECK(load_settings(path)->volume == 0.8F);
 }
 
 TEST_CASE("play.toml: a value it does not accept does not hold back the others", "[app][settings]") {
@@ -224,6 +330,130 @@ TEST_CASE("F35-02: the preset's chain does not replace an unreadable file's once
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("The options of a launch do not replace an unreadable file's values once it reads again",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-unreadable-options";
+  std::filesystem::remove_all(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  std::filesystem::create_directories(path);  // held at launch
+  REQUIRE_FALSE(load_settings(path));
+  const std::array<std::string_view, 4> launch{"ep.mkv", "--mute", "--no-upscale", "--rife=0"};
+  const auto options = parse_play_options(launch);
+  REQUIRE(options);
+  const PlaySettings from_file;  // the defaults, for want of the file
+  const PlaySettings started = settings_for(from_file, *options);
+  REQUIRE(started.volume == 0.0F);
+  note_session_start(path, settings_to_save(started, from_file, started, *options));
+  std::filesystem::remove_all(path);
+  PlaySettings own;
+  own.volume = 0.4F;
+  own.upscale = false;
+  own.rife_factor = 4;
+  own.rife_auto = false;
+  REQUIRE(save_settings(dir / "other.toml", own));
+  std::filesystem::rename(dir / "other.toml", path);
+  PlaySettings running = started;
+  running.oled_care = !started.oled_care;
+  REQUIRE(save_settings(path, settings_to_save(running, from_file, started, *options)));
+  const auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK(reread->oled_care == running.oled_care);
+  CHECK(reread->volume == 0.4F);
+  CHECK_FALSE(reread->upscale);
+  CHECK(reread->rife_factor == 4);
+  CHECK_FALSE(reread->rife_auto);
+  std::filesystem::remove_all(dir);
+}
+
+// play.toml held by another program at launch, with the user's settings once released.
+class HeldAtLaunch {
+ public:
+  explicit HeldAtLaunch(std::string_view name) : dir_(kirari::test::scratch_root() / name) {
+    std::filesystem::remove_all(dir_);
+    std::filesystem::create_directories(path());
+    own.preset = Preset::Custom;
+    own.work_height = 1080;
+    own.volume = 0.5F;
+    own.audio_delay_ms = 120;
+    own.autoplay_next = !PlaySettings{}.autoplay_next;
+    REQUIRE(save_settings(dir_ / "other.toml", own));
+  }
+  HeldAtLaunch(const HeldAtLaunch&) = delete;
+  HeldAtLaunch& operator=(const HeldAtLaunch&) = delete;
+  HeldAtLaunch(HeldAtLaunch&&) = delete;
+  HeldAtLaunch& operator=(HeldAtLaunch&&) = delete;
+  ~HeldAtLaunch() { std::filesystem::remove_all(dir_); }
+  std::filesystem::path path() const { return dir_ / "play.toml"; }
+  void release() const {
+    std::filesystem::remove_all(path());
+    std::filesystem::rename(dir_ / "other.toml", path());
+  }
+
+  PlaySettings own;
+
+ private:
+  std::filesystem::path dir_;
+};
+
+TEST_CASE("play.toml held at launch: read again after a refused write, it keeps its own settings",
+          "[app][settings]") {
+  const bool changed = GENERATE(false, true);  // the assistant opened, then cancelled: nothing touched
+  CAPTURE(changed);
+  HeldAtLaunch file(changed ? "kirari-play-held-changed" : "kirari-play-held-untouched");
+  REQUIRE_FALSE(load_settings(file.path()));
+  PlaySettings home;  // the defaults, for want of the file
+  if (changed) home.volume = 0.8F;
+  CHECK_FALSE(save_settings(file.path(), home));
+  file.release();
+  PlaySettings expected = file.own;
+  if (changed) expected.volume = 0.8F;
+  const auto reread = load_settings(file.path());
+  REQUIRE(reread);
+  CHECK(*reread == expected);
+  REQUIRE(save_settings(file.path(), *reread));
+  CHECK(load_settings(file.path()) == expected);
+}
+
+TEST_CASE("play.toml held at launch: a setting of the home screen reaches it past the first video",
+          "[app][settings]") {
+  const bool read_first = GENERATE(false, true);  // the next video reads the file, or a setting is written
+  CAPTURE(read_first);
+  HeldAtLaunch file(read_first ? "kirari-play-held-home-read" : "kirari-play-held-home-write");
+  REQUIRE_FALSE(load_settings(file.path()));
+  PlaySettings home;
+  home.volume = 0.8F;
+  CHECK_FALSE(save_settings(file.path(), home));
+  const auto opened = load_settings(file.path());
+  REQUIRE(opened);
+  CHECK(*opened == home);
+  PlaySettings started = *opened;  // with Auto's chain on this display
+  started.work_height = 540;
+  note_session_start(file.path(), started);
+  file.release();
+  PlaySettings expected = file.own;
+  expected.volume = 0.8F;
+  if (!read_first) {
+    started.oled_care = expected.oled_care = !PlaySettings{}.oled_care;
+    REQUIRE(save_settings(file.path(), started));
+  }
+  CHECK(load_settings(file.path()) == expected);
+}
+
+// A folder synchronized late: the launch finds no play.toml, the user's arrives during the session.
+TEST_CASE("play.toml missing at launch: the session writes its changes over the one that comes back",
+          "[app][settings]") {
+  HeldAtLaunch file("kirari-play-back-later");
+  std::filesystem::remove_all(file.path());
+  PlaySettings session = load_settings(file.path()).value();
+  CHECK(session == PlaySettings{});
+  file.release();
+  session.volume = 0.8F;
+  REQUIRE(save_settings(file.path(), session));
+  PlaySettings expected = file.own;
+  expected.volume = 0.8F;
+  CHECK(load_settings(file.path()) == expected);
+}
+
 TEST_CASE("C30-03: an older deferred write does not overwrite the direct write that follows it",
           "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-order";
@@ -250,10 +480,11 @@ TEST_CASE("play.toml: a passing lock at re-read does not forbid the following wr
   std::filesystem::create_directories(dir);
   const std::filesystem::path path = dir / "play.toml";
   REQUIRE(save_settings(path, PlaySettings{}));
-  // The file becomes unreadable for a moment (a folder in its place), the read-back fails...
+  // The file becomes unreadable for a moment (a folder in its place), the read-back gives its last
+  // settings...
   std::filesystem::rename(path, dir / "play.toml.bak");
   std::filesystem::create_directories(path);
-  REQUIRE_FALSE(load_settings(path));
+  REQUIRE(load_settings(path) == PlaySettings{});
   // ...the refusal holds as long as the file is unreadable...
   PlaySettings changed;
   changed.volume = 0.5F;
@@ -269,6 +500,59 @@ TEST_CASE("play.toml: a passing lock at re-read does not forbid the following wr
   std::filesystem::remove_all(dir);
 }
 
+// The caller of a refused re-read keeps what it had, or starts again from the defaults: written back, those
+// are not taken for choices.
+TEST_CASE("play.toml: a passing lock at re-read gives back the settings last read", "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-lock-reread";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  PlaySettings chosen;
+  chosen.volume = 0.4F;
+  chosen.audio_delay_ms = 120;
+  chosen.hdr_mode = HdrMode::Off;
+  REQUIRE(save_settings(path, chosen));
+  std::filesystem::rename(path, dir / "play.toml.bak");
+  std::filesystem::create_directories(path);
+  const auto held = load_settings(path);
+  REQUIRE(held);
+  CHECK(*held == chosen);
+  std::filesystem::remove_all(path);
+  std::filesystem::rename(dir / "play.toml.bak", path);
+  // The assistant's "Next": its own choice on what it read.
+  PlaySettings next = held.value_or(PlaySettings{});
+  next.accent = AccentColor::Violet;
+  REQUIRE(save_settings(path, next));
+  PlaySettings expected = chosen;
+  expected.accent = AccentColor::Violet;
+  const auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK(*reread == expected);
+  std::filesystem::remove_all(dir);
+}
+
+// A hand edit that is not TOML any more, found by a re-read: its copy is kept, the settings stay.
+TEST_CASE("play.toml: a re-read that finds an invalid file gives back the settings last read",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-invalid-reread";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  PlaySettings chosen;
+  chosen.volume = 0.4F;
+  REQUIRE(save_settings(path, chosen));
+  write_text(path, "version = 2\n[image\nwork_height = 540\n");
+  const auto kept = load_settings(path);
+  REQUIRE(kept);
+  CHECK(*kept == chosen);
+  REQUIRE(save_settings(path, *kept));
+  CHECK(invalid_copies(path).size() == 1);
+  const auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK(*reread == chosen);
+  std::filesystem::remove_all(dir);
+}
+
 // Without a new read, the write itself reads the file again before refusing.
 TEST_CASE("play.toml: the write re-reads a file that became readable again before refusing (C22-01)",
           "[app][settings]") {
@@ -279,7 +563,7 @@ TEST_CASE("play.toml: the write re-reads a file that became readable again befor
   REQUIRE(save_settings(path, PlaySettings{}));
   std::filesystem::rename(path, dir / "play.toml.bak");
   std::filesystem::create_directories(path);
-  REQUIRE_FALSE(load_settings(path));
+  REQUIRE(load_settings(path) == PlaySettings{});
   std::filesystem::remove_all(path);
   std::filesystem::rename(dir / "play.toml.bak", path);
   PlaySettings changed;
@@ -483,6 +767,8 @@ TEST_CASE("play.toml: discarded values reported (B22-05)", "[app][settings]") {
   const std::string note = ignored_values_note(ignored);
   CHECK(note.find("upscaling.work_height") != std::string::npos);
   CHECK(note.find("hdr.peak") != std::string::npos);
+  // The keys alone: the reasons, in English, are for the log.
+  CHECK(note.ends_with(": upscaling.work_height, hdr.peak"));
   CHECK(ignored_values_note({}).empty());
   std::filesystem::remove_all(dir);
 }

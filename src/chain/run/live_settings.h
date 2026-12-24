@@ -128,11 +128,11 @@ class LiveSettings {
       return;
     }
   }
-  // main: an output frame seen written. The last counted frame of the pair `right` closes its measurement;
-  // `left`, the previous source, no longer serves there. repeated: a copy of a frame already computed, which
-  // advances the pair without adding busy time.
-  void auto_written(std::uint32_t /*left*/, std::uint32_t right, std::int64_t submitted_us,
-                    std::int64_t done_us, bool repeated = false) {
+  // main: an output frame of the pair of frame `id` (RingFrame::pair) seen written. The last counted one
+  // closes its measurement. repeated: a copy of a frame already computed, which advances the pair without
+  // adding busy time.
+  void auto_written(std::uint32_t id, std::int64_t submitted_us, std::int64_t done_us,
+                    bool repeated = false) {
     const std::scoped_lock lock(mutex_);
     if (!free_on_) return;
     // The part of the submission-to-write interval beyond the last end already seen. Main can read writes
@@ -141,7 +141,7 @@ class LiveSettings {
     const std::int64_t service = std::max<std::int64_t>(done_us - std::max(submitted_us, frame_done_us_), 0);
     frame_done_us_ = std::max(frame_done_us_, done_us);
     for (Expected& e : ledger_) {
-      if (e.id != right || e.images == 0) continue;
+      if (e.id != id || e.images == 0) continue;
       if (repeated) {
         ++e.repeats;
       } else {
@@ -303,6 +303,10 @@ class LiveSettings {
   // at its size, instead of the display doing it on each upscaled frame.
   void set_deband_source(bool on) { deband_source_.store(on, std::memory_order_relaxed); }
   bool deband_source() const { return deband_source_.load(std::memory_order_relaxed); }
+  // The display puts the AV1 grain back (Film grain setting above 0): a held drawing is then written again at
+  // each output, for its grain to move.
+  void set_film_grain(bool on) { film_grain_.store(on, std::memory_order_relaxed); }
+  bool film_grain() const { return film_grain_.load(std::memory_order_relaxed); }
   // Latency of the output frames, measured by main (Session), read by gpu.
   FrameLatency& latency() { return latency_; }
   const FrameLatency& latency() const { return latency_; }
@@ -330,6 +334,7 @@ class LiveSettings {
   std::atomic<bool> pair_marks_on_{false};
   PairMarks pair_marks_;
   std::atomic<bool> deband_source_{false};
+  std::atomic<bool> film_grain_{false};
   std::atomic<bool> hidden_{false};
   std::atomic<bool> yield_{false};
   mutable std::mutex mutex_;

@@ -50,7 +50,7 @@ StartupWMClass=io.github.ta2b.kirari
 Exec=kirari %f
 Terminal=false
 Categories=AudioVideo;Video;Player;
-MimeType=video/matroska;video/x-matroska;video/webm;video/mp4;video/x-m4v;video/quicktime;video/x-msvideo;video/vnd.avi;video/mpeg;video/mp2t;video/x-flv;video/x-ms-wmv;video/ogg;video/3gpp;video/x-ogm+ogg;video/x-theora+ogg;video/x-ms-asf;
+MimeType=video/matroska;video/x-matroska;video/webm;video/mp4;video/x-m4v;video/quicktime;video/x-msvideo;video/vnd.avi;video/mpeg;video/mp2t;video/x-flv;video/x-ms-wmv;video/ogg;video/3gpp;video/x-ogm+ogg;video/x-theora+ogg;video/x-ms-asf;application/vnd.ms-asf;
 DESK
 cp "$HERE/linux/kirari.png" "$APPDIR/kirari.png"
 

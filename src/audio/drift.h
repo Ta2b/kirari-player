@@ -1,9 +1,9 @@
 // Drift regulator: when the screen is master, audio follows it by reading its queue a little faster or slower
 // (SDL_SetAudioStreamFrequencyRatio).
 //
-// Proportional-integral regulator on the filtered error. The integral term learns the constant drift (1.001
-// in NTSC); the correction stays bounded to limits::kMaxDriftCorrection, and the integral stops growing when
-// it saturates.
+// Proportional-integral regulator on the filtered error. The integral term learns the constant drift (the
+// sound card's clock against the host's); the correction stays bounded to limits::kMaxDriftCorrection, and
+// the integral stops growing when it saturates.
 #pragma once
 
 #include <cstdint>

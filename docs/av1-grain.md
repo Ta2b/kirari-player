@@ -9,7 +9,8 @@ wanted, at its original size.
   encoder's grain.
 - How (`src/render/film_grain.cpp`, a libplacebo hook on `RGB_INPUT`): the image is scaled down to the source size and
   converted back to YCbCr at its bit depth, libplacebo synthesizes the grain on it, the grained − clean difference is
-  upscaled (Catmull-Rom), scaled by the slider and added. Interpolated frames get fresh grain.
+  upscaled (Catmull-Rom), scaled by the slider and added. Interpolated frames get fresh grain, and so does a held
+  drawing: the chain writes it again at each output, from the upscaled image it kept (`src/chain/run/upscale_fate.cpp`).
 - Measured (RTX 4070 Ti, Re:Zero re-encoded to AV1 with grain): grain restored at 93 % of FFmpeg's, color-neutral,
   mean shifted by less than 0.2 level.
 - Export: rendered by libplacebo, it removes the grain at decode and puts it back like the screen, at the same setting

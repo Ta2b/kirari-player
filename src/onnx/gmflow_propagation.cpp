@@ -25,7 +25,7 @@ struct Projection {
 
 std::expected<Projection, Refusal> read(const OnnxView& g, const std::string& name) {
   const auto bad = [&](std::string_view what) {
-    return refuse(RefusalCode::FieldMissing, "GMFlow: " + name + ": " + std::string(what));
+    return refuse(RefusalCode::ModelMismatch, "GMFlow: " + name + ": " + std::string(what));
   };
   const ir::Node* mul = g.node(name + "/MatMul", "MatMul");
   const ir::Node* add = g.node(name + "/Add", "Add");
@@ -69,7 +69,7 @@ std::expected<GmflowPropagation, Refusal> gmflow_propagation(std::span<const std
   auto k4 = read(g, std::string(kPrefix) + "k_proj_1");
   if (!k4) return std::unexpected(std::move(k4.error()));
   if (k->input != q->output || k4->input != q4->input || q->data != q4->data || k->data != k4->data)
-    return refuse(RefusalCode::FieldMissing, "GMFlow: the propagation projections differ between scales");
+    return refuse(RefusalCode::ModelMismatch, "GMFlow: the propagation projections differ between scales");
   return GmflowPropagation{std::move(q->data), std::move(k->data)};
 }
 

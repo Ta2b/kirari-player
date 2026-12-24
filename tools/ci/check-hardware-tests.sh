@@ -23,7 +23,8 @@ fi
 echo "registered hardware tests: $count"
 
 # Floors of the parity: ctest entries, then [parity] cases per executable (hidden ones included). They only go
-# up; lowering one needs a reason in the commit.
+# up; lowering one needs a reason in the commit. A floor left under 90 % of the count, as in check-skips.sh, no
+# longer sees a file of cases go: it is refused too.
 parity="$(ctest --test-dir "$build" -N -L parity | sed -n 's/^Total Tests: *//p')"
 if (( ${parity:-0} < 2 )); then
   echo "::error::${parity:-0} test(s) labelled parity in $build, at least 2 expected (native nodes, native span)"
@@ -42,11 +43,14 @@ while read -r executable floor; do
   if (( cases < floor )); then
     echo "::error::$executable: $cases [parity] case(s), at least $floor expected (tag lost or case removed)"
     status=1
+  elif (( floor * 100 < cases * 90 )); then
+    echo "::error::$executable: the floor $floor is under 90 % of its $cases [parity] cases: raise it to $cases (tools/ci/check-hardware-tests.sh)"
+    status=1
   else
     echo "parity cases of $executable: $cases (floor $floor)"
   fi
 done <<'FLOORS'
-backend_cuda/kirari_backend_cuda_tests 36
-backend_span_fp16_kernels/kirari_span_native_kernel_tests 8
+backend_cuda/kirari_backend_cuda_tests 55
+backend_span_fp16_kernels/kirari_span_native_kernel_tests 9
 FLOORS
 exit "$status"

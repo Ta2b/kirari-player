@@ -34,6 +34,11 @@ struct SubtitleSyncNote {
   std::string text;            // the result stated under the button; empty: nothing to say
 };
 
+// The end of the alignment: it puts the delay found into the draft, like the slider, so that the footer's
+// "Undo" takes it back. SettingsPanel::draw takes it whatever the page shown. subtitles: those now chosen;
+// others than the ones being aligned stop it.
+void take_sync(PlaySettings& d, const std::filesystem::path& subtitles, SubtitleSyncNote& sync);
+
 // Languages: the simple choice, the size, the delay and the alignment of subtitles, then Advanced. video: the
 // file being played; subtitles: the chosen external subtitles (empty: none, or a container track). True as
 // long as the delay slider is held: the delay applies on release.

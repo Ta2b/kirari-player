@@ -49,7 +49,8 @@ using LineSink = std::function<void(std::string_view line)>;
 std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
                                                 const std::stop_token& stop);
 
-// "code 3", "signal 6", "timeout exceeded"… for the logs and the refusals.
+// "code 3 after 1.2 s", "crash (signal 6) after 0.1 s", "timed out after 20.0 s"… for the logs and the
+// refusals.
 std::string describe(const ProcessExit& exit);
 
 // Cuts a byte stream into lines, on \n as on \r (progress bars). A line that is too long is cut into pieces

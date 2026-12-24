@@ -3,7 +3,9 @@
 #include "app/play/session/input.h"
 
 #include <array>
+#include <format>
 #include <set>
+#include <string_view>
 #include <variant>
 
 #include <catch2/catch_test_macros.hpp>
@@ -76,6 +78,32 @@ TEST_CASE("Keys: Ctrl + the \"-\" key sets the audio delay, whatever the code re
   down.key.mod = SDL_KMOD_NONE;
   const auto plain = input_of(down, keys);
   CHECK((!plain || !std::holds_alternative<SubtitleDelayStep>(*plain)));
+}
+
+TEST_CASE("Keys: a shortcut [keys] accepts on \"-\" with Ctrl and Alt or Meta reaches its action",
+          "[app][input]") {
+  struct Case {
+    std::string_view modifier;
+    SDL_Keymod held;
+  };
+  for (const Case& c :
+       {Case{.modifier = "Alt", .held = SDL_KMOD_LALT}, Case{.modifier = "Meta", .held = SDL_KMOD_LGUI}}) {
+    INFO(c.modifier);
+    const core::KeysRead read =
+        core::read_keys(std::format("[keys]\ntoggle_osd = \"Ctrl+{}+-\"\n", c.modifier));
+    REQUIRE(read.ignored.empty());
+    SDL_Event down{};
+    down.type = SDL_EVENT_KEY_DOWN;
+    down.key.mod = static_cast<SDL_Keymod>(SDL_KMOD_LCTRL | c.held);
+    down.key.key = SDLK_MINUS;
+    down.key.scancode = SDL_SCANCODE_MINUS;
+    const auto input = input_of(down, read.map);
+    REQUIRE(input);
+    const auto* command = std::get_if<Command>(&*input);
+    REQUIRE(command != nullptr);
+    CHECK(std::holds_alternative<cmd::ToggleOsd>(*command));
+    CHECK_FALSE(input_of(down, core::KeyMap::defaults()));  // unbound, it does not move the sound either
+  }
 }
 
 TEST_CASE("Keys: core::fixed_key states exactly the keys read before [keys] (A24-06)", "[app][input]") {

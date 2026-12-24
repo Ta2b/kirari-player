@@ -60,7 +60,8 @@ struct TrackLike {
 };
 
 // The tracks chosen by hand during the session: they hold for the following videos as long as a track of the
-// same language exists, before the language presets. subtitles: nothing = no choice; nullopt inside = turned
+// same language exists, before the language presets, and in the picture's broadcast program if the file has
+// several (media::tracks_to_choose). subtitles: nothing = no choice; nullopt inside = turned
 // off (j key or menu), which holds for any video.
 struct ManualTracks {
   std::optional<TrackLike> audio;

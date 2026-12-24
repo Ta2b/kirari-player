@@ -6,6 +6,7 @@
 #include <chrono>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -33,6 +34,12 @@ class FakeServices {
  public:
   void answer(std::string holds, std::string body, int status = 200) {
     answers_.push_back({.holds = std::move(holds), .body = std::move(body), .status = status});
+  }
+  // The same question is answered otherwise from now on.
+  void replace(std::string_view holds, std::string body) {
+    const std::scoped_lock lock(mutex_);
+    for (Answer& one : answers_)
+      if (one.holds == holds) one = {.holds = one.holds, .body = std::move(body)};
   }
   WebQueries queries() {
     return {.open = [this](std::string_view, std::optional<std::string_view> body, int,
@@ -79,8 +86,8 @@ class FakeServices {
   bool cut_ = false;
 };
 
-bool eventually(const std::function<bool()>& what) {
-  for (int i = 0; i < 500; ++i) {
+bool eventually(const std::function<bool()>& what, int patience_ms = 5000) {
+  for (int waited = 0; waited < patience_ms; waited += 10) {
     if (what()) return true;
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
@@ -195,6 +202,44 @@ TEST_CASE("Lists: a refused key stays told in the menu until the account changes
   CHECK(tracker.troubles().empty());
 }
 
+TEST_CASE("Lists: an episode refused is sent again once its cause is corrected", "[app][list_tracker]") {
+  Scene scene;
+  scene.services.answer("SaveMediaListEntry", "{}");
+  scene.services.answer("relations", std::string(kNoPart));
+  SECTION("the account is connected again") {
+    scene.confirmed({.anilist_id = 1, .episodes = 24, .title = "Show", .name_title = "Show"});
+    scene.services.answer("Media(id:1)", R"({"errors":[{"message":"Invalid token"}]})", 400);
+    ListTracker tracker(scene.dir.path(), scene.services.queries());
+    CHECK(scene.watch(tracker, "Show - 05").front().outcome == ListOutcome::SignedOut);
+    scene.services.replace("Media(id:1)",
+                           R"({"data":{"Media":{"episodes":24,"mediaListEntry":{"progress":4}}}})");
+    tracker.accounts_changed();
+    REQUIRE(eventually([&] { return tracker.folder_series().has_value(); }));
+    // The player's rounds go on, the video is not opened again.
+    CHECK(eventually([&] {
+      tracker.follow(scene.at("Show - 05", 0.95));
+      return scene.services.asked("progress:5,status:CURRENT") == 1;
+    }));
+  }
+  SECTION("the series is changed") {
+    scene.confirmed({.anilist_id = 7, .title = "Show", .name_title = "Show"});
+    scene.services.answer("Media(id:7)", R"({"data":{"Media":{"episodes":4,"mediaListEntry":null}}})");
+    scene.services.answer("Media(id:8)",
+                          R"({"data":{"Media":{"episodes":12,"mediaListEntry":{"progress":4}}}})");
+    scene.services.answer("Page", R"({"data":{"Page":{"media":[{"id":8,"idMal":9,"title":{"userPreferred":)"
+                                  R"("Show Part 2"},"seasonYear":2024,"episodes":12}]}}})");
+    ListTracker tracker(scene.dir.path(), scene.services.queries());
+    CHECK(scene.watch(tracker, "Show - 05").front().outcome == ListOutcome::OutsideSeries);
+    tracker.forget_folder();
+    REQUIRE(eventually([&] { return tracker.question().has_value(); }));
+    tracker.answer(scene.folder, tracker.question()->candidates.front());
+    CHECK(eventually([&] {
+      tracker.follow(scene.at("Show - 05", 0.95));
+      return scene.services.asked("progress:5,status:CURRENT") == 1;
+    }));
+  }
+}
+
 TEST_CASE("Lists: the episode count announced later completes the series", "[app][list_tracker]") {
   Scene scene;
   // Confirmed at its first episode, when nobody knew how many there would be.
@@ -230,6 +275,72 @@ TEST_CASE("Lists: a second cour numbered on starts at its first episode", "[app]
   scene.watch(tracker, "[SubsPlease] Spy x Family - 15 (1080p)");
   CHECK(scene.services.asked("progress:3,status:CURRENT") == 1);
   CHECK(scene.services.asked("relations") == asked);
+}
+
+TEST_CASE("Lists: the extras of a dated series are not its first episode", "[app][list_tracker]") {
+  // The last two are not extras the player knows by their tag.
+  for (const std::string extra :
+       {"Spy x Family (2022) [NCOP][1080p]", "Spy x Family (2022) [Menu01]", "Spy x Family (2022) NCOP1a",
+        "Spy x Family (2022) [OVA]", "Spy x Family (2022) [Interview]", "Spy x Family (2022) [Making of]"}) {
+    INFO(extra);
+    Scene scene;
+    scene.confirmed(
+        {.anilist_id = 142838, .episodes = 13, .title = "Spy x Family Part 2", .name_title = "Spy x Family"});
+    scene.services.answer("SaveMediaListEntry", "{}");
+    scene.services.answer("Media(id:142838){nextAiring", std::string(kSpyParts));
+    scene.services.answer("Media(id:140960){nextAiring", std::string(kNoPart));
+    scene.services.answer("Media(id:142838)", R"({"data":{"Media":{"episodes":13,"mediaListEntry":null}}})");
+    const std::string episode = "Spy x Family (2022) - 13";
+    for (const std::string& name : {episode, extra}) std::ofstream(scene.at(name, 0).file) << "x";
+    ListTracker tracker(scene.dir.path(), scene.services.queries());
+    // Its number does not count among those of the folder.
+    scene.watch(tracker, episode);
+    CHECK(scene.services.asked("progress:1,status:CURRENT") == 1);
+    CHECK(scene.services.asked("SaveMediaListEntry") == 1);
+    // Watched, it moves nothing.
+    tracker.follow(scene.at(extra, 0.01));
+    tracker.follow(scene.at(extra, 0.95));
+    CHECK_FALSE(eventually([&] { return scene.services.asked("SaveMediaListEntry") > 1; }, 300));
+    CHECK_FALSE(tracker.question());
+  }
+}
+
+TEST_CASE("Lists: a film AniList cuts into its shorts goes to the list", "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed(
+      {.anilist_id = 1462, .episodes = 3, .title = "MEMORIES", .name_title = "Memories", .name_year = 1995});
+  scene.services.answer("SaveMediaListEntry", "{}");
+  scene.services.answer("Media(id:1462)", R"({"data":{"Media":{"episodes":3,"mediaListEntry":null}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  scene.watch(tracker, "Memories (1995) [1080p]");
+  CHECK(scene.services.asked("mediaId:1462,progress:1") == 1);
+}
+
+TEST_CASE("Lists: two versions of one series in a folder each have their question", "[app][list_tracker]") {
+  Scene scene;
+  scene.services.answer(
+      "Page",
+      R"({"data":{"Page":{"media":[)"
+      R"({"id":136,"idMal":136,"title":{"userPreferred":"HUNTER X HUNTER","romaji":"HUNTER X HUNTER"},)"
+      R"("seasonYear":1999,"episodes":62},)"
+      R"json({"id":11061,"idMal":11061,"title":{"userPreferred":"HUNTER X HUNTER (2011)",)json"
+      R"json("romaji":"HUNTER X HUNTER (2011)"},)json"
+      R"("seasonYear":2011,"episodes":148}]}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  const auto confirm = [&](const std::string& name) {
+    tracker.follow(scene.at(name, 0.01));
+    CHECK(eventually([&] { return tracker.question().has_value(); }));
+    if (!tracker.question()) return 0;
+    const SeriesQuestion question = *tracker.question();
+    tracker.answer(question.folder, question.candidates.front());
+    return question.candidates.front().id;
+  };
+  CHECK(confirm("Hunter x Hunter (1999) - 03") == 136);
+  CHECK(confirm("Hunter x Hunter (2011) - 01") == 11061);
+  // Each file finds its own again, without the card.
+  tracker.follow(scene.at("Hunter x Hunter (1999) - 04", 0.01));
+  REQUIRE(eventually([&] { return tracker.folder_series() || tracker.question(); }));
+  CHECK(tracker.folder_series().value_or(FolderSeries{}).anilist_id == 136);
 }
 
 TEST_CASE("Lists: a jump to the last episode, its numbering unknown, leaves the series open",
@@ -291,6 +402,25 @@ TEST_CASE("Lists: a series AniList does not have is said", "[app][list_tracker]"
   tracker.follow(scene.at("Another Show S01E01", 0.01));
   const std::vector<ListSent> other{{.outcome = ListOutcome::UnknownSeries, .title = "Another Show"}};
   CHECK(eventually([&] { return tracker.troubles() == other; }));
+}
+
+TEST_CASE("Lists: a series AniList does not have is said once", "[app][list_tracker]") {
+  Scene scene;
+  scene.services.answer("Page", std::string(kNoCandidate));
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  std::vector<ListSent> said;
+  const auto open = [&](const std::string& name) {
+    tracker.follow(scene.at(name, 0.01));
+    REQUIRE(eventually([&] { return !tracker.troubles().empty(); }));  // the menu says it each time
+    for (ListSent& one : tracker.take_sent()) said.push_back(one);
+    tracker.end_video();
+  };
+  open("Home Videos S01E01");
+  open("Home Videos S01E02");
+  open("home videos S01E03");
+  CHECK(said.size() == 1);
+  open("Other Videos S01E01");
+  CHECK(said.size() == 2);
 }
 
 TEST_CASE("Lists: an episode the network held back goes during another series, named",
@@ -363,6 +493,46 @@ TEST_CASE("Lists: turned off between two videos, what waited is not sent", "[app
   tracker.follow(next);
   CHECK(eventually([&] { return scene.services.asked("num_watched_episodes=5") == 1; }));
   CHECK(scene.services.asked("Media(id:1)") == asked);
+}
+
+TEST_CASE("Lists: two series of one folder are each asked once", "[app][list_tracker]") {
+  Scene scene;
+  scene.services.answer("First Show",
+                        R"({"data":{"Page":{"media":[{"id":5,"idMal":6,"title":{)"
+                        R"("userPreferred":"First Show"},"seasonYear":2024,"episodes":12}]}}})");
+  scene.services.answer("Second Show",
+                        R"({"data":{"Page":{"media":[{"id":7,"idMal":8,"title":{)"
+                        R"("userPreferred":"Second Show"},"seasonYear":2024,"episodes":12}]}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  const auto confirm = [&](const std::string& name) {
+    tracker.follow(scene.at(name, 0.01));
+    REQUIRE(eventually([&] { return tracker.question().has_value(); }));
+    const SeriesQuestion question = *tracker.question();
+    tracker.answer(question.folder, question.candidates.front());
+  };
+  confirm("First Show - 01");
+  confirm("Second Show - 01");
+  // The next episodes find their own series, without the card.
+  for (const std::string name : {"First Show - 02", "Second Show - 02", "First Show - 03"}) {
+    CAPTURE(name);
+    tracker.follow(scene.at(name, 0.01));
+    REQUIRE(eventually([&] { return tracker.folder_series() || tracker.question(); }));
+    CHECK_FALSE(tracker.question());
+    CHECK(tracker.folder_series().value_or(FolderSeries{}).name_title == name.substr(0, name.find(" -")));
+  }
+  // "Change" is about the current series: the other one stays.
+  tracker.forget_folder();
+  REQUIRE(eventually([&] { return tracker.question().has_value(); }));
+  tracker.follow(scene.at("Second Show - 03", 0.01));
+  REQUIRE(eventually([&] { return tracker.folder_series() || tracker.question(); }));
+  CHECK_FALSE(tracker.question());
+  // "Not this folder" is about all of them.
+  tracker.forget_folder();
+  REQUIRE(eventually([&] { return tracker.question().has_value(); }));
+  tracker.answer(scene.folder, std::nullopt);
+  tracker.follow(scene.at("First Show - 04", 0.01));
+  REQUIRE(eventually([&] { return tracker.folder_series() || tracker.question(); }));
+  CHECK(tracker.folder_series().value_or(FolderSeries{}).track == false);
 }
 
 TEST_CASE("Lists: a question left without an answer goes with its video", "[app][list_tracker]") {

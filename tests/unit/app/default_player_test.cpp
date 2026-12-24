@@ -23,8 +23,12 @@
 #include "app/play/settings/data_dirs.h"
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
+#include "app/play/system/mime_names.h"
+#include "app/play/system/mimeapps.h"
+#include "app/play/system/player_registry.h"
 #include "core/process.h"
 #include "core/settings.h"
+#include "core/text.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
 #include "e2e_util.h"
@@ -209,6 +213,50 @@ TEST_CASE("Default player: mimeapps.list takes the player first and keeps the ot
         "video/mp4=io.github.ta2b.kirari.desktop;\n");
 }
 
+TEST_CASE("Default player: mimeapps.list keeps the player under the canonical names only",
+          "[app][default_player]") {
+  MimeNames names;
+  names.types = {"video/matroska", "video/mp4", "video/vnd.avi", "video/webm"};
+  names.aliases = {{"video/x-matroska", "video/matroska"},
+                   {"video/x-m4v", "video/mp4"},
+                   {"video/x-msvideo", "video/vnd.avi"}};
+  // What earlier versions wrote, then mpv chosen in Dolphin for MP4: Kirari still opened it.
+  const std::string before =
+      "[Added Associations]\nvideo/x-m4v=io.github.ta2b.kirari.desktop;\nvideo/mp4=mpv.desktop;\n\n"
+      "[Default Applications]\nvideo/mp4=mpv.desktop\nvideo/x-m4v=io.github.ta2b.kirari.desktop\n"
+      "video/webm=io.github.ta2b.kirari.desktop\n"
+      "video/x-msvideo=io.github.ta2b.kirari.desktop;vlc.desktop;\nvideo/vnd.avi=mpv.desktop\n"
+      "video/x-matroska=io.github.ta2b.kirari.desktop;vlc.desktop;\n"
+      "[Removed Associations]\nvideo/x-m4v=io.github.ta2b.kirari.desktop;\n";
+  const std::string after = under_canonical_names(before, kDesktopId, names);
+  CHECK(after ==
+        "[Added Associations]\nvideo/mp4=mpv.desktop;\n\n"
+        "[Default Applications]\nvideo/mp4=mpv.desktop\n"
+        "video/webm=io.github.ta2b.kirari.desktop\n"
+        "video/x-msvideo=vlc.desktop;\nvideo/vnd.avi=mpv.desktop\n"
+        // No line of its own: Kirari was the default for MKV, and stays it.
+        "video/matroska=io.github.ta2b.kirari.desktop;vlc.desktop;\n"
+        "[Removed Associations]\nvideo/x-m4v=io.github.ta2b.kirari.desktop;\n");
+  CHECK(under_canonical_names(after, kDesktopId, names) == after);
+  CHECK(under_canonical_names(before, kDesktopId, MimeNames{}) == before);
+}
+
+TEST_CASE("Default player: a system that calls Matroska otherwise keeps its own name",
+          "[app][default_player]") {
+  // shared-mime-info 2.4 does not know video/matroska: nothing is written under it, where an upgrade would
+  // read it before the user's choice.
+  const kirari::test::ScratchDir dir("default-player-mime-24");
+  fs::create_directories(dir / "mime");
+  std::ofstream(dir / "mime" / "types") << "video/mp4\nvideo/x-matroska\n";
+  std::ofstream(dir / "mime" / "aliases") << "video/x-m4v video/mp4\n";
+  const fs::path data = dir.path();
+  const MimeNames names = read_mime_names(std::span(&data, 1));
+  CHECK(system_types(video_mime_types(), names) ==
+        std::vector<std::string_view>{"video/x-matroska", "video/mp4"});
+  // Without shared-mime-info, the player's names as they are.
+  CHECK(std::ranges::equal(system_types(video_mime_types(), MimeNames{}), video_mime_types()));
+}
+
 TEST_CASE("Default player: a path that a line cannot carry is refused", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   std::vector<std::string_view> paths{"/opt/a\nb/kirari", "/opt/a\tb/kirari", ""};
@@ -250,6 +298,34 @@ TEST_CASE("Default player: the user's registry keys under Windows", "[app][defau
   }
 }
 
+TEST_CASE("Default player: this file under another spelling is not another copy", "[app][default_player]") {
+  namespace fs = std::filesystem;
+  const kirari::test::ScratchDir dir("default-player-copies");
+  const fs::path executable = dir.path() / "Kirari Player" / "kirari.exe";
+  const fs::path other = dir.path() / "dev" / "kirari.exe";
+  for (const fs::path& file : {executable, other}) {
+    fs::create_directories(file.parent_path());
+    std::ofstream(file) << "player";
+  }
+  const auto command = [](const fs::path& file) { return "\"" + kirari::core::to_utf8(file) + "\" \"%1\""; };
+  CHECK(command_executable(command(executable)) == kirari::core::to_utf8(executable));
+  CHECK(command_executable(R"(C:\kirari.exe %1)") == R"(C:\kirari.exe)");
+  CHECK(command_executable("").empty());
+
+  CHECK(opens_executable(command(executable), executable));
+  CHECK_FALSE(names_other_live_executable(command(executable), executable));
+  // The same file by another path, as Windows opens it whatever the letter case.
+  const fs::path spelled = dir.path() / "dev" / ".." / "Kirari Player" / "kirari.exe";
+  CHECK(opens_executable(command(spelled), executable));
+  CHECK_FALSE(names_other_live_executable(command(spelled), executable));
+
+  CHECK_FALSE(opens_executable(command(other), executable));
+  CHECK(names_other_live_executable(command(other), executable));
+  fs::remove(other);
+  CHECK_FALSE(names_other_live_executable(command(other), executable));  // gone: this copy takes its place
+  CHECK_FALSE(names_other_live_executable("", executable));
+}
+
 TEST_CASE("Default player: removal covers everything registration writes", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   constexpr std::string_view exe = R"(D:\kirari-windows-x64\kirari.exe)";
@@ -289,6 +365,75 @@ TEST_CASE("Default player: mimeapps.list is written when xdg-mime refuses the en
   answering(2);
   CHECK(set_default_with(tool, place));
   for (const std::string_view type : video_mime_types()) CHECK(default_of(type) == kDesktopId);
+}
+
+// A folder of data with the names shared-mime-info 2.5 gives to the videos.
+void write_mime_names(const fs::path& data) {
+  fs::create_directories(data / "mime");
+  std::ofstream(data / "mime" / "types")
+      << "application/vnd.ms-asf\nvideo/3gpp\nvideo/matroska\nvideo/mp2t\nvideo/mp4\nvideo/mpeg\nvideo/ogg\n"
+         "video/quicktime\nvideo/vnd.avi\nvideo/webm\nvideo/x-flv\nvideo/x-ms-wmv\nvideo/x-ogm+ogg\n"
+         "video/x-theora+ogg\n";
+  std::ofstream(data / "mime" / "aliases")
+      << "video/x-avi video/vnd.avi\nvideo/x-m4v video/mp4\nvideo/x-matroska video/matroska\n"
+         "video/x-ms-asf application/vnd.ms-asf\nvideo/x-msvideo video/vnd.avi\n";
+}
+
+TEST_CASE("Default player: only the system's canonical names are made default", "[app][default_player]") {
+  // KDE reads a line under another name of a type like the type's own line: Kirari left there kept the first
+  // place after the user chose another player.
+  const kirari::test::ScratchDir dir("default-player-canonical");
+  const PlayerPlace place{
+      .executable = "/opt/kirari/kirari", .home = dir.path(), .data = dir / "data", .config = dir / "cfg"};
+  write_mime_names(place.data);
+  fs::create_directories(place.config);
+  const fs::path tool = dir / "xdg-mime";
+  const fs::path asked = dir / "asked";
+  const auto answering = [&](int code) {
+    std::ofstream(tool) << "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" << asked.string() << "'\nexit " << code
+                        << "\n";
+    fs::permissions(tool, fs::perms::owner_all);
+  };
+  const std::vector<std::string_view> aliases{"video/x-m4v", "video/x-matroska", "video/x-msvideo",
+                                              "video/x-ms-asf"};
+  answering(0);
+  REQUIRE(set_default_with(tool, place));
+  const std::string arguments = kirari::core::read_text_file(asked).value();
+  const std::vector<std::string_view> names = kirari::core::split(arguments, '\n');
+  for (const std::string_view alias : aliases) CHECK_FALSE(std::ranges::contains(names, alias));
+  for (const std::string_view type :
+       {"video/mp4", "video/matroska", "video/vnd.avi", "application/vnd.ms-asf"})
+    CHECK(std::ranges::count(names, type) == 1);
+
+  // The player writes the file itself when xdg-mime refuses. The lines another player left under the other
+  // names of these types would share the first place with Kirari.
+  answering(2);
+  std::ofstream(mimeapps_file(place)) << "[Default Applications]\nvideo/x-m4v=vlc.desktop;\n"
+                                         "video/mp4=vlc.desktop;\nvideo/x-avi=vlc.desktop;\n"
+                                         "audio/mpeg=vlc.desktop;\n";
+  REQUIRE(set_default_with(tool, place));
+  const std::string written = kirari::core::read_text_file(mimeapps_file(place)).value();
+  for (const std::string_view alias : aliases) CHECK_FALSE(written.contains(std::string(alias) + "="));
+  CHECK_FALSE(written.contains("video/x-avi="));
+  CHECK(written.contains("audio/mpeg=vlc.desktop;"));
+  CHECK(written.contains("video/mp4=io.github.ta2b.kirari.desktop;vlc.desktop;"));
+}
+
+TEST_CASE("Default player: the launch settles the names an earlier version wrote", "[app][default_player]") {
+  const kirari::test::ScratchDir dir("default-player-settle");
+  const PlayerPlace place{.executable = "/opt/kirari/kirari",
+                          .home = dir.path(),
+                          .config = dir / "cfg",
+                          .data_dirs = {dir / "usr"}};
+  CHECK_FALSE(settle_default_names(place));  // no mimeapps.list
+  write_mime_names(dir / "usr");
+  fs::create_directories(place.config);
+  std::ofstream(mimeapps_file(place))
+      << "[Default Applications]\nvideo/mp4=mpv.desktop\nvideo/x-m4v=io.github.ta2b.kirari.desktop\n";
+  CHECK(settle_default_names(place));
+  CHECK(kirari::core::read_text_file(mimeapps_file(place)).value() ==
+        "[Default Applications]\nvideo/mp4=mpv.desktop\n");
+  CHECK_FALSE(settle_default_names(place));  // nothing left to settle: the file is not written again
 }
 
 TEST_CASE("Default player: an uninstall asks for the registration again", "[app][default_player]") {

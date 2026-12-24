@@ -124,7 +124,7 @@ struct Gated {
                                             // (Reference: of those refused)
   double floor_db = 0.0;                    // that of the reference kernels
   double drift = 0.0;                       // earlier gate: the difference of the autotuner's choices
-  std::string unjudged;                     // why the float twin was not played
+  std::optional<Refusal> unjudged;          // why the float twin was not played
   std::string fallback;                     // empty: kept as is; otherwise what was taken back
   GateVerdict verdict = GateVerdict::Keep;  // what choices became: kept, float sums, reference
 };

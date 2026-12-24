@@ -134,8 +134,7 @@ TEST_CASE("warp: motion estimated at t = 1/2 and other instants, in float", "[vk
   check_warp(rig, same, 0.1F, Precision::F32);
 }
 
-TEST_CASE("warp: frames read in Catmull-Rom (warp_blend, CUBIC), in float and in float16",
-          "[vk_compute][warp]") {
+TEST_CASE("warp: frames read in Catmull-Rom (warp_blend, CUBIC), in float", "[vk_compute][warp]") {
   Rig rig = make_rig();
   Pair pair = synthetic_pair(80, 60, 64, 64, {.x = 4, .y = 6, .width = 40, .height = 30}, Precision::F32);
   pair.motion.warp = k::RifeWarp::CatmullRom;
@@ -148,7 +147,11 @@ TEST_CASE("warp: frames read in Catmull-Rom (warp_blend, CUBIC), in float and in
   REQUIRE(cubic);
   REQUIRE(plain);
   CHECK(max_abs_diff(*cubic, *plain) > 1e-3F);
-  if (!rig.context->caps().enabled.storage_buffer_16bit) return;
+}
+
+TEST_CASE("warp: frames read in Catmull-Rom (warp_blend, CUBIC), in float16", "[vk_compute][warp]") {
+  Rig rig = make_rig();
+  require_f16(rig);
   Pair half = synthetic_pair(80, 60, 64, 64, {.x = 4, .y = 6, .width = 40, .height = 30}, Precision::F16);
   half.motion.warp = k::RifeWarp::CatmullRom;
   check_warp(rig, half, 0.5F, Precision::F16);

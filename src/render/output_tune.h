@@ -3,9 +3,10 @@
 // parameters and for the tests.
 //
 // The LUT stack is tuned by eye under the compression KWin applied without metadata: the last pass applies
-// the same curve, from 10,000 nits toward the display's peak. A surface's white therefore comes out where the
-// stack puts it (around 70% of the peak), and the stack's sliders move it; the "Surface white" setting puts
-// it as a share of the peak (GradeParams::white_level), lower or higher, never under the reference white.
+// the same curve, from 10,000 nits toward a top set for a surface's white to come out at the "Surface white"
+// setting, a share of the peak (GradeParams::white_level) never under the reference white, wherever the
+// stack's sliders carry it. Without that setting (0, the tests), the top is the display's peak and the white
+// comes out where the stack puts it, around 70% of it.
 // True black for pure black (below about RGB 4), softened toe above it to keep night scenes.
 #pragma once
 

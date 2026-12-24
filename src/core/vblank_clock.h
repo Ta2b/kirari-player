@@ -41,9 +41,10 @@ class VblankClock {
   static constexpr double kNominalTolerance = 0.02;
   // That many dates dropped in a row: the last kept one was wrong, the grid starts over.
   static constexpr int kMaxRejects = 8;
-  // A longer gap (pause, hidden window): the vblank number can no longer be counted safely, the grid starts
-  // over.
-  static constexpr std::int64_t kMaxGapUs = 5'000'000;
+  // A longer gap: the vblank number can no longer be counted, the grid starts over. Below, a pause or a
+  // hidden window does not change the display: its grid still counts, and kMaxRejects drops it if it was
+  // wrong.
+  static constexpr std::int64_t kMaxGapUs = 1'800'000'000;
 
   // The display's announced period, in µs (0: unknown). Changed by more than 0.5 % (another mode, another
   // display): the grid starts over.

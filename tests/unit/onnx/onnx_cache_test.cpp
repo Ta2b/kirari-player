@@ -194,13 +194,14 @@ TEST_CASE("Encoder cache: refusals", "[onnx][tfix_cache]") {
         RefusalCode::FieldOutOfRange);
   CHECK(test::refusal(with_cached_encoder(model, EncoderCache{.frames = 0})) == RefusalCode::FieldOutOfRange);
   // A graph where nothing reads the encoder's expected input or output: another export.
-  CHECK(test::refusal(cached_encoder(model, EncoderCache{.source = "/absent"})) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(cached_encoder(model, EncoderCache{.source = "/absent"})) ==
+        RefusalCode::ModelMismatch);
   CHECK(test::refusal(with_cached_encoder(model, EncoderCache{.encoded = "/absent"})) ==
-        RefusalCode::FieldMissing);
+        RefusalCode::ModelMismatch);
   // An already split window has its feature inputs: splitting it again would double them.
   const auto window = with_cached_encoder(model, EncoderCache{});
   REQUIRE(window);
-  CHECK(test::refusal(with_cached_encoder(*window, EncoderCache{})) == RefusalCode::FormatUnsupported);
+  CHECK(test::refusal(with_cached_encoder(*window, EncoderCache{})) == RefusalCode::ModelMismatch);
   const Bytes garbage(16, std::byte{0xFF});
   CHECK(test::refusal(cached_encoder(garbage, EncoderCache{})) == RefusalCode::ModelUnreadable);
 }

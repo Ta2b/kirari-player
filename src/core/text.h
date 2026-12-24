@@ -3,6 +3,7 @@
 // lines. tools/ci/check-utilities.sh refuses a local copy.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -53,6 +54,13 @@ inline std::vector<std::string_view> split(std::string_view text, char sep) {
     if (at == std::string_view::npos) return parts;
     text.remove_prefix(at + 1);
   }
+}
+
+// n in lower case Roman numerals, from 1 to 9; empty beyond.
+constexpr std::string_view roman_numeral(int n) {
+  constexpr std::array<std::string_view, 10> kRoman{"",  "i",  "ii",  "iii",  "iv",
+                                                    "v", "vi", "vii", "viii", "ix"};
+  return n >= 1 && n <= 9 ? kRoman.at(static_cast<std::size_t>(n)) : std::string_view();
 }
 
 // A written SHA-256 digest: 64 lowercase hexadecimal digits.

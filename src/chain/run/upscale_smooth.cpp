@@ -56,7 +56,7 @@ std::expected<void, Refusal> SmoothHold::decide(const DecodedFrame& frame, const
   if (!scores) return std::unexpected(std::move(scores.error()));
   if (!*scores) return {};
   // A cut behind the copy keeps the source pace.
-  if (pairs_.cut_between(**scores, frame.pts_us, after->pts_us)) return {};
+  if (pairs_.cut_between(**scores, shot_us(frame), shot_us(*after))) return {};
   std::uint32_t hold = 2;
   if (kernels::is_held((*scores)->worst_block)) {  // the next one still holds: b is further
     auto found = find_b(frame, spec);
@@ -69,7 +69,7 @@ std::expected<void, Refusal> SmoothHold::decide(const DecodedFrame& frame, const
   hold_ = hold;
   far_ = hold > 2;
   const DecodedFrame& target = *shared_.next(hold - 1);
-  b_ = SourceAt{.pts_us = target.pts_us, .id = target.id, .epoch = target.epoch};
+  b_ = source_at(target);
   ++holds_[hold];
   return {};
 }
@@ -94,7 +94,7 @@ std::expected<std::uint32_t, Refusal> SmoothHold::find_b(const DecodedFrame& fra
     auto scores = ops.scores_now(ingest_.decision_source(frames_.now().rgb->tensor()),
                                  ingest_.decision_source(far_frame_.rgb->tensor()));
     if (!scores) return std::unexpected(std::move(scores.error()));
-    if (pairs_.cut_between(*scores, frame.pts_us, candidate->pts_us)) return 0U;
+    if (pairs_.cut_between(*scores, shot_us(frame), shot_us(*candidate))) return 0U;
     if (!kernels::is_held(scores->worst_block)) return hold;  // b: the new drawing
   }
   return 0U;  // hold of more than kSmoothMaxHold sources: a pose, the source pace stays

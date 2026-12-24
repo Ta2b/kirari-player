@@ -1,8 +1,8 @@
-// List tracking during playback (AniList and MyAnimeList, off by default): the folder's series is confirmed
-// once (the card at the top left, series_card.h, shows the question), then each episode watched at 85 % moves
-// forward the list of the connected accounts (list_accounts.h), in the background. The list only moves
-// forward (list_sync.h). The folder's series follows the title read in the file name when it was confirmed:
-// another anime in the same folder is not sent to it, the question comes back. The episodes waiting are
+// List tracking during playback (AniList and MyAnimeList, off by default): each series of a folder is
+// confirmed once (the card at the top left, series_card.h, shows the question), then each episode watched at
+// 85 % moves forward the list of the connected accounts (list_accounts.h), in the background. The list only
+// moves forward (list_sync.h). A confirmed series follows the title read in the file name when it was
+// confirmed: another anime in the same folder has its own question, once. The episodes waiting are
 // queued per series (list_queue.h); a failed send (no network) is retried like the series search
 // (series_retry_delay); a refused token is not retried, the account needs reconnecting in the menu; an entry
 // the service refuses for good (list_client.h) is dropped with a message. The tracker lives as long as the
@@ -16,8 +16,11 @@
 #include <filesystem>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stop_token>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "app/play/session/anilist.h"
@@ -102,11 +105,14 @@ class ListTracker {
     FolderSeries series;
   };
   std::optional<Answer> answered_;
-  std::filesystem::path queued_file_;  // the episode already queued
+  std::filesystem::path queued_file_;  // the episode already queued, until its account or series changes
   ListQueue queue_;
   int failures_ = 0;
   std::chrono::steady_clock::time_point retry_at_{};
   std::vector<ListSent> sent_;
+  // The titles, in lower case, and seasons AniList does not have, said once: the next episodes only show it
+  // in the menu.
+  std::set<std::pair<std::string, int>> unknown_said_;
   std::vector<ListSent> troubles_;
   std::jthread thread_;  // last: stopped and joined before the rest
 };

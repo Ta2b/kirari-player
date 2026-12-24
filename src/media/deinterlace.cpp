@@ -135,8 +135,7 @@ std::expected<std::unique_ptr<Deinterlacer::Graph>, Refusal> Deinterlacer::build
 
 // --- Images in and out ---
 
-Deinterlacer::Deinterlacer(FieldMode mode, bool centred)
-    : mode_(mode), graph_mode_(mode), centred_(centred) {}
+Deinterlacer::Deinterlacer(FieldMode mode) : mode_(mode), graph_mode_(mode) {}
 Deinterlacer::~Deinterlacer() = default;
 Deinterlacer::Deinterlacer(Deinterlacer&&) noexcept = default;
 Deinterlacer& Deinterlacer::operator=(Deinterlacer&&) noexcept = default;
@@ -235,7 +234,7 @@ std::expected<FramePtr, Refusal> Deinterlacer::pull() {
 }
 
 void Deinterlacer::reset() {
-  *this = Deinterlacer(mode_, centred_);
+  *this = Deinterlacer(mode_);
 }
 
 bool Deinterlacer::active() const {
@@ -255,7 +254,7 @@ std::expected<void, Refusal> Deinterlacer::decimate(FramePtr frame, std::int64_t
     if (!built) return std::unexpected(std::move(built.error()));
     decimate_ = std::move(*built);
     // The film goes on at its pace after a whole image.
-    if (last_whole_us_ && !centred_) offset_us_ = add_saturated(*last_whole_us_, film_us(1));
+    if (last_whole_us_) offset_us_ = add_saturated(*last_whole_us_, film_us(1));
   }
   cycle_.push_back({.pixels = frame->data[0], .source_us = source_us});
   if (auto added = decimate_->add(frame.get()); !added) return added;
@@ -303,7 +302,6 @@ std::expected<void, Refusal> Deinterlacer::end_cycle(std::int64_t next_us) {
   cycle_.clear();
   dropped_us_.reset();
   offset_us_.reset();
-  offsets_seen_ = 0;
   placed_ = 0;
   return {};
 }
@@ -311,27 +309,19 @@ std::expected<void, Refusal> Deinterlacer::end_cycle(std::int64_t next_us) {
 // The images kept are spaced evenly (in a 3:2 cycle, the source's instant is up to 33 ms off), and realigned
 // on the source's instant as soon as they drift apart by more than one image, and at the first image: a gap
 // in the source (lost TS packets, concatenated VOBs) would vanish, and a portion already at 23.976 would
-// shrink by a fifth, the image running ahead of the sound. The place of the first image in the cycle thus
-// shifts all the following ones, by up to 25 ms from one start to another; centred_, they follow the mean of
-// a whole cycle, the same from any start.
+// shrink by a fifth, the image running ahead of the sound. The same image is thus shown at another instant
+// from another start, sometimes more than half an image away: the place of the first image in its cycle
+// shifts all the following ones, and so do the duplicates dropped, which held drawings leave to choose from.
+// Its source's instant, the same from any start, stays in pts.
 void Deinterlacer::place(FramePtr frame, std::int64_t source_us) {
   const std::int64_t even_us = film_us(placed_++);
   if (source_us != AV_NOPTS_VALUE) {
     const std::int64_t offset_us = add_saturated(source_us, -even_us);
-    if (!offset_us_ || time_distance(offset_us, *offset_us_) > static_cast<std::uint64_t>(film_us(1))) {
+    if (!offset_us_ || time_distance(offset_us, *offset_us_) > static_cast<std::uint64_t>(film_us(1)))
       offset_us_ = offset_us;
-      offsets_seen_ = 0;
-    }
-    if (centred_) {
-      offsets_us_.at(offsets_seen_++ % offsets_us_.size()) = offset_us;
-      const std::size_t known = std::min(offsets_seen_, offsets_us_.size());
-      std::int64_t drift_us = 0;  // from the last offset: a sum of instants could overflow
-      for (std::size_t i = 0; i < known; ++i) drift_us += offsets_us_.at(i) - *offset_us_;
-      offset_us_ = *offset_us_ + drift_us / static_cast<std::int64_t>(known);
-    }
   }
-  frame->pts = offset_us_ ? add_saturated(even_us, *offset_us_) : AV_NOPTS_VALUE;
-  frame->best_effort_timestamp = frame->pts;
+  frame->pts = source_us;
+  frame->best_effort_timestamp = offset_us_ ? add_saturated(even_us, *offset_us_) : AV_NOPTS_VALUE;
   frame->duration = film_us(1);
   ready_.push_back(std::move(frame));
 }

@@ -94,9 +94,15 @@ class Stages {
   // nothing changed.
   virtual bool set_speed(double /*speed*/) { return true; }
   // The leading audio no longer provides a clock (unreadable track, gap, late start, end before the video):
-  // the host clock leads in its place, from media_us, until the next Flush. false: nothing changed (no audio,
-  // or the host already leads).
+  // the host clock leads in its place, from media_us, until the next Flush. A host clock that already leads
+  // and still waits for the sound to resume starts. false: nothing changed (no audio, or the host leads).
   virtual bool audio_lost(std::uint32_t /*epoch*/, std::int64_t /*media_us*/) { return false; }
+  // The next frame is far ahead of the one on screen, which ends at shown_end_us. If the sound jumps there
+  // too (core/timestamp_jump.h), a leading host clock goes there at once; a leading audio does it by itself.
+  // false: nothing changed.
+  virtual bool follow_jump(std::uint32_t /*epoch*/, std::int64_t /*shown_end_us*/, std::int64_t /*next_us*/) {
+    return false;
+  }
   // No sound can come before a frame leaves: there is no audio output, or the source has been stopped on a
   // frame it cannot deliver, and audio has played every packet read before it.
   virtual bool sound_exhausted() const { return false; }
@@ -187,6 +193,8 @@ class Screen {
  public:
   virtual ~Screen() = default;
   virtual OutputSize size() const = 0;
+  // Largest side of a 2D texture of the card that presents, in pixels; 0: unknown.
+  virtual int max_texture_side() const { return 0; }
   // Composes then presents; waits at most for the next vsync (FIFO).
   virtual std::expected<ScreenTiming, Refusal> show(const ShowRequest& request) = 0;
   // The frame's slot will no longer be read by main: returns the SlotFree to send to gpu. The value is

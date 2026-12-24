@@ -91,7 +91,7 @@ inline constexpr TrialOption kTrialOptions[]{
 // one playback.
 inline constexpr TrialOption kTrialSettings[]{
     // Decided with the vertical Winograd (span_vertical_winograd below), which it turns off for Sharp1.
-    {"experimental.sharp1_winograd",     Trial::Fallback,  "2027-01-22", "docs/engines.md"},
+    {"experimental.sharp1_winograd",     Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Measure: bench.sh on a long pan, off then on (its quality is measured, docs/interpolation.md).
     {"interpolation.fewer_fast_passes",  Trial::Candidate, "2027-01-31", "docs/interpolation.md"},
     {"hdr.bright_lights",                Trial::Candidate, "2027-01-31", "docs/anime-hdr.md"},
@@ -103,10 +103,10 @@ inline constexpr TrialOption kTrialEnv[]{
     // A Fallback line keeps a default path on and gives its former path back with "=0"; a Candidate stays off
     // unless set. SPAN: they only change the vertical and direct kernels, tried where the resident Winograd
     // (nets/span/resident.cu) is not kept. Decided with the vertical Winograd (span_vertical_winograd below).
-    {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Fallback,  "2027-01-22", "docs/engines.md"},
-    {"KIRARI_AB_SPAN_DIRECT_GATE_CAT",        Trial::Candidate, "2027-01-22", "docs/engines.md"},
-    {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Fallback,  "2027-01-22", "docs/engines.md"},
-    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Fallback,  "2027-01-22", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Fallback,  "2027-02-28", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_DIRECT_GATE_CAT",        Trial::Candidate, "2027-02-28", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Fallback,  "2027-02-28", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Measure: ABBA of its cost with --b-env="KIRARI_AB_ORDERED_REDUCTIONS=1", and two playbacks of the same
     // clip bit-identical with it (--snapshot at the same PTS).
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Candidate, "2027-01-31", "docs/engines.md"},

@@ -25,7 +25,8 @@ void ListQueue::add(const ListWatch& watch, const FolderSeries& series) {
     entries_.push_back(std::move(queued));
     return;
   }
-  if (episode_of(queued) > episode_of(*kept)) *kept = std::move(queued);
+  // The same episode again, after a corrected account: for every list, the refused one included.
+  if (episode_of(queued) >= episode_of(*kept)) *kept = std::move(queued);
 }
 
 std::optional<QueuedSend> ListQueue::next() const {

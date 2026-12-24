@@ -142,11 +142,13 @@ class Block {
 
 // --- Editions and chapters ---
 
-void read_atom(Block atom, ChapterLayout& layout, int depth) {
+// A chapter, or one nested in it, points to another segment.
+bool links_elsewhere(Block atom, int depth) {
   while (const auto e = atom.next()) {
-    if (e->id == kChapterSegmentUid || e->id == kChapterSegmentEditionUid) layout.linked = true;
-    if (e->id == kChapterAtom && depth < 8) read_atom(atom.inside(*e), layout, depth + 1);
+    if (e->id == kChapterSegmentUid || e->id == kChapterSegmentEditionUid) return true;
+    if (e->id == kChapterAtom && depth < 8 && links_elsewhere(atom.inside(*e), depth + 1)) return true;
   }
+  return false;
 }
 
 // The parts of a chapter of an ordered edition, in this file and enabled: the chapter itself, or, if it
@@ -175,16 +177,17 @@ void parts_of(Block atom, std::vector<ChapterPart>& parts, int depth) {
 struct Edition {
   bool ordered = false;
   bool by_default = false;
+  bool linked = false;
   std::vector<ChapterPart> parts;
 };
 
-Edition read_edition(Block entry, ChapterLayout& layout) {
+Edition read_edition(Block entry) {
   Edition edition;
   while (const auto e = entry.next()) {
     if (e->id == kEditionFlagOrdered) edition.ordered = entry.uint(*e) != 0;
     if (e->id == kEditionFlagDefault) edition.by_default = entry.uint(*e) != 0;
     if (e->id != kChapterAtom) continue;
-    read_atom(entry.inside(*e), layout, 0);
+    edition.linked = edition.linked || links_elsewhere(entry.inside(*e), 0);
     parts_of(entry.inside(*e), edition.parts, 0);
   }
   return edition;
@@ -196,11 +199,13 @@ ChapterLayout read_chapters(const std::vector<std::uint8_t>& bytes) {
   Block chapters(bytes);
   while (const auto element = chapters.next()) {
     if (element->id != kEditionEntry) continue;
-    Edition edition = read_edition(chapters.inside(*element), layout);
+    Edition edition = read_edition(chapters.inside(*element));
     layout.ordered = layout.ordered || edition.ordered;
     if (!played || (edition.by_default && !played->by_default)) played = std::move(edition);
   }
-  if (played && played->ordered) layout.parts = std::move(played->parts);
+  if (!played) return layout;
+  layout.linked = played->linked;
+  if (played->ordered) layout.parts = std::move(played->parts);
   return layout;
 }
 

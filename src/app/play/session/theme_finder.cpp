@@ -172,31 +172,37 @@ void ThemeFinder::publish(const EpisodeThemes& themes, bool keep, bool finished)
 bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& themes,
                                   std::optional<std::chrono::milliseconds> patience) {
   const std::optional<EpisodeName> name = series_ ? series_->name() : std::nullopt;
-  if (!name) {
+  // The databases number a special apart: its number would bring the times of an episode of the series.
+  if (!name || name->special) {
     log_channel("app")->info("online themes: no title or episode read in the name");
     return false;
   }
   // The series can arrive late: the network back during an episode (series_lookup.h).
-  const std::optional<AniListSeries> found =
+  const std::optional<FoundSeries> found =
       patience ? series_->wait_for(stop, *patience) : series_->wait(stop);
   if (stop.stop_requested()) return false;
-  const std::optional<int> mal = found ? found->mal_id : std::nullopt;
-  if (!mal) {
-    if (!patience)
+  const std::optional<int> mal = found ? found->series.mal_id : std::nullopt;
+  const std::optional<int> episode = found ? found->episode : std::nullopt;
+  if (!mal || !episode) {
+    if (!patience) {
+      const std::string_view missing = mal ? "of an unknown season" : "without a MyAnimeList id";
       log_channel("app")->info("online themes: \"{}\" {}", series_search(*name),
-                               found ? "without a MyAnimeList id" : "unknown to AniList");
+                               found ? missing : "unknown to AniList");
+    }
     return false;
   }
-  bool added = sources_.aniskip && !aniskip_asked_ && complete_from_aniskip(stop, *name, *mal, themes);
-  if (sources_.animethemes && !animethemes_asked_ && !complete(themes) && !stop.stop_requested())
-    added = complete_from_animethemes(stop, *mal, name->episode, themes) || added;
+  bool added = sources_.aniskip && !aniskip_asked_ && complete_from_aniskip(stop, *mal, *episode, themes);
+  const MissingThemes wanted{.opening = animethemes_left_.opening && !themes.opening,
+                             .ending = animethemes_left_.ending && !themes.ending};
+  if (sources_.animethemes && wanted.any() && !stop.stop_requested())
+    added = complete_from_animethemes(stop, *mal, *episode, wanted, themes) || added;
   return added;
 }
 
-bool ThemeFinder::complete_from_aniskip(const std::stop_token& stop, const EpisodeName& name, int mal_id,
+bool ThemeFinder::complete_from_aniskip(const std::stop_token& stop, int mal_id, int episode,
                                         EpisodeThemes& themes) {
   aniskip_asked_ = true;
-  auto asked = ask_aniskip(mal_id, name.episode, duration_us_, stop);
+  auto asked = ask_aniskip(mal_id, episode, duration_us_, stop);
   if (!asked) {
     log_channel("app")->info("AniSkip: {}", asked.error().detail);
     // No answer (an unknown episode is an empty answer): asked again later, like the series.
@@ -204,13 +210,13 @@ bool ThemeFinder::complete_from_aniskip(const std::stop_token& stop, const Episo
     outage_ = asked.error().code != RefusalCode::Cancelled;
     return false;
   }
-  log_channel("app")->info("AniSkip, {} episode {}: opening {}, ending {}", series_search(name), name.episode,
-                           span_text(asked->opening), span_text(asked->ending));
+  log_channel("app")->info("AniSkip, episode {}: opening {}, ending {}", episode, span_text(asked->opening),
+                           span_text(asked->ending));
   return fill(themes, *asked);
 }
 
 bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal_id, int episode,
-                                            EpisodeThemes& themes) {
+                                            MissingThemes wanted, EpisodeThemes& themes) {
   if (!mine_) {
     auto mine = read_episode_audio(file_, stop, &late_frames_);
     if (!mine) {
@@ -219,17 +225,16 @@ bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal
     }
     mine_ = std::move(*mine);
   }
-  animethemes_asked_ = true;
-  auto found = ask_animethemes(mal_id, episode, *mine_, store_.parent_path() / "themes-audio", stop);
-  if (!found) {
-    log_channel("app")->info("AnimeThemes: {}", found.error().detail);
-    animethemes_asked_ = false;
-    outage_ = found.error().code != RefusalCode::Cancelled;
-    return false;
+  const HeardThemes heard =
+      ask_animethemes(mal_id, episode, wanted, *mine_, store_.parent_path() / "themes-audio", stop);
+  animethemes_left_ = heard.left;
+  if (heard.refused) {
+    log_channel("app")->info("AnimeThemes: {}", heard.refused->detail);
+    outage_ = heard.refused->code != RefusalCode::Cancelled;
   }
   log_channel("app")->info("AnimeThemes, episode {}: opening {}, ending {}", episode,
-                           span_text(found->opening), span_text(found->ending));
-  return fill(themes, *found);
+                           span_text(heard.themes.opening), span_text(heard.themes.ending));
+  return fill(themes, heard.themes);
 }
 
 // Online before the comparison: AniSkip answers in one request, AnimeThemes in a few MB and the reading of
@@ -254,6 +259,7 @@ bool ThemeFinder::compare_missing(const std::stop_token& stop, const std::filesy
   if ((themes && complete(*themes)) || stop.stop_requested()) return false;
   const std::optional<EpisodeThemes> compared = compare(stop, neighbour, themes.value_or(EpisodeThemes{}));
   if (!compared) return false;
+  compared_ = true;
   EpisodeThemes merged = themes.value_or(EpisodeThemes{});
   const bool added = fill(merged, *compared) || !themes;
   themes = merged;
@@ -311,7 +317,10 @@ void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem
     }
   }
   if (!themes || stop.stop_requested()) return;
-  if (fresh || (cached && !cached->finished)) publish(*themes, true, true);
+  // Without the comparison (no neighbour yet, or one still being downloaded), what is missing is searched
+  // again at the next opening.
+  const bool finished = !unfinished || compared_ || complete(*themes);
+  if (fresh || (cached && finished != cached->finished)) publish(*themes, true, finished);
 }
 
 }  // namespace kirari::app::play

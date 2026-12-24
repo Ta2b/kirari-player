@@ -13,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/export/export_job.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/player/trial_options.h"
 #include "app/play/session/frame_stats.h"
@@ -108,6 +109,14 @@ TEST_CASE("kirari play: file and options", "[app][options]") {
   CHECK(options->upscale);
   CHECK_FALSE(options->fullscreen);
   CHECK_FALSE(options->sdr);
+  // The screen a hidden run simulates: never a visible window's.
+  const auto simulated = parse({"épisode.mkv", "--hidden", "--display-hz=144", "--display-peak=800"});
+  REQUIRE(simulated);
+  CHECK(simulated->display_hz == 144.0);
+  CHECK(simulated->display_peak == 800.0);
+  CHECK_FALSE(parse({"épisode.mkv", "--display-peak=800"}));
+  CHECK_FALSE(parse({"épisode.mkv", "--hidden", "--display-peak=0"}));
+  CHECK_FALSE(parse({"épisode.mkv", "--hidden", "--display-peak=nan"}));
   const auto sdr = parse({"épisode.mkv", "--sdr"});
   REQUIRE(sdr);
   CHECK(sdr->sdr);
@@ -611,6 +620,19 @@ TEST_CASE("Options: -h and -v are the help and the version, another -x is refuse
   const auto file = parse_play_options(std::vector<std::string_view>{"--", "-h"});
   REQUIRE(file);
   CHECK(file->file == std::filesystem::path("-h"));
+}
+
+TEST_CASE("Options: a video given relative to the terminal's folder is played by its full path", "[app]") {
+  for (const std::string_view given : {"ep.mkv", "season/ep.mkv"}) {
+    CAPTURE(given);
+    const auto options = parse_play_options(std::vector<std::string_view>{given});
+    REQUIRE(options);
+    const std::filesystem::path file = with_full_path(*options).file;
+    CHECK(file == std::filesystem::current_path() / given);
+    // The Export tab reads a relative name from the video's folder: the proposed one is not relative.
+    CHECK(default_export_path(file, {.width = 1920, .height = 1080}, {}).is_absolute());
+  }
+  CHECK(with_full_path(PlayOptions{}).file.empty());  // without a file, the home screen
 }
 
 TEST_CASE("Options: an empty path is refused by name (D19-07)", "[app]") {

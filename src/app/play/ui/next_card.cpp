@@ -37,8 +37,8 @@ std::string next_card_clock(const ControlsView& view, bool chained, std::optiona
 
 namespace {
 
-constexpr float kWidth = 300.0F;
 constexpr float kPad = 12.0F;
+constexpr float kWidth = kNextImageWidth + 2.0F * kPad;
 
 }  // namespace
 

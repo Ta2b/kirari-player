@@ -46,7 +46,12 @@ class AudioSink {
   virtual DeviceReading reading() const = 0;
   // Device buffer, in input frames: what is consumed but not yet heard.
   virtual std::int64_t latency_frames() const = 0;
+  // Resumed after release(), the queue takes the device back; without it, on_removed says so. Its channels
+  // may have changed: reopen_in_place() first.
   virtual void set_paused(bool paused) = 0;
+  // Paused: gives the device back to the system, which an open one keeps awake even in silence. The queue
+  // keeps its content, and still accepts and drops some.
+  virtual void release() = 0;
   virtual void set_gain(float gain) = 0;
   virtual float gain() const = 0;
   virtual void set_ratio(double ratio) = 0;
@@ -66,6 +71,10 @@ class AudioSink {
   // Called, from an SDL thread, when the format of the device under the queue changed: another default
   // output, or another setting of the same one. Must not block.
   virtual void on_reformatted(std::function<void()> callback) { static_cast<void>(callback); }
+  // The queue is on another default output than the one it opened on, and SDL did not say whether its
+  // channels are others: reopen_in_place() follows them. Asked once a second: otherwise, the channels of the
+  // other devices are read, for the day the queue moves to one of them.
+  virtual bool moved() { return false; }
   // Reopens the queue on the system's default output, or on the chosen device if it is there: an output lost
   // with every other one may come back together with them. Empty queue, paused, gain and speed kept;
   // pushed_frames() continues. To call after clear() or take_back.
@@ -77,8 +86,9 @@ class AudioSink {
   virtual std::expected<void, Refusal> reopen_chosen() {
     return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no chosen device to reopen"});
   }
-  // Reopens the queue on the device it plays on, when that device no longer has the queue's channels. Same
-  // contract as reopen_default(). Refused: the channels are the same or imposed, and nothing has moved.
+  // Reopens the queue on the device it plays on, or takes back after release(), when that device no longer
+  // has the queue's channels. Same contract as reopen_default(). Refused: the channels are the same or
+  // imposed, and nothing has moved.
   virtual std::expected<void, Refusal> reopen_in_place() {
     return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no other channels to follow"});
   }

@@ -65,6 +65,9 @@ inline double clear_band_luma(const Picture& p) {
 struct Presented {
   int fresh = 0;
   std::int64_t dropped = 0;
+  std::vector<std::int64_t> pts_us;  // of the new frames, in the order of their presentation
+  std::vector<std::int64_t> lag_us;  // theirs behind the playback clock, which the sound leads
+  std::vector<std::int64_t> gap_us;  // from one presentation to the next, the pace of the machine
 };
 
 inline Presented read_stats(const fs::path& path) {
@@ -77,15 +80,28 @@ inline Presented read_stats(const fs::path& path) {
     for (std::string name; std::getline(header, name, '\t');) names.push_back(name);
   }
   Presented out;
+  std::int64_t before = 0;
   while (std::getline(in, line)) {
     std::istringstream row(line);
     std::size_t column = 0;
+    bool fresh = false;
+    std::int64_t pts = 0;
+    std::int64_t lag = 0;
+    std::int64_t host = 0;
     for (std::string cell; std::getline(row, cell, '\t'); ++column) {
       if (column >= names.size()) break;
-      if (names[column] == "fresh" && cell == "1") ++out.fresh;
-      if (names[column] == "dropped" && !cell.empty())
-        out.dropped = std::max<std::int64_t>(out.dropped, std::stoll(cell));
+      if (cell.empty()) continue;
+      if (names[column] == "fresh") fresh = cell == "1";
+      if (names[column] == "pts_us") pts = std::stoll(cell);
+      if (names[column] == "lag_us") lag = std::stoll(cell);
+      if (names[column] == "host_us") host = std::stoll(cell);
+      if (names[column] == "dropped") out.dropped = std::max<std::int64_t>(out.dropped, std::stoll(cell));
     }
+    if (!fresh) continue;
+    if (++out.fresh > 1) out.gap_us.push_back(host - before);
+    before = host;
+    out.pts_us.push_back(pts);
+    out.lag_us.push_back(lag);
   }
   return out;
 }

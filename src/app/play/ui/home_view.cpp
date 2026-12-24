@@ -10,6 +10,7 @@
 #include "app/play/ui/ellipsis.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/window_tip.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
@@ -31,8 +32,7 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   const ImVec2 at = ImGui::GetCursorScreenPos();
   if (ImGui::Selectable("##resume", false, ImGuiSelectableFlags_None, {width, height}))
     view.open_recent = index;
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-    ImGui::SetTooltip("%s", core::to_utf8(row.file).c_str());
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip(core::to_utf8(row.file));
   ImDrawList* draw = ImGui::GetWindowDrawList();
   const float text_y = at.y + ((height - ImGui::GetTextLineHeight()) * 0.5F) - (1.5F * scale);
   const float left_w = ImGui::CalcTextSize(row.remaining.c_str()).x;
@@ -52,8 +52,7 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   ImGui::SameLine();
   ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ((height - cross) * 0.5F));
   if (ImGui::Button("\u00d7", {cross, cross})) view.forget_recent = index;
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-    ImGui::SetTooltip("%s", i18n::tr("Remove from the list"));
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip(i18n::tr("Remove from the list"));
   ImGui::PopID();
 }
 

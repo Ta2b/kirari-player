@@ -9,6 +9,7 @@
 
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/screen/host_facts.h"
+#include "app/play/settings/notices.h"
 #include "core/log.h"
 
 #if defined(_WIN32)
@@ -35,8 +36,8 @@ std::string screen_card_line(const ScreenCard& card, std::string_view render_nam
   if (card.renders) return std::format("screen on the render card ({})", render_name);
   return std::format(
       "screen on card \"{}\", render on \"{}\": every frame is copied to the screen (no G-SYNC, "
-      "more latency and bandwidth); the BIOS \"dGPU only\" mode or the maker's tool "
-      "avoids it",
+      "more latency and bandwidth); a laptop's \"dGPU only\" mode (BIOS or the maker's tool), or a desktop's "
+      "display plugged into the render card, avoids it",
       card.name, render_name);
 }
 
@@ -106,24 +107,36 @@ std::optional<ScreenCard> screen_card([[maybe_unused]] SDL_Window* window,
 #endif
 }
 
-std::optional<i18n::Translated> note_render_device(SDL_Window* window, std::string_view connector,
-                                                   const GpuDevice& render) {
-  const auto log = log_channel("app");
-  const std::optional<ScreenCard> card = screen_card(window, connector, render);
-  if (!card) return std::nullopt;
-  const std::string line = screen_card_line(*card, render.name);
-  if (card->renders) {
-    log->info("{}", line);
-    return std::nullopt;
-  }
-  log->warn("{}", line);
-  static bool told = false;  // once per launch: each reopening of the chain comes through here again
-  if (told || !screen_card_warns(*card, display_height(window), display_refresh_hz(window)))
-    return std::nullopt;
-  told = true;
+i18n::Translated screen_card_notice(const std::filesystem::path& notices, const ScreenCard& card,
+                                    std::string_view render_name, bool desktop) {
+  if (!first_notice(notices, "display", "copied_between", std::format("{} > {}", render_name, card.name)))
+    return {};
+  if (desktop)
+    return i18n::ui_tr(
+        "The display is on another graphics card than the one rendering: plug it into the card that renders "
+        "for G-SYNC and lower latency");
   return i18n::ui_tr(
       "The display is on another graphics card than the one rendering: switch the laptop to dGPU only mode "
       "for G-SYNC and lower latency");
+}
+
+i18n::Translated note_render_device(SDL_Window* window, std::string_view connector, const GpuDevice& render,
+                                    const std::filesystem::path& notices) {
+  const auto log = log_channel("app");
+  const std::optional<ScreenCard> card = screen_card(window, connector, render);
+  if (!card) return {};
+  const std::string line = screen_card_line(*card, render.name);
+  if (card->renders) {
+    log->info("{}", line);
+    return {};
+  }
+  log->warn("{}", line);
+  static bool told = false;  // each reopening of the chain comes through here again
+  if (told || notices.empty() ||
+      !screen_card_warns(*card, display_height(window), display_refresh_hz(window)))
+    return {};
+  told = true;
+  return screen_card_notice(notices, *card, render.name, no_battery());
 }
 
 }  // namespace kirari::app::play

@@ -17,7 +17,7 @@ bool LookAhead::take(const DecodedFrame& frame, const gpu::IngestSpec& spec) {
   }
   // The current buffer (the frame before the previous one) will receive the next one.
   std::swap(frames_.now(), next_);
-  frames_.debanded = debanded_;
+  frames_.head.debanded = debanded_;
   return true;
 }
 
@@ -33,6 +33,12 @@ std::expected<gpu::PairScores, Refusal> LookAhead::scores() {
   }
   return ops.scores_now(ingest_.decision_source(frames_.before().rgb->tensor()),
                         ingest_.decision_source(frames_.now().rgb->tensor()));
+}
+
+bool LookAhead::measured() const {
+  if (!frames_.previous) return false;
+  const SourceId left = frames_.previous->id;
+  return (ticket_ != 0 && left_ == left) || (taken_ && taken_->first == left);
 }
 
 bool LookAhead::next_pair_measured() const {

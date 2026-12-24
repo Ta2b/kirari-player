@@ -40,8 +40,8 @@ void purge_cache_parts(const std::filesystem::path& file) {
 
 // Writing a snapshot of the cache, through the project's atomic write (core::write_atomic: next to it, on
 // disk, then renamed): an abrupt closing never leaves a half-written file. pl_cache is thread-safe
-// (libplacebo/cache.h).
-void write_cache(pl_cache cache, const std::filesystem::path& file, spdlog::logger& channel) {
+// (libplacebo/cache.h). False: the file does not hold this cache.
+bool write_cache(pl_cache cache, const std::filesystem::path& file, spdlog::logger& channel) {
   // In a single pass: two pl_cache_save calls (the size, then the bytes) let the cache grow in between, and
   // the second returned the wanted size, not the written one, hence a truncated file then padded with zeros.
   std::vector<std::byte> bytes;
@@ -50,9 +50,10 @@ void write_cache(pl_cache cache, const std::filesystem::path& file, spdlog::logg
     const auto* from = static_cast<const std::byte*>(ptr);
     out.insert(out.end(), from, from + size);
   };
-  if (pl_cache_save_ex(cache, append, &bytes) <= 0 || bytes.empty()) return;
-  if (auto written = core::write_atomic(file, bytes); !written)
-    channel.warn("shader cache not written: {}", written.error().detail);
+  if (pl_cache_save_ex(cache, append, &bytes) <= 0 || bytes.empty()) return false;
+  auto written = core::write_atomic(file, bytes);
+  if (!written) channel.warn("shader cache not written: {}", written.error().detail);
+  return written.has_value();
 }
 
 // The cache is also kept during the session: kept only at a normal closing, an abrupt stop (crash,
@@ -103,11 +104,11 @@ void PlaceboScreen::Impl::keep_shader_cache(std::int64_t now_us) {
   shader_cache_checked_us = now_us;
   const std::uint64_t signature = pl_cache_signature(shader_cache);
   if (signature == shader_cache_saved) return;
-  shader_cache_saved = signature;
   if (shader_cache_writer.joinable()) shader_cache_writer.join();  // finished: shader_cache_writing is false
   shader_cache_writing.store(true, std::memory_order_release);
-  shader_cache_writer = background_thread("cache shaders", [this](const std::stop_token&) {
-    write_cache(shader_cache, shader_cache_file, *channel);
+  shader_cache_writer = background_thread("cache shaders", [this, signature](const std::stop_token&) {
+    // Noted once written: after a failure, the next turn or the closing tries again.
+    if (write_cache(shader_cache, shader_cache_file, *channel)) shader_cache_saved = signature;
     shader_cache_writing.store(false, std::memory_order_release);
   });
   if (!shader_cache_writer.joinable()) shader_cache_writing.store(false, std::memory_order_release);

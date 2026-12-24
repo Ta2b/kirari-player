@@ -40,7 +40,8 @@ the player does not check again. A version found this way is announced during pl
 (the next day), and a What's new link. In *Install automatically*, it is installed without the question, with the
 same screen and its progress bar; without network, the video starts all the same, and the version is installed at a
 launch after a check that got an answer. *Never* checks nothing. "Install now" in General > Application downloads
-it; a download made during a video is unpacked once the video ends, then "Restart to install" installs it.
+it, then "Restart to install" installs it; a download made during a video is unpacked once the video ends, or by
+"Restart to install", behind the same progress bar.
 
 The signed manifest names one file per kind of copy, with its SHA-256 and size: `linux-appimage`, `linux-x64` (the
 archive), `windows-x64` (the zip, which also updates a copy installed by the setup) and `windows-setup` (the

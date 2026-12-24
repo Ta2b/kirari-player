@@ -14,6 +14,8 @@
 #include "app/play/session/list_queue.h"
 #include "app/play/session/series_folders.h"
 #include "app/play/session/tsv_store.h"
+#include "core/text_file.h"
+#include "onnx/key_lock.h"
 
 using namespace kirari::app::play;
 
@@ -149,6 +151,9 @@ TEST_CASE("Tracking: the queue keeps the highest episode of each series (F26-04)
   REQUIRE(queue.next());
   CHECK_FALSE(queue.next()->watch.anilist);
   CHECK(queue.next()->watch.mal);
+  // The same episode again, its account corrected: both are asked.
+  queue.add(both, a);
+  CHECK(queue.next()->watch.anilist);
   queue.done(*queue.next());
   CHECK(queue.empty());
   // AniList turned off: what waits is for MyAnimeList alone, and what only AniList wanted leaves. A send
@@ -183,9 +188,11 @@ TEST_CASE("Tracking: the name's title is kept with the folder's series", "[app][
   const FolderSeries kept{.anilist_id = 154587,
                           .title = "Sousou no Frieren",
                           .name_title = "Sousou no Frieren",
-                          .name_season = 2};
+                          .name_season = 2,
+                          .name_year = 2023};
+  const EpisodeName second{.title = "sousou no frieren", .season = 2, .episode = 1, .year = 2023};
   REQUIRE(remember_folder_series(store, dir / "Downloads", kept));
-  CHECK(folder_series(store, dir / "Downloads") == kept);
+  CHECK(folder_series(store, dir / "Downloads", second) == kept);
   // A line from before (six fields) is still read: the path as the store writes it, which Windows gives in
   // its long form where the temporary folder has a short one.
   const auto path = kirari::app::play::tsv::path_field(dir / "Downloads");
@@ -195,7 +202,7 @@ TEST_CASE("Tracking: the name's title is kept with the folder's series", "[app][
     std::ofstream old(store);
     old << "1\t154587\t-1\t28\tFrieren\t" << *path << "\n";
   }
-  const auto read = folder_series(store, dir / "Downloads");
+  const auto read = folder_series(store, dir / "Downloads", second);
   REQUIRE(read);
   CHECK(read->anilist_id == 154587);
   CHECK(read->name_title.empty());
@@ -209,11 +216,11 @@ TEST_CASE("Tracking: the candidate series of an AniList search", "[app][list_syn
       R"(Frieren 2nd Season"},"seasonYear":2026,"episodes":null}]}}})";
   const auto found = anilist_candidates(kAnswer);
   REQUIRE(found.size() == 2);
-  CHECK(found[0] ==
+  CHECK(found[0].series ==
         AniListSeries{
             .title = "Sousou no Frieren", .mal_id = 52991, .id = 154587, .year = 2023, .episodes = 28});
-  CHECK(found[1].title == "Sousou no Frieren 2nd Season");
-  CHECK(found[1].episodes == 0);
+  CHECK(found[1].series.title == "Sousou no Frieren 2nd Season");
+  CHECK(found[1].series.episodes == 0);
   CHECK(anilist_candidates_request("Frieren").find("Page(perPage:6)") != std::string::npos);
 }
 
@@ -223,17 +230,80 @@ TEST_CASE("Tracking: a folder's series kept, \"not this folder\" too", "[app][li
   std::filesystem::create_directories(dir / "Frieren");
   std::filesystem::create_directories(dir / "Other");
   const std::filesystem::path store = dir / "series.tsv";
-  CHECK_FALSE(folder_series(store, dir / "Frieren"));
+  const EpisodeName name{.title = "Sousou no Frieren", .episode = 1};
+  CHECK_FALSE(folder_series(store, dir / "Frieren", name));
   const FolderSeries frieren{
       .anilist_id = 154587, .mal_id = 52991, .episodes = 28, .title = "Sousou\tno Frieren"};
   REQUIRE(remember_folder_series(store, dir / "Frieren", frieren));
   REQUIRE(remember_folder_series(store, dir / "Other", FolderSeries{.track = false}));
-  auto read = folder_series(store, dir / "Frieren");
+  auto read = folder_series(store, dir / "Frieren", name);
   REQUIRE(read);
   CHECK(read->anilist_id == 154587);
   CHECK(read->mal_id == 52991);
   CHECK(read->title == "Sousou no Frieren");  // the tab does not break the line
-  CHECK(folder_series(store, dir / "Other") == FolderSeries{.track = false});
+  CHECK(folder_series(store, dir / "Other", name) == FolderSeries{.track = false});
+  std::filesystem::remove_all(dir);
+}
+
+// A flat folder: one line per series, which an earlier version reads as the lines it knows.
+TEST_CASE("Tracking: a folder keeps an answer for each of its series", "[app][list_sync]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-flat";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir / "Downloads");
+  const std::filesystem::path folder = dir / "Downloads";
+  const std::filesystem::path store = dir / "series.tsv";
+  const auto named = [](std::string title, int season = 0) {
+    return EpisodeName{.title = std::move(title), .season = season, .episode = 3};
+  };
+  const FolderSeries first{.anilist_id = 1, .title = "First", .name_title = "First"};
+  const FolderSeries second{.anilist_id = 2, .title = "Second", .name_title = "Second"};
+  const FolderSeries sequel{.anilist_id = 3, .title = "First II", .name_title = "First", .name_season = 2};
+  for (const FolderSeries& one : {first, second, sequel}) REQUIRE(remember_folder_series(store, folder, one));
+  CHECK(folder_series(store, folder, named("first")) == first);
+  CHECK(folder_series(store, folder, named("Second")) == second);
+  CHECK(folder_series(store, folder, named("First", 2)) == sequel);
+  CHECK_FALSE(folder_series(store, folder, named("Third")));
+  // Each line stands by itself, with the fields and the order of the earlier versions.
+  const auto path = kirari::app::play::tsv::path_field(folder);
+  REQUIRE(path);
+  CHECK(kirari::core::read_text_file(store).value() ==
+        "1\t1\t-1\t0\tFirst\t" + *path + "\tFirst\t0\t-1\t0\n" + "1\t2\t-1\t0\tSecond\t" + *path +
+            "\tSecond\t0\t-1\t0\n" + "1\t3\t-1\t0\tFirst II\t" + *path + "\tFirst\t2\t-1\t0\n");
+  // The same title again replaces its own line alone.
+  const FolderSeries corrected{.anilist_id = 9, .title = "Other", .name_title = "SECOND"};
+  REQUIRE(remember_folder_series(store, folder, corrected));
+  CHECK(folder_series(store, folder, named("Second")) == corrected);
+  CHECK(folder_series(store, folder, named("First")) == first);
+  // "Not this folder" holds for all of them, until a series is confirmed again.
+  REQUIRE(remember_folder_series(store, folder, FolderSeries{.track = false, .name_title = "First"}));
+  CHECK_FALSE(folder_series(store, folder, named("Second")).value_or(first).track);
+  REQUIRE(remember_folder_series(store, folder, second));
+  CHECK(folder_series(store, folder, named("Second")) == second);
+  CHECK_FALSE(folder_series(store, folder, named("First")));
+  // A line of an earlier version, without the title of a name, holds for every file of the folder.
+  {
+    std::ofstream old(store);
+    old << "1\t154587\t-1\t28\tFrieren\t" << *path << "\n";
+  }
+  CHECK(folder_series(store, folder, named("First")).value_or(first).anilist_id == 154587);
+  CHECK(folder_series(store, folder, named("Second", 4)).value_or(first).anilist_id == 154587);
+  std::filesystem::remove_all(dir);
+}
+
+// Another player rewriting the file at the same instant: its answer is not lost.
+TEST_CASE("Tracking: an answer waits for the other player's write", "[app][list_sync]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-two-players";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir / "Frieren");
+  const std::filesystem::path store = dir / "series.tsv";
+  {
+    const auto held = kirari::onnx::KeyLock::acquire(dir / "series.tsv.lock");
+    REQUIRE(held);
+    const auto refused = remember_folder_series(store, dir / "Frieren", FolderSeries{.anilist_id = 154587});
+    REQUIRE_FALSE(refused);
+    CHECK(refused.error().code == kirari::RefusalCode::CacheBusy);
+  }
+  CHECK(remember_folder_series(store, dir / "Frieren", FolderSeries{.anilist_id = 154587}));
   std::filesystem::remove_all(dir);
 }
 
@@ -248,6 +318,6 @@ TEST_CASE("Tracking: an unreadable series file is not rewritten", "[app][list_sy
   const auto refused = remember_folder_series(store, dir / "Frieren", FolderSeries{.anilist_id = 154587});
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == kirari::RefusalCode::FileUnreadable);
-  CHECK_FALSE(folder_series(store, dir / "Frieren"));
+  CHECK_FALSE(folder_series(store, dir / "Frieren", {.title = "Sousou no Frieren", .episode = 1}));
   std::filesystem::remove_all(dir);
 }

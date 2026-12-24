@@ -92,12 +92,14 @@ kirari_add_unit_tests(app
     machine_calibration_finer_test.cpp
     machine_calibration_test.cpp
     model_choice_test.cpp
+    loop_watch_test.cpp
     motion_cut_test.cpp
     motion_model_test.cpp
     motion_test.cpp
     next_card_test.cpp
     next_preview_test.cpp
     odd_geometry_test.cpp
+    opened_together_test.cpp
     options_test.cpp
     osd_text_test.cpp
     output_announcement_test.cpp
@@ -107,8 +109,11 @@ kirari_add_unit_tests(app
     panel_size_test.cpp
     paths_test.cpp
     pipeline_test.cpp
+    placebo_color_test.cpp
     placebo_feedback_test.cpp
     placebo_peak_test.cpp
+    placebo_ring_test.cpp
+    placebo_screen_test.cpp
     player_ui_test.cpp
     present_level_test.cpp
     present_stats_test.cpp
@@ -119,6 +124,7 @@ kirari_add_unit_tests(app
     pumped_task_test.cpp
     recent_list_test.cpp
     relaunch_test.cpp
+    render_faults_test.cpp
     resource_usage_test.cpp
     resume_test.cpp
     rife_plan_test.cpp
@@ -129,6 +135,7 @@ kirari_add_unit_tests(app
     screenshot_files_test.cpp
     screenshot_saver_test.cpp
     series_card_test.cpp
+    series_match_test.cpp
     session_clock_test.cpp
     session_period_test.cpp
     session_refusal_test.cpp
@@ -144,12 +151,14 @@ kirari_add_unit_tests(app
     settings_export_test.cpp
     settings_gmfss_test.cpp
     settings_history_test.cpp
+    settings_layout_test.cpp
     settings_pages_test.cpp
     settings_panel_test.cpp
     settings_persist_test.cpp
     settings_rules_test.cpp
     settings_schema_test.cpp
     settings_test.cpp
+    show_errors_test.cpp
     single_instance_test.cpp
     skip_offer_test.cpp
     sleep_notice_test.cpp
@@ -182,6 +191,7 @@ kirari_add_unit_tests(app
     update_swap_test.cpp
     updater_test.cpp
     upscale_engine_test.cpp
+    upscale_grain_test.cpp
     upscale_reuse_test.cpp
     upscale_stage_blame_test.cpp
     upscale_stage_branches_test.cpp
@@ -190,6 +200,7 @@ kirari_add_unit_tests(app
     upscale_stage_passes_test.cpp
     upscale_stage_test.cpp
     upscale_tiles_test.cpp
+    user_keys_test.cpp
     verdict_judge_test.cpp
     vrr_watch_test.cpp
     wayland_stamp_test.cpp

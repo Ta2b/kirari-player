@@ -290,6 +290,20 @@ std::expected<Allocation, Refusal> MemoryAllocator::allocate(const VkMemoryRequi
     if (!heap_full) return std::unexpected(std::move(block.error()));
     full = std::move(block.error());  // this heap is full: the next type
   }
+  // No heap has a whole block left; one may still hold a small request: a quarter of a block, then its size.
+  for (const VkDeviceSize smaller : {limits_.block_size / 4, requirements.size}) {
+    if (chosen != nullptr || smaller < requirements.size || requirements.size >= limits_.block_size) continue;
+    for (const std::uint32_t type : types) {
+      bool heap_full = false;
+      auto block = new_block(type, tiling, smaller, heap_full);
+      if (block) {
+        chosen = *block;
+        carve(*chosen, requirements.size, requirements.alignment, offset);
+        break;
+      }
+      if (!heap_full) return std::unexpected(std::move(block.error()));
+    }
+  }
   if (chosen == nullptr) return std::unexpected(std::move(full));
   ++chosen->live;
   used_ += requirements.size;

@@ -15,6 +15,7 @@
 #include "app/play/player/latest_writer.h"
 #include "app/play/player/options.h"
 #include "app/play/player/pumped_task.h"
+#include "chain/plan/gpu_facts.h"
 #include "chain/plan/hdr_output.h"
 #include "chain/run/live_settings.h"
 #include "core/log.h"
@@ -42,12 +43,16 @@ void note_cache_failure(const std::filesystem::path& dir) {
                            core::to_utf8(dir.filename()));
 }
 
-// The cache variant (media/shot_cache.h): the decoding path. Bits 1 to 29 carried the flash limiter's gain,
-// formerly judged in the grade's light; it is 1 (100) since it judges the source, like IRIS. Bit 30 marked
-// the caches with face skin, now removed: they are no longer taken up. Bit 31 stays that of the caches
-// without NVOF; the old caches with flow are not taken up.
-std::uint32_t cache_variant(bool nvdec) {
-  return (nvdec ? 1U : 0U) + (100U << 1U) + (1U << 31U);
+// The cache variant (media/shot_cache.h): the decoding path (bit 0, never NVDEC for a track in fields). Bits
+// 1 to 28 carried the flash limiter's gain, formerly judged in the grade's light; it is 1 (100) since it
+// judges the source, like IRIS. Bit 29: the shots of a telecine, dated by the file (DecodedFrame::file_us);
+// those dated by an even film are not taken up. Bit 30 marked the caches with face skin, now removed: they
+// are no longer taken up. Bit 31 stays that of the caches without NVOF; the old caches with flow are not
+// taken up.
+std::uint32_t cache_variant(bool nvdec, const media::TrackInfo* video) {
+  const bool in_fields = video != nullptr && video->in_fields();
+  const bool telecined = video != nullptr && video->telecined();
+  return (nvdec && !in_fields ? 1U : 0U) + (100U << 1U) + (telecined ? 1U << 29U : 0U) + (1U << 31U);
 }
 
 // The analysis thread keeps the part done in the cache when it stops, unless the video is already there
@@ -76,6 +81,8 @@ void keep_on_stop(const std::shared_ptr<ShotJob::Cache>& state, const std::files
 // Analysing the video from from_us. Its thread first reads the cache: the whole timeline, without analysis,
 // or the part already done, which the analysis completes.
 void start_probe(const ShotWork& work, ShotJob& job, std::int64_t from_us) {
+  // An analysis left to itself while it read the cache still writes there what it reads.
+  if (!job.cache->read.load(std::memory_order_acquire)) job.cache = std::make_shared<ShotJob::Cache>();
   media::ShotProbeOptions options = work.probe;
   // An analysis stuck on a silent share does not freeze the window on closing.
   options.abandon = [](std::jthread thread, std::function<bool()> finished) {
@@ -107,21 +114,19 @@ void start_probe(const ShotWork& work, ShotJob& job, std::int64_t from_us) {
   job.probe = media::ShotProbe::start(job.file, job.timeline, from_us, std::move(options));
 }
 
-// Flashes are judged in the light the screen will show (its peak), and without gain for a source already in
-// PQ or HLG, which the grade does not lift.
-ShotJob new_job(const ShotWork& work, const std::filesystem::path& file) {
+ShotJob new_job(const ShotWork& work, const std::filesystem::path& file, const media::TrackInfo* video) {
   ShotJob job;
   job.cache_dir = work.cache_dir;
   job.file = file;
   job.cache = std::make_shared<ShotJob::Cache>();
-  job.variant = cache_variant(!work.probe.cuvid_resize.empty());
+  job.variant = cache_variant(!work.probe.cuvid_resize.empty(), video);
   job.timeline = std::make_shared<media::ShotTimeline>();
   return job;
 }
 
 // Analysed to the end without a hole: to the cache.
 void keep_if_done(const ShotWork& work, ShotJob& job) {
-  if (job.complete || !job.probe || !job.probe->finished() || job.probe->failure()) return;
+  if (job.complete || !job.probe || !job.probe->reached_end()) return;
   if (job.cache->complete.load(std::memory_order_acquire)) {  // read whole from the cache: nothing to write
     job.complete = true;
     return;
@@ -193,18 +198,19 @@ void ShotJob::retire() noexcept {
 namespace {
 
 // The analysis of this file from from_us: the one in progress jumps there, otherwise it starts.
-void follow_file(ShotWork& work, const std::filesystem::path& file, std::int64_t from_us) {
+void follow_file(ShotWork& work, const std::filesystem::path& file, std::int64_t from_us,
+                 const media::TrackInfo* video) {
   if (work.current.file == file && work.current.timeline) {
     if (work.current.complete) return;
     if (!work.current.probe) {  // stopped when nothing read the shots any more: it resumes
       start_probe(work, work.current, from_us);
-    } else if (!work.current.probe->failure()) {
-      work.current.probe->seek(from_us);
+    } else {
+      work.current.probe->seek(from_us);  // without effect on an analysis stopped for good
     }
     return;
   }
   work.current.retire();  // the other file's analysis stops, its part done goes to the cache
-  work.current = new_job(work, file);
+  work.current = new_job(work, file, video);
   start_probe(work, work.current, from_us);
 }
 
@@ -216,13 +222,15 @@ void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySet
     work.current.probe.reset();
     return;
   }
-  follow_file(work, file, std::max<std::int64_t>(start_us, 0));
+  follow_file(work, file, std::max<std::int64_t>(start_us, 0), output.video);
   if (work.current.probe) work.current.probe->hurry(false);  // after an export, a playhead again
 }
 
-ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options) {
+ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options, const GpuFacts& gpu) {
   ShotWork work{.cache_dir = std::move(cache_dir)};
-  if (options.probe_nvdec) work.probe.cuvid_resize = media::kProbeCuvidSize;  // 8.8
+  // On another card, FFmpeg would log the missing NVIDIA library as an error at each video.
+  const bool nvdec = gpu.vendor == GpuVendor::Nvidia && !gpu.mesa_nvk;
+  if (options.probe_nvdec && nvdec) work.probe.cuvid_resize = media::kProbeCuvidSize;  // 8.8
   work.shot_plan = options.shot_plan;
   return work;
 }
@@ -233,9 +241,15 @@ void tend_shots(ShotWork& work) {
 
 // --- The whole video, for an export ---
 
-void open_whole_shots(ShotWork& work, const std::filesystem::path& file) {
+void open_whole_shots(ShotWork& work, const std::filesystem::path& file, const media::TrackInfo& video) {
   // An analysis in progress goes on from where it is: a jump would cut the shot it is reading in two.
-  if (work.current.file != file || !work.current.probe) follow_file(work, file, 0);
+  if (work.current.file != file || !work.current.probe) {
+    follow_file(work, file, 0, &video);
+  } else if (work.current.probe->failure()) {
+    // Stopped on a refusal (a file that no longer answered): no jump comes from an export to start it again.
+    work.current.probe.reset();
+    follow_file(work, file, work.current.timeline->first_gap_us(), &video);
+  }
   if (work.current.probe) work.current.probe->hurry(true);
 }
 
@@ -294,10 +308,23 @@ void ComingFrame::note(const RingFrame& newest) {
   if (newest_us != kNoPts && at_us > newest_us)
     step_us = std::clamp<std::int64_t>(at_us - newest_us, 4'000, 50'000);
   newest_us = at_us;
+  if (newest.source_us == kNoPts) return;
+  if (source_us != kNoPts && at_us > source_us)
+    source_step_us = std::clamp<std::int64_t>(at_us - source_us, 4'000, 50'000);
+  source_us = at_us;
+}
+
+std::int64_t ComingFrame::step_after(const RingFrame& newest) const {
+  return newest.source_us != kNoPts ? source_step_us : step_us;
 }
 
 std::int64_t ComingFrame::after(const RingFrame& newest) const {
-  return content_us(newest) + step_us;
+  return content_us(newest) + step_after(newest);
+}
+
+std::int64_t ComingFrame::shot_after(const RingFrame& newest) const {
+  if (newest.next_file_us != kNoPts) return newest.next_file_us;
+  return shot_us(newest) + step_after(newest);
 }
 
 std::optional<ShotScene> next_live(Chain& to) {
@@ -311,27 +338,27 @@ bool next_flashing(Chain& to) {
   // The pre-analysis first: it saw the whole sequence and marks it from its first transition. The analysis at
   // ingestion stays the fallback, with the delay of what it has already shown.
   if (to.shots != nullptr && to.shots->current.timeline && to.shots->current.file == to.file &&
-      to.shots->current.timeline->flashing(*pts))
+      to.shots->current.timeline->flashing(to.coming.shot_after(*to.session.newest_frame())))
     return true;
   const auto live = to.live.scenes().at(*pts);
   return live && live->flashing;
 }
 
-std::optional<media::FlashDim> chosen_dim(const media::ShotTimeline* timeline, std::int64_t pts_us,
+std::optional<media::FlashDim> chosen_dim(const media::ShotTimeline* timeline, std::int64_t at_us,
                                           const std::optional<media::FlashDim>& live) {
   if (timeline == nullptr) return live;
   // A closed shot whose gains are all returned: the pre-analysis alone, which dims before the first flash.
-  if (timeline->at(pts_us) && timeline->dims_settled(pts_us)) return timeline->dim_at(pts_us);
+  if (timeline->at(at_us) && timeline->dims_settled(at_us)) return timeline->dim_at(at_us);
   // A shot still open (it only enters the timeline at its end, its gains as they come), or gains held back:
   // the lower of the two, so that the pre-analysis's lead and its red are not ignored.
-  return media::darkest(timeline->dim_at(pts_us), live);
+  return media::darkest(timeline->dim_at(at_us), live);
 }
 
-std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us) {
+std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us, std::int64_t at_us) {
   if (!to.running.flash_guard) return std::nullopt;
   const bool followed =
       to.shots != nullptr && to.shots->current.timeline && to.shots->current.file == to.file;
-  return chosen_dim(followed ? to.shots->current.timeline.get() : nullptr, pts_us,
+  return chosen_dim(followed ? to.shots->current.timeline.get() : nullptr, at_us,
                     to.live.scenes().dim_at(pts_us));
 }
 
@@ -354,7 +381,8 @@ namespace {
 // Nothing read the shots at the opening, so this file has no analysis: the limiter ticked (or the grade
 // turned on) during playback starts it here, as the opening would have.
 void start_shots_late(Chain& to) {
-  const ShotOutput output{.source_hdr = to.source_hdr, .hdr_output = to.screen.hdr_output()};
+  const ShotOutput output{
+      .source_hdr = to.source_hdr, .hdr_output = to.screen.hdr_output(), .video = &to.video};
   if (to.shots == nullptr || to.shots->current.file == to.file ||
       !wants_shots(to.running, output, to.shot_plan))
     return;
@@ -399,9 +427,8 @@ std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us) {
   const RingFrame* newest = to.session.newest_frame();
   if (newest == nullptr || newest->pts_us == kNoPts) return std::nullopt;
   to.coming.note(*newest);
-  const std::int64_t next_us = to.coming.after(*newest);
-  const auto shot = timeline.at(next_us);
-  if (!shot) return live_scene(to, next_us);
+  const auto shot = timeline.at(to.coming.shot_after(*newest));
+  if (!shot) return live_scene(to, to.coming.after(*newest));
   ShotScene scene = scene_of(shot->stats, shot->serial, shot->fade);
   scene.planned = true;
   scene.start_us = shot->start_us;
@@ -419,7 +446,8 @@ void open_shots_early(ShotWork& work, const std::filesystem::path& file, PlaySet
   const bool source_hdr = color && (color->transfer == Transfer::Pq || color->transfer == Transfer::Hlg);
   const bool hdr_output = hdr_wanted(settings.hdr_mode, sdr, peak_seen);
   settings.hdr_native = hdr_output;
-  open_shots(work, file, settings, start_us, ShotOutput{.source_hdr = source_hdr, .hdr_output = hdr_output});
+  open_shots(work, file, settings, start_us,
+             ShotOutput{.source_hdr = source_hdr, .hdr_output = hdr_output, .video = &video});
 }
 
 }  // namespace kirari::app::play

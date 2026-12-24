@@ -23,6 +23,8 @@ inline constexpr std::string_view kVideoCodecKey = "video-codec";  // a codec th
 inline constexpr std::string_view kFileMissingKey = "file-missing";
 inline constexpr std::string_view kFolderKey = "folder";
 inline constexpr std::string_view kImageSubtitlesKey = "image-subtitles";
+inline constexpr std::string_view kNoXdgMimeKey =
+    "xdg-mime-missing";  // the tool that sets the default player
 inline constexpr std::string_view kAudioReplacedKey = "audio-replaced";
 inline constexpr std::string_view kSubtitlesLostKey = "subtitles-lost";
 inline constexpr std::string_view kSurfaceLostKey = "surface-lost";  // the screen, not the card
@@ -91,11 +93,9 @@ inline constexpr std::array kErrorFamilies{
     std::pair{RefusalCode::FieldOutOfRange, ErrorFamily::Setting},
     std::pair{RefusalCode::FormatVersion, ErrorFamily::Setting},
     std::pair{RefusalCode::KeyUnknown, ErrorFamily::Setting},
-    std::pair{RefusalCode::KeyConflict, ErrorFamily::Setting},
     std::pair{RefusalCode::OptionUnknown, ErrorFamily::Setting},
     std::pair{RefusalCode::SequenceOrder, ErrorFamily::Setting},
     std::pair{RefusalCode::HashMismatch, ErrorFamily::Damaged},
-    std::pair{RefusalCode::ModelUnavailable, ErrorFamily::Model},
     std::pair{RefusalCode::ModelUnreadable, ErrorFamily::Model},
     std::pair{RefusalCode::ModelMismatch, ErrorFamily::Model},
     std::pair{RefusalCode::OnnxMalformed, ErrorFamily::Model},
@@ -116,7 +116,6 @@ inline constexpr std::array kErrorFamilies{
     std::pair{RefusalCode::LibassFailed, ErrorFamily::Subtitles},
     std::pair{RefusalCode::CacheBusy, ErrorFamily::CacheBusy},
     std::pair{RefusalCode::BuilderFailed, ErrorFamily::Builder},
-    std::pair{RefusalCode::BuilderCrashed, ErrorFamily::Builder},
     std::pair{RefusalCode::BuilderTimeout, ErrorFamily::Builder},
     std::pair{RefusalCode::ReceiptInvalid, ErrorFamily::Builder},
     std::pair{RefusalCode::SdkRejected, ErrorFamily::Builder},
@@ -151,6 +150,10 @@ inline std::string keyed_error(std::string_view key) {
   if (key == kNoAnswerKey) return i18n::tr("its disk or network share does not answer");
   if (key == kImageSubtitlesKey)
     return i18n::tr("image subtitles (PGS, VobSub) are not supported: no subtitles");
+  if (key == kNoXdgMimeKey)
+    return i18n::tr(
+        "xdg-mime not found (xdg-utils package): right-click a video > Open with > Kirari and "
+        "tick \"always\"");
   if (key == kAudioReplacedKey)
     return i18n::tr("the audio track of your languages cannot be played: another one plays instead");
   if (key == kSubtitlesLostKey)

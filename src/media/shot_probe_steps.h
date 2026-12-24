@@ -37,6 +37,36 @@ inline std::optional<std::int64_t> restart_for_seek(const ShotTimeline& timeline
   return std::nullopt;
 }
 
+// The already known zones a pass runs into (after going back): it skips the long ones, once the jump that
+// waits at their entrance is judged, three images later at most. A zone opens on a cut, or on a flash the
+// encoder put a keyframe on.
+class KnownZones {
+ public:
+  explicit KnownZones(std::int64_t skip_known_us) : skip_known_us_(skip_known_us) {}
+  // The end of the zone to skip after the image at last_us; jump_us: the jump that waits (ShotCutter).
+  std::optional<std::int64_t> skip_to(const ShotTimeline& timeline, std::int64_t last_us,
+                                      std::optional<std::int64_t> jump_us) {
+    const std::int64_t known = timeline.analyzed_until(last_us + 1);
+    if (known - last_us <= skip_known_us_ || known <= skipped_to_) {
+      entered_us_.reset();
+      return std::nullopt;
+    }
+    if (!entered_us_) entered_us_ = last_us;
+    if (jump_us && *jump_us <= *entered_us_) return std::nullopt;
+    entered_us_.reset();
+    skipped_to_ = known;
+    return known;
+  }
+  // A start elsewhere, not at the end of a skipped zone: a second pass skips the same zones again.
+  void reset() { *this = KnownZones(skip_known_us_); }
+
+ private:
+  std::int64_t skip_known_us_;
+  // The start falls back on the keyframe before the end of the zone: this guard keeps it from repeating.
+  std::int64_t skipped_to_ = -1;
+  std::optional<std::int64_t> entered_us_;  // the first image read in the zone
+};
+
 // The analysis's pace: at full speed as long as its lead over playback is short, then at `factor` times real
 // time; at the same pace when it fills a gap behind playback (the beginning left by a resume, for the cache),
 // which does not serve the current image. Software decoding of a Hi10P, which NVDEC does not take, would

@@ -12,6 +12,8 @@
 #include <thread>
 #include <vector>
 
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
@@ -60,7 +62,7 @@ TEST_CASE("Subtitles dropped during a preparation wait for the video to open", "
   CHECK(waiting.front().path == at.dir / "ep01.ass");
   CHECK(waiting.front().kind == DropKind::Subtitles);
   CHECK(waiting.back().kind == DropKind::Other);  // refused with a message by the chain
-  // A video asks the disk at once: it can stop the preparation.
+  // A video asks the disk: it can stop the preparation.
   keep_drop({.path = at.dir / "ep02.mkv", .kind = DropKind::Video}, check, at.dir / "ep01.mkv", waiting);
   CHECK(check.pending());
   CHECK(waiting.size() == 2);
@@ -120,6 +122,30 @@ TEST_CASE("dropped video: a silent share does not hold the window", "[app][drop]
   CHECK_FALSE(check.give_up());
   release = true;
   CHECK(settle_abandoned_threads(5s));
+}
+
+TEST_CASE("dropped video: the window closed during the wait ends it", "[app][drop]") {
+  REQUIRE(settle_abandoned_threads(5s));
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  std::atomic<bool> release = false;
+  DropCheck check([&release](const std::filesystem::path&, const std::filesystem::path&) {
+    for (int i = 0; i < 3'000 && !release.load(); ++i) std::this_thread::sleep_for(1ms);
+    return std::expected<bool, Refusal>(true);
+  });
+  check.start("/share/ep05.mkv", "ep01.mkv");
+  SDL_Event quit{};
+  quit.type = SDL_EVENT_QUIT;
+  REQUIRE(SDL_PushEvent(&quit));
+  const auto start = std::chrono::steady_clock::now();
+  CHECK_FALSE(check.wait());
+  CHECK(std::chrono::steady_clock::now() - start < 1s);
+  CHECK(window_close_requested());  // left for the caller
+  release = true;
+  static_cast<void>(check.give_up());
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  CHECK(settle_abandoned_threads(5s));
+  SDL_Quit();
 }
 
 TEST_CASE("dropped video: a current file whose share is silent does not refuse a local one", "[app][drop]") {

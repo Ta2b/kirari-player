@@ -5,6 +5,7 @@
 #include <cmath>
 #include <format>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "core/charconv.h"
@@ -76,24 +77,6 @@ void append_utf8(std::string& out, char32_t c) {
   }
 }
 
-// The code point of one conforming UTF-8 sequence (core::utf8_sequence_length has checked it).
-char32_t utf8_code_point(std::string_view sequence) {
-  const auto byte = [&](std::size_t k) {
-    return static_cast<char32_t>(static_cast<unsigned char>(sequence[k]));
-  };
-  switch (sequence.size()) {
-    case 2:
-      return ((byte(0) & 0x1FU) << 6U) | (byte(1) & 0x3FU);
-    case 3:
-      return ((byte(0) & 0x0FU) << 12U) | ((byte(1) & 0x3FU) << 6U) | (byte(2) & 0x3FU);
-    case 4:
-      return ((byte(0) & 0x07U) << 18U) | ((byte(1) & 0x3FU) << 12U) | ((byte(2) & 0x3FU) << 6U) |
-             (byte(3) & 0x3FU);
-    default:
-      return byte(0);
-  }
-}
-
 // \uXXXX at raw[at] (after the backslash), surrogate pair included; at moves past what is read.
 std::optional<char32_t> unicode_escape(std::string_view raw, std::size_t& at) {
   const auto high = hex4(raw.substr(at + 1));
@@ -122,6 +105,26 @@ char simple_escape(char c) {
     default:
       return c;  // \", \\ and \/
   }
+}
+
+// The text of a string's inside, its escapes read; nothing if one is wrong.
+std::optional<std::string> unescaped(std::string_view raw) {
+  std::string out;
+  for (std::size_t i = 0; i < raw.size(); ++i) {
+    if (raw[i] != '\\') {
+      out.push_back(raw[i]);
+      continue;
+    }
+    if (++i == raw.size()) return std::nullopt;
+    if (raw[i] != 'u') {
+      out.push_back(simple_escape(raw[i]));
+      continue;
+    }
+    const auto code = unicode_escape(raw, i);
+    if (!code) return std::nullopt;
+    append_utf8(out, *code);
+  }
+  return out;
 }
 
 }  // namespace
@@ -160,23 +163,21 @@ std::optional<bool> json_bool(std::string_view text, std::string_view key) {
 
 std::optional<std::string> json_text(std::string_view text, std::string_view key) {
   const auto raw = json_string(text, key);
-  if (!raw) return std::nullopt;
-  std::string out;
-  for (std::size_t i = 0; i < raw->size(); ++i) {
-    if ((*raw)[i] != '\\') {
-      out.push_back((*raw)[i]);
-      continue;
-    }
-    if (++i == raw->size()) return std::nullopt;
-    if ((*raw)[i] != 'u') {
-      out.push_back(simple_escape((*raw)[i]));
-      continue;
-    }
-    const auto code = unicode_escape(*raw, i);
-    if (!code) return std::nullopt;
-    append_utf8(out, *code);
+  return raw ? unescaped(*raw) : std::nullopt;
+}
+
+std::vector<std::string> json_texts(std::string_view text, std::string_view key) {
+  std::vector<std::string> out;
+  std::size_t at = value_of(text, key);
+  if (at == std::string_view::npos || text[at] != '[') return out;
+  while (true) {
+    at = text.find_first_not_of(" \t\r\n,", at + 1);
+    if (at == std::string_view::npos || text[at] != '"') return out;
+    const std::size_t end = string_end(text, at);
+    if (end == std::string_view::npos) return out;
+    if (auto one = unescaped(text.substr(at + 1, end - at - 2))) out.push_back(std::move(*one));
+    at = end - 1;
   }
-  return out;
 }
 
 std::string_view json_enclosing_object(std::string_view json, std::size_t at) {
@@ -238,7 +239,7 @@ std::string json_quoted(std::string_view text) {
       // Beyond ASCII, always escaped: the request then crosses a command line or a pipe unchanged, whatever
       // the code page of the program that reads it. A byte that is not UTF-8 becomes U+FFFD.
       const std::size_t length = core::utf8_sequence_length(text, i);
-      const char32_t code = length == 0 ? char32_t{0xFFFD} : utf8_code_point(text.substr(i, length));
+      const char32_t code = length == 0 ? char32_t{0xFFFD} : core::utf8_code_point(text.substr(i, length));
       i += length == 0 ? 1 : length;
       if (code < 0x10000) {
         escape(code);

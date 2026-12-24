@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -10,6 +13,7 @@
 #include "app/play/bench/calibration_offer.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/player/player_notices.h"
+#include "app/play/ui/engine_screen.h"
 #include "core/file_sync.h"
 #include "core/settings.h"
 #include "core/text_file.h"
@@ -435,32 +439,93 @@ TEST_CASE("CUDA is not offered to whoever had it at hand, nor when it cannot pla
   CHECK_FALSE(engine_offer(notices, kRtx, kHere, before).empty());
 }
 
+TEST_CASE("CUDA chosen on a machine whose RTX does not render: said once per card", "[app][first_run]") {
+  const kirari::test::ScratchDir dir("idle-rtx");
+  const auto notices = dir / "notices.toml";
+  const GpuFacts radeon{
+      .name = "AMD Radeon RX 9070 XT", .vendor = GpuVendor::Amd, .vram_bytes = 16 * kGiB, .wmma = true};
+  const std::vector<std::string> both{radeon.name, "NVIDIA GeForce RTX 3050"};
+  const core::Settings cuda = using_engine(core::Settings{}, core::EngineId::Cuda);
+  CHECK(idle_rtx_notice(notices, radeon, std::vector{radeon.name}, kHere, cuda).empty());  // no RTX here
+  CHECK(idle_rtx_notice(notices, kRtx, both, kHere, cuda).empty());                        // it renders
+  CHECK(idle_rtx_notice(notices, radeon, both, EnginesHere{.os = core::Os::Linux}, cuda).empty());
+  CHECK(idle_rtx_notice(notices, radeon, both, kHere, using_engine(cuda, core::EngineId::Vulkan)).empty());
+  CHECK_FALSE(std::filesystem::exists(notices));
+
+  const i18n::Translated said = idle_rtx_notice(notices, radeon, both, kHere, cuda);
+  CHECK(said.str().contains(radeon.name));
+  CHECK(said.str().contains("Settings > Video > General"));
+  CHECK(idle_rtx_notice(notices, radeon, both, kHere, cuda).empty());  // the next launches
+}
+
+TEST_CASE("Before any video, the menu and the report name the engine that will open", "[app][first_run]") {
+  constexpr core::EngineId kVulkan = core::EngineId::Vulkan;
+  const core::Settings cuda = using_engine(core::Settings{}, core::EngineId::Cuda);
+  const GpuFacts radeon{
+      .name = "AMD Radeon RX 9070 XT", .vendor = GpuVendor::Amd, .vram_bytes = 16 * kGiB, .wmma = true};
+  const GpuFacts gtx{.name = "NVIDIA GeForce GTX 1660", .vendor = GpuVendor::Nvidia, .vram_bytes = 6 * kGiB};
+  GpuFacts old = kRtx;
+  old.driver = std::to_string((575U << 22U) | (64U << 14U));
+  GpuFacts nvk = kRtx;
+  nvk.mesa_nvk = true;
+  nvk.tensor_cores = false;
+
+  CHECK(engine_to_open(kRtx, kHere, cuda) == core::EngineId::Cuda);
+  CHECK(fallback_note(cuda, engine_to_open(kRtx, kHere, cuda), kRtx).empty());
+  // The choice stays in the settings, Vulkan plays meanwhile, and the note says what CUDA lacks.
+  struct Case {
+    GpuFacts gpu;
+    const char* reason;
+  };
+  for (const auto& [gpu, reason] :
+       {Case{radeon, "needs an NVIDIA RTX card"}, Case{gtx, "needs an NVIDIA RTX card"},
+        Case{old, "is too old"}, Case{nvk, "needs the NVIDIA driver"}}) {
+    INFO(gpu.name << ", " << reason);
+    CHECK(engine_to_open(gpu, kHere, cuda) == kVulkan);
+    CHECK(fallback_note(cuda, kVulkan, gpu).contains(reason));
+    CHECK(wizard_tier(gpu, kHere, cuda) ==
+          wizard_tier(gpu, kHere, using_engine(cuda, core::EngineId::Vulkan)));
+  }
+  CHECK(engine_to_open(kRtx, EnginesHere{.os = core::Os::Linux}, cuda) == kVulkan);
+  CHECK(engine_to_open(kRtx, kHere, using_engine(cuda, kVulkan)) == kVulkan);
+  core::Settings none;
+  none.preferred = {};
+  CHECK_FALSE(engine_to_open(kRtx, kHere, none));
+}
+
 // E58-02: the assistant's level is the engine's, like playback's and the menu's, not the table's CUDA rank.
 TEST_CASE("the wizard's level follows the engine that will play", "[app][first_run]") {
+  const GpuFacts rtx4070ti{.name = "NVIDIA GeForce RTX 4070 Ti",
+                           .vendor = GpuVendor::Nvidia,
+                           .vram_bytes = 12 * kGiB,
+                           .tensor_cores = true};
+  core::Settings cuda;
+  cuda.preferred[static_cast<std::size_t>(core::Usage::Upscale)] = core::EngineId::Cuda;
+  CHECK(plays_on_cuda(rtx4070ti, kHere, cuda));
+  CHECK(wizard_tier(rtx4070ti, kHere, cuda) == Tier::Quality);
+  // CUDA unticked: Vulkan plays, one tier lower.
+  const core::Settings vulkan;
+  CHECK_FALSE(plays_on_cuda(rtx4070ti, kHere, vulkan));
+  CHECK(wizard_tier(rtx4070ti, kHere, vulkan) == Tier::Normal);
+  // CUDA ticked but its module absent, or a driver that does not run it: Vulkan too.
+  CHECK(wizard_tier(rtx4070ti, EnginesHere{.os = core::Os::Linux}, cuda) == Tier::Normal);
+  GpuFacts old = rtx4070ti;
+  old.driver = std::to_string((575U << 22U) | (64U << 14U));
+  CHECK_FALSE(plays_on_cuda(old, kHere, cuda));
+  CHECK(wizard_tier(old, kHere, cuda) == Tier::Normal);
+  // The same level as the by-hand Custom chain then freezes: Normal, half the display and the light models.
+  const PlaySettings by_hand = settings_by_hand(
+      PlaySettings{},
+      Machine{.tier = wizard_tier(old, kHere, cuda), .display_height = 1080, .display_hz = 60.0});
+  CHECK(by_hand.work_height == 540);
+  CHECK(by_hand.rife_model == kLightRifeModel);
+  // An RTX 3060 is at Fast already, the floor under Vulkan: SPAN and RIFE stay.
   const GpuFacts rtx3060{.name = "NVIDIA GeForce RTX 3060",
                          .vendor = GpuVendor::Nvidia,
                          .vram_bytes = 12 * kGiB,
                          .tensor_cores = true};
-  core::Settings cuda;
-  cuda.preferred[static_cast<std::size_t>(core::Usage::Upscale)] = core::EngineId::Cuda;
-  CHECK(plays_on_cuda(rtx3060, kHere, cuda));
   CHECK(wizard_tier(rtx3060, kHere, cuda) == Tier::Fast);
-  // CUDA unticked: Vulkan plays, one tier lower.
-  const core::Settings vulkan;
-  CHECK_FALSE(plays_on_cuda(rtx3060, kHere, vulkan));
-  CHECK(wizard_tier(rtx3060, kHere, vulkan) == Tier::Economy);
-  // CUDA ticked but its module absent, or a driver that does not run it: Vulkan too.
-  CHECK(wizard_tier(rtx3060, EnginesHere{.os = core::Os::Linux}, cuda) == Tier::Economy);
-  GpuFacts old = rtx3060;
-  old.driver = std::to_string((575U << 22U) | (64U << 14U));
-  CHECK_FALSE(plays_on_cuda(old, kHere, cuda));
-  CHECK(wizard_tier(old, kHere, cuda) == Tier::Economy);
-  // The same level as the by-hand Custom chain then freezes: Economy, neither SPAN nor RIFE.
-  const PlaySettings by_hand = settings_by_hand(
-      PlaySettings{},
-      Machine{.tier = wizard_tier(old, kHere, cuda), .display_height = 1080, .display_hz = 60.0});
-  CHECK_FALSE(by_hand.upscale);
-  CHECK(by_hand.rife_factor == 0);
+  CHECK(wizard_tier(rtx3060, kHere, vulkan) == Tier::Fast);
   // A GTX 1080 Ti, ranked for Vulkan: Fast either way.
   const GpuFacts gtx{
       .name = "NVIDIA GeForce GTX 1080 Ti", .vendor = GpuVendor::Nvidia, .vram_bytes = 11 * kGiB};
@@ -480,4 +545,17 @@ TEST_CASE("the assistant run again keeps the Engine box choice", "[app][first_ru
   // The first run follows the card's recommendation.
   CHECK(settings_after(first_run_view(kRtx, kHere), core::Settings{})
             .preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda);
+}
+
+TEST_CASE("the steadier picture is recommended when CUDA plays, not when it is only installed",
+          "[app][first_run]") {
+  CHECK(first_run_view(kRtx, kHere).facts.steady_recommended);
+  // Vulkan set in the menu, CUDA still ticked in the Engine box.
+  const core::Settings done = settings_after(first_run_view(kRtx, kHere), core::Settings{});
+  const core::Settings vulkan = using_engine(done, core::EngineId::Vulkan);
+  REQUIRE(chosen(vulkan, core::EngineId::Cuda));
+  CHECK_FALSE(first_run_view(kRtx, kHere, vulkan).facts.steady_recommended);
+  CHECK(first_run_view(kRtx, kHere, done).facts.steady_recommended);
+  // Its module absent.
+  CHECK_FALSE(first_run_view(kRtx, EnginesHere{.os = core::Os::Linux}).facts.steady_recommended);
 }

@@ -393,7 +393,7 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
       return std::unexpected(fidelity.error());
   }
   if (!fidelity) {
-    gated.unjudged = fidelity.error().detail;
+    gated.unjudged = fidelity.error();
     return gate_on_reference(context, memory, pipelines, graph, std::move(gated), std::move(*reference),
                              target);
   }

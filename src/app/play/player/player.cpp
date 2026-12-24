@@ -38,12 +38,14 @@
 #include "app/play/player/close_watch.h"
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/drop_check.h"
+#include "app/play/player/loop_watch.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/player/player_machine.h"
 #include "app/play/player/player_notices.h"
 #include "app/play/player/player_probe.h"
 #include "app/play/player/player_run.h"
+#include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/resource_usage.h"
@@ -149,6 +151,20 @@ std::expected<PlaySettings, Refusal> load_with_notes(const std::filesystem::path
   return loaded;
 }
 
+// The same at launch, in the language it asks for; a file that does not read is set aside for the defaults.
+// The crash of the last session is said here too, in that language.
+PlaySettings load_at_launch(const std::filesystem::path& path, std::vector<std::string>& notes) {
+  auto saved = load_with_notes(path, notes);
+  i18n::set_language(interface_language(saved ? saved->language : kSystemInterfaceLanguage));
+  if (previous_session_crashed())
+    notes.emplace_back(
+        i18n::tr("The player stopped abruptly last time. To report it: Settings > General > Application."));
+  if (saved) return std::move(*saved);
+  log_channel("app")->warn("{}; default settings", saved.error().detail);
+  notes.push_back(set_aside(path, saved.error()));
+  return {};
+}
+
 // Another engine was asked for during playback (before: the one that played). The library open now answers
 // for that choice, even as its replacement: machine_now and the next video read it. A preset follows its
 // engine.
@@ -215,14 +231,23 @@ void save_before_leaving(Player& player, const std::expected<std::optional<Reope
     save_playing(player, *left, file_options);
 }
 
+// The settings the video opens with, as save_playing would write them: an option of this launch is not a
+// change to a play.toml that could not be read.
+void note_opening(const std::filesystem::path& settings_path, const PlaySettings& kept,
+                  const PlaySettings& from_file, const PlaySettings& started,
+                  const PlayOptions& file_options) {
+  note_session_start(settings_path, settings_to_save(kept, from_file, started, file_options));
+}
+
 // "Calibrate now" in playback: the chain is closed, its video memory freed; the calibration measures the
 // machine alone, then playback resumes with what it kept, Auto adapted to this video (machine_now reads the
 // new profile). The window closed meanwhile: what the screen left is written, and false.
 bool calibrate_in_playback(Player& player, PlaySettings& settings, const auto& machine_now,
                            const core::SourceInfo& source, const PlayOptions& file_options) {
   note_crash_stage("calibrating in playback");
-  const CalibrationOutcome calibrated = calibrate_on_screen(player.screen, player.ui, player.paths,
-                                                            player.settings_path.parent_path(), settings);
+  const CalibrationOutcome calibrated =
+      calibrate_on_screen(player.screen, player.ui, player.paths, player.settings_path.parent_path(),
+                          settings, player.options.sdr);
   settings =
       settings_for(with_chain(calibrated.settings, apply_preset(calibrated.settings, machine_now(), source)),
                    file_options);
@@ -239,6 +264,20 @@ void open_held_drop(Player& player, Reopen& outcome) {
     player.add_notice(refused_drop_text(answer->video, *answer->refused));
   else
     outcome.next_file = std::move(answer->video);
+}
+
+// The update "Restart to install" asked for is prepared before the window goes. False: the window closed.
+bool prepares_update(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
+                     const std::filesystem::path& settings_path) {
+  return prepare_asked_update({.screen = screen, .ui = ui, .paths = paths, .settings_path = settings_path});
+}
+
+// The home screen left without a video: closed, or for a restart ("Restart to install", among others).
+std::expected<void, Refusal> leave_home(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
+                                        const std::filesystem::path& settings_path) {
+  const bool restarts = paths.relaunch != nullptr && *paths.relaunch;
+  if (restarts && !prepares_update(screen, ui, paths, settings_path)) withdraw_relaunch(paths);
+  return {};
 }
 
 // After a chain closed for the export or for a restart: true when the player stops there. A setting applied
@@ -262,9 +301,10 @@ bool leaves_after(Player& player, const PlayerPaths& paths, Reopen& outcome,
   }
   if (!outcome.restart || paths.relaunch == nullptr) return false;
   save_before_next(player, outcome, outcome.settings, file_options);
+  player.quit = true;
+  if (!prepares_update(player.screen, player.ui, paths, player.settings_path)) return true;
   ask_relaunch(paths, file, outcome.position_us, outcome.paused, RelaunchReason::Settings,
                player.relaunch_tracks());
-  player.quit = true;
   return true;
 }
 
@@ -317,9 +357,12 @@ void announce_once(Player& player, Announced& announced, UpdateNews& news, Updat
   if (auto notice = take_update_notice(news, mode)) player.add_notice(*notice);
   if (!announced.machine) {
     announced.machine = true;
-    if (!scripted)
-      player.add_notice(engine_offer(paths::notices(player.settings_path.parent_path()), gpu,
-                                     engines_here(player.paths), player.engines));
+    if (!scripted) {
+      const std::filesystem::path notices = paths::notices(player.settings_path.parent_path());
+      const EnginesHere here = engines_here(player.paths);
+      player.add_notice(engine_offer(notices, gpu, here, player.engines));
+      player.add_notice(idle_rtx_notice(notices, gpu, player.screen.device_names(), here, player.engines));
+    }
     announce_profile(player, saved, host);
   }
 }
@@ -340,31 +383,25 @@ std::int64_t resume_point(Player& player, const PlayOptions& options,
 
 // A lost GPU (TDR, Xid, sleep) does not come back in this process; the player relaunches itself once, in
 // playback as on the home screen or when the engines open, and says so. A second loss within the minute of
-// the relaunch stops playback with the message: the home screen cannot draw on the lost device. The
-// --relaunched argument says so even when relaunch.txt could not be written (full disk).
+// the relaunch stops playback with the message (LossRight): the home screen cannot draw on the lost device.
+// The --relaunched argument says so even when relaunch.txt could not be written (full disk).
 struct LossRelaunch {
   const PlayerPaths& paths;
   PlayerUi& ui;  // its bar holds the mute
-  bool scripted = false;
-  bool lost_recently = false;
-  std::int64_t launched_s = 0;
+  LossRight right;
 
   LossRelaunch(const PlayerPaths& at, PlayerUi& player_ui, const PlayOptions& options,
                const std::optional<RelaunchTarget>& reopened, std::int64_t now_s)
-      : paths(at),
-        ui(player_ui),
-        scripted(scripted_run(options) || options.data_dir),
-        lost_recently(relaunched_after_loss(options, reopened)),
-        launched_s(now_s) {}
+      : paths(at), ui(player_ui), right(loss_right(options, reopened, now_s)) {}
 
   // True if the player relaunches: play() then returns without an error.
   bool operator()(const Refusal& refused, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused, RelaunchTracks tracks = {}) const {
-    if (scripted || refused.code != RefusalCode::DeviceLost) return false;
-    if (!relaunch_allowed(lost_recently, launched_s)) return false;
+    if (refused.code != RefusalCode::DeviceLost) return false;
     // Our kernels crashed, or the device was lost twice with the same CUDA chain (run_chain, keep_cuda_loss):
     // the relaunch says so, its chain plays under Vulkan.
     const RelaunchReason reason = loss_reason(refused);
+    if (!right.allows(reason, core::unix_now_s())) return false;
     // Already asked by run_chain before its teardown, for the same reason: relaunch.txt is not written again.
     const bool asked = paths.relaunch != nullptr && *paths.relaunch && paths.relaunch_reason != nullptr &&
                        *paths.relaunch_reason == relaunched_for(reason);
@@ -422,6 +459,21 @@ std::optional<std::int64_t> asked_start(const PlayOptions& options) {
   return options.start_us > 0 ? std::optional(options.start_us) : std::nullopt;
 }
 
+// The screen just opened. Which card, among which, and its driver: in the log from the launch on, and in the
+// report. A crash before the first video, or a player opened again only to report one, has no other line
+// about them.
+void note_screen(const PlaceboScreen& screen) {
+  set_relaunch_card(screen.device_facts().name);
+  allow_screensaver();
+  const GpuFacts gpu = gpu_facts(screen);
+  const std::string& driver = screen.device().driver_version;
+  std::string cards;
+  for (const std::string& name : screen.device_names()) cards += (cards.empty() ? "" : ", ") + name;
+  log_channel("app")->info("card: {} · driver {} · cards: {}", gpu_line(gpu),
+                           driver.empty() ? "unknown" : driver, cards.empty() ? "none" : cards);
+  note_card_facts(gpu, screen.device());
+}
+
 // The window and the swapchain the command line and play.toml request.
 ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& saved, const PlayerPaths& paths,
                              const std::string& title) {
@@ -435,7 +487,8 @@ ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& sav
       .offscreen = options.hidden,
       .offscreen_width = options.window_width,
       .offscreen_height = options.window_height,
-      .hdr = !options.sdr,
+      .hdr_mode = saved.hdr_mode,
+      .sdr = options.sdr,
       .kde_sdr_nits = options.kde_sdr_nits,
       .kde_sdr_auto = options.kde_sdr_auto,
       .allow_software = options.software_gpu,
@@ -530,6 +583,17 @@ class ReleaseUi {
   PlaceboScreen& screen_;
 };
 
+// The interface, from its first screen on with the saved size and accent, and what [keys] left out.
+std::expected<std::unique_ptr<PlayerUi>, Refusal> open_ui(const PlaceboScreen& screen,
+                                                          const PlaySettings& saved, std::string title,
+                                                          FontSearch& fonts) {
+  auto ui = PlayerUi::create(screen.window(), std::move(title), fonts);
+  if (!ui) return ui;
+  (*ui)->set_running(saved);
+  note_ignored_keys((*ui)->controls());
+  return ui;
+}
+
 // The player leaves: its teardown takes up to seconds, and a video another launch hands over meanwhile would
 // be acknowledged without ever opening.
 class RefuseFiles {
@@ -542,17 +606,37 @@ class RefuseFiles {
   ~RefuseFiles() { mark_instance_closing(); }
 };
 
+// Over the end of what play() declares between `stuck` and this: nobody sees the player any more, and past
+// the limit the process ends. what: the cause, for the log.
+CloseWatchOnExit guarded_end(std::optional<CloseWatch>& stuck, std::string_view what) {
+  return CloseWatchOnExit(stuck, kCloseWaitLimit, [what] {
+    exit_stuck(std::format("closing the player blocked for {} s ({})", kCloseWaitLimit.count(), what));
+  });
+}
+
 // What passes from one video to the next and joins a thread at its end, under a closing guard.
 struct AcrossVideos {
+  explicit AcrossVideos(PlayerUi& shown) : ui(shown) {}
+  AcrossVideos(const AcrossVideos&) = delete;
+  AcrossVideos& operator=(const AcrossVideos&) = delete;
+  AcrossVideos(AcrossVideos&&) = delete;
+  AcrossVideos& operator=(AcrossVideos&&) = delete;
+  // The interface outlives the guard: with its own hold on the lists, their thread was joined without one.
+  ~AcrossVideos() { ui.set_lists(nullptr); }
+
+  // Back to the home screen, from a next file that did not open too: Windows HDR turned on for playback is
+  // restored, and the activity of the last episode goes; the next episode keeps both.
+  void back_home(SDL_Window* window, const std::filesystem::path& dir) {
+    windows_hdr.follow(window, false, dir);
+    discord.show(std::nullopt);
+  }
+
+  PlayerUi& ui;
   std::optional<CloseWatch> stuck;     // over the end of what follows
+  DiscordPresence discord;             // Player::discord; its end clears the activity
   std::shared_ptr<ListTracker> lists;  // Player::lists
   WindowsHdr windows_hdr;              // its thread joined, then the screen restored
-  CloseWatchOnExit guard{stuck, kCloseWaitLimit, [] {
-                           exit_stuck(std::format(
-                               "closing the player blocked for {} s (the system does not answer about the "
-                               "screen)",
-                               kCloseWaitLimit.count()));
-                         }};
+  CloseWatchOnExit guard = guarded_end(stuck, "the system does not answer about the screen");
 };
 
 void log_screen(const std::optional<DisplayFacts>& display) {
@@ -563,12 +647,13 @@ void log_screen(const std::optional<DisplayFacts>& display) {
 }
 
 // A swapchain call frozen by a TDR relaunches on this video too (present_watch.h), as long as it plays and a
-// loss may relaunch (armed).
+// loss may relaunch.
 class StallRelaunchArmed {
  public:
-  StallRelaunchArmed(bool armed, const PlayerPaths& paths, const std::filesystem::path& file,
+  StallRelaunchArmed(const LossRight& right, const PlayerPaths& paths, const std::filesystem::path& file,
                      const RelaunchTracks& tracks, bool paused) {
-    if (armed) set_stall_relaunch(paths, file, tracks, paused);
+    if (!right.scripted)
+      set_stall_relaunch(paths, file, tracks, paused, right.from_s(RelaunchReason::GpuLost));
   }
   StallRelaunchArmed(const StallRelaunchArmed&) = delete;
   StallRelaunchArmed& operator=(const StallRelaunchArmed&) = delete;
@@ -607,12 +692,13 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const auto log = log_channel("app");
   // A relaunch of the player (GPU lost, engine updated) reopens the video that was playing, at its instant
   // (relaunch_target.h), in place of the file from the arguments.
-  PlayOptions options = launch_options;
+  PlayOptions options = with_full_path(launch_options);
   const std::int64_t launched_s = core::unix_now_s();
   const std::optional<RelaunchTarget> reopened_after = take_relaunch(options, paths, launched_s);
   set_bench_child(options.bench_out.has_value());  // a benchmark run talks to its parent (bench_events.h)
-  simulate_refresh_hz(options.display_hz);         // --display-hz, hidden runs only (validate_play_options)
-  FontSearch fonts = FontSearch::start();          // while the settings are read and the screen opens
+  simulate_display(options.display_hz, options.display_peak);  // hidden runs only (validate_play_options)
+  std::optional<CloseWatch> stuck_threads;  // over the end of what follows, once the screen is gone
+  FontSearch fonts = FontSearch::start();   // while the settings are read and the screen opens
   // A scripted run reads the given file before opening the window: an unreadable file opens none, and the
   // exit code says so. Otherwise the probe runs while the screen opens and is waited for once the window is
   // open.
@@ -630,27 +716,23 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   UpdateNews update_news{.file = paths::update_state(paths.data)};  // before the thread that sets it
   UpdateThreads update_threads;
   const std::filesystem::path settings_path = paths::play_settings(paths::settings_dir(paths));
-  std::vector<std::string> startup_notes;  // files set aside, said on the home screen
-  auto saved = load_with_notes(settings_path, startup_notes);
-  i18n::set_language(interface_language(saved ? saved->language : kSystemInterfaceLanguage));
-  if (!saved) {
-    log->warn("{}; default settings", saved.error().detail);
-    startup_notes.push_back(set_aside(settings_path, saved.error()));
-    saved = PlaySettings{};
-  }
+  std::vector<std::string> startup_notes;  // files set aside or a crash, said on the home screen
+  std::optional<PlaySettings> saved = load_at_launch(settings_path, startup_notes);
   const std::jthread resource_log = start_resource_log();
   load_user_keys(paths::user_keys(settings_path.parent_path()));  // [keys] only
+  const CloseWatchOnExit threads_end = guarded_end(stuck_threads, "a background thread does not stop");
   const std::string title = window_title(given ? options.file : std::filesystem::path());
   auto screen = open_screen(screen_options(options, *saved, paths, title), options, reopened_after);
   if (!screen) return std::unexpected(std::move(screen.error()));
-  set_relaunch_card((*screen)->device_facts().name);
-  allow_screensaver();
-  auto ui = PlayerUi::create((*screen)->window(), given ? recent_title(options.file) : "", fonts);
+  note_screen(**screen);
+  std::optional<CloseWatch> stuck_ui;  // the screen has its own guard
+  auto ui = open_ui(**screen, *saved, given ? recent_title(options.file) : "", fonts);
   if (!ui) return std::unexpected(std::move(ui.error()));
-  note_ignored_keys((*ui)->controls());
   if (!settle_given_probe(given_probe, **screen, **ui, options.file, given, unreadable_why)) return {};
   const std::string unreadable = unreadable_text(options.file, unreadable_why);
   const ReleaseUi release(**ui, **screen);
+  const CloseWatchOnExit ui_end = guarded_end(stuck_ui, "a task of the menu does not stop");
+  const LoopWatch loop_watch;       // before the guards of the closing, which have their own limits
   const RefuseFiles leaving_early;  // from the wizard or the update screen
   SnapshotPlan snapshot{.path = options.snapshot,
                         .at_us = options.snapshot_at_us,
@@ -670,7 +752,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // The wizard opens at the first launch in all cases, double-click included: the requested video waits, then
   // starts at the end. Only driven launches (trials, snapshots, benchmark, separate settings folder) skip it.
   const LossRelaunch relaunch_after_loss(paths, **ui, options, reopened_after, launched_s);
-  const bool scripted = relaunch_after_loss.scripted;
+  const bool scripted = relaunch_after_loss.right.scripted;
   const bool wizard_runs = options.first_run || (!engines->first_run_done && !scripted && !engines_unread);
   if (wizard_runs) {
     auto shown = run_engine_screen(engine_screen, *engines, false, next_key, snapshot);
@@ -699,7 +781,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   std::optional<core::EngineId> library_wanted;  // the preferred engine when it was opened
   bool cuda_set_aside = false;  // the library is Vulkan by the verdict (Player::cuda_set_aside)
   // Shot pre-analysis (chain_shots.h) and its cache: only the video being played is analysed.
-  ShotWork shots = shot_work(paths::shot_cache(paths), options);
+  ShotWork shots = shot_work(paths::shot_cache(paths), options, gpu_facts(**screen));
   // A refused or cancelled stage ("Cancel and watch") lets the video play without it; the refusal holds for
   // the session, the cancellation for its video (stage_fallback.h). play.toml keeps nothing of it.
   StageMemory stage_memory;
@@ -720,18 +802,17 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
-  AcrossVideos across;        // destroyed before the window
+  AcrossVideos across(**ui);  // destroyed before the window
   const RefuseFiles leaving;  // last: before everything above is torn down
   while (true) {
     if (file.empty()) {
-      // Back to the home screen: Windows HDR turned on for playback is restored; the next episode keeps it.
-      across.windows_hdr.follow((*screen)->window(), false, settings_path.parent_path());
+      across.back_home((*screen)->window(), settings_path.parent_path());
       HomeState state{.saved = *saved, .engines = *engines, .next_key = next_key, .snapshot = snapshot};
       state.session = session;
       auto picked = run_home(home, state, problem);
       if (!picked && relaunch_after_loss(picked.error(), {}, std::nullopt, false, session)) return {};
       if (!picked) return std::unexpected(std::move(picked.error()));
-      if (!*picked) return {};
+      if (!*picked) return leave_home(**screen, **ui, paths, settings_path);
       file = std::move(**picked);
       relaunch_tracks.reset();
       from_home = true;  // whatever the launch opened: the end of this one comes back here
@@ -816,9 +897,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       library_wanted = wanted;
       // The chosen engine refuses this GPU (driver too old, damaged module): another one replaces it, slower;
       // said on screen once, the reason in the log and in Video > General.
-      if (const std::optional<core::EngineId> in_use = engine_of_library(library->path());
-          wanted && in_use && wanted != in_use)
-        engine_fallback = fallback_notice(library->passed_over_code(), *wanted, *in_use);
+      engine_fallback = fallback_notice(library->passed_over_code(), wanted,
+                                        engine_of_library(library->path()), here.tensor_cores);
     }
 
     const CalibrationHost hosted = host();  // at this opening
@@ -834,7 +914,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     chosen = with_chain(chosen, apply_preset(chosen, kept.fit->machine, source));
     PlaySettings settings = settings_for(chosen, file_options);
     if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
-    note_session_start(settings_path, with_kept_choices(kept, settings));
+    note_opening(settings_path, with_kept_choices(kept, settings), *saved, settings, file_options);
     (*ui)->controls().restore_volume(settings.volume);
     Player player{.options = file_options,
                   .paths = paths,
@@ -850,6 +930,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .next_key = next_key,
                   .engines = std::move(*engines),
                   .display = window_display((*screen)->window()),
+                  .discord = across.discord,
                   .lists = across.lists,
                   .windows_hdr = across.windows_hdr};
     player.cuda_set_aside = cuda_set_aside;
@@ -863,9 +944,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     player.subtitle_delay_ms = session.subtitle_delay_ms;
     player.back_home = from_home;
     take_relaunch_tracks(player, relaunch_tracks);
-    player.relaunch_on_loss =
-        !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
-    const StallRelaunchArmed stall_relaunch(player.relaunch_on_loss, paths, file, player.relaunch_tracks(),
+    player.loss_right = relaunch_after_loss.right;
+    const StallRelaunchArmed stall_relaunch(player.loss_right, paths, file, player.relaunch_tracks(),
                                             forced_paused);
     announce_once(player, announced, update_news, saved->update_mode, *saved, hosted, here, scripted);
     announce_first(player.notice, relaunch_note);

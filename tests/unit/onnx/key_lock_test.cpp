@@ -38,6 +38,16 @@ TEST_CASE("KeyLock: the wait stops at the maximal delay (P2.31)", "[onnx][cache]
   CHECK(test::refusal(KeyLock::acquire(file, {}, LockWait::Block, 60ms)) == RefusalCode::CacheBusy);
 }
 
+TEST_CASE("KeyLock: a wait of a few seconds is written in seconds", "[onnx][cache]") {
+  const test::TempDir dir;
+  const auto file = dir / "cle.key-lock";
+  auto first = KeyLock::acquire(file);
+  REQUIRE(first);
+  const auto second = KeyLock::acquire(file, {}, LockWait::Block, 1s);
+  REQUIRE_FALSE(second);
+  CHECK(second.error().detail.contains("more than 1 s by"));
+}
+
 #ifndef _WIN32
 // The purge removes an orphan lock while it holds it. A launch that was waiting on the old file gets it
 // afterwards; it must see that it is no longer the path's lock and take the new one, otherwise a third launch

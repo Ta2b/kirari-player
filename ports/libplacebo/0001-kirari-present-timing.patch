@@ -2,7 +2,7 @@ diff --git a/src/include/libplacebo/vulkan.h b/src/include/libplacebo/vulkan.h
 index c5b3a1d..6ae4ebb 100644
 --- a/src/include/libplacebo/vulkan.h
 +++ b/src/include/libplacebo/vulkan.h
-@@ -376,6 +376,21 @@ struct pl_vulkan_swapchain_params {
+@@ -376,6 +376,17 @@ struct pl_vulkan_swapchain_params {
      // be used to prefer formats with higher color bit depth. This is a hint,
      // if no matching format is found, lower bit depths will be accepted.
      uint8_t color_bits;
@@ -14,17 +14,13 @@ index c5b3a1d..6ae4ebb 100644
 +    // must be enabled by the user. 0 keeps the default behavior.
 +    VkSwapchainCreateFlagsKHR present_flags;
 +
-+    // Optional structure chain appended to `VkSwapchainCreateInfoKHR`. Must
-+    // stay valid for the lifetime of the swapchain.
-+    const void *create_pnext;
-+
 +    // If nonzero, the requested `minImageCount` (clamped to the surface
 +    // capabilities) instead of `swapchain_depth + 1`.
 +    int min_images;
  };
  
  #define pl_vulkan_swapchain_params(...) (&(struct pl_vulkan_swapchain_params) { __VA_ARGS__ })
-@@ -392,6 +407,37 @@ PL_API pl_swapchain pl_vulkan_create_swapchain(pl_vulkan vk,
+@@ -392,6 +403,37 @@ PL_API pl_swapchain pl_vulkan_create_swapchain(pl_vulkan vk,
  // who have `params->allow_suboptimal` enabled.
  PL_API bool pl_vulkan_swapchain_suboptimal(pl_swapchain sw);
  
@@ -141,17 +137,16 @@ index c4b6952..08bb75c 100644
  
      pl_mutex_destroy(&p->lock);
      pl_free((void *) sw);
-@@ -782,6 +809,9 @@ static bool vk_sw_recreate(pl_swapchain sw, int w, int h)
+@@ -782,6 +809,8 @@ static bool vk_sw_recreate(pl_swapchain sw, int w, int h)
      p->cur_width = sinfo.imageExtent.width;
      p->cur_height = sinfo.imageExtent.height;
  
 +    sinfo.flags |= p->params.present_flags;
-+    vk_link_struct(&sinfo, p->params.create_pnext);
 +
      PL_DEBUG(sw, "(Re)creating swapchain of size %dx%d",
               sinfo.imageExtent.width,
               sinfo.imageExtent.height);
-@@ -842,7 +872,9 @@ static bool vk_sw_recreate(pl_swapchain sw, int w, int h)
+@@ -842,7 +871,9 @@ static bool vk_sw_recreate(pl_swapchain sw, int w, int h)
          snprintf(name, sizeof(name), "present fence #%d", i);
          PL_VK_NAME(FENCE, fence, name);
          PL_ARRAY_APPEND(current, current->fences_out, fence);
@@ -161,7 +156,7 @@ index c4b6952..08bb75c 100644
  
      // Note: `p->color_space.hdr` is (re-)applied by `set_hdr_metadata`
      map_color_space(sinfo.imageColorSpace, &p->color_space);
-@@ -901,8 +933,30 @@ static bool vk_sw_start_frame(pl_swapchain sw,
+@@ -901,8 +932,30 @@ static bool vk_sw_start_frame(pl_swapchain sw,
              p->current->last_imgidx = imgidx;
              if (p->current->fences_out.num > 0) {
                  VkFence *pfence = &p->current->fences_out.elem[imgidx];
@@ -194,7 +189,7 @@ index c4b6952..08bb75c 100644
              }
              if (!vk_sw_image_init(sw, imgidx))
                  goto error;
-@@ -950,7 +1004,16 @@ static void present_cb(struct priv *p, void *arg)
+@@ -950,7 +1003,16 @@ static void present_cb(struct priv *p, void *arg)
  
  VK_CB_FUNC_DEF(present_cb);
  
@@ -211,7 +206,7 @@ index c4b6952..08bb75c 100644
  {
      pl_gpu gpu = sw->gpu;
      struct priv *p = PL_PRIV(sw);
-@@ -1013,13 +1076,45 @@ static bool vk_sw_submit_frame(pl_swapchain sw)
+@@ -1013,13 +1075,45 @@ static bool vk_sw_submit_frame(pl_swapchain sw)
      if (current->fences_out.num > 0) {
          VkFence *pfence = &current->fences_out.elem[idx];
          fenceInfo.pFences = pfence;
@@ -258,7 +253,7 @@ index c4b6952..08bb75c 100644
      pl_mutex_unlock(&p->lock);
  
      switch (res) {
-@@ -1105,6 +1200,22 @@ bool pl_vulkan_swapchain_suboptimal(pl_swapchain sw)
+@@ -1105,6 +1199,22 @@ bool pl_vulkan_swapchain_suboptimal(pl_swapchain sw)
      return p->suboptimal;
  }
  

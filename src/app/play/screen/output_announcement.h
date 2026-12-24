@@ -25,7 +25,7 @@ struct OutputFacts {
 };
 struct OutputAnnouncement {
   bool compress = false;  // the last pass runs, towards the panel's peak
-  double max_nits = 0.0;  // the announced maximum; 0: plain HDR10, nothing announced
+  double max_nits = 0.0;  // the announced maximum; 0: plain HDR10, which libplacebo announces at 10,000 nits
   friend bool operator==(const OutputAnnouncement&, const OutputAnnouncement&) = default;
 };
 OutputAnnouncement output_announcement(const OutputFacts& facts);

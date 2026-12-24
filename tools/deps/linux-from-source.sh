@@ -244,8 +244,8 @@ fi
 
 # The licence texts of what the Linux package ships or links statically, in share/licenses/<name>
 # (package-linux.sh copies them into the archive): LGPL for FFmpeg and libplacebo, the copyright notices of
-# the ISC, zlib and MIT libraries. A prefix restored from a cache without them clones the sources again for
-# their texts only.
+# the ISC, zlib and MIT libraries. A prefix restored from a cache without them, or with those of another version
+# (.licence-<name>), clones the sources again for their texts only.
 LICENCES=(
   "ffmpeg LICENSE.md COPYING.LGPLv2.1"
   "libplacebo LICENSE"
@@ -258,11 +258,14 @@ LICENCES=(
 )
 for entry in "${LICENCES[@]}"; do
   read -r name files <<<"$entry"
-  [[ -d "$PREFIX/share/licenses/$name" ]] && continue
+  texts="$(ref_of "$name") $files"
+  [[ -d "$PREFIX/share/licenses/$name" && "$(cat "$PREFIX/.licence-$name" 2>/dev/null)" == "$texts" ]] && continue
   fetch_dep "$name"
+  rm -rf "$PREFIX/share/licenses/$name" "$PREFIX/share/licenses/$name.part"
   mkdir -p "$PREFIX/share/licenses/$name.part"
   for file in $files; do cp "$WORK/$name/$file" "$PREFIX/share/licenses/$name.part/"; done
   mv "$PREFIX/share/licenses/$name.part" "$PREFIX/share/licenses/$name"
+  printf '%s\n' "$texts" > "$PREFIX/.licence-$name"
 done
 
 echo "Dependencies ready in $PREFIX"

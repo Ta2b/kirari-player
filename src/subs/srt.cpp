@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <utility>
@@ -42,8 +43,10 @@ bool is_blank(std::string_view line) {
   return core::trim(line).empty();
 }
 
-bool is_index(std::string_view line) {
+// A cue's number, plain or followed by the file's mark ("1.").
+bool is_index(std::string_view line, std::string_view mark) {
   line = core::trim(line);
+  if (line.ends_with(mark)) line.remove_suffix(mark.size());
   if (line.empty()) return false;
   for (const char c : line) {
     if (!is_digit(c)) return false;
@@ -152,18 +155,29 @@ bool looks_like_timing(std::string_view line) {
   return !line.empty() && is_digit(line.front()) && line.find("-->") != std::string_view::npos;
 }
 
+// What the file writes after its numbers, read on the line before its first timestamp: "." of "1."; empty
+// with plain numbers, where "1945." is a line of text.
+std::string_view index_mark(std::string_view line) {
+  constexpr std::string_view kMarks = ".):";
+  line = core::trim(line);
+  if (line.size() < 2 || !is_digit(line[line.size() - 2]) || !kMarks.contains(line.back())) return {};
+  line.remove_prefix(line.size() - 1);
+  return line;
+}
+
 // The timestamp line of the cue whose number is at i: the next line, or the next after blank lines ("1", a
 // blank line, then the timestamp, as some editors export); nothing if no timestamp follows.
-std::optional<std::size_t> timing_after_index(std::span<const std::string_view> lines, std::size_t i) {
-  if (!is_index(lines[i])) return std::nullopt;
+std::optional<std::size_t> timing_after_index(std::span<const std::string_view> lines, std::size_t i,
+                                              std::string_view mark) {
+  if (!is_index(lines[i], mark)) return std::nullopt;
   std::size_t next = i + 1;
   while (next < lines.size() && is_blank(lines[next])) ++next;
   return next < lines.size() && looks_like_timing(lines[next]) ? std::optional(next) : std::nullopt;
 }
 
 // A cue starts at i: its timestamp, or its number before it.
-bool starts_cue(std::span<const std::string_view> lines, std::size_t i) {
-  return looks_like_timing(lines[i]) || timing_after_index(lines, i).has_value();
+bool starts_cue(std::span<const std::string_view> lines, std::size_t i, std::string_view mark) {
+  return looks_like_timing(lines[i]) || timing_after_index(lines, i, mark).has_value();
 }
 
 }  // namespace
@@ -196,11 +210,13 @@ constexpr std::string_view kEvents =
 constexpr std::string_view kOutline =
     "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
     "-1,0,0,0,105,100,0,0,1,1,1,2,2,2,25,1\n";
-// The box: BorderStyle 3, a box in the outline's color (black at 38% transparency), its margin given by
-// Outline, without shadow.
+// The box: libass's BorderStyle 4, a single box behind the whole cue, in the shadow's color (black at 38%
+// transparency). BorderStyle 3 draws one per line and per change of style, which overlap: the picture shows
+// through less there, as darker bars. Its margin is an outline nobody sees, which libass counts in the height
+// of a cue: that of Shadow would lie over the box of the next cue.
 constexpr std::string_view kBox =
-    "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H60000000,&H00000000,"
-    "-1,0,0,0,105,100,0,0,3,3,0,2,2,2,25,1\n";
+    "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&HFF000000,&H60000000,"
+    "-1,0,0,0,105,100,0,0,4,3,0,2,2,2,25,1\n";
 
 }  // namespace
 
@@ -229,33 +245,38 @@ std::expected<std::vector<SrtCue>, Refusal> read_cues(std::vector<SrtCue>&& cues
 std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
                                                       std::vector<std::string>* skipped) {
   const std::vector<std::string_view> lines = split_lines(file);
+  std::vector<SrtCue> cues;
+  std::vector<std::string> skipped_lines;
+
+  // What precedes the first timestamp (its number, a credit) is no cue. No timestamp at all: this is not SRT.
+  const auto first = std::ranges::find_if(lines, looks_like_timing);
+  auto i = static_cast<std::size_t>(first - lines.begin());
+  const auto text_line = [](std::string_view line) { return !is_blank(line); };
+  if (first == lines.end()) {
+    const auto head = std::ranges::find_if(lines, text_line);
+    if (head == lines.end()) return cues;
+    return refuse_line(TextMarkup::Srt, static_cast<std::size_t>(head - lines.begin()) + 1,
+                       fault_of(std::nullopt), *head);
+  }
+  const auto before = std::find_if(std::make_reverse_iterator(first), lines.rend(), text_line);
+  const std::string_view mark = before == lines.rend() ? std::string_view{} : index_mark(*before);
 
   // A cue's text runs until the next cue, even without a blank line before its number; its blank lines are
   // discarded.
-  std::vector<SrtCue> cues;
-  std::vector<std::string> skipped_lines;
-  std::size_t i = 0;
   while (i < lines.size()) {
-    if (is_blank(lines[i])) {
-      ++i;
-      continue;
-    }
-    if (const auto timing_line = timing_after_index(lines, i)) i = *timing_line;  // cue number, optional
+    if (const auto timing_line = timing_after_index(lines, i, mark)) i = *timing_line;  // number, optional
     const auto timing = parse_timing(lines[i], TextMarkup::Srt);
-    const char* fault = fault_of(timing);
-    if (fault != nullptr || !timing) {
-      // A line that presents itself as a timestamp and is not one loses its cue, not the file. Text without a
-      // timestamp before the first cue: this is not SRT.
-      if (!looks_like_timing(lines[i])) return refuse_line(TextMarkup::Srt, i + 1, fault, lines[i]);
+    if (const char* fault = fault_of(timing); fault != nullptr || !timing) {
+      // A line that presents itself as a timestamp and is not one loses its cue, not the file.
       skipped_lines.push_back(refuse_line(TextMarkup::Srt, i + 1, fault, lines[i]).error().detail);
-      for (++i; i < lines.size() && !starts_cue(lines, i); ++i) {
+      for (++i; i < lines.size() && !starts_cue(lines, i, mark); ++i) {
       }
       continue;
     }
     ++i;
 
     std::string text;
-    for (; i < lines.size() && !starts_cue(lines, i); ++i) {
+    for (; i < lines.size() && !starts_cue(lines, i, mark); ++i) {
       if (is_blank(lines[i])) continue;
       if (!text.empty()) text += '\n';
       text += lines[i];

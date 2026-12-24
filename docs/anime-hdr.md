@@ -10,9 +10,9 @@ The old detection (block map, sparks, glows, memory, `--effect-*` trials) was re
 redone from scratch on a smooth multi-scale Gaussian pyramid (`anime-hdr-anime.hook`), with no 8 × 8 grid and no
 temporal memory, evaluated on the clean SDR BT.709 signal before the LUT stack:
 
-- **A 1/4 → 1/32 pyramid, independent of resolution** (`AJG_EMIT_Q` at 1/4 of the image, capped at 480 × 270: beyond
+- **A 1/4 → 1/64 pyramid, independent of resolution** (`AJG_EMIT_Q` at 1/4 of the image, capped at 480 × 270: beyond
   1080p, the source taps spread out accordingly, so 1080p, 1440p and 4K see the same field; then separable blurs
-  `FINE` at 1/4, `MED` at 1/8, `WIDE` at 1/16 and `FAR` at 1/32) carrying four channels: `maxRGB` level, BT.709
+  `FINE` and `MED` at 1/4, `WIDE` at 1/16 and `FAR` at 1/64) carrying four channels: `maxRGB` level, BT.709
   luminance, an incandescent-core seed (`min(R,G,B) ≥ 0.64` with `maxRGB ≥ 0.92`, extended to pure neons and very
   saturated orange-yellow fire and beam cores) and a clear chromatic corona (including indigo/blue-violet magic auras,
   excluding peach/pink skin tones, daytime blue sky and azure clouds).
@@ -104,12 +104,16 @@ occlusion boundaries, with no gain over the grade before the warp (main playback
 
 ## HDR or SDR output
 
-It follows the system (`system_hdr`, `src/chain/plan/hdr_output.h`), read again every 2 s during playback:
+It follows the system (`system_hdr`, `src/chain/plan/hdr_output.h`) from the opening of the window (`opening_hdr`),
+on the home screen and during playback: read again at each change the system announces, and every 2 s on Windows, 10 s
+elsewhere (`kPeakPollUs`), for a system that says nothing:
 
 | Situation | Output |
 |---|---|
 | System HDR on, peak ≥ 350 nits | HDR10, anime grade |
 | HDR off, or peak < 350 nits, or `--sdr` | graded SDR |
+
+The SDR output is graded for a fixed peak of 1,000 nits, like the export, whatever the display's HDR peak.
 
 Video > General > HDR: Auto (the default), On, Off (`hdr_wanted`). A source that is already HDR (PQ, HLG) is never
 graded. `--hdr-metadata[=NITS]` (a tool) sets the SDR brightness KWin's compression is matched to, instead of reading
@@ -133,12 +137,13 @@ reading, as for a manual switch.
   identity and the top of the highlights clips at the peak. Never under the reference white (203 nits, or KDE's SDR
   white): 40 % of a 400-nit display would be 160 nits, darker than the desktop. The old keys (`surface_level`, as a %
   of the stack, and its Auto) are ignored.
-- Extended colors, always full and without a setting (the HDR grade should use the display's gamut; turning the grade
-  off gives the source's colors). The output used to stay almost entirely in the source's BT.709 (99 % of pixels over
-  25 frames) when the display shows P3. The last pass moves a vivid color read in BT.709 onto P3 primaries (like
-  libplacebo's "saturation" mode); nothing on grays, pale tones and the skin hue band; luminance kept; continuous at
-  the BT.709 boundary. Over 6 frames (lavapipe, measured): Oklab chroma of vivid pixels +4 to +13 %, 21 to 38 % of
-  pixels outside BT.709 in colorful scenes, hue drift at p95 of 1.5 to 6.5°, luminance unchanged. HDR output only.
+- Extended colors, always full and without a setting (the HDR grade should use the display's gamut; Video > Image >
+  Colors > "Anime grade", off, gives the source's colors). The output used to stay almost entirely in the source's
+  BT.709 (99 % of pixels over 25 frames) when the display shows P3. The last pass moves a vivid color read in BT.709
+  onto P3 primaries (like libplacebo's "saturation" mode); nothing on grays, pale tones and the skin hue band;
+  luminance kept; continuous at the BT.709 boundary. Over 6 frames (lavapipe, measured): Oklab chroma of vivid pixels
+  +4 to +13 %, 21 to 38 % of pixels outside BT.709 in colorful scenes, hue drift at p95 of 1.5 to 6.5°, luminance
+  unchanged. HDR output only.
 - Pure black at 0 below RGB 4, a softened toe up to RGB 48.
 - No per-shot exposure (it made the same set jump between two shots); in SDR, the highlight headroom still follows the
   shot, changed at the cut frame. `--no-anime-shots` (fallback) keeps it fixed in SDR as in HDR; no figure was

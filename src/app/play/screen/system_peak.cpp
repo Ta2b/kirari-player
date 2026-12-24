@@ -57,15 +57,13 @@ std::optional<double> reference_white(std::string_view object) {
   return kDarkestNits + ((*white - kDarkestNits) * std::clamp(*slider, 0.0, 1.0));
 }
 
-// The object's ""edidIdentifier": "MSI 15066 …"" starts with the connected screen's key.
-bool same_screen(std::string_view object, std::string_view edid) {
-  if (edid.empty()) return false;
+// The object's ""edidIdentifier": "MSI 15066 …"", from its first character; empty without one.
+std::string_view edid_identifier(std::string_view object) {
   const std::size_t at = object.find("\"edidIdentifier\"");
   const std::size_t colon = at == std::string_view::npos ? at : object.find(':', at);
   const std::size_t quote = colon == std::string_view::npos ? colon : object.find('"', colon);
-  if (quote == std::string_view::npos) return false;
-  const std::string_view value = object.substr(quote + 1);
-  return value.starts_with(edid) && value.size() > edid.size() && value[edid.size()] == ' ';
+  if (quote == std::string_view::npos || object.substr(quote + 1).starts_with('"')) return {};
+  return object.substr(quote + 1);
 }
 
 }  // namespace
@@ -96,7 +94,10 @@ std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_v
     out.peak_override = number_after(object, "maxPeakBrightnessOverride");
     out.reference = reference_white(object);
     out.hdr = hdr_on(object);
-    out.this_screen = same_screen(object, edid);
+    if (const std::string_view named = edid_identifier(object); !named.empty() && !edid.empty()) {
+      out.this_screen = named.starts_with(edid) && named.size() > edid.size() && named[edid.size()] == ' ';
+      out.other_screen = !out.this_screen;
+    }
     if (out.this_screen) return out;
     if (!hdr && out.hdr) hdr = out;
     if (!first) first = out;
@@ -105,6 +106,15 @@ std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_v
 }
 
 // --- System peak ---
+
+std::optional<ContentPeak> pq_ceiling_peak(double headroom, double white_nits,
+                                           std::optional<double> edid_peak) {
+  // The headroom is a division in single precision: its product comes back to 10,000 within a nit.
+  constexpr double kPqCeilingNits = 10'000.0;
+  if (headroom * white_nits < kPqCeilingNits - 1.0) return std::nullopt;
+  if (edid_peak) return ContentPeak{.nits = *edid_peak, .source = ContentPeak::Source::Edid};
+  return ContentPeak{.nits = kUnknownPeakNits, .source = ContentPeak::Source::Default};
+}
 
 namespace {
 
@@ -182,7 +192,7 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
     // Only KDE keeps a readable calibrated peak; elsewhere, SDL's headroom assumes a white of 203 nits.
     tell_peak(
         std::format("system peak: no output {} in kwinoutputconfig.json (KDE "
-                    "session only): peak = SDL headroom × 203 nits",
+                    "session only): peak = SDL headroom × 203 nits, or the EDID's when it is PQ's ceiling",
                     port));
     return std::nullopt;
   }
@@ -244,7 +254,12 @@ std::optional<KwinOutput> read_kwin_output(std::string_view connector,
   std::ifstream in(*path, std::ios::binary);
   if (!in) return std::nullopt;
   const std::string json{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-  return parse_kwin_output(json, port, edid);
+  std::optional<KwinOutput> output = parse_kwin_output(json, port, edid);
+  if (output && output->other_screen) {
+    output->peak_override.reset();
+    output->reference.reset();
+  }
+  return output;
 #else
   (void)connector;
   return std::nullopt;

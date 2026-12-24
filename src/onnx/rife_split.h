@@ -33,7 +33,7 @@ struct RifeSplit {
 };
 
 // Recognizes the graph. Refused: ModelUnreadable, InputMismatch (input that is not 1 × 11 × H × W in FP16),
-// FormatUnsupported (external weights, nested graphs), FieldMissing (unknown structure).
+// ModelMismatch (external weights, nested graphs, unknown structure).
 std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model);
 
 // One of the pieces, an ONNX model with a fixed input shape.
@@ -77,7 +77,7 @@ struct RifeFusedManifest {
 };
 
 std::string format_manifest(const RifeFusedManifest& manifest);
-// Refused: FieldMissing, FieldOutOfRange (absent or unknown field, or split/size the kernels do not accept).
+// Refused: ModelMismatch, FieldOutOfRange (absent or unknown field, or split/size the kernels do not accept).
 std::expected<RifeFusedManifest, Refusal> parse_manifest(std::string_view text);
 // The manifest of file path, read then parsed. Refused: FileUnreadable, those of parse_manifest.
 std::expected<RifeFusedManifest, Refusal> load_rife_manifest(const std::filesystem::path& path);

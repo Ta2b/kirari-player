@@ -39,10 +39,6 @@ struct CalibrationHost {
   bool on_cuda = false;     // SPAN and RIFE go through CUDA (otherwise Vulkan)
   std::string driver;       // empty: unknown, not compared
   double display_hz = 0.0;  // the display refresh rate; 0: unknown, not compared
-  // The engine asked for (settings.toml: CUDA preferred and shipped), compared with a calibration's
-  // requested_engine: a CUDA that falls back to Vulkan (kernel verdict, refused driver) is still the CUDA
-  // asked for. Unknown: on_cuda.
-  std::optional<bool> asks_cuda;
   // "Check the kernels" now (PlaySettings::kernel_check); unknown: not compared.
   std::optional<bool> kernel_check;
   // The precision of the Vulkan engines now (PlaySettings::fast_precision); unknown: not compared.

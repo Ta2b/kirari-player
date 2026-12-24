@@ -94,7 +94,7 @@ std::expected<std::string, Refusal> gmfss_ifnet_tensor(std::span<const std::byte
     return node.op_type == "Conv" && node.inputs.size() >= 2 && node.inputs[1] == kHeadWeight;
   });
   if (head == graph->nodes.end())
-    return refuse(RefusalCode::FieldMissing,
+    return refuse(RefusalCode::ModelMismatch,
                   "native GMFSS: no union GridNet in the fusion (residual_model_head0 missing)");
   // Going up from the convolution, the first Concat met: that of the three images.
   std::deque<std::string_view> pending{head->inputs[0]};
@@ -114,7 +114,7 @@ std::expected<std::string, Refusal> gmfss_ifnet_tensor(std::span<const std::byte
     }
     pending.insert(pending.end(), node.inputs.begin(), node.inputs.end());
   }
-  return refuse(RefusalCode::FieldMissing,
+  return refuse(RefusalCode::ModelMismatch,
                 "native GMFSS: no Concat of the three frames [image0, IFNet, image1] before the GridNet");
 }
 

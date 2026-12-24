@@ -41,6 +41,9 @@ class PcmConverter {
   PcmBlock drain();
   // Forgets all state, on seek.
   void reset();
+  // Media seconds per second of the queue, from the next frame on: the device plays at the nominal rate
+  // frames resampled for rate / speed.
+  void set_speed(double speed);
   PcmFormat output() const { return output_; }
 
  private:
@@ -54,6 +57,8 @@ class PcmConverter {
   PcmFormat output_;
   std::unique_ptr<SwrContext, SwrFree> swr_;
   std::string input_;  // format, rate and layout of the current input
+  int rate_;           // resampler's output: the queue's rate divided by the speed
+  int wanted_rate_;    // that of the next frame
   std::optional<std::int64_t> next_pts_us_;
   bool sought_ = false;   // reset since the last timestamp: an untimed frame has no place yet
   bool downmix_ = false;  // more input than output channels: soft limiter after mixing

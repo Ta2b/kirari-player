@@ -6,12 +6,12 @@
 // other float16 sums, its output is entitled to the tolerance of the reduced precision variants
 // (tune/autotune.h, low_precision). At the end of the list: only the autotuner picks it. Internal to the
 // lowering (net/lower_conv.cpp, net/lower.cpp). Under Target::wino_cn (set on NVIDIA, backend.cpp) come the
-// width 96 (DistilDRBA's tail, eight ResConvs at 96 channels in vertical Winograd under CUDA,
-// nets/drba/tail.cuh) and the float-sum forms ("c<C>_wino_f32", modules net_conv_c<C>_wino_f32): same float16
-// products, sums and sum planes in float, without a fused gate. Not reduced precision for the gate: the
-// strict gate of RIFE, DistilDRBA and TemporalFix keeps them, where it sets aside the float16 sums. But their
-// transformed weights and their input transform round in float16 before the float sums, two roundings more
-// than coopmat in float sums: their loss is announced (tune/autotune.h, announced_precision).
+// width 96 (DistilDRBA's tail, eight ResConvs at 96 channels) and the float-sum forms ("c<C>_wino_f32",
+// modules net_conv_c<C>_wino_f32): same float16 products, sums and sum planes in float, without a fused gate.
+// Not reduced precision for the gate: the strict gate of RIFE, DistilDRBA and TemporalFix keeps them, where
+// it sets aside the float16 sums. But their transformed weights and their input transform round in float16
+// before the float sums, two roundings more than coopmat in float sums: their loss is announced
+// (tune/autotune.h, announced_precision).
 #pragma once
 
 #include <array>
@@ -50,9 +50,8 @@ std::optional<WinoForm> cn_wino_form(std::string_view variant);
 std::optional<std::uint32_t> cn_wino_channels(std::string_view variant);
 
 // The output columns of a group (kernel constant TW): 16 for DistilDRBA's tail (96 channels in float16 sums),
-// 32 otherwise. Its body at 1080p (120 × 68) only gave 136 groups at 32 columns; at 16, like the 16 × 2 pixel
-// blocks of nets/drba/tail.cuh, 272: RTX 4070 Ti, single-instant bench, 26-28 → 24-25 µs per layer, 214 → 197
-// µs for the eight.
+// 32 otherwise. Its body at 1080p (120 × 68) only gave 136 groups at 32 columns; at 16, 272: RTX 4070 Ti,
+// single-instant bench, 26-28 → 24-25 µs per layer, 214 → 197 µs for the eight.
 std::uint32_t cn_wino_tile_width(std::uint32_t channels, bool float_sums = false);
 
 // Shared memory that the kernel of C channels declares for pairs row pairs: the window (2 × pairs + 2 rows of

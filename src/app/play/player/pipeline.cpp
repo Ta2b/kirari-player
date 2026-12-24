@@ -188,6 +188,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable,
                                    std::format("{}: no video track", core::to_utf8(config.file))});
   }
+  p->file_ = config.file;
   p->video_track_ = *demuxer->track(*choice.video);
   p->duration_us_ = demuxer->duration_us();
   p->played_duration_us_ = demuxer->played_duration_us();
@@ -281,6 +282,7 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
       if (track.kind == media::TrackKind::Audio) track.parameters.reset();
     }
   }
+  const std::size_t inside = candidates.size();
   for (std::size_t k = 0; k < externals.size(); ++k) {
     const std::string extension = core::ascii_lower(core::to_utf8(externals[k].path.extension()));
     candidates.push_back({.index = kExternalSubtitleBase + static_cast<int>(k),
@@ -289,10 +291,15 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
                                    : extension == ".vtt" ? "webvtt"
                                                          : "ass",
                           .language = externals[k].language,
-                          .title = core::to_utf8(externals[k].path.filename()),
+                          .title = choice_title(externals[k]),
                           .forced = externals[k].forced});
   }
   media::TrackChoice choice = media::choose_tracks(candidates, config.languages);
+  // A choice made by hand kept the whole name (track_like).
+  for (std::size_t k = 0; k < externals.size(); ++k)
+    candidates[inside + k].title = core::to_utf8(externals[k].path.filename());
+  // Several broadcast programs: the choice made by hand finds its match in the picture's first.
+  candidates = media::tracks_to_choose(candidates);
   // The choice made by hand on an earlier video goes before the presets, if it has its match here.
   if (config.manual.audio) {
     if (auto alike = matching_track(candidates, media::TrackKind::Audio, *config.manual.audio, choice.audio))
@@ -368,7 +375,8 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
               std::ranges::any_of(demuxer.tracks(), high_rate) ? kHighRatePackets : std::size_t{256},
           .player = {.fallback_delay_us = config.audio_fallback_delay_us},
           .credit = [inbox = &source_inbox_](Credit credit) { std::ignore = inbox->try_push(credit); },
-          .refused = [mail = &mail_](const Refusal& refusal) { mail->report("audio", refusal, false); }};
+          .refused = [mail = &mail_](const Refusal& refusal) { mail->report("audio", refusal, false); },
+          .resumed = [clock = host_clock_] { clock->release(host_now_us()); }};
       auto thread = audio::AudioThread::start(std::move(*output), std::move(options));
       if (!thread) {
         audio_failure = std::move(thread.error());
@@ -546,8 +554,9 @@ std::expected<subs::SelectTrack, Refusal> Pipeline::subtitle_select(int index) c
     const auto k = static_cast<std::size_t>(index - kExternalSubtitleBase);
     if (k >= external_.size())
       return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "external subtitles missing"});
-    return subs::SelectTrack{.id = subs_track_id(index),
-                             .source = subs::ExternalFile{.path = external_[k].path}};
+    return subs::SelectTrack{
+        .id = subs_track_id(index),
+        .source = subs::ExternalFile{.path = external_[k].path, .tags = external_[k].tags}};
   }
   return subtitle_track(*info, subs_track_id(index));
 }
@@ -591,8 +600,9 @@ std::expected<int, Refusal> Pipeline::add_subtitle_file(const std::filesystem::p
   if (external_.size() >= kMaxExternalSubtitles)
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "too many external subtitles"});
   const int index = kExternalSubtitleBase + static_cast<int>(external_.size());
-  external_.push_back(
-      {.path = file, .label = i18n::tr_format("External · {}", core::to_utf8(file.filename()))});
+  external_.push_back({.path = file,
+                       .label = i18n::tr_format("External · {}", core::to_utf8(file.filename())),
+                       .tags = tags_after_video(file, file_)});
   menu_.subtitles.push_back({.index = index, .label = external_.back().label});
   tracks_.push_back({.index = index,
                      .kind = media::TrackKind::Subtitle,

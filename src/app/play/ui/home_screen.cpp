@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <iterator>
@@ -33,8 +34,11 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/chain_stats.h"
+#include "app/play/player/crash_dump.h"
 #include "app/play/player/latest_writer.h"
 #include "app/play/player/model_lookup.h"
+#include "app/play/player/opened_together.h"
+#include "app/play/player/problem_report.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/single_instance.h"
 #include "app/play/screen/display_edid.h"
@@ -55,6 +59,7 @@
 #include "app/play/ui/home_recent.h"
 #include "app/play/ui/menu/chain_choices.h"
 #include "app/play/ui/menu/host_choices.h"
+#include "app/play/ui/show_errors.h"
 #include "audio/devices.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/model_choice.h"
@@ -73,10 +78,6 @@ namespace kirari::app::play {
 namespace {
 
 using core::Overloaded;
-
-constexpr std::size_t usage(core::Usage u) {
-  return static_cast<std::size_t>(u);
-}
 
 // The dialog's answer, returned by SDL on another thread depending on the system. Shared with the callback:
 // the home screen can close before it.
@@ -168,6 +169,8 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   GmfssMenuProbe probe;
   const GmfssAvailability gmfss = probe.read(places);
   const std::optional<DisplayFacts> display = window_display(h.screen.window());
+  const std::optional<core::EngineId> engine =
+      engine_to_open(gpu_facts(h.screen), engines_here(h.paths), st.engines);
   SettingsChoices choices{
       .models = model ? model->available : std::vector<std::string>{},
       .default_model = model ? model->default_name : std::string(),
@@ -188,7 +191,9 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .rife_folder = places.empty() ? std::string() : core::to_utf8(places.front()),
       .refresh_motion_models =
           motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), true, std::move(probe)),
-      .engine_in_use = st.engines.preferred[usage(core::Usage::Upscale)],
+      .engine_in_use = engine,
+      // Without the module, the box only has Vulkan: no card to blame.
+      .engine_note = on_cuda ? fallback_note(st.engines, engine, gpu_facts(h.screen)) : std::string(),
       .source_file = {},
       .kernel_check_allowed = h.options.kernel_check};
   // Video > General without an open video: the card, its tier, the sound outputs, as during playback.
@@ -207,6 +212,26 @@ RelaunchTracks session_kept(const HomeScreen& h, const HomeState& st) {
   RelaunchTracks session = st.session;
   session.muted = h.ui.controls().muted();
   return session;
+}
+
+// For the report, which can be asked for here before any video.
+void note_home_facts(const HomeScreen& h, const HomeState& st, const PlaySettings& running) {
+  note_preset_facts(running);
+  if (const auto engine = engine_to_open(gpu_facts(h.screen), engines_here(h.paths), st.engines))
+    note_chosen_engine(engine_label(*engine));
+}
+
+void show_home_settings(const HomeScreen& h, const HomeState& st, const PlaySettings& running) {
+  h.ui.set_settings(running, home_choices(h, st, running), true);
+  note_home_facts(h, st, running);
+}
+
+constexpr std::string_view kHomeStage = "home screen";  // i18n-ok: log
+
+void enter_home(const HomeScreen& h) {
+  log_channel("app")->info("home: Open a video, or a file dropped on the window");
+  note_crash_stage(kHomeStage);
+  SDL_SetWindowTitle(h.screen.window(), "Kirari Player");
 }
 
 // Something moves without an event and is being watched: the home screen keeps its full pace (home_idle.h).
@@ -235,9 +260,10 @@ bool home_wizard(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
 // "Calibrate now" in the settings: the measure on this window, then play.toml written with what it kept,
 // even when the window closed (false then).
 bool home_calibration(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
+  note_crash_stage("calibrating from the home screen");
   writer.flush();  // the screen that opens writes play.toml: the home screen's last write first
   CalibrationOutcome calibrated =
-      calibrate_on_screen(h.screen, h.ui, h.paths, h.settings_path.parent_path(), st.saved);
+      calibrate_on_screen(h.screen, h.ui, h.paths, h.settings_path.parent_path(), st.saved, h.options.sdr);
   if (calibrated.settings != st.saved) {
     st.saved = std::move(calibrated.settings);
     if (auto written = save_settings(h.settings_path, st.saved); !written)
@@ -303,7 +329,8 @@ bool DeferredDrops::keep(const SDL_Event& event) {
 
 void DeferredDrops::release() {
   if (files_.empty()) return;
-  push_forwarded_files(files_);
+  // Alone: given back together, two videos opened minutes apart would pass for one gesture.
+  push_forwarded_files({files_.back()}, {}, kWaitedDrop);
   files_.clear();
 }
 
@@ -329,6 +356,11 @@ std::optional<Dropped> dropped(const SDL_Event& event) {
   // disk: a network share or a sleeping disk would block the event loop. Whether a "video" is there, and is
   // not a folder named "x.mkv", is asked off this thread (drop_check.h, probe_video).
   const DropKind kind = drop_kind(path);
+  if (kind == DropKind::Video) {
+    std::optional<std::filesystem::path> opened = opens_now(path, event.common.timestamp);
+    if (!opened) return std::nullopt;
+    path = std::move(*opened);
+  }
   return Dropped{.path = std::move(path), .kind = kind};
 }
 
@@ -345,18 +377,24 @@ void step_back(const HomeScreen& h) {
   }
 }
 
+// The menu and the window, in the output the display takes now.
+void follow_output(const HomeScreen& h, HomeDisplay& display, HdrMode mode) {
+  const HomeDisplay::Output output = display.follow(mode, host_now_us());
+  h.ui.set_display_output(output.hdr, output.auto_peak);
+  h.screen.set_sdr_output(!output.hdr);  // nothing when it does not change
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const HomeScreen& h, HomeState& st,
                                                                       const std::string& problem) {
-  log_channel("app")->info("home: Open a video, or a file dropped on the window");
-  SDL_SetWindowTitle(h.screen.window(), "Kirari Player");
+  enter_home(h);
   PlaySettings from_file = st.saved;
   PlaySettings running = home_settings(h, st.saved);
   PlaySettings started = running;
   HomeDisplay display(h.screen.window(), h.options.sdr);
-  const auto refresh = [&] { h.ui.set_settings(running, home_choices(h, st, running), true); };
+  const auto refresh = [&] { show_home_settings(h, st, running); };
   refresh();
   h.ui.controls().restore_volume(running.volume);  // the keys start from it, and changed() writes it back
   h.ui.controls().clear_messages();
@@ -364,12 +402,13 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   const auto pick = std::make_shared<FilePick>();
   HomeView view{.problem = problem};
   const RecentStore recent = recent_store(h, st, view);
-  bool dirty = false;
+  bool dirty = settings_unwritten(h.settings_path);  // a write refused during the video: tried again
   std::int64_t saved_at = host_now_us();
   // play.toml is written outside the interface thread (slow disk); exit waits for the last write.
   LatestWriter writer;
   const auto save = [&] {
     st.saved = settings_to_save(running, from_file, started, h.options);
+    note_home_facts(h, st, running);
     writer.post("play.toml", save_job(h.settings_path, st.saved));
     dirty = false;
     saved_at = host_now_us();
@@ -380,16 +419,23 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     h.ui.set_running(running);
     dirty = true;
   };
+  // The next video plays with it: said here too.
+  const auto volume_key = [&](const Input& key) {
+    change_volume(h.ui.controls(), key, host_now_us());
+    changed(running);
+  };
   const core::KeyMap& keys = configured_keys();
   const std::int64_t opened = host_now_us();
   std::vector<Input> actions;
   std::optional<std::filesystem::path> chosen;
+  ShowErrors errors("home");
   bool quit = false;
   // A screen over the home screen that writes play.toml (assistant, calibration): it starts from the
   // up-to-date settings, and the home screen starts again from what it wrote.
   const auto over = [&](bool (*screen)(const HomeScreen&, HomeState&, LatestWriter&)) {
     save();
     quit = !screen(h, st, writer);
+    note_crash_stage(kHomeStage);
     from_file = st.saved;
     started = running = home_settings(h, st.saved);
     refresh();
@@ -404,7 +450,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
       last_event = host_now_us();
       display.handle(event);
       if (auto drop = dropped(event)) {
-        if (!chosen) chosen = dropped_on_home(view, std::move(*drop));
+        if (auto video = dropped_on_home(view, std::move(*drop))) chosen = std::move(video);
         continue;
       }
       if (h.ui.handle(event, host_now_us(), actions)) continue;
@@ -420,14 +466,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                             [&](const ToggleFullscreen&) { h.screen.set_fullscreen(!h.screen.fullscreen()); },
                             [&](const LeaveFullscreen&) { step_back(h); },
                             [&](const ToggleSettings&) { h.ui.toggle_settings(); },
-                            [&](const ToggleMute&) {
-                              static_cast<void>(h.ui.controls().toggle_mute());
-                              changed(running);
-                            },
-                            [&](const VolumeStep& step) {
-                              static_cast<void>(h.ui.controls().step_volume(step.delta));
-                              changed(running);
-                            },
+                            [&](const ToggleMute& mute) { volume_key(mute); },
+                            [&](const VolumeStep& step) { volume_key(step); },
                             [&](const ApplySettings& apply) { changed(apply.settings); },
                             [&](const RestartPlayer& restart) {
                               changed(restart.settings);  // written when leaving the home screen, then the
@@ -453,13 +493,12 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     if (settings_save_due(writer, h.ui, dirty, saved_at, host_now_us())) save();
     st.snapshot.maybe(h.screen, opened);
     view.dialog_open = pick->open();
-    const HomeDisplay::Output output = display.follow(running.hdr_mode, host_now_us());
-    h.ui.set_display_output(output.hdr, output.auto_peak);
+    follow_output(h, display, running.hdr_mode);
     const ImDrawData* draw = h.ui.home(host_now_us(), view, actions);
     if (std::exchange(view.open_file, false)) FilePick::show(pick, h.screen.window());
     if (std::exchange(view.show_settings, false)) h.ui.open_settings();
-    if (auto shown = h.screen.show(ShowRequest{.ui = draw}); !shown)
-      return std::unexpected(std::move(shown.error()));
+    auto shown = h.screen.show(ShowRequest{.ui = draw});
+    if (errors.ends(shown)) return std::unexpected(std::move(shown.error()));
     (void)SDL_WaitEventTimeout(nullptr, home_wait_ms(host_now_us(), last_event, home_busy(h, view)));
   }
   if (dirty) save();

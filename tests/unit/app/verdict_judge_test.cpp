@@ -400,7 +400,6 @@ class HostBackend final : public gpu::Backend, public gpu::KernelOps {
   std::unique_ptr<Span> span() { return std::make_unique<Span>(*this); }
 
   gpu::BackendCaps capabilities() const override { return {.name = "cuda", .ring_targets = true}; }
-  gpu::DeviceMatch match(const DeviceUuid&) const override { return {}; }
   std::expected<gpu::Artifact, Refusal> build(const gpu::ModelSpec&, const gpu::ShapeSet&,
                                               gpu::Progress&) override {
     return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "host"});

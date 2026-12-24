@@ -44,7 +44,7 @@ class SmoothHold {
   const WorkFrame& right() const { return leading_ ? b_frame() : frames_.now(); }
   const SourceAt& right_at() const { return leading_ ? b_ : frames_.head; }
   bool right_debanded() const {
-    if (!leading_) return frames_.debanded;
+    if (!leading_) return frames_.head.debanded;
     return far_ ? far_debanded_ : ahead_.debanded();
   }
   void log() const;

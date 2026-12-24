@@ -92,6 +92,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> RifeLoad::en
                         gpu::Shape{.dims = {1, c.rife_planes, g.padded_height, g.padded_width}},
                         EngineLabel{.name = "RIFE",
                                     .model = core::to_utf8(model.stem()),
+                                    .role = gpu::EngineRole::Interpolation,
                                     .width = g.padded_width,
                                     .height = g.padded_height},
                         played_lane(gpu::Lane::Interpolate, c.one_lane));

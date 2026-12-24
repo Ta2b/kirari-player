@@ -20,7 +20,7 @@ struct ChapterPart {
 
 struct ChapterLayout {
   bool ordered = false;  // an edition with EditionFlagOrdered = 1
-  bool linked = false;   // a chapter that points to another segment
+  bool linked = false;   // a chapter of the played edition points to another segment
   // The played edition (the one with EditionFlagDefault, otherwise the first), if it is ordered: its enabled
   // chapters from this file, in the edition's order. Those from another segment are not included.
   std::vector<ChapterPart> parts;

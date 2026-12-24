@@ -6,15 +6,9 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <cmath>
 #include <format>
-#include <fstream>
 #include <optional>
-#include <span>
-#include <sstream>
-#include <system_error>
 #include <tuple>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -322,8 +316,16 @@ std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
     if (auto peak = check("hdr.peak", s.true_hdr_peak, limits::kTrueHdrPeak); !peak)
       return std::unexpected(peak.error());
   }
+  for (const auto& [field, value] : {std::pair{"colors.contrast", s.grade_values.anime_contrast},
+                                     std::pair{"colors.saturation", s.grade_values.anime_saturation}}) {
+    if (auto in = check(field, value, render::grade_limits::kAnimePercent); !in)
+      return std::unexpected(in.error());
+  }
+  // Contrast and saturation checked, play.toml only holds the deep blacks among what render checks (its
+  // margin for a slider's float included). Its refusal names no key: save_settings would take it for a file
+  // that cannot be written.
   if (auto grade = render::check_grade_settings(s.grade_values); !grade)
-    return std::unexpected(grade.error());
+    return refuse_key(grade.error().code, "colors.deep_blacks", std::format(": {}", grade.error().detail));
   if (auto steps = check("video.true_black_threshold", s.oled_black_steps, render::grade_limits::kBlackSteps);
       !steps)
     return std::unexpected(steps.error());
@@ -332,11 +334,6 @@ std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
                                             {"colors.lut_highlights", s.look_highlight, kLookSlider},
                                             {"hdr.white_level", s.white_level, kWhiteLevel}}) {
     if (auto in = check(field, value, range); !in) return std::unexpected(in.error());
-  }
-  for (const auto& [field, value] : {std::pair{"colors.contrast", s.grade_values.anime_contrast},
-                                     std::pair{"colors.saturation", s.grade_values.anime_saturation}}) {
-    if (auto in = check(field, value, render::grade_limits::kAnimePercent); !in)
-      return std::unexpected(in.error());
   }
   return {};
 }
@@ -450,8 +447,9 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.auto_cap = wanted.auto_cap;
   s.auto_off = wanted.auto_off;
   if (!wanted.upscale) s.span_precision = wanted.span_precision;  // without SPAN, nothing to reload
-  if (!running.upscale && !wanted.upscale) {                      // likewise for the model and the lines
+  if (!running.upscale && !wanted.upscale) {  // likewise for the model, the lines and the working height
     s.model = wanted.model;
+    s.work_height = wanted.work_height;
     s.restore_lines = wanted.restore_lines;
     s.natural_lines = wanted.natural_lines;
   }
@@ -498,6 +496,12 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.update_mode = wanted.update_mode;
   s.update_frequency = wanted.update_frequency;
   s.language = wanted.language;
+  // "My language" and the version wait with the choices they made; alone (choices set one by one), they
+  // change no track.
+  if (!languages_changed(running, wanted)) {
+    s.own_language = wanted.own_language;
+    s.language_version = wanted.language_version;
+  }
   s.ui_scale = wanted.ui_scale;
   s.accent = wanted.accent;
   s.reduce_motion = wanted.reduce_motion;
@@ -550,6 +554,24 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   return s;
 }
 
+int playing_delay_ms(const PlaySettings& shown, const std::string& playing_device) {
+  if (shown.audio_device != playing_device)
+    if (const auto aside = shown.audio_device_delays_ms.find(playing_device);
+        aside != shown.audio_device_delays_ms.end())
+      return aside->second;
+  return shown.audio_delay_ms;
+}
+
+void take_playing_delay(PlaySettings& shown, const PlaySettings& running) {
+  if (shown.audio_device != running.audio_device)
+    if (const auto aside = shown.audio_device_delays_ms.find(running.audio_device);
+        aside != shown.audio_device_delays_ms.end()) {
+      aside->second = running.audio_delay_ms;
+      return;
+    }
+  shown.audio_delay_ms = running.audio_delay_ms;
+}
+
 PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
                             const PlaySettings& running) {
   // A three-way merge: what running changed since seen comes from elsewhere (the keys, the assistant, the
@@ -558,6 +580,11 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   PlaySettings s = running;
   for (const SettingKey& key : setting_keys())
     if (!setting_differs(key, seen, running)) copy_setting(key, draft, s);
+  // Another device chosen in the draft keeps its own delay.
+  if (running.audio_delay_ms != seen.audio_delay_ms) {
+    s.audio_delay_ms = draft.audio_delay_ms;
+    take_playing_delay(s, running);
+  }
   // The panel's settings outside play.toml.
   if (running.subtitle_delay_ms == seen.subtitle_delay_ms) s.subtitle_delay_ms = draft.subtitle_delay_ms;
   if (running.stats.pairs == seen.stats.pairs) s.stats.pairs = draft.stats.pairs;
@@ -719,24 +746,21 @@ Change settle(const PlaySettings& running, const PlaySettings& wanted, std::vect
 }  // namespace
 
 bool languages_changed(const PlaySettings& running, const PlaySettings& wanted) {
-  return running.language_presets != wanted.language_presets || running.own_language != wanted.own_language ||
-         running.language_version != wanted.language_version;
+  return running.language_presets != wanted.language_presets;
 }
 
 Change change_between(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,
                       const OpenedChain* opened) {
   std::vector<std::string> reopen;
   const PlaySettings base = loaded_base(running, rife_loaded, opened);
-  // Upscaling off on both sides: the model and the lines reload nothing (live_part takes them); the working
-  // height still reduces the image, without SPAN to reload.
+  // Upscaling off on both sides: the model, the lines and the working height reload nothing (live_part takes
+  // them), the chain works on the source as it is (chain_work_size).
   const bool upscaling = running.upscale || wanted.upscale;
   if (running.upscale != wanted.upscale ||
       (upscaling &&
        (running.model != wanted.model || running.restore_lines != wanted.restore_lines ||
         running.natural_lines != wanted.natural_lines || running.work_height != wanted.work_height)))
     reopen.emplace_back(upscale_reason(wanted));
-  else if (running.work_height != wanted.work_height)
-    reopen.emplace_back(i18n::tr("the working resolution changes"));
   add_track_reasons(reopen, running, wanted);
   for (std::string& reason : engine_reasons(running, wanted, rife_loaded, opened))
     reopen.push_back(std::move(reason));

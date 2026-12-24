@@ -11,8 +11,8 @@ ceiling of tools/release/hardware-skip-ceiling.txt, the parity margins attached)
   Windows  : ctest --preset windows-rtx --output-junit hw.xml   (every test: rendering and the fallback Vulkan too)
   then     : python3 tools/release/hardware_report.py write --platform linux|windows --junit hw.xml \
                --cases <build>/hardware-cases \
-               --parity <build>/tests/unit/backend_cuda/parite.tsv \
-               --parity <build>/tests/unit/backend_span_fp16_kernels/parite.tsv \
+               --parity <build>/tests/unit/backend_cuda/parity.tsv \
+               --parity <build>/tests/unit/backend_span_fp16_kernels/parity.tsv \
                --out hardware-report-<platform>.json
              gh release upload v<VERSION> hardware-report-linux.json hardware-report-windows.json
   check    : python3 tools/release/hardware_report.py check --sha <commit> --platform linux hardware-report-linux.json
@@ -85,7 +85,7 @@ def read_cases(folder):
 
 
 def read_parity(paths):
-    """The margin lines of the parite.tsv reports (node_parity.h, cross_parity.cpp) of this run."""
+    """The margin lines of the parity.tsv reports (node_parity.h, cross_parity.cpp) of this run."""
     rows = []
     for path in paths:
         try:
@@ -175,7 +175,7 @@ def check(args):
                 problems.append(f"{name}: {group.get('passed', 0)} cases passed, {group.get('failed', 0)} failed,"
                                 f" skipped: " + (", ".join(group.get("skipped", [])) or "none"))
     if not report.get("parity"):
-        problems.append("no parity margin attached (write --parity <build>/tests/unit/.../parite.tsv)")
+        problems.append("no parity margin attached (write --parity <build>/tests/unit/.../parity.tsv)")
     limit = ceiling(args.platform)
     if report.get("skipped", 10**9) > limit:
         problems.append(f"{report.get('skipped')} tests skipped, more than the ceiling {limit}: "
@@ -195,7 +195,7 @@ def main():
     w.add_argument("--junit", required=True)
     w.add_argument("--out", required=True)
     w.add_argument("--cases", required=True, help="the build's hardware-cases folder (Catch reports per test)")
-    w.add_argument("--parity", action="append", default=[], help="a parite.tsv report of this run (repeatable)")
+    w.add_argument("--parity", action="append", default=[], help="a parity.tsv report of this run (repeatable)")
     w.set_defaults(run=write)
     c = sub.add_parser("check")
     c.add_argument("--sha", required=True)

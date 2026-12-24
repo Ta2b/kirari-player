@@ -2,7 +2,6 @@
 // rendered at the output size into an R8 atlas. The screen draws it through the same path as the subtitles.
 #pragma once
 
-#include <cstdint>
 #include <expected>
 #include <memory>
 #include <optional>
@@ -27,8 +26,8 @@ class OsdText {
   OsdText& operator=(const OsdText&) = delete;
   ~OsdText();
 
-  // The image of the lines at the output size; only recomputed if the text or the size change. Empty: nothing
-  // to draw.
+  // The image of the lines at the output size; only recomputed if the text or the size change, at the pace of
+  // the session (Session::refresh_osd). Empty: nothing to draw.
   std::expected<const subs::SubtitleFrame*, Refusal> render(std::span<const std::string> lines,
                                                             OutputSize size);
 
@@ -42,14 +41,7 @@ class OsdText {
   std::vector<std::string> lines_;
   OutputSize size_;
   subs::SubtitleFrame frame_;
-  std::int64_t rendered_at_us_ = 0;  // when the displayed lines were rendered (monotonic clock)
 };
-
-// A text that changes at each frame (statistics) is only rendered again every 250 ms: the digits cannot be
-// read faster, and each render costs libass and an atlas upload. A first text, a text that disappears or
-// another size are rendered at once.
-inline constexpr std::int64_t kOsdRefreshUs = 250'000;
-bool osd_refresh_due(bool had_text, bool has_text, bool size_changed, std::int64_t since_render_us);
 
 // The OSD's ASS script: a dialogue line of unlimited duration, at the top left, ASS special characters
 // neutralised.

@@ -68,7 +68,15 @@ struct KeptChoices {
 std::pair<int, int> toggled_interpolation(int factor, int den,
                                           const std::optional<std::pair<int, int>>& kept);
 
+// What the gpu thread reads of these settings from its first frame, in playback as in the export: the
+// reduction, the Debanding box (before SPAN where the engine does it, otherwise at render) and the
+// interpolation choices.
+void set_live_picture(LiveSettings& live, const PlaySettings& settings);
+
 // --- The open chain ---
+
+// The connector of a screen whose EDID was read.
+std::optional<std::string> connector_of(const std::optional<DisplayFacts>& display);
 
 // What lives for one opening of the chain, and what the actions change in it.
 struct Chain {
@@ -94,6 +102,7 @@ struct Chain {
   bool restart = false;  // a setting applied at launch: the player restarts (RestartPlayer)
   std::vector<std::filesystem::path>* dropped_subtitles = nullptr;  // Player::dropped_subtitles
   StageMemory* stages = nullptr;   // the session's refused stages, forgotten by "Retry"
+  std::string library;             // the engines' module (library_name), which the refusals name
   MotionMemory* motion = nullptr;  // the video's cut interpolation (motion_cut.h), forgotten by it too
   // CUDA set aside by the kernel verdict or a kept crash (Player::cuda_set_aside): forgets what was kept, and
   // "Retry" reopens CUDA. Null otherwise.
@@ -105,15 +114,19 @@ struct Chain {
   bool next_paused = false;                        // PlayFile: the next file opens paused
   EpisodeSearch* episodes = nullptr;  // Player::episodes, which a step to a neighbouring episode asks
   bool rederive = false;              // another screen or source size, the preset rebuilds the chain
+  std::filesystem::path luts_dir;     // paths::luts, for an output that turns to HDR (apply_looks)
   std::filesystem::path file;         // the current video
+  const media::TrackInfo& video;      // and its track, as the probe left it (Player::video)
   const std::optional<DisplayFacts>& display;
   // OLED true black: the current thresholds, and the requested readjustment (at most 5 times per second).
   std::optional<render::BlackThresholds> black;
   bool black_dirty = true;
-  std::string display_seen;  // the screen connector the chain follows (follow_display)
+  // The connector of the screen the chain follows (follow_display), the opening's first; nothing: its EDID
+  // did not read.
+  std::optional<std::string> display_seen = connector_of(display);
   std::int64_t black_at_us = 0;
-  // The OSD's "chain" header for these settings, recomputed when the factor, the reduction or the HDR engine
-  // change on the fly; empty: the header stays the opening's.
+  // The OSD's "chain" header for these settings, recomputed at each live change; empty: the header stays the
+  // opening's.
   std::function<std::string(const PlaySettings&)> header_text;
   bool source_hdr = false;  // the video is PQ or HLG: the grade does not retouch it like SDR
   gpu::KernelOps* kernels = nullptr;
@@ -152,8 +165,9 @@ void grade_tick(Chain& to, std::int64_t now_us);
 
 // Reads the look's LUTs (one log line for each that is missing or does not read; the stack is then empty).
 LoadedLooks load_looks(const PlaySettings& s, const std::filesystem::path& luts_dir);
-// The same, into the screen's grade, once when the player opens: the sliders only change intensities, never
-// the files (look_catalog.h).
+// The same, into the screen's grade, for an HDR output (an SDR one cuts the stack, render::sdr_tonemap). Read
+// once, the screen keeps them from one video to the next: the sliders only change intensities, never the
+// files (look_catalog.h). An incomplete stack is read again at the next opening.
 void apply_looks(PlaceboScreen& screen, const PlaySettings& s, const std::filesystem::path& luts_dir);
 
 // The chain's grade for each output: in PQ, native route if native HDR is chosen, none otherwise; in SDR, on
@@ -171,12 +185,14 @@ double fps_of(const media::Rational& rate);
 
 // OLED care, grade with the true black thresholds, and readjustment of these thresholds on the measured ramp.
 void apply_oled_care(Chain& to, const PlaySettings& s);
-// from_measured_frame: the grade, applied from the frame following the last one received from the GPU.
-void set_grade(Chain& to, const PlaySettings& s, bool from_measured_frame = false);
+// from_measured_frame: the grade, applied from the frame following the last one received from the GPU, or
+// from the start of its shot (PlaceboScreen::set_grade_after).
+void set_grade(Chain& to, const PlaySettings& s, bool from_measured_frame = false,
+               std::int64_t shot_start_us = kNoPts);
 void refresh_black(Chain& to);
-// The screen has changed, or its peak: the automatic peak, OLED care and true black follow the current screen
-// (Chain::display) and the peak read again, without reopening the chain.
-void follow_display(Chain& to, std::optional<double> peak_nits);
+// The screen has changed, its EDID has read at last, or its peak has changed: the automatic peak, OLED care
+// and true black follow the current screen (Chain::display) and this peak, without reopening the chain.
+void follow_display(Chain& to, int peak_nits);
 // A file dropped during playback: a video (once DropCheck has said it replaces it), subtitles are added as an
 // external track and chosen, the rest is refused with a message.
 void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us);

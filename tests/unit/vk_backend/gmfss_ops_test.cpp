@@ -24,6 +24,7 @@
 using namespace kirari;
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
+using kirari::test::worse;
 namespace k = kirari::kernels;
 
 namespace {

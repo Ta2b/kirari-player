@@ -274,14 +274,15 @@ std::optional<Action> other_owner(const KeyMap& map, Action action, const Chord&
 
 }  // namespace
 
-KeysRead read_keys(std::string_view profile_toml) {
-  KeysRead out{.map = KeyMap::defaults(), .ignored = {}};
-  auto root = fields::parse(profile_toml, RefusalCode::ProfileUnreadable, "profile");
-  if (!root) {
-    out.ignored.push_back(root.error().detail);
+KeysRead read_keys(std::string_view user_toml) {
+  KeysRead out{.map = KeyMap::defaults(), .ignored = {}, .invalid = std::nullopt};
+  const toml::parse_result parsed = toml::parse(user_toml);
+  if (!parsed) {
+    out.invalid = {.line = parsed.error().source().begin.line,
+                   .reason = std::string(parsed.error().description())};
     return out;
   }
-  const toml::node* keys_node = root->get("keys");
+  const toml::node* keys_node = parsed.table().get("keys");
   if (keys_node == nullptr) return out;
   const toml::table* keys = keys_node->as_table();
   if (keys == nullptr) {

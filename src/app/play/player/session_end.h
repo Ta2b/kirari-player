@@ -1,14 +1,18 @@
-// Windows ends the session (shut down, restart, sign out) with the player open: it kills the process as soon
-// as its windows have answered. Everything a closing does would be lost: the position, the last settings, the
-// system's HDR turned on for playback, and the mark that tells a crash from an exit (end_session).
+// The system ends the player on its own: the session closes (shut down, restart, sign out), or the terminal
+// it was launched from does. Everything a closing does would be lost: the position, the last settings, the
+// system's HDR turned on for playback, and the mark that tells a crash from an exit (end_session). The player
+// is asked to quit like a closed window instead.
 //
-// SDL does not say it: WM_QUERYENDSESSION and WM_ENDSESSION are sent to the window's procedure, which leaves
+// Windows ends the session: it kills the process as soon as its windows have answered, and SDL does not say
+// it. WM_QUERYENDSESSION and WM_ENDSESSION are sent to the window's procedure, which leaves
 // them to Windows, and SDL_SetWindowsMessageHook only sees the messages of the queue. A hidden window on a
-// thread of its own receives them: it never objects to the shutdown, asks the player to quit like a closed
-// window, and answers once the player is gone or after kEndLimit. The answer cannot wait on the window's
-// thread, which is the one that closes.
+// thread of its own receives them: it never objects to the shutdown, asks the player to quit, and answers
+// once the player is gone or after kEndLimit. The answer cannot wait on the window's thread, which is the one
+// that closes. The terminal (console.h) says it to a console handler, on a thread of the system's, and the
+// process ends when the handler returns.
 //
-// Elsewhere, nothing: the session ends by SIGTERM, which SDL turns into SDL_EVENT_QUIT.
+// Elsewhere, the session ends by SIGTERM, which SDL turns into SDL_EVENT_QUIT, and the terminal by SIGHUP,
+// which SDL leaves to the system: it is given to SDL as a SIGTERM.
 #pragma once
 
 #include <chrono>

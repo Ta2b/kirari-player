@@ -124,13 +124,36 @@ TierEstimate estimate_tier(const TierTable& table, const GpuFacts& gpu) {
   return {.tier = Tier::Fast, .integrated = integrated};
 }
 
+// Under Vulkan (kernel verdict refused, driver too old for the CUDA module, NVK) the same SPAN b8f64 at 1080p
+// is 1.86 times slower on the RTX 4070 Ti (docs/engines.md): about the gap between two tiers (0.4, 0.7, 1.2
+// times the reference). Fast is the floor: below it, Economy turns off both upscaling and interpolation,
+// which a GTX 1080 Ti keeps under Vulkan without matrix units. Deduced from the times of the RTX 4070 Ti, not
+// measured: `kirari calibrate` under Vulkan on an RTX 3060 or 4060 tells whether Fast holds there.
+bool lowered_under_vulkan(const TierEstimate& estimate) {
+  return estimate.cuda_ranked && estimate.tier > Tier::Fast;
+}
+
 Tier estimate_for_engine(const TierTable& table, const GpuFacts& gpu, bool on_cuda) {
   const TierEstimate estimated = estimate_tier(table, gpu);
-  // Under Vulkan (kernel verdict refused, driver too old for the CUDA module, NVK) the same SPAN b8f64 at
-  // 1080p is 1.86 times slower on the RTX 4070 Ti (docs/engines.md): about the gap between two tiers (0.4,
-  // 0.7, 1.2 times the reference).
-  if (!estimated.cuda_ranked || on_cuda || estimated.tier == Tier::Economy) return estimated.tier;
+  if (on_cuda || !lowered_under_vulkan(estimated)) return estimated.tier;
   return static_cast<Tier>(static_cast<int>(estimated.tier) - 1);
+}
+
+std::string preferred_card(std::span<const GpuFacts> cards) {
+  if (cards.size() < 2) return {};
+  const auto strongest = [&](auto accepted) {
+    const GpuFacts* best = nullptr;
+    for (const GpuFacts& card : cards)
+      if (!card.integrated && accepted(card) &&
+          (best == nullptr || estimate_tier(card).tier > estimate_tier(*best).tier))
+        best = &card;
+    return best;
+  };
+  const GpuFacts* rtx = strongest(
+      [](const GpuFacts& card) { return card.vendor == GpuVendor::Nvidia && card.name.contains("RTX"); });
+  if (rtx == nullptr) return {};
+  const GpuFacts* named = strongest([](const GpuFacts& card) { return estimate_tier(card).matched; });
+  return named != nullptr && estimate_tier(*named).tier > estimate_tier(*rtx).tier ? named->name : rtx->name;
 }
 
 }  // namespace kirari::app::play

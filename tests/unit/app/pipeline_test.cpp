@@ -21,6 +21,7 @@
 #include "app/play/player/player_probe.h"
 #include "app/play/player/source_return.h"
 #include "app/play/player/wiring.h"
+#include "app/play/session/audio_read.h"
 #include "app/play/session/session.h"
 #include "app/play/ui/visible_error.h"
 #include "clip_writer.h"
@@ -225,6 +226,103 @@ TEST_CASE("The picture goes on when the audio track has nothing to play", "[app]
   CHECK(clock->host_leads() == ends);
 }
 
+// Two transport streams end to end, 2 s each at 25 fps: the second one starts at second_ms.
+std::filesystem::path spliced_clip(const std::string& name, int second_ms) {
+  const media::test::ClipSpec first{.name = name + "-1.ts",
+                                    .container = "mpegts",
+                                    .codec = media::test::VideoCodec::Mpeg4,
+                                    .frames = 50,
+                                    .audio = {{.language = "jpn", .is_default = true, .encoder = "aac"}}};
+  media::test::ClipSpec second = first;
+  second.name = name + "-2.ts";
+  second.video_delay = second_ms / 40;
+  second.audio_start_ms = second_ms;
+  const auto joined = media::test::join_clips(name + ".ts", first, second);
+  REQUIRE(joined);
+  return *joined;
+}
+
+bool host_leads(const Playing& playing) {
+  const auto* clock = dynamic_cast<const LeadClock*>(&playing.pipeline->clock());
+  REQUIRE(clock != nullptr);
+  return clock->host_leads();
+}
+
+// A recording joined to another one, a download with a hole: the clock follows the file whoever leads,
+// instead of living through the gap.
+TEST_CASE("A jump of the file's timestamps does not freeze the picture", "[app][pipeline]") {
+  Playing playing(spliced_clip("app-pipeline-jump", 32'000));
+  bool screen_leads = false;
+  bool seeks = false;
+  SECTION("the sound leads") {}
+  SECTION("the screen leads") {
+    screen_leads = true;
+  }
+  SECTION("the screen leads, after a seek into the gap") {
+    screen_leads = true;
+    seeks = true;
+  }
+  if (screen_leads) REQUIRE(playing.pipeline->stages().set_speed(1.001));
+  const auto shows_past = [&](std::int64_t pts_us) {
+    const auto& shown = playing.screen.record.shown;
+    return !shown.empty() && shown.back().frame && shown.back().frame->pts_us > pts_us;
+  };
+  if (seeks) {
+    REQUIRE(playing.run([&] { return shows_past(200'000); }, 10s));
+    playing.session->command(cmd::Seek{.target_us = 15'000'000});
+  }
+  CHECK(playing.run([&] { return shows_past(33'000'000); }, 10s));
+  CHECK(host_leads(playing) == screen_leads);
+  CHECK(longest_hold_us(playing.screen) < 500'000 + playing.lag.total().count());
+}
+
+// What is left of an anime without its repeated images, an MP4 with B-frames: a drawing held for seconds is
+// decoded before the short images that precede it on screen, with a duration that covers them all. Such a
+// file is read to its end as one stretch, no image lost and each in its time.
+TEST_CASE("Images held for seconds in a file with B-frames all show in their time", "[app][pipeline]") {
+  media::test::ClipSpec spec{.name = "app-pipeline-held-b.mp4",
+                             .container = "mp4",
+                             .codec = media::test::VideoCodec::Mpeg4,
+                             .frames = 80,
+                             .gop = 80,
+                             .b_frames = 3,
+                             .audio = {{.language = "jpn", .is_default = true, .encoder = "aac"}}};
+  std::int64_t tick = 0;
+  for (int n = 0; n < spec.frames; ++n) {
+    spec.frame_ticks.push_back(tick);
+    tick += n % 20 == 16 ? 50 : 1;  // a P-frame stays 2 s
+  }
+  const auto file = media::test::write_clip(spec);
+  REQUIRE(file);
+  Playing playing(*file);
+  REQUIRE(playing.run([] { return false; }, 30s));
+  CHECK(playing.session->played_out());
+  const auto frames = shown_frames(playing.screen);
+  const std::int64_t dropped = playing.session->stats().dropped;
+  CHECK(static_cast<std::int64_t>(frames.size()) + dropped == spec.frames);
+  CHECK(dropped <= playing.most_dropped());
+  CHECK(std::ranges::is_sorted(frames, {}, &RingFrame::pts_us));
+  CHECK(longest_hold_us(playing.screen) < 2'400'000 + playing.lag.total().count());
+}
+
+// A still picture under music, a fixed title card: the next frame is far, and its sound goes on.
+TEST_CASE("A picture held for more than ten seconds is held when the screen leads", "[app][pipeline]") {
+  media::test::ClipSpec spec{
+      .name = "app-pipeline-held.mkv", .frames = 325, .audio = {{.language = "jpn", .is_default = true}}};
+  for (int n = 0; n < spec.frames; ++n) spec.frame_ticks.push_back(n < 25 ? n : n + 300);
+  const auto file = media::test::write_clip(spec);
+  REQUIRE(file);
+  Playing playing(*file);
+  REQUIRE(playing.pipeline->stages().set_speed(1.001));
+  const auto shown_pts = [&] {
+    const auto& shown = playing.screen.record.shown;
+    return shown.empty() || !shown.back().frame ? kNoPts : shown.back().frame->pts_us;
+  };
+  REQUIRE(playing.run([&] { return shown_pts() == 960'000; }));
+  REQUIRE(host_leads(playing));
+  CHECK_FALSE(playing.run([&] { return shown_pts() != 960'000; }, 3s));
+}
+
 TEST_CASE("The file's chapters come with their kinds, read once", "[app][pipeline]") {
   const auto file = media::test::write_clip(
       media::test::ClipSpec{.name = "app-pipeline-chapters.mkv",
@@ -406,6 +504,67 @@ TEST_CASE("An audio track without a decoder leaves its place to the next one, an
     if (notice) CHECK(notice->key == kAudioReplacedKey);
     session.end();
   }
+  SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+// A broadcast that carries its mobile program before the main one, whose picture is the one played.
+TEST_CASE("The sound that plays is the one of the picture's program", "[app][pipeline]") {
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+  REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
+  const auto path =
+      media::test::write_clip(media::test::ClipSpec{.name = "app-pipeline-two-programs.ts",
+                                                    .container = "mpegts",
+                                                    .codec = media::test::VideoCodec::Mpeg2,
+                                                    .frames = 25,
+                                                    .extra_videos = {{320, 180}},
+                                                    .extra_videos_first = true,
+                                                    .audio = {{.language = "jpn", .encoder = "aac"},
+                                                              {.language = "fre", .encoder = "aac"},
+                                                              {.language = "jpn", .encoder = "aac"},
+                                                              {.language = "eng", .encoder = "aac"}},
+                                                    .programs = {{0, 2, 3}, {1, 4, 5}}});
+  REQUIRE(path);
+  const auto demuxer = media::Demuxer::open(*path);
+  REQUIRE(demuxer);
+  const auto sound = [&](int program, std::string_view language) {
+    for (const media::TrackInfo& track : demuxer->tracks())
+      if (track.kind == media::TrackKind::Audio && track.language == language &&
+          track.programs == std::vector<int>{program})
+        return track.index;
+    return -1;
+  };
+  REQUIRE(sound(1, "jpn") >= 0);
+  PipelineConfig config{.file = *path, .decoder = {.attempts = {media::HwApi::Software}}, .languages = {}};
+  int expected = sound(2, "jpn");
+  SECTION("without a wanted language") {}
+  SECTION("by the languages") {
+    config.languages.presets = {{.audio = "eng", .subtitles = ""}};
+    expected = sound(2, "eng");
+  }
+  SECTION("a wanted language that only the other program has") {
+    config.languages.presets = {{.audio = "fre", .subtitles = ""}};
+  }
+  SECTION("chosen by hand on an earlier video, at the place the other program has here") {
+    config.manual.audio = TrackLike{.language = "jpn", .index = sound(1, "jpn")};
+  }
+  SECTION("chosen by hand on an earlier video, in a language only the other program has") {
+    config.manual.audio = TrackLike{.language = "fre"};
+  }
+  SECTION("the other program's, chosen by hand on this video, which reopens") {
+    config.audio_track = sound(1, "fre");
+    expected = sound(1, "fre");
+  }
+  {
+    auto opened = Pipeline::open(
+        config, [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
+    REQUIRE(opened);
+    CHECK((*opened)->tracks().audio_selected.value_or(-1) == expected);
+    CHECK((*opened)->tracks().audio.size() == 4);  // the menu and the shortcut still offer them all
+  }
+  // The sound read apart (subtitle sync, openings) is the same as the one heard.
+  auto apart = open_audio(*path, {});
+  REQUIRE(apart);
+  CHECK(apart->track.index == sound(2, "jpn"));
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 

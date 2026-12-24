@@ -115,8 +115,13 @@ void follow_display(FirstRunView& view, HdrMode mode, bool forced_sdr, std::opti
 core::Settings settings_after(const FirstRunView& view, core::Settings settings);
 
 // Will the chain of these engines play under CUDA? Its module installed, CUDA preferred for upscaling, and a
-// driver that runs it (cuda_driver_problem): otherwise Vulkan plays, like at opening.
+// rendering card that runs it (an RTX, its driver: cuda_driver_problem): otherwise Vulkan plays, like at
+// opening. The preference does not move: CUDA plays again as soon as an RTX renders.
 bool plays_on_cuda(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& engines);
+// The engine the next video opens with, for the menu and the report before any video: the preferred one, or
+// Vulkan in place of a CUDA that will not play (plays_on_cuda). Nothing when the settings prefer none.
+std::optional<core::EngineId> engine_to_open(const GpuFacts& gpu, const EnginesHere& here,
+                                             const core::Settings& engines);
 // The level the assistant shows, calibrates from and freezes in the by-hand settings: the estimate for the
 // engine that will play (estimate_for_engine), the one playback and the menu take.
 Tier wizard_tier(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& engines);

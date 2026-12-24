@@ -8,7 +8,9 @@
 #include <vector>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/session/latin_letters.h"
 #include "core/text.h"
+#include "core/utf8.h"
 
 namespace kirari::app::play {
 
@@ -35,13 +37,20 @@ std::optional<std::size_t> chapter_step(std::span<const ChapterMark> chapters, s
 
 namespace {
 
-// The title in ASCII lowercase, capital É (U+00C9) included: ASCII lowercasing leaves it, and "GÉNÉRIQUE"
-// must be recognised.
-std::string lowered_title(const ChapterMark& chapter) {
-  std::string title = core::ascii_lower(chapter.title);
-  for (std::size_t at = title.find("\xC3\x89"); at != std::string::npos; at = title.find("\xC3\x89", at + 2))
-    title.replace(at, 2, "\xC3\xA9");
-  return title;
+// The title in lower case without its accents, a typographic apostrophe written "'": "GÉNÉRIQUE", "l’ending".
+std::string plain_title(std::string_view title) {
+  std::string out;
+  for (std::size_t i = 0; i < title.size();) {
+    const std::size_t length = std::max<std::size_t>(core::utf8_sequence_length(title, i), 1);
+    const std::string_view written = title.substr(i, length);
+    const char32_t c = core::utf8_code_point(written);
+    if (length == 1)
+      out.push_back(core::ascii_lower(written[0]));
+    else
+      out += c == 0x2019 ? "'" : latin_letter(c).value_or(written);
+    i += length;
+  }
+  return out;
 }
 
 // The title's words: letters only, "OP2" gives "op".
@@ -76,31 +85,71 @@ bool has_mark(std::string_view title, const std::vector<std::string_view>& words
   });
 }
 
+// What stands between two words of the title.
+std::string_view between(std::string_view a, std::string_view b) {
+  return {a.data() + a.size(), static_cast<std::size_t>(b.data() - a.data()) - a.size()};
+}
+
+constexpr std::string_view kThemeWords[] = {"op",     "opening", "ed",        "ending",    "outro",
+                                            "credit", "credits", "generique", "generiques"};
+
+// "ED - After the Rain", "Opening 2: The Day After Ending": the theme is named, then its song.
+bool names_song(const std::vector<std::string_view>& words) {
+  if (words.size() < 2 || !std::ranges::contains(kThemeWords, words[0])) return false;
+  const std::string_view gap = between(words[0], words[1]);
+  return gap.contains(':') || gap.contains(" - ");
+}
+
+// "Post-credits scene", "Mid-credits", "Après le générique": what comes after a theme, or in the middle of
+// it, is a part of the episode. Only an article comes between the two words: "After the Rain (ED)" is a song.
+bool after_theme(const std::vector<std::string_view>& words) {
+  constexpr std::string_view kAfter[] = {"post", "after", "mid", "apres", "pendant", "mi"};
+  constexpr std::string_view kArticles[] = {"the", "end", "closing", "of", "le",  "la",
+                                            "les", "l",   "du",      "de", "des", "fin"};
+  const auto joined = [&](std::size_t k) {
+    const std::string_view gap = k < words.size() ? between(words[k - 1], words[k]) : std::string_view();
+    return gap == " " || gap == "-" || gap == "'" || (gap == " - " && k == 1);  // "Post - Credits"
+  };
+  const bool song = names_song(words);
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    if (!std::ranges::contains(kAfter, words[i]) || (song && i > 1)) continue;
+    std::size_t next = i + 1;
+    while (joined(next) && std::ranges::contains(kArticles, words[next])) ++next;
+    if (joined(next) && std::ranges::contains(kThemeWords, words[next])) return true;
+  }
+  return false;
+}
+
 // The kind read in one title; `intro` says whether "Intro" counts as an opening.
 ChapterKind kind_of_title(const ChapterMark& chapter, bool intro) {
-  const std::string title = lowered_title(chapter);
+  const std::string title = plain_title(chapter.title);
   const std::vector<std::string_view> words = title_words(title);
-  constexpr std::string_view kPreview[] = {"preview", "next", "apercu", "aper", "suivant"};
+  constexpr std::string_view kPreview[] = {"preview", "next", "apercu", "suivant"};
   if (has_word(words, kPreview) || title.contains("予告")) return ChapterKind::Preview;
-  // "Avant-générique", "Pre-credits", "Preview": what comes before a theme is not one. "Pré" is written "pr"
-  // once the é is left out of the split into ASCII letters.
-  constexpr std::string_view kBefore[] = {"avant", "pre", "pr", "preview", "recap"};
+  // "Avant-générique", "Pre-credits", "Preview": what comes before a theme is not one.
+  constexpr std::string_view kBefore[] = {"avant", "pre", "preview", "recap"};
   // Japanese titles: アバン (pre-credits) and 予告 (preview) are not themes; オープニング, エンディング and
   // スタッフ (credits roll) are.
   constexpr std::string_view kBeforeJa[] = {"アバン", "予告"};
   const auto contains = [&](std::string_view part) { return title.contains(part); };
-  if (has_word(words, kBefore) || std::ranges::any_of(kBeforeJa, contains)) return ChapterKind::Other;
+  if (has_word(words, kBefore) || std::ranges::any_of(kBeforeJa, contains) || after_theme(words))
+    return ChapterKind::Other;
   constexpr std::string_view kOpening[] = {"opening"};
   constexpr std::string_view kIntro[] = {"intro"};
+  constexpr std::string_view kCredits[] = {"credits", "credit", "generique", "generiques"};
+  constexpr std::string_view kStart[] = {"debut", "ouverture", "intro", "introduction"};
+  const bool credits = has_word(words, kCredits);
+  const bool start = has_word(words, kStart);
   if (has_word(words, kOpening) || (intro && has_word(words, kIntro)) || has_mark(title, words, "op") ||
-      title.contains("オープニング"))
+      title.contains("オープニング") || (credits && start))
     return ChapterKind::Opening;
-  constexpr std::string_view kEnding[] = {"ending", "outro", "credits", "credit", "generique"};
+  constexpr std::string_view kScene[] = {"scene"};
+  if (has_word(words, kScene)) return ChapterKind::Other;  // "Credits scene"
+  constexpr std::string_view kEnding[] = {"ending", "outro"};
   constexpr std::string_view kEndingJa[] = {"エンディング", "スタッフ"};
-  if (has_word(words, kEnding) || has_mark(title, words, "ed") || std::ranges::any_of(kEndingJa, contains))
+  if (has_word(words, kEnding) || has_mark(title, words, "ed") || std::ranges::any_of(kEndingJa, contains) ||
+      credits)
     return ChapterKind::Ending;
-  if (title.contains("générique"))
-    return title.contains("début") ? ChapterKind::Opening : ChapterKind::Ending;
   return ChapterKind::Other;
 }
 

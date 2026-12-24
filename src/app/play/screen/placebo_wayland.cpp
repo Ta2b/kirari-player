@@ -181,8 +181,13 @@ void WaylandPresentation::read(std::vector<WaylandDone>& out) {
   s.out = &out;
   // Reading without waiting (wayland-client.h, "multi-threaded event reading"): prepare, poll the fd with a
   // zero delay, read or give up, then dispatch what comes back to our queue.
-  while (wl_display_prepare_read_queue(s.display, s.queue) != 0)
-    wl_display_dispatch_queue_pending(s.display, s.queue);
+  while (wl_display_prepare_read_queue(s.display, s.queue) != 0) {
+    // A dead connection dispatches nothing any more: its queue would never empty. SDL says it is lost.
+    if (wl_display_dispatch_queue_pending(s.display, s.queue) < 0) {
+      s.out = nullptr;
+      return;
+    }
+  }
   wl_display_flush(s.display);
   pollfd fd{.fd = wl_display_get_fd(s.display), .events = POLLIN, .revents = 0};
   if (poll(&fd, 1, 0) > 0 && (fd.revents & POLLIN) != 0) {

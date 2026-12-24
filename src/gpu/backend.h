@@ -38,11 +38,9 @@ namespace kirari::gpu {
 // moved in KernelOps or Backend, any field added to or removed from a type that crosses the boundary, and any
 // change to the RefusalCode numbers needs a new version: an older module would call the wrong entry or read
 // another layout. The kBackendLayout fingerprint catches what a forgotten version lets through.
-inline constexpr int kBackendAbi = 84;
+inline constexpr int kBackendAbi = 85;
 
 using DeviceUuid = kirari::DeviceUuid;
-
-enum class DeviceMatch : std::uint8_t { Same, Different, Unknown };
 
 // A backend logs through BackendInit::log, which app links to log_channel("backend") (core/log.h); its
 // channels go there through install_module_log_sinks. The callback never throws.
@@ -108,7 +106,6 @@ struct BackendCaps {
   std::string name;  // "cuda", "vulkan"
   std::string device_name;
   std::string driver_version;
-  bool fp16 = false;
   // The native FP16 SPAN through our kernels (".span8" package with the fp16 flag; f32 sums at the Quality
   // level): sm 7.5 to 12.0 (SpanFp8Net::supported_fp16_device), judged on the card at load time.
   bool span_fp16_cutlass = false;
@@ -119,7 +116,6 @@ struct BackendCaps {
   // GMFSS Fortuna Union: KernelOps::gmfss_frames and soft_splat_fill, and an engine that builds its two
   // graphs (GMFlow and its transformers).
   bool gmfss = false;
-  bool matrix_units = false;  // matrix units in use
   // Lanes that really overlap on the device (gpu/lanes.h); 1: use_lane changes nothing.
   int lanes = 1;
   // Intermediate frames written directly into the slot (KernelOps::warp_blend_ring…).
@@ -173,6 +169,10 @@ struct PrecisionNotice {
   friend bool operator==(const PrecisionNotice&, const PrecisionNotice&) = default;
 };
 
+// What an engine works for, its name in the GPU profile (GpuStageSummary). Its lane does not say it: a chain
+// that keeps a single lane loads them all on the upscaling one.
+enum class EngineRole : std::uint8_t { Upscale, TemporalFix, Interpolation };
+
 // Serialized result of a build (engine, tuned SPIR-V…), cached.
 struct Artifact {
   std::string cache_key;
@@ -180,7 +180,8 @@ struct Artifact {
   // True when the engine comes from the cache, not from this build: its duration is not that of a build
   // (build_history.h).
   bool reused = false;
-  PrecisionNotice reduced;  // empty outside the Vulkan fallback
+  PrecisionNotice reduced;                // empty outside the Vulkan fallback
+  EngineRole role = EngineRole::Upscale;  // set by who loads it
 };
 
 // Engine loaded and ready to receive enqueue(). Owned by a Program. Its code lives in the backend library: it
@@ -205,7 +206,7 @@ class Engine {
   // Moving tiles (kernels/spec/span_tiles.h): the engine's tile grid at its size; tile_w zero for an engine
   // that can only compute the whole frame.
   virtual kernels::SpanTileGrid span_tile_grid() const { return {}; }
-  // The next call (enqueue only, never enqueue_ring) computes only the non-zero tiles of core
+  // The next call (enqueue, or enqueue_ring with an output) computes only the non-zero tiles of core
   // (span_tile_grid().count() bytes) and writes outputs[0] only there. Before that, if previous is not null
   // and is not outputs[0], outputs[0] receives previous shifted by (shift_x, shift_y) input pixels (multiples
   // of the grid steps); previous null: outputs[0] already holds the previous output, without a shift. False:
@@ -227,7 +228,6 @@ class Backend {
  public:
   virtual ~Backend() = default;
   virtual BackendCaps capabilities() const = 0;
-  virtual DeviceMatch match(const DeviceUuid& render_device) const = 0;  // render UUID
   virtual std::expected<Artifact, Refusal> build(const ModelSpec& model, const ShapeSet& shapes,
                                                  Progress& progress) = 0;
   virtual std::expected<std::unique_ptr<Engine>, Refusal> load(const Artifact& artifact) = 0;
@@ -254,7 +254,8 @@ class Backend {
   virtual void drain() {}
   // enqueue, then the frame of outputs[0] into the slot of target, with the write_ring protocol (wait on
   // wait_value, signal signal_value). A backend that can write the slot from the engine itself (the native
-  // SPAN of the CUDA backend) does so without a separate write; outputs[0] is written too.
+  // SPAN of the CUDA backend) does so without a separate write. outputs[0] is written too; empty, only the
+  // slot is, by the engines that can: the others refuse (FormatUnsupported, InputMismatch).
   virtual std::expected<void, Refusal> enqueue_ring(Engine& engine, std::span<const Tensor> inputs,
                                                     std::span<Tensor> outputs, const RingTarget& target) {
     if (outputs.empty() || target.slot == nullptr)

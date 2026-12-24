@@ -95,7 +95,7 @@ void feed_pair(LiveSettings& live, std::uint32_t pair, std::int64_t each_us, boo
   for (int image = 0; image < 4; ++image) {
     const std::int64_t submitted = now;
     now += each_us;
-    live.auto_written(image == 3 ? pair : pair - 1, pair, submitted, now);
+    live.auto_written(pair, submitted, now);
   }
 }
 

@@ -43,6 +43,9 @@ struct BenchPlan {
   std::filesystem::path work_dir;    // where to put the runs' throwaway folders
   std::filesystem::path data;  // the user's data: their settings.toml (chosen engines) goes to the runs,
                                // without which each run would reopen the wizard; empty: "already seen" only
+  // The folder of the player's log: the minidumps of a run that crashed go to its crashes/. Empty: they go
+  // with the run's folder.
+  std::filesystem::path diagnostics;
   // The calibration profile written into data at the end of the measure (calibrate_machine); false: the
   // caller writes it, as the assistant does once its result is kept ("Cancel" changes nothing).
   bool write_profile = true;
@@ -66,16 +69,17 @@ struct BenchPlan {
   std::chrono::seconds explore_allowance{4 * 60};
   BenchProgress* shown = nullptr;  // the progress shown to the user (steps, bar)
   // The user's screen, which the silent runs render off screen (--hidden): its size in pixels (0: 1920 ×
-  // 1080) and whether it receives HDR (otherwise --sdr).
+  // 1080), whether it receives HDR (otherwise --sdr) and its peak in nits (0: unknown, the main screen's).
   int display_width = 0;
   int display_height = 0;
   bool display_hdr = true;
+  double display_peak = 0.0;
   double display_hz = 0.0;  // its refresh rate, kept with the calibration; 0: unknown
   // Matrix units on the card (gpu_facts.h: matrix_units): without them, the calibration upscales with ArtCNN
   // C4F16, like Auto (calibration_models).
   bool matrices = true;
-  // The engine the runs are asked to play, from settings.toml ("cuda", "vulkan": MachineCalibration::
-  // requested_engine); empty: unknown, the engine that played stands for it.
+  // The engine the runs open on ("cuda", "vulkan": MachineCalibration::requested_engine); empty: unknown, the
+  // engine that played stands for it.
   std::string requested_engine;
   // The engines the runs play, written as their settings.toml in place of the user's: the assistant's
   // choice before it is saved. Nothing: the user's settings.toml (data).
@@ -104,10 +108,11 @@ std::vector<std::string> variant_child_args(const BenchPlan& plan, const Variant
                                             const std::filesystem::path& out_file);
 
 // What a run that failed (no reading) leaves before its throwaway folder goes: its minidumps (child_data /
-// "crashes") move to data / "crashes" as "trial-<index>-<name>" (data empty: they go with the folder), and
-// the last kKeptTrialLogLines lines of its kirari.log are returned, for the parent's log. Empty: no log.
+// "crashes") move to crashes, the player's own folder of them, as "trial-<index>-<name>" (empty: they go with
+// the run's folder), and the last kKeptTrialLogLines lines of its kirari.log are returned, for the parent's
+// log. Empty: no log.
 inline constexpr std::size_t kKeptTrialLogLines = 60;
-std::string keep_trial_traces(const std::filesystem::path& child_data, const std::filesystem::path& data,
+std::string keep_trial_traces(const std::filesystem::path& child_data, const std::filesystem::path& crashes,
                               int index);
 
 // A run of a variant (index: its throwaway folder), its reading; allowance is added to the duration.

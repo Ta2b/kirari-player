@@ -3,7 +3,7 @@
 //
 //   Linux:    a .desktop file in $XDG_DATA_HOME/applications, ~/.local/share/applications
 //             without the variable (XDG Desktop Entry specification); "Set as default" gives
-//             it to xdg-mime for each video type.
+//             it to xdg-mime for each video type, under the system's canonical name only.
 //   Windows:  the user's registry keys (HKCU) for a ProgID, the video extensions and
 //             Capabilities, which Settings > Default apps offers. Windows lets no program
 //             choose itself: "Set as default" opens that page.
@@ -35,6 +35,9 @@ struct PlayerPlace {
   // The user's configuration folder (config_home: $XDG_CONFIG_HOME first), where xdg-mime writes
   // mimeapps.list. Empty: <home>/.config.
   std::filesystem::path config;
+  // The system's data folders (system_data_dirs), where shared-mime-info names the types, after the user's
+  // own (data). Without a file there, the player's types are taken as they are.
+  std::vector<std::filesystem::path> data_dirs;
   // The player's own folder (SDL_GetPrefPath): update.toml and update-downloads/ live there.
   std::filesystem::path app_data;
   // The user's player, holder of the single instance: only it downloads and installs updates.
@@ -50,10 +53,8 @@ inline constexpr std::string_view kDesktopId = "io.github.ta2b.kirari.desktop";
 // gives (xdg-toplevel-icon); without an entry whose StartupWMClass or name equals the app_id, its dock shows
 // the generic icon and the raw app_id. This one tells it, without "Open with" or a menu entry.
 inline constexpr std::string_view kWindowDesktopId = "io.github.ta2b.kirari.window.desktop";
-inline constexpr std::string_view kProgId = "Kirari.Video";
-inline constexpr std::string_view kRegisteredName = "Kirari";  // HKCU\Software\RegisteredApplications
 
-// The video types offered to the system: MIME types (Linux) and extensions (Windows).
+// The video types offered to the system: MIME types (Linux), under all their names, and extensions (Windows).
 std::span<const std::string_view> video_mime_types();
 std::span<const std::string_view> video_extensions();
 // The same extensions for SDL's "Open a video" dialog ("mkv;webm;…"), valid until exit.
@@ -80,35 +81,10 @@ bool make_window_known(const PlayerPlace& place);
 // The mimeapps.list xdg-mime writes to: <config>/mimeapps.list, otherwise <home>/.config/mimeapps.list;
 // empty without either folder.
 std::filesystem::path mimeapps_file(const PlayerPlace& place);
-// The application mimeapps.list makes the default (the first of [Default Applications]) for the first of
-// these types it names; empty when it names none of them.
-std::string default_application(std::string_view mimeapps, std::span<const std::string_view> types);
-// The text of mimeapps.list with the entry id as the default of each type, the applications already there
-// after it.
-std::string with_default_id(std::string_view mimeapps, std::string_view id,
-                            std::span<const std::string_view> types);
-// The text of mimeapps.list without the entry id in the type lists; an emptied list removes its line, the
-// rest is returned as it is.
-std::string without_desktop_id(std::string_view mimeapps, std::string_view id);
 
 // The user's data according to SDL's preferences folder (<data>/kirari/, SDL_GetPrefPath("", "kirari"));
 // empty for an empty folder.
 std::filesystem::path user_data(std::filesystem::path pref);
-
-// A string value (REG_SZ) of the user's registry, in UTF-8: key under HKEY_CURRENT_USER, name (empty: the
-// key's default value), data.
-struct RegistryValue {
-  std::string key;
-  std::string name;
-  std::string data;
-  friend bool operator==(const RegistryValue&, const RegistryValue&) = default;
-};
-// What registration writes for the executable, Windows path in UTF-8 ("C:\…\kirari.exe").
-std::vector<RegistryValue> registry_values(std::string_view executable);
-// What removal erases: the player's keys whole, then its values in the shared keys (extensions,
-// RegisteredApplications), whose rest does not belong to it.
-std::vector<std::string> registry_trees(std::string_view executable);
-std::vector<RegistryValue> registry_shared_values();
 
 // At launch: an already registered player whose executable has moved (portable folder moved, AppImage
 // renamed) registers again at its new place, without asking anything. Returns true if it did; nothing is
@@ -127,9 +103,14 @@ std::expected<std::string, Refusal> choose_as_default(const PlayerPlace& place);
 std::expected<std::string, Refusal> default_once_registered(const PlayerPlace& place,
                                                             const std::string& registered);
 // Linux: asks xdg_mime to make the registered player the default; mimeapps.list is written here when it
-// refuses (xdg-utils does not read a path with a space, which must be quoted in Exec). Exposed for the tests.
+// refuses (xdg-utils does not read a path with a space, which must be quoted in Exec). The defaults other
+// players keep under another name of the same types go. Exposed for the tests.
 std::expected<void, Refusal> set_default_with(const std::filesystem::path& xdg_mime,
                                               const PlayerPlace& place);
+// Linux, at launch: a player made the default under every name of its types (an earlier version, or a name
+// that was canonical before an upgrade of the system) keeps the canonical ones only, so that another player
+// chosen since opens the videos. True if mimeapps.list changed.
+bool settle_default_names(const PlayerPlace& place);
 // Is the player registered, this copy or another one?
 bool player_registered(const PlayerPlace& place);
 
@@ -141,8 +122,9 @@ bool user_choice_is_kirari(std::string_view prog_id);
 // of any form, without a registry entry; only its file part counts.
 bool executable_is_kirari(std::string_view executable);
 // Is this player already the video player, for MKV and MP4? Linux: mimeapps.list, then xdg-mime; Windows:
-// UserChoice; macOS: unknown (false). Never blocks: the first time, the question goes out on a thread of its
-// own and the answer is false until it arrives.
+// the executable the system associates, UserChoice only without an answer; macOS: unknown (false). Never
+// blocks: the first time, the question goes out on a thread of its own and the answer is false until it
+// arrives.
 bool is_default_player(const PlayerPlace& place);
 
 }  // namespace kirari::app::play

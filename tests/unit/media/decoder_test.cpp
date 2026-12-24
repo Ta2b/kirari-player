@@ -262,6 +262,22 @@ TEST_CASE("settle_color: HLG given beside the images is the colour of the track"
   CHECK(frames[0].color.transfer == Transfer::Hlg);
 }
 
+TEST_CASE("image_hdr_metadata: the HDR10 metadata the container does not give", "[media][decoder]") {
+  auto demuxer = Demuxer::open(test::image_hdr10_hevc());
+  REQUIRE(demuxer);
+  const auto tagged = kirari::media::track_color(demuxer->tracks()[0]);
+  REQUIRE(tagged);
+  CHECK(tagged->transfer == Transfer::Pq);
+  CHECK_FALSE(tagged->hdr);
+  const auto hdr = kirari::media::image_hdr_metadata(*demuxer, 0);
+  REQUIRE(hdr);
+  CHECK(hdr->max_luminance == Catch::Approx(1000.0));
+  CHECK(hdr->max_cll == Catch::Approx(1000.0));
+  CHECK(hdr->max_fall == Catch::Approx(400.0));
+  // Reading starts again from the first image.
+  CHECK(decode_all(*demuxer).size() == 3);
+}
+
 TEST_CASE("VideoDecoder: the stream's left and top cropping is exact", "[media][decoder]") {
   auto demuxer = Demuxer::open(test::cropped_h264());
   REQUIRE(demuxer);

@@ -46,4 +46,11 @@ constexpr bool grain_visible(const Av1Grain& grain) {
          grain.num_uv_points[1] > 0;
 }
 
+// The seed of a frame at instant t = t_num / t_den in its pair: 0 for a source frame (the decoder's own
+// grain), fresh grain for an intermediate frame, the same for the same instant of the same pair. The display
+// and the export read it in RingFrame::grain_salt.
+constexpr std::uint64_t grain_salt(std::int64_t t_num, std::int64_t t_den) {
+  return t_num != 0 ? (static_cast<std::uint64_t>(t_num) << 32U) ^ static_cast<std::uint64_t>(t_den) : 0;
+}
+
 }  // namespace kirari

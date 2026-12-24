@@ -105,6 +105,9 @@ std::expected<AudioDecoder, Refusal> AudioDecoder::open(const AudioCodecInfo& co
   if (decoder->id == AV_CODEC_ID_AC3 || decoder->id == AV_CODEC_ID_EAC3) {
     av_dict_set(&options, "drc_scale", "0", 0);
   }
+  // A damaged FLAC frame is refused by its checksum, which libavcodec does not check by default: decoded all
+  // the same, it is a burst of noise at full scale. The gap is filled like that of any lost packet.
+  if (decoder->id == AV_CODEC_ID_FLAC) result.context_->err_recognition |= AV_EF_CRCCHECK | AV_EF_EXPLODE;
   const int open_error = avcodec_open2(result.context_.get(), decoder, &options);
   av_dict_free(&options);
   if (const int error = open_error; error < 0) {

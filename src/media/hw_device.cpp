@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -226,6 +227,16 @@ VkVideoCodecOperationFlagsKHR vulkan_decode_operation(AVCodecID codec) {
 
 bool is_vulkan_video_codec(AVCodecID codec) {
   return vulkan_decode_operation(codec) != VK_VIDEO_CODEC_OPERATION_NONE_KHR;
+}
+
+const AVCodec* cuvid_decoder(AVCodecID codec) {
+  void* it = nullptr;
+  while (const AVCodec* decoder = av_codec_iterate(&it)) {
+    if (decoder->id == codec && av_codec_is_decoder(decoder) != 0 && decoder->wrapper_name != nullptr &&
+        std::string_view(decoder->wrapper_name) == "cuvid")
+      return decoder;
+  }
+  return nullptr;
 }
 
 std::expected<HwDevice, Refusal> open_hw_device(AVCodecID codec, HwApi api, const DecoderOptions& options) {

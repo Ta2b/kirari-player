@@ -423,7 +423,7 @@ TEST_CASE("Parity: the native FP16 SPAN's 1080p paths follow the FP16 reference"
     REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
     const std::vector<__half> got = read(out);
     // f16 sums: the tolerance of the small-size parity (4e-5, measured 3.6e-6 there); to be measured here
-    // (parite.tsv) and tightened.
+    // (parity.tsv) and tightened.
     test::check_node(std::string("span.native.1080p.c") + std::to_string(real) + "." + path.name, values(got),
                      want, path.sums == SpanNativeSums::F32 ? 1e-6 : 4e-5);
     if (path.winograd == SpanWinograd::VerticalUnrolled) unrolled = got;

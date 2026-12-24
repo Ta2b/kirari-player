@@ -32,7 +32,8 @@ TEST_CASE("Episode name: group, quality and checksum discarded", "[app][aniskip]
   CHECK(episode_name("Bocchi_the_Rock_EP03") == EpisodeName{"Bocchi the Rock", 0, 3});
   CHECK(episode_name("Bocchi the Rock Episode 4") == EpisodeName{"Bocchi the Rock", 0, 4});
   CHECK(episode_name("[Group] Spy x Family S2 - 07 [1080p]") == EpisodeName{"Spy x Family", 2, 7});
-  CHECK(episode_name("Cowboy Bebop (1998) 05") == EpisodeName{"Cowboy Bebop", 0, 5});
+  CHECK(episode_name("Cowboy Bebop (1998) 05") ==
+        EpisodeName{.title = "Cowboy Bebop", .episode = 5, .year = 1998});
 }
 
 TEST_CASE("Episode name: a channel layout, a codec or a year is not the episode", "[app][aniskip]") {
@@ -59,9 +60,9 @@ TEST_CASE("Episode name: the folder gives the title of a name that only has the 
 TEST_CASE("AniList search: the season beyond the first, the escaped title", "[app][aniskip]") {
   CHECK(series_search({"Mushoku Tensei", 2, 5}) == "Mushoku Tensei Season 2");
   CHECK(series_search({"Frieren", 1, 5}) == "Frieren");
-  const std::string body = anilist_request(R"(Say "hi" \ now)");
+  const std::string body = anilist_candidates_request(R"(Say "hi" \ now)");
   CHECK(body.find(R"("s":"Say \"hi\" \\ now")") != std::string::npos);
-  CHECK(body.find("title{userPreferred}") != std::string::npos);
+  CHECK(body.find("title{userPreferred ") != std::string::npos);
   CHECK(
       anilist_series(R"({"data":{"Media":{"idMal":52991,"title":{"userPreferred":"Sousou no Frieren"}}}})") ==
       AniListSeries{.title = "Sousou no Frieren", .mal_id = 52991});
@@ -170,14 +171,69 @@ TEST_CASE("AnimeThemes: opening and ending audio, episodes covered", "[app][anis
   const std::vector<ThemeAudio> themes = animethemes_audio(kAnswer);
   REQUIRE(themes.size() == 3);
   CHECK(themes[0] == ThemeAudio{true, "1-12", "https://a.animethemes.moe/KomiSanWaKomyushouDesu-OP1.ogg"});
-  REQUIRE(theme_for(themes, false, 1) != nullptr);
-  CHECK(theme_for(themes, false, 1)->link.ends_with("ED1.ogg"));
-  CHECK(theme_for(themes, false, 5)->link.ends_with("ED2.ogg"));
-  CHECK(theme_for(themes, false, 12) == nullptr);
+  REQUIRE(themes_for(themes, false, 1).size() == 1);
+  CHECK(themes_for(themes, false, 1)[0].link.ends_with("ED1.ogg"));
+  REQUIRE(themes_for(themes, false, 5).size() == 1);
+  CHECK(themes_for(themes, false, 5)[0].link.ends_with("ED2.ogg"));
+  CHECK(themes_for(themes, false, 12).empty());
   CHECK(covers_episode("", 4));
   CHECK(covers_episode("1, 3-5", 4));
   CHECK_FALSE(covers_episode("1, 3-5", 2));
   CHECK_FALSE(covers_episode("abc", 2));
+}
+
+// Frieren 1: the ending of the series, then the one of this episode alone.
+TEST_CASE("AnimeThemes: every theme that covers the episode is a candidate", "[app][aniskip]") {
+  const std::vector<ThemeAudio> themes{
+      {false, "1-14, 16", "ED1"}, {true, "1-16", "OP1"}, {false, "", "ED1"}, {false, "1", "ED2"},
+      {false, "2-", "ED3"},       {false, "1-2", "ED4"}, {false, "1", "ED5"}};
+  CHECK(themes_for(themes, false, 1) ==
+        std::vector<ThemeAudio>{{false, "1-14, 16", "ED1"}, {false, "1", "ED2"}, {false, "1-2", "ED4"}});
+  CHECK(themes_for(themes, true, 1) == std::vector<ThemeAudio>{{true, "1-16", "OP1"}});
+}
+
+TEST_CASE("AnimeThemes: a theme without an answer does not lose the others", "[app][aniskip]") {
+  const std::vector<ThemeAudio> themes{
+      {true, "", "OP1"}, {false, "", "ED1"}, {false, "", "ED2"}, {false, "", "ED3"}};
+  const ThemeRange opening{.start_us = 10'000'000, .end_us = 100'000'000};
+  const ThemeRange ending{.start_us = 1'300'000'000, .end_us = 1'390'000'000};
+  std::string down;     // the audio the server fails on
+  std::string playing;  // the ending of this episode
+  std::vector<std::string> asked;
+  const auto listen = [&](const ThemeAudio& theme) -> std::expected<std::optional<ThemeRange>, Refusal> {
+    asked.push_back(theme.link);
+    if (theme.link == down) return refuse(RefusalCode::DecodeFailed, "HTTP 500");
+    if (theme.link == "OP1") return opening;
+    return theme.link == playing ? std::optional(ending) : std::nullopt;
+  };
+  playing = "ED2";
+  HeardThemes heard = hear_themes(themes, 4, {}, listen);
+  CHECK(asked == std::vector<std::string>{"OP1", "ED1", "ED2"});
+  CHECK(heard.themes == EpisodeThemes{.opening = opening, .ending = ending});
+  CHECK_FALSE(heard.refused);
+  // The opening is shown, and the ending alone is asked for again.
+  down = "ED2";
+  heard = hear_themes(themes, 4, {}, listen);
+  CHECK(heard.themes == EpisodeThemes{.opening = opening});
+  CHECK(heard.refused);
+  CHECK_FALSE(heard.left.opening);
+  CHECK(heard.left.ending);
+  asked.clear();
+  down.clear();
+  heard = hear_themes(themes, 4, heard.left, listen);
+  CHECK(asked == std::vector<std::string>{"ED1", "ED2"});
+  CHECK(heard.themes == EpisodeThemes{.ending = ending});
+  CHECK_FALSE(heard.left.any());
+  // Found all the same: what was refused was not it.
+  down = "ED1";
+  heard = hear_themes(themes, 4, {}, listen);
+  CHECK(heard.themes == EpisodeThemes{.opening = opening, .ending = ending});
+  CHECK_FALSE(heard.refused);
+  down = "OP1";
+  heard = hear_themes(themes, 4, {}, listen);
+  CHECK(heard.themes == EpisodeThemes{.ending = ending});
+  CHECK(heard.left.opening);
+  CHECK_FALSE(heard.left.ending);
 }
 
 TEST_CASE("AnimeThemes: an insert song is not an ending", "[app][aniskip]") {
@@ -188,7 +244,7 @@ TEST_CASE("AnimeThemes: an insert song is not an ending", "[app][aniskip]") {
   const std::vector<ThemeAudio> themes = animethemes_audio(kAnswer);
   REQUIRE(themes.size() == 1);
   CHECK(themes[0].link.ends_with("ED1.ogg"));
-  CHECK(theme_for(themes, false, 13) == nullptr);
+  CHECK(themes_for(themes, false, 13).empty());
 }
 
 TEST_CASE("AnimeThemes: a value that reads \"type\" does not end the theme (F56-01)", "[app][aniskip]") {

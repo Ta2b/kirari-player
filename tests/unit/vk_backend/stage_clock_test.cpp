@@ -156,3 +156,39 @@ TEST_CASE("GPU profile: an engine upscales, its role and its shape", "[vk_backen
   check_measured(*role, 2);
   CHECK(find_stage(stages, "role interpolation") == nullptr);
 }
+
+// A chain on a single lane loads all its engines on the upscaler's (played_lane), and neither TemporalFix nor
+// interpolation changes the size of its images: only what an engine is loaded for tells them apart.
+TEST_CASE("GPU profile: engines loaded on the same lane keep their own roles", "[vk_backend][stage_clock]") {
+  TempDir dir("profile-roles");
+  auto backend = make_backend(dir.path() / "cache", {.autotune = false});
+  auto& ops = static_cast<vk::VulkanKernelOps&>(*backend->kernels());
+  if (ops.clock() == nullptr) SKIP("no timestamps on the compute queue: empty profile");
+  const bool half = backend->profile().target.f16_storage;
+  const TensorType type = half ? TensorType::F16 : TensorType::F32;
+  const ModelSpec model = write_model(dir.path(), "same_size", rife_like(half).bytes(), type);
+  const Shape shape{{1, 6, 16, 24}};
+  Progress progress;
+  Artifact artifact =
+      require_value(backend->build(model, ShapeSet{.min = shape, .opt = shape, .max = shape}, progress));
+  artifact.role = EngineRole::Interpolation;
+  auto motion = require_value(backend->load(artifact));
+  artifact.role = EngineRole::TemporalFix;
+  auto temporal = require_value(backend->load(artifact));
+  auto in = require_value(backend->alloc_tensor(type, shape));
+  auto out = require_value(backend->alloc_tensor(type, Shape{{1, 3, 16, 24}}));
+  std::array inputs{in->tensor()};
+  std::array outputs{out->tensor()};
+  require_ok(backend->enqueue(*motion, inputs, outputs));
+  require_ok(backend->enqueue(*temporal, inputs, outputs));
+  require_ok(backend->enqueue(*temporal, inputs, outputs));
+  settle_stamps(*backend);
+  const std::vector<GpuStageSummary> stages = ops.gpu_profile();
+  const GpuStageSummary* interpolation = find_stage(stages, "role interpolation");
+  const GpuStageSummary* temporal_fix = find_stage(stages, "role TemporalFix");
+  REQUIRE(interpolation != nullptr);
+  REQUIRE(temporal_fix != nullptr);
+  check_measured(*interpolation, 1);
+  check_measured(*temporal_fix, 2);
+  CHECK(find_stage(stages, "role upscale") == nullptr);
+}

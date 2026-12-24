@@ -39,11 +39,9 @@ TEST_CASE("GpuDevice: the vendor is deduced from the PCI identifier", "[contract
   GpuDevice rtx{.api = GpuApi::Vulkan, .pci_vendor = pci::kNvidia, .name = "NVIDIA GeForce RTX 4070 Ti"};
   rtx.vulkan.emplace();
   CHECK(rtx.vendor() == GpuVendor::Nvidia);
-  // Without a lock or a decode queue, nothing is shared by default.
+  // Without a lock, nothing is shared by default.
   CHECK(rtx.vulkan->lock_queue == nullptr);
   CHECK(rtx.vulkan->unlock_queue == nullptr);
-  CHECK_FALSE(rtx.vulkan->video_decode);
-  CHECK(queue_flags::kVideoDecode == 0x20U);
 }
 
 TEST_CASE("Ring: a default slot and frame have nothing exported or timestamped", "[contracts]") {
@@ -57,7 +55,6 @@ TEST_CASE("Ring: a default slot and frame have nothing exported or timestamped",
   CHECK(frame.t_num == 0);
   CHECK(frame.t_den == 1);
   CHECK_FALSE(frame.repeated);
-  CHECK_FALSE(frame.scene_cut);
   CHECK(frame.ready_value == 0);
 }
 

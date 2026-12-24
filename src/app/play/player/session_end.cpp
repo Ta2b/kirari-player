@@ -1,4 +1,4 @@
-// The end of the Windows session: the contract is in session_end.h.
+// The end of the session or of the terminal: the contract is in session_end.h.
 #include "app/play/player/session_end.h"
 
 #include <SDL3/SDL_events.h>
@@ -12,6 +12,8 @@
 
 #include "core/log.h"
 #include "core/thread.h"
+#else
+#include <csignal>
 #endif
 
 namespace kirari::app::play {
@@ -48,13 +50,32 @@ void push_quit() {
 
 }  // namespace
 
-// --- Windows: a hidden window ---
+// --- Windows: a hidden window, and the terminal's console ---
 
 #if defined(_WIN32)
 
+namespace {
+
+// Windows takes an application that has not answered within 5 s for frozen and kills it.
+constexpr std::chrono::milliseconds kEndLimit{4000};
+
+// The gate of the console handler, which receives nothing else. Held for as long as it waits: the listener
+// does not go before it.
+std::mutex g_console_mutex;         // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+EndGate* g_console_gate = nullptr;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+
+BOOL WINAPI on_console(DWORD event) {
+  if (event != CTRL_CLOSE_EVENT) return FALSE;  // Ctrl+C: SDL's
+  const std::scoped_lock lock(g_console_mutex);
+  if (g_console_gate == nullptr) return FALSE;
+  log_channel("app")->info("the terminal closes: closing");
+  if (!g_console_gate->ask(kEndLimit)) log_channel("app")->warn("terminal: the player did not close in time");
+  return TRUE;
+}
+
+}  // namespace
+
 struct SessionEnd::Listener {
-  // Windows takes an application that has not answered within 5 s for frozen and kills it.
-  static constexpr std::chrono::milliseconds kEndLimit{4000};
   static constexpr const wchar_t* kClass = L"KirariSessionEnd";
 
   EndGate& gate;
@@ -63,6 +84,11 @@ struct SessionEnd::Listener {
   std::jthread thread;  // last
 
   explicit Listener(EndGate& g) : gate(g) {
+    {
+      const std::scoped_lock lock(g_console_mutex);
+      g_console_gate = &g;
+    }
+    SetConsoleCtrlHandler(&on_console, TRUE);
     auto started = start_thread("session-end", ThreadReport([](const Refusal&) {}),
                                 [this](const std::stop_token&, const ThreadReport&) { run(); });
     if (started)
@@ -72,6 +98,11 @@ struct SessionEnd::Listener {
   }
 
   ~Listener() {
+    SetConsoleCtrlHandler(&on_console, FALSE);
+    {
+      const std::scoped_lock lock(g_console_mutex);
+      g_console_gate = nullptr;
+    }
     // Either the window is known here and the message wakes the loop, or the thread reads leaving before it.
     leaving.store(true);
     if (const HWND listening = window.load(); listening != nullptr) PostMessageW(listening, WM_CLOSE, 0, 0);
@@ -118,8 +149,25 @@ struct SessionEnd::Listener {
 
 #else
 
+// --- Elsewhere: the terminal's SIGHUP ---
+
 struct SessionEnd::Listener {
-  explicit Listener(EndGate&) {}
+  explicit Listener(EndGate&) {
+    // A player launched to outlive its terminal (nohup) ignores it: left as it is.
+    if (sigaction(SIGHUP, nullptr, &before) != 0 || before.sa_handler != SIG_DFL) return;
+    struct sigaction hangup{};
+    hangup.sa_handler = [](int) { std::raise(SIGTERM); };
+    hangup.sa_flags = SA_RESTART;
+    installed = sigaction(SIGHUP, &hangup, nullptr) == 0;
+  }
+  ~Listener() {
+    if (installed) sigaction(SIGHUP, &before, nullptr);
+  }
+  Listener(const Listener&) = delete;
+  Listener& operator=(const Listener&) = delete;
+
+  struct sigaction before{};
+  bool installed = false;
 };
 
 #endif

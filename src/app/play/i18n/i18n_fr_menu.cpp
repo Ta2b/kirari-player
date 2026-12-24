@@ -79,15 +79,14 @@ constexpr std::array kMenuTexts{
         "On a held drawing, the upscaled frame is reused (up to 24 in a row) only while its input is "
         "identical to "
         "the last one upscaled (no 16 × 16 block differs by 1/256 of a level): each reuse skips a SPAN pass "
-        "(8.3 "
-        "ms at 1080p on an RTX 4070 Ti) without changing the picture. A frame is never reused in part, tile "
+        "without changing the picture. A frame is never reused in part, tile "
         "by "
         "tile.",
         "Sur un dessin tenu, l'image agrandie est reprise (jusqu'à 24 de suite) seulement tant que son "
         "entrée est "
         "identique à la dernière agrandie (aucun bloc de 16 × 16 ne diffère de 1/256 de niveau) : chaque "
         "reprise "
-        "évite une passe de SPAN (8,3 ms en 1080p sur une RTX 4070 Ti) sans changer l'image. Une image n'est "
+        "évite une passe de SPAN sans changer l'image. Une image n'est "
         "jamais reprise en partie, tuile par tuile."},
     Entry{"Output: {} (no upscaling).", "Sortie : {} (sans agrandissement)."},
     Entry{"Quality sums in full precision (FP32) instead of FP16, with the same weights. Against the "
@@ -169,13 +168,13 @@ constexpr std::array kMenuTexts{
           "closer to the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0.",
           "Plus ou moins de contraste que le rendu de référence. Plus haut, les couleurs claquent davantage "
           "; plus bas, l'image est plus douce et plus proche de la source. 0 : le rendu de référence ; −100 "
-          ": retirée ; 100 : doublée. Recommandé : 0."},
+          ": aucun ; 100 : doublé. Recommandé : 0."},
     Entry{"LUT highlights", "Éclats des LUT"},
     Entry{"How much lights, sparks and skies shine. Higher makes them brighter; lower stays closer to the "
           "source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0.",
           "À quel point les lumières, les étincelles et les ciels brillent. Plus haut, ils éclatent "
           "davantage ; plus bas, ils restent proches de la source. 0 : le rendu de référence ; −100 : "
-          "retirée ; 100 : doublée. Recommandé : 0."},
+          "aucun ; 100 : doublés. Recommandé : 0."},
     Entry{"Defaults##couleurs", "Par défaut##couleurs"},
     Entry{"The output is SDR: the HDR settings below apply when it is HDR (Video > General).",
           "La sortie est en SDR : les réglages HDR ci-dessous s'appliquent quand elle est en HDR (Vidéo > "
@@ -255,18 +254,21 @@ constexpr std::array kMenuTexts{
           "mouvements. Très lourd, pensé pour les cartes graphiques puissantes : sur une carte de milieu de "
           "gamme, il peut ne pas tenir le temps réel (un message le dit), là où DistilDRBA tient."},
     Entry{"How many frames the export makes for each source frame: ×2 doubles the frame rate. Export "
-          "skips no frame, so each created frame costs a full pass. Recommended: ×3 (72 fps from 24).",
+          "skips no frame: a moving pair costs one pass per created frame. Recommended: ×3 (72 fps from 24).",
           "Combien d'images l'export fabrique pour chaque image de la source : ×2 double la cadence. "
-          "L'export ne saute aucune image, chaque image créée coûte donc une passe entière. Recommandé "
+          "L'export ne saute aucune image : une paire qui bouge coûte une passe par image créée. Recommandé "
           ": ×3 (72 i/s depuis 24)."},
     Entry{"Trials", "Essais"},
     Entry{"Quality preset", "Préréglage de qualité"},
     Entry{"Auto: sharper picture", "Auto : image plus nette"},
     Entry{"Auto: smoother motion", "Auto : mouvement plus fluide"},
-    Entry{"Sets upscaling and interpolation together, from Economy (light) to Ultra. Auto picks the level of "
-          "this machine. Changing a setting by hand switches to Custom. Recommended: Auto.",
-          "Règle ensemble l'agrandissement et l'interpolation, d'Économe (léger) à Ultra. Auto prend le "
-          "niveau de cette machine. Changer un réglage à la main passe en Personnalisé. Recommandé : Auto."},
+    Entry{
+        "Sets upscaling and interpolation together, from Economy (light) to Quality. Ultra is like Quality "
+        "for anime, with a higher budget for faster videos. Auto picks the level of this machine. Changing "
+        "a setting by hand switches to Custom. Recommended: Auto.",
+        "Règle ensemble l'agrandissement et l'interpolation, d'Économe (léger) à Qualité. Ultra donne la "
+        "même chose que Qualité sur un anime, avec plus de marge pour les vidéos plus rapides. Auto prend le "
+        "niveau de cette machine. Changer un réglage à la main passe en Personnalisé. Recommandé : Auto."},
     Entry{"On screen", "À l'écran"},
     Entry{"Show FPS", "Afficher les FPS"},
     Entry{"The frame rate on screen, top left. {} shows every statistic. Recommended: off.",

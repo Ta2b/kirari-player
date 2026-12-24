@@ -21,6 +21,7 @@
 
 #include "core/frame.h"
 #include "core/types.h"
+#include "media/demuxer.h"
 #include "media/shot_cutter.h"
 #include "media/shot_timeline.h"
 
@@ -43,8 +44,8 @@ struct ShotProbeOptions {
   double pace = 4.0;
   std::int64_t pace_after_us = 20'000'000;
   std::int64_t skip_known_us = 5'000'000;  // already analyzed zone longer than this: skipped
-  // --probe-nvdec: the images decoded by NVDEC at this size (DecoderOptions::cuvid_resize); empty: the
-  // software decoder at full size.
+  // --probe-nvdec: the images decoded by NVDEC at this size (DecoderOptions::cuvid_resize); empty, or for a
+  // track in fields: the software decoder at full size.
   std::string cuvid_resize;
   // On the analysis thread, before it: the part of the video already known (the cache). True if the video is
   // known whole: nothing is analyzed. Reading the cache thus leaves the window thread (a sleeping disk would
@@ -60,6 +61,8 @@ struct ShotProbeOptions {
   // likewise handed to abandon, without waiting. Empty: destruction waits for the thread.
   std::function<void(std::jthread thread, std::function<bool()> stopped)> abandon;
   std::chrono::milliseconds stop_limit{2000};
+  // For the tests: the reads of the file as first opened that fail (Demuxer::fail_reads).
+  ReadFault read_fault;
 };
 inline constexpr const char* kProbeCuvidSize = "256x144";
 
@@ -84,10 +87,14 @@ class ShotProbe {
   void hurry(bool on);
   // A playback jump: the analysis starts again from at_us, unless that place is already analyzed.
   void seek(std::int64_t at_us);
-  // The analysis reached the end of the file, or stopped on a refusal (failure()).
+  // The analysis reached the end of the file, or stopped on a refusal (failure()): for good, unless it is
+  // `recoverable`, a file that no longer answers or that refused a jump. The next jump then opens it again.
   bool finished() const;
+  // Finished without a refusal. Not finished() then failure(): the analysis can be lost, or start again,
+  // between the two.
+  bool reached_end() const;
   std::optional<Refusal> failure() const;
-  // The last measured image.
+  // The last measured image; -1 while the file does not answer.
   std::int64_t frontier_us() const;
   // The end of the file: the container's duration, then the end reached; 0 as long as neither is known.
   std::int64_t duration_us() const;

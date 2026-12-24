@@ -112,6 +112,8 @@ class Muxer {
   // The stop of the call in progress: it cuts the reads of source_, which keeps its address.
   std::unique_ptr<std::stop_token> reading_stop_;
   std::unique_ptr<av::FileInput> source_;  // read by input_, closed after it
+  // The stop of finish(): it cuts the move of an MP4 index, which reads and writes the whole file again.
+  std::unique_ptr<std::stop_token> ending_stop_;
   FormatPtr input_;
   AVFormatContext* output_ = nullptr;
   std::vector<int> map_;                                   // source stream → output stream, -1: not copied

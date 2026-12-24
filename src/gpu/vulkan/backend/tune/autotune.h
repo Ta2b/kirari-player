@@ -154,7 +154,7 @@ struct ReducedChoice {
 // whose float16 products make it fail on the whole piece (TemporalFix, RTX 4070 Ti: encoder 78.9 dB against
 // 86.1 with reference kernels, window 74.1 against 85.3), and the whole piece then went to reference kernels
 // (window +11.8 %).
-Target lowering_trial_target(Target target, const TunerOptions& options);
+Target lowering_recipe_target(Target target, const TunerOptions& options);
 
 class Autotuner {
  public:
@@ -279,7 +279,7 @@ class Autotuner {
   // (debug log at build time), without which a fallback to the direct kernel went unseen.
   void note_rejected(const lower::Graph& graph, std::size_t node, const KernelChoice& choice,
                      const std::expected<bool, Refusal>& same);
-  Target trial_target() const { return lowering_trial_target(profile_.target, options_); }
+  Target recipe_target() const { return lowering_recipe_target(profile_.target, options_); }
   // The type's tuning_input pattern, uploaded at the first call then copied to each input; nullptr outside
   // float16 and float.
   std::expected<const Buffer*, Refusal> pattern(lower::DataType type);

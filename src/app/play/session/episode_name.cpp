@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/session/extra_name.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
 
@@ -106,44 +107,6 @@ void join_total(std::vector<std::string>& words) {
   words.resize(of);
 }
 
-// The groups of a name (release group, quality, checksum) apart from its words, "_" and "." read as spaces
-// (joining_dot apart), split at the spaces.
-NameParts parts_of(std::string_view name) {
-  const std::string stem = ascii_forms(name);
-  NameParts parts;
-  std::string word;
-  int depth = 0;
-  std::size_t opened = 0;
-  const auto cut = [&] {
-    if (std::string clean = clean_word(std::exchange(word, {})); !clean.empty())
-      parts.words.push_back(std::move(clean));
-    join_total(parts.words);
-  };
-  for (std::size_t at = 0; at < stem.size(); ++at) {
-    const char c = stem[at];
-    if (c == '[' || c == '(' || c == '{') {
-      cut();
-      if (depth++ == 0) opened = at;
-    } else if (c == ']' || c == ')' || c == '}') {
-      if (depth == 1)
-        parts.groups.push_back({.open = stem[opened],
-                                .text = stem.substr(opened + 1, at - opened - 1),
-                                .before = parts.words.size()});
-      depth = std::max(0, depth - 1);
-    } else if (depth == 0) {
-      const bool ranked = parts.words.empty() && ranks_title(stem, at, word);
-      if (counter_starts(stem, at)) cut();
-      if (c == ' ' || c == '_' || (c == '.' && !joining_dot(stem, at, word)))
-        cut();
-      else
-        word.push_back(c);
-      if (ranked) parts.words.emplace_back("-");
-    }
-  }
-  cut();
-  return parts;
-}
-
 std::string upper(std::string_view word) {
   std::string out(word);
   std::ranges::transform(out, out.begin(), core::ascii_upper);
@@ -164,9 +127,9 @@ bool release_word(std::string_view word) {
   const std::string w = upper(word);
   if (std::ranges::any_of(w, digit) && !std::ranges::all_of(w, digit)) return true;  // "1080P", "X264"
   return std::ranges::contains(
-      std::to_array<std::string_view>({"VOSTFR", "VOSTA",  "VO",      "VF",  "MULTI",  "RAW",  "BD",
-                                       "BDRIP",  "BLURAY", "BLU-RAY", "DVD", "DVDRIP", "WEB",  "WEBRIP",
-                                       "WEB-DL", "HDTV",   "TV",      "END", "FIN",    "FINAL"}),
+      std::to_array<std::string_view>({"VOSTFR", "SUBFRENCH", "VOSTA",  "VO",      "VF",  "MULTI",  "RAW",
+                                       "BD",     "BDRIP",     "BLURAY", "BLU-RAY", "DVD", "DVDRIP", "WEB",
+                                       "WEBRIP", "WEB-DL",    "HDTV",   "TV",      "END", "FIN",    "FINAL"}),
       w);
 }
 
@@ -182,8 +145,18 @@ struct Number {
   std::optional<NumberPair> pair = std::nullopt;  // "1-05": value and last are its two numbers
 };
 
+// "05A", "05b": the letter of an episode in several files; 0 without one. Two digits at least: "3D" is a
+// word.
+int part_letter(std::string_view word) {
+  if (word.size() < 3 || word.size() > 4 || !std::ranges::all_of(word.substr(0, word.size() - 1), digit))
+    return 0;
+  const char letter = core::ascii_upper(word.back());
+  return letter >= 'A' && letter <= 'C' ? letter - 'A' + 1 : 0;
+}
+
 // The number that fills word, a "v2" version allowed, a half episode ("12.5") read as its whole part, its
-// decimals in thousandths; nothing otherwise, nor for a channel layout ("5.1", "2.0").
+// decimals in thousandths, and a part ("05B") as the next of these; nothing otherwise, nor for a channel
+// layout ("5.1", "2.0").
 std::optional<Number> number_in(std::string_view word) {
   std::string_view digits = word;
   int thousandths = 0;
@@ -202,6 +175,10 @@ std::optional<Number> number_in(std::string_view word) {
                                                         v + 1 < digits.size() &&
                                                         std::ranges::all_of(digits.substr(v + 1), digit))
     digits = digits.substr(0, v);
+  if (const int part = part_letter(digits); part > 0 && thousandths == 0) {
+    thousandths = part;
+    digits.remove_suffix(1);
+  }
   if (digits.empty() || digits.size() > 4 || !std::ranges::all_of(digits, digit)) return std::nullopt;
   int value = 0;
   std::from_chars(digits.data(), digits.data() + digits.size(), value);
@@ -280,6 +257,78 @@ std::optional<Number> joined_numbers(std::string_view text) {
                                    .spelled = first->digits == 1 && second->digits > 1 && after[0] == '0'}};
 }
 
+// --- Name cut into words and groups ---
+
+// "1080p", "720i": the height of the picture.
+bool picture_height(std::string_view word) {
+  const std::string_view lines = word.substr(0, word.find_first_of("pPiI"));
+  return lines.size() + 1 == word.size() && lines.size() >= 3 && lines.size() <= 4 &&
+         std::ranges::all_of(lines, digit);
+}
+
+// "10b", the depth of the picture or of the sound, and not the second part of the tenth episode: a height
+// comes before it, or another number when it is written in lower case. After "-" or "Episode", it is the
+// episode.
+bool bit_depth(const NameParts& before, std::string_view word) {
+  constexpr auto kDepths = std::to_array<std::string_view>({"10b", "12b", "16b", "24b"});
+  if (!std::ranges::contains(kDepths, core::ascii_lower(word))) return false;
+  const std::string last = before.words.empty() ? std::string() : upper_plain(before.words.back());
+  const bool follows = before.groups.empty() || before.groups.back().before < before.words.size();
+  if (follows && (last == "-" || last == "EP" || last == "EPISODE")) return false;
+  const auto tells = [&](std::string_view text, bool numbers) {
+    return picture_height(text) || (numbers && word.back() == 'b' && number_in(text));
+  };
+  for (const std::string& one : before.words)
+    if (tells(one, true)) return true;
+  for (const Group& group : before.groups) {
+    if (&group == &before.groups.front() && group.before == 0) continue;  // the release group
+    // A title in brackets can hold a number: "[Group][Mob Psycho 100][10b]".
+    for (const std::string_view one : core::split(group.text, ' '))
+      if (tells(one, group.before > 0)) return true;
+  }
+  return false;
+}
+
+// The groups of a name (release group, quality, checksum) apart from its words, "_" and "." read as spaces
+// (joining_dot apart), split at the spaces.
+NameParts parts_of(std::string_view name) {
+  const std::string stem = ascii_forms(name);
+  NameParts parts;
+  std::string word;
+  int depth = 0;
+  std::size_t opened = 0;
+  const auto cut = [&] {
+    if (std::string clean = clean_word(std::exchange(word, {})); !clean.empty() && !bit_depth(parts, clean))
+      parts.words.push_back(std::move(clean));
+    join_total(parts.words);
+  };
+  const auto close = [&](std::size_t at) {
+    std::string text = stem.substr(opened + 1, at - opened - 1);
+    if (!bit_depth(parts, text))
+      parts.groups.push_back({.open = stem[opened], .text = std::move(text), .before = parts.words.size()});
+  };
+  for (std::size_t at = 0; at < stem.size(); ++at) {
+    const char c = stem[at];
+    if (c == '[' || c == '(' || c == '{') {
+      cut();
+      if (depth++ == 0) opened = at;
+    } else if (c == ']' || c == ')' || c == '}') {
+      if (depth == 1) close(at);
+      depth = std::max(0, depth - 1);
+    } else if (depth == 0) {
+      const bool ranked = parts.words.empty() && ranks_title(stem, at, word);
+      if (counter_starts(stem, at)) cut();
+      if (c == ' ' || c == '_' || (c == '.' && !joining_dot(stem, at, word)))
+        cut();
+      else
+        word.push_back(c);
+      if (ranked) parts.words.emplace_back("-");
+    }
+  }
+  cut();
+  return parts;
+}
+
 // --- Episode number ---
 
 struct Found {
@@ -291,12 +340,12 @@ struct Found {
   std::optional<std::size_t> group = std::nullopt;
 };
 
-// "S02E05", "S02EP05", "2x05".
+// "S02E05", "S02EP05", "S02-E05", "2x05".
 std::optional<Found> season_and_episode(std::string_view w) {
   const bool written_s = w.size() > 3 && w[0] == 'S' && digit(w[1]);
   const std::size_t split = w.find(written_s ? 'E' : 'X');
   if (split == std::string_view::npos || split == 0) return std::nullopt;
-  const std::string_view before = written_s ? w.substr(1, split - 1) : w.substr(0, split);
+  const std::string_view before = written_s ? core::trim(w.substr(1, split - 1), "-") : w.substr(0, split);
   const std::string_view after = written_s ? without_marks(w.substr(split)) : w.substr(split + 1);
   // "1280x720" is a size, "3x3 Eyes" a title.
   if (!written_s && (before.size() > 2 || after.size() < 2 || !digit(after[1]))) return std::nullopt;
@@ -409,12 +458,14 @@ bool picture_number(int number) {
   return std::ranges::contains(kPictureNumbers, number);
 }
 
-// Whether a number that can be the picture's gives way to another one of the name.
-enum class PictureNumber : std::uint8_t { Aside, Episode };
+// Which number of a name without a mark is the episode: the likeliest one, or another that only the other
+// names of the folder can prefer (episodes.cpp): the one that could be the picture's, the one an episode
+// title follows.
+enum class NumberChoice : std::uint8_t { Likeliest, Picture, BeforeTitle };
 
 // The last number of the name, or the number the name starts with when there is no other. "Show 05 1080 x264"
 // is episode 5, but "One Piece 1080" is a number too.
-std::optional<Found> last_number(const std::vector<std::string>& words, PictureNumber pictures) {
+std::optional<Found> last_number(const std::vector<std::string>& words, NumberChoice choice) {
   std::optional<Found> picture;
   for (std::size_t i = words.size(); i-- > 0;) {
     const std::optional<Found> found = word_number(words, i);
@@ -422,7 +473,7 @@ std::optional<Found> last_number(const std::vector<std::string>& words, PictureN
     if (found->number.value == 0 && found->number.digits == 1 && !found->number.pair && !found->number.padded)
       continue;  // "Steins;Gate 0"
     if (i + 1 < words.size() && core::iequal(words[i + 1], "fps")) continue;
-    if (found->number.pair || pictures == PictureNumber::Episode || !picture_number(found->number.value))
+    if (found->number.pair || choice == NumberChoice::Picture || !picture_number(found->number.value))
       return found;
     if (!picture) picture = found;
   }
@@ -444,7 +495,7 @@ std::optional<Found> group_number(const Group& group) {
 // "[264]" a codec; beside one that only an episode is written as ("Title 05"), "[10]" is a bit depth or a
 // total, unless it is written so too ("Title 02 [05]").
 std::optional<Found> bracketed_episode(const NameParts& parts, const std::optional<Found>& written,
-                                       PictureNumber pictures) {
+                                       NumberChoice choice) {
   const bool all_brackets = parts.words.empty();
   // "07 Ghost [10]": at the head of the name, "07" can be the title's.
   const bool episode_written =
@@ -453,7 +504,7 @@ std::optional<Found> bracketed_episode(const NameParts& parts, const std::option
     if (!all_brackets && parts.groups[i].before == 0) continue;
     std::optional<Found> found = group_number(parts.groups[i]);
     if (!found) continue;
-    if (written && pictures == PictureNumber::Aside && picture_number(found->number.value)) continue;
+    if (written && choice != NumberChoice::Picture && picture_number(found->number.value)) continue;
     if (episode_written && !found->number.padded) continue;
     if (all_brackets) {
       // "[Group][86][05]": the first of the two is the title.
@@ -482,27 +533,46 @@ bool part_of_title(const std::vector<std::string>& words, std::size_t at) {
   return at > 1 && words[at - 2] != "-" && out_of_total(words[at]);
 }
 
+// "Show 02 of 12 The War Part 1": the title of the episode follows, with its own numbers.
+std::optional<Found> counted_episode(const std::vector<std::string>& words) {
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    const std::optional<Number> number = out_of_total(words[i]);
+    if (!number) continue;
+    const std::string before = i > 0 ? upper(words[i - 1]) : std::string();
+    if (before != "PART" && before != "PARTIE") return Found{.at = i, .number = *number};
+  }
+  return std::nullopt;
+}
+
+// Of the number an episode title follows and the last one of the name, without anything else to tell.
+Found before_or_last(const std::vector<std::string>& words, const Found& before, const Found& last) {
+  // "Zom 100 - Bucket List of the Dead 11", but "13 - The 7 Blades" and "13 - The Last Battle Part 2".
+  const std::string counted = last.at > 0 ? upper(words[last.at - 1]) : std::string();
+  const bool part = counted == "PART" || counted == "PARTIE";
+  if (part && part_of_title(words, last.at)) return before;
+  const bool closes_name = !title_goes_on(words, last.at) && !part;
+  return last.number.padded || closes_name ? last : before;
+}
+
 // The number of a name without a mark. The title of the series and the title of the episode can hold one too:
 // what surrounds the number decides, then the way it is written.
-std::optional<Found> bare_episode(const NameParts& parts, PictureNumber pictures) {
+std::optional<Found> bare_episode(const NameParts& parts, NumberChoice choice) {
   const std::vector<std::string>& words = parts.words;
   const std::optional<Found> before = before_title(words);
+  const bool before_first = before && choice == NumberChoice::BeforeTitle;
   if (const std::optional<Found> after = after_dash(words)) {
     // "03 - 7 Blades", but "Mob Psycho 100 - 05" and "86 - 12 VOSTFR".
-    const bool opens_title = before && before->number.padded && before->at + 2 == after->at &&
-                             !after->number.padded && title_goes_on(words, after->at);
-    return opens_title ? before : after;
+    const bool opens_title =
+        before && before->at + 2 == after->at && !after->number.padded && title_goes_on(words, after->at);
+    return opens_title && (before->number.padded || before_first) ? before : after;
   }
-  const std::optional<Found> last = last_number(words, pictures);
-  if (auto bracketed = bracketed_episode(parts, last, pictures)) return bracketed;
+  if (before_first) return before;
+  std::optional<Found> last = last_number(words, choice);
+  if (const auto counted = counted_episode(words); last && counted && counted->at < last->at) last = counted;
+  if (auto bracketed = bracketed_episode(parts, last, choice)) return bracketed;
   if (auto hash = hash_number(words)) return hash;
   if (!before || before->number.padded || !last) return before ? before : last;
-  // "Zom 100 - Bucket List of the Dead 11", but "13 - The 7 Blades" and "13 - The Last Battle Part 2".
-  const std::string counted = last->at > 0 ? upper(words[last->at - 1]) : std::string();
-  const bool part = counted == "PART" || counted == "PARTIE";
-  if (part && part_of_title(words, last->at)) return before;
-  const bool closes_name = !title_goes_on(words, last->at) && !part;
-  return last->number.padded || closes_name ? last : before;
+  return before_or_last(words, *before, *last);
 }
 
 // --- Title, season and year ---
@@ -549,6 +619,12 @@ std::optional<int> season_group(std::string_view text) {
   return number ? std::optional(number->value) : std::nullopt;
 }
 
+// The year alone in a group: "(2019)"; 0 otherwise.
+int year_group(std::string_view text) {
+  const std::optional<Number> number = number_in(text);
+  return number && year(number->value) ? number->value : 0;
+}
+
 // The title in brackets, between the release group and the number: "[Group][Title][05]", "[Title][05]".
 std::string bracketed_title(const std::vector<Group>& groups, std::size_t number) {
   std::string title;
@@ -562,15 +638,50 @@ std::string bracketed_title(const std::vector<Group>& groups, std::size_t number
   return title;
 }
 
-// A film: no episode number, but a year after at least one title word; the title stops there.
-std::optional<EpisodeName> film_name(const std::vector<std::string>& words) {
+// The film whose title is the words before end.
+std::optional<EpisodeName> film_until(const std::vector<std::string>& words, std::size_t end, int year) {
+  std::optional<int> season;
+  std::string title = title_of(words, end, season);
+  if (title.empty()) return std::nullopt;
+  return EpisodeName{
+      .title = std::move(title), .season = season.value_or(0), .episode = 1, .film = true, .year = year};
+}
+
+// The name from this word and this group on, without the release group at its end ("x264-CM8").
+std::string rest_of(const NameParts& parts, std::size_t word, std::size_t group) {
+  std::string rest;
+  while (word < parts.words.size() || group < parts.groups.size()) {
+    if (group < parts.groups.size() && parts.groups[group].before <= word) {
+      rest += std::format(" [{}]", parts.groups[group++].text);
+      continue;
+    }
+    const std::string& one = parts.words[word++];
+    const std::size_t dash =
+        word == parts.words.size() && one.size() > 1 ? one.rfind('-') : std::string::npos;
+    rest += std::format(" {}", std::string_view(one).substr(0, dash));
+  }
+  return rest;
+}
+
+// A film: no episode number, but a year after at least one title word; the title stops there. It can be the
+// year of a series: no extra may follow. In parentheses, only the words of a release may, not "Special Talk".
+std::optional<EpisodeName> film_name(const NameParts& parts) {
+  const std::vector<std::string>& words = parts.words;
+  for (std::size_t g = 0; g < parts.groups.size(); ++g) {
+    const std::size_t next = parts.groups[g].before;
+    const int written = year_group(parts.groups[g].text);
+    if (written == 0 || next == 0) continue;
+    if (next < words.size() && (!release_word(words[next]) || digit(words[next].back()))) continue;
+    if (extra_after_year(rest_of(parts, next, g + 1))) return std::nullopt;
+    return film_until(words, next, written);
+  }
   for (std::size_t i = 1; i < words.size(); ++i) {
-    if (words[i].size() != 4 || !std::ranges::all_of(words[i], digit)) continue;
-    if (!words[i].starts_with("19") && !words[i].starts_with("20")) continue;
-    std::optional<int> season;
-    std::string title = title_of(words, i, season);
-    if (title.empty()) return std::nullopt;
-    return EpisodeName{.title = std::move(title), .season = season.value_or(0), .episode = 1, .film = true};
+    const std::optional<Number> number = number_in(words[i]);
+    if (!number || words[i].size() != 4 || !year(number->value)) continue;
+    const auto after = std::ranges::find_if(parts.groups, [&](const Group& one) { return one.before > i; });
+    if (extra_after_year(rest_of(parts, i + 1, static_cast<std::size_t>(after - parts.groups.begin()))))
+      return std::nullopt;
+    return film_until(words, i, number->value);
   }
   return std::nullopt;
 }
@@ -626,9 +737,41 @@ bool season_word(const std::vector<std::string>& words, const Found& found) {
   return found.at < 2 || !names_season(words[found.at - 2]);
 }
 
-std::optional<Found> find_episode(const NameParts& parts, PictureNumber pictures = PictureNumber::Aside) {
+std::optional<Found> find_episode(const NameParts& parts, NumberChoice choice = NumberChoice::Likeliest) {
   const std::optional<Found> marked = marked_episode(parts.words);
-  return marked ? marked : bare_episode(parts, pictures);
+  return marked ? marked : bare_episode(parts, choice);
+}
+
+// "Season 1", "S01", "Saison 2", "Specials" (season 0): a folder that only says the season, as media
+// libraries lay a series out.
+std::optional<int> season_folder(const NameParts& folder) {
+  std::string name;
+  for (const std::string& word : folder.words) name += (name.empty() ? "" : " ") + word;
+  const std::string plain = upper_plain(name);
+  if (plain == "SPECIALS" || plain == "SPECIAL" || plain == "SPECIAUX") return 0;
+  return season_group(name);
+}
+
+// The title from the folder (naming_folder), and the season if it says it; no title when neither folder has
+// one.
+void read_folder(std::string_view folder, Reading& reading) {
+  const std::size_t slash = folder.rfind('/');
+  NameParts parts = parts_of(slash == std::string_view::npos ? folder : folder.substr(slash + 1));
+  if (const std::optional<int> season = season_folder(parts)) {
+    if (!reading.season) reading.season = season;
+    parts = parts_of(slash == std::string_view::npos ? std::string_view() : folder.substr(0, slash));
+    if (season_folder(parts)) return;
+  }
+  reading.title = title_of(parts.words, parts.words.size(), reading.season);
+  for (const Group& group : parts.groups)
+    if (const int written = year_group(group.text); written > 0 && group.before > 0) reading.year = written;
+}
+
+// The year the folder writes after the same title: "Hunter x Hunter (2011)/Hunter x Hunter - 01".
+int folder_year(std::string_view folder, std::string_view title) {
+  Reading reading;
+  read_folder(folder, reading);
+  return core::iequal(reading.title, title) ? reading.year : 0;
 }
 
 std::optional<Reading> read_episode(const NameParts& parts, const Found& found, std::string_view folder) {
@@ -641,13 +784,12 @@ std::optional<Reading> read_episode(const NameParts& parts, const Found& found, 
   for (const Group& group : parts.groups) {
     if (&group == &parts.groups.front() && group.before == 0) continue;  // the release group
     if (!reading.season) reading.season = season_group(group.text);
-    if (const auto number = number_in(group.text); number && year(number->value))
-      reading.year = number->value;
+    if (const int written = year_group(group.text); written > 0) reading.year = written;
   }
-  if (reading.title.empty()) {
-    const std::vector<std::string> folder_words = parts_of(folder).words;
-    reading.title = title_of(folder_words, folder_words.size(), reading.season);
-  }
+  if (reading.title.empty())
+    read_folder(folder, reading);
+  else if (reading.year == 0)
+    reading.year = folder_year(folder, reading.title);
   if (reading.title.empty()) return std::nullopt;
   if (std::optional<NumberPair>& pair = reading.number.pair) {
     pair->season = reading.season;
@@ -684,15 +826,24 @@ std::optional<EpisodePlace> place_of(const NameParts& parts, const std::optional
 std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder) {
   const NameParts parts = parts_of(stem);
   const std::optional<Found> found = find_episode(parts);
-  if (!found) return film_name(parts.words);
+  if (!found) return film_name(parts);
   std::optional<Reading> read = read_episode(parts, *found, folder);
   if (!read || read->number.value < 1 || read->number.last > read->number.value || found->special)
     return std::nullopt;
   // "Golgo 13-05": more likely a number of the title than a season.
   if (const auto& pair = read->number.pair; pair && !pair->spelled && read->season.value_or(0) >= 10)
     return std::nullopt;
-  return EpisodeName{
-      .title = std::move(read->title), .season = read->season.value_or(0), .episode = read->number.value};
+  return EpisodeName{.title = std::move(read->title),
+                     .season = read->season.value_or(0),
+                     .episode = read->number.value,
+                     .special = read->season == 0,
+                     .year = read->year};
+}
+
+bool numbers_episode(std::string_view word) {
+  if (marked_episode({std::string(word)})) return true;
+  const std::optional<Number> number = number_in(word);
+  return number && !year(number->value);
 }
 
 std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_view folder) {
@@ -702,8 +853,16 @@ std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_vie
 
 std::optional<EpisodePlace> place_by_picture_number(std::string_view stem, std::string_view folder) {
   const NameParts parts = parts_of(stem);
-  std::optional<EpisodePlace> place = place_of(parts, find_episode(parts, PictureNumber::Episode), folder);
+  std::optional<EpisodePlace> place = place_of(parts, find_episode(parts, NumberChoice::Picture), folder);
   return place && picture_number(place->episode) ? place : std::nullopt;
+}
+
+std::optional<EpisodePlace> place_before_title(std::string_view stem, std::string_view folder) {
+  const NameParts parts = parts_of(stem);
+  const std::optional<Found> likeliest = find_episode(parts);
+  const std::optional<Found> before = find_episode(parts, NumberChoice::BeforeTitle);
+  if (!likeliest || !before || before->at == likeliest->at) return std::nullopt;
+  return place_of(parts, before, folder);
 }
 
 std::optional<EpisodePlace> read_as(EpisodePlace place, PairMeaning meaning) {
@@ -717,15 +876,24 @@ std::optional<EpisodePlace> read_as(EpisodePlace place, PairMeaning meaning) {
   return place;
 }
 
+std::string naming_folder(const std::filesystem::path& dir) {
+  return std::format("{}/{}", core::to_utf8(dir.parent_path().filename()), core::to_utf8(dir.filename()));
+}
+
 std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file) {
-  return episode_name(core::to_utf8(file.stem()), core::to_utf8(file.parent_path().filename()));
+  return episode_name(core::to_utf8(file.stem()), naming_folder(file.parent_path()));
+}
+
+bool same_series(const EpisodeName& a, const EpisodeName& b) {
+  const bool version = a.year == b.year || a.year == 0 || b.year == 0;
+  return version && a.season == b.season && core::iequal(a.title, b.title);
 }
 
 bool same_series(const std::filesystem::path& a, const std::filesystem::path& b) {
   const std::optional<EpisodeName> first = file_episode_name(a);
   const std::optional<EpisodeName> second = file_episode_name(b);
-  if (!first || !second || first->season != second->season || first->title.empty()) return false;
-  return core::iequal(first->title, second->title);
+  return first && second && first->film == second->film && !first->title.empty() &&
+         same_series(*first, *second);
 }
 
 std::optional<std::filesystem::path> theme_neighbour(const std::filesystem::path& file,

@@ -36,7 +36,11 @@ extern "C" {
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/chain_shots.h"
+#include "app/play/player/chain_end.h"
+#include "app/play/player/chain_teardown.h"
+#include "app/play/player/close_watch.h"
 #include "app/play/player/drop_check.h"
+#include "app/play/player/loop_watch.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_probe.h"
 #include "app/play/player/pumped_task.h"
@@ -53,6 +57,7 @@ extern "C" {
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "export/export_writer.h"
+#include "media/signalled_color.h"
 #include "media/track.h"
 
 namespace kirari::app::play {
@@ -83,6 +88,7 @@ bool confirm_quit(PlaceboScreen& screen) {
                                 .numbuttons = static_cast<int>(buttons.size()),
                                 .buttons = buttons.data()};
   int chosen = 0;
+  const LoopPause waits_for_user;
   return SDL_ShowMessageBox(&data, &chosen) && chosen == 1;
 }
 
@@ -159,6 +165,25 @@ std::expected<std::filesystem::path, Refusal> checked_output(const ExportJob& jo
 std::expected<Pipeline::SourceRead, Refusal> read_source(const PipelineConfig& config) {
   return run_pumped_for<Pipeline::SourceRead>("export-source", kProbeLimit, true,
                                               [config] { return Pipeline::read_source(config); });
+}
+
+// The source's colour. An HDR10 whose container gives no metadata (a transport stream) takes those of its
+// first image: the exported file keeps them.
+ColorInfo color_of_source(const std::filesystem::path& file, const media::TrackInfo& video) {
+  ColorInfo color = media::track_color(video).value_or(ColorInfo{});
+  if (color.transfer != Transfer::Pq || color.hdr) return color;
+  auto found = run_pumped_for<std::optional<HdrMetadata>>(
+      "export-metadata", kProbeLimit, true,
+      [file, index = video.index]() -> std::expected<std::optional<HdrMetadata>, Refusal> {
+        auto demuxer = media::Demuxer::open(file);
+        if (!demuxer) return std::unexpected(std::move(demuxer.error()));
+        return media::image_hdr_metadata(*demuxer, index);
+      });
+  if (found)
+    color.hdr = *found;
+  else
+    log_channel("app")->warn("export: HDR10 metadata not read: {}", found.error().detail);
+  return color;
 }
 
 // vulkan_frames: the Vulkan Video path, under trial (--export-vulkan-frames, docs/ARCHITECTURE.md).
@@ -471,12 +496,64 @@ std::shared_ptr<LiveSettings> export_live(const PlaySettings& settings, Factor f
                                           bool shot_plan) {
   auto live = std::make_shared<LiveSettings>();
   live->set_rife_factor(factor);
-  live->set_reduction(reduction_of(settings.downscale));
-  // The Debanding box as in playback (chain.cpp): before SPAN where the engine does it, otherwise at render.
-  live->set_deband_source(settings.deband);
-  set_live_motion(*live, settings);
+  set_live_picture(*live, settings);
   if (shots) give_shots(*live, std::move(shots), shot_plan);
   return live;
+}
+
+// --- Closing ---
+
+// What an export keeps open, from what closes last to what closes first.
+struct OpenExport {
+  std::optional<ChainEngines>& engines;
+  std::shared_ptr<ExportSink>& sink;
+  std::unique_ptr<FrameExport>& frames;
+  std::unique_ptr<exporter::ExportWriter>& writer;  // returns its frames to the conversion buffers
+  std::unique_ptr<Pipeline>& pipeline;
+};
+
+struct ClosedExport {
+  bool placed = false;  // stopped too late: the file had already taken its place
+  exporter::WriterProgress written;
+  std::string left_out;  // the source's tracks the container does not carry
+};
+
+// The threads joined, the engines destroyed, on the window's thread: guarded like the end of playback, since
+// the writing and the reading both wait for a source that may no longer answer. A forced exit leaves the
+// partial file, which a later export removes (partial_file.h).
+ClosedExport close_export(Player& p, Flow& flow, const OpenExport& open, std::optional<ExportEnd> interrupted,
+                          std::optional<CloseWatch>& guard) {
+  p.quit = interrupted == ExportEnd::Quit;
+  const auto [after, reopen] = export_closing(p.quit, p.drop_check.held_video());
+  guard_teardown(guard, p, after, reopen);
+  if (interrupted) {
+    log_channel("app")->info(
+        "export: stopping; the partial file is deleted at the end, a forced exit would leave it");
+    mask_before_teardown(p, after);
+  }
+  ClosedExport closed;
+  // Cancelled or quit while the end was written: abandoned there, unless the file had already taken its
+  // place, which is then reported as it is.
+  if (interrupted) closed.placed = open.writer->abandon();
+  guard_teardown(guard, p, after, reopen);  // the writing did stop: what follows has its own minute
+  closed.written = open.writer->progress();
+  for (const std::string& track : open.writer->left_out())
+    closed.left_out += closed.left_out.empty() ? track : ", " + track;
+  // Shutdown order: the slots returned, the threads stopped, the writing (abandoned if it is not finished:
+  // the partial file is deleted), the conversion, then the engines before their backend.
+  for (const RingFrame& frame : flow.waiting)
+    static_cast<void>(
+        open.pipeline->stages().slot_free(open.sink ? release_of(frame) : p.screen.retire(frame)));
+  flow.waiting.clear();
+  flow.held.reset();
+  if (open.sink && flow.failure && flow.failure->code == RefusalCode::DeviceLost) open.sink->lose_writes();
+  open.pipeline->stages().quit();
+  open.pipeline.reset();
+  open.writer.reset();
+  open.frames.reset();
+  open.sink.reset();  // waits for the YUV writes in flight: the backend is still alive
+  open.engines.reset();
+  return closed;
 }
 
 // --- Export ---
@@ -539,13 +616,14 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
                            .key = std::string(kTemporalFixSizeKey)});
   // The ring's RGB keeps the source's transfer and primaries. libplacebo needs them for rendering and
   // resizing, even when the grade is off (an HDR source, for instance).
-  const ColorInfo source_color = media::track_color(video).value_or(ColorInfo{});
+  const ColorInfo source_color = color_of_source(p.options.file, video);
   // The interpolation takes its cuts from the shots, the grade its series, as in playback: their analysis
   // goes on while the engines open.
   const Factor allowed = export_factor(job.chain, fps_of(video.frame_rate));
   ShotWork* const analysis =
       export_reads_shots(job, source_color, allowed, p.options.shot_plan) ? p.shots : nullptr;
-  if (analysis != nullptr) open_whole_shots(*analysis, p.options.file);
+  if (analysis != nullptr) open_whole_shots(*analysis, p.options.file, video);
+  std::optional<CloseWatch> teardown;                   // set at the end, over the destructors too
   const RingRelease ring_release(p.screen);             // after the export's backend
   auto prepared = prepare_chain(p, settings, nullptr);  // the export replays the requested chain, or nothing
   if (!prepared) return stopped(prepared.error());
@@ -657,7 +735,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   const ProgressText progress{
       .size = size,
       .rate = rate,
-      .chain = std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label()),
+      .chain = std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label(settings)),
       .output = out_path,
       .duration_us = source.duration_us,
       .started_us = host_now_us()};
@@ -712,26 +790,10 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
     }
   }
   const double elapsed = static_cast<double>(host_now_us() - progress.started_us) / 1e6;
-  // Cancelled or quit while the end was written: abandoned there, unless the file had already taken its
-  // place, which is then reported as it is.
-  bool placed_anyway = false;
-  if (interrupted) placed_anyway = (*writer)->abandon();
-  const exporter::WriterProgress written = (*writer)->progress();
-  std::string left_out;  // the source's tracks the container does not carry
-  for (const std::string& track : (*writer)->left_out()) left_out += left_out.empty() ? track : ", " + track;
-  // Shutdown order: the slots returned, the threads stopped, the writing (abandoned if it is not finished:
-  // the partial file is deleted), the conversion, then the engines before their backend.
-  for (const RingFrame& frame : flow.waiting)
-    static_cast<void>((*pipeline)->stages().slot_free(sink ? release_of(frame) : p.screen.retire(frame)));
-  flow.waiting.clear();
-  flow.held.reset();
-  if (sink && flow.failure && flow.failure->code == RefusalCode::DeviceLost) sink->lose_writes();
-  (*pipeline)->stages().quit();
-  pipeline->reset();
-  writer->reset();
-  frames.reset();
-  sink.reset();  // waits for the YUV writes in flight: the backend is still alive
-  prepared->reset();
+  const auto [placed_anyway, written, left_out] = close_export(
+      p, flow,
+      {.engines = *prepared, .sink = sink, .frames = frames, .writer = *writer, .pipeline = *pipeline},
+      interrupted, teardown);
 
   if (interrupted == ExportEnd::Quit) return left_early(*interrupted);
   if (interrupted == ExportEnd::Cancelled && placed_anyway) {

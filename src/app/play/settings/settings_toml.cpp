@@ -2,25 +2,18 @@
 // formatting (format_settings) is in settings_schema.cpp. The values read go through validate()
 // (settings.cpp).
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <chrono>
-#include <cmath>
 #include <cstdint>
 #include <format>
-#include <fstream>
-#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <optional>
 #include <set>
-#include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <thread>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -86,7 +79,7 @@ std::expected<PlaySettings, Refusal> read_settings_lenient(toml::table& root,
       key_name = refusal.key.substr(dot + 1);
     }
     if (table != nullptr && table->erase(key_name)) {
-      if (dropped != nullptr) dropped->push_back(refusal.detail);
+      if (dropped != nullptr) dropped->push_back(set_aside_text(refusal));
       continue;
     }
     // The refusal does not name a key of the file (a rule between two values, a list): the first key whose
@@ -109,12 +102,28 @@ std::int64_t file_version(std::string_view text) {
   return parsed.table()["version"].value_or(std::int64_t{0});
 }
 
-// What this process last read or wrote for each file, formatted: the merge base at rewrite, when another
-// launch rewrote the file in the meantime.
+// The merge base of a file: a write puts in the file what the session changed since, and nothing else.
+struct Base {
+  enum class From : std::uint8_t {
+    File,      // what this process last read or wrote of it
+    Defaults,  // none read (held, missing): the session started from the defaults
+    Session,   // the same, with what the first video's preset put in them (note_session_start)
+  };
+  toml::table table;  // formatted
+  From from = From::File;
+};
+
 struct SeenSettings {
   std::mutex mutex;
-  std::map<std::filesystem::path, toml::table> tables;
+  std::map<std::filesystem::path, Base> bases;
   std::set<std::filesystem::path> unreadable;  // read without success: never rewritten
+  // The last settings a write could not put in the file, until one goes through: every reading gives them
+  // back (with_unwritten).
+  struct Unwritten {
+    PlaySettings settings;
+    std::uint64_t ticket = 0;  // settings_ticket
+  };
+  std::map<std::filesystem::path, Unwritten> unwritten;
   // settings.toml not read at launch: what the session last wrote of it, the defaults at first.
   std::map<std::filesystem::path, core::Settings> unread_engines;
 };
@@ -127,15 +136,31 @@ SeenSettings& seen() {
 void remember(const std::filesystem::path& path, toml::table table) {
   SeenSettings& s = seen();
   const std::scoped_lock lock(s.mutex);
-  s.tables.insert_or_assign(path, std::move(table));
+  s.bases.insert_or_assign(path, Base{.table = std::move(table)});
+}
+
+std::optional<Base> merge_base(const std::filesystem::path& path) {
+  SeenSettings& s = seen();
+  const std::scoped_lock lock(s.mutex);
+  const auto found = s.bases.find(path);
+  if (found == s.bases.end()) return std::nullopt;
+  return found->second;
 }
 
 std::optional<toml::table> remembered(const std::filesystem::path& path) {
+  std::optional<Base> base = merge_base(path);
+  if (!base) return std::nullopt;
+  return std::move(base->table);
+}
+
+// Nothing read of the file, now or before: the session runs on the defaults, which are nobody's choice and
+// do not go over the settings of a file that reads later.
+void base_on_defaults(const std::filesystem::path& path) {
+  toml::parse_result table = toml::parse(format_settings(PlaySettings{}));
+  if (!table) return;
   SeenSettings& s = seen();
   const std::scoped_lock lock(s.mutex);
-  const auto found = s.tables.find(path);
-  if (found == s.tables.end()) return std::nullopt;
-  return found->second;
+  s.bases.insert_or_assign(path, Base{.table = std::move(table).table(), .from = Base::From::Defaults});
 }
 
 void set_unreadable(const std::filesystem::path& path, bool unreadable) {
@@ -151,6 +176,65 @@ bool is_unreadable(const std::filesystem::path& path) {
   SeenSettings& s = seen();
   const std::scoped_lock lock(s.mutex);
   return s.unreadable.contains(path);
+}
+
+// A refused write keeps its settings as the file would hold them, unless a more recent one was refused too; a
+// write that goes through forgets those of its snapshot and before.
+void keep_unwritten(const std::filesystem::path& path, const PlaySettings& settings, std::uint64_t ticket) {
+  PlaySettings written = parse_settings(format_settings(settings)).value_or(settings);
+  SeenSettings& s = seen();
+  const std::scoped_lock lock(s.mutex);
+  const auto [at, added] = s.unwritten.try_emplace(path);
+  if (added || at->second.ticket <= ticket) at->second = {.settings = std::move(written), .ticket = ticket};
+}
+
+void forget_unwritten(const std::filesystem::path& path, std::uint64_t ticket) {
+  SeenSettings& s = seen();
+  const std::scoped_lock lock(s.mutex);
+  if (const auto at = s.unwritten.find(path); at != s.unwritten.end() && at->second.ticket <= ticket)
+    s.unwritten.erase(at);
+}
+
+std::optional<PlaySettings> unwritten(const std::filesystem::path& path) {
+  SeenSettings& s = seen();
+  const std::scoped_lock lock(s.mutex);
+  const auto found = s.unwritten.find(path);
+  if (found == s.unwritten.end()) return std::nullopt;
+  return found->second.settings;
+}
+
+// The file's settings with what the refused writes changed in them, as the write that goes through will
+// merge them (merged_text): a disk full or a file held does not take the session back to its old settings.
+PlaySettings with_unwritten(const std::filesystem::path& path, const PlaySettings& on_disk) {
+  const auto kept = unwritten(path);
+  if (!kept) return on_disk;
+  const auto before = remembered(path);
+  const toml::parse_result ours = toml::parse(format_settings(*kept));
+  toml::parse_result merged = toml::parse(format_settings(on_disk));
+  if (!before || !ours || !merged) return *kept;
+  apply_own_changes(merged.table(), *before, ours.table());
+  return settings_from_table(merged.table()).value_or(*kept);
+}
+
+// Without settings in the file (missing, blank, older version), a write replaces it whole.
+PlaySettings unwritten_or_default(const std::filesystem::path& path) {
+  return unwritten(path).value_or(PlaySettings{});
+}
+
+// The same for a loading, which the session starts from.
+PlaySettings without_file(const std::filesystem::path& path) {
+  if (!unwritten(path) || !merge_base(path)) base_on_defaults(path);
+  return unwritten_or_default(path);
+}
+
+// The file read again, on_disk is the base of the next merge, and session what a write refused since holds.
+void remember_read(const std::filesystem::path& path, const PlaySettings& on_disk,
+                   const PlaySettings& session) {
+  if (toml::parse_result table = toml::parse(format_settings(on_disk)); table)
+    remember(path, std::move(table).table());
+  SeenSettings& s = seen();
+  const std::scoped_lock lock(s.mutex);
+  if (const auto at = s.unwritten.find(path); at != s.unwritten.end()) at->second.settings = session;
 }
 
 // The file's text, missing (nullopt) or refused. A transient lock (antivirus, indexer under Windows: the file
@@ -206,6 +290,23 @@ std::filesystem::path old_version_name(const std::filesystem::path& path, std::i
   return unused_name(kept);
 }
 
+// A reading refused during the session (a file another program holds, a hand edit that is not TOML): what
+// this process last read or wrote of the file, refused writes included. The defaults a caller would start
+// from instead would be written over the user's settings, taken for choices.
+std::expected<PlaySettings, Refusal> last_known(const std::filesystem::path& path, Refusal refusal) {
+  if (!merge_base(path)) base_on_defaults(path);
+  const auto last = merge_base(path);
+  std::optional<PlaySettings> settings = unwritten(path);
+  if (!settings && last && last->from != Base::From::Defaults)
+    if (auto read = settings_from_table(last->table)) settings = std::move(*read);
+  if (settings) {
+    log_channel("app")->warn("{}: not read again, its last settings stay ({})",
+                             core::to_utf8(path.filename()), refusal.detail);
+    return *settings;
+  }
+  return std::unexpected(std::move(refusal));
+}
+
 }  // namespace
 
 // --- Loading ---
@@ -214,17 +315,18 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
                                                    std::vector<std::string>* ignored) {
   auto read_text = read_file(path);
   if (!read_text) {
-    // Default settings for the session, but the file is not theirs: save_settings does not overwrite it.
+    // At launch, default settings for the session, but the file is not theirs: save_settings does not
+    // overwrite it.
     set_unreadable(path, true);
-    return std::unexpected(read_text.error());
+    return last_known(path, std::move(read_text.error()));
   }
   // Read, or missing: the transient lock has gone, writes resume.
   set_unreadable(path, false);
-  if (!*read_text) return PlaySettings{};  // absent
+  if (!*read_text) return without_file(path);  // absent
   const std::string& text = **read_text;
   // Empty or blank (cut to 0 bytes by a power cut, emptied by hand): nothing to keep, read as absent rather
   // than set aside as play.toml.v0 at every such launch.
-  if (text.find_first_not_of(" \t\r\n") == std::string::npos) return PlaySettings{};
+  if (text.find_first_not_of(" \t\r\n") == std::string::npos) return without_file(path);
   // A file from before version 2 (the sections and keys of that time) is not read: the defaults replace it.
   // It is set aside as play.toml.v<N> rather than deleted, so that its settings can still be read there.
   if (const auto version = file_version(text); version < kSettingsVersion) {
@@ -237,13 +339,13 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
       if (const auto copied = core::write_text_atomically(kept, text); !copied) {
         log_channel("app")->warn("{}: old version {}, neither renamed nor copied ({}); default settings",
                                  core::to_utf8(path.filename()), version, copied.error().detail);
-        return PlaySettings{};
+        return without_file(path);
       }
     }
     log_channel("app")->info("{}: old version {}, set aside as {}; default settings",
                              core::to_utf8(path.filename()), version, core::to_utf8(kept.filename()));
     if (ignored != nullptr) *ignored = {std::string(kSetAsidePrefix) + core::to_utf8(kept.filename())};
-    return PlaySettings{};
+    return without_file(path);
   }
   std::vector<std::string> dropped;
   auto settings = parse_settings_lenient(text, &dropped);
@@ -255,16 +357,20 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
                                core::to_utf8(path.filename()), *version, kSettingsVersion);
   }
   for (const std::string& why : dropped)
-    log_channel("app")->warn("{}: value set aside, default kept ({})", core::to_utf8(path.filename()), why);
+    log_channel("app")->warn("{}: value set aside, default kept: {}", core::to_utf8(path.filename()), why);
   if (ignored != nullptr) *ignored = std::move(dropped);
   if (!settings)
-    return std::unexpected(
-        Refusal{.code = settings.error().code,
-                .detail = std::format("{}: {}", core::to_utf8(path), settings.error().detail),
-                .key = settings.error().key});
-  if (toml::parse_result seen_now = toml::parse(format_settings(*settings)); seen_now)
-    remember(path, std::move(seen_now).table());
-  return settings;
+    return last_known(path,
+                      Refusal{.code = settings.error().code,
+                              .detail = std::format("{}: {}", core::to_utf8(path), settings.error().detail),
+                              .key = settings.error().key});
+  PlaySettings session = with_unwritten(path, *settings);
+  remember_read(path, *settings, session);
+  return session;
+}
+
+bool settings_unwritten(const std::filesystem::path& path) {
+  return unwritten(path).has_value();
 }
 
 std::expected<core::Settings, Refusal> load_engine_settings(const std::filesystem::path& path,
@@ -319,8 +425,10 @@ std::expected<void, Refusal> save_engine_settings(const std::filesystem::path& p
 std::expected<PlaySettings, Refusal> peek_settings(const std::filesystem::path& path) {
   auto text = read_file(path);
   if (!text) return std::unexpected(text.error());
-  if (!*text || file_version(**text) < kSettingsVersion) return PlaySettings{};
-  return parse_settings_lenient(**text);
+  if (!*text || file_version(**text) < kSettingsVersion) return unwritten_or_default(path);
+  auto settings = parse_settings_lenient(**text);
+  if (!settings) return settings;
+  return with_unwritten(path, *settings);
 }
 
 bool current_settings_file(const std::filesystem::path& path) {
@@ -340,9 +448,21 @@ bool names_key(const std::filesystem::path& path, std::string_view section, std:
 // --- Writing ---
 
 void note_session_start(const std::filesystem::path& path, const PlaySettings& started) {
-  if (!is_unreadable(path) || remembered(path)) return;
-  if (toml::parse_result base = toml::parse(format_settings(started)); base)
-    remember(path, std::move(base).table());
+  const toml::parse_result now = toml::parse(format_settings(started));
+  if (!now) return;
+  SeenSettings& s = seen();
+  const std::scoped_lock lock(s.mutex);
+  const auto base = s.bases.find(path);
+  if (base == s.bases.end() || base->second.from == Base::From::File) return;
+  base->second.from = Base::From::Session;
+  // What a refused write holds stays a change of the user, but not what the preset has put since beside it.
+  const auto kept = s.unwritten.find(path);
+  if (kept == s.unwritten.end()) {
+    base->second.table = now.table();
+  } else if (const toml::parse_result before = toml::parse(format_settings(kept->second.settings)); before) {
+    apply_own_changes(base->second.table, before.table(), now.table());
+    kept->second.settings = settings_from_table(now.table()).value_or(started);
+  }
 }
 
 namespace {
@@ -454,7 +574,11 @@ std::expected<void, Refusal> save_settings(const std::filesystem::path& path, co
   const auto accepted = without_refused_values(path, settings, refused);
   if (!accepted) return std::unexpected(accepted.error());
   auto written = save_settings_locked(path, *accepted);
-  if (!written) return written;
+  if (!written) {
+    keep_unwritten(path, *accepted, ticket);
+    return written;
+  }
+  forget_unwritten(path, ticket);
   order.written[path] = ticket;
   if (refused) return std::unexpected(std::move(*refused));
   return written;
@@ -466,6 +590,7 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
                                                   const PlaySettings& settings) {
   // A file that could not be read at launch: the session runs on the defaults, writing them would replace it.
   // Read again at each attempt; a transient refusal (antivirus, indexer) does not block the whole session.
+  // Then only the values changed since the merge base replace the file's.
   if (is_unreadable(path)) {
     if (auto again = read_file(path); !again)
       return refuse(RefusalCode::FileUnwritable,
@@ -473,11 +598,6 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
     set_unreadable(path, false);
     log_channel("app")->info("{} reads again: the session's changes are written to it",
                              core::to_utf8(path.filename()));
-    // The session started on the defaults: they are the merge base (note_session_start, with the preset's
-    // chain, comes first), and only the values changed since replace the file's.
-    if (!remembered(path))
-      if (toml::parse_result base = toml::parse(format_settings(PlaySettings{})); base)
-        remember(path, std::move(base).table());
   }
   std::string text = format_settings(settings);
   // Formatted and read only once: the merge and the base of the next one start from the same table.

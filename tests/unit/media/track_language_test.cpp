@@ -24,6 +24,7 @@ TrackInfo track(int index, TrackKind kind, const char* language, const char* tit
 
 TEST_CASE("title: acronyms and language names", "[media][language]") {
   CHECK(language_from_title("VOSTFR") == "fre");
+  CHECK(language_from_title("SUBFRENCH") == "fre");
   CHECK(language_from_title("[VF] 5.1") == "fre");
   CHECK(language_from_title("Français") == "fre");
   CHECK(language_from_title("FRANÇAIS") == "fre");
@@ -76,6 +77,7 @@ TEST_CASE("choice: tracks without a tag follow their title", "[media][language]"
 // track, they keep their meaning.
 TEST_CASE("language: \"VOSTFR\" on an audio track does not make it French", "[media][language]") {
   CHECK(track_language(track(0, TrackKind::Audio, "", "VOSTFR")).empty());
+  CHECK(track_language(track(0, TrackKind::Audio, "", "SUBFRENCH")).empty());
   CHECK(track_language(track(0, TrackKind::Audio, "", "VOSTA")).empty());
   CHECK(track_language(track(0, TrackKind::Audio, "", "VOSTFR Japonais")) == "jpn");
   CHECK(track_language(track(0, TrackKind::Subtitle, "", "VOSTFR")) == "fre");

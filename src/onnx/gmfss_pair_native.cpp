@@ -22,7 +22,7 @@ namespace ir = lower::onnx;
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "native GMFSS: pair not recognized: " + std::move(detail)});
+      Refusal{RefusalCode::ModelMismatch, "native GMFSS: pair not recognized: " + std::move(detail)});
 }
 
 // A convolution read: its stored weights, and its nodes in the graph (the FeatureNet runs twice).
@@ -177,23 +177,23 @@ std::expected<void, Refusal> check_step(const GmfssGrid& grid, const GmfssGridSt
   const GmfssGridTensor& out = grid.tensors[static_cast<std::size_t>(step.to)];
   const GmfssGridConv& conv = step.conv;
   if (conv.transposed || step.shuffle || (conv.stride != 1 && conv.stride != 2))
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "3 × 3 of stride 1 or 2 expected"});
+    return std::unexpected(Refusal{RefusalCode::ModelMismatch, "3 × 3 of stride 1 or 2 expected"});
   if (image && (conv.stride != 2 || conv.cin > 3))
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "the frame: 3 channels, stride 2"});
+    return std::unexpected(Refusal{RefusalCode::ModelMismatch, "the frame: 3 channels, stride 2"});
   if ((conv.cin + 15) / 16 * 16 != in.channels)
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "input channels"});
+    return std::unexpected(Refusal{RefusalCode::ModelMismatch, "input channels"});
   if (level_after(in.level, conv.stride) != out.level)
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "output size"});
+    return std::unexpected(Refusal{RefusalCode::ModelMismatch, "output size"});
   if (conv.cout > out.channels || out.channels > (conv.cout + 15) / 16 * 16 || out.channels % 8 != 0)
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "output channels"});
+    return std::unexpected(Refusal{RefusalCode::ModelMismatch, "output channels"});
   if (step.skip >= 0) {
     const GmfssGridTensor& skip = grid.tensors[static_cast<std::size_t>(step.skip)];
     if (skip.level != out.level || skip.channels != out.channels)
-      return std::unexpected(Refusal{RefusalCode::FieldMissing, "residual"});
+      return std::unexpected(Refusal{RefusalCode::ModelMismatch, "residual"});
   }
   if (conv.weights.size() != static_cast<std::size_t>(conv.cout) * static_cast<std::size_t>(conv.cin) * 9U ||
       conv.bias.size() != static_cast<std::size_t>(conv.cout))
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "weights"});
+    return std::unexpected(Refusal{RefusalCode::ModelMismatch, "weights"});
   return {};
 }
 

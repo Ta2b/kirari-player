@@ -94,6 +94,15 @@ TEST_CASE("HDR output: the Surface white slider sets the white as a share of the
     CHECK(higher.curve_gain == Approx(1.0));
     before = higher.white;
   }
+  // The stack's sliders no longer move it.
+  for (const int slider : {-100, 0, 100}) {
+    const gpu_test::Pile pile(slider, slider);
+    GradeParams moved = gpu_test::player_params(1000.0);
+    moved.look_mixes = pile.mixes;
+    moved.white_level = 0.4;
+    CAPTURE(slider);
+    CHECK(output_tune(moved, pile.luts, 203.0, 1000.0).white == Approx(400.0).epsilon(0.002));
+  }
   // Without a stack, nothing is compressed: the slider does nothing there.
   GradeParams bare = gpu_test::player_params(1000.0);
   bare.white_level = 0.5;

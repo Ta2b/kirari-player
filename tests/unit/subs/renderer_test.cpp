@@ -2,10 +2,13 @@
 #include <cstdint>
 #include <cstdlib>
 #include <format>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <tuple>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -43,9 +46,10 @@ struct Bench {
 
   enum class Format : std::uint8_t { Ass, Srt };
 
-  explicit Bench(std::string_view script, Format format = Format::Ass)
+  explicit Bench(std::string_view script, Format format = Format::Ass,
+                 kirari::subs::TextLook look = kirari::subs::TextLook::Outline)
       : track(format == Format::Ass ? kirari::subs::SubtitleTrack::from_ass(library, script).value()
-                                    : kirari::subs::SubtitleTrack::from_srt(library, script).value()) {}
+                                    : kirari::subs::test::srt_track(library, script, look).value()) {}
 
   void recycle() {
     for (auto& atlas : returned) pool.give_back(std::move(atlas));
@@ -374,6 +378,73 @@ TEST_CASE("Rendering: a non-square pixel stretches the video at display, the scr
   CHECK(anamorphic.x0 < square.x0 - 50);
 }
 
+namespace {
+// The box of a cue is black, let through at 38 %; the text over it is opaque.
+bool box_colour(const kirari::subs::Rgba8& colour) {
+  return colour.r == 0 && colour.g == 0 && colour.b == 0 && colour.a > 0 && colour.a < 255;
+}
+// How many boxes each pixel of the image carries, at most; 0: no box.
+int box_layers(const SubtitleFrame& frame) {
+  std::vector<int> layers(static_cast<std::size_t>(frame.width) * static_cast<std::size_t>(frame.height));
+  for (const auto& rect : frame.rects) {
+    if (!box_colour(rect.color)) continue;
+    for (int y = 0; y < rect.src.height; ++y) {
+      for (int x = 0; x < rect.src.width; ++x) {
+        const int px = rect.dst_x + x;
+        const int py = rect.dst_y + y;
+        if (px < 0 || py < 0 || px >= frame.width || py >= frame.height) continue;
+        const auto at = static_cast<std::size_t>((rect.src.y + y) * frame.atlas->width + rect.src.x + x);
+        if (frame.atlas->pixels[at] > 0)
+          ++layers[static_cast<std::size_t>(py) * static_cast<std::size_t>(frame.width) +
+                   static_cast<std::size_t>(px)];
+      }
+    }
+  }
+  return *std::ranges::max_element(layers);
+}
+}  // namespace
+
+// The box lets the picture through: two boxes over each other make a darker bar.
+TEST_CASE("Rendering: the box of a text track never darkens itself", "[render][srt]") {
+  constexpr std::string_view kOver = "00:00:00,000 --> 00:00:01,000\n";
+  const auto layers = [&](std::initializer_list<std::string_view> cues, int width, int height) {
+    std::string srt;
+    for (const std::string_view cue : cues) srt += std::format("1\n{}{}\n\n", kOver, cue);
+    Bench bench(srt, Bench::Format::Srt, kirari::subs::TextLook::Box);
+    const SubtitleFrame frame = bench.render(0.5, width, height);
+    REQUIRE(frame.atlas != nullptr);
+    return box_layers(frame);
+  };
+  for (const auto& [width, height] : {std::pair{640, 360}, std::pair{1280, 720}, std::pair{2560, 1440}}) {
+    INFO(width << " x " << height);
+    CHECK(layers({"Are you coming?"}, width, height) == 1);
+    CHECK(layers({"- Are you coming?\n- Yes, right now!"}, width, height) == 1);
+    CHECK(layers({"Yes, <i>right</i> now!"}, width, height) == 1);
+    CHECK(layers({"- Are you coming?\n- Yes, <i>right now</i>!"}, width, height) == 1);
+    CHECK(layers({"The first one", "The second one", "And a third\non two lines"}, width, height) == 1);
+  }
+}
+
+TEST_CASE("Rendering: a line on a box keeps its atlas while it stays on screen", "[render][srt]") {
+  Bench bench(
+      "1\n00:00:00,000 --> 00:00:01,000\n- Are you coming?\n- Yes, <i>right</i> now!\n\n"
+      "2\n00:00:01,000 --> 00:00:02,000\nAnother line\n",
+      Bench::Format::Srt, kirari::subs::TextLook::Box);
+  const SubtitleFrame first = bench.render(0.2);
+  const SubtitleFrame second = bench.render(0.6);
+  REQUIRE(first.atlas != nullptr);
+  CHECK(second.atlas == first.atlas);
+  CHECK(second.atlas->generation == first.atlas->generation);
+  CHECK(second.rects == first.rects);
+
+  const SubtitleFrame other = bench.render(1.5);
+  REQUIRE(other.atlas != nullptr);
+  CHECK(other.atlas->generation > first.atlas->generation);
+  // The same line at another size is another content.
+  const SubtitleFrame bigger = bench.render(1.6, kScriptWidth * 2, kScriptHeight * 2);
+  CHECK(bigger.atlas->generation > other.atlas->generation);
+}
+
 TEST_CASE("Rendering: a text track keeps square letters on a non-square pixel (F32-04)", "[render][srt]") {
   // The same SRT over a 480 × 480 storage, at the same height on screen: an SRT is not written for the
   // storage, its letters do not widen with the 4:3 pixel.
@@ -460,9 +531,8 @@ TEST_CASE("Rendering: the raise moves bottom dialogue above the bar, not the sig
   CHECK(refused.error().code == kirari::RefusalCode::FieldOutOfRange);
 }
 
-// Two cuneiform signs no usual font carries, on screen for two seconds: libass says so for each one at each
-// image.
-// Two code points no version of Unicode assigns: Windows carries a font for every real script.
+// Two code points no version of Unicode assigns (Windows carries a font even for cuneiform), on screen for
+// two seconds: libass says so for each one at each image.
 TEST_CASE("libass: a missing glyph is said once, then counted", "[render][log]") {
   kirari::app::play::test::CapturedLog log;
   {

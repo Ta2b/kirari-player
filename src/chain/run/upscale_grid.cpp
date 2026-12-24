@@ -62,6 +62,7 @@ std::expected<OutputGrid::Step, Refusal> OutputGrid::advance(const DecodedFrame&
   Step step{.free = pace.free, .instants = *instants};
   step.on_grid = step.instants && step.instants->event == core::GridEvent::Pair &&
                  !step.instants->instants().empty() && !step.instants->instants().front().is_source();
+  step.spacing_us = spacing(frame, pace, step.on_grid);
   if (!step.on_grid) return step;
   if (pace.free) {
     step.wanted = 2;
@@ -70,6 +71,15 @@ std::expected<OutputGrid::Step, Refusal> OutputGrid::advance(const DecodedFrame&
     skip_late(frame, pace.factor, step);
   }
   return step;
+}
+
+// A pair too long to be interpolated only shows its source: its whole gap is the spacing. A cut or a held
+// drawing keeps the spacing of the grid: the engine alone gives up its middle.
+std::int64_t OutputGrid::spacing(const DecodedFrame& frame, const Pace& pace, bool on_grid) const {
+  const std::optional<SourceAt>& previous = frames_.previous;
+  if (pace.free || !previous || previous->epoch != frame.epoch) return 0;
+  const std::int64_t gap = std::max<std::int64_t>(pts_gap_us(previous->pts_us, frame.pts_us), 0);
+  return on_grid && gap <= kMaxPairGapUs ? gap * pace.factor.den / pace.factor.num : gap;
 }
 
 // Late on the master clock (GPU overloaded: 4K ×3, heavy scene): the leading intermediate instants that will
@@ -177,6 +187,7 @@ void OutputGrid::plan(const DecodedFrame& frame, const Step& step, const Pair& p
     return gaps ? planned_gap(std::exchange(planned_pts_, pts), pts) : 0;
   };
   owes_ = false;
+  plan_.spacing_us = step.spacing_us;
   plan_.outputs = 0;
   plan_.intermediates = 0;
   if (!pair.runs || !step.instants) {

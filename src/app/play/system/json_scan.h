@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kirari::app::play {
 
@@ -21,6 +22,10 @@ std::optional<std::string_view> json_string(std::string_view text, std::string_v
 // The same string, its escapes read (\n, \", \uXXXX and its pairs into UTF-8): a text to show, like an
 // AniList title. Nothing without the key, if the value is not a string or if an escape is wrong.
 std::optional<std::string> json_text(std::string_view text, std::string_view key);
+
+// The strings of the array that follows ""key":", their escapes read: AniList's synonyms. Up to the first
+// value that is not a string; empty without the key or for a value that is not an array.
+std::vector<std::string> json_texts(std::string_view text, std::string_view key);
 
 // The boolean that follows ""key":"; nothing without the key or if the value is not true or false.
 std::optional<bool> json_bool(std::string_view text, std::string_view key);

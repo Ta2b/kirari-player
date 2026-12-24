@@ -266,17 +266,6 @@ void feed_film(Rig& rig, std::uint32_t first, std::uint32_t last) {
   }
 }
 
-// The stage has nothing left to do; its slots are returned as they arrive if release.
-bool drained(Rig& rig, bool release = true) {
-  const auto until = std::chrono::steady_clock::now() + 5s;
-  while (!rig.stage->idle()) {
-    if (std::chrono::steady_clock::now() > until) return false;
-    if (release) rig.release_all();
-    std::this_thread::sleep_for(1ms);
-  }
-  return true;
-}
-
 test::FakeClock far_ahead() {
   test::FakeClock clock;
   clock.value = ClockSnapshot{
@@ -413,14 +402,14 @@ TEST_CASE("gpu stage: Fast, the source after a cut keeps the flash gain of its o
 
   // The image opens the dimmed sequence, or closes it: no gain on the other side of its pts.
   const auto dim = [](std::int64_t source, float gain) {
-    return media::FlashDim{.pts_us = source * kFilmUs, .w = 1, .h = 1, .gains = {gain}};
+    return media::FlashDim{.pts_us = source * kFilmUs, .gain = gain};
   };
   const std::vector<media::FlashDim> first{dim(3, 0.05F), dim(4, 0.1F)};
   const std::vector<media::FlashDim> last{dim(2, 0.1F), dim(3, 0.05F)};
   for (const auto& dims : {first, last}) {
     const auto shown = media::dim_in(dims, content_us(*cut));
     REQUIRE(shown);
-    CHECK(shown->gains == std::vector<float>{0.05F});
+    CHECK(shown->gain == 0.05F);
   }
   // An interpolated frame has no source of its own: its instant says what it shows.
   for (const RingFrame& f : frames)
@@ -467,8 +456,8 @@ std::vector<RingFrame> movement_ends(After after, Drawing drawing, std::int64_t 
   const std::int64_t now = host_now_us();
   if (service_us > 0) {
     rig.live->auto_expect(1'000, 2, 0);
-    rig.live->auto_written(999, 1'000, now - 2 * service_us, now - service_us);
-    rig.live->auto_written(999, 1'000, now - service_us, now);
+    rig.live->auto_written(1'000, now - 2 * service_us, now - service_us);
+    rig.live->auto_written(1'000, now - service_us, now);
   }
   const bool cut = after == After::Cut;
   rig.backend.score(SourceId{kLastMoving}, SourceId{kLastMoving + 1}, cut ? 0.5 : 0.0, cut ? 1000 : 0);
@@ -492,6 +481,41 @@ const RingFrame* last_drawing(const std::vector<RingFrame>& frames, After after)
 }
 
 }  // namespace
+
+TEST_CASE("gpu stage: Fast, the source shown before its pair keeps its own grain and pixel shape",
+          "[app][stage][free][grain]") {
+  // 8 closes a movement, 9 opens another shot: 8 is written during the pair (8, 9), when 9 is already there.
+  bool before_pair = false;
+  for (int phase = 0; phase < 8; ++phase) {
+    CAPTURE(phase);
+    Rig rig;
+    const test::FakeClock clock = far_ahead();
+    rig.backend.score(SourceId{kLastMoving}, SourceId{kLastMoving + 1}, 0.5, 1000);
+    rig.start(on_vsyncs(rig, clock, kLastMoving * kFilmUs + std::int64_t{phase} * 2'000, Drawing::Rife),
+              &clock);
+    for (std::uint32_t id = 1; id <= kLastMoving + 1; ++id) {
+      DecodedFrame frame = test::host_frame(id, kWidth, kHeight, static_cast<std::int64_t>(id) * kFilmUs);
+      frame.grain = std::make_shared<Av1Grain>(Av1Grain{.seed = id, .num_y_points = 1});
+      frame.sar_num = static_cast<int>(id);
+      frame.sar_den = 100;
+      const bool pushed = rig.push(std::move(frame));
+      REQUIRE(pushed);
+      rig.release_all();
+    }
+    rig.stage->post(StreamEnd{.epoch = 0});
+    REQUIRE(drained(rig));
+    rig.stage.reset();
+    for (const RingFrame& f : rig.sink.frames()) {
+      if (f.left != f.right) continue;
+      CAPTURE(f.left.value, f.pair.value);
+      before_pair = before_pair || (f.left == SourceId{kLastMoving} && f.pts_us > kLastMoving * kFilmUs);
+      REQUIRE(f.grain);
+      CHECK(f.grain->seed == f.left.value);
+      CHECK(f.sample_aspect == f.left.value / 100.0);
+    }
+  }
+  CHECK(before_pair);
+}
 
 TEST_CASE("gpu stage: Fast, the last drawing of a movement is shown at the next vsync",
           "[app][stage][free][vsync]") {
@@ -714,7 +738,7 @@ TEST_CASE("gpu stage: Fast, a pair that loses its source still measures its inte
   REQUIRE(drained(rig));
   REQUIRE(rig.sink.frames().size() == 2);  // the source is late
   CHECK(rig.live->free_info(made.submitted_us).service_us == 0);
-  rig.live->auto_written(made.left.value, made.right.value, made.submitted_us, made.submitted_us + 15'000);
+  rig.live->auto_written(made.pair.value, made.submitted_us, made.submitted_us + 15'000);
   CHECK(rig.live->free_info(made.submitted_us).service_us >= 15'000);
 }
 

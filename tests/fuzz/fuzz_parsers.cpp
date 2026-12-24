@@ -54,7 +54,6 @@ namespace {
 // The ONNX readers of onnx/ on a model: nothing must crash or read outside the buffer.
 void read_with_prepare(std::span<const std::byte> model) {
   (void)kirari::onnx::scan_onnx(model);
-  (void)kirari::onnx::onnx_external_locations(model);
   (void)kirari::onnx::read_onnx_graph(model);
   (void)kirari::onnx::analyze_rife(model);
   (void)kirari::onnx::analyze_drba(model);

@@ -14,16 +14,19 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include "../lower/onnx_builder.h"
 #include "backend_rig.h"
+#include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/backend/net/artifact.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/gate.h"
+#include "gpu/vulkan/compute/sync.h"
 #include "lower/interpreter.h"
 #include "net_rig.h"
 
@@ -262,7 +265,7 @@ TEST_CASE("Backend: the reduced precision notice follows the artifact up to the 
 TEST_CASE("Backend: the float16 computation of the float32 ArtCNN is announced", "[vk_backend][backend]") {
   TempDir dir("half-storage");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
-  if (!backend->capabilities().fp16) SKIP("device without float16");
+  if (!backend->profile().target.f16_storage) SKIP("device without float16");
   const std::filesystem::path file =
       std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F32_rgb_fp16.onnx";
   std::ifstream in(file, std::ios::binary);
@@ -340,7 +343,7 @@ TEST_CASE("Backend: artifact, round trip and refusals", "[vk_backend][backend]")
   CHECK(data.choices.size() == data.graph.nodes.size());
   CHECK_FALSE(data.shaders.empty());
   CHECK(data.device_key == backend->profile().key);
-  (void)require_value(vk::net::verify_artifact(data, backend->profile()));
+  require_ok(vk::net::check_artifact(data, backend->profile()));
 
   std::vector<std::byte> corrupt = bytes;
   corrupt[corrupt.size() / 2] ^= std::byte{0x40};
@@ -352,13 +355,17 @@ TEST_CASE("Backend: artifact, round trip and refusals", "[vk_backend][backend]")
 
   vk::DeviceProfile other = backend->profile();
   other.key = "1002:744c:radv:Mesa:0";
-  require_refusal(vk::net::verify_artifact(data, other), RefusalCode::DeviceMismatch);
+  require_refusal(vk::net::check_artifact(data, other), RefusalCode::DeviceMismatch);
   vk::net::ArtifactData changed = data;
   changed.shaders.front().hash ^= 1;
-  require_refusal(vk::net::verify_artifact(changed, backend->profile()), RefusalCode::FormatVersion);
+  // Shaders changed since the build: neither checked nor loaded, build redoes the artifact.
+  require_refusal(vk::net::check_artifact(changed, backend->profile()), RefusalCode::FormatVersion);
+  require_ok(vk::net::write_file(artifact.path, vk::net::serialize(changed)));
+  require_refusal(backend->load(artifact), RefusalCode::FormatVersion);
+  CHECK(build(*backend, model, shapes(12, 16)).path == artifact.path);
+  CHECK(require_value(vk::net::read_file(artifact.path)) == bytes);
   changed = data;
   changed.dispatches.front().groups[0] += 1;
-  require_refusal(vk::net::verify_artifact(changed, backend->profile()), RefusalCode::FormatVersion);
   // Without lowering, nothing shows; the load redoes the program and rewrites the artifact.
   require_ok(vk::net::check_artifact(changed, backend->profile()));
   require_ok(vk::net::write_file(artifact.path, vk::net::serialize(changed)));
@@ -403,15 +410,12 @@ TEST_CASE("Backend: unknown operator, cancellation and precision refused at buil
   require_refusal(backend->alloc_tensor(TensorType::F16, Shape{{1, 3, 0, 64}}), RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("Backend: render device, capabilities and match", "[vk_backend][backend]") {
+TEST_CASE("Backend: render device and capabilities", "[vk_backend][backend]") {
   TempDir dir("device");
   auto backend = make_backend(dir.path());
   const BackendCaps caps = backend->capabilities();
   CHECK(caps.name == "vulkan");
   CHECK_FALSE(caps.device_name.empty());
-  CHECK(caps.matrix_units == backend->profile().target.matrix_units);
-  CHECK(backend->match(backend->context().uuid()) == DeviceMatch::Same);
-  CHECK(backend->match(DeviceUuid{}) == DeviceMatch::Different);
 
   const GpuDevice cuda{.api = GpuApi::Cuda, .pci_vendor = pci::kNvidia};
   require_refusal(vk::VulkanBackend::create(BackendInit{.render = &cuda}), RefusalCode::DeviceMismatch);
@@ -447,7 +451,7 @@ TEST_CASE("Backend: adoption of the render device", "[vk_backend][backend]") {
                    .compute = {.family = c.queue_family(), .index = c.queue_index()}};
   auto adopted =
       require_value(vk::VulkanBackend::create(BackendInit{.render = &render, .cache_dir = dir.path()}));
-  CHECK(adopted->match(render.uuid) == DeviceMatch::Same);
+  CHECK(adopted->context().uuid() == render.uuid);
   CHECK(adopted->context().device() == c.device());
   CHECK_FALSE(adopted->context().owns_device());
   // The matrix units only serve if render has enabled them: not here.
@@ -629,6 +633,42 @@ TEST_CASE("Backend: a gate short of memory does not keep the reference kernels",
   CHECK(build(*next, model, shapes(64, 64)).reused);
 }
 
+// The float twin takes about twice the memory of the network: it lacks some first. The gate then compares
+// with the reference kernels, a wider rule: what it lets through is judged again once the memory is back, and
+// a card where the twin never fits does not build at every opening.
+TEST_CASE("Backend: a float twin short of memory is judged again at the next opening",
+          "[vk_backend][backend]") {
+  TempDir dir("twin-memory");
+  Journal journal;
+  auto backend =
+      make_logged_backend(journal, BackendInit{.cache_dir = dir.path() / "cache"}, {.autotune = true});
+  if (!backend->profile().target.f16_storage) SKIP("no float16 storage");
+  const ModelSpec model = write_model(dir.path(), "span_twin", span_model(true), TensorType::F16);
+  const auto unjudged = [](const Artifact& artifact) {
+    return require_value(vk::net::deserialize(require_value(vk::net::read_file(artifact.path)))).unjudged;
+  };
+  // The first submission of the twin, then that of its replay without the reduced sums.
+  Progress short_twin{.report = [&](float, const std::string& stage) {
+    if (stage == "lowered") backend->context().fail_next_submits(2);
+  }};
+  const Artifact first = require_value(backend->build(model, shapes(64, 64), short_twin));
+  INFO(journal.text());
+  REQUIRE(journal.text().contains("gate judged without the float computation"));
+  CHECK(unjudged(first) == 1);
+
+  SECTION("the memory is back") {
+    const Artifact again = build(*backend, model, shapes(64, 64));
+    CHECK_FALSE(again.reused);
+    CHECK(unjudged(again) == 0);
+    CHECK(build(*backend, model, shapes(64, 64)).reused);
+  }
+  SECTION("the twin never fits") {
+    int builds = 0;
+    while (builds < 10 && !require_value(backend->build(model, shapes(64, 64), short_twin)).reused) ++builds;
+    CHECK(builds == 3);
+  }
+}
+
 TEST_CASE("Backend: an artifact whose program changed goes through the gate again at load (A45-13)",
           "[vk_backend][backend]") {
   TempDir dir("gate");
@@ -662,9 +702,12 @@ TEST_CASE("Backend: an artifact whose program changed goes through the gate agai
   (void)require_value(backend->load(artifact));
   CHECK(gates() > built);
   CHECK(journal.text().find("program rebuilt differently") != std::string::npos);
-  (void)require_value(vk::net::verify_artifact(
-      require_value(vk::net::deserialize(require_value(vk::net::read_file(artifact.path)))),
-      backend->profile()));
+  // Rewritten for the program that serves: the next load has nothing to redo.
+  const std::vector<std::byte> rewritten = require_value(vk::net::read_file(artifact.path));
+  const std::size_t replayed = gates();
+  (void)require_value(backend->load(artifact));
+  CHECK(gates() == replayed);
+  CHECK(require_value(vk::net::read_file(artifact.path)) == rewritten);
 }
 
 // The gate's lines are only written at build time: a network read back from the cache says in the log of
@@ -740,4 +783,30 @@ TEST_CASE("Backend: reference of the kernel verdict and host copies of the tenso
   kirari::lower::Value got_value{.type = want[0].type, .dims = want[0].dims};
   for (const auto& p : got.planes) got_value.f.insert(got_value.f.end(), p.data.begin(), p.data.end());
   require_close(got_value, want[0], half ? kFp16 : kFp32, "reference SPAN");
+}
+
+// The end of a chain gives back the ring of the screen right after the drain: whatever its last submission
+// writes must be written by then, however slow the GPU.
+TEST_CASE("Backend: the drain waits for the end of the queued work", "[vk_backend][backend]") {
+  TempDir dir("drain");
+  auto backend = make_backend(dir.path());
+  vk::VkContext& context = backend->context();
+  auto gate = require_value(vk::TimelineSemaphore::create(context, 0));
+  const kernels::RgbImage image = synthetic_rgb(32, 16, 3);
+  auto in = rgb_tensor(*backend, 32, 16, TensorType::F32);
+  auto out = rgb_tensor(*backend, 32, 16, TensorType::F32);
+  write_tensor(*backend, in->tensor(), rgb_bytes(image, TensorType::F32));
+  require_ok(backend->wait(Fence{.handle = reinterpret_cast<std::uintptr_t>(gate.handle()), .value = 1}));
+  require_ok(backend->kernels()->resample(in->tensor(), kernels::Filter::Area, out->tensor()));
+  const Fence done = require_value(backend->signal());
+  bool signalled = false;
+  std::jthread gpu([&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    signalled = gate.signal(1).has_value();
+  });
+  backend->drain();
+  require_ok(context.wait_on_host({.semaphore = vk::detail::to_semaphore(done.handle), .value = done.value},
+                                  std::chrono::nanoseconds::zero()));
+  gpu.join();
+  CHECK(signalled);
 }

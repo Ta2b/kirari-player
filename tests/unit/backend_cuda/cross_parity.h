@@ -6,7 +6,7 @@
 // floors (app/play/engines/kernel_verdict.h): what the parity measures here is what the player judges on each
 // card.
 //
-// Each judgement writes a row in the KIRARI_PARITE_REPORT report (node_parity.h), with columns ordered like
+// Each judgement writes a row in the KIRARI_PARITY_REPORT report (node_parity.h), with columns ordered like
 // the nodes': network, PSNR (dB), threshold (dB), maximum absolute difference, pixels, PSNR of the worst tile
 // (dB).
 #pragma once

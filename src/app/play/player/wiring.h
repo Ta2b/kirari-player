@@ -30,13 +30,19 @@ class SubtitleLead;
 // --- Clocks ---
 
 // Master clock without an audio track, or when the screen leads: host time, started and stopped by the
-// session, at the speed that aligns the output with the vsyncs (1 otherwise).
+// session, at the speed that aligns the output with the vsyncs (1 otherwise); held for the sound, the audio
+// thread starts it.
 class HostClock final : public MasterClock {
  public:
   ClockSnapshot snapshot() const override;
   // Starts from media_us; keep_position: from where it stopped if it is the same epoch (resuming when the
   // screen leads and audio follows it, as master audio resumes from where it stopped).
   void start(std::uint32_t epoch, std::int64_t media_us, std::int64_t host_us, bool keep_position = false);
+  // The same position, but stopped until release(): the sound, which follows this clock, opens its device
+  // first. Any other order lifts the wait.
+  void hold(std::uint32_t epoch, std::int64_t media_us, std::int64_t host_us, bool keep_position = false);
+  // Starts a held clock; false, and nothing changed, for any other.
+  bool release(std::int64_t host_us);
   void pause(std::int64_t host_us);
   void flush(std::uint32_t epoch);
   // Speed: at once if the clock is running (from its position at host_us), otherwise at the start.
@@ -49,6 +55,7 @@ class HostClock final : public MasterClock {
   mutable std::mutex mutex_;
   ClockSnapshot snapshot_;
   double rate_ = 1.0;
+  bool held_ = false;  // hold(), without a release() yet
 };
 
 // The clock the session and the gpu thread read when the file has sound: audio's, or the host clock when the
@@ -146,6 +153,7 @@ class ThreadStages final : public Stages {
   bool audio(const Command& command) override;
   bool set_speed(double speed) override;
   bool audio_lost(std::uint32_t epoch, std::int64_t media_us) override;
+  bool follow_jump(std::uint32_t epoch, std::int64_t shown_end_us, std::int64_t next_us) override;
   bool sound_exhausted() const override;
   void quit() override;
 

@@ -1,6 +1,7 @@
 // The engines in the settings menu (settings_engines.h).
 #include "app/play/ui/menu/settings_engines.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <filesystem>
@@ -8,6 +9,7 @@
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <vector>
 
 #include <imgui.h>
 
@@ -104,9 +106,7 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
     folder.asked.clear();
     folder.read = true;
   }
-  const ImGuiStyle& style = ImGui::GetStyle();
-  ImGui::SetNextItemWidth(
-      -(ImGui::CalcTextSize(i18n::tr("Default")).x + 2.0F * style.FramePadding.x + style.ItemSpacing.x));
+  ImGui::SetNextItemWidth(-(panel::button_width(i18n::tr("Default")) + ImGui::GetStyle().ItemSpacing.x));
   // The folder is taken at the end of the input (Enter or a click elsewhere), once checked: not at each
   // keystroke, where play.toml was rewritten with a half-typed path.
   ImGui::InputTextWithHint(std::format("##{}", id).c_str(), i18n::tr("Default folder"), folder.text.data(),
@@ -130,7 +130,7 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
   }
   if (!folder.drawn_only) take_folder(value, folder);
   ImGui::SameLine();
-  if (ImGui::Button(std::format("{}##{}", i18n::tr("Default"), id).c_str())) {
+  if (panel::button(std::format("{}##{}", i18n::tr("Default"), id).c_str())) {
     value.clear();
     folder.committed.clear();
     folder.problem.clear();
@@ -148,13 +148,17 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
 
 namespace {
 
-// The playback card, on a machine that has two or more (laptops).
+// The playback card, on a machine that has two or more (laptops). The setting keeps a name, and the first
+// card of that name plays: two cards of the same model make one choice, which cannot tell them apart.
 void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
-  if (gpus.size() < 2) return;
+  std::vector<std::string> names;
+  for (const std::string& name : gpus)
+    if (!std::ranges::contains(names, name)) names.push_back(name);
+  if (names.size() < 2) return;
   const char* shown = gpu.empty() ? i18n::tr("Automatic (dedicated card first)") : gpu.c_str();
   if (panel::combo(i18n::tr("Graphics card"), shown, !gpu.empty())) {
     if (panel::option(i18n::tr("Automatic (dedicated card first)"), gpu.empty())) gpu.clear();
-    for (const std::string& name : gpus)
+    for (const std::string& name : names)
       if (panel::option(name.c_str(), gpu == name)) gpu = name;
     ImGui::EndCombo();
   }
@@ -170,12 +174,16 @@ void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
 void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu) {
   section(i18n::tr("Engine"));
   const std::optional<core::EngineId> in_use = choices.engine_in_use;
+  // Without a video, the engine shown may stand in for the preferred one (engine_note): picking it is a
+  // choice.
+  const bool plays = !choices.no_video;
   const core::EngineId shown = draft.value_or(in_use.value_or(core::EngineId::Vulkan));
   ImGui::BeginDisabled(choices.switchable.size() < 2);
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Backend")).c_str(), std::string(engine_label(shown)).c_str())) {
+  if (panel::begin_combo(panel::left(i18n::tr("Backend")).c_str(),
+                         std::string(engine_label(shown)).c_str())) {
     for (const core::EngineId id : choices.switchable) {
       if (panel::option(std::string(engine_label(id)).c_str(), shown == id))
-        draft = id == in_use ? std::nullopt : std::optional(id);
+        draft = plays && id == in_use ? std::nullopt : std::optional(id);
     }
     ImGui::EndCombo();
   }
@@ -215,7 +223,7 @@ void stages_note(const SettingsChoices& choices, std::vector<Input>& actions) {
   if (!choices.motion_note.empty()) panel::wrapped(choices.motion_note);
   ImGui::PopStyleColor();
   ImGui::BeginDisabled(choices.preparing);
-  if (ImGui::Button(i18n::tr("Retry"))) actions.emplace_back(RetryStages{});
+  if (panel::button(i18n::tr("Retry"))) actions.emplace_back(RetryStages{});
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Retry"), i18n::tr("Prepares these engines again."), panel::Apply::Reload);
 }

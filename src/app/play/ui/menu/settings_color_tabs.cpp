@@ -6,6 +6,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <string_view>
 
 #include <imgui.h>
 
@@ -58,10 +59,18 @@ const char* display_peak_tip(bool kde_session) {
                    "highlights look clipped or dull. Recommended: auto.");
 }
 
+// Why the settings of the anime grade do nothing; empty when it plays. A source already in HDR is not graded
+// (source_fit.h): its colours stay those of the disc.
+static std::string_view ungraded(const PlaySettings& d, bool source_hdr) {
+  if (source_hdr) return i18n::tr("the source is already HDR");
+  return panel::unless(d.grade, i18n::tr("the anime grade is off"));
+}
+
 // A slider in % of the anime grade (100 %: the method as tuned), which fades out the panel while it is held.
-void percent_slider(const char* label, int& value, int reference, const char* body) {
+static void percent_slider(const char* label, int& value, int reference, const char* body,
+                           std::string_view unavailable) {
   panel::slider(label, value, reference, kAnimePercent.lo, kAnimePercent.hi, std::format("{} %", value),
-                {.body = body});
+                {.body = body, .unavailable = unavailable});
 }
 
 static void colors_section(PlaySettings& d, bool source_hdr) {
@@ -69,8 +78,14 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
   // doses and the deep blacks (the slider is their maximum, in a very bright episode); the LUT strength is in
   // Advanced (lut_section).
   section(i18n::tr("Colors"));
-  // A source already in HDR is not graded (source_fit.h): its colours stay those of the disc.
-  ImGui::BeginDisabled(source_hdr);
+  panel::check(i18n::tr("Anime grade"), d.grade, panel::defaults().grade,
+               {.body = i18n::tr(
+                    "Denser colors, deeper blacks and brighter highlights, on an HDR display as on an SDR "
+                    "one: the \"HDR colours\" of the wizard. Off, the video keeps its own colors. "
+                    "Recommended: on."),
+                .unavailable = source_hdr ? i18n::tr("the source is already HDR") : std::string_view()});
+  const std::string_view reason = ungraded(d, source_hdr);
+  ImGui::BeginDisabled(!reason.empty());
   render::GradeSettings& g = d.grade_values;
   // Two sliders per row, as in Dolphin.
   if (!panel::begin_grid("##couleurs")) {
@@ -79,10 +94,10 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
   }
   panel::cell();
   percent_slider(i18n::tr("Saturation"), g.anime_saturation, panel::defaults().grade_values.anime_saturation,
-                 i18n::tr("Color intensity. Recommended: 100 %."));
+                 i18n::tr("Color intensity. Recommended: 100 %."), reason);
   panel::cell();
   percent_slider(i18n::tr("Contrast"), g.anime_contrast, panel::defaults().grade_values.anime_contrast,
-                 i18n::tr("Gap between dark and bright areas. Recommended: 100 %."));
+                 i18n::tr("Gap between dark and bright areas. Recommended: 100 %."), reason);
   panel::cell();
   {
     const panel::BoldIf bold(g.shadows != panel::defaults().grade_values.shadows);
@@ -92,9 +107,10 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
   panel::reset_on_right_click(g.shadows, panel::defaults().grade_values.shadows);
   panel::tip(i18n::tr("Deep blacks"),
              i18n::tr("Makes dark scenes deeper and richer, less so in episodes that are dark throughout. "
-                      "Lower it if shadows lose detail. Recommended: 0.50."));
+                      "Lower it if shadows lose detail. Recommended: 0.50."),
+             panel::Apply::Live, reason);
   panel::end_grid();
-  if (ImGui::Button(i18n::tr("Defaults##couleurs"))) {
+  if (panel::button(i18n::tr("Defaults##couleurs"))) {
     const PlaySettings& defaults = panel::defaults();
     g.anime_saturation = defaults.grade_values.anime_saturation;
     g.anime_contrast = defaults.grade_values.anime_contrast;
@@ -103,6 +119,8 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
   ImGui::EndDisabled();
   if (source_hdr)
     note(i18n::tr("Greyed out: the video is already HDR, it is shown without the anime grade."));
+  else if (!d.grade)
+    note(i18n::tr("Greyed out: the anime grade is off, the video keeps its own colors."));
 }
 
 // The flash limiter (docs/flash-limiter.md): outside the HDR area, it attenuates in SDR output as in HDR, on
@@ -122,7 +140,8 @@ static void flashes_section(PlaySettings& d) {
 // fine tuning of the look, touched after the colours.
 static void lut_section(PlaySettings& d, bool source_hdr) {
   section(i18n::tr("LUT"));
-  ImGui::BeginDisabled(source_hdr);
+  const std::string_view reason = ungraded(d, source_hdr);
+  ImGui::BeginDisabled(!reason.empty());
   // One slider per row: in a half box, two side by side no longer had room for their value.
   // In bold away from the default, reset by a right click, like the other sliders.
   const PlaySettings& defaults = panel::defaults();
@@ -139,7 +158,8 @@ static void lut_section(PlaySettings& d, bool source_hdr) {
         i18n::tr(
             "More or less contrast than the reference look. Higher makes colors punchier; lower is softer "
             "and "
-            "closer to the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."));
+            "closer to the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."),
+        panel::Apply::Live, reason);
     {
       const panel::BoldIf bold(d.look_highlight != defaults.look_highlight);
       const std::string highlight = panel::left(i18n::tr("LUT highlights"));
@@ -150,9 +170,10 @@ static void lut_section(PlaySettings& d, bool source_hdr) {
     panel::tip(
         i18n::tr("LUT highlights"),
         i18n::tr("How much lights, sparks and skies shine. Higher makes them brighter; lower stays closer to "
-                 "the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."));
+                 "the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."),
+        panel::Apply::Live, reason);
   }
-  if (ImGui::Button(i18n::tr("Defaults##lut"))) {
+  if (panel::button(i18n::tr("Defaults##lut"))) {
     d.look_contrast = defaults.look_contrast;
     d.look_highlight = defaults.look_highlight;
   }
@@ -189,8 +210,8 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
         i18n::tr("The output is SDR: the HDR settings below apply when it is HDR (Video > General)."));
   ImGui::BeginDisabled(!choices.hdr_output);
   section(i18n::tr("Brightness"));
-  // Two settings per row, as in Dolphin. The surface white and the bright lights are the anime grade's:
-  // greyed on a source already in HDR, which it does not touch.
+  // Two settings per row, as in Dolphin. The surface white and the bright lights are the anime grade's, and
+  // greyed without it, the reason in the tooltip.
   if (panel::begin_grid("##luminosite")) {
     panel::cell();
     // A single slider: its left end, below the lowest adjustable peak, is "Auto", the peak the screen
@@ -210,11 +231,9 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     panel::reset_on_right_click(d.true_hdr_peak, 0);
     panel::tip(i18n::tr("Display peak"), display_peak_tip(choices.kde_session));
     panel::slider_ends(i18n::tr("Auto"), i18n::tr("Bright"));
-    // Greyed on an HDR source, the reason in the tooltip.
-    const std::string_view source_hdr =
-        choices.source_hdr ? std::string_view(i18n::tr("the source is already HDR")) : std::string_view();
+    const std::string_view reason = ungraded(d, choices.source_hdr);
     const PlaySettings& defaults = panel::defaults();
-    ImGui::BeginDisabled(choices.source_hdr);
+    ImGui::BeginDisabled(!reason.empty());
     panel::cell();
     int white = d.white_level;
     const std::string white_id = panel::left(i18n::tr("Surface white"));
@@ -231,7 +250,7 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
                         "and leaves the top for lights. Higher is brighter but paler, and the brightest "
                         "highlights clip at the peak. Lower makes the picture calmer, and spares OLED panels "
                         "that dim large bright areas, but never goes below SDR white. Recommended: 40 %."),
-               panel::Apply::Live, source_hdr);
+               panel::Apply::Live, reason);
     panel::slider_ends(i18n::tr("Calm"), i18n::tr("Bright"));
     ImGui::EndDisabled();
     panel::cell();
@@ -240,9 +259,9 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
         {.body = i18n::tr("Makes lights, sparks and magic shine above the picture's white, up to the "
                           "display peak. Experimental: skin and white areas are still often mistaken for "
                           "lights and brightened. Recommended: off."),
-         .unavailable = source_hdr});
+         .unavailable = reason});
     panel::end_grid();
-    if (ImGui::Button(i18n::tr("Defaults##hdr"))) {
+    if (panel::button(i18n::tr("Defaults##hdr"))) {
       d.true_hdr_peak = defaults.true_hdr_peak;
       d.white_level = defaults.white_level;
       d.grade_values.emitters = defaults.grade_values.emitters;

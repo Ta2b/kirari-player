@@ -178,7 +178,6 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
     return refuse(RefusalCode::FeatureUnavailable,
                   std::format("{} (sm {}.{}): without Tensor cores, this card goes through Vulkan", card.name,
                               card.major, card.minor));
-  backend->uuid_ = uuid_of(backend->properties_);
   if (auto ok = share_primary_context(backend->device_); !ok) return std::unexpected(ok.error());
   if (auto ok = backend->bind(); !ok) return std::unexpected(ok.error());
   cuda_warn(cudaRuntimeGetVersion(&backend->runtime_version_), "cudaRuntimeGetVersion");
@@ -308,20 +307,14 @@ BackendCaps CudaBackend::capabilities() const {
       .name = "cuda",
       .device_name = properties_.name,
       .driver_version = std::format("CUDA {}.{}", driver_version_ / 1000, driver_version_ % 1000 / 10),
-      .fp16 = true,
       .span_fp16_cutlass = SpanFp8Net::supported_fp16_device(properties_.major, properties_.minor),
       .rife_fused = true,
       .drba_fused = true,
       .gmfss = true,
-      .matrix_units = true,
       .lanes = lanes_,
       .ring_targets = true,
       .ring_rgb10a2 = true,
       .yuv_targets = true};
-}
-
-DeviceMatch CudaBackend::match(const DeviceUuid& render_device) const {
-  return render_device == uuid_ ? DeviceMatch::Same : DeviceMatch::Different;
 }
 
 // The models that the native kernels can take: packages (SPAN, ArtCNN) and manifests of networks split into

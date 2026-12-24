@@ -4,7 +4,6 @@
 #include <format>
 
 #include "app/play/system/json_scan.h"
-#include "core/text.h"
 
 namespace kirari::app::play {
 
@@ -29,7 +28,8 @@ std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int
 
 bool tracks_file(const FolderSeries& series, const EpisodeName& name) {
   if (series.name_title.empty()) return true;
-  return series.name_season == name.season && core::iequal(series.name_title, name.title);
+  return same_series({.title = series.name_title, .season = series.name_season, .year = series.name_year},
+                     name);
 }
 
 bool counts_in_list(const std::optional<EpisodePlace>& place) {

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <expected>
 #include <filesystem>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -18,6 +19,7 @@
 
 #include "core/charconv.h"
 #include "core/types.h"
+#include "onnx/key_lock.h"
 
 namespace kirari::app::play::tsv {
 
@@ -72,6 +74,19 @@ auto read_entries(const std::filesystem::path& store, ReadFor why, Parse parse)
     if (auto entry = parse(line)) entries.push_back(std::move(*entry));
   return entries;
 }
+
+// The turn to read a store again then rewrite it. Two open players rewrite the same file: under the lock of
+// its neighbour <store>.lock, each one reads what the other has just written and keeps it. The players of one
+// process go one after the other on writers, without delay: the file lock, taken by attempts every 20 ms,
+// would let one that rewrites constantly starve the other up to the maximum delay (seen under Windows, where
+// each write waits for the disk). A lock that does not open (read-only folder) does not prevent writing: the
+// write stays atomic. Refused when another player holds it beyond two seconds: writing without it would lose
+// what the other writes.
+struct WriteTurn {
+  std::unique_lock<std::mutex> in_process;
+  std::optional<onnx::KeyLock> between_players;
+};
+std::expected<WriteTurn, Refusal> write_turn(const std::filesystem::path& store, std::mutex& writers);
 
 // Only keeps the cap most recent entries (the last ones).
 template <class Entry>

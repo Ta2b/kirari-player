@@ -94,6 +94,16 @@ check_portable() {  # folder of the checked binaries, [other folders shipped alo
   return "$bad"
 }
 
+# The sound drivers the shipped SDL opens at run time, by the name of their library: PipeWire first, PulseAudio
+# without it. SDL's configuration drops, without an error, the one whose headers are missing (APT_PLAYER).
+check_sound() {  # libSDL3.so.0
+  local driver
+  for driver in libpipewire-0.3.so.0 libpulse.so.0; do
+    grep -aqF "$driver" "$1" ||
+      { echo "$1: built without $driver: install its headers, then run tools/deps/linux-from-source.sh" >&2; return 1; }
+  done
+}
+
 # The most recent glibc version the binaries of the given folders need ("2.39"), to state it in README.txt instead
 # of a hand-written number: check_portable only looks at library names, not symbol versions.
 glibc_needed() {  # folders…
@@ -188,6 +198,7 @@ copy_deps "$STAGE/lib" "$STAGE/kirari" "${MODULES[@]}"
 patchelf --force-rpath --set-rpath '$ORIGIN/lib' "$STAGE/kirari" "${MODULES[@]}"
 origin "$STAGE/lib"
 check_portable "$STAGE/lib"
+check_sound "$STAGE/lib/libSDL3.so.0"
 check_portable "$STAGE" "$STAGE/lib"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/"
 copy_licences "$STAGE"

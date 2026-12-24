@@ -17,10 +17,10 @@ struct Name {
 };
 
 // clang-format off
-constexpr std::array<Name, 87> kNames{{
+constexpr std::array<Name, 88> kNames{{
     {"fre", "fre"}, {"fra", "fre"}, {"fr", "fre"}, {"french", "fre"}, {"français", "fre"},
     {"francais", "fre"}, {"truefrench", "fre"}, {"vf", "fre"}, {"vff", "fre"}, {"vfq", "fre"},
-    {"vfi", "fre"}, {"vostfr", "fre"}, {"québécois", "fre"}, {"quebecois", "fre"},
+    {"vfi", "fre"}, {"vostfr", "fre"}, {"subfrench", "fre"}, {"québécois", "fre"}, {"quebecois", "fre"},
     {"eng", "eng"}, {"english", "eng"}, {"anglais", "eng"}, {"englisch", "eng"}, {"inglés", "eng"},
     {"ingles", "eng"}, {"vosta", "eng"},
     {"jpn", "jpn"}, {"jp", "jpn"}, {"jap", "jpn"}, {"japanese", "jpn"}, {"japonais", "jpn"}, {"japanisch", "jpn"},
@@ -84,10 +84,11 @@ std::optional<Word> next_word(std::string_view text, std::size_t& from) {
   return Word{.at = start, .text = text.substr(start, from - start)};
 }
 
-// On an audio track, "VOSTFR" and "VOSTA" mean the original version (subtitled): the track's language is not
-// the subtitles'. These words then name no language.
+// On an audio track, "VOSTFR", "SUBFRENCH" and "VOSTA" mean the original version (subtitled): the track's
+// language is not the subtitles'. These words then name no language.
 bool original_version(std::string_view word) {
-  return word == "vostfr" || word == "vosta" || word == "vost" || word == "vo" || word == "vostf";
+  return word == "vostfr" || word == "subfrench" || word == "vosta" || word == "vost" || word == "vo" ||
+         word == "vostf";
 }
 
 std::string_view language_in(std::string_view title, bool audio) {

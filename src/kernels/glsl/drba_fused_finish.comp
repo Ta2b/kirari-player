@@ -1,9 +1,8 @@
 #version 450
 // Fused DistilDRBA, finish: output of block 2 upscaled ×t, flow, sigmoid of the mask; then the
 // full-resolution warps and the blend (the image), or, motion variant (MOTION = 1), the flow and mask of the
-// final warp. The five channels of Z that the tile upscales are read once per group into shared memory, like
-// finish_kernel of the CUDA backend (gpu/nvidia/nets/drba/kernels.cu), instead of twenty reads per pixel.
-// Like finish_motion_pairs, each invocation does two rows: for t = 4 or 8, an even row and the next read the
+// final warp. The five channels of Z that the tile upscales are read once per group into shared memory, instead
+// of twenty reads per pixel. Each invocation does two rows: for t = 4 or 8, an even row and the next read the
 // same four points of Z, and the horizontal interpolations are shared. See drba_fused.glsl.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require

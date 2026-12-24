@@ -2,9 +2,7 @@
 #include "app/play/ui/calibration_run.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <format>
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
@@ -12,6 +10,7 @@
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/thread.h"
+#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 
@@ -127,18 +126,17 @@ CalibrationProgress CalibrationRun::progress() const {
 
 MachineCalibration CalibrationRun::attempt(const GpuFacts& gpu) const {
   const std::scoped_lock lock(shared_->mutex);
-  // The engine asked for stands for the one that played: a failed run may not have said it.
+  // The engine the runs open on stands for the one that played: a failed run may not have said it.
   const bool cuda = plan_.requested_engine == "cuda";
-  return MachineCalibration{
-      .tried = shared_->trials,
-      .gpu = gpu.name,
-      .date = std::format("{:%F}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now())),
-      .display_height = display_height_,
-      .version = cuda ? kCudaCalibrationVersion : kCalibrationVersion,
-      .engine = plan_.requested_engine,
-      .requested_engine = plan_.requested_engine,
-      .driver = gpu.driver,
-      .display_hz = plan_.display_hz};
+  return MachineCalibration{.tried = shared_->trials,
+                            .gpu = gpu.name,
+                            .date = core::local_today(),
+                            .display_height = display_height_,
+                            .version = cuda ? kCudaCalibrationVersion : kCalibrationVersion,
+                            .engine = plan_.requested_engine,
+                            .requested_engine = plan_.requested_engine,
+                            .driver = gpu.driver,
+                            .display_hz = plan_.display_hz};
 }
 
 bool CalibrationRun::measured_as(const PlaySettings& base) const {
@@ -178,6 +176,20 @@ std::string measured(const CandidateTrial* trial) {
   return i18n::tr_format("{:.1f} frames per second for {:.0f}", trial->fps, trial->target_fps);
 }
 
+// Why a stage was removed: the card, unless none of its trials ran in full, which says nothing of the card.
+std::string dropped_reason(const MachineCalibration& calibration, bool ChainCandidate::* stage,
+                           const char* card) {
+  std::string parts;
+  for (const CandidateTrial& trial : calibration.tried) {
+    if (!(trial.chain.*stage) || trial.holds) continue;
+    const std::string part = unplayed_words(trial);
+    if (part.empty()) return card;
+    if (!parts.contains(part)) parts += (parts.empty() ? "" : ", ") + part;
+  }
+  if (parts.empty()) return card;
+  return i18n::tr_format("Its trials could not run in full on this PC ({}).", parts);
+}
+
 }  // namespace
 
 std::vector<StageVerdict> stage_verdicts(const MachineCalibration& calibration, const CalibrationWish& wish,
@@ -190,22 +202,30 @@ std::vector<StageVerdict> stage_verdicts(const MachineCalibration& calibration, 
                    .kept = chosen.span,
                    .detail = chosen.span
                                  ? i18n::tr_format("{}p working size · {}", chosen.height, measured(trial))
-                                 : i18n::tr("The card does not keep up with it alongside the rest.")});
+                                 : dropped_reason(calibration, &ChainCandidate::span,
+                                                  i18n::tr("The card does not keep up with it alongside "
+                                                           "the rest."))});
   }
   if (wish.rife) {
     const std::string dropped =
         calibration.motion_unseen
             ? i18n::tr_format("This display, at {:.0f} Hz, shows no frame in between: nothing to measure.",
                               calibration.display_hz)
-            : std::string(i18n::tr("The card does not keep up with it on top of the rest."));
+            : dropped_reason(calibration, &ChainCandidate::rife,
+                             i18n::tr("The card does not keep up with it on top of the rest."));
     out.push_back({.name = i18n::tr("Smoother motion"),
                    .kept = chosen.rife,
                    .detail = chosen.rife ? measured(trial) : dropped});
   }
-  if (steady)
-    out.push_back({.name = i18n::tr("Steadier picture"),
-                   .kept = true,
-                   .detail = i18n::tr("Played during every trial: the measures above include it.")});
+  if (steady) {
+    const bool always = !std::ranges::contains(calibration.tried, kUnplayedSteady, &CandidateTrial::unplayed);
+    out.push_back(
+        {.name = i18n::tr("Steadier picture"),
+         .kept = true,
+         .detail =
+             always ? i18n::tr("Played during every trial: the measures above include it.")
+                    : i18n::tr("Could not run in every trial: the measures above do not all include it.")});
+  }
   if (hdr)
     out.push_back({.name = i18n::tr("HDR colours"),
                    .kept = true,

@@ -20,7 +20,8 @@ bool amd_matrix_cores(std::string_view gpu_name) {
   if (name.contains("(radv ") &&
       std::ranges::any_of(kWmmaChips, [&](std::string_view chip) { return name.contains(chip); }))
     return true;
-  if (name.contains("pro w7") || name.contains("r9700")) return true;
+  // The Radeon PRO W7000, and the RDNA 4 of the Radeon AI PRO, whose name says "R9" and not "RX 9".
+  if (name.contains("pro w7") || name.contains("r9700") || name.contains("r9600")) return true;
   // Strix Halo under the AMD driver: "AMD Radeon(TM) 8060S Graphics", the RADV GFX1151 above.
   if (name.contains("8060s") || name.contains("8050s") || name.contains("8040s")) return true;
   // The AMD driver only gives the product: all RX 7000 (laptops included) and 9000.

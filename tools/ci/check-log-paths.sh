@@ -6,7 +6,7 @@
 # is lowered to it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-readonly kMax=4
+readonly kMax=3
 hits="$(git ls-files -z -- 'src/*.cpp' | xargs -0 perl -0777 -ne '
   while (/(?:->|\.|::)(?:info|warn|error|critical|debug|trace)\((?:[^;"]|"(?:\\.|[^"\\])*")*;/g) {
     my $call = $&;

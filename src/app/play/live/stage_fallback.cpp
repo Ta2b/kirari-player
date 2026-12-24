@@ -36,16 +36,18 @@ std::string temporal_cancel_signature(std::string_view library) {
   return std::format("temporal-fix-cancelled|{}", library);
 }
 
-std::string temporal_refusal_signature(std::string_view library, int source_width, int source_height) {
-  return std::format("temporal-fix-refused|{}|{}x{}", library, source_width, source_height);
+std::string temporal_refusal_signature(std::string_view library, const PlaySettings& settings,
+                                       int source_width, int source_height) {
+  return std::format("temporal-fix-refused|{}|{}|{}|{}x{}", library, name(settings.temporal_fix),
+                     settings.temporal_fix_full ? "full" : "half", source_width, source_height);
 }
 
 std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_width, int source_height,
                             std::string_view library, const StageRates& rates) {
   // The work size and the source fix the engines' shape; the model, the level and the module, the graph and
-  // its build.
-  const std::string common = std::format("{}|{}x{}|{}|{}|{}", library, source_width, source_height,
-                                         s.work_height, name(s.downscale), s.restore_lines);
+  // its build. Not the reduction filter: it changes live, without touching an engine.
+  const std::string common =
+      std::format("{}|{}x{}|{}|{}", library, source_width, source_height, s.work_height, s.restore_lines);
   if (stage == ChainStage::Upscale)
     return std::format("span|{}|{}|{}", common, s.model, name(s.span_precision));
   // Interpolation also depends on SPAN: the warp order, which the highest factor and the output fix, computed
@@ -161,7 +163,7 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
   if (played.temporal_fix != TemporalFix::Off &&
       (blamed == kTemporalRefusalKey || (whole_chain && !motion_on && !upscale_on))) {
     memory->remember({.stage = ChainStage::Upscale,
-                      .signature = temporal_refusal_signature(library, source_width, source_height),
+                      .signature = temporal_refusal_signature(library, played, source_width, source_height),
                       .refusal = refusal,
                       .file = file});
     log_channel("app")->warn(
@@ -220,8 +222,9 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
   StagePlan plan{.settings = wanted, .notes = {}};
   // TemporalFix refused in playback: it goes alone, before the SPAN signature that could count it.
   if (plan.settings.temporal_fix != TemporalFix::Off) {
-    const auto* refused = memory.find(ChainStage::Upscale,
-                                      temporal_refusal_signature(library, source_width, source_height), file);
+    const auto* refused =
+        memory.find(ChainStage::Upscale,
+                    temporal_refusal_signature(library, plan.settings, source_width, source_height), file);
     if (refused != nullptr) {
       if (!allow_drop) return std::nullopt;
       plan.settings.temporal_fix = TemporalFix::Off;
@@ -230,7 +233,7 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
                             .change = StageChange::Fallback,
                             .refusal = refused->refusal,
                             .part = StagePart::TemporalFix,
-                            .fresh = refused->file == file});
+                            .fresh = refused->file == file && !refused->said});
     }
   }
   // SPAN first: retiring it changes the work size, hence interpolation's signature.
@@ -275,6 +278,13 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
   return plan;
 }
 
+bool motion_refused(const PlaySettings& wanted, const StageMemory& memory, int source_width,
+                    int source_height, std::string_view library, const std::filesystem::path& file,
+                    const StageRates& rates) {
+  const auto plan = plan_stages(wanted, memory, source_width, source_height, library, file, true, rates);
+  return plan && plan->settings.rife_factor < 2;
+}
+
 // --- Notices ---
 
 namespace {
@@ -289,13 +299,13 @@ i18n::Translated note_text(const StageNote& note) {
   switch (note.change) {
     case StageChange::Cancelled:
       return span ? i18n::ui_tr("Engine build cancelled: playing without upscaling")
-                  : i18n::ui_tr("Engine build cancelled: playing without smoothing");
+                  : i18n::ui_tr("Engine build cancelled: playing without interpolation");
     case StageChange::Dropped:
       return span ? i18n::ui_tr("Upscaling unavailable: playing without it")
-                  : i18n::ui_tr("Smoothing unavailable: playing without it");
+                  : i18n::ui_tr("Interpolation unavailable: playing without it");
     case StageChange::Fallback:
       return span ? i18n::ui_tr("Upscaling: a fallback engine runs")
-                  : i18n::ui_tr("Smoothing: a fallback engine runs");
+                  : i18n::ui_tr("Interpolation: a fallback engine runs");
   }
   return {};
 }

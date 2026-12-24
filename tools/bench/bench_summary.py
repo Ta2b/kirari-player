@@ -124,7 +124,8 @@ def summarize(rows, *, visible=None):
         "p95_ms": percentile(intervals, 95) / 1000.0,
         "p99_ms": percentile(intervals, 99) / 1000.0,
         "sigma_ms": (statistics.pstdev(intervals) / 1000.0) if len(intervals) > 1 else 0.0,
-        "drops": int(rows[-1]["dropped"]) + int(rows[-1]["missing"]),
+        # A skipped frame raises both counters: it counts once, as in the player (lost_frames, frame_stats.h).
+        "drops": max(int(rows[-1]["dropped"]), int(rows[-1]["missing"])),
         "acquire_ms": statistics.fmean(int(r["acquire_us"]) for r in rows) / 1000.0,
         "render_ms": statistics.fmean(int(r["render_us"]) for r in rows) / 1000.0,
     }

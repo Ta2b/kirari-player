@@ -1,8 +1,7 @@
 // Build and reload of the Vulkan engine's networks. build_network imports the ONNX, fixes the input shape,
 // applies the lower passes, chooses a kernel per node (autotuner or default choice) and lowers the graph:
 // every refusal comes here, never at run time. check_artifact says without lowering anything whether an
-// artifact read back was made for this device, these shaders and this version of the lowering;
-// verify_artifact also returns its program.
+// artifact read back was made for this device, these shaders and this version of the lowering.
 #pragma once
 
 #include <chrono>
@@ -87,10 +86,6 @@ std::vector<ShaderHash> shader_hashes(std::span<const Dispatch> dispatches);
 // FormatVersion (another lowering, other shaders, unknown choice), those of lower::validate and of
 // candidates.
 std::expected<void, Refusal> check_artifact(const ArtifactData& data, const DeviceProfile& profile);
-
-// check_artifact, then the lowering, which must redo the dispatches identically. Refusal: those of
-// check_artifact and of the lowering, FormatVersion (program that cannot be redone).
-std::expected<Program, Refusal> verify_artifact(const ArtifactData& data, const DeviceProfile& profile);
 
 // Cache key of the artifact: model, shape, precision, device and versions.
 std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& profile);

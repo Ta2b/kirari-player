@@ -1,6 +1,6 @@
-// Crash report. Under Windows, an unhandled exception or an abort (std::terminate, assert) writes a minidump
-// kirari-<date>-<pid>.dmp, to attach to a report; elsewhere, a fatal signal leaves a line and the stack in
-// kirari.log, then the system's core.
+// Crash report. Under Windows, an unhandled exception or an abort (std::terminate, assert) leaves its code in
+// kirari.log and writes a minidump kirari-<date>-<pid>.dmp, to attach to a report; elsewhere, a fatal signal
+// leaves a line and the stack in kirari.log, then the system's core.
 #pragma once
 
 #include <filesystem>

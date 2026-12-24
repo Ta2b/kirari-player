@@ -41,6 +41,8 @@
 #include "app/play/screen/window_size.h"
 #include "app/play/session/osd_text.h"
 #include "app/play/session/present_watch.h"
+#include "chain/plan/gpu_tier.h"
+#include "chain/plan/hdr_output.h"
 #include "core/clock.h"
 #include "core/file_sync.h"
 #include "core/log.h"
@@ -73,7 +75,8 @@ void fit_display_scale(spdlog::logger& log, SDL_Window* window, const ScreenOpti
   const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
   SDL_Rect usable{};
   if (display == 0 || !SDL_GetDisplayUsableBounds(display, &usable)) usable = SDL_Rect{};
-  const WindowSize size = window_size_for(width, height, scale / density, usable.w, usable.h);
+  WindowSize size = window_size_for(width, height, scale / density, usable.w, usable.h);
+  if (options.interface_size) size = default_window_fit(size, usable.w, usable.h);
   if (size.width == width && size.height == height) return;
   if (!SDL_SetWindowSize(window, size.width, size.height)) return;
   SDL_SetWindowPosition(window, static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display)),
@@ -324,12 +327,11 @@ constexpr std::array<const char*, 15> kOptionalExtensions{
 
 // --- Choosing the card ---
 
-// On a machine with two cards (RTX laptop + iGPU: Optimus, PRIME), libplacebo takes the first one the system
-// gives it, often the iGPU, and CUDA then refuses the card. Without a requested card, the discrete NVIDIA RTX
-// card is preferred; only when another card exists, a machine with one card does not change. Nothing if it
-// cannot present: pl_vulkan_create fails and the automatic choice takes over.
-std::string preferred_rtx_name(pl_vk_inst inst) {
-  constexpr std::uint32_t kNvidiaPci = 0x10DE;
+// On a machine with several cards (RTX laptop + iGPU: Optimus, PRIME), libplacebo takes the first one the
+// system gives it, often the iGPU, and CUDA then refuses the card. Without a requested card, preferred_card
+// names the one to take. Nothing if it cannot present: pl_vulkan_create fails and the automatic choice takes
+// over.
+std::string preferred_device_name(pl_vk_inst inst) {
   const auto enumerate = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(
       inst->get_proc_addr(inst->instance, "vkEnumeratePhysicalDevices"));
   const auto properties_of = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
@@ -340,30 +342,27 @@ std::string preferred_rtx_name(pl_vk_inst inst) {
   std::vector<VkPhysicalDevice> devices(count);
   if (enumerate(inst->instance, &count, devices.data()) != VK_SUCCESS) return {};
   // A software device (lavapipe, installed next to a single RTX) is not a second card, as in device_names.
-  std::string rtx;
-  int cards = 0;
+  std::vector<GpuFacts> cards;
   for (VkPhysicalDevice device : devices) {
     VkPhysicalDeviceProperties properties{};
     properties_of(device, &properties);
     if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) continue;
-    ++cards;
-    if (rtx.empty() && properties.vendorID == kNvidiaPci &&
-        properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU &&
-        std::string_view(properties.deviceName).contains("RTX"))
-      rtx = properties.deviceName;
+    cards.push_back({.name = properties.deviceName,
+                     .vendor = vendor_from_pci(properties.vendorID),
+                     .integrated = properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU});
   }
-  return cards >= 2 ? rtx : std::string();
+  return preferred_card(cards);
 }
 
-// The card to request from libplacebo: the options', otherwise the preferred RTX (null: automatic choice).
+// The card to request from libplacebo: the options', otherwise the preferred one (null: automatic choice).
 // Its name stays in the Impl, alive until pl_vulkan_create.
 template <class ScreenImpl>  // PlaceboScreen::Impl is private: the template avoids naming it
 const char* pick_device(const ScreenOptions& options, ScreenImpl& impl) {
   if (!options.device_name.empty()) return options.device_name.c_str();
   if (options.allow_software) return nullptr;
-  impl.device_choice = preferred_rtx_name(impl.inst);
+  impl.device_choice = preferred_device_name(impl.inst);
   if (impl.device_choice.empty()) return nullptr;
-  impl.channel->info("several cards: the NVIDIA RTX card \"{}\" is preferred", impl.device_choice);
+  impl.channel->info("several cards: \"{}\" is preferred", impl.device_choice);
   return impl.device_choice.c_str();
 }
 
@@ -457,8 +456,9 @@ PresentWanted present_after_stall(const ScreenOptions& options, std::string& sta
   return stalled.empty() ? options.present : PresentWanted::Open;
 }
 
-// The guard of the swapchain calls, with a presentation feedback; the file of a past stall removed when the
-// card or the driver have changed (feedback is retried at the next launch).
+// The guard of the swapchain calls, which only notes a stall with a presentation feedback to turn off; the
+// file of a past stall removed when the card or the driver have changed (feedback is retried at the next
+// launch).
 template <class ScreenImpl>  // PlaceboScreen::Impl is private: the template avoids naming it
 void watch_presentation(ScreenImpl& impl, const ScreenOptions& options, const std::string& stalled) {
   const auto properties_of = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
@@ -481,8 +481,14 @@ void watch_presentation(ScreenImpl& impl, const ScreenOptions& options, const st
         "at next launch",
         stalled, key);
   }
-  if (impl.present_level != PresentLevel::Open)
-    impl.present_watch = std::make_unique<PresentWatch>(file, key, !options.hidden);
+  const char* const driver = SDL_GetCurrentVideoDriver();
+  const bool wayland = driver != nullptr && std::string_view(driver) == "wayland";
+  const auto limit =
+      stall_limit(impl.present_level, wayland, properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU);
+  if (!limit) return;
+  const bool feedback = impl.present_level != PresentLevel::Open;
+  impl.present_watch =
+      std::make_unique<PresentWatch>(feedback ? file : std::filesystem::path(), key, !options.hidden, *limit);
 }
 
 void override_swapchain_depth(pl_vulkan_swapchain_params& sw_params, spdlog::logger& log) {
@@ -516,6 +522,19 @@ pl_vulkan_swapchain_params swapchain_params(const ScreenImpl& impl, SwapMode mod
 
 // --- Device description ---
 
+// Which driver, in its own words; empty before Vulkan 1.2.
+VkPhysicalDeviceDriverProperties driver_properties(pl_vulkan vk) {
+  VkPhysicalDeviceDriverProperties driver{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+  if (const auto properties_of = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
+          vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceProperties2"));
+      properties_of != nullptr) {
+    VkPhysicalDeviceProperties2 properties{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+                                           .pNext = &driver};
+    properties_of(vk->phys_device, &properties);
+  }
+  return driver;
+}
+
 GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
   GpuDevice device{.api = GpuApi::Vulkan, .name = "Vulkan (libplacebo)"};
   for (std::size_t i = 0; i < device.uuid.size(); ++i) device.uuid[i] = vk->gpu->uuid[i];
@@ -531,10 +550,13 @@ GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
     device.pci_vendor = properties.vendorID;
     device.pci_device = properties.deviceID;
     device.name = properties.deviceName;
-    if (device.vendor() == GpuVendor::Nvidia) {
+    const VkPhysicalDeviceDriverProperties driver = driver_properties(vk);
+    if (device.vendor() == GpuVendor::Nvidia && driver.driverID != VK_DRIVER_ID_MESA_NVK) {
       // NVIDIA encodes its version as 10.8.8.6: "615.78.08".
       const std::uint32_t v = properties.driverVersion;
       device.driver_version = std::format("{}.{}.{:02}", v >> 22, (v >> 14) & 0xFF, (v >> 6) & 0xFF);
+    } else {
+      device.driver_version = driver.driverInfo;  // "Mesa 25.1.4"
     }
   }
   return device;
@@ -688,8 +710,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
     return refuse(RefusalCode::LibraryUnavailable, std::format("SDL_CreateWindow: {}", SDL_GetError()));
   }
   impl->offscreen = options.offscreen;
-  impl->hdr_wanted = options.hdr;
-  impl->hdr_allowed = options.hdr;
+  impl->hdr_allowed = !options.sdr;
   impl->kde_sdr_nits = options.kde_sdr_nits;
   impl->kde_sdr_auto = options.kde_sdr_auto;
   impl->offscreen_size = {options.offscreen_width, options.offscreen_height};
@@ -780,8 +801,9 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
     impl->feedback = std::make_unique<PresentFeedback>(impl->vk, impl->present_level, impl->present_caps,
                                                        impl->channel, std::move(wayland));
   if (impl->feedback) impl->feedback->record_stamps(options.screen_stamps);  // <stats>.screen.tsv
-  log_surface_color_spaces(*impl->channel, impl->vk, impl->surface);
-  if (options.hdr) pl_swapchain_colorspace_hint(impl->swapchain, &pl_color_space_hdr10);
+  impl->hdr10_offered = surface_offers_hdr10(*impl->channel, impl->vk, impl->surface);
+  impl->request_output(
+      opening_hdr(options.hdr_mode, options.sdr, [&] { return content_peak_nits(impl->window); }));
   impl->open_shader_cache(options.shader_cache);
   impl->renderer = pl_renderer_create(impl->log, gpu);
 
@@ -873,15 +895,7 @@ PlaceboScreen::DeviceFacts PlaceboScreen::device_facts() const {
     facts.driver = std::to_string(properties.driverVersion);
     facts.integrated = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
   }
-  const auto properties2_of = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
-      vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceProperties2"));
-  if (properties2_of != nullptr) {
-    VkPhysicalDeviceDriverProperties driver{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
-    VkPhysicalDeviceProperties2 properties{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
-                                           .pNext = &driver};
-    properties2_of(vk->phys_device, &properties);
-    facts.mesa_nvk = driver.driverID == VK_DRIVER_ID_MESA_NVK;
-  }
+  facts.mesa_nvk = driver_properties(vk).driverID == VK_DRIVER_ID_MESA_NVK;
   const auto memory = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceMemoryProperties"));
   if (memory != nullptr) {

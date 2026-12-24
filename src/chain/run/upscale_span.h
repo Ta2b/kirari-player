@@ -42,7 +42,7 @@ class SpanStage {
     bool held = false;  // the pair is a held drawing
     gpu::Reduction reduce;
     std::uint32_t intermediates = 0;
-    bool shown_source = false;  // the previous source is on screen
+    bool shown_source = false;  // the previous source is on screen, and this one would be left as it is
   };
   // Does the frame take over the anchor's SPAN (held drawing, or copy of a blended hold)? True if it does.
   // Its buffer is chosen here.
@@ -80,8 +80,12 @@ class SpanStage {
   std::expected<void, Refusal> write_before(std::uint32_t slot, const gpu::RingWrite& sync);
   std::expected<void, Refusal> write_created(const gpu::Tensor& rgb, std::uint32_t slot,
                                              const gpu::RingWrite& sync);
+  // The upscaled output of the source before the current frame is there: write_before only copies it.
+  bool before_ready() const {
+    return setup_.engine == nullptr || engines_.warps_spanned() || (output_has_source_ && !source_written_);
+  }
   // The source is not written: the upscaled output is no longer the previous frame's.
-  void source_dropped() { output_has_source_ = false; }
+  void source_dropped() { output_has_source_ = output_has_source_ && source_written_; }
   // The grade's output (RingFrame::graded) of the current source, and of an intermediate frame, whose two
   // sources are graded alike (pair).
   std::uint32_t source_graded() const;
@@ -137,6 +141,7 @@ class SpanStage {
   std::array<Upscaled, 2> upscaled_{};  // the source of each spanned_ buffer, as the grade was asked for it
   std::unique_ptr<gpu::TensorBuffer> output_;  // 1 × 3 × 2h × 2w, without spanned_
   bool output_has_source_ = false;             // it holds the previous frame's SPAN
+  bool source_written_ = false;                // or already the current frame's
   bool done_ = false;                          // SPAN of the current frame (current)
   std::optional<SourceId> ahead_;  // SPAN of this frame already done (smooth_right), in ahead_buf_
   std::uint32_t ahead_buf_ = 0;

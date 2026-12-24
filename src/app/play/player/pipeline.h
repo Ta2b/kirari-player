@@ -178,6 +178,7 @@ class Pipeline {
   const MasterClock* clock_ = host_clock_.get();
   std::unique_ptr<media::SourceThread> source_;
 
+  std::filesystem::path file_;  // PipelineConfig::file
   media::TrackInfo video_track_;
   std::optional<media::TrackInfo> audio_track_;
   std::optional<media::TrackInfo> subtitle_track_;

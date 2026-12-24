@@ -1,6 +1,8 @@
-// GPU families and the allow list of the matrix units. The family is deduced from the PCI identifiers
-// (vendor, device), never from the name; the driver is read from VkPhysicalDeviceDriverProperties. The matrix
-// units only serve on a qualified family and driver: a driver that gets it wrong does not break the image.
+// GPU families and the exclusion list of the matrix units. The family is deduced from the PCI identifiers
+// (vendor, device), then, for an AMD device outside their ranges, from the chip RADV names and the tiles its
+// driver advertises; the driver is read from VkPhysicalDeviceDriverProperties. The matrix units are offered
+// everywhere but on the families and drivers known to advertise them wrongly: an unknown family gets them
+// too, behind the other kernels, and the check of each layer judges their output.
 #pragma once
 
 #include <cstdint>

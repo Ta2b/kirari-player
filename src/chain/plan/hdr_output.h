@@ -2,6 +2,7 @@
 // it). Pure rules: the reading stays on the display side, the decision here (deciding apart from executing).
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -21,6 +22,10 @@ bool system_hdr(std::optional<double> peak_nits);
 // The wanted HDR output (Video > General): Auto follows system_hdr; On takes HDR as soon as the system
 // receives it (peak_nits known), even under kMinHdrPeakNits; Off and --sdr (forced_sdr) keep SDR.
 bool hdr_wanted(HdrMode mode, bool forced_sdr, std::optional<double> peak_nits);
+// The output the screen opens in, before any video: hdr_wanted. The peak is only read (read_peak, a few
+// milliseconds) when the answer depends on it. Opened in HDR10 whatever they say, a driver that offers it on
+// an SDR desktop would switch the display to HDR, then back at the first video.
+bool opening_hdr(HdrMode mode, bool forced_sdr, const std::function<std::optional<double>()>& read_peak);
 // Why hdr_wanted refused, for the log: what the launch or the setting asks, before what the system lacks.
 std::string sdr_cause(HdrMode mode, bool forced_sdr);
 

@@ -406,7 +406,7 @@ TEST_CASE("two displays of the same height at other refresh rates each keep thei
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("the engine asked for the runs decides, not the one the kernel verdict fell back to",
+TEST_CASE("a calibration is followed where its engine plays, not where it is only preferred",
           "[machine_calibration]") {
   MachineCalibration fell_back{
       .chosen = {.span = true, .rife = true, .height = 540},
@@ -418,20 +418,20 @@ TEST_CASE("the engine asked for the runs decides, not the one the kernel verdict
   const CalibrationHost on_cuda{.gpu = "RTX 2070 Super", .display_height = 1080, .on_cuda = true};
   CalibrationHost on_vulkan = on_cuda;
   on_vulkan.on_cuda = false;
+  // The kernel verdict refused CUDA during the runs. Playback opens on CUDA, before its own verdict.
   CHECK(calibration_use(fell_back, on_cuda) == CalibrationUse::Followed);
-  CHECK(calibration_use(fell_back, on_vulkan) == CalibrationUse::OtherEngine);
-  // The second episode: the library open is Vulkan (CUDA refused at opening), CUDA is still the one asked.
-  CalibrationHost refused = on_vulkan;
-  refused.asks_cuda = true;
-  CHECK(calibration_use(fell_back, refused) == CalibrationUse::Followed);
-  CalibrationHost chose_vulkan = on_vulkan;
-  chose_vulkan.asks_cuda = false;
-  CHECK(calibration_use(fell_back, chose_vulkan) == CalibrationUse::OtherEngine);
-  // Measured really under CUDA, played under Vulkan: its bounds overflow Vulkan, even with CUDA asked.
+  // The second episode, on the Vulkan already open; or a card that does not run CUDA, then Vulkan chosen in
+  // the settings: the engine of the measure plays either way.
+  CHECK(calibration_use(fell_back, on_vulkan) == CalibrationUse::Followed);
+  MachineCalibration under_vulkan = fell_back;
+  under_vulkan.requested_engine = "vulkan";
+  CHECK(calibration_use(under_vulkan, on_vulkan) == CalibrationUse::Followed);
+  CHECK(calibration_use(under_vulkan, on_cuda) == CalibrationUse::OtherEngine);
+  // Measured really under CUDA, played under Vulkan: its bounds overflow Vulkan, even with CUDA preferred.
   MachineCalibration under_cuda = fell_back;
   under_cuda.engine = "cuda";
   under_cuda.version = kCudaCalibrationVersion;
-  CHECK(calibration_use(under_cuda, refused) == CalibrationUse::OtherEngine);
+  CHECK(calibration_use(under_cuda, on_vulkan) == CalibrationUse::OtherEngine);
   CHECK(calibration_use(under_cuda, on_cuda) == CalibrationUse::Followed);
   const auto read = parse_calibration(format_calibration(fell_back));
   REQUIRE(read);
@@ -1004,6 +1004,52 @@ TEST_CASE("a trial's losses are counted per target frame whatever the presentati
   CHECK(trial_holds({.span = true, .rife = false, .height = 720}, reading, 24.0));
   reading.run.dropped = 2;  // 0.83 %: over
   CHECK_FALSE(trial_holds({.span = true, .rife = false, .height = 720}, reading, 24.0));
+}
+
+TEST_CASE("a skipped frame, seen as dropped and as a hole, counts once", "[machine_calibration]") {
+  // Nine seconds measured of a 24 fps clip: 216 frames, one in 200 allowed.
+  BenchReading reading{.gpu = "RTX 4070 Ti", .driver = "581", .engine = "cuda"};
+  reading.run = {.presents = 216, .dropped = 1, .missing = 1, .lag_p95_us = 4000, .period_us = 16'667};
+  reading.interval_mean_us = 41'667;
+  reading.new_frames = 216;
+  CHECK(trial_holds({.span = true, .rife = false, .height = 1080}, reading, 24.0));
+  // What the notice and the table show of a trial is that share too.
+  const TrialPlayer play = [&](const ChainCandidate&, int,
+                               bool) -> std::expected<BenchReading, kirari::Refusal> { return reading; };
+  const auto trials = run_calibration_trials(play, std::stop_token{}, {},
+                                             {.height = 1080, .wish = {.span = true, .rife = false}});
+  REQUIRE(trials);
+  REQUIRE(trials->tried.size() == 1);
+  CHECK(trials->tried[0].lost_per_image < 0.005);
+  CHECK(trials->tried[0].lost_percent < 0.5);
+  // Holes the GPU left without a frame to skip still count, each one.
+  reading.run.missing = 2;
+  CHECK_FALSE(trial_holds({.span = true, .rife = false, .height = 1080}, reading, 24.0));
+}
+
+TEST_CASE("a laptop unplugged during the last trial is seen", "[machine_calibration]") {
+  int played = 0;
+  int unplugged_at = 0;
+  bool seen = false;
+  const TrialPlayer play = watching_battery(
+      [&](const ChainCandidate&, int, bool) -> std::expected<BenchReading, kirari::Refusal> {
+        ++played;
+        BenchReading reading{.gpu = "RTX 4060 Laptop", .engine = "cuda"};
+        reading.run = {.presents = 240, .lag_p95_us = 4000, .period_us = 16'667};
+        reading.interval_mean_us = 41'667;
+        reading.new_frames = 240;
+        return reading;
+      },
+      [&] { return played >= unplugged_at; }, seen);
+  const SearchStart sharp{.height = 1080, .wish = {.span = true, .rife = false}};
+  unplugged_at = 100;
+  REQUIRE(run_calibration_trials(play, std::stop_token{}, {}, sharp));
+  CHECK_FALSE(seen);
+  REQUIRE(played == 1);  // the highest step holds: this search has one trial, the last too
+  unplugged_at = 2;
+  REQUIRE(run_calibration_trials(play, std::stop_token{}, {}, sharp));
+  CHECK(played == 2);
+  CHECK(seen);
 }
 
 TEST_CASE("a calibration with nothing to measure is refused before any trial", "[machine_calibration]") {

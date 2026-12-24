@@ -61,13 +61,13 @@ std::expected<void, Refusal> window(std::string_view text, PlayOptions& options)
 }
 
 // The options with a value, in the order they are looked up (--snapshot-at before --snapshot).
-constexpr std::array<std::string_view, 26> kValuedOptions{
+constexpr std::array<std::string_view, 27> kValuedOptions{
     "--model",        "--window",      "--start",           "--seconds",          "--fullscreen-after",
     "--stats",        "--snapshot-at", "--snapshot-frames", "--snapshot",         "--keys",
     "--work-height",  "--rife-model",  "--anime-contrast",  "--anime-saturation", "--rife",
     "--truehdr-peak", "--data-dir",    "--bake-looks",      "--bench-level",      "--bench-out",
     "--motion",       "--swap-mode",   "--vrr-margin",      "--pause-at",         "--gmfss-dir",
-    "--display-hz"};
+    "--display-hz",   "--display-peak"};
 
 // The options that only give a path.
 using PathMember = std::optional<std::filesystem::path> PlayOptions::*;
@@ -194,7 +194,7 @@ std::expected<RelaunchedFor, Refusal> relaunched_reason(std::string_view arg) {
 // The options tuning() reads.
 bool is_tuning(std::string_view name) {
   return name.starts_with("--anime-") || name == "--swap-mode" || name == "--vrr-margin" ||
-         name == "--display-hz";
+         name == "--display-hz" || name == "--display-peak";
 }
 
 std::expected<void, Refusal> tuning(std::string_view name, std::string_view text, PlayOptions& options) {
@@ -212,6 +212,13 @@ std::expected<void, Refusal> tuning(std::string_view name, std::string_view text
       return refuse(RefusalCode::FieldOutOfRange,
                     std::format("--display-hz: \"{}\" is not a refresh rate from 20 to 1000 Hz", text));
     options.display_hz = *hz;
+    return {};
+  }
+  if (name == "--display-peak") {
+    const auto nits = number<double>(text);
+    if (!nits || !std::isfinite(*nits) || *nits <= 0.0)
+      return refuse(RefusalCode::FieldOutOfRange, std::format("--display-peak: \"{}\" is not a peak", text));
+    options.display_peak = *nits;
     return {};
   }
   if (name == "--vrr-margin") {
@@ -285,9 +292,12 @@ std::expected<PlayOptions, Refusal> validate_play_options(PlayOptions options) {
   }
   if (options.model && options.model->extension() == ".span8")
     return refuse(RefusalCode::OptionUnknown, kSpanPackageRefusal);
-  // A visible window presents at its screen's real refresh rate: only a hidden run simulates another one.
+  // A visible window presents at its screen's real refresh rate and in its real HDR: only a hidden run
+  // simulates others.
   if (options.display_hz > 0.0 && !options.hidden)
     return refuse(RefusalCode::OptionUnknown, "--display-hz needs --hidden");
+  if (options.display_peak > 0.0 && !options.hidden)
+    return refuse(RefusalCode::OptionUnknown, "--display-peak needs --hidden");
   return options;  // without a file: the home screen (home_screen.h)
 }
 
@@ -322,6 +332,14 @@ std::expected<void, Refusal> path_value(std::string_view name, std::string_view 
 bool scripted_run(const PlayOptions& options) {
   return !options.keys.empty() || options.snapshot || options.bench_out || options.hidden ||
          options.stop_after_us > 0;
+}
+
+PlayOptions with_full_path(PlayOptions options) {
+  if (options.file.empty()) return options;
+  std::error_code error;
+  std::filesystem::path full = std::filesystem::absolute(options.file, error);
+  if (!error) options.file = std::move(full);
+  return options;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)

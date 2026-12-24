@@ -4,12 +4,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/worse.h"
 #include "backend_fixture.h"
 #include "backend_frames.h"
 #include "gpu/backend.h"
@@ -29,7 +31,7 @@ double worst_gap(const std::vector<float>& got, const kernels::RgbImage& want, i
       for (int x = 0; x < w; ++x) {
         const float have = got[static_cast<std::size_t>((c * h + y) * w + x)];
         const float expected = want.planes[static_cast<std::size_t>(c)].at(x, y);
-        worst = std::max(worst, static_cast<double>(std::fabs(expected - have)));
+        worst = worse(worst, static_cast<double>(std::fabs(expected - have)));
       }
     }
   }
@@ -43,6 +45,16 @@ kernels::Siting siting_of(ChromaSiting siting) {
 }
 
 }  // namespace
+
+// Judged without a card (ci.yml, "[no_gpu]"): these comparisons are the only judges of the native ingestion.
+TEST_CASE("CUDA backend: an ingestion that writes NaN is refused by its comparison",
+          "[backend_cuda][no_gpu]") {
+  const kernels::RgbImage want(4, 2, 0.5F);
+  std::vector<float> got(std::size_t{3} * 4 * 2, 0.5F);
+  CHECK(worst_gap(got, want, 4, 2) == 0.0);
+  std::ranges::fill(got, std::numeric_limits<float>::quiet_NaN());
+  CHECK_FALSE(worst_gap(got, want, 4, 2) < 2e-3);
+}
 
 TEST_CASE("CUDA backend: ingestion follows the chroma filter and the siting (B03-02)",
           "[backend_cuda][cuda][parity]") {

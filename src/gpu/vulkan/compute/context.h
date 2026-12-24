@@ -193,12 +193,16 @@ class VkContext {
   // settle_timeout() for point to be reached; without a point, the last submission of the queue, whose signal
   // covers everything before it. False if the wait fails or exceeds the timeout: the GPU is taken as stuck,
   // the following ends of life no longer wait, and the caller leaks its resource rather than giving it back
-  // to a GPU that is still reading it. The stuck GPU is rearmed as soon as an end of life finds its points
-  // reached, without waiting.
+  // to a GPU that is still reading it. The stuck GPU is rearmed, without waiting, by the first end of life
+  // that finds everything submitted before the last failed one done: its own points alone would let the
+  // resources of the submissions still running be destroyed, since those only look at stalled().
   std::chrono::nanoseconds settle_timeout() const;
   bool settle(std::optional<TimelinePoint> point = std::nullopt);
   // The same for several points (the last submission of each lane): all reached.
   bool settle(std::span<const TimelinePoint> points);
+  // The end of everything submitted, however slow the GPU: only a lost device cuts it short. Before what the
+  // GPU writes goes with an owner who does not see stalled() (the ring of the screen, at the end of a chain).
+  void drain();
   // A destroyed semaphore (TimelineSemaphore): the last submission that signalled it is forgotten.
   void forget(VkSemaphore semaphore) const {
     for (TimelinePoint& point : last_submitted_)
@@ -303,6 +307,10 @@ class VkContext {
   mutable std::mutex retired_mutex_;
   mutable std::vector<std::function<void()>> retired_;
   std::atomic<bool> stalled_{false};  // an end of life waited in vain: none waits any more
+  // Per lane, the last submission at the last wait in vain: the GPU is rearmed once all are reached.
+  std::vector<TimelinePoint> stalled_on_;
+  void take_as_stuck();
+  VkResult wait_points(std::span<const TimelinePoint> points, std::chrono::nanoseconds timeout) const;
   std::chrono::milliseconds settle_floor_ = kSettleFloor;
   std::atomic<std::int64_t> longest_wait_ns_{0};  // the longest successful host wait
   void note_wait(std::chrono::steady_clock::time_point since);

@@ -148,8 +148,10 @@ ChainCandidate best_wished(const std::vector<CandidateTrial>& tried, const Calib
 // The step where the calibration starts for this estimated level: the one the estimated Auto plays there.
 int calibration_start_height(Tier tier, int display_height);
 // The recommended chain, smoothness first: the highest step where SPAN and RIFE hold together, with the
-// Quality models if they hold there too; otherwise RIFE alone if it holds, likewise; the highest SPAN alone
-// last; neither SPAN nor RIFE if nothing holds. The other trials stay in the table, for the user to choose.
+// Quality models if they hold there too; otherwise RIFE alone if it holds; the highest SPAN alone last;
+// neither SPAN nor RIFE if nothing holds. RIFE alone only gets the Quality model when SPAN was not wanted
+// (next_wished): as the fallback of a search for both, it is not tried with it. The other trials stay in the
+// table, for the user to choose.
 ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried);
 // A chain's settings, on top of the user's (the chosen HDR, the languages… stay): Custom preset, and for the
 // rest what the calibrated Auto will write (apply_preset): Hermite reduction, SPAN from models and RIFE at
@@ -175,15 +177,15 @@ struct MachineCalibration {
   ChainCandidate chosen;
   std::vector<CandidateTrial> tried;  // in the order played
   std::string gpu;
-  std::string date;  // AAAA-MM-JJ
+  std::string date;  // YYYY-MM-DD
   int display_height = 0;
   int version = kCalibrationVersion;  // that of the file read back; below kCalibrationVersion: not followed
   // The models of the recommended chain: the level's, or finer_models when chosen.finer. Family 2's runs
   // (finer) played finer_models, the others the level's.
   CalibrationModels models;
   std::string engine;  // the engine that played the runs ("cuda", "vulkan"); empty: unknown
-  // The engine the runs were asked to play (settings.toml), which calibration_use compares with the host's;
-  // empty (an older file): engine.
+  // The engine the runs opened on (plays_on_cuda), which the kernel verdict may have left; empty (an older
+  // file): engine.
   std::string requested_engine;
   std::string driver;       // the card's driver during the measurement; empty: unknown
   bool on_battery = false;  // measured on battery: kept in the table, not followed by Auto
@@ -290,6 +292,9 @@ struct CalibrationTrials {
   std::string driver;
   std::string engine;
 };
+// play, with the power source read after each run, the last one included: a laptop unplugged along the way
+// throttles its card. seen becomes true at the first reading on battery and stays so.
+TrialPlayer watching_battery(TrialPlayer play, std::function<bool()> on_battery, bool& seen);
 // What the screen follows of the search. Every member may stay empty.
 struct SearchWatch {
   std::function<void(const ChainCandidate&)> starts;    // a run is about to play this chain
@@ -310,6 +315,13 @@ struct SearchStart {
 // "stabilization" left out, or the model played in place of the one asked. Empty: it played the chain,
 // or an older player does not say. Such a run measured a lighter chain: it does not hold.
 std::string unplayed_part(const ChainCandidate& chain, const BenchReading& reading, const SearchStart& asked);
+// As calibration.toml keeps them, whatever the interface's language.
+inline constexpr std::string_view kUnplayedSteady = "stabilization";
+inline constexpr std::string_view kUnplayedMotion = "interpolation";
+// The same part named on screen; empty: the trial played its whole chain.
+std::string unplayed_words(const CandidateTrial& trial);
+// The parts the profile's trials did not play, each named once; empty: they all played their whole chain.
+std::string unplayed_parts(const MachineCalibration& calibration);
 // The search: next_candidate until the end, each run replayed once when it does not hold or barely holds, or
 // when it exceeded its delay. The long delay of a first build is given once per chain: a child that hung
 // through it is not waited for as long again. Refusals: Cancelled on a stop request, the first run's if it

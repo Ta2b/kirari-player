@@ -28,13 +28,12 @@
 namespace kirari::core {
 
 struct FreeInfo {
-  double fps = 0.0;                   // frames planned per second (2 s window)
-  int load_pct = -1;                  // service time × rate as a % of one second of GPU; -1: unknown
-  std::int64_t step_us = 0;           // the planned service spacing; 0: unknown
-  std::int64_t service_us = 0;        // the measured service time of a frame; 0: unknown
-  std::int64_t heavy_service_us = 0;  // the same, in strong motion; 0: not measured yet
-  double pressure = 1.0;              // back-pressure (1: none)
-  std::uint32_t lost = 0;             // frames lost since the start
+  double fps = 0.0;             // frames planned per second (2 s window)
+  int load_pct = -1;            // service time × rate as a % of one second of GPU; -1: unknown
+  std::int64_t step_us = 0;     // the planned service spacing; 0: unknown
+  std::int64_t service_us = 0;  // the measured service time of a frame; 0: unknown
+  double pressure = 1.0;        // back-pressure (1: none)
+  std::uint32_t lost = 0;       // frames lost since the start
 };
 
 class FreeRate {

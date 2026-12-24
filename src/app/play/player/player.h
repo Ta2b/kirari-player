@@ -54,6 +54,7 @@ inline PlayerPlace place_of(const PlayerPaths& paths) {
           .data = user_data(paths.data),
           .config =
               config_home().value_or(std::filesystem::path()),  // $XDG_CONFIG_HOME, as registration reads it
+          .data_dirs = system_data_dirs(),
           .app_data = paths.data,
           .installs = paths.updates};
 }

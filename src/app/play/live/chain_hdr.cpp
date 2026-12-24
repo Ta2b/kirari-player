@@ -51,8 +51,8 @@ bool oled_panel(const PlaySettings& s, const std::optional<DisplayFacts>& displa
 }  // namespace
 
 // The chain's HDR grade: native route in HDR (SDR converted to PQ by libplacebo, then the guided anime
-// grade), the same rendering brought back to SDR otherwise. Peak: the screen's (1000 nits if it does not
-// say).
+// grade), the same rendering brought back to SDR otherwise. Peak: in HDR, the screen's (1000 nits if it does
+// not say).
 render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::optional<DisplayFacts>& display,
                              const std::optional<render::BlackThresholds>& black, bool source_hdr) {
   const int peak = s.true_hdr_peak > 0 ? s.true_hdr_peak : auto_peak > 0 ? auto_peak : 1000;
@@ -64,11 +64,12 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::op
   }
   const core::HdrMode route = s.hdr_native ? core::HdrMode::Native : core::HdrMode::Off;
   render::GradeChoice choice;
-  auto decision = render::decide_grade(g, render::GradeContext{.route = route,
-                                                               .source_hdr = source_hdr,
-                                                               .output_pq = true,
-                                                               .enabled = s.grade,
-                                                               .peak_nits = static_cast<double>(peak)});
+  render::GradeContext context{.route = route,
+                               .source_hdr = source_hdr,
+                               .output_pq = true,
+                               .enabled = s.grade,
+                               .peak_nits = static_cast<double>(peak)};
+  auto decision = render::decide_grade(g, context);
   if (!decision) {
     log_channel("app")->warn("grade: {}", decision.error().detail);
     return {};
@@ -91,11 +92,13 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::op
     choice.pq = params;
   }
   // The "anime HDR" method towards an SDR screen: its PQ rendering without the HDR LUT stack (sdr_tonemap
-  // cuts it: calibrated for PQ codes, it would give wrong colours), brought back to SDR shot by shot.
-  if (choice.pq) {
-    render::GradeParams anime = *choice.pq;
-    render::sdr_tonemap(anime);
-    choice.sdr_anime = anime;
+  // cuts it: calibrated for PQ codes, it would give wrong colours), brought back to SDR shot by shot. Its
+  // peak is fixed, the export's too: the screen's is that of its HDR, and under 292 nits the grade's shoulder
+  // would start under the surfaces' white.
+  context.peak_nits = render::grade_limits::kDefaultPeakNits;
+  if (auto sdr = render::decide_grade(g, context); choice.pq && sdr) {
+    choice.sdr_anime = sdr->params;
+    render::sdr_tonemap(*choice.sdr_anime);
   }
   // In HDR, brightness follows neither the shot nor the scene: the surfaces keep the fixed lift and the
   // highlights the whole headroom, the panel itself limits bright scenes (docs/anime-hdr.md). Amplified by
@@ -137,6 +140,7 @@ LoadedLooks load_looks(const PlaySettings& s, const std::filesystem::path& luts_
 }
 
 void apply_looks(PlaceboScreen& screen, const PlaySettings& s, const std::filesystem::path& luts_dir) {
+  if (!s.hdr_native || screen.has_looks()) return;
   const LoadedLooks looks = load_looks(s, luts_dir);
   std::array<const render::CubeLut*, render::kLookSlots> luts{};
   for (std::size_t i = 0; i < render::kLookSlots; ++i) luts.at(i) = looks.luts.at(i).get();
@@ -165,7 +169,7 @@ void apply_oled_care(Chain& to, const PlaySettings& s) {
 }
 
 // The chain's grade with its true black thresholds.
-void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame) {
+void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame, std::int64_t shot_start_us) {
   PlaySettings s = wanted;
   s.grade_values.scene_light = to.scene_light;
   s.grade_values.series_apl_nits = to.series_apl_shown;
@@ -175,7 +179,7 @@ void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame) 
   const RingFrame* newest =
       from_measured_frame && !to.session.view().paused ? to.session.newest_frame() : nullptr;
   if (newest != nullptr) {
-    to.screen.set_grade_after(choice, *newest);
+    to.screen.set_grade_after(choice, *newest, shot_start_us);
   } else {
     to.screen.set_grade(choice);
   }
@@ -215,8 +219,9 @@ bool light_moved(const render::SceneLight& now, const render::SceneLight& was) {
 void light_tick(Chain& to, const std::optional<ShotScene>& scene, std::int64_t now_us, bool cut,
                 bool planned) {
   if (!scene || !to.running.grade) return;
+  const std::int64_t start_us = cut && planned && scene->cut_before ? scene->start_us : kNoPts;
   // The series changes at the cut: a change at the cut is masked by it.
-  if (series_at_cut(to.anime_series_apl, to.series_apl_shown, cut)) set_grade(to, to.running, true);
+  if (series_at_cut(to.anime_series_apl, to.series_apl_shown, cut)) set_grade(to, to.running, true, start_us);
   if (to.screen.hdr_output()) {
     to.scene_light.reset();  // back in SDR, the output receives its scene's light at once
     return;
@@ -232,7 +237,7 @@ void light_tick(Chain& to, const std::optional<ShotScene>& scene, std::int64_t n
     if (!moved || (!cut && to.scene_light && now_us - to.scene_light_at_us < kSceneLightEveryUs)) return;
     to.scene_light = shown.light;
     to.scene_light_at_us = now_us;
-    set_grade(to, to.running, true);
+    set_grade(to, to.running, true, start_us);
     return;
   }
   if (to.scene_light) {
@@ -241,7 +246,7 @@ void light_tick(Chain& to, const std::optional<ShotScene>& scene, std::int64_t n
   }
   to.scene_light = light;
   to.scene_light_at_us = now_us;
-  set_grade(to, to.running, true);
+  set_grade(to, to.running, true, start_us);
 }
 
 }  // namespace
@@ -280,17 +285,18 @@ void grade_tick(Chain& to, std::int64_t now_us) {
 
 // --- Followed screen and OLED true black ---
 
-void follow_display(Chain& to, std::optional<double> peak_nits) {
-  const int peak = auto_peak_nits(peak_nits);
-  std::string connector = to.display ? to.display->connector : std::string();
-  // The first screen seen is the opening's: it does not count as a change.
-  const bool moved = !to.display_seen.empty() && connector != to.display_seen;
-  to.display_seen = connector;
-  if (!moved && peak == to.auto_peak) return;
-  log_channel("app")->info("tracked screen: {}, peak {} nits", connector.empty() ? "?" : connector, peak);
-  to.auto_peak = peak;
+std::optional<std::string> connector_of(const std::optional<DisplayFacts>& display) {
+  return display ? std::optional(display->connector) : std::nullopt;
+}
+
+void follow_display(Chain& to, int peak_nits) {
+  std::optional<std::string> connector = connector_of(to.display);
+  if (connector == to.display_seen && peak_nits == to.auto_peak) return;
+  log_channel("app")->info("tracked screen: {}, peak {} nits", connector.value_or("?"), peak_nits);
+  to.display_seen = std::move(connector);
+  to.auto_peak = peak_nits;
   apply_oled_care(to, to.running);
-  to.black_dirty = moved || to.black_dirty;
+  to.black_dirty = true;  // its thresholds are measured on the graded ramp, which follows the peak
   set_grade(to, to.running);
 }
 
@@ -300,14 +306,13 @@ void refresh_black(Chain& to) {
   const PlaySettings& s = to.running;
   // True black applies to both outputs of the grade: in HDR10, and in SDR where its thresholds are measured
   // on the frame the last pass brings back to SDR (render::sdr_tonemap keeps them).
-  const bool wanted = black_wanted(s, to.display) && s.grade;
+  const bool wanted = black_wanted(s, to.display) && s.grade && !to.source_hdr;
   const std::optional<render::BlackThresholds> before = std::exchange(to.black, std::nullopt);
   if (!wanted) {
     set_grade(to, s);
-    to.ui.set_black_status(
-        black_wanted(s, to.display)
-            ? i18n::tr("True black: no effect here (grading off, or HDR output without a path).")
-            : i18n::tr("True black: off."));
+    to.ui.set_black_status(black_wanted(s, to.display)
+                               ? i18n::tr("True black: no effect here (grading off, or HDR source).")
+                               : i18n::tr("True black: off."));
     return;
   }
   // Readjusts the thresholds on the 32-step SDR ramp measured at the output, grade included.

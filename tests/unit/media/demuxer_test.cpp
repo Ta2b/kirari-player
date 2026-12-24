@@ -1,6 +1,7 @@
 #include "media/demuxer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -196,6 +197,32 @@ TEST_CASE("Demuxer: choice of the file's tracks by languages", "[media][demuxer]
   const TrackChoice en = choose_tracks(demuxer.tracks(), {.audio = {"de"}, .subtitles = {"de"}});
   CHECK(en.audio == 2);     // default
   CHECK(en.subtitle == 3);  // default
+}
+
+TEST_CASE("Demuxer: a transport stream says which programs its tracks belong to", "[media][demuxer]") {
+  // The side picture and its sound, the main one and its own, and a sound that both programs carry.
+  auto broadcast = open_clip(test::ClipSpec{.name = "two-programs.ts",
+                                            .container = "mpegts",
+                                            .codec = test::VideoCodec::Mpeg2,
+                                            .extra_videos = {{320, 180}},
+                                            .extra_videos_first = true,
+                                            .audio = {{.language = "jpn", .encoder = "aac"},
+                                                      {.language = "jpn", .encoder = "aac"},
+                                                      {.language = "eng", .encoder = "aac"}},
+                                            .programs = {{0, 2, 4}, {1, 3, 4}}});
+  const TrackChoice choice = choose_tracks(broadcast.tracks(), {});
+  REQUIRE(choice.video);
+  REQUIRE(choice.audio);
+  CHECK(broadcast.track(*choice.video)->programs == std::vector<int>{2});
+  CHECK(std::ranges::contains(broadcast.track(*choice.audio)->programs, 2));
+  std::vector<std::vector<int>> sounds;
+  for (const TrackInfo& track : broadcast.tracks())
+    if (track.kind == TrackKind::Audio) sounds.push_back(track.programs);
+  std::ranges::sort(sounds);
+  CHECK(sounds == std::vector<std::vector<int>>{{1}, {1, 2}, {2}});
+
+  auto episode = open_clip(test::full_clip());
+  for (const TrackInfo& track : episode.tracks()) CHECK(track.programs.empty());
 }
 
 TEST_CASE("Demuxer: a seek outside the file is refused", "[media][demuxer]") {
@@ -561,6 +588,43 @@ TEST_CASE("Demuxer: an interlaced track at 29.97 comes out at 23.976 through IVT
   }
 }
 
+// The duration of an image in an MKV remuxed from a list of timestamps, in whole milliseconds, or left out.
+TEST_CASE("Demuxer: an image duration rounded to the millisecond keeps the rate of the stream (P27-01)",
+          "[media][demuxer]") {
+  const auto rewritten = [](test::ClipSpec spec, std::string_view name, const std::string& element) {
+    spec.codec = test::VideoCodec::Mpeg2;
+    spec.subtitles.clear();
+    const std::filesystem::path clip = test::require_clip(spec);
+    std::ifstream in(clip, std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::size_t at = bytes.find("\x23\xE3\x83\x84");  // DefaultDuration, an integer of 4 bytes
+    REQUIRE(at != std::string::npos);
+    bytes.replace(at, element.size(), element);
+    const std::filesystem::path patched = clip.parent_path() / name;
+    std::ofstream(patched, std::ios::binary | std::ios::trunc)
+        .write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    return patched;
+  };
+  test::ClipSpec film = test::seek_clip();
+  film.name = "mpeg2-film.mkv";
+  film.frame_rate = {24000, 1001};
+  // 42,000,000 ns in place of 41,708,333.
+  auto rounded =
+      Demuxer::open(rewritten(film, "duration-42ms.mkv", std::string("\x23\xE3\x83\x84\x02\x80\xDE\x80", 8)));
+  REQUIRE(rounded.has_value());
+  CHECK(rounded->track(0)->frame_rate == Rational{24000, 1001});
+
+  test::ClipSpec dvd = test::seek_clip();
+  dvd.name = "mpeg2-dvd.mkv";
+  dvd.frame_rate = {30000, 1001};
+  dvd.field_order = AV_FIELD_TT;
+  // A Void of the same size: FFmpeg then estimates the rate from instants in milliseconds.
+  auto unsaid = Demuxer::open(rewritten(dvd, "duration-unsaid.mkv", std::string("\xEC\x86\0\0\0\0\0\0", 8)));
+  REQUIRE(unsaid.has_value());
+  CHECK(unsaid->track(0)->inverse_telecine);
+  CHECK(unsaid->track(0)->frame_rate == Rational{24000, 1001});
+}
+
 // The stream changed size: the container still announces the first one, and guesses a colour from it.
 TEST_CASE("Demuxer: set_resized gives the track the size, shape and colour of a decoded frame",
           "[media][demuxer]") {
@@ -766,6 +830,59 @@ TEST_CASE("Demuxer: an I/O failure under the demuxer loses no packet", "[media][
     CHECK(read.size() == whole.size());
     CHECK((read == whole));
   }
+}
+
+// A network share that dropped its connection, a disk plugged back in: the file answers, its handle never.
+TEST_CASE("Demuxer: a file whose handle died is opened again", "[media][demuxer]") {
+  test::ClipSpec spec = test::seek_clip();
+  spec.name = "dead-handle.mkv";
+  spec.frames = 250;
+  SECTION("Matroska") {}
+  SECTION("MP4") {
+    spec.name = "dead-handle.mp4";
+    spec.container = "mp4";
+    spec.audio.clear();
+    spec.subtitles.clear();
+    spec.frames = 2500;
+  }
+  const auto entries = [](Demuxer demuxer) {
+    std::vector<std::pair<int, std::int64_t>> read;
+    for (const Packet& packet : read_all(demuxer)) read.emplace_back(packet.track, packet.pts_us);
+    return read;
+  };
+  const auto whole = entries(open_clip(spec));
+  REQUIRE(whole.size() >= 500);
+  Demuxer cut = open_clip(spec);
+  cut.fail_reads(
+      {.after_packets = 100, .count = 1, .error = AVERROR(EIO), .io_budget_ms = 1000, .handle = true});
+  const auto read = entries(std::move(cut));
+  CHECK(read.size() == whole.size());
+  CHECK((read == whole));
+}
+
+TEST_CASE("Demuxer: another file at the same place is not read on", "[media][demuxer]") {
+  test::ClipSpec spec = test::seek_clip();
+  spec.name = "dead-handle-replaced.ts";
+  spec.container = "mpegts";
+  spec.subtitles.clear();
+  spec.frames = 250;
+  const std::filesystem::path clip = test::require_clip(spec);
+  Demuxer demuxer = open_clip(spec);
+  REQUIRE(demuxer.seek(5'000'000, 0, SeekTarget::PreviousKeyframe).has_value());
+  const std::size_t half = read_all(demuxer).size();
+  REQUIRE(demuxer.seek(0, 0, SeekTarget::PreviousKeyframe).has_value());
+  const auto written = std::filesystem::last_write_time(clip);
+  std::filesystem::last_write_time(clip, written + std::chrono::hours(1));
+  demuxer.fail_reads(
+      {.after_packets = 0, .count = 1, .error = AVERROR(EIO), .io_budget_ms = 200, .handle = true});
+  auto packet = demuxer.read();
+  while (packet.has_value() && packet->has_value()) packet = demuxer.read();
+  REQUIRE_FALSE(packet.has_value());
+  CHECK(packet.error().code == RefusalCode::IoFailed);
+  // The one that was read is back: a seek finds it.
+  std::filesystem::last_write_time(clip, written);
+  REQUIRE(demuxer.seek(5'000'000, 0, SeekTarget::PreviousKeyframe).has_value());
+  CHECK(read_all(demuxer).size() == half);
 }
 
 TEST_CASE("Demuxer: an I/O failure that exceeds the budget ends playback", "[media][demuxer]") {

@@ -57,17 +57,22 @@ Machine machine_playing(SDL_Window* window, const GpuFacts& here, const std::opt
           ? machine_of(window, opening.tier, nullptr, std::nullopt, opening.matrices, now.on_cuda)
           : machine_of(window, effective_tier(here, measured, now.on_cuda), explored ? &*measured : nullptr,
                        calibrated_chain(data_dir, host), opening.matrices, now.on_cuda);
-  machine.cuda_ranked = estimate_tier(here).cuda_ranked;  // the Vulkan penalty counted once (F09-01)
+  machine.vulkan_lowered = lowered_under_vulkan(estimate_tier(here));
   return machine;
 }
 
-bool cuda_asked(const core::Settings& engines, const PlayerPaths& paths) {
-  return engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda &&
-         cuda_backend_present(paths);
+std::int64_t LossRight::from_s(RelaunchReason reason) const {
+  const bool changes_engine = reason == RelaunchReason::CudaCrash && !after_crash;
+  return after_loss && !changes_engine ? launched_s + kRelaunchAgainS : 0;
 }
 
-bool relaunch_allowed(bool lost_recently, std::int64_t launched_s) {
-  return !(lost_recently && core::unix_now_s() - launched_s < kRelaunchAgainS);
+LossRight loss_right(const PlayOptions& options, const std::optional<RelaunchTarget>& reopened,
+                     std::int64_t launched_s) {
+  return {.scripted = scripted_run(options) || options.data_dir,
+          .after_loss = relaunched_after_loss(options, reopened),
+          .after_crash = options.relaunched == RelaunchedFor::CudaCrash ||
+                         (reopened && reopened->reason == RelaunchReason::CudaCrash),
+          .launched_s = launched_s};
 }
 
 std::optional<std::int64_t> resume_from(const std::filesystem::path& store,
@@ -91,7 +96,7 @@ PlaySettings rederived(const PlaySettings& settings, const Machine& machine, con
 }
 
 // The machine a calibration is compared with. The engine that will play SPAN and RIFE: the library already
-// open if the choice has not moved since (opened_for), otherwise the preferred one if it is installed.
+// open if the choice has not moved since (opened_for), otherwise the one that will open (plays_on_cuda).
 CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const BackendLibrary* library,
                                  const std::optional<core::EngineId>& opened_for,
                                  const core::Settings& engines, const PlayerPaths& paths) {
@@ -99,13 +104,12 @@ CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const
       engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)];
   const bool on_cuda = library != nullptr && preferred == opened_for
                            ? engine_of_library(library->path()) == core::EngineId::Cuda
-                           : preferred == core::EngineId::Cuda && cuda_backend_present(paths);
+                           : plays_on_cuda(here, engines_here(paths), engines);
   return {.gpu = here.name,
           .display_height = display_height(window),
           .on_cuda = on_cuda,
           .driver = here.driver,
-          .display_hz = display_refresh_hz(window),
-          .asks_cuda = cuda_asked(engines, paths)};
+          .display_hz = display_refresh_hz(window)};
 }
 
 }  // namespace kirari::app::play

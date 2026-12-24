@@ -14,6 +14,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/worse.h"
 #include "kernels/ref/half.h"
 #include "lower/import.h"
 #include "lower/interpreter.h"
@@ -21,6 +22,8 @@
 
 namespace kirari::onnx {
 namespace {
+
+using kirari::test::worse;
 
 std::vector<std::byte> read_model(const std::string& file) {
   const std::filesystem::path path = std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / file;
@@ -100,7 +103,7 @@ TEST_CASE("native ArtCNN: the CPU computation renders what the interpreter rende
     const std::vector<float> mine = artcnn_forward(*net, rgb, kH, kW);
     REQUIRE(mine.size() == theirs.size());
     float worst = 0.F;
-    for (std::size_t i = 0; i < mine.size(); ++i) worst = std::max(worst, std::abs(mine[i] - theirs[i]));
+    for (std::size_t i = 0; i < mine.size(); ++i) worst = worse(worst, std::abs(mine[i] - theirs[i]));
     // The interpreter's output is rounded to FP16 (the final Cast), not that of the CPU computation.
     CHECK(worst < 2e-3F);
   }

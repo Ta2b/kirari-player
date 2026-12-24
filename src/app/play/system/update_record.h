@@ -1,9 +1,10 @@
 // What a copy of the player keeps of its last update, beside its own files rather than in update.toml: the
-// installation under way, then the trial of the version swapped in (update_trial.h). The record follows the
-// copy when it is moved or renamed, and another copy sharing update.toml never reads it.
+// installation under way, then the trial of the version swapped in (update_trial.h). Another copy sharing
+// update.toml never reads it.
 //
-//   folder    <folder>/.kirari-update-trial
-//   AppImage  <folder>/.<name>.kirari-trial
+//   folder    <folder>/.kirari-update-trial, which follows the folder when it is moved or renamed
+//   AppImage  <folder>/.<name>.kirari-trial: an image moved or renamed leaves its record and its old image
+//             behind, and its trial ends there; those left beside it go at a launch (clean_install_leftovers)
 //
 // Lines "key value"; an unknown key is ignored, a record that does not read is an empty one.
 #pragma once

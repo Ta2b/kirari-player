@@ -27,7 +27,9 @@
 #include "app/play/screen/graded_outputs.h"
 #include "app/play/screen/placebo_feedback.h"
 #include "app/play/screen/placebo_imgui.h"
+#include "app/play/screen/placebo_peak.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/screen/render_faults.h"
 #include "app/play/screen/ring_watcher.h"
 #include "app/play/screen/vulkan_share.h"
 #include "app/play/session/compose_key.h"
@@ -191,6 +193,9 @@ struct PlaceboScreen::Impl {
   // drawn and direct composition is required.
   std::expected<bool, Refusal> compose_kept(const pl_frame* image, const pl_frame& target,
                                             const ComposeKey& key, std::span<const pl_overlay> subtitles);
+  // After the renders of a presentation: a step libplacebo gave up on is told, then tried again.
+  void follow_render_faults(std::int64_t now_us);
+  RenderFaults render_faults;
   // Only the layers (the OSD) on the target, without the frame (renderer.h: NULL image).
   std::expected<void, Refusal> draw_overlays(const pl_frame& target,
                                              std::span<const pl_overlay> layers) const;
@@ -251,7 +256,7 @@ struct PlaceboScreen::Impl {
   pl_color_space source{};
   double sample_aspect = 1.0;    // the video's SAR, for the frame's shape on screen
   OutputSize swapchain_size;     // the last size requested from pl_swapchain_resize
-  AcquireStreak acquire_streak;  // consecutive acquisition failures (present_level.h)
+  AcquireStreak acquire_streak;  // consecutive images not shown (present_level.h)
   // Slow presentations (Radeon 860M laptop under Windows: full screen in slow motion, even without a video):
   // the swapchain resize measured separately, and the log says which step took the time
   // (slow_present_logged).
@@ -268,11 +273,15 @@ struct PlaceboScreen::Impl {
   // The offscreen rendering of the bench runs (ScreenOptions::offscreen): two frames queued, the screen's
   // frame rate simulated.
   bool offscreen = false;
-  bool hdr_wanted = true;   // ScreenOptions::hdr: the offscreen output in HDR10
-  bool hdr_allowed = true;  // ScreenOptions::hdr (false with --sdr): HDR10 can be requested from the
-                            // swapchain
-  bool sdr_forced =
-      false;  // SDR output (HDR absent from the system, or --sdr): swapchain in SDR even on an HDR screen
+  bool hdr_allowed = true;     // not --sdr (ScreenOptions::sdr): HDR10 can be requested
+  bool hdr_wanted = true;      // the output asked for (request_output)
+  bool hdr10_offered = false;  // the surface has an HDR10 format: asked for, HDR10 is what comes out
+  // Asks the swapchain for this output, which it takes at the next presentation.
+  void request_output(bool hdr);
+  // The swapchain's color space and metadata. libplacebo holds the swapchain's lock from start_frame to
+  // submit, and the hint takes it again: asked for in between, it leaves after submit.
+  void announce(const pl_color_space& space);
+  std::optional<pl_color_space> announcement;  // waiting for submit
   OutputSize offscreen_size;
   std::array<pl_tex, 2> offscreen_tex{};
   std::size_t offscreen_index = 0;
@@ -281,7 +290,7 @@ struct PlaceboScreen::Impl {
   // The offscreen rendering target (returns a free frame from the queue), then waiting for the next period.
   std::expected<pl_frame, Refusal> offscreen_target();
   std::int64_t offscreen_present();
-  bool hdr_output = false;
+  bool hdr_output = false;  // PlaceboScreen::hdr_output
   std::optional<std::filesystem::path> snapshot;
   int snapshot_count = 1;  // presentations to write, numbered if there are several
   int snapshot_index = 0;
@@ -290,13 +299,13 @@ struct PlaceboScreen::Impl {
   std::optional<std::expected<ScreenCapture, Refusal>> captured;
   std::optional<render::Grade> grade;  // absent if the hooks do not read (said in the log)
   render::GradeChoice grade_choice;    // set by set_grade
-  // Set by set_grade_after: the grade waiting for its first frame, and since when.
+  // Set by set_grade_after: the grade waiting for the end of a frame (its content_us), and since when.
   std::optional<render::GradeChoice> grade_next;
-  std::int64_t grade_next_pts = 0;
+  std::int64_t grade_next_us = 0;
   std::uint32_t grade_next_epoch = 0;
+  std::int64_t grade_next_shot_us = kNoPts;
   std::int64_t grade_next_since_us = 0;
-  // --hdr-metadata (ScreenOptions::kde_sdr_nits): the maximum announced to the swapchain (0: nothing
-  // announced).
+  // --hdr-metadata (ScreenOptions::kde_sdr_nits): the maximum announced to the swapchain (0: plain HDR10).
   std::optional<double> kde_sdr_nits;
   bool kde_sdr_auto = false;
   double hinted_max_nits = 0.0;
@@ -304,9 +313,14 @@ struct PlaceboScreen::Impl {
   // KWin's compression in the grade and the output's metadata, according to the target and the grade.
   bool kwin_metadata() const;    // the "kwin" pass and the HDR10 metadata at play
   double sdr_reference() const;  // the SDR brightness the "kwin" pass imitates (--hdr-metadata)
-  std::expected<void, Refusal> submit(const pl_vulkan_present* present);  // placebo_screen.cpp
-  std::expected<void, Refusal> present_frame(std::int64_t target_us);     // feedback, then submit
-  void swap_buffers() const;                                              // pl_swapchain_swap_buffers guarded
+  // PlaceboScreen::device_lost.
+  std::optional<Refusal> device_lost() const;
+  // The acquired image submitted: the driver's answer, VK_SUCCESS when it takes the image.
+  std::expected<VkResult, Refusal> submit(const pl_vulkan_present* present);
+  std::expected<VkResult, Refusal> present_frame(std::int64_t target_us);  // feedback, then submit
+  void swap_buffers() const;  // pl_swapchain_swap_buffers guarded
+  // An image that did not reach the screen (unshown_refusal); false: this one alone.
+  std::expected<bool, Refusal> not_shown(VkResult refused);
   // A presentation longer than kSlowPresentUs, in the log with its steps.
   struct PresentSteps {
     std::int64_t total_us = 0;
@@ -317,9 +331,10 @@ struct PlaceboScreen::Impl {
   };
   void note_slow_present(OutputSize out, const PresentSteps& steps);
   // The swapchain image acquired by start_frame and not yet submitted. An exit from show on an error
-  // (texture, overlays, render) leaves it acquired; on the next round it is submitted before acquiring
-  // another one, otherwise the swapchain would end up without a free image; cleared to black first, its
-  // content being that of an old presentation, or undefined.
+  // (texture, overlays, render) leaves it acquired; on the next round send_pending submits it before
+  // anything else is asked of the swapchain, which would end up without a free image; cleared to black
+  // first, its content being that of an old presentation, or undefined.
+  void send_pending();
   bool start_frame(pl_swapchain_frame* frame);
   bool frame_pending = false;
   pl_tex pending_fbo = nullptr;  // the acquired image, as long as frame_pending
@@ -343,7 +358,7 @@ struct PlaceboScreen::Impl {
   std::unique_ptr<render::FlashDimHook> flash_dim = std::make_unique<render::FlashDimHook>();
   bool flash_dim_noted = false;
   bool flash_dim_failed_noted = false;
-  std::optional<media::FlashDim> flash_gains() const;  // those of the shown frame, or nothing
+  std::optional<media::FlashDim> flash_gain() const;  // that of the shown frame, or nothing
   // That of the shown frame, or nullptr.
   const pl_hook* flash_dim_hook(const pl_frame* image, const std::optional<render::GradeCurve>& carried);
   // The enlargement of a frame graded before the warp (render/graded_scale.h).
@@ -353,9 +368,12 @@ struct PlaceboScreen::Impl {
   std::shared_ptr<SourceGradeShare> source_grade_share = std::make_shared<SourceGradeShare>();
   GradedOutputs graded_outputs;  // the outputs published to it, by serial
   void publish_source_grade(const pl_color_space& target);
-  // Before each presentation, on target_color: the pending grade, the PQ or SDR choice, KWin, then publishing
-  // to the grade before the warp.
-  void ready_grade(const RingFrame* frame);
+  // Before each presentation, on target_color: the pending grade, the PQ or SDR choice, KWin. Before the
+  // acquisition of its image: the metadata announced after it would only leave with the next one, which never
+  // comes in a pause.
+  void announce_grade(const RingFrame* frame);
+  // The same on the output the image really has, then publishing to the grade before the warp.
+  void ready_grade();
   // The mask view, the glow and the emitters' trials (GradeParams::fx_*).
   int look_path_noted = -1;  // the look's path in the log (note_look_path); -1: not said yet
   void take_frame_marks(const RingFrame* frame) {
@@ -363,13 +381,17 @@ struct PlaceboScreen::Impl {
     frame_graded_for = frame != nullptr ? frame->graded : 0;
     frame_graded = frame_graded_for != 0;
     frame_grain = frame != nullptr ? frame->grain : nullptr;
-    // An intermediate frame receives new grain, the same for the same instant of the same pair.
-    frame_grain_salt = frame != nullptr ? render::grain_salt(frame->t_num, frame->t_den) : 0;
+    frame_grain_salt = frame != nullptr ? frame->grain_salt : 0;
     shown_us = frame != nullptr ? content_us(*frame) : kNoPts;
+    shown_shot_us = frame != nullptr ? shot_us(*frame) : kNoPts;
     shown_source = frame != nullptr && frame->t_num == 0;
+    frame_peak_source = frame != nullptr ? peak_source(*frame) : PeakSource{};
   }
-  std::int64_t shown_us = kNoPts;  // what the frame shows, for the flash limiter and a snapshot's log
-  bool shown_source = false;       // a source, not an interpolated instant
+  PeakSource frame_peak_source;
+  PeakReads peak_reads;
+  std::int64_t shown_us = kNoPts;       // what the frame shows, for the flash limiter and a snapshot's log
+  std::int64_t shown_shot_us = kNoPts;  // the same among the shots
+  bool shown_source = false;            // a source, not an interpolated instant
   // Graded before the warp, the frame is in the space of the output it was graded for: the current one,
   // neither conversion nor compression; another one after an HDR/SDR switch, which libplacebo converts.
   pl_color_space frame_color() const {
@@ -398,7 +420,8 @@ struct PlaceboScreen::Impl {
   void select_grade(const pl_color_space& target);
   void note_look_path(const render::GradeParams& params);
   bool graded(const pl_color_space& target) const;
-  pl_color_space target_color{};  // that of the last presentation
+  // That of the last presentation; the one expected from an output just asked for (request_output).
+  pl_color_space target_color{};
   // Measuring the true black ramp: a separate renderer and grade, so as to touch neither the peak detection
   // nor the temporal state of the playback's grade.
   pl_renderer ramp_renderer = nullptr;

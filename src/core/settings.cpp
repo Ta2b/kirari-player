@@ -198,7 +198,8 @@ std::expected<Settings, Refusal> load_settings(const std::filesystem::path& path
                                                std::vector<std::string>* skipped) {
   auto text = read_text_file_if_present(path);
   if (!text) return std::unexpected(text.error());
-  if (!*text) return Settings{};
+  // Blank (cut to 0 bytes by a power cut, emptied by hand): nothing to keep, read as absent like play.toml.
+  if (!*text || (*text)->find_first_not_of(" \t\r\n") == std::string::npos) return Settings{};
   return parse_settings(**text, skipped);
 }
 

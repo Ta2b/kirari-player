@@ -35,8 +35,8 @@ std::string_view text_track_header(TextLook look = TextLook::Outline);
 // text, and reported in `skipped` (one sentence per cue, with its line number); the rest of the file is read.
 // Milliseconds are an integer of 1 to 3 digits, as in FFmpeg. A cue that a shift left before the start of the
 // video (negative timestamps) is discarded and reported too, or starts at 0 when it is still on screen there.
-// SubtitleFormat refusal: text before the first timestamp, or no readable cue; the detail gives the line
-// number.
+// The lines before the first timestamp are left out, and a file may write its numbers "1.". SubtitleFormat
+// refusal: no timestamp, or no readable cue; the detail gives the line number.
 std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
                                                       std::vector<std::string>* skipped = nullptr);
 

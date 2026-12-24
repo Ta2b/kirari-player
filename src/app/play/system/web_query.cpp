@@ -9,8 +9,8 @@
 #include "app/play/engines/engine_tools.h"
 #include "app/play/system/private_file.h"
 #include "app/play/system/updater.h"
-#include "core/ansi_path.h"
 #include "core/process.h"
+#include "core/utf8_path.h"
 
 namespace kirari::app::play {
 namespace {
@@ -30,9 +30,12 @@ struct CurlRun {
 // --- Running curl ---
 
 std::expected<CurlRun, Refusal> run_curl(const fs::path& curl, std::vector<std::string> args, int max_seconds,
-                                         const std::stop_token& stop, std::size_t max_bytes) {
-  const core::ProcessSpec spec{
-      .program = curl, .args = std::move(args), .timeout = std::chrono::seconds(max_seconds + 5)};
+                                         const std::stop_token& stop, std::size_t max_bytes,
+                                         const fs::path& working_dir = {}) {
+  const core::ProcessSpec spec{.program = curl,
+                               .args = std::move(args),
+                               .timeout = std::chrono::seconds(max_seconds + 5),
+                               .working_dir = working_dir};
   CurlRun run;
   bool cut = false;
   auto exit = core::run_process(
@@ -170,8 +173,10 @@ std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& qu
     }
   } erase{file};
   if (auto written = write_private_scratch(file, *config); !written) return std::unexpected(written.error());
-  auto run = run_curl(*curl, private_query_args(query.url, core::ansi_safe_path(file), max_seconds),
-                      max_seconds, stop, kMaxAnswerBytes);
+  // By its name alone, an ASCII one, from its folder: under Windows, curl does not read back a user folder
+  // outside the ANSI code page (fetch, updater.cpp, writes the same way).
+  auto run = run_curl(*curl, private_query_args(query.url, core::to_utf8(file.filename()), max_seconds),
+                      max_seconds, stop, kMaxAnswerBytes, file.parent_path());
   if (!run) return std::unexpected(run.error());
   if (run->exit_code != 0) return std::unexpected(curl_failure(run->exit_code, run->status));
   if (run->too_long) return refuse(RefusalCode::DecodeFailed, "reply longer than expected");

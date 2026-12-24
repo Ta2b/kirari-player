@@ -24,9 +24,12 @@
 #include "gpu/vulkan/compute/recording.h"
 #include "kernels/ref/half.h"
 #include "net_rig.h"
+#include "worse.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
+
+using kirari::test::worse;
 
 double half_of(double v) {
   return static_cast<double>(kernels::ref::half_to_float(kernels::ref::float_to_half(static_cast<float>(v))));
@@ -75,7 +78,7 @@ double psnr_of(const std::vector<double>& got, const std::vector<double>& want, 
   for (std::size_t i = 0; i < got.size(); ++i) {
     const double d = got[i] - want[i];
     square += d * d;
-    worst = std::max(worst, std::abs(d));
+    worst = worse(worst, std::abs(d));
     peak = std::max(peak, std::abs(want[i]));
   }
   const double mse = square / static_cast<double>(got.size());

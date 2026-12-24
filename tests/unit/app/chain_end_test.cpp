@@ -32,6 +32,13 @@ TEST_CASE("A reopening and a failure are not a departure", "[app][chain_end]") {
   CHECK(after_chain(false, true, true, true) == AfterChain::Leaves);
 }
 
+// The next episode is ready in the round where q is pressed.
+TEST_CASE("A quit wins over the reopening asked in the same round", "[app][chain_end]") {
+  CHECK(chain_reopens(true, false));
+  CHECK_FALSE(chain_reopens(true, true));
+  CHECK_FALSE(chain_reopens(false, false));
+}
+
 // Decoded again from a keyframe, a telecined source comes back a few milliseconds later or earlier: its
 // former start belongs to the source before it one time in six, its middle almost never.
 TEST_CASE("A chain that reopens aims inside the source on screen", "[app][chain_end]") {
@@ -62,6 +69,25 @@ TEST_CASE("A relaunched player aims inside the source that was on screen", "[app
   REQUIRE(session.tick(screen.now_us));
   CHECK(session.kept_target_us() == reopen_start_us(session, std::nullopt));
   CHECK(session.kept_target_us() > kStart + 10'000);
+}
+
+// A share that goes silent during an export: what holds its end for a minute ends the process.
+TEST_CASE("An export whose end never comes relaunches on the video that waited for it", "[app][chain_end]") {
+  const std::filesystem::path held = "e2.mkv";
+  const auto relaunched = [](const ExportClosing& closing) {
+    const auto target = relaunch_from_stuck(closing.reopen, RelaunchTracks{});
+    return target ? std::optional(target->file) : std::nullopt;
+  };
+  SECTION("cancelled") {
+    CHECK(export_closing(false, &held).after == AfterChain::Reopens);
+    CHECK(relaunched(export_closing(false, &held)) == held);
+    CHECK_FALSE(relaunched(export_closing(false, nullptr)));  // what holds the end may be this very video
+  }
+  SECTION("the window closed: the player leaves, whatever waited") {
+    CHECK(export_closing(true, &held).after == AfterChain::Leaves);
+    CHECK_FALSE(relaunched(export_closing(true, &held)));
+    CHECK_FALSE(relaunched(export_closing(true, nullptr)));
+  }
 }
 
 TEST_CASE("A cut file is said on what follows it", "[app][chain_end]") {
@@ -128,4 +154,39 @@ TEST_CASE("Another engine rebuilds the preset's chain, the same one keeps it", "
   // The chosen engine refused by the card: the one that played still plays.
   CHECK_FALSE(rebuilds_preset(UseEngine{.id = core::EngineId::Cuda}, kVulkan, kVulkan));
   CHECK_FALSE(rebuilds_preset(OpenWizard{}, kCuda, kVulkan));
+}
+
+// Another video opened while the network share of the one playing no longer answers: its reading holds the
+// teardown, and the process ends without it.
+TEST_CASE("A teardown that never ends relaunches on the video asked for", "[app][chain_end]") {
+  const RelaunchTracks tracks{.audio = 2,
+                              .subtitle = std::optional<int>(4),
+                              .dropped_subtitles = {"/share/ep01.ass"},
+                              .subtitle_delay_ms = 250,
+                              .muted = true};
+  Reopen next{.position_us = 90'000'000, .paused = true};
+  next.next_file = "/home/ep02.mkv";
+  const auto wanted = relaunch_from_stuck(next, tracks);
+  REQUIRE(wanted);
+  CHECK(wanted->file == "/home/ep02.mkv");
+  CHECK_FALSE(wanted->start_us);  // its own resume point, not the instant of the video left
+  CHECK_FALSE(wanted->paused);
+  CHECK(wanted->reason == RelaunchReason::Settings);
+  // The tracks and the subtitles of the video left stay with it; the rest holds for the session.
+  CHECK_FALSE(wanted->tracks.audio);
+  CHECK_FALSE(wanted->tracks.subtitle);
+  CHECK(wanted->tracks.dropped_subtitles.empty());
+  CHECK(wanted->tracks.subtitle_delay_ms == 250);
+  CHECK(wanted->tracks.muted);
+  next.next_start_us = 5'000'000;
+  next.next_paused = true;
+  CHECK(relaunch_from_stuck(next, tracks)->start_us == 5'000'000);
+  CHECK(relaunch_from_stuck(next, tracks)->paused);
+  next.next_file = std::filesystem::path();  // back to the home screen
+  REQUIRE(relaunch_from_stuck(next, tracks));
+  CHECK(relaunch_from_stuck(next, tracks)->file.empty());
+  // The same video reopened would come back to the reading that does not answer; an end asks for nothing.
+  next.next_file.reset();
+  CHECK_FALSE(relaunch_from_stuck(next, tracks));
+  CHECK_FALSE(relaunch_from_stuck(std::nullopt, tracks));
 }

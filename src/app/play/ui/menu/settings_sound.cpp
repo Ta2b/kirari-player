@@ -58,7 +58,7 @@ void device_section(PlaySettings& d, const SettingsChoices& choices) {
   bool open = false;
   {
     const panel::BoldIf bold(!d.audio_device.empty());
-    open = ImGui::BeginCombo(panel::left(i18n::tr("Output device")).c_str(), shown.c_str());
+    open = panel::begin_combo(panel::left(i18n::tr("Output device")).c_str(), shown.c_str());
   }
   if (open) {
     if (panel::option(follow_label.c_str(), d.audio_device.empty())) d.audio_device.clear();
@@ -108,7 +108,7 @@ bool sound_tab(PlaySettings& d, const SettingsChoices& choices) {
       i18n::tr("Positive delays the sound. Kept for this output device. Ctrl+click to type a value (up "
                "to ±5,000 ms). Recommended: 0."));
   panel::cell();
-  if (ImGui::Button(i18n::tr("Reset to 0"))) d.audio_delay_ms = 0;
+  if (panel::button(i18n::tr("Reset to 0"))) d.audio_delay_ms = 0;
   d.audio_delay_ms = std::clamp(d.audio_delay_ms, limits::kAudioDelayMs.lo, limits::kAudioDelayMs.hi);
   panel::cell();
   panel::check(
