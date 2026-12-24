@@ -213,8 +213,8 @@ class GmflowTransformerNet {
                                                       const onnx::GmflowMlp& mlp, int scale, int height,
                                                       int width, std::string& error);
 
-  // Two FP16 token tensors, in addition to what each version allocates.
-  std::size_t scratch_bytes() const { return 2 * token_bytes_; }
+  // In addition to what each version allocates.
+  std::size_t scratch_bytes() const { return scratch_bytes_; }
 
   // in and out: [batch][height][width][128] FP16. The input already holds the positions and, at the quarter,
   // the warped features. in, out and scratch are distinct, aligned on 16 bytes. One instance per lane. The
@@ -222,14 +222,14 @@ class GmflowTransformerNet {
   cudaError_t run(cudaStream_t stream, const void* in, void* out, void* scratch) const;
 
  protected:
-  explicit GmflowTransformerNet(std::size_t token_bytes) : token_bytes_(token_bytes) {}
+  // token_bytes: of the input, as of the output.
+  GmflowTransformerNet(std::size_t token_bytes, std::size_t scratch_bytes)
+      : token_bytes_(token_bytes), scratch_bytes_(scratch_bytes) {}
 
  private:
-  // self and message: what the two attentions of a block leave, a token tensor each.
-  virtual cudaError_t launch_blocks(cudaStream_t stream, const void* in, void* out, void* self,
-                                    void* message) const = 0;
+  virtual cudaError_t launch_blocks(cudaStream_t stream, const void* in, void* out, void* scratch) const = 0;
 
-  std::size_t token_bytes_;
+  std::size_t token_bytes_, scratch_bytes_;
 };
 
 // The version of resident_transformer.cu, for a plan already checked, its launches cut for a card.

@@ -55,14 +55,16 @@ class LayerTransformer final : public GmflowTransformerNet {
  public:
   LayerTransformer(std::unique_ptr<GmflowAttentionNet> attention, std::unique_ptr<GmflowMlpNet> mlp,
                    long tokens, std::size_t token_bytes)
-      : GmflowTransformerNet(token_bytes),
+      : GmflowTransformerNet(token_bytes, 2 * token_bytes),
         attention_(std::move(attention)),
         mlp_(std::move(mlp)),
-        tokens_(tokens) {}
+        tokens_(tokens),
+        token_bytes_(token_bytes) {}
 
  private:
-  cudaError_t launch_blocks(cudaStream_t stream, const void* in, void* out, void* self,
-                            void* message) const override {
+  // scratch: what the two attentions of a block leave.
+  cudaError_t launch_blocks(cudaStream_t stream, const void* in, void* out, void* scratch) const override {
+    void *const self = scratch, *const message = static_cast<std::byte*>(scratch) + token_bytes_;
     const void* current = in;
     for (int block = 0; block < onnx::kGmflowBlocks; ++block) {
       if (const auto e = attention_->run_layer(stream, 2 * block, current, current, self); e != cudaSuccess)
@@ -80,6 +82,7 @@ class LayerTransformer final : public GmflowTransformerNet {
   std::unique_ptr<GmflowAttentionNet> attention_;
   std::unique_ptr<GmflowMlpNet> mlp_;
   long tokens_;
+  std::size_t token_bytes_;
 };
 
 }  // namespace
@@ -118,10 +121,10 @@ std::unique_ptr<GmflowTransformerNet> GmflowTransformerNet::create(const onnx::G
 
 cudaError_t GmflowTransformerNet::run(cudaStream_t stream, const void* in, void* out, void* scratch) const {
   if (!aligned(in) || !aligned(out) || !aligned(scratch) || overlaps(in, token_bytes_, out, token_bytes_) ||
-      overlaps(scratch, scratch_bytes(), in, token_bytes_) ||
-      overlaps(scratch, scratch_bytes(), out, token_bytes_))
+      overlaps(scratch, scratch_bytes_, in, token_bytes_) ||
+      overlaps(scratch, scratch_bytes_, out, token_bytes_))
     return cudaErrorInvalidValue;
-  return launch_blocks(stream, in, out, scratch, static_cast<std::byte*>(scratch) + token_bytes_);
+  return launch_blocks(stream, in, out, scratch);
 }
 
 }  // namespace kirari::gpu::cuda

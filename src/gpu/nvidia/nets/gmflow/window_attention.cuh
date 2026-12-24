@@ -28,8 +28,8 @@ namespace kirari::gpu::cuda::gmflow {
 struct AttentionParams {
   const uint4 *q, *k;  // of the wave, packed (nets/gmflow/windows.h)
   const uint4* v;      // [tile][32][128] FP16
-  const uint4* x;      // of the self-attention, the residual: [image][token][128] FP16, as out
-  uint4* out;
+  const uint4* x;      // of the self-attention, the residual: [image][token][128] FP16
+  uint4* out;          // as x, which it may be
   // Of the self-attention: the queries that it leaves, in the place of its own ones or elsewhere, their
   // weights, [128 outputs][128 inputs as the norm has them] FP16, and the score of one of them by a key.
   uint4* next;
@@ -60,10 +60,13 @@ inline constexpr std::uint32_t kAttentionBytes = kNextAt + (kSelf ? 128 * 256 : 
 
 // --- The relay ---
 
-// Two counts, one more for each thread and turn: of the turns whose tiles were all read, whose places are
-// then free; and of those whose tiles are there. The warps only wait for a count some ticks after the last
-// one should have raised it.
-enum class Count : std::uint32_t { kOver, kThere };
+// Two counts, one more for each thread and turn: of the turns whose keys are there, and of those whose values
+// are. A thread adds to one after its last products by the keys, or the values, of the turn before: once a
+// turn has all of its own, the places of those before are free, and the next ones are asked for.
+//
+// With one count for both, the warps had to stay within five ticks of each other, and the two that share the
+// tensor cores stopped together.
+enum class Count : std::uint32_t { kKeys, kValues };
 
 class Relay {
  public:
@@ -126,7 +129,8 @@ class AttentionWarp {
 
   // The tiles of the first turn, the norm and the queries.
   __device__ __forceinline__ void begin() {
-    ask(0);
+    ask_keys(0);
+    ask_values(0);
     if (threadIdx.x < kHalfNormBytes / 16)
       ptx::cp_async16(shared_ + kNormAt + threadIdx.x * 16, p_.norm + threadIdx.x, true);
     if (threadIdx.x == 0) ptx::sts128(shared_ + kRelayAt, make_uint4(0, 0, 0, 0));
@@ -146,7 +150,7 @@ class AttentionWarp {
   __device__ __forceinline__ void pass(int job) {
     a_.clear();
     moves_ = false;
-    open(0);
+    open(0, turn_);
     int u = 0;
     if (mine_.steps > 0) {
       turn<true, false>(u++);
@@ -174,7 +178,7 @@ class AttentionWarp {
 
   // The part of this warp in a pass, its queries, and where its rows start in shared memory.
   __device__ __forceinline__ void sit(int job) {
-    mine_ = seat(jobs_(job), static_cast<int>(threadIdx.x / 32));
+    mine_ = seat(jobs_(job), warp_);
     const auto place = static_cast<std::uint32_t>(2 * mine_.stream);
     const unsigned lane = threadIdx.x & 31, row = (lane & 7) + (lane >> 4) * 8;
     keys_ = swizzled(shared_ + kKeysAt + place * kKeyBytes + row * 128, row, lane >> 3 & 1);
@@ -192,13 +196,17 @@ class AttentionWarp {
     Softmax softmax;
     Products products;
     uint4 scales[2];
-    if constexpr (kCompares)
+    if constexpr (kCompares) {
       compare<kGathers>(softmax, products, scales);
-    else
-      refill();
+    } else {
+      arrived<Count::kValues>();
+      ask_keys(turn_ + 1);
+      share_values<kGathers>();
+    }
     if constexpr (kGathers) {
       gather<kCompares>(u, softmax, products, scales);
     } else {
+      ask_values(turn_ + 1);
       if constexpr (kCompares) {
         softmax.score(products, 1, scales);
         softmax.measure(a_);
@@ -206,37 +214,30 @@ class AttentionWarp {
         softmax.weigh(a_, 0, 0U, weights_);
         softmax.weigh(a_, 1, 0U, weights_);
       }
-      arrived();
+      arrived<Count::kKeys>();
       follow(u);
     }
     ++turn_;
   }
-  // The tiles of the next turn, in the places of those of the one before.
-  __device__ __forceinline__ void refill() {
-    relay_.wait<Count::kOver>(turn_);
-    ask(turn_ + 1);
-  }
+  // The values of the turn, or the keys of the next one, which were asked for before the values of the next.
+  template <Count kCount>
   __device__ __forceinline__ void arrived() const {
-    ptx::cp_async_wait<0>();
-    relay_.add<Count::kThere>();
+    ptx::cp_async_wait<kCount == Count::kKeys ? 1 : 0>();
+    relay_.add<kCount>();
   }
-  // The end of a turn, once all is read, and the first operands of the next one of the pass.
+  // Until the values of the turn are there. kReads: the first operands of their products.
+  template <bool kReads>
+  __device__ __forceinline__ void share_values() {
+    relay_.wait<Count::kValues>(turn_ + 1);
+    if constexpr (kReads) read_values(values_ + odd(turn_) * kTileBytes, 0);
+  }
+  // Until the keys of the next turn of the pass are, and the first operands of theirs.
   __device__ __forceinline__ void follow(int u) {
-    relay_.add<Count::kOver>();
-    if (u == mine_.all) return;
-    relay_.wait<Count::kThere>(turn_ + 1);
-    read_first(u + 1, turn_ + 1);
+    if (u < mine_.all) open(u + 1, turn_ + 1);
   }
-  // Those of the first turn of a pass.
-  __device__ __forceinline__ void open(int u) {
-    relay_.wait<Count::kThere>(turn_);
-    read_first(u, turn_);
-  }
-  __device__ __forceinline__ void read_first(int u, int turn) {
-    if (u < mine_.steps)
-      read_keys(keys_ + odd(turn) * kKeyBytes, 0);
-    else if (u == mine_.steps)
-      read_values(values_ + odd(turn) * kTileBytes, 0);
+  __device__ __forceinline__ void open(int u, int turn) {
+    relay_.wait<Count::kKeys>(turn);
+    if (u < mine_.steps) read_keys(keys_ + odd(turn) * kKeyBytes, 0);
   }
 
   // --- Tiles ---
@@ -245,8 +246,9 @@ class AttentionWarp {
     return static_cast<std::uint32_t>(turn & 1);
   }
 
-  // The part of this thread of the tiles of the next turn of the course, in the background.
-  __device__ __forceinline__ void ask(int turn) {
+  // The part of this thread of the tiles of the next turn of the course, in the background: the keys, then
+  // the values.
+  __device__ __forceinline__ void ask_keys(int turn) const {
 #pragma unroll
     for (int stream = 0; stream < kStreams; ++stream) {
       const std::uint32_t place = 2 * static_cast<std::uint32_t>(stream) + odd(turn);
@@ -258,6 +260,13 @@ class AttentionWarp {
           ptx::cp_async16(shared_ + kScalesAt + place * kScaleBytes + threadIdx.x * 16,
                           from + kPackedScales * 16, true);
       }
+    }
+    ptx::cp_async_commit();
+  }
+  __device__ __forceinline__ void ask_values(int turn) {
+#pragma unroll
+    for (int stream = 0; stream < kStreams; ++stream) {
+      const std::uint32_t place = 2 * static_cast<std::uint32_t>(stream) + odd(turn);
       if (const int tile = course_.values(stream); tile >= 0) {
         const char* const from =
             values_from_ + static_cast<std::int64_t>(tile) * static_cast<int>(kTileBytes);
@@ -297,8 +306,8 @@ class AttentionWarp {
       }
       if (tick < 7)
         read_keys(keys ^ pin(before, p_.zero), tick + 1);
-      else if (kGathers)
-        read_values(values_ + odd(turn_) * kTileBytes, 0);
+      else
+        share_values<kGathers>();
       if (tick == 5) softmax.score(first, 0, scales);
       if (tick == 2 || tick == 6) {
         const std::uint32_t at = (scales_at + 32 * static_cast<std::uint32_t>(k)) ^ pin(before, p_.zero);
@@ -312,7 +321,8 @@ class AttentionWarp {
           ptx::mma_s8(products.of[m][n], a_.q[m][c], now.of[2 * n], now.of[2 * n + 1]);
       before = last;
       last = products.of[1][1][3];
-      if (tick == 4) refill();
+      if (tick == 1) arrived<Count::kValues>();
+      if (tick == 3) ask_keys(turn_ + 1);
     }
   }
   // Sixteen ticks: the sums over the values of a turn. kCompares: amid them, the rest of the softmax of its
@@ -349,7 +359,8 @@ class AttentionWarp {
           multiply(a_.o[m][2 * c + j], weights.of[m], k, now.of[2 * j], now.of[2 * j + 1]);
       before = last;
       last = a_.o[1][2 * c + 1][1];
-      if (tick == 10) arrived();
+      if (tick == 1) ask_values(turn_ + 1);
+      if (tick == 8) arrived<Count::kKeys>();
     }
   }
 
@@ -374,7 +385,7 @@ class AttentionWarp {
 #pragma unroll
       for (int c = 0; c < 4; ++c)
 #pragma unroll
-        for (int r = 0; r < 4; ++r) x[c][r] = __ldg(p_.x + at[r] + 4 * c);
+        for (int r = 0; r < 4; ++r) x[c][r] = p_.x[at[r] + 4 * c];
     __half2 gain[4], offset[4];
 #pragma unroll
     for (int r = 0; r < 4; ++r) {
@@ -440,6 +451,9 @@ class AttentionWarp {
 
   const AttentionParams& p_;
   const Block block_;
+  // Of the block. Taken from one lane, for the compiler to know that all of them have the same: a branch on
+  // what follows from it then holds the warp for less time.
+  const int warp_ = __shfl_sync(0xffffffffU, static_cast<int>(threadIdx.x / 32), 0);
   std::uint32_t shared_;
   Jobs jobs_;
   Relay relay_;

@@ -270,4 +270,31 @@ TEST_CASE("GMFlow: the weights of the MLP come in the order of the products", "[
     }
 }
 
+TEST_CASE("GMFlow: the MLP goes up the images, once over every token", "[gpu][gmflow][native]") {
+  const Costs costs{.finish = .5, .cut = .1, .least = 1};
+  for (const Layer& l : layers())
+    for (const int sms : {24, 58, 60, 170}) {
+      const int tokens = l.height * l.width, passes = (l.images * tokens + kGroup - 1) / kGroup;
+      INFO(l.name << ", " << sms << " SMs");
+      const Shares s = share_tokens(l.images, tokens, 16, costs, sms);
+      std::vector<std::vector<int>> slices(at(passes), std::vector<int>(16, 0));
+      std::map<int, std::vector<int>> rows;  // by the turn of the SMs in which a pass ends
+      for (const Block& block : s.blocks)
+        for (int i = block.first; i < block.last; ++i) {
+          const Part& part = s.parts[at(i)];
+          REQUIRE((part.pass >= 0 && part.pass < passes));
+          for (int slice = part.from; slice < part.to; ++slice) ++slices[at(part.pass)][at(slice)];
+          if (i > block.first || block.gives == 0)
+            rows[i - block.first].push_back(part.pass * kGroup % tokens / l.width);
+        }
+      CHECK(std::ranges::all_of(
+          slices, [](const auto& pass) { return std::ranges::all_of(pass, [](int n) { return n == 1; }); }));
+      int lowest = l.height;
+      for (const auto& [turn, of] : rows) {
+        CHECK(std::ranges::max(of) <= lowest);
+        lowest = std::ranges::min(of);
+      }
+    }
+}
+
 }  // namespace kirari::gpu::cuda::gmflow

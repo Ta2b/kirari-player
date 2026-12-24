@@ -5,6 +5,12 @@
 // tests/unit/gpu/gmflow_windows_test.cpp replays it.
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <numeric>
+#include <vector>
+
 #include "gpu/nvidia/nets/gmflow/shares.h"
 
 #ifdef __CUDACC__
@@ -44,6 +50,26 @@ KIRARI_STAGES_HD constexpr Run run(const Part& part, int i) {
   if (i == 0) return {part.from * kStages, kFirstStages};
   if (i == 1) return {(part.from + 1) * kStages, (part.to - part.from - 1) * kStages};
   return {part.to * kStages + kFirstStages, kLastStages};
+}
+
+// The passes over images of so many tokens, row by row, shared between the SMs. They go from the last rows of
+// the images to the first ones, all the SMs side by side, as the waves of the attentions go the other way
+// (nets/gmflow/windows.h): what the last wave has left in the L2 is read first, and what the first wave of
+// the next block starts from is written last.
+inline Shares share_tokens(int images, int tokens, int slices, const Costs& c, int sms) {
+  const auto at = [](int i) { return static_cast<std::size_t>(i); };
+  const int passes = (images * tokens + kGroup - 1) / kGroup;
+  Shares s = share(std::vector<int>(at(passes), slices), c, sms);
+  std::vector<int> upwards(at(passes)), of(at(passes));
+  std::iota(upwards.begin(), upwards.end(), 0);
+  std::ranges::stable_sort(upwards, std::ranges::greater{}, [&](int pass) { return pass * kGroup % tokens; });
+  for (int turn = 0, next = 0; next < passes; ++turn)
+    for (const Block& b : s.blocks) {
+      if (b.first + turn >= b.last || (turn == 0 && b.gives != 0)) continue;  // another SM ends this pass
+      of[at(s.parts[at(b.first + turn)].pass)] = upwards[at(next++)];
+    }
+  for (Part& part : s.parts) part.pass = of[at(part.pass)];
+  return s;
 }
 
 }  // namespace kirari::gpu::cuda::gmflow
