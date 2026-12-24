@@ -37,6 +37,7 @@ extern "C" {
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/chain_shots.h"
 #include "app/play/player/drop_check.h"
+#include "app/play/player/loop_watch.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_probe.h"
 #include "app/play/player/pumped_task.h"
@@ -84,6 +85,7 @@ bool confirm_quit(PlaceboScreen& screen) {
                                 .numbuttons = static_cast<int>(buttons.size()),
                                 .buttons = buttons.data()};
   int chosen = 0;
+  const LoopPause waits_for_user;
   return SDL_ShowMessageBox(&data, &chosen) && chosen == 1;
 }
 

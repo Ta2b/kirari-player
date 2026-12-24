@@ -28,6 +28,7 @@
 #include <string_view>
 #include <thread>
 
+#include "app/play/player/loop_watch.h"
 #include "app/play/session/present_level.h"
 
 namespace kirari::app::play {
@@ -85,7 +86,8 @@ class PresentWatch {
   PresentWatch(PresentWatch&&) = delete;
   PresentWatch& operator=(PresentWatch&&) = delete;
 
-  // A driver call that can freeze, guarded as long as the Scope lives; null watch: nothing.
+  // A driver call that can freeze, guarded as long as the Scope lives. Null watch (stall_limit): the call may
+  // last without being frozen, and the watch on the window's thread does not count it either (loop_watch.h).
   class Scope {
    public:
     Scope(PresentWatch* watch, const char* stage);
@@ -97,6 +99,7 @@ class PresentWatch {
 
    private:
     PresentWatch* watch_;
+    std::optional<LoopPause> unguarded_;
   };
 
  private:

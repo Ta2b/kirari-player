@@ -3,12 +3,14 @@
 
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <thread>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/eventually.h"
 #include "app/play/player/pumped_task.h"
+#include "app/play/session/present_watch.h"
 
 namespace kirari::app::play {
 namespace {
@@ -44,6 +46,27 @@ TEST_CASE("Loop watch: a wait that pumps the window is not a freeze", "[app][loo
   for (const auto until = std::chrono::steady_clock::now() + 3s; std::chrono::steady_clock::now() < until;
        std::this_thread::sleep_for(20ms))
     pump_window_events();
+  CHECK(told.frozen == 0);
+}
+
+// The waits come before the watch, whose limit is short: a busy machine must not count the time between them.
+TEST_CASE("Loop watch: a box that waits for the user is not a freeze", "[app][loop_watch]") {
+  Told told;
+  auto box = std::make_unique<LoopPause>();
+  const LoopWatch watch(told.events(), 40ms, 10ms);
+  std::this_thread::sleep_for(400ms);
+  CHECK(told.frozen == 0);
+  // A loop that does not turn after the answer is one.
+  box.reset();
+  CHECK(eventually([&] { return told.frozen == 1; }));
+}
+
+// A compositor that does not say the window hidden holds the call for as long as it stays so (stall_limit).
+TEST_CASE("Loop watch: a swapchain call left without its guard is not a freeze", "[app][loop_watch]") {
+  Told told;
+  const PresentWatch::Scope call(nullptr, "presentation");
+  const LoopWatch watch(told.events(), 40ms, 10ms);
+  std::this_thread::sleep_for(400ms);
   CHECK(told.frozen == 0);
 }
 

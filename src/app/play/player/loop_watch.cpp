@@ -19,7 +19,8 @@
 namespace kirari::app::play {
 namespace {
 
-std::atomic<std::uint32_t> g_turns{0};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::uint32_t> g_turns{0};   // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::uint32_t> g_pauses{0};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
 // Under Windows, a window held by its title bar keeps its thread in the system's loop: only these events
 // still come, on that thread (modal_repaint.h).
@@ -64,6 +65,15 @@ void loop_turned() {
   g_turns.fetch_add(1, std::memory_order_relaxed);
 }
 
+LoopPause::LoopPause() {
+  g_pauses.fetch_add(1, std::memory_order_relaxed);
+}
+
+LoopPause::~LoopPause() {
+  loop_turned();
+  g_pauses.fetch_sub(1, std::memory_order_release);  // the watch that sees it over sees that turn too
+}
+
 LoopWatch::LoopWatch() : LoopWatch(Events{.frozen = tell_frozen, .over = tell_over}) {}
 
 LoopWatch::LoopWatch(Events events, std::chrono::milliseconds limit, std::chrono::milliseconds tick)
@@ -87,7 +97,8 @@ void LoopWatch::run(const std::stop_token& stop) {
   bool told = false;
   std::unique_lock lock(mutex_);
   while (!wake_.wait_for(lock, stop, tick_, [&] { return stop.stop_requested(); })) {
-    if (const std::uint32_t now = g_turns.load(std::memory_order_relaxed); now != turns) {
+    const bool paused = g_pauses.load(std::memory_order_acquire) != 0;
+    if (const std::uint32_t now = g_turns.load(std::memory_order_relaxed); paused || now != turns) {
       if (std::exchange(told, false)) events_.over(still);
       turns = now;
       still = {};
