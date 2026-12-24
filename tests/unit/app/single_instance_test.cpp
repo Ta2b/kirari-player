@@ -287,16 +287,17 @@ TEST_CASE("Single instance: a video received just before the wait for an install
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const std::string key = instance_key(dir);
-  auto waiting = claim_instance(dir, key, {"/x/ep1.mkv"});
+  // A folder no other test opens: the process keeps the last gesture, whose videos would lead this one.
+  auto waiting = claim_instance(dir, key, {"/install/ep1.mkv"});
   REQUIRE(waiting.listener != nullptr);
-  auto next = std::async(std::launch::async, [&] { return claim_instance(dir, key, {"/x/ep2.mkv"}); });
+  auto next = std::async(std::launch::async, [&] { return claim_instance(dir, key, {"/install/ep2.mkv"}); });
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
   keep_files_for_relaunch();
   // Later than a second after the first, it would play in its place (opened_together.h).
   CHECK(next.wait_for(std::chrono::milliseconds(700)) == std::future_status::ready);
   CHECK(next.get().forwarded);
   waiting.listener.reset();
-  CHECK(take_left_files() == std::vector<std::string>{"/x/ep2.mkv"});
+  CHECK(take_left_files() == std::vector<std::string>{"/install/ep2.mkv"});
   std::filesystem::remove_all(dir);
 }
 
