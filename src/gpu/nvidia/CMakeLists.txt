@@ -2,7 +2,7 @@
 # TensorRT: the module loads on any machine that has the NVIDIA driver. It carries onnx (manifests of the
 # fused networks) and its own copy of spdlog; its symbols stay hidden, except the entry points (entry.cpp).
 add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/end.cu nets/drba/frames.cpp nets/drba/glue.cu io/export_kernels.cu
-  nets/gmflow/attention_net.cu nets/gmflow/backbone_net.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
+  nets/gmflow/attention_net.cu nets/gmflow/backbone_net.cu nets/gmflow/backbone_units.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
   nets/gmflow/mlp_net.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
   nets/gmfss/ifnet_block.cu nets/gmfss/ifnet_native.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/resident.cu nets/rife/encoder.cu nets/rife/head.cu
   kernels/conv/down.cu kernels/conv/net.cu kernels/conv/plain.cu kernels/conv/residual.cu kernels/conv/separable.cu kernels/conv/units.cu kernels/texel.cu nets/rife/frames.cpp nets/rife/glue.cu nets/rife/image.cu nets/rife/v1_kernels.cu kernels/conv/pick.cu
