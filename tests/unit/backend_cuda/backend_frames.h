@@ -1,5 +1,6 @@
-// The images of the CUDA backend tests: an NV12 image in CUDA memory, as NVDEC delivers it, an RGB ramp, and
-// the DecodedFrame that carries them. Shared by backend_test.cpp and backend_motion_test.cpp.
+// The images of the CUDA backend tests: an NV12 image in CUDA memory, as NVDEC delivers it, an image in host
+// memory, an RGB ramp, the DecodedFrame that carries them, and what the separate debanding kernel makes of an
+// ingested image. Shared by backend_test.cpp, backend_motion_test.cpp and ingest_chroma_test.cpp.
 #pragma once
 
 #include <cstddef>
@@ -12,7 +13,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "backend_fixture.h"
 #include "gpu/backend.h"
+#include "gpu/nvidia/io/deband_kernels.h"
 #include "kernels/image.h"
 
 namespace kirari::test {
@@ -146,6 +149,23 @@ inline std::vector<float> ramp(int w, int h) {
 inline DecodedFrame frame_of(std::shared_ptr<const FrameData> data, int w, int h) {
   return DecodedFrame{
       .id = {1}, .width = w, .height = h, .format = PixelFormat::Nv12, .data = std::move(data)};
+}
+
+// The separate debanding kernel on an ingested image: what an ingestion that debands in its own pass renders,
+// to the bit.
+inline std::vector<float> debanded_apart(gpu::Backend& backend, const gpu::Tensor& ingested) {
+  auto out = backend.alloc_tensor(gpu::TensorType::F16, ingested.shape);
+  REQUIRE(out);
+  const auto pointer = [](const gpu::Tensor& t) {
+    return reinterpret_cast<void*>(t.handle + t.offset);  // NOLINT(performance-no-int-to-ptr)
+  };
+  REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+  REQUIRE(gpu::cuda::launch_deband({.in = pointer(ingested),
+                                    .out = pointer((*out)->tensor()),
+                                    .width = static_cast<int>(ingested.shape.dims[3]),
+                                    .height = static_cast<int>(ingested.shape.dims[2])},
+                                   nullptr) == cudaSuccess);
+  return download((*out)->tensor());
 }
 
 }  // namespace kirari::test

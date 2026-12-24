@@ -5,6 +5,7 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
+#include "gpu/nvidia/sched/pool.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -94,8 +95,7 @@ std::expected<void, Refusal> HostUploads::reserve(Slot& slot, std::size_t bytes)
     slot.host = static_cast<std::byte*>(host);
     slot.host_bytes = bytes;
   }
-  if (auto ok = cuda_check(cudaMallocAsync(&slot.device, bytes, transfer_), "cudaMallocAsync"); !ok)
-    return ok;
+  if (auto ok = pool_malloc(slot.device, bytes, transfer_); !ok) return ok;
   slot.bytes = bytes;
   return {};
 }

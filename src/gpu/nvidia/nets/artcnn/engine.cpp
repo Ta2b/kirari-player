@@ -11,6 +11,7 @@
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/verdict/span_fp8_check.h"
 #include "gpu/span_fp8/package.h"
 #include "kernels/ref/half.h"
@@ -97,8 +98,8 @@ std::expected<double, Refusal> check(const ArtcnnNet& net, const onnx::ArtcnnNat
       }
   Scratch s;
   const std::size_t in_bytes = index(3, 0, 0, height, width) * 2, out_bytes = in_bytes * 4;
-  if (cudaError_t e = cudaMalloc(&s.input, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
-  if (cudaError_t e = cudaMalloc(&s.output, out_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
+  if (cudaError_t e = device_malloc(&s.input, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
+  if (cudaError_t e = device_malloc(&s.output, out_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaStreamCreateWithFlags(&s.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
   if (cudaError_t e = cudaMemsetAsync(s.input, 0, in_bytes, s.stream); e != cudaSuccess)

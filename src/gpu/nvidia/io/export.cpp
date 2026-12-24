@@ -18,6 +18,7 @@
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/io/export_kernels.h"
 #include "gpu/nvidia/io/weight_upload.h"
+#include "gpu/nvidia/sched/pool.h"
 #include "gpu/nvidia/tensor_access.h"
 #include "kernels/ref/resample.h"
 #include "kernels/spec/color.h"
@@ -75,10 +76,7 @@ std::expected<void, Refusal> CudaBackend::yuv_tables(int width, int height, kern
   }
   if (auto ok = upload_weights(*wx, yuv_.x_start, yuv_.x_weights, stream_); !ok) return ok;
   if (auto ok = upload_weights(*wy, yuv_.y_start, yuv_.y_weights, stream_); !ok) return ok;
-  if (auto ok =
-          cuda_check(cudaMallocAsync(&yuv_.rows, yuv_rows_bytes(width, height), stream_), "cudaMallocAsync");
-      !ok)
-    return ok;
+  if (auto ok = pool_malloc(yuv_.rows, yuv_rows_bytes(width, height), stream_); !ok) return ok;
   yuv_.width = width;
   yuv_.height = height;
   yuv_.siting = siting;

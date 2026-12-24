@@ -13,6 +13,7 @@
 #include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/kernels/warp/warp.h"
+#include "gpu/nvidia/sched/pool.h"
 #include "gpu/nvidia/tensor_access.h"
 #include "kernels/spec/warp.h"
 
@@ -164,12 +165,7 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
 std::expected<void, Refusal> CudaBackend::estimate_pan(const Tensor& a, const Tensor& b,
                                                        WarpBlendParams& params) {
   if (pan_estimate_ == nullptr) {
-    if (auto ok =
-            cuda_check(cudaMallocAsync(reinterpret_cast<void**>(&pan_estimate_), 4 * sizeof(float), stream_),
-                       "cudaMallocAsync");
-        !ok) {
-      return ok;
-    }
+    if (auto ok = pool_malloc(pan_estimate_, 4 * sizeof(float), stream_); !ok) return ok;
   }
   const PanSource source{
       .a = {a.handle, a.offset, a.shape}, .b = {b.handle, b.offset, b.shape}, .stream = stream_};
@@ -192,12 +188,7 @@ std::expected<void, Refusal> CudaBackend::launch_warp(const WarpBlendParams& bas
       if (pose_field_ != nullptr) cudaFreeAsync(pose_field_, stream_);
       pose_field_ = nullptr;
       pose_field_points_ = 0;
-      if (auto ok = cuda_check(
-              cudaMallocAsync(reinterpret_cast<void**>(&pose_field_), points * sizeof(float), stream_),
-              "cudaMallocAsync");
-          !ok) {
-        return ok;
-      }
+      if (auto ok = pool_malloc(pose_field_, points * sizeof(float), stream_); !ok) return ok;
       pose_field_points_ = points;
     }
     if (auto ok = cuda_check(launch_pose_field(params, pose_field_, stream_), "pose_field<<<>>>"); !ok)

@@ -73,9 +73,10 @@ struct IngestParams {
   // 4:2:0: the horizontal pass, done once by ingest_chroma_rows before the other kernels (width ×
   // chroma_height Cb, Cr pairs in FP32, chroma_rows_bytes bytes); the vertical one is done when reading.
   float* chroma_rows = nullptr;
-  // 4:2:0 with debanding: the vertical pass too, done once by ingest_chroma_cols (width × height Cb, Cr pairs
-  // in FP32, chroma_full_bytes bytes); the five points of the cross read it back instead of each redoing the
-  // vertical filter (70 % of the debanding time). launch_ingest only sets it for this path.
+  // With debanding, 4:2:0 and 4:2:2: the chroma of the whole frame, its last pass done once too (width ×
+  // height Cb, Cr pairs in FP32, chroma_full_bytes bytes); the five points of the cross read it back instead
+  // of each redoing the filter (70 % of the debanding time in 4:2:0). launch_ingest only keeps it for this
+  // path.
   float* chroma_full = nullptr;
   void* rgb = nullptr;  // 1 × 3 × height × width, FP16
   // Stretched filters (triangle, cubic, Spline36): two separable passes, the first converts and filters the
@@ -83,17 +84,17 @@ struct IngestParams {
   // The taps per pixel go from nx × ny to nx + ny. A tiled pass (ingest_tiled) does both in shared memory
   // when the tile fits in 40 KB; rows only serves beyond that (downscale of more than ~4×).
   float* rows = nullptr;
-  int tile_rows = 0;
+  int tile_rows = 0;  // set by launch_ingest for the tiled pass
   // At the size of the frame only: debands in the same pass (ingest_deband). Downscaled, the frame still goes
   // through launch_deband (recomputing the downscale at the 5 points would cost ~5 passes).
-  bool deband = false;  // set by launch_ingest for the tiled pass
+  bool deband = false;
 };
 
 // Bytes of IngestParams::rows for these parameters; 0 without a separable filter (same size, Area).
 std::size_t ingest_rows_bytes(const IngestParams& params);
 // Bytes of IngestParams::chroma_rows: 2 × width × chroma_height × 4 in 4:2:0, 0 otherwise.
 std::size_t chroma_rows_bytes(const IngestParams& params);
-// Bytes of IngestParams::chroma_full: 2 × width × height × 4 in 4:2:0, 0 otherwise.
+// Bytes of IngestParams::chroma_full: 2 × width × height × 4, 0 in 4:4:4.
 std::size_t chroma_full_bytes(const IngestParams& params);
 
 cudaError_t launch_ingest(const IngestParams& params, cudaStream_t stream);

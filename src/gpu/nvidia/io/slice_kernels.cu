@@ -44,8 +44,8 @@ __device__ float2 chroma_row(const IngestParams& p, int x, int cy) {
   return make_float2(cb, cr);
 }
 
-// Raw Cb and Cr at luma pixel (x, y): read at the point in 4:4:4, horizontal pass on the fly in 4:2:2,
-// vertical pass over the rows of ingest_chroma_rows in 4:2:0 (resample_columns of the reference).
+// Vertical pass at luma pixel (x, y), over the rows of ingest_chroma_rows (resample_columns of the
+// reference).
 __device__ float2 chroma_vertical(const IngestParams& p, int x, int y) {
   const float* w = p.y_weights + static_cast<std::size_t>(y) * static_cast<std::size_t>(p.y_taps);
   const int first = p.y_start[y];
@@ -62,14 +62,15 @@ __device__ float2 chroma_vertical(const IngestParams& p, int x, int y) {
   return make_float2(cb, cr);
 }
 
+// Raw Cb and Cr at luma pixel (x, y): read at the point in 4:4:4, or where the debanding finds them ready
+// (chroma_full); otherwise the last pass on the fly, horizontal in 4:2:2, vertical in 4:2:0.
 __device__ float2 chroma_at(const IngestParams& p, int x, int y) {
   if (p.chroma_layout == kChroma444) return make_float2(chroma_code(p, x, y, 0), chroma_code(p, x, y, 1));
-  if (p.chroma_layout == kChroma422) return chroma_row(p, x, y);
   if (p.chroma_full != nullptr)
     return reinterpret_cast<const float2*>(
         p.chroma_full)[static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width) +
                        static_cast<std::size_t>(x)];
-  return chroma_vertical(p, x, y);
+  return p.chroma_layout == kChroma422 ? chroma_row(p, x, y) : chroma_vertical(p, x, y);
 }
 
 // RGB of pixel (x, y) of the decoded image: the chroma upsampled in raw codes, then normalized and passed
@@ -85,8 +86,8 @@ __device__ float3 rgb_at(const IngestParams& p, int x, int y) {
                      luma + 2.0F * (1.0F - p.kb) * cb);
 }
 
-// Horizontal pass of the 4:2:0 chroma, once per frame before the other kernels: width × chroma_height Cb, Cr
-// pairs in FP32 in chroma_rows.
+// Horizontal pass of the chroma, once per frame before the other kernels: width × chroma_height Cb, Cr pairs
+// in FP32 in chroma_rows.
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest_chroma_rows(IngestParams p) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int cy = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
@@ -441,15 +442,23 @@ std::size_t tile_bytes(const IngestParams& p) {
   return std::size_t{3} * static_cast<std::size_t>(tile_rows_for(p)) * kTileWidth * sizeof(float);
 }
 
-// The chroma before ingestion: its parameters checked, then, in 4:2:0, its rows and, when debanding reads
-// them back, its columns ahead.
+// The chroma before ingestion: its parameters checked, then the passes done ahead. In 4:2:0 its rows, always,
+// and its columns when debanding reads them back; in 4:2:2, whose rows are the whole upsampling, only for
+// debanding.
 cudaError_t launch_chroma(const IngestParams& params, cudaStream_t stream) {
   const dim3 block(kBlock, kBlock);
   if (params.chroma_layout != kChroma444 &&
       (params.x_start == nullptr || params.x_weights == nullptr || params.x_taps < 1 ||
        params.chroma_width < 1 || params.chroma_height < 1))
     return cudaErrorInvalidValue;
-  if (params.chroma_layout != kChroma420) return cudaSuccess;
+  if (params.chroma_layout == kChroma444) return cudaSuccess;
+  if (params.chroma_layout == kChroma422) {
+    if (params.chroma_full == nullptr) return cudaSuccess;
+    IngestParams rows = params;
+    rows.chroma_rows = params.chroma_full;
+    ingest_chroma_rows<<<grid_for(params.width, params.chroma_height), block, 0, stream>>>(rows);
+    return cudaGetLastError();
+  }
   if (params.y_start == nullptr || params.y_weights == nullptr || params.y_taps < 1 ||
       params.chroma_rows == nullptr)
     return cudaErrorInvalidValue;
@@ -469,7 +478,7 @@ std::size_t chroma_rows_bytes(const IngestParams& params) {
 }
 
 std::size_t chroma_full_bytes(const IngestParams& params) {
-  if (params.chroma_layout != kChroma420) return 0;
+  if (params.chroma_layout == kChroma444) return 0;
   return std::size_t{2} * static_cast<std::size_t>(params.width) * static_cast<std::size_t>(params.height) *
          sizeof(float);
 }
@@ -484,13 +493,14 @@ std::size_t ingest_rows_bytes(const IngestParams& params) {
 
 cudaError_t launch_ingest(const IngestParams& given, cudaStream_t stream) {
   const dim3 block(kBlock, kBlock);
-  // The vertical pass ahead only pays off at the five debanding points; elsewhere, read at the point.
+  // The whole chroma ahead only pays off at the five debanding points; elsewhere, its last pass is done at
+  // the point.
   IngestParams params = given;
   const bool same = params.out_width == params.width && params.out_height == params.height;
-  if (!(params.chroma_layout == kChroma420 && params.deband && same)) params.chroma_full = nullptr;
+  if (!params.deband || !same) params.chroma_full = nullptr;
   const dim3 out = grid_for(params.out_width, params.out_height);
   if (const cudaError_t e = launch_chroma(params, stream); e != cudaSuccess) return e;
-  if (params.out_width == params.width && params.out_height == params.height) {
+  if (same) {
     if (params.deband) {
       ingest_deband<<<out, block, 0, stream>>>(params);
       return cudaGetLastError();

@@ -8,6 +8,7 @@
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "gpu/nvidia/io/weight_upload.h"
+#include "gpu/nvidia/sched/pool.h"
 #include "kernels/ref/resample.h"
 
 namespace kirari::gpu::cuda {
@@ -62,10 +63,7 @@ std::expected<void, Refusal> CudaBackend::chroma_tables(IngestParams& params, in
         return ok;
       }
       chroma_.y_taps = wy->taps;
-      if (auto ok = cuda_check(
-              cudaMallocAsync(reinterpret_cast<void**>(&chroma_.rows), chroma_rows_bytes(params), stream_),
-              "cudaMallocAsync");
-          !ok) {
+      if (auto ok = pool_malloc(chroma_.rows, chroma_rows_bytes(params), stream_); !ok) {
         release_chroma_tables(true);
         return ok;
       }
@@ -88,15 +86,9 @@ std::expected<void, Refusal> CudaBackend::chroma_tables(IngestParams& params, in
 }
 
 std::expected<void, Refusal> CudaBackend::chroma_full_for_deband(IngestParams& params) {
-  if (params.chroma_layout != kChroma420 || !params.deband) return {};
+  if (params.chroma_layout == kChroma444 || !params.deband) return {};
   if (chroma_.full == nullptr) {
-    if (auto ok = cuda_check(
-            cudaMallocAsync(reinterpret_cast<void**>(&chroma_.full), chroma_full_bytes(params), stream_),
-            "cudaMallocAsync");
-        !ok) {
-      chroma_.full = nullptr;
-      return ok;
-    }
+    if (auto ok = pool_malloc(chroma_.full, chroma_full_bytes(params), stream_); !ok) return ok;
   }
   params.chroma_full = chroma_.full;
   return {};

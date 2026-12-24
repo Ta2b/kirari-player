@@ -12,6 +12,7 @@
 
 #include "core/trace.h"
 #include "gpu/nvidia/cuda_status.h"
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/tensor_access.h"
 
@@ -68,7 +69,7 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load
   engine->contract_.output_shapes = {Shape{.dims = {1, 3, 2 * std::int64_t{h}, 2 * std::int64_t{w}}}};
   const auto bytes =
       std::size_t{3} * static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * sizeof(std::uint16_t);
-  if (auto ok = cuda_check(cudaMalloc(&engine->rife_, bytes), "CUDA GMFSS: IFNet frame"); !ok)
+  if (auto ok = cuda_check(device_malloc(&engine->rife_, bytes), "CUDA GMFSS: IFNet frame"); !ok)
     return std::unexpected(std::move(ok.error()));
   return engine;
 }

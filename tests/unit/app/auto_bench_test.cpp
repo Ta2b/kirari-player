@@ -211,11 +211,8 @@ TEST_CASE("reading a trial: the GPU profile makes the round trip in TOML", "[aut
   reading.gpu_stages = {
       kirari::gpu::GpuStageSummary{
           .name = "role upscale", .count = 1200, .total_ms = 5400.5, .median_ms = 4.5, .p95_ms = 5.25},
-      kirari::gpu::GpuStageSummary{.name = "source up to its SPAN",
-                                   .count = 1199,
-                                   .total_ms = 7000.0,
-                                   .median_ms = 5.75,
-                                   .p95_ms = 6.5}};
+      kirari::gpu::GpuStageSummary{
+          .name = "role TemporalFix", .count = 1199, .total_ms = 7000.0, .median_ms = 5.75, .p95_ms = 6.5}};
   const auto read = parse_reading(format_reading(reading));
   REQUIRE(read);
   CHECK(read->gpu_stages == reading.gpu_stages);
