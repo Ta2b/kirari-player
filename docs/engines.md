@@ -275,9 +275,9 @@ two pixels too far, the wrong tensor, a layer not run. The lowest that right ker
 
 | | RIFE 4.25 | RIFE 4.22 lite | DistilDRBA | Global motion |
 |---|---|---|---|---|
-| Over the image | 52.6 dB, 48 | 51.7 dB, 48 | 65.2 dB, 58 | 72.3 dB, 60 |
+| Over the image | 52.6 dB, 48 | 51.7 dB, 48 | 65.2 dB, 58 | 72.7 dB, 60 |
 | Worst tile | 35.6 dB, 32 | 35.7 dB, 32 | 49.8 dB, 40 | 68.4 dB, 50 |
-| Worst row or column | 30.9 dB, 26 | 29.3 dB, 26 | 47.4 dB, 40 | 69.6 dB, 50 |
+| Worst row or column | 30.9 dB, 26 | 29.3 dB, 26 | 47.4 dB, 40 | 68.3 dB, 50 |
 | Faults refused at each size | 13 to 15 of 15 | 14 or 15 of 15 | 12 to 14 of 15 | see below |
 
 - RIFE's lowest are with the Catmull-Rom filter, playback's default, which sharpens deviations too: up to 2.4 dB under
