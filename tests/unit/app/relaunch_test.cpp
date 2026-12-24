@@ -16,6 +16,7 @@
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_timer.h>
 #include <catch2/catch_test_macros.hpp>
 #include <spdlog/sinks/basic_file_sink.h>
 
@@ -761,6 +762,43 @@ TEST_CASE("Relaunch: a video acknowledged once the loop has ended starts the pla
   }
   CHECK_FALSE(start_again_on_left_video(store, core::unix_now_s()));
   CHECK_FALSE(std::filesystem::exists(store));
+  SDL_Quit();
+}
+
+// "Loading" lasts: a video opened from another launch waits in SDL's queue, and so does the closing of the
+// window, which the wait only looks at (pumped_task.h).
+TEST_CASE("Relaunch: a video received before the window is closed does not bring the player back",
+          "[app][relaunch]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const auto store = relaunch_target_file(fresh_dir("kirari-relaunch-closed-loading"));
+  const auto later = [] { SDL_Delay(2); };  // the clock of the events has moved on
+  const auto close = [&](SDL_EventType type) {
+    later();
+    SDL_Event event{};
+    event.type = type;
+    REQUIRE(SDL_PushEvent(&event));
+    later();
+  };
+  for (const SDL_EventType type : {SDL_EVENT_WINDOW_CLOSE_REQUESTED, SDL_EVENT_QUIT}) {
+    CAPTURE(type);
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    // The video that loads, opened again, then another one: the user has seen that nothing came, and closes.
+    REQUIRE(push_forwarded_files({"/loading/a.mkv"}));
+    REQUIRE(push_forwarded_files({"/before/b.mkv"}));
+    close(type);
+    CHECK_FALSE(start_again_on_left_video(store, core::unix_now_s()));
+    CHECK_FALSE(std::filesystem::exists(store));
+    // Opened after the closing, the player still tearing down: it opens, even after an older one.
+    REQUIRE(push_forwarded_files({"/before/c.mkv"}));
+    SDL_FlushEvent(type);
+    close(type);
+    REQUIRE(push_forwarded_files({"/loading/a.mkv"}));
+    CHECK(start_again_on_left_video(store, core::unix_now_s()));
+    const auto taken = take_relaunch_target(store, core::unix_now_s());
+    REQUIRE(taken);
+    CHECK(taken->file == "/loading/a.mkv");
+  }
   SDL_Quit();
 }
 

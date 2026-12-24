@@ -369,7 +369,7 @@ void reopen_left_video(const std::filesystem::path& store, std::span<const std::
 }
 
 bool start_again_on_left_video(const std::filesystem::path& store, std::int64_t now_s) {
-  const std::filesystem::path video = last_video(take_left_files(/*forwarded_only=*/true));
+  const std::filesystem::path video = last_video(take_left_files(/*after_closing=*/true));
   return !video.empty() &&
          write_left_video(store, {.file = video, .reason = RelaunchReason::Settings, .written_s = now_s});
 }

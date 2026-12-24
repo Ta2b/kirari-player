@@ -198,6 +198,7 @@ TEST_CASE("External subtitles: the language and the kind of a file, by its name"
       // Tags in brackets, which the video's name does not have.
       {.video = "Show - 01", .file = "[G] Show - 01 [English]", .language = "eng"},
       {.video = "Show - 01", .file = "Show - 01 (English)", .language = "eng"},
+      {.video = "Show - 01", .file = "Show - 01 [EN]", .language = "en"},
       {.video = "Show - 01", .file = "[VOSTFR] Show - 01", .language = "fre"},
       {.video = "[SubsPlease] Show - 01 (1080p) [ABCD1234]",
        .file = "[Team] Show - 01 [VOSTFR]",
@@ -239,6 +240,119 @@ TEST_CASE("External subtitles: the language and the kind of a file, by its name"
     CHECK(found[0].language == one.language);
     CHECK((!found[0].forced && kirari::media::is_full_dialogue({.title = choice_title(found[0])})) ==
           one.dialogue);
+  }
+}
+
+// The most common case: the subtitles carry the whole name of the video, which says their language once, in
+// the words of the release. Real naming habits, French, German, Italian, Spanish and Polish ones among them,
+// then titles made of words that would name a language, then names that say none.
+TEST_CASE("External subtitles: the language that the name of the release says", "[subtitles]") {
+  struct Named {
+    const char* name;  // of the video and of its .srt
+    const char* language;
+  };
+  constexpr Named kNames[] = {
+      // French releases.
+      {.name = "Show S01E05 VOSTFR 1080p WEB x264 AAC -Tsundere-Raws (CR)", .language = "fre"},
+      {.name = "Show.S01E05.VOSTFR.1080p.WEB.x264-GRP", .language = "fre"},
+      {.name = "Show.S01E05.Le.Titre.VOSTFR.1080p.WEB.x264-GRP", .language = "fre"},
+      {.name = "Show S01E05 Le Titre FRENCH 1080p WEB", .language = "fre"},
+      {.name = "Show - 05 VOSTFR", .language = "fre"},
+      {.name = "Show_-_05_VOSTFR_720p", .language = "fre"},
+      {.name = "Show 05 vostfr 720p", .language = "fre"},
+      {.name = "Show 05 VO VOSTFR 720p", .language = "fre"},
+      {.name = "Show 05 VOST FR 720p", .language = "fr"},
+      {.name = "Show S01E05 VOSTFR-GRP", .language = "fre"},
+      {.name = "one-piece-1071-vostfr", .language = "fre"},
+      {.name = "[Kaerizaki-Fansub] One Piece 1071 VOSTFR FHD (1920x1080)", .language = "fre"},
+      {.name = "One Piece VOSTFR 1071 1080p", .language = "fre"},
+      {.name = "One.Piece.E1071.FRENCH.1080p.WEB.H264-GRP", .language = "fre"},
+      {.name = "one.piece.e1071.french.1080p", .language = "fre"},
+      {.name = "Dragon Ball Z FRENCH 05", .language = "fre"},
+      {.name = "Naruto 05 VF", .language = "fre"},
+      {.name = "Show - 05 - Le Titre 1080p French", .language = "fre"},
+      {.name = "Naruto VF 05 480p", .language = "fre"},
+      {.name = "Film.2010.TRUEFRENCH.1080p.BluRay.x264-GRP", .language = "fre"},
+      {.name = "Film (2010) TRUEFRENCH 1080p", .language = "fre"},
+      {.name = "Film.2010.MULTi.VFF.1080p.BluRay.x264-GRP", .language = "fre"},
+      {.name = "Le.Petit.Prince.FRENCH.1080p.BluRay.x264-GRP", .language = "fre"},
+      {.name = "FLCL FRENCH 1080p", .language = "fre"},
+      // The others.
+      {.name = "Film.2010.POL.BDRip.x264-GRP", .language = "pol"},
+      {.name = "Film.2010.POLISH.1080p.BluRay.x264-GRP", .language = "pol"},
+      {.name = "Film.2010.POLISH-GRP", .language = "pol"},
+      {.name = "Show S01E05 PL 1080p", .language = "pl"},
+      {.name = "[G] Show - 05 [PL]", .language = "pl"},
+      {.name = "Show.S01E01.pl.Group", .language = "pl"},
+      {.name = "Film.2010.LATINO.1080p", .language = "spa"},
+      {.name = "Film.2010.CASTELLANO.1080p.BluRay", .language = "spa"},
+      {.name = "Film.2010.SPANISH.1080p.BluRay", .language = "spa"},
+      {.name = "Film 2010 Español", .language = "spa"},
+      {.name = "Film 2010 ESPAÑOL 1080p", .language = "spa"},
+      {.name = "Dragon Ball Super 05 Audio Latino 1080p", .language = "spa"},
+      {.name = "Show 05 Sub Español", .language = "spa"},
+      {.name = "Dragon Ball Super Latino 05", .language = "spa"},
+      {.name = "Show 05 El Titulo Castellano 1080p", .language = "spa"},
+      {.name = "Area 88 05 German DL 1080p", .language = "ger"},
+      {.name = "Show.S01E05.The.Title.GERMAN.DL.1080p.WEB.H264-GRP", .language = "ger"},
+      {.name = "Show.S01E05.The.Title.German.DL.1080p.WEB.h264-GRP", .language = "ger"},
+      {.name = "Your.Name.2016.German.DL.1080p.BluRay.x264-GRP", .language = "ger"},
+      {.name = "Show.S01E05.The.Title.GERMAN.5.1.H.264-GRP", .language = "ger"},
+      {.name = "OnePiece_Ep_1071_SUB_ITA", .language = "ita"},
+      {.name = "Naruto ITA 05", .language = "ita"},
+      {.name = "Naruto ITA Ep 05", .language = "ita"},
+      {.name = "Mob Psycho 100 II ITA 1080p", .language = "ita"},
+      {.name = "Violet_Evergarden_SUB_ITA", .language = "ita"},
+      {.name = "Film.2010.iTA.1080p.WEB.x264-GRP", .language = "ita"},
+      {.name = "Film.2022.ITA.JPN.1080p.BluRay.x264-GRP", .language = "ita"},
+      {.name = "Naruto Shippuden Episode 5 English Subbed 720p", .language = "eng"},
+      {.name = "Naruto Shippuden English Dubbed 05", .language = "eng"},
+      {.name = "Film 2010 RUSSIAN 1080p", .language = "rus"},
+      {.name = "Show 05 日本語字幕 1080p", .language = "jpn"},
+      {.name = "Show 05 简体中文", .language = "chi"},
+      // A title made of words that would name a language.
+      {.name = "The French Dispatch 2021 1080p", .language = ""},
+      {.name = "The French Song - 01", .language = ""},
+      {.name = "The Japanese House - 01", .language = ""},
+      {.name = "Polish My Sword S01E01", .language = ""},
+      {.name = "Johnny English 2003 1080p", .language = ""},
+      {.name = "Lupin III The Italian Adventure - 05 (1080p)", .language = ""},
+      {.name = "Alya Sometimes Hides Her Feelings in Russian - 05 (1080p)", .language = ""},
+      {.name = "Alya.Sometimes.Hides.Her.Feelings.in.Russian.S01E05.1080p.WEB", .language = ""},
+      {.name = "[G] ALYA SOMETIMES HIDES HER FEELINGS IN RUSSIAN - 05 (1080p)", .language = ""},
+      {.name = "Kiss Him, Not Me - 05 [1080p]", .language = ""},
+      {.name = "Is It Wrong to Try to Pick Up Girls in a Dungeon - 05 (1080p)", .language = ""},
+      {.name = "It.2017.1080p.BluRay", .language = ""},
+      {.name = "[SubsPlease] Oshi no Ko - 05 (1080p) [ABCD1234]", .language = ""},
+      {.name = "Oshi.no.Ko.S01E05.1080p.WEB", .language = ""},
+      {.name = "Le.Garcon.et.le.Heron.2023.1080p", .language = ""},
+      {.name = "[G] KAIJU NO 8 - 05 (1080p)", .language = ""},
+      {.name = "[G] DAN DA DAN - 05 (1080p)", .language = ""},
+      {.name = "[G] DAN DA DAN - 05 GERMAN 1080p", .language = "ger"},
+      // The same in the title of the episode.
+      {.name = "Show.S01E05.He.Came.Back.1080p.WEB", .language = ""},
+      {.name = "Show S01E05 Is It (1080p)", .language = ""},
+      {.name = "Show S01E05 it came", .language = ""},
+      {.name = "Show.S01E05.The.French.Connection.1080p.WEB", .language = ""},
+      {.name = "Show S01E05 French Kiss 1080p", .language = ""},
+      // Nothing about a language.
+      {.name = "Show S01E05 MULTI 1080p WEB x264 -Tsundere-Raws (CR)", .language = ""},
+      {.name = "86 - Eighty Six - 05 (1080p)", .language = ""},
+      {.name = "Show - 05 -&fr", .language = "fre"},  // stray signs around a language
+      {.name = "Vivy Song - 01", .language = ""},
+      {.name = "A Sign of Affection - 05 (1080p)", .language = ""},
+      {.name = "[G] Mob Psycho 100 II - 05 [BD 1080p HE-AAC]", .language = ""},
+  };
+  for (const Named& one : kNames) {
+    CAPTURE(one.name);
+    const kirari::test::ScratchDir scratch("external-subs-release");
+    const std::filesystem::path stem = kirari::core::path_from_utf8(one.name);
+    touch(scratch.path() / (stem.native() + kirari::core::path_from_utf8(".mkv").native()));
+    touch(scratch.path() / (stem.native() + kirari::core::path_from_utf8(".srt").native()));
+    const auto found = find_external_subtitles(
+        scratch.path() / (stem.native() + kirari::core::path_from_utf8(".mkv").native()));
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].language == one.language);
   }
 }
 

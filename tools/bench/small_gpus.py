@@ -182,6 +182,15 @@ def video_facts(ffprobe, path):
     return streams[0] if streams else {}
 
 
+def reference_filter(source):
+    """The filter of the reference shot. An SDR one is labelled BT.709, like the player's SDR exports: without a
+    label, the player would take its 540 lines for BT.601 and convert codes that ffmpeg compares as they are."""
+    scale = "scale=1920:1080:flags=lanczos"
+    if source.get("color_transfer") in ("smpte2084", "arib-std-b67"):
+        return scale
+    return f"{scale},setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709"
+
+
 def comparable(export, reference):
     """PSNR compares codes: they must mean the same light on both sides."""
     return export.get("color_transfer") == reference.get("color_transfer")
@@ -195,7 +204,8 @@ def quality(args, plays):
     data = quality_data(args.output)
     # The original shot in 1080p, lossless: the ground truth.
     run([args.ffmpeg, "-y", "-ss", str(args.start), "-t", str(args.plan), "-i", args.video, "-an", "-sn",
-         "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "ffv1", "-pix_fmt", "yuv420p10le", reference])
+         "-vf", reference_filter(video_facts(args.ffprobe, args.video)), "-c:v", "ffv1", "-pix_fmt", "yuv420p10le",
+         reference])
     # What the variants start from. Scaled down here: without upscaling the player keeps the source's size.
     run([args.ffmpeg, "-y", "-i", reference, "-vf", "scale=960:540:flags=lanczos", "-c:v", "ffv1", "-pix_fmt",
          "yuv420p10le", source])
@@ -245,6 +255,16 @@ def table(time_rows, quality_rows):
     return "\n".join(lines) + "\n"
 
 
+def unanswered(args, time_rows, quality_rows):
+    """The measurements asked for that no variant has."""
+    out = []
+    if not args.no_time and not any(time_rows.values()):
+        out.append("time")
+    if not args.no_quality and not any(row["psnr"] is not None for row in quality_rows.values()):
+        out.append("quality")
+    return out
+
+
 def selftest():
     with tempfile.TemporaryDirectory() as folder:
         profile = os.path.join(folder, "run.gpu.tsv")
@@ -260,6 +280,14 @@ def selftest():
     sdr = {"color_transfer": "bt709", "width": 1920}
     assert not comparable(pq, sdr)
     assert comparable(sdr, sdr)
+    for untagged in ({}, {"color_transfer": "unknown"}, {"color_transfer": "smpte170m"}, sdr):
+        assert reference_filter(untagged).endswith("color_trc=bt709:colorspace=bt709"), untagged
+    assert "bt709" not in reference_filter(pq)
+    asked = argparse.Namespace(no_time=False, no_quality=False)
+    assert unanswered(asked, {"econome": []}, {}) == ["time", "quality"]
+    assert unanswered(asked, {"econome": [{}]}, {"econome": {"psnr": None}}) == ["quality"]
+    assert not unanswered(asked, {"econome": [], "artcnn": [{}]}, {"econome": {"psnr": 32.0}})
+    assert not unanswered(argparse.Namespace(no_time=True, no_quality=True), {}, {})
     assert percentile([1, 2, 3, 4], 50) == 2.5
     assert ANIME4K_LINE.search("[app] GPU profile · Anime4K: median 3.21 ms, p95 4.50 ms (900 frames, …)")
     rows = {"econome": [{"images": 100, "perdues": 0, "display_ms": 1.0, "display_p95_ms": 2.0,
@@ -311,6 +339,9 @@ def main():
     with open(os.path.join(args.output, "resume.json"), "w", encoding="utf-8") as out:
         json.dump({"time": time_rows, "quality": quality_rows}, out, indent=2, ensure_ascii=False)
     print(text)
+    lost = unanswered(args, time_rows, quality_rows)
+    if lost:
+        sys.exit(f"no variant has a {' or a '.join(lost)} measurement: see the messages above")
 
 
 if __name__ == "__main__":

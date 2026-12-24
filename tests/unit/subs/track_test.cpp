@@ -178,6 +178,12 @@ TEST_CASE("SubtitleTrack::load: the language after the episode or the year", "[t
   constexpr std::string_view kHungarian = "\xC1rv\xEDzt\xFBr\xF5";
   CHECK(load(".S01E01.pl.Group.srt", kPolish, {}) == "Zażółć gęślą jaźń");
   CHECK(load(".S01E01.tr.1.srt", kTurkish, {}) == "Şimşek çok güzel");
+  // Spelled out, or between spaces.
+  for (const char* name : {".Film.2010.POLISH.1080p.srt", " Film (2010) POLISH 1080p.srt",
+                           " Show S01E05 PL 1080p.srt", " Show - 05 [PL].srt", " Show - 05 Napisy PL.srt"}) {
+    INFO(name);
+    CHECK(load(name, kPolish, "") == "Zażółć gęślą jaźń");
+  }
   for (const std::optional<std::string_view> tags :
        {std::optional<std::string_view>(), std::optional<std::string_view>("")}) {
     for (const char* name :
@@ -191,7 +197,9 @@ TEST_CASE("SubtitleTrack::load: the language after the episode or the year", "[t
     for (const char* name :
          {".S01E05.Le.Garcon.et.le.Heron.srt", ".S01E05.He.Came.Back.1080p.WEB.srt",
           ".S01E05.C.Est.La.Vie.1080p.WEB.x264-GRP.srt", ".S01E05.Les.Gens.Et.Lit.1080p.srt",
-          ".Garcon.et.le.Heron.2023.1080p.srt", ".S01E05.Et.Cetera.srt"}) {
+          ".Garcon.et.le.Heron.2023.1080p.srt", ".S01E05.Et.Cetera.srt", " Garcon et le Heron 2023 1080p.srt",
+          ".Hides.Her.Feelings.in.Russian.S01E05.1080p.srt",
+          " Hides Her Feelings in Russian - 05 (1080p).srt"}) {
       INFO(name);
       CHECK(load(name, "Tr\xE8s bien, d\xE9j\xE0 vu", tags) == "Très bien, déjà vu");
     }

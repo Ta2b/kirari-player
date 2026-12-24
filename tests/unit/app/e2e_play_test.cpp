@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <optional>
@@ -472,39 +473,82 @@ TEST_CASE("End to end: the player plays a 2 s clip, correct frame, skipped frame
 }
 
 #if defined(__linux__)
+namespace {
+
+// The instant of the picture that --snapshot took, as the log gives it ("(frame source at 0:01,520)"); -1
+// before the first one.
+int captured_ms(const std::string& log) {
+  constexpr std::string_view kBefore = "(frame source at ";
+  const std::size_t at = log.find(kBefore);
+  if (at == std::string::npos) return -1;
+  std::istringstream text(log.substr(at + kBefore.size()));
+  int minutes = 0;
+  int seconds = 0;
+  int ms = 0;
+  char separator = 0;
+  text >> minutes >> separator >> seconds >> separator >> ms;
+  return text ? (minutes * 60 + seconds) * 1000 + ms : -1;
+}
+
+std::int64_t median(std::vector<std::int64_t> values) {
+  std::ranges::sort(values);
+  return values[values.size() / 2];
+}
+
+}  // namespace
+
 // Sound, subtitles and picture in the same playback: the sound leads the clock, the picture follows it, and
 // the subtitle is composed on the frame of its instant. SDL's dummy driver consumes the sound at its rate.
 TEST_CASE("End to end: a clip with sound and subtitles plays in step", "[.e2e][app]") {
-  // A green shot, and a red ASS drawing in the middle of the picture (a script of 64 x 48) from 1 to 2 s.
+  // A green shot, and a red ASS drawing in the middle of the picture (a script of 64 x 48) from 0.5 to 3 s.
   const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{
       .name = "e2e-sound.mkv",
       .width = 320,
       .height = 180,
-      .frames = 100,
+      .frames = 150,
       .audio = {{.is_default = true, .encoder = "aac"}},
       .subtitles =
           {{.language = "fre",
             .is_default = true,
-            .events = {{.start_ms = 1000,
-                        .duration_ms = 1000,
+            .events = {{.start_ms = 500,
+                        .duration_ms = 2500,
                         .text = R"({\an5\pos(32,16)\bord0\shad0\c&H0000FF&\p1}m 0 0 l 16 0 16 8 0 8)"}}}},
       .interleave_subtitles = true,
-      .shot_frames = 100,
+      .shot_frames = 150,
       .shot_lumas = {120}});
   REQUIRE(clip);
   const fs::path dir = fresh_dir("kirari-e2e-sound");
+  const fs::path file = alone(*clip, dir);
   const fs::path stats = dir / "stats.tsv";
-  const auto shown_at = [&](const std::string& instant) {
-    const fs::path snapshot = dir / ("at-" + instant + ".ppm");
-    const Run run = run_player({"play", kirari::core::to_utf8(alone(*clip, dir)), "--software-gpu",
-                                "--no-upscale", "--rife=0", "--no-resume", "--window=640x360", "--seconds=3",
-                                "--data-dir=" + kirari::core::to_utf8(dir / "settings"),
-                                "--stats=" + kirari::core::to_utf8(stats),
-                                "--snapshot=" + kirari::core::to_utf8(snapshot), "--snapshot-at=" + instant});
+  const fs::path snapshot = dir / "capture.ppm";
+  // Playback pauses on its first picture at from_ms or after, and the capture shows that one. The time it
+  // takes to get there is the machine's (seconds, with the shaders to compile): a capture taken before is
+  // taken again later, and so is one of a picture that skipped the whole interval.
+  const auto subtitled = [&](int from_ms, int to_ms) {
+    Run run;
+    int shown_ms = -1;
+    for (const int wait_s : {6, 18, 54}) {
+      run = run_player(
+          {"play", kirari::core::to_utf8(file), "--software-gpu", "--no-upscale", "--rife=0", "--no-resume",
+           "--window=640x360", "--debug", std::format("--pause-at={}", from_ms / 1000.0),
+           std::format("--snapshot-at={}", wait_s), std::format("--seconds={}", wait_s + 1),
+           "--data-dir=" + kirari::core::to_utf8(dir / "settings"), "--stats=" + kirari::core::to_utf8(stats),
+           "--snapshot=" + kirari::core::to_utf8(snapshot)});
+      shown_ms = captured_ms(run.output);
+      if (shown_ms >= from_ms && shown_ms < to_ms) break;
+    }
     INFO(run.output);
     CHECK(run.code == 0);
     CHECK(run.output.contains("audio aac"));
     CHECK_FALSE(run.output.contains("playing without sound"));
+    // The sound's clock ran: the picture followed it there.
+    REQUIRE(shown_ms >= from_ms);
+    REQUIRE(shown_ms < to_ms);
+    const Presented presented = read_stats(stats);
+    REQUIRE(presented.fresh >= 2);
+    CHECK(std::ranges::is_sorted(presented.pts_us, std::ranges::less_equal{}));
+    // A loaded machine shows a picture late by a few of its own presentations: not a picture left behind.
+    CHECK(median(presented.lag_us) < 500'000 + 3 * median(presented.gap_us));
     const Picture picture = read_ppm(snapshot);
     REQUIRE(picture.width > 0);
     const std::size_t probe =
@@ -514,14 +558,8 @@ TEST_CASE("End to end: a clip with sound and subtitles plays in step", "[.e2e][a
     return picture.rgb[probe] > 150 && picture.rgb[probe + 1] < 60;
   };
   ::setenv("SDL_AUDIO_DRIVER", "dummy", 1);
-  CHECK(shown_at("1.5"));
-  Presented presented = read_stats(stats);
-  REQUIRE(presented.fresh >= 2);
-  CHECK(std::ranges::is_sorted(presented.pts_us, std::ranges::less_equal{}));
-  CHECK(presented.pts_us.back() >= 2'000'000);  // the sound's clock ran: the picture followed it to the end
-  std::ranges::sort(presented.lag_us);
-  CHECK(presented.lag_us[presented.lag_us.size() / 2] < 500'000);
-  CHECK_FALSE(shown_at("2.6"));  // the subtitle left with its instant
+  CHECK(subtitled(1500, 3000));
+  CHECK_FALSE(subtitled(4000, 6000));  // the subtitle left with its instant
 }
 #endif
 

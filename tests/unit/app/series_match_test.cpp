@@ -370,6 +370,15 @@ TEST_CASE("Series of a file: the season of a spin-off is not the one of the seri
   anilist.answers["Yu-Gi-Oh! Season 2"] = {
       of_episodes(73, candidate(15489, 2012, {"Yu-Gi-Oh! ZEXAL II"}, {"Yugioh"}))};
   anilist.answers["Yu-Gi-Oh!"] = {of_episodes(224, candidate(481, 2000, {"Yu-Gi-Oh!"}, {"Yugioh"}))};
+  // The series of 2014 says its seasons behind another title of the one of 1992.
+  for (const char* search : {"Bishoujo Senshi Sailor Moon", "Sailor Moon", "Sailor Moon Crystal"})
+    anilist.answers[search] = {
+        of_episodes(46, candidate(530, 1992, {"Bishoujo Senshi Sailor Moon", "Sailor Moon"},
+                                  {"Pretty Soldier Sailor Moon"})),
+        of_episodes(26, candidate(14751, 2014,
+                                  {"Bishoujo Senshi Sailor Moon: Crystal",
+                                   "Pretty Guardian Sailor Moon Crystal: Seasons 1-2"},
+                                  {"Sailor Moon Crystal"}))};
   struct Season {
     std::string_view stem;
     int mal = 0;
@@ -379,7 +388,10 @@ TEST_CASE("Series of a file: the season of a spin-off is not the one of the seri
        {Season{"Tokyo.Ghoul.S02E05.1080p", 22319, std::nullopt},
         Season{"The.Seven.Deadly.Sins.S02E05.1080p", 23755, std::nullopt},
         Season{"Code.Geass.S02E05.1080p", 2904, 5}, Season{"Re.Zero.S02E05.1080p", 39587, 5},
-        Season{"Yu-Gi-Oh!.S02E05", 481, std::nullopt}}) {
+        Season{"Yu-Gi-Oh!.S02E05", 481, std::nullopt},
+        Season{"Bishoujo Senshi Sailor Moon S02E05", 530, std::nullopt},
+        Season{"Bishoujo Senshi Sailor Moon (1992) S02E05", 530, std::nullopt},
+        Season{"Sailor.Moon.S02E05", 530, std::nullopt}, Season{"Sailor.Moon.Crystal.S02E05", 14751, 5}}) {
     INFO(one.stem);
     const auto found = found_for(anilist, one.stem);
     CHECK((found ? found->series.mal_id : std::nullopt) == one.mal);

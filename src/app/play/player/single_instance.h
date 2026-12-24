@@ -75,9 +75,10 @@ void keep_files_for_relaunch();
 // The files received that no loop will open any more, the oldest first: the drops left in SDL's queue, from
 // the window or another launch, then the kept ones, without the videos that follow another one opened with
 // them (opened_together.h). Both are emptied; a file that comes after is answered "closing" again.
-// forwarded_only: without the drops on the window nor those that waited (kWaitedDrop): the user who closes
-// the player has seen them.
-std::vector<std::string> take_left_files(bool forwarded_only = false);
+// after_closing: only those of another launch that came once the user had closed the window. The drops on it,
+// the videos that waited (kWaitedDrop) and those opened while a video was loading came first: the user has
+// seen them, and closes the player all the same.
+std::vector<std::string> take_left_files(bool after_closing = false);
 
 // Puts files back into SDL's queue, like a drag and drop coming from another launch (the window comes to the
 // front). False if SDL refuses one. Also used to hand back to the next loop the videos received during a wait
