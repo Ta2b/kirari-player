@@ -472,7 +472,7 @@ VerdictMeasure measure_verdict(const TensorImage& reference, const TensorImage& 
   const Tiles tiles(width, height, kKernelVerdictTile);
   const std::size_t area = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
   std::array<PlaneSums, 3> planes;
-  in_parallel("verdict-plane", planes.size(), working_threads(planes.size()), [&](std::size_t c) {
+  in_parallel("verdict-plane", planes.size(), working_threads(3), [&](std::size_t c) {
     const Rows wants(reference, c, clamped);
     const Rows gots(output, c, false);
     planes[c] = walk_plane<true>(wants, gots, width, height, tiles);

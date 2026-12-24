@@ -97,8 +97,8 @@ std::expected<double, Refusal> network_drift(VkContext& context, MemoryAllocator
                                              std::span<const KernelChoice> reference, const Target& target);
 
 // Stop and progress of the gate: it replays the network three to four times, which lasts a few seconds on an
-// RTX and much longer under lavapipe. The stop is read between two replays; report receives a fraction of
-// [from, to] at each set of choices judged.
+// RTX and much longer under lavapipe. The stop is read before each pipeline and between two replays; report
+// receives a fraction of [from, to] as the pipelines are created, then at each set of choices judged.
 struct GateWatch {
   std::stop_token stop;
   std::function<void(float fraction, const std::string& stage)> report;

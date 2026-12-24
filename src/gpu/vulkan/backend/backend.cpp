@@ -663,7 +663,7 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
   };
   const net::GateWatch watch{.stop = progress != nullptr ? progress->stop : std::stop_token{},
                              .report = progress != nullptr ? progress->report : nullptr,
-                             .from = 0.95F,
+                             .from = net::layers_share(tuner),
                              .to = 1.0F};
   auto gated = net::gate_network(*context_, *memory_, *pipelines_, data.graph, data.choices, profile_.target,
                                  watch, strict.value_or(options_.strict_precision));

@@ -35,7 +35,8 @@
 namespace kirari::gpu::vk::net {
 
 // Creates together the pipelines of these programs that the cache does not have (PipelineCache::prepare).
-void prepare_pipelines(PipelineCache& pipelines, std::span<const Program> programs);
+void prepare_pipelines(PipelineCache& pipelines, std::span<const Program> programs,
+                       const PipelineWatch& watch = {});
 // The pipeline of each dispatch of a program, those that the cache does not have created together. Refusal:
 // FeatureUnavailable (missing shader) and those of PipelineCache::get.
 std::expected<std::vector<const Pipeline*>, Refusal> pipelines_of(PipelineCache& pipelines,

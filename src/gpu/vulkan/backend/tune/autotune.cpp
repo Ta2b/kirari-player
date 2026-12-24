@@ -303,7 +303,7 @@ std::optional<std::vector<KernelChoice>> Autotuner::table_ranks(const lower::Gra
 std::optional<KernelChoice> Autotuner::first_checked(const lower::Graph& graph, std::size_t node,
                                                      std::span<const KernelChoice> candidates,
                                                      std::string_view scope) const {
-  if (!options_.verify || options_.mode == TuneMode::Full) return std::nullopt;
+  if (!only_checks()) return std::nullopt;
   const std::span<const KernelChoice> all = candidates;
   const std::vector<KernelChoice> kept = gated(options_, candidates);
   if (!kept.empty()) candidates = kept;
@@ -320,7 +320,7 @@ std::optional<KernelChoice> Autotuner::first_checked(const lower::Graph& graph, 
 }
 
 void Autotuner::prepare(const lower::Graph& graph, std::span<const std::vector<KernelChoice>> candidates,
-                        std::string_view scope) {
+                        std::string_view scope, const PipelineWatch& watch) {
   std::vector<Program> programs;
   for (std::size_t node = 0; node < candidates.size(); ++node) {
     const std::optional<KernelChoice> first = first_checked(graph, node, candidates[node], scope);
@@ -332,7 +332,7 @@ void Autotuner::prepare(const lower::Graph& graph, std::span<const std::vector<K
       if (lowerer.node(node, choice)) programs.push_back(lowerer.take());
     }
   }
-  prepare_pipelines(pipelines_, programs);
+  prepare_pipelines(pipelines_, programs, watch);
 }
 
 Autotuner::HaloAhead Autotuner::halo_ahead(const lower::Graph& graph, std::size_t node,

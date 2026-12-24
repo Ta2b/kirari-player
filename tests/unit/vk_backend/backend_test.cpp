@@ -12,9 +12,11 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -601,6 +603,36 @@ TEST_CASE("Backend: an artifact that cannot be written still loads", "[vk_backen
   CHECK(journal.text().contains("built again at the next opening"));
   const Artifact again = require_value(backend->build(model, shapes(12, 16), progress));
   CHECK_FALSE(again.reused);
+}
+
+// The first opening of a network waits for the driver above all: a stop asked while it compiles the pipelines
+// of the layer checks ends the build there. The bar moves from the first pipeline to the gate.
+TEST_CASE("Backend: a build stops while its pipelines are created", "[vk_backend][backend]") {
+  TempDir dir("pipelines");
+  auto backend = make_backend(dir.path() / "cache", {.autotune = true});
+  if (!backend->profile().target.f16_storage) SKIP("no float16 storage");
+  const ModelSpec model = write_model(dir.path(), "span_stop", span_model(true), TensorType::F16);
+  std::stop_source stop;
+  std::vector<std::string> stages;
+  std::vector<float> fractions;
+  Progress progress{.report =
+                        [&](float fraction, const std::string& stage) {
+                          stages.push_back(stage.substr(0, stage.find(':')));
+                          fractions.push_back(fraction);
+                          if (stages.back() == "pipelines") stop.request_stop();
+                        },
+                    .stop = stop.get_token()};
+  require_refusal(backend->build(model, shapes(64, 64), progress), RefusalCode::Cancelled);
+  CHECK_FALSE(std::ranges::contains(stages, "kernels"));
+
+  stages.clear();
+  fractions.clear();
+  progress.stop = {};
+  (void)require_value(backend->build(model, shapes(64, 64), progress));
+  CHECK(std::ranges::contains(stages, "pipelines"));
+  CHECK(std::ranges::contains(stages, "gate"));
+  CHECK(std::ranges::is_sorted(fractions));
+  CHECK(fractions.back() == 1.0F);
 }
 
 // A GPU memory filled for a moment, by a game for instance, during the first opening of a network: the checks

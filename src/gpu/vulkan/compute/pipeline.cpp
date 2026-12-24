@@ -1,11 +1,13 @@
 #include "gpu/vulkan/compute/pipeline.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cstring>
 #include <format>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -362,7 +364,7 @@ std::expected<const Pipeline*, Refusal> PipelineCache::get(const PipelineDesc& d
   return add(std::move(key), std::move(*pipeline), desc);
 }
 
-void PipelineCache::prepare(std::span<const PipelineDesc> descs) {
+void PipelineCache::prepare(std::span<const PipelineDesc> descs, const PipelineWatch& watch) {
   struct Missing {
     const PipelineDesc* desc = nullptr;
     VkShaderModule module = VK_NULL_HANDLE;
@@ -378,9 +380,16 @@ void PipelineCache::prepare(std::span<const PipelineDesc> descs) {
     order.push_back(
         &missing.emplace(std::move(key), Missing{.desc = &desc, .module = *module}).first->second);
   }
+  if (order.empty()) return;
+  std::atomic<std::size_t> done{0};
+  const std::thread::id caller = std::this_thread::get_id();
   in_parallel("pipelines", order.size(), working_threads(kPipelineThreads), [&](std::size_t k) {
+    if (watch.stop.stop_requested()) return;
     if (auto made = build(*order[k]->desc, order[k]->module)) order[k]->pipeline = std::move(*made);
+    const std::size_t now = ++done;
+    if (watch.report && std::this_thread::get_id() == caller) watch.report(now, order.size());
   });
+  if (watch.report) watch.report(done, order.size());
   for (auto& [key, one] : missing)
     if (one.pipeline) add(key, std::move(one.pipeline), *one.desc);
 }

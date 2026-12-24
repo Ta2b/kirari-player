@@ -295,6 +295,10 @@ std::vector<ShaderHash> shader_hashes(std::span<const Dispatch> dispatches) {
   return out;
 }
 
+float layers_share(const Autotuner* tuner) {
+  return tuner != nullptr && tuner->only_checks() ? 0.55F : 0.95F;
+}
+
 std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, const DeviceProfile& profile,
                                                    Autotuner* tuner, const BuildReport& report,
                                                    const std::stop_token& stop) {
@@ -326,7 +330,17 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
     weights[k] = static_cast<double>(options[k].size()) *
                  static_cast<double>(std::max<std::size_t>(1, y.known ? lower::element_count(y.dims) : 1));
   }
-  if (tuner != nullptr) tuner->prepare(*graph, options, scope);
+  constexpr float kImported = 0.05F;
+  constexpr float kPipelinesShare = 0.3F;
+  float prepared = kImported;
+  if (tuner != nullptr) {
+    const auto report_pipelines = [&](std::size_t made, std::size_t missing) {
+      prepared = kImported + (kPipelinesShare * static_cast<float>(made) / static_cast<float>(missing));
+      progress(prepared, std::format("pipelines: {} / {}", made, missing));
+    };
+    tuner->prepare(*graph, options, scope, {.stop = stop, .report = report_pipelines});
+  }
+  const float chosen = layers_share(tuner);
   const double total = std::max(std::accumulate(weights.begin(), weights.end(), 0.0), 1.0);
   double done = 0.0;
   std::vector<KernelChoice> choices;
@@ -341,7 +355,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
       choices.push_back(std::move(*best));
     }
     done += weights[k];
-    progress(0.05F + (0.9F * static_cast<float>(done / total)),
+    progress(prepared + ((chosen - prepared) * static_cast<float>(done / total)),
              std::format("kernels: {} / {}", k + 1, graph->nodes.size()));
   }
   auto program = lower(*graph, choices, profile.target);
@@ -360,8 +374,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
                     .dispatches = std::move(program->dispatches),
                     .shaders = {}};
   data.shaders = shader_hashes(data.dispatches);
-  // The last twentieth is for the end-to-end gate, which replays the network (backend.cpp).
-  progress(0.95F, "lowered");
+  progress(chosen, "lowered");
   return data;
 }
 

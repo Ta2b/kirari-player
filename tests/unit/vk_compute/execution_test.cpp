@@ -1,4 +1,5 @@
 // Execution: replayed recording, timeline semaphores, barriers, Recorder refusals and pipeline cache.
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -6,6 +7,7 @@
 #include <cstring>
 #include <set>
 #include <span>
+#include <stop_token>
 #include <thread>
 #include <vector>
 
@@ -484,18 +486,28 @@ TEST_CASE("pipelines: in-memory cache by shader and constants", "[vk_compute][ex
                   RefusalCode::FeatureUnavailable);
 }
 
-TEST_CASE("pipelines: created together, those refused left to get", "[vk_compute][execution]") {
-  Rig rig = make_rig();
-  PipelineCache& cache = *rig.pipelines;
-  const std::array<std::uint32_t, 8> operations{0, 1, 2, 3, 4, 5, 6, 7};
+namespace {
+
+// The pipelines of eight transfer functions.
+std::vector<PipelineDesc> eight_pipelines() {
+  static constexpr std::array<std::uint32_t, 8> kOperations{0, 1, 2, 3, 4, 5, 6, 7};
   std::vector<PipelineDesc> descs;
-  for (const std::uint32_t& operation : operations) {
+  for (const std::uint32_t& operation : kOperations) {
     descs.push_back({.shader = "transfer",
                      .constants = std::span(&operation, 1),
                      .buffers = 2,
                      .push_bytes = 32,
                      .spirv = transfer_spirv("transfer")});
   }
+  return descs;
+}
+
+}  // namespace
+
+TEST_CASE("pipelines: created together, those refused left to get", "[vk_compute][execution]") {
+  Rig rig = make_rig();
+  PipelineCache& cache = *rig.pipelines;
+  const std::vector<PipelineDesc> descs = eight_pipelines();
   const Pipeline* before = require_value(cache.get(descs[3]));
   std::vector<PipelineDesc> asked = descs;
   asked.push_back(descs[5]);
@@ -517,4 +529,30 @@ TEST_CASE("pipelines: created together, those refused left to get", "[vk_compute
   TensorBuffer dst = tensor_target(rig, 33, 17, 3, Precision::F32);
   run(rig, *round_trip(rig, src.view, middle.view, dst.view));
   CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1000.0F * 1e-3F);
+}
+
+TEST_CASE("pipelines: a stop leaves those not begun, the progress is said by the caller",
+          "[vk_compute][execution]") {
+  Rig rig = make_rig();
+  PipelineCache& cache = *rig.pipelines;
+  const std::vector<PipelineDesc> descs = eight_pipelines();
+  std::stop_source source;
+  source.request_stop();
+  cache.prepare(descs, {.stop = source.get_token()});
+  CHECK(cache.size() == 0);
+  (void)require_value(cache.get(descs[0]));
+  CHECK(cache.size() == 1);
+
+  std::vector<std::size_t> said;
+  const std::thread::id caller = std::this_thread::get_id();
+  bool alone = true;
+  cache.prepare(descs, {.report = [&](std::size_t done, std::size_t missing) {
+                  alone = alone && std::this_thread::get_id() == caller && missing == 7;
+                  said.push_back(done);
+                }});
+  CHECK(alone);
+  CHECK(std::ranges::is_sorted(said));
+  REQUIRE_FALSE(said.empty());
+  CHECK(said.back() == 7);
+  CHECK(cache.size() == descs.size());
 }

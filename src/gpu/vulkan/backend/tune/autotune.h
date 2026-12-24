@@ -173,7 +173,11 @@ class Autotuner {
   // Creates together the pipelines that choose() will ask for to check these layers of a network, one list of
   // candidates per node (net/build.cpp): those of the direct kernel and of the choice tried first.
   void prepare(const lower::Graph& graph, std::span<const std::vector<KernelChoice>> candidates,
-               std::string_view scope);
+               std::string_view scope, const PipelineWatch& watch = {});
+
+  // The layers are checked without any being measured: the player's openings (TuneMode::Tables), "Check
+  // kernels" on.
+  bool only_checks() const { return options_.verify && options_.mode == TuneMode::Tables; }
 
   // Measures a single choice (bench, tests). Refusal: those of the lowering and of the run.
   std::expected<Measured, Refusal> measure(const lower::Graph& graph, std::size_t node,

@@ -47,6 +47,7 @@ constexpr std::array kVisibleTexts{
     Entry{"Preparing engine {} · taking longer than usual, {} elapsed",
           "Préparation du moteur {} · plus long que d'habitude, {} écoulées"},
     Entry{"Reading the model", "Lecture du modèle"},
+    Entry{"Compiling the kernels", "Compilation des noyaux"},
     Entry{"Measuring kernels", "Mesure des noyaux"},
     Entry{"Writing the kernels", "Écriture des noyaux"},
     Entry{"Checking quality", "Vérification de la qualité"},

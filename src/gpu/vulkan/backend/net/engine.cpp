@@ -65,12 +65,13 @@ std::expected<PipelineDesc, Refusal> pipeline_desc(const Dispatch& dispatch) {
 
 // --- Pipelines ---
 
-void prepare_pipelines(PipelineCache& pipelines, std::span<const Program> programs) {
+void prepare_pipelines(PipelineCache& pipelines, std::span<const Program> programs,
+                       const PipelineWatch& watch) {
   std::vector<PipelineDesc> descs;
   for (const Program& program : programs)
     for (const Dispatch& dispatch : program.dispatches)
       if (const auto desc = pipeline_desc(dispatch)) descs.push_back(*desc);
-  pipelines.prepare(descs);
+  pipelines.prepare(descs, watch);
 }
 
 std::expected<std::vector<const Pipeline*>, Refusal> pipelines_of(PipelineCache& pipelines,

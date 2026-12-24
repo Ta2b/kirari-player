@@ -7,9 +7,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <map>
 #include <memory>
 #include <span>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -87,6 +89,13 @@ std::span<const std::byte> open_pipeline_cache(std::span<const std::byte> file, 
 // The threads that create pipelines together (PipelineCache::prepare), the calling one included.
 inline constexpr unsigned kPipelineThreads = 8;
 
+// Stop and progress of PipelineCache::prepare. The stop is read before each pipeline; report receives, on the
+// calling thread alone, how many of the missing pipelines are done.
+struct PipelineWatch {
+  std::stop_token stop;
+  std::function<void(std::size_t done, std::size_t missing)> report;
+};
+
 class PipelineCache {
  public:
   // `initial`: the bytes of a cache saved by serialize(); the driver ignores those that are not its own
@@ -109,8 +118,8 @@ class PipelineCache {
 
   // Creates together, on kPipelineThreads threads at the most, the pipelines of this list that the cache does
   // not have: a driver takes tenths of a second for each at the first opening of a network. One that fails is
-  // left out: get() creates it again, and says why.
-  void prepare(std::span<const PipelineDesc> descs);
+  // left out, as are those that a stop finds not begun: get() creates it again, and says why.
+  void prepare(std::span<const PipelineDesc> descs, const PipelineWatch& watch = {});
 
   std::size_t size() const { return pipelines_.size(); }
   // Those that the driver did not find in its cache: serialize() has nothing more to say as long as this

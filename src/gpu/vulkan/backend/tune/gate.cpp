@@ -326,15 +326,25 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
                                                   PipelineCache& pipelines, const lower::Graph& graph,
                                                   std::span<const std::vector<KernelChoice>> sets,
                                                   const Target& target, const GateWatch& watch) {
-  // A requested stop is seen before each replay: the float twin, then one set of choices after the other.
+  // A requested stop is seen before each pipeline, then before each replay: the float twin, then one set of
+  // choices after the other.
   const auto cancelled = [&]() -> std::optional<Refusal> {
     if (watch.stop.stop_requested()) return Refusal{RefusalCode::Cancelled, "build stopped during the gate"};
     return std::nullopt;
   };
-  const auto report = [&](std::size_t done, const std::string& stage) {
-    if (!watch.report) return;
-    const float share = static_cast<float>(done) / static_cast<float>(sets.size() + 1);
-    watch.report(watch.from + ((watch.to - watch.from) * share), stage);
+  const auto report = [&](float share, const std::string& stage) {
+    if (watch.report) watch.report(watch.from + ((watch.to - watch.from) * share), stage);
+  };
+  // The pipelines take two fifths of a gate whose network opens for the first time (layers_share,
+  // net/build.h).
+  constexpr float kPipelinesShare = 0.4F;
+  const auto report_pipelines = [&](std::size_t made, std::size_t missing) {
+    report(kPipelinesShare * static_cast<float>(made) / static_cast<float>(missing),
+           std::format("pipelines: {} / {}", made, missing));
+  };
+  const auto report_replays = [&](std::size_t done, const std::string& stage) {
+    const float replays = static_cast<float>(done) / static_cast<float>(sets.size() + 1);
+    report(kPipelinesShare + ((1.0F - kPipelinesShare) * replays), stage);
   };
   if (auto stop = cancelled()) return std::unexpected(*stop);
   const lower::Graph twin = float_twin(graph);
@@ -347,13 +357,14 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
     if (!program) return std::unexpected(program.error());
     programs.push_back(std::move(*program));
   }
-  prepare_pipelines(pipelines, programs);
+  prepare_pipelines(pipelines, programs, {.stop = watch.stop, .report = report_pipelines});
+  if (auto stop = cancelled()) return std::unexpected(*stop);
   auto twin_inputs = upload_inputs(context, memory, twin, true);
   if (!twin_inputs) return std::unexpected(twin_inputs.error());
   auto truth = run_once(context, memory, pipelines, twin, std::move(programs[0]), *twin_inputs);
   if (!truth) return std::unexpected(truth.error());
   twin_inputs->clear();
-  report(1, "gate: float twin");
+  report_replays(1, "gate: float twin");
   auto inputs = upload_inputs(context, memory, graph, true);
   if (!inputs) return std::unexpected(inputs.error());
   Fidelity out;
@@ -364,7 +375,7 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
     auto db = fidelity_db(graph, *got, twin, *truth);
     if (!db) return std::unexpected(db.error());
     out.db.push_back(*db);
-    report(out.db.size() + 1, std::format("gate: {} / {}", out.db.size(), sets.size()));
+    report_replays(out.db.size() + 1, std::format("gate: {} / {}", out.db.size(), sets.size()));
   }
   return out;
 }
