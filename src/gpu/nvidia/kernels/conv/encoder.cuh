@@ -502,11 +502,13 @@ std::vector<std::uint32_t> pack(std::span<const conv_native::Dense> layers, cons
     return __half_as_ushort(__float2half_rn(layer_of(layer).bias[static_cast<std::size_t>(output)]));
   };
   std::vector<std::uint32_t> to(static_cast<std::size_t>(kLines) * 32 * 4);
+  // The halves of the three rows of pixels, as Worker::colours reads them. Static: MSVC does not see a
+  // constant of a lambda from the ones inside it.
+  static constexpr int kColour[10] = {0, 1, -1, 2, 0, 1, 0, 1, 2, 2},
+                       kColumn[10] = {0, 0, 0, 0, 1, 1, 2, 2, 1, 2};
   const auto word = [&](int at, int lane) -> std::uint32_t {
     const int n = lane / 4, t = lane % 4;
-    if (at < kSameAt) {  // the halves of the three rows of pixels, as Worker::colours reads them
-      constexpr int kColour[10] = {0, 1, -1, 2, 0, 1, 0, 1, 2, 2},
-                    kColumn[10] = {0, 0, 0, 0, 1, 1, 2, 2, 1, 2};
+    if (at < kSameAt) {
       const int output = output_of(at / 2 % 2, n), row = at / 4 * 2 + at % 2;
       const bool ends = row == 3;
       const auto of = [&](int k) -> std::uint32_t {
