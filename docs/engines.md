@@ -500,9 +500,9 @@ follows:
 
 A pair that follows takes back the features of the image they share: the usual case in playback. At 1080p the networks
 work on 1,088 lines, 1,152 at first: 6 % less for the pair, 5 % for the fusion. At 1,620 MHz, where the L4's memory
-gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 → 31.3 ms, splats and fusion 40.90 → 19.9
-ms. A GeForce sums f32 at half the rate of that data-centre card: at that rate the pair took 9 % longer, the fusion 6 %,
-when GMFlow's backbone still summed in f32.
+gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 → 33.3 ms, 28.3 ms for one that follows,
+splats and fusion 40.90 → 20.1 ms. A GeForce sums f32 at half the rate of that data-centre card: at that rate the pair
+took 9 % longer, the fusion 6 %, when GMFlow's backbone still summed in f32.
 
 Compute Sanitizer finds no error in them (L4). racecheck warns, as for SPAN's, about the steps of the Winograd that
 write over what the same warp has just read. It does not follow an order made by atomics: GMFlow's transformer passes it
