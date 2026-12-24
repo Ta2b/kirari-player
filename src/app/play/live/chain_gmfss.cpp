@@ -47,18 +47,18 @@ struct GmfssNetworks {
 };
 using GmfssLoad = std::expected<std::optional<GmfssNetworks>, Refusal>;
 
-GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
+GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
                                const GmfssModels& models, const kernels::RifeGeometry& g, bool direct) {
   const auto build = [&](const std::filesystem::path& model, const gpu::Shape& shape, std::string name,
                          gpu::Lane lane) {
-    return prepare_engine(p, init, backend, model, shape,
+    return prepare_engine(p, init, *c.backend, model, shape,
                           EngineLabel{.name = std::move(name),
                                       .model = core::to_utf8(model.stem()),
                                       .role = gpu::EngineRole::Interpolation,
                                       .width = static_cast<int>(shape.dims[3]),
                                       .height = static_cast<int>(shape.dims[2]),
                                       .first_build_s = direct ? 1.0 : kDefaultBuildSeconds},
-                          lane);
+                          played_lane(lane, c.one_lane));
   };
   auto pair =
       build(models.pair, gpu::Shape{.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}},
@@ -140,6 +140,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
     return true;
   }
   const auto refused = [&](const Refusal& refusal) -> std::expected<bool, StageFailure> {
+    c.one_lane = true;  // RIFE, in its place, plays on a single lane
     if (!engine_may_retry(refusal))
       return std::unexpected(StageFailure{.refusal = refusal, .stage = ChainStage::Motion});
     log->warn("GMFSS union refused ({}): {}", refusal.detail, without);
@@ -149,12 +150,14 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   auto fixed = fixed_gmfss(chosen, size, g, paths::derived_models(p.paths));
   if (!fixed) return refused(fixed.error());
   const auto attempt = [&](bool native) -> GmfssLoad {
-    if (!native) return build_gmfss_networks(p, init, *c.backend, fixed->graphs, g, false);
+    if (!native) return build_gmfss_networks(p, init, c, fixed->graphs, g, false);
     GmfssModels cut = fixed->graphs;
     if (auto manifests = select_gmfss_manifests(cut, g.padded_height / 2, g.padded_width / 2); !manifests)
       return std::unexpected(std::move(manifests.error()));
-    return build_gmfss_networks(p, init, *c.backend, cut, g, cuda_direct);
+    return build_gmfss_networks(p, init, c, cut, g, cuda_direct);
   };
+  // --gmfss-lanes: GMFSS alone on the parallel lanes, settled before its engines load (played_lane).
+  c.one_lane = !p.options.gmfss_lanes;
   // Under CUDA, the native kernels only, without falling back on the whole graphs; a refusal leaves RIFE in
   // its place, its reason in the log. Vulkan builds both whole graphs.
   auto loaded = attempt(cuda_direct);

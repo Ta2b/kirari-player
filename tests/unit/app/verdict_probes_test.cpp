@@ -473,7 +473,10 @@ TEST_CASE("Verdict passes: the motion networks run on the lane where the chain p
 TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the first one's features",
           "[app][kernel_verdict]") {
   const bool splats_itself = GENERATE(false, true);  // the fusion, or the backend
-  CAPTURE(splats_itself);
+  const bool one_lane = GENERATE(true, false);       // as in playback, or with --gmfss-lanes
+  CAPTURE(splats_itself, one_lane);
+  const gpu::Lane pair_lane = played_lane(gpu::Lane::Pair, one_lane);
+  const gpu::Lane fusion_lane = played_lane(gpu::Lane::Interpolate, one_lane);
   RecordingBackend backend;
   std::vector<std::string> pair_outputs;
   std::vector<std::string> fusion_inputs;
@@ -494,10 +497,13 @@ TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the firs
       gmfss_verdict_pass(backend, pair, fusion,
                          {.geometry = kernels::rife_geometry(kWidth, kHeight, kernels::kGmfssAlign),
                           .width = kWidth,
-                          .height = kHeight});
+                          .height = kHeight,
+                          .pair_lane = pair_lane,
+                          .fusion_lane = fusion_lane});
   INFO((shots ? "" : shots.error().detail));
   REQUIRE(shots);
   CHECK(pair.pairs == std::vector<bool>{false, true});
+  CHECK(backend.ran == std::vector{pair_lane, fusion_lane, fusion_lane, pair_lane, fusion_lane});
   REQUIRE(shots->size() == 3);
   CHECK((*shots)[0].what == "t 0.25");
   CHECK((*shots)[1].what == "t 0.50");
