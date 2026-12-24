@@ -6,13 +6,13 @@
 #include <cuda_runtime_api.h>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/card.h"
 #include "gpu/nvidia/nets/artcnn/net.h"
 #include "gpu/nvidia/nets/artcnn/pack.h"
+#include "gpu/nvidia/nets/artcnn/plan.h"
 #include "gpu/nvidia/nets/artcnn/stream.cuh"
 
 namespace kirari::gpu::cuda {
@@ -26,35 +26,33 @@ class Net final : public ArtcnnNet {
     auto net = std::unique_ptr<Net>(new Net());
     failure = allow_shared(artcnn::stream<S>, S::kShared);
     const std::vector<std::uint32_t> w = artcnn::pack<S>(layers.conv, width);
+    // An RTX 50 keeps no columns: it was never measured there. Less time than without them, at the three
+    // sizes of docs/engines.md, would lift this.
+    const artcnn::Plan plan = artcnn::plan<S>(height, width, card.sms, S::kKeeps && card.major < 12);
     if (failure == cudaSuccess) failure = net->weights_.upload(w.data(), w.size() * sizeof(w[0]), nullptr);
-    // The upload is on the default stream; the network then runs on a non-blocking one.
+    if (failure == cudaSuccess)
+      failure = net->words_.upload(plan.words.data(), plan.words.size() * sizeof(plan.words[0]), nullptr);
+    if (failure == cudaSuccess && plan.keep > 1)
+      failure = net->kept_.allocate(static_cast<std::size_t>(plan.blocks) *
+                                    static_cast<std::size_t>(plan.keep) * S::kKept);
+    // The uploads are on the default stream; the network then runs on a non-blocking one.
     if (failure == cudaSuccess) failure = cudaStreamSynchronize(nullptr);
     if (failure != cudaSuccess) return nullptr;
+    net->blocks_ = static_cast<unsigned>(plan.blocks);
     artcnn::Params& p = net->params_;
     p.weights = net->weights_.template as<const uint4>();
     p.height = height;
     p.width = width;
-    p.strips = std::max(1, (width - S::kReach + S::kUseful) / S::kUseful);
-    p.down = (height + artcnn::kRows - 1) / artcnn::kRows;
+    p.words = net->words_.template as<const std::uint32_t>();
+    p.most = plan.most;
+    p.kept = net->kept_.template as<char>();
+    p.keep = plan.keep;
     p.plane = 2L * height * width;
     for (int c = 0; c < 3; ++c) p.luma[c] = layers.luma[static_cast<std::size_t>(c)];
     p.red = -layers.luma[0] / layers.luma[1];
     p.blue = -layers.luma[2] / layers.luma[1];
     p.low = layers.low;
     p.high = layers.high;
-    // A block per SM, as long as its table has room for its stages: its share, and those before each piece.
-    const int all = p.strips * p.down;
-    int blocks = std::min(card.sms, all);
-    const auto most = [&] {
-      unsigned stages = 0;
-      for (int i = 0; i < blocks; ++i)
-        stages = std::max(stages,
-                          artcnn::share<S>(static_cast<unsigned>(i) + 1U, static_cast<unsigned>(blocks), p) -
-                              artcnn::share<S>(static_cast<unsigned>(i), static_cast<unsigned>(blocks), p));
-      return static_cast<int>(stages) + S::kWarm + (static_cast<int>(stages) / p.down + 2) * S::kTop;
-    };
-    while (most() > S::kStages) blocks += card.sms;
-    net->blocks_ = static_cast<unsigned>(blocks);
     return net;
   }
 
@@ -68,7 +66,7 @@ class Net final : public ArtcnnNet {
 
  private:
   Net() = default;
-  DeviceBuffer weights_;
+  DeviceBuffer weights_, words_, kept_;
   artcnn::Params params_;
   unsigned blocks_ = 1;
 };
@@ -83,6 +81,7 @@ std::unique_ptr<ArtcnnNet> ArtcnnNet::create(const ArtcnnLayers& layers, int hei
     return nullptr;
   };
   if (height <= 0 || width <= 0) return refused("empty size");
+  if (std::max(height, width) > artcnn::kLargest) return refused("image too large");
   const int channels = layers.conv[0].cout;
   for (int i = 0; i < ArtcnnLayers::kCount; ++i) {
     const RifeNativeConv& conv = layers.conv[static_cast<std::size_t>(i)];

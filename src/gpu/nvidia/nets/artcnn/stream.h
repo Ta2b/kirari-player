@@ -15,6 +15,19 @@ inline constexpr int kPoints = kRows + 2, kSums = kRows + 4;  // of the rows: wi
 // The shared memory that a block can have: the RTX 20 gives less.
 inline constexpr int kFull = 101376, kTuring = 65536;
 
+// --- Stages ---
+
+// What a block does at a stage, in a word (plan.h): whether it gives the rows of the image; whether it only
+// brings the image in, as the first ones of a piece of strip do; by unit, whether no layer computes a pixel
+// at a border of the image or outside; whether the block has just made the same rows of the strip on the
+// left; whether it will make those of the strip on the right. Then the row of the stage, kRowsAbove more, and
+// half of the column where its strip begins, one more.
+inline constexpr std::uint32_t kGives = 1U, kDry = 2U, kNoBorder = 4U, kFollows = 16U, kLeaves = 32U;
+inline constexpr std::uint32_t kOver = ~0U;  // after the last one
+inline constexpr int kRowAt = 6, kColumnAt = 19, kField = (1 << 13) - 1, kRowsAbove = 8;
+// The height or the width of the largest image that these words can describe.
+inline constexpr int kLargest = kRows * (kField - kRowsAbove);
+
 // C channels, in kShared bytes of shared memory.
 template <int C, int kBytes = kFull>
 struct Shape {
@@ -32,6 +45,9 @@ struct Shape {
   // Whether a warp pauses between two looks at a count, which leaves the scheduler and the shared memory to
   // those that have something to do. Measured on a T4: 4 % less time with 16 channels, 2 % more with 32.
   static constexpr bool kPauses = C == 16 && !kRoomy;
+  // Whether a block can make several strips side by side, and keep the last columns of one for the next
+  // (seam.cuh). Measured on a T4: 6 % more time on an RTX 20, in 1080p.
+  static constexpr bool kKeeps = kFollowed && kRoomy;
   static constexpr int kChunks = C / 16, kGroups = 2 / kChunks;
   static constexpr int kUnit = 32 * kGroups, kSpan = 2 * kUnit;  // columns of a unit, of a strip
   // The columns of a strip whose neighbours were all computed: five less on each side.
@@ -57,10 +73,11 @@ struct Shape {
   //
   // After the pairs of the unit, a run has a second place for the last one of a left unit, which the right
   // one still reads when the next stage writes the left one again. A right unit has no use for its own: there
-  // are the zeros that the left units find on their left. Where all the buffers but the first ones are
-  // single, these have one place more.
+  // is what the left units find on their left, zeros or the columns that a block kept. Runs have one place
+  // more where all the buffers but the first ones are single, and where the last activation has two pairs to
+  // find on its left.
   static constexpr int kUnitPairs = kUnit / 2, kEights = C / 8;
-  static constexpr int kZeros = kFollowed || kRoomy ? 0 : 1;
+  static constexpr int kZeros = kKeeps || !(kFollowed || kRoomy) ? 1 : 0;
   static constexpr int kRun = 16 * (kUnitPairs + 1 + kZeros), kPlane = 2 * kEights * kRun;
   static constexpr int kSlot = kPoints * kPlane;
   // The place of a point among the four. Those of a warp of a followed layer are one after the other, in the
@@ -70,7 +87,7 @@ struct Shape {
   }
   // The last activation has its two rows as they are, and a pair sees two others on its left. With 16
   // channels, they have buffers of their own. With 32, they are where the second points of the two warps
-  // were, and the second place of the last pair but one is in a buffer of another activation.
+  // were; on an RTX 20, the second place of the last pair but one is in a buffer of another activation.
   static constexpr int kLastRun = kFollowed ? kRun : 16 * (kUnitPairs + 2 + kZeros),
                        kLastPlane = kFollowed ? 2 * kPlane : 2 * kEights * kLastRun,
                        kLastFirst = kFollowed ? kPlane : 0;
@@ -83,10 +100,12 @@ struct Shape {
   __host__ __device__ static constexpr int needed(int activation) { return activation == kWide ? 2 : 1; }
   // How far the second place of a pair is from its own, `back` pairs before the end of a left unit.
   __host__ __device__ static constexpr int away(int activation, int back) {
-    if (!kFollowed) return 16 * needed(activation);
+    if (!kFollowed || kKeeps) return 16 * needed(activation);
     return back == 1 ? 16 : slot(kWide - 1, 1) - slot(kWide, 0) + 16 * back;
   }
-  __host__ __device__ static constexpr int zeros(int activation) {
+  // Where a strip finds the pair that is `back` pairs before its first one. Zeros are the same for all.
+  __host__ __device__ static constexpr int before(int activation, int back) {
+    if (kKeeps) return slot(activation, 1) + 16 * (kUnitPairs + needed(activation) - back);
     if (kFollowed) return slot(1, 1) + 16 * kUnitPairs;
     if (kRoomy) return slot(activation, 1) + 16 * kUnitPairs;
     return slot(activation, 0) + 16 * (kUnitPairs + needed(activation));
@@ -96,6 +115,7 @@ struct Shape {
   static constexpr int kPartAt = slot(kWide, 1) + kLastSlot;  // sums of the last layer, for two stages
   static constexpr int kPart = 1024;                          // of a unit
   static constexpr int kColumns = kSpan + 4;                  // of the rings
+  static constexpr int kBefore = kKeeps ? 6 : 0;              // more of them on the left of a strip
   // Stages that the rings hold, and rows. Those of the stage t take the places of rows that the ends of the
   // network still read until the stage t - kBack.
   static constexpr int kTurns = kRoomy ? 12 : 11, kRing = kTurns * kRows,
@@ -106,7 +126,7 @@ struct Shape {
   static_assert(kLag < kBack);
   // Red and blue, unless there is no room: the image is then read a second time, when its rows go out.
   static constexpr bool kColours = !kFollowed || kRoomy;
-  static constexpr int kColourAt = kPartAt + 4 * kPart, kColour = kColumns * 4;
+  static constexpr int kColourAt = kPartAt + 4 * kPart, kColour = (kBefore + kColumns) * 4;
   // The luma: the last rows of the ring are above the first ones too, and some columns on the left of all,
   // for what a pixel reads around it to be at fixed distances. A second time a column further if there is
   // room, for the pairs that begin on an odd one to be words.
@@ -116,9 +136,17 @@ struct Shape {
                        kOdd = (kAbove + kRing) * kLight + 2;
   static_assert(kLight % 4 == 0);
   static constexpr int kCountAt = (kLightAt + (kTwice ? 2 : 1) * kOdd + 15) / 16 * 16, kCounts = 32;
+  // How many stages the block has, then the words of these (Plan).
   static constexpr int kStagesAt = kCountAt + kCounts * 4, kTableAt = kStagesAt + 4;
-  static constexpr int kStages = (kShared - kTableAt) / 4 - 2;
-  static_assert(kStagesAt % 16 == 0 && kStages > 100);
+  static constexpr int kWords = (kShared - kStagesAt) / 4;
+  static_assert(kStagesAt % 16 == 0 && kWords > 100);
+  // What a block keeps of a stage in the memory of the card: by activation, then by warp, the pairs of
+  // columns that the next strip needs.
+  static constexpr int kKeptPair = 128;
+  __host__ __device__ static constexpr int kept(int activation, int half) {
+    return (2 * activation + half * needed(activation)) * kKeptPair;
+  }
+  static constexpr int kKept = kept(kWide, 2);
 
   // Stages before the first one that gives rows: a row needs the luma from seven rows above it on; the first
   // one of the image, only the two rows above.
@@ -127,7 +155,7 @@ struct Shape {
   // What a stage of a strip costs next to the others: more at the sides of the image (measured on an L4 and
   // on a T4). The last strip costs as much when its right unit is outside the image: its left one alone would
   // wait for a single buffer, twice as long.
-  static constexpr unsigned kInside = 32, kAside = kRoomy ? (C == 16 ? 42 : 37) : (C == 16 ? 36 : 46);
+  static constexpr int kInside = 32, kAside = kRoomy ? (C == 16 ? 42 : 37) : (C == 16 ? 36 : 46);
 
   // --- Weights, in words of a lane ---
   // Wide: the points of the rows, those of the columns, inputs, tiles; then the biases, a word for each tile.
@@ -149,8 +177,11 @@ struct Params {
   char* out = nullptr;             // three planes, twice as high and as wide
   const uint4* weights = nullptr;  // pack
   int height = 0, width = 0;
-  int strips = 0, down = 0;  // strips; stages that give rows in each
-  long plane = 0;            // bytes of a plane of the input
+  // Plan: the words of the blocks, `most` for each; the columns that they keep, of `keep` stages each.
+  const std::uint32_t* words = nullptr;
+  char* kept = nullptr;
+  int most = 0, keep = 0;
+  long plane = 0;  // bytes of a plane of the input
   float luma[3] = {};
   float red = 0.F, blue = 0.F;  // of green: what the two others say of it
   float low = 0.F, high = 1.F;  // of the enlarged luma

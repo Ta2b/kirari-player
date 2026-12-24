@@ -31,7 +31,7 @@ struct LastWorker {
     forget();
   }
   // inside: no border near.
-  __device__ __forceinline__ void unit(int n, int side, bool inside) {
+  __device__ __forceinline__ void unit(int n, int side, bool inside, const Words&) {
     std::uint32_t done[kRows][2];
     rows(done, late[kShort ? 0 : side], n, side, inside);
     if (kShort)
@@ -50,7 +50,7 @@ struct LastWorker {
     for (int h = 0; h < 2; ++h) sts64(at + h * (S::kPart / 4), {as_half2(done[0][h]), as_half2(done[1][h])});
     b.count(b.given(b.kSumsOf) + half).done();
   }
-  __device__ __forceinline__ void skip(int) {
+  __device__ __forceinline__ void skip(int, const Words&) {
     forget();
     if (S::kFinished) b.skip(b.come(kWide) + half);
     b.skip(b.done(kWide) + half);

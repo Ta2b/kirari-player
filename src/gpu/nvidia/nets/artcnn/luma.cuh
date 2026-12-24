@@ -43,13 +43,15 @@ struct Rings {
   }
   __device__ __forceinline__ std::uint32_t colour(int n, int up, int column) const {
     const int at = n % S::kTurns * kRows + up;
-    return b.base + S::kColourAt + (at < 0 ? at + S::kRing : at) * S::kColour + 4 * column;
+    return b.base + S::kColourAt + (at < 0 ? at + S::kRing : at) * S::kColour + 4 * (S::kBefore + column);
   }
 
   // What a warp of the two brings of a stage: 32 columns out of 64.
-  static constexpr int kRounds = (S::kColumns + 63) / 64;
+  static constexpr int kRounds = (S::kBefore + S::kColumns + 63) / 64;
   using Asked = Pixel[kRounds][kRows];
-  __device__ __forceinline__ int column(int round, int half) const { return 64 * round + 32 * half + b.lane; }
+  __device__ __forceinline__ int column(int round, int half) const {
+    return 64 * round + 32 * half + b.lane - S::kBefore;
+  }
   __device__ __forceinline__ void ask(Asked& a, const Stage& s, int half) const {
 #pragma unroll
     for (int i = 0; i < kRounds; ++i) {

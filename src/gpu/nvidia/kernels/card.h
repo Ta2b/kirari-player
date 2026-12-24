@@ -10,19 +10,21 @@ namespace kirari::gpu::cuda {
 
 struct Card {
   int sms = 1;
-  bool turing = false;     // an RTX 20 (resident::kTuring)
+  int major = 8;        // of the compute capability: 7 for an RTX 20, 8 for an RTX 30 or 40, 12 for an RTX 50
+  bool turing = false;  // an RTX 20 (resident::kTuring)
   std::int64_t cache = 0;  // L2, bytes
 };
 
 // Of the current device.
 inline cudaError_t read_card(Card& card) {
-  int device = 0, major = 0, cache = 0;
+  int device = 0, cache = 0;
   cudaError_t error = cudaGetDevice(&device);
   if (error == cudaSuccess) error = cudaDeviceGetAttribute(&card.sms, cudaDevAttrMultiProcessorCount, device);
-  if (error == cudaSuccess) error = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device);
+  if (error == cudaSuccess)
+    error = cudaDeviceGetAttribute(&card.major, cudaDevAttrComputeCapabilityMajor, device);
   if (error == cudaSuccess) error = cudaDeviceGetAttribute(&cache, cudaDevAttrL2CacheSize, device);
   card.sms = std::max(card.sms, 1);
-  card.turing = major < 8;
+  card.turing = card.major < 8;
   card.cache = cache;
   return error;
 }

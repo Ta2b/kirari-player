@@ -193,7 +193,7 @@ struct WideWorker {
   }
 
   // inside: no border near.
-  __device__ __forceinline__ void unit(int n, int side, bool inside) {
+  __device__ __forceinline__ void unit(int n, int side, bool inside, const Words&) {
     using Net = Wide<S>;
     const int v = 2 * n + side;
     b.wait(b.given(layer), v + 1, seen);
@@ -224,7 +224,7 @@ struct WideWorker {
     for (int i = 0; i < (kLate ? 0 : kSecondSteps); ++i) give_second(i, to, near, side);
     held.turn();
   }
-  __device__ __forceinline__ void skip(int n) {
+  __device__ __forceinline__ void skip(int n, const Words&) {
     if (kLate) {
       const Giver<S> to = giver(0, 1);
       Two near;

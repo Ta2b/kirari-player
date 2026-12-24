@@ -23,10 +23,17 @@ cudaError_t allow_shared(const Both<Kernel>& kernels, int bytes) {
   return error == cudaSuccess ? allow_shared(kernels.without, bytes) : error;
 }
 
+// A line of the L2, whose bytes nobody reads any more.
+__device__ __forceinline__ void discard_line(const void* line) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800  // sm_75 does not have the instruction
+  asm volatile("discard.global.L2 [%0], 128;" ::"l"(line) : "memory");
+#endif
+}
+
 // Every warp of the launch throws its share away before it starts to work. The launches that read these
 // lines are over, and none of this one writes there.
 __device__ __forceinline__ void discard(const Dead& dead) {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800  // sm_75 does not have the instruction
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
   const auto each = static_cast<int>(blockDim.x / 32), all = static_cast<int>(gridDim.x * gridDim.y) * each,
              mine = static_cast<int>(blockIdx.y * gridDim.x + blockIdx.x) * each +
                     static_cast<int>(threadIdx.x / 32),
@@ -40,8 +47,7 @@ __device__ __forceinline__ void discard(const Dead& dead) {
       if (line >= run.lines) continue;
       const auto from = reinterpret_cast<std::uint64_t>(run.at) + static_cast<unsigned>(row * run.pitch),
                  first = (from + Dead::kLine - 1) / Dead::kLine;  // of the row
-      asm volatile("discard.global.L2 [%0], 128;" ::"l"((first + static_cast<unsigned>(line)) * Dead::kLine)
-                   : "memory");
+      discard_line(reinterpret_cast<const void*>((first + static_cast<unsigned>(line)) * Dead::kLine));
     }
   }
 #endif
