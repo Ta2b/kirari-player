@@ -35,12 +35,14 @@ class RifeFusedEngine final : public InterpolationEngine {
   struct Block {
     std::unique_ptr<rife::Glue> glue;
     rife::Trunk trunk;
+    rife::Walk walk{};  // of the assembly
   };
   explicit RifeFusedEngine(const RifeFusedKey& key);
   // The parts of the network, their weights through loading. Empty, or why they are refused.
   std::expected<void, Refusal> build(const std::vector<RifeNativePiece>& pieces, cudaStream_t loading);
   std::expected<void, Refusal> add_block(const RifeNativePiece& piece, cudaStream_t loading);
-  // Whether the blocks throw away what nobody reads any more; tables: bytes of theirs.
+  // How the blocks spare the memory of the card: the way of their assemblies, and whether they throw away
+  // what nobody reads any more. tables: bytes of theirs.
   std::expected<void, Refusal> spare_memory(std::int64_t tables);
 
   std::expected<void, Refusal> chain(cudaStream_t stream, const Call& call) const override;

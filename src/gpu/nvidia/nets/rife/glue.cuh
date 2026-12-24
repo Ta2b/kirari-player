@@ -68,7 +68,7 @@ struct Shape {
   // The groups of a block go down four strips side by side, whose borders the texture cache then serves
   // twice. Where the points are far apart, there is nothing to share: each group has its own part of the
   // strips.
-  static constexpr bool kAbreast = D <= 2;
+  static constexpr unsigned kWide = D <= 2 ? kGroups : 1, kSharers = kGroups / kWide;
 
   // The sample e of the row or column v of the input, at full size.
   __host__ __device__ static constexpr int full(int v, int e) { return D == 1 ? v : D * v + D / 2 - 1 + e; }
@@ -88,6 +88,10 @@ struct Params {
   float slope = 1.F;       // of the activation, for negative sums; at most 1
   std::uint32_t zero = 0;  // what the compiler cannot know: see Sampler::apart
   Dead dead;
+  // The rows of every strip, or of every kWide strips abreast, one after the other, in equal shares: a group,
+  // or a block, has that of its number after `first`, then goes by `step`, up or down. Worked out here, they
+  // would take registers.
+  unsigned strips = 0, rows = 0, shares = 0, first = 0, step = 0;
 };
 
 // --- Between the warps of a group ---
@@ -837,23 +841,26 @@ __global__ void __launch_bounds__(kThreads, 1) glue(const Params p) {
   Progress made{counts}, taken[kMultipliers] = {Progress{counts + 4}, Progress{counts + 8}};
   Progress mine{counts + 4 + static_cast<std::uint32_t>(max(rank, 0) * 4)};
 
-  // The rows of every strip, or of every four strips abreast, one after the other, shared between the groups
-  // of the launch, or between its blocks.
-  constexpr unsigned kWide = S::kAbreast ? kGroups : 1, kSharers = kGroups / kWide;
-  const unsigned rows = static_cast<unsigned>(p.oh),
-                 strips = static_cast<unsigned>((p.ow + kPitch - 1) / kPitch);
-  const unsigned all = rows * ((strips + kWide - 1) / kWide), sharers = gridDim.x * kSharers;
-  const unsigned at = blockIdx.x * kSharers + static_cast<unsigned>(group) % kSharers;
-  const unsigned from = at * all / sharers, to = (at + 1) * all / sharers;
+  // Has the group go through its shares, a segment at a time; row: of its ring, all it has seen so far. Down
+  // as well, the last share is followed by a number past them all: it is unsigned.
   const auto segments = [&](const auto& each) {
+    const unsigned high = static_cast<unsigned>(p.oh);
+    unsigned share = p.first + blockIdx.x * S::kSharers + static_cast<unsigned>(group) % S::kSharers;
+    unsigned u = share * p.rows / p.shares;
     int row = 0;
 #pragma unroll 1
-    for (unsigned u = from; u < to;) {
-      const unsigned column = u / rows, first = u - column * rows, count = umin(rows - first, to - u);
-      const unsigned strip = column * kWide + static_cast<unsigned>(group) % kWide;
-      if (strip < strips)
-        each(Segment{static_cast<int>(strip), static_cast<int>(first), static_cast<int>(first + count)}, row);
+    while (share < p.shares) {
+      const unsigned column = u / high, first = u - column * high, to = (share + 1U) * p.rows / p.shares;
+      const unsigned count = umin(high - first, to - u);
+      const unsigned strip = column * S::kWide + static_cast<unsigned>(group) % S::kWide;
+      // What comes next is settled before the descent, which leaves no register for it.
       u += count;
+      if (u == to) {
+        share += p.step;
+        u = share * p.rows / p.shares;
+      }
+      if (count != 0U && strip < p.strips)
+        each(Segment{static_cast<int>(strip), static_cast<int>(first), static_cast<int>(first + count)}, row);
     }
   };
 

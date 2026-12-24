@@ -82,6 +82,7 @@ struct Make {
   int reduce = 0, before = 0, inputs = 0, outputs = 0;
   int slices = 1;  // of the outputs
   int shared = 0;
+  unsigned wide = 1;  // strips abreast
   Both<void(Params)> kernel{};
   std::vector<std::uint32_t> (*packed)(const RifeNativeConv&) = nullptr;
 };
@@ -97,6 +98,7 @@ Make make(int slices = 1) {
           .outputs = Cout * slices,
           .slices = slices,
           .shared = S::kShared,
+          .wide = S::kWide,
           .kernel = {assembly::glue<D, Last, Cout, A, true>, assembly::glue<D, Last, Cout, A, false>},
           .packed = pack<S>};
 }
@@ -147,11 +149,22 @@ class Loaded final : public Glue {
     p.bias = bias_.as<const float>();
     p.slope = slope_;
     p.dead = in.dead;
+    share(p, in.walk);
     make_.kernel.of(p.dead)<<<grid_, assembly::kThreads, static_cast<std::size_t>(make_.shared), stream>>>(p);
     return cudaGetLastError();
   }
 
  private:
+  // The rows of the outputs between the blocks, and the way of each over its own.
+  void share(Params& p, const Walk& walk) const {
+    const unsigned sharers = grid_.x * (static_cast<unsigned>(assembly::kGroups) / make_.wide);
+    p.strips = static_cast<unsigned>((p.ow + assembly::kPitch - 1) / assembly::kPitch);
+    p.rows = static_cast<unsigned>(p.oh) * ((p.strips + make_.wide - 1U) / make_.wide);
+    p.shares = static_cast<unsigned>(walk.parts) * sharers;
+    p.first = walk.back ? p.shares - sharers : 0U;
+    p.step = walk.back ? 0U - sharers : sharers;
+  }
+
   Make make_;
   dim3 grid_;
   float slope_ = 1.F;
