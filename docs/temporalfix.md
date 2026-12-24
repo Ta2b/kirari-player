@@ -49,17 +49,17 @@ The whole window is a CUDA graph (`src/gpu/nvidia/nets/tfix`):
   weights, and at half size the correction enlarged onto the whole frame.
 
 An L4 at 900 MHz, in ms: before the textures, the strips and the head by Winograd; before the kernels of the three
-blocks; now (`tools/bench/bench.sh` does not isolate a window: bench of the engines alone, five ABBA rounds). At 1080p,
-the encoder has one step more, the kernel above:
+blocks; now (`tools/bench/bench.sh` does not isolate a window: bench of the engines alone, five ABBA rounds). The
+encoder has one step more, the kernel above:
 
 | Network, frame | window | encoder |
 |---|---|---|
-| full size, 1280 × 720 | 7.91 → 3.86 → 2.17 | 0.49 → 0.36 → 0.33 |
+| full size, 1280 × 720 | 7.91 → 3.86 → 2.17 | 0.49 → 0.36 → 0.33 → 0.17 |
 | full size, 1920 × 1080 | 17.36 → 8.37 → 4.81 | 1.06 → 0.78 → 0.71 → 0.30 |
-| full size, 2560 × 1440 | 30.35 → 15.56 → 10.40 | 2.07 → 1.41 → 1.32 |
-| half size, 1280 × 720 | 2.43 → 1.31 → 0.70 | 0.18 → 0.15 → 0.14 |
+| full size, 2560 × 1440 | 30.35 → 15.56 → 10.40 | 2.07 → 1.41 → 1.32 → 0.51 |
+| half size, 1280 × 720 | 2.43 → 1.31 → 0.70 | 0.18 → 0.15 → 0.14 → 0.08 |
 | half size, 1920 × 1080 | 4.82 → 2.44 → 1.30 | 0.33 → 0.25 → 0.23 → 0.11 |
-| half size, 2560 × 1440 | 8.06 → 4.02 → 2.34 | 0.61 → 0.43 → 0.37 |
+| half size, 2560 × 1440 | 8.06 → 4.02 → 2.34 | 0.61 → 0.43 → 0.37 → 0.17 |
 
 At 1,620 MHz, where the memory of an L4 is as slow next to its SMs as that of an RTX 4070 Ti, the last step takes 1080p
 from 5.58 to 3.70 ms at full size, from 1.60 to 0.96 at half size.

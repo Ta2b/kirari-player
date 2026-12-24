@@ -187,9 +187,9 @@ L4 at 1080p, of 2 elsewhere (3.3 for the smallest figure of the T4):
 
 | Card, size | RIFE 4.25, pair | RIFE 4.22 lite, pair | DistilDRBA, trio | TemporalFix, a frame at full size | at half size |
 |---|---|---|---|---|---|
-| L4, 1280 × 720 | 1.92 → 1.73 | 1.86 → 1.67 | 0.87 → 0.89 | | |
+| L4, 1280 × 720 | 1.92 → 1.73 | 1.86 → 1.67 | 0.87 → 0.89 | 0.32 → 0.17 | 0.12 → 0.08 |
 | L4, 1920 × 1080 | 3.69 → 3.23 | 3.82 → 3.34 | 1.46 → 1.43 | 0.69 → 0.30 | 0.21 → 0.11 |
-| L4, 2560 × 1440 | 7.24 → 5.90 | 7.39 → 6.09 | 2.26 → 2.24 | | |
+| L4, 2560 × 1440 | 7.24 → 5.90 | 7.39 → 6.09 | 2.26 → 2.24 | 1.31 → 0.51 | 0.35 → 0.17 |
 | T4, 1920 × 1080 | 8.00 → 6.71 | 8.70 → 7.47 | 2.53 → 2.49 | 1.55 → 0.65 | 0.47 → 0.19 |
 
 DistilDRBA works on an image reduced by four or by eight: half of what its encoder takes is the reading of the full one,
