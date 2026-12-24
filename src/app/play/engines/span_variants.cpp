@@ -116,9 +116,8 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
   const bool acc32 = kind == SpanVariantKind::Fp32Native;
   const bool artcnn = !span_native_model(span);
   if (artcnn && kind != SpanVariantKind::Fp16Native)
-    return std::unexpected(
-        Refusal{RefusalCode::FormatUnsupported,
-                std::format("{}: native ArtCNN in FP16 only (f32 sums)", core::to_utf8(span))});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported,
+                                   std::format("{}: native ArtCNN in FP16 only", core::to_utf8(span))});
   auto sha = core::sha256_file_known(span);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path path = span_variant_path(kind, span, dir, *sha);
