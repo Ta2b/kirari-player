@@ -319,12 +319,12 @@ TEST_CASE("the calibration bar follows the time, keeps moving past it, and is ne
 TEST_CASE("the reason of another engine names the engine of the measure", "[wizard][calibration]") {
   kirari::app::play::FrenchUi french;
   MachineCalibration cuda{.gpu = "RTX 3070", .engine = "cuda", .requested_engine = "cuda"};
-  // CUDA asked for, but the kernel verdict sent the chain to Vulkan: Vulkan plays now.
-  const CalibrationHost fell_back{.gpu = "RTX 3070", .on_cuda = false, .asks_cuda = true};
+  // The kernel verdict sent the chain to Vulkan since.
+  const CalibrationHost fell_back{.gpu = "RTX 3070", .on_cuda = false};
   const std::string vulkan_now = profile_reason(ProfileState::OtherEngine, cuda, fell_back, {});
   CHECK(vulkan_now.find("Vulkan au lieu de CUDA") != std::string::npos);
   MachineCalibration vulkan{.gpu = "RTX 3070", .engine = "vulkan", .requested_engine = "vulkan"};
-  const CalibrationHost on_cuda{.gpu = "RTX 3070", .on_cuda = true, .asks_cuda = true};
+  const CalibrationHost on_cuda{.gpu = "RTX 3070", .on_cuda = true};
   CHECK(profile_reason(ProfileState::OtherEngine, vulkan, on_cuda, {}).find("CUDA au lieu de Vulkan") !=
         std::string::npos);
 }

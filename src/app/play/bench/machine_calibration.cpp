@@ -573,16 +573,10 @@ CalibrationUse calibration_use(const MachineCalibration& calibration, const Cali
   if (calibration.display_hz > 0.0 && host.display_hz > 0.0 &&
       std::abs(calibration.display_hz - host.display_hz) > 0.05 * host.display_hz)
     return CalibrationUse::OtherMachine;
-  // Vulkan's bounds under CUDA throttle the card, CUDA's under Vulkan overflow it.
-  // The engine asked for counts, not the one that played: a CUDA chain that the kernel verdict sent to
-  // Vulkan during the runs goes there again in playback, and the Vulkan bounds are the right ones.
-  // Measured under CUDA, played under Vulkan: CUDA's bounds overflow Vulkan, whatever was asked.
-  if (calibration.engine == "cuda" && !host.on_cuda) return CalibrationUse::OtherEngine;
-  if (calibration.requested_engine.empty()) {
-    if ((calibration.engine == "cuda") != host.on_cuda) return CalibrationUse::OtherEngine;
-  } else if ((calibration.requested_engine == "cuda") != host.asks_cuda.value_or(host.on_cuda)) {
-    return CalibrationUse::OtherEngine;
-  }
+  // Vulkan's bounds under CUDA throttle the card, CUDA's under Vulkan overflow it. Except the Vulkan of a
+  // CUDA chain that the kernel verdict refused during the runs: playback opens on CUDA and goes there again.
+  const bool sent_to_vulkan = calibration.engine != "cuda" && calibration.requested_engine == "cuda";
+  if ((calibration.engine == "cuda") != host.on_cuda && !sent_to_vulkan) return CalibrationUse::OtherEngine;
   if (host.kernel_check && kernel_check_differs(calibration, *host.kernel_check, host.on_cuda))
     return CalibrationUse::OtherChecks;
   if (host.fast_precision && precision_differs(calibration, *host.fast_precision, host.on_cuda))

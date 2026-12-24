@@ -50,8 +50,6 @@ Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
 Machine machine_playing(SDL_Window* window, const GpuFacts& here, const std::optional<BenchResult>& measured,
                         const OpeningMachine& opening, const std::filesystem::path& data_dir,
                         const CalibrationHost& now);
-// The engine settings.toml asks for: CUDA when it is the preferred one and shipped with the player.
-bool cuda_asked(const core::Settings& engines, const PlayerPaths& paths);
 // What this launch may still relaunch after a device loss. Asked when the loss comes, not when the video
 // opens: a second loss is only refused for kRelaunchAgainS, and the video plays on past it.
 struct LossRight {

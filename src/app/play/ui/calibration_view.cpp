@@ -91,9 +91,7 @@ std::string profile_reason(ProfileState state, const std::optional<MachineCalibr
       return i18n::tr_format("The graphics card changed since the last measure: {} instead of {}.", host.gpu,
                              measured ? measured->gpu : std::string());
     case ProfileState::OtherEngine:
-      // From the engine of the measure (calibration_use): a CUDA asked for that falls back to Vulkan plays
-      // through Vulkan, whatever settings.toml says.
-      return measured && (measured->engine == "cuda" || measured->requested_engine == "cuda")
+      return measured && measured->engine == "cuda"
                  ? i18n::tr(
                        "Kirari now plays through Vulkan instead of CUDA: the measure made with CUDA no "
                        "longer applies.")

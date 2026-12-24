@@ -9,7 +9,6 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
-#include "app/play/player/player_machine.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/screen/system_peak.h"
@@ -30,12 +29,10 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen,
   std::optional<BenchResult> measured;
   if (auto bench = load_bench(paths::bench(settings_dir))) measured = std::move(*bench);
   const GpuFacts machine = gpu_facts(screen);
-  const auto engines = load_engine_settings(paths::engine_settings(settings_dir));
   choices.calibration_host = {
       .gpu = machine.name,
       .on_cuda = choices.engine_in_use == core::EngineId::Cuda && cuda_backend_present(paths),
-      .driver = machine.driver,
-      .asks_cuda = engines ? std::optional<bool>(cuda_asked(*engines, paths)) : std::nullopt};
+      .driver = machine.driver};
   const bool on_cuda = choices.calibration_host.on_cuda;
   choices.machine_tier = static_cast<int>(effective_tier(machine, measured, on_cuda));
   choices.estimated_tier = static_cast<int>(estimate_for_engine(machine, on_cuda));

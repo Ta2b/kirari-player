@@ -61,11 +61,6 @@ Machine machine_playing(SDL_Window* window, const GpuFacts& here, const std::opt
   return machine;
 }
 
-bool cuda_asked(const core::Settings& engines, const PlayerPaths& paths) {
-  return engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda &&
-         cuda_backend_present(paths);
-}
-
 std::int64_t LossRight::from_s(RelaunchReason reason) const {
   const bool changes_engine = reason == RelaunchReason::CudaCrash && !after_crash;
   return after_loss && !changes_engine ? launched_s + kRelaunchAgainS : 0;
@@ -114,8 +109,7 @@ CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const
           .display_height = display_height(window),
           .on_cuda = on_cuda,
           .driver = here.driver,
-          .display_hz = display_refresh_hz(window),
-          .asks_cuda = cuda_asked(engines, paths)};
+          .display_hz = display_refresh_hz(window)};
 }
 
 }  // namespace kirari::app::play

@@ -184,8 +184,8 @@ struct MachineCalibration {
   // (finer) played finer_models, the others the level's.
   CalibrationModels models;
   std::string engine;  // the engine that played the runs ("cuda", "vulkan"); empty: unknown
-  // The engine the runs were asked to play (settings.toml), which calibration_use compares with the host's;
-  // empty (an older file): engine.
+  // The engine the runs opened on (plays_on_cuda), which the kernel verdict may have left; empty (an older
+  // file): engine.
   std::string requested_engine;
   std::string driver;       // the card's driver during the measurement; empty: unknown
   bool on_battery = false;  // measured on battery: kept in the table, not followed by Auto

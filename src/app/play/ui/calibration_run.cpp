@@ -126,7 +126,7 @@ CalibrationProgress CalibrationRun::progress() const {
 
 MachineCalibration CalibrationRun::attempt(const GpuFacts& gpu) const {
   const std::scoped_lock lock(shared_->mutex);
-  // The engine asked for stands for the one that played: a failed run may not have said it.
+  // The engine the runs open on stands for the one that played: a failed run may not have said it.
   const bool cuda = plan_.requested_engine == "cuda";
   return MachineCalibration{.tried = shared_->trials,
                             .gpu = gpu.name,

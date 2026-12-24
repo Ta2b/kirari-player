@@ -406,7 +406,7 @@ TEST_CASE("two displays of the same height at other refresh rates each keep thei
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("the engine asked for the runs decides, not the one the kernel verdict fell back to",
+TEST_CASE("a calibration is followed where its engine plays, not where it is only preferred",
           "[machine_calibration]") {
   MachineCalibration fell_back{
       .chosen = {.span = true, .rife = true, .height = 540},
@@ -418,20 +418,20 @@ TEST_CASE("the engine asked for the runs decides, not the one the kernel verdict
   const CalibrationHost on_cuda{.gpu = "RTX 2070 Super", .display_height = 1080, .on_cuda = true};
   CalibrationHost on_vulkan = on_cuda;
   on_vulkan.on_cuda = false;
+  // The kernel verdict refused CUDA during the runs. Playback opens on CUDA, before its own verdict.
   CHECK(calibration_use(fell_back, on_cuda) == CalibrationUse::Followed);
-  CHECK(calibration_use(fell_back, on_vulkan) == CalibrationUse::OtherEngine);
-  // The second episode: the library open is Vulkan (CUDA refused at opening), CUDA is still the one asked.
-  CalibrationHost refused = on_vulkan;
-  refused.asks_cuda = true;
-  CHECK(calibration_use(fell_back, refused) == CalibrationUse::Followed);
-  CalibrationHost chose_vulkan = on_vulkan;
-  chose_vulkan.asks_cuda = false;
-  CHECK(calibration_use(fell_back, chose_vulkan) == CalibrationUse::OtherEngine);
-  // Measured really under CUDA, played under Vulkan: its bounds overflow Vulkan, even with CUDA asked.
+  // The second episode, on the Vulkan already open; or a card that does not run CUDA, then Vulkan chosen in
+  // the settings: the engine of the measure plays either way.
+  CHECK(calibration_use(fell_back, on_vulkan) == CalibrationUse::Followed);
+  MachineCalibration under_vulkan = fell_back;
+  under_vulkan.requested_engine = "vulkan";
+  CHECK(calibration_use(under_vulkan, on_vulkan) == CalibrationUse::Followed);
+  CHECK(calibration_use(under_vulkan, on_cuda) == CalibrationUse::OtherEngine);
+  // Measured really under CUDA, played under Vulkan: its bounds overflow Vulkan, even with CUDA preferred.
   MachineCalibration under_cuda = fell_back;
   under_cuda.engine = "cuda";
   under_cuda.version = kCudaCalibrationVersion;
-  CHECK(calibration_use(under_cuda, refused) == CalibrationUse::OtherEngine);
+  CHECK(calibration_use(under_cuda, on_vulkan) == CalibrationUse::OtherEngine);
   CHECK(calibration_use(under_cuda, on_cuda) == CalibrationUse::Followed);
   const auto read = parse_calibration(format_calibration(fell_back));
   REQUIRE(read);

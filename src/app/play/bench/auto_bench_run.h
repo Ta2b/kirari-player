@@ -78,8 +78,8 @@ struct BenchPlan {
   // Matrix units on the card (gpu_facts.h: matrix_units): without them, the calibration upscales with ArtCNN
   // C4F16, like Auto (calibration_models).
   bool matrices = true;
-  // The engine the runs are asked to play, from settings.toml ("cuda", "vulkan": MachineCalibration::
-  // requested_engine); empty: unknown, the engine that played stands for it.
+  // The engine the runs open on ("cuda", "vulkan": MachineCalibration::requested_engine); empty: unknown, the
+  // engine that played stands for it.
   std::string requested_engine;
   // The engines the runs play, written as their settings.toml in place of the user's: the assistant's
   // choice before it is saved. Nothing: the user's settings.toml (data).

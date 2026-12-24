@@ -14,7 +14,6 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/player.h"
-#include "app/play/player/player_machine.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/sleep_watch.h"
 #include "app/play/screen/host_facts.h"
@@ -39,10 +38,12 @@ namespace kirari::app::play {
 BenchPlan calibration_plan(PlaceboScreen& screen, const PlayerPaths& paths,
                            const std::filesystem::path& data_dir, bool display_hdr,
                            const std::optional<core::Settings>& engines) {
-  std::optional<core::Settings> asked = engines;
-  if (!asked) {
-    if (auto stored = load_engine_settings(paths::engine_settings(data_dir))) asked = std::move(*stored);
+  std::optional<core::Settings> played = engines;
+  if (!played) {
+    if (auto stored = load_engine_settings(paths::engine_settings(data_dir))) played = std::move(*stored);
   }
+  const GpuFacts gpu = gpu_facts(screen);
+  const bool on_cuda = played && plays_on_cuda(gpu, engines_here(paths), *played);
   return BenchPlan{.executable = paths.executable,
                    .video = paths::bench_clip(paths),
                    .work_dir = calibration_work_dir(data_dir),
@@ -53,8 +54,8 @@ BenchPlan calibration_plan(PlaceboScreen& screen, const PlayerPaths& paths,
                    .display_hdr = display_hdr,
                    .display_peak = content_peak_nits(screen.window()).value_or(0.0),
                    .display_hz = display_refresh_hz(screen.window()),
-                   .matrices = matrix_units(gpu_facts(screen)),
-                   .requested_engine = asked && cuda_asked(*asked, paths) ? "cuda" : "vulkan",
+                   .matrices = matrix_units(gpu),
+                   .requested_engine = on_cuda ? "cuda" : "vulkan",
                    .engines = engines};
 }
 
