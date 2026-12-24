@@ -65,6 +65,7 @@ class PlaceboSourceGrader final : public SourceGrader {
                                               const GradedSource& /*source*/) override {
     const SourceGradeState state = share_->get();
     if (!state.params) {
+      fed_ = false;
       ++left_;
       left_why_ = state.off;
       return 0U;
@@ -75,13 +76,11 @@ class PlaceboSourceGrader final : public SourceGrader {
     if (auto ok = open(width, height); !ok) return std::unexpected(std::move(ok.error()));
     if (auto ok = follow(state); !ok) return std::unexpected(std::move(ok.error()));
 
-    // Input: the backend writes (waiting for its release, odd signal), libplacebo reads it then returns it.
-    const std::uint64_t in_ready = in_ready_ == 0 ? 1 : in_ready_ + 2;
-    if (auto ok = ops.write_ring(rgb, slots_[kIn], {.wait_value = in_ready - 1, .signal_value = in_ready});
-        !ok)
-      return std::unexpected(std::move(ok.error()));
-    in_ready_ = in_ready;
-    const RingFrame in{.slot = kIn, .generation = ring_generation_, .ready_value = in_ready};
+    if (!std::exchange(fed_, false)) {
+      const auto copy = [&](const gpu::RingTarget& to) { return ops.write_ring(rgb, *to.slot, to.sync); };
+      if (auto ok = write_input(copy); !ok) return std::unexpected(std::move(ok.error()));
+    }
+    const RingFrame in{.slot = kIn, .generation = ring_generation_, .ready_value = in_ready_};
     const RingFrame out{.slot = kOut, .generation = ring_generation_, .ready_value = out_free_};
     wait_input(in);
     auto in_tex = ring_.acquire(gpu_, in);
@@ -89,11 +88,13 @@ class PlaceboSourceGrader final : public SourceGrader {
     auto out_tex = ring_.acquire(gpu_, out);
     if (!out_tex) {
       ring_.retire(gpu_, in);
+      in_free_ = in_ready_ + 1;
       return std::unexpected(std::move(out_tex.error()));
     }
     const bool drawn = render(*in_tex, *out_tex, state, state.deband && !debanded);
     // Returned to the backend even after a failure: the semaphores' values stay increasing.
     const SlotFree in_back = ring_.retire(gpu_, in);
+    in_free_ = in_ready_ + 1;
     const SlotFree out_back = ring_.retire(gpu_, out);
     const std::uint64_t out_ready = out_free_ + 1;
     out_free_ = out_ready + 1;
@@ -111,9 +112,27 @@ class PlaceboSourceGrader final : public SourceGrader {
     return state.output;
   }
 
+  std::expected<bool, Refusal> feed(int width, int height, const Write& write) override {
+    if (!share_->get().params || !open(width, height)) return false;  // grade() says why
+    if (auto ok = write_input(write); !ok) return std::unexpected(std::move(ok.error()));
+    fed_ = true;
+    return true;
+  }
+
   std::uint64_t revision() const override { return share_->revision(); }
 
  private:
+  // The backend writes the input (odd signal) once its last use is over: libplacebo has read it, or, after a
+  // feed() whose frame was not graded, the backend itself has written it.
+  std::expected<void, Refusal> write_input(const Write& write) {
+    const std::uint64_t ready = in_free_ + 1 + in_free_ % 2;
+    const gpu::RingTarget input{.slot = &slots_[kIn],
+                                .sync = {.wait_value = in_free_, .signal_value = ready}};
+    if (auto ok = write(input); !ok) return ok;
+    in_ready_ = in_free_ = ready;
+    return {};
+  }
+
   // The input waited for on the host before submitting the grade. Submitted at once, it waited for CUDA
   // (TemporalFix then SPAN: 15.9 ms median) in libplacebo's only VkQueue, the screen's: each composition
   // submitted meanwhile stayed behind (15.1 ms median instead of 1.9 ms) and 163 of the 165 skipped frames of
@@ -154,6 +173,8 @@ class PlaceboSourceGrader final : public SourceGrader {
     }
     slots_ = std::move(*slots);
     in_ready_ = 0;
+    in_free_ = 0;
+    fed_ = false;
     out_free_ = 0;
     if (renderer_ == nullptr) renderer_ = pl_renderer_create(log_, gpu_);
     if (renderer_ == nullptr) return refuse(RefusalCode::VendorCallFailed, "pl_renderer_create");
@@ -217,6 +238,8 @@ class PlaceboSourceGrader final : public SourceGrader {
   std::uint32_t ring_generation_ = 0;
   std::vector<RingSlotDesc> slots_;
   std::uint64_t in_ready_ = 0;  // last ready value of the input (odd), 0 before the first
+  std::uint64_t in_free_ = 0;   // the value that its next writing waits for, 0 before the first
+  bool fed_ = false;            // it holds the frame of the next grade() (feed)
   std::uint64_t out_free_ = 0;  // value at which the output is free (even), 0 before the first render
   pl_renderer renderer_ = nullptr;
   std::optional<render::Grade> grade_;

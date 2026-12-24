@@ -11,6 +11,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <span>
 
 #include "chain/run/host_waits.h"
 #include "chain/run/rife_plan.h"
@@ -50,7 +51,7 @@ class SpanStage {
                                       const PairState& pair);
   bool reused() const { return reused_; }
   // In playback (UpscaleSetup::span_early), SPAN of the frame before its first use; b_written: an output of
-  // the pair needs it. The grade stays at that first use.
+  // the pair needs it. The grade stays at that first use, its input leaves with SPAN (feed).
   std::expected<void, Refusal> early(bool b_written);
   // The hold of Smooth stopped: b redoes its SPAN.
   void forget_ahead() { ahead_.reset(); }
@@ -99,8 +100,11 @@ class SpanStage {
 
  private:
   bool may_lead() const;
-  // Queues SPAN of the current frame; the grade stays at the source's first use.
-  std::expected<void, Refusal> body();
+  // Queues SPAN of the current frame; the grade stays at the source's first use. ahead: other work of the
+  // pair follows before that use.
+  std::expected<void, Refusal> body(bool ahead);
+  // SPAN of the current frame into the grade's input (SourceGrader::feed); false: not there.
+  std::expected<bool, Refusal> feed(std::span<const gpu::Tensor> inputs, std::span<gpu::Tensor> results);
   std::expected<bool, Refusal> reuses(const DecodedFrame& frame, const PairFacts& facts,
                                       const PairState& pair);
   // A working frame into the buf buffer, through SPAN, or copied without it.
@@ -146,6 +150,7 @@ class SpanStage {
   std::optional<SourceId> ahead_;  // SPAN of this frame already done (smooth_right), in ahead_buf_
   std::uint32_t ahead_buf_ = 0;
   bool body_queued_ = false;
+  bool fed_ = false;  // it only wrote the grade's input
   std::int64_t body_enqueued_us_ = 0;
   std::uint64_t bodies_ahead_ = 0;
   std::uint64_t bodies_seen_ = 0;

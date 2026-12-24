@@ -214,6 +214,21 @@ void drop_tiles(gpu::Engine& engine) {
   static_cast<void>(engine.next_span_tiles({}, 0, 0, nullptr));
 }
 
+// SPAN of a frame that nothing takes over later, into an image alone when the backend can leave the tensor
+// out; into both otherwise.
+std::expected<void, Refusal> into_image(gpu::Backend& backend, gpu::Engine& engine,
+                                        std::span<const gpu::Tensor> inputs, std::span<gpu::Tensor> outputs,
+                                        const gpu::RingTarget& target) {
+  if (engine.span_tile_grid().usable()) {
+    auto only = backend.enqueue_ring(engine, inputs, {}, target);
+    // Older modules reject the empty list with InputMismatch, before any queuing.
+    if (only || (only.error().code != RefusalCode::FormatUnsupported &&
+                 only.error().code != RefusalCode::InputMismatch))
+      return only;
+  }
+  return backend.enqueue_ring(engine, inputs, outputs, target);
+}
+
 }  // namespace
 
 // --- Reuse on a held drawing ---
@@ -346,6 +361,7 @@ std::expected<bool, Refusal> SpanStage::settle(const DecodedFrame& frame, const 
   done_ = false;
   source_written_ = false;
   body_queued_ = false;
+  fed_ = false;
   body_enqueued_us_ = 0;
   return reused_;
 }
@@ -366,7 +382,7 @@ std::expected<void, Refusal> SpanStage::early(bool b_written) {
   const std::int64_t started = host_now_us();
   const gpu::Lane back = lane_.now();
   lane_.use(gpu::Lane::Upscale);
-  auto ok = body();
+  auto ok = body(true);
   lane_.use(back);
   if (ok) {
     body_queued_ = true;
@@ -376,7 +392,17 @@ std::expected<void, Refusal> SpanStage::early(bool b_written) {
   return ok;
 }
 
-std::expected<void, Refusal> SpanStage::body() {
+std::expected<bool, Refusal> SpanStage::feed(std::span<const gpu::Tensor> inputs,
+                                             std::span<gpu::Tensor> results) {
+  if (!grader_ || setup_.yuv_slots || keeps_ungraded(setup_, reuse_)) return false;
+  const gpu::Shape& shape = results[0].shape;
+  const auto span = [&](const gpu::RingTarget& input) {
+    return blame_stage(into_image(*setup_.backend, *setup_.engine, inputs, results, input), kSpanRefusalKey);
+  };
+  return grader_->feed(static_cast<int>(shape.dims[3]), static_cast<int>(shape.dims[2]), span);
+}
+
+std::expected<void, Refusal> SpanStage::body(bool ahead) {
   const std::array inputs{frames_.now().rgb->tensor()};
   std::array results{spanned(frames_.current())};
   const std::uint32_t before = span_of_[frames_.current() ^ 1U];
@@ -386,7 +412,15 @@ std::expected<void, Refusal> SpanStage::body() {
       ungraded_previous(reuse_, spanned(frames_.current() ^ 1U), before, graded_[before] != 0);
   if (previous == nullptr) drop_plan(reuse_);
   const bool tiled = previous != nullptr && send_tiles(reuse_, *setup_.engine, previous);
-  auto ok = blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
+  // The grade is asked for behind the next frame's ingestion and the pair's motion: with its input written
+  // there, the card had nothing to compute while the host handed the grade over.
+  if (ahead && !tiled) {
+    auto fed = feed(inputs, results);
+    if (!fed) return std::unexpected(std::move(fed.error()));
+    fed_ = *fed;
+  }
+  auto ok = fed_ ? std::expected<void, Refusal>{}
+                 : blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
   if (!ok && tiled) drop_tiles(*setup_.engine);
   if (ok && tiled) ok = check_tiles(reuse_, *setup_.backend, *setup_.engine, inputs, results[0]);
   reuse_.spanned = ok ? std::optional(frames_.head.id) : std::nullopt;
@@ -420,8 +454,11 @@ std::expected<void, Refusal> SpanStage::current() {
   // SPAN on the upscale lane. Never on the measurement lane, which it would hold back. A single lane: the
   // same queue.
   if (body_queued_ && setup_.span_early && back == gpu::Lane::Interpolate) lane_.use(back);
-  auto ok = body_queued_ ? std::expected<void, Refusal>{} : body();
-  if (ok) ok = grade(span_of_[frames_.current()], frames_.head, frames_.head.debanded);
+  const std::uint32_t buf = span_of_[frames_.current()];
+  auto ok = body_queued_ ? std::expected<void, Refusal>{} : body(false);
+  if (ok) ok = grade(buf, frames_.head, frames_.head.debanded);
+  // The grade turned off since, or refused: the frame was only in its input.
+  if (ok && fed_ && graded_[buf] == 0) ok = upscale(frames_.now().rgb->tensor(), buf);
   lane_.use(back);
   return ok;
 }
@@ -557,14 +594,9 @@ std::expected<void, Refusal> SpanStage::finish(const gpu::Tensor& rgb, bool sour
   // keep a tensor cache to reuse.
   if (!writer_.yuv()) {
     const gpu::RingTarget target = writer_.target(slot, sync);
-    if (!source && writer_.ring_targets() && setup_.engine->span_tile_grid().usable()) {
-      auto only = setup_.backend->enqueue_ring(*setup_.engine, inputs, {}, target);
-      // Older modules reject the empty list with InputMismatch, before any queuing.
-      if (only || (only.error().code != RefusalCode::FormatUnsupported &&
-                   only.error().code != RefusalCode::InputMismatch))
-        return blame_stage(std::move(only), kSpanRefusalKey);
-    }
-    return blame_stage(setup_.backend->enqueue_ring(*setup_.engine, inputs, outputs, target),
+    return blame_stage(!source && writer_.ring_targets()
+                           ? into_image(*setup_.backend, *setup_.engine, inputs, outputs, target)
+                           : setup_.backend->enqueue_ring(*setup_.engine, inputs, outputs, target),
                        kSpanRefusalKey);
   }
   if (auto ok = setup_.backend->enqueue(*setup_.engine, inputs, outputs); !ok)

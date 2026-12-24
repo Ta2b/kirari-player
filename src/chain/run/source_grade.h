@@ -2,11 +2,11 @@
 // its copy at the working size, is graded once, in place, before RIFE's warp draws the intermediate frames
 // from it. With RIFE ×8, the grade runs once per source instead of eight times.
 //
-// The upscaling stage (upscale_stage.h) calls grade() right after SPAN, on its own thread: the tensor is
-// written into an image with the same protocol as the ring (core/ring.h), graded by libplacebo off-screen
-// with the parameters the display applies at that instant, then read back into the same tensor
-// (KernelOps::read_ring). The warp then blends graded frames, and the display shows them as they are
-// (RingFrame::graded).
+// The upscaling stage (upscale_stage.h) calls grade() at the first use of SPAN's output, on its own thread:
+// the frame is written into an image with the same protocol as the ring (core/ring.h), by SPAN itself when it
+// leaves ahead (feed), graded by libplacebo off-screen with the parameters the display applies at that
+// instant, then read back into the tensor (KernelOps::read_ring). The warp then blends graded frames, and the
+// display shows them as they are (RingFrame::graded).
 //
 // What changes in the image: the grade of an intermediate frame is the blend of the grades of its two sources
 // instead of the grade of their blend; a setting changed while paused only shows at the next source frame;
@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -112,6 +113,15 @@ class SourceGrader {
   // libplacebo does not deband it a second time. source: the epoch and pts of the frame.
   virtual std::expected<std::uint32_t, Refusal> grade(gpu::KernelOps& ops, const gpu::Tensor& rgb,
                                                       bool debanded, const GradedSource& source) = 0;
+  // The frame of the next grade(), given ahead: write queues it, on the backend's current lane, into the
+  // image that the grade reads. The host then waits for that writing alone, and what the backend queues
+  // behind it keeps the card at work meanwhile. grade() no longer reads rgb, which only receives the graded
+  // frame: a frame that it leaves ungraded, or refuses, is to be computed again. False: nothing to grade now,
+  // or no image; write was not called.
+  using Write = std::function<std::expected<void, Refusal>(const gpu::RingTarget&)>;
+  virtual std::expected<bool, Refusal> feed(int /*width*/, int /*height*/, const Write& /*write*/) {
+    return false;
+  }
   // The settings grade() would apply now: another number, and a frame graded before is not up to date.
   virtual std::uint64_t revision() const { return 0; }
 };
