@@ -87,6 +87,7 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
   static constexpr int kBeside = 8;  // planes further
 
   uint2 beside[kHeld ? S::kInner : 1][2];
+  uint4 ahead[2][2];  // the weights of the next two steps of the 1×1
 
   __device__ __forceinline__ Block(const Params& params, unsigned char* shared, int thread)
       : Base(params, shared, thread) {}
@@ -203,7 +204,7 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
             m + S::pixel(i, kPieces * (me.lane >> 4) + (u >> 1)) + static_cast<std::uint32_t>((u & 1) << 3),
             o[i]);
     if constexpr (!kHeld) {
-      __syncwarp();
+      // Into planes whose sums have been read.
       const int row = me.lane >> 3, piece = me.lane & 7, x = at.x + 4 * me.warp, y = at.y + row;
       const char* const from = p.skip + pixel_at(p.skip_ring, x, y) + 16 * piece;
       const bool written = y >= p.y0 && y < p.y1;
@@ -214,8 +215,24 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
                          from + k * S::kLine, written && x + k < p.fw);
       ptx::cp_async_commit();
     }
+    ask(0);
+    ask(1);
   }
-  __device__ __forceinline__ void close(std::uint32_t m, int2 at) const {
+  // The outputs of the 1×1 advance in two groups: the hyperbolic tangents of the first, as long as its
+  // products, are taken during those of the second. A step: sixteen inputs for a group.
+  static constexpr int kSteps = 2 * S::kInner, kFirst = S::kInner - 2;  // sixteens of outputs in the first
+  __device__ __forceinline__ static constexpr int width(int step) { return step < S::kInner ? kFirst : 2; }
+  __device__ __forceinline__ static constexpr int output(int step, int i) {
+    return step < S::kInner ? i : kFirst + i;
+  }
+  // The weights of a step, asked for two steps ahead, those of the first two while the 3×3 goes on.
+  __device__ __forceinline__ void ask(int step) {
+    const uint4* const own = p.w1 + self().lane;
+#pragma unroll
+    for (int i = 0; i < width(step); ++i)
+      ahead[step & 1][i] = __ldg(own + (step % S::kInner * S::kInner + output(step, i)) * 32);
+  }
+  __device__ __forceinline__ void close(std::uint32_t m, int2 at) {
     const Self me = self();
     const int lane = me.lane, g = lane >> 2, t = lane & 3;
     m += static_cast<std::uint32_t>(2 * me.warp * S::kLine);
@@ -224,20 +241,6 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
 #pragma unroll
     for (int k = 0; k < S::kInner; ++k)
       ldmatrix4(a[k], m + S::pixel(lane & 7, kPieces * (lane >> 3 & 1) + 2 * k + (lane >> 4)));
-    // The outputs advance in two groups: the hyperbolic tangents of the first, as long as its products, are
-    // taken during those of the second. The weights of a step are asked for two steps ahead.
-    constexpr int kSteps = 2 * S::kInner, kFirst = S::kInner - 2;  // sixteens of outputs in the first group
-    const auto width = [](int step) { return step < S::kInner ? kFirst : 2; };
-    const auto output = [](int step, int i) { return step < S::kInner ? i : kFirst + i; };
-    const uint4* const own = p.w1 + lane;
-    uint4 w[2][2];
-    const auto ask = [&](int step) {
-#pragma unroll
-      for (int i = 0; i < width(step); ++i)
-        w[step & 1][i] = __ldg(own + (step % S::kInner * S::kInner + output(step, i)) * 32);
-    };
-    ask(0);
-    ask(1);
     const int x = at.x + 4 * me.warp + (g & 1), y = at.y + (g >> 1);
     char* const to = p.out + pixel_at(p.out_ring, x, y) + 8 * t;
     const bool written = y >= p.y0 && y < p.y1;
@@ -272,8 +275,8 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
           d[np][0].r[0] = d[np][0].r[1] = b1.x;
           d[np][1].r[0] = d[np][1].r[1] = b1.y;
         }
-        d[np][0].mma(a[k], w[step & 1][i].x, w[step & 1][i].y);
-        d[np][1].mma(a[k], w[step & 1][i].z, w[step & 1][i].w);
+        d[np][0].mma(a[k], ahead[step & 1][i].x, ahead[step & 1][i].y);
+        d[np][1].mma(a[k], ahead[step & 1][i].z, ahead[step & 1][i].w);
       }
       if (step + 2 < kSteps) ask(step + 2);
       if (!kHeld && step == S::kInner - 2) {
@@ -299,7 +302,7 @@ __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
 }
 
 // The plans measured best on an AD104, among all of them.
-inline constexpr int kPlans[2][2][2]{{{1113, 3334}, {1113, 3334}}, {{1112, 2224}, {1112, 3334}}};
+inline constexpr int kPlans[2][2][2]{{{1113, 3334}, {1113, 3334}}, {{1112, 2224}, {1113, 3334}}};
 template <int C, bool Gate>
 inline constexpr Both<void(Params)> kConvolution{
     convolution<C, Gate, kPlans[Gate][C == 64][0], kPlans[Gate][C == 64][1], true>,
