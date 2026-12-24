@@ -1,7 +1,9 @@
 // The rule that keeps a SPAN kernel tried at load time against the current one (engine.cpp: the resident
-// Winograd, the vertical one), without CUDA: tests/unit/gpu/span_kernel_trial_test.cpp. Both are
-// timed at each load in three ABBA rounds on the trial image; a candidate whose sums differ is only worth its
-// different bits if the median of its rounds is at least 2 % faster, otherwise the direct path stays.
+// Winograd, its f16 sums around the blocks, the vertical one), without CUDA:
+// tests/unit/gpu/span_kernel_trial_test.cpp. Both are timed at each load in three ABBA rounds on the trial
+// image; a candidate whose sums differ is only worth its different bits if the median of its rounds is at
+// least 2 % faster, otherwise the current one stays. So the card itself tells whether it sums in f32 at half
+// the rate: no list of cards.
 #pragma once
 
 namespace kirari::gpu::cuda::span_trial {

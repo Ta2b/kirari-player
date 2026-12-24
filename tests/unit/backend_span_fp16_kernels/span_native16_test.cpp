@@ -262,10 +262,13 @@ TEST_CASE("Native FP16 SPAN: the resident Winograd follows the reference, and th
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const int channels = GENERATE(48, 64);
   if (!SpanFp8Net::resident_winograd(channels)) SKIP("no GPU that holds the resident Winograd");
+  const SpanWinograd form = GENERATE(SpanWinograd::Resident, SpanWinograd::ResidentRuns);
+  const bool runs = form == SpanWinograd::ResidentRuns;
+  if (runs && !SpanFp8Net::resident_runs()) SKIP("no f16 sums around the blocks on an RTX 20");
   const auto [height, width] = GENERATE(std::pair(96, 160), std::pair(202, 334), std::pair(6, 138),
                                         std::pair(134, 10), std::pair(2, 2));
   REQUIRE(span_fp8::size_refusal(height, width).empty());
-  INFO(channels << " channels, " << width << "x" << height);
+  INFO(channels << " channels, " << width << "x" << height << (runs ? ", f16 sums around the blocks" : ""));
   const std::size_t count =
       std::size_t{3} * static_cast<std::size_t>(height) * static_cast<std::size_t>(width);
   Random random;
@@ -291,7 +294,7 @@ TEST_CASE("Native FP16 SPAN: the resident Winograd follows the reference, and th
     const std::unique_ptr<SpanFp8Net> net = SpanFp8Net::create(weights, height, width, status, error);
     INFO(error);
     REQUIRE(net != nullptr);
-    if (winograd == SpanWinograd::Resident) CHECK(!net->tile_grid().usable());
+    if (winograd == form) CHECK(!net->tile_grid().usable());
     const auto bytes = static_cast<std::size_t>(net->workspace_bytes());
     DeviceBytes workspace(bytes);
     REQUIRE(cudaMemset(workspace.data, 0xff, bytes) == cudaSuccess);
@@ -305,13 +308,15 @@ TEST_CASE("Native FP16 SPAN: the resident Winograd follows the reference, and th
   REQUIRE(reference != nullptr);
   REQUIRE(reference->run(nullptr, in.data, out.data, error));
   REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
-  const std::vector<double> want = fetch(), whole = run(SpanWinograd::Resident, 0);
+  const std::vector<double> want = fetch(), whole = run(form, 0);
   const double direct = snr_db(want, run(SpanWinograd::Off, 0)), resident = snr_db(want, whole);
   INFO("SNR against the reference: " << resident << " dB, direct with f16 sums " << direct << " dB");
-  CHECK(resident > direct);
+  // A single cell answers close to zero, where the direct f16 sums round finer than those around the middle
+  // of the colours (nets/span/centred.h).
+  CHECK(resident > (runs && height == 2 ? 45.0 : direct));
   for (const int band : {1, 12, 20, 32, height / 2 - 1}) {
     INFO("waves of " << band << " rows");
-    CHECK(run(SpanWinograd::Resident, band) == whole);
+    CHECK(run(form, band) == whole);
   }
 }
 

@@ -129,6 +129,13 @@ void vary_pixel(span_fp8::Package& package) {
   for (float& bias : package.pixel.bias) bias = next() * 1.6F - 0.3F;
 }
 
+// Whether this device has that form of the network, with 64 channels.
+bool runs_here(SpanWinograd winograd) {
+  if (winograd == SpanWinograd::Off) return true;
+  return SpanFp8Net::resident_winograd(span_fp8::kChannels) &&
+         (winograd == SpanWinograd::Resident || SpanFp8Net::resident_runs());
+}
+
 }  // namespace
 
 TEST_CASE("Native FP16 SPAN: nothing is read or written beyond the work area and the output",
@@ -136,9 +143,9 @@ TEST_CASE("Native FP16 SPAN: nothing is read or written beyond the work area and
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const auto [height, width] =
       GENERATE(std::pair{540, 960}, std::pair{480, 854}, std::pair{900, 1600}, std::pair{1088, 1920});
-  const SpanWinograd winograd = GENERATE(SpanWinograd::Off, SpanWinograd::Resident);
-  if (winograd == SpanWinograd::Resident && !SpanFp8Net::resident_winograd(span_fp8::kChannels))
-    SKIP("no GPU that holds the resident Winograd");
+  const SpanWinograd winograd =
+      GENERATE(SpanWinograd::Off, SpanWinograd::Resident, SpanWinograd::ResidentRuns);
+  if (!runs_here(winograd)) SKIP("no GPU for this form of the resident Winograd");
   INFO(width << "x" << height << ", Winograd mode " << static_cast<int>(winograd));
   REQUIRE(span_fp8::size_refusal(height, width).empty());
   const span_fp8::Package package = span_fp8::testing::synthetic();
@@ -186,9 +193,9 @@ TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[
   const auto [height, width] = GENERATE(std::pair{540, 960}, std::pair{480, 854});
   // Whole surface, or smaller than the output (cropped slot: nothing beyond is written).
   const int trim = GENERATE(0, 6);
-  const SpanWinograd winograd = GENERATE(SpanWinograd::Off, SpanWinograd::Resident);
-  if (winograd == SpanWinograd::Resident && !SpanFp8Net::resident_winograd(span_fp8::kChannels))
-    SKIP("no GPU that holds the resident Winograd");
+  const SpanWinograd winograd =
+      GENERATE(SpanWinograd::Off, SpanWinograd::Resident, SpanWinograd::ResidentRuns);
+  if (!runs_here(winograd)) SKIP("no GPU for this form of the resident Winograd");
   INFO(width << "x" << height << ", trim " << trim << ", Winograd mode " << static_cast<int>(winograd)
              << ", packing " << static_cast<int>(packing) << ", dither " << dither);
   Random random;
@@ -408,8 +415,11 @@ TEST_CASE("Parity: the native FP16 SPAN's 1080p paths follow the FP16 reference"
   std::vector<Path> paths{{SpanWinograd::Off, SpanNativeSums::F16, "direct.f16"},
                           {SpanWinograd::Off, SpanNativeSums::F32, "direct.f32"},
                           {SpanWinograd::VerticalUnrolled, SpanNativeSums::F16, "vertical_unrolled"}};
-  if (SpanFp8Net::resident_winograd(real))
+  if (SpanFp8Net::resident_winograd(real)) {
     paths.push_back({SpanWinograd::Resident, SpanNativeSums::F16, "resident"});
+    if (SpanFp8Net::resident_runs())
+      paths.push_back({SpanWinograd::ResidentRuns, SpanNativeSums::F16, "resident_runs"});
+  }
   if (real == 48) {
     paths.push_back({SpanWinograd::VerticalSecondDirect, SpanNativeSums::F16, "vertical_second_direct"});
     paths.push_back({SpanWinograd::VerticalDirectRelu, SpanNativeSums::F16, "vertical_direct_relu"});
