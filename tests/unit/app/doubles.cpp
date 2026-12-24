@@ -80,7 +80,7 @@ std::expected<ScreenTiming, Refusal> FakeScreen::show(const ShowRequest& request
             .redraws = request.redraws_expected,
             .sample_aspect = request.sample_aspect});
   return ScreenTiming{.acquire_us = acquire_us,
-                      .render_us = 1000,
+                      .render_us = render_us,
                       .present_us = now_us,
                       .queue_wait_us = queue_wait_us,
                       .presented = !hidden};
