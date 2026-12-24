@@ -119,10 +119,10 @@ class Replay {
 };
 
 // What the passes of an SM cost, as fill counts them.
-double cost(const Launch& launch, const Block& b) {
+double cost(const Launch& launch, const Block& b, const Costs& of) {
   double all = 0.;
-  for (int i = b.first; i < b.last; ++i) all += launch.jobs[at(i)].steps + kPassCosts.finish;
-  return all - (b.gives != 0 ? kPassCosts.finish - kPassCosts.cut : 0.) + (b.takes > 0 ? kPassCosts.cut : 0.);
+  for (int i = b.first; i < b.last; ++i) all += launch.jobs[at(i)].steps + of.finish;
+  return all - (b.gives != 0 ? of.finish - of.cut : 0.) + (b.takes > 0 ? of.cut : 0.);
 }
 
 // What each tile of queries must meet.
@@ -222,17 +222,19 @@ TEST_CASE("GMFlow: every query meets the keys of its region once, on every card"
 
 TEST_CASE("GMFlow: the SMs of a card share a launch evenly", "[gpu][gmflow][native]") {
   for (const Layer& l : layers())
-    for (const int sms : {24, 36, 58, 60, 68, 128, 170}) {
-      const Cut c = cut(l.height, l.width, l.splits, false);
-      const Launch s = launch(c, {0, static_cast<int>(c.regions.size())}, l.images, false, sms);
-      double all = 0., longest = 0.;
-      for (const Block& block : s.blocks) {
-        all += cost(s, block);
-        longest = std::max(longest, cost(s, block));
+    for (const int sms : {24, 36, 58, 60, 68, 128, 170})
+      for (const bool cross : {false, true}) {
+        const Cut c = cut(l.height, l.width, l.splits, false);
+        const Launch s = launch(c, {0, static_cast<int>(c.regions.size())}, l.images, cross, sms);
+        const Costs of = pass_costs(cross);
+        double all = 0., longest = 0.;
+        for (const Block& block : s.blocks) {
+          all += cost(s, block, of);
+          longest = std::max(longest, cost(s, block, of));
+        }
+        INFO(l.name << ", " << sms << " SMs, cross " << cross << ": " << longest << " against " << all / sms);
+        CHECK(longest <= all / sms + of.finish + 2. * of.cut + 1.);
       }
-      INFO(l.name << ", " << sms << " SMs: " << longest << " against " << all / sms);
-      CHECK(longest <= all / sms + kPassCosts.finish + 2. * kPassCosts.cut + 1.);
-    }
 }
 
 TEST_CASE("GMFlow: the weights of the MLP come in the order of the products", "[gpu][gmflow][native]") {

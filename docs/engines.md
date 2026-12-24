@@ -450,8 +450,12 @@ of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
   and the values come through shared memory. It goes by turns (`attention_order.h`): the products by a tile of keys, then
   those by the values of the tile before, amid which the softmax is done, then the norm and the residual in the same
   kernel (`window_attention.cuh`). The queries and the keys are compared in 8 bits, each token with its own scale: twice
-  as many products at a time as in FP16. The merge, which follows a sum of values, is in the weights that make them.
-  q, k and v are computed for as many regions as the L2 holds, read, then replaced (`project.cuh`);
+  as many products at a time as in FP16. The merge, which follows a sum of values, is in the weights that make them;
+- q · Wk t is Wkᵀ q · t: the tokens themselves are the keys of both attentions, and the weights of the queries have Wkᵀ
+  in them. Fourteen channels, far from zero in every picture, first lose a constant (`gmflow_attention_native.cpp`),
+  which changes no softmax and leaves the 8 bits to the rest. The first attention of a block writes the queries of the
+  second in the place of its own. What the two read is computed for as many regions as the L2 holds, read, then
+  replaced (`project.cuh`);
 - the MLP keeps 128 tokens in shared memory, fewer in its last pass if the image does not fill it, and brings them the
   weights by stages of 8 KB, the GELU of a slice between the products of the next one (`dense.cuh`, `stages.h`);
 - the work of a launch is cut so that the SMs finish together (`shares.h`): a pass begun by one is finished by a later

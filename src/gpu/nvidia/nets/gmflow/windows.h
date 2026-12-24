@@ -155,8 +155,11 @@ inline std::vector<Pass> passes(const Cut& cut, Wave wave, int images, bool cros
   return out;
 }
 
-// The end of a pass (the merge, the norm) and its start, in tiles of keys: measured on an L4.
-inline constexpr Costs kPassCosts{.finish = 2.5, .cut = .5, .least = 1};
+// The end of a pass (the norm) and its start, in tiles of keys: measured on an L4. The self-attention ends
+// with the queries of the cross-attention.
+constexpr Costs pass_costs(bool cross) {
+  return {.finish = cross ? 1.5 : 4., .cut = .5, .least = 1};
+}
 
 // The steps [from, to) of a pass.
 inline Job job(const Pass& pass, int from, int to) {
@@ -174,7 +177,7 @@ inline Launch launch(const Cut& cut, Wave wave, int images, bool cross, int sms)
   const std::vector<Pass> all = passes(cut, wave, images, cross);
   std::vector<int> steps;
   for (const Pass& p : all) steps.push_back(p.steps());
-  Shares shares = share(steps, kPassCosts, sms);
+  Shares shares = share(steps, pass_costs(cross), sms);
   Launch out{.blocks = std::move(shares.blocks), .jobs = {}};
   for (const Part& part : shares.parts)
     out.jobs.push_back(job(all[static_cast<std::size_t>(part.pass)], part.from, part.to));

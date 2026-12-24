@@ -57,6 +57,7 @@ Network random_network(std::array<int, 2> splits) {
   a.epsilon = 1e-5F;
   a.splits = splits;
   a.tensors = 1 + 3 * onnx::kGmflowBlocks;
+  for (auto& block : a.centres) std::ranges::copy(draw.numbers(kModel, 1.F), block.begin());
   net.mlp.hidden = kHidden;
   const auto norm = [&](std::vector<float>& gamma, std::vector<float>& beta) {
     gamma = draw.numbers(kModel, .5F);
