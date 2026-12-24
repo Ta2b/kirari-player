@@ -30,8 +30,8 @@ is loaded: a card that refuses one of its kernels says so there. A model without
   an RTX 4070 Ti before the resident Winograd, not measured on it yet. Turing through `mma` m16n8k8 without
   `cp.async` (correctness checked, speed not measured on an RTX 20); Ampere and Blackwell are deduced, not measured
   (`nvidia_generations.cpp`).
-- **ArtCNN** (`nets/artcnn`): the seven convolutions through `conv_native`, then one kernel for the end of the
-  RGB envelope; the player passes an ".artcnn" copy of the ONNX. Its speed is still to be measured under nsys.
+- **ArtCNN** (`nets/artcnn`): the whole network in one launch, in f16 (below); the player passes an ".artcnn" copy of
+  the ONNX.
 - **RIFE, DistilDRBA, GMFSS, TemporalFix**: native only, with glue and tails fused into the convolutions, and
   CUDA graphs.
 
@@ -81,6 +81,50 @@ Compute Sanitizer finds no error in it (L4: memcheck, synccheck, racecheck). rac
 warp that write over what they have just read, the transform of the inputs and the products: each store depends on
 every read of the warp, so the lanes need no `__syncwarp()` between them.
 
+### ArtCNN in one launch
+
+`nets/artcnn/stream.cuh`, for the networks of 16 and 32 channels at every size, on every card. The whole network, from
+the image in RGB to the image twice as large, is one launch of one block per SM: nothing between its two ends goes
+through the memory of the card, where a layer of 32 channels wrote 133 MB at 1080p for the next one to read.
+
+- The image is cut into strips of 64 columns, 54 of which are kept (128 and 118 with 16 channels), that a block goes
+  down two rows at a time. The blocks share the stages of all the strips by what they cost: those of the sides of the
+  image cost more.
+- The twelve warps of a block are the layers, two for each, all at work together: a layer gives its rows to the next one
+  through shared memory, and the warps wait for each other through counts, without a barrier. The two warps of the image
+  read the rows to come while they write those that are done.
+- Two linear layers in a row are folded into one: the luma and the first two convolutions into a 5 × 5 from one channel;
+  the last two into a 5 × 5 towards the four phases, with the path of the luma around the wide layers. A fold goes
+  through pixels of its middle tensor that are outside the image, where the network has zeros: what it has too much
+  depends on the pixels of the border only, and is taken away there.
+- The three 3 × 3 of 16 or 32 channels by F(2, 3) on the rows and on the columns, 16 products for four pixels against
+  36. Half of the additions of the way back are left to the products, a sum of products going on from what the additions
+  before it gave: on an RTX 20, halves are added in the pipe of the tensor cores (measured on a T4; not on an L4).
+- The last 5 × 5 as a product of polynomials down the rows: 6 products for the 10 of two rows.
+- The transformed weights stay in registers, and nothing is spilled. With 32 channels a quarter of them has no room
+  there: it is made again from the three others at each use, or read again from the first cache on an RTX 20, where
+  these additions would hold the tensor cores.
+- An RTX 20 gives 64 KB of shared memory to a block instead of 99: there, the activations between the wide layers have
+  one buffer each instead of two.
+
+Five ABBA rounds on an L4 (58 SMs, driver 580.82.07), the layers one by one → one launch, 95 % interval of 0.4 points at
+most:
+
+| Image, clock | 32 channels | 16 channels |
+|---|---|---|
+| 1280 × 720, 900 MHz | 3.50 → 1.34 ms (−62 %) | 1.65 → 0.55 ms (−67 %) |
+| 1920 × 1080, 900 MHz | 7.84 → 2.80 ms (−64 %) | 4.32 → 1.09 ms (−75 %) |
+| 2560 × 1440, 900 MHz | 13.83 → 4.82 ms (−65 %) | 7.61 → 1.79 ms (−76 %) |
+| 1920 × 1080, 1,620 MHz | 7.92 → 1.60 ms (−80 %) | 4.28 → 0.65 ms (−85 %) |
+
+The layers one by one waited for the card's memory, and gained nothing from the clock. The products alone would take 1.64
+and 0.54 ms at 1080p and 900 MHz (deduced from their number): the rest is what the warps wait for each other and for
+shared memory. On a T4 (40 SMs, 900 MHz, 1080p, one ABBA round), a version before this one: 15.50 → 7.04 ms and
+6.30 → 3.29 ms; this one is not timed there yet, nor on a GeForce.
+
+Compute Sanitizer finds no error in it (L4: memcheck, synccheck, racecheck). racecheck does not follow an order made by
+atomics: it judges the kernel with a barrier in the waits of its counts.
+
 ### What the L2 keeps
 
 A result written in the L2 goes to the memory sooner or later, even if nobody reads it again. An L4 (48 MB,
@@ -94,6 +138,10 @@ each launch first throws away what the one before has finished with (`kernels/di
 throws away the lines that it has just read. It costs about 0.4 µs per MB at 900 MHz. Never thrown away: a line that
 another launch still reads, or another tile of the same launch.
 
+SPAN's waves and TemporalFix's windows are cut after this rule (`nets/tfix/bands.h`): the launch that follows throws away
+what nobody reads any more, since a launch of its own for that costs 8 µs. A full-size window at 1080p on an L4 took 314
+MB from the memory and sent 286 back; it now takes 251 and sends 82.
+
 ### Kernel verdict
 
 When a video opens, every network loaded under CUDA (SPAN, TemporalFix, RIFE, DistilDRBA, GMFSS) and the
@@ -103,7 +151,7 @@ working size (flat areas, thin lines, gradient, grain, saturated flats, a moving
 the playback paths: the ingestion of NV12 and P010 host frames (and of planar ones when NVDEC does not take the
 source: 10-bit H.264, 4:4:4) in the source's colour, with the downscale filter and the debanding; for SPAN the ring
 epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
-for interpolation two instants and two consecutive pairs (`rife_time`, `rife_pair`), the warp as played (filter,
+for interpolation two instants and two consecutive pairs (`rife_time`, `rife_frames`), the warp as played (filter,
 global motion, the law from the middle, the poses, frames at twice the flow's size when SPAN plays, the ring write),
 DistilDRBA's call that only changes the instant and GMFSS's second pair. Not judged: the other formats a CPU decoder
 hands over (8-bit planar 4:2:0, 4:2:2, 12-bit 4:2:0), among them an AV1 source on a card whose NVDEC does not take it;
@@ -182,14 +230,20 @@ and their mean by fours, do not leave room for the weights of its last layer in 
 memory. TemporalFix needs the reduced sizes of the image and of its encoding: a second launch makes the three
 (`nets/tfix/frame.cu`), as six rows of pixels more do not fit in the first.
 
+For a motion, this launch is all that reads the frames, and it takes them where the chain has them
+(`KernelOps::rife_frames`), with zeros around: of the network's input, only the instant is written. The frames were
+copied there first, two per pair for RIFE and four per image for DistilDRBA: with one image created in each pair, 7 % of
+RIFE (4.25: 3.28 → 3.04 ms) and 26 % of DistilDRBA (1.65 → 1.22 ms) on the L4 at 900 MHz, 1080p. A network that gives an
+image still warps the copies.
+
 Common engine → this kernel, in ms: 900 MHz, driver 580.82.07, ABBA rounds, 95 % interval of 0.3 points at most on the
 L4 at 1080p, of 2 elsewhere (3.3 for the smallest figure of the T4):
 
 | Card, size | RIFE 4.25, pair | RIFE 4.22 lite, pair | DistilDRBA, trio | TemporalFix, a frame at full size | at half size |
 |---|---|---|---|---|---|
-| L4, 1280 × 720 | 1.92 → 1.73 | 1.86 → 1.67 | 0.87 → 0.89 | | |
+| L4, 1280 × 720 | 1.92 → 1.73 | 1.86 → 1.67 | 0.87 → 0.89 | 0.32 → 0.17 | 0.12 → 0.08 |
 | L4, 1920 × 1080 | 3.69 → 3.23 | 3.82 → 3.34 | 1.46 → 1.43 | 0.69 → 0.30 | 0.21 → 0.11 |
-| L4, 2560 × 1440 | 7.24 → 5.90 | 7.39 → 6.09 | 2.26 → 2.24 | | |
+| L4, 2560 × 1440 | 7.24 → 5.90 | 7.39 → 6.09 | 2.26 → 2.24 | 1.31 → 0.51 | 0.35 → 0.17 |
 | T4, 1920 × 1080 | 8.00 → 6.71 | 8.70 → 7.47 | 2.53 → 2.49 | 1.55 → 0.65 | 0.47 → 0.19 |
 
 DistilDRBA works on an image reduced by four or by eight: half of what its encoder takes is the reading of the full one,
@@ -457,6 +511,7 @@ f16 elsewhere.
 |---|---|---|---|---|
 | SPAN, resident Winograd, Balance notch, from the RTX 30 on (`nets/span/resident.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on three real 1080p pictures (L4), against ONNX Runtime in FP32: b8f64 75.2, 76.2 and 77.3 dB, b5f48 75.9, 77.3 and 78.1; direct f32 sums 78.2, 81.3 and 78.7, then 78.6, 81.7 and 79.3; direct f16 sums 66.0, 67.4 and 65.9, then 67.3, 69.1 and 67.3 | above | the Quality notch: direct kernels, f32 |
 | SPAN, direct kernels, Balance notch (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
+| ArtCNN (`nets/artcnn/stream.cuh`) | f16, transformed weights in f16 | on three real 1080p pictures (L4), against ONNX Runtime in FP32: 32 channels 75.2, 75.4 and 74.4 dB, 16 channels 75.3, 76.2 and 74.3; its layers one by one, before, 78.4, 81.7 and 78.4, then 75.5, 79.3 and 77.1. The worst square of 64 pixels: 68.6 dB, against 67.2. No pixel is further than 0.7 of a level of 255 | above | the same |
 | SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the Quality notch: direct kernel, f32 |
 | TemporalFix (`nets/tfix`) | f16 | against the Vulkan reference, 1080p (L4): 53.6 to 58.2 dB at full size, 66.0 to 70.5 at half size | with dense layers in the place of the separable ones, f32 sums gave up to 8 dB more, for +17 % on the window at the rate of a GeForce (L4, docs/temporalfix.md) | the same |
 | GMFSS, FeatureNet, MetricNet and GridNet from the RTX 30 on (`nets/gmfss/resident.cu`) | f16, input transform and transformed weights in f16; f32 in GridNet's end | against ONNX Runtime in FP32, six pairs of real 720p pictures, four of which move (L4): created frame 73.0 to 76.7 dB, against 76.5 to 80.2 with f32 sums; at most half a level of 255 between the two | above | the same |

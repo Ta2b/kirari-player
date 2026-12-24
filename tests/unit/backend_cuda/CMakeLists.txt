@@ -8,7 +8,7 @@ set(KIRARI_SPAN_MODEL "${KIRARI_ANIMEJANAI_ONNX_DIR}/2x_AnimeJaNai_HD_V3.1Sharp1
 set(KIRARI_RIFE_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Folder of the player's RIFE ONNX (hidden test [.rife_fused])")
 # The module's pieces tested alone (backend_parts_test.cpp): compiled here, since the module is not linked.
 set(kirari_cuda_src "${PROJECT_SOURCE_DIR}/src/gpu/nvidia")
-add_executable(kirari_backend_cuda_tests artcnn_native_test.cpp backend_fixture.cpp backend_motion_test.cpp conv_reference.cpp
+add_executable(kirari_backend_cuda_tests artcnn_native_test.cpp artcnn_stream_test.cpp backend_fixture.cpp backend_motion_test.cpp conv_reference.cpp
   cross_bench_test.cpp cross_parity.cpp cross_parity_gmfss_test.cpp cross_parity_rife_test.cpp cross_parity_temporal_test.cpp backend_pan_test.cpp backend_parts_test.cpp backend_test.cpp card_images.cpp cuda_status_test.cpp down_conv_test.cpp drba_fused_test.cpp encoder_test.cpp export_test.cpp frame_stats_test.cpp gmflow_backbone_test.cpp gmflow_matching_test.cpp gmflow_native_test.cpp gmfss_native_test.cpp gmfss_test.cpp
   ingest_chroma_test.cpp interpolation_rig.cpp ordered_reductions_test.cpp plain_conv_test.cpp residual_chain_test.cpp resident_conv_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp separable_conv_test.cpp span_native_test.cpp tfix_fused_test.cpp tfix_kernels_test.cpp
   ${kirari_cuda_src}/sched/gpu_timing.cpp ${kirari_cuda_src}/io/host_upload.cpp ${kirari_cuda_src}/sched/activations.cpp ${kirari_cuda_src}/nets/image_key.cpp

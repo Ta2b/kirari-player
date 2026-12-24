@@ -9,7 +9,8 @@
 // moving tiles (next_span_tiles) on a frame changed in its middle. The ingestion of a decoded frame, which
 // every frame of playback goes through before the networks, has its own pass. RIFE runs two instants of a
 // pair, the second with only its time changed (rife_time, next_times_only), then the next pair taken over
-// (next_pair_follows, rife_pair). DistilDRBA, TemporalFix and GMFSS run as their stage queues them.
+// (next_pair_follows, rife_frames for a motion, rife_pair for an image). DistilDRBA, TemporalFix and GMFSS
+// run as their stage queues them.
 #pragma once
 
 #include <cstdint>

@@ -1,6 +1,7 @@
 // RIFE's passes in the gpu stage (upscale_stage.h), image or motion variant: the input, whose frames are
-// written once per pair, on the measurement lane and in the other of the two inputs, then the instant alone;
-// and what the fused RIFE has already encoded.
+// given once per pair, on the measurement lane and in the other of the two inputs, then the instant alone;
+// and what the fused RIFE has already encoded. The motion variant reads the frames where they are if the
+// backend can (KernelOps::rife_frames): they are not rewritten before the next pair.
 #pragma once
 
 #include <array>
@@ -40,7 +41,8 @@ class RifePasses {
  private:
   using Encoded = KeptEncodings<2>;  // A then B; no number for a smoothed B
   const gpu::Tensor& input() const { return inputs_[pair_]->tensor(); }
-  // Without rewriting the grid if it is already there (rife_pair), otherwise everything (rife_input).
+  // The instant alone if the engine reads the frames where they are (rife_frames); otherwise the frames too,
+  // without rewriting the grid if it is already there (rife_pair), or everything (rife_input).
   std::expected<void, Refusal> write_pair(float t);
   // Instant t alone (rife_time) when the pair's frames are there and the backend can; nothing if it is too.
   std::expected<void, Refusal> write_instant(float t);
@@ -59,6 +61,7 @@ class RifePasses {
   float in_t_ = 0.0F;           // and this instant
   bool time_op_ = true;         // false if the backend has no rife_time
   bool pair_op_ = true;         // false if the backend has no rife_pair
+  bool frames_op_ = true;       // false if it has no rife_frames, or not for these frames
   Encoded encoded_;             // by the last pass carried through
   std::uint64_t runs_ = 0;
 };

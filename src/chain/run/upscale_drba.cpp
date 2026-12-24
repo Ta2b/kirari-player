@@ -190,7 +190,15 @@ std::expected<void, Refusal> DrbaStage::fill(Input& input, const WorkFrame& firs
     time_op_ = false;
   }
   input.images = {};
-  auto ok = ops.rife_input(first.rgb->tensor(), second.rgb->tensor(), u, input.planes->tensor());
+  const gpu::Tensor &a = first.rgb->tensor(), &b = second.rgb->tensor(), &planes = input.planes->tensor();
+  std::expected<void, Refusal> ok;
+  // The variant that gives an image warps the frames from its input.
+  bool placed = frames_op_ && setup_.drba_motion;
+  if (placed) {
+    ok = ops.rife_frames(a, b, u, planes);
+    placed = frames_op_ = ok || ok.error().code != RefusalCode::FormatUnsupported;
+  }
+  if (!placed) ok = ops.rife_input(a, b, u, planes);
   if (ok) input.images = wanted;
   return ok;
 }

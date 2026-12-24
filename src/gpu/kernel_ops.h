@@ -185,6 +185,13 @@ class KernelOps {
                                                  const Tensor& /*input*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_pair: missing from this backend"});
   }
+  // rife_input for the engines that give a motion and read the frames where they are: of the input, only the
+  // instant is written, for a first pair as for the others. a and b keep their pixels until the last enqueue
+  // that takes this input for them. Another engine refuses such an input.
+  virtual std::expected<void, Refusal> rife_frames(const Tensor& /*a*/, const Tensor& /*b*/, float /*t*/,
+                                                   const Tensor& /*input*/) {
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_frames: missing from this backend"});
+  }
   // Measurements of the pair a, b (RGB of the same size, BT.709 luma taken from the RGB), returned at once at
   // the cost of a host wait, to decide on RIFE before launching it. left and right are zero. Outside the
   // tickets of scores_start: it makes none of them stale.

@@ -7,6 +7,7 @@
 #include <span>
 
 #include "gpu/nvidia/kernels/conv/layer.h"
+#include "gpu/nvidia/kernels/discard.h"
 
 namespace kirari::gpu::cuda {
 
@@ -20,7 +21,9 @@ class Plain {
   static std::unique_ptr<Plain> create(const RifeNativeConv& layer, std::span<const int> order, int height,
                                        int width, int images, cudaStream_t stream, cudaError_t& error);
   // in: halves by pixel, all the channels; gaps: of in, which is read as far as kReadAround bytes around.
-  virtual cudaError_t run(cudaStream_t stream, const void* in, const Gaps& gaps, void* out) const = 0;
+  // dead: what the launches before have finished with, and this one does not touch.
+  virtual cudaError_t run(cudaStream_t stream, const void* in, const Gaps& gaps, void* out,
+                          const Dead& dead) const = 0;
 };
 
 }  // namespace kirari::gpu::cuda

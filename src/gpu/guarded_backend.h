@@ -119,6 +119,10 @@ class GuardedKernelOps final : public KernelOps {
                                          const Tensor& input) override {
     return guarded_detail::call("rife_pair", [&] { return in_->rife_pair(a, b, t, input); });
   }
+  std::expected<void, Refusal> rife_frames(const Tensor& a, const Tensor& b, float t,
+                                           const Tensor& input) override {
+    return guarded_detail::call("rife_frames", [&] { return in_->rife_frames(a, b, t, input); });
+  }
   std::expected<PairScores, Refusal> scores_now(const Tensor& a, const Tensor& b) override {
     return guarded_detail::call("scores_now", [&] { return in_->scores_now(a, b); });
   }

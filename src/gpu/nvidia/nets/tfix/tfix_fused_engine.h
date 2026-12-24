@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "gpu/backend.h"
+#include "gpu/nvidia/nets/tfix/bands.h"
 #include "gpu/nvidia/nets/tfix/blocks.h"
 #include "gpu/nvidia/nets/tfix/confidence.h"
 #include "gpu/nvidia/nets/tfix/encoder.h"
@@ -89,6 +90,7 @@ class TfixWindowEngine final : public Engine {
   tfix::Blocks blocks_;
   std::unique_ptr<tfix::Confidence> confidence_;
   tfix::Frames frames_;
+  std::vector<tfix::Band> bands_;  // of the confidence and of the blend
   int sms_ = 1;
   // The workspace that the blocks and the confidence share, then the places of a window.
   std::int64_t work_bytes_ = 0, places_bytes_ = 0;

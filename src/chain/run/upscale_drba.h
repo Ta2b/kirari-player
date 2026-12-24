@@ -127,6 +127,7 @@ class DrbaStage {
   Input pair01_;
   Input pair12_;
   bool time_op_ = true;                      // false if the backend refuses rife_time
+  bool frames_op_ = true;                    // the same for rife_frames
   KeptEncodings<3> encoded_;                 // by the last pass carried through
   std::unique_ptr<gpu::TensorBuffer> out_;   // image variant: 1 × 3 × ph × pw
   std::unique_ptr<gpu::TensorBuffer> flow_;  // motion variant: 1 × 4 × ph × pw

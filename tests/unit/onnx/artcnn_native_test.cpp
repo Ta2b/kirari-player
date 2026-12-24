@@ -79,7 +79,7 @@ TEST_CASE("native ArtCNN: another graph or damaged bytes are refused", "[onnx][a
 }
 
 TEST_CASE("native ArtCNN: the CPU computation renders what the interpreter renders from the shipped graph",
-          "[onnx][artcnn]") {
+          "[onnx][artcnn][parity]") {
   // Neither the height nor the width is a multiple of 8: the edges count.
   constexpr int kH = 18, kW = 26;
   for (const char* file : {"2x_ArtCNN_C4F32_rgb_fp16.onnx", "2x_ArtCNN_C4F16_rgb_fp16.onnx"}) {

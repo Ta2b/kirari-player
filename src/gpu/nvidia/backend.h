@@ -31,6 +31,7 @@
 #include "gpu/lanes.h"
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/io/ring_slot.h"
+#include "gpu/nvidia/nets/rife/filled.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
 
 namespace kirari::gpu::cuda {
@@ -41,8 +42,7 @@ class SharedActivations;
 std::string shape_text(const ShapeSet& shapes);
 class SpanFp8Engine;
 class ArtcnnEngine;
-class RifeFusedEngine;
-class DrbaFusedEngine;
+class InterpolationEngine;
 class GmfssFusedEngine;
 class GmfssPairEngine;
 struct IngestParams;
@@ -95,6 +95,8 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> rife_time(const Tensor& input, float t) override;
   std::expected<void, Refusal> rife_pair(const Tensor& a, const Tensor& b, float t,
                                          const Tensor& input) override;
+  std::expected<void, Refusal> rife_frames(const Tensor& a, const Tensor& b, float t,
+                                           const Tensor& input) override;
   std::expected<PairScores, Refusal> scores_now(const Tensor& a, const Tensor& b) override;
   std::expected<std::uint64_t, Refusal> scores_start(const Tensor& a, const Tensor& b) override;
   std::expected<PairScores, Refusal> scores_take(std::uint64_t ticket) override;
@@ -214,15 +216,15 @@ class CudaBackend final : public Backend, public KernelOps {
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_rife_cuda(const Artifact& artifact);
   static constexpr std::string_view kRifeCudaArtifact = "rife-cuda:";
-  std::expected<void, Refusal> enqueue_rife_fused(RifeFusedEngine& engine, std::span<const Tensor> inputs,
-                                                  std::span<Tensor> outputs);
+  // RIFE or DistilDRBA.
+  std::expected<void, Refusal> enqueue_interpolation(InterpolationEngine& engine,
+                                                     std::span<const Tensor> inputs,
+                                                     std::span<Tensor> outputs);
   // Fused DistilDRBA (nets/drba/backend.cpp): a ".drbafused" manifest instead of the ONNX, through the native
   // kernels.
   std::expected<Artifact, Refusal> build_drba_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress) const;
   std::expected<std::unique_ptr<Engine>, Refusal> load_drba_fused(const Artifact& artifact);
-  std::expected<void, Refusal> enqueue_drba_fused(DrbaFusedEngine& engine, std::span<const Tensor> inputs,
-                                                  std::span<Tensor> outputs);
   // TemporalFix cut into pieces (nets/tfix/backend.cpp): the encoder or the window, depending on the
   // manifest.
   std::expected<Artifact, Refusal> build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
@@ -379,16 +381,18 @@ class CudaBackend final : public Backend, public KernelOps {
   // GPU profile per stage (ingestion, measurements, RIFE, each engine, write), summed up in the log when the
   // backend is destroyed.
   std::map<std::string, std::unique_ptr<GpuTiming>, std::less<>> stages_;
-  // The frame's window in each RIFE input filled by rife_input or rife_pair: the inputs alive together (the
-  // pair, its half size, the verdict's probes) stay well under this count; an evicted one falls back to the
-  // whole tensor.
-  static constexpr std::size_t kRifeWindows = 16;
-  struct RifeWindow {
+  // How each RIFE input was filled, by its address: the inputs alive together (the pair, its half size, the
+  // verdict's probes) stay well under this count. Of a forgotten one, the engines take the whole planes: only
+  // an input that has its frames in them is, until its memory is freed.
+  static constexpr std::size_t kRifeInputs = 16;
+  struct RifeInput {
     std::uintptr_t key = 0;
-    kernels::Window window;
+    rife::Filled filled;
   };
-  std::vector<RifeWindow> rife_windows_;
-  void forget_rife_input(std::uintptr_t key);
+  std::vector<RifeInput> rife_inputs_;
+  // False: no place for an input that has its frames elsewhere.
+  bool keep_rife_input(const Tensor& input, const rife::Filled& filled);
+  void forget_rife_input(std::uintptr_t memory);
   GpuTiming& stage(std::string_view name);
   // The stage of a name formatted on the stack ("engine 3×1088×1920"): nothing allocated once the stage is
   // created.

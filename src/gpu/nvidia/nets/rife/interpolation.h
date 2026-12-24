@@ -1,7 +1,8 @@
 // What the engines that create an image between others have in common, RIFE (nets/rife/engine.h) and
 // DistilDRBA (nets/drba/engine.h), seen as gpu::Engine: a chain of CUDA kernels queued on the backend's
 // stream and captured in a single CUDA graph, one or two inputs, and an output, the image 1 × 3 × H × W, or
-// two, its motion: the flow 1 × 4 × H × W and the mask 1 × 1 × H × W of the final warp. What a call computes
+// two, its motion: the flow 1 × 4 × H × W and the mask 1 × 1 × H × W of the final warp. The images of an
+// input are in its planes, or left where the chain has them (nets/rife/filled.h). What a call computes
 // on its way lives in the lane's shared area (SharedActivations), or where its motion goes. Not the images
 // and their encodings, which the engine keeps from one call to the next (nets/rife/ring.h). The backend
 // orders the lanes on the engine: they never run it at the same time.
@@ -19,11 +20,14 @@
 #include <vector>
 
 #include "gpu/backend.h"
+#include "gpu/nvidia/nets/rife/encoder.h"
+#include "gpu/nvidia/nets/rife/filled.h"
 #include "gpu/nvidia/nets/rife/head.h"
 #include "gpu/nvidia/nets/rife/ring.h"
 #include "gpu/nvidia/nets/rife/tables.h"
 #include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/sched/graphs.h"
+#include "gpu/nvidia/tensor_access.h"
 
 namespace kirari::gpu::cuda {
 
@@ -31,12 +35,19 @@ class InterpolationEngine : public Engine {
  public:
   std::span<const std::string> input_names() const final { return is_.inputs; }
   std::span<const std::string> output_names() const final { return is_.outputs; }
+  const std::string& name() const { return is_.name; }
   Shape input_shape() const { return {.dims = {1, is_.planes, is_.height, is_.width}}; }
 
   // Queues the chain on stream (arena: the area of stream's lane). The same addresses a third time: the
-  // launch goes through a CUDA graph captured at the second.
+  // launch goes through a CUDA graph captured at the second. filled: how each input was; without it, whole
+  // images in the planes.
   std::expected<void, Refusal> enqueue(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
-                                       std::span<const Tensor> inputs, std::span<const Tensor> outputs);
+                                       std::span<const Tensor> inputs, std::span<const Tensor> outputs,
+                                       std::span<const rife::Filled> filled = {});
+  // Of the images left where they are, those that the next enqueue reads, as announced: a null handle for
+  // the others.
+  using Frames = std::array<Tensor, 3>;
+  Frames frames_read(std::span<const Tensor> inputs, std::span<const rife::Filled> filled) const;
 
   // The next enqueue takes the same inputs, only the instant has changed: nothing to encode.
   void next_times_only() final { ring_.announce_same(); }
@@ -82,22 +93,30 @@ class InterpolationEngine : public Engine {
 
   struct Call {
     std::span<const Tensor> inputs;
+    std::array<rife::Source, 3> images;  // in the order of time
+    kernels::Window window;              // of the images, in the planes of the input
     std::byte* area = nullptr;
     rife::Motion motion;
     void* image = nullptr;  // null: the motion is what the call gives
     rife::Ring::Pass pass;
   };
+  // The instant of a call, on the card: after the two images of the first input.
+  const void* time(const Call& call) const {
+    return static_cast<const std::byte*>(tensor_address(call.inputs[0])) + 6 * plane();
+  }
   // The chain, launched or captured depending on the caller.
   virtual std::expected<void, Refusal> chain(cudaStream_t stream, const Call& call) const = 0;
-  // What the chain depends on besides the addresses, for its graph.
-  virtual std::uintptr_t variant() const { return 0; }
 
  private:
   // Whether the outputs of a call are those of a motion; a refusal if its tensors are not the engine's.
   std::expected<bool, Refusal> gives_motion(std::span<const Tensor> inputs,
                                             std::span<const Tensor> outputs) const;
   std::expected<void, Refusal> queue(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
-                                     std::span<const Tensor> inputs, std::span<const Tensor> outputs);
+                                     std::span<const Tensor> inputs, std::span<const Tensor> outputs,
+                                     std::span<const rife::Filled> filled);
+  // The image of a call in the order of time: the first one of the first input, then the second of each.
+  rife::Source source(std::span<const Tensor> inputs, std::span<const rife::Filled> filled,
+                      unsigned image) const;
 
   Identity is_;
   // Where each table starts in the area, in bytes.
@@ -112,8 +131,8 @@ class InterpolationEngine : public Engine {
   rife::Ring ring_;
   std::shared_ptr<SharedActivations> zone_;
   std::uint64_t zone_generation_ = 0;
-  // Per address set (inputs, outputs), area, variant and pass: at most two passes per slot once warm, and the
-  // first one.
+  // Per address set (inputs, outputs, images left where they are), area, windows and pass: at most two passes
+  // per slot once warm, and the first one.
   static constexpr std::size_t kMaxGraphs = 64;
   FusedGraphs graphs_;
 };

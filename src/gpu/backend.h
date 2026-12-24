@@ -38,7 +38,7 @@ namespace kirari::gpu {
 // moved in KernelOps or Backend, any field added to or removed from a type that crosses the boundary, and any
 // change to the RefusalCode numbers needs a new version: an older module would call the wrong entry or read
 // another layout. The kBackendLayout fingerprint catches what a forgotten version lets through.
-inline constexpr int kBackendAbi = 84;
+inline constexpr int kBackendAbi = 85;
 
 using DeviceUuid = kirari::DeviceUuid;
 

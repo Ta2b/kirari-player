@@ -7,7 +7,6 @@
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/card.h"
-#include "gpu/nvidia/kernels/conv/bands.h"
 #include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/nets/tfix/confidence.h"
 #include "gpu/nvidia/nets/tfix/confidence_head.cuh"
@@ -25,14 +24,6 @@ constexpr int kSupports = kernels::kTfixSupports, kInputs = 25, kInside = 32, kL
 constexpr std::array<int, kInputs - 1> kInputOf{0, 1, 2, 21, 9,  10, 11, 12,   // centre
                                                 3, 4, 5, 22, 13, 14, 15, 16,   // moved
                                                 6, 7, 8, 23, 17, 18, 19, 20};  // apart
-
-// How many supports a launch has: all that the L2 holds with the middle frame, or, if not one, all of them.
-int supports_at_once(std::int64_t support, std::int64_t centre, std::int64_t cache) {
-  const auto room = static_cast<std::int64_t>(bands::kCacheShare * static_cast<double>(cache));
-  for (const int n : {kSupports, kSupports / 2, kSupports / 3, 1})
-    if (centre + n * support <= room) return n;
-  return kSupports;
-}
 
 __half2 halves(float a, float b) {
   return __floats2half2_rn(a, b);
@@ -61,7 +52,6 @@ class Loaded final : public Confidence {
     if (const cudaError_t error = read_card(card); error != cudaSuccess) return error;
     blocks_ = card.sms;
     if (const cudaError_t error = allow_shared(head::head, head::kShared); error != cudaSuccess) return error;
-    at_once_ = supports_at_once(support_bytes(), plane_bytes(), card.cache);
     slope_ = layers[0].slope[0];
     last_bias_ = layers[2].bias[0];
     const auto weight = [&](std::size_t layer, int o, int tap, int c) -> std::uint32_t {
@@ -86,38 +76,37 @@ class Loaded final : public Confidence {
     return error;
   }
 
-  std::int64_t workspace_bytes() const override { return at_once_ * support_bytes(); }
+  std::int64_t workspace_bytes(const Band& band) const override {
+    return kSupports * support_bytes(band.columns);
+  }
 
-  cudaError_t run(cudaStream_t stream, const Places& places, void* workspace) const override {
+  cudaError_t run(cudaStream_t stream, const Places& places, const Band& band,
+                  void* workspace) const override {
     const BlockFlow& flow = places.flows.back();
     if (flow.height != height_ || flow.width != width_) return cudaErrorInvalidValue;
-    const Planes planes = planes_in(static_cast<char*>(workspace), places.centre.back());
-    for (int first = 0; first < kSupports; first += at_once_) {
-      input::Params in;
-      in.frames = places.table->frames;
-      in.first = first;
-      in.supports = at_once_;
-      in.flow = flow;
-      in.to = planes;
-      input::cut(in, blocks_);
-      input::assemble<<<blocks_, input::kThreads, input::kShared, stream>>>(in);
-      head::Params p;
-      p.in = planes;
-      p.row2 = width_ * 2L;
-      p.next2 = height_ * p.row2;
-      p.out = static_cast<char*>(places.confidence) + first * p.next2;
-      p.w = weights_.as<const uint4>();
-      p.last = last_.as<const uint2>();
-      p.bias = bias_.as<const char>();
-      p.slope = slope_;
-      p.last_bias = last_bias_;
-      p.first = first;
-      p.supports = at_once_;
-      p.height = height_;
-      p.width = width_;
-      const int blocks = head::cut(p, blocks_);
-      head::head<<<blocks, head::kThreads, head::kShared, stream>>>(p);
-    }
+    const Planes planes = planes_in(static_cast<char*>(workspace), places.centre.back(), band);
+    input::Params in;
+    in.frames = places.table->frames;
+    in.flow = flow;
+    in.to = planes;
+    input::cut(in, blocks_);
+    input::assemble<<<blocks_, input::kThreads, input::kShared, stream>>>(in);
+    head::Params p;
+    p.in = planes;
+    p.row2 = width_ * 2L;
+    p.next2 = height_ * p.row2;
+    p.out = static_cast<char*>(places.confidence);
+    p.w = weights_.as<const uint4>();
+    p.last = last_.as<const uint2>();
+    p.bias = bias_.as<const char>();
+    p.slope = slope_;
+    p.last_bias = last_bias_;
+    p.height = height_;
+    p.width = width_;
+    p.first = band.first;
+    p.strips = band.strips;
+    const int blocks = head::cut(p, blocks_);
+    head::head<<<blocks, head::kThreads, head::kShared, stream>>>(p);
     return cudaGetLastError();
   }
 
@@ -145,22 +134,24 @@ class Loaded final : public Confidence {
     return to;
   }
 
-  // A plane of sixteen bytes per point, laid out as the middle frame is (Centre).
-  std::int64_t plane_bytes() const { return height_ * align256((width_ + 2) * 16L); }
-  std::int64_t support_bytes() const { return plane_bytes() * 9 / 4; }
-  Planes planes_in(char* at, const Centre& centre) const {
+  static std::int64_t row_bytes(int columns) { return align256(columns * 16L); }
+  std::int64_t support_bytes(int columns) const { return height_ * row_bytes(columns) * 9 / 4; }
+  Planes planes_in(char* at, const Centre& centre, const Band& band) const {
     Planes p;
-    p.row16 = centre.row;
-    p.next16 = plane_bytes();
     p.centre = centre.points;
+    p.centre_row = centre.row;
+    p.row16 = row_bytes(band.columns);
+    p.next16 = height_ * p.row16;
     p.moved = at;
-    p.apart = p.moved + at_once_ * p.next16;
-    p.tail = p.apart + at_once_ * p.next16;
+    p.apart = p.moved + kSupports * p.next16;
+    p.tail = p.apart + kSupports * p.next16;
+    p.left = band.left;
+    p.columns = band.columns;
     return p;
   }
 
   int height_, width_;  // half the network's
-  int blocks_ = 1, at_once_ = kSupports;
+  int blocks_ = 1;
   float slope_ = 1.F, last_bias_ = 0.F;
   DeviceBuffer weights_, last_, bias_;
 };

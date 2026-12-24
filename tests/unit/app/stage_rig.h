@@ -116,8 +116,9 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     const std::scoped_lock lock(mutex_);
     refused_op_ = std::move(name);
   }
-  // rife_pair offered; false by default: refused as by a backend that lacks it.
+  // rife_pair offered; false by default: refused as by a backend that lacks it. The same for rife_frames.
   void offer_rife_pair(bool on) { rife_pair_ = on; }
+  void offer_rife_frames(bool on) { rife_frames_ = on; }
   // BackendCaps::ring_targets: warp_blend_ring and the others write the slot (written()) instead of a tensor;
   // false by default.
   void offer_ring_targets(bool on) { ring_targets_ = on; }
@@ -138,7 +139,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   // The same log, each entry preceded by the lane it was queued on ("measure ingest 3", "upscale engine
   // span", "interpolate rife_input").
   std::vector<std::string> laned() const;
-  // The tensor written by each call of rife_crop or rife_input, in order.
+  // The tensor written by each call of rife_crop, rife_input or rife_frames, in order.
   std::vector<std::uintptr_t> targets(std::string_view entry) const;
   std::vector<RingWritten> written() const;
   std::vector<YuvWritten> yuv_written() const;
@@ -237,7 +238,15 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     note_pair(a, b);
     return note("rife_input", input.handle);
   }
-  // The two sources of each rife_input, in order (0: a tensor that was not ingested).
+  std::expected<void, Refusal> rife_frames(const gpu::Tensor& a, const gpu::Tensor& b, float t,
+                                           const gpu::Tensor& input) override {
+    if (!rife_frames_)
+      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_frames : absent"});
+    note_t(rife_ts_, t);
+    note_pair(a, b);
+    return note("rife_frames", input.handle);
+  }
+  // The two sources of each rife_input or rife_frames, in order (0: a tensor that was not ingested).
   std::vector<std::pair<std::uint32_t, std::uint32_t>> rife_pairs() const {
     const std::scoped_lock lock(mutex_);
     return rife_pairs_;
@@ -246,7 +255,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     note_t(rife_ts_, t);
     return note("rife_time");
   }
-  // The instant of each RIFE input (rife_input, rife_time), in order.
+  // The instant of each RIFE input (rife_input, rife_frames, rife_time), in order.
   std::vector<float> rife_ts() const {
     const std::scoped_lock lock(mutex_);
     return rife_ts_;
@@ -364,6 +373,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   bool refuse_take_ = false;
   bool refuse_flow_take_ = false;
   bool rife_pair_ = false;
+  bool rife_frames_ = false;
   bool ring_targets_ = false;
   bool yuv_targets_ = false;
   bool grade_ = false;

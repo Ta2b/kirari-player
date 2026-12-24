@@ -149,8 +149,16 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
                                           const gpu::RingWrite& /*sync*/) override {
     return {};
   }
+  int copied = 0;    // pairs of frames written in an input
+  int in_place = 0;  // left where they are
   std::expected<void, Refusal> rife_input(const gpu::Tensor& /*a*/, const gpu::Tensor& /*b*/, float /*t*/,
                                           const gpu::Tensor& /*input*/) override {
+    ++copied;
+    return {};
+  }
+  std::expected<void, Refusal> rife_frames(const gpu::Tensor& /*a*/, const gpu::Tensor& /*b*/, float /*t*/,
+                                           const gpu::Tensor& /*input*/) override {
+    ++in_place;
     return {};
   }
   std::expected<void, Refusal> rife_time(const gpu::Tensor& /*input*/, float /*t*/) override { return {}; }
@@ -202,6 +210,8 @@ TEST_CASE("Verdict passes: the RIFE verdict warps like playback", "[app][kernel_
     CHECK(w.motion.warp == kernels::RifeWarp::CatmullRom);
     CHECK(w.motion.pan_lock == (w.op != "warp_blend_poses"));
   }
+  CHECK(backend.in_place == 2);  // its two pairs, as playback gives them to a motion
+  CHECK(backend.copied == 0);
   const auto from_middle = [](const Warped& w) { return !w.motion.at_instant && w.t != 0.5F; };
   CHECK(std::ranges::count_if(backend.warps, from_middle) >= 3);
   CHECK(backend.count("warp_blend_poses") == 1);
@@ -243,6 +253,8 @@ TEST_CASE("Verdict passes: RIFE's image output warps nothing", "[app][kernel_ver
   REQUIRE(shots);
   CHECK(shots->size() == 4);
   CHECK(backend.warps.empty());
+  CHECK(backend.in_place == 0);
+  CHECK(backend.copied == 2);
 }
 
 TEST_CASE("Verdict passes: DistilDRBA takes the calls that keep images and playback's warp",
@@ -259,6 +271,8 @@ TEST_CASE("Verdict passes: DistilDRBA takes the calls that keep images and playb
   REQUIRE(shots);
   CHECK(engine.times_only == 1);
   CHECK(engine.follows == 1);
+  CHECK(backend.in_place == 4);  // two trios
+  CHECK(backend.copied == 0);
   // The two instants first (the cross parity's rows), then the instant alone, twice the size, the ring.
   REQUIRE(shots->size() == 5);
   CHECK((*shots)[0].what == "t 0.25");

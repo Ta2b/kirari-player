@@ -1,8 +1,8 @@
-// Sections: RIFE input and measurements; Fused RIFE.
+// Sections: RIFE input and measurements; Fused RIFE; Queue.
 //
 // RIFE in the CUDA backend: input filled (rife_input, then its instant alone by rife_time, the next pairs
-// without the mesh by rife_pair), cropping of the output (rife_crop, from the contract) and measurements of a
-// pair (scores_start, scores_take).
+// without the mesh by rife_pair; or its frames left where they are by rife_frames), cropping of the output
+// (rife_crop, from the contract) and measurements of a pair (scores_start, scores_take).
 
 #include "gpu/nvidia/backend.h"
 
@@ -35,6 +35,35 @@
 // --- RIFE input and measurements ---
 
 namespace kirari::gpu::cuda {
+namespace {
+
+// The place of the frames a and b in input, or why op refuses them.
+std::expected<kernels::RifeGeometry, Refusal> rife_place(const Tensor& a, const Tensor& b, float t,
+                                                         const Tensor& input, const char* op) {
+  if (!fp16_planes(a, 3) || !fp16_planes(b, 3) || a.shape.dims != b.shape.dims) {
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("{}: two RGB FP16 frames of the same size expected", op));
+  }
+  const std::int64_t planes = input.shape.dims[1];
+  if (!kernels::is_rife_input_planes(planes) || !fp16_planes(input, planes) ||
+      !kernels::rife_fits(width_of(a), height_of(a), width_of(input), height_of(input))) {
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("{}: FP16 tensor 1×(11 or 7)×H×W expected, H and W multiples of {} "
+                              "and at least {}×{}",
+                              op, kernels::kRifeAlign, height_of(a), width_of(a)));
+  }
+  if (!(t > 0.0F && t < 1.0F)) {
+    return refuse(RefusalCode::FieldOutOfRange, std::format("{}: instant {} outside ]0, 1[", op, t));
+  }
+  // The window is read on the tensor: the padding multiple depends on the model (spec/rife.h).
+  return kernels::rife_window(width_of(a), height_of(a), width_of(input), height_of(input));
+}
+
+rife::Filled filled(const kernels::RifeGeometry& g, const std::array<Tensor, 2>& frames = {}) {
+  return {.window = {.x = g.left, .y = g.top, .width = g.width, .height = g.height}, .frames = frames};
+}
+
+}  // namespace
 
 std::expected<void, Refusal> CudaBackend::rife_input(const Tensor& a, const Tensor& b, float t,
                                                      const Tensor& input) {
@@ -48,45 +77,24 @@ std::expected<void, Refusal> CudaBackend::rife_pair(const Tensor& a, const Tenso
 
 std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tensor& b, float t,
                                                     const Tensor& input, bool mesh, const char* op) {
-  if (!fp16_planes(a, 3) || !fp16_planes(b, 3) || a.shape.dims != b.shape.dims) {
-    return refuse(RefusalCode::ShapeInvalid,
-                  std::format("{}: two RGB FP16 frames of the same size expected", op));
-  }
-  const std::int64_t planes = input.shape.dims[1];
-  if (!kernels::is_rife_input_planes(planes) || !fp16_planes(input, planes) ||
-      !kernels::rife_fits(width_of(a), height_of(a), width_of(input), height_of(input))) {
-    return refuse(RefusalCode::ShapeInvalid,
-                  std::format("{}: FP16 tensor 1×(11 or 7)×H×W expected, H and W multiples of {} "
-                              "and at least {}×{}",
-                              op, kernels::kRifeAlign, height_of(a), width_of(a)));
-  }
-  // The window is read on the tensor: the padding multiple depends on the model (spec/rife.h).
-  const kernels::RifeGeometry g =
-      kernels::rife_window(width_of(a), height_of(a), width_of(input), height_of(input));
-  if (!(t > 0.0F && t < 1.0F)) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("{}: instant {} outside ]0, 1[", op, t));
-  }
+  const auto place = rife_place(a, b, t, input, op);
+  if (!place) return std::unexpected(place.error());
   if (auto ok = bind(); !ok) return ok;
   const RifeInputParams params{.a = tensor_address(a),
                                .b = tensor_address(b),
-                               .width = g.width,
-                               .height = g.height,
-                               .padded_width = g.padded_width,
-                               .padded_height = g.padded_height,
-                               .left = g.left,
-                               .top = g.top,
+                               .width = place->width,
+                               .height = place->height,
+                               .padded_width = place->padded_width,
+                               .padded_height = place->padded_height,
+                               .left = place->left,
+                               .top = place->top,
                                .black = 0.0F,  // the chain ingests in limited range: black is 0
                                .time = t,
                                .input = tensor_address(input),
-                               .planes = static_cast<int>(planes),
+                               .planes = static_cast<int>(input.shape.dims[1]),
                                .mesh = mesh};
   if (auto ok = order({a.handle, b.handle}, {input.handle}); !ok) return ok;
-  // The image's window in this input, which fused RIFE's final warp does not leave.
-  const std::uintptr_t key = input.handle + input.offset;
-  std::erase_if(rife_windows_, [key](const RifeWindow& known) { return known.key == key; });
-  if (rife_windows_.size() >= kRifeWindows) rife_windows_.erase(rife_windows_.begin());
-  rife_windows_.push_back(
-      {.key = key, .window = {.x = g.left, .y = g.top, .width = g.width, .height = g.height}});
+  keep_rife_input(input, filled(*place));
   GpuTiming& timing = stage("RIFE input");
   timing.begin(stream_);
   auto launched =
@@ -95,8 +103,37 @@ std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tenso
   return launched;
 }
 
-void CudaBackend::forget_rife_input(std::uintptr_t key) {
-  std::erase_if(rife_windows_, [key](const RifeWindow& known) { return known.key == key; });
+std::expected<void, Refusal> CudaBackend::rife_frames(const Tensor& a, const Tensor& b, float t,
+                                                      const Tensor& input) {
+  const auto place = rife_place(a, b, t, input, "rife_frames");
+  if (!place) return std::unexpected(place.error());
+  // The encoder reads the pixels of a frame by twos, along the rows and the columns.
+  if (place->width % 2 != 0 || place->height % 2 != 0)
+    return refuse(RefusalCode::FormatUnsupported,
+                  std::format("rife_frames: odd size {}×{}", place->width, place->height));
+  if (!keep_rife_input(input, filled(*place, {a, b})))
+    return refuse(RefusalCode::FormatUnsupported, "rife_frames: too many inputs at once");
+  return rife_time(input, t);
+}
+
+bool CudaBackend::keep_rife_input(const Tensor& input, const rife::Filled& filled) {
+  const std::uintptr_t key = input.handle + input.offset;
+  std::erase_if(rife_inputs_, [key](const RifeInput& known) { return known.key == key; });
+  if (rife_inputs_.size() >= kRifeInputs) {
+    const auto whole =
+        std::ranges::find_if(rife_inputs_, [](const RifeInput& known) { return !known.filled.in_place(); });
+    if (whole == rife_inputs_.end()) return false;
+    rife_inputs_.erase(whole);
+  }
+  rife_inputs_.push_back({.key = key, .filled = filled});
+  return true;
+}
+
+// An input that loses one of its frames keeps an empty window: the next enqueue refuses it.
+void CudaBackend::forget_rife_input(std::uintptr_t memory) {
+  std::erase_if(rife_inputs_, [memory](const RifeInput& known) { return known.key == memory; });
+  for (RifeInput& known : rife_inputs_)
+    if (std::ranges::contains(known.filled.frames, memory, &Tensor::handle)) known.filled.window = {};
 }
 
 std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t) {
@@ -370,33 +407,49 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_rife_cuda(cons
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
-std::expected<void, Refusal> CudaBackend::enqueue_rife_fused(RifeFusedEngine& engine,
-                                                             std::span<const Tensor> inputs,
-                                                             std::span<Tensor> outputs) {
-  // A refusal before the chain does not leave this call's announcement to the next one.
-  if (auto ok = bind(); !ok) {
-    engine.drop_hint();
-    return ok;
+// --- Queue ---
+
+std::expected<void, Refusal> CudaBackend::enqueue_interpolation(InterpolationEngine& engine,
+                                                                std::span<const Tensor> inputs,
+                                                                std::span<Tensor> outputs) {
+  // How the inputs were filled: the final warp of an image does not leave its window either.
+  std::vector<rife::Filled> known;
+  bool lost = false;
+  for (const Tensor& input : inputs) {
+    const auto found = std::ranges::find(rife_inputs_, input.handle + input.offset, &RifeInput::key);
+    known.push_back(
+        found != rife_inputs_.end()
+            ? found->filled
+            : rife::Filled{.window = {.x = 0, .y = 0, .width = width_of(input), .height = height_of(input)},
+                           .frames = {}});
+    lost |= known.back().window.width == 0;
   }
-  // The chain reads the input, writes the outputs, the activation zone and its own context.
+  // The chain reads the inputs and the frames left where they are, writes the outputs, the activation zone
+  // and its own context.
+  std::vector<Tensor> read(inputs.begin(), inputs.end());
+  std::ranges::copy_if(engine.frames_read(inputs, known), std::back_inserter(read),
+                       [](const Tensor& frame) { return frame.handle != 0; });
   const std::shared_ptr<SharedActivations>& zone = arena();
-  if (auto ok = order_engine(&engine, inputs, outputs); !ok) {
+  std::expected<void, Refusal> ready = bind();
+  if (ready && lost)
+    ready =
+        refuse(RefusalCode::SequenceOrder, std::format("{}: a frame of the input was freed", engine.name()));
+  if (ready) ready = order_engine(&engine, read, outputs);
+  // A refusal before the chain does not leave this call's announcement to the next one.
+  if (!ready) {
     engine.drop_hint();
-    return ok;
+    return ready;
   }
   const Shape shape = engine.input_shape();
-  // The final warp does not leave the image: its window, known from rife_input; otherwise the tensor.
-  const std::uintptr_t key = inputs.empty() ? 0 : inputs[0].handle + inputs[0].offset;
-  const auto known = std::ranges::find(rife_windows_, key, &RifeWindow::key);
-  engine.set_window(known != rife_windows_.end() ? known->window : kernels::Window{});
-  GpuTiming& timing = stage_named("fused RIFE engine {}×{}", shape.dims[3], shape.dims[2]);
+  GpuTiming& timing = stage_named("{} engine {}×{}", engine.name(), shape.dims[3], shape.dims[2]);
   role(Role::Interpolation).begin(stream_);
   timing.begin(stream_);
-  auto queued = engine.enqueue(stream_, zone, inputs, outputs);
+  auto queued = engine.enqueue(stream_, zone, inputs, outputs, known);
   timing.end(stream_);
   role(Role::Interpolation).end(stream_);
   if (std::string notice = engine.take_notice(); !notice.empty())
-    log(BackendLogLevel::Warn, std::format("fused RIFE {}×{}: {}", shape.dims[3], shape.dims[2], notice));
+    log(BackendLogLevel::Warn,
+        std::format("{} {}×{}: {}", engine.name(), shape.dims[3], shape.dims[2], notice));
   return queued;
 }
 

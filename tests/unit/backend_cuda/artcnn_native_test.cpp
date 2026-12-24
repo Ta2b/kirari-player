@@ -94,6 +94,7 @@ TEST_CASE("CUDA backend: native ArtCNN renders the shipped graph's frame, withou
           loaded.backend->build({.id = "artcnn", .onnx_path = copy, .sha256 = "0"}, fixed(h, w), progress);
       REQUIRE(artifact);
       auto engine = loaded.backend->load(*artifact);
+      INFO((engine ? "" : engine.error().detail));
       REQUIRE(engine);
       auto input = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, h, w}});
       auto output = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, 2 * h, 2 * w}});
