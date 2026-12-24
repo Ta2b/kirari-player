@@ -524,11 +524,14 @@ bool same_story(std::span<const Video> videos, const Video& here, const Video& n
 // The first video after `here` among these ones of its folder.
 const Video* next_among(const Place& place, std::span<const std::filesystem::path> together) {
   const Video& here = place.videos[place.here];
-  for (const Video& video : std::span(place.videos).subspan(place.here + 1)) {
-    const bool chosen =
-        std::ranges::contains(together, video.path.filename(), &std::filesystem::path::filename);
-    if (chosen && !same_episode(video, here) && pick(std::span(&video, 1), {}) != nullptr) return &video;
-  }
+  const auto opened = [&](const Video& video) {
+    return std::ranges::contains(together, video.path.filename(), &std::filesystem::path::filename);
+  };
+  // Reached by going back before the first of them, one opened alone included: none follows yet.
+  if (std::ranges::none_of(std::span(place.videos).first(place.here + 1), opened)) return nullptr;
+  for (const Video& video : std::span(place.videos).subspan(place.here + 1))
+    if (opened(video) && !same_episode(video, here) && pick(std::span(&video, 1), {}) != nullptr)
+      return &video;
   return nullptr;
 }
 

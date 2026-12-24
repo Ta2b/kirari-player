@@ -398,6 +398,10 @@ TEST_CASE("Neighbouring episode: the videos opened together follow each other", 
   CHECK(beside("Akira Quest - 12.mkv", {}).next == shelf.dir / "Banana Fish - 01.mkv");
   CHECK_FALSE(beside("Akira Quest - 12.mkv", {}).goes_on);
   CHECK_FALSE(beside("Zeta - 03.mkv", chosen).next);
+  // Going back before a video opened alone does not come to it by itself.
+  const std::vector<std::filesystem::path> alone{shelf.dir / "Zeta - 03.mkv"};
+  CHECK(beside("Akira Quest - 12.mkv", alone).next == shelf.dir / "Banana Fish - 01.mkv");
+  CHECK_FALSE(beside("Akira Quest - 12.mkv", alone).goes_on);
 }
 
 // Its version is read, and its group is the whole name.

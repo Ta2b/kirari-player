@@ -14,7 +14,6 @@
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/gpu_telemetry.h"
-#include "app/play/player/opened_together.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/screen/look_catalog.h"
 #include "app/play/session/chapters.h"
@@ -553,7 +552,6 @@ void apply_volume(const Input& key, Chain& to, std::int64_t now_us) {
 
 // Another file to open (home, drag and drop, chosen episode): the chain reopens with it.
 void play_file(Chain& to, const PlayFile& play) {
-  forget_gesture();
   log_channel("app")->info("playing {}", file_for_log(play.file));
   to.next_file = play.file;
   to.next_start_us = play.start_us;

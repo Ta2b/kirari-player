@@ -36,8 +36,7 @@ std::optional<std::filesystem::path> opens_now(const std::filesystem::path& vide
 // The videos of the last gesture when this one is of their folder, nothing otherwise: an episode that was not
 // opened with them can play between two of them. From any thread.
 std::vector<std::filesystem::path> opened_with(const std::filesystem::path& video);
-// The home screen comes back, or the user picks a video in the player: those opened by a gesture before no
-// longer follow.
+// The home screen comes back: the videos opened by a gesture before no longer follow.
 void forget_gesture();
 // How many videos this process received: another one can join the gesture while the first plays.
 std::uint64_t videos_received();
