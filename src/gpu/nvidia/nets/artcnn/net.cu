@@ -26,9 +26,7 @@ class Net final : public ArtcnnNet {
     auto net = std::unique_ptr<Net>(new Net());
     failure = allow_shared(artcnn::stream<S>, S::kShared);
     const std::vector<std::uint32_t> w = artcnn::pack<S>(layers.conv, width);
-    // An RTX 50 keeps no columns: it was never measured there. Less time than without them, at the three
-    // sizes of docs/engines.md, would lift this.
-    const artcnn::Plan plan = artcnn::plan<S>(height, width, card.sms, S::kKeeps && card.major < 12);
+    const artcnn::Plan plan = artcnn::plan<S>(height, width, card.sms);
     if (failure == cudaSuccess) failure = net->weights_.upload(w.data(), w.size() * sizeof(w[0]), nullptr);
     if (failure == cudaSuccess)
       failure = net->words_.upload(plan.words.data(), plan.words.size() * sizeof(plan.words[0]), nullptr);
@@ -99,8 +97,11 @@ std::unique_ptr<ArtcnnNet> ArtcnnNet::create(const ArtcnnLayers& layers, int hei
     if (card.turing)
       net = channels == 32 ? make(artcnn::Shape<32, artcnn::kTuring>())
                            : make(artcnn::Shape<16, artcnn::kTuring>());
+    else if (channels == 16)
+      net = make(artcnn::Shape<16>());
     else
-      net = channels == 32 ? make(artcnn::Shape<32>()) : make(artcnn::Shape<16>());
+      net = artcnn::keeps_columns(card.major) ? make(artcnn::Shape<32>())
+                                              : make(artcnn::Shape<32, artcnn::kFull, false>());
   }
   if (!net) {
     static_cast<void>(cudaGetLastError());

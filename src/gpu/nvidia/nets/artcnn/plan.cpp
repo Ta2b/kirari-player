@@ -27,14 +27,6 @@ template <class S>
 bool dry(int row, int from) {
   return kRows * (row + 1) + S::kReach <= (from == 0 ? 0 : kRows * from - S::kReach);
 }
-// What the stages before the first rows cost, next to the others: the dry ones, a quarter (measured on an
-// L4).
-template <class S>
-double ahead(int from) {
-  double cost = 0.;
-  for (int row = from - warm<S>(from); row < from; ++row) cost += dry<S>(row, from) ? .25 : 1.;
-  return cost;
-}
 
 // --- Pieces ---
 
@@ -68,7 +60,8 @@ std::vector<Group> grouped(int strips, int groups) {
   return to;
 }
 
-// Each block takes the next rows, for a given cost at most. Nothing if this is less than a row.
+// Each block takes the next rows, for a given cost at most. Nothing if this is less than a row. The stages
+// before the first rows cost as much as the others, even the dry ones (measured on an L4).
 template <class S>
 std::vector<Piece> cut(const std::vector<Group>& groups, int down, double cost) {
   std::vector<Piece> to;
@@ -77,8 +70,8 @@ std::vector<Piece> cut(const std::vector<Group>& groups, int down, double cost) 
   for (int g = 0; g < static_cast<int>(groups.size()); ++g) {
     const double each = groups[at(g)].cost;
     for (int from = 0; from < down;) {
-      const double before = ahead<S>(from);
-      const auto fit = [&] { return static_cast<int>(left / each - before + 1e-9); };
+      const int before = warm<S>(from);
+      const auto fit = [&] { return static_cast<int>(left / each + 1e-9) - before; };
       if (fit() < 1) {
         ++block;
         left = cost;
@@ -101,11 +94,11 @@ struct Cut {
   double cost = 0.;
 };
 template <class S>
-Cut<S> choose(int width, int down, int blocks, bool keeps) {
+Cut<S> choose(int width, int down, int blocks) {
   Cut<S> best;
   for (int many = 1, strips = 1; many <= strips; ++many) {
     while (columns<S>(strips, many) < width) ++strips;
-    if (!keeps && many < strips) continue;
+    if (!S::kKeeps && many < strips) continue;
     Cut<S> other{.groups = grouped<S>(strips, many), .pieces = {}, .cost = 0.};
     double low = 0.;
     for (const Group& g : other.groups) other.cost += g.cost * (down + S::kWarm);
@@ -139,12 +132,12 @@ std::uint32_t word(int height, int width, const Piece& piece, int row, int x) {
 }  // namespace
 
 template <class S>
-Plan plan(int height, int width, int sms, bool keeps) {
+Plan plan(int height, int width, int sms) {
   Plan to;
   std::vector<std::vector<std::uint32_t>> words;
   // Several blocks per SM when the stages of one do not fit.
   for (int blocks = sms; to.most == 0 || to.most > S::kWords; blocks += sms) {
-    const Cut<S> best = choose<S>(width, (height + kRows - 1) / kRows, blocks, keeps);
+    const Cut<S> best = choose<S>(width, (height + kRows - 1) / kRows, blocks);
     to = Plan();
     words.assign(at(best.pieces.back().block + 1), {});
     for (const Piece& piece : best.pieces) {
@@ -172,9 +165,10 @@ Plan plan(int height, int width, int sms, bool keeps) {
   return to;
 }
 
-template Plan plan<Shape<16>>(int, int, int, bool);
-template Plan plan<Shape<32>>(int, int, int, bool);
-template Plan plan<Shape<16, kTuring>>(int, int, int, bool);
-template Plan plan<Shape<32, kTuring>>(int, int, int, bool);
+template Plan plan<Shape<16>>(int, int, int);
+template Plan plan<Shape<32>>(int, int, int);
+template Plan plan<Shape<32, kFull, false>>(int, int, int);
+template Plan plan<Shape<16, kTuring>>(int, int, int);
+template Plan plan<Shape<32, kTuring>>(int, int, int);
 
 }  // namespace kirari::gpu::cuda::artcnn

@@ -22,6 +22,12 @@ using resident::within;
 // without.
 inline constexpr bool kShort = resident::kTuring;
 inline constexpr int kUnits = kShort ? 1 : 2;  // of a strip, in the code of a loop
+// The major number of the card's compute capability. The host has one code for all: it asks the device.
+#if defined(__CUDA_ARCH__)
+inline constexpr int kMajor = __CUDA_ARCH__ / 100;
+#else
+inline constexpr int kMajor = 8;
+#endif
 
 // --- Shared memory, by words and halves ---
 

@@ -14,6 +14,12 @@ inline constexpr int kRows = 2;                               // that a stage gi
 inline constexpr int kPoints = kRows + 2, kSums = kRows + 4;  // of the rows: wide layers, last layer
 // The shared memory that a block can have: the RTX 20 gives less.
 inline constexpr int kFull = 101376, kTuring = 65536;
+// Whether the blocks of a card keep columns from a strip to the next with 32 channels, by the major number of
+// its compute capability: on an RTX 30 or 40. An RTX 20 would take 6 % longer (T4, 1080p). An RTX 50 was
+// never measured: less time than without them, at the three sizes of docs/engines.md, would lift this.
+__host__ __device__ constexpr bool keeps_columns(int major) {
+  return major > 7 && major < 12;
+}
 
 // --- Stages ---
 
@@ -29,10 +35,13 @@ inline constexpr int kRowAt = 6, kColumnAt = 19, kField = (1 << 13) - 1, kRowsAb
 // The height or the width of the largest image that these words can describe.
 inline constexpr int kLargest = kRows * (kField - kRowsAbove);
 
-// C channels, in kShared bytes of shared memory.
-template <int C, int kBytes = kFull>
+// C channels, in kShared bytes of shared memory. kGrouped: whether a block can make several strips side by
+// side, and keep the last columns of one for the next (seam.cuh). The cards that keep none have a kernel
+// without it: this one took 3 % longer when it had none to keep (L4, 1080p).
+template <int C, int kBytes = kFull, bool kGrouped = C == 32 && kBytes == kFull>
 struct Shape {
   static_assert((C == 16 || C == 32) && (kBytes == kFull || kBytes == kTuring));
+  static_assert(!kGrouped || (C == 32 && kBytes == kFull));
   static constexpr int kChannels = C, kShared = kBytes;
   static constexpr bool kRoomy = kBytes == kFull;
   // With 16 channels, a warp takes half of the 32 pairs of columns of a unit, and all the channels. With 32,
@@ -46,9 +55,7 @@ struct Shape {
   // Whether a warp pauses between two looks at a count, which leaves the scheduler and the shared memory to
   // those that have something to do. Measured on a T4: 4 % less time with 16 channels, 2 % more with 32.
   static constexpr bool kPauses = C == 16 && !kRoomy;
-  // Whether a block can make several strips side by side, and keep the last columns of one for the next
-  // (seam.cuh). Measured on a T4: 6 % more time on an RTX 20, in 1080p.
-  static constexpr bool kKeeps = kFollowed && kRoomy;
+  static constexpr bool kKeeps = kGrouped;
   static constexpr int kChunks = C / 16, kGroups = 2 / kChunks;
   static constexpr int kUnit = 32 * kGroups, kSpan = 2 * kUnit;  // columns of a unit, of a strip
   // The columns of a strip whose neighbours were all computed: five less on each side.

@@ -86,10 +86,10 @@ void check_kept(const std::vector<Stage>& of, int keep, int span) {
 }
 
 template <class S>
-void check_plan(const Size& size, int sms, bool keeps) {
+void check_plan(const Size& size, int sms) {
   INFO(std::format("{} channels, {} bytes, {}x{}, {} SMs, keeps {}", S::kChannels, S::kShared, size.width,
-                   size.height, sms, keeps));
-  const Plan p = plan<S>(size.height, size.width, sms, keeps);
+                   size.height, sms, S::kKeeps));
+  const Plan p = plan<S>(size.height, size.width, sms);
   REQUIRE(p.words.size() == static_cast<std::size_t>(p.blocks) * static_cast<std::size_t>(p.most));
   REQUIRE(p.most <= S::kWords);
   const int down = (size.height + kRows - 1) / kRows;
@@ -119,7 +119,7 @@ void check_plan(const Size& size, int sms, bool keeps) {
   CHECK(std::ranges::all_of(given, [](int times) { return times == 1; }));
   // Without any, the kernel has no memory for them.
   CHECK((p.keep > 1) == kept);
-  if (!keeps) CHECK(!kept);
+  if (!S::kKeeps) CHECK(!kept);
 }
 
 }  // namespace
@@ -128,19 +128,19 @@ TEST_CASE("ArtCNN's blocks: each pixel once, after all that it needs", "[backend
   for (const Size& size : {Size{1, 1}, Size{1, kLargest}, Size{kLargest, 1}, Size{5, 59}, Size{4, 113},
                            Size{817, 1303}, Size{720, 1280}, Size{1080, 1920}, Size{1440, 2560}})
     for (const int sms : {1, 24, 58, 170}) {
-      check_plan<Shape<16>>(size, sms, false);
-      check_plan<Shape<32>>(size, sms, false);
-      check_plan<Shape<32>>(size, sms, true);
-      check_plan<Shape<16, kTuring>>(size, sms, false);
-      check_plan<Shape<32, kTuring>>(size, sms, false);
+      check_plan<Shape<16>>(size, sms);
+      check_plan<Shape<32>>(size, sms);
+      check_plan<Shape<32, kFull, false>>(size, sms);
+      check_plan<Shape<16, kTuring>>(size, sms);
+      check_plan<Shape<32, kTuring>>(size, sms);
     }
 }
 
 TEST_CASE("ArtCNN's blocks: the columns that they keep leave them less to do", "[backend_cuda][artcnn]") {
   for (const Size& size : {Size{720, 1280}, Size{1080, 1920}, Size{1440, 2560}})
     for (const int sms : {24, 58}) {
-      const Plan alone = plan<Shape<32>>(size.height, size.width, sms, false),
-                 kept = plan<Shape<32>>(size.height, size.width, sms, true);
+      const Plan alone = plan<Shape<32, kFull, false>>(size.height, size.width, sms),
+                 kept = plan<Shape<32>>(size.height, size.width, sms);
       INFO(std::format("{}x{}, {} SMs", size.width, size.height, sms));
       CHECK(kept.keep > 1);
       CHECK(kept.most < alone.most);

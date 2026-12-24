@@ -55,6 +55,7 @@ template <class S>
 __global__ void __launch_bounds__(kThreads, 1) stream(const Params p) {
   // Each card has its shape (net.cu): the others are not worth the time to compile them.
   if constexpr (S::kRoomy == resident::kTuring) return;
+  if constexpr (S::kFollowed && S::kRoomy && S::kKeeps != keeps_columns(kMajor)) return;
   extern __shared__ __align__(256) unsigned char raw[];
   const int warp = warp_number();
   Block<S> b{p, ptx::smem_u32(raw), static_cast<int>(threadIdx.x) & 31};

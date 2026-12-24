@@ -24,8 +24,8 @@ struct Plan {
 };
 
 // The one that ends first, a block per SM, or several when the stages of one do not fit in its shared memory.
-// keeps: whether strips may make groups. Shape: nets/artcnn/stream.h.
+// Shape: nets/artcnn/stream.h.
 template <class S>
-Plan plan(int height, int width, int sms, bool keeps);
+Plan plan(int height, int width, int sms);
 
 }  // namespace kirari::gpu::cuda::artcnn
