@@ -299,7 +299,8 @@ void share_title_numbers(std::vector<Video>& videos) {
     const int episode = video.by_title->episode;
     if (series.distinct && !series.held.contains({episode, video.by_title->part}) &&
         (known(episode - 1) || known(episode + 1) ||
-         (leads_name(video) && series.held.size() + series.before_title.size() > 1)))
+         (leads_name(video) && !all.contains({video.place->series, video.place->season}) &&
+          series.held.size() + series.before_title.size() > 1)))
       video.place = video.by_title;
   }
 }

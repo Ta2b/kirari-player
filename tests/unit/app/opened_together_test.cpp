@@ -77,6 +77,10 @@ TEST_CASE("Opened together: the first is the one the others follow, in any order
        {"11 - Toys in the Attic.mkv", "12 - Jupiter Jazz 1.mkv", "13 - Jupiter Jazz 2.mkv",
         "14 - Bohemian Rhapsody.mkv"},
        {}},
+      // A title that starts with a number, its folder named after it, and one file written otherwise.
+      {"86 - Eighty Six",
+       {"[G] 86 - Eighty Six - 09.mkv", "86 - Eighty Six 10.mkv", "[G] 86 - Eighty Six - 11.mkv"},
+       {}},
       {"gaps", {"03 - Honky Tonk Women.mkv", "12 - Jupiter Jazz 1.mkv"}, {}},
       {"next-season", {"Show - 11.mkv", "Show - 12.mkv", "Show 2 - Phantom Bullet 01.mkv"}, {}},
   };
