@@ -10,6 +10,7 @@
 #include "audio/decoder.h"
 #include "audio/fingerprint.h"
 #include "core/thread_role.h"
+#include "media/selection.h"
 
 namespace kirari::app::play {
 
@@ -69,13 +70,11 @@ std::expected<OpenedAudio, Refusal> open_audio(const std::filesystem::path& file
   set_thread_role(ThreadRole::Background);
   auto demuxer = media::Demuxer::open(file, {.attachments = false}, stop);
   if (!demuxer) return std::unexpected(std::move(demuxer.error()));
-  const media::TrackInfo* track = nullptr;
-  for (const media::TrackInfo& candidate : demuxer->tracks())
-    if (candidate.kind == media::TrackKind::Audio && audio_codec_info(candidate)) {
-      track = &candidate;
-      break;
-    }
-  if (track == nullptr) return refuse(RefusalCode::TrackUnavailable, "no decodable audio track");
+  const std::vector<media::TrackInfo> tracks = media::tracks_to_choose(demuxer->tracks());
+  const auto track = std::ranges::find_if(tracks, [](const media::TrackInfo& candidate) {
+    return candidate.kind == media::TrackKind::Audio && audio_codec_info(candidate);
+  });
+  if (track == tracks.end()) return refuse(RefusalCode::TrackUnavailable, "no decodable audio track");
   const media::TrackInfo audio_track = *track;
   const std::array<int, 1> keep{audio_track.index};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));

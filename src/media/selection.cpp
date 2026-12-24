@@ -122,16 +122,6 @@ bool audio_readable(const TrackInfo& track) {
 
 namespace {
 
-// Sound in another language is worth more than silence: the audio tracks no decoder reads leave the choice. A
-// file that has no other keeps them, and its opening then says which sound is missing.
-std::vector<TrackInfo> tracks_to_choose(std::span<const TrackInfo> tracks) {
-  std::vector<TrackInfo> kept(tracks.begin(), tracks.end());
-  const auto heard = [](const TrackInfo& t) { return t.kind == TrackKind::Audio && audio_readable(t); };
-  if (std::ranges::any_of(tracks, heard))
-    std::erase_if(kept, [&](const TrackInfo& t) { return t.kind == TrackKind::Audio && !heard(t); });
-  return kept;
-}
-
 // The best readable subtitle track in the wanted languages (complete dialogue first), otherwise nothing.
 std::optional<int> subtitle_in(std::span<const TrackInfo> tracks, const std::vector<std::string>& wanted) {
   return best_track(tracks, TrackKind::Subtitle, [&](const TrackInfo& t) -> std::optional<Rank> {
@@ -167,6 +157,27 @@ std::optional<int> played_video(std::span<const TrackInfo> tracks) {
     // The larger one: a broadcast can carry its mobile picture before the main one.
     return Rank{t.is_default ? 1 : 0, true, t.width * t.height, false, -t.index};
   });
+}
+
+std::vector<TrackInfo> tracks_to_choose(std::span<const TrackInfo> tracks) {
+  std::vector<TrackInfo> kept(tracks.begin(), tracks.end());
+  const auto keep = [&kept](TrackKind kind, const auto& wanted) {
+    const auto left = [&](const TrackInfo& t) { return t.kind == kind && wanted(t); };
+    if (std::ranges::any_of(kept, left))
+      std::erase_if(kept, [&](const TrackInfo& t) { return t.kind == kind && !wanted(t); });
+  };
+  keep(TrackKind::Audio, audio_readable);
+  keep(TrackKind::Subtitle, [](const TrackInfo& t) { return subtitle_readable(t.codec); });
+  // Before the language, as mpv does (preferred_program): the sound of another channel is not this picture's.
+  if (const TrackInfo* video = find_track(tracks, played_video(tracks)); video && !video->programs.empty()) {
+    const auto beside = [video](const TrackInfo& t) {
+      return t.programs.empty() ||
+             std::ranges::find_first_of(t.programs, video->programs) != t.programs.end();
+    };
+    keep(TrackKind::Audio, beside);
+    keep(TrackKind::Subtitle, beside);
+  }
+  return kept;
 }
 
 TrackChoice choose_tracks(std::span<const TrackInfo> all, const LanguagePriorities& priorities_in) {

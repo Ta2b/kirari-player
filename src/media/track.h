@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/frame.h"
 #include "core/types.h"
@@ -56,6 +57,9 @@ struct TrackInfo {
   bool original = false;          // the content's original language (Matroska's FlagOriginal)
   bool commentary = false;
   bool hearing_impaired = false;
+  // The broadcast programs that name it, each one a picture with its sounds and subtitles (MPEG-TS); empty:
+  // none does, or the container has no programs.
+  std::vector<int> programs;
   std::int64_t duration_us = 0;  // 0 if unknown
 
   int width = 0;  // video: logical size of the stream, without crop or rounding

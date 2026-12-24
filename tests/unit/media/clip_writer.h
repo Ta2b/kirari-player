@@ -106,6 +106,9 @@ struct ClipSpec {
   std::vector<std::pair<int, int>> extra_videos;
   bool extra_videos_first = false;  // before the main video, which has the default flag
   std::vector<AudioSpec> audio;     // stereo 48 kHz: 16-bit PCM in 20 ms packets, unless `encoder`
+  // "mpegts": the tracks of each broadcast program, in the order they are added (the side videos, the main
+  // one and the sounds); empty: a single program holds them all.
+  std::vector<std::vector<unsigned>> programs;
   std::vector<SubtitleSpec> subtitles;
   // True: the subtitle lines are interleaved with the images by timestamp, as in a real file; false: they all
   // follow the images, at the end of the file.

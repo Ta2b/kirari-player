@@ -21,6 +21,7 @@
 #include "app/play/player/player_probe.h"
 #include "app/play/player/source_return.h"
 #include "app/play/player/wiring.h"
+#include "app/play/session/audio_read.h"
 #include "app/play/session/session.h"
 #include "app/play/ui/visible_error.h"
 #include "clip_writer.h"
@@ -503,6 +504,67 @@ TEST_CASE("An audio track without a decoder leaves its place to the next one, an
     if (notice) CHECK(notice->key == kAudioReplacedKey);
     session.end();
   }
+  SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+// A broadcast that carries its mobile program before the main one, whose picture is the one played.
+TEST_CASE("The sound that plays is the one of the picture's program", "[app][pipeline]") {
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+  REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
+  const auto path =
+      media::test::write_clip(media::test::ClipSpec{.name = "app-pipeline-two-programs.ts",
+                                                    .container = "mpegts",
+                                                    .codec = media::test::VideoCodec::Mpeg2,
+                                                    .frames = 25,
+                                                    .extra_videos = {{320, 180}},
+                                                    .extra_videos_first = true,
+                                                    .audio = {{.language = "jpn", .encoder = "aac"},
+                                                              {.language = "fre", .encoder = "aac"},
+                                                              {.language = "jpn", .encoder = "aac"},
+                                                              {.language = "eng", .encoder = "aac"}},
+                                                    .programs = {{0, 2, 3}, {1, 4, 5}}});
+  REQUIRE(path);
+  const auto demuxer = media::Demuxer::open(*path);
+  REQUIRE(demuxer);
+  const auto sound = [&](int program, std::string_view language) {
+    for (const media::TrackInfo& track : demuxer->tracks())
+      if (track.kind == media::TrackKind::Audio && track.language == language &&
+          track.programs == std::vector<int>{program})
+        return track.index;
+    return -1;
+  };
+  REQUIRE(sound(1, "jpn") >= 0);
+  PipelineConfig config{.file = *path, .decoder = {.attempts = {media::HwApi::Software}}, .languages = {}};
+  int expected = sound(2, "jpn");
+  SECTION("without a wanted language") {}
+  SECTION("by the languages") {
+    config.languages.presets = {{.audio = "eng", .subtitles = ""}};
+    expected = sound(2, "eng");
+  }
+  SECTION("a wanted language that only the other program has") {
+    config.languages.presets = {{.audio = "fre", .subtitles = ""}};
+  }
+  SECTION("chosen by hand on an earlier video, at the place the other program has here") {
+    config.manual.audio = TrackLike{.language = "jpn", .index = sound(1, "jpn")};
+  }
+  SECTION("chosen by hand on an earlier video, in a language only the other program has") {
+    config.manual.audio = TrackLike{.language = "fre"};
+  }
+  SECTION("the other program's, chosen by hand on this video, which reopens") {
+    config.audio_track = sound(1, "fre");
+    expected = sound(1, "fre");
+  }
+  {
+    auto opened = Pipeline::open(
+        config, [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
+    REQUIRE(opened);
+    CHECK((*opened)->tracks().audio_selected.value_or(-1) == expected);
+    CHECK((*opened)->tracks().audio.size() == 4);  // the menu and the shortcut still offer them all
+  }
+  // The sound read apart (subtitle sync, openings) is the same as the one heard.
+  auto apart = open_audio(*path, {});
+  REQUIRE(apart);
+  CHECK(apart->track.index == sound(2, "jpn"));
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
