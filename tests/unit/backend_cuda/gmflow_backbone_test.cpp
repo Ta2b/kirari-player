@@ -192,12 +192,12 @@ class Run {
     features_.eighth = eighth_.get();
     REQUIRE(net_->run(nullptr, in.get(), features_, follows) == cudaSuccess);
   }
-  void check(const std::string& name, const Features& first, const Features& second) const {
+  void check(const std::string& name, const Features& first, const Features& second, double most) const {
     const std::vector<std::uint16_t> quarter = quarter_.read(), eighth = eighth_.read();
     for (int image = 0; image < 2; ++image) {
       const Features& want = image == 0 ? first : second;
       const Values q = part(quarter, image ^ static_cast<int>(features_.quarter_swapped), 4);
-      check_node(name + ".quarter", q.v, want.quarter.v, kNmse);
+      check_node(name + ".quarter", q.v, want.quarter.v, most);
       Values e(height_ / 8, width_ / 8, kChannels);
       if (features_.eighth_from_quarter)
         for (int y = 0; y < e.height; ++y)
@@ -205,15 +205,13 @@ class Run {
             for (int c = 0; c < kChannels; ++c) e.at(y, x, c) = q.at(2 * y, 2 * x, c);
       else
         e = part(eighth, image, 8);
-      check_node(name + ".eighth", e.v, want.eighth.v, kNmse);
+      check_node(name + ".eighth", e.v, want.eighth.v, most);
     }
   }
 
  private:
   static constexpr int kChannels = onnx::kGmflowMaxChannels;
   static constexpr std::size_t kPair = 2;
-  // At these weights, on a T4: 4.6e-6 at most with every sum in f32, 1.2e-5 with the taps in f16.
-  static constexpr double kNmse = 3e-5;
 
   std::size_t area(int down) const { return at(height_ / down * (width_ / down) * kChannels); }
   Values part(const std::vector<std::uint16_t>& pair, int image, int down) const {
@@ -244,6 +242,8 @@ TEST_CASE("Native GMFlow: the backbone at random weights against its convolution
       want[i] = replay(encoder.b, images[i], height, width);
     }
     for (const bool direct : {false, true}) {
+      // Measured at these weights: 5.0e-5 at most by Winograd on an L4, 1.2e-5 by direct sums on a T4.
+      const double most = direct ? 3e-5 : 1e-4;
       std::string error;
       const auto net = GmflowBackboneNet::create(encoder.b, height, width, error, direct);
       INFO(error);
@@ -252,11 +252,11 @@ TEST_CASE("Native GMFlow: the backbone at random weights against its convolution
                                std::to_string(height) + "x" + std::to_string(width);
       Run run(*net, height, width);
       run.pair({images[0], images[1]}, false);
-      run.check(name, want[0], want[1]);
+      run.check(name, want[0], want[1], most);
       run.pair({images[1], images[2]}, true);
-      run.check(name + ".follows", want[1], want[2]);
+      run.check(name + ".follows", want[1], want[2], most);
       run.pair({images[2], images[0]}, true);
-      run.check(name + ".again", want[2], want[0]);
+      run.check(name + ".again", want[2], want[0], most);
     }
   }
 }

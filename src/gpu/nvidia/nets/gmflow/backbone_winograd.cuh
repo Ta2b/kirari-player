@@ -19,6 +19,7 @@ struct WinogradParams : winograd::Params {
   // ones again.
   int last_piece = 0;
   const float2* in_stats = nullptr;  // of the inputs: mean, inverse deviation
+  const char* outside = nullptr;     // if they are normalized: sixteen bytes that the Relu brings to zero
   float* sums = nullptr;             // [block][Σx, Σx²][outputs of the layer]
 };
 
@@ -56,6 +57,12 @@ struct WinogradLayer : winograd::Worker<C, WinogradLayer<C, Norm, More, Sums>, W
   }
   __device__ __forceinline__ const char* source(int x, int y, int piece) const {
     return p.in + (static_cast<long>(y) * p.fw + x) * p.in_pixel + (piece & p.last_piece) * 16;
+  }
+  // The zeros around the image are those of the rectified input.
+  __device__ __forceinline__ const char* outside() const
+    requires Norm
+  {
+    return p.outside;
   }
   __device__ __forceinline__ Four entered(Four v) const {
     if constexpr (!Norm) return v;

@@ -78,7 +78,9 @@ class Winograd final : public Unit {
         return false;
     }
     const std::vector<float> zeros(c.bias.size(), 0.F);
-    return gmflow_backbone::load(zeros_, zeros, error) && gmflow_backbone::load(bias_, c.bias, error);
+    const std::vector<std::uint16_t> lowest(8, 0xfc00);  // −∞
+    return gmflow_backbone::load(zeros_, zeros, error) && gmflow_backbone::load(bias_, c.bias, error) &&
+           gmflow_backbone::load(outside_, lowest, error);
   }
 
   int parts() const override { return static_cast<int>(grid_.x); }
@@ -91,13 +93,14 @@ class Winograd final : public Unit {
     p.fh = p.y1 = use_.out.height;
     p.fw = use_.out.width;
     p.sums = sums;
+    p.outside = outside_.as<const char>();
     for (int g = 0; g < groups_; ++g) {
       const bool last = g + 1 == groups_;
       p.in = reinterpret_cast<const char*>(in + g * C);
       p.in_stats = use_.normalized ? stats + g * C : nullptr;
       p.w = weights_[static_cast<std::size_t>(g)].as<const uint4>();
       p.bias = (last ? bias_ : zeros_).as<const float>();
-      p.last_piece = last ? last_piece_ : C / 8 - 1;
+      p.last_piece = last ? last_piece_ : 7;
       kernel(g)<<<grid_, winograd::kThreads, kShared, stream>>>(p);
     }
   }
@@ -128,7 +131,7 @@ class Winograd final : public Unit {
   int groups_, last_piece_;
   dim3 grid_;
   std::vector<DeviceBuffer> weights_;
-  DeviceBuffer bias_, zeros_;
+  DeviceBuffer bias_, zeros_, outside_;
 };
 
 // --- Direct sums ---
