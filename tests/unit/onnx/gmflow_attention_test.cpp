@@ -299,7 +299,7 @@ Bytes fake_transformer(const FakeTransformer& f) {
 }  // namespace
 
 TEST_CASE("native GMFlow: the fake transformer is read, laid out for the kernels", "[onnx][gmflow]") {
-  const auto read = gmflow_attention(fake_transformer(FakeTransformer{}));
+  const auto read = read_graph(gmflow_attention, fake_transformer(FakeTransformer{}));
   INFO((read ? std::string() : read.error().detail));
   REQUIRE(read);
   const GmflowAttention& a = *read;
@@ -333,7 +333,7 @@ TEST_CASE("native GMFlow: the fake transformer is read, laid out for the kernels
 
 TEST_CASE("native GMFlow: the faults of the fake transformer are refused", "[onnx][gmflow]") {
   const auto refused = [](const FakeTransformer& f) {
-    const auto read = gmflow_attention(fake_transformer(f));
+    const auto read = read_graph(gmflow_attention, fake_transformer(f));
     return !read && read.error().code == RefusalCode::ModelMismatch;
   };
   CHECK(refused({.splits_w = 3}));  // different windows in height and in width
@@ -352,7 +352,7 @@ TEST_CASE("native GMFlow: the faults of the fake transformer are refused", "[onn
   CHECK(refused({.reshape_splits = 3}));
   // Refused for what they distort, not by an earlier check.
   const auto refused_for = [](const FakeTransformer& f, std::string_view why) {
-    const auto read = gmflow_attention(fake_transformer(f));
+    const auto read = read_graph(gmflow_attention, fake_transformer(f));
     return !read && read.error().detail.find(why) != std::string::npos;
   };
   CHECK(refused_for({.mask_not_negated = true}, "mask conditions"));
@@ -360,16 +360,13 @@ TEST_CASE("native GMFlow: the faults of the fake transformer are refused", "[onn
   CHECK(refused_for({.mask_unwindowed = true}, "region map"));
   CHECK(refused_for({.norm1_stash = 0}, "norm1"));
   const FakeTransformer none;
-  const auto empty = gmflow_attention(Graph(none).model());  // no transformer
+  const auto empty = read_graph(gmflow_attention, Graph(none).model());  // no transformer
   REQUIRE_FALSE(empty);
   CHECK(empty.error().code == RefusalCode::ModelMismatch);
-  const auto garbage = gmflow_attention(std::vector<std::byte>(16, std::byte{0x7f}));
-  REQUIRE_FALSE(garbage);
-  CHECK(garbage.error().code == RefusalCode::ModelUnreadable);
 }
 
 TEST_CASE("native GMFlow: the attention plan holds, its faults are refused", "[onnx][gmflow]") {
-  const auto read = gmflow_attention(fake_transformer(FakeTransformer{}));
+  const auto read = read_graph(gmflow_attention, fake_transformer(FakeTransformer{}));
   REQUIRE(read);
   const auto broken = [&](auto&& change) {
     GmflowAttention a = *read;
@@ -404,7 +401,7 @@ TEST_CASE("native GMFlow: an operator without its inputs is refused, not read", 
         "Mul",       "Div",    "Pow",    "MatMul",        "Softmax", "LayerNormalization",
         "Where",     "Equal",  "Not",    "GreaterOrEqual"}) {
     CAPTURE(op);
-    const auto read = gmflow_attention(fake_transformer({.bare = op}));
+    const auto read = read_graph(gmflow_attention, fake_transformer({.bare = op}));
     REQUIRE_FALSE(read);
     CHECK(read.error().code == RefusalCode::ModelMismatch);
   }
@@ -425,7 +422,7 @@ TEST_CASE("native GMFlow: a Div of the right name without its output is refused"
   Bytes model;
   integer(model, 1, 8);
   delimited(model, 7, graph);
-  const auto read = gmflow_attention(model);
+  const auto read = read_graph(gmflow_attention, model);
   REQUIRE_FALSE(read);
   CHECK(read.error().code == RefusalCode::ModelMismatch);
 }

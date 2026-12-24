@@ -7,10 +7,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 
+#include "lower/onnx_model.h"
 #include "onnx/gmflow_mlp.h"
+#include "onnx/gmflow_onnx_view.h"
 
 namespace {
 
@@ -44,7 +47,10 @@ int main(int argc, char** argv) {
   }
   std::ifstream in(std::filesystem::path(argv[1]), std::ios::binary);
   const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  const auto mlp = kirari::onnx::gmflow_mlp({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
+  const auto mlp =
+      kirari::lower::onnx::read_onnx(std::as_bytes(std::span(bytes))).and_then([](const auto& model) {
+        return kirari::onnx::gmflow_mlp(kirari::onnx::OnnxView(model));
+      });
   if (!mlp) {
     std::fprintf(stderr, "refused: %s\n", mlp.error().detail.c_str());
     return 1;

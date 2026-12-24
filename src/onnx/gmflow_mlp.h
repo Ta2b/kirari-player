@@ -8,18 +8,17 @@
 // shape, an attribute, a constant or one reader too many.
 #pragma once
 
-#include <cstddef>
 #include <expected>
-#include <span>
 
 #include "core/types.h"
 #include "onnx/gmflow_mlp_plan.h"
+#include "onnx/gmflow_onnx_view.h"
 
 namespace kirari::onnx {
 
-// The six layers and their twelve uses (eighth then quarter). Refused: ModelUnreadable (unreadable ONNX),
-// ModelMismatch (a node, a shape, an attribute or a constant the kernel does not do, with its name).
-std::expected<GmflowMlp, Refusal> gmflow_mlp(std::span<const std::byte> pair);
+// The six layers and their twelve uses (eighth then quarter). Refused: ModelMismatch (a node, a shape, an
+// attribute or a constant the kernel does not do, with its name).
+std::expected<GmflowMlp, Refusal> gmflow_mlp(const OnnxView& pair);
 
 // Does the MLP hold for the kernel? 128 channels, a hidden layer in slices of 64 (4096 at most), finite
 // weights representable in FP16, LayerNorms with positive ε, each use on a layer that exists, once per

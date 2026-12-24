@@ -6,9 +6,9 @@
 #include <cuda_runtime_api.h>
 #include <expected>
 #include <memory>
-#include <span>
 
 #include "core/types.h"
+#include "onnx/gmflow_onnx_view.h"
 #include "onnx/gmfss_pair_split.h"
 
 namespace kirari::gpu::cuda {
@@ -23,7 +23,7 @@ class GmflowPairFlowNet {
  public:
   virtual ~GmflowPairFlowNet() = default;
   // height × width: the fusion's size, where GMFlow estimates the motion.
-  static std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> create(std::span<const std::byte> pair,
+  static std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> create(const onnx::OnnxView& pair,
                                                                            int height, int width);
   // The host state of a call: A's features taken from the previous call, and the half of their buffer where
   // they are. What record queues depends on it only through it: a captured graph puts it in its key.

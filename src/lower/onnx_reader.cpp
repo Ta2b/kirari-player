@@ -186,9 +186,9 @@ std::expected<void, Refusal> push_tensor_name(const Field& field, std::vector<st
 
 }  // namespace
 
-std::expected<std::vector<ValueInfo>, Refusal> read_onnx_inputs(std::span<const std::byte> bytes) {
+std::expected<Interface, Refusal> read_onnx_interface(std::span<const std::byte> bytes) {
   const BudgetScope budget(bytes.size());
-  std::vector<ValueInfo> inputs;
+  Interface found;
   std::vector<std::string> initializers;
   bool has_graph = false;
   auto ok = for_each_field(bytes, [&](const Field& field) -> std::expected<void, Refusal> {
@@ -198,15 +198,16 @@ std::expected<std::vector<ValueInfo>, Refusal> read_onnx_inputs(std::span<const 
     has_graph = true;
     return for_each_field(field.bytes, [&](const Field& item) -> std::expected<void, Refusal> {
       if (item.number == 5) return push_tensor_name(item, initializers);
-      if (item.number == 11) return push_value_info(item, inputs);
+      if (item.number == 11) return push_value_info(item, found.inputs);
+      if (item.number == 12) return push_value_info(item, found.outputs);
       return {};
     });
   });
   if (!ok) return std::unexpected(ok.error());
   if (!has_graph) return proto::malformed("ModelProto without a graph");
-  std::erase_if(inputs,
+  std::erase_if(found.inputs,
                 [&](const ValueInfo& input) { return std::ranges::contains(initializers, input.name); });
-  return inputs;
+  return found;
 }
 
 std::expected<Model, Refusal> read_onnx(std::span<const std::byte> bytes) {

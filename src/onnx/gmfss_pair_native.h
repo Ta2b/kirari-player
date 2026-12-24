@@ -10,18 +10,17 @@
 // flow's scales.
 #pragma once
 
-#include <cstddef>
 #include <expected>
-#include <span>
 
 #include "core/types.h"
+#include "onnx/gmflow_onnx_view.h"
 #include "onnx/gmfss_pair_grid.h"
 
 namespace kirari::onnx {
 
-// Both networks. Refused: ModelUnreadable (unreadable ONNX), ModelMismatch (a weight, a node or a link is
-// missing, or does not have the expected shape, with its name; a network that does not hold).
-std::expected<GmfssPairNets, Refusal> gmfss_pair_nets(std::span<const std::byte> pair);
+// Both networks. Refused: ModelMismatch (a weight, a node or a link is missing, or does not have the expected
+// shape, with its name; a network that does not hold).
+std::expected<GmfssPairNets, Refusal> gmfss_pair_nets(const OnnxView& pair);
 
 // Do the networks hold? Each convolution reads a tensor already written, with its channels (padded to 16), at
 // the size its stride requires; the residual has the output's size and channels; the image is only read by a

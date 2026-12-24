@@ -119,8 +119,14 @@ struct Model {
 // types outside the subset (OnnxUnsupported).
 std::expected<Model, Refusal> read_onnx(std::span<const std::byte> bytes);
 
-// The declared inputs of the main graph, initializers excluded, read by the same rules as read_onnx without
-// decoding the weights: external weights are not refused here (onnx_scan.h reads their locations).
-std::expected<std::vector<ValueInfo>, Refusal> read_onnx_inputs(std::span<const std::byte> bytes);
+// The declared inputs of the main graph, initializers excluded, and its outputs.
+struct Interface {
+  std::vector<ValueInfo> inputs;
+  std::vector<ValueInfo> outputs;
+};
+
+// Read by the same rules as read_onnx without decoding the nodes nor the weights: external weights are not
+// refused here (onnx_scan.h reads their locations).
+std::expected<Interface, Refusal> read_onnx_interface(std::span<const std::byte> bytes);
 
 }  // namespace kirari::lower::onnx

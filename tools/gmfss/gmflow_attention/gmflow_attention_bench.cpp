@@ -31,6 +31,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -38,7 +39,9 @@
 
 #include "gpu/nvidia/nets/gmflow/net.h"
 #include "kernels/ref/half.h"
+#include "lower/onnx_model.h"
 #include "onnx/gmflow_attention_native.h"
+#include "onnx/gmflow_onnx_view.h"
 
 namespace {
 
@@ -318,7 +321,9 @@ int main(int argc, char** argv) {
   std::ifstream in(o.pair, std::ios::binary);
   const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   const auto attention =
-      kirari::onnx::gmflow_attention({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
+      kirari::lower::onnx::read_onnx(std::as_bytes(std::span(bytes))).and_then([](const auto& model) {
+        return kirari::onnx::gmflow_attention(kirari::onnx::OnnxView(model));
+      });
   if (!attention) {
     std::fprintf(stderr, "refused: %s\n", attention.error().detail.c_str());
     return 1;

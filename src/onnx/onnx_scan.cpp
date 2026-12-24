@@ -1,5 +1,5 @@
-// The initializer digests read the protobuf fields (onnx.proto, ONNX 1.19.1); the graph inputs come from
-// lower's decoder.
+// The initializer digests read the protobuf fields (onnx.proto, ONNX 1.19.1); the graph's inputs and outputs
+// come from lower's decoder.
 #include "onnx/onnx_scan.h"
 
 #include <algorithm>
@@ -39,16 +39,17 @@ Refusal decoder_refusal(Refusal refusal) {
 }
 
 std::expected<OnnxSummary, Refusal> scan_onnx(Bytes model) {
-  // The inputs by lower's decoder, the only one of the project: what they read is what the lowering reads.
-  auto inputs = lower::onnx::read_onnx_inputs(model);
-  if (!inputs) return std::unexpected(decoder_refusal(std::move(inputs.error())));
+  // By lower's decoder, the only one of the project: what this reads is what the lowering reads.
+  auto found = lower::onnx::read_onnx_interface(model);
+  if (!found) return std::unexpected(decoder_refusal(std::move(found.error())));
   OnnxSummary summary;
-  for (lower::onnx::ValueInfo& input : *inputs) {
+  for (lower::onnx::ValueInfo& input : found->inputs) {
     // A dimension without a value (symbolic, or 0 in some exports) is free.
     for (std::int64_t& dim : input.dims) dim = dim > 0 ? dim : -1;
     summary.inputs.push_back(OnnxInput{
         .name = std::move(input.name), .elem_type = input.elem_type, .dims = std::move(input.dims)});
   }
+  for (lower::onnx::ValueInfo& output : found->outputs) summary.outputs.push_back(std::move(output.name));
   return summary;
 }
 

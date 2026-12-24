@@ -2,7 +2,9 @@
 #include "app/play/engines/gmfss_model.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <format>
 #include <string>
 #include <string_view>
@@ -11,10 +13,11 @@
 #include <vector>
 
 #include "app/play/engines/derived_model.h"
+#include "core/parallel.h"
 #include "core/utf8_path.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_dims.h"
-#include "onnx/onnx_split.h"
+#include "onnx/onnx_scan.h"
 
 namespace kirari::app::play {
 namespace {
@@ -62,10 +65,10 @@ std::optional<GmfssModels> gmfss_models_at(const std::filesystem::path& dir) {
 std::expected<void, Refusal> gmfss_pair_current(const std::filesystem::path& pair) {
   auto bytes = onnx::read_onnx_bytes(pair);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  auto graph = onnx::read_onnx_graph(*bytes);
-  if (!graph) return std::unexpected(std::move(graph.error()));
+  auto summary = onnx::scan_onnx(*bytes);
+  if (!summary) return std::unexpected(std::move(summary.error()));
   for (const std::string_view name : kGmfssPairLevel1) {
-    if (std::ranges::find(graph->outputs, name) == graph->outputs.end())
+    if (std::ranges::find(summary->outputs, name) == summary->outputs.end())
       return refuse(
           RefusalCode::GraphInvalid,  // i18n-ok: internal refusal, written to the log
           std::format("{}: export from before format 2, without the \"{}\" output (export it again with "
@@ -125,16 +128,17 @@ std::expected<GmfssModels, Refusal> static_gmfss(const GmfssModels& models, int 
   const std::vector<onnx::NamedDim> dims = gmfss_dims(padded_width, padded_height);
   const auto fix = [&](std::span<const std::byte> model) { return onnx::with_fixed_dims(model, dims); };
   const std::string size = std::format("{}x{}", padded_width, padded_height);
-  GmfssModels fixed;
-  for (const auto& [from, into] :
-       {std::pair{&models.pair, &fixed.pair}, std::pair{&models.fusion, &fixed.fusion}}) {
-    auto derived = derived_model(*from, size, dir, fix);
-    if (!derived) return std::unexpected(std::move(derived.error()));
+  // Side by side: a processor without SHA instructions takes half a second on their fingerprints.
+  const std::array<const std::filesystem::path*, 2> from{&models.fusion, &models.pair};
+  std::array<std::expected<std::filesystem::path, Refusal>, 2> derived;
+  in_parallel("gmfss-models", from.size(), 2, [&](std::size_t k) {
+    derived[k] = derived_model(*from[k], size, dir, fix);
     // One size per played video definition: the old ones go.
-    purge_sized_derivatives(dir, core::to_utf8(from->stem()) + "-", *derived);
-    *into = std::move(*derived);
-  }
-  return fixed;
+    if (derived[k]) purge_sized_derivatives(dir, core::to_utf8(from[k]->stem()) + "-", *derived[k]);
+  });
+  for (auto& one : derived)
+    if (!one) return std::unexpected(std::move(one.error()));
+  return GmfssModels{.pair = std::move(*derived[1]), .fusion = std::move(*derived[0])};
 }
 
 }  // namespace kirari::app::play

@@ -115,8 +115,10 @@ TEST_CASE("onnx: FLOAT in float_data, element by element or packed", "[lower][on
 }
 
 TEST_CASE("onnx: raw FLOAT16 and in int32_data, exact conversion", "[lower][onnx]") {
-  const std::vector<float> values{1.0F, -2.5F, 65504.0F, 6.103515625e-05F};
-  auto raw = read_initializer(test::tensor_f16("w", {4}, values));
+  // Four by four by the processor's own conversion, the last three one by one: a subnormal among each.
+  const std::vector<float> values{1.0F,        -2.5F, 65504.0F, 6.103515625e-05F, 0.0F,        0x1p-24F,
+                                  -0x1.8p-20F, -0.0F, 0.5F,     -65504.0F,        0x1.ff8p-15F};
+  auto raw = read_initializer(test::tensor_f16("w", {11}, values));
   REQUIRE(raw);
   CHECK(raw->data_type == onnx::kFloat16);
   CHECK(raw->floats == values);

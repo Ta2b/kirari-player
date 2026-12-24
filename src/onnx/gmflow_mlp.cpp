@@ -284,12 +284,9 @@ const char* layer_problem(const GmflowMlp& mlp, const GmflowMlpLayer& l) {
 
 }  // namespace
 
-std::expected<GmflowMlp, Refusal> gmflow_mlp(std::span<const std::byte> pair) {
-  auto parsed = ir::read_onnx(pair);
-  if (!parsed) return std::unexpected(Refusal{RefusalCode::ModelUnreadable, parsed.error().detail});
-  const OnnxView g(*parsed);
+std::expected<GmflowMlp, Refusal> gmflow_mlp(const OnnxView& pair) {
   GmflowMlp mlp;
-  Reading reading{.g = g, .mlp = mlp, .weights = {}};
+  Reading reading{.g = pair, .mlp = mlp, .weights = {}};
   for (int scale = 0; scale < kScales; ++scale)
     for (int layer = 0; layer < kLayers; ++layer) {
       if (auto ok = read_use(reading, scale, layer); !ok) return std::unexpected(std::move(ok.error()));

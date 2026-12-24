@@ -229,13 +229,10 @@ std::expected<void, Refusal> check_net(const GmfssGrid& grid, std::string_view w
 
 }  // namespace
 
-std::expected<GmfssPairNets, Refusal> gmfss_pair_nets(std::span<const std::byte> pair) {
-  auto parsed = ir::read_onnx(pair);
-  if (!parsed) return std::unexpected(Refusal{RefusalCode::ModelUnreadable, parsed.error().detail});
-  const OnnxView view(*parsed);
-  auto feature_net = features(view);
+std::expected<GmfssPairNets, Refusal> gmfss_pair_nets(const OnnxView& pair) {
+  auto feature_net = features(pair);
   if (!feature_net) return std::unexpected(std::move(feature_net.error()));
-  auto metric_net = metric(view);
+  auto metric_net = metric(pair);
   if (!metric_net) return std::unexpected(std::move(metric_net.error()));
   GmfssPairNets nets{.features = std::move(*feature_net), .metric = std::move(*metric_net)};
   if (auto ok = gmfss_pair_check(nets); !ok) return std::unexpected(std::move(ok.error()));

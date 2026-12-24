@@ -25,14 +25,9 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace ir = lower::onnx;
-
 // GMFlow reads the pair's half images as they are (half0, half1): the whole flow. The pair at half flow
 // (s05), which halved them again, is removed.
-std::expected<void, Refusal> full_flow(std::span<const std::byte> pair) {
-  const auto model = ir::read_onnx(pair);
-  if (!model) return refuse(RefusalCode::ModelUnreadable, model.error().detail);
-  const onnx::OnnxView g(*model);
+std::expected<void, Refusal> full_flow(const onnx::OnnxView& g) {
   const auto* a = g.node("/flownet/Sub", "Sub");
   const auto* b = g.node("/flownet/Sub_1", "Sub");
   if (a != nullptr && b != nullptr && a->inputs.size() == 2 && b->inputs.size() == 2 &&
@@ -86,7 +81,7 @@ class Net final : public GmflowPairFlowNet {
     if (buffer_ != nullptr) static_cast<void>(cudaFree(buffer_));
   }
 
-  std::expected<void, Refusal> build(std::span<const std::byte> pair) {
+  std::expected<void, Refusal> build(const onnx::OnnxView& pair) {
     auto backbone = onnx::gmflow_backbone(pair, onnx::GmflowStemInput::kNormalizeF16);
     if (!backbone) return std::unexpected(std::move(backbone.error()));
     auto attention = onnx::gmflow_attention(pair);
@@ -222,7 +217,7 @@ class Net final : public GmflowPairFlowNet {
 }  // namespace
 
 std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::create(
-    std::span<const std::byte> pair, int height, int width) {
+    const onnx::OnnxView& pair, int height, int width) {
   if (auto full = full_flow(pair); !full) return std::unexpected(std::move(full.error()));
   if (height < 32 || width < 32 || height > 2176 || width > 3840 || height % 32 != 0 || width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "native GMFlow: network size not a multiple of 32");

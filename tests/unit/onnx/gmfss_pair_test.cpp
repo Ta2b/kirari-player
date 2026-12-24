@@ -157,7 +157,9 @@ TEST_CASE("native GMFSS: the exported pair is read", "[onnx][gmfss]") {
     SKIP("GMFSS pair missing from KIRARI_RIFE_MODEL_DIR");
   const auto bytes = read_onnx_bytes(pair);
   REQUIRE(bytes);
-  const auto nets = gmfss_pair_nets(*bytes);
+  const auto model = lower::onnx::read_onnx(*bytes);
+  REQUIRE(model);
+  const auto nets = gmfss_pair_nets(OnnxView(*model));
   REQUIRE(nets);
   CHECK(nets->features.steps.size() == 6);  // three blocks of two convolutions
   CHECK(nets->metric.steps.size() == 5);    // metric_in, three residuals, metric_out

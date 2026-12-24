@@ -93,7 +93,7 @@ namespace kirari::gpu::cuda {
 
 class GmfssPairEngine final : public Engine {
  public:
-  static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> load_direct(std::span<const std::byte> pair,
+  static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> load_direct(const onnx::OnnxView& pair,
                                                                               const onnx::GmfssPairNets& nets,
                                                                               int height, int width,
                                                                               cudaStream_t stream);

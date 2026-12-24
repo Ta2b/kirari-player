@@ -6,25 +6,24 @@
 // a name, a shape or an attribute that is missing or differs.
 #pragma once
 
-#include <cstddef>
 #include <expected>
-#include <span>
 
 #include "core/types.h"
 #include "onnx/gmflow_backbone.h"
+#include "onnx/gmflow_onnx_view.h"
 #include "onnx/gmflow_upsampler.h"
 
 namespace kirari::onnx {
 
 // The backbone and its plan: the stride-2 7 × 7, the six residual blocks (64, 96, 128 channels), the 1 × 1
 // and the trident with shared weights (stride 1 toward the quarter, stride 2 toward the eighth). The pair can
-// be in FP16 or in FP32. Refused: ModelUnreadable (unreadable ONNX), ModelMismatch (a name, a shape or an
-// attribute the kernels do not do, with its name).
-std::expected<GmflowBackbone, Refusal> gmflow_backbone(std::span<const std::byte> pair,
+// be in FP16 or in FP32. Refused: ModelMismatch (a name, a shape or an attribute the kernels do not do, with
+// its name).
+std::expected<GmflowBackbone, Refusal> gmflow_backbone(const OnnxView& pair,
                                                        GmflowStemInput input = GmflowStemInput::kFolded);
 
 // The pair's 3 × 3 (xy flow then 128 features, Relu) and 1 × 1 (9 masks of 4 × 4).
-std::expected<GmflowUpsampler, Refusal> gmflow_upsampler(std::span<const std::byte> pair);
+std::expected<GmflowUpsampler, Refusal> gmflow_upsampler(const OnnxView& pair);
 
 // Does the plan hold for the kernels? Each operation reads tensors already written and statistics already
 // made on that tensor, writes a new tensor of the size its stride requires, and only asks for what the

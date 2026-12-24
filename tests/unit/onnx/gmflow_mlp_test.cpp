@@ -174,7 +174,7 @@ Bytes fake_mlp(const FakeMlp& f) {
 
 TEST_CASE("native GMFlow: the MLP of the fake transformer is read, laid out for the kernel",
           "[onnx][gmflow]") {
-  const auto mlp = gmflow_mlp(fake_mlp(FakeMlp{}));
+  const auto mlp = read_graph(gmflow_mlp, fake_mlp(FakeMlp{}));
   INFO((mlp ? std::string() : mlp.error().detail));
   REQUIRE(mlp);
   CHECK(mlp->channels == kC);
@@ -194,14 +194,14 @@ TEST_CASE("native GMFlow: the MLP of the fake transformer is read, laid out for 
   CHECK(use.message == "/flownet/transformer/layers.1/cross_attn_ffn/norm1_1/LayerNormalization_output_0");
   CHECK(use.output == "/flownet/transformer/layers.1/cross_attn_ffn_1/Add_output_0");
   // The player's pair is in FP16: √2 is 1.4140625 there, the GELU stays the same.
-  CHECK(gmflow_mlp(fake_mlp({.sqrt2 = 1.4140625F})));
+  CHECK(read_graph(gmflow_mlp, fake_mlp({.sqrt2 = 1.4140625F})));
   // An export that duplicates the eighth's weights under another name, with the same values, is read.
-  CHECK(gmflow_mlp(fake_mlp({.quarter_weights_copied = true})));
+  CHECK(read_graph(gmflow_mlp, fake_mlp({.quarter_weights_copied = true})));
 }
 
 TEST_CASE("native GMFlow: the faults of the fake MLP are refused", "[onnx][gmflow]") {
   const auto refused = [](const FakeMlp& f) {
-    const auto mlp = gmflow_mlp(fake_mlp(f));
+    const auto mlp = read_graph(gmflow_mlp, fake_mlp(f));
     return !mlp && mlp.error().code == RefusalCode::ModelMismatch;
   };
   CHECK(refused({.sqrt2 = 1.5F}));  // another GELU
@@ -219,13 +219,10 @@ TEST_CASE("native GMFlow: the faults of the fake MLP are refused", "[onnx][gmflo
   CHECK(refused({.w2_transposed = true}));
   CHECK(refused({.no_quarter = true}));
   CHECK(refused({.hidden = 96}));  // not in slices of 64
-  const auto garbage = gmflow_mlp(std::vector<std::byte>(16, std::byte{0x7f}));
-  REQUIRE_FALSE(garbage);
-  CHECK(garbage.error().code == RefusalCode::ModelUnreadable);
 }
 
 TEST_CASE("native GMFlow: the MLP holds, its faults are refused", "[onnx][gmflow]") {
-  const auto read = gmflow_mlp(fake_mlp(FakeMlp{}));
+  const auto read = read_graph(gmflow_mlp, fake_mlp(FakeMlp{}));
   REQUIRE(read);
   CHECK(gmflow_mlp_check(*read));
   const auto broken = [&](auto&& change) {

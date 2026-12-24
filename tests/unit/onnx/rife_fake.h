@@ -13,6 +13,8 @@
 #include <string_view>
 #include <vector>
 
+#include "lower/onnx_model.h"
+#include "onnx/gmflow_onnx_view.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
 
@@ -40,6 +42,13 @@ void integer(Bytes& out, std::uint32_t number, std::uint64_t value) {
 Bytes text(std::string_view s) {
   return {reinterpret_cast<const std::byte*>(s.data()),
           reinterpret_cast<const std::byte*>(s.data()) + s.size()};
+}
+
+// What read makes of the graph of file.
+template <class Read, class... More>
+auto read_graph(const Read& read, const Bytes& file, More... more) {
+  return lower::onnx::read_onnx(file).and_then(
+      [&](const lower::onnx::Model& model) { return read(OnnxView(model), more...); });
 }
 
 struct Attr {

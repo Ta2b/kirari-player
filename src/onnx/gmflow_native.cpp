@@ -5,8 +5,6 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
-#include <functional>
-#include <map>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -30,22 +28,11 @@ std::unexpected<Refusal> missing(std::string detail) {
 constexpr std::string_view kNodes = "/flownet/backbone/";
 constexpr std::string_view kWeights = "gmfss.flownet.backbone.";
 
-struct Model {
-  std::map<std::string, const ir::Tensor*, std::less<>> constants;
-  std::map<std::string, const ir::Node*, std::less<>> nodes;
-};
-
-// Node name if it exists and does op, otherwise null.
-const ir::Node* node_of(const Model& model, const std::string& name, std::string_view op) {
-  const auto found = model.nodes.find(name);
-  return found != model.nodes.end() && found->second->op_type == op ? found->second : nullptr;
-}
-
 // Conv node, with weights "<prefix><module>.weight" (and .bias if bias), which reads input.
-std::expected<GmflowConv, Refusal> read_conv(const Model& model, std::string_view node_name,
+std::expected<GmflowConv, Refusal> read_conv(const OnnxView& g, std::string_view node_name,
                                              std::string_view module, bool bias, int kernel, int stride,
                                              const std::string& input, std::string_view prefix = kWeights) {
-  const ir::Node* node = node_of(model, std::string(node_name), "Conv");
+  const ir::Node* node = g.node(node_name, "Conv");
   const std::string weight_name = std::format("{}{}.weight", prefix, module);
   const std::string bias_name = std::format("{}{}.bias", prefix, module);
   if (node == nullptr) return missing(std::format("Conv {}", node_name));
@@ -56,53 +43,53 @@ std::expected<GmflowConv, Refusal> read_conv(const Model& model, std::string_vie
   if (const char* why = onnx_conv_problem(*node, kernel, stride, kernel / 2); why != nullptr)
     return missing(std::format("{}: {} outside the expected {}×{} of stride {}", node_name, why, kernel,
                                kernel, stride));
-  const auto weight = model.constants.find(weight_name);
-  if (weight == model.constants.end()) return missing("weights " + weight_name);
-  const std::vector<std::int64_t>& d = weight->second->dims;
+  const ir::Tensor* weight = g.constant(weight_name);
+  if (weight == nullptr) return missing("weights " + weight_name);
+  const std::vector<std::int64_t>& d = weight->dims;
   if (d.size() != 4 || d[2] != kernel || d[3] != kernel || d[0] < 1 || d[1] < 1)
     return missing(std::format("{}: {}×{} weights expected", weight_name, kernel, kernel));
   GmflowConv conv{.kernel = kernel, .cin = static_cast<int>(d[1]), .cout = static_cast<int>(d[0])};
   const auto count = static_cast<std::size_t>(d[0] * d[1] * kernel * kernel);
-  if (weight->second->floats.size() != count) return missing(weight_name + ": size");
-  conv.weights = conv_weights_tap_major(weight->second->floats, conv.cout, conv.cin, kernel * kernel);
+  if (weight->floats.size() != count) return missing(weight_name + ": size");
+  conv.weights = conv_weights_tap_major(weight->floats, conv.cout, conv.cin, kernel * kernel);
   conv.bias.assign(static_cast<std::size_t>(conv.cout), 0.0F);
   if (bias) {
-    const auto b = model.constants.find(bias_name);
-    if (b == model.constants.end() || b->second->floats.size() != static_cast<std::size_t>(conv.cout))
+    const ir::Tensor* b = g.constant(bias_name);
+    if (b == nullptr || b->floats.size() != static_cast<std::size_t>(conv.cout))
       return missing("bias " + bias_name);
-    conv.bias = b->second->floats;
-  } else if (model.constants.contains(bias_name)) {
+    conv.bias = b->floats;
+  } else if (g.constant(bias_name) != nullptr) {
     return missing(bias_name + ": unexpected bias");
   }
   return conv;
 }
 
 // A constant of n values, all equal to value if value is given.
-bool constant_is(const Model& model, const std::string& name, std::size_t n, const float* value) {
-  const auto found = model.constants.find(name);
-  if (found == model.constants.end() || found->second->floats.size() != n) return false;
-  return value == nullptr || std::ranges::all_of(found->second->floats, [&](float v) { return v == *value; });
+bool constant_is(const OnnxView& g, const std::string& name, std::size_t n, const float* value) {
+  const ir::Tensor* found = g.constant(name);
+  if (found == nullptr || found->floats.size() != n) return false;
+  return value == nullptr || std::ranges::all_of(found->floats, [&](float v) { return v == *value; });
 }
 
 // InstanceNormalization node, without parameters (scale 1, offset 0), which reads input: its ε.
-std::expected<float, Refusal> read_norm(const Model& model, const std::string& node_name,
+std::expected<float, Refusal> read_norm(const OnnxView& g, const std::string& node_name,
                                         const std::string& input, int channels) {
-  const ir::Node* node = node_of(model, node_name, "InstanceNormalization");
+  const ir::Node* node = g.node(node_name, "InstanceNormalization");
   if (node == nullptr) return missing("InstanceNormalization " + node_name);
   if (node->inputs.size() != 3 || node->inputs[0] != input || node->outputs.size() != 1)
     return missing(node_name + ": does not read the convolution before it");
   constexpr float kOne = 1.0F, kZero = 0.0F;
   const auto n = static_cast<std::size_t>(channels);
-  if (!constant_is(model, node->inputs[1], n, &kOne) || !constant_is(model, node->inputs[2], n, &kZero))
+  if (!constant_is(g, node->inputs[1], n, &kOne) || !constant_is(g, node->inputs[2], n, &kZero))
     return missing(node_name + ": learned scale or shift");
   const ir::Attribute* eps = node->attribute("epsilon");
   return eps != nullptr ? eps->f : 1e-5F;
 }
 
 // Node name, op, which reads input as its first input: its output, or empty.
-std::string output_of(const Model& model, const std::string& name, std::string_view op,
+std::string output_of(const OnnxView& g, const std::string& name, std::string_view op,
                       const std::string& input) {
-  const ir::Node* node = node_of(model, name, op);
+  const ir::Node* node = g.node(name, op);
   if (node == nullptr || node->inputs.empty() || node->inputs[0] != input || node->outputs.size() != 1)
     return {};
   return node->outputs[0];
@@ -114,18 +101,18 @@ struct ImageNorm {
   std::array<float, 3> mean{};
   std::array<float, 3> deviation{};
 };
-std::string read_image(const Model& model, ImageNorm& b) {
+std::string read_image(const OnnxView& g, ImageNorm& b) {
   std::array<std::string, 2> divided;
   for (std::size_t side = 0; side < 2; ++side) {
     const std::string tail = side == 0 ? "" : "_1";
-    const ir::Node* sub = node_of(model, "/flownet/Sub" + tail, "Sub");
-    const ir::Node* div = node_of(model, "/flownet/Div" + tail, "Div");
+    const ir::Node* sub = g.node("/flownet/Sub" + tail, "Sub");
+    const ir::Node* div = g.node("/flownet/Div" + tail, "Div");
     if (sub == nullptr || div == nullptr || sub->inputs.size() != 2 || div->inputs.size() != 2 ||
         sub->outputs.size() != 1 || div->inputs[0] != sub->outputs[0] ||
-        !constant_is(model, sub->inputs[1], 3, nullptr) || !constant_is(model, div->inputs[1], 3, nullptr))
+        !constant_is(g, sub->inputs[1], 3, nullptr) || !constant_is(g, div->inputs[1], 3, nullptr))
       return {};
-    const std::vector<float>& mean = model.constants.find(sub->inputs[1])->second->floats;
-    const std::vector<float>& deviation = model.constants.find(div->inputs[1])->second->floats;
+    const std::vector<float>& mean = g.constant(sub->inputs[1])->floats;
+    const std::vector<float>& deviation = g.constant(div->inputs[1])->floats;
     for (std::size_t c = 0; c < 3; ++c) {
       if (!(deviation[c] > 0.0F) || !std::isfinite(deviation[c]) || !std::isfinite(mean[c])) return {};
       if (side == 1 && (b.mean[c] != mean[c] || b.deviation[c] != deviation[c])) return {};
@@ -134,7 +121,7 @@ std::string read_image(const Model& model, ImageNorm& b) {
     }
     divided[side] = div->outputs.empty() ? std::string() : div->outputs[0];
   }
-  const ir::Node* concat = node_of(model, "/flownet/Concat", "Concat");
+  const ir::Node* concat = g.node("/flownet/Concat", "Concat");
   const ir::Attribute* axis = concat != nullptr ? concat->attribute("axis") : nullptr;
   if (concat == nullptr || concat->inputs != std::vector{divided[0], divided[1]} || axis == nullptr ||
       axis->i != 0 || concat->outputs.size() != 1)
@@ -216,7 +203,7 @@ constexpr std::array<BlockSpec, 6> kBlocks{{{1, 0, 1, false},
 
 // Reading in progress: the plan, and the ONNX name of the current output (x) with its read in the plan.
 struct Reader {
-  const Model& model;
+  const OnnxView& g;
   Planner plan;
   float epsilon = 0.0F;
   std::string x_name;
@@ -228,17 +215,17 @@ std::expected<std::string, Refusal> conv_norm(Reader& r, const std::string& pref
                                               std::string_view conv_node, std::string_view norm_node,
                                               std::string_view module, bool bias, int kernel, int stride,
                                               const std::string& input, GmflowRead read, GmflowRead& out) {
-  auto conv = read_conv(r.model, prefix + std::string(conv_node), module, bias, kernel, stride, input);
+  auto conv = read_conv(r.g, prefix + std::string(conv_node), module, bias, kernel, stride, input);
   if (!conv) return std::unexpected(std::move(conv.error()));
   const int cout = conv->cout;
-  const std::string conv_out = r.model.nodes.find(prefix + std::string(conv_node))->second->outputs[0];
+  const std::string conv_out = r.g.node(prefix + std::string(conv_node), "Conv")->outputs[0];
   const std::string norm_name = prefix + std::string(norm_node);
-  auto eps = read_norm(r.model, norm_name, conv_out, cout);
+  auto eps = read_norm(r.g, norm_name, conv_out, cout);
   if (!eps) return std::unexpected(std::move(eps.error()));
   if (r.epsilon != 0.0F && *eps != r.epsilon) return missing(norm_name + ": ε different from the others");
   r.epsilon = *eps;
   out = r.plan.conv(r.plan.add_conv(std::move(*conv)), stride, read, true);
-  return r.model.nodes.find(norm_name)->second->outputs[0];
+  return r.g.node(norm_name, "InstanceNormalization")->outputs[0];
 }
 
 std::expected<void, Refusal> add_block(Reader& r, const BlockSpec& spec) {
@@ -248,12 +235,12 @@ std::expected<void, Refusal> add_block(Reader& r, const BlockSpec& spec) {
   auto n1 = conv_norm(r, prefix, "conv1/Conv", "norm1/InstanceNormalization", module + ".conv1", false, 3,
                       spec.stride, r.x_name, r.x, y);
   if (!n1) return std::unexpected(std::move(n1.error()));
-  const std::string h1 = output_of(r.model, prefix + "relu/Relu", "Relu", *n1);
+  const std::string h1 = output_of(r.g, prefix + "relu/Relu", "Relu", *n1);
   if (h1.empty()) return missing(prefix + "relu/Relu");
   auto n2 = conv_norm(r, prefix, "conv2/Conv", "norm2/InstanceNormalization", module + ".conv2", false, 3, 1,
                       h1, y, y);
   if (!n2) return std::unexpected(std::move(n2.error()));
-  const std::string h2 = output_of(r.model, prefix + "relu_1/Relu", "Relu", *n2);
+  const std::string h2 = output_of(r.g, prefix + "relu_1/Relu", "Relu", *n2);
   if (h2.empty()) return missing(prefix + "relu_1/Relu");
   std::string skip_name = r.x_name;
   GmflowRead skip = r.x;
@@ -264,13 +251,13 @@ std::expected<void, Refusal> add_block(Reader& r, const BlockSpec& spec) {
     if (!n3) return std::unexpected(std::move(n3.error()));
     skip_name = *n3;
     skip.relu = false;  // the shortcut has no Relu
-  } else if (r.model.constants.contains(std::format("{}{}.weight", kWeights, ds_module))) {
+  } else if (r.g.constant(std::format("{}{}.weight", kWeights, ds_module)) != nullptr) {
     return missing(module + ": unexpected shortcut");
   }
-  const ir::Node* add = node_of(r.model, prefix + "Add", "Add");
+  const ir::Node* add = r.g.node(prefix + "Add", "Add");
   if (add == nullptr || add->inputs != std::vector{skip_name, h2} || add->outputs.size() != 1)
     return missing(prefix + "Add: shortcut + block expected");
-  r.x_name = output_of(r.model, prefix + "relu_2/Relu", "Relu", add->outputs[0]);
+  r.x_name = output_of(r.g, prefix + "relu_2/Relu", "Relu", add->outputs[0]);
   if (r.x_name.empty()) return missing(prefix + "relu_2/Relu");
   r.x = r.plan.end(y, skip);
   return {};
@@ -278,7 +265,7 @@ std::expected<void, Refusal> add_block(Reader& r, const BlockSpec& spec) {
 
 std::expected<void, Refusal> read_all(Reader& r, GmflowBackbone& b) {
   ImageNorm norm;
-  const std::string image = read_image(r.model, norm);
+  const std::string image = read_image(r.g, norm);
   if (image.empty()) return missing("frame normalization (/flownet/Sub, /flownet/Div, /flownet/Concat)");
   b.image = r.plan.tensor(0, 3);
   auto n = conv_norm(r, std::string(kNodes), "conv1/Conv", "norm1/InstanceNormalization", "conv1", false, 7,
@@ -291,20 +278,20 @@ std::expected<void, Refusal> read_all(Reader& r, GmflowBackbone& b) {
   } else {
     for (std::size_t c = 0; c < b.deviation.size(); ++c) b.deviation[c] = as_half(norm.deviation[c]);
   }
-  r.x_name = output_of(r.model, std::string(kNodes) + "relu1/Relu", "Relu", *n);
+  r.x_name = output_of(r.g, std::string(kNodes) + "relu1/Relu", "Relu", *n);
   if (r.x_name.empty()) return missing("relu1");
   for (const BlockSpec& spec : kBlocks) {
     if (auto ok = add_block(r, spec); !ok) return ok;
   }
-  auto conv2 = read_conv(r.model, std::string(kNodes) + "conv2/Conv", "conv2", true, 1, 1, r.x_name);
+  auto conv2 = read_conv(r.g, std::string(kNodes) + "conv2/Conv", "conv2", true, 1, 1, r.x_name);
   if (!conv2) return std::unexpected(std::move(conv2.error()));
   const GmflowRead e = r.plan.conv(r.plan.add_conv(std::move(*conv2)), 1, r.x, false);
-  const std::string e_name = r.model.nodes.find(std::string(kNodes) + "conv2/Conv")->second->outputs[0];
+  const std::string e_name = r.g.node(std::string(kNodes) + "conv2/Conv", "Conv")->outputs[0];
   auto quarter =
-      read_conv(r.model, std::string(kNodes) + "trident_conv/Conv", "trident_conv", false, 3, 1, e_name);
+      read_conv(r.g, std::string(kNodes) + "trident_conv/Conv", "trident_conv", false, 3, 1, e_name);
   if (!quarter) return std::unexpected(std::move(quarter.error()));
   auto eighth =
-      read_conv(r.model, std::string(kNodes) + "trident_conv/Conv_1", "trident_conv", false, 3, 2, e_name);
+      read_conv(r.g, std::string(kNodes) + "trident_conv/Conv_1", "trident_conv", false, 3, 2, e_name);
   if (!eighth) return std::unexpected(std::move(eighth.error()));
   const int trident = r.plan.add_conv(std::move(*quarter));  // the same weights at both strides
   b.quarter = r.plan.conv(trident, 1, e, false).tensor;
@@ -396,61 +383,40 @@ bool output_is(const GmflowBackbone& b, const Progress& p, int id, int level) {
   return t.level == level && t.channels == kGmflowMaxChannels;
 }
 
-Model index(const ir::Graph& graph) {
-  Model model;
-  for (const ir::Tensor& tensor : graph.initializers) model.constants.emplace(tensor.name, &tensor);
-  for (const ir::Node& node : graph.nodes) {
-    model.nodes.emplace(node.name, &node);
-    if (node.op_type != "Constant" || node.outputs.size() != 1) continue;
-    for (const ir::Attribute& a : node.attributes) {
-      if (a.name == "value" && a.tensors.size() == 1)
-        model.constants.emplace(node.outputs[0], a.tensors.data());
-    }
-  }
-  return model;
-}
 }  // namespace
 
-std::expected<GmflowBackbone, Refusal> gmflow_backbone(std::span<const std::byte> pair,
-                                                       GmflowStemInput input) {
-  auto parsed = ir::read_onnx(pair);
-  if (!parsed) return std::unexpected(Refusal{RefusalCode::ModelUnreadable, parsed.error().detail});
-  const Model model = index(parsed->graph);
+std::expected<GmflowBackbone, Refusal> gmflow_backbone(const OnnxView& pair, GmflowStemInput input) {
   GmflowBackbone backbone;
   backbone.stem_input = input;
-  Reader reader{.model = model, .plan = Planner(backbone)};
+  Reader reader{.g = pair, .plan = Planner(backbone)};
   if (auto ok = read_all(reader, backbone); !ok) return std::unexpected(std::move(ok.error()));
   if (auto ok = gmflow_backbone_check(backbone); !ok) return std::unexpected(std::move(ok.error()));
   return backbone;
 }
 
-std::expected<GmflowUpsampler, Refusal> gmflow_upsampler(std::span<const std::byte> pair) {
-  auto parsed = ir::read_onnx(pair);
-  if (!parsed) return std::unexpected(Refusal{RefusalCode::ModelUnreadable, parsed.error().detail});
-  const Model model = index(parsed->graph);
+std::expected<GmflowUpsampler, Refusal> gmflow_upsampler(const OnnxView& pair) {
   constexpr std::string_view kPrefix = "gmfss.flownet.upsampler.";
   const std::string first_name = "/flownet/upsampler/upsampler.0/Conv";
-  const ir::Node* first_node = node_of(model, first_name, "Conv");
-  const ir::Node* flow = node_of(model, "/flownet/feature_flow_attn_1/Transpose_6", "Transpose");
-  const ir::Node* features = node_of(model, "/flownet/transformer_1/Transpose_3", "Transpose");
+  const ir::Node* first_node = pair.node(first_name, "Conv");
+  const ir::Node* flow = pair.node("/flownet/feature_flow_attn_1/Transpose_6", "Transpose");
+  const ir::Node* features = pair.node("/flownet/transformer_1/Transpose_3", "Transpose");
   if (first_node == nullptr || first_node->inputs.empty() || flow == nullptr || flow->outputs.size() != 1 ||
       features == nullptr || features->outputs.size() != 1)
     return missing("upsampler: flow or features at a quarter");
   const std::string& in = first_node->inputs.front();
-  const auto producer = std::ranges::find_if(
-      parsed->graph.nodes, [&](const ir::Node& node) { return node.outputs == std::vector{in}; });
-  if (producer == parsed->graph.nodes.end() || producer->op_type != "Concat" ||
+  const ir::Node* producer = pair.producer(in);
+  if (producer == nullptr || producer->op_type != "Concat" ||
       producer->inputs != std::vector{flow->outputs.front(), features->outputs.front()})
     return missing("upsampler: concatenation flow xy then features");
   const ir::Attribute* axis = producer->attribute("axis");
   if (axis == nullptr || axis->i != 1) return missing("upsampler: concatenation per channel");
-  auto first = read_conv(model, first_name, "0", true, 3, 1, in, kPrefix);
+  auto first = read_conv(pair, first_name, "0", true, 3, 1, in, kPrefix);
   if (!first) return std::unexpected(std::move(first.error()));
   if (first->cin != 130 || first->cout != 256) return missing("upsampler.0: 130 → 256 channels");
   const std::string relu =
-      output_of(model, "/flownet/upsampler/upsampler.1/Relu", "Relu", first_node->outputs.front());
+      output_of(pair, "/flownet/upsampler/upsampler.1/Relu", "Relu", first_node->outputs.front());
   if (relu.empty()) return missing("upsampler.1: Relu expected");
-  auto mask = read_conv(model, "/flownet/upsampler/upsampler.2/Conv", "2", true, 1, 1, relu, kPrefix);
+  auto mask = read_conv(pair, "/flownet/upsampler/upsampler.2/Conv", "2", true, 1, 1, relu, kPrefix);
   if (!mask) return std::unexpected(std::move(mask.error()));
   if (mask->cin != 256 || mask->cout != 144) return missing("upsampler.2: 256 → 144 channels");
   return GmflowUpsampler{.first = std::move(*first), .mask = std::move(*mask)};
