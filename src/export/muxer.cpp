@@ -60,6 +60,13 @@ std::unexpected<Refusal> write_refused(RefusalCode code, std::string_view where,
   return refuse_av(err == AVERROR(ENOSPC) ? RefusalCode::InsufficientSpace : code, where, err);
 }
 
+// Cuts FFmpeg's reads and writes once the stop is requested.
+AVIOInterruptCB cut_by(std::stop_token& stop) {
+  return {
+      .callback = [](void* token) { return static_cast<std::stop_token*>(token)->stop_requested() ? 1 : 0; },
+      .opaque = &stop};
+}
+
 // --- Chapters ---
 
 // The chapters on the file's timeline, which starts at 0 like the video (start_us: the source's start).
@@ -104,9 +111,7 @@ std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
   const std::string source_text = core::to_utf8(source);
   const std::string source_url = file_url(source);
   m.reading_stop_ = std::make_unique<std::stop_token>();
-  const AVIOInterruptCB interrupt{
-      .callback = [](void* stop) { return static_cast<std::stop_token*>(stop)->stop_requested() ? 1 : 0; },
-      .opaque = m.reading_stop_.get()};
+  const AVIOInterruptCB interrupt = cut_by(*m.reading_stop_);
   auto file = av::FileInput::open(source_url, source, interrupt);
   if (!file) return refuse_av(RefusalCode::MediaUnreadable, source_text, file.error());
   m.source_ = std::move(*file);
@@ -139,6 +144,8 @@ std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
           avformat_alloc_output_context2(&m.output_, nullptr, format.c_str(), output_text.c_str());
       err < 0)
     return refuse_av(RefusalCode::FileUnwritable, output_text, err);
+  m.ending_stop_ = std::make_unique<std::stop_token>();
+  m.output_->interrupt_callback = cut_by(*m.ending_stop_);
   m.pending_.reset(av_packet_alloc());
   if (!m.pending_) return refuse(RefusalCode::EncodeFailed, "mux: memory");
   return m;
@@ -152,6 +159,7 @@ Muxer::Muxer(Muxer&& other) noexcept
       container_(other.container_),
       reading_stop_(std::move(other.reading_stop_)),
       source_(std::move(other.source_)),
+      ending_stop_(std::move(other.ending_stop_)),
       input_(std::move(other.input_)),
       output_(std::exchange(other.output_, nullptr)),
       map_(std::move(other.map_)),
@@ -332,7 +340,8 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
     opened_ = true;
     claim.close();
     if (!claim) return refuse(RefusalCode::FileUnwritable, core::to_utf8(partial_path_));
-    if (const int err = avio_open(&out.pb, out.url, AVIO_FLAG_WRITE); err < 0)
+    if (const int err = avio_open2(&out.pb, out.url, AVIO_FLAG_WRITE, &out.interrupt_callback, nullptr);
+        err < 0)
       return write_refused(RefusalCode::FileUnwritable, core::to_utf8(partial_path_), err);
   }
   AVDictionary* options = nullptr;
@@ -547,8 +556,10 @@ std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
   if (auto copied = write_copies(std::numeric_limits<std::int64_t>::max(), stop); !copied) return copied;
   if (dropped_copies_ > 1)
     log_channel("export")->warn("{} copied packets refused by the mux, dropped", dropped_copies_);
-  if (const int err = av_write_trailer(output_); err < 0)
-    return write_refused(RefusalCode::EncodeFailed, "mux: end of file", err);
+  *ending_stop_ = stop;
+  const int ended = av_write_trailer(output_);
+  if (stop.stop_requested()) return cancelled();
+  if (ended < 0) return write_refused(RefusalCode::EncodeFailed, "mux: end of file", ended);
   written_ = bytes();
   if (const int err = close_output(); err < 0) {  // the last buffer flush failed: truncated file
     abandon();

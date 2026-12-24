@@ -36,6 +36,9 @@ extern "C" {
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/chain_shots.h"
+#include "app/play/player/chain_end.h"
+#include "app/play/player/chain_teardown.h"
+#include "app/play/player/close_watch.h"
 #include "app/play/player/drop_check.h"
 #include "app/play/player/loop_watch.h"
 #include "app/play/player/pipeline.h"
@@ -498,6 +501,61 @@ std::shared_ptr<LiveSettings> export_live(const PlaySettings& settings, Factor f
   return live;
 }
 
+// --- Closing ---
+
+// What an export keeps open, from what closes last to what closes first.
+struct OpenExport {
+  std::optional<ChainEngines>& engines;
+  std::shared_ptr<ExportSink>& sink;
+  std::unique_ptr<FrameExport>& frames;
+  std::unique_ptr<exporter::ExportWriter>& writer;  // returns its frames to the conversion buffers
+  std::unique_ptr<Pipeline>& pipeline;
+};
+
+struct ClosedExport {
+  bool placed = false;  // stopped too late: the file had already taken its place
+  exporter::WriterProgress written;
+  std::string left_out;  // the source's tracks the container does not carry
+};
+
+// The threads joined, the engines destroyed, on the window's thread: guarded like the end of playback, since
+// the writing and the reading both wait for a source that may no longer answer. A forced exit leaves the
+// partial file, which a later export removes (partial_file.h).
+ClosedExport close_export(Player& p, Flow& flow, const OpenExport& open, std::optional<ExportEnd> interrupted,
+                          std::optional<CloseWatch>& guard) {
+  p.quit = interrupted == ExportEnd::Quit;
+  const auto [after, reopen] = export_closing(p.quit, p.drop_check.held_video());
+  guard_teardown(guard, p, after, reopen);
+  if (interrupted) {
+    log_channel("app")->info(
+        "export: stopping; the partial file is deleted at the end, a forced exit would leave it");
+    mask_before_teardown(p, after);
+  }
+  ClosedExport closed;
+  // Cancelled or quit while the end was written: abandoned there, unless the file had already taken its
+  // place, which is then reported as it is.
+  if (interrupted) closed.placed = open.writer->abandon();
+  guard_teardown(guard, p, after, reopen);  // the writing did stop: what follows has its own minute
+  closed.written = open.writer->progress();
+  for (const std::string& track : open.writer->left_out())
+    closed.left_out += closed.left_out.empty() ? track : ", " + track;
+  // Shutdown order: the slots returned, the threads stopped, the writing (abandoned if it is not finished:
+  // the partial file is deleted), the conversion, then the engines before their backend.
+  for (const RingFrame& frame : flow.waiting)
+    static_cast<void>(
+        open.pipeline->stages().slot_free(open.sink ? release_of(frame) : p.screen.retire(frame)));
+  flow.waiting.clear();
+  flow.held.reset();
+  if (open.sink && flow.failure && flow.failure->code == RefusalCode::DeviceLost) open.sink->lose_writes();
+  open.pipeline->stages().quit();
+  open.pipeline.reset();
+  open.writer.reset();
+  open.frames.reset();
+  open.sink.reset();  // waits for the YUV writes in flight: the backend is still alive
+  open.engines.reset();
+  return closed;
+}
+
 // --- Export ---
 
 // One attempt. misplaced: set when the CUDA sink met a frame it cannot place; given set, no sink.
@@ -565,6 +623,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   ShotWork* const analysis =
       export_reads_shots(job, source_color, allowed, p.options.shot_plan) ? p.shots : nullptr;
   if (analysis != nullptr) open_whole_shots(*analysis, p.options.file, video);
+  std::optional<CloseWatch> teardown;                   // set at the end, over the destructors too
   const RingRelease ring_release(p.screen);             // after the export's backend
   auto prepared = prepare_chain(p, settings, nullptr);  // the export replays the requested chain, or nothing
   if (!prepared) return stopped(prepared.error());
@@ -731,26 +790,10 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
     }
   }
   const double elapsed = static_cast<double>(host_now_us() - progress.started_us) / 1e6;
-  // Cancelled or quit while the end was written: abandoned there, unless the file had already taken its
-  // place, which is then reported as it is.
-  bool placed_anyway = false;
-  if (interrupted) placed_anyway = (*writer)->abandon();
-  const exporter::WriterProgress written = (*writer)->progress();
-  std::string left_out;  // the source's tracks the container does not carry
-  for (const std::string& track : (*writer)->left_out()) left_out += left_out.empty() ? track : ", " + track;
-  // Shutdown order: the slots returned, the threads stopped, the writing (abandoned if it is not finished:
-  // the partial file is deleted), the conversion, then the engines before their backend.
-  for (const RingFrame& frame : flow.waiting)
-    static_cast<void>((*pipeline)->stages().slot_free(sink ? release_of(frame) : p.screen.retire(frame)));
-  flow.waiting.clear();
-  flow.held.reset();
-  if (sink && flow.failure && flow.failure->code == RefusalCode::DeviceLost) sink->lose_writes();
-  (*pipeline)->stages().quit();
-  pipeline->reset();
-  writer->reset();
-  frames.reset();
-  sink.reset();  // waits for the YUV writes in flight: the backend is still alive
-  prepared->reset();
+  const auto [placed_anyway, written, left_out] = close_export(
+      p, flow,
+      {.engines = *prepared, .sink = sink, .frames = frames, .writer = *writer, .pipeline = *pipeline},
+      interrupted, teardown);
 
   if (interrupted == ExportEnd::Quit) return left_early(*interrupted);
   if (interrupted == ExportEnd::Cancelled && placed_anyway) {

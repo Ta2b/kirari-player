@@ -42,6 +42,7 @@
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/after_gap.h"
 #include "app/play/player/chain_end.h"
+#include "app/play/player/chain_teardown.h"
 #include "app/play/player/close_watch.h"
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/disk_question.h"
@@ -225,20 +226,6 @@ constexpr std::int32_t kPausedWaitMs = 33;
 constexpr std::int64_t kDisplayPollUs = 500'000;
 // Opening the file through the pipeline (demuxer, telecine, subtitles): the probe's bound.
 constexpr std::chrono::seconds kSourceOpenLimit{20};
-// Tearing down a healthy chain (CUDA engines included) takes seconds (placebo_open.cpp).
-constexpr std::chrono::seconds kTeardownLimit{60};
-
-// The end of the chain stuck past kTeardownLimit exits the process. tell: the user did not ask to quit (a
-// reopening, a failure, the end of the video) and the run is not scripted; it then relaunches on the video
-// wanted in place of this one, or received meanwhile, and otherwise says so.
-void guard_chain_end(std::optional<CloseWatch>& guard, const Player& p, bool tell,
-                     std::optional<RelaunchTarget> wanted) {
-  guard.emplace(kTeardownLimit, [tell, &paths = p.paths, wanted = std::move(wanted),
-                                 session = session_tracks(p.relaunch_tracks())] {
-    if (tell) static_cast<void>(ask_stuck_relaunch(paths, wanted, session));
-    exit_chain_stuck(tell);
-  });
-}
 
 // The wait when nothing was presented. An interface animation (menu, bar, hover): one interface frame per
 // kUiFrameUs, not at the video's pace nor the pause's 33 ms.
@@ -1044,28 +1031,6 @@ void classify_chain_loss(const Player& p, const ChainEngines& c, Refusal& failur
 Refusal classified_at_opening(const Player& p, const ChainEngines& c, Refusal refusal) {
   classify_chain_loss(p, c, refusal, loss_near_sleep(p.woke_us, suspend_aware_now_us()));
   return refusal;
-}
-
-// The teardown that follows takes seconds (joining threads, waiting for the GPU, engines): window visible and
-// frozen, Windows marks it "Not responding" after five seconds (chain_end.h: what replaces its last frame).
-void mask_before_teardown(Player& p, AfterChain after) {
-  if (after == AfterChain::Leaves) {
-    SDL_HideWindow(p.screen.window());
-    SDL_SyncWindow(p.screen.window());
-  } else if (after != AfterChain::Fails) {
-    show_loading(p.screen, p.ui, i18n::ui_tr("Loading"));
-  }
-}
-
-// The teardown begins. A player leaving for good (closing, relaunch) stops taking the files of other
-// launches: nobody would read them (single_instance.h).
-void guard_teardown(std::optional<CloseWatch>& guard, const Player& p, AfterChain after,
-                    const std::optional<Reopen>& reopen) {
-  if (after == AfterChain::Leaves || (p.paths.relaunch != nullptr && *p.paths.relaunch))
-    mark_instance_closing();
-  const bool asked = after == AfterChain::Leaves && p.quit;
-  guard_chain_end(guard, p, !asked && !scripted_run(p.options),
-                  relaunch_from_stuck(reopen, p.relaunch_tracks()));
 }
 
 // The preset's chain was built for CUDA; Vulkan plays it one tier lower (auto_bench.h): reopened rebuilt for

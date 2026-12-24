@@ -55,6 +55,20 @@ inline std::optional<RelaunchTarget> relaunch_from_stuck(const std::optional<Reo
                         .tracks = session_tracks(tracks)};
 }
 
+// The end of an export, as the end of a chain. The window closed during it: the player closes, and opens
+// nothing. Otherwise playback comes back, on the video that waited for the end of the export (held, null
+// without one) or on the exported one.
+struct ExportClosing {
+  AfterChain after = AfterChain::Reopens;
+  std::optional<Reopen> reopen;
+};
+inline ExportClosing export_closing(bool quit, const std::filesystem::path* held) {
+  if (quit) return {.after = AfterChain::Leaves, .reopen = std::nullopt};
+  ExportClosing closing{.after = AfterChain::Reopens, .reopen = Reopen{}};
+  if (held != nullptr) closing.reopen->next_file = *held;
+  return closing;
+}
+
 // Where the chain that reopens starts: at asked (a change of size), otherwise on the source on screen.
 // Inverse telecine does not give it the same start again: aimed at there, the source before it could come
 // back.

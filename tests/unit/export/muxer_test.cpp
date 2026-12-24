@@ -10,6 +10,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <expected>
 #include <filesystem>
 #include <fstream>
@@ -255,6 +256,43 @@ TEST_CASE("Mux: a stop requested during the end leaves the destination untouched
   const std::string content((std::istreambuf_iterator<char>(kept)), std::istreambuf_iterator<char>());
   CHECK(content == "old export");
   kept.close();
+  std::error_code error;
+  std::filesystem::remove(output, error);
+}
+
+// The index of an MP4 moved to the head reads and writes the whole file again, minutes for a film on a slow
+// disk: a cancelled export does not go through it.
+TEST_CASE("Mux: a stop requested during the end does not move the index of an MP4", "[export][muxer]") {
+  const std::filesystem::path output = kirari::test::scratch_root() / "kirari-export-muxer-cancelled.mp4";
+  std::filesystem::remove(output);
+  auto muxer = Muxer::open(source_with_audio(), output);
+  REQUIRE(muxer);
+  const CodecContextPtr encoder(avcodec_alloc_context3(nullptr));
+  REQUIRE(encoder);
+  encoder->codec_type = AVMEDIA_TYPE_VIDEO;
+  encoder->codec_id = AV_CODEC_ID_MPEG4;
+  encoder->width = kWidth;
+  encoder->height = kHeight;
+  encoder->pix_fmt = AV_PIX_FMT_YUV420P;
+  encoder->time_base = kMicroseconds;
+  encoder->framerate = {25, 1};
+  REQUIRE(muxer->begin(*encoder));
+  const PacketPtr packet(av_packet_alloc());
+  for (int n = 0; n < kFrames; ++n) {
+    REQUIRE(av_new_packet(packet.get(), 100'000) == 0);
+    std::memset(packet->data, 0, 100'000);
+    packet->pts = packet->dts = n * kFrameUs;
+    packet->flags = AV_PKT_FLAG_KEY;
+    REQUIRE(muxer->write_video(*packet));
+    av_packet_unref(packet.get());
+  }
+  const bool cancelled = GENERATE(true, false);
+  std::stop_source stop;
+  if (cancelled) stop.request_stop();
+  CHECK(muxer->finish(stop.get_token()).has_value() == !cancelled);
+  // The size of the finished file, known once its index is written.
+  CHECK((muxer->bytes() > 0) == !cancelled);
+  CHECK(std::filesystem::exists(output) == !cancelled);
   std::error_code error;
   std::filesystem::remove(output, error);
 }
