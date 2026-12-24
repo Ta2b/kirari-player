@@ -68,10 +68,10 @@ std::expected<VkPhysicalDevice, Refusal> choose_device(const InstanceFunctions& 
   for (VkPhysicalDevice device : devices) {
     const DeviceCaps caps = probe_device(fn, device, api);
     if (caps.uuid == *wanted) return device;
-    seen += std::format(" {} ({})", uuid_text(caps.uuid), caps.device_name);
+    seen += std::format(" {} ({})", model_text(caps), caps.device_name);
   }
   return refuse(RefusalCode::DeviceUnavailable,
-                std::format("no device with UUID {}; present:{}", uuid_text(*wanted), seen));
+                std::format("no device with the UUID asked for; present:{}", seen));
 }
 
 // A compute family: without graphics preferably (asynchronous queue), otherwise the first one.

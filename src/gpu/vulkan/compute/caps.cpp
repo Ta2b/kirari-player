@@ -213,10 +213,8 @@ Features features_from_chain(const VkPhysicalDeviceFeatures2* chain) {
   return f;
 }
 
-std::string uuid_text(const DeviceUuid& uuid) {
-  std::string out;
-  for (const std::uint8_t byte : uuid) out += std::format("{:02x}", byte);
-  return out;
+std::string model_text(const DeviceCaps& caps) {
+  return std::format("{:04x}:{:04x}", caps.vendor_id, caps.device_id);
 }
 
 std::string pci_text(const PciAddress& pci) {
@@ -239,11 +237,11 @@ std::string describe(const DeviceCaps& caps) {
   if (f.buffer_float32_atomic_add) matrices += ", atomic float addition";
   const auto flag = [](bool on, const char* name) { return on ? std::format(", {}", name) : std::string{}; };
   return std::format(
-      "{} ({} {}), Vulkan {}, UUID {}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
+      "{} ({} {}), Vulkan {}, device {}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
       "invocations, "
       "shared {} B, buffer {} B{}",
-      caps.device_name, caps.driver_name, caps.driver_info, version_text(caps.api_version),
-      uuid_text(caps.uuid), caps.pci ? std::format(", PCI {}", pci_text(*caps.pci)) : std::string{},
+      caps.device_name, caps.driver_name, caps.driver_info, version_text(caps.api_version), model_text(caps),
+      caps.pci ? std::format(", PCI {}", pci_text(*caps.pci)) : std::string{},
       flag(f.timeline_semaphore, "timeline"), flag(f.storage_buffer_16bit, "16-bit storage"),
       flag(f.shader_float16, "fp16"), flag(caps.float16_to_nearest, "fp16 rounded to nearest"),
       flag(f.shader_int16, "int16"), flag(f.subgroup_size_control, "subgroup control"),
