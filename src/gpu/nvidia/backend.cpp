@@ -394,7 +394,7 @@ void CudaBackend::free_after_lanes(void* memory) {
   const auto handle = reinterpret_cast<std::uintptr_t>(memory);
   forget_pan(std::span(&handle, 1));
   hazards_.forget(handle);  // freed behind all lanes
-  // A future allocation at the same address does not inherit RIFE's window.
+  // A future allocation at the same address does not inherit how RIFE's input was filled.
   forget_rife_input(reinterpret_cast<std::uintptr_t>(memory));
   cudaStream_t free_on = stream_;
   bool ordered = free_on != nullptr;
@@ -456,8 +456,8 @@ GpuTiming& CudaBackend::stage(std::string_view name) {
 
 std::expected<void, Refusal> CudaBackend::enqueue(Engine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs) {
-  if (auto* rife = dynamic_cast<RifeFusedEngine*>(&engine)) return enqueue_rife_fused(*rife, inputs, outputs);
-  if (auto* drba = dynamic_cast<DrbaFusedEngine*>(&engine)) return enqueue_drba_fused(*drba, inputs, outputs);
+  if (auto* images = dynamic_cast<InterpolationEngine*>(&engine))
+    return enqueue_interpolation(*images, inputs, outputs);
   if (dynamic_cast<TfixWindowEngine*>(&engine) != nullptr ||
       dynamic_cast<TfixEncoderEngine*>(&engine) != nullptr)
     return enqueue_tfix_fused(engine, inputs, outputs);

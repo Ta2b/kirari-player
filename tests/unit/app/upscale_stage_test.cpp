@@ -463,6 +463,31 @@ TEST_CASE("gpu stage: the RIFE mesh is written once per buffer, the following pa
   CHECK(rig.backend.count("rife_time") == 4);  // the second instant of each pair
 }
 
+TEST_CASE("gpu stage: RIFE reads the frames of a pair where they are for a motion, not for an image",
+          "[app][stage]") {
+  const bool motion = GENERATE(true, false);
+  Rig rig;
+  rig.backend.offer_rife_pair(true);
+  rig.backend.offer_rife_frames(true);
+  UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
+  if (motion) {
+    s.rife = nullptr;
+    s.rife_motion = &rig.motion;
+  }
+  rig.start(std::move(s));
+  rig.feed(1, 4);
+  REQUIRE(rig.collect(10));
+  rig.stage.reset();
+  INFO((motion ? "motion" : "image"));
+  CHECK(rig.backend.count("rife_frames") == (motion ? 3 : 0));  // one per pair
+  CHECK(rig.backend.count("rife_input") == (motion ? 0 : 1));
+  CHECK(rig.backend.count("rife_pair") == (motion ? 0 : 2));
+  CHECK(rig.backend.count("rife_time") == (motion ? 0 : 3));  // the same motion serves the second instant
+  if (motion)
+    CHECK(rig.backend.rife_pairs() ==
+          std::vector<std::pair<std::uint32_t, std::uint32_t>>{{1, 2}, {2, 3}, {3, 4}});
+}
+
 TEST_CASE("gpu stage: strong RIFE motion, no middle pass after the first pair, forgotten at the cut",
           "[app][stage]") {
   Rig rig;

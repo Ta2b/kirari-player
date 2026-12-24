@@ -100,7 +100,7 @@ working size (flat areas, thin lines, gradient, grain, saturated flats, a moving
 the playback paths: the ingestion of NV12 and P010 host frames (and of planar ones when NVDEC does not take the
 source: 10-bit H.264, 4:4:4) in the source's colour, with the downscale filter and the debanding; for SPAN the ring
 epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
-for interpolation two instants and two consecutive pairs (`rife_time`, `rife_pair`), the warp as played (filter,
+for interpolation two instants and two consecutive pairs (`rife_time`, `rife_frames`), the warp as played (filter,
 global motion, the law from the middle, the poses, frames at twice the flow's size, the ring write), DistilDRBA's
 call that only changes the instant and GMFSS's second pair. Every network loaded under CUDA is judged: the motion
 at 720p, which GMFSS played without a Vulkan counterpart, is removed (audit 6, H04). A verdict's key also
@@ -176,14 +176,20 @@ and their mean by fours, do not leave room for the weights of its last layer in 
 memory. TemporalFix needs the reduced sizes of the image and of its encoding: a second launch makes the three
 (`nets/tfix/frame.cu`), as six rows of pixels more do not fit in the first.
 
+For a motion, this launch is all that reads the frames, and it takes them where the chain has them
+(`KernelOps::rife_frames`), with zeros around: of the network's input, only the instant is written. The frames were
+copied there first, two per pair for RIFE and four per image for DistilDRBA: with one image created in each pair, 7 % of
+RIFE (4.25: 3.28 → 3.04 ms) and 26 % of DistilDRBA (1.65 → 1.22 ms) on the L4 at 900 MHz, 1080p. A network that gives an
+image still warps the copies.
+
 Common engine → this kernel, in ms: 900 MHz, driver 580.82.07, ABBA rounds, 95 % interval of 0.3 points at most on the
 L4 at 1080p, of 2 elsewhere (3.3 for the smallest figure of the T4):
 
 | Card, size | RIFE 4.25, pair | RIFE 4.22 lite, pair | DistilDRBA, trio | TemporalFix, a frame at full size | at half size |
 |---|---|---|---|---|---|
-| L4, 1280 × 720 | 1.92 → 1.73 | 1.86 → 1.67 | 0.87 → 0.89 | | |
+| L4, 1280 × 720 | 1.92 → 1.73 | 1.86 → 1.67 | 0.87 → 0.89 | 0.32 → 0.17 | 0.12 → 0.08 |
 | L4, 1920 × 1080 | 3.69 → 3.23 | 3.82 → 3.34 | 1.46 → 1.43 | 0.69 → 0.30 | 0.21 → 0.11 |
-| L4, 2560 × 1440 | 7.24 → 5.90 | 7.39 → 6.09 | 2.26 → 2.24 | | |
+| L4, 2560 × 1440 | 7.24 → 5.90 | 7.39 → 6.09 | 2.26 → 2.24 | 1.31 → 0.51 | 0.35 → 0.17 |
 | T4, 1920 × 1080 | 8.00 → 6.71 | 8.70 → 7.47 | 2.53 → 2.49 | 1.55 → 0.65 | 0.47 → 0.19 |
 
 DistilDRBA works on an image reduced by four or by eight: half of what its encoder takes is the reading of the full one,

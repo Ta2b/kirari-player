@@ -30,8 +30,7 @@ RifeFusedEngine::RifeFusedEngine(const RifeFusedKey& key)
                            .outputs = key.motion ? std::vector<std::string>{"flow", "mask"}
                                                  : std::vector<std::string>{"output"}}),
       plan_(key.plan),
-      warp_(key.warp),
-      window_{.x = 0, .y = 0, .width = key.width, .height = key.height} {}
+      warp_(key.warp) {}
 
 std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
     const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces,
@@ -88,36 +87,19 @@ std::expected<void, Refusal> RifeFusedEngine::add_block(const RifeNativePiece& p
   return {};
 }
 
-void RifeFusedEngine::set_window(const kernels::Window& window) {
-  const bool inside = window.x >= 0 && window.y >= 0 && window.width >= 1 && window.height >= 1 &&
-                      window.x + window.width <= width() && window.y + window.height <= height();
-  window_ = inside ? window : kernels::Window{.x = 0, .y = 0, .width = width(), .height = height()};
-}
-
-std::uintptr_t RifeFusedEngine::variant() const {
-  // Sixteen bits per field: the sizes are bounded by rife_fused_size_valid.
-  const auto field = [](int v) { return static_cast<std::uintptr_t>(static_cast<std::uint16_t>(v)); };
-  return field(window_.x) | field(window_.y) << 16U | field(window_.width) << 32U |
-         field(window_.height) << 48U;
-}
-
 // --- The chain ---
 
 std::expected<void, Refusal> RifeFusedEngine::chain(cudaStream_t stream, const Call& call) const {
-  // The planes of the input (kernels/spec/rife.h): both images, then the instant.
-  const auto* const in = static_cast<const std::byte*>(tensor_address(call.inputs[0]));
-  const std::array images{in, in + 3 * plane()};
   std::array<const rife::Frame*, 2> pair{};
   for (unsigned i = 0; i < pair.size(); ++i) {
     pair[i] = &frames_->at(ring().slot(call.pass, i));
     if (!ring().encodes(call.pass, i)) continue;
-    if (auto ok =
-            cuda_check(encoder_->run(stream, images[i], pair[i]->texels, call.area), "native RIFE: encoder");
+    if (auto ok = cuda_check(encoder_->run(stream, call.images[i], pair[i]->texels, call.area),
+                             "native RIFE: encoder");
         !ok)
       return ok;
   }
-  const rife::Glue::Inputs glue{
-      .a = pair[0], .b = pair[1], .time = in + 6 * plane(), .tables = tables(call.area)};
+  const rife::Glue::Inputs glue{.a = pair[0], .b = pair[1], .time = time(call), .tables = tables(call.area)};
   // What a first convolution leaves goes where the flow of the image will be: the last head then writes on
   // lines that the L2 holds, rather than have it send to the memory what nobody reads any more.
   void* const work = call.motion.flow;
@@ -130,9 +112,9 @@ std::expected<void, Refusal> RifeFusedEngine::chain(cudaStream_t stream, const C
   if (call.image == nullptr) return {};
   return cuda_check(rife::launch_image({.height = height(),
                                         .width = width(),
-                                        .images = {images[0], images[1]},
+                                        .images = {call.images[0].planes, call.images[1].planes},
                                         .motion = call.motion,
-                                        .window = window_,
+                                        .window = call.window,
                                         .warp = warp_,
                                         .image = call.image},
                                        stream),

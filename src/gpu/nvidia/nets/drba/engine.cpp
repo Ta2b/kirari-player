@@ -85,16 +85,12 @@ std::expected<void, Refusal> DrbaFusedEngine::build(std::span<const RifeNativePi
 // --- The chain ---
 
 std::expected<void, Refusal> DrbaFusedEngine::chain(cudaStream_t stream, const Call& call) const {
-  // The planes of an input (kernels/spec/distil_drba.h): two images, then the instant.
-  const auto* const pair01 = static_cast<const std::byte*>(tensor_address(call.inputs[0]));
-  const auto* const pair12 = static_cast<const std::byte*>(tensor_address(call.inputs[1]));
-  const std::array images{pair01, pair01 + 3 * plane(), pair12 + 3 * plane()};
-  const std::byte* const time = pair01 + 6 * plane();
+  const void* const instant = time(call);
   drba::Glue::Trio trio{};
   for (unsigned i = 0; i < trio.size(); ++i) {
     trio[i] = &frames_->at(ring().slot(call.pass, i));
     if (!ring().encodes(call.pass, i)) continue;
-    if (auto ok = cuda_check(encoder_->run(stream, images[i], trio[i]->texels, call.area),
+    if (auto ok = cuda_check(encoder_->run(stream, call.images[i], trio[i]->texels, call.area),
                              "native DistilDRBA: encoder");
         !ok)
       return ok;
@@ -107,7 +103,8 @@ std::expected<void, Refusal> DrbaFusedEngine::chain(cudaStream_t stream, const C
       if (auto ok = cuda_check(block.glue->prepare(stream, trio), "native DistilDRBA: fixed part of a block");
           !ok)
         return ok;
-    if (auto ok = cuda_check(block.glue->run(stream, trio, time, given, work), "native DistilDRBA: assembly");
+    if (auto ok =
+            cuda_check(block.glue->run(stream, trio, instant, given, work), "native DistilDRBA: assembly");
         !ok)
       return ok;
     if (auto ok = block.trunk.run(stream, work, given, call.motion); !ok) return ok;
@@ -120,15 +117,16 @@ std::expected<void, Refusal> DrbaFusedEngine::chain(cudaStream_t stream, const C
                            "native DistilDRBA: motion");
       !ok || call.image == nullptr)
     return ok;
-  return cuda_check(rife::launch_image({.height = height(),
-                                        .width = width(),
-                                        .images = {images[1], images[0], images[2]},
-                                        .time = time,
-                                        .motion = call.motion,
-                                        .window = {.x = 0, .y = 0, .width = width(), .height = height()},
-                                        .image = call.image},
-                                       stream),
-                    "native DistilDRBA: image");
+  return cuda_check(
+      rife::launch_image({.height = height(),
+                          .width = width(),
+                          .images = {call.images[1].planes, call.images[0].planes, call.images[2].planes},
+                          .time = instant,
+                          .motion = call.motion,
+                          .window = {.x = 0, .y = 0, .width = width(), .height = height()},
+                          .image = call.image},
+                         stream),
+      "native DistilDRBA: image");
 }
 
 }  // namespace kirari::gpu::cuda

@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <utility>
 
 namespace kirari::gpu::cuda::rife {
 
@@ -36,15 +35,19 @@ class Ring {
   void announce_follows() { hint_ = Hint::kFollows; }
   void drop_hint() { hint_ = Hint::kNone; }
 
+  // The pass that the next call will make on inputs, as announced.
+  Pass coming(const Inputs& inputs) const {
+    if (kept_ && hint_ == Hint::kSame && kept_->inputs == inputs)
+      return {.encode = Encode::kNone, .first = kept_->first};
+    if (kept_ && hint_ == Hint::kFollows)
+      return {.encode = Encode::kLast, .first = (kept_->first + 1) % images_};
+    return {};
+  }
   // The pass of a call on inputs, which uses up its announcement and is taken to end well: forget() if it
   // does not.
   Pass next(const Inputs& inputs) {
-    const Hint hint = std::exchange(hint_, Hint::kNone);
-    Pass pass;
-    if (kept_ && hint == Hint::kSame && kept_->inputs == inputs)
-      pass = {.encode = Encode::kNone, .first = kept_->first};
-    else if (kept_ && hint == Hint::kFollows)
-      pass = {.encode = Encode::kLast, .first = (kept_->first + 1) % images_};
+    const Pass pass = coming(inputs);
+    drop_hint();
     kept_ = Kept{.inputs = inputs, .first = pass.first};
     ++counts_[static_cast<std::size_t>(pass.encode)];
     return pass;

@@ -13,6 +13,7 @@
 #include <format>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -180,14 +181,28 @@ class Written {
 
 // --- RIFE and DistilDRBA ---
 
-// reduce: how many times the image is larger than the encoding, 1 for RIFE.
-void check_rife(int reduce, const Size& size, std::uint32_t seed) {
-  INFO(std::format("{}x{}, reduced by {}", size.width, size.height, reduce));
+// An image where it is in what the network reads, zeros around it.
+Values surrounded(const Values& image, const kernels::Window& at, int height, int width) {
+  Values whole(height, width, image.channels);
+  for (int y = 0; y < image.height; ++y)
+    for (int x = 0; x < image.width; ++x)
+      for (int c = 0; c < image.channels; ++c) whole.at(at.y + y, at.x + x, c) = image.at(y, x, c);
+  return whole;
+}
+
+// reduce: how many times what the network reads is larger than the encoding, 1 for RIFE. place: of the image
+// in it, all of it by default.
+void check_rife(int reduce, const Size& size, std::uint32_t seed, std::optional<kernels::Window> place = {}) {
   const auto [height, width] = size;
+  const kernels::Window at =
+      place.value_or(kernels::Window{.x = 0, .y = 0, .width = reduce * width, .height = reduce * height});
+  INFO(std::format("{}x{}, reduced by {}, image {}x{} at {}, {}", width, height, reduce, at.width, at.height,
+                   at.x, at.y));
   const int pairs = reduce == 1 ? 2 : 8, sizes = reduce == 1 ? 1 : 3;
   Draw draw(seed);
   const Net net = network(draw, draw.conv(16, 2 * pairs, 2, true));
-  const Values image = some_image(draw, reduce * height, reduce * width);
+  const Values image = some_image(draw, at.height, at.width);
+  const Values whole = surrounded(image, at, reduce * height, reduce * width);
   cudaError_t error = cudaSuccess;
   const auto encoder = rife::Encoder::create(net.layers, height, width, reduce, nullptr, error);
   INFO(cudaGetErrorString(error));
@@ -200,12 +215,12 @@ void check_rife(int reduce, const Size& size, std::uint32_t seed) {
   rife::Encoded to{};
   for (int i = 0; i < sizes; ++i) to.colours[i] = area.place(stride(1 << i));
   for (int i = 0; i < (reduce == 1 ? 1 : 2); ++i) to.pairs[i] = area.place(stride(1 << i), pairs);
-  REQUIRE(encoder->run(nullptr, from.get(), to, workspace.get()) == cudaSuccess);
+  REQUIRE(encoder->run(nullptr, {.planes = from.get(), .window = at}, to, workspace.get()) == cudaSuccess);
   area.fetch();
 
   for (int i = 0; i < sizes; ++i)
-    CHECK(area.colours_apart(to.colours[i], reduced(image, reduce << i)) <= .5001);
-  Values want = encoded(net, reduce == 1 ? image : in_halves(reduced(image, reduce)));
+    CHECK(area.colours_apart(to.colours[i], reduced(whole, reduce << i)) <= .5001);
+  Values want = encoded(net, reduce == 1 ? whole : in_halves(reduced(whole, reduce)));
   for (int i = 0; i < (reduce == 1 ? 1 : 2); ++i) {
     if (i == 1) want = reduced(want, 2);
     std::vector<double> got;
@@ -256,6 +271,12 @@ TEST_CASE("Encoder: RIFE's follows the double-precision reference", "[backend_cu
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   std::uint32_t seed = 1;
   for (const Size& size : kSizes) check_rife(1, size, seed++);
+  check_rife(1, {.height = 64, .width = 128}, seed++,
+             kernels::Window{.x = 2, .y = 2, .width = 124, .height = 60});
+  check_rife(1, {.height = 160, .width = 1200}, seed++,
+             kernels::Window{.x = 0, .y = 4, .width = 1200, .height = 152});
+  check_rife(1, {.height = 64, .width = 768}, seed++,
+             kernels::Window{.x = 26, .y = 14, .width = 714, .height = 34});
 }
 
 TEST_CASE("Encoder: DistilDRBA's follows the double-precision reference",
@@ -266,6 +287,12 @@ TEST_CASE("Encoder: DistilDRBA's follows the double-precision reference",
   check_rife(4, {.height = 68, .width = 244}, 3);
   check_rife(4, {.height = 272, .width = 480}, 4);
   check_rife(8, {.height = 32, .width = 64}, 5);
+  // The four pixels of a mean are on both sides of an edge.
+  check_rife(4, {.height = 68, .width = 244}, 6,
+             kernels::Window{.x = 6, .y = 2, .width = 962, .height = 268});
+  check_rife(4, {.height = 272, .width = 480}, 7,
+             kernels::Window{.x = 0, .y = 4, .width = 1920, .height = 1080});
+  check_rife(8, {.height = 32, .width = 64}, 8, kernels::Window{.x = 4, .y = 4, .width = 502, .height = 246});
 }
 
 TEST_CASE("Encoder: TemporalFix's follows the double-precision reference",
