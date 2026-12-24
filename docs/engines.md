@@ -521,7 +521,7 @@ follows:
 |---|---|---|---|
 | 1280 × 720 | 43.97 → 20.38 ms | 17.69 ms | 45.21 → 14.10 ms |
 | 1920 × 800 | 85.87 → 34.24 ms | 30.15 ms | 78.76 → 22.03 ms |
-| 1920 × 1080 | 120.15 → 45.42 ms | 40.25 ms | 108.06 → 28.42 ms |
+| 1920 × 1080 | 120.15 → 45.22 ms | 40.04 ms | 108.06 → 28.42 ms |
 | 2560 × 1440 | 221.49 → 94.00 ms | 85.19 ms | 108.29 → 50.56 ms |
 
 A pair that follows takes back the features of the image they share: the usual case in playback. At 1080p the networks
