@@ -148,10 +148,12 @@ __host__ __device__ constexpr int step(int plan, int i) {
 // A thread of the block, and what it keeps in registers from one tile to the next. Own, the kernel's, gives:
 //   source(x, y, piece)  the address of a piece of 8 channels of a pixel of the input;
 //   entered(four)        four values of the input, once their activation is applied;
+//   call(v, at, …)       if it has one: how its input comes in, in place of the copies below;
 //   outside()            if it has one: the address of 16 bytes that stand for the input around the image, in
 //                        place of zeros;
 //   shift()              how far down and to the right the pixels that a cell reads go, none by default;
 //   taps()               the address of its weights, p.w by default;
+//   kSums                1 or 2, the points whose sums have registers of their own (multiply);
 //   kFree                whether the tiles away from the borders of the image do without the tests;
 //   ask_constants()      its biases, read;
 //   put_constants(read)  then left in shared memory (Shape::kBias);
@@ -256,7 +258,8 @@ struct Worker {
     }
   }
   __device__ __forceinline__ void call(std::uint32_t v, int2 at) const {
-    call(v, at, 0, kPy, Own::kFree && at.x > 0 && at.x + kWidth < p.fw && at.y > 0 && at.y + kHeight < p.fh);
+    own().call(v, at, 0, kPy,
+               Own::kFree && at.x > 0 && at.x + kWidth < p.fw && at.y > 0 && at.y + kHeight < p.fh);
     ptx::cp_async_commit();
   }
   __device__ __forceinline__ void turn(std::uint32_t v) const {
@@ -354,7 +357,8 @@ struct Worker {
         for (int j = 0; j < kPoints; ++j)
           sts64(spare + static_cast<std::uint32_t>(j * S::kPlane + tid * 8), as_word(made[j][0]),
                 as_word(made[j][1]));
-      if (k + 1 < S::kInner) call(base, place(mine.first), 2 * k, k + 2 < S::kInner ? 2 * k + 2 : kPy, false);
+      if (k + 1 < S::kInner)
+        own().call(base, place(mine.first), 2 * k, k + 2 < S::kInner ? 2 * k + 2 : kPy, false);
       __syncthreads();
 #pragma unroll
       for (int q = 0; q < kOwn; ++q)
@@ -373,36 +377,48 @@ struct Worker {
   }
 
   // --- Products: the points From to To of the warp's three, in place ---
+  // With two sets of sums, those of a point are stored during the first products of the next one: a store
+  // reads its registers late when the other warps use the memory pipe, and products that took them again
+  // would wait for it.
   template <int From, int To>
   __device__ __forceinline__ void multiply(std::uint32_t v) const {
+    constexpr bool kApart = Own::kSums == 2;
     const Self me = self();
     v += static_cast<std::uint32_t>(me.warp * kOwn * S::kPlane);
-    std::uint32_t a[2][4];
+    std::uint32_t a[2][4], acc[Own::kSums][S::kOut][2];
     const auto fetch = [&](int i) {
       ptx::ldmatrix4(
           a[i & 1], v + static_cast<std::uint32_t>(S::in(me.lane & 15, 2 * (i % S::kInner) + (me.lane >> 4)) +
                                                    i / S::kInner * S::kPlane));
     };
+    // after: what must be computed first. Left to itself, the compiler gathers the stores.
+    const auto store = [&](int q, int np, std::uint32_t after) {
+      const auto& sums = acc[q % Own::kSums];
+      const std::uint32_t none =
+          after & static_cast<std::uint32_t>(me.warp >> 3);  // 0, which it does not know
+      const std::uint32_t to = (v | none) + static_cast<std::uint32_t>(S::out(me.lane >> 2, np) +
+                                                                       (me.lane & 3) * 8 + q * S::kPlane);
+      sts64(to, sums[2 * np][0], sums[2 * np + 1][0]);
+      sts64(to + 8 * S::kLine, sums[2 * np][1], sums[2 * np + 1][1]);
+    };
     fetch(From * S::kInner);
 #pragma unroll
     for (int q = From; q < To; ++q) {
-      std::uint32_t acc[S::kOut][2];
-#pragma unroll
-      for (int nt = 0; nt < S::kOut; ++nt) acc[nt][0] = acc[nt][1] = 0U;
+      auto& sums = acc[q % Own::kSums];
 #pragma unroll
       for (int k = 0; k < S::kInner; ++k) {
         const int i = q * S::kInner + k;
         if (i + 1 < To * S::kInner) fetch(i + 1);
 #pragma unroll
-        for (int nt = 0; nt < S::kOut; ++nt) ptx::mma_f16(acc[nt], a[i & 1], b[q][k][nt][0], b[q][k][nt][1]);
+        for (int nt = 0; nt < S::kOut; ++nt) {
+          if (k == 0) sums[nt][0] = sums[nt][1] = 0U;
+          ptx::mma_f16(sums[nt], a[i & 1], b[q][k][nt][0], b[q][k][nt][1]);
+          if (kApart && k == 0 && q > From && nt % 2 == 1) store(q - 1, nt / 2, sums[nt - 1][0]);
+        }
       }
+      if (!kApart || q == To - 1)
 #pragma unroll
-      for (int np = 0; np < S::kOut / 2; ++np) {
-        const std::uint32_t to =
-            v + static_cast<std::uint32_t>(S::out(me.lane >> 2, np) + (me.lane & 3) * 8 + q * S::kPlane);
-        sts64(to, acc[2 * np][0], acc[2 * np + 1][0]);
-        sts64(to + 8 * S::kLine, acc[2 * np][1], acc[2 * np + 1][1]);
-      }
+        for (int np = 0; np < S::kOut / 2; ++np) store(q, np, 0U);
     }
   }
 

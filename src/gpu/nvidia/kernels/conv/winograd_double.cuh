@@ -31,6 +31,7 @@ struct Double : Worker<64, Double<In, More, Out>, LayerParams, 2> {
   using Base::self;
   using Base::tid;
   static constexpr bool kFree = true, kCloses = false;
+  static constexpr int kSums = 1;
 
   __device__ __forceinline__ Double(const LayerParams& params, unsigned char* shared, int thread)
       : Base(params, shared, thread) {}

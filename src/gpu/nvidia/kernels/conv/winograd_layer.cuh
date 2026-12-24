@@ -30,6 +30,7 @@ struct Layer : Worker<C, Layer<C, In, More, Out>, LayerParams> {
   using Base::self;
   using Base::tid;
   static constexpr bool kFree = true, kCloses = false;
+  static constexpr int kSums = 1;
 
   __device__ __forceinline__ Layer(const LayerParams& params, unsigned char* shared, int thread)
       : Base(params, shared, thread) {}

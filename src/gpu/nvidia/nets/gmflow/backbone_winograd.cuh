@@ -35,6 +35,7 @@ struct WinogradLayer : winograd::Worker<C, WinogradLayer<C, Norm, More, Sums>, W
   using Base::self;
   using Base::tid;
   static constexpr bool kFree = true, kCloses = false;
+  static constexpr int kSums = 1;
   // Four gains then four offsets, for the inputs of a lane.
   static constexpr int kCoefficients = S::kBias + S::kLine, kShared = kCoefficients + 2 * S::kLine;
   static constexpr unsigned kLanes = C == 64 ? 0xffffffffU : 0x0fff0fffU;  // those that have pixels
