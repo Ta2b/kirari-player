@@ -47,7 +47,7 @@ struct VerdictPlan {
   std::vector<JudgedNetwork> networks;
 };
 // The warp playback gives the motion networks (ChainEngines::upscale): Catmull-Rom with cubic_warp when
-// motion RIFE is loaded, the global motion with any motion network; no slot.
+// motion RIFE is loaded; no slot.
 WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings);
 // The reference's play on the CUDA side: the same, plus the ring slot. Both sides must give the same shots,
 // or judge_networks refuses the network.

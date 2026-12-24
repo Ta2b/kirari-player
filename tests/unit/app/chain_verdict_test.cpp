@@ -98,12 +98,10 @@ TEST_CASE("Chain verdict: the warp of playback is judged under its own key", "[a
   // Without motion RIFE loaded, the warp stays bilinear (ChainEngines::upscale).
   WarpPlay play = played_warp(c, settings);
   CHECK(play.warp == kernels::RifeWarp::Bilinear);
-  CHECK_FALSE(play.pan_lock);
   c.rife_motion = std::make_unique<NamedEngine>();
   c.engine = std::make_unique<NamedEngine>();
   play = played_warp(c, settings);
   CHECK(play.warp == kernels::RifeWarp::CatmullRom);
-  CHECK(play.pan_lock);
   CHECK(play.slot == nullptr);
   const VerdictPlan cubic = plan_verdict(base_key(), c, play);
   const VerdictPlan bilinear = plan_verdict(base_key(), c);
