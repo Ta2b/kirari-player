@@ -150,13 +150,13 @@ struct Grid {
 };
 
 // The tiles that a wave may have, for its q, k and v to stay in the L2 with the tokens that its launches read
-// and write, and with what the SMs leave one another: 3.5 times the 256 bytes of a token in four fifths of
+// and write, and with what the SMs leave one another: 3.5 times the 256 bytes of a token in five eighths of
 // it. Beyond kMostWaves of them, only one: the launches would cost more than the memory.
-constexpr int kMostWaves = 12;
+constexpr int kMostWaves = 16;
 std::int64_t wave_tiles(const Cut& cut, int images, const bands::Card& card) {
   const std::int64_t all = std::int64_t{cut.tiles()} * images;
   const std::int64_t most =
-      (card.cache * 4 / 5 - card.sms * kLeftBytes) * 2 / (std::int64_t{7} * kTile * kModel * 2);
+      (card.cache * 5 / 8 - card.sms * kLeftBytes) * 2 / (std::int64_t{7} * kTile * kModel * 2);
   return most * kMostWaves < all ? all : most;
 }
 
