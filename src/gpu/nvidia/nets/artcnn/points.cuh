@@ -82,18 +82,30 @@ struct PointsWorker {
                 make_uint4(one.r[0], one.r[1], other.r[0], other.r[1]));
   }
 
-  // The products of inputs at a point of the rows by the points 0 and infinity of the columns, or by 1 and
-  // −1.
+  // A unit under way: where its inputs are, and its sums.
+  struct Unit {
+    int n, side;
+    std::uint32_t from[2];  // the pair of columns before that of the lane, and its own
+    Turn turn;
+    Sums s;
+    // A column of the inputs at a point of the warp, for a chunk of the channels.
+    __device__ __forceinline__ void load(std::uint32_t (&to)[4], int point, int c, int x) const {
+      ptx::ldmatrix4(to,
+                     turn.after(from[x >> 1]) + point * S::kPlane + ((x & 1) * S::kEights + 2 * c) * S::kRun);
+    }
+  };
+  // The products of inputs at a point of the warp by the points 0 and infinity of the columns, or by 1 and
+  // −1. before(i): what the warp does before the product i.
   template <bool kEnds, class Before>
-  __device__ __forceinline__ void products(Sums& s, int point, int c, const std::uint32_t (&e)[4][4],
-                                           Turn& turn, bool other, const Before& before) const {
+  __device__ __forceinline__ void products(Unit& u, int point, int c, const std::uint32_t (&e)[4][4],
+                                           const Before& before) const {
     std::uint32_t d[2][4];
 #pragma unroll
     for (int k = 0; k < 4; ++k) {
       d[0][k] = kEnds ? minus(e[0][k], e[2][k]) : plus(e[1][k], e[2][k]);
       d[1][k] = kEnds ? minus(e[3][k], e[1][k]) : minus(e[2][k], e[1][k]);
     }
-    turn.done(d[1][3]);
+    u.turn.done(d[1][3]);
 #pragma unroll
     for (int i = 0; i < kGroup; ++i) {
       const int x = i & 1, o = i >> 1;
@@ -106,37 +118,25 @@ struct PointsWorker {
           v[k] = of(kEnds ? 2 * x : 1);
         } else {
           // The ends weigh half at the first point (pack_points).
-          const std::uint32_t ends = sum_again(of(0), of(2), other);
+          const std::uint32_t ends = sum_again(of(0), of(2), kUnits == 2 && u.side == 1);
           v[k] = point == 0
                      ? as_word(__hfma2(__float2half2_rn(2.F), as_half2(ends), __hneg2(as_half2(of(1)))))
                      : minus(ends, of(1));
         }
       }
-      s[x][o].mma(d[x], v[0], v[1]);
+      u.s[x][o].mma(d[x], v[0], v[1]);
     }
   }
-  // Half of the points 0 and infinity of the columns, whose sum and difference go into the sums of the points
-  // 1 and −1; the sums and the differences of these are the columns, and get the other points 0 and infinity.
-  //
-  // Whether the next unit can start at once.
-  __device__ __forceinline__ bool unit(int n, int side) const {
-    const int lane = again(b.lane), v = 2 * n + side;
-    const std::uint32_t from[2]{mine(layer, n, side, lane, 1), mine(layer, n, side, lane, 0)};
-    const bool other = kUnits == 2 && side == 1;
-    Turn turn{b.p.zero};
-    std::uint32_t e[2][S::kChunks][4][4];
-    const auto load = [&](int point, int c, int x) {
-      ptx::ldmatrix4(e[point][c][x],
-                     turn.after(from[x >> 1]) + point * S::kPlane + ((x & 1) * S::kEights + 2 * c) * S::kRun);
-    };
-    Sums s;
-#pragma unroll
-    for (int i = 0; i < 4 * kTiles; ++i) s[i & 1][i >> 2].r[i >> 1 & 1] = 0U;
+
+  // The first point of the warp: half of the points 0 and infinity of the columns, whose sum and difference
+  // go into the sums of the points 1 and −1. Returns whether what the unit lacks for the second one is there.
+  __device__ __forceinline__ bool first(Unit& u) const {
+    std::uint32_t e[S::kChunks][4][4];
 #pragma unroll
     for (int c = 0; c < S::kChunks; ++c) {
 #pragma unroll
-      for (int x = 0; x < 4; ++x) load(0, c, x);
-      products<true>(s, 0, c, e[0][c], turn, other, [&](int i) {
+      for (int x = 0; x < 4; ++x) u.load(e[c][x], 0, c, x);
+      products<true>(u, 0, c, e[c], [&](int i) {
         if (c != 1 || i != 1) return;
         b.fence();
         b.count(b.come(layer) + half).add();
@@ -145,42 +145,55 @@ struct PointsWorker {
     bool ready = !kApart;
 #pragma unroll
     for (int c = 0; c < S::kChunks; ++c)
-      products<false>(s, 0, c, e[0][c], turn, other, [&](int i) {
-        if (kApart && c == S::kChunks - 1 && i == kGroup - 4) ready = half_there(v);
+      products<false>(u, 0, c, e[c], [&](int i) {
+        if (kApart && c == S::kChunks - 1 && i == kGroup - 4) ready = half_there(2 * u.n + u.side);
         if (c != 0 || i % 2 != 0) return;
-        cross(s[0][i >> 1], s[1][i >> 1]);
+        cross(u.s[0][i >> 1], u.s[1][i >> 1]);
         const std::uint32_t more = i == 0 ? bias.x : i == 2 ? bias.y : i == 4 ? bias.z : bias.w;
 #pragma unroll
-        for (std::uint32_t& to : s[0][i >> 1].r) to = plus(to, more);
+        for (std::uint32_t& to : u.s[0][i >> 1].r) to = plus(to, more);
       });
-    while (!ready) ready = half_there(v);
-    {
-      const std::uint32_t to = mine(layer + 1, n, side, again(b.lane), 0);
+    return ready;
+  }
+  // The second one, during which the sums of the first leave. The sums and the differences of its points 1
+  // and −1 are the columns, and get the other points 0 and infinity. Returns whether the place of its own
+  // sums is free.
+  __device__ __forceinline__ bool second(Unit& u) const {
+    const std::uint32_t to = mine(layer + 1, u.n, u.side, again(b.lane), 0);
+    std::uint32_t e[S::kChunks][4][4];
 #pragma unroll
-      for (int c = 0; c < S::kChunks; ++c) {
-        load(1, c, 1);
-        load(1, c, 2);
-        products<false>(s, 1, c, e[1][c], turn, other, [&](int i) {
-          if (c == 0 && (i & 2) == 0) leave(to, s, i & 1, i >> 2);
-        });
-      }
+    for (int c = 0; c < S::kChunks; ++c) {
+      u.load(e[c][1], 1, c, 1);
+      u.load(e[c][2], 1, c, 2);
+      products<false>(u, 1, c, e[c], [&](int i) {
+        if (c == 0 && (i & 2) == 0) leave(to, u.s, i & 1, i >> 2);
+      });
     }
     bool gone = false;
 #pragma unroll
     for (int c = 0; c < S::kChunks; ++c) {
-      load(1, c, 0);
-      load(1, c, 3);
-      products<true>(s, 1, c, e[1][c], turn, other, [&](int i) {
-        if (c == 0 && i % 2 == 0) cross(s[0][i >> 1], s[1][i >> 1]);
-        if (c == S::kChunks - 1 && i == kGroup - 4) gone = free(v);
+      u.load(e[c][0], 1, c, 0);
+      u.load(e[c][3], 1, c, 3);
+      products<true>(u, 1, c, e[c], [&](int i) {
+        if (c == 0 && i % 2 == 0) cross(u.s[0][i >> 1], u.s[1][i >> 1]);
+        if (c == S::kChunks - 1 && i == kGroup - 4) gone = free(2 * u.n + u.side);
       });
     }
+    return gone;
+  }
+  // Returns whether the next unit can start at once.
+  __device__ __forceinline__ bool unit(int n, int side) const {
+    const int lane = again(b.lane), v = 2 * n + side;
+    Unit u{n, side, {mine(layer, n, side, lane, 1), mine(layer, n, side, lane, 0)}, Turn{b.p.zero}, {}};
+    bool ready = first(u);
+    while (!ready) ready = half_there(v);
+    bool gone = second(u);
     // The sums of the second point leave at once, not during the next unit: this one may itself wait for what
     // others make of them.
     while (!gone) gone = free(v);
     const std::uint32_t to = mine(layer + 1, n, side, again(b.lane), 0) + S::kPlane;
 #pragma unroll
-    for (int i = 0; i < 4; ++i) leave(to, s, i & 1, i >> 1);
+    for (int i = 0; i < 4; ++i) leave(to, u.s, i & 1, i >> 1);
     b.fence();
     b.count(b.done(layer) + half).add();
     return there(v + 1) & (side == 0 || Block<S>::runs(b.word(n + 1)));
