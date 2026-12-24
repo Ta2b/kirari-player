@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <format>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -286,6 +287,7 @@ struct Fit {
   Likeness likeness = Likeness::Head;
   bool later_part = false;
   bool synonym = false;
+  bool film = false;  // one episode, whose title only begins with a numbered name: "Demon Slayer - 01"
   auto operator<=>(const Fit&) const = default;
 };
 
@@ -307,6 +309,45 @@ std::optional<int> years_apart(const AniListSeries& series, const Wanted& wanted
 bool named(std::span<const TitleRead> titles, const std::string& key) {
   return std::ranges::any_of(
       titles, [&](const TitleRead& title) { return title.whole == key || key_of(title.words) == key; });
+}
+
+std::span<const TitleRead> own_titles(const Candidate& candidate) {
+  return std::span(candidate.titles).first(candidate.from->titles.size());
+}
+
+// A title of both begins with the same word.
+bool same_franchise(const Candidate& one, const Candidate& other) {
+  const auto first = [](const TitleRead& title) {
+    return title.words.empty() ? std::string_view() : std::string_view(title.words.front().text);
+  };
+  return std::ranges::any_of(own_titles(one), [&](const TitleRead& title) {
+    return !first(title).empty() && std::ranges::contains(own_titles(other), first(title), first);
+  });
+}
+
+// Without the series that have the name among their synonyms only, when it begins the title of another
+// franchise: "Demon Slayer" is a synonym of "Onigiri" and begins "Demon Slayer: Kimetsu no Yaiba". Within a
+// franchise the synonym can be the right one: "Higurashi: When They Cry", which begins the titles of the
+// sequels only. The year of the name, when it says one, tells them apart.
+std::vector<Candidate> without_borrowers(std::vector<Candidate> candidates, const EpisodeName& name,
+                                         const Wanted& wanted) {
+  if (wanted.year > 0) return candidates;
+  const auto titled = [&](const Candidate& one) {
+    return std::ranges::any_of(own_titles(one), [&](const TitleRead& title) {
+      return title.season.number <= 1 && likeness(title, wanted.key);
+    });
+  };
+  std::vector<Candidate> owners;
+  std::ranges::copy_if(candidates, std::back_inserter(owners), [&](const Candidate& one) {
+    const AniListSeries& series = one.from->series;
+    // A film does not take a numbered name from a series.
+    return titled(one) && episodes_agree(series, name, wanted.season) && (name.film || series.episodes != 1);
+  });
+  std::erase_if(candidates, [&](const Candidate& one) {
+    return !titled(one) && named(one.titles, wanted.key) &&
+           std::ranges::any_of(owners, [&](const Candidate& owner) { return !same_franchise(one, owner); });
+  });
+  return candidates;
 }
 
 // All the titles of the series whose title is the name, whole; empty when there is none. A season said of a
@@ -382,7 +423,8 @@ std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, cons
                   .years = *years,
                   .likeness = *like,
                   .later_part = later_part(titles[i].words),
-                  .synonym = synonym};
+                  .synonym = synonym,
+                  .film = *like == Likeness::Head && !name.film && series.episodes == 1};
     if (!best || one < *best) best = one;
   }
   return best;
@@ -399,8 +441,9 @@ bool episodes_agree(const AniListSeries& series, const EpisodeName& name, int se
 
 std::optional<SeriesMatch> match_series(const EpisodeName& name,
                                         std::span<const SeriesCandidate> candidates) {
-  const std::vector<Candidate> read = read_candidates(candidates);
+  const std::vector<Candidate> all = read_candidates(candidates);
   for (const Wanted& wanted : readings(name)) {
+    const std::vector<Candidate> read = without_borrowers(all, name, wanted);
     const std::vector<std::string> own = titles_of(read, wanted.key);
     const SeriesCandidate* chosen = nullptr;
     std::optional<Fit> best;

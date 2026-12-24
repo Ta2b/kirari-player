@@ -399,6 +399,51 @@ TEST_CASE("Series of a file: the season of a spin-off is not the one of the seri
   }
 }
 
+TEST_CASE("Series of a file: a synonym is not worth the title of another franchise", "[app][series_match]") {
+  FakeAniList anilist;
+  const SeriesCandidate train = of_episodes(
+      7,
+      candidate(49926, 2021,
+                {"Kimetsu no Yaiba: Mugen Ressha-hen (TV)", "Demon Slayer: Kimetsu no Yaiba Mugen Train Arc"},
+                {"KnY 2", "Demon Slayer: Kimetsu no Yaiba season 2"}));
+  anilist.answers["Demon Slayer Season 2"] = {
+      train, of_episodes(1, candidate(62546, 0,
+                                      {"Kimetsu no Yaiba: Mugenjou-hen Movie 2",
+                                       "Demon Slayer: Kimetsu no Yaiba Infinity Castle Part 2"}))};
+  anilist.answers["Demon Slayer"] = {
+      of_episodes(13, candidate(32606, 2016, {"Onigiri"}, {"Demon Slayer", "Demon Cutter"})),
+      of_episodes(1, candidate(40456, 2020,
+                               {"Kimetsu no Yaiba: Mugen Ressha-hen",
+                                "Demon Slayer -Kimetsu no Yaiba- The Movie: Mugen Train"})),
+      of_episodes(26, candidate(38000, 2019, {"Kimetsu no Yaiba", "Demon Slayer: Kimetsu no Yaiba"})), train};
+  // The first season has the short name among its synonyms only, and a sequel in its title.
+  anilist.answers["Higurashi When They Cry"] = {
+      of_episodes(
+          24, candidate(41006, 2020, {"Higurashi no Naku Koro ni Gou", "Higurashi: When They Cry - GOU"})),
+      of_episodes(26, candidate(934, 2006, {"Higurashi no Naku Koro ni", "When They Cry"},
+                                {"Higurashi: When They Cry"}))};
+  anilist.answers["Ace of Diamond"] = {
+      of_episodes(75, candidate(18689, 2013, {"Diamond no Ace", "Ace of the Diamond"}, {"Ace of Diamond"})),
+      of_episodes(2, candidate(34349, 2016,
+                               {"Diamond no Ace Second Season OVA", "Ace of Diamond: Second Season OVA"}))};
+  struct File {
+    std::string_view stem;
+    int mal = 0;  // 0: the title of the file
+    std::optional<int> episode;
+  };
+  for (const File& one :
+       {File{"Demon Slayer S01E05 VOSTFR", 38000, 5}, File{"Demon Slayer - 01", 38000, 1},
+        File{"Demon Slayer S02E05 VOSTFR", 49926, 5}, File{"Demon Slayer S03E05 VOSTFR", 0, std::nullopt},
+        File{"Higurashi When They Cry - 05", 934, 5}, File{"Ace of Diamond S01E05", 18689, 5}}) {
+    INFO(one.stem);
+    const auto found = found_for(anilist, one.stem);
+    CHECK((found ? found->series.mal_id.value_or(0) : 0) == one.mal);
+    CHECK((found ? found->episode : std::nullopt) == one.episode);
+  }
+  // Alone with its synonym, it is the file's.
+  CHECK(chosen("Demon Slayer - 05", {candidate(32606, 2016, {"Onigiri"}, {"Demon Slayer"})}) == 32606);
+}
+
 TEST_CASE("Series of a file: the end of a range is not a season", "[app][series_match]") {
   FakeAniList anilist;
   anilist.answers["JoJo's Bizarre Adventure Season 3"] = {
