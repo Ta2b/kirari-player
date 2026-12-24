@@ -139,9 +139,10 @@ TEST_CASE(
   std::vector<VerdictNetwork> networks;
   for (const JudgedNetwork& j : plan.networks) networks.push_back(j.network);
 
-  const kernels::RgbImage right = verdict_image(64, 48);
-  kernels::RgbImage wrong = right;
-  for (float& v : wrong.planes[1].data) v = 1.0F - v;  // a green plane inverted: a wrong kernel
+  kernels::RgbImage image = verdict_image(64, 48);
+  const TensorImage right = tensor_image(image, gpu::TensorType::F16);
+  for (float& v : image.planes[1].data) v = 1.0F - v;  // a green plane inverted: a wrong kernel
+  const TensorImage wrong = tensor_image(image, gpu::TensorType::F16);
   int reference_calls = 0;
   int native_calls = 0;
   const VerdictRuns runs{

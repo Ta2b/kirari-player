@@ -18,7 +18,6 @@
 #include "app/play/engines/frame_color.h"
 #include "app/play/engines/kernel_verdict.h"
 #include "kernels/ref/half.h"
-#include "kernels/ref/resample.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/span_tiles.h"
@@ -29,10 +28,6 @@ namespace kirari::app::play {
 namespace {
 
 using Buffer = std::unique_ptr<gpu::TensorBuffer>;
-
-std::size_t element_size(gpu::TensorType type) {
-  return type == gpu::TensorType::F16 ? 2U : 4U;
-}
 
 // The instants of the interpolation passes: one on each side of the middle (DistilDRBA changes its central
 // image at ½).
@@ -56,23 +51,23 @@ std::expected<void, Refusal> put_verdict_image(gpu::Backend& backend, const gpu:
       tensor.shape.dims[3] != image.width())
     return std::unexpected(
         Refusal{RefusalCode::ShapeInvalid, "verdict: image and tensor of different shapes"});
-  return ops->write_tensor(tensor, tensor_bytes(image, tensor.type));
+  return ops->write_tensor(tensor, tensor_image(image, tensor.type).bytes);
 }
 
-std::expected<kernels::RgbImage, Refusal> take_verdict_image(gpu::Backend& backend,
-                                                             const gpu::Tensor& tensor) {
+std::expected<TensorImage, Refusal> take_verdict_image(gpu::Backend& backend, const gpu::Tensor& tensor) {
   gpu::KernelOps* ops = backend.kernels();
   if (ops == nullptr)
     return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict: no KernelOps"});
   if (tensor.shape.dims[1] != 3)
     return std::unexpected(Refusal{RefusalCode::ShapeInvalid, "verdict: an image has three planes"});
-  const auto width = static_cast<int>(tensor.shape.dims[3]);
-  const auto height = static_cast<int>(tensor.shape.dims[2]);
+  TensorImage image{.width = static_cast<int>(tensor.shape.dims[3]),
+                    .height = static_cast<int>(tensor.shape.dims[2]),
+                    .type = tensor.type};
+  image.bytes.resize(3 * image.plane_bytes());
   backend.drain();  // the work of the other lanes too (GMFSS's pair, TemporalFix's encoder)
-  std::vector<std::byte> bytes(3 * static_cast<std::size_t>(width) * static_cast<std::size_t>(height) *
-                               element_size(tensor.type));
-  if (auto read = ops->read_tensor(tensor, bytes); !read) return std::unexpected(std::move(read.error()));
-  return image_from_bytes(bytes, width, height, tensor.type);
+  if (auto read = ops->read_tensor(tensor, image.bytes); !read)
+    return std::unexpected(std::move(read.error()));
+  return image;
 }
 
 // --- Ingestion ---
@@ -195,9 +190,9 @@ std::expected<VerdictShots, Refusal> ingest_verdict_pass(gpu::Backend& backend, 
 
 // --- SPAN ---
 
-std::expected<kernels::RgbImage, Refusal> run_for_verdict(gpu::Backend& backend, gpu::Engine& engine,
-                                                          const kernels::RgbImage& input, int out_width,
-                                                          int out_height, gpu::TensorType type) {
+std::expected<TensorImage, Refusal> run_for_verdict(gpu::Backend& backend, gpu::Engine& engine,
+                                                    const kernels::RgbImage& input, int out_width,
+                                                    int out_height, gpu::TensorType type) {
   backend.use_lane(gpu::Lane::Upscale);
   auto in = verdict_tensor(backend, 3, input.width(), input.height(), type);
   if (!in) return std::unexpected(std::move(in.error()));
@@ -216,11 +211,6 @@ namespace {
 
 // The disc of the second input: a moving drawing in the middle of a still background, what the tiles
 // recompute.
-struct Disc {
-  float cx = 0;
-  float cy = 0;
-  float radius = 0;
-};
 Disc span_disc(int width, int height) {
   return {.cx = static_cast<float>(width) * 0.5F,
           .cy = static_cast<float>(height) * 0.5F,
@@ -252,8 +242,8 @@ struct SlotTimeline {
   }
 };
 
-std::expected<kernels::RgbImage, Refusal> read_slot(gpu::Backend& backend, SlotTimeline& timeline,
-                                                    const gpu::Tensor& rgb) {
+std::expected<TensorImage, Refusal> read_slot(gpu::Backend& backend, SlotTimeline& timeline,
+                                              const gpu::Tensor& rgb) {
   const gpu::RingWrite sync{.wait_value = timeline.value + 1, .signal_value = timeline.value + 2};
   timeline.value += 2;
   if (auto read = backend.kernels()->read_ring(*timeline.slot, sync, rgb); !read)
@@ -264,19 +254,8 @@ std::expected<kernels::RgbImage, Refusal> read_slot(gpu::Backend& backend, SlotT
 }  // namespace
 
 std::vector<kernels::RgbImage> span_verdict_inputs(int width, int height) {
-  std::vector<kernels::RgbImage> inputs{verdict_image(width, height)};
-  kernels::RgbImage moved = inputs.front();
-  const Disc disc = span_disc(width, height);
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const float d = std::hypot(static_cast<float>(x) - disc.cx, static_cast<float>(y) - disc.cy);
-      if (d >= disc.radius) continue;
-      constexpr std::array<float, 3> kSkin{0.97F, 0.80F, 0.70F};
-      for (std::size_t c = 0; c < 3; ++c)
-        moved.planes[c].at(x, y) = d < disc.radius - 2.0F ? kSkin[c] : 0.05F;
-    }
-  }
-  inputs.push_back(std::move(moved));
+  std::vector<kernels::RgbImage> inputs(2, verdict_image(width, height));
+  draw_disc(inputs.back(), span_disc(width, height));
   return inputs;
 }
 
@@ -314,9 +293,7 @@ struct SpanPlayback {
     if (!ran) return std::unexpected(std::move(ran.error()));
     return {};
   }
-  std::expected<kernels::RgbImage, Refusal> read_ring() {
-    return read_slot(backend, timeline, readback->tensor());
-  }
+  std::expected<TensorImage, Refusal> read_ring() { return read_slot(backend, timeline, readback->tensor()); }
 };
 
 std::expected<SpanPlayback, Refusal> span_playback(gpu::Backend& backend, gpu::Engine& engine, int width,
@@ -481,8 +458,8 @@ gpu::Motion played_motion(const MotionOutputs& out, const kernels::RifeGeometry&
 
 // The frame warp_blend makes of a and b (of the output's size, which can be larger than the flow's window:
 // the warp scales the motion).
-std::expected<kernels::RgbImage, Refusal> warp_shot(gpu::Backend& backend, const gpu::Motion& motion,
-                                                    const gpu::Tensor& a, const gpu::Tensor& b, float t) {
+std::expected<TensorImage, Refusal> warp_shot(gpu::Backend& backend, const gpu::Motion& motion,
+                                              const gpu::Tensor& a, const gpu::Tensor& b, float t) {
   auto result =
       verdict_tensor(backend, 3, static_cast<int>(a.shape.dims[3]), static_cast<int>(a.shape.dims[2]));
   if (!result) return std::unexpected(std::move(result.error()));
@@ -497,16 +474,16 @@ std::expected<kernels::RgbImage, Refusal> warp_shot(gpu::Backend& backend, const
 std::expected<Buffer, Refusal> doubled_frame(gpu::Backend& backend, const gpu::Tensor& frame) {
   auto small = take_verdict_image(backend, frame);
   if (!small) return std::unexpected(std::move(small.error()));
-  auto large =
-      kernels::ref::resize(*small, 2 * small->width(), 2 * small->height(), kernels::Filter::Bilinear);
-  if (!large) return std::unexpected(Refusal{RefusalCode::ShapeInvalid, "verdict: frame at twice its size"});
-  return tensor_of(backend, *large);
+  auto large = verdict_tensor(backend, 3, 2 * small->width, 2 * small->height, small->type);
+  if (!large) return std::unexpected(std::move(large.error()));
+  if (auto put = backend.kernels()->write_tensor((*large)->tensor(), doubled_image(*small).bytes); !put)
+    return std::unexpected(std::move(put.error()));
+  return std::move(*large);
 }
 
 // The same warp of a and b at twice their size.
-std::expected<kernels::RgbImage, Refusal> doubled_warp_shot(gpu::Backend& backend, const gpu::Motion& motion,
-                                                            const gpu::Tensor& a, const gpu::Tensor& b,
-                                                            float t) {
+std::expected<TensorImage, Refusal> doubled_warp_shot(gpu::Backend& backend, const gpu::Motion& motion,
+                                                      const gpu::Tensor& a, const gpu::Tensor& b, float t) {
   const auto large_a = doubled_frame(backend, a);
   if (!large_a) return std::unexpected(large_a.error());
   const auto large_b = doubled_frame(backend, b);
@@ -515,9 +492,9 @@ std::expected<kernels::RgbImage, Refusal> doubled_warp_shot(gpu::Backend& backen
 }
 
 // The same frame written by warp_blend_ring into the slot of timeline, read back.
-std::expected<kernels::RgbImage, Refusal> ring_warp_shot(gpu::Backend& backend, SlotTimeline& timeline,
-                                                         const gpu::Motion& motion, const gpu::Tensor& a,
-                                                         const gpu::Tensor& b, float t) {
+std::expected<TensorImage, Refusal> ring_warp_shot(gpu::Backend& backend, SlotTimeline& timeline,
+                                                   const gpu::Motion& motion, const gpu::Tensor& a,
+                                                   const gpu::Tensor& b, float t) {
   auto readback =
       verdict_tensor(backend, 3, static_cast<int>(a.shape.dims[3]), static_cast<int>(a.shape.dims[2]));
   if (!readback) return std::unexpected(std::move(readback.error()));
@@ -579,13 +556,13 @@ std::expected<void, Refusal> global_motion_shots(gpu::Backend& backend, const Wa
                                                  std::span<const bool> laws, VerdictShots& shots) {
   const auto after = take_verdict_image(backend, next);
   if (!after) return std::unexpected(after.error());
-  const auto b = tensor_of(backend, verdict_slow_pan(*after));
+  const auto b = tensor_of(backend, verdict_slow_pan(float_image(*after)));
   if (!b) return std::unexpected(b.error());
   if (auto given = give_motion(backend, out); !given) return given;
   const bool ring = play.slot != nullptr && backend.capabilities().ring_targets;
   SlotTimeline timeline{.slot = play.slot};
   for (const bool at_instant : laws) {
-    gpu::Motion motion = played_motion(out, g, after->width(), after->height(), play, at_instant);
+    gpu::Motion motion = played_motion(out, g, after->width, after->height, play, at_instant);
     motion.pan_lock = true;
     auto image = ring ? ring_warp_shot(backend, timeline, motion, a, (*b)->tensor(), kPanInstant)
                       : warp_shot(backend, motion, a, (*b)->tensor(), kPanInstant);
@@ -602,10 +579,10 @@ std::expected<void, Refusal> global_motion_shots(gpu::Backend& backend, const Wa
 
 // The frame of an interpolation pass as the stage takes it: the padded image cropped, or the motion applied
 // to a and b at instant t, estimated at the output's instant (at_instant, like direct RIFE and DistilDRBA).
-std::expected<kernels::RgbImage, Refusal> finish_motion(gpu::Backend& backend, const MotionOutputs& out,
-                                                        const kernels::RifeGeometry& g, int width, int height,
-                                                        const WarpPlay& play, const gpu::Tensor& a,
-                                                        const gpu::Tensor& b, float t) {
+std::expected<TensorImage, Refusal> finish_motion(gpu::Backend& backend, const MotionOutputs& out,
+                                                  const kernels::RifeGeometry& g, int width, int height,
+                                                  const WarpPlay& play, const gpu::Tensor& a,
+                                                  const gpu::Tensor& b, float t) {
   if (out.image) {
     auto result = verdict_tensor(backend, 3, width, height);
     if (!result) return std::unexpected(std::move(result.error()));

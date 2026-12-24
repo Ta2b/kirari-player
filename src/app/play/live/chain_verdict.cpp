@@ -592,7 +592,7 @@ ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const 
               return cuda_pass(c, network, cuda_side(play, slot));
             });
       },
-      // Five sweeps of each shot, four 4K shots for SPAN to 4K: seconds of work, off the window's thread.
+      // Tenths of a second for the shots of a network at 4K: off the window's thread.
       .measure = [](const VerdictShots& reference,
                     const VerdictShots& shots) -> std::expected<std::optional<ShotsMeasure>, Refusal> {
         return run_pumped_borrowing<std::optional<ShotsMeasure>>(

@@ -75,8 +75,8 @@ Outputs outputs_for(gpu::Backend& backend, const kernels::RifeGeometry& g, bool 
   return out;
 }
 
-kernels::RgbImage finish(gpu::Backend& backend, const Outputs& out, const kernels::RifeGeometry& g,
-                         const gpu::Tensor& a, const gpu::Tensor& b, float t, Size size) {
+app::play::TensorImage finish(gpu::Backend& backend, const Outputs& out, const kernels::RifeGeometry& g,
+                              const gpu::Tensor& a, const gpu::Tensor& b, float t, Size size) {
   gpu::KernelOps& ops = *backend.kernels();
   const auto result = alloc(backend, 3, size.width, size.height);
   if (out.image) {
@@ -97,7 +97,7 @@ kernels::RgbImage finish(gpu::Backend& backend, const Outputs& out, const kernel
 // --- RIFE ---
 
 // Fused RIFE on one side: the player's verdict pass (two instants of the pair (0, 1), then the next pair).
-std::vector<kernels::RgbImage> rife_side(Side side, const fs::path& onnx, bool motion, Size size) {
+std::vector<app::play::TensorImage> rife_side(Side side, const fs::path& onnx, bool motion, Size size) {
   const auto loaded = open_side(side);
   gpu::Backend& backend = *loaded->backend;
   REQUIRE(backend.capabilities().rife_fused);
@@ -119,8 +119,8 @@ void rife_parity(const std::string& file, const std::string& network, bool motio
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
-  const std::vector<kernels::RgbImage> reference = rife_side(Side::VulkanReference, onnx, motion, size);
-  const std::vector<kernels::RgbImage> cuda = rife_side(Side::Cuda, onnx, motion, size);
+  const std::vector<app::play::TensorImage> reference = rife_side(Side::VulkanReference, onnx, motion, size);
+  const std::vector<app::play::TensorImage> cuda = rife_side(Side::Cuda, onnx, motion, size);
   REQUIRE(cuda.size() == reference.size());
   for (std::size_t i = 0; i < cuda.size(); ++i)
     judge(row(std::format("{}.{}.{}", network, motion ? "motion" : "frame", i), size), reference[i], cuda[i],
@@ -130,7 +130,7 @@ void rife_parity(const std::string& file, const std::string& network, bool motio
 // --- DistilDRBA ---
 
 // Fused DistilDRBA on one side: the player's verdict pass (images 0 to 3, an instant on each side of ½).
-std::vector<kernels::RgbImage> drba_side(Side side, const fs::path& onnx, bool motion, Size size) {
+std::vector<app::play::TensorImage> drba_side(Side side, const fs::path& onnx, bool motion, Size size) {
   const auto loaded = open_side(side);
   gpu::Backend& backend = *loaded->backend;
   REQUIRE(backend.capabilities().drba_fused);
@@ -152,8 +152,8 @@ void drba_parity(bool motion, Size size = kSmall) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
-  const std::vector<kernels::RgbImage> reference = drba_side(Side::VulkanReference, onnx, motion, size);
-  const std::vector<kernels::RgbImage> cuda = drba_side(Side::Cuda, onnx, motion, size);
+  const std::vector<app::play::TensorImage> reference = drba_side(Side::VulkanReference, onnx, motion, size);
+  const std::vector<app::play::TensorImage> cuda = drba_side(Side::Cuda, onnx, motion, size);
   REQUIRE(cuda.size() == reference.size());
   constexpr std::array<float, 2> kInstants{0.25F, 0.75F};  // drba_verdict_pass's
   for (std::size_t i = 0; i < cuda.size() && i < kInstants.size(); ++i)
@@ -227,14 +227,11 @@ void drba_kept_exact(bool motion, Size size, bool in_place = false) {
     REQUIRE(ran);
     return finish(backend, out, g, a, b, call.t, size);
   };
-  std::vector<kernels::RgbImage> kept;
+  std::vector<app::play::TensorImage> kept;
   for (const Call& call : kCalls) kept.push_back(run(call, call.announce, !in_place));
   for (std::size_t i = 0; i < kCalls.size(); ++i) {
-    const kernels::RgbImage fresh = run(kCalls[i], Announce::Nothing, true);
-    for (std::size_t c = 0; c < 3; ++c) {
-      INFO("call " << i << ", plane " << c);
-      CHECK(kept[i].planes[c].data == fresh.planes[c].data);
-    }
+    INFO("call " << i);
+    CHECK(kept[i].bytes == run(kCalls[i], Announce::Nothing, true).bytes);
   }
   backend.use_lane(gpu::Lane::Upscale);
   backend.drain();

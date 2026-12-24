@@ -38,7 +38,7 @@ namespace kirari::app::play {
 struct VerdictShot {
   std::string what;
   std::size_t reference = 0;
-  kernels::RgbImage image;
+  TensorImage image;
   bool clamped = false;
   VerdictFloors floors;
 };
@@ -51,8 +51,7 @@ std::expected<std::unique_ptr<gpu::TensorBuffer>, Refusal> verdict_tensor(
 // An RGB image into a 1 × 3 × h × w tensor, and back after all the work queued on each lane.
 std::expected<void, Refusal> put_verdict_image(gpu::Backend& backend, const gpu::Tensor& tensor,
                                                const kernels::RgbImage& image);
-std::expected<kernels::RgbImage, Refusal> take_verdict_image(gpu::Backend& backend,
-                                                             const gpu::Tensor& tensor);
+std::expected<TensorImage, Refusal> take_verdict_image(gpu::Backend& backend, const gpu::Tensor& tensor);
 
 // --- Ingestion ---
 
@@ -80,9 +79,9 @@ std::expected<VerdictShots, Refusal> ingest_verdict_pass(gpu::Backend& backend, 
 // Runs input through engine (one input, one output of out_width × out_height, tensors of type) on backend
 // with enqueue, and returns the output. Refusals: allocation, copy, enqueue, or a backend without host
 // copies.
-std::expected<kernels::RgbImage, Refusal> run_for_verdict(gpu::Backend& backend, gpu::Engine& engine,
-                                                          const kernels::RgbImage& input, int out_width,
-                                                          int out_height, gpu::TensorType type);
+std::expected<TensorImage, Refusal> run_for_verdict(gpu::Backend& backend, gpu::Engine& engine,
+                                                    const kernels::RgbImage& input, int out_width,
+                                                    int out_height, gpu::TensorType type);
 
 // The two inputs of SPAN's verdict at width × height: verdict_image, and the same with a disc drawn in its
 // middle (the frame of the moving tiles).

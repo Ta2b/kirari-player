@@ -74,9 +74,8 @@ std::optional<ShotsMeasure> measure_shots(const VerdictShots& reference, const V
 
 // The passes, by index into the networks. reference: the Vulkan reference pass of each network of indices,
 // in their order, in one Vulkan instance (a refusal of the instance refuses them all); native: the CUDA pass
-// of one network. measure: measure_shots where the caller wants it run (the player: off the window's thread,
-// 4K shots take seconds); empty, on the calling thread. A refusal of measure (the window closed) judges
-// nothing.
+// of one network. measure: measure_shots where the caller wants it run (the player: off the window's thread);
+// empty, on the calling thread. A refusal of measure (the window closed) judges nothing.
 struct VerdictRuns {
   std::function<std::expected<std::vector<std::expected<VerdictShots, Refusal>>, Refusal>(
       std::span<const std::size_t> indices)>

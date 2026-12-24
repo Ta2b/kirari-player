@@ -54,17 +54,17 @@ std::unique_ptr<gpu::TensorBuffer> alloc(gpu::Backend& backend, int channels, in
 // The bytes of an RGB image uploaded into a 1 × 3 × h × w tensor, then read back after all the work queued on
 // each lane (KernelOps::write_tensor, read_tensor: the same path on both backends).
 void put(gpu::Backend& backend, const gpu::Tensor& tensor, const kernels::RgbImage& image);
-kernels::RgbImage take(gpu::Backend& backend, const gpu::Tensor& tensor);
+app::play::TensorImage take(gpu::Backend& backend, const gpu::Tensor& tensor);
 
 // Image index of a short anime scene (app::play::verdict_scene_frame, the frames of the player's verdict).
 kernels::RgbImage scene_frame(int index, int width = kWidth, int height = kHeight);
 
 // The images of a verdict pass (app/play/engines/verdict_probes.h), which must have run.
-std::vector<kernels::RgbImage> images_of(std::expected<app::play::VerdictShots, Refusal> shots);
+std::vector<app::play::TensorImage> images_of(std::expected<app::play::VerdictShots, Refusal> shots);
 
 // The CUDA output against the Vulkan reference, by the criteria of the player with the floors of the network;
 // the report row is written in every case.
-void judge(const std::string& network, const kernels::RgbImage& reference, const kernels::RgbImage& cuda,
-           const app::play::VerdictFloors& floors = {});
+void judge(const std::string& network, const app::play::TensorImage& reference,
+           const app::play::TensorImage& cuda, const app::play::VerdictFloors& floors = {});
 
 }  // namespace kirari::test::cross

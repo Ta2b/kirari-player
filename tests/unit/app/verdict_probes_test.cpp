@@ -28,7 +28,6 @@
 #include "core/frame.h"
 #include "core/ring.h"
 #include "kernels/ref/half.h"
-#include "kernels/ref/resample.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
@@ -230,8 +229,8 @@ constexpr int kWidth = 64;
 constexpr int kHeight = 32;
 
 // The image of 3 × height × width that the pass wrote.
-kernels::RgbImage image_of(const RecordingBackend& backend, std::uintptr_t handle, int width, int height) {
-  return image_from_bytes(backend.written.at(handle), width, height, gpu::TensorType::F16);
+TensorImage image_of(const RecordingBackend& backend, std::uintptr_t handle, int width, int height) {
+  return {.width = width, .height = height, .bytes = backend.written.at(handle)};
 }
 
 // The warp at twice the size reads the frames of the last warp made at its instant, enlarged.
@@ -242,10 +241,7 @@ void check_doubled_frames(const RecordingBackend& backend) {
   const auto small = std::ranges::find(made_before, large->t, &Warped::t);
   REQUIRE(small != made_before.end());
   for (const auto& [from, to] : {std::pair{small->a, large->a}, std::pair{small->b, large->b}}) {
-    const auto enlarged = kernels::ref::resize(image_of(backend, from, kWidth, kHeight), 2 * kWidth,
-                                               2 * kHeight, kernels::Filter::Bilinear);
-    REQUIRE(enlarged);
-    CHECK(verdict_psnr(*enlarged, image_of(backend, to, 2 * kWidth, 2 * kHeight)) > 60.0);
+    CHECK((backend.written.at(to) == doubled_image(image_of(backend, from, kWidth, kHeight)).bytes));
   }
 }
 
@@ -276,8 +272,8 @@ void check_global_motion(const RecordingBackend& backend, std::string_view op,
     CHECK(w.op == op);
     CHECK(w.motion.pan_lock);
     CHECK(w.motion.at_instant == laws[i]);
-    CHECK(verdict_psnr(pair[0], image_of(backend, w.a, kWidth, kHeight)) > 60.0);
-    CHECK(verdict_psnr(verdict_slow_pan(pair[1]), image_of(backend, w.b, kWidth, kHeight)) > 60.0);
+    CHECK((backend.written.at(w.a) == tensor_image(pair[0], gpu::TensorType::F16).bytes));
+    CHECK((backend.written.at(w.b) == tensor_image(verdict_slow_pan(pair[1]), gpu::TensorType::F16).bytes));
     const auto right = static_cast<std::size_t>(w.motion.flow.shape.dims[3]) - 1;
     const auto bottom = static_cast<std::size_t>(w.motion.flow.shape.dims[2]) - 1;
     constexpr std::array kAway{1.0F, 0.5F, -1.5F, -0.75F};

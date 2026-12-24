@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 #include "kernels/image.h"
 
@@ -15,6 +16,11 @@ namespace kirari::kernels::ref {
 // (quiet), subnormals are kept.
 std::uint16_t float_to_half(float value);
 float half_to_float(std::uint16_t bits);
+
+// The same over a whole plane, both spans of one length: by the processor's own conversion when it has it
+// (F16C), ten times faster. The same bits, but for a NaN, which keeps its payload.
+void floats_to_halves(std::span<const float> values, std::span<std::uint16_t> halves);
+void halves_to_floats(std::span<const std::uint16_t> halves, std::span<float> values);
 
 // The value a port reads back after storing it in fp16.
 float round_to_half(float value);

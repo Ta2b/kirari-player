@@ -198,7 +198,8 @@ void swap_feature_sides(Named& named) {
 
 // One pair (frames first and first + 1 of the scene), then the image at each instant of kInstants. follows:
 // A is the previous pass's B, its features taken over when the engine can (reused says whether it did).
-std::vector<kernels::RgbImage> gmfss_pass(GmfssRig& rig, int first, bool follows, bool* reused = nullptr) {
+std::vector<app::play::TensorImage> gmfss_pass(GmfssRig& rig, int first, bool follows,
+                                               bool* reused = nullptr) {
   gpu::Backend& backend = *rig.loaded->backend;
   gpu::KernelOps& ops = *backend.kernels();
   const Size size = rig.size;
@@ -218,7 +219,7 @@ std::vector<kernels::RgbImage> gmfss_pass(GmfssRig& rig, int first, bool follows
   INFO((paired ? "" : paired.error().detail));
   REQUIRE(paired);
 
-  std::vector<kernels::RgbImage> results;
+  std::vector<app::play::TensorImage> results;
   backend.use_lane(gpu::Lane::Interpolate);
   for (const float t : kInstants) {
     REQUIRE(rig.fusion->next_instant(t));
@@ -236,7 +237,7 @@ std::vector<kernels::RgbImage> gmfss_pass(GmfssRig& rig, int first, bool follows
 }
 
 // One side through the player's verdict pass: a first pair, then the image at each instant of kInstants.
-std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, Size size) {
+std::vector<app::play::TensorImage> gmfss_side(Side side, const GmfssFiles& files, Size size) {
   GmfssRig rig = gmfss_rig(side, files, size);
   return images_of(
       app::play::gmfss_verdict_pass(*rig.loaded->backend, *rig.pair, *rig.fusion,
@@ -255,8 +256,8 @@ std::optional<GmfssFiles> usable_files() {
 
 void gmfss_parity(Size size) {
   const std::optional<GmfssFiles> files = usable_files();
-  const std::vector<kernels::RgbImage> reference = gmfss_side(Side::VulkanReference, *files, size);
-  const std::vector<kernels::RgbImage> cuda = gmfss_side(Side::Cuda, *files, size);
+  const std::vector<app::play::TensorImage> reference = gmfss_side(Side::VulkanReference, *files, size);
+  const std::vector<app::play::TensorImage> cuda = gmfss_side(Side::Cuda, *files, size);
   REQUIRE(cuda.size() == reference.size());
   const std::string at = size.width == kWidth ? std::string() : std::format(".{}p", size.height);
   for (std::size_t i = 0; i < kInstants.size(); ++i)
@@ -269,7 +270,7 @@ void gmfss_parity(Size size) {
 // backend. Above 60 dB: the reuse only changes the order of GMFlow's statistics, never the features read.
 void gmfss_reuse(Size size) {
   const std::optional<GmfssFiles> files = usable_files();
-  std::vector<kernels::RgbImage> taken_over;
+  std::vector<app::play::TensorImage> taken_over;
   {  // one backend at a time, as the player holds it
     GmfssRig shot = gmfss_rig(Side::Cuda, *files, size);
     static_cast<void>(gmfss_pass(shot, 0, false));
@@ -278,10 +279,10 @@ void gmfss_reuse(Size size) {
     REQUIRE(reused);  // otherwise this compares nothing
   }
   GmfssRig alone = gmfss_rig(Side::Cuda, *files, size);
-  const std::vector<kernels::RgbImage> fresh = gmfss_pass(alone, 1, false);
+  const std::vector<app::play::TensorImage> fresh = gmfss_pass(alone, 1, false);
   REQUIRE(taken_over.size() == fresh.size());
   for (std::size_t i = 0; i < kInstants.size(); ++i) {
-    const double db = app::play::verdict_psnr(fresh[i], taken_over[i]);
+    const double db = app::play::measure_verdict(fresh[i], taken_over[i]).psnr_db;
     INFO("t " << kInstants[i] << ": " << db << " dB between the reused and the fresh pair");
     CHECK(db >= 60.0);
   }

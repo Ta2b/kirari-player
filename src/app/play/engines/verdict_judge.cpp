@@ -9,23 +9,11 @@
 
 namespace kirari::app::play {
 
-namespace {
-
-kernels::RgbImage clamped(kernels::RgbImage image) {
-  for (kernels::PlaneF& plane : image.planes)
-    for (float& value : plane.data) value = std::clamp(value, 0.0F, 1.0F);
-  return image;
-}
-
-}  // namespace
-
 std::optional<ShotsMeasure> measure_shots(const VerdictShots& reference, const VerdictShots& shots) {
   std::optional<ShotsMeasure> worst;
   for (const VerdictShot& shot : shots) {
     if (shot.reference >= reference.size()) return std::nullopt;
-    const kernels::RgbImage& want = reference[shot.reference].image;
-    const VerdictMeasure m =
-        shot.clamped ? measure_verdict(clamped(want), shot.image) : measure_verdict(want, shot.image);
+    const VerdictMeasure m = measure_verdict(reference[shot.reference].image, shot.image, shot.clamped);
     std::string failure = verdict_failure(m, shot.floors);
     // The failing shot wins; among passing ones, the lowest score.
     const bool worse =
