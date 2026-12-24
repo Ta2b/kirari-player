@@ -111,7 +111,9 @@ __device__ __forceinline__ void spread(int slot, const Step& step) {
 // unit.
 template <class S, bool kLast>
 struct WideWorker {
-  static constexpr bool kLate = !kShort;  // whether the next unit ends this one
+  // Whether the next unit ends this one. On an RTX 20, two units take the same place in turn: it is given
+  // back in two parts, the points that the first products have read, then the others.
+  static constexpr bool kLate = !kShort;
   const Block<S>& b;
   const int layer, half;
   const Wide<S> w;
@@ -146,7 +148,7 @@ struct WideWorker {
     return Giver<S>(b, plain() ? kWide : layer + 1, n, side, half);
   }
   __device__ __forceinline__ bool room(int v) const {
-    return b.reached(b.done(layer + 1), b.gone(layer + 1, v));
+    return b.reached(kLate || plain() ? b.done(layer + 1) : b.come(layer + 1), b.gone(layer + 1, v));
   }
   // The first row of a unit, by steps. above: the two rows before it.
   static constexpr int kFirstSteps = 8;
@@ -176,7 +178,7 @@ struct WideWorker {
     const int e = i / 2;
     if (e == 2) {
       Count::settle();
-      b.count(b.done(layer) + half).add();
+      if (kLate) b.count(b.done(layer) + half).add();
       b.count(b.given(layer + 1) + half).add();
     } else if (i % 2 == 0) {
       rectify(below.e[e]);
@@ -196,7 +198,7 @@ struct WideWorker {
   __device__ __forceinline__ void unit(int n, int side, bool inside, const Words&) {
     using Net = Wide<S>;
     const int v = 2 * n + side;
-    b.wait(b.given(layer), v + 1, seen);
+    b.watch(b.given(layer), v + 1, seen);
     const std::uint32_t from[2]{reader(b, layer, n, side, half, 1), reader(b, layer, n, side, half, 0)};
     Turn turn{b.p.zero};
     typename Net::Sums sums;
@@ -207,7 +209,9 @@ struct WideWorker {
       w.first(sums, from, turn, [&](int slot) {
         if (kLate && slot < kEnd)
           spread<kSecondSteps, kEnd>(slot, [&](int i) { give_second(i, old, near, 1 - side); });
-        if (slot == 3 * Net::kSlots - 4) free = room(v);
+        if (slot != 3 * Net::kSlots - 4) return;
+        if (!kLate) b.count(b.come(layer) + half).done();
+        free = room(v);
       });
     }
     Row row = Net::row_of(sums, 0);
@@ -217,9 +221,11 @@ struct WideWorker {
     w.second(sums, from, turn, [&](int slot) {
       spread<kFirstSteps, Net::kSlots>(slot, [&](int i) { give_first(i, to, row, above, side); });
       if (kLate && slot == Net::kSlots - 2) seen = b.reached(b.given(layer), v + 2);
+      if (!kLate && slot == Net::kSlots / 2) b.count(b.done(layer) + half).done();
     });
     below = Net::row_of(sums, 1);
     if (!inside) limit(below, n, side, 1);
+    if (!kLate) b.watch(b.done(layer + 1), b.gone(layer + 1, v));
 #pragma unroll
     for (int i = 0; i < (kLate ? 0 : kSecondSteps); ++i) give_second(i, to, near, side);
     held.turn();
@@ -235,6 +241,7 @@ struct WideWorker {
     clear(below);
     seen = false;
     b.skip(b.done(layer) + half, kLate ? 1 : 2);
+    if (!kLate) b.skip(b.come(layer) + half);
     b.skip(b.given(layer + 1) + half, kLate ? 1 : 2);
     // The next unit ends the right one, with zeros in its place.
     while (kLate && !room(2 * n + 1)) {

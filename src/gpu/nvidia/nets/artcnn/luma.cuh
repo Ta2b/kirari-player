@@ -20,6 +20,12 @@ struct Pixel {
     green = __ldg(reinterpret_cast<const unsigned short*>(at + plane));
     blue = __ldg(reinterpret_cast<const unsigned short*>(at + 2 * plane));
   }
+  // The same from `bytes` after the start of the planes: fewer instructions.
+  __device__ __forceinline__ void ask(const Params& p, unsigned bytes) {
+    red = __ldg(reinterpret_cast<const unsigned short*>(p.in + bytes));
+    green = __ldg(reinterpret_cast<const unsigned short*>(p.second + bytes));
+    blue = __ldg(reinterpret_cast<const unsigned short*>(p.third + bytes));
+  }
   // The luma; then what red and blue have more than it.
   __device__ __forceinline__ float luma(const Params& p, __half2& colours) const {
     const float2 rg = __half22float2(as_half2(red | static_cast<unsigned>(green) << 16U));
@@ -61,15 +67,19 @@ struct Rings {
 #pragma unroll
       for (int r = 0; r < kRows; ++r) {
         const int y = min(max(s.y + 7 + r, 0), b.p.height - 1);
-        a[i][r].ask(b.p.in + (static_cast<long>(y) * b.p.width + x) * 2, b.p.plane);
+        if (S::kBrief)
+          a[i][r].ask(b.p, 2U * (static_cast<unsigned>(y) * static_cast<unsigned>(b.p.width) +
+                                 static_cast<unsigned>(x)));
+        else
+          a[i][r].ask(b.p.in + (static_cast<long>(y) * b.p.width + x) * 2, b.p.plane);
       }
     }
   }
-  __device__ __forceinline__ void put(const Asked& a, const Stage& s, int n, int half) const {
+  __device__ __forceinline__ void put(Asked& a, const Stage& s, int n, int half) const {
     const bool above = n % S::kTurns * kRows >= S::kRing - S::kAbove;
-#pragma unroll
-    for (int i = 0; i < kRounds; ++i) {
-      const int c = column(i, half);
+#pragma unroll(S::kBrief ? 1 : kRounds)
+    for (int round = 0; round < kRounds; ++round) {
+      const int c = column(round, half), i = S::kBrief ? 0 : round;
       if (c >= S::kColumns) continue;
 #pragma unroll
       for (int r = 0; r < kRows; ++r) {
@@ -85,6 +95,10 @@ struct Rings {
         }
         if (S::kColours) sts32(colour(n, r, c), as_word(colours));
       }
+#pragma unroll
+      for (int q = 1; q < (S::kBrief ? kRounds : 0); ++q)
+#pragma unroll
+        for (int r = 0; r < kRows; ++r) a[q - 1][r] = a[q][r];
     }
   }
 };
@@ -205,14 +219,20 @@ struct Skip {
                                       bool inside) const {
     const int left = -3 + S::kUnit * side + across;  // in the rings
     const std::uint32_t from = luma.rings.light(n, -7, left);
-#pragma unroll
-    for (int r = 0; r < kRows; ++r)
+#pragma unroll(S::kBrief ? 1 : kRows)
+    for (int r = 0; r < kRows; ++r) {
 #pragma unroll
       for (int c = 0; c < kInputs; ++c) {
         std::uint32_t a[4];
         luma.template window<true>(a, S::kGroups == 1 ? half : c, from + r * S::kLight);
-        to[r].mma(a, w[c][0], w[c][1]);
+        to[S::kBrief ? 0 : r].mma(a, w[c][0], w[c][1]);
       }
+      if (S::kBrief) {
+        const Frag other = to[1];
+        to[1] = to[0];
+        to[0] = other;
+      }
+    }
     if (inside || (S::kGroups == 1 && half == 1)) return;
     const Stage s = b.stage(n);
     const int x = s.x - S::kReach + S::kUnit * side + across;

@@ -53,8 +53,13 @@ struct Shape {
   // an RTX 20 waits much more than it computes. Elsewhere it comes from the warps of the image.
   static constexpr bool kFinished = kFollowed && !kRoomy;
   // Whether a warp pauses between two looks at a count, which leaves the scheduler and the shared memory to
-  // those that have something to do. Measured on a T4: 4 % less time with 16 channels, 2 % more with 32.
+  // those that have something to do. Measured on a T4: 4 % less time with 16 channels, 2 % more with 32. The
+  // wide layers never do: the others wait for them (3 % less time again).
   static constexpr bool kPauses = C == 16 && !kRoomy;
+  // Whether the rows of a stage take turns in the same instructions, each where the one before it was. The
+  // warps of an RTX 20 wait for theirs: the code of all the tasks is larger than the caches near them.
+  // Measured on a T4: 2 % less time with 16 channels, 1 % more with 32.
+  static constexpr bool kBrief = C == 16 && !kRoomy;
   static constexpr bool kKeeps = kGrouped;
   static constexpr int kChunks = C / 16, kGroups = 2 / kChunks;
   static constexpr int kUnit = 32 * kGroups, kSpan = 2 * kUnit;  // columns of a unit, of a strip
@@ -130,7 +135,7 @@ struct Shape {
                        kBack = kTurns - (kRows + 8) / kRows;
   // From the stage that comes in to the one that goes out: about the time that a row takes through the
   // network.
-  static constexpr int kLag = kFollowed || !kRoomy ? 4 : 5;
+  static constexpr int kLag = kFollowed ? 4 : 5;
   static_assert(kLag < kBack);
   // Red and blue, unless there is no room: the image is then read a second time, when its rows go out.
   static constexpr bool kColours = !kFollowed || kRoomy;
@@ -163,7 +168,7 @@ struct Shape {
   // What a stage of a strip costs next to the others: more at the sides of the image (measured on an L4 and
   // on a T4). The last strip costs as much when its right unit is outside the image: its left one alone would
   // wait for a single buffer, twice as long.
-  static constexpr int kInside = 32, kAside = kRoomy ? (C == 16 ? 42 : 37) : (C == 16 ? 36 : 46);
+  static constexpr int kInside = 32, kAside = kRoomy ? (C == 16 ? 42 : 37) : (C == 16 ? 38 : 46);
 
   // --- Weights, in words of a lane ---
   // Wide: the points of the rows, those of the columns, inputs, tiles; then the biases, a word for each tile.
@@ -191,9 +196,10 @@ struct Params {
   int most = 0, keep = 0;
   long plane = 0;  // bytes of a plane of the input
   float luma[3] = {};
-  float red = 0.F, blue = 0.F;  // of green: what the two others say of it
-  float low = 0.F, high = 1.F;  // of the enlarged luma
-  std::uint32_t zero = 0;       // always: what the compiler cannot know, see Turn
+  float red = 0.F, blue = 0.F;                     // of green: what the two others say of it
+  float low = 0.F, high = 1.F;                     // of the enlarged luma
+  std::uint32_t zero = 0;                          // always: what the compiler cannot know, see Turn
+  const char *second = nullptr, *third = nullptr;  // planes of the input
 };
 
 }  // namespace kirari::gpu::cuda::artcnn
