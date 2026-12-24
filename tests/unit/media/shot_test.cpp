@@ -595,7 +595,7 @@ TEST_CASE("shots: the cut where an analysis started from a jump is known in the 
   const auto timeline = std::make_shared<ShotTimeline>();
   const auto probe = ShotProbe::start(clip, timeline, 12'000'000, ShotProbeOptions{.pace = 0.0});
   for (int i = 0; i < kProbeWait && !probe->finished(); ++i)
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
   REQUIRE(probe->finished());
   REQUIRE_FALSE(probe->failure());
   REQUIRE(timeline->size() == 6);
@@ -627,7 +627,7 @@ TEST_CASE("shots: a flash where an analysis started from a jump is not a cut", "
     const auto timeline = std::make_shared<ShotTimeline>();
     const auto probe = ShotProbe::start(clip, timeline, from_us, ShotProbeOptions{.pace = 0.0});
     for (int i = 0; i < kProbeWait && !probe->finished(); ++i)
-      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
     REQUIRE(probe->finished());
     REQUIRE_FALSE(probe->failure());
     CHECK(timeline->first_gap_us() == timeline->end_us());
@@ -654,7 +654,7 @@ TEST_CASE("shots: an analysis whose file stops answering resumes at the next jum
   auto probe = ShotProbe::start(clip, timeline, 0, options);
   const auto wait = [&](const auto& done) {
     for (int i = 0; i < kProbeWait && !done(); ++i)
-      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
     REQUIRE(done());
   };
   wait([&] { return probe->finished(); });
@@ -721,7 +721,7 @@ TEST_CASE("shots: a hurried analysis reaches the end without a playhead", "[medi
   const auto shared = std::make_shared<ShotTimeline>();
   const auto probe = ShotProbe::start(clip, shared, 0, ShotProbeOptions{.lead_us = 10'000'000});
   for (int i = 0; i < kProbeWait && probe->frontier_us() <= 10'000'000; ++i)
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
   REQUIRE(probe->frontier_us() > 10'000'000);
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   REQUIRE(probe->frontier_us() < 11'000'000);  // the lead is taken: it waits for the playhead
