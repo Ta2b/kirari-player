@@ -470,17 +470,20 @@ of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
 
 - the attention goes by regions rather than by masked windows (`windows.h`): the mask hid 44 % of the products of the
   shifted layers at the eighth, 12 % at the quarter. A warp keeps 32 queries and their sums in its registers, the keys
-  and the values come through shared memory. It goes by turns (`attention_order.h`): the products by a tile of keys, then
-  those by the values of the tile before, amid which the softmax is done, then the norm and the residual in the same
-  kernel (`window_attention.cuh`). The queries and the keys are compared in 8 bits, each token with its own scale: twice
-  as many products at a time as in FP16. The merge, which follows a sum of values, is in the weights that make them;
+  and the values come through shared memory. It goes by turns (`attention_order.h`): the products by a tile of keys,
+  then those by the values of the tile before, amid which the softmax is done, then the norm and the residual in the
+  same kernel (`window_attention.cuh`). The warps wait for one another twice a turn, for the keys and for the values:
+  with a single wait for both, the two that share the tensor cores stopped together. The queries and the keys are
+  compared in 8 bits, each token with its own scale: twice as many products at a time as in FP16. The merge, which
+  follows a sum of values, is in the weights that make them;
 - q · Wk t is Wkᵀ q · t: the tokens themselves are the keys of both attentions, and the weights of the queries have Wkᵀ
   in them. Fourteen channels, far from zero in every picture, first lose a constant (`gmflow_attention_native.cpp`),
   which changes no softmax and leaves the 8 bits to the rest. The first attention of a block writes the queries of the
-  second in the place of its own. What the two read is computed for as many regions as the L2 holds, read, then
-  replaced (`project.cuh`);
+  second in the place of its own. What the two read is computed for a wave of regions, which takes five eighths of the
+  L2, read, then replaced (`project.cuh`). The tokens change where they are;
 - the MLP keeps 128 tokens in shared memory, fewer in its last pass if the image does not fill it, and brings them the
-  weights by stages of 8 KB, the GELU of a slice between the products of the next one (`dense.cuh`, `stages.h`);
+  weights by stages of 8 KB, the GELU of a slice between the products of the next one (`dense.cuh`, `stages.h`). It goes
+  up the images, from what the last wave has left in the L2;
 - the work of a launch is cut so that the SMs finish together (`shares.h`): a pass begun by one is finished by a later
   one, which adds up what the others left. The warps of a block take turns without stopping (`kernels/turns.cuh`).
 
@@ -516,20 +519,21 @@ follows:
 
 | Source | Pair (GMFlow, FeatureNet, MetricNet) | Pair that follows the one before | Splats and fusion, per created frame |
 |---|---|---|---|
-| 1280 × 720 | 43.97 → 20.61 ms | 17.91 ms | 45.21 → 14.10 ms |
-| 1920 × 800 | 85.87 → 35.00 ms | 30.90 ms | 78.76 → 22.03 ms |
-| 1920 × 1080 | 120.15 → 46.42 ms | 41.25 ms | 108.06 → 28.42 ms |
-| 2560 × 1440 | 221.49 → 97.88 ms | 89.04 ms | 108.29 → 50.56 ms |
+| 1280 × 720 | 43.97 → 20.38 ms | 17.69 ms | 45.21 → 14.10 ms |
+| 1920 × 800 | 85.87 → 34.24 ms | 30.15 ms | 78.76 → 22.03 ms |
+| 1920 × 1080 | 120.15 → 45.42 ms | 40.25 ms | 108.06 → 28.42 ms |
+| 2560 × 1440 | 221.49 → 94.00 ms | 85.19 ms | 108.29 → 50.56 ms |
 
 A pair that follows takes back the features of the image they share: the usual case in playback. At 1080p the networks
 work on 1,088 lines, 1,152 at first: 6 % less for the pair, 5 % for the fusion. At 1,620 MHz, where the L4's memory
-gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 → 31.6 ms, 27.7 ms for one that follows,
+gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 → 32.0 ms, 27.8 ms for one that follows,
 splats and fusion 40.90 → 19.0 ms. A GeForce sums f32 at half the rate of that data-centre card: at that rate the pair
 took 9 % longer, the fusion 6 %, when GMFlow's backbone still summed in f32.
 
 Compute Sanitizer finds no error in them (L4). racecheck warns, as for SPAN's, about the steps of the Winograd that
 write over what the same warp has just read. It does not follow an order made by atomics: GMFlow's transformer passes it
-with a `bar.sync` added at the end of `Turns::wait()`, then of `Turns::done()`.
+with a `bar.sync` added at the end of each wait (`Turns::wait()`, `Relay::wait()`), then of each count (`Turns::done()`,
+`Relay::add()`).
 
 ### Paths reserved for the reference card
 
@@ -587,7 +591,7 @@ f16 elsewhere.
 | The encoder of RIFE, DistilDRBA and TemporalFix (`kernels/conv/encoder.cuh`) | f16; f32 in its first layer, whose products cancel each other the most: colours are all positive | against the Vulkan reference, the worst image of the verdict at eight sizes, 640 × 360 to 2560 × 1440 (L4): RIFE 4.25 51.8 dB, against 51.7 with f32 sums everywhere; 4.22 lite 55.7, against 57.5; DistilDRBA 63.5, against 65.1 | above; an f16 first layer too would take 7 % off the encoder at the f32 rate of a GeForce (deduced), and leave 49.8 dB in 4K on RIFE 4.25, for a floor of 50: not kept | the same |
 | RIFE's assembly of the blocks that read the image at full and half size (`nets/rife/glue.cuh`) | f16; f32 at the quarter and the eighth | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.5 to 80.7 dB, against 69.5 to 81.5 with f32 sums everywhere; 4.22 lite 74.6 to 80.5, against 74.7 to 81.1. The worst square of 64 pixels: 64.3 and 61.6 dB, against 66.0 and 66.9 | above; f32 sums here and in the residual layers, an instant at 1080p +22 % for 4.25, +18 % for 4.22 lite (L4), +50 and +37 % at the f32 rate of a GeForce | the same |
 | Second convolutions of 16 and 32 inputs (`kernels/conv/down.cuh`), heads of RIFE's last two blocks (`nets/rife/head.cuh`) | f16; f32 for the layers of the blocks before | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.4 to 80.5 dB, against 69.5 to 80.7 with f32 sums everywhere; 4.22 lite 74.5 to 80.3, against 74.5 to 78.6. The worst square of 64 pixels: 64.9 and 64.0 dB, against 60.5 and 64.0 | above; f32 sums there, +2 % on an instant of 4.25 at 1080p at the f32 rate of a GeForce. f16 before them too would take 3 % off it, and leave 49.7 dB on the hardest image of the verdict at twelve sizes, against 51.8: not kept | the same |
-| GMFlow from the RTX 30 on (`nets/gmflow`) | f16, input transform and transformed weights in f16, the MLP's second layer over 128 hidden channels at most, then f32; the queries and the keys of the attentions, the tokens of the global matching in 8 bits, each with its own scale; f32 in the softmaxes, the norms and the local matching | against ONNX Runtime in FP32, the whole pair, four pairs of real 720p pictures that move (L4): created frame 65.2 to 72.3 dB, the flow wrong by 0.007 to 0.017 pixel on average; 70.0 to 73.3 dB with f32 sums everywhere. Not kept, simulated on the same pairs: the MLP or the values of the attentions in 8 bits, three times that error in the flow | above; the former layers of the transformer in f32 sums, +47 % on the pair at 1080p (L4) | the same |
+| GMFlow from the RTX 30 on (`nets/gmflow`) | f16, input transform and transformed weights in f16, the MLP's second layer over 128 hidden channels at most, then f32; the queries and the keys of the attentions, the tokens of the global matching in 8 bits, each with its own scale; f32 in the softmaxes, the norms and the local matching | against ONNX Runtime in FP32, the whole pair, four pairs of real 720p pictures that move (L4): created frame 65.7 to 72.3 dB, the flow wrong by 0.007 to 0.018 pixel on average; 70.0 to 73.3 dB with f32 sums everywhere. Not kept, simulated on the same pairs: the MLP or the values of the attentions in 8 bits, three times that error in the flow | above; the former layers of the transformer in f32 sums, +47 % on the pair at 1080p (L4) | the same |
 | GMFlow's transformer on an RTX 20, the quarter (`nets/gmflow/attention_net.cu`, `mlp_net.cu`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | the same |
 
 Decision (audit 5, G04), without a new measurement: SPAN's vertical Winograd is kept; it only runs on the
