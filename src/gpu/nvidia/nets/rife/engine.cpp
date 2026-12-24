@@ -94,8 +94,8 @@ std::expected<void, Refusal> RifeFusedEngine::spare_memory(std::int64_t tables) 
   if (auto ok = cuda_check(read_card(card), "CUDA RIFE: card"); !ok) return ok;
   // Every assembly reads the images. The last ones, at a quarter, a half and full size, start from the right,
   // from the left and from the right.
-  const auto images = static_cast<std::int64_t>(2 * rife::kTextures * Textures::stride(height(), width()) *
-                                                sizeof(std::uint32_t));
+  const auto images = static_cast<std::int64_t>(Textures::stride(height(), width()) * sizeof(std::uint32_t) *
+                                                rife::kTextures * 2);
   if (gains_back_and_forth(images, card.cache))
     for (std::size_t k = 0; k < blocks_.size(); ++k)
       if (plan_.reduce[k] < 8) blocks_[k].walk = {.parts = 4, .back = plan_.reduce[k] != 2};
