@@ -248,7 +248,8 @@ a pair after a still one. Every network loaded under CUDA is judged: the motion
 at 720p, which GMFSS played without a Vulkan counterpart, is removed (audit 6, H04). A verdict's key also
 holds the `KIRARI_AB_*` bench variables that change the CUDA kernels (`src/app/play/player/bench_env.h`). Each image
 must pass every criterion: PSNR, worst 64×64 tile, worst row or column, mean shift of a plane and of a tile (level
-shift, colour cast) and detail ratio (blur or added noise), and the distinct levels of the sky gradient (banding).
+shift, colour cast) and detail ratio (blur or added noise), and the distinct levels of the sky gradient (banding). All
+come from one reading of the two images, as their tensors hold them (`measure_verdict`, one thread per plane).
 The floors in `kernel_verdict.h` are 40 dB over the image and 25 on a tile, a row or a column, deduced for SPAN and
 TemporalFix, measured for the networks that interpolate (below). A refusal moves the whole chain to Vulkan, with a
 notice on screen and in the log; with a preset, the chain is derived again for Vulkan's tier before it loads there. A
