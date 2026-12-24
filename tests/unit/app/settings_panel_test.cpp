@@ -465,7 +465,11 @@ TEST_CASE("Menu: an action of the Application page keeps the menu drawn until it
   choices.place = {.executable = home / "kirari", .home = home.path(), .app_data = home.path()};
   PanelRig menu(PlaySettings{}, choices);
   menu.page(0, "Application");
-  REQUIRE_FALSE(menu.panel.busy());
+  // The page the menu opened on asked for the battery: its answer comes from another thread.
+  REQUIRE(kirari::test::eventually([&] {
+    menu.round();
+    return !menu.panel.busy();
+  }));
   menu.asked_frames = false;
   menu.press("Remove from \"Open with\"");
   CHECK(menu.asked_frames);

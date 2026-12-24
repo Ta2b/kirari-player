@@ -118,7 +118,7 @@ constexpr std::array kMessages{
     Entry{"Upscaling unavailable: playing without it", "Agrandissement indisponible : lecture sans lui"},
     Entry{"Interpolation unavailable: playing without it", "Interpolation indisponible : lecture sans elle"},
     Entry{"Interpolation off: {:.2f} fps is not an anime frame rate",
-          "Interpolation coupée : {:.2f} i/s n'est pas une cadence d'anime"},
+          "Interpolation coupée : {:.2f} FPS n'est pas une cadence d'anime"},
     Entry{"Source {}x{}: playback crops to {}x{}; export unavailable",
           "Source {}x{} : lecture recadrée à {}x{} ; export indisponible"},
     Entry{"{}x{} → {}x{} (decoder crop)", "{}x{} → {}x{} (recadrage de décodage)"},

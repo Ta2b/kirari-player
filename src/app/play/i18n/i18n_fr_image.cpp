@@ -18,7 +18,7 @@ constexpr std::array kImageTabs{
           "for export.",
           "GMFSS est trop lent pour la lecture sur cette carte, sans unités matricielles ; il reste utile "
           "à l'export."},
-    Entry{"{} fps", "{} i/s"},
+    Entry{"{} fps", "{} FPS"},
     Entry{"4K output: ×3 and above need a high-end GPU. A 720p working resolution lightens everything.",
           "Sortie 4K : ×3 et plus demandent un GPU haut de gamme. Une résolution de travail de 720p allège "
           "tout."},
@@ -29,7 +29,7 @@ constexpr std::array kImageTabs{
           "rapide, "
           "sinon des images sont sautées."},
     Entry{"Mode", "Mode"},
-    Entry{"Max ({} fps)", "Max ({} i/s)"},
+    Entry{"Max ({} fps)", "Max ({} FPS)"},
     Entry{"Turn off if the graphics card can't keep up", "Couper si la carte graphique ne suit pas"},
     Entry{"Frame pacing", "Cadence"},
     Entry{"Steady", "Stable"},
@@ -51,13 +51,13 @@ constexpr std::array kImageTabs{
           " the display maximum.",
           "La cadence la plus haute visée par l'interpolation ; une limite plus basse économise l'énergie "
           "et la chauffe. Recommandé : le maximum de l'écran."},
-    Entry{"FPS limit", "Limite d'i/s"},
+    Entry{"FPS limit", "Limite de FPS"},
     Entry{"Steady pacing rounds this limit to {:.1f} fps (whole refreshes per frame).",
-          "La cadence Stable arrondit cette limite à {:.1f} i/s (un nombre entier de rafraîchissements par "
+          "La cadence Stable arrondit cette limite à {:.1f} FPS (un nombre entier de rafraîchissements par "
           "image)."},
     Entry{"Here interpolation goes up to ×{} ({:.0f} fps limit).",
-          "Ici, l'interpolation va jusqu'à ×{} (limite de {:.0f} i/s)."},
-    Entry{"GMFSS frame rate limit: {:.0f} fps.", "GMFSS est limité à {:.0f} i/s."},
+          "Ici, l'interpolation va jusqu'à ×{} (limite de {:.0f} FPS)."},
+    Entry{"GMFSS frame rate limit: {:.0f} fps.", "GMFSS est limité à {:.0f} FPS."},
     Entry{"GMFSS could not load for this video. RIFE is running instead.",
           "GMFSS n'a pas pu se charger pour cette vidéo. RIFE est utilisé à la place."},
     Entry{"Variant", "Variante"},
@@ -171,7 +171,7 @@ constexpr std::array kImageTabs{
     Entry{"Reduced to {} first, so the output stays within 4K.",
           "Réduite d'abord à {}, pour que la sortie reste en 4K."},
     Entry{"Off for this video: {:.2f} fps is not an anime frame rate (23.976 to 30).",
-          "Coupée pour cette vidéo : {:.2f} i/s n'est pas une cadence d'anime (de 23,976 à 30)."},
+          "Coupée pour cette vidéo : {:.2f} FPS n'est pas une cadence d'anime (de 23,976 à 30)."},
     Entry{"DistilDRBA is running: fused engines.", "DistilDRBA tourne : moteurs fusionnés."},
     Entry{"DistilDRBA is running: whole network.", "DistilDRBA tourne : réseau entier."},
     Entry{"Motion variant: one SPAN pass per source frame.",
