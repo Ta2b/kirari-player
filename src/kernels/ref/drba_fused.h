@@ -12,10 +12,9 @@
 namespace kirari::kernels::ref {
 
 // What the glue reads: the three RGB images in the order of time (9 h × w planes), their encodings (48 planes
-// at 1 / tail of the image), the instant from the first image, 0, to the last one, 1 (DrbaCall::u), and the
+// at a quarter of the image), the instant from the first image, 0, to the last one, 1 (DrbaCall::u), and the
 // outputs Y_k of the blocks already computed (52 channels at half the block's input resolution).
 struct DrbaFusedState {
-  DrbaFusedPlan plan;
   int height = 0;
   int width = 0;
   std::vector<double> images;

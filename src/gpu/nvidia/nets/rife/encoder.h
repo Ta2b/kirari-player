@@ -33,8 +33,8 @@ struct Source {
 class Encoder {
  public:
   virtual ~Encoder() = default;
-  // height × width: of the encoding, both even. reduce: how many times larger the image is, 1 for RIFE, 4 or
-  // 8 for DistilDRBA, whose colours are then also given reduced by 2 and by 4 more, and its encoding by 2.
+  // height × width: of the encoding, both even. reduce: how many times larger the image is, 1 for RIFE, 4
+  // for DistilDRBA, whose colours are then also given reduced by 2 and by 4 more, and its encoding by 2.
   // The weights go through stream. Null on a CUDA error, or cudaErrorInvalidValue if the layers are not those
   // above.
   static std::unique_ptr<Encoder> create(std::span<const RifeNativeConv> layers, int height, int width,

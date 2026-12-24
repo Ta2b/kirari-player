@@ -8,7 +8,6 @@
 #include <string_view>
 #include <vector>
 
-#include "kernels/spec/drba_fused.h"
 #include "kernels/spec/rife_fused.h"
 #include "kernels/spec/tfix_fused.h"
 
@@ -24,13 +23,12 @@ struct RifeFusedKey {
   kernels::RifeFusedPlan plan;
 };
 
-// The key of an Artifact of this engine: "drba-fused:<h>x<w>:<t>:<engine0>,<engine1>,<engine2>,<engine3>",
+// The key of an Artifact of this engine: "drba-fused:<h>x<w>:<engine0>,<engine1>,<engine2>,<engine3>",
 // the engines being the cache files, in the order encoder, blocks 0 to 2. Artifact only carries the key and a
 // path: the key says everything load() must know.
 struct DrbaFusedKey {
   int height = 0;
   int width = 0;
-  kernels::DrbaFusedPlan plan;
   std::vector<std::string> engines;
 };
 std::string drba_fused_artifact_key(const DrbaFusedKey& key);

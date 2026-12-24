@@ -35,12 +35,11 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
   }
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const std::size_t count = manifest->pieces.size();
-  const int t = manifest->plan.tail;
   // On a card with matrices, the glue computes the head of block 2 (drba_fused_glue_conv_matrix.comp) and the
   // projection its tail (drba_fused_project_matrix.comp): its piece goes from the output of this head to the
   // input of the tail, and its fixed part is not built.
   const bool glue_conv = fused_glue_matrix_subgroup(profile_.target) != 0;
-  DrbaFusedKey key{.height = h, .width = w, .plan = manifest->plan, .glue_conv = glue_conv};
+  DrbaFusedKey key{.height = h, .width = w, .glue_conv = glue_conv};
   // The encoder, the remainder of blocks 0 to 2 (without the fixed channels of their head), then the fixed
   // parts of these heads (net/head_split.h), in the order of DrbaFusedKey::artifacts.
   const std::size_t jobs = 2 * count - (glue_conv ? 2 : 1);
@@ -55,9 +54,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
-    Shape input{.dims = {3, 3, h / t, w / t}};
+    Shape input{.dims = {3, 3, h / kernels::kDrbaFusedReduce, w / kernels::kDrbaFusedReduce}};
     if (i > 0) {
-      const kernels::DrbaFusedDims x = kernels::drba_fused_x(manifest->plan, static_cast<int>(i) - 1, h, w);
+      const kernels::DrbaFusedDims x = kernels::drba_fused_x(static_cast<int>(i) - 1, h, w);
       input = {.dims = {1, x.channels, x.height, x.width}};
     }
     Progress part{.report =
@@ -147,9 +146,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_drba_fused(c
   auto engine = DrbaFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), head, tail,
                                         fused_glue_matrix_subgroup(profile_.target));
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info,
-      std::format("fused DistilDRBA loaded: {}×{}, reduction {}{}", key->width, key->height, key->plan.tail,
-                  key->glue_conv ? ", head and tail of block 2 by matrices" : ""));
+  log(BackendLogLevel::Info, std::format("fused DistilDRBA loaded: {}×{}{}", key->width, key->height,
+                                         key->glue_conv ? ", head and tail of block 2 by matrices" : ""));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

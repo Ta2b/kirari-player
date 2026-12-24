@@ -286,13 +286,11 @@ TEST_CASE("Encoder: DistilDRBA's follows the double-precision reference",
   check_rife(4, {.height = 48, .width = 88}, 2);
   check_rife(4, {.height = 68, .width = 244}, 3);
   check_rife(4, {.height = 272, .width = 480}, 4);
-  check_rife(8, {.height = 32, .width = 64}, 5);
   // The four pixels of a mean are on both sides of an edge.
-  check_rife(4, {.height = 68, .width = 244}, 6,
+  check_rife(4, {.height = 68, .width = 244}, 5,
              kernels::Window{.x = 6, .y = 2, .width = 962, .height = 268});
-  check_rife(4, {.height = 272, .width = 480}, 7,
+  check_rife(4, {.height = 272, .width = 480}, 6,
              kernels::Window{.x = 0, .y = 4, .width = 1920, .height = 1080});
-  check_rife(8, {.height = 32, .width = 64}, 8, kernels::Window{.x = 4, .y = 4, .width = 502, .height = 246});
 }
 
 TEST_CASE("Encoder: TemporalFix's follows the double-precision reference",
@@ -316,7 +314,7 @@ TEST_CASE("Encoder: other layers and sizes are refused", "[backend_cuda][cuda][e
   CHECK(refused(rife::Encoder::create(sixteen, 64, 64, 1, nullptr, error)));
   CHECK(refused(rife::Encoder::create(four, 64, 64, 4, nullptr, error)));
   CHECK(refused(rife::Encoder::create(flat, 64, 64, 1, nullptr, error)));
-  CHECK(refused(rife::Encoder::create(sixteen, 64, 64, 2, nullptr, error)));  // the four pixels would leave
+  CHECK(refused(rife::Encoder::create(sixteen, 64, 64, 8, nullptr, error)));  // no model reduces so
   CHECK(refused(rife::Encoder::create(sixteen, 64, 66, 4, nullptr, error)));  // the smallest colours
   CHECK(refused(rife::Encoder::create(four, 63, 64, 1, nullptr, error)));
   CHECK(refused(tfix::Encoder::create(four, 64, 64, false, nullptr, error)));

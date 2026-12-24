@@ -5,6 +5,7 @@
 
 #include "core/charconv.h"
 #include "core/text.h"
+#include "kernels/spec/drba_fused.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -25,26 +26,25 @@ std::string drba_fused_artifact_key(const DrbaFusedKey& key) {
   std::string engines;
   for (const std::string& engine : key.engines)
     engines += std::format("{}{}", engines.empty() ? "" : ",", engine);
-  return std::format("{}{}x{}:{}:{}", kDrbaPrefix, key.height, key.width, key.plan.tail, engines);
+  return std::format("{}{}x{}:{}", kDrbaPrefix, key.height, key.width, engines);
 }
 
 std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text) {
   if (!text.starts_with(kDrbaPrefix)) return std::nullopt;
   text.remove_prefix(kDrbaPrefix.size());
   const std::vector<std::string_view> fields = split(text, ':');
-  if (fields.size() != 3) return std::nullopt;
+  if (fields.size() != 2) return std::nullopt;
   const std::vector<std::string_view> size = split(fields[0], 'x');
   if (size.size() != 2) return std::nullopt;
   const auto height = parse_int(size[0]);
   const auto width = parse_int(size[1]);
-  const auto tail = parse_int(fields[1]);
-  if (!height || !width || !tail) return std::nullopt;
-  DrbaFusedKey key{.height = *height, .width = *width, .plan = {.tail = *tail}};
-  for (const std::string_view part : split(fields[2], ',')) {
+  if (!height || !width) return std::nullopt;
+  DrbaFusedKey key{.height = *height, .width = *width, .engines = {}};
+  for (const std::string_view part : split(fields[1], ',')) {
     if (!plain_file_name(part)) return std::nullopt;
     key.engines.emplace_back(part);
   }
-  if (!kernels::drba_fused_size_valid(key.plan, key.height, key.width) ||
+  if (!kernels::drba_fused_size_valid(key.height, key.width) ||
       key.engines.size() != static_cast<std::size_t>(kernels::kDrbaFusedBlocks) + 1)
     return std::nullopt;
   return key;

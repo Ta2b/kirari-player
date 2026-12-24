@@ -12,7 +12,6 @@ namespace kirari::gpu::cuda::drba {
 struct EndParams {
   rife::FlowTable flow;        // in pixels of the table
   const void* mask = nullptr;  // before its sigmoid
-  int scale = 4;               // from the tables to the images: 4 or 8
   rife::Motion motion;
 };
 cudaError_t launch_end(const EndParams& params, cudaStream_t stream);

@@ -4,12 +4,11 @@
 // side, Resize, DepthToSpace, flow, grid, GridSample, Concat, masked blend). This file gives the shape of the
 // split and the layout of the intermediate tensors; the kernels read it.
 //
-// Scales (reduce): s0, s1, s2 = 4 t, 2 t, t for t = 4 (normal graph: 16, 8, 4) or t = 8 (flow at scale 0.5,
-// 4K: 32, 16, 8). The encoder works on the images reduced by t, like block 2.
+// Scales (reduce): s0, s1, s2 = 16, 8, 4. The encoder works on the images reduced by 4, like block 2.
 //   - X_k: input of block k, at resolution 1/s_k of the padded image;
 //   - Y_k: output of block k, 52 channels at half that resolution (before DepthToSpace);
 //     Z_k (13 channels: flow 4, mask 1, attributes 8) is its DepthToSpace.
-// The flow, mask and attributes of block k are doubled to enter block k + 1; those of block 2 are upscaled ×t
+// The flow, mask and attributes of block k are doubled to enter block k + 1; those of block 2 are upscaled ×4
 // to full resolution.
 //
 // Layout of the channels of X_1 and X_2 (109, that of the ONNX graph):
@@ -18,7 +17,7 @@
 //   96 mask, 97-104 attributes, 105-108 flow.
 // X_0 (58 channels): 0-8 reduced images, 9-56 reduced encodings, 57 time.
 //
-// The encoder's input (batch of 3 × 3 planes, the images reduced by t) and its output (3 × 16 planes) are
+// The encoder's input (batch of 3 × 3 planes, the images reduced by 4) and its output (3 × 16 planes) are
 // addressed INSIDE X_2, at planes 0-8 and 9-56: these 57 channels do not have to be copied.
 #pragma once
 
@@ -48,27 +47,20 @@ inline constexpr int kDrbaFusedFixedChannels = 48;
 // not depend on the total.
 inline constexpr int kDrbaFusedReadChannels = 20;
 
-// The split: t, the smallest of the three reduction factors (4 or 8).
-struct DrbaFusedPlan {
-  int tail = 4;
-  friend bool operator==(const DrbaFusedPlan&, const DrbaFusedPlan&) = default;
-};
+// The smallest of the three reductions, that of the encoder and of block 2.
+inline constexpr int kDrbaFusedReduce = 4;
 
-constexpr bool drba_fused_plan_valid(const DrbaFusedPlan& plan) {
-  return plan.tail == 4 || plan.tail == 8;
-}
-
-// Input reduction of block k: 4 t, 2 t, t.
-constexpr int drba_fused_reduce(const DrbaFusedPlan& plan, int k) {
-  return plan.tail << (2 - k);
+// Input reduction of block k: 16, 8, 4.
+constexpr int drba_fused_reduce(int k) {
+  return kDrbaFusedReduce << (2 - k);
 }
 
 // A padded size the split accepts: the residual layers of each block, at a quarter of X_k, are whole, hence a
-// multiple of 4 s_0 (64 or 128).
-constexpr bool drba_fused_size_valid(const DrbaFusedPlan& plan, int height, int width) {
-  if (!drba_fused_plan_valid(plan) || height <= 0 || width <= 0) return false;
-  const int d = 4 * drba_fused_reduce(plan, 0);
-  return height % d == 0 && width % d == 0;
+// multiple of 4 s_0 (64).
+constexpr bool drba_fused_size_valid(int height, int width) {
+  if (height <= 0 || width <= 0) return false;
+  constexpr int kMultiple = 4 * drba_fused_reduce(0);
+  return height % kMultiple == 0 && width % kMultiple == 0;
 }
 
 // Shape of a C × H × W tensor (the batch is 1).
@@ -79,13 +71,13 @@ struct DrbaFusedDims {
   constexpr std::int64_t elements() const { return static_cast<std::int64_t>(channels) * height * width; }
 };
 
-constexpr DrbaFusedDims drba_fused_x(const DrbaFusedPlan& plan, int k, int height, int width) {
-  const int d = drba_fused_reduce(plan, k);
+constexpr DrbaFusedDims drba_fused_x(int k, int height, int width) {
+  const int d = drba_fused_reduce(k);
   return {k == 0 ? kDrbaFusedFirstChannels : kDrbaFusedNextChannels, height / d, width / d};
 }
 
-constexpr DrbaFusedDims drba_fused_y(const DrbaFusedPlan& plan, int k, int height, int width) {
-  const int d = 2 * drba_fused_reduce(plan, k);
+constexpr DrbaFusedDims drba_fused_y(int k, int height, int width) {
+  const int d = 2 * drba_fused_reduce(k);
   return {kDrbaFusedOutChannels, height / d, width / d};
 }
 
@@ -101,7 +93,7 @@ constexpr std::size_t drba_fused_align(std::size_t bytes) {
   return (bytes + 255U) / 256U * 256U;
 }
 
-constexpr DrbaFusedLayout drba_fused_layout(const DrbaFusedPlan& plan, int height, int width) {
+constexpr DrbaFusedLayout drba_fused_layout(int height, int width) {
   DrbaFusedLayout layout;
   std::size_t at = 0;
   const auto take = [&at](std::int64_t elements) {
@@ -111,8 +103,8 @@ constexpr DrbaFusedLayout drba_fused_layout(const DrbaFusedPlan& plan, int heigh
   };
   for (int k = 0; k < kDrbaFusedBlocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
-    layout.x[i] = take(drba_fused_x(plan, k, height, width).elements());
-    layout.y[i] = take(drba_fused_y(plan, k, height, width).elements());
+    layout.x[i] = take(drba_fused_x(k, height, width).elements());
+    layout.y[i] = take(drba_fused_y(k, height, width).elements());
   }
   layout.bytes = at;
   return layout;
