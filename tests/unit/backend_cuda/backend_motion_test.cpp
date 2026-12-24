@@ -388,20 +388,17 @@ TEST_CASE("CUDA backend: the real AnimeJaNai SPAN in native FP16 against the FP3
   REQUIRE(output);
 
   // The input rounded to FP16 once: the kernels and the interpreter read the same values.
-  std::vector<std::uint16_t> halves(static_cast<std::size_t>(3 * w * h));
   kirari::lower::Value value{.type = kirari::lower::DataType::F16, .dims = {1, 3, h, w}};
-  value.f.resize(halves.size());
+  value.f.resize(static_cast<std::size_t>(3 * w * h));
   for (int c = 0; c < 3; ++c) {
     for (int y = 0; y < h; ++y) {
       for (int x = 0; x < w; ++x) {
         const auto i = static_cast<std::size_t>((c * h + y) * w + x);
-        halves[i] = kernels::ref::float_to_half(drawn(c, x, y, w, h));
-        value.f[i] = kernels::ref::half_to_float(halves[i]);
+        value.f[i] = kernels::ref::half_to_float(kernels::ref::float_to_half(drawn(c, x, y, w, h)));
       }
     }
   }
-  REQUIRE(cudaMemcpy(reinterpret_cast<void*>((*input)->tensor().handle), halves.data(), halves.size() * 2,
-                     cudaMemcpyHostToDevice) == cudaSuccess);
+  upload((*input)->tensor(), value.f);
   const std::array inputs{(*input)->tensor()};
   std::array outputs{(*output)->tensor()};
   REQUIRE(loaded.backend->enqueue(**engine, inputs, outputs));

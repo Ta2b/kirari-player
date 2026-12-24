@@ -44,8 +44,9 @@ enum class SpanWinograd : std::uint8_t {
   VerticalUnrolled,
   VerticalSecondDirect,
   VerticalDirectRelu,
-  // F(4,3) on the rows and F(2,3) on the columns, the weights resident in the registers (nets/span/
-  // resident.cu). The same whatever the sums asked for: f16 in the blocks, f32 around them.
+  // The weights resident in the registers: F(4,3) on the rows and F(2,3) on the columns (nets/span/
+  // resident.cu), or F(4,3) on the rows alone on an RTX 20 (nets/span/turing.cu). The same whatever the sums
+  // asked for: f16 in the blocks, f32 around them.
   Resident
 };
 
@@ -101,7 +102,7 @@ class SpanFp8Net {
   // 8.9, nobody has seen them run.
   static bool supported_fp16_device(int major, int minor);
   // Whether the current device can hold the resident Winograd (SpanWinograd::Resident): one block of a whole
-  // SM's shared memory, from sm 8.6 on.
+  // SM's shared memory.
   static bool resident_winograd(int channels);
   // Uploads the weights to the current device and prepares the launches. height and width are already judged
   // by span_fp8::size_refusal. Null if the upload fails; status and error say why.
@@ -187,8 +188,12 @@ class SpanFp8Body {
 // (nets/span/native16.cu, kernels written without CUTLASS): 64 or 48 channels; sums in f16, or in f32
 // (SpanNativeSums).
 std::unique_ptr<SpanFp8Body> make_span_fp8_body16(int height, int width, int channels, SpanNativeSums sums);
-// The same network with SpanWinograd::Resident (nets/span/resident.cu), on a device it is made for
-// (SpanFp8Net::resident_winograd). Whole frames only: no moving tiles.
+// The same network with SpanWinograd::Resident, on a device it is made for (SpanFp8Net::resident_winograd):
+// nets/span/resident.cu, or nets/span/turing.cu on an RTX 20. Whole frames only: no moving tiles.
 std::unique_ptr<SpanFp8Body> make_span_resident_body(int height, int width, int channels);
+std::unique_ptr<SpanFp8Body> make_span_turing_body(int height, int width, int channels);
+// The shared memory their blocks ask for, in bytes.
+int span_resident_shared(int channels);
+int span_turing_shared(int channels);
 
 }  // namespace kirari::gpu::cuda

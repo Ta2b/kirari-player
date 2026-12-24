@@ -18,6 +18,7 @@
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/span/band_plan.h"
+#include "gpu/nvidia/nets/span/joined.h"
 #include "gpu/nvidia/nets/span/linear.cuh"
 #include "gpu/nvidia/nets/span/net.h"
 #include "gpu/nvidia/nets/span/resident.cuh"
@@ -33,38 +34,6 @@ using span_bands::Wave;
 
 constexpr std::int64_t kAlign = 256;
 static_assert(span_bands::kCell == sn::resident::kCellH);
-
-// conv_cat's weights, its first source replaced by the image: conv_1's weights and bias go through its own.
-struct Joined {
-  std::vector<float> rings, image, bias;
-};
-template <int C>
-Joined join(const SpanFp8ConvView& cat, const SpanFp8ConvView& first) {
-  constexpr int kSources = 4, kTaps = 9, kValues = 12;
-  // The package's sources: conv_1, the last block, the first one, the first ReLU of the last one. The rings:
-  // S, X, T1.
-  constexpr int kRing[]{2, 1, 3};
-  const auto real = [](std::uint16_t v) { return __half2float(__ushort_as_half(v)); };
-  Joined to{.rings = std::vector<float>(static_cast<std::size_t>(C) * 3 * C),
-            .image = std::vector<float>(static_cast<std::size_t>(C) * kTaps * kValues),
-            .bias = std::vector<float>(static_cast<std::size_t>(C))};
-  for (int o = 0; o < C; ++o) {
-    const std::uint16_t* const w = cat.weights + static_cast<std::size_t>(o) * kSources * C;
-    for (int r = 0; r < 3; ++r)
-      for (int i = 0; i < C; ++i) to.rings[(o * 3 + r) * C + i] = real(w[kRing[r] * C + i]);
-    double bias = cat.bias[o];
-    for (int i = 0; i < C; ++i) bias += static_cast<double>(real(w[i])) * first.bias[i];
-    to.bias[o] = static_cast<float>(bias);
-    for (int t = 0; t < kTaps; ++t)
-      for (int v = 0; v < kValues; ++v) {
-        double sum = 0.;
-        for (int i = 0; i < C; ++i)
-          sum += static_cast<double>(real(w[i])) * real(first.weights[(i * kTaps + t) * sn::kImageCh + v]);
-        to.image[(o * kTaps + t) * kValues + v] = static_cast<float>(sum);
-      }
-  }
-  return to;
-}
 
 template <int C>
 class ResidentBody final : public SpanFp8Body {
@@ -87,15 +56,14 @@ class ResidentBody final : public SpanFp8Body {
       return sent(to.w.upload(packed.data(), packed.size() * sizeof(std::uint32_t))) &&
              sent(to.b.upload(bias, static_cast<std::size_t>(cout) * sizeof(float)));
     };
-    std::vector<float> image(static_cast<std::size_t>(C) * 9 * 12);
-    for (int i = 0; i < C * 9; ++i)
-      for (int v = 0; v < 12; ++v)
-        image[i * 12 + v] = __half2float(__ushort_as_half(weights.first.weights[i * sn::kImageCh + v]));
-    const Joined joined = join<C>(weights.concat, weights.first);
+    // The tensors of conv_cat, as the rings: S, X, T1.
+    const std::vector<float> image = sn::image_weights(weights.first, C);
+    const sn::Joined joined = sn::join(weights.concat, weights.first, C);
     if (!sent(prepare())) return false;
     configure_band(weights.band);
     if (!put(first_, weights.first.bias, C, sn::linear::pack<C, 0>(nullptr, image.data())) ||
-        !put(cat_, joined.bias.data(), C, sn::linear::pack<C, 3>(joined.rings.data(), joined.image.data())) ||
+        !put(cat_, joined.bias.data(), C,
+             sn::linear::pack<C, 3>(joined.tensors.data(), joined.image.data())) ||
         !put(pixel_, weights.pixel.bias, sn::kPixel, sn::pack(weights.pixel.weights, sn::kPixel, 9, C)))
       return false;
     for (int b = 0; b < used_; ++b) {
@@ -316,16 +284,8 @@ std::unique_ptr<SpanFp8Body> make_span_resident_body(int height, int width, int 
   return std::make_unique<ResidentBody<64>>(height, width);
 }
 
-bool SpanFp8Net::resident_winograd(int channels) {
-  int device = 0, major = 0, shared = 0;
-  if (cudaGetDevice(&device) != cudaSuccess ||
-      cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) != cudaSuccess ||
-      cudaDeviceGetAttribute(&shared, cudaDevAttrMaxSharedMemoryPerBlockOptin, device) != cudaSuccess) {
-    static_cast<void>(cudaGetLastError());
-    return false;
-  }
-  return major >= 8 &&
-         shared >= (channels == 48 ? sn::resident::Shape<48>::kShared : sn::resident::Shape<64>::kShared);
+int span_resident_shared(int channels) {
+  return channels == 48 ? sn::resident::Shape<48>::kShared : sn::resident::Shape<64>::kShared;
 }
 
 }  // namespace kirari::gpu::cuda
