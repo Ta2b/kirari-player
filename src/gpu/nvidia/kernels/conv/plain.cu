@@ -15,7 +15,7 @@ namespace {
 
 struct Make {
   int channels = 0, eights = 0;  // of inputs, of outputs
-  void (*kernel)(plain::Params) = nullptr;
+  Both<void(plain::Params)> kernel{};
   std::vector<uint2> (*packed)(const RifeNativeConv&, std::span<const int> order) = nullptr;
 };
 
@@ -33,7 +33,10 @@ std::vector<uint2> packed(const RifeNativeConv& layer, std::span<const int> orde
 
 template <int C, int Eights>
 constexpr Make make() {
-  return {.channels = C, .eights = Eights, .kernel = plain::layer<C, Eights>, .packed = packed<C, Eights>};
+  return {.channels = C,
+          .eights = Eights,
+          .kernel = {plain::layer<C, Eights, true>, plain::layer<C, Eights, false>},
+          .packed = packed<C, Eights>};
 }
 
 const Make* make_for(const RifeNativeConv& layer, std::span<const int> order) {
@@ -77,7 +80,7 @@ class Loaded final : public Plain {
     p.in_row = (p.width + gaps.pixels) * make_.channels * 2;
     p.next_in = static_cast<long>(p.height + gaps.rows) * p.in_row;
     p.dead = dead;
-    make_.kernel<<<static_cast<unsigned>(blocks_), plain::kThreads, 0, stream>>>(p);
+    make_.kernel.of(dead)<<<static_cast<unsigned>(blocks_), plain::kThreads, 0, stream>>>(p);
     return cudaGetLastError();
   }
 

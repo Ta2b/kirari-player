@@ -4,6 +4,10 @@
 // the number of blocks.
 #pragma once
 
+#include <cstdint>
+
+#include "gpu/nvidia/kernels/discard.h"
+
 namespace kirari::gpu::cuda::rife {
 
 // The flow of the blocks of a reduction d, at 1 / d of the image: four halves per texel (x then y towards A,
@@ -28,5 +32,14 @@ struct Tables {
   void* features = nullptr;
   void* mask = nullptr;
 };
+
+// What the assembly of a block is alone to read, dead after it: the features and the mask of the block
+// before, whose flow is in the table j.
+inline Dead read_once(const Tables& tables, int j) {
+  const std::int64_t texels = std::int64_t{tables.flow[j].height} * tables.flow[j].width;
+  constexpr int kHalf = 2;  // bytes
+  return {{lines_in(static_cast<const char*>(tables.features), 8 * kHalf * texels),
+           lines_in(static_cast<const char*>(tables.mask), kHalf * texels)}};
+}
 
 }  // namespace kirari::gpu::cuda::rife

@@ -67,7 +67,7 @@ class ChainOnCard {
                            row, row, rows, cudaMemcpyHostToDevice) == cudaSuccess);
     }
     REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
-    REQUIRE(chain_->run(stream_) == cudaSuccess);
+    REQUIRE(chain_->run(stream_, {}) == cudaSuccess);
     REQUIRE(cudaStreamSynchronize(stream_) == cudaSuccess);
     std::vector<Values> out;
     for (std::size_t i = 0; i < images.size(); ++i) {

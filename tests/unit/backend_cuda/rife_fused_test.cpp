@@ -175,7 +175,7 @@ void check_head(int inputs, int reduce, bool added, int h, int w, std::uint32_t 
   INFO(cudaGetErrorString(error));
   REQUIRE(head != nullptr);
   const auto chain = carrying(in);
-  REQUIRE(head->run(nullptr, *chain, tables.get(), {}) == cudaSuccess);
+  REQUIRE(head->run(nullptr, *chain, {}, tables.get(), {}) == cudaSuccess);
   const auto check = [&](const char* what, const void* got, const Values& expected) {
     check_node(std::format("rife.head.{}.{}", inputs, what), download_half(got, expected.v.size()),
                expected.v, head_tolerance(inputs));
@@ -207,7 +207,7 @@ void check_end(const RifeFusedPlan& plan, int h, int w, std::uint32_t seed) {
   const Device flow(4 * area * sizeof(std::uint16_t)), mask(area * sizeof(std::uint16_t));
   const rife::Motion motion{.flow = flow.get(), .mask = mask.get()};
   const auto chain = carrying(in);
-  REQUIRE(head->run(nullptr, *chain, pass.tables(), motion) == cudaSuccess);
+  REQUIRE(head->run(nullptr, *chain, {}, pass.tables(), motion) == cudaSuccess);
   const kernels::ref::RifeFusedResult want = kernels::ref::rife_fused_finish(state);
   const std::vector<double> given_flow = flow_in_planes(download_half(flow.get(), 4 * area)),
                             given_mask = download_half(mask.get(), area);

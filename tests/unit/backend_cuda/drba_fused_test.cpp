@@ -192,7 +192,7 @@ void check_end(const DrbaFusedPlan& plan, int h, int w, std::uint32_t seed) {
   TablesOnCard tables(eh, ew);
   const rife::FlowTable& flow = tables.get().flow[rife::kFlowTables - 1];
   const auto chain = carrying(in);
-  REQUIRE(head->run(nullptr, *chain, tables.get(), {}) == cudaSuccess);
+  REQUIRE(head->run(nullptr, *chain, {}, tables.get(), {}) == cudaSuccess);
   check_node("drba.head.flow", download_half(flow.data, want.flow.v.size()), want.flow.v, kDirect);
   check_node("drba.head.mask", download_half(tables.get().mask, want.mask.v.size()), want.mask.v, kDirect);
 

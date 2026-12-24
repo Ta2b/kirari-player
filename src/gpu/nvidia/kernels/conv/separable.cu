@@ -15,7 +15,7 @@ namespace {
 
 struct Make {
   int channels = 0;
-  void (*kernel)(separable::Params) = nullptr;
+  Both<void(separable::Params)> kernel{};
   std::vector<uint2> (*packed)(const RifeNativeConv&) = nullptr;
 };
 
@@ -34,7 +34,8 @@ std::vector<uint2> packed(const RifeNativeConv& layer) {
 
 template <int C>
 constexpr Make make() {
-  return {.channels = C, .kernel = separable::layer<C>, .packed = packed<C>};
+  return {
+      .channels = C, .kernel = {separable::layer<C, true>, separable::layer<C, false>}, .packed = packed<C>};
 }
 
 const Make* make_for(int channels) {
@@ -66,7 +67,7 @@ class Loaded final : public Separable {
     p.in = static_cast<const char*>(in);
     p.out = static_cast<char*>(out);
     p.dead = dead;
-    make_.kernel<<<static_cast<unsigned>(blocks_), separable::kThreads, 0, stream>>>(p);
+    make_.kernel.of(dead)<<<static_cast<unsigned>(blocks_), separable::kThreads, 0, stream>>>(p);
     return cudaGetLastError();
   }
 

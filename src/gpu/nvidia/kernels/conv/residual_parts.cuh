@@ -13,6 +13,7 @@
 #include <cuda_fp16.h>
 
 #include "gpu/nvidia/kernels/conv/resident.cuh"
+#include "gpu/nvidia/kernels/discard.cuh"
 
 namespace kirari::gpu::cuda::residual {
 
@@ -24,6 +25,8 @@ using resident::sts64;
 
 // --- Parameters ---
 
+// What a launch throws away is a parameter of the kernels beside these: in here, it would take registers that
+// an RTX 20 does not have.
 struct Params {
   const char* in = nullptr;  // the pixel (0, 0): NHWC halves
   char* out = nullptr;

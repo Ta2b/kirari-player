@@ -66,6 +66,7 @@ struct Params {
   void* features = nullptr;
   bool add = false;            // head_direct.cuh: the flow adds to what the table holds
   Before before[kFlowTables];  // NOLINT(modernize-avoid-c-arrays): the last block, the flows of the others
+  Dead dead;
 };
 
 // --- Geometry ---
@@ -653,10 +654,11 @@ struct Worker {
 };
 
 // Last: the end of the network; otherwise the tables, by three slices, the flow and the mask, then the
-// features. A: the sums of the tensor cores.
-template <int Cin, bool Last, Acc A>
+// features. A: the sums of the tensor cores. Throws: with what p.dead holds to throw away.
+template <int Cin, bool Last, Acc A, bool Throws>
 __global__ void __launch_bounds__(kThreads, 1) head(const Params p) {
   extern __shared__ __align__(128) unsigned char raw[];
+  if constexpr (Throws) discard(p.dead);
   using W = Worker<Cin, Last, A>;
   const int block = static_cast<int>(blockIdx.x);
   int slice = 0, from = 0;

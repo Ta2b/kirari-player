@@ -52,6 +52,7 @@ std::expected<Blocks, Refusal> Blocks::create(std::span<const RifeNativePiece> p
                                : kSupports;
     block.first_bytes = first_bytes(block.supports);
     block.layer_bytes = layer_bytes(block.supports);
+    block.throws = still_held(block.first_bytes + 2 * block.layer_bytes, card.cache);
     cudaError_t error = cudaSuccess;
     const auto refused = [&](std::string_view part) {
       return not_made(error, std::format("TemporalFix, block {}, {}", b, part));
@@ -87,26 +88,29 @@ cudaError_t Blocks::Block::run(cudaStream_t stream, const Places& places, const 
                                void* workspace) const {
   std::byte *in = static_cast<std::byte*>(workspace) + kAsideBytes, *out = in + layer_bytes;
   std::byte* const reduced = out + layer_bytes;  // by the first convolution
+  const auto over = [this](const std::byte* place, std::int64_t bytes) {
+    return throws ? dead_bytes(place, bytes) : Dead{};
+  };
   if (dense != nullptr) {
     cudaError_t error = first->run(stream, places, 0, kSupports, reduced, {});
-    if (error == cudaSuccess) error = second->run(stream, reduced, dense->input(), dense->gaps());
-    if (error == cudaSuccess) error = dense->run(stream);
+    if (error == cudaSuccess) error = second->run(stream, reduced, dense->input(), dense->gaps(), {});
+    if (error == cudaSuccess) error = dense->run(stream, over(reduced, first_bytes));
     return error == cudaSuccess ? last->run(stream, dense->output(), dense->gaps(), own.table, {}) : error;
   }
   cudaError_t error = cudaSuccess;
   Dead dead;
   for (int k = 0; k < kSupports && error == cudaSuccess; k += supports) {
     error = first->run(stream, places, k, supports, reduced, dead);
-    if (error == cudaSuccess) error = second->run(stream, reduced, in, {});
-    dead = dead_bytes(reduced, first_bytes);
+    if (error == cudaSuccess) error = second->run(stream, reduced, in, {}, {});
+    dead = over(reduced, first_bytes);
     for (const std::unique_ptr<Separable>& layer : separable) {
       if (error == cudaSuccess) error = layer->run(stream, in, out, dead);
       dead = {};
       std::swap(in, out);
     }
     if (error == cudaSuccess)
-      error = last->run(stream, in, {}, own.table + k * own.next_table(), dead_bytes(out, layer_bytes));
-    dead = dead_bytes(in, layer_bytes);
+      error = last->run(stream, in, {}, own.table + k * own.next_table(), over(out, layer_bytes));
+    dead = over(in, layer_bytes);
   }
   return error;
 }

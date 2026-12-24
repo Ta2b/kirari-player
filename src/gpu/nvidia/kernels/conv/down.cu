@@ -24,8 +24,7 @@ struct Make {
   int inputs = 0, slices = 0, teams = 0, threads = 0;
   int (*shared)(bool turing) = nullptr;
   // For one image of even sizes, and for any images: null if no network asks for it.
-  void (*one)(down::Params) = nullptr;
-  void (*several)(down::Params) = nullptr;
+  Both<void(down::Params)> one{}, several{};
   std::vector<std::uint32_t> (*packed)(const conv_native::Dense&) = nullptr;
 };
 
@@ -34,10 +33,11 @@ enum class For { kOne, kSeveral, kBoth };
 template <int Cin, conv_native::Acc A, For Images>
 Make make() {
   using S = down::Shape<Cin, A>;
-  void (*one)(down::Params) = nullptr;
-  void (*several)(down::Params) = nullptr;
-  if constexpr (Images != For::kSeveral) one = down::down<Cin, A, false>;
-  if constexpr (Images != For::kOne) several = down::down<Cin, A, true>;
+  Both<void(down::Params)> one, several;
+  if constexpr (Images != For::kSeveral)
+    one = {down::down<Cin, A, false, true>, down::down<Cin, A, false, false>};
+  if constexpr (Images != For::kOne)
+    several = {down::down<Cin, A, true, true>, down::down<Cin, A, true, false>};
   return {.inputs = Cin,
           .slices = S::kSlices,
           .teams = S::kTeams,
@@ -77,15 +77,16 @@ class Loaded final : public Down {
  public:
   Loaded(const Make& make, int height, int width, int images)
       : make_(make),
-        kernel_(make.one != nullptr && images == 1 && height % 2 == 0 && width % 2 == 0 ? make.one
-                                                                                        : make.several) {
+        kernel_(make.one.without != nullptr && images == 1 && height % 2 == 0 && width % 2 == 0
+                    ? make.one
+                    : make.several) {
     down::cut(params_, height, width, images);
     params_.in_row = width * make.inputs * static_cast<int>(sizeof(__half));
     params_.next_in = static_cast<long>(height) * params_.in_row;
   }
 
   cudaError_t load(const RifeNativeConv& layer, cudaStream_t stream) {
-    if (kernel_ == nullptr) return cudaErrorInvalidValue;
+    if (kernel_.without == nullptr) return cudaErrorInvalidValue;
     Card card;
     if (const cudaError_t error = read_card(card); error != cudaSuccess) return error;
     // A block per SM, for whole slices, none without a row for each of its teams.
@@ -101,19 +102,22 @@ class Loaded final : public Down {
     return error;
   }
 
-  cudaError_t run(cudaStream_t stream, const void* in, void* out, const Gaps& gaps) const override {
+  cudaError_t run(cudaStream_t stream, const void* in, void* out, const Gaps& gaps,
+                  const Dead& dead) const override {
     down::Params p = params_;
     p.in = static_cast<const char*>(in);
     p.out = static_cast<char*>(out);
     p.out_row = (p.width + gaps.pixels) * 2 * make_.inputs * static_cast<int>(sizeof(__half));
     p.next_out = static_cast<long>(p.height + gaps.rows) * p.out_row;
-    kernel_<<<static_cast<unsigned>(blocks_), make_.threads, static_cast<std::size_t>(shared_), stream>>>(p);
+    p.dead = dead;
+    auto* const kernel = kernel_.of(dead);
+    kernel<<<static_cast<unsigned>(blocks_), make_.threads, static_cast<std::size_t>(shared_), stream>>>(p);
     return cudaGetLastError();
   }
 
  private:
   Make make_;
-  void (*kernel_)(down::Params);
+  Both<void(down::Params)> kernel_;
   down::Params params_;
   int blocks_ = 1, shared_ = 0;
   DeviceBuffer weights_;

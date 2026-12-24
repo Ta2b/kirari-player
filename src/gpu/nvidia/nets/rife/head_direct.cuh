@@ -300,10 +300,11 @@ struct Worker {
   }
 };
 
-// A: the sums of the tensor cores.
-template <int Cin, Acc A, int Parts>
+// A: the sums of the tensor cores. Throws: with what p.dead holds to throw away.
+template <int Cin, Acc A, int Parts, bool Throws>
 __global__ void __launch_bounds__(kThreads, 1) head(const Params p) {
   extern __shared__ __align__(128) unsigned char raw[];
+  if constexpr (Throws) discard(p.dead);
   using W = Worker<Cin, A, Parts>;
   const W worker(p, raw);
   if (threadIdx.x < 4)

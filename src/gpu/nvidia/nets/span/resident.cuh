@@ -239,10 +239,11 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
   }
 };
 
-template <int C, bool Gate, int A, int B>
+// Throws: with what p.dead holds to throw away.
+template <int C, bool Gate, int A, int B, bool Throws>
 __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor the shared memory
-  discard(p.dead);
+  if constexpr (Throws) discard(p.dead);
   extern __shared__ __align__(128) unsigned char raw[];
   Block<C, Gate> block(p, raw, static_cast<int>(threadIdx.x));
   winograd::run<A, B>(block);
@@ -252,7 +253,9 @@ __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
 // The plans measured best on an AD104, among all of them.
 inline constexpr int kPlans[2][2][2]{{{1113, 3334}, {1113, 3334}}, {{1113, 2234}, {1144, 2222}}};
 template <int C, bool Gate>
-inline constexpr auto kConvolution = convolution<C, Gate, kPlans[Gate][C == 64][0], kPlans[Gate][C == 64][1]>;
+inline constexpr Both<void(Params)> kConvolution{
+    convolution<C, Gate, kPlans[Gate][C == 64][0], kPlans[Gate][C == 64][1], true>,
+    convolution<C, Gate, kPlans[Gate][C == 64][0], kPlans[Gate][C == 64][1], false>};
 
 // --- Weights ---
 

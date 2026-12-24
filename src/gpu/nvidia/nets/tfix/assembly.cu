@@ -15,7 +15,7 @@ namespace {
 
 struct Make {
   int inputs = 0, outputs = 0, shared = 0;
-  void (*kernel)(assembly::Params) = nullptr;
+  Both<void(assembly::Params)> kernel{};
   std::vector<std::uint32_t> (*packed)(const RifeNativeConv&) = nullptr;
 };
 
@@ -34,7 +34,7 @@ constexpr Make make() {
   return {.inputs = S::kFirst ? kernels::kTfixX0 : kernels::kTfixX,
           .outputs = S::kOutputs,
           .shared = S::kShared,
-          .kernel = assembly::assemble<Level>,
+          .kernel = {assembly::assemble<Level, true>, assembly::assemble<Level, false>},
           .packed = packed<Level>};
 }
 
@@ -76,8 +76,8 @@ class Loaded final : public Assembly {
     p.slope = slope_;
     p.dead = dead;
     const int blocks = std::min(sms_, p.supports * p.wides * p.oh);
-    make_.kernel<<<static_cast<unsigned>(blocks), assembly::kThreads, static_cast<std::size_t>(make_.shared),
-                   stream>>>(p);
+    make_.kernel.of(dead)<<<static_cast<unsigned>(blocks), assembly::kThreads,
+                            static_cast<std::size_t>(make_.shared), stream>>>(p);
     return cudaGetLastError();
   }
 

@@ -375,9 +375,10 @@ class Strip {
   const float pixel;  // where its first pixel is, in the textures
 };
 
-template <class Image>
+// Throws: with what p.dead holds to throw away.
+template <class Image, bool Throws>
 __global__ void __launch_bounds__(kThreads, 1) blend(const Params p) {
-  discard(p.dead);
+  if constexpr (Throws) discard(p.dead);
   extern __shared__ __align__(16) unsigned char raw[];
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
   each_strip(p.shares, static_cast<int>(blockIdx.x) * kWarps + warp, [&](int strip, int from, int end) {
@@ -387,6 +388,9 @@ __global__ void __launch_bounds__(kThreads, 1) blend(const Params p) {
     Strip<Image>(p, at).run(from, end);
   });
 }
+
+template <class Image>
+constexpr Both<void(Params)> kBlend{blend<Image, true>, blend<Image, false>};
 
 }  // namespace
 
@@ -401,10 +405,8 @@ cudaError_t launch_blend(const BlendParams& params, int blocks, cudaStream_t str
   p.first = params.first;
   p.shares = share_strips(params.strips, p.flow.height + 1, blocks * kWarps, 2);
   p.dead = params.dead;
-  if (params.half)
-    blend<Halved><<<blocks, kThreads, kWarps * kLines, stream>>>(p);
-  else
-    blend<Whole><<<blocks, kThreads, kWarps * kLines, stream>>>(p);
+  const auto& kernels = params.half ? kBlend<Halved> : kBlend<Whole>;
+  kernels.of(p.dead)<<<blocks, kThreads, kWarps * kLines, stream>>>(p);
   return cudaGetLastError();
 }
 

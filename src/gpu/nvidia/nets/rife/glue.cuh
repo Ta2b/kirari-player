@@ -16,6 +16,7 @@
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/resident.cuh"
+#include "gpu/nvidia/kernels/discard.cuh"
 #include "gpu/nvidia/nets/rife/frames.h"
 #include "gpu/nvidia/nets/rife/tables.h"
 
@@ -86,6 +87,7 @@ struct Params {
   const float* bias = nullptr;
   float slope = 1.F;       // of the activation, for negative sums; at most 1
   std::uint32_t zero = 0;  // what the compiler cannot know: see Sampler::apart
+  Dead dead;
 };
 
 // --- Between the warps of a group ---
@@ -812,12 +814,13 @@ struct Multiplier {
 
 // --- Entry ---
 
-// blockIdx.y: the slice of Cout outputs.
-template <int D, int Last, int Cout, Acc A>
+// blockIdx.y: the slice of Cout outputs. Throws: with what p.dead holds to throw away.
+template <int D, int Last, int Cout, Acc A, bool Throws>
 __global__ void __launch_bounds__(kThreads, 1) glue(const Params p) {
   using S = Shape<D, Last, Cout>;
   const uint4* const weights = p.w + blockIdx.y * (S::kWeights / 16);
   extern __shared__ __align__(128) unsigned char raw[];
+  if constexpr (Throws) discard(p.dead);
   const int tid = static_cast<int>(threadIdx.x), warp = tid >> 5, lane = tid & 31;
   const int group = warp % kGroups, rank = warp / kGroups - 1;  // −1: the sampler
   const std::uint32_t base = ptx::smem_u32(raw),

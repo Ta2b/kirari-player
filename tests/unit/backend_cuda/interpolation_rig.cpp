@@ -219,7 +219,7 @@ std::unique_ptr<gpu::cuda::residual::Chain> carrying(const Values& values) {
   const std::size_t gap = static_cast<std::size_t>(chain->gaps().pixels) * channels * sizeof(std::uint16_t);
   REQUIRE(cudaMemcpy2D(chain->input(), row + gap, halves.data(), row, row,
                        static_cast<std::size_t>(values.height), cudaMemcpyHostToDevice) == cudaSuccess);
-  REQUIRE(chain->run(nullptr) == cudaSuccess);
+  REQUIRE(chain->run(nullptr, {}) == cudaSuccess);
   return chain;
 }
 

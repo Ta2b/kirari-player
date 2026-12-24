@@ -46,6 +46,7 @@ class Blocks {
     std::unique_ptr<Plain> last;
     int supports = 0;                               // of a turn
     std::int64_t first_bytes = 0, layer_bytes = 0;  // of what the first one leaves, then each separable one
+    bool throws = false;                            // what nobody reads any more (kernels/discard.h)
 
     cudaError_t run(cudaStream_t stream, const Places& places, const BlockFlow& own, void* workspace) const;
   };

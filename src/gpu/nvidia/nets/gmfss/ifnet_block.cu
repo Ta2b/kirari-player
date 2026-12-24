@@ -108,8 +108,9 @@ class Block final : public GmfssIfnetBlock {
 
   cudaError_t run(cudaStream_t stream, const void* in, void* work, void* out) const override {
     cudaError_t error = first_.run(stream, in, work);
-    if (error == cudaSuccess) error = second_->run(stream, work, chain_->input(), chain_->gaps());
-    if (error == cudaSuccess) error = chain_->run(stream);
+    if (error == cudaSuccess) error = second_->run(stream, work, chain_->input(), chain_->gaps(), {});
+    if (error == cudaSuccess)
+      error = chain_->run(stream, dead_bytes(work, static_cast<std::int64_t>(work_bytes_)));
     return error == cudaSuccess ? last_.run(stream, chain_->output(), out) : error;
   }
 

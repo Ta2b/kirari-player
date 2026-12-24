@@ -11,6 +11,7 @@
 #include <span>
 
 #include "gpu/nvidia/kernels/conv/layer.h"
+#include "gpu/nvidia/kernels/discard.h"
 
 namespace kirari::gpu::cuda::residual {
 
@@ -33,7 +34,14 @@ class Chain {
   virtual __half* input() const = 0;
   virtual const __half* output() const = 0;
   virtual Gaps gaps() const = 0;
-  virtual cudaError_t run(cudaStream_t stream) const = 0;
+  // dead: what nobody reads any more, the input of the layer before the chain for example.
+  virtual cudaError_t run(cudaStream_t stream, const Dead& dead) const = 0;
+  // Of the tensors that the layers write, one after the other.
+  virtual std::int64_t bytes() const = 0;
+  // What the layers leave for a launch that comes after them to throw away: the tensor that does not hold the
+  // output, dead at once; the output, once read. Nothing if there are several images.
+  virtual Dead aside() const = 0;
+  virtual Dead spent() const = 0;
 };
 
 }  // namespace kirari::gpu::cuda::residual

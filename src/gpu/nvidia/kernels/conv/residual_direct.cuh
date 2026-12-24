@@ -318,10 +318,12 @@ struct Worker {
   }
 };
 
-// The grid: the slices, then the blocks that share the units of one.
-template <int Cin>
-__global__ void __launch_bounds__(kThreads, 1) layer(Params p) {
+// The grid: the slices, then the blocks that share the units of one. Throws: with what `dead` holds to throw
+// away.
+template <int Cin, bool Throws>
+__global__ void __launch_bounds__(kThreads, 1) layer(Params p, Dead dead) {
   extern __shared__ __align__(128) unsigned char raw[];
+  if constexpr (Throws) discard(dead);
   using W = Worker<Cin>;
   const int rank = static_cast<int>(blockIdx.y), first = rank * p.each + min(rank, p.more);
   const W worker(p, raw, static_cast<int>(threadIdx.x), static_cast<int>(blockIdx.x), first,

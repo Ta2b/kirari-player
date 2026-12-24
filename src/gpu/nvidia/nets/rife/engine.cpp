@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
+#include "gpu/nvidia/kernels/card.h"
 #include "gpu/nvidia/nets/rife/image.h"
 #include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/tensor_access.h"
@@ -48,6 +49,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
   // The encoder has finished before anything else is written in the area.
   const std::int64_t tables =
       engine->lay_out({rife::table_scale(0), rife::table_scale(1), rife::table_scale(2)});
+  if (auto ok = engine->spare_memory(tables); !ok) return std::unexpected(std::move(ok.error()));
   if (auto ok = engine->try_out(shared, std::max(tables, engine->encoder_->workspace_bytes()), key.motion);
       !ok)
     return std::unexpected(std::move(ok.error()));
@@ -87,6 +89,19 @@ std::expected<void, Refusal> RifeFusedEngine::add_block(const RifeNativePiece& p
   return {};
 }
 
+std::expected<void, Refusal> RifeFusedEngine::spare_memory(std::int64_t tables) {
+  Card card;
+  if (auto ok = cuda_check(read_card(card), "CUDA RIFE: card"); !ok) return ok;
+  // By an instant, with the flow of the image and its mask. An L2 that holds it all sends little of it to the
+  // memory: throwing dead lines away then costs more than it saves (docs/engines.md, "What the L2 keeps").
+  std::int64_t written = tables + static_cast<std::int64_t>(5 * plane());
+  for (const Block& block : blocks_) written += block.trunk.written();
+  if (written <= card.cache) return {};
+  for (Block& block : blocks_)
+    if (still_held(block.trunk.written(), card.cache)) block.trunk.throw_away();
+  return {};
+}
+
 // --- The chain ---
 
 std::expected<void, Refusal> RifeFusedEngine::chain(cudaStream_t stream, const Call& call) const {
@@ -99,15 +114,23 @@ std::expected<void, Refusal> RifeFusedEngine::chain(cudaStream_t stream, const C
         !ok)
       return ok;
   }
-  const rife::Glue::Inputs glue{.a = pair[0], .b = pair[1], .time = time(call), .tables = tables(call.area)};
+  rife::Glue::Inputs glue{.a = pair[0],
+                          .b = pair[1],
+                          .time = time(call),
+                          .tables = tables(call.area),
+                          .dead = blocks_.back().trunk.spent()};  // at the instant before
   // What a first convolution leaves goes where the flow of the image will be: the last head then writes on
   // lines that the L2 holds, rather than have it send to the memory what nobody reads any more.
   void* const work = call.motion.flow;
-  for (const Block& block : blocks_) {
+  Dead read;  // by an assembly, of the block before
+  for (std::size_t k = 0; k < blocks_.size(); ++k) {
+    const Block& block = blocks_[k];
     if (auto ok = cuda_check(block.glue->run(stream, glue, height(), width(), work), "native RIFE: assembly");
         !ok)
       return ok;
-    if (auto ok = block.trunk.run(stream, work, glue.tables, call.motion); !ok) return ok;
+    if (auto ok = block.trunk.run(stream, work, read, glue.tables, call.motion); !ok) return ok;
+    glue.dead = block.trunk.spent();
+    read = rife::read_once(glue.tables, rife::table_of(plan_.reduce[k]));
   }
   if (call.image == nullptr) return {};
   return cuda_check(rife::launch_image({.height = height(),
