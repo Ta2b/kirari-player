@@ -32,26 +32,12 @@ using PerRow = float[2][2];
 
 // --- Queries and sums ---
 
-struct Queries {
+// Those of a tile (nets/gmflow/windows.h).
+struct QueryTile {
   std::uint32_t q[2][4][4];  // the A fragments of 32 queries, in 8 bits
   PerRow scale;
-  std::uint32_t o[2][16][2];  // Σ 2^(s − ref) · v, 32 rows × 128 channels as the products leave them
-  PerRow total;               // Σ 2^(s − ref), over the keys of the lane
-  PerRow ref;
 
-  __device__ __forceinline__ void clear() {
-#pragma unroll
-    for (int m = 0; m < 2; ++m) {
-#pragma unroll
-      for (int n = 0; n < 16; ++n) o[m][n][0] = o[m][n][1] = 0;
-#pragma unroll
-      for (int r = 0; r < 2; ++r) {
-        total[m][r] = 0.F;
-        ref[m][r] = -1024.F;
-      }
-    }
-  }
-  // The queries of a tile (nets/gmflow/project.cuh). None: those of the first one, which are not read.
+  // Tile −1, none: the first one is loaded, and must not be used.
   __device__ __forceinline__ void load(const uint4* tiles, int tile, unsigned lane) {
     const uint4* const from = tiles + static_cast<std::int64_t>(max(tile, 0)) * (kPackedBytes / 16);
 #pragma unroll
@@ -68,6 +54,25 @@ struct Queries {
     scale[0][1] = __uint_as_float(v.y);
     scale[1][0] = __uint_as_float(v.z);
     scale[1][1] = __uint_as_float(v.w);
+  }
+};
+
+struct Queries : QueryTile {
+  std::uint32_t o[2][16][2];  // Σ 2^(s − ref) · v, 32 rows × 128 channels as the products leave them
+  PerRow total;               // Σ 2^(s − ref), over the keys of the lane
+  PerRow ref;
+
+  __device__ __forceinline__ void clear() {
+#pragma unroll
+    for (int m = 0; m < 2; ++m) {
+#pragma unroll
+      for (int n = 0; n < 16; ++n) o[m][n][0] = o[m][n][1] = 0;
+#pragma unroll
+      for (int r = 0; r < 2; ++r) {
+        total[m][r] = 0.F;
+        ref[m][r] = -1024.F;
+      }
+    }
   }
   // Moves the sums over the values to a higher reference.
   __device__ __forceinline__ void move(const __half2 (&by)[2]) {

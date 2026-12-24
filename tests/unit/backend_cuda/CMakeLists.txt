@@ -13,7 +13,7 @@ add_executable(kirari_backend_cuda_tests artcnn_native_test.cpp artcnn_stream_te
   ingest_chroma_test.cpp interpolation_rig.cpp ordered_reductions_test.cpp plain_conv_test.cpp residual_chain_test.cpp resident_conv_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp separable_conv_test.cpp span_native_test.cpp tfix_fused_test.cpp tfix_kernels_test.cpp
   ${kirari_cuda_src}/sched/gpu_timing.cpp ${kirari_cuda_src}/io/host_upload.cpp ${kirari_cuda_src}/sched/activations.cpp ${kirari_cuda_src}/nets/image_key.cpp
   # GMFlow's transformer (gmflow_native_test.cpp).
-  ${kirari_cuda_src}/nets/gmflow/transformer_net.cpp
+  ${kirari_cuda_src}/nets/gmflow/global_net.cpp ${kirari_cuda_src}/nets/gmflow/transformer_net.cpp
   # The measurement and the passes of the native kernels' verdict, taken over by the cross parity without
   # linking the player.
   ${PROJECT_SOURCE_DIR}/src/app/play/engines/kernel_verdict.cpp

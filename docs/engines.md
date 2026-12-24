@@ -470,6 +470,12 @@ through shared memory (`local_kernels.cu`): 1.80 → 0.23 ms at 1080p on an L4 (
 the neighbours, in f32. The graph weighs their positions, then subtracts the token's: in FP16, a position beyond 128 is
 known to an eighth of a cell, half a pixel of the image that GMFlow reads. Vulkan, which runs the graph, still does.
 
+**Its global matching and the propagation of its flow** (`nets/gmflow/resident_global.cu`), from the RTX 30 on, compare
+each token with all those of an image as the transformer does: a warp keeps 32 queries and their sums, the keys come
+through shared memory, the scores are products of 8-bit numbers and the softmax goes among them. A single exponent
+reference serves every row. Rounding a key e adds q · e to its score, and the keys that count in a matching resemble the
+query: k · e is taken off beforehand (`global_tokens.cuh`), which costs nothing in the loop and halves the error.
+
 L4 (58 SMs, 900 MHz), five ABBA rounds: what the cards other than the RTX 4070 Ti ran at first, then with one version
 of the former kernels for every card, then with the resident convolutions, then with GMFlow's transformer, then with its
 backbone and its local matching (two rounds at 1440p, three at 1920 × 800), 95 % interval of 0.1 point at most (0.8 on

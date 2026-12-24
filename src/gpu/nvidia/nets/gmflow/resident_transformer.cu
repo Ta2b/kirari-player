@@ -17,6 +17,7 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/bands.h"
 #include "gpu/nvidia/nets/gmflow/dense.cuh"
+#include "gpu/nvidia/nets/gmflow/laid_out.cuh"
 #include "gpu/nvidia/nets/gmflow/net.h"
 #include "gpu/nvidia/nets/gmflow/project.cuh"
 #include "gpu/nvidia/nets/gmflow/window_attention.cuh"
@@ -28,11 +29,6 @@ using namespace gmflow;
 
 constexpr int kModel = onnx::kGmflowModel, kHidden = 1024;
 constexpr float kLog2e = 1.4426950408889634F;
-using Words = std::vector<std::uint32_t>;
-
-constexpr std::size_t at(int i) {
-  return static_cast<std::size_t>(i);
-}
 
 // --- Weights ---
 
@@ -42,48 +38,18 @@ constexpr int channel(int n) {
   return 32 * (tile / 4) + 8 * t + 2 * (tile % 4) + n % 2;
 }
 
-std::uint32_t halves(float low, float high) {
-  const auto bits = [](float v) { return std::uint32_t{__half_as_ushort(__float2half_rn(v))}; };
-  return bits(low) | bits(high) << 16U;
-}
-
-// The four words of each lane for the outputs 16n to 16n + 15 and the inputs 16k to 16k + 15 of a product:
-// b0 and b1 of the first n8 tile, then of the second. weight(output, input).
-template <typename Weight>
-void put(Words& out, int n, int k, const Weight& weight) {
-  for (int lane = 0; lane < 32; ++lane)
-    for (const int tile : {0, 8})
-      for (const int half : {0, 8}) {
-        const int to = 16 * n + tile + lane / 4, from = 16 * k + half + 2 * (lane % 4);
-        out.push_back(halves(weight(to, from), weight(to, from + 1)));
-      }
-}
-
 void put_norm(Words& out, const std::vector<float>& gamma, const std::vector<float>& beta) {
   for (int first = 0; first < kModel; first += 2)
     for (const std::vector<float>* values : {&gamma, &beta})
       for (int i = 0; i < 2; ++i) out.push_back(std::bit_cast<std::uint32_t>((*values)[at(first + i)]));
 }
 
-// v · mergeᵀ: the merge follows a sum of values, that of the merged values is the same.
-std::vector<float> merged(const onnx::GmflowAttentionLayer& a) {
-  std::vector<double> sums(at(kModel * kModel), 0.);
-  for (int to = 0; to < kModel; ++to)
-    for (int i = 0; i < kModel; ++i) {
-      const auto by = static_cast<double>(a.merge[at(to * kModel + i)]);
-      for (int from = 0; from < kModel; ++from)
-        sums[at(to * kModel + from)] +=
-            by * static_cast<double>(a.qkv[at(((2 * kModel) + i) * kModel + from)]);
-    }
-  std::vector<float> out(sums.size());
-  std::ranges::transform(sums, out.begin(), [](double v) { return static_cast<float>(v); });
-  return out;
-}
-
 // Each warp has 16 channels of q, of k and of v, four consecutive ones for a lane. Those of v are in the
 // order that the norm after the attention needs.
 Words projection(const onnx::GmflowAttentionLayer& a) {
-  const std::vector<float> values = merged(a);
+  // The merge follows a sum of values: that of the merged values is the same.
+  const std::vector<float> values =
+      product(a.merge.data(), a.qkv.data() + at(2 * kModel * kModel), kModel, kModel, kModel);
   Words out;
   for (int warp = 0; warp < kWarps; ++warp)
     for (int tile = 0; tile < 6; ++tile)
@@ -136,25 +102,10 @@ struct Dense {
 
 // --- Launches ---
 
-// The tables of a launch, placed in one buffer.
+// Those of a launch, in the book.
 struct Tables {
   int blocks = 0;
   std::array<std::size_t, 2> at{};  // of the blocks, of the jobs or the parts
-};
-class Book {
- public:
-  template <typename T>
-  std::size_t add(const std::vector<T>& values) {
-    const std::size_t from = bytes_.size();
-    const auto* const data = reinterpret_cast<const std::byte*>(values.data());
-    bytes_.insert(bytes_.end(), data, data + values.size() * sizeof(T));
-    bytes_.resize((bytes_.size() + 15) / 16 * 16);
-    return from;
-  }
-  cudaError_t send(DeviceBuffer& to) const { return to.upload(bytes_.data(), bytes_.size()); }
-
- private:
-  std::vector<std::byte> bytes_;
 };
 
 struct WaveTables {
