@@ -440,8 +440,9 @@ void report_problem_section(const PlayerPlace& place, const std::string& gpu_nam
   }
   panel::tip(i18n::tr(
       "Copies the version, the system, the graphics card, the preset, the settings you changed, and the "
-      "start and the end of the log (and of the one before it after a crash, an error or a restart), with "
-      "only the file names of your videos, then opens the report page. Paste the report there."));
+      "start and the end of the log (and of the one before it after a crash, an error or a restart, "
+      "otherwise of the last session that crashed, up to three sessions back), with only the file names of "
+      "your videos, then opens the report page. Paste the report there."));
   // Where the messages that end in "see log" lead. The path as it is: SDL opens a folder without a file://
   // address, whose accents Windows would read in the system's code page.
   if (const std::string folder = core::to_utf8(report_log_file().parent_path()); !folder.empty()) {
