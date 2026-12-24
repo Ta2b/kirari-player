@@ -280,12 +280,15 @@ static __global__ void __launch_bounds__(kThreads, 1) dense(DenseParams p) {
   const Block block = p.blocks[blockIdx.x];
   DenseWarp warp(p, block, ptx::smem_u32(memory));
   warp.begin();
-  for (int i = block.first; i < block.last; ++i) {
-    const Part part = warp.part_at(i);
+  Part part = warp.part_at(block.first), coming = part;
+  for (int i = block.first; i < block.last; ++i, part = coming) {
     Outputs o;
     o.clear();
     Hidden next;
-    warp.enter(next, part.to - part.from > 1 ? 0 : kIdle, [](int) {});
+    // The next part comes amid the products: the block would stop for it at the start of its pass.
+    warp.enter(next, part.to - part.from > 1 ? 0 : kIdle, [&](int t) {
+      if (t == 4) coming = warp.part_at(min(i + 1, block.last - 1));
+    });
     for (int slice = part.from; slice < part.to; ++slice) {
       Hidden h;
 #pragma unroll
