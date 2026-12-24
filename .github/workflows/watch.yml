@@ -189,7 +189,7 @@ jobs:
         if: env.FINISH_SWAP == '1'
         env:
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
-        run: tools/release/manifest-swap.sh finish "$KIRARI_RELEASE_REPO" "$TAG"
+        run: tools/release/manifest-swap.sh finish "$KIRARI_RELEASE_REPO" "$TAG" "$RUNNER_TEMP/release"
       - name: Signature
         if: env.SKIP != '1'
         env:
@@ -229,7 +229,7 @@ jobs:
           cp "$dir/manifest.toml" "$staged/manifest.toml.next"
           cp "$dir/manifest.toml.sig" "$staged/manifest.toml.sig.next"
           gh release upload "$TAG" -R "$KIRARI_RELEASE_REPO" --clobber "$staged/manifest.toml.next" "$staged/manifest.toml.sig.next"
-          tools/release/manifest-swap.sh finish "$KIRARI_RELEASE_REPO" "$TAG"
+          tools/release/manifest-swap.sh finish "$KIRARI_RELEASE_REPO" "$TAG" "$staged"
           echo "manifest of $TAG signed again" | tee -a "$GITHUB_STEP_SUMMARY"
       # GitHub disables the schedules of a public repository without activity for 60 days: "enable" on an
       # already active workflow costs nothing, and on a disabled workflow re-enables it.

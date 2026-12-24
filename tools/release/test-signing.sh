@@ -130,8 +130,8 @@ if resign "$work/r3" >/dev/null 2>&1; then fail "re-signing accepts that an arch
 echo "test-signing: re-signing verified"
 
 # The swap in the release, stopped anywhere, leaves something the next pass finishes: a new manifest with the
-# old signature is refused by every player. A fake gh keeps the assets in a folder, "<id> <name>" per file, and
-# stops after the number of calls that write given by GH_STOP.
+# old signature is refused by every player. A fake gh keeps the assets in a folder, "<id> <name>" per file,
+# stops after the number of calls that write given by GH_STOP, and leaves GH_LATE out of its list.
 mkdir -p "$work/bin" "$work/old" "$work/new"
 cat > "$work/bin/gh" <<'GH'
 #!/usr/bin/env bash
@@ -139,7 +139,7 @@ set -euo pipefail
 [ "$1" = api ] && shift
 write() { local n; n=$(($(cat "$GH_DIR.writes") + 1)); echo "$n" > "$GH_DIR.writes"; [ "$n" -le "${GH_STOP:-99}" ] || { echo "HTTP 502" >&2; exit 1; }; }
 case "$1" in
-  repos/o/r/releases/tags/v9.9.9) ls "$GH_DIR" ;;
+  repos/o/r/releases/tags/v9.9.9) ls "$GH_DIR" | grep -v " ${GH_LATE:-nothing}\$" ;;
   -X)
     id="${3##*/}"; old="$(ls "$GH_DIR" | grep "^$id ")"
     write
@@ -163,6 +163,8 @@ release() {  # folder: the old pair in place, the new one uploaded beside it
   cp "$work/new/manifest.toml" "$1/3 manifest.toml.next" && cp "$work/new/manifest.toml.sig" "$1/4 manifest.toml.sig.next"
   echo 0 > "$1.writes"
 }
+mkdir "$work/staged"   # what the run that signs again has just uploaded
+cp "$work/new/manifest.toml" "$work/staged/manifest.toml.next" && cp "$work/new/manifest.toml.sig" "$work/staged/manifest.toml.sig.next"
 downloaded() {  # assets-folder: its files under their own names, as gh release download writes them
   rm -rf "$1.dl" && mkdir "$1.dl"
   for f in "$1"/*; do cp "$f" "$1.dl/${f##* }"; done
@@ -171,23 +173,39 @@ downloaded() {  # assets-folder: its files under their own names, as gh release 
 for stop in 0 1 2 3; do
   assets="$work/assets$stop"
   release "$assets"
-  if GH_DIR="$assets" GH_STOP=$stop swap finish o/r v9.9.9 >/dev/null 2>&1; then fail "a swap stopped after $stop writes says it is done"; fi
+  if GH_DIR="$assets" GH_STOP=$stop swap finish o/r v9.9.9 "$work/staged" >/dev/null 2>&1; then fail "a swap stopped after $stop writes says it is done"; fi
   state="$(swap state "$(downloaded "$assets")")"
   want=interrupted; [ "$stop" -gt 0 ] || want=whole   # nothing done yet: the old pair still serves
   [ "$state" = "$want" ] || fail "a swap stopped after $stop writes: \"$state\" instead of \"$want\""
-  GH_DIR="$assets" swap finish o/r v9.9.9 >/dev/null || fail "the swap stopped after $stop writes is not finished"
+  GH_DIR="$assets" swap finish o/r v9.9.9 "$assets.dl" >/dev/null || fail "the swap stopped after $stop writes is not finished"
   [ "$(swap state "$(downloaded "$assets")")" = whole ] || fail "the swap finished after $stop writes leaves an unsigned manifest"
   cmp -s "$assets.dl/manifest.toml" "$work/new/manifest.toml" || fail "the swap finished after $stop writes leaves the old manifest"
   [ "$(ls "$assets" | wc -l)" = 2 ] || fail "the swap finished after $stop writes leaves provisional files: $(ls "$assets")"
 done
-# Without anything to put in place, or a signature that belongs to neither manifest: nothing is touched.
-if GH_DIR="$work/assets0" swap finish o/r v9.9.9 >/dev/null 2>&1; then fail "a swap without a file to put in place says it is done"; fi
+# Nothing is touched without anything to put in place, or with a signature that belongs to neither manifest.
+untouched() {  # assets-folder folder what
+  local before; before="$(cd "$1" && cksum -- *)"
+  if GH_DIR="$1" swap finish o/r v9.9.9 "$2" >/dev/null 2>&1; then fail "$3 says it is done"; fi
+  [ "$(cd "$1" && cksum -- *)" = "$before" ] || fail "$3 changes the release: $(ls "$1")"
+}
+untouched "$work/assets0" "$work/assets0.dl" "a swap without a file to put in place"
 mkdir "$work/broken" && cp "$work/new/manifest.toml" "$work/old/manifest.toml.sig" "$work/broken/"
 [ "$(swap state "$work/broken")" = broken ] || fail "a manifest with the signature of another one is not called broken"
 cp "$work/r1/manifest.toml.sig" "$work/broken/manifest.toml.sig.next"
 [ "$(swap state "$work/broken")" = broken ] || fail "a provisional signature of another manifest is taken for the end of a swap"
-# A manifest without its signature goes nowhere: the pair in place would be lost.
-release "$work/half" && rm "$work/half/4 manifest.toml.sig.next"
-if GH_DIR="$work/half" swap finish o/r v9.9.9 >/dev/null 2>&1; then fail "a manifest uploaded without its signature takes the place of the old one"; fi
-[ "$(swap state "$(downloaded "$work/half")")" = whole ] || fail "a manifest uploaded without its signature broke the pair in place"
+# A file without the other goes nowhere, whether it was not uploaded or GitHub does not list it yet: the pair
+# in place would be lost.
+for name in manifest.toml.next manifest.toml.sig.next; do
+  release "$work/half"
+  GH_LATE=$name untouched "$work/half" "$work/staged" "a swap whose $name is not listed"
+  rm "$work/half/"*" $name"
+  untouched "$work/half" "$work/staged" "a swap whose $name was not uploaded"
+  untouched "$work/half" "$(downloaded "$work/half")" "a swap of the only file beside $name"
+  [ "$(swap state "$work/half.dl")" = whole ] || fail "a swap without $name broke the pair in place"
+done
+# The signature already in place with the old manifest: the new manifest alone finishes the swap.
+release "$work/late" && rm "$work/late/2 manifest.toml.sig" && mv "$work/late/4 manifest.toml.sig.next" "$work/late/4 manifest.toml.sig"
+[ "$(swap state "$(downloaded "$work/late")")" = interrupted ] || fail "a new signature in place before its manifest is not to finish"
+GH_DIR="$work/late" swap finish o/r v9.9.9 "$work/late.dl" >/dev/null || fail "a new signature in place before its manifest is not finished"
+[ "$(swap state "$(downloaded "$work/late")")" = whole ] || fail "a new signature in place before its manifest stays without it"
 echo "test-signing: an interrupted swap of the manifest is finished"
