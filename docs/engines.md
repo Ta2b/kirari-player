@@ -187,14 +187,15 @@ points at most:
 | Card, clock, image | 32 channels | 16 channels |
 |---|---|---|
 | L4, 900 MHz, 1280 × 720 | 3.50 → 0.91 ms | 1.65 → 0.34 ms |
-| L4, 900 MHz, 1920 × 1080 | 7.84 → 1.87 ms | 4.32 → 0.72 ms |
-| L4, 900 MHz, 2560 × 1440 | 13.83 → 3.20 ms | 7.61 → 1.20 ms |
+| L4, 900 MHz, 1920 × 1080 | 7.84 → 1.88 ms | 4.32 → 0.72 ms |
+| L4, 900 MHz, 2560 × 1440 | 13.83 → 3.24 ms | 7.61 → 1.20 ms |
 | T4, 900 MHz, 1280 × 720 | 6.91 → 2.48 ms | 2.96 → 0.95 ms |
 | T4, 900 MHz, 1920 × 1080 | 15.40 → 5.30 ms | 6.25 → 2.05 ms |
 | T4, 900 MHz, 2560 × 1440 | 27.21 → 9.33 ms | 11.06 → 3.49 ms |
 
-The columns that the blocks keep are worth 4.8, 8.3 and 9.8 % of the time of an L4 with 32 channels, from the smallest
-image to the largest (two ABBA rounds: 0.95 → 0.91, 2.04 → 1.87 and 3.55 → 3.20 ms). Where they are not kept:
+The columns that the blocks keep are worth 4.6, 7.6 and 8.6 % of the time of an L4 with 32 channels, from the smallest
+image to the largest (900 MHz, two passes each: 0.951 → 0.907, 2.035 → 1.881 and 3.548 → 3.242 ms). Where they are not
+kept:
 
 - an RTX 20 would take 11, 6 and 1 % longer (T4): its instruction cache misses twice as often;
 - with 16 channels the strips are twice as wide: 4 % less at most (computed);
@@ -203,7 +204,8 @@ image to the largest (two ABBA rounds: 0.95 → 0.91, 2.04 → 1.87 and 3.55 →
 The memory of the card does not slow this down at 900 MHz. At its usual clock, an L4 is at the limit of its 72 W with this
 network, and goes as fast as the energy of an image lets it: there, a megabyte that leaves the L2 costs time. The
 enlarged image, 50 MB at 1080p, would drive the columns out: it is written as the first to leave (`st.global.cs`), and
-the last strip of a group throws its lines away once they are read.
+the last strip of a group throws its lines away once they are read. At 1,620 MHz without a rest, the columns are then
+worth 9 % at 1080p and 3 % at 1440p, where some of them still go out, and nothing at 720p.
 
 The products alone would take 0.52 ms on the L4 at 1080p and 900 MHz with 16 channels (deduced from their number). Not
 measured on a GeForce.
@@ -235,8 +237,9 @@ time for the instant at 900 MHz, 8.4 and 8.9 % less at 1,620 MHz, where it has t
 nothing away. Neither does a card whose L2 has already sent these lines to the memory, an RTX 30 (`still_held`).
 
 `st.global.cs` marks what it writes as the first to leave. ArtCNN's enlarged image goes out this way: it leaves the L2
-sooner or later, and would take with it the columns that the blocks keep from a strip to the next (measured on an L4,
-1080p: the memory gives 26 MB for an image instead of 42, and takes 85 instead of 96).
+sooner or later, and would take with it the columns that the blocks keep from a strip to the next. Measured on an L4 at
+1080p, for an image: the memory gives 23 MB and takes 67, no more than without these columns (27 and 68). When they were
+longer, thrown away by nobody and beside an image written the ordinary way: 42 and 96.
 
 A kernel that throws lines away is compiled twice, with its discards and without (`Both`, `kernels/discard.cuh`). In a
 single version, the launches that had nothing to throw away jumped over them at their head, and took 0.3 to 0.4 µs

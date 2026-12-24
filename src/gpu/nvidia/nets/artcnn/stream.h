@@ -23,7 +23,8 @@ inline constexpr int kFull = 101376, kTuring = 65536;
 // left; whether it will make those of the strip on the right. Then the row of the stage, kRowsAbove more, and
 // half of the column where its strip begins, one more.
 inline constexpr std::uint32_t kGives = 1U, kDry = 2U, kNoBorder = 4U, kFollows = 16U, kLeaves = 32U;
-inline constexpr std::uint32_t kOver = ~0U;  // after the last one
+// After the last one: a word that no stage has. A warp that looks ahead finds no column to ask for in it.
+inline constexpr std::uint32_t kOver = ~(kFollows | kLeaves);
 inline constexpr int kRowAt = 6, kColumnAt = 19, kField = (1 << 13) - 1, kRowsAbove = 8;
 // The height or the width of the largest image that these words can describe.
 inline constexpr int kLargest = kRows * (kField - kRowsAbove);

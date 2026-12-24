@@ -45,6 +45,13 @@ std::vector<Stage> stages(const Plan& plan, int block) {
   return to;
 }
 
+// Whether a warp finds columns to ask for or to leave in the words of a block, what follows its stages too.
+bool keeps_columns(const Plan& plan, int block) {
+  const std::uint32_t* const words = plan.words.data() + static_cast<std::ptrdiff_t>(block) * plan.most;
+  return std::any_of(words + 1, words + plan.most,
+                     [](std::uint32_t word) { return (word & (kFollows | kLeaves)) != 0; });
+}
+
 // Whether the stages before the first rows of a piece are those that it needs; how many stages it has.
 template <class S>
 std::size_t piece(const std::vector<Stage>& of, std::size_t first) {
@@ -87,13 +94,13 @@ void check_plan(const Size& size, int sms, bool keeps) {
   REQUIRE(p.most <= S::kWords);
   const int down = (size.height + kRows - 1) / kRows;
   std::vector<int> given(static_cast<std::size_t>(down) * static_cast<std::size_t>(size.width));
-  bool follows = false;
+  bool kept = false;
   for (int block = 0; block < p.blocks; ++block) {
     const std::vector<Stage> of = stages<S>(p, block);
     for (std::size_t i = 0; i < of.size();) i += piece<S>(of, i);
     check_kept(of, p.keep, S::kSpan);
+    kept = kept || keeps_columns(p, block);
     for (const Stage& s : of) {
-      follows = follows || s.has(kFollows);
       for (int side = 0; side < 2; ++side)
         if (s.has(kNoBorder << side)) {
           CHECK(std::min(s.row * kRows, s.x + S::kUnit * side - S::kReach) >= 1);
@@ -110,8 +117,9 @@ void check_plan(const Size& size, int sms, bool keeps) {
     }
   }
   CHECK(std::ranges::all_of(given, [](int times) { return times == 1; }));
-  CHECK((p.keep > 1) == follows);
-  if (!keeps) CHECK(!follows);
+  // Without any, the kernel has no memory for them.
+  CHECK((p.keep > 1) == kept);
+  if (!keeps) CHECK(!kept);
 }
 
 }  // namespace
