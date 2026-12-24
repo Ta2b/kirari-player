@@ -96,8 +96,9 @@ struct SettingsChoices {
   // By exporter::Container, the tracks of this file an export leaves out (export_left_out).
   std::array<std::string, exporter::kContainerCount> export_left_out;
   std::filesystem::path subtitle_file;  // the chosen external subtitles: "Align to audio"
-  std::shared_ptr<ListTracker> lists;   // anime list tracking; null: never turned on
-  std::string black_status;             // current true black thresholds
+  bool subtitle_in_video = false;  // the chosen subtitles are a track of the video, which an export copies
+  std::shared_ptr<ListTracker> lists;  // anime list tracking; null: never turned on
+  std::string black_status;            // current true black thresholds
   // Video > General (auto_config.h): the machine as the Auto preset sees it.
   int machine_tier =
       2;  // the tier (gpu_tier.h: Tier, 0 to 4), estimated or measured by "Calibrate this machine"

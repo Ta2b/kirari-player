@@ -96,7 +96,9 @@ class Muxer {
   int read_source();  // av_read_frame, or fault_'s error
   bool retry_copy(int err, av::ReadRetry& retry, const std::stop_token& stop);
   std::expected<void, Refusal> write_copies(std::int64_t until_us, const std::stop_token& stop);
-  int close_output();  // < 0: closing the file failed (final write, full disk)
+  std::int64_t copy_delay_us(int index) const;      // playback's delay for this track of the source
+  bool place_copy(AVPacket& packet, AVStream& to);  // false: out of the file, to drop
+  int close_output();                               // < 0: closing the file failed (final write, full disk)
   // The closed, complete file moved to the destination, or kept (finish()).
   std::expected<void, Refusal> place_finished(const std::stop_token& stop);
   TrackCopy copied_track(unsigned index);  // begin(): how the source's track goes in

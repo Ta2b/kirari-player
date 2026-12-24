@@ -195,6 +195,9 @@ constexpr std::array kSystemPages{
           "Mêmes moteurs et réglages qu'à la lecture, sans image sautée."},
     Entry{"The export's own settings below differ from playback's.",
           "Les réglages propres à l'export, ci-dessous, diffèrent de ceux de la lecture."},
+    Entry{"Shift the subtitles as in playback ({} ms)", "Décaler les sous-titres comme à la lecture ({} ms)"},
+    Entry{"Only the subtitle track chosen in playback is shifted.",
+          "Seule la piste de sous-titres choisie à la lecture est décalée."},
     Entry{"Shift the audio by the playback delay ({} ms)", "Décaler l'audio du retard de la lecture ({} ms)"},
     Entry{
         "This delay compensates your current speakers or headphones: other devices play the file out of "

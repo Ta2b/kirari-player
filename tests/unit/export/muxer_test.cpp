@@ -16,6 +16,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -710,6 +711,102 @@ TEST_CASE("Mux: the subtitles of an MP4 keep their text in MKV", "[export][muxer
   CHECK(file.packets[1].pts_us - file.packets[0].pts_us == 3'000'000);
   // MP4 and MOV take it as it is.
   CHECK(exported_track(source, ".mp4").codec == AV_CODEC_ID_MOV_TEXT);
+}
+
+struct FiledLine {
+  std::string text;
+  std::int64_t start_ms = 0;
+  std::int64_t duration_ms = 0;
+  std::int64_t image_ms = 0;  // the last image before it in the file
+  friend bool operator==(const FiledLine&, const FiledLine&) = default;
+};
+
+// The export of source with an image per second and playback's choices: the lines of each subtitle track.
+std::map<int, std::vector<FiledLine>> exported_lines(const std::filesystem::path& source, int seconds,
+                                                     const CopyChoice& choice) {
+  const std::filesystem::path output = kirari::test::scratch_root() / "kirari-export-lines.mkv";
+  std::filesystem::remove(output);
+  auto muxer = Muxer::open(source, output, 0, choice);
+  REQUIRE(muxer);
+  const CodecContextPtr encoder(avcodec_alloc_context3(nullptr));
+  REQUIRE(encoder);
+  encoder->codec_type = AVMEDIA_TYPE_VIDEO;
+  encoder->codec_id = AV_CODEC_ID_FFV1;
+  encoder->width = kWidth;
+  encoder->height = kHeight;
+  encoder->pix_fmt = AV_PIX_FMT_YUV420P;
+  encoder->time_base = kMicroseconds;
+  encoder->framerate = {1, 1};
+  REQUIRE(muxer->begin(*encoder));
+  const PacketPtr packet(av_packet_alloc());
+  for (int n = 0; n < seconds; ++n) {
+    REQUIRE(av_new_packet(packet.get(), 16) == 0);
+    packet->pts = packet->dts = n * 1'000'000LL;
+    packet->flags = AV_PKT_FLAG_KEY;
+    REQUIRE(muxer->write_video(*packet));
+    av_packet_unref(packet.get());
+  }
+  REQUIRE(muxer->finish());
+
+  AVFormatContext* raw = nullptr;
+  REQUIRE(avformat_open_input(&raw, output.string().c_str(), nullptr, nullptr) == 0);
+  const FormatPtr input(raw);
+  std::map<int, std::vector<FiledLine>> lines;
+  std::int64_t image_ms = -1;
+  while (av_read_frame(raw, packet.get()) >= 0) {
+    const AVStream& st = *raw->streams[packet->stream_index];
+    const auto ms = [&st](std::int64_t ts) { return av_rescale_q(ts, st.time_base, AVRational{1, 1'000}); };
+    if (st.codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
+      if (image_ms < 0) CHECK(packet->pts == 0);  // the subtitles have not moved the whole file
+      image_ms = ms(packet->pts);
+    } else if (st.codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE) {
+      const std::string data(reinterpret_cast<const char*>(packet->data),
+                             static_cast<std::size_t>(packet->size));
+      lines[packet->stream_index].push_back({.text = data.substr(data.rfind(',') + 1),
+                                             .start_ms = ms(packet->pts),
+                                             .duration_ms = ms(packet->duration),
+                                             .image_ms = image_ms});
+    }
+    av_packet_unref(packet.get());
+  }
+  return lines;
+}
+
+// X and Z correct subtitles out of step with the video: its export kept the source's instants.
+TEST_CASE("Mux: the subtitles chosen in playback keep its delay", "[export][muxer]") {
+  using Event = media::test::SubtitleEvent;
+  constexpr int kSeconds = 40;
+  const std::vector<Event> events{{.start_ms = 1'000, .duration_ms = 1'000, .text = "One"},
+                                  {.start_ms = 21'000, .duration_ms = 4'000, .text = "Two"},
+                                  {.start_ms = 35'000, .duration_ms = 2'000, .text = "Three"}};
+  const auto source = media::test::write_clip(
+      {.name = "kirari-export-delayed-lines.mkv",
+       .width = kWidth,
+       .height = kHeight,
+       .frames = kSeconds * 25,
+       .audio = {{.language = "jpn"}},
+       .subtitles = {{.language = "eng", .events = events}, {.language = "fre", .events = events}},
+       .interleave_subtitles = true});
+  REQUIRE(source);
+  constexpr int kChosen = 3;
+  const auto exported = [&](std::int64_t delay_ms) {
+    auto lines =
+        exported_lines(*source, kSeconds, {.subtitle = kChosen, .subtitle_delay_us = delay_ms * 1'000});
+    // The other track is not the one playback corrected.
+    CHECK(lines[2] == std::vector<FiledLine>{{"One", 1'000, 1'000, 1'000},
+                                             {"Two", 21'000, 4'000, 21'000},
+                                             {"Three", 35'000, 2'000, 35'000}});
+    return lines[kChosen];
+  };
+  CHECK(exported(0) == std::vector<FiledLine>{{"One", 1'000, 1'000, 1'000},
+                                              {"Two", 21'000, 4'000, 21'000},
+                                              {"Three", 35'000, 2'000, 35'000}});
+  CHECK(exported(500) == std::vector<FiledLine>{{"One", 1'500, 1'000, 1'000},
+                                                {"Two", 21'500, 4'000, 21'000},
+                                                {"Three", 35'500, 2'000, 35'000}});
+  // Earlier than the first image: the line that ends before it is gone, the other keeps what is left of it.
+  // Each stays beside its image in the file, where a player reads it in time.
+  CHECK(exported(-23'000) == std::vector<FiledLine>{{"Two", 0, 2'000, 0}, {"Three", 12'000, 2'000, 12'000}});
 }
 
 // The index of an MP4 moves to the head once everything is written: the write position then says where the

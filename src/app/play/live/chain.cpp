@@ -686,7 +686,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             log_channel("app")->info("export requested: playback closes during the export");
             to.ui.close_settings();
             to.export_job = start.job;
-            to.export_job->copies = export_copies(start.job, to.pipeline.tracks(), to.running.audio_delay_ms);
+            to.export_job->copies = export_copies(start.job, to.pipeline.tracks(), to.running);
             to.reopen = to.running;
           },
           [&](const StartCalibration&) { start_calibration(to); },

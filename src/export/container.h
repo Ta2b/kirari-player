@@ -31,12 +31,14 @@ bool carries_attachments(Container container);      // attached fonts: MKV only
 int video_timescale(int fps_num, int fps_den);
 
 // The tracks copied as playback left them: the chosen sound track and subtitle track become the default ones,
-// the audio delay shifts the sound packets.
+// the audio delay shifts the sound packets, the subtitle delay those of the chosen subtitles alone: it was
+// set on them, the others may be in step.
 struct CopyChoice {
   int audio = -1;              // source stream; -1: the source's flags
   int subtitle = -1;           // idem
   bool subtitles_off = false;  // subtitles off: no default track
   std::int64_t audio_delay_us = 0;
+  std::int64_t subtitle_delay_us = 0;  // > 0: later
   friend bool operator==(const CopyChoice&, const CopyChoice&) = default;
 };
 

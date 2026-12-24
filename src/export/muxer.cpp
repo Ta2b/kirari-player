@@ -344,6 +344,9 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
         err < 0)
       return write_refused(RefusalCode::FileUnwritable, core::to_utf8(partial_path_), err);
   }
+  // Subtitles read with the video's packets and shown earlier are put back in their place by the mux: it has
+  // to hold these packets that much longer.
+  if (choice_.subtitle_delay_us < 0) out.max_interleave_delta -= choice_.subtitle_delay_us;
   AVDictionary* options = nullptr;
   if (const int timescale = video_timescale(encoder.framerate.num, encoder.framerate.den);
       container_ != Container::Matroska && timescale > 0) {
@@ -418,30 +421,46 @@ std::expected<void, Refusal> Muxer::read_copy(const std::stop_token& stop) {
   }
 }
 
+std::int64_t Muxer::copy_delay_us(int index) const {
+  const AVMediaType type = input_->streams[index]->codecpar->codec_type;
+  if (type == AVMEDIA_TYPE_AUDIO) return choice_.audio_delay_us;
+  return type == AVMEDIA_TYPE_SUBTITLE && index == choice_.subtitle ? choice_.subtitle_delay_us : 0;
+}
+
+// On the file's timeline. The source's start goes away, as ffmpeg does: a Blu-ray m2ts that starts at 10:00
+// gives a file that starts at 0, with the video (RingFrame instants count from the source's start).
+bool Muxer::place_copy(AVPacket& packet, AVStream& to) {
+  const int index = packet.stream_index;
+  const std::int64_t delay_us = copy_delay_us(index);
+  av_packet_rescale_ts(&packet, input_->streams[index]->time_base, to.time_base);
+  const std::int64_t shift = av_sat_add64(-av_rescale_q(start_us_, kMicroseconds, to.time_base),
+                                          av_rescale_q(delay_us, kMicroseconds, to.time_base));
+  for (std::int64_t* ts : {&packet.pts, &packet.dts})
+    if (shift != 0 && *ts != AV_NOPTS_VALUE)
+      *ts = std::max<std::int64_t>(AV_NOPTS_VALUE + 1, av_sat_add64(*ts, shift));
+  packet.stream_index = to.index;
+  packet.pos = -1;
+  if (to.codecpar->codec_type != AVMEDIA_TYPE_SUBTITLE || delay_us >= 0 || packet.pts == AV_NOPTS_VALUE ||
+      packet.pts >= 0)
+    return true;
+  // Before the first image: the mux would move the whole file to keep it. What is left of the line starts
+  // with the file; a bitmap often has no duration, it holds until the next one.
+  if (packet.duration > 0 && packet.pts + packet.duration <= 0) return false;
+  if (packet.duration > 0) packet.duration += packet.pts;
+  packet.pts = packet.dts = 0;
+  return true;
+}
+
 std::expected<void, Refusal> Muxer::write_copies(std::int64_t until_us, const std::stop_token& stop) {
   while (!copies_done_ && pending_us_ <= until_us) {
     const auto index = static_cast<std::size_t>(pending_->stream_index);
-    if (const auto found = rewrites_.find(pending_->stream_index);
-        found != rewrites_.end() && !found->second->rewrite(*pending_)) {
+    const auto rewrite = rewrites_.find(pending_->stream_index);
+    if ((rewrite != rewrites_.end() && !rewrite->second->rewrite(*pending_)) ||
+        !place_copy(*pending_, *output_->streams[map_[index]])) {
       av_packet_unref(pending_.get());
       if (auto next = read_copy(stop); !next) return next;
       continue;
     }
-    AVStream* to = output_->streams[map_[index]];
-    av_packet_rescale_ts(pending_.get(), input_->streams[index]->time_base, to->time_base);
-    // The source's start goes away, as ffmpeg does: a Blu-ray m2ts that starts at 10:00 gives a file that
-    // starts at 0, with the video (RingFrame instants count from the source's start).
-    std::int64_t shift = -av_rescale_q(start_us_, kMicroseconds, to->time_base);
-    if (choice_.audio_delay_us != 0 && to->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
-      shift = av_sat_add64(shift, av_rescale_q(choice_.audio_delay_us, kMicroseconds, to->time_base));
-    if (shift != 0) {
-      if (pending_->pts != AV_NOPTS_VALUE)
-        pending_->pts = std::max<std::int64_t>(AV_NOPTS_VALUE + 1, av_sat_add64(pending_->pts, shift));
-      if (pending_->dts != AV_NOPTS_VALUE)
-        pending_->dts = std::max<std::int64_t>(AV_NOPTS_VALUE + 1, av_sat_add64(pending_->dts, shift));
-    }
-    pending_->stream_index = to->index;
-    pending_->pos = -1;
     if (const int err = av_interleaved_write_frame(output_, pending_.get()); err < 0) {
       // A packet the mux refuses (EINVAL: a dts that goes back in a damaged source) is dropped and the
       // track goes on: reading errors of these tracks do not stop the export either. A write error (full

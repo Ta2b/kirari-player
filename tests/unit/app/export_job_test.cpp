@@ -305,24 +305,34 @@ TEST_CASE("Export: throughput profile with several compute lanes, previous depth
 }
 
 // D41-02: the audio delay compensates an output device (kept per device); it only goes into the file when the
-// tab asks for it. The playback's tracks become the file's default ones.
-TEST_CASE("Export: the playback's audio delay goes into the file only on request", "[app][export]") {
+// tab asks for it. The subtitles' corrects the video: it goes in unless the tab refuses it. The playback's
+// tracks become the file's default ones.
+TEST_CASE("Export: the playback's delays go into the file, the audio's only on request", "[app][export]") {
   TrackMenu tracks;
   tracks.audio_selected = 2;
   tracks.subtitle_selected = 4;
   ExportJob job;
-  const exporter::CopyChoice plain = export_copies(job, tracks, -180);
+  PlaySettings running;
+  running.audio_delay_ms = -180;
+  running.subtitle_delay_ms = 500;
+  const exporter::CopyChoice plain = export_copies(job, tracks, running);
   CHECK(plain.audio == 2);
   CHECK(plain.subtitle == 4);
   CHECK_FALSE(plain.subtitles_off);
   CHECK(plain.audio_delay_us == 0);
+  CHECK(plain.subtitle_delay_us == 500'000);
   job.audio_delay = true;
-  CHECK(export_copies(job, tracks, -180).audio_delay_us == -180'000);
+  CHECK(export_copies(job, tracks, running).audio_delay_us == -180'000);
 
   tracks.subtitle_selected = kExternalSubtitleBase;  // an external file is not copied
-  CHECK(export_copies(job, tracks, 0).subtitle == -1);
+  CHECK(export_copies(job, tracks, running).subtitle == -1);
+  CHECK(export_copies(job, tracks, running).subtitle_delay_us == 0);  // it was set on that file
   tracks.subtitle_selected.reset();
-  CHECK(export_copies(job, tracks, 0).subtitles_off);
+  CHECK(export_copies(job, tracks, running).subtitles_off);
+  CHECK(export_copies(job, tracks, running).subtitle_delay_us == 0);
+  tracks.subtitle_selected = 4;
+  job.subtitle_delay = false;
+  CHECK(export_copies(job, tracks, running).subtitle_delay_us == 0);
 }
 
 // D41-06: a lossless export the disk cannot hold is refused before the engines, on a floor (2 bits per

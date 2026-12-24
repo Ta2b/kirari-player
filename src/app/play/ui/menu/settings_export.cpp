@@ -262,13 +262,22 @@ void grade_section(ExportJob& job, bool source_hdr) {
 
 // What the file does not take from playback. The flash limiter only runs on screen (docs/flash-limiter.md).
 // The playback's audio delay compensates the latency of this output device (Sound tab, kept per device):
-// the file plays on other devices, so it goes in only when asked. An external subtitle file is not muxed.
-void playback_differences(ExportJob& job, int delay_ms, bool external_subtitles) {
+// the file plays on other devices, so it goes in only when asked. The subtitles' corrects the video: it goes
+// in unless refused. An external subtitle file is not muxed.
+void playback_differences(ExportJob& job, const PlaySettings& running, const SettingsChoices& choices,
+                          const std::string& left_out) {
   note(i18n::tr("The flash limiter does not apply to the file: its flashes stay as in the source."));
-  if (external_subtitles)
+  if (!choices.subtitle_file.empty())
     note(i18n::tr("The subtitle file shown in playback is a separate file: the export does not include it."));
-  if (delay_ms == 0) return;
-  const std::string label = i18n::tr_format("Shift the audio by the playback delay ({} ms)", delay_ms);
+  if (running.subtitle_delay_ms != 0 && choices.subtitle_in_video && !left_out.contains("subtitles")) {
+    const std::string label =
+        i18n::tr_format("Shift the subtitles as in playback ({} ms)", running.subtitle_delay_ms);
+    panel::checkbox((label + "##subtitle-delay").c_str(), &job.subtitle_delay);
+    note(i18n::tr("Only the subtitle track chosen in playback is shifted."));
+  }
+  if (running.audio_delay_ms == 0) return;
+  const std::string label =
+      i18n::tr_format("Shift the audio by the playback delay ({} ms)", running.audio_delay_ms);
   panel::checkbox((label + "##audio-delay").c_str(), &job.audio_delay);
   note(
       i18n::tr("This delay compensates your current speakers or headphones: other devices play the file "
@@ -454,8 +463,9 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
         i18n::tr("MP4 and MOV keep exact frame times, chapters and compatible audio, but no subtitles or "
                  "fonts. Use .mkv to keep everything. Esc cancels."));
   }
-  left_out_note(choices.export_left_out.at(static_cast<std::size_t>(container)));
-  playback_differences(job, running.audio_delay_ms, !choices.subtitle_file.empty());
+  const std::string& left_out = choices.export_left_out.at(static_cast<std::size_t>(container));
+  left_out_note(left_out);
+  playback_differences(job, running, choices, left_out);
   ExportJob start = job;
   start.output = output;
   draft.ready = ExportDraft::Ready{.job = std::move(start),
