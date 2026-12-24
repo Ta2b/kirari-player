@@ -29,6 +29,11 @@ The whole window is a CUDA graph (`src/gpu/nvidia/nets/tfix`):
   that the texture units sample, zeros outside: three colours on ten bits, or two features in halves; the reduction by
   8 by points of sixteen bytes. Five planes of halves at the size of the frame, two at half size, where Vulkan keeps
   seven and three;
+- **the encoder**, two launches per frame. The first is the kernel that RIFE and DistilDRBA share (`encoder.h`,
+  [`engines.md`](engines.md), "The encoder"): the image in texels, at half size the mean of the frame's pixels by fours,
+  and the four convolutions. The second makes the three reduced sizes (`frame.cu`): a blur, then a resize, which weigh six
+  pixels in a row and in a column. For the largest, a block sums along the rows first, in whole numbers, and keeps
+  these sums in shared memory for the columns; the texture units do the two others, on SMs that take turns with it;
 - **the blocks** (`blocks.h`), each for the six frames of a window at once. One kernel makes the input of a block and
   its first convolution (`assembly.h`): of that input, only the flow it was given goes through the memory. The second
   convolution is that of RIFE's blocks (`kernels/conv/down.h`), and so are the dense residual layers of block 0, on a
@@ -44,15 +49,16 @@ The whole window is a CUDA graph (`src/gpu/nvidia/nets/tfix`):
   weights, and at half size the correction enlarged onto the whole frame.
 
 An L4 at 900 MHz, in ms: before the textures, the strips and the head by Winograd; before the kernels of the three
-blocks; now (`tools/bench/bench.sh` does not isolate a window: bench of the engines alone, five ABBA rounds):
+blocks; now (`tools/bench/bench.sh` does not isolate a window: bench of the engines alone, five ABBA rounds). At 1080p,
+the encoder has one step more, the kernel above:
 
 | Network, frame | window | encoder |
 |---|---|---|
 | full size, 1280 × 720 | 7.91 → 3.86 → 2.17 | 0.49 → 0.36 → 0.33 |
-| full size, 1920 × 1080 | 17.36 → 8.37 → 4.81 | 1.06 → 0.78 → 0.71 |
+| full size, 1920 × 1080 | 17.36 → 8.37 → 4.81 | 1.06 → 0.78 → 0.71 → 0.30 |
 | full size, 2560 × 1440 | 30.35 → 15.56 → 10.40 | 2.07 → 1.41 → 1.32 |
 | half size, 1280 × 720 | 2.43 → 1.31 → 0.70 | 0.18 → 0.15 → 0.14 |
-| half size, 1920 × 1080 | 4.82 → 2.44 → 1.30 | 0.33 → 0.25 → 0.23 |
+| half size, 1920 × 1080 | 4.82 → 2.44 → 1.30 | 0.33 → 0.25 → 0.23 → 0.11 |
 | half size, 2560 × 1440 | 8.06 → 4.02 → 2.34 | 0.61 → 0.43 → 0.37 |
 
 At 1,620 MHz, where the memory of an L4 is as slow next to its SMs as that of an RTX 4070 Ti, the last step takes 1080p

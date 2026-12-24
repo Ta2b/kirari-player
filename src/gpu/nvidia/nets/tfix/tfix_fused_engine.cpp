@@ -67,10 +67,11 @@ std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::lo
   if (auto ok = open(loading); !ok) return std::unexpected(std::move(ok.error()));
   std::unique_ptr<TfixEncoderEngine> engine(new TfixEncoderEngine(key));
   cudaError_t made = cudaSuccess;
-  engine->convolutions_ = tfix::Encoder::create(piece, key.height, key.width, loading.stream, made);
-  if (!engine->convolutions_) return not_made(made, "TemporalFix, encoder");
+  engine->encoder_ = tfix::Encoder::create(piece, key.height, key.width, key.half, loading.stream, made);
+  if (!engine->encoder_) return not_made(made, "TemporalFix, encoder");
   if (auto ok = loaded(loading.stream); !ok) return std::unexpected(std::move(ok.error()));
-  if (auto ok = shared->reserve(engine->work_bytes()); !ok) return std::unexpected(std::move(ok.error()));
+  if (auto ok = shared->reserve(engine->encoder_->encoded_bytes()); !ok)
+    return std::unexpected(std::move(ok.error()));
   return engine;
 }
 
@@ -82,13 +83,6 @@ Shape TfixEncoderEngine::output_shape() const {
   return kept_shape(key_);
 }
 
-std::int64_t TfixEncoderEngine::image_bytes() const {
-  const kernels::TfixDims planes{kernels::kTfixImage, key_.height, key_.width};
-  return key_.half ? static_cast<std::int64_t>(
-                         2U * kernels::tfix_align(static_cast<std::size_t>(planes.elements())))
-                   : 0;
-}
-
 std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
                                                         const std::shared_ptr<SharedActivations>& arena,
                                                         std::span<const Tensor> inputs,
@@ -97,28 +91,15 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
       !matches(outputs[0], output_shape()))
     return refuse(RefusalCode::ShapeInvalid,
                   "fused TemporalFix: encoder, input or output different from the engine");
-  if (auto ok = arena->reserve(work_bytes()); !ok) return ok;
-  const void* const rgb = tensor_address(inputs[0]);
+  if (auto ok = arena->reserve(encoder_->encoded_bytes()); !ok) return ok;
   void* const buffer = tensor_address(outputs[0]);
   const tfix::Kept kept = tfix::kept_in(buffer, key_.height, key_.width);
   tfix::Frame frame;
   if (auto ok = cuda_check(frames_.find(buffer, frame), "fused TemporalFix: textures of a frame"); !ok)
     return ok;
-  auto* const area = static_cast<std::byte*>(arena->data());
-  void* const reduced = key_.half ? area : nullptr;
-  if (auto ok = cuda_check(tfix::launch_image({.rgb = rgb,
-                                               .planes = reduced,
-                                               .height = key_.height,
-                                               .width = key_.width,
-                                               .texels = kept.image},
-                                              stream),
-                           "CUDA TemporalFix: image");
-      !ok)
-    return ok;
-  const void* encoded = nullptr;
-  if (auto ok =
-          cuda_check(convolutions_->run(stream, key_.half ? reduced : rgb, area + image_bytes(), encoded),
-                     "CUDA TemporalFix: encoder");
+  void* const encoded = arena->data();
+  if (auto ok = cuda_check(encoder_->run(stream, tensor_address(inputs[0]), kept.image, encoded),
+                           "CUDA TemporalFix: encoder");
       !ok)
     return ok;
   return cuda_check(tfix::launch_levels(frame.image, encoded, kept, key_.height, key_.width, stream),
