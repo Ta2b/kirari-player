@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-#include "app/play/session/input.h"
+#include "core/frame.h"
 
 namespace kirari::app::play {
 
@@ -17,7 +17,10 @@ std::int64_t played_step(std::int64_t from_us, std::int64_t to_us, std::int64_t 
 // The total of one video, told its position at each round.
 class PlayedTime {
  public:
-  void follow(std::int64_t now_us, std::int64_t position_us);
+  // The position is the shown image's, which may hold for many rounds (a still shot whose repeated images
+  // were dropped, a slow machine): the step to the next one is measured from the round this one arrived, or
+  // from the end of the pause.
+  void follow(std::int64_t now_us, std::int64_t position_us, bool paused);
   std::int64_t total_us() const { return total_us_; }
 
  private:

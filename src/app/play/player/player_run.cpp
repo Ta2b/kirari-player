@@ -208,7 +208,8 @@ void poll_chain_inputs(Player& p, Chain& chain, LoopWake& wake, const core::KeyM
   if (const std::int64_t now = host_now_us();
       now - p.services_at_us >= kServicesPeriodUs || now < p.services_at_us) {
     p.services_at_us = now;
-    p.played.follow(now, chain.session.view().position_us);
+    const ControlsView view = chain.session.view();
+    p.played.follow(now, view.position_us, view.paused);
     follow_series(p, chain);  // before the credits, which wait for it
     follow_themes(p, chain);
     follow_discord(p, chain);

@@ -129,8 +129,9 @@ constexpr std::array kSettingsPages{
           "compte attend. Recommandé : 3 s."},
     Entry{"Turn on \"Skip automatically\" first.", "Activez d'abord « Passer automatiquement »."},
     Entry{"Online", "En ligne"},
-    Entry{"The episodes of this folder advance this series in your lists, from 85% of each episode on.",
-          "Les épisodes de ce dossier font avancer cette série dans vos listes, à partir de 85 % de chacun."},
+    Entry{"The episodes of this folder advance this series in your lists, each once watched to 85%.",
+          "Les épisodes de ce dossier font avancer cette série dans vos listes, chacun une fois regardé à 85 "
+          "%."},
     Entry{"Shows the other seasons and specials AniList knows under this title.",
           "Montre les autres saisons et épisodes spéciaux qu'AniList connaît sous ce titre."},
     Entry{
