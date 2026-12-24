@@ -7,8 +7,12 @@
 //
 // The weights stay in the registers of one block per SM: a warp holds those of all the outputs, or of a part
 // of them (Shape::kParts). A tile of kSpan × kHigh pixels goes through shared memory, where two buffers take
-// turns: one arrives while the other is multiplied. Sums in f32: these layers are a tenth of the network's
-// products, and most of the noise of its image in f16 came from them and from to_pixel.
+// turns: one arrives while the other is multiplied.
+//
+// Sums in f32: these layers are a tenth of the network's products, and most of the noise of its image in f16
+// came from them and from to_pixel. Or, for a card that sums in f32 at half the rate, the products of a ring
+// or of the image in f16, then these sums in f32 (Acc::kRuns), the colours around their middle
+// (nets/span/centred.h).
 
 #pragma once
 
@@ -16,6 +20,7 @@
 #include <cuda_fp16.h>
 #include <vector>
 
+#include "gpu/nvidia/nets/span/centred.h"
 #include "gpu/nvidia/nets/span/resident.cuh"
 
 namespace kirari::gpu::cuda::span_native::linear {
@@ -77,12 +82,14 @@ struct Params {
 // --- Sums ---
 
 // A thread of the block.
-template <int C, int Rings>
+template <int C, int Rings, Acc A>
 struct Worker {
   using S = Shape<C, Rings>;
   static constexpr int kChunks = S::kChunks,
                        kFours = S::kOut / 4;  // fours of n8 tiles: 16 bytes of a lane's outputs
-  using Sums = Frag<Acc::kF32>[S::kOut];
+  using Sums = Frag<A>[S::kOut];
+  // A run (Acc::kRuns): a ring, or the image.
+  static constexpr bool begins(int k) { return k % S::kInner == 0 && k <= Rings * S::kInner; }
 
   const Params& p;
   const int tid, warp = tid >> 5, lane = tid & 31;
@@ -126,6 +133,12 @@ struct Worker {
         "l"(p.image + 4 * (static_cast<long>(plane * 2 * p.fh + y) * p.fw + x)), "r"(ok ? 4 : 0)
         : "memory");
   }
+  __device__ __forceinline__ static std::uint32_t colours(std::uint32_t v) {
+    if constexpr (A == Acc::kRuns)
+      return winograd::as_word(__hadd2(winograd::as_half2(v), __float2half2_rn(-kMiddle)));
+    else
+      return v;
+  }
   // The A fragments of step k.
   __device__ __forceinline__ void fetch(std::uint32_t (&to)[4], int k, std::uint32_t from) const {
     const int i = k - Rings * S::kInner;
@@ -139,8 +152,8 @@ struct Worker {
 #pragma unroll
     for (int h = 0; h < 2; ++h) {
       const uint2 v = resident::lds64_words(from + static_cast<std::uint32_t>(8 * h * 24));
-      to[h] = v.x;
-      to[2 + h] = v.y;
+      to[h] = colours(v.x);
+      to[2 + h] = colours(v.y);
     }
   }
   __device__ __forceinline__ void weights(std::uint32_t (&b)[S::kSteps][S::kOut][2]) const {
@@ -165,6 +178,7 @@ struct Worker {
       const float* const from =
           p.bias + (m < kFours ? (part + m) * 32 + 8 * j + 2 * (nt % 4) : kFours * 32 + part * 16 + 4 * j);
       const float4 v = __ldg(reinterpret_cast<const float4*>(from));
+      if constexpr (A == Acc::kRuns) acc[nt].clear(), acc[nt + 1].clear();
       acc[nt].r[0] = acc[nt].r[2] = v.x;
       acc[nt].r[1] = acc[nt].r[3] = v.y;
       acc[nt + 1].r[0] = acc[nt + 1].r[2] = v.z;
@@ -192,13 +206,13 @@ struct Worker {
   }
 };
 
-template <int C, int Rings>
+template <int C, int Rings, Acc A>
 __global__ void __launch_bounds__(Shape<C, Rings>::kThreads, 1) convolution(Params p) {
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
   using S = Shape<C, Rings>;
   extern __shared__ __align__(128) unsigned char raw[];
   const std::uint32_t base = smem_u32(raw);
-  const Worker<C, Rings> worker{p, static_cast<int>(threadIdx.x)};
+  const Worker<C, Rings, A> worker{p, static_cast<int>(threadIdx.x)};
 
   // One column of tiles after the other: most of the image a tile needs is in L1 already.
   const int rows = (p.y1 - p.y0 + S::kHigh - 1) / S::kHigh;
@@ -222,7 +236,7 @@ __global__ void __launch_bounds__(Shape<C, Rings>::kThreads, 1) convolution(Para
     __syncthreads();
     const std::uint32_t mine = base + static_cast<std::uint32_t>((s & 1) * S::kBuffer);
     const std::uint32_t other = base + static_cast<std::uint32_t>(((s & 1) ^ 1) * S::kBuffer);
-    typename Worker<C, Rings>::Sums acc;
+    typename Worker<C, Rings, A>::Sums acc;
     worker.biases(acc);
     std::uint32_t a[2][4];
     worker.fetch(a[0], 0, mine);
@@ -232,8 +246,13 @@ __global__ void __launch_bounds__(Shape<C, Rings>::kThreads, 1) convolution(Para
       if (k < S::kCopies && s + 1 < stages) worker.call(k, other, next);
       if (k + 1 < S::kSteps) worker.fetch(a[(k + 1) & 1], k + 1, mine);
 #pragma unroll
-      for (int nt = 0; nt < S::kOut; ++nt) acc[nt].mma(a[k & 1], b[k][nt][0], b[k][nt][1]);
+      for (int nt = 0; nt < S::kOut; ++nt) {
+        if (k > 0 && worker.begins(k)) acc[nt].end_run();
+        acc[nt].mma(a[k & 1], b[k][nt][0], b[k][nt][1]);
+      }
     }
+#pragma unroll
+    for (int nt = 0; nt < S::kOut; ++nt) acc[nt].end_run();
     worker.store(acc, at);
   }
 #endif
@@ -249,8 +268,8 @@ constexpr int place(int i) {
                          : fours * 32 + part * 16 + 4 * j + 2 * (own % 2) + i % 2;
 }
 
-// The weights of convolution<C, Rings> in the order of its lanes: rings [output][ring][input] (null without
-// one), image [output][tap][3 planes of 2 × 2 halves].
+// The weights of convolution<C, Rings, A> in the order of its lanes: rings [output][ring][input] (null
+// without one), image [output][tap][3 planes of 2 × 2 halves].
 template <int C, int Rings>
 std::vector<std::uint32_t> pack(const float* rings, const float* image) {
   using S = Shape<C, Rings>;
