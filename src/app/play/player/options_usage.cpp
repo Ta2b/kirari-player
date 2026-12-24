@@ -94,6 +94,7 @@ std::string play_usage(bool debug) {
       "  Page↑ / Page↓ next / previous chapter, o skip the credits, . and , frame by frame, z / x\n"
       "  subtitle delay, Ctrl+- / Ctrl++ audio delay, p settings, Tab statistics, Ctrl+0 neither grade nor\n"
       "  interpolation (the upscaling stays), Ctrl+G grade, Ctrl+I interpolation.\n"
+      "  On the home screen, ↑ ↓ go through the videos to resume and Enter opens one.\n"
       "Other commands: kirari bench (rates the machine), kirari compare (two chains side by side),\n"
       "  kirari calibrate (the measure of Video > General > Calibration); kirari bench --help,\n"
       "  kirari compare --help, kirari calibrate --help\n",

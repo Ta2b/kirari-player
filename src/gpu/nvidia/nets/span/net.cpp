@@ -75,6 +75,13 @@ bool SpanFp8Net::resident_winograd(int channels) {
   return shared >= (card.turing ? span_turing_shared(channels) : span_resident_shared(channels));
 }
 
+bool SpanFp8Net::resident_runs() {
+  Card card;
+  if (read_card(card) == cudaSuccess) return !card.turing;
+  static_cast<void>(cudaGetLastError());
+  return false;
+}
+
 std::int64_t SpanFp8Net::workspace_bytes() const {
   return impl_->body->workspace_bytes();
 }
@@ -98,11 +105,12 @@ std::unique_ptr<SpanFp8Net> SpanFp8Net::create(const SpanFp8Weights& weights, in
   }
   const bool narrow48 = weights.channels == 48;
   auto impl = std::make_unique<Impl>();
-  if (weights.winograd != SpanWinograd::Resident) {
+  const bool runs = weights.winograd == SpanWinograd::ResidentRuns;
+  if (weights.winograd != SpanWinograd::Resident && !runs) {
     impl->body = make_span_fp8_body16(height, width, weights.channels, weights.sums);
   } else if (Card card; resident_winograd(weights.channels) && read_card(card) == cudaSuccess) {
     impl->body = card.turing ? make_span_turing_body(height, width, weights.channels)
-                             : make_span_resident_body(height, width, weights.channels);
+                             : make_span_resident_body(height, width, weights.channels, runs);
   } else {
     status = SpanFp8Status::Failed;
     error = "the resident Winograd needs more shared memory than a block has on this card";

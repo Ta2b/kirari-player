@@ -84,9 +84,9 @@ __device__ inline std::uint32_t unorm10_dithered(float v, int x, int y) {
   return biased >= 1023.0F ? 1023U : static_cast<std::uint32_t>(biased);
 }
 
-// An RGB pixel into a ring slot, opaque alpha (only store_ring_four, below, writes there too). RGBA16:
-// unorm16 of each channel; RGB10A2: r | g << 10 | b << 20 | 3 << 30 (kernels/spec/ring_pack.h), dithered if
-// surface.dither.
+// An RGB pixel into a ring slot, opaque alpha (only store_ring_two and store_ring_four, below, write there
+// too). RGBA16: unorm16 of each channel; RGB10A2: r | g << 10 | b << 20 | 3 << 30 (kernels/spec/ring_pack.h),
+// dithered if surface.dither.
 __device__ inline void store_ring(const RingSurface& surface, int x, int y, float fr, float fg, float fb) {
   if (surface.packing == RingPacking::Rgb10a2) {
     const std::uint32_t pr = surface.dither ? unorm10_dithered(fr, x, y) : unorm10(fr);
@@ -102,6 +102,22 @@ __device__ inline void store_ring(const RingSurface& surface, int x, int y, floa
 // The same from the FP16 of a tensor: RGBA16 bit-identical to what write_rgba16 wrote (ref::to_rgba16).
 __device__ inline void store_ring(const RingSurface& surface, int x, int y, __half r, __half g, __half b) {
   store_ring(surface, x, y, __half2float(r), __half2float(g), __half2float(b));
+}
+
+// The same for two neighbours of a row, the first one even: 16 bytes at a time in RGBA16.
+__device__ inline void store_ring_two(const RingSurface& surface, int x, int y, __half2 r, __half2 g,
+                                      __half2 b) {
+  if (surface.packing == RingPacking::Rgb10a2) {
+    store_ring(surface, x, y, __low2half(r), __low2half(g), __low2half(b));
+    store_ring(surface, x + 1, y, __high2half(r), __high2half(g), __high2half(b));
+    return;
+  }
+  const uint2 first =
+      unorm16_pixel(__half2float(__low2half(r)), __half2float(__low2half(g)), __half2float(__low2half(b)));
+  const uint2 second =
+      unorm16_pixel(__half2float(__high2half(r)), __half2float(__high2half(g)), __half2float(__high2half(b)));
+  surf2Dwrite(make_uint4(first.x, first.y, second.x, second.y), surface.object,
+              x * static_cast<int>(sizeof(ushort4)), y);
 }
 
 // The same for four neighbours of a row, the first one at a multiple of four: 16 bytes at a time.

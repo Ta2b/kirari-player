@@ -5,7 +5,8 @@
 //   kirari_span_fp8_run PACKAGE|MODEL.onnx HEIGHT WIDTH INPUT.f32 OUTPUT.f32 [--bench N] [--reference]
 //                    [--fp16] [--acc32] [--band N] [--shared-weights | --no-shared-weights]
 //                    [--winograd-vertical | --winograd-unrolled | --winograd-second-direct |
-//                     --winograd-direct-relu | --winograd-resident | --no-winograd]
+//                     --winograd-direct-relu | --winograd-resident | --winograd-resident-runs |
+//                     --no-winograd]
 //                    [--compare]
 //
 // INPUT: 3×H×W float32 (NCHW, values from 0 to 1); OUTPUT: 3×2H×2W float32. --bench N: N launches timed in a
@@ -19,8 +20,9 @@
 // --winograd-vertical takes none of the three. --winograd-second-direct, --winograd-direct-relu: the shapes
 // the player keeps for the Performance packages (b5f48) at 1080p, the second convolution of each block
 // direct, then with the ReLU stores. --winograd-resident: F(4,3) × F(2,3) with the weights in registers,
-// F(4,3) alone on an RTX 20, whatever the sums. --no-winograd or no option: direct convolutions. The player
-// compares them at load time.
+// F(4,3) alone on an RTX 20, whatever the sums; --winograd-resident-runs: with f16 sums around the blocks too
+// (from the RTX 30 on). --no-winograd or no option: direct convolutions. The player compares them at load
+// time.
 // --compare: the output is also computed by the FP16 reference (f32 sums) and the difference reported on
 // standard output (PSNR, largest difference, non-finite values): a single launch judges both speed and
 // accuracy.
@@ -116,6 +118,8 @@ std::string read_options(int argc, char* const* argv, Options& options) {
       options.winograd = kirari::gpu::cuda::SpanWinograd::VerticalDirectRelu;
     } else if (option == "--winograd-resident") {
       options.winograd = kirari::gpu::cuda::SpanWinograd::Resident;
+    } else if (option == "--winograd-resident-runs") {
+      options.winograd = kirari::gpu::cuda::SpanWinograd::ResidentRuns;
     } else if (option == "--no-winograd") {
       options.winograd = kirari::gpu::cuda::SpanWinograd::Off;
     } else if (option == "--compare") {

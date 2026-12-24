@@ -248,10 +248,10 @@ std::expected<KernelTrial, Refusal> compare_kernels(SpanFp8Net& reference, SpanF
 
 // The zero check, then the judgement against the processor's computation (span_fp8_check.h): the kernels also
 // run on architectures where nobody has seen them.
-std::expected<std::optional<double>, Refusal> try_kernels(SpanFp8Net& net, const span_fp8::Package& package,
+std::expected<std::optional<double>, Refusal> try_kernels(SpanFp8Net& net, const NativeReference& reference,
                                                           int height, int width) {
   if (auto ok = smoke_test(net, height, width); !ok) return std::unexpected(std::move(ok.error()));
-  return check_native(net, package, height, width);
+  return check_native(net, reference, height, width);
 }
 
 }  // namespace
@@ -319,8 +319,9 @@ std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> SpanFp8Engine::load(
   engine->input_ = Shape{.dims = {1, 3, height, width}};
   engine->output_ = Shape{.dims = {1, 3, 2 * std::int64_t{height}, 2 * std::int64_t{width}}};
   if (!shared) return refuse(RefusalCode::GraphInvalid, "SPAN: activation area missing");
+  const NativeReference reference = native_reference(*parsed, height, width);
   bool allocation_refused = false;
-  auto placed = engine->place_for_load(*parsed, weights, shared, vertical_winograd, allocation_refused);
+  auto placed = engine->place_for_load(reference, weights, shared, vertical_winograd, allocation_refused);
   if (placed) return engine;
   // The band of 32 and its halo fit in 64 rows for 2 to 8 blocks.
   if (!allocation_refused || parsed->real_channels != 64 || weights.sums != SpanNativeSums::F16 ||
@@ -337,7 +338,8 @@ std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> SpanFp8Engine::load(
                                                        : RefusalCode::VendorCallFailed,
                   "FP16 SPAN: preparing the compact area: " + why);
   if (engine->net_->workspace_bytes() >= full_bytes) return std::unexpected(std::move(placed.error()));
-  if (auto compact = engine->place_for_load(*parsed, weights, shared, vertical_winograd, allocation_refused);
+  if (auto compact =
+          engine->place_for_load(reference, weights, shared, vertical_winograd, allocation_refused);
       !compact)
     return std::unexpected(std::move(compact.error()));
   engine->runtime_notice_ =
@@ -346,11 +348,12 @@ std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> SpanFp8Engine::load(
   return engine;
 }
 
-std::expected<bool, Refusal> SpanFp8Engine::try_winograd_net(const span_fp8::Package& package,
+std::expected<bool, Refusal> SpanFp8Engine::try_winograd_net(const NativeReference& reference,
                                                              SpanFp8Weights weights, void* workspace,
                                                              SpanWinograd winograd) {
-  const std::string_view label =
-      winograd == SpanWinograd::Resident ? "resident Winograd" : "vertical Winograd";
+  const std::string_view label = winograd == SpanWinograd::Resident       ? "resident Winograd"
+                                 : winograd == SpanWinograd::ResidentRuns ? "f16 sums around its blocks"
+                                                                          : "vertical Winograd";
   const auto note = [&](std::string text) {
     winograd_notice_ += (winograd_notice_.empty() ? "SPAN: " : "; ") + std::move(text);
   };
@@ -373,12 +376,15 @@ std::expected<bool, Refusal> SpanFp8Engine::try_winograd_net(const span_fp8::Pac
     if (compared.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(compared.error()));
     return reject(compared.error().detail);
   }
-  // Its sums differ from the direct kernel's: kept only for a measured gain (kernel_trial.h).
+  // Its sums differ from those of the net in place: kept only for a measured gain (kernel_trial.h).
   auto result = std::format("{:.2f} ms against {:.2f} ms, parity {:.1f} dB", compared->native_ms,
                             compared->reference_ms, compared->db);
-  if (!span_trial::faster_enough(*compared)) return reject(result + ", less than 2 % faster");
+  const float required =
+      winograd == SpanWinograd::ResidentRuns ? span_trial::kRequiredRatioRuns : span_trial::kRequiredRatio;
+  if (!span_trial::faster_enough(*compared, required))
+    return reject(std::format("{}, less than {:.0f} % faster", result, 100.F * (1.F - required)));
 
-  auto checked = try_kernels(*candidate, package, height, width);
+  auto checked = try_kernels(*candidate, reference, height, width);
   if (!checked) {
     if (checked.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(checked.error()));
     return reject(checked.error().detail);
@@ -387,6 +393,19 @@ std::expected<bool, Refusal> SpanFp8Engine::try_winograd_net(const span_fp8::Pac
   note(std::format("{} kept, {}", label, result));
   native_check_db_ = *checked;
   net_ = std::move(candidate);
+  return true;
+}
+
+std::expected<bool, Refusal> SpanFp8Engine::try_resident(const NativeReference& reference,
+                                                         const SpanFp8Weights& weights, void* workspace) {
+  // f32 sums, the Quality notch, keep the direct kernels: 1 to 5 dB closer to the exact model
+  // (docs/engines.md).
+  if (weights.sums != SpanNativeSums::F16 || !SpanFp8Net::resident_winograd(weights.channels)) return false;
+  auto kept = try_winograd_net(reference, weights, workspace, SpanWinograd::Resident);
+  if (!kept || !*kept || !SpanFp8Net::resident_runs()) return kept;
+  // Further from the exact model: only a card that sums in f32 at half the rate gains enough to keep them.
+  auto runs = try_winograd_net(reference, weights, workspace, SpanWinograd::ResidentRuns);
+  if (!runs) return std::unexpected(std::move(runs.error()));
   return true;
 }
 
@@ -419,7 +438,7 @@ std::expected<void, Refusal> SpanFp8Engine::try_direct_relu(SpanFp8Weights weigh
   return {};
 }
 
-std::expected<void, Refusal> SpanFp8Engine::validate_nets(const span_fp8::Package& package,
+std::expected<void, Refusal> SpanFp8Engine::validate_nets(const NativeReference& reference,
                                                           const SpanFp8Weights& weights, void* workspace,
                                                           bool vertical_winograd) {
   const int height = static_cast<int>(input_.dims[2]), width = static_cast<int>(input_.dims[3]);
@@ -428,18 +447,14 @@ std::expected<void, Refusal> SpanFp8Engine::validate_nets(const span_fp8::Packag
     const char* enable = std::getenv("KIRARI_AB_SPAN_SHARP1_WINOGRAD");  // env: bench
     if (enable != nullptr && std::string_view(enable) == "0") vertical_winograd = false;
   }
-  // On every card that can hold its weights, at every size. f32 sums, the Quality notch, keep the direct
-  // kernels: 1 to 5 dB closer to the exact model (docs/engines.md).
-  if (weights.sums == SpanNativeSums::F16 && SpanFp8Net::resident_winograd(weights.channels)) {
-    auto kept = try_winograd_net(package, weights, workspace, SpanWinograd::Resident);
-    if (!kept) return std::unexpected(std::move(kept.error()));
-    if (*kept) return {};
-  }
+  auto resident = try_resident(reference, weights, workspace);
+  if (!resident) return std::unexpected(std::move(resident.error()));
+  if (*resident) return {};
   if (vertical_winograd && weights.sums == SpanNativeSums::F16 &&
       (balanced || performance_fp16_ != PerformanceFp16::None) && !weights.compact_workspace &&
       height == 1080 && width == 1920) {
     auto kept =
-        try_winograd_net(package, weights, workspace,
+        try_winograd_net(reference, weights, workspace,
                          performance_fp16_ == PerformanceFp16::Sharp1 ? SpanWinograd::VerticalSecondDirect
                                                                       : SpanWinograd::VerticalUnrolled);
     if (!kept) return std::unexpected(std::move(kept.error()));
@@ -448,13 +463,13 @@ std::expected<void, Refusal> SpanFp8Engine::validate_nets(const span_fp8::Packag
       return try_direct_relu(weights, workspace, height, width);
     if (*kept) return {};
   }
-  auto tried = try_kernels(*net_, package, height, width);
+  auto tried = try_kernels(*net_, reference, height, width);
   if (!tried) return std::unexpected(std::move(tried.error()));
   native_check_db_ = *tried;
   return {};
 }
 
-std::expected<void, Refusal> SpanFp8Engine::place_for_load(const span_fp8::Package& package,
+std::expected<void, Refusal> SpanFp8Engine::place_for_load(const NativeReference& reference,
                                                            const SpanFp8Weights& weights,
                                                            const std::shared_ptr<SharedActivations>& shared,
                                                            bool vertical_winograd, bool& allocation_refused) {
@@ -476,7 +491,7 @@ std::expected<void, Refusal> SpanFp8Engine::place_for_load(const span_fp8::Packa
     net_->bind(own);
     std::unique_ptr<void, void (*)(void*)> temporary(own,
                                                      [](void* ptr) { cuda_warn(cudaFree(ptr), "cudaFree"); });
-    auto tried = validate_nets(package, weights, own, vertical_winograd);
+    auto tried = validate_nets(reference, weights, own, vertical_winograd);
     temporary.reset();  // free the check zone before enlarging the shared arena
     if (!tried) return tried;
     return bind_shared();
@@ -488,7 +503,7 @@ std::expected<void, Refusal> SpanFp8Engine::place_for_load(const span_fp8::Packa
     return refuse(RefusalCode::VendorCallFailed,
                   std::format("SPAN: trial at load (cudaDeviceSynchronize): {}", cudaGetErrorString(e)));
   }
-  return validate_nets(package, weights, shared->data(), vertical_winograd);
+  return validate_nets(reference, weights, shared->data(), vertical_winograd);
 }
 
 std::expected<void, Refusal> SpanFp8Engine::use_zone(const std::shared_ptr<SharedActivations>& zone) {

@@ -1,9 +1,9 @@
-// A 3×3 of C inputs and C outputs by Winograd F(4, 3) on the rows and F(2, 3) on the columns (Lavin and Gray,
-// arXiv:1509.09308; docs/engines.md), in f16: 24 products for eight pixels, against 72 for the direct sum.
-// The sums stay short (C inputs instead of 9·C): the image is closer to the f32 one than that of the direct
-// f16 kernels. The same 24 points give fifteen pixels of a 2×2, F(5, 2) on the rows and F(3, 2) on the
-// columns, 60 products for the direct sum. This file holds what the kernels built on it share: the layers of
-// kernels/conv/winograd_layer.cuh and kernels/conv/winograd_double.cuh, the blocks of SPAN
+// A 3×3 of C inputs and C outputs, or fewer, by Winograd F(4, 3) on the rows and F(2, 3) on the columns
+// (Lavin and Gray, arXiv:1509.09308; docs/engines.md), in f16: 24 products for eight pixels, against 72 for
+// the direct sum. The sums stay short (C inputs instead of 9·C): the image is closer to the f32 one than that
+// of the direct f16 kernels. The same 24 points give fifteen pixels of a 2×2, F(5, 2) on the rows and F(3, 2)
+// on the columns, 60 products for the direct sum. This file holds what the kernels built on it share: the
+// layers of kernels/conv/winograd_layer.cuh and kernels/conv/winograd_double.cuh, the blocks of SPAN
 // (nets/span/resident.cuh).
 //
 // The transformed weights (192 KB at 64 channels) are too many to be read for each tile: they stay in the
@@ -51,12 +51,12 @@ struct Cell {
 inline constexpr int kCellH = Cell<3>::kHigh, kCellW = Cell<3>::kWide;  // of a 3×3
 inline constexpr int kWidth = Cell<3>::kAcross, kHeight = Cell<3>::kHigh;
 
-// Taps: a side of the weights, 3 or 2.
-template <int C, int Taps = 3>
+// Taps: a side of the weights, 3 or 2. Out: the outputs, at the head of the lines, as long as the inputs'.
+template <int C, int Taps = 3, int Out = C>
 struct Shape {
-  static_assert(C == 48 || C == 64);
-  static constexpr int kInner = C / 16, kOut = C / 8;  // k steps, n8 tiles
-  static constexpr int kLine = C * 2;                  // bytes of a pixel or of a cell at one point
+  static_assert((C == 48 || C == 64) && Out <= C && Out % 16 == 0);
+  static constexpr int kInner = C / 16, kOut = Out / 8;  // k steps, n8 tiles
+  static constexpr int kLine = C * 2;                    // bytes of a pixel or of a cell at one point
   static constexpr int kPlane = kCells * kLine, kBuffer = kPoints * kPlane;
   static constexpr int kPlaces = 2 * kBuffer;  // of the block's tiles, 4 bytes each
   static constexpr int kBias =
@@ -159,9 +159,9 @@ __host__ __device__ constexpr int step(int plan, int i) {
 //   put_constants(read)  then left in shared memory (Shape::kBias);
 //   leave(m, at)         the outputs of the tile at `at`, whose sums are in m;
 //   close(m, at)         the second step, if kCloses.
-template <int C, class Own, class Given, int Taps = 3>
+template <int C, class Own, class Given, int Taps = 3, int Out = C>
 struct Worker {
-  using S = Shape<C, Taps>;
+  using S = Shape<C, Taps, Out>;
   static constexpr int kCellH = Cell<Taps>::kHigh, kCellW = Cell<Taps>::kWide;
   static constexpr int kWidth = Cell<Taps>::kAcross, kHeight = kCellH;
   static constexpr int kPieces = S::kLine / 16;  // 16-byte pieces of a pixel
@@ -521,9 +521,9 @@ unsigned share_tiles(Params& p, int sms) {
 // The weights weight(output, tap, input), halves, as the lanes take them: the four inputs of a B fragment,
 // for the steps of 16 inputs, then the taps, row after row, one after the other in fours of words.
 // Channel(o): the output the place o of a line stands for.
-template <int C, int Taps = 3, class Weight, class Channel>
+template <int C, int Taps = 3, int Out = C, class Weight, class Channel>
 inline std::vector<std::uint32_t> pack(const Weight& weight, const Channel& channel) {
-  using S = Shape<C, Taps>;
+  using S = Shape<C, Taps, Out>;
   std::vector<std::uint32_t> out(static_cast<std::size_t>(S::kTapWords) * S::kOut * 32);
   for (int tid = 0; tid < S::kOut * 32; ++tid) {
     const int o = channel(order(tid / 32 * 8 + tid % 32 / 4));

@@ -1,4 +1,4 @@
-// The home screen: "kirari" launched without a file, and shown again at the end of a video opened from it.
+// The home screen: "kirari" launched without a file, and shown again at the end of a video (ends_at_home).
 // The window shows the settings menu, all its tabs, and "Open a video" (SDL_ShowOpenFileDialog); a file
 // dropped on the window also starts playback, like the one the Finder opens with Kirari.app under macOS (SDL
 // returns it as SDL_EVENT_DROP_FILE). The settings changed here are kept as during playback: play.toml,

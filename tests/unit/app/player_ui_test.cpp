@@ -201,6 +201,78 @@ TEST_CASE("The wheel beside the home screen's cards does not touch the volume", 
   CHECK(std::ranges::none_of(actions, changes_volume));
 }
 
+TEST_CASE("Home: the pointer takes the choice of a video back from the arrows when it moves", "[app][ui]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  std::vector<Input> actions;
+  HomeView view;
+  view.recent = {RecentRow{.file = "/a/1.mkv", .title = "One"},
+                 RecentRow{.file = "/a/2.mkv", .title = "Two"}};
+  const auto compose = [&](int frames = 2) {
+    for (int i = 0; i < frames; ++i) static_cast<void>((*ui)->home(host_now_us(), view, actions));
+  };
+  compose();
+  const ImGuiWindow* card = ImGui::FindWindowByName("##home");
+  REQUIRE(card != nullptr);
+  // From the bottom of the card, the pointer goes up to the first line it lights.
+  const float x = card->Pos.x + (card->Size.x * 0.4F);
+  float y = card->Pos.y + card->Size.y - 1.0F;
+  const ImGuiID line = ImHashStr("##resume", 0, ImHashData(std::array{1}.data(), sizeof(int), card->ID));
+  for (; y > card->Pos.y; y -= 4.0F) {
+    point_at(**ui, x, y, host_now_us(), actions);
+    compose();
+    if (ImGui::GetHoveredID() == line) break;
+  }
+  REQUIRE(ImGui::GetHoveredID() == line);
+  view.chosen_recent = 0;
+  view.reveal_chosen = true;
+  compose();
+  CHECK(view.chosen_recent == 0U);  // it has not moved
+  CHECK_FALSE(view.reveal_chosen);
+  point_at(**ui, x + 3.0F, y, host_now_us(), actions);
+  compose();
+  CHECK_FALSE(view.chosen_recent);
+}
+
+TEST_CASE("Home: the arrows leave the videos to resume alone behind an open list or the menu", "[app][ui]") {
+  const auto [width, beside] = GENERATE(std::pair{1280, true}, std::pair{560, false});
+  CAPTURE(width);
+  const HiddenWindow hidden(width, 720);
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  std::vector<Input> actions;
+  HomeView view;
+  view.recent = {RecentRow{.file = "/a/1.mkv", .title = "One"}};
+  const auto compose = [&] {
+    for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->home(host_now_us(), view, actions));
+  };
+  compose();
+  CHECK_FALSE(view.behind);
+  (*ui)->open_settings();
+  compose();
+  CHECK(view.behind == !beside);
+  if (!beside) return;
+  // Down the menu's right column, under its tabs, the first of its lists that a click opens.
+  const float x = 0.854F * static_cast<float>(width);
+  for (float y = 108.0F; y < 600.0F && open_popup() == nullptr; y += 12.0F) {
+    point_at(**ui, x, y, host_now_us(), actions);
+    compose();
+    click_at(**ui, x, y, host_now_us(), actions);
+    compose();
+  }
+  REQUIRE(open_popup() != nullptr);
+  CHECK(view.behind);
+  SDL_Event escape{};
+  escape.type = SDL_EVENT_KEY_DOWN;
+  escape.key.key = SDLK_ESCAPE;
+  (*ui)->handle(escape, host_now_us(), actions);
+  compose();
+  CHECK_FALSE(view.behind);
+}
+
 // Whether this frame draws over the windows, where the short messages and the notices go.
 bool drawn_over(const ImDrawData* data) {
   const ImDrawList* over = ImGui::GetForegroundDrawList();

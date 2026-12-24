@@ -5,8 +5,8 @@
 // The weights stay in shared memory. Each warp works alone, on a tile of 32 × 2 pixels for which it has all
 // the outputs: a fragment of weights read once serves its four times sixteen pixels. A line of a tensor is an
 // operand as it comes (nets/span/lines.h), and so is a word of the image, two neighbours of a row, once each
-// lane has chosen its own. Sums in f32, as on the other cards: most of the noise that f16 left in the image
-// came from these layers, which are a tenth of the products.
+// lane has chosen its own. Sums in f32: most of the noise that f16 left in the image came from these layers,
+// which are a tenth of the products. The f16 runs of the other cards gain nothing here (docs/engines.md).
 #pragma once
 
 #include <algorithm>

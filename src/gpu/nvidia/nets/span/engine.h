@@ -24,9 +24,10 @@
 #include "gpu/nvidia/nets/span/net.h"
 #include "gpu/nvidia/nets/span/view.h"
 #include "gpu/nvidia/sched/activations.h"
-#include "gpu/span_fp8/package.h"
 
 namespace kirari::gpu::cuda {
+
+struct NativeReference;  // verdict/span_fp8_check.h
 
 // The key of an Artifact of this engine: image_key.h, prefix kSpanKeyPrefix. The file of a package, whole.
 // Refusal FileUnreadable.
@@ -41,9 +42,10 @@ class SpanFp8Engine final : public Engine {
   // the middle of playback), then takes its work area in shared. Refusal: unreadable file or package, FP8
   // package (without the fp16 flag), package rewritten since the build (GraphInvalid), size or device the
   // kernels do not take, memory. With f16 sums, the resident Winograd is tried on every card that can hold
-  // it, then vertical_winograd: on the measurement card (tuned_card), the row pairs at 1080p of the
-  // eight-block C64 FP16 SPAN and of the official Performance C48 packages, including Sharp1 with its second
-  // direct 3×3. Each is kept only if at least 2 % faster at load than the direct kernels (kernel_trial.h).
+  // it, against the direct kernels, then its form with f16 sums around the blocks, against it. Without it,
+  // vertical_winograd is: on the measurement card (tuned_card), the row pairs at 1080p of the eight-block C64
+  // FP16 SPAN and of the official Performance C48 packages, including Sharp1 with its second direct 3×3. Each
+  // is kept only if enough faster at load than the one in place (kernel_trial.h).
   static std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> load(
       const std::filesystem::path& package, std::uint32_t crc, int height, int width,
       const std::shared_ptr<SharedActivations>& shared, bool vertical_winograd = false,
@@ -98,14 +100,18 @@ class SpanFp8Engine final : public Engine {
 
  private:
   SpanFp8Engine() = default;
-  // A Winograd net against the direct one in place: true if it takes its place.
-  std::expected<bool, Refusal> try_winograd_net(const span_fp8::Package& package, SpanFp8Weights weights,
+  // A Winograd net against the one in place: true if it takes its place.
+  std::expected<bool, Refusal> try_winograd_net(const NativeReference& reference, SpanFp8Weights weights,
                                                 void* workspace, SpanWinograd winograd);
+  // The resident Winograd, on every card that can hold its weights and at every size, then its f16 sums
+  // around the blocks: true if either takes the place of the direct kernels.
+  std::expected<bool, Refusal> try_resident(const NativeReference& reference, const SpanFp8Weights& weights,
+                                            void* workspace);
   std::expected<void, Refusal> try_direct_relu(SpanFp8Weights weights, void* workspace, int height,
                                                int width);
-  std::expected<void, Refusal> validate_nets(const span_fp8::Package& package, const SpanFp8Weights& weights,
+  std::expected<void, Refusal> validate_nets(const NativeReference& reference, const SpanFp8Weights& weights,
                                              void* workspace, bool vertical_winograd);
-  std::expected<void, Refusal> place_for_load(const span_fp8::Package& package, const SpanFp8Weights& weights,
+  std::expected<void, Refusal> place_for_load(const NativeReference& reference, const SpanFp8Weights& weights,
                                               const std::shared_ptr<SharedActivations>& shared,
                                               bool vertical_winograd, bool& allocation_refused);
   std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);

@@ -315,10 +315,14 @@ void PlayerUi::set_keyboard_nav(bool on, bool leaves_fullscreen) {
 
 namespace {
 
-// Escape pressed while an ImGui list or menu is open.
+// An ImGui list or menu is open.
+bool popup_open() {
+  return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+}
+
+// Escape pressed while one is.
 bool escapes_popup(const SDL_Event& event) {
-  return event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE &&
-         ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+  return event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && popup_open();
 }
 
 }  // namespace
@@ -763,6 +767,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
     if (result.reopen) actions.emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions.emplace_back(RestartPlayer{.settings = *result.restart});
   }
+  view.behind = view.behind || popup_open();
   draw_message(controls_, look_.scale, now_us, panel_.toast_slot());
   spread_hover_ink(now_us);
   ImGui::Render();

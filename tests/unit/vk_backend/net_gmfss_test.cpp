@@ -11,6 +11,7 @@
 #include <format>
 #include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -21,6 +22,7 @@
 #include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/lower.h"
+#include "kernels/ref/half.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 #include "lower/graph.h"
@@ -38,6 +40,7 @@ using kirari::lower::test::attr_float;
 using kirari::lower::test::attr_int;
 using kirari::lower::test::attr_ints;
 using kirari::lower::test::ModelBuilder;
+using kirari::lower::test::tensor_f16;
 using kirari::lower::test::tensor_f32;
 using kirari::lower::test::tensor_i64;
 
@@ -138,6 +141,95 @@ TEST_CASE("GMFSS: Softmax, LayerNormalization, InstanceNormalization", "[vk_back
     m.input("x", dims).weight("s", {4}, weights(4, 35)).weight("b", {4}, weights(4, 36));
     m.node("InstanceNormalization", {"x", "s", "b"}, {"y"}, {attr_float("epsilon", 1e-5F)}).output("y");
     check_model(m, {{"x", dims}}, -1.0F, 2.0F);
+  }
+}
+
+namespace {
+
+// The flow of GMFlow's matchings over a row of tokens: a softmax weighs positions, minus the token's own.
+// neighbours: 0, every position of the row, all in float16 (the global matching); otherwise as many around
+// the token, a sum in float behind a softmax in float16 (the local one).
+struct Matching {
+  ModelBuilder model{17};
+  kirari::lower::Value scores;
+  std::vector<double> flow;  // in double, on the same scores
+};
+
+Matching matching(std::int64_t tokens, std::int64_t neighbours) {
+  const bool local = neighbours > 0;
+  const std::int64_t count = local ? neighbours : tokens;
+  Matching m;
+  std::vector<float> positions;
+  std::vector<float> own;
+  m.scores = {.type = kirari::lower::DataType::F16, .dims = {local ? tokens : 1, local ? 1 : tokens, count}};
+  for (std::int64_t t = 0; t < tokens; ++t) {
+    const double shift = 5.0 * std::sin(static_cast<double>(t));  // the motion of this token
+    double sum = 0.0;
+    double weighed = 0.0;
+    for (std::int64_t k = 0; k < count; ++k) {
+      const std::int64_t position = local ? t + k - count / 2 : k;
+      const double away = static_cast<double>(position - t) - shift;
+      const float score = kirari::kernels::ref::half_to_float(
+          kirari::kernels::ref::float_to_half(static_cast<float>(-0.5 * away * away)));
+      m.scores.f.push_back(score);
+      sum += std::exp(static_cast<double>(score));
+      weighed += std::exp(static_cast<double>(score)) * static_cast<double>(position);
+      if (local || t == 0) positions.push_back(static_cast<float>(position));
+    }
+    own.push_back(static_cast<float>(t));
+    m.flow.push_back(weighed / sum - static_cast<double>(t));
+  }
+  const Dims at{local ? tokens : 1, count, 1};
+  const auto weight = [&](std::string_view name, const Dims& dims, const std::vector<float>& values) {
+    m.model.initializer(local ? tensor_f32(name, dims, values) : tensor_f16(name, dims, values));
+  };
+  m.model.input("scores", m.scores.dims, kirari::lower::onnx::kFloat16);
+  weight("positions", at, positions);
+  weight("own", {1, 1, 1, tokens}, own);
+  m.model.ints("shape", {1, 1, tokens, 1}).node("Softmax", {"scores"}, {"half"}, {attr_int("axis", -1)});
+  if (local) m.model.node("Cast", {"half"}, {"weights"}, {attr_int("to", kirari::lower::onnx::kFloat)});
+  m.model.node("MatMul", {local ? "weights" : "half", "positions"}, {"sum"})
+      .node("Reshape", {"sum", "shape"}, {"column"})
+      .node("Transpose", {"column"}, {"row"}, {attr_ints("perm", {0, 1, 3, 2})})
+      .node("Sub", {"row", "own"}, {"flow"})
+      .output("flow");
+  return m;
+}
+
+}  // namespace
+
+TEST_CASE("GMFSS: a flow stays precise far from the origin", "[vk_backend][net][gmfss]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  struct Row {
+    std::int64_t tokens;
+    std::int64_t neighbours;
+    double before;  // the largest gap, in cells: at least this as exported, at most that after the passes
+    double after;
+  };
+  // A row at 1080p and at 4K for the local matching. The global one keeps its weights in float16: the local
+  // one corrects what they lose.
+  for (const Row& row : {Row{.tokens = 240, .neighbours = 81, .before = 0.03, .after = 0.001},
+                         Row{.tokens = 480, .neighbours = 81, .before = 0.1, .after = 0.001},
+                         Row{.tokens = 300, .neighbours = 0, .before = 0.15, .after = 0.1}}) {
+    const Matching m = matching(row.tokens, row.neighbours);
+    const auto worst = [&](const kirari::lower::Graph& graph) {
+      const std::vector<kirari::lower::NamedValue> inputs{{.name = "scores", .value = m.scores}};
+      const std::vector<kirari::lower::Value> out = run_on_device(rig, graph, inputs);
+      REQUIRE(out.at(0).f.size() == m.flow.size());
+      double gap = 0.0;
+      for (std::size_t t = 0; t < m.flow.size(); ++t)
+        gap = std::max(gap, std::abs(static_cast<double>(out[0].f[t]) - m.flow[t]));
+      return gap;
+    };
+    kirari::lower::Graph plain = require_value(kirari::lower::load_onnx(m.model.bytes()));
+    require_ok(kirari::lower::infer_shapes(plain));
+    kirari::lower::Graph graph = plain;
+    (void)require_value(kirari::lower::optimize(plain));
+    require_ok(vk::net::engine_passes(graph, "gmfss_pair", true, rig.target));
+    INFO(row.tokens << " tokens, " << row.neighbours << " neighbours");
+    CHECK(worst(plain) > row.before);
+    CHECK(worst(graph) < row.after);
   }
 }
 

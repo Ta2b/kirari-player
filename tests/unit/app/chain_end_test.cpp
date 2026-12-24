@@ -14,11 +14,18 @@
 using namespace kirari;
 using namespace kirari::app::play;
 
-TEST_CASE("The end of a video opened on a file closes the player like a quit", "[app][chain_end]") {
+TEST_CASE("The end of a video brings back to the home screen, but for a driven launch", "[app][chain_end]") {
+  CHECK(ends_at_home(false, false));  // opened by a double-click
+  CHECK(ends_at_home(true, false));
+  CHECK(ends_at_home(true, true));  // chosen on the home screen of a separate settings folder
+  CHECK_FALSE(ends_at_home(false, true));
+}
+
+TEST_CASE("The end of a driven launch closes the player like a quit", "[app][chain_end]") {
   // The window hides and other launches wait: a file handed over during the teardown would be lost.
   CHECK(after_chain(false, false, false, false) == AfterChain::Leaves);
   CHECK(after_chain(false, true, false, false) == AfterChain::Leaves);
-  // From the home screen, the end goes back to it; only the user closes.
+  // Otherwise the end goes back to the home screen; only the user closes.
   CHECK(after_chain(false, false, false, true) == AfterChain::Home);
   CHECK(after_chain(false, true, false, true) == AfterChain::Leaves);
 }
@@ -118,7 +125,7 @@ TEST_CASE("What follows a video that is over", "[app][chain_end]") {
   CHECK(file.empty());
   CHECK(problem == "lost");
   problem.clear();
-  // Opened on a file, the end closes the player; from the home screen, it goes back there, unless quit.
+  // The end goes back to the home screen unless quit; a driven launch closes.
   file = "e1.mkv";
   CHECK_FALSE(follow_video({}, file, problem, notice));
   CHECK_FALSE(follow_video({.back_home = true, .quit = true}, file, problem, notice));

@@ -767,8 +767,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   if (!start_updates(engine_screen, scripted, playing, update_news, update_threads)) return {};
 
   // --- Videos, one by one ---
-  // Launched without a file, the home screen chooses the video, and it comes back at the end of each one. A
-  // video dropped on the window during playback takes the place of the current one.
+  // The home screen comes back at the end of each one (ends_at_home). A video dropped on the window during
+  // playback takes the place of the current one.
   bool from_home = !given || (reopened_after && launch_options.file.empty());
   std::filesystem::path file = unreadable.empty() ? options.file : std::filesystem::path();
   std::string problem = unreadable;  // the chosen video does not read: said on the home screen
@@ -815,7 +815,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       if (!*picked) return leave_home(**screen, **ui, paths, settings_path);
       file = std::move(**picked);
       relaunch_tracks.reset();
-      from_home = true;  // whatever the launch opened: the end of this one comes back here
+      from_home = true;                                      // whatever the launch opened, a driven one too
       show_loading(**screen, **ui, i18n::ui_tr("Loading"));  // its probe may wait kProbeLimit
       if (state.start) {
         forced_start = state.start->start_us;
@@ -942,7 +942,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     player.stages = &stage_memory;
     player.manual_tracks = &session.manual;
     player.subtitle_delay_ms = session.subtitle_delay_ms;
-    player.back_home = from_home;
+    player.back_home = ends_at_home(from_home, scripted);
     take_relaunch_tracks(player, relaunch_tracks);
     player.loss_right = relaunch_after_loss.right;
     const StallRelaunchArmed stall_relaunch(player.loss_right, paths, file, player.relaunch_tracks(),
@@ -1015,13 +1015,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       player.unsaved = settings;  // written when the reopened chain is open (run_chain)
       log->info("reopening at {}", format_position(start_us));
     }
-    // A video chosen on the home screen that fails brings back there with the reason, rather than closing the
-    // player; launched on a file, the failure stays the program's (exit code, message).
     std::string failed;
     if (!result) {
-      // A dropped file that does not open brings back to the home screen with the reason: the current
-      // playback is not a reason to quit. Opened by double-click, the failure does not close the window
-      // without a word; only driven launches (trials, benchmark, snapshots) keep the exit code.
+      // A video that fails brings back to the home screen with the reason, dropped, chosen there or opened by
+      // a double-click; only driven launches (trials, benchmark, snapshots) keep the exit code.
       if (scripted || player.quit) return result;
       if (result.error().key == kWindowClosedKey) return {};  // the close button during a load: quit
       // The GPU lost: a relaunch on this video, at this instant (relaunch_after_loss).

@@ -55,11 +55,19 @@ is loaded: a card that refuses one of its kernels says so there. A model without
   copies go along the rows of the rings, where one address is enough; the end of a block asks for the weights of its
   1 × 1 a step early and takes half of its hyperbolic tangents during the products of the other half. The product that
   each move of a tile comes before was chosen on an L4 (`kPlans`);
-- f16 sums in the blocks, f32 in conv_1, conv_cat and to_pixel, where most of the error of the f16 sums came from.
+- f16 sums in the blocks, f32 in conv_1, conv_cat and to_pixel, where most of the error of the f16 sums came from;
+- a second form of these three layers, for the cards that sum in f32 at half the rate, the GeForce ones: conv_1 and
+  conv_cat sum the products of a tensor or of the image in f16, and these sums in f32; to_pixel goes by the resident
+  Winograd like the blocks, and back into pixels in f32 (`nets/span/pixel.cuh`). The values are taken around a middle,
+  which the biases give back: 0.5 for the colours, and for the output of conv_cat what the network answers to a flat
+  grey picture (`nets/span/centred.h`).
 
 At load it is timed against the direct kernels (`nets/span/kernel_trial.h`) on an image of dithered edges, pure
 colours and shadows, where it must give the same picture within 50 dB, kept from a gain of 2 % on, and judged
-against the CPU computation like them. The four AnimeJaNai models at 480p, 720p and 1080p give 58 dB or more there.
+against the CPU computation like them. The second form is then timed against the first in the same way, and takes its
+place only from a gain of 4 % on, as it costs about 3 dB: no list of cards, and one that nobody has measured keeps f32
+sums unless it shows that they cost it. The four AnimeJaNai models at 480p, 720p and 1080p give 58 dB or more there,
+60 dB or more in the second form.
 The edges between its pure colours are soft, like those of a picture: on a hard-edged chequerboard of them, the
 parity of two right f16 computations falls to 36 dB, and no threshold would tell a wrong one.
 
@@ -82,9 +90,15 @@ the network at 1080p, 14.38 → 13.77 ms and 6.65 → 6.33 ms, five ABBA rounds)
 round); 1.8 ± 1.5 % and 3.2 ± 0.6 % at 1,620 MHz, with rests too short to keep the card off its power limit.
 Dropped: all the blocks in one launch, by teams of SMs that follow each other down the image (5.7 % faster at 900 MHz,
 17 to 24 % slower at 1,620), and named barriers between the warps instead of one for all (10 to 22 % slower).
-An L4 sums in f32 as fast as in f16, a GeForce half as fast: the three outer layers cost a little more there. Left
-to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN OUT --fp16 --winograd-resident
---bench 300` against `--winograd-unrolled` and `--no-winograd`, then `tools/bench/pr_bench.sh`.
+The second form was measured at the f32 rate of a GeForce imitated on the L4, every f32 product issued twice, not on a
+GeForce: at 900 MHz and 1080p, to the ring, b8f64 takes 14.35 ms instead of 15.43 and b5f48 6.87 instead of 7.64 (−7.0
+and −10.1 %), to_pixel by the Winograd for 1.4 and 3.2 % of it (five ABBA rounds); 6 to 11 % less at 480p, 720p and 1440p.
+Where f32 goes at the full rate it gains 1 to 4 %, and the f32 sums stay.
+Dropped: this to_pixel in the waves of the body, on a ring of its input. It gains nothing at 900 MHz, 2.3 ± 0.7 % on b5f48
+alone at 1,620 MHz, and the whole network would then wait for the slot of the display, not its last layer alone.
+Left to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN OUT --fp16 --winograd-resident
+--bench 300` against `--winograd-resident-runs`, `--winograd-unrolled` and `--no-winograd`, then
+`tools/bench/pr_bench.sh`.
 
 Compute Sanitizer finds no error in it (L4: memcheck, synccheck, racecheck). racecheck warns about the steps of a
 warp that write over what they have just read, the transform of the inputs and the products: each store depends on
@@ -106,7 +120,9 @@ the L2 (3 to 6 MB) cannot hold the rings of the waves.
   of sixteen rows by eight columns, loaded and stored whole. A load costs the memory pipe of an SM two cycles per
   line that it touches, whatever it takes there (measured on a T4).
 - conv_1, conv_cat and to_pixel share one kernel, in f32 sums. to_pixel writes whole lines, to its output as to the
-  ring: two neighbouring lanes trade halves, so that each has eight neighbours of a row.
+  ring: two neighbouring lanes trade halves, so that each has eight neighbours of a row. The second form above gains
+  nothing here: a product of eight inputs is too small for its additions (T4 at the f32 rate of a GeForce, 1080p: b8f64
+  +0.4 %, b5f48 −0.9 %, for 1.5 to 2.3 dB).
 - Each layer goes through the whole image, and the memory sets the pace: 5.1 GB for a 1080p picture at 64 channels, at
   237 GB/s (T4, `ncu`). Two things keep more of it in the L2: the SMs go down neighbouring strips side by side
   (`nets/span/shares.h`), so that the border that they share is still there, 11 % fewer bytes read at 1080p; and every
@@ -175,8 +191,9 @@ launch, then this one; 95 % interval of 2 points at most:
 The shares of the blocks measured on each card, and the last activation of an RTX 20 with 32 channels, came after this
 table. At 900 MHz the L4 takes 3.3, 1.9 and 1.5 % less with 16 channels, from the smallest image to the largest; with 32,
 0.6 % more at 720p, then 1.0 % less at both others. At 1080p the T4 takes 6.4 % less with 16 channels, 1.5 % less with 32
-(four to six ABBA rounds). Then an RTX 20 gained 15 to 18 % on its counts (below); as the middle of the image waits less
-since, the shares were measured again: with 32 channels 1.3, 3.4 and 3.8 % less, from the smallest image to the largest.
+(four to six ABBA rounds). Then an RTX 20 gained on its counts (below), and as the middle of the image waits less since,
+its shares were measured again with 32 channels. Two ABBA rounds, from the smallest image to the largest: 3.10 → 2.48,
+6.65 → 5.30 and 11.63 → 9.33 ms with 32 channels, 1.16 → 0.99, 2.49 → 2.14 and 4.25 → 3.62 ms with 16.
 
 The layers one by one waited for the card's memory, and gained nothing from the clock. The products alone would take 1.65
 and 0.52 ms on the L4 at 1080p and 900 MHz (deduced from their number): its tensor cores work three quarters of the time
@@ -275,10 +292,10 @@ leaves on its worst image:
   pixel at zero, which leaves 45 to 65 dB.
 - 25 dB on a tile, a row or a column stay: they fall between a right image and one with a wrong cell.
 - Counting only the deviation that a shift of one pixel does not explain separates them no better: not kept.
-- GMFSS keeps 40 dB over the image, and has 16 for its rows and columns: its Vulkan reference is the less precise of
-  the two (its FP16 graph rounds positions, below), and a thin line a tenth of a pixel away is enough to go under 25.
-  Against the exact pair (ONNX Runtime, FP32), the worst column of a 1920 × 800 image has 24.9 dB under Vulkan and
-  43.0 under CUDA, which the former floor refused.
+- GMFSS keeps 40 dB over the image, and has 16 for its rows and columns: measured while its Vulkan reference still
+  rounded GMFlow's positions to FP16 ("Fused networks", below), which put a thin line a tenth of a pixel away, enough
+  to go under 25. Against the exact pair (ONNX Runtime, FP32), the worst column of a 1920 × 800 image had 24.9 dB under
+  Vulkan and 43.0 under CUDA, which the former floor refused.
 
 ### The encoder
 
@@ -426,24 +443,31 @@ The warps of most kernels wait for each other through these counts, to which eac
 Later cards add for a whole warp with one instruction, 2.1 cycles of the SM (counted on an L4). An RTX 20 adds for one
 lane after the other: 32 cycles, during which the loads of the other warps take twice as long (T4). A single lane takes
 2.1 there: it counts for its warp, once the others have come and a fence is passed. The kernels of the later cards are
-the same, bit for bit. T4 at 900 MHz, driver 580.82.07, three ABBA rounds:
+the same, bit for bit. T4 at 900 MHz, driver 580.82.07, two ABBA rounds (three for DistilDRBA), in batches of 40 to 75
+ms: longer ones reach the 70 W of the card, whose clock then falls.
 
 | Network | 1280 × 720 | 1920 × 1080 |
 |---|---|---|
-| ArtCNN, 32 channels | 3.04 → 2.50 ms (−18 %) | 6.59 → 5.51 ms (−16 %) |
-| ArtCNN, 16 channels | 1.12 → 0.96 ms (−15 %) | 2.47 → 2.11 ms (−15 %) |
-| RIFE 4.25, pair | 3.66 → 3.32 ms (−9 %) | 7.20 → 6.73 ms (−7 %) |
-| RIFE 4.25, instant | 3.32 → 2.96 ms (−11 %) | 6.37 → 5.85 ms (−8 %) |
-| RIFE 4.22 lite, pair | 3.57 → 3.28 ms (−8 %) | 7.60 → 7.11 ms (−6 %) |
-| RIFE 4.22 lite, instant | 3.18 → 2.88 ms (−9 %) | 6.75 → 6.25 ms (−7 %) |
+| ArtCNN, 32 channels | 3.10 → 2.48 ms (−20 %) | 6.65 → 5.30 ms (−20 %) |
+| ArtCNN, 16 channels | 1.16 → 0.99 ms (−14 %) | 2.49 → 2.14 ms (−14 %) |
+| RIFE 4.25, pair | 3.68 → 3.32 ms (−10 %) | 6.90 → 6.18 ms (−10 %) |
+| RIFE 4.25, instant | 3.34 → 2.94 ms (−12 %) | 6.24 → 5.51 ms (−12 %) |
+| RIFE 4.22 lite, pair | 3.51 → 3.21 ms (−9 %) | 7.03 → 6.40 ms (−9 %) |
+| RIFE 4.22 lite, instant | 3.17 → 2.85 ms (−10 %) | 6.36 → 5.72 ms (−10 %) |
 | DistilDRBA, trio | 1.58 → 1.46 ms (−8 %) | 2.50 → 2.26 ms (−10 %) |
 | DistilDRBA, trio that follows | 1.41 → 1.29 ms (−9 %) | 2.23 → 2.00 ms (−10 %) |
 | DistilDRBA, instant | 1.17 → 1.06 ms (−10 %) | 1.84 → 1.63 ms (−12 %) |
-| TemporalFix, a frame at full size | 5.20 → 4.95 ms (−5 %) | 11.15 → 10.75 ms (−4 %) |
-| TemporalFix, a frame at half size | 1.46 → 1.34 ms (−8 %) | 2.98 → 2.77 ms (−7 %) |
+| TemporalFix at full size, without its encoder | 5.04 → 4.66 ms (−8 %) | 10.28 → 9.54 ms (−7 %) |
+| TemporalFix at half size, without its encoder | 1.50 → 1.37 ms (−8 %) | 2.99 → 2.77 ms (−7 %) |
 
 GMFSS takes as long as before (pair: 98.8 and 258 ms). SPAN and the encoder do not count this way: their warps meet at
 barriers.
+
+A warp that waits looks at the count again and again, and each look takes a turn of the scheduler and one of the shared
+memory. A pause of 20 ns between two looks leaves these to the warps that have something to do: ArtCNN with 16 channels
+takes 3.3, 4.0 and 3.9 % less on the T4, from 720p to 1440p (0.95, 2.05 and 3.49 ms, three ABBA rounds); 80 ns give the
+same. The others come late instead, and look without a pause: ArtCNN with 32 channels would take 2 % more, RIFE 0.5 to
+1.5 %, DistilDRBA and TemporalFix 2 %.
 
 ### Second convolutions and heads
 
@@ -544,7 +568,7 @@ blocks, without encodings nor features, whose masks add up as the flows do. Its 
 one of masks. `ifnet_image.cu` makes the texels of the two images from their planes, then the image of the middle.
 Before, each block had its input written in full, the common engine around its residual layers, and read again what all
 the blocks before had given. At 1080p (images of 960 × 544), by created image: L4, 2.36 → 1.40 ms at 900 MHz (−40 %),
-1.55 → 0.92 ms at 1,620 MHz (−40 %); T4, 4.46 → 2.89 ms (−35 %). Against ONNX Runtime in FP32, six pairs of real 720p
+1.55 → 0.92 ms at 1,620 MHz (−40 %); T4, 4.44 → 2.94 ms (−34 %). Against ONNX Runtime in FP32, six pairs of real 720p
 pictures at two instants (L4), its image has 71.2 to 81.3 dB, 74.2 on average, against 71.5 to 81.3, and 74.4, before.
 f16 sums in the assembly of the last two blocks, as RIFE's, would leave 73.2 on average, for no time (L4).
 
@@ -584,7 +608,8 @@ and a 1 × 1 of stride 2 alone read, is made with them in one launch and never g
 Its local matcher keeps in registers the tokens of four half rows, whose neighbours, nearly all the same, come once
 through shared memory (`local_kernels.cu`): 1.80 → 0.23 ms at 1080p on an L4 (CUPTI). It weighs the displacements to
 the neighbours, in f32. The graph weighs their positions, then subtracts the token's: in FP16, a position beyond 128 is
-known to an eighth of a cell, half a pixel of the image that GMFlow reads. Vulkan, which runs the graph, still does.
+known to an eighth of a cell, half a pixel of the image that GMFlow reads. Vulkan runs the graph, with these sums in f32
+(below).
 
 **Its global matching and the propagation of its flow** (`nets/gmflow/resident_global.cu`), from the RTX 30 on, compare
 each token with all those of an image as the transformer does: a warp keeps 32 queries and their sums, the keys come
@@ -672,7 +697,7 @@ f16 elsewhere.
 
 | Where | Sums | Loss | Gain | At the Quality notch |
 |---|---|---|---|---|
-| SPAN, resident Winograd, Balance notch, from the RTX 30 on (`nets/span/resident.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on three real 1080p pictures (L4), against ONNX Runtime in FP32: b8f64 75.2, 76.2 and 77.3 dB, b5f48 75.9, 77.3 and 78.1; direct f32 sums 78.2, 81.3 and 78.7, then 78.6, 81.7 and 79.3; direct f16 sums 66.0, 67.4 and 65.9, then 67.3, 69.1 and 67.3 | above | the Quality notch: direct kernels, f32 |
+| SPAN, resident Winograd, Balance notch, from the RTX 30 on (`nets/span/resident.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers, or, where the trial at load finds it 4 % faster, f16 by tensor or by image, then f32 (`Acc::kRuns`), and to_pixel like the blocks, back into pixels in f32 | on three real 1080p pictures (L4), against ONNX Runtime in FP32: b8f64 75.2, 76.2 and 77.3 dB, b5f48 75.9, 77.3 and 78.1; with the second form 72.7, 72.1 and 74.0, then 73.4, 73.0 and 74.6, 2.5 to 4.3 dB less, and 62.0 dB against 67.2 on the worst square of 64 pixels; direct f32 sums 78.2, 81.3 and 78.7, then 78.6, 81.7 and 79.3; direct f16 sums 66.0, 67.4 and 65.9, then 67.3, 69.1 and 67.3 | above | the Quality notch: direct kernels, f32 |
 | SPAN on an RTX 20, Balance notch (`nets/span/turing_block.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on the same three pictures (T4), against ONNX Runtime in FP32: b8f64 74.8, 75.4 and 76.9 dB, b5f48 75.7, 76.6 and 78.1 | above | the Quality notch: direct kernels, f32 |
 | SPAN, direct kernels, Balance notch, where the trial at load refuses the resident Winograd (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
 | ArtCNN (`nets/artcnn/stream.cuh`) | f16, transformed weights in f16 | on three real 1080p pictures (L4), against ONNX Runtime in FP32: 32 channels 75.0, 75.2 and 73.5 dB, 16 channels 75.2, 76.0 and 73.9; its layers one by one, before, 78.4, 81.7 and 78.4, then 75.5, 79.3 and 77.1. The worst square of 64 pixels: 68.2 dB, against 67.2. No pixel is further than 0.7 of a level of 255 | above | the same |
@@ -776,6 +801,10 @@ where they pay off:
   the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
   longer writes 3.5 GiB and reads 3.3 GiB of them each time, for 209 MiB of video memory more; at 1280 × 768, it
   takes 70 MiB less. Counted on the graph, the time not measured on a card.
+  GMFlow's two matchings weigh positions by a softmax, then subtract the token's own: these sums, and the 81 weights
+  of the local one, are in f32 (`lower::promote_position_sums`), where the graph has them in FP16. Against ONNX Runtime
+  in FP32, the worst of three images of a drawn scene (T4): 45.2 → 53.9 dB at 640 × 360, 53.5 → 61.9 at 1280 × 720,
+  51.1 → 56.6 at 1920 × 1080. Same time (T4, 720p) and same video memory.
 - **ArtCNN**: the color difference, its ×2 bilinear resize, the clips and the final add run in one pass
   (`fuse_luma_chroma`, `net_luma_chroma.comp`): 15 dispatches become 9.
 

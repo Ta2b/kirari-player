@@ -130,9 +130,11 @@ using ptx::unpack_half2;
 // The sums of a convolution:
 //   kF16: in f16, the full Tensor Core rate of GeForce cards;
 //   kF32: in f32, half that rate: the f32 of the Quality level hits the compute limit there.
-// Promoted (each mma in f16 from zero, added in f32), they lost on the bench: 14.39 ms and 71.5 dB against
-// 14.74 ms and 77.9 dB in f32.
-enum class Acc : int { kF16, kF32 };
+//   kRuns (nets/span/linear.cuh): in f16 from zero over a run of products, then added in f32: the rate of
+//     f16, for roundings that follow the size of a run instead of that of the whole sum. For values around
+//     zero (nets/span/centred.h).
+// Runs of a single mma lost on the bench: 14.39 ms and 71.5 dB against 14.74 ms and 77.9 dB in f32.
+enum class Acc : int { kF16, kF32, kRuns };
 
 // Accumulator of an m16n8 tile: 2 words (4 halves) in f16, 4 floats in f32. sm_80 and later: mma m16n8k16;
 // sm_75 (Turing): two m16n8k8 (a0 a1 / b0: k 0-7; a2 a3 / b1: k 8-15), same fragments.
@@ -149,8 +151,30 @@ struct Frag<Acc::kF16> {
   __device__ __forceinline__ float2 pair(int h) const { return unpack_half2(r[h]); }
 };
 template <>
+struct Frag<Acc::kRuns> {
+  float r[4];
+  std::uint32_t part[2];  // the run
+  __device__ __forceinline__ void clear() {
+    r[0] = r[1] = r[2] = r[3] = 0.F;
+    part[0] = part[1] = 0U;
+  }
+  __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
+    mma_f16(part, a, b0, b1);
+  }
+  __device__ __forceinline__ void end_run() {
+    const float2 low = unpack_half2(part[0]), high = unpack_half2(part[1]);
+    r[0] += low.x;
+    r[1] += low.y;
+    r[2] += high.x;
+    r[3] += high.y;
+    part[0] = part[1] = 0U;
+  }
+  __device__ __forceinline__ float2 pair(int h) const { return make_float2(r[2 * h], r[2 * h + 1]); }
+};
+template <>
 struct Frag<Acc::kF32> {
   float r[4];
+  __device__ __forceinline__ void end_run() {}
   __device__ __forceinline__ void clear() { r[0] = r[1] = r[2] = r[3] = 0.F; }
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
     mma_f32(r, a, b0, b1);
