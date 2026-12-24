@@ -65,8 +65,8 @@ struct UpscaleSetup {
   bool drba_fused = false;  // the engine only reads the time in pair01
   Factor rife_factor{.num = 1,
                      .den = 1};  // ×num/den when interpolation runs (at most ×10, limits::kRifeFactor)
-  // --one-lane: everything on the Upscale lane, without overlap. Slower, but each engine's GPU time becomes
-  // its own cost again instead of including that of the other lanes.
+  // Everything on the Upscale lane, without overlap: each engine's GPU time is its own cost, instead of
+  // including that of the other lanes. The player's default (chain_setup.cpp, take_trials).
   bool one_lane = false;
   // In playback (clock present): b's SPAN at the arrival of the pair, before what the next frame queues.
   bool span_early = false;

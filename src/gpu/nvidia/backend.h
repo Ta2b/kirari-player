@@ -144,7 +144,7 @@ class CudaBackend final : public Backend, public KernelOps {
   static constexpr std::size_t kLaneMarks = 64;
   // Below this memory, a single lane and a single activation area: the 6 GB mobile RTX 4050 does not pay for
   // the others (an 8 GB card, which reports a little less, keeps the lanes). The player only takes several
-  // for GMFSS alone (settle_chain, app/play/live/chain_setup.cpp).
+  // with --gmfss-lanes (settle_chain, app/play/live/chain_setup.cpp).
   static constexpr std::size_t kLaneMemory = std::size_t{15} << 29;  // 7.5 GiB
  public:
   // And below this free memory when the backend opens: an 8 GB card under Windows with the desktop and a
@@ -361,7 +361,7 @@ class CudaBackend final : public Backend, public KernelOps {
   std::uint64_t held_sequence_ = 0;
   std::array<cudaEvent_t, kFences> fences_{};
   std::uint64_t fence_count_ = 0;
-  // The time of the engines by role, kept apart even on a single lane (--one-lane). TemporalFix has its own,
+  // The time of the engines by role, kept apart even on a single lane. TemporalFix has its own,
   // as under Vulkan: counted with the upscaler, the median of "role upscale" would no longer be a SPAN.
   enum class Role : unsigned char { Upscale, TemporalFix, Interpolation, Measure };
   static constexpr std::size_t kRoles = 4;

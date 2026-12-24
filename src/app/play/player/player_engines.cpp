@@ -3,7 +3,6 @@
 #include "app/play/player/player_engines.h"
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <format>
 #include <string_view>
@@ -231,18 +230,6 @@ Refusal settings_changed_refusal() {
                  .key = std::string(kSettingsChangedKey)};
 }
 
-namespace {
-
-// CUDA opened with a single compute lane, for lack of free video memory: said on screen once, at the start of
-// the next playback that wants several. Process state, atomic: set by a preparation.
-std::atomic<bool> g_single_lane{false};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
-
-}  // namespace
-
-bool take_single_lane_notice(bool one_lane_chain, int backend_lanes) {
-  return !one_lane_chain && backend_lanes == 1 && g_single_lane.exchange(false);
-}
-
 gpu::BackendLog backend_log() {
   return [channel = log_channel("backend")](gpu::BackendLogLevel level, std::string_view message) {
     switch (level) {
@@ -251,8 +238,6 @@ gpu::BackendLog backend_log() {
         break;
       case gpu::BackendLogLevel::Info:
         channel->info("{}", message);
-        // The start of lanes.cpp's sentence (create_lanes): take_single_lane_notice.
-        if (message.starts_with("a single compute lane")) g_single_lane = true;
         break;
       case gpu::BackendLogLevel::Warn:
         channel->warn("{}", message);

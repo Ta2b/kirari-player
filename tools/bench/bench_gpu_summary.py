@@ -6,7 +6,7 @@ to confirm under five passes, confirmed gain or regression).
 
   python3 -I tools/bench/bench_gpu_summary.py FOLDER
 
-With --one-lane, each stage has its own queue: a stage's median is then its engine's own cost
+Without --gmfss-lanes, all the stages share one queue: a stage's median is then its engine's own cost
 (docs/engines.md, docs/interpolation.md). A stage's name carries the loaded model, so A and B do not have
 the same name for RIFE: stages are grouped by family, the text before "·".
 """

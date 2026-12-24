@@ -163,7 +163,7 @@ constexpr Flag kFlags[]{
     // The fixed lift, the scene light measured live.
     {"--no-anime-shots", &PlayOptions::anime_shots, false},
     {"--no-vrr", &PlayOptions::no_vrr, true},
-    {"--one-lane", &PlayOptions::one_lane, true},
+    {"--gmfss-lanes", &PlayOptions::gmfss_lanes, true},
     {"--profile-dispatches", &PlayOptions::profile_dispatches, true},
     {"--vk-no-matrix", &PlayOptions::vk_no_matrix, true},
     {"--vk-autotune", &PlayOptions::vk_autotune, true},
@@ -256,7 +256,7 @@ constexpr std::string_view kRetiredFlags[]{
     "--no-pose-field", "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll", "--no-vsync-index", "--vk-tile-weights", "--vk-wino-cn", "--vk-store16",
     "--no-effect-highlights", "--effect-mask-view", "--effect-mask-raw", "--effect-halo",
     "--effect-spark-context", "--effect-cap", "--no-shot-cuts", "--display-loss-pressure",
-    "--no-gmfss-feature-reuse", "--vk-int8-dot4", "--exact-pose-time"};
+    "--no-gmfss-feature-reuse", "--vk-int8-dot4", "--exact-pose-time", "--one-lane"};
 // The removed options that took a value ("--name=value" or "--name value"): the value is read and forgotten.
 constexpr std::string_view kRetiredValued[]{"--rife-calm-model", "--anime-highlights"};
 // clang-format on

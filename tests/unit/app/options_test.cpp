@@ -202,10 +202,10 @@ TEST_CASE("kirari play: file and options", "[app][options]") {
   CHECK_FALSE(brighter->kde_sdr_auto);
   CHECK_FALSE(parse({"épisode.mkv", "--hdr-metadata=20"}));
   CHECK_FALSE(parse({"épisode.mkv", "--hdr-metadata=beaucoup"}));
-  CHECK_FALSE(options->one_lane);
-  const auto one = parse({"épisode.mkv", "--one-lane"});
-  REQUIRE(one);
-  CHECK(one->one_lane);
+  CHECK_FALSE(options->gmfss_lanes);
+  const auto lanes = parse({"épisode.mkv", "--gmfss-lanes"});
+  REQUIRE(lanes);
+  CHECK(lanes->gmfss_lanes);
   CHECK_FALSE(options->profile_dispatches);
   const auto profiled = parse({"épisode.mkv", "--profile-dispatches"});
   REQUIRE(profiled);
@@ -504,10 +504,10 @@ TEST_CASE("kirari play: the help quotes no option unknown to the parser", "[app]
                        [](std::string a, const std::string& b) { return std::move(a) + " " + b; }));
   CHECK(unknown.empty());
   // Without --debug, a trial option is refused, and the simple help does not cite it.
-  const auto refused = parse_play_options(std::vector<std::string_view>{"video.mkv", "--one-lane"});
+  const auto refused = parse_play_options(std::vector<std::string_view>{"video.mkv", "--gmfss-lanes"});
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::OptionUnknown);
-  CHECK(play_usage().find("--one-lane") == std::string::npos);
+  CHECK(play_usage().find("--gmfss-lanes") == std::string::npos);
   // A removed option is read even without --debug, and is no longer in the help.
   CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--pair-triage"}));
   CHECK(parse({"video.mkv", "--scene-map", "--pair-triage"}));

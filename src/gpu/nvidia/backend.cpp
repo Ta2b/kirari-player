@@ -268,7 +268,7 @@ void CudaBackend::log_profile() noexcept try {
   if (const int used = std::popcount(used_lanes_); used > 1 && !stages_.empty()) {
     log(BackendLogLevel::Info,
         std::format("GPU profile: {} lanes in parallel, each time runs on its step's queue, "
-                    "overlap with the other lanes included (--one-lane: each engine's own cost)",
+                    "overlap with the other lanes included (without --gmfss-lanes: each engine's own cost)",
                     used));
   }
   for (const auto& timing : span_parts_) {
