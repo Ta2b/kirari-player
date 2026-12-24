@@ -337,9 +337,9 @@ TEST_CASE("Chain verdict: a ring shot is compared with the reference clamped to 
 
 TEST_CASE("Chain verdict: each shot has the floors of its network", "[app][kernel_verdict]") {
   const kernels::RgbImage image = verdict_image(640, 480);
-  kernels::RgbImage line = image;  // 26 dB on its column, 54 dB over the image
+  kernels::RgbImage line = image;  // 25.5 dB on its column, 53.6 dB over the image
   for (kernels::PlaneF& plane : line.planes)
-    for (int y = 0; y < 480; ++y) plane.at(100, y) += 0.05F;
+    for (int y = 0; y < 480; ++y) plane.at(100, y) += 0.053F;
   const VerdictShots reference{{.what = "t 0.25", .image = image}};
   const auto usual = measure_shots(reference, {{.what = "t 0.25", .image = line}});
   REQUIRE(usual);

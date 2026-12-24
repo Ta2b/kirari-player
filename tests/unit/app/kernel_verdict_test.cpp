@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -17,6 +18,7 @@
 #include "../../support/scratch_dir.h"
 #include "core/utf8_path.h"
 #include "gpu/backend.h"
+#include "kernels/ref/warp.h"
 
 namespace kirari::app::play {
 namespace {
@@ -256,6 +258,31 @@ TEST_CASE("Verdict: the scene's frames share one background, the same images", "
   CHECK(frames[0] == verdict_scene_frame(1, 96, 64));
   CHECK(frames[1] == verdict_scene_frame(2, 96, 64));
   CHECK(verdict_scene_frames(0, 0, 96, 64).empty());
+}
+
+// The global motion's shots give a still flow: its estimate has to take over there, and a warp that leaves it
+// out has to show.
+TEST_CASE("Verdict: the global motion follows the slow pan", "[app][kernel_verdict]") {
+  const std::array sizes{std::pair{320, 240}, std::pair{512, 384}, std::pair{640, 360}, std::pair{800, 450}};
+  for (const auto& [width, height] : sizes) {
+    CAPTURE(width, height);
+    const std::vector<kernels::RgbImage> frames = verdict_scene_frames(1, 2, width, height);
+    const kernels::RgbImage slow = verdict_slow_pan(frames[1]);
+    const kernels::PanEstimate pan = kernels::ref::pan_estimate(frames[0], slow);
+    CHECK(pan.sure);
+    CHECK(std::hypot(pan.dx - 1.0F, pan.dy - 1.0F) < 0.7F);
+    kernels::ref::Motion motion{.mask = kernels::PlaneF(width, height),
+                                .area = {.x = 0, .y = 0, .width = width, .height = height},
+                                .pan_lock = true,
+                                .at_instant = true};
+    for (kernels::PlaneF& plane : motion.flow) plane = kernels::PlaneF(width, height);
+    std::ranges::fill(motion.mask.data, 0.0625F);
+    const auto followed = kernels::ref::warp_blend_at(frames[0], slow, motion, 0.4F);
+    motion.pan_lock = false;
+    const auto left_out = kernels::ref::warp_blend_at(frames[0], slow, motion, 0.4F);
+    REQUIRE((followed && left_out));
+    CHECK(verdict_psnr(*followed, *left_out) < 0.5 * kWarpVerdictFloors.image_db);
+  }
 }
 
 // Where the cells are alike, a motion and the same one plus a cell look the same.

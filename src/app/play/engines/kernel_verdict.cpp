@@ -147,6 +147,20 @@ std::vector<kernels::RgbImage> verdict_scene_frames(int first, int count, int wi
   return frames;
 }
 
+kernels::RgbImage verdict_slow_pan(const kernels::RgbImage& next) {
+  const int width = next.width();
+  const int height = next.height();
+  kernels::RgbImage slow(width, height);
+  for (std::size_t c = 0; c < 3; ++c) {
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x)
+        slow.planes[c].at(x, y) =
+            next.planes[c].at(std::min(x + kSlideX - 1, width - 1), std::min(y + kSlideY - 1, height - 1));
+    }
+  }
+  return slow;
+}
+
 // --- Measurement ---
 
 namespace {
@@ -455,8 +469,8 @@ bool interpolates(std::string_view network) {
 // for RIFE, DistilDRBA and GMFSS: playback's warps (global motion, law from the middle, poses, frames at
 // twice the size, ring), DistilDRBA's call that only changes the instant, GMFSS's next pair. 3 for them: the
 // floors of their own. One more for every network: the 40 dB floor and the banding criterion. One more: the
-// tiles of the border, GMFSS's scene, the frames that RIFE and DistilDRBA warp at twice the size, and the
-// floors of the three.
+// tiles of the border, GMFSS's scene, the frames that RIFE and DistilDRBA warp at twice the size, the global
+// motion judged apart from them, and the floors of the three.
 int pass_revision(std::string_view network) {
   return (interpolates(network) ? 3 : 1) + 2;
 }

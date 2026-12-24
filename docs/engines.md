@@ -223,8 +223,8 @@ the playback paths: the ingestion of NV12 and P010 host frames (and of planar on
 source: 10-bit H.264, 4:4:4) in the source's colour, with the downscale filter and the debanding; for SPAN the ring
 epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
 for interpolation two instants and two consecutive pairs (`rife_time`, `rife_frames`), the warp as played (filter,
-global motion, the law from the middle, the poses, the frames enlarged to twice the flow's size when SPAN plays, the
-ring write),
+poses, the law from the middle, the frames enlarged to twice the flow's size when SPAN plays), then the global motion on
+its own, written into the ring,
 DistilDRBA's call that only changes the instant and GMFSS's second pair. Not judged: the other formats a CPU decoder
 hands over (8-bit planar 4:2:0, 4:2:2, 12-bit 4:2:0), among them an AV1 source on a card whose NVDEC does not take it;
 the poses written straight into a ring slot, as playback does (`warp_blend_poses_ring`), seen towards a tensor only;
@@ -256,26 +256,36 @@ checks below. Code:
 `src/app/play/engines/kernel_verdict.h`, `verdict_probes.h`, `verdict_judge.h` and
 `src/app/play/live/chain_verdict.h`.
 
-**The floors of the networks that interpolate** (L4, driver 580.82.07) lie between right kernels, at 29 sizes from
-320 × 240 to 2560 × 1600, and fifteen faults put on purpose in one residual layer of eight, from 480 × 360 to
-1920 × 1080: a weight lost for sixteen channels, a channel 10 % too strong, the biases of other channels, a slope lost,
-mirrored weights, the last column, row or cell not written, a cell at zero, the image read two pixels too far, the wrong
-tensor, a layer not run. The lowest that right kernels keep, then the floor:
+**The floors of the networks that interpolate** (L4, driver 580.82.07) lie between right kernels, at 52 sizes from
+320 × 240 to 2560 × 1600 and with both filters of RIFE's warp, and fifteen faults put on purpose in one residual layer
+of eight, from 480 × 360 to 1920 × 1080: a weight lost for sixteen channels, a channel 10 % too strong, the biases of
+other channels, a slope lost, mirrored weights, the last column, row or cell not written, a cell at zero, the image read
+two pixels too far, the wrong tensor, a layer not run. The lowest that right kernels keep, then the floor:
 
-| | RIFE 4.25 | RIFE 4.22 lite | DistilDRBA |
-|---|---|---|---|
-| Over the image | 54.2 dB, 50 | 54.1 dB, 50 | 65.2 dB, 58 |
-| Worst tile | 36.5 dB, 32 | 36.1 dB, 32 | 49.8 dB, 40 |
-| Worst row or column | 33.3 dB, 28 | 31.4 dB, 28 | 48.2 dB, 40 |
-| Faults refused at each size | 14 or 15 of 15 | 14 or 15 of 15 | 12 to 14 of 15 |
+| | RIFE 4.25 | RIFE 4.22 lite | DistilDRBA | Global motion |
+|---|---|---|---|---|
+| Over the image | 52.6 dB, 48 | 51.7 dB, 48 | 65.2 dB, 58 | 72.3 dB, 60 |
+| Worst tile | 35.6 dB, 32 | 35.7 dB, 32 | 49.8 dB, 40 | 68.4 dB, 50 |
+| Worst row or column | 30.9 dB, 26 | 29.3 dB, 26 | 47.4 dB, 40 | 69.6 dB, 50 |
+| Faults refused at each size | 13 to 15 of 15 | 14 or 15 of 15 | 12 to 14 of 15 | see below |
 
-- Two faults pass: a channel 10 % too strong in RIFE 4.22 lite, which leaves 51.6 dB over the image and 33.2 on a tile,
-  and eight channels of a single pixel at zero, 51.6 and 35.0. At 480 × 360, two more change nothing in DistilDRBA.
+- RIFE's lowest are with the Catmull-Rom filter, playback's default, which sharpens deviations too: up to 2.4 dB under
+  the bilinear one.
+- Two faults pass at some sizes: a channel 10 % too strong in RIFE, which leaves at least 48.3 dB over the image and
+  33.0 on a tile, and eight channels of a single pixel at zero, 50.6 and 34.4. At 480 × 360, two more change nothing in
+  DistilDRBA.
 - 25 dB on a tile let a wrong one through in a large image: among the two thousand tiles of a 4K one, it leaves 58 dB.
+- The networks are judged without the global motion of playback's warps (`kernels/spec/warp_pan.h`). It replaces their
+  motion all at once where the two are less than a pixel apart, and the rounding of a right kernel decides that for some
+  pixels: with it, right kernels of DistilDRBA went down to 45.2 dB over the image, 56.1 at 1920 × 1080, and the chain
+  went to Vulkan. It has images of its own: a slow pan, and a motion given to both sides, still but over a quarter of
+  the frame, which goes against the pan. A warp that leaves the global motion out, takes it everywhere, forgets its
+  fade, reverses it or finds a pan a tenth too short keeps at most 56, 46 and 44 dB there (imitated on the processor, at
+  16 sizes).
 - After SPAN, a motion warps frames twice as large: the check enlarges the pair's own. It drew the scene at that size,
   another image, whose cells and lines are elsewhere: two motions that differ where the pair is flat give the same image
   of it, and not of that one. Right kernels of RIFE 4.25 kept 50.5 dB there, 29.0 on a tile and 25.9 on a row or a
-  column; they keep 59.3, 36.5 and 35.4 on the pair enlarged.
+  column; they keep 59.2, 36.5 and 35.4 on the pair enlarged (bilinear).
 - A strip narrower than half a tile, at the right or at the bottom, is judged with the tile beside it, for every
   network. At 800 × 450, 32 × 2 pixels were a tile of their own, on which right kernels of GMFSS kept 32.05 dB.
 - Counting only the deviation that a shift of one pixel does not explain separates them no better: not kept.

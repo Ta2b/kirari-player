@@ -50,10 +50,14 @@ struct VerdictFloors {
   double line_db = kKernelVerdictLineMinDb;
 };
 // RIFE and DistilDRBA, measured on an NVIDIA L4. From 320 × 240 to 2560 × 1600, right kernels keep at least
-// 54 and 63 dB over the image, 36 and 47 on a tile, 31 and 47 on a row or a column. A 4K image has two
-// thousand tiles: over it, one wrong tile weighs nothing.
-inline constexpr VerdictFloors kRifeVerdictFloors{.image_db = 50.0, .tile_db = 32.0, .line_db = 28.0};
+// 51 and 65 dB over the image, 35 and 49 on a tile, 29 and 47 on a row or a column; RIFE's lowest are with
+// the Catmull-Rom warp. A 4K image has two thousand tiles: over it, one wrong tile weighs nothing.
+inline constexpr VerdictFloors kRifeVerdictFloors{.image_db = 48.0, .tile_db = 32.0, .line_db = 26.0};
 inline constexpr VerdictFloors kDrbaVerdictFloors{.image_db = 58.0, .tile_db = 40.0, .line_db = 40.0};
+// The global motion of playback's warps, on a motion given to both sides: no network rounds before it. Right
+// kernels keep at least 72 dB over the image and 68 on a tile, a row or a column; the dither of a ring slot
+// of ten bits leaves 66 everywhere. An estimate a tenth short leaves 48, 38 and 35.
+inline constexpr VerdictFloors kWarpVerdictFloors{.image_db = 60.0, .tile_db = 50.0, .line_db = 50.0};
 // GMFSS, on a scene of its own (VerdictCells::kApart), measured on an NVIDIA L4 and a T4. From 640 × 360 to
 // 3440 × 1440, right kernels keep at least 48 dB over the image, 35 on a tile, 28 on a row or a column. Of
 // 285 faults, those that these floors let through leave at least 32 dB on every tile of a right image.
@@ -105,6 +109,10 @@ kernels::RgbImage verdict_scene_frame(int index, int width, int height,
 // verdict_scene_frame, for the cost of one background (a 4K background is most of a frame's time).
 std::vector<kernels::RgbImage> verdict_scene_frames(int first, int count, int width, int height,
                                                     VerdictCells cells = VerdictCells::kAlike);
+// The frame that follows one of the scene, read a little further: its background has slid by one pixel each
+// way since that one, not five and two. The global motion of playback's warps (kernels/spec/warp_pan.h)
+// follows such a slow pan, and its estimate finds nothing sound in the scene's own slide.
+kernels::RgbImage verdict_slow_pan(const kernels::RgbImage& next);
 
 // --- Measurement ---
 
