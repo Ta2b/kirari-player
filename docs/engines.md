@@ -324,10 +324,10 @@ three ABBA rounds for 4.25 at 1080p, two otherwise (at 1,620 MHz, the ratio of c
 
 | L4 | 4.25, instant | 4.25, pair | 4.22 lite, instant | 4.22 lite, pair |
 |---|---|---|---|---|
-| 1920 × 1080, 1,620 MHz | 1.909 → 1.838 ms (−3.7 %) | 2.052 → 1.976 ms (−3.7 %) | 1.987 → 1.900 ms (−4.4 %) | 2.110 → 2.030 ms (−3.8 %) |
-| 2560 × 1440, 1,620 MHz | 3.964 → 3.766 ms (−5.0 %) | 4.280 → 4.057 ms (−5.2 %) | | |
+| 1920 × 1080, 1,620 MHz | 1.907 → 1.833 ms (−3.8 %) | 2.039 → 1.977 ms (−3.0 %) | 1.980 → 1.902 ms (−4.0 %) | 2.093 → 2.010 ms (−4.0 %) |
+| 2560 × 1440, 1,620 MHz | 3.977 → 3.786 ms (−4.8 %) | 4.295 → 4.085 ms (−4.9 %) | | |
 | 1920 × 1080, 900 MHz | 2.785 → 2.756 ms (−1.1 %) | 2.960 → 2.929 ms (−1.0 %) | 2.901 → 2.864 ms (−1.3 %) | 3.047 → 3.005 ms (−1.4 %) |
-| 2560 × 1440, 900 MHz | 5.113 → 4.940 ms (−3.4 %) | 5.418 → 5.252 ms (−3.1 %) | | |
+| 2560 × 1440, 900 MHz | 5.130 → 4.963 ms (−3.3 %) | 5.433 → 5.269 ms (−3.0 %) | | |
 
 Beside two images of SPAN the launches of a pair of 4.25 gain as much, 2.48 → 2.42 ms (1080p, 1,620 MHz, CUPTI). Tried
 on top of it and not kept: the first block, which has no flow, on images that the encoder's texels are reduced to
