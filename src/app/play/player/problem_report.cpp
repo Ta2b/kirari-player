@@ -713,7 +713,7 @@ Attached attached_session(const fs::path& log) {
   const std::optional<Crash> crash = last_crash();
   if (previous_session_crashed()) return {.sessions_ago = 1, .crash = crash};
   const std::string relaunched = previous_session_relaunched();
-  const Attached restarted{.sessions_ago = relaunched.empty() ? 0 : 1, .title = "restarted: " + relaunched};
+  Attached restarted{.sessions_ago = relaunched.empty() ? 0 : 1, .title = "restarted: " + relaunched};
   if (previous_session_failed())
     return relaunched.empty() ? Attached{.sessions_ago = 1, .title = "stopped on an error"} : restarted;
   const bool asked = relaunched == relaunched_name(RelaunchedFor::Settings) ||

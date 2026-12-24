@@ -670,7 +670,7 @@ TEST_CASE("Relaunch: the video opened while the player leaves is the one that co
   reopen_left_video(store, std::array<std::string, 1>{"/v/a.ass"}, core::unix_now_s());
   const auto kept = take_relaunch_target(store, core::unix_now_s());
   REQUIRE(kept);
-  CHECK(kept->file == "/v/a.mkv");
+  CHECK(kept->file == std::filesystem::absolute("/v/a.mkv"));
   CHECK(kept->start_us == 5'000'000);
   SDL_Quit();
 }
@@ -702,7 +702,7 @@ TEST_CASE("Relaunch: a closing that never ends opens the video received meanwhil
   CHECK(ask_stuck_relaunch(paths, std::nullopt, session));
   auto taken = take_relaunch_target(store, core::unix_now_s());
   REQUIRE(taken);
-  CHECK(taken->file == "/home/b.mkv");
+  CHECK(taken->file == std::filesystem::absolute("/home/b.mkv"));
   CHECK_FALSE(taken->start_us);
   CHECK_FALSE(taken->paused);
   CHECK(taken->tracks.subtitle_delay_ms == 250);
@@ -714,7 +714,7 @@ TEST_CASE("Relaunch: a closing that never ends opens the video received meanwhil
   CHECK(ask_stuck_relaunch(paths, RelaunchTarget{.file = "/home/next.mkv", .start_us = 5}, session));
   taken = take_relaunch_target(store, core::unix_now_s());
   REQUIRE(taken);
-  CHECK(taken->file == "/home/next.mkv");
+  CHECK(taken->file == std::filesystem::absolute("/home/next.mkv"));
   CHECK(taken->start_us == 5);
   CHECK(take_left_files() == std::vector<std::string>{"/home/b.mkv"});
   withdraw_relaunch(paths);

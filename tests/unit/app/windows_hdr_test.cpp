@@ -200,7 +200,7 @@ TEST_CASE("Windows HDR: after a crash, each marked screen is tried on its own", 
   const kirari::test::ScratchDir scratch("windows-hdr-left");
   const std::filesystem::path dir = scratch.path();
   TwoDisplays displays{.hdr = {{"tv", true}, {"desk", true}}, .unplugged = "tv"};
-  std::ofstream(hdr_marker(dir)) << "tv\ndesk\n";
+  std::ofstream(hdr_marker(dir), std::ios::binary) << "tv\ndesk\n";
   // The file keeps the date of the screen that waits: it is given up a month after it, whatever the others
   // do.
   const auto written = std::filesystem::file_time_type::clock::now() - std::chrono::days(20);
