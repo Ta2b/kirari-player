@@ -336,20 +336,27 @@ of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
 `gmflow_windows_test.cpp` replays these orders on the host. An RTX 20 keeps the layers of `attention_net.cu` and
 `mlp_net.cu`.
 
-Its local matcher weighs the displacements to the neighbours, in f32. The graph weighs their positions, then subtracts
-the token's: in FP16, a position beyond 128 is known to an eighth of a cell, half a pixel of the image that GMFlow
-reads. Vulkan, which runs the graph, still does.
+**GMFlow's backbone**, from the RTX 30 on, makes its 3 × 3 by the same resident Winograd, an image at a time
+(`nets/gmflow/backbone_units.cu`). A layer normalizes and rectifies its input as it enters, and adds up what it writes
+for the InstanceNorm that follows (`backbone_winograd.cuh`): the tensors go through the memory once, and those that do
+not live together share their place in it (`backbone_net.cu`). The other layers are direct, as all of them on an RTX 20.
+
+Its local matcher keeps in registers the tokens of four half rows, whose neighbours, nearly all the same, come once
+through shared memory (`local_kernels.cu`): 1.80 → 0.23 ms at 1080p on an L4 (CUPTI). It weighs the displacements to
+the neighbours, in f32. The graph weighs their positions, then subtracts the token's: in FP16, a position beyond 128 is
+known to an eighth of a cell, half a pixel of the image that GMFlow reads. Vulkan, which runs the graph, still does.
 
 L4 (58 SMs, 900 MHz), five ABBA rounds: what the cards other than the RTX 4070 Ti ran at first, then with one version
-of the former kernels for every card, then with the resident convolutions, then with GMFlow's transformer, 95 % interval
-of 0.1 point at most (0.8 on the fusion at 1440p):
+of the former kernels for every card, then with the resident convolutions, then with GMFlow's transformer, then with its
+backbone and its local matching (two rounds at 1440p, three at 1920 × 800), 95 % interval of 0.1 point at most (0.8 on
+the fusion at 1440p):
 
 | Source | Pair (GMFlow, FeatureNet, MetricNet) | Pair that follows the one before | Splats and fusion, per created frame |
 |---|---|---|---|
-| 1280 × 720 | 43.97 → 37.04 → 33.95 → 26.67 ms | 23.38 ms | 45.21 → 27.27 → 16.52 ms |
-| 1920 × 800 | 85.87 → 71.32 → 65.53 → 49.52 ms | 43.21 ms | 78.76 → 44.99 → 26.76 ms |
-| 1920 × 1080 | 120.15 → 99.68 → 92.46 → 65.59 ms | 57.18 ms | 108.06 → 57.15 → 33.47 ms |
-| 2560 × 1440 | 221.49 → 208.48 → 136.81 ms (the last three) | 121.72 ms | 108.29 → 58.49 ms (the last two) |
+| 1280 × 720 | 43.97 → 37.04 → 33.95 → 26.67 → 25.07 ms | 23.38 → 21.94 ms | 45.21 → 27.27 → 16.52 ms |
+| 1920 × 800 | 85.87 → 71.32 → 65.53 → 49.52 → 45.83 ms | 43.21 → 40.74 ms | 78.76 → 44.99 → 26.76 ms |
+| 1920 × 1080 | 120.15 → 99.68 → 92.46 → 65.59 → 60.33 ms | 57.18 → 53.94 ms | 108.06 → 57.15 → 33.47 ms |
+| 2560 × 1440 | 221.49 → 208.48 → 136.81 → 126.68 ms (the last four) | 121.72 → 115.53 ms | 108.29 → 58.49 ms (the last two) |
 
 A pair that follows takes back the features of the image they share: the usual case in playback. At 1,620 MHz, where
 the L4's memory gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 → 64.43 → 42.38 ms, 35.93
@@ -414,6 +421,7 @@ f16 elsewhere.
 | Residual layers of RIFE, DistilDRBA and GMFSS's IFNet from the RTX 20 on (`kernels/conv/residual.cuh`, `residual_direct.cuh`) | f16, input transform and transformed weights in f16, at 32 to 96 channels; one product in f16, then f32, at 128 and 192 | against ONNX Runtime in FP32, four scenes that move, made of real 1080p pictures (L4), created image: RIFE 4.25 69.5 to 79.6 dB, against 69.5 to 79.9 with f32 sums; 4.22 lite 74.5 to 79.7, against 74.6 to 80.0; DistilDRBA 77.4 to 81.1, against 77.5 to 81.5. The worst square of 64 pixels, on a pan of 41 pixels per image: 62.9, 63.3 and 64.2 dB, against 63.6, 63.2 and 69.4 | above; f32 sums at 32 to 96 channels, +17 % on a created image of RIFE 4.25 at 1080p, +14 % of 4.22 lite, +12 % of DistilDRBA (L4) | the same |
 | RIFE's assembly of the blocks that read the image at full and half size (`nets/rife/glue.cuh`) | f16; f32 at the quarter and the eighth | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.5 to 80.7 dB, against 69.5 to 81.5 with f32 sums everywhere; 4.22 lite 74.6 to 80.5, against 74.7 to 81.1. The worst square of 64 pixels: 64.3 and 61.6 dB, against 66.0 and 66.9 | above; f32 sums here and in the residual layers, an instant at 1080p +22 % for 4.25, +18 % for 4.22 lite (L4), +50 and +37 % at the f32 rate of a GeForce | the same |
 | Second convolutions of 16 and 32 inputs (`kernels/conv/down.cuh`), heads of RIFE's last two blocks (`nets/rife/head.cuh`) | f16; f32 for the layers of the blocks before | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.4 to 80.5 dB, against 69.5 to 80.7 with f32 sums everywhere; 4.22 lite 74.5 to 80.3, against 74.5 to 78.6. The worst square of 64 pixels: 64.9 and 64.0 dB, against 60.5 and 64.0 | above; f32 sums there, +2 % on an instant of 4.25 at 1080p at the f32 rate of a GeForce. f16 before them too would take 3 % off it, and leave 49.7 dB on the hardest image of the verdict at twelve sizes, against 51.8: not kept | the same |
+| GMFlow's backbone from the RTX 30 on (`nets/gmflow/backbone_units.cu`) | f16, input transform and transformed weights in f16; the layers of stride 2, a tap in f16, then f32 | against ONNX Runtime in FP32, four pairs of real 720p pictures that move (L4): created frame 72.3 to 73.6 dB, against 72.3 to 73.5 with every layer a tap in f16, then f32 | above | the same |
 | GMFlow's transformer from the RTX 30 on (`nets/gmflow/resident_transformer.cu`) | f16, the MLP's second layer over 64 hidden channels at most, then f32 | against ONNX Runtime in FP32, four pairs of real 720p pictures that move (L4): created frame 67.7 to 73.1 dB, against 70.0 to 73.3 with f32 sums | above; the former layers in f32 sums, +47 % on the pair at 1080p (L4) | the same |
 | GMFlow's transformer on an RTX 20, the quarter (`nets/gmflow/attention_net.cu`, `mlp_net.cu`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | the same |
 

@@ -44,8 +44,8 @@ struct Params {
   }
 };
 
-// What the four threads of a row of the products keep of its softmax, in shares.
-struct Row {
+// The softmax of a token over its window, as the four threads that hold its row of the products share it.
+struct Share {
   float top = -INFINITY, denominator = 0.F, x = 0.F, y = 0.F;
 };
 
@@ -62,6 +62,49 @@ __device__ __forceinline__ void call(std::uint32_t to, const __half* tokens, con
     cn::cp_async16(to + static_cast<std::uint32_t>((i * ga::kLds + chunk * 8) * 2),
                    tokens + at * ga::kD + chunk * 8, ok);
   }
+}
+
+// Adds to the token of half h of the products the neighbours of a row, `down` rows below it.
+template <bool kPropagation>
+__device__ __forceinline__ void add(Share& share, const cn::Frag<ga::Acc::kF32> (&scores)[kAcross / 8], int h,
+                                    const Params& p, const float2* flow, int x0, int y, int down) {
+  constexpr int kRadius = kPropagation ? 1 : 4;
+  const int lane = static_cast<int>(threadIdx.x) & 31, t = lane & 3;
+  const int own_column = (lane >> 2) + 8 * h;
+  float score[kAcross / 4], across[kAcross / 4];
+  float top = -INFINITY;
+#pragma unroll
+  for (int i = 0; i < kAcross / 4; ++i) {
+    const int column = i / 2 * 8 + 2 * t + i % 2, right = column - kRadius - own_column;
+    const float2 v = scores[i / 2].pair(h);
+    const bool taken =
+        right >= -kRadius && right <= kRadius && (kPropagation || p.has(x0 - kRadius + column, y));
+    score[i] = taken ? (i % 2 == 0 ? v.x : v.y) * kScale : -INFINITY;
+    across[i] = static_cast<float>(right);
+    top = fmaxf(top, score[i]);
+  }
+  const float next = fmaxf(share.top, ptx::quad_max(top)), before = exp2f(share.top - next);
+  share.top = next;
+  float total = 0.F, x = 0.F, y_sum = 0.F;
+#pragma unroll
+  for (int i = 0; i < kAcross / 4; ++i) {
+    const float weight = exp2f(score[i] - next);
+    total += weight;
+    if constexpr (kPropagation) {
+      const int nx = x0 - kRadius + i / 2 * 8 + 2 * t + i % 2;
+      const float2 v = weight > 0.F && p.has(nx, y)
+                           ? __ldg(flow + static_cast<std::int64_t>(y) * p.width + nx)
+                           : make_float2(0.F, 0.F);
+      x = fmaf(weight, v.x, x);
+      y_sum = fmaf(weight, v.y, y_sum);
+    } else {
+      x = fmaf(weight, across[i], x);
+    }
+  }
+  if constexpr (!kPropagation) y_sum = total * static_cast<float>(down);
+  share.denominator = fmaf(share.denominator, before, total);
+  share.x = fmaf(share.x, before, x);
+  share.y = fmaf(share.y, before, y_sum);
 }
 
 template <bool kPropagation>
@@ -98,8 +141,7 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
   __syncthreads();
   stage(2);
 
-  const int t = lane & 3;
-  Row row[2];
+  Share share[2];
 #pragma unroll 1
   for (int s = 0; s < kStages; ++s) {
 #pragma unroll
@@ -124,44 +166,7 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
           scores[nt].mma(query[k + 1], b[2], b[3]);
         }
 #pragma unroll
-      for (int h = 0; h < 2; ++h) {
-        const int own_column = (lane >> 2) + 8 * h;
-        float score[kAcross / 4], across[kAcross / 4];
-        float top = -INFINITY;
-#pragma unroll
-        for (int i = 0; i < kAcross / 4; ++i) {
-          const int column = i / 2 * 8 + 2 * t + i % 2, right = column - kRadius - own_column;
-          const float2 v = scores[i / 2].pair(h);
-          const bool taken =
-              right >= -kRadius && right <= kRadius && (kPropagation || p.has(x0 - kRadius + column, y));
-          score[i] = taken ? (i % 2 == 0 ? v.x : v.y) * kScale : -INFINITY;
-          across[i] = static_cast<float>(right);
-          top = fmaxf(top, score[i]);
-        }
-        Row& sums = row[h];
-        const float next = fmaxf(sums.top, ptx::quad_max(top)), before = exp2f(sums.top - next);
-        sums.top = next;
-        float total = 0.F, x = 0.F, y_sum = 0.F;
-#pragma unroll
-        for (int i = 0; i < kAcross / 4; ++i) {
-          const float weight = exp2f(score[i] - next);
-          total += weight;
-          if constexpr (kPropagation) {
-            const int nx = x0 - kRadius + i / 2 * 8 + 2 * t + i % 2;
-            const float2 v = weight > 0.F && p.has(nx, y)
-                                 ? __ldg(flow + static_cast<std::int64_t>(y) * p.width + nx)
-                                 : make_float2(0.F, 0.F);
-            x = fmaf(weight, v.x, x);
-            y_sum = fmaf(weight, v.y, y_sum);
-          } else {
-            x = fmaf(weight, across[i], x);
-          }
-        }
-        if constexpr (!kPropagation) y_sum = total * static_cast<float>(down);
-        sums.denominator = fmaf(sums.denominator, before, total);
-        sums.x = fmaf(sums.x, before, x);
-        sums.y = fmaf(sums.y, before, y_sum);
-      }
+      for (int h = 0; h < 2; ++h) add<kPropagation>(share[h], scores, h, p, flow, x0, y, down);
     }
     if (s + 1 == kStages) break;
     ga::cp_async_wait<1>();
@@ -170,10 +175,10 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
   }
 #pragma unroll
   for (int h = 0; h < 2; ++h) {
-    const float total = ptx::quad_sum(row[h].denominator);
-    float2 result = make_float2(ptx::quad_sum(row[h].x) / total, ptx::quad_sum(row[h].y) / total);
+    const float total = ptx::quad_sum(share[h].denominator);
+    float2 result = make_float2(ptx::quad_sum(share[h].x) / total, ptx::quad_sum(share[h].y) / total);
     const int x = x0 + (lane >> 2) + 8 * h, y = y0 + warp;
-    if (t != 0 || !p.has(x, y)) continue;
+    if ((lane & 3) != 0 || !p.has(x, y)) continue;
     const auto at = static_cast<std::int64_t>(y) * p.width + x;
     if constexpr (!kPropagation) {
       const float2 initial = flow[at];
