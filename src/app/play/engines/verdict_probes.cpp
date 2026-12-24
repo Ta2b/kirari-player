@@ -17,6 +17,7 @@
 
 #include "app/play/engines/frame_color.h"
 #include "app/play/engines/kernel_verdict.h"
+#include "kernels/ref/resample.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/span_tiles.h"
@@ -413,10 +414,11 @@ std::expected<VerdictShots, Refusal> span_playback_pass(gpu::Backend& backend, g
 
 namespace {
 
-// Scene frames first to first + count - 1, as tensors; the background drawn once for all of them.
+// The first count frames of the scene, as tensors; the background drawn once for all of them.
 std::expected<std::vector<Buffer>, Refusal> scene_tensors(gpu::Backend& backend, int count, int width,
-                                                          int height, int first = 0) {
-  const std::vector<kernels::RgbImage> images = verdict_scene_frames(first, count, width, height);
+                                                          int height,
+                                                          VerdictCells cells = VerdictCells::kAlike) {
+  const std::vector<kernels::RgbImage> images = verdict_scene_frames(0, count, width, height, cells);
   std::vector<Buffer> frames;
   for (const kernels::RgbImage& image : images) {
     auto made = verdict_tensor(backend, 3, width, height);
@@ -479,6 +481,33 @@ std::expected<kernels::RgbImage, Refusal> warp_shot(gpu::Backend& backend, const
   if (auto blended = backend.kernels()->warp_blend(a, b, motion, t, (*result)->tensor()); !blended)
     return std::unexpected(std::move(blended.error()));
   return take_verdict_image(backend, (*result)->tensor());
+}
+
+// A frame at twice its size: playback warps SPAN's output, the frame that the motion was found on, enlarged.
+// The scene drawn at that size is another image, whose flat areas and lines are elsewhere: a motion that
+// changes nothing of the small frame changes that one.
+std::expected<Buffer, Refusal> doubled_frame(gpu::Backend& backend, const gpu::Tensor& frame) {
+  auto small = take_verdict_image(backend, frame);
+  if (!small) return std::unexpected(std::move(small.error()));
+  auto large =
+      kernels::ref::resize(*small, 2 * small->width(), 2 * small->height(), kernels::Filter::Bilinear);
+  if (!large) return std::unexpected(Refusal{RefusalCode::ShapeInvalid, "verdict: frame at twice its size"});
+  auto made = verdict_tensor(backend, 3, large->width(), large->height());
+  if (!made) return std::unexpected(std::move(made.error()));
+  if (auto put = put_verdict_image(backend, (*made)->tensor(), *large); !put)
+    return std::unexpected(std::move(put.error()));
+  return std::move(*made);
+}
+
+// The same warp of a and b at twice their size.
+std::expected<kernels::RgbImage, Refusal> doubled_warp_shot(gpu::Backend& backend, const gpu::Motion& motion,
+                                                            const gpu::Tensor& a, const gpu::Tensor& b,
+                                                            float t) {
+  const auto large_a = doubled_frame(backend, a);
+  if (!large_a) return std::unexpected(large_a.error());
+  const auto large_b = doubled_frame(backend, b);
+  if (!large_b) return std::unexpected(large_b.error());
+  return warp_shot(backend, motion, (*large_a)->tensor(), (*large_b)->tensor(), t);
 }
 
 // The same frame written into play's ring slot by warp_blend_ring, read back; nothing without a slot or
@@ -571,11 +600,7 @@ std::expected<void, Refusal> rife_played_warps(gpu::Backend& backend, const Rife
                    .reference = shots.size(),
                    .image = std::move(*posed)});
   if (probe.play.doubled) {
-    // Only frames 1 and 2 at twice the size are read: a 4K frame is not drawn for nothing.
-    auto frames = scene_tensors(backend, 2, 2 * probe.width, 2 * probe.height, 1);
-    if (!frames) return std::unexpected(std::move(frames.error()));
-    auto doubled =
-        warp_shot(backend, from_middle, (*frames)[0]->tensor(), (*frames)[1]->tensor(), kFromMiddle);
+    auto doubled = doubled_warp_shot(backend, from_middle, a, b, kFromMiddle);
     if (!doubled) return std::unexpected(std::move(doubled.error()));
     shots.push_back({.what = std::format("frames x2 t {:.2f}", kFromMiddle),
                      .reference = shots.size(),
@@ -718,9 +743,7 @@ std::expected<void, Refusal> drba_played_warps(gpu::Backend& backend, const Drba
   const float t = kInstants[1];
   const gpu::Motion motion = played_motion(out, probe.geometry, probe.width, probe.height, probe.play, true);
   if (probe.play.doubled) {
-    auto doubled = scene_tensors(backend, 2, 2 * probe.width, 2 * probe.height, 1);  // frames 1 and 2
-    if (!doubled) return std::unexpected(std::move(doubled.error()));
-    auto image = warp_shot(backend, motion, (*doubled)[1]->tensor(), (*doubled)[0]->tensor(), 1.0F - t);
+    auto image = doubled_warp_shot(backend, motion, b, a, 1.0F - t);
     if (!image) return std::unexpected(std::move(image.error()));
     shots.push_back({.what = std::format("frames x2 t {:.2f}", t),
                      .reference = shots.size(),
@@ -954,7 +977,7 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
   if (!pair_outputs) return std::unexpected(std::move(pair_outputs.error()));
   auto fusion_inputs = named->ordered(fusion.input_names());
   if (!fusion_inputs) return std::unexpected(std::move(fusion_inputs.error()));
-  auto images = scene_tensors(backend, 3, probe.width, probe.height);
+  auto images = scene_tensors(backend, 3, probe.width, probe.height, VerdictCells::kApart);
   if (!images) return std::unexpected(std::move(images.error()));
   auto frames = verdict_tensor(backend, kernels::kGmfssFramePlanes, g.padded_width, g.padded_height);
   if (!frames) return std::unexpected(std::move(frames.error()));
@@ -994,7 +1017,7 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
                                                : std::format("pair {} t {:.2f}", pair_index, t),
                        .reference = shots.size(),
                        .image = std::move(*image),
-                       .floors = kGmfssVerdictFloors});
+                       .floors = gmfss_verdict_floors(probe.width, probe.height)});
     }
   }
   backend.use_lane(gpu::Lane::Upscale);

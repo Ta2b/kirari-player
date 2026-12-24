@@ -4,10 +4,14 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <format>
+#include <map>
 #include <memory>
+#include <ranges>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -20,6 +24,7 @@
 #include "app/play/settings/settings.h"
 #include "core/frame.h"
 #include "core/ring.h"
+#include "kernels/ref/resample.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
@@ -70,6 +75,8 @@ struct Warped {
   bool previous = false;  // the poses' previous middle
   float t = 0.0F;
   int width = 0;  // of a and b
+  std::uintptr_t a = 0;
+  std::uintptr_t b = 0;
 };
 
 class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
@@ -124,11 +131,15 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
   std::expected<void, Refusal> rife_crop(const gpu::Tensor& /*padded*/, const gpu::Tensor& /*out*/) override {
     return {};
   }
-  std::expected<void, Refusal> warp_blend(const gpu::Tensor& a, const gpu::Tensor& /*b*/,
+  std::expected<void, Refusal> warp_blend(const gpu::Tensor& a, const gpu::Tensor& b,
                                           const gpu::Motion& motion, float t,
                                           const gpu::Tensor& /*out*/) override {
-    warps.push_back(
-        {.op = "warp_blend", .motion = motion, .t = t, .width = static_cast<int>(a.shape.dims[3])});
+    warps.push_back({.op = "warp_blend",
+                     .motion = motion,
+                     .t = t,
+                     .width = static_cast<int>(a.shape.dims[3]),
+                     .a = a.handle,
+                     .b = b.handle});
     return {};
   }
   std::expected<void, Refusal> warp_blend_poses(const gpu::Tensor& a, const gpu::Tensor& /*b*/,
@@ -178,16 +189,20 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
     splats.push_back(t);
     return {};
   }
-  // Each tensor reads back as zeros: the passes' images are not judged here, only their calls.
-  std::expected<void, Refusal> write_tensor(const gpu::Tensor& /*tensor*/,
-                                            std::span<const std::byte> /*bytes*/) override {
+  // A tensor reads back as it was written, an output as zeros: the passes' images are not judged here, only
+  // their calls.
+  std::expected<void, Refusal> write_tensor(const gpu::Tensor& tensor,
+                                            std::span<const std::byte> bytes) override {
+    written[tensor.handle].assign(bytes.begin(), bytes.end());
     return {};
   }
-  std::expected<void, Refusal> read_tensor(const gpu::Tensor& /*tensor*/,
-                                           std::span<std::byte> bytes) override {
+  std::expected<void, Refusal> read_tensor(const gpu::Tensor& tensor, std::span<std::byte> bytes) override {
     std::ranges::fill(bytes, std::byte{0});
+    if (const auto kept = written.find(tensor.handle); kept != written.end())
+      std::ranges::copy(kept->second, bytes.begin());
     return {};
   }
+  std::map<std::uintptr_t, std::vector<std::byte>> written;
 
   std::size_t count(std::string_view op) const {
     return static_cast<std::size_t>(std::ranges::count(warps, op, &Warped::op));
@@ -200,6 +215,26 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
 
 constexpr int kWidth = 64;
 constexpr int kHeight = 32;
+
+// The warp at twice the size reads the frames of the last warp made at its instant, enlarged.
+void check_doubled_frames(const RecordingBackend& backend) {
+  const auto large = std::ranges::find(backend.warps, 2 * kWidth, &Warped::width);
+  REQUIRE(large != backend.warps.end());
+  const auto made_before = std::ranges::subrange(backend.warps.begin(), large) | std::views::reverse;
+  const auto small = std::ranges::find_if(
+      made_before, [&](const Warped& w) { return w.op == "warp_blend" && w.t == large->t; });
+  REQUIRE(small != made_before.end());
+  const auto image = [&](std::uintptr_t handle, int scale) {
+    return image_from_bytes(backend.written.at(handle), scale * kWidth, scale * kHeight,
+                            gpu::TensorType::F16);
+  };
+  for (const auto& [from, to] : {std::pair{small->a, large->a}, std::pair{small->b, large->b}}) {
+    const auto enlarged =
+        kernels::ref::resize(image(from, 1), 2 * kWidth, 2 * kHeight, kernels::Filter::Bilinear);
+    REQUIRE(enlarged);
+    CHECK(verdict_psnr(*enlarged, image(to, 2)) > 60.0);
+  }
+}
 
 TEST_CASE("Verdict passes: the RIFE verdict warps like playback", "[app][kernel_verdict]") {
   RecordingBackend backend;
@@ -224,7 +259,7 @@ TEST_CASE("Verdict passes: the RIFE verdict warps like playback", "[app][kernel_
   CHECK(std::ranges::count_if(backend.warps, from_middle) >= 3);
   CHECK(backend.count("warp_blend_poses") == 1);
   CHECK(std::ranges::any_of(backend.warps, [](const Warped& w) { return w.previous; }));
-  CHECK(std::ranges::any_of(backend.warps, [](const Warped& w) { return w.width == 2 * kWidth; }));
+  check_doubled_frames(backend);
   CHECK(backend.count("warp_blend_ring") == 1);
   // The ring's shot is compared with the tensor shot of the same warp, clamped.
   const auto ring = std::ranges::find_if(*shots, [](const VerdictShot& s) { return s.clamped; });
@@ -294,7 +329,7 @@ TEST_CASE("Verdict passes: DistilDRBA takes the calls that keep images and playb
     CHECK(w.motion.pan_lock);
     CHECK(w.motion.at_instant);
   }
-  CHECK(std::ranges::any_of(backend.warps, [](const Warped& w) { return w.width == 2 * kWidth; }));
+  check_doubled_frames(backend);
   CHECK(backend.count("warp_blend_ring") == 1);
   // Without SPAN, nothing at twice the size.
   RecordingBackend alone;
@@ -418,7 +453,8 @@ TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the firs
   CHECK((*shots)[2].what == "pair 1 t 0.25");
   CHECK((splats_itself ? fusion.instants : backend.splats) == std::vector<float>{0.25F, 0.5F, 0.25F});
   CHECK((splats_itself ? backend.splats : fusion.instants).empty());
-  for (const VerdictShot& shot : *shots) CHECK(shot.floors.line_db == kGmfssVerdictFloors.line_db);
+  for (const VerdictShot& shot : *shots)
+    CHECK(shot.floors.line_db == gmfss_verdict_floors(kWidth, kHeight).line_db);
 }
 
 TEST_CASE("Verdict passes: the ingestion reads host frames of the source's colour with playback's spec",

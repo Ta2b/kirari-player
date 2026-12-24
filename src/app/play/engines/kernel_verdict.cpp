@@ -28,7 +28,20 @@ namespace kirari::app::play {
 
 // --- Frames ---
 
-kernels::RgbImage verdict_image(int width, int height) {
+namespace {
+
+// A number of a cell's own in [0, 1), the same at each call.
+float cell_number(int column, int row) {
+  std::uint32_t v =
+      static_cast<std::uint32_t>(column) * 0x9E3779B1U ^ static_cast<std::uint32_t>(row) * 0x85EBCA77U;
+  v = (v ^ (v >> 15U)) * 0x2C1B3C6DU;
+  v = (v ^ (v >> 12U)) * 0x297A2D39U;
+  return static_cast<float>((v ^ (v >> 15U)) >> 8U) * 0x1p-24F;
+}
+
+}  // namespace
+
+kernels::RgbImage verdict_image(int width, int height, VerdictCells cells) {
   kernels::RgbImage image(width, height);
   // A palette of anime flat areas: skin, sky, hair, shadow, off-white.
   constexpr std::array<std::array<float, 3>, 5> kPalette{{{0.96F, 0.82F, 0.72F},
@@ -48,16 +61,31 @@ kernels::RgbImage verdict_image(int width, int height) {
   const int band = height - std::max(1, height / 8);  // the saturated band: the last eighth of the rows
   std::uint32_t noise = 0x9E3779B9U;
   for (int y = 0; y < height; ++y) {
+    std::size_t flat = 0;  // the colours of the cell
+    std::size_t pure = 0;
+    float shade = 0.0F;
     for (int x = 0; x < width; ++x) {
-      const int cell = ((x / kCell) * 3 + (y / kCell) * 7) % static_cast<int>(kPalette.size());
-      std::array<float, 3> rgb = kPalette[static_cast<std::size_t>(cell)];
+      if (x % kCell == 0) {
+        flat = static_cast<std::size_t>((x / kCell) * 3 + (y / kCell) * 7) % kPalette.size();
+        pure = static_cast<std::size_t>(x / kCell) % kSaturated.size();
+        if (cells == VerdictCells::kApart) {
+          const float own = cell_number(x / kCell, y / kCell);
+          const float place = own * static_cast<float>(kPalette.size());
+          flat = static_cast<std::size_t>(place);
+          pure = static_cast<std::size_t>(own * static_cast<float>(kSaturated.size()));
+          shade = 0.2F * (place - static_cast<float>(flat));
+        }
+      }
+      std::array<float, 3> rgb = kPalette[flat];
       // A sky gradient over the first third, like a painted background.
       if (y < height / 3) {
         const float t = static_cast<float>(y) / static_cast<float>(std::max(1, height / 3));
         rgb = {0.35F + 0.4F * t, 0.55F + 0.3F * t, 0.90F};
       }
+      // A light cell is darker by its shade, a dark one lighter.
+      for (const float by = rgb[1] < 0.5F ? shade : -shade; float& c : rgb) c += by;
       const bool saturated = y >= band && height >= 16;
-      if (saturated) rgb = kSaturated[static_cast<std::size_t>((x / kCell) % 6)];
+      if (saturated) rgb = kSaturated[pure];
       // A one-pixel dark line at the edge of the flat areas, and thin diagonals.
       if (x % kCell == 0 || y % kCell == 0 || (x + y) % 97 == 0) rgb = {0.06F, 0.05F, 0.08F};
       noise = noise * 1664525U + 1013904223U;
@@ -105,14 +133,15 @@ kernels::RgbImage scene_over(const kernels::RgbImage& back, int index, int width
 
 }  // namespace
 
-kernels::RgbImage verdict_scene_frame(int index, int width, int height) {
-  return scene_over(verdict_image(width + kSceneMargin, height + kSceneMargin), index, width, height);
+kernels::RgbImage verdict_scene_frame(int index, int width, int height, VerdictCells cells) {
+  return scene_over(verdict_image(width + kSceneMargin, height + kSceneMargin, cells), index, width, height);
 }
 
-std::vector<kernels::RgbImage> verdict_scene_frames(int first, int count, int width, int height) {
+std::vector<kernels::RgbImage> verdict_scene_frames(int first, int count, int width, int height,
+                                                    VerdictCells cells) {
   std::vector<kernels::RgbImage> frames;
   if (count <= 0) return frames;
-  const kernels::RgbImage back = verdict_image(width + kSceneMargin, height + kSceneMargin);
+  const kernels::RgbImage back = verdict_image(width + kSceneMargin, height + kSceneMargin, cells);
   frames.reserve(static_cast<std::size_t>(count));
   for (int i = first; i < first + count; ++i) frames.push_back(scene_over(back, i, width, height));
   return frames;
@@ -156,6 +185,26 @@ double detail_energy(const kernels::PlaneF& plane) {
   return sum;
 }
 
+// The tiles of an image, each pixel in one of them. A strip narrower than half a tile, at the right or at the
+// bottom, joins its neighbour: alone, two rows of pixels were judged as strictly as a whole tile.
+class Tiles {
+ public:
+  Tiles(int width, int height, int size)
+      : size_(size), across_(along(width, size)), down_(along(height, size)) {}
+  std::size_t count() const { return static_cast<std::size_t>(across_) * static_cast<std::size_t>(down_); }
+  std::size_t of(int x, int y) const {
+    return static_cast<std::size_t>(std::min(y / size_, down_ - 1)) * static_cast<std::size_t>(across_) +
+           static_cast<std::size_t>(std::min(x / size_, across_ - 1));
+  }
+
+ private:
+  static int along(int length, int size) { return std::max(1, (length + size / 2) / size); }
+
+  int size_;
+  int across_;
+  int down_;
+};
+
 // The distinct 10-bit levels of each plane over the top third of the rows, summed over the planes; a
 // non-finite value counts for nothing.
 int top_levels(const kernels::RgbImage& image) {
@@ -195,17 +244,15 @@ double verdict_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b) {
 
 double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b, int tile) {
   if (!same_shape(a, b) || tile <= 0) return 0.0;
-  const int across = (a.width() + tile - 1) / tile;
-  const int down = (a.height() + tile - 1) / tile;
-  std::vector<double> sums(static_cast<std::size_t>(across) * static_cast<std::size_t>(down), 0.0);
+  const Tiles tiles(a.width(), a.height(), tile);
+  std::vector<double> sums(tiles.count(), 0.0);
   std::vector<std::size_t> counts(sums.size(), 0);
   for (std::size_t c = 0; c < 3; ++c) {
     for (int y = 0; y < a.height(); ++y) {
       for (int x = 0; x < a.width(); ++x) {
         const std::size_t i = a.planes[c].index(x, y);
         const double d = static_cast<double>(a.planes[c].data[i]) - static_cast<double>(b.planes[c].data[i]);
-        const std::size_t cell = (static_cast<std::size_t>(y / tile) * static_cast<std::size_t>(across)) +
-                                 static_cast<std::size_t>(x / tile);
+        const std::size_t cell = tiles.of(x, y);
         sums[cell] += squared(d);
         ++counts[cell];
       }
@@ -227,9 +274,7 @@ VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels
   m.tile_db = verdict_worst_tile_psnr(reference, output);
   const int width = reference.width();
   const int height = reference.height();
-  const int tile = kKernelVerdictTile;
-  const int across = (width + tile - 1) / tile;
-  const int down = (height + tile - 1) / tile;
+  const Tiles tiles(width, height, kKernelVerdictTile);
   std::vector<double> rows(static_cast<std::size_t>(height), 0.0);
   std::vector<double> columns(static_cast<std::size_t>(width), 0.0);
   double detail_ref = 0.0;
@@ -237,7 +282,7 @@ VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels
   for (std::size_t c = 0; c < 3; ++c) {
     const kernels::PlaneF& want = reference.planes[c];
     const kernels::PlaneF& got = output.planes[c];
-    std::vector<double> tile_sums(static_cast<std::size_t>(across) * static_cast<std::size_t>(down), 0.0);
+    std::vector<double> tile_sums(tiles.count(), 0.0);
     std::vector<std::size_t> tile_counts(tile_sums.size(), 0);
     double plane_sum = 0.0;
     for (int y = 0; y < height; ++y) {
@@ -249,8 +294,7 @@ VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels
         // A non-finite value is a whole error of sign +1 in the bias too.
         const double signed_d = std::isfinite(d) ? d : 1.0;
         plane_sum += signed_d;
-        const std::size_t cell = (static_cast<std::size_t>(y / tile) * static_cast<std::size_t>(across)) +
-                                 static_cast<std::size_t>(x / tile);
+        const std::size_t cell = tiles.of(x, y);
         tile_sums[cell] += signed_d;
         ++tile_counts[cell];
       }
@@ -410,9 +454,11 @@ bool interpolates(std::string_view network) {
 // verdict kept by an earlier pass or under other thresholds did not judge what the verdict judges now. 2
 // for RIFE, DistilDRBA and GMFSS: playback's warps (global motion, law from the middle, poses, frames at
 // twice the size, ring), DistilDRBA's call that only changes the instant, GMFSS's next pair. 3 for them: the
-// floors of their own. One more for every network: the 40 dB floor and the banding criterion.
+// floors of their own. One more for every network: the 40 dB floor and the banding criterion. One more: the
+// tiles of the border, GMFSS's scene, the frames that RIFE and DistilDRBA warp at twice the size, and the
+// floors of the three.
 int pass_revision(std::string_view network) {
-  return (interpolates(network) ? 3 : 1) + 1;
+  return (interpolates(network) ? 3 : 1) + 2;
 }
 
 std::uint32_t judged_trials(const KernelVerdictKey& key) {

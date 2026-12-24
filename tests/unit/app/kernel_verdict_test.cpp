@@ -2,6 +2,8 @@
 // the cache (app/play/engines/kernel_verdict.h).
 #include "app/play/engines/kernel_verdict.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <ctime>
@@ -65,6 +67,27 @@ TEST_CASE("Verdict: a wrong tile passes the global PSNR, not the per-tile judgme
   const kernels::RgbImage near = image_from_bytes(f16, 1024, 576, gpu::TensorType::F16);
   CHECK(verdict_worst_tile_psnr(a, near) > 60.0);
   CHECK(std::isinf(verdict_worst_tile_psnr(a, a)));
+}
+
+// 800 × 450 leaves two rows under its seven tiles: right kernels of GMFSS kept 32.05 dB on them, for a floor
+// of 32.
+TEST_CASE("Verdict: a strip narrower than half a tile is judged with its neighbour",
+          "[app][kernel_verdict]") {
+  const auto shifted_under = [](int from, int height) {
+    const kernels::RgbImage a = verdict_image(256, height);
+    kernels::RgbImage b = a;
+    for (kernels::PlaneF& plane : b.planes)
+      for (int y = from; y < height; ++y)
+        for (int x = 0; x < plane.width; ++x) plane.at(x, y) += 0.05F;
+    return measure_verdict(a, b);
+  };
+  // 26 dB on the rows that deviate: two of the 66 of their tiles, then all of them.
+  const VerdictMeasure strip = shifted_under(128, 130);
+  CHECK(strip.tile_db > 40.0);
+  CHECK(strip.tile_bias < kKernelVerdictTileBias);
+  const VerdictMeasure half = shifted_under(128, 160);
+  CHECK(half.tile_db < 27.0);
+  CHECK(half.tile_bias > kKernelVerdictTileBias);
 }
 
 // The defects the audits proved visible and above 30 dB, the former floor (rapports 08 and 63): each one has
@@ -148,41 +171,33 @@ TEST_CASE("Verdict: the defects a PSNR lets through are refused, FP16 rounding i
   CHECK(refused(verdict_image(32, 48)));
 }
 
-// GMFSS on a film of 1920 × 800: its reference, FP16, moves a line by a tenth of a pixel, and a right output
-// was refused.
-TEST_CASE("Verdict: a network that estimates its motion has another floor for its rows and columns",
-          "[app][kernel_verdict]") {
-  constexpr int kW = 960;
-  constexpr int kH = 540;
-  const kernels::RgbImage behind = verdict_image(kW, kH);
-  // A dark line one pixel wide, from the top to the bottom, `moved` pixels to the right.
+// A motion wrong by an eighth of a pixel in one place, where there are thin lines, like hair. The usual
+// floors let it through.
+TEST_CASE("Verdict: a network that estimates its motion has higher floors", "[app][kernel_verdict]") {
+  const kernels::RgbImage behind = verdict_image(960, 540, VerdictCells::kApart);
+  // Eight dark lines one pixel wide on one tile, `moved` pixels to the right.
   const auto drawn = [&](float moved) {
     kernels::RgbImage image = behind;
     for (kernels::PlaneF& plane : image.planes)
-      for (int y = 0; y < kH; ++y) {
-        plane.at(300, y) = std::lerp(0.0F, plane.at(300, y), moved);
-        plane.at(301, y) = std::lerp(plane.at(301, y), 0.0F, moved);
-      }
+      for (int y = 384; y < 448; ++y)
+        for (int x = 324; x < 384; x += 8) {
+          plane.at(x, y) = std::lerp(0.0F, plane.at(x, y), moved);
+          plane.at(x + 1, y) = std::lerp(plane.at(x + 1, y), 0.0F, moved);
+        }
     return image;
   };
   const kernels::RgbImage still = drawn(0.0F);
   const auto failure = [&](const kernels::RgbImage& b, const VerdictFloors& floors) {
+    INFO(verdict_measure_text(measure_verdict(still, b)));
     return verdict_failure(measure_verdict(still, b), floors);
   };
-  const kernels::RgbImage near = drawn(0.12F);
-  INFO(verdict_measure_text(measure_verdict(still, near)));
-  CHECK(failure(near, {}).contains("row or column"));
-  CHECK(failure(near, kGmfssVerdictFloors).empty());
-  // Half a pixel away, a wrong row and a seam are refused all the same.
-  CHECK_FALSE(failure(drawn(0.5F), kGmfssVerdictFloors).empty());
-  kernels::RgbImage row = still;
-  kernels::RgbImage seam = still;
-  for (kernels::PlaneF& plane : row.planes)
-    for (int x = 0; x < kW; ++x) plane.at(x, 200) += 0.4F;
-  for (kernels::PlaneF& plane : seam.planes)
-    for (int y = 0; y < kH; ++y) plane.at(127, y) += 0.3F;
-  CHECK(measure_verdict(still, row).line_db < kGmfssVerdictFloors.line_db);
-  CHECK(measure_verdict(still, seam).line_db < kGmfssVerdictFloors.line_db);
+  CHECK(failure(drawn(0.04F), kGmfssVerdictFloors).empty());
+  const kernels::RgbImage beside = drawn(0.125F);
+  CHECK(failure(beside, {}).empty());
+  CHECK(failure(beside, kGmfssVerdictFloors).contains("worst tile"));
+  // Rounding alone moves lines as much in a small image.
+  CHECK(gmfss_verdict_floors(640, 360).tile_db == kGmfssVerdictFloors.tile_db);
+  CHECK(failure(beside, gmfss_verdict_floors(640, 272)).empty());
 }
 
 // F63-01: a noise of 5 levels RMS (34 dB) and a 6-bit or 8-bit banding (47 dB) passed the 30 dB floor; FP16
@@ -241,6 +256,33 @@ TEST_CASE("Verdict: the scene's frames share one background, the same images", "
   CHECK(frames[0] == verdict_scene_frame(1, 96, 64));
   CHECK(frames[1] == verdict_scene_frame(2, 96, 64));
   CHECK(verdict_scene_frames(0, 0, 96, 64).empty());
+}
+
+// Where the cells are alike, a motion and the same one plus a cell look the same.
+TEST_CASE("Verdict: cells apart have each a colour of their own", "[app][kernel_verdict]") {
+  constexpr int kCell = 48;
+  // How many cells above the saturated band have the colour of the one before them, dark lines left out.
+  const auto alike = [](const kernels::RgbImage& frame) {
+    int count = 0;
+    for (int y = 0; y + kCell <= frame.height() * 7 / 8; y += kCell) {
+      std::array<float, 3> before{};
+      for (int x = 0; x + kCell <= frame.width(); x += kCell) {
+        std::array<float, 3> color{};
+        for (std::size_t c = 0; c < 3; ++c)
+          for (int k = 1; k < kCell; ++k)
+            color[c] = std::max(color[c], frame.planes[c].at(x + k, y + kCell / 2));
+        float apart = 0.0F;
+        for (std::size_t c = 0; c < 3; ++c) apart = std::max(apart, std::abs(color[c] - before[c]));
+        count += apart < 0.01F ? 1 : 0;
+        before = color;
+      }
+    }
+    return count;
+  };
+  const int same = alike(verdict_image(1920, 1080));
+  const int own = alike(verdict_image(1920, 1080, VerdictCells::kApart));
+  INFO(same << " cells of 720 alike, then " << own);
+  CHECK(own * 4 < same);
 }
 
 TEST_CASE("Verdict: the frame has saturated flats, pure black and white", "[app][kernel_verdict]") {

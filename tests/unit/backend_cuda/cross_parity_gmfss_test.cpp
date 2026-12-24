@@ -3,11 +3,10 @@
 // manifests), as app/play/live/chain_gmfss.cpp prepares them; then run through the player's verdict pass
 // (app/play/engines/verdict_probes.h): the pair's input (gmfss_frames), the "pair" graph on its lane, then at
 // each instant the eight splats and the fusion, the image cropped. At 640 × 360 and at 1920 × 1080 (the
-// native paths chosen by size), and at 2560 × 1440, where the lattice of the scene leaves the motion the most
-// ambiguous: rounding alone brings the worst tile close to its floor. The reuse of A's features by a second
-// pair runs the pass as the gpu stage does (chain/run/upscale_gmfss.cpp), the verdict pass having a single
-// pair. Hidden test, on the NVIDIA card and the player's models: kirari_backend_cuda_tests "[.cross_parity]",
-// also run by `ctest -L parity`.
+// native paths chosen by size), and at 2560 × 1440, where GMFlow's positions go the farthest from the origin.
+// The reuse of A's features by a second pair runs the pass as the gpu stage does
+// (chain/run/upscale_gmfss.cpp), the verdict pass having a single pair. Hidden test, on the NVIDIA card and
+// the player's models: kirari_backend_cuda_tests "[.cross_parity]", also run by `ctest -L parity`.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -262,7 +261,7 @@ void gmfss_parity(Size size) {
   const std::string at = size.width == kWidth ? std::string() : std::format(".{}p", size.height);
   for (std::size_t i = 0; i < kInstants.size(); ++i)
     judge(std::format("gmfss_union{}.t{:.2f}", at, kInstants[i]), reference[i], cuda[i],
-          app::play::kGmfssVerdictFloors);
+          app::play::gmfss_verdict_floors(size.width, size.height));
 }
 
 // The second pair of a shot, its A's features taken over from the first pair's B (the default reuse: the
