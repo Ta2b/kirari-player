@@ -44,6 +44,14 @@ class FakeEngine final : public gpu::Engine {
   int follows() const { return follows_; }
   void offer_gmfss_reuse() { gmfss_reuse_ = true; }
   bool next_gmfss_pair(bool follows) override { return gmfss_reuse_ && follows; }
+  // A fusion of GMFSS that does the splats itself: it takes the instants, read by the test once the stage is
+  // stopped.
+  void offer_instants() { takes_instants_ = true; }
+  bool next_instant(float t) override {
+    if (takes_instants_) instants_.push_back(t);
+    return takes_instants_;
+  }
+  const std::vector<float>& instants() const { return instants_; }
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
   // Moving tiles: the grid offered (none by default); each accepted request keeps the tensor of its previous
@@ -65,6 +73,8 @@ class FakeEngine final : public gpu::Engine {
   kernels::SpanTileGrid grid_;
   std::vector<std::uintptr_t> tiles_from_;
   bool gmfss_reuse_ = false;
+  bool takes_instants_ = false;
+  std::vector<float> instants_;
   int times_only_ = 0;
   int follows_ = 0;
 };

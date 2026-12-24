@@ -164,7 +164,7 @@ Net pass(int height) {
                           .to = to,
                           .cost = {.launches = pieces,
                                    .pieces = pieces,
-                                   .high = kCell,
+                                   .high = cell(Reach::kSame),
                                    .across = ((width >> scale) + 31) / 32,
                                    .tile = 5000.,
                                    .start = 12800.}});
@@ -176,7 +176,7 @@ Net pass(int height) {
                           .from = from,
                           .to = to,
                           .cost = {.pieces = scale + 1,
-                                   .high = reach == Reach::kDouble ? 2 : 1,
+                                   .high = cell(reach),
                                    .across = ((width >> scale) + 31) / 32,
                                    .tile = 5000.,
                                    .start = 8000.}});
@@ -223,14 +223,18 @@ TEST_CASE("Bands: each row read is the one its layer wrote", "[gpu][bands]") {
 
 TEST_CASE("Bands: the launches are over whole cells, down to the bottom of the image", "[gpu][bands]") {
   const Net net = pass(280);
-  const Chain chain(net, 0, 6);
-  for (int band = 8; band <= 288; band += 8)
-    for (const std::vector<Rows>& wave : cut(chain, band))
-      for (std::size_t i = 0; i < wave.size(); ++i) {
-        INFO("waves of " << band << ", layer " << i << ", rows " << wave[i].from << " to " << wave[i].to);
-        if (chain.layer(i).reach == Reach::kSame)
-          CHECK((wave[i].count() % kCell == 0 || wave[i].to == chain.height(i)));
-      }
+  const auto layers = static_cast<int>(net.layers.size());
+  for (int first = 0; first < layers; first += 6) {
+    const Chain chain(net, first, std::min(first + 6, layers));
+    for (int band = 8; band <= 288; band += 8)
+      for (const std::vector<Rows>& wave : cut(chain, band))
+        for (std::size_t i = 0; i < wave.size(); ++i) {
+          INFO("layer " << first << " + " << i << ", waves of " << band << ", rows " << wave[i].from << " to "
+                        << wave[i].to);
+          const int whole = cell(chain.layer(i).reach);
+          CHECK((wave[i].count() % whole == 0 || wave[i].to == chain.height(i)));
+        }
+  }
 }
 
 TEST_CASE("Bands: the network cut for each card", "[gpu][bands]") {
@@ -270,6 +274,17 @@ TEST_CASE("Bands: the network cut for each card", "[gpu][bands]") {
   CHECK(longest(split(pass(576), kRtx4070Ti)) > 1);
   const std::vector<Plan> small = split(pass(128), kRtx4090);
   CHECK(std::ranges::all_of(small, [](const Plan& p) { return p.waves.size() == 1; }));  // the image fits
+}
+
+TEST_CASE("Bands: a card that does not tell the rate of its memory", "[gpu][bands]") {
+  CHECK(memory_rate(0, 192, 2'760'000, 60) == 180.);
+  CHECK(memory_rate(1'313'000, 0, 2'760'000, 60) == 180.);
+  CHECK(memory_rate(1'313'000, 192, 0, 60) == 180.);
+  CHECK(memory_rate(10'501'000, 192, 2'760'000, 60) > 160.);  // an RTX 4070 Ti
+  CHECK(memory_rate(10'501'000, 192, 2'760'000, 60) < 165.);
+  Card unknown = kRtx4070Ti;
+  unknown.memory = memory_rate(0, 0, 0, unknown.sms);
+  CHECK(split(pass(576), unknown).size() > 1);
 }
 
 }  // namespace kirari::gpu::cuda::bands

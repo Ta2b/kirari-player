@@ -154,8 +154,10 @@ class Chain {
 // The rows of each layer of the chain in each wave.
 using Waves = std::vector<std::vector<Rows>>;
 
-// The cells of the resident Winograd: a launch over whole ones wastes nothing.
-inline constexpr int kCell = 4;
+// The rows of the output in a cell of the resident Winograd: a launch over whole ones wastes nothing.
+constexpr int cell(Reach reach) {
+  return reach == Reach::kSame ? 4 : reach == Reach::kDouble ? 10 : 1;
+}
 
 // The waves for a band of rows of the tallest output (at least its height: a single wave). From the last
 // layer to the first, each one does what the next ones need: the first ones are ahead.
@@ -172,9 +174,8 @@ inline Waves cut(const Chain& chain, int band) {
       int end = wanted[i];
       if (!chain.link(i).ring)
         end = last ? height : std::max(end, static_cast<int>(edge * height / chain.tallest()));
-      if (l.reach == Reach::kSame) end = done[i] + (std::max(end - done[i], 0) + kCell - 1) / kCell * kCell;
-      if (l.reach == Reach::kDouble) end |= 1;  // the two rows a row of the input finishes
-      end = std::clamp(end, done[i], height);
+      const int whole = cell(l.reach);
+      end = std::min(done[i] + (std::max(end - done[i], 0) + whole - 1) / whole * whole, height);
       wave[i] = {.from = done[i], .to = end};
       done[i] = end;
       if (const int from = chain.link(i).from; from >= 0 && !wave[i].empty())
@@ -292,8 +293,8 @@ inline Plan place(const Chain& chain, Waves waves) {
       return true;
     };
     int best = 0, least = std::numeric_limits<int>::max();
-    const int far = plan.spaces[space].rows + chain.height(i);
-    for (int k = 0; k <= 2 * far; ++k) {
+    const int most = plan.spaces[space].rows + chain.height(i);
+    for (int k = 0; k <= 2 * most; ++k) {
       const int shift = k % 2 == 0 ? k / 2 : -(k + 1) / 2;  // 0, −1, 1, −2, 2…
       int rows = plan.spaces[space].rows;
       for (std::size_t m = 0; m < all.size() && rows < least; ++m)
@@ -314,12 +315,19 @@ struct Card {
   int sms = 1;
   double memory = 1.;  // bytes per cycle of the SMs
 };
+// What the memory gives or takes in a cycle of the SMs: two transfers per clock on each bit of its bus, of
+// which nine tenths are data in practice. Rates in kHz, the bus in bits. A card that does not tell, a virtual
+// one for example, counts as a GeForce: about three bytes per SM.
+constexpr double memory_rate(int memory, int width, int clock, int sms) {
+  if (memory <= 0 || width <= 0 || clock <= 0) return 3. * sms;
+  return .9 * 2. * memory * (width / 8.) / clock;
+}
 // The part of the L2 a wave can count on.
 inline constexpr double kCacheShare = 0.8;
 // The layers of a chain at most: beyond, the rows that wait take more of the L2 than they save.
 inline constexpr int kLongest = 6;
 // The rows of the tallest output a band is a multiple of.
-inline constexpr int kStep = 2 * kCell;
+inline constexpr int kStep = 8;
 
 // The bytes a layer reads or writes of a tensor for some rows of its output.
 inline std::int64_t bytes(const Chain& chain, std::size_t i, int tensor, Rows rows) {

@@ -264,7 +264,7 @@ class KernelOps {
   virtual bool debands_on_ingest() const { return false; }
   // GMFSS Fortuna Union (kernels/spec/gmfss.h). Input of the "pair" graph from two ingested RGB frames of the
   // same size w × h: a then b (kGmfssFramePlanes planes) in rife_geometry(w, h) of the size of frames, the
-  // edge copying the nearest pixel of the frame. BackendCaps::gmfss says the backend has both operations.
+  // edge copying the nearest pixel of the frame. BackendCaps::gmfss says the backend has it.
   virtual std::expected<void, Refusal> gmfss_frames(const Tensor& /*a*/, const Tensor& /*b*/,
                                                     const Tensor& /*frames*/) {
     return std::unexpected(
@@ -275,7 +275,7 @@ class KernelOps {
   // follows ref::soft_splat: source, C planes h × w, pushed to instant s of [0, 1] by motion
   // (kGmfssMotionChannels planes fx, fy, z of the same size, given for t = 1), into out (C planes, possibly a
   // slice of a larger tensor). At the first refusal, the outputs are undefined. time without memory (handle
-  // 0): nothing is filled.
+  // 0): nothing is filled. Only for a fusion that reads them (Engine::next_instant).
   struct SplatJob {
     Tensor source;
     Tensor motion;
@@ -324,15 +324,6 @@ class KernelOps {
   }
   virtual std::expected<void, Refusal> read_tensor(const Tensor& /*tensor*/, std::span<std::byte> /*bytes*/) {
     return refuse(RefusalCode::FormatUnsupported, "read_tensor: missing from this backend");
-  }
-  // Queues the splats and the native fusion on the same lane. The features can stay in the GridNet's area.
-  // FormatUnsupported means the caller can still chain the two calls.
-  virtual std::expected<void, Refusal> gmfss_fuse_splats(Engine& /*fusion*/,
-                                                         std::span<const SplatJob> /*jobs*/,
-                                                         const Tensor& /*time*/, float /*t*/,
-                                                         std::span<const Tensor> /*inputs*/,
-                                                         std::span<Tensor> /*outputs*/) {
-    return refuse(RefusalCode::FormatUnsupported, "gmfss_fuse_splats: missing from this backend");
   }
 };
 

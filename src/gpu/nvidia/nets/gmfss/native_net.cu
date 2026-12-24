@@ -1,7 +1,7 @@
 // GMFSS's native GridNet (nets/gmfss/net.h): the convolutions planned once by the version of
-// nets/gmfss/network.cuh the card runs. Here, the inputs in planes first go per pixel into x0 and by groups
-// of eight channels into x1 to x3, and the output, unless the network writes the image itself, comes back
-// from 8 channels per pixel into three clamped planes.
+// nets/gmfss/network.cuh the card runs, which asks for its inputs when they read them (nets/gmfss/splat.h).
+// Here, the output, unless the network writes the image itself: from 8 channels per pixel into three clamped
+// planes.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -18,69 +18,6 @@ namespace {
 using gmfss_plan::blocks_for;
 using onnx::GmfssGrid;
 
-__device__ __forceinline__ std::uint32_t pair_bits(__half lo, __half hi) {
-  return static_cast<std::uint32_t>(__half_as_ushort(lo)) |
-         (static_cast<std::uint32_t>(__half_as_ushort(hi)) << 16U);
-}
-
-// x0: per pixel, the three planes of w0, those of the IFNet's image, those of w1, then seven zeros.
-__global__ void pack_head(const __half* w0, const __half* rife, const __half* w1, long plane, __half* out) {
-  const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;
-  if (i >= plane) return;
-  const __half zero = __float2half(0.F);
-  const __half v[10] = {
-      w0[i], w0[plane + i], w0[2 * plane + i], rife[i], rife[plane + i], rife[2 * plane + i],
-      w1[i], w1[plane + i], w1[2 * plane + i], zero};
-  auto* to = reinterpret_cast<uint4*>(out + i * 16);
-  to[0] =
-      make_uint4(pair_bits(v[0], v[1]), pair_bits(v[2], v[3]), pair_bits(v[4], v[5]), pair_bits(v[6], v[7]));
-  to[1] = make_uint4(pair_bits(v[8], v[9]), 0U, 0U, 0U);
-}
-
-// The two sources already contain halves. The transposition moves them bit for bit.
-constexpr int kPackPixels = 32;
-constexpr int kPackChannels = 32;
-constexpr int kPackThreads = kPackPixels * (kPackChannels / 8);
-
-// A tile reads 32 consecutive pixels in each plane and writes four C8 groups of them. A tile reads a single
-// source: the boundary between the two images is a multiple of 32 channels.
-__global__ void pack_features(const __half* a, const __half* b, long plane, int channels, __half* out) {
-  __shared__ __half tile[kPackChannels][kPackPixels + 1];
-  const long x = static_cast<long>(blockIdx.x) * kPackPixels;
-  const int c = static_cast<int>(blockIdx.y) * kPackChannels;
-  const __half* from =
-      c < channels ? a + static_cast<long>(c) * plane : b + static_cast<long>(c - channels) * plane;
-  const int lane = static_cast<int>(threadIdx.x);
-  const long px = x + lane % kPackPixels;
-  if (px < plane) {
-    for (int ch = lane / kPackPixels; ch < kPackChannels; ch += kPackThreads / kPackPixels)
-      tile[ch][lane % kPackPixels] = from[ch * plane + px];
-  }
-  __syncthreads();
-  constexpr int kGroups = kPackChannels / 8;
-  const int local_pixel = lane / kGroups;
-  const int group = (lane % kGroups) * 8;
-  const long pixel = x + local_pixel;
-  if (pixel >= plane) return;
-  std::uint32_t w[4];
-#pragma unroll
-  for (int j = 0; j < 4; ++j)
-    w[j] = pair_bits(tile[group + 2 * j][local_pixel], tile[group + 2 * j + 1][local_pixel]);
-  *reinterpret_cast<uint4*>(out + (c + group) * plane + pixel * 8) = make_uint4(w[0], w[1], w[2], w[3]);
-}
-
-// The inputs as pack_head and pack_features fill them: level and channels of x0 to x3.
-struct InputForm {
-  int level = 0;
-  int channels = 0;
-};
-constexpr std::array<InputForm, onnx::kGmfssGridInputs> kInputForms{{
-    {.level = 0, .channels = 16},
-    {.level = 0, .channels = 2 * onnx::kGmfssFeatureChannels},
-    {.level = 1, .channels = 2 * 128},
-    {.level = 2, .channels = 2 * 192},
-}};
-
 // The output: the first three of the 8 channels per pixel, clamped to [0, 1], in three planes.
 __global__ void unpack_image(const __half* in, long plane, __half* out) {
   const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;
@@ -96,57 +33,46 @@ class Net final : public GmfssNativeNet {
       : height_(height), width_(width), net_(gmfss_plan::make_network(height, width)) {}
 
   bool plan(const GmfssGrid& grid, cudaStream_t stream, std::string& error) {
-    if (grid.tensors.size() <= static_cast<std::size_t>(onnx::kGmfssGridInputs) || grid.steps.empty()) {
-      error = "empty network";
-      return false;
-    }
+    if (!check(grid, error)) return false;
+    std::array<int, splat::kLevels> channels{};
+    for (std::size_t level = 0; level < channels.size(); ++level)
+      channels[level] = grid.tensors[level + 1].channels / 2;
+    inputs_ = splat::GridInputs::create(height_, width_, channels, error);
+    if (inputs_ == nullptr) return false;
     out_ = static_cast<int>(grid.tensors.size()) - 1;
-    const gmfss_plan::Io io{
-        .external = {}, .image = -1, .written = {0, 1, 2, 3}, .kept = {out_}, .rgb = out_, .grid = true};
-    if (!net_->plan(grid, io, stream, error) || !check(error)) return false;
-    const auto sent = [&](cudaError_t result) {
-      if (result == cudaSuccess) return true;
+    const gmfss_plan::Io io{.external = {},
+                            .image = -1,
+                            .grouped = {},
+                            .written = {},
+                            .kept = {out_},
+                            .rgb = out_,
+                            .inputs = inputs_.get()};
+    if (!net_->plan(grid, io, stream, error)) return false;
+    const auto bytes = static_cast<std::size_t>(std::max<std::int64_t>(net_->zone_bytes(), 256));
+    if (const cudaError_t result = zone_.allocate(bytes); result != cudaSuccess) {
       static_cast<void>(cudaGetLastError());
       error = std::string("native GMFSS area: ") + cudaGetErrorString(result);
       return false;
-    };
-    return sent(zone_.allocate(static_cast<std::size_t>(std::max<std::int64_t>(net_->zone_bytes(), 256))));
+    }
+    return true;
   }
 
   bool tail() const override { return net_->tail(); }
-  std::array<void*, 3> feature_inputs() const override {
-    void* zone = zone_.as<void>();
-    return {gmfss_plan::Network::at(zone, net_->tensor(1)), gmfss_plan::Network::at(zone, net_->tensor(2)),
-            gmfss_plan::Network::at(zone, net_->tensor(3))};
-  }
+  const splat::GridInputs& inputs() const override { return *inputs_; }
 
-  cudaError_t run(cudaStream_t stream, const GmfssNativeInputs& in, void* out) const override {
-    const auto plane = [&](int level) { return static_cast<long>(height_ >> level) * (width_ >> level); };
-    void* zone = zone_.as<void>();
-    const auto at = [&](int tensor) { return gmfss_plan::Network::at(zone, net_->tensor(tensor)); };
-    const auto* w01 = static_cast<const __half*>(in.warped0[0]);
-    const auto* w11 = static_cast<const __half*>(in.warped1[0]);
-    const long p0 = plane(0);
-    const std::array<const __half*, 3> images{w01, static_cast<const __half*>(in.rife), w11};
-    pack_head<<<blocks_for(p0), 256, 0, stream>>>(images[0], images[1], images[2], p0, at(0));
-    if (!in.packed_features) {
-      const int features = onnx::kGmfssFeatureChannels;
-      const auto planes = [&](const void* a, const void* b, long n, int count, int tensor) {
-        const dim3 grid(static_cast<unsigned>((n + kPackPixels - 1) / kPackPixels),
-                        static_cast<unsigned>(2 * count / kPackChannels));
-        pack_features<<<grid, kPackThreads, 0, stream>>>(static_cast<const __half*>(a),
-                                                         static_cast<const __half*>(b), n, count, at(tensor));
-      };
-      planes(w01 + 3 * p0, w11 + 3 * p0, p0, features, 1);
-      for (int level = 1; level <= 2; ++level) {
-        const int c = net_->tensor(level + 1).channels / 2;
-        planes(in.warped0[static_cast<std::size_t>(level)], in.warped1[static_cast<std::size_t>(level)],
-               plane(level), c, level + 1);
-      }
+  cudaError_t run(cudaStream_t stream, const std::array<splat::Side, 2>& sides, void* out) const override {
+    std::array<const void*, gmfss_plan::kPushed> pushed{};
+    for (int side = 0; side < 2; ++side) {
+      const splat::Side& from = sides[static_cast<std::size_t>(side)];
+      pushed[static_cast<std::size_t>(gmfss_plan::image_of(side))] = from.image;
+      for (int level = 0; level < splat::kLevels; ++level)
+        pushed[static_cast<std::size_t>(gmfss_plan::features_of(side, level))] =
+            from.features[static_cast<std::size_t>(level)];
     }
     auto* rgb = static_cast<__half*>(out);
-    if (!net_->run(stream, zone, {}, rgb)) {
-      const long full = 4 * p0;
+    void* zone = zone_.as<void>();
+    if (!net_->run(stream, zone, pushed, rgb)) {
+      const long full = 4L * height_ * width_;
       unpack_image<<<blocks_for(full), 256, 0, stream>>>(gmfss_plan::Network::at(zone, net_->tensor(out_)),
                                                          full, rgb);
     }
@@ -154,15 +80,18 @@ class Net final : public GmfssNativeNet {
   }
 
  private:
-  // The inputs, at the shapes pack_head and pack_features fill.
-  bool check(std::string& error) {
-    for (std::size_t i = 0; i < kInputForms.size(); ++i) {
-      const gmfss_plan::Placed t = net_->tensor(static_cast<int>(i));
-      if (t.channels != kInputForms[i].channels || t.height != height_ >> kInputForms[i].level ||
-          t.width != width_ >> kInputForms[i].level) {
-        error = "input x" + std::to_string(i) + " of an unexpected shape";
-        return false;
-      }
+  // The inputs as the splats fill them: the images in sixteen channels, then the features of both sides, a
+  // level each.
+  static bool check(const GmfssGrid& grid, std::string& error) {
+    if (grid.tensors.size() <= static_cast<std::size_t>(onnx::kGmfssGridInputs) || grid.steps.empty()) {
+      error = "empty network";
+      return false;
+    }
+    for (int i = 0; i < onnx::kGmfssGridInputs; ++i) {
+      const onnx::GmfssGridTensor& t = grid.tensors[static_cast<std::size_t>(i)];
+      if (t.level == std::max(i - 1, 0) && (i > 0 || t.channels == 16)) continue;
+      error = "input x" + std::to_string(i) + " of an unexpected shape";
+      return false;
     }
     return true;
   }
@@ -170,6 +99,7 @@ class Net final : public GmfssNativeNet {
   int height_;
   int width_;
   std::unique_ptr<gmfss_plan::Network> net_;
+  std::unique_ptr<splat::GridInputs> inputs_;
   int out_ = 0;
   DeviceBuffer zone_;
 };

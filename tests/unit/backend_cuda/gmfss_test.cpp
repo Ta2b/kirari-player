@@ -1,6 +1,6 @@
-// GMFSS Fortuna Union through the CUDA backend (gpu/kernel_ops.h) against kernels/ref: the pair's input and
-// softmax splatting by CUDA atomic additions, on its grid with coverage, and composition at the work size.
-// Without an NVIDIA GPU, the test SKIPs.
+// GMFSS Fortuna Union under CUDA against kernels/ref: the splats that fill the inputs of the GridNet
+// (gpu/nvidia/nets/gmfss/splat.h), and the pair's input (gpu/kernel_ops.h), on its grid with coverage, at the
+// work size. Without an NVIDIA GPU, the test SKIPs.
 #include "kernels/ref/gmfss.h"
 
 #include <algorithm>
@@ -9,15 +9,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/generators/catch_generators.hpp>
 
 #include "../../support/worse.h"
 #include "backend_fixture.h"
-#include "gpu/nvidia/nets/gmfss/kernels.h"
+#include "conv_reference.h"
+#include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/conv/net.h"
+#include "gpu/nvidia/nets/gmfss/splat.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
@@ -29,12 +32,13 @@ namespace {
 using namespace kirari;
 using namespace kirari::test;
 namespace k = kirari::kernels;
-
-constexpr int kW = 40;
-constexpr int kH = 24;
+namespace cuda = kirari::gpu::cuda;
+using cuda::DeviceBuffer;
+using cuda::splat::GridInputs;
+using cuda::splat::kLevels;
 
 // Planes in [lo, hi], already rounded to FP16 as the tensor keeps them.
-std::vector<k::PlaneF> planes(int count, int seed, float lo, float hi, int w = kW, int h = kH) {
+std::vector<k::PlaneF> planes(int count, int seed, float lo, float hi, int w, int h) {
   std::vector<k::PlaneF> out;
   for (int c = 0; c < count; ++c) {
     k::PlaneF plane(w, h);
@@ -56,7 +60,7 @@ std::vector<float> flat(const std::vector<k::PlaneF>& planes) {
   return out;
 }
 
-// Parity threshold of the GMFSS kernels against the CPU reference (node_parity.h).
+// Parity threshold of the splats against the CPU reference (node_parity.h).
 constexpr double kGmfssNmse = 5e-7;  // measured at most 3.4e-8 (RTX 4070 Ti)
 
 float worst_of(const std::vector<float>& got, const std::vector<float>& expected) {
@@ -66,266 +70,229 @@ float worst_of(const std::vector<float>& got, const std::vector<float>& expected
   return worst;
 }
 
+// --- Splats ---
+
+constexpr int kW = 44, kH = 24;  // of the fusion, and its half and its quarter: no whole number of blocks
+constexpr std::array<int, kLevels> kChannels{32, 64, 32};  // of a side
+
+Values values_of(const std::vector<k::PlaneF>& planes) {
+  Values out(planes[0].height, planes[0].width, static_cast<int>(planes.size()));
+  for (int c = 0; c < out.channels; ++c)
+    for (int y = 0; y < out.height; ++y)
+      for (int x = 0; x < out.width; ++x)
+        out.at(y, x, c) = static_cast<double>(planes[static_cast<std::size_t>(c)].at(x, y));
+  return out;
+}
+
+struct OnCard {
+  DeviceBuffer memory;
+  OnCard(const std::vector<k::PlaneF>& planes, Layout layout) {
+    const std::vector<std::uint16_t> halves =
+        packed(values_of(planes), layout, static_cast<int>(planes.size()));
+    REQUIRE(memory.upload(halves.data(), halves.size() * sizeof(halves[0])) == cudaSuccess);
+  }
+  const void* data() const { return memory.as<void>(); }
+};
+
+// What a side pushes at each level, and where: on the host, then on the card.
+struct Pushed {
+  std::vector<k::PlaneF> image;
+  std::array<std::vector<k::PlaneF>, kLevels> features;
+  std::array<k::ref::SplatMotion, kLevels> motions;
+};
+struct PushedOnCard {
+  OnCard image;
+  std::vector<OnCard> features, motions;
+
+  explicit PushedOnCard(const Pushed& from) : image(from.image, Layout::kPlanes) {
+    for (const auto& planes : from.features) features.emplace_back(planes, Layout::kGroups);
+    for (const auto& motion : from.motions)
+      motions.emplace_back(std::vector<k::PlaneF>(motion.planes.begin(), motion.planes.end()),
+                           Layout::kPlanes);
+  }
+  cuda::splat::Side side() const {
+    cuda::splat::Side out{.image = image.data()};
+    for (std::size_t l = 0; l < kLevels; ++l)
+      out.features[l] = features[l].data(), out.motions[l] = motions[l].data();
+    return out;
+  }
+};
+
+// flow(x, y, w, h): where a pixel of a level goes, for an instant of 1.
+template <class Flow>
+Pushed pushed(int seed, Flow&& flow) {
+  Pushed out;
+  out.image = planes(k::kGmfssImagePlanes, seed, 0.F, 1.F, kW, kH);
+  for (int l = 0; l < kLevels; ++l) {
+    const int w = kW >> l, h = kH >> l;
+    const auto level = static_cast<std::size_t>(l);
+    out.features[level] = planes(kChannels[level], seed + 2 * l + 1, -1.F, 1.F, w, h);
+    k::PlaneF fx(w, h), fy(w, h);
+    for (int y = 0; y < h; ++y)
+      for (int x = 0; x < w; ++x) {
+        const std::array<float, 2> to = flow(x, y, w, h);
+        fx.at(x, y) = k::ref::half_to_float(k::ref::float_to_half(to[0]));
+        fy.at(x, y) = k::ref::half_to_float(k::ref::float_to_half(to[1]));
+      }
+    // Beyond the limit too, which the weights stop at.
+    const std::vector<k::PlaneF> metric =
+        planes(1, seed + 2 * l + 2, -1.1F * k::kGmfssMetricLimit, 1.1F * k::kGmfssMetricLimit, w, h);
+    out.motions[level] = {{fx, fy, metric[0]}};
+  }
+  return out;
+}
+
+// The inputs of the GridNet as they lie on the card: the first by pixels, the others by groups of eight.
+cuda::resident::Tensor shape_of(int input, int rows) {
+  const int level = std::max(input - 1, 0);
+  return {.height = rows,
+          .width = kW >> level,
+          .channels = input == 0 ? 16 : 2 * kChannels[static_cast<std::size_t>(level)],
+          .form = input == 0 ? cuda::resident::Form::kPixels : cuda::resident::Form::kGroups};
+}
+std::size_t size_of(const cuda::resident::Tensor& t) {
+  return static_cast<std::size_t>(t.height) * static_cast<std::size_t>(t.width) *
+         static_cast<std::size_t>(t.channels);
+}
+std::vector<std::uint16_t> read(const DeviceBuffer& memory, std::size_t halves) {
+  std::vector<std::uint16_t> out(halves);
+  REQUIRE(cudaMemcpy(out.data(), memory.as<void>(), halves * sizeof(out[0]), cudaMemcpyDeviceToHost) ==
+          cudaSuccess);
+  return out;
+}
+Layout layout_of(int input) {
+  return input == 0 ? Layout::kPixels : Layout::kGroups;
+}
+
+// The input `input`, whole.
+Values filled(const GridInputs& inputs, int input, const std::array<cuda::splat::Side, 2>& sides) {
+  const cuda::resident::Tensor shape = shape_of(input, kH >> std::max(input - 1, 0));
+  DeviceBuffer out;
+  REQUIRE(out.allocate(size_of(shape) * sizeof(std::uint16_t)) == cudaSuccess);
+  const auto from = [&](const cuda::splat::Side& side) {
+    return input == 0 ? side.image : side.features[static_cast<std::size_t>(input - 1)];
+  };
+  inputs.fill(nullptr, input, from(sides[0]), from(sides[1]), cuda::resident::whole(shape, out.as<void>()),
+              {.from = 0, .to = shape.height});
+  REQUIRE(cudaGetLastError() == cudaSuccess);
+  return unpacked(read(out, size_of(shape)), layout_of(input), shape.height, shape.width, shape.channels);
+}
+// The same by bands of eight rows, in a ring that holds one.
+Values filled_by_bands(const GridInputs& inputs, int input, const std::array<cuda::splat::Side, 2>& sides) {
+  constexpr int kBand = 8;
+  const int height = kH >> std::max(input - 1, 0);
+  const cuda::resident::Tensor shape = shape_of(input, kBand);
+  DeviceBuffer ring;
+  REQUIRE(ring.allocate(size_of(shape) * sizeof(std::uint16_t)) == cudaSuccess);
+  const auto from = [&](const cuda::splat::Side& side) {
+    return input == 0 ? side.image : side.features[static_cast<std::size_t>(input - 1)];
+  };
+  Values out(height, shape.width, shape.channels);
+  for (int y = 0; y < height; y += kBand) {
+    const int rows = std::min(kBand, height - y);
+    cuda::resident::Place place = cuda::resident::whole(shape, ring.as<void>());
+    place.ring.origin = y;
+    inputs.fill(nullptr, input, from(sides[0]), from(sides[1]), place, {.from = y, .to = y + rows});
+    REQUIRE(cudaGetLastError() == cudaSuccess);
+    const Values band =
+        unpacked(read(ring, size_of(shape)), layout_of(input), kBand, shape.width, shape.channels);
+    std::copy_n(band.v.begin(), band.place(rows, 0, 0),
+                out.v.begin() + static_cast<std::ptrdiff_t>(out.place(y, 0, 0)));
+  }
+  return out;
+}
+
+std::vector<float> channels(const Values& t, int first, int count) {
+  std::vector<float> out;
+  for (int c = first; c < first + count; ++c)
+    for (int y = 0; y < t.height; ++y)
+      for (int x = 0; x < t.width; ++x) out.push_back(static_cast<float>(t.at(y, x, c)));
+  return out;
+}
+
 }  // namespace
 
-TEST_CASE("GMFSS: normalization of the splats directly in the GridNet's groups of eight channels",
+TEST_CASE("GMFSS: what both sides push to the inputs of the GridNet, against the reference",
           "[backend_cuda][cuda][gmfss][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  Loaded loaded;
-  REQUIRE(loaded.backend != nullptr);
-  namespace cuda = gpu::cuda;
-  constexpr int width = 36, height = 17, channels = 12, stride = 32, dst_channel = 8;
-  const auto plane = static_cast<std::size_t>(width) * height;
-  const auto buffer = [&](gpu::TensorType type, int count) {
-    auto tensor = loaded.backend->alloc_tensor(type, {.dims = {1, count, height, width}});
-    REQUIRE(tensor);
-    return std::move(*tensor);
+  using To = std::array<float, 2>;
+  const auto wave = [](float lo, float hi) {
+    return [lo, hi](int x, int y, int /*w*/, int /*h*/) {
+      const auto u = [&](float phase) {
+        return lo + (hi - lo) * (.5F + .5F * std::sin(.37F * static_cast<float>(x) +
+                                                      .23F * static_cast<float>(y) + phase));
+      };
+      return To{u(0.F), u(1.7F)};
+    };
   };
-  auto source = buffer(gpu::TensorType::F16, channels);
-  auto motion = buffer(gpu::TensorType::F16, 3);
-  auto sums = buffer(gpu::TensorType::F32, 9);
-  auto planar = buffer(gpu::TensorType::F16, channels);
-  auto packed = buffer(gpu::TensorType::F16, stride);
-  upload(source->tensor(), flat(planes(channels, 2, -2.F, 2.F, width, height)));
-  std::vector<float> flow(3 * plane, 0.F);
-  for (std::size_t i = 0; i < plane; ++i) flow[i + 2 * plane] = static_cast<float>(i % 31) / 9.F - 1.F;
-  upload(motion->tensor(), flow);
-  const std::vector<float> sentinel(plane * stride, -10.F);
-  const auto half_data = [](const gpu::Tensor& t) {
-    return reinterpret_cast<std::uint16_t*>(t.handle + t.offset);
+  // Towards the middle, by so much of the way: many sources per pixel.
+  const auto shrink = [](float part) {
+    return [part](int x, int y, int w, int h) {
+      return To{part * (static_cast<float>(w / 2) - static_cast<float>(x)),
+                part * (static_cast<float>(h / 2) - static_cast<float>(y))};
+    };
   };
-  auto* scratch = reinterpret_cast<float*>(sums->tensor().handle + sums->tensor().offset);
-  const auto run = [&](const gpu::Tensor& output, int pitch) {
-    const int stage = 4;  // the second step starts within a group of eight channels
-    for (int first = 0; first < channels; first += stage) {
-      const std::size_t from = static_cast<std::size_t>(first) * plane;
-      const std::size_t to = pitch < 0 ? dst_channel * plane : from;
-      cuda::SoftSplatBatch batch{.count = 1};
-      batch.jobs[0] = {.source = half_data(source->tensor()) + from,
-                       .motion = half_data(motion->tensor()),
-                       .width = width,
-                       .height = height,
-                       .channels = stage,
-                       .s = 0.75F,
-                       .sums = scratch,
-                       .out = half_data(output) + to,
-                       .weight_planes = stage,
-                       .reuse_weights = first != 0,
-                       .out_pitch = pitch,
-                       .out_first = first};
-      const std::size_t clear =
-          static_cast<std::size_t>(stage + (first == 0 ? 1 : 0)) * plane * sizeof(float);
-      REQUIRE(cuda::launch_soft_splat_all(batch, scratch, clear, nullptr) == cudaSuccess);
+  const auto judge = [](const std::string& name, const Pushed& a, const Pushed& b, float t) {
+    CAPTURE(name, t);
+    std::string error;
+    const auto inputs = GridInputs::create(kH, kW, kChannels, error);
+    INFO(error);
+    REQUIRE(inputs != nullptr);
+    const PushedOnCard first(a), second(b);
+    const std::array sides{first.side(), second.side()};
+    REQUIRE(inputs->index(nullptr, sides, t) == cudaSuccess);
+
+    std::uint16_t instant = 0;
+    REQUIRE(cudaMemcpy(&instant, inputs->instant(), sizeof(instant), cudaMemcpyDeviceToHost) == cudaSuccess);
+    CHECK(instant == k::ref::float_to_half(t));
+    const std::vector<k::PlaneF> middle = planes(k::kGmfssImagePlanes, 99, 0.F, 1.F, kW, kH);
+    const std::vector<std::uint16_t> halves =
+        packed(values_of(middle), Layout::kPlanes, k::kGmfssImagePlanes);
+    REQUIRE(cudaMemcpy(inputs->middle(), halves.data(), halves.size() * sizeof(halves[0]),
+                       cudaMemcpyHostToDevice) == cudaSuccess);
+
+    for (int input = 0; input <= kLevels; ++input) {
+      CAPTURE(input);
+      const auto level = static_cast<std::size_t>(std::max(input - 1, 0));
+      const Values got = filled(*inputs, input, sides);
+      const int count = input == 0 ? k::kGmfssImagePlanes : kChannels[level];
+      for (int side = 0; side < 2; ++side) {
+        CAPTURE(side);
+        const Pushed& from = side == 0 ? a : b;
+        const auto want = k::ref::soft_splat(input == 0 ? from.image : from.features[level],
+                                             from.motions[level], k::gmfss_side_time(side, t));
+        REQUIRE(want);
+        const std::vector<float> mine = channels(got, side * (input == 0 ? 6 : count), count);
+        // The order of the additions, then the rounding to a half.
+        CHECK(worst_of(mine, flat(*want)) <= k::tolerance::kRgbF16);
+        check_node("gmfss.splat." + name, mine, flat(*want), kGmfssNmse);
+      }
+      if (input == 0) {
+        CHECK(channels(got, 3, k::kGmfssImagePlanes) == flat(middle));
+        CHECK(channels(got, 9, 7) == std::vector<float>(static_cast<std::size_t>(7 * kW * kH), 0.F));
+      }
+      // The order of the contributions to a pixel changes from a launch to another, not the sums' rounding
+      // to a half by more than its last bit.
+      CHECK(worst_of(channels(filled_by_bands(*inputs, input, sides), 0, got.channels),
+                     channels(got, 0, got.channels)) == 0.F);
     }
   };
-  run(planar->tensor(), 0);
-  std::vector<std::uint16_t> a(plane * channels), b(plane * stride);
-  REQUIRE(cudaMemcpy(a.data(), half_data(planar->tensor()), a.size() * sizeof(a[0]),
-                     cudaMemcpyDeviceToHost) == cudaSuccess);
-  upload(packed->tensor(), sentinel);
-  run(packed->tensor(), -stride);
-  REQUIRE(cudaMemcpy(b.data(), half_data(packed->tensor()), b.size() * sizeof(b[0]),
-                     cudaMemcpyDeviceToHost) == cudaSuccess);
-  for (std::size_t pixel = 0; pixel < plane; ++pixel) {
-    for (int c = 0; c < stride; ++c) {
-      const auto channel = static_cast<std::size_t>(c);
-      const std::size_t offset = (channel / 8) * 8 * plane + pixel * 8 + channel % 8;
-      const std::uint16_t expected = c >= dst_channel && c < dst_channel + channels
-                                         ? a[static_cast<std::size_t>(c - dst_channel) * plane + pixel]
-                                         : k::ref::float_to_half(-10.F);
-      CHECK(b[offset] == expected);
-    }
-  }
+  // ±6 pixels; then far, partly out of the image; then dozens of sources to a pixel, and hundreds.
+  judge("near", pushed(10, wave(-6.F, 6.F)), pushed(30, wave(-6.F, 6.F)), .3F);
+  judge("far", pushed(11, wave(-14.F, 22.F)), pushed(31, wave(-60.F, 9.F)), .75F);
+  judge("dense", pushed(12, shrink(.8F)), pushed(32, shrink(.9F)), .5F);
+  judge("crowd", pushed(13, shrink(2.F)), pushed(33, shrink(1.9F)), .5F);
+  judge("still", pushed(14, shrink(0.F)), pushed(34, shrink(1.F)), 0.F);
 }
 
-TEST_CASE("CUDA backend: a large splat keeps its planes", "[backend_cuda][cuda][gmfss]") {
-  if (!has_cuda()) SKIP("no NVIDIA GPU");
-  Loaded loaded;
-  REQUIRE(loaded.backend != nullptr);
-  constexpr int kWidth = 1024;
-  constexpr int kHeight = 512;
-  constexpr int kChannels = 32;
-  constexpr std::size_t kPlane = static_cast<std::size_t>(kWidth) * kHeight;
-  const auto alloc = [&](int channels) {
-    auto tensor =
-        loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, channels, kHeight, kWidth}});
-    REQUIRE(tensor);
-    return std::move(*tensor);
-  };
-  auto source = alloc(kChannels);
-  auto motion = alloc(k::kGmfssMotionChannels);
-  auto output = alloc(kChannels);
-  auto time = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 1, 1, 1}});
-  REQUIRE(time);
-  const auto tone = [](int c) { return static_cast<float>(c + 1) / 64.0F; };
-  {
-    std::vector<float> values(kPlane * kChannels);
-    for (int c = 0; c < kChannels; ++c)
-      std::fill_n(values.data() + static_cast<std::size_t>(c) * kPlane, kPlane, tone(c));
-    upload(source->tensor(), values);
-  }
-  {
-    std::vector<float> flow(kPlane * k::kGmfssMotionChannels, 0.0F);
-    std::fill_n(flow.begin(), kPlane, 1.0F);  // a single contribution per destination, shifted right
-    upload(motion->tensor(), flow);
-  }
-  const std::array jobs{gpu::KernelOps::SplatJob{
-      .source = source->tensor(), .motion = motion->tensor(), .s = 1.0F, .out = output->tensor()}};
-  REQUIRE(loaded.backend->kernels()->soft_splat_fill(jobs, (*time)->tensor(), 0.5F));
-  CHECK(download((*time)->tensor()) == std::vector<float>{0.5F});
-  const auto got = download(output->tensor());
-  REQUIRE(got.size() == kPlane * kChannels);
-  for (int c = 0; c < kChannels; ++c) {
-    CAPTURE(c);
-    const std::size_t base = static_cast<std::size_t>(c) * kPlane;
-    const float value = tone(c);
-    CHECK(got[base] == 0.0F);
-    CHECK(got[base + 1] == value);
-    CHECK(got[base + kPlane - 1] == value);
-  }
-}
-
-TEST_CASE("GMFSS: a dense indexed splat reuses the weights without mixing the sources",
+TEST_CASE("GMFSS: a grid that the index of the splats does not hold is refused",
           "[backend_cuda][cuda][gmfss]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  Loaded loaded;
-  REQUIRE(loaded.backend != nullptr);
-  namespace cuda = gpu::cuda;
-  constexpr int width = 32, height = 12, plane = width * height, channels = 4;
-  constexpr int center = (height / 2) * width + width / 2;
-  const auto allocate = [&](gpu::TensorType type, std::int64_t elements) {
-    auto result = loaded.backend->alloc_tensor(type, {.dims = {1, 1, 1, elements}});
-    REQUIRE(result);
-    return std::move(*result);
-  };
-  const auto pointer = [](const auto& buffer) { return reinterpret_cast<void*>(buffer->tensor().handle); };
-  auto motion = allocate(gpu::TensorType::F16, 3 * plane);
-  auto a = allocate(gpu::TensorType::F16, channels * plane);
-  auto b = allocate(gpu::TensorType::F16, channels * plane);
-  auto planar = allocate(gpu::TensorType::F16, channels * plane);
-  auto packed = allocate(gpu::TensorType::F16, 8 * plane);
-  auto time = allocate(gpu::TensorType::F16, 4);
-  const auto bytes = cuda::indexed_splat_bytes(width, height);
-  REQUIRE(bytes > 0);
-  auto scratch = allocate(gpu::TensorType::F32, static_cast<std::int64_t>((bytes + 3) / 4));
-  std::vector<float> flow(3 * plane, 0.F);
-  for (int i = 0; i < plane; ++i) {
-    flow[static_cast<std::size_t>(i)] = static_cast<float>(width / 2 - i % width);
-    flow[static_cast<std::size_t>(plane + i)] = static_cast<float>(height / 2 - i / width);
-  }
-  upload(motion->tensor(), flow);
-  upload(a->tensor(), std::vector<float>(channels * plane, 0.125F));
-  upload(b->tensor(), std::vector<float>(channels * plane, 0.5F));
-  upload(packed->tensor(), std::vector<float>(8 * plane, -4.F));
-  cuda::SoftSplatBatch batch{.count = 2, .fill = pointer(time), .fill_count = 4, .fill_value = 0.25F};
-  batch.jobs[0] = {.source = pointer(a),
-                   .motion = pointer(motion),
-                   .width = width,
-                   .height = height,
-                   .channels = channels,
-                   .s = 1.F,
-                   .out = pointer(planar)};
-  batch.jobs[1] = batch.jobs[0];
-  batch.jobs[1].source = pointer(b);
-  batch.jobs[1].out = pointer(packed);
-  batch.jobs[1].out_pitch = -16;
-  batch.jobs[1].out_first = 4;
-  CHECK(cuda::launch_indexed_splats(batch, pointer(scratch), bytes - 1, nullptr) == cudaErrorInvalidValue);
-  REQUIRE(cuda::launch_indexed_splats(batch, pointer(scratch), bytes, nullptr) == cudaSuccess);
-  std::vector<float> expected_planar(channels * plane, 0.F), expected_packed(8 * plane, -4.F);
-  for (std::size_t c = 0; c < channels; ++c) expected_planar[c * plane + center] = 0.125F;
-  for (std::size_t px = 0; px < plane; ++px) {
-    for (std::size_t c = 4; c < 8; ++c) expected_packed[px * 8 + c] = px == center ? 0.5F : 0.F;
-  }
-  CHECK(download(planar->tensor()) == expected_planar);
-  CHECK(download(packed->tensor()) == expected_packed);
-  CHECK(download(time->tensor()) == std::vector<float>(4, 0.25F));
-}
-
-TEST_CASE("CUDA backend: the splats of an instant in one pass, the instant filled",
-          "[backend_cuda][cuda][gmfss][parity]") {
-  if (!has_cuda()) SKIP("no NVIDIA GPU");
-  Loaded loaded;
-  REQUIRE(loaded.backend != nullptr);
-  REQUIRE(loaded.backend->capabilities().gmfss);
-  gpu::KernelOps& ops = *loaded.backend->kernels();
-  auto alloc = [&](int channels) {
-    auto t = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, channels, kH, kW}});
-    REQUIRE(t);
-    return std::move(*t);
-  };
-  // ±6 px: the contributions stay in their tile's shared window. From −14 to 22 px: the window follows the
-  // tile's mean displacement, the deviations beyond its margin go directly to the global sums, and part of
-  // them leaves the image.
-  for (const auto& [lo, hi] : {std::pair{-6.0F, 6.0F}, std::pair{-14.0F, 22.0F}}) {
-    CAPTURE(lo, hi);
-    constexpr float t = 0.3F;
-    // Two sides, three sources with different plane counts (19: two groups, the second incomplete), the last
-    // written into a slice of a larger tensor (the level-1 image in warped{k}_1).
-    constexpr std::array channels{19, 7, 3};
-    std::vector<std::vector<k::PlaneF>> sources;
-    std::vector<k::ref::SplatMotion> motions;
-    std::vector<std::unique_ptr<gpu::TensorBuffer>> tensors;
-    std::vector<gpu::KernelOps::SplatJob> jobs;
-    int seed = 10;
-    for (int side = 0; side < 2; ++side) {
-      for (const int c : channels) {
-        sources.push_back(planes(c, seed++, 0.0F, 1.0F));
-        const std::vector<k::PlaneF> flow = planes(2, seed++, lo, hi);
-        const std::vector<k::PlaneF> metric = planes(1, seed++, -k::kGmfssMetricLimit, k::kGmfssMetricLimit);
-        motions.push_back({{flow[0], flow[1], metric[0]}});
-        tensors.push_back(alloc(c));
-        tensors.push_back(alloc(k::kGmfssMotionChannels));
-        tensors.push_back(alloc(c + 2));
-        const std::size_t n = tensors.size();
-        upload(tensors[n - 3]->tensor(), flat(sources.back()));
-        upload(tensors[n - 2]->tensor(),
-               flat(std::vector<k::PlaneF>(motions.back().planes.begin(), motions.back().planes.end())));
-        gpu::Tensor out = tensors[n - 1]->tensor();  // planes 2 to c + 1
-        out.shape.dims[1] = c;
-        out.offset += 2U * kW * kH * sizeof(std::uint16_t);
-        jobs.push_back({.source = tensors[n - 3]->tensor(),
-                        .motion = tensors[n - 2]->tensor(),
-                        .s = k::gmfss_side_time(side, t),
-                        .out = out});
-      }
-    }
-    auto time = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 1, 1, 1}});
-    REQUIRE(time);
-    REQUIRE(ops.soft_splat_fill(jobs, (*time)->tensor(), t));
-    for (const float v : download((*time)->tensor()))
-      CHECK(v == k::ref::half_to_float(k::ref::float_to_half(t)));
-    for (std::size_t j = 0; j < jobs.size(); ++j) {
-      CAPTURE(j);
-      const auto want = k::ref::soft_splat(sources[j], motions[j], jobs[j].s);
-      REQUIRE(want);
-      const std::vector<float> whole = download(tensors[3 * j + 2]->tensor());
-      const std::size_t plane = static_cast<std::size_t>(kW) * kH;
-      const std::vector<float> got(whole.begin() + static_cast<std::ptrdiff_t>(2 * plane), whole.end());
-      // Only the order of the additions changes the roundings (atomics, shared then global window), then the
-      // output's FP16.
-      CHECK(worst_of(got, flat(*want)) <= k::tolerance::kRgbF16);
-      check_node("gmfss.splat", got, flat(*want), kGmfssNmse);
-    }
-    if (lo < 0.0F && hi > 10.0F) {
-      // The instant inside a splat's memory, too many splats, an output that is an input, an instant outside
-      // [0, 1]: the whole batch is refused.
-      const auto shared = ops.soft_splat_fill(jobs, jobs[1].source, t);
-      REQUIRE_FALSE(shared);
-      CHECK(shared.error().code == RefusalCode::ShapeInvalid);
-      std::vector<gpu::KernelOps::SplatJob> many(9, jobs[0]);
-      const auto too_many = ops.soft_splat_fill(many, (*time)->tensor(), t);
-      REQUIRE_FALSE(too_many);
-      CHECK(too_many.error().code == RefusalCode::FieldOutOfRange);
-      const auto late = ops.soft_splat_fill(jobs, (*time)->tensor(), 1.5F);
-      REQUIRE_FALSE(late);
-      CHECK(late.error().code == RefusalCode::FieldOutOfRange);
-      jobs[2].out = jobs[2].motion;
-      const auto shape = ops.soft_splat_fill(jobs, (*time)->tensor(), t);
-      REQUIRE_FALSE(shape);
-      CHECK(shape.error().code == RefusalCode::ShapeInvalid);
-    }
-  }
+  std::string error;
+  CHECK(GridInputs::create(kH + 2, kW, kChannels, error) == nullptr);  // its quarter is not whole
+  CHECK_FALSE(error.empty());
+  CHECK(GridInputs::create(kH, kW, {32, 24, 32}, error) == nullptr);
+  CHECK(GridInputs::create(1 << 14, 1 << 14, kChannels, error) == nullptr);
 }
 
 TEST_CASE("CUDA backend: the input of the GMFSS pair, a then b in their window, edges copied",

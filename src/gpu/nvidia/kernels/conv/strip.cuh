@@ -1,6 +1,5 @@
 // The convolutions the resident Winograd (kernels/conv/winograd.cuh) does not take, direct, in f16: the 3×3
-// of stride 2, the 4×4 transposed of stride 2, and the 3×3 of 16 inputs or of eight outputs
-// (docs/engines.md).
+// of stride 2, and the 3×3 of 16 inputs or of eight outputs (docs/engines.md).
 //
 // The weights stay in the registers of one block per SM. The block goes down a strip of the image, one row of
 // the input per stage (two at stride 2), and keeps in registers the sums the next rows will finish: a row is
@@ -27,10 +26,9 @@ using resident::within;
 // --- Descent ---
 
 // The way of a block through the strips of Span pixels it shares with the others: in each, a stage per row of
-// units (what a row of the input finishes), and those the sums need before the first and after the last. In
-// shared memory, written once.
+// the output, and those the sums need before the first and after the last. In shared memory, written once.
 struct Spot {
-  int x, y;    // the first pixel of the strip; the row of units
+  int x, y;    // the first pixel of the strip; the row
   bool gives;  // whether the stage finishes rows of the block
 };
 template <int Span, int Before, int After>
@@ -79,21 +77,19 @@ inline constexpr int kWarps = 8, kThreads = kWarps * 32;
 // Cin inputs, Cout outputs per block.
 template <Reach R, int Cin, int Cout>
 struct Shape {
-  static constexpr bool kDouble = R == Reach::kDouble, kHalf = R == Reach::kHalf, kSame = R == Reach::kSame;
-  static_assert((Cin == 16 || Cin % 64 == 0) && (kDouble || kHalf || kSame));
+  static constexpr bool kHalf = R == Reach::kHalf, kSame = R == Reach::kSame;
+  static_assert((Cin == 16 || Cin % 64 == 0) && (kHalf || kSame));
   static constexpr int kIn = Cin / 16;  // k steps
-  // The shares of the warps that have the same outputs. Transposed: the even columns of the output, and the
-  // odd ones. Eight outputs: a fragment next to the other.
-  static constexpr int kShares = kDouble ? 2 : Cout == 8 ? kWarps : 1, kGroups = kWarps / kShares;
+  // The shares of the warps that have the same outputs. Eight outputs: a fragment next to the other.
+  static constexpr int kShares = Cout == 8 ? kWarps : 1, kGroups = kWarps / kShares;
   static constexpr int kOut = Cout / 8 / kGroups;  // the n8 tiles of a warp
   static_assert(kOut == 1 || kOut == 2);
-  static constexpr int kUses = kDouble ? 4 : 3;  // the rows of units a row of the input goes to
-  static constexpr int kCols = kDouble ? 2 : 3;
+  static constexpr int kUses = 3;  // the rows of the output a row of the input goes to
+  static constexpr int kCols = 3;
   // The fragments of sixteen positions of a warp, as many as the registers and the slots leave room for.
   static constexpr int kFrags = Cin == 16 ? 4 : Cout == 8 || Cin * (kHalf ? 2 : 1) > 192 ? 1 : 2;
-  static constexpr int kSpan = 16 * kFrags * (kDouble ? 1 : kShares);
+  static constexpr int kSpan = 16 * kFrags * kShares;
   static constexpr int kRowsIn = kHalf ? 2 : 1, kColumns = (kHalf ? 2 * kSpan : kSpan + 1) + 1;  // of a slot
-  static constexpr int kGives = kDouble ? 2 : 1;            // rows of the output a stage finishes
   static constexpr int kLate = kHalf ? 1 : 2;               // sums under way from a stage to the next
   static constexpr int kPieces = Cin / 8, kLine = Cin * 2;  // of a pixel: 16 bytes each, bytes
   static constexpr int kSlot = kRowsIn * kColumns * kLine;  // bytes
@@ -128,20 +124,6 @@ struct Params {
   float in_slope = 1.F, out_slope = 1.F;
 };
 
-// The rows of units of a launch: rows of the output; transposed, the row y of the input is that of the rows
-// 2y − 1 and 2y of the output.
-struct Units {
-  int top, bottom;
-};
-template <class S>
-__host__ __device__ constexpr Units units(int y0, int y1) {
-  return S::kDouble ? Units{(y0 + 1) >> 1, (y1 >> 1) + 1} : Units{y0, y1};
-}
-template <class S>
-__host__ __device__ constexpr int across(const Params& p) {
-  return S::kDouble ? p.iw : p.ow;
-}
-
 // --- Kernel ---
 
 struct Frag {
@@ -164,11 +146,8 @@ struct Worker {
   // worked out again, from an identifier the compiler may not take out of the loop.
   struct Self {
     int warp, lane;
-    // The parity of the columns of the output, the first position of the warp.
-    __device__ __forceinline__ int column() const { return S::kDouble ? warp / S::kGroups : 0; }
-    __device__ __forceinline__ int left() const {
-      return S::kDouble ? 0 : warp / S::kGroups * (16 * S::kFrags);
-    }
+    // The first position of the warp.
+    __device__ __forceinline__ int left() const { return warp / S::kGroups * (16 * S::kFrags); }
     // The first output of the lane: with two n8 tiles, its four values follow each other.
     __device__ __forceinline__ int channel() const {
       return static_cast<int>(blockIdx.y) * Cout + warp % S::kGroups * S::kOut * 8 +
@@ -255,12 +234,11 @@ struct Worker {
   }
 
   // --- Sums ---
-  // The row in v goes to kUses rows of units. Same size: it finishes the one above, continues its own, begins
-  // the one below. Stride 2: its two rows finish theirs, the second begins the next. Transposed: it finishes
-  // the rows 2y − 1 and 2y of the output, begins 2y + 1 and 2y + 2.
+  // The row in v goes to kUses rows of the output. Same size: it finishes the one above, continues its own,
+  // begins the one below. Stride 2: its two rows finish theirs, the second begins the next.
   using Late = Frag[S::kLate][S::kOut];
-  __device__ __forceinline__ void sums(Frag (&done)[S::kGives][S::kOut], Late& late, const Weights& w,
-                                       std::uint32_t v, int f) const {
+  __device__ __forceinline__ void sums(Frag (&done)[S::kOut], Late& late, const Weights& w, std::uint32_t v,
+                                       int f) const {
     const Self me = self();
     Frag sum[S::kUses][S::kOut];
 #pragma unroll
@@ -278,7 +256,7 @@ struct Worker {
 #pragma unroll
         for (int c = 0; c < S::kCols; ++c) {
           std::uint32_t a[4];
-          const int x = S::kSpread * (me.left() + 16 * f + (me.lane & 15)) + c + me.column();
+          const int x = S::kSpread * (me.left() + 16 * f + (me.lane & 15)) + c;
           ptx::ldmatrix4(a, v + static_cast<std::uint32_t>(r * S::kColumns * S::kLine +
                                                            S::at(x, 2 * k + (me.lane >> 4))));
 #pragma unroll
@@ -290,48 +268,42 @@ struct Worker {
         }
 #pragma unroll
     for (int o = 0; o < S::kOut; ++o) {
-#pragma unroll
-      for (int e = 0; e < S::kGives; ++e) done[e][o] = sum[e][o];
+      done[o] = sum[0][o];
 #pragma unroll
       for (int i = 0; i < S::kLate; ++i) late[i][o] = sum[S::kUses - S::kLate + i][o];
     }
   }
 
-  __device__ __forceinline__ void store(const Frag (&done)[S::kGives][S::kOut],
-                                        const std::uint32_t (&b)[S::kOut], Spot s, int f) const {
+  __device__ __forceinline__ void store(const Frag (&done)[S::kOut], const std::uint32_t (&b)[S::kOut],
+                                        Spot s, int f) const {
     const Self me = self();
-    const int width = across<S>(p), x = s.x + me.left() + 16 * f + (me.lane >> 2);
-    const int line = S::kDouble ? 2 * s.y - 1 : S::kSame ? s.y - 1 : s.y;
+    const int x = s.x + me.left() + 16 * f + (me.lane >> 2), line = S::kSame ? s.y - 1 : s.y;
     const __half2 slope = __float2half2_rn(p.out_slope);
-    const auto rows = [&](bool whole) {
+    const auto row = [&](bool whole) {
+      char* const first =
+          p.out + static_cast<unsigned long>(p.out_ring.at(line)) * static_cast<unsigned>(p.out_at.row) +
+          static_cast<unsigned>(x * p.out_at.pixel + me.channel() / 8 * p.out_at.piece +
+                                me.channel() % 8 * 2);
 #pragma unroll
-      for (int e = 0; e < S::kGives; ++e) {
-        char* const row =
-            p.out +
-            static_cast<unsigned long>(p.out_ring.at(line + e)) * static_cast<unsigned>(p.out_at.row) +
-            static_cast<unsigned>((S::kDouble ? 2 * x + me.column() : x) * p.out_at.pixel +
-                                  me.channel() / 8 * p.out_at.piece + me.channel() % 8 * 2);
+      for (int h = 0; h < 2; ++h) {
+        std::uint32_t v[S::kOut];
 #pragma unroll
-        for (int h = 0; h < 2; ++h) {
-          std::uint32_t v[S::kOut];
-#pragma unroll
-          for (int o = 0; o < S::kOut; ++o) {
-            const __half2 sum = __hadd2(as_half2(done[e][o].r[h]), as_half2(b[o]));
-            v[o] = as_word(Out ? resident::rectified(sum, slope) : sum);
-          }
-          if (!whole && (line + e < p.y0 || line + e >= p.y1 || x + 8 * h >= width)) continue;
-          char* const to = row + static_cast<unsigned>(h * 8 * (S::kDouble ? 2 : 1) * p.out_at.pixel);
-          if constexpr (S::kOut == 2)
-            *reinterpret_cast<uint2*>(to) = make_uint2(v[0], v[1]);
-          else
-            *reinterpret_cast<std::uint32_t*>(to) = v[0];
+        for (int o = 0; o < S::kOut; ++o) {
+          const __half2 sum = __hadd2(as_half2(done[o].r[h]), as_half2(b[o]));
+          v[o] = as_word(Out ? resident::rectified(sum, slope) : sum);
         }
+        if (!whole && (line < p.y0 || line >= p.y1 || x + 8 * h >= p.ow)) continue;
+        char* const to = first + static_cast<unsigned>(h * 8 * p.out_at.pixel);
+        if constexpr (S::kOut == 2)
+          *reinterpret_cast<uint2*>(to) = make_uint2(v[0], v[1]);
+        else
+          *reinterpret_cast<std::uint32_t*>(to) = v[0];
       }
     };
-    if (line >= p.y0 && line + S::kGives <= p.y1 && s.x + S::kSpan <= width)
-      rows(true);
+    if (line >= p.y0 && line < p.y1 && s.x + S::kSpan <= p.ow)
+      row(true);
     else
-      rows(false);
+      row(false);
   }
 };
 
@@ -343,8 +315,7 @@ __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
   extern __shared__ __align__(128) unsigned char raw[];
   auto* const table = reinterpret_cast<std::uint32_t*>(raw + S::kTable);
   const W worker{p, ptx::smem_u32(raw), static_cast<int>(threadIdx.x)};
-  const Units rows = units<S>(p.y0, p.y1);
-  const int stages = S::Way::write(table, across<S>(p), rows.top, rows.bottom);
+  const int stages = S::Way::write(table, p.ow, p.y0, p.y1);
   if (stages == 0) return;
   __syncthreads();
 
@@ -385,7 +356,7 @@ __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
     const std::uint32_t v = worker.base + static_cast<std::uint32_t>(slot * S::kSlot);
 #pragma unroll
     for (int f = 0; f < S::kFrags; ++f) {
-      Frag done[S::kGives][S::kOut];
+      Frag done[S::kOut];
       worker.sums(done, late[f], w, v, f);
       if (now.gives) worker.store(done, b, now, f);
     }
@@ -411,24 +382,16 @@ Kernel kernel(bool in, bool out) {
 
 // --- Weights ---
 
-// The weights weight(output, tap, input) of so many pieces of Cout outputs: 3×3, tap = 3 · row + column;
-// transposed, tap = 4 · row + column of the kernel that spreads an input over the output.
+// The weights weight(output, tap, input) of so many pieces of Cout outputs, tap = 3 · row + column.
 template <Reach R, int Cin, int Cout, class Weight>
 inline std::vector<std::uint32_t> pack(const Weight& weight, int pieces) {
   using S = Shape<R, Cin, Cout>;
   std::vector<std::uint32_t> out(static_cast<std::size_t>(pieces) * S::kFours * kThreads * 4);
   // The tap by which a row of the input goes to its use u, at the column c.
-  const auto tap = [](int u, int c, int column) {
-    // The output (2y + py, 2x + px) reads the input (y + py − 1 + ty, x + px − 1 + tx) with the weight
-    // (3 − py − 2 · ty, 3 − px − 2 · tx).
-    if (S::kDouble) return (3 - (u + 1) % 2 - 2 * (u < 2 ? 1 : 0)) * 4 + (3 - column - 2 * c);
-    if (S::kHalf) return (u == 0 ? 2 : u == 1 ? 1 : 0) * 3 + c;
-    return (2 - u) * 3 + c;
-  };
+  const auto tap = [](int u, int c) { return (2 - u) * 3 + c; };
   for (int piece = 0; piece < pieces; ++piece)
     for (int tid = 0; tid < kThreads; ++tid) {
       const int warp = tid >> 5, lane = tid & 31, n = lane >> 2;
-      const int column = S::kDouble ? warp / S::kGroups : 0;
       const int first = piece * Cout + warp % S::kGroups * S::kOut * 8;
       std::uint32_t* const to =
           out.data() + (static_cast<std::size_t>(piece) * S::kFours * kThreads + tid) * 4;
@@ -440,8 +403,8 @@ inline std::vector<std::uint32_t> pack(const Weight& weight, int pieces) {
               for (int i = 0; i < 2; ++i, ++word) {
                 const int channel = first + (S::kOut == 2 ? 4 * (n / 2) + 2 * o + n % 2 : n);
                 const int input = 16 * k + 2 * (lane & 3) + 8 * i;
-                const std::uint32_t low = weight(channel, tap(u, c, column), input);
-                const std::uint32_t high = weight(channel, tap(u, c, column), input + 1);
+                const std::uint32_t low = weight(channel, tap(u, c), input);
+                const std::uint32_t high = weight(channel, tap(u, c), input + 1);
                 to[static_cast<std::size_t>(word / 4) * kThreads * 4 + word % 4] = low | high << 16U;
               }
     }

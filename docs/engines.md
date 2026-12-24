@@ -462,12 +462,19 @@ memory:
   the image a few rows at a time, each output a ring in the L2. The cuts and the height of the bands are those that
   take the least time, from the time of each kernel, the L2, the SMs and the memory of the card. An RTX 30, whose L2
   holds a few rows, keeps whole layers;
+- its transposed 4 × 4 of stride 2 by the same Winograd (`winograd_double.cuh`): the outputs of a same parity are a 2 ×
+  2 convolution of the pixels, F(5, 2) on the rows and F(3, 2) on the columns, 24 products for fifteen of them against
+  60;
 - GridNet's end, 64 to 256 channels, PixelShuffle, 64 to 3 colours, is linear: one convolution at load time, 26 times
   fewer products (`nets/gmfss/grid_tail.cuh`).
 
 On an RTX 20, without the shared memory for it, the convolutions of `kernels/conv` in f32 sums, by the widest tile of
-outputs (64, 32, then 16) that divides the layer's (`nets/gmfss/plan.cuh`), and GridNet's end by bands. On every card
-the splats are written directly into GridNet's input, by indexed slots.
+outputs (64, 32, then 16) that divides the layer's (`nets/gmfss/plan.cuh`), and GridNet's end by bands.
+
+**The splats** (`nets/gmfss/splat.cu`), on every card: both sides push their image and their features by their motions,
+225 MB of features at 1080p. For each created frame, an index of the six motions gives the sources that reach a pixel,
+and their weights. The sums are then made for the few rows that a wave of GridNet is about to read, in the L2: the
+pushed features are never written whole. Beyond 128 sources, a pixel has its sums made apart, by atomics.
 
 **GMFlow's transformer**, 833 of the pair's 1,042 GMAC at 1080p, has kernels of its own from the RTX 30 on, one block
 of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
@@ -520,15 +527,15 @@ follows:
 
 | Source | Pair (GMFlow, FeatureNet, MetricNet) | Pair that follows the one before | Splats and fusion, per created frame |
 |---|---|---|---|
-| 1280 × 720 | 43.97 → 21.13 ms | 18.20 ms | 45.21 → 14.98 ms |
-| 1920 × 800 | 85.87 → 35.87 ms | 31.33 ms | 78.76 → 23.42 ms |
-| 1920 × 1080 | 120.15 → 47.60 ms | 41.91 ms | 108.06 → 30.17 ms |
-| 2560 × 1440 | 221.49 → 99.99 ms | | 108.29 → 54.01 ms |
+| 1280 × 720 | 43.97 → 20.61 ms | 17.91 ms | 45.21 → 14.10 ms |
+| 1920 × 800 | 85.87 → 35.00 ms | 30.90 ms | 78.76 → 22.03 ms |
+| 1920 × 1080 | 120.15 → 46.42 ms | 41.25 ms | 108.06 → 28.42 ms |
+| 2560 × 1440 | 221.49 → 97.88 ms | 89.04 ms | 108.29 → 50.56 ms |
 
 A pair that follows takes back the features of the image they share: the usual case in playback. At 1080p the networks
 work on 1,088 lines, 1,152 at first: 6 % less for the pair, 5 % for the fusion. At 1,620 MHz, where the L4's memory
-gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 → 33.3 ms, 28.3 ms for one that follows,
-splats and fusion 40.90 → 20.1 ms. A GeForce sums f32 at half the rate of that data-centre card: at that rate the pair
+gives as many bytes per SM cycle as that of an RTX 4070 Ti, 1080p: pair 70.83 → 31.6 ms, 27.7 ms for one that follows,
+splats and fusion 40.90 → 19.0 ms. A GeForce sums f32 at half the rate of that data-centre card: at that rate the pair
 took 9 % longer, the fusion 6 %, when GMFlow's backbone still summed in f32.
 
 Compute Sanitizer finds no error in them (L4). racecheck warns, as for SPAN's, about the steps of the Winograd that

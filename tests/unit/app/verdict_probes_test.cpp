@@ -48,9 +48,15 @@ class Engine final : public gpu::Engine {
     pairs.push_back(after_previous);
     return after_previous;
   }
+  bool next_instant(float t) override {
+    if (takes_instants) instants.push_back(t);
+    return takes_instants;
+  }
   int times_only = 0;
   int follows = 0;
-  std::vector<bool> pairs;  // the follows of each GMFSS pair
+  std::vector<bool> pairs;      // the follows of each GMFSS pair
+  bool takes_instants = false;  // a fusion that does the splats itself
+  std::vector<float> instants;
 
  private:
   std::vector<std::string> inputs_;
@@ -71,6 +77,7 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
   bool ring_targets = true;
   std::vector<Warped> warps;
   std::vector<gpu::Lane> ran;  // the lane of each engine call
+  std::vector<float> splats;   // the instant of each splat batch
 
   gpu::BackendCaps capabilities() const override { return {.name = "host", .ring_targets = ring_targets}; }
   std::expected<gpu::Artifact, Refusal> build(const gpu::ModelSpec& /*model*/,
@@ -167,7 +174,8 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
     return {};
   }
   std::expected<void, Refusal> soft_splat_fill(std::span<const SplatJob> /*jobs*/,
-                                               const gpu::Tensor& /*time*/, float /*t*/) override {
+                                               const gpu::Tensor& /*time*/, float t) override {
+    splats.push_back(t);
     return {};
   }
   // Each tensor reads back as zeros: the passes' images are not judged here, only their calls.
@@ -378,6 +386,8 @@ TEST_CASE("Verdict passes: the motion networks run on the lane where the chain p
 
 TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the first one's features",
           "[app][kernel_verdict]") {
+  const bool splats_itself = GENERATE(false, true);  // the fusion, or the backend
+  CAPTURE(splats_itself);
   RecordingBackend backend;
   std::vector<std::string> pair_outputs;
   std::vector<std::string> fusion_inputs;
@@ -392,7 +402,8 @@ TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the firs
   }
   fusion_inputs.emplace_back("time");
   Engine pair({"frames"}, pair_outputs);
-  Engine fusion(fusion_inputs, {"output"});
+  Engine fusion(splats_itself ? pair_outputs : fusion_inputs, {"output"});
+  fusion.takes_instants = splats_itself;
   const auto shots =
       gmfss_verdict_pass(backend, pair, fusion,
                          {.geometry = kernels::rife_geometry(kWidth, kHeight, kernels::kGmfssAlign),
@@ -405,6 +416,8 @@ TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the firs
   CHECK((*shots)[0].what == "t 0.25");
   CHECK((*shots)[1].what == "t 0.50");
   CHECK((*shots)[2].what == "pair 1 t 0.25");
+  CHECK((splats_itself ? fusion.instants : backend.splats) == std::vector<float>{0.25F, 0.5F, 0.25F});
+  CHECK((splats_itself ? backend.splats : fusion.instants).empty());
   for (const VerdictShot& shot : *shots) CHECK(shot.floors.line_db == kGmfssVerdictFloors.line_db);
 }
 

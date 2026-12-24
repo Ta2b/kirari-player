@@ -2,11 +2,10 @@
 // (static_gmfss), whole under Vulkan, split for the native kernels under CUDA (".gmfsspair", ".gmfssfused"
 // manifests), as app/play/live/chain_gmfss.cpp prepares them; then run through the player's verdict pass
 // (app/play/engines/verdict_probes.h): the pair's input (gmfss_frames), the "pair" graph on its lane, then at
-// each instant the eight splats and the fusion (gmfss_fuse_splats, or soft_splat_fill and the fusion), the
-// image cropped. At 640 × 360 and at 1920 × 1080 (the native paths chosen by size). The reuse of A's features
-// by a second pair runs the pass as the gpu stage does (chain/run/upscale_gmfss.cpp), the verdict pass having
-// a single pair. Hidden test, on the NVIDIA card and the player's models: kirari_backend_cuda_tests
-// "[.cross_parity]", also run by `ctest -L parity`.
+// each instant the eight splats and the fusion, the image cropped. At 640 × 360 and at 1920 × 1080 (the
+// native paths chosen by size). The reuse of A's features by a second pair runs the pass as the gpu stage
+// does (chain/run/upscale_gmfss.cpp), the verdict pass having a single pair. Hidden test, on the NVIDIA card
+// and the player's models: kirari_backend_cuda_tests "[.cross_parity]", also run by `ctest -L parity`.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -85,7 +84,7 @@ fs::path fixed_copy(const fs::path& model, int pw, int ph) {
   return out;
 }
 
-// --- Named tensors and splats (upscale_gmfss.cpp, a single set) ---
+// --- Named tensors (upscale_gmfss.cpp, a single set, for a fusion that does the splats) ---
 
 struct Named {
   std::vector<std::pair<std::string, std::unique_ptr<gpu::TensorBuffer>>> tensors;
@@ -116,49 +115,9 @@ Named allocate_named(gpu::Backend& backend, const kernels::RifeGeometry& g) {
       const int channels = kernels::gmfss_warped_channels(level);
       if (level > 1) add(std::format("source{}_{}", side, level), channels, 1 << level);
       add(std::format("motion{}_{}", side, level), kernels::kGmfssMotionChannels, 1 << level);
-      add(std::format("warped{}_{}", side, level), channels, 1 << level);
     }
   }
-  named.tensors.emplace_back("time", alloc(backend, 1, 1, 1));
   return named;
-}
-
-// Planes [first, first + count) of a 1 × c × h × w tensor.
-gpu::Tensor channel_slice(const gpu::Tensor& whole, std::int64_t first, std::int64_t count) {
-  gpu::Tensor slice = whole;
-  const std::int64_t plane = whole.shape.dims[2] * whole.shape.dims[3];
-  slice.shape.dims[1] = count;
-  slice.offset += static_cast<std::uint64_t>(first * plane) * sizeof(std::uint16_t);
-  return slice;
-}
-
-// The eight splats of an instant: per side, the image and the level-1 features, then levels 2 and 3.
-std::vector<gpu::KernelOps::SplatJob> splat_jobs(const Named& named, float t) {
-  std::vector<gpu::KernelOps::SplatJob> jobs;
-  for (int side = 0; side < 2; ++side) {
-    const float s = kernels::gmfss_side_time(side, t);
-    for (int level = 1; level <= kernels::kGmfssLevels; ++level) {
-      const gpu::Tensor motion = named.at(std::format("motion{}_{}", side, level));
-      const gpu::Tensor warped = named.at(std::format("warped{}_{}", side, level));
-      if (level > 1) {
-        jobs.push_back({.source = named.at(std::format("source{}_{}", side, level)),
-                        .motion = motion,
-                        .s = s,
-                        .out = warped});
-        continue;
-      }
-      jobs.push_back({.source = named.at(std::format("half{}", side)),
-                      .motion = motion,
-                      .s = s,
-                      .out = channel_slice(warped, 0, kernels::kGmfssImagePlanes)});
-      jobs.push_back(
-          {.source = named.at(std::format("feature{}_1", side)),
-           .motion = motion,
-           .s = s,
-           .out = channel_slice(warped, kernels::kGmfssImagePlanes, kernels::kGmfssFeaturePlanes)});
-    }
-  }
-  return jobs;
 }
 
 // --- One side ---
@@ -252,7 +211,6 @@ std::vector<kernels::RgbImage> gmfss_pass(GmfssRig& rig, int first, bool follows
   if (reused != nullptr) *reused = takes_over;
   std::vector<gpu::Tensor> pair_outputs = rig.named.ordered(rig.pair->output_names());
   const std::vector<gpu::Tensor> fusion_inputs = rig.named.ordered(rig.fusion->input_names());
-  const gpu::Tensor time = rig.named.at("time");
   const std::array pair_in{rig.frames->tensor()};
   const auto paired = backend.enqueue(*rig.pair, pair_in, pair_outputs);
   INFO((paired ? "" : paired.error().detail));
@@ -261,19 +219,11 @@ std::vector<kernels::RgbImage> gmfss_pass(GmfssRig& rig, int first, bool follows
   std::vector<kernels::RgbImage> results;
   backend.use_lane(gpu::Lane::Interpolate);
   for (const float t : kInstants) {
-    const std::vector<gpu::KernelOps::SplatJob> jobs = splat_jobs(rig.named, t);
+    REQUIRE(rig.fusion->next_instant(t));
     std::array results_out{rig.padded->tensor()};
-    // Like fuse_gmfss: the splats written into the fusion's input when the backend can, otherwise the splats
-    // then the fusion.
-    auto fused = ops.gmfss_fuse_splats(*rig.fusion, jobs, time, t, fusion_inputs, results_out);
-    if (!fused) {
-      INFO(fused.error().detail);
-      REQUIRE(fused.error().code == RefusalCode::FormatUnsupported);
-      REQUIRE(ops.soft_splat_fill(jobs, time, t));
-      fused = backend.enqueue(*rig.fusion, fusion_inputs, results_out);
-      INFO((fused ? "" : fused.error().detail));
-      REQUIRE(fused);
-    }
+    const auto fused = backend.enqueue(*rig.fusion, fusion_inputs, results_out);
+    INFO((fused ? "" : fused.error().detail));
+    REQUIRE(fused);
     const auto cropped = alloc(backend, 3, size.width, size.height);
     REQUIRE(ops.rife_crop(rig.padded->tensor(), cropped->tensor()));
     results.push_back(take(backend, cropped->tensor()));

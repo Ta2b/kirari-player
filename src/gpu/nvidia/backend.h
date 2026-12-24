@@ -103,13 +103,9 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<float, Refusal> flow_max_now(const Motion& motion) override;
   std::expected<std::uint64_t, Refusal> flow_max_start(const Motion& motion) override;
   std::expected<float, Refusal> flow_max_take(std::uint64_t ticket) override;
-  // GMFSS Fortuna Union (nets/gmfss/backend.cpp): input of the "pair" graph and softmax splatting.
+  // GMFSS Fortuna Union (nets/gmfss/backend_pair.cpp): input of the "pair" graph. Its fusion pushes the
+  // images and the features itself (Engine::next_instant).
   std::expected<void, Refusal> gmfss_frames(const Tensor& a, const Tensor& b, const Tensor& frames) override;
-  std::expected<void, Refusal> soft_splat_fill(std::span<const KernelOps::SplatJob> jobs, const Tensor& time,
-                                               float t) override;
-  std::expected<void, Refusal> gmfss_fuse_splats(Engine& fusion, std::span<const SplatJob> jobs,
-                                                 const Tensor& time, float t, std::span<const Tensor> inputs,
-                                                 std::span<Tensor> outputs) override;
   // The analysis of a frame for the grade (io/stats.cpp), read back without waiting.
   std::expected<std::uint64_t, Refusal> frame_stats_start(const Tensor& rgb,
                                                           kernels::FrameTransfer transfer) override;
@@ -234,14 +230,7 @@ class CudaBackend final : public Backend, public KernelOps {
                                                      Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_fused(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_gmfss_fused(GmfssFusedEngine& engine, std::span<const Tensor> inputs,
-                                                   std::span<Tensor> outputs, bool packed_features = false);
-  struct SplatDestination {
-    void* pixels = nullptr;
-    int pitch = 0;
-  };
-  std::expected<void, Refusal> soft_splat(std::span<const SplatJob> jobs, const Tensor& time, float t,
-                                          std::span<const SplatDestination> direct,
-                                          const GmfssFusedEngine* fusion);
+                                                   std::span<Tensor> outputs);
   // The GMFSS pair (nets/gmfss/backend_pair.cpp): a ".gmfsspair" manifest, through the native kernels.
   std::expected<Artifact, Refusal> build_gmfss_pair(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
@@ -461,12 +450,6 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<PairScores, Refusal> pair_read(const PairRead& slot);
   // Filtered rows of the ingestion with a stretched filter (slice_kernels.h, IngestParams::rows).
   float* ingest_rows_ = nullptr;
-  // FP32 sums or softmax splatting indices, ordered between lanes by the same key.
-  float* splat_sums_ = nullptr;
-  bool splat_index_oom_ = false;
-  std::size_t splat_bytes_ = 0;
-  cudaError_t reserve_splat_sums(std::size_t bytes);
-  std::expected<bool, Refusal> choose_splat_sums(std::size_t sums_bytes, std::size_t indexed_bytes);
   float* pan_estimate_ = nullptr;  // global motion of the pair of the current warp (4 floats)
   // The frames whose estimate pan_estimate_ holds, for all the warps of the pair. Forgotten as soon as one of
   // them is written or freed (forget_pan); the queue is part of it, since the estimate is only ordered on its

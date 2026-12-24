@@ -1,6 +1,7 @@
 // GMFSS Fortuna Union in the gpu stage (upscale_stage.h, kernels/spec/gmfss.h). The "pair" graph once per
-// pair, on a and b at the working size; at each wanted frame, eight splats (the image and the level 1
-// features, levels 2 and 3, two sides) then the "fusion" graph, which receives the instant.
+// pair, on a and b at the working size; at each wanted frame, the "fusion" graph, which receives the instant.
+// Between them, eight splats (the image and the level 1 features, levels 2 and 3, two sides): the engine of
+// the fusion does them itself (Engine::next_instant), or reads those of the backend.
 //
 // GMFSS alone (GmfssUse::Only): the fusion at each instant, like RIFE image, without RIFE.
 #pragma once
@@ -29,8 +30,10 @@ namespace kirari::app::play {
 struct GmfssGraphs {
   struct FeatureViews {
     using Planes = std::array<gpu::Tensor, kernels::kGmfssLevels>;
+    using Ranks = std::array<std::array<std::size_t, kernels::kGmfssLevels>, 2>;  // per side
     std::array<Planes, 4> banks;
-    std::array<std::array<std::size_t, kernels::kGmfssLevels>, 2> outputs{};
+    Ranks outputs{};  // among those of the pair
+    Ranks inputs{};   // among those of a fusion that does the splats
     std::array<std::array<std::size_t, 2>, 2> bound{{{0, 1}, {2, 3}}};
     bool present = false;
     bool moved = false;
@@ -49,8 +52,10 @@ struct GmfssGraphs {
   std::vector<std::pair<std::string, std::unique_ptr<gpu::TensorBuffer>>> named;
   std::array<std::vector<gpu::Tensor>, 2> pair_outputs;  // engine order, per set
   std::array<std::vector<gpu::Tensor>, 2> fusion_inputs;
-  std::array<std::vector<Splat>, 2> splats;
   FeatureViews features;  // four existing banks, linked by side to avoid copying A
+  // For a fusion that reads the splats of the backend.
+  bool pushed_before = false;
+  std::array<std::vector<Splat>, 2> splats;
   std::vector<gpu::KernelOps::SplatJob> jobs;
   gpu::Tensor time;                        // the fusion's "time" input
   std::unique_ptr<gpu::TensorBuffer> out;  // output of the fusion, 1 × 3 × ph × pw
@@ -121,7 +126,6 @@ class GmfssStage {
   std::array<std::unique_ptr<gpu::TensorBuffer>, core::kMaxInstantsPerPair> early_;
   std::array<float, core::kMaxInstantsPerPair> early_t_{};
   bool early_refused_ = false;  // an allocation refused: the fusions come back to the slot
-  bool splats_fused_ = true;    // the splats and the fusion in one call, until the backend says it has none
   std::uint64_t early_fusions_ = 0;
 };
 

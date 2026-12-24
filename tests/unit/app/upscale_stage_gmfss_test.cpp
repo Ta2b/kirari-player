@@ -23,16 +23,22 @@ using namespace upscale_test;
 
 namespace {
 
+const std::vector<std::string> kPairOutputs{"feature0_1", "motion0_1",  "source0_2", "motion0_2", "source0_3",
+                                            "motion0_3",  "feature1_1", "motion1_1", "source1_2", "motion1_2",
+                                            "source1_3",  "motion1_3",  "half0",     "half1"};
+
+// The fusion reads the splats of the backend, or does them itself from the outputs of the pair.
 struct GmfssEngines {
-  test::FakeEngine pair{
-      "gmfss_pair",
-      {"frames"},
-      {"feature0_1", "motion0_1", "source0_2", "motion0_2", "source0_3", "motion0_3", "feature1_1",
-       "motion1_1", "source1_2", "motion1_2", "source1_3", "motion1_3", "half0", "half1"}};
-  test::FakeEngine fusion{"gmfss_fusion",
-                          {"half0", "half1", "time", "warped0_1", "warped0_2", "warped0_3", "warped1_1",
-                           "warped1_2", "warped1_3"},
-                          {"out"}};
+  test::FakeEngine pair{"gmfss_pair", {"frames"}, kPairOutputs};
+  test::FakeEngine fusion;
+  explicit GmfssEngines(bool splats_itself = false)
+      : fusion("gmfss_fusion",
+               splats_itself ? kPairOutputs
+                             : std::vector<std::string>{"half0", "half1", "time", "warped0_1", "warped0_2",
+                                                        "warped0_3", "warped1_1", "warped1_2", "warped1_3"},
+               {"out"}) {
+    if (splats_itself) fusion.offer_instants();
+  }
   GmfssSetup setup(GmfssUse use) { return {.use = use, .pair = &pair, .fusion = &fusion}; }
 };
 
@@ -54,8 +60,10 @@ struct HeldClock final : MasterClock {
 }  // namespace
 
 TEST_CASE("gpu stage: GMFSS alone, the fusion at each instant, the pair once", "[app][stage][gmfss]") {
+  const bool splats_itself = GENERATE(false, true);
+  CAPTURE(splats_itself);
   Rig rig;
-  GmfssEngines gmfss;
+  GmfssEngines gmfss(splats_itself);
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
   s.rife = nullptr;
   s.gmfss = gmfss.setup(GmfssUse::Only);
@@ -75,10 +83,11 @@ TEST_CASE("gpu stage: GMFSS alone, the fusion at each instant, the pair once", "
   const std::vector<std::string> laned = rig.backend.laned();
   CHECK(std::ranges::count(laned, std::string("pair gmfss_frames")) == 3);
   CHECK(rig.backend.count("engine rife") == 0);
-  const std::vector<float> splats = rig.backend.splat_ts();
-  REQUIRE(splats.size() == 6);
-  for (std::size_t i = 0; i < splats.size(); ++i)
-    CHECK(splats[i] == (i % 2 == 0 ? 1.0F / 3.0F : 2.0F / 3.0F));
+  const std::vector<float> instants = splats_itself ? gmfss.fusion.instants() : rig.backend.splat_ts();
+  REQUIRE(instants.size() == 6);
+  for (std::size_t i = 0; i < instants.size(); ++i)
+    CHECK(instants[i] == (i % 2 == 0 ? 1.0F / 3.0F : 2.0F / 3.0F));
+  CHECK(rig.backend.count("soft_splat_fill") == (splats_itself ? 0 : 6));
 }
 
 TEST_CASE("gpu stage: GMFSS alone does not anticipate behind the clock and resumes on demand",
@@ -205,8 +214,10 @@ TEST_CASE("gpu stage: GMFSS in Instant resumes on demand after a grid without in
 
 TEST_CASE("gpu stage: GMFSS reuses B's three banks without copying their features", "[app][stage][gmfss]") {
   const bool seek = GENERATE(false, true);
+  const bool splats_itself = GENERATE(false, true);
+  CAPTURE(seek, splats_itself);
   Rig rig;
-  GmfssEngines gmfss;
+  GmfssEngines gmfss(splats_itself);
   gmfss.pair.offer_gmfss_reuse();
   UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1});
   s.rife = nullptr;
@@ -228,8 +239,12 @@ TEST_CASE("gpu stage: GMFSS reuses B's three banks without copying their feature
     const auto b = rig.backend.targets(std::format("GMFSS pair {}1_{}", prefix, level));
     REQUIRE(a.size() == (seek ? 6 : 4));
     REQUIRE(a.size() == b.size());
-    CHECK(rig.backend.targets(std::format("splat GMFSS source {}", level)) == a);
-    CHECK(rig.backend.targets(std::format("splat GMFSS source {}", 4 + level)) == b);
+    const auto read = [&](int side) {
+      return rig.backend.targets(splats_itself ? std::format("GMFSS fusion {}{}_{}", prefix, side, level)
+                                               : std::format("splat GMFSS source {}", 4 * side + level));
+    };
+    CHECK(read(0) == a);
+    CHECK(read(1) == b);
     for (std::size_t pair = 1; pair < a.size(); ++pair) {
       if (seek && pair == 4) {
         CHECK(a[pair] != b[pair - 1]);  // another epoch, same frame id

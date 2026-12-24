@@ -241,8 +241,8 @@ CudaBackend::~CudaBackend() {
   }
   free_reads(flow_reads_);
   free_reads(stats_reads_);
-  for (void* scratch : {static_cast<void*>(ingest_rows_), static_cast<void*>(splat_sums_),
-                        static_cast<void*>(pan_estimate_), static_cast<void*>(pose_field_), deband_out_}) {
+  for (void* scratch : {static_cast<void*>(ingest_rows_), static_cast<void*>(pan_estimate_),
+                        static_cast<void*>(pose_field_), deband_out_}) {
     if (scratch != nullptr) cudaFree(scratch);
   }
   uploads_.reset();  // waits for its uploads and the ingestions that read them

@@ -73,6 +73,22 @@ bool supports_rgb(const Layer& layer) {
   return layer.rgb && cfg.kc == 16 && cfg.ct == 16 && cfg.rows == 2;
 }
 
+// --- By groups of eight channels ---
+
+constexpr int kCopyThreads = 256, kCopyGroups = 8;
+
+// A tensor by pixels, copied by groups of eight channels ([group][pixel][8]).
+__global__ void regroup(const char* in, int pixels, int groups, char* out) {
+  const auto pixel = static_cast<int>(blockIdx.x * kCopyThreads + threadIdx.x);
+  if (pixel >= pixels) return;
+#pragma unroll
+  for (int g = 0; g < kCopyGroups; ++g) {
+    const int group = static_cast<int>(blockIdx.y) * kCopyGroups + g;
+    const uint4 eight = reinterpret_cast<const uint4*>(in)[static_cast<std::int64_t>(pixel) * groups + group];
+    reinterpret_cast<uint4*>(out)[static_cast<std::int64_t>(group) * pixels + pixel] = eight;
+  }
+}
+
 }  // namespace
 
 std::unique_ptr<Network> make_network(int height, int width) {
@@ -113,6 +129,13 @@ bool ConvNet::plan(const onnx::GmfssGrid& grid, const Io& io, cudaStream_t strea
     return false;
   }
   place(grid, io);
+  inputs_ = io.inputs;
+  grouped_ = io.grouped;
+  for (const int id : grouped_)
+    if (item(id).channels % (8 * kCopyGroups) != 0) {
+      error = "output by groups of eight channels";
+      return false;
+    }
   layers_ = std::vector<Layer>(grid.steps.size());
   for (std::size_t i = 0; i < grid.steps.size(); ++i) {
     Layer& layer = layers_[i];
@@ -146,6 +169,8 @@ bool ConvNet::run(cudaStream_t stream, void* zone, std::span<const void* const> 
     const __half* skip = layer.skip >= 0 ? address(layer.skip, zone, bound) : nullptr;
     return params_of(layer, {.ih = layer.ih, .oh = layer.oh}, address(layer.from, zone, bound), out, skip);
   };
+  const std::size_t externals = bound.size() - grouped_.size() - (inputs_ != nullptr ? kPushed : 0);
+  if (inputs_ != nullptr) fill_inputs(stream, zone, bound.last(kPushed));
   bool written = false;
   for (std::size_t i = 0; i < layers_.size(); ++i) {
     const Layer& layer = layers_[i];
@@ -164,7 +189,31 @@ bool ConvNet::run(cudaStream_t stream, void* zone, std::span<const void* const> 
       shape.launch(shape.grid, shape.smem, stream, p);
     }
   }
+  for (std::size_t i = 0; i < grouped_.size(); ++i) {
+    const Item& t = item(grouped_[i]);
+    const int pixels = t.height * t.width, groups = t.channels / 8;
+    const dim3 grid(static_cast<unsigned>((pixels + kCopyThreads - 1) / kCopyThreads),
+                    static_cast<unsigned>(groups / kCopyGroups));
+    regroup<<<grid, kCopyThreads, 0, stream>>>(reinterpret_cast<const char*>(at(zone, t)), pixels, groups,
+                                               static_cast<char*>(const_cast<void*>(bound[externals + i])));
+  }
   return written;
+}
+
+// The four inputs of the GridNet, whole: the first by pixels, the others by groups of eight channels.
+void ConvNet::fill_inputs(cudaStream_t stream, void* zone, std::span<const void* const> pushed) const {
+  for (int id = 0; id < onnx::kGmfssGridInputs; ++id) {
+    const Item& t = item(id);
+    const auto from = [&](int side) {
+      return pushed[static_cast<std::size_t>(id == 0 ? image_of(side) : features_of(side, id - 1))];
+    };
+    const resident::Tensor shape{.height = t.height,
+                                 .width = t.width,
+                                 .channels = t.channels,
+                                 .form = id == 0 ? resident::Form::kPixels : resident::Form::kGroups};
+    inputs_->fill(stream, id, from(0), from(1), resident::whole(shape, at(zone, t)),
+                  {.from = 0, .to = t.height});
+  }
 }
 
 __half* ConvNet::address(int id, void* zone, std::span<const void* const> bound) const {
@@ -185,7 +234,10 @@ void ConvNet::lifetimes(const onnx::GmfssGrid& grid, const Io& io) {
     }
   }
   for (const int id : io.written) tensors_[static_cast<std::size_t>(id)].first = -1;
+  if (io.inputs != nullptr)
+    for (int id = 0; id < onnx::kGmfssGridInputs; ++id) tensors_[static_cast<std::size_t>(id)].first = -1;
   for (const int id : io.kept) tensors_[static_cast<std::size_t>(id)].last = steps;
+  for (const int id : io.grouped) tensors_[static_cast<std::size_t>(id)].last = steps;
   // A tensor written but never read back lives at least as long as its write: otherwise it could overlap the
   // input of the convolution that writes it.
   for (Item& t : tensors_) t.last = std::max(t.last, t.first);
@@ -246,7 +298,7 @@ bool ConvNet::layout(const onnx::GmfssGridStep& step, const Io& io, Layer& layer
   const Item& to = item(step.to);
   const bool image = step.from == io.image;
   layer.kind = kind_of(step, image);
-  layer.blocked8 = io.grid && step.from > 0 && step.from < onnx::kGmfssGridInputs;
+  layer.blocked8 = io.inputs != nullptr && step.from > 0 && step.from < onnx::kGmfssGridInputs;
   if (layer.blocked8 && (layer.kind != Kind::kSame || conv.cin < 128 || conv.cin % 8 != 0)) {
     error = "GridNet feature input by groups of eight";
     return false;

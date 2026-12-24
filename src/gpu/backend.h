@@ -38,7 +38,7 @@ namespace kirari::gpu {
 // moved in KernelOps or Backend, any field added to or removed from a type that crosses the boundary, and any
 // change to the RefusalCode numbers needs a new version: an older module would call the wrong entry or read
 // another layout. The kBackendLayout fingerprint catches what a forgotten version lets through.
-inline constexpr int kBackendAbi = 85;
+inline constexpr int kBackendAbi = 86;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -113,8 +113,8 @@ struct BackendCaps {
   bool rife_fused = false;
   // DistilDRBA cut into four small networks joined by glue kernels (kernels/spec/drba_fused.h).
   bool drba_fused = false;
-  // GMFSS Fortuna Union: KernelOps::gmfss_frames and soft_splat_fill, and an engine that builds its two
-  // graphs (GMFlow and its transformers).
+  // GMFSS Fortuna Union: KernelOps::gmfss_frames, an engine that builds its two graphs (GMFlow and its
+  // transformers), and the splats between them, by KernelOps::soft_splat_fill or in the second one.
   bool gmfss = false;
   // Lanes that really overlap on the device (gpu/lanes.h); 1: use_lane changes nothing.
   int lanes = 1;
@@ -203,6 +203,9 @@ class Engine {
   // A is the B of the last GMFSS pass and the player still holds its output tensors. True: the engine reuses
   // the features, which the player can bind to the same tensors.
   virtual bool next_gmfss_pair(bool /*follows*/) { return false; }
+  // The instant of the next calls to a GMFSS fusion, in [0, 1]. False: the engine reads it as an input, with
+  // the images and the features already pushed there (KernelOps::soft_splat_fill).
+  virtual bool next_instant(float /*t*/) { return false; }
   // Moving tiles (kernels/spec/span_tiles.h): the engine's tile grid at its size; tile_w zero for an engine
   // that can only compute the whole frame.
   virtual kernels::SpanTileGrid span_tile_grid() const { return {}; }

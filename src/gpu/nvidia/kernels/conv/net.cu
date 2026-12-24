@@ -66,9 +66,8 @@ bool read_card(bands::Card& card, std::string& error) {
     error = std::string("properties of the card: ") + cudaGetErrorString(result);
     return false;
   }
-  // Two transfers per clock on each bit of the bus, of which nine tenths are data in practice.
-  card = {
-      .cache = l2, .sms = std::max(sms, 1), .memory = .9 * 2. * memory * (width / 8.) / std::max(clock, 1)};
+  sms = std::max(sms, 1);
+  card = {.cache = l2, .sms = sms, .memory = bands::memory_rate(memory, width, clock, sms)};
   return true;
 }
 
@@ -145,6 +144,11 @@ void Net::place() {
 
 // --- Run ---
 
+Place whole(const Tensor& t, void* data) {
+  return {
+      .data = static_cast<char*>(data), .ring = {.rows = t.height, .origin = 0}, .at = stride(t, t.height)};
+}
+
 // lowest: the first row of the tensor the launch touches.
 Place Net::at(const bands::Plan& chain, int tensor, int lowest, char* area,
               std::span<void* const> bound) const {
@@ -160,9 +164,8 @@ Place Net::at(const bands::Plan& chain, int tensor, int lowest, char* area,
             .ring = {.rows = rows, .origin = turns * rows - place.shift},
             .at = stride(t, rows)};
   }
-  char* const data = t.bound >= 0 ? static_cast<char*>(bound[static_cast<std::size_t>(t.bound)])
-                                  : area + offsets_[static_cast<std::size_t>(tensor)];
-  return {.data = data, .ring = {.rows = t.height, .origin = 0}, .at = stride(t, t.height)};
+  return whole(t, t.bound >= 0 ? bound[static_cast<std::size_t>(t.bound)]
+                               : area + offsets_[static_cast<std::size_t>(tensor)]);
 }
 
 void Net::run(cudaStream_t stream, void* area, std::span<void* const> bound) const {
