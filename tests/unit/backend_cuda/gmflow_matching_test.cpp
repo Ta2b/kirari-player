@@ -1,12 +1,10 @@
 // GMFlow's matchings on the card (nets/gmflow/kernels.h), global and local, and the propagations of the flow
-// that follow them, against the softmax written out in double, token by token. The tokens and the flows lie
-// between NaNs: a kernel that reads outside the image it is given shows it in its output.
+// that follow them, against the softmax written out in double, token by token.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cuda_runtime_api.h>
-#include <limits>
 #include <span>
 #include <string>
 #include <vector>
@@ -15,14 +13,12 @@
 
 #include "backend_fixture.h"
 #include "conv_reference.h"
-#include "gpu/nvidia/device_buffer.h"
+#include "fenced.h"
 #include "gpu/nvidia/nets/gmflow/kernels.h"
 #include "node_parity.h"
 
 namespace kirari::test {
 namespace {
-
-using gpu::cuda::DeviceBuffer;
 
 constexpr int kModel = 128, kDirections = 2;
 
@@ -33,39 +29,6 @@ struct Size {
 
 std::string named(const char* what, Size size) {
   return std::string(what) + "." + std::to_string(size.height) + "x" + std::to_string(size.width);
-}
-
-// Values on the card between two pages of NaN.
-template <typename T>
-class Fenced {
- public:
-  Fenced(std::span<const float> values, T nan) : count_(values.size()) {
-    std::vector<T> all(count_ + 2 * kFence, nan);
-    std::ranges::transform(values, all.begin() + kFence, [](float v) {
-      if constexpr (sizeof(T) == 2)
-        return kernels::ref::float_to_half(v);
-      else
-        return v;
-    });
-    REQUIRE(buffer_.upload(all.data(), all.size() * sizeof(T)) == cudaSuccess);
-  }
-  T* get() const { return buffer_.template as<T>() + kFence; }
-  std::vector<T> read() const {
-    std::vector<T> out(count_);
-    REQUIRE(cudaMemcpy(out.data(), get(), count_ * sizeof(T), cudaMemcpyDeviceToHost) == cudaSuccess);
-    return out;
-  }
-
- private:
-  static constexpr std::size_t kFence = 4096;
-  std::size_t count_;
-  DeviceBuffer buffer_;
-};
-Fenced<std::uint16_t> halves(std::span<const float> values) {
-  return {values, std::uint16_t{0x7e00}};
-}
-Fenced<float> floats(std::span<const float> values) {
-  return {values, std::numeric_limits<float>::quiet_NaN()};
 }
 
 // The softmax of the products of a token with others, and the mean of their values it weighs.
@@ -180,9 +143,8 @@ TEST_CASE("Native GMFlow: local matching and propagation against the softmax in 
   for (const Size size : {Size{1, 1}, Size{5, 7}, Size{9, 33}, Size{40, 48}, Size{144, 240}})
     for (const float reach : {1.5F, 4.F}) {
       const Inputs in(size, 2 * kDirections, reach);
-      const auto tokens = halves(in.query), queries = halves(std::span(in.query).first(in.keys.size())),
-                 keys = halves(in.keys);
-      const auto flow = floats(in.flow), out = floats(std::vector<float>(in.flow.size()));
+      const FencedHalves tokens(in.query), queries(std::span(in.query).first(in.keys.size())), keys(in.keys);
+      const FencedFloats flow(in.flow), out(in.flow.size());
       REQUIRE(gpu::cuda::launch_gmflow_local_match(nullptr, tokens.get(), flow.get(), size.height, size.width,
                                                    out.get()) == cudaSuccess);
       const std::vector<float> targets(
@@ -202,8 +164,8 @@ TEST_CASE("Native GMFlow: global matching and propagation against the softmax in
   for (const Size size : {Size{1, 1}, Size{5, 7}, Size{17, 31}, Size{36, 60}})
     for (const float reach : {1.5F, 4.F}) {
       const Inputs in(size, kDirections, reach);
-      const auto tokens = halves(in.query), keys = halves(in.keys);
-      const auto flow = floats(in.flow), out = floats(std::vector<float>(in.flow.size()));
+      const FencedHalves tokens(in.query), keys(in.keys);
+      const FencedFloats flow(in.flow), out(in.flow.size());
       REQUIRE(gpu::cuda::launch_gmflow_global_match(nullptr, tokens.get(), size.height, size.width,
                                                     out.get()) == cudaSuccess);
       check_node(named("gmflow.global_match", size), out.read(),
