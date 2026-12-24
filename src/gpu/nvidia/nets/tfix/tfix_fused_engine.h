@@ -53,13 +53,8 @@ class TfixEncoderEngine final : public Engine {
 
  private:
   explicit TfixEncoderEngine(const TfixFusedKey& key) : key_(key), frames_(key.height, key.width) {}
-  // At half size, the three planes that the convolutions read: at the start of the area, before their own
-  // workspace.
-  std::int64_t image_bytes() const;
-  std::int64_t work_bytes() const { return image_bytes() + convolutions_->workspace_bytes(); }
-
   TfixFusedKey key_;
-  std::unique_ptr<tfix::Encoder> convolutions_;
+  std::unique_ptr<tfix::Encoder> encoder_;
   tfix::Frames frames_;
   std::vector<std::string> inputs_{"input"};
   std::vector<std::string> outputs_{"features"};

@@ -1,7 +1,7 @@
 // The kernels that link the blocks of DistilDRBA in the CUDA backend (docs/engines.md, "DistilDRBA"), without
-// a model, at the two scales of the network (kernels/spec/drba_fused.h): the encoder on images reduced first,
-// the assembly of each block in its two parts, the head of the last one, the enlarged motion, the created
-// image. Random data, against the same steps in double (kernels/ref/drba_fused.h, conv_reference.h).
+// a model, at the two scales of the network (kernels/spec/drba_fused.h): the assembly of each block in its
+// two parts, the head of the last one, the enlarged motion, the created image. Random data, against the same
+// steps in double (kernels/ref/drba_fused.h, conv_reference.h). The encoder: encoder_test.cpp.
 #include "kernels/ref/drba_fused.h"
 
 #include <algorithm>
@@ -128,56 +128,6 @@ Given given_by(const DrbaFusedState& s, int k) {
   return given(by_pixels(s.y[static_cast<std::size_t>(k)], dims.height, dims.width, dims.channels));
 }
 
-// --- Encoder ---
-
-// height × width: of the encoding.
-void check_encoder(int reduce, int height, int width, std::uint32_t seed) {
-  INFO(std::format("{}x{} after a reduction of {}", width, height, reduce));
-  Draw draw(seed);
-  const std::array<onnx::GmfssGridConv, 4> convs{
-      draw.conv(3, 16, 2, false, 1.F, kSlope), draw.conv(16, 16, 1, false, 1.F, kSlope),
-      draw.conv(16, 16, 1, false, 1.F, kSlope), draw.conv(16, 16, 2, true)};
-  std::vector<cuda::RifeNativeConv> layers;
-  std::ranges::transform(convs, std::back_inserter(layers), native);
-  // The image to encode is the middle one. Around [0, 1], a little out of it: the colours stored are clamped,
-  // the encoding is not.
-  DrbaFusedState state{.plan = {.tail = reduce}, .height = reduce * height, .width = reduce * width};
-  const std::size_t plane = area_of(state.height, state.width);
-  state.images = by_planes(draw.values(state.height, state.width, 9, .55F));
-  for (double& v : state.images) v = as_half(v + .5);
-  const auto reduced = [&](int by) {
-    const std::vector<double> images = kernels::ref::drba_fused_images(state, by);
-    const auto size = static_cast<std::ptrdiff_t>(images.size() / kImages);
-    return std::vector<double>(images.begin() + size, images.begin() + 2 * size);
-  };
-  Values encoding = by_pixels(reduced(reduce), height, width, 3);
-  for (const onnx::GmfssGridConv& conv : convs) encoding = convolved(conv, encoding, nullptr);
-
-  cudaError_t error = cudaSuccess;
-  const auto encoder = rife::Encoder::create(layers, height, width, reduce, nullptr, error);
-  const auto frames = drba::Frames::create(height, width, error);
-  REQUIRE(encoder != nullptr);
-  REQUIRE(frames != nullptr);
-  const Device from(state.images.size() * sizeof(std::uint16_t)),
-      workspace(static_cast<std::size_t>(encoder->workspace_bytes()));
-  upload_half(from.get(), state.images);
-  const rife::Encoded& to = frames->at(1).texels;
-  REQUIRE(encoder->run(nullptr, static_cast<const std::uint16_t*>(from.get()) + kColours * plane, to,
-                       workspace.get()) == cudaSuccess);
-  for (int size = 0; size < drba::kLevels; ++size)
-    CHECK(colours_apart(to.colours[size], reduced(reduce << size), height >> size, width >> size) <= .5001);
-  const std::vector<double> want = by_planes(encoding);
-  const auto check = [&](const char* what, const std::uint32_t* texels, const std::vector<double>& planes,
-                         int h, int w) {
-    std::vector<double> got;
-    for (std::size_t k = 0; k < drba::kPairs; ++k)
-      std::ranges::copy(read_pair(texels + k * cuda::Textures::stride(h, w), h, w), std::back_inserter(got));
-    check_node(std::format("drba.encoder.{}", what), got, planes, 1e-6);
-  };
-  check("whole", to.pairs[0], want, height, width);
-  check("half", to.pairs[1], halved(want, height, width), height / 2, width / 2);
-}
-
 // --- Assembly ---
 
 void check_assembly(const DrbaFusedPlan& plan, int h, int w, std::uint32_t seed) {
@@ -284,14 +234,6 @@ constexpr DrbaFusedPlan kNormal{.tail = 4}, kHalfFlow{.tail = 8};
 
 }  // namespace
 
-TEST_CASE("Fused DistilDRBA: the CUDA encoder follows the double-precision reference",
-          "[backend_cuda][cuda][drba_fused][parity]") {
-  if (!has_cuda()) SKIP("no NVIDIA GPU");
-  check_encoder(4, 64, 128, 1);
-  check_encoder(4, 48, 88, 2);  // not whole tiles
-  check_encoder(8, 32, 64, 3);
-}
-
 TEST_CASE("Fused DistilDRBA: the CUDA assembly of each block follows the double-precision reference",
           "[backend_cuda][cuda][drba_fused][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
@@ -323,17 +265,6 @@ TEST_CASE("Fused DistilDRBA: a layer no CUDA kernel does is refused", "[backend_
   CHECK(refused(draw.conv(58, 64, 2, false, 1.F, kSlope), 0));
   CHECK(refused(draw.conv(58, 96, 2), 0));
   CHECK(refused(draw.conv(58, 96, 2, false, 1.F, 1.5F), 0));
-  // A reduction that is not the network's.
-  cudaError_t error = cudaSuccess;
-  std::vector<cuda::RifeNativeConv> layers;
-  for (const onnx::GmfssGridConv& conv :
-       {draw.conv(3, 16, 2, false, 1.F, kSlope), draw.conv(16, 16, 1, false, 1.F, kSlope),
-        draw.conv(16, 16, 1, false, 1.F, kSlope), draw.conv(16, 16, 2, true)})
-    layers.push_back(native(conv));
-  CHECK(rife::Encoder::create(layers, 64, 64, 2, nullptr, error) == nullptr);
-  CHECK(error == cudaErrorInvalidValue);
-  CHECK(rife::Encoder::create(layers, 64, 64, 1, nullptr, error) == nullptr);  // RIFE's has four channels
-  CHECK(error == cudaErrorInvalidValue);
 }
 
 }  // namespace kirari::test

@@ -194,24 +194,15 @@ std::vector<double> given_flow(const std::vector<double>& input, const kernels::
 
 // --- What is kept of a frame ---
 
-void check_frame(int h, int w, bool half, std::uint32_t seed) {
-  INFO(std::format("{}x{}{}", w, h, half ? ", half of the frame" : ""));
+void check_frame(int h, int w, std::uint32_t seed) {
+  INFO(std::format("{}x{}", w, h));
   std::mt19937 rng(seed);
-  std::uniform_real_distribution<double> colour(0., 1.), feature(-2., 2.);
-  const int scale = half ? 2 : 1;
-  std::vector<double> rgb(kImage * area_of(scale * h, scale * w));
-  std::ranges::generate(rgb, [&] { return as_half(colour(rng)); });
+  std::uniform_int_distribution<int> colour(0, 1023);
+  std::uniform_real_distribution<double> feature(-2., 2.);
   TfixFusedState state{.height = h, .width = w, .images = {}, .traits = {}, .y = {}};
   std::vector<double>& image = state.images[0];
-  for (std::size_t c = 0; c < kImage; ++c)
-    for (int y = 0; y < h; ++y)
-      for (int x = 0; x < w; ++x) {
-        double sum = 0.;
-        for (int i = 0; i < scale * scale; ++i)
-          sum += rgb[c * area_of(scale * h, scale * w) + area_of(scale * y + i / scale, scale * w) +
-                     static_cast<std::size_t>(scale * x + i % scale)];
-        image.push_back(sum / (scale * scale));
-      }
+  image.resize(kImage * area_of(h, w));
+  std::ranges::generate(image, [&] { return colour(rng) / 1023.; });
 
   // The output of the encoder, half the size of the image, enlarged by the graph.
   Values points(h / 2, w / 2, tfix::kEncoded);
@@ -224,22 +215,13 @@ void check_frame(int h, int w, bool half, std::uint32_t seed) {
         kernels::ref::graph::resize(small.data() + c * area_of(h / 2, w / 2), h / 2, w / 2, h, w),
         std::back_inserter(state.traits[0]));
 
-  const Device from(rgb.size() * sizeof(std::uint16_t)), planes(image.size() * sizeof(std::uint16_t)),
-      buffer(kernels::tfix_texels(h, w).bytes + kernels::kTfixTexelBase);
-  upload_half(from.get(), rgb);
+  const Device buffer(kernels::tfix_texels(h, w).bytes + kernels::kTfixTexelBase);
   const tfix::Kept kept = tfix::kept_in(buffer.get(), h, w);
   tfix::Frames frames(h, w);
   tfix::Frame frame;
   REQUIRE(frames.find(buffer.get(), frame) == cudaSuccess);
-  REQUIRE(tfix::launch_image({.rgb = from.get(),
-                              .planes = half ? planes.get() : nullptr,
-                              .height = h,
-                              .width = w,
-                              .texels = kept.image},
-                             nullptr) == cudaSuccess);
+  send_colours(kept.image, image, h, w);
   REQUIRE(tfix::launch_levels(frame.image, encoded.get(), kept, h, w, nullptr) == cudaSuccess);
-  CHECK(colours_apart(kept.image, image, h, w) <= .501);
-  if (half) check_node("tfix.frame.reduced", download_half(planes.get(), image.size()), image, 1e-7);
   for (int level = 0; level < kernels::kTfixLevels; ++level) {
     const kernels::TfixDims size = kernels::tfix_level(level, h, w);
     const std::size_t area = area_of(size.height, size.width);
@@ -436,11 +418,10 @@ void check_blend(int h, int w, bool half, std::uint32_t seed) {
 TEST_CASE("TemporalFix on CUDA: what is kept of a frame follows the double-precision reference",
           "[backend_cuda][cuda][tfix_kernels][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  for (const bool half : {false, true}) {
-    check_frame(128, 256, half, 1);
-    check_frame(134, 202, half, 2);  // sizes that the levels round up
-    check_frame(16, 16, half, 3);
-  }
+  check_frame(128, 256, 1);
+  check_frame(134, 202, 2);  // sizes that the levels round up
+  check_frame(16, 16, 3);
+  check_frame(270, 480, 4);
 }
 
 TEST_CASE("TemporalFix on CUDA: each block follows the double-precision reference",

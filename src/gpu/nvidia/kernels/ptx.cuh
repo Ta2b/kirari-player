@@ -44,6 +44,12 @@ __device__ __forceinline__ void cp_async_wait() {
 #endif
 }
 
+// The 32 bytes around at come to the L2 in the background, if ok.
+__device__ __forceinline__ void prefetch_l2(const void* at, bool ok) {
+  asm volatile("{ .reg .pred p;\n setp.ne.u32 p, %0, 0;\n @p prefetch.global.L2 [%1]; }" ::"r"(ok ? 1U : 0U),
+               "l"(at));
+}
+
 __device__ __forceinline__ uint4 lds128(std::uint32_t addr) {
   uint4 v;
   asm volatile("ld.shared.v4.u32 {%0,%1,%2,%3}, [%4];\n"
