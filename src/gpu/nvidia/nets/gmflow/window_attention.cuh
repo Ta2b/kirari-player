@@ -28,8 +28,8 @@ namespace kirari::gpu::cuda::gmflow {
 struct AttentionParams {
   const uint4 *q, *k;  // of the wave, packed (nets/gmflow/windows.h)
   const uint4* v;      // [tile][32][128] FP16
-  const uint4* x;      // of the self-attention, the residual: [image][token][128] FP16, as out
-  uint4* out;
+  const uint4* x;      // of the self-attention, the residual: [image][token][128] FP16
+  uint4* out;          // as x, which it may be
   // Of the self-attention: the queries that it leaves, in the place of its own ones or elsewhere, their
   // weights, [128 outputs][128 inputs as the norm has them] FP16, and the score of one of them by a key.
   uint4* next;
@@ -374,7 +374,7 @@ class AttentionWarp {
 #pragma unroll
       for (int c = 0; c < 4; ++c)
 #pragma unroll
-        for (int r = 0; r < 4; ++r) x[c][r] = __ldg(p_.x + at[r] + 4 * c);
+        for (int r = 0; r < 4; ++r) x[c][r] = p_.x[at[r] + 4 * c];
     __half2 gain[4], offset[4];
 #pragma unroll
     for (int r = 0; r < 4; ++r) {

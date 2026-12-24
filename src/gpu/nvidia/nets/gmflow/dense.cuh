@@ -1,5 +1,5 @@
-// The MLP of GMFlow's transformer, from the RTX 30 on (docs/engines.md): out = x + LN(W2 · GELU(W1 · [x,
-// message])), 1,024 hidden channels.
+// The MLP of GMFlow's transformer, from the RTX 30 on (docs/engines.md): x + LN(W2 · GELU(W1 · [x, message]))
+// in the place of x, 1,024 hidden channels.
 //
 // One block per SM, on 128 tokens at a time, a pass, which stay in shared memory while the weights go through
 // it by stages of 8 KB (nets/gmflow/stages.h): half of what a block of 64 tokens would ask from the L2. The
@@ -22,8 +22,8 @@
 namespace kirari::gpu::cuda::gmflow {
 
 struct DenseParams {
-  const uint4 *x, *message;  // [tokens][128] FP16, as out
-  uint4* out;
+  uint4* x;              // [tokens][128] FP16, where the result goes
+  const uint4* message;  // as x
   const Block* blocks;   // first and last: parts
   const Part* parts;     // pass: 128 tokens; steps: slices of the hidden layer
   const uint4* weights;  // stages, as stored_at: [4 ticks][4 times 2 n8 tiles][32 lanes]
@@ -154,6 +154,15 @@ class DenseWarp {
   // The rows of the warp in a pass.
   __device__ __forceinline__ void write(const Outputs& o, int pass) const {
     const unsigned lane = threadIdx.x & 31;
+    const int first = pass * kGroup + static_cast<int>(threadIdx.x / 32 * 16 + lane / 4);
+    uint4* to[2];
+    uint4 x[2][4];
+#pragma unroll
+    for (int r = 0; r < 2; ++r) {
+      to[r] = p_.x + static_cast<std::int64_t>(min(first + 8 * r, p_.tokens - 1)) * 16 + (lane & 3);
+#pragma unroll
+      for (int c = 0; c < 4; ++c) x[r][c] = to[r][4 * c];
+    }
 #pragma unroll
     for (int r = 0; r < 2; ++r) {
       const auto pair = [&](int n) { return make_float2(o.all[n][2 * r], o.all[n][2 * r + 1]); };
@@ -162,13 +171,10 @@ class DenseWarp {
 #pragma unroll
       for (int n = 0; n < 16; ++n) row.add(pair(n));
       const Moments of = row.moments(p_.epsilon);
-      const int token = pass * kGroup + static_cast<int>(threadIdx.x / 32 * 16 + lane / 4) + 8 * r;
-      const std::int64_t at = static_cast<std::int64_t>(min(token, p_.tokens - 1)) * 16 + (lane & 3);
 #pragma unroll
       for (int c = 0; c < 4; ++c) {
-        const uint4 v =
-            normalized(pair, of, shared_ + kDenseNorm + (lane & 3) * 64, c, __ldg(p_.x + at + 4 * c));
-        if (token < p_.tokens) p_.out[at + 4 * c] = v;
+        const uint4 v = normalized(pair, of, shared_ + kDenseNorm + (lane & 3) * 64, c, x[r][c]);
+        if (first + 8 * r < p_.tokens) to[r][4 * c] = v;
       }
     }
   }

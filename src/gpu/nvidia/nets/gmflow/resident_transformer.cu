@@ -4,7 +4,8 @@
 //
 // The regions go by waves: q, k and v of a wave are computed, read by its attentions and written over by the
 // next ones, so that they stay in the L2. A wave goes through both attentions of a block; then the MLP, on
-// all the tokens. A card whose L2 would ask for too many waves does them all at once.
+// all the tokens, which are replaced where they are. A card whose L2 would ask for too many waves does them
+// all at once.
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -165,7 +166,7 @@ constexpr Costs kDenseCosts{.finish = .5, .cut = .1, .least = 1};
 class ResidentTransformer final : public GmflowTransformerNet {
  public:
   ResidentTransformer(int images, int tokens, std::size_t bytes)
-      : GmflowTransformerNet(bytes), images_(images), tokens_(tokens) {}
+      : GmflowTransformerNet(bytes, bytes), images_(images), tokens_(tokens) {}
 
   bool build(const onnx::GmflowAttention& attention, const onnx::GmflowMlp& mlp, int splits, int height,
              int width, const bands::Card& card, std::string& error) {
@@ -261,9 +262,10 @@ class ResidentTransformer final : public GmflowTransformerNet {
   }
   Handover left() const { return {left_.as<uint4>(), ready_.as<unsigned>()}; }
 
-  // The attentions of a block on a wave: x + the self-attention in self, the cross-attention in message.
+  // The attentions of a block on a wave: x + the self-attention in out, which x may be, the cross-attention
+  // in message.
   void attend(cudaStream_t stream, int block, const Grid& grid, const WaveTables& wave, const uint4* x,
-              uint4* self, uint4* message) const {
+              uint4* out, uint4* message) const {
     const Attention& a = attention_[at(block)];
     const int* const order = table<int>(grid.order) + wave.first * kTile;
     auto *const q = projected_[0].as<uint4>(), *const k = projected_[1].as<uint4>();
@@ -284,7 +286,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
                              .k = k,
                              .v = projected_[at(2 + cross)].as<const uint4>(),
                              .x = x,
-                             .out = cross != 0 ? message : self,
+                             .out = cross != 0 ? message : out,
                              .next = q,
                              .next_weights = a.next_queries.as<const uint4>(),
                              .score = score_,
@@ -303,17 +305,16 @@ class ResidentTransformer final : public GmflowTransformerNet {
     gmflow::attend<false><<<wave.attention[1].blocks, kThreads, kAttentionBytes<false>, stream>>>(on(1));
   }
 
-  cudaError_t launch_blocks(cudaStream_t stream, const void* in, void* out, void* self,
-                            void* message) const override {
+  // scratch: what the cross-attentions of a block leave.
+  cudaError_t launch_blocks(cudaStream_t stream, const void* in, void* out, void* scratch) const override {
     const auto* current = static_cast<const uint4*>(in);
-    auto *const x = static_cast<uint4*>(self), *const m = static_cast<uint4*>(message);
+    auto *const x = static_cast<uint4*>(out), *const message = static_cast<uint4*>(scratch);
     for (int block = 0; block < onnx::kGmflowBlocks; ++block) {
       const Grid& grid = grids_[at(block % 2)];
-      for (const WaveTables& wave : grid.waves) attend(stream, block, grid, wave, current, x, m);
+      for (const WaveTables& wave : grid.waves) attend(stream, block, grid, wave, current, x, message);
       const Dense& d = dense_[at(block)];
       dense<<<parts_.blocks, kThreads, kDenseBytes, stream>>>({.x = x,
-                                                               .message = m,
-                                                               .out = static_cast<uint4*>(out),
+                                                               .message = message,
                                                                .blocks = table<Block>(parts_.at[0]),
                                                                .parts = table<Part>(parts_.at[1]),
                                                                .weights = d.weights.as<const uint4>(),
@@ -321,7 +322,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
                                                                .left = left(),
                                                                .tokens = images_ * tokens_,
                                                                .epsilon = d.epsilon});
-      current = static_cast<const uint4*>(out);
+      current = x;
     }
     return cudaGetLastError();
   }
