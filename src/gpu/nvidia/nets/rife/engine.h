@@ -31,10 +31,6 @@ class RifeFusedEngine final : public InterpolationEngine {
       const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces,
       const std::shared_ptr<SharedActivations>& shared);
 
-  // The window of the source frame in the filled tensor (kernels::rife_window), which the backend knows
-  // through rife_input: the warp of the image does not go outside it. Outside the tensor: the tensor.
-  void set_window(const kernels::Window& window);
-
  private:
   struct Block {
     std::unique_ptr<rife::Glue> glue;
@@ -46,11 +42,9 @@ class RifeFusedEngine final : public InterpolationEngine {
   std::expected<void, Refusal> add_block(const RifeNativePiece& piece, cudaStream_t loading);
 
   std::expected<void, Refusal> chain(cudaStream_t stream, const Call& call) const override;
-  std::uintptr_t variant() const override;  // the window
 
   kernels::RifeFusedPlan plan_;
   kernels::RifeWarp warp_;
-  kernels::Window window_;  // set_window
   std::unique_ptr<rife::Frames> frames_;
   std::unique_ptr<rife::Encoder> encoder_;
   std::vector<Block> blocks_;

@@ -2,11 +2,13 @@
 // (gpu::Engine::next_times_only, another instant of the same pair; next_pair_follows, B taken over as A at
 // the next pair) returns the exact bytes of the chain that encodes both images at each call. Three images,
 // two pairs in two input buffers, two instants per pair; the run three times in a row (direct execution, CUDA
-// graph capture, replay). Another engine that runs between two calls in the same activation area, a second
+// graph capture, replay). A motion has the same bytes when the engine reads the images where they are
+// (KernelOps::rife_frames). Another engine that runs between two calls in the same activation area, a second
 // RIFE or a SPAN, does not touch it: each RIFE keeps its own images (nets/rife/frames.h). Hidden test, on the
 // NVIDIA card and the player's models: kirari_backend_cuda_tests "[.rife_fused]".
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cuda_runtime_api.h>
@@ -77,6 +79,10 @@ std::unique_ptr<gpu::Engine> fused_engine(gpu::Backend& backend, const fs::path&
   return std::move(*engine);
 }
 
+// How a call makes its input: the images written in it, or left where they are (a motion alone), or nothing
+// but the instant.
+enum class Fill : std::uint8_t { Images, InPlace, Instant };
+
 void kept_encoding_is_exact(const std::string& file, bool motion) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
@@ -94,12 +100,12 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   const std::unique_ptr<gpu::Engine> other = fused_engine(backend, onnx, scratch, h, w, !motion);
 
   const gpu::Shape rgb{.dims = {1, 3, h, w}};
-  std::array<std::unique_ptr<gpu::TensorBuffer>, 3> images;
+  std::array<std::unique_ptr<gpu::TensorBuffer>, 3> images;  // two points and two lines of black around them
   for (std::size_t i = 0; i < images.size(); ++i) {
-    auto made = backend.alloc_tensor(gpu::TensorType::F16, rgb);
+    auto made = backend.alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, h - 4, w - 4}});
     REQUIRE(made);
     images[i] = std::move(*made);
-    upload(images[i]->tensor(), drawing(h, w, 6 * static_cast<int>(i)));
+    upload(images[i]->tensor(), drawing(h - 4, w - 4, 6 * static_cast<int>(i)));
   }
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> inputs;
   for (auto& input : inputs) {
@@ -135,15 +141,14 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   };
 
   enum class Say { Nothing, TimesOnly, Follows };
-  // The pair (first, first + 1) in buffer buffer at instant t; whole rewrites everything, otherwise rife_time
-  // only writes the instant.
-  const auto call = [&](std::size_t first, std::size_t buffer, float t, bool whole, Say say) {
-    const gpu::Tensor& input = inputs[buffer]->tensor();
-    if (whole) {
-      REQUIRE(backend.kernels()->rife_input(images[first]->tensor(), images[first + 1]->tensor(), t, input));
-    } else {
-      REQUIRE(backend.kernels()->rife_time(input, t));
-    }
+  // The pair (first, first + 1) in buffer buffer at instant t.
+  const auto call = [&](std::size_t first, std::size_t buffer, float t, Fill fill, Say say) {
+    const gpu::Tensor &a = images[first]->tensor(), &b = images[first + 1]->tensor(),
+                      &input = inputs[buffer]->tensor();
+    gpu::KernelOps& ops = *backend.kernels();
+    REQUIRE((fill == Fill::Images    ? ops.rife_input(a, b, t, input)
+             : fill == Fill::InPlace ? ops.rife_frames(a, b, t, input)
+                                     : ops.rife_time(input, t)));
     if (say == Say::TimesOnly) fused->next_times_only();
     if (say == Say::Follows) fused->next_pair_follows();
     const std::array ins{input};
@@ -161,13 +166,22 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
       Step{0, 0, 0.25F, true, Say::Nothing}, Step{0, 0, 0.75F, false, Say::TimesOnly},
       Step{1, 1, 0.5F, true, Say::Follows}, Step{1, 1, 0.25F, false, Say::TimesOnly}};
   std::vector<std::vector<std::uint16_t>> want;
-  for (const Step& s : steps) want.push_back(call(s.first, s.buffer, s.t, true, Say::Nothing));
-  CHECK(want[0] != want[1]);                 // the instant does change the output
-  for (int round = 0; round < 3; ++round) {  // direct, capture, replay
-    for (std::size_t i = 0; i < steps.size(); ++i) {
-      const Step& s = steps[i];
-      INFO("round " << round << ", call " << i);
-      CHECK(call(s.first, s.buffer, s.t, s.whole, s.say) == want[i]);
+  for (const Step& s : steps) want.push_back(call(s.first, s.buffer, s.t, Fill::Images, Say::Nothing));
+  CHECK(want[0] != want[1]);  // the instant does change the output
+  for (const Fill whole : {Fill::Images, Fill::InPlace}) {
+    if (whole == Fill::InPlace) {
+      if (!motion) continue;
+      // Nothing is read there any more but the instant.
+      for (const auto& input : inputs)
+        upload(input->tensor(), std::vector<float>(std::size_t{11} * h * w, std::nanf("")));
+    }
+    for (int round = 0; round < 3; ++round) {  // direct, capture, replay
+      for (std::size_t i = 0; i < steps.size(); ++i) {
+        const Step& s = steps[i];
+        INFO("images " << (whole == Fill::Images ? "written" : "in place") << ", round " << round << ", call "
+                       << i);
+        CHECK(call(s.first, s.buffer, s.t, s.whole ? whole : Fill::Instant, s.say) == want[i]);
+      }
     }
   }
   auto* engine = static_cast<gpu::cuda::RifeFusedEngine*>(fused.get());
@@ -179,7 +193,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
     REQUIRE(backend.enqueue(*other, other_in, other_tensors));
     const auto before = engine->encode_counts();
     INFO("after the other engine, instant " << t);
-    CHECK(call(1, 1, t, false, Say::TimesOnly) == want[t == 0.5F ? 2 : 3]);
+    CHECK(call(1, 1, t, Fill::Instant, Say::TimesOnly) == want[t == 0.5F ? 2 : 3]);
     CHECK(engine->encode_counts().none == before.none + 1);
   }
   // A refusal forgets the announcement: the next call on the same buffer gives the same bytes.
@@ -187,7 +201,51 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   const auto refused = backend.enqueue(*fused, refused_in, {});
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::ShapeInvalid);
-  CHECK(call(1, 1, 0.5F, false, Say::TimesOnly) == want[2]);
+  CHECK(call(1, 1, 0.5F, Fill::Instant, Say::TimesOnly) == want[2]);
+}
+
+// Images left where they are serve a motion, which does not warp them, while they are there; the encoder
+// reads their pixels by twos.
+void images_in_place_or_refused(const std::string& file) {
+  const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
+  Loaded loaded;
+  REQUIRE(loaded.backend != nullptr);
+  gpu::Backend& backend = *loaded.backend;
+  constexpr int h = 384;
+  constexpr int w = 640;
+  const fs::path scratch = kirari::test::scratch_root() / "kirari-rife-fused-encode-test";
+  fs::create_directories(scratch);
+  const auto tensor = [&](std::int64_t planes, int height, int width) {
+    auto made = backend.alloc_tensor(gpu::TensorType::F16, {.dims = {1, planes, height, width}});
+    REQUIRE(made);
+    return std::move(*made);
+  };
+  const auto refusal = [](const std::expected<void, Refusal>& call) {
+    REQUIRE_FALSE(call);
+    return call.error().code;
+  };
+  gpu::KernelOps& ops = *backend.kernels();
+  auto a = tensor(3, h - 4, w), b = tensor(3, h - 4, w);
+  for (const auto& image : {a.get(), b.get()}) upload(image->tensor(), drawing(h - 4, w, 0));
+  const auto odd = tensor(3, h - 5, w), input = tensor(11, h, w), image = tensor(3, h, w),
+             flow = tensor(4, h, w), mask = tensor(1, h, w);
+  CHECK(refusal(ops.rife_frames(odd->tensor(), odd->tensor(), .5F, input->tensor())) ==
+        RefusalCode::FormatUnsupported);
+
+  const std::array ins{input->tensor()};
+  std::array gives_image{image->tensor()};
+  std::array gives_motion{flow->tensor(), mask->tensor()};
+  const auto images = fused_engine(backend, onnx, scratch, h, w, false),
+             motions = fused_engine(backend, onnx, scratch, h, w, true);
+  REQUIRE(ops.rife_frames(a->tensor(), b->tensor(), .5F, input->tensor()));
+  CHECK(refusal(backend.enqueue(*images, ins, gives_image)) == RefusalCode::FormatUnsupported);
+  CHECK(backend.enqueue(*motions, ins, gives_motion));
+  b.reset();
+  CHECK(refusal(backend.enqueue(*motions, ins, gives_motion)) == RefusalCode::SequenceOrder);
+  REQUIRE(ops.rife_input(a->tensor(), a->tensor(), .5F, input->tensor()));
+  CHECK(backend.enqueue(*images, ins, gives_image));
 }
 
 // On a single lane, SPAN and RIFE share the activation area. A SPAN run between two calls writes over what
@@ -290,6 +348,14 @@ TEST_CASE("Fused RIFE: the encoding reused from one call to the next renders the
   SECTION("4.25, image") {
     kept_encoding_is_exact("rife_v4.25.onnx", false);
   }
+  SECTION("4.25, flow and mask") {
+    kept_encoding_is_exact("rife_v4.25.onnx", true);
+  }
+}
+
+TEST_CASE("Fused RIFE: images left where they are are read there, or refused",
+          "[.rife_fused][backend_cuda][cuda]") {
+  images_in_place_or_refused("rife_v4.22_lite.onnx");
 }
 
 }  // namespace kirari::test

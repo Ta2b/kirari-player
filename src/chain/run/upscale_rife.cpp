@@ -33,11 +33,13 @@ std::expected<void, Refusal> RifePasses::write_pair(float t) {
   const gpu::Tensor& b = smooth_.right().rgb->tensor();
   std::expected<void, Refusal> ok;
   bool written = false;
-  if (mesh_[pair_] && pair_op_) {
-    ok = ops.rife_pair(a, b, t, input());
-    written = ok || ok.error().code != RefusalCode::FormatUnsupported;
-    if (!written) pair_op_ = false;
-  }
+  const auto attempt = [&](bool& op, auto write) {
+    if (written || !op) return;
+    ok = (ops.*write)(a, b, t, input());
+    written = op = ok || ok.error().code != RefusalCode::FormatUnsupported;
+  };
+  if (setup_.rife == nullptr) attempt(frames_op_, &gpu::KernelOps::rife_frames);
+  if (mesh_[pair_]) attempt(pair_op_, &gpu::KernelOps::rife_pair);
   if (!written) {
     ok = ops.rife_input(a, b, t, input());
     mesh_[pair_] = ok.has_value();
