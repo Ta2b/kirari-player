@@ -6,6 +6,7 @@
 
 #include "gpu/nvidia/nets/artcnn/block.cuh"
 #include "gpu/nvidia/nets/artcnn/luma.cuh"
+#include "gpu/nvidia/nets/artcnn/points.cuh"
 #include "gpu/nvidia/nets/artcnn/rows.cuh"
 
 namespace kirari::gpu::cuda::artcnn {
@@ -51,6 +52,7 @@ struct LastWorker {
   }
   __device__ __forceinline__ void skip(int) {
     forget();
+    if (S::kFinished) b.skip(b.come(kWide) + half);
     b.skip(b.done(kWide) + half);
     b.skip(b.given(b.kSumsOf) + half);
   }
@@ -97,7 +99,10 @@ struct LastWorker {
 #pragma unroll
     for (Frag& v : light) v.r[0] = v.r[1] = 0U;
     if (S::kGroups == 1) skipped.add(light, luma, n, side, 0, inside);
-    b.wait(b.given(kWide), 2 * n + side + 1);
+    if (S::kFinished)
+      Follower<S, kWide - 1>::finish(b, half, n, side, inside);
+    else
+      b.wait(b.given(kWide), 2 * n + side + 1);
     const std::uint32_t from[3]{reader(b, kWide, n, side, half, 2), reader(b, kWide, n, side, half, 1),
                                 reader(b, kWide, n, side, half, 0)};
     const Count through = b.count(b.done(kWide) + half);
@@ -105,19 +110,25 @@ struct LastWorker {
     Frag sum[kSums];
 #pragma unroll
     for (Frag& v : sum) v.r[0] = v.r[1] = 0U;
-    // As for Turn: what is loaded for some products waits for those that come three taps before them.
-    std::uint32_t after[S::kTaps];
+    // As for Turn: what is loaded for some products waits for those that come kAhead taps before them. An RTX
+    // 20 loads it as early as it has registers: the wide layer waits for the place of what is read.
+    constexpr int kEarly = S::kRoomy ? 0 : 4, kAhead = S::kRoomy ? 3 : 5;
+    std::uint32_t two[S::kTaps][kRows][4], after[S::kTaps];
+    const auto load = [&](int c, std::uint32_t held) {
+#pragma unroll
+      for (int r = 0; r < kRows; ++r) ptx::ldmatrix4(two[c][r], from[c / 2] + held + tap(r, c & 1, chunk));
+      if (c == S::kTaps - 1 && inside) through.done();
+    };
+#pragma unroll
+    for (int c = 0; c < kEarly; ++c) load(c, 0U);
 #pragma unroll
     for (int c = 0; c < S::kTaps; ++c) {
-      const std::uint32_t held = c < 3 ? 0U : after[c - 3];
-      std::uint32_t two[kRows][4];
-#pragma unroll
-      for (int r = 0; r < kRows; ++r) ptx::ldmatrix4(two[r], from[c / 2] + held + tap(r, c & 1, chunk));
-      if (c == S::kTaps - 1 && inside) through.done();
+      const int next = c + kEarly;
+      if (next < S::kTaps) load(next, next < kAhead ? 0U : after[next - kAhead]);
 #pragma unroll
       for (int i = 0; i < kSums; ++i) {
         std::uint32_t v[4];
-        evaluate(i, two, v);
+        evaluate(i, two[c], v);
         sum[i].mma(v, w[i][c][0], w[i][c][1]);
       }
       after[c] = sum[kSums - 1].r[0] & b.p.zero;

@@ -169,7 +169,7 @@ struct ImageWorker {
 
 // The image goes out kLag stages after it came in: about the time that its rows take through the network,
 // whose layers are a stage or less behind each other. In between, with 32 channels, the same warps make two
-// activations.
+// activations, or one (Shape::kFinished).
 template <class S>
 __device__ __forceinline__ void image(const Block<S>& b, int half) {
   ImageWorker<S> work(b, half);
@@ -181,7 +181,7 @@ __device__ __forceinline__ void image(const Block<S>& b, int half) {
       __syncwarp();  // as in Block::skip
 #pragma unroll(kUnits)
       for (int side = 0; side < 2; ++side) {
-        third.unit(n - 3, side);
+        if (!S::kFinished) third.unit(n - 3, side);
         second.unit(n - 2, side);
         if (side == 0)
           work.in(n);

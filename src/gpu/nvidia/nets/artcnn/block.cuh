@@ -161,7 +161,7 @@ struct Block {
   __device__ __forceinline__ std::uint32_t place(int activation, int n, int side, int pair) const {
     int at = S::slot(activation, side) + 16 * pair;
     const int back = S::kUnitPairs - pair;
-    if (side == 0 && back <= S::near(activation) && (S::buffers(activation) == 1 || (n & 1) != 0))
+    if (side == 0 && back <= S::needed(activation) && (S::buffers(activation) == 1 || (n & 1) != 0))
       at += S::away(activation, back);
     return base + static_cast<unsigned>(at);
   }
@@ -195,6 +195,7 @@ struct Block {
   static constexpr int kLit = 28, kWritten = 30;
   static_assert(kWritten + 2 == S::kCounts);
 
+  // Never more than eight bytes at once: the two halves of a warp may see sixteen at different times.
   __device__ __forceinline__ uint2 look(int i) const {
     uint2 v;
     asm volatile("ld.acquire.cta.shared.v2.u32 {%0,%1}, [%2];"

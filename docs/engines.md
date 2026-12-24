@@ -126,14 +126,15 @@ through the memory of the card, where a layer of 32 channels wrote 133 MB at 108
 
 - The image is cut into strips of 64 columns, 54 of which are kept (128 and 118 with 16 channels), that a block goes
   down two rows at a time. The blocks share the stages of all the strips by what they cost: those of the sides of the
-  image cost more.
+  image cost more, and how much is measured on each kind of card (`stream.h`).
 - The twelve warps of a block are all at work together, two for each task, and wait for each other through counts,
   without a barrier: a layer gives its rows to the next one through shared memory. With 16 channels the tasks are the
   five layers and the image, whose warps read the rows to come while they write those that are done.
 - With 32, the weights of a wide layer fill the registers of its warps (`points.cuh`): these do nothing but the products
   and leave the sums where the next activation will be. The warps of the first layer and those of the image make the
   activations there, each in an order that never changes: when they looked for what was ready, the network took 7 %
-  longer (L4, 1080p).
+  longer (L4, 1080p). On an RTX 20, the last of the three comes from the warps that read it. Sixteen warps, four to a
+  wide layer that finish its sums themselves, take a quarter longer on an L4.
 - Most of what a warp gives leaves during later products, not between two units, for the tensor cores to have work.
 - Two linear layers in a row are folded into one: the luma and the first two convolutions into a 5 × 5 from one channel;
   the last two into a 5 × 5 towards the four phases, with the path of the luma around the wide layers. A fold goes
@@ -160,6 +161,11 @@ launch, then this one; 95 % interval of 2 points at most:
 | T4, 900 MHz, 1280 × 720 | 6.91 → 3.30 → 3.20 ms | 2.96 → 1.39 → 1.29 ms |
 | T4, 900 MHz, 1920 × 1080 | 15.40 → 7.13 → 6.85 ms | 6.25 → 2.89 → 2.75 ms |
 | T4, 900 MHz, 2560 × 1440 | 27.21 → 12.55 → 11.96 ms | 11.06 → 4.76 → 4.56 ms |
+
+The shares of the blocks measured on each card, and the last activation of an RTX 20 with 32 channels, came after this
+table. At 900 MHz the L4 takes 3.3, 1.9 and 1.5 % less with 16 channels, from the smallest image to the largest; with 32,
+0.6 % more at 720p, then 1.0 % less at both others. At 1080p the T4 takes 6.4 % less with 16 channels, 1.5 % less with 32
+(four to six ABBA rounds).
 
 The layers one by one waited for the card's memory, and gained nothing from the clock. The products alone would take 1.65
 and 0.52 ms on the L4 at 1080p and 900 MHz (deduced from their number): its tensor cores work three quarters of the time

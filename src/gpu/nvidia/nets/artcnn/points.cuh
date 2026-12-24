@@ -231,6 +231,28 @@ struct Follower {
 
   __device__ __forceinline__ Follower(const Block<S>& block, int which)
       : b(block), half(which), stages(block.stages()) {}
+  // The last activation, by the warps whose products read it (Shape::kFinished).
+  __device__ __forceinline__ static void finish(const Block<S>& b, int half, int n, int side, bool inside) {
+    b.wait(b.done(kLayer), 2 * n + side + 1);
+    Row rows[kRows];
+    add(b, half, rows, n, side);
+    if (!inside) {
+      const Stage s = b.stage(n);
+#pragma unroll
+      for (int r = 0; r < kRows; ++r)
+        bound(rows[r], b.p, s.y + S::kReach - 1 - kLayer + r, s.x - 1 - kLayer + S::kUnit * side,
+              b.lane >> 2);
+    }
+    const Giver<S> to(b, kLayer + 1, n, side, half);
+#pragma unroll
+    for (int i = 0; i < 4 * kRows; ++i) {
+      if (i % 2 == 0) rectify(rows[i >> 1 & 1].e[i >> 2]);
+      to.plain(i >> 1 & 1, i & 1, i >> 2, rows[i >> 1 & 1].e[i >> 2]);
+    }
+    b.fence();
+    b.count(b.come(kWide) + half).add();
+    __syncwarp();
+  }
   // Nothing before the first stage, nor after the last one.
   __device__ __forceinline__ void unit(int n, int side) {
     if (!within(n, stages)) return;
@@ -241,7 +263,7 @@ struct Follower {
       __syncwarp();  // as in Block::skip
     } else {
       Row rows[kRows];
-      add(rows, n, side);
+      add(b, half, rows, n, side);
 #pragma unroll
       for (int r = 0; r < kRows; ++r) {
         if (!s.inside(side))
@@ -265,7 +287,8 @@ struct Follower {
  private:
   // The end of the products: each warp of the layer left the sums of its first point, still by point of the
   // columns, and those that both its points add up to.
-  __device__ __forceinline__ void add(Row (&rows)[kRows], int n, int side) const {
+  __device__ __forceinline__ static void add(const Block<S>& b, int half, Row (&rows)[kRows], int n,
+                                             int side) {
     const std::uint32_t at = b.place(kLayer + 1, n, side, b.lane & 15) +
                              static_cast<unsigned>(((b.lane >> 4) + 2 * half) * S::kRun);
     uint4 v[kPoints][2];

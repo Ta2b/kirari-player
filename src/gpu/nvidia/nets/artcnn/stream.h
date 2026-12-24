@@ -26,6 +26,9 @@ struct Shape {
   // comes after the sums: their warps leave these where the next activation will be, and others finish the
   // work in place.
   static constexpr bool kFollowed = C == 32;
+  // Whether the last of these activations comes from the warps that read it, for others not to wait for it:
+  // an RTX 20 waits much more than it computes. Elsewhere it comes from the warps of the image.
+  static constexpr bool kFinished = kFollowed && !kRoomy;
   static constexpr int kChunks = C / 16, kGroups = 2 / kChunks;
   static constexpr int kUnit = 32 * kGroups, kSpan = 2 * kUnit;  // columns of a unit, of a strip
   // The columns of a strip whose neighbours were all computed: five less on each side.
@@ -74,16 +77,16 @@ struct Shape {
     return i < wide ? i * kSlot : wide * kSlot + (i - wide) * kLastSlot;
   }
   // How many pairs of a unit the one on its right needs.
-  __host__ __device__ static constexpr int near(int activation) { return activation == kWide ? 2 : 1; }
+  __host__ __device__ static constexpr int needed(int activation) { return activation == kWide ? 2 : 1; }
   // How far the second place of a pair is from its own, `back` pairs before the end of a left unit.
   __host__ __device__ static constexpr int away(int activation, int back) {
-    if (!kFollowed) return 16 * near(activation);
+    if (!kFollowed) return 16 * needed(activation);
     return back == 1 ? 16 : slot(kWide - 1, 1) - slot(kWide, 0) + 16 * back;
   }
   __host__ __device__ static constexpr int zeros(int activation) {
     if (kFollowed) return slot(1, 1) + 16 * kUnitPairs;
     if (kRoomy) return slot(activation, 1) + 16 * kUnitPairs;
-    return slot(activation, 0) + 16 * (kUnitPairs + near(activation));
+    return slot(activation, 0) + 16 * (kUnitPairs + needed(activation));
   }
 
   // --- The rest of it ---
@@ -118,8 +121,10 @@ struct Shape {
   // one of the image, only the two rows above.
   static constexpr int kWarm = (2 * 7 + kRows - 1) / kRows, kTop = (2 + 7 + kRows - 1) / kRows;
 
-  // What a stage of a strip costs next to the others: more at the sides of the image (measured on an L4).
-  static constexpr unsigned kInside = 16, kAside = C == 16 ? 24 : 18;
+  // What a stage of a strip costs next to the others: more at the sides of the image (measured on an L4 and
+  // on a T4). The last strip costs as much when its right unit is outside the image: its left one alone would
+  // wait for a single buffer, twice as long.
+  static constexpr unsigned kInside = 32, kAside = kRoomy ? (C == 16 ? 42 : 37) : (C == 16 ? 36 : 42);
 
   // --- Weights, in words of a lane ---
   // Wide: the points of the rows, those of the columns, inputs, tiles; then the biases, a word for each tile.
