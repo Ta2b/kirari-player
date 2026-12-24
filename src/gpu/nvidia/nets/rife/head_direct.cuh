@@ -17,6 +17,7 @@
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/residual_parts.cuh"
+#include "gpu/nvidia/kernels/count.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/nets/rife/head.cuh"
 

@@ -124,7 +124,7 @@ struct Shape {
   // What a stage of a strip costs next to the others: more at the sides of the image (measured on an L4 and
   // on a T4). The last strip costs as much when its right unit is outside the image: its left one alone would
   // wait for a single buffer, twice as long.
-  static constexpr unsigned kInside = 32, kAside = kRoomy ? (C == 16 ? 42 : 37) : (C == 16 ? 36 : 42);
+  static constexpr unsigned kInside = 32, kAside = kRoomy ? (C == 16 ? 42 : 37) : (C == 16 ? 36 : 46);
 
   // --- Weights, in words of a lane ---
   // Wide: the points of the rows, those of the columns, inputs, tiles; then the biases, a word for each tile.

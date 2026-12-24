@@ -138,7 +138,7 @@ struct PointsWorker {
       for (int x = 0; x < 4; ++x) u.load(e[c][x], 0, c, x);
       products<true>(u, 0, c, e[c], [&](int i) {
         if (c != 1 || i != 1) return;
-        b.fence();
+        Count::settle();
         b.count(b.come(layer) + half).add();
       });
     }
@@ -194,7 +194,7 @@ struct PointsWorker {
     const std::uint32_t to = mine(layer + 1, n, side, again(b.lane), 0) + S::kPlane;
 #pragma unroll
     for (int i = 0; i < 4; ++i) leave(to, u.s, i & 1, i >> 1);
-    b.fence();
+    Count::settle();
     b.count(b.done(layer) + half).add();
     return there(v + 1) & (side == 0 || Block<S>::runs(b.word(n + 1)));
   }
@@ -249,7 +249,7 @@ struct Follower {
       if (i % 2 == 0) rectify(rows[i >> 1 & 1].e[i >> 2]);
       to.plain(i >> 1 & 1, i & 1, i >> 2, rows[i >> 1 & 1].e[i >> 2]);
     }
-    b.fence();
+    Count::settle();
     b.count(b.come(kWide) + half).add();
     __syncwarp();
   }
@@ -279,7 +279,7 @@ struct Follower {
       else
         to.rows(rows, held, side);
     }
-    b.fence();
+    Count::settle();
     b.count(b.given(kLayer + 1) + half).add();
     if (kPlain) b.count(b.come(kWide) + half).add();
   }

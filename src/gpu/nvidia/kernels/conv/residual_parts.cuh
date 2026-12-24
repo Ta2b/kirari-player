@@ -1,4 +1,4 @@
-// Sections: Parameters; Between the warps; Eight channels.
+// Sections: Parameters; Eight channels.
 //
 // What the two kernels of the residual layers share (docs/engines.md, "Residual layers"): Winograd
 // (kernels/conv/residual.cuh), and the products as they are (kernels/conv/residual_direct.cuh). Both keep the
@@ -58,47 +58,6 @@ constexpr unsigned inverse(int d) {
 __device__ __forceinline__ int over(int n, unsigned by) {
   return static_cast<int>(__umulhi(2U * static_cast<unsigned>(n), by));
 }
-
-// --- Between the warps ---
-
-// How many threads are done with a buffer, all its uses together. Nobody comes to a use before everybody is
-// done with the one before it: a count cannot reach the next use's without the late ones.
-//
-// The warps wait for each other through these counts only, one of each kind per buffer: a bar.sync would hold
-// the tensor cores until the last warp comes.
-class Count {
- public:
-  __device__ __forceinline__ explicit Count(std::uint32_t at) : at_(at) {}
-  __device__ __forceinline__ void done() const {
-    asm volatile("{ .reg .u32 r; atom.release.cta.shared.add.u32 r, [%0], 1; }" ::"r"(at_) : "memory");
-  }
-  // The same after a fence.acq_rel.cta of the caller's, which then serves several counts.
-  __device__ __forceinline__ void add() const {
-    asm volatile("{ .reg .u32 r; atom.relaxed.cta.shared.add.u32 r, [%0], 1; }" ::"r"(at_) : "memory");
-  }
-  __device__ __forceinline__ int look() const {
-    int seen;
-    asm volatile("ld.acquire.cta.shared.u32 %0, [%1];" : "=r"(seen) : "r"(at_) : "memory");
-    return seen;
-  }
-  // seen: what an earlier look() saw.
-  __device__ __forceinline__ void wait(int all, int seen) const {
-    while (seen < all) seen = look();
-  }
-  __device__ __forceinline__ void wait(int all) const { wait(all, look()); }
-  // The same with a pause between two looks, which leaves the scheduler and the shared memory to the warps
-  // that have something to do. It helps some kernels and slows others: to be measured.
-  __device__ __forceinline__ void doze(int all, int seen) const {
-    while (seen < all) {
-      __nanosleep(20);
-      seen = look();
-    }
-  }
-  __device__ __forceinline__ void doze(int all) const { doze(all, look()); }
-
- private:
-  std::uint32_t at_;
-};
 
 // --- Eight channels ---
 

@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "gpu/nvidia/kernels/conv/residual.cuh"
+#include "gpu/nvidia/kernels/count.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/nets/tfix/confidence.h"
 
@@ -28,7 +29,6 @@ using resident::as_half2;
 using resident::as_word;
 using resident::sts64;
 using resident::within;
-using residual::Count;
 using residual::Eight;
 using residual::eight;
 using residual::Four;
@@ -567,7 +567,7 @@ struct Worker {
     z.next[1] = moved(z.next[1], late);
     z.next[2] = moved(z.next[2], late);
     put<0>(t + kAhead, z.above, z.next, me);
-    asm volatile("fence.acq_rel.cta;" ::: "memory");
+    Count::settle();
     turned<1>(t).add();
     turned<0>(t + kAhead).add();
     ask<Calm>(t + kAhead + 1, z, c, me);

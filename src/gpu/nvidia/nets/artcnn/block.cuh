@@ -6,6 +6,7 @@
 #include <cuda_fp16.h>
 
 #include "gpu/nvidia/kernels/conv/residual_parts.cuh"
+#include "gpu/nvidia/kernels/count.cuh"
 #include "gpu/nvidia/nets/artcnn/stream.h"
 
 namespace kirari::gpu::cuda::artcnn {
@@ -15,7 +16,6 @@ using resident::as_word;
 using resident::Four;
 using resident::sts64;
 using resident::within;
-using residual::Count;
 
 // The instruction caches of an RTX 20 hold little more than one turn of each layer's loop: there, the units
 // of a strip run the same code, and so do the wide layers. Later generations hold more, and are faster
@@ -213,21 +213,16 @@ struct Block {
     while (!seen) seen = reached(i, units);
   }
   __device__ __forceinline__ Count count(int i) const { return Count(base + S::kCountAt + 4 * i); }
-  __device__ __forceinline__ static void fence() { asm volatile("fence.acq_rel.cta;" ::: "memory"); }
   // Units that nobody computes: they are there, and done with. No need to wait for anything, but for the
   // lanes that have not counted the one before: others would count these in their place.
   __device__ __forceinline__ void skip(int i, int units = 2) const {
     __syncwarp();
-    fence();
+    Count::settle();
 #pragma unroll
     for (int u = 0; u < units; ++u) count(i).add();
   }
   // One unit less, for a count that the warp will bring to a unit that never was.
-  __device__ __forceinline__ void owe(int i) const {
-    asm volatile(
-        "{ .reg .u32 r; atom.relaxed.cta.shared.add.s32 r, [%0], -1; }" ::"r"(base + S::kCountAt + 4 * i)
-        : "memory");
-  }
+  __device__ __forceinline__ void owe(int i) const { count(i).owe(); }
   // How many units an activation must be done with for the unit v to take the place of one of them.
   __device__ __forceinline__ static int gone(int activation, int v) { return v + 1 - S::buffers(activation); }
 

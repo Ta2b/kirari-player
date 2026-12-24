@@ -16,6 +16,7 @@
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/residual_parts.cuh"
+#include "gpu/nvidia/kernels/count.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
 
 namespace kirari::gpu::cuda::down {
@@ -24,7 +25,6 @@ using conv_native::Acc;
 using conv_native::Frag;
 using resident::as_half2;
 using resident::as_word;
-using residual::Count;
 using residual::over;
 
 // --- Geometry ---
@@ -145,7 +145,7 @@ struct Worker {
   __device__ __forceinline__ void wait(int t) const { loaded(t).wait((uses(t) + 1) * kTeamThreads); }
   // The unit of the row t is done with it and with the one above.
   __device__ __forceinline__ void free(int t) const {
-    asm volatile("fence.acq_rel.cta;" ::: "memory");
+    Count::settle();
     freed(t - 1).add();
     freed(t).add();
   }

@@ -23,6 +23,7 @@
 
 #include "gpu/nvidia/kernels/conv/residual_parts.cuh"
 #include "gpu/nvidia/kernels/conv/winograd.cuh"
+#include "gpu/nvidia/kernels/count.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
 
 namespace kirari::gpu::cuda::residual {
