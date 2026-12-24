@@ -1,7 +1,7 @@
 // The end of a residual block of GMFlow's backbone and the two convolutions of stride 2 that alone read it,
-// the 3 × 3 that opens the next block and its 1 × 1 shortcut, in one launch (docs/engines.md): what the end
-// makes never goes to memory. A block goes down strips of the image as those of kernels/conv/strip.cuh do,
-// two rows of the input per stage, its weights in registers.
+// the 3 × 3 that opens the next block and its 1 × 1 shortcut, in one launch (docs/cuda-kernels.md): what the
+// end makes never goes to memory. A block goes down strips of the image as those of kernels/conv/strip.cuh
+// do, two rows of the input per stage, its weights in registers.
 //
 // Each convolution has twelve tiles of eight outputs, for eight warps. Of the two that share a scheduler, one
 // has two tiles of the 3 × 3 and one of the 1 × 1, the other one and two: every scheduler has as many

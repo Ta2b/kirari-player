@@ -1,6 +1,6 @@
 // The weight package of the integer SPAN: what the player draws from the ONNX (span_variants.cpp) and what
-// the native kernels of the CUDA backend load (docs/engines.md). Only the fp16 flag is still computed: an FP8
-// package (without it) is read, then the backend refuses it. A ".span8" file, little-endian:
+// the native kernels of the CUDA backend load (docs/cuda-kernels.md). Only the fp16 flag is still computed:
+// an FP8 package (without it) is read, then the backend refuses it. A ".span8" file, little-endian:
 //
 //   40-byte header: "AJPSPAN8", version (u32 = 2; 1 is still read), blocks (u32, 2 to 8; 8 in
 //   version 1), stored channels (u32 = 64), real channels of the model (u32: 48 or 64; 0 in version 1,
@@ -67,7 +67,7 @@ struct Package {
   // ONNX without calibration or gate; the scales are then 1 and unused.
   bool fp16 = false;
   // With fp16 only: the native SPAN sums in f32 (SpanFp8Weights::sums), the Quality level; in f16 without it,
-  // like TensorRT FP16 (docs/engines.md).
+  // like TensorRT FP16 (docs/cuda-kernels.md).
   bool acc32 = false;
 };
 

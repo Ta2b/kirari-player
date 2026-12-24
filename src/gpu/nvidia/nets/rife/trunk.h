@@ -1,5 +1,5 @@
-// What follows the assembly in a block of RIFE, of DistilDRBA or of GMFSS's IFNet (docs/engines.md, "Second
-// convolutions and heads"): its second convolution (kernels/conv/down.h), its residual layers
+// What follows the assembly in a block of RIFE, of DistilDRBA or of GMFSS's IFNet (docs/cuda-kernels.md,
+// "Second convolutions and heads"): its second convolution (kernels/conv/down.h), its residual layers
 // (kernels/conv/residual.h), and its last layer with what the blocks after it need of it, or the motion
 // (nets/rife/head.h).
 #pragma once

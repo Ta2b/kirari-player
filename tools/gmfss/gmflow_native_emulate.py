@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Emulation of native GMFlow (docs/engines.md) against ONNX Runtime on the "pair" graph of GMFSS union.
+"""Emulation of native GMFlow (docs/cuda-kernels.md) against ONNX Runtime on the "pair" graph of GMFSS union.
 
 The pair graph is exported (export_gmfss.py) twice at the test size: in pure FP32 (the ground truth) and in FP16 as
 the player gives it to TensorRT (the current one). The test pairs are real anime images
@@ -7,7 +7,7 @@ the player gives it to TensorRT (the current one). The test pairs are real anime
 background). For each recipe of gmflow_native_network.py, GMFlow's flow (motion{k}_1, both directions) is compared
 with the FP32 graph's: mean EPE, 99.9th percentile and worst pixel, and flow PSNR (peak = largest |flow| of the
 ground truth). Then the middle image (t = 0.5, all the rest of GMFSS in FP32 PyTorch, only the flow changes)
-against the one from the FP32 flow: image PSNR, the unit of the project's guards (docs/engines.md).
+against the one from the FP32 flow: image PSNR, the unit of the project's guards (docs/cuda-kernels.md).
 
     python -I tools/gmfss/gmflow_native_emulate.py ROUE/vsgmfss_fortuna --work FOLDER [--width 640 --height 384]
 

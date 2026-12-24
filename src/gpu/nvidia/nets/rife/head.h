@@ -1,6 +1,6 @@
-// The end of a block of RIFE, of DistilDRBA or of GMFSS's IFNet (docs/engines.md, "Second convolutions and
-// heads"): its last layer, a transposed 4 × 4 of stride 2, and what the blocks after it need of its outputs,
-// in one launch. The outputs themselves are never written. C++20: read by nvcc too.
+// The end of a block of RIFE, of DistilDRBA or of GMFSS's IFNet (docs/cuda-kernels.md, "Second convolutions
+// and heads"): its last layer, a transposed 4 × 4 of stride 2, and what the blocks after it need of its
+// outputs, in one launch. The outputs themselves are never written. C++20: read by nvcc too.
 #pragma once
 
 #include <cstdint>

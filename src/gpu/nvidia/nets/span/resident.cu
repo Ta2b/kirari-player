@@ -1,4 +1,4 @@
-// The native SPAN with the resident Winograd (docs/engines.md), behind SpanFp8Body like
+// The native SPAN with the resident Winograd (docs/cuda-kernels.md), behind SpanFp8Body like
 // nets/span/native16.cu: the blocks by nets/span/resident.cuh, in f16, the linear layers around them by
 // nets/span/linear.cuh and to_pixel by the direct kernel of nets/span/native.cuh, in f32; or, where that is
 // half the rate, the former with their products in f16 by runs added in f32 (Acc::kRuns) and to_pixel by the

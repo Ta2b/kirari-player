@@ -1,5 +1,5 @@
 // GMFlow's global matching and the propagation of its flow through the kernels that keep one block per SM,
-// from the RTX 30 on (docs/engines.md): the tokens in 8 bits (nets/gmflow/global_tokens.cuh), then their
+// from the RTX 30 on (docs/cuda-kernels.md): the tokens in 8 bits (nets/gmflow/global_tokens.cuh), then their
 // softmax against a whole image (nets/gmflow/global_sums.cuh).
 #include <algorithm>
 #include <cstddef>

@@ -16,7 +16,7 @@ inline constexpr int kPoints = kRows + 2, kSums = kRows + 4;  // of the rows: wi
 inline constexpr int kFull = 101376, kTuring = 65536;
 // Whether the blocks of a card keep columns from a strip to the next with 32 channels, by the major number of
 // its compute capability: on an RTX 30 or 40. An RTX 20 would take 6 % longer (T4, 1080p). An RTX 50 was
-// never measured: less time than without them, at the three sizes of docs/engines.md, would lift this.
+// never measured: less time than without them, at the three sizes of docs/cuda-kernels.md, would lift this.
 __host__ __device__ constexpr bool keeps_columns(int major) {
   return major > 7 && major < 12;
 }

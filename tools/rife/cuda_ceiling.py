@@ -2,7 +2,7 @@
 """Computes the bound after Winograd and fusion for a direct CUDA RIFE graph at 1080p.
 
 Give the common prefix of the exported ONNX parts, up to and including the fingerprint.
-The RGB warp and the presentation are outside this graph. See docs/engines.md.
+The RGB warp and the presentation are outside this graph. See docs/cuda-kernels.md.
 """
 import argparse
 from dataclasses import dataclass

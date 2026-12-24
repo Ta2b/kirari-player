@@ -1,7 +1,7 @@
 #pragma once
-// Kernels of the CNN backbone of native GMFlow (docs/engines.md), on the kernels/conv/conv.cuh family: same
-// tiles (4 warps, Rows rows per warp over 32 columns), same slices of Kc input channels, same fragments and
-// packed weights, same mma sums (accumulate) and same bias rounding (stage).
+// Kernels of the CNN backbone of native GMFlow (docs/cuda-kernels.md), on the kernels/conv/conv.cuh family:
+// same tiles (4 warps, Rows rows per warp over 32 columns), same slices of Kc input channels, same fragments
+// and packed weights, same mma sums (accumulate) and same bias rounding (stage).
 //
 // The stride-2 7 × 7 loads the two images of three FP16 planes. The normal path applies Sub then Div with the
 // graph's FP16 roundings and a zero halo. With the folded weights, the halo is pad. The image piece is

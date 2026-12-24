@@ -1,16 +1,16 @@
-// Kernels of the native convolutions (first written for the native RIFE, docs/engines.md): a family of FP16
-// mma.sync convolutions, built like the native SPAN's (nets/span/native.cuh) but for RIFE's shapes: input
-// channels taken in slices of Kc (the input tile and its halo fit under 48 KB), output channels in tiles of
-// CT (blockIdx.z), stride 1 or 2, and the 4 × 4 stride-2 transpose seen as four 2 × 2 convolutions, one per
-// output phase (blockIdx.z). Sums (Acc) in f16 (the full Tensor Core rate of GeForce cards), in f32 (half the
-// rate on GeForce), or mixed: each tap summed in f16, the taps between them in f32. sm_80 and later: mma
-// m16n8k16; sm_75 (Turing): two m16n8k8, same fragments.
+// Kernels of the native convolutions (first written for the native RIFE, docs/cuda-kernels.md): a family of
+// FP16 mma.sync convolutions, built like the native SPAN's (nets/span/native.cuh) but for RIFE's shapes:
+// input channels taken in slices of Kc (the input tile and its halo fit under 48 KB), output channels in
+// tiles of CT (blockIdx.z), stride 1 or 2, and the 4 × 4 stride-2 transpose seen as four 2 × 2 convolutions,
+// one per output phase (blockIdx.z). Sums (Acc) in f16 (the full Tensor Core rate of GeForce cards), in f32
+// (half the rate on GeForce), or mixed: each tap summed in f16, the taps between them in f32. sm_80 and
+// later: mma m16n8k16; sm_75 (Turing): two m16n8k8, same fragments.
 //
 // A block of 4 warps computes Rows rows per warp over 32 columns. The end goes through shared memory: bias
 // added, FP16 rounding, then, when writing whole rows, the residual addition and the activation (negative
 // slope per channel: LeakyRelu, PRelu, Relu). At stride 2, the input tile is stored even columns then odd
 // ones: the 16 rows of an A fragment stay neighbouring pixels in shared memory, without bank conflicts.
-// GMFSS's GridNet (docs/engines.md) adds a PReLU at read time (in_slope), on the tile in shared memory.
+// GMFSS's GridNet (docs/cuda-kernels.md) adds a PReLU at read time (in_slope), on the tile in shared memory.
 
 #pragma once
 

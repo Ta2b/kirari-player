@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Single bench of native FP16 SPAN (docs/engines.md): for each model, the modes of our native kernels
+# Single bench of native FP16 SPAN (docs/cuda-kernels.md): for each model, the modes of our native kernels
 # (kirari_span_fp8_run, CUDA graph) against the player's default. In the same rounds as the default (bands of 128
 # lines, or 64 if the L2 cannot hold them), in reverse order every other round: shared weights forced on and off
 # (--shared-weights and --no-shared-weights; the default takes them at 48 channels) and the vertical Winograd the

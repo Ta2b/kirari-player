@@ -56,9 +56,10 @@ struct SpanFp8Net::Impl {
 SpanFp8Net::SpanFp8Net(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 SpanFp8Net::~SpanFp8Net() = default;
 
-// Ampere (sm 8.6 and 8.7, RTX 30) without measurement: enabled so that other cards can try it; parity at load
-// time judges. The 8.6 binary does not run on sm 8.0 (A100). Turing (sm 7.5) is measured on a T4: its own
-// kernels (turing.cu), and for the f32 sums the direct ones, by two m16n8k8 mma and synchronous copies.
+// Ampere (sm 8.6 and 8.7, RTX 30): its code passes every test on an L4, which runs it too, but no RTX 30 has
+// been measured; parity at load time judges. The 8.6 binary does not run on sm 8.0 (A100). Turing (sm 7.5) is
+// measured on a T4: its own kernels (turing.cu), and for the f32 sums the direct ones, by two m16n8k8 mma and
+// synchronous copies.
 bool SpanFp8Net::supported_fp16_device(int major, int minor) {
   return ((major == 7 && minor == 5) || (major == 8 && (minor == 6 || minor == 7 || minor == 9)) ||
           (major == 12 && minor == 0));

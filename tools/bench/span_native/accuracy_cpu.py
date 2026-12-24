@@ -4,7 +4,7 @@ The PC only does the times and one output of each kernel mode; this script recom
 through ONNX Runtime on the processor (tools/bench/quality/fp32.py), on the same input, and gives the difference
 of each output: PSNR (peak 1), largest difference, non-finite values. It also says whether the output without
 bands and the one with shared weights are the same, to the bit, as the default's: neither the bands (the order of
-the tiles) nor the shared weights (where the weights come from) change a sum (docs/engines.md).
+the tiles) nor the shared weights (where the weights come from) change a sum (docs/cuda-kernels.md).
 
     python3 -I tools/bench/span_native/accuracy_cpu.py FOLDER [FOLDER…]
 

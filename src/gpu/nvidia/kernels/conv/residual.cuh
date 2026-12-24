@@ -1,8 +1,8 @@
 // Sections: Geometry; Points of the rows, or of the columns; Block; Weights.
 //
 // The residual layer of 32, 64 or 96 channels of the interpolation networks, y = PReLU(x + 3×3(x)), by
-// Winograd in f16 (docs/engines.md, "Residual layers"): F(2, 3) on the columns, F(4, 3) or F(2, 3) on the
-// rows, at the points of kernels/conv/winograd.cuh. Made for small images and for many layers in a row,
+// Winograd in f16 (docs/cuda-kernels.md, "Residual layers"): F(2, 3) on the columns, F(4, 3) or F(2, 3) on
+// the rows, at the points of kernels/conv/winograd.cuh. Made for small images and for many layers in a row,
 // whose weights and whose launches count as much as the products.
 //
 // A block keeps in registers the weights of 32 outputs (a slice of the layer) for all the inputs. It takes

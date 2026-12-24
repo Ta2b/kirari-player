@@ -2,9 +2,9 @@
 // (nets/gmflow/windows.h), for nets/gmflow/global_sums.cuh. Matching compares the tokens as they are; the
 // propagation, two projections of them.
 //
-// Eight bits would leave twice the error of the f16 products on a matching (docs/engines.md). Most of what a
-// rounded key e adds to the score q · k is q · e, and the keys that matter to a query resemble it: k · e is
-// taken off all the scores of the key, for nothing in the loop. What is left is that of the difference
+// Eight bits would leave twice the error of the f16 products on a matching (docs/cuda-kernels.md). Most of
+// what a rounded key e adds to the score q · k is q · e, and the keys that matter to a query resemble it: k ·
+// e is taken off all the scores of the key, for nothing in the loop. What is left is that of the difference
 // between the two. In a propagation, whose queries are not its keys, that place takes the offset b of the
 // queries: b · k. Its other offsets add the same to a whole row of scores, which the softmax does not see.
 //

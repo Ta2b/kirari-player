@@ -1,6 +1,6 @@
 // Sections: Kernels and parameters; Convolution; Gate and concatenation; Vertical concatenation.
 //
-// Kernels of the native FP16 SPAN (docs/engines.md), written without CUTLASS: a single family of
+// Kernels of the native FP16 SPAN (docs/cuda-kernels.md), written without CUTLASS: a single family of
 // convolutions, FP16 mma.sync m16n8k16 with sums in f16 or in f32 (Acc).
 //
 // A block of 4 warps computes a tile of kTH × kTW output pixels and all the columns. The input tile, halo
@@ -54,7 +54,7 @@ struct Params {
   const float* b1 = nullptr;     // kGate: its bias
   const __half* skip = nullptr;  // kGate: x, NHWC Cin
   int fh = 0, fw = 0;            // size of the convolution (half resolution)
-  // Rows [y0, y1) of the output that the launch computes (bands, docs/engines.md); y1 = 0: all. The grid
+  // Rows [y0, y1) of the output that the launch computes (bands, docs/cuda-kernels.md); y1 = 0: all. The grid
   // covers these rows only; the reads take the whole image (halo outside the band).
   int y0 = 0, y1 = 0;
   // Pixel stride of the sources and of out in halves; 0: Cin and Cout.
@@ -479,7 +479,7 @@ inline std::vector<std::uint32_t> pack(const std::uint16_t* w, int cout, int tap
 
 // --- Convolution ---
 
-// The convolution of SPAN's native kernels (docs/engines.md): conv_kernel, on the helpers of
+// The convolution of SPAN's native kernels (docs/cuda-kernels.md): conv_kernel, on the helpers of
 // nets/span/native.cuh, and its shared-weight loop (accumulate_shared).
 
 namespace kirari::gpu::cuda::span_native {

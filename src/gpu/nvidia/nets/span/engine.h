@@ -1,9 +1,9 @@
 // The native SPAN (nets/span/net.h) seen as a gpu::Engine: the CUDA backend loads it from a ".span8" package
-// drawn from the ONNX, in FP16 (docs/engines.md). The kernels run on the backend's stream; their intermediate
-// buffers live in the lane's activation area (SharedActivations), shared with the other networks. The body of
-// the network is captured as a CUDA graph per input address (at most kMaxGraphs per whole or masked mode),
-// the tail (to_pixel, fused DepthToSpace) launched directly with the output address: one cudaGraphLaunch and
-// one launch per frame.
+// drawn from the ONNX, in FP16 (docs/cuda-kernels.md). The kernels run on the backend's stream; their
+// intermediate buffers live in the lane's activation area (SharedActivations), shared with the other
+// networks. The body of the network is captured as a CUDA graph per input address (at most kMaxGraphs per
+// whole or masked mode), the tail (to_pixel, fused DepthToSpace) launched directly with the output address:
+// one cudaGraphLaunch and one launch per frame.
 #pragma once
 
 #include <array>

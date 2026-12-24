@@ -1,5 +1,5 @@
 // The chains of residual layers (residual.h): the kernel of each number of channels, the blocks of a launch,
-// the weights packed and the tensors. Measured on an L4 (docs/engines.md, "Residual layers"): the nine
+// the weights packed and the tensors. Measured on an L4 (docs/cuda-kernels.md, "Residual layers"): the nine
 // products of a pixel at 128 and 192 channels, where the precision of the image is at stake; Winograd below,
 // F(2, 3) on both sides at 96, F(4, 3) on the rows at 32 and 64.
 #include <algorithm>

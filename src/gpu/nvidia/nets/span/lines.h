@@ -2,8 +2,8 @@
 // A line holds eight pixels, four apart, and eight channels: the lane l of a warp that loads one has the
 // channels 2 (l % 4) and 2 (l % 4) + 1 of the pixel l / 4, which is how mma.m16n8k8 takes an operand and
 // returns a sum. The products need no other arrangement, and a warp always reads and writes whole lines: the
-// memory pipe of these cards takes two cycles for each line that a load touches (docs/engines.md, "SPAN on an
-// RTX 20").
+// memory pipe of these cards takes two cycles for each line that a load touches (docs/cuda-kernels.md, "SPAN
+// on an RTX 20").
 //
 // Thirty-two pixels of a row make a block: for each eight channels, the line of the pixels 0, 4, 8…, then
 // that of 1, 5, 9…, and so on. An image has zeros around it, which a 3×3 reads instead of testing where it

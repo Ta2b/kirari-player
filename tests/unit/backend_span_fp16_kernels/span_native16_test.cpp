@@ -1,4 +1,4 @@
-// The native FP16 SPAN (docs/engines.md) on fixed random weights: it follows the FP16 reference
+// The native FP16 SPAN (docs/cuda-kernels.md) on fixed random weights: it follows the FP16 reference
 // (nets/span/ref.h), the shared weights give the same output to the bit, Winograd follows the direct path
 // without the bands or the moving tiles changing a bit, the resident Winograd follows the reference more
 // closely than the direct path and its waves change nothing, and the compact work area changes none. Without

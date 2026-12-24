@@ -77,7 +77,7 @@ function(kirari_backend_cuda_pic)
 endfunction()
 cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL kirari_backend_cuda_pic)
 
-# Check tool for the native FP16 SPAN: passes images through the network and times it (docs/engines.md).
+# Check tool for the native FP16 SPAN: passes images through the network and times it (docs/cuda-kernels.md).
 add_executable(kirari_span_fp8_run nets/span/run.cpp)
 target_include_directories(kirari_span_fp8_run PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_span_fp8_run PRIVATE kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari_backend_span_net

@@ -26,7 +26,7 @@ cudaError_t launch_gmflow_convex(cudaStream_t stream, const void* mask, const fl
 
 // --- Global correlation ---
 
-// Global matching and propagation at an eighth for native GMFlow (docs/engines.md).
+// Global matching and propagation at an eighth for native GMFlow (docs/cuda-kernels.md).
 
 namespace kirari::gpu::cuda {
 

@@ -1,6 +1,6 @@
-// The kernels that link the blocks of DistilDRBA in the CUDA backend (docs/engines.md, "DistilDRBA"), without
-// a model (kernels/spec/drba_fused.h): the assembly of each block in its two parts, the head of the last one,
-// the enlarged motion, the created image. Random data, against the same steps in double
+// The kernels that link the blocks of DistilDRBA in the CUDA backend (docs/cuda-kernels.md, "DistilDRBA"),
+// without a model (kernels/spec/drba_fused.h): the assembly of each block in its two parts, the head of the
+// last one, the enlarged motion, the created image. Random data, against the same steps in double
 // (kernels/ref/drba_fused.h, conv_reference.h). The encoder: encoder_test.cpp.
 #include "kernels/ref/drba_fused.h"
 

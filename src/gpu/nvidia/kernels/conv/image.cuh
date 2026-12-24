@@ -1,6 +1,6 @@
 // The first layer of a network that reads an image: a 3×3 of stride 2, three planes to Cout channels, in f16
-// (docs/engines.md). The 27 values an output pixel reads are the columns of the products: two steps of 16
-// inputs, against nine for a kernel that takes the image as sixteen channels. The memory then takes longer
+// (docs/cuda-kernels.md). The 27 values an output pixel reads are the columns of the products: two steps of
+// 16 inputs, against nine for a kernel that takes the image as sixteen channels. The memory then takes longer
 // than the products: the output is written 16 bytes at a time.
 #pragma once
 

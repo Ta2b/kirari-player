@@ -1,5 +1,5 @@
-// The 3×3 of SPAN's blocks on an RTX 20 (nets/span/turing.cu; docs/engines.md, "SPAN on an RTX 20"): a 3×3
-// with its ReLU, and the end of a block, its third 3×3 with (v + x) · tanh(W1 · v + b1).
+// The 3×3 of SPAN's blocks on an RTX 20 (nets/span/turing.cu; docs/cuda-kernels.md, "SPAN on an RTX 20"): a
+// 3×3 with its ReLU, and the end of a block, its third 3×3 with (v + x) · tanh(W1 · v + b1).
 //
 // F(4,3) across, the three rows of taps as they are: half of the products of the direct 3×3. The transform of
 // the rows as well, which the RTX 30 and later use (nets/span/resident.cuh), would save another quarter of

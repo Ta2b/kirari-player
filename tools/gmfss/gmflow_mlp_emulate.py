@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native GMFlow's MLP replayed as the C++ reads it, against ONNX Runtime (docs/engines.md).
+"""Native GMFlow's MLP replayed as the C++ reads it, against ONNX Runtime (docs/cuda-kernels.md).
 
 The layers (ordered weights, ε) and their twelve uses (scale, layer, ONNX names of x, of the message and of the
 output) come from gmflow_mlp_empty (tools/gmfss/gmflow_mlp), which calls the player's reader (onnx/gmflow_mlp.h) on

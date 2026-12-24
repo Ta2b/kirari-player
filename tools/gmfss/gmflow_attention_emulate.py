@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The attention layers of native GMFlow replayed as the C++ reads them, against ONNX Runtime (docs/engines.md).
+"""The attention layers of native GMFlow replayed as the C++ reads them, against ONNX Runtime (docs/cuda-kernels.md).
 
 The layers (weights, windows, shifts, mask, plan) come from gmflow_attention_empty (tools/gmfss/gmflow_attention),
 which calls the player's reader (onnx/gmflow_attention_native.h) on the ONNX pair. This script runs a layer with

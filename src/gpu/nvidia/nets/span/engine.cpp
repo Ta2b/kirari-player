@@ -399,7 +399,7 @@ std::expected<bool, Refusal> SpanFp8Engine::try_winograd_net(const NativeReferen
 std::expected<bool, Refusal> SpanFp8Engine::try_resident(const NativeReference& reference,
                                                          const SpanFp8Weights& weights, void* workspace) {
   // f32 sums, the Quality notch, keep the direct kernels: 1 to 5 dB closer to the exact model
-  // (docs/engines.md).
+  // (docs/cuda-kernels.md).
   if (weights.sums != SpanNativeSums::F16 || !SpanFp8Net::resident_winograd(weights.channels)) return false;
   auto kept = try_winograd_net(reference, weights, workspace, SpanWinograd::Resident);
   if (!kept || !*kept || !SpanFp8Net::resident_runs()) return kept;

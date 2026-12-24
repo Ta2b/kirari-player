@@ -1,9 +1,9 @@
 // A 3×3 of C inputs and C outputs, or fewer, by Winograd F(4, 3) on the rows and F(2, 3) on the columns
-// (Lavin and Gray, arXiv:1509.09308; docs/engines.md), in f16: 24 products for eight pixels, against 72 for
-// the direct sum. The sums stay short (C inputs instead of 9·C): the image is closer to the f32 one than that
-// of the direct f16 kernels. The same 24 points give fifteen pixels of a 2×2, F(5, 2) on the rows and F(3, 2)
-// on the columns, 60 products for the direct sum. This file holds what the kernels built on it share: the
-// layers of kernels/conv/winograd_layer.cuh and kernels/conv/winograd_double.cuh, the blocks of SPAN
+// (Lavin and Gray, arXiv:1509.09308; docs/cuda-kernels.md), in f16: 24 products for eight pixels, against 72
+// for the direct sum. The sums stay short (C inputs instead of 9·C): the image is closer to the f32 one than
+// that of the direct f16 kernels. The same 24 points give fifteen pixels of a 2×2, F(5, 2) on the rows and
+// F(3, 2) on the columns, 60 products for the direct sum. This file holds what the kernels built on it share:
+// the layers of kernels/conv/winograd_layer.cuh and kernels/conv/winograd_double.cuh, the blocks of SPAN
 // (nets/span/resident.cuh).
 //
 // The transformed weights (192 KB at 64 channels) are too many to be read for each tile: they stay in the

@@ -37,7 +37,7 @@ namespace cuda = gpu::cuda;
 namespace rife = gpu::cuda::rife;
 namespace tfix = gpu::cuda::tfix;
 
-// The largest NMSE of an encoding: its sums are in f16 (docs/engines.md).
+// The largest NMSE of an encoding: its sums are in f16 (docs/cuda-kernels.md).
 constexpr double kEncoding = 4e-6;
 
 struct Size {

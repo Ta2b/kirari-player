@@ -9,7 +9,7 @@
 namespace kirari::gpu::cuda {
 
 // The two versions of a kernel, with its discards and without any: the launches that had none, and only
-// jumped over them, were 0.3 to 0.4 µs longer (docs/engines.md, "What the L2 keeps").
+// jumped over them, were 0.3 to 0.4 µs longer (docs/cuda-kernels.md, "What the L2 keeps").
 template <class Kernel>
 struct Both {
   Kernel* with = nullptr;

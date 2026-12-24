@@ -1,8 +1,8 @@
 // Sections: Fused engine; Pair engine.
 //
-// The GMFSS Fortuna Union fusion seen as a gpu::Engine (docs/engines.md). It reads what the pair wrote, and
-// the instant by next_instant: the splats that the whole fusion takes as inputs are part of it. The native
-// IFNet writes the "rife" frame, then the native GridNet combines it with what both sides push.
+// The GMFSS Fortuna Union fusion seen as a gpu::Engine (docs/cuda-kernels.md). It reads what the pair wrote,
+// and the instant by next_instant: the splats that the whole fusion takes as inputs are part of it. The
+// native IFNet writes the "rife" frame, then the native GridNet combines it with what both sides push.
 
 #pragma once
 
@@ -82,8 +82,8 @@ class GmfssFusedEngine final : public Engine {
 
 // --- Pair engine ---
 
-// The GMFSS Fortuna Union pair seen as a gpu::Engine (docs/engines.md), with the input and the outputs of the
-// whole pair it replaces: the stage (upscale_gmfss.cpp) does not see the difference. Native GMFlow
+// The GMFSS Fortuna Union pair seen as a gpu::Engine (docs/cuda-kernels.md), with the input and the outputs
+// of the whole pair it replaces: the stage (upscale_gmfss.cpp) does not see the difference. Native GMFlow
 // (nets/gmflow/pair_flow_net.h) writes half0, half1, the flows (the first two planes of each motion{k}_{l})
 // and the MetricNet's input; then the FeatureNet of each frame and the MetricNet through the kernels of
 // nets/gmfss/net.h. The features are not in planes but in groups of eight channels (nets/gmfss/splat.h): only

@@ -1,6 +1,6 @@
 // Sections: Attention; Backbone; Convex upsampling; Global matching; MLP; Propagation; Transformer.
 //
-// The attention layers of native GMFlow's transformer (docs/engines.md): a layer of the plan of
+// The attention layers of native GMFlow's transformer (docs/cuda-kernels.md): a layer of the plan of
 // onnx/gmflow_attention.h run by the kernels of nets/gmflow/attention.cuh (the QKV GEMM, then the attention
 // fused with the merge, the LayerNorm and the residual). GmflowTransformerNet chains it with the MLP for the
 // pair's flow (pair_flow_net.h). Without std::expected, because nvcc reads this header in C++20.
@@ -48,8 +48,8 @@ class GmflowAttentionNet {
 
 // --- Backbone ---
 
-// The CNN backbone of native GMFlow (docs/engines.md): the plan of onnx/gmflow_backbone.h run to the letter
-// by the convolutions of nets/gmflow/backbone_units.h, on GMFlow's two frames one after the other. The
+// The CNN backbone of native GMFlow (docs/cuda-kernels.md): the plan of onnx/gmflow_backbone.h run to the
+// letter by the convolutions of nets/gmflow/backbone_units.h, on GMFlow's two frames one after the other. The
 // trident reuses the quarter convolution when both branches share exactly the same weights. Without
 // std::expected, because nvcc reads this header in C++20.
 
@@ -119,7 +119,7 @@ std::unique_ptr<GmflowConvexNet> make_layer_convex(const onnx::GmflowUpsampler& 
 // --- Global matching ---
 
 // GMFlow's flow at the eighth: each token against all those of the other image, then the flow of each token
-// against all those of its own image (docs/engines.md).
+// against all those of its own image (docs/cuda-kernels.md).
 
 namespace kirari::gpu::cuda {
 
@@ -152,8 +152,8 @@ std::unique_ptr<GmflowGlobalNet> make_layer_global(const onnx::GmflowPropagation
 
 // --- MLP ---
 
-// The fused MLP of the cross-attention layers of native GMFlow's transformer (docs/engines.md): the layers of
-// onnx/gmflow_mlp_plan.h run by the kernel of nets/gmflow/mlp.cuh, chained by GmflowTransformerNet;
+// The fused MLP of the cross-attention layers of native GMFlow's transformer (docs/cuda-kernels.md): the
+// layers of onnx/gmflow_mlp_plan.h run by the kernel of nets/gmflow/mlp.cuh, chained by GmflowTransformerNet;
 // tools/gmfss/gmflow_mlp/gmflow_mlp_bench.cpp times it. Without std::expected, because nvcc reads this header
 // in C++20.
 
@@ -199,7 +199,7 @@ class GmflowPropagationNet {
 
 // --- Transformer ---
 
-// The six blocks of GMFlow's transformer at one scale (docs/engines.md).
+// The six blocks of GMFlow's transformer at one scale (docs/cuda-kernels.md).
 
 namespace kirari::gpu::cuda {
 

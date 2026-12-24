@@ -100,7 +100,8 @@ std::expected<void, Refusal> RifeFusedEngine::spare_memory(std::int64_t tables) 
     for (std::size_t k = 0; k < blocks_.size(); ++k)
       if (plan_.reduce[k] < 8) blocks_[k].walk = {.parts = 4, .back = plan_.reduce[k] != 2};
   // By an instant, with the flow of the image and its mask. An L2 that holds it all sends little of it to the
-  // memory: throwing dead lines away then costs more than it saves (docs/engines.md, "What the L2 keeps").
+  // memory: throwing dead lines away then costs more than it saves (docs/cuda-kernels.md, "What the L2
+  // keeps").
   std::int64_t written = tables + static_cast<std::int64_t>(5 * plane());
   for (const Block& block : blocks_) written += block.trunk.written();
   if (written <= card.cache) return {};

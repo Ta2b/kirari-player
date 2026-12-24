@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native GMFlow's CNN backbone replayed as the C++ reads it, against ONNX Runtime (docs/engines.md).
+"""Native GMFlow's CNN backbone replayed as the C++ reads it, against ONNX Runtime (docs/cuda-kernels.md).
 
 The plan (tensors, operations, statistics) and the weights come from gmflow_backbone_empty (tools/gmfss/
 gmflow_backbone), which calls the player's reader (onnx/gmflow_native.h) on the ONNX pair. This script runs that

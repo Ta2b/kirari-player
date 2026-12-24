@@ -30,7 +30,7 @@ GridNet's inputs are those of the FP32 fusion (its tensors recorded by the struc
 player's splats and IFNet write them.
 
 The test pairs have strong motion, since GMFSS's FP8 was removed for a bad image in large motions
-(docs/engines.md): real pairs of neighbouring frames of a bench episode's excerpt (fight, effects, running
+(docs/cuda-kernels.md): real pairs of neighbouring frames of a bench episode's excerpt (fight, effects, running
 character), and two known camera motions on a frame of that excerpt (pan of 96 pixels; translation (64, −40),
 rotation of 2° and an object crossing the background).
 

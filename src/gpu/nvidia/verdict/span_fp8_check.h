@@ -1,8 +1,8 @@
-// The native FP16 SPAN judged on the card at load time (docs/engines.md): its kernels are also compiled for
-// the RTX 50 without ever having run there in front of us. A test frame goes through the loaded network; the
-// top-left corner of its output is compared with the CPU f32 SPAN (span_fp8::forward), a computation written
-// separately, on the same crop. Below kNativeCheckDb, loading is refused and the player moves to the next
-// SPAN variant (load_span, app/play/live/chain_setup.cpp).
+// The native FP16 SPAN judged on the card at load time (docs/cuda-kernels.md): its kernels are also compiled
+// for the RTX 50 without ever having run there in front of us. A test frame goes through the loaded network;
+// the top-left corner of its output is compared with the CPU f32 SPAN (span_fp8::forward), a computation
+// written separately, on the same crop. Below kNativeCheckDb, loading is refused and the player moves to the
+// next SPAN variant (load_span, app/play/live/chain_setup.cpp).
 #pragma once
 
 #include <cstdint>
@@ -16,9 +16,9 @@
 
 namespace kirari::gpu::cuda {
 
-// The FP16 reference of the kernels matches FP32 at 78.8 dB (docs/engines.md); the FP8 network stays around
-// 50 dB. The native kernels sum in f16, like TensorRT FP16: expected between the two (the rounding of an f16
-// sum is much finer than that of E4M3), to check at the first bench (--compare). Wrong kernels on an
+// The FP16 reference of the kernels matches FP32 at 78.8 dB (docs/cuda-kernels.md); the FP8 network stays
+// around 50 dB. The native kernels sum in f16, like TensorRT FP16: expected between the two (the rounding of
+// an f16 sum is much finer than that of E4M3), to check at the first bench (--compare). Wrong kernels on an
 // architecture fall much lower.
 inline constexpr double kNativeCheckDb = 50.0;
 // Side of the judged input crop: 64 pixels, a half plane of 32 of which a b5f48 keeps 15 exact rows.

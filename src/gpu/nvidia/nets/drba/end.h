@@ -1,5 +1,5 @@
 // The end of DistilDRBA on CUDA: the flow and the mask of its last block, at the size of the encoding,
-// enlarged to that of the images (docs/engines.md, "DistilDRBA"). C++20: read by nvcc too.
+// enlarged to that of the images (docs/cuda-kernels.md, "DistilDRBA"). C++20: read by nvcc too.
 #pragma once
 
 #include <cuda_runtime_api.h>

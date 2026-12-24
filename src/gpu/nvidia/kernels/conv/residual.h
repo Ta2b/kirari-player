@@ -1,8 +1,8 @@
 // The residual layers of the interpolation networks, y = PReLU(x + β · 3×3(x)), one after the other
-// (docs/engines.md, "Residual layers"): RIFE, DistilDRBA and GMFSS's IFNet have them by runs of eight. At 128
-// and 192 channels, the first blocks, the kernel (residual_direct.cuh) adds in f32 after the tensor cores,
-// more precise than those of kernels/conv/plan.h. At 32, 64 and 96 (residual.cuh), Winograd in f16. C++20:
-// read by nvcc too.
+// (docs/cuda-kernels.md, "Residual layers"): RIFE, DistilDRBA and GMFSS's IFNet have them by runs of eight.
+// At 128 and 192 channels, the first blocks, the kernel (residual_direct.cuh) adds in f32 after the tensor
+// cores, more precise than those of kernels/conv/plan.h. At 32, 64 and 96 (residual.cuh), Winograd in f16.
+// C++20: read by nvcc too.
 #pragma once
 
 #include <cuda_fp16.h>

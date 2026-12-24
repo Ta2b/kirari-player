@@ -1,4 +1,4 @@
-// The window attention of GMFlow's transformer cut for the card, without CUDA (docs/engines.md).
+// The window attention of GMFlow's transformer cut for the card, without CUDA (docs/cuda-kernels.md).
 //
 // A token attends to those of its window; in the shifted layers, to those of its window that were beside it
 // before the shift. Each of these parts is an attention of its own, a region, so that nothing is masked. Its

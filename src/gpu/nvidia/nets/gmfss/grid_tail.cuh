@@ -1,5 +1,5 @@
-// The end of the GridNet as one convolution (docs/engines.md). Nothing separates its last two layers but a
-// PixelShuffle: 64 inputs to 256 outputs, then 64 inputs to the three colours at twice the size. Together
+// The end of the GridNet as one convolution (docs/cuda-kernels.md). Nothing separates its last two layers but
+// a PixelShuffle: 64 inputs to 256 outputs, then 64 inputs to the three colours at twice the size. Together
 // they are linear: each colour of the four pixels of an input is a sum over the 64 channels of four rows and
 // five columns around it, 26 times fewer products than the two layers. The weights are joined at load time,
 // in f64; the sums are in f32, since what comes out is the image.

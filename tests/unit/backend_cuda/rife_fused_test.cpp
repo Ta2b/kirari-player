@@ -1,8 +1,8 @@
-// The kernels that link the blocks of RIFE in the CUDA backend (docs/engines.md, "RIFE's assembly", "Second
-// convolutions and heads"), without a model, for the catalogue's two splits (4.25: 8, 8, 4, 2, 1; 4.22 lite:
-// 8, 4, 2, 1): the assembly of each block with the tables it reads, the heads with the tables they write, the
-// end of the network. Random data, against the same steps in double (kernels/ref/rife_fused.h,
-// conv_reference.h). The encoder: encoder_test.cpp.
+// The kernels that link the blocks of RIFE in the CUDA backend (docs/cuda-kernels.md, "RIFE's assembly",
+// "Second convolutions and heads"), without a model, for the catalogue's two splits (4.25: 8, 8, 4, 2,
+// 1; 4.22 lite: 8, 4, 2, 1): the assembly of each block with the tables it reads, the heads with the tables
+// they write, the end of the network. Random data, against the same steps in double
+// (kernels/ref/rife_fused.h, conv_reference.h). The encoder: encoder_test.cpp.
 #include "kernels/ref/rife_fused.h"
 
 #include <algorithm>

@@ -1,5 +1,5 @@
 // The passes of a launch shared between the SMs, without CUDA, for the kernels of GMFlow's transformer that
-// keep one block per SM (docs/engines.md).
+// keep one block per SM (docs/cuda-kernels.md).
 //
 // A pass sums over its steps, then finishes. The SMs share the steps of all the passes evenly: a pass may be
 // cut between several of them, each sums over its steps, and the last one adds up what the others leave. An
