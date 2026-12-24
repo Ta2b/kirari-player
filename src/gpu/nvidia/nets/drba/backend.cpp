@@ -88,32 +88,4 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(con
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
-std::expected<void, Refusal> CudaBackend::enqueue_drba_fused(DrbaFusedEngine& engine,
-                                                             std::span<const Tensor> inputs,
-                                                             std::span<Tensor> outputs) {
-  // A refusal before the chain does not leave this call's announcement to the next one: the next pair
-  // rewrites the same pair01 and pair12 buffers.
-  if (auto ok = bind(); !ok) {
-    engine.drop_hint();
-    return ok;
-  }
-  // The chain reads the inputs, writes the output, the activation zone and its own context.
-  const std::shared_ptr<SharedActivations>& zone = arena();
-  if (auto ok = order_engine(&engine, inputs, outputs); !ok) {
-    engine.drop_hint();
-    return ok;
-  }
-  const Shape shape = engine.input_shape();
-  GpuTiming& timing = stage_named("fused DistilDRBA engine {}×{}", shape.dims[3], shape.dims[2]);
-  role(Role::Interpolation).begin(stream_);
-  timing.begin(stream_);
-  auto queued = engine.enqueue(stream_, zone, inputs, outputs);
-  timing.end(stream_);
-  role(Role::Interpolation).end(stream_);
-  if (std::string notice = engine.take_notice(); !notice.empty())
-    log(BackendLogLevel::Warn,
-        std::format("fused DistilDRBA {}×{}: {}", shape.dims[3], shape.dims[2], notice));
-  return queued;
-}
-
 }  // namespace kirari::gpu::cuda

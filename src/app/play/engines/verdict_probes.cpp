@@ -586,15 +586,24 @@ std::expected<void, Refusal> rife_played_warps(gpu::Backend& backend, const Rife
 // encoding the engines that keep it reuse), or the pair (the next instant, whose time planes alone change).
 enum class RifeReuse : std::uint8_t { Nothing, Frame, Pair };
 
-// RIFE's input at t, from the pair a, b; filled whole where the backend cannot keep a part of it.
+// RIFE's input at t, from the pair a, b, as playback makes it: the frames left where they are for a motion,
+// where the backend can; filled whole where it cannot keep a part of it.
 std::expected<void, Refusal> rife_input(gpu::KernelOps& ops, gpu::Engine& engine, RifeReuse reuse,
-                                        const gpu::Tensor& a, const gpu::Tensor& b, float t,
+                                        bool motion, const gpu::Tensor& a, const gpu::Tensor& b, float t,
                                         const gpu::Tensor& input) {
+  const auto done = [](const std::expected<void, Refusal>& filled) {
+    return filled || filled.error().code != RefusalCode::FormatUnsupported;
+  };
   if (reuse == RifeReuse::Frame) engine.next_pair_follows();
-  if (reuse != RifeReuse::Nothing) {
-    auto kept = reuse == RifeReuse::Pair ? ops.rife_time(input, t) : ops.rife_pair(a, b, t, input);
-    if (kept && reuse == RifeReuse::Pair) engine.next_times_only();
-    if (kept || kept.error().code != RefusalCode::FormatUnsupported) return kept;
+  if (reuse == RifeReuse::Pair) {
+    auto kept = ops.rife_time(input, t);
+    if (kept) engine.next_times_only();
+    if (done(kept)) return kept;
+  } else if (motion) {
+    if (auto placed = ops.rife_frames(a, b, t, input); done(placed)) return placed;
+  }
+  if (reuse == RifeReuse::Frame) {
+    if (auto kept = ops.rife_pair(a, b, t, input); done(kept)) return kept;
   }
   return ops.rife_input(a, b, t, input);
 }
@@ -626,14 +635,15 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
   }
   VerdictShots shots;
   // Pairs (0, 1) then (1, 2): the second takes over the first's B, its encoding reused by the engines that
-  // keep it (next_pair_follows) and its input refilled by rife_pair where the backend has it.
+  // keep it (next_pair_follows) and its input refilled by rife_frames or rife_pair where the backend has
+  // them.
   for (int pair = 0; pair < 2; ++pair) {
     const gpu::Tensor& a = (*frames)[static_cast<std::size_t>(pair)]->tensor();
     const gpu::Tensor& b = (*frames)[static_cast<std::size_t>(pair) + 1]->tensor();
     for (std::size_t i = 0; i < kInstants.size(); ++i) {
       const float t = kInstants[i];
       const auto reuse = i > 0 ? RifeReuse::Pair : pair > 0 ? RifeReuse::Frame : RifeReuse::Nothing;
-      if (auto filled = rife_input(ops, engine, reuse, a, b, t, (*input)->tensor()); !filled)
+      if (auto filled = rife_input(ops, engine, reuse, probe.motion, a, b, t, (*input)->tensor()); !filled)
         return std::unexpected(std::move(filled.error()));
       const std::array inputs{(*input)->tensor()};
       std::vector<gpu::Tensor> outputs = out->tensors;
@@ -672,9 +682,10 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
 
 namespace {
 
-// DistilDRBA's two inputs at u, from the images img0, img1, img2; times_only: the same images as the previous
-// call, only their time planes rewritten where the backend has it (then Engine::next_times_only).
-std::expected<void, Refusal> drba_inputs(gpu::KernelOps& ops, gpu::Engine& engine,
+// DistilDRBA's two inputs at u, from the images img0, img1, img2, which stay where they are for a motion
+// where the backend can; times_only: the same images as the previous call, only their time planes rewritten
+// where the backend has it (then Engine::next_times_only).
+std::expected<void, Refusal> drba_inputs(gpu::KernelOps& ops, gpu::Engine& engine, bool motion,
                                          const std::array<gpu::Tensor, 3>& images, float u, bool times_only,
                                          const gpu::Tensor& pair01, const gpu::Tensor& pair12) {
   if (times_only) {
@@ -686,8 +697,15 @@ std::expected<void, Refusal> drba_inputs(gpu::KernelOps& ops, gpu::Engine& engin
     }
     if (timed.error().code != RefusalCode::FormatUnsupported) return timed;
   }
-  if (auto ok = ops.rife_input(images[0], images[1], u, pair01); !ok) return ok;
-  return ops.rife_input(images[1], images[2], u, pair12);
+  const auto fill = [&](const gpu::Tensor& first, const gpu::Tensor& second, const gpu::Tensor& input) {
+    if (motion) {
+      auto placed = ops.rife_frames(first, second, u, input);
+      if (placed || placed.error().code != RefusalCode::FormatUnsupported) return placed;
+    }
+    return ops.rife_input(first, second, u, input);
+  };
+  if (auto ok = fill(images[0], images[1], pair01); !ok) return ok;
+  return fill(images[1], images[2], pair12);
 }
 
 // The last motion (t from b) at twice the flow's size, then into the ring: the warp of playback after SPAN,
@@ -742,7 +760,7 @@ std::expected<VerdictShots, Refusal> drba_verdict_pass(gpu::Backend& backend, gp
     const gpu::Tensor& img0 = call.on_b ? a : (*frames)[0]->tensor();
     const gpu::Tensor& img1 = call.on_b ? b : a;
     const gpu::Tensor& img2 = call.on_b ? (*frames)[3]->tensor() : b;
-    if (auto filled = drba_inputs(ops, engine, {img0, img1, img2}, call.u, t == kTimesOnly,
+    if (auto filled = drba_inputs(ops, engine, probe.motion, {img0, img1, img2}, call.u, t == kTimesOnly,
                                   (*pair01)->tensor(), (*pair12)->tensor());
         !filled)
       return std::unexpected(std::move(filled.error()));

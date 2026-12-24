@@ -168,8 +168,9 @@ void drba_parity(bool motion, Size size = kSmall) {
 enum class Announce : std::uint8_t { Nothing, SameTrio, NextTrio };
 
 // The fused engine then keeps the encodings it has: the images must have the bits of a call that announces
-// nothing. The instants are before ½: always on the middle image of the trio.
-void drba_kept_exact(bool motion, Size size) {
+// nothing. in_place: of such a call whose images are written in its inputs, when the engine reads them where
+// they are, which a motion allows. The instants are before ½: always on the middle image of the trio.
+void drba_kept_exact(bool motion, Size size, bool in_place = false) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
@@ -201,7 +202,11 @@ void drba_kept_exact(bool motion, Size size) {
   const Outputs out = outputs_for(backend, g, motion);
   gpu::KernelOps& ops = *backend.kernels();
   backend.use_lane(gpu::Lane::Interpolate);
-  const auto run = [&](const Call& call, Announce announce) {
+  const auto fill = [&](const gpu::Tensor& first, const gpu::Tensor& second, float u,
+                        const gpu::Tensor& input, bool written) {
+    REQUIRE((written ? ops.rife_input(first, second, u, input) : ops.rife_frames(first, second, u, input)));
+  };
+  const auto run = [&](const Call& call, Announce announce, bool written) {
     const gpu::Tensor& before = frames[call.first]->tensor();
     const gpu::Tensor& a = frames[call.first + 1]->tensor();
     const gpu::Tensor& b = frames[call.first + 2]->tensor();
@@ -211,8 +216,8 @@ void drba_kept_exact(bool motion, Size size) {
       REQUIRE(ops.rife_time(pair01->tensor(), at.u));
       engine->next_times_only();
     } else {
-      REQUIRE(ops.rife_input(before, a, at.u, pair01->tensor()));
-      REQUIRE(ops.rife_input(a, b, at.u, pair12->tensor()));
+      fill(before, a, at.u, pair01->tensor(), written);
+      fill(a, b, at.u, pair12->tensor(), written);
       if (announce == Announce::NextTrio) engine->next_pair_follows();
     }
     const std::array inputs{pair01->tensor(), pair12->tensor()};
@@ -223,9 +228,9 @@ void drba_kept_exact(bool motion, Size size) {
     return finish(backend, out, g, a, b, call.t, size);
   };
   std::vector<kernels::RgbImage> kept;
-  for (const Call& call : kCalls) kept.push_back(run(call, call.announce));
+  for (const Call& call : kCalls) kept.push_back(run(call, call.announce, !in_place));
   for (std::size_t i = 0; i < kCalls.size(); ++i) {
-    const kernels::RgbImage fresh = run(kCalls[i], Announce::Nothing);
+    const kernels::RgbImage fresh = run(kCalls[i], Announce::Nothing, true);
     for (std::size_t c = 0; c < 3; ++c) {
       INFO("call " << i << ", plane " << c);
       CHECK(kept[i].planes[c].data == fresh.planes[c].data);
@@ -307,8 +312,14 @@ TEST_CASE("Cross parity: fused DistilDRBA, the calls that keep encodings give th
   SECTION("flow and mask, 1080p") {
     drba_kept_exact(true, k1080);
   }
+  SECTION("flow and mask, the images read where they are, 1080p") {
+    drba_kept_exact(true, k1080, true);
+  }
   SECTION("image, 640 x 360") {
     drba_kept_exact(false, kSmall);
+  }
+  SECTION("flow and mask, the images read where they are, 640 x 360") {
+    drba_kept_exact(true, kSmall, true);
   }
 }
 

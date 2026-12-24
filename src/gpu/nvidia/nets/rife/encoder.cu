@@ -26,22 +26,25 @@ using encoder::kLayers;
 // --- The reduced image ---
 
 struct Reduction {
-  const __half* in = nullptr;  // three planes, reduce times as high and as wide
-  int reduce = 1, height = 0, width = 0;
+  Source from;
+  int reduce = 1, height = 0, width = 0;  // of what the network reads, reduced
   __half* planes = nullptr;
   std::uint32_t *colours = nullptr, *by_two = nullptr, *by_four = nullptr;
 };
 
-// The pixel (y, x) of the image reduced by step: the mean of the four around its centre.
-__device__ __forceinline__ float3 pixel(const Reduction& p, int step, int y, int x) {
-  const int wide = p.reduce * p.width, first = step / 2 - 1;
-  const long plane = static_cast<long>(p.reduce * p.height) * wide;
-  const __half* const at = p.in + static_cast<long>(step * y + first) * wide + step * x + first;
+// The pixel (y, x) of the image reduced by step: the mean of the four around its centre, which can be on both
+// sides of an edge of the image.
+__device__ __forceinline__ float3 pixel(const Source& p, int step, int y, int x) {
+  const int wide = p.window.width, high = p.window.height, first = step / 2 - 1;
+  const int top = step * y + first - p.window.y, left = step * x + first - p.window.x;
+  const auto* const planes = static_cast<const __half*>(p.planes);
+  const auto at = [&](int c, int dy, int dx) {
+    const int row = top + dy, column = left + dx;
+    if (!resident::within(row, high) || !resident::within(column, wide)) return 0.F;
+    return __half2float(planes[static_cast<long>(c * high + row) * wide + column]);
+  };
   const auto colour = [&](int c) {
-    const __half* const from = at + c * plane;
-    return ((__half2float(from[0]) + __half2float(from[1])) +
-            (__half2float(from[wide]) + __half2float(from[wide + 1]))) *
-           .25F;
+    return ((at(c, 0, 0) + at(c, 0, 1)) + (at(c, 1, 0) + at(c, 1, 1))) * .25F;
   };
   return {colour(0), colour(1), colour(2)};
 }
@@ -61,7 +64,7 @@ __global__ void __launch_bounds__(kPixels) reduced_image(const Reduction p) {
   }
   if (i >= height * width) return;
   const int y = i / width, x = i - y * width;
-  const float3 v = pixel(p, step, y, x);
+  const float3 v = pixel(p.from, step, y, x);
   to[y * texel_row(width) + x] = ten_bits(v);
   if (step != p.reduce) return;
   const int plane = height * width;
@@ -272,8 +275,6 @@ class Loaded final : public Encoder {
     Card card;
     if (const cudaError_t error = read_card(card); error != cudaSuccess) return error;
     encoder::cut(params_, height_ / 2, width_ / 2);
-    params_.in_row = width_ * static_cast<int>(sizeof(__half));
-    params_.in_plane = static_cast<long>(height_) * params_.in_row;
     params_.w = weights_.as<const uint4>();
     params_.last = params_.w + common / 4;
     params_.slope = convs[0].slope.front();
@@ -288,14 +289,16 @@ class Loaded final : public Encoder {
     return reduce_ == 1 ? 0 : std::int64_t{3} * height_ * width_ * static_cast<int>(sizeof(__half));
   }
 
-  cudaError_t run(cudaStream_t stream, const void* image, const Encoded& to, void* workspace) const override {
+  cudaError_t run(cudaStream_t stream, const Source& image, const Encoded& to,
+                  void* workspace) const override {
     NetParams p = params_;
-    p.in = static_cast<const char*>(image);
     p.colours = to.colours[0];
     p.pairs = to.pairs[0];
     p.halves = to.pairs[1];
-    if (reduce_ != 1) {
-      const Reduction reduction{.in = static_cast<const __half*>(image),
+    if (reduce_ == 1) {
+      read(p, image);
+    } else {
+      const Reduction reduction{.from = image,
                                 .reduce = reduce_,
                                 .height = height_,
                                 .width = width_,
@@ -306,7 +309,7 @@ class Loaded final : public Encoder {
       const int pixels = height_ * width_ + height_ * width_ / 4 + height_ * width_ / 16;
       reduced_image<<<static_cast<unsigned>((pixels + kPixels - 1) / kPixels), kPixels, 0, stream>>>(
           reduction);
-      p.in = static_cast<const char*>(workspace);
+      read(p, {.planes = workspace, .window = {.width = width_, .height = height_}});
     }
     net_encoder<Channels>
         <<<static_cast<unsigned>(blocks_), encoder::kThreads, Net<Channels>::kShared, stream>>>(p);
@@ -314,6 +317,17 @@ class Loaded final : public Encoder {
   }
 
  private:
+  static void read(NetParams& p, const Source& image) {
+    const kernels::Window& at = image.window;
+    p.in = static_cast<const char*>(image.planes);
+    p.in_row = at.width * static_cast<int>(sizeof(__half));
+    p.in_plane = static_cast<long>(at.height) * p.in_row;
+    p.top = at.y / 2;
+    p.left = at.x / 2;
+    p.rows = at.height / 2;
+    p.columns = at.width / 2;
+  }
+
   int height_, width_, reduce_, blocks_ = 1;
   NetParams params_;
   DeviceBuffer weights_;

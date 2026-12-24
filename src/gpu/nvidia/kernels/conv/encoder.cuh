@@ -64,6 +64,8 @@ struct Params {
   const char* in = nullptr;  // three planes of halves
   long in_plane = 0;         // bytes from a plane to the next, from a row to the next
   int in_row = 0;
+  // Where the image is in what the network reads, in features, zeros around it.
+  int top = 0, left = 0, rows = 0, columns = 0;
   std::uint32_t* colours = nullptr;  // the texels of the image, in rows of texel_row(2 · width)
   int height = 0, width = 0;         // of the features: half of the image's
   // The rows of all the strips, from the left one: each has a row of zeros above it, as the convolutions
@@ -74,8 +76,8 @@ struct Params {
   float slope = 1.F;         // at most 1
 };
 inline void cut(Params& p, int height, int width) {
-  p.height = height;
-  p.width = width;
+  p.height = p.rows = height;
+  p.width = p.columns = width;
   p.units = (height + 1) * ((width + kUseful - 1) / kUseful);
   p.by_rows = residual::inverse(height + 1);
 }
@@ -446,16 +448,16 @@ struct Whole {
   // The two pixels of a lane in the unit `at`, zeros outside the image.
   template <class W>
   __device__ __forceinline__ static Two ask(const W& w, const typename W::Spot& at) {
-    const int x = w.column(at.strip, w.loaded());
+    const int x = w.column(at.strip, w.loaded()) - w.p.left, y = at.y - w.p.top;
     Two v{0U, 0U, 0U};
-    if (at.y >= 0 && within(x, w.p.width)) {
-      const char* const from = w.p.in + ((2 * at.y + (w.lane >> 4)) * w.p.in_row + 4 * x);
+    if (within(y, w.p.rows) && within(x, w.p.columns)) {
+      const char* const from = w.p.in + ((2 * y + (w.lane >> 4)) * w.p.in_row + 4 * x);
       v.r = __ldg(reinterpret_cast<const std::uint32_t*>(from));
       v.g = __ldg(reinterpret_cast<const std::uint32_t*>(from + w.p.in_plane));
       v.b = __ldg(reinterpret_cast<const std::uint32_t*>(from + 2 * w.p.in_plane));
 #pragma unroll
       for (int c = 0; c < 3; ++c)
-        ptx::prefetch_l2(from + c * w.p.in_plane + 2L * kSoon * w.p.in_row, at.y + kSoon < w.p.height);
+        ptx::prefetch_l2(from + c * w.p.in_plane + 2L * kSoon * w.p.in_row, y + kSoon < w.p.rows);
     }
     return v;
   }

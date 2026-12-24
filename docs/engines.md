@@ -100,7 +100,7 @@ working size (flat areas, thin lines, gradient, grain, saturated flats, a moving
 the playback paths: the ingestion of NV12 and P010 host frames (and of planar ones when NVDEC does not take the
 source: 10-bit H.264, 4:4:4) in the source's colour, with the downscale filter and the debanding; for SPAN the ring
 epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
-for interpolation two instants and two consecutive pairs (`rife_time`, `rife_pair`), the warp as played (filter,
+for interpolation two instants and two consecutive pairs (`rife_time`, `rife_frames`), the warp as played (filter,
 global motion, the law from the middle, the poses, frames at twice the flow's size, the ring write), DistilDRBA's
 call that only changes the instant and GMFSS's second pair. Every network loaded under CUDA is judged: the motion
 at 720p, which GMFSS played without a Vulkan counterpart, is removed (audit 6, H04). A verdict's key also
@@ -175,6 +175,12 @@ The same launch writes the image as texels, which the blocks sample (below). Dis
 and their mean by fours, do not leave room for the weights of its last layer in the registers: these stay in shared
 memory. TemporalFix needs the reduced sizes of the image and of its encoding: a second launch makes the three
 (`nets/tfix/frame.cu`), as six rows of pixels more do not fit in the first.
+
+For a motion, this launch is all that reads the frames, and it takes them where the chain has them
+(`KernelOps::rife_frames`), with zeros around: of the network's input, only the instant is written. The frames were
+copied there first, two per pair for RIFE and four per image for DistilDRBA: with one image created in each pair, 7 % of
+RIFE (4.25: 3.28 → 3.04 ms) and 26 % of DistilDRBA (1.65 → 1.22 ms) on the L4 at 900 MHz, 1080p. A network that gives an
+image still warps the copies.
 
 Common engine → this kernel, in ms: 900 MHz, driver 580.82.07, ABBA rounds, 95 % interval of 0.3 points at most on the
 L4 at 1080p, of 2 elsewhere (3.3 for the smallest figure of the T4):
