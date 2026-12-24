@@ -64,11 +64,9 @@ struct Conv {
          .ow = width,
          .w = w.as<const uint4>(),
          .bias = bias.as<const float>(),
-         .cin = padded_in,
-         .tiles = c.cout / ct};
+         .cin = padded_in};
     grid = {static_cast<unsigned>((width + gb::kTW - 1) / gb::kTW),
-            static_cast<unsigned>((height + kHeight - 1) / kHeight),
-            static_cast<unsigned>(kDirections * p.tiles)};
+            static_cast<unsigned>((height + kHeight - 1) / kHeight), static_cast<unsigned>(c.cout / ct)};
     return true;
   }
 
@@ -80,11 +78,14 @@ struct Conv {
         kHeight * gb::kTW * (CT + 8) * sizeof(__half) + (Relu ? 0 : gb::kReduceBytes);
     constexpr int smem = std::max(input_bytes, output_bytes);
     static_assert(smem <= kSmemLimit);
-    gb::Params shot = p;
-    shot.in = in;
-    shot.out = out;
-    gb::conv_kernel<Kc, CT, Kernel, 1, kRows, gb::In::kPlain, gb::Acc::kF32, Relu>
-        <<<grid, gb::kThreads, smem, stream>>>(shot);
+    const std::int64_t pixels = std::int64_t{p.oh} * p.ow;
+    for (int direction = 0; direction < kDirections; ++direction) {
+      gb::Params shot = p;
+      shot.in = in + direction * pixels * p.in_ld;
+      shot.out = out + direction * pixels * p.out_ld;
+      gb::conv_kernel<Kc, CT, Kernel, 1, kRows, gb::In::kPlain, gb::Acc::kF32, Relu>
+          <<<grid, gb::kThreads, smem, stream>>>(shot);
+    }
     return cudaGetLastError();
   }
 };

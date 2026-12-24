@@ -49,9 +49,9 @@ class GmflowAttentionNet {
 // --- Backbone ---
 
 // The CNN backbone of native GMFlow (docs/engines.md): the plan of onnx/gmflow_backbone.h run to the letter
-// by the kernels of nets/gmflow/backbone.cuh, on GMFlow's two frames as a batch. The trident reuses the
-// quarter convolution when both branches share exactly the same weights. Without std::expected, because nvcc
-// reads this header in C++20.
+// by the convolutions of nets/gmflow/backbone_units.h, on GMFlow's two frames one after the other. The
+// trident reuses the quarter convolution when both branches share exactly the same weights. Without
+// std::expected, because nvcc reads this header in C++20.
 
 namespace kirari::gpu::cuda {
 
@@ -68,11 +68,11 @@ class GmflowBackboneNet {
  public:
   virtual ~GmflowBackboneNet() = default;
   // height × width: the size of GMFlow's frames (half the pair for the full flow, its quarter for the half
-  // flow), multiples of 32. Sums of the convolutions and of the statistics in f32. The tensors are placed
-  // once in an area allocated here (two that live together do not overlap). Nothing, and error filled, if the
-  // plan goes beyond what the kernels do, or if memory runs out.
+  // flow), multiples of 32. The tensors are placed once in an area allocated here (two that live together do
+  // not overlap). direct: the kernels of an RTX 20, whatever the card. Nothing, and error filled, if the plan
+  // goes beyond what the kernels do, or if memory runs out.
   static std::unique_ptr<GmflowBackboneNet> create(const onnx::GmflowBackbone& backbone, int height,
-                                                   int width, std::string& error);
+                                                   int width, std::string& error, bool direct = false);
   virtual std::int64_t workspace_bytes() const = 0;
   // images: the two frames, three FP16 planes of height × width each in [0, 1], frame 0 then frame 1
   // (normalization is done when reading). The statistics are rebuilt in a fixed order at each normalized
