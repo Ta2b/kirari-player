@@ -142,7 +142,10 @@ std::expected<void, Refusal> Lowerer::normalize(std::size_t index) {
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0], true);
   if (!y) return std::unexpected(y.error());
-  if (x->desc.order != 0 || y->desc.order != 0 || x->tensor->dims != y->tensor->dims)
+  // The shader walks any layout; Softmax's view and LayerNormalization's right-aligned scale are those of
+  // Nchw.
+  const bool nchw = x->desc.order == 0 && y->desc.order == 0;
+  if ((!nchw && n.op != lower::OpKind::InstanceNormalization) || x->tensor->dims != y->tensor->dims)
     return refuse_node(RefusalCode::ShapeInvalid, n, "different shapes or Nhwc16 tensor");
   auto block = norm_block(n, *attrs, x->tensor->dims);
   if (!block) return std::unexpected(block.error());

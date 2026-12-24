@@ -330,6 +330,115 @@ TEST_CASE("passes: Sub, Div, Clip and Tanh folded, residual followed by an activ
 
 namespace {
 
+// What sets a graph apart from Relu(c) − slope × Relu(−c) with one slope, the five nodes GMFSS's graphs write
+// for a PReLU. The last six only look like them.
+enum class FiveNodes : std::uint8_t {
+  SlopeFirst,
+  SlopeSecond,
+  SlopePerChannel,
+  SlopeRead,    // an input of the graph
+  OtherTensor,  // −d, not −c
+  SameSign,     // Relu(c) twice
+  Reversed,     // slope × Relu(−c) − Relu(c)
+  Added,
+};
+
+// The five nodes between two Convs.
+ModelBuilder five_nodes(FiveNodes variant) {
+  using Names = std::initializer_list<std::string_view>;
+  const auto same = attr_ints("pads", {1, 1, 1, 1});
+  ModelBuilder m;
+  m.input("x", {1, 3, 5, 5})
+      .weight("w1", {4, 3, 3, 3}, sequence(108, -0.4F, 0.4F, 71))
+      .weight("w2", {4, 4, 3, 3}, sequence(144, -0.4F, 0.4F, 72));
+  if (variant == FiveNodes::SlopeRead) {
+    m.input("slope", {1, 1, 1, 1});
+  } else if (variant == FiveNodes::SlopePerChannel) {
+    m.weight("slope", {4, 1, 1}, {0.1F, 0.2F, 0.3F, 0.4F});
+  } else {
+    m.weight("slope", {1, 1, 1, 1}, {0.25F});
+  }
+  m.node("Conv", {"x", "w1"}, {"c"}, {same})
+      .node("Tanh", {"c"}, {"d"})
+      .node("Relu", {"c"}, {"positive"})
+      .node("Neg", {variant == FiveNodes::OtherTensor ? "d" : "c"}, {"opposite"})
+      .node("Relu", {variant == FiveNodes::SameSign ? "c" : "opposite"}, {"negative"})
+      .node("Mul",
+            variant == FiveNodes::SlopeSecond ? Names{"negative", "slope"} : Names{"slope", "negative"},
+            {"scaled"})
+      .node(variant == FiveNodes::Added ? "Add" : "Sub",
+            variant == FiveNodes::Reversed ? Names{"scaled", "positive"} : Names{"positive", "scaled"}, {"p"})
+      .node("Conv", {"p", "w2"}, {"y"}, {same})
+      .output("y");
+  return m;
+}
+
+}  // namespace
+
+TEST_CASE("passes: a LeakyRelu written as five nodes enters its Conv", "[lower][passes]") {
+  const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({1, 3, 5, 5}, 73)}};
+  for (const FiveNodes variant : {FiveNodes::SlopeFirst, FiveNodes::SlopeSecond}) {
+    Graph after;
+    const PassStats stats = check_preserved(build(five_nodes(variant)), after, inputs);
+    CHECK(stats.leaky_relus == 1);
+    REQUIRE(after.nodes.size() == 2);
+    CHECK(conv_attrs(after.nodes[0]).epilogue.act == Activation::LeakyRelu);
+    CHECK(conv_attrs(after.nodes[0]).epilogue.alpha == 0.25F);
+  }
+}
+
+TEST_CASE("passes: what only looks like a LeakyRelu of five nodes stays", "[lower][passes]") {
+  for (const FiveNodes variant : {FiveNodes::SlopePerChannel, FiveNodes::SlopeRead, FiveNodes::OtherTensor,
+                                  FiveNodes::SameSign, FiveNodes::Reversed, FiveNodes::Added}) {
+    INFO("variant " << static_cast<int>(variant));
+    std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({1, 3, 5, 5}, 74)}};
+    if (variant == FiveNodes::SlopeRead)
+      inputs.push_back({.name = "slope", .value = floats({1, 1, 1, 1}, {0.3F})});
+    Graph after;
+    CHECK(check_preserved(build(five_nodes(variant)), after, inputs).leaky_relus == 0);
+    CHECK(std::ranges::none_of(after.nodes, [](const Node& n) { return n.op == OpKind::LeakyRelu; }));
+  }
+  // The slope's shape gives the output an axis that c does not have.
+  ModelBuilder m;
+  m.input("c", {4, 5, 5})
+      .weight("slope", {1, 1, 1, 1}, {0.25F})
+      .node("Relu", {"c"}, {"positive"})
+      .node("Neg", {"c"}, {"opposite"})
+      .node("Relu", {"opposite"}, {"negative"})
+      .node("Mul", {"slope", "negative"}, {"scaled"})
+      .node("Sub", {"positive", "scaled"}, {"y"})
+      .output("y");
+  Graph after;
+  CHECK(
+      check_preserved(build(m), after, {{.name = "c", .value = random_floats({4, 5, 5}, 75)}}).leaky_relus ==
+      0);
+}
+
+// GMFSS's fusion gives one tensor to several PReLUs: their graph has one Relu(c) and one Relu(−c) for all.
+TEST_CASE("passes: LeakyRelus of five nodes that share their Relus", "[lower][passes]") {
+  ModelBuilder m;
+  m.input("c", {1, 4, 5, 5})
+      .weight("s1", {1, 1, 1, 1}, {0.25F})
+      .weight("s2", {1, 1, 1, 1}, {-0.5F})
+      .node("Relu", {"c"}, {"positive"})
+      .node("Neg", {"c"}, {"opposite"})
+      .node("Relu", {"opposite"}, {"negative"})
+      .node("Mul", {"s1", "negative"}, {"m1"})
+      .node("Sub", {"positive", "m1"}, {"y1"})
+      .node("Mul", {"s2", "negative"}, {"m2"})
+      .node("Sub", {"positive", "m2"}, {"y2"})
+      .output("y1")
+      .output("y2");
+  Graph after;
+  const PassStats stats =
+      check_preserved(build(m), after, {{.name = "c", .value = random_floats({1, 4, 5, 5}, 76)}});
+  CHECK(stats.leaky_relus == 2);
+  REQUIRE(after.nodes.size() == 2);
+  for (const Node& node : after.nodes) CHECK(node.op == OpKind::LeakyRelu);
+}
+
+namespace {
+
 enum class LumaTail : std::uint8_t { Wrapped, NearestColor, ColorReversed };
 
 // The wrapper of tools/upscale/wrap_luma_rgb.py around a miniature luma network (a 3 × 3 Conv to four phases,

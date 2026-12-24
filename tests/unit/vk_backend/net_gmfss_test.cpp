@@ -144,6 +144,36 @@ TEST_CASE("GMFSS: Softmax, LayerNormalization, InstanceNormalization", "[vk_back
   }
 }
 
+// GMFlow's backbone: Conv, InstanceNormalization, Relu. A Conv's output in Nhwc16 keeps its layout through
+// the normalization, up to the next Conv; at 20 channels, the second tile has twelve lanes that nothing
+// reads.
+TEST_CASE("GMFSS: InstanceNormalization between two Convs, in Nhwc16", "[vk_backend][net][gmfss]") {
+  for (const std::int64_t channels : {16, 20}) {
+    INFO(channels << " channels");
+    const auto count = static_cast<std::size_t>(channels);
+    ModelBuilder m;
+    m.input("x", {2, 3, 9, 31})
+        .weight("w1", {channels, 3, 3, 3}, weights(count * 27, 37))
+        .weight("s", {channels}, weights(count, 38))
+        .weight("b", {channels}, weights(count, 39))
+        .weight("w2", {8, channels, 1, 1}, weights(count * 8, 40))
+        .node("Conv", {"x", "w1"}, {"c"}, {attr_ints("pads", {1, 1, 1, 1})})
+        .node("InstanceNormalization", {"c", "s", "b"}, {"i"}, {attr_float("epsilon", 1e-5F)})
+        .node("Relu", {"i"}, {"r"})
+        .node("Conv", {"r", "w2"}, {"y"})
+        .output("y");
+    kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+    require_ok(kirari::lower::infer_shapes(graph));
+    (void)require_value(kirari::lower::optimize(graph));
+    for (const kirari::lower::Node& node : graph.nodes) {
+      if (node.op != kirari::lower::OpKind::InstanceNormalization) continue;
+      CHECK(graph.tensors[node.inputs[0]].layout == kirari::lower::Layout::Nhwc16);
+      CHECK(graph.tensors[node.outputs[0]].layout == kirari::lower::Layout::Nhwc16);
+    }
+    check_model(m, {{"x", {2, 3, 9, 31}}});
+  }
+}
+
 namespace {
 
 // The flow of GMFlow's matchings over a row of tokens: a softmax weighs positions, minus the token's own.

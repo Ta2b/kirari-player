@@ -58,8 +58,9 @@ namespace kirari::gpu::vk::net {
 // the following operation numbers shift); 50: off the tables, the deduced choice takes float16 sums again
 // (coopmat_acc16, cN_wino, packed fp16), and SPAN with the kernels unchecked keeps coopmat_acc16: the
 // artifacts built on float sums are rebuilt; 51: the nodes that depend on no input come first, once each, and
-// equal constants are one tensor; 52: GMFlow weighs positions in float (lower::promote_position_sums)
-inline constexpr std::uint32_t kArtifactVersion = 52;
+// equal constants are one tensor; 52: GMFlow weighs positions in float (lower::promote_position_sums); 53:
+// LeakyRelus of five nodes in one (lower::fuse_leaky_relus), which opens Nhwc16 to GMFSS's networks
+inline constexpr std::uint32_t kArtifactVersion = 53;
 
 struct ShaderHash {
   std::string shader;
