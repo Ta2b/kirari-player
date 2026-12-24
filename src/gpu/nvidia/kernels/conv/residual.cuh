@@ -74,14 +74,15 @@ __host__ __device__ constexpr int place(int j, int e, int p) {
 }
 
 // The columns and the rows of the cells: those of the image, up to a whole cell. The strips have kAcross
-// cells across; the last one has `rest`, and as many rows of cells to a unit as it holds.
+// cells across; the last one has `rest`, and as many rows of cells to a unit as it holds. The images are one
+// below the other, a row of zeros between two.
 constexpr int cells_width(int width) {
   return (width + 1) / 2 * 2;
 }
 constexpr int cells_height(int height, int down) {
   return (height + down - 1) / down * down;
 }
-inline void cut(Params& p, int height, int width, int down) {
+inline void cut(Params& p, int height, int width, int images, int down) {
   const int across = cells_width(width) / 2;
   p.height = height;
   p.width = width;
@@ -89,9 +90,12 @@ inline void cut(Params& p, int height, int width, int down) {
   p.strips = across / kAcross;
   p.rest = across % kAcross;
   p.stack = p.rest == 0 ? 1 : kPairs / (p.rest + 1);
-  p.units = p.strips * p.rows + (p.rest == 0 ? 0 : (p.rows + p.stack - 1) / p.stack);
+  p.of_image = p.strips * p.rows + (p.rest == 0 ? 0 : (p.rows + p.stack - 1) / p.stack);
+  p.units = images * p.of_image;
+  p.image_rows = cells_height(height, down) + 1;
   p.by_rows = inverse(p.rows);
   p.by_other = inverse(p.rest + 1);
+  p.by_image = inverse(p.of_image);
 }
 
 // --- Points of the rows, or of the columns ---
@@ -146,7 +150,9 @@ __device__ __forceinline__ void to_pixels(const V (&m)[6], const V& bias, V (&o)
 
 // --- Block ---
 
-template <int Cin, int Down>
+// Several: images to a launch. They are small: the instructions that this takes would show in the time of the
+// networks that have only one.
+template <int Cin, int Down, bool Several = false>
 struct Worker {
   using S = Shape<Cin, Down>;
   using Sum = typename S::Sum;
@@ -253,8 +259,9 @@ struct Worker {
   // out, are four.
 
   struct Spot {
-    int x, y;   // of the cell, on this side: the first pixel
-    bool live;  // false: no cell to write there
+    int x, y;    // of the cell, on this side: the first pixel
+    int before;  // the rows of the images before its own
+    bool live;   // false: no cell to write there
   };
   using Column = Eight[kRows];
   __device__ __forceinline__ int pair() const { return (warp & 3) + 4 * (lane >> 3); }
@@ -264,21 +271,22 @@ struct Worker {
     return static_cast<std::uint32_t>(place(pair(), side(), piece()));
   }
   __device__ __forceinline__ Spot spot(int u) const {
-    const int unit = first + u, strip = over(unit, p.by_rows), down = unit - strip * p.rows, j = pair();
+    const int image = Several ? over(first + u, p.by_image) : 0, unit = first + u - image * p.of_image,
+              strip = over(unit, p.by_rows), down = unit - strip * p.rows, j = pair();
     // The pairs of the last strip go over several rows of cells.
     const bool last = strip >= p.strips;
     const int across = last ? p.rest : kAcross, stack = last ? p.stack : 1,
               up = last ? over(j, p.by_other) : 0;
     const int col = j - up * (across + 1), row = down * stack + up;
-    return {strip * (2 * kAcross) + 2 * col + side(), min(row, p.rows - 1) * Down,
+    return {strip * (2 * kAcross) + 2 * col + side(), min(row, p.rows - 1) * Down, image * p.image_rows,
             col < across && up < stack && row < p.rows};
   }
   // The rows of the lane's column in the step t, from the one above the cell.
   __device__ __forceinline__ void ask(int t, Column& e) const {
     const int u = static_cast<int>(static_cast<unsigned>(t) / kSteps), h = t - u * kSteps;
     const Spot at = spot(u);
-    const char* row =
-        p.in + (static_cast<long>(at.y - 1) * p.row + ((at.x - 1) * kPixel + h * kStep * 2 + piece() * 16));
+    const char* row = p.in + (static_cast<long>(at.before + at.y - 1) * p.row +
+                              ((at.x - 1) * kPixel + h * kStep * 2 + piece() * 16));
 #pragma unroll
     for (int r = 0; r < kRows; ++r) {
       e[r] = load(row);
@@ -399,7 +407,7 @@ struct Worker {
   using Own = Eight[Down];  // the pixels a lane's outputs are added to
   __device__ __forceinline__ int output() const { return slice * kOutputs + piece() * 8; }
   __device__ __forceinline__ void ask_own(Own& own, const Spot& at) const {
-    const char* row = p.in + (static_cast<long>(at.y) * p.row + (at.x * kPixel + output() * 2));
+    const char* row = p.in + (static_cast<long>(at.before + at.y) * p.row + (at.x * kPixel + output() * 2));
 #pragma unroll
     for (int k = 0; k < Down; ++k) {
       own[k] = load(row);
@@ -429,7 +437,7 @@ struct Worker {
       if (x >= p.width || y + k >= p.height) o[k] = {none, none};
   }
   __device__ __forceinline__ void write(const Own& o, const Spot& at) const {
-    char* to = p.out + (static_cast<long>(at.y) * p.row + (at.x * kPixel + output() * 2));
+    char* to = p.out + (static_cast<long>(at.before + at.y) * p.row + (at.x * kPixel + output() * 2));
 #pragma unroll
     for (int k = 0; k < Down; ++k) {
       *reinterpret_cast<uint4*>(to) = words(o[k]);
@@ -471,10 +479,10 @@ struct Worker {
 };
 
 // The grid: the slices, then the blocks that share the units of one.
-template <int Cin, int Down>
+template <int Cin, int Down, bool Several>
 __global__ void __launch_bounds__(kThreads, 1) layer(Params p) {
   extern __shared__ __align__(128) unsigned char raw[];
-  using W = Worker<Cin, Down>;
+  using W = Worker<Cin, Down, Several>;
   const int rank = static_cast<int>(blockIdx.y), first = rank * p.each + min(rank, p.more);
   const W worker(p, raw, static_cast<int>(threadIdx.x), static_cast<int>(blockIdx.x), first,
                  p.each + (rank < p.more ? 1 : 0));

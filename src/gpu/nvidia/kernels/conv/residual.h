@@ -19,20 +19,20 @@ namespace kirari::gpu::cuda::residual {
 bool takes(const RifeNativeConv& layer);
 
 // Layers of the same shape on images of height × width, between two tensors that take turns. The chain owns
-// them: around each lies a frame of zeros, made at the creation, that no launch writes. The layer before the
-// chain writes its input, the one after reads its output, by pixels (NHWC): only the pixels of the image,
-// with a gap from the end of a row to the start of the next.
+// them: around each image lies a frame of zeros, made at the creation, that no launch writes. The layer
+// before the chain writes its input, the one after reads its output, by pixels (NHWC): only the pixels of the
+// images, with gaps between them.
 class Chain {
  public:
   virtual ~Chain() = default;
-  // The weights and the zeros go through stream. Null on a CUDA error, or cudaErrorInvalidValue if takes()
-  // refuses a layer.
+  // images: how many a launch does; only one, but at 96 channels. The weights and the zeros go through
+  // stream. Null on a CUDA error, or cudaErrorInvalidValue if no kernel does the layers.
   static std::unique_ptr<Chain> create(std::span<const RifeNativeConv> layers, int height, int width,
-                                       cudaStream_t stream, cudaError_t& error);
+                                       int images, cudaStream_t stream, cudaError_t& error);
 
   virtual __half* input() const = 0;
   virtual const __half* output() const = 0;
-  virtual int gap() const = 0;  // in pixels
+  virtual Gaps gaps() const = 0;
   virtual cudaError_t run(cudaStream_t stream) const = 0;
 };
 

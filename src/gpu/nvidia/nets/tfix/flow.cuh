@@ -1,5 +1,5 @@
-// The flow of the last block at a point (nets/tfix/window.h, LastFlow), for the two kernels that need it,
-// each going down a strip of the image: nets/tfix/confidence_input.cuh and nets/tfix/blend.cu.
+// The flow of the last block at a point (nets/tfix/window.h, BlockFlow), for the two kernels of the end of a
+// window, each going down a strip of the image: nets/tfix/confidence_input.cuh and nets/tfix/blend.cu.
 #pragma once
 
 #include <cstdint>
@@ -43,18 +43,18 @@ __device__ __forceinline__ Between between(int point, int points, float scale, i
 class Column {
  public:
   Column() = default;
-  __device__ __forceinline__ Column(const LastFlow& f, int support, int x)
+  __device__ __forceinline__ Column(const BlockFlow& f, int support, int x)
       : given_(static_cast<unsigned>(support * f.next_given()) +
-               static_cast<unsigned>(min(max(x, 0), f.width - 1) * f.step)) {
+               static_cast<unsigned>(min(max(x, 0), f.width - 1) * BlockFlow::kGiven)) {
     const Between at = between(x, f.width, f.across, f.table_width);
     const auto before = static_cast<unsigned>(support * f.next_table());
-    left_ = before + static_cast<unsigned>(at.before * LastFlow::kPoint);
-    right_ = before + static_cast<unsigned>(min(at.before + 1, f.table_width - 1) * LastFlow::kPoint);
+    left_ = before + static_cast<unsigned>(at.before * f.point);
+    right_ = before + static_cast<unsigned>(min(at.before + 1, f.table_width - 1) * f.point);
     t_ = at.t;
   }
 
   // The same column of the support `by` further on.
-  __device__ __forceinline__ Column beside(const LastFlow& f, int by) const {
+  __device__ __forceinline__ Column beside(const BlockFlow& f, int by) const {
     Column c = *this;
     c.given_ += static_cast<unsigned>(by * f.next_given());
     c.left_ += static_cast<unsigned>(by * f.next_table());
@@ -69,7 +69,7 @@ class Column {
     Word left, right;
   };
   template <class Word>
-  __device__ __forceinline__ Asked<Word> ask(const LastFlow& f, int row) const {
+  __device__ __forceinline__ Asked<Word> ask(const BlockFlow& f, int row) const {
     const char* const from = f.table + down(f, row);
     return {__ldg(reinterpret_cast<const Word*>(from + left_)),
             __ldg(reinterpret_cast<const Word*>(from + right_))};
@@ -84,14 +84,14 @@ class Column {
                 b = __low2float(resident::as_half2(of.right.y));
     return {flow.x, flow.y, fmaf(t_, b - a, a)};
   }
-  __device__ __forceinline__ std::uint32_t ask_given(const LastFlow& f, int y) const {
-    const auto rows = static_cast<unsigned>(min(max(y, 0), f.height - 1) * f.width * f.step);
+  __device__ __forceinline__ std::uint32_t ask_given(const BlockFlow& f, int y) const {
+    const auto rows = static_cast<unsigned>(min(max(y, 0), f.height - 1) * f.width * BlockFlow::kGiven);
     return __ldg(reinterpret_cast<const std::uint32_t*>(f.given + (given_ + rows)));
   }
 
  private:
-  __device__ __forceinline__ static unsigned down(const LastFlow& f, int row) {
-    return static_cast<unsigned>(min(row, f.table_height - 1) * f.table_width * LastFlow::kPoint);
+  __device__ __forceinline__ static unsigned down(const BlockFlow& f, int row) {
+    return static_cast<unsigned>(min(row, f.table_height - 1) * f.table_width * f.point);
   }
 
   unsigned given_, left_, right_;

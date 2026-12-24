@@ -1,8 +1,8 @@
 // What TemporalFix keeps of a frame, from its encoder to the last window that reads it
 // (docs/temporalfix.md): in one buffer (kernels/spec/tfix_fused.h, TfixTexels), the image that the network
 // sees, then this image and the features of the encoder blurred and reduced to the size of each block. The
-// windows read them where a flow takes them, by means of the texture units, with zeros outside; only the
-// smallest size stays in planes. C++20: read by nvcc too.
+// windows read them where a flow takes them, by means of the texture units, with zeros outside; the smallest
+// size, that no flow moves, is made of points. C++20: read by nvcc too.
 #pragma once
 
 #include <cstdint>
@@ -20,8 +20,9 @@ struct Level {
 };
 struct Frame {
   cudaTextureObject_t image = 0;
-  Level levels[2];               // 4 and 2 times smaller than the image, for the blocks 1 and 2
-  const void* coarse = nullptr;  // 8 times smaller, for the block 0: seven planes in FP16, the colours first
+  Level levels[2];  // 4 and 2 times smaller than the image, for the blocks 1 and 2
+  // 8 times smaller, for the block 0: eight halves per point, three colours, zero, four features.
+  const void* coarse = nullptr;
 };
 // The texels of a buffer. The second image of traits comes right after the first one.
 struct Kept {

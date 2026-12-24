@@ -18,7 +18,7 @@ namespace kirari::gpu::cuda::tfix {
 // What the head reads of the supports of a launch, but the time, the same everywhere: halves, with a column
 // of zeros on each side of the rows. The planes begin with the first of these.
 struct Planes {
-  char* centre = nullptr;  // eight per point, the same for all: three colours, zero, four traits
+  char* centre = nullptr;  // eight per point, the same for all (Centre)
   char* moved = nullptr;   // eight: three colours, the flow down, four traits
   char* apart = nullptr;   // eight: |moved - centre|, and the norm of the flow for its fourth
   char* tail = nullptr;    // two: the flow across, the mask that the output adds
@@ -30,14 +30,14 @@ struct Planes {
 class Confidence {
  public:
   virtual ~Confidence() = default;
-  // head: its layers. height × width: of the network. Null on a CUDA error, or cudaErrorInvalidValue if the
-  // layers are not 25 > 32 > 32 > 1 with one slope.
+  // head: its layers. height × width: of the network. The weights go through stream. Null on a CUDA error, or
+  // cudaErrorInvalidValue if the layers are not 25 > 32 > 32 > 1 with one slope.
   static std::unique_ptr<Confidence> create(std::span<const RifeNativeConv> head, int height, int width,
-                                            cudaError_t& error);
+                                            cudaStream_t stream, cudaError_t& error);
   virtual std::int64_t workspace_bytes() const = 0;
-  // out: a plane in FP16 per support, before the sigmoid.
-  virtual cudaError_t run(cudaStream_t stream, const Table* table, const LastFlow& flow, void* out,
-                          void* workspace) const = 0;
+  // From the flow of the last block to Places::confidence, before the sigmoid. The middle frame is laid out
+  // before (launch_centre).
+  virtual cudaError_t run(cudaStream_t stream, const Places& places, void* workspace) const = 0;
 };
 
 }  // namespace kirari::gpu::cuda::tfix

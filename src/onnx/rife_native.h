@@ -4,10 +4,8 @@
 // followed or not by an activation (LeakyRelu, PRelu, Relu), a per-channel scale (Mul) and a residual
 // addition of the convolution's input (Add), then a stride-2 4 × 4 ConvTranspose at the end. This is
 // RIFE 4.2x's encoder (cnn0 to cnn3) and its IFBlock (conv0, convblock of ResConv with beta, lastconv). For
-// TemporalFix (docs/temporalfix.md), without a transposed one: a per-channel Conv (groups = channels) is
-// stored as a diagonal 3 × 3, and a 1 × 1 Conv that directly follows a convolution is folded into it (the
-// separable convolution becomes a single 3 × 3, exact in reals); alone, it is stored as a 3 × 3 at its center
-// tap. Everything else is refused.
+// TemporalFix (docs/temporalfix.md), without a transposed one: a per-channel Conv (groups = channels) and the
+// 1 × 1 Conv that directly follows it make one separable layer. Everything else is refused.
 #pragma once
 
 #include <cstddef>
@@ -27,8 +25,10 @@ struct RifeNativeLayer {
   int stride = 1;  // 1 or 2 (2 for the transposed one)
   // [cout][kernel × kernel][cin], in floats (the model's FP16 values, exact). Transposed: the ONNX weight
   // [cin][cout][ky][kx] stored the same way, [cout][ky × 4 + kx][cin].
+  // Separable: [cout][cin], those of the 1 × 1.
   std::vector<float> weights;
-  std::vector<float> bias;   // cout values (zeros if the convolution has none)
+  std::vector<float> depth;  // separable: the 3 × 3 of each channel, [cin][9], before the 1 × 1; or empty
+  std::vector<float> bias;   // cout values (zeros if the convolution has none); separable: of both
   std::vector<float> slope;  // negative slope of the activation per channel; empty: no activation
   // Residual: output = act(scale · (conv + bias) + the convolution's input); empty: no residual.
   std::vector<float> scale;
@@ -39,8 +39,9 @@ struct RifeNativeLayer {
 std::expected<std::vector<RifeNativeLayer>, Refusal> rife_native_layers(std::span<const std::byte> piece);
 
 // Do the layers form what the kernels can do? One or more 3 × 3 convolutions (the first with in_channels
-// channels), then a single transposed one with out_channels channels, without activation or residual; each
-// layer reads the previous one's channels, a residual keeps its channels. FieldMissing refusal.
+// channels), none of them separable, then a single transposed one with out_channels channels, without
+// activation or residual; each layer reads the previous one's channels, a residual keeps its channels.
+// FieldMissing refusal.
 std::expected<void, Refusal> rife_native_check(std::span<const RifeNativeLayer> layers, int in_channels,
                                                int out_channels);
 

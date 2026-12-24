@@ -21,6 +21,7 @@
 #include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
+#include "gpu/nvidia/nets/native_piece.h"
 #include "gpu/nvidia/nets/rife/engine.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/tensor_access.h"
@@ -334,17 +335,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
     const int out = i == 0 ? kernels::kFusedEncodePlanes / 2 : kernels::kFusedOutChannels;
     if (auto ok = onnx::rife_native_check(*layers, in, out); !ok)
       return std::unexpected(std::move(ok.error()));
-    RifeNativePiece& piece = pieces.emplace_back();
-    for (onnx::RifeNativeLayer& layer : *layers) {
-      piece.push_back(RifeNativeConv{.transposed = layer.transposed,
-                                     .cin = layer.cin,
-                                     .cout = layer.cout,
-                                     .stride = layer.stride,
-                                     .weights = std::move(layer.weights),
-                                     .bias = std::move(layer.bias),
-                                     .slope = std::move(layer.slope),
-                                     .scale = std::move(layer.scale)});
-    }
+    pieces.push_back(native_piece(std::move(*layers)));
   }
   return pieces;
 }

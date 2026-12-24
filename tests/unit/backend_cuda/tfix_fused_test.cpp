@@ -74,7 +74,7 @@ void finite_kept(const Halves& values, std::uintptr_t start) {
     check(layout.traits[i], 2 * level.plane());
     check(layout.traits[i] + pair, 2 * level.plane());
   }
-  check(layout.coarse, kernels::tfix_level(0, kH, kW).elements());
+  check(layout.coarse, kernels::tfix_level(0, kH, kW, kernels::kTfixCoarse).elements());
 }
 
 std::vector<float> drawing(int h, int w, int frame) {

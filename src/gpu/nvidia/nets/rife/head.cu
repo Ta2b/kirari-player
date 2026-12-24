@@ -125,7 +125,7 @@ class Loaded final : public Head {
                   const Motion& motion) const override {
     head::Params p = params_;
     p.in = reinterpret_cast<const char*>(in.output());
-    p.row = (p.width + in.gap()) * make_.inputs * static_cast<int>(sizeof(__half));
+    p.row = (p.width + in.gaps().pixels) * make_.inputs * static_cast<int>(sizeof(__half));
     if (last_) {
       p.flow = motion.flow;
       p.mask = motion.mask;

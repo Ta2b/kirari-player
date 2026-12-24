@@ -17,8 +17,7 @@ std::span<const BenchVariable> cuda_bench_variables() {
       BenchVariable{"KIRARI_AB_SPAN_SHARP1_WINOGRAD",
                     std::getenv("KIRARI_AB_SPAN_SHARP1_WINOGRAD")},  // env: bench
       BenchVariable{"KIRARI_AB_ORDERED_REDUCTIONS",
-                    std::getenv("KIRARI_AB_ORDERED_REDUCTIONS")},                // env: bench
-      BenchVariable{"KIRARI_AB_TFIX_SUMS", std::getenv("KIRARI_AB_TFIX_SUMS")},  // env: bench
+                    std::getenv("KIRARI_AB_ORDERED_REDUCTIONS")},  // env: bench
   };
   return variables;
 }

@@ -34,14 +34,17 @@ struct Params {
   const uint4* w = nullptr;     // pack
   const float* bias = nullptr;  // one per channel; residual_direct.cuh: then the scales of the residual
   int height = 0, width = 0;    // pixels
-  // The units of the image, in strips from the left, each from top to bottom.
+  // The units of an image, in strips from the left, each from top to bottom; units: those of the launch.
   int rows = 0, strips = 0, units = 0;
   int each = 0, more = 0;  // units of a block; the first `more` have another one
   // inverse() of rows and of what else a kernel divides by.
   unsigned by_rows = 0, by_other = 0;
   int rest = 0, stack = 1;  // residual.cuh: the last strip
-  float slope = 1.F;        // at most 1
-  unsigned zero = 0;        // always: the compiler does not know it, which keeps two instructions in order
+  // residual.cuh: the units of an image, the rows from an image to the next, inverse() of the first.
+  int of_image = 0, image_rows = 0;
+  unsigned by_image = 0;
+  float slope = 1.F;  // at most 1
+  unsigned zero = 0;  // always: the compiler does not know it, which keeps two instructions in order
 };
 
 // n / d = (2 · n · inverse) >> 32 for the numbers of units and of rows of an image: a division would take

@@ -192,7 +192,7 @@ Bytes separable_model(const std::vector<float>& dw, const std::vector<float>& dw
   return model;
 }
 
-TEST_CASE("A separable convolution folds into a single 3 × 3", "[onnx][onnx][rife_native]") {
+TEST_CASE("A separable convolution is one layer", "[onnx][onnx][rife_native]") {
   const std::vector<float> dw = ramp(4 * 9, 0.05F);
   const std::vector<float> dwb = ramp(4, 0.25F);
   const std::vector<float> pw = ramp(16, 0.125F);
@@ -206,17 +206,12 @@ TEST_CASE("A separable convolution folds into a single 3 × 3", "[onnx][onnx][ri
   CHECK(l.stride == 1);
   CHECK(l.scale == ramp(4, 0.5F));
   CHECK(l.slope.size() == 4);
-  REQUIRE(l.weights.size() == 4U * 9U * 4U);
-  // W'[o][t][c] = P[o][c] · D[c][t] ; b'[o] = Σ_c P[o][c] · d[c] + p[o].
+  CHECK(l.depth == dw);
+  CHECK(l.weights == pw);
+  // b'[o] = Σ_c P[o][c] · d[c] + p[o].
   for (std::size_t o = 0; o < 4; ++o) {
     double b = pwb[o];
-    for (std::size_t c = 0; c < 4; ++c) {
-      b += static_cast<double>(pw[o * 4 + c]) * static_cast<double>(dwb[c]);
-      for (std::size_t t = 0; t < 9; ++t) {
-        const double want = static_cast<double>(pw[o * 4 + c]) * static_cast<double>(dw[c * 9 + t]);
-        CHECK(std::abs(static_cast<double>(l.weights[(o * 9 + t) * 4 + c]) - want) < 1e-6);
-      }
-    }
+    for (std::size_t c = 0; c < 4; ++c) b += static_cast<double>(pw[o * 4 + c]) * static_cast<double>(dwb[c]);
     CHECK(std::abs(static_cast<double>(l.bias[o]) - b) < 1e-6);
   }
   CHECK(conv_chain_check(*layers, 4, 4));

@@ -1,6 +1,6 @@
 #version 450
-// Fused TemporalFix, X0 (15 channels at level 8): one thread per point and per tap (gl_WorkGroupID.z). Port
-// of first_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu). See tfix_fused.glsl.
+// Fused TemporalFix, X0 (15 channels at level 8): one thread per point and per tap (gl_WorkGroupID.z). See
+// tfix_fused.glsl.
 #extension GL_GOOGLE_include_directive : require
 #include "tfix_fused.glsl"
 

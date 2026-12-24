@@ -23,10 +23,9 @@
 #include "gpu/nvidia/kernels/card.h"
 #include "gpu/nvidia/kernels/conv/layer.h"
 #include "gpu/nvidia/nets/tfix/blend.h"
+#include "gpu/nvidia/nets/tfix/blocks.h"
 #include "gpu/nvidia/nets/tfix/confidence.h"
 #include "gpu/nvidia/nets/tfix/frame.h"
-#include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
-#include "gpu/nvidia/nets/tfix/tfix_native_net.h"
 #include "gpu/nvidia/nets/tfix/window.h"
 #include "interpolation_rig.h"
 #include "kernels/ref/graph_ops.h"
@@ -44,7 +43,6 @@ using kernels::ref::TfixFusedState;
 
 constexpr std::size_t kImage = kernels::kTfixImage, kTraits = kernels::kTfixTraits;
 constexpr std::size_t kSupports = kernels::kTfixSupports, kCenter = kernels::kTfixCenter;
-constexpr int kOut = cuda::TfixShape::kOut;
 
 // The largest NMSE of what is sampled along a flow, to 1/256 of a texel on white noise, then convolved.
 constexpr double kSampled = 1.2e-5;
@@ -88,14 +86,20 @@ std::vector<double> of_support(const std::vector<double>& planes, std::size_t su
   return {from, from + static_cast<std::ptrdiff_t>(each)};
 }
 
-// A window on the card: its frames as the encoder leaves them, the places of its blocks.
+// The seven planes of a level with one of zeros after the colours.
+std::vector<double> eight_planes(std::vector<double> planes, std::size_t area) {
+  planes.insert(planes.begin() + static_cast<std::ptrdiff_t>(kImage * area), area, 0.);
+  return planes;
+}
+
+// A window on the card: its frames as the encoder leaves them, and its places.
 class Window {
  public:
   // rgb: the middle frame at the size of the player's frames.
-  Window(const TfixFusedState& state, const cuda::TfixGlued& glued, const std::vector<double>& rgb)
+  Window(const TfixFusedState& state, const std::vector<double>& rgb)
       : frames_(state.height, state.width),
-        zone_memory_(cuda::tfix_zone(state.height, state.width, glued, nullptr).bytes),
-        zone_(cuda::tfix_zone(state.height, state.width, glued, zone_memory_.get())),
+        memory_(tfix::places_at(nullptr, state.height, state.width).bytes),
+        places_(tfix::places_at(memory_.get(), state.height, state.width)),
         rgb_(rgb.size() * sizeof(std::uint16_t)),
         out_(rgb.size() * sizeof(std::uint16_t)) {
     tfix::Table table;
@@ -108,57 +112,46 @@ class Window {
     upload_half(rgb_.get(), rgb);
     table.rgb = rgb_.get();
     table.out = out_.get();
-    send(zone_.table, std::vector<tfix::Table>{table});
+    send(places_.table, std::vector<tfix::Table>{table});
+    REQUIRE(tfix::launch_centre(places_, nullptr) == cudaSuccess);
   }
 
-  const cuda::TfixShape& shape() const { return zone_.shape; }
-  // The output of a block, sixteen halves per point.
+  const tfix::Places& places() const { return places_; }
+  // What a block returns, support after support: by planes as the graph has it, then by points.
   void write(int b, const std::vector<double>& y) const {
-    const cuda::TfixShape& s = shape();
-    std::vector<double> points;
-    for (std::size_t k = 0; k < kSupports; ++k)
-      std::ranges::copy(padded(by_pixels(of_support(y, k), s.yh[b], s.yw[b], kernels::kTfixY), kOut),
-                        std::back_inserter(points));
-    upload_half(s.y[b], points);
+    const tfix::BlockFlow& flow = of(b);
+    std::vector<double> halves;
+    for (std::size_t k = 0; k < kSupports; ++k) {
+      const Values points = by_pixels(of_support(y, k), flow.table_height, flow.table_width, kernels::kTfixY);
+      for (std::size_t i = 0; i < points.v.size(); i += kernels::kTfixY)
+        for (const int output : order_of(flow))
+          halves.push_back(output < 0 ? 0. : points.v[i + static_cast<std::size_t>(output)]);
+    }
+    upload_half(flow.table, halves);
   }
+  // What a block returned, by points: zeros for the outputs that nobody reads.
   std::vector<double> read_back(int b) const {
-    const cuda::TfixShape& s = shape();
-    const std::vector<double> points = download_half(s.y[b], kSupports * kOut * area_of(s.yh[b], s.yw[b]));
-    std::vector<double> got;
-    for (std::size_t i = 0; i < points.size(); ++i)
-      if (i % kOut < kernels::kTfixY) got.push_back(points[i]);
+    const tfix::BlockFlow& flow = of(b);
+    const std::span<const int> order = order_of(flow);
+    const std::size_t points = kSupports * area_of(flow.table_height, flow.table_width);
+    const std::vector<double> halves = download_half(flow.table, points * order.size());
+    std::vector<double> got(points * kernels::kTfixY);
+    for (std::size_t i = 0; i < halves.size(); ++i)
+      if (const int output = order[i % order.size()]; output >= 0)
+        got[i / order.size() * kernels::kTfixY + static_cast<std::size_t>(output)] = halves[i];
     return got;
   }
   // The flow that block 1 or 2 was given, point by point.
-  void write_flow(int b, const std::vector<double>& flow) const {
-    const cuda::TfixShape& s = shape();
-    const auto step = static_cast<std::size_t>(s.flow_ld[b]);
-    // Alone, or among the other channels of the input, unread.
-    std::vector<double> points(kSupports * step * area_of(s.lh[b], s.lw[b]) - (step - 2), 7.);
-    for (std::size_t i = 0; i < flow.size(); ++i) points[i / 2 * step + i % 2] = flow[i];
-    upload_half(s.flow[b], points);
-  }
+  void write_flow(int b, const std::vector<double>& flow) const { upload_half(of(b).given, flow); }
   std::vector<double> read_flow(int b) const {
-    const cuda::TfixShape& s = shape();
-    const auto step = static_cast<std::size_t>(s.flow_ld[b]);
-    const std::vector<double> points =
-        download_half(s.flow[b], kSupports * step * area_of(s.lh[b], s.lw[b]) - (step - 2));
-    std::vector<double> flow;
-    for (std::size_t i = 0; i < points.size(); ++i)
-      if (i % step < 2) flow.push_back(points[i]);
-    return flow;
+    return download_half(of(b).given, 2 * kSupports * area_of(of(b).height, of(b).width));
   }
   std::vector<double> image(std::size_t count) const { return download_half(out_.get(), count); }
 
  private:
-  static std::vector<double> padded(const Values& values, int channels) {
-    std::vector<double> out;
-    for (std::size_t i = 0; i < values.v.size(); ++i) {
-      out.push_back(values.v[i]);
-      if ((i + 1) % static_cast<std::size_t>(values.channels) == 0)
-        out.resize(out.size() + static_cast<std::size_t>(channels - values.channels));
-    }
-    return out;
+  const tfix::BlockFlow& of(int b) const { return places_.flows[static_cast<std::size_t>(b)]; }
+  static std::span<const int> order_of(const tfix::BlockFlow& flow) {
+    return std::span(tfix::BlockFlow::kOrder).first(static_cast<std::size_t>(flow.point) / 2);
   }
   static void store(const tfix::Kept& to, const TfixFusedState& s, int frame) {
     send_colours(to.image, s.images[static_cast<std::size_t>(frame)], s.height, s.width);
@@ -173,13 +166,17 @@ class Window {
         send_pair(to.traits[i] + pair * next, all.subspan((kImage + 2 * pair) * area), level.height,
                   level.width);
     }
-    upload_half(to.coarse, kernels::ref::tfix_fused_pyramid(s, frame, 0));
+    const kernels::TfixDims coarse = kernels::tfix_level(0, s.height, s.width, kernels::kTfixCoarse);
+    upload_half(to.coarse, by_pixels(eight_planes(kernels::ref::tfix_fused_pyramid(s, frame, 0),
+                                                  area_of(coarse.height, coarse.width)),
+                                     coarse.height, coarse.width, coarse.channels)
+                               .v);
   }
 
   std::vector<std::unique_ptr<Device>> kept_;
   tfix::Frames frames_;
-  Device zone_memory_;
-  cuda::TfixZone zone_;
+  Device memory_;
+  tfix::Places places_;
   Device rgb_, out_;
 };
 
@@ -251,10 +248,13 @@ void check_frame(int h, int w, bool half, std::uint32_t seed) {
     const std::vector<double> colours(want.begin(), split), traits(split, want.end());
     const std::string name = std::format("tfix.frame.{}.", kernels::tfix_level_scale(level));
     if (level == 0) {
-      const std::vector<double> got = download_half(kept.coarse, want.size());
-      const auto middle = got.begin() + static_cast<std::ptrdiff_t>(kImage * area);
-      check_node(name + "colours", std::vector<double>(got.begin(), middle), colours, kReduced);
-      check_node(name + "features", std::vector<double>(middle, got.end()), traits, kReduced);
+      Values stored(size.height, size.width, kernels::kTfixCoarse);
+      stored.v = download_half(kept.coarse, stored.v.size());
+      const std::vector<double> got = by_planes(stored);
+      const auto plane = [&](std::size_t c) { return got.begin() + static_cast<std::ptrdiff_t>(c * area); };
+      check_node(name + "colours", std::vector<double>(plane(0), plane(kImage)), colours, kReduced);
+      CHECK(std::all_of(plane(kImage), plane(kImage + 1), [](double v) { return v == 0.; }));
+      check_node(name + "features", std::vector<double>(plane(kImage + 1), got.end()), traits, kReduced);
       continue;
     }
     const std::uint32_t* const pairs = kept.traits[level - 1];
@@ -270,6 +270,35 @@ void check_frame(int h, int w, bool half, std::uint32_t seed) {
 
 // --- The blocks ---
 
+// The middle frame as the blocks 1 and 2 and the confidence read it, a column of zeros on each side.
+void check_centre(int h, int w, std::uint32_t seed) {
+  INFO(std::format("{}x{}", w, h));
+  const TfixFusedState state = random_state(h, w, seed);
+  const Window window(state, state.images[kCenter]);
+  for (int level = 1; level < kernels::kTfixLevels; ++level) {
+    const tfix::Centre& centre = window.places().centre[static_cast<std::size_t>(level - 1)];
+    const Values want = by_pixels(eight_planes(kernels::ref::tfix_fused_pyramid(state, kCenter, level),
+                                               area_of(centre.height, centre.width)),
+                                  centre.height, centre.width, kernels::kTfixCoarse);
+    const auto line = static_cast<std::size_t>(centre.row) / sizeof(std::uint16_t),
+               inside = static_cast<std::size_t>(centre.width) * kernels::kTfixCoarse;
+    const std::vector<double> rows =
+        download_half(centre.points, line * static_cast<std::size_t>(centre.height));
+    std::vector<double> got;
+    bool zeros = true;
+    for (std::size_t from = 0; from < rows.size(); from += line)
+      for (std::size_t i = 0; i < inside + 2 * kernels::kTfixCoarse; ++i) {
+        const double v = rows[from + i];
+        if (i >= kernels::kTfixCoarse && i < inside + kernels::kTfixCoarse)
+          got.push_back(v);
+        else
+          zeros = zeros && v == 0.;
+      }
+    CHECK(zeros);
+    check_node(std::format("tfix.centre.{}", level), got, want.v, 1e-6);
+  }
+}
+
 void check_blocks(int h, int w, std::uint32_t seed) {
   // The widths of the first two layers of each block.
   constexpr std::array<std::array<int, 2>, 3> kWidths{{{48, 96}, {32, 64}, {24, 48}}};
@@ -284,26 +313,31 @@ void check_blocks(int h, int w, std::uint32_t seed) {
       return by_pixels(of_support(input, k), dims.height, dims.width, dims.channels);
     };
     const auto [first, second] = kWidths[static_cast<std::size_t>(b)];
-    const std::array convs{first_conv(draw, of(0), first), draw.conv(first, second, 2, false, 1.F, kSlope),
-                           draw.conv(second, kernels::kTfixY)};
-    std::ranges::transform(convs, std::back_inserter(pieces.emplace_back()), native);
+    cuda::RifeNativePiece& piece = pieces.emplace_back();
+    piece.push_back(native(first_conv(draw, of(0), first)));
+    piece.push_back(native(draw.conv(first, second, 2, false, 1.F, kSlope)));
+    piece.push_back(residual_layer(draw, second, b == 0 ? Residual::kDense : Residual::kSeparable));
+    piece.push_back(native(draw.conv(second, kernels::kTfixY)));
     std::vector<double>& out = want.emplace_back();
     for (std::size_t k = 0; k < kSupports; ++k) {
       Values values = of(k);
-      for (const onnx::GmfssGridConv& conv : convs) values = convolved(conv, values, nullptr);
+      for (const cuda::RifeNativeConv& layer : piece) values = replayed(layer, values);
+      // Nobody reads the features of the last block.
+      if (b + 1 == kernels::kTfixLevels)
+        for (std::size_t i = 0; i < values.v.size(); ++i)
+          if (i % kernels::kTfixY >= 3) values.v[i] = 0.;
       std::ranges::copy(values.v, std::back_inserter(out));
     }
   }
-  std::string error;
-  const auto net = cuda::TfixNativeNet::blocks(pieces, h, w, cuda::ConvSums::kF16, error);
-  INFO(error);
-  REQUIRE(net != nullptr);
-  const Window window(state, net->glued(), state.images[kCenter]);
-  const Device workspace(static_cast<std::size_t>(net->workspace_bytes()));
+  const auto blocks = tfix::Blocks::create(pieces, h, w, nullptr);
+  INFO((blocks ? "" : blocks.error().detail));
+  REQUIRE(blocks);
+  const Window window(state, state.images[kCenter]);
+  const Device workspace(static_cast<std::size_t>(blocks->workspace_bytes()));
   for (int b = 0; b < kernels::kTfixLevels; ++b) {
     const auto at = static_cast<std::size_t>(b);
-    INFO(std::format("{}x{}, block {}{}", w, h, b, net->glued()[at] ? ", fused" : ""));
-    REQUIRE(net->block(nullptr, b, window.shape(), workspace.get()) == cudaSuccess);
+    INFO(std::format("{}x{}, block {}", w, h, b));
+    REQUIRE(blocks->run(nullptr, b, window.places(), workspace.get()));
     check_node(std::format("tfix.block.{}", b), window.read_back(b), want[at], kSampled);
     if (b > 0)
       check_node(std::format("tfix.flow.{}", b), window.read_flow(b),
@@ -319,9 +353,8 @@ void check_blocks(int h, int w, std::uint32_t seed) {
 
 // --- The end of the window ---
 
-// alone: the flow given to the last block is not among the channels of its input.
-void check_confidence(int h, int w, bool alone, std::uint32_t seed) {
-  INFO(std::format("{}x{}{}", w, h, alone ? ", flow alone" : ""));
+void check_confidence(int h, int w, std::uint32_t seed) {
+  INFO(std::format("{}x{}", w, h));
   constexpr int kInputs = kernels::kTfixConf, kInside = 32;
   const TfixFusedState state = random_state(h, w, seed);
   const kernels::ref::TfixFusedConfidence seen = kernels::ref::tfix_fused_confidence(state);
@@ -341,18 +374,16 @@ void check_confidence(int h, int w, bool alone, std::uint32_t seed) {
   std::vector<cuda::RifeNativeConv> layers;
   std::ranges::transform(convs, std::back_inserter(layers), native);
   cudaError_t error = cudaSuccess;
-  const auto confidence = tfix::Confidence::create(layers, h, w, error);
+  const auto confidence = tfix::Confidence::create(layers, h, w, nullptr, error);
   INFO(cudaGetErrorString(error));
   REQUIRE(confidence != nullptr);
-  const Window window(state, {false, alone, alone}, state.images[kCenter]);
+  const Window window(state, state.images[kCenter]);
   window.write(2, state.y[2]);
   window.write_flow(
       2, given_flow(kernels::ref::tfix_fused_block_input(state, 2), kernels::tfix_block_x(2, h, w)));
   const Device workspace(static_cast<std::size_t>(confidence->workspace_bytes()));
-  const cuda::TfixShape& shape = window.shape();
-  REQUIRE(confidence->run(nullptr, shape.table, shape.last_flow(), shape.confidence, workspace.get()) ==
-          cudaSuccess);
-  check_node("tfix.confidence", download_half(shape.confidence, want.size()), want, kSampled);
+  REQUIRE(confidence->run(nullptr, window.places(), workspace.get()) == cudaSuccess);
+  check_node("tfix.confidence", download_half(window.places().confidence, want.size()), want, kSampled);
 }
 
 void check_blend(int h, int w, bool half, std::uint32_t seed) {
@@ -383,17 +414,18 @@ void check_blend(int h, int w, bool half, std::uint32_t seed) {
   std::vector<double> want = kernels::ref::tfix_fused_image(state, confidence);
   if (half) want = kernels::ref::tfix_fused_carried(rgb, centre, want, h, w);
 
-  const Window window(state, {false, true, true}, rgb);
+  const Window window(state, rgb);
   window.write(2, state.y[2]);
   window.write_flow(
       2, given_flow(kernels::ref::tfix_fused_block_input(state, 2), kernels::tfix_block_x(2, h, w)));
-  const cuda::TfixShape& shape = window.shape();
-  upload_half(shape.confidence, confidence);
+  const tfix::Places& places = window.places();
+  upload_half(places.confidence, confidence);
   cuda::Card card;
   REQUIRE(cuda::read_card(card) == cudaSuccess);
-  REQUIRE(tfix::launch_blend(
-              {.table = shape.table, .flow = shape.last_flow(), .confidence = shape.confidence, .half = half},
-              card.sms, nullptr) == cudaSuccess);
+  REQUIRE(
+      tfix::launch_blend(
+          {.table = places.table, .flow = places.flows.back(), .confidence = places.confidence, .half = half},
+          card.sms, nullptr) == cudaSuccess);
   const double score = psnr_of(window.image(want.size()), want);
   INFO(std::format("PSNR {:.1f} dB", score));
   CHECK(score >= kImageDb);
@@ -414,18 +446,19 @@ TEST_CASE("TemporalFix on CUDA: what is kept of a frame follows the double-preci
 TEST_CASE("TemporalFix on CUDA: each block follows the double-precision reference",
           "[backend_cuda][cuda][tfix_kernels][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  check_blocks(134, 202, 1);  // the glues apart on a large card
-  check_blocks(540, 960, 2);
+  check_centre(16, 16, 1);
+  check_centre(134, 202, 2);
+  check_blocks(16, 16, 1);
+  check_blocks(134, 202, 2);  // sizes that the levels and the convolutions round up
+  check_blocks(540, 960, 3);
 }
 
 TEST_CASE("TemporalFix on CUDA: the confidence follows the double-precision reference",
           "[backend_cuda][cuda][tfix_kernels][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  for (const bool alone : {false, true}) {
-    check_confidence(16, 16, alone, 1);
-    check_confidence(134, 202, alone, 2);
-    check_confidence(360, 640, alone, 3);
-  }
+  check_confidence(16, 16, 1);
+  check_confidence(134, 202, 2);
+  check_confidence(360, 640, 3);
 }
 
 TEST_CASE("TemporalFix on CUDA: the final blend follows the double-precision reference",
@@ -448,7 +481,8 @@ TEST_CASE("TemporalFix on CUDA: a confidence head no kernel does is refused",
     std::vector<cuda::RifeNativeConv> layers;
     std::ranges::transform(convs, std::back_inserter(layers), native);
     cudaError_t error = cudaSuccess;
-    return tfix::Confidence::create(layers, 64, 96, error) == nullptr && error == cudaErrorInvalidValue;
+    return tfix::Confidence::create(layers, 64, 96, nullptr, error) == nullptr &&
+           error == cudaErrorInvalidValue;
   };
   CHECK_FALSE(refused(25, 32, kSlope, kSlope));
   CHECK(refused(24, 32, kSlope, kSlope));

@@ -1,7 +1,7 @@
 // What the tests of the kernels of RIFE, of DistilDRBA and of TemporalFix share (rife_fused_test.cpp,
-// drba_fused_test.cpp, tfix_kernels_test.cpp): memory of the card and its halves, layers of random weights,
-// the texels of an image, the tables that a block leaves to the next ones (nets/rife/tables.h), a chain of
-// residual layers that changes nothing.
+// drba_fused_test.cpp, tfix_kernels_test.cpp, and those of the layers they have in common): memory of the
+// card and its halves, layers of random weights, the texels of an image, the tables that a block leaves to
+// the next ones (nets/rife/tables.h), a chain of residual layers that changes nothing.
 #pragma once
 
 #include <array>
@@ -74,6 +74,12 @@ std::vector<double> by_planes(const Values& values);
 double psnr_of(const std::vector<double>& got, const std::vector<double>& want);
 
 gpu::cuda::RifeNativeConv native(const onnx::GmfssGridConv& conv);
+// A residual layer, y = LeakyReLU(x + β · c(x)), each part of which varies as much as its input: c, a 3 × 3,
+// or a separable one.
+enum class Residual : std::uint8_t { kDense, kSeparable };
+gpu::cuda::RifeNativeConv residual_layer(Draw& draw, int channels, Residual kind = Residual::kDense);
+// A layer in double, whatever its kind.
+Values replayed(const gpu::cuda::RifeNativeConv& layer, const Values& in);
 // The first convolution of a block, its weights such that every channel of its input counts as much.
 onnx::GmfssGridConv first_conv(Draw& draw, const Values& in, int outputs, int stride = 2);
 // A chain that gives what it is given: its only layer adds nothing. A head reads the output of a chain.

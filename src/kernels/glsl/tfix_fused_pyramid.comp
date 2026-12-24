@@ -1,7 +1,7 @@
 #version 450
 // Fused TemporalFix, encoder: the three pyramid levels (s = 8, 4, 2; gl_WorkGroupID.z) of the network's image
 // and of its features, 5 × 5 binomial blur (zero edges) then half-pixel bilinear Resize, into the kept
-// buffer. Port of pyramid_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu).
+// buffer. Reference: kernels/ref/tfix_fused.h.
 #extension GL_EXT_shader_16bit_storage : require
 
 layout(local_size_x = 16, local_size_y = 16) in;

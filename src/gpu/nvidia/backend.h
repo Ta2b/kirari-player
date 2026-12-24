@@ -31,7 +31,6 @@
 #include "gpu/lanes.h"
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/io/ring_slot.h"
-#include "gpu/nvidia/kernels/conv/sums.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
 
 namespace kirari::gpu::cuda {
@@ -331,7 +330,6 @@ class CudaBackend final : public Backend, public KernelOps {
   std::filesystem::path cache_dir_;
   bool ordered_reductions_ =
       false;  // pair_diff and frame_stats sums in fixed order (KIRARI_AB_ORDERED_REDUCTIONS)
-  ConvSums tfix_sums_ = ConvSums::kF16;  // TemporalFix's convolutions (KIRARI_AB_TFIX_SUMS)
   bool sharp1_winograd_ = true;
   BackendLog log_;
   cudaStream_t stream_ = nullptr;  // the queue of the current lane, one of streams_

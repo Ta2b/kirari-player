@@ -9,8 +9,8 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
-#include "gpu/nvidia/kernels/conv/residual_parts.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
+#include "gpu/nvidia/kernels/strips.cuh"
 #include "gpu/nvidia/kernels/texel.cuh"
 #include "gpu/nvidia/nets/tfix/blend.h"
 #include "gpu/nvidia/nets/tfix/flow.cuh"
@@ -21,8 +21,6 @@ namespace {
 using resident::as_half2;
 using resident::as_word;
 using resident::within;
-using residual::inverse;
-using residual::over;
 
 constexpr int kSupports = kernels::kTfixSupports, kColours = kernels::kTfixImage;
 constexpr int kSide = 1, kUseful = 32 - 2 * kSide;  // columns of a strip
@@ -35,11 +33,9 @@ constexpr float kFar = 1.e6F;  // pixels: a flow beyond leads outside any image
 
 struct Params {
   const Table* table = nullptr;
-  LastFlow flow;
+  BlockFlow flow;
   const __half* confidence = nullptr;
-  int strips = 0, rows = 0;  // rows of a strip: one more than the flow has
-  int each = 0, more = 0;    // of a warp; the first `more` have another one
-  unsigned by_rows = 0;      // inverse() of rows
+  StripShares shares;  // a strip has one row more than the flow
 };
 
 // A lane: its point in the flow, and the sixteen bytes that are its own in shared memory.
@@ -378,18 +374,12 @@ template <class Image>
 __global__ void __launch_bounds__(kThreads, 1) blend(const Params p) {
   extern __shared__ __align__(16) unsigned char raw[];
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
-  const int rank = static_cast<int>(blockIdx.x) * kWarps + warp;
-  int from = rank * p.each + min(rank, p.more), left = p.each + (rank < p.more ? 1 : 0);
-#pragma unroll 1
-  while (left > 0) {
-    const int strip = over(from, p.by_rows), row = from - strip * p.rows, count = min(left, p.rows - row);
+  each_strip(p.shares, static_cast<int>(blockIdx.x) * kWarps + warp, [&](int strip, int from, int end) {
     const int x = strip * kUseful - kSide + lane;
     const Lane at = {x, lane >= kSide && lane < kSide + kUseful && x < p.flow.width,
                      ptx::smem_u32(raw) + static_cast<std::uint32_t>(warp * kLines + (kSide + lane) * 16)};
-    Strip<Image>(p, at).run(row, row + count);
-    from += count;
-    left -= count;
-  }
+    Strip<Image>(p, at).run(from, end);
+  });
 }
 
 }  // namespace
@@ -400,14 +390,8 @@ cudaError_t launch_blend(const BlendParams& params, int blocks, cudaStream_t str
   Params p;
   p.table = params.table;
   p.flow = params.flow;
-  p.flow.scale();
   p.confidence = static_cast<const __half*>(params.confidence);
-  p.strips = (p.flow.width + kUseful - 1) / kUseful;
-  p.rows = p.flow.height + 1;
-  p.by_rows = inverse(p.rows);
-  const int warps = blocks * kWarps;
-  p.each = p.strips * p.rows / warps;
-  p.more = p.strips * p.rows % warps;
+  p.shares = share_strips((p.flow.width + kUseful - 1) / kUseful, p.flow.height + 1, blocks * kWarps);
   if (params.half)
     blend<Halved><<<blocks, kThreads, kWarps * kLines, stream>>>(p);
   else

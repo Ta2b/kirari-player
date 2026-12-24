@@ -27,10 +27,15 @@ The whole window is a CUDA graph (`src/gpu/nvidia/nets/tfix`):
 
 - **what is kept of a frame** (`frame.h`): the network's image and its reductions by 2 and 4, in texels of four bytes
   that the texture units sample, zeros outside: three colours on ten bits, or two features in halves; the reduction by
-  8 in planes. Four planes of halves at the size of the frame, one at half size, where Vulkan keeps seven and three;
-- **the blocks** (`tfix_native_net.h`): the kernels of `kernels/conv/conv.cuh`. The first convolution of blocks 1 and 2
-  makes its own input when the card and the size allow it (`tfix_plan.h`, replayed for other cards by
-  `tests/unit/gpu/tfix_plan_test.cpp`); it then leaves nothing in memory but the flow it was given;
+  8 by points of sixteen bytes. Five planes of halves at the size of the frame, two at half size, where Vulkan keeps
+  seven and three;
+- **the blocks** (`blocks.h`), each for the six frames of a window at once. One kernel makes the input of a block and
+  its first convolution (`assembly.h`): of that input, only the flow it was given goes through the memory. The second
+  convolution is that of RIFE's blocks (`kernels/conv/down.h`), and so are the dense residual layers of block 0, on a
+  chain of six images (`kernels/conv/residual.h`). Those of blocks 1 and 2 are separable, and computed as such: one
+  launch per layer, where each warp holds all the weights and hands the sums of the 3 × 3 to the 1 × 1 without leaving
+  its registers (`kernels/conv/separable.h`). The last convolution (`kernels/conv/plain.h`) gives the flow, the mask and
+  the features;
 - **the confidence** (`confidence.h`): one kernel puts a moved frame next to the middle one, 25 channels per point; one
   other makes the three convolutions of the head, going down strips of 26 columns: the first two by Winograd, F(4, 3) on
   the rows and F(2, 3) on the columns, the third as it is, and nothing between them leaves the shared memory. Each
@@ -38,36 +43,31 @@ The whole window is a CUDA graph (`src/gpu/nvidia/nets/tfix`):
 - **the blend** (`blend.h`): the same flow, computed again from the output of block 2, the frames sampled again, their
   weights, and at half size the correction enlarged onto the whole frame.
 
-An L4 at 900 MHz, in ms, before and after the textures, the strips and the head by Winograd (`tools/bench/bench.sh` does
-not isolate a window: bench of the engines alone, five ABBA rounds):
+An L4 at 900 MHz, in ms: before the textures, the strips and the head by Winograd; before the kernels of the three
+blocks; now (`tools/bench/bench.sh` does not isolate a window: bench of the engines alone, five ABBA rounds):
 
 | Network, frame | window | encoder |
 |---|---|---|
-| full size, 1280 × 720 | 7.91 → 3.84 | 0.49 → 0.34 |
-| full size, 1920 × 1080 | 17.36 → 8.34 | 1.06 → 0.76 |
-| full size, 2560 × 1440 | 30.35 → 15.52 | 2.07 → 1.39 |
-| half size, 1280 × 720 | 2.43 → 1.28 | 0.18 → 0.13 |
-| half size, 1920 × 1080 | 4.82 → 2.41 | 0.33 → 0.23 |
-| half size, 2560 × 1440 | 8.06 → 4.01 | 0.61 → 0.41 |
+| full size, 1280 × 720 | 7.91 → 3.86 → 2.17 | 0.49 → 0.36 → 0.33 |
+| full size, 1920 × 1080 | 17.36 → 8.37 → 4.81 | 1.06 → 0.78 → 0.71 |
+| full size, 2560 × 1440 | 30.35 → 15.56 → 10.40 | 2.07 → 1.41 → 1.32 |
+| half size, 1280 × 720 | 2.43 → 1.31 → 0.70 | 0.18 → 0.15 → 0.14 |
+| half size, 1920 × 1080 | 4.82 → 2.44 → 1.30 | 0.33 → 0.25 → 0.23 |
+| half size, 2560 × 1440 | 8.06 → 4.02 → 2.34 | 0.61 → 0.43 → 0.37 |
+
+At 1,620 MHz, where the memory of an L4 is as slow next to its SMs as that of an RTX 4070 Ti, the last step takes 1080p
+from 5.58 to 3.70 ms at full size, from 1.60 to 0.96 at half size.
 
 On ten bits and at positions rounded to 1/256 of a pixel, the image stays 77 to 78 dB from the same window in FP32 (Light
 and Strong, 640 × 352, simulated); the sums in f16 below set the precision. The head by Winograd leaves 90 dB alone.
 
 ### Sums: f16
 
-The convolutions of the encoder and of the blocks add in f16, up to 9 × 96 = 864 terms per output, at both precision
-levels; so do those of the confidence. What more precise sums would give the first two, on an L4: mean PSNR of the
-window against the Vulkan reference (verdict scene, 1080p, Light / Normal / Strong), and its time when f32 sums run at
-half the rate of f16, as on a GeForce:
-
-| Network | f16 | mixed | f32 |
-|---|---|---|---|
-| full size | 56.2 / 55.1 / 54.3 dB, 8.34 ms | 61.8 / 60.1 / 60.5 dB, +6.3 % | 64.3 / 62.8 / 62.1 dB, +17.7 % |
-| half size | 69.8 / 66.2 / 64.9 dB, 2.41 ms | 70.4 / 68.9 / 68.0 dB, +4.1 % | 71.4 / 69.2 / 68.6 dB, +16.6 % |
-
-f16 stays the default. Blocks 1 and 2 are made of separable layers that are computed as dense ones, with nine times the
-terms: the trial `KIRARI_AB_TFIX_SUMS=mixed` or `=f32` (decision by 2027-01-31, `trial_options.h`) ends when they are
-computed as they are, which should give part of this precision back for less time (to measure).
+All the convolutions add in f16, at both precision levels. PSNR of the window against the Vulkan reference (verdict
+scene, 1080p, L4), Light / Normal / Strong: 58.2 / 57.1 / 53.6 dB at full size, 70.5 / 67.4 / 66.0 at half size. Before
+the separable layers were computed as such, when they were folded into dense ones of nine times the terms: 56.2 / 55.1 /
+54.3 and 69.8 / 66.2 / 64.9. With these dense layers, f32 sums gave up to 8 dB more, for 17 % of the time of a window at
+the f32 rate of a GeForce: not kept.
 
 ## Under Vulkan
 

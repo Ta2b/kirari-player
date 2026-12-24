@@ -9,26 +9,23 @@
 // A block of 4 warps computes Rows rows per warp over 32 columns. The end goes through shared memory: bias
 // added, FP16 rounding, then, when writing whole rows, the residual addition and the activation (negative
 // slope per channel: LeakyRelu, PRelu, Relu). At stride 2, the input tile is stored even columns then odd
-// ones: the 16 rows of an A fragment stay neighbouring pixels in shared memory, without bank conflicts. When
-// the grid does not fill the card (TemporalFix's coarse levels), K is split (ksplit): each block sums a share
-// of the taps × slices in f32 into partial, and another kernel finishes the layer (nets/tfix). GMFSS's
-// GridNet (docs/engines.md) adds a PReLU at read time (in_slope), on the tile in shared memory.
+// ones: the 16 rows of an A fragment stay neighbouring pixels in shared memory, without bank conflicts.
+// GMFSS's GridNet (docs/engines.md) adds a PReLU at read time (in_slope), on the tile in shared memory.
 
 #pragma once
 
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
-#include <type_traits>
 
-#include "gpu/nvidia/kernels/conv/tile.h"
 #include "gpu/nvidia/kernels/ptx.cuh"
 
 namespace kirari::gpu::cuda::conv_native {
 
-inline constexpr int kWarps = conv_tile::kWarps;
+// The output tile of a block: kTW columns by kWarps · Rows rows.
+inline constexpr int kWarps = 4;
 inline constexpr int kThreads = kWarps * 32;
-inline constexpr int kTW = conv_tile::kTW;
+inline constexpr int kTW = 32;
 
 // Input: FP16 NHWC at stride in_ld, or (kImage) three FP16 planes of an image, padded to 16 with zero
 // channels.
@@ -50,34 +47,11 @@ struct Params {
   const float* slope = nullptr;  // null: no activation
   const __half* skip = nullptr;  // residual: NHWC at stride skip_ld, same grid as the output
   int skip_ld = 0;
-  int cin = 0;               // multiple of Kc
-  int tiles = 1;             // output tiles per phase
-  int ksplit = 1;            // shares of K (blockIdx.z = pack · ksplit + share)
-  float* partial = nullptr;  // ksplit > 1: [ksplit][oh · ow][channels of the z grid], f32
-  float in_slope = 1.F;      // PReLU of the input, applied to the loaded tile (1: none); the image too
-  int in_gap = 0;            // kNhwc: the pixels of the input from the end of a row to the start of the next
+  int cin = 0;           // multiple of Kc
+  int tiles = 1;         // output tiles per phase
+  float in_slope = 1.F;  // PReLU of the input, applied to the loaded tile (1: none); the image too
+  int in_gap = 0;        // kNhwc: the pixels of the input from the end of a row to the start of the next
 };
-
-// A batch of images (TemporalFix: the six supports): blockIdx.z = image · (z grid per image) + remainder,
-// each image in_batch, out_batch and skip_batch elements after the previous one; partial: [batch][ksplit][oh
-// · ow][channels]. Kept apart from Params: RIFE's kernels keep their registers.
-struct BatchParams : Params {
-  int batch = 1;
-  long in_batch = 0;
-  long out_batch = 0;
-  long skip_batch = 0;
-};
-template <bool Batch>
-using ParamsOf = std::conditional_t<Batch, BatchParams, Params>;
-
-// The addresses of image img of the batch; width: channels of the z grid of one image (partial sums).
-__device__ __forceinline__ void select_image(BatchParams& p, int img, long width) {
-  if (img == 0) return;
-  p.in += img * p.in_batch;
-  p.out += img * p.out_batch;
-  if (p.skip != nullptr) p.skip += img * p.skip_batch;
-  if (p.partial != nullptr) p.partial += img * p.ksplit * static_cast<long>(p.oh) * p.ow * width;
-}
 
 // Height and width of the input tile (halo included), and bytes of shared memory.
 template <int KH, int S, int Rows>
@@ -223,13 +197,13 @@ __device__ __forceinline__ void load_image(__half* s, const Params& p, int y0, i
   }
 }
 
-// The sums of taps [t0, t1) of a slice: (Kc / 16) k steps per tap, starting from slice q of the packed
-// weights. The B fragments of the next step load during the mma of the current step. In mixed sums, each tap
-// ends with its carry into f32. acc[f][nt]: fragment f (row f / 2 of the warp, columns 16·(f % 2) to
+// The sums of the taps of a slice: (Kc / 16) k steps per tap, starting from slice q of the packed weights.
+// The B fragments of the next step load during the mma of the current step. In mixed sums, each tap ends with
+// its carry into f32. acc[f][nt]: fragment f (row f / 2 of the warp, columns 16·(f % 2) to
 // + 15), n8 tile nt.
 template <int Kc, int CT, int KH, int S, int Rows, Acc A>
 __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], const __half* s, const uint4* w,
-                                           int q, int kcs, int t0, int t1, int warp, int lane) {
+                                           int q, int kcs, int warp, int lane) {
   using G = Geometry<KH, S, Rows>;
   constexpr int kLds = Kc + 8, kSub = Kc / 16, kNP = CT / 16, kMF = Rows * 2;
   // ldmatrix.x4: lane l gives row l % 16 of the fragment (the output column), half-K l / 16. At stride 2,
@@ -266,9 +240,9 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], con
       for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].promote();
   };
   uint4 b[kNP];
-  fetch(b, t0, 0);
+  fetch(b, 0, 0);
 #pragma unroll 1
-  for (int tap = t0; tap < t1; ++tap) {
+  for (int tap = 0; tap < KH * KH; ++tap) {
     const int dy = tap / KH, dx = tap - dy * KH;
     const int col0 = S == 1 ? dx : ((dx & 1) != 0 ? G::kEven : 0) + (dx >> 1);
 #pragma unroll
@@ -278,7 +252,7 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], con
       for (int np = 0; np < kNP; ++np) next[np] = b[np];
       if (sub + 1 < kSub)
         fetch(next, tap, sub + 1);
-      else if (tap + 1 < t1)
+      else if (tap + 1 < KH * KH)
         fetch(next, tap + 1, 0);
       step(b, dy, col0, sub);
 #pragma unroll
@@ -362,37 +336,13 @@ __device__ __forceinline__ void store(const __half* o, const Params& p, int ty0,
   }
 }
 
-// Split K: this block's partial sums, in f32, at channel z · CT + n of the z grid, for share kz.
-template <int CT, int Rows, Acc A, bool Batch = false>
-__device__ __forceinline__ void spill(const Frag<A> (&acc)[Rows * 2][CT / 8], const ParamsOf<Batch>& p,
-                                      int ty0, int tx0, int z, int kz, int warp, int lane) {
-  const int g = lane >> 2, t = lane & 3;
-  const long pixels = static_cast<long>(p.oh) * p.ow;
-  long width = static_cast<long>(gridDim.z);
-  if constexpr (Batch) width /= p.batch;
-  width = width / p.ksplit * CT;
-  float* base = p.partial + kz * pixels * width + static_cast<long>(z) * CT + 2 * t;
-#pragma unroll
-  for (int f = 0; f < Rows * 2; ++f) {
-    const int y = ty0 + warp * Rows + (f >> 1);
-#pragma unroll
-    for (int h = 0; h < 2; ++h) {
-      const int x = tx0 + 16 * (f & 1) + g + 8 * h;
-      if (y >= p.oh || x >= p.ow) continue;
-      float* at = base + (static_cast<long>(y) * p.ow + x) * width;
-#pragma unroll
-      for (int nt = 0; nt < CT / 8; ++nt) *reinterpret_cast<float2*>(at + nt * 8) = acc[f][nt].pair(h);
-    }
-  }
-}
-
 // The sums of a conv_kernel block (or of a kernel that finishes otherwise) in acc: the output tile of origin
-// (ty0, tx0), the weight pack z (phase · tiles + tile), share kz of K; s, the shared memory of the input
-// tile. KH = 3: 3 × 3 with border 1, stride S. KH = 2 (S = 1): phase z / tiles of a 4 × 4 stride-2 transpose,
-// whose two taps per axis are at offsets py - 1 and py.
+// (ty0, tx0), the weight pack z (phase · tiles + tile); s, the shared memory of the input tile. KH = 3: 3 × 3
+// with border 1, stride S. KH = 2 (S = 1): phase z / tiles of a 4 × 4 stride-2 transpose, whose two taps per
+// axis are at offsets py - 1 and py.
 template <int Kc, int CT, int KH, int S, int Rows, In I, Acc A>
 __device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __half* s, const Params& p,
-                                          int ty0, int tx0, int z, int kz, int warp, int lane) {
+                                          int ty0, int tx0, int z, int warp, int lane) {
   using G = Geometry<KH, S, Rows>;
   const int phase = z / p.tiles;
   const int origin_y = KH == 2 ? (phase >> 1) - 1 : -1;
@@ -405,13 +355,9 @@ __device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __ha
 #pragma unroll
     for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].clear();
 
-  // The K units (slice · taps + tap) of this share: [u0, u1).
-  constexpr int kTaps = KH * KH;
-  const int units = p.cin / Kc * kTaps;
-  const int u0 = kz * units / p.ksplit, u1 = (kz + 1) * units / p.ksplit;
 #pragma unroll 1
-  for (int q = u0 / kTaps; q * kTaps < u1; ++q) {
-    if (q > u0 / kTaps) __syncthreads();  // the previous slice is no longer read
+  for (int q = 0; q * Kc < p.cin; ++q) {
+    if (q > 0) __syncthreads();  // the previous slice is no longer read
     if constexpr (I == In::kImage) {
       load_image<S, G::kIR, G::kIC>(s, p, ty0 * S + origin_y, tx0 * S + origin_x);
     } else {
@@ -424,39 +370,23 @@ __device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __ha
       prelu_tile<Kc, G::kIR * G::kIC>(s, p.in_slope);
       __syncthreads();
     }
-    const int t0 = u0 > q * kTaps ? u0 - q * kTaps : 0;
-    const int t1 = u1 - q * kTaps < kTaps ? u1 - q * kTaps : kTaps;
-    accumulate<Kc, CT, KH, S, Rows, A>(acc, s, w, q, kcs, t0, t1, warp, lane);
+    accumulate<Kc, CT, KH, S, Rows, A>(acc, s, w, q, kcs, warp, lane);
   }
 }
 
-// A convolution (conv_sums), finished in shared memory (stage) then written (store), or its partial sums
-// (spill) when K is split. Batch: a batch of images (BatchParams); without it, RIFE keeps its former
-// registers.
-template <int Kc, int CT, int KH, int S, int Rows, In I, Out O, Acc A, bool Batch = false>
-__global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
+// A convolution (conv_sums), finished in shared memory (stage) then written (store).
+template <int Kc, int CT, int KH, int S, int Rows, In I, Out O, Acc A>
+__global__ void __launch_bounds__(kThreads, 2) conv_kernel(const Params p) {
   static_assert(Kc % 16 == 0 && CT % 16 == 0, "channels by 16");
   static_assert(I != In::kImage || Kc == 16, "the frame fits in one slice of 16 channels");
   extern __shared__ __align__(16) unsigned char smem_raw[];
   auto* s = reinterpret_cast<__half*>(smem_raw);
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
   const int ty0 = static_cast<int>(blockIdx.y) * kWarps * Rows, tx0 = static_cast<int>(blockIdx.x) * kTW;
-  int zb = static_cast<int>(blockIdx.z);
-  if constexpr (Batch) {
-    const int per = static_cast<int>(gridDim.z) / p.batch;  // z blocks of one image of the batch
-    const int img = zb / per;
-    zb -= img * per;
-    select_image(p, img, static_cast<long>(per / p.ksplit) * CT);
-  }
-  const int z = zb / p.ksplit, kz = zb - z * p.ksplit;
-  const int phase = z / p.tiles, tile = z - phase * p.tiles;
+  const int z = static_cast<int>(blockIdx.z), phase = z / p.tiles, tile = z - phase * p.tiles;
 
   Frag<A> acc[Rows * 2][CT / 8];
-  conv_sums<Kc, CT, KH, S, Rows, I, A>(acc, s, p, ty0, tx0, z, kz, warp, lane);
-  if (p.ksplit > 1) {
-    spill<CT, Rows, A, Batch>(acc, p, ty0, tx0, z, kz, warp, lane);
-    return;
-  }
+  conv_sums<Kc, CT, KH, S, Rows, I, A>(acc, s, p, ty0, tx0, z, warp, lane);
   __syncthreads();  // the input tile is no longer read: shared memory receives the output
   const int n0 = tile * CT;
   stage<CT, Rows, A>(acc, s, p.bias + static_cast<long>(phase) * p.tiles * CT + n0, warp, lane);

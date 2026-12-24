@@ -61,9 +61,9 @@ std::expected<void, Refusal> RifeFusedEngine::build(const std::vector<RifeNative
     return refuse(RefusalCode::FormatUnsupported, "CUDA RIFE: the encoder and one piece per block expected");
   cudaError_t error = cudaSuccess;
   frames_ = rife::Frames::create(height(), width(), error);
-  if (!frames_) return rife::not_made(error, "RIFE, images of a pair");
+  if (!frames_) return not_made(error, "RIFE, images of a pair");
   encoder_ = rife::Encoder::create(pieces.front(), height(), width(), 1, loading, error);
-  if (!encoder_) return rife::not_made(error, "RIFE, encoder");
+  if (!encoder_) return not_made(error, "RIFE, encoder");
   for (const RifeNativePiece& piece : std::span(pieces).subspan(1))
     if (auto ok = add_block(piece, loading); !ok) return ok;
   // The weights are there before another lane launches the network.
@@ -83,7 +83,7 @@ std::expected<void, Refusal> RifeFusedEngine::add_block(const RifeNativePiece& p
   if (!trunk) return std::unexpected(std::move(trunk.error()));
   cudaError_t error = cudaSuccess;
   auto glue = rife::Glue::create(piece.front(), scale, before, loading, error);
-  if (!glue) return rife::not_made(error, name + ", input");
+  if (!glue) return not_made(error, name + ", input");
   blocks_.push_back({.glue = std::move(glue), .trunk = std::move(*trunk)});
   return {};
 }
