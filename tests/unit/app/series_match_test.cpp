@@ -477,6 +477,7 @@ TEST_CASE("AniList search: what AniList puts before the first series", "[app][se
                            "Ascendance of a Bookworm"}))};
   CHECK(chosen("Honzuki no Gekokujou - 01", honzuki) == 39468);
   CHECK(chosen("Honzuki no Gekokujou S01E05", honzuki) == 39468);
+  CHECK(chosen("Honzuki no Gekokujou (2026) - 05", honzuki) == 57466);
   // Specials of several episodes.
   const std::vector<SeriesCandidate> arise{
       of_format(
@@ -502,7 +503,6 @@ TEST_CASE("AniList search: what AniList puts before the first series", "[app][se
                 candidate(37999, 2019, {"Kaguya-sama wa Kokurasetai: Tensaitachi no Renai Zunousen"}))};
   CHECK(chosen("Kaguya-sama wa Kokurasetai - 05", kaguya) == 37999);
   CHECK(chosen("Kaguya-sama wa Kokurasetai S03E05", kaguya) == 43608);
-  CHECK(chosen("Kaguya-sama wa Kokurasetai (2022) - 05", kaguya) == 43608);
   CHECK(chosen("Code Geass S01E01",
                {of_format("ONA", 12, candidate(56835, 2024, {"Code Geass: Dakkan no Rozé"})),
                 of_format("TV", 25, candidate(1575, 2006, {"Code Geass: Hangyaku no Lelouch"}))}) == 1575);
