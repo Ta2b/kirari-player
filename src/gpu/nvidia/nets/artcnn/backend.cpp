@@ -38,7 +38,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_artcnn(const ModelSpec& mode
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_artcnn(const Artifact& artifact) {
   const std::optional<ImageKey> key = parse_image_key(kArtcnnKeyPrefix, artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "native ArtCNN: unreadable artifact key");
-  auto engine = ArtcnnEngine::load(artifact.path, key->crc, key->height, key->width, arena());
+  auto engine = ArtcnnEngine::load(artifact.path, key->crc, key->height, key->width);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("native ArtCNN loaded: {}×{}, {} channels, card output at {:.1f} dB from the CPU "
@@ -50,14 +50,13 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_artcnn(const A
 std::expected<void, Refusal> CudaBackend::enqueue_artcnn(ArtcnnEngine& engine, std::span<const Tensor> inputs,
                                                          std::span<Tensor> outputs) {
   if (auto ok = bind(); !ok) return ok;
-  const std::shared_ptr<SharedActivations>& zone = arena();
   if (auto ok = order_engine(&engine, inputs, outputs); !ok) return ok;
   const Shape shape = engine.input_shape();
   GpuTiming& timing =
       stage_named("native ArtCNN engine {}×{}×{}", shape.dims[1], shape.dims[2], shape.dims[3]);
   role(Role::Upscale).begin(stream_);
   timing.begin(stream_);
-  auto queued = engine.enqueue(stream_, zone, inputs, outputs);
+  auto queued = engine.enqueue(stream_, inputs, outputs);
   timing.end(stream_);
   role(Role::Upscale).end(stream_);
   if (!inputs.empty()) chain_span_->finish(inputs[0].handle, stream_);

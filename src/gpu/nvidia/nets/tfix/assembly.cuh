@@ -7,11 +7,11 @@
 // features of the block before. Of all this, only the flow goes through the card's memory: the block after
 // adds its own to it.
 //
-// The warps of a block work in groups of three, one per quarter of the SM, on strips of the image side by
-// side. A sampler goes down a strip, four rows at a time: the texture units sample the support, and the rows
-// go to a ring of shared memory. Two multipliers take them from there, each for a part of the outputs, whose
-// weights it keeps in registers. One row of the input in two serves two rows of outputs, and is read once
-// for both.
+// The warps of a block work in groups of four, one per quarter of the SM, on strips of the image side by
+// side. Two samplers go down a strip, four rows at a time, each with half of the channels: one has the
+// support, that the texture units sample, the other the rest. The rows go to a ring of shared memory. Two
+// multipliers take them from there, each for a part of the outputs, whose weights it keeps in registers. One
+// row of the input in two serves two rows of outputs, and is read once for both.
 #pragma once
 
 #include <algorithm>
@@ -24,6 +24,7 @@
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/residual_parts.cuh"
+#include "gpu/nvidia/kernels/discard.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/kernels/texel.cuh"
 #include "gpu/nvidia/nets/tfix/flow.cuh"
@@ -40,8 +41,8 @@ using Frag = conv_native::Frag<conv_native::Acc::kF16>;
 // --- Geometry ---
 
 inline constexpr int kAcross = 15;  // finished outputs across a strip, of the sixteen of an mma
-inline constexpr int kGroups = 4, kMultipliers = 2;  // of a block; per group
-inline constexpr int kThreads = kGroups * (1 + kMultipliers) * 32;
+inline constexpr int kGroups = 4, kSamplers = 2, kMultipliers = 2;  // of a block; per group
+inline constexpr int kThreads = kGroups * (kSamplers + kMultipliers) * 32;
 
 // Level: the block, and the size of its input (kernels::tfix_level).
 template <int Level>
@@ -54,7 +55,7 @@ struct Shape {
 
   // Shared memory. A row of the input of a strip, 32 points: those of a same parity together, by eighths of
   // channels. Half a line of 128 bytes between the two parities: the lanes of a sampler, a point each, then
-  // never meet on a bank.
+  // never meet on a bank. The last half of the last eighth is zero, for ever.
   static constexpr int kEights = 2 * kSixteens, kPiece = 16 * 16, kParity = kEights * kPiece + 64;
   static constexpr int kRow = 2 * kParity, kBatch = 2 * kRow, kRing = 3;  // two rows; batches of a group
   static constexpr int kCounts = kGroups * kRing * kBatch, kShared = kCounts + kGroups * kRing * 8;
@@ -96,6 +97,7 @@ struct Params {
   const uint4* w = nullptr;   // pack
   float slope = 1.F;          // of the activation, for negative sums; at most 1
   unsigned zero = 0;          // always: the compiler does not know it
+  Dead dead;                  // what the launches before have finished with
 };
 inline void cut(Params& p, int height, int width) {
   p.height = height;
@@ -180,8 +182,8 @@ struct Rest {
 
 // This at the points of a column, row after row, by turns of kRows. The column is between two of the input of
 // the block before, where what it returned is enlarged four times: so between three columns of the latter at
-// most. Given: the flow that this block was given comes on top. What a turn needs is asked at the end of the
-// one before: a row of the table at most, three of the flow.
+// most. Given: the flow that this block was given comes on top. What a turn needs is asked in the one before:
+// a row of the table at most, three of the flow.
 inline constexpr int kRows = 4;
 template <class V, bool Given>
 class Enlarged {
@@ -290,14 +292,15 @@ class Enlarged {
   std::uint32_t flows_[3][2];
 };
 
-// --- Sampler ---
+// --- Samplers ---
 
 // The times of the supports.
 static __constant__ float kTimes[kernels::kTfixSupports] = {kernels::kTfixTime[0], kernels::kTfixTime[1],
                                                             kernels::kTfixTime[2], kernels::kTfixTime[3],
                                                             kernels::kTfixTime[4], kernels::kTfixTime[5]};
 
-// A lane has a column of the input, and goes down it by turns of two batches, that is four rows.
+// What the samplers share. A lane has a column of the input, and goes down it by turns of two batches, that
+// is four rows.
 template <int Level>
 struct Sampler {
   using S = Shape<Level>;
@@ -306,6 +309,54 @@ struct Sampler {
   const Ring<Level> ring;
   const int lane;
 
+  __device__ __forceinline__ int column(const Segment& s) const { return 2 * kAcross * s.strip - 1 + lane; }
+  // The closest one of the input; the row r of the turn that starts with the batch b, the same.
+  __device__ __forceinline__ int inside(int x) const { return min(max(x, 0), p.width - 1); }
+  __device__ __forceinline__ int row(int b, int r) const { return min(max(2 * b - 1 + r, 0), p.height - 1); }
+
+  // What a lane has of the batch b goes to the place t of the ring; zeros outside the input.
+  template <class Point>
+  __device__ __forceinline__ void put(int t, int b, int x, const Point (&points)[2]) const {
+    ring.taken(t).wait(Ring<Level>::uses(t) * (kMultipliers * 32));
+    const std::uint32_t to =
+        ring.batch(t) + static_cast<std::uint32_t>((lane & 1) * S::kParity + (lane >> 1) * 16);
+#pragma unroll
+    for (int i = 0; i < 2; ++i) points[i].store(to + static_cast<std::uint32_t>(i * S::kRow));
+    if (x - lane < 0 || x - lane + 31 >= p.width || b == 0 || 2 * b >= p.height) {
+#pragma unroll
+      for (int i = 0; i < 2; ++i)
+        if (!within(x, p.width) || !within(2 * b - 1 + i, p.height))
+          Point{}.store(to + static_cast<std::uint32_t>(i * S::kRow));
+      __syncwarp();
+    }
+    ring.left(t).done();
+  }
+  // A loop that never runs: what is written before it stays before.
+  __device__ __forceinline__ void apart(int at) const {
+#pragma unroll 1
+    for (std::uint32_t n = static_cast<std::uint32_t>(at) & p.zero; n != 0U; --n)
+      asm volatile("membar.cta;" ::: "memory");
+  }
+  __device__ __forceinline__ static void word(std::uint32_t at, std::uint32_t v) {
+    asm volatile("st.shared.b32 [%0], %1;" ::"r"(at), "r"(v) : "memory");
+  }
+};
+
+// The support and its time, moved by the flow from the second block on; then the flow.
+template <int Level>
+struct Moved {
+  using S = Shape<Level>;
+  using FlowsBefore = Enlarged<Flow, (Level > 1)>;
+  const Sampler<Level> of;
+
+  struct Point {
+    uint4 support;
+    std::uint32_t flow;
+    __device__ __forceinline__ void store(std::uint32_t at) const {
+      ptx::sts128(at, support);
+      if constexpr (!S::kFirst) Sampler<Level>::word(at + 3 * S::kPiece + 4, flow);
+    }
+  };
   // What the lane reads and writes in a strip, always in the same column.
   struct Course {
     int x;
@@ -313,32 +364,29 @@ struct Sampler {
     bool mine;                     // whether to write the flow of the column
     std::uint32_t time;            // of the support, in the high half
     cudaTextureObject_t image[3];  // of the support: its colours, its traits by twos
-    const char *centre, *support;  // the middle frame; the support, for the first block
+    const char* coarse;            // the support, for the first block
     char* flow;
   };
   __device__ __forceinline__ Course course(const Segment& s) const {
+    const Params& p = of.p;
     const Frame* const frame = p.table->frames + frame_of(s.support);
-    const int x = 2 * kAcross * s.strip - 1 + lane, inside = min(max(x, 0), p.width - 1);
+    const int x = of.column(s), inside = of.inside(x);
     Course c{};
     c.x = x;
     c.at = static_cast<float>(x) + .5F;
     c.time = static_cast<std::uint32_t>(__half_as_ushort(__float2half_rn(kTimes[s.support]))) << 16U;
     if constexpr (S::kFirst) {
-      const auto coarse = [&](const Frame* of) { return static_cast<const char*>(of->coarse) + inside * 16; };
-      c.centre = coarse(p.table->frames + kernels::kTfixCenter);
-      c.support = coarse(frame);
+      c.coarse = static_cast<const char*>(frame->coarse) + inside * 16;
     } else {
-      const Level_* const level = frame->levels + (Level - 1);
+      const auto* const level = frame->levels + (Level - 1);
       c.image[0] = __ldg(&level->colours);
       c.image[1] = __ldg(&level->traits[0]);
       c.image[2] = __ldg(&level->traits[1]);
-      c.centre = p.centre + inside * 16;
       c.flow = p.flow + (static_cast<long>(s.support) * p.height * p.width + inside) * 4;
-      c.mine = within(x, p.width) && lane > 0 && lane <= 2 * kAcross;
+      c.mine = within(x, p.width) && of.lane > 0 && of.lane <= 2 * kAcross;
     }
     return c;
   }
-  using Level_ = tfix::Level;
 
   // The rows of a turn, on their way.
   struct Sampled {
@@ -347,17 +395,25 @@ struct Sampler {
   using Support = std::conditional_t<S::kFirst, uint4, Sampled>;
   struct Flight {
     Support support[kRows];
-    uint4 centre[kRows];
     std::uint32_t flow[kRows];
   };
+  __device__ __forceinline__ static uint4 words(const uint4& v, std::uint32_t time) {
+    return make_uint4(v.x, v.y | time, v.z, v.w);
+  }
+  __device__ __forceinline__ static uint4 words(const Sampled& v, std::uint32_t time) {
+    return make_uint4(v.of[0].pair(0), (v.of[0].pair(1) & 0xffffU) | time, v.of[1].pair(0), v.of[2].pair(0));
+  }
+  __device__ __forceinline__ void put(int t, int b, int r, const Course& c, const Flight& f) const {
+    const Point points[2] = {{words(f.support[r], c.time), f.flow[r]},
+                             {words(f.support[r + 1], c.time), f.flow[r + 1]}};
+    of.put(t, b, c.x, points);
+  }
+
   // Where they are in the support, and their flows, twice that of the block before.
   struct Aim {
     float x[kRows], y[kRows];
     std::uint32_t flow[kRows];
   };
-  using FlowsBefore = Enlarged<Flow, (Level > 1)>;
-  using RestBefore = Enlarged<Rest, false>;
-
   // The first batch of the turn: b, of the segment s.
   __device__ __forceinline__ void aim(Aim& a, FlowsBefore& flows, const Course& c, const Segment& s,
                                       int b) const {
@@ -370,108 +426,135 @@ struct Sampler {
       a.x[r] = c.at + fx;
       a.y[r] = static_cast<float>(y) + .5F + fy;
       a.flow[r] = as_word(__floats2half2_rn(fx, fy));
-      if (c.mine && y >= 2 * s.first && y < min(2 * s.end, p.height))
-        *reinterpret_cast<std::uint32_t*>(c.flow + static_cast<unsigned>(y * p.width * 4)) = a.flow[r];
+      if (c.mine && y >= 2 * s.first && y < min(2 * s.end, of.p.height))
+        *reinterpret_cast<std::uint32_t*>(c.flow + static_cast<unsigned>(y * of.p.width * 4)) = a.flow[r];
     }
   }
   __device__ __forceinline__ void leave(const Aim& a, const Course& c, int b, Flight& f) const {
 #pragma unroll
     for (int r = 0; r < kRows; ++r) {
-      const int row = min(max(2 * b - 1 + r, 0), p.height - 1);
       if constexpr (S::kFirst) {
-        const auto before = static_cast<unsigned>(row * p.width * 16);
-        f.support[r] = __ldg(reinterpret_cast<const uint4*>(c.support + before));
-        f.centre[r] = __ldg(reinterpret_cast<const uint4*>(c.centre + before));
+        const auto before = static_cast<unsigned>(of.row(b, r) * of.p.width * 16);
+        f.support[r] = __ldg(reinterpret_cast<const uint4*>(c.coarse + before));
       } else {
 #pragma unroll
         for (int k = 0; k < 3; ++k) f.support[r].of[k] = texel(c.image[k], a.x[r], a.y[r]);
-        f.centre[r] =
-            __ldg(reinterpret_cast<const uint4*>(c.centre + static_cast<unsigned>(row * p.centre_row)));
-        f.flow[r] = a.flow[r];
       }
+      f.flow[r] = a.flow[r];
     }
-  }
-  __device__ __forceinline__ static uint4 words(const uint4& v, std::uint32_t time) {
-    return make_uint4(v.x, v.y | time, v.z, v.w);
-  }
-  __device__ __forceinline__ static uint4 words(const Sampled& v, std::uint32_t time) {
-    return make_uint4(v.of[0].pair(0), (v.of[0].pair(1) & 0xffffU) | time, v.of[1].pair(0), v.of[2].pair(0));
   }
 
-  // The rows r and r + 1 of a turn, the batch b, go to the place t of the ring; zeros outside the input.
-  __device__ __forceinline__ void put(int t, int b, int r, const Course& c, const Flight& f,
-                                      RestBefore* rest) const {
-    ring.taken(t).wait(Ring<Level>::uses(t) * (kMultipliers * 32));
-    const std::uint32_t to =
-        ring.batch(t) + static_cast<std::uint32_t>((lane & 1) * S::kParity + (lane >> 1) * 16);
-    const auto store = [&](int row, int k, uint4 v) {
-      ptx::sts128(to + static_cast<std::uint32_t>(row * S::kRow + k * S::kPiece), v);
-    };
-#pragma unroll
-    for (int i = 0; i < 2; ++i) {
-      store(i, 0, words(f.support[r + i], c.time));
-      store(i, 1, f.centre[r + i]);
-      if constexpr (!S::kFirst) {
-        const Rest v = rest->at(2 * b - 1 + i);
-        store(i, 2, make_uint4(as_word(v.v[0]), as_word(v.v[1]), as_word(v.v[2]), as_word(v.v[3])));
-        store(i, 3, make_uint4(as_word(v.v[4]), f.flow[r + i], 0U, 0U));
-      }
-    }
-    if (c.x - lane < 0 || c.x - lane + 31 >= p.width || b == 0 || 2 * b >= p.height) {
-#pragma unroll
-      for (int i = 0; i < 2; ++i)
-        if (!within(c.x, p.width) || !within(2 * b - 1 + i, p.height))
-#pragma unroll
-          for (int k = 0; k < S::kEights; ++k) store(i, k, make_uint4(0U, 0U, 0U, 0U));
-      __syncwarp();
-    }
-    ring.left(t).done();
-  }
-  // A loop that never runs: what is written before it stays before.
-  __device__ __forceinline__ void apart(int at) const {
-#pragma unroll 1
-    for (std::uint32_t n = static_cast<std::uint32_t>(at) & p.zero; n != 0U; --n)
-      asm volatile("membar.cta;" ::: "memory");
-  }
-
-  // The batches first to end of a segment; t: how many the ring has seen. The compiler keeps one counter for
-  // all the fetches on their way, and one for the loads: to wait for one is to wait for all. So a turn leaves
-  // once the one before has arrived, its positions being ready.
+  // The batches first to end of a segment; t: how many the ring has seen. The compiler copies what goes from
+  // a turn to the next, and waits for it to do so: what a turn asks, it uses, and the positions of the next
+  // one are made while the texture units work.
   __device__ __forceinline__ void descend(const Segment& s, int& t) const {
+    constexpr int kTurn = Sampler<Level>::kTurn;
     const Course c = course(s);
     Flight flight;
     Aim next{};
     if constexpr (S::kFirst) {
-      leave(next, c, s.first, flight);
 #pragma unroll 1
       for (int b = s.first;; b += kTurn) {
-        put(t++, b, 0, c, flight, nullptr);
+        leave(next, c, b, flight);
+        put(t++, b, 0, c, flight);
         if (b == s.end) return;
-        put(t++, b + 1, 2, c, flight, nullptr);
+        put(t++, b + 1, 2, c, flight);
         if (b + 1 == s.end) return;
-        apart(b);
-        leave(next, c, b + kTurn, flight);
       }
     } else {
-      FlowsBefore flows(p, s.support, c.x, 2 * s.first - 1);
-      RestBefore rest(p, s.support, c.x, 2 * s.first - 1);
+      FlowsBefore flows(of.p, s.support, c.x, 2 * s.first - 1);
       aim(next, flows, c, s, s.first);
-      leave(next, c, s.first, flight);
-      flows.ask();
 #pragma unroll 1
       for (int b = s.first;; b += kTurn) {
-        aim(next, flows, c, s, b + kTurn);
-        rest.arrive();
-        apart(b);
-        put(t++, b, 0, c, flight, &rest);
-        if (b == s.end) return;
-        put(t++, b + 1, 2, c, flight, &rest);
-        if (b + 1 == s.end) return;
-        apart(b);
-        leave(next, c, b + kTurn, flight);
+        leave(next, c, b, flight);
         flows.ask();
+        of.apart(b);
+        aim(next, flows, c, s, b + kTurn);
+        of.apart(b);
+        put(t++, b, 0, c, flight);
+        if (b == s.end) return;
+        put(t++, b + 1, 2, c, flight);
+        if (b + 1 == s.end) return;
+      }
+    }
+  }
+};
+
+// The middle frame, then, from the second block on, the features and the mask of the block before.
+template <int Level>
+struct Still {
+  using S = Shape<Level>;
+  using RestBefore = Enlarged<Rest, false>;
+  const Sampler<Level> of;
+
+  struct Point {
+    uint4 centre, features;
+    std::uint32_t mask;
+    __device__ __forceinline__ void store(std::uint32_t at) const {
+      ptx::sts128(at + S::kPiece, centre);
+      if constexpr (!S::kFirst) {
+        ptx::sts128(at + 2 * S::kPiece, features);
+        Sampler<Level>::word(at + 3 * S::kPiece, mask);
+      }
+    }
+  };
+  struct Flight {
+    uint4 centre[kRows];
+  };
+  // The rows of the turn whose first batch is b.
+  __device__ __forceinline__ void leave(const char* column, int row, int b, Flight& f) const {
+#pragma unroll
+    for (int r = 0; r < kRows; ++r)
+      f.centre[r] = __ldg(reinterpret_cast<const uint4*>(column + static_cast<unsigned>(of.row(b, r) * row)));
+  }
+  __device__ __forceinline__ void put(int t, int b, int r, int x, const Flight& f, RestBefore* rest) const {
+    Point points[2] = {};
+#pragma unroll
+    for (int i = 0; i < 2; ++i) {
+      points[i].centre = f.centre[r + i];
+      if constexpr (!S::kFirst) {
+        const Rest v = rest->at(2 * b - 1 + i);
+        points[i].features = make_uint4(as_word(v.v[0]), as_word(v.v[1]), as_word(v.v[2]), as_word(v.v[3]));
+        points[i].mask = as_word(v.v[4]);
+      }
+    }
+    of.put(t, b, x, points);
+  }
+
+  // As the other sampler.
+  __device__ __forceinline__ void descend(const Segment& s, int& t) const {
+    constexpr int kTurn = Sampler<Level>::kTurn;
+    const Params& p = of.p;
+    const int x = of.column(s);
+    Flight flight;
+    if constexpr (S::kFirst) {
+      const char* const column =
+          static_cast<const char*>(p.table->frames[kernels::kTfixCenter].coarse) + of.inside(x) * 16;
+      leave(column, p.width * 16, s.first, flight);
+#pragma unroll 1
+      for (int b = s.first;; b += kTurn) {
+        put(t++, b, 0, x, flight, nullptr);
+        if (b == s.end) return;
+        put(t++, b + 1, 2, x, flight, nullptr);
+        if (b + 1 == s.end) return;
+        of.apart(b);
+        leave(column, p.width * 16, b + kTurn, flight);
+      }
+    } else {
+      const char* const column = p.centre + of.inside(x) * 16;
+      RestBefore rest(p, s.support, x, 2 * s.first - 1);
+      leave(column, p.centre_row, s.first, flight);
+#pragma unroll 1
+      for (int b = s.first;; b += kTurn) {
+        rest.arrive();
+        put(t++, b, 0, x, flight, &rest);
+        if (b == s.end) return;
+        put(t++, b + 1, 2, x, flight, &rest);
+        if (b + 1 == s.end) return;
+        of.apart(b);
+        leave(column, p.centre_row, b + kTurn, flight);
         rest.ask();
-        apart(b);
+        of.apart(b);
       }
     }
   }
@@ -583,7 +666,7 @@ struct Multiplier {
     up.start(w);
 #pragma unroll 1
     for (int b = s.first;; ++b, ++t) {
-      ring.left(t).wait((Ring<Level>::uses(t) + 1) * 32);
+      ring.left(t).wait((Ring<Level>::uses(t) + 1) * (kSamplers * 32));
       const std::uint32_t at = ring.batch(t);
       down.start(w);
       if (b == s.first)
@@ -604,18 +687,33 @@ struct Multiplier {
 
 // --- Entry ---
 
+// The zeros that no sampler writes, by the four warps of a group: sixteen points of a row and of a parity for
+// half a warp.
+template <int Level>
+__device__ __forceinline__ void nothing(const Ring<Level>& ring, int lane, int quarter) {
+  using S = Shape<Level>;
+  constexpr int kRowsOfAll = 4 * S::kRing;  // by parity
+#pragma unroll
+  for (int i = 2 * quarter + (lane >> 4); i < kRowsOfAll; i += 8)
+    resident::sts64(ring.base + static_cast<std::uint32_t>(i / 2 * S::kRow + i % 2 * S::kParity +
+                                                           3 * S::kPiece + (lane & 15) * 16 + 8),
+                    0U, 0U);
+}
+
 template <int Level>
 __global__ void __launch_bounds__(kThreads, 1) assemble(const Params p) {
+  discard(p.dead);
   using S = Shape<Level>;
   extern __shared__ __align__(128) unsigned char raw[];
   const std::uint32_t base = ptx::smem_u32(raw);
   const int thread = static_cast<int>(threadIdx.x), warp = thread >> 5, lane = thread & 31;
-  const int group = warp % kGroups, rank = warp / kGroups - 1;  // -1: the sampler
-  if (thread < kGroups * S::kRing)
-    resident::sts64(base + S::kCounts + static_cast<std::uint32_t>(thread * 8), 0U, 0U);
-  __syncthreads();
+  const int group = warp % kGroups, rank = warp / kGroups - kSamplers;  // of the multipliers: 0 or 1
   const Ring<Level> ring{base + static_cast<std::uint32_t>(group * S::kRing * S::kBatch),
                          base + S::kCounts + static_cast<std::uint32_t>(group * S::kRing * 8)};
+  if (thread < kGroups * S::kRing)
+    resident::sts64(base + S::kCounts + static_cast<std::uint32_t>(thread * 8), 0U, 0U);
+  if constexpr (!S::kFirst) nothing(ring, lane, warp / kGroups);
+  __syncthreads();
 
   // The rows of the strips by fours, one four after the other, then one support after the other, shared
   // between the blocks of the launch. A strip per group.
@@ -641,9 +739,11 @@ __global__ void __launch_bounds__(kThreads, 1) assemble(const Params p) {
     multiplier.weights(w);
     segments([&](const Segment& s, int& t) { multiplier.descend(s, t, w); });
   };
-  if (rank < 0) {
-    const Sampler<Level> sampler{p, ring, lane};
-    segments([&](const Segment& s, int& t) { sampler.descend(s, t); });
+  const Sampler<Level> sampler{p, ring, lane};
+  if (rank == -kSamplers) {
+    segments([&](const Segment& s, int& t) { Moved<Level>{sampler}.descend(s, t); });
+  } else if (rank < 0) {
+    segments([&](const Segment& s, int& t) { Still<Level>{sampler}.descend(s, t); });
   } else if (S::kMost == S::kLeast || rank == 0) {
     multiply(Multiplier<Level, S::kMost>{p, ring, lane, rank * S::kMost});
   } else {

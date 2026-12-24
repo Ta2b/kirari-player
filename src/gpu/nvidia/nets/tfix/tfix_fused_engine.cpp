@@ -12,6 +12,7 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/kernels/card.h"
+#include "gpu/nvidia/kernels/discard.h"
 #include "gpu/nvidia/nets/tfix/blend.h"
 #include "gpu/nvidia/sched/trial.h"
 #include "gpu/nvidia/tensor_access.h"
@@ -140,16 +141,20 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
 
 std::expected<void, Refusal> TfixWindowEngine::build(std::span<const RifeNativePiece> pieces,
                                                      cudaStream_t loading) {
-  auto blocks = tfix::Blocks::create(pieces.first(kernels::kTfixLevels), key_.height, key_.width, loading);
+  Card card;
+  if (auto ok = cuda_check(read_card(card), "CUDA TemporalFix: card"); !ok) return ok;
+  sms_ = card.sms;
+  auto blocks =
+      tfix::Blocks::create(pieces.first(kernels::kTfixLevels), key_.height, key_.width, card, loading);
   if (!blocks) return std::unexpected(std::move(blocks.error()));
   blocks_ = std::move(*blocks);
   cudaError_t made = cudaSuccess;
   confidence_ = tfix::Confidence::create(pieces.back(), key_.height, key_.width, loading, made);
   if (!confidence_) return not_made(made, "TemporalFix, confidence head");
-  Card card;
-  if (auto ok = cuda_check(read_card(card), "CUDA TemporalFix: card"); !ok) return ok;
-  sms_ = card.sms;
-  work_bytes_ = std::max(blocks_.workspace_bytes(), confidence_->workspace_bytes());
+  bands_ = tfix::bands_of(key_.height / 2, key_.width / 2, card.sms, card.cache);
+  work_bytes_ = blocks_.workspace_bytes();
+  for (const tfix::Band& band : bands_)
+    work_bytes_ = std::max(work_bytes_, confidence_->workspace_bytes(band));
   places_bytes_ = static_cast<std::int64_t>(tfix::places_at(nullptr, key_.height, key_.width).bytes);
   return loaded(loading);
 }
@@ -189,14 +194,25 @@ std::expected<void, Refusal> TfixWindowEngine::chain(cudaStream_t stream, const 
   for (int b = 0; b < kernels::kTfixLevels; ++b) {
     if (auto ok = blocks_.run(stream, b, places, workspace); !ok) return ok;
   }
-  if (auto ok = cuda_check(confidence_->run(stream, places, workspace), "CUDA TemporalFix: confidence"); !ok)
-    return ok;
-  return cuda_check(tfix::launch_blend({.table = places.table,
-                                        .flow = places.flows.back(),
-                                        .confidence = places.confidence,
-                                        .half = key_.half},
-                                       sms_, stream),
-                    "CUDA TemporalFix: blend");
+  for (const tfix::Band& band : bands_) {
+    if (auto ok =
+            cuda_check(confidence_->run(stream, places, band, workspace), "CUDA TemporalFix: confidence");
+        !ok)
+      return ok;
+    if (auto ok =
+            cuda_check(tfix::launch_blend({.table = places.table,
+                                           .flow = places.flows.back(),
+                                           .confidence = places.confidence,
+                                           .half = key_.half,
+                                           .first = band.blend_first,
+                                           .strips = band.blend_strips,
+                                           .dead = dead_bytes(workspace, confidence_->workspace_bytes(band))},
+                                          sms_, stream),
+                       "CUDA TemporalFix: blend");
+        !ok)
+      return ok;
+  }
+  return {};
 }
 
 std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,

@@ -5,6 +5,7 @@
 
 #include <cuda_runtime_api.h>
 
+#include "gpu/nvidia/kernels/discard.h"
 #include "gpu/nvidia/nets/tfix/window.h"
 
 namespace kirari::gpu::cuda::tfix {
@@ -16,6 +17,8 @@ struct BlendParams {
   BlockFlow flow;
   const void* confidence = nullptr;  // Places
   bool half = false;
+  int first = 0, strips = 0;  // Band::blend_first, Band::blend_strips, which may be zero
+  Dead dead;                  // what the launches before have finished with
 };
 // blocks: one for each multiprocessor of the card.
 cudaError_t launch_blend(const BlendParams& params, int blocks, cudaStream_t stream);

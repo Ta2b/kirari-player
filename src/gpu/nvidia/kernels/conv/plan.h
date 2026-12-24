@@ -1,6 +1,6 @@
-// The plan of the native convolutions, shared by TemporalFix, GMFSS and ArtCNN: the ways to launch a layer
-// (Kind), its shape (Config), the kernel of each shape (kernels/conv/pick.cu) and the layout of the weights
-// in FP16 (kernels/conv/weights.cu). The layers that do more than a convolution stay in their network. Read
+// The plan of the native convolutions, shared by TemporalFix and GMFSS: the ways to launch a layer (Kind),
+// its shape (Config), the kernel of each shape (kernels/conv/pick.cu) and the layout of the weights in FP16
+// (kernels/conv/weights.cu). The layers that do more than a convolution stay in their network. Read
 // by nvcc only (C++20).
 #pragma once
 

@@ -6,7 +6,7 @@ add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/en
   nets/gmflow/mlp_net.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
   nets/gmfss/ifnet_block.cu nets/gmfss/ifnet_native.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/resident.cu nets/rife/encoder.cu nets/rife/head.cu
   kernels/conv/down.cu kernels/conv/net.cu kernels/conv/plain.cu kernels/conv/residual.cu kernels/conv/separable.cu kernels/conv/units.cu kernels/texel.cu nets/rife/frames.cpp nets/rife/glue.cu nets/rife/image.cu nets/rife/v1_kernels.cu kernels/conv/pick.cu
-  kernels/conv/weights.cu nets/artcnn/net.cu io/slice_kernels.cu io/stats_kernels.cu
+  kernels/conv/weights.cu nets/artcnn/net.cu nets/artcnn/pack.cpp io/slice_kernels.cu io/stats_kernels.cu
   nets/tfix/assembly.cu nets/tfix/blend.cu nets/tfix/blocks.cpp nets/tfix/confidence.cu nets/tfix/encoder.cu nets/tfix/frame.cu nets/tfix/window.cu kernels/warp/pan.cu kernels/warp/warp.cu)
 target_include_directories(kirari_backend_cuda_kernels PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_cuda_kernels PRIVATE kirari::dep::cudart)
