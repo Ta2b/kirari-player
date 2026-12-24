@@ -168,9 +168,8 @@ class ResidentBody final : public SpanFp8Body {
     int device = 0;
     cudaError_t result = cudaGetDevice(&device);
     if (result == cudaSuccess) result = cudaDeviceGetAttribute(&sms_, cudaDevAttrMultiProcessorCount, device);
-    const auto allow = [&](auto* kernel, int shared) {
-      if (result == cudaSuccess)
-        result = cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, shared);
+    const auto allow = [&](const auto& kernel, int shared) {
+      if (result == cudaSuccess) result = allow_shared(kernel, shared);
     };
     allow(sn::resident::kConvolution<C, false>, sn::resident::Shape<C>::kShared);
     allow(sn::resident::kConvolution<C, true>, sn::resident::Shape<C>::kShared);
@@ -247,8 +246,8 @@ class ResidentBody final : public SpanFp8Body {
     p.top = top;
     if (cached_) p.dead = dead(span_bands::dropped(front, b, i, used_));
     const unsigned blocks = winograd::blocks_for(winograd::tiles_for(fw_, p.y1 - p.top), sms_);
-    sn::resident::kConvolution<C, Gate>
-        <<<blocks, sn::resident::kThreads, sn::resident::Shape<C>::kShared, stream>>>(p);
+    sn::resident::kConvolution<C, Gate>.of(
+        p.dead)<<<blocks, sn::resident::kThreads, sn::resident::Shape<C>::kShared, stream>>>(p);
   }
 
   Dead dead(const span_bands::Dropped& of) const {

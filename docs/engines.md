@@ -174,6 +174,16 @@ SPAN's waves and TemporalFix's windows are cut after this rule (`nets/tfix/bands
 what nobody reads any more, since a launch of its own for that costs 8 µs. A full-size window at 1080p on an L4 took 314
 MB from the memory and sent 286 back; it now takes 251 and sends 82.
 
+RIFE's blocks do the same where an instant writes more than the L2 holds (`RifeFusedEngine::spare_memory`). At 1080p the
+memory gives 182 MB and takes 59 back, instead of 208 and 114. An L4 takes 4.6 % (RIFE 4.25) and 5.2 % (4.22 lite) less
+time for the instant at 900 MHz, 8.4 and 8.9 % less at 1,620 MHz, where it has the ratio of compute to memory of an RTX
+4070 Ti; at 1440p 2.0 to 2.3 %, and 3.2 to 3.7 % (five ABBA rounds). DistilDRBA, whose instant writes less, throws
+nothing away. Neither does a card whose L2 has already sent these lines to the memory, an RTX 30 (`still_held`).
+
+A kernel that throws lines away is compiled twice, with its discards and without (`Both`, `kernels/discard.cuh`). In a
+single version, the launches that had nothing to throw away jumped over them at their head, and took 0.3 to 0.4 µs
+longer: 1 to 2 % of DistilDRBA and of SPAN. ptxas puts that code back at the head wherever the source, or the PTX, has it.
+
 ### Kernel verdict
 
 When a video opens, every network loaded under CUDA (SPAN, TemporalFix, RIFE, DistilDRBA, GMFSS) and the

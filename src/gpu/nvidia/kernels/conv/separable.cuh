@@ -192,9 +192,10 @@ struct Worker {
   }
 };
 
-template <int C>
+// Throws: with what p.dead holds to throw away.
+template <int C, bool Throws>
 __global__ void __launch_bounds__(kThreads, 1) layer(const Params p) {
-  discard(p.dead);
+  if constexpr (Throws) discard(p.dead);
   const int warp = static_cast<int>(threadIdx.x) >> 5, rank = static_cast<int>(blockIdx.x) * kWarps + warp;
   const Worker<C> worker{p, static_cast<int>(threadIdx.x) & 31};
   typename Worker<C>::Held weights;

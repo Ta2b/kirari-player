@@ -82,7 +82,7 @@ struct Make {
   int reduce = 0, before = 0, inputs = 0, outputs = 0;
   int slices = 1;  // of the outputs
   int shared = 0;
-  void (*kernel)(Params) = nullptr;
+  Both<void(Params)> kernel{};
   std::vector<std::uint32_t> (*packed)(const RifeNativeConv&) = nullptr;
 };
 
@@ -97,7 +97,7 @@ Make make(int slices = 1) {
           .outputs = Cout * slices,
           .slices = slices,
           .shared = S::kShared,
-          .kernel = assembly::glue<D, Last, Cout, A>,
+          .kernel = {assembly::glue<D, Last, Cout, A, true>, assembly::glue<D, Last, Cout, A, false>},
           .packed = pack<S>};
 }
 
@@ -146,7 +146,8 @@ class Loaded final : public Glue {
     p.w = weights_.as<const uint4>();
     p.bias = bias_.as<const float>();
     p.slope = slope_;
-    make_.kernel<<<grid_, assembly::kThreads, static_cast<std::size_t>(make_.shared), stream>>>(p);
+    p.dead = in.dead;
+    make_.kernel.of(p.dead)<<<grid_, assembly::kThreads, static_cast<std::size_t>(make_.shared), stream>>>(p);
     return cudaGetLastError();
   }
 

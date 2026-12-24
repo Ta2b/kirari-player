@@ -62,7 +62,7 @@ void check_down(int inputs, const Size& size, unsigned seed) {
                            .channels = outputs,
                            .gaps = size.gaps,
                            .around = 0});
-  REQUIRE(down->run(nullptr, source.first(), target.first(), size.gaps) == cudaSuccess);
+  REQUIRE(down->run(nullptr, source.first(), target.first(), size.gaps, {}) == cudaSuccess);
   REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
   target.check(std::format("conv.down.{}", inputs), expected, tolerance(inputs));
 }
@@ -89,6 +89,39 @@ TEST_CASE("Second convolutions: every number of inputs against the layer in doub
   }
   // GMFSS's IFNet reads 12 of the 16 channels stored.
   check_down(12, {.height = 68, .width = 120, .gaps = {.pixels = 1}}, seed);
+}
+
+// Rows that start anywhere in a line, with others between them: the lines that they share stay too.
+TEST_CASE("Second convolutions: a launch throws away the lines it is given, and nothing beside them",
+          "[backend_cuda][cuda][down]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
+  constexpr int kRows = 37, kBefore = 24, kRow = 5 * cuda::Dead::kLine + 40, kPitch = kRow + 72;
+  std::vector<std::uint8_t> bytes(kBefore + kRows * kPitch);
+  for (std::size_t i = 0; i < bytes.size(); ++i) bytes[i] = static_cast<std::uint8_t>(i % 251);
+  cuda::DeviceBuffer place;
+  REQUIRE(place.upload(bytes.data(), bytes.size()) == cudaSuccess);
+
+  Draw draw(10);
+  cudaError_t error = cudaSuccess;
+  const auto down =
+      cuda::Down::create(native(draw.conv(32, 64, 2, false, 1.F, kSlope)), 16, 16, 1, nullptr, error);
+  REQUIRE(down != nullptr);
+  const CardImages source({.images = 1, .height = 16, .width = 16, .channels = 32, .gaps = {}, .around = 0},
+                          {draw.values(16, 16, 32, 1.F)});
+  const CardImages target(
+      {.images = 1, .height = 8, .width = 8, .channels = 64, .gaps = {.pixels = 1}, .around = 0});
+  const cuda::Dead dead{{cuda::lines_in(place.as<const char>() + kBefore, kRow, kRows, kPitch), {}}};
+  REQUIRE(dead.runs[0].lines >= 4);
+  REQUIRE(down->run(nullptr, source.first(), target.first(), {.pixels = 1}, dead) == cudaSuccess);
+
+  std::vector<std::uint8_t> after(bytes.size());
+  REQUIRE(cudaMemcpy(after.data(), place.as<void>(), after.size(), cudaMemcpyDeviceToHost) == cudaSuccess);
+  std::size_t changed = 0;
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    const std::size_t at = (i + kPitch - kBefore) % kPitch;
+    if (at >= kRow && after[i] != bytes[i]) ++changed;
+  }
+  CHECK(changed == 0);
 }
 
 TEST_CASE("Second convolutions: the kernels refuse what they do not do", "[backend_cuda][down]") {

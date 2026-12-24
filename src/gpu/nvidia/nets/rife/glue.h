@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "gpu/nvidia/kernels/conv/layer.h"
+#include "gpu/nvidia/kernels/discard.h"
 #include "gpu/nvidia/nets/rife/frames.h"
 #include "gpu/nvidia/nets/rife/tables.h"
 
@@ -26,6 +27,7 @@ class Glue {
     const Frame* b = nullptr;
     const void* time = nullptr;  // the instant, one half
     Tables tables;
+    Dead dead{};  // what nobody reads any more
   };
   // Images of height × width. out: conv.cout halves per pixel, at 1 / (2 · reduce) of the image.
   virtual cudaError_t run(cudaStream_t stream, const Inputs& in, int height, int width, void* out) const = 0;

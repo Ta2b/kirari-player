@@ -32,8 +32,8 @@ struct Make {
   // tensor what its pixels lost.
   bool precise = false;
   void (*cut)(Params&, int height, int width, int images) = nullptr;
-  void (*kernel)(Params) = nullptr;
-  void (*several)(Params) = nullptr;  // images to a launch: null if no network asks for it
+  Both<void(Params, Dead)> kernel{};
+  Both<void(Params, Dead)> several{};  // images to a launch: null if no network asks for it
   std::vector<std::uint32_t> (*packed)(const conv_native::Dense&) = nullptr;
 };
 
@@ -43,14 +43,14 @@ auto taps_of(const conv_native::Dense& dense) {
 
 // Winograd on the rows, Down of them to a cell, and on the columns.
 template <int Cin, int Down>
-Make on_both(void (*several)(Params) = nullptr) {
+Make on_both(const Both<void(Params, Dead)>& several = {}) {
   return {.channels = Cin,
           .slices = Cin / kOutputs,
           .threads = kThreads,
           .shared = Shape<Cin, Down>::kShared,
           .down = Down,
           .cut = [](Params& p, int height, int width, int images) { cut(p, height, width, images, Down); },
-          .kernel = layer<Cin, Down, false>,
+          .kernel = {layer<Cin, Down, false, true>, layer<Cin, Down, false, false>},
           .several = several,
           .packed = [](const conv_native::Dense& dense) { return pack<Cin, Down>(taps_of(dense)); }};
 }
@@ -63,14 +63,15 @@ Make direct_products() {
           .down = direct::kDown,
           .precise = true,
           .cut = [](Params& p, int height, int width, int) { direct::cut(p, height, width); },
-          .kernel = direct::layer<Cin>,
+          .kernel = {direct::layer<Cin, true>, direct::layer<Cin, false>},
           .packed = [](const conv_native::Dense& dense) { return direct::pack<Cin>(taps_of(dense)); }};
 }
 
 const Make* make_for(int channels) {
-  static const std::array<Make, 5> kMakes{on_both<32, 4>(), on_both<64, 4>(),
-                                          on_both<96, 2>(layer<96, 2, true>), direct_products<128>(),
-                                          direct_products<192>()};
+  static const std::array<Make, 5> kMakes{
+      on_both<32, 4>(), on_both<64, 4>(),
+      on_both<96, 2>({layer<96, 2, true, true>, layer<96, 2, true, false>}), direct_products<128>(),
+      direct_products<192>()};
   const auto found = std::ranges::find(kMakes, channels, &Make::channels);
   return found == kMakes.end() ? nullptr : &*found;
 }
@@ -94,6 +95,7 @@ class Loaded final : public Chain {
  public:
   Loaded(const Make& make, int height, int width, int images)
       : make_(make),
+        images_(images),
         kernel_(images > 1 ? make.several : make.kernel),
         row_((cells_width(width) + 2) * make.channels),
         halves_(static_cast<std::size_t>(images * (cells_height(height, make.down) + 1) + 1) *
@@ -138,7 +140,12 @@ class Loaded final : public Chain {
     return {.pixels = row_ / make_.channels - params_.width,
             .rows = cells_height(params_.height, make_.down) + 1 - params_.height};
   }
-  cudaError_t run(cudaStream_t stream) const override {
+  std::int64_t bytes() const override {
+    return static_cast<std::int64_t>(tensors() * halves_ * sizeof(__half));
+  }
+  Dead aside() const override { return pixels(slopes_.size() + 1); }
+  Dead spent() const override { return pixels(slopes_.size()); }
+  cudaError_t run(cudaStream_t stream, const Dead& dead) const override {
     Params p = params_;
     for (std::size_t i = 0; i < slopes_.size(); ++i) {
       p.in = reinterpret_cast<const char*>(image(i));
@@ -151,7 +158,8 @@ class Loaded final : public Chain {
       p.w = reinterpret_cast<const uint4*>(weights_.as<const std::uint32_t>() + i * weight_words_);
       p.bias = biases_.as<const float>() + i * bias_words_;
       p.slope = slopes_[i];
-      kernel_<<<grid_, make_.threads, static_cast<std::size_t>(make_.shared), stream>>>(p);
+      const Dead over = i == 0 ? dead : Dead{};
+      kernel_.of(over)<<<grid_, make_.threads, static_cast<std::size_t>(make_.shared), stream>>>(p, over);
     }
     return cudaGetLastError();
   }
@@ -179,9 +187,20 @@ class Loaded final : public Chain {
   __half* image(std::size_t i, bool lost = false) const {
     return tensors_[i % 2 + (lost ? 2 : 0)].as<__half>() + row_ + make_.channels;
   }
+  // Those of image(i), and what they lost: the zeros around them stay.
+  Dead pixels(std::size_t i) const {
+    if (images_ > 1) return {};
+    const auto run = [&](bool lost) {
+      return lines_in(reinterpret_cast<const char*>(image(i, lost)),
+                      std::int64_t{params_.width} * make_.channels * static_cast<int>(sizeof(__half)),
+                      params_.height, params_.row);
+    };
+    return {{run(false), make_.precise ? run(true) : Dead::Run{}}};
+  }
 
   Make make_;
-  void (*kernel_)(Params);
+  int images_;
+  Both<void(Params, Dead)> kernel_;
   int row_;  // in halves, frame included
   std::size_t halves_;
   Params params_;
@@ -206,7 +225,7 @@ std::unique_ptr<Chain> Chain::create(std::span<const RifeNativeConv> layers, int
                                      int images, cudaStream_t stream, cudaError_t& error) {
   const auto alike = [&](const RifeNativeConv& l) { return l.cin == layers.front().cin && takes(l); };
   if (layers.empty() || height <= 0 || width <= 0 || images <= 0 || !std::ranges::all_of(layers, alike) ||
-      (images > 1 && make_for(layers.front().cin)->several == nullptr)) {
+      (images > 1 && make_for(layers.front().cin)->several.without == nullptr)) {
     error = cudaErrorInvalidValue;
     return nullptr;
   }

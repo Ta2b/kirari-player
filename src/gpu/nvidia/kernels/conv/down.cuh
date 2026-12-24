@@ -82,6 +82,7 @@ struct Params {
   unsigned by_rows = 0, by_strips = 0;  // residual::inverse of the height, of the strips
   float slope = 1.F;                    // at most 1
   unsigned zero = 0;                    // always: the compiler does not know it
+  Dead dead;
 };
 inline void cut(Params& p, int height, int width, int images) {
   p.in_height = height;
@@ -393,9 +394,11 @@ struct Worker {
   }
 };
 
-template <int Cin, Acc A, bool Several>
+// Throws: with what p.dead holds to throw away.
+template <int Cin, Acc A, bool Several, bool Throws>
 __global__ void __launch_bounds__(Shape<Cin, A>::kThreads, 1) down(const Params p) {
   extern __shared__ __align__(128) unsigned char raw[];
+  if constexpr (Throws) discard(p.dead);
   Worker<Cin, A, Several>(p, raw).run();
 }
 

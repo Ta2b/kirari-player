@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <span>
 
@@ -19,6 +20,7 @@ std::expected<Trunk, Refusal> Trunk::create(std::string_view name, const RifeNat
   if (piece.size() <= kAround || std::ranges::adjacent_find(piece, broken) != piece.end())
     return refused(cudaErrorInvalidValue, "layers");
   Trunk trunk;
+  trunk.in_bytes_ = std::int64_t{4} * height * width * piece[1].cin * static_cast<int>(sizeof(std::uint16_t));
   cudaError_t error = cudaSuccess;
   trunk.down_ = Down::create(piece[1], 2 * height, 2 * width, 1, loading, error);
   if (!trunk.down_) return refused(error, "second convolution");
@@ -30,13 +32,15 @@ std::expected<Trunk, Refusal> Trunk::create(std::string_view name, const RifeNat
   return trunk;
 }
 
-std::expected<void, Refusal> Trunk::run(cudaStream_t stream, const void* in, const Tables& tables,
+std::expected<void, Refusal> Trunk::run(cudaStream_t stream, void* in, const Dead& dead, const Tables& tables,
                                         const Motion& motion) const {
-  if (auto ok = cuda_check(down_->run(stream, in, chain_->input(), chain_->gaps()), "second convolution");
+  if (auto ok = cuda_check(down_->run(stream, in, chain_->input(), chain_->gaps(), asked(dead)),
+                           "second convolution");
       !ok)
     return ok;
-  if (auto ok = cuda_check(chain_->run(stream), "residual layers"); !ok) return ok;
-  return cuda_check(head_->run(stream, *chain_, tables, motion), "end of a block");
+  if (auto ok = cuda_check(chain_->run(stream, asked(dead_bytes(in, in_bytes_))), "residual layers"); !ok)
+    return ok;
+  return cuda_check(head_->run(stream, *chain_, asked(chain_->aside()), tables, motion), "end of a block");
 }
 
 }  // namespace kirari::gpu::cuda::rife

@@ -9,6 +9,7 @@
 
 #include "gpu/nvidia/kernels/conv/layer.h"
 #include "gpu/nvidia/kernels/conv/residual.h"
+#include "gpu/nvidia/kernels/discard.h"
 #include "gpu/nvidia/nets/rife/tables.h"
 
 namespace kirari::gpu::cuda::rife {
@@ -34,10 +35,10 @@ class Head {
   // cudaErrorInvalidValue if no kernel does it.
   static std::unique_ptr<Head> create(const RifeNativeConv& layer, Gives gives, int height, int width,
                                       cudaStream_t stream, cudaError_t& error);
-  // tables: those of the network, where the head writes in the one of its size, or reads if it is the last;
-  // motion: where the last one writes.
-  virtual cudaError_t run(cudaStream_t stream, const residual::Chain& in, const Tables& tables,
-                          const Motion& motion) const = 0;
+  // dead: what nobody reads any more; tables: those of the network, where the head writes in the one of its
+  // size, or reads if it is the last; motion: where the last one writes.
+  virtual cudaError_t run(cudaStream_t stream, const residual::Chain& in, const Dead& dead,
+                          const Tables& tables, const Motion& motion) const = 0;
 };
 
 }  // namespace kirari::gpu::cuda::rife

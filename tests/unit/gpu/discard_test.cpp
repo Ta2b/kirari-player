@@ -1,7 +1,9 @@
 // The lines a launch may throw away (gpu/nvidia/kernels/discard.h): the whole ones of the rows asked for, in
-// one run or two, and never a line that a row beside them shares.
+// one run or two, and never a line that what lies beside them shares.
 #include "gpu/nvidia/kernels/discard.h"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <set>
@@ -15,14 +17,23 @@ namespace {
 
 constexpr std::int64_t kLine = Dead::kLine;
 
-// The bytes of a ring that the runs cover; -1 in front if one is outside it or covered twice.
-std::set<std::int64_t> covered(const Dead& dead, const char* ring, std::int64_t size) {
+// The bytes of a place that the runs cover, as the warps of a launch go through them (kernels/discard.cuh);
+// -1 in front if one is outside it or covered twice.
+std::set<std::int64_t> covered(const Dead& dead, const char* place, std::int64_t size) {
   std::set<std::int64_t> bytes;
   for (const Dead::Run& run : dead.runs)
-    for (std::int64_t i = 0; i < run.lines * kLine; ++i) {
-      const std::int64_t at = run.at - ring + i;
-      if (at < 0 || at >= size || !bytes.insert(at).second) bytes.insert(-1);
-    }
+    for (int turn = 0; turn < run.rows << run.shift; ++turn)
+      for (int lane = 0; lane < 32; ++lane) {
+        const int row = turn >> run.shift, line = turn % (1 << run.shift) * 32 + lane;
+        if (line >= run.lines) continue;
+        const auto from = reinterpret_cast<std::uintptr_t>(run.at + std::int64_t{row} * run.pitch);
+        const std::uintptr_t first = (from + kLine - 1) / kLine * kLine;
+        for (std::int64_t i = 0; i < kLine; ++i) {
+          const std::int64_t at =
+              static_cast<std::int64_t>(first - reinterpret_cast<std::uintptr_t>(place)) + line * kLine + i;
+          if (at < 0 || at >= size || !bytes.insert(at).second) bytes.insert(-1);
+        }
+      }
   return bytes;
 }
 
@@ -53,8 +64,36 @@ TEST_CASE("Discard: every whole line of the rows, and nothing else", "[gpu][disc
     }
 }
 
+// The pixels of an image without the zeros around it: all the whole lines of a row, or all but one if the
+// rows do not start at the same place of a line.
+TEST_CASE("Discard: the rows of an image, and nothing between them", "[gpu][discard]") {
+  const int pixel = GENERATE(64, 128, 192, 256, 384), width = GENERATE(1, 2, 7, 30, 61);
+  constexpr int kRows = 5;
+  const int row = width * pixel, pitch = row + 2 * pixel;
+  alignas(256) static char memory[(kRows + 1) * 64 * 384];
+  const char* const image = memory + pixel;
+  const std::set<std::int64_t> bytes =
+      covered({{lines_in(image, row, kRows, pitch), {}}}, memory, sizeof(memory));
+  INFO(width << " pixels of " << pixel << " bytes");
+  CHECK(!bytes.contains(-1));
+  std::array<std::int64_t, kRows> lines{};
+  bool inside = true;
+  for (const std::int64_t at : bytes) {
+    const std::int64_t y = (at - pixel) / pitch, x = (at - pixel) % pitch;
+    inside = inside && at >= pixel && y < kRows && x < row;
+    if (inside && at % kLine == 0) ++lines[static_cast<std::size_t>(y)];
+  }
+  CHECK(inside);
+  for (int y = 0; y < kRows; ++y) {
+    const std::int64_t from = pixel + std::int64_t{y} * pitch, first = (from + kLine - 1) / kLine;
+    const std::int64_t whole = std::max<std::int64_t>((from + row) / kLine - first, 0);
+    CHECK(lines[static_cast<std::size_t>(y)] <= whole);
+    CHECK(lines[static_cast<std::size_t>(y)] >= whole - (pitch % kLine == 0 ? 0 : 1));
+  }
+}
+
 TEST_CASE("Discard: nothing by default", "[gpu][discard]") {
-  for (const Dead::Run& run : Dead{}.runs) CHECK(run.lines == 0);
+  for (const Dead::Run& run : Dead{}.runs) CHECK(run.rows == 0);
 }
 
 }  // namespace kirari::gpu::cuda

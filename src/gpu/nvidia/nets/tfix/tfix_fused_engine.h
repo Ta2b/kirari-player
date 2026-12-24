@@ -92,6 +92,7 @@ class TfixWindowEngine final : public Engine {
   tfix::Frames frames_;
   std::vector<tfix::Band> bands_;  // of the confidence and of the blend
   int sms_ = 1;
+  std::int64_t cache_ = 0;  // L2, bytes
   // The workspace that the blocks and the confidence share, then the places of a window.
   std::int64_t work_bytes_ = 0, places_bytes_ = 0;
   std::vector<std::string> inputs_;

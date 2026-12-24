@@ -29,7 +29,7 @@ struct Make {
   void (*cut)(head::Params&, int height, int width) = nullptr;
   // How many blocks for these SMs, and their slices.
   int (*spread)(head::Params&, int sms) = nullptr;
-  void (*kernel)(head::Params) = nullptr;
+  Both<void(head::Params)> kernel{};
   std::vector<std::uint32_t> (*packed)(const RifeNativeConv&) = nullptr;
 };
 
@@ -45,25 +45,26 @@ auto bias_of(const RifeNativeConv& layer) {
 // By Winograd.
 template <int Cin, bool Last>
 Make fine() {
-  return {.inputs = Cin,
-          .threads = head::kThreads,
-          .gives = {Last ? Head::Gives::kMotion : Head::Gives::kTables},
-          .shared = head::Shape<Cin>::shared,
-          .cut = head::cut,
-          .spread =
-              [](head::Params& p, int sms) {
-                if (Last) return p.end[0] = std::min(sms, p.units);
-                // The flow and the mask make ten tiles of a cell, each half of the features eight.
-                const int blocks = std::min(std::max(sms, 3), 3 * p.units);
-                p.end[0] = std::max((blocks * 10 + 13) / 26, 1);
-                p.end[1] = p.end[0] + (blocks - p.end[0]) / 2;
-                return p.end[2] = blocks;
-              },
-          .kernel = head::head<Cin, Last, head::Acc::kF16>,
-          .packed =
-              [](const RifeNativeConv& layer) {
-                return head::pack<Cin, Last>(weight_of(layer), bias_of(layer));
-              }};
+  return {
+      .inputs = Cin,
+      .threads = head::kThreads,
+      .gives = {Last ? Head::Gives::kMotion : Head::Gives::kTables},
+      .shared = head::Shape<Cin>::shared,
+      .cut = head::cut,
+      .spread =
+          [](head::Params& p, int sms) {
+            if (Last) return p.end[0] = std::min(sms, p.units);
+            // The flow and the mask make ten tiles of a cell, each half of the features eight.
+            const int blocks = std::min(std::max(sms, 3), 3 * p.units);
+            p.end[0] = std::max((blocks * 10 + 13) / 26, 1);
+            p.end[1] = p.end[0] + (blocks - p.end[0]) / 2;
+            return p.end[2] = blocks;
+          },
+      .kernel = {head::head<Cin, Last, head::Acc::kF16, true>, head::head<Cin, Last, head::Acc::kF16, false>},
+      .packed =
+          [](const RifeNativeConv& layer) {
+            return head::pack<Cin, Last>(weight_of(layer), bias_of(layer));
+          }};
 }
 // The products as they are, in f32: the noise of the coarse blocks grows through the network.
 // Flow: without the features, the first slice of the outputs.
@@ -84,7 +85,8 @@ Make coarse() {
                 p.end[0] = Flow ? 0 : blocks / kSlices;
                 return blocks;
               },
-          .kernel = head::direct::head<Cin, head::Acc::kF32, Parts>,
+          .kernel = {head::direct::head<Cin, head::Acc::kF32, Parts, true>,
+                     head::direct::head<Cin, head::Acc::kF32, Parts, false>},
           .packed =
               [](const RifeNativeConv& layer) {
                 return head::direct::pack<Cin, Parts>(weight_of(layer), bias_of(layer));
@@ -121,9 +123,10 @@ class Loaded final : public Head {
     return error;
   }
 
-  cudaError_t run(cudaStream_t stream, const residual::Chain& in, const Tables& tables,
+  cudaError_t run(cudaStream_t stream, const residual::Chain& in, const Dead& dead, const Tables& tables,
                   const Motion& motion) const override {
     head::Params p = params_;
+    p.dead = dead;
     p.in = reinterpret_cast<const char*>(in.output());
     p.row = (p.width + in.gaps().pixels) * make_.inputs * static_cast<int>(sizeof(__half));
     if (last_) {
@@ -143,9 +146,8 @@ class Loaded final : public Head {
       p.mask = tables.mask;
       p.features = tables.features;
     }
-    make_
-        .kernel<<<static_cast<unsigned>(blocks_), make_.threads, static_cast<std::size_t>(shared_), stream>>>(
-            p);
+    auto* const kernel = make_.kernel.of(dead);
+    kernel<<<static_cast<unsigned>(blocks_), make_.threads, static_cast<std::size_t>(shared_), stream>>>(p);
     return cudaGetLastError();
   }
 

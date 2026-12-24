@@ -5,36 +5,57 @@
 #pragma once
 
 #include <algorithm>
+#include <bit>
 #include <cstdint>
 
 namespace kirari::gpu::cuda {
 
-// Whole lines of the L2, in two runs: the rows of a ring may go past its end. What they hold is then
-// undefined until something is written there.
+// Whole lines of the L2, in two runs. What they hold is then undefined until something is written there.
 struct Dead {
   static constexpr int kLine = 128;  // bytes
 
+  // Those that some rows hold, each from its first whole one: what lies between the rows stays.
   struct Run {
     const char* at = nullptr;
-    int lines = 0;
+    int lines = 0;  // of a row
+    int rows = 0, pitch = 0;
+    int shift = 0;  // a warp takes 32 lines at a time: 2^shift times for a row, the last ones for nothing
   };
   Run runs[2];
+
+  bool any() const { return runs[0].rows > 0 || runs[1].rows > 0; }
 };
 
-// The lines that are all in these bytes.
-inline Dead::Run lines_in(const char* from, std::int64_t bytes) {
-  const auto off = static_cast<int>(reinterpret_cast<std::uintptr_t>(from) % Dead::kLine);
-  const int skipped = (Dead::kLine - off) % Dead::kLine;
-  const std::int64_t left = bytes - skipped;
-  if (left < Dead::kLine) return {};
-  return {from + skipped, static_cast<int>(left / Dead::kLine)};
+// Whether the L2 still has what launches wrote, `written` bytes since, for the one that would throw it away.
+// The few megabytes of an RTX 30 have sent most of it to the memory by then.
+constexpr bool still_held(std::int64_t written, std::int64_t cache) {
+  return written <= cache;
+}
+
+// The lines that are all in one of `rows` rows of `bytes`, `pitch` bytes from one to the next.
+inline Dead::Run lines_in(const char* from, std::int64_t bytes, int rows = 1, int pitch = 0) {
+  constexpr std::int64_t kLine = Dead::kLine;
+  // Rows that do not all start at the same place of a line: as many for each as the worst has.
+  const std::int64_t before =
+      pitch % kLine == 0
+          ? (kLine - static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(from) % kLine)) % kLine
+          : kLine - 1;
+  const std::int64_t lines = (bytes - before) / kLine;
+  if (lines <= 0) return {};
+  const auto turns = static_cast<std::uint64_t>(lines + 31) / 32;
+  return {.at = from,
+          .lines = static_cast<int>(lines),
+          .rows = rows,
+          .pitch = pitch,
+          .shift = std::bit_width(turns - 1)};
 }
 
 inline Dead dead_bytes(const void* from, std::int64_t bytes) {
   return {{lines_in(static_cast<const char*>(from), bytes), {}}};
 }
 
-// `count` rows, of `row` bytes, of a ring that has `rows`, from the place `first` on.
+// `count` rows, of `row` bytes, of a ring that has `rows`, from the place `first` on: they may go past its
+// end.
 inline Dead dead_rows(const char* ring, std::int64_t row, int rows, int first, int count) {
   const int before = std::min(count, rows - first);
   return {{lines_in(ring + first * row, before * row), lines_in(ring, (count - before) * row)}};

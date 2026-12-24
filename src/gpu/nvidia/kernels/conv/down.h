@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "gpu/nvidia/kernels/conv/layer.h"
+#include "gpu/nvidia/kernels/discard.h"
 
 namespace kirari::gpu::cuda {
 
@@ -22,8 +23,9 @@ class Down {
   // stream. Null on a CUDA error, or cudaErrorInvalidValue if no kernel does it.
   static std::unique_ptr<Down> create(const RifeNativeConv& layer, int height, int width, int images,
                                       cudaStream_t stream, cudaError_t& error);
-  // in and out: halves by pixel, all the channels; gaps: of out.
-  virtual cudaError_t run(cudaStream_t stream, const void* in, void* out, const Gaps& gaps) const = 0;
+  // in and out: halves by pixel, all the channels; gaps: of out; dead: what nobody reads any more.
+  virtual cudaError_t run(cudaStream_t stream, const void* in, void* out, const Gaps& gaps,
+                          const Dead& dead) const = 0;
 };
 
 }  // namespace kirari::gpu::cuda

@@ -144,6 +144,7 @@ std::expected<void, Refusal> TfixWindowEngine::build(std::span<const RifeNativeP
   Card card;
   if (auto ok = cuda_check(read_card(card), "CUDA TemporalFix: card"); !ok) return ok;
   sms_ = card.sms;
+  cache_ = card.cache;
   auto blocks =
       tfix::Blocks::create(pieces.first(kernels::kTfixLevels), key_.height, key_.width, card, loading);
   if (!blocks) return std::unexpected(std::move(blocks.error()));
@@ -199,16 +200,17 @@ std::expected<void, Refusal> TfixWindowEngine::chain(cudaStream_t stream, const 
             cuda_check(confidence_->run(stream, places, band, workspace), "CUDA TemporalFix: confidence");
         !ok)
       return ok;
-    if (auto ok =
-            cuda_check(tfix::launch_blend({.table = places.table,
-                                           .flow = places.flows.back(),
-                                           .confidence = places.confidence,
-                                           .half = key_.half,
-                                           .first = band.blend_first,
-                                           .strips = band.blend_strips,
-                                           .dead = dead_bytes(workspace, confidence_->workspace_bytes(band))},
-                                          sms_, stream),
-                       "CUDA TemporalFix: blend");
+    const std::int64_t planes = confidence_->workspace_bytes(band);
+    if (auto ok = cuda_check(
+            tfix::launch_blend({.table = places.table,
+                                .flow = places.flows.back(),
+                                .confidence = places.confidence,
+                                .half = key_.half,
+                                .first = band.blend_first,
+                                .strips = band.blend_strips,
+                                .dead = still_held(planes, cache_) ? dead_bytes(workspace, planes) : Dead{}},
+                               sms_, stream),
+            "CUDA TemporalFix: blend");
         !ok)
       return ok;
   }

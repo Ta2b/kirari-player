@@ -700,9 +700,10 @@ __device__ __forceinline__ void nothing(const Ring<Level>& ring, int lane, int q
                     0U, 0U);
 }
 
-template <int Level>
+// Throws: with what p.dead holds to throw away.
+template <int Level, bool Throws>
 __global__ void __launch_bounds__(kThreads, 1) assemble(const Params p) {
-  discard(p.dead);
+  if constexpr (Throws) discard(p.dead);
   using S = Shape<Level>;
   extern __shared__ __align__(128) unsigned char raw[];
   const std::uint32_t base = ptx::smem_u32(raw);
