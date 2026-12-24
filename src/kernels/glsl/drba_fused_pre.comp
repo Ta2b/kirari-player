@@ -16,12 +16,12 @@ layout(std430, binding = 4) writeonly buffer X2 { KIRARI_TENSOR v[]; } x2;
 layout(push_constant) uniform Push {
   uint height;
   uint width;
-  uint reduce0;
-  uint reduce1;
-  uint reduce2;
   uint groups_x;  // groups of the dispatch's x dimension
   uint times_only;
 } pc;
+
+// The reductions of X_2, X_1 and X_0 (kernels/spec/drba_fused.h, drba_fused_reduce).
+const uint kReduce[3] = uint[3](4u, 8u, 16u);
 
 // Plane c (0..8) of the three images: img0 = pair01[0..2], img1 = pair01[3..5], img2 = pair12[3..5].
 float image(uint c, uint i) {
@@ -40,10 +40,9 @@ void store(uint section, uint index, float v) {
 
 void main() {
   uint j = gl_GlobalInvocationID.y * pc.groups_x * 256u + gl_GlobalInvocationID.x;
-  uint reduce[3] = uint[3](pc.reduce2, pc.reduce1, pc.reduce0);  // sections X_2, X_1, X_0
   uint times[3] = uint[3](95u, 95u, 57u);
   for (uint k = 0u; k < 3u && pc.times_only == 0u; ++k) {
-    uint s = reduce[k];
+    uint s = kReduce[k];
     uint ow = pc.width / s;
     uint plane = (pc.height / s) * ow;
     if (j < 9u * plane) {
@@ -62,7 +61,7 @@ void main() {
   }
   uint full = pc.height * pc.width;
   for (uint k = 0u; k < 3u; ++k) {
-    uint s = reduce[k];
+    uint s = kReduce[k];
     uint ow = pc.width / s;
     uint plane = (pc.height / s) * ow;
     if (j < plane) {

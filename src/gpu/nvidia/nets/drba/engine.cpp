@@ -15,6 +15,7 @@
 #include "gpu/nvidia/nets/rife/image.h"
 #include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/tensor_access.h"
+#include "kernels/spec/drba_fused.h"
 
 namespace kirari::gpu::cuda {
 
@@ -27,14 +28,13 @@ DrbaFusedEngine::DrbaFusedEngine(const DrbaFusedKey& key)
                            .height = key.height,
                            .width = key.width,
                            .inputs = {"pair01", "pair12"},
-                           .outputs = {"out"}}),
-      plan_(key.plan) {}
+                           .outputs = {"out"}}) {}
 
 std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load(
     const DrbaFusedKey& key, std::span<const RifeNativePiece> pieces,
     const std::shared_ptr<SharedActivations>& shared) {
   if (!shared) return refuse(RefusalCode::GraphInvalid, "CUDA DistilDRBA: activation area missing");
-  if (!kernels::drba_fused_size_valid(key.plan, key.height, key.width))
+  if (!kernels::drba_fused_size_valid(key.height, key.width))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("CUDA DistilDRBA: size {}×{} outside the plan", key.width, key.height));
   FusedScratch loading;
@@ -46,8 +46,9 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load(
   if (auto ok = engine->build(pieces, loading.stream); !ok) return std::unexpected(std::move(ok.error()));
   // The encoder has finished before anything else is written in the area. The motion is what the player asks
   // for.
-  const auto scale = [&key](int k) { return kernels::drba_fused_reduce(key.plan, k); };
-  const std::int64_t tables = engine->lay_out({scale(0), scale(1), scale(2)});
+  using kernels::drba_fused_reduce;
+  const std::int64_t tables =
+      engine->lay_out({drba_fused_reduce(0), drba_fused_reduce(1), drba_fused_reduce(2)});
   if (auto ok = engine->try_out(shared, std::max(tables, engine->encoder_->workspace_bytes()), true); !ok)
     return std::unexpected(std::move(ok.error()));
   return engine;
@@ -58,18 +59,19 @@ std::expected<void, Refusal> DrbaFusedEngine::build(std::span<const RifeNativePi
   if (pieces.size() != kernels::kDrbaFusedBlocks + 1)
     return refuse(RefusalCode::FormatUnsupported,
                   "CUDA DistilDRBA: the encoder and one piece per block expected");
-  const int t = plan_.tail;
+  constexpr int kReduce = kernels::kDrbaFusedReduce;
   cudaError_t error = cudaSuccess;
-  frames_ = drba::Frames::create(height() / t, width() / t, error);
+  frames_ = drba::Frames::create(height() / kReduce, width() / kReduce, error);
   if (!frames_) return not_made(error, "DistilDRBA, images of a trio");
-  encoder_ = rife::Encoder::create(pieces.front(), height() / t, width() / t, t, loading, error);
+  encoder_ =
+      rife::Encoder::create(pieces.front(), height() / kReduce, width() / kReduce, kReduce, loading, error);
   if (!encoder_) return not_made(error, "DistilDRBA, encoder");
   for (int k = 0; k < kernels::kDrbaFusedBlocks; ++k) {
     using Gives = rife::Head::Gives;
     const RifeNativePiece& piece = pieces[static_cast<std::size_t>(k) + 1];
     const std::string name = std::format("DistilDRBA, block {}", k);
     // After the first layer, then after the second one, each of stride 2.
-    const int scale = 2 * kernels::drba_fused_reduce(plan_, k);
+    const int scale = 2 * kernels::drba_fused_reduce(k);
     auto trunk =
         rife::Trunk::create(name, piece, k + 1 < kernels::kDrbaFusedBlocks ? Gives::kTables : Gives::kFlow,
                             height() / (2 * scale), width() / (2 * scale), loading);
@@ -112,12 +114,10 @@ std::expected<void, Refusal> DrbaFusedEngine::chain(cudaStream_t stream, const C
         !ok)
       return ok;
   }
-  if (auto ok = cuda_check(drba::launch_end({.flow = given.flow[rife::kFlowTables - 1],
-                                             .mask = given.mask,
-                                             .scale = plan_.tail,
-                                             .motion = call.motion},
-                                            stream),
-                           "native DistilDRBA: motion");
+  if (auto ok = cuda_check(
+          drba::launch_end(
+              {.flow = given.flow[rife::kFlowTables - 1], .mask = given.mask, .motion = call.motion}, stream),
+          "native DistilDRBA: motion");
       !ok || call.image == nullptr)
     return ok;
   return cuda_check(

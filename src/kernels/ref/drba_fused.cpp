@@ -28,7 +28,7 @@ std::size_t side_of(const DrbaFusedState& s) {
 // Channels first .. first + count - 1 of Z_k, the DepthToSpace of Y_k, times gain, enlarged by enlarge.
 std::vector<Plane> enlarged_z(const DrbaFusedState& s, int k, int first, int count, int enlarge,
                               double gain) {
-  const DrbaFusedDims y = drba_fused_y(s.plan, k, s.height, s.width);
+  const DrbaFusedDims y = drba_fused_y(k, s.height, s.width);
   const int h = 2 * y.height, w = 2 * y.width;
   std::vector<Plane> planes;
   for (int c = first; c < first + count; ++c) {
@@ -51,12 +51,12 @@ std::vector<double> drba_fused_images(const DrbaFusedState& s, int reduce) {
 }
 
 std::vector<double> drba_fused_block_input(const DrbaFusedState& s, int k) {
-  const DrbaFusedDims x = drba_fused_x(s.plan, k, s.height, s.width);
+  const DrbaFusedDims x = drba_fused_x(k, s.height, s.width);
   const std::size_t area = area_of(x.height, x.width);
-  std::vector<double> out = drba_fused_images(s, drba_fused_reduce(s.plan, k));
+  std::vector<double> out = drba_fused_images(s, drba_fused_reduce(k));
   out.reserve(static_cast<std::size_t>(x.elements()));
   const auto add = [&out](const Plane& plane) { out.insert(out.end(), plane.begin(), plane.end()); };
-  const int eh = s.height / s.plan.tail, ew = s.width / s.plan.tail;
+  const int eh = s.height / kDrbaFusedReduce, ew = s.width / kDrbaFusedReduce;
   for (std::size_t c = 0; c < static_cast<std::size_t>(kDrbaFusedEncodePlanes); ++c)
     add(graph::resize(s.encode.data() + c * area_of(eh, ew), eh, ew, x.height, x.width));
   const Plane tau(area, 2.0 * s.instant);
@@ -82,10 +82,10 @@ std::vector<double> drba_fused_block_input(const DrbaFusedState& s, int k) {
 }
 
 DrbaFusedMotion drba_fused_motion(const DrbaFusedState& s) {
-  const int last = kDrbaFusedBlocks - 1;
-  DrbaFusedMotion motion{.flow = {}, .mask = enlarged_z(s, last, 4, 1, s.plan.tail, 1.0)[0]};
+  constexpr int kLast = kDrbaFusedBlocks - 1;
+  DrbaFusedMotion motion{.flow = {}, .mask = enlarged_z(s, kLast, 4, 1, kDrbaFusedReduce, 1.0)[0]};
   for (double& m : motion.mask) m = 1.0 / (1.0 + std::exp(-m));
-  for (const Plane& p : enlarged_z(s, last, 0, 4, s.plan.tail, s.plan.tail))
+  for (const Plane& p : enlarged_z(s, kLast, 0, 4, kDrbaFusedReduce, kDrbaFusedReduce))
     motion.flow.insert(motion.flow.end(), p.begin(), p.end());
   return motion;
 }

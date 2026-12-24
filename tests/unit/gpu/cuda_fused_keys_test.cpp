@@ -11,22 +11,20 @@ namespace kirari::gpu::cuda {
 
 TEST_CASE("Fused DistilDRBA (native CUDA): the artifact key reads back, a damaged key is refused",
           "[gpu][fused_keys]") {
-  const DrbaFusedKey key{
-      .height = 1088, .width = 1920, .plan = {.tail = 4}, .engines = {"enc", "b0", "b1", "b2"}};
+  const DrbaFusedKey key{.height = 1088, .width = 1920, .engines = {"enc", "b0", "b1", "b2"}};
   const std::string text = drba_fused_artifact_key(key);
-  CHECK(text == "drba-fused:1088x1920:4:enc,b0,b1,b2");
+  CHECK(text == "drba-fused:1088x1920:enc,b0,b1,b2");
   const auto parsed = drba_fused_artifact_key_parse(text);
   REQUIRE(parsed);
   CHECK(parsed->height == 1088);
   CHECK(parsed->width == 1920);
-  CHECK(parsed->plan == key.plan);
   CHECK(parsed->engines == key.engines);
   CHECK_FALSE(drba_fused_artifact_key_parse("rife-fused:1088x1920:image:8,4,2,1:a,b,c,d,e"));
-  CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1088x1920:4:enc,b0,b1"));      // one engine short
-  CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1088x1920:5:enc,b0,b1,b2"));   // split
-  CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1080x1920:4:enc,b0,b1,b2"));   // 1080 % 32
-  CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1088x1920:4:enc,b0,b1,/b2"));  // outside the cache
-  CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1088x1920:4x:enc,b0,b1,b2"));
+  CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1088x1920:enc,b0,b1"));       // one engine short
+  CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1088x1920:4:enc,b0,b1,b2"));  // the earlier split
+  CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1080x1920:enc,b0,b1,b2"));    // 1080 % 64
+  CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1088x1920:enc,b0,b1,/b2"));   // outside the cache
+  CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1088x1920x:enc,b0,b1,b2"));
 }
 
 TEST_CASE("Fused TemporalFix (native CUDA): the artifact key reads back, any other key is refused",
@@ -50,7 +48,7 @@ TEST_CASE("Fused TemporalFix (native CUDA): the artifact key reads back, any oth
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:encoder:1080x1920:0:enc"));
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:541x960:0:cuda-direct-v1"));  // odd
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:2:cuda-direct-v1"));  // half size
-  CHECK_FALSE(tfix_fused_artifact_key_parse("drba-fused:1088x1920:4:enc,b0,b1,b2"));
+  CHECK_FALSE(tfix_fused_artifact_key_parse("drba-fused:1088x1920:enc,b0,b1,b2"));
 }
 
 TEST_CASE("Native GMFSS (CUDA): the artifact key reads back, a damaged key is refused", "[gpu][fused_keys]") {

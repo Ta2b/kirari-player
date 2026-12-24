@@ -40,14 +40,13 @@
 
 namespace kirari::gpu::vk {
 
-// The key of an Artifact of this engine: "drba-fused-vk:<h>x<w>:<t>:<head>:<artifact0>|<artifact1>…", the
+// The key of an Artifact of this engine: "drba-fused-vk:<h>x<w>:<head>:<artifact0>|<artifact1>…", the
 // artifacts of the pieces (full paths) in the order encoder, blocks 0 to 2 without the fixed part of their
 // head, then these fixed parts; <head> is "colle-conv" when the glue computes the head of block 2 (no fixed
 // part for it) and the projection its tail, "parties" otherwise.
 struct DrbaFusedKey {
   int height = 0;
   int width = 0;
-  kernels::DrbaFusedPlan plan;
   std::vector<std::string> artifacts;
   bool glue_conv = false;
   friend bool operator==(const DrbaFusedKey&, const DrbaFusedKey&) = default;
@@ -162,7 +161,6 @@ class DrbaFusedEngine final : public Engine {
   MemoryAllocator& memory_;
   PipelineCache& pipelines_;
   std::vector<std::unique_ptr<VulkanEngine>> pieces_;
-  kernels::DrbaFusedPlan plan_;
   int height_ = 0;
   int width_ = 0;
   kernels::DrbaFusedLayout layout_;

@@ -166,12 +166,11 @@ TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the glue 
   if (!rig.target.matrix_units || subgroup == 0) SKIP("device without cooperative matrices");
   // A full image of 192 × 320 (reduction 4): X_2 of 48 × 80, the head's output of 24 × 40, whose last tile of
   // 16 columns overflows; Y_1 of 12 × 20.
-  const kernels::DrbaFusedPlan plan{.tail = 4};
   constexpr int full_h = 192;
   constexpr int full_w = 320;
-  REQUIRE(kernels::drba_fused_size_valid(plan, full_h, full_w));
-  const kernels::DrbaFusedDims x = kernels::drba_fused_x(plan, 2, full_h, full_w);
-  const kernels::DrbaFusedDims y1 = kernels::drba_fused_y(plan, 1, full_h, full_w);
+  REQUIRE(kernels::drba_fused_size_valid(full_h, full_w));
+  const kernels::DrbaFusedDims x = kernels::drba_fused_x(2, full_h, full_w);
+  const kernels::DrbaFusedDims y1 = kernels::drba_fused_y(1, full_h, full_w);
   const int h = x.height;
   const int w = x.width;
   const auto plane = static_cast<std::size_t>(h * w);

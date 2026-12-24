@@ -1,8 +1,8 @@
 #version 450
-// Fused DistilDRBA, finish: output of block 2 upscaled ×t, flow, sigmoid of the mask; then the
+// Fused DistilDRBA, finish: output of block 2 upscaled ×4, flow, sigmoid of the mask; then the
 // full-resolution warps and the blend (the image), or, motion variant (MOTION = 1), the flow and mask of the
 // final warp. The five channels of Z that the tile upscales are read once per group into shared memory, instead
-// of twenty reads per pixel. Each invocation does two rows: for t = 4 or 8, an even row and the next read the
+// of twenty reads per pixel. Each invocation does two rows: an even row and the next read the
 // same four points of Z, and the horizontal interpolations are shared. See drba_fused.glsl.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
@@ -12,9 +12,9 @@
 layout(local_size_x = 16, local_size_y = 8) in;
 
 layout(constant_id = 0) const uint MOTION = 0;
-layout(constant_id = 1) const uint S = 4;  // t, 4 or 8 (kernels/spec/drba_fused.h)
+const uint S = 4u;  // the reduction of block 2 (kernels/spec/drba_fused.h)
 
-layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;  // 52 channels at h/2t × w/2t
+layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;  // 52 channels at h/8 × w/8
 layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;
 layout(std430, binding = 2) readonly buffer Pair12 { KIRARI_TENSOR v[]; } pair12;
 layout(std430, binding = 3) writeonly buffer Out { KIRARI_TENSOR v[]; } image;  // 3 planes (or the flow, 4)
@@ -39,7 +39,7 @@ float source_tap(uint which, uint p, FusedTap t) {
   return bilinear_blend(float(pair12.v[i00]), float(pair12.v[i01]), float(pair12.v[i10]), float(pair12.v[i11]), t.wx, t.wy);
 }
 
-// The Z tile of a group of 16 × 16 pixels: 16 / t + 2 points per side, five channels.
+// The Z tile of a group of 16 × 16 pixels: 16 / S + 2 points per side, five channels.
 const uint kSide = 16u / S + 2u;
 const uint kCells = kSide * kSide;
 shared float tile[5u * kCells];
@@ -84,7 +84,7 @@ void main() {
     const uint yy = first + j;
     if (yy >= pc.height) break;
     const uint o = yy * pc.width + x;
-    // r[k] is a float16 and t a power of two: r[k] × t is exact, with no rounding to redo.
+    // r[k] is a float16 and S a power of two: r[k] × S is exact, with no rounding to redo.
     float flow[4];
     [[unroll]] for (uint k = 0u; k < 4u; ++k) flow[k] = r[j][k] * float(S);
     float sig = rounded(1.0 / (1.0 + exp(-r[j][4])));

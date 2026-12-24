@@ -1,7 +1,6 @@
 #include "onnx/drba_split.h"
 
 #include <algorithm>
-#include <cmath>
 #include <format>
 #include <limits>
 #include <map>
@@ -60,9 +59,9 @@ bool same(const std::vector<double>& got, const std::vector<double>& want) {
 
 }  // namespace
 
-DrbaExpectedWiring drba_expected_wiring(int tail) {
+DrbaExpectedWiring drba_expected_wiring() {
   DrbaExpectedWiring wiring;
-  const double t = static_cast<double>(tail);
+  constexpr double t = kernels::kDrbaFusedReduce;
   const auto node = [&](std::string name, std::string op, std::vector<std::string> inputs) {
     DrbaExpectedNode n{.name = std::move(name), .op = std::move(op), .inputs = std::move(inputs)};
     wiring.nodes.push_back(std::move(n));
@@ -339,17 +338,8 @@ std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model)
   DrbaSplit split;
   split.elem_type = summary->inputs[0].elem_type;
 
-  // The scales: that of the encoder's input Resize gives t.
-  const OnnxFullNode* first_resize = index.named("/Resize");
-  if (first_resize == nullptr || first_resize->inputs.size() != 3) return unknown("encoder input Resize");
-  const std::vector<double>& first_scale = index.constant(first_resize->inputs[2]);
-  if (first_scale.size() != 4 || first_scale[2] <= 0.0) return unknown("encoder input scale");
-  split.plan.tail = static_cast<int>(std::lround(1.0 / first_scale[2]));
-  if (!kernels::drba_fused_plan_valid(split.plan))
-    return unknown(std::format("reduction t = {}", split.plan.tail));
-
   // All the glue's nodes, with their inputs and their constants.
-  const DrbaExpectedWiring wiring = drba_expected_wiring(split.plan.tail);
+  const DrbaExpectedWiring wiring = drba_expected_wiring();
   for (const DrbaExpectedNode& want : wiring.nodes) {
     const OnnxFullNode* got = index.named(want.name);
     if (got == nullptr || got->op_type != want.op)
@@ -403,12 +393,11 @@ std::string drba_piece_name(int index) {
 
 std::expected<std::vector<DrbaPiece>, Refusal> split_drba(std::span<const std::byte> model,
                                                           const DrbaSplit& split, int height, int width) {
-  if (!kernels::drba_fused_size_valid(split.plan, height, width)) {
+  if (!kernels::drba_fused_size_valid(height, width)) {
     return std::unexpected(
         Refusal{RefusalCode::ShapeInvalid,
                 std::format("fused DistilDRBA: size {}x{} that the split does not take", width, height)});
   }
-  const int t = split.plan.tail;
   const auto cut_of = [&](int piece, const std::string& input, std::vector<std::int64_t> dims,
                           const std::string& output) {
     return SplitPiece{.name = drba_piece_name(piece),
@@ -417,11 +406,12 @@ std::expected<std::vector<DrbaPiece>, Refusal> split_drba(std::span<const std::b
   };
   // The encoder on the batch of three images: its weights are shared, the convolution does not depend on the
   // batch.
+  constexpr int kReduce = kernels::kDrbaFusedReduce;
   std::vector<SplitPiece> cuts{
-      cut_of(0, split.encode_input, {3, 3, height / t, width / t}, split.encode_output)};
+      cut_of(0, split.encode_input, {3, 3, height / kReduce, width / kReduce}, split.encode_output)};
   for (int b = 0; b < kernels::kDrbaFusedBlocks; ++b) {
     const auto i = static_cast<std::size_t>(b);
-    const kernels::DrbaFusedDims x = kernels::drba_fused_x(split.plan, b, height, width);
+    const kernels::DrbaFusedDims x = kernels::drba_fused_x(b, height, width);
     cuts.push_back(
         cut_of(b + 1, split.block_input[i], {1, x.channels, x.height, x.width}, split.block_output[i]));
   }
@@ -431,7 +421,6 @@ std::expected<std::vector<DrbaPiece>, Refusal> split_drba(std::span<const std::b
 std::string format_drba_manifest(const DrbaFusedManifest& manifest) {
   std::string text = "kirari-drba-fused 1\n";
   text += std::format("size {} {}\n", manifest.height, manifest.width);
-  text += std::format("tail {}\n", manifest.plan.tail);
   for (const std::string& piece : manifest.pieces) text += std::format("piece {}\n", piece);
   text += format_sizes(manifest.sizes);
   text += format_digests(manifest.digests);
@@ -443,9 +432,9 @@ namespace {
 // What a read manifest must still check: complete, accepted by the kernels, its pieces and its sizes in
 // number. Nothing: it is fine.
 std::optional<std::string> manifest_problem(const DrbaFusedManifest& manifest, bool complete) {
-  if (!complete) return "header, size or reduction missing";
-  if (!kernels::drba_fused_size_valid(manifest.plan, manifest.height, manifest.width))
-    return "split or size that the kernels do not take";
+  if (!complete) return "header or size missing";
+  if (!kernels::drba_fused_size_valid(manifest.height, manifest.width))
+    return "size that the kernels do not take";
   if (manifest.pieces.size() != static_cast<std::size_t>(kernels::kDrbaFusedBlocks) + 1)
     return "number of pieces other than 4";
   return piece_count_problem(manifest);
@@ -461,29 +450,22 @@ std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view t
   DrbaFusedManifest manifest;
   bool header = false;
   bool has_size = false;
-  bool has_tail = false;
   while (const auto line = next_manifest_line(text)) {
     const std::string_view key = line->key;
-    std::string_view rest = line->rest;
-    const auto number = [&rest] { return next_number(rest); };
+    const std::string_view rest = line->rest;
     if (key == "kirari-drba-fused") {
       if (rest != "1") return bad("version " + std::string(rest));
       header = true;
     } else if (key == "size") {
       if (auto problem = read_size(rest, manifest.height, manifest.width)) return bad(std::move(*problem));
       has_size = true;
-    } else if (key == "tail") {
-      const auto t = number();
-      if (!t || !rest.empty()) return bad("unreadable reduction");
-      manifest.plan.tail = *t;
-      has_tail = true;
     } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {
       return bad(piece.error());
     } else if (!*piece) {
       return bad("field \"" + std::string(key) + "\" unknown");
     }
   }
-  if (const auto problem = manifest_problem(manifest, header && has_size && has_tail)) return bad(*problem);
+  if (const auto problem = manifest_problem(manifest, header && has_size)) return bad(*problem);
   return manifest;
 }
 
@@ -523,7 +505,7 @@ std::expected<std::filesystem::path, Refusal> derive_drba_fused(const std::files
   if (!split) return std::unexpected(std::move(split.error()));
   auto pieces = split_drba(*bytes, *split, height, width);
   if (!pieces) return std::unexpected(std::move(pieces.error()));
-  DrbaFusedManifest manifest{.height = height, .width = width, .plan = split->plan};
+  DrbaFusedManifest manifest{.height = height, .width = width};
   for (const DrbaPiece& piece : *pieces) {
     if (auto kept = keep_piece(dir, std::format("{}-{}.onnx", stem, piece.name), piece.model, manifest);
         !kept)

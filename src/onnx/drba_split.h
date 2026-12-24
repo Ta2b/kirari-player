@@ -24,9 +24,8 @@
 namespace kirari::onnx {
 
 struct DrbaSplit {
-  kernels::DrbaFusedPlan plan;
-  std::string encode_input;   // an image reduced by t: 1 × 3 × H/t × W/t (the batch of 3 takes three)
-  std::string encode_output;  // its encoding: 1 × 16 × H/t × W/t
+  std::string encode_input;   // an image reduced by 4: 1 × 3 × H/4 × W/4 (the batch of 3 takes three)
+  std::string encode_output;  // its encoding: 1 × 16 × H/4 × W/4
   std::array<std::string, kernels::kDrbaFusedBlocks> block_input;   // X_k
   std::array<std::string, kernels::kDrbaFusedBlocks> block_output;  // Y_k
   std::int32_t elem_type = 10;                                      // ONNX type of the boundaries: FLOAT16
@@ -48,8 +47,8 @@ struct DrbaExpectedWiring {
   std::vector<DrbaExpectedNode> nodes;
   std::vector<DrbaExpectedConstant> constants;
 };
-// The glue wiring of the reference graph for reductions t = 4 or 8 (the tests build a graph from it).
-DrbaExpectedWiring drba_expected_wiring(int tail);
+// The glue wiring of the reference graph (the tests build a graph from it).
+DrbaExpectedWiring drba_expected_wiring();
 
 // Recognizes the graph. Refused: ModelUnreadable, InputMismatch (inputs that are not "pair01" and "pair12" in
 // 1 × 7 × H × W FP16), ModelMismatch (external weights, nested graphs, unknown structure).
@@ -85,7 +84,6 @@ inline constexpr std::string_view kDrbaFusedExtension = ".drbafused";
 struct DrbaFusedManifest {
   int height = 0;
   int width = 0;
-  kernels::DrbaFusedPlan plan;
   std::vector<std::string> pieces;  // 4 file names, without folder
   // The size of each piece at writing time (see RifeFusedManifest::sizes); empty for an older manifest.
   std::vector<std::uint64_t> sizes;
@@ -95,7 +93,7 @@ struct DrbaFusedManifest {
 };
 
 std::string format_drba_manifest(const DrbaFusedManifest& manifest);
-// Refused: ModelMismatch, FieldOutOfRange (absent or unknown field, or split/size the kernels do not accept).
+// Refused: ModelMismatch, FieldOutOfRange (absent or unknown field, or a size the kernels do not accept).
 std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view text);
 // The manifest of file path, read then parsed. Refused: FileUnreadable, those of parse_drba_manifest.
 std::expected<DrbaFusedManifest, Refusal> load_drba_manifest(const std::filesystem::path& path);
