@@ -122,6 +122,7 @@ struct Season {
   std::size_t words = 0;
   // Otherwise a digit alone at the end, which can be the title's: "Oshi no Ko 2", but "Kaijuu 8".
   bool sure = true;
+  bool range = false;  // the end of "2-3", which can count something else: the stages of a race
 };
 
 bool season_word(const Word& word) {
@@ -141,6 +142,14 @@ bool counts_otherwise(std::string_view word) {
   return std::ranges::contains(kCounted, word);
 }
 
+// The title ends with a range of digits, "2-3", that "Seasons" does not say to be one of seasons.
+bool closes_range(std::span<const Word> words) {
+  const std::size_t count = words.size();
+  if (count < 2 || words[count - 2].text.size() != 1 || words[count - 1].text.size() != 1) return false;
+  const char from = words[count - 2].text[0];
+  return from >= '0' && from < words[count - 1].text[0] && (count < 3 || words[count - 3].text != "seasons");
+}
+
 Season season_of(std::span<const Word> words) {
   for (std::size_t i = 1; i < words.size(); ++i) {
     const std::string_view word = words[i].text;
@@ -157,7 +166,11 @@ Season season_of(std::span<const Word> words) {
         !counts_otherwise(words[i - 1].text)) {
       // "ภาค" is a season, in the language where alone AniList often says one.
       const std::size_t before = i > 1 && words[i - 1].text.starts_with("ภาค") ? 1 : 0;
-      return {.number = word[0] - '0', .at = i - before, .words = 1 + before, .sure = false};
+      return {.number = word[0] - '0',
+              .at = i - before,
+              .words = 1 + before,
+              .sure = false,
+              .range = closes_range(words)};
     }
   }
   return {};
@@ -324,7 +337,7 @@ SeasonFit season_fit(std::span<const TitleRead> titles, const Wanted& wanted,
     if (title.season.number != wanted.season) continue;
     const std::string of = key_of(std::span(title.words).first(title.season.at));
     if (of == wanted.key || std::ranges::contains(own, of)) return SeasonFit::Found;
-    said = true;
+    said = said || !title.season.range;
     another = another || std::ranges::any_of(own, [&](const std::string& o) {
                 return itself ? of.starts_with(o) : of.contains(o);
               });

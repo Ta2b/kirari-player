@@ -399,6 +399,27 @@ TEST_CASE("Series of a file: the season of a spin-off is not the one of the seri
   }
 }
 
+TEST_CASE("Series of a file: the end of a range is not a season", "[app][series_match]") {
+  FakeAniList anilist;
+  anilist.answers["JoJo's Bizarre Adventure Season 3"] = {
+      of_episodes(24, candidate(20899, 2014,
+                                {"JoJo no Kimyou na Bouken: Stardust Crusaders",
+                                 "JoJo's Bizarre Adventure: Stardust Crusaders"},
+                                {"JoJo's Bizarre Adventure Part 3: Stardust Crusaders"})),
+      of_episodes(11, candidate(61469, 2026,
+                                {"JoJo no Kimyou na Bouken: Steel Ball Run - 2nd & 3rd STAGE",
+                                 "STEEL BALL RUN JoJo's Bizarre Adventure 2nd - 3rd STAGE"},
+                                {"JoJo's Bizarre Adventure: Part 7–Steel Ball Run",
+                                 "สตีล บอล รัน: โจโจ้ ล่าข้ามศตวรรษ ด่านที่ 2-3"}))};
+  anilist.answers["JoJo's Bizarre Adventure"] = {
+      of_episodes(6, candidate(666, 1993, {"JoJo no Kimyou na Bouken", "JoJo's Bizarre Adventure"}))};
+  // AniList counts by part of the story: no season is told.
+  const auto found = found_for(anilist, "JoJo's Bizarre Adventure S03E05");
+  REQUIRE(found);
+  CHECK(found->series.mal_id == 666);
+  CHECK_FALSE(found->episode);
+}
+
 TEST_CASE("Series of a file: a film is neither a season nor a fifth episode", "[app][series_match]") {
   FakeAniList anilist;
   const SeriesCandidate stone =
