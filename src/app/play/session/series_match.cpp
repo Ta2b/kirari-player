@@ -290,16 +290,21 @@ std::optional<int> years_apart(const AniListSeries& series, const Wanted& wanted
   return std::abs(years);
 }
 
+// One of the titles is the name, whole.
+bool named(std::span<const TitleRead> titles, const std::string& key) {
+  return std::ranges::any_of(
+      titles, [&](const TitleRead& title) { return title.whole == key || key_of(title.words) == key; });
+}
+
 // All the titles of the series whose title is the name, whole; empty when there is none. A season said of a
-// longer title is then the one of another series: "Tokyo Ghoul:re 2" for "Tokyo Ghoul", but not "Re:ZERO
-// -Starting Life in Another World- Season 2" for "Re:Zero", whose title is that one too. Said only of titles
-// that have nothing of these, it can be the right one, in a language the series has no title in.
+// longer title is then the one of another series: "Tokyo Ghoul:re 2" for "Tokyo Ghoul", "Pretty Guardian
+// Sailor Moon Crystal: Seasons 1-2" for "Sailor Moon", but not "Re:ZERO -Starting Life in Another World-
+// Season 2" for "Re:Zero", whose title is that one too. Said only of titles that have nothing of these, it
+// can be the right one, in a language the series has no title in.
 std::vector<std::string> titles_of(std::span<const Candidate> candidates, const std::string& key) {
   std::vector<std::string> out;
   for (const Candidate& one : candidates) {
-    const bool named = std::ranges::any_of(
-        one.titles, [&](const TitleRead& title) { return title.whole == key || key_of(title.words) == key; });
-    if (!named) continue;
+    if (!named(one.titles, key)) continue;
     out.push_back(key);
     for (const TitleRead& title : one.titles)
       if (std::string read = key_of(title.words); !read.empty()) out.push_back(std::move(read));
@@ -310,6 +315,9 @@ std::vector<std::string> titles_of(std::span<const Candidate> candidates, const 
 SeasonFit season_fit(std::span<const TitleRead> titles, const Wanted& wanted,
                      const std::vector<std::string>& own) {
   if (wanted.season <= 1) return SeasonFit::Found;
+  // The series of that name may hold one of its titles inside a longer one; a remake or a spin-off that does
+  // is another series.
+  const bool itself = named(titles, wanted.key);
   bool said = false;
   bool another = false;
   for (const TitleRead& title : titles) {
@@ -317,7 +325,9 @@ SeasonFit season_fit(std::span<const TitleRead> titles, const Wanted& wanted,
     const std::string of = key_of(std::span(title.words).first(title.season.at));
     if (of == wanted.key || std::ranges::contains(own, of)) return SeasonFit::Found;
     said = true;
-    another = another || std::ranges::any_of(own, [&](const std::string& o) { return of.starts_with(o); });
+    another = another || std::ranges::any_of(own, [&](const std::string& o) {
+                return itself ? of.starts_with(o) : of.contains(o);
+              });
   }
   return said && !another ? SeasonFit::Likely : SeasonFit::Missing;
 }
