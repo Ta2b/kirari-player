@@ -2,7 +2,6 @@
 // (core/ring.h), the input the backend writes and the output it reads back, a separate renderer and grade.
 // Everything runs on the upscaling thread; pl_gpu is safe there (pl_gpu_limits.thread_safe under Vulkan).
 #include <chrono>
-#include <cstdlib>
 #include <format>
 #include <string>
 #include <string_view>
@@ -114,23 +113,16 @@ class PlaceboSourceGrader final : public SourceGrader {
   std::uint64_t revision() const override { return share_->revision(); }
 
  private:
-  // The input waited for on the host before submitting the grade. Submitted at once, it waited for CUDA
-  // (TemporalFix then SPAN: 15.9 ms median) in libplacebo's only VkQueue, the screen's: each composition
-  // submitted meanwhile stayed behind (15.1 ms median instead of 1.9 ms) and 163 of the 165 skipped frames of
-  // an nsys trace followed such a composition (RTX 4070 Ti, HDR10, TFix + SPAN + RIFE 4.25, 165 Hz). This
-  // thread has nothing else to submit before: the rest of the CUDA queue waits for the grade's output anyway.
-  // Beyond the delay, the grade goes out as before. KIRARI_AB_GRADE_QUEUE_WAIT=1: the wait in the queue, for
-  // the A/B bench.
+  // The input waited for on the host before submitting the grade. Submitted at once, the grade waits for CUDA
+  // in libplacebo's only VkQueue, the screen's, and each composition submitted meanwhile stays behind it: 133
+  // images a second instead of 155 (TemporalFix + SPAN + RIFE 4.25 to 165 Hz, HDR). This thread has nothing
+  // else to submit before: the rest of the CUDA queue waits for the grade's output anyway. Beyond the delay,
+  // the grade goes out as before.
   void wait_input(const RingFrame& in) {
-    static const bool in_queue = [] {
-      const char* value = std::getenv("KIRARI_AB_GRADE_QUEUE_WAIT");  // env: bench
-      return value != nullptr && std::string_view(value) == "1";
-    }();
     // Facing Vulkan too: its ring write signals a semaphore from elsewhere, so its batch goes out at once
     // (BackendQueue::submit). Submitted without waiting, the grade froze presentation under Vulkan: GPU at 0
     // % and swap_buffers blocked for 4 s, on 8 runs out of 22 in HDR10 (DistilDRBA ×2 + SPAN b8f64 +
     // TemporalFix, RTX 4070 Ti, driver 620.85.02), none in SDR, without the grade before the warp.
-    if (in_queue) return;
     constexpr std::uint64_t kInputWaitNs = 250'000'000;
     const auto start = std::chrono::steady_clock::now();
     if (!ring_.wait_ready(in, kInputWaitNs)) ++late_inputs_;
