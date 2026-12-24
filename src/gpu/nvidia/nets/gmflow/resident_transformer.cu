@@ -65,31 +65,47 @@ void put_norm(Words& out, const std::vector<float>& gamma, const std::vector<flo
       for (int i = 0; i < 2; ++i) out.push_back(std::bit_cast<std::uint32_t>((*values)[at(first + i)]));
 }
 
-// Each warp has 16 channels of q, of k and of v. k and v are stored as rows, eight bytes for a thread; q by
-// fragments, in the order of the channels that they need.
-Words projection(const std::vector<float>& qkv, float scale) {
-  const auto weight = [&](int part, int to, int from) {
-    return (part == 0 ? scale : 1.F) * qkv[at((part * kModel + to) * kModel + from)];
-  };
+// v · mergeᵀ: the merge follows a sum of values, that of the merged values is the same.
+std::vector<float> merged(const onnx::GmflowAttentionLayer& a) {
+  std::vector<double> sums(at(kModel * kModel), 0.);
+  for (int to = 0; to < kModel; ++to)
+    for (int i = 0; i < kModel; ++i) {
+      const auto by = static_cast<double>(a.merge[at(to * kModel + i)]);
+      for (int from = 0; from < kModel; ++from)
+        sums[at(to * kModel + from)] +=
+            by * static_cast<double>(a.qkv[at(((2 * kModel) + i) * kModel + from)]);
+    }
+  std::vector<float> out(sums.size());
+  std::ranges::transform(sums, out.begin(), [](double v) { return static_cast<float>(v); });
+  return out;
+}
+
+// Each warp has 16 channels of q, of k and of v, four consecutive ones for a lane. Those of v are in the
+// order that the norm after the attention needs.
+Words projection(const onnx::GmflowAttentionLayer& a) {
+  const std::vector<float> values = merged(a);
   Words out;
   for (int warp = 0; warp < kWarps; ++warp)
     for (int tile = 0; tile < 6; ++tile)
       for (int k = 0; k < 8; k += 2)
         for (int lane = 0; lane < 32; ++lane)
           for (int half = 0; half < 4; ++half) {
-            const int n = lane / 4, from = 16 * k + 8 * half + 2 * (lane % 4);
-            const int to = 16 * warp + (tile < 2 ? 8 * tile + n : 4 * (n / 2) + 2 * (tile % 2) + n % 2);
-            out.push_back(halves(weight(tile / 2, to, from), weight(tile / 2, to, from + 1)));
+            const int n = lane / 4, from = 16 * k + 8 * half + 2 * (lane % 4), part = tile / 2;
+            const int to = 16 * warp + 4 * (n / 2) + 2 * (tile % 2) + n % 2;
+            const float* const row = part == 2 ? values.data() + at(channel(to) * kModel)
+                                               : a.qkv.data() + at((part * kModel + to) * kModel);
+            out.push_back(halves(row[from], row[from + 1]));
           }
   return out;
 }
 
-Words merge_and_norm(const onnx::GmflowAttentionLayer& a) {
+// [4 times 32 channels][4 lanes][gamma, beta of eight channels]
+Words half_norm(const onnx::GmflowAttentionLayer& a) {
   Words out;
-  for (int n = 0; n < kModel / 16; ++n)
-    for (int k = 0; k < kModel / 16; ++k)
-      put(out, n, k, [&](int to, int from) { return a.merge[at(channel(to) * kModel + from)]; });
-  put_norm(out, a.gamma, a.beta);
+  for (int first = 0; first < kModel; first += 8)
+    for (const std::vector<float>* values : {&a.gamma, &a.beta})
+      for (int i = first; i < first + 8; i += 2)
+        out.push_back(halves((*values)[at(i)], (*values)[at(i + 1)]));
   return out;
 }
 
@@ -111,7 +127,7 @@ void put_stage(Words& out, const Stage& s, const onnx::GmflowMlpLayer& from) {
 }
 
 struct Attention {
-  DeviceBuffer projection, merge;
+  DeviceBuffer projection, norm;
 };
 struct Dense {
   DeviceBuffer weights, norm;
@@ -123,7 +139,7 @@ struct Dense {
 // The tables of a launch, placed in one buffer.
 struct Tables {
   int blocks = 0;
-  std::array<std::size_t, 3> at{};  // of the blocks, of the jobs or the parts, of the steps
+  std::array<std::size_t, 2> at{};  // of the blocks, of the jobs or the parts
 };
 class Book {
  public:
@@ -151,14 +167,13 @@ struct Grid {
 };
 
 // The tiles that a wave may have, for its q, k and v to stay in the L2 with the tokens that its launches read
-// and write, and with what the SMs leave one another: 4.5 times the 256 bytes of a token in four fifths of
-// it. On an L4, waves a quarter shorter make the transformer 1 % slower, and a tenth longer, 5 %. Beyond
-// kMostWaves of them, only one: the launches would cost more than the memory.
+// and write, and with what the SMs leave one another: 3.5 times the 256 bytes of a token in four fifths of
+// it. Beyond kMostWaves of them, only one: the launches would cost more than the memory.
 constexpr int kMostWaves = 12;
 std::int64_t wave_tiles(const Cut& cut, int images, const bands::Card& card) {
   const std::int64_t all = std::int64_t{cut.tiles()} * images;
   const std::int64_t most =
-      (card.cache * 4 / 5 - card.sms * kLeftBytes) * 2 / (std::int64_t{9} * kTile * kModel * 2);
+      (card.cache * 4 / 5 - card.sms * kLeftBytes) * 2 / (std::int64_t{7} * kTile * kModel * 2);
   return most * kMostWaves < all ? all : most;
 }
 
@@ -189,7 +204,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
                                   static_cast<int>(bytes));
     };
     for (const cudaError_t e :
-         {allow(project<false>, TokenRing<false>::kBytes), allow(project<true>, TokenRing<true>::kBytes),
+         {allow(project<false>, kProjectBytes<false>), allow(project<true>, kProjectBytes<true>),
           allow(gmflow::attend<false>, kAttentionBytes), allow(gmflow::attend<true>, kAttentionBytes),
           allow(dense, kDenseBytes)})
       if (e != cudaSuccess) return e;
@@ -201,13 +216,12 @@ class ResidentTransformer final : public GmflowTransformerNet {
     const auto send = [](DeviceBuffer& to, const Words& words) {
       return to.upload(words.data(), words.size() * 4);
     };
+    score_ = attention.scale * kLog2e;
     attention_ = std::vector<Attention>(attention.layers.size());
     for (std::size_t i = 0; i < attention_.size(); ++i) {
       const onnx::GmflowAttentionLayer& from = attention.layers[i];
-      if (const auto e = send(attention_[i].projection, projection(from.qkv, attention.scale * kLog2e));
-          e != cudaSuccess)
-        return e;
-      if (const auto e = send(attention_[i].merge, merge_and_norm(from)); e != cudaSuccess) return e;
+      if (const auto e = send(attention_[i].projection, projection(from)); e != cudaSuccess) return e;
+      if (const auto e = send(attention_[i].norm, half_norm(from)); e != cudaSuccess) return e;
     }
     dense_ = std::vector<Dense>(mlp.layers.size());
     for (std::size_t i = 0; i < dense_.size(); ++i) {
@@ -237,19 +251,21 @@ class ResidentTransformer final : public GmflowTransformerNet {
         for (const bool cross : {false, true}) {
           const Launch l = launch(c, wave, images_, cross, card.sms);
           w.attention[cross ? 1 : 0] = {static_cast<int>(l.blocks.size()),
-                                        {book.add(l.blocks), book.add(l.jobs), book.add(l.steps)}};
+                                        {book.add(l.blocks), book.add(l.jobs)}};
         }
         most = std::max(most, w.tiles);
       }
     }
-    const Shares s =
-        share(std::vector<int>(at(images_ * tokens_ / kGroup), kHidden / kSlice), kDenseCosts, card.sms);
+    const Shares s = share(std::vector<int>(at((images_ * tokens_ + kGroup - 1) / kGroup), kHidden / kSlice),
+                           kDenseCosts, card.sms);
     parts_ = {static_cast<int>(s.blocks.size()), {book.add(s.blocks), book.add(s.parts)}};
     sms_ = card.sms;
 
     if (const auto e = book.send(book_); e != cudaSuccess) return e;
-    for (DeviceBuffer& b : projected_)
-      if (const auto e = b.allocate(at(most) * at(images_) * kTileBytes); e != cudaSuccess) return e;
+    for (std::size_t i = 0; i < projected_.size(); ++i)
+      if (const auto e = projected_[i].allocate(at(most * images_) * (i < 2 ? kPackedBytes : kTileBytes));
+          e != cudaSuccess)
+        return e;
     if (const auto e = left_.allocate(at(card.sms) * kLeftBytes); e != cudaSuccess) return e;
     if (const auto e = ready_.allocate(at(card.sms) * kWarps * sizeof(unsigned)); e != cudaSuccess) return e;
     return cudaMemset(ready_.as<void>(), 0, at(card.sms) * kWarps * sizeof(unsigned));
@@ -270,18 +286,19 @@ class ResidentTransformer final : public GmflowTransformerNet {
     const ProjectParams to{.queries = queries,
                            .keys = keys,
                            .q = projected_[0].as<uint4>(),
-                           .k = projected_[1].as<uint2>(),
+                           .k = projected_[1].as<uint4>(),
                            .v = projected_[2].as<uint2>(),
                            .weights = a.projection.as<const uint4>(),
                            .order = order,
                            .tiles = wave.tiles,
                            .tokens = tokens_,
-                           .images = images_};
+                           .images = images_,
+                           .score = score_};
     const int blocks = std::min(sms_, wave.tiles * images_);
     if (cross)
-      project<true><<<blocks, kThreads, TokenRing<true>::kBytes, stream>>>(to);
+      project<true><<<blocks, kThreads, kProjectBytes<true>, stream>>>(to);
     else
-      project<false><<<blocks, kThreads, TokenRing<false>::kBytes, stream>>>(to);
+      project<false><<<blocks, kThreads, kProjectBytes<false>, stream>>>(to);
     const Tables& t = wave.attention[cross ? 1 : 0];
     const AttentionParams on{.q = projected_[0].as<const uint4>(),
                              .k = projected_[1].as<const uint4>(),
@@ -291,12 +308,12 @@ class ResidentTransformer final : public GmflowTransformerNet {
                              .order = order,
                              .blocks = table<Block>(t.at[0]),
                              .jobs = table<Job>(t.at[1]),
-                             .steps = table<Step>(t.at[2]),
-                             .weights = a.merge.as<const uint4>(),
+                             .norm = a.norm.as<const uint4>(),
                              .left = left(),
                              .tiles = wave.tiles,
                              .tokens = tokens_,
-                             .epsilon = epsilon_};
+                             .epsilon = epsilon_,
+                             .zero = 0};
     if (cross)  // its residual comes with the MLP
       gmflow::attend<false><<<t.blocks, kThreads, kAttentionBytes, stream>>>(on);
     else
@@ -322,6 +339,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
                                                                .weights = d.weights.as<const uint4>(),
                                                                .norm = d.norm.as<const uint4>(),
                                                                .left = left(),
+                                                               .tokens = images_ * tokens_,
                                                                .epsilon = d.epsilon});
       current = static_cast<const uint4*>(out);
     }
@@ -329,7 +347,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
   }
 
   int images_, tokens_, sms_ = 0;
-  float epsilon_ = 0.F;
+  float epsilon_ = 0.F, score_ = 0.F;  // log2(e) / √128, by which the products of q and k are multiplied
   std::vector<Attention> attention_;
   std::vector<Dense> dense_;
   std::array<Grid, 2> grids_;
@@ -345,8 +363,7 @@ std::unique_ptr<GmflowTransformerNet> make_resident_transformer(const onnx::Gmfl
                                                                 int height, int width,
                                                                 const bands::Card& card, std::string& error) {
   const int splits = attention.splits[at(scale)], images = scale == 0 ? 2 : 4, tokens = height * width;
-  bool same = splits > 0 && height % splits == 0 && width % splits == 0 && mlp.hidden == kHidden &&
-              images * tokens % kGroup == 0;
+  bool same = splits > 0 && height % splits == 0 && width % splits == 0 && mlp.hidden == kHidden;
   for (std::size_t i = 0; i < attention.layers.size(); ++i)
     same = same && attention.layers[i].shifted == (i / 2 % 2 == 1);
   if (!same) {

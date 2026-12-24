@@ -22,13 +22,14 @@
 namespace kirari::gpu::cuda::gmflow {
 
 struct DenseParams {
-  const uint4 *x, *message;  // [tokens][128] FP16, as out; whole passes
+  const uint4 *x, *message;  // [tokens][128] FP16, as out
   uint4* out;
   const Block* blocks;   // first and last: parts
   const Part* parts;     // pass: 128 tokens; steps: slices of the hidden layer
   const uint4* weights;  // stages, as stored_at: [4 ticks][4 times 2 n8 tiles][32 lanes]
   const uint4* norm;
   Handover left;
+  int tokens;  // any number: the last pass may have fewer than 128
   float epsilon;
 };
 
@@ -101,7 +102,7 @@ class DenseWarp {
   __device__ __forceinline__ DenseWarp(const DenseParams& p, const Block& block, std::uint32_t shared)
       : p_(p), shared_(shared), last_(block.last), turns_(shared + kDenseTurns), asked_(block.first) {}
 
-  // The first stages, with their tokens; the first one is there at the end.
+  // The first stages, with their tokens; the first two are there at the end.
   __device__ __forceinline__ void begin() {
     find();
     if (threadIdx.x < kNormBytes / 16)
@@ -109,7 +110,7 @@ class DenseWarp {
     if (threadIdx.x == 0) ptx::sts128(shared_ + kDenseTurns, make_uint4(0, 0, 0, 0));
 #pragma unroll
     for (int i = 0; i < kAsked; ++i) advance();
-    ptx::cp_async_wait<2>();
+    ptx::cp_async_wait<1>();
     barrier();
     read(0, 0);
   }
@@ -134,7 +135,6 @@ class DenseWarp {
         ptx::mma_f16(to[2 * i], now.tokens, now.w[i].x, now.w[i].y);
         ptx::mma_f16(to[2 * i + 1], now.tokens, now.w[i].z, now.w[i].w);
       }
-      if (t % 4 == 0) over();
     }
   }
   // to += GELU · W2 for a slice; then: as for enter.
@@ -148,7 +148,6 @@ class DenseWarp {
         multiply(to.recent[n], h, t / 2, now.w[i].x, now.w[i].y);
         multiply(to.recent[n + 1], h, t / 2, now.w[i].z, now.w[i].w);
       }
-      if (t % 4 == 0) over();
     }
   }
 
@@ -163,13 +162,14 @@ class DenseWarp {
 #pragma unroll
       for (int n = 0; n < 16; ++n) row.add(pair(n));
       const Moments of = row.moments(p_.epsilon);
-      const std::int64_t at =
-          (static_cast<std::int64_t>(pass) * kGroup + threadIdx.x / 32 * 16 + lane / 4 + 8 * r) * 16 +
-          (lane & 3);
+      const int token = pass * kGroup + static_cast<int>(threadIdx.x / 32 * 16 + lane / 4) + 8 * r;
+      const std::int64_t at = static_cast<std::int64_t>(min(token, p_.tokens - 1)) * 16 + (lane & 3);
 #pragma unroll
-      for (int c = 0; c < 4; ++c)
-        p_.out[at + 4 * c] =
+      for (int c = 0; c < 4; ++c) {
+        const uint4 v =
             normalized(pair, of, shared_ + kDenseNorm + (lane & 3) * 64, c, __ldg(p_.x + at + 4 * c));
+        if (token < p_.tokens) p_.out[at + 4 * c] = v;
+      }
     }
   }
 
@@ -214,15 +214,16 @@ class DenseWarp {
   }
   // 64 of the channels of [x, message]. Four rows for an instruction: whole lines.
   __device__ __forceinline__ void ask_tokens(int quarter) const {
-    const unsigned row = threadIdx.x / 8, chunk = threadIdx.x % 8;
-    const uint4* const from = (quarter < 2 ? p_.x : p_.message) +
-                              (static_cast<std::int64_t>(pass_) * kGroup + row) * 16 + (quarter & 1) * 8 +
-                              chunk;
+    const int row = static_cast<int>(threadIdx.x / 8), chunk = static_cast<int>(threadIdx.x % 8);
+    const int token = pass_ * kGroup + row;
+    const uint4* const from =
+        (quarter < 2 ? p_.x : p_.message) + static_cast<std::int64_t>(token) * 16 + (quarter & 1) * 8 + chunk;
     const std::uint32_t to =
         swizzled(shared_ + row * 512, row, chunk) + static_cast<std::uint32_t>(quarter) * 128;
 #pragma unroll
     for (int i = 0; i < 4; ++i)
-      ptx::cp_async16(to + static_cast<std::uint32_t>(i) * 32 * 512, from + i * 32 * 16, true);
+      ptx::cp_async16(to + static_cast<std::uint32_t>(i) * 32 * 512, from + i * 32 * 16,
+                      token + i * 32 < p_.tokens);
   }
 
   // --- Operands ---
@@ -237,22 +238,20 @@ class DenseWarp {
 #pragma unroll
     for (int i = 0; i < 4; ++i) ready_.w[i] = ptx::lds128(w + static_cast<std::uint32_t>(4 * t + i) * 512);
   }
-  // The operands of the tick t; those of the next one are read. At the third one the next stage is there, and
-  // nobody reads the one before any more: its place is taken.
+  // The operands of the tick t; those of the next one are read. In the last tick of a stage, its operands
+  // have been read and the stage that comes two later is there: the warp counts itself in. The others have
+  // done as much for the stage before, whose place is taken.
   __device__ __forceinline__ Operands tick(int t, int quarter) {
     const Operands now = ready_;
     if (t % 4 == 2) turns_.look();
     if (t % 4 == 3) {
       turns_.wait();
+      ptx::cp_async_wait<0>();
+      turns_.done();
       advance();
     }
     read(quarter, (t + 1) % 4);
     return now;
-  }
-  // The first products of a stage are made: the stage before is over, the next one has come.
-  __device__ __forceinline__ void over() {
-    ptx::cp_async_wait<1>();
-    turns_.done();
   }
 
   const DenseParams& p_;
@@ -270,6 +269,7 @@ class DenseWarp {
 // --- The block ---
 
 static __global__ void __launch_bounds__(kThreads, 1) dense(DenseParams p) {
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor the shared memory
   extern __shared__ unsigned char memory[];
   const Block block = p.blocks[blockIdx.x];
   DenseWarp warp(p, block, ptx::smem_u32(memory));
@@ -305,6 +305,7 @@ static __global__ void __launch_bounds__(kThreads, 1) dense(DenseParams p) {
       for (int sm = block.take; sm < block.take + block.takes; ++sm) o.take(p.left, sm);
     warp.write(o, part.pass);
   }
+#endif
 }
 
 }  // namespace kirari::gpu::cuda::gmflow

@@ -23,6 +23,14 @@ namespace kirari::gpu::cuda::gmflow {
 inline constexpr int kTile = 32, kStreams = 2;
 inline constexpr std::uint32_t kTileBytes = kTile * 256;  // of 128 channels in FP16
 
+// A tile of queries or of keys in 8 bits, then the scales of its tokens, in f32; in memory:
+// - the queries as the A fragments of the products: [16 rows][32 channels][32 lanes of 16 bytes]; the scales
+//   of the rows g, g + 8, g + 16 and g + 24 follow one another;
+// - the keys by sixteen channels: [16 channels][32 rows of 16 bytes]; the scales by the lanes that have their
+//   products, each with what is added to the scaled product: [4 lanes][8 keys at a time][scale, offset][2].
+inline constexpr std::uint32_t kPackedBytes = kTile * 128 + kTile * 8;
+inline constexpr unsigned kPackedScales = kTile * 128 / 16;  // where the scales start, in 16 bytes
+
 // --- Regions ---
 
 struct Region {
@@ -98,32 +106,23 @@ inline std::vector<Wave> waves(const Cut& cut, int images, std::int64_t most) {
 
 // --- Passes ---
 
-// What the kernel reads. The tiles are those of the wave, image after image.
+// What the kernel reads: a pass, or a part of it. The tiles are those of the wave, image after image.
 struct Job {
   int query[kStreams] = {-1, -1};  // of the first warp of each region
+  int keys[kStreams] = {};         // the first tile of keys of each region; the others follow
   int split = 0, count = 0;        // the warps of the first region, of both
   int steps = 0;
   int lengths = 0;  // for each region, its steps that have keys, 16 bits each: the first ones
-  int last = 0;     // for each region, the keys of the last of them that are not padding, 8 bits each
-  int unused = 0;
 };
-struct Step {
-  int keys[kStreams] = {-1, -1};  // a tile of each region; −1: none
-  int job = 0;
-  int unused = 0;
-};
-// After the steps of a block, that many empty ones, which it reads ahead.
-inline constexpr int kAhead = 2;
 struct Launch {
-  std::vector<Block> blocks;  // first and last: steps
+  std::vector<Block> blocks;  // first and last: jobs
   std::vector<Job> jobs;
-  std::vector<Step> steps;
 };
 
 // The queries of a pass, eight tiles or fewer, and all the keys of their regions.
 struct Pass {
   Job job;
-  int keys[kStreams] = {}, tiles[kStreams] = {}, tokens[kStreams] = {};
+  int keys[kStreams] = {}, tiles[kStreams] = {};
   int steps() const { return std::max(tiles[0], tiles[1]); }
 };
 
@@ -148,7 +147,6 @@ inline std::vector<Pass> passes(const Cut& cut, Wave wave, int images, bool cros
         pass.job.query[s] = image * tiles + from.first - first + done;
         pass.keys[s] = keys * tiles + from.first - first;
         pass.tiles[s] = from.tiles();
-        pass.tokens[s] = from.tokens;
         pass.job.count += warps;
         if (s == 0) pass.job.split = warps;
         done += warps;
@@ -165,10 +163,8 @@ inline Job job(const Pass& pass, int from, int to) {
   Job out = pass.job;
   out.steps = to - from;
   for (std::size_t s = 0; s < kStreams; ++s) {
-    const int length = std::clamp(pass.tiles[s] - from, 0, to - from);
-    const bool whole = from + length == pass.tiles[s];
-    out.lengths |= length << (16 * s);
-    out.last |= (whole ? pass.tokens[s] - (pass.tiles[s] - 1) * kTile : kTile) << (8 * s);
+    out.keys[s] = pass.keys[s] + from;
+    out.lengths |= std::clamp(pass.tiles[s] - from, 0, to - from) << (16 * s);
   }
   return out;
 }
@@ -179,24 +175,9 @@ inline Launch launch(const Cut& cut, Wave wave, int images, bool cross, int sms)
   std::vector<int> steps;
   for (const Pass& p : all) steps.push_back(p.steps());
   Shares shares = share(steps, kPassCosts, sms);
-  Launch out;
-  out.blocks = std::move(shares.blocks);
-  for (Block& block : out.blocks) {
-    const auto first = static_cast<int>(out.steps.size());
-    for (int part = block.first; part < block.last; ++part) {
-      const auto [pass, from, to, unused] = shares.parts[static_cast<std::size_t>(part)];
-      const Pass& p = all[static_cast<std::size_t>(pass)];
-      for (int i = from; i < to; ++i) {
-        Step& step = out.steps.emplace_back(Step{.job = static_cast<int>(out.jobs.size())});
-        for (std::size_t s = 0; s < kStreams; ++s)
-          if (i < p.tiles[s]) step.keys[s] = p.keys[s] + i;
-      }
-      out.jobs.push_back(job(p, from, to));
-    }
-    block.first = first;
-    block.last = static_cast<int>(out.steps.size());
-    out.steps.resize(out.steps.size() + kAhead);
-  }
+  Launch out{.blocks = std::move(shares.blocks), .jobs = {}};
+  for (const Part& part : shares.parts)
+    out.jobs.push_back(job(all[static_cast<std::size_t>(part.pass)], part.from, part.to));
   return out;
 }
 

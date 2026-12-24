@@ -1,10 +1,13 @@
 // The window attention of GMFlow's transformer, from the RTX 30 on (docs/engines.md): softmax(q · kᵀ) · v,
-// the merge, the LayerNorm and the residual, on the regions of nets/gmflow/windows.h.
+// the LayerNorm and the residual, on the regions of nets/gmflow/windows.h. The merge that follows the
+// attention is in v already (nets/gmflow/project.cuh).
 //
 // One block per SM. Each warp keeps 32 queries and their sums in its registers, and the keys and the values
-// come to it, tile after tile, through shared memory. Everything overlaps, for the tensor cores never to
-// wait: the softmax of a tile is done between the products of the next one, the end of a pass during those of
-// the merge, and the tiles turn without stopping a warp (nets/gmflow/attention_order.h).
+// come to it, tile after tile, through shared memory.
+//
+// A pass goes by turns: the products of the queries by the keys of a step, then those by the values of the
+// step before. The softmax of the step goes between the latter, a few instructions at a time, so that the
+// tensor cores never wait for it.
 //
 // The operands of a product are read one tick ahead, a tick being the products between two readings: a warp
 // issues its instructions in order, and a product that waited for its operands would hold the others back.
@@ -14,7 +17,6 @@
 #include <cuda_fp16.h>
 
 #include "gpu/nvidia/kernels/ptx.cuh"
-#include "gpu/nvidia/kernels/turns.cuh"
 #include "gpu/nvidia/nets/gmflow/attention_order.h"
 #include "gpu/nvidia/nets/gmflow/attention_sums.cuh"
 #include "gpu/nvidia/nets/gmflow/block.cuh"
@@ -23,76 +25,74 @@
 namespace kirari::gpu::cuda::gmflow {
 
 struct AttentionParams {
-  const uint4* q;      // of the wave, [tile][32 rows by 8 channels: a fragment][32 lanes]
-  const uint4 *k, *v;  // [tile][32][128] FP16
+  const uint4 *q, *k;  // of the wave, packed (nets/gmflow/windows.h)
+  const uint4* v;      // [tile][32][128] FP16
   const uint4* x;      // the residual, unless the kernel has none; [image][token][128] FP16, as out
   uint4* out;
   const int* order;  // Cut::order, from the first tile of the wave
   const Block* blocks;
   const Job* jobs;
-  const Step* steps;
-  const uint4* weights;  // the merge [16 n8 tiles by twos][8 k16 tiles][32 lanes], then the norm
+  const uint4* norm;  // [4 times 32 channels][4 lanes][gamma, beta of eight channels] FP16
   Handover left;
   int tiles;   // of an image, in the wave
   int tokens;  // of an image
   float epsilon;
-  std::uint32_t zero = 0;  // see pin()
+  std::uint32_t zero;  // null, see pin()
 };
 
 // --- Shared memory ---
 
-// The keys, then the values: of each region of a pass, the tiles of an even and of an odd step.
-inline constexpr std::uint32_t kPlaces = 2 * kStreams, kMerge = 2 * kPlaces * kTileBytes,
-                               kNorm = kMerge + 128 * 256, kTurnsAt = kNorm + kNormBytes,
-                               kAttentionBytes = kTurnsAt + 16;
+// The values, then the keys, then the scales of the keys: of each region of a pass, the tiles of an even and
+// of an odd turn. Then the norm and the counts of the relay.
+inline constexpr std::uint32_t kPlaces = 2 * kStreams, kKeyBytes = kTile * 128, kScaleBytes = kTile * 8;
+inline constexpr std::uint32_t kKeysAt = kPlaces * kTileBytes, kScalesAt = kKeysAt + kPlaces * kKeyBytes,
+                               kNormAt = kScalesAt + kPlaces * kScaleBytes, kHalfNormBytes = 2 * 128 * 2,
+                               kRelayAt = kNormAt + kHalfNormBytes, kAttentionBytes = kRelayAt + 16;
 
-// For the RTX 50, ptxas reads the values of a whole tile at once, and spills, unless they are pinned.
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 1200
-inline constexpr bool kPinValues = true;
-#else
-inline constexpr bool kPinValues = false;
-#endif
+// --- The relay ---
 
-__device__ __forceinline__ std::uint32_t place_of(Tiles tiles, int stream, int step) {
-  return (static_cast<std::uint32_t>(tiles) * kPlaces + static_cast<std::uint32_t>(2 * stream + (step & 1))) *
-         kTileBytes;
-}
+// Two counts, one more for each thread and turn: of the turns whose tiles were all read, whose places are
+// then free; and of those whose tiles are there. The warps only wait for a count some ticks after the last
+// one should have raised it.
+enum class Count : std::uint32_t { kOver, kThere };
 
-// --- Rows after the merge ---
-
-using Rows = std::uint32_t[16][2];  // 16 rows × 128 channels, as the products leave them
-
-// The norm of two of them, in parts to lay between products.
-class RowNorm {
+class Relay {
  public:
-  __device__ __forceinline__ void clear() {
-    rows_[0].clear();
-    rows_[1].clear();
+  __device__ __forceinline__ explicit Relay(std::uint32_t shared) : shared_(shared) {}
+
+  // All that this warp has read and copied so far is over.
+  template <Count kCount>
+  __device__ __forceinline__ void add() const {
+    asm volatile("{ .reg .u32 r; atom.release.cta.shared.add.u32 r, [%0], 1; }" ::"r"(at<kCount>())
+                 : "memory");
   }
-  __device__ __forceinline__ void add(const Rows& v, int quarter, std::uint32_t pinned) {
-#pragma unroll
-    for (int r = 0; r < 2; ++r)
-#pragma unroll
-      for (int n = 4 * quarter; n < 4 * quarter + 4; ++n) rows_[r].add(ptx::unpack_half2(v[n][r] ^ pinned));
+  // Until every warp has done so for the first `turns` turns.
+  template <Count kCount>
+  __device__ __forceinline__ void wait(int turns) const {
+    std::uint32_t seen;
+    do {
+      asm volatile("ld.acquire.cta.shared.u32 %0, [%1];" : "=r"(seen) : "r"(at<kCount>()) : "memory");
+    } while (seen < static_cast<std::uint32_t>(turns) * kThreads);
   }
-  // The rows are sums that were never divided by their weights, `total`: their epsilon follows.
-  __device__ __forceinline__ void close(__half2 total, float epsilon) {
-    const float2 totals = __half22float2(total);
-    of_[0] = rows_[0].moments(epsilon * totals.x * totals.x);
-    of_[1] = rows_[1].moments(epsilon * totals.y * totals.y);
-  }
-  // Sixteen bytes of the row r, with the residual.
-  __device__ __forceinline__ uint4 out(const Rows& v, int r, int c, uint4 residual, std::uint32_t scale,
-                                       std::uint32_t pinned) const {
-    return normalized([&](int n) { return ptx::unpack_half2(v[n][r] ^ pinned); }, of_[r], scale ^ pinned, c,
-                      residual);
-  }
-  // Once everything is added.
-  __device__ __forceinline__ std::uint32_t added() const { return __float_as_uint(rows_[1].squares); }
 
  private:
-  Statistics rows_[2];
-  Moments of_[2];
+  template <Count kCount>
+  __device__ __forceinline__ std::uint32_t at() const {
+    return shared_ + kRelayAt + 4 * static_cast<std::uint32_t>(kCount);
+  }
+  std::uint32_t shared_;
+};
+
+// --- The work ---
+
+struct Jobs {
+  const Job* jobs;
+
+  __device__ __forceinline__ Job operator()(int i) const {
+    const auto* const at = reinterpret_cast<const int4*>(jobs + i);  // Job, word by word
+    const int4 v = __ldg(at), w = __ldg(at + 1);
+    return {{v.x, v.y}, {v.z, v.w}, w.x, w.y, w.z, w.w};
+  }
 };
 
 // --- A warp ---
@@ -101,284 +101,322 @@ template <bool kResidual>
 class AttentionWarp {
  public:
   __device__ __forceinline__ AttentionWarp(const AttentionParams& p, std::uint32_t shared)
-      : p_(p), shared_(shared), turns_(shared + kTurnsAt) {}
+      : p_(p),
+        block_(p.blocks[blockIdx.x]),
+        shared_(shared),
+        jobs_{p.jobs},
+        relay_(shared),
+        course_(jobs_, block_.first, block_.last) {
+    const unsigned mine = threadIdx.x;
+    keys_from_ = reinterpret_cast<const char*>(p.k + mine);
+    keys_to_ = swizzled(shared + kKeysAt + mine % 32 * 128, mine % 32, mine / 32);
+    values_from_ = reinterpret_cast<const char*>(p.v + mine);
+    values_to_ = swizzled(shared + mine / 16 * 256, mine / 16, mine % 16);
+  }
 
-  // The tiles of the first two steps, the weights and the queries. The keys are there at the end.
-  __device__ __forceinline__ void begin(int first) {
-    const Step s0 = step_at(first), s1 = step_at(first + 1);
-    ask(Tiles::kKeys, first, s0);
-    ask(Tiles::kKeys, first + 1, s1);
-    ask(Tiles::kValues, first, s0);
-    ask(Tiles::kValues, first + 1, s1);
-#pragma unroll
-    for (unsigned i = 0; i < 9; ++i)
-      if (const unsigned at = threadIdx.x + kThreads * i; at < (kTurnsAt - kMerge) / 16)
-        ptx::cp_async16(shared_ + kMerge + at * 16, p_.weights + at, true);
-    ptx::cp_async_commit();
-    if (threadIdx.x == 0) ptx::sts128(shared_ + kTurnsAt, make_uint4(0, 0, 0, 0));
-    mine_ = seat_in(s0.job);
-#pragma unroll
-    for (int i = 0; i < 16; ++i) a_.load(p_.q, mine_.query, i, 0U);
-    ptx::cp_async_wait<3>();
+  // The tiles of the first turn, the norm and the queries.
+  __device__ __forceinline__ void begin() {
+    ask(0);
+    if (threadIdx.x < kHalfNormBytes / 16)
+      ptx::cp_async16(shared_ + kNormAt + threadIdx.x * 16, p_.norm + threadIdx.x, true);
+    if (threadIdx.x == 0) ptx::sts128(shared_ + kRelayAt, make_uint4(0, 0, 0, 0));
+    sit(block_.first);
+    ptx::cp_async_wait_all();
     barrier();
   }
 
-  // --- What nets/gmflow/attention_order.h asks ---
-
-  __device__ __forceinline__ Step step_at(int i) const {
-    const int4 v = __ldg(reinterpret_cast<const int4*>(p_.steps + i));  // Step, word by word
-    return {{v.x, v.y}, v.z, v.w};
-  }
-  __device__ __forceinline__ Span span(int first) const { return {first + mine_.steps, first + mine_.all}; }
-
-  __device__ __forceinline__ void turn(Tiles tiles, int step, const Step& s) {
-    turns_.wait();
-    ask(tiles, step, s);
-    ptx::cp_async_wait<1>();
-    turns_.done();
-  }
-
-  // The operands of the first products with a tile.
-  __device__ __forceinline__ void fetch_keys(int step) { read_keys(tile_at(Tiles::kKeys, step), 0); }
-  __device__ __forceinline__ void fetch_values(int step) { read_values(tile_at(Tiles::kValues, step), 0); }
-
-  // last: once the tile is read, what comes next; it reads the operands of the products that follow.
-  template <typename Last>
-  __device__ __forceinline__ void compare(int step, const Last& last) {
-    multiply_keys(s_, step, [](int) {}, [] {}, last);
-  }
-  // The same for the tile that follows, and the softmax of this one in the meantime.
-  template <typename Middle, typename Last>
-  __device__ __forceinline__ void compare_and_weigh(int step, const Middle& middle, const Last& last) {
-    Softmax softmax;
-    multiply_keys(next_, step, [&](int c) { softmax.part(c, a_, s_); }, middle, last);
-  }
-  // The softmax of the last tile.
-  __device__ __forceinline__ void weigh() {
-    if (mine_.last < kTile) s_.hide(mine_.last);
-    Softmax softmax;
-#pragma unroll
-    for (int i = 0; i < Softmax::kParts; ++i) softmax.part(i, a_, s_);
-  }
-  __device__ __forceinline__ void keep() { s_ = next_; }
-  __device__ __forceinline__ void clear() { a_.clear(); }
-
-  template <typename Last>
-  __device__ __forceinline__ void gather(int step, const Last& last) {
-    const std::uint32_t values = tile_at(Tiles::kValues, step);
-#pragma unroll
-    for (int c = 0; c < 8; ++c) {
-      const Operands now = ready_;
-      if (c < 7)
-        read_values(values ^ (kPinValues && c >= 2 ? pin(a_.o[1][2 * (c - 2) + 1][1], p_.zero) : 0U), c + 1);
-      else
-        last();
-#pragma unroll
-      for (int k = 0; k < 2; ++k)
-#pragma unroll
-        for (int j = 0; j < 2; ++j)
-#pragma unroll
-          for (int m = 0; m < 2; ++m)
-            multiply(a_.o[m][2 * c + j], s_.of[m], k, now.of[j][2 * k], now.of[j][2 * k + 1]);
+  __device__ __forceinline__ void pass(int job) {
+    a_.clear();
+    moves_ = false;
+    open(0);
+    int u = 0;
+    if (mine_.steps > 0) {
+      turn<true, false>(u++);
+      while (u < mine_.steps) turn<true, true>(u++);
+      turn<false, true>(u++);
     }
-  }
-
-  // The end of a pass: the rows of its queries, or the sums of an SM that does not have all their keys. Then
-  // the queries of the next pass, if there is one. refill: a turn that comes early in it.
-  template <typename Refill>
-  __device__ __forceinline__ bool finish(int end, const Refill& refill) {
-    const Block block = p_.blocks[blockIdx.x];
-    const int job = step_at(end - 1).job;
-    const Seat done = seat_in(job);
-    const bool gives = block.gives != 0 && end - done.all == block.first, last = end == block.last;
-    mine_ = last ? Seat{} : seat_in(job + 1);
-    if (done.query >= 0 && !gives) {
-      if (last)
-        for (int sm = block.take; sm < block.take + block.takes; ++sm) a_.take(p_.left, sm);
-      write(done.query, refill);
-    } else {
-      refill();
-      if (done.query >= 0) a_.give(p_.left);
-#pragma unroll
-      for (int i = 0; i < 16; ++i)
-        a_.load(p_.q, mine_.query, i, pin(static_cast<std::uint32_t>(job), p_.zero));
+    while (u <= mine_.all) turn<false, false>(u++);
+    if (mine_.query >= 0) {
+      if (block_.gives != 0 && job == block_.first) {
+        a_.give(p_.left);
+      } else {
+        if (job + 1 == block_.last)
+          for (int sm = block_.take; sm < block_.take + block_.takes; ++sm) a_.take(p_.left, sm);
+        close();
+      }
     }
-    return !last;
+    if (job + 1 < block_.last) sit(job + 1);
   }
 
  private:
   struct Operands {
-    std::uint32_t of[2][4];  // the B fragments of eight products
+    std::uint32_t of[4];  // the B fragments of four products
   };
 
-  __device__ __forceinline__ Seat seat_in(int job) const {
-    const auto* const at = reinterpret_cast<const int4*>(p_.jobs + job);  // Job, word by word
-    const int4 v = __ldg(at), w = __ldg(at + 1);
-    return seat({{v.x, v.y}, v.z, v.w, w.x, w.y, w.z}, static_cast<int>(threadIdx.x / 32));
+  // The part of this warp in a pass, its queries, and where its rows start in shared memory.
+  __device__ __forceinline__ void sit(int job) {
+    mine_ = seat(jobs_(job), static_cast<int>(threadIdx.x / 32));
+    const auto place = static_cast<std::uint32_t>(2 * mine_.stream);
+    const unsigned lane = threadIdx.x & 31, row = (lane & 7) + (lane >> 4) * 8;
+    keys_ = swizzled(shared_ + kKeysAt + place * kKeyBytes + row * 128, row, lane >> 3 & 1);
+    scales_ = shared_ + kScalesAt + place * kScaleBytes + (lane & 3) * 64;
+    values_ = swizzled(shared_ + place * kTileBytes + (lane & 15) * 256, lane & 15, lane >> 4);
+    a_.load(p_.q, mine_.query, lane);
   }
 
-  // The tiles of a step, in the background. Two rows for an instruction: whole lines.
-  __device__ __forceinline__ void ask(Tiles tiles, int step, const Step& s) const {
-    const uint4* const from = tiles == Tiles::kKeys ? p_.k : p_.v;
+  // --- A turn ---
+
+  // The u-th of a pass. kCompares: there are keys for this warp; kGathers: values.
+  template <bool kCompares, bool kGathers>
+  __device__ __forceinline__ void turn(int u) {
+    if (moves_) a_.move(by_);
+    Softmax softmax;
+    Products products;
+    uint4 scales[2];
+    if constexpr (kCompares)
+      compare<kGathers>(softmax, products, scales);
+    else
+      refill();
+    if constexpr (kGathers) {
+      gather<kCompares>(u, softmax, products, scales);
+    } else {
+      if constexpr (kCompares) {
+        softmax.score(products, 1, scales);
+        softmax.measure(a_);
+        moves_ = softmax.raise(a_, by_);
+        softmax.weigh(a_, 0, 0U, weights_);
+        softmax.weigh(a_, 1, 0U, weights_);
+      }
+      arrived();
+      follow(u);
+    }
+    ++turn_;
+  }
+  // The tiles of the next turn, in the places of those of the one before.
+  __device__ __forceinline__ void refill() {
+    relay_.wait<Count::kOver>(turn_);
+    ask(turn_ + 1);
+  }
+  __device__ __forceinline__ void arrived() const {
+    ptx::cp_async_wait<0>();
+    relay_.add<Count::kThere>();
+  }
+  // The end of a turn, once all is read, and the first operands of the next one of the pass.
+  __device__ __forceinline__ void follow(int u) {
+    relay_.add<Count::kOver>();
+    if (u == mine_.all) return;
+    relay_.wait<Count::kThere>(turn_ + 1);
+    read_first(u + 1, turn_ + 1);
+  }
+  // Those of the first turn of a pass.
+  __device__ __forceinline__ void open(int u) {
+    relay_.wait<Count::kThere>(turn_);
+    read_first(u, turn_);
+  }
+  __device__ __forceinline__ void read_first(int u, int turn) {
+    if (u < mine_.steps)
+      read_keys(keys_ + odd(turn) * kKeyBytes, 0);
+    else if (u == mine_.steps)
+      read_values(values_ + odd(turn) * kTileBytes, 0);
+  }
+
+  // --- Tiles ---
+
+  __device__ __forceinline__ static std::uint32_t odd(int turn) {
+    return static_cast<std::uint32_t>(turn & 1);
+  }
+
+  // The part of this thread of the tiles of the next turn of the course, in the background.
+  __device__ __forceinline__ void ask(int turn) {
 #pragma unroll
     for (int stream = 0; stream < kStreams; ++stream) {
-      const int tile = s.keys[stream];
-      if (tile < 0) continue;
-      const std::uint32_t to = shared_ + place_of(tiles, stream, step);
-#pragma unroll
-      for (unsigned half = 0; half < 2; ++half) {
-        const unsigned at = threadIdx.x + kThreads * half;
-        ptx::cp_async16(swizzled(to + at / 16 * 256, at / 16, at % 16),
-                        from + static_cast<std::int64_t>(tile) * (kTileBytes / 16) + at, true);
+      const std::uint32_t place = 2 * static_cast<std::uint32_t>(stream) + odd(turn);
+      if (const int tile = course_.keys(stream); tile >= 0) {
+        const char* const from =
+            keys_from_ + static_cast<std::int64_t>(tile) * static_cast<int>(kPackedBytes);
+        ptx::cp_async16(keys_to_ + place * kKeyBytes, from, true);
+        if (threadIdx.x < kScaleBytes / 16)
+          ptx::cp_async16(shared_ + kScalesAt + place * kScaleBytes + threadIdx.x * 16,
+                          from + kPackedScales * 16, true);
+      }
+      if (const int tile = course_.values(stream); tile >= 0) {
+        const char* const from =
+            values_from_ + static_cast<std::int64_t>(tile) * static_cast<int>(kTileBytes);
+        ptx::cp_async16(values_to_ + place * kTileBytes, from, true);
+        ptx::cp_async16(values_to_ + place * kTileBytes + kThreads * 16, from + kThreads * 16, true);
       }
     }
     ptx::cp_async_commit();
+    course_.advance();
+  }
+  // Thirty-two channels of sixteen keys: the operands of the tick 4k + c of the keys.
+  __device__ __forceinline__ void read_keys(std::uint32_t keys, int tick) {
+    ptx::ldmatrix4(ready_.of, keys ^ static_cast<std::uint32_t>(tick / 4 << 11 | 2 * (tick % 4) << 4));
+  }
+  // Sixteen channels of sixteen values, transposed: those of the tick 8k + c of the values.
+  __device__ __forceinline__ void read_values(std::uint32_t values, int tick) {
+    ptx::ldmatrix4_trans(ready_.of, (values + static_cast<std::uint32_t>(tick / 8) * 16 * 256) ^
+                                        static_cast<std::uint32_t>(2 * (tick % 8) << 4));
   }
 
   // --- Products ---
 
-  __device__ __forceinline__ std::uint32_t tile_at(Tiles tiles, int step) const {
-    const unsigned lane = threadIdx.x & 31, row = tiles == Tiles::kKeys ? (lane & 7) + (lane >> 4) * 8 : lane,
-                   chunk = tiles == Tiles::kKeys ? lane >> 3 & 1 : 0;
-    return swizzled(shared_ + place_of(tiles, mine_.stream, step) + row * 256, row, chunk);
-  }
-  // Sixteen channels of 32 keys.
-  __device__ __forceinline__ void read_keys(std::uint32_t keys, int c) {
+  // Eight ticks: the scores of the queries by the keys of a turn. The first half of the softmax goes with the
+  // products of the second one.
+  template <bool kGathers>
+  __device__ __forceinline__ void compare(Softmax& softmax, Products& products, uint4 (&scales)[2]) {
+    const std::uint32_t keys = keys_ + odd(turn_) * kKeyBytes, scales_at = scales_ + odd(turn_) * kScaleBytes;
+    std::uint32_t before = 0U, last = 0U;  // out of the products of the two ticks before
+    Products first;
 #pragma unroll
-    for (int j = 0; j < 2; ++j)
-      ptx::ldmatrix4(ready_.of[j], keys ^ static_cast<std::uint32_t>(j << 12 | 2 * c << 4));
-  }
-  // Sixteen channels of 32 values, transposed.
-  __device__ __forceinline__ void read_values(std::uint32_t values, int c) {
-#pragma unroll
-    for (int j = 0; j < 2; ++j)
-      ptx::ldmatrix4_trans(ready_.of[j], values ^ static_cast<std::uint32_t>((2 * c + j) << 4));
-  }
-
-  // to = q · kᵀ. between(c): before the products of the tick c; middle: after half of them.
-  template <typename Between, typename Middle, typename Last>
-  __device__ __forceinline__ void multiply_keys(Scores& to, int step, const Between& between,
-                                                const Middle& middle, const Last& last) {
-    const std::uint32_t keys = tile_at(Tiles::kKeys, step);
-    to.clear();
-#pragma unroll
-    for (int c = 0; c < 8; ++c) {
+    for (int tick = 0; tick < 8; ++tick) {
+      const int k = tick / 4, c = tick % 4;
       const Operands now = ready_;
-      if (c < 7)
-        read_keys(keys, c + 1);
-      else
-        last();
-      between(c);
+      if (c == 0) {
+        if (k == 1) first = products;
+        products.clear();
+      }
+      if (tick < 7)
+        read_keys(keys ^ pin(before, p_.zero), tick + 1);
+      else if (kGathers)
+        read_values(values_ + odd(turn_) * kTileBytes, 0);
+      if (tick == 5) softmax.score(first, 0, scales);
+      if (tick == 2 || tick == 6) {
+        const std::uint32_t at = (scales_at + 32 * static_cast<std::uint32_t>(k)) ^ pin(before, p_.zero);
+        scales[0] = ptx::lds128(at);
+        scales[1] = ptx::lds128(at + 16);
+      }
 #pragma unroll
-      for (int n = 0; n < 4; ++n)
+      for (int m = 0; m < 2; ++m)
 #pragma unroll
-        for (int m = 0; m < 2; ++m)
-          ptx::mma_f16(to.of[m][n], a_.q[m][c], now.of[n / 2][n % 2 * 2], now.of[n / 2][n % 2 * 2 + 1]);
-      if (c == 3) middle();
+        for (int n = 0; n < 2; ++n)
+          ptx::mma_s8(products.of[m][n], a_.q[m][c], now.of[2 * n], now.of[2 * n + 1]);
+      before = last;
+      last = products.of[1][1][3];
+      if (tick == 4) refill();
     }
   }
-
-  // The merge of 16 rows: 32 ticks, each of 16 inputs by 32 outputs. between(i, pinned): before the products
-  // of the tick i, what is pinned comes at most three ticks early.
-  template <typename Between, typename Middle>
-  __device__ __forceinline__ void merge(Rows& to, int m, const Between& between, const Middle& middle) {
-    const std::uint32_t weights = shared_ + kMerge + (threadIdx.x & 31) * 16;
-    uint4 ready[2];
-    const auto read = [&](int i, std::uint32_t pinned) {
+  // Sixteen ticks: the sums over the values of a turn. kCompares: amid them, the rest of the softmax of its
+  // keys, whose weights are for the next turn.
+  template <bool kCompares>
+  __device__ __forceinline__ void gather(int u, Softmax& softmax, const Products& products,
+                                         const uint4 (&scales)[2]) {
+    const std::uint32_t values = values_ + odd(turn_) * kTileBytes;
+    std::uint32_t before = 0U, last = 0U;  // as in compare()
+    const Weights weights = weights_;
+#pragma unroll
+    for (int tick = 0; tick < 16; ++tick) {
+      const int k = tick / 8, c = tick % 8;
+      const Operands now = ready_;
+      if constexpr (kCompares) {
+        if (tick == 1) softmax.score(products, 1, scales);
+        if (tick == 2) softmax.measure(a_);
+        if (tick == 4) moves_ = softmax.raise(a_, by_);
+        if (tick == 5) softmax.weigh(a_, 0, 0U, weights_);
+        if (tick == 9) softmax.weigh(a_, 1, pin(before, p_.zero), weights_);
+        if (tick == 7 || tick == 13)
+          before ^= __float_as_uint(a_.total[0][0]) ^ __float_as_uint(a_.total[1][1]);
+      } else {
+        if (tick == 0) moves_ = false;
+      }
+      if (tick < 15)
+        read_values(values ^ pin(before, p_.zero), tick + 1);
+      else
+        follow(u);
 #pragma unroll
       for (int j = 0; j < 2; ++j)
-        ready[j] =
-            ptx::lds128((weights ^ pinned) + static_cast<std::uint32_t>(8 * (i % 4 * 2 + j) + i / 4) * 512);
-    };
 #pragma unroll
-    for (int n = 0; n < 16; ++n) to[n][0] = to[n][1] = 0;
-    read(0, 0U);
-#pragma unroll
-    for (int i = 0; i < 32; ++i) {
-      const uint4 now[2] = {ready[0], ready[1]};
-      const std::uint32_t pinned = pin(i >= 2 ? to[(i + 2) % 4 * 4 + 3][1] : now[1].w, p_.zero);
-      if (i < 31) read(i + 1, pinned);
-      between(i, pinned);
-#pragma unroll
-      for (int j = 0; j < 2; ++j) {
-        multiply(to[i % 4 * 4 + 2 * j], a_.o[m], i / 4, now[j].x, now[j].y);
-        multiply(to[i % 4 * 4 + 2 * j + 1], a_.o[m], i / 4, now[j].z, now[j].w);
-      }
-      if (i == 7) middle();
+        for (int m = 0; m < 2; ++m)
+          multiply(a_.o[m][2 * c + j], weights.of[m], k, now.of[2 * j], now.of[2 * j + 1]);
+      before = last;
+      last = a_.o[1][2 * c + 1][1];
+      if (tick == 10) arrived();
     }
   }
 
-  // The rows of the queries of a tile. The norm of the first half goes between the products of the second
-  // one, with the queries of the next pass, which replace those that are over.
-  template <typename Refill>
-  __device__ __forceinline__ void write(int tile, const Refill& refill) {
+  // --- The end of a pass ---
+
+  // The norm of the 32 queries and their residual. The rows are sums that were never divided by their
+  // weights: their epsilon follows.
+  __device__ __forceinline__ void close() {
+    int at[4];  // of the row lane / 4 + 8r, the lane's part. −1: padding, which is not written
     const unsigned lane = threadIdx.x & 31;
-    const int image = tile / p_.tiles;
-    const int* const order = p_.order + (tile - image * p_.tiles) * kTile + lane / 4;
-    const int token[4] = {__ldg(order), __ldg(order + 8), __ldg(order + 16), __ldg(order + 24)};
-    const auto at = [&](int row, int c, std::uint32_t pinned) {
-      const int of = token[row] < 0 ? ~token[row] : token[row];
-      return (static_cast<std::int64_t>(image) * p_.tokens + of) * 16 + ((lane & 3) ^ pinned) + 4 * c;
-    };
-    const auto residual = [&](int row, int c, std::uint32_t pinned) {
-      return kResidual ? __ldg(p_.x + at(row, c, pinned)) : make_uint4(0, 0, 0, 0);
-    };
-    const std::uint32_t scale = shared_ + kNorm + (lane & 3) * 64;
-    const auto put = [&](int row, int c, uint4 y, std::uint32_t pinned) {
-      if (token[row] >= 0) p_.out[at(row, c, pinned)] = y;
-    };
-    Rows v0, v1;
-    RowNorm norm;
-    norm.clear();
-    uint4 x[8];
-    merge(v0, 0, [](int, std::uint32_t) {}, refill);
-    merge(
-        v1, 1,
-        [&](int i, std::uint32_t pinned) {
-          if (i < 8) x[i] = residual(i / 4, i % 4, pinned);
-          if (i < 4) norm.add(v0, i, pinned);
-          if (i == 5) norm.close(a_.total[0], p_.epsilon);
-          if (i >= 8 && i < 24 && i % 2 == 0) {
-            const int c = i / 2 - 4;
-            put(c / 4, c % 4, norm.out(v0, c / 4, c % 4, x[c], scale, pinned), pinned);
-            x[c] = residual(2 + c / 4, c % 4, pinned);
-            a_.load(p_.q, mine_.query, c, pinned);
-          }
-        },
-        [] {});
+    const int image = mine_.query / p_.tiles;
+    const int* const order = p_.order + (mine_.query - image * p_.tiles) * kTile + lane / 4;
 #pragma unroll
-    for (int i = 8; i < 16; ++i) a_.load(p_.q, mine_.query, i, pin(v1[15][1], p_.zero));
-    norm.clear();
+    for (int r = 0; r < 4; ++r) {
+      const int token = __ldg(order + 8 * r);
+      at[r] = token < 0 ? -1 : (image * p_.tokens + token) * 16 + static_cast<int>(lane & 3);
+    }
+    uint4 x[4][4];  // [32 channels][row]
+    if constexpr (kResidual)
 #pragma unroll
-    for (int i = 0; i < 4; ++i) norm.add(v1, i, pin(norm.added(), p_.zero));
-    norm.close(a_.total[1], p_.epsilon);
-    std::uint32_t pinned = 0;
+      for (int c = 0; c < 4; ++c)
 #pragma unroll
-    for (int i = 0; i < 8; ++i) {
-      const uint4 y = norm.out(v1, i / 4, i % 4, x[i], scale, pinned);
-      pinned = pin(y.w, p_.zero);
-      put(2 + i / 4, i % 4, y, pinned);
+        for (int r = 0; r < 4; ++r) x[c][r] = __ldg(p_.x + max(at[r], 0) + 4 * c);
+    __half2 gain[4], offset[4];
+#pragma unroll
+    for (int r = 0; r < 4; ++r) {
+      Statistics of;
+      of.clear();
+#pragma unroll
+      for (int n = 0; n < 16; ++n) of.add(ptx::unpack_half2(a_.o[r / 2][n][r % 2]));
+      const float total = ptx::quad_sum(a_.total[r / 2][r % 2]);
+      const Moments m = of.moments(p_.epsilon * total * total);
+      gain[r] = __float2half2_rn(m.inverse);
+      offset[r] = __float2half2_rn(-m.mean * m.inverse);
+    }
+#pragma unroll
+    for (int c = 0; c < 4; ++c) {
+      const std::uint32_t norm = shared_ + kNormAt + (4 * static_cast<std::uint32_t>(c) + (lane & 3)) * 32;
+      const uint4 g = ptx::lds128(norm), b = ptx::lds128(norm + 16);
+      const std::uint32_t gamma[4] = {g.x, g.y, g.z, g.w}, beta[4] = {b.x, b.y, b.z, b.w};
+#pragma unroll
+      for (int r = 0; r < 4; ++r) {
+        const uint4 v = kResidual ? x[c][r] : make_uint4(0, 0, 0, 0);
+        const std::uint32_t from[4] = {v.x, v.y, v.z, v.w};
+        std::uint32_t to[4];
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+          const __half2 z = __hfma2(as_half2(a_.o[r / 2][4 * c + j][r % 2]), gain[r], offset[r]);
+          const __half2 y = __hfma2(z, as_half2(gamma[j]), as_half2(beta[j]));
+          to[j] = as_word(kResidual ? __hadd2(y, as_half2(from[j])) : y);
+        }
+        if (at[r] >= 0) p_.out[at[r] + 4 * c] = make_uint4(to[0], to[1], to[2], to[3]);
+      }
     }
   }
 
   const AttentionParams& p_;
+  const Block block_;
   std::uint32_t shared_;
-  Turns<kThreads> turns_;
-  Seat mine_;
+  Jobs jobs_;
+  Relay relay_;
+  Course<Jobs> course_;  // at the next turn whose tiles this warp has to ask for
+  // The parts of this thread in the first tiles, in memory and in shared memory.
+  const char *keys_from_, *values_from_;
+  std::uint32_t keys_to_, values_to_;
+  std::uint32_t keys_, scales_, values_;  // the rows of the lane in the tiles of an even turn
+  Seat mine_;                             // in the pass
+  int turn_ = 0;                          // of the block
   Queries a_;
-  Scores s_, next_;  // of a tile, of the one that follows
-  Operands ready_;   // of the next tick
+  Weights weights_;  // of the last tile of keys
+  bool moves_;       // the sums must first be multiplied by by_
+  __half2 by_[2];
+  Operands ready_;  // of the next products
 };
 
 // --- The block ---
 
 template <bool kResidual>
 static __global__ void __launch_bounds__(kThreads, 1) attend(AttentionParams p) {
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor these 8-bit products
   extern __shared__ unsigned char memory[];
   AttentionWarp<kResidual> warp(p, ptx::smem_u32(memory));
-  const int first = p.blocks[blockIdx.x].first;
-  warp.begin(first);
-  attend_in_order(warp, first);
+  warp.begin();
+  const Block block = p.blocks[blockIdx.x];
+  for (int job = block.first; job < block.last; ++job) warp.pass(job);
+#endif
 }
 
 }  // namespace kirari::gpu::cuda::gmflow

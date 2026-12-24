@@ -1,7 +1,7 @@
 // The regions, the waves and the launches of nets/gmflow/windows.h and the stages of nets/gmflow/stages.h,
 // without CUDA: a launch of the attention replayed on the host, warp after warp, in the order that its kernel
 // follows (nets/gmflow/attention_order.h). Each token must meet every token of its window that was beside it
-// before the shift, once and no other, whatever the number of SMs, and each tile be read when it is there.
+// before the shift, once and no other, whatever the number of SMs.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -29,11 +29,14 @@ struct Layer {
   int height, width, splits, images;
 };
 
-// The two scales of GMFSS's flow, for some of the sizes that the player opens.
+// The two scales of GMFSS's flow, for some of the sizes that the player opens; 1080p also in images aligned
+// to 64, whose windows have an odd number of rows.
 const std::vector<Layer>& layers() {
-  static const std::vector<Layer> all{{"720p, 1/4", 96, 160, 8, 4},       {"720p, 1/8", 48, 80, 2, 2},
-                                      {"1440x1080, 1/4", 144, 184, 8, 4}, {"1440x1080, 1/8", 72, 92, 2, 2},
-                                      {"1080p, 1/4", 144, 240, 8, 4},     {"1080p, 1/8", 72, 120, 2, 2}};
+  static const std::vector<Layer> all{
+      {"720p, 1/4", 96, 160, 8, 4},         {"720p, 1/8", 48, 80, 2, 2},
+      {"1440x1080, 1/4", 144, 184, 8, 4},   {"1440x1080, 1/8", 72, 92, 2, 2},
+      {"1080p, 1/4", 144, 240, 8, 4},       {"1080p, 1/8", 72, 120, 2, 2},
+      {"1080p by 64, 1/4", 136, 240, 8, 4}, {"1080p by 64, 1/8", 68, 120, 2, 2}};
   return all;
 }
 
@@ -52,215 +55,65 @@ std::vector<int> mask(const Layer& l, bool shifted) {
   return out;
 }
 
-// Something in shared memory: a tile of the keys or of the values, of one of the regions of a pass, for the
-// even or the odd steps.
-struct Place {
-  Tiles tiles = Tiles::kKeys;
-  int stream = 0, odd = 0;
-  bool operator==(const Place&) const = default;
-  std::size_t index() const { return at((tiles == Tiles::kKeys ? 0 : 4) + 2 * stream + odd); }
-};
-struct Ask {
-  int tile = 0, turn = 0;
-  bool operator==(const Ask&) const = default;
-};
-using Asks = std::array<std::vector<Ask>, 8>;  // for each place, in the order of the turns
-struct Read {
-  Place from;
-  int tile = 0;
-  int turns = 0;  // those over
-};
+// The tiles of values that a warp added up for its queries.
+using Met = std::vector<int>;
 
-// The tiles of keys that a warp gathered for its queries, and how many of their keys counted.
-using Met = std::vector<std::pair<int, int>>;
-
-// What an SM leaves to the others.
-struct Left {
-  std::array<Met, kWarps> sums;
-};
-
-// A warp of the attention, which answers what its kernel does: it notes the tiles that it asks for and those
-// that it reads.
-class Warp {
- public:
-  Warp(const Launch& launch, std::size_t sm, int warp, std::vector<Left>& left)
-      : launch_(launch), block_(launch.blocks[sm]), sm_(sm), warp_(warp), left_(left) {
-    ask(Tiles::kKeys, block_.first, step_at(block_.first), kThere);
-    ask(Tiles::kKeys, block_.first + 1, step_at(block_.first + 1), kThere);
-    ask(Tiles::kValues, block_.first, step_at(block_.first), 0);
-    ask(Tiles::kValues, block_.first + 1, step_at(block_.first + 1), 0);
-    seat_ = seat(launch.jobs[at(step_at(block_.first).job)], warp);
-    attend_in_order(*this, block_.first);
-  }
-  const Asks& asks() const { return asks_; }
-  const std::vector<std::pair<int, Met>>& done() const { return done_; }  // the queries, what they met
-
-  // The first thing that went wrong.
-  std::string failure() const {
-    if (!failure_.empty()) return failure_;
-    std::array<std::size_t, 8> next{};
-    for (const Read& r : reads_) {
-      // Two turns make a tile there; it stays until the end of the turn that follows the last reading.
-      const std::vector<Ask>& asks = asks_[r.from.index()];
-      std::size_t& i = next[r.from.index()];
-      while (i < asks.size() && asks[i].turn + 2 <= r.turns) ++i;
-      if (i == 0 || asks[i - 1].tile != r.tile) return "another tile is there";
-      if (i < asks.size() && asks[i].turn < r.turns + 2) return "a tile turns while it is read";
-    }
-    return {};
-  }
-
-  // --- What attend_in_order asks ---
-
-  Step step_at(int i) {
-    if (i < block_.first || i >= block_.last + kAhead) fail("a step of another block");
-    return launch_.steps[at(i)];
-  }
-  Span span(int first) const { return {first + seat_.steps, first + seat_.all}; }
-  void turn(Tiles tiles, int step, const Step& s) { ask(tiles, step, s, ++turns_); }
-  void fetch_keys(int step) { ready_ = operands(Tiles::kKeys, step); }
-  void fetch_values(int step) { ready_ = operands(Tiles::kValues, step); }
-
-  template <typename Last>
-  void compare(int step, const Last& last) {
-    read(Tiles::kKeys, step);
-    scores_ = {step, false};
-    last();
-  }
-  template <typename Middle, typename Last>
-  void compare_and_weigh(int step, const Middle& middle, const Last& last) {
-    read(Tiles::kKeys, step);
-    middle();
-    fetch_keys(step);
-    read(Tiles::kKeys, step);
-    if (keys_of(scores_.step) != kTile) fail("padding that counts");
-    weigh_at(kTile);
-    next_ = {step, false};
-    last();
-  }
-  void weigh() { weigh_at(seat_.last); }
-  void keep() { scores_ = next_; }
-  void clear() {
-    if (!met_.empty()) fail("sums that nobody read");
-    cleared_ = true;
-  }
-  template <typename Last>
-  void gather(int step, const Last& last) {
-    read(Tiles::kValues, step);
-    if (scores_.step != step || !scores_.weighed || !cleared_) fail("other weights than those of the values");
-    met_.emplace_back(tile_of(step), counted_);
-    last();
-  }
-  template <typename Refill>
-  bool finish(int end, const Refill& refill) {
-    if (turns_ < 2) fail("the merge before its weights");
-    refill();
-    const int job = step_at(end - 1).job;
-    const Seat done = seat(launch_.jobs[at(job)], warp_);
-    const bool last = end == block_.last;
-    if (done.query >= 0) {
-      if (block_.gives != 0 && end - done.all == block_.first) {
-        left_[sm_].sums[at(warp_)] = met_;
-      } else {
-        if (last) take();
-        done_.emplace_back(done.query, met_);
-      }
-    }
-    met_.clear();
-    cleared_ = false;
-    seat_ = last ? Seat{} : seat(launch_.jobs[at(job + 1)], warp_);
-    return !last;
-  }
-
- private:
-  static constexpr int kThere = -2;  // the turn of what is there from the start
-  struct Tile {
-    int step = -1;
-    bool weighed = false;
-  };
-
-  void fail(const std::string& why) {
-    if (failure_.empty()) failure_ = why;
-  }
-  void ask(Tiles tiles, int step, const Step& s, int turn) {
-    for (int stream = 0; stream < kStreams; ++stream)
-      if (s.keys[stream] >= 0)
-        asks_[Place{tiles, stream, step & 1}.index()].push_back({s.keys[stream], turn});
-  }
-  // The tile of a step, −1 if there is none: the kernel then reads something that it does not use.
-  int tile_of(int step) { return step < block_.last ? step_at(step).keys[seat_.stream] : -1; }
-  Read operands(Tiles tiles, int step) { return {{tiles, seat_.stream, step & 1}, tile_of(step), turns_}; }
-  // The products with a tile, whose first operands were read before.
-  void read(Tiles tiles, int step) {
-    if (ready_.from != Place{tiles, seat_.stream, step & 1} || ready_.tile != tile_of(step) ||
-        ready_.tile < 0)
-      fail("the operands of other products");
-    reads_.push_back(ready_);
-    reads_.push_back(operands(tiles, step));
-  }
-  int keys_of(int step) {
-    const Job& job = launch_.jobs[at(step_at(step).job)];
-    const Seat s = seat(job, warp_);
-    return step_at(step + 1).job == step_at(step).job && step + 1 < block_.last && tile_of(step + 1) >= 0
-               ? kTile
-               : s.last;
-  }
-  void weigh_at(int keys) {
-    if (scores_.weighed) fail("a softmax done twice");
-    scores_.weighed = true;
-    counted_ = keys;
-  }
-  void take() {
-    if (block_.take + block_.takes > static_cast<int>(sm_))
-      return fail("an SM waits for itself or a later one");
-    for (int from = block_.take; from < block_.take + block_.takes; ++from) {
-      Met& other = left_[at(from)].sums[at(warp_)];
-      met_.insert(met_.end(), other.begin(), other.end());
-      other.clear();
-    }
-  }
-
-  const Launch& launch_;
-  const Block& block_;
-  std::size_t sm_;
-  int warp_, turns_ = 0;
-  std::vector<Left>& left_;
-  Seat seat_;
-  Asks asks_;
-  std::vector<Read> reads_;
-  Read ready_;
-  Tile scores_, next_;
-  int counted_ = 0;
-  bool cleared_ = false;
-  Met met_;
-  std::vector<std::pair<int, Met>> done_;
-  std::string failure_;
-};
-
-// The attentions of a wave, block after block: for each tile of queries, what it met.
+// The attention of a wave, warp after warp: for each tile of queries, what it met.
 class Replay {
  public:
-  Replay(const Launch& launch, int tiles) : seen_(at(tiles)) {
-    std::vector<Left> left(launch.blocks.size());
-    for (std::size_t sm = 0; sm < launch.blocks.size(); ++sm) {
-      Asks asks;
-      for (int warp = 0; warp < kWarps; ++warp) {
-        const Warp w(launch, sm, warp, left);
-        if (failure_.empty()) failure_ = w.failure();
-        // They bring the tiles together.
-        if (warp == 0) asks = w.asks();
-        if (w.asks() != asks && failure_.empty()) failure_ = "a warp that turns otherwise";
-        for (const auto& [query, met] : w.done()) {
-          if (!seen_[at(query)].empty()) failure_ = "queries computed twice";
-          seen_[at(query)] = met;
-        }
-      }
-    }
+  Replay(const Launch& launch, int tiles) : launch_(launch), left_(launch.blocks.size()), seen_(at(tiles)) {
+    for (std::size_t sm = 0; sm < launch.blocks.size(); ++sm)
+      for (int warp = 0; warp < kWarps; ++warp) run(sm, warp);
   }
   const std::string& failure() const { return failure_; }
   const std::vector<Met>& seen() const { return seen_; }
 
  private:
+  void fail(const std::string& why) {
+    if (failure_.empty()) failure_ = why;
+  }
+  void run(std::size_t sm, int warp) {
+    const Block& block = launch_.blocks[sm];
+    const auto jobs = [this](int i) { return launch_.jobs[at(i)]; };
+    Course course(jobs, block.first, block.last);
+    for (int job = block.first; job < block.last; ++job) {
+      const Seat mine = seat(jobs(job), warp);
+      Met met;
+      int weighed = -1;  // the keys of the turn before
+      for (int u = 0; u <= mine.all; ++u, course.advance()) {
+        const int keys = course.keys(mine.stream), values = course.values(mine.stream);
+        if (mine.query >= 0 && (keys >= 0) != (u < mine.steps)) fail("a turn without its keys");
+        if (u >= 1 && u <= mine.steps) {
+          if (values != weighed) fail("other weights than those of the values");
+          met.push_back(values);
+        }
+        weighed = keys;
+      }
+      if (mine.query >= 0) finish(sm, warp, job, mine.query, std::move(met));
+    }
+    for (int stream = 0; stream < kStreams; ++stream)
+      if (course.keys(stream) >= 0 || course.values(stream) >= 0) fail("a tile past the end");
+  }
+  void finish(std::size_t sm, int warp, int job, int query, Met met) {
+    const Block& block = launch_.blocks[sm];
+    if (block.gives != 0 && job == block.first) {
+      left_[sm][at(warp)] = std::move(met);
+      return;
+    }
+    if (job + 1 == block.last) {
+      if (block.take + block.takes > static_cast<int>(sm))
+        return fail("an SM waits for itself or a later one");
+      for (int from = block.take; from < block.take + block.takes; ++from) {
+        const Met other = std::exchange(left_[at(from)][at(warp)], {});
+        met.insert(met.end(), other.begin(), other.end());
+      }
+    }
+    if (!seen_[at(query)].empty()) fail("queries computed twice");
+    seen_[at(query)] = std::move(met);
+  }
+
+  const Launch& launch_;
+  std::vector<std::array<Met, kWarps>> left_;  // what an SM leaves to the others
   std::vector<Met> seen_;
   std::string failure_;
 };
@@ -268,13 +121,7 @@ class Replay {
 // What the passes of an SM cost, as fill counts them.
 double cost(const Launch& launch, const Block& b) {
   double all = 0.;
-  int job = -1;
-  for (int i = b.first; i < b.last; ++i) {
-    all += 1.;
-    if (launch.steps[at(i)].job == job) continue;
-    job = launch.steps[at(i)].job;
-    all += kPassCosts.finish;
-  }
+  for (int i = b.first; i < b.last; ++i) all += launch.jobs[at(i)].steps + kPassCosts.finish;
   return all - (b.gives != 0 ? kPassCosts.finish - kPassCosts.cut : 0.) + (b.takes > 0 ? kPassCosts.cut : 0.);
 }
 
@@ -289,9 +136,7 @@ std::vector<Met> truth(const Cut& cut, Wave wave, int images, bool cross) {
       const Region& region = cut.regions[at(r)];
       const int other = cross ? (image + images / 2) % images : image;
       Met keys;
-      for (int t = 0; t < region.tiles(); ++t)
-        keys.emplace_back(other * tiles + region.first - first + t,
-                          std::min(region.tokens - t * kTile, kTile));
+      for (int t = 0; t < region.tiles(); ++t) keys.push_back(other * tiles + region.first - first + t);
       out.insert(out.end(), at(region.tiles()), keys);
     }
   return out;

@@ -109,6 +109,16 @@ __device__ __forceinline__ void mma_f32(float (&d)[4], const std::uint32_t (&a)[
 #endif
 }
 
+// d += a · b of an m16n8k32 tile of 8-bit numbers, sums in 32 bits: the fragments of m16n8k16, four
+// consecutive numbers in place of two halves. From sm_80 on.
+__device__ __forceinline__ void mma_s8(std::uint32_t (&d)[4], const std::uint32_t (&a)[4], std::uint32_t b0,
+                                       std::uint32_t b1) {
+  asm("mma.sync.aligned.m16n8k32.row.col.s32.s8.s8.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, "
+      "{%0,%1,%2,%3};\n"
+      : "+r"(d[0]), "+r"(d[1]), "+r"(d[2]), "+r"(d[3])
+      : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
+}
+
 // The same over eight inputs, k 0-7: half of the time.
 __device__ __forceinline__ void mma_f16(std::uint32_t (&d)[2], const std::uint32_t (&a)[2], std::uint32_t b) {
   asm("mma.sync.aligned.m16n8k8.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3}, {%4}, {%0,%1};\n"
