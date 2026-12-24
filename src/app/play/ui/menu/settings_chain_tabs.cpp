@@ -121,11 +121,12 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
   }
   panel::tip(
       title,
-      i18n::tr("Quality sums in full precision (FP32) instead of FP16, with the same weights. Against the "
-               "exact model, AnimeJaNai then gives 78 to 82 dB, instead of 75 to 78 on an RTX 30 or later "
-               "and 66 to 69 on an RTX 20: no difference shows, the rounding of a 10-bit screen alone is "
-               "worth 71 dB. Speed: about twice the time per frame on an RTX 30 or later (1080p to 4K, "
-               "measured on an L4, the chip of the RTX 4070 Ti). Recommended: Balance."),
+      i18n::tr("Quality sums in full precision (FP32) instead of FP16, with the same weights. Against "
+               "the exact model, AnimeJaNai then gives 78 to 82 dB, instead of 74 to 78: no difference "
+               "shows, the rounding of a 10-bit screen alone is worth 71 dB. Speed: about twice the "
+               "time per frame on an RTX 30 or later, three times on an RTX 20 (1080p to 4K, measured "
+               "on an L4 and a T4, the chips of the RTX 4070 Ti and of the RTX 2080). Recommended: "
+               "Balance."),
       panel::Apply::Reload);
   return changed;
 }

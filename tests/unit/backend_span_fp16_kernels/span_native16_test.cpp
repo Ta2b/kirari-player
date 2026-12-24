@@ -252,16 +252,18 @@ TEST_CASE("Native FP16 SPAN: Winograd follows the direct path, and the bands do 
   if (channels == 64 && mode == SpanWinograd::Vertical) CHECK(run(SpanWinograd::VerticalUnrolled, 5) == wino);
 }
 
-// The resident Winograd (nets/span/resident.cu) against the reference and against the direct path with f16
-// sums, at a size that cuts its tiles, its cells and the pieces of the image. Then in waves, whose tensors
-// are rings filled with NaN before the launch: a row read before it is written, or after another one took its
-// place, would show.
+// The resident Winograd (nets/span/resident.cu, nets/span/turing.cu on an RTX 20) against the reference and
+// against the direct path with f16 sums, at sizes that cut its tiles, its cells and the pieces of the image,
+// down to less than one of each. Then in waves, whose tensors are rings filled with NaN before the launch: a
+// row read before it is written, or after another one took its place, would show; so would, on an RTX 20,
+// what the last image left around the tensors.
 TEST_CASE("Native FP16 SPAN: the resident Winograd follows the reference, and the waves do not change it",
           "[cuda][span_native][parity]") {
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const int channels = GENERATE(48, 64);
   if (!SpanFp8Net::resident_winograd(channels)) SKIP("no GPU that holds the resident Winograd");
-  const auto [height, width] = GENERATE(std::pair(96, 160), std::pair(202, 334));
+  const auto [height, width] = GENERATE(std::pair(96, 160), std::pair(202, 334), std::pair(6, 138),
+                                        std::pair(134, 10), std::pair(2, 2));
   REQUIRE(span_fp8::size_refusal(height, width).empty());
   INFO(channels << " channels, " << width << "x" << height);
   const std::size_t count =

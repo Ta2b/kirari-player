@@ -19,7 +19,8 @@
 // --winograd-vertical takes none of the three. --winograd-second-direct, --winograd-direct-relu: the shapes
 // the player keeps for the Performance packages (b5f48) at 1080p, the second convolution of each block
 // direct, then with the ReLU stores. --winograd-resident: F(4,3) × F(2,3) with the weights in registers,
-// whatever the sums. --no-winograd or no option: direct convolutions. The player compares them at load time.
+// F(4,3) alone on an RTX 20, whatever the sums. --no-winograd or no option: direct convolutions. The player
+// compares them at load time.
 // --compare: the output is also computed by the FP16 reference (f32 sums) and the difference reported on
 // standard output (PSNR, largest difference, non-finite values): a single launch judges both speed and
 // accuracy.
