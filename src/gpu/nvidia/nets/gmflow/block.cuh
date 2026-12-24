@@ -28,6 +28,18 @@ __device__ __forceinline__ std::uint32_t swizzled(std::uint32_t row_start, unsig
   return row_start + ((chunk ^ (row & 7)) << 4);
 }
 
+// --- Halves by pairs ---
+
+__device__ __forceinline__ __half2 low(__half2 a, __half2 b) {
+  return resident::as_half2(__byte_perm(resident::as_word(a), resident::as_word(b), 0x5410));
+}
+__device__ __forceinline__ __half2 high(__half2 a, __half2 b) {
+  return resident::as_half2(__byte_perm(resident::as_word(a), resident::as_word(b), 0x7632));
+}
+__device__ __forceinline__ __half2 other(__half2 v, int lane) {
+  return resident::as_half2(__shfl_xor_sync(0xffffffffU, resident::as_word(v), lane));
+}
+
 // The A fragment k of what earlier products left: 16 rows × 16 channels, out of two n8 tiles.
 template <typename Tiles>
 __device__ __forceinline__ void multiply(std::uint32_t (&to)[2], const Tiles& a, int k, std::uint32_t b0,
@@ -90,7 +102,7 @@ __device__ __forceinline__ std::uint32_t pin(std::uint32_t v, std::uint32_t zero
 //
 // An SM only waits for those before it, whose blocks were started before its own: what CUB's scan relies on.
 
-inline constexpr int kLeftWords = 17;  // of 16 bytes, at most, for a thread
+inline constexpr int kLeftWords = 18;  // of 16 bytes, at most, for a thread
 inline constexpr std::int64_t kLeftBytes = std::int64_t{kWarps} * 32 * kLeftWords * 16;  // for an SM
 
 struct Handover {

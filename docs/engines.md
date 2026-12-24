@@ -361,11 +361,13 @@ of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
 
 - the attention goes by regions rather than by masked windows (`windows.h`): the mask hid 44 % of the products of the
   shifted layers at the eighth, 12 % at the quarter. A warp keeps 32 queries and their sums in its registers, the keys
-  and the values come through shared memory; the softmax of a tile goes between the products of the next one
-  (`attention_order.h`), and the merge, the norm and the residual follow in the same kernel (`window_attention.cuh`).
+  and the values come through shared memory. It goes by turns (`attention_order.h`): the products by a tile of keys, then
+  those by the values of the tile before, amid which the softmax is done, then the norm and the residual in the same
+  kernel (`window_attention.cuh`). The queries and the keys are compared in 8 bits, each token with its own scale: twice
+  as many products at a time as in FP16. The merge, which follows a sum of values, is in the weights that make them.
   q, k and v are computed for as many regions as the L2 holds, read, then replaced (`project.cuh`);
-- the MLP keeps 128 tokens in shared memory and brings them the weights by stages of 8 KB, the GELU of a slice between
-  the products of the next one (`dense.cuh`, `stages.h`);
+- the MLP keeps 128 tokens in shared memory, fewer in its last pass if the image does not fill it, and brings them the
+  weights by stages of 8 KB, the GELU of a slice between the products of the next one (`dense.cuh`, `stages.h`);
 - the work of a launch is cut so that the SMs finish together (`shares.h`): a pass begun by one is finished by a later
   one, which adds up what the others left. The warps of a block take turns without stopping (`kernels/turns.cuh`).
 
