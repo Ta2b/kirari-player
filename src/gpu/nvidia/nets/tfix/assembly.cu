@@ -53,8 +53,8 @@ class Loaded final : public Assembly {
     return weights_.upload(weights.data(), weights.size() * sizeof(std::uint32_t), stream);
   }
 
-  cudaError_t run(cudaStream_t stream, const Places& places, int first, int supports,
-                  void* out) const override {
+  cudaError_t run(cudaStream_t stream, const Places& places, int first, int supports, void* out,
+                  const Dead& dead) const override {
     assembly::Params p;
     p.table = places.table;
     p.first = first;
@@ -74,6 +74,7 @@ class Loaded final : public Assembly {
     p.out = static_cast<char*>(out) - first * image;  // the kernel counts from the first support of all
     p.w = weights_.as<const uint4>();
     p.slope = slope_;
+    p.dead = dead;
     const int blocks = std::min(sms_, p.supports * p.wides * p.oh);
     make_.kernel<<<static_cast<unsigned>(blocks), assembly::kThreads, static_cast<std::size_t>(make_.shared),
                    stream>>>(p);

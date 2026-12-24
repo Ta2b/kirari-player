@@ -14,6 +14,7 @@
 #include "gpu/nvidia/kernels/conv/layer.h"
 #include "gpu/nvidia/kernels/conv/operand.cuh"
 #include "gpu/nvidia/kernels/conv/resident.cuh"
+#include "gpu/nvidia/kernels/discard.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/kernels/strips.cuh"
 
@@ -38,6 +39,7 @@ struct Params {
   long next_in = 0, next_out = 0;  // from an image to the next
   StripShares shares;              // of the strips of all the images, between the warps of eight outputs
   const uint2* w = nullptr;        // pack
+  Dead dead;                       // what the launches before have finished with
 };
 
 // --- Worker ---
@@ -135,6 +137,7 @@ struct Worker {
 
 template <int C, int Eights>
 __global__ void __launch_bounds__(kThreads, 1) layer(const Params p) {
+  discard(p.dead);
   const int warp = static_cast<int>(threadIdx.x) >> 5, rank = static_cast<int>(blockIdx.x) * kWarps + warp;
   const Worker<C, Eights> worker{p, static_cast<int>(threadIdx.x) & 31, warp % Eights};
   typename Worker<C, Eights>::Held weights;

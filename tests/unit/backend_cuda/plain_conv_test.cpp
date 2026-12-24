@@ -77,7 +77,7 @@ void check_layer(int channels, const Size& size, unsigned seed) {
                            .channels = static_cast<int>(order.size()),
                            .gaps = {},
                            .around = 256});
-  REQUIRE(plain->run(nullptr, source.first(), size.gaps, target.first()) == cudaSuccess);
+  REQUIRE(plain->run(nullptr, source.first(), size.gaps, target.first(), {}) == cudaSuccess);
   REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
   target.check(std::format("conv.plain.{}", channels), expected, kTolerance);
 }

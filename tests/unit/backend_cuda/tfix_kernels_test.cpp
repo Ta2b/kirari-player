@@ -22,6 +22,7 @@
 #include "conv_reference.h"
 #include "gpu/nvidia/kernels/card.h"
 #include "gpu/nvidia/kernels/conv/layer.h"
+#include "gpu/nvidia/nets/tfix/bands.h"
 #include "gpu/nvidia/nets/tfix/blend.h"
 #include "gpu/nvidia/nets/tfix/blocks.h"
 #include "gpu/nvidia/nets/tfix/confidence.h"
@@ -147,6 +148,7 @@ class Window {
     return download_half(of(b).given, 2 * kSupports * area_of(of(b).height, of(b).width));
   }
   std::vector<double> image(std::size_t count) const { return download_half(out_.get(), count); }
+  void clear_image(std::size_t count) const { upload_half(out_.get(), std::vector<double>(count, 2.)); }
 
  private:
   const tfix::BlockFlow& of(int b) const { return places_.flows[static_cast<std::size_t>(b)]; }
@@ -311,29 +313,43 @@ void check_blocks(int h, int w, std::uint32_t seed) {
       std::ranges::copy(values.v, std::back_inserter(out));
     }
   }
-  const auto blocks = tfix::Blocks::create(pieces, h, w, nullptr);
-  INFO((blocks ? "" : blocks.error().detail));
-  REQUIRE(blocks);
-  const Window window(state, state.images[kCenter]);
-  const Device workspace(static_cast<std::size_t>(blocks->workspace_bytes()));
-  for (int b = 0; b < kernels::kTfixLevels; ++b) {
-    const auto at = static_cast<std::size_t>(b);
-    INFO(std::format("{}x{}, block {}", w, h, b));
-    REQUIRE(blocks->run(nullptr, b, window.places(), workspace.get()));
-    check_node(std::format("tfix.block.{}", b), window.read_back(b), want[at], kSampled);
-    if (b > 0)
-      check_node(std::format("tfix.flow.{}", b), window.read_flow(b),
-                 given_flow(kernels::ref::tfix_fused_block_input(state, b), kernels::tfix_block_x(b, h, w)),
-                 1e-6);
-    // What the next one reads.
-    window.write(b, state.y[at]);
-    if (b > 0)
-      window.write_flow(
-          b, given_flow(kernels::ref::tfix_fused_block_input(state, b), kernels::tfix_block_x(b, h, w)));
+  // The six supports together, then by turns of one, two and three in the last block: what the layers of a
+  // support leave there takes about six bytes per point of the network.
+  for (int turn = 0; turn <= 3; ++turn) {
+    const std::int64_t support = std::int64_t{6} * h * w;
+    const cuda::Card card{.sms = 0, .turing = false, .cache = turn * support + support / 2};
+    const auto blocks = tfix::Blocks::create(pieces, h, w, card, nullptr);
+    INFO((blocks ? "" : blocks.error().detail));
+    REQUIRE(blocks);
+    const Window window(state, state.images[kCenter]);
+    const Device workspace(static_cast<std::size_t>(blocks->workspace_bytes()));
+    for (int b = 0; b < kernels::kTfixLevels; ++b) {
+      const auto at = static_cast<std::size_t>(b);
+      INFO(std::format("{}x{}, block {}, turn {}", w, h, b, turn));
+      REQUIRE(blocks->run(nullptr, b, window.places(), workspace.get()));
+      check_node(std::format("tfix.block.{}", b), window.read_back(b), want[at], kSampled);
+      if (b > 0) {
+        const std::vector<double> flow =
+            given_flow(kernels::ref::tfix_fused_block_input(state, b), kernels::tfix_block_x(b, h, w));
+        check_node(std::format("tfix.flow.{}", b), window.read_flow(b), flow, 1e-6);
+        window.write_flow(b, flow);
+      }
+      window.write(b, state.y[at]);  // what the next one reads
+    }
   }
 }
 
 // --- The end of the window ---
+
+// The whole image in one band, then the narrowest ones.
+std::vector<std::vector<tfix::Band>> cuts(int h, int w) {
+  const auto with = [&](std::int64_t cache) { return tfix::bands_of(h / 2, w / 2, 1, cache); };
+  std::vector<std::vector<tfix::Band>> cuts{with(0)};
+  REQUIRE(cuts.front().size() == 1);
+  for (std::int64_t cache = 1 << 10; cuts.size() == 1 && cache < std::int64_t{1} << 30; cache += cache / 4)
+    if (std::vector<tfix::Band> bands = with(cache); bands.size() > 1) cuts.push_back(std::move(bands));
+  return cuts;
+}
 
 void check_confidence(int h, int w, std::uint32_t seed) {
   INFO(std::format("{}x{}", w, h));
@@ -363,9 +379,18 @@ void check_confidence(int h, int w, std::uint32_t seed) {
   window.write(2, state.y[2]);
   window.write_flow(
       2, given_flow(kernels::ref::tfix_fused_block_input(state, 2), kernels::tfix_block_x(2, h, w)));
-  const Device workspace(static_cast<std::size_t>(confidence->workspace_bytes()));
-  REQUIRE(confidence->run(nullptr, window.places(), workspace.get()) == cudaSuccess);
-  check_node("tfix.confidence", download_half(window.places().confidence, want.size()), want, kSampled);
+  // Not the same bits: a block begins with rows that it does not have, whose Winograd points round the first
+  // ones otherwise.
+  for (const std::vector<tfix::Band>& bands : cuts(h, w)) {
+    upload_half(window.places().confidence, std::vector<double>(want.size(), 1e4));
+    for (const tfix::Band& band : bands) {
+      const Device workspace(static_cast<std::size_t>(confidence->workspace_bytes(band)));
+      REQUIRE(confidence->run(nullptr, window.places(), band, workspace.get()) == cudaSuccess);
+      REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+    }
+    check_node(std::format("tfix.confidence, {} bands", bands.size()),
+               download_half(window.places().confidence, want.size()), want, kSampled);
+  }
 }
 
 void check_blend(int h, int w, bool half, std::uint32_t seed) {
@@ -404,11 +429,23 @@ void check_blend(int h, int w, bool half, std::uint32_t seed) {
   upload_half(places.confidence, confidence);
   cuda::Card card;
   REQUIRE(cuda::read_card(card) == cudaSuccess);
-  REQUIRE(
-      tfix::launch_blend(
-          {.table = places.table, .flow = places.flows.back(), .confidence = places.confidence, .half = half},
-          card.sms, nullptr) == cudaSuccess);
-  const double score = psnr_of(window.image(want.size()), want);
+  std::vector<double> whole;
+  for (const std::vector<tfix::Band>& bands : cuts(h, w)) {
+    INFO(std::format("{} bands", bands.size()));
+    window.clear_image(want.size());
+    for (const tfix::Band& band : bands)
+      REQUIRE(tfix::launch_blend({.table = places.table,
+                                  .flow = places.flows.back(),
+                                  .confidence = places.confidence,
+                                  .half = half,
+                                  .first = band.blend_first,
+                                  .strips = band.blend_strips},
+                                 card.sms, nullptr) == cudaSuccess);
+    const std::vector<double> got = window.image(want.size());
+    if (whole.empty()) whole = got;
+    CHECK(got == whole);
+  }
+  const double score = psnr_of(whole, want);
   INFO(std::format("PSNR {:.1f} dB", score));
   CHECK(score >= kImageDb);
 }

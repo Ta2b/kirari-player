@@ -1,9 +1,9 @@
 // Sections: Geometry; Buffers; Multipliers; Movers; Weights.
 //
-// The three layers of TemporalFix's confidence head in one launch (docs/temporalfix.md), for the supports of
-// a launch: the two first by Winograd, F(4, 3) on the rows and F(2, 3) on the columns, with the weights of
-// both in the registers of the block (kernels/conv/residual.cuh, whose points and shapes they take), the
-// third as it is. All the sums in f16.
+// The three layers of TemporalFix's confidence head in one launch (docs/temporalfix.md), for the six supports
+// in a band of columns (bands.h): the two first by Winograd, F(4, 3) on the rows and F(2, 3) on the columns,
+// with the weights of both in the registers of the block (kernels/conv/residual.cuh, whose points and shapes
+// they take), the third as it is. All the sums in f16.
 //
 // A block goes down strips of 32 columns, 26 its own, four rows of an image a step. Six warps multiply for
 // each of the two first layers; four move the pixels. At its step t, a mover takes the sums t of the first
@@ -44,7 +44,9 @@ using Solo = residual::Worker<32, 4>;  // whose weights and products serve both 
 
 inline constexpr int kPoints = 6;  // of the rows of a cell
 inline constexpr int kMultipliers = 2 * kPoints, kMovers = 4, kThreads = (kMultipliers + kMovers) * 32;
-inline constexpr int kUseful = 26;  // columns of a strip, out of 32: each layer loses two
+inline constexpr int kUseful = kHeadStrip;  // columns of a strip, out of 32: each layer loses two
+static_assert(kUseful + 2 * kHeadAround == 32);
+inline constexpr int kSupports = kernels::kTfixSupports;
 // How early the columns of the first layer come, and how late the sums of the second one are taken, in steps.
 // Deeper buffers change nothing, and these fill the shared memory of an RTX 20.
 inline constexpr int kAhead = 2, kLag = 1;
@@ -72,8 +74,8 @@ struct Params {
   const uint2* last = nullptr;         // pack_last()
   const char* bias = nullptr;          // halves: kCases of 32 per support, then the 32 of the second layer
   float slope = 1.F, last_bias = 0.F;  // slope: at most 1
-  int first = 0, supports = 1;         // of the launch
   int height = 0, width = 0;
+  int first = 0;                                       // the strip of the image that a support begins with
   int strips = 0, steps = 0;                           // of a support; of a strip
   int each = 0, more = 0;                              // steps of a block; the first `more` have another one
   int full = 0;                                        // the last step whose four new rows are in the image
@@ -82,10 +84,9 @@ struct Params {
 };
 // Returns how many blocks have something to do.
 inline int cut(Params& p, int blocks) {
-  p.strips = (p.width + kUseful - 1) / kUseful;
   p.steps = (p.height + 5) / 4;
   p.full = (p.height - 5) / 4;
-  const int all = p.supports * p.strips * p.steps;
+  const int all = kSupports * p.strips * p.steps;
   blocks = std::min(blocks, all);
   p.each = all / blocks;
   p.more = all % blocks;
@@ -339,7 +340,7 @@ struct Worker {
   }
   __device__ __forceinline__ int support(int strip) const { return over(strip, p.by_strips); }
   __device__ __forceinline__ int left(int strip) const {
-    return (strip - support(strip) * p.strips) * kUseful - 3;
+    return (p.first + strip - support(strip) * p.strips) * kUseful - kHeadAround;
   }
 
   // Where a lane reads and writes.
@@ -348,16 +349,19 @@ struct Worker {
     char* out;
     bool live;
   };
-  // The point (x, y) of the support k in the planes of sixteen bytes, whose first column is outside the
-  // image.
+  // The point (x, y) of the support k in the planes of sixteen bytes of the band.
   __device__ __forceinline__ long point(long k, long y, long x) const {
-    return k * p.in.next16 + y * p.in.row16 + (x + 1) * 16;
+    return k * p.in.next16 + y * p.in.row16 + (x - p.in.left) * 16;
+  }
+  // From a row to the next, where a lane reads its channels.
+  __device__ __forceinline__ long row(const Lane& me) const {
+    return me.piece() == 0 ? p.in.centre_row : p.in.row16;
   }
   __device__ __forceinline__ void place_in(int i, Course& c, const Lane& me) const {
     const Spot at = spot(i);
-    const int k = support(at.strip);
-    const long from = point(k, 4 * at.step + 1, min(max(left(at.strip) + me.column(), -1), p.width));
-    c.in = me.piece() == 0 ? p.in.centre + (from - k * p.in.next16)
+    const int y = 4 * at.step + 1, x = min(max(left(at.strip) + me.column(), -1), p.width);
+    const long from = point(support(at.strip), y, x);
+    c.in = me.piece() == 0 ? p.in.centre + (y * p.in.centre_row + (x + 1) * 16)
                            : (me.piece() == 1 ? p.in.moved : p.in.apart) + from;
     c.flow = p.in.tail + from / 4;
   }
@@ -382,29 +386,29 @@ struct Worker {
       place_mask(min(max(i - kAhead - kDepth, 0), steps - 1), c, me);
       const int y = 4 * spot(min(i, steps - 1)).step + 1;
       if (y < 0 || y + 4 > p.height) {
-        ask_some(y, z, c);
+        ask_some(y, z, c, me);
         return;
       }
     }
 #pragma unroll
     for (int k = 0; k < 4; ++k) {
-      z.next[k] = load(c.in + k * p.in.row16);
+      z.next[k] = load(c.in + k * row(me));
       z.flow[k] = __ldg(reinterpret_cast<const std::uint32_t*>(c.flow + k * (p.in.row16 / 4)));
     }
     z.mask = __ldg(reinterpret_cast<const std::uint32_t*>(c.mask));
     if constexpr (Calm) {
-      c.in += 4 * p.in.row16;
+      c.in += 4 * row(me);
       c.flow += p.in.row16;
       c.mask += p.in.row16;
     }
   }
   // The rows from y, zeros for those outside the image.
-  __device__ __forceinline__ void ask_some(int y, State& z, const Course& c) const {
+  __device__ __forceinline__ void ask_some(int y, State& z, const Course& c, const Lane& me) const {
 #pragma unroll
     for (int k = 0; k < 4; ++k) {
       const long from = min(max(y + k, 0), p.height - 1) - y;
       const unsigned keep = within(y + k, p.height) ? ~0U : 0U;
-      const uint4 v = __ldg(reinterpret_cast<const uint4*>(c.in + from * p.in.row16));
+      const uint4 v = __ldg(reinterpret_cast<const uint4*>(c.in + from * row(me)));
       z.next[k] = eight(make_uint4(v.x & keep, v.y & keep, v.z & keep, v.w & keep));
       z.flow[k] = __ldg(reinterpret_cast<const std::uint32_t*>(c.flow + from * (p.in.row16 / 4))) & keep;
     }
@@ -449,7 +453,7 @@ struct Worker {
   }
   __device__ __forceinline__ static int edge(int v, int end) { return v == 0 ? 0 : v == end - 1 ? 2 : 1; }
   __device__ __forceinline__ Eight constant(int k, int row, int column, int piece) const {
-    return load(p.bias + (bias_at(p.first + k, row, column) + piece * 8) * 2);
+    return load(p.bias + (bias_at(k, row, column) + piece * 8) * 2);
   }
   template <int Layer>
   __device__ __forceinline__ void hold(Act& act, int strip, const Lane& me) const {
@@ -458,7 +462,7 @@ struct Worker {
     const int x = left(strip) + 1 + Layer + me.column();
     if (within(x, p.width)) {
       act.bias = Layer == 0 ? constant(support(strip), 1, edge(x, p.width), me.piece())
-                            : constant(kernels::kTfixSupports - p.first, 0, 0, me.piece());
+                            : constant(kSupports, 0, 0, me.piece());
       act.slope = __float2half2_rn(p.slope);
     } else {
       const __half2 low = __float2half2_rn(-30000.F);
@@ -595,7 +599,7 @@ struct Worker {
       ask<false>(t + 1, z, c, me);
     }
 #pragma unroll 1
-    for (int t = 0; t < steps + kDepth;) {
+    for (int t = 0; t - kDepth < steps;) {
       int calm = quiet(t);
       if (calm <= 0) {
         beat<false>(t, z, c, me);

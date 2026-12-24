@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "gpu/nvidia/kernels/conv/layer.h"
+#include "gpu/nvidia/kernels/discard.h"
 #include "gpu/nvidia/nets/tfix/window.h"
 
 namespace kirari::gpu::cuda::tfix {
@@ -21,9 +22,10 @@ class Assembly {
                                           cudaError_t& error);
   // The supports [first, first + supports). out: halves by pixel, all the outputs, from the first of them on.
   // The flow that the block is given goes to its place for the blocks 1 and 2, which read the middle frame as
-  // launch_centre lays it out.
-  virtual cudaError_t run(cudaStream_t stream, const Places& places, int first, int supports,
-                          void* out) const = 0;
+  // launch_centre lays it out. dead: what the launches before have finished with, and this one does not
+  // touch.
+  virtual cudaError_t run(cudaStream_t stream, const Places& places, int first, int supports, void* out,
+                          const Dead& dead) const = 0;
 };
 
 }  // namespace kirari::gpu::cuda::tfix
