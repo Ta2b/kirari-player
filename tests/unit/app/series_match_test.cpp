@@ -412,9 +412,10 @@ TEST_CASE("Series of a file: a synonym is not worth the title of another franchi
                                        "Demon Slayer: Kimetsu no Yaiba Infinity Castle Part 2"}))};
   anilist.answers["Demon Slayer"] = {
       of_episodes(13, candidate(32606, 2016, {"Onigiri"}, {"Demon Slayer", "Demon Cutter"})),
-      of_episodes(1, candidate(40456, 2020,
-                               {"Kimetsu no Yaiba: Mugen Ressha-hen",
-                                "Demon Slayer -Kimetsu no Yaiba- The Movie: Mugen Train"})),
+      of_format("MOVIE", 1,
+                candidate(40456, 2020,
+                          {"Kimetsu no Yaiba: Mugen Ressha-hen",
+                           "Demon Slayer -Kimetsu no Yaiba- The Movie: Mugen Train"})),
       of_episodes(26, candidate(38000, 2019, {"Kimetsu no Yaiba", "Demon Slayer: Kimetsu no Yaiba"})), train};
   // The first season has the short name among its synonyms only, and a sequel in its title.
   anilist.answers["Higurashi When They Cry"] = {
@@ -442,6 +443,61 @@ TEST_CASE("Series of a file: a synonym is not worth the title of another franchi
   }
   // Alone with its synonym, it is the file's.
   CHECK(chosen("Demon Slayer - 05", {candidate(32606, 2016, {"Onigiri"}, {"Demon Slayer"})}) == 32606);
+}
+
+TEST_CASE("Series of a file: a first episode that AniList makes a series of", "[app][series_match]") {
+  FakeAniList anilist;
+  anilist.answers["JoJo no Kimyou na Bouken - Steel Ball Run"] = {
+      of_format("ONA", 1, candidate(61469, 2026, {"JoJo no Kimyou na Bouken: Steel Ball Run - 1st STAGE"})),
+      of_format("ONA", 12,
+                candidate(220622, 2027, {"JoJo no Kimyou na Bouken: Steel Ball Run - 4th-6th STAGE"})),
+      of_format("ONA", 11,
+                candidate(210482, 2026, {"JoJo no Kimyou na Bouken: Steel Ball Run - 2nd & 3rd STAGE"}))};
+  const auto found = found_for(anilist, "JoJo no Kimyou na Bouken - Steel Ball Run - 01");
+  REQUIRE(found);
+  CHECK(found->series.mal_id == 61469);
+  CHECK(found->episode == 1);
+}
+
+// The short name of a franchise, cut from the rest in the title of a sequel only.
+TEST_CASE("AniList search: a short name is not the one of a sequel", "[app][series_match]") {
+  const std::vector<SeriesCandidate> harlock{
+      of_format("TV", 42,
+                candidate(1000, 1978, {"Uchuu Kaizoku Captain Harlock", "Captain Harlock Space Pirate"})),
+      of_format("MOVIE", 1,
+                candidate(2202, 1982, {"Waga Seishun no Arcadia", "Captain Harlock: Arcadia of my Youth"})),
+      of_format("TV", 22,
+                candidate(2203, 1982,
+                          {"Waga Seishun no Arcadia: Mugen Kidou SSX",
+                           "Captain Harlock: Arcadia of my Youth - Endless Orbit SSX"}))};
+  CHECK(chosen("Captain Harlock S01E05", harlock) == 1000);
+  CHECK(chosen("Captain Harlock - 01", harlock) == 1000);
+  CHECK(chosen("Captain Harlock Arcadia of my Youth (1982)", harlock) == 2202);
+  // Its year says the sequel.
+  CHECK(chosen("Captain Harlock (1982) - 05", harlock) == 2203);
+  const std::vector<SeriesCandidate> higurashi{
+      of_format(
+          "TV", 26,
+          candidate(934, 2006, {"Higurashi no Naku Koro ni", "When They Cry"}, {"Higurashi: When They Cry"})),
+      of_format("TV", 24,
+                candidate(41006, 2020, {"Higurashi no Naku Koro ni Gou", "Higurashi: When They Cry - GOU"}))};
+  CHECK(chosen("Higurashi S01E05", higurashi) == 934);
+  CHECK(chosen("Higurashi When They Cry - GOU - 05", higurashi) == 41006);
+  // Nor the one of a special of one episode, or of a music video.
+  CHECK(chosen("Tales of Zestiria - 01",
+               {of_format("TV", 13, candidate(30911, 2016, {"Tales of Zestiria the X"})),
+                of_format("SPECIAL", 1, candidate(26213, 2014, {"Tales of Zestiria: Doushi no Yoake"}))}) ==
+        30911);
+  CHECK(chosen("Hypnosis Mic - 01",
+               {of_format("MUSIC", 1, candidate(0, 2021, {"Glory or Dust"}, {"Hypnosis Mic: Glory or Dust"})),
+                of_format("MUSIC", 1, candidate(1, 2024, {"Hypnosis Mic -Division Rap Battle- FINAL"})),
+                of_format("TV", 13,
+                          candidate(40803, 2020, {"Hypnosis Mic -Division Rap Battle- Rhyme Anima"}))}) ==
+        40803);
+  // A newer series that AniList puts first is not the one the others follow.
+  CHECK(chosen("Slayers - 05", {of_format("TV", 13, candidate(1172, 2008, {"Slayers Revolution"})),
+                                of_format("TV", 26, candidate(534, 1995, {"Slayers: The First Quest"}))}) ==
+        534);
 }
 
 TEST_CASE("Series of a file: the end of a range is not a season", "[app][series_match]") {

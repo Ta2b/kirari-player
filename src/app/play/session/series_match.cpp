@@ -287,7 +287,7 @@ struct Fit {
   Likeness likeness = Likeness::Head;
   bool later_part = false;
   bool synonym = false;
-  bool film = false;  // one episode, whose title only begins with a numbered name: "Demon Slayer - 01"
+  bool film = false;  // of one episode, whose title only begins with a numbered name: "Demon Slayer - 01"
   auto operator<=>(const Fit&) const = default;
 };
 
@@ -395,6 +395,11 @@ bool needs_very_title(const AniListSeries& series, const EpisodeName& name, cons
          (name.film && series.episodes > 1 && series.format != "MOVIE");
 }
 
+// A film or a music video. Not every series of one episode: the first stage of "Steel Ball Run" is one.
+bool one_film(const AniListSeries& series) {
+  return series.episodes == 1 && (series.format == "MOVIE" || series.format == "MUSIC");
+}
+
 std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, const Wanted& wanted,
                        const std::vector<std::string>& own) {
   const AniListSeries& series = candidate.from->series;
@@ -424,10 +429,35 @@ std::optional<Fit> fit(const Candidate& candidate, const EpisodeName& name, cons
                   .likeness = *like,
                   .later_part = later_part(titles[i].words),
                   .synonym = synonym,
-                  .film = *like == Likeness::Head && !name.film && series.episodes == 1};
+                  .film = *like == Likeness::Head && !name.film && one_film(series)};
     if (!best || one < *best) best = one;
   }
   return best;
+}
+
+// The name is the first words of the title of a first season.
+bool begins(const TitleRead& title, const std::string& key) {
+  if (title.season.number > 1) return false;
+  std::vector<Word> words;
+  return std::ranges::any_of(title.words, [&](const Word& word) {
+    words.push_back(word);
+    return key_of(words) == key;
+  });
+}
+
+// "Captain Harlock" begins "Captain Harlock: Arcadia of my Youth - Endless Orbit SSX", and is the short name
+// of "Captain Harlock Space Pirate", where nothing cuts it. For a name that says neither a season nor a year,
+// that series is the right one when AniList puts it first, and what a subtitle gives is its sequel, or a
+// special of one episode: "Tales of Zestiria: Doushi no Yoake" for "Tales of Zestiria the X".
+bool short_name_of(const Candidate& first, const Candidate& chosen, const EpisodeName& name,
+                   const Wanted& wanted) {
+  const AniListSeries& series = first.from->series;
+  const AniListSeries& other = chosen.from->series;
+  if (name.film || wanted.season > 1 || wanted.year > 0 || series.episodes == 1) return false;
+  if (other.episodes != 1 && (series.year == 0 || series.year >= other.year)) return false;
+  return episodes_agree(series, name, wanted.season) &&
+         std::ranges::any_of(own_titles(first),
+                             [&](const TitleRead& title) { return begins(title, wanted.key); });
 }
 
 }  // namespace
@@ -445,20 +475,22 @@ std::optional<SeriesMatch> match_series(const EpisodeName& name,
   for (const Wanted& wanted : readings(name)) {
     const std::vector<Candidate> read = without_borrowers(all, name, wanted);
     const std::vector<std::string> own = titles_of(read, wanted.key);
-    const SeriesCandidate* chosen = nullptr;
+    const Candidate* chosen = nullptr;
     std::optional<Fit> best;
     for (const Candidate& candidate : read) {
       const std::optional<Fit> one = fit(candidate, name, wanted, own);
       if (!one || (wanted.season_guessed && one->season != SeasonFit::Found) || (best && *best <= *one))
         continue;
       best = one;
-      chosen = candidate.from;
+      chosen = &candidate;
     }
     if (!chosen || !best) continue;
-    return SeriesMatch{
-        .series = chosen->series,
-        .season_found = best->season != SeasonFit::Missing,
-        .sure = best->season != SeasonFit::Likely && (wanted.year == 0 || chosen->series.year != 0)};
+    if (best->likeness == Likeness::Head && short_name_of(read.front(), *chosen, name, wanted))
+      chosen = &read.front();
+    const AniListSeries& series = chosen->from->series;
+    return SeriesMatch{.series = series,
+                       .season_found = best->season != SeasonFit::Missing,
+                       .sure = best->season != SeasonFit::Likely && (wanted.year == 0 || series.year != 0)};
   }
   return std::nullopt;
 }
