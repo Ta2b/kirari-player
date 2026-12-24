@@ -1,11 +1,17 @@
-// The projections of GMFlow's transformer, from the RTX 30 on (docs/engines.md): q, k and v of the tokens of
-// a wave, in the order of the regions of nets/gmflow/windows.h, for nets/gmflow/window_attention.cuh. q and k
-// are written in 8 bits, each token with its own scale; v, whose products are already merged, in f16.
+// The projections of GMFlow's transformer, from the RTX 30 on (docs/engines.md): what the two attentions of a
+// block (nets/gmflow/window_attention.cuh) read of the tokens of a wave, in the order of the regions of
+// nets/gmflow/windows.h. The queries of the second one are missing: the first one leaves them.
 //
-// One block per SM. The weights stay in the registers, each warp has those of 16 channels of q, of k and of
-// v, and the tokens go through shared memory, a tile of 32 after the other. The products read their operands
-// one tick ahead, and the results of a tile are written during the products of the next one. The warps tell
-// one another the largest value that each has in a row: the scale follows from that of the 128 channels.
+// The keys are the tokens themselves, the same for both: q · Wk t is Wkᵀ q · t, and the weights of the
+// queries have Wkᵀ in them. A constant is taken off each channel of theirs, which changes no softmax and
+// leaves more of the eight bits to the rest. Queries and keys are written in 8 bits, each token with its own
+// scale; the values, whose products are already merged, in f16.
+//
+// One block per SM. The weights stay in the registers, each warp has those of 16 channels of the queries and
+// of both values, and the tokens go through shared memory, a tile of 32 after the other. The products read
+// their operands one tick ahead, and the results of a tile are written during the products of the next one.
+// The warps tell one another the largest value that each has in a row: the scale follows from that of the 128
+// channels.
 #pragma once
 
 #include <cstdint>
@@ -19,12 +25,15 @@
 
 namespace kirari::gpu::cuda::gmflow {
 
+// Of a lane, 16 bytes at a time: the products of the queries, then of the two values, two n8 tiles each, by
+// the eight k16 tiles, that of the warp first; then what is taken off its channels of the keys.
+inline constexpr unsigned kProductWeights = 24, kProjectWeights = kProductWeights + 1;
+
 struct ProjectParams {
-  const uint4* queries;  // [image][token][128] FP16
-  const uint4* keys;     // the values too; read apart from the queries if kTwo
-  uint4 *q, *k;          // of the wave, as PackedTile
-  uint2* v;              // [tile][32][128] FP16
-  const uint4* weights;  // [warp][q, k and v: 2 n8 tiles each][8 k16 tiles by twos][32 lanes]
+  const uint4* x;        // the tokens: [image][token][128] FP16
+  uint4 *q, *k;          // of the wave, packed
+  uint2* v[2];           // of the self then of the cross-attention, [tile][32][128] FP16
+  const uint4* weights;  // [warp][kProjectWeights][32 lanes]
   const int* order;      // Cut::order, from the first tile of the wave
   int tiles;             // of an image, in the wave
   int tokens;            // of an image
@@ -36,14 +45,12 @@ struct ProjectParams {
 
 // The tiles of a block, in a ring of six: while one is read, the one that comes four later takes the place
 // of the one that went two before.
-template <bool kTwo>
 class TokenRing {
  public:
   static constexpr unsigned kTiles = 6;
-  static constexpr std::uint32_t kSide = kTiles * kTileBytes;  // of the keys, then of the queries
-  static constexpr std::uint32_t kBytes = (kTwo ? 2 : 1) * kSide;
+  static constexpr std::uint32_t kBytes = kTiles * kTileBytes;
   struct Operands {
-    std::uint32_t of[kTwo ? 4 : 2][4];  // the A fragments of 32 rows: of the keys, then of the queries
+    std::uint32_t of[2][4];  // the A fragments of 32 rows
   };
 
   __device__ __forceinline__ TokenRing(const ProjectParams& p, resident::Share mine, std::uint32_t shared)
@@ -75,17 +82,14 @@ class TokenRing {
     ahead_ = next_rows(i + 5);
   }
 
-  // Sixteen channels of the tile: 8 rows by a quarter of the lanes, on 8 channels.
+  // Sixteen channels of the tile: 8 rows by a quarter of the lanes, on 8 channels. Those of the warp come
+  // first.
   __device__ __forceinline__ void read(int c) {
     const unsigned lane = threadIdx.x & 31, group = lane / 8, row = lane % 8 + 8 * (group & 1);
-    const std::uint32_t from = swizzled(place_ + row * 256, row, group >> 1);
+    const std::uint32_t from =
+        swizzled(place_ + row * 256, row, group >> 1) ^ ((static_cast<unsigned>(c) ^ threadIdx.x / 32) << 5);
 #pragma unroll
-    for (int m = 0; m < 2; ++m) {
-      const std::uint32_t at =
-          (from + static_cast<std::uint32_t>(m) * 16 * 256) ^ static_cast<std::uint32_t>(2 * c << 4);
-      ptx::ldmatrix4(ready.of[m], at);
-      if constexpr (kTwo) ptx::ldmatrix4(ready.of[2 + m], at + kSide);
-    }
+    for (int m = 0; m < 2; ++m) ptx::ldmatrix4(ready.of[m], from + static_cast<std::uint32_t>(m) * 16 * 256);
   }
   // The token of a row of the tile that is read, in its image; negative: padding.
   __device__ __forceinline__ int token(unsigned row) const { return __ldg(read_.order(p_) + row); }
@@ -134,8 +138,7 @@ class TokenRing {
         const unsigned row = threadIdx.x / 16 + 16 * half;
         const std::uint32_t to =
             swizzled(shared_ + i % kTiles * kTileBytes + row * 256, row, threadIdx.x % 16);
-        ptx::cp_async16(to, p_.keys + at, true);
-        if constexpr (kTwo) ptx::cp_async16(to + kSide, p_.queries + at, true);
+        ptx::cp_async16(to, p_.x + at, true);
       }
     }
     ptx::cp_async_commit();
@@ -150,20 +153,32 @@ class TokenRing {
 
 // --- Results ---
 
-// What the warps tell one another, for two tiles in turn: [2][q then k][rows below 16, then the others][8
-// rows][8 warps], the largest absolute value of a row and of the one eight further, by pairs.
+// What the warps tell one another, for two tiles in turn: [2][queries then keys][rows below 16, then the
+// others][8 rows][8 warps], the largest absolute value of a row and of the one eight further, by pairs.
 inline constexpr std::uint32_t kLargestBytes = 4 * 8 * 8 * 4;
 
-// The 32 rows of a tile, 16 channels of q, of k and of v: the four of a thread follow one another.
+// The 32 rows of a tile, 16 channels of the queries, of the keys, of the values of the self- and of the
+// cross-attention: the four of a thread follow one another.
 struct Projected {
-  std::uint32_t of[6][2][2];
-  __half2 inverse[4];  // 127 / the largest value of a row, as kLargestBytes
+  std::uint32_t of[8][2][2];
+  __half2 inverse[4];  // to_bytes() of the rows, as kLargestBytes
 
   __device__ __forceinline__ void clear() {
 #pragma unroll
-    for (int n = 0; n < 6; ++n)
+    for (int n = 0; n < 8; ++n)
 #pragma unroll
       for (int m = 0; m < 2; ++m) of[n][m][0] = of[n][m][1] = 0;
+  }
+  // The keys: what the warp reads of its channels, less their centres.
+  __device__ __forceinline__ void keep(const TokenRing::Operands& tokens, const __half2 (&centre)[2]) {
+#pragma unroll
+    for (int n = 0; n < 2; ++n)
+#pragma unroll
+      for (int m = 0; m < 2; ++m)
+#pragma unroll
+        for (int r = 0; r < 2; ++r)
+          of[2 + n][m][r] =
+              resident::as_word(__hsub2(resident::as_half2(tokens.of[m][2 * n + r]), centre[n]));
   }
 
   // --- Scales ---
@@ -193,12 +208,8 @@ struct Projected {
     const auto larger = [](std::uint32_t x, std::uint32_t y) {
       return __hmax2(resident::as_half2(x), resident::as_half2(y));
     };
-    const __half2 top =
-        __hmax2(__hmax2(larger(a.x, a.y), larger(a.z, a.w)), __hmax2(larger(b.x, b.y), larger(b.z, b.w)));
-    // A row of nearly nothing: its inverse must stay a half.
-    const float2 of_rows = __half22float2(__hmax2(top, __float2half2_rn(1.F / 256.F)));
-    const std::uint32_t mine = resident::as_word(
-        __floats2half2_rn(127.F * ptx::inverse_fast(of_rows.x), 127.F * ptx::inverse_fast(of_rows.y)));
+    const std::uint32_t mine = resident::as_word(to_bytes(
+        __hmax2(__hmax2(larger(a.x, a.y), larger(a.z, a.w)), __hmax2(larger(b.x, b.y), larger(b.z, b.w)))));
 #pragma unroll
     for (unsigned i = 0; i < 4; ++i)
       inverse[i] = resident::as_half2(__shfl_sync(0xffffffffU, mine, (lane & ~3U) + i));
@@ -206,15 +217,10 @@ struct Projected {
 
   // --- Writing ---
 
-  // The part of q or of k, 8 bits: four channels of four rows. What a half between 1,024 and 2,048 adds to
-  // 1,536 is an integer, whose last byte is that of its last bits.
-  __device__ __forceinline__ std::uint32_t bytes(int part, int m, int r) const {
-    const __half2 zero = __float2half2_rn(1536.F), by = inverse[2 * part + m],
-                  both = r == 0 ? low(by, by) : high(by, by);
-    const auto rounded = [&](int n) {
-      return resident::as_word(__hfma2(resident::as_half2(of[2 * part + n][m][r]), both, zero));
-    };
-    return __byte_perm(rounded(0), rounded(1), 0x6420);
+  // The part of the queries or of the keys: four channels of four rows.
+  __device__ __forceinline__ std::uint32_t four(int part, int m, int r) const {
+    const __half2 by = inverse[2 * part + m];
+    return bytes(of[2 * part][m][r], of[2 * part + 1][m][r], r == 0 ? low(by, by) : high(by, by));
   }
   __device__ __forceinline__ float scale(int part, unsigned row) const {
     // Both are read before the choice: an address known at run time would put them in memory.
@@ -229,7 +235,7 @@ struct Projected {
 #pragma unroll
     for (int m = 0; m < 2; ++m) {
       auto* const at = reinterpret_cast<uint2*>(to + (4 * static_cast<unsigned>(m) + warp / 2) * 32 + lane);
-      at[warp % 2] = make_uint2(bytes(0, m, 0), bytes(0, m, 1));
+      at[warp % 2] = make_uint2(four(0, m, 0), four(0, m, 1));
     }
     if (warp == 0)
       reinterpret_cast<float*>(to + kPackedScales)[lane] = p.score * scale(0, lane / 4 + lane % 4 * 8);
@@ -245,7 +251,7 @@ struct Projected {
 #pragma unroll
     for (int i = 0; i < 4; ++i)
       reinterpret_cast<std::uint32_t*>(to + warp * 32 + g + 8 * static_cast<unsigned>(i))[t] =
-          bytes(1, i / 2, i % 2);
+          four(1, i / 2, i % 2);
     if (warp != 0) return;
     // A key of the padding has the score −∞, or nearly.
     const float by = none ? 0.F : scale(1, key_row());
@@ -253,46 +259,48 @@ struct Projected {
     at[0] = by;
     at[2] = none ? -1e30F : -12582912.F * by;
   }
-  // Half of the rows; eight bytes at a time: four channels of a row.
+  // Half of the rows, for both attentions; eight bytes at a time: four channels of a row.
   __device__ __forceinline__ void write_values(const ProjectParams& p, unsigned tile, int m) const {
     const unsigned warp = threadIdx.x / 32, lane = threadIdx.x & 31;
-    uint2* const to =
-        p.v + static_cast<std::int64_t>(tile) * (kTile * 32) + lane / 4 * 32 + warp * 4 + lane % 4;
 #pragma unroll
-    for (int r = 0; r < 2; ++r) to[(16 * m + 8 * r) * 32] = make_uint2(of[4][m][r], of[5][m][r]);
-  }
-
- private:
-  __device__ __forceinline__ static __half2 size(std::uint32_t v) {
-    return resident::as_half2(v & 0x7fff7fffU);
+    for (int i = 0; i < 2; ++i) {
+      uint2* const to =
+          p.v[i] + static_cast<std::int64_t>(tile) * (kTile * 32) + lane / 4 * 32 + warp * 4 + lane % 4;
+#pragma unroll
+      for (int r = 0; r < 2; ++r)
+        to[(16 * m + 8 * r) * 32] = make_uint2(of[4 + 2 * i][m][r], of[5 + 2 * i][m][r]);
+    }
   }
 };
 
 // --- The block ---
 
-template <bool kTwo>
-inline constexpr std::uint32_t kProjectBytes = TokenRing<kTwo>::kBytes + 2 * kLargestBytes + 16;
+inline constexpr std::uint32_t kProjectBytes = TokenRing::kBytes + 2 * kLargestBytes + 16;
 
-template <bool kTwo>
 static __global__ void __launch_bounds__(kThreads, 1) project(ProjectParams p) {
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor the shared memory
   extern __shared__ unsigned char memory[];
-  const std::uint32_t shared = ptx::smem_u32(memory), largest = shared + TokenRing<kTwo>::kBytes,
+  const std::uint32_t shared = ptx::smem_u32(memory), largest = shared + TokenRing::kBytes,
                       count = largest + 2 * kLargestBytes;
   const resident::Share mine = resident::share(p.tiles * p.images);
-  TokenRing<kTwo> tokens(p, mine, shared);
+  TokenRing tokens(p, mine, shared);
   Turns<kThreads> turns(count);
   std::uint32_t w[6][8][2];
+  __half2 centre[2];
   tokens.begin([&] {
+    const uint4* const from = p.weights + threadIdx.x / 32 * kProjectWeights * 32 + (threadIdx.x & 31);
 #pragma unroll
-    for (unsigned i = 0; i < 24; ++i) {
+    for (unsigned i = 0; i < kProductWeights; ++i) {
       const unsigned n = i % 6, k = i / 6;
-      const uint4 v = __ldg(p.weights + (threadIdx.x / 32 * 24 + 4 * n + k) * 32 + (threadIdx.x & 31));
+      const uint4 v = __ldg(from + (4 * n + k) * 32);
       w[n][2 * k][0] = v.x;
       w[n][2 * k][1] = v.y;
       w[n][2 * k + 1][0] = v.z;
       w[n][2 * k + 1][1] = v.w;
     }
+    const uint4 v = __ldg(from + kProductWeights * 32);
+    centre[0] = resident::as_half2(v.x);
+    centre[1] = resident::as_half2(v.y);
   });
   if (threadIdx.x == 0) ptx::sts128(count, make_uint4(0, 0, 0, 0));
   barrier();
@@ -309,6 +317,7 @@ static __global__ void __launch_bounds__(kThreads, 1) project(ProjectParams p) {
 #pragma unroll
     for (int c = 0; c < 8; ++c) {
       const auto now = tokens.ready;
+      if (c == 0) to.keep(now, centre);
       if (c == 3) tokens.refill(i, turns);
       if (c == 7) tokens.advance();
       tokens.read((c + 1) % 8);
@@ -328,7 +337,7 @@ static __global__ void __launch_bounds__(kThreads, 1) project(ProjectParams p) {
       for (int n = 0; n < 6; ++n)
 #pragma unroll
         for (int m = 0; m < 2; ++m)
-          ptx::mma_f16(to.of[n][m], now.of[kTwo && n < 2 ? 2 + m : m], w[n][c][0], w[n][c][1]);
+          ptx::mma_f16(to.of[n < 2 ? n : n + 2][m], now.of[m], w[n][c][0], w[n][c][1]);
     }
     before = to;
     key = next_key;

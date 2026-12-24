@@ -103,6 +103,8 @@ class Net final : public GmflowPairFlowNet {
     if (!eighth_) return build_error(error);
     quarter_ = GmflowTransformerNet::create(*attention, *mlp, 1, g_.h(2), g_.w(2), error);
     if (!quarter_) return build_error(error);
+    global_ = GmflowGlobalNet::create(*proj, g_.h(3), g_.w(3), error);
+    if (!global_) return build_error(error);
     projection_ = GmflowPropagationNet::create(*proj, error);
     if (!projection_) return build_error(error);
     convex_ = GmflowConvexNet::create(*up, g_.h(2), g_.w(2), error);
@@ -110,7 +112,7 @@ class Net final : public GmflowPairFlowNet {
     splits_ = attention->splits;
     layout_ = plan(g_, gmflow_position_bytes(g_.h(3), g_.w(3), splits_[0]),
                    gmflow_position_bytes(g_.h(2), g_.w(2), splits_[1]),
-                   std::max({eighth_->scratch_bytes(), quarter_->scratch_bytes(),
+                   std::max({eighth_->scratch_bytes(), global_->scratch_bytes(), quarter_->scratch_bytes(),
                              static_cast<std::size_t>(convex_->workspace_bytes())}));
     if (auto ok = cuda_check(cudaMalloc(&buffer_, layout_.size), "GMFlow: buffers"); !ok) return ok;
     if (auto ok = cuda_check(launch_gmflow_position(nullptr, g_.h(3), g_.w(3), splits_[0], at(layout_.pos8)),
@@ -166,16 +168,10 @@ class Net final : public GmflowPairFlowNet {
                                        features.eighth_from_quarter, features.quarter_swapped);
         e != cudaSuccess)
       return e;
-    if (const auto e = eighth_->run(stream, features.eighth, result, at(layout_.scratch)); e != cudaSuccess)
-      return e;
-    if (const auto e = launch_gmflow_global_match(stream, result, h, w, at(layout_.flow0)); e != cudaSuccess)
-      return e;
-    const auto qk = projections(3);
-    if (const auto e =
-            projection_->project(stream, result, static_cast<long>(g_.area(3)), true, qk[0], qk[1]);
-        e != cudaSuccess)
-      return e;
-    return launch_gmflow_global_propagate(stream, qk[0], qk[1], at(layout_.flow0), h, w, at(layout_.flow1));
+    void* const scratch = at(layout_.scratch);
+    if (const auto e = eighth_->run(stream, features.eighth, result, scratch); e != cudaSuccess) return e;
+    if (const auto e = global_->match(stream, result, scratch, at(layout_.flow0)); e != cudaSuccess) return e;
+    return global_->propagate(stream, result, at(layout_.flow0), scratch, at(layout_.flow1));
   }
 
   cudaError_t match_quarter(cudaStream_t stream, const GmflowFeatures& features) const {
@@ -191,17 +187,13 @@ class Net final : public GmflowPairFlowNet {
     if (const auto e = quarter_->run(stream, input, result, at(layout_.scratch)); e != cudaSuccess) return e;
     if (const auto e = launch_gmflow_local_match(stream, result, flow, h, w, flow); e != cudaSuccess)
       return e;
-    const auto qk = projections(2);
+    // The transformer's input is no longer read: its zone holds the two projections.
+    void* const keys = at(layout_.input + 2 * g_.area(2) * kTokenBytes);
     if (const auto e =
-            projection_->project(stream, result, static_cast<long>(g_.area(2)), false, qk[0], qk[1]);
+            projection_->project(stream, result, static_cast<long>(g_.area(2)), false, input, keys);
         e != cudaSuccess)
       return e;
-    return launch_gmflow_local_propagate(stream, qk[0], qk[1], flow, h, w, at(layout_.flow1));
-  }
-
-  // After the transformer, its input's zone is free and large enough for the two projections.
-  std::array<void*, 2> projections(int level) const {
-    return {at(layout_.input), at(layout_.input + 2 * g_.area(level) * kTokenBytes)};
+    return launch_gmflow_local_propagate(stream, input, keys, flow, h, w, at(layout_.flow1));
   }
 
   void* at(std::size_t bytes) const { return static_cast<std::byte*>(buffer_) + bytes; }
@@ -221,6 +213,7 @@ class Net final : public GmflowPairFlowNet {
   mutable bool quarter_swapped_ = false;
   std::unique_ptr<GmflowBackboneNet> backbone_;
   std::unique_ptr<GmflowTransformerNet> eighth_, quarter_;
+  std::unique_ptr<GmflowGlobalNet> global_;
   std::unique_ptr<GmflowPropagationNet> projection_;
   std::unique_ptr<GmflowConvexNet> convex_;
 };

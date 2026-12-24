@@ -1,6 +1,7 @@
 // The window attention of GMFlow's transformer, from the RTX 30 on (docs/engines.md): softmax(q · kᵀ) · v,
 // the LayerNorm and the residual, on the regions of nets/gmflow/windows.h. The merge that follows the
-// attention is in v already (nets/gmflow/project.cuh).
+// attention is in v already, and the projection of the keys in q (nets/gmflow/project.cuh). The
+// self-attention also leaves the queries of the cross-attention of its block, the product of what it writes.
 //
 // One block per SM. Each warp keeps 32 queries and their sums in its registers, and the keys and the values
 // come to it, tile after tile, through shared memory.
@@ -27,8 +28,13 @@ namespace kirari::gpu::cuda::gmflow {
 struct AttentionParams {
   const uint4 *q, *k;  // of the wave, packed (nets/gmflow/windows.h)
   const uint4* v;      // [tile][32][128] FP16
-  const uint4* x;      // the residual, unless the kernel has none; [image][token][128] FP16, as out
+  const uint4* x;      // of the self-attention, the residual: [image][token][128] FP16, as out
   uint4* out;
+  // Of the self-attention: the queries that it leaves, in the place of its own ones or elsewhere, their
+  // weights, [128 outputs][128 inputs as the norm has them] FP16, and the score of one of them by a key.
+  uint4* next;
+  const uint4* next_weights;
+  float score;
   const int* order;  // Cut::order, from the first tile of the wave
   const Block* blocks;
   const Job* jobs;
@@ -43,11 +49,14 @@ struct AttentionParams {
 // --- Shared memory ---
 
 // The values, then the keys, then the scales of the keys: of each region of a pass, the tiles of an even and
-// of an odd turn. Then the norm and the counts of the relay.
+// of an odd turn. Then the norm, the counts of the relay and, for the self-attention, the weights of the next
+// queries.
 inline constexpr std::uint32_t kPlaces = 2 * kStreams, kKeyBytes = kTile * 128, kScaleBytes = kTile * 8;
 inline constexpr std::uint32_t kKeysAt = kPlaces * kTileBytes, kScalesAt = kKeysAt + kPlaces * kKeyBytes,
                                kNormAt = kScalesAt + kPlaces * kScaleBytes, kHalfNormBytes = 2 * 128 * 2,
-                               kRelayAt = kNormAt + kHalfNormBytes, kAttentionBytes = kRelayAt + 16;
+                               kRelayAt = kNormAt + kHalfNormBytes, kNextAt = kRelayAt + 256;
+template <bool kSelf>
+inline constexpr std::uint32_t kAttentionBytes = kNextAt + (kSelf ? 128 * 256 : 0);
 
 // --- The relay ---
 
@@ -97,7 +106,8 @@ struct Jobs {
 
 // --- A warp ---
 
-template <bool kResidual>
+// kSelf: of a self-attention.
+template <bool kSelf>
 class AttentionWarp {
  public:
   __device__ __forceinline__ AttentionWarp(const AttentionParams& p, std::uint32_t shared)
@@ -123,6 +133,14 @@ class AttentionWarp {
     sit(block_.first);
     ptx::cp_async_wait_all();
     barrier();
+    // Only the end of a pass reads them: they come with the tiles of the second turn.
+    if constexpr (kSelf)
+#pragma unroll
+      for (unsigned i = 0; i < 8; ++i) {
+        const unsigned row = threadIdx.x / 16 + 16 * i, chunk = threadIdx.x % 16;
+        ptx::cp_async16(swizzled(shared_ + kNextAt + row * 256, row, chunk),
+                        p_.next_weights + row * 16 + chunk, true);
+      }
   }
 
   __device__ __forceinline__ void pass(int job) {
@@ -143,6 +161,7 @@ class AttentionWarp {
         if (job + 1 == block_.last)
           for (int sm = block_.take; sm < block_.take + block_.takes; ++sm) a_.take(p_.left, sm);
         close();
+        if constexpr (kSelf) leave_queries();
       }
     }
     if (job + 1 < block_.last) sit(job + 1);
@@ -339,21 +358,23 @@ class AttentionWarp {
   // The norm of the 32 queries and their residual. The rows are sums that were never divided by their
   // weights: their epsilon follows.
   __device__ __forceinline__ void close() {
-    int at[4];  // of the row lane / 4 + 8r, the lane's part. −1: padding, which is not written
+    int at[4];      // of the row lane / 4 + 8r, the lane's part
+    bool there[4];  // or padding, which is not written
     const unsigned lane = threadIdx.x & 31;
     const int image = mine_.query / p_.tiles;
     const int* const order = p_.order + (mine_.query - image * p_.tiles) * kTile + lane / 4;
 #pragma unroll
     for (int r = 0; r < 4; ++r) {
       const int token = __ldg(order + 8 * r);
-      at[r] = token < 0 ? -1 : (image * p_.tokens + token) * 16 + static_cast<int>(lane & 3);
+      there[r] = token >= 0;
+      at[r] = (image * p_.tokens + (token < 0 ? ~token : token)) * 16 + static_cast<int>(lane & 3);
     }
     uint4 x[4][4];  // [32 channels][row]
-    if constexpr (kResidual)
+    if constexpr (kSelf)
 #pragma unroll
       for (int c = 0; c < 4; ++c)
 #pragma unroll
-        for (int r = 0; r < 4; ++r) x[c][r] = __ldg(p_.x + max(at[r], 0) + 4 * c);
+        for (int r = 0; r < 4; ++r) x[c][r] = __ldg(p_.x + at[r] + 4 * c);
     __half2 gain[4], offset[4];
 #pragma unroll
     for (int r = 0; r < 4; ++r) {
@@ -373,18 +394,48 @@ class AttentionWarp {
       const std::uint32_t gamma[4] = {g.x, g.y, g.z, g.w}, beta[4] = {b.x, b.y, b.z, b.w};
 #pragma unroll
       for (int r = 0; r < 4; ++r) {
-        const uint4 v = kResidual ? x[c][r] : make_uint4(0, 0, 0, 0);
+        const uint4 v = kSelf ? x[c][r] : make_uint4(0, 0, 0, 0);
         const std::uint32_t from[4] = {v.x, v.y, v.z, v.w};
         std::uint32_t to[4];
 #pragma unroll
         for (int j = 0; j < 4; ++j) {
           const __half2 z = __hfma2(as_half2(a_.o[r / 2][4 * c + j][r % 2]), gain[r], offset[r]);
           const __half2 y = __hfma2(z, as_half2(gamma[j]), as_half2(beta[j]));
-          to[j] = as_word(kResidual ? __hadd2(y, as_half2(from[j])) : y);
+          to[j] = as_word(kSelf ? __hadd2(y, as_half2(from[j])) : y);
+          if constexpr (kSelf) a_.o[r / 2][4 * c + j][r % 2] = to[j];
         }
-        if (at[r] >= 0) p_.out[at[r] + 4 * c] = make_uint4(to[0], to[1], to[2], to[3]);
+        if (there[r]) p_.out[at[r] + 4 * c] = make_uint4(to[0], to[1], to[2], to[3]);
       }
     }
+  }
+  // The next queries: the product of the 32 rows that close() has left.
+  __device__ __forceinline__ void leave_queries() {
+    const unsigned lane = threadIdx.x & 31, row = (lane & 7) + (lane >> 4) * 8;
+    const std::uint32_t weights = swizzled(shared_ + kNextAt + row * 256, row, lane >> 3 & 1);
+    const auto read = [&](std::uint32_t from, int tick) {
+      ptx::ldmatrix4(ready_.of, (from + static_cast<std::uint32_t>(tick / 8) * 16 * 256) ^
+                                    static_cast<std::uint32_t>(2 * (tick % 8) << 4));
+    };
+    Rows q;
+#pragma unroll
+    for (int m = 0; m < 2; ++m)
+#pragma unroll
+      for (int n = 0; n < 16; ++n) q[m][n][0] = q[m][n][1] = 0;
+    std::uint32_t before = 0U, last = 0U;  // as in compare()
+    read(weights, 0);
+#pragma unroll
+    for (int tick = 0; tick < 64; ++tick) {
+      const int n = tick / 8, k = tick % 8;
+      const Operands now = ready_;
+      if (tick < 63) read(weights ^ pin(before, p_.zero), tick + 1);
+#pragma unroll
+      for (int j = 0; j < 2; ++j)
+#pragma unroll
+        for (int m = 0; m < 2; ++m) multiply(q[m][2 * n + j], a_.o[m], k, now.of[2 * j], now.of[2 * j + 1]);
+      before = last;
+      last = q[1][2 * n + 1][1];
+    }
+    QueryTile::write(p_.next, mine_.query, q, p_.score);
   }
 
   const AttentionParams& p_;
@@ -408,11 +459,11 @@ class AttentionWarp {
 
 // --- The block ---
 
-template <bool kResidual>
+template <bool kSelf>
 static __global__ void __launch_bounds__(kThreads, 1) attend(AttentionParams p) {
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor these 8-bit products
   extern __shared__ unsigned char memory[];
-  AttentionWarp<kResidual> warp(p, ptx::smem_u32(memory));
+  AttentionWarp<kSelf> warp(p, ptx::smem_u32(memory));
   warp.begin();
   const Block block = p.blocks[blockIdx.x];
   for (int job = block.first; job < block.last; ++job) warp.pass(job);

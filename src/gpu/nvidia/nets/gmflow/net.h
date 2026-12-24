@@ -1,4 +1,4 @@
-// Sections: Attention; Backbone; Convex upsampling; MLP; Propagation; Transformer.
+// Sections: Attention; Backbone; Convex upsampling; Global matching; MLP; Propagation; Transformer.
 //
 // The attention layers of native GMFlow's transformer (docs/engines.md): a layer of the plan of
 // onnx/gmflow_attention.h run by the kernels of nets/gmflow/attention.cuh (the QKV GEMM, then the attention
@@ -106,6 +106,47 @@ class GmflowConvexNet {
   virtual cudaError_t run(cudaStream_t stream, const void* features, const float* flow, void* workspace,
                           float* output) const = 0;
 };
+
+// The version of resident_convex.cu, for weights already checked, its launches cut for a card.
+std::unique_ptr<GmflowConvexNet> make_resident_convex(const onnx::GmflowUpsampler& weights, int height,
+                                                      int width, const bands::Card& card, std::string& error);
+// The version of an RTX 20.
+std::unique_ptr<GmflowConvexNet> make_layer_convex(const onnx::GmflowUpsampler& weights, int height,
+                                                   int width, std::string& error);
+
+}  // namespace kirari::gpu::cuda
+
+// --- Global matching ---
+
+// GMFlow's flow at the eighth: each token against all those of the other image, then the flow of each token
+// against all those of its own image (docs/engines.md).
+
+namespace kirari::gpu::cuda {
+
+class GmflowGlobalNet {
+ public:
+  virtual ~GmflowGlobalNet() = default;
+  // height × width: the tokens of an image. From the RTX 30 on, the kernels that keep one block per SM
+  // (resident_global.cu); on an RTX 20, the launches of kernels.h. Nothing, and error filled, if the weights
+  // are not those of the 128 channels or if memory runs out.
+  static std::unique_ptr<GmflowGlobalNet> create(const onnx::GmflowPropagation& weights, int height,
+                                                 int width, std::string& error);
+  virtual std::size_t scratch_bytes() const = 0;
+
+  // tokens: [2][height × width][128] FP16, out of the transformer. The flows of both directions, flow and
+  // out: [2][height × width][2] FP32, x then y, in tokens. The regions are distinct, tokens and scratch
+  // aligned on 16 bytes. The launches can be captured in a CUDA graph. One run at a time on an instance.
+  virtual cudaError_t match(cudaStream_t stream, const void* tokens, void* scratch, void* out) const = 0;
+  virtual cudaError_t propagate(cudaStream_t stream, const void* tokens, const void* flow, void* scratch,
+                                void* out) const = 0;
+};
+
+// The version of resident_global.cu, for weights already checked, its launches cut for a card.
+std::unique_ptr<GmflowGlobalNet> make_resident_global(const onnx::GmflowPropagation& weights, int height,
+                                                      int width, const bands::Card& card, std::string& error);
+// The version of an RTX 20.
+std::unique_ptr<GmflowGlobalNet> make_layer_global(const onnx::GmflowPropagation& weights, int height,
+                                                   int width, std::string& error);
 
 }  // namespace kirari::gpu::cuda
 

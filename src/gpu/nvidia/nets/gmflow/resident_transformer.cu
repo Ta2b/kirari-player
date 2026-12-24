@@ -2,7 +2,7 @@
 // the projections (nets/gmflow/project.cuh), the attention on whole regions
 // (nets/gmflow/window_attention.cuh) and the MLP (nets/gmflow/dense.cuh), at one scale.
 //
-// The regions go by waves: q, k and v of a wave are computed, read by its attention and written over by the
+// The regions go by waves: q, k and v of a wave are computed, read by its attentions and written over by the
 // next ones, so that they stay in the L2. A wave goes through both attentions of a block; then the MLP, on
 // all the tokens. A card whose L2 would ask for too many waves does them all at once.
 #include <algorithm>
@@ -17,6 +17,7 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/bands.h"
 #include "gpu/nvidia/nets/gmflow/dense.cuh"
+#include "gpu/nvidia/nets/gmflow/laid_out.cuh"
 #include "gpu/nvidia/nets/gmflow/net.h"
 #include "gpu/nvidia/nets/gmflow/project.cuh"
 #include "gpu/nvidia/nets/gmflow/window_attention.cuh"
@@ -28,11 +29,6 @@ using namespace gmflow;
 
 constexpr int kModel = onnx::kGmflowModel, kHidden = 1024;
 constexpr float kLog2e = 1.4426950408889634F;
-using Words = std::vector<std::uint32_t>;
-
-constexpr std::size_t at(int i) {
-  return static_cast<std::size_t>(i);
-}
 
 // --- Weights ---
 
@@ -42,60 +38,59 @@ constexpr int channel(int n) {
   return 32 * (tile / 4) + 8 * t + 2 * (tile % 4) + n % 2;
 }
 
-std::uint32_t halves(float low, float high) {
-  const auto bits = [](float v) { return std::uint32_t{__half_as_ushort(__float2half_rn(v))}; };
-  return bits(low) | bits(high) << 16U;
-}
-
-// The four words of each lane for the outputs 16n to 16n + 15 and the inputs 16k to 16k + 15 of a product:
-// b0 and b1 of the first n8 tile, then of the second. weight(output, input).
-template <typename Weight>
-void put(Words& out, int n, int k, const Weight& weight) {
-  for (int lane = 0; lane < 32; ++lane)
-    for (const int tile : {0, 8})
-      for (const int half : {0, 8}) {
-        const int to = 16 * n + tile + lane / 4, from = 16 * k + half + 2 * (lane % 4);
-        out.push_back(halves(weight(to, from), weight(to, from + 1)));
-      }
-}
-
 void put_norm(Words& out, const std::vector<float>& gamma, const std::vector<float>& beta) {
   for (int first = 0; first < kModel; first += 2)
     for (const std::vector<float>* values : {&gamma, &beta})
       for (int i = 0; i < 2; ++i) out.push_back(std::bit_cast<std::uint32_t>((*values)[at(first + i)]));
 }
 
-// v · mergeᵀ: the merge follows a sum of values, that of the merged values is the same.
-std::vector<float> merged(const onnx::GmflowAttentionLayer& a) {
-  std::vector<double> sums(at(kModel * kModel), 0.);
+// The queries of a layer whose keys are the tokens themselves: [channel of a key][channel of a token].
+std::vector<float> queries(const onnx::GmflowAttentionLayer& a) {
+  std::vector<float> turned(at(kModel * kModel));  // the projection of the keys, transposed
   for (int to = 0; to < kModel; ++to)
-    for (int i = 0; i < kModel; ++i) {
-      const auto by = static_cast<double>(a.merge[at(to * kModel + i)]);
-      for (int from = 0; from < kModel; ++from)
-        sums[at(to * kModel + from)] +=
-            by * static_cast<double>(a.qkv[at(((2 * kModel) + i) * kModel + from)]);
-    }
-  std::vector<float> out(sums.size());
-  std::ranges::transform(sums, out.begin(), [](double v) { return static_cast<float>(v); });
-  return out;
+    for (int from = 0; from < kModel; ++from)
+      turned[at(from * kModel + to)] = a.qkv[at((kModel + to) * kModel + from)];
+  return product(turned.data(), a.qkv.data(), kModel, kModel, kModel);
+}
+// The merge follows a sum of values: that of the merged values is the same.
+std::vector<float> values(const onnx::GmflowAttentionLayer& a) {
+  return product(a.merge.data(), a.qkv.data() + at(2 * kModel * kModel), kModel, kModel, kModel);
 }
 
-// Each warp has 16 channels of q, of k and of v, four consecutive ones for a lane. Those of v are in the
-// order that the norm after the attention needs.
-Words projection(const onnx::GmflowAttentionLayer& a) {
-  const std::vector<float> values = merged(a);
+// What project() reads: each warp has 16 channels of the queries, in their order, and of both values, four
+// consecutive ones for a lane, in the order that the norm after the attention needs.
+Words projection(const onnx::GmflowAttentionLayer& self, const onnx::GmflowAttentionLayer& cross,
+                 const std::array<float, kModel>& centre) {
+  const std::array<std::vector<float>, 3> of{queries(self), values(self), values(cross)};
   Words out;
-  for (int warp = 0; warp < kWarps; ++warp)
+  for (int warp = 0; warp < kWarps; ++warp) {
     for (int tile = 0; tile < 6; ++tile)
       for (int k = 0; k < 8; k += 2)
         for (int lane = 0; lane < 32; ++lane)
           for (int half = 0; half < 4; ++half) {
-            const int n = lane / 4, from = 16 * k + 8 * half + 2 * (lane % 4), part = tile / 2;
-            const int to = 16 * warp + 4 * (n / 2) + 2 * (tile % 2) + n % 2;
-            const float* const row = part == 2 ? values.data() + at(channel(to) * kModel)
-                                               : a.qkv.data() + at((part * kModel + to) * kModel);
+            const int n = lane / 4, from = 16 * ((k + half / 2) ^ warp) + 8 * (half % 2) + 2 * (lane % 4);
+            const int to = tile < 2 ? 16 * warp + 8 * tile + n
+                                    : channel(16 * warp + 4 * (n / 2) + 2 * (tile % 2) + n % 2);
+            const float* const row = of[at(tile / 2)].data() + at(to * kModel);
             out.push_back(halves(row[from], row[from + 1]));
           }
+    for (int lane = 0; lane < 32; ++lane) {
+      for (int half = 0; half < 2; ++half) {
+        const int from = 16 * warp + 8 * half + 2 * (lane % 4);
+        out.push_back(halves(centre[at(from)], centre[at(from + 1)]));
+      }
+      out.resize(out.size() + 2);
+    }
+  }
+  return out;
+}
+// What the self-attention multiplies its results by, in the order that its norm has left them.
+Words next_queries(const onnx::GmflowAttentionLayer& cross) {
+  const std::vector<float> of = queries(cross);
+  Words out;
+  for (int to = 0; to < kModel; ++to)
+    for (int n = 0; n < kModel; n += 2)
+      out.push_back(halves(of[at(to * kModel + channel(n))], of[at(to * kModel + channel(n + 1))]));
   return out;
 }
 
@@ -126,8 +121,10 @@ void put_stage(Words& out, const Stage& s, const onnx::GmflowMlpLayer& from) {
   }
 }
 
+// Those of the attentions of a block.
 struct Attention {
-  DeviceBuffer projection, norm;
+  DeviceBuffer projection, next_queries;
+  std::array<DeviceBuffer, 2> norm;  // self, cross
 };
 struct Dense {
   DeviceBuffer weights, norm;
@@ -136,25 +133,10 @@ struct Dense {
 
 // --- Launches ---
 
-// The tables of a launch, placed in one buffer.
+// Those of a launch, in the book.
 struct Tables {
   int blocks = 0;
   std::array<std::size_t, 2> at{};  // of the blocks, of the jobs or the parts
-};
-class Book {
- public:
-  template <typename T>
-  std::size_t add(const std::vector<T>& values) {
-    const std::size_t from = bytes_.size();
-    const auto* const data = reinterpret_cast<const std::byte*>(values.data());
-    bytes_.insert(bytes_.end(), data, data + values.size() * sizeof(T));
-    bytes_.resize((bytes_.size() + 15) / 16 * 16);
-    return from;
-  }
-  cudaError_t send(DeviceBuffer& to) const { return to.upload(bytes_.data(), bytes_.size()); }
-
- private:
-  std::vector<std::byte> bytes_;
 };
 
 struct WaveTables {
@@ -204,9 +186,8 @@ class ResidentTransformer final : public GmflowTransformerNet {
                                   static_cast<int>(bytes));
     };
     for (const cudaError_t e :
-         {allow(project<false>, kProjectBytes<false>), allow(project<true>, kProjectBytes<true>),
-          allow(gmflow::attend<false>, kAttentionBytes), allow(gmflow::attend<true>, kAttentionBytes),
-          allow(dense, kDenseBytes)})
+         {allow(project, kProjectBytes), allow(gmflow::attend<false>, kAttentionBytes<false>),
+          allow(gmflow::attend<true>, kAttentionBytes<true>), allow(dense, kDenseBytes)})
       if (e != cudaSuccess) return e;
     return cudaSuccess;
   }
@@ -217,11 +198,14 @@ class ResidentTransformer final : public GmflowTransformerNet {
       return to.upload(words.data(), words.size() * 4);
     };
     score_ = attention.scale * kLog2e;
-    attention_ = std::vector<Attention>(attention.layers.size());
+    attention_ = std::vector<Attention>(attention.layers.size() / 2);
     for (std::size_t i = 0; i < attention_.size(); ++i) {
-      const onnx::GmflowAttentionLayer& from = attention.layers[i];
-      if (const auto e = send(attention_[i].projection, projection(from)); e != cudaSuccess) return e;
-      if (const auto e = send(attention_[i].norm, half_norm(from)); e != cudaSuccess) return e;
+      const onnx::GmflowAttentionLayer &self = attention.layers[2 * i], &cross = attention.layers[2 * i + 1];
+      Attention& to = attention_[i];
+      for (const cudaError_t e : {send(to.projection, projection(self, cross, attention.centres[i])),
+                                  send(to.next_queries, next_queries(cross)),
+                                  send(to.norm[0], half_norm(self)), send(to.norm[1], half_norm(cross))})
+        if (e != cudaSuccess) return e;
     }
     dense_ = std::vector<Dense>(mlp.layers.size());
     for (std::size_t i = 0; i < dense_.size(); ++i) {
@@ -277,47 +261,46 @@ class ResidentTransformer final : public GmflowTransformerNet {
   }
   Handover left() const { return {left_.as<uint4>(), ready_.as<unsigned>()}; }
 
-  // The attention of a layer on a wave: q from queries, k and v from keys.
-  void attend(cudaStream_t stream, int layer, const Grid& grid, const WaveTables& wave, const uint4* queries,
-              const uint4* keys, uint4* out) const {
-    const Attention& a = attention_[at(layer)];
-    const bool cross = layer % 2 == 1;
+  // The attentions of a block on a wave: x + the self-attention in self, the cross-attention in message.
+  void attend(cudaStream_t stream, int block, const Grid& grid, const WaveTables& wave, const uint4* x,
+              uint4* self, uint4* message) const {
+    const Attention& a = attention_[at(block)];
     const int* const order = table<int>(grid.order) + wave.first * kTile;
-    const ProjectParams to{.queries = queries,
-                           .keys = keys,
-                           .q = projected_[0].as<uint4>(),
-                           .k = projected_[1].as<uint4>(),
-                           .v = projected_[2].as<uint2>(),
-                           .weights = a.projection.as<const uint4>(),
-                           .order = order,
-                           .tiles = wave.tiles,
-                           .tokens = tokens_,
-                           .images = images_,
-                           .score = score_};
-    const int blocks = std::min(sms_, wave.tiles * images_);
-    if (cross)
-      project<true><<<blocks, kThreads, kProjectBytes<true>, stream>>>(to);
-    else
-      project<false><<<blocks, kThreads, kProjectBytes<false>, stream>>>(to);
-    const Tables& t = wave.attention[cross ? 1 : 0];
-    const AttentionParams on{.q = projected_[0].as<const uint4>(),
-                             .k = projected_[1].as<const uint4>(),
-                             .v = projected_[2].as<const uint4>(),
-                             .x = queries,
-                             .out = out,
+    auto *const q = projected_[0].as<uint4>(), *const k = projected_[1].as<uint4>();
+    project<<<std::min(sms_, wave.tiles * images_), kThreads, kProjectBytes, stream>>>(
+        {.x = x,
+         .q = q,
+         .k = k,
+         .v = {projected_[2].as<uint2>(), projected_[3].as<uint2>()},
+         .weights = a.projection.as<const uint4>(),
+         .order = order,
+         .tiles = wave.tiles,
+         .tokens = tokens_,
+         .images = images_,
+         .score = score_});
+    const auto on = [&](int cross) {
+      const Tables& t = wave.attention[at(cross)];
+      return AttentionParams{.q = q,
+                             .k = k,
+                             .v = projected_[at(2 + cross)].as<const uint4>(),
+                             .x = x,
+                             .out = cross != 0 ? message : self,
+                             .next = q,
+                             .next_weights = a.next_queries.as<const uint4>(),
+                             .score = score_,
                              .order = order,
                              .blocks = table<Block>(t.at[0]),
                              .jobs = table<Job>(t.at[1]),
-                             .norm = a.norm.as<const uint4>(),
+                             .norm = a.norm[at(cross)].as<const uint4>(),
                              .left = left(),
                              .tiles = wave.tiles,
                              .tokens = tokens_,
                              .epsilon = epsilon_,
                              .zero = 0};
-    if (cross)  // its residual comes with the MLP
-      gmflow::attend<false><<<t.blocks, kThreads, kAttentionBytes, stream>>>(on);
-    else
-      gmflow::attend<true><<<t.blocks, kThreads, kAttentionBytes, stream>>>(on);
+    };
+    gmflow::attend<true><<<wave.attention[0].blocks, kThreads, kAttentionBytes<true>, stream>>>(on(0));
+    // Its residual comes with the MLP.
+    gmflow::attend<false><<<wave.attention[1].blocks, kThreads, kAttentionBytes<false>, stream>>>(on(1));
   }
 
   cudaError_t launch_blocks(cudaStream_t stream, const void* in, void* out, void* self,
@@ -326,10 +309,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
     auto *const x = static_cast<uint4*>(self), *const m = static_cast<uint4*>(message);
     for (int block = 0; block < onnx::kGmflowBlocks; ++block) {
       const Grid& grid = grids_[at(block % 2)];
-      for (const WaveTables& wave : grid.waves) {
-        attend(stream, 2 * block, grid, wave, current, current, x);
-        attend(stream, 2 * block + 1, grid, wave, x, current, m);
-      }
+      for (const WaveTables& wave : grid.waves) attend(stream, block, grid, wave, current, x, m);
       const Dense& d = dense_[at(block)];
       dense<<<parts_.blocks, kThreads, kDenseBytes, stream>>>({.x = x,
                                                                .message = m,
@@ -353,7 +333,9 @@ class ResidentTransformer final : public GmflowTransformerNet {
   std::array<Grid, 2> grids_;
   Tables parts_;
   DeviceBuffer book_, left_, ready_;
-  std::array<DeviceBuffer, 3> projected_;  // q, k and v of a wave
+  // Of a wave: the queries, those of the cross-attention in the place of the others once these are read; the
+  // keys; the values of the self- and of the cross-attention.
+  std::array<DeviceBuffer, 4> projected_;
 };
 
 }  // namespace

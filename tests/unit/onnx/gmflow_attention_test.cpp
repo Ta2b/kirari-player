@@ -393,6 +393,7 @@ TEST_CASE("native GMFlow: the attention plan holds, its faults are refused", "[o
   CHECK(broken([](GmflowAttention& a) { a.layers[2].qkv[7] = 1e5F; }));  // outside the kernels' FP16
   CHECK(broken([](GmflowAttention& a) { a.layers[9].merge[3] = std::numeric_limits<float>::infinity(); }));
   CHECK(broken([](GmflowAttention& a) { a.layers[4].gamma[0] = std::numeric_limits<float>::quiet_NaN(); }));
+  CHECK(broken([](GmflowAttention& a) { a.centres[5][7] = std::numeric_limits<float>::quiet_NaN(); }));
 }
 
 // The nodes found by their output and not by their name, which the reader indexes too.

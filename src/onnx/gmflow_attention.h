@@ -51,10 +51,13 @@ struct GmflowAttnOp {
 // at an eighth, 8 × 8 at a quarter; the shift of a shifted layer is half a window (rounded down) and the mask
 // is mask between two different regions of the shifted image (three per axis).
 struct GmflowAttention {
-  float scale = 0.F;                         // of q kᵀ: 1/√128
-  float mask = 0.F;                          // -100
-  float epsilon = 0.F;                       // of the norm1 LayerNorms
-  std::array<int, 2> splits{};               // windows per side, at an eighth then at a quarter
+  float scale = 0.F;            // of q kᵀ: 1/√128
+  float mask = 0.F;             // -100
+  float epsilon = 0.F;          // of the norm1 LayerNorms
+  std::array<int, 2> splits{};  // windows per side, at an eighth then at a quarter
+  // About the mean of each channel of the tokens that enter a block, for the kernels that compare the tokens
+  // in few bits; what is taken off all the keys changes no softmax.
+  std::array<std::array<float, kGmflowModel>, kGmflowBlocks> centres{};
   std::vector<GmflowAttentionLayer> layers;  // kGmflowLayers: self of block b at 2b, cross at 2b + 1
   int tensors = 0;
   int input = 0;

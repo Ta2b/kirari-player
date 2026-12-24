@@ -25,6 +25,19 @@ std::unexpected<Refusal> missing(std::string detail) {
       Refusal{RefusalCode::ModelMismatch, "native GMFlow: attention not recognized: " + std::move(detail)});
 }
 
+// The means of the channels of the tokens that enter each block, where they reach 2 over four pairs of anime
+// frames, to the nearest half (GmflowAttention::centres). The error of the flow with these fourteen is about
+// that with all of them (docs/engines.md).
+struct Centre {
+  std::size_t block, channel;
+  float mean;
+};
+constexpr std::array kCentres{Centre{0, 29, 3.F},    Centre{1, 73, 2.F},   Centre{1, 123, 2.5F},
+                              Centre{2, 88, 2.F},    Centre{2, 113, 3.F},  Centre{3, 50, -2.F},
+                              Centre{3, 88, 6.F},    Centre{3, 113, 3.F},  Centre{4, 24, -4.5F},
+                              Centre{4, 41, 2.F},    Centre{4, 90, 4.F},   Centre{5, 86, 2.5F},
+                              Centre{5, 102, -2.5F}, Centre{5, 117, -2.5F}};
+
 constexpr std::string_view kLayers = "/flownet/transformer/layers.";
 constexpr std::string_view kWeights = "gmfss.flownet.transformer.layers.";
 constexpr int kD = kGmflowModel;
@@ -450,6 +463,7 @@ std::expected<GmflowAttention, Refusal> gmflow_attention(std::span<const std::by
   }
   a.scale = static_cast<float>(1.0 / std::sqrt(static_cast<double>(kD)));
   a.epsilon = reading.epsilon;
+  for (const Centre& c : kCentres) a.centres[c.block][c.channel] = c.mean;
   build_plan(a);
   if (auto ok = gmflow_attention_check(a); !ok) return std::unexpected(std::move(ok.error()));
   return a;

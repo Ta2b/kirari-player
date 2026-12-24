@@ -6,6 +6,7 @@
 #include <limits>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/conv/net.h"
 #include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/nets/gmflow/backbone.cuh"
 #include "gpu/nvidia/nets/gmflow/convex_math.h"
@@ -129,6 +130,13 @@ class Net final : public GmflowConvexNet {
 
 }  // namespace
 
+std::unique_ptr<GmflowConvexNet> make_layer_convex(const onnx::GmflowUpsampler& weights, int height,
+                                                   int width, std::string& error) {
+  auto net = std::make_unique<Net>(height, width);
+  if (!net->build(weights, error)) return nullptr;
+  return net;
+}
+
 std::unique_ptr<GmflowConvexNet> GmflowConvexNet::create(const onnx::GmflowUpsampler& weights, int height,
                                                          int width, std::string& error) {
   if (const auto pixels = std::int64_t{height} * width;
@@ -142,9 +150,10 @@ std::unique_ptr<GmflowConvexNet> GmflowConvexNet::create(const onnx::GmflowUpsam
     error = "convex upsampling: convolution shapes";
     return nullptr;
   }
-  auto net = std::make_unique<Net>(height, width);
-  if (!net->build(weights, error)) return nullptr;
-  return net;
+  if (!resident::supported()) return make_layer_convex(weights, height, width, error);
+  bands::Card card;
+  if (!resident::read_card(card, error)) return nullptr;
+  return make_resident_convex(weights, height, width, card, error);
 }
 
 }  // namespace kirari::gpu::cuda
