@@ -55,6 +55,12 @@ int fold_grid_transposes(Graph& graph);
 // false for a graph the engine will compute in float.
 int fuse_conv_bias(Graph& graph, bool round_half = true);
 
+// Sub(Relu(x), Mul(slope, Relu(Neg(x)))) with a single constant slope, how GMFSS's graphs write each PReLU of
+// their fusion, feature and metric networks: LeakyRelu(x), the same values. It enters a Conv's epilogue like
+// any other activation, and Neg, which no Nhwc16 tensor goes through, no longer keeps the network in Nchw,
+// away from the kernels that read whole tiles. The nodes it no longer needs leave with eliminate_dead_code.
+int fuse_leaky_relus(Graph& graph);
+
 // Conv followed by an Add with an activation of the same shape: the residual enters the epilogue.
 int fuse_residuals(Graph& graph);
 
@@ -167,6 +173,7 @@ struct PassStats {
   int identities = 0;
   int pixel_shuffles = 0;
   int bias = 0;
+  int leaky_relus = 0;
   int residuals = 0;
   int activations = 0;
   int gates = 0;
