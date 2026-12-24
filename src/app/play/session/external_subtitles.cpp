@@ -177,8 +177,9 @@ std::pair<std::string, std::string> language_beside(const std::filesystem::path&
   if (const std::string_view named = media::language_from_title(tags.groups); !named.empty())
     return {std::string(named), language_name(named)};
   const std::string stem = core::to_utf8(path.stem());
-  // It names the subtitles, whatever the group beside it says of the sound ("161 VOSTFR (JAP)").
-  if (core::ascii_lower(stem).contains("vostfr")) return {"fre", language_name("fre")};
+  // These name the subtitles, whatever the group beside them says of the sound ("161 VOSTFR (JAP)").
+  const std::string lower = core::ascii_lower(stem);
+  if (lower.contains("vostfr") || lower.contains("subfrench")) return {"fre", language_name("fre")};
   if (const std::string_view named = media::language_from_title(tags.shared); !named.empty())
     return {std::string(named), language_name(named)};
   return language_of(core::ascii_lower(subs::name_hint(stem, tags.rest)));

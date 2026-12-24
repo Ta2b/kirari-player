@@ -350,18 +350,18 @@ Suffix suffix_word(std::string_view word) {
   const std::string h = lowered(word);
   const std::string_view base = base_of(h);
   constexpr std::string_view kWestern[] = {
-      "en",        "eng",        "english",   "anglais",    "englisch",  "inglés",     "ingles", "vosta",
-      "fr",        "fra",        "fre",       "french",     "français",  "francais",   "vf",     "vff",
-      "vfq",       "vfi",        "vostfr",    "truefrench", "québécois", "quebecois",  "es",     "spa",
-      "esp",       "lat",        "spanish",   "español",    "espanol",   "espagnol",   "latino", "castellano",
-      "castilian", "de",         "deu",       "ger",        "german",    "deutsch",    "alemán", "aleman",
-      "allemand",  "it",         "ita",       "italian",    "italiano",  "italien",    "pt",     "por",
-      "pob",       "portuguese", "português", "portugues",  "portugais", "brasileiro", "nl",     "nld",
-      "dut",       "dutch",      "sv",        "swe",        "no",        "nor",        "nb",     "nob",
-      "nn",        "nno",        "da",        "dan",        "fi",        "fin",        "is",     "isl",
-      "ice",       "ca",         "cat",       "eu",         "eus",       "baq",        "gl",     "glg",
-      "id",        "ind",        "ms",        "msa",        "may",       "und",        "mul",    "brazilian",
-      "nederlands"};
+      "en",         "eng",       "english",    "anglais",   "englisch",   "inglés",    "ingles",     "vosta",
+      "fr",         "fra",       "fre",        "french",    "français",   "francais",  "vf",         "vff",
+      "vfq",        "vfi",       "vostfr",     "subfrench", "truefrench", "québécois", "quebecois",  "es",
+      "spa",        "esp",       "lat",        "spanish",   "español",    "espanol",   "espagnol",   "latino",
+      "castellano", "castilian", "de",         "deu",       "ger",        "german",    "deutsch",    "alemán",
+      "aleman",     "allemand",  "it",         "ita",       "italian",    "italiano",  "italien",    "pt",
+      "por",        "pob",       "portuguese", "português", "portugues",  "portugais", "brasileiro", "nl",
+      "nld",        "dut",       "dutch",      "sv",        "swe",        "no",        "nor",        "nb",
+      "nob",        "nn",        "nno",        "da",        "dan",        "fi",        "fin",        "is",
+      "isl",        "ice",       "ca",         "cat",       "eu",         "eus",       "baq",        "gl",
+      "glg",        "id",        "ind",        "ms",        "msa",        "may",       "und",        "mul",
+      "brazilian",  "nederlands"};
   constexpr std::string_view kMarks[] = {"forced", "default", "sdh", "cc",  "hi",  "full", "signs", "songs",
                                          "utf8",   "utf-8",   "ass", "ssa", "srt", "vtt",  "vo",    "vost"};
   // Written against other characters ("日本語字幕").
@@ -423,12 +423,22 @@ bool release_word(std::string_view word) {
   return std::ranges::contains(kWords, std::string_view(core::ascii_lower(base_of(word))));
 }
 
+// What releases put right behind a language spelled out: "German.UNCUT.2007.ANiME", "GERMAN.ML.ANiME",
+// "SPANiSH.DOC". Too common in the titles for release_word.
+bool behind_language(std::string_view word) {
+  constexpr std::string_view kWords[] = {
+      "anime",  "uncut", "ml",   "custom",   "complete", "remastered", "internal", "fs",   "ws",
+      "ld",     "dv",    "dd",   "dtsd",     "doku",     "doc",        "docu",     "pal",  "ntsc",
+      "satrip", "dtv",   "pdtv", "subtitle", "softsub",  "softsubs",   "hardsub",  "bdmv", "nfofix"};
+  return std::ranges::contains(kWords, std::string_view(core::ascii_lower(base_of(word))));
+}
+
 // What no title has: the marks of the releases, and a language in its own name.
 bool only_in_release(std::string_view word) {
-  constexpr std::string_view kWords[] = {"vostfr",    "vff",        "vfq",    "vfi",      "truefrench",
-                                         "français",  "francais",   "vosta",  "deutsch",  "español",
-                                         "espanol",   "castellano", "latino", "italiano", "português",
-                                         "portugues", "nederlands", "polski"};
+  constexpr std::string_view kWords[] = {"vostfr",     "subfrench", "vff",        "vfq",    "vfi",
+                                         "truefrench", "français",  "francais",   "vosta",  "deutsch",
+                                         "español",    "espanol",   "castellano", "latino", "italiano",
+                                         "português",  "portugues", "nederlands", "polski"};
   return std::ranges::any_of(core::split(word, '-'), [&](std::string_view part) {
     return std::ranges::contains(kWords, std::string_view(lowered(part)));
   });
@@ -509,8 +519,15 @@ struct After {
 bool spelled_by_release(const Before& before, const After& after) {
   if (before.in_release) return true;
   if (after.word.empty()) return false;
-  return before.numbered || !ends_title(after.word) || core::iequal(after.then, "anime") ||
+  return before.numbered || !ends_title(after.word) || behind_language(after.then) ||
          core::iequal(after.then, "dl");
+}
+
+// Whether the word behind a language ends the title: "GERMAN.ML.ANiME", but not "Japanese.Anime.Classic",
+// unless the episode or the year has come before.
+bool released_behind(const Before& before, const After& after) {
+  return behind_language(after.word) &&
+         (before.numbered || before.in_release || release_word(after.then) || behind_language(after.then));
 }
 
 // Whether a word that names a language is the release's, and not one of a title: among the words of the
@@ -520,8 +537,8 @@ bool said_by_release(std::string_view word, const Before& before, const After& a
   const std::string_view base = base_of(word);
   const bool capitals = in_capitals(base);
   if (base.size() > 3)
-    return (ends && spelled_by_release(before, after)) || track_word(after.word) ||
-           (capitals && before.letters);
+    return ((ends || released_behind(before, after)) && spelled_by_release(before, after)) ||
+           track_word(after.word) || (capitals && before.letters);
   // A code is also a word of many titles ("He", "Est", "it", "NO"), but not behind "Sub". Before it, it can
   // be one: "Dan Da Dan Dub", "Black Cat Dubbed".
   if (base.size() == 3 && track_word(before.word)) return true;
@@ -544,7 +561,8 @@ std::string_view release_language(std::string_view name) {
   std::string_view early;
   for (std::size_t i = 0; i < words.size(); before.word = words[i].text, ++i) {
     const std::string_view word = words[i].text;
-    if (const Suffix kind = suffix_of(word); kind != Suffix::Language) {
+    // "und" is German's "and" in a name, not the tag of a track without a language.
+    if (const Suffix kind = suffix_of(word); kind != Suffix::Language || core::iequal(word, "und")) {
       const bool number = i > 0 && ends_title(word);  // the first word: a title ("86", "2012")
       before.numbered = before.numbered || number;
       before.in_release = number || kind == Suffix::Mark || release_word(word);

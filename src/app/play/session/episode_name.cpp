@@ -127,9 +127,9 @@ bool release_word(std::string_view word) {
   const std::string w = upper(word);
   if (std::ranges::any_of(w, digit) && !std::ranges::all_of(w, digit)) return true;  // "1080P", "X264"
   return std::ranges::contains(
-      std::to_array<std::string_view>({"VOSTFR", "VOSTA",  "VO",      "VF",  "MULTI",  "RAW",  "BD",
-                                       "BDRIP",  "BLURAY", "BLU-RAY", "DVD", "DVDRIP", "WEB",  "WEBRIP",
-                                       "WEB-DL", "HDTV",   "TV",      "END", "FIN",    "FINAL"}),
+      std::to_array<std::string_view>({"VOSTFR", "SUBFRENCH", "VOSTA",  "VO",      "VF",  "MULTI",  "RAW",
+                                       "BD",     "BDRIP",     "BLURAY", "BLU-RAY", "DVD", "DVDRIP", "WEB",
+                                       "WEBRIP", "WEB-DL",    "HDTV",   "TV",      "END", "FIN",    "FINAL"}),
       w);
 }
 
