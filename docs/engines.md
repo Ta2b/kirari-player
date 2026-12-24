@@ -710,23 +710,32 @@ trial registry (a `reserved path: name` comment, checked by `tools/ci/check-tria
 ### The final warp
 
 One kernel per law and filter (`kernels/warp/warp.cu`) moves the two frames of a pair to the output's instant, at the
-output's size. It reads the motion as RIFE and DistilDRBA write it under CUDA, the four values of a point side by side
-(`motion.cuh`), and the frames by aligned words of four halves: the weights of a Catmull-Rom row are shifted onto the
-two words that hold its points, 24 reads of 8 bytes per frame and pixel instead of 48 of 2 (`image.cuh`). That takes
-rows that start on 8 bytes, a width multiple of 4; the borders and the other widths read point by point. The pair's
-global motion (`pan.cu`) serves all its warps.
+output's size.
 
-L4 (58 SMs, 900 MHz, driver 580.82.07), the kernel alone, five ABBA rounds, before → after, 95 % interval of 0.6
-points at most (1.7 for the middle at 4K), Catmull-Rom to the RGBA16 ring:
+- **The motion**, which RIFE and DistilDRBA write under CUDA with the four values of a point side by side, is read
+  between its points by the texture units (`motion.cuh`): a fetch for the flow, one for the mask, instead of eight loads
+  and their blends. Its rows hold a multiple of 16 points, which the padding of both networks gives. A texture is made
+  once (`KeptTextures`, `kernels/texel.h`): the chain writes its motions into the same few tensors.
+- **The frames** are read by aligned words of four halves: the weights of a Catmull-Rom row are shifted onto the two
+  words that hold its points, 24 reads of 8 bytes per frame and pixel instead of 48 of 2 (`image.cuh`), and the 16
+  points are summed in FP16, two at a time. That takes rows that start on 8 bytes, a width multiple of 4; the borders
+  and the other widths read point by point.
+- **The instants that keep the poses** are computed at the points of the motion, by a kernel of their own that blends
+  the flows in FP32: where two motions nearly cancel, an instant magnifies the 8-bit weights of the texture units.
+- The pair's global motion (`pan.cu`) serves all its warps.
+
+L4 (58 SMs, 900 MHz, driver 580.82.07), the kernel alone, ABBA rounds, 95 % interval of 2 points at most, Catmull-Rom to
+the RGBA16 ring; the kernels of version 0.13.1 → these:
 
 | Output, motion | At the instant | From the middle | From the middle, global motion | Poses kept (their field: once per warp) |
 |---|---|---|---|---|
-| 3840 × 2160, 1080p | 2.17 → 1.07 ms (−50 %) | 2.52 → 1.29 ms (−49 %) | 2.84 → 1.28 ms (−55 %) | 2.58 + 0.47 → 1.24 + 0.24 ms (−52 %) |
-| 2560 × 1440, 720p | 0.96 → 0.48 ms (−50 %) | 1.12 → 0.54 ms (−51 %) | 1.26 → 0.58 ms (−54 %) | 1.15 + 0.21 → 0.56 + 0.11 ms (−51 %) |
-| 1920 × 1080, 1080p | 0.56 → 0.29 ms (−49 %) | 0.65 → 0.32 ms (−51 %) | 0.72 → 0.34 ms (−53 %) | 0.67 + 0.47 → 0.33 + 0.24 ms (−50 %) |
+| 3840 × 2160, 1080p | 2.17 → 0.91 ms (−58 %) | 2.52 → 0.93 ms (−63 %) | 2.84 → 0.99 ms (−65 %) | 2.58 + 0.47 → 0.98 + 0.24 ms (−60 %) |
+| 2560 × 1440, 720p | 0.96 → 0.40 ms (−58 %) | 1.12 → 0.42 ms (−62 %) | 1.26 → 0.45 ms (−65 %) | 1.15 + 0.21 → 0.44 + 0.11 ms (−60 %) |
+| 1920 × 1080, 1080p | 0.56 → 0.27 ms (−53 %) | 0.65 → 0.27 ms (−58 %) | 0.72 → 0.28 ms (−61 %) | 0.67 + 0.47 → 0.30 + 0.24 ms (−52 %) |
 
-Bilinear, 4K: 0.85 → 0.78 ms at the instant, 1.09 → 0.83 ms from the middle. Against the images of the former kernels:
-75.6 to 76.6 dB, 71.5 dB in 10 bits, 0.001 apart at most.
+At 1,620 MHz, where the memory of the L4 gives an SM as many bytes per cycle as that of an RTX 4070 Ti, a 4K image takes
+0.78 to 0.83 ms. That is what the memory takes to give the two frames and the motion and to receive the image: 182 MB at
+235 GB/s, 0.78 ms (deduced). What is left to gain is in bytes: 0.72 ms to a 10-bit ring.
 
 ### Precision given up for speed
 
@@ -751,6 +760,7 @@ f16 elsewhere.
 | Second convolutions of 16 and 32 inputs (`kernels/conv/down.cuh`), heads of RIFE's last two blocks (`nets/rife/head.cuh`) | f16; f32 for the layers of the blocks before | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.4 to 80.5 dB, against 69.5 to 80.7 with f32 sums everywhere; 4.22 lite 74.5 to 80.3, against 74.5 to 78.6. The worst square of 64 pixels: 64.9 and 64.0 dB, against 60.5 and 64.0 | above; f32 sums there, +2 % on an instant of 4.25 at 1080p at the f32 rate of a GeForce. f16 before them too would take 3 % off it, and leave 49.7 dB on the hardest image of the verdict at twelve sizes, against 51.8: not kept | the same |
 | GMFlow from the RTX 30 on (`nets/gmflow`) | f16, input transform and transformed weights in f16, the MLP's second layer over 128 hidden channels at most, then f32; the queries and the keys of the attentions, the tokens of the global matching in 8 bits, each with its own scale; f32 in the softmaxes, the norms and the local matching | against ONNX Runtime in FP32, the whole pair, four pairs of real 720p pictures that move (L4): created frame 65.7 to 72.3 dB, the flow wrong by 0.007 to 0.018 pixel on average; 70.0 to 73.3 dB with f32 sums everywhere. Not kept, simulated on the same pairs: the MLP or the values of the attentions in 8 bits, three times that error in the flow | above; the former layers of the transformer in f32 sums, +47 % on the pair at 1080p (L4) | the same |
 | GMFlow's transformer on an RTX 20, the quarter (`nets/gmflow/attention_net.cu`, `mlp_net.cu`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | the same |
+| The final warp (`kernels/warp`) | f16 over the points of a Catmull-Rom read, whose rows were added in f32; the motion between its points by the texture units, whose weights have 8 bits | against the CPU reference, in the 16-bit ring, a drawn scene from 1080p to 4K (L4): 71.5 dB at the instant and 72.0 from the middle, against 75.4 and 75.3 before; 0.3 dB less with the poses kept | −16 to −23 % of the warp to 4K at 900 MHz, −6 to −14 % at 1,620 MHz (L4) | the same |
 
 Decision (audit 5, G04), without a new measurement: SPAN's vertical Winograd is kept; it only runs on the
 measurement card, where each load times it and checks it, and keeps it only for a gain of 2 % or more (audit 6,

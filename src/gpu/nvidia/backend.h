@@ -29,6 +29,7 @@
 #include "gpu/lanes.h"
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/io/ring_slot.h"
+#include "gpu/nvidia/kernels/texel.h"
 #include "gpu/nvidia/nets/rife/filled.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
 
@@ -44,6 +45,7 @@ class InterpolationEngine;
 class GmfssFusedEngine;
 class GmfssPairEngine;
 struct IngestParams;
+struct MotionTextures;
 struct WarpBlendParams;
 
 class CudaBackend final : public Backend, public KernelOps {
@@ -298,10 +300,14 @@ class CudaBackend final : public Backend, public KernelOps {
   };
   std::expected<void, Refusal> warp(const Tensor& a, const Tensor& b, const Motion& motion,
                                     const Poses& poses, float t, const Target& target);
+  // The textures through which a warp reads a motion.
+  std::expected<MotionTextures, Refusal> textures_of(const Motion& motion);
   // The global motion of the pair (kernels/spec/warp_pan.h), read in a and b: params.pan then points there.
   std::expected<void, Refusal> estimate_pan(const Tensor& a, const Tensor& b, WarpBlendParams& params);
-  // The pose field if the warp keeps the poses, then the warp kernel.
-  std::expected<void, Refusal> launch_warp(const WarpBlendParams& params);
+  // The pose field if the warp keeps the poses, out of the motion and of the previous one, then the warp
+  // kernel.
+  std::expected<void, Refusal> launch_warp(const WarpBlendParams& params, const Motion& motion,
+                                           const Motion* previous);
   // Forgets the estimate kept in pan_estimate_ once one of its frames is written or freed.
   void forget_pan(std::span<const std::uintptr_t> writes);
   // launch(surface) timed under name: null surface (object 0) to a tensor; to a slot, the wait on wait_value
@@ -466,6 +472,7 @@ class CudaBackend final : public Backend, public KernelOps {
     bool operator==(const PanSource&) const = default;
   };
   PanSource pan_source_{};
+  KeptTextures motion_textures_;  // the chain writes its motions into the same few tensors
   // The instant that keeps the poses, at each point of the motion of a warp: pose_field_points_ floats.
   float* pose_field_ = nullptr;
   std::size_t pose_field_points_ = 0;
