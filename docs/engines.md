@@ -162,6 +162,11 @@ launch, then this one; 95 % interval of 2 points at most:
 | T4, 900 MHz, 1920 × 1080 | 15.40 → 7.13 → 6.85 ms | 6.25 → 2.89 → 2.75 ms |
 | T4, 900 MHz, 2560 × 1440 | 27.21 → 12.55 → 11.96 ms | 11.06 → 4.76 → 4.56 ms |
 
+The shares of the blocks measured on each card, and the last activation of an RTX 20 with 32 channels, came after this
+table. At 900 MHz the L4 takes 3.3, 1.9 and 1.5 % less with 16 channels, from the smallest image to the largest; with 32,
+0.6 % more at 720p, then 1.0 % less at both others. At 1080p the T4 takes 6.4 % less with 16 channels, 1.5 % less with 32
+(four to six ABBA rounds).
+
 The layers one by one waited for the card's memory, and gained nothing from the clock. The products alone would take 1.65
 and 0.52 ms on the L4 at 1080p and 900 MHz (deduced from their number): its tensor cores work three quarters of the time
 with 32 channels, two thirds with 16. Not measured on a GeForce.
