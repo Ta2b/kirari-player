@@ -1,8 +1,8 @@
 // The linear layers around SPAN's blocks on values around a middle, for the bodies that sum their products in
-// f16 by runs (Acc::kRuns): f16 rounds in proportion to the sum, most of which is the level of the picture,
-// the same at every pixel. So the colours lose kMiddle, and conv_cat's output, which to_pixel reads, what the
-// network answers to a flat picture of that grey. The biases give both back: the outputs are the same
-// numbers. Compiled by nvcc.
+// f16, by runs (Acc::kRuns) or by Winograd (pixel.cuh): f16 rounds in proportion to the sum, most of which is
+// the level of the picture, the same at every pixel. So the colours lose kMiddle, and conv_cat's output,
+// which to_pixel reads, what the network answers to a flat picture of that grey. The biases give both back:
+// the outputs are the same numbers. Compiled by nvcc.
 #pragma once
 
 #include <algorithm>

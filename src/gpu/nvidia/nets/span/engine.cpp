@@ -379,7 +379,10 @@ std::expected<bool, Refusal> SpanFp8Engine::try_winograd_net(const NativeReferen
   // Its sums differ from those of the net in place: kept only for a measured gain (kernel_trial.h).
   auto result = std::format("{:.2f} ms against {:.2f} ms, parity {:.1f} dB", compared->native_ms,
                             compared->reference_ms, compared->db);
-  if (!span_trial::faster_enough(*compared)) return reject(result + ", less than 2 % faster");
+  const float required =
+      winograd == SpanWinograd::ResidentRuns ? span_trial::kRequiredRatioRuns : span_trial::kRequiredRatio;
+  if (!span_trial::faster_enough(*compared, required))
+    return reject(std::format("{}, less than {:.0f} % faster", result, 100.F * (1.F - required)));
 
   auto checked = try_kernels(*candidate, reference, height, width);
   if (!checked) {

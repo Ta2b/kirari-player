@@ -79,9 +79,9 @@ __device__ inline std::uint32_t unorm10_dithered(float v, int x, int y) {
   return biased >= 1023.0F ? 1023U : static_cast<std::uint32_t>(biased);
 }
 
-// An RGB pixel into a ring slot, opaque alpha (only store_ring_four, below, writes there too). RGBA16:
-// unorm16 of each channel; RGB10A2: r | g << 10 | b << 20 | 3 << 30 (kernels/spec/ring_pack.h), dithered if
-// surface.dither.
+// An RGB pixel into a ring slot, opaque alpha (only store_ring_two and store_ring_four, below, write there
+// too). RGBA16: unorm16 of each channel; RGB10A2: r | g << 10 | b << 20 | 3 << 30 (kernels/spec/ring_pack.h),
+// dithered if surface.dither.
 __device__ inline void store_ring(const RingSurface& surface, int x, int y, float fr, float fg, float fb) {
   if (surface.packing == RingPacking::Rgb10a2) {
     const std::uint32_t pr = surface.dither ? unorm10_dithered(fr, x, y) : unorm10(fr);
@@ -100,9 +100,30 @@ __device__ inline void store_ring(const RingSurface& surface, int x, int y, __ha
   store_ring(surface, x, y, __half2float(r), __half2float(g), __half2float(b));
 }
 
-// The same for four neighbours of a row, the first one at a multiple of four: 16 bytes at a time. The words
-// of unorm16 come out of the mantissa of a sum rounded down, as an SM converts few floats to integers at a
-// time.
+// unorm16 in the low half of a word, the other half to be thrown away: it comes out of the mantissa of a sum
+// rounded down, as an SM converts few floats to integers at a time.
+__device__ inline std::uint32_t unorm16_word(float v) {
+  return __float_as_uint(__fadd_rd(fmaf(__saturatef(v), 65535.0F, 0.5F), 8388608.0F));
+}
+
+// The same for two neighbours of a row, the first one even: 16 bytes at a time in RGBA16.
+__device__ inline void store_ring_two(const RingSurface& surface, int x, int y, __half2 r, __half2 g,
+                                      __half2 b) {
+  if (surface.packing == RingPacking::Rgb10a2) {
+    store_ring(surface, x, y, __low2half(r), __low2half(g), __low2half(b));
+    store_ring(surface, x + 1, y, __high2half(r), __high2half(g), __high2half(b));
+    return;
+  }
+  const auto red_green = [](__half first, __half second) {
+    return __byte_perm(unorm16_word(__half2float(first)), unorm16_word(__half2float(second)), 0x5410);
+  };
+  const auto blue_one = [](__half first) { return unorm16_word(__half2float(first)) | 0xFFFF0000U; };
+  surf2Dwrite(make_uint4(red_green(__low2half(r), __low2half(g)), blue_one(__low2half(b)),
+                         red_green(__high2half(r), __high2half(g)), blue_one(__high2half(b))),
+              surface.object, x * static_cast<int>(sizeof(ushort4)), y);
+}
+
+// The same for four neighbours of a row, the first one at a multiple of four: 16 bytes at a time.
 __device__ inline void store_ring_four(const RingSurface& surface, int x, int y, const __half2 (&r)[2],
                                        const __half2 (&g)[2], const __half2 (&b)[2]) {
   const auto at = [](const __half2(&v)[2], int k) {
@@ -124,14 +145,11 @@ __device__ inline void store_ring_four(const RingSurface& surface, int x, int y,
       store([](float v, int) { return unorm10(v); });
     return;
   }
-  const auto word = [](float v) {
-    return __float_as_uint(__fadd_rd(fmaf(__saturatef(v), 65535.0F, 0.5F), 8388608.0F));
-  };
   std::uint32_t two[4][2];  // red and green, blue and one
 #pragma unroll
   for (int k = 0; k < 4; ++k) {
-    two[k][0] = __byte_perm(word(at(r, k)), word(at(g, k)), 0x5410);
-    two[k][1] = word(at(b, k)) | 0xFFFF0000U;
+    two[k][0] = __byte_perm(unorm16_word(at(r, k)), unorm16_word(at(g, k)), 0x5410);
+    two[k][1] = unorm16_word(at(b, k)) | 0xFFFF0000U;
   }
 #pragma unroll
   for (int k = 0; k < 4; k += 2)

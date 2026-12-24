@@ -49,7 +49,8 @@ enum class SpanWinograd : std::uint8_t {
   // asked for: f16 in the blocks, f32 around them.
   Resident,
   // Resident with f16 sums around the blocks too, over a few products at a time, then added in f32
-  // (Acc::kRuns): for the cards that sum in f32 at half the rate, from the RTX 30 on.
+  // (Acc::kRuns), and to_pixel by the same Winograd (nets/span/pixel.cuh): for the cards that sum in f32 at
+  // half the rate, from the RTX 30 on.
   ResidentRuns
 };
 

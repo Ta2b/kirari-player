@@ -45,7 +45,7 @@ class SpanFp8Engine final : public Engine {
   // it, against the direct kernels, then its form with f16 sums around the blocks, against it. Without it,
   // vertical_winograd is: on the measurement card (tuned_card), the row pairs at 1080p of the eight-block C64
   // FP16 SPAN and of the official Performance C48 packages, including Sharp1 with its second direct 3×3. Each
-  // is kept only if at least 2 % faster at load than the one in place (kernel_trial.h).
+  // is kept only if enough faster at load than the one in place (kernel_trial.h).
   static std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> load(
       const std::filesystem::path& package, std::uint32_t crc, int height, int width,
       const std::shared_ptr<SharedActivations>& shared, bool vertical_winograd = false,
