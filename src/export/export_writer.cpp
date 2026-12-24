@@ -302,11 +302,14 @@ void ExportWriter::run(const std::stop_token& stop) {
   State& s = *state_;
   const auto log = log_channel("export");
   const FrameEncoder::PacketSink sink = [&](AVPacket& packet) -> std::expected<void, Refusal> {
+    // An encoder being flushed still holds a hundred images: a cancelled export does not wait for them.
+    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "export cancelled");
     auto written = s.muxer.write_video(packet, stop);
     bytes_.store(s.muxer.bytes());
     return written;
   };
   const auto fail = [&](Refusal refusal) {
+    if (refusal.code == RefusalCode::Cancelled) return;  // the sink's own, given back by the encoder
     log->error("export stopped: {} {}", name(refusal.code), refusal.detail);
     const std::scoped_lock lock(mutex_);
     if (!failure_) failure_ = std::move(refusal);

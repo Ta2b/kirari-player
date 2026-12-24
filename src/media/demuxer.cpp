@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 extern "C" {
 #include <libavcodec/packet.h>
@@ -368,6 +369,16 @@ void Demuxer::State::note_chapter_layout(std::string_view shown) {
     log->warn("{}: chapters linked to other files are not supported, they are not played", shown);
 }
 
+// The programs that name a stream.
+static std::vector<int> programs_of(const AVFormatContext& format, const AVStream& stream) {
+  std::vector<int> ids;
+  for (const AVProgram* program : std::span(format.programs, format.nb_programs)) {
+    const std::span streams(program->stream_index, program->nb_stream_indexes);
+    if (std::ranges::contains(streams, static_cast<unsigned>(stream.index))) ids.push_back(program->id);
+  }
+  return ids;
+}
+
 // The file's tracks, in state->tracks.
 static std::expected<void, Refusal> describe_streams(const AVFormatContext& format,
                                                      std::vector<TrackInfo>& tracks, spdlog::logger& log,
@@ -402,6 +413,7 @@ static std::expected<void, Refusal> describe_streams(const AVFormatContext& form
       log.warn("{}: constant-luminance BT.2020 matrix not supported, guessed from the size", shown);
     auto info = describe(stream, *kind, fonts);
     if (!info) return std::unexpected(info.error());
+    info->programs = programs_of(format, stream);
     tracks.push_back(std::move(*info));
   }
   if (dropped_video && !has_video) return std::unexpected(std::move(*dropped_video));

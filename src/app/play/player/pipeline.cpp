@@ -298,6 +298,8 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
   // A choice made by hand kept the whole name (track_like).
   for (std::size_t k = 0; k < externals.size(); ++k)
     candidates[inside + k].title = core::to_utf8(externals[k].path.filename());
+  // Several broadcast programs: the choice made by hand finds its match in the picture's first.
+  candidates = media::tracks_to_choose(candidates);
   // The choice made by hand on an earlier video goes before the presets, if it has its match here.
   if (config.manual.audio) {
     if (auto alike = matching_track(candidates, media::TrackKind::Audio, *config.manual.audio, choice.audio))

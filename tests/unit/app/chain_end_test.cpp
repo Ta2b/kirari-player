@@ -71,6 +71,25 @@ TEST_CASE("A relaunched player aims inside the source that was on screen", "[app
   CHECK(session.kept_target_us() > kStart + 10'000);
 }
 
+// A share that goes silent during an export: what holds its end for a minute ends the process.
+TEST_CASE("An export whose end never comes relaunches on the video that waited for it", "[app][chain_end]") {
+  const std::filesystem::path held = "e2.mkv";
+  const auto relaunched = [](const ExportClosing& closing) {
+    const auto target = relaunch_from_stuck(closing.reopen, RelaunchTracks{});
+    return target ? std::optional(target->file) : std::nullopt;
+  };
+  SECTION("cancelled") {
+    CHECK(export_closing(false, &held).after == AfterChain::Reopens);
+    CHECK(relaunched(export_closing(false, &held)) == held);
+    CHECK_FALSE(relaunched(export_closing(false, nullptr)));  // what holds the end may be this very video
+  }
+  SECTION("the window closed: the player leaves, whatever waited") {
+    CHECK(export_closing(true, &held).after == AfterChain::Leaves);
+    CHECK_FALSE(relaunched(export_closing(true, &held)));
+    CHECK_FALSE(relaunched(export_closing(true, nullptr)));
+  }
+}
+
 TEST_CASE("A cut file is said on what follows it", "[app][chain_end]") {
   std::filesystem::path file = "e1.mkv";
   std::string problem;

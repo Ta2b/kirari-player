@@ -57,8 +57,8 @@ struct OpenedAudio {
   media::TrackInfo track;
 };
 
-// The file opened on its first decodable audio track, the only one read. The calling thread goes to the
-// background.
+// The file opened on its first decodable audio track, the only one read, of the picture's program if the file
+// has several (media::tracks_to_choose). The calling thread goes to the background.
 std::expected<OpenedAudio, Refusal> open_audio(const std::filesystem::path& file,
                                                const std::stop_token& stop);
 

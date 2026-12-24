@@ -299,6 +299,7 @@ class Writer {
     for (const SubtitleSpec& subs : spec_.subtitles) add_subtitles(subs);
     for (const AttachmentSpec& attachment : spec_.attachments) add_attachment(attachment);
     add_chapters();
+    add_programs();
     if (const int err = avio_open(&out_.ctx->pb, file.c_str(), AVIO_FLAG_WRITE); err < 0)
       return fail("avio", err);
     // No wait bound between tracks: the video is written before the sound, the muxer keeps everything and
@@ -426,6 +427,14 @@ class Writer {
       chapter->end = spec.end_ms;
       av_dict_set(&chapter->metadata, "title", spec.title.c_str(), 0);
       out_.ctx->chapters[out_.ctx->nb_chapters++] = chapter;
+    }
+  }
+
+  void add_programs() {
+    for (int id = 1; const std::vector<unsigned>& tracks : spec_.programs) {
+      static_cast<void>(av_new_program(out_.ctx, id));
+      for (const unsigned track : tracks) av_program_add_stream_index(out_.ctx, id, track);
+      ++id;
     }
   }
 

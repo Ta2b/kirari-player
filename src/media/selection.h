@@ -59,12 +59,17 @@ bool is_full_dialogue(const TrackInfo& track);
 // played.
 std::optional<int> played_video(std::span<const TrackInfo> tracks);
 
-// Video: played_video. A track's language: its tag, otherwise the one its title names (track_language.h).
-// Audio: best language, then default flag, then file order, without the tracks no decoder reads as long as
-// another one is read. Subtitles: best language, preferring a dialogue
-// track (neither "Signs & Songs", nor commentary, nor SDH), then a complete track over a forced one; without
-// a wanted language, the forced track in the audio's language, otherwise the default track, otherwise none.
-// Tracks the subtitle module cannot read (PGS, VobSub…) are never chosen.
+// The tracks the sound and the subtitles are chosen among: without those nothing here reads, then without
+// those of another broadcast program than played_video's (another channel, or this one's mobile version),
+// each time as long as one of the kind is left. Sound from elsewhere is worth more than silence, and a file
+// that has nothing else says at its opening what is missing. A track no program names stays.
+std::vector<TrackInfo> tracks_to_choose(std::span<const TrackInfo> tracks);
+
+// Among tracks_to_choose, and video: played_video. A track's language: its tag, otherwise the one its title
+// names (track_language.h). Audio: best language, then default flag, then file order. Subtitles: best
+// language, preferring a dialogue track (neither "Signs & Songs", nor commentary, nor SDH), then a complete
+// track over a forced one; without a wanted language, the forced track in the audio's language, otherwise the
+// default track, otherwise none. Tracks the subtitle module cannot read (PGS, VobSub…) are never chosen.
 TrackChoice choose_tracks(std::span<const TrackInfo> all, const LanguagePriorities& priorities);
 
 }  // namespace kirari::media

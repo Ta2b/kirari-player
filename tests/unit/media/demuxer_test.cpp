@@ -199,6 +199,32 @@ TEST_CASE("Demuxer: choice of the file's tracks by languages", "[media][demuxer]
   CHECK(en.subtitle == 3);  // default
 }
 
+TEST_CASE("Demuxer: a transport stream says which programs its tracks belong to", "[media][demuxer]") {
+  // The side picture and its sound, the main one and its own, and a sound that both programs carry.
+  auto broadcast = open_clip(test::ClipSpec{.name = "two-programs.ts",
+                                            .container = "mpegts",
+                                            .codec = test::VideoCodec::Mpeg2,
+                                            .extra_videos = {{320, 180}},
+                                            .extra_videos_first = true,
+                                            .audio = {{.language = "jpn", .encoder = "aac"},
+                                                      {.language = "jpn", .encoder = "aac"},
+                                                      {.language = "eng", .encoder = "aac"}},
+                                            .programs = {{0, 2, 4}, {1, 3, 4}}});
+  const TrackChoice choice = choose_tracks(broadcast.tracks(), {});
+  REQUIRE(choice.video);
+  REQUIRE(choice.audio);
+  CHECK(broadcast.track(*choice.video)->programs == std::vector<int>{2});
+  CHECK(std::ranges::contains(broadcast.track(*choice.audio)->programs, 2));
+  std::vector<std::vector<int>> sounds;
+  for (const TrackInfo& track : broadcast.tracks())
+    if (track.kind == TrackKind::Audio) sounds.push_back(track.programs);
+  std::ranges::sort(sounds);
+  CHECK(sounds == std::vector<std::vector<int>>{{1}, {1, 2}, {2}});
+
+  auto episode = open_clip(test::full_clip());
+  for (const TrackInfo& track : episode.tracks()) CHECK(track.programs.empty());
+}
+
 TEST_CASE("Demuxer: a seek outside the file is refused", "[media][demuxer]") {
   Demuxer demuxer = open_clip(test::full_clip());
   auto before = demuxer.seek(-1, 0, SeekTarget::PreviousKeyframe);

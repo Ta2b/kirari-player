@@ -11,7 +11,7 @@ kirari_add_module(app
     play/player/mapped_file.cpp play/player/opened_together.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp
     play/player/player.cpp play/player/player_after.cpp play/player/list_notices.cpp play/player/player_engines.cpp
     play/player/player_machine.cpp play/player/player_notices.cpp play/player/player_probe.cpp
-    play/player/loop_watch.cpp play/player/player_run.cpp play/player/player_screenshots.cpp play/player/problem_report.cpp play/player/pumped_task.cpp
+    play/player/chain_teardown.cpp play/player/loop_watch.cpp play/player/player_run.cpp play/player/player_screenshots.cpp play/player/problem_report.cpp play/player/pumped_task.cpp
     play/player/relaunch_args.cpp play/player/relaunch_target.cpp play/player/resource_usage.cpp
     play/player/modal_repaint.cpp play/player/session_end.cpp play/player/single_instance.cpp
     play/player/sleep_notice.cpp play/player/sleep_watch.cpp
