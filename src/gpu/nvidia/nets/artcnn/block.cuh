@@ -145,8 +145,8 @@ struct Block {
   __device__ __forceinline__ static constexpr int given(int activation) { return 2 * activation; }
   // Those that its layer is done with, and whose sums are there for the next activation.
   __device__ __forceinline__ static constexpr int done(int activation) { return 10 + 2 * activation; }
-  // With 32 channels, those whose first points nobody reads any more: the wide layer has, or the last
-  // activation is there, which has none.
+  // Those whose first points nobody reads any more, where these leave their place before the others: the wide
+  // layer has, or the last activation is there, which has none.
   __device__ __forceinline__ static constexpr int come(int activation) { return 18 + 2 * activation; }
   // The second points of the first activation, when they come later than the others.
   static constexpr int kSecond = 26;
@@ -168,6 +168,10 @@ struct Block {
   }
   __device__ __forceinline__ bool reached(int i, int units) const { return reach(look(i), units); }
   // seen: whether an earlier look saw them.
+  __device__ __forceinline__ void watch(int i, int units, bool seen = false) const {
+    while (!seen) seen = reached(i, units);
+  }
+  // The same by a warp that may see them a little later.
   __device__ __forceinline__ void wait(int i, int units, bool seen = false) const {
     while (!seen) {
       seen = reached(i, units);
