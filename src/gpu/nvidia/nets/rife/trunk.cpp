@@ -32,15 +32,12 @@ std::expected<Trunk, Refusal> Trunk::create(std::string_view name, const RifeNat
   return trunk;
 }
 
-std::expected<void, Refusal> Trunk::run(cudaStream_t stream, void* in, const Dead& dead, const Tables& tables,
-                                        const Motion& motion) const {
-  if (auto ok = cuda_check(down_->run(stream, in, chain_->input(), chain_->gaps(), asked(dead)),
-                           "second convolution");
-      !ok)
-    return ok;
-  if (auto ok = cuda_check(chain_->run(stream, asked(dead_bytes(in, in_bytes_))), "residual layers"); !ok)
-    return ok;
-  return cuda_check(head_->run(stream, *chain_, asked(chain_->aside()), tables, motion), "end of a block");
+cudaError_t Trunk::run(cudaStream_t stream, void* in, const Dead& dead, const Tables& tables,
+                       const Motion& motion) const {
+  cudaError_t error = down_->run(stream, in, chain_->input(), chain_->gaps(), asked(dead));
+  if (error == cudaSuccess) error = chain_->run(stream, asked(dead_bytes(in, in_bytes_)));
+  if (error == cudaSuccess) error = head_->run(stream, *chain_, asked(chain_->aside()), tables, motion);
+  return error;
 }
 
 }  // namespace kirari::gpu::cuda::rife

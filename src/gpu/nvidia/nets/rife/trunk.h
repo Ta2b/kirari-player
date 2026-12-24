@@ -1,6 +1,7 @@
-// What follows the assembly in a block of RIFE or of DistilDRBA (docs/engines.md, "Second convolutions and
-// heads"): its second convolution (kernels/conv/down.h), its residual layers (kernels/conv/residual.h), and
-// its last layer with what the blocks after it need of it, or the motion (nets/rife/head.h).
+// What follows the assembly in a block of RIFE, of DistilDRBA or of GMFSS's IFNet (docs/engines.md, "Second
+// convolutions and heads"): its second convolution (kernels/conv/down.h), its residual layers
+// (kernels/conv/residual.h), and its last layer with what the blocks after it need of it, or the motion
+// (nets/rife/head.h).
 #pragma once
 
 #include <cstdint>
@@ -31,8 +32,8 @@ class Trunk {
   void throw_away() { throws_ = true; }
   // in: what the first layer gave, halves by pixel, that nobody reads after the block; dead: what the first
   // layer was the last one to read.
-  std::expected<void, Refusal> run(cudaStream_t stream, void* in, const Dead& dead, const Tables& tables,
-                                   const Motion& motion) const;
+  cudaError_t run(cudaStream_t stream, void* in, const Dead& dead, const Tables& tables,
+                  const Motion& motion) const;
   // What the block leaves for the launch after it to throw away.
   Dead spent() const { return asked(chain_->spent()); }
 

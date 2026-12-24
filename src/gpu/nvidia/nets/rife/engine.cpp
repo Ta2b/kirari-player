@@ -136,7 +136,10 @@ std::expected<void, Refusal> RifeFusedEngine::chain(cudaStream_t stream, const C
     if (auto ok = cuda_check(block.glue->run(stream, glue, height(), width(), work), "native RIFE: assembly");
         !ok)
       return ok;
-    if (auto ok = block.trunk.run(stream, work, read, glue.tables, call.motion); !ok) return ok;
+    if (auto ok =
+            cuda_check(block.trunk.run(stream, work, read, glue.tables, call.motion), "native RIFE: block");
+        !ok)
+      return ok;
     glue.dead = block.trunk.spent();
     read = rife::read_once(glue.tables, rife::table_of(plan_.reduce[k]));
   }

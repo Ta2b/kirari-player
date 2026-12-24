@@ -107,7 +107,10 @@ std::expected<void, Refusal> DrbaFusedEngine::chain(cudaStream_t stream, const C
             cuda_check(block.glue->run(stream, trio, instant, given, work), "native DistilDRBA: assembly");
         !ok)
       return ok;
-    if (auto ok = block.trunk.run(stream, work, {}, given, call.motion); !ok) return ok;
+    if (auto ok =
+            cuda_check(block.trunk.run(stream, work, {}, given, call.motion), "native DistilDRBA: block");
+        !ok)
+      return ok;
   }
   if (auto ok = cuda_check(drba::launch_end({.flow = given.flow[rife::kFlowTables - 1],
                                              .mask = given.mask,

@@ -18,7 +18,7 @@
 namespace kirari::gpu::cuda::rife {
 namespace {
 
-constexpr int kOutputs = 52;
+constexpr int kOutputs = 52, kWithoutFeatures = 20;
 
 // --- Kernels ---
 
@@ -33,27 +33,34 @@ struct Make {
   std::vector<std::uint32_t> (*packed)(const RifeNativeConv&) = nullptr;
 };
 
+// Zeros for the outputs that a network without features does not have.
 auto weight_of(const RifeNativeConv& layer) {
   return [&layer](int output, int row, int column, int input) {
-    return layer.weights[static_cast<std::size_t>(((output * 4 + row) * 4 + column) * layer.cin + input)];
+    const auto at = static_cast<std::size_t>(((output * 4 + row) * 4 + column) * layer.cin + input);
+    return output < layer.cout ? layer.weights[at] : 0.F;
   };
 }
 auto bias_of(const RifeNativeConv& layer) {
-  return [&layer](int output) { return layer.bias[static_cast<std::size_t>(output)]; };
+  return [&layer](int output) {
+    return output < layer.cout ? layer.bias[static_cast<std::size_t>(output)] : 0.F;
+  };
 }
 
-// By Winograd.
-template <int Cin, bool Last>
+// Flow: without the features, the first slice of the outputs. By Winograd:
+template <int Cin, bool Last, bool Flow = false>
 Make fine() {
+  static_assert(!Last || !Flow);
   return {
       .inputs = Cin,
       .threads = head::kThreads,
-      .gives = {Last ? Head::Gives::kMotion : Head::Gives::kTables},
+      .gives = {Last   ? Head::Gives::kMotion
+                : Flow ? Head::Gives::kFlow
+                       : Head::Gives::kTables},
       .shared = head::Shape<Cin>::shared,
       .cut = head::cut,
       .spread =
           [](head::Params& p, int sms) {
-            if (Last) return p.end[0] = std::min(sms, p.units);
+            if (Last || Flow) return p.end[0] = p.end[1] = p.end[2] = std::min(sms, p.units);
             // The flow and the mask make ten tiles of a cell, each half of the features eight.
             const int blocks = std::min(std::max(sms, 3), 3 * p.units);
             p.end[0] = std::max((blocks * 10 + 13) / 26, 1);
@@ -67,7 +74,6 @@ Make fine() {
           }};
 }
 // The products as they are, in f32: the noise of the coarse blocks grows through the network.
-// Flow: without the features, the first slice of the outputs.
 template <int Cin, int Parts, bool Flow = false>
 Make coarse() {
   using S = head::direct::Shape<Cin, head::Acc::kF32, Parts>;
@@ -94,8 +100,10 @@ Make coarse() {
 }
 
 const Make* make_for(int inputs, Head::Gives gives) {
-  static const std::array<Make, 6> kMakes{fine<32, true>(), fine<64, false>(), coarse<96, 1>(),
-                                          coarse<128, 2>(), coarse<192, 2>(),  coarse<96, 2, true>()};
+  static const std::array<Make, 9> kMakes{
+      fine<32, true>(),        fine<64, false>(),      coarse<96, 1>(),
+      coarse<128, 2>(),        coarse<192, 2>(),       coarse<96, 2, true>(),
+      fine<64, false, true>(), coarse<128, 2, true>(), coarse<192, 2, true>()};
   const auto found = std::ranges::find_if(kMakes, [&](const Make& m) {
     return m.inputs == inputs && std::ranges::find(m.gives, gives) != m.gives.end();
   });
@@ -164,8 +172,8 @@ class Loaded final : public Head {
 std::unique_ptr<Head> Head::create(const RifeNativeConv& layer, Gives gives, int height, int width,
                                    cudaStream_t stream, cudaError_t& error) {
   const Make* const make = make_for(layer.cin, gives);
-  const bool plain = layer.transposed && layer.stride == 2 && layer.cout == kOutputs && layer.slope.empty() &&
-                     layer.scale.empty();
+  const bool plain = layer.transposed && layer.stride == 2 && layer.slope.empty() && layer.scale.empty() &&
+                     (layer.cout == kOutputs || (gives == Gives::kFlow && layer.cout >= kWithoutFeatures));
   if (make == nullptr || !plain || height <= 0 || width <= 0) {
     error = cudaErrorInvalidValue;
     return nullptr;

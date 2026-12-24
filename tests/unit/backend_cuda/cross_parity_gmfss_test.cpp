@@ -3,9 +3,11 @@
 // manifests), as app/play/live/chain_gmfss.cpp prepares them; then run through the player's verdict pass
 // (app/play/engines/verdict_probes.h): the pair's input (gmfss_frames), the "pair" graph on its lane, then at
 // each instant the eight splats and the fusion, the image cropped. At 640 × 360 and at 1920 × 1080 (the
-// native paths chosen by size). The reuse of A's features by a second pair runs the pass as the gpu stage
-// does (chain/run/upscale_gmfss.cpp), the verdict pass having a single pair. Hidden test, on the NVIDIA card
-// and the player's models: kirari_backend_cuda_tests "[.cross_parity]", also run by `ctest -L parity`.
+// native paths chosen by size), and at 2560 × 1440, where the lattice of the scene leaves the motion the most
+// ambiguous: rounding alone brings the worst tile close to its floor. The reuse of A's features by a second
+// pair runs the pass as the gpu stage does (chain/run/upscale_gmfss.cpp), the verdict pass having a single
+// pair. Hidden test, on the NVIDIA card and the player's models: kirari_backend_cuda_tests "[.cross_parity]",
+// also run by `ctest -L parity`.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -129,6 +131,7 @@ struct Size {
 };
 constexpr Size kSmall{};
 constexpr Size k1080{.width = 1920, .height = 1080};
+constexpr Size k1440{.width = 2560, .height = 1440};
 
 // The two graphs of one side, built and loaded at the size, with their tensors, as upscale_gmfss.cpp holds
 // them (a single set: each pass is drained before the next).
@@ -294,6 +297,9 @@ TEST_CASE("Cross parity: GMFSS union, native CUDA against the Vulkan reference",
   }
   SECTION("1080p") {
     gmfss_parity(k1080);
+  }
+  SECTION("1440p") {
+    gmfss_parity(k1440);
   }
 }
 

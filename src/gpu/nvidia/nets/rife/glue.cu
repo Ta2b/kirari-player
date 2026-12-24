@@ -15,7 +15,7 @@ namespace kirari::gpu::cuda::rife {
 namespace {
 
 using assembly::Acc;
-using assembly::kChannels;
+using assembly::Net;
 using assembly::Params;
 using assembly::Shape;
 
@@ -29,22 +29,31 @@ struct Channel {
   float scale = 1.F;
 };
 template <class S>
-std::array<Channel, kChannels> channels() {
-  std::array<Channel, kChannels> c;
-  const float n = 1.F / static_cast<float>(S::kSide * S::kSide);
-  for (int i = 0; i < 2; ++i) {
-    for (int k = 0; k < 3; ++k) c[8 * i + k] = {3 * i + k, n};
-    for (int k = 0; k < 4; ++k) c[8 * i + 4 + k] = {6 + 4 * i + k, n};
+std::array<Channel, S::kChannels> channels() {
+  std::array<Channel, S::kChannels> c;
+  const float n = 1.F / static_cast<float>(S::kSide * S::kSide), flow = n / static_cast<float>(S::kReduce);
+  const auto put = [&](int at, int from, int count, float scale) {
+    for (int k = 0; k < count; ++k) c[static_cast<std::size_t>(at + k)] = {from + k, scale};
+  };
+  if constexpr (S::kPlain) {
+    put(0, 0, 3, n);
+    put(4, 3, 3, n);
+    put(13, 6, 1, 1.F);
+    if (S::kFirst) return c;
+    put(8, 8, 4, flow);
+    put(12, 7, 1, n);
+  } else {
+    for (int i = 0; i < 2; ++i) {
+      put(8 * i, 3 * i, 3, n);
+      put(8 * i + 4, 6 + 4 * i, 4, n);
+    }
+    const float feature = S::kFirst ? 1.F : S::kAcross == 3 ? 225.F / 256.F : 1.F / 16.F;
+    put(29, 14, 1, feature);
+    if (S::kFirst) return c;
+    put(16, 16, 8, feature);
+    put(24, 24, 4, flow);
+    put(28, 15, 1, feature);
   }
-  if (S::kFirst) {
-    c[29] = {14, 1.F};
-    return c;
-  }
-  const float feature = S::kAcross == 3 ? 225.F / 256.F : 1.F / 16.F;
-  for (int k = 0; k < 8; ++k) c[16 + k] = {16 + k, feature};
-  for (int k = 0; k < 4; ++k) c[24 + k] = {24 + k, n / static_cast<float>(S::kReduce)};
-  c[28] = {15, feature};
-  c[29] = {14, feature};
   return c;
 }
 
@@ -67,7 +76,8 @@ std::vector<std::uint32_t> pack(const RifeNativeConv& conv) {
     // Held in registers: a lane loads two products by 16 bytes. In shared memory: one, by 8 bytes.
     const int lane = S::kHeld ? in_slice / 4 % 32 : in_slice / 2 % 32, i = in_slice % 2;
     const int product = S::kHeld ? in_slice / 128 * 2 + in_slice / 2 % 2 : in_slice / 64;
-    const int tile = product % S::kTiles, k = product / S::kTiles % 2, tap = product / S::kTiles / 2;
+    const int tile = product % S::kTiles, k = product / S::kTiles % S::kSixteens,
+              tap = product / S::kTiles / S::kSixteens;
     const int g = lane >> 2;
     const int o = slice * kOutputs + 16 * (tile >> 1) + 4 * (g >> 1) + 2 * (tile & 1) + (g & 1);
     const int c = 16 * k + 2 * (lane & 3) + 8 * i;
@@ -87,27 +97,34 @@ struct Make {
   std::vector<std::uint32_t> (*packed)(const RifeNativeConv&) = nullptr;
 };
 
-template <int D, int Last, int Cout, Acc A>
+template <int D, int Last, int Cout, Acc A, Net Of = Net::kRife>
 Make make(int slices = 1) {
-  using S = Shape<D, Last, Cout>;
+  using S = Shape<D, Last, Cout, Of>;
   // The engine puts the outputs where the flow of the image goes (nets/rife/engine.h).
-  static_assert(Cout <= 16 * D * D);
+  static_assert(S::kPlain || Cout <= 16 * D * D);
   return {.reduce = D,
           .before = Last,
-          .inputs = S::kFirst ? 15 : 28,
+          .inputs = S::kPlain ? (S::kFirst ? 7 : 12) : (S::kFirst ? 15 : 28),
           .outputs = Cout * slices,
           .slices = slices,
           .shared = S::kShared,
           .wide = S::kWide,
-          .kernel = {assembly::glue<D, Last, Cout, A, true>, assembly::glue<D, Last, Cout, A, false>},
+          .kernel = {assembly::glue<D, Last, Cout, A, true, Of>, assembly::glue<D, Last, Cout, A, false, Of>},
           .packed = pack<S>};
 }
 
 const Make* make_for(const RifeNativeConv& conv, int reduce, int before) {
   // The noise of the first blocks grows through the network: f32 for them.
-  static const std::array<Make, 6> kMakes{make<8, 0, 48, Acc::kF32>(2), make<8, 8, 64, Acc::kF32>(),
-                                          make<4, 8, 48, Acc::kF32>(),  make<4, 8, 64, Acc::kF32>(),
-                                          make<2, 4, 32, Acc::kF16>(),  make<1, 2, 16, Acc::kF16>()};
+  static const std::array<Make, 10> kMakes{make<8, 0, 48, Acc::kF32>(2),
+                                           make<8, 8, 64, Acc::kF32>(),
+                                           make<4, 8, 48, Acc::kF32>(),
+                                           make<4, 8, 64, Acc::kF32>(),
+                                           make<2, 4, 32, Acc::kF16>(),
+                                           make<1, 2, 16, Acc::kF16>(),
+                                           make<8, 0, 48, Acc::kF32, Net::kPlain>(2),
+                                           make<4, 8, 64, Acc::kF32, Net::kPlain>(),
+                                           make<2, 4, 48, Acc::kF32, Net::kPlain>(),
+                                           make<1, 2, 32, Acc::kF32, Net::kPlain>()};
   const auto found = std::ranges::find_if(kMakes, [&](const Make& m) {
     return m.reduce == reduce && m.before == before && m.inputs == conv.cin && m.outputs == conv.cout;
   });
@@ -140,6 +157,7 @@ class Loaded final : public Glue {
       p.image[1][k] = in.b->textures[static_cast<std::size_t>(k)];
     }
     p.tables = in.tables;
+    std::ranges::copy(in.masks, p.masks);
     p.time = static_cast<const __half*>(in.time);
     p.out = static_cast<char*>(out);
     p.pixel = outputs_ * static_cast<int>(sizeof(__half));
