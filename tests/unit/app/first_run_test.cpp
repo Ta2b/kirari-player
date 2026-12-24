@@ -333,7 +333,9 @@ TEST_CASE("CUDA refused by an old driver stays chosen and is said on the result"
   const FirstRunView refused = first_run_view(old, kHere);
   const core::Settings after = settings_after(refused, {});
   CHECK(chosen(after, core::EngineId::Cuda));
-  CHECK_FALSE(std::ranges::contains(after.installed_engines, core::EngineId::Cuda));
+  // Refused by settings.toml, the assistant's choices were lost, and it came back at each launch.
+  CHECK(core::validate_settings(after));
+  CHECK(engine_to_open(old, kHere, after) == core::EngineId::Vulkan);
   const auto summary = engines_summary(refused.engines);
   CHECK(std::ranges::any_of(summary, [](const std::string& line) { return line.contains("575.64"); }));
   // Driver updated: the next look at the engines offers CUDA as chosen and usable.
@@ -545,6 +547,32 @@ TEST_CASE("the assistant run again keeps the Engine box choice", "[app][first_ru
   // The first run follows the card's recommendation.
   CHECK(settings_after(first_run_view(kRtx, kHere), core::Settings{})
             .preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda);
+}
+
+TEST_CASE("the assistant run again keeps a CUDA this machine cannot play today", "[app][first_run]") {
+  constexpr auto kUpscale = static_cast<std::size_t>(core::Usage::Upscale);
+  const core::Settings cuda =
+      using_engine(settings_after(first_run_view(kRtx, kHere), core::Settings{}), core::EngineId::Cuda);
+  const GpuFacts radeon{.name = "AMD Radeon RX 6600", .vendor = GpuVendor::Amd, .vram_bytes = 8 * kGiB};
+  // The Radeon renders in the RTX's place, or the module is missing.
+  for (const auto& [gpu, here] :
+       {std::pair{radeon, kHere}, std::pair{kRtx, EnginesHere{.os = core::Os::Linux}}}) {
+    INFO(gpu.name);
+    const FirstRunView view = first_run_view(gpu, here, cuda);
+    CHECK_FALSE(view.facts.steady_recommended);
+    const core::Settings after = settings_after(view, cuda);
+    CHECK(chosen(after, core::EngineId::Cuda));
+    CHECK(after.preferred == cuda.preferred);
+    CHECK(core::validate_settings(after));  // settings.toml takes it, and the calibration's players with it
+    CHECK(engine_to_open(gpu, here, after) == core::EngineId::Vulkan);
+    CHECK(engine_to_open(kRtx, kHere, after) == core::EngineId::Cuda);
+    // Vulkan picked in the Engine box stays the engine that plays.
+    const core::Settings vulkan = using_engine(cuda, core::EngineId::Vulkan);
+    CHECK(settings_after(first_run_view(gpu, here, vulkan), vulkan).preferred[kUpscale] ==
+          core::EngineId::Vulkan);
+  }
+  // Nothing of it at a first launch on the Radeon.
+  CHECK_FALSE(chosen(settings_after(first_run_view(radeon, kHere), core::Settings{}), core::EngineId::Cuda));
 }
 
 TEST_CASE("the steadier picture is recommended when CUDA plays, not when it is only installed",

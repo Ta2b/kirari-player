@@ -240,9 +240,7 @@ std::int64_t idle_wait(const PlayerUi& ui, Session& session) {
 // session shortcuts.
 void save_reopened(Player& p) {
   if (!p.unsaved) return;
-  const PlaySettings kept = with_kept_choices(p.kept, *p.unsaved);
-  if (auto saved = save_settings(p.settings_path, settings_to_save(kept, p.from_file, p.started, p.options));
-      !saved)
+  if (auto saved = save_settings(p.settings_path, settings_kept(p, p.kept, *p.unsaved)); !saved)
     log_channel("app")->warn("{}", saved.error().detail);
   p.unsaved.reset();
 }
@@ -608,9 +606,7 @@ struct LoopRunner {
   std::int64_t saved_at = remembered_at;
   std::int64_t display_polled_at = remembered_at;
 
-  PlaySettings saved_settings() const {
-    return settings_to_save(with_kept_choices(chain, chain.running), p.from_file, p.started, p.options);
-  }
+  PlaySettings saved_settings() const { return settings_kept(p, chain.kept, chain.running); }
 
   // What the disk said of the file when it opened. over: playback ends, its answer is waited for.
   void follow_opened_file(bool over = false) {
@@ -1037,6 +1033,11 @@ void refuse_files_if_leaving(const Session& session, const std::optional<Refusal
 }
 
 }  // namespace
+
+PlaySettings settings_kept(const Player& p, const KeptChoices& kept, const PlaySettings& settings) {
+  set_options_left(options_left(kept, settings, p.started, p.options));
+  return settings_to_save(with_kept_choices(kept, settings), p.from_file, p.started, p.options);
+}
 
 // --- run_chain ---
 

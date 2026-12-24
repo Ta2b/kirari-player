@@ -789,6 +789,31 @@ TEST_CASE("play.toml keeps the grade and interpolation from before a session sho
   CHECK(untouched == running);
 }
 
+// What a preset fits to the video and a session shortcut are not the user's change: the option still holds.
+TEST_CASE("An option nobody has gone against holds after a video the preset adapts to", "[app][settings]") {
+  const Machine machine{.tier = Tier::Fast, .display_height = 1440, .display_hz = 120.0};
+  const core::SourceInfo clip{.width = 1280, .height = 720, .fps = 60.0};
+  for (const Preset preset : {Preset::Auto, Preset::Fast, Preset::Quality}) {
+    INFO(key(preset));
+    PlaySettings chosen;
+    chosen.preset = preset;
+    chosen = with_chain(chosen, apply_preset(chosen, machine, clip));
+    const std::vector<std::string_view> args{"--rife=0", "--work-height=720", "/v/a.mkv"};
+    const PlayOptions options = parse_play_options(args).value();
+    const PlaySettings started = settings_for(chosen, options);
+    KeptChoices kept{.fit = PresetFit{preset, machine, clip}};
+    CHECK(options_left(kept, started, started, options).empty());
+
+    // Ctrl+I, for this session only; then the menu.
+    PlaySettings running = started;
+    kept.rife = motion_rate(started);
+    set_motion_rate(running, {.factor = 3});
+    CHECK(options_left(kept, running, started, options).empty());
+    kept.rife.reset();
+    CHECK(options_left(kept, running, started, options) == std::vector<std::string>{"--rife"});
+  }
+}
+
 // Auto fits its chain to the open video. A menu edit made then switches to Custom, which the next videos take
 // as it is: they get the height and the interpolation of an episode, not those of this video.
 TEST_CASE("play.toml does not keep what a preset fitted to one video", "[app][settings]") {

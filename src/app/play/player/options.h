@@ -210,6 +210,9 @@ struct PlayOptions {
   // Options given on the command line ("--rife", "--truehdr-peak"…): they replace play.toml's settings for
   // this playback.
   std::vector<std::string> given;
+  // Those the player has changed the setting of since (without_options): no longer in given. A restart
+  // replays the command line, and leaves them out again (RelaunchTarget::left).
+  std::vector<std::string> left;
   bool was_given(std::string_view name) const;
 };
 

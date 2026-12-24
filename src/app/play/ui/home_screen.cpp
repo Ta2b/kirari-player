@@ -202,10 +202,22 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   return choices;
 }
 
-// The settings playback will take: play.toml, then the command-line options.
-PlaySettings home_settings(const HomeScreen& h, const PlaySettings& base) {
-  return settings_for(base, h.options);
-}
+// The settings playback will take: play.toml, then the command-line options that still hold.
+struct HomeSettings {
+  PlayOptions options;
+  PlaySettings from_file;
+  PlaySettings started;
+  PlaySettings running;
+  HomeSettings(const HomeScreen& h, const PlaySettings& saved)
+      : options(without_options(h.options, options_left_so_far())),
+        from_file(saved),
+        started(settings_for(saved, options)),
+        running(started) {}
+  PlaySettings to_save() const {
+    set_options_left(options_left(running, started, options));
+    return settings_to_save(running, from_file, started, options);
+  }
+};
 
 // What a restart asked here keeps of the session, with the mute the bar holds.
 RelaunchTracks session_kept(const HomeScreen& h, const HomeState& st) {
@@ -391,9 +403,8 @@ void follow_output(const HomeScreen& h, HomeDisplay& display, HdrMode mode) {
 std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const HomeScreen& h, HomeState& st,
                                                                       const std::string& problem) {
   enter_home(h);
-  PlaySettings from_file = st.saved;
-  PlaySettings running = home_settings(h, st.saved);
-  PlaySettings started = running;
+  HomeSettings settings(h, st.saved);
+  PlaySettings& running = settings.running;
   HomeDisplay display(h.screen.window(), h.options.sdr);
   const auto refresh = [&] { show_home_settings(h, st, running); };
   refresh();
@@ -408,7 +419,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   // play.toml is written outside the interface thread (slow disk); exit waits for the last write.
   LatestWriter writer;
   const auto save = [&] {
-    st.saved = settings_to_save(running, from_file, started, h.options);
+    st.saved = settings.to_save();
     note_home_facts(h, st, running);
     writer.post("play.toml", save_job(h.settings_path, st.saved));
     dirty = false;
@@ -432,8 +443,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     save();
     quit = !screen(h, st, writer);
     note_crash_stage(kHomeStage);
-    from_file = st.saved;
-    started = running = home_settings(h, st.saved);
+    settings = HomeSettings(h, st.saved);
     refresh();
   };
   std::int64_t last_event = opened;  // at rest, the home screen slows down (home_idle.h)

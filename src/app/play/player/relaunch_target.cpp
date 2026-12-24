@@ -33,6 +33,7 @@
 #include "app/play/session/frame_stats.h"
 #include "app/play/session/tsv_store.h"
 #include "app/play/settings/settings.h"
+#include "app/play/settings/settings_options.h"
 #include "app/play/ui/home_screen.h"
 #include "app/play/ui/visible_error.h"
 #include "core/file_sync.h"
@@ -66,6 +67,15 @@ std::string relaunch_card_name() {
   RelaunchCard& card = relaunch_card();
   const std::scoped_lock lock(card.mutex);
   return card.name;
+}
+
+struct LeftOptions {
+  std::mutex mutex;  // read from the guard of a frozen presentation too
+  std::vector<std::string> names;
+};
+LeftOptions& left_options() {
+  static LeftOptions left;
+  return left;
 }
 
 // A stream index read back: beyond it, the line is someone else's.
@@ -261,6 +271,7 @@ std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& 
   std::string window =
       target.fullscreen ? std::format("fullscreen={}\n", *target.fullscreen ? 1 : 0) : std::string();
   if (!target.gpu.empty()) window += std::format("gpu={}\n", tsv::one_line(target.gpu));
+  for (const std::string& option : target.left) window += std::format("left={}\n", option);
   return core::write_text_atomically(
       store, std::format("{}{}paused={}\nreason={}\nwritten_s={}\n{}{}", what, start, target.paused ? 1 : 0,
                          reason_name(target.reason), target.written_s, window, tracks));
@@ -298,6 +309,8 @@ std::optional<RelaunchTarget> read_relaunch_target(const std::filesystem::path& 
       target.fullscreen = value == "1";
     } else if (key == "gpu") {
       target.gpu = value;
+    } else if (key == "left") {
+      target.left.emplace_back(value);
     } else if (read_track_key(key, value, target.tracks)) {
     } else if (key == "written_s" && parse_int(value, number)) {
       target.written_s = number;
@@ -370,14 +383,28 @@ void reopen_left_video(const std::filesystem::path& store, std::span<const std::
 
 bool start_again_on_left_video(const std::filesystem::path& store, std::int64_t now_s) {
   const std::filesystem::path video = last_video(take_left_files(/*after_closing=*/true));
-  return !video.empty() &&
-         write_left_video(store, {.file = video, .reason = RelaunchReason::Settings, .written_s = now_s});
+  return !video.empty() && write_left_video(store, {.file = video,
+                                                    .reason = RelaunchReason::Settings,
+                                                    .written_s = now_s,
+                                                    .left = options_left_so_far()});
 }
 
 void set_relaunch_card(std::string name) {
   RelaunchCard& card = relaunch_card();
   const std::scoped_lock lock(card.mutex);
   card.name = std::move(name);
+}
+
+void set_options_left(std::vector<std::string> left) {
+  LeftOptions& kept = left_options();
+  const std::scoped_lock lock(kept.mutex);
+  kept.names = std::move(left);
+}
+
+std::vector<std::string> options_left_so_far() {
+  LeftOptions& kept = left_options();
+  const std::scoped_lock lock(kept.mutex);
+  return kept.names;
 }
 
 bool card_back(std::string_view asked, std::string_view lost, std::string_view open) {
@@ -402,7 +429,8 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                                                             .written_s = core::unix_now_s(),
                                                             .fullscreen = window_fullscreen(),
                                                             .gpu = relaunch_card_name(),
-                                                            .tracks = tracks});
+                                                            .tracks = tracks,
+                                                            .left = options_left_so_far()});
         !written)
       log_channel("app")->warn("restart: {}; the launch is replayed as is, the position is lost",
                                written.error().detail);
@@ -522,6 +550,8 @@ std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPa
   options.file = target->file;
   options.start_us = 0;  // --start, replayed with the launch's arguments, placed the video of that launch
   options.fullscreen = target->fullscreen.value_or(options.fullscreen);
+  options = without_options(std::move(options), target->left);
+  set_options_left(options.left);
   return target;
 }
 
