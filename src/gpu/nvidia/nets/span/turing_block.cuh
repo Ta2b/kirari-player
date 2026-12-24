@@ -86,6 +86,12 @@ struct Params {
   int fh = 0, fw = 0;
   unsigned row = 0;  // bytes of a row of a tensor
   span_lines::Shares shares;
+  // From the last tile to the first one, with the taps in that order (pack): a layer that goes back over the
+  // way of the one before finds what it wrote last in the L2.
+  bool back = false;
+
+  // From a row of a tile to the next one.
+  __device__ __forceinline__ std::uint32_t step() const { return back ? 0U - row : row; }
 };
 
 // --- The rows of a block ---
@@ -110,36 +116,51 @@ template <int C>
 class Walk {
  public:
   __device__ __forceinline__ Walk(const Params& p, const Work& all)
-      : p_(p),
-        strip_(all.run.strip),
-        left_(all.run.left),
-        y0_(all.run.first),
-        y1_(min(p.fh, all.run.first + all.run.left)),
-        y_(all.run.first - 1) {}
+      : p_(p), strip_(all.run.strip), left_(all.run.left) {
+    const int end = all.run.first + left_, below = end - p.fh, each = p.fh - p.shares.top;
+    if (p.back && below > 0) {
+      const int whole = (below - 1) / each;
+      strip_ += (1 + whole) * p.shares.step;
+      piece(p.shares.top, p.shares.top + below - whole * each);
+    } else {
+      piece(all.run.first, min(p.fh, end));
+    }
+  }
 
   // A tile that writes nothing, inside the image: before the first one, and after the last one.
   __device__ __forceinline__ Tile none() const { return {span_lines::kAbove * p_.row, 0U, 0U}; }
   __device__ __forceinline__ Tile next() {
     if (left_ <= 0) return none();
+    const int down = p_.back ? -1 : 1;
     std::uint32_t kept = 0;
 #pragma unroll
-    for (int r = 0; r < kRows; ++r)
-      if (y_ - 1 + r >= y0_ && y_ - 1 + r < y1_) kept |= 1U << r;
+    for (int r = 0; r < kRows; ++r) {
+      const int y = y_ + down * (r - 1);
+      if (y >= y0_ && y < y1_) kept |= 1U << r;
+    }
     const Tile tile{static_cast<std::uint32_t>(y_ + span_lines::kAbove) * p_.row +
                         static_cast<std::uint32_t>(strip_ * Shape<C>::kBlock),
                     static_cast<std::uint32_t>(min(p_.fw - strip_ * kSpan, kSpan) - 1), kept};
-    y_ += kRows;
-    if (y_ > y1_) {
+    y_ += down * kRows;
+    if (p_.back ? y_ < y0_ - 1 : y_ > y1_) {
       left_ -= y1_ - y0_;
-      ++strip_;
-      y0_ = p_.shares.top;
-      y1_ = min(p_.fh, y0_ + left_);
-      y_ = y0_ - 1;
+      strip_ += down * p_.shares.step;
+      if (p_.back)
+        piece(max(p_.shares.top, p_.fh - left_), p_.fh);
+      else
+        piece(p_.shares.top, min(p_.fh, p_.shares.top + left_));
     }
     return tile;
   }
 
  private:
+  // The rows y0 to y1 of the strip.
+  __device__ __forceinline__ void piece(int y0, int y1) {
+    y0_ = y0;
+    y1_ = y1;
+    y_ = p_.back ? y1 : y0 - 1;
+  }
+
   const Params& p_;
   int strip_, left_;
   int y0_, y1_, y_;
@@ -355,14 +376,15 @@ __device__ __forceinline__ void move_plain(const Params& p, const Work& all, int
     for (int row = 0; row < kRows; ++row)
 #pragma unroll
       for (int i = 0; i < 2; ++i)
-        me.call(e[row][i], p.in + (coming.at + static_cast<std::uint32_t>(row) * p.row + near), i * kApart);
+        me.call(e[row][i], p.in + (coming.at + static_cast<std::uint32_t>(row) * p.step() + near),
+                i * kApart);
     if (s > 0) wait_for<Need::kSums, T::kSums>();
 #pragma unroll
     for (int row = 0; row < kRows; ++row) {
       bool ok[4];
       me.inside(ok, leaving, row);
       // The rows a tile completes start one above it.
-      char* const to = p.out + (leaving.at + static_cast<std::uint32_t>(row) * p.row - p.row + near);
+      char* const to = p.out + (leaving.at + static_cast<std::uint32_t>(row) * p.step() - p.step() + near);
 #pragma unroll
       for (int i = 0; i < 2; ++i) {
         const int g = warp + i * kApart;
@@ -391,7 +413,8 @@ __device__ __forceinline__ void move_gate(const Params& p, const Work& all, int 
   constexpr int kTogether = 2;  // groups of outputs: four chains of sums, a product comes out after the next
   Mover<C> me(lane);
   Walk<C> walk(p, all);
-  const std::uint32_t near = static_cast<std::uint32_t>(row) * p.row + static_cast<std::uint32_t>(lane * 4);
+  const std::uint32_t near =
+      static_cast<std::uint32_t>(row) * p.step() + static_cast<std::uint32_t>(lane * 4);
   const auto w1 = static_cast<std::uint32_t>(S::kGate + S::piece(lane & 7, lane >> 3));
   Tile leaving = walk.none(), between = leaving;
 #pragma unroll 1
@@ -405,7 +428,7 @@ __device__ __forceinline__ void move_gate(const Params& p, const Work& all, int 
     if (s <= all.tiles) ready<Need::kRoom, T::kRoom>();
     const Tile coming = walk.next();
     if (leaving.kept != 0U) {
-      const std::uint32_t at = leaving.at + near - p.row;
+      const std::uint32_t at = leaving.at + near - p.step();
       bool ok[4];
       me.inside(ok, leaving, row);
 #pragma unroll
@@ -459,9 +482,9 @@ __device__ __forceinline__ void move_in(const Params& p, const Work& all, int la
   Walk<C> walk(p, all);
 #pragma unroll 1
   for (int s = 0; s <= all.tiles; ++s) {
-    const char* const from = p.in + (walk.next().at + static_cast<std::uint32_t>(lane * 4));
+    const std::uint32_t from = walk.next().at + static_cast<std::uint32_t>(lane * 4);
     const auto call = [&](__half2(&e)[kPoints], int i) {
-      me.call(e, from + static_cast<unsigned long>(i % kRows) * p.row, i / kRows);
+      me.call(e, p.in + (from + static_cast<std::uint32_t>(i % kRows) * p.step()), i / kRows);
     };
     __half2 e[kAll][kPoints];
 #pragma unroll
@@ -507,9 +530,9 @@ __global__ void __launch_bounds__(Team<C, Gate>::kThreads, 1) convolution(const 
 // --- Weights ---
 
 // The weights [output][3×3][input] of a 3×3 at the six points across, for each row of taps, in the order of
-// the lanes that keep them.
+// the lanes that keep them. back: for a launch that goes up.
 template <int C>
-std::vector<std::uint32_t> pack(const std::uint16_t* weights) {
+std::vector<std::uint32_t> pack(const std::uint16_t* weights, bool back) {
   using S = Shape<C>;
   constexpr float a = 1.F / (2.F * kA2 * (kA2 - kB2)), b = 1.F / (2.F * kB2 * (kB2 - kA2));
   constexpr std::size_t kInputs = C, kOutputs = C;
@@ -525,7 +548,8 @@ std::vector<std::uint32_t> pack(const std::uint16_t* weights) {
       for (int i = 0; i < C; ++i) {
         float w[3];
         for (int c = 0; c < 3; ++c)
-          w[c] = __half2float(__ushort_as_half(weights[static_cast<std::size_t>(o * 9 + 3 * t + c) * C + i]));
+          w[c] = __half2float(__ushort_as_half(
+              weights[static_cast<std::size_t>(o * 9 + 3 * (back ? kRows - 1 - t : t) + c) * C + i]));
         const float even_a = (kA2 * w[2] + w[0]) * a, even_b = (kB2 * w[2] + w[0]) * b;
         const float to[kPoints] = {w[0] / (kA2 * kB2),     kA * a * w[1] + even_a,  -kA * a * w[1] + even_a,
                                    kB * b * w[1] + even_b, -kB * b * w[1] + even_b, w[2]};

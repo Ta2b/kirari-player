@@ -4,7 +4,8 @@
 // Two neighbouring strips read each other's border. When the SMs that compute them go down side by side, the
 // L2 still holds these lines; otherwise the memory, which is what limits these cards, sends them twice. So
 // the rows from 0 to `top` of every strip are cut in `parts`, an SM each, and the SMs that remain share the
-// rows below, one strip after the other. C++20: read by nvcc too.
+// rows below: whole pieces of strips, side by side again, when their numbers allow it; otherwise one strip
+// after the other. C++20: read by nvcc too.
 #pragma once
 
 #include <algorithm>
@@ -14,8 +15,9 @@ namespace kirari::gpu::cuda::span_lines {
 struct Shares {
   int strips = 0, rows = 0, sms = 1;
   int parts = 0, top = 0;
+  int step = 1;  // from a strip of a run to its next one
 };
-// The rows of an SM: `left` of them from the row `first` of a strip, then from the row `top` of the next one.
+// The rows of an SM: `left` of them from the row `first` of a strip, then from the row `top` of its next one.
 struct Run {
   int strip = 0, first = 0, left = 0;
 };
@@ -29,6 +31,7 @@ constexpr Run run_of(const Shares& s, int sm) {
   const int rows = s.rows - s.top;
   if (rows == 0) return {};
   const int all = s.strips * rows, others = s.sms - alone;
+  if (s.step > 1) return {sm - alone, s.top, all / others};
   const int from = (sm - alone) * all / others, end = (sm - alone + 1) * all / others;
   return {from / rows, s.top + from % rows, end - from};
 }
@@ -56,6 +59,7 @@ constexpr Shares share_out(int strips, int rows, int sms, int high) {
     Shares s = after;
     s.parts = parts;
     s.top = parts * strips == sms ? rows : parts * strips * rows / sms;
+    if (const int others = sms - parts * strips; others > 0 && strips % others == 0) s.step = others;
     if (const int most = longest(s, high); most < least) {
       least = most;
       best = s;

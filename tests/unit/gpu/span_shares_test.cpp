@@ -41,7 +41,7 @@ Outcome play(const Shares& s) {
       // From the row above the piece to the one below it.
       for (int y = first - 1; y <= first + rows; y += kHigh) ++tiles;
       left -= rows;
-      ++strip;
+      strip += s.step;
       first = s.top;
     }
     out.counted = out.counted && tiles == tiles_of(s, run, kHigh);
@@ -64,7 +64,7 @@ TEST_CASE("SPAN on an RTX 20: each row is computed once", "[gpu][span]") {
              {share_out(strips, rows, sms, kHigh), Shares{.strips = strips, .rows = rows, .sms = sms}}) {
           const Outcome out = play(s);
           if (out.inside && out.once && out.counted) continue;
-          CAPTURE(sms, strips, rows, s.parts, s.top, out.inside, out.once, out.counted);
+          CAPTURE(sms, strips, rows, s.parts, s.top, s.step, out.inside, out.once, out.counted);
           FAIL("a row is missing, computed twice or not counted");
         }
       }
@@ -77,7 +77,7 @@ TEST_CASE("SPAN on an RTX 20: neighbouring strips go down side by side", "[gpu][
   CHECK(after.most == 137);
   CHECK(after.near == 0);
   CHECK(side.most == 138);
-  CHECK(side.near >= 74);
+  CHECK(side.near >= 97);
 }
 
 }  // namespace

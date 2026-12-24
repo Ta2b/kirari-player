@@ -90,7 +90,8 @@ class TuringBody final : public SpanFp8Body {
     for (int b = 0; b < used_; ++b)
       for (int i = 0; i < 3; ++i) {
         const SpanFp8ConvView &conv = weights.conv[b][i], &gate = weights.attention[b];
-        if (!put(conv_[b][i].w, st::pack<C>(conv.weights)) ||
+        conv_[b][i].back = (b * 3 + i) % 2 != 0;
+        if (!put(conv_[b][i].w, st::pack<C>(conv.weights, conv_[b][i].back)) ||
             !put(conv_[b][i].fixed, st::pack_fixed<C>(conv.bias, i == 2 ? gate.weights : nullptr, gate.bias)))
           return false;
       }
@@ -143,6 +144,7 @@ class TuringBody final : public SpanFp8Body {
  private:
   struct Conv {
     DeviceBuffer w, fixed;
+    bool back = false;
   };
 
   char* tensor(Tensor i) const { return tensors_ + i * image_.bytes(); }
@@ -186,6 +188,7 @@ class TuringBody final : public SpanFp8Body {
     p.fw = image_.width;
     p.row = image_.row();
     p.shares = shares_;
+    p.back = conv.back;
     st::convolution<C, Gate><<<sms_, st::Team<C, Gate>::kThreads, st::Shape<C>::kShared, stream>>>(p);
   }
 

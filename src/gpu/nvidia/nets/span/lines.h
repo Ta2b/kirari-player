@@ -17,7 +17,7 @@ namespace kirari::gpu::cuda::span_lines {
 
 inline constexpr int kLine = 128;             // bytes
 inline constexpr int kSpan = 32, kCells = 8;  // pixels of a block, and its cells of four
-inline constexpr int kAbove = 2, kBelow = 3;  // rows around the image; the first one keeps addresses positive
+inline constexpr int kAbove = 4, kBelow = 3;  // rows around the image; the first one keeps addresses positive
 
 constexpr int block_bytes(int channels) {
   return channels / 8 * 4 * kLine;
