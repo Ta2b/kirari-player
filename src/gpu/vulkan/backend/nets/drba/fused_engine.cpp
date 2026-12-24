@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <tuple>
 #include <utility>
 
 #include "core/charconv.h"
@@ -310,6 +311,9 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create
     if (auto ok = engine->take_glue_conv(*head, subgroup); !ok) return std::unexpected(ok.error());
     if (auto ok = engine->take_projection(*tail); !ok) return std::unexpected(ok.error());
   }
+  // The first frame would ask the driver for the pipelines of its glues one after the other; with the motion
+  // outputs, those that the player takes.
+  pipelines.rehearse([&] { std::ignore = engine->make_glue(std::array<BufferView, 4>{}, true); });
   return engine;
 }
 
@@ -429,6 +433,13 @@ Done DrbaFusedEngine::record_projection(Recorder& recorder, const BufferView& y)
 std::expected<DrbaFusedEngine::Glue*, Refusal> DrbaFusedEngine::glue_for(std::span<const BufferView, 4> io,
                                                                          bool motion) {
   if (Glue* found = glues_.find(io)) return found;
+  auto glue = make_glue(io, motion);
+  if (!glue) return std::unexpected(std::move(glue.error()));
+  return glues_.keep(std::move(*glue), retired_);
+}
+
+std::expected<std::unique_ptr<DrbaFusedEngine::Glue>, Refusal> DrbaFusedEngine::make_glue(
+    std::span<const BufferView, 4> io, bool motion) {
   const int h = height_;
   const int w = width_;
   const auto x_view = [&](int k) {
@@ -508,7 +519,7 @@ std::expected<DrbaFusedEngine::Glue*, Refusal> DrbaFusedEngine::glue_for(std::sp
           record([&](Recorder& r) { return record_finish(r, io, y_view(kDrbaFusedBlocks - 1), motion); });
       !ok)
     return std::unexpected(ok.error());
-  return glues_.keep(std::move(glue), retired_);
+  return glue;
 }
 
 Done DrbaFusedEngine::record_finish(Recorder& recorder, std::span<const BufferView, 4> io,

@@ -271,6 +271,8 @@ class RifeFusedEngine final : public Engine {
   // The blocks, each after its glue; the tail of a block separately after its piece.
   Done submit_blocks(BackendQueue& queue, const Glue& glue);
   std::expected<Glue*, Refusal> glue_for(const BufferView& input, std::span<const BufferView> outputs);
+  std::expected<std::unique_ptr<Glue>, Refusal> make_glue(const BufferView& input,
+                                                          std::span<const BufferView> outputs);
   std::expected<std::unique_ptr<Recording>, Refusal> record_entry(const BufferView& input);
   std::expected<std::unique_ptr<Recording>, Refusal> record_glue(const BufferView& input, int k);
   std::expected<std::unique_ptr<Recording>, Refusal> record_finish(const BufferView& input,

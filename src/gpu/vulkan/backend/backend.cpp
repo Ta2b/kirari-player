@@ -757,17 +757,25 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
 // --- Loading an engine ---
 
 std::expected<std::vector<std::unique_ptr<VulkanEngine>>, Refusal> VulkanBackend::load_pieces(
-    std::span<const std::string> artifacts, std::string_view engine) {
-  std::vector<std::unique_ptr<VulkanEngine>> pieces;
-  pieces.reserve(artifacts.size());
+    std::span<const std::string> artifacts) {
+  std::vector<net::ArtifactData> data;
+  std::vector<net::Program> programs;
   for (const std::string& path : artifacts) {
-    auto loaded = load(Artifact{.cache_key = {}, .path = core::path_from_utf8(path)});
+    auto read = read_artifact(core::path_from_utf8(path));
+    if (!read) return std::unexpected(std::move(read.error()));
+    auto program = net::lower(read->graph, read->choices, profile_.target);
+    if (!program) return std::unexpected(std::move(program.error()));
+    data.push_back(std::move(*read));
+    programs.push_back(std::move(*program));
+  }
+  // Each piece has two or three pipelines of its own: too few to occupy the threads.
+  net::prepare_pipelines(*pipelines_, programs);
+  std::vector<std::unique_ptr<VulkanEngine>> pieces;
+  for (std::size_t i = 0; i < artifacts.size(); ++i) {
+    auto loaded = load_network(Artifact{.cache_key = {}, .path = core::path_from_utf8(artifacts[i])},
+                               std::move(data[i]), std::move(programs[i]));
     if (!loaded) return std::unexpected(std::move(loaded.error()));
-    if (dynamic_cast<VulkanEngine*>(loaded->get()) == nullptr)
-      return refuse(RefusalCode::GraphInvalid, std::format("{}: piece from another engine", engine));
-    // A single owner at each step: the piece leaves loaded before it enters pieces.
-    std::unique_ptr<VulkanEngine> piece(static_cast<VulkanEngine*>(loaded->release()));
-    pieces.push_back(std::move(piece));
+    pieces.push_back(std::move(*loaded));
   }
   return pieces;
 }
@@ -776,45 +784,55 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
   if (tfix_fused_artifact_key_parse(artifact.cache_key)) return load_tfix_fused(artifact);
+  auto data = read_artifact(artifact.path);
+  if (!data) return std::unexpected(std::move(data.error()));
+  auto program = net::lower(data->graph, data->choices, profile_.target);
+  if (!program) return std::unexpected(std::move(program.error()));
+  return load_network(artifact, std::move(*data), std::move(*program));
+}
+
+std::expected<net::ArtifactData, Refusal> VulkanBackend::read_artifact(
+    const std::filesystem::path& path) const {
   // The one that build() has just checked, through this instance or another one of the module: neither read
   // back nor deserialized. The check is redone, for this instance's profile.
-  std::optional<net::ArtifactData> taken = net::CheckedArtifacts::shared().take(artifact.path, profile_.key);
-  if (taken && !net::check_artifact(*taken, profile_)) taken.reset();
-  std::expected<net::ArtifactData, Refusal> data = std::unexpected(Refusal{RefusalCode::CacheIo, "artifact"});
-  if (taken) {
-    data = std::move(*taken);
-  } else {
-    auto bytes = net::read_file(artifact.path);
-    if (!bytes) return std::unexpected(bytes.error());
-    data = net::deserialize(*bytes);
-    if (!data) return std::unexpected(data.error());
-    if (auto ok = net::check_artifact(*data, profile_); !ok) return std::unexpected(ok.error());
-  }
-  auto program = net::lower(data->graph, data->choices, profile_.target);
-  if (!program) return std::unexpected(program.error());
+  if (auto taken = net::CheckedArtifacts::shared().take(path, profile_.key);
+      taken && net::check_artifact(*taken, profile_))
+    return std::move(*taken);
+  auto bytes = net::read_file(path);
+  if (!bytes) return std::unexpected(bytes.error());
+  auto data = net::deserialize(*bytes);
+  if (!data) return std::unexpected(data.error());
+  if (auto ok = net::check_artifact(*data, profile_); !ok) return std::unexpected(ok.error());
+  return std::move(*data);
+}
+
+std::expected<std::unique_ptr<VulkanEngine>, Refusal> VulkanBackend::load_network(const Artifact& artifact,
+                                                                                  net::ArtifactData data,
+                                                                                  net::Program program) {
   // Same graph, choices, device and shaders, but a lowering that changed without changing version: today's
   // program serves, and the artifact is rewritten for it.
-  if (std::vector<net::ShaderHash> shaders = net::shader_hashes(program->dispatches);
-      program->dispatches != data->dispatches || shaders != data->shaders) {
+  if (std::vector<net::ShaderHash> shaders = net::shader_hashes(program.dispatches);
+      program.dispatches != data.dispatches || shaders != data.shaders) {
     log(BackendLogLevel::Warn, std::format("{}: program rebuilt differently from its build, artifact "
                                            "rewritten",
                                            core::to_utf8(artifact.path.filename())));
-    data->dispatches = program->dispatches;
-    data->shaders = std::move(shaders);
+    data.dispatches = program.dispatches;
+    data.shaders = std::move(shaders);
     // A program the gate has never seen does not serve without it: it replays as at build time, under the
     // rule of its build (strict or not, ArtifactData::strict), and its possible fallback (reference kernels)
     // gives the loaded program.
     if (options_.autotune && options_.tuner.verify) {
-      if (auto ok = gate(ModelSpec{.id = core::to_utf8(artifact.path.stem())}, *data, nullptr, nullptr,
-                         data->strict);
+      if (auto ok =
+              gate(ModelSpec{.id = core::to_utf8(artifact.path.stem())}, data, nullptr, nullptr, data.strict);
           !ok)
         return std::unexpected(ok.error());
-      if (data->dispatches != program->dispatches) {
-        program = net::lower(data->graph, data->choices, profile_.target);
-        if (!program) return std::unexpected(program.error());
+      if (data.dispatches != program.dispatches) {
+        auto fallback = net::lower(data.graph, data.choices, profile_.target);
+        if (!fallback) return std::unexpected(fallback.error());
+        program = std::move(*fallback);
       }
     }
-    if (auto ok = write_artifact(artifact.path, *data, net::serialize(*data)); !ok)
+    if (auto ok = write_artifact(artifact.path, data, net::serialize(data)); !ok)
       log(BackendLogLevel::Warn, ok.error().detail);
   }
   net::NetEngineOptions engine_options{.profile_dispatches = options_.profile_dispatches};
@@ -822,8 +840,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   if (options_.profile_dispatches && log_) {
     engine_options.log = [log = log_](std::string_view text) { log(BackendLogLevel::Info, text); };
   }
-  auto engine = net::NetEngine::create(*context_, *memory_, *pipelines_, std::move(data->graph),
-                                       std::move(*program), std::move(engine_options));
+  auto engine = net::NetEngine::create(*context_, *memory_, *pipelines_, std::move(data.graph),
+                                       std::move(program), std::move(engine_options));
   if (!engine) return std::unexpected(engine.error());
   save_pipelines();
   return std::make_unique<VulkanEngine>(std::move(*engine), role_name(artifact.role));

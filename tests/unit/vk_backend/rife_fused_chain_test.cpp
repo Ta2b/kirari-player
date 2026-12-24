@@ -95,6 +95,8 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
   REQUIRE(backend->kernels()->rife_input(a->tensor(), b->tensor(), 0.5F, (*input)->tensor()));
   const std::array inputs{(*input)->tensor()};
 
+  // Every pipeline of the engine exists before its first frame.
+  const std::size_t ready = backend->pipelines().size();
   const auto run = [&](Engine& engine, int planes) {
     auto out = rgb_tensor(*backend, w, h, TensorType::F16, planes);
     std::unique_ptr<TensorBuffer> mask;
@@ -114,6 +116,7 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
     auto mask_out = rgb_tensor(*backend, w, h, TensorType::F16, 1);
     std::array outputs{flow_out->tensor(), mask_out->tensor()};
     REQUIRE(backend->enqueue(**fused, inputs, outputs));
+    CHECK(backend->pipelines().size() == ready);
     const auto flow =
         planes_from(read_tensor(*backend, flow_out->tensor(), static_cast<std::size_t>(4 * h * w * 2)), w, h,
                     4, TensorType::F16);
@@ -135,6 +138,7 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
   }
   const auto want = run(**whole, 3);
   const auto got = run(**fused, 3);
+  CHECK(backend->pipelines().size() == ready);
   double square = 0.0;
   double worst = 0.0;
   std::size_t count = 0;

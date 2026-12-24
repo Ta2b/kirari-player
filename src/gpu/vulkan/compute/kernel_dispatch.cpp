@@ -81,12 +81,14 @@ Done run(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, 
          std::array<std::uint32_t, 3> groups, DispatchOrder order, std::uint32_t subgroup_size) {
   std::string name(shader);
   if (variant == Precision::F16) name += "_f16";
-  auto pipeline = pipelines.get({.shader = name,
-                                 .constants = constants,
-                                 .buffers = static_cast<std::uint32_t>(buffers.size()),
-                                 .images = static_cast<std::uint32_t>(images.size()),
-                                 .push_bytes = static_cast<std::uint32_t>(push.size()),
-                                 .subgroup_size = subgroup_size});
+  const PipelineDesc desc{.shader = name,
+                          .constants = constants,
+                          .buffers = static_cast<std::uint32_t>(buffers.size()),
+                          .images = static_cast<std::uint32_t>(images.size()),
+                          .push_bytes = static_cast<std::uint32_t>(push.size()),
+                          .subgroup_size = subgroup_size};
+  if (pipelines.rehearses(desc)) return {};
+  auto pipeline = pipelines.get(desc);
   if (!pipeline) return std::unexpected(pipeline.error());
   return recorder.dispatch(**pipeline, buffers, images, push, groups, order);
 }

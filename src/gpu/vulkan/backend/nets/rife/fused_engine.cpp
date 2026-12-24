@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <tuple>
 #include <utility>
 
 #include "core/charconv.h"
@@ -192,6 +193,12 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
   auto scratch = Buffer::create(context, memory, engine->layout_.bytes, MemoryUse::Device);
   if (!scratch) return std::unexpected(std::move(scratch.error()));
   engine->scratch_.emplace(std::move(*scratch));
+  // The first frame would ask the driver for the pipelines of its glues one after the other.
+  pipelines.rehearse([&] {
+    const std::array<BufferView, 2> outputs{};
+    std::ignore = engine->record_projections();
+    std::ignore = engine->make_glue({}, outputs);
+  });
   if (auto ok = engine->record_projections(); !ok) return std::unexpected(ok.error());
   return engine;
 }
@@ -896,8 +903,15 @@ std::expected<RifeFusedEngine::Glue*, Refusal> RifeFusedEngine::glue_for(
     const BufferView& input, std::span<const BufferView> outputs) {
   const std::array<BufferView, 3> io{input, outputs[0], outputs.size() > 1 ? outputs[1] : BufferView{}};
   if (Glue* found = glues_.find(io)) return found;
+  auto glue = make_glue(input, outputs);
+  if (!glue) return std::unexpected(std::move(glue.error()));
+  (*glue)->io = io;
+  return glues_.keep(std::move(*glue), retired_);
+}
+
+std::expected<std::unique_ptr<RifeFusedEngine::Glue>, Refusal> RifeFusedEngine::make_glue(
+    const BufferView& input, std::span<const BufferView> outputs) {
   auto glue = std::make_unique<Glue>();
-  glue->io = io;
   {
     auto recorder = Recorder::begin(context_, memory_);
     if (!recorder) return std::unexpected(std::move(recorder.error()));
@@ -923,7 +937,7 @@ std::expected<RifeFusedEngine::Glue*, Refusal> RifeFusedEngine::glue_for(
   auto finish = record_finish(input, outputs);
   if (!finish) return std::unexpected(std::move(finish.error()));
   glue->steps.push_back(std::move(*finish));
-  return glues_.keep(std::move(glue), retired_);
+  return glue;
 }
 
 // --- Queuing ---
