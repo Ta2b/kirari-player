@@ -37,7 +37,7 @@ constexpr std::array kVisibleTexts{
     Entry{"DistilDRBA: {} not found ({})", "DistilDRBA : {} introuvable ({})"},
     Entry{"External · {}", "Externe · {}"},
     Entry{"External · {} · {}", "Externe · {} · {}"},
-    Entry{"Fast · {:.0f} planned fps", "Rapide · {:.0f} i/s planifiées"},
+    Entry{"Fast · {:.0f} planned fps", "Rapide · {:.0f} FPS planifiés"},
     Entry{"Step {} · {}", "Étape {} · {}"},
     Entry{"Ready: {}", "Prêts : {}"},
     Entry{"Preparing engine {} · about {} left", "Préparation du moteur {} · environ {} restantes"},

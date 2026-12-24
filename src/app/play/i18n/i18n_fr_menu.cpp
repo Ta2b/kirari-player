@@ -257,7 +257,7 @@ constexpr std::array kMenuTexts{
           "skips no frame: a moving pair costs one pass per created frame. Recommended: ×3 (72 fps from 24).",
           "Combien d'images l'export fabrique pour chaque image de la source : ×2 double la cadence. "
           "L'export ne saute aucune image : une paire qui bouge coûte une passe par image créée. Recommandé "
-          ": ×3 (72 i/s depuis 24)."},
+          ": ×3 (72 FPS depuis 24)."},
     Entry{"Trials", "Essais"},
     Entry{"Quality preset", "Préréglage de qualité"},
     Entry{"Auto: sharper picture", "Auto : image plus nette"},

@@ -440,7 +440,7 @@ constexpr std::array kSettingsPages{
         "meanwhile, then resumes at the same spot.",
         "Kirari lit un court extrait de test avec plusieurs réglages et garde les plus beaux que ce PC "
         "tient sans saccade : souvent une à deux minutes, jusqu'à six environ sur un PC difficile à "
-        "mesurer. La mesure porte sur les réglages en service, sans la « Limite d'i/s » : les changements "
+        "mesurer. La mesure porte sur les réglages en service, sans la « Limite de FPS » : les changements "
         "pas encore appliqués sont abandonnés. La lecture se ferme pendant ce temps, puis reprend au même "
         "endroit."},
     Entry{"Meanwhile, Auto plays the settings estimated for this card.",

@@ -156,6 +156,34 @@ bool try_residual(Graph& graph, std::size_t n, GraphIndex& index) {
   return true;
 }
 
+// Sub(Relu(x), Mul(slope, Relu(Neg(x)))), one slope for the whole tensor: the Sub becomes LeakyRelu(x). The
+// four others stay for their other readers: GMFSS shares Relu(x) and Relu(−x) between two such functions of
+// x.
+bool try_leaky_relu(Graph& graph, std::size_t n, GraphIndex& index) {
+  const auto writer = [&](TensorId id, OpKind op) -> const Node* {
+    const std::size_t at = index.producer(id);
+    return at != kNoNode && graph.nodes[at].op == op ? &graph.nodes[at] : nullptr;
+  };
+  Node& sub = graph.nodes[n];
+  if (sub.op != OpKind::Sub) return false;
+  const Node* positive = writer(sub.inputs[0], OpKind::Relu);
+  const Node* scaled = writer(sub.inputs[1], OpKind::Mul);
+  if (positive == nullptr || scaled == nullptr) return false;
+  const TensorId x = positive->inputs[0];
+  if (graph.tensors[sub.outputs[0]].dims != graph.tensors[x].dims) return false;
+  for (const std::size_t side : {0U, 1U}) {
+    const Value* slope = constant_operand(graph, *scaled, side);
+    const Node* negative = writer(scaled->inputs[1 - side], OpKind::Relu);
+    const Node* opposite = negative != nullptr ? writer(negative->inputs[0], OpKind::Neg) : nullptr;
+    if (slope == nullptr || slope->f.size() != 1 || opposite == nullptr || opposite->inputs[0] != x) continue;
+    sub.op = OpKind::LeakyRelu;
+    sub.attrs = LeakyReluAttrs{.alpha = slope->f[0]};
+    sub.inputs = {x};
+    return true;
+  }
+  return false;
+}
+
 // Constant bounds of Clip, ±infinity if absent.
 std::optional<std::pair<float, float>> clip_bounds(const Graph& graph, const Node& clip) {
   std::pair<float, float> bounds{-std::numeric_limits<float>::infinity(),
@@ -312,6 +340,10 @@ int fuse_conv_bias(Graph& graph, bool round_half) {
   return fuse_each(graph, [round_half](Graph& g, std::size_t n, GraphIndex& index) {
     return try_bias(g, n, index, round_half);
   });
+}
+
+int fuse_leaky_relus(Graph& graph) {
+  return fuse_each(graph, try_leaky_relu);
 }
 
 int fuse_residuals(Graph& graph) {
