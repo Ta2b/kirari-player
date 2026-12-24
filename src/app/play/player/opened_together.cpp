@@ -2,7 +2,9 @@
 #include "app/play/player/opened_together.h"
 
 #include <algorithm>
+#include <atomic>
 #include <mutex>
+#include <system_error>
 
 #include "app/play/session/episodes.h"
 #include "core/log.h"
@@ -30,11 +32,51 @@ std::optional<std::filesystem::path> OpenedTogether::opens(const std::filesystem
   return first_;
 }
 
+namespace {
+
+struct Gesture {
+  std::mutex mutex;
+  OpenedTogether together;
+  std::atomic<std::uint64_t> received = 0;
+};
+
+Gesture& gesture() {
+  static Gesture of_process;
+  return of_process;
+}
+
+}  // namespace
+
 std::optional<std::filesystem::path> opens_now(const std::filesystem::path& video, std::uint64_t at_ns) {
-  static std::mutex mutex;
-  static OpenedTogether together;
-  const std::scoped_lock lock(mutex);
-  return together.opens(video, at_ns);
+  Gesture& now = gesture();
+  const std::scoped_lock lock(now.mutex);
+  std::optional<std::filesystem::path> opened = now.together.opens(video, at_ns);
+  ++now.received;
+  return opened;
+}
+
+std::vector<std::filesystem::path> opened_with(const std::filesystem::path& video) {
+  // The launch gives an absolute path, the player keeps the one it was given.
+  const auto folder = [](const std::filesystem::path& path) {
+    std::error_code error;
+    return std::filesystem::absolute(path, error).lexically_normal().parent_path();
+  };
+  Gesture& now = gesture();
+  const std::scoped_lock lock(now.mutex);
+  const std::vector<std::filesystem::path>& videos = now.together.videos();
+  return !videos.empty() && folder(videos.front()) == folder(video) ? videos
+                                                                    : std::vector<std::filesystem::path>();
+}
+
+void forget_gesture() {
+  Gesture& now = gesture();
+  const std::scoped_lock lock(now.mutex);
+  now.together = {};
+  ++now.received;
+}
+
+std::uint64_t videos_received() {
+  return gesture().received;
 }
 
 }  // namespace kirari::app::play

@@ -23,9 +23,9 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Pipel
                     const GrowingFile& opened_file, std::optional<Refusal>& failure);
 
 // The folder's neighbouring episodes, once it answers, given to the bar: the ⏮ and ⏭ buttons, the end
-// announcement (the next one, only if continuous playback will start it), and the episode to compare this one
-// with to find its opening and ending (Player::theme_neighbour). Then the step a key asked for. Once per
-// round of the loop, never waits.
+// announcement (its countdown only if continuous playback will start the next one), and the episode to
+// compare this one with to find its opening and ending (Player::theme_neighbour). Then the step a key asked
+// for. Once per round of the loop, never waits.
 void follow_episodes(Player& p, Chain& chain);
 // A video opens: the bar forgets the previous one's neighbours. Those of a video whose chain reopens stay.
 void clear_episodes(const Player& p);

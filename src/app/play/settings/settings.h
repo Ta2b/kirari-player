@@ -143,9 +143,10 @@ struct PlaySettings : ChainSettings {
   // (gpu::BackendInit::kernel_check). Unticked (Video > General > Advanced), like --no-kernel-check, the
   // kernels serve without being judged, and Vulkan keeps float sums for interpolation and TemporalFix.
   bool kernel_check = true;
-  // At the end of the video, play the next one in the folder (natural order of names), whether the video was
-  // opened from the home screen or not; applies live, with the end card.
-  bool autoplay_next = true;    // the next episode of the folder at the end, as the README promises
+  // At the end of the video, play the next one in the folder (natural order of names) while it goes on with
+  // the series (EpisodesBeside), whether the video was opened from the home screen or not; applies live, with
+  // the end card.
+  bool autoplay_next = true;    // the next episode at the end, as the README promises
   bool seek_previews = false;   // thumbnails when hovering over the bar (seek_previews.h): one more decoder
   bool remaining_time = false;  // the bar's time as remaining time ("−22:08"): click on the duration
   // "Skip opening" / "Skip ending" during a theme; without chapters, the themes are then searched by

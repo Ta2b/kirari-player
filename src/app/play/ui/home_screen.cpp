@@ -232,6 +232,7 @@ void enter_home(const HomeScreen& h) {
   log_channel("app")->info("home: Open a video, or a file dropped on the window");
   note_crash_stage(kHomeStage);
   SDL_SetWindowTitle(h.screen.window(), "Kirari Player");
+  forget_gesture();  // before its events: a gesture made here is another one
 }
 
 // Something moves without an event and is being watched: the home screen keeps its full pace (home_idle.h).

@@ -224,6 +224,7 @@ struct Player {
       theme_neighbour;          // the episode to compare: the next one, otherwise the previous one
   EpisodeSearch episodes;       // the folder's neighbours, asked once per video, and again by a step to them
   bool episodes_shown = false;  // the bar has them
+  std::uint64_t videos_received = 0;  // when the folder was asked (opened_together.h)
   // The episode shown on Discord, if the setting wants it: play()'s, so that the activity goes from one
   // episode to the next without leaving the profile.
   DiscordPresence& discord;

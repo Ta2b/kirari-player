@@ -107,7 +107,7 @@ class PlayedEpisode {
     PlaySettings settings;
     settings.ui_scale = scale_percent;
     ui_->set_running(settings);
-    ui_->set_episodes("Episode 1", "Episode 3");
+    ui_->set_episodes("Episode 1", "Episode 3", true);
     TrackMenu tracks{.audio = {{.index = 1, .label = "Japanese"}, {.index = 2, .label = "English"}},
                      .audio_selected = 1,
                      .subtitle_selected = 2 + subtitles};
@@ -137,7 +137,9 @@ class PlayedEpisode {
              static_cast<float>(height_) - y * scale_, now_, actions);
     for (int i = 0; i < 40; ++i) static_cast<void>(ui_->frame(now_ += kUiFrameUs, view_, actions));
   }
-  void set_next(const std::string& title) { ui_->set_episodes("Episode 1", title); }
+  void set_next(const std::string& title, bool goes_on = true) {
+    ui_->set_episodes("Episode 1", title, goes_on);
+  }
   void set_chapter(std::string title) { chapters_[1].title = std::move(title); }
 
   // The last seconds, the next episode card settled, with this message; the bar held on screen by a pause.
@@ -675,6 +677,17 @@ TEST_CASE("F37-03: the wheel scrolls the menu during a preparation, not the volu
   }
 }
 
+TEST_CASE("End card: no countdown towards another series", "[app][ui]") {
+  PlayedEpisode played(1280, 720, 100, 1);
+  played.set_next("Episode 3");
+  const int counting = played.play_to_card("", false).DrawList->VtxBuffer.Size;
+  played.set_next("Episode 3", false);
+  const int still = played.play_to_card("", false).DrawList->VtxBuffer.Size;
+  // Four vertices a letter: "Starts in 0:10" is gone, the title stays.
+  CHECK(counting - still >= 4 * 10);
+  CHECK(still > 4 * 10);
+}
+
 TEST_CASE("OLED care: a long pause leaves nothing of the next episode card on screen", "[app][ui]") {
   constexpr std::int64_t kS = 1'000'000;
   const HiddenWindow hidden;
@@ -682,7 +695,7 @@ TEST_CASE("OLED care: a long pause leaves nothing of the next episode card on sc
   auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
   REQUIRE(ui);
   (*ui)->controls().set_oled_care(true);
-  (*ui)->set_episodes("", "Episode 2");
+  (*ui)->set_episodes("", "Episode 2", true);
   const ControlsView view{.position_us = 1430 * kS, .duration_us = 1440 * kS, .paused = true};
   std::vector<Input> actions;
   std::int64_t now = 100 * kS;

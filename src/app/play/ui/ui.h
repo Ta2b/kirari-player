@@ -156,10 +156,9 @@ class PlayerUi {
   void set_next_file(std::optional<std::filesystem::path> next, std::filesystem::path store) {
     next_preview_.set(std::move(next), std::move(store));
   }
-  // The episode the end of this one will start, announced in the last seconds; empty: none.
-  void set_next_title(std::string title);
-  // The neighbouring episodes in the folder (titles), empty if there are none: the bar's ⏮ and ⏭ buttons.
-  void set_episodes(std::string previous, std::string next);
+  // The neighbouring episodes in the folder (titles), empty if there are none: the bar's ⏮ and ⏭ buttons, and
+  // the end card. goes_on: continuous playback starts the next one (EpisodesBeside).
+  void set_episodes(std::string previous, std::string next, bool goes_on);
   void close_settings();
   bool settings_open() const { return panel_.is_open(); }
   // Releases the interface textures on the screen before it is destroyed.
@@ -195,6 +194,7 @@ class PlayerUi {
   std::unique_ptr<LogoTexture> logo_;  // registered with the context: destroyed before it
   SeekPreviews previews_;              // its texture too
   NextPreview next_preview_;           // the image of the "Next episode" card
+  bool next_goes_on_ = false;          // set_episodes
   panel::State panel_state_;           // the context's io.UserData (panel_style.h)
   Controls controls_;
   UiLook look_;

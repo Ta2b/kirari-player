@@ -512,4 +512,26 @@ std::optional<SeriesMatch> match_series(const EpisodeName& name,
   return std::nullopt;
 }
 
+std::string story_title(std::string_view title) {
+  const std::vector<Word> words = words_of(title, false);
+  const Season season = season_of(words);
+  std::size_t end = season.number > 0 ? season.at : words.size();
+  for (std::size_t i = 1; i < end; ++i) {
+    const bool rank = season_word(words[i]);               // "Second Season", "Final Season"
+    const bool ordered = words[i].text.starts_with("第");  // "第二季", "第2期"
+    if (words[i].subtitle || ordered ||
+        later_part(std::span(words).subspan(i, std::min<std::size_t>(2, end - i))))
+      end = i;
+    else if (rank && i > 1)
+      end = i - 1;
+  }
+  std::string out;
+  for (std::size_t i = 0; i < end; ++i) {
+    const std::string word = key_of(std::span(words).subspan(i, 1));
+    if (!out.empty() && !word.empty()) out.push_back(' ');
+    out += word;
+  }
+  return out;
+}
+
 }  // namespace kirari::app::play

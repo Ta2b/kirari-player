@@ -7,6 +7,8 @@
 
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 
 #include "app/play/session/anilist.h"
 #include "app/play/session/episode_name.h"
@@ -38,5 +40,9 @@ bool episodes_agree(const AniListSeries& series, const EpisodeName& name, int se
 // Nothing when no candidate is the file's series. One for adults is never taken: the user has not confirmed
 // it.
 std::optional<SeriesMatch> match_series(const EpisodeName& name, std::span<const SeriesCandidate> candidates);
+
+// The title of a file name up to its season or its subtitle, as titles are compared (lower case, without
+// accents nor signs): "overlord" for "Overlord III", "kimetsu no yaiba" for "Kimetsu no Yaiba - Yuukaku-hen".
+std::string story_title(std::string_view title);
 
 }  // namespace kirari::app::play
