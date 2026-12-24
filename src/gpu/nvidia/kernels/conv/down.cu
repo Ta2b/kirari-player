@@ -23,19 +23,28 @@ namespace {
 struct Make {
   int inputs = 0, slices = 0, teams = 0, threads = 0;
   int (*shared)(bool turing) = nullptr;
-  void (*kernel)(down::Params) = nullptr;
+  // For one image of even sizes, and for any images: null if no network asks for it.
+  void (*one)(down::Params) = nullptr;
+  void (*several)(down::Params) = nullptr;
   std::vector<std::uint32_t> (*packed)(const conv_native::Dense&) = nullptr;
 };
 
-template <int Cin, conv_native::Acc A>
+enum class For { kOne, kSeveral, kBoth };
+
+template <int Cin, conv_native::Acc A, For Images>
 Make make() {
   using S = down::Shape<Cin, A>;
+  void (*one)(down::Params) = nullptr;
+  void (*several)(down::Params) = nullptr;
+  if constexpr (Images != For::kSeveral) one = down::down<Cin, A, false>;
+  if constexpr (Images != For::kOne) several = down::down<Cin, A, true>;
   return {.inputs = Cin,
           .slices = S::kSlices,
           .teams = S::kTeams,
           .threads = S::kThreads,
           .shared = S::shared,
-          .kernel = down::down<Cin, A>,
+          .one = one,
+          .several = several,
           .packed = [](const conv_native::Dense& dense) {
             return down::pack<Cin>(
                 [&](int output, int tap, int input) { return dense.bits(output, tap, input); },
@@ -54,9 +63,11 @@ constexpr int padded(int channels) {
 }
 
 const Make* make_for(int cin) {
-  static const std::array<Make, 5> kMakes{make<16, kFine>(), make<32, kFine>(), make<48, kCoarse>(),
-                                          make<64, kCoarse>(), make<96, kCoarse>()};
-  const auto found = std::ranges::find(kMakes, padded(cin), &Make::inputs);
+  static const std::array<Make, 6> kMakes{make<16, kFine, For::kOne>(),   make<24, kFine, For::kSeveral>(),
+                                          make<32, kFine, For::kBoth>(),  make<48, kCoarse, For::kBoth>(),
+                                          make<64, kCoarse, For::kOne>(), make<96, kCoarse, For::kOne>()};
+  auto found = std::ranges::find(kMakes, cin, &Make::inputs);
+  if (found == kMakes.end()) found = std::ranges::find(kMakes, padded(cin), &Make::inputs);
   return found == kMakes.end() ? nullptr : &*found;
 }
 
@@ -64,19 +75,24 @@ const Make* make_for(int cin) {
 
 class Loaded final : public Down {
  public:
-  Loaded(const Make& make, int height, int width) : make_(make) {
-    down::cut(params_, height, width);
-    params_.in_row = 2 * width * make.inputs * static_cast<int>(sizeof(__half));
+  Loaded(const Make& make, int height, int width, int images)
+      : make_(make),
+        kernel_(make.one != nullptr && images == 1 && height % 2 == 0 && width % 2 == 0 ? make.one
+                                                                                        : make.several) {
+    down::cut(params_, height, width, images);
+    params_.in_row = width * make.inputs * static_cast<int>(sizeof(__half));
+    params_.next_in = static_cast<long>(height) * params_.in_row;
   }
 
   cudaError_t load(const RifeNativeConv& layer, cudaStream_t stream) {
+    if (kernel_ == nullptr) return cudaErrorInvalidValue;
     Card card;
     if (const cudaError_t error = read_card(card); error != cudaSuccess) return error;
     // A block per SM, for whole slices, none without a row for each of its teams.
     const int most = (params_.units + make_.teams - 1) / make_.teams;
     blocks_ = std::clamp(card.sms / make_.slices, 1, most) * make_.slices;
     shared_ = make_.shared(card.turing);
-    if (const cudaError_t error = allow_shared(make_.kernel, shared_); error != cudaSuccess) return error;
+    if (const cudaError_t error = allow_shared(kernel_, shared_); error != cudaSuccess) return error;
     params_.slope = layer.slope.front();
     const std::vector<std::uint32_t> packed =
         make_.packed(conv_native::dense_weights(layer, conv_native::Kind::kHalf, make_.inputs));
@@ -85,19 +101,19 @@ class Loaded final : public Down {
     return error;
   }
 
-  cudaError_t run(cudaStream_t stream, const void* in, void* out, int gap) const override {
+  cudaError_t run(cudaStream_t stream, const void* in, void* out, const Gaps& gaps) const override {
     down::Params p = params_;
     p.in = static_cast<const char*>(in);
     p.out = static_cast<char*>(out);
-    p.out_row = (p.width + gap) * 2 * make_.inputs * static_cast<int>(sizeof(__half));
-    make_
-        .kernel<<<static_cast<unsigned>(blocks_), make_.threads, static_cast<std::size_t>(shared_), stream>>>(
-            p);
+    p.out_row = (p.width + gaps.pixels) * 2 * make_.inputs * static_cast<int>(sizeof(__half));
+    p.next_out = static_cast<long>(p.height + gaps.rows) * p.out_row;
+    kernel_<<<static_cast<unsigned>(blocks_), make_.threads, static_cast<std::size_t>(shared_), stream>>>(p);
     return cudaGetLastError();
   }
 
  private:
   Make make_;
+  void (*kernel_)(down::Params);
   down::Params params_;
   int blocks_ = 1, shared_ = 0;
   DeviceBuffer weights_;
@@ -106,20 +122,21 @@ class Loaded final : public Down {
 }  // namespace
 
 bool Down::takes(const RifeNativeConv& layer) {
-  if (make_for(layer.cin) == nullptr || layer.transposed || layer.stride != 2 ||
-      layer.cout != 2 * padded(layer.cin) || !layer.scale.empty() || layer.slope.empty())
+  const Make* const make = make_for(layer.cin);
+  if (make == nullptr || layer.transposed || layer.stride != 2 || layer.cout != 2 * make->inputs ||
+      !layer.scale.empty() || layer.slope.empty())
     return false;
   const float slope = layer.slope.front();
   return slope <= 1.F && std::ranges::all_of(layer.slope, [&](float s) { return s == slope; });
 }
 
-std::unique_ptr<Down> Down::create(const RifeNativeConv& layer, int height, int width, cudaStream_t stream,
-                                   cudaError_t& error) {
-  if (height <= 0 || width <= 0 || !takes(layer)) {
+std::unique_ptr<Down> Down::create(const RifeNativeConv& layer, int height, int width, int images,
+                                   cudaStream_t stream, cudaError_t& error) {
+  if (height <= 0 || width <= 0 || images <= 0 || !takes(layer)) {
     error = cudaErrorInvalidValue;
     return nullptr;
   }
-  auto down = std::make_unique<Loaded>(*make_for(layer.cin), height, width);
+  auto down = std::make_unique<Loaded>(*make_for(layer.cin), height, width, images);
   error = down->load(layer, stream);
   return error == cudaSuccess ? std::move(down) : nullptr;
 }

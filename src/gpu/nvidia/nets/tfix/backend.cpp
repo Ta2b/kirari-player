@@ -10,6 +10,7 @@
 
 #include "core/sha256.h"
 #include "core/utf8_path.h"
+#include "gpu/nvidia/nets/native_piece.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_split.h"
@@ -58,17 +59,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
     if (!layers) return std::unexpected(std::move(layers.error()));
     if (auto ok = onnx::conv_chain_check(*layers, in, out); !ok)
       return std::unexpected(std::move(ok.error()));
-    RifeNativePiece& piece = pieces.emplace_back();
-    for (onnx::RifeNativeLayer& layer : *layers) {
-      piece.push_back(RifeNativeConv{.transposed = layer.transposed,
-                                     .cin = layer.cin,
-                                     .cout = layer.cout,
-                                     .stride = layer.stride,
-                                     .weights = std::move(layer.weights),
-                                     .bias = std::move(layer.bias),
-                                     .slope = std::move(layer.slope),
-                                     .scale = std::move(layer.scale)});
-    }
+    pieces.push_back(native_piece(std::move(*layers)));
   }
   return pieces;
 }
@@ -106,19 +97,16 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(con
   if (!key->window) {
     if (parts->size() != 1)
       return refuse(RefusalCode::ModelUnreadable, "native TemporalFix: one encoder expected");
-    auto engine = TfixEncoderEngine::load_direct(*key, parts->front(), arena(), tfix_sums_);
+    auto engine = TfixEncoderEngine::load_direct(*key, parts->front(), arena());
     if (!engine) return std::unexpected(std::move(engine.error()));
     log(BackendLogLevel::Info,
         std::format("direct CUDA TemporalFix: encoder {}×{}", key->width, key->height));
     return std::unique_ptr<Engine>(std::move(*engine));
   }
-  auto engine = TfixWindowEngine::load_direct(*key, *parts, arena(), tfix_sums_);
+  auto engine = TfixWindowEngine::load_direct(*key, *parts, arena());
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info, std::format("direct CUDA TemporalFix: window {}×{}{}{}", key->width, key->height,
-                                         key->half ? ", half size" : "",
-                                         tfix_sums_ == ConvSums::kF16     ? ""
-                                         : tfix_sums_ == ConvSums::kMixed ? ", blocks in mixed sums (trial)"
-                                                                          : ", blocks in f32 sums (trial)"));
+  log(BackendLogLevel::Info, std::format("direct CUDA TemporalFix: window {}×{}{}", key->width, key->height,
+                                         key->half ? ", half size" : ""));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

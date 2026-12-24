@@ -219,7 +219,7 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(Params p) {
     load_tile<Kc, kGS, kStep, G::kIR, G::kIC, I>(s, p, in, stats, q * Kc, y0, x0);
     if constexpr (I == In::kPlain) cn::cp_async_wait_all();
     __syncthreads();
-    cn::accumulate<Kc, CT, KH, kGS, Rows, A>(acc, s, w, q, kcs, 0, kTaps, warp, lane);
+    cn::accumulate<Kc, CT, KH, kGS, Rows, A>(acc, s, w, q, kcs, warp, lane);
   }
   __syncthreads();  // the input tile is no longer read: shared memory receives the output
   finish<CT, Rows, A, Relu>(acc, s, p, image, tile, ty0, tx0, warp, lane);
@@ -283,7 +283,7 @@ __global__ void __launch_bounds__(kThreads, 2) stem_kernel(Params p) {
 #pragma unroll
     for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].clear();
   const uint4* w = p.w + static_cast<long>(tile) * (kStemK / 16) * (CT / 16) * 32;
-  cn::accumulate<kStemK, CT, 1, 1, kStemRows, A>(acc, s, w, 0, kStemK / 16, 0, 1, warp, lane);
+  cn::accumulate<kStemK, CT, 1, 1, kStemRows, A>(acc, s, w, 0, kStemK / 16, warp, lane);
   __syncthreads();
   finish<CT, kStemRows, A>(acc, s, p, image, tile, ty0, tx0, warp, lane);
 }

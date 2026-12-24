@@ -1,6 +1,5 @@
 // Fused TemporalFix under Vulkan (kernels/spec/tfix_fused.h, docs/temporalfix.md): the building blocks shared
-// by the tfix_fused_*.comp kernels, a port of gpu/nvidia/nets/tfix (tfix_fused.cuh, tfix_glue.cuh) with the
-// same FP16 roundings. The window's seven images and their seven kept buffers are bound one by one (bindings
+// by the tfix_fused_*.comp kernels, in FP16 like the graph; reference: kernels/ref/tfix_fused.h. The window's seven images and their seven kept buffers are bound one by one (bindings
 // 0 to 6 and 7 to 13) and read through a switch on position r, uniform within a group; the engine's zone
 // (X_b, Y_b, head, mask, network output) at binding 14, the output at 15. The outputs of the blocks and of
 // the head are in planes, tap k at offset k · channels · plane; their inputs too, except those the chunk's
@@ -65,8 +64,8 @@ layout(std430, binding = 13) readonly buffer R6 { float16_t v[]; } r6;
 layout(std430, binding = 14) buffer Zone { float16_t v[]; } zone;
 // The zone by 16 and by 4 bytes: a point stored per pixel is written in one block (store_point), a block's
 // input flow is read in pairs (flow_in). One thread per channel wrote 2 bytes with the point's stride (32 or
-// 64 bytes), scattered, as the CUDA code had noted (tfix_fused.cuh, store_point): full-size 1080p window, RTX
-// 4070 Ti, block 2 glue 2.82 → 0.82 ms, head input 3.06 → 1.20 ms.
+// 64 bytes), scattered: full-size 1080p window, RTX 4070 Ti, block 2 glue 2.82 → 0.82 ms, head input 3.06 →
+// 1.20 ms.
 layout(std430, binding = 14) writeonly buffer ZoneBlocks { uvec4 v[]; } zone_blocks;
 layout(std430, binding = 14) readonly buffer ZonePairs { uint v[]; } zone_pairs;
 layout(std430, binding = 15) writeonly buffer Out { float16_t v[]; } out_image;

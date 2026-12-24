@@ -13,8 +13,8 @@ namespace kirari::gpu::cuda::tfix {
 // the network's image, itself twice as large as the flow.
 struct BlendParams {
   const Table* table = nullptr;
-  LastFlow flow;
-  const void* confidence = nullptr;  // what Confidence::run returns
+  BlockFlow flow;
+  const void* confidence = nullptr;  // Places
   bool half = false;
 };
 // blocks: one for each multiprocessor of the card.

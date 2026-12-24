@@ -196,10 +196,12 @@ At the f32 rate of a GeForce (the same L4, every f32 product issued twice), the 
 ### Residual layers
 
 y = PReLU(x + β · 3 × 3(x)): RIFE 4.25 has 40 of them, 4.22 lite 32, DistilDRBA 24 and GMFSS's IFNet 32, which took
-about half of the time of RIFE and DistilDRBA. They follow each other by eight, of 32 to 192 channels, on images of
-60 × 34 to 480 × 272 pixels at 1080p. Such a run is a chain (`residual::Chain`, `kernels/conv/residual.h`), which owns
-the tensors its layers take in turns. On an image this small, bringing the weights to the SMs takes as long as the
-products: a block keeps in its registers those of 16 or 32 outputs and goes over its share of the image. Two kernels:
+about half of the time of RIFE and DistilDRBA. They follow each other by eight, of 32 to 192 channels, on images of 60 ×
+34 to 480 × 272 pixels at 1080p. Such a run is a chain (`residual::Chain`, `kernels/conv/residual.h`), which owns the
+tensors its layers take in turns; at 96 channels it may hold several images, like the six of a window of
+TemporalFix, whose first block has four of these layers (docs/temporalfix.md). On an image this small, bringing the
+weights to the SMs takes as long as the products: a block keeps in its registers those of 16 or 32 outputs and goes over
+its share of the image. Two kernels:
 
 - 32, 64 and 96 channels (`residual.cuh`): Winograd in f16, F(2, 3) on the columns and F(4, 3) or F(2, 3) on the rows,
   3 or 4 products per pixel instead of nine. The two transforms are apart: a column of pixels is read and transformed
@@ -241,9 +243,9 @@ as high, then a transposed 4 × 4 whose 52 outputs are the flow, the mask and th
 engine took three to nine times the time of their products there: many weights for few pixels. They have kernels that
 keep these weights in the registers of a block per SM:
 
-- the second convolutions (`kernels/conv/down.cuh`) of RIFE, DistilDRBA and GMFSS's IFNet: the nine products. A warp makes
-  8 to 32 outputs whole. The teams of a block take the rows of a strip in turn, and each brings in its next one during the
-  products of the one it is at;
+- the second convolutions (`kernels/conv/down.cuh`) of RIFE, DistilDRBA, TemporalFix and GMFSS's IFNet: the nine
+  products. A warp makes 8 to 32 outputs whole. The teams of a block take the rows of a strip in turn, and each brings
+  in its next one during the products of the one it is at;
 - the heads of RIFE's fine blocks (`nets/rife/head.cuh`), by Winograd: the outputs of a same parity are a 2 × 2 convolution
   of the pixels, and F(2, 2) both ways makes nine products of the sixteen. The outputs are not written: four warps out of
   sixteen turn them into what the blocks after this one read (`tables.h`) or, after the last block, into the motion of the
@@ -409,7 +411,7 @@ f16 elsewhere.
 | SPAN, resident Winograd, Balance notch, from the RTX 30 on (`nets/span/resident.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on three real 1080p pictures (L4), against ONNX Runtime in FP32: b8f64 75.2, 76.2 and 77.3 dB, b5f48 75.9, 77.3 and 78.1; direct f32 sums 78.2, 81.3 and 78.7, then 78.6, 81.7 and 79.3; direct f16 sums 66.0, 67.4 and 65.9, then 67.3, 69.1 and 67.3 | above | the Quality notch: direct kernels, f32 |
 | SPAN, direct kernels, Balance notch (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
 | SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the Quality notch: direct kernel, f32 |
-| TemporalFix (`nets/tfix`) | f16 | against the Vulkan reference, 1080p (L4): 54.3 to 56.2 dB at full size, 64.9 to 69.8 at half size; with f32 sums 62.1 to 64.3 and 68.6 to 71.4 | f32 sums: +17 % on the window at the rate of a GeForce (L4) | the same, f16 (the f32 and mixed forms are the trial `KIRARI_AB_TFIX_SUMS`, docs/temporalfix.md) |
+| TemporalFix (`nets/tfix`) | f16 | against the Vulkan reference, 1080p (L4): 53.6 to 58.2 dB at full size, 66.0 to 70.5 at half size | with dense layers in the place of the separable ones, f32 sums gave up to 8 dB more, for +17 % on the window at the rate of a GeForce (L4, docs/temporalfix.md) | the same |
 | GMFSS, FeatureNet, MetricNet and GridNet from the RTX 30 on (`nets/gmfss/resident.cu`) | f16, input transform and transformed weights in f16; f32 in GridNet's end | against ONNX Runtime in FP32, six pairs of real 720p pictures, four of which move (L4): created frame 73.0 to 76.7 dB, against 76.5 to 80.2 with f32 sums; at most half a level of 255 between the two | above | the same |
 | Residual layers of RIFE, DistilDRBA and GMFSS's IFNet from the RTX 20 on (`kernels/conv/residual.cuh`, `residual_direct.cuh`) | f16, input transform and transformed weights in f16, at 32 to 96 channels; one product in f16, then f32, at 128 and 192 | against ONNX Runtime in FP32, four scenes that move, made of real 1080p pictures (L4), created image: RIFE 4.25 69.5 to 79.6 dB, against 69.5 to 79.9 with f32 sums; 4.22 lite 74.5 to 79.7, against 74.6 to 80.0; DistilDRBA 77.4 to 81.1, against 77.5 to 81.5. The worst square of 64 pixels, on a pan of 41 pixels per image: 62.9, 63.3 and 64.2 dB, against 63.6, 63.2 and 69.4 | above; f32 sums at 32 to 96 channels, +17 % on a created image of RIFE 4.25 at 1080p, +14 % of 4.22 lite, +12 % of DistilDRBA (L4) | the same |
 | RIFE's assembly of the blocks that read the image at full and half size (`nets/rife/glue.cuh`) | f16; f32 at the quarter and the eighth | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.5 to 80.7 dB, against 69.5 to 81.5 with f32 sums everywhere; 4.22 lite 74.6 to 80.5, against 74.7 to 81.1. The worst square of 64 pixels: 64.3 and 61.6 dB, against 66.0 and 66.9 | above; f32 sums here and in the residual layers, an instant at 1080p +22 % for 4.25, +18 % for 4.22 lite (L4), +50 and +37 % at the f32 rate of a GeForce | the same |

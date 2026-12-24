@@ -71,8 +71,8 @@ TEST_CASE("Verdict key: a bench variable of the CUDA kernels has its own verdict
   const std::filesystem::path file = model.dir / "kernel-verdicts.tsv";
   const KernelVerdictKey plain = key_of("temporalfix-half", model.path);
   KernelVerdictKey bench = plain;
-  bench.bench = bench_text(std::array{BenchVariable{"KIRARI_AB_TFIX_SUMS", "f32"}});
-  CHECK(bench.bench == "KIRARI_AB_TFIX_SUMS=f32");
+  bench.bench = bench_text(std::array{BenchVariable{"KIRARI_AB_ORDERED_REDUCTIONS", "1"}});
+  CHECK(bench.bench == "KIRARI_AB_ORDERED_REDUCTIONS=1");
   CHECK(verdict_key_text(bench) != verdict_key_text(plain));
   // A refusal written during the bench does not send playback without the variable to Vulkan, and the
   // default kernels' verdict does not pass the bench's.
@@ -80,13 +80,13 @@ TEST_CASE("Verdict key: a bench variable of the CUDA kernels has its own verdict
   CHECK_FALSE(cached_verdict(file, plain));
   REQUIRE(keep_verdict(file, plain, {.state = VerdictState::Passed, .psnr_db = 45.0}));
   KernelVerdictKey other = plain;
-  other.bench = "KIRARI_AB_TFIX_SUMS=mixed";
+  other.bench = "KIRARI_AB_ORDERED_REDUCTIONS=2";
   CHECK_FALSE(cached_verdict(file, other));
   REQUIRE(cached_verdict(file, bench));
   CHECK(cached_verdict(file, bench)->state == VerdictState::Refused);
   // Outside a bench, the key text is the one of the lines already kept.
   KernelVerdictKey empty = plain;
-  empty.bench = bench_text(std::array{BenchVariable{"KIRARI_AB_TFIX_SUMS", nullptr}});
+  empty.bench = bench_text(std::array{BenchVariable{"KIRARI_AB_ORDERED_REDUCTIONS", nullptr}});
   CHECK(verdict_key_text(empty) == verdict_key_text(plain));
 }
 

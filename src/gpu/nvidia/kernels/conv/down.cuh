@@ -1,7 +1,7 @@
 // Sections: Geometry; Parameters; Block; Weights.
 //
 // The kernel of the second convolutions (kernels/conv/down.h): 3 × 3 of stride 2 from Cin channels to
-// 2 · Cin, and its activation.
+// 2 · Cin, and its activation, for one image or several.
 //
 // Every warp keeps in registers the weights of a few outputs for all the inputs, and makes these outputs
 // whole: no sum goes from a warp to another. A team of warps makes all the outputs of a slice. A block goes
@@ -34,7 +34,10 @@ inline constexpr int kAcross = 16;  // output pixels: the rows of an mma
 // A: the sums of the tensor cores.
 template <int Cin, Acc A>
 struct Shape {
-  static constexpr int kInputs = Cin / 16;  // of sixteen channels
+  // The inputs by sixteens, a fragment of weights for each tap; then eight more, whose taps of the first
+  // column and of the last share a fragment, those of the middle one having a half.
+  static constexpr int kInputs = Cin / 16;
+  static constexpr bool kLeft = Cin % 16 != 0;
   // Eight outputs each: those of a warp, and those of a slice.
   static constexpr int kMine = Cin == 16 ? 4 : Cin <= 48 ? 2 : 1;
   static constexpr int kSlices = Cin <= 32 ? 1 : Cin == 48 ? 2 : 4, kEights = Cin / 4 / kSlices;
@@ -43,8 +46,10 @@ struct Shape {
   static constexpr int kWarps = Cin % 3 == 0 || (kMine == 4 && A != Acc::kF16) ? 12 : 16;
   static constexpr int kTeams = kWarps / kTeam, kThreads = kWarps * 32;
   static_assert(kTeam * kTeams == kWarps);
-  static constexpr int kWeights = kMine * kInputs * 9;  // fragments of a warp
-  static constexpr int kChains = kMine == 1 ? 2 : 1;    // of an eight: what one waits for, the other hides
+  static constexpr int kWide = kMine * kInputs * 9;             // fragments of a warp
+  static constexpr int kPairs = kLeft ? kMine * 3 : 0;          // more of them, and halves
+  static constexpr int kWords = 2 * (kWide + kPairs) + kPairs;  // of a lane
+  static constexpr int kChains = kMine == 1 ? 2 : 1;  // of an eight: what one waits for, the other hides
 
   // Shared memory. A row of pixels: its odd columns, −1 to 31, then the even ones, each by eighths of
   // channels.
@@ -67,24 +72,33 @@ struct Shape {
 struct Params {
   const char* in = nullptr;  // the pixel (0, 0): halves by pixel
   char* out = nullptr;
-  int in_row = 0, out_row = 0;  // bytes
-  int height = 0, width = 0;    // of the output; the input has twice as many
-  const uint4* w = nullptr;     // pack
-  int units = 0;                // the rows of the strips, one strip after the other
-  unsigned by_rows = 0;         // residual::inverse of the height
-  float slope = 1.F;            // at most 1
-  unsigned zero = 0;            // always: the compiler does not know it
+  int in_row = 0, out_row = 0;     // bytes
+  long next_in = 0, next_out = 0;  // from an image to the next
+  int in_height = 0, in_width = 0;
+  int height = 0, width = 0;  // of the output
+  const uint4* w = nullptr;   // pack
+  // The rows of the strips, one strip after the other, then one image after the other.
+  int strips = 0, units = 0;
+  unsigned by_rows = 0, by_strips = 0;  // residual::inverse of the height, of the strips
+  float slope = 1.F;                    // at most 1
+  unsigned zero = 0;                    // always: the compiler does not know it
 };
-inline void cut(Params& p, int height, int width) {
-  p.height = height;
-  p.width = width;
-  p.units = height * ((width + kAcross - 1) / kAcross);
-  p.by_rows = residual::inverse(height);
+inline void cut(Params& p, int height, int width, int images) {
+  p.in_height = height;
+  p.in_width = width;
+  p.height = (height + 1) / 2;
+  p.width = (width + 1) / 2;
+  p.strips = (p.width + kAcross - 1) / kAcross;
+  p.units = p.height * p.strips * images;
+  p.by_rows = residual::inverse(p.height);
+  p.by_strips = residual::inverse(p.strips);
 }
 
 // --- Block ---
 
-template <int Cin, Acc A>
+// Several: images, or an odd height. The images are small: the instructions that this takes would show in the
+// time of the networks that have only one.
+template <int Cin, Acc A, bool Several>
 struct Worker {
   using S = Shape<Cin, A>;
   static constexpr int kPixel = Cin * 2, kOutPixel = Cin * 4, kRing = S::ring(resident::kTuring);
@@ -109,11 +123,11 @@ struct Worker {
     units = static_cast<int>((rank + 1) * all / blocks) - first;
   }
   struct Unit {
-    int strip, y;
+    int image, strip, y;
   };
   __device__ __forceinline__ Unit unit(int u) const {
-    const int strip = over(first + u, p.by_rows);
-    return {strip, first + u - strip * p.height};
+    const int strip = over(first + u, p.by_rows), image = Several ? over(strip, p.by_strips) : 0;
+    return {image, strip - image * p.strips, first + u - strip * p.height};
   }
 
   // --- The ring: the row u + 1 is the unit u's, the row 0 is above the first unit ---
@@ -153,12 +167,18 @@ struct Worker {
     const int odd = x & 1;
     return static_cast<std::uint32_t>((1 - odd) * S::kParity + q * S::kPiece + ((x + odd) >> 1) * 16);
   }
-  __device__ __forceinline__ uint4 piece(const char* from, int strip, int x, int q, bool ok) const {
+  // Zeros outside the image; y: the row `from` begins.
+  __device__ __forceinline__ uint4 piece(const char* from, int y, int strip, int x, int q, bool ok) const {
     const int at = strip * (2 * kAcross) + x;
+    // An image alone has an even height and an even width.
+    const bool inside = Several ? resident::within(at, p.in_width) && resident::within(y, p.in_height)
+                                : at >= 0 && at < 2 * p.width;
     uint4 v = make_uint4(0U, 0U, 0U, 0U);
-    if (ok && at >= 0 && at < 2 * p.width)
-      v = __ldg(reinterpret_cast<const uint4*>(from + at * kPixel + q * 16));
+    if (ok && inside) v = __ldg(reinterpret_cast<const uint4*>(from + at * kPixel + q * 16));
     return v;
+  }
+  __device__ __forceinline__ const char* from(const Unit& of, int y) const {
+    return p.in + (of.image * p.next_in + static_cast<long>(y) * p.in_row);
   }
   // A thread in its team. The compiler has to work it out again for each unit, with all that comes from it:
   // it would otherwise keep more registers for it than there are left.
@@ -167,14 +187,15 @@ struct Worker {
   }
   __device__ __forceinline__ void ask(int u, Pixels& v) const {
     const Unit of = unit(u);
-    const int id = rank(u);
-    const char* const from = p.in + static_cast<long>(2 * of.y) * p.in_row;
+    const int id = rank(u), y = 2 * of.y;
+    const char* const row = from(of, y);
 #pragma unroll
     for (int n = 0; n < kRounds; ++n) {
-      const int i = n * kTeamThreads + id, at = i % kStrip;
-      v[n] = piece(from + i / kStrip * p.in_row, of.strip, at / S::kPieces, at % S::kPieces, true);
+      const int i = n * kTeamThreads + id, at = i % kStrip, down = i / kStrip;
+      v[n] = piece(row + down * p.in_row, y + down, of.strip, at / S::kPieces, at % S::kPieces, true);
     }
-    v[kRounds] = piece(from + id / S::kPieces * p.in_row, of.strip, -1, id % S::kPieces, id < 2 * S::kPieces);
+    const int down = id / S::kPieces;
+    v[kRounds] = piece(row + down * p.in_row, y + down, of.strip, -1, id % S::kPieces, id < 2 * S::kPieces);
   }
   __device__ __forceinline__ void put(int t, const Pixels& v) const {
     const int id = rank(t);
@@ -193,11 +214,12 @@ struct Worker {
                        kAsks = (kAbove * S::kPieces + S::kThreads - 1) / S::kThreads;
   __device__ __forceinline__ void ask_above(uint4 (&v)[kAsks]) const {
     const Unit of = unit(0);
-    const char* const from = p.in + static_cast<long>(2 * of.y - 1) * p.in_row;
+    const int y = 2 * of.y - 1;
+    const char* const row = from(of, y);
 #pragma unroll
     for (int n = 0; n < kAsks; ++n) {
       const int i = n * S::kThreads + static_cast<int>(threadIdx.x), x = i / S::kPieces;
-      v[n] = piece(from, of.strip, x - 1, i % S::kPieces, of.y > 0 && x < kAbove);
+      v[n] = piece(row, y, of.strip, x - 1, i % S::kPieces, of.y > 0 && x < kAbove);
     }
   }
   __device__ __forceinline__ void put_above(const uint4 (&v)[kAsks]) const {
@@ -219,20 +241,38 @@ struct Worker {
 
   // --- Products ---
 
-  using Held = uint2[S::kMine][S::kInputs][9];
+  struct Held {
+    uint2 wide[S::kMine][S::kInputs][9];
+    // By rows of taps: the two columns on the sides, then the middle one.
+    uint2 sides[S::kMine][3];
+    std::uint32_t middle[S::kMine][3];
+  };
   using Bias = std::uint32_t[S::kMine];  // two halves
   using Sums = Frag<A>[S::kMine][S::kChains];
-  static constexpr int kLoads = (S::kWeights + 1) / 2, kLines = kLoads + 1;
+  static constexpr int kLoads = (S::kWords + 3) / 4, kLines = kLoads + 1;
   __device__ __forceinline__ void weights(Held& b, Bias& bias) const {
     const uint4* const from = p.w + ((slice * S::kTeam + member) * kLines * 32 + lane);
-    const auto take = [&](int at, std::uint32_t x, std::uint32_t y) {
-      b[at % S::kMine][at / (9 * S::kMine)][at / S::kMine % 9] = {x, y};
+    const auto take = [&](int at, std::uint32_t word) {
+      constexpr int kSides = 2 * S::kWide, kMiddle = kSides + 2 * S::kPairs;
+      const int f = at / 2;
+      if (at < kSides) {
+        uint2& to = b.wide[f % S::kMine][f / (9 * S::kMine)][f / S::kMine % 9];
+        (at % 2 == 0 ? to.x : to.y) = word;
+      } else if (at < kMiddle) {
+        const int side = f - S::kWide;
+        uint2& to = b.sides[side % S::kMine][side / S::kMine % 3];
+        (at % 2 == 0 ? to.x : to.y) = word;
+      } else if (at < S::kWords) {
+        b.middle[(at - kMiddle) % S::kMine][(at - kMiddle) / S::kMine % 3] = word;
+      }
     };
 #pragma unroll
     for (int n = 0; n < kLoads; ++n) {
       const uint4 v = __ldg(from + n * 32);
-      take(2 * n, v.x, v.y);
-      if (2 * n + 1 < S::kWeights) take(2 * n + 1, v.z, v.w);
+      take(4 * n, v.x);
+      take(4 * n + 1, v.y);
+      take(4 * n + 2, v.z);
+      take(4 * n + 3, v.w);
     }
     const uint4 v = __ldg(from + kLoads * 32);
     const std::uint32_t of[4] = {v.x, v.y, v.z, v.w};
@@ -253,8 +293,21 @@ struct Worker {
         const int tap = 3 * dy + dx;
 #pragma unroll
         for (int m = 0; m < S::kMine; ++m)
-          sum[m][(3 * i + tap) % S::kChains].mma(a, b[m][i][tap].x, b[m][i][tap].y);
+          sum[m][(3 * i + tap) % S::kChains].mma(a, b.wide[m][i][tap].x, b.wide[m][i][tap].y);
       }
+    if constexpr (S::kLeft) {
+      static_assert(S::kChains == 1);
+      const std::uint32_t left =
+          row + static_cast<std::uint32_t>(2 * S::kInputs * S::kPiece + (lane & 15) * 16);
+      std::uint32_t sides[4], middle[2];
+      ptx::ldmatrix4(sides, left + static_cast<std::uint32_t>((lane >> 4) * 16));
+      ptx::ldmatrix2(middle, left + S::kParity);
+#pragma unroll
+      for (int m = 0; m < S::kMine; ++m) {
+        sum[m][0].mma(sides, b.sides[m][dy].x, b.sides[m][dy].y);
+        sum[m][0].mma(middle, b.middle[m][dy]);
+      }
+    }
   }
   // By pixel, then by eight outputs: a lane has two outputs of the pixels lane / 4 and lane / 4 + 8.
   __device__ __forceinline__ void write(int u, const Sums& sum, const Bias& bias) const {
@@ -277,9 +330,10 @@ struct Worker {
       if (pixel < kAcross) {
         const uint4 v = ptx::lds128(to + static_cast<std::uint32_t>(lane * 16));
         const int eight = (slice * S::kTeam + member) * S::kMine + m + e;
-        if (x < p.width)
-          *reinterpret_cast<uint4*>(p.out +
-                                    (static_cast<long>(of.y) * p.out_row + x * kOutPixel + eight * 16)) = v;
+        const long row = of.image * p.next_out + static_cast<long>(of.y) * p.out_row;
+        // The order of the sums is that which the compiler keeps the fewest registers for.
+        const long at = Several ? row + (x * kOutPixel + eight * 16) : row + x * kOutPixel + eight * 16;
+        if (x < p.width) *reinterpret_cast<uint4*>(p.out + at) = v;
       }
     }
   }
@@ -339,10 +393,10 @@ struct Worker {
   }
 };
 
-template <int Cin, Acc A>
+template <int Cin, Acc A, bool Several>
 __global__ void __launch_bounds__(Shape<Cin, A>::kThreads, 1) down(const Params p) {
   extern __shared__ __align__(128) unsigned char raw[];
-  Worker<Cin, A>(p, raw).run();
+  Worker<Cin, A, Several>(p, raw).run();
 }
 
 // --- Weights ---
@@ -352,17 +406,30 @@ __global__ void __launch_bounds__(Shape<Cin, A>::kThreads, 1) down(const Params 
 template <int Cin, class Tap, class Bias>
 std::vector<std::uint32_t> pack(const Tap& tap, const Bias& bias) {
   using S = Shape<Cin, Acc::kF16>;  // the sums do not matter here
-  constexpr int kLoads = (S::kWeights + 1) / 2;
+  constexpr int kLoads = (S::kWords + 3) / 4, kSides = 2 * S::kWide, kMiddle = kSides + 2 * S::kPairs;
   std::vector<std::uint32_t> to;
   for (int warp = 0; warp < S::kSlices * S::kTeam; ++warp) {
     const int first = warp * S::kMine * 8;
     for (int n = 0; n < kLoads; ++n)
       for (int lane = 0; lane < 32; ++lane)
         for (int word = 0; word < 4; ++word) {
-          const int f = 2 * n + word / 2, output = first + f % S::kMine * 8 + lane / 4;
-          const int input = f / (9 * S::kMine) * 16 + 2 * (lane % 4) + word % 2 * 8;
-          const auto at = [&](int c) { return tap(output, f / S::kMine % 9, c); };
-          to.push_back(f < S::kWeights ? at(input) | at(input + 1) << 16U : 0U);
+          const int at = 4 * n + word, pair = 2 * (lane % 4);
+          const auto of = [&](int m, int t, int input) {
+            const int output = first + m * 8 + lane / 4;
+            return tap(output, t, input) | tap(output, t, input + 1) << 16U;
+          };
+          std::uint32_t v = 0U;
+          if (at < kSides) {
+            const int f = at / 2;
+            v = of(f % S::kMine, f / S::kMine % 9, f / (9 * S::kMine) * 16 + pair + at % 2 * 8);
+          } else if (at < kMiddle) {
+            const int f = at / 2 - S::kWide;
+            v = of(f % S::kMine, f / S::kMine * 3 + at % 2 * 2, S::kInputs * 16 + pair);
+          } else if (at < S::kWords) {
+            const int f = at - kMiddle;
+            v = of(f % S::kMine, f / S::kMine * 3 + 1, S::kInputs * 16 + pair);
+          }
+          to.push_back(v);
         }
     for (int lane = 0; lane < 32; ++lane)
       for (int m = 0; m < 4; ++m) {

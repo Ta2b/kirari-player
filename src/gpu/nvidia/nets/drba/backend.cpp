@@ -9,9 +9,11 @@
 #include <format>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/drba/engine.h"
+#include "gpu/nvidia/nets/native_piece.h"
 #include "onnx/drba_split.h"
 #include "onnx/model_source.h"
 #include "onnx/rife_native.h"
@@ -38,16 +40,7 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
     if (!layers || !onnx::rife_native_check(*layers, input[i], output[i]))
       return refuse(RefusalCode::GraphInvalid,
                     std::format("direct CUDA DistilDRBA: layers of piece {} incompatible", i));
-    for (auto& layer : *layers) {
-      result[i].push_back({.transposed = layer.transposed,
-                           .cin = layer.cin,
-                           .cout = layer.cout,
-                           .stride = layer.stride,
-                           .weights = std::move(layer.weights),
-                           .bias = std::move(layer.bias),
-                           .slope = std::move(layer.slope),
-                           .scale = std::move(layer.scale)});
-    }
+    result[i] = native_piece(std::move(*layers));
   }
   return result;
 }

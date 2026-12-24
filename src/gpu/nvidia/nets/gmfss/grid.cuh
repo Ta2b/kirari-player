@@ -46,7 +46,7 @@ __device__ __forceinline__ void ring_sums(cn::Frag<cn::Acc::kF32> (&acc)[kRows *
     }
     cn::cp_async_wait_all();
     __syncthreads();
-    cn::accumulate<kKc, 16, 3, 1, kRows, cn::Acc::kF32>(acc, input, p.w, q, 4, 0, 9, warp, lane);
+    cn::accumulate<kKc, 16, 3, 1, kRows, cn::Acc::kF32>(acc, input, p.w, q, 4, warp, lane);
   }
 }
 
@@ -62,8 +62,7 @@ __device__ __forceinline__ void rgb(cn::Params p, int first_y, int last_y, __hal
   if constexpr (Ring)
     ring_sums(acc, input, p, y0, x0, warp, lane);
   else
-    cn::conv_sums<kKc, 16, 3, 1, kRows, cn::In::kNhwc, cn::Acc::kF32>(acc, input, p, y0, x0, 0, 0, warp,
-                                                                      lane);
+    cn::conv_sums<kKc, 16, 3, 1, kRows, cn::In::kNhwc, cn::Acc::kF32>(acc, input, p, y0, x0, 0, warp, lane);
 
   const int channel = 2 * (lane % 4);
   if (channel >= 3) return;
