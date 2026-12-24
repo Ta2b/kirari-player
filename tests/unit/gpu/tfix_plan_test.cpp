@@ -1,9 +1,6 @@
-// The plan of native TemporalFix (nets/tfix/tfix_plan.h), without CUDA, for other cards than the one the
-// parity tests run on: the plan depends on the SM count, and a card where block 2 does not take in its glue
-// used to read the head's input at stride 24 while conf_kernel wrote it at stride 32 (audit 4, D07-01).
+// The plan of TemporalFix's convolutions (nets/tfix/tfix_plan.h), without CUDA, for other cards than the one
+// the parity tests run on: it depends on the SM count.
 #include "gpu/nvidia/nets/tfix/tfix_plan.h"
-
-#include <array>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -16,71 +13,34 @@ constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
 }
 
-// The first layer of block 1 or 2 as TfixNativeNet plans it: X_block (26 channels at stride 32), stride 2,
+// The first layer of block 2 as TfixNativeNet plans it: 26 channels at stride 32, convolution of stride 2,
 // the six supports in one batch; first_cout: the width of the model's first layer.
-constexpr bool block_glue_fuses(int block, int height, int width, int first_cout, ConvSums sums, int sms) {
-  const kernels::TfixDims x = kernels::tfix_block_x(block, height, width);
-  const int cin = kernels::tfix_in_ld(kernels::kTfixX, true);
-  const Shape shape = shape_of(Kind::kHalf, cin, pad16(first_cout), (x.height - 1) / 2 + 1,
-                               (x.width - 1) / 2 + 1, kernels::kTfixSupports, sums, sms);
-  return glue_fuses(Kind::kHalf, cin, shape, false);
+constexpr Shape first_of_block2(int height, int width, int first_cout, int sms) {
+  const kernels::TfixDims x = kernels::tfix_block_x(2, height, width);
+  return shape_of(Kind::kHalf, kernels::tfix_in_ld(kernels::kTfixX, true), pad16(first_cout),
+                  (x.height - 1) / 2 + 1, (x.width - 1) / 2 + 1, kernels::kTfixSupports, ConvSums::kF16, sms);
 }
 
-// The head's stride as the net decides it (fused head, compact head asked).
-constexpr int net_head_ld(int height, int width, int first_cout, ConvSums sums, int sms) {
-  return head_in_ld(true, true, block_glue_fuses(2, height, width, first_cout, sums, sms), sums);
-}
-
-TEST_CASE("Native TemporalFix plan: the head's input stride follows the level 2 glue", "[gpu][tfix_plan]") {
-  // The audit's two cards: an RTX 4070 Ti (60 SMs) on a 128 × 144 network, an RTX 5090 (170 SMs) on a 240 ×
-  // 180 one (a 480 × 360 source at half size). Block 2's first layer splits K: its glue is not fused.
+TEST_CASE("Native TemporalFix plan: a first layer that splits K leaves its glue apart", "[gpu][tfix_plan]") {
+  // An RTX 4070 Ti (60 SMs) on a 128 × 144 network, an RTX 5090 (170 SMs) on a 240 × 180 one (a 480 × 360
+  // source at half size).
   struct Case {
     int height, width, sms;
   };
   for (const Case c : {Case{144, 128, 60}, Case{180, 240, 170}}) {
     for (const int cout : {24, 32}) {
       INFO(c.width << "x" << c.height << ", " << c.sms << " SMs, block 2 first width " << cout);
-      const kernels::TfixDims x = kernels::tfix_block_x(2, c.height, c.width);
-      const Shape shape = shape_of(Kind::kHalf, 32, pad16(cout), (x.height - 1) / 2 + 1,
-                                   (x.width - 1) / 2 + 1, kernels::kTfixSupports, ConvSums::kF16, c.sms);
+      const Shape shape = first_of_block2(c.height, c.width, cout, c.sms);
       CHECK(shape.ksplit > 1);
-      REQUIRE_FALSE(block_glue_fuses(2, c.height, c.width, cout, ConvSums::kF16, c.sms));
-      CHECK(net_head_ld(c.height, c.width, cout, ConvSums::kF16, c.sms) == 32);
-      CHECK_FALSE(compact_of(false, net_head_ld(c.height, c.width, cout, ConvSums::kF16, c.sms)).flow2);
+      CHECK_FALSE(glue_fuses(Kind::kHalf, 32, shape, false));
     }
   }
-  // 1080p at half size (block 2 at 270 × 480) on the 4070 Ti, with f16 sums: the glue fuses, the head reads
-  // stride 24.
-  REQUIRE(block_glue_fuses(2, 270, 480, 24, ConvSums::kF16, 60));
-  CHECK(net_head_ld(270, 480, 24, ConvSums::kF16, 60) == kernels::kTfixHeadCompactLd);
-}
-
-TEST_CASE("Native TemporalFix plan: stride 24 only with the fused glue, the fused head and f16 sums",
-          "[gpu][tfix_plan]") {
-  CHECK(head_in_ld(true, true, true, ConvSums::kF16) == 24);
-  CHECK(head_in_ld(true, true, false, ConvSums::kF16) == 32);
-  CHECK(head_in_ld(true, false, true, ConvSums::kF16) == 32);
-  CHECK(head_in_ld(false, true, true, ConvSums::kF16) == 32);
-  CHECK(head_in_ld(true, true, true, ConvSums::kMixed) == 32);
-  CHECK(head_in_ld(true, true, true, ConvSums::kF32) == 32);
-  // On every card and size, the compact window (X2 reduced to its flow, which only the fused level-2 glue
-  // writes) never goes without that glue.
-  constexpr std::array kSms{20, 24, 28, 30, 36, 46, 48, 60, 66, 76, 84, 128, 170};
-  constexpr std::array<std::array<int, 2>, 8> kSizes{
-      {{144, 128}, {180, 240}, {270, 480}, {360, 640}, {540, 960}, {1080, 1920}, {64, 96}, {16, 16}}};
-  for (const int sms : kSms) {
-    for (const auto& [h, w] : kSizes) {
-      for (const ConvSums sums : {ConvSums::kF16, ConvSums::kMixed, ConvSums::kF32}) {
-        for (const int cout : {24, 32}) {
-          const bool glue2 = block_glue_fuses(2, h, w, cout, sums, sms);
-          const kernels::TfixCompact compact =
-              compact_of(block_glue_fuses(1, h, w, cout, sums, sms), head_in_ld(true, true, glue2, sums));
-          INFO(w << "x" << h << ", " << sms << " SMs");
-          CHECK((!compact.flow2 || glue2));
-        }
-      }
-    }
-  }
+  // 1080p at half size on the 4070 Ti: the glue fuses, unless the layer has another shape.
+  const Shape shape = first_of_block2(540, 960, 24, 60);
+  CHECK(glue_fuses(Kind::kHalf, 32, shape, false));
+  CHECK_FALSE(glue_fuses(Kind::kHalf, 32, shape, true));
+  CHECK_FALSE(glue_fuses(Kind::kSame, 32, shape, false));
+  CHECK_FALSE(glue_fuses(Kind::kHalf, 48, shape, false));
 }
 
 TEST_CASE("Native TemporalFix plan: the tile and split K fill two waves", "[gpu][tfix_plan]") {

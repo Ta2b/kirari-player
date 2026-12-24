@@ -1,6 +1,7 @@
-// What the tests of the kernels of RIFE and of DistilDRBA share (rife_fused_test.cpp, drba_fused_test.cpp):
-// memory of the card and its halves, layers of random weights, the texels of an image, the tables that a
-// block leaves to the next ones (nets/rife/tables.h), a chain of residual layers that changes nothing.
+// What the tests of the kernels of RIFE, of DistilDRBA and of TemporalFix share (rife_fused_test.cpp,
+// drba_fused_test.cpp, tfix_kernels_test.cpp): memory of the card and its halves, layers of random weights,
+// the texels of an image, the tables that a block leaves to the next ones (nets/rife/tables.h), a chain of
+// residual layers that changes nothing.
 #pragma once
 
 #include <array>
@@ -74,7 +75,7 @@ double psnr_of(const std::vector<double>& got, const std::vector<double>& want);
 
 gpu::cuda::RifeNativeConv native(const onnx::GmfssGridConv& conv);
 // The first convolution of a block, its weights such that every channel of its input counts as much.
-onnx::GmfssGridConv first_conv(Draw& draw, const Values& in, int outputs);
+onnx::GmfssGridConv first_conv(Draw& draw, const Values& in, int outputs, int stride = 2);
 // A chain that gives what it is given: its only layer adds nothing. A head reads the output of a chain.
 std::unique_ptr<gpu::cuda::residual::Chain> carrying(const Values& values);
 

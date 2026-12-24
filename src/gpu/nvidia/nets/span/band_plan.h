@@ -96,6 +96,27 @@ constexpr int waves(int band, int height, int blocks) {
   return band >= height ? 1 : (height + blocks + band) / band;
 }
 
+// What the launch of a convolution may throw away (kernels/discard.h): the rows of a tensor of a block that
+// the launch before was the last to read. For the third convolution, the block's first ReLU, except the last
+// one's, which waits for conv_cat; for the first one, the second ReLU of the block before.
+struct Dropped {
+  Tensor tensor = Tensor::S;
+  int block = 0;
+  Rows rows;
+};
+// The next wave reads the row above its first one again. Its first cells, on the grid of the wave, see up to
+// kCell − 1 rows more: whatever these hold cancels out of the products, as long as they are finite numbers.
+inline constexpr int kCell = 4;
+constexpr Dropped dropped(const Wave& wave, int block, int i, int blocks) {
+  const auto read = [&](Tensor tensor, int of, int reader) -> Dropped {
+    const Rows by = wave.rows(conv_layer(of, reader));
+    return {tensor, of, {std::max(by.from - 1, 0), by.to >= wave.height ? wave.height : by.to - kCell}};
+  };
+  if (i == 2 && block + 1 < blocks) return read(Tensor::T1, block, 1);
+  if (i == 0 && block > 0) return read(Tensor::T2, block - 1, 2);
+  return {};
+}
+
 // The card and the image a wave is cut for: bytes of a row of a ring, tiles of a row of tiles.
 struct Stage {
   std::int64_t cache = 0;  // L2, bytes
@@ -104,27 +125,29 @@ struct Stage {
   int height = 0, columns = 1, blocks = 1;
 };
 
-// The rows of a wave by default, a multiple of the four of a tile: among the waves whose tensors fit in
-// kCacheShare of the L2, those that take the least time. A launch takes as long as the SM that has the most
-// tiles, plus the time of kLaunchTiles tiles to bring the weights; it must work longer than it prepares. For
-// the same time, the shortest, which leaves more of the L2. 0, a single wave, if the image fits, or if no
-// wave does (the L2 of the RTX 30 holds a few rows): the memory then carries every layer either way.
-inline constexpr double kCacheShare = 0.8, kLaunchTiles = 2.6;
+// Whether the L2 holds the tensors of such waves. S counts for a wave: written, then read by the second block
+// and by conv_cat.
+constexpr bool in_cache(const Stage& on, int band) {
+  std::int64_t rows = std::min(band, on.height);
+  for (const Tensor i : {Tensor::X, Tensor::T1, Tensor::T2})
+    rows += std::min(ring_rows(i, band, on.blocks), on.height);
+  return rows * on.row <= on.cache;
+}
+
+// The rows of a wave by default, a multiple of the four of a tile: among the waves that the L2 holds, those
+// that take the least time. A launch takes as long as the SM that has the most tiles, plus the time of
+// kLaunchTiles tiles to bring the weights; it must work longer than it prepares. For the same time, the
+// shortest, which leaves more of the L2. 0, a single wave, if the image fits, or if no wave does (the L2 of
+// the RTX 30 holds a few rows): the memory then carries every layer either way.
+inline constexpr double kLaunchTiles = 2.6;
 constexpr int ring_band(const Stage& on) {
-  const auto fits = [&](int band) {
-    std::int64_t rows =
-        std::min(band, on.height);  // of S: written, then read by the second block and conv_cat
-    for (const Tensor i : {Tensor::X, Tensor::T1, Tensor::T2})
-      rows += std::min(ring_rows(i, band, on.blocks), on.height);
-    return static_cast<double>(rows * on.row) <= kCacheShare * static_cast<double>(on.cache);
-  };
   const auto tiles = [&](Rows rows) {
     return static_cast<double>((on.columns * ((rows.to - rows.from + 3) / 4) + on.sms - 1) / on.sms);
   };
-  if (fits(on.height)) return 0;
+  if (in_cache(on, on.height)) return 0;
   int best = 0;
   double least = 0.;
-  for (int band = std::max(8, (on.blocks + 5) / 4 * 4); band < on.height && fits(band); band += 4) {
+  for (int band = std::max(8, (on.blocks + 5) / 4 * 4); band < on.height && in_cache(on, band); band += 4) {
     if (tiles({.from = 0, .to = band}) < kLaunchTiles) continue;
     double total = 0.;
     for (int i = 0; i < waves(band, on.height, on.blocks); ++i)

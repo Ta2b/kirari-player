@@ -45,10 +45,10 @@ is loaded: a card that refuses one of its kernels says so there. A model without
   on saturated drawings with sharp edges, the images where the network amplifies roundings most, for 1 % more time;
 - conv_1 is linear: its share of conv_cat is computed again from the image, ten times smaller than conv_1;
 - the network goes down the image in waves, each layer one row behind the one it reads, on rings of a few more
-  rows than a wave (`nets/span/band_plan.h`, replayed row by row by `span_ring_plan_test.cpp`). They stay in the
-  L2: the memory only carries the image, the first block's output, conv_cat and the result, and the work area is a
-  third of the former one. The height of a wave comes from the L2, the SMs and the image; on an RTX 30, whose L2
-  holds a few rows, a single wave;
+  rows than a wave (`nets/span/band_plan.h`, replayed row by row by `span_ring_plan_test.cpp`). A layer finds its
+  input in the L2, and throws away the rows that nobody reads after it ("What the L2 keeps", below); the work area
+  is a third of the former one. The height of a wave comes from the L2, the SMs and the image; on an RTX 30, whose
+  L2 holds a few rows, a single wave;
 - f16 sums in the blocks, f32 in conv_1, conv_cat and to_pixel, where most of the error of the f16 sums came from.
 
 At load it is timed against the direct kernels (`nets/span/kernel_trial.h`) on an image of dithered edges, pure
@@ -68,6 +68,9 @@ limit: `kirari_span_fp8_run --bench 20`, 1080p → 4K, five ABBA rounds, 95 % in
 
 At the other sizes, resident then direct, one run each: b8f64 1.85 and 3.70 ms at 480p, 4.03 and 8.03 at 720p,
 6.30 and 12.7 at 900p, 16.1 and 32.9 at 1440p; b5f48 0.93 and 1.75, 1.96 and 3.77, 3.13 and 5.87, 7.92 and 14.8.
+Measured since, in the module, five ABBA rounds: the rows thrown away, and waves that take the whole L2 instead of
+0.8 of it, save 3.1 ± 0.5 % on b8f64 and 1.7 ± 0.3 % on b5f48 at 1080p (4.4 and 1.5 % at 900 MHz), 2.5 % and
+nothing at 720p (1.3 and 3.7 %). Larger waves alone lose 4 to 5 % at this clock.
 An L4 sums in f32 as fast as in f16, a GeForce half as fast: the three outer layers cost a little more there. Left
 to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN OUT --fp16 --winograd-resident
 --bench 300` against `--winograd-unrolled` and `--no-winograd`, then `tools/bench/pr_bench.sh`.
@@ -75,6 +78,19 @@ to measure on an RTX 4070 Ti, 30 and 50: `kirari_span_fp8_run MODEL 1080 1920 IN
 Compute Sanitizer finds no error in it (L4: memcheck, synccheck, racecheck). racecheck warns about the steps of a
 warp that write over what they have just read, the transform of the inputs and the products: each store depends on
 every read of the warp, so the lanes need no `__syncwarp()` between them.
+
+### What the L2 keeps
+
+A result written in the L2 goes to the memory sooner or later, even if nobody reads it again. An L4 (48 MB,
+measured with Nsight Compute) spares this only to a buffer rewritten again and again in less than half of its L2:
+nothing goes out up to 20 MB, 12 MB per pass at 28, all of it from 40 on. Lines that are only read may take the
+rest.
+
+`discard.global.L2` (PTX, RTX 30 and later) throws a line of 128 bytes away; what it holds is then undefined until
+something is written there. Two buffers of 16 MB made from each other in turn send out 17.5 MB per pass, 9.7 if
+each launch first throws away what the one before has finished with (`kernels/discard.h`), 0.4 if each thread
+throws away the lines that it has just read. It costs about 0.4 µs per MB at 900 MHz. Never thrown away: a line that
+another launch still reads, or another tile of the same launch.
 
 ### Kernel verdict
 
@@ -397,15 +413,13 @@ f16 elsewhere.
 | SPAN, resident Winograd, Balance notch, from the RTX 30 on (`nets/span/resident.cuh`) | f16 in the blocks, their input transform and transformed weights in f16; f32 in the other layers | on three real 1080p pictures (L4), against ONNX Runtime in FP32: b8f64 75.2, 76.2 and 77.3 dB, b5f48 75.9, 77.3 and 78.1; direct f32 sums 78.2, 81.3 and 78.7, then 78.6, 81.7 and 79.3; direct f16 sums 66.0, 67.4 and 65.9, then 67.3, 69.1 and 67.3 | above | the Quality notch: direct kernels, f32 |
 | SPAN, direct kernels, Balance notch (`-fp16c2-` package) | f16 | on a real picture, judged on the CPU against ONNX Runtime in FP32: b8f64 62.83 dB, f32 76.93; b5f48 63.93, f32 77.15 | per frame, 1080p → 4K, RTX 4070 Ti (bench of #980, 3 ABAB rounds): b8f64 10.64 ms against 14.45, b5f48 5.03 against 6.00; the f16 path has come down to 8.3 ms since, the f32 one was not timed again | the Quality notch: f32 (`-fp32n2-`), then the f16 package if it is refused |
 | SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the Quality notch: direct kernel, f32 |
-| TemporalFix (`nets/tfix`) | f16 | against TensorRT FP16 on a real picture (RTX 4070 Ti): 64.7 dB on the encoder, 56.2 dB on the window | time not measured: the f32 form has never run on a card | the same, f16 (the f32 and mixed forms are the trial `KIRARI_AB_TFIX_SUMS`, docs/temporalfix.md) |
+| TemporalFix (`nets/tfix`) | f16 | against the Vulkan reference, 1080p (L4): 54.3 to 56.2 dB at full size, 64.9 to 69.8 at half size; with f32 sums 62.1 to 64.3 and 68.6 to 71.4 | f32 sums: +17 % on the window at the rate of a GeForce (L4) | the same, f16 (the f32 and mixed forms are the trial `KIRARI_AB_TFIX_SUMS`, docs/temporalfix.md) |
 | GMFSS, FeatureNet, MetricNet and GridNet from the RTX 30 on (`nets/gmfss/resident.cu`) | f16, input transform and transformed weights in f16; f32 in GridNet's end | against ONNX Runtime in FP32, six pairs of real 720p pictures, four of which move (L4): created frame 73.0 to 76.7 dB, against 76.5 to 80.2 with f32 sums; at most half a level of 255 between the two | above | the same |
 | Residual layers of RIFE, DistilDRBA and GMFSS's IFNet from the RTX 20 on (`kernels/conv/residual.cuh`, `residual_direct.cuh`) | f16, input transform and transformed weights in f16, at 32 to 96 channels; one product in f16, then f32, at 128 and 192 | against ONNX Runtime in FP32, four scenes that move, made of real 1080p pictures (L4), created image: RIFE 4.25 69.5 to 79.6 dB, against 69.5 to 79.9 with f32 sums; 4.22 lite 74.5 to 79.7, against 74.6 to 80.0; DistilDRBA 77.4 to 81.1, against 77.5 to 81.5. The worst square of 64 pixels, on a pan of 41 pixels per image: 62.9, 63.3 and 64.2 dB, against 63.6, 63.2 and 69.4 | above; f32 sums at 32 to 96 channels, +17 % on a created image of RIFE 4.25 at 1080p, +14 % of 4.22 lite, +12 % of DistilDRBA (L4) | the same |
 | RIFE's assembly of the blocks that read the image at full and half size (`nets/rife/glue.cuh`) | f16; f32 at the quarter and the eighth | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.5 to 80.7 dB, against 69.5 to 81.5 with f32 sums everywhere; 4.22 lite 74.6 to 80.5, against 74.7 to 81.1. The worst square of 64 pixels: 64.3 and 61.6 dB, against 66.0 and 66.9 | above; f32 sums here and in the residual layers, an instant at 1080p +22 % for 4.25, +18 % for 4.22 lite (L4), +50 and +37 % at the f32 rate of a GeForce | the same |
 | Second convolutions of 16 and 32 inputs (`kernels/conv/down.cuh`), heads of RIFE's last two blocks (`nets/rife/head.cuh`) | f16; f32 for the layers of the blocks before | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.4 to 80.5 dB, against 69.5 to 80.7 with f32 sums everywhere; 4.22 lite 74.5 to 80.3, against 74.5 to 78.6. The worst square of 64 pixels: 64.9 and 64.0 dB, against 60.5 and 64.0 | above; f32 sums there, +2 % on an instant of 4.25 at 1080p at the f32 rate of a GeForce. f16 before them too would take 3 % off it, and leave 49.7 dB on the hardest image of the verdict at twelve sizes, against 51.8: not kept | the same |
 | GMFlow's transformer from the RTX 30 on (`nets/gmflow/resident_transformer.cu`) | f16, the MLP's second layer over 64 hidden channels at most, then f32 | against ONNX Runtime in FP32, four pairs of real 720p pictures that move (L4): created frame 67.7 to 73.1 dB, against 70.0 to 73.3 with f32 sums | above; the former layers in f32 sums, +47 % on the pair at 1080p (L4) | the same |
 | GMFlow's transformer on an RTX 20, the quarter (`nets/gmflow/attention_net.cu`, `mlp_net.cu`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | the same |
-
-TemporalFix's f16 sums are said in the log.
 
 Decision (audit 5, G04), without a new measurement: SPAN's vertical Winograd is kept; it only runs on the
 measurement card, where each load times it and checks it, and keeps it only for a gain of 2 % or more (audit 6,
@@ -606,12 +620,6 @@ looser threshold back, measure on the RTX 4070 Ti with a held clip of `tools/ben
 `tools/bench/quality/tiles_replay` (dB against a full computation at 0.70 level), `--span-tiles-check --debug` for
 the worst block of the frames by tiles, then nsys in ABBA on playback, SPAN alone and SPAN + RIFE, threshold 0
 against 0.70.
-
-## Native TemporalFix (CUDA)
-
-When the level 2 glue and the head are fused, the block 2 flow is stored apart (4 bytes per point) and the head
-input moves to a stride of 24 (the head recomputes time and zeros); otherwise the interleaved path at a stride of
-32 is used. Bit-identical images (test `[tfix_compact]` of `kirari_backend_cuda_tests`, in `ctest -L parity`).
 
 ## Trials
 

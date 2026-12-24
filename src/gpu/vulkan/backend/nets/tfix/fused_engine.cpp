@@ -195,7 +195,7 @@ std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> TfixFusedEngine::create
       const lower::Graph& g = engine->pieces_[i]->net().graph();
       if (g.tensors[g.inputs[0]].layout == lower::Layout::Nhwc16) engine->hwc_ |= 1U << i;
     }
-    engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, false, engine->hwc_);
+    engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, engine->hwc_);
     auto zone = Buffer::create(context, memory, engine->layout_.bytes(), MemoryUse::Device);
     if (!zone) return std::unexpected(std::move(zone.error()));
     engine->zone_.emplace(std::move(*zone));
@@ -397,7 +397,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::
                       .size = static_cast<VkDeviceSize>(elements) * kHalf};
   };
   const Shape image{.dims = {1, kernels::kTfixImage, wh, ww}};
-  const Shape packed{.dims = {1, kernels::tfix_packed_planes(height_, width_, half_), wh, ww}};
+  const Shape packed{.dims = {1, kernels::tfix_packed_planes(height_, width_, half_, false), wh, ww}};
   if (!window_) {
     if (inputs.size() != 1 || outputs.size() != 1)
       return refuse(RefusalCode::InputMismatch, "fused TemporalFix: encoder, 1 input and 1 output");

@@ -60,9 +60,16 @@ __device__ __forceinline__ Four fma(float k, Four x, Four y) {
   const __half2 f = __float2half2_rn(k);
   return {__hfma2(f, x.a, y.a), __hfma2(f, x.b, y.b)};
 }
-// A PReLU whose slope is at most 1: max(x, slope · x).
+// A PReLU whose slope is between 0 and 1: max(x, slope · x). An RTX 20 has no maximum in halves, only by a
+// detour through floats: there, x times the slope or one, by its sign.
 __device__ __forceinline__ __half2 rectified(__half2 v, __half2 slope) {
+#if __CUDA_ARCH__ >= 800
   return __hmax2(v, __hmul2(slope, v));
+#else
+  unsigned negative;
+  asm("prmt.b32 %0, %1, %1, 0xbb99;" : "=r"(negative) : "r"(as_word(v)));  // the sign bits, spread
+  return __hmul2(v, as_half2((as_word(slope) & negative) | (0x3c003c00U & ~negative)));
+#endif
 }
 __device__ __forceinline__ Four rectified(Four v, __half2 slope) {
   return {rectified(v.a, slope), rectified(v.b, slope)};

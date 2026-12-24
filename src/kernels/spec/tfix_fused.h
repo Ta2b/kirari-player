@@ -22,8 +22,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
-#include <span>
 
 namespace kirari::kernels {
 
@@ -38,9 +36,6 @@ inline constexpr int kTfixX = 26;
 inline constexpr int kTfixY = 11;
 inline constexpr int kTfixConf = 25;
 inline constexpr int kTfixLevels = 3;  // levels 8, 4, 2
-// The stride of the head's input when the native head is fused with f16 sums: its first 24 channels, the
-// time (channel 24) and the padding redone by the head.
-inline constexpr int kTfixHeadCompactLd = 24;
 
 // The time of each support, the window's images but its center (FP16 values of the graph, onnx::Expand_182).
 inline constexpr std::array<float, kTfixSupports> kTfixTime{
@@ -87,9 +82,9 @@ constexpr std::size_t tfix_align(std::size_t elements) {
   return (elements + 127U) / 128U * 128U;  // 256 bytes in FP16
 }
 
-// What the fused encoder writes for each image in its kept buffer (temporal_window, "features"): at half
-// size, the 2 × 2 averaged image (the network reads it); its features; its three pyramid levels (7 channels
-// each). Offsets in FP16 elements from the start of the buffer.
+// What the fused encoder writes under Vulkan for each image in its kept buffer (temporal_window, "features"):
+// at half size, the 2 × 2 averaged image (the network reads it); its features; its three pyramid levels (7
+// channels each). Offsets in FP16 elements from the start of the buffer.
 struct TfixPacked {
   std::size_t image = 0;  // half size only
   std::size_t traits = 0;
@@ -114,28 +109,62 @@ constexpr TfixPacked tfix_packed(int height, int width, bool half) {
   return p;
 }
 
-// The kept buffer's planes at the working size (the network at half size: half of each side).
-constexpr int tfix_packed_planes(int net_height, int net_width, bool half) {
-  const std::int64_t work = static_cast<std::int64_t>(net_height) * net_width * (half ? 4 : 1);
-  return static_cast<int>(
-      (static_cast<std::int64_t>(tfix_packed(net_height, net_width, half).elements) + work - 1) / work);
+// What the CUDA encoder keeps instead (gpu/nvidia/nets/tfix/frame.h), all that the window samples in texels
+// of four bytes, three colours of ten bits or two halves: the network's image; its levels 4 and 2, the image
+// then the features by twos, one after the other; level 8 in planes, like TfixPacked. Offsets in bytes from
+// the first multiple of kTfixTexelBase in the buffer.
+inline constexpr std::size_t kTfixTexelBase = 512;  // where a texture may start
+inline constexpr int kTfixTexelRow = 8;             // its rows: a multiple of these texels
+
+struct TfixTexels {
+  std::size_t image = 0;
+  std::array<std::size_t, 2> colours{};
+  std::array<std::size_t, 2> traits{};
+  std::size_t coarse = 0;
+  std::size_t bytes = 0;
+};
+
+constexpr std::size_t tfix_texel_bytes(int height, int width) {
+  const int row = (width + kTfixTexelRow - 1) / kTfixTexelRow * kTfixTexelRow;
+  const std::size_t bytes = static_cast<std::size_t>(height) * static_cast<std::size_t>(row) * 4U;
+  return (bytes + kTfixTexelBase - 1) / kTfixTexelBase * kTfixTexelBase;
 }
 
-// The stride of the blocks' and head's buffers (TfixLayout): in planes (Vulkan), the number of channels; per
-// pixel (native CUDA kernels, docs/temporalfix.md), an input padded to 16 channels (15 → 16, 26 and 25 → 32,
-// extra channels zero) and an output to 8 (11 → 16, 1 → 8), which the native convolutions read and write.
-constexpr int tfix_in_ld(int channels, bool native) {
-  return native ? (channels + 15) / 16 * 16 : channels;
-}
-constexpr int tfix_out_ld(int channels, bool native) {
-  return native ? (channels + 7) / 8 * 8 : channels;
+constexpr TfixTexels tfix_texels(int height, int width) {
+  TfixTexels t;
+  std::size_t at = tfix_texel_bytes(height, width);
+  for (std::size_t i = 0; i < t.colours.size(); ++i) {
+    const TfixDims level = tfix_level(static_cast<int>(i) + 1, height, width);
+    const std::size_t bytes = tfix_texel_bytes(level.height, level.width);
+    t.colours[i] = at;
+    t.traits[i] = at + bytes;
+    at += 3 * bytes;
+  }
+  t.coarse = at;
+  t.bytes = at + 2U * tfix_align(static_cast<std::size_t>(tfix_level(0, height, width).elements()));
+  return t;
 }
 
-// The buffers of a window, in the engine's zone (FP16 elements, aligned starts): the address table
-// (TfixTable, 256 bytes), X_b and Y_b of the three blocks, the head's input, the averaged mask, its output,
-// and at half size the network's output before it is carried over to the whole image.
+// The kept buffer's planes at the working size (the network at half size: half of each side), for the engines
+// of CUDA (texels) or of Vulkan.
+constexpr int tfix_packed_planes(int net_height, int net_width, bool half, bool texels) {
+  const std::size_t work =
+      static_cast<std::size_t>(net_height) * static_cast<std::size_t>(net_width) * (half ? 4U : 1U) * 2U;
+  const std::size_t bytes = texels ? tfix_texels(net_height, net_width).bytes + kTfixTexelBase
+                                   : 2U * tfix_packed(net_height, net_width, half).elements;
+  return static_cast<int>((bytes + work - 1) / work);
+}
+
+// The stride of the inputs of the blocks and of the head (TfixLayout): in planes, the number of channels; per
+// pixel, padded to 16 channels (15 → 16, 26 and 25 → 32, extra channels zero).
+constexpr int tfix_in_ld(int channels, bool pixels) {
+  return pixels ? (channels + 15) / 16 * 16 : channels;
+}
+
+// The buffers of a window under Vulkan, in the engine's zone (FP16 elements, aligned starts): X_b and Y_b of
+// the three blocks, the head's input, the averaged mask, its output, and at half size the network's output
+// before it is carried over to the whole image. CUDA has its own (gpu/nvidia/nets/tfix/window.h).
 struct TfixLayout {
-  std::size_t table = 0;
   std::array<std::size_t, kTfixLevels> x{};
   std::array<std::size_t, kTfixLevels> y{};
   std::size_t conf_in = 0;
@@ -146,25 +175,14 @@ struct TfixLayout {
   constexpr std::size_t bytes() const { return elements * 2U; }
 };
 
-// Outside native kernels, the inputs stored per pixel with stride tfix_in_ld (Vulkan: those a piece's Conv
-// reads in Nhwc16, net/build.h, BuildRequest::nhwc_input): X_b at bit b, the head's input at bit
-// kTfixHwcConf.
+// The inputs stored per pixel with stride tfix_in_ld (those a piece's Conv reads in Nhwc16, net/build.h,
+// BuildRequest::nhwc_input): X_b at bit b, the head's input at bit kTfixHwcConf.
 inline constexpr unsigned kTfixHwcConf = 1U << kTfixLevels;
 constexpr bool tfix_hwc(unsigned hwc, unsigned bit) {
   return (hwc & bit) != 0U;
 }
 
-// The compact native window (TfixWindowEngine), which the plan of the native kernels decides: flow1, the
-// level-1 glue fused into block 1 (X1 then only holds its flow, two channels per point); flow2, the level-2
-// glue and the head fused (X2 only holds its flow, the head's input has stride kTfixHeadCompactLd). The
-// interleaved path reserves the whole stride, which nothing reads on the compact path.
-struct TfixCompact {
-  bool flow1 = false;
-  bool flow2 = false;
-};
-
-constexpr TfixLayout tfix_layout(int height, int width, bool half, bool native, unsigned hwc = 0,
-                                 TfixCompact compact = {}) {
+constexpr TfixLayout tfix_layout(int height, int width, bool half, unsigned hwc = 0) {
   TfixLayout layout;
   std::size_t at = 0;
   const auto take = [&at](std::int64_t n) {
@@ -172,36 +190,21 @@ constexpr TfixLayout tfix_layout(int height, int width, bool half, bool native, 
     at += tfix_align(static_cast<std::size_t>(n));
     return begin;
   };
-  layout.table = take(128);
   for (int b = 0; b < kTfixLevels; ++b) {
     const auto i = static_cast<std::size_t>(b);
     const TfixDims x = tfix_block_x(b, height, width);
-    const TfixDims y = tfix_block_y(b, height, width);
-    const bool flow_only = native && ((b == 1 && compact.flow1) || (b == 2 && compact.flow2));
-    const int x_ld = flow_only ? 2 : tfix_in_ld(x.channels, native || tfix_hwc(hwc, 1U << b));
-    layout.x[i] = take(std::int64_t{kTfixSupports} * x_ld * x.plane());
-    layout.y[i] = take(std::int64_t{kTfixSupports} * tfix_out_ld(y.channels, native) * y.plane());
+    layout.x[i] =
+        take(std::int64_t{kTfixSupports} * tfix_in_ld(x.channels, tfix_hwc(hwc, 1U << b)) * x.plane());
+    layout.y[i] = take(kTfixSupports * tfix_block_y(b, height, width).elements());
   }
   const TfixDims half_level = tfix_level(2, height, width, 1);
-  const int conf_ld = native && compact.flow2 ? kTfixHeadCompactLd
-                                              : tfix_in_ld(kTfixConf, native || tfix_hwc(hwc, kTfixHwcConf));
-  layout.conf_in = take(static_cast<std::int64_t>(kTfixSupports) * conf_ld * half_level.plane());
+  layout.conf_in = take(std::int64_t{kTfixSupports} * tfix_in_ld(kTfixConf, tfix_hwc(hwc, kTfixHwcConf)) *
+                        half_level.plane());
   layout.mask_half = take(kTfixSupports * half_level.plane());
-  layout.conf_out = take(std::int64_t{kTfixSupports} * tfix_out_ld(1, native) * half_level.plane());
+  layout.conf_out = take(kTfixSupports * half_level.plane());
   if (half) layout.net_out = take(TfixDims{kTfixImage, height, width}.elements());
   layout.elements = at;
   return layout;
-}
-
-// The role of a native TemporalFix from its filled pieces (encoder, three blocks, head): the encoder alone
-// (true), or the three blocks and the head alone (false); any other mix is refused.
-inline std::optional<bool> tfix_native_encoder(std::span<const bool> filled) {
-  if (filled.size() != 2 + static_cast<std::size_t>(kTfixLevels)) return std::nullopt;
-  const bool encoder = filled[0];
-  for (std::size_t i = 1; i < filled.size(); ++i) {
-    if (filled[i] == encoder) return std::nullopt;
-  }
-  return encoder;
 }
 
 }  // namespace kirari::kernels

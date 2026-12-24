@@ -99,7 +99,7 @@ void run(const fs::path& model, bool half) {
   const int h = half ? 2 * kH : kH;
   const int w = half ? 2 * kW : kW;
   const Shape image_shape{.dims = {1, kernels::kTfixImage, h, w}};
-  const Shape packed_shape{.dims = {1, kernels::tfix_packed_planes(kH, kW, half), h, w}};
+  const Shape packed_shape{.dims = {1, kernels::tfix_packed_planes(kH, kW, half, false), h, w}};
   const std::size_t image_bytes = static_cast<std::size_t>(3 * h * w) * 2;
   std::array<std::unique_ptr<TensorBuffer>, kFrames> images;
   std::array<std::unique_ptr<TensorBuffer>, kFrames> packed;
