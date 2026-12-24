@@ -9,9 +9,9 @@
 using namespace kirari::kernels;
 using Catch::Matchers::WithinAbs;
 
-TEST_CASE("RIFE: centered mod-64 padding, even edges", "[rife]") {
-  static_assert(rife_geometry(1280, 720).padded_height == 768);
-  static_assert(rife_geometry(1280, 720).top == 24);
+TEST_CASE("RIFE: centered padding to a multiple of 32, even edges", "[rife]") {
+  static_assert(rife_geometry(1280, 720).padded_height == 736);
+  static_assert(rife_geometry(1280, 720).top == 8);
   const auto check = [](int w, int h, int pw, int ph, int left, int top) {
     const RifeGeometry g = rife_geometry(w, h);
     CHECK(g.padded_width == pw);
@@ -19,31 +19,32 @@ TEST_CASE("RIFE: centered mod-64 padding, even edges", "[rife]") {
     CHECK(g.left == left);
     CHECK(g.top == top);
   };
-  check(1280, 720, 1280, 768, 0, 24);
+  check(1280, 720, 1280, 736, 0, 8);
   check(1920, 1080, 1920, 1088, 0, 4);
   check(3840, 2160, 3840, 2176, 0, 8);
-  check(1440, 1080, 1472, 1088, 16, 4);
-  check(720, 480, 768, 512, 24, 16);
-  check(854, 480, 896, 512, 20, 16);  // (896 − 854) / 2 = 21, rounded down to even
-  check(1366, 768, 1408, 768, 20, 0);
-  check(64, 64, 64, 64, 0, 0);
+  check(1440, 1080, 1440, 1088, 0, 4);
+  check(720, 480, 736, 480, 8, 0);
+  check(854, 480, 864, 480, 4, 0);  // (864 − 854) / 2 = 5, rounded down to even
+  check(1366, 768, 1376, 768, 4, 0);
+  check(32, 32, 32, 32, 0, 0);
 }
 
-TEST_CASE("RIFE: multiple of 128 (DistilDRBA at half flow), window read on the padded tensor", "[rife]") {
-  constexpr int kAlign128 = 128;
-  // 1080p: 1088 rows at the multiple of 64, 1152 at the multiple of 128.
+TEST_CASE("RIFE: the multiple of each network, window read on the padded tensor", "[rife]") {
+  // 720p: 736 rows for RIFE, 768 for DistilDRBA and GMFSS.
+  static_assert(rife_geometry(1280, 720, kDrbaAlign).padded_height == 768);
+  static_assert(rife_geometry(1280, 720, kGmfssAlign).padded_height == 768);
+  constexpr RifeGeometry wide = rife_geometry(1280, 720, kDrbaAlign);
+  static_assert(wide.padded_width == 1280 && wide.left == 0 && wide.top == 24);
+  // 1080p: 1088 rows for the three.
   static_assert(rife_geometry(1920, 1080).padded_height == 1088);
-  constexpr RifeGeometry wide = rife_geometry(1920, 1080, kAlign128);
-  static_assert(wide.padded_width == 1920 && wide.padded_height == 1152 && wide.left == 0 && wide.top == 36);
-  // 720p fits both multiples exactly.
-  static_assert(rife_geometry(1280, 720, kAlign128).padded_height == 768);
-  static_assert(rife_geometry(1280, 720, kAlign128).top == rife_geometry(1280, 720).top);
+  static_assert(rife_geometry(1920, 1080, kDrbaAlign).padded_height == 1088);
+  static_assert(rife_geometry(1920, 1080, kGmfssAlign).padded_height == 1088);
   // A backend reads the same window back from the tensor's size, without knowing the model.
-  constexpr RifeGeometry read = rife_window(1920, 1080, 1920, 1152);
+  constexpr RifeGeometry read = rife_window(1280, 720, 1280, 768);
   static_assert(read.left == wide.left && read.top == wide.top && read.padded_height == wide.padded_height);
   const int w = GENERATE(1, 63, 640, 960, 1280, 1366, 1920, 3840);
   const int h = GENERATE(1, 64, 360, 540, 720, 1080, 2160);
-  for (const int align : {kRifeAlign, kAlign128}) {
+  for (const int align : {kRifeAlign, kDrbaAlign, kGmfssAlign}) {
     const RifeGeometry g = rife_geometry(w, h, align);
     CHECK(g.padded_width % align == 0);
     CHECK(g.padded_height % align == 0);
@@ -52,7 +53,7 @@ TEST_CASE("RIFE: multiple of 128 (DistilDRBA at half flow), window read on the p
     CHECK(again.left == g.left);
     CHECK(again.top == g.top);
   }
-  // Too small, or not a multiple of 64: refused.
+  // Too small, or not a multiple of kRifeAlign: refused.
   CHECK_FALSE(rife_fits(1920, 1080, 1920, 1024));
   CHECK_FALSE(rife_fits(1920, 1080, 1920, 1100));
   CHECK_FALSE(rife_fits(0, 1080, 64, 1088));

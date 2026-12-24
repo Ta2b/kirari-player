@@ -377,7 +377,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   if (!found)
     return std::unexpected(
         Refusal{RefusalCode::FormatUnsupported, "direct CUDA DistilDRBA: weights not found"});
-  const auto g = kernels::rife_geometry(work_width, work_height);
+  const auto g = kernels::rife_geometry(work_width, work_height, kernels::kDrbaAlign);
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
   auto manifest =
       onnx::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height, g.padded_width);
@@ -411,7 +411,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
     return std::unexpected(Refusal{RefusalCode::FieldMissing,
                                    i18n::tr_format("DistilDRBA: {} not found ({})", kDistilDrbaFile, tried)});
   }
-  const kernels::RifeGeometry g = kernels::rife_geometry(work_width, work_height);
+  const kernels::RifeGeometry g = kernels::rife_geometry(work_width, work_height, kernels::kDrbaAlign);
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
   // The duration announced at the first build of the whole graph, as long as no past build gives it: 147 s
   // measured at 1920x1088 on an RTX 4070 Ti (motion variant), brought down to 1280x720.

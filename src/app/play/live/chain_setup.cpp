@@ -34,6 +34,7 @@
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
+#include "kernels/spec/distil_drba.h"
 
 namespace kirari::app::play {
 
@@ -562,11 +563,12 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
   // The graph prepare_distil_drba took at this size, for the verdict's reference.
   if (direct) {
     if (const auto found = find_distil_drba(c.model_places))
-      c.native_networks.push_back({.role = NativeRole::Drba,
-                                   .model = found->path,
-                                   .size = c.work,
-                                   .geometry = kernels::rife_geometry(c.work.width, c.work.height),
-                                   .motion = c.drba_motion});
+      c.native_networks.push_back(
+          {.role = NativeRole::Drba,
+           .model = found->path,
+           .size = c.work,
+           .geometry = kernels::rife_geometry(c.work.width, c.work.height, kernels::kDrbaAlign),
+           .motion = c.drba_motion});
   }
   return true;
 }

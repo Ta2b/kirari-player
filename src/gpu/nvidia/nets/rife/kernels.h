@@ -1,7 +1,7 @@
 // CUDA kernels of RIFE, on FP16 RGB frames already ingested at the working size (free, the one the chain
 // chooses):
-// - the RIFE input (kernels/spec/rife.h): 11 planes padded to a multiple of 64, frame a, frame b, instant t,
-//     grids and steps, studio black around the window;
+// - the RIFE input (kernels/spec/rife.h): 11 planes padded to a multiple of kRifeAlign, frame a, frame b,
+//     instant t, grids and steps, studio black around the window;
 //   - the crop of the padded output to the window;
 // - the measurements of a pair (kernels/spec/detect.h) on the luma taken from the RGB: sum of differences for
 //     the scene cut, worst 16 × 16 block for held drawings (kernels/spec/detect.h).

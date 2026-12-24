@@ -18,9 +18,10 @@ namespace kirari::kernels {
 //   "pair01", 1 × 7 × ph × pw: rife_input(img0, img1, u), in 7 planes (RIFE v2);
 //   "pair12", 1 × 7 × ph × pw: rife_input(img1, img2, u);
 // with u = tau / 2, in ]0, 1[ like the instant rife_input accepts. Output "out", 1 × 3 × ph × pw, cropped by
-// rife_crop. Planes padded like RIFE's (rife_geometry, to a multiple of 64, or 128 for an export at scale
-// 0.5); "H" and "W" are set by the player before the engine is built.
+// rife_crop. Planes padded like RIFE's, to a multiple of kDrbaAlign (rife_geometry): block 0 reads them at
+// 1/16 and halves them twice. "H" and "W" are set by the player before the engine is built.
 inline constexpr int kDistilDrbaInputPlanes = 7;
+inline constexpr int kDrbaAlign = 64;
 
 // The network call for instant t in ]0, 1[ between images a and b (a then b): centered on a (img0 = the image
 // before a, img1 = a, img2 = b) before the middle, on b (img0 = a, img1 = b, img2 = the image after b) from

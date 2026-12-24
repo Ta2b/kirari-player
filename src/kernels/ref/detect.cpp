@@ -22,7 +22,7 @@ Result<PairMeasure> pair_scores(const RgbImage& a, const RgbImage& b, float leve
   }
   if (!rife_fits(geometry.width, geometry.height, geometry.padded_width, geometry.padded_height)) {
     return fail(ErrorCode::ParameterOutOfRange,
-                "padded area outside multiples of 64 or smaller than the frame");
+                std::format("padded area outside multiples of {} or smaller than the frame", kRifeAlign));
   }
   if (!(levels > 0.0F)) return fail(ErrorCode::ParameterOutOfRange, "zero or negative luma levels");
   const float kg = 1.0F - kr - kb;

@@ -121,7 +121,7 @@ Times drba_times(Side side, const fs::path& onnx, gpu::Lane lane) {
   const auto loaded = open_side(side, 0);
   gpu::Backend& backend = *loaded->backend;
   REQUIRE(backend.capabilities().drba_fused);
-  const kernels::RifeGeometry g = kernels::rife_geometry(kBenchWidth, kBenchHeight);
+  const kernels::RifeGeometry g = kernels::rife_geometry(kBenchWidth, kBenchHeight, kernels::kDrbaAlign);
   const auto manifest = onnx::derive_drba_fused(onnx, derived_dir(), g.padded_height, g.padded_width);
   INFO((manifest ? "" : manifest.error().detail));
   REQUIRE(manifest);
