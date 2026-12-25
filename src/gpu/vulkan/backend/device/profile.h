@@ -54,12 +54,12 @@ void take_lowering_recipes(DeviceProfile& profile);
 // forced by KIRARI_AB_VK_F16_DOT2=1). False and nothing set without float16 compute or either of them. The
 // player's default (glsl false) also holds for a bench.
 bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl = false);
-// The convs whose weights stay in the registers of a subgroup (Target::resident, net/conv_resident.h), on a
-// card without cooperative matrices, with float16 compute, subgroups of 32 or 64 that can be required and
-// shuffles between their lanes. By default under RADV, whose compiler reads the other lane within the
-// product, and under NVIDIA's driver (GTX 16; a T4 without its matrices, SPAN at 1080p in half the time);
-// elsewhere only when forced (KIRARI_AB_VK_RESIDENT=1), until a card has shown what its compiler makes of the
-// shuffles. False and nothing set otherwise.
+// The convs whose weights stay in the registers of a subgroup or of a group (Target::resident,
+// net/conv_resident.h, net/conv_held_wino.h), on a card without cooperative matrices, with float16 compute,
+// subgroups of 32 or 64 that can be required and shuffles between their lanes. By default under RADV, whose
+// compiler reads the other lane within the product, and under NVIDIA's driver (GTX 16; a T4 without its
+// matrices, SPAN at 1080p in half the time); elsewhere only when forced (KIRARI_AB_VK_RESIDENT=1), until a
+// card has shown what its compiler makes of the shuffles. False and nothing set otherwise.
 bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced = false);
 // The 3 × 3 convs through Winograd F(4×4) with one tile per lane (Target::lane_wino, net/conv_lane_wino.h):
 // without cooperative matrices, with float16 compute and subgroups of 32 or 64 that a dispatch can require.

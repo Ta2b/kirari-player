@@ -326,6 +326,31 @@ the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the r
   only with `KIRARI_AB_VK_RESIDENT=1`, until a Radeon 860M shows what AMD's Windows compiler makes of the lane
   exchanges. `=0` turns it off.
 
+### Winograd kept in the registers of a group
+
+For the same cards, the `held_wino_f16p` kernel (`net/conv_held_wino.h`, `net_conv_held_wino_f16p.comp`) computes a
+stride-1 3 × 3 by cells of 4 × 2 outputs, 24 products where the plain convolution takes 72, on packed halves. A group of
+384 invocations keeps the transformed weights of a share of the layer from its first cell to its last, one point of the
+cell to each invocation, and goes down strips two to four cells wide. In each step a row of cells enters shared memory,
+the one before is multiplied and the one before that leaves: every invocation multiplies, some also bring the pixels in or
+take them out.
+
+- Cuts: at most 96 registers of weights to an invocation (NVIDIA gives each of 384 invocations 170 of them), and as many
+  cells across, up to four, as shared memory holds: 44 KB at 192 channels, 47 at 128, 38 at 96 and at 64, 29 at 48. At
+  32 channels and below, an invocation makes twice as many outputs: 200 µs a layer instead of 232.
+- Its shader is not optimised at build time: `spirv-opt` merges the weights into the loop, and NVIDIA's compiler then
+  spills them (1.97 ms instead of 0.14 at 192 channels).
+- **Timed on a T4 without its matrices** (NVIDIA 580.82.07, 900 MHz), a layer of RIFE 4.25 at 1080p: 612 → 144 µs at
+  192 channels, 313 → 64 at 128, 550 → 116 at 96, 440 → 197 at 64, 775 → 200 at 32. The networks at 1080p, once the duel
+  has chosen, on the player's queue: RIFE 4.25 40.0 → 19.2 ms per new image, RIFE 4.22 lite 39.5 → 21.3, SPAN b8f64
+  299 → 99, b5f48 84.6 → 48.7. DistilDRBA and TemporalFix, under the strict gate, keep their kernels.
+- Precision: reduced, 78 to 87 dB on a layer of RIFE 4.25. What whole networks lose: "Fidelity of the Winograd and
+  resident kernels".
+- Parity: every cut and epilogue, odd frames and several images against the interpreter, on lavapipe too: it needs no
+  subgroup.
+- Offered with `resident`, under RADV and NVIDIA's driver, where the duel decides. Counted for RDNA 2 (ACO, Mesa 26.3.3):
+  nothing spilled, 80 % of the loop's vector instructions are products. Intel's compiler spills it.
+
 ### Winograd by lanes
 
 For the same cards, the `lane_wino` kernel (`net/conv_lane_wino.h`, `net_conv_lane_wino.glsl`) computes a stride-1 3 × 3
@@ -408,6 +433,7 @@ gave 66 to 70 dB. The gate asks for 60.
 | Reference kernels | 76.0 | 75.7 | 74.9 | 69.6 |
 | `resident` | 66.3 | 70.1 | 67.4 | 64.4 |
 | `resident_f16p` | 62.1 | 62.2 | 62.3 | 55.4 |
+| `held_wino_f16p` | 64.7 | 61.5 | 63.3 | 51.2 |
 | `lane_wino` | 63.1 | 62.0 | 62.3 | 53.8 |
 | `lane_wino_f16p` | 62.7 | 61.3 | 62.1 | 52.8 |
 | `matrix_wino` | 62.9 | 62.0 | 62.1 | 53.9 |

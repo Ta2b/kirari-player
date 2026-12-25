@@ -43,6 +43,7 @@ kirari_add_module(vk_backend
     net/conv_resident_matrix.cpp
     net/conv_resident_wino.cpp
     net/conv_float_twins.cpp
+    net/conv_held_wino.cpp
     net/conv_resident.cpp
     net/conv_lane_wino.cpp
     net/wino_conv.cpp
@@ -124,6 +125,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_tiled_f16.comp"
     "${shaders}/net_conv_resident_matrix_f16.comp"
     "${shaders}/net_conv_resident_wino_f16.comp"
+    "${shaders}/net_conv_held_wino_f16p.comp"
     "${shaders}/net_conv_dw_f16.comp"
     "${shaders}/net_conv_depthwise_f16.comp"
     "${shaders}/rife_fused_encode_matrix.comp"

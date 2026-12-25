@@ -76,7 +76,7 @@ set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16 net_conv_re
     CACHE INTERNAL "Shaders kept out of spirv-opt and spirv-val")
 # The shaders of KIRARI_SPIRV_PLAIN are validated, not optimised: spirv-opt merges the values that they keep in
 # registers from one step to the next into their loops, and NVIDIA's compiler then copies them, or spills them.
-set(KIRARI_SPIRV_PLAIN rife_fused_encode_rows
+set(KIRARI_SPIRV_PLAIN net_conv_held_wino_f16p rife_fused_encode_rows
     CACHE INTERNAL "Shaders kept out of spirv-opt")
 # Cached: include_guard(GLOBAL) only runs this file once, and another folder calling kirari_add_spirv would
 # not see an ordinary variable set here.
