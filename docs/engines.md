@@ -177,7 +177,9 @@ refuses a stable tag whose tables come from an older lowering version.
 The deduced choice, in short:
 
 - with cooperative matrices, the first matrix candidate; on a small grid that would launch fewer than 768
-  subgroups, the setting that launches them, K split included (`matrix_fill_first`, `net/conv_matrix.h`);
+  subgroups, the setting that launches them, K split included (`matrix_fill_first`, `net/conv_matrix.h`); on a large
+  one, eight subgroups of four tiles that copy their window once per channel pack, or four where the driver gives
+  32 KiB of shared memory (AMD's on Windows; deduced from ACO's code, never timed on that card);
 - without them, tiled convolutions (`tiled`, `net_conv.glsl`, float sums), which read their input by sixteen
   channels: from 32 on, and 16 where the layer has 32 outputs, or 16 on NVIDIA's driver, which has settings of
   its own (`Target::nvidia_tiles`, chosen on a T4 and an L4); the one-pixel direct kernel below one quad of

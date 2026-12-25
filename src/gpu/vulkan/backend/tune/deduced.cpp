@@ -56,6 +56,14 @@ const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_v
   return it == candidates.end() ? nullptr : &*it;
 }
 
+// The candidate with weights by tiles of a halo setting. Under Target::weights_columns, whose weights are
+// already by tiles, it is offered without its last three elements (net/conv_matrix.cpp,
+// add_matrix_candidates).
+const KernelChoice* find_tiled(const Target& target, std::span<const KernelChoice> candidates,
+                               std::string_view variant, const std::array<std::uint32_t, 8>& tuning) {
+  return find(candidates, variant, std::span(tuning).first(target.weights_columns ? 5 : 8));
+}
+
 }  // namespace
 
 const KernelChoice* small_halo_split(const Target& target, std::span<const KernelChoice> candidates,
@@ -78,7 +86,7 @@ const KernelChoice* halo_tile(const Target& target, std::span<const KernelChoice
   if (!target.matrix_units || pixels < kHaloTileMinPixels || pixels > kHaloTileMaxPixels ||
       channels < kMatrixBigMinChannels)
     return nullptr;
-  return find(candidates, "coopmat", std::array<std::uint32_t, 8>{2, 4, 0, 0, 1, 0, 1, 1});
+  return find_tiled(target, candidates, "coopmat", {2, 4, 0, 0, 1, 0, 1, 1});
 }
 
 // The block heads of RIFE and DistilDRBA (3 × 3 with stride 2): the input tile and its halo once per channel
@@ -140,14 +148,20 @@ const KernelChoice* matrix_choice(const Target& target, std::span<const KernelCh
   // accelerate AI applications on RDNA 3 using WMMA") and no separate throughput is advertised for them
   // (deduced, not measured), but ACO spills 181 VGPRs at 64 channels, 41 at 48 and 70 on RIFE's 2 × 2 from 32
   // to 52 channels, against none in float sums (navi31 and gfx1150, Mesa 25.2.8, null device,
-  // [.isa_audit_candidates]). RDNA 4 does not spill: unchanged.
+  // [.isa_audit_candidates]). RDNA 4 does not spill: unchanged. Eight subgroups take 46 KiB of shared memory
+  // at 64 channels: under a driver that gives 32 KiB (AMD's on Windows), four of them, with the same work per
+  // subgroup. Deduced, not measured: per 16 pixels of a 3 × 3 from 64 to 64 channels, ACO (gfx1150, Mesa
+  // 26.3.3) issues 5,458 cycles of vector instructions and 597 reads of memory there, against 7,232 and 2,381
+  // with one tile and the register epilogue, which reads the weights again for each tile.
   if (target.matrix_units && pixels > detail::kMatrixSplitMaxPixels && channels >= kMatrixBigMinChannels) {
-    using T = std::array<std::uint32_t, 8>;
-    if (target.matrix_f16_sums_wide) {
-      if (const KernelChoice* c = find(candidates, "coopmat", T{4, 8, 0, 0, 1, 0, 1, 1})) return c;
+    for (const std::uint32_t subgroups : {8U, 4U}) {
+      const std::array<std::uint32_t, 8> tile{4, subgroups, 0, 0, 1, 0, 1, 1};
+      if (target.matrix_f16_sums_wide) {
+        if (const KernelChoice* c = find_tiled(target, candidates, "coopmat", tile)) return c;
+      }
+      if (const KernelChoice* c = find_tiled(target, candidates, "coopmat_acc16", tile)) return c;
     }
-    if (const KernelChoice* c = find(candidates, "coopmat_acc16", T{4, 8, 0, 0, 1, 0, 1, 1})) return c;
-    if (const KernelChoice* c = find(candidates, "coopmat", T{1, 4, 0, 1, 1, 0, 1, 1})) return c;
+    return find_tiled(target, candidates, "coopmat", {1, 4, 0, 1, 1, 0, 1, 1});
   }
   return nullptr;
 }

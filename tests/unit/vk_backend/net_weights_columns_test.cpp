@@ -22,6 +22,7 @@
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/weights.h"
+#include "gpu/vulkan/backend/tune/deduced.h"
 #include "lower/graph.h"
 #include "lower/import.h"
 #include "lower/passes.h"
@@ -259,6 +260,37 @@ TEST_CASE("Network: cN_wino without the tunings that spill on RDNA 3",
       CHECK(std::ranges::contains(on_packed, k));
     }
     if (c >= 48) CHECK(on_packed.size() > on_wide.size());
+  }
+}
+
+// The trial compares two readings of the same weights: the deduced choice keeps its tile, under the shared
+// memory of RADV as under that of AMD's Windows driver, which does not hold eight subgroups of four tiles.
+TEST_CASE("Network: the deduced tile with weights in rows and in columns",
+          "[vk_backend][conv][weights_columns][no_device]") {
+  constexpr std::int64_t kChannels = 64;
+  constexpr std::uint32_t kHeight = 540;
+  constexpr std::uint32_t kWidth = 960;
+  const kirari::lower::Graph graph = build(matrix_model(kChannels, kHeight, kWidth));
+  std::size_t node = 0;
+  while (node < graph.nodes.size() &&
+         !vk::net::detail::cn_wino_eligible(graph, graph.nodes[node], rdna3_target(false)))
+    ++node;
+  REQUIRE(node < graph.nodes.size());
+  for (const auto& [shared, subgroups] : {std::pair<std::uint32_t, std::uint32_t>{65536, 8}, {32768, 4}}) {
+    for (const bool columns : {false, true}) {
+      INFO(shared << " bytes, columns " << columns);
+      vk::net::Target target = rdna3_target(columns);
+      target.max_shared_memory = shared;
+      const auto options = require_value(vk::net::candidates(graph, node, target));
+      const vk::net::KernelChoice chosen =
+          vk::net::deduced_choice(target, options, std::uint64_t{kHeight} * kWidth, kChannels, kChannels);
+      CHECK(chosen.variant == "coopmat");
+      std::vector<std::uint32_t> tile{4, subgroups, 0, 0, 1};
+      if (!columns) tile.insert(tile.end(), {0U, 1U, 1U});
+      CHECK(chosen.tuning == tile);
+      vk::net::Lowerer lowerer(graph, target);
+      require_ok(lowerer.node(node, chosen));
+    }
   }
 }
 
