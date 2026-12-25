@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <format>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -205,9 +204,9 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
 // --- Interpolation list and GMFSS ---
 
 // The list marks what its tooltip advises (interpolation_level_advice).
-std::string marked_level(const InterpChoice& choice, std::string_view advised_rife) {
+std::string marked_level(const InterpChoice& choice, const CardAdvice& card) {
   std::string text = level_name(choice.level);
-  if (choice.engine == MotionEngine::Rife && choice.rife_model == advised_rife)
+  if (card.interpolates && choice.engine == MotionEngine::Rife && choice.rife_model == card.rife_model)
     text += i18n::tr(" (recommended)");
   return text;
 }
@@ -226,12 +225,9 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   const std::optional<InterpLevel> level_now = interp_level(d.motion_engine, rife_now);
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
   const bool on = now.num > now.den;
-  const CardAdvice card = card_advice(choices);
-  const bool off_advised = !exporting && !card.interpolates();
-  const auto level_text = [&](const InterpChoice& choice) {
-    return marked_level(choice, off_advised ? std::string_view() : advised_rife_model(card));
-  };
-  const std::string off_text = marked_off(off_advised);
+  const CardAdvice card = card_advice(d, choices, exporting);
+  const auto level_text = [&card](const InterpChoice& choice) { return marked_level(choice, card); };
+  const std::string off_text = marked_off(!card.interpolates);
   std::string shown = level_now ? std::string() : rife_label(rife_now);
   if (d.motion_engine != MotionEngine::Rife && !level_now) shown = std::string(label(d.motion_engine));
   for (const InterpChoice& choice : kInterpLevels) {
@@ -268,7 +264,7 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
           i18n::tr("Adds frames between the video's own frames for smoother motion, as many as the "
                    "display and the graphics card allow. Listed roughly from lightest to heaviest; each "
                    "model has its strengths, the heaviest is not best everywhere.")) +
-      " " + advice_line(choices, Advised::InterpolationLevel);
+      " " + advice_line(card, Advised::InterpolationLevel);
   panel::tip(i18n::tr("Interpolation"), body, panel::Apply::Reload, {}, lines);
 }
 

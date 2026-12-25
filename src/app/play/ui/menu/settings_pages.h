@@ -13,6 +13,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/menu/settings_system.h"
+#include "chain/plan/auto_config.h"
 #include "chain/plan/calibrated_chain.h"
 #include "core/engines.h"
 
@@ -33,6 +34,11 @@ bool reset_section(PlaySettings& draft, const SettingsChoices& choices);
 PlaySettings reset_settings(const PlaySettings& current, const SettingsChoices& choices);
 void statistics_page(PlaySettings& d);
 
+// The machine the player passes to apply_preset when a video opens with d (player.cpp).
+Machine panel_machine(const SettingsChoices& choices, const PlaySettings& d);
+// A preset chosen in the list. Auto, with a profile it can follow: the settings the profile was measured
+// with, as "Back to the calibrated profile" does; otherwise the choices as they are.
+PlaySettings chosen_preset(PlaySettings d, Preset preset, const SettingsChoices& choices);
 // The chain d's preset gives on this machine, this screen and this video (auto_config.h: apply_preset), the
 // one a video opening would build.
 PlaySettings with_preset_chain(PlaySettings d, const SettingsChoices& choices);

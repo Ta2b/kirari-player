@@ -75,6 +75,11 @@ class PanelRig {
       frame(ImHashStr("##category", 0, ImHashData(&index, sizeof(index), seed)));
     settle();
   }
+  // Opens or folds a header set on the page itself, outside its boxes (page: its row in kPages).
+  void fold(const char* label, int page) {
+    for (const ImGuiID seed : windows()) frame(ImHashStr(label, 0, ImHashData(&page, sizeof(page), seed)));
+    settle();
+  }
   // Presses the list named label, then one of its lines.
   void choose(const char* label, const char* line) {
     press(("##" + std::string(label)).c_str());
