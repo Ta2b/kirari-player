@@ -163,7 +163,7 @@ TEST_CASE("ArtCNN's kernel: the matrix units where they are offered, the lanes e
     CHECK(!net::spirv::words(name + "8").empty());
     CHECK(!net::spirv::words(name + "16").empty());
     CHECK(form.constants().empty());
-    CHECK(form.lanes() == (channels == 32 ? 256 : 384));
+    CHECK(form.lanes() == (channels == 32 ? 256U : 384U));
     // A group for each unit, whatever the frame.
     CHECK(artcnn::cuts(form, frame, card.target.compute_units) == std::vector<std::uint32_t>{40});
     const Groups groups = artcnn::groups_of(form, frame, 40);
