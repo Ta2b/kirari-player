@@ -306,6 +306,15 @@ TEST_CASE("kirari compare: options, command line of a variant, report", "[auto_b
   CHECK(options->seconds == 8);
   CHECK_FALSE(parse_compare_options(std::vector<std::string_view>{}));
 
+  // A path with a space, whichever quotes the shell left; an apostrophe inside a path is a letter.
+  const std::vector<std::string_view> quoted{"clip.mkv", "--a=--model='/my models/x.onnx'  --rife=3",
+                                             R"(--b="--model=C:\my models\y.onnx" --model=/l'anime/z.onnx)"};
+  const auto spaced = parse_compare_options(quoted);
+  REQUIRE(spaced);
+  CHECK(spaced->a == std::vector<std::string>{"--model=/my models/x.onnx", "--rife=3"});
+  CHECK(spaced->b == std::vector<std::string>{R"(--model=C:\my models\y.onnx)", "--model=/l'anime/z.onnx"});
+  CHECK_FALSE(parse_compare_options(std::vector<std::string_view>{"clip.mkv", "--a=--model='/my models"}));
+
   const BenchPlan plan{.executable = "/x/kirari", .video = "/v/a.mkv", .seconds = 8};
   const auto child = variant_child_args(plan, Variant{.name = "A", .args = options->a}, "/d", "/o");
   CHECK(std::ranges::find(child, "--rife=3") != child.end());

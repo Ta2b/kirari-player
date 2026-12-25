@@ -410,6 +410,8 @@ void PlayerUi::note_input(const SDL_Event& event, std::int64_t now_us) {
 
 void PlayerUi::ignore_earlier_clicks(std::uint64_t now_ns) {
   clicks_.clear();
+  // ImGui spreads two quick clicks over several frames: those it still holds would fall on the bar.
+  ImGui::UpdateInputEvents(false);
   clicks_from_ns_ = now_ns;
   clicks_started_ = false;
 }

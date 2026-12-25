@@ -53,10 +53,10 @@ inline constexpr TrialOption kTrialOptions[]{
     // Linux; deleted at the date with gpu/lanes.h, unless they give more images there.
     {"--gmfss-lanes",            Trial::Fallback,  "2027-01-31", "docs/engines.md"},
     // The ring, the held frames and shot by shot.
-    {"--ring-rgb10a2",           Trial::Candidate, "2027-01-15", "docs/ARCHITECTURE.md"},
-    {"--no-ring-rgb10a2",        Trial::Candidate, "2027-01-15", "docs/ARCHITECTURE.md"},
+    {"--ring-rgb10a2",           Trial::Candidate, "2027-02-15", "docs/ARCHITECTURE.md"},
+    {"--no-ring-rgb10a2",        Trial::Candidate, "2027-02-15", "docs/ARCHITECTURE.md"},
     {"--no-skip-held",           Trial::Fallback,  "2027-01-31", "docs/interpolation.md"},
-    {"--shot-plan",              Trial::Candidate, "2027-01-15", "docs/interpolation.md"},
+    {"--shot-plan",              Trial::Candidate, "2027-02-15", "docs/interpolation.md"},
     // The display loop, the clock and presentation.
     // Measure: bench.sh --b="--debug --no-present", frames lost and latency, HDR10 at 165 Hz, RTX 4070 Ti.
     {"--no-present",             Trial::Fallback,  "2027-01-31", "docs/ARCHITECTURE.md"},
