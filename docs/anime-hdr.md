@@ -10,9 +10,9 @@ The grade is one compute pass (`src/render/grade_pass.h`): the light of the sour
 contrast, saturation, shoulder), one read of a table, the true black, the clip at the display's peak. It works in tiles
 of 64 × 32 pixels, each computing once the luminances the grain step reads around its pixels.
 
-- **The table** holds what follows from a pixel's light alone: the LUT stack and its softened toe
-  ([`luts.md`](luts.md)), the compression toward the display, the gamut expansion, the light, hue and saturation of
-  colors, as a PQ code; and half the slope the grain step puts the grain back with. 161 nodes a side, 16 bits a channel,
+- **The table** holds what follows from a pixel's light alone, as a PQ code: the light and the saturation of colors,
+  drawn from the curve of grays that the LUT stack, its softened toe ([`luts.md`](luts.md)) and the compression toward
+  the display give; and half the slope the grain step puts the grain back with. 161 nodes a side, 16 bits a channel,
   33 MB, filled on the GPU at the first image, then after a change of LUT, slider or display. The clip at the peak stays
   in the pass: a corner would not survive the interpolation. On an SDR output, no table: the pass brings the grade back
   to SDR pixel by pixel.
@@ -24,12 +24,13 @@ of 64 × 32 pixels, each computing once the luminances the grain step reads arou
   libplacebo's renderer when there is more to do than curves and a matrix (deband, emitters, unusual transfer, tone or
   gamut mapping).
 - **Accuracy**, against the whole grade in double precision (`tests/unit/render/grade_reference.h`; ΔE ITP, 1 is about
-  the least one sees): 0.08 on average, under 0.71 for 99 % of the colors and 4.1 at most over a grid of 48³ colors, 0.03
-  to 0.10 and 0.9 on a drawing with its grain and its lines, sliders moved included. On 14 frames of anime, 0.05 to 0.16
-  on average and 0.18 to 1.25 for 99 % of the pixels.
-- **Cost** for one 4K source, HDR with its looks: 0.56 ms on an L4 and 0.89 on a Tesla T4, both held at 900 MHz (3.25 and
-  4.76 in six passes); 0.65 and 1.13 with the true black; 0.50 on an SDR output (L4). Filling the table takes about
-  8 ms there, once: measured before the curve of grays, which does not lengthen it on lavapipe (1.00 s against 1.20).
+  the least one sees): 0.06 on average, under 0.62 for 99 % of the colors and 3.3 at most over a grid of 48³ colors,
+  0.03 to 0.15 and 1.2 on a drawing with its grain and its lines, sliders moved included. On 18 frames of anime, 0.05
+  to 0.16 on average and 0.20 to 0.96 for 99 % of the pixels.
+- **Cost** for one 4K source, HDR with its looks: 0.56 ms on an L4 and 0.89 on a Tesla T4, both held at 900 MHz (3.25
+  and 4.76 in six passes); 0.65 and 1.13 with the true black; 0.50 on an SDR output (L4). Filling the table took about
+  8 ms there, once, when it walked the LUT stack. It no longer does with the sliders of the LUTs at 0, and walks it
+  twice otherwise: on lavapipe, 1.8 s became 0.4, and 2.1 became 4.4 with a slider moved.
 
 ## Highlight and light detector
 
@@ -163,8 +164,9 @@ reading, as for a manual switch.
   white): 40 % of a 400-nit display would be 160 nits, darker than the desktop. The old keys (`surface_level`, as a %
   of the stack, and its Auto) are ignored.
 - One curve for grays, and every color at its light (`curved_gray`, `output_tune.h`; `kg_vivid`, `grade-table.glsl`),
-  always on, from the color of the pixel alone. The stack and the compression gave each level and each hue a light of
-  its own. Measured in double precision, 1,000-nit display, 40 % of surface white, 38 anime frames:
+  always on, from the color of the pixel alone. The stack and the compression gave each level and each hue a light and a
+  saturation of its own; colors now take theirs from a few smooth laws, and the stack only draws the curve of grays.
+  Computed in double precision for a 1,000-nit display, 40 % of surface white:
   - *Grays*: their local contrast (slope in log) went from 0.9 at RGB 100 to 2.5 at RGB 160 and back to 1.0 at RGB 210.
     A face indoors stayed at its SDR level, and a gradient of skin or sky took steps of 2.7 ΔE ITP there (1.05 in the
     source). From RGB 40 to the source's white, the slope now goes in a straight line from 1.12 to 1.42: RGB 128 comes
@@ -173,25 +175,26 @@ reading, as for a manual switch.
     drawn on the look with its LUT sliders at 0; a slider moves a gray as much as it moves the look's.
   - *Colors* get the gain of a gray whose level lies between their luminance and their brightest channel (share 0.80,
     0.35 on skins). Pink hair (200, 130, 165) goes from 78 to 129 nits, blue hair from 74 to 123, a skin at dusk from 83
-    to 128, a violet of magic from 106 to 116, the orange of a fire from 216 to 240. A paler color is never darker than
-    a vivid one of its hue.
-  - *Dark vivid colors* (blood, night, magic) keep the light of the stack, twice the source's: with the same gain as
-    grays, a red scene lost a third of its light. Over the cube of colors, 95 % come out at 0.92 times their former light
-    or more.
-  - *Hues* go back three quarters of the way to the source's: the stack turned a violet by 13°, a neon pink by 10, a
-    flame by 7; 3, 2 and 3 now.
-  - *Dark dull colors* (up to RGB 45) gain 1.55 times their chroma at most (2.2 to 3 before, 1.3 to 1.7 for the rest
-    of the image): a brown wall turned blood red.
-  - Grain keeps its contrast in the source: on the flats of 14 frames, luminance noise goes from 1.44 to 1.39 ΔE ITP,
-    chroma noise from 2.30 to 2.13 (1.27 and 1.41 in the source).
+    to 128, a violet of magic from 106 to 117, the orange of a fire from 216 to 240. A paler color is never clearly
+    darker than a vivid one of its hue.
+  - *Dark vivid colors* (blood, night, magic) get up to 57 % more light than grays, the purer the more: with the same
+    gain as grays, a red scene lost a third of its light. The stack's own light stood still from (0, 0, 140) to
+    (0, 40, 140), 7.5 nits when the source rises by half, then jumped: 7.1 to 10.8 nits now. The purest reds and blues
+    between RGB 60 and 100 lose 16 to 29 % of the light it gave them; violets of that level gain 5 to 32 %.
+  - *Saturation*: the chroma over the lightness (Oklab) gains 1.8 times at most, 1.3 to 1.6 on skins and browns, about
+    half as much in the dark. It slows down near the edge of P3, which only the purest colors of the source reach
+    (`gamut_widening.h` says how much further P3 goes at each hue). The stack and a gamut expansion after it carried
+    colors past P3, where the display cuts them and their shades: up to 19 % of the pixels of 18 frames of anime (sky,
+    neons, night blue), none now. The average saturation of these frames stays within 0.93 and 1.07 times what it was,
+    their light within 1.00 and 1.06.
+  - *Browns in the dark* gain 1.2 to 1.3 times their chroma. The stack gave 2.2 to 3; a first limit stopped at RGB 45,
+    and a leather chair (66, 39, 39) or a stone wall (64, 39, 31) still turned blood red at 1.9.
+  - *Hues* are the source's: the stack turned a violet by 13°, a neon pink by 10, a flame by 7.
+  - Two neighboring colors come out 3.2 times further apart than in the source at most (5.6 before, over a grid of 30³).
+    Grain keeps its contrast in the source, and the chroma noise of flats comes out lower: 2.8 to 2.2 ΔE ITP on a brown
+    leather, 1.9 to 1.6 in a golden hall.
 - Extended colors, always full and without a setting (the HDR grade should use the display's gamut; Video > Image >
-  Colors > "Anime grade", off, gives the source's colors). The output used to stay almost entirely in the source's
-  BT.709 (99 % of pixels over 25 frames) when the display shows P3. The table moves a vivid color read in BT.709
-  onto P3 primaries (like libplacebo's "saturation" mode); nothing on grays, pale tones and the skin hue band, the
-  redder shade of a skin included (its chroma rose by 1.7, that of the lit skin beside it by 1.3); luminance kept;
-  continuous at the BT.709 boundary. Over 6 frames (lavapipe, measured, before the shade of skins was left out): Oklab
-  chroma of vivid pixels +4 to +13 %, 21 to 38 % of pixels outside BT.709 in colorful scenes, hue drift at p95 of 1.5
-  to 6.5°, luminance unchanged. HDR output only.
+  Colors > "Anime grade", off, gives the source's colors). HDR output only.
 - Pure black at 0 below RGB 4, a softened toe up to RGB 48.
 - No per-shot exposure (it made the same set jump between two shots); in SDR, the highlight headroom still follows the
   shot, changed at the cut frame. `--no-anime-shots` (fallback) keeps it fixed in SDR as in HDR; no figure was

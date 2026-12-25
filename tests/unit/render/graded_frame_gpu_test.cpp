@@ -363,10 +363,11 @@ TEST_CASE("frame graded before the warp: enlarged with the edges its source gets
       // A vivid color, whose channels the stack mixes, comes out a little under.
       CHECK(got.brightest == Catch::Approx(want.brightest).epsilon(edge.vivid ? 0.07 : 0.04));
       CHECK(got.darkest == Catch::Approx(want.darkest).margin(0.02 * flat_nits));
-      // As sharp: the pixels of the edge itself, in PQ codes.
+      // As sharp: the pixels of the edge itself, in PQ codes. The hollow before a vivid color is a tinted
+      // night on one side and a gray one on the other, under 0.05 nit.
       for (int x = side / 2 - 3; x < side / 2 + 3; ++x) {
         CHECK(nits_to_pq(light(nits_at(shown, x, side))) ==
-              Catch::Approx(nits_to_pq(light(nits_at(wanted, x, side)))).margin(0.03));
+              Catch::Approx(nits_to_pq(light(nits_at(wanted, x, side)))).margin(edge.vivid ? 0.035 : 0.03));
       }
       // Flat areas do not move.
       CHECK(light(nits_at(shown, side - side / 8, side)) == Catch::Approx(flat_nits).epsilon(0.01));

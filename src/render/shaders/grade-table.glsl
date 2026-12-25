@@ -6,7 +6,9 @@
 // curve of grays: the pass puts the grain back on this side of it.
 //
 // Written in front by render/grade_pass.cpp: KG_NODES, KG_LOOK, KG_DISPLAY and KG_VIVID (what the table goes
-// through), and kg_stack(), the LUTs chained at their strengths, through kg_lut().
+// through), KG_MOVED (the sliders of the LUTs moved from 0), and kg_stack(), the LUTs chained at their strengths,
+// through kg_lut(). Under KG_VIVID, the stack only reaches colors through the curve of grays (kg_axis_gray) and
+// what its sliders add: the table does not walk it with the sliders at 0.
 
 // A LUT at the PQ code c, trilinear. The texture unit interpolates with weights of 8 bits: over the nineteen
 // steps of the stack, they moved a color by 0.1 dE on average, more than the table itself (0.06).
@@ -33,8 +35,9 @@ vec3 kg_lut(sampler3D lut, vec3 at, float last) {
 // takes back its whole share between RGB 32 and RGB 48. Pure black stays true black: 0 below RGB 4, whole toe
 // from RGB 8. The thresholds are the 8-bit codes of a source at gamma 2.4, on the RGB maximum: (c / 255)^2.4
 // * kg_toe, the source's lifted white. Same computation: render/output_tune.h.
-vec3 kg_look(vec3 n, vec3 code) {
-    vec3 graded = kg_nits(kg_stack(code));
+// `first`: where the strengths of the stack start in kg_mix.
+vec3 kg_look(vec3 n, vec3 code, int first) {
+    vec3 graded = kg_nits(kg_stack(code, first));
     float join = 1.8167e-2 * kg_toe;  // RGB 48
     float m = kg_max(n);
     if (m >= join) return graded;
@@ -62,13 +65,13 @@ const mat3 KG_FROM_LMS = mat3( 3.436606694, -0.791329556, -0.025949900,
                               -2.506452119,  1.983600452, -0.098913715,
                                0.069845424, -0.192270896,  1.124863614);
 
-vec3 kg_compress(vec3 n) {
+vec3 kg_compress(vec3 n, float curve) {
     float k = kg_reference / 203.0;
     vec3 lms = kg_code(KG_TO_LMS * (n * k));
     float intensity = 0.5 * (lms.x + lms.y);
     float rel = kg_nits(vec3(intensity)).x / kg_reference;
     float in_range = 10000.0 * k / kg_reference;
-    float out_range = kg_curve / kg_reference;
+    float out_range = curve / kg_reference;
     float v = (out_range * (1.0 + in_range) - in_range) / (in_range * in_range);
     rel = rel * (1.0 + rel * v) / (1.0 + rel);
     float mapped = kg_code(vec3(rel * kg_reference)).x;
@@ -121,8 +124,8 @@ vec3 kg_expand(vec3 n) {
 
 // The stack and the compression give each color a light of its own: a pastel green twice that of the source, pink
 // hair or a skin at dusk 1.35 times, a violet of magic no more than it had; they turn the hues (13 degrees on a
-// violet, 28 on a dark color) and triple the chroma of dark stone. The three are set again here, from the color
-// of the pixel alone.
+// violet, 28 on a dark color), triple the chroma of dark stone, and carry all that is vivid to the edge of P3,
+// where 60 and 100 % of saturation look the same. The three are set here from the color of the pixel alone.
 
 // What the display gives a gray of light y before the look, on the curve of render/output_tune.h (curved_gray).
 float kg_gray(float y) {
@@ -142,6 +145,9 @@ vec3 kg_lab(vec3 n) {
     return pow(max(n * KG_RGB_TO_LMS, vec3(0.0)), vec3(1.0 / 3.0)) * KG_LMS_TO_LAB;
 }
 
+const mat3 KG_709_TO_2020 = mat3(0.6274040, 0.0690970, 0.0163916,
+                                 0.3292820, 0.9195400, 0.0880132,
+                                 0.0433136, 0.0113612, 0.8955950);
 const mat3 KG_2020_TO_P3 = mat3( 1.3435783, -0.0652975,  0.0028218,
                                 -0.2821797,  1.0757879, -0.0195985,
                                 -0.0613986, -0.0104905,  1.0167767);
@@ -150,12 +156,35 @@ float kg_least(vec3 c) {
     return min(c.r, min(c.g, c.b));
 }
 
-// `source`: the light before the look; `shown`: what the look and the compression make of it.
-vec3 kg_vivid(vec3 source, vec3 shown) {
-    float was = dot(shown, KG_LUMA);
+// The light of a color of lightness 1 in Oklab.
+vec3 kg_tinted(vec2 ab) {
+    vec3 q = vec3(1.0, ab) * KG_LAB_TO_LMS;
+    return (q * q * q) * KG_LMS_TO_RGB;
+}
+
+// How much further P3 goes than BT.709 at this hue (radians; render/gamut_widening.h).
+float kg_wide(float hue) {
+    float at = fract(hue / 6.28318531) * 180.0;
+    int i = int(at);
+    return mix(kg_widening[i % 180], kg_widening[(i + 1) % 180], at - float(i));
+}
+
+#if KG_MOVED
+// What the sliders of the LUTs make of the chroma: that of the stack at their strengths, over that at rest.
+float kg_moved(vec3 source) {
+    vec3 code = kg_code(source);
+    vec3 now = kg_lab(kg_compress(kg_look(source, code, 0), kg_curve));
+    vec3 rest = kg_lab(kg_compress(kg_look(source, code, KG_SLOTS), kg_curve_rest));
+    // The hundredth: the stack barely tints grays, not by the same share from one strength to another.
+    return (length(now.yz) / max(now.x, 1e-6) + 0.01) / (length(rest.yz) / max(rest.x, 1e-6) + 0.01);
+}
+#endif
+
+// `source`: the light before the look.
+vec3 kg_vivid(vec3 source) {
     vec3 c = max(KG_2020_TO_709 * source, 0.0);
     float hi = kg_max(c);
-    if (was <= 1e-6 || hi <= 1e-6) return shown;
+    if (hi <= 1e-6) return vec3(0.0);
     float light = dot(source, KG_LUMA);
     float lo = kg_least(c);
     float d = max(hi - lo, 1e-9);
@@ -172,44 +201,61 @@ vec3 kg_vivid(vec3 source, vec3 shown) {
     float skin = warm * (1.0 - smoothstep(0.55, 0.85, saturation));
     float level = light * pow(hi / light, mix(0.80, 0.35, skin));
     float gray = kg_gray(level);
-    float wanted = max(light / level * gray, 1e-7);
+    float wanted = light / level * gray;
     // A vivid color at the top of its channel is a light: up to 30 % more, the darker the color the more.
     float room = max(1.0 - wanted / kg_ends.x, 0.0);
     wanted *= exp(0.30 * smoothstep(0.35, 0.95, saturation) * smoothstep(0.55, 1.0, code) * room * room);
-    // The stack doubles the light of dark vivid colors (a red of blood, a blue of night): they keep it.
-    float more = log(was / wanted);
-    if (more > 0.0) wanted *= exp(smoothstep(0.10, 0.60, saturation) * more * more / (more + 0.05));
 
-    // The chroma, over the lightness: a dark color gains half of the source's at most, a bright one three times
-    // as much.
-    vec3 before = kg_lab(source);
-    vec3 after = kg_lab(shown);
-    float own = length(before.yz) / before.x;
-    float chroma = length(after.yz) / after.x;
-    float added = max(own * mix(0.55, 2.0, smoothstep(0.18, 0.37, code)), 1e-4);
-    float gained = chroma - own;
-    if (gained > 0.0) chroma = own + gained * pow(1.0 + pow(gained / added, 6.0), -1.0 / 6.0);
-    // The hue goes back three quarters of the way to the source's.
-    float turned = own > 0.0 && chroma > 0.0 ? atan(after.z, after.y) : 0.0;
-    float turn = own > 0.0 ? atan(before.z, before.y) - turned : 0.0;
-    turn -= 6.28318531 * round(turn / 6.28318531);
-    turned += 0.75 * smoothstep(0.01, 0.04, own) * turn;
-    vec2 way = after.x * vec2(cos(turned), sin(turned));
-    // No further out of P3 than it was: less chroma, then what is left straight toward the gray.
-    float out_of = min(kg_least(KG_2020_TO_P3 * shown) / was, 0.0);
-    vec3 o;
-    float y;
-    for (int i = 0; i < 4; i++) {
-        vec3 q = vec3(after.x, way * chroma) * KG_LAB_TO_LMS;
-        o = (q * q * q) * KG_LMS_TO_RGB;
-        y = dot(o, KG_LUMA);
-        float least = kg_least(KG_2020_TO_P3 * o);
-        if (least >= out_of * y) break;
-        float kept = y * (1.0 - out_of) / (y - least);
-        if (i < 3) chroma *= kept;
-        else o = vec3(y) + (o - y) * kept;
+    // The chroma, over the lightness (Oklab), and the share it makes of that of the purest color of its tint in
+    // BT.709: the light without its gray. The hue stays the source's.
+    vec3 lab = kg_lab(source);
+    float own = length(lab.yz) / lab.x;
+    vec2 way = own > 1e-6 ? lab.yz / (own * lab.x) : vec2(1.0, 0.0);
+    float angle = atan(way.y, way.x);
+    vec3 purest = kg_lab(KG_709_TO_2020 * (c - lo));
+    float most = max(length(purest.yz) / max(purest.x, 1e-6), 1e-6);
+    float share = min(own / most, 1.0);
+
+    // The dark vivid colors, blood or night, get up to 57 % more light than grays, the purer the more: the stack
+    // doubled it on a red and a blue alone, flat from one shade to the next, then in a step.
+    wanted *= exp(0.45 * clamp(log(hi / light) / 1.3, 0.0, 1.0) * pow(share, 2.5) * smoothstep(0.03, 0.17, code) *
+                  (1.0 - smoothstep(0.40, 0.90, code)));
+
+    // The gain of the chroma: 1.8 times at most, 1.3 to 1.6 on skins and browns, about half of that in the dark,
+    // where stone and wood turned blood red, and less near white.
+    float flesh = smoothstep(-0.21, 0.42, angle) * (1.0 - smoothstep(1.47, 2.02, angle));
+    float force = mix(mix(0.40, 0.45, flesh), 1.0, smoothstep(0.08, mix(0.30, 0.42, flesh), code)) *
+                  mix(1.0, 0.78, smoothstep(0.65, 1.0, code));
+#if KG_MOVED
+    float moved = mix(1.0, kg_moved(source), smoothstep(0.18, 0.37, code));
+#else
+    float moved = 1.0;
+#endif
+    // The same law for the color and for the purest of its tint, in shares of the edge of P3: the second lands on
+    // it, and the first comes as close as it is pure. What is vivid keeps its shades.
+    vec2 pure = vec2(share, 1.0);
+    vec2 gain = mix(0.80 * mix(vec2(0.65), vec2(1.0), smoothstep(0.0, 0.25, pure)),
+                    0.32 + 0.25 * smoothstep(0.35, 0.90, pure), flesh);
+    float wide = kg_wide(angle);
+    vec2 grown = pure * (1.0 + force * gain) * max(moved, 1.0) / wide;
+    float reached = grown.x;
+    if (grown.y > 1.0) reached *= pow(1.0 + pow(grown.x, 6.0) * (1.0 - pow(grown.y, -6.0)), -1.0 / 6.0);
+    reached *= min(moved, 1.0);
+    float chroma = d > 1e-5 * hi ? most * wide * reached : own;
+
+    vec3 o = kg_tinted(way * chroma);
+    if (kg_least(KG_2020_TO_P3 * o) < 0.0) {
+        // kg_wide rounds the corners of the edges: back inside P3, at the same hue.
+        float inside = 0.0;
+        float outside = chroma;
+        for (int i = 0; i < 14; i++) {
+            float middle = 0.5 * (inside + outside);
+            if (kg_least(KG_2020_TO_P3 * kg_tinted(way * middle)) < 0.0) outside = middle;
+            else inside = middle;
+        }
+        o = kg_tinted(way * inside);
     }
-    o = max(o, 0.0) * (wanted / y);
+    o = max(o, 0.0) * (wanted / dot(o, KG_LUMA));
 
     // A soft end below the display's peak for what the brightest channel has above the gray of this level.
     float m = kg_max(o);
@@ -223,9 +269,9 @@ vec3 kg_vivid(vec3 source, vec3 shown) {
 // What the display makes of a light after the look, of light `source` before it.
 vec3 kg_shown(vec3 n, vec3 source) {
 #if KG_VIVID
-    return kg_vivid(source, kg_expand(kg_compress(n)));
+    return kg_vivid(source);
 #else
-    return kg_expand(kg_compress(n));
+    return kg_expand(kg_compress(n, kg_curve));
 #endif
 }
 
@@ -252,11 +298,11 @@ vec3 kg_light(ivec3 p) {
     return vec3(kg_axis_nits[p.x], kg_axis_nits[p.y], kg_axis_nits[p.z]);
 }
 
-// The light of a node after the look.
+// The light of a node after the look; before it where colors follow the curve of grays.
 vec3 kg_seen(ivec3 p) {
     vec3 n = kg_light(p);
-#if KG_LOOK
-    n = kg_look(n, vec3(kg_axis_code[p.x], kg_axis_code[p.y], kg_axis_code[p.z]));
+#if KG_LOOK && !KG_VIVID
+    n = kg_look(n, vec3(kg_axis_code[p.x], kg_axis_code[p.y], kg_axis_code[p.z]), 0);
 #endif
     return n;
 }

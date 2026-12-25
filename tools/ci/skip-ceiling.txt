@@ -56,8 +56,9 @@ asan-fuzz 0
 # lavapipe), over the 86 of run 51734418865: 89 (run 51735583609). Then the dark vivid
 # colors, the hues and the dark dull colors of the grade (3 more in the same file, played under lavapipe): 92.
 # Then the layers of the shipped RIFE models, as under lavapipe: 93 (run 51777160800). Then the shipped graphs
-# of GMFSS cut in pieces, its pair and its fusion, as under lavapipe: 95.
-windows 95
+# of GMFSS cut in pieces, its pair and its fusion, as under lavapipe: 95. Then the shades of the vivid colors, the
+# light of a dark red and the sliders of the LUTs (3 more in grade_vivid_gpu_test.cpp, played under lavapipe): 98.
+windows 98
 # Jobs without a GPU or software Vulkan (core only): no skipped test.
 core-gcc-13 0
 core-clang-20 0
