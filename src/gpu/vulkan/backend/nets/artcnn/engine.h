@@ -1,4 +1,4 @@
-// ArtCNN by its own kernels (shaders/artcnn.comp, shaders/artcnn_matrix_c16.comp), with the interface of a
+// ArtCNN by its own kernels (shaders/artcnn.comp, shaders/artcnn_matrix.glsl), with the interface of a
 // network's engine: one dispatch by frame, from the R'G'B' planes in float16 to those of the frame twice as
 // large. The backend checks it on the card, then takes it instead of the graph (nets/artcnn/backend.cpp).
 #pragma once

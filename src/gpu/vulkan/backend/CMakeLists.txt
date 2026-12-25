@@ -216,7 +216,9 @@ kirari_add_spirv(kirari_vk_backend
     # The same for matrix units, by inputs of a product, with passes of spirv-opt of their own
     # (KIRARI_SPIRV_OPT_TABLES).
     "artcnn_c16_matrix8|${shaders}/artcnn_matrix_c16.comp|KIRARI_ARTCNN_INPUTS=8"
-    "artcnn_c16_matrix16|${shaders}/artcnn_matrix_c16.comp|KIRARI_ARTCNN_INPUTS=16")
+    "artcnn_c16_matrix16|${shaders}/artcnn_matrix_c16.comp|KIRARI_ARTCNN_INPUTS=16"
+    "artcnn_c32_matrix8|${shaders}/artcnn_matrix_c32.comp|KIRARI_ARTCNN_INPUTS=8"
+    "artcnn_c32_matrix16|${shaders}/artcnn_matrix_c32.comp|KIRARI_ARTCNN_INPUTS=16")
 
 # The library loaded at run time links these static libraries: position-independent code.
 set_target_properties(kirari_vk_backend kirari_vk_compute kirari_lower kirari_kernels kirari_core_log kirari_core_os kirari_core PROPERTIES POSITION_INDEPENDENT_CODE ON)

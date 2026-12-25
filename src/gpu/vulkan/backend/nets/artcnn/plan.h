@@ -1,6 +1,6 @@
 // What the kernels of ArtCNN do on a card, that of the lanes (shaders/artcnn.comp) and that of the matrix
-// units (shaders/artcnn_matrix_c16.comp): the forms that they can take there, and how they cut a frame
-// between their groups. Pure: from what the device allows and the size of the frame.
+// units (shaders/artcnn_matrix.glsl): the forms that they can take there, and how they cut a frame between
+// their groups. Pure: from what the device allows and the size of the frame.
 #pragma once
 
 #include <cstdint>
