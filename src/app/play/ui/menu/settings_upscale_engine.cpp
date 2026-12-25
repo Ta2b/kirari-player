@@ -143,10 +143,15 @@ std::string upscale_variant_text(UpscaleEngine engine, int variant, const Settin
 
 std::string upscale_engine_text(std::optional<UpscaleEngine> engine, const SettingsChoices& choices,
                                 bool exporting) {
-  const bool off = !exporting && card_advice(choices).tier == Tier::Economy;
-  // Without matrix units, ArtCNN, which the Auto takes (auto_config.h: Machine::matrices).
-  const std::optional<UpscaleEngine> best =
+  const CardAdvice card = card_advice(choices);
+  const bool off = !exporting && !card.upscales();
+  // Without matrix units, ArtCNN, which the Auto takes (auto_config.h: Machine::matrices), unless the
+  // calibration measured another one.
+  std::optional<UpscaleEngine> best =
       choices.slow_networks ? UpscaleEngine::ArtCnn : upscale_engine(choices.default_model);
+  if (card.measured && card.measured->span)
+    best =
+        upscale_engine(card.measured->span_model.empty() ? choices.default_model : card.measured->span_model);
   std::string shown = engine ? entry_of(*engine).name : i18n::tr("Off");
   if (engine ? !off && engine == best : off) shown += i18n::tr(" (recommended)");
   return shown;
@@ -193,7 +198,7 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
                  "Redraws the video at twice its size: sharper lines and less blur on a big screen. Listed "
                  "from lightest to finest; it is the heaviest step, choose a lighter engine or variant first "
                  "if the video stutters.")) +
-                 " " + advice_line(choices, model_advice),
+                 " " + advice_line(choices, Advised::Model),
              panel::Apply::Reload, {}, lines);
   if (d.upscale && now && slow(*now))
     panel::note(

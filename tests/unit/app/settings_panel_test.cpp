@@ -112,6 +112,31 @@ SettingsChoices playing(SettingsChoices choices, const PlaySettings& s) {
 
 }  // namespace
 
+// The list marked the default file, RIFE 4.22 lite, where its tooltip advised RIFE 4.25, or no interpolation.
+TEST_CASE("Menu: the interpolation list marks what its tooltip advises", "[app][settings][panel]") {
+  SettingsChoices choices = episode();
+  choices.default_rife_model = kRife422LiteFile;
+  PlaySettings settings;
+  settings.preset = Preset::Custom;
+  settings.rife_model = kRife425File;
+  settings.rife_factor = 2;
+  const auto shown = [&] {
+    PanelRig menu(settings, playing(choices, settings));
+    menu.press("Interpolation", "##tabs");
+    return menu.text();
+  };
+  CHECK(shown().contains("RIFE 4.25 (recommended)"));
+  choices.machine_tier = static_cast<int>(Tier::Economy);
+  CHECK_FALSE(shown().contains("RIFE 4.25 (recommended)"));
+  settings.rife_factor = 0;
+  settings.rife_auto = false;
+  CHECK(shown().contains("Off (recommended)"));
+  // Measured on this display: RIFE holds, whatever the level says.
+  choices.profile = vulkan_profile();
+  choices.calibration_host = {.gpu = "RX 7900 XTX", .display_height = 1440, .display_hz = 144.0};
+  CHECK_FALSE(shown().contains("Off (recommended)"));
+}
+
 TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video", "[app][settings][panel]") {
   PlaySettings settings = with_preset_chain(PlaySettings{}, episode());
   REQUIRE(settings.rife_factor >= 2);
