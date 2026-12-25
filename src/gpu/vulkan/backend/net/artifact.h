@@ -74,8 +74,10 @@ namespace kirari::gpu::vk::net {
 // group (net/conv_held_stride.h), smaller layers in the duels of NVIDIA's cards, and the fixed part of a
 // split head in Nhwc16; 65: `resident` without loops that Mesa 25.2 leaves, the layers whose duels it lost
 // there are timed again; 66: the 3 × 3 and the gate that end a block of SPAN in one launch (net/relay_end.h),
-// and 55 dB for the waves of an upscaler (kGateUpscalerDb): the choices of waves are made again
-inline constexpr std::uint32_t kArtifactVersion = 66;
+// and 55 dB for the waves of an upscaler (kGateUpscalerDb): the choices of waves are made again;
+// 67: the 3 × 3 that keep their sums in registers (net/conv_held_sums.h), smaller layers in the duels of the
+// cards with matrix lanes, and DistilDRBA's glues and ends out of its blocks
+inline constexpr std::uint32_t kArtifactVersion = 67;
 
 struct ShaderHash {
   std::string shader;

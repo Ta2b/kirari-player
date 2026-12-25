@@ -1,52 +1,59 @@
 #version 450
-// Fused DistilDRBA, an image reduced for blocks 1 and 2, once: the mean of the four pixels around the centre
-// of each point (the graph's bilinear Resize). At a quarter of its size, the encoder's input, in planes; at a
-// quarter and at an eighth, the colours that the glues sample, on ten bits, into its slot of the ring
-// (gpu/image_ring.h).
+// Fused DistilDRBA, an image reduced for the blocks, once: the mean of the four pixels around the centre of each point
+// (the graph's bilinear Resize). At a quarter of its size, the encoder's input, in planes; at a quarter, an eighth and
+// a sixteenth, the colours that the glues sample, on ten bits, into its slot of the ring (gpu/image_ring.h).
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_control_flow_attributes : require
-#include "tensor.glsl"
+#include "half.glsl"
+#include "ten_bits.glsl"
 
-// A point of the eighth, and the four of the quarter that it covers.
+// A point of the eighth, from eight pixels of eight rows, and the four of the quarter that it covers.
 layout(local_size_x = 16, local_size_y = 16) in;
 
-layout(std430, binding = 0) readonly buffer Image { KIRARI_TENSOR v[]; } image_planes;
-layout(std430, binding = 1) writeonly buffer Reduced { KIRARI_TENSOR v[]; } reduced;
+// Three planes of halves, eight pixels of a row to a vector.
+layout(std430, binding = 0) readonly buffer Image { uvec4 v[]; } image_rows;
+layout(std430, binding = 1) writeonly buffer Reduced { uint v[]; } reduced;  // the same, two to a word
 // Read back as A2B10G10R10.
 layout(r32ui, binding = 2) writeonly uniform uimage2D colors_eighth;
 layout(r32ui, binding = 3) writeonly uniform uimage2D colors_quarter;
+layout(r32ui, binding = 4) writeonly uniform uimage2D colors_sixteenth;
 
 layout(push_constant) uniform Push {
   uint height;  // of the image
   uint width;
 } pc;
 
-// The mean of the pixels (r, c), (r, c + 1), (r + 1, c) and (r + 1, c + 1).
-vec3 mean(uint r, uint c) {
-  const uint plane = pc.height * pc.width;
-  vec3 sum = vec3(0.0);
-  [[unroll]] for (uint i = 0u; i < 4u; ++i) {
-    const uint at = (r + (i >> 1u)) * pc.width + c + (i & 1u);
-    sum += vec3(image_planes.v[at], image_planes.v[plane + at], image_planes.v[2u * plane + at]);
-  }
-  return sum * 0.25;
-}
-
-uvec4 ten_bits(vec3 color) {
-  const uvec3 code = uvec3(roundEven(clamp(color, 0.0, 1.0) * 1023.0));
-  return uvec4(code.r | (code.g << 10u) | (code.b << 20u), 0u, 0u, 0u);
+// The mean of the two pixels in the middle of four, in two rows.
+float mean(uvec2 a, uvec2 b) {
+  return 0.25 * (unpackHalf2x16(a.x).y + unpackHalf2x16(a.y).x + unpackHalf2x16(b.x).y + unpackHalf2x16(b.y).x);
 }
 
 void main() {
   const uvec2 o = gl_GlobalInvocationID.xy;
-  if (o.x >= pc.width / 8u || o.y >= pc.height / 8u) return;
-  imageStore(colors_eighth, ivec2(o), ten_bits(mean(8u * o.y + 3u, 8u * o.x + 3u)));
-  const uint plane = (pc.height / 4u) * (pc.width / 4u);
-  [[unroll]] for (uint i = 0u; i < 4u; ++i) {
-    const uvec2 q = 2u * o + uvec2(i & 1u, i >> 1u);
-    const vec3 color = mean(4u * q.y + 1u, 4u * q.x + 1u);
-    imageStore(colors_quarter, ivec2(q), ten_bits(color));
-    const uint at = q.y * (pc.width / 4u) + q.x;
-    [[unroll]] for (uint c = 0u; c < 3u; ++c) reduced.v[c * plane + at] = KIRARI_TENSOR(color[c]);
+  const uint width = pc.width / 8u;
+  if (o.x >= width || o.y >= pc.height / 8u) return;
+  const bool even = (o.x | o.y) % 2u == 0u;
+  vec3 quarter[4];
+  vec3 eighth, sixteenth;
+  [[unroll]] for (uint c = 0u; c < 3u; ++c) {
+    const uint at = (c * pc.height + 8u * o.y) * width + o.x;
+    [[unroll]] for (uint y = 0u; y < 2u; ++y) {
+      const uvec4 a = image_rows.v[at + (4u * y + 1u) * width], b = image_rows.v[at + (4u * y + 2u) * width];
+      const vec2 two = vec2(mean(a.xy, b.xy), mean(a.zw, b.zw));
+      reduced.v[(c * (pc.height / 4u) + 2u * o.y + y) * width + o.x] =
+          packHalf2x16(vec2(half_rounded(two.x), half_rounded(two.y)));
+      quarter[2u * y][c] = two.x;
+      quarter[2u * y + 1u][c] = two.y;
+    }
+    eighth[c] = mean(image_rows.v[at + 3u * width].yz, image_rows.v[at + 4u * width].yz);
+    if (even) {
+      const uint last = at + 7u * width, next = last + width;
+      sixteenth[c] = mean(uvec2(image_rows.v[last].w, image_rows.v[last + 1u].x),
+                          uvec2(image_rows.v[next].w, image_rows.v[next + 1u].x));
+    }
   }
+  [[unroll]] for (uint i = 0u; i < 4u; ++i)
+    imageStore(colors_quarter, ivec2(2u * o + uvec2(i & 1u, i >> 1u)), uvec4(ten_bits(quarter[i])));
+  imageStore(colors_eighth, ivec2(o), uvec4(ten_bits(eighth)));
+  if (even) imageStore(colors_sixteenth, ivec2(o / 2u), uvec4(ten_bits(sixteenth)));
 }

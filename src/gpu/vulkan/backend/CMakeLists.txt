@@ -6,7 +6,10 @@ include(KirariSpirv)
 
 kirari_add_module(vk_backend
   SOURCES
+    nets/drba/encoder.cpp
+    nets/drba/end.cpp
     nets/drba/fused_engine.cpp
+    nets/drba/glue.cpp
     nets/drba/textures.cpp
     device/profile.cpp
     device/family.cpp
@@ -44,6 +47,7 @@ kirari_add_module(vk_backend
     net/conv_depthwise.cpp
     net/conv_resident_matrix.cpp
     net/conv_resident_wino.cpp
+    net/conv_held_sums.cpp
     net/conv_float_twins.cpp
     net/conv_separable.cpp
     net/conv_held_stride.cpp
@@ -80,6 +84,7 @@ kirari_add_module(vk_backend
     nets/encoder.cpp
     nets/entry.cpp
     nets/kernel_weights.cpp
+    nets/launch.cpp
     nets/rife/encoder.cpp
     nets/rife/ends.cpp
     nets/rife/fused_engine.cpp
@@ -151,6 +156,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_tiled_f16.comp"
     "${shaders}/net_conv_resident_matrix_f16.comp"
     "${shaders}/net_conv_resident_wino_f16.comp"
+    "${shaders}/net_conv_held_sums_f16.comp"
     "${shaders}/net_conv_held_wino_f16p.comp"
     "${shaders}/net_conv_held_stride_f16p.comp"
     "${shaders}/net_conv_dw_f16.comp"
@@ -158,6 +164,9 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_separable_f16.comp"
     "${shaders}/net_conv_planes_f16.comp"
     "${shaders}/net_instance_norm_f16.comp"
+    "${shaders}/drba_fused_encode_rows.comp"
+    "${shaders}/drba_fused_found_matrix.comp"
+    "${shaders}/drba_fused_glue_teams.comp"
     "${shaders}/rife_fused_encode_matrix.comp"
     "${shaders}/rife_fused_encode_rows.comp"
     "${shaders}/rife_fused_encoding_held.comp"
@@ -186,9 +195,13 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_resident_matrix_acc16|${shaders}/net_conv_resident_matrix_f16.comp|KIRARI_MATRIX_ACC16"
     "net_conv_resident_matrix_acc16_by8|${shaders}/net_conv_resident_matrix_f16.comp|KIRARI_MATRIX_ACC16,KIRARI_MATRIX_EIGHT"
     "net_conv_resident_wino_f16_by8|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_EIGHT"
+    "net_conv_held_sums_f16_by8|${shaders}/net_conv_held_sums_f16.comp|KIRARI_MATRIX_EIGHT"
     "net_conv_resident_wino_acc16|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_ACC16"
     "net_conv_resident_wino_acc16_by8|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_ACC16,KIRARI_MATRIX_EIGHT"
     "net_conv_separable_f16_by8|${shaders}/net_conv_separable_f16.comp|KIRARI_MATRIX_EIGHT"
+    "drba_fused_encode_rows_by8|${shaders}/drba_fused_encode_rows.comp|KIRARI_MATRIX_EIGHT"
+    "drba_fused_found_matrix_by8|${shaders}/drba_fused_found_matrix.comp|KIRARI_MATRIX_EIGHT"
+    "drba_fused_glue_teams_by8|${shaders}/drba_fused_glue_teams.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_encode_matrix_by8|${shaders}/rife_fused_encode_matrix.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_encode_rows_by8|${shaders}/rife_fused_encode_rows.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_glue_matrix_by8|${shaders}/rife_fused_glue_matrix.comp|KIRARI_MATRIX_EIGHT"

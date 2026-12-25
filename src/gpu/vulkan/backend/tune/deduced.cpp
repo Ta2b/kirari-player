@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "gpu/vulkan/backend/net/conv_held_stride.h"
+#include "gpu/vulkan/backend/net/conv_held_sums.h"
 #include "gpu/vulkan/backend/net/conv_held_wino.h"
 #include "gpu/vulkan/backend/net/conv_lane_wino.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
@@ -316,15 +317,19 @@ std::vector<KernelChoice> challengers(const Target& target, std::span<const Kern
   // blocks of DistilDRBA chain eight layers of 169 M products.
   constexpr std::uint64_t kMinProducts = std::uint64_t{1} << 27;
   // The kernels that hold their weights take half the time on NVIDIA's cards without matrices, on small
-  // layers too: on a T4, 5.46 -> 5.23 ms per image of DistilDRBA by those from 26 to 85 M products.
+  // layers too: on a T4, 5.46 -> 5.23 ms per image of DistilDRBA by those from 26 to 85 M products. With
+  // matrices, held_sums takes 16 µs instead of 28 for the 85 M on an L4.
   constexpr std::uint64_t kMinHeldProducts = std::uint64_t{1} << 24;
   std::vector<KernelChoice> out;
-  if (products < (target.resident && target.nvidia_tiles ? kMinHeldProducts : kMinProducts)) return out;
+  const bool holds =
+      (target.resident && target.nvidia_tiles) || (target.matrix_resident && target.matrix_lanes);
+  if (products < (holds ? kMinHeldProducts : kMinProducts)) return out;
   for (const auto& [offered, untried] :
        {std::pair{target.lane_wino, detail::kLaneWino}, std::pair{target.resident, detail::kResident},
         std::pair{target.resident, detail::kHeldWino}, std::pair{target.matrix_wino, detail::kMatrixWino},
         std::pair{target.matrix_resident, detail::kResidentWino},
         std::pair{target.matrix_resident, detail::kMatrixResident},
+        std::pair{target.matrix_resident && target.matrix_lanes, detail::kHeldSums},
         std::pair{target.matrix_m8 != 0, detail::kMatrixM8}, std::pair{target.resident, detail::kHeldStride},
         std::pair{target.relay, detail::kRelay}, std::pair{target.relay, detail::kBlockEnd}}) {
     if (!offered) continue;

@@ -1,0 +1,104 @@
+#version 450
+// Fused DistilDRBA: the encoder of an image reduced to a quarter, its four layers and the texels that the glues sample,
+// at its size and at half of it, in one launch, on cooperative matrices with float16 sums (fused_encode_rows.glsl).
+// NVIDIA's; elsewhere, the encoder's piece, then drba_fused_pack.comp.
+//
+// The last layer is a 4 × 4 ConvTranspose of stride 2 to the sixteen channels of the encoding. A feature becomes four
+// pixels, two in a row, each a sum over four of the features around: those of the row above and of its own for the
+// upper pixels, of its own and of the row below for the others. A matrix has the channels of one of these pixels for
+// sixteen features, four in a row to an invocation (channel_in_row, device/matrix_lanes.h), which writes them at once.
+// The registers have no room for these weights: the subgroups share them.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+// Subgroups of 32 invocations required by the host.
+layout(local_size_x_id = 0) in;
+
+const uint CORNERS = 0u;
+const uint LAST_TILES = 0u;
+const uint SHARED_TILES = 16u;  // of the last layer, in the place that two steps of the group would take
+const uint LAST_SIZE = (SHARED_TILES * 32u * 16u + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
+const int LAST_STEPS = 6;
+#define KIRARI_ENCODE_NO_COLOURS
+#include "fused_encode_rows.glsl"
+
+// The encoding, four channels to a layer.
+layout(rgba16f, binding = 3) writeonly uniform image2DArray whole;
+layout(rgba16f, binding = 4) writeonly uniform image2DArray halved;
+
+#ifdef KIRARI_MATRIX_EMULATED
+MatrixWeights last_weights(uint i) { return LAST + i; }
+uint column_of(uint four) { return MATRIX_LANE / 2u; }
+uint layer_of(uint four) { return MATRIX_LANE % 2u * 2u + four; }
+#else
+MatrixWeights last_weights(uint i) { return matrix_weights_of(scratch[LAST_AT + 32u * i + MATRIX_LANE]); }
+uint column_of(uint four) { return MATRIX_LANE / 4u + 8u * four; }
+uint layer_of(uint four) { return MATRIX_LANE % 4u; }
+#endif
+
+// The pixels 2 · py + px of the features that lack a row of inputs: the upper ones of the row to come, the lower ones
+// of the row that a step takes.
+MatrixSums open[4];
+f16vec4 upper[2];  // by four channels, the sums of the two upper pixels of that row
+
+void begin_last() {
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) open[k] = matrix_sums(0.0);
+  upper[0] = upper[1] = f16vec4(0.0);
+#ifndef KIRARI_MATRIX_EMULATED
+  barrier();  // the others have read their numbers
+  [[dont_unroll]] for (uint i = MATRIX_GROUP; i < SHARED_TILES; i += TEAMS)
+    scratch[LAST_AT + 32u * i + MATRIX_LANE] = matrix_weights_halves(matrix_weights(LAST + i));
+#endif
+}
+
+// The texels of a pixel of the row `at`, and their sums with those of the other pixel of the feature in this row.
+void give(MatrixSums sums, uint pixel, Spot at, bool ours, inout f16vec4 both[2]) {
+  [[unroll]] for (uint four = 0u; four < 2u; ++four) {
+    f16vec4 v;
+    [[unroll]] for (uint i = 0u; i < 4u; ++i) v[i] = MATRIX_VALUE(sums, 4u * four + i) + base[3][4u * four + i];
+    both[four] = pixel % 2u == 0u ? v : both[four] + v;
+    const uint x = x0 + column_of(four);
+    const int c = column(at, x);
+    if (ours && drawn(at) && x - EDGE < USEFUL && c >= 0 && c < columns)
+      imageStore(whole, ivec3(2 * c + int(pixel % 2u), 2 * at.y + int(pixel / 2u), layer_of(four)), v);
+  }
+}
+
+void take_row(uint n) {
+  MatrixInput a[3];
+  [[unroll]] for (uint dx = 0u; dx < 3u; ++dx) a[dx] = matrix_input(row_at(2u, n + 1u, x0 + dx));
+  const Spot here = before(v, 5), above = before(v, 6);
+  const int given = int(n) - int(EDGE) - 4;  // rows of the group before this one
+  f16vec4 both[2][2];
+  [[unroll]] for (uint py = 0u; py < 2u; ++py) {
+    [[unroll]] for (uint px = 0u; px < 2u; ++px) {
+      const uint k = 2u * py + px;
+      MatrixSums ended = open[k];
+      open[k] = matrix_sums(0.0);
+      KIRARI_PRODUCTS_LOOP for (uint tx = 0u; tx < 2u; ++tx) {
+        ended = matrix_multiply_add(a[px + tx], last_weights(2u * k + tx), ended);
+        open[k] = matrix_multiply_add(a[px + tx], last_weights(8u + 2u * k + tx), open[k]);
+      }
+      if (py == 0u)
+        give(ended, k, here, given >= 0 && given < count, both[0]);
+      else
+        give(ended, k, above, given >= 1, both[1]);
+    }
+  }
+  [[unroll]] for (uint four = 0u; four < 2u; ++four) {
+    const uint x = x0 + column_of(four);
+    const int c = column(above, x);
+    if (given >= 1 && drawn(above) && x - EDGE < USEFUL && c >= 0 && c < columns)
+      imageStore(halved, ivec3(c, above.y, layer_of(four)), (upper[four] + both[1][four]) * float16_t(0.25));
+    upper[four] = both[0][four];
+  }
+}
+
+void write_last(uint n, Spot at) {}

@@ -35,6 +35,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_planes_test.cpp
     net_conv_resident_matrix_test.cpp
     net_conv_resident_wino_test.cpp
+    net_conv_held_sums_test.cpp
     net_conv_matrix_wino_test.cpp
     net_conv_held_stride_test.cpp
     net_conv_held_wino_test.cpp
@@ -78,6 +79,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_tune_waves_test.cpp
     net_waves_test.cpp
     net_weights_columns_test.cpp
+    drba_encoder_test.cpp
     drba_fused_chain_test.cpp
     drba_fused_test.cpp
     gmfss_flow_test.cpp
@@ -138,8 +140,12 @@ kirari_add_spirv(kirari_vk_backend_tests
     "net_conv_resident_matrix_f16_emulated|${shaders}/net_conv_resident_matrix_f16.comp|KIRARI_MATRIX_EMULATED"
     "net_conv_resident_matrix_acc16_emulated|${shaders}/net_conv_resident_matrix_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
     "net_conv_resident_wino_f16_emulated|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_EMULATED"
+    "net_conv_held_sums_f16_emulated|${shaders}/net_conv_held_sums_f16.comp|KIRARI_MATRIX_EMULATED"
     "net_conv_resident_wino_acc16_emulated|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
     "net_conv_separable_f16_emulated|${shaders}/net_conv_separable_f16.comp|KIRARI_MATRIX_EMULATED"
+    "drba_fused_encode_rows_emulated|${shaders}/drba_fused_encode_rows.comp|KIRARI_MATRIX_EMULATED"
+    "drba_fused_found_matrix_emulated|${shaders}/drba_fused_found_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "drba_fused_glue_teams_emulated|${shaders}/drba_fused_glue_teams.comp|KIRARI_MATRIX_EMULATED"
     "rife_fused_encode_matrix_emulated|${shaders}/rife_fused_encode_matrix.comp|KIRARI_MATRIX_EMULATED"
     "rife_fused_encode_rows_emulated|${shaders}/rife_fused_encode_rows.comp|KIRARI_MATRIX_EMULATED"
     "rife_fused_glue_matrix_emulated|${shaders}/rife_fused_glue_matrix.comp|KIRARI_MATRIX_EMULATED"

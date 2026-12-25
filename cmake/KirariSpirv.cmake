@@ -112,7 +112,8 @@ set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16 net_conv_re
 # variant by eight.
 set(KIRARI_SPIRV_PLAIN net_conv_held_wino_f16p net_conv_held_stride_f16p
     rife_fused_encode_rows rife_fused_encoding_held rife_fused_finish_held rife_fused_glue_held rife_fused_tables_held
-    tfix_fused_head_teams tfix_fused_head_teams_by8
+    net_conv_held_sums_f16 net_conv_held_sums_f16_by8 drba_fused_glue_teams drba_fused_glue_teams_by8 tfix_fused_head_teams
+    tfix_fused_head_teams_by8
     gmflow_attention_matrix gmflow_attention_matrix_by8
     CACHE INTERNAL "Shaders kept out of spirv-opt")
 # Cached: include_guard(GLOBAL) only runs this file once, and another folder calling kirari_add_spirv would

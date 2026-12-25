@@ -1,0 +1,27 @@
+#version 450
+// Fused DistilDRBA: the last layer of block 2 and what it found, its flow and its mask (drba_fused_found.glsl), in one
+// launch on cooperative matrices (rife_fused_corners.glsl).
+//
+// The 4 × 4 points of a corner, five values each, in tiles: four of flows, one for each row of four points, then the
+// mask of the sixteen points.
+#define KIRARI_CORNER_TILES 5u
+#include "rife_fused_corners.glsl"
+
+layout(std430, binding = 3) writeonly buffer Flows { uvec4 v[]; } flows;  // two points of four halves
+layout(std430, binding = 4) writeonly buffer Masks { uint v[]; } masks;   // two points
+
+void ask(uint o, uint tile, Spot at) {}
+
+void write(uint o, uint tile, uvec4 values, Spot at) {
+  const ivec2 size = 4 * ivec2(pc.f_width, pc.f_height);
+  const ivec2 corner = corner_pixel(at);
+  if (tile == TILES - 1u) {
+    [[unroll]] for (int i = 0; i < 4; ++i) {
+      const ivec2 p = corner + ivec2(2 * (i % 2), 2 * int(MATRIX_LANE % 2u) + i / 2);
+      if (all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, size))) masks.v[(p.y * size.x + p.x) / 2] = values[i];
+    }
+    return;
+  }
+  const ivec2 p = corner + ivec2(2 * int(MATRIX_LANE % 2u), int(tile));
+  if (all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, size))) flows.v[(p.y * size.x + p.x) / 2] = values;
+}

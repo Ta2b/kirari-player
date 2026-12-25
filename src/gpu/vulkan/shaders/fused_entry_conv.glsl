@@ -1,16 +1,9 @@
 // The Conv of an input that the kernel makes itself: fused_entry_rows.glsl.
 void main() {
-  rows = (KIRARI_ENTRY_SIZE.y + 1) / 2;
-  columns = (KIRARI_ENTRY_SIZE.x + 1) / 2;
-  strips = (columns + int(USEFUL) - 1) / int(USEFUL);
+  int start, count;
+  share_rows((KIRARI_ENTRY_SIZE + 1) / 2, start, count);
   start_points();
   const float slope = bias.v[16u * COUT];
-
-  // The share of the group, one step ahead: that step begins the sums of the first row.
-  const int length = strips * (rows + 1);
-  const int groups = int(gl_NumWorkGroups.x), g = int(gl_WorkGroupID.x);
-  const int start = g * (length / groups) + min(g, length % groups) - 1;
-  const int count = length / groups + (g < length % groups ? 1 : 0);
 
   const uint column = 16u * (MATRIX_GROUP / SHARES);         // of the strip
   tiles = MATRIX_GROUP % SHARES * OUTS;

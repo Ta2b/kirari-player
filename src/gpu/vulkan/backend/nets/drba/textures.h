@@ -2,8 +2,9 @@
 // of fused RIFE (nets/rife/textures.h):
 //
 //   - the three images of a trio with their encodings, each in its slot (gpu/image_ring.h), at the sizes
-//     of the inputs of blocks 1 and 2, an eighth and a quarter: the colours on ten bits, the encoding by
-//     four channels in float16. The end warps the images themselves from their planes, in full precision;
+//     of the inputs of the blocks, a sixteenth, an eighth and a quarter: the colours on ten bits, the
+//     encoding by four channels in float16, but at a sixteenth, where the glue samples that of a quarter. The
+//     end warps the images themselves from their planes, in full precision;
 //   - what blocks 0 and 1 find, each for the glue that follows it alone, at a sixteenth and at an eighth: the
 //     flow, the mask and the eight attributes.
 #pragma once
@@ -24,7 +25,7 @@
 
 namespace kirari::gpu::vk {
 
-// The images that hold the encoding of an image, at one size.
+// The layers of the image that holds the encoding of an image, at one size.
 inline constexpr std::size_t kDrbaEncodingTexels = kernels::kDrbaFusedEncodeChannels / 4;
 
 class DrbaTextures {
@@ -36,14 +37,16 @@ class DrbaTextures {
   int height() const { return height_; }
   int width() const { return width_; }
   std::uintptr_t key() const { return set_.key(); }
+  // The image of the encoding of a slot, at an eighth of the image or at a quarter.
+  VkImage encoding(unsigned slot, bool eighth) const;
 
-  // To write: the colours of a slot, then its encoding, at an eighth then at a quarter; what block k < 2
-  // finds.
-  std::array<VkImageView, 2> stored_colors(unsigned slot) const;
-  std::array<VkImageView, 2 * kDrbaEncodingTexels> stored_encoding(unsigned slot) const;
+  // To write: the colours of a slot at an eighth, a quarter and a sixteenth; its encoding at a quarter and at
+  // an eighth, four channels to a layer; what block k < 2 finds.
+  std::array<VkImageView, kernels::kDrbaFusedBlocks> stored_colors(unsigned slot) const;
+  std::array<VkImageView, 2> stored_encoding(unsigned slot) const;
   BlockTable stored_table(int k) const;
-  // To sample: the colours and the encoding of each image of the trio at the size of X_k, k ≥ 1, the first
-  // image in slot first; what block k < 2 found.
+  // To sample: the colours and the encoding of each image of the trio at the size of X_k, the first image in
+  // slot first; what block k < 2 found. For X_0, the encodings of X_2.
   std::array<VkImageView, kernels::kDrbaFusedImages * (1 + kDrbaEncodingTexels)> images(int k,
                                                                                         unsigned first) const;
   std::array<VkImageView, 4> found(int k) const;

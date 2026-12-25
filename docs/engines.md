@@ -262,6 +262,9 @@ where they pay off:
   next trio encodes one image instead of three (6.7 → 6.2 ms on the same T4). Its glues sample the images, their
   encodings and the flows as RIFE's do (`nets/drba/textures.h`): 6.3 → 5.9 ms per new image on the T4 with
   matrices, 14.5 → 13.5 without. With RIFE's kernels on matrices, 3.4 → 2.9 ms on the L4 and 5.9 → 4.2 on the T4.
+  Under NVIDIA's driver with matrices, its glues (`nets/drba/glue.h`), its encoder (`nets/drba/encoder.h`) and its ends
+  (`nets/drba/end.h`) have kernels whose subgroups share the roles, and its layers take `held_sums`: 2.24 → 1.53 ms on the
+  L4 at 900 MHz, 0.96 under CUDA, and 3.96 → 2.64 on the T4.
   Without matrices, on the cards whose registers hold the weights of a layer, all its pieces sum in float16, unless the
   Precision list is on "Quality · FP32": 14.1 → 5.2 ms per new image on the T4, and 73.8 dB against the exact network
   on sixteen instants of real pictures, instead of 74.3.
@@ -519,6 +522,16 @@ in their registers; the input comes to shared memory one step ahead, and one bar
   group shares the columns and the channels is the best cut measured on an L4 for the layers of our networks;
 - `wino_resident` (`net/conv_resident_wino.h`): Winograd F(2 × 2, 3 × 3) for a 3 × 3 of stride 1, 16 products for four
   pixels instead of 36. Not at 192 channels and more, where the plain products are as fast and more precise.
+
+On the small images of the interpolation networks, a quarter of such a layer goes by before its first product: the weights
+of a whole share come from the L2, at some 680 bytes a cycle for all the units of an L4. `held_sums`
+(`net/conv_held_sums.h`), for a 3 × 3 of stride 1 or 2, does the reverse: its subgroups keep the sums of a few rows from
+the first inputs to the last, and sixteen inputs at a time, the weights go through their registers and the image through
+shared memory. Four subgroups per tile of outputs multiply, two bring the image, and counts in shared memory replace the
+barriers. On an L4 at 900 MHz, the layers of DistilDRBA's blocks at 1080p take 19.7 µs instead of 27.6 (192 channels,
+30 × 17), 23.6 instead of 35.8 (128, 60 × 34) and 41 instead of 51 (96, 120 × 68, against Winograd). A cooperative matrix
+that lives from one turn of a loop to the next, or comes out of a branch, is copied by NVIDIA's compiler as soon as it is
+read, which waits for the memory: the kernel keeps the raw `uvec4` and makes the matrix where it multiplies.
 
 A third one makes a whole separable layer in one launch (`net/conv_separable.h`): a 3 × 3 per channel, the 1 × 1 that
 reads it, their residual and their LeakyRelu, up to 64 channels, as in TemporalFix's blocks. Each of its subgroups works

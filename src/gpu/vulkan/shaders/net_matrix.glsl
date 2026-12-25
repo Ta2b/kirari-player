@@ -57,14 +57,18 @@ const uint MATRIX_LANES = 32u;
 #define KIRARI_FROM_SCRATCH(m, at, stride, PER) KIRARI_LOAD_ROWS(m, scratch, at, stride);
 #define KIRARI_TO_SCRATCH(m, at, stride, PER) KIRARI_STORE_ROWS(m, scratch, at, stride);
 
-#ifdef MATRIX_WEIGHTS_BY_LANES
-// The tile of which the invocation has read its eight halves.
+// The tile of which the invocation has read its eight halves, and these halves.
 MatrixWeights matrix_weights_of(uvec4 halves) {
   MatrixWeights b;
   [[unroll]] for (uint e = 0u; e < 8u; ++e) b[e] = unpackFloat2x16(halves[e / 2u])[e % 2u];
   return b;
 }
-#else
+uvec4 matrix_weights_halves(MatrixWeights b) {
+  uvec4 halves;
+  [[unroll]] for (uint e = 0u; e < 8u; e += 2u) halves[e / 2u] = packFloat2x16(f16vec2(b[e], b[e + 1u]));
+  return halves;
+}
+#ifndef MATRIX_WEIGHTS_BY_LANES
 // The direction of a coopMatLoad is a module constant.
 MatrixWeights matrix_weights(uint tile) {
   MatrixWeights b;
@@ -122,14 +126,19 @@ struct MatrixWeights { coopmat<float16_t, gl_ScopeSubgroup, 8, 8, gl_MatrixUseB>
     KIRARI_STORE_ROWS((m).side[1], scratch, (at) + 8u / PER, stride); \
   }
 
-#ifdef MATRIX_WEIGHTS_BY_LANES
 MatrixWeights matrix_weights_of(uvec4 halves) {
   MatrixWeights b;
   [[unroll]] for (uint p = 0u; p < 4u; ++p)
     [[unroll]] for (uint e = 0u; e < 2u; ++e) b.part[p][e] = unpackFloat2x16(halves[p / 2u + p % 2u * 2u])[e];
   return b;
 }
-#else
+uvec4 matrix_weights_halves(MatrixWeights b) {
+  uvec4 halves;
+  [[unroll]] for (uint p = 0u; p < 4u; ++p)
+    halves[p / 2u + p % 2u * 2u] = packFloat2x16(f16vec2(b.part[p][0], b.part[p][1]));
+  return halves;
+}
+#ifndef MATRIX_WEIGHTS_BY_LANES
 MatrixWeights matrix_weights(uint tile) {
   MatrixWeights b;
   [[unroll]] for (uint p = 0u; p < 4u; ++p) {

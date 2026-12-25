@@ -47,8 +47,6 @@ set(tensor_shaders
   "${glsl}/drba_fused_glue.comp"
   "${glsl}/drba_fused_glue_conv_matrix.comp"
   "${glsl}/drba_fused_pack.comp"
-  "${glsl}/drba_fused_project_matrix.comp"
-  "${glsl}/drba_fused_reduce.comp"
   "${glsl}/flow_max.comp"
   "${glsl}/frame_stats.comp"
   "${glsl}/gmfss_normalize.comp"
@@ -75,6 +73,8 @@ kirari_add_spirv(kirari_vk_compute
   NAMESPACE kirari::gpu::vk::spirv
   SHADERS
     ${tensor_shaders}
+    "${glsl}/drba_fused_motion.comp"
+    "${glsl}/drba_fused_reduce.comp"
     "${glsl}/gmflow_attention.comp"
     "${glsl}/gmflow_attention_matrix.comp"
     "${glsl}/gmflow_convex.comp"

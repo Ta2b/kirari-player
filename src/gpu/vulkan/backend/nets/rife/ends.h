@@ -5,6 +5,8 @@
 
 #include <cstdint>
 #include <expected>
+#include <span>
+#include <string_view>
 
 #include "core/types.h"
 #include "gpu/vulkan/backend/net/head_split.h"
@@ -13,6 +15,7 @@
 #include "gpu/vulkan/backend/nets/kernel_weights.h"
 #include "gpu/vulkan/backend/nets/rife/textures.h"
 #include "gpu/vulkan/compute/buffer.h"
+#include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
 
@@ -35,6 +38,21 @@ RifeEndCut rife_end_cut(const net::Target& target, int channels, bool motion);
 // with the outputs of the flow and of the mask alone in the motion variant (kRifeLastYChannels). Refusal:
 // ShapeInvalid.
 std::expected<KernelWeights, Refusal> rife_end_weights(const net::ConvTail& tail, bool motion, bool columns);
+
+// A kernel of shaders/rife_fused_corners.glsl, and what its launch has of its own.
+struct RifeEndLaunch {
+  std::string_view shader;   // its first form (net/matrix_form.h)
+  bool motion = false;       // five values of a pixel, the flow and the mask, instead of thirteen
+  std::uint32_t tables = 0;  // that hold the flows that it samples
+  bool add = false;          // the flow adds to the one that the table holds
+  std::span<const BufferView> written;
+  detail::Textures images;
+  int height = 0;  // of the pixels
+  int width = 0;
+};
+// feature: left by the body of the block in Nhwc16.
+Done record_rife_end(PipelineCache& pipelines, Recorder& recorder, const RifeEndLaunch& launch,
+                     const BufferView& feature, const TakenWeights& weights, const RifeEndCut& cut);
 
 // What a block found, from the features left by its body in Nhwc16, into table.
 Done record_rife_fused_tables_matrix(PipelineCache& pipelines, Recorder& recorder, const BlockTable& table,

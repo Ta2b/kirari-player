@@ -1,8 +1,8 @@
 // The encoder of an image in one launch, on cooperative matrices of 16 × 16 × 16 with float16 sums, in the order of
 // work of gpu/nvidia/kernels/conv/encoder.cuh (rife_fused_encode_rows.comp, tfix_fused_encode_rows.comp): a 3 × 3 Conv
 // of stride 2 from the three colours to sixteen channels, two 3 × 3 that keep them, each followed by a LeakyRelu, then
-// the network's own last layer; and the texels of the image itself. Between two layers, only a few rows exist, in the
-// shared memory of a group.
+// the network's own last layer; and the texels of the image itself, unless KIRARI_ENCODE_NO_COLOURS says that another
+// kernel makes them. Between two layers, only a few rows exist, in the shared memory of a group.
 //
 // The features are cut in strips of USEFUL columns, that a group makes with some more on each side: a layer loses one
 // there. The rows of all the strips follow each other in one list, below a row of zeros at the top of each, which is
@@ -14,8 +14,10 @@
 // in registers, like the weights. Every subgroup makes sixteen columns of the four layers.
 //
 // The includer first gives CORNERS, 1 if the last layer gives the corners between the features, from the one before the
-// first feature on, 0 if it gives the features; LAST_TILES, the tiles of its weights; LAST_SIZE, the uvec4 that a
-// subgroup shares of its sums, 32 at least. Then the layer itself: take_row and write_last.
+// first feature on, 0 if it gives the features; LAST_TILES, the tiles of its weights that the registers keep; LAST_SIZE,
+// the uvec4 that a subgroup shares for this layer in a step, 32 at least; LAST_STEPS, the steps from the one where the
+// first layer makes a row to the one that writes what the last layer makes of it. Then the layer itself: begin_last,
+// take_row and write_last.
 #ifndef KIRARI_FUSED_ENCODE_ROWS_GLSL
 #define KIRARI_FUSED_ENCODE_ROWS_GLSL
 
@@ -31,7 +33,9 @@ layout(std430, binding = 0) readonly buffer Image { uint v[]; } image_pairs;
 layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
 // The biases, sixteen per layer, then the slope of the LeakyRelu, between 0 and 1.
 layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+#ifndef KIRARI_ENCODE_NO_COLOURS
 layout(r32ui, binding = 3) writeonly uniform uimage2D colours;  // read back as A2B10G10R10
+#endif
 
 layout(push_constant) uniform Push {
   int height;  // of the image that the network reads, even
@@ -63,6 +67,7 @@ MatrixWeights held[TILES];
 
 int rows, columns;  // of the features
 int strips;
+int count;  // rows of the list that the group gives
 
 // A row: its strip, and its row there, -1 for the zeros above the strip. Outside the list, a strip that does not
 // exist.
@@ -75,6 +80,7 @@ Spot after(Spot at) { return at.y + 1 == rows ? Spot(at.x + 1, -1) : Spot(at.x, 
 bool drawn(Spot at) { return at.x >= 0 && at.x < strips && at.y >= 0; }
 // The column of the features under the column x of the strip.
 int column(Spot at, uint x) { return at.x * int(USEFUL) - 4 + int(x); }
+Spot v;  // the row that the first layer makes in the step
 
 // --- Shared memory ---
 
@@ -126,6 +132,9 @@ void put_pixels(Asked a, uint unit) {
     record[k] = kHalfSize != 0u ? packHalf2x16(pixels_from(a.of[k])) : a.of[k].x;
   scratch[records_at(unit, MATRIX_LANE / 16u, feature() + 1u)] = record;
 }
+#ifdef KIRARI_ENCODE_NO_COLOURS
+#define write_colours(a, at)
+#else
 void write_colours(Asked a, Spot at) {
   const int c = column(at, feature());
   if (at.y < 0 || c < 0 || c >= columns || feature() - EDGE >= USEFUL) return;
@@ -133,6 +142,7 @@ void write_colours(Asked a, Spot at) {
   [[unroll]] for (int k = 0; k < 2; ++k)
     imageStore(colours, ivec2(2 * c + k, 2 * at.y + int(MATRIX_LANE / 16u)), uvec4(ten_bits(vec3(r[k], g[k], b[k]))));
 }
+#endif
 
 // --- The products of the first layer ---
 
@@ -223,7 +233,10 @@ MatrixHalves outputs_of(MatrixSums sums, uint layer, Spot at) {
 
 // --- The last layer, of the includer ---
 
-// In step n, the products of the row of features that the step before left, and what they end, left at last_at(n).
+// Before the list, between two barriers.
+void begin_last();
+// In step n, the products of the row of features that the step before left, before(v, 5), and what they end, left at
+// last_at(n) or written at once.
 void take_row(uint n);
 // The texels of the row `at` that the step n ended.
 void write_last(uint n, Spot at);
@@ -240,12 +253,12 @@ void main() {
   const int units = strips * (rows + 1);
   const int groups = int(gl_NumWorkGroups.x), g = int(gl_WorkGroupID.x);
   const int first = g * (units / groups) + min(g, units % groups);
-  const int count = units / groups + (g < units % groups ? 1 : 0);
+  count = units / groups + (g < units % groups ? 1 : 0);
 
-  // Row v of the list is the one that the first layer makes, from this many rows before the first one given.
+  // Row v of the list starts this many rows before the first one given.
   const int early = int(EDGE) - 1;
   const int turn = rows + 1;
-  Spot v = Spot((first - early + turn) / turn - 1, (first - early + turn) % turn - 1);
+  v = Spot((first - early + turn) / turn - 1, (first - early + turn) % turn - 1);
   const Asked above = ask_pixels(before(v, 1)), here = ask_pixels(v);
   Asked asked = ask_pixels(after(v));
   // Some products take rows that no step has made: for nothing, but their zeros want numbers.
@@ -268,6 +281,7 @@ void main() {
   slope = bias.v[64];
   [[unroll]] for (uint i = 0u; i < TILES; ++i) held[i] = matrix_weights(i);
 
+  begin_last();
   // The unit of the image under the row v + 1 is put in step n, at the place (n + 1) % 3.
   put_pixels(above, 2u);
   put_pixels(here, 0u);
@@ -289,7 +303,7 @@ void main() {
   MatrixSums third_sums[2];
   [[unroll]] for (uint i = 0u; i < 2u; ++i) second_sums[i] = third_sums[i] = matrix_sums(0.0);
 
-  [[dont_unroll]] for (int n = 0; n < count + early + 7; ++n) {
+  [[dont_unroll]] for (int n = 0; n < count + early + LAST_STEPS; ++n) {
     const Spot below = after(v);
     put_pixels(asked, place);
     // The rows that this step ends.
@@ -307,7 +321,7 @@ void main() {
     // The texels of the image, and of what the step before ended.
     if (n >= early - 1 && n < early - 1 + count) write_colours(asked, below);
     asked = ask_pixels(after(below));
-    if (n >= early + 7) write_last(uint(n) - 1u, before(v, 7));
+    if (n >= early + LAST_STEPS) write_last(uint(n) - 1u, before(v, LAST_STEPS));
     // The other rows that the inputs of this step serve.
     take_row(uint(n));
     second_sums[0] = second_sums[1];

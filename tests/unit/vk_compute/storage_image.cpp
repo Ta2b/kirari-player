@@ -20,7 +20,8 @@ std::expected<StorageImage, Refusal> StorageImage::create(VkContext& context, Me
 
 std::expected<std::vector<std::byte>, Refusal> read_image(VkContext& context, MemoryAllocator& memory,
                                                           VkImage image, std::uint32_t width,
-                                                          std::uint32_t height, std::size_t texel_bytes) {
+                                                          std::uint32_t height, std::size_t texel_bytes,
+                                                          std::uint32_t layer) {
   const std::size_t size = std::size_t{width} * height * texel_bytes;
   auto staging = Buffer::create(context, memory, size, MemoryUse::Readback);
   if (!staging) return std::unexpected(staging.error());
@@ -31,7 +32,7 @@ std::expected<std::vector<std::byte>, Refusal> read_image(VkContext& context, Me
                                    .bufferImageHeight = 0,
                                    .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
                                                         .mipLevel = 0,
-                                                        .baseArrayLayer = 0,
+                                                        .baseArrayLayer = layer,
                                                         .layerCount = 1},
                                    .imageOffset = {.x = 0, .y = 0, .z = 0},
                                    .imageExtent = {.width = width, .height = height, .depth = 1}};

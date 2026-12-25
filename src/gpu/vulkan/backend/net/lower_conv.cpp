@@ -14,6 +14,7 @@
 #include "gpu/vulkan/backend/net/conv_depthwise.h"
 #include "gpu/vulkan/backend/net/conv_float_twins.h"
 #include "gpu/vulkan/backend/net/conv_held_stride.h"
+#include "gpu/vulkan/backend/net/conv_held_sums.h"
 #include "gpu/vulkan/backend/net/conv_held_wino.h"
 #include "gpu/vulkan/backend/net/conv_lane_wino.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
@@ -331,9 +332,10 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
 // them on small grids), products of eight rows (net/conv_m8.h), Winograd of the 3 × 3 from 16 to 64 channels
 // (net/conv_cn_wino.h), Winograd with several tiles per invocation (net/conv_wino_tiles.h), float-sum twins
 // (net/conv_float_twins.h), weights kept in the registers of a subgroup (net/conv_resident.h; on matrices,
-// net/conv_resident_matrix.h) or of a group (net/conv_held_wino.h), Winograd F(4×4), one tile per lane
-// (net/conv_lane_wino.h) or on matrices (net/conv_matrix_wino.h), and the kernels of SPAN's blocks with their
-// weights in the registers of a unit (net/conv_relay.h), only taken by a duel (tune/autotune.h).
+// net/conv_resident_matrix.h, net/conv_held_sums.h) or of a group (net/conv_held_wino.h), Winograd F(4×4),
+// one tile per lane (net/conv_lane_wino.h) or on matrices (net/conv_matrix_wino.h), and the kernels of SPAN's
+// blocks with their weights in the registers of a unit (net/conv_relay.h), only taken by a duel
+// (tune/autotune.h).
 void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
   detail::add_planes_candidates(graph, node, target, out);
@@ -348,6 +350,7 @@ void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node,
   detail::add_held_stride_candidates(graph, node, target, out);
   detail::add_matrix_wino_candidates(graph, node, target, out);
   detail::add_matrix_resident_candidates(graph, node, target, out);
+  detail::add_held_sums_candidates(graph, node, target, out);
   detail::add_relay_candidates(graph, node, target, out);
 }
 
