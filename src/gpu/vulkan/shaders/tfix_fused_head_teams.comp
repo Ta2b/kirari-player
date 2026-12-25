@@ -84,7 +84,7 @@ uint taps_at(int t) { return BASE + AT_4 + uint(t) % TURNS_4 * TURN_4; }
 #define WAIT(count, n) {}
 #define TELL(count) {}
 #else
-shared uint fed[2], summed[2];
+shared uint fed[4], summed[4];  // two of each: every array fills whole blocks of 16 bytes
 #define WAIT(count, n)                                                                                                \
   {                                                                                                                   \
     [[dont_unroll]] while (atomicLoad(count, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsAcquire) < (n)); \

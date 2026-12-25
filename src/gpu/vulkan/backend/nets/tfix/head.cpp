@@ -171,7 +171,7 @@ std::vector<std::uint16_t> weights_of(const net::ConvConfidence& head, bool colu
 namespace teams {
 
 constexpr std::uint32_t kLanes = 512;
-constexpr std::uint32_t kSharedBytes = 49'008;
+constexpr std::uint32_t kSharedBytes = 49'024;
 constexpr std::size_t kSeen = kernels::kTfixSeen;  // inputs of the first layer, then the time
 // The tiles of a layer for sixteen outputs; those of the first two layers, then the last one's.
 constexpr std::size_t kHeld = kPoints4 * kPoints2 * kSides;
