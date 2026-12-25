@@ -76,6 +76,9 @@ MatrixWeights matrix_weights(uint tile) {
 
 #else
 
+// What SPIR-V asks of a module with matrices; glslang says it by itself, but not when a structure holds them.
+#pragma use_vulkan_memory_model
+
 #define KIRARI_SIDES(type, use) coopmat<type, gl_ScopeSubgroup, 16, 8, use> side[2]
 struct MatrixInput { KIRARI_SIDES(float16_t, gl_MatrixUseA); };
 struct MatrixSums { KIRARI_SIDES(KIRARI_SUM, gl_MatrixUseAccumulator); };
