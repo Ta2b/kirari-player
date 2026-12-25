@@ -277,6 +277,8 @@ void profile_model(const std::filesystem::path& onnx, const std::string& model_i
   take_lowering_recipes(profile);
   (void)take_f16_dot2(profile, rig.context->caps().enabled.mixed_float_dot);
   (void)take_resident(profile, rig.context->caps().subgroup_shuffle);
+  (void)take_lane_wino(profile);
+  (void)take_matrix_wino(profile);
   rig.target = profile.target;
   const net::BuildRequest request{
       .onnx = onnx, .model_id = model_id, .model_sha256 = "", .input_shape = shape, .fp16 = true};

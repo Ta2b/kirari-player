@@ -15,108 +15,19 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "../lower/onnx_builder.h"
+#include "conv_layer.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "kirari_vk_backend_tests_spirv.h"
 #include "lower/graph.h"
-#include "lower/import.h"
-#include "lower/passes.h"
-#include "lower/shape.h"
 #include "net_rig.h"
-#include "test_models.h"
 
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
 using kirari::RefusalCode;
-using kirari::lower::test::attr_float;
-using kirari::lower::test::attr_int;
-using kirari::lower::test::attr_ints;
-using kirari::lower::test::attr_string;
-using kirari::lower::test::ModelBuilder;
 
 namespace {
-
-// What follows the Conv under test. Output: nothing, its result is the graph's (Nchw). The others but the
-// DepthToSpace are read by a 1 × 1 (Nhwc16).
-enum class End : std::uint8_t { Output, Relu, Residual, PRelu, Gate, SpaceDcr, SpaceCrd };
-
-struct Layer {
-  std::int64_t cin = 0;
-  std::int64_t cout = 0;
-  std::int64_t kh = 3;
-  std::int64_t kw = 3;
-  End end = End::Relu;
-  std::int64_t n = 1;
-  std::int64_t h = 11;
-  std::int64_t w = 17;
-};
-
-constexpr std::int64_t kInputs = 8;
-
-// x → 1 × 1 + Relu (Nhwc16) → the Conv under test, "tested", then its end.
-kirari::lower::Graph build(const Layer& layer) {
-  ModelBuilder m;
-  m.input("x", {layer.n, kInputs, layer.h, layer.w}, kirari::lower::onnx::kFloat16);
-  add_weight(m, "w0", {layer.cin, kInputs, 1, 1}, true, 61, 0.4F);
-  add_weight(m, "w1", {layer.cout, layer.cin, layer.kh, layer.kw}, true, 62, 0.1F);
-  add_weight(m, "b1", {layer.cout}, true, 63);
-  m.node("Conv", {"x", "w0"}, {"c0"}).node("Relu", {"c0"}, {"r0"});
-  const std::int64_t py = layer.kh / 2;
-  const std::int64_t px = layer.kw / 2;
-  m.node("Conv", {"r0", "w1", "b1"}, {"tested"}, {attr_ints("pads", {py, px, py, px})});
-  std::string last = "tested";
-  if (layer.end == End::Residual || layer.end == End::Gate) {
-    add_weight(m, "wr", {layer.cout, kInputs, 1, 1}, true, 64, 0.3F);
-    m.node("Conv", {"x", "wr"}, {"cr"}).node("Relu", {"cr"}, {"r"});
-  }
-  switch (layer.end) {
-    case End::Output:
-      break;
-    case End::Relu:
-      m.node("Relu", {"tested"}, {"e"});
-      break;
-    case End::Residual:
-      m.node("Add", {"tested", "r"}, {"s"}).node("LeakyRelu", {"s"}, {"e"}, {attr_float("alpha", 0.2F)});
-      break;
-    case End::PRelu:
-      add_weight(m, "slope", {layer.cout, 1, 1}, true, 65);
-      m.node("PRelu", {"tested", "slope"}, {"e"});
-      break;
-    case End::Gate:
-      m.node("Tanh", {"tested"}, {"a"}).node("Add", {"r0", "r"}, {"s"}).node("Mul", {"s", "a"}, {"e"});
-      break;
-    case End::SpaceDcr:
-    case End::SpaceCrd:
-      m.node("DepthToSpace", {"tested"}, {"e"},
-             {attr_int("blocksize", 2), attr_string("mode", layer.end == End::SpaceCrd ? "CRD" : "DCR")});
-      break;
-  }
-  if (layer.end != End::Output) last = "e";
-  if (layer.end != End::Output && layer.end != End::SpaceDcr && layer.end != End::SpaceCrd) {
-    add_weight(m, "w2", {12, layer.cout, 1, 1}, true, 66);
-    m.node("Conv", {"e", "w2"}, {"y"});
-    last = "y";
-  }
-  m.output(last, kirari::lower::onnx::kFloat16);
-  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
-  require_ok(kirari::lower::infer_shapes(graph));
-  (void)require_value(kirari::lower::optimize(graph));
-  return graph;
-}
-
-// The Conv under test: the one whose bias is b1.
-std::size_t tested_node(const kirari::lower::Graph& graph) {
-  for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
-    const kirari::lower::Node& n = graph.nodes[k];
-    if (n.op != kirari::lower::OpKind::Conv || n.inputs.size() <= kirari::lower::kConvB) continue;
-    const kirari::lower::TensorId b = n.inputs[kirari::lower::kConvB];
-    if (b != kirari::lower::kNoTensor && graph.tensors[b].name == "b1") return k;
-  }
-  FAIL("the Conv under test is not in the graph");
-  return 0;
-}
 
 // An AMD card without matrices, without a GPU: subgroups of 32 (RDNA 1 and 2) or of 64 (Vega).
 vk::net::Target resident_target(std::uint32_t lanes = 32) {
@@ -166,10 +77,10 @@ constexpr Tolerance kPackedSums{.rtol = 2e-2F, .atol = 2e-2F};
 // Each form, each number of output packs that fits, narrow and full strips, against the interpreter; the
 // number of settings run.
 std::size_t check_layer(NetRig& rig, const Layer& layer) {
-  const kirari::lower::Graph graph = build(layer);
+  const kirari::lower::Graph graph = conv_layer(layer);
   const std::size_t node = tested_node(graph);
   const std::vector<kirari::lower::NamedValue> inputs{
-      {"x", test_values(kirari::lower::DataType::F16, {layer.n, kInputs, layer.h, layer.w}, 67)}};
+      {"x", test_values(kirari::lower::DataType::F16, {layer.n, kLayerInputs, layer.h, layer.w}, 67)}};
   const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
   std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, rig.target));
   std::size_t checked = 0;
@@ -213,7 +124,7 @@ NetRig resident_rig(std::uint32_t lanes) {
 
 TEST_CASE("Resident Conv: never offered without Target::resident, behind the direct kernel with it",
           "[vk_backend][net][conv][resident][no_device]") {
-  const kirari::lower::Graph graph = build({.cin = 64, .cout = 64, .n = 1, .h = 540, .w = 960});
+  const kirari::lower::Graph graph = conv_layer({.cin = 64, .cout = 64, .n = 1, .h = 540, .w = 960});
   const std::size_t node = tested_node(graph);
   vk::net::Target target = resident_target();
   const std::vector<vk::net::KernelChoice> offered = resident_candidates(graph, node, target);
@@ -240,7 +151,7 @@ TEST_CASE("Resident Conv: never offered without Target::resident, behind the dir
 
 TEST_CASE("Resident Conv: the registers bound the shapes", "[vk_backend][net][conv][resident][no_device]") {
   const auto outs = [](const Layer& layer, bool wino, std::uint32_t lanes) {
-    const kirari::lower::Graph graph = build(layer);
+    const kirari::lower::Graph graph = conv_layer(layer);
     const kirari::lower::Node& node = graph.nodes[tested_node(graph)];
     std::uint32_t most = 0;
     for (const std::uint32_t o : {1U, 2U, 4U})
@@ -267,7 +178,7 @@ TEST_CASE("Resident Conv: the registers bound the shapes", "[vk_backend][net][co
 
 TEST_CASE("Resident Conv: constants, grid, module and subgroup of the dispatch",
           "[vk_backend][net][conv][resident][no_device]") {
-  const kirari::lower::Graph graph = build({.cin = 48, .cout = 40, .end = End::SpaceCrd, .n = 2});
+  const kirari::lower::Graph graph = conv_layer({.cin = 48, .cout = 40, .end = End::SpaceCrd, .n = 2});
   const std::size_t node = tested_node(graph);
   const auto dispatch = [&](const vk::net::Target& target, const vk::net::KernelChoice& choice) {
     std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));

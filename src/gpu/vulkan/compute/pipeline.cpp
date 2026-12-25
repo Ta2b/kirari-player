@@ -273,6 +273,9 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
                                             .pMapEntries = entries.data(),
                                             .dataSize = desc.constants.size_bytes(),
                                             .pData = desc.constants.data()};
+  // A device with a single size is not asked for it (DeviceCaps::min_subgroup_size).
+  const DeviceCaps& caps = context_.caps();
+  const bool chosen = desc.subgroup_size != 0 && caps.min_subgroup_size != caps.max_subgroup_size;
   const VkPipelineShaderStageRequiredSubgroupSizeCreateInfo required{
       .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO,
       .requiredSubgroupSize = desc.subgroup_size};
@@ -280,7 +283,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
       .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
       .stage =
           {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-           .pNext = desc.subgroup_size != 0 ? &required : nullptr,
+           .pNext = chosen ? &required : nullptr,
            // The shaders with a required subgroup size assume full subgroups (group a multiple of the size,
            // checked by the choice of kernels): we require it from the driver instead of hoping for it.
            .flags =
@@ -297,7 +300,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
   const VkPipelineCreationFeedbackCreateInfo told{
       .sType = VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO,
       .pPipelineCreationFeedback = &feedback};
-  if (context_.caps().api_version >= VK_API_VERSION_1_3) info.pNext = &told;
+  if (caps.api_version >= VK_API_VERSION_1_3) info.pNext = &told;
   if (auto ok = check(fn.vkCreateComputePipelines(device, cache_, 1, &info, nullptr, &pipeline->pipeline_),
                       std::format("vkCreateComputePipelines({})", desc.shader));
       !ok) {

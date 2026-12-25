@@ -1,0 +1,6 @@
+#version 450
+// 3 × 3 Conv through Winograd, one tile per lane (net_conv_lane_wino.glsl): KIRARI_LANE_DOT2 or
+// KIRARI_LANE_PACKED.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#include "net_conv_lane_wino.glsl"
