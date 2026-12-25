@@ -17,10 +17,9 @@ int episode_of(const QueuedSend& queued) {
 
 }  // namespace
 
-void ListQueue::add(const ListWatch& watch, const FolderSeries& series) {
-  QueuedSend queued{.watch = watch, .series = series};
-  const auto kept =
-      std::ranges::find_if(entries_, [&](const QueuedSend& e) { return one_series(e.series, series); });
+void ListQueue::add(QueuedSend queued) {
+  const auto kept = std::ranges::find_if(
+      entries_, [&](const QueuedSend& e) { return one_series(e.series, queued.series); });
   if (kept == entries_.end()) {
     entries_.push_back(std::move(queued));
     return;

@@ -1,10 +1,11 @@
 // The session's small files, one entry per line and fields separated by tabs: resume (resume.tsv), the found
-// themes, the folders' series, the list accounts. Their reading, their fields and the bound on their entries
-// are written once: a fix to one holds for all (a purge fix had only reached one path). Each keeps its format
-// and its writing. Compatibility, as for play.toml: a later version only appends fields at the end of a line,
-// and an earlier one reads the line with the fields it knows, so going back does not drop it (an account
-// disconnected, a resume point lost). Rewriting the file, it gives the lines it does not change these fields
-// back (later_fields): coming back to the later version finds them again.
+// themes, the folders' series, the list accounts, the episodes waiting for the lists. Their reading, their
+// fields and the bound on their entries are written once: a fix to one holds for all (a purge fix had only
+// reached one path). Each keeps its format and its writing. Compatibility, as for play.toml: a later version
+// only appends fields at the end of a line, and an earlier one reads the line with the fields it knows, so
+// going back does not drop it (an account disconnected, a resume point lost). Rewriting the file, it gives
+// the lines it does not change these fields back (later_fields): coming back to the later version finds them
+// again.
 #pragma once
 
 #include <cstddef>
