@@ -806,10 +806,7 @@ struct LoopRunner {
     follow_tracks();  // a round that failed too: its loss relaunches on the tracks it played
     screen_saver.want(false);
     guard_chain_end(stuck, p, !session.quit_asked() && !scripted_run(p.options),
-                    relaunch_from_stuck(Reopen{.next_file = chain.next_file,
-                                               .next_start_us = chain.next_start_us,
-                                               .next_paused = chain.next_paused},
-                                        p.relaunch_tracks()));
+                    relaunch_from_stuck(Reopen{.next_file = chain.next_file}, p.relaunch_tracks()));
   }
 };
 
@@ -993,8 +990,6 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
                 .calibrate = chain.calibrate,
                 .restart = chain.restart,
                 .next_file = chain.next_file,
-                .next_start_us = chain.next_start_us,
-                .next_paused = chain.next_paused,
                 .rederive = chain.rederive};
   reopen.settings.volume = p.ui.controls().volume();
   p.keep_tracks(tracks_for_settings(p.relaunch_tracks(), chain.running, reopen.settings));

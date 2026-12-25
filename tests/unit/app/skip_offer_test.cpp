@@ -84,6 +84,28 @@ TEST_CASE("Automatic skip: the delay counts playback, not the clock", "[app][ski
   CHECK(skipped(actions));
 }
 
+TEST_CASE("Automatic skip: an image held on screen brings it closer too", "[app][skip_offer]") {
+  SkipOffer offer;
+  std::vector<Input> actions;
+  const SkipChoice choice{.automatic = true, .delay_s = 3};
+  // One image per second, as in a file whose repeated images were dropped; the interface draws in between.
+  for (std::int64_t now = 0; now <= 2'900'000; now += 100'000)
+    offer.follow(now, at(10'000'000 + now / 1'000'000 * 1'000'000), choice, false, actions);
+  CHECK(actions.empty());
+  offer.follow(3'000'000, at(13'000'000), choice, false, actions);
+  CHECK(skipped(actions));
+
+  // Held by a pause, then an arrow key: a seek.
+  actions.clear();
+  offer.forget();
+  ControlsView paused = at(10'000'000);
+  paused.paused = true;
+  for (std::int64_t now = 4'000'000; now <= 14'000'000; now += 100'000)
+    offer.follow(now, paused, choice, false, actions);
+  offer.follow(14'100'000, at(15'000'000), choice, false, actions);
+  CHECK(actions.empty());
+}
+
 TEST_CASE("Automatic skip: 0 s skips at once, Escape cancels", "[app][skip_offer]") {
   SkipOffer now;
   std::vector<Input> actions;

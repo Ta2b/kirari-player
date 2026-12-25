@@ -28,9 +28,9 @@ struct Reopen {
   bool restart = false;  // a setting applied at launch (RestartPlayer): play.toml written, then the relaunch
   std::optional<std::filesystem::path> next_file;  // file dropped on the window: play it instead
                                                    // (empty: the home screen)
-  std::optional<std::int64_t> next_start_us;       // the instant to open it at (PlayFile); nothing: the
+  std::optional<std::int64_t> next_start_us;       // the instant to open it at (follow_wizard); nothing: the
                                                    // resume point
-  bool next_paused = false;                        // open it paused (PlayFile)
+  bool next_paused = false;                        // open it paused (follow_wizard)
   // The wizard wrote play.toml: nothing to rewrite there, the reopened video reads it again.
   bool settings_written = false;
   // The window has changed screen, or the source its size; the preset rebuilds the chain for it (work height,

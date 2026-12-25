@@ -566,15 +566,6 @@ void apply_volume(const Input& key, Chain& to, std::int64_t now_us) {
   to.dirty = true;
 }
 
-// Another file to open (home, drag and drop, chosen episode): the chain reopens with it.
-void play_file(Chain& to, const PlayFile& play) {
-  log_channel("app")->info("playing {}", file_for_log(play.file));
-  to.next_file = play.file;
-  to.next_start_us = play.start_us;
-  to.next_paused = play.paused;
-  to.reopen = to.running;
-}
-
 }  // namespace
 
 // A keyboard or interface action. The bar also appears after a keyboard seek.
@@ -662,7 +653,6 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
           },
           [&](const CycleSubtitles&) { switch_subtitles(to, next_subtitle(to.pipeline.tracks()), now_us); },
           [&](const StepEpisode& step) { step_episode_from(to, step, now_us); },
-          [&](const PlayFile& play) { play_file(to, play); },
           [&](const TakeScreenshot& shot) { screen.screenshot_next(shot.subtitles); },
           [&](const SkipCredits&) {
             const ControlsView view = session.view();

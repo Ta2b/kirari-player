@@ -5,7 +5,6 @@
 #include <utility>
 
 #include "app/play/session/chapters.h"
-#include "app/play/session/played_time.h"
 
 namespace kirari::app::play {
 
@@ -19,14 +18,13 @@ bool SkipOffer::follow(std::int64_t now_us, const ControlsView& view, const Skip
   if (arrived) {
     key_ = key;
     since_us_ = now_us;
-    played_us_ = 0;
+    played_ = {};
     cancelled_ = false;
-  } else {
-    if (!choice.menu_open)
-      played_us_ += played_step(last_position_us_, view.position_us, now_us - last_now_us_);
   }
-  last_position_us_ = view.position_us;
-  last_now_us_ = now_us;
+  if (choice.menu_open)
+    played_.pass(now_us, view.position_us);
+  else
+    played_.follow(now_us, view.position_us, view.paused);
   // The card arriving on a hidden bar asks for the frame that draws it.
   const bool card_changed = std::exchange(card_, choice.next_card) != choice.next_card;
   if (choice.next_card) {
@@ -60,9 +58,9 @@ void SkipOffer::count(const SkipChoice& choice, std::vector<Input>& actions) {
   countdown_ = -1.0F;
   if (!key_ || !choice.automatic || cancelled_ || skipped_.contains(*key_)) return;
   const std::int64_t delay_us = std::int64_t{std::max(choice.delay_s, 0)} * 1'000'000;
-  if (played_us_ < delay_us) {
-    countdown_ = static_cast<float>(played_us_) / static_cast<float>(delay_us);
-    left_us_ = delay_us - played_us_;
+  if (const std::int64_t played_us = played_.total_us(); played_us < delay_us) {
+    countdown_ = static_cast<float>(played_us) / static_cast<float>(delay_us);
+    left_us_ = delay_us - played_us;
   } else if (!choice.menu_open) {  // without a delay, there is no countdown for the open menu to stop
     skipped_.insert(*key_);
     actions.emplace_back(SkipCredits{});
