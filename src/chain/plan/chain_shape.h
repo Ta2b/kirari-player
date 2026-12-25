@@ -26,10 +26,12 @@ int top_factor(const ChainSettings& settings, double display_hz, double source_f
 // created frame through SPAN, six more times per source on a 1080p display at 144 or 165 Hz. Unknown display
 // or frame rate in Auto: 1, only the height decides.
 int order_factor(const ChainSettings& settings, double display_hz, double source_fps);
-// Ring slots: 4 frames, 6 from ×3 to ×4, 8 beyond. In Fast mode, the factor follows the display: the ring is
-// sized on top_factor of the display at opening (4 on 60 Hz instead of 8, half the video memory of a 4K
-// output), 8 when the display is unknown. factor: Factor{} without interpolation loaded. With GMFSS, at least
-// kGmfssRingSlots.
+// Ring slots: 4 frames, 6 from ×3 to ×4, 8 beyond, then as many as it takes to stay as far ahead as at ×10
+// (33 ms at 240 Hz), up to kMaxRingSlots: a source frame's own work (SPAN, TemporalFix, the motion) comes
+// before its first output, and eight frames only cover 11 ms at 720 Hz. In Fast mode, the factor follows the
+// display: the ring is sized on top_factor of the display at opening (4 on 60 Hz instead of 8, half the video
+// memory of a 4K output), 8 when the display is unknown. factor: Factor{} without interpolation loaded. With
+// GMFSS, at least kGmfssRingSlots.
 inline constexpr std::uint32_t kGmfssRingSlots = 10;
 // Ring slots at most: the bound of RingFrame in main's inbox (player/links.h).
 inline constexpr std::size_t kMaxRingSlots = 16;

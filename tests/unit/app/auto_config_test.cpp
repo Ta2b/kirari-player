@@ -252,7 +252,8 @@ TEST_CASE("the multiplier follows the display, a fast source is not interpolated
 // Real player under Xvfb (60 Hz): a 5 fps source asked for ×12, validate() refused the settings and the
 // player quit. Same thing from 264 Hz up (a 280, 360 or 500 Hz screen) for 23.976 fps, or at 165 Hz for a
 // source at 15 fps or less. Such a slow source is no longer interpolated at all (F09-03).
-TEST_CASE("Auto's multiplier never exceeds ×10, whatever the display and the source", "[auto_config]") {
+TEST_CASE("Auto writes a multiplier play.toml accepts, whatever the display and the source",
+          "[auto_config]") {
   const core::SourceInfo fps5{.width = 640, .height = 360, .fps = 5.0};
   const core::SourceInfo fps15{.width = 1280, .height = 720, .fps = 15.0};
   const core::SourceInfo odd{.width = 1920, .height = 1080, .fps = 0.5};  // a frame rate read wrong (VFR)
@@ -261,7 +262,7 @@ TEST_CASE("Auto's multiplier never exceeds ×10, whatever the display and the so
     INFO(std::format("{} Hz, {} i/s", hz, source.fps));
     const PlaySettings s = applied(Preset::Auto, Tier::Normal, 1080, hz, source);
     const bool anime = source.fps == k1080p24.fps;
-    CHECK(s.rife_factor == (anime ? limits::kRifeFactor.hi : 0));
+    CHECK(s.rife_factor == (anime ? kAutoFactor : 0));
     CHECK(s.rife_auto == anime);
     CHECK(validate(s).has_value());
   }

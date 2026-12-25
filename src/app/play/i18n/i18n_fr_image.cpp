@@ -57,7 +57,6 @@ constexpr std::array kImageTabs{
           "image)."},
     Entry{"Here interpolation goes up to ×{} ({:.0f} fps limit).",
           "Ici, l'interpolation va jusqu'à ×{} (limite de {:.0f} FPS)."},
-    Entry{"GMFSS frame rate limit: {:.0f} fps.", "GMFSS est limité à {:.0f} FPS."},
     Entry{"GMFSS could not load for this video. RIFE is running instead.",
           "GMFSS n'a pas pu se charger pour cette vidéo. RIFE est utilisé à la place."},
     Entry{"Variant", "Variante"},

@@ -7,6 +7,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <format>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -329,15 +330,25 @@ TEST_CASE("Ring: more outputs than a pair holds stops the stage, saying so (P14)
   const std::vector<Refusal> refusals = bench.reported();
   CHECK(refusals.front().key == kFatalStageKey);  // fatal, its code kept
   CHECK(refusals.front().code != RefusalCode::ThreadFailed);
-  CHECK(refusals.front().detail.find("11 outputs for one frame, 10 at most") != std::string::npos);
+  CHECK(refusals.front().detail.find(std::format("{} outputs for one frame, {} at most",
+                                                 RingStage::kMaxOutputs + 1, RingStage::kMaxOutputs)) !=
+        std::string::npos);
   CHECK(bench.ring.size() == 0);
 }
 
-TEST_CASE("Ring: ten outputs for one frame, all produced (×10)", "[app][ring]") {
+TEST_CASE("Ring: more outputs for one frame than slots, all produced as the slots come back", "[app][ring]") {
   Bench bench;
-  ProbeStage stage(bench.init(), 16, /*held=*/0, RingStage::kMaxOutputs);
+  constexpr std::uint32_t kSlots = kMaxRingSlots;
+  STATIC_REQUIRE(RingStage::kMaxOutputs > kSlots);
+  ProbeStage stage(bench.init(), kSlots, /*held=*/0, RingStage::kMaxOutputs);
   REQUIRE(stage.frames().try_push(frame(1)));
-  REQUIRE(wait_for([&] { return bench.ring.size() == RingStage::kMaxOutputs; }));
+  REQUIRE(wait_for([&] { return bench.ring.size() == kSlots; }));
+  for (std::uint32_t shown = 0; shown + kSlots < RingStage::kMaxOutputs; ++shown) {
+    const RingFrame back = bench.ring.all()[shown];
+    REQUIRE(stage.post(SlotFree{.slot = back.slot, .semaphore_value = back.ready_value + 1}));
+    REQUIRE(wait_for([&] { return bench.ring.size() == shown + kSlots + 1; }));
+  }
+  CHECK(bench.ring.size() == RingStage::kMaxOutputs);
   CHECK(bench.reported().empty());
 }
 

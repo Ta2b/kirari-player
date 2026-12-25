@@ -20,8 +20,9 @@
 
 namespace kirari::core {
 
-// num <= 10·den: at most 10 instants per pair (×10 at most).
-inline constexpr std::size_t kMaxInstantsPerPair = 10;
+// The instants of a pair at most: a film (23.976 fps) followed all the way on a display of 1,150 Hz. What the
+// card holds decides long before (core/free_rate.h).
+inline constexpr std::size_t kMaxInstantsPerPair = 48;
 
 // The fraction in lowest terms, positive denominator.
 Ratio reduced(Ratio ratio);
@@ -69,7 +70,7 @@ class CadenceStep {
  private:
   friend class CadenceAccumulator;
   friend class FreeGrid;
-  // num <= 10·den bounds the loop of push() to kMaxInstantsPerPair calls.
+  // num <= kMaxInstantsPerPair·den bounds the loop of push() to as many calls.
   void add(const OutputInstant& instant) { slots_[count_++] = instant; }
 
   std::array<OutputInstant, kMaxInstantsPerPair> slots_{};

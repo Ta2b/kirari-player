@@ -539,17 +539,16 @@ std::optional<PumpedTask<OpenedFile>> probe_opened_file(const Player& p) {
   return task ? std::optional(std::move(*task)) : std::nullopt;
 }
 
-void apply_auto_mode(const Player& p, const ChainEngines& c, Chain& chain, const Session& session,
-                     MotionGuard& motion_guard, const DisplayState& screen_state, double source_fps) {
+void apply_auto_mode(const Player& p, Chain& chain, const Session& session, MotionGuard& motion_guard,
+                     const DisplayState& screen_state) {
   const bool free = !motion_guard.held(chain) && chain.running.rife_auto && chain.opened.rife_loaded &&
                     chain.running.rife_factor >= 2;
   // Screen with an unknown refresh rate: 60 Hz assumed, without a vsync grid (like a VRR screen), so that
-  // Auto runs everywhere; the chosen ceiling, or GMFSS's, bounds the frame rate.
+  // Auto runs everywhere; the chosen ceiling bounds the frame rate.
   const bool display_known =
       screen_state.known_hz > 0.0 && (screen_state.vrr_armed || screen_state.known_period_us > 0);
   const double screen_hz = display_known ? screen_state.known_hz : kUnknownDisplayHz;
-  const double limit_hz =
-      core::auto_limit_hz(screen_hz, gmfss_auto_cap(c, chain.running.auto_cap, source_fps));
+  const double limit_hz = core::auto_limit_hz(screen_hz, chain.running.auto_cap);
   const std::int64_t refresh_us =
       session.display_period_us() > 0 ? session.display_period_us() : screen_state.known_period_us;
   // Minimal gap: the period of the screen or of the ceiling, within 1 %; at a fixed refresh rate, on the
@@ -663,7 +662,7 @@ struct LoopRunner {
     update_stall_relaunch(p.relaunch_tracks(), session.paused());
   }
 
-  void apply_auto() { apply_auto_mode(p, c, chain, session, motion_guard, screen_state, source_fps); }
+  void apply_auto() { apply_auto_mode(p, chain, session, motion_guard, screen_state); }
 
   void apply_floor() const {
     const int min_hz = p.display ? p.display->vrr_floor_hz() : 0;
@@ -703,9 +702,8 @@ struct LoopRunner {
     cadence.poll(chain.live, session.stats(), host_now_us());
     // RIFE that no longer holds one interpolated frame per pair: turned off, the card returned to SPAN
     // (motion_cut.h).
-    const int cap = gmfss_auto_cap(c, chain.running.auto_cap, source_fps);
-    if (motion_guard.watch(chain, room_for_motion(screen_state.known_hz, cap, source_fps), host_now_us()))
-      apply_auto();
+    const bool room = room_for_motion(screen_state.known_hz, chain.running.auto_cap, source_fps);
+    if (motion_guard.watch(chain, room, host_now_us())) apply_auto();
     while (const auto notice = session.take_notice()) {
       if (p.told.first(*notice))
         p.ui.controls().warn(

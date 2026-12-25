@@ -30,7 +30,7 @@ namespace kirari::app::play {
 class RingStage : public VideoStage, public FrameSink {
  public:
   static constexpr std::size_t kMaxFrames = 4;
-  // One pair of the cadence accumulator at most (×10): beyond it, outputs() is refused.
+  // One pair of the output grid at most: beyond it, outputs() is refused.
   static constexpr auto kMaxOutputs = static_cast<std::uint32_t>(core::kMaxInstantsPerPair);
 
   RingStage(const RingStage&) = delete;

@@ -16,9 +16,9 @@ constexpr std::int64_t kAssumedPeriodUs = 16'667;
 constexpr double kQueueFillSmoothing = 0.1;
 constexpr double kQueueFullAbove = 0.6;
 constexpr double kQueueFreeBelow = 0.4;
-// A measured period does not go below that of a 500 Hz screen; a close presentation (interface, redone
+// A measured period does not go below that of a 1,000 Hz screen; a close presentation (interface, redone
 // presentation) would make it drop to a few hundred µs for 240 presentations.
-constexpr std::int64_t kShortestPeriodUs = 2'000;
+constexpr std::int64_t kShortestPeriodUs = 1'000;
 
 }  // namespace
 

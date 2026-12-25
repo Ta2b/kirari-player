@@ -854,7 +854,8 @@ std::int64_t Session::idle_wait_us(std::int64_t host_now) {
     wait = std::min(wait, shown_at_us_ + config_.display_period_us - kCadenceSlackUs - host_now);
   if (const std::int64_t step = floor_step_us_now(host_now); step > 0)
     wait = std::min(wait, shown_at_us_ + step - kCadenceSlackUs - host_now);
-  return std::clamp(wait, kPollUs, kIdleUs);
+  // Beyond 250 Hz, a millisecond at least would skip the deadline.
+  return std::clamp(wait, std::min(kPollUs, period / 4), kIdleUs);
 }
 
 // --- Measurement and stop ---

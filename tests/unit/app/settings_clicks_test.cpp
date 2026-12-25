@@ -19,7 +19,6 @@
 #include "app/play/ui/menu/settings_panel.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/chain_shape.h"
-#include "core/auto_limits.h"
 
 namespace kirari::app::play {
 namespace {
@@ -90,7 +89,7 @@ Click level(std::string_view name, MotionEngine engine, std::string_view rife_mo
             if (engine == MotionEngine::Rife) d.rife_model = rife_model;
             if (d.rife_factor >= 2) return;
             d.rife_auto = true;
-            d.rife_factor = core::kAutoMaxStep;
+            d.rife_factor = kAutoFactor;
             d.rife_factor_den = 1;
           }};
 }

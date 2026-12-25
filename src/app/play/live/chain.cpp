@@ -22,7 +22,6 @@
 #include "app/play/ui/visible_error.h"
 #include "audio/devices.h"
 #include "chain/plan/source_fit.h"
-#include "core/auto_limits.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/overloaded.h"
@@ -104,7 +103,7 @@ bool grade_changed(const PlaySettings& a, const PlaySettings& b) {
 MotionRate toggled_interpolation(const MotionRate& now, const std::optional<MotionRate>& kept) {
   if (now.factor >= 2) return {.factor = 0, .den = now.den, .automatic = now.automatic};
   if (kept && kept->factor >= 2) return *kept;
-  return {.factor = core::kAutoMaxStep, .den = 1, .automatic = true};
+  return {.factor = kAutoFactor, .den = 1, .automatic = true};
 }
 
 namespace {
