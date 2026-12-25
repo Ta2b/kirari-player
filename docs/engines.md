@@ -492,6 +492,7 @@ gave 66 to 70 dB. The gate asks for 60.
 | `matrix_wino` | 62.9 | 62.0 | 62.1 | 53.9 |
 | `matrix_wino_acc16` | 60.4 | 59.1 | 59.4 | 50.5 |
 | `relay` with `block_end` | 66.2 | 64.6 | 65.4 | 55.6 |
+| the same, with `from_image`, `joined` and the image by `relay` | 66.0 | 64.6 | 65.0 | 55.4 |
 
 Sharp1 Performance loses most of it in its first layers. The gate gives them back: with `matrix_wino`, 56.7 dB once the
 first five of its seventeen layers have their known kernel again, 64.0 with nine, which it keeps.
@@ -528,11 +529,11 @@ What the first two give up, and where they run:
 - Offered by default under NVIDIA's driver, where the duel decides; elsewhere only with `KIRARI_AB_VK_MATRIX_RESIDENT=1`.
   `=0` turns them off.
 
-### SPAN's blocks with their weights in registers
+### SPAN with its weights in registers
 
-SPAN's blocks take nine tenths of its time. On a GeForce RTX, two kernels do what CUDA's do
-([`cuda-kernels.md`](cuda-kernels.md), "SPAN's resident Winograd"), one group for each of the card's units, whose eight
-subgroups keep every weight of the layer in their registers (`net/conv_relay.h`):
+On a GeForce RTX, the kernels of the whole network do what CUDA's do ([`cuda-kernels.md`](cuda-kernels.md), "SPAN's
+resident Winograd"), one group for each of the card's units, whose eight subgroups keep every weight of the layer in
+their registers. For the blocks (`net/conv_relay.h`):
 
 - `relay` (`net_conv_relay.comp`), the 3 × 3 from 64 or 48 channels to as many: Winograd F(4, 3) down the columns and
   F(2, 3) along the rows, 24 products for eight pixels instead of 72. A core of the unit runs two subgroups and has one
@@ -540,6 +541,14 @@ subgroups keep every weight of the layer in their registers (`net/conv_relay.h`)
   of shared memory, half of what CUDA's kernel takes, hence two tiles at a time instead of three;
 - `block_end` (`net_conv_block_end.comp`), the 1 × 1, its tanh and the product with the residual, without shared memory
   or barrier: what a segment of eight pixels reads is asked for one segment ahead.
+
+For the layers around them, in float sums, where most of the noise of the image came from (`net/conv_ends.h`):
+
+- `from_image` and `joined` (`net_conv_ends.comp`), the 3 × 3 that opens the network and the 1 × 1 that closes it over
+  four tensors, without shared memory or barrier either. Each does the work of the node before it as well, SpaceToDepth
+  or Concat, and reads the image itself: the opening is linear, so that its share of the closing is again a 3 × 3 of
+  the image, four to five times smaller than its output;
+- the image, by `relay` too (`KIRARI_RELAY_PLANES`): 48 outputs, which it writes at their places in the three planes.
 
 **The order of the accesses to shared memory.** The card serves sixteen lanes at a time, from sixteen banks of eight
 bytes. Each half of a subgroup therefore finds its sixteen banks at every access, which gaps between the arrays and a
@@ -553,18 +562,20 @@ as long. `spirv-opt` therefore unrolls all of it first (`KIRARI_SPIRV_UNROLLED`,
 **In waves.** Layer after layer, a whole image has left the cache of the card by the time the next layer reads it. A band
 of rows may instead go through all the blocks before the next one does (`net/waves.h`, `net/wave_program.h`), the
 tensors between them in rings of a few rows. What a kernel gains by it does not show on one layer: in waves, every layer
-that has a kernel by bands takes it, whatever its duel said. Vulkan does not give the size of the cache: when a network
-is built, the backend times it whole, then in 3 to 12 waves, and keeps the fewest waves within a hundredth of the
-fastest (`tune/wave_choice.h`). The end-to-end gate judges them against the whole images; if it refuses them, layers go
-back to their kernels of whole images, a quarter of them more each time, from the input on. The log gives each time.
+that has a kernel by bands takes it, whatever its duel said. A duel has no way to time a kernel of two nodes either.
+Vulkan does not give the size of the cache: when a network is built, the backend times it whole, whole again with
+`from_image` and `joined`, then in 3 to 12 waves, and keeps the simplest within a hundredth of the fastest
+(`tune/wave_choice.h`). The end-to-end gate judges it against the first; if it refuses it, layers go back to the
+kernels of the first, a quarter of them more each time, from the input on. The log gives each time.
 
 - Forms: float16 sums, reduced precision; the strict gate never sees them. What whole networks lose: "Fidelity of the
   Winograd and resident kernels".
 - Parity: every width, edge, epilogue and band against the interpreter, the rows of a ring against those of a whole
   image, to the bit; on lavapipe, the products are written out (`net/matrix_form.h`).
-- Measured on an L4 (AD104, driver 580.82.07) at 900 MHz, the blocks at 1080p: 12.4 ms for b8f64 in five waves, where
-  the kernels known before take 23.5 and CUDA's 13.2; 6.0 ms for b5f48 in four waves, against 15.1 and 6.3. On a T4,
-  whose cache is too small for the waves, 29.9 and 17.0 ms.
+- Measured at 900 MHz, a whole network at 1080p, ABBA. On an L4 (AD104, driver 580.82.07), in five waves: 15.4 ms for
+  b8f64, where the kernels known before take 26.6 and CUDA's 14.1; 7.6 ms for b5f48, against 16.6 and 6.9. Sharp1
+  Performance loses too much there, 7.5 ms at 58.3 dB: nine layers go back, which leaves 11.0 ms. On a T4, 35.9 and
+  22.0 ms, against 59.5 and 31.6, and 24.7 and 10.7 for CUDA: its cache is too small for the waves of b8f64.
 - Offered by default on every GeForce RTX under NVIDIA's driver, where the duel decides, `KIRARI_AB_VK_RELAY=0` turns
   them off. On an RTX 20, in products of eight inputs: those of sixteen give wrong values there.
 
@@ -702,8 +713,8 @@ to compare or fall back.
     2027-02-28 on an ABBA under Vulkan on an RTX 4070 Ti (RIFE 4.25 at 1080p);
   - `KIRARI_AB_VK_MATRIX_M8` (Fallback): see "Products of eight rows (Intel)". Judged by 2027-03-31 on the log of a
     first opening on an Arc or a Lunar Lake under Mesa: what each layer chose, and in how long;
-  - `KIRARI_AB_VK_RELAY` (Fallback): see "SPAN's blocks with their weights in registers". Judged by 2027-02-28 on an
-    ABBA on an RTX 4070 Ti (SPAN b8f64 at 1080p, under Vulkan);
+  - `KIRARI_AB_VK_RELAY` (Fallback): see "SPAN with its weights in registers". Judged by 2027-02-28 on an ABBA on an
+    RTX 4070 Ti (SPAN b8f64 at 1080p, under Vulkan);
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see
     "Diagnostics".
 - **Auto**: `kLightSpanInAuto` (compile-time gate, off) puts ArtCNN in the Economy and Light tiers once the
