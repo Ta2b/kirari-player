@@ -23,6 +23,15 @@ double code_level(double code) {
 // KWin's compression without metadata: from 10,000 nits of content toward the top of the curve.
 constexpr double kContentTop = 10000.0;
 
+// The curve of grays leaves the toe at RGB 40, and has replaced the stack at 6.5 times its light, RGB 87.
+constexpr double kGrayStart = 40.0;
+constexpr double kGrayBlend = 6.5;
+
+// The strengths of the reference look.
+const std::array<double, kLookSlots>& rest_mixes(const GradeParams& p) {
+  return std::ranges::any_of(p.look_rest, [](double mix) { return mix > 0.0; }) ? p.look_rest : p.look_mixes;
+}
+
 // The anime pass on a gray (kg_anime, shaders/grade-pass.glsl): lift, deep blacks, punch, shoulder.
 double anime_neutral(const GradeParams& p, double nits) {
   double c = nits * p.an_lift;
@@ -132,9 +141,13 @@ SurfaceCurve surface_curve_for(double content_nits, double target, double refere
   return curve;
 }
 
-double open_top(double shown, double from, double to) {
-  const double t = std::clamp((shown / from - 0.7) / 0.3, 0.0, 1.0);
-  return shown * (1.0 + (to / from - 1.0) * t * t * t);
+double curved_gray(const GrayCurve& curve, double light, double shown) {
+  if (light <= curve.light || !(shown > 0.0)) return shown;
+  const double at = std::log(light / curve.light);
+  const double whole = std::log(curve.white / curve.light);
+  const double mean = std::log(curve.top / curve.from) / whole;
+  const double curved = std::log(curve.from) + at * (kGraySlope + (mean - kGraySlope) * at / whole);
+  return std::exp(std::lerp(std::log(shown), curved, smoothstep(0.0, std::log(kGrayBlend), at)));
 }
 
 OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const> luts, double reference,
@@ -162,25 +175,52 @@ OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const
     tune.white = std::min(compress_neutral(pile_white, reference, tune.curve_peak) * curve.gain, panel_peak);
   }
   if (pile && params.an_vivid) {
-    const double brightest =
-        look_neutral(chain, look_toe(lifted), anime_neutral(params, source_white(params)));
-    tune.top_from =
-        std::min(compress_neutral(brightest, reference, tune.curve_peak) * tune.curve_gain, panel_peak);
-    tune.top = std::min(kTopRise * tune.top_from, panel_peak);
+    GradeParams rest = params;
+    rest.look_mixes = rest_mixes(params);
+    rest.an_vivid = false;
+    const OutputTune at_rest =
+        rest.look_mixes == params.look_mixes ? tune : output_tune(rest, luts, reference, panel_peak);
+    const double start = code_level(kGrayStart) * lifted;
+    const double brightest = anime_neutral(params, source_white(params));
+    tune.grays = {.light = start,
+                  .from = shown_gray(rest, luts, at_rest, start),
+                  .white = brightest,
+                  .top = std::min(kTopRise * std::min(shown_gray(rest, luts, at_rest, brightest), panel_peak),
+                                  panel_peak),
+                  .rest_peak = at_rest.curve_peak,
+                  .rest_gain = at_rest.curve_gain};
   }
   return tune;
 }
 
+double shown_gray(const GradeParams& params, std::span<const CubeLut* const> luts, const OutputTune& tune,
+                  double light) {
+  const auto through = [&](const std::array<double, kLookSlots>& mixes, double peak, double gain) {
+    const LookChain chain{.luts = luts, .mixes = mixes};
+    const double looked =
+        chain.active() ? look_neutral(chain, look_toe(source_white(params) * kAnimeLift), light) : light;
+    return compress_neutral(looked, tune.reference, peak) * gain;
+  };
+  const double shown = through(params.look_mixes, tune.curve_peak, tune.curve_gain);
+  const GrayCurve& grays = tune.grays;
+  if (grays.top <= 0.0 || light <= grays.light) return shown;
+  const std::array<double, kLookSlots> rest = rest_mixes(params);
+  if (rest == params.look_mixes) return curved_gray(grays, light, shown);
+  const double at_rest = through(rest, grays.rest_peak, grays.rest_gain);
+  return at_rest > 0.0 ? curved_gray(grays, light, at_rest) * shown / at_rest : shown;
+}
+
 double grade_neutral(const GradeParams& params, std::span<const CubeLut* const> luts,
                      const std::optional<OutputTune>& tune, double nits) {
-  double out = anime_neutral(params, nits);
+  const double light = anime_neutral(params, nits);
   const LookChain chain{.luts = luts, .mixes = params.look_mixes};
-  if (chain.active()) out = look_neutral(chain, look_toe(source_white(params) * kAnimeLift), out);
-  if (params.black_hi > params.black_lo) out *= smoothstep(params.black_lo, params.black_hi, out);
-  if (!tune) return out;
-  double shown = compress_neutral(out, tune->reference, tune->curve_peak) * tune->curve_gain;
-  if (tune->top > 0.0) shown = open_top(shown, tune->top_from, tune->top);
-  return std::min(shown, tune->panel_peak) * kContentReferenceNits / tune->reference;
+  const double looked =
+      chain.active() ? look_neutral(chain, look_toe(source_white(params) * kAnimeLift), light) : light;
+  const double black =
+      params.black_hi > params.black_lo ? smoothstep(params.black_lo, params.black_hi, looked) : 1.0;
+  if (!tune) return looked * black;
+  return std::min(shown_gray(params, luts, *tune, light) * black, tune->panel_peak) * kContentReferenceNits /
+         tune->reference;
 }
 
 }  // namespace kirari::render

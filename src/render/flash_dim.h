@@ -18,6 +18,20 @@
 
 namespace kirari::render {
 
+// What the gains of media/flash_dimmer.h leave of a flash: `source` nits between its dark and its bright
+// frames, over a dark one of `darkest` nits at most, for a gain near `floor`. `shown`: the most they may
+// become on screen.
+struct FlashStep {
+  double source = 10.0;
+  double darkest = 32.0;
+  double floor = 0.2;
+  double shown = 14.0;
+};
+// The gain of a frame whose light goes through the HDR10 grade of `curve`, before or after. The grade
+// stretches dark grays, so that the step left in the source is shown up to twice as tall: the gain goes down
+// until it is not, by that much up to twice the floor, by less above, not at all at 1.
+float graded_flash_gain(float gain, const GradeCurve& curve, const FlashStep& step);
+
 class FlashDimHook {
  public:
   FlashDimHook() = default;

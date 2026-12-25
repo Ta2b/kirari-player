@@ -359,8 +359,10 @@ struct PlaceboScreen::Impl {
   bool flash_dim_noted = false;
   bool flash_dim_failed_noted = false;
   std::optional<media::FlashDim> flash_gain() const;  // that of the shown frame, or nothing
-  // That of the shown frame, or nullptr.
-  const pl_hook* flash_dim_hook(const pl_frame* image, const std::optional<render::GradeCurve>& carried);
+  // That of the shown frame, or nullptr. `carried`: the grade it received before the warp; `graded_now`:
+  // the screen grades it.
+  const pl_hook* flash_dim_hook(const pl_frame* image, const std::optional<render::GradeCurve>& carried,
+                                bool graded_now);
   // The enlargement of a frame graded before the warp (render/graded_scale.h).
   render::GradedScaleHook graded_scale;
   // The grade the screen applies, published at each presentation for the grade before the warp

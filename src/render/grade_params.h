@@ -115,6 +115,9 @@ struct GradeParams {
   double tm_top = 1000.0;
   // The look: the strength of each chained LUT (.cube, on the PQ BT.2020 codes), [0] the first; 0: skipped.
   std::array<double, kLookSlots> look_mixes{};
+  // The strengths of the reference look, the LUT sliders at 0: the curve of grays is drawn on it, and a
+  // slider moves a gray as much as it moves the stack's (shown_gray, output_tune.h). All at 0: look_mixes.
+  std::array<double, kLookSlots> look_rest{};
   double look_clean = 0.0;  // 1: the stack on the neighborhood's color, grain and steps not stretched
   // Surface white as a share of the display's peak (0.2 to 1), set by the compression (output_tune); 0: where
   // the stack puts it (around 70% of the peak), the struct's value, the tests'.
@@ -125,10 +128,10 @@ struct GradeParams {
   double fs_series = -1.0;
   // Surface lift (kAnimeLift, the same for all shots).
   double an_lift = kAnimeLift;
-  double an_punch = 0.0;   // --anime-contrast: extra contrast (0: none)
-  double an_chroma = 1.0;  // --anime-saturation: saturation factor (1: identity)
-  double an_gamut = 0.0;   // anime gamut expansion, BT.709 toward P3 (0: none)
-  bool an_vivid = false;   // with the stack: the top of the range opened, vivid colors lifted (OutputTune)
+  double an_punch = 0.0;       // --anime-contrast: extra contrast (0: none)
+  double an_chroma = 1.0;      // --anime-saturation: saturation factor (1: identity)
+  double an_gamut = 0.0;       // anime gamut expansion, BT.709 toward P3 (0: none)
+  bool an_vivid = false;       // with the stack: grays on one curve, colors at its light (OutputTune::grays)
   double emit_strength = 0.0;  // emitter highlights in the margin above surfaces (0: none, 1: whole)
   double emit_view = 0.0;      // 1: heat map of the emitter mask (--emitters-mask)
   friend bool operator==(const GradeParams&, const GradeParams&) = default;

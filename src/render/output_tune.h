@@ -8,8 +8,8 @@
 // stack's sliders carry it. Without that setting (0, the tests), the top is the display's peak and the white
 // comes out where the stack puts it, around 70% of it.
 // True black for pure black (below about RGB 4), softened toe above it to keep night scenes.
-// The top of the range is opened (GradeParams::an_vivid): the compression alone put a light 6 % above a white
-// shirt, and nothing beyond 526 nits on a 1,000-nit display.
+// Above the toe, grays follow one curve up to the source's white (GradeParams::an_vivid, GrayCurve): the
+// stack and the compression alone made waves of it.
 #pragma once
 
 #include <array>
@@ -68,11 +68,26 @@ struct SurfaceCurve {
 };
 SurfaceCurve surface_curve_for(double content_nits, double target, double reference);
 
-// The rise of the source's white where the top of the range is opened: 400 nits become 600.
+// The rise of the source's white where grays follow their curve: 400 nits become 600.
 inline constexpr double kTopRise = 1.5;
-// A displayed gray of `shown` nits once the top is opened: nothing up to 0.7 of `from` (the source's white as
-// the compression renders it), a rise in cube above, which brings `from` to `to`.
-double open_top(double shown, double from, double to);
+// The curve of grays between the toe and the source's white. The stack and the compression alone gave them a
+// local contrast (the slope in log) of 0.9 at RGB 100, 2.5 at RGB 160 and 1.0 at RGB 210: a face indoors
+// stayed at its SDR level, and a gradient of skin or sky took steps 2.6 times the source's. Here the slope
+// goes in a straight line from kGraySlope to what carries the white to `top`, 1.4 with the default settings.
+struct GrayCurve {
+  double light = 0.0;  // where the curve leaves the toe (RGB 40), nits before the look
+  double from = 0.0;   // what the reference look and its compression make of it, displayed nits
+  double white = 0.0;  // the source's white after the anime pass
+  double top = 0.0;    // what it becomes, displayed nits; 0: no curve
+  // The compression of the reference look (GradeParams::look_rest), like OutputTune's.
+  double rest_peak = 0.0;
+  double rest_gain = 1.0;
+  friend bool operator==(const GrayCurve&, const GrayCurve&) = default;
+};
+inline constexpr double kGraySlope = 1.12;
+// A gray of `light` nits before the look on the curve, displayed nits; `shown`: what the reference look and
+// its compression make of it, which the curve replaces little by little from RGB 40 to RGB 87.
+double curved_gray(const GrayCurve& curve, double light, double shown);
 
 // The settings of the compression for a grade, the LUTs of its stack (their strengths are in
 // params.look_mixes; none: no stack) and the display. With the stack, the curve goes toward the display's
@@ -81,18 +96,20 @@ struct OutputTune {
   double curve_peak = 1000.0;  // top of the compression curve, displayed nits
   double curve_gain = 1.0;     // factor on the curve's output (SurfaceCurve::gain)
   double white = 700.0;        // a surface's white on the display, displayed nits
-  // The opened top, displayed nits: the source's white as the compression renders it with the punch of the
-  // grade, and what it becomes, up to the display's peak. 0: the compression alone.
-  double top_from = 0.0;
-  double top = 0.0;
+  GrayCurve grays;
   // An all-white frame (the announced MaxFALL).
-  double brightest() const { return top > 0.0 ? top : white; }
+  double brightest() const { return grays.top > 0.0 ? grays.top : white; }
   double reference = 203.0;  // the display it is set for: its reference white and its peak
   double panel_peak = 1000.0;
   friend bool operator==(const OutputTune&, const OutputTune&) = default;
 };
 OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const> luts, double reference,
                        double panel_peak);
+
+// A gray of `light` nits before the look, displayed nits: the look, the compression, the curve of grays. The
+// sliders of the LUTs move it as they move the look.
+double shown_gray(const GradeParams& params, std::span<const CubeLut* const> luts, const OutputTune& tune,
+                  double light);
 
 // A gray of the source (nits, its white at 203) through the whole HDR10 grade: the anime pass, the stack and
 // its toe, the true black, the compression (nothing: skipped). In nits of the PQ signal.
