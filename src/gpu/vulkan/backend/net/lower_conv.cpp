@@ -13,6 +13,7 @@
 #include "gpu/vulkan/backend/net/conv_cn_wino.h"
 #include "gpu/vulkan/backend/net/conv_depthwise.h"
 #include "gpu/vulkan/backend/net/conv_float_twins.h"
+#include "gpu/vulkan/backend/net/conv_held_stride.h"
 #include "gpu/vulkan/backend/net/conv_held_wino.h"
 #include "gpu/vulkan/backend/net/conv_lane_wino.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
@@ -344,6 +345,7 @@ void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node,
   detail::add_lane_wino_candidates(graph, node, target, out);
   detail::add_resident_candidates(graph, node, target, out);
   detail::add_held_wino_candidates(graph, node, target, out);
+  detail::add_held_stride_candidates(graph, node, target, out);
   detail::add_matrix_wino_candidates(graph, node, target, out);
   detail::add_matrix_resident_candidates(graph, node, target, out);
   detail::add_relay_candidates(graph, node, target, out);

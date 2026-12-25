@@ -58,9 +58,10 @@ std::uint32_t HeldWinoShape::shared_bytes() const {
 }
 
 bool HeldWinoShape::whole() const {
+  const std::uint32_t takers = (across * cin / 2 + 31) / 32 * 32;
   return outs > 0 && parts > 0 && across > 0 && pairs > 0 && run > 0 && cin % (8 * parts) == 0 &&
-         cout % (8 * outs) == 0 && 4 * outs % pairs == 0 && across * cin / 2 <= lanes() &&
-         across * 8 * outs <= lanes();
+         packs() <= kMostPacks && cout % (8 * outs) == 0 && 4 * outs % pairs == 0 &&
+         takers + (across * 8 * outs) <= lanes();
 }
 
 // --- Candidates ---
@@ -82,6 +83,13 @@ HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, const Targe
   s.outs = std::max(1U, 4 / s.parts);
   while (cout / 8 % s.outs != 0) --s.outs;
   if (2 * s.held() <= kMostPaired) s.pairs = 2;
+  // Six packs of outputs, which four do not divide: all of them in a group of kLanes invocations, so that
+  // each pixel comes in once (T4, 48 channels: 0.40 ms instead of 0.55 by three packs).
+  HeldWinoShape six = s;
+  six.outs = 6, six.parts = 2, six.pairs = 3, six.run = 4;
+  if (cout == 48 && six.whole() && six.held() <= kMostHeld &&
+      six.shared_bytes() <= target.max_shared_memory && six.lanes() <= target.max_workgroup_invocations)
+    s = six;
   s.run = s.packs() % 6 == 0 ? 6 : 4;
   for (std::uint32_t across = 2; across <= kMostAcross; ++across) {
     HeldWinoShape larger = s;
@@ -184,8 +192,9 @@ std::expected<void, Refusal> Lowerer::conv_held_wino(std::size_t index, const Ke
                   .index = add_blob(detail::held_wino_weights(*constant_input(graph_, n, lower::kConvW), s))};
   const Binding b{.kind = BindingKind::Blob,
                   .index = add_blob(channel_floats(constant_input(graph_, n, lower::kConvB), s.cout))};
-  emit(index, "net_conv_held_wino_f16p", std::move(constants),
-       {x->binding, w, b, Binding{}, *residual, y->binding}, {}, {groups, 1, 1});
+  emit(index, "net_conv_held_wino_f16p", std::move(constants), {x->binding, w, b, *residual, y->binding}, {},
+       {groups, 1, 1});
+  program_.dispatches.back().by_address = true;
   return {};
 }
 

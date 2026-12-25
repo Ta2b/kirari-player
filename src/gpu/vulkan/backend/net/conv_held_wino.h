@@ -35,11 +35,13 @@ struct HeldWinoShape {
   std::uint32_t held() const { return 8 * packs() * pairs; }  // registers of weights of an invocation
   std::uint32_t lanes() const { return kPoints * parts * 4 * outs / pairs; }
   std::uint32_t shared_bytes() const;
-  // Whether the channels divide, and whether the invocations are enough for the pairs of input channels of a
-  // step and for its rows of output channels.
+  // Whether the channels divide, whether the shader adds up as many packs, and whether the invocations are
+  // enough for the pairs of input channels of a step, by whole subgroups of 32, then for its rows of output
+  // channels.
   bool whole() const;
 
   static constexpr std::uint32_t kPoints = 24;
+  static constexpr std::uint32_t kMostPacks = 12;  // the calls of add_pack
 };
 
 // The candidate, added to out where the node suits it (resident_wino_suits, net/conv_resident_wino.h) and the

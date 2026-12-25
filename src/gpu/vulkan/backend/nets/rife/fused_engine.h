@@ -34,6 +34,7 @@
 #include "gpu/vulkan/backend/nets/rife/encoder.h"
 #include "gpu/vulkan/backend/nets/rife/ends.h"
 #include "gpu/vulkan/backend/nets/rife/glue.h"
+#include "gpu/vulkan/backend/nets/rife/held.h"
 #include "gpu/vulkan/backend/nets/rife/textures.h"
 #include "gpu/vulkan/backend/nets/step.h"
 #include "gpu/vulkan/backend/sched/queue.h"
@@ -48,9 +49,9 @@
 namespace kirari::gpu::vk {
 
 // The key of an Artifact of this engine:
-// "rife-fused-vk:<h>x<w>:<image|motion|image-cubic>:<d0,d1…>:<fin|fin-fondue>:<artifact0>|<artifact1>…", the
-// artifacts of the pieces (full paths) in the order encoder, blocks 0 to N-1; with matrix_blocks, the blocks
-// alone.
+// "rife-fused-vk:<h>x<w>:<image|motion|image-cubic>:<d0,d1…>:<fin|fin-fondue|fins-fondues>:<artifact0>|
+// <artifact1>…", the artifacts of the pieces (full paths) in the order encoder, blocks 0 to N-1; with
+// matrix_blocks, the blocks alone.
 struct RifeFusedKey {
   int height = 0;
   int width = 0;
@@ -60,10 +61,13 @@ struct RifeFusedKey {
   std::vector<std::string> artifacts;
   bool fused_tail =
       false;  // the last piece stops at F, the end computes its ConvTranspose (without matrices)
-  // The blocks through matrices (with the matrix end): the pieces of blocks 0 to N-2 also stop at F (Nhwc16),
-  // one kernel makes the table of a block from it (nets/rife/ends.h), and the head of every block is computed
-  // in its glue (rife_glue_conv_block). The encoder is not a piece: one kernel makes it
-  // (nets/rife/encoder.h). "fin-matrices" in the key.
+  // Every piece stops at F (Nhwc16), the input of its final ConvTranspose, that one kernel computes with the
+  // texels that the glues sample: through matrices (nets/rife/ends.h), or on the cards whose registers hold
+  // the weights (nets/rife/held.h). "fins-fondues" in the key.
+  bool fused_ends = false;
+  // The blocks through matrices, with their ends: the head of every block is computed in its glue too
+  // (rife_glue_conv_block). The encoder is not a piece: one kernel makes it (nets/rife/encoder.h).
+  // "fin-matrices" in the key.
   bool matrix_blocks = false;
   // The artifact of block 0.
   std::size_t first_block() const { return matrix_blocks ? 0 : 1; }
@@ -170,10 +174,11 @@ Done record_rife_fused_glue_conv(PipelineCache& pipelines, Recorder& recorder,
 
 // The layers that the engine computes itself, that the pieces do not have, read from their ONNX.
 struct RifeFusedLayers {
-  std::vector<net::ConvHead> heads;        // of each block rife_glue_conv_block, in order
-  std::optional<net::ConvTail> tail;       // the final ConvTranspose of the last block
-  std::vector<net::ConvTail> block_tails;  // those of blocks 0 to N-2, in order (RifeFusedKey::matrix_blocks)
-  std::optional<net::ConvEncoder> encoder;  // likewise
+  std::vector<net::ConvHead> heads;           // of each block rife_glue_conv_block, in order
+  std::optional<net::ConvTail> tail;          // the final ConvTranspose of the last block
+  std::vector<net::ConvTail> block_tails;     // those of blocks 0 to N-2, in order (RifeFusedKey::fused_ends)
+  std::optional<net::ConvTail> encoder_tail;  // that of the encoder, when it is a piece (likewise)
+  std::optional<net::ConvEncoder> encoder;    // RifeFusedKey::matrix_blocks
 };
 
 class RifeFusedEngine final : public Engine {
@@ -254,7 +259,7 @@ class RifeFusedEngine final : public Engine {
   // The pieces of the blocks against the split (create), and the weights that they left to the engine.
   Done take_blocks(const RifeFusedKey& key, std::span<const std::unique_ptr<VulkanEngine>> pieces,
                    const RifeFusedLayers& layers, const net::Target& target);
-  // The encoder, a piece or a kernel.
+  // The encoder: a kernel, or a piece and the kernel of its end.
   Done take_encoder(std::span<const std::unique_ptr<VulkanEngine>> pieces, const RifeFusedLayers& layers,
                     const net::Target& target);
   // The layouts of the pieces: X_k read in Nhwc16 or in planes. Refusal: InputMismatch, an F outside Nhwc16
@@ -268,8 +273,8 @@ class RifeFusedEngine final : public Engine {
   Done submit_images(BackendQueue& queue, Start& start, const Ring::Pass& pass);
   // The blocks, each after its glue, image A in slot first; what each found, into the tables.
   Done submit_blocks(BackendQueue& queue, Start& start, unsigned first);
-  // An image into its slot, with its encoding, that the encoder's piece left in the work buffer if there is
-  // one.
+  // An image into its slot, with its encoding, or its features, that the encoder's piece left in the work
+  // buffer if there is one.
   Done record_image(Recorder& recorder, unsigned slot, const BufferView& planes);
   // The input of block k, image A in slot first.
   Done record_block_input(Recorder& recorder, const BufferView& input, unsigned first, int k);
@@ -306,8 +311,13 @@ class RifeFusedEngine final : public Engine {
   std::array<EntryCut, kernels::kFusedMaxBlocks> glue_cuts_{};   // through matrices
   std::array<RifeEndCut, kernels::kFusedMaxBlocks> end_cuts_{};  // likewise
   std::array<TakenWeights, kernels::kFusedMaxBlocks> tails_;
-  TakenWeights encoder_;
+  // Without matrices, the kernels that keep their weights in registers, where the device takes them
+  // (nets/rife/held.h): the glue of the last block, the ends.
+  std::optional<RifeHeldGlueCut> held_glue_;
+  std::array<std::optional<RifeHeldEndCut>, kernels::kFusedMaxBlocks> held_ends_;
+  TakenWeights encoder_;  // whole, or its end when it is a piece
   RifeEncoderCut encoder_cut_;
+  std::uint32_t encoding_groups_ = 0;
   // What the pieces read, then what they write. They run one after the other, each after the kernels that use
   // up what the one before it left: one area for all their inputs, one for all their outputs.
   std::optional<Buffer> work_;

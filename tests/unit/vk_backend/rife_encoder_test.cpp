@@ -23,6 +23,7 @@
 #include "gpu/vulkan/backend/nets/rife/encoder.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/backend/nets/rife/glue.h"
+#include "gpu/vulkan/backend/nets/rife/held.h"
 #include "gpu/vulkan/backend/nets/rife/textures.h"
 #include "kernels/ref/half.h"
 #include "lower/import.h"
@@ -94,17 +95,13 @@ struct Size {
   int width;
 };
 
-void check_encoder(NetRig& rig, Size size, const std::vector<RifeEncoderCut>& cuts) {
-  kirari::lower::Graph graph = encoder_graph(size.height, size.width);
-  const net::ConvEncoder encoder = require_value(net::read_encoder(graph));
-  require_ok(kirari::lower::infer_shapes(graph));
-  // Colours below 0 and above 1 too: the codes hold them back, the layers do not.
-  const kirari::lower::Value image =
-      test_values(kirari::lower::DataType::F16, {1, 3, size.height, size.width}, 91, -0.1F, 1.1F);
-  const std::array inputs{kirari::lower::NamedValue{.name = "x", .value = image}};
-  const std::vector<kirari::lower::Value> reference = run_reference(graph, inputs);
-  const std::vector<double> want(reference[0].f.begin(), reference[0].f.end());
-  const std::size_t pixels = static_cast<std::size_t>(size.height) * static_cast<std::size_t>(size.width);
+// Colours below 0 and above 1 too: the codes hold them back, the layers do not.
+kirari::lower::Value image_of(Size size) {
+  return test_values(kirari::lower::DataType::F16, {1, 3, size.height, size.width}, 91, -0.1F, 1.1F);
+}
+
+std::vector<std::uint32_t> codes_of(const kirari::lower::Value& image) {
+  const std::size_t pixels = image.f.size() / 3;
   std::vector<std::uint32_t> codes(pixels);
   for (std::size_t p = 0; p < pixels; ++p) {
     for (std::size_t c = 0; c < 3; ++c) {
@@ -112,6 +109,18 @@ void check_encoder(NetRig& rig, Size size, const std::vector<RifeEncoderCut>& cu
       codes[p] |= static_cast<std::uint32_t>(std::nearbyint(v)) << (10 * c);
     }
   }
+  return codes;
+}
+
+void check_encoder(NetRig& rig, Size size, const std::vector<RifeEncoderCut>& cuts) {
+  kirari::lower::Graph graph = encoder_graph(size.height, size.width);
+  const net::ConvEncoder encoder = require_value(net::read_encoder(graph));
+  require_ok(kirari::lower::infer_shapes(graph));
+  const kirari::lower::Value image = image_of(size);
+  const std::array inputs{kirari::lower::NamedValue{.name = "x", .value = image}};
+  const std::vector<kirari::lower::Value> reference = run_reference(graph, inputs);
+  const std::vector<double> want(reference[0].f.begin(), reference[0].f.end());
+  const std::vector<std::uint32_t> codes = codes_of(image);
   const Buffer planes = upload_half(rig, std::vector<double>(image.f.begin(), image.f.end()));
   const RifeTextures textures =
       require_value(RifeTextures::create(*rig.context, *rig.memory, size.height, size.width));
@@ -148,6 +157,38 @@ TEST_CASE("Fused RIFE: the encoder in one launch follows its four layers", "[vk_
                  {.strips = {.teams = 4, .groups = 1, .form = form}, .rows = true},
                  {.strips = {.teams = 4, .groups = 7, .weights_columns = true, .form = form}, .rows = true},
                  {.strips = {.teams = 2, .groups = 300, .form = form}, .rows = true}});
+}
+
+TEST_CASE("Fused RIFE: the encoder's last layer by held weights follows the ConvTranspose in double",
+          "[vk_backend][rife_fused]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  // Strips of eight corners: 48 + 1 in seven, the last one short; 63 + 1 in exactly eight.
+  const auto size = GENERATE(Size{64, 96}, Size{40, 126});
+  const net::ConvTail tail = require_value(net::read_tail(encoder_graph(size.height, size.width), 4));
+  const int h = size.height / 2;
+  const int w = size.width / 2;
+  const kirari::lower::Value left = test_values(kirari::lower::DataType::F16, {h, w, kRifeHeldFeatures}, 92);
+  const std::vector<double> f(left.f.begin(), left.f.end());
+  const Buffer feature = upload_half(rig, f);
+  const kirari::lower::Value image = image_of(size);
+  const Buffer planes = upload_half(rig, std::vector<double>(image.f.begin(), image.f.end()));
+  const RifeTextures textures =
+      require_value(RifeTextures::create(*rig.context, *rig.memory, size.height, size.width));
+  const TakenWeights weights = uploaded(rig, rife_held_encoding_weights(tail), kRifeHeldFeatures);
+  for (const std::uint32_t groups : {1U, 7U, 1000U, rife_held_encoding_groups(rig.target)}) {
+    INFO(size.width << "×" << size.height << ", " << groups << " groups");
+    run_recorded(rig, [&](Recorder& r) {
+      return record_rife_fused_encoding_held(*rig.pipelines, r, textures, 1, planes.view(), feature.view(),
+                                             weights, groups);
+    });
+    const Slot got = read_slot(rig, textures, 1);
+    CHECK(got.colors == codes_of(image));
+    double worst = 0.0;
+    const double score = psnr_of(got.encoding, conv_transpose_of(tail, f, h, w), worst);
+    INFO("PSNR " << score << " dB, maximal deviation " << worst);
+    CHECK(score >= 60.0);
+  }
 }
 
 TEST_CASE("Fused RIFE: the encoder on the device's matrices follows its four layers",

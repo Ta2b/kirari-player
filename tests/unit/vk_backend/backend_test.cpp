@@ -291,13 +291,18 @@ TEST_CASE("Backend: the float16 computation of the float32 ArtCNN is announced",
   CHECK_FALSE(build(*backend, span, shapes(12, 16)).reduced.half_storage);
 }
 
-// DistilDRBA's block 2 in float16 sums only when "Speed over precision" is checked, on a card with matrices.
-TEST_CASE("Backend: DistilDRBA's float16 tail follows the precision setting",
+// DistilDRBA in float16 sums only when "Speed over precision" is checked: block 2 on a card with matrices,
+// every piece on one whose kernels keep their weights in registers.
+TEST_CASE("Backend: DistilDRBA's float16 sums follow the card and the precision setting",
           "[vk_backend][backend][no_device]") {
-  CHECK(vk::drba_tail_float16(true, {}));
-  CHECK_FALSE(vk::drba_tail_float16(true, {.strict_precision = true}));
-  CHECK_FALSE(vk::drba_tail_float16(true, {.drba_tail_strict = true}));
-  CHECK_FALSE(vk::drba_tail_float16(false, {}));
+  const vk::net::Target matrices{.matrix_units = true};
+  CHECK(vk::drba_half_sums(matrices, {}) == vk::DrbaHalfSums::Tail);
+  CHECK(vk::drba_half_sums(matrices, {.strict_precision = true}) == vk::DrbaHalfSums::None);
+  CHECK(vk::drba_half_sums(matrices, {.drba_tail_strict = true}) == vk::DrbaHalfSums::None);
+  const vk::net::Target registers{.resident = true};
+  CHECK(vk::drba_half_sums(registers, {}) == vk::DrbaHalfSums::Everywhere);
+  CHECK(vk::drba_half_sums(registers, {.strict_precision = true}) == vk::DrbaHalfSums::None);
+  CHECK(vk::drba_half_sums({}, {}) == vk::DrbaHalfSums::None);
 }
 
 // load() takes the artifact that build() has just read and checked at a warm launch, without reading it

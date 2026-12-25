@@ -59,24 +59,6 @@ PipelineDesc pipeline_desc(const Dispatch& dispatch) {
           .subgroup_size = dispatch.subgroup};
 }
 
-// A dispatch on the views of its bindings.
-Done record_dispatch(Recorder& recorder, const VkContext& context, const Pipeline& pipeline,
-                     const Dispatch& dispatch, std::span<const BufferView> views) {
-  if (!dispatch.by_address)
-    return recorder.dispatch(pipeline, views, {}, std::as_bytes(std::span(dispatch.push)), dispatch.groups);
-  std::vector<std::uint32_t> push;
-  push.reserve((2 * views.size()) + dispatch.push.size());
-  for (const BufferView& view : views) {
-    const VkDeviceAddress at = address_of(context, view);
-    push.push_back(static_cast<std::uint32_t>(at));
-    push.push_back(static_cast<std::uint32_t>(at >> 32U));
-  }
-  push.insert(push.end(), dispatch.push.begin(), dispatch.push.end());
-  return recorder.dispatch_reaching(pipeline,
-                                    {.reads = views.first(views.size() - 1), .writes = views.last(1)},
-                                    std::as_bytes(std::span(push)), dispatch.groups);
-}
-
 }  // namespace
 
 // --- Pipelines ---
@@ -99,6 +81,24 @@ std::expected<std::vector<const Pipeline*>, Refusal> pipelines_of(PipelineCache&
     out.push_back(*pipeline);
   }
   return out;
+}
+
+std::expected<void, Refusal> record_dispatch(Recorder& recorder, const VkContext& context,
+                                             const Pipeline& pipeline, const Dispatch& dispatch,
+                                             std::span<const BufferView> views) {
+  if (!dispatch.by_address)
+    return recorder.dispatch(pipeline, views, {}, std::as_bytes(std::span(dispatch.push)), dispatch.groups);
+  std::vector<std::uint32_t> push;
+  push.reserve((2 * views.size()) + dispatch.push.size());
+  for (const BufferView& view : views) {
+    const VkDeviceAddress at = address_of(context, view);
+    push.push_back(static_cast<std::uint32_t>(at));
+    push.push_back(static_cast<std::uint32_t>(at >> 32U));
+  }
+  push.insert(push.end(), dispatch.push.begin(), dispatch.push.end());
+  return recorder.dispatch_reaching(pipeline,
+                                    {.reads = views.first(views.size() - 1), .writes = views.last(1)},
+                                    std::as_bytes(std::span(push)), dispatch.groups);
 }
 
 // --- Creation and upload of the weights ---

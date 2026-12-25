@@ -127,7 +127,8 @@ inline constexpr TrialOption kTrialEnv[]{
     // Measured on a T4 without its matrices at 900 MHz, SPAN at 1080p: b8f64 334.4 ms against 180.8, b5f48
     // 165.5 against 77.5. Left to measure: ABBA on an RX 6500, bench.sh --b-env="KIRARI_AB_VK_RESIDENT=0",
     // Vulkan, SPAN b8f64 at 1080p; the log of a first opening on a Radeon 860M with --vk-no-matrix and
-    // KIRARI_AB_VK_RESIDENT=1 (AMD's compiler).
+    // KIRARI_AB_VK_RESIDENT=1 (AMD's compiler). The same runs judge the kernel of the strides of 2
+    // (net/conv_held_stride.h), which it offers too.
     {"KIRARI_AB_VK_RESIDENT",                 Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Vulkan: ArtCNN by its own kernel or by the graph, the faster one on the card by default; 0 the graph
     // (fallback, ABBA), 1 the kernel, even where it is set aside (nets/artcnn/plan.h, suits).

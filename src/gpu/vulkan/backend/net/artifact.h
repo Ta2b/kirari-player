@@ -70,8 +70,10 @@ namespace kirari::gpu::vk::net {
 // reaches by address; 62: the LeakyRelus that only Convs read go into them (ConvAttrs::in_slope), and the
 // gate judges what the choices add to the error of the reference kernels (added_error_db): the artifacts sent
 // back to those are rebuilt; 63: Program::together, a kernel that computes the layer before its own as well
-// (net/conv_ends.h)
-inline constexpr std::uint32_t kArtifactVersion = 63;
+// (net/conv_ends.h); 64: without matrices, the Conv of stride 2 whose weights stay in the registers of a
+// group (net/conv_held_stride.h), smaller layers in the duels of NVIDIA's cards, and the fixed part of a
+// split head in Nhwc16
+inline constexpr std::uint32_t kArtifactVersion = 64;
 
 struct ShaderHash {
   std::string shader;

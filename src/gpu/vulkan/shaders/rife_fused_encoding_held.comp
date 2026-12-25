@@ -1,0 +1,121 @@
+#version 450
+// Fused RIFE, the last layer of the encoder and the texels that the glues sample, in one launch, for the cards without
+// cooperative matrices whose registers hold the weights, on packed halves.
+//
+// The layer is a 4 × 4 ConvTranspose of stride 2 from sixteen channels to the four of the encoding: a 2 × 2
+// convolution of the corners between the features, whose four pixels around read the same four features, each with its
+// own weights. An invocation keeps the weights of one of these pixels from the first step to the last. A group goes
+// down a strip of eight corners, a row per step: the row of features that enters ends the sums of the corners above it
+// and begins those of the corners below.
+//
+// To be compiled without spirv-opt, as net_conv_held_wino_f16p.comp.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#include "ten_bits.glsl"
+
+layout(local_size_x = 32) in;
+
+layout(std430, binding = 0) readonly buffer Image { float16_t v[]; } image_planes;
+layout(std430, binding = 1) readonly buffer Feature { uvec4 v[]; } feature;  // in Nhwc16
+// [tap (ty, tx)][two channels][pixel (dy, dx)]: [channel][two values].
+layout(std430, binding = 2) readonly buffer Weights { uvec4 v[]; } weights;
+layout(std430, binding = 3) readonly buffer Bias { vec4 v; } bias;
+layout(r32ui, binding = 4) writeonly uniform uimage2D colours;  // read back as A2B10G10R10
+layout(rgba16f, binding = 5) writeonly uniform image2D encoding;
+
+layout(push_constant) uniform Push {
+  int height;  // of the image, even
+  int width;
+} pc;
+
+const uint CORNERS = 8u, SEEN = CORNERS + 1u;  // of a strip, and the features that they read
+const uint PACKS = 2u;                         // of eight channels
+// The rows of features of two steps, [row][pack][feature]: the invocations that read together do not share a bank.
+shared uvec4 rows[2u * PACKS * SEEN];
+
+const uint TAP = 32u;  // halves of a tap, by twos: sixteen channels, two pairs of values
+f16vec2 held[4u * TAP];
+
+// --- The list of rows ---
+
+// Every strip gives its rows of features then an empty one: that of the step p ends the corners above it.
+int f_rows, f_columns;
+struct Spot {
+  int strip, row;
+};
+Spot spot(int p) { return Spot(p / (f_rows + 1), p % (f_rows + 1)); }
+Spot after(Spot s) { return s.row < f_rows ? Spot(s.strip, s.row + 1) : Spot(s.strip + 1, 0); }
+
+uvec4 asked_row(Spot s) {
+  const int column = s.strip * int(CORNERS) - 1 + int(gl_LocalInvocationIndex % SEEN);
+  if (gl_LocalInvocationIndex >= PACKS * SEEN || column < 0 || column >= f_columns || s.row == f_rows)
+    return uvec4(0u);
+  return feature.v[uint(s.row * f_columns + column) * PACKS + gl_LocalInvocationIndex / SEEN];
+}
+void put_row(int p, uvec4 v) {
+  if (gl_LocalInvocationIndex < PACKS * SEEN) rows[uint(p & 1) * PACKS * SEEN + gl_LocalInvocationIndex] = v;
+}
+
+void main() {
+  f_rows = pc.height / 2;
+  f_columns = pc.width / 2;
+  const int list = (f_columns + int(CORNERS)) / int(CORNERS) * (f_rows + 1);
+  const int group = int(gl_WorkGroupID.x), groups = int(gl_NumWorkGroups.x);
+  const int from = group * (list / groups) + min(group, list % groups);
+  const int end = from + list / groups + (group < list % groups ? 1 : 0);
+  if (from == end) return;
+
+  const uint corner = gl_LocalInvocationIndex / 4u, own = gl_LocalInvocationIndex % 4u;
+  const ivec2 around = ivec2(own % 2u, own / 2u);
+  [[unroll]] for (uint k = 0u; k < TAP; ++k) {
+    const uvec4 words = weights.v[k * 4u + own];
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) held[4u * k + e] = unpackFloat2x16(words[e]);
+  }
+  const f16vec4 base = f16vec4(bias.v);
+  const uint plane = uint(pc.height * pc.width);
+
+  // The step before the first one only begins its sums.
+  put_row(from - 1, from > 0 ? asked_row(spot(from - 1)) : uvec4(0u));
+  Spot leaves = spot(from), enters = leaves;  // of the row that the step finishes, of the one that it asks for
+  uvec4 asked = asked_row(enters);
+  barrier();
+  f16vec2 next[2];
+  [[dont_unroll]] for (int p = from - 1; p < end; ++p) {
+    put_row(p + 1, asked);
+    enters = after(enters);
+    asked = asked_row(enters);
+    const ivec2 texel = 2 * ivec2(leaves.strip * int(CORNERS) + int(corner), leaves.row) - 1 + around;
+    const bool given = p >= from && all(greaterThanEqual(texel, ivec2(0))) && texel.x < pc.width && texel.y < pc.height;
+    f16vec3 colour = f16vec3(0.0);
+    if (given) {
+      const uint at = uint(texel.y * pc.width + texel.x);
+      colour = f16vec3(image_planes.v[at], image_planes.v[plane + at], image_planes.v[2u * plane + at]);
+    }
+
+    f16vec2 now[2];
+    [[unroll]] for (uint v = 0u; v < 2u; ++v) {
+      now[v] = p < from ? f16vec2(0.0) : next[v];
+      next[v] = f16vec2(0.0);
+    }
+    [[unroll]] for (uint tx = 0u; tx < 2u; ++tx) {
+      [[unroll]] for (uint k = 0u; k < PACKS; ++k) {
+        const uvec4 f = rows[(uint(p & 1) * PACKS + k) * SEEN + corner + tx];
+        [[unroll]] for (uint c = 0u; c < 8u; ++c) {
+          const f16vec2 two = unpackFloat2x16(f[c / 2u]);
+          const f16vec2 x = c % 2u == 0u ? two.xx : two.yy;
+          const uint above = tx * TAP + (8u * k + c) * 2u, below = above + 2u * TAP;
+          [[unroll]] for (uint v = 0u; v < 2u; ++v) now[v] = fma(held[below + v], x, now[v]);
+          [[unroll]] for (uint v = 0u; v < 2u; ++v) next[v] = fma(held[above + v], x, next[v]);
+        }
+      }
+    }
+    if (given) {
+      imageStore(encoding, texel, vec4(f16vec4(now[0], now[1]) + base));
+      imageStore(colours, texel, uvec4(ten_bits(vec3(colour))));
+    }
+    barrier();
+    if (p >= from) leaves = after(leaves);
+  }
+}

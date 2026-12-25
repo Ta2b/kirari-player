@@ -75,9 +75,11 @@ struct BackendOptions {
   ArtcnnBy artcnn = ArtcnnBy::Fastest;
 };
 
-// DistilDRBA's fused block 2 in float16 sums (nets/drba/backend.cpp): only on a card with matrices, and only
-// when the Precision list is not on "Quality · FP32" (not strict_precision); never under drba_tail_strict.
-bool drba_tail_float16(bool matrix_units, const BackendOptions& options);
+// What fused DistilDRBA sums in float16 (nets/drba/backend.cpp), as long as the Precision list is not on
+// "Quality · FP32" (strict_precision): block 2 on a card with matrices, unless drba_tail_strict; every piece
+// on a card whose kernels keep their weights in registers (net::Target::resident).
+enum class DrbaHalfSums : std::uint8_t { None, Tail, Everywhere };
+DrbaHalfSums drba_half_sums(const net::Target& target, const BackendOptions& options);
 
 // The size past which the driver's pipeline cache file starts over at the next opening: the driver never
 // takes anything out of it, not the pipelines of a model or of a version of the player that no longer serve,

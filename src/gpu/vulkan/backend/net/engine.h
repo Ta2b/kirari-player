@@ -43,6 +43,11 @@ void prepare_pipelines(PipelineCache& pipelines, std::span<const Program> progra
 // FeatureUnavailable (missing shader) and those of PipelineCache::get.
 std::expected<std::vector<const Pipeline*>, Refusal> pipelines_of(PipelineCache& pipelines,
                                                                   const Program& program);
+// A dispatch of a program with its pipeline on the views of its bindings: bound, or by their addresses when
+// its shader takes them so (Dispatch::by_address), the last binding then being the only one written.
+std::expected<void, Refusal> record_dispatch(Recorder& recorder, const VkContext& context,
+                                             const Pipeline& pipeline, const Dispatch& dispatch,
+                                             std::span<const BufferView> views);
 
 // Debug settings of the engine.
 struct NetEngineOptions {
