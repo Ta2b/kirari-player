@@ -1,0 +1,5 @@
+#version 450
+// Conv through cooperative matrices of eight rows (net_conv_m8.glsl), float16 input.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#include "net_conv_m8.glsl"

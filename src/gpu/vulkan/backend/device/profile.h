@@ -21,6 +21,9 @@ struct DeviceProfile {
   bool matrix_allowed = false;   // family and driver outside the exclusion list (matrix_units_excluded)
   bool matrix_unlisted = false;  // unknown family: only where a check follows (matrix_units_unlisted)
   std::string matrix_shapes;     // tiles advertised by the driver ("16×16×16 f16→f32, …"), or empty
+  // Lanes of the products of eight rows that the driver advertises and a subgroup can hold, 16 or 8; 0: none,
+  // or a card with the 16 × 16 × 16 tile (take_matrix_m8).
+  std::uint32_t matrix_m8_lanes = 0;
   net::Target target;
   // "10de:2782:NVIDIA:615.78.08:9a13a200": vendor, device, name, readable version and driverVersion of the
   // driver. The artifacts are tied to it: rebuilt at each driver, which costs little as long as the autotuner
@@ -34,9 +37,6 @@ struct DeviceProfile {
 
 // The card seen without cooperative matrices (kTrialVkNoMatrix): separate targets and keys.
 void drop_matrices(DeviceProfile& profile);
-// The coopmat_m8 variant removed (without --vk-coopmat-m8), where the card offered it: separate target and
-// keys, so that an artifact built with it no longer serves. Returns true if it was removed.
-bool drop_matrix_m8(DeviceProfile& profile);
 // The weights of the coopmat and cN_wino variants in columns (kTrialVkWeightsColumns), only where the family
 // suits it (matrix_b_columns_suited): separate target and keys. Returns true if it was set.
 bool allow_weights_columns(DeviceProfile& profile);
@@ -72,6 +72,11 @@ bool take_lane_wino(DeviceProfile& profile, bool forced = false);
 // large layer times it against its known kernel; elsewhere only when forced (KIRARI_AB_VK_MATRIX_WINO=1):
 // a T4 and an L4 keep their own kernels. False and nothing set otherwise.
 bool take_matrix_wino(DeviceProfile& profile, bool forced = false);
+// The convs on products of eight rows (Target::matrix_m8, net/conv_m8.h), those of Intel's XMX, where the
+// driver offers no tile of 16 × 16 × 16. By default under Mesa's driver, whose compiler fits them in the
+// registers of Arc A, Arc B and Lunar Lake: each large layer times them against its known kernel, as nobody
+// has on such a card. Elsewhere only when forced (KIRARI_AB_VK_MATRIX_M8=1). False and nothing set otherwise.
+bool take_matrix_m8(DeviceProfile& profile, bool forced = false);
 // The float16 sums of the direct kernel in packed fp16 flushed every channels channels (16, 32 or 64, bench
 // variable KIRARI_AB_VK_F16P_FLUSH): separate target and keys.
 void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels);
@@ -80,15 +85,16 @@ DeviceProfile profile_device(const VkContext& context);
 
 // The product tiles per subgroup that the driver advertises
 // (vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR) and that a kernel uses: 16 × 16 × 16 with float sums
-// (net_conv_coopmat.glsl) or float16 sums (_acc16), 8 × 16 × 16 with float sums (_m8); FP8 in 16 × 16 × 16
-// only places a card in its family (device/family.h, family_from_tiles).
+// (net_conv_coopmat.glsl) or float16 sums (_acc16), 8 × 16 × 16 and 8 × 8 × 16 with float sums
+// (net_conv_m8.glsl); FP8 in 16 × 16 × 16 only places a card in its family (device/family.h,
+// family_from_tiles).
 struct MatrixTiles {
   bool f32_sums = false;
   bool f16_sums = false;
   bool f8_e4m3 = false;  // FP8 E4M3 × E4M3 → float32 (VK_EXT_shader_float8) : RDNA 4, Blackwell
-  // float16 × float16 → float32 in 8 × 16 × 16 (M = 8): Intel Xe2 under ANV. The Arc A (DG2) advertise 8 × 8
-  // × 16 there (N = 8), which no kernel tiles.
-  bool m8_f32_sums = false;
+  // float16 × float16 → float32 in 8 × N × 16, Intel's XMX under ANV: N, 16 on Xe2 and 8 on Arc A (DG2); 0
+  // without it.
+  std::uint32_t m8_columns = 0;
   std::string shapes;  // all of the driver's, for the log
 };
 MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> properties);

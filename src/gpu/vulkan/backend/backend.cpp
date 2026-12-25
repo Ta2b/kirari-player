@@ -382,9 +382,9 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
       std::format(
           "Vulkan backend: {}, family {}, matrix units {}{}{}", context_->caps().device_name,
           name(profile_.family),
-          profile_.target.matrix_units ? "used"
-          : profile_.target.matrix_m8  ? "in 8×16×16 tiles (coopmat_m8, chosen by the autotuner only)"
-                                       : "not used",
+          profile_.target.matrix_units     ? "used"
+          : profile_.target.matrix_m8 != 0 ? "used in products of eight rows (coopmat_m8)"
+                                           : "not used",
           !profile_.matrix_hardware ? ""
           : !profile_.matrix_allowed
               ? std::format(" (present, excluded: {})",
@@ -397,16 +397,14 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   return {};
 }
 
-// The tool's trials: without cooperative matrices (--vk-no-matrix), 8 × 16 × 16 tiles (--vk-coopmat-m8), full
-// autotuner (--vk-autotune), weights in columns (--vk-weights-columns);
-// the packed fp16 flush through its bench variable (KIRARI_AB_VK_F16P_FLUSH); paired float16 products,
-// weights kept in registers, the Winograd by lanes and that on matrices, on by default under the drivers
-// device/profile.h names, turned off or forced by KIRARI_AB_VK_F16_DOT2, KIRARI_AB_VK_RESIDENT,
-// KIRARI_AB_VK_LANE_WINO and KIRARI_AB_VK_MATRIX_WINO.
+// The tool's trials: without cooperative matrices (--vk-no-matrix), full autotuner (--vk-autotune), weights
+// in columns (--vk-weights-columns); the packed fp16 flush through its bench variable
+// (KIRARI_AB_VK_F16P_FLUSH); paired float16 products, weights kept in registers, the Winograd by lanes and
+// that on matrices, products of eight rows, on by default under the drivers device/profile.h names, turned
+// off or forced by KIRARI_AB_VK_F16_DOT2, KIRARI_AB_VK_RESIDENT, KIRARI_AB_VK_LANE_WINO,
+// KIRARI_AB_VK_MATRIX_WINO and KIRARI_AB_VK_MATRIX_M8.
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
-  if ((trials & kTrialVkCoopmatM8) == 0 && drop_matrix_m8(profile_))
-    log(BackendLogLevel::Info, "coopmat_m8 closed without --vk-coopmat-m8 (never measured on Xe2)");
   if ((trials & kTrialVkWeightsColumns) != 0) {
     log(BackendLogLevel::Info,
         allow_weights_columns(profile_)
@@ -427,6 +425,7 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
   take_resident(on_or_off(std::getenv("KIRARI_AB_VK_RESIDENT")));        // env: bench
   take_lane_wino(on_or_off(std::getenv("KIRARI_AB_VK_LANE_WINO")));      // env: bench
   take_matrix_wino(on_or_off(std::getenv("KIRARI_AB_VK_MATRIX_WINO")));  // env: bench
+  take_matrix_m8(on_or_off(std::getenv("KIRARI_AB_VK_MATRIX_M8")));      // env: bench
   take_artcnn(on_or_off(std::getenv("KIRARI_AB_VK_ARTCNN")));            // env: bench
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
@@ -513,10 +512,25 @@ void VulkanBackend::take_matrix_wino(std::optional<bool> bench) {
         "KIRARI_AB_VK_MATRIX_WINO=1: no effect, matrices of 16 × 16 × 16, fp16 or subgroups of 32 missing");
 }
 
+// The convs on products of eight rows (device/profile.h), timed likewise.
+void VulkanBackend::take_matrix_m8(std::optional<bool> bench) {
+  if (bench == false) {
+    log(BackendLogLevel::Info, "KIRARI_AB_VK_MATRIX_M8=0: products of eight rows off");
+    return;
+  }
+  if (vk::take_matrix_m8(profile_, bench == true))
+    log(BackendLogLevel::Info, "Conv on products of eight rows, timed against the known kernels");
+  else if (bench == true)
+    log(BackendLogLevel::Warn,
+        "KIRARI_AB_VK_MATRIX_M8=1: no effect, matrices of 8 × 16 × 16 or 8 × 8 × 16 or their subgroups "
+        "missing, "
+        "or tiles of 16 × 16 × 16 in use");
+}
+
 // The card's table in the log. Nothing is measured without --vk-autotune, table or not, but for the duels of
-// the new kernels (take_resident, take_lane_wino, take_matrix_wino): a card without its own table takes the
-// choice deduced from its family's rule (tune/deduced.h), not the table of another card. Measuring each layer
-// took minutes per network and, at 1080p, tens of GB of RAM.
+// the new kernels (take_resident, take_lane_wino, take_matrix_wino, take_matrix_m8): a card without its own
+// table takes the choice deduced from its family's rule (tune/deduced.h), not the table of another card.
+// Measuring each layer took minutes per network and, at 1080p, tens of GB of RAM.
 void VulkanBackend::settle_tables() {
   const net::PresetSelection tables =
       net::select_presets(net::preset_tables(), profile_.family, profile_.driver, profile_.stable_key,
@@ -612,11 +626,27 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
       .path = cache_dir_ / "vulkan" / std::format("{}-{:016x}.ajpvk", file_stem(model.id), key)};
   std::uint32_t unjudged = 0;
   if (!remeasure_ && reuse(model, artifact, unjudged)) return artifact;
+  net::TrialGuard guard(cache_dir_ / "vulkan" / "unfinished.tsv", profile_);
+  for (const std::string& variant : guard.barred())
+    log(BackendLogLevel::Warn,
+        std::format("{}: kernel {} not tried, {} openings in a row stopped while this card tried it under "
+                    "this driver (unfinished.tsv in the engine cache, to delete to try it again)",
+                    model.id, variant, net::kMaxUnfinished));
+  auto built = build_anew(model, request, std::move(artifact), unjudged, guard, progress);
+  if (!context_->lost()) guard.end();
+  return built;
+}
+
+std::expected<Artifact, Refusal> VulkanBackend::build_anew(const ModelSpec& model,
+                                                           const net::BuildRequest& request,
+                                                           Artifact artifact, std::uint32_t unjudged,
+                                                           net::TrialGuard& guard, Progress& progress) {
   const auto started = std::chrono::steady_clock::now();  // the duration can be read in the log
   std::optional<net::Autotuner> tuner;
   if (options_.autotune) {
     net::TunerOptions tuning = options_.tuner;
     tuning.strict = request.strict;
+    tuning.guard = &guard;
     tuner.emplace(*context_, *memory_, *pipelines_, profile_, cache_dir_ / "vulkan" / "autotune.tsv", tuning);
   }
   auto data =
@@ -638,7 +668,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
     // from the float computation. RIFE 4.25 under a fully recorded table (RTX 4070 Ti): encoder with
     // reference kernels, block 3 with float sums, 4.91 → 5.47 ms per frame.
     if (*verdict > net::GateVerdict::GivenBack && tuner->from_table() > 0) {
-      if (auto ok = without_table(model, request, *data, *verdict, progress); !ok)
+      if (auto ok = without_table(model, request, *data, *verdict, guard, progress); !ok)
         return std::unexpected(ok.error());
     }
   } else if (tuner) {
@@ -800,9 +830,10 @@ void VulkanBackend::announce_reduced(const ModelSpec& model, net::ArtifactData& 
 std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model,
                                                           const net::BuildRequest& request,
                                                           net::ArtifactData& data, net::GateVerdict verdict,
-                                                          Progress& progress) {
+                                                          net::TrialGuard& guard, Progress& progress) {
   net::TunerOptions tuning = options_.tuner;
   tuning.strict = request.strict;
+  tuning.guard = &guard;
   net::Autotuner deduced(*context_, *memory_, *pipelines_, profile_, cache_dir_ / "vulkan" / "autotune.tsv",
                          tuning, std::span<const net::PresetTable>{});
   // The bar stays where the gate left it: the rebuild does not restart it from zero.

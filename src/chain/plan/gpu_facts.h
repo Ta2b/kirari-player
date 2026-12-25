@@ -41,9 +41,9 @@ struct MatrixUnits {
 
 // The single rule for matrix units, the Vulkan backend's (gpu/vulkan/backend/device/profile.cpp,
 // matrix_hardware; family.cpp, the exclusion list): the driver offers the 16 × 16 × 16 float16 tile with
-// float sums (tile16), and the card has units the backend uses. The 8 × 16 × 16 tile of Xe2 is a trial
-// (--vk-coopmat-m8) and the 8 × 8 × 16 tile of the Arc A has no kernel: neither counts. NVIDIA under NVK is
-// excluded by the backend.
+// float sums (tile16), and the card has units the backend uses. The tiles of eight rows of Intel's XMX
+// have a kernel that no card has timed (net/conv_m8.h): they do not count. NVIDIA under NVK is excluded by
+// the backend.
 MatrixUnits matrix_units_of(GpuVendor vendor, std::string_view gpu_name, bool tile16, bool mesa_nvk);
 
 // Does the AMD card have matrix units (WMMA: RDNA3, RDNA4)? By the driver name: the chip under RADV ("(RADV

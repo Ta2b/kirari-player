@@ -1,6 +1,0 @@
-#version 450
-// Conv through cooperative matrices (net_conv_coopmat.glsl) with 8 × 16 × 16 tiles (Intel Xe2).
-#extension GL_GOOGLE_include_directive : require
-#define KIRARI_NET_F16
-#define KIRARI_COOPMAT_M8
-#include "net_conv_coopmat.glsl"

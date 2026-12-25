@@ -82,9 +82,11 @@ kirari::lower::Graph conv_layer(const Layer& layer) {
   add_weight(m, "b1", {layer.cout}, true, 63);
   m.node("Conv", {"x", "w0"}, {"c0"}).node("Relu", {"c0"}, {"r0"});
   add_residual(m, layer);
-  const std::int64_t py = layer.kh / 2;
-  const std::int64_t px = layer.kw / 2;
-  m.node("Conv", {"r0", "w1", "b1"}, {"tested"}, {attr_ints("pads", {py, px, py, px})});
+  const std::int64_t py = layer.kh / 2 * layer.dilation;
+  const std::int64_t px = layer.kw / 2 * layer.dilation;
+  m.node("Conv", {"r0", "w1", "b1"}, {"tested"},
+         {attr_ints("pads", {py, px, py, px}), attr_ints("strides", {layer.stride, layer.stride}),
+          attr_ints("dilations", {layer.dilation, layer.dilation})});
   std::string last = add_end(m, layer);
   if (layer.end != End::Output && layer.end != End::SpaceDcr && layer.end != End::SpaceCrd) {
     add_weight(m, "w2", {12, layer.end == End::BlockCat ? 2 * layer.cout : layer.cout, 1, 1}, true, 66);

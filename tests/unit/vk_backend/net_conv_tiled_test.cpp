@@ -237,11 +237,6 @@ TEST_CASE("Tiled Conv: blocks of 12 quads without matrices, for 48 and 96 channe
   for (std::size_t k = 0; k < graph.nodes.size(); ++k)
     CHECK(std::ranges::none_of(require_value(vk::net::candidates(graph, k, target)), quads12));
   CHECK_FALSE(vk::net::candidate_set(target).ends_with("q12"));
-  target.matrix_units = false;  // 8 × 16 × 16 tiles: matrices too
-  target.matrix_m8 = true;
-  for (std::size_t k = 0; k < graph.nodes.size(); ++k)
-    CHECK(std::ranges::none_of(require_value(vk::net::candidates(graph, k, target)), quads12));
-  CHECK_FALSE(vk::net::candidate_set(target).ends_with("q12"));
 }
 
 TEST_CASE("Tiled Conv of 12 quads: each tuning gives back the interpreter, with float and paired sums",

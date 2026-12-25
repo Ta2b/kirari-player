@@ -216,9 +216,8 @@ rules = [
   { vendor = "amd", contains = ["gfx1103"], tier = 0, integrated = true },
   { vendor = "amd", contains = ["radeon graphics"], tier = 0, integrated = true },
 
-  # ---- Intel (Vulkan): Arc cards have XMX units, which the Vulkan backend does not use by default ----------------
-  # (Arc A: no kernel for its 8x8x16 shape; Xe2: behind the --vk-coopmat-m8 trial). Nothing measured places
-  # them above Fast.
+  # ---- Intel (Vulkan): the kernel of the XMX units of the Arc cards (coopmat_m8) was never timed on one ---------
+  # Nothing measured places them above Fast.
   # The Pro cards by their chip: B60 is a B580 (BMG-G21), A60 an A580-class ACM-G12, A30M to A50 an A380.
   # Before "arc", "graphics", the Meteor Lake iGPU's Windows name, which "Arc(TM) Pro B60 Graphics" contains.
   # Panther Lake, in the processor despite its B: 12 Xe3 cores (B390, Pro B390) or 10 (B370), above the Arc 140V.

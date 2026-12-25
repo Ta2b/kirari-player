@@ -162,11 +162,17 @@ keeps the deduced choices, until `--vk-autotune` measures it.
 A kernel written for cards that nobody here has goes through a duel (`Autotuner::duel`): at the first opening of a
 network, each kind of large layer (2^28 products or more) times it on the user's card against the choice above, 40 ms
 each, in the order a, b, b, a. It stays only if its output agrees with the direct kernel's and if it is more than 5 %
-faster. The log counts the kinds timed and won, and gives the times at debug level. Three kernels go through it today:
+faster. The log counts the kinds timed and won, and gives the times at debug level. Four kernels go through it today:
 "Weights kept in registers" and "Winograd by lanes" on cards without cooperative matrices, "Winograd on cooperative
-matrices" on the others. Where the end-to-end gate refuses the network that results, their layers go back to the choice
-they were timed against, a quarter of them more at each replay, from the input on (`gate_order`, `tune/gate.h`): what
-the first layers lose, the others amplify. Reduced precision goes next, and the reference kernels come last.
+matrices" on the others, "Products of eight rows (Intel)" on Intel's. Where the end-to-end gate refuses the network that
+results, their layers go back to the choice they were timed against, a quarter of them more at each replay, from the
+input on (`gate_order`, `tune/gate.h`): what the first layers lose, the others amplify. Reduced precision goes next, and
+the reference kernels come last.
+
+A driver can crash on such a kernel, or the card hang, and take the player with it. The backend therefore writes the
+kernel to `vulkan/unfinished.tsv`, in the engine cache, before its first run, and strikes it out when the build ends
+(`tune/trial_guard.h`). After two builds in a row that never ended, the card no longer tries that kernel, and the log
+says so, until its driver or the lowering version changes. Deleting the file tries it again.
 
 Measuring every layer used to cost minutes per network and more than 20 GB of RAM at 1080p. The log says at
 startup which table is in use. The hidden test `[.table_capture]` (`table_capture_test.cpp`) captures the table of
@@ -295,7 +301,7 @@ the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the r
 - Compiled for RDNA 2 (ACO, Mesa 26.3.3), 64 → 64 in Winograd: 224 vector registers, nothing spilled, 208 vector
   instructions for two pixels of 16 outputs.
 - Parity: every form, output count and epilogue against the interpreter; on lavapipe, the lanes meet in shared memory.
-  What whole networks lose: "Fidelity of these three kernels".
+  What whole networks lose: "Fidelity of the Winograd and resident kernels".
 - **Timed on a T4 without its matrices**, the stand-in for a GTX 16 (NVIDIA 580.82.07, 900 MHz, 1080p): SPAN b8f64
   334.4 → 180.8 ms, b5f48 165.5 → 77.5 ms, gate at 62.9 and 64.2 dB. A 64 → 64 3 × 3 takes 5.8 ms instead of 12.5; a
   1 × 1 of 64 channels loses its duel and keeps its tile. The first opening lasts 1 to 4 s longer.
@@ -355,7 +361,26 @@ in shared memory, as `cN_wino` does; the network then reads and writes a fifth l
 - **Never timed on an AMD card.** Offered by default under RADV, where the duel decides; elsewhere only with
   `KIRARI_AB_VK_MATRIX_WINO=1`, until a Radeon 860M shows what AMD's Windows compiler makes of it. `=0` turns it off.
 
-### Fidelity of these three kernels
+### Products of eight rows (Intel)
+
+Intel's matrix units (XMX) multiply eight rows at a time: tiles of 8 × 16 × 16 on Arc B and Lunar Lake, of 8 × 8 × 16
+on Arc A. The `coopmat_m8` variant (`net/conv_m8.h`, `net_conv_m8.glsl`) is a plain convolution written for them. A
+group is one subgroup and each of its lanes a pixel per row; the sums stay in float in its registers, from the first
+product to the activation, with no shared memory and no barrier.
+
+- Settings: rows of pixels by outputs, 2 × 32, 1 × 64 or 4 × 16, that is 64 sums per lane at most.
+- The weights are in memory in the order in which the lanes hold the matrix: a read is the operand, with nothing to move.
+- The first step of the convolution is outside its loop. Since Mesa 26.1, Arc B and Lunar Lake have a compiler of
+  their own (Jay), and sums that enter a loop as zeros were moved at every step.
+- Compiled without a card by Mesa 26.3.3, 64 → 64: nothing spilled in any setting on Arc A, Arc B and Lunar Lake, with
+  either compiler. The first setting has 790 instructions on Arc B and 648 on Arc A; that of the variant's former kernel
+  had 3,376 on Arc B, with 6 registers spilled (155 by the former compiler), and none for Arc A.
+- Parity: every setting and epilogue, windows, strides, dilations and frames that no group fills against the
+  interpreter, for 8 and 16 lanes; on lavapipe, the products are written out.
+- **Never run nor timed on an Intel card.** Offered by default under Mesa's driver, where each large layer compares its
+  output with the direct kernel's, then times both; elsewhere only with `KIRARI_AB_VK_MATRIX_M8=1`. `=0` turns it off.
+
+### Fidelity of the Winograd and resident kernels
 
 Whole SPAN against its float twin, in dB, with the kernel on every layer that can take it, on the gate's drawing at
 512 × 256 (lavapipe). A smaller picture does not hold the four zones of that drawing: at 256 × 128, the same kernels
@@ -483,8 +508,6 @@ to compare or fall back.
   sum by FP32 atomics in a free order, under CUDA (and the order of the indexed slots follows the race of the
   atomics) as under Vulkan, so two runs of the same frame can differ in their last bits even with the trial.
 - **Vulkan**:
-  - `--vk-coopmat-m8` (bit `kTrialVkCoopmatM8`): the `coopmat_m8` variant (8 × 16 × 16 tiles of Intel Xe2 XMX
-    under ANV, `net/conv_m8.h`), no longer proposed by default since it never ran on a B580 or a Lunar Lake;
   - `--vk-weights-columns` (bit `kTrialVkWeightsColumns`): on RDNA 3 and 4, coopmat and `cN_wino` weights stored
     by columns in each 16 × 16 tile (`matrix_weights_columns`), bit-identical, to be judged by 2027-01-31 on an
     ABBA on a Radeon 860M (`tools/bench/bench.sh --b="--debug --vk-weights-columns"`, SPAN); deleted at its date
@@ -506,6 +529,8 @@ to compare or fall back.
     b8f64 at 1080p);
   - `KIRARI_AB_VK_MATRIX_WINO` (Fallback): see "Winograd on cooperative matrices". Judged by 2027-02-28 on an ABBA on a
     Radeon 860M (SPAN b8f64 at 1080p);
+  - `KIRARI_AB_VK_MATRIX_M8` (Fallback): see "Products of eight rows (Intel)". Judged by 2027-03-31 on the log of a
+    first opening on an Arc or a Lunar Lake under Mesa: what each layer chose, and in how long;
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see
     "Diagnostics".
 - **Auto**: `kLightSpanInAuto` (compile-time gate, off) puts ArtCNN in the Economy and Light tiers once the

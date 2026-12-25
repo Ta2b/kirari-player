@@ -83,7 +83,6 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--pause-at",               Trial::Tool,      "",           "docs/ARCHITECTURE.md"},
     {"--vk-no-matrix",           Trial::Tool,      "",           "docs/engines.md"},
     {"--vk-autotune",            Trial::Tool,      "",           "docs/engines.md"},
-    {"--vk-coopmat-m8",          Trial::Candidate, "2027-03-31", "docs/engines.md"},
     // Measure: ABBA on a Radeon 860M, bench.sh --b="--debug --vk-weights-columns", Vulkan, SPAN; deleted at the
     // date without that card.
     {"--vk-weights-columns",     Trial::Candidate, "2027-01-31", "docs/engines.md"},
@@ -146,6 +145,11 @@ inline constexpr TrialOption kTrialEnv[]{
     // at 1080p: 32.9 ms against 32.8, its known kernels kept on 25 layers of 26. Left to measure: ABBA on a
     // Radeon 860M, SPAN b8f64 at 1080p under Vulkan (under Windows, with =1 and without the variable).
     {"KIRARI_AB_VK_MATRIX_WINO",              Trial::Fallback,  "2027-02-28", "docs/engines.md"},
+    // Vulkan: Conv on products of eight rows, those of Intel's XMX (net/conv_m8.h, Target::matrix_m8), offered by
+    // default under Mesa's Intel driver, each large layer keeping it only if it is the faster one there; 0 turns
+    // it off (fallback, ABBA), 1 offers it under Intel's Windows driver too. Compiled for Arc A, Arc B and Lunar
+    // Lake, never run on one. Left to measure: the log of a first opening on any of them, SPAN at 1080p.
+    {"KIRARI_AB_VK_MATRIX_M8",                Trial::Fallback,  "2027-03-31", "docs/engines.md"},
     // Vulkan: compiler statistics per pipeline (registers, scratch memory), a diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Tool,      "",           "docs/engines.md"},
@@ -185,7 +189,6 @@ inline constexpr TrialBit kTrialBits[]{
     {"kDisableSharp1Winograd",   "experimental.sharp1_winograd", "docs/engines.md"},
     {"kTrialVkNoMatrix",         "--vk-no-matrix",           "docs/engines.md"},
     {"kTrialVkAutotune",         "--vk-autotune",            "docs/engines.md"},
-    {"kTrialVkCoopmatM8",        "--vk-coopmat-m8",          "docs/engines.md"},
     {"kTrialVkWeightsColumns",   "--vk-weights-columns",     "docs/engines.md"},
 };
 // clang-format on

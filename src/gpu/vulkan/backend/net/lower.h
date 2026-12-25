@@ -160,7 +160,7 @@ class Lowerer {
                                             std::vector<std::uint32_t> constants,
                                             const std::array<Binding, 5>& io, std::uint64_t outputs,
                                             std::uint32_t split);
-  // coopmat_m8 variant, in 8 × 16 × 16 tiles (net/conv_m8.cpp).
+  // coopmat_m8 variant, on products of eight rows (net/conv_m8.cpp).
   std::expected<void, Refusal> conv_matrix_m8(std::size_t index, const KernelChoice& choice);
   // cN_wino variants, vertical Winograd F(2,3) of the 3 × 3 from 16 to 64 channels (net/conv_cn_wino.cpp).
   std::expected<void, Refusal> conv_cn_wino(std::size_t index, const KernelChoice& choice);

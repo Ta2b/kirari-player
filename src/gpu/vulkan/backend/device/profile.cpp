@@ -39,11 +39,11 @@ std::string_view component(VkComponentTypeKHR type) {
   }
 }
 
-// One m × 16 × 16 tile per subgroup, A and B of type inputs, sums and result of type sums.
+// One m × n × 16 tile per subgroup, A and B of type inputs, sums and result of type sums.
 bool offers_tile(std::span<const VkCooperativeMatrixPropertiesKHR> properties, VkComponentTypeKHR inputs,
-                 VkComponentTypeKHR sums, std::uint32_t m = 16) {
+                 VkComponentTypeKHR sums, std::uint32_t m = 16, std::uint32_t n = 16) {
   return std::ranges::any_of(properties, [&](const VkCooperativeMatrixPropertiesKHR& p) {
-    return p.MSize == m && p.NSize == 16 && p.KSize == 16 && p.AType == inputs && p.BType == inputs &&
+    return p.MSize == m && p.NSize == n && p.KSize == 16 && p.AType == inputs && p.BType == inputs &&
            p.CType == sums && p.ResultType == sums && p.scope == VK_SCOPE_SUBGROUP_KHR;
   });
 }
@@ -65,11 +65,11 @@ MatrixTiles query_matrix_tiles(const VkContext& context) {
 }  // namespace
 
 MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> properties) {
-  const auto tile = [&](VkComponentTypeKHR sums, std::uint32_t m) {
-    return offers_tile(properties, VK_COMPONENT_TYPE_FLOAT16_KHR, sums, m);
+  const auto tile = [&](VkComponentTypeKHR sums, std::uint32_t m, std::uint32_t n) {
+    return offers_tile(properties, VK_COMPONENT_TYPE_FLOAT16_KHR, sums, m, n);
   };
-  // All the driver's tiles in the log ("8×8×16 f16→f32" of the Arc A, which no kernel tiles), rather than
-  // assuming 16 × 16 × 16.
+  constexpr auto kFloat = VK_COMPONENT_TYPE_FLOAT32_KHR;
+  // All the driver's tiles in the log, rather than assuming 16 × 16 × 16.
   std::string shapes;
   for (const VkCooperativeMatrixPropertiesKHR& p : properties) {
     if (p.scope != VK_SCOPE_SUBGROUP_KHR) continue;
@@ -77,10 +77,10 @@ MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> prope
         std::format("{}×{}×{} {}→{}", p.MSize, p.NSize, p.KSize, component(p.AType), component(p.ResultType));
     if (shapes.find(shape) == std::string::npos) shapes += (shapes.empty() ? "" : ", ") + shape;
   }
-  return {.f32_sums = tile(VK_COMPONENT_TYPE_FLOAT32_KHR, 16),
-          .f16_sums = tile(VK_COMPONENT_TYPE_FLOAT16_KHR, 16),
-          .f8_e4m3 = offers_tile(properties, kComponentFloat8E4M3, VK_COMPONENT_TYPE_FLOAT32_KHR),
-          .m8_f32_sums = tile(VK_COMPONENT_TYPE_FLOAT32_KHR, 8),
+  return {.f32_sums = tile(kFloat, 16, 16),
+          .f16_sums = tile(VK_COMPONENT_TYPE_FLOAT16_KHR, 16, 16),
+          .f8_e4m3 = offers_tile(properties, kComponentFloat8E4M3, kFloat),
+          .m8_columns = tile(kFloat, 8, 16) ? 16U : (tile(kFloat, 8, 8) ? 8U : 0U),
           .shapes = std::move(shapes)};
 }
 
@@ -101,16 +101,14 @@ DeviceProfile profile_device(const VkContext& context) {
   profile.matrix_unlisted = matrix_units_unlisted(profile.family, profile.driver);
   const bool offered = profile.matrix_hardware && profile.matrix_allowed;
   const bool sized = f.subgroup_size_control && f.compute_full_subgroups;
-  // 8 × 16 × 16 tiles (coopmat_m8): only where the 16 × 16 × 16 tile is missing (nothing changes elsewhere),
-  // and where subgroups of 16 can be required (net/conv_m8.h).
-  const bool m8 = tiles.m8_f32_sums && !tiles.f32_sums && profile.matrix_allowed && sized &&
-                  caps.min_subgroup_size <= 16 && caps.max_subgroup_size >= 16;
+  if (!tiles.f32_sums && profile.matrix_allowed && sized && caps.min_subgroup_size <= tiles.m8_columns &&
+      tiles.m8_columns <= caps.max_subgroup_size)
+    profile.matrix_m8_lanes = tiles.m8_columns;
   profile.target = net::Target{.f16_storage = f.storage_buffer_16bit,
                                .f16_math = f.storage_buffer_16bit && f.shader_float16,
                                .matrix_units = offered,
                                .matrix_first = offered && !profile.matrix_unlisted,
                                .matrix_f16_acc = offered && tiles.f16_sums,
-                               .matrix_m8 = m8,
                                .matrix_f16_sums_wide = offered && profile.family == GpuFamily::AmdRdna3,
                                .direct_two_pixels = profile.family == GpuFamily::IntelXeLp ||
                                                     profile.family == GpuFamily::IntelXeLpg ||
@@ -137,17 +135,10 @@ void drop_matrices(DeviceProfile& profile) {
   profile.matrix_hardware = false;
   profile.matrix_shapes.clear();
   net::Target& t = profile.target;
-  t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_m8 = t.matrix_f16_sums_wide = false;
+  t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_f16_sums_wide = false;
+  profile.matrix_m8_lanes = t.matrix_m8 = 0;
   profile.stable_key += ":sans-matrices";
   profile.key += ":sans-matrices";
-}
-
-bool drop_matrix_m8(DeviceProfile& profile) {
-  if (!profile.target.matrix_m8) return false;
-  profile.target.matrix_m8 = false;
-  profile.stable_key += ":sans-m8";
-  profile.key += ":sans-m8";
-  return true;
 }
 
 bool allow_weights_columns(DeviceProfile& profile) {
@@ -158,11 +149,20 @@ bool allow_weights_columns(DeviceProfile& profile) {
   return true;
 }
 
-void set_lowering_recipe(DeviceProfile& profile, bool net::Target::* flag, std::string_view suffix) {
-  profile.target.*flag = true;
+namespace {
+
+// Artifacts and measurements apart from those of the card without what suffix names.
+void separate_keys(DeviceProfile& profile, std::string_view suffix) {
   const std::string tail = std::format(":{}", suffix);
   profile.stable_key += tail;
   profile.key += tail;
+}
+
+}  // namespace
+
+void set_lowering_recipe(DeviceProfile& profile, bool net::Target::* flag, std::string_view suffix) {
+  profile.target.*flag = true;
+  separate_keys(profile, suffix);
 }
 
 void take_lowering_recipes(DeviceProfile& profile) {
@@ -206,11 +206,16 @@ bool take_matrix_wino(DeviceProfile& profile, bool forced) {
   return true;
 }
 
+bool take_matrix_m8(DeviceProfile& profile, bool forced) {
+  if (profile.matrix_m8_lanes == 0 || (profile.driver != DriverKind::IntelMesa && !forced)) return false;
+  profile.target.matrix_m8 = profile.matrix_m8_lanes;
+  separate_keys(profile, "matrices-8-rangs");
+  return true;
+}
+
 void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels) {
   profile.target.f16p_flush = channels;
-  const std::string suffix = std::format(":vidage-f16p-{}", channels);
-  profile.stable_key += suffix;
-  profile.key += suffix;
+  separate_keys(profile, std::format("vidage-f16p-{}", channels));
 }
 
 }  // namespace kirari::gpu::vk

@@ -67,10 +67,10 @@ struct Target {
   // 16 × 16 × 16 tiles with float16 sums also advertised (coopmat_acc16 variant, twice as fast on GeForce,
   // kept only if its output agrees).
   bool matrix_f16_acc = false;
-  // 8 × 16 × 16 f16 × f16 → f32 tiles per subgroup advertised (M = 8: Intel Xe2 under ANV, Lunar Lake and
-  // Battlemage), on an allowed device that does not advertise the 16 × 16 × 16 tile and lets subgroups of 16
-  // be required: the coopmat_m8 variant (net/conv_m8.h), always behind the direct kernel.
-  bool matrix_m8 = false;
+  // Lanes of the products of eight rows offered to the Convs (net/conv_m8.h), 0 without them: Intel's XMX, 16
+  // for 8 × 16 × 16 (Arc B, Lunar Lake), 8 for 8 × 8 × 16 (Arc A), f16 × f16 → f32, in subgroups of that
+  // size, on a card without the 16 × 16 × 16 tile, by driver (device/profile.h, take_matrix_m8).
+  std::uint32_t matrix_m8 = 0;
   // The packed fp16 settings (pixels, subgroup, K split) also offered in float sums, which the strict gate
   // and the unchecked verification keep (net/conv_float_twins.h); false in a few tests.
   bool float_twins = true;

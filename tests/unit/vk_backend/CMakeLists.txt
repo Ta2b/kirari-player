@@ -59,6 +59,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     fused_rig.cpp
     net_sums_test.cpp
     net_transpose_bench_test.cpp
+    net_trial_guard_test.cpp
     net_tune_duel_test.cpp
     net_tune_memory_test.cpp
     net_tune_submit_test.cpp
@@ -87,8 +88,9 @@ kirari_add_unit_tests(vk_backend DEVICE
 
 # The resident Convs with their lanes exchanged through shared memory (net_conv_resident_test.cpp): their parity
 # on a CPU driver, whose subgroups are too narrow for the shipped modules. The Winograd on cooperative matrices
-# with its products written out (net_conv_matrix_wino_test.cpp) and the one by lanes with those of its group
-# (net_conv_lane_wino_test.cpp), for the same reason.
+# with its products written out (net_conv_matrix_wino_test.cpp), the one by lanes with those of its group
+# (net_conv_lane_wino_test.cpp) and the products of eight rows written out (net_conv_m8_test.cpp), for the same
+# reason.
 include(KirariSpirv)
 set(shaders "${PROJECT_SOURCE_DIR}/src/gpu/vulkan/shaders")
 kirari_add_spirv(kirari_vk_backend_tests
@@ -98,6 +100,7 @@ kirari_add_spirv(kirari_vk_backend_tests
     "resident_f16p_emulated|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_EMULATED,KIRARI_RESIDENT_PACKED"
     "matrix_wino_emulated|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_EMULATED"
     "matrix_wino_acc16_emulated|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
+    "m8_emulated|${shaders}/net_conv_m8_f16.comp|KIRARI_M8_EMULATED"
     "lane_wino_emulated|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_EMULATED,KIRARI_LANE_DOT2,KIRARI_DOT2_GLSL"
     "lane_wino_f16p_emulated|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_EMULATED,KIRARI_LANE_PACKED")
 
