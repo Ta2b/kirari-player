@@ -51,15 +51,17 @@ std::optional<QueuedSend> parse_line(std::string_view line) {
   return queued;
 }
 
-// Nothing for a path no line can carry (tsv::path_field).
+// Nothing for a path no line can carry. The path is written as it is, already absolute, and not resolved
+// (tsv::path_field): a share gone since would lose its episode or hold the closing, and a file reached by a
+// link has its neighbours beside the link.
 std::string line_of(const QueuedSend& queued) {
-  const std::optional<std::string> path = tsv::path_field(queued.watch.file);
-  if (!path || !queued.watch.name) return {};
+  const std::string path = core::to_utf8(queued.watch.file);
+  if (path.empty() || path.find_first_of("\t\n\r") != std::string::npos || !queued.watch.name) return {};
   const EpisodeName& name = *queued.watch.name;
   const FolderSeries& series = queued.series;
   return std::format("{:d}\t{:d}\t{}\t{:d}\t{:d}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}{}\n",
                      queued.watch.anilist, queued.watch.mal, name.episode, name.film, name.special,
-                     tsv::one_line(name.title), name.season, name.year, *path, series.anilist_id,
+                     tsv::one_line(name.title), name.season, name.year, path, series.anilist_id,
                      series.mal_id.value_or(-1), series.episodes, tsv::one_line(series.title),
                      tsv::one_line(series.name_title), series.name_season, series.name_year,
                      series.offset.value_or(-1), queued.later);

@@ -117,9 +117,10 @@ void ListTracker::keep_to(bool anilist, bool mal) {
 }
 
 void ListTracker::want(bool anilist, bool mal) {
-  if (!wanted_) changed_.notify_all();
-  wanted_ = Wanted{.anilist = anilist, .mal = mal};
+  anilist_on_ = anilist;
+  mal_on_ = mal;
   queue_.keep_to(anilist, mal);
+  if (!std::exchange(told_, true)) changed_.notify_all();
 }
 
 void ListTracker::queue_watched(const ListWatch& watch) {
@@ -218,7 +219,7 @@ void ListTracker::forget_folder_troubles() {
 
 void ListTracker::run(const std::stop_token& stop) {
   std::unique_lock lock(mutex_);
-  if (changed_.wait(lock, stop, [&] { return wanted_.has_value(); })) restore_queue(lock);
+  if (changed_.wait(lock, stop, [&] { return told_; })) restore_queue(lock);
   const auto to_keep = [&] { return answered_.has_value() || queue_.entries() != kept_queue_; };
   while (!stop.stop_requested()) {
     const bool waiting = failures_ > 0 && Clock::now() < retry_at_;
@@ -246,10 +247,8 @@ void ListTracker::restore_queue(std::unique_lock<std::mutex>& lock) {
   std::vector<QueuedSend> waiting = read_waiting(queue_file_);
   lock.lock();
   kept_queue_ = waiting;
-  ListQueue restored(std::move(waiting));
-  for (const QueuedSend& added : queue_.entries()) restored.add(added);
-  if (wanted_) restored.keep_to(wanted_->anilist, wanted_->mal);
-  queue_ = std::move(restored);
+  queue_ = ListQueue(std::move(waiting));
+  queue_.keep_to(anilist_on_, mal_on_);
 }
 
 void ListTracker::keep_queue(std::unique_lock<std::mutex>& lock) {

@@ -3,6 +3,7 @@
 #include "app/play/session/list_tracker.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -43,22 +44,31 @@ class FakeServices {
       if (one.holds == holds) one = {.holds = one.holds, .body = std::move(body)};
   }
   WebQueries queries() {
-    return {.open = [this](std::string_view, std::optional<std::string_view> body, int,
-                           const std::stop_token&) -> std::expected<std::string, kirari::Refusal> {
-              const PrivateAnswer got = ask(std::string(body.value_or("")));
-              if (got.status != 200) return kirari::refuse(kirari::RefusalCode::DecodeFailed, "no answer");
-              return got.body;
-            },
-            .with_token = [this](const PrivateQuery& query, const fs::path&, int,
-                                 const std::stop_token&) -> std::expected<PrivateAnswer, kirari::Refusal> {
-              return ask(std::format("{} {} {}", query.method, query.url, query.body));
-            }};
+    return {
+        .open = [this](std::string_view, std::optional<std::string_view> body, int,
+                       const std::stop_token&) -> std::expected<std::string, kirari::Refusal> {
+          const PrivateAnswer got = ask(std::string(body.value_or("")));
+          if (got.status != 200) return kirari::refuse(kirari::RefusalCode::DecodeFailed, "no answer");
+          return got.body;
+        },
+        .with_token = [this](const PrivateQuery& query, const fs::path&, int,
+                             const std::stop_token& stop) -> std::expected<PrivateAnswer, kirari::Refusal> {
+          if (held_) {
+            ++holding_;
+            while (!stop.stop_requested()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            return kirari::refuse(kirari::RefusalCode::Cancelled, "request cancelled");
+          }
+          return ask(std::format("{} {} {}", query.method, query.url, query.body));
+        }};
   }
   // The network goes away, then comes back.
   void cut(bool cut) {
     const std::scoped_lock lock(mutex_);
     cut_ = cut;
   }
+  // The services do not answer any more: a request lasts until the tracker stops.
+  void hold() { held_ = true; }
+  bool holding() const { return holding_ > 0; }
   int asked(std::string_view text) const {
     const std::scoped_lock lock(mutex_);
     return static_cast<int>(
@@ -85,6 +95,8 @@ class FakeServices {
   mutable std::mutex mutex_;
   std::vector<std::string> asked_;
   bool cut_ = false;
+  std::atomic<bool> held_ = false;
+  std::atomic<int> holding_ = 0;
 };
 
 bool eventually(const std::function<bool()>& what, int patience_ms = 5000) {
@@ -534,6 +546,27 @@ TEST_CASE("Lists: an episode still waiting when the player closes goes at the ne
                                       {.service = ListService::MyAnimeList, .episode = 5, .title = "Show"}});
 }
 
+TEST_CASE("Lists: closing during a send keeps its episode, and the one watched meanwhile",
+          "[app][list_tracker]") {
+  for (const bool next_watched : {false, true}) {
+    CAPTURE(next_watched);
+    Scene scene;
+    scene.confirmed({.anilist_id = 1, .mal_id = 2, .episodes = 24, .title = "Show", .name_title = "Show"});
+    scene.services.hold();
+    {
+      ListTracker tracker(scene.dir.path(), scene.services.queries());
+      tracker.follow(scene.at("Show - 05", 0.01));
+      REQUIRE(eventually([&] { return tracker.folder_series().has_value(); }));
+      tracker.follow(scene.at("Show - 05", 0.9));
+      REQUIRE(eventually([&] { return scene.services.holding(); }));
+      if (next_watched) tracker.follow(scene.at("Show - 06", 0.9));
+    }
+    const std::vector<QueuedSend> waiting = read_waiting(scene.dir / "lists-waiting.tsv");
+    REQUIRE(waiting.size() == 1);
+    CHECK(waiting[0].watch.name->episode == (next_watched ? 6 : 5));
+  }
+}
+
 TEST_CASE("Lists: an episode kept for a list turned off since is not sent to it", "[app][list_tracker]") {
   Scene scene;
   scene.confirmed({.anilist_id = 1, .mal_id = 2, .episodes = 24, .title = "Show", .name_title = "Show"});
@@ -551,6 +584,19 @@ TEST_CASE("Lists: an episode kept for a list turned off since is not sent to it"
   tracker.follow(next);
   CHECK(eventually([&] { return scene.services.asked("num_watched_episodes=5") == 1; }));
   CHECK(scene.services.asked("Media(id:1)") == asked);
+}
+
+// The interface tells the tracker before the player's next round does.
+TEST_CASE("Lists: a list turned on during the video follows it", "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed({.anilist_id = 1, .title = "Show", .name_title = "Show"});
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  ListWatch off = scene.at("Show - 05", 0.01);
+  off.anilist = off.mal = false;
+  tracker.follow(off);
+  tracker.keep_to(true, false);
+  tracker.follow(scene.at("Show - 05", 0.02));
+  CHECK(eventually([&] { return tracker.folder_series().has_value(); }));
 }
 
 TEST_CASE("Lists: two series of one folder are each asked once", "[app][list_tracker]") {

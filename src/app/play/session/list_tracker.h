@@ -77,7 +77,7 @@ class ListTracker {
   // The offset deduced by a send goes with the folder: the next jump does not ask for it again.
   void keep_offset(const QueuedSend& queued, int offset);
   void keep_answer(std::unique_lock<std::mutex>& lock);
-  // What waited at the last closing, before what this player adds.
+  // What waited at the last closing: read before a folder is known, hence before this player adds anything.
   void restore_queue(std::unique_lock<std::mutex>& lock);
   void keep_queue(std::unique_lock<std::mutex>& lock);
   // Under the lock: the lists the settings turn on, at each round and on the home screen.
@@ -113,13 +113,12 @@ class ListTracker {
   std::optional<Answer> answered_;
   std::filesystem::path queued_file_;  // the episode already queued, until its account or series changes
   ListQueue queue_;
-  std::vector<QueuedSend> kept_queue_;  // queue_ as the disk holds it
-  // The lists turned on; nothing before the first round tells: what is kept on disk waits for it.
-  struct Wanted {
-    bool anilist = false;
-    bool mal = false;
-  };
-  std::optional<Wanted> wanted_;
+  std::vector<QueuedSend> kept_queue_;  // queue_ as last written
+  // The lists turned on, once told_: what is kept on disk waits for it. watch_ has those of the last round,
+  // which tell a list turned on during the video.
+  bool told_ = false;
+  bool anilist_on_ = false;
+  bool mal_on_ = false;
   int failures_ = 0;
   std::chrono::steady_clock::time_point retry_at_{};
   std::vector<ListSent> sent_;

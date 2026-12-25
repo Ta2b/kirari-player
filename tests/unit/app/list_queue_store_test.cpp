@@ -4,11 +4,13 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/session/tsv_store.h"
 #include "core/text_file.h"
 
 using namespace kirari::app::play;
@@ -62,6 +64,19 @@ TEST_CASE("Waiting episodes: another open player's stay, the highest of a series
   REQUIRE(left.size() == 2);
   CHECK(left[0] == later);
   CHECK(left[1] == other);
+}
+
+// A share gone since, a file that is a link: the path cannot be resolved, or leads to another folder.
+TEST_CASE("Waiting episodes: the path stays as it was watched", "[app][list_queue]") {
+  const kirari::test::ScratchDir dir("list-queue");
+  std::error_code error;
+  fs::create_directory_symlink(dir / "loop", dir / "loop", error);
+  if (error) SKIP("no symbolic link here: " << error.message());
+  REQUIRE_FALSE(tsv::path_field(dir / "loop" / "Show - 05.mkv"));
+  const fs::path store = dir / "lists-waiting.tsv";
+  const std::vector<QueuedSend> lost{waiting(dir / "loop", 1, 5)};
+  REQUIRE(keep_waiting(store, {}, lost));
+  CHECK(read_waiting(store) == lost);
 }
 
 TEST_CASE("Waiting episodes: a damaged line is ignored, a later version's fields stay", "[app][list_queue]") {
