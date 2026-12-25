@@ -4,8 +4,8 @@
 // The LUTs of the stack are read on an even grid of PQ codes, 33 points per side: the table is only as good
 // as they are if its nodes fall on that grid, where the stack folds. Finding a PQ code costs two powers and a
 // division per channel. A polynomial of log2(light + shift) gives the same place to within a tenth of a node:
-// one logarithm per channel. The nodes are where the polynomial puts them (axis_nits), so what the table
-// holds is exact at each of them.
+// one logarithm per channel. The nodes are where the polynomial puts them (axis_nits): the table is filled
+// for those lights, and nothing is lost to the approximation.
 //
 // An SDR source stops at a third of the PQ range: an axis that ends just above the light in use gives it more
 // nodes. Four of them, from 8 nodes per cell of the LUTs' grid (309 nits) to 5 (the whole range).

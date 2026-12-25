@@ -155,7 +155,10 @@ struct Tile {
   int threads_x() const { return wide / across; }
   int threads_y() const { return high / down; }
 };
-constexpr Tile kTile{.wide = 16, .high = 16, .across = 1, .down = 1};
+// With neighbours to read, a wide tile shares its margin between more pixels, and four pixels per thread keep
+// it within 512 threads. A pixel alone shares nothing: the smallest tiles leave the fewest threads idle at
+// the edges.
+constexpr Tile kTile{.wide = 64, .high = 32, .across = 1, .down = 4};
 constexpr Tile kAloneTile{.wide = 16, .high = 16, .across = 1, .down = 1};
 
 // The shared memory of a tile: the luminances of its pixels and their margin, the maxima of its blocks
@@ -303,8 +306,8 @@ void GradePass::Impl::set_texts() {
       "#define KG_WIDE {}\n#define KG_HIGH {}\n#define KG_EACH ivec2({}, {})\n#define KG_EACH_COUNT {}\n"
       "#define KG_NODES {}\n#define KG_TABLED {:d}\n#define KG_CLEAN {:d}\n#define KG_BLACK {:d}\n"
       "#define KG_SDR {:d}\n#define KG_EMIT {:d}\n{}",
-      tile.wide, tile.high, tile.across, tile.down, tile.across * tile.down, kGradeTableSize, parts.tabled, parts.clean, parts.black, parts.sdr, parts.emit,
-      shaders::grade_common);
+      tile.wide, tile.high, tile.across, tile.down, tile.across * tile.down, kGradeTableSize, parts.tabled,
+      parts.clean, parts.black, parts.sdr, parts.emit, shaders::grade_common);
   encoded = pass_text + encoded_light_glsl(parts.sdr) + std::string(shaders::grade_pass);
   direct_known = false;
 }
@@ -401,8 +404,10 @@ bool GradePass::Impl::fill(pl_dispatch dispatch) {
   custom.variables = vars.data();
   custom.num_variables = static_cast<int>(vars.size());
   custom.compute = true;
+  // Tiles of 8 x 8 x 8 nodes, 4 per thread, and the nodes around them in shared memory (grade-table.glsl).
   custom.compute_group_size[0] = 8;
-  custom.compute_group_size[1] = 8;
+  custom.compute_group_size[1] = 16;
+  custom.compute_shmem = std::size_t{10} * 10 * 10 * 4 * sizeof(float);
   pl_shader sh = pl_dispatch_begin(dispatch);
   if (!pl_shader_custom(sh, &custom)) {
     pl_dispatch_abort(dispatch, &sh);
@@ -413,7 +418,7 @@ bool GradePass::Impl::fill(pl_dispatch dispatch) {
   run.shader = &sh;
   run.dispatch_size[0] = kGroups;
   run.dispatch_size[1] = kGroups;
-  run.dispatch_size[2] = kGradeTableSize;
+  run.dispatch_size[2] = kGroups;
   return pl_dispatch_compute(dispatch, &run);
 }
 
