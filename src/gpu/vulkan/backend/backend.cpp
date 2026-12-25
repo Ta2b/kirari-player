@@ -30,6 +30,7 @@
 #include "gpu/vulkan/backend/nets/tfix/frames.h"
 #include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
 #include "gpu/vulkan/backend/tune/gate.h"
+#include "gpu/vulkan/backend/tune/wave_choice.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "lower/graph.h"
 #include "onnx/artcnn_native.h"
@@ -410,9 +411,10 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 // The tool's trials: without cooperative matrices (--vk-no-matrix), full autotuner (--vk-autotune), weights
 // in columns (--vk-weights-columns); the packed fp16 flush through its bench variable
 // (KIRARI_AB_VK_F16P_FLUSH); paired float16 products, weights kept in registers, by lanes or on matrices, the
-// Winograd by lanes and that on matrices, products of eight rows, on by default under the drivers
-// device/profile.h names, turned off or forced by KIRARI_AB_VK_F16_DOT2, KIRARI_AB_VK_RESIDENT,
-// KIRARI_AB_VK_MATRIX_RESIDENT, KIRARI_AB_VK_LANE_WINO, KIRARI_AB_VK_MATRIX_WINO and KIRARI_AB_VK_MATRIX_M8.
+// Winograd by lanes and that on matrices, products of eight rows, SPAN's blocks with their weights in
+// registers, on by default under the drivers device/profile.h names, turned off or forced by
+// KIRARI_AB_VK_F16_DOT2, KIRARI_AB_VK_RESIDENT, KIRARI_AB_VK_MATRIX_RESIDENT, KIRARI_AB_VK_LANE_WINO,
+// KIRARI_AB_VK_MATRIX_WINO, KIRARI_AB_VK_MATRIX_M8 and KIRARI_AB_VK_RELAY.
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   if ((trials & kTrialVkWeightsColumns) != 0) {
@@ -438,6 +440,7 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
   take_matrix_resident(on_or_off(std::getenv("KIRARI_AB_VK_MATRIX_RESIDENT")));  // env: bench
   take_matrix_m8(on_or_off(std::getenv("KIRARI_AB_VK_MATRIX_M8")));              // env: bench
   take_artcnn(on_or_off(std::getenv("KIRARI_AB_VK_ARTCNN")));                    // env: bench
+  take_relay(on_or_off(std::getenv("KIRARI_AB_VK_RELAY")));                      // env: bench
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
     remeasure_ = true;
@@ -553,10 +556,27 @@ void VulkanBackend::take_matrix_m8(std::optional<bool> bench) {
         "or tiles of 16 × 16 × 16 in use");
 }
 
+// The kernels of SPAN's blocks that keep their weights in registers (device/profile.h), timed likewise.
+void VulkanBackend::take_relay(std::optional<bool> bench) {
+  if (bench == false) {
+    log(BackendLogLevel::Info, "KIRARI_AB_VK_RELAY=0: SPAN's blocks with their weights in registers off");
+    return;
+  }
+  if (vk::take_relay(profile_))
+    log(BackendLogLevel::Info,
+        std::format("SPAN's blocks with their weights in registers, one group for each of {} units, timed "
+                    "against the known kernels",
+                    profile_.target.compute_units));
+  else if (bench == true)
+    log(BackendLogLevel::Warn,
+        "KIRARI_AB_VK_RELAY=1: no effect, not a GeForce RTX under NVIDIA's driver, or its matrices, fp16 or "
+        "the count of its units missing");
+}
+
 // The card's table in the log. Nothing is measured without --vk-autotune, table or not, but for the duels of
-// the new kernels (take_resident, take_lane_wino, take_matrix_wino, take_matrix_resident, take_matrix_m8): a
-// card without its own table takes the choice deduced from its family's rule (tune/deduced.h), not the table
-// of another card.
+// the new kernels (take_resident, take_lane_wino, take_matrix_wino, take_matrix_resident, take_matrix_m8,
+// take_relay): a card without its own table takes the choice deduced from its family's rule
+// (tune/deduced.h), not the table of another card.
 // Measuring each layer took minutes per network and, at 1080p, tens of GB of RAM.
 void VulkanBackend::settle_tables() {
   const net::PresetSelection tables =
@@ -699,6 +719,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_anew(const ModelSpec& mode
       if (auto ok = without_table(model, request, *data, *verdict, guard, progress); !ok)
         return std::unexpected(ok.error());
     }
+    if (options_.tuner.duels) {
+      if (auto ok = settle_waves(model, *data, guard, progress.stop); !ok) return std::unexpected(ok.error());
+    }
   } else if (tuner) {
     announce_reduced(model, *data, net::Gated{}, &*tuner);
   }
@@ -782,6 +805,7 @@ std::expected<void, Refusal> VulkanBackend::to_reference_kernels(net::ArtifactDa
   auto program = net::lower(data.graph, *reference, profile_.target);
   if (!program) return std::unexpected(program.error());
   data.choices = std::move(*reference);
+  data.waves = 1;
   data.dispatches = std::move(program->dispatches);
   data.shaders = net::shader_hashes(data.dispatches);
   return {};
@@ -839,6 +863,7 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
   log(BackendLogLevel::Warn,
       std::format("{}: network output too far from the reference, {}", model.id, gated->fallback));
   data.choices = std::move(gated->choices);
+  data.waves = 1;
   data.dispatches = std::move(program->dispatches);
   data.shaders = net::shader_hashes(data.dispatches);
   announce_reduced(model, data, *gated, tuner);
@@ -894,6 +919,44 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
   return {};
 }
 
+std::expected<void, Refusal> VulkanBackend::settle_waves(const ModelSpec& model, net::ArtifactData& data,
+                                                         net::TrialGuard& guard,
+                                                         const std::stop_token& stop) {
+  // Its kernels have float16 sums: never under the strict gate (tune/deduced.h, challengers).
+  if (data.strict) return {};
+  auto trials = net::wave_trials(data.graph, data.choices, profile_.target);
+  if (!trials) return std::unexpected(trials.error());
+  if (trials->empty()) return {};
+  // Like the kernels of a duel: written down before they run, and not at all if they have stopped this card.
+  for (std::size_t node = 0; node < data.choices.size(); ++node) {
+    const net::KernelChoice& other = trials->back().choices[node];
+    if (other != data.choices[node] && (guard.barred(other.variant) || !guard.enter(other.variant)))
+      return {};
+  }
+  auto choice = net::choose_waves(*context_, *memory_, *pipelines_, data.graph, profile_.target,
+                                  std::move(*trials), data.strict, stop);
+  if (!choice) {
+    const RefusalCode code = choice.error().code;
+    if (code == RefusalCode::Cancelled || code == RefusalCode::DeviceLost)
+      return std::unexpected(choice.error());
+    if (code == RefusalCode::GpuMemoryExhausted) data.short_of_memory = true;
+    log(BackendLogLevel::Warn,
+        std::format("{}: waves not timed ({}), layer after layer", model.id, choice.error().detail));
+    return {};
+  }
+  log(BackendLogLevel::Info, std::format("{}: {}", model.id, net::waves_line(*choice)));
+  if (choice->kept.waves == 1) return {};
+  data.waves = choice->kept.waves;
+  data.choices = std::move(choice->kept.choices);
+  data.dispatches = std::move(choice->kept.program.dispatches);
+  data.shaders = net::shader_hashes(data.dispatches);
+  const bool half_storage = data.notice.half_storage;
+  const double db = choice->given_back > 0 ? choice->kept_db : choice->waves_db;
+  data.notice = net::precision_notice(data.choices, {.against_float = true, .db = db}, {});
+  data.notice.half_storage = half_storage;
+  return {};
+}
+
 // --- Loading an engine ---
 
 std::expected<std::vector<std::unique_ptr<VulkanEngine>>, Refusal> VulkanBackend::load_pieces(
@@ -903,7 +966,7 @@ std::expected<std::vector<std::unique_ptr<VulkanEngine>>, Refusal> VulkanBackend
   for (const std::string& path : artifacts) {
     auto read = read_artifact(core::path_from_utf8(path));
     if (!read) return std::unexpected(std::move(read.error()));
-    auto program = net::lower(read->graph, read->choices, profile_.target);
+    auto program = net::lower(read->graph, read->choices, profile_.target, read->waves);
     if (!program) return std::unexpected(std::move(program.error()));
     data.push_back(std::move(*read));
     programs.push_back(std::move(*program));
@@ -928,7 +991,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   if (const auto key = artcnn_artifact_key_parse(artifact.cache_key)) return load_artcnn(artifact, *key);
   auto data = read_artifact(artifact.path);
   if (!data) return std::unexpected(std::move(data.error()));
-  auto program = net::lower(data->graph, data->choices, profile_.target);
+  auto program = net::lower(data->graph, data->choices, profile_.target, data->waves);
   if (!program) return std::unexpected(std::move(program.error()));
   return load_network(artifact, std::move(*data), std::move(*program));
 }
@@ -969,7 +1032,7 @@ std::expected<std::unique_ptr<VulkanEngine>, Refusal> VulkanBackend::load_networ
           !ok)
         return std::unexpected(ok.error());
       if (data.dispatches != program.dispatches) {
-        auto fallback = net::lower(data.graph, data.choices, profile_.target);
+        auto fallback = net::lower(data.graph, data.choices, profile_.target, data.waves);
         if (!fallback) return std::unexpected(fallback.error());
         program = std::move(*fallback);
       }

@@ -4,20 +4,17 @@
 // processor of the card, in parts of equal costs: they end together. A group starts above its part, and
 // goes on at the top of the next strip, with stages that only bring in what the first rows read.
 //
-// The kernel gives kPast first, the columns of its last strip that are past the frame.
+// The kernel gives first the columns of its last strip that are past the frame, kPast, and the numbers that
+// end the groups together: what a stage costs in the first and in the last strip, where the side of the frame
+// has its own products, kOuter, and in another one, kInner; and, in stages, what the borders above and below
+// add to a strip, kHead and kFoot.
 #ifndef KIRARI_ARTCNN_MATRIX_STRIPS_GLSL
 #define KIRARI_ARTCNN_MATRIX_STRIPS_GLSL
 
 const int kSpan = 64;    // columns of a strip, of which it loses five on each side
 const int kUseful = 54;  // from a strip to the next one
-// What a stage costs, of the first or of the last strip, where the side of the frame has its own products, and
-// of another one: the ratios that end the groups together, measured on a T4 with 8 inputs and on an L4 with 16.
-#if KIRARI_ARTCNN_INPUTS == 8
-const int kOuter = 8, kInner = 7;
-#else
-const int kOuter = 11, kInner = 10;
-#endif
-const int kTop = 5;  // the stages at the top of a strip that give no row
+const int kTop = 5;      // the stages at the top of a strip that give no row
+const int kBeside = kTop + kHead + kFoot;
 // The rows that an output reads on each side of its own: those that come in at a stage are as many below those
 // that leave, and a group starts as many stages above its part.
 const int kReach = 7;
@@ -28,16 +25,16 @@ int above;      // those that it makes before the first of them
 int stages;     // all of its stages
 
 int whole_cost() {
-  return (strip_stages + kTop) * (strips == 1 ? kOuter : kInner * (strips - 2) + 2 * kOuter);
+  return (strip_stages + kBeside) * (strips == 1 ? kOuter : kInner * (strips - 2) + 2 * kOuter);
 }
 int stage_after(int cost) {
-  const int outer = (strip_stages + kTop) * kOuter, inner = (strip_stages + kTop) * kInner;
+  const int outer = (strip_stages + kBeside) * kOuter, inner = (strip_stages + kBeside) * kInner;
   int strip = 0, own = cost / kOuter;
   if (cost > outer) {
     strip = min(1 + (cost - outer) / inner, strips - 1);
     own = (cost - outer - inner * (strip - 1)) / (strip == strips - 1 ? kOuter : kInner);
   }
-  return strip * strip_stages + clamp(own - kTop, 0, strip_stages);
+  return strip * strip_stages + clamp(own - (kTop + kHead), 0, strip_stages);
 }
 // False if there is nothing left for this group.
 bool share_out() {
@@ -72,6 +69,10 @@ void advance(inout Place p) {
 }
 int left_of(int strip) {
   return min(kUseful * strip, frame.width + kPast - kSpan);
+}
+// The columns of the frame that a strip gives, up to the second one: it leaves the others to its neighbours.
+ivec2 columns_of(int strip) {
+  return ivec2(strip == 0 ? 0 : kUseful * strip + 5, strip == strips - 1 ? frame.width : kUseful * strip + kSpan - 5);
 }
 
 bool outside(int row) {

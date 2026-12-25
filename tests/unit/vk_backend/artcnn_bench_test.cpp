@@ -1,6 +1,5 @@
 // Hidden bench of ArtCNN at 1920 × 1080: the time of a frame by its kernel and by the graph, in turn, so that
-// the clock of the card weighs on both; without cooperative matrices, then with them, for the graph and for
-// the kernel that has a form for them (16 channels).
+// the clock of the card weighs on both; without cooperative matrices, then with them.
 //   kirari_vk_backend_tests "[.artcnn_bench]"
 #include <algorithm>
 #include <array>

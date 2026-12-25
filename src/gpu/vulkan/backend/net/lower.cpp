@@ -17,12 +17,14 @@
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_matrix_wino.h"
 #include "gpu/vulkan/backend/net/conv_planes.h"
+#include "gpu/vulkan/backend/net/conv_relay.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
 #include "gpu/vulkan/backend/net/conv_resident_wino.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/params.h"
+#include "gpu/vulkan/backend/net/wave_program.h"
 #include "gpu/vulkan/backend/net/weights.h"
 #include "lower/graph.h"
 #include "lower/ops.h"
@@ -215,6 +217,14 @@ void Lowerer::emit(std::size_t node, std::string shader, std::vector<std::uint32
                                          .groups = groups});
 }
 
+void Lowerer::emit_band(std::size_t node, std::string shader, std::vector<std::uint32_t> constants,
+                        std::vector<Binding> bindings, BandDispatch band) {
+  band.dispatch = program_.dispatches.size();
+  emit(node, std::move(shader), std::move(constants), std::move(bindings), band.push.words(),
+       {target_.compute_units, 1, 1});
+  bands_.push_back(band);
+}
+
 void Lowerer::emit_linear(std::size_t node, std::string shader, std::vector<std::uint32_t> constants,
                           std::vector<Binding> bindings, std::vector<std::uint32_t> push,
                           std::uint64_t count) {
@@ -254,6 +264,8 @@ std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const Kern
   if (choice.variant == detail::kDepthwiseRun) return conv_depthwise(index, choice);
   if (choice.variant.starts_with(detail::kMatrixWino)) return conv_matrix_wino(index, choice);
   if (choice.variant.starts_with(detail::kLaneWino)) return conv_lane_wino(index, choice);
+  if (choice.variant == detail::kRelay) return conv_relay(index);
+  if (choice.variant == detail::kBlockEnd) return conv_block_end(index);
   return choice.variant.starts_with("coopmat") ? conv_matrix(index, choice) : conv(index, choice);
 }
 
@@ -550,7 +562,7 @@ std::expected<void, Refusal> Lowerer::average_pool(std::size_t index) {
 // --- Entry points ---
 
 std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const KernelChoice> choices,
-                                      const Target& target) {
+                                      const Target& target, std::uint32_t waves) {
   if (choices.size() != graph.nodes.size()) {
     return std::unexpected(
         Refusal{RefusalCode::InputMismatch,
@@ -562,7 +574,13 @@ std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     if (auto ok = lowerer.node(k, choices[k]); !ok) return std::unexpected(ok.error());
   }
-  return lowerer.take();
+  if (waves == 1) return lowerer.take();
+  const std::vector<BandDispatch> bands(lowerer.bands().begin(), lowerer.bands().end());
+  Program program = lowerer.take();
+  if (!run_in_waves(graph, bands, waves, program))
+    return std::unexpected(
+        Refusal{RefusalCode::InputMismatch, std::format("program without {} waves", waves)});
+  return program;
 }
 
 std::expected<std::vector<KernelChoice>, Refusal> default_choices(const lower::Graph& graph,

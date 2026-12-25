@@ -24,6 +24,14 @@ std::optional<std::vector<std::uint64_t>> spirv_shared_sizes(
 // The module uses cooperative matrices (its capability).
 bool spirv_uses_matrices(std::span<const std::uint32_t> words);
 
+// What a module leaves the driver to settle: loops it asks to unroll, and places in the variables of an
+// invocation that are not constants. nullopt: unreadable module.
+struct LeftToDriver {
+  int loops = 0;
+  int places = 0;
+};
+std::optional<LeftToDriver> spirv_left_to_driver(std::span<const std::uint32_t> words);
+
 // The constants of a dispatch (Dispatch::constants: SpecId i for entry i), as the pipeline passes them.
 std::map<std::uint32_t, std::uint32_t> spec_constants(std::span<const std::uint32_t> constants);
 

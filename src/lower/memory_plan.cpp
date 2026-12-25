@@ -24,7 +24,8 @@ struct Lifetimes {
   std::vector<bool> aliased;        // lives in the buffer of its root
 };
 
-Lifetimes lifetimes_of(const Graph& graph, std::span<const Alias> aliases) {
+Lifetimes lifetimes_of(const Graph& graph, std::span<const Alias> aliases,
+                       std::span<const Together> together) {
   const std::size_t count = graph.tensors.size();
   Lifetimes t{.first = std::vector<std::size_t>(count, kNoNode),
               .last = std::vector<std::size_t>(count, 0),
@@ -56,6 +57,16 @@ Lifetimes lifetimes_of(const Graph& graph, std::span<const Alias> aliases) {
     t.last[root] = std::max(t.last[root], t.last[id]);
   }
 
+  // What nodes that take turns read or write is written from the first turn to the last.
+  for (const Together& group : together) {
+    const auto inside = [&](std::size_t node) { return node >= group.first && node <= group.last; };
+    for (TensorId id = 0; id < count; ++id) {
+      if (t.first[id] == kNoNode) continue;
+      if (inside(t.first[id])) t.first[id] = group.first;
+      if (inside(t.last[id])) t.last[id] = group.last;
+    }
+  }
+
   // What the constant nodes leave to the others serves every run: nothing else takes its place.
   const std::size_t prefix = constant_prefix(graph);
   for (TensorId id = 0; id < count; ++id) {
@@ -64,10 +75,27 @@ Lifetimes lifetimes_of(const Graph& graph, std::span<const Alias> aliases) {
   return t;
 }
 
+// The tensors that the nodes which run together keep elsewhere; refused if a group is not one of the graph.
+std::expected<std::vector<bool>, Refusal> stored_elsewhere(const Graph& graph,
+                                                           std::span<const Together> together) {
+  std::vector<bool> elsewhere(graph.tensors.size(), false);
+  for (const Together& group : together) {
+    if (group.first > group.last || group.last >= graph.nodes.size() ||
+        std::ranges::any_of(group.elsewhere, [&](TensorId id) { return id >= elsewhere.size(); })) {
+      return std::unexpected(Refusal{
+          RefusalCode::InputMismatch,
+          std::format("nodes {} to {} together, of {}", group.first, group.last, graph.nodes.size())});
+    }
+    for (const TensorId id : group.elsewhere) elsewhere[id] = true;
+  }
+  return elsewhere;
+}
+
 }  // namespace
 
 std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t alignment,
-                                               std::span<const Alias> aliases) {
+                                               std::span<const Alias> aliases,
+                                               std::span<const Together> together) {
   if (alignment == 0 || alignment > kMaxBufferAlignment) {
     return std::unexpected(
         Refusal{RefusalCode::FieldOutOfRange,
@@ -88,14 +116,16 @@ std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t
   }
   MemoryPlan plan;
   const std::size_t count = graph.tensors.size();
+  const auto elsewhere = stored_elsewhere(graph, together);
+  if (!elsewhere) return std::unexpected(elsewhere.error());
   std::vector<bool> io(count, false);
   for (const TensorId id : graph.inputs) io[id] = true;
   for (const TensorId id : graph.outputs) io[id] = true;
 
-  const Lifetimes t = lifetimes_of(graph, aliases);
+  const Lifetimes t = lifetimes_of(graph, aliases, together);
   for (TensorId id = 0; id < count; ++id) {
     const Tensor& tensor = graph.tensors[id];
-    if (t.aliased[id]) continue;
+    if (t.aliased[id] || (*elsewhere)[id]) continue;
     if (io[id]) {
       plan.io_bytes += storage_bytes(tensor);
     } else if (t.constant_read[id]) {

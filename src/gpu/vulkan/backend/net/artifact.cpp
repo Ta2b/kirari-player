@@ -353,6 +353,7 @@ void fields(Ar& ar, S& a)
   ar(a.half_storage);
   ar(a.graph);
   ar(a.choices);
+  ar(a.waves);
   ar(a.dispatches);
   ar(a.shaders);
   ar(a.notice);
@@ -376,7 +377,7 @@ bool host_enums_valid(const ArtifactData& a) {
   }
   for (const Dispatch& d : a.dispatches) {
     for (const Binding& b : d.bindings) {
-      if (b.kind > BindingKind::Scratch) return false;
+      if (b.kind > BindingKind::Ring) return false;
     }
   }
   return true;
