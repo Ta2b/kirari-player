@@ -137,8 +137,8 @@ namespace {
 
 // The precision under Vulkan, in the same list as NVIDIA's notches: Balanced lets the engine's gate take
 // FP16 where the loss cannot be seen (fast_precision, gpu::kStrictPrecision); Quality keeps full precision,
-// except ArtCNN, which stays in FP16 at both (vulkan/backend/net/build.cpp: its FP32 form cannot follow a
-// 24 fps source, docs/engines.md). Returns true if the choice changed.
+// except for ArtCNN's activations, in FP16 at both (vulkan/backend/net/build.cpp: its FP32 form cannot follow
+// a 24 fps source, docs/engines.md). Returns true if the choice changed.
 bool vulkan_precision(PlaySettings& d) {
   const std::string balanced =
       std::format("{} · {}", i18n::tr_view(label(PrecisionTier::Balanced)), i18n::tr("FP16 where invisible"));
@@ -172,12 +172,12 @@ bool vulkan_precision(PlaySettings& d) {
        .text = i18n::tr("Reduced precision where the player finds no visible difference (60 dB or more "
                         "against the full computation), full precision elsewhere. The gain depends on the "
                         "card and the network; the log gives the loss and the gain of what was reduced. "
-                        "ArtCNN is the exception: always FP16, its loss against FP32 not measured. "
+                        "ArtCNN is the exception: its intermediate values are always in FP16. "
                         "Recommended.")},
       {.name = quality,
-       .text = i18n::tr("Full precision everywhere, except ArtCNN, which stays in FP16: in FP32 it takes "
-                        "18.8 ms per 3 × 3 layer at 1080p (RTX 4070 Ti) and cannot follow the video. Only if "
-                        "you see banding or artifacts.")},
+       .text = i18n::tr("Full precision everywhere, except for ArtCNN's intermediate values, which stay in "
+                        "FP16: in FP32 it takes 18.8 ms per 3 × 3 layer at 1080p (RTX 4070 Ti) and cannot "
+                        "follow the video. Only if you see banding or artifacts.")},
   }};
   panel::tip(i18n::tr("Precision"), i18n::tr("How precisely the Vulkan engine computes the networks."),
              panel::Apply::Restart, {}, std::span<const panel::ChoiceLine>(lines));

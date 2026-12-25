@@ -1,12 +1,12 @@
-// Sections: Folds; Points; Words of the lanes; Layers; Borders.
+// Sections: Words of the lanes; Layers; Borders.
 #include "gpu/nvidia/nets/artcnn/pack.h"
 
 #include <array>
-#include <cmath>
 #include <cstddef>
 
 #include "gpu/nvidia/nets/artcnn/stream.h"
 #include "kernels/ref/half.h"
+#include "onnx/artcnn_fold.h"
 
 namespace kirari::gpu::cuda::artcnn {
 
@@ -14,53 +14,17 @@ namespace {
 constexpr std::size_t at(int i) {
   return static_cast<std::size_t>(i);
 }
-}  // namespace
 
-// --- Folds ---
+using onnx::ArtcnnFold;
+using onnx::kArtcnnCell;
+static_assert(kPoints == onnx::kArtcnnCellPoints && kSums == onnx::kArtcnnProductPoints);
 
-Fold fold(const RifeNativeConv& inner, const RifeNativeConv& outer, int row, int column) {
-  Fold to{.in = inner.cin, .out = outer.cout, .taps = {}, .bias = {}};
-  to.taps.resize(at(to.out) * 25 * at(to.in));
-  to.bias.resize(at(to.out));
-  for (int o = 0; o < to.out; ++o)
-    for (int t = 0; t < 9; ++t) {
-      if (row != 0 && t / 3 != 2 * (row - 1)) continue;
-      if (column != 0 && t % 3 != 2 * (column - 1)) continue;
-      for (int m = 0; m < inner.cout; ++m) {
-        const double w = double{outer.weights[at((o * 9 + t) * outer.cin + m)]};
-        to.bias[at(o)] += w * double{inner.bias[at(m)]};
-        for (int u = 0; u < 9; ++u)
-          for (int i = 0; i < to.in; ++i)
-            to.taps[at(((o * 5 + t / 3 + u / 3) * 5 + t % 3 + u % 3) * to.in + i)] +=
-                w * double{inner.weights[at((m * 9 + u) * inner.cin + i)]};
-      }
-    }
-  return to;
-}
-
-namespace {
-
-// --- Points ---
-
-// What the three taps of a row or of a column weigh at a point of a cell of two pixels.
-constexpr std::array<std::array<double, 3>, kPoints> kCell{
-    {{1., 0., 0.}, {.5, .5, .5}, {.5, -.5, .5}, {0., 0., 1.}}};
-
-// The points of the last layer, and what its weights are scaled by to make the way back shorter
-// (EndsWorker::interpolate). A point at infinity: the coefficient of the highest degree.
-struct Point {
-  double at, scale;
-};
-constexpr std::array<Point, kSums> kProduct{
-    {{0., 1.}, {1., 2. / 3.}, {-1., 2. / 3.}, {.5, 8. / 3.}, {-.5, 8. / 3.}, {HUGE_VAL, 1.}}};
-// The five rows of taps at a point: a row of the input gives to the outputs from two rows above it to two
-// rows below, by the taps from the last one to the first.
-template <class Tap>
-double product_at(const Point& p, const Tap& tap) {
-  if (std::isinf(p.at)) return p.scale * tap(0);
-  double v = 0.;
-  for (int row = 0; row < 5; ++row) v = v * p.at + tap(row);
-  return p.scale * v;
+ArtcnnFold fold(const RifeNativeConv& inner, const RifeNativeConv& outer, int row, int column) {
+  const auto layer = [](const RifeNativeConv& conv) {
+    return onnx::ArtcnnLayer{
+        .in = conv.cin, .out = conv.cout, .weights = conv.weights.data(), .bias = conv.bias.data()};
+  };
+  return onnx::artcnn_fold(layer(inner), layer(outer), row, column);
 }
 
 // --- Words of the lanes ---
@@ -102,9 +66,9 @@ constexpr double kActivated = .5;
 // The 32 inputs of a pair of pixels: five rows of six columns of the luma, a one, nothing. The kernel takes
 // half from the luma: `one` has it back.
 struct Window {
-  const Fold& fold;
+  const ArtcnnFold& fold;
   std::vector<double> one;
-  Window(const Fold& of, const std::vector<double>& more) : fold(of), one(of.bias) {
+  Window(const ArtcnnFold& of, const std::vector<double>& more) : fold(of), one(of.bias) {
     for (std::size_t o = 0; o < one.size(); ++o) {
       if (!more.empty()) one[o] += more[o];
       for (int t = 0; t < 25; ++t) one[o] += .5 * fold.taps[o * 25 + at(t)];
@@ -134,7 +98,7 @@ void pack_wide(const RifeNativeConv& conv, int half_of, const Fours& to) {
                 double v = 0.;
                 for (int t = 0; t < 9; ++t) {
                   const float w = conv.weights[at((o * 9 + t) * C + 16 * c + input)];
-                  v += kCell[at(y)][at(t / 3)] * kCell[at(x)][at(t % 3)] * double{w};
+                  v += kArtcnnCell[at(y)][at(t / 3)] * kArtcnnCell[at(x)][at(t % 3)] * double{w};
                 }
                 return kActivated * ((y == 1 || y == 2) && (x == 0 || x == 3) ? .5 * v : v);
               }));
@@ -168,7 +132,7 @@ void pack_points(const RifeNativeConv& conv, int half_of, const Fours& to) {
                 double v = 0.;
                 for (int t = 0; t < 9; ++t) {
                   const float w = conv.weights[at((output_of(tile, output) * 9 + t) * C + 16 * c + input)];
-                  v += kCell[at(y)][at(t / 3)] * kCell[at(x)][at(t % 3)] * double{w};
+                  v += kArtcnnCell[at(y)][at(t / 3)] * kArtcnnCell[at(x)][at(t % 3)] * double{w};
                 }
                 return kActivated * (y == 2 ? -v : v) * ((y == 1 || y == 2) && (x == 0 || x == 3) ? .5 : 1.);
               }));
@@ -183,8 +147,8 @@ void pack_points(const RifeNativeConv& conv, int half_of, const Fours& to) {
 
 // The folded layers of both ends.
 struct Folded {
-  Fold first, last, light;    // the luma to C channels; those to the phases; the luma to the phases
-  std::vector<double> outer;  // what the biases of the last wide layer's residual and of the phases add
+  ArtcnnFold first, last, light;  // the luma to C channels; those to the phases; the luma to the phases
+  std::vector<double> outer;      // what the biases of the last wide layer's residual and of the phases add
   Folded(const std::array<RifeNativeConv, 7>& conv, int row, int column)
       : first(fold(conv[0], conv[1], row, column)),
         last(fold(conv[5], conv[6], row, column)),
@@ -209,11 +173,11 @@ void pack_ends(const Folded& net, int half_of, const Fours& to) {
           to.put(word++, lane, l.word(k, [&](int output, int input) {
             return kActivated * window(first + channel(tile % 2, output), tile / 2, 16 * c + input);
           }));
-    for (const Point& p : kProduct)
+    for (int p = 0; p < kSums; ++p)
       for (int c = 0; c < S::kTaps; ++c)
         for (int k = 0; k < 2; ++k)
           to.put(word++, lane, l.word(k, [&](int output, int input) {
-            return product_at(
+            return onnx::artcnn_product_at(
                 p, [&](int row) { return net.last.tap(output % 4, row, c - output / 4, first + input); });
           }));
     for (int c = 0; c < S::kGroups; ++c)
@@ -240,7 +204,8 @@ struct Taken {
 
   // By the eight inputs that a border reads of the luma (Luma::border), for the pixel e of a pair whose pixel
   // `own` is on the border.
-  double light(const Fold& f, const std::vector<double>& more, int output, int e, int own, int input) const {
+  double light(const ArtcnnFold& f, const std::vector<double>& more, int output, int e, int own,
+               int input) const {
     if (column != 0 && e != own) return 0.;
     const int taps = row != 0 && column != 0 ? 1 : 5;
     const auto tap = [&](int t) { return f.tap(output, row == 0 ? t : 2, column == 0 ? t : 2, 0); };
@@ -255,11 +220,11 @@ struct Taken {
   }
   // By an input of the last activation: at a point of the product for a border that is a column, by a tap for
   // the others.
-  double sum(const Fold& f, int i, int output, int input) const {
+  double sum(const ArtcnnFold& f, int i, int output, int input) const {
     const int e = output / 4;
     if (column != 0 && e != side) return 0.;
     if (row == 0)
-      return sign * product_at(kProduct[at(i)], [&](int t) { return f.tap(output % 4, t, 2, input); });
+      return sign * onnx::artcnn_product_at(i, [&](int t) { return f.tap(output % 4, t, 2, input); });
     return sign * f.tap(output % 4, 2, column == 0 ? i - e : 2, input);
   }
   // The words that sum() makes.

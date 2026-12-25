@@ -129,6 +129,10 @@ inline constexpr TrialOption kTrialEnv[]{
     // Vulkan, SPAN b8f64 at 1080p; the log of a first opening on a Radeon 860M with --vk-no-matrix and
     // KIRARI_AB_VK_RESIDENT=1 (AMD's compiler).
     {"KIRARI_AB_VK_RESIDENT",                 Trial::Fallback,  "2027-02-28", "docs/engines.md"},
+    // Vulkan: ArtCNN by its own kernel or by the graph, the faster one on the card by default; 0 the graph
+    // (fallback, ABBA), 1 the kernel, even where it is set aside (nets/artcnn/plan.h, suits).
+    // Measure: ABBA "1" against "0" at 1080p on an RX 6500, a Radeon 860M and a T4 with --vk-no-matrix.
+    {"KIRARI_AB_VK_ARTCNN",                   Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Vulkan: 3 × 3 Conv through Winograd with one tile per lane (net/conv_lane_wino.h, Target::lane_wino),
     // offered by default without cooperative matrices under RADV, each large layer keeping it only if it is
     // the fastest one there; 0 turns it off (fallback, ABBA), 1 offers it to every card able to run it. Left
