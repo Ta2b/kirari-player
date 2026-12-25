@@ -50,6 +50,7 @@ void apply_anime(const GradeSettings& s, GradeParams& p) {
   // Extended colors, always whole: the HDR grade uses the display's gamut; whoever wants the source's colors
   // turns the grade off.
   p.an_gamut = 1.0;
+  p.an_vivid = true;
   p.emit_strength = s.emitters ? 1.0 : 0.0;
   p.emit_view = s.emitters_mask ? 1.0 : 0.0;
 }

@@ -129,9 +129,11 @@ struct Content {
   float curve = 0.0F;
   float gain = 1.0F;
   float gamut = 0.0F;
+  std::array<float, 3> white{};  // nits of the signal: the opened top (from, to) and the peak; 0: neither
   GradeAxis axis;
   bool look() const { return toe > 0.0F; }
   bool display() const { return reference > 0.0F; }
+  bool vivid() const { return white[0] > 0.0F; }
   bool any() const { return look() || display(); }
   friend bool operator==(const Content&, const Content&) = default;
 };
@@ -229,6 +231,8 @@ struct GradePass::Impl {
 
   void set_values();
   void set_texts();
+  double shown_gray(const OutputTune& screen, double nits) const;
+  void add_axis(std::vector<pl_shader_var>& vars) const;
   bool fill(pl_dispatch dispatch);
   bool ready(pl_dispatch dispatch);
   bool run(pl_dispatch dispatch, const std::string& text, pl_tex in, pl_tex out, int width, int height,
@@ -261,6 +265,9 @@ void GradePass::Impl::set_values() {
     content.curve = static_cast<float>(tune->curve_peak);
     content.gain = static_cast<float>(tune->curve_gain);
     content.gamut = static_cast<float>(p.an_gamut);
+    if (look && tune->top > 0.0)
+      content.white = {static_cast<float>(tune->top_from / k), static_cast<float>(tune->top / k),
+                       static_cast<float>(tune->panel_peak / k)};
   }
   content.axis = grade_axis(brightest(p));
 
@@ -304,10 +311,10 @@ void GradePass::Impl::set_texts() {
   tile = parts.clean || parts.black ? kTile : kAloneTile;
   pass_text = std::format(
       "#define KG_WIDE {}\n#define KG_HIGH {}\n#define KG_EACH ivec2({}, {})\n#define KG_EACH_COUNT {}\n"
-      "#define KG_NODES {}\n#define KG_TABLED {:d}\n#define KG_CLEAN {:d}\n#define KG_BLACK {:d}\n"
-      "#define KG_SDR {:d}\n#define KG_EMIT {:d}\n{}",
+      "#define KG_NODES {}\n#define KG_TABLED {:d}\n#define KG_AXIS {:d}\n#define KG_CLEAN {:d}\n"
+      "#define KG_BLACK {:d}\n#define KG_SDR {:d}\n#define KG_EMIT {:d}\n{}",
       tile.wide, tile.high, tile.across, tile.down, tile.across * tile.down, kGradeTableSize, parts.tabled,
-      parts.clean, parts.black, parts.sdr, parts.emit, shaders::grade_common);
+      parts.tabled, parts.clean, parts.black, parts.sdr, parts.emit, shaders::grade_common);
   encoded = pass_text + encoded_light_glsl(parts.sdr) + std::string(shaders::grade_pass);
   direct_known = false;
 }
@@ -360,13 +367,29 @@ std::expected<void, Refusal> GradePass::set_looks(const std::array<const CubeLut
 
 // --- Table ---
 
+// A gray of the light before the look, in nits of the signal at the opened top.
+double GradePass::Impl::shown_gray(const OutputTune& screen, double nits) const {
+  const LookChain chain{.luts = slots, .mixes = params.look_mixes};
+  const double looked = look_neutral(chain, look_toe(static_cast<double>(content.toe)), nits);
+  const double shown = compress_neutral(looked, screen.reference, screen.curve_peak) * screen.curve_gain;
+  return open_top(shown, screen.top_from, screen.top) * kContentReferenceNits / screen.reference;
+}
+
+void GradePass::Impl::add_axis(std::vector<pl_shader_var>& vars) const {
+  vars.push_back(uniform(pl_var_float("kg_axis_shift"), &content.axis.shift));
+  vars.push_back(uniform(pl_var_vec3("kg_axis_low"), content.axis.poly.data()));
+  vars.push_back(uniform(pl_var_vec2("kg_axis_high"), &content.axis.poly[3]));
+}
+
 bool GradePass::Impl::fill(pl_dispatch dispatch) {
   Nodes nits{};
   Nodes codes{};
+  Nodes grays{};
   for (std::size_t i = 0; i < nits.size(); ++i) {
     const double at = axis_nits(content.axis, static_cast<double>(i));
     nits.at(i) = static_cast<float>(at);
     codes.at(i) = static_cast<float>(pq::from_nits(at));
+    if (content.vivid() && tune) grays.at(i) = static_cast<float>(shown_gray(*tune, at));
   }
   std::vector<pl_shader_desc> descs;
   if (content.look()) {
@@ -388,11 +411,19 @@ bool GradePass::Impl::fill(pl_dispatch dispatch) {
     vars.push_back(uniform(pl_var_float("kg_gain"), &content.gain));
     vars.push_back(uniform(pl_var_float("kg_gamut"), &content.gamut));
   }
+  if (content.vivid()) {
+    vars.push_back(uniform(pl_var_vec3("kg_white"), content.white.data()));
+    vars.push_back(node_uniform("kg_axis_gray", grays));
+    add_axis(vars);
+  }
   std::string text(shaders::grade_table);
   constexpr std::string_view kMark = "//@KG_STACK@";
   text.replace(text.find(kMark), kMark.size(), content.look() ? stack : std::string());
-  text = std::format("#define KG_NODES {}\n#define KG_LOOK {:d}\n#define KG_DISPLAY {:d}\n{}{}",
-                     kGradeTableSize, content.look(), content.display(), shaders::grade_common, text);
+  text = std::format(
+      "#define KG_NODES {}\n#define KG_LOOK {:d}\n#define KG_DISPLAY {:d}\n#define KG_VIVID {:d}\n"
+      "#define KG_AXIS {:d}\n{}{}",
+      kGradeTableSize, content.look(), content.display(), content.vivid(), content.vivid(),
+      shaders::grade_common, text);
   pl_custom_shader custom{};
   custom.header = text.c_str();
   custom.body = "kg_build();";
@@ -466,9 +497,7 @@ bool GradePass::Impl::run(pl_dispatch dispatch, const std::string& text, pl_tex 
   };
   if (parts.tabled) {
     descs.push_back(sampled("KG_TABLE", table, PL_TEX_SAMPLE_LINEAR));
-    vars.push_back(uniform(pl_var_float("kg_axis_shift"), &content.axis.shift));
-    vars.push_back(uniform(pl_var_vec3("kg_axis_low"), content.axis.poly.data()));
-    vars.push_back(uniform(pl_var_vec2("kg_axis_high"), &content.axis.poly[3]));
+    add_axis(vars);
     vars.push_back(uniform(pl_var_vec2("kg_top"), v.top.data()));
   }
   if (parts.black) {

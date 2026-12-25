@@ -32,12 +32,6 @@ shared uint kg_blocks[KG_BLOCK_ROW * KG_BLOCK_ROWS];
 // The player's HDR grade ("anime HDR" method): a fixed lift (the same in all shots: a skin, a wall, a shirt
 // keep their level from one shot to the next), deep blacks according to the series, the punch (contrast,
 // saturation), a shoulder below the peak. Nits of BT.2020 in and out.
-const mat3 KG_RGB_TO_LMS = mat3(0.6166884418, 0.3601590705, 0.0230432935,
-                                0.2651401962, 0.6358564847, 0.0990302336,
-                                0.1001506451, 0.2040043234, 0.6963246774);
-const mat3 KG_LMS_TO_RGB = mat3(2.1401404110, -1.2463559505, 0.1064317259,
-                                -0.8848324528, 2.1631727207, -0.2783615921,
-                                -0.0485790580, -0.4544909080, 1.5023562946);
 const vec3 KG_OK_L = vec3(0.2104542553, 0.7936177850, -0.0040720468);
 
 vec3 kg_oklab(vec3 q, float level, float k) {
@@ -126,11 +120,8 @@ ivec2 kg_margin(uint i) {
 // --- Table, grain ---
 
 #if KG_TABLED
-// The nodes are where a polynomial of the logarithm puts them (render/grade_axis.h).
 vec4 kg_read(vec3 n) {
-    vec3 l = log2(max(n, 0.0) + kg_axis_shift);
-    vec3 node = kg_axis_low.x + l * (kg_axis_low.y + l * (kg_axis_low.z + l * (kg_axis_high.x + l * kg_axis_high.y)));
-    return textureLod(KG_TABLE, (node + 0.5) / float(KG_NODES), 0.0);
+    return textureLod(KG_TABLE, (kg_node(n) + 0.5) / float(KG_NODES), 0.0);
 }
 #endif
 

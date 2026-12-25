@@ -194,15 +194,15 @@ constexpr std::array kMenuTexts{
           "La luminosité des lumières les plus vives, en nits du contenu : KDE les montre plus lumineuses (× "
           "sa luminosité SDR / 203). Auto la lit sur l'écran ; à régler à la main si les éclats paraissent "
           "écrêtés ou ternes. Recommandé : auto."},
-    Entry{
-        "How bright whites and skin are, in % of the display peak. 40 % keeps colours dense and leaves the "
-        "top for lights. Higher is brighter but paler, and the brightest highlights clip at the peak. Lower "
-        "makes the picture calmer, and spares OLED panels that dim large bright areas, but never goes below "
-        "SDR white. Recommended: 40 %.",
-        "La luminosité des blancs et de la peau, en % du pic de l'écran. 40 % garde des couleurs denses et "
-        "laisse le haut aux lumières. Plus haut, l'image est plus claire mais plus pâle, et les éclats les "
-        "plus vifs s'écrêtent au pic. Plus bas, l'image est plus calme et ménage les OLED qui baissent les "
-        "grandes zones claires, sans jamais passer sous le blanc SDR. Recommandé : 40 %."},
+    Entry{"How bright white surfaces and skin are, in % of the display peak. The purest whites, those of "
+          "lights, go up to half more. 40 % keeps colours dense. Higher is brighter but paler, and the "
+          "brightest highlights clip at the peak. Lower makes the picture calmer, and spares OLED panels "
+          "that dim large bright areas, but never goes below SDR white. Recommended: 40 %.",
+          "La luminosité des surfaces blanches et de la peau, en % du pic de l'écran. Les blancs les plus "
+          "purs, ceux des lumières, montent jusqu'à moitié plus. 40 % garde des couleurs denses. Plus haut, "
+          "l'image est plus claire mais plus pâle, et les éclats les plus vifs s'écrêtent au pic. Plus bas, "
+          "l'image est plus calme et ménage les OLED qui baissent les grandes zones claires, sans jamais "
+          "passer sous le blanc SDR. Recommandé : 40 %."},
     Entry{"Calm", "Calme"},
     Entry{
         "Dims the whole picture during flashing that could trigger seizures (more than three flashes a "

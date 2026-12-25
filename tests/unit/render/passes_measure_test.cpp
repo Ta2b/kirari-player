@@ -151,6 +151,7 @@ TEST_CASE("measure: each pass of a 4K source graded before the warp", "[.measure
     GradeParams params = player_params(1000.0);
     params.white_level = 0.40;
     params.an_gamut = 1.0;
+    params.an_vivid = true;
     params.shadows = 0.5;
     if (look) {
       set_player_output(gpu, pile, 1000.0);
