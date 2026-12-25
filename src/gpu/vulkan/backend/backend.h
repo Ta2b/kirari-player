@@ -146,7 +146,7 @@ class VulkanBackend final : public Backend {
   // 100 %) advances with them; nothing (reload), neither stop nor progress. A stop and a network that cannot
   // be judged (non-finite value of the reference computation) are returned as they are, without fallback.
   // strict: the build's gate (BuildRequest::strict); nothing, that of the options. Returns what the choices
-  // became (kept, float sums, reference kernels).
+  // became (kept, layers given back to their known kernel, float sums, reference kernels).
   std::expected<void, Refusal> to_reference_kernels(net::ArtifactData& data) const;
   std::expected<net::GateVerdict, Refusal> gate(const ModelSpec& model, net::ArtifactData& data,
                                                 const net::Autotuner* tuner = nullptr,

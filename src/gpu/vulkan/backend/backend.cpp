@@ -607,7 +607,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
     // The ranks of a table are recorded layer by layer: each agrees on its own, their sum can end up too far
     // from the float computation. RIFE 4.25 under a fully recorded table (RTX 4070 Ti): encoder with
     // reference kernels, block 3 with float sums, 4.91 → 5.47 ms per frame.
-    if (*verdict != net::GateVerdict::Keep && tuner->from_table() > 0) {
+    if (*verdict > net::GateVerdict::GivenBack && tuner->from_table() > 0) {
       if (auto ok = without_table(model, request, *data, *verdict, progress); !ok)
         return std::unexpected(ok.error());
     }
@@ -714,8 +714,10 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
                              .report = progress != nullptr ? progress->report : nullptr,
                              .from = net::layers_share(tuner),
                              .to = 1.0F};
+  const std::vector<net::KernelChoice> known =
+      tuner != nullptr ? tuner->known_choices(data.choices) : std::vector<net::KernelChoice>{};
   auto gated = net::gate_network(*context_, *memory_, *pipelines_, data.graph, data.choices, profile_.target,
-                                 watch, strict.value_or(options_.strict_precision));
+                                 watch, strict.value_or(options_.strict_precision), known);
   // A stop goes through the gate, as does a network that its non-finite values prevent from being judged and
   // a lost device: none of these is settled by the reference kernels, which an artifact would then keep for
   // good (RX 6500: SPAN at 1080p taken again at 1.26 s per frame instead of 0.4 s).

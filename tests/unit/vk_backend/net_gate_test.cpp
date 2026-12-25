@@ -1,6 +1,7 @@
 // The autotuner's end-to-end gate (tune/gate.h): the network with the autotuner's choices replayed against
 // its float twin. Correct variants pass the gate; a loss of more than kGateLossDb below the reference kernels
-// does not pass, except above kGateInvisibleDb, where it cannot be seen.
+// does not pass, except above kGateInvisibleDb, where it cannot be seen. What does not pass is taken back a
+// little at a time, the layers won by untried kernels first.
 #include <algorithm>
 #include <cstddef>
 #include <limits>
@@ -73,35 +74,129 @@ TEST_CASE("End-to-end gate: the reference kernels have no gap, correct variants 
 
 TEST_CASE("End-to-end gate: the verdict follows the loss under the reference kernels",
           "[vk_backend][net][gate][no_device]") {
-  using vk::net::gate_verdict;
-  using vk::net::GateVerdict;
+  using vk::net::passes_gate;
   // SPAN b5f48 on lavapipe (docs/engines.md): 81.6 dB with reference kernels, 74.3 dB in float16 sums.
-  CHECK(gate_verdict(81.6, 81.6, std::nullopt) == GateVerdict::Keep);
-  CHECK(gate_verdict(81.6, 81.2, std::nullopt) == GateVerdict::Keep);
+  CHECK(passes_gate(81.6, 81.6));
+  CHECK(passes_gate(81.6, 81.2));
   // Above kGateInvisibleDb, the loss cannot be seen: SPAN b5f48 in float16 sums (74.3 dB here, 70 dB on a
   // real image) keeps its choices, and its speed on an Ada GeForce (like 0.10.3).
-  CHECK(gate_verdict(81.6, 74.3, std::nullopt) == GateVerdict::Keep);
-  CHECK(gate_verdict(75.2, 70.3, 75.0) == GateVerdict::Keep);
-  CHECK(gate_verdict(81.6, 78.7, std::nullopt) == GateVerdict::Keep);
-  // Under this threshold, quality first: more than 0.5 dB below the floor does not pass; full precision takes
-  // its place back if it holds, otherwise the reference kernels.
+  CHECK(passes_gate(81.6, 74.3));
+  CHECK(passes_gate(75.2, 70.3));
+  CHECK(passes_gate(81.6, 78.7));
+  // Under this threshold, quality first: more than 0.5 dB below the floor does not pass.
   CHECK(vk::net::kGateLossDb <= 0.5);
   CHECK(vk::net::kGateInvisibleDb >= 60.0);
-  CHECK(gate_verdict(58.0, 57.9, std::nullopt) == GateVerdict::Keep);
-  CHECK(gate_verdict(58.0, 55.0, std::nullopt) == GateVerdict::Reference);
-  CHECK(gate_verdict(58.0, 55.0, 57.8) == GateVerdict::FullPrecision);
-  CHECK(gate_verdict(81.6, 50.0, 70.0) == GateVerdict::FullPrecision);
-  CHECK(gate_verdict(81.6, 50.0, 52.0) == GateVerdict::Reference);
-  // "Speed over precision" unchecked: only the 0.5 dB rule, as before the invisible threshold.
-  CHECK(gate_verdict(81.6, 74.3, std::nullopt, true) == GateVerdict::Reference);
-  CHECK(gate_verdict(81.6, 74.3, 81.4, true) == GateVerdict::FullPrecision);
-  CHECK(gate_verdict(81.6, 81.2, std::nullopt, true) == GateVerdict::Keep);
+  CHECK(passes_gate(58.0, 57.9));
+  CHECK_FALSE(passes_gate(58.0, 55.0));
+  CHECK_FALSE(passes_gate(81.6, 52.0));
+  // "Speed over precision" unchecked: the 0.5 dB rule, and a threshold far above the other one. RIFE 4.22
+  // lite, block 1: 92.7 against 93.7 dB; TemporalFix's encoder with float16 products: 78.9 against 86.1.
+  CHECK_FALSE(passes_gate(81.6, 74.3, true));
+  CHECK(passes_gate(81.6, 81.4, true));
+  CHECK(passes_gate(78.0, 77.6, true));
+  CHECK(passes_gate(93.7, 92.7, true));
+  CHECK_FALSE(passes_gate(86.1, 78.9, true));
   // RIFE 4.25: 77.9 against 77.8 dB, kept.
-  CHECK(gate_verdict(77.9, 77.8, 77.9) == GateVerdict::Keep);
+  CHECK(passes_gate(77.9, 77.8));
   // A non-finite value in the output: never kept.
-  const double broken = -std::numeric_limits<double>::infinity();
-  CHECK(gate_verdict(81.6, broken, 81.6) == GateVerdict::FullPrecision);
-  CHECK(gate_verdict(81.6, broken, broken) == GateVerdict::Reference);
+  CHECK_FALSE(passes_gate(81.6, -std::numeric_limits<double>::infinity()));
+}
+
+TEST_CASE("End-to-end gate: the layers of untried kernels are given back a quarter at a time",
+          "[vk_backend][net][gate][no_device]") {
+  using vk::net::GateSet;
+  using vk::net::GateVerdict;
+  using vk::net::KernelChoice;
+  const KernelChoice direct{.variant = "direct"};
+  const KernelChoice low{.variant = "tiled_f16p"};
+  const KernelChoice untried{.variant = "lane_wino_f16p", .tuning = {2, 32, 16, 1}};
+  // A network of eight layers, the second and the last of which no untried kernel takes.
+  const std::vector<KernelChoice> reference(8, direct);
+  std::vector<KernelChoice> known(8, low);
+  known[1] = direct;
+  std::vector<KernelChoice> tuned(8, untried);
+  tuned[1] = known[1];
+  tuned[7] = known[7];
+  const auto given_back = [&](std::size_t layers) {
+    std::vector<KernelChoice> choices = tuned;
+    std::copy_n(known.begin(), layers, choices.begin());
+    return choices;
+  };
+  const std::vector<GateSet> order = vk::net::gate_order(tuned, known, reference);
+  REQUIRE(order.size() == 6U);
+  CHECK(order[0].choices == tuned);
+  CHECK(order[0].verdict == GateVerdict::Keep);
+  // Six layers to give back: two, three, five, six of them, that is up to the third, the fourth…
+  for (const auto& [set, upto] :
+       {std::pair{1U, 3U}, std::pair{2U, 4U}, std::pair{3U, 6U}, std::pair{4U, 7U}}) {
+    INFO("set " << set);
+    CHECK(order[set].choices == given_back(upto));
+    CHECK(order[set].verdict == GateVerdict::GivenBack);
+  }
+  CHECK(order[4].choices == known);
+  CHECK(order[5].choices == reference);
+  CHECK(order[5].verdict == GateVerdict::FullPrecision);
+  // The first set that passes is kept, with its own figure; the reference kernels if none does.
+  const vk::net::Gated half = vk::net::settle_gate(order, reference, std::vector{75.0, 53.7, 56.0, 62.1});
+  CHECK(half.verdict == GateVerdict::GivenBack);
+  CHECK(half.choices == order[2].choices);
+  CHECK(half.db == Catch::Approx(62.1));
+  CHECK(half.fallback.contains("3 layers back"));
+  const vk::net::Gated none =
+      vk::net::settle_gate(order, reference, std::vector{75.0, 53.7, 56.0, 57.0, 58.0, 59.0, 59.0});
+  CHECK(none.verdict == GateVerdict::Reference);
+  CHECK(none.choices == reference);
+  CHECK(none.db == Catch::Approx(53.7));
+  // One layer: a single step. No untried kernel, or none known: the choices, then their float sums.
+  std::vector<KernelChoice> one = known;
+  one[4] = untried;
+  CHECK(vk::net::gate_order(one, known, reference).size() == 3U);
+  CHECK(vk::net::gate_order(known, known, reference).size() == 2U);
+  CHECK(vk::net::gate_order(known, {}, reference).size() == 2U);
+  CHECK(vk::net::gate_order(reference, reference, reference).size() == 1U);
+  CHECK(GateVerdict::Keep < GateVerdict::GivenBack);
+  CHECK(GateVerdict::GivenBack < GateVerdict::FullPrecision);
+  CHECK(GateVerdict::FullPrecision < GateVerdict::Reference);
+}
+
+// The same with a network: the strict gate takes back what float16 sums lose, up to the known choices, and no
+// further.
+TEST_CASE("End-to-end gate: refused choices end on the known ones, not on the reference kernels",
+          "[vk_backend][net][gate]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  const kirari::lower::Graph graph = build(true);
+  const auto reference = require_value(vk::net::reference_choices(graph, rig.target));
+  std::vector<vk::net::KernelChoice> tuned = reference;
+  std::vector<vk::net::KernelChoice> known = reference;
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+    const auto options = require_value(vk::net::candidates(graph, k, rig.target));
+    const auto low = std::ranges::find_if(options, vk::net::low_precision);
+    if (low != options.end()) tuned[k] = *low;
+    // Another kernel than the reference, that the gate lets through.
+    const auto exact = std::ranges::find_if(options, [&](const vk::net::KernelChoice& c) {
+      return !vk::net::low_precision(c) && c != reference[k];
+    });
+    if (exact != options.end()) known[k] = *exact;
+  }
+  if (tuned == reference) SKIP("no reduced precision on " << rig.context->caps().device_name);
+  const std::vector<std::vector<vk::net::KernelChoice>> sets{reference, tuned, known};
+  const auto played = require_value(
+      vk::net::network_fidelity(*rig.context, *rig.memory, *rig.pipelines, graph, sets, rig.target));
+  INFO("reference " << played.db[0] << " dB, tuned " << played.db[1] << " dB, known " << played.db[2]
+                    << " dB");
+  REQUIRE(vk::net::passes_gate(played.db[0], played.db[2], true));
+  const auto gated = require_value(vk::net::gate_network(*rig.context, *rig.memory, *rig.pipelines, graph,
+                                                         tuned, rig.target, {}, true, known));
+  INFO(gated.fallback);
+  CHECK(gated.db >= played.db[0] - vk::net::kGateLossDb);
+  if (vk::net::passes_gate(played.db[0], played.db[1], true)) {
+    CHECK(gated.verdict == vk::net::GateVerdict::Keep);
+  } else {
+    CHECK(gated.verdict == vk::net::GateVerdict::GivenBack);
+  }
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k)
+    CHECK((gated.choices[k] == tuned[k] || gated.choices[k] == known[k]));
 }
 
 TEST_CASE("End-to-end gate: the float twin and the fidelity of the reference kernels",
@@ -272,10 +367,9 @@ TEST_CASE("End-to-end gate: what float sums keep is announced with its own loss"
   using vk::net::KernelChoice;
   const std::vector<KernelChoice> tuned{{.variant = "coopmat_acc16"}, {.variant = "c64_wino_f32"}};
   const std::vector<KernelChoice> reference{{.variant = "direct"}, {.variant = "direct"}};
-  const std::vector<std::vector<KernelChoice>> sets{reference, tuned,
-                                                    vk::net::full_precision(tuned, reference)};
-  const vk::net::Gated wider =
-      vk::net::settle_gate({.choices = tuned}, sets, std::vector<double>{58.0, 50.0, 57.9});
+  const std::vector<vk::net::GateSet> order = vk::net::gate_order(tuned, {}, reference);
+  REQUIRE(order.size() == 2U);
+  const vk::net::Gated wider = vk::net::settle_gate(order, reference, std::vector<double>{58.0, 50.0, 57.9});
   REQUIRE(wider.verdict == GateVerdict::FullPrecision);
   CHECK(wider.choices == std::vector<KernelChoice>{{.variant = "coopmat"}, {.variant = "c64_wino_f32"}});
   const PrecisionNotice notice = vk::net::precision_notice(wider.choices, wider, {});
@@ -283,13 +377,12 @@ TEST_CASE("End-to-end gate: what float sums keep is announced with its own loss"
   CHECK(notice.loss_measured);
   CHECK(notice.loss_db == Catch::Approx(57.9F));
   // Kept: the loss of the autotuner's choices. Reference kernels: nothing to say.
-  const vk::net::Gated kept =
-      vk::net::settle_gate({.choices = tuned}, sets, std::vector<double>{58.0, 57.8, 57.9});
+  const vk::net::Gated kept = vk::net::settle_gate(order, reference, std::vector<double>{58.0, 57.8});
   CHECK(kept.verdict == GateVerdict::Keep);
   CHECK(vk::net::precision_notice(kept.choices, kept, {}).layers == 2);
   CHECK(vk::net::precision_notice(kept.choices, kept, {}).loss_db == Catch::Approx(57.8F));
   const vk::net::Gated refused =
-      vk::net::settle_gate({.choices = tuned}, sets, std::vector<double>{58.0, 50.0, 50.0});
+      vk::net::settle_gate(order, reference, std::vector<double>{58.0, 50.0, 50.0});
   CHECK(refused.verdict == GateVerdict::Reference);
   CHECK(refused.choices == reference);
   CHECK(vk::net::precision_notice(refused.choices, refused, {}).layers == 0);
@@ -335,18 +428,17 @@ TEST_CASE("End-to-end gate: a fused engine announces what its pieces announce",
 // Exact reference kernels (200 dB) do not reject a variant that is correct but not identical.
 TEST_CASE("End-to-end gate: an exact floor does not reject a variant within rounding",
           "[vk_backend][net][gate][no_device]") {
-  using vk::net::gate_verdict;
-  using vk::net::GateVerdict;
-  CHECK(gate_verdict(vk::net::kGateExactDb, 100.0, std::nullopt) == GateVerdict::Keep);
-  CHECK(gate_verdict(vk::net::kGateExactDb, 140.0, std::nullopt) == GateVerdict::Keep);
+  using vk::net::passes_gate;
+  CHECK(passes_gate(vk::net::kGateExactDb, 100.0));
+  CHECK(passes_gate(vk::net::kGateExactDb, 140.0));
   // A real loss stays rejected under an exact floor (float32 graph), even above kGateInvisibleDb: precision
   // is wanted there.
-  CHECK(gate_verdict(vk::net::kGateExactDb, 70.0, std::nullopt) == GateVerdict::Reference);
-  CHECK(gate_verdict(vk::net::kGateExactDb, 70.0, 100.0) == GateVerdict::FullPrecision);
+  CHECK_FALSE(passes_gate(vk::net::kGateExactDb, 70.0));
+  CHECK_FALSE(passes_gate(vk::net::kGateExactDb, 85.0, true));
   // A measured floor (float16) keeps its rule: the ceiling does not reach it.
   CHECK(vk::net::kGateExactFloorDb > 82.0);
-  CHECK(gate_verdict(81.6, 81.2, std::nullopt) == GateVerdict::Keep);
-  CHECK(gate_verdict(58.0, 56.5, std::nullopt) == GateVerdict::Reference);
+  CHECK(passes_gate(81.6, 81.2));
+  CHECK_FALSE(passes_gate(58.0, 56.5));
 }
 
 namespace {

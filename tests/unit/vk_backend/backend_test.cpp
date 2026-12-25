@@ -679,9 +679,9 @@ TEST_CASE("Backend: a float twin short of memory is judged again at the next ope
   const auto unjudged = [](const Artifact& artifact) {
     return require_value(vk::net::deserialize(require_value(vk::net::read_file(artifact.path)))).unjudged;
   };
-  // The first submission of the twin, then that of its replay without the reduced sums.
+  // The first submission of the twin.
   Progress short_twin{.report = [&](float, const std::string& stage) {
-    if (stage == "lowered") backend->context().fail_next_submits(2);
+    if (stage == "lowered") backend->context().fail_next_submits(1);
   }};
   const Artifact first = require_value(backend->build(model, shapes(64, 64), short_twin));
   INFO(journal.text());

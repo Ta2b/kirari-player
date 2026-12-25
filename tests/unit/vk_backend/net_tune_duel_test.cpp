@@ -285,12 +285,22 @@ TEST_CASE("Duel: timed once per kind of layer, never without the output check",
   CHECK(tuner.duels() == 1);
   // Three kernels, each timed twice.
   CHECK(tuner.timings() == 6);
-  CHECK(tuner.duels_won() == (resident(first) || by_lanes(first) ? 1U : 0U));
+  const bool won = resident(first) || by_lanes(first);
+  CHECK(tuner.duels_won() == (won ? 1U : 0U));
   // Same shapes on other weights: the same choice, without timing again.
   CHECK(require_value(tuner.choose(graph, 2, options[2], "test")) == first);
   CHECK(tuner.duels() == 1);
   CHECK(tuner.timings() == 6);
   CHECK(tuner.reduced().size() == (net::announced_precision(first) ? 2U : 0U));
+  // Both can be given back to the choice that was timed first; a layer without a duel keeps its own.
+  const std::vector<net::KernelChoice> chosen{options[0].front(), first, first, options[3].front()};
+  const std::vector<net::KernelChoice> known = tuner.known_choices(chosen);
+  REQUIRE(known.size() == 4U);
+  CHECK((known == chosen) != won);
+  CHECK(known[0] == chosen[0]);
+  CHECK_FALSE((resident(known[1]) || by_lanes(known[1])));
+  CHECK(known[2] == known[1]);
+  CHECK(known[3] == chosen[3]);
 
   for (const net::TunerOptions off :
        {net::TunerOptions{.verify = false}, net::TunerOptions{.duels = false}}) {

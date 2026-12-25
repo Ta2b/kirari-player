@@ -61,8 +61,10 @@ namespace kirari::gpu::vk::net {
 // equal constants are one tensor; 52: GMFlow weighs positions in float (lower::promote_position_sums); 53:
 // LeakyRelus of five nodes in one (lower::fuse_leaky_relus), which opens Nhwc16 to GMFSS's networks, and
 // matrix products by rows of four values; 54: without matrices, the Conv by tiles from sixteen input channels
-// on, in settings of its own on NVIDIA's driver
-inline constexpr std::uint32_t kArtifactVersion = 54;
+// on, in settings of its own on NVIDIA's driver; 55: the gate gives the layers of an untried kernel back to
+// their known one, and under the strict rule keeps a loss above 80 dB (kGateStrictDb): the artifacts sent
+// back to the reference kernels are rebuilt
+inline constexpr std::uint32_t kArtifactVersion = 55;
 
 struct ShaderHash {
   std::string shader;

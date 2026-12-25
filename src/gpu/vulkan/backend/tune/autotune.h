@@ -212,6 +212,9 @@ class Autotuner {
   // duels), and those where one of these won.
   std::size_t duels() const { return duels_.size(); }
   std::size_t duels_won() const;
+  // These choices with each layer that an untried kernel won given back to the known choice it was timed
+  // against: what the end-to-end gate falls back on (tune/gate.h).
+  std::vector<KernelChoice> known_choices(std::span<const KernelChoice> choices) const;
   // Trial pipelines still alive: none between two layers (see trials_).
   std::size_t trial_pipelines() const { return trials_ ? trials_->size() : 0; }
   // One line per choice decided by measurement (layer, variant, median and standard deviation), and one per
@@ -390,7 +393,12 @@ class Autotuner {
   std::size_t timings_ = 0;
   std::size_t from_table_ = 0;
   std::size_t defaulted_ = 0;
-  std::map<std::string, std::optional<KernelChoice>> duels_;  // by cache_key: the untried kernel that won
+  struct Duel {
+    KernelChoice known;
+    std::optional<KernelChoice> winner;  // the untried kernel that won
+  };
+  std::map<std::string, Duel> duels_;           // by cache_key
+  std::map<std::size_t, KernelChoice> beaten_;  // by node, the known choice that an untried kernel replaced
   // The pipelines of the timed variants, apart from the backend's and returned after each measured layer,
   // with the VkPipelineCache that keeps their code: each variant of a layer is its own pipeline (its shapes
   // are specialization constants), and the driver keeps its own in RAM. In the backend's cache, they stayed
