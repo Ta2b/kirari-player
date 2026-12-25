@@ -1,0 +1,339 @@
+#version 450
+// A 3 × 3 Conv of stride 1 or 2 on a small image, one of many in a row (net/conv_held_sums.h), on cooperative matrices
+// of 16 × 16 × 16, for the drivers that spread them as device/matrix_lanes.h says. With SAME, x is added to the output
+// before its activation.
+//
+// The output is cut in strips of 16 columns, whose rows follow each other in one list, a strip after the other, an
+// image after the other. A group makes SHARES times sixteen channels of its share of the list, and its subgroups have
+// roles. The multipliers keep the sums of a few rows in their registers from the first inputs to the last. The inputs
+// go by steps of DEPTH times sixteen channels: the others, the movers, bring those of all the rows of the group to one
+// of the SLOTS of shared memory, and each weight takes in the registers the place of the one that has just served. So
+// the first product waits for the weights of one step, not of the layer, and the two sides meet once per step.
+//
+// The products of a row of taps, or of a step, add up in float16, everything after that in float. Reference:
+// lower/op_window.cpp (eval_conv).
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#include "net_tensor.glsl"
+#include "net_activation.glsl"
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+// Subgroups of 32 invocations required by the host.
+layout(local_size_x_id = 31) in;
+#include "net_conv_shape.glsl"
+layout(constant_id = 30) const uint SHARES = 1;  // tiles of sixteen output channels of a group
+layout(constant_id = 32) const uint ROWS = 1;    // of the output, of a group, at most
+layout(constant_id = 33) const uint SLOTS = 2;   // of a step of x, in shared memory
+layout(constant_id = 34) const uint TEAM = 1;    // movers that bring a step together
+layout(constant_id = 35) const uint SAME = 0;    // 1: x is the residual
+layout(constant_id = 36) const uint DEPTH = 1;   // of a step, in sixteens of input channels
+layout(constant_id = 37) const uint GROUPS_OF_ROWS = 1;
+
+const uint BLOCKS = 4u;  // of rows of a group: one for each of the matrix units of a unit
+const uint MULTIPLIERS = BLOCKS * SHARES;
+const uint MOVERS = gl_WorkGroupSize.x / 32u - MULTIPLIERS;
+const uint TEAMS = MOVERS / TEAM;
+const uint TILES = (ROWS + BLOCKS - 1u) / BLOCKS;  // of sums of a multiplier: one per row
+// The products that add up in float16: those of a row of taps for a single tile, where the matrix units wait anyway;
+// for more, those of a step (128 channels, L4: 23.6 µs, 26.6 by rows of taps).
+const uint RUN = TILES == 1u ? 3u : 9u;
+const uint KT = CIN / 16u, STEPS = KT / DEPTH;
+const uint STRIPS = (WOUT + 15u) / 16u;
+
+// The rows of x of a strip, with that above the first (and below the last, at stride 1), follow each other in a list;
+// a group has a window of it in shared memory: [row][pixel][slot][sixteen channels][eight of them], and an empty pack
+// per pixel (no bank conflict between the rows of a matrix).
+const uint EXTRA = 3u - SH;  // rows of a window that its outputs do not count, and columns
+const uint PASS = SH * HOUT + EXTRA;
+const uint WINDOW = SH * ROWS + EXTRA + EXTRA * ((ROWS + HOUT - 2u) / HOUT);
+const uint COLUMNS = 16u * SH + EXTRA;
+const uint PITCH = 2u * SLOTS * DEPTH + 1u;
+const uint ROW_Q = COLUMNS * PITCH;
+
+// A lane of a mover has one pack of a pixel in each round: a round is sixteen columns of a row, then the columns that
+// are left (EXTRA) of a few rows.
+const uint BANDS = WINDOW * DEPTH * SH, SIDE_ROWS = 16u / EXTRA;
+const uint BAND_ROUNDS = (BANDS + TEAM - 1u) / TEAM;
+const uint SIDES = (WINDOW * DEPTH + SIDE_ROWS - 1u) / SIDE_ROWS;
+const uint ROUNDS = BAND_ROUNDS + (SIDES + TEAM - 1u) / TEAM;
+
+#ifdef KIRARI_MATRIX_EMULATED
+#define Unit uint  // two channels
+const uint UNITS = 4u;
+#else
+#define Unit uvec2  // four
+const uint UNITS = 2u;
+#endif
+layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } src;
+layout(std430, binding = 0) readonly buffer SourceUnits { Unit v[]; } residual;
+// Tiles of 16 × 16 in the order of the lanes: [sixteen outputs][sixteen inputs][row and column of the tap], the outputs
+// of a tile numbered as channel_in_row says.
+layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 1) readonly buffer WeightLanes { uvec4 v[]; } weight_lanes;
+layout(std430, binding = 2) readonly buffer Bias { vec4 v[]; } bias;
+layout(std430, binding = 3) writeonly buffer Result { Unit v[]; } dst;
+
+shared uvec4 scratch[WINDOW * ROW_Q];
+const uint B_COLS = 0u;
+#define KIRARI_MATRIX_ACC16
+#define MATRIX_INPUT_STRIDE (SH * PITCH)
+#define MATRIX_WEIGHTS_BY_LANES
+#include "net_matrix.glsl"
+
+// --- Waiting ---
+
+#ifndef KIRARI_MATRIX_EMULATED
+shared uint fed[8], freed[8];  // of each slot: how many times a mover has filled its part, a multiplier has read it
+#define COUNT(count) atomicLoad(count, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsAcquire)
+#define WAIT(count, n)                          \
+  {                                             \
+    [[dont_unroll]] while (COUNT(count) < (n)); \
+    subgroupBarrier();                          \
+  }
+#define TELL(count)                                                                            \
+  {                                                                                            \
+    matrix_barrier();                                                                          \
+    if (gl_SubgroupInvocationID == 0u)                                                         \
+      atomicAdd(count, 1u, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsRelease); \
+  }
+#endif
+
+// --- The rows of a group ---
+
+const uint NONE = 0xFFFFFFFFu;
+uint first, count;  // its share of the output rows, counted over the strips
+uint window;        // its first row of the list
+uint under;         // its last row, counted from there
+// The row of the list above an output row.
+uint listed(uint row) {
+  const uint strip = row / HOUT;
+  return strip * PASS + (row - strip * HOUT) * SH;
+}
+void share_rows() {
+  const uint rows = N * STRIPS * HOUT, g = gl_WorkGroupID.x;
+  const uint each = rows / GROUPS_OF_ROWS, more = rows % GROUPS_OF_ROWS;
+  first = g * each + min(g, more);
+  count = each + (g < more ? 1u : 0u);
+  window = listed(first);
+  under = listed(first + count - 1u) + 2u - window;
+}
+
+// --- The movers ---
+
+uint from[ROUNDS];    // the pack of the first step in each of the lane's places
+uint to[ROUNDS];      // the place, in the first slot; none: NONE
+bool brings[ROUNDS];  // the pack is in the image
+uvec4 ahead[ROUNDS];
+
+// The places of a round: a pack of a pixel of the row `row` of the window (at y in its strip, 0 above the image).
+void place(uint q, uint row, uint strip, uint y, uint column, uint pack, uint step) {
+  const uint left = strip % STRIPS * 16u * SH, x = left + column - 1u;  // wraps, as y does
+  brings[q] = row <= under && y - 1u < HIN && x < WIN;
+  const uint image = N == 1u ? 0u : strip / STRIPS * HIN;
+  from[q] = brings[q] ? ((image + y - 1u) * WIN + x) * (CXP / 8u) + pack : 0u;
+  to[q] = row < WINDOW ? row * ROW_Q + column * PITCH + pack : NONE;
+  ahead[q] = src.v[from[q] + 2u * DEPTH * step];
+}
+void begin_to_move(uint member, uint step) {
+  // From one round to the next, the row goes down by a known number: few operations before the first pack is asked.
+  uint strip = window / PASS, y = window - strip * PASS, before = 0u;
+  [[unroll]] for (uint q = 0u; q < BAND_ROUNDS; ++q) {
+    const uint n = (q * TEAM + member) / SH, band = (q * TEAM + member) % SH, row = n / DEPTH;
+    y += row - before;
+    before = row;
+    [[unroll]] for (uint far = 0u; far < TEAM + 1u; far += PASS)
+      if (y >= PASS) y -= PASS, ++strip;
+    place(q, row, strip, y, 1u + band * 16u + MATRIX_LANE / 2u, 2u * (n % DEPTH) + MATRIX_LANE % 2u, step);
+  }
+  // The columns left: the first of the window and, at stride 1, the last.
+  [[unroll]] for (uint q = BAND_ROUNDS; q < ROUNDS; ++q) {
+    const uint n = ((q - BAND_ROUNDS) * TEAM + member) * SIDE_ROWS + MATRIX_LANE / (2u * EXTRA), row = n / DEPTH;
+    const uint its = (window + row) / PASS;
+    place(q, row, its, window + row - its * PASS, MATRIX_LANE / 2u % EXTRA * (COLUMNS - 1u),
+          2u * (n % DEPTH) + MATRIX_LANE % 2u, step);
+  }
+}
+void ask(uint step) {
+  [[unroll]] for (uint q = 0u; q < ROUNDS; ++q) ahead[q] = src.v[from[q] + 2u * DEPTH * step];
+}
+void store(uint step) {
+  const uint slot = step % SLOTS * DEPTH * 2u;
+  [[unroll]] for (uint q = 0u; q < ROUNDS; ++q)
+    if (to[q] != NONE) scratch[to[q] + slot] = brings[q] ? ahead[q] : uvec4(0u);
+}
+
+// --- The multipliers ---
+
+uint share, mine;    // its sixteen output channels in the group, its rows: TILES or one less
+uint left[TILES];    // of each: the first column of its strip in the image
+uint pixel[TILES];   // and that pixel in the images
+uint at[TILES];      // the place in shared memory of the first pixel above each
+MatrixSums chain[TILES];
+MatrixFloats sums[TILES];
+// [row and column of the tap][sixteen inputs]. As they come from memory: NVIDIA's compiler copies a matrix that lives
+// from a step to the next right after it is read, and each step waits for the memory.
+#ifdef KIRARI_MATRIX_EMULATED
+#define Held uint
+#define matrix_weights_of(held) (held)
+#else
+#define Held uvec4
+#endif
+Held held[9u * DEPTH];
+
+Held weight(uint step, uint tap, uint k) {
+  const uint tile = (((gl_WorkGroupID.y * SHARES + share) * KT + step * DEPTH + k) * 9u) + tap;
+#ifdef KIRARI_MATRIX_EMULATED
+  return tile;
+#else
+  return weight_lanes.v[tile * MATRIX_LANES + MATRIX_LANE];
+#endif
+}
+void ask_weights() {
+  share = MATRIX_GROUP / BLOCKS;
+  [[unroll]] for (uint i = 0u; i < 9u * DEPTH; ++i) held[i] = weight(0u, i / DEPTH, i % DEPTH);
+}
+
+void begin_to_multiply() {
+  // The blocks of an odd share go the other way: the longer ones of a unit's shares fall on different matrix units.
+  const uint turn = MATRIX_GROUP % BLOCKS, block = share % 2u == 1u ? BLOCKS - 1u - turn : turn;
+  mine = count / BLOCKS + (block < count % BLOCKS ? 1u : 0u);
+  const uint start = first + block * (count / BLOCKS) + min(block, count % BLOCKS);
+  [[unroll]] for (uint i = 0u; i < TILES; ++i) {
+    const uint row = start + min(i, max(mine, 1u) - 1u), strip = row / HOUT;
+    at[i] = (listed(row) - window) * ROW_Q;
+    left[i] = strip % STRIPS * 16u;
+    pixel[i] = ((N == 1u ? 0u : strip / STRIPS * HOUT) + row - strip * HOUT) * WOUT + left[i];
+    chain[i] = matrix_sums(0.0);
+    sums[i] = matrix_floats(chain[i]);
+  }
+}
+
+// All the steps, for this number of rows: a branch around the products alone would copy the weights that are read, and
+// wait for them.
+#define ADD_UP(tiles)                                          \
+  [[unroll]] for (uint i = 0u; i < (tiles); ++i) {             \
+    const MatrixFloats more = matrix_floats(chain[i]);         \
+    [[unroll]] for (uint e = 0u; e < MATRIX_VALUES(more); ++e) \
+      MATRIX_VALUE(sums[i], e) += MATRIX_VALUE(more, e);       \
+    chain[i] = matrix_sums(0.0);                               \
+  }
+#define PRODUCTS(tiles, step)                                                                      \
+  [[unroll]] for (uint tap = 0u; tap < 9u; ++tap)                                                  \
+    [[unroll]] for (uint k = 0u; k < DEPTH; ++k) {                                                 \
+      const MatrixWeights b = matrix_weights_of(held[tap * DEPTH + k]);                            \
+      const uint place = tap / 3u * ROW_Q + tap % 3u * PITCH + (step % SLOTS * DEPTH + k) * 2u;    \
+      [[unroll]] for (uint i = 0u; i < (tiles); ++i)                                               \
+        chain[i] = matrix_multiply_add(matrix_input(at[i] + place), b, chain[i]);                  \
+      held[tap * DEPTH + k] = weight(min(step + 1u, STEPS - 1u), tap, k);                          \
+      if (tap % RUN == RUN - 1u && tap < 8u && k == DEPTH - 1u) { ADD_UP(tiles) }                  \
+    }
+#ifdef KIRARI_MATRIX_EMULATED
+void multiply(uint step) {
+  if (mine == 0u) return;
+  PRODUCTS(TILES, step)  // the last row of a shorter block: another one twice
+  ADD_UP(TILES)
+}
+#else
+#define MULTIPLY(tiles)                                          \
+  [[dont_unroll]] for (uint step = 0u; step < STEPS; ++step) {   \
+    WAIT(fed[step % SLOTS], TEAM * (step / SLOTS + 1u))          \
+    PRODUCTS(tiles, step)                                        \
+    TELL(freed[step % SLOTS])                                    \
+    ADD_UP(tiles)                                                \
+  }
+#endif
+
+// --- The output ---
+
+// A lane has UNITS units of each of its rows.
+Unit own[UNITS * TILES];
+#ifdef KIRARI_MATRIX_EMULATED
+uint lane_pixel(uint u) { return MATRIX_LANE / 2u; }
+uint lane_unit(uint u) { return 2u * u + MATRIX_LANE % 2u; }
+#else
+uint lane_pixel(uint u) { return MATRIX_LANE / 4u + 8u * u; }
+uint lane_unit(uint u) { return MATRIX_LANE % 4u; }
+#endif
+// The unit u of the row i, in an image of `channels`; in no image: NONE.
+uint unit_at(uint i, uint u, uint channels) {
+  const uint each = 2u * UNITS;  // units of sixteen channels
+  const uint c = each * (gl_WorkGroupID.y * SHARES + share) + lane_unit(u);
+  return left[i] + lane_pixel(u) < WOUT ? (pixel[i] + lane_pixel(u)) * (channels / 16u * each) + c : NONE;
+}
+void ask_own() {
+  if (SAME == 0u) return;
+  [[unroll]] for (uint i = 0u; i < UNITS * TILES; ++i) {
+    const uint p = unit_at(i / UNITS, i % UNITS, CXP);
+    own[i] = residual.v[p == NONE ? 0u : p];
+  }
+}
+float activated(float v) { return net_activate(ACT, v, ALPHA, LO, HI, 0.0); }
+void finish() {
+  [[unroll]] for (uint i = 0u; i < UNITS * TILES; ++i) {
+    const uint u = i % UNITS, to = unit_at(i / UNITS, u, CYP);
+    if (to == NONE || i / UNITS >= mine) continue;
+    const uint four = 4u * (gl_WorkGroupID.y * SHARES + share);
+#ifdef KIRARI_MATRIX_EMULATED
+    vec2 v = vec2(MATRIX_VALUE(sums[i / UNITS], 2u * u), MATRIX_VALUE(sums[i / UNITS], 2u * u + 1u));
+    const vec4 constant = bias.v[four + lane_unit(u) / 2u];
+    v += lane_unit(u) % 2u == 0u ? constant.xy : constant.zw;
+    if (SAME == 1u) v += unpackHalf2x16(own[i]);
+    dst.v[to] = packFloat2x16(f16vec2(activated(v.x), activated(v.y)));
+#else
+    vec4 v = bias.v[four + lane_unit(u)];
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) v[e] += MATRIX_VALUE(sums[i / UNITS], 4u * u + e);
+    if (SAME == 1u) v += vec4(unpackHalf2x16(own[i].x), unpackHalf2x16(own[i].y));
+    dst.v[to] = uvec2(packFloat2x16(f16vec2(activated(v.x), activated(v.y))),
+                      packFloat2x16(f16vec2(activated(v.z), activated(v.w))));
+#endif
+  }
+}
+
+void main() {
+  const bool multiplies = MATRIX_GROUP < MULTIPLIERS;
+  const uint mover = MATRIX_GROUP - MULTIPLIERS, team = mover / TEAM, member = mover % TEAM;
+  share_rows();
+#ifndef KIRARI_MATRIX_EMULATED
+  if (gl_LocalInvocationIndex < 8u) fed[gl_LocalInvocationIndex] = freed[gl_LocalInvocationIndex] = 0u;
+  barrier();
+#endif
+  if (multiplies) {
+    ask_weights();
+    begin_to_multiply();
+    ask_own();
+#ifndef KIRARI_MATRIX_EMULATED
+    if (mine == TILES) {
+      MULTIPLY(TILES)
+    } else {
+      MULTIPLY(TILES - 1u)
+    }
+    finish();
+#endif
+  } else {
+    begin_to_move(member, team);
+#ifndef KIRARI_MATRIX_EMULATED
+    [[dont_unroll]] for (uint step = team; step < STEPS; step += TEAMS) {
+      WAIT(freed[step % SLOTS], MULTIPLIERS * (step / SLOTS))
+      store(step);
+      TELL(fed[step % SLOTS])
+      ask(min(step + TEAMS, STEPS - 1u));
+    }
+#endif
+  }
+#ifdef KIRARI_MATRIX_EMULATED
+  // In step: a CPU driver runs one invocation after the other, from barrier to barrier.
+  [[dont_unroll]] for (uint step = 0u; step < STEPS; ++step) {
+    if (!multiplies && step % TEAMS == team) store(step), ask(min(step + TEAMS, STEPS - 1u));
+    barrier();
+    if (multiplies) multiply(step);
+    barrier();
+  }
+  if (multiplies) finish();
+#endif
+}

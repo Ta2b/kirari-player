@@ -11,11 +11,13 @@
 namespace kirari::gpu::vk {
 namespace {
 
-constexpr VkImageSubresourceRange kColor{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-                                         .baseMipLevel = 0,
-                                         .levelCount = 1,
-                                         .baseArrayLayer = 0,
-                                         .layerCount = 1};
+constexpr VkImageSubresourceRange color_layers(std::uint32_t first, std::uint32_t count) {
+  return {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+          .baseMipLevel = 0,
+          .levelCount = 1,
+          .baseArrayLayer = first,
+          .layerCount = count};
+}
 
 Done check_format(const VkContext& context, VkFormat format, VkFormatFeatureFlags needed,
                   std::string_view what) {
@@ -34,6 +36,8 @@ Done check_spec(const VkContext& context, const ImageSpec& spec) {
   if (spec.width == 0 || spec.height == 0 || spec.width > limit || spec.height > limit)
     return refuse(RefusalCode::InputMismatch,
                   std::format("image {}x{} outside [1, {}]", spec.width, spec.height, limit));
+  if (spec.layers == 0 || spec.layers > ImageSet::kMostLayers)
+    return refuse(RefusalCode::InputMismatch, std::format("image of {} layers", spec.layers));
   if (auto ok = check_format(context, spec.stored, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT, "written"); !ok)
     return ok;
   return check_format(context, spec.sampled,
@@ -58,7 +62,7 @@ std::expected<VkImage, Refusal> make_image(const VkContext& context, const Image
       .format = spec.sampled,
       .extent = {.width = spec.width, .height = spec.height, .depth = 1},
       .mipLevels = 1,
-      .arrayLayers = 1,
+      .arrayLayers = spec.layers,
       .samples = VK_SAMPLE_COUNT_1_BIT,
       .tiling = VK_IMAGE_TILING_OPTIMAL,
       .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
@@ -72,15 +76,17 @@ std::expected<VkImage, Refusal> make_image(const VkContext& context, const Image
 }
 
 std::expected<VkImageView, Refusal> make_view(const VkContext& context, VkImage image, VkFormat format,
-                                              VkImageUsageFlags usage) {
+                                              VkImageUsageFlags usage,
+                                              const VkImageSubresourceRange& layers) {
   const VkImageViewUsageCreateInfo restricted{.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO,
                                               .usage = usage};
-  const VkImageViewCreateInfo info{.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-                                   .pNext = &restricted,
-                                   .image = image,
-                                   .viewType = VK_IMAGE_VIEW_TYPE_2D,
-                                   .format = format,
-                                   .subresourceRange = kColor};
+  const VkImageViewCreateInfo info{
+      .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+      .pNext = &restricted,
+      .image = image,
+      .viewType = layers.layerCount > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D,
+      .format = format,
+      .subresourceRange = layers};
   VkImageView view = VK_NULL_HANDLE;
   if (auto ok =
           check(context.fn().vkCreateImageView(context.device(), &info, nullptr, &view), "vkCreateImageView");
@@ -100,17 +106,25 @@ std::expected<ImageSet, Refusal> ImageSet::create(VkContext& context, MemoryAllo
     if (auto ok = check_spec(context, spec); !ok) return std::unexpected(ok.error());
     auto image = make_image(context, spec);
     if (!image) return std::unexpected(image.error());
-    set.images_.push_back({.image = *image});
+    set.images_.push_back({.image = *image, .views = {}, .others = {}});
   }
   if (auto ok = set.bind_memory(memory); !ok) return std::unexpected(ok.error());
   for (std::size_t i = 0; i < specs.size(); ++i) {
     Made& made = set.images_[i];
-    auto stored = make_view(context, made.image, specs[i].stored, VK_IMAGE_USAGE_STORAGE_BIT);
+    auto stored = make_view(context, made.image, specs[i].stored, VK_IMAGE_USAGE_STORAGE_BIT,
+                            color_layers(0, specs[i].layers));
     if (!stored) return std::unexpected(stored.error());
     made.views.stored = *stored;
-    auto sampled = make_view(context, made.image, specs[i].sampled, VK_IMAGE_USAGE_SAMPLED_BIT);
-    if (!sampled) return std::unexpected(sampled.error());
-    made.views.sampled = *sampled;
+    made.others.reserve(specs[i].layers - 1);
+    for (std::uint32_t layer = 0; layer < specs[i].layers; ++layer) {
+      auto sampled = make_view(context, made.image, specs[i].sampled, VK_IMAGE_USAGE_SAMPLED_BIT,
+                               color_layers(layer, 1));
+      if (!sampled) return std::unexpected(sampled.error());
+      if (layer == 0)
+        made.views.sampled = *sampled;
+      else
+        made.others.push_back(*sampled);
+    }
   }
   std::vector<VkImageMemoryBarrier> barriers;
   barriers.reserve(set.images_.size());
@@ -122,7 +136,7 @@ std::expected<ImageSet, Refusal> ImageSet::create(VkContext& context, MemoryAllo
                         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                         .image = made.image,
-                        .subresourceRange = kColor});
+                        .subresourceRange = color_layers(0, VK_REMAINING_ARRAY_LAYERS)});
   auto ready = context.run_once([&](VkCommandBuffer cb) {
     context.fn().vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                                       VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr,
@@ -186,6 +200,7 @@ void ImageSet::destroy() {
     for (const Made& made : images_) {
       if (made.views.stored != VK_NULL_HANDLE) fn.vkDestroyImageView(device, made.views.stored, nullptr);
       if (made.views.sampled != VK_NULL_HANDLE) fn.vkDestroyImageView(device, made.views.sampled, nullptr);
+      for (const VkImageView view : made.others) fn.vkDestroyImageView(device, view, nullptr);
       fn.vkDestroyImage(device, made.image, nullptr);
       context_->destroyed().note(handle_word(made.image));
     }

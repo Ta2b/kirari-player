@@ -1,43 +1,27 @@
 #version 450
-// Fused DistilDRBA, finish: output of block 2 upscaled ×4, flow, sigmoid of the mask; then the
-// full-resolution warps and the blend (the image), or, motion variant (MOTION = 1), the flow and mask of the
-// final warp. The five channels of Z that the tile upscales are read once per group into shared memory, instead
-// of twenty reads per pixel. Each invocation does two rows: an even row and the next read the
-// same four points of Z, and the horizontal interpolations are shared. See drba_fused.glsl.
+// Fused DistilDRBA, the image that it gives: what block 2 found (drba_fused_found.glsl), enlarged by four, then the
+// full-resolution warps and the blend. The points that a group enlarges are read once, into shared memory. Each
+// invocation does two rows: an even row and the next read the same four points, and the horizontal interpolations are
+// shared. See drba_fused.glsl.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "rife_fused.glsl"
 #include "drba_fused.glsl"
+#include "drba_fused_found.glsl"
 
 layout(local_size_x = 16, local_size_y = 8) in;
 
-layout(constant_id = 0) const uint MOTION = 0;
-layout(constant_id = 1) const uint PHASES = 0;  // 1: Y as block 2 leaves it without matrices, see read_z
 const uint S = 4u;  // the reduction of block 2 (kernels/spec/drba_fused.h)
 
-layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;  // the 20 channels kept, at h/8 × w/8
-layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;
-layout(std430, binding = 2) readonly buffer Pair12 { KIRARI_TENSOR v[]; } pair12;
-layout(std430, binding = 3) writeonly buffer Out { KIRARI_TENSOR v[]; } image;  // 3 planes (or the flow, 4)
-layout(std430, binding = 4) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;  // 1 plane (motion variant)
+layout(std430, binding = 2) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;
+layout(std430, binding = 3) readonly buffer Pair12 { KIRARI_TENSOR v[]; } pair12;
+layout(std430, binding = 4) writeonly buffer Out { KIRARI_TENSOR v[]; } image;  // 3 planes
 
 layout(push_constant) uniform Push {
   uint height;
   uint width;
 } pc;
-
-// DepthToSpace (CRD, 2) read on the fly: Z[c][zy][zx] = Y[4c + 2 (zy & 1) + (zx & 1)][zy >> 1][zx >> 1], Z of
-// zh × zw. PHASES: the 80 values of a pixel of F, half of Y, follow each other: by pixel of Y, by phase of the
-// DepthToSpace, by channel of Z (net/head_split.h, output_by_phase).
-float read_z(uint c, uint zy, uint zx, uint zh, uint zw) {
-  const uint phase = 2u * (zy & 1u) + (zx & 1u);
-  if (PHASES == 1u) {
-    const uint pixel = 2u * (zy >> 1u & 1u) + (zx >> 1u & 1u);
-    return float(y.v[((zy >> 2u) * (zw >> 2u) + (zx >> 2u)) * 80u + pixel * 20u + phase * 5u + c]);
-  }
-  return float(y.v[((4u * c + phase) * (zh / 2u) + (zy >> 1u)) * (zw / 2u) + (zx >> 1u)]);
-}
 
 // Half-pixel bilinear Resize of factor S (source coordinates clamped): the four neighbors and fractions.
 struct Enlarge {
@@ -76,7 +60,7 @@ float source_tap(uint which, uint p, FusedTap t) {
   return bilinear_blend(float(pair12.v[i00]), float(pair12.v[i01]), float(pair12.v[i10]), float(pair12.v[i11]), t.wx, t.wy);
 }
 
-// The Z tile of a group of 16 × 16 pixels: 16 / S + 2 points per side, five channels.
+// What a group of 16 × 16 pixels enlarges: 16 / S + 2 points per side, five values each.
 const uint kSide = 16u / S + 2u;
 const uint kCells = kSide * kSide;
 shared float tile[5u * kCells];
@@ -86,15 +70,16 @@ void main() {
   uint first = gl_WorkGroupID.y * 16u + 2u * gl_LocalInvocationID.y;
   uint zh = pc.height / S;
   uint zw = pc.width / S;
-  // The points of Z that the group's pixels read, clamped to Z like enlarge.
+  // The points that the group's pixels read, clamped like enlarge.
   const int left = int(gl_WorkGroupID.x * (16u / S)) - 1;
   const int top = int(gl_WorkGroupID.y * (16u / S)) - 1;
-  for (uint t = gl_LocalInvocationIndex; t < 5u * kCells; t += 128u) {
-    const uint c = t / kCells;
-    const uint i = t % kCells;
-    const uint zy = uint(clamp(top + int(i / kSide), 0, int(zh) - 1));
-    const uint zx = uint(clamp(left + int(i % kSide), 0, int(zw) - 1));
-    tile[t] = read_z(c, zy, zx, zh, zw);
+  const uint cell = gl_LocalInvocationIndex;
+  if (cell < kCells) {
+    const ivec2 size = ivec2(zw, zh);
+    const Found found =
+        found_at(clamp(ivec2(left, top) + ivec2(cell % kSide, cell / kSide), ivec2(0), size - 1), size);
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) tile[k * kCells + cell] = found.flow[k];
+    tile[4u * kCells + cell] = found.mask;
   }
   barrier();
   if (x >= pc.width || first >= pc.height) return;
@@ -109,7 +94,7 @@ void main() {
   float r[2][5];
   [[unroll]] for (uint k = 0u; k < 5u; ++k) {
     const uint at = k * kCells;
-    // The order of bilinear_blend: the two rows of Z first, then the vertical.
+    // The order of bilinear_blend: the two rows of points first, then the vertical.
     precise float upper = tile[at + y0 + x0] * (1.0 - e.wx) + tile[at + y0 + x1] * e.wx;
     precise float lower = tile[at + y1 + x0] * (1.0 - e.wx) + tile[at + y1 + x1] * e.wx;
     [[unroll]] for (uint j = 0u; j < 2u; ++j) {
@@ -125,11 +110,6 @@ void main() {
     float flow[4];
     [[unroll]] for (uint k = 0u; k < 4u; ++k) flow[k] = r[j][k] * float(S);
     float sig = rounded(1.0 / (1.0 + exp(-r[j][4])));
-    if (MOTION == 1u) {
-      [[unroll]] for (uint k = 0u; k < 4u; ++k) image.v[k * plane + o] = KIRARI_TENSOR(flow[k]);
-      mask.v[o] = KIRARI_TENSOR(sig);
-      continue;
-    }
     const bool before = drba_side(float(pair01.v[6u * plane])) == 0u;
     float rest = rounded(1.0 - sig);
     float warped[6];

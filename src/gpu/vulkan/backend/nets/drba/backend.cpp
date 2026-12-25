@@ -38,21 +38,19 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
                   std::format("fused DistilDRBA: fixed shape 1×7×{}×{} expected", h, w));
   }
   const std::filesystem::path folder = model.onnx_path.parent_path();
-  const std::size_t count = manifest->pieces.size();
-  // On a card with matrices, the glue computes the head of block 2 (drba_fused_glue_conv_matrix.comp), whose
-  // fixed part is not built, and separate kernels the final ConvTranspose of each block
-  // (rife_fused_tables_matrix.comp, drba_fused_project_matrix.comp): its piece stops before it.
-  const bool matrices = fused_glue_matrix_subgroup(profile_.target) != 0;
-  DrbaFusedKey key{.height = h, .width = w, .matrices = matrices};
-  // The encoder, the remainder of blocks 0 to 2 (without the fixed channels of their head), then the fixed
-  // parts of these heads (net/head_split.h), in the order of DrbaFusedKey::artifacts.
-  const std::size_t jobs = 2 * count - (matrices ? 2 : 1);
+  // On a card with matrices, kernels compute the ends of the blocks: the pieces stop before the final
+  // ConvTranspose, and start after the first Conv where the glue computes it, without its fixed part.
+  const DrbaEnds ends = drba_ends(profile_.target);
+  const bool matrices = ends != DrbaEnds::Pieces;
+  DrbaFusedKey key{.height = h, .width = w, .artifacts = {}, .ends = ends};
+  const std::vector<DrbaPiece> jobs = drba_pieces(ends);
   PrecisionNotice reduced;
   bool reused = true;
-  for (std::size_t job = 0; job < jobs; ++job) {
-    const std::size_t i = job < count ? job : job - count + 1;
-    const bool fixed = job >= count;
-    const bool last = i == kernels::kDrbaFusedBlocks;
+  for (std::size_t job = 0; job < jobs.size(); ++job) {
+    const auto [number, fixed] = jobs[job];
+    const auto i = static_cast<std::size_t>(number);
+    const bool last = number == kernels::kDrbaFusedBlocks;
+    const bool glued = number > 0 && drba_head_in_glue(ends, number - 1);
     const std::filesystem::path onnx = folder / core::path_from_utf8(manifest->pieces[i]);  // names in UTF-8
     auto sha = core::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
@@ -61,14 +59,14 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     // The encoder, one image at a time (fusion3).
     Shape input{.dims = {1, 3, h / kernels::kDrbaFusedReduce, w / kernels::kDrbaFusedReduce}};
     if (i > 0) {
-      const kernels::DrbaFusedDims x = kernels::drba_fused_x(static_cast<int>(i) - 1, h, w);
+      const kernels::DrbaFusedDims x = kernels::drba_fused_x(number - 1, h, w);
       input = {.dims = {1, x.channels, x.height, x.width}};
     }
     Progress part{.report =
-                      [&progress, job, jobs](float fraction, const std::string& stage) {
+                      [&progress, job, count = jobs.size()](float fraction, const std::string& stage) {
                         if (!progress.report) return;
-                        progress.report((static_cast<float>(job) + fraction) / static_cast<float>(jobs),
-                                        std::format("fused DistilDRBA {}/{}: {}", job + 1, jobs, stage));
+                        progress.report((static_cast<float>(job) + fraction) / static_cast<float>(count),
+                                        std::format("fused DistilDRBA {}/{}: {}", job + 1, count, stage));
                       },
                   .stop = progress.stop};
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
@@ -82,9 +80,10 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     const DrbaHalfSums halves = drba_half_sums(profile_.target, options_);
     request->strict = halves == DrbaHalfSums::None || (halves == DrbaHalfSums::Tail && (!last || fixed));
     // The heads of blocks 1 and 2 read X_k in Nhwc16, written that way by their glue (drba_fused_glue.comp):
-    // without the 109-channel copy that the lowering added (net/build.cpp).
-    request->nhwc_input = i >= 2;
-    if (matrices && last) {
+    // without the 109-channel copy that the lowering added (net/build.cpp). So do the pieces without their
+    // head.
+    request->nhwc_input = i >= 2 || glued;
+    if (glued) {
       request->head_dropped = true;
     } else if (i > 0) {
       request->head_channels = kernels::kDrbaFusedFixedChannels;
@@ -119,34 +118,36 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
 
 namespace {
 
-// What the pieces leave to the glues on a card with matrices, read from the ONNX of the blocks, which the
-// manifest names: the head of block 2, and the final ConvTranspose of each block.
-struct BlockEnds {
-  net::ConvHead head;
-  std::vector<net::ConvTail> tails;
-};
-
-std::expected<BlockEnds, Refusal> block_ends(const std::filesystem::path& manifest_path) {
+// What the pieces leave to kernels, from the ONNX that the manifest names.
+std::expected<DrbaFusedLayers, Refusal> layers_of(const std::filesystem::path& manifest_path, DrbaEnds ends) {
+  DrbaFusedLayers layers;
+  if (ends == DrbaEnds::Pieces) return layers;
   auto manifest = onnx::load_drba_manifest(manifest_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   if (manifest->pieces.size() != kernels::kDrbaFusedBlocks + 1)
     return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: manifest without four pieces");
-  BlockEnds ends;
-  for (std::size_t i = 1; i <= kernels::kDrbaFusedBlocks; ++i) {
-    const bool last = i == kernels::kDrbaFusedBlocks;
+  layers.heads.reserve(kernels::kDrbaFusedBlocks);
+  layers.tails.reserve(kernels::kDrbaFusedBlocks);
+  for (std::size_t i = ends == DrbaEnds::Teams ? 0 : 1; i < manifest->pieces.size(); ++i) {
     auto graph =
         lower::load_onnx_file(manifest_path.parent_path() / core::path_from_utf8(manifest->pieces[i]));
     if (!graph) return std::unexpected(std::move(graph.error()));
+    if (i == 0) {
+      auto encoder = net::read_encoder(*graph);
+      if (!encoder) return std::unexpected(std::move(encoder.error()));
+      layers.encoder = std::move(*encoder);
+      continue;
+    }
+    const bool last = i == kernels::kDrbaFusedBlocks;
     auto tail =
         net::read_tail(*graph, last ? kernels::kDrbaFusedReadChannels : kernels::kDrbaFusedOutChannels);
     if (!tail) return std::unexpected(std::move(tail.error()));
-    ends.tails.push_back(std::move(*tail));
-    if (!last) continue;
+    layers.tails.push_back(std::move(*tail));
     auto head = net::read_head(*graph);
     if (!head) return std::unexpected(std::move(head.error()));
-    ends.head = std::move(*head);
+    layers.heads.push_back(std::move(*head));
   }
-  return ends;
+  return layers;
 }
 
 }  // namespace
@@ -157,19 +158,14 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_drba_fused(c
   auto loaded_pieces = load_pieces(key->artifacts);
   if (!loaded_pieces) return std::unexpected(std::move(loaded_pieces.error()));
   std::vector<std::unique_ptr<VulkanEngine>> pieces = std::move(*loaded_pieces);
-  std::optional<net::ConvHead> head;
-  std::vector<net::ConvTail> tails;
-  if (key->matrices) {
-    auto read = block_ends(artifact.path);
-    if (!read) return std::unexpected(std::move(read.error()));
-    head = std::move(read->head);
-    tails = std::move(read->tails);
-  }
-  auto engine = DrbaFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), head,
-                                        tails, profile_.target);
+  auto layers = layers_of(artifact.path, key->ends);
+  if (!layers) return std::unexpected(std::move(layers.error()));
+  auto engine = DrbaFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), *layers,
+                                        profile_.target);
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info, std::format("fused DistilDRBA loaded: {}×{}{}", key->width, key->height,
-                                         key->matrices ? ", ends of the blocks by matrices" : ""));
+  log(BackendLogLevel::Info,
+      std::format("fused DistilDRBA loaded: {}×{}{}", key->width, key->height,
+                  key->ends != DrbaEnds::Pieces ? ", ends of the blocks by matrices" : ""));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

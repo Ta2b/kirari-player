@@ -14,6 +14,7 @@
 #include "gpu/vulkan/backend/net/conv_depthwise.h"
 #include "gpu/vulkan/backend/net/conv_ends.h"
 #include "gpu/vulkan/backend/net/conv_held_stride.h"
+#include "gpu/vulkan/backend/net/conv_held_sums.h"
 #include "gpu/vulkan/backend/net/conv_held_wino.h"
 #include "gpu/vulkan/backend/net/conv_lane_wino.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
@@ -263,6 +264,7 @@ void Lowerer::absorb(std::size_t node, std::span<const std::size_t> nodes) {
 std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const KernelChoice& choice) {
   if (choice.variant.starts_with(detail::kMatrixResident)) return conv_resident_matrix(index, choice);
   if (choice.variant.starts_with(detail::kResidentWino)) return conv_resident_wino(index, choice);
+  if (choice.variant == detail::kHeldSums) return conv_held_sums(index, choice);
   if (choice.variant == detail::kMatrixM8) return conv_matrix_m8(index, choice);
   if (choice.variant == detail::kPlanes) return conv_planes(index, choice);
   if (detail::cn_wino_channels(choice.variant)) return conv_cn_wino(index, choice);

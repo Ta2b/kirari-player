@@ -3,9 +3,10 @@
 // images, from the textures that the engine's kernels fill: the images reduced, their encodings, what the
 // blocks find. Then, on cooperative matrices, the head of block 2 computed by the glue
 // (drba_fused_glue_conv_matrix.comp) against the reference followed by the Conv in double, and its fixed sums
-// read again at another instant of the same images; its tail computed by the projection
-// (drba_fused_project_matrix.comp) against the ConvTranspose in double. Without cooperative matrices
-// (lavapipe), these are skipped; under Mesa's shims, they compile the kernels for the machine code audit.
+// read again at another instant of the same images. Without cooperative matrices (lavapipe), this is skipped;
+// under Mesa's shims, it compiles the kernel for the machine code audit. The glues of the three blocks by
+// teams (nets/drba/glue.h), likewise, and the end of the network (nets/drba/end.h), from the features of
+// block 2 or from its output: lavapipe emulates their matrices.
 #include "kernels/ref/drba_fused.h"
 
 #include <algorithm>
@@ -13,13 +14,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <random>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "fused_rig.h"
+#include "gpu/vulkan/backend/device/profile.h"
+#include "gpu/vulkan/backend/nets/drba/end.h"
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
+#include "gpu/vulkan/backend/nets/drba/glue.h"
 #include "gpu/vulkan/backend/nets/drba/textures.h"
+#include "gpu/vulkan/backend/nets/rife/ends.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "kernels/spec/drba_fused.h"
 #include "net_rig.h"
@@ -127,8 +135,7 @@ TEST_CASE(
       const auto glue = [&](bool cold) {
         run_recorded(rig, [&](Recorder& r) {
           if (k == 0)
-            return record_drba_fused_entry(*rig.pipelines, r, textures, first, cold,
-                                           std::array{pairs[0].view(), pairs[1].view()}, input);
+            return record_drba_fused_entry(*rig.pipelines, r, textures, first, cold, pairs[0].view(), input);
           return record_drba_fused_glue(*rig.pipelines, r, textures, k, first, cold, pairs[0].view(), input);
         });
       };
@@ -161,42 +168,109 @@ TEST_CASE(
   }
 }
 
-TEST_CASE("Fused DistilDRBA: the block 2 tail made by the projection follows the ConvTranspose in double",
-          "[vk_backend][drba_fused]") {
+namespace {
+
+// The planes that the end reads, of h × w, as block 2 stores them (net/head_split.h, output_by_phase): for
+// each pixel of F, by pixel of Y, by phase of the DepthToSpace, by value.
+std::vector<double> phases_of_read(const std::vector<double>& planes, int h, int w) {
+  const auto plane = static_cast<std::size_t>(h * w);
+  std::vector<double> out(static_cast<std::size_t>(kernels::kDrbaFusedReadChannels) * plane);
+  constexpr std::size_t kValues = kernels::kDrbaFusedReadChannels / 4;
+  const auto wide = static_cast<std::size_t>(w);
+  for (std::size_t i = 0; i < plane; ++i) {
+    const std::size_t y = i / wide, x = i % wide;
+    const std::size_t of_f = ((y / 2 * (wide / 2)) + (x / 2)) * 16 * kValues;
+    const std::size_t pixel = (2 * (y % 2)) + (x % 2);
+    for (std::size_t phase = 0; phase < 4; ++phase)
+      for (std::size_t c = 0; c < kValues; ++c)
+        out[of_f + (((pixel * 4) + phase) * kValues) + c] = planes[(((4 * c) + phase) * plane) + i];
+  }
+  return out;
+}
+
+void check_end(const char* what, const std::vector<double>& got, const std::vector<double>& want) {
+  double worst = 0.0;
+  const double score = psnr_of(got, want, worst);
+  INFO(what << ": PSNR " << score << " dB, maximal deviation " << worst);
+  CHECK(score >= 60.0);
+}
+
+// The motion and the image that the kernels make of what block 2 found.
+void check_finish(NetRig& rig, const kernels::ref::DrbaFusedState& state, const DrbaFound& found) {
+  const auto pixels = static_cast<std::size_t>(state.height * state.width);
+  const kernels::ref::DrbaFusedMotion motion = kernels::ref::drba_fused_motion(state);
+  // What follows an output is left as it was.
+  const auto target = [&](std::size_t planes) {
+    return upload_half(rig, std::vector<double>((planes * pixels) + 64, 7.0));
+  };
+  const auto written = [&](const Buffer& buffer, std::size_t planes) {
+    std::vector<double> all = download_half(rig, buffer, (planes * pixels) + 64);
+    const auto end = all.begin() + static_cast<std::ptrdiff_t>(planes * pixels);
+    CHECK(std::all_of(end, all.end(), [](double v) { return v == 7.0; }));
+    all.erase(end, all.end());
+    return all;
+  };
+  const Buffer flow = target(4), mask = target(1), image = target(3);
+  const std::array<Buffer, 2> pairs = pairs_of(rig, state);
+  run_recorded(rig, [&](Recorder& r) {
+    return record_drba_fused_motion(*rig.pipelines, r, state.height, state.width, found, flow.view(),
+                                    mask.view());
+  });
+  run_recorded(rig, [&](Recorder& r) {
+    return record_drba_fused_image(*rig.pipelines, r, state.height, state.width, found, pairs[0].view(),
+                                   pairs[1].view(), image.view());
+  });
+  check_end("the flow", written(flow, 4), motion.flow);
+  check_end("the mask", written(mask, 1), motion.mask);
+  check_end("the image", written(image, 3), kernels::ref::drba_fused_image(state, motion));
+}
+
+}  // namespace
+
+TEST_CASE("Fused DistilDRBA: the end of the network follows the ConvTranspose and the reference",
+          "[vk_backend][drba_fused][drba_end][parity]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
-  if (!rig.target.matrix_units || subgroup == 0) SKIP("device without cooperative matrices");
-  // F of 9 × 37: the last tile of 16 columns and the one of two rows overflow.
-  constexpr int h = 9;
-  constexpr int w = 37;
+  // Block 2 as its body leaves it, of 4 × 8 points, then of 9 × 37: strips of sixteen corners.
+  const auto [h, w] = GENERATE(std::pair{4, 8}, std::pair{12, 36});
   constexpr int ci = 96;
   constexpr int co = kernels::kDrbaFusedReadChannels;
-  std::mt19937 rng(20261215);
+  std::mt19937 rng(20261215U + static_cast<std::uint32_t>(h));
   std::uniform_real_distribution<double> value(-1.0, 1.0);
   std::uniform_real_distribution<double> small(-0.1, 0.1);
-  net::ConvTail tail{.in_channels = ci, .out_channels = co};
+  net::ConvTail tail{.in_channels = ci, .out_channels = co, .weights = {}, .bias = {}};
   for (int i = 0; i < ci * co * 16; ++i) tail.weights.push_back(static_cast<float>(half_of(small(rng))));
   for (int i = 0; i < co; ++i) tail.bias.push_back(static_cast<float>(half_of(small(rng))));
-  const TakenWeights matrix = uploaded(rig, rife_fused_tail_matrix(tail), ci);
   std::vector<double> f(static_cast<std::size_t>(h * w * ci));
   for (double& v : f) v = half_of(value(rng));
   const Buffer feature = upload_half(rig, f);
-  // Of the 52 planes of a whole Y_2, the projection only writes the first 20, and nothing beyond.
-  const auto plane = static_cast<std::size_t>(4 * h * w);
-  const Buffer y = upload_half(rig, std::vector<double>(52 * plane, 7.0));
-  run_recorded(rig, [&](Recorder& r) {
-    return record_drba_fused_project_matrix(*rig.pipelines, r, h, w, feature.view(), matrix, y.view(),
-                                            subgroup);
-  });
-  const std::vector<double> all = download_half(rig, y, 52 * plane);
-  const std::vector<double> got(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(co * plane));
-  double worst = 0.0;
-  const double score = psnr_of(got, conv_transpose_of(tail, f, h, w), worst);
-  INFO("PSNR " << score << " dB, maximal deviation " << worst);
-  CHECK(score >= 55.0);
-  CHECK(std::all_of(all.begin() + static_cast<std::ptrdiff_t>(co * plane), all.end(),
-                    [](double v) { return v == 7.0; }));
+  kernels::ref::DrbaFusedState state = random_state(16 * h, 16 * w, 20261226U);
+  state.instant = h == 4 ? 0.25 : 0.625;
+  // Only the first planes of Y_2, the flow and the mask, are read.
+  std::vector<double> y = conv_transpose_of(tail, f, h, w);
+  y.resize(y.size() / co * kernels::kDrbaFusedOutChannels);
+  state.y.push_back(std::move(y));
+
+  const auto points = static_cast<std::size_t>(16 * h * w);
+  for (const net::MatrixForm form : matrix_forms(rig))
+    for (const std::uint32_t groups : {1U, 7U}) {
+      const RifeEndCut cut{.shares = 5, .groups = groups, .weights_columns = groups == 7, .form = form};
+      INFO(std::string(form_name(form)) << ", " << groups << " groups");
+      const TakenWeights weights = uploaded(rig, rife_end_weights(tail, true, cut.weights_columns), ci);
+      const Buffer flows = half_buffer(rig, 4 * points), masks = half_buffer(rig, points);
+      const DrbaFound found{.flows = flows.view(), .masks = masks.view()};
+      run_recorded(rig, [&](Recorder& r) {
+        return record_drba_fused_found_matrix(*rig.pipelines, r, state.height, state.width, feature.view(),
+                                              weights, found, cut);
+      });
+      check_finish(rig, state, found);
+    }
+
+  // As the block stores it without matrices: the twenty planes by phase, eighty values of each pixel of F.
+  const std::vector<double> stored = halves_of(phases_of_read(state.y.back(), 2 * h, 2 * w));
+  const Buffer phases = upload_half(rig, stored);
+  INFO("from Y by phase");
+  check_finish(rig, state, {.flows = phases.view(), .masks = phases.view(), .phases = true});
 }
 
 TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the reference and the Conv in double",
@@ -256,6 +330,107 @@ TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the refer
   CHECK(instant(0.5, at_2, 2, true, "tau 0.5, image 0 in slot 2") == before);
   // Another instant, on the other side (image 2): only the fixed sums are taken back.
   instant(1.25, at_2, 2, false, "tau 1.25, fixed sums read back");
+}
+
+namespace {
+
+// The glue of block k by teams on a trio whose image 0 is in slot first, against the reference followed by
+// the Conv in double: the sums of the images once, then two instants, one on each side of the middle image.
+void check_teams(NetRig& rig, kernels::ref::DrbaFusedState& state, const DrbaTextures& textures,
+                 unsigned first, int k, const DrbaGlueCut& cut) {
+  const kernels::DrbaFusedDims x = kernels::drba_fused_x(k, state.height, state.width);
+  const int channels = std::array{96, 64, 48}.at(static_cast<std::size_t>(k));  // those of the model
+  std::mt19937 rng(20261225U + static_cast<std::uint32_t>(k));
+  const net::ConvHead head = random_conv(x.channels, channels, 0.2F, rng);
+  const TakenWeights images = uploaded(rig, drba_glue_weights(head, DrbaGluePart::Images), channels);
+  const TakenWeights instant = uploaded(rig, drba_glue_weights(head, DrbaGluePart::Instant), channels);
+  const auto points = static_cast<std::size_t>(x.height / 2 * (x.width / 2) * channels);
+  const std::int64_t sums = drba_glue_kept_bytes(k, state.height, state.width, channels);
+  const Buffer kept = half_buffer(rig, static_cast<std::size_t>(sums) / 2);
+  // What follows the output is left as it was.
+  const Buffer out = upload_half(rig, std::vector<double>(points + 64, 7.0));
+  const auto run = [&](DrbaGluePart part, const BufferView& pair01) {
+    run_recorded(rig, [&](Recorder& r) {
+      return record_drba_fused_glue_teams(*rig.pipelines, r, textures, k, part, first,
+                                          {.kept = kept.view(), .pair01 = pair01, .head = out.view()},
+                                          part == DrbaGluePart::Images ? images : instant, cut);
+    });
+  };
+  run(DrbaGluePart::Images, {});
+  for (const double tau : {0.5, 1.25}) {
+    state.instant = tau / 2.0;
+    const std::array<Buffer, 2> pairs = pairs_of(rig, state);
+    run(DrbaGluePart::Instant, pairs[0].view());
+    std::vector<double> got = download_half(rig, out, points + 64);
+    CHECK(std::all_of(got.begin() + static_cast<std::ptrdiff_t>(points), got.end(),
+                      [](double v) { return v == 7.0; }));
+    got.resize(points);
+    double worst = 0.0;
+    const double score = psnr_of(
+        got, head_conv_of(head, kernels::ref::drba_fused_block_input(state, k), x.height, x.width), worst);
+    INFO("block " << k << " of " << state.width << "x" << state.height << ", tau " << tau << ", slot "
+                  << first << ", " << cut.feeders << " feeders, " << cut.groups << " groups, "
+                  << std::string(form_name(cut.form)) << ": PSNR " << score << " dB, maximal deviation "
+                  << worst);
+    CHECK(score >= 55.0);
+  }
+}
+
+}  // namespace
+
+TEST_CASE("Fused DistilDRBA: the glues by teams follow the reference and the Conv in double",
+          "[vk_backend][drba_fused][drba_teams][parity]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  const bool lanes = profile_device(*rig.context).matrix_lanes;
+  struct Size {
+    int height, width;
+    std::uint32_t groups;
+  };
+  // Outputs narrower than a strip, or whose last strip has one column, or more groups than rows.
+  const std::array sizes{Size{64, 128, 1}, Size{192, 320, 7}, Size{128, 512, 300}};
+  for (unsigned first = 0; const Size& size : sizes) {
+    kernels::ref::DrbaFusedState state = random_state(size.height, size.width, 20261225U + first);
+    const DrbaTextures textures = textures_of(rig, state, first);
+    for (const net::MatrixForm form : matrix_forms(rig)) {
+      // A card that multiplies by eight does so because its whole products can go wrong (net/matrix_form.h).
+      const bool trusted = form != net::MatrixForm::Whole || !rig.target.matrix_by_eight;
+      if (form != net::MatrixForm::Emulated && !(lanes && trusted)) continue;
+      for (int k = 0; k < kernels::kDrbaFusedBlocks; ++k)
+        for (const std::uint32_t feeders : {1U, 2U})
+          check_teams(rig, state, textures, first, k,
+                      {.feeders = feeders, .groups = size.groups, .form = form});
+    }
+    ++first;
+  }
+}
+
+TEST_CASE("Fused DistilDRBA: what a device makes of the ends of the blocks",
+          "[vk_backend][drba_fused][no_device]") {
+  net::Target target{
+      .f16_storage = true, .f16_math = true, .max_shared_memory = 49152, .max_workgroup_invocations = 1024};
+  CHECK(drba_ends(target) == DrbaEnds::Pieces);
+  target.matrix_lanes = true;
+  CHECK(drba_glue_teams(target));
+  target.max_shared_memory = 16384;
+  CHECK_FALSE(drba_glue_teams(target));
+  // The layers that the kernel does not know.
+  std::mt19937 rng(1);
+  for (const int inputs : {kernels::kDrbaFusedFirstChannels, kernels::kDrbaFusedNextChannels})
+    CHECK(drba_glue_weights(random_conv(inputs, 48, 0.2F, rng), DrbaGluePart::Instant));
+  CHECK_FALSE(drba_glue_weights(random_conv(57, 48, 0.2F, rng), DrbaGluePart::Images));
+  CHECK_FALSE(drba_glue_weights(random_conv(109, 40, 0.2F, rng), DrbaGluePart::Images));
+  CHECK_FALSE(drba_glue_weights(random_conv(109, 48, 1.5F, rng), DrbaGluePart::Images));
+  // The key names it, with as many pieces as it leaves.
+  const std::array pieces{std::pair{DrbaEnds::Pieces, 7U}, std::pair{DrbaEnds::Matrices, 6U},
+                          std::pair{DrbaEnds::Teams, 3U}};
+  for (const auto& [ends, count] : pieces) {
+    DrbaFusedKey key{
+        .height = 1088, .width = 1920, .artifacts = std::vector<std::string>(count, "C:/a"), .ends = ends};
+    CHECK(drba_fused_artifact_key_parse(drba_fused_artifact_key(key)) == key);
+    key.artifacts.emplace_back("C:/b");
+    CHECK_FALSE(drba_fused_artifact_key_parse(drba_fused_artifact_key(key)));
+  }
 }
 
 }  // namespace kirari::gpu::vk::test

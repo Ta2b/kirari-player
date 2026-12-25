@@ -86,11 +86,32 @@ Done expect(VulkanEngine& piece, std::string_view what, std::span<const lower::D
 
 // --- Artifact key ---
 
+namespace {
+
+constexpr std::array<std::string_view, 3> kEnds{"pieces", "matrices", "teams"};  // DrbaEnds
+
+}  // namespace
+
+DrbaEnds drba_ends(const net::Target& target) {
+  if (fused_glue_matrix_subgroup(target) == 0) return DrbaEnds::Pieces;
+  return drba_glue_teams(target) && drba_encoder_cut(target) ? DrbaEnds::Teams : DrbaEnds::Matrices;
+}
+
+std::vector<DrbaPiece> drba_pieces(DrbaEnds ends) {
+  std::vector<DrbaPiece> pieces;
+  pieces.reserve(1 + 2 * kDrbaFusedBlocks);
+  if (ends != DrbaEnds::Teams) pieces.push_back({});
+  for (int k = 0; k < kDrbaFusedBlocks; ++k) pieces.push_back({.piece = k + 1});
+  for (int k = 0; k < kDrbaFusedBlocks; ++k)
+    if (!drba_head_in_glue(ends, k)) pieces.push_back({.piece = k + 1, .fixed = true});
+  return pieces;
+}
+
 std::string drba_fused_artifact_key(const DrbaFusedKey& key) {
   std::string artifacts;
   for (std::size_t i = 0; i < key.artifacts.size(); ++i) artifacts += (i == 0 ? "" : "|") + key.artifacts[i];
-  return std::format("drba-fused-vk:{}x{}:{}:{}", key.height, key.width, key.matrices ? "matrices" : "pieces",
-                     artifacts);
+  return std::format("drba-fused-vk:{}x{}:{}:{}", key.height, key.width,
+                     kEnds[static_cast<std::size_t>(key.ends)], artifacts);
 }
 
 std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text) {
@@ -112,12 +133,13 @@ std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text)
   if (!h || !w) return std::nullopt;
   key.height = *h;
   key.width = *w;
-  if (head[1] != "matrices" && head[1] != "pieces") return std::nullopt;
-  key.matrices = head[1] == "matrices";
+  const auto ends = std::ranges::find(kEnds, head[1]);
+  if (ends == kEnds.end()) return std::nullopt;
+  key.ends = static_cast<DrbaEnds>(ends - kEnds.begin());
   if (!kernels::drba_fused_size_valid(key.height, key.width)) return std::nullopt;
   // The paths come last: they can carry ":" (Windows).
   for (const std::string_view path : core::split(text, '|')) key.artifacts.emplace_back(path);
-  if (key.artifacts.size() != 2 * kDrbaFusedBlocks + (key.matrices ? 0U : 1U)) return std::nullopt;
+  if (key.artifacts.size() != drba_pieces(key.ends).size()) return std::nullopt;
   return key;
 }
 
@@ -129,7 +151,7 @@ Done record_drba_fused_reduce(PipelineCache& pipelines, Recorder& recorder, cons
   const std::array buffers{image, reduced};
   const auto stored = textures.stored_colors(slot);
   // One invocation per point of the eighth.
-  return detail::run_textured(pipelines, recorder, "drba_fused_reduce", Precision::F16, {}, buffers,
+  return detail::run_textured(pipelines, recorder, "drba_fused_reduce", Precision::F32, {}, buffers,
                               {.key = textures.key(), .stored = stored, .sampled = {}},
                               detail::bytes_of(push),
                               {detail::groups_for(push.width / 8), detail::groups_for(push.height / 8), 1});
@@ -146,12 +168,11 @@ Done record_drba_fused_pack(PipelineCache& pipelines, Recorder& recorder, const 
 }
 
 Done record_drba_fused_entry(PipelineCache& pipelines, Recorder& recorder, const DrbaTextures& textures,
-                             unsigned first, bool cold, std::span<const BufferView, 2> pairs,
-                             const DrbaInput& x) {
+                             unsigned first, bool cold, const BufferView& pair01, const DrbaInput& x) {
   const SizePush push{u32(textures.height()), u32(textures.width())};
-  const std::array buffers{pairs[0], pairs[1], x.fixed, x.moving};
+  const std::array buffers{pair01, x.fixed, x.moving};
   const std::array constants{cold ? 1U : 0U};
-  const auto sampled = textures.images(kLast, first);  // the encodings at a quarter
+  const auto sampled = textures.images(0, first);
   const std::uint32_t reduce = u32(kernels::drba_fused_reduce(0));
   return detail::run_textured(
       pipelines, recorder, "drba_fused_entry", Precision::F16, constants, buffers,
@@ -214,29 +235,14 @@ Done record_drba_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& reco
       DispatchOrder::AfterPrevious, subgroup_size);
 }
 
-Done record_drba_fused_project_matrix(PipelineCache& pipelines, Recorder& recorder, int f_height, int f_width,
-                                      const BufferView& feature, const TakenWeights& tail,
-                                      const BufferView& y, std::uint32_t subgroup_size) {
-  const SizePush push{u32(f_height), u32(f_width)};
-  const std::array buffers{feature, y, tail.weights(), tail.bias()};
-  const std::array constants{u32(tail.channels)};
-  // One tile of 16 × 4 points of F per group of 128 invocations (drba_fused_project_matrix.comp).
-  return detail::run(pipelines, recorder, "drba_fused_project_matrix", Precision::F16, constants, buffers, {},
-                     detail::bytes_of(push),
-                     {detail::groups_for(u32(f_width), 16), detail::groups_for(u32(f_height), 4), 1},
-                     DispatchOrder::AfterPrevious, subgroup_size);
-}
-
 // --- Creation ---
 
 namespace {
 
-// The pieces of block k: its remainder, and the fixed part of its head (except a head computed by the glue).
-// heads[k] receives the output of the fixed part (nothing without it). head, tails: with the matrices, the
-// first Conv of block 2 and the final ConvTranspose of each block, that the pieces leave.
-Done expect_block(const DrbaFusedKey& key, std::span<const std::unique_ptr<VulkanEngine>> pieces, int k,
-                  std::span<lower::Dims, kDrbaFusedBlocks> heads, const std::optional<net::ConvHead>& head,
-                  std::span<const net::ConvTail> tails) {
+// The pieces of block k: rest, its remainder, and fixed_part, that of its head unless its glue computes it,
+// whose output kept[k] receives.
+Done expect_block(const DrbaFusedKey& key, VulkanEngine& rest, VulkanEngine* fixed_part, int k,
+                  const DrbaFusedLayers& layers, std::span<lower::Dims, kDrbaFusedBlocks> kept) {
   const auto i = static_cast<std::size_t>(k);
   const kernels::DrbaFusedDims x = kernels::drba_fused_x(k, key.height, key.width);
   const kernels::DrbaFusedDims y = kernels::drba_fused_y(k, key.height, key.width);
@@ -244,40 +250,44 @@ Done expect_block(const DrbaFusedKey& key, std::span<const std::unique_ptr<Vulka
   // computes it. Otherwise at Y, by phase: for the last block, the channels that the end reads.
   lower::Dims out{1, 4 * (k == kLast ? kDrbaFusedReadChannels : kRifeYHalves), y.height / 2, y.width / 2};
   const lower::Layout out_layout = lower::Layout::Nhwc16;
-  if (key.matrices) out[1] = tails[i].in_channels;
-  if (key.matrices && head && k == kLast)  // there: expect_pieces checked it
-    return expect(*pieces[i + 1], "block 2 without its head",
-                  std::array{lower::Dims{1, head->out_channels, x.height / 2, x.width / 2}}, out, out_layout);
-  VulkanEngine& fixed_part = *pieces[i + 1 + kDrbaFusedBlocks];
-  const lower::Graph& fixed = fixed_part.net().graph();
+  if (key.ends != DrbaEnds::Pieces) out[1] = layers.tails[i].in_channels;
+  const auto reads = [&](VulkanEngine& piece, lower::Layout wanted) -> Done {
+    const lower::Graph& g = piece.net().graph();
+    if (g.tensors[g.inputs[0]].layout == wanted) return {};
+    return refuse(RefusalCode::InputMismatch,
+                  std::format("fused DistilDRBA: head of block {} in another layout", k));
+  };
+  if (fixed_part == nullptr) {
+    if (auto ok = expect(rest, std::format("block {} without its head", k),
+                         std::array{lower::Dims{1, layers.heads[i].out_channels, x.height / 2, x.width / 2}},
+                         out, out_layout);
+        !ok)
+      return ok;
+    return reads(rest, lower::Layout::Nhwc16);
+  }
+  const lower::Graph& fixed = fixed_part->net().graph();
   if (fixed.outputs.size() != 1)
     return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: fixed part without one output");
-  heads[i] = fixed.tensors[fixed.outputs[0]].dims;
-  if (auto ok = expect(fixed_part, std::format("fixed head of block {}", k),
-                       std::array{lower::Dims{1, kDrbaFusedFixedChannels, x.height, x.width}}, heads[i],
+  kept[i] = fixed.tensors[fixed.outputs[0]].dims;
+  if (auto ok = expect(*fixed_part, std::format("fixed head of block {}", k),
+                       std::array{lower::Dims{1, kDrbaFusedFixedChannels, x.height, x.width}}, kept[i],
                        lower::Layout::Nhwc16);
       !ok)
     return ok;
-  VulkanEngine& rest = *pieces[i + 1];
   if (auto ok = expect(rest, std::format("block {}", k),
-                       std::array{lower::Dims{1, drba_moving_channels(k), x.height, x.width}, heads[i]}, out,
+                       std::array{lower::Dims{1, drba_moving_channels(k), x.height, x.width}, kept[i]}, out,
                        out_layout);
       !ok)
     return ok;
   // Block 0 reads the planes of X_0, the others what their glue writes, in Nhwc16.
   const lower::Layout wanted = k == 0 ? lower::Layout::Nchw : lower::Layout::Nhwc16;
-  for (VulkanEngine* piece : {&fixed_part, &rest}) {
-    const lower::Graph& g = piece->net().graph();
-    if (g.tensors[g.inputs[0]].layout != wanted)
-      return refuse(RefusalCode::InputMismatch,
-                    std::format("fused DistilDRBA: head of block {} in another layout", k));
-  }
-  return {};
+  if (auto ok = reads(*fixed_part, wanted); !ok) return ok;
+  return reads(rest, wanted);
 }
 
 // The images of a kernel, more than Vulkan guarantees: known here, not at the first frame.
 Done expect_images(const DeviceCaps& caps) {
-  constexpr std::size_t kStored = 2 * kDrbaEncodingTexels;  // drba_fused_pack
+  constexpr std::size_t kStored = 4;  // rife_fused_tables
   if (caps.max_sampled_images >= kGlueImages && caps.max_stored_images >= kStored) return {};
   return refuse(
       RefusalCode::FeatureUnavailable,
@@ -285,23 +295,33 @@ Done expect_images(const DeviceCaps& caps) {
                   kGlueImages, kStored, caps.max_sampled_images, caps.max_stored_images));
 }
 
-// The pieces against the split: their number, the encoder, then each block. heads, as for expect_block.
+// The pieces against the split: their number, the encoder, then each block. kept, as for expect_block.
 Done expect_pieces(const DrbaFusedKey& key, std::span<const std::unique_ptr<VulkanEngine>> pieces,
-                   const std::optional<net::ConvHead>& head, std::span<const net::ConvTail> tails,
-                   std::uint32_t subgroup, std::span<lower::Dims, kDrbaFusedBlocks> heads) {
-  if (pieces.size() != 2 * kDrbaFusedBlocks + (key.matrices ? 0U : 1U))
+                   const DrbaFusedLayers& layers, const net::Target& target,
+                   std::span<lower::Dims, kDrbaFusedBlocks> kept) {
+  const std::vector<DrbaPiece> parts = drba_pieces(key.ends);
+  if (pieces.size() != parts.size())
     return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: wrong number of pieces");
-  if (key.matrices && (!head || tails.size() != kDrbaFusedBlocks || subgroup == 0))
+  const bool teams = key.ends == DrbaEnds::Teams;
+  if (key.ends != DrbaEnds::Pieces &&
+      (layers.heads.size() != kDrbaFusedBlocks || layers.tails.size() != kDrbaFusedBlocks ||
+       fused_glue_matrix_subgroup(target) == 0 || (teams && !layers.encoder)))
     return refuse(RefusalCode::InputMismatch,
-                  "fused DistilDRBA: ends of the blocks for the matrices missing");
+                  "fused DistilDRBA: layers for the matrices missing, or a device without them");
+  const std::size_t first = teams ? 0 : 1;
   const int eh = key.height / kDrbaFusedReduce;
   const int ew = key.width / kDrbaFusedReduce;
-  if (auto ok = expect(*pieces[0], "encoder", std::array{lower::Dims{1, 3, eh, ew}},
-                       {1, kDrbaFusedEncodeChannels, eh, ew});
-      !ok)
-    return ok;
+  if (!teams) {
+    if (auto ok = expect(*pieces[0], "encoder", std::array{lower::Dims{1, 3, eh, ew}},
+                         {1, kDrbaFusedEncodeChannels, eh, ew});
+        !ok)
+      return ok;
+  }
   for (int k = 0; k < kDrbaFusedBlocks; ++k) {
-    if (auto ok = expect_block(key, pieces, k, heads, head, tails); !ok) return ok;
+    const std::size_t rest = first + static_cast<std::size_t>(k);
+    VulkanEngine* const fixed =
+        drba_head_in_glue(key.ends, k) ? nullptr : pieces[rest + kDrbaFusedBlocks].get();
+    if (auto ok = expect_block(key, *pieces[rest], fixed, k, layers, kept); !ok) return ok;
   }
   return {};
 }
@@ -310,24 +330,23 @@ Done expect_pieces(const DrbaFusedKey& key, std::span<const std::unique_ptr<Vulk
 
 std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create(
     VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const DrbaFusedKey& key,
-    std::vector<std::unique_ptr<VulkanEngine>> pieces, const std::optional<net::ConvHead>& head,
-    std::span<const net::ConvTail> tails, const net::Target& target) {
+    std::vector<std::unique_ptr<VulkanEngine>> pieces, const DrbaFusedLayers& layers,
+    const net::Target& target) {
   if (!kernels::drba_fused_size_valid(key.height, key.width))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("fused DistilDRBA: {}×{} outside the split", key.width, key.height));
   if (auto ok = expect_images(context.caps()); !ok) return std::unexpected(ok.error());
-  std::array<lower::Dims, kDrbaFusedBlocks> heads;
-  if (auto ok = expect_pieces(key, pieces, head, tails, fused_glue_matrix_subgroup(target), heads); !ok)
-    return std::unexpected(ok.error());
+  std::array<lower::Dims, kDrbaFusedBlocks> kept;
+  if (auto ok = expect_pieces(key, pieces, layers, target, kept); !ok) return std::unexpected(ok.error());
   auto textures = DrbaTextures::create(context, memory, key.height, key.width);
   if (!textures) return std::unexpected(textures.error());
   std::unique_ptr<DrbaFusedEngine> engine(
-      new DrbaFusedEngine(context, memory, pipelines, std::move(*textures)));
+      new DrbaFusedEngine(context, memory, pipelines, std::move(*textures), key.ends));
   engine->pieces_ = std::move(pieces);
-  if (key.matrices && head) {
-    if (auto ok = engine->take_ends(*head, tails, target); !ok) return std::unexpected(ok.error());
+  if (key.ends != DrbaEnds::Pieces) {
+    if (auto ok = engine->take_layers(layers, target); !ok) return std::unexpected(ok.error());
   }
-  if (auto ok = engine->allocate(heads); !ok) return std::unexpected(ok.error());
+  if (auto ok = engine->allocate(kept); !ok) return std::unexpected(ok.error());
   // The first frame would ask the driver for the pipelines of its glues one after the other.
   pipelines.rehearse([&] {
     if (auto recorder = Recorder::begin(context, memory)) std::ignore = engine->record_all(*recorder);
@@ -338,27 +357,40 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create
 
 DrbaFusedEngine::~DrbaFusedEngine() = default;
 
-Done DrbaFusedEngine::take_ends(const net::ConvHead& head, std::span<const net::ConvTail> tails,
-                                const net::Target& target) {
-  auto first = take_weights(context_, memory_, drba_glue_conv_matrix(head), head.out_channels);
-  if (!first) return std::unexpected(std::move(first.error()));
-  head_ = std::move(*first);
-  for (std::size_t k = 0; k < tails_.size(); ++k) {
-    const net::ConvTail& tail = tails[k];
-    end_cuts_[k] = rife_end_cut(target, tail.in_channels, false);
-    auto taken =
-        take_weights(context_, memory_,
-                     k + 1 == tails_.size() ? rife_fused_tail_matrix(tail)
-                                            : rife_end_weights(tail, false, end_cuts_[k].weights_columns),
-                     tail.in_channels);
+Done DrbaFusedEngine::take_layers(const DrbaFusedLayers& layers, const net::Target& target) {
+  const auto take = [&](TakenWeights& into, const std::expected<KernelWeights, Refusal>& weights,
+                        int channels) -> Done {
+    auto taken = take_weights(context_, memory_, weights, channels);
     if (!taken) return std::unexpected(std::move(taken.error()));
-    tails_[k] = std::move(*taken);
+    into = std::move(*taken);
+    return {};
+  };
+  const auto cut = drba_encoder_cut(target);
+  if (by_kernels_ == DrbaEnds::Teams && layers.encoder && cut) {
+    encoder_cut_ = *cut;
+    if (auto ok = take(encoder_, drba_encoder_weights(*layers.encoder, *cut), kDrbaFusedEncodeChannels); !ok)
+      return ok;
+    auto glues = DrbaGlues::create(context_, memory_, target, layers.heads, height(), width());
+    if (!glues) return std::unexpected(std::move(glues.error()));
+    glues_ = std::move(*glues);
+  } else {
+    const net::ConvHead& last = layers.heads.back();
+    if (auto ok = take(head_, drba_glue_conv_matrix(last), last.out_channels); !ok) return ok;
+  }
+  for (std::size_t k = 0; k < tails_.size(); ++k) {
+    const net::ConvTail& tail = layers.tails[k];
+    const bool last = k + 1 == tails_.size();  // the flow and the mask alone
+    end_cuts_[k] = rife_end_cut(target, tail.in_channels, last);
+    if (auto ok =
+            take(tails_[k], rife_end_weights(tail, last, end_cuts_[k].weights_columns), tail.in_channels);
+        !ok)
+      return ok;
   }
   subgroup_ = fused_glue_matrix_subgroup(target);
   return {};
 }
 
-Done DrbaFusedEngine::allocate(std::span<const lower::Dims, kDrbaFusedBlocks> heads) {
+Done DrbaFusedEngine::allocate(std::span<const lower::Dims, kDrbaFusedBlocks> kept) {
   const auto make = [&](std::optional<Buffer>& into, VkDeviceSize bytes) -> Done {
     auto made = Buffer::create(context_, memory_, bytes, MemoryUse::Device);
     if (!made) return std::unexpected(std::move(made.error()));
@@ -366,24 +398,26 @@ Done DrbaFusedEngine::allocate(std::span<const lower::Dims, kDrbaFusedBlocks> he
     return {};
   };
   VkDeviceSize in = static_cast<VkDeviceSize>(image_elements()) * kHalf;
-  std::int64_t out = encoding_elements();
+  std::int64_t out = encoder_.buffer ? 0 : encoding_elements();
   for (int k = 0; k < kDrbaFusedBlocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     out = std::max(out, output_elements(k));
     if (head_in_glue(k)) {
-      const int reduce = 2 * kernels::drba_fused_reduce(k);
-      const std::int64_t rows = height() / reduce;
-      const std::int64_t sums = rows * drba_glue_conv_cache_width(width() / reduce) * head_.channels;
-      if (auto ok = make(sums_, static_cast<VkDeviceSize>(sums) * sizeof(float)); !ok) return ok;
-      in = std::max(in, head_view().size);
+      in = std::max(in, head_view(k).size);
       continue;
     }
-    if (auto ok = make(fixed_[i], static_cast<VkDeviceSize>(lower::element_count(heads[i])) * kHalf); !ok)
+    if (auto ok = make(fixed_[i], static_cast<VkDeviceSize>(lower::element_count(kept[i])) * kHalf); !ok)
       return ok;
     const BufferView moving = input_views(k).moving;
     in = std::max(in, moving.offset + moving.size);
   }
-  if (tail(kLast).buffer) in = std::max(in, last_y_view().size);
+  if (by_kernels_ == DrbaEnds::Matrices) {
+    const int reduce = 2 * kernels::drba_fused_reduce(kLast);
+    const std::int64_t rows = height() / reduce;
+    const std::int64_t sums = rows * drba_glue_conv_cache_width(width() / reduce) * head_.channels;
+    if (auto ok = make(sums_, static_cast<VkDeviceSize>(sums) * sizeof(float)); !ok) return ok;
+  }
+  if (tail(kLast).buffer) in = std::max(in, found().masks.offset + found().masks.size);
   outputs_at_ = fused_align(in);
   return make(work_, outputs_at_ + static_cast<VkDeviceSize>(out) * kHalf);
 }
@@ -414,8 +448,9 @@ DrbaInput DrbaFusedEngine::input_views(int k) const {
   return {.fixed = fixed, .moving = area(fused_align(fixed.size), drba_moving_channels(k) * x)};
 }
 
-BufferView DrbaFusedEngine::head_view() const {
-  return area(0, head_.channels * points(2 * kernels::drba_fused_reduce(kLast)));
+BufferView DrbaFusedEngine::head_view(int k) const {
+  const int channels = glues_ ? glues_->channels(k) : head_.channels;
+  return area(0, channels * points(2 * kernels::drba_fused_reduce(k)));
 }
 
 std::int64_t DrbaFusedEngine::output_elements(int k) const {
@@ -428,54 +463,64 @@ BufferView DrbaFusedEngine::output_view(int k) const {
   return area(outputs_at_, output_elements(k));
 }
 
-BufferView DrbaFusedEngine::last_y_view() const {
-  if (!tail(kLast).buffer) return output_view(kLast);
-  return area(0, kDrbaFusedReadChannels * points(2 * kernels::drba_fused_reduce(kLast)));
+DrbaFound DrbaFusedEngine::found() const {
+  if (!tail(kLast).buffer) return {.flows = output_view(kLast), .masks = output_view(kLast), .phases = true};
+  const std::int64_t count = points(kernels::drba_fused_reduce(kLast));
+  const BufferView flows = area(0, 4 * count);
+  return {.flows = flows, .masks = area(fused_align(flows.size), count)};
 }
 
 // --- Recordings ---
 
-Done DrbaFusedEngine::record_block_input(Recorder& recorder, std::span<const BufferView, 2> pairs,
-                                         unsigned first, bool cold, int k) const {
+Done DrbaFusedEngine::record_block_input(Recorder& recorder, const BufferView& pair01, unsigned first,
+                                         bool cold, int k) const {
+  if (glues_) return glues_->record_instant(pipelines_, recorder, textures_, k, first, pair01, head_view(k));
   if (head_in_glue(k))
-    return record_drba_fused_glue_conv_matrix(pipelines_, recorder, textures_, first, cold, pairs[0],
-                                              sums_ ? sums_->view() : BufferView{}, head_, head_view(),
+    return record_drba_fused_glue_conv_matrix(pipelines_, recorder, textures_, first, cold, pair01,
+                                              sums_ ? sums_->view() : BufferView{}, head_, head_view(k),
                                               subgroup_);
   if (k == 0)
-    return record_drba_fused_entry(pipelines_, recorder, textures_, first, cold, pairs, input_views(k));
-  return record_drba_fused_glue(pipelines_, recorder, textures_, k, first, cold, pairs[0], input_views(k));
+    return record_drba_fused_entry(pipelines_, recorder, textures_, first, cold, pair01, input_views(k));
+  return record_drba_fused_glue(pipelines_, recorder, textures_, k, first, cold, pair01, input_views(k));
 }
 
 Done DrbaFusedEngine::record_after(Recorder& recorder, int k) const {
   const BufferView left = output_view(k);  // F or Y
-  if (k == kLast) {
-    const int reduce = 4 * kernels::drba_fused_reduce(k);
-    return record_drba_fused_project_matrix(pipelines_, recorder, height() / reduce, width() / reduce, left,
-                                            tail(k), last_y_view(), subgroup_);
-  }
+  const RifeEndCut& cut = end_cuts_[static_cast<std::size_t>(k)];
+  if (k == kLast)
+    return record_drba_fused_found_matrix(pipelines_, recorder, height(), width(), left, tail(k), found(),
+                                          cut);
   const BlockTable table = textures_.stored_table(k);
   if (!tail(k).buffer) return record_rife_fused_tables(pipelines_, recorder, table, left);
-  return record_rife_fused_tables_matrix(pipelines_, recorder, table, left, tail(k),
-                                         end_cuts_[static_cast<std::size_t>(k)]);
+  return record_rife_fused_tables_matrix(pipelines_, recorder, table, left, tail(k), cut);
 }
 
 Done DrbaFusedEngine::record_finish(Recorder& recorder, std::span<const BufferView, 4> io,
                                     bool motion) const {
-  const SizePush push{u32(height()), u32(width())};
-  const std::array buffers{last_y_view(), io[0], io[1], io[2], motion ? io[3] : io[2]};
-  const std::array constants{motion ? 1U : 0U, tail(kLast).buffer ? 0U : 1U};
-  return detail::run(pipelines_, recorder, "drba_fused_finish", Precision::F16, constants, buffers, {},
-                     detail::bytes_of(push),
-                     {detail::groups_for(push.width), detail::groups_for(push.height), 1});
+  if (motion) return record_drba_fused_motion(pipelines_, recorder, height(), width(), found(), io[2], io[3]);
+  return record_drba_fused_image(pipelines_, recorder, height(), width(), found(), io[0], io[1], io[2]);
+}
+
+Done DrbaFusedEngine::record_encoding(Recorder& recorder, unsigned slot) const {
+  if (!encoder_.buffer)
+    return record_drba_fused_pack(pipelines_, recorder, textures_, slot,
+                                  area(outputs_at_, encoding_elements()));
+  return record_drba_fused_encode(pipelines_, recorder, height() / kDrbaFusedReduce,
+                                  width() / kDrbaFusedReduce, area(0, image_elements()), encoder_,
+                                  {.stored = textures_.stored_encoding(slot), .key = textures_.key()},
+                                  encoder_cut_);
 }
 
 Done DrbaFusedEngine::record_all(Recorder& recorder) const {
   const std::array<BufferView, 4> io{};
   if (auto ok = record_drba_fused_reduce(pipelines_, recorder, textures_, 0, {}, {}); !ok) return ok;
-  if (auto ok = record_drba_fused_pack(pipelines_, recorder, textures_, 0, {}); !ok) return ok;
+  if (auto ok = record_encoding(recorder, 0); !ok) return ok;
+  if (glues_) {
+    if (auto ok = glues_->record_images(pipelines_, recorder, textures_, 0); !ok) return ok;
+  }
   for (int k = 0; k < kDrbaFusedBlocks; ++k) {
     for (const bool cold : {true, false})
-      if (auto ok = record_block_input(recorder, std::span(io).first<2>(), 0, cold, k); !ok) return ok;
+      if (auto ok = record_block_input(recorder, io[0], 0, cold, k); !ok) return ok;
     if (!has_after(k)) continue;
     if (auto ok = record_after(recorder, k); !ok) return ok;
   }
@@ -492,11 +537,12 @@ Done DrbaFusedEngine::make_own_steps() {
     step = std::move(*done);
     return {};
   };
-  const BufferView encoding = area(outputs_at_, encoding_elements());
   for (unsigned slot = 0; slot < kDrbaFusedImages; ++slot) {
-    if (auto ok = make(
-            packs_[slot],
-            [&](Recorder& r) { return record_drba_fused_pack(pipelines_, r, textures_, slot, encoding); });
+    if (auto ok = make(encodings_[slot], [&](Recorder& r) { return record_encoding(r, slot); }); !ok)
+      return ok;
+    if (!glues_) continue;
+    if (auto ok = make(kept_[slot],
+                       [&](Recorder& r) { return glues_->record_images(pipelines_, r, textures_, slot); });
         !ok)
       return ok;
   }
@@ -525,7 +571,6 @@ Done submit_net(BackendQueue& queue, VulkanEngine& piece, std::span<const Buffer
 
 Done DrbaFusedEngine::submit_images(BackendQueue& queue, Start& start, const Ring::Pass& pass) {
   const BufferView reduced = area(0, image_elements());
-  const BufferView encoding = area(outputs_at_, encoding_elements());
   const VkDeviceSize bytes = static_cast<VkDeviceSize>(3 * points(1)) * kHalf;
   for (unsigned image = ring_.from(pass); image < kDrbaFusedImages; ++image) {
     const unsigned slot = ring_.slot(pass, image);
@@ -540,33 +585,36 @@ Done DrbaFusedEngine::submit_images(BackendQueue& queue, Start& start, const Rin
                               });
         !ok)
       return ok;
-    if (auto ok = submit_net(queue, *pieces_[0], std::array{reduced}, encoding); !ok) return ok;
-    if (auto ok = queue.submit(*packs_[slot]); !ok) return ok;
+    if (!encoder_.buffer) {
+      if (auto ok =
+              submit_net(queue, *pieces_[0], std::array{reduced}, area(outputs_at_, encoding_elements()));
+          !ok)
+        return ok;
+    }
+    if (auto ok = queue.submit(*encodings_[slot]); !ok) return ok;
   }
   return {};
 }
 
 Done DrbaFusedEngine::submit_block(BackendQueue& queue, Start& start, const Ring::Pass& pass, int k) {
   const auto i = static_cast<std::size_t>(k);
-  const bool cold = pass.encode != Ring::Encode::kNone;
+  const bool cold = !glues_ && pass.encode != Ring::Encode::kNone;  // glues_: made for all the blocks at once
   if (auto ok =
           submit_step(queue, start.blocks[cold ? 1 : 0][pass.first][i], context_, memory_,
-                      [&](Recorder& r) { return record_block_input(r, start.io, pass.first, cold, k); });
+                      [&](Recorder& r) { return record_block_input(r, start.io[0], pass.first, cold, k); });
       !ok)
     return ok;
   if (head_in_glue(k)) {
-    if (auto ok = submit_net(queue, *pieces_[i + 1], std::array{head_view()}, output_view(k)); !ok) return ok;
+    if (auto ok = submit_net(queue, block(k), std::array{head_view(k)}, output_view(k)); !ok) return ok;
   } else {
     // The fixed part of the head, once per trio; then the remainder, which takes it as a residual.
     const std::optional<Buffer>& kept = fixed_[i];
     const BufferView fixed = kept ? kept->view() : BufferView{};
     const DrbaInput x = input_views(k);
     if (cold) {
-      if (auto ok = submit_net(queue, *pieces_[i + 1 + kDrbaFusedBlocks], std::array{x.fixed}, fixed); !ok)
-        return ok;
+      if (auto ok = submit_net(queue, fixed_part(k), std::array{x.fixed}, fixed); !ok) return ok;
     }
-    if (auto ok = submit_net(queue, *pieces_[i + 1], std::array{x.moving, fixed}, output_view(k)); !ok)
-      return ok;
+    if (auto ok = submit_net(queue, block(k), std::array{x.moving, fixed}, output_view(k)); !ok) return ok;
   }
   if (!after_[i]) return {};  // the end reads what the last block left
   return queue.submit(*after_[i]);
@@ -584,6 +632,9 @@ Done DrbaFusedEngine::submit_chain(BackendQueue& queue, std::span<const BufferVi
   const Ring::Pass pass = ring_.next(inputs);
   Start& start = starts_.of(inputs, retired_);
   if (auto ok = submit_images(queue, start, pass); !ok) return ok;
+  if (glues_ && pass.encode != Ring::Encode::kNone) {
+    if (auto ok = queue.submit(*kept_[pass.first]); !ok) return ok;
+  }
   for (int k = 0; k < kDrbaFusedBlocks; ++k) {
     if (auto ok = submit_block(queue, start, pass, k); !ok) return ok;
   }

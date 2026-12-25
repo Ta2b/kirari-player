@@ -1,0 +1,57 @@
+#version 450
+// Fused DistilDRBA, the motion that it gives, in planes: the flow and the mask of block 2, a quarter of the images,
+// enlarged to them (the graph's bilinear Resize, half-pixel, its borders repeated), the mask through its sigmoid.
+//
+// Four pixels in a row lie between the centres of two points, and four in a column. An invocation makes a square of 4 ×
+// 4 pixels, all between the same two rows of points: in a row, two before the centre of a point and two after it, for
+// each store to fill eight bytes.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_16bit_storage : require
+#include "drba_fused_found.glsl"
+
+layout(local_size_x = 16, local_size_y = 4) in;
+
+layout(std430, binding = 2) writeonly buffer Flow { f16vec4 v[]; } flow;  // four planes, by four pixels of a row
+layout(std430, binding = 3) writeonly buffer Mask { f16vec4 v[]; } mask;
+
+layout(push_constant) uniform Push {
+  int height;
+  int width;
+} pc;
+
+const vec4 ACROSS = vec4(0.625, 0.875, 0.125, 0.375);  // of the four pixels, after the point on their left
+
+void main() {
+  const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+  const ivec2 size = ivec2(pc.width, pc.height) / 4;  // points
+  if (o.x >= size.x || o.y > size.y) return;
+  // The five values of the four pixels of a row, at the height of the points above, then of those below.
+  vec4 at_points[2][5];
+  [[unroll]] for (int r = 0; r < 2; ++r) {
+    float v[3][5];
+    [[unroll]] for (int c = 0; c < 3; ++c) {
+      const Found found = found_at(clamp(o + ivec2(c, r) - 1, ivec2(0), size - 1), size);
+      // Clamped here, once for all the pixels: what lies between two finite values is finite too.
+      const vec4 pixels = 4.0 * clamp(found.flow, vec4(-16376.0), vec4(16376.0));
+      [[unroll]] for (int k = 0; k < 4; ++k) v[c][k] = pixels[k];
+      v[c][4] = found.mask;
+    }
+    [[unroll]] for (int k = 0; k < 5; ++k)
+      at_points[r][k] = vec4(v[0][k], v[0][k], v[1][k], v[1][k]) +
+                        vec2(v[1][k] - v[0][k], v[2][k] - v[1][k]).xxyy * ACROSS;
+  }
+  const int plane = pc.height * size.x;
+  [[unroll]] for (int row = 0; row < 4; ++row) {
+    const int at_y = 4 * o.y - 2 + row;
+    if (at_y >= 0 && at_y < pc.height) {
+      const int at = at_y * size.x + o.x;
+      vec4 v[5];
+      [[unroll]] for (int k = 0; k < 5; ++k)
+        v[k] = at_points[0][k] + (at_points[1][k] - at_points[0][k]) * (0.25 * float(row) + 0.125);
+      [[unroll]] for (int k = 0; k < 4; ++k) flow.v[k * plane + at] = f16vec4(v[k]);
+      const float LOG2_E = 1.442695041;
+      mask.v[at] = f16vec4(1.0 / (1.0 + exp2(-LOG2_E * v[4])));
+    }
+  }
+}

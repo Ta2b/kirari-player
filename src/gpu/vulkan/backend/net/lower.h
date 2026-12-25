@@ -170,7 +170,7 @@ class Lowerer {
   // dispatch of `node`: they emit nothing, and the tensors in between are never written.
   void absorb(std::size_t node, std::span<const std::size_t> nodes);
   // The kernel of the chosen variant: direct, coopmat, coopmat_m8, cN_wino, winograd_tiles, resident,
-  // held_wino, matrix_wino, lane_wino, relay, block_end, from_image or joined.
+  // held_sums, held_wino, matrix_wino, lane_wino, relay, block_end, from_image or joined.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
@@ -191,6 +191,8 @@ class Lowerer {
   // matrix_resident variants, weights kept in the registers of the subgroups
   // (net/conv_resident_matrix.cpp).
   std::expected<void, Refusal> conv_resident_matrix(std::size_t index, const KernelChoice& choice);
+  // held_sums variant, the same whose subgroups have roles (net/conv_held_sums.cpp).
+  std::expected<void, Refusal> conv_held_sums(std::size_t index, const KernelChoice& choice);
   // wino_resident variants, the same by Winograd (net/conv_resident_wino.cpp).
   std::expected<void, Refusal> conv_resident_wino(std::size_t index, const KernelChoice& choice);
   // resident variants, weights kept in the registers of a subgroup (net/conv_resident.cpp).

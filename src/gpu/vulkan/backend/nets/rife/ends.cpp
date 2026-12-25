@@ -5,13 +5,14 @@
 #include <cstddef>
 #include <format>
 #include <span>
-#include <string_view>
+#include <string>
+#include <vector>
 
 #include "gpu/vulkan/backend/net/tile_place.h"
+#include "gpu/vulkan/backend/nets/launch.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "kernels/ref/half.h"
-#include "kirari_vk_backend_spirv.h"
 
 namespace kirari::gpu::vk {
 namespace {
@@ -45,35 +46,6 @@ struct Place {
 constexpr Place place(std::size_t tile, std::size_t j, bool motion) {
   if (tile + 1 == tiles_of(motion)) return {.row = j / 4, .column = j % 4, .value = values_of(motion) - 1};
   return {.row = tile % 4, .column = j / 4, .value = (tile / 4 * 4) + (j % 4)};
-}
-
-Done record_end(PipelineCache& pipelines, Recorder& recorder, std::string_view name, bool motion,
-                std::uint32_t option, std::span<const BufferView> buffers,
-                std::span<const VkImageView> stored, std::span<const VkImageView> sampled, std::uintptr_t key,
-                std::array<std::uint32_t, 2> size, const TakenWeights& weights, const RifeEndCut& cut) {
-  if (cut.outs == 0 || cut.shares == 0 || cut.split < 1 || cut.split > 2 || cut.groups == 0)
-    return refuse(RefusalCode::InputMismatch, "fused RIFE: cut of the end of a block");
-  const std::string shader = net::matrix_shader(name, cut.form);
-  // Constant 2 is the number of tables (rife_fused_flow.glsl), 6 whether the flow adds to its table.
-  const std::array constants{
-      cut.shares * cut.split * kSubgroup, u32(weights.channels), motion ? option : 0U, cut.outs, cut.split,
-      cut.weights_columns ? 1U : 0U,      motion ? 0U : option};
-  const PipelineDesc desc{.shader = shader,
-                          .constants = std::span(constants).first(motion ? 6 : 7),
-                          .buffers = static_cast<std::uint32_t>(buffers.size()),
-                          .images = static_cast<std::uint32_t>(stored.size()),
-                          .sampled = static_cast<std::uint32_t>(sampled.size()),
-                          .linear = motion,
-                          .push_bytes = sizeof(size),
-                          .spirv = net::spirv::words(shader),
-                          .subgroup_size = net::matrix_form_subgroup(cut.form)};
-  if (pipelines.rehearses(desc)) return {};
-  auto pipeline = pipelines.get(desc);
-  if (!pipeline) return std::unexpected(pipeline.error());
-  const std::uint32_t slices =
-      (static_cast<std::uint32_t>(tiles_of(motion)) + (cut.shares * cut.outs) - 1) / (cut.shares * cut.outs);
-  return recorder.dispatch(**pipeline, buffers, motion ? sampled : stored, detail::bytes_of(size),
-                           {cut.groups, slices, 1}, DispatchOrder::AfterPrevious, key);
 }
 
 }  // namespace
@@ -132,22 +104,57 @@ std::expected<KernelWeights, Refusal> rife_end_weights(const net::ConvTail& tail
   return out;
 }
 
+Done record_rife_end(PipelineCache& pipelines, Recorder& recorder, const RifeEndLaunch& launch,
+                     const BufferView& feature, const TakenWeights& weights, const RifeEndCut& cut) {
+  if (cut.outs == 0 || cut.shares == 0 || cut.split < 1 || cut.split > 2 || cut.groups == 0)
+    return refuse(RefusalCode::InputMismatch, "fused RIFE: cut of the end of a block");
+  const std::string shader = net::matrix_shader(launch.shader, cut.form);
+  const std::array constants{
+      cut.shares * cut.split * kSubgroup, u32(weights.channels), launch.tables, cut.outs, cut.split,
+      cut.weights_columns ? 1U : 0U,      launch.add ? 1U : 0U};
+  std::vector<BufferView> buffers{feature, weights.weights(), weights.bias()};
+  buffers.insert(buffers.end(), launch.written.begin(), launch.written.end());
+  const std::array push{u32(launch.height / 4), u32(launch.width / 4)};
+  const std::uint32_t at_once = cut.shares * cut.outs;
+  const auto tiles = static_cast<std::uint32_t>(tiles_of(launch.motion));
+  return record_launch(pipelines, recorder,
+                       {.shader = shader,
+                        .constants = constants,
+                        .buffers = buffers,
+                        .images = launch.images,
+                        .push = detail::bytes_of(push),
+                        .groups = {cut.groups, (tiles + at_once - 1) / at_once, 1},
+                        .subgroup_size = net::matrix_form_subgroup(cut.form)});
+}
+
 Done record_rife_fused_tables_matrix(PipelineCache& pipelines, Recorder& recorder, const BlockTable& table,
                                      const BufferView& feature, const TakenWeights& weights,
                                      const RifeEndCut& cut) {
-  const std::array buffers{feature, weights.weights(), weights.bias()};
-  return record_end(pipelines, recorder, "rife_fused_tables_matrix", false, table.add ? 1U : 0U, buffers,
-                    table.stored, {}, table.key, {u32(table.height / 4), u32(table.width / 4)}, weights, cut);
+  return record_rife_end(pipelines, recorder,
+                         {.shader = "rife_fused_tables_matrix",
+                          .add = table.add,
+                          .written = {},
+                          .images = {.key = table.key, .stored = table.stored, .sampled = {}},
+                          .height = table.height,
+                          .width = table.width},
+                         feature, weights, cut);
 }
 
 Done record_rife_fused_motion_matrix(PipelineCache& pipelines, Recorder& recorder,
                                      const RifeTextures& textures, const BufferView& feature,
                                      const TakenWeights& weights, const BufferView& flow,
                                      const BufferView& mask, const RifeEndCut& cut) {
-  const std::array buffers{feature, weights.weights(), weights.bias(), flow, mask};
-  return record_end(pipelines, recorder, "rife_fused_motion_matrix", true, u32(kRifeTables), buffers, {},
-                    textures.flows(), textures.key(), {u32(textures.height() / 4), u32(textures.width() / 4)},
-                    weights, cut);
+  const std::array written{flow, mask};
+  const auto flows = textures.flows();
+  return record_rife_end(pipelines, recorder,
+                         {.shader = "rife_fused_motion_matrix",
+                          .motion = true,
+                          .tables = u32(kRifeTables),
+                          .written = written,
+                          .images = {.key = textures.key(), .stored = {}, .sampled = flows},
+                          .height = textures.height(),
+                          .width = textures.width()},
+                         feature, weights, cut);
 }
 
 }  // namespace kirari::gpu::vk

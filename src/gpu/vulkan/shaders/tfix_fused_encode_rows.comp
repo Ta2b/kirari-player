@@ -22,6 +22,7 @@ layout(local_size_x_id = 0) in;
 const uint CORNERS = 0u;
 const uint LAST_TILES = 3u;  // by columns of taps
 const uint LAST_SIZE = 40u;  // sixteen outputs of two uvec4, then the zeros of four more
+const int LAST_STEPS = 7;
 #include "fused_encode_rows.glsl"
 
 layout(rgba16f, binding = 4) writeonly uniform image2D features;
@@ -70,6 +71,7 @@ vec4 ended(uint at, uint x) {
 }
 #endif
 
+void begin_last() {}
 void take_row(uint n) {
   MatrixSums sums = sums_on(last_at(n + 1u));
   KIRARI_PRODUCTS_LOOP for (uint dx = 0u; dx < 3u; ++dx)

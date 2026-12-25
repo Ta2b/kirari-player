@@ -42,11 +42,12 @@ class StorageImage {
   std::uint32_t height_ = 0;
 };
 
-// The bytes of an image in VK_IMAGE_LAYOUT_GENERAL, row by row: host read-back through a staging buffer and
-// an awaited submission (tests, tools). The writes must be complete.
+// The bytes of a layer of an image in VK_IMAGE_LAYOUT_GENERAL, row by row: host read-back through a staging
+// buffer and an awaited submission (tests, tools). The writes must be complete.
 std::expected<std::vector<std::byte>, Refusal> read_image(VkContext& context, MemoryAllocator& memory,
                                                           VkImage image, std::uint32_t width,
-                                                          std::uint32_t height, std::size_t texel_bytes);
+                                                          std::uint32_t height, std::size_t texel_bytes,
+                                                          std::uint32_t layer = 0);
 // The RGBA16 codes of the image, four per pixel.
 std::expected<std::vector<std::uint16_t>, Refusal> read_rgba16(VkContext& context, MemoryAllocator& memory,
                                                                const StorageImage& image);

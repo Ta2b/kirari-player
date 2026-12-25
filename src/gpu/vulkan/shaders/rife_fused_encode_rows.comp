@@ -22,12 +22,14 @@ layout(local_size_x_id = 0) in;
 const uint CORNERS = 1u;
 const uint LAST_TILES = 4u;  // by features around the corner
 const uint LAST_SIZE = 32u;
+const int LAST_STEPS = 7;
 #include "fused_encode_rows.glsl"
 
 layout(rgba16f, binding = 4) writeonly uniform image2D encoding;
 
 MatrixSums corners;  // that lack the features below them
 
+void begin_last() {}
 void take_row(uint n) {
   MatrixSums ended = corners;
   corners = matrix_sums(0.0);

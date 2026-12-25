@@ -13,10 +13,10 @@
 // The weights stay in the registers of the subgroups. Those that make the same sixteen columns share the channels of
 // the output.
 //
-// This file: the list of rows and the shared memory. The includer first gives KT, the tiles of sixteen channels of the
-// input, KIRARI_ENTRY_SIZE, its width and height, and KIRARI_ENTRY_AT, where the output starts in its buffer, in
-// halves; then what a point is: ask_flows, ask_points, store_points and what they need first, start_points.
-// fused_entry_conv.glsl ends the kernel.
+// This file: the points and the shared memory; fused_rows.glsl: the list of rows. The includer first gives KT, the
+// tiles of sixteen channels of the input, KIRARI_ENTRY_SIZE, its width and height, and KIRARI_ENTRY_AT, where the
+// output starts in its buffer, in halves; then what a point is: ask_flows, ask_points, store_points and what they need
+// first, start_points. fused_entry_conv.glsl ends the kernel.
 #ifndef KIRARI_FUSED_ENTRY_ROWS_GLSL
 #define KIRARI_FUSED_ENTRY_ROWS_GLSL
 
@@ -51,20 +51,7 @@ shared uvec4 scratch[OWN_AT + 32u * (gl_WorkGroupSize.x / 32u)];
 uint tiles;  // of outputs, before its own
 uint held_tile(uint i) { return i / OUTS * (COUT / 16u) + tiles + i % OUTS; }
 
-// --- The list of rows ---
-
-int rows, columns;  // of the output
-int strips;
-
-// A row: its strip, and its row there, -1 for the zeros above the strip. Outside the list, a strip that does not
-// exist.
-#define Spot ivec2
-Spot spot(int i) {
-  const int turn = rows + 1;
-  const int strip = (i + turn) / turn - 1;
-  return Spot(strip, i - strip * turn - 1);
-}
-bool drawn(Spot at) { return at.x >= 0 && at.x < strips && at.y >= 0; }
+#include "fused_rows.glsl"
 
 // --- The points of the input ---
 

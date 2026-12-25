@@ -1,0 +1,323 @@
+#version 450
+// Fused DistilDRBA, the input X of a block and its first Conv (3 × 3 of stride 2, bias, LeakyRelu) in one launch, on
+// cooperative matrices of 16 × 16 × 16 with float sums, for the drivers that spread them as device/matrix_lanes.h
+// says: the counterpart of gpu/nvidia/nets/drba/glue.cuh. Elsewhere: drba_fused_entry.comp, drba_fused_glue.comp and
+// drba_fused_glue_conv_matrix.comp.
+//
+// X never goes through the card's memory. Its channels come in parts, whose sums add up:
+//   FIXED    the three images and their encodings, which do not depend on the instant: their sums, with the biases, are
+//            made once for these images, and kept;
+//   MOVING   the middle image and one of the two others, moved by the flow so far, that flow, what else the block
+//            before found, and the instant: their sums, then the kept ones;
+//   INSTANT  the same for block 0, which has no flow yet: the instant alone.
+//
+// The output goes down strips of 15 columns (fused_rows.glsl), a row per step, which brings two rows of X. The
+// subgroups have roles. FEEDERS sample the points of X and leave them in a ring of steps in shared memory. Each of the
+// others makes sixteen channels of the output, and keeps their weights in its registers for all of X. They wait for
+// each other through counts.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_TENSOR_F16
+#include "tensor.glsl"
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+const uint FIXED = 0u, MOVING = 1u, INSTANT = 2u;
+// Subgroups of 32 invocations required by the host. The constant 0 is that of drba_fused_glue.glsl.
+layout(local_size_x_id = 1) in;
+layout(constant_id = 2) const uint PART = 0;
+layout(constant_id = 3) const uint COUT = 48;    // channels of the output, a multiple of 16
+layout(constant_id = 4) const uint FEEDERS = 1;  // 1 or 2
+layout(constant_id = 5) const uint SPREAD = 1;   // texels of an encoding per point of X, each way, for the fixed part
+
+// The sums of the fixed part in float16: [sixteen channels][strip][row][lane], each lane's own eight.
+layout(std430, binding = 1) buffer Kept { uvec4 v[]; } kept;
+// The output, COUT halves per pixel.
+#ifdef KIRARI_MATRIX_EMULATED
+layout(std430, binding = 2) writeonly buffer Head { uint v[]; } head;
+#else
+layout(std430, binding = 2) writeonly buffer Head { uvec2 v[]; } head;
+#endif
+// Tiles of 16 × 16 in the order of the lanes: [sixteen outputs][tap][sixteen channels of X], the outputs of a tile
+// numbered as channel_of says.
+layout(std430, binding = 3) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 3) readonly buffer WeightLanes { uvec4 v[]; } weight_lanes;
+// The biases of the channels, then the slope of the LeakyRelu, between 0 and 1.
+layout(std430, binding = 4) readonly buffer Bias { float v[]; } bias;
+#define KIRARI_SAMPLED_AT 5
+#include "drba_fused_glue.glsl"
+
+const uint USEFUL = 15u;  // of the sixteen columns of a matrix: the last one lacks an input
+#include "fused_rows.glsl"
+
+const uint TILES = COUT / 16u;              // the subgroups that multiply, after the feeders
+const uint KT = PART == INSTANT ? 1u : 4u;  // tiles of sixteen channels of X
+const uint HELD = 9u * KT;                  // and of weights, by subgroup
+
+// Shared memory, in uvec4. A step brings two rows of 32 points of X, two uvec4 for each tile of channels and an empty
+// one (no bank conflict between the rows of a matrix): the even columns of the strip, then the odd ones, so that the
+// sixteen points that a tap reads follow each other.
+const uint RING = 3u;  // steps
+const uint PITCH = 2u * KT + 1u;
+const uint ROW = 32u * PITCH;
+shared uvec4 scratch[RING * 2u * ROW];
+uint place_of(int t, uint row, uint x) {
+  return (uint(t) % RING * 2u + row) * ROW + ((x & 1u) * 16u + (x >> 1u)) * PITCH;
+}
+const uint B_COLS = 0u;
+#define MATRIX_INPUT_STRIDE PITCH
+#define MATRIX_WEIGHTS_BY_LANES
+#include "net_matrix.glsl"
+
+// --- Waiting ---
+
+// By place of the ring: how many feeders have put a step there, how many of the others are done with it, since the
+// beginning.
+#ifdef KIRARI_MATRIX_EMULATED
+#define WAIT(count, n) {}
+#define TELL(count) {}
+#else
+shared uint fed[4], freed[4];  // whole blocks of 16 bytes
+#define COUNT(count) atomicLoad(count, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsAcquire)
+#define WAIT(count, n)                          \
+  {                                             \
+    [[dont_unroll]] while (COUNT(count) < (n)); \
+    subgroupBarrier();                          \
+  }
+#define TELL(count)                                                                            \
+  {                                                                                            \
+    matrix_barrier();                                                                          \
+    if (gl_SubgroupInvocationID == 0u)                                                         \
+      atomicAdd(count, 1u, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsRelease); \
+  }
+#endif
+
+// --- The feeders ---
+
+// An invocation has a column of the strip: a point in each of the two rows of a step, or in one of them if there are two
+// feeders.
+const uint POINTS = 2u / FEEDERS;
+uint row_of(uint q) { return FEEDERS == 1u ? q : MATRIX_GROUP; }
+ivec2 input_at(Spot at, uint q) {
+  return ivec2(2 * at.x * int(USEFUL) - 1 + int(MATRIX_LANE), 2 * at.y + int(row_of(q)));
+}
+vec2 centre_of(Spot at, uint q) { return vec2(max(input_at(at, q), ivec2(0))) + 0.5; }
+
+float half_tau;
+uint side;  // the image that moves with the middle one
+
+// Of each point: the flows of the next step; those of this one, the colours, the encodings by four channels, the mask
+// and the attributes of the block before.
+vec4 flow_ahead[2];
+vec4 flow_here[2];
+vec3 colors[2][3];
+vec4 encodings[2][12];
+float found[2][9];
+
+// The channels of X that a feeder writes, eight at a time. The others are zeros.
+const uint GIVEN = PART == FIXED ? 8u : (PART == MOVING ? 7u : 1u);
+
+void ask_flows(Spot at) {
+  if (PART != MOVING) return;
+  [[unroll]] for (uint q = 0u; q < POINTS; ++q) flow_ahead[q] = x_flow(centre_of(at, q));
+}
+
+void ask_points(Spot at) {
+  [[unroll]] for (uint q = 0u; q < POINTS; ++q) {
+    const vec2 centre = centre_of(at, q);
+    if (PART == FIXED) {
+      [[unroll]] for (uint n = 0u; n < 3u; ++n) {
+        colors[q][n] = color_at(n, centre);
+        [[unroll]] for (uint i = 0u; i < 4u; ++i)
+          encodings[q][4u * n + i] = encoding_at(n, i, centre * float(SPREAD));
+      }
+    } else if (PART == MOVING) {
+      const vec4 flow = flow_ahead[q];
+      flow_here[q] = flow;
+      colors[q][0] = color_at(1u, centre + flow.xy);
+      colors[q][1] = color_at(side, centre + flow.zw);
+      [[unroll]] for (uint i = 0u; i < 4u; ++i) {
+        encodings[q][i] = encoding_at(1u, i, centre + flow.xy);
+        encodings[q][4u + i] = encoding_at(side, i, centre + flow.zw);
+      }
+      found[q] = x_found(centre);
+    }
+  }
+}
+
+uvec4 eight(vec4 a, vec4 b) {
+  return uvec4(packHalf2x16(a.xy), packHalf2x16(a.zw), packHalf2x16(b.xy), packHalf2x16(b.zw));
+}
+
+// A channel goes where drba_glue_weights (nets/drba/glue.cpp) expects it among the tiles.
+void store_points(int t, Spot at) {
+  [[unroll]] for (uint q = 0u; q < POINTS; ++q) {
+    const int x = input_at(at, q).x;
+    const bool inside = drawn(at) && x >= 0 && x < int(pc.width);
+    uvec4 w[8];
+    if (PART == FIXED) {
+      [[unroll]] for (uint i = 0u; i < 6u; ++i) w[i] = eight(encodings[q][2u * i], encodings[q][2u * i + 1u]);
+      w[6] = eight(vec4(colors[q][0], 0.0), vec4(colors[q][1], 0.0));
+      w[7] = eight(vec4(colors[q][2], 0.0), vec4(0.0));
+    } else if (PART == MOVING) {
+      [[unroll]] for (uint i = 0u; i < 4u; ++i) w[i] = eight(encodings[q][2u * i], encodings[q][2u * i + 1u]);
+      w[4] = eight(vec4(colors[q][0], 2.0 * half_tau), vec4(colors[q][1], found[q][0]));
+      w[5] = eight(flow_here[q], vec4(found[q][1], found[q][2], found[q][3], found[q][4]));
+      w[6] = eight(vec4(found[q][5], found[q][6], found[q][7], found[q][8]), vec4(0.0));
+    } else {
+      w[0] = eight(vec4(2.0 * half_tau, 0.0, 0.0, 0.0), vec4(0.0));
+    }
+    const uint to = place_of(t, row_of(q), MATRIX_LANE);
+    [[unroll]] for (uint i = 0u; i < GIVEN; ++i) scratch[to + i] = inside ? w[i] : uvec4(0u);
+  }
+}
+
+void begin_to_feed(int start) {
+  side = drba_side(half_tau);
+  [[unroll]] for (int t = 0; t < int(RING); ++t)
+    [[unroll]] for (uint q = 0u; q < POINTS; ++q)
+      [[unroll]] for (uint i = GIVEN; i < 2u * KT; ++i) scratch[place_of(t, row_of(q), MATRIX_LANE) + i] = uvec4(0u);
+  ask_flows(spot(start));
+  ask_points(spot(start));
+  ask_flows(spot(start + 1));
+}
+void feed(int start, int t, int count) {
+  store_points(t, spot(start + t));
+  TELL(fed[uint(t) % RING])
+  if (t == count) return;
+  ask_points(spot(start + t + 1));
+  ask_flows(spot(start + t + 2));
+}
+
+// --- The multipliers ---
+
+// The value e of a lane in the sums: its row, a column of the strip, and its channel among the sixteen, four in a row
+// (channel_in_row, device/matrix_lanes.h).
+#ifdef KIRARI_MATRIX_EMULATED
+uint column_of(uint e) { return MATRIX_LANE / 2u; }
+uint channel_of(uint e) { return e / 2u * 4u + (e & 1u) + MATRIX_LANE % 2u * 2u; }
+#else
+uint column_of(uint e) { return MATRIX_LANE / 4u + e / 4u * 8u; }
+uint channel_of(uint e) { return MATRIX_LANE % 4u * 4u + e % 4u; }
+#endif
+
+uint tile;                 // the sixteen channels of the output
+MatrixWeights held[HELD];  // [tap][tile of channels of X]
+MatrixSums done;           // of the row that a step ends
+MatrixSums open;           // of the one that it begins
+uvec4 before, before_next;  // the kept sums of these rows
+float base[8];
+
+uint kept_at(Spot at) {
+  return drawn(at) ? ((tile * uint(strips) + uint(at.x)) * uint(rows) + uint(at.y)) * MATRIX_LANES + MATRIX_LANE : 0u;
+}
+
+void begin_to_multiply(int start) {
+  tile = MATRIX_GROUP - FEEDERS;
+  [[unroll]] for (uint i = 0u; i < HELD; ++i)
+#ifdef KIRARI_MATRIX_EMULATED
+    held[i] = tile * HELD + i;
+#else
+    held[i] = matrix_weights_of(weight_lanes.v[(tile * HELD + i) * MATRIX_LANES + MATRIX_LANE]);
+#endif
+  open = matrix_sums(0.0);
+  before_next = PART == FIXED ? uvec4(0u) : kept.v[kept_at(spot(start))];
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) base[e] = PART == FIXED ? bias.v[16u * tile + channel_of(e)] : 0.0;
+}
+
+// The first row of X of a step is the middle one of its output; the second row, the last one, and the first one of the
+// next output.
+void multiply(int start, int t) {
+  before = before_next;
+  if (PART != FIXED) before_next = kept.v[kept_at(spot(start + t + 1))];
+  done = open;
+  open = matrix_sums(0.0);
+  [[unroll]] for (uint row = 0u; row < 2u; ++row) {
+    [[unroll]] for (uint dx = 0u; dx < 3u; ++dx) {
+      KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < KT; ++k) {
+        const MatrixInput a = matrix_input(place_of(t, row, dx) + 2u * k);
+        done = matrix_multiply_add(a, held[(3u * (row + 1u) + dx) * KT + k], done);
+        if (row == 1u) open = matrix_multiply_add(a, held[dx * KT + k], open);
+      }
+    }
+  }
+}
+
+uint halves(float a, float b) { return packFloat2x16(f16vec2(a, b)); }
+
+void leave(Spot at) {
+  if (!drawn(at)) return;
+  const MatrixFloats f = matrix_floats(done);
+  if (PART == FIXED) {
+    uvec4 w;
+    [[unroll]] for (uint i = 0u; i < 4u; ++i)
+      w[i] = halves(MATRIX_VALUE(f, 2u * i) + base[2u * i], MATRIX_VALUE(f, 2u * i + 1u) + base[2u * i + 1u]);
+    kept.v[kept_at(at)] = w;
+    return;
+  }
+  const float slope = bias.v[COUT];
+  uint w[4];
+  [[unroll]] for (uint i = 0u; i < 4u; ++i) {
+    const vec2 v = vec2(MATRIX_VALUE(f, 2u * i), MATRIX_VALUE(f, 2u * i + 1u)) + unpackHalf2x16(before[i]);
+    w[i] = halves(max(v.x, v.x * slope), max(v.y, v.y * slope));
+  }
+#ifdef KIRARI_MATRIX_EMULATED
+  const uint side_by_side = 1u;
+#else
+  const uint side_by_side = 2u;
+#endif
+  [[unroll]] for (uint i = 0u; i < 4u; i += side_by_side) {
+    const uint x = column_of(2u * i);
+    const int column = at.x * int(USEFUL) + int(x);
+    if (x >= USEFUL || column >= columns) continue;
+    const uint to = uint(at.y * columns + column) * COUT + 16u * tile + channel_of(2u * i);
+#ifdef KIRARI_MATRIX_EMULATED
+    head.v[to / 2u] = w[i];
+#else
+    head.v[to / 4u] = uvec2(w[i], w[i + 1u]);
+#endif
+  }
+}
+
+void main() {
+  int start, count;
+  share_rows(ivec2(pc.width, pc.height) / 2, start, count);
+  half_tau = PART == FIXED ? 0.0 : x_half_tau();
+  const bool feeds = MATRIX_GROUP < FEEDERS;
+#ifdef KIRARI_MATRIX_EMULATED
+  // One loop for all: these subgroups are made up, and wait for each other with the group.
+  if (feeds)
+    begin_to_feed(start);
+  else
+    begin_to_multiply(start);
+  [[dont_unroll]] for (int t = 0; t <= count; ++t) {
+    barrier();
+    if (feeds) feed(start, t, count);
+    barrier();
+    if (!feeds) multiply(start, t);
+    if (!feeds && t > 0) leave(spot(start + t));
+  }
+#else
+  if (gl_LocalInvocationIndex < 4u) fed[gl_LocalInvocationIndex] = freed[gl_LocalInvocationIndex] = 0u;
+  barrier();
+  if (feeds) {
+    begin_to_feed(start);
+    [[dont_unroll]] for (int t = 0; t <= count; ++t) {
+      WAIT(freed[uint(t) % RING], TILES * (uint(t) / RING))
+      feed(start, t, count);
+    }
+  } else {
+    begin_to_multiply(start);
+    [[dont_unroll]] for (int t = 0; t <= count; ++t) {
+      WAIT(fed[uint(t) % RING], FEEDERS * (uint(t) / RING + 1u))
+      multiply(start, t);
+      TELL(freed[uint(t) % RING])
+      if (t > 0) leave(spot(start + t));
+    }
+  }
+#endif
+}
