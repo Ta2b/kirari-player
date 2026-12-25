@@ -157,6 +157,7 @@ RingFrame RingStage::ring_frame(const Output& produced, const DecodedFrame& fram
                    .source_us = as_is ? source.pts_us : kNoPts,
                    .file_us = as_is ? source.file_us : produced.file_us,
                    .next_file_us = follows != nullptr ? follows->file_us : kNoPts,
+                   .between = as_is ? std::nullopt : produced.between,
                    .left = produced.left,
                    .right = produced.right,
                    .pair = produced.before_pair ? produced.right : frame.id,

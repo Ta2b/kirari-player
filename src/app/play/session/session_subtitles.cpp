@@ -43,7 +43,7 @@ void Session::place_subtitles(const UiFrame& ui) {
   placed_aspect_ = shape_.shown();
   placed_size_ = size;  // a single request per change, even if it must wait for an answer
   change_asked_us_ = kNoPts;
-  if (current_) request_subtitles(content_us(*current_), current_->epoch);
+  if (current_) request_subtitles(content_us(*current_), current_->epoch, current_->between);
 }
 
 // The track is read while its images are already being requested (a jump, a negative delay): a line that
@@ -64,7 +64,7 @@ void Session::renew_outdated_subtitles() {
   if (!paused_ || at_us == renewed_us_) return;
   if (subtitle_requests_ > 0) return;  // one at a time, however many lines arrive
   subtitles_.drop_after(at_us);        // the ring's answers miss the line too
-  request_subtitles(at_us, current_->epoch);
+  request_subtitles(at_us, current_->epoch, held_subtitle_pts_ ? std::nullopt : current_->between);
   if (subtitle_requests_ > 0) renewed_us_ = at_us;  // refused (mailbox full): at the next round
 }
 

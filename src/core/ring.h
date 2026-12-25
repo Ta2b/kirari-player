@@ -30,7 +30,9 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 
+#include "core/between.h"
 #include "core/frame.h"
 #include "core/messages.h"
 #include "core/types.h"
@@ -90,6 +92,8 @@ struct RingFrame {
   // content_us is the file's. See shot_us.
   std::int64_t file_us = kNoPts;
   std::int64_t next_file_us = kNoPts;
+  // An interpolated frame: where its picture stands between its sources. Nothing: a source shown as is.
+  std::optional<Between> between;
   // The pair the frame comes from: left == right for a source shown as is.
   SourceId left;
   SourceId right;

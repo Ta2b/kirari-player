@@ -172,7 +172,7 @@ void Session::redo_subtitles() {
   held_subtitle_pts_.reset();
   stale_subtitle_answers_ = subtitle_requests_;
   change_asked_us_ = kNoPts;  // its answer goes with the others
-  if (frame != nullptr) request_subtitles(content_us(*frame), frame->epoch);
+  if (frame != nullptr) request_subtitles(content_us(*frame), frame->epoch, frame->between);
 }
 
 void Session::set_stats(const StatsSettings& stats) {
@@ -277,6 +277,7 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
   subtitle_requests_ = 0;
   stale_subtitle_answers_ = 0;
   subtitle_waiting_.reset();
+  last_between_.reset();
   subtitle_pts_.reset();
   held_subtitle_pts_.reset();
   subtitle_changes_.clear();
@@ -302,15 +303,18 @@ void Session::on_frame(const RingFrame& frame) {
   seek_lost_at_us_.reset();  // the source found a position again: nothing to replay
   screen_.watch(frame);
   queue_.push(frame);
+  // Two sources in a row: the interpolation has stopped, or the picture holds.
+  const bool alone = frame.uninterpolated || (newest_ && !newest_->between);
   newest_ = frame;
-  request_subtitles(content_us(frame), frame.epoch);
+  if (frame.between || alone) last_between_ = frame.between;
+  request_subtitles(content_us(frame), frame.epoch, frame.between);
 }
 
 void Session::on_subtitles(subs::SubtitleFrame&& frame) {
   if (frame.epoch != epoch_) return;  // request from before a seek: the atlas goes back to subs
   if (subtitle_requests_ > 0) --subtitle_requests_;
   if (const auto waiting = std::exchange(subtitle_waiting_, std::nullopt))
-    request_subtitles(*waiting, epoch_);
+    request_subtitles(waiting->pts_us, epoch_, waiting->between);
   if (stale_subtitle_answers_ > 0) {
     --stale_subtitle_answers_;
     return;
@@ -429,13 +433,26 @@ void Session::retry_clock() {
 
 // --- Subtitle requests and slot returns ---
 
-void Session::request_subtitles(std::int64_t pts_us, std::uint32_t epoch) {
+// Only for a pair of one source period: the instants of a longer one (Smooth) do not follow the time.
+std::optional<Between> Session::between_at(std::int64_t pts_us) const {
+  if (!last_between_) return std::nullopt;
+  const std::int64_t period = last_between_->to_us - last_between_->from_us;
+  if (period <= 0 || period > source_period() * 3 / 2 || pts_us < last_between_->from_us) return std::nullopt;
+  const std::int64_t since = pts_us - last_between_->from_us;
+  const std::int64_t from_us = pts_us - (since % period);
+  return Between{.from_us = from_us,
+                 .to_us = from_us + period,
+                 .at = static_cast<double>(since % period) / static_cast<double>(period)};
+}
+
+void Session::request_subtitles(std::int64_t pts_us, std::uint32_t epoch,
+                                const std::optional<Between>& between) {
   // A frame from before a seek (the screen keeps it during preroll): subs drops its request without
   // answering, and it would stay counted in subtitle_requests_. Three would be enough to request nothing more
   // until the next seek: no more subtitles (bar that appears during preroll).
   if (!config_.subtitles || pts_us == kNoPts || epoch != epoch_) return;
   if (subtitle_requests_ >= kMaxSubtitleRequests) {
-    subtitle_waiting_ = pts_us;
+    subtitle_waiting_ = {.pts_us = pts_us, .between = between};
     return;
   }
   const OutputSize size = screen_.size();
@@ -443,6 +460,7 @@ void Session::request_subtitles(std::int64_t pts_us, std::uint32_t epoch) {
   const subs::RenderRequest request{.pts_us = pts_us,
                                     .epoch = epoch,
                                     .delay_us = config_.subtitle_delay_us,
+                                    .between = between,
                                     .target = subtitle_target(size)};
   // The grid only moves with a request sent: a refused one is asked again (follow_subtitles).
   if (stages_.request_subtitles(request)) {
@@ -646,8 +664,8 @@ void Session::follow_subtitles(std::int64_t host_now, const UiFrame& ui) {
     const std::optional<std::int64_t> last = subtitle_pts_;
     if (!last || media - *last < period) break;
     const std::int64_t next_us = *last + period;
-    request_subtitles(next_us, epoch);
-    if (subtitle_pts_ != next_us) break;  // refused: retried at the next round
+    request_subtitles(next_us, epoch, std::nullopt);  // the picture is still
+    if (subtitle_pts_ != next_us) break;              // refused: retried at the next round
     held_subtitle_pts_ = std::max(shown_us, std::min(media, next_us));
     ++asked;
   }
@@ -672,7 +690,7 @@ void Session::request_changes(const ClockSnapshot& now, std::int64_t host_now) {
     const std::int64_t at_us = subtitle_changes_.front();
     const std::optional<std::int64_t> grid = subtitle_pts_;
     const std::size_t before = subtitle_requests_;
-    request_subtitles(at_us, epoch);
+    request_subtitles(at_us, epoch, between_at(at_us));
     if (subtitle_requests_ == before) return;  // refused (mailbox full, minimised window): at the next round
     subtitle_changes_.erase(subtitle_changes_.begin());
     change_asked_us_ = at_us;

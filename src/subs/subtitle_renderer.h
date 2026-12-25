@@ -13,6 +13,7 @@
 #include <variant>
 #include <vector>
 
+#include "core/between.h"
 #include "core/types.h"
 #include "subs/ass_library.h"
 #include "subs/atlas_pool.h"
@@ -95,6 +96,8 @@ struct RenderRequest {
   std::uint32_t epoch = 0;
   // Subtitle delay: libass reads instant pts_us − delay_us; > 0, they come later.
   std::int64_t delay_us = 0;
+  // An interpolated picture: the signs placed source by source follow it (sign_glide.h).
+  std::optional<Between> between = std::nullopt;
   RenderTarget target;
 };
 
