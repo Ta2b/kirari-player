@@ -20,16 +20,16 @@
 
 namespace kirari::gpu::vk {
 
-// A form of the kernel that has given the right image on the card, at a height of piece.
+// A form of the kernel that has given the right image on the card, at a cut of the frame.
 struct ArtcnnRunner {
   artcnn::Form form;
-  std::uint32_t rows = 0;
+  std::uint32_t cut = 0;
   double loss_db = 0.0;  // against the processor (nets/artcnn/engine.h, ArtcnnCheck)
 };
 
 struct ArtcnnTimes {
   std::string form;        // the fastest one of the kernel (artcnn::Form::key)
-  std::uint32_t rows = 0;  // of its pieces
+  std::uint32_t cut = 0;   // the fastest one of this form
   double kernel_ms = 0.0;  // the shortest run of each, waited for on the host
   double graph_ms = 0.0;
   double loss_db = 0.0;  // of the kernel, ArtcnnRunner::loss_db

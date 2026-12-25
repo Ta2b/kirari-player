@@ -17,12 +17,13 @@
 # Then the duel of the kernel that keeps its weights in the registers of a subgroup of 32 or 64
 # (net_tune_duel_test.cpp), won or lost on a card: lavapipe has subgroups of 8, and only plays the case where the
 # device refuses that kernel: 28. Then the layers of the shipped RIFE models, which the fused kernels on matrices must
-# recognise (rife_encoder_test.cpp) and which only the complete scope downloads: 29 (run 51777160800). Then the
-# shipped pair of GMFSS cut in pieces (gmfss_pair_pieces_test.cpp), which only the complete scope downloads too: 30.
+# recognise (rife_encoder_test.cpp) and which only the complete scope downloads: 29 (run 51777160800). Then ArtCNN's
+# kernel for the matrix units of NVIDIA's driver (artcnn_engine_test.cpp), which lavapipe lacks: 30. Then the shipped
+# pair of GMFSS cut in pieces (gmfss_pair_pieces_test.cpp), which only the complete scope downloads too: 31.
 # Raising it requires a reason.
-lavapipe 30
-asan-ubsan 30
-tsan 30
+lavapipe 31
+asan-ubsan 31
+tsan 31
 tsan-pr 0
 # The replay of the fuzz corpus under ASan, on each run: no skip.
 asan-fuzz 0
@@ -63,7 +64,7 @@ core-asan-ubsan 0
 core-tsan 0
 arch 0
 # The whole player under Arch's GCC, lavapipe: like the lavapipe job.
-arch-player 30
+arch-player 31
 # The shipped version (Release, LTO) under lavapipe, in release-linux.yml: like the lavapipe job (the count of
 # 14, forgotten here until the untagged check package, the three cooperative matrices and the paired float16
 # products, then the five above). asan-ubsan, tsan and arch-player too: they run the same whole player under
@@ -71,4 +72,4 @@ arch-player 30
 # cases) skipped without an NVIDIA card: 30 (v0.13.1-rc.1 release run 50681566505, the same 23 as the lavapipe
 # job plus these 7). The linux-release test preset now leaves them out like backend_cuda (its filter named a
 # prefix that no longer exists, span_fp8_kernels): back to the count of the lavapipe job.
-linux-release 30
+linux-release 31

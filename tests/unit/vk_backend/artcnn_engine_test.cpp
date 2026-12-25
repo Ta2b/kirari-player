@@ -1,6 +1,6 @@
-// ArtCNN by its own kernel (nets/artcnn/engine.h): the two shipped models (tools/upscale/models) through each
-// of its modules, against the computation in f32 on the processor (onnx::artcnn_forward), on frames of one
-// pixel to several strips and pieces, which have every border.
+// ArtCNN by its own kernels (nets/artcnn/engine.h): the two shipped models (tools/upscale/models) through
+// each of their modules, against the computation in f32 on the processor (onnx::artcnn_forward), on frames of
+// one pixel to several strips and pieces, which have every border.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -89,9 +89,9 @@ std::vector<float> on_processor(const onnx::ArtcnnNative& net, const Frame& fram
 }
 
 std::vector<float> on_device(NetRig& rig, const onnx::ArtcnnNative& net, const Form& form, const Frame& frame,
-                             std::uint32_t rows, std::span<const std::uint16_t> halves) {
+                             std::uint32_t cut, std::span<const std::uint16_t> halves) {
   const auto engine =
-      require_value(ArtcnnEngine::create(*rig.context, *rig.memory, *rig.pipelines, net, form, frame, rows));
+      require_value(ArtcnnEngine::create(*rig.context, *rig.memory, *rig.pipelines, net, form, frame, cut));
   const Buffer source =
       require_value(Buffer::create(*rig.context, *rig.memory, halves.size_bytes(), MemoryUse::Upload));
   std::memcpy(source.mapped(), halves.data(), halves.size_bytes());
@@ -133,18 +133,17 @@ constexpr Bounds kFloatSums{.noise = {.db = 66.0, .worst = 0.004}, .flat = {.db 
 // the nearest to its bound: 67.2 dB and 0.0029 at worst under lavapipe, 64.7 dB and 0.0068 on an L4.
 constexpr Bounds kHalfSums{.noise = {.db = 53.0, .worst = 0.02}, .flat = {.db = 63.0, .worst = 0.008}};
 
-void check(NetRig& rig, const Form& form, const Case& c, const Bounds& bounds) {
-  const onnx::ArtcnnNative net = read_net(c.channels);
+void check(NetRig& rig, const Form& form, const Frame& frame, std::uint32_t cut, const Bounds& bounds) {
+  const onnx::ArtcnnNative net = read_net(form.channels);
   for (const Content content : {Content::Noise, Content::Flat}) {
     const Bound& bound = content == Content::Noise ? bounds.noise : bounds.flat;
-    const std::vector<std::uint16_t> halves = frame_of(c.frame, content);
-    const Off gap =
-        off(on_device(rig, net, form, c.frame, c.rows, halves), on_processor(net, c.frame, halves));
-    INFO(form.key() << ", " << c.frame.width << "×" << c.frame.height << ", "
+    const std::vector<std::uint16_t> halves = frame_of(frame, content);
+    const Off gap = off(on_device(rig, net, form, frame, cut, halves), on_processor(net, frame, halves));
+    INFO(form.key() << ", " << frame.width << "×" << frame.height << ", cut " << cut << ", "
                     << (content == Content::Noise ? "noise" : "flat") << ": " << gap.db << " dB, "
                     << gap.worst << " at worst");
     CHECK(gap.worst <= bound.worst);
-    if (c.frame.height * c.frame.width >= 100) CHECK(gap.db >= bound.db);
+    if (frame.height * frame.width >= 100) CHECK(gap.db >= bound.db);
   }
 }
 
@@ -156,7 +155,7 @@ void check_lanes(NetRig& rig, Sums sums, const Bounds& bounds) {
            .channels = c.channels,
            .strip = c.strip,
            .subgroup = std::min(rig.target.subgroup_max, c.strip / 2)},
-          c, bounds);
+          c.frame, c.rows, bounds);
 }
 
 // Skips where the kernel cannot run.
@@ -185,6 +184,25 @@ TEST_CASE("ArtCNN's kernel: paired products against the processor", "[vk_backend
   NetRig rig = make_rig();
   if (!rig.context->caps().enabled.mixed_float_dot) SKIP("no VK_VALVE_shader_mixed_float_dot_product");
   check_lanes(rig, Sums::Paired, kFloatSums);
+}
+
+// One group to several, that start at the top of a strip or within one, and more groups than there are rows
+// for; strips that all have a side of the frame, or none; as few rows as the kernel takes, where a row is on
+// both borders.
+TEST_CASE("ArtCNN's kernel: matrix units against the processor", "[vk_backend][artcnn][parity]") {
+  NetRig rig = make_rig();
+  const DeviceProfile profile = profile_device(*rig.context);
+  const std::vector<Form> offered = artcnn::forms(16, {1080, 1920}, profile, false);
+  if (offered.empty() || offered.front().inputs == 0) SKIP("no matrix units that this kernel can use");
+  const Form form = offered.front();
+  struct Cut {
+    Frame frame;
+    std::uint32_t groups;
+  };
+  for (const auto& [frame, groups] :
+       {Cut{{24, 130}, 5}, Cut{{23, 130}, 5}, Cut{{41, 64}, 1}, Cut{{2, 66}, 3}, Cut{{7, 118}, 40},
+        Cut{{100, 200}, 7}, Cut{{181, 254}, profile.target.compute_units}})
+    check(rig, form, frame, groups, kHalfSums);
 }
 
 }  // namespace kirari::gpu::vk::test

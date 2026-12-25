@@ -16,8 +16,8 @@ constexpr std::uint32_t div_up(std::uint32_t a, std::uint32_t b) {
 
 // --- Strips and pieces ---
 
-// Columns that a strip loses, five on each side (shaders/artcnn_group.glsl, kLost). The first one has the
-// edge of the frame on its left and only loses one there.
+// Columns that a strip of the lanes loses, five on each side (shaders/artcnn_group.glsl, kLost). The first
+// one has the edge of the frame on its left and only loses one there.
 constexpr std::uint32_t kLost = 10;
 std::uint32_t strips_of(std::uint32_t width, std::uint32_t strip) {
   const std::uint32_t first = strip - 6;
@@ -73,6 +73,10 @@ std::uint32_t subgroup_of(const Form& form, const net::Target& target) {
   return 0;
 }
 
+bool fits(const Form& form, const net::Target& target) {
+  return form.lanes() <= target.max_workgroup_invocations && form.shared_bytes() <= target.max_shared_memory;
+}
+
 // The strip of a form that leaves the fewest columns to compute, lost ones included; at equal numbers, the
 // first of this list. Nothing if the device allows none.
 std::optional<Form> in_strips(Form form, const Frame& frame, const net::Target& target) {
@@ -81,9 +85,7 @@ std::optional<Form> in_strips(Form form, const Frame& frame, const net::Target& 
   for (const std::uint32_t strip : {128U, 256U, 64U}) {
     form.strip = strip;
     form.subgroup = subgroup_of(form, target);
-    if (form.subgroup == 0 || form.lanes() > target.max_workgroup_invocations ||
-        shared_bytes(form.channels, strip) > target.max_shared_memory)
-      continue;
+    if (form.subgroup == 0 || !fits(form, target)) continue;
     const std::uint32_t columns = strips_of(frame.width, strip) * strip;
     if (best && columns >= fewest) continue;
     best = form;
@@ -92,9 +94,43 @@ std::optional<Form> in_strips(Form form, const Frame& frame, const net::Target& 
   return best;
 }
 
+// The form of the matrix units: subgroups of 32 lanes, strips of 64 columns, all inside the frame, by pairs.
+// Products of sixteen inputs are faster on Ada (0.71 ms against 0.74 for a frame of 1080p on an L4); on
+// Turing they give wrong values in most frames (24 of 30 on a T4), those of eight inputs in none (of 250).
+std::optional<Form> on_matrices(std::uint32_t channels, const Frame& frame, const DeviceProfile& profile) {
+  const Form form{.inputs = profile.family == GpuFamily::NvidiaAda ? 16U : 8U,
+                  .channels = channels,
+                  .strip = 64,
+                  .subgroup = 32};
+  if (!profile.matrix_thin || channels != 16 || profile.target.compute_units == 0) return std::nullopt;
+  if (frame.width < form.strip || frame.width % 2 != 0 || frame.height < 2) return std::nullopt;
+  if (form.subgroup < profile.target.subgroup_min || form.subgroup > profile.target.subgroup_max)
+    return std::nullopt;
+  return fits(form, profile.target) ? std::optional(form) : std::nullopt;
+}
+
 }  // namespace
 
+std::uint32_t Form::lanes() const {
+  return inputs != 0 ? 384 : strip * (channels / 16);
+}
+
+std::uint32_t Form::shared_bytes() const {
+  if (inputs != 0) {
+    // The activations by pairs of columns, four blocks of 33 and one more; the luma, then the colours, by
+    // thirteen turns of two rows, of which the luma has two again.
+    constexpr std::uint32_t kPlaces = 17, kAcross = 34, kTurns = 13;
+    return (4 * 33 + 1) * kPlaces * 16 + kAcross * (kTurns + 2 + 2 * kTurns) * 8;
+  }
+  const std::uint32_t pairs = strip / 2;
+  const std::uint32_t acts = 6 * (channels / 8) * 2 * (pairs + 2) * 16;
+  const std::uint32_t lumas = 8 * (pairs + 5) * 4;
+  const std::uint32_t passed = (channels == 32 ? 6 : 2) * pairs * 16;
+  return acts + lumas + passed;
+}
+
 std::string_view Form::shader() const {
+  if (inputs != 0) return inputs == 16 ? "artcnn_c16_matrix16" : "artcnn_c16_matrix8";
   static constexpr std::array<std::array<std::string_view, 3>, 2> kModules{{
       {"artcnn_c16_dot2", "artcnn_c16_f32", "artcnn_c16_f16"},
       {"artcnn_c32_dot2", "artcnn_c32_f32", "artcnn_c32_f16"},
@@ -103,19 +139,12 @@ std::string_view Form::shader() const {
 }
 
 std::vector<std::uint32_t> Form::constants() const {
+  if (inputs != 0) return {};
   return {strip, lanes(), ahead};
 }
 
 std::string Form::key() const {
   return std::format("{}:{}:{}:{}", shader(), ahead, strip, subgroup);
-}
-
-std::uint32_t shared_bytes(std::uint32_t channels, std::uint32_t strip) {
-  const std::uint32_t pairs = strip / 2;
-  const std::uint32_t acts = 6 * (channels / 8) * 2 * (pairs + 2) * 16;
-  const std::uint32_t lumas = 8 * (pairs + 5) * 4;
-  const std::uint32_t passed = (channels == 32 ? 6 : 2) * pairs * 16;
-  return acts + lumas + passed;
 }
 
 bool suits(GpuFamily family) {
@@ -137,17 +166,20 @@ std::vector<Form> forms(std::uint32_t channels, const Frame& frame, const Device
   const net::Target& target = profile.target;
   if (channels != 16 && channels != 32) return {};
   if (frame.height == 0 || frame.width == 0 || !target.f16_storage || !target.f16_math) return {};
+  if (const auto form = strict ? std::nullopt : on_matrices(channels, frame, profile)) return {*form};
   const auto form =
       in_strips({.sums = sums_for(target, strict), .ahead = ahead_for(profile.family), .channels = channels},
                 frame, target);
   return form ? std::vector{*form} : std::vector<Form>{};
 }
 
-Groups groups_of(const Form& form, const Frame& frame, std::uint32_t rows) {
-  return {.strips = strips_of(frame.width, form.strip), .pieces = div_up(frame.height, rows)};
+Groups groups_of(const Form& form, const Frame& frame, std::uint32_t cut) {
+  if (form.inputs != 0) return {.strips = cut, .pieces = 1};
+  return {.strips = strips_of(frame.width, form.strip), .pieces = div_up(frame.height, cut)};
 }
 
-std::vector<std::uint32_t> heights(const Form& form, const Frame& frame, std::uint32_t compute_units) {
+std::vector<std::uint32_t> cuts(const Form& form, const Frame& frame, std::uint32_t compute_units) {
+  if (form.inputs != 0) return {compute_units};
   std::vector<std::uint32_t> out;
   const auto add = [&out](std::uint32_t rows) {
     if (!std::ranges::contains(out, rows)) out.push_back(rows);
@@ -166,6 +198,13 @@ std::vector<std::uint32_t> heights(const Form& form, const Frame& frame, std::ui
   for (std::uint32_t groups = 1; groups <= kMostGroups; ++groups)
     add(rows_of(frame.height, strips, groups * compute_units));
   return out;
+}
+
+Sample sample_of(const Form& form, const Frame& frame) {
+  const std::uint32_t height = 24 - frame.height % 2;
+  // Three strips of matrix units between five groups; or two strips of lanes in two pieces.
+  if (form.inputs != 0) return {.frame = {.height = height, .width = 130}, .cut = 5};
+  return {.frame = {.height = height, .width = form.strip + 2 - frame.width % 2}, .cut = 12};
 }
 
 }  // namespace kirari::gpu::vk::artcnn

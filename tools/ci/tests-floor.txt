@@ -3,15 +3,15 @@
 # (ctest --show-only=json-v1, the filter of each job in CMakePresets.json). The count goes up when tests are added,
 # never the reverse: check-skips.sh refuses a floor that has fallen below 90 % of it, under which the tests of a
 # whole module could go without a word. check-tests-floor.py says it from the sources, before a CI run does.
-#   lavapipe 4118 cases. asan-ubsan, tsan, arch-player and linux-release run the same whole player under
+#   lavapipe 4123 cases. asan-ubsan, tsan, arch-player and linux-release run the same whole player under
 #     lavapipe, with no ctest filter (linux-release only leaves out the CUDA tests, not built there).
 #   windows about 3711, not counted: 3,696 in its last counted run (51763125837, 4,068 under lavapipe), and
 #     fifteen Vulkan cases that open no device since.
 #   tsan-pr 355, asan-fuzz 27.
 #   core-* and arch 369; core-tsan only the 7 of its filter.
-lavapipe 3912
-asan-ubsan 3912
-tsan 3912
+lavapipe 3916
+asan-ubsan 3916
+tsan 3916
 tsan-pr 337
 asan-fuzz 25
 windows 3605
@@ -20,5 +20,5 @@ core-clang-20 350
 core-asan-ubsan 350
 core-tsan 6
 arch 350
-arch-player 3912
-linux-release 3912
+arch-player 3916
+linux-release 3916

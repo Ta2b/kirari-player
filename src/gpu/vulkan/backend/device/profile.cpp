@@ -81,7 +81,7 @@ MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> prope
   const auto tile = [&](VkComponentTypeKHR sums, std::uint32_t m, std::uint32_t n, std::uint32_t k = 16) {
     return offers_tile(properties, VK_COMPONENT_TYPE_FLOAT16_KHR, sums, m, n, k);
   };
-  constexpr auto kFloat = VK_COMPONENT_TYPE_FLOAT32_KHR;
+  constexpr auto kFloat = VK_COMPONENT_TYPE_FLOAT32_KHR, kHalf = VK_COMPONENT_TYPE_FLOAT16_KHR;
   // All the driver's tiles in the log, rather than assuming 16 × 16 × 16.
   std::string shapes;
   for (const VkCooperativeMatrixPropertiesKHR& p : properties) {
@@ -91,12 +91,13 @@ MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> prope
     if (shapes.find(shape) == std::string::npos) shapes += (shapes.empty() ? "" : ", ") + shape;
   }
   return {.f32_sums = tile(kFloat, 16, 16),
-          .f16_sums = tile(VK_COMPONENT_TYPE_FLOAT16_KHR, 16, 16),
+          .f16_sums = tile(kHalf, 16, 16),
           .s8_s32_sums =
               offers_tile(properties, VK_COMPONENT_TYPE_SINT8_KHR, VK_COMPONENT_TYPE_SINT32_KHR, 16, 16, 32),
           .f8_e4m3 = offers_tile(properties, kComponentFloat8E4M3, kFloat),
           .m8_columns = tile(kFloat, 8, 16) ? 16U : (tile(kFloat, 8, 8) ? 8U : 0U),
-          .by_eight = tile(kFloat, 16, 8, 8) && tile(VK_COMPONENT_TYPE_FLOAT16_KHR, 16, 8, 8),
+          .f16_thin = tile(kHalf, 16, 8) && tile(kHalf, 16, 8, 8),
+          .by_eight = tile(kFloat, 16, 8, 8) && tile(kHalf, 16, 8, 8),
           .shapes = std::move(shapes)};
 }
 
@@ -121,6 +122,8 @@ DeviceProfile profile_device(const VkContext& context) {
   if (!tiles.f32_sums && profile.matrix_allowed && sized && caps.min_subgroup_size <= tiles.m8_columns &&
       tiles.m8_columns <= caps.max_subgroup_size)
     profile.matrix_m8_lanes = tiles.m8_columns;
+  profile.matrix_thin =
+      offered && tiles.f16_thin && caps.subgroup_shuffle && profile.driver == DriverKind::NvidiaProprietary;
   profile.target = net::Target{
       .f16_storage = f.storage_buffer_16bit,
       .f16_math = f.storage_buffer_16bit && f.shader_float16,
@@ -159,6 +162,7 @@ void drop_matrices(DeviceProfile& profile) {
   net::Target& t = profile.target;
   t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_f16_sums_wide = t.matrix_by_eight = false;
   profile.matrix_m8_lanes = t.matrix_m8 = 0;
+  profile.matrix_thin = false;
   profile.stable_key += ":sans-matrices";
   profile.key += ":sans-matrices";
 }
