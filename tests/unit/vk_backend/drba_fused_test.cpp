@@ -1,10 +1,11 @@
-// Fused DistilDRBA in the Vulkan backend: the head of block 2 computed by the glue, on cooperative matrices
-// (drba_fused_glue_conv_matrix.comp), against the glue in planes (drba_fused_glue.comp, which the hidden
-// chain [.drba_fused] judges against the whole DistilDRBA) followed by the Conv in double; then the fixed
-// sums read again at another instant of the same pair (times-only call). Its tail computed by the projection
-// (drba_fused_project_matrix.comp) against the ConvTranspose in double. Without cooperative matrices
-// (lavapipe), the tests are skipped; under Mesa's shims, they compile the kernels for the machine code audit.
-#include "kernels/spec/drba_fused.h"
+// Fused DistilDRBA in the Vulkan backend: the glue of a block (drba_fused_glue.comp) against the CPU
+// reference (kernels/ref/drba_fused.h), whatever the slots of the images. Then, on cooperative matrices, the
+// head of block 2 computed by the glue (drba_fused_glue_conv_matrix.comp) against the reference followed by
+// the Conv in double, and its fixed sums read again at another instant of the same images; its tail computed
+// by the projection (drba_fused_project_matrix.comp) against the ConvTranspose in double. Without cooperative
+// matrices (lavapipe), these are skipped; under Mesa's shims, they compile the kernels for the machine code
+// audit.
+#include "kernels/ref/drba_fused.h"
 
 #include <algorithm>
 #include <chrono>
@@ -14,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <random>
+#include <ranges>
 #include <span>
 #include <vector>
 
@@ -23,6 +25,7 @@
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/recording.h"
 #include "kernels/ref/half.h"
+#include "kernels/spec/drba_fused.h"
 #include "net_rig.h"
 #include "worse.h"
 
@@ -112,7 +115,103 @@ std::vector<double> head_of(const net::ConvHead& head, const std::vector<double>
   return out;
 }
 
+// Three images, their encodings and the outputs of blocks 0 and 1, whose first 16 planes make the flow, all
+// in FP16 values.
+kernels::ref::DrbaFusedState random_state(int h, int w, std::uint32_t seed) {
+  std::mt19937 rng(seed);
+  std::uniform_real_distribution<double> unit(0.0, 1.0);
+  std::uniform_real_distribution<double> flow(-3.0, 3.0);
+  const auto fill = [&](std::int64_t count, auto& values) {
+    std::vector<double> out(static_cast<std::size_t>(count));
+    for (double& v : out) v = half_of(values(rng));
+    return out;
+  };
+  kernels::ref::DrbaFusedState state{.height = h, .width = w};
+  state.images = fill(std::int64_t{9} * h * w, unit);
+  state.encode = fill(std::int64_t{48} * (h / 4) * (w / 4), unit);
+  for (int k = 0; k < 2; ++k) {
+    const kernels::DrbaFusedDims y = kernels::drba_fused_y(k, h, w);
+    state.y.push_back(fill(y.elements(), unit));
+    const std::vector<double> flows = fill(std::int64_t{16} * y.height * y.width, flow);
+    std::ranges::copy(flows, state.y.back().begin());
+  }
+  return state;
+}
+
+// The input pair01, of which the glues only read the instant.
+Buffer instant_of(NetRig& rig, const kernels::ref::DrbaFusedState& state) {
+  const auto plane = static_cast<std::ptrdiff_t>(state.height) * state.width;
+  std::vector<double> pair(static_cast<std::size_t>(7 * plane), 0.0);
+  std::fill(pair.begin() + 6 * plane, pair.end(), state.instant);
+  return upload_half(rig, pair);
+}
+
+// The first 57 channels of X_k as the engine keeps them: image n of the trio and its encoding in the slot
+// (first + n) modulo 3.
+Buffer kept_of(NetRig& rig, const std::vector<double>& x, std::size_t plane, std::uint32_t first) {
+  std::vector<double> kept(57 * plane);
+  const auto put = [&](std::size_t from, std::size_t to, std::size_t planes) {
+    std::copy_n(x.begin() + static_cast<std::ptrdiff_t>(from * plane), planes * plane,
+                kept.begin() + static_cast<std::ptrdiff_t>(to * plane));
+  };
+  for (std::size_t n = 0; n < 3; ++n) {
+    const std::size_t slot = (first + n) % 3;
+    put(3 * n, 3 * slot, 3);
+    put(9 + 16 * n, 9 + 16 * slot, 16);
+  }
+  return upload_half(rig, kept);
+}
+
 }  // namespace
+
+TEST_CASE("Fused DistilDRBA: the glue follows the CPU reference, whatever the slots of the images",
+          "[vk_backend][drba_fused]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  constexpr int full_h = 64;
+  constexpr int full_w = 128;
+  REQUIRE(kernels::drba_fused_size_valid(full_h, full_w));
+  kernels::ref::DrbaFusedState state = random_state(full_h, full_w, 20261213);
+  for (int k = 1; k < kernels::kDrbaFusedBlocks; ++k) {
+    const kernels::DrbaFusedDims x = kernels::drba_fused_x(k, full_h, full_w);
+    const auto plane = static_cast<std::size_t>(x.height * x.width);
+    const Buffer y = upload_half(rig, state.y[static_cast<std::size_t>(k - 1)]);
+    for (std::uint32_t first = 0; first < 3; ++first) {
+      state.instant = first == 1 ? 0.75 : 0.25;  // the last image, or the first one, is warped
+      const std::vector<double> want = kernels::ref::drba_fused_block_input(state, k);
+      const Buffer pair = instant_of(rig, state);
+      const Buffer planes = kept_of(rig, want, plane, first);
+      const Buffer x_fixed = upload_half(rig, std::vector<double>(48 * plane, 7.0));
+      const Buffer x_time = upload_half(rig, std::vector<double>(64 * plane, 7.0));
+      const auto glue = [&](bool skip_fixed) {
+        run(rig, [&](Recorder& r) {
+          return record_drba_fused_glue(*rig.pipelines, r, x.height, x.width, full_h, full_w, skip_fixed,
+                                        y.view(), pair.view(), {.planes = planes.view(), .first = first},
+                                        x_fixed.view(), x_time.view());
+        });
+      };
+      // Another instant of the same images does not write the fixed channels.
+      glue(true);
+      const std::vector<double> untouched = download_half(rig, x_fixed, 48 * plane);
+      CHECK(std::ranges::all_of(untouched, [](double v) { return v == 7.0; }));
+      glue(false);
+      const std::vector<double> fixed = download_half(rig, x_fixed, 48 * plane);
+      const std::vector<double> time = download_half(rig, x_time, 64 * plane);
+      std::vector<double> got(want.size());
+      for (std::size_t c = 0; c < static_cast<std::size_t>(x.channels); ++c)
+        for (std::size_t i = 0; i < plane; ++i)
+          got[c * plane + i] = c < 48 ? fixed[i * 48 + c] : time[i * 64 + c - 48];
+      double worst = 0.0;
+      const double score = psnr_of(got, want, worst);
+      INFO("X" << k << ", image 0 in slot " << first << ": PSNR " << score << " dB, maximal deviation "
+               << worst);
+      CHECK(score >= 55.0);
+      CHECK(std::ranges::all_of(std::views::iota(std::size_t{0}, plane), [&](std::size_t i) {
+        return time[i * 64 + 61] == 0.0 && time[i * 64 + 62] == 0.0 && time[i * 64 + 63] == 0.0;
+      }));
+    }
+  }
+}
 
 TEST_CASE("Fused DistilDRBA: the block 2 tail made by the projection follows the ConvTranspose in double",
           "[vk_backend][drba_fused]") {
@@ -158,7 +257,7 @@ TEST_CASE("Fused DistilDRBA: the block 2 tail made by the projection follows the
                     [](double v) { return v == 7.0; }));
 }
 
-TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the glue and the Conv in double",
+TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the reference and the Conv in double",
           "[vk_backend][drba_fused]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
@@ -170,28 +269,12 @@ TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the glue 
   constexpr int full_w = 320;
   REQUIRE(kernels::drba_fused_size_valid(full_h, full_w));
   const kernels::DrbaFusedDims x = kernels::drba_fused_x(2, full_h, full_w);
-  const kernels::DrbaFusedDims y1 = kernels::drba_fused_y(1, full_h, full_w);
   const int h = x.height;
   const int w = x.width;
   const auto plane = static_cast<std::size_t>(h * w);
-  std::mt19937 rng(20261214);
-  std::uniform_real_distribution<double> unit(0.0, 1.0);
-  std::uniform_real_distribution<double> flow(-3.0, 3.0);
+  kernels::ref::DrbaFusedState state = random_state(full_h, full_w, 20261214);
+  std::mt19937 rng(20261216);
   std::uniform_real_distribution<double> small(-0.1, 0.1);
-  // Y_1: its first 16 planes make the flow (channels 0 to 3 of Z_1), in pixels of X_2 after doubling.
-  const auto y_plane = static_cast<std::size_t>(y1.height * y1.width);
-  std::vector<double> y(static_cast<std::size_t>(y1.elements()));
-  for (std::size_t i = 0; i < y.size(); ++i) y[i] = half_of(i < 16 * y_plane ? flow(rng) : small(rng) * 10.0);
-  std::vector<double> xs(static_cast<std::size_t>(x.elements()), 0.0);
-  for (std::size_t i = 0; i < 57 * plane; ++i) xs[i] = half_of(unit(rng));
-  const auto set_time = [&](double tau) {
-    for (std::size_t i = 0; i < plane; ++i) xs[95 * plane + i] = half_of(tau);
-  };
-  const auto pair_of = [&](double tau) {
-    std::vector<double> pair(static_cast<std::size_t>(7 * full_h * full_w), 0.0);
-    std::fill(pair.begin() + 6 * full_h * full_w, pair.end(), half_of(tau / 2.0));
-    return pair;
-  };
   net::ConvHead head{.out_channels = 48, .in_channels = kernels::kDrbaFusedNextChannels, .alpha = 0.2F};
   for (int i = 0; i < 48 * head.in_channels * 9; ++i)
     head.weights.push_back(static_cast<float>(half_of(small(rng))));
@@ -209,23 +292,21 @@ TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the glue 
       Buffer::create(*rig.context, *rig.memory,
                      static_cast<VkDeviceSize>(oh * drba_glue_conv_cache_width(ow) * 48) * sizeof(float),
                      MemoryUse::Device));
-  const Buffer y_buffer = upload_half(rig, y);
+  const Buffer y_buffer = upload_half(rig, state.y[1]);
   const Buffer out = upload_half(rig, std::vector<double>(static_cast<std::size_t>(oh * ow * 48), 0.0));
 
-  // One instant: the glue in planes writes X_2 (channels 57 to 108), the Conv in double gives the expected
-  // head from it; the matrix glue computes it, fixed sums computed (cold) or read again.
-  const auto instant = [&](double tau, bool cold, const char* what) {
-    set_time(tau);
-    const Buffer x_buffer = upload_half(rig, xs);
-    const Buffer pair = upload_half(rig, pair_of(tau));
-    run(rig, [&](Recorder& r) {
-      return record_drba_fused_glue(*rig.pipelines, r, h, w, full_h, full_w, false, false, y_buffer.view(),
-                                    pair.view(), x_buffer.view(), x_buffer.view(), x_buffer.view());
-    });
-    const std::vector<double> want = head_of(head, download_half(rig, x_buffer, xs.size()), h, w);
+  // One instant: the reference gives X_2, the Conv in double the expected head; the matrix glue computes it,
+  // fixed sums computed (cold) or read again.
+  const auto instant = [&](double tau, std::uint32_t first, bool cold, const char* what) {
+    state.instant = tau / 2.0;
+    const std::vector<double> x_2 = kernels::ref::drba_fused_block_input(state, 2);
+    const std::vector<double> want = head_of(head, x_2, h, w);
+    const Buffer pair = instant_of(rig, state);
+    const Buffer planes = kept_of(rig, x_2, plane, first);
     run(rig, [&](Recorder& r) {
       return record_drba_fused_glue_conv_matrix(*rig.pipelines, r, h, w, full_h, full_w, cold,
-                                                y_buffer.view(), pair.view(), x_buffer.view(), cache.view(),
+                                                y_buffer.view(), pair.view(),
+                                                {.planes = planes.view(), .first = first}, cache.view(),
                                                 out.view(), weights.view(), bias.view(), subgroup);
     });
     const std::vector<double> got = download_half(rig, out, want.size());
@@ -235,11 +316,13 @@ TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the glue 
     CHECK(score >= 55.0);
     return got;
   };
-  const std::vector<double> first = instant(0.5, true, "tau 0.5, fixed sums computed");
-  // The same inputs, sums read again: to the bit.
-  CHECK(instant(0.5, false, "tau 0.5, fixed sums read back") == first);
-  // Another instant of the pair, on the other side (image 2): only the fixed sums are taken back.
-  instant(1.25, false, "tau 1.25, fixed sums read back");
+  const std::vector<double> before = instant(0.5, 0, true, "tau 0.5, fixed sums computed");
+  // The same inputs, sums read again, then the images in other slots: to the bit.
+  CHECK(instant(0.5, 0, false, "tau 0.5, fixed sums read back") == before);
+  CHECK(instant(0.5, 1, true, "tau 0.5, image 0 in slot 1") == before);
+  CHECK(instant(0.5, 2, true, "tau 0.5, image 0 in slot 2") == before);
+  // Another instant, on the other side (image 2): only the fixed sums are taken back.
+  instant(1.25, 2, false, "tau 1.25, fixed sums read back");
 }
 
 }  // namespace kirari::gpu::vk::test

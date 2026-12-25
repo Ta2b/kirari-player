@@ -61,11 +61,13 @@ class ImageRing {
     drop_hint();
   }
 
+  // The first image, in the order of time, that a pass encodes, with all those after it; past the last: none.
+  unsigned from(const Pass& pass) const {
+    return pass.encode == Encode::kAll ? 0 : pass.encode == Encode::kLast ? images_ - 1 : images_;
+  }
   // Of an image of a pass, in the order of time: its slot, whether the encoder writes it.
   unsigned slot(const Pass& pass, unsigned image) const { return (pass.first + image) % images_; }
-  bool encodes(const Pass& pass, unsigned image) const {
-    return pass.encode == Encode::kAll || (pass.encode == Encode::kLast && image + 1 == images_);
-  }
+  bool encodes(const Pass& pass, unsigned image) const { return image >= from(pass); }
   Counts counts() const { return {.all = counts_[0], .last = counts_[1], .none = counts_[2]}; }
 
  private:

@@ -204,7 +204,8 @@ where they pay off:
   pair encodes the new image alone and copies nothing (18.5 → 18.1 ms on a T4 at 900 MHz, with matrices).
 - **DistilDRBA**: block 2 keeps only the 20 channels its tail reads (`kDrbaFusedReadChannels`); with matrices,
   its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a pair are kept from one
-  instant to the next; the tail reads Z through shared memory.
+  instant to the next; the tail reads Z through shared memory. The three images of a trio have their slots too: the
+  next trio encodes one image instead of three (6.7 → 6.2 ms on the same T4).
 - **TemporalFix**: fused by pieces (`nets/tfix/fused_engine.h`), with the cached encoder graph as fallback.
 - **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
   the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no

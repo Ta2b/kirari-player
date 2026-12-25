@@ -18,33 +18,32 @@ namespace {
 using kernels::kDrbaFusedBlocks;
 using kernels::kDrbaFusedEncodeChannels;
 using kernels::kDrbaFusedFixedChannels;
-using kernels::kDrbaFusedImagePlanes;
+using kernels::kDrbaFusedImages;
 using kernels::kDrbaFusedInputPlanes;
 using kernels::kDrbaFusedReduce;
 
 constexpr VkDeviceSize kHalf = 2;
 constexpr std::uint32_t kLinearGroup = 256;
 constexpr std::uint32_t kMaxGroups = 65535;
-// Channels per pixel of the two parts of X_k in Nhwc16 (drba_fused_glue.comp, XHWC): 48 fixed, 61 at stride
-// 64.
+// Channels per pixel of the two parts of X_k in Nhwc16 (drba_fused_glue.comp): 48 fixed, 61 at stride 64.
 constexpr VkDeviceSize kXFixedPitch = kDrbaFusedFixedChannels;
 constexpr VkDeviceSize kXTimePitch = 64;
 
 // The kernels' push constants, in the order of their GLSL blocks.
 struct PrePush {
-  std::uint32_t height, width, groups_x, times_only;
+  std::uint32_t height, width, groups_x, from, first;
 };
 struct PostPush {
-  std::uint32_t enc_height, enc_width, groups_x;
+  std::uint32_t enc_height, enc_width, groups_x, from, first;
 };
 struct GluePush {
-  std::uint32_t height, width, full_height, full_width, skip_static;
+  std::uint32_t height, width, full_height, full_width, skip_fixed, first;
 };
 struct FinishPush {
   std::uint32_t height, width;
 };
 struct GlueConvPush {
-  std::uint32_t height, width, full_height, full_width, cache_width;
+  std::uint32_t height, width, full_height, full_width, cache_width, first;
 };
 struct ProjectPush {
   std::uint32_t f_height, f_width;
@@ -64,19 +63,22 @@ std::array<std::uint32_t, 3> linear_groups(std::uint64_t n, std::uint32_t& group
   return {groups_x, rows, 1};
 }
 
-bool same_inputs(const std::optional<std::array<BufferView, 2>>& last, std::span<const BufferView, 4> io) {
-  return last && (*last)[0] == io[0] && (*last)[1] == io[1];
+// Pixels of a block's input or output.
+std::uint64_t pixels(const kernels::DrbaFusedDims& dims) {
+  return static_cast<std::uint64_t>(dims.height) * static_cast<std::uint64_t>(dims.width);
 }
 
-// The encoder reads the reduced images at the start of X_2 and writes the encodings just after them.
-std::pair<BufferView, BufferView> encoder_views(const BufferView& x2, std::int64_t enc_plane) {
-  const auto plane_bytes = static_cast<VkDeviceSize>(enc_plane) * kHalf;
-  return {BufferView{.buffer = x2.buffer,
-                     .offset = x2.offset,
-                     .size = static_cast<VkDeviceSize>(kDrbaFusedImagePlanes) * plane_bytes},
+// The views of an image in X_2, given its slot: the encoder reads its 3 planes, after those of the slots
+// before, and writes its encoding after the planes of the three images.
+std::pair<BufferView, BufferView> encoder_views(const BufferView& x2, unsigned slot,
+                                                std::uint64_t enc_plane) {
+  const VkDeviceSize plane = enc_plane * kHalf;
+  const VkDeviceSize image = 3 * plane;
+  const VkDeviceSize encoding = VkDeviceSize{kDrbaFusedEncodeChannels} * plane;
+  return {BufferView{.buffer = x2.buffer, .offset = x2.offset + slot * image, .size = image},
           BufferView{.buffer = x2.buffer,
-                     .offset = x2.offset + static_cast<VkDeviceSize>(kDrbaFusedImagePlanes) * plane_bytes,
-                     .size = static_cast<VkDeviceSize>(3 * kDrbaFusedEncodeChannels) * plane_bytes}};
+                     .offset = x2.offset + kernels::kDrbaFusedImagePlanes * plane + slot * encoding,
+                     .size = encoding}};
 }
 
 // The inputs (the first in float16, the next, "fixed", in planes) and the output of a piece, in planes except
@@ -143,14 +145,13 @@ std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text)
 // --- Glues ---
 
 Done record_drba_fused_glue(PipelineCache& pipelines, Recorder& recorder, int height, int width,
-                            int full_height, int full_width, bool hwc, bool skip_static, const BufferView& y,
-                            const BufferView& pair01, const BufferView& x, const BufferView& x_fixed,
+                            int full_height, int full_width, bool skip_fixed, const BufferView& y,
+                            const BufferView& pair01, const DrbaKept& kept, const BufferView& x_fixed,
                             const BufferView& x_time) {
-  const GluePush push{u32(height), u32(width), u32(full_height), u32(full_width), skip_static ? 1U : 0U};
-  // Without Nhwc16 (XHWC = 0), the last two buffers, planes of X_k, are not written.
-  const std::array buffers{y, pair01, x, x_fixed, x_time};
-  const std::array constants{hwc ? 1U : 0U};
-  return detail::run(pipelines, recorder, "drba_fused_glue", Precision::F16, constants, buffers, {},
+  const GluePush push{u32(height),     u32(width),           u32(full_height),
+                      u32(full_width), skip_fixed ? 1U : 0U, kept.first};
+  const std::array buffers{y, pair01, kept.planes, x_fixed, x_time};
+  return detail::run(pipelines, recorder, "drba_fused_glue", Precision::F16, {}, buffers, {},
                      detail::bytes_of(push),
                      {detail::groups_for(u32(width)), detail::groups_for(u32(height)), 1});
 }
@@ -171,13 +172,14 @@ std::expected<RifeMatrixWeights, Refusal> drba_glue_conv_matrix(const net::ConvH
 
 Done record_drba_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& recorder, int height, int width,
                                         int full_height, int full_width, bool cold, const BufferView& y,
-                                        const BufferView& pair01, const BufferView& x,
+                                        const BufferView& pair01, const DrbaKept& kept,
                                         const BufferView& cache, const BufferView& head,
                                         const BufferView& weights, const BufferView& bias,
                                         std::uint32_t subgroup_size) {
-  const GlueConvPush push{u32(height), u32(width), u32(full_height), u32(full_width),
-                          u32(drba_glue_conv_cache_width(width / 2))};
-  const std::array buffers{y, pair01, x, cache, head, weights, bias};
+  const GlueConvPush push{
+      u32(height), u32(width), u32(full_height), u32(full_width), u32(drba_glue_conv_cache_width(width / 2)),
+      kept.first};
+  const std::array buffers{y, pair01, kept.planes, cache, head, weights, bias};
   const std::array constants{cold ? 1U : 0U};
   // One tile of 16 × 4 outputs of the head per group of 128 invocations (drba_fused_glue_conv_matrix.comp).
   return detail::run(pipelines, recorder, "drba_fused_glue_conv_matrix", Precision::F16, constants, buffers,
@@ -249,8 +251,8 @@ Done expect_pieces(const DrbaFusedKey& key, std::span<const std::unique_ptr<Vulk
                   "fused DistilDRBA: head or tail of block 2 for the matrices missing");
   const int eh = key.height / kDrbaFusedReduce;
   const int ew = key.width / kDrbaFusedReduce;
-  if (auto ok = expect(*pieces[0], "encoder", std::array{lower::Dims{3, 3, eh, ew}},
-                       {3, kDrbaFusedEncodeChannels, eh, ew});
+  if (auto ok = expect(*pieces[0], "encoder", std::array{lower::Dims{1, 3, eh, ew}},
+                       {1, kDrbaFusedEncodeChannels, eh, ew});
       !ok)
     return ok;
   for (int k = 0; k < kDrbaFusedBlocks; ++k) {
@@ -297,23 +299,25 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create
       return std::unexpected(ok.error());
     const lower::Graph& rest = engine->pieces_[i + 1]->net().graph();
     const lower::Graph& fixed = engine->pieces_[i + 1 + kDrbaFusedBlocks]->net().graph();
-    const bool hwc = rest.tensors[rest.inputs[0]].layout == lower::Layout::Nhwc16;
-    if (hwc != (fixed.tensors[fixed.inputs[0]].layout == lower::Layout::Nhwc16) || (hwc && k == 0))
-      return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: heads in different layouts");
-    if (!hwc) continue;
-    const kernels::DrbaFusedDims x = kernels::drba_fused_x(k, h, w);
-    const auto pixels = static_cast<VkDeviceSize>(x.height) * static_cast<VkDeviceSize>(x.width) * kHalf;
-    if (auto ok = allocate(engine->x_fixed_[i], kXFixedPitch * pixels); !ok)
+    // Block 0 reads the planes of X_0, the others what their glue writes, in Nhwc16.
+    const lower::Layout wanted = k == 0 ? lower::Layout::Nchw : lower::Layout::Nhwc16;
+    if (rest.tensors[rest.inputs[0]].layout != wanted || fixed.tensors[fixed.inputs[0]].layout != wanted)
+      return refuse(RefusalCode::InputMismatch,
+                    std::format("fused DistilDRBA: head of block {} in another layout", k));
+    if (k == 0) continue;
+    const VkDeviceSize bytes = pixels(kernels::drba_fused_x(k, h, w)) * kHalf;
+    if (auto ok = allocate(engine->x_fixed_[i], kXFixedPitch * bytes); !ok)
       return std::unexpected(ok.error());
-    if (auto ok = allocate(engine->x_time_[i], kXTimePitch * pixels); !ok) return std::unexpected(ok.error());
+    if (auto ok = allocate(engine->x_time_[i], kXTimePitch * bytes); !ok) return std::unexpected(ok.error());
   }
   if (key.glue_conv && head && tail) {  // both present: expect_pieces checked it
     if (auto ok = engine->take_glue_conv(*head, subgroup); !ok) return std::unexpected(ok.error());
     if (auto ok = engine->take_projection(*tail); !ok) return std::unexpected(ok.error());
   }
-  // The first frame would ask the driver for the pipelines of its glues one after the other; with the motion
-  // outputs, those that the player takes.
-  pipelines.rehearse([&] { std::ignore = engine->make_glue(std::array<BufferView, 4>{}, true); });
+  // The first frame would ask the driver for the pipelines of its glues one after the other.
+  pipelines.rehearse([&] {
+    if (auto recorder = Recorder::begin(context, memory)) std::ignore = engine->record_all(*recorder);
+  });
   return engine;
 }
 
@@ -368,6 +372,16 @@ BufferView DrbaFusedEngine::scratch(std::size_t offset, std::int64_t elements) c
       .buffer = scratch_->handle(), .offset = offset, .size = static_cast<VkDeviceSize>(elements) * kHalf};
 }
 
+BufferView DrbaFusedEngine::x_view(int k) const {
+  return scratch(layout_.x[static_cast<std::size_t>(k)],
+                 kernels::drba_fused_stored(k, height_, width_).elements());
+}
+
+BufferView DrbaFusedEngine::y_view(int k) const {
+  return scratch(layout_.y[static_cast<std::size_t>(k)],
+                 kernels::drba_fused_y(k, height_, width_).elements());
+}
+
 namespace {
 
 BufferView whole(const std::optional<Buffer>& buffer) {
@@ -403,8 +417,47 @@ BufferView DrbaFusedEngine::time_view(int k) const {
 
 // --- Recordings ---
 
-Done DrbaFusedEngine::record_glue_conv(Recorder& recorder, bool cold, const BufferView& y,
-                                       const BufferView& pair01, const BufferView& x) const {
+Done DrbaFusedEngine::record_pre(Recorder& recorder, std::span<const BufferView, 2> io,
+                                 const Ring::Pass& pass) const {
+  const unsigned from = ring_.from(pass);
+  const auto pixels_of = [&](int k) { return pixels(kernels::drba_fused_x(k, height_, width_)); };
+  // The images of X_1 and X_2 that the call encodes, the three of X_0, then its instant.
+  std::uint64_t elements = pixels_of(0);
+  if (from < kDrbaFusedImages)
+    elements += std::uint64_t{3} * (kDrbaFusedImages - from) * (pixels_of(1) + pixels_of(2)) +
+                std::uint64_t{kernels::kDrbaFusedImagePlanes} * pixels_of(0);
+  PrePush push{u32(height_), u32(width_), 0, from, pass.first};
+  const auto groups = linear_groups(elements, push.groups_x);
+  const std::array buffers{io[0], io[1], x_view(0), x_view(1), x_view(2)};
+  return detail::run(pipelines_, recorder, "drba_fused_pre", Precision::F16, {}, buffers, {},
+                     detail::bytes_of(push), groups);
+}
+
+Done DrbaFusedEngine::record_post(Recorder& recorder, const Ring::Pass& pass) const {
+  const unsigned from = ring_.from(pass);
+  PostPush push{u32(height_ / kDrbaFusedReduce), u32(width_ / kDrbaFusedReduce), 0, from, pass.first};
+  const std::uint64_t elements =
+      std::uint64_t{kDrbaFusedEncodeChannels} *
+      ((kDrbaFusedImages - from) * pixels(kernels::drba_fused_x(1, height_, width_)) +
+       kDrbaFusedImages * pixels(kernels::drba_fused_x(0, height_, width_)));
+  const auto groups = linear_groups(elements, push.groups_x);
+  const std::array buffers{x_view(2), x_view(1), x_view(0)};
+  return detail::run(pipelines_, recorder, "drba_fused_post", Precision::F16, {}, buffers, {},
+                     detail::bytes_of(push), groups);
+}
+
+Done DrbaFusedEngine::record_glue(Recorder& recorder, const BufferView& pair01, const Ring::Pass& pass,
+                                  int k) const {
+  const DrbaKept kept{.planes = x_view(k), .first = pass.first};
+  const bool same_images = pass.encode == Ring::Encode::kNone;
+  if (glue_conv_ && k == kDrbaFusedBlocks - 1) return record_glue_conv(recorder, pair01, kept, !same_images);
+  const kernels::DrbaFusedDims x = kernels::drba_fused_x(k, height_, width_);
+  return record_drba_fused_glue(pipelines_, recorder, x.height, x.width, height_, width_, same_images,
+                                y_view(k - 1), pair01, kept, fixed_view(k), time_view(k));
+}
+
+Done DrbaFusedEngine::record_glue_conv(Recorder& recorder, const BufferView& pair01, const DrbaKept& kept,
+                                       bool cold) const {
   const kernels::DrbaFusedDims dims = kernels::drba_fused_x(kDrbaFusedBlocks - 1, height_, width_);
   if (!conv_params_) return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: glue without its weights");
   const Buffer& params = *conv_params_;
@@ -413,11 +466,11 @@ Done DrbaFusedEngine::record_glue_conv(Recorder& recorder, bool cold, const Buff
   auto bias = params.view(conv_bias_offset_, params.size() - conv_bias_offset_);
   if (!bias) return std::unexpected(bias.error());
   return record_drba_fused_glue_conv_matrix(pipelines_, recorder, dims.height, dims.width, height_, width_,
-                                            cold, y, pair01, x, whole(conv_cache_), whole(conv_out_),
-                                            *weights, *bias, subgroup_);
+                                            cold, y_view(kDrbaFusedBlocks - 2), pair01, kept,
+                                            whole(conv_cache_), whole(conv_out_), *weights, *bias, subgroup_);
 }
 
-Done DrbaFusedEngine::record_projection(Recorder& recorder, const BufferView& y) const {
+Done DrbaFusedEngine::record_projection(Recorder& recorder) const {
   const kernels::DrbaFusedDims dims = kernels::drba_fused_y(kDrbaFusedBlocks - 1, height_, width_);
   if (!project_params_)
     return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: projection without its weights");
@@ -427,144 +480,94 @@ Done DrbaFusedEngine::record_projection(Recorder& recorder, const BufferView& y)
   auto bias = params.view(project_bias_offset_, params.size() - project_bias_offset_);
   if (!bias) return std::unexpected(bias.error());
   return record_drba_fused_project_matrix(pipelines_, recorder, dims.height / 2, dims.width / 2,
-                                          feature_channels_, whole(feature_), y, *weights, *bias, subgroup_);
-}
-
-std::expected<DrbaFusedEngine::Glue*, Refusal> DrbaFusedEngine::glue_for(std::span<const BufferView, 4> io,
-                                                                         bool motion) {
-  if (Glue* found = glues_.find(io)) return found;
-  auto glue = make_glue(io, motion);
-  if (!glue) return std::unexpected(std::move(glue.error()));
-  return glues_.keep(std::move(*glue), retired_);
-}
-
-std::expected<std::unique_ptr<DrbaFusedEngine::Glue>, Refusal> DrbaFusedEngine::make_glue(
-    std::span<const BufferView, 4> io, bool motion) {
-  const int h = height_;
-  const int w = width_;
-  const auto x_view = [&](int k) {
-    return scratch(layout_.x[static_cast<std::size_t>(k)], kernels::drba_fused_x(k, h, w).elements());
-  };
-  const auto y_view = [&](int k) {
-    return scratch(layout_.y[static_cast<std::size_t>(k)], kernels::drba_fused_y(k, h, w).elements());
-  };
-  auto glue = std::make_unique<Glue>();
-  glue->io = {io[0], io[1], io[2], io[3]};
-  const auto record = [&](auto&& body) -> std::expected<void, Refusal> {
-    auto recorder = Recorder::begin(context_, memory_);
-    if (!recorder) return std::unexpected(std::move(recorder.error()));
-    if (auto ok = body(*recorder); !ok) return std::unexpected(ok.error());
-    auto done = recorder->finish();
-    if (!done) return std::unexpected(std::move(done.error()));
-    glue->steps.push_back(std::move(*done));
-    return {};
-  };
-  // pre: nine image planes and one time plane per block input; times_only, the time plane alone.
-  const auto pre = [&](bool times_only) {
-    return [&, times_only](Recorder& r) -> Done {
-      std::uint64_t elements = 0;
-      for (int k = 0; k < kDrbaFusedBlocks; ++k) {
-        const int s = kernels::drba_fused_reduce(k);
-        elements += std::uint64_t{times_only ? 1U : 10U} * static_cast<std::uint64_t>(h / s) *
-                    static_cast<std::uint64_t>(w / s);
-      }
-      PrePush push{u32(h), u32(w), 0, times_only ? 1U : 0U};
-      const auto groups = linear_groups(elements, push.groups_x);
-      const std::array buffers{io[0], io[1], x_view(0), x_view(1), x_view(2)};
-      return detail::run(pipelines_, r, "drba_fused_pre", Precision::F16, {}, buffers, {},
-                         detail::bytes_of(push), groups);
-    };
-  };
-  if (auto ok = record(pre(false)); !ok) return std::unexpected(ok.error());
-  if (auto ok = record(pre(true)); !ok) return std::unexpected(ok.error());
-  glue->times = std::move(glue->steps.back());
-  glue->steps.pop_back();
-  // post
-  if (auto ok = record([&](Recorder& r) -> Done {
-        PostPush push{u32(h / kDrbaFusedReduce), u32(w / kDrbaFusedReduce), 0};
-        const std::uint64_t enc = std::uint64_t{push.enc_height} * push.enc_width;
-        const auto groups = linear_groups(std::uint64_t{48} * (enc / 4 + enc / 16), push.groups_x);
-        const std::array buffers{x_view(2), x_view(1), x_view(0)};
-        return detail::run(pipelines_, r, "drba_fused_post", Precision::F16, {}, buffers, {},
-                           detail::bytes_of(push), groups);
-      });
-      !ok)
-    return std::unexpected(ok.error());
-  // glues of blocks 1 and 2; then, stored in times_glues, those of a times-only call, which do not write the
-  // channels of the images and encodings already in X_k in Nhwc16.
-  for (int pass = 0; pass < 2; ++pass)
-    for (int k = 1; k < kDrbaFusedBlocks; ++k) {
-      // The glue that computes the head of block 2: fixed sums computed (pass 0) or read again (pass 1,
-      // times-only call).
-      const bool conv = glue_conv_ && k == kDrbaFusedBlocks - 1;
-      const bool hwc = x_fixed_[static_cast<std::size_t>(k)].has_value();
-      if (pass == 1 && !hwc && !conv) {
-        glue->times_glues.emplace_back();
-        continue;
-      }
-      if (auto ok = record([&](Recorder& r) -> Done {
-            if (conv) return record_glue_conv(r, pass == 0, y_view(k - 1), io[0], x_view(k));
-            const kernels::DrbaFusedDims x = kernels::drba_fused_x(k, h, w);
-            return record_drba_fused_glue(pipelines_, r, x.height, x.width, h, w, hwc, pass == 1,
-                                          y_view(k - 1), io[0], x_view(k), fixed_view(k), time_view(k));
-          });
-          !ok)
-        return std::unexpected(ok.error());
-      if (pass == 1) {
-        glue->times_glues.push_back(std::move(glue->steps.back()));
-        glue->steps.pop_back();
-      }
-    }
-  if (auto ok =
-          record([&](Recorder& r) { return record_finish(r, io, y_view(kDrbaFusedBlocks - 1), motion); });
-      !ok)
-    return std::unexpected(ok.error());
-  return glue;
+                                          feature_channels_, whole(feature_), y_view(kDrbaFusedBlocks - 1),
+                                          *weights, *bias, subgroup_);
 }
 
 Done DrbaFusedEngine::record_finish(Recorder& recorder, std::span<const BufferView, 4> io,
-                                    const BufferView& y, bool motion) const {
+                                    bool motion) const {
   // The tail of block 2 through the projection, before the end that reads Y_2.
   if (glue_conv_) {
-    if (auto done = record_projection(recorder, y); !done) return done;
+    if (auto done = record_projection(recorder); !done) return done;
   }
   const FinishPush push{u32(height_), u32(width_)};
-  const std::array buffers{y, io[0], io[1], io[2], motion ? io[3] : io[2]};
+  const std::array buffers{y_view(kDrbaFusedBlocks - 1), io[0], io[1], io[2], motion ? io[3] : io[2]};
   const std::array constants{motion ? 1U : 0U};
   return detail::run(pipelines_, recorder, "drba_fused_finish", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
                      {detail::groups_for(u32(width_)), detail::groups_for(u32(height_)), 1});
 }
 
+Done DrbaFusedEngine::record_all(Recorder& recorder) const {
+  const std::array<BufferView, 4> io{};
+  const Ring::Pass cold;
+  if (auto ok = record_pre(recorder, std::span(io).first<2>(), cold); !ok) return ok;
+  if (auto ok = record_post(recorder, cold); !ok) return ok;
+  for (const Ring::Encode encode : {Ring::Encode::kAll, Ring::Encode::kNone})
+    for (int k = 1; k < kDrbaFusedBlocks; ++k)
+      if (auto ok = record_glue(recorder, {}, {.encode = encode}, k); !ok) return ok;
+  return record_finish(recorder, io, true);  // the motion, which the player takes
+}
+
 // --- Queuing ---
 
-std::expected<void, Refusal> DrbaFusedEngine::enqueue_block(BackendQueue& queue, const Glue& glue, int k,
-                                                            bool times_only) {
+Done DrbaFusedEngine::submit_images(BackendQueue& queue, Start& start, const Ring::Pass& pass) {
+  if (auto ok = submit_step(queue, step_of(start.steps[0], pass), context_, memory_,
+                            [&](Recorder& r) { return record_pre(r, start.io, pass); });
+      !ok)
+    return ok;
+  if (pass.encode == Ring::Encode::kNone) return {};
+  for (unsigned image = ring_.from(pass); image < kDrbaFusedImages; ++image) {
+    const auto [planes, encoding] =
+        encoder_views(x_view(2), ring_.slot(pass, image), pixels(kernels::drba_fused_x(2, height_, width_)));
+    if (auto ok = submit_net(queue, *pieces_[0], std::array{planes}, encoding); !ok) return ok;
+  }
+  return submit_step(queue, step_of(posts_, pass), context_, memory_,
+                     [&](Recorder& r) { return record_post(r, pass); });
+}
+
+Done DrbaFusedEngine::submit_block(BackendQueue& queue, Start& start, const Ring::Pass& pass, int k) {
   const auto i = static_cast<std::size_t>(k);
   if (k > 0) {
-    const auto& times_glue = glue.times_glues[i - 1];
-    if (auto ok = queue.submit(times_only && times_glue ? *times_glue : *glue.steps[1 + i]); !ok)
-      return ok;  // glue of block k
+    if (auto ok = submit_step(queue, step_of(start.steps[i], pass), context_, memory_,
+                              [&](Recorder& r) { return record_glue(r, start.io[0], pass, k); });
+        !ok)
+      return ok;
   }
-  const BufferView y = scratch(layout_.y[i], kernels::drba_fused_y(k, height_, width_).elements());
   // The head computed by the glue; the piece stops at F, which the projection reads (with the end).
   if (glue_conv_ && k == kDrbaFusedBlocks - 1)
     return submit_net(queue, *pieces_[i + 1], std::array{whole(conv_out_)}, whole(feature_));
-  // The fixed part of the head, once per pair; then the remainder, which takes it as a residual.
+  // The fixed part of the head, once per trio; then the remainder, which takes it as a residual.
   const BufferView head = whole(head_[i]);
-  if (!times_only) {
+  if (pass.encode != Ring::Encode::kNone) {
     if (auto ok = submit_net(queue, *pieces_[i + 1 + kDrbaFusedBlocks], std::array{fixed_view(k)}, head); !ok)
       return ok;
   }
-  return submit_net(queue, *pieces_[i + 1], std::array{time_view(k), head}, y);
+  return submit_net(queue, *pieces_[i + 1], std::array{time_view(k), head}, y_view(k));
+}
+
+Done DrbaFusedEngine::submit_chain(BackendQueue& queue, std::span<const BufferView, 4> io, bool motion) {
+  starts_.forget_destroyed(retired_);
+  ends_.forget_destroyed(retired_);
+  // An input of the last call destroyed since: its handle may designate other images, everything is encoded
+  // again.
+  if (const auto* last = ring_.last();
+      last != nullptr && std::ranges::any_of(*last, [&](const BufferView& v) { return starts_.gone(v); }))
+    ring_.forget();
+  const std::array inputs{io[0], io[1]};
+  const Ring::Pass pass = ring_.next(inputs);
+  Start& start = starts_.of(inputs, retired_);
+  if (auto ok = submit_images(queue, start, pass); !ok) return ok;
+  for (int k = 0; k < kDrbaFusedBlocks; ++k) {
+    if (auto ok = submit_block(queue, start, pass, k); !ok) return ok;
+  }
+  End& end = ends_.of({io[0], io[1], io[2], io[3]}, retired_);
+  return submit_step(queue, end.step, context_, memory_,
+                     [&](Recorder& r) { return record_finish(r, end.io, motion); });
 }
 
 std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
-  if (inputs.size() != 2 || (outputs.size() != 1 && outputs.size() != 2))
-    return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: 2 inputs and 1 or 2 outputs expected");
-  const bool motion = outputs.size() == 2;
-  const std::int64_t plane = std::int64_t{height_} * width_;
   const auto view_of = [&](const Tensor& t, int planes,
                            std::string_view what) -> std::expected<BufferView, Refusal> {
     const Shape want{.dims = {1, planes, height_, width_}};
@@ -573,45 +576,29 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::
                                                             what, planes, height_, width_));
     return BufferView{.buffer = detail::to_buffer(t.handle),
                       .offset = t.offset,
-                      .size = static_cast<VkDeviceSize>(planes * plane) * kHalf};
+                      .size = static_cast<VkDeviceSize>(std::int64_t{planes} * height_ * width_) * kHalf};
   };
-  std::array<BufferView, 4> io{};
-  const std::array<std::expected<BufferView, Refusal>, 4> views{
-      view_of(inputs[0], kDrbaFusedInputPlanes, "pair01"),
-      view_of(inputs[1], kDrbaFusedInputPlanes, "pair12"),
-      view_of(outputs[0], motion ? 4 : 3, motion ? "flow" : "output"),
-      motion ? view_of(outputs[1], 1, "mask") : std::expected<BufferView, Refusal>(BufferView{})};
-  for (std::size_t i = 0; i < views.size(); ++i) {
-    if (!views[i]) return std::unexpected(views[i].error());
-    io[i] = *views[i];
-  }
-  glues_.forget_destroyed(retired_);
-  // An input of the previous call destroyed since: its handle may designate other images.
-  if (last_inputs_ && (glues_.gone((*last_inputs_)[0]) || glues_.gone((*last_inputs_)[1])))
-    last_inputs_.reset();
-  // Times-only call: same inputs as the previous call, carried through to the end, and the caller says that
-  // only the time changes.
-  const bool times_only = std::exchange(times_only_next_, false) && same_inputs(last_inputs_, io);
-  last_inputs_.reset();
-  auto glue = glue_for(io, motion);
-  if (!glue) return std::unexpected(glue.error());
-  const auto& steps = (*glue)->steps;
-  const std::int64_t enc_plane = std::int64_t{height_ / kDrbaFusedReduce} * (width_ / kDrbaFusedReduce);
-  const auto [images, encoded] =
-      encoder_views(scratch(layout_.x[2], kernels::drba_fused_x(2, height_, width_).elements()), enc_plane);
-  if (times_only) {
-    if (auto ok = queue.submit(*(*glue)->times); !ok) return ok;  // pre, time planes only
-  } else {
-    if (auto ok = queue.submit(*steps[0]); !ok) return ok;  // pre
-    if (auto ok = submit_net(queue, *pieces_[0], std::array{images}, encoded); !ok) return ok;
-    if (auto ok = queue.submit(*steps[1]); !ok) return ok;  // post
-  }
-  for (int k = 0; k < kDrbaFusedBlocks; ++k) {
-    if (auto ok = enqueue_block(queue, **glue, k, times_only); !ok) return ok;
-  }
-  if (auto ok = queue.submit(*steps.back()); !ok) return ok;
-  last_inputs_ = std::array{io[0], io[1]};
-  return {};
+  const auto call = [&]() -> Done {
+    if (inputs.size() != 2 || (outputs.size() != 1 && outputs.size() != 2))
+      return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: 2 inputs and 1 or 2 outputs expected");
+    const bool motion = outputs.size() == 2;
+    std::array<BufferView, 4> io{};
+    const std::array<std::expected<BufferView, Refusal>, 4> views{
+        view_of(inputs[0], kDrbaFusedInputPlanes, "pair01"),
+        view_of(inputs[1], kDrbaFusedInputPlanes, "pair12"),
+        view_of(outputs[0], motion ? 4 : 3, motion ? "flow" : "output"),
+        motion ? view_of(outputs[1], 1, "mask") : std::expected<BufferView, Refusal>(BufferView{})};
+    for (std::size_t i = 0; i < views.size(); ++i) {
+      if (!views[i]) return std::unexpected(views[i].error());
+      io[i] = *views[i];
+    }
+    return submit_chain(queue, io, motion);
+  };
+  auto done = call();
+  // Refused, before or within the chain: its announcement was for this call, and the slots may hold half of
+  // it.
+  if (!done) ring_.forget();
+  return done;
 }
 
 }  // namespace kirari::gpu::vk

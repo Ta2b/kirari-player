@@ -22,6 +22,7 @@
 #include "backend_rig.h"
 #include "core/sha256.h"
 #include "fused_reference.h"
+#include "gpu/vulkan/backend/nets/drba/fused_engine.h"
 #include "onnx/drba_split.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_dims.h"
@@ -214,6 +215,81 @@ TEST_CASE("Fused DistilDRBA: the Vulkan chain against the whole DistilDRBA", "[v
   const double psnr = planes_psnr(replayed, run(**whole, 3));
   WARN("motion: PSNR " << psnr << " dB, the reference warp against the whole DistilDRBA");
   CHECK(psnr >= 55.0);  // 76.7 dB measured under lavapipe
+}
+
+// What a call keeps from the one before (next_times_only, next_pair_follows) gives the exact bytes of an
+// engine that encodes the three images at each call: four trios in a row, so that each slot of the ring is
+// written again, two instants for the first ones.
+TEST_CASE("Fused DistilDRBA: the encodings reused from one call to the next render the same bytes",
+          "[vk_backend][.drba_fused]") {
+  const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
+  TempDir dir("kirari-drba-fused-encode-vk");
+  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache");
+  if (!backend->capabilities().drba_fused) SKIP("device without 16-bit storage");
+  constexpr int h = 64;
+  constexpr int w = 128;
+  Progress progress;
+  const auto manifest = onnx::derive_drba_fused(onnx, dir.path(), h, w);
+  REQUIRE(manifest);
+  auto artifact = backend->build(spec_of(*manifest), fixed(Shape{.dims = {1, 7, h, w}}), progress);
+  if (!artifact) FAIL(artifact.error().detail);
+  auto loaded = backend->load(*artifact);
+  if (!loaded) FAIL(loaded.error().detail);
+  auto* fused = dynamic_cast<DrbaFusedEngine*>(loaded->get());
+  REQUIRE(fused != nullptr);
+
+  auto in01 = rgb_tensor(*backend, w, h, TensorType::F16, 7);
+  auto in12 = rgb_tensor(*backend, w, h, TensorType::F16, 7);
+  const std::array inputs{in01->tensor(), in12->tensor()};
+  auto flow = rgb_tensor(*backend, w, h, TensorType::F16, 4);
+  auto mask = rgb_tensor(*backend, w, h, TensorType::F16, 1);
+  std::array outputs{flow->tensor(), mask->tensor()};
+  enum class Say { Nothing, TimesOnly, Follows };
+  // The trio that starts at image first, at the instant tau.
+  const auto call = [&](int first, float tau, Say say) {
+    const auto image = [&](int n) { return drawing(h, w, 3 * (first + n)); };
+    write_tensor(*backend, in01->tensor(),
+                 planes_bytes(pair_of(image(0), image(1), h, w, tau), TensorType::F16));
+    write_tensor(*backend, in12->tensor(),
+                 planes_bytes(pair_of(image(1), image(2), h, w, tau), TensorType::F16));
+    if (say == Say::TimesOnly) fused->next_times_only();
+    if (say == Say::Follows) fused->next_pair_follows();
+    REQUIRE(backend->enqueue(*fused, inputs, outputs));
+    std::vector<std::byte> bytes =
+        read_tensor(*backend, flow->tensor(), static_cast<std::size_t>(4 * h * w * 2));
+    const std::vector<std::byte> m =
+        read_tensor(*backend, mask->tensor(), static_cast<std::size_t>(h * w * 2));
+    bytes.insert(bytes.end(), m.begin(), m.end());
+    return bytes;
+  };
+
+  struct Call {
+    int first;
+    float tau;
+    Say say;
+  };
+  constexpr std::array kCalls{Call{0, 0.5F, Say::Nothing},   Call{0, 1.25F, Say::TimesOnly},
+                              Call{1, 0.75F, Say::Follows},  Call{1, 1.5F, Say::TimesOnly},
+                              Call{2, 0.5F, Say::Follows},   Call{3, 1.25F, Say::Follows},
+                              Call{3, 0.25F, Say::TimesOnly}};
+  std::vector<std::vector<std::byte>> want;
+  for (const Call& c : kCalls) want.push_back(call(c.first, c.tau, Say::Nothing));
+  CHECK(want[0] != want[1]);  // the instant does change the output
+  const DrbaFusedEngine::Ring::Counts before = fused->encode_counts();
+  for (std::size_t i = 0; i < kCalls.size(); ++i) {
+    INFO("call " << i);
+    CHECK(call(kCalls[i].first, kCalls[i].tau, kCalls[i].say) == want[i]);
+  }
+  const DrbaFusedEngine::Ring::Counts after = fused->encode_counts();
+  CHECK(after.all - before.all == 1);
+  CHECK(after.last - before.last == 3);
+  CHECK(after.none - before.none == 3);
+  // After a refused call, everything is encoded, whatever is announced.
+  std::array wrong{mask->tensor(), flow->tensor()};
+  CHECK_FALSE(backend->enqueue(*fused, inputs, wrong));
+  CHECK(call(1, 0.75F, Say::Follows) == want[2]);
+  CHECK(fused->encode_counts().all - after.all == 1);
 }
 
 }  // namespace kirari::gpu::vk::test
