@@ -1,4 +1,4 @@
-# kirari_add_spirv(<target> NAMESPACE <namespace> SHADERS <file.comp>...
+# kirari_add_spirv(<target> NAMESPACE <namespace> [SHADERS <file.comp>...]
 #               [VARIANT <suffix> DEFINES <MACRO[=value]>... VARIANT_SHADERS <file.comp>...]
 #               [NAMED <name>|<file.comp>|<MACRO[=value]>[,<MACRO[=value]>]...]...)
 #
@@ -68,7 +68,7 @@ set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_
 # the build's SPIRV-Tools do not know yet (DotProductFloat16AccFloat32VALVE of
 # SPV_VALVE_mixed_float_dot_product, refused by spirv-val and spirv-opt 2025.1: "Invalid capability operand").
 # The driver optimises; the validation layers and parity against the direct path judge the module.
-set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16
+set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16 net_conv_resident_dot2_f16
     CACHE INTERNAL "Shaders kept out of spirv-opt and spirv-val")
 # Cached: include_guard(GLOBAL) only runs this file once, and another folder calling kirari_add_spirv would
 # not see an ordinary variable set here.
@@ -134,8 +134,8 @@ endfunction()
 
 function(kirari_add_spirv target)
   cmake_parse_arguments(ARG "" "NAMESPACE;VARIANT" "SHADERS;DEFINES;VARIANT_SHADERS;NAMED" ${ARGN})
-  if(NOT ARG_NAMESPACE OR NOT ARG_SHADERS)
-    message(FATAL_ERROR "kirari_add_spirv(${target}): NAMESPACE and SHADERS are required")
+  if(NOT ARG_NAMESPACE OR (NOT ARG_SHADERS AND NOT ARG_NAMED))
+    message(FATAL_ERROR "kirari_add_spirv(${target}): NAMESPACE and SHADERS, or NAMED, are required")
   endif()
   if(ARG_VARIANT_SHADERS AND NOT ARG_VARIANT)
     message(FATAL_ERROR "kirari_add_spirv(${target}): VARIANT_SHADERS without VARIANT")

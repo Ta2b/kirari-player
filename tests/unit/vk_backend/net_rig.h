@@ -73,6 +73,12 @@ std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower
                                                 std::span<const net::KernelChoice> choices = {},
                                                 std::chrono::nanoseconds timeout = std::chrono::seconds(10));
 
+// The same with a program already lowered, which a test may have changed.
+std::vector<kirari::lower::Value> run_program(NetRig& rig, const kirari::lower::Graph& graph,
+                                              net::Program program,
+                                              std::span<const kirari::lower::NamedValue> inputs,
+                                              std::chrono::nanoseconds timeout = std::chrono::seconds(10));
+
 // The output of this node with a choice that the autotuner measured, in float.
 std::vector<float> measured_output(const kirari::lower::Graph& graph, std::size_t node,
                                    const net::Measured& measured);

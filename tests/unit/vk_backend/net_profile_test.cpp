@@ -276,6 +276,7 @@ void profile_model(const std::filesystem::path& onnx, const std::string& model_i
   // paired float16 products; the bench then measured other choices than playback.
   take_lowering_recipes(profile);
   (void)take_f16_dot2(profile, rig.context->caps().enabled.mixed_float_dot);
+  (void)take_resident(profile, rig.context->caps().subgroup_shuffle);
   rig.target = profile.target;
   const net::BuildRequest request{
       .onnx = onnx, .model_id = model_id, .model_sha256 = "", .input_shape = shape, .fp16 = true};

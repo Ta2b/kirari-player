@@ -12,6 +12,7 @@
 #include "gpu/vulkan/backend/net/alias.h"
 #include "gpu/vulkan/backend/net/conv_cn_wino.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
+#include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/params.h"
@@ -208,6 +209,7 @@ std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const Kern
   if (choice.variant == detail::kMatrixM8) return conv_matrix_m8(index, choice);
   if (detail::cn_wino_channels(choice.variant)) return conv_cn_wino(index, choice);
   if (detail::wino_tiles_base(choice.variant)) return conv_wino_tiles(index, choice);
+  if (choice.variant.starts_with(detail::kResident)) return conv_resident(index, choice);
   return choice.variant.starts_with("coopmat") ? conv_matrix(index, choice) : conv(index, choice);
 }
 
