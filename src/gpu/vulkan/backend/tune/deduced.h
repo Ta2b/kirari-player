@@ -1,16 +1,17 @@
 // The deduced choice of a layer that neither the cache nor a table knows: nothing is measured, the rule comes
 // from what we know of the family. Deduced, not measured. On a card with cooperative matrices, the first
 // matrix candidate, already first (Target::matrix_first), and on a small grid the one that fills the card
-// (net/conv_matrix.h, matrix_fill_first). Without matrices, the tiled conv first (32 input channels and more,
-// 1 × 1 included; 64 on a small grid, up to 32 × 32 pixels), then depending on the grid size: the direct
-// kernel in packed fp16 with four pixels per invocation on a large one (64 channels and more), with one on a
-// medium one, Winograd in packed fp16 on a small one; in float sums, the direct kernel with four quads
-// outside small grids. Our F(2×2) Winograd with one quad per invocation is not ncnn's, in GEMM: it loses 1.7
-// to 4 times outside small grids (tune/deduced.cpp). The choice then goes through the check against the
-// direct kernel and the end-to-end gate, which send a layer too far from the reference back to float sums.
-// The lowering recipes (Target::wino_cn, tile_weights; docs/engines.md) replace a table's rank or the deduced
-// choice with their variant, to measure it against the table without a table campaign: deduced too, judged by
-// the same check and the same gate.
+// (net/conv_matrix.h, matrix_fill_first). Without matrices, the tiled conv first, which reads its input by
+// sixteen channels: from 32 on, 1 × 1 included (64 on a small grid, up to 32 × 32 pixels), and 16 where the
+// layer has 32 outputs, or 16 on NVIDIA's driver. Then, depending on the grid size: the direct kernel in
+// packed fp16 with four pixels per invocation on a large one (64 channels and more), with one on a medium
+// one, Winograd in packed fp16 on a small one; in float sums, the direct kernel with four quads outside small
+// grids. Our F(2×2) Winograd with one quad per invocation is not ncnn's, in GEMM: it loses 1.7 to 4 times
+// outside small grids (tune/deduced.cpp). The choice then goes through the check against the direct kernel
+// and the end-to-end gate, which send a layer too far from the reference back to float sums. The lowering
+// recipes (Target::wino_cn, tile_weights; docs/engines.md) replace a table's rank or the deduced choice with
+// their variant, to measure it against the table without a table campaign: deduced too, judged by the same
+// check and the same gate.
 #pragma once
 
 #include <cstdint>
@@ -25,11 +26,13 @@ namespace kirari::gpu::vk::net {
 // kernel's, first); never empty if candidates is not. pixels: those of the output, batch included (0:
 // unknown, the small grid rule); channels: the input channels of a group (0: unknown, or a 1 × 1); outputs:
 // the output channels of the Conv, before a fused DepthToSpace (0: unknown); pointwise_channels: those of a 1
-// × 1, which only the tiled conv counts; stride: the largest stride of the Conv (1: stride 1, or unknown).
+// × 1, which only the tiled conv counts; stride: the largest stride of the Conv (1: stride 1, or unknown);
+// spread: the output pixels that a pixel of the Conv fills (a fused DepthToSpace; 1: none), which the tiled
+// conv computes at once.
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
                                    std::uint64_t pixels = 0, std::uint32_t channels = 0,
                                    std::uint32_t outputs = 0, std::uint32_t pointwise_channels = 0,
-                                   std::uint32_t stride = 1);
+                                   std::uint32_t stride = 1, std::uint32_t spread = 1);
 
 // Matrices on a small grid (at most detail::kMatrixSplitMaxPixels output pixels), 128 input channels at least
 // and at most 2^18 pixels × channels: the coopmat with halo tiles, channels split in two on the grid, if it

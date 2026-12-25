@@ -1,15 +1,15 @@
 #version 450
-// Fused RIFE: the warp sources stored per pixel, so that the glue reads them in 16-byte words instead of
-// 2-byte values scattered over planes (rife_fused_glue.glsl). Same FP16 values, copied: for each image n (A,
-// B) eight values per pixel, its 3 input planes, its 4 encoding planes, a zero. Once per pair (the input and
-// the encoding do not change within it). The blocks' Y outputs, however, are written stored by their network
-// (net/head_split.h, output_by_phase).
+// Fused RIFE: the warp sources of an image stored per pixel, so that the glues read them in 16-byte words
+// instead of 2-byte values scattered over planes (rife_fused_sources.glsl). Same FP16 values, copied: eight per
+// pixel, the 3 planes of the image, its 4 encoding planes, a zero. Once per image, into its slot of the ring
+// (gpu/image_ring.h). The blocks' Y outputs, however, are written stored by their network (net/head_split.h,
+// output_by_phase).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
+layout(std430, binding = 0) readonly buffer Image { KIRARI_TENSOR v[]; } image_planes;
 layout(std430, binding = 1) readonly buffer Encode { KIRARI_TENSOR v[]; } encode;
 layout(std430, binding = 2) writeonly buffer Packed { uvec4 v[]; } packed;
 
@@ -28,11 +28,9 @@ void main() {
   if (x >= pc.width || y >= pc.height) return;
   const uint plane = pc.height * pc.width;
   const uint i = y * pc.width + x;
-  for (uint n = 0u; n < 2u; ++n) {
-    float v[8];
-    for (uint c = 0u; c < 3u; ++c) v[c] = float(input_planes.v[(3u * n + c) * plane + i]);
-    for (uint c = 0u; c < 4u; ++c) v[3u + c] = float(encode.v[(4u * n + c) * plane + i]);
-    v[7] = 0.0;
-    packed.v[n * plane + i] = uvec4(pair(v[0], v[1]), pair(v[2], v[3]), pair(v[4], v[5]), pair(v[6], v[7]));
-  }
+  float v[8];
+  for (uint c = 0u; c < 3u; ++c) v[c] = float(image_planes.v[c * plane + i]);
+  for (uint c = 0u; c < 4u; ++c) v[3u + c] = float(encode.v[c * plane + i]);
+  v[7] = 0.0;
+  packed.v[i] = uvec4(pair(v[0], v[1]), pair(v[2], v[3]), pair(v[4], v[5]), pair(v[6], v[7]));
 }

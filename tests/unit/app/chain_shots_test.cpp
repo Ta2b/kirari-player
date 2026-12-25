@@ -269,7 +269,8 @@ TEST_CASE("Shots: the grade changes at the cut, whether the shots end and start 
 
 // The cached shots of a progressive video stay valid; those of a telecine, once dated by an evened film, do
 // not, nor those NVDEC measured on the reduced lines of its fields.
-TEST_CASE("Pre-analysis: the cache of a video in fields has its own variant", "[app][shots]") {
+TEST_CASE("Pre-analysis: the cache of a video in fields or with hidden edges has its own variant",
+          "[app][shots]") {
   const auto variant = [](bool nvdec, const media::TrackInfo& video) {
     ShotWork work;
     if (nvdec) work.probe.cuvid_resize = media::kProbeCuvidSize;
@@ -287,6 +288,10 @@ TEST_CASE("Pre-analysis: the cache of a video in fields has its own variant", "[
   CHECK(variant(false, hard) == kSoftware + (1U << 29U));
   CHECK(variant(true, hard) == variant(false, hard));
   CHECK(variant(true, soft) == variant(false, hard));
+  // The edges the file hides were measured with the rest, and NVDEC's reduced images still hold them.
+  const media::TrackInfo cropped{.crop = {.top = 140, .bottom = 140}};
+  CHECK(variant(false, cropped) == kSoftware + (1U << 28U));
+  CHECK(variant(true, cropped) == variant(false, cropped));
 }
 
 // Playback was at 1 s when the export started: the analysis it had begun goes on to the whole video, without

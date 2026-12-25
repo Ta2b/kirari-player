@@ -26,6 +26,7 @@
 #include <thread>
 #include <vector>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -492,6 +493,34 @@ TEST_CASE("Writer: an MP4 keeps each instant on its step, at 120000/1001 fps (E5
   }
   REQUIRE(pts.size() == kBuffers);
   for (std::size_t n = 1; n < pts.size(); ++n) CHECK(pts[n] - pts[n - 1] == kRate.den);
+  std::error_code error;
+  std::filesystem::remove(output, error);
+}
+
+// A Matroska whose hidden edges are cut has another shape in the player than the one FFmpeg reads.
+TEST_CASE("Writer: the pixel shape is the one given, not the source file's", "[export][writer]") {
+  const std::filesystem::path output = output_path("kirari-export-writer-shape.mkv");
+  WriterConfig config = config_for(output);
+  config.sar_num = 4;
+  config.sar_den = 3;
+  auto writer = ExportWriter::open(config);
+  if (!writer) FAIL(writer.error().detail);
+  CHECK((*writer)->pixel_shape() == Catch::Approx(4.0 / 3.0));
+  REQUIRE((*writer)->layout() == Layout::Yuv420p10);
+  Buffers buffers;
+  const auto i = buffers.take();
+  REQUIRE(i);
+  push(**writer, buffers.in_place(*i, 0));
+  REQUIRE((*writer)->finish());
+  writer->reset();
+
+  AVFormatContext* raw = nullptr;
+  REQUIRE(avformat_open_input(&raw, output.string().c_str(), nullptr, nullptr) == 0);
+  const FormatPtr input(raw);
+  REQUIRE(avformat_find_stream_info(raw, nullptr) >= 0);
+  const AVRational& shape = raw->streams[0]->sample_aspect_ratio;
+  CHECK(shape.num == 4);
+  CHECK(shape.den == 3);
   std::error_code error;
   std::filesystem::remove(output, error);
 }

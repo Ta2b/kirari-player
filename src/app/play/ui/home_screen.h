@@ -42,8 +42,7 @@ struct HomeState {
   core::Settings& engines;  // settings.toml
   std::size_t& next_key;
   SnapshotPlan& snapshot;
-  std::optional<PlayFile> start;  // the video chosen by PlayFile: instant and pause
-  RelaunchTracks session;         // what a restart asked here keeps of the session (relaunch_target.h)
+  RelaunchTracks session;  // what a restart asked here keeps of the session (relaunch_target.h)
 };
 
 // What a dropped path is, from its extension alone, without touching the disk. Pure.

@@ -12,6 +12,18 @@ bool drba_before(float half_tau) {
   return clamp((1.0 - tau) * 4096.0, 0.0, 1.0) >= 0.5;
 }
 
+// The plane of X_1 or X_2 that holds channel c, 0-8 (the images of the trio) or 9-56 (their encodings): image n
+// is in the slot (first + n) modulo 3 (gpu/image_ring.h), where the next trios read it without a copy.
+uint drba_slot(uint n, uint first) {
+  const uint slot = first + n;
+  return slot < 3u ? slot : slot - 3u;
+}
+
+uint drba_kept_plane(uint c, uint first) {
+  if (c < 9u) return 3u * drba_slot(c / 3u, first) + c % 3u;
+  return 9u + 16u * drba_slot((c - 9u) / 16u, first) + (c - 9u) % 16u;
+}
+
 // Half-pixel bilinear Resize of factor s (source coordinates clamped): the four neighbors and fractions.
 struct DrbaEnlarge {
   uint x0;

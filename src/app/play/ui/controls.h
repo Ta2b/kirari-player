@@ -186,6 +186,9 @@ class Controls {
   // user's next gesture (seen), and for its reading time from there.
   void defer(const i18n::Translated& text, bool until_seen = false);
   void show_deferred(std::int64_t now_us);
+  // What the playback waits for: shown under the other messages for as long as it is waited for. Nothing: no
+  // longer.
+  void wait_for(const std::optional<i18n::Translated>& what);
   // The user made a gesture (mouse, key): what waited for it is being read.
   void seen(std::int64_t now_us);
   // Forgets the message on screen and the waiting notices, not the deferred ones nor those not seen yet: they
@@ -250,11 +253,14 @@ class Controls {
   // The message that waits for the user, once the others have passed. On OLED it leaves the screen after
   // kPausedHideUs, and comes back with the gesture.
   const std::string* standing_at(std::int64_t now_us) const;
+  // The message that neither fades nor ends by itself: what the playback waits for, or the one above.
+  const std::string* still_at(std::int64_t now_us) const;
 
   std::string toast_;
   std::vector<Deferred> deferred_;
   std::vector<std::string> standing_;  // until seen, the first one shown
   std::int64_t standing_since_us_ = 0;
+  std::string waited_for_;
   std::vector<Notice> notices_;  // in order: each one starts when the previous one ends
   std::int64_t toast_at_us_ = 0;
   std::int64_t toast_us_ = kToastUs;  // how long toast_ stays, after its length

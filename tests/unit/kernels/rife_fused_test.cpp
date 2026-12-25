@@ -77,7 +77,7 @@ TEST_CASE("The shapes of the block inputs and outputs are those of the graph at 
 TEST_CASE("Fused RIFE: the buffer layout, aligned, without overlap, in order", "[kernels][rife_fused]") {
   const RifeFusedLayout layout = rife_fused_layout(kV425, 768, 1280);
   CHECK(layout.encode == 0);
-  std::size_t end = fused_align(std::size_t{8} * 768 * 1280 * 2);
+  std::size_t end = fused_align(std::size_t{4} * 768 * 1280 * 2);
   for (int k = 0; k < kV425.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     CHECK(layout.x[i] == end);

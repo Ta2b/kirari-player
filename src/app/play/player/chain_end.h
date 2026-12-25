@@ -48,9 +48,9 @@ constexpr bool chain_reopens(bool asked, bool quit) {
   return asked && !quit;
 }
 
-// What a teardown that never ends relaunches the player on: the video asked for in place of this one, or the
-// home screen, which would be lost with the process. Nothing when this video reopens: its file may be what
-// holds the teardown; only a video received meanwhile then relaunches (ask_stuck_relaunch).
+// What a teardown that never ends relaunches the player on: the video asked for in place of this one, which
+// would be lost with the process. Nothing when this video reopens: its file may be what holds the teardown;
+// only a video received meanwhile then relaunches (ask_stuck_relaunch).
 inline std::optional<RelaunchTarget> relaunch_from_stuck(const std::optional<Reopen>& reopen,
                                                          const RelaunchTracks& tracks) {
   if (!reopen || !reopen->next_file) return std::nullopt;

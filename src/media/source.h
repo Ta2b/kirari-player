@@ -71,6 +71,9 @@ class SourceListener {
   // on: an image finds no room and every packet read before it is delivered, so nothing more is read; false
   // once it has left. Called for each change.
   virtual void held_back(bool /*on*/) {}
+  // on: the thread enters a call that reads the file, for a packet or a seek; false once it returns. A disk
+  // or a network share that does not answer holds it there. Called at every read.
+  virtual void reading_file(bool /*on*/) {}
 };
 
 struct PacketRoute {

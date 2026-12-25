@@ -189,9 +189,6 @@ TEST_CASE("A teardown that never ends relaunches on the video asked for", "[app]
   next.next_paused = true;
   CHECK(relaunch_from_stuck(next, tracks)->start_us == 5'000'000);
   CHECK(relaunch_from_stuck(next, tracks)->paused);
-  next.next_file = std::filesystem::path();  // back to the home screen
-  REQUIRE(relaunch_from_stuck(next, tracks));
-  CHECK(relaunch_from_stuck(next, tracks)->file.empty());
   // The same video reopened would come back to the reading that does not answer; an end asks for nothing.
   next.next_file.reset();
   CHECK_FALSE(relaunch_from_stuck(next, tracks));

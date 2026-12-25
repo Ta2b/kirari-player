@@ -491,11 +491,6 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                             },
                             [&](const OpenWizard&) { over(home_wizard); },
                             [&](const StartCalibration&) { over(home_calibration); },
-                            [&](const PlayFile& play) {
-                              if (play.file.empty() || chosen) return;
-                              chosen = play.file;
-                              st.start = play;
-                            },
                             [](const auto&) {}},  // tracks, chapters, export: nothing without a video
                  input);
     }
@@ -514,7 +509,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   if (dirty) save();
   if (!chosen) return std::nullopt;
   log_channel("app")->info("home: {}", core::to_utf8(chosen->filename()));
-  if (!st.start) h.ui.close_settings();  // PlayFile: the panel stays open
+  h.ui.close_settings();
   return chosen;
 }
 

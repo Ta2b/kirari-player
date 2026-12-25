@@ -16,6 +16,7 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/error.h>
+#include <libavutil/intreadwrite.h>
 #include <libavutil/mastering_display_metadata.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/samplefmt.h>
@@ -66,6 +67,12 @@ bool set_extradata(AVCodecParameters& par, std::string_view bytes) {
   std::copy(bytes.begin(), bytes.end(), par.extradata);
   par.extradata_size = static_cast<int>(bytes.size());
   return true;
+}
+
+void add_hidden_edges(AVCodecParameters& par, const std::array<std::uint32_t, 4>& edges) {
+  auto* data = av_packet_side_data_new(&par.coded_side_data, &par.nb_coded_side_data,
+                                       AV_PKT_DATA_FRAME_CROPPING, 4 * edges.size(), 0);
+  for (std::size_t i = 0; i < edges.size(); ++i) AV_WL32(data->data + 4 * i, edges[i]);
 }
 
 void add_hdr10(AVCodecParameters& par) {
@@ -333,9 +340,12 @@ class Writer {
     video_->time_base = out_.encoder->time_base;
     video_->avg_frame_rate = spec_.frame_rate;
     video_->codecpar->field_order = spec_.fields == Fields::Progressive ? spec_.field_order : AV_FIELD_TT;
-    video_->sample_aspect_ratio = spec_.sample_aspect;
+    video_->sample_aspect_ratio =
+        spec_.container_aspect.num > 0 ? spec_.container_aspect : spec_.sample_aspect;
     video_->disposition = AV_DISPOSITION_DEFAULT;
     if (spec_.color.hdr10) add_hdr10(*video_->codecpar);
+    if (spec_.hidden_edges != std::array<std::uint32_t, 4>{})
+      add_hidden_edges(*video_->codecpar, spec_.hidden_edges);
     return {};
   }
 

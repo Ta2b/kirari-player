@@ -369,7 +369,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
     auto layers = onnx::rife_native_layers(*bytes);
     if (!layers) return std::unexpected(std::move(layers.error()));
     const int in = i == 0 ? 3 : kernels::rife_fused_block_channels(static_cast<int>(i) - 1);
-    const int out = i == 0 ? kernels::kFusedEncodePlanes / 2 : kernels::kFusedOutChannels;
+    const int out = i == 0 ? kernels::kFusedEncodePlanes : kernels::kFusedOutChannels;
     if (auto ok = onnx::rife_native_check(*layers, in, out); !ok)
       return std::unexpected(std::move(ok.error()));
     pieces.push_back(native_piece(std::move(*layers)));

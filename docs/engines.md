@@ -178,9 +178,13 @@ The deduced choice, in short:
 
 - with cooperative matrices, the first matrix candidate; on a small grid that would launch fewer than 768
   subgroups, the setting that launches them, K split included (`matrix_fill_first`, `net/conv_matrix.h`);
-- without them, tiled convolutions (`tiled`, `net_conv.glsl`, float sums) from 32 input channels, and the
-  one-pixel direct kernel below one quad of output channels; Winograd in packed fp16 for 3 × 3 convolutions as
-  in ncnn, then the packed two-pixel direct kernel;
+- without them, tiled convolutions (`tiled`, `net_conv.glsl`, float sums), which read their input by sixteen
+  channels: from 32 on, and 16 where the layer has 32 outputs, or 16 on NVIDIA's driver, which has settings of
+  its own (`Target::nvidia_tiles`, chosen on a T4 and an L4); the one-pixel direct kernel below one quad of
+  output channels; Winograd in packed fp16 for 3 × 3 convolutions as in ncnn, then the packed two-pixel direct
+  kernel. On a T4 at 900 MHz, 1080p, against tiles from 32 channels only and one setting for all cards: RIFE 4.25
+  61.0 → 44.3 ms per new image, DistilDRBA 17.1 → 14.3, TemporalFix 102.9 → 82.6 and 25.9 → 20.4 at half size,
+  SPAN b8f64 343 → 282, b5f48 168 → 128, ArtCNN C4F32 82.3 → 63.8;
 - depthwise convolutions on float16 Nhwc16 take the `depthwise` variant (four channels per invocation,
   contiguous 8-byte reads);
 - float-sum twins of every fp16-packed setting (`net/conv_float_twins.h`), so the strict gate and the unchecked
@@ -205,10 +209,13 @@ where they pay off:
 
 - **RIFE**: the last block only computes flow and mask (`net/head_split.h`, `keep_output_channels`); blocks
   write Y laid out by DepthToSpace phase as the glue reads it (`output_by_phase`); the first convolution of the
-  last block runs inside its glue (`rife_fused_glue_conv.comp`), so X is never written.
+  last block runs inside its glue (`rife_fused_glue_conv.comp`), so X is never written. An image is encoded once
+  and stored with its encoding in a slot of the engine (`gpu/image_ring.h`, the ring of the CUDA chain): the next
+  pair encodes the new image alone and copies nothing (18.5 → 18.1 ms on a T4 at 900 MHz, with matrices).
 - **DistilDRBA**: block 2 keeps only the 20 channels its tail reads (`kDrbaFusedReadChannels`); with matrices,
   its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a pair are kept from one
-  instant to the next; the tail reads Z through shared memory.
+  instant to the next; the tail reads Z through shared memory. The three images of a trio have their slots too: the
+  next trio encodes one image instead of three (6.7 → 6.2 ms on the same T4).
 - **TemporalFix**: fused by pieces (`nets/tfix/fused_engine.h`), with the cached encoder graph as fallback.
 - **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
   the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no

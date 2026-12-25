@@ -108,6 +108,8 @@ class Pipeline {
   // The gpu thread no longer has a frame in progress (VideoStage::idle): after StreamEnded, no more RingFrame
   // will arrive except those already in the mailbox.
   bool video_idle() const { return video_->idle(); }
+  // For how long the source has been waiting for the disk or the network share (MainMail::file_wait_us).
+  std::int64_t file_wait_us(std::int64_t host_us) const { return mail_.file_wait_us(host_us); }
   // The frame whose size the gpu thread refused (VideoStage::resized).
   const std::optional<DecodedFrame>& resized() const { return video_->resized(); }
   // Matroska with chapters linked to other files: these parts are not played, to announce.

@@ -109,6 +109,15 @@ std::int64_t MainMail::source_held_back_us(std::int64_t host_us) const {
   return since == kNoPts ? 0 : host_us - since;
 }
 
+void MainMail::reading_file(bool on) {
+  reading_since_us_.store(on ? host_now_us() : kNoPts);
+}
+
+std::int64_t MainMail::file_wait_us(std::int64_t host_us) const {
+  const std::int64_t since = reading_since_us_.load();
+  return since == kNoPts ? 0 : host_us - since;
+}
+
 ThreadReport MainMail::reporter(std::string stage) {
   return ThreadReport([this, stage = std::move(stage)](const Refusal& refusal) {
     report(stage, refusal, refusal.code == RefusalCode::ThreadFailed || is_fatal_stage_key(refusal.key));

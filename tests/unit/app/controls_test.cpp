@@ -393,6 +393,26 @@ TEST_CASE("A message that waits for the user stays until a gesture", "[app][cont
   CHECK_FALSE(c.toast(back + kNoticeUs));
 }
 
+TEST_CASE("What the playback waits for is shown under the messages, until it comes", "[app][controls]") {
+  Controls c;
+  constexpr std::int64_t kNow = 1'000'000;
+  const auto file = i18n::Translated::data("waiting for the file");
+  c.wait_for(file);
+  CHECK(c.toast(kNow) == "waiting for the file");
+  CHECK(c.toast(600 * kS) == "waiting for the file");
+  CHECK(c.toast_opacity(600 * kS) == 1.0F);
+  CHECK_FALSE(c.animating(600 * kS, false));
+  c.notify(i18n::Translated::data("Volume 90 %"), kNow);
+  CHECK(c.toast(kNow) == "Volume 90 %");
+  CHECK(c.toast(kNow + kToastUs) == "waiting for the file");
+  c.wait_for(std::nullopt);
+  CHECK_FALSE(c.toast(kNow + kToastUs));
+  CHECK(c.toast_opacity(kNow + kToastUs) == 0.0F);
+  c.wait_for(file);
+  c.clear_messages();  // the video that waited has ended
+  CHECK_FALSE(c.toast(kNow + kToastUs));
+}
+
 TEST_CASE("On OLED, a message that waits leaves the screen and comes back with the user", "[app][controls]") {
   Controls c;
   c.set_oled_care(true);

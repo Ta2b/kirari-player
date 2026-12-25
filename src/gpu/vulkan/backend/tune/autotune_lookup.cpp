@@ -159,6 +159,13 @@ std::uint32_t conv_outputs(const lower::Graph& graph, std::size_t node) {
   return out.size() == 4 ? static_cast<std::uint32_t>(std::max<std::int64_t>(0, out[1])) : 0U;
 }
 
+// The output pixels that a pixel of a Conv fills: the block of its fused DepthToSpace (1 without one).
+std::uint32_t conv_spread(const lower::Graph& graph, std::size_t node) {
+  const auto* conv = std::get_if<lower::ConvAttrs>(&graph.nodes[node].attrs);
+  const std::int64_t block = conv != nullptr ? std::max<std::int64_t>(1, conv->epilogue.space) : 1;
+  return static_cast<std::uint32_t>(block * block);
+}
+
 }  // namespace
 
 std::uint32_t Autotuner::input_channels(const lower::Graph& graph, std::size_t node) {
@@ -203,9 +210,9 @@ std::vector<KernelChoice> Autotuner::default_order(const lower::Graph& graph, st
                                                    std::span<const KernelChoice> candidates) const {
   // The rule without matrices and cN_wino at 64 channels depend on the grid (tune/deduced.h).
   const std::uint64_t pixels = output_pixels(graph, node);
-  const KernelChoice& deduced =
-      deduced_choice(profile_.target, candidates, pixels, input_channels(graph, node),
-                     conv_outputs(graph, node), pointwise_channels(graph, node), conv_stride(graph, node));
+  const KernelChoice& deduced = deduced_choice(
+      profile_.target, candidates, pixels, input_channels(graph, node), conv_outputs(graph, node),
+      pointwise_channels(graph, node), conv_stride(graph, node), conv_spread(graph, node));
   const Target target = recipe_target();
   const KernelChoice& recipe = recipe_choice(target, deduced, candidates, pixels);
   if (&recipe == &deduced) return {deduced};

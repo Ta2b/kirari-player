@@ -17,8 +17,6 @@ layout(constant_id = 5) const uint SCALE2 = 1;
 layout(constant_id = 6) const uint SCALE3 = 1;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;  // the instant (plane 6)
-// The warp sources stored per pixel (rife_fused_pack.comp): image n at word n · h · w + pixel.
-layout(std430, binding = 1) readonly buffer Sources { uvec4 v[]; } sources;
 // The Y outputs of blocks 0 to 3, stored by phase by their network (kRifeYHalves, nets/rife/fused_engine.h:
 // 64 values per pixel of Y, 16 per DepthToSpace phase), in 16- and 8-byte words (same buffers); an absent
 // source is bound to Y_0, never read.
@@ -38,10 +36,13 @@ layout(push_constant) uniform Push {
   uint out_height;
   uint out_width;
   uint flows;    // sources 0 to flows-1: 1 to 4
+  uint first;    // the slot of image A (rife_fused_sources.glsl)
   uvec4 yh;      // height of each Y
   uvec4 yw;      // width
   uvec4 scale;   // output Resize factor of each block
 } pc;
+
+#include "rife_fused_sources.glsl"
 
 uint scale_of(uint s) {
   return s == 0u ? SCALE0 : s == 1u ? SCALE1 : s == 2u ? SCALE2 : SCALE3;
@@ -135,13 +136,6 @@ vec4 enlarged_flow(uint s, Enlarge e) {
   vec4 r;
   [[unroll]] for (uint k = 0u; k < 4u; ++k) r[k] = rounded(bilinear_blend(a[k], b[k], d[k], f[k], e.wx, e.wy));
   return r;
-}
-
-// Texel (x, y) of image n and of its encoding: its 7 channels.
-void source_texel(uint n, uint x, uint y, out float v[7]) {
-  uvec4 w = sources.v[n * pc.height * pc.width + y * pc.width + x];
-  vec2 a = unpackHalf2x16(w.x), b = unpackHalf2x16(w.y), c = unpackHalf2x16(w.z), d = unpackHalf2x16(w.w);
-  v = float[7](a.x, a.y, b.x, b.y, c.x, c.y, d.x);
 }
 
 // The accumulated flow at full-resolution point (px, py): FP16 sums of each block, multiplied by its Resize's

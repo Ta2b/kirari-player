@@ -263,6 +263,15 @@ const std::string* Controls::standing_at(std::int64_t now_us) const {
   return &standing_.front();
 }
 
+const std::string* Controls::still_at(std::int64_t now_us) const {
+  if (!waited_for_.empty() && !brief_shown(now_us) && notice_at(now_us) == nullptr) return &waited_for_;
+  return standing_at(now_us);
+}
+
+void Controls::wait_for(const std::optional<i18n::Translated>& what) {
+  waited_for_ = what ? what->str() : std::string();
+}
+
 void Controls::defer(const i18n::Translated& text, bool until_seen) {
   if (std::ranges::find(deferred_, text.str(), &Deferred::text) == deferred_.end())
     deferred_.push_back({.text = text.str(), .until_seen = until_seen});
@@ -286,12 +295,13 @@ void Controls::seen(std::int64_t now_us) {
 void Controls::clear_messages() {
   toast_.clear();
   notices_.clear();
+  waited_for_.clear();
 }
 
 std::optional<std::string_view> Controls::toast(std::int64_t now_us) const {
   if (brief_shown(now_us) && toast_opacity(now_us) > 0.0F) return toast_;
   if (const Notice* notice = notice_at(now_us)) return notice->text;
-  if (const std::string* standing = standing_at(now_us)) return *standing;
+  if (const std::string* still = still_at(now_us)) return *still;
   return std::nullopt;
 }
 
@@ -304,7 +314,7 @@ float Controls::toast_opacity(std::int64_t now_us) const {
     const std::int64_t age = now_us - notice->at_us;
     return 1.0F - ramp(age - (notice->duration_us - kFadeUs));
   }
-  return standing_at(now_us) != nullptr ? 1.0F : 0.0F;
+  return still_at(now_us) != nullptr ? 1.0F : 0.0F;
 }
 
 // --- Recomposition ---
@@ -314,7 +324,7 @@ bool Controls::fading_in(std::int64_t now_us) const {
 }
 
 bool Controls::animating(std::int64_t now_us, bool paused) const {
-  return (toast_opacity(now_us) > 0.0F && standing_at(now_us) == nullptr) || fading(now_us, paused);
+  return (toast_opacity(now_us) > 0.0F && still_at(now_us) == nullptr) || fading(now_us, paused);
 }
 
 bool Controls::fading(std::int64_t now_us, bool paused) const {

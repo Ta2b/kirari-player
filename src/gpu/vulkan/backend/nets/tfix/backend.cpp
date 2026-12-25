@@ -55,7 +55,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
     // which magnifies a drift.
     request->strict = true;
     // The blocks and the head of the window read their input in Nhwc16 where the build decides so (with
-    // matrices), written that way by tfix_fused_first, _glue and _conf instead of being copied.
+    // matrices, or on NVIDIA's driver), written that way by tfix_fused_first, _glue and _conf instead of
+    // being copied.
     request->nhwc_input = window;
     auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));

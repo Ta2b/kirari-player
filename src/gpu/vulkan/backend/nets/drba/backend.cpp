@@ -54,7 +54,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
-    Shape input{.dims = {3, 3, h / kernels::kDrbaFusedReduce, w / kernels::kDrbaFusedReduce}};
+    // The encoder, one image at a time (fusion3).
+    Shape input{.dims = {1, 3, h / kernels::kDrbaFusedReduce, w / kernels::kDrbaFusedReduce}};
     if (i > 0) {
       const kernels::DrbaFusedDims x = kernels::drba_fused_x(static_cast<int>(i) - 1, h, w);
       input = {.dims = {1, x.channels, x.height, x.width}};
@@ -77,8 +78,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     // tail allowed).
     const bool tail16 = drba_tail_float16(profile_.target.matrix_units, options_);
     request->strict = !(tail16 && i == kernels::kDrbaFusedBlocks && !fixed);
-    // The heads of blocks 1 and 2 read X_k in Nhwc16, written that way by their glue (drba_fused_glue.comp,
-    // XHWC): without the 109-channel copy that the lowering added (net/build.cpp).
+    // The heads of blocks 1 and 2 read X_k in Nhwc16, written that way by their glue (drba_fused_glue.comp):
+    // without the 109-channel copy that the lowering added (net/build.cpp).
     request->nhwc_input = i >= 2;
     if (dropped) {
       request->head_dropped = true;

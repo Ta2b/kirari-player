@@ -102,7 +102,7 @@ TEST_CASE("Recordings: strong pairs find theirs again at every refresh rate",
     INFO(hz << " Hz");
     CHECK(recorded_again(warps(hz), VulkanKernelOps::kMaxRecordings) == 0);
     CHECK(recorded_again(motions(hz), net::NetEngine::kMaxRecordings) == 0);
-    CHECK(recorded_again(motions(hz), RifeFusedEngine::kMaxGlues) == 0);
+    CHECK(recorded_again(motions(hz), RifeFusedEngine::kMaxSets) == 0);
   }
 }
 
