@@ -50,6 +50,9 @@ double look_light(const LookChain& chain, const LookToe& toe, double nits);
 // luminance.
 double black_depth(const GradeParams& params);
 
+// The strengths of the reference look: look_rest, or look_mixes where it is all at 0.
+const std::array<double, kLookSlots>& rest_mixes(const GradeParams& params);
+
 // The compression toward the display on a gray: `content_nits` (PQ signal) rendered in displayed nits, for
 // the compositor's reference white `reference` and the top `curve_peak` of the curve (displayed nits).
 double compress_neutral(double content_nits, double reference, double curve_peak);

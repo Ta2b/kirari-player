@@ -13,6 +13,7 @@
 
 #include "render/cube_lut.h"
 #include "render/display_model.h"
+#include "render/gamut_widening.h"
 #include "render/grade_params.h"
 #include "render/output_tune.h"
 
@@ -142,20 +143,28 @@ class ReferenceGrade {
   }
 
   // The LUT stack and its softened toe.
-  Color look(const Color& n) const {
-    if (!chain().active()) return n;
+  Color look(const Color& n) const { return look(n, params_.look_mixes); }
+  Color look(const Color& n, const std::array<double, kLookSlots>& mixes) const {
+    const LookChain chain{.luts = luts_, .mixes = mixes};
+    if (!chain.active()) return n;
     const Color code = each(n, pq::from_nits);
     const std::array<float, 3> out = sample_chain(
-        chain(), {static_cast<float>(code[0]), static_cast<float>(code[1]), static_cast<float>(code[2])});
+        chain, {static_cast<float>(code[0]), static_cast<float>(code[1]), static_cast<float>(code[2])});
     const Color stack{pq::to_nits(out[0]), pq::to_nits(out[1]), pq::to_nits(out[2])};
     const double m = std::max(highest(n), 1e-9);
     return m >= toe_.join ? stack : blend(scaled(n, toe_level(toe_, m) / m), stack, toe_pile_share(toe_, m));
   }
 
-  // The compression toward the display, the gamut expansion, the light and hue of colors. `source`: the light
-  // before the look.
+  // The compression toward the display and the gamut expansion, or the light and the saturation of colors
+  // from `source`, the light before the look.
   Color display(const Color& n, const Color& source) const {
     if (!tune_) return n;
+    const double k = tune_->reference / kContentReferenceNits;
+    if (tune_->grays.top > 0.0) return scaled(lit(source), 1.0 / k);
+    return scaled(expanded(scaled(compressed(n, tune_->curve_peak), tune_->curve_gain)), 1.0 / k);
+  }
+  // Displayed nits.
+  Color compressed(const Color& n, double curve_peak) const {
     const double k = tune_->reference / kContentReferenceNits;
     static constexpr std::array<Color, 3> kToLms{{{1688.0 / 4096.0, 2146.0 / 4096.0, 262.0 / 4096.0},
                                                   {683.0 / 4096.0, 2951.0 / 4096.0, 462.0 / 4096.0},
@@ -166,11 +175,10 @@ class ReferenceGrade {
     const Color lms = each(times(kToLms, scaled(n, k)), pq::from_nits);
     const double intensity = 0.5 * (lms[0] + lms[1]);
     const double mapped =
-        pq::from_nits(compress_neutral(pq::to_nits(intensity) / k, tune_->reference, tune_->curve_peak));
-    Color out = times(kFromLms, each(lms, [&](double e) { return pq::to_nits(e + mapped - intensity); }));
-    out = expanded(each(out, [&](double v) { return std::max(v, 0.0) * tune_->curve_gain; }));
-    if (tune_->grays.top > 0.0) out = lit(source, out);
-    return scaled(out, 1.0 / k);
+        pq::from_nits(compress_neutral(pq::to_nits(intensity) / k, tune_->reference, curve_peak));
+    const Color out =
+        times(kFromLms, each(lms, [&](double e) { return pq::to_nits(e + mapped - intensity); }));
+    return each(out, [](double v) { return std::max(v, 0.0); });
   }
 
   // The clip at the display's peak.
@@ -321,12 +329,47 @@ class ReferenceGrade {
                  q);
   }
 
-  // The light, hue and saturation of a color from its source's (kg_vivid, grade-table.glsl), displayed nits.
-  Color lit(const Color& source, const Color& shown) const {
+  // The chroma over the lightness.
+  static double chroma_of(const Color& n) {
+    const Color c = lab(n);
+    return c[0] > 0.0 ? std::hypot(c[1], c[2]) / c[0] : 0.0;
+  }
+
+  // The light of a color of lightness 1 in Oklab.
+  static Color tinted(double hue, double chroma) {
+    const double a = chroma * std::cos(hue);
+    const double b = chroma * std::sin(hue);
+    const Color q{1.0 + 0.3963377774 * a + 0.2158037573 * b, 1.0 - 0.1055613458 * a - 0.0638541728 * b,
+                  1.0 - 0.0894841775 * a - 1.2914855480 * b};
+    return times(kFromOklabLms, each(q, [](double v) { return v * v * v; }));
+  }
+
+  // What the sliders of the LUTs make of the chroma of a color.
+  double moved(const Color& source) const {
+    const std::array<double, kLookSlots>& rest = rest_mixes(params_);
+    if (rest == params_.look_mixes) return 1.0;
+    const auto chroma = [&](const std::array<double, kLookSlots>& mixes, double curve_peak) {
+      return chroma_of(compressed(look(source, mixes), curve_peak)) + 0.01;
+    };
+    return chroma(params_.look_mixes, tune_->curve_peak) / chroma(rest, tune_->grays.rest_peak);
+  }
+
+  // How much further P3 goes than BT.709 at this hue (radians).
+  static double widening(double hue) {
+    const double turns = hue / (2.0 * std::numbers::pi);
+    const double at = (turns - std::floor(turns)) * kWideningHues;
+    const auto i = static_cast<std::size_t>(at);
+    const std::array<float, kWideningHues>& values = p3_widening();
+    return std::lerp(static_cast<double>(values[i % kWideningHues]),
+                     static_cast<double>(values[(i + 1) % kWideningHues]), at - static_cast<double>(i));
+  }
+
+  // The light and the saturation of a color from its source's (kg_vivid, grade-table.glsl), displayed nits.
+  Color lit(const Color& source) const {
     const double light = luminance(source);
     const Color c = each(times(kTo709, source), [](double v) { return std::max(v, 0.0); });
     const double hi = highest(c);
-    if (luminance(shown) <= 1e-6 || hi <= 1e-6) return shown;
+    if (hi <= 1e-6) return {};
     const double lo = lowest(c);
     const double d = std::max(hi - lo, 1e-9);
     double hue = (hi == c[0]   ? (c[1] - c[2]) / d
@@ -337,46 +380,45 @@ class ReferenceGrade {
     const double warm = smoothstep(-0.07, -0.015, hue) * (1.0 - smoothstep(0.115, 0.165, hue));
     const double saturation = 1.0 - std::pow(lo / hi, 1.0 / 2.4);
     const double skin = warm * (1.0 - smoothstep(0.55, 0.85, saturation));
-    const double level = light * std::pow(hi / light, std::lerp(0.80, 0.35, skin));
-    double wanted = std::max(light / level * gray(level), 1e-7);
     const double code = std::pow(hi / (source_white(params_) * kAnimeLift), 1.0 / 2.4);
+    const double level = light * std::pow(hi / light, std::lerp(0.80, 0.35, skin));
+    double wanted = light / level * gray(level);
     const double room = std::max(1.0 - wanted / tune_->grays.top, 0.0);
     wanted *= std::exp(0.30 * smoothstep(0.35, 0.95, saturation) * smoothstep(0.55, 1.0, code) * room * room);
-    if (const double more = std::log(luminance(shown) / wanted); more > 0.0)
-      wanted *= std::exp(smoothstep(0.10, 0.60, saturation) * more * more / (more + 0.05));
 
     const Color before = lab(source);
-    const Color after = lab(shown);
-    const double was = std::hypot(before[1], before[2]) / before[0];
-    const double added = std::max(was * std::lerp(0.55, 2.0, smoothstep(0.18, 0.37, code)), 1e-4);
-    double chroma = std::hypot(after[1], after[2]) / after[0];
-    if (const double more = chroma - was; more > 0.0)
-      chroma = was + more * std::pow(1.0 + std::pow(more / added, 6.0), -1.0 / 6.0);
-    const double turned = std::atan2(after[2], after[1]);
-    const double turn = std::remainder(std::atan2(before[2], before[1]) - turned, 2.0 * std::numbers::pi);
-    const double angle = turned + 0.75 * smoothstep(0.01, 0.04, was) * turn;
-    // No further out of P3 than it was: less chroma, then what is left straight toward the gray.
-    const double least = lowest(times(kToP3, shown)) / luminance(shown);
-    Color out{};
-    double y = 0.0;
-    for (int i = 0; i < 4; ++i) {
-      const double a = after[0] * chroma * std::cos(angle);
-      const double b = after[0] * chroma * std::sin(angle);
-      const Color q{after[0] + 0.3963377774 * a + 0.2158037573 * b,
-                    after[0] - 0.1055613458 * a - 0.0638541728 * b,
-                    after[0] - 0.0894841775 * a - 1.2914855480 * b};
-      out = times(kFromOklabLms, each(q, [](double v) { return v * v * v; }));
-      y = luminance(out);
-      const double edge = std::min(least, 0.0) * y;
-      const double now = lowest(times(kToP3, out));
-      if (now >= edge) break;
-      const double kept = (y - edge) / (y - now);
-      if (i < 3)
-        chroma *= kept;
-      else
-        out = blend({y, y, y}, out, kept);
+    const double own = chroma_of(source);
+    const double angle = std::atan2(before[2], before[1]);
+    const double most = std::max(chroma_of(times(kTo2020, each(c, [lo](double v) { return v - lo; }))), 1e-6);
+    const double share = std::min(own / most, 1.0);
+    wanted *= std::exp(0.45 * std::clamp(std::log(hi / light) / 1.3, 0.0, 1.0) * std::pow(share, 2.5) *
+                       smoothstep(0.03, 0.17, code) * (1.0 - smoothstep(0.40, 0.90, code)));
+
+    const double flesh = smoothstep(-0.21, 0.42, angle) * (1.0 - smoothstep(1.47, 2.02, angle));
+    const double dark = smoothstep(0.08, std::lerp(0.30, 0.42, flesh), code);
+    const double force = std::lerp(std::lerp(0.40, 0.45, flesh), 1.0, dark) *
+                         std::lerp(1.0, 0.78, smoothstep(0.65, 1.0, code));
+    const double wide = widening(angle);
+    const double sliders = std::lerp(1.0, moved(source), smoothstep(0.18, 0.37, code));
+    const auto grown = [&](double pure) {
+      const double gain = std::lerp(0.80 * std::lerp(0.65, 1.0, smoothstep(0.0, 0.25, pure)),
+                                    0.32 + 0.25 * smoothstep(0.35, 0.90, pure), flesh);
+      return pure * (1.0 + force * gain) * std::max(sliders, 1.0) / wide;
+    };
+    double reached = grown(share);
+    if (const double top = grown(1.0); top > 1.0)
+      reached *= std::pow(1.0 + std::pow(reached, 6.0) * (1.0 - std::pow(top, -6.0)), -1.0 / 6.0);
+    reached *= std::min(sliders, 1.0);
+    double chroma = d > 1e-5 * hi ? most * wide * reached : own;
+    if (lowest(times(kToP3, tinted(angle, chroma))) < 0.0) {
+      double inside = 0.0;
+      for (int i = 0; i < 40; ++i) {
+        const double middle = 0.5 * (inside + chroma);
+        (lowest(times(kToP3, tinted(angle, middle))) < 0.0 ? chroma : inside) = middle;
+      }
     }
-    out = scaled(each(out, [](double v) { return std::max(v, 0.0); }), wanted / y);
+    Color out = tinted(angle, chroma);
+    out = scaled(each(out, [](double v) { return std::max(v, 0.0); }), wanted / luminance(out));
     const double m = highest(out);
     const double knee = std::clamp(gray(level), 0.8 * tune_->panel_peak, 0.999 * tune_->panel_peak);
     const double over = tune_->panel_peak - knee;

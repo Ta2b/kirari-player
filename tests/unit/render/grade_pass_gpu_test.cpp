@@ -153,8 +153,8 @@ TEST_CASE("grade pass: its table against the LUTs one after the other", "[render
   }
   const Gaps gap = gaps_of(std::move(gaps));
   print("every color", gap);
-  // The worst is a vivid green, where the edge of P3 makes a corner between two nodes.
-  CHECK(gap.max < 4.5);
+  // The worst is a night blue, where the edges of BT.709 and P3 meet in a corner between two nodes.
+  CHECK(gap.max < 3.8);
   CHECK(gap.p999 < 2.2);
   CHECK(gap.p99 < 0.8);
   CHECK(gap.mean < 0.10);
@@ -177,8 +177,9 @@ TEST_CASE("grade pass: a drawing, its grain and its edges", "[render][gpu][chain
     print(what, gap);
     INFO(what);
     CHECK(gap.max < 4.0);
-    CHECK(gap.p99 < 1.0);
-    CHECK(gap.mean < 0.15);
+    // With more saturation, a flat of that blue at 1.06.
+    CHECK(gap.p99 < 1.2);
+    CHECK(gap.mean < 0.17);
   };
   const GradeParams shipped = shipped_params(pile);
   against("shipped settings", shipped, kSide, kSide);
@@ -194,6 +195,11 @@ TEST_CASE("grade pass: a drawing, its grain and its edges", "[render][gpu][chain
   GradeParams bright = shipped;
   bright.white_level = 0.8;
   against("surface white at 80 % of the peak", bright, kSide, 96);
+  // The sliders of the LUTs: the table reads the stack at both strengths.
+  GradeParams moved = shipped;
+  moved.look_rest = pile.mixes;
+  moved.look_mixes = Pile(60, -40, true).mixes;
+  against("LUT contrast at 60, highlights at -40", moved, kSide, 96);
 }
 
 // --- The two ways in ---
