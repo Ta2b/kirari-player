@@ -404,8 +404,8 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 // The tool's trials: without cooperative matrices (--vk-no-matrix), 8 × 16 × 16 tiles (--vk-coopmat-m8), full
 // autotuner (--vk-autotune), weights in columns (--vk-weights-columns);
 // the packed fp16 flush through its bench variable (KIRARI_AB_VK_F16P_FLUSH); paired float16 products and
-// weights kept in registers, on by default under RADV, turned off or forced by KIRARI_AB_VK_F16_DOT2 and
-// KIRARI_AB_VK_RESIDENT.
+// weights kept in registers, on by default under the drivers device/profile.h names, turned off or forced by
+// KIRARI_AB_VK_F16_DOT2 and KIRARI_AB_VK_RESIDENT.
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   if ((trials & kTrialVkCoopmatM8) == 0 && drop_matrix_m8(profile_))

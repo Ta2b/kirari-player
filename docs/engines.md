@@ -264,9 +264,12 @@ the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the r
 - Parity: every form, output count and epilogue against the interpreter; on lavapipe, the lanes meet in shared memory.
   Whole SPAN against its float twin at 256 × 128: 70.2 dB (b5f48) and 67.8 dB (b8f64) in Winograd, 76.5 and 76.9 dB
   for today's kernels; the gate asks for 60.
-- **Never timed on an AMD card.** Offered by default under RADV, where the duel decides; elsewhere only with
-  `KIRARI_AB_VK_RESIDENT=1`, until a Radeon 860M shows what AMD's Windows compiler makes of the lane exchanges. `=0`
-  turns it off.
+- **Timed on a T4 without its matrices**, the stand-in for a GTX 16 (NVIDIA 580.82.07, 900 MHz, 1080p): SPAN b8f64
+  334.4 → 180.8 ms, b5f48 165.5 → 77.5 ms, gate at 62.9 and 64.2 dB. A 64 → 64 3 × 3 takes 5.8 ms instead of 12.5; a
+  1 × 1 of 64 channels loses its duel and keeps its tile. The first opening lasts 1 to 4 s longer.
+- **Never timed on an AMD card.** Offered by default under RADV and NVIDIA's driver, where the duel decides; elsewhere
+  only with `KIRARI_AB_VK_RESIDENT=1`, until a Radeon 860M shows what AMD's Windows compiler makes of the lane
+  exchanges. `=0` turns it off.
 
 ### Reduced precision, announced
 

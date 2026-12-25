@@ -1,10 +1,10 @@
 // Conv with stride 1 whose weights stay in the registers of one subgroup, for cards without cooperative
-// matrices whose lanes read a neighbour's register within the product itself (AMD: DPP). A group is one
-// subgroup of 32 lanes: two rows of 16, one output channel per lane, each row holding half of the input
-// channels. It walks a strip of STRIP output columns by two output rows, keeps its weights from the first
-// column to the last, and neither shares memory nor waits at a barrier. Each lane loads one pair of input
-// channels per input row and column; the 16 lanes of a row pass the pairs around, so that each output meets
-// each pair. Reference: lower/op_window.cpp (eval_conv).
+// matrices. A group is one subgroup of 32 lanes: two rows of 16, one output channel per lane, each row holding
+// half of the input channels. It walks a strip of STRIP output columns by two output rows, keeps its weights
+// from the first column to the last, and neither shares memory nor waits at a barrier. Each lane loads one pair
+// of input channels per input row and column; the 16 lanes of a row pass the pairs around, so that each output
+// meets each pair: an AMD card reads the neighbour's register within the product itself (DPP). Reference:
+// lower/op_window.cpp (eval_conv).
 //
 // WINO: F(2,3) on the rows of a 3 × 3, 12 products for two pixels instead of 18; the points and the weights
 // are those of cN_wino (net/conv_cn_wino.h, cn_wino_weights). Products of float16 pairs in float sums

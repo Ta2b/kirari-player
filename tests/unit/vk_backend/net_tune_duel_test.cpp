@@ -129,6 +129,14 @@ TEST_CASE("Duel: the cards that offer the kernel kept in registers",
   other = radv;
   other.target.subgroup_min = other.target.subgroup_max = 16;
   CHECK_FALSE(taken(other, true, true));
+  // A GTX 16, and an RTX, which keeps its matrices.
+  other = radv;
+  other.family = GpuFamily::NvidiaTuring;
+  other.driver = DriverKind::NvidiaProprietary;
+  other.target.subgroup_max = 32;
+  CHECK(taken(other));
+  other.target.matrix_units = true;
+  CHECK_FALSE(taken(other));
   // Another driver: only when forced.
   other = radv;
   other.driver = DriverKind::AmdProprietary;

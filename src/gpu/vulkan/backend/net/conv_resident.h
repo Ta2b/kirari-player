@@ -1,10 +1,10 @@
 // The resident variants of a float16 Conv with stride 1: weights kept in the registers of one subgroup, from
 // the first column of a strip to the last, and pairs of input channels passed from lane to lane
-// (net_conv_resident.glsl), without shared memory or barrier. For AMD cards without cooperative matrices
-// (Target::resident): their vector instructions read the register of another lane of the row of 16 within the
-// product itself (DPP). "resident": float16 pairs in float sums, "resident_f16p": packed float16 products and
-// sums, reduced precision (tune/autotune.h, low_precision). Internal to the lowering (net/lower_conv.cpp,
-// net/lower.cpp).
+// (net_conv_resident.glsl), without shared memory or barrier. For cards without cooperative matrices
+// (Target::resident): AMD, whose vector instructions read the register of another lane of the row of 16
+// within the product itself (DPP), and NVIDIA. "resident": float16 pairs in float sums, "resident_f16p":
+// packed float16 products and sums, reduced precision (tune/autotune.h, low_precision). Internal to the
+// lowering (net/lower_conv.cpp, net/lower.cpp).
 #pragma once
 
 #include <cstddef>

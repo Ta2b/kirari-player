@@ -56,9 +56,10 @@ void take_lowering_recipes(DeviceProfile& profile);
 bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl = false);
 // The convs whose weights stay in the registers of a subgroup (Target::resident, net/conv_resident.h), on a
 // card without cooperative matrices, with float16 compute, subgroups of 32 or 64 that can be required and
-// shuffles between their lanes. By default under RADV alone, whose compiler reads the other lane within the
-// product; elsewhere only when forced (KIRARI_AB_VK_RESIDENT=1), until a card has shown what its compiler
-// makes of the shuffles. False and nothing set otherwise.
+// shuffles between their lanes. By default under RADV, whose compiler reads the other lane within the
+// product, and under NVIDIA's driver (GTX 16; a T4 without its matrices, SPAN at 1080p in half the time);
+// elsewhere only when forced (KIRARI_AB_VK_RESIDENT=1), until a card has shown what its compiler makes of the
+// shuffles. False and nothing set otherwise.
 bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced = false);
 // The float16 sums of the direct kernel in packed fp16 flushed every channels channels (16, 32 or 64, bench
 // variable KIRARI_AB_VK_F16P_FLUSH): separate target and keys.

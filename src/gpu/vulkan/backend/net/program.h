@@ -109,7 +109,7 @@ struct Target {
   bool f16_dot2 = false;
   bool f16_dot2_glsl = false;
   // The Convs with stride 1 whose weights stay in the registers of a subgroup offered (net/conv_resident.h):
-  // AMD without cooperative matrices (device/profile.h, take_resident).
+  // cards without cooperative matrices, by driver (device/profile.h, take_resident).
   bool resident = false;
   std::uint32_t subgroup_size = 0;
   // Subgroup sizes that a dispatch can require; 0: none (the driver chooses).
