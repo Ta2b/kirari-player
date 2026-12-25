@@ -241,10 +241,10 @@ TEST_CASE("Waves: refused by the gate, layers given back from the input on",
   CHECK(require_value(vk::net::partial_trials(graph, target, trials[2], trials[2])).empty());
 }
 
-TEST_CASE("Waves: the fastest, and the first of those as fast", "[vk_backend][waves][autotune][no_device]") {
+TEST_CASE("Waves: the fastest, or whole layers as fast", "[vk_backend][waves][autotune][no_device]") {
   CHECK(vk::net::fastest_trial({}) == 0U);
   CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{0, 23.3}, {9, 12.0}, {8, 11.0}, {7, 11.5}}) == 2U);
-  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{0, 23.3}, {9, 11.1}, {8, 11.05}, {7, 11.0}}) == 1U);
+  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{0, 23.3}, {9, 11.1}, {8, 11.05}, {7, 11.0}}) == 3U);
   CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{0, 10.05}, {9, 10.0}, {8, 12.0}}) == 0U);
   CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{0, 23.3}, {0, 20.0}, {9, 21.0}}) == 1U);
 }

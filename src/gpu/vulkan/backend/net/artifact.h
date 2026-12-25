@@ -70,8 +70,10 @@ namespace kirari::gpu::vk::net {
 // whose buffers its shader reaches by address; 62: the LeakyRelus that only Convs read go into them
 // (ConvAttrs::in_slope), and the gate judges what the choices add to the error of the reference kernels
 // (added_error_db): the artifacts sent back to those are rebuilt; 63: Program::together, a kernel that
-// computes the layer before its own as well (net/conv_ends.h)
-inline constexpr std::uint32_t kArtifactVersion = 63;
+// computes the layer before its own as well (net/conv_ends.h); 64: the waves are those of a size of cache
+// (ArtifactData::cache), several chains of them, and the last two Convs of an enlarged image are one
+// (lower::join_last_convs)
+inline constexpr std::uint32_t kArtifactVersion = 64;
 
 struct ShaderHash {
   std::string shader;

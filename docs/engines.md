@@ -535,6 +535,14 @@ For the layers around them, in float sums, where most of the noise of the image 
   the image, four to five times smaller than its output;
 - the image, by `relay` too (`KIRARI_RELAY_PLANES`): 48 outputs, which it writes at their places in the three planes.
 
+GMFSS's GridNet plays on `relay` as well. It took a LeakyRelu on the pixels that come in or go out (`x + k · |x|`, in
+one operation on two halves; the factor that is left goes to the weights), a residual, layers of 128 and 192 channels by
+slices of 64 (one launch for each slice of the inputs, whose groups share those of the outputs), and its ConvTransposes
+of 4 × 4 and stride 2, which this kernel makes in one 3 × 3 to four values per output instead of four phases, a Concat
+and a DepthToSpace (`lower::transposes_as_convs`). The last two layers of the network, to 256 outputs shared among the
+pixels of the enlarged image, then to its three planes, are one 5 × 5 to 12, as under CUDA (`lower::join_last_convs`);
+the outermost ring of the image has weights of its own (`net_conv_rim.comp`). On a T4: 9.1 → 3.5 ms.
+
 **The order of the accesses to shared memory.** The card serves sixteen lanes at a time, from sixteen banks of eight
 bytes. Each half of a subgroup therefore finds its sixteen banks at every access, which gaps between the arrays and a
 permutation of the lanes give: 2 to 5 % on the blocks.
@@ -544,14 +552,18 @@ a loop around the products when its body is long: every weight then leaves the r
 as long. `spirv-opt` therefore unrolls all of it first (`KIRARI_SPIRV_UNROLLED`, `cmake/KirariSpirv.cmake`), and
 `net_conv_relay_test.cpp` refuses a module where a loop or such a read remains.
 
-**In waves.** Layer after layer, a whole image has left the cache of the card by the time the next layer reads it. A band
-of rows may instead go through all the blocks before the next one does (`net/waves.h`, `net/wave_program.h`), the
-tensors between them in rings of a few rows. What a kernel gains by it does not show on one layer: in waves, every layer
-that has a kernel by bands takes it, whatever its duel said. A duel has no way to time a kernel of two nodes either.
-Vulkan does not give the size of the cache: when a network is built, the backend times it whole, whole again with
-`from_image` and `joined`, then in 3 to 12 waves, and keeps the simplest within a hundredth of the fastest
-(`tune/wave_choice.h`). The end-to-end gate judges it against the first; if it refuses it, layers go back to the
-kernels of the first, a quarter of them more each time, from the input on. The log gives each time.
+**In waves.** Layer after layer, a whole image has left the cache of the card by the time the next layer reads it. A
+band of rows may instead go through a chain of layers before the next band does (`net/waves.h`, `net/wave_program.h`),
+the tensors between them in rings of a few rows. The longer the chain, the more rows wait in the cache; the more waves,
+the more starts. `net/wave_cut.h` cuts each run of layers that have a kernel by bands into the chains, and the number of
+waves for each, that take the least time by a model of the card: on an L4, SPAN's blocks are one chain of five waves,
+and GMFSS's GridNet, whose images have three sizes, six chains of two to five. What a kernel gains by it does not show
+on one layer: in waves, every layer that has a kernel by bands takes it, whatever its duel said. A duel has no way to
+time a kernel of two nodes either. Vulkan does not give the size of the cache: when a network is built, the backend
+times it whole, whole again with `from_image` and `joined`, then as cut for ten sizes of cache, from 208 MiB to 6, and
+keeps the fastest, or the whole layers within a hundredth of it (`tune/wave_choice.h`). The end-to-end gate judges it
+against the first; if it refuses it, layers go back to the kernels of the first, a quarter of them more each time, from
+the input on. The log gives each time.
 
 - Forms: float16 sums, reduced precision; the strict gate never sees them. What whole networks lose: "Fidelity of the
   Winograd and resident kernels".

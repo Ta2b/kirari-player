@@ -48,11 +48,13 @@ std::expected<std::vector<WaveTrial>, Refusal> partial_trials(const lower::Graph
 
 struct WaveTime {
   std::uint64_t cache = 0;
-  double ms = 0.0;  // of the network: the mean of two measurements, in the order a, b, c, c, b, a
+  // Of the network: the mean of two measurements, in the order a, b, c, c, b, a, but for those far from the
+  // fastest, timed once.
+  double ms = 0.0;
 };
 
-// The rank of the trial to keep: the first of those as fast as the fastest, within a hundredth, the simplest
-// networks being the first; 0 without any time.
+// The rank of the trial to keep: the fastest, or the first in whole layers that is within a hundredth of it;
+// 0 without any time.
 std::size_t fastest_trial(std::span<const WaveTime> times);
 
 struct WaveChoice {

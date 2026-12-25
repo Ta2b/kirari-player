@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <format>
 #include <functional>
+#include <limits>
 #include <numeric>
 #include <utility>
 
@@ -24,6 +25,9 @@ namespace {
 // In MiB, for the cards from 96 MB of cache to 3: on a card of 48 MB, the fastest waves are those planned for
 // 104.
 constexpr std::array<std::uint64_t, 10> kCaches{208, 144, 104, 72, 50, 35, 24, 16, 10, 6};
+
+// A trial that takes this many times the fastest is not timed again.
+constexpr double kFar = 1.1;
 
 // The choices with the kernels that take two nodes in, then with every kernel that runs by bands of rows, for
 // each layer that has one, and how many have.
@@ -102,11 +106,15 @@ std::expected<std::vector<WaveTime>, Refusal> time_waves(const Bench& bench,
   for (const Buffer& b : *inputs) in_views.push_back(b.view());
   for (const Buffer& b : outputs) out_views.push_back(b.view());
 
-  std::vector<WaveTime> times(trials.size());
-  for (std::size_t k = 0; k < trials.size(); ++k) times[k].cache = trials[k].cache;
+  std::vector<WaveTime> times;
+  times.reserve(trials.size());
+  for (const WaveTrial& t : trials) times.push_back({.cache = t.cache});
+  double least = std::numeric_limits<double>::max();
   for (std::size_t turn = 0; turn < 2 * trials.size(); ++turn) {
     if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "build stopped while waves were timed");
-    const std::size_t k = turn < trials.size() ? turn : (2 * trials.size()) - 1 - turn;
+    const bool again = turn >= trials.size();
+    const std::size_t k = again ? (2 * trials.size()) - 1 - turn : turn;
+    if (again && times[k].ms > kFar * least) continue;
     // One engine at a time: each has an arena of its own.
     auto engine = NetEngine::create(context, memory, pipelines, graph, trials[k].program);
     if (!engine) return std::unexpected(engine.error());
@@ -114,7 +122,8 @@ std::expected<std::vector<WaveTime>, Refusal> time_waves(const Bench& bench,
     if (!recording) return std::unexpected(recording.error());
     const auto ms = shortest_run(context, **recording);
     if (!ms) return std::unexpected(ms.error());
-    times[k].ms += *ms / 2.0;
+    times[k].ms = again ? (times[k].ms + *ms) / 2.0 : *ms;
+    if (!again) least = std::min(least, *ms);
   }
   return times;
 }
@@ -199,9 +208,10 @@ std::expected<std::vector<WaveTrial>, Refusal> partial_trials(const lower::Graph
 std::size_t fastest_trial(std::span<const WaveTime> times) {
   constexpr double kTie = 1.01;
   if (times.empty()) return 0;
-  const double least = std::ranges::min(times, {}, &WaveTime::ms).ms;
-  const auto first = std::ranges::find_if(times, [&](const WaveTime& t) { return t.ms <= kTie * least; });
-  return static_cast<std::size_t>(first - times.begin());
+  const auto least = std::ranges::min_element(times, {}, &WaveTime::ms);
+  const auto whole = std::ranges::find_if(
+      times, [&](const WaveTime& t) { return t.cache == 0 && t.ms <= kTie * least->ms; });
+  return static_cast<std::size_t>((whole != times.end() ? whole : least) - times.begin());
 }
 
 std::expected<WaveChoice, Refusal> choose_waves(VkContext& context, MemoryAllocator& memory,
