@@ -1,5 +1,8 @@
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <cstring>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -10,8 +13,10 @@
 #include "media/video_decoder.h"
 
 extern "C" {
+#include <libavcodec/avcodec.h>
 #include <libavcodec/packet.h>
 #include <libavutil/cpu.h>
+#include <libavutil/intreadwrite.h>
 #include <libavutil/mathematics.h>
 }
 
@@ -19,6 +24,7 @@ extern "C" {
 #include "encoded_clips.h"
 #include "media/av_util.h"
 #include "media/demuxer.h"
+#include "media/picture_crop.h"
 #include "media/signalled_color.h"
 
 using namespace kirari::media;
@@ -287,6 +293,87 @@ TEST_CASE("VideoDecoder: the stream's left and top cropping is exact", "[media][
   CHECK(frames[0].height == demuxer->tracks()[0].decoded_height());
   CHECK(sample(frames[0], 0, 0, 0, 8) == 16 + 2 * 6);
   CHECK(sample(frames[0], 0, 57, 61, 8) == 16 + 2 * 63);
+}
+
+// --- The edges the container hides ---
+
+TEST_CASE("VideoDecoder: the edges the container hides are out of the picture", "[media][decoder][crop]") {
+  auto demuxer = Demuxer::open(test::require_clip(test::ClipSpec{
+      .name = "hidden-edges.mkv", .frames = 3, .sample_aspect = {1, 1}, .hidden_edges = {8, 4, 6, 2}}));
+  REQUIRE(demuxer);
+  const TrackInfo& track = demuxer->tracks()[0];
+  CHECK(track.width == 64 - 6 - 2);
+  CHECK(track.height == 48 - 8 - 4);
+  CHECK(track.crop == PictureCrop{.top = 8, .bottom = 4, .left = 6, .right = 2});
+  // The pixels stay square: the container gives the shape of what it shows.
+  CHECK((track.sample_aspect.num == 0 || track.sample_aspect.num == track.sample_aspect.den));
+  CHECK_FALSE(track.decoded_crop());
+  const std::vector<DecodedFrame> frames = decode_all(*demuxer);
+  REQUIRE(frames.size() == 3);
+  for (int n = 0; n < 3; ++n) {
+    const DecodedFrame& frame = frames[static_cast<std::size_t>(n)];
+    CHECK(frame.width == track.width);
+    CHECK(frame.height == track.height);
+    CHECK(sample(frame, 0, 0, 0, 8) == test::pattern(0, 6, 8, n, 8));
+    CHECK(sample(frame, 0, 55, 35, 8) == test::pattern(0, 61, 43, n, 8));
+    CHECK(sample(frame, 1, 0, 0, 8) == test::pattern(1, 3, 4, n, 8));
+    CHECK(sample(frame, 2, 27, 17, 8) == test::pattern(2, 30, 21, n, 8));
+  }
+}
+
+TEST_CASE("VideoDecoder: a converted picture hides its edges too, odd ones to the next pair",
+          "[media][decoder][crop]") {
+  auto demuxer = Demuxer::open(test::require_clip(test::ClipSpec{.name = "hidden-odd-edges.mkv",
+                                                                 .pixel_format = AV_PIX_FMT_YUV444P,
+                                                                 .frames = 1,
+                                                                 .hidden_edges = {3, 0, 5, 0}}));
+  REQUIRE(demuxer);
+  const TrackInfo& track = demuxer->tracks()[0];
+  CHECK(track.crop == PictureCrop{.top = 4, .left = 6});
+  const std::vector<DecodedFrame> frames = decode_all(*demuxer);
+  REQUIRE(frames.size() == 1);
+  CHECK(frames[0].format == PixelFormat::Yuv420p);
+  CHECK(frames[0].width == 58);
+  CHECK(frames[0].height == 44);
+  CHECK(sample(frames[0], 0, 0, 0, 8) == test::pattern(0, 6, 4, 0, 8));
+}
+
+TEST_CASE("VideoDecoder: the colour is guessed from the whole picture, not from what is shown of it",
+          "[media][decoder][crop]") {
+  // 720 lines are high definition, BT.709; the 544 shown would be read as BT.601.
+  auto demuxer = Demuxer::open(test::require_clip(test::ClipSpec{.name = "hidden-bars-720.mkv",
+                                                                 .width = 960,
+                                                                 .height = 720,
+                                                                 .frames = 1,
+                                                                 .hidden_edges = {88, 88, 0, 0}}));
+  REQUIRE(demuxer);
+  const std::vector<DecodedFrame> frames = decode_all(*demuxer);
+  REQUIRE(frames.size() == 1);
+  CHECK(frames[0].height == 544);
+  CHECK(frames[0].color.matrix == ColorMatrix::Bt709);
+  const auto announced = track_color(demuxer->tracks()[0]);
+  REQUIRE(announced);
+  CHECK(announced->matrix == frames[0].color.matrix);
+}
+
+TEST_CASE("container_crop: a request that leaves no picture is ignored", "[media][decoder][crop]") {
+  const auto crop_of = [](std::array<std::uint32_t, 4> edges) {
+    const std::unique_ptr<AVCodecParameters, void (*)(AVCodecParameters*)> par(
+        avcodec_parameters_alloc(), [](AVCodecParameters* p) { avcodec_parameters_free(&p); });
+    par->width = 1920;
+    par->height = 1080;
+    auto* data = av_packet_side_data_new(&par->coded_side_data, &par->nb_coded_side_data,
+                                         AV_PKT_DATA_FRAME_CROPPING, 16, 0);
+    for (std::size_t i = 0; i < 4; ++i) AV_WL32(data->data + 4 * i, edges[i]);
+    return container_crop(*par);
+  };
+  CHECK(crop_of({140, 140, 0, 0}) == PictureCrop{.top = 140, .bottom = 140});
+  CHECK_FALSE(crop_of({0, 0, 0, 0}).any());
+  CHECK_FALSE(crop_of({540, 540, 0, 0}).any());
+  CHECK_FALSE(crop_of({0, 0, 0xFFFFFFFF, 0xFFFFFFFF}).any());
+  CHECK_FALSE(crop_of({500, 500, 0, 0}).any());  // 1920x80: beyond the bounds of a video
+  // What remains is even, or the export would refuse it.
+  CHECK(crop_of({1, 0, 0, 1}) == PictureCrop{.top = 2, .right = 2});
 }
 
 TEST_CASE("VideoDecoder: B frames put back in order, exact pts at 24000/1001", "[media][decoder]") {

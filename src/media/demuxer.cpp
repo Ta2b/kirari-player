@@ -36,6 +36,7 @@ extern "C" {
 #include "media/frame_rate.h"
 #include "media/log.h"
 #include "media/mkv_chapters.h"
+#include "media/picture_crop.h"
 #include "media/selection.h"
 #include "media/tag_text.h"
 #include "media/video_bounds.h"
@@ -297,9 +298,10 @@ std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kin
   };
   if (info.language == "und") info.language.clear();  // "undetermined": absent
   if (kind == TrackKind::Video) {
-    // Logical size of the stream; the decoding crop must neither hide the source nor allow an export.
-    info.width = par.width;
-    info.height = par.height;
+    // Logical size of the picture; the decoding crop must neither hide the source nor allow an export.
+    info.crop = container_crop(par);
+    info.width = par.width - info.crop.left - info.crop.right;
+    info.height = par.height - info.crop.top - info.crop.bottom;
     info.frame_rate = frame_rate_of(stream);
     // 29.97 fps interlaced, the telecine of a 23.976 anime: the chain receives the original images.
     const bool interlaced = par.field_order != AV_FIELD_UNKNOWN && par.field_order != AV_FIELD_PROGRESSIVE;
@@ -414,6 +416,9 @@ static std::expected<void, Refusal> describe_streams(const AVFormatContext& form
     auto info = describe(stream, *kind, fonts);
     if (!info) return std::unexpected(info.error());
     info->programs = programs_of(format, stream);
+    if (info->crop.any())
+      log.info("{}: track {}, {}x{} of {}x{} shown, the edges the file hides left out", shown, info->index,
+               info->width, info->height, stream.codecpar->width, stream.codecpar->height);
     tracks.push_back(std::move(*info));
   }
   if (dropped_video && !has_video) return std::unexpected(std::move(*dropped_video));

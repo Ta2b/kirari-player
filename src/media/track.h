@@ -14,6 +14,7 @@
 
 #include "core/frame.h"
 #include "core/types.h"
+#include "media/picture_crop.h"
 
 struct AVCodecParameters;
 
@@ -62,8 +63,10 @@ struct TrackInfo {
   std::vector<int> programs;
   std::int64_t duration_us = 0;  // 0 if unknown
 
-  int width = 0;  // video: logical size of the stream, without crop or rounding
+  // Video: logical size of the picture, without the edges the container hides; not rounded.
+  int width = 0;
   int height = 0;
+  PictureCrop crop;  // the edges the container hides, already out of width and height
   // Size of the pixels handed to the chain by to_decoded_frame (frame_data.cpp), possibly cropped.
   constexpr int decoded_width() const { return chain_dimension(width); }
   constexpr int decoded_height() const { return chain_dimension(height); }
@@ -112,10 +115,11 @@ std::optional<ColorInfo> track_color(const TrackInfo& track);
 void follow_resize(TrackInfo& track, const DecodedFrame& seen);
 
 // The planar format, read by both ingestions, in which a CUDA chain receives the images of a track that NVDEC
-// does not take: 4:4:4, whose surfaces no ingestion reads (frame_data.h), and H.264 over 8 bits before the
-// RTX 50 series. Nothing for the others: NVDEC's interleaved chroma, a 4:2:2 that only CUDA reads whole, or a
-// container that does not say. Judged from the track alone, not from what the card decodes: an AV1 track that
-// an RTX 20 leaves to the CPU gets nothing either.
+// does not take: 4:4:4, whose surfaces no ingestion reads (frame_data.h), and over 8 bits H.264 before the
+// RTX 50 series or a picture whose top or left edge the file hides (PictureCrop::needs_host). Nothing for the
+// others: NVDEC's interleaved chroma, a 4:2:2 that only CUDA reads whole, or a container that does not say.
+// Judged from the track alone, not from what the card decodes: an AV1 track that an RTX 20 leaves to the CPU
+// gets nothing either.
 std::optional<PixelFormat> software_planar_format(const TrackInfo& track);
 
 // Why the video track's images would be refused (no decoder for them, pixel format nothing converts, RGB,

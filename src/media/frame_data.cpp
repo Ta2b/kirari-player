@@ -25,6 +25,7 @@ extern "C" {
 #include "media/av_util.h"
 #include "media/color.h"
 #include "media/film_grain_av.h"
+#include "media/picture_crop.h"
 #include "media/video_bounds.h"
 
 namespace kirari::media {
@@ -441,6 +442,18 @@ int luma_depth(AVPixelFormat format) {
   return desc != nullptr ? desc->comp[0].depth : 8;
 }
 
+// To the pixel: by default FFmpeg rounds the left edge to its memory alignment.
+std::expected<void, Refusal> hide_edges(AVFrame& frame, const PictureCrop& crop) {
+  if (!crop.any()) return {};
+  frame.crop_top = static_cast<std::size_t>(crop.top);
+  frame.crop_bottom = static_cast<std::size_t>(crop.bottom);
+  frame.crop_left = static_cast<std::size_t>(crop.left);
+  frame.crop_right = static_cast<std::size_t>(crop.right);
+  if (const int err = av_frame_apply_cropping(&frame, AV_FRAME_CROP_UNALIGNED); err < 0)
+    return refuse_av(RefusalCode::DecodeFailed, "hiding the edges of a frame", err);
+  return {};
+}
+
 }  // namespace
 
 // --- Decoded image ---
@@ -450,6 +463,11 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
                                                       bool full_host_formats, bool host_422,
                                                       const ColorInfo* fallback_color,
                                                       bool* color_fallback_used) {
+  // The edges to hide (ask_crop), kept for the end: the colour is guessed from the size of the whole picture.
+  const PictureCrop crop{.top = static_cast<int>(frame->crop_top),
+                         .bottom = static_cast<int>(frame->crop_bottom),
+                         .left = static_cast<int>(frame->crop_left),
+                         .right = static_cast<int>(frame->crop_right)};
   // The container's size was checked at the opening; a stream that changes its size midway is checked here.
   if (auto refused = video_out_of_bounds(frame->width, frame->height)) return std::unexpected(*refused);
   const std::optional<FrameMemory> memory = memory_of(*frame);
@@ -484,6 +502,7 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
     if (!own) return std::unexpected(own.error());
     ready = std::move(*own);
   }
+  if (auto cropped = hide_edges(*frame, crop); !cropped) return std::unexpected(cropped.error());
 
   const bool shaped = frame->sample_aspect_ratio.num > 0 && frame->sample_aspect_ratio.den > 0;
   DecodedFrame decoded{
