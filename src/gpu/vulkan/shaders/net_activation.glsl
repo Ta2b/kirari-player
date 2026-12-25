@@ -31,7 +31,8 @@ float net_erf(float x) {
 
 float net_activate(uint act, float v, float alpha, float lo, float hi, float slope) {
   if (act == kActRelu) return v > 0.0 ? v : 0.0;
-  if (act == kActLeaky) return v < 0.0 ? v * alpha : v;
+  // Same bits, without the wait for a comparison.
+  if (act == kActLeaky) return alpha >= 0.0 && alpha <= 1.0 ? max(v, v * alpha) : (v < 0.0 ? v * alpha : v);
   if (act == kActPrelu) return v < 0.0 ? v * slope : v;
   if (act == kActSigmoid) return 1.0 / (1.0 + exp(-v));
   if (act == kActReciprocal) return 1.0 / v;

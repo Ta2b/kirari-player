@@ -92,6 +92,8 @@ struct Target {
   // tile, against 4 on RDNA 4): the cN_wino settings with more than two output tiles per subgroup spill their
   // registers there (net/conv_cn_wino.h).
   bool matrix_f16_sums_wide = false;
+  // The products of our own kernels on matrices take eight inputs at a time, not sixteen (net/matrix_form.h).
+  bool matrix_by_eight = false;
   // Intel Gen12 (Xe-LP, Xe-LPG, Alchemist): 128 registers of 32 bytes per thread, in SIMD8 at best for these
   // kernels. The direct kernel in float sums with four pixels per invocation (tune/deduced.h) spills there on
   // almost every layer (72 to 121 registers, Mesa 26.3.1's brw, drm-shim, [.isa_audit_candidates]); with two
@@ -125,12 +127,17 @@ struct Target {
   // (device/family.h, matrix_b_columns_suited).
   bool matrix_wino = false;
   bool matrix_b_columns = false;
+  // The Convs whose weights stay in the registers of the subgroups offered, on 16 × 16 × 16 matrices
+  // (net/conv_resident_matrix.h) and by Winograd F(2×2) (net/conv_resident_wino.h), by driver
+  // (device/profile.h, take_matrix_resident).
+  bool matrix_resident = false;
   std::uint32_t subgroup_size = 0;
   // Subgroup sizes that a dispatch can require; 0: none (the driver chooses).
   std::uint32_t subgroup_min = 0;
   std::uint32_t subgroup_max = 0;
   std::uint32_t max_push_constants = 128;
   std::uint32_t max_shared_memory = 16384;
+  std::uint32_t compute_units = 0;  // DeviceCaps::compute_units
   std::uint32_t max_workgroup_invocations = 128;
   std::uint32_t max_workgroup_count_x = 65535;  // maxComputeWorkGroupCount[0]: groups of a dispatch in x
   // The inputs of a Concat on Nhwc16 channels written by their Conv directly into their slice (net/alias.h);

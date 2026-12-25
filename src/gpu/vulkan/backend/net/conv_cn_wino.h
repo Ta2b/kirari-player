@@ -8,10 +8,9 @@
 // lowering (net/lower_conv.cpp, net/lower.cpp). Under Target::wino_cn (set on NVIDIA, backend.cpp) come the
 // width 96 (DistilDRBA's tail, eight ResConvs at 96 channels) and the float-sum forms ("c<C>_wino_f32",
 // modules net_conv_c<C>_wino_f32): same float16 products, sums and sum planes in float, without a fused gate.
-// Not reduced precision for the gate: the strict gate of RIFE, DistilDRBA and TemporalFix keeps them, where
-// it sets aside the float16 sums. But their transformed weights and their input transform round in float16
-// before the float sums, two roundings more than coopmat in float sums: their loss is announced
-// (tune/autotune.h, announced_precision).
+// Not reduced precision for the gate: the strict one keeps them, where it sets aside the float16 sums. But
+// their transformed weights and their input transform round in float16 before the float sums, two roundings
+// more than coopmat in float sums: their loss is announced (tune/autotune.h, announced_precision).
 #pragma once
 
 #include <array>

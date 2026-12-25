@@ -10,13 +10,15 @@
 namespace kirari::gpu::vk::test {
 
 // What follows the Conv under test. Output: nothing, its result is the graph's (Nchw). The others but the
-// DepthToSpace are read by a 1 × 1 (Nhwc16), Plain without activation. Gate: its own epilogue is a gate;
+// DepthToSpace are read by a 1 × 1 (Nhwc16), Plain without activation. Same: its input is its residual, as in
+// RIFE's ResConv. Gate: its own epilogue is a gate;
 // Block: SPAN's end of block, the gate of a 1 × 1 that reads its result; BlockCat: the same, whose output and
 // residual are written in place in a channel Concat, at its pixel stride.
 enum class End : std::uint8_t {
   Output,
   Relu,
   Residual,
+  Same,
   PRelu,
   Gate,
   SpaceDcr,

@@ -1,14 +1,18 @@
 #include "net_rig.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
+#include <stop_token>
 
 #include "gpu/vulkan/backend/device/profile.h"
+#include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/engine.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "kernels/ref/half.h"
+#include "kirari_vk_backend_tests_spirv.h"
 #include "lower/graph.h"
 #include "vulkan_validation.h"
 
@@ -77,6 +81,35 @@ void release_pipelines(NetRig& rig) {
 
 void require_f16(const NetRig& rig) {
   if (!rig.target.f16_storage) SKIP("no 16-bit storage on " << rig.context->caps().device_name);
+}
+
+std::vector<net::MatrixForm> matrix_forms(NetRig& rig) {
+  // The cache keeps the first module loaded under a name: a stop asked beforehand leaves the pipelines out.
+  std::vector<PipelineDesc> modules;
+  for (const spirv::SpirvShader& shader : spirv::shaders())
+    modules.push_back({.shader = shader.name, .spirv = shader.words});
+  std::stop_source stop;
+  stop.request_stop();
+  rig.pipelines->prepare(modules, {.stop = stop.get_token()});
+  std::vector<net::MatrixForm> forms{net::MatrixForm::Emulated};
+  if (!rig.target.matrix_units || net::detail::matrix_subgroup(rig.target) != 32) return forms;
+  forms.push_back(net::MatrixForm::Whole);
+  if (profile_device(*rig.context).matrix_shapes.contains("16×8×8 f16→f16"))
+    forms.push_back(net::MatrixForm::ByEight);
+  return forms;
+}
+
+std::string_view form_name(net::MatrixForm form) {
+  constexpr std::array<std::string_view, 3> kNames{"whole products", "products by eight inputs",
+                                                   "products written out"};
+  return kNames.at(static_cast<std::size_t>(form));
+}
+
+net::Target target_in(const NetRig& rig, net::MatrixForm form) {
+  net::Target target = rig.target;
+  target.matrix_units = form != net::MatrixForm::Emulated;
+  target.matrix_by_eight = form == net::MatrixForm::ByEight;
+  return target;
 }
 
 std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower::Graph& graph,

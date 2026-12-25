@@ -8,7 +8,7 @@
 // computed by the glue on X_2 computed on the fly (drba_fused_glue_conv_matrix.comp, the hot path of the CUDA
 // engine): the piece of block 2 starts from its output, without a separate fixed part; the sums of the fixed
 // channels are kept in float from one instant to the next. There, the final ConvTranspose of each block is
-// computed separately too, by phases (rife_fused_project_matrix.comp, then drba_fused_project_matrix.comp for
+// computed separately too (rife_fused_tables_matrix.comp, then drba_fused_project_matrix.comp for
 // block 2, the projection of the CUDA engine): the piece stops at its input, F, written in Nhwc16. The
 // interface is that of the whole DistilDRBA engine: two inputs "pair01" and "pair12" of 1 × 7 × H × W and one
 // output of 1 × 3 × H × W; or, motion variant, two outputs: the 1 × 4 flow and the 1 × 1 mask of the final
@@ -31,7 +31,9 @@
 #include "gpu/tensor.h"
 #include "gpu/vulkan/backend/backend.h"
 #include "gpu/vulkan/backend/net/head_split.h"
+#include "gpu/vulkan/backend/net/program.h"
 #include "gpu/vulkan/backend/nets/drba/textures.h"
+#include "gpu/vulkan/backend/nets/rife/ends.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/backend/nets/step.h"
 #include "gpu/vulkan/backend/sched/queue.h"
@@ -115,13 +117,14 @@ Done record_drba_fused_project_matrix(PipelineCache& pipelines, Recorder& record
 class DrbaFusedEngine final : public Engine {
  public:
   // The loaded pieces (DrbaFusedKey::artifacts): checks their inputs and outputs against the split and
-  // allocates what they exchange. key.matrices: head, the first Conv of block 2, tails, the final
-  // ConvTranspose of each block (all read from their ONNX), and subgroup, the subgroup size of the kernels
-  // that compute them. Refusal: InputMismatch, ShapeInvalid (head, tails), those of the allocation.
+  // allocates what they exchange. key.matrices: head, the first Conv of block 2, and tails, the final
+  // ConvTranspose of each block (all read from their ONNX), that kernels on the cooperative matrices of
+  // target compute (fused_glue_matrix_subgroup). Refusal: InputMismatch, ShapeInvalid (head, tails), those of
+  // the allocation.
   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const DrbaFusedKey& key,
       std::vector<std::unique_ptr<VulkanEngine>> pieces, const std::optional<net::ConvHead>& head = {},
-      std::span<const net::ConvTail> tails = {}, std::uint32_t subgroup = 0);
+      std::span<const net::ConvTail> tails = {}, const net::Target& target = {});
   ~DrbaFusedEngine() override;
   DrbaFusedEngine(const DrbaFusedEngine&) = delete;
   DrbaFusedEngine& operator=(const DrbaFusedEngine&) = delete;
@@ -184,7 +187,7 @@ class DrbaFusedEngine final : public Engine {
   };
 
   // key.matrices: the weights that the pieces left to the engine, and the cache of the fixed sums.
-  Done take_ends(const net::ConvHead& head, std::span<const net::ConvTail> tails, std::uint32_t subgroup);
+  Done take_ends(const net::ConvHead& head, std::span<const net::ConvTail> tails, const net::Target& target);
   // The work buffer, and the outputs of the fixed parts, of heads.
   Done allocate(std::span<const lower::Dims, kernels::kDrbaFusedBlocks> heads);
   // The chain on these tensors: pair01, pair12, output (or flow), mask.
@@ -220,6 +223,7 @@ class DrbaFusedEngine final : public Engine {
   // subgroups of subgroup_.
   TakenWeights head_;
   PerBlock<TakenWeights> tails_;
+  PerBlock<RifeEndCut> end_cuts_{};
   std::uint32_t subgroup_ = 0;
   // What a trio keeps from one instant to the next: the output of the fixed part of the head of each block,
   // or the sums of the fixed channels in float.

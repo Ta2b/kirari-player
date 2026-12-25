@@ -1,7 +1,7 @@
-// The input of a block k ≥ 1 of fused RIFE, 28 channels, shared by rife_fused_glue (X_k in memory) and by
-// rife_fused_glue_conv and rife_fused_glue_conv_matrix (X_k on the fly, in the block's first Conv): the images
-// and their encodings warped by the flow so far, the instant, the mask and the eight attributes that block k-1
-// found, then the flow, in pixels of X_k. The block's input Resize averages four points of the image, or takes
+// The input of a block of fused RIFE, shared by rife_fused_glue (X_k in memory) and by rife_fused_glue_conv and
+// rife_fused_glue_matrix (X_k on the fly, in the block's first Conv): the images and their encodings warped by the
+// flow so far and the instant, then, past the first block, the mask and the eight attributes that the block before
+// found and the flow, in pixels of X_k. The block's input Resize averages four points of the image, or takes
 // the only one at full size; the flow and the warps are sampled at each of these points. Included after
 // tensor.glsl; KIRARI_SAMPLED_AT: the binding of the first of the ten sampled images.
 #ifndef KIRARI_RIFE_FUSED_GLUE_GLSL
@@ -27,7 +27,8 @@ layout(push_constant) uniform Push {
   uint out_width;
 } pc;
 
-const uint POINTS = REDUCE > 1u ? 4u : 1u;
+// Without a flow, before the first block, one sample where the four points meet is their mean.
+const uint POINTS = REDUCE > 1u && TABLES > 0u ? 4u : 1u;
 
 // The centre of point o of X_k in the image, in pixels: where its four points meet, or that of the only one.
 vec2 x_centre(uvec2 o) {

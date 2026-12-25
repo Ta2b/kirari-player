@@ -100,8 +100,8 @@ std::vector<double> by_phase(const std::vector<double>& planes, int h, int w) {
 std::vector<double> head_conv_of(const net::ConvHead& head, const std::vector<double>& x, int h, int w) {
   const int co = head.out_channels;
   const int ci = head.in_channels;
-  const int oh = h / 2;
-  const int ow = w / 2;
+  const int oh = (h + 1) / 2;
+  const int ow = (w + 1) / 2;
   std::vector<double> out(static_cast<std::size_t>(co * oh * ow));
   for (int oy = 0; oy < oh; ++oy) {
     for (int ox = 0; ox < ow; ++ox) {

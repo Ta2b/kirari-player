@@ -72,6 +72,11 @@ bool take_lane_wino(DeviceProfile& profile, bool forced = false);
 // large layer times it against its known kernel; elsewhere only when forced (KIRARI_AB_VK_MATRIX_WINO=1):
 // a T4 and an L4 keep their own kernels. False and nothing set otherwise.
 bool take_matrix_wino(DeviceProfile& profile, bool forced = false);
+// The Convs whose weights stay in the registers of the subgroups, on tiles of 16 × 16 × 16 in subgroups of 32
+// (Target::matrix_resident, net/conv_resident_matrix.h). By default under NVIDIA's driver, where each large
+// layer times them against its known kernel; elsewhere only when forced (KIRARI_AB_VK_MATRIX_RESIDENT=1):
+// AMD's cards keep half as many tiles in registers. False and nothing set otherwise.
+bool take_matrix_resident(DeviceProfile& profile, bool forced = false);
 // The convs on products of eight rows (Target::matrix_m8, net/conv_m8.h), those of Intel's XMX, where the
 // driver offers no tile of 16 × 16 × 16. By default under Mesa's driver, whose compiler fits them in the
 // registers of Arc A, Arc B and Lunar Lake: each large layer times them against its known kernel, as nobody
@@ -95,7 +100,8 @@ struct MatrixTiles {
   // float16 × float16 → float32 in 8 × N × 16, Intel's XMX under ANV: N, 16 on Xe2 and 8 on Arc A (DG2); 0
   // without it.
   std::uint32_t m8_columns = 0;
-  std::string shapes;  // all of the driver's, for the log
+  bool by_eight = false;  // float16 × float16 in 16 × 8 × 8, to float32 and to float16
+  std::string shapes;     // all of the driver's, for the log
 };
 MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> properties);
 

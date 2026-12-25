@@ -160,14 +160,14 @@ Another card of the family does not take these tables: a rank tuned on the 4070 
 keeps the deduced choices, until `--vk-autotune` measures it.
 
 A kernel written for cards that nobody here has goes through a duel (`Autotuner::duel`): at the first opening of a
-network, each kind of large layer (2^28 products or more) times it on the user's card against the choice above, 40 ms
+network, each kind of large layer (2^27 products or more) times it on the user's card against the choice above, 40 ms
 each, in the order a, b, b, a. It stays only if its output agrees with the direct kernel's and if it is more than 5 %
-faster. The log counts the kinds timed and won, and gives the times at debug level. Four kernels go through it today:
-"Weights kept in registers" and "Winograd by lanes" on cards without cooperative matrices, "Winograd on cooperative
-matrices" on the others, "Products of eight rows (Intel)" on Intel's. Where the end-to-end gate refuses the network that
-results, their layers go back to the choice they were timed against, a quarter of them more at each replay, from the
-input on (`gate_order`, `tune/gate.h`): what the first layers lose, the others amplify. Reduced precision goes next, and
-the reference kernels come last.
+faster. The log counts the kinds timed and won, and gives the times at debug level. These go through it today, each in a
+section below: "Weights kept in registers" and "Winograd by lanes" on cards without cooperative matrices, "Winograd on
+cooperative matrices" and "Weights kept in registers, on cooperative matrices" on the others, "Products of eight rows
+(Intel)" on Intel's. Where the end-to-end gate refuses the network that results, their layers go back to the choice they
+were timed against, a quarter of them more at each replay, from the input on (`gate_order`, `tune/gate.h`): what the
+first layers lose, the others amplify. Reduced precision goes next, and the reference kernels come last.
 
 A driver can crash on such a kernel, or the card hang, and take the player with it. The backend therefore writes the
 kernel to `vulkan/unfinished.tsv`, in the engine cache, before its first run, and strikes it out when the build ends
@@ -210,10 +210,10 @@ reduced precision with "gain not measured", and "Quality · FP32" turns it off. 
 there on the premise that nothing measured the gain; that is undone. On another card the gain is still deduced:
 `table_capture_test.cpp`, run on it, gives its own figure.
 
-With "Check the kernels" off (`--no-kernel-check`), neither the layer check nor the gate runs. Under the strict
-gate (interpolation, TemporalFix), only float-sum variants remain candidates, since nothing judges a precision loss
-any more. SPAN keeps `coopmat_acc16`, its choice with the box ticked too: 19.4 ms, against 41.9 without it and 15.5
-with the box ticked (RTX 4070 Ti, in playback, ABBA of five pairs).
+With "Check the kernels" off (`--no-kernel-check`), neither the layer check nor the gate runs. Under the strict gate
+(DistilDRBA, TemporalFix, RIFE on "Quality · FP32"), only float-sum variants remain candidates, since nothing judges a
+precision loss any more. SPAN keeps `coopmat_acc16`, its choice with the box ticked too: 19.4 ms, against 41.9 without
+it and 15.5 with the box ticked (RTX 4070 Ti, in playback, ABBA of five pairs).
 
 ### Fused networks
 
@@ -231,12 +231,20 @@ where they pay off:
   precision. RIFE 4.25 at 1080p on an L4 at 900 MHz, per new image: 11.5 → 9.8 ms with matrices, 25.6 → 23.3
   without; the engine holds 251 and 191 MiB less. Without matrices, the end and the last glue read each weight once
   for four neighbouring points: 42.8 → 40.7 ms on the T4, same bytes.
+  On matrices of 16 × 16 × 16 in subgroups of 32, three kernels do what CUDA's do ([`cuda-kernels.md`](cuda-kernels.md)):
+  one for the encoder of an image and its texels (`rife_fused_encode_matrix.comp`), one per block for the glue and the
+  first convolution, whose input is written nowhere (`fused_entry_rows.glsl`), one for a block's last layer and what it
+  gives (`rife_fused_corners.glsl`). With the convolutions of "Weights kept in registers, on cooperative matrices"
+  between them, a new image takes 9.8 → 5.8 ms on the L4 and 15.9 → 8.6 on the T4 (RIFE 4.22 lite: 10.0 → 5.4 on the L4).
+  RIFE's blocks need 60 dB, like the upscalers', and not the strict gate's 80, unless the Precision list is on
+  "Quality · FP32": float16 sums then run without matrices too (40.7 → 36.8 ms on the T4). Against the network in FP32,
+  the images keep 70 to 74 dB on a large motion and on thin lines, with matrices or without.
 - **DistilDRBA**: block 2 keeps only the 20 channels its tail reads (`kDrbaFusedReadChannels`); with matrices,
   its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a trio are kept from one
   instant to the next; the tail reads Z through shared memory. The three images of a trio have their slots too: the
   next trio encodes one image instead of three (6.7 → 6.2 ms on the same T4). Its glues sample the images, their
   encodings and the flows as RIFE's do (`nets/drba/textures.h`): 6.3 → 5.9 ms per new image on the T4 with
-  matrices, 14.5 → 13.5 without.
+  matrices, 14.5 → 13.5 without. With RIFE's kernels on matrices, 3.4 → 2.9 ms on the L4 and 5.9 → 4.2 on the T4.
 - **TemporalFix**: fused by pieces (`nets/tfix/fused_engine.h`), with the cached encoder graph as fallback.
 - **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
   the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
@@ -355,7 +363,7 @@ in shared memory, as `cN_wino` does; the network then reads and writes a fifth l
   RDNA 4, against 5,023 and 2,690 for the best plain matrix kernel; 2,387 and 1,526 with SPAN's gate. 44 to 45 KB of
   code, 24 to 25 with the gate, of which a group inside the image runs 1,800 to 2,400 instructions: the rest is for the
   edges.
-- **NVIDIA cards keep their own kernels**, at 900 MHz and 540 × 960: 64 → 64 in 2.64 ms against 2.96 here on a T4, 1.05
+- **On NVIDIA cards it loses to `cN_wino`**, at 900 MHz and 540 × 960: 64 → 64 in 2.64 ms against 2.96 here on a T4, 1.05
   against 1.14 on an L4; 48 → 48 in 1.69 against 1.93, and 0.56 against 0.74. Each group reads its weights again, 0.8 to
   1.2 KB per pixel. Only SPAN's first layer gains (12 → 64 on an L4: 0.54 ms, 0.39 here), and the whole network does not.
 - **Never timed on an AMD card.** Offered by default under RADV, where the duel decides; elsewhere only with
@@ -398,6 +406,28 @@ gave 66 to 70 dB. The gate asks for 60.
 
 Sharp1 Performance loses most of it in its first layers. The gate gives them back: with `matrix_wino`, 56.7 dB once the
 first five of its seventeen layers have their known kernel again, 64.0 with nine, which it keeps.
+
+### Weights kept in registers, on cooperative matrices
+
+Under NVIDIA's driver, on matrices of 16 × 16 × 16 in subgroups of 32, a group loads its share of a layer's weights once,
+then goes down its share of the image, a row per step. Its subgroups keep the weights and the sums of the unfinished rows
+in their registers; the input comes to shared memory one step ahead, and one barrier ends the step. Two kernels:
+
+- `matrix_resident` (`net/conv_resident_matrix.h`): the plain products, for kernels up to 5 × 5 and strides 1 and 2. How a
+  group shares the columns and the channels is the best cut measured on an L4 for the layers of our networks;
+- `wino_resident` (`net/conv_resident_wino.h`): Winograd F(2 × 2, 3 × 3) for a 3 × 3 of stride 1, 16 products for four
+  pixels instead of 36. Not at 192 channels and more, where the plain products are as fast and more precise.
+
+What they give up, and where they run:
+
+- Forms: float sums, or float16 sums (`_acc16`, reduced precision). `matrix_resident` in float sums makes the products and
+  the sums of the known matrix kernel, and is the only one that the strict gate sees. `wino_resident` rounds its
+  transforms in float16: 4 to 9 dB on a block of RIFE, which keeps 76 dB or more.
+- An RTX 20 multiplies matrices of 8 inputs instead, twice as many (`net/matrix_form.h`), in the same time and with the
+  same bits. One run on a T4 gave a few wrong values with products of 16 inputs; the next thirty gave none in either form.
+- Parity: every form, sharing and epilogue against the interpreter; on lavapipe, the products are written out.
+- Offered by default under NVIDIA's driver, where the duel decides; elsewhere only with `KIRARI_AB_VK_MATRIX_RESIDENT=1`.
+  `=0` turns them off.
 
 ### Reduced precision, announced
 
@@ -529,6 +559,8 @@ to compare or fall back.
     b8f64 at 1080p);
   - `KIRARI_AB_VK_MATRIX_WINO` (Fallback): see "Winograd on cooperative matrices". Judged by 2027-02-28 on an ABBA on a
     Radeon 860M (SPAN b8f64 at 1080p);
+  - `KIRARI_AB_VK_MATRIX_RESIDENT` (Fallback): see "Weights kept in registers, on cooperative matrices". Judged by
+    2027-02-28 on an ABBA under Vulkan on an RTX 4070 Ti (RIFE 4.25 at 1080p);
   - `KIRARI_AB_VK_MATRIX_M8` (Fallback): see "Products of eight rows (Intel)". Judged by 2027-03-31 on the log of a
     first opening on an Arc or a Lunar Lake under Mesa: what each layer chose, and in how long;
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see

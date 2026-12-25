@@ -38,7 +38,7 @@ double psnr_of(const std::vector<double>& got, const std::vector<double>& want, 
 std::vector<double> by_phase(const std::vector<double>& planes, int h, int w);
 
 // The first Conv of a block (3 × 3, stride 2, padding 1, LeakyRelu) in double on X in planes of h × w: output
-// in Nhwc (head.out_channels channels) at h/2 × w/2.
+// in Nhwc (head.out_channels channels) at half the size, rounded up.
 std::vector<double> head_conv_of(const net::ConvHead& head, const std::vector<double>& x, int h, int w);
 
 // The weights of a head or of a tail on the device, for a kernel on cooperative matrices.

@@ -42,12 +42,13 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
                    // matrices (RTX 4070 Ti: +0.13 ms), hence the ConvTranspose then kept in the last piece
                    // when the glues do not take them.
                    .fused_tail = !profile_.target.matrix_units || matrix_glue};
-  // With the matrix end, the final ConvTranspose of the other blocks is also done by phases and matrices
-  // (rife_fused_project_matrix), in one dispatch instead of the four Convs per phase of their piece.
+  // With the matrix end, a kernel also makes the final ConvTranspose of the other blocks (nets/rife/ends.h),
+  // in one dispatch instead of the four Convs per phase of their piece, their glue their first Conv
+  // (nets/rife/glue.h), and another one the encoder (nets/rife/encoder.h).
   key.matrix_blocks = matrix_glue;
   PrecisionNotice reduced;
   bool reused = true;
-  for (std::size_t i = 0; i < count; ++i) {
+  for (std::size_t i = 1 - key.first_block(); i < count; ++i) {
     const std::filesystem::path onnx = folder / core::path_from_utf8(manifest->pieces[i]);  // names in UTF-8
     auto sha = core::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
@@ -60,10 +61,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     }
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
     if (!request) return std::unexpected(std::move(request.error()));
-    // FP16 tensors and strict gate, whatever the "Speed over precision" setting: only the variants with float
-    // sums and coopmat_acc16 (float16 sums) are measured, which the end-to-end gate sends back to their float
-    // tile if they lose (tune/gate.h).
-    request->strict = true;
+    // FP16 tensors whatever the setting; the gate, strict or not, is the setting's (tune/gate.h).
+    request->strict = options_.strict_precision;
     // The blocks read X_k in Nhwc16, written that way by the glues (rife_fused_entry and _glue, XHWC).
     request->nhwc_input = i > 0;
     request->head_dropped =
@@ -105,45 +104,45 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
   auto loaded_pieces = load_pieces(key->artifacts);
   if (!loaded_pieces) return std::unexpected(std::move(loaded_pieces.error()));
   std::vector<std::unique_ptr<VulkanEngine>> pieces = std::move(*loaded_pieces);
-  // The heads that the glue computes and the tail that the end computes, read from the ONNX of their block
-  // (the artifact's manifest).
+  // The layers that the engine computes itself, read from the ONNX of their piece (the artifact's manifest).
   auto manifest = onnx::load_rife_manifest(artifact.path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
-  if (manifest->pieces.size() != key->artifacts.size())
+  if (manifest->pieces.size() != static_cast<std::size_t>(key->plan.blocks) + 1)
     return refuse(RefusalCode::InputMismatch, "fused RIFE: manifest and artifact differ");
-  const auto block_graph = [&](int k) {
-    return lower::load_onnx_file(artifact.path.parent_path() /
-                                 core::path_from_utf8(manifest->pieces[static_cast<std::size_t>(k) + 1]));
+  const auto graph_of = [&](std::size_t piece) {
+    return lower::load_onnx_file(artifact.path.parent_path() / core::path_from_utf8(manifest->pieces[piece]));
   };
-  std::vector<net::ConvHead> heads;
-  std::optional<net::ConvTail> tail;
-  std::vector<net::ConvTail> block_tails;
+  RifeFusedLayers layers;
+  if (key->matrix_blocks) {
+    auto graph = graph_of(0);
+    if (!graph) return std::unexpected(std::move(graph.error()));
+    auto read = net::read_encoder(*graph);
+    if (!read) return std::unexpected(std::move(read.error()));
+    layers.encoder = std::move(*read);
+  }
   for (int k = 0; k < key->plan.blocks; ++k) {
     const bool last = k == key->plan.blocks - 1;
     const bool reads_tail = last ? key->fused_tail : key->matrix_blocks;
     const bool head = rife_glue_conv_block(key->plan, k, key->matrix_blocks);
     if (!head && !reads_tail) continue;
-    auto graph = block_graph(k);
+    auto graph = graph_of(static_cast<std::size_t>(k) + 1);
     if (!graph) return std::unexpected(std::move(graph.error()));
     if (head) {
       auto read = net::read_head(*graph);
       if (!read) return std::unexpected(std::move(read.error()));
-      heads.push_back(std::move(*read));
+      layers.heads.push_back(std::move(*read));
     }
     if (reads_tail) {
       auto read = net::read_tail(*graph, last ? kRifeLastYChannels : kernels::kFusedOutChannels);
       if (!read) return std::unexpected(std::move(read.error()));
       if (last)
-        tail = std::move(*read);
+        layers.tail = std::move(*read);
       else
-        block_tails.push_back(std::move(*read));
+        layers.block_tails.push_back(std::move(*read));
     }
   }
-  const std::uint32_t matrix_subgroup = fused_glue_matrix_subgroup(profile_.target);
-  if (key->matrix_blocks && matrix_subgroup == 0)
-    return refuse(RefusalCode::GraphInvalid, "fused RIFE: block tails without the end by matrices");
-  auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), heads,
-                                        tail, matrix_subgroup, block_tails);
+  auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), layers,
+                                        profile_.target);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("fused RIFE loaded: {}×{}, {} blocks, output {}", key->width, key->height, key->plan.blocks,

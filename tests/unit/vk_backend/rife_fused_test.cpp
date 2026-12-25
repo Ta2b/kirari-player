@@ -10,10 +10,13 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <functional>
 #include <memory>
 #include <random>
 #include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -21,7 +24,9 @@
 
 #include "../vk_compute/storage_image.h"
 #include "fused_rig.h"
+#include "gpu/vulkan/backend/nets/rife/ends.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
+#include "gpu/vulkan/backend/nets/rife/glue.h"
 #include "gpu/vulkan/backend/nets/rife/textures.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/recording.h"
@@ -102,6 +107,53 @@ kernels::ref::RifeFusedState random_state(const kernels::RifeFusedPlan& plan, in
     state.y.push_back(halves_of(values));
   }
   return state;
+}
+
+// Cuts of the end of a block (nets/rife/ends.h) that reach each of its loops: a tile of outputs by subgroup,
+// several, two subgroups for one; one group, more groups than rows, the device's own.
+std::vector<RifeEndCut> end_cuts(NetRig& rig, int channels, bool motion) {
+  std::vector<RifeEndCut> cuts;
+  for (const net::MatrixForm form : matrix_forms(rig)) {
+    for (RifeEndCut cut :
+         {RifeEndCut{.outs = 1, .split = 1, .shares = 2, .groups = 1, .weights_columns = false},
+          RifeEndCut{.outs = 3, .split = 1, .shares = 1, .groups = 7, .weights_columns = true},
+          RifeEndCut{.outs = 2, .split = 2, .shares = 2, .groups = 500, .weights_columns = false},
+          rife_end_cut(rig.target, channels, motion)}) {
+      cut.form = form;
+      cuts.push_back(cut);
+    }
+  }
+  return cuts;
+}
+
+std::string name_of(const RifeEndCut& cut) {
+  return std::format("{}, {} tiles by subgroup, split {}, {} shares, {} groups", form_name(cut.form),
+                     cut.outs, cut.split, cut.shares, cut.groups);
+}
+
+// The end of the motion variant by matrices (rife_fused_motion_matrix) against the flow and the mask of the
+// reference.
+void compare_motion_ends(NetRig& rig, const RifeTextures& textures, const net::ConvTail& tail,
+                         const Buffer& feature, const std::vector<double>& flow,
+                         const std::vector<double>& mask) {
+  const Buffer got_flow = half_buffer(rig, flow.size());
+  const Buffer got_mask = half_buffer(rig, mask.size());
+  for (const RifeEndCut& cut : end_cuts(rig, tail.in_channels, true)) {
+    const TakenWeights weights =
+        uploaded(rig, rife_end_weights(tail, true, cut.weights_columns), tail.in_channels);
+    run_recorded(rig, [&](Recorder& r) {
+      return record_rife_fused_motion_matrix(*rig.pipelines, r, textures, feature.view(), weights,
+                                             got_flow.view(), got_mask.view(), cut);
+    });
+    double worst = 0.0;
+    double score = psnr_of(download_half(rig, got_flow, flow.size()), flow, worst);
+    INFO("end by matrices, " << name_of(cut) << ", flow: PSNR " << score << " dB, maximal deviation "
+                             << worst);
+    CHECK(score >= 55.0);
+    score = psnr_of(download_half(rig, got_mask, mask.size()), mask, worst);
+    INFO("mask: PSNR " << score << " dB, maximal deviation " << worst);
+    CHECK(score >= 55.0);
+  }
 }
 
 // The end fused with the final ConvTranspose (rife_fused_finish_conv): on F and random weights, against the
@@ -186,7 +238,11 @@ void compare_finish_conv(NetRig& rig, const Buffer& input, const RifeTextures& t
       INFO("fused end, mask: PSNR " << score << " dB, maximal deviation " << worst);
       CHECK(score >= 55.0);
     }
-    // The same end on cooperative matrices, on a device that has them (not lavapipe).
+    if (motion) {
+      compare_motion_ends(rig, textures, tail, feature_buffer, wanted, wanted_mask);
+      continue;
+    }
+    // The frame on cooperative matrices, on a device that has them (not lavapipe).
     const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
     if (!rig.target.matrix_units || subgroup == 0) continue;
     run_recorded(rig, [&](Recorder& r) {
@@ -194,14 +250,8 @@ void compare_finish_conv(NetRig& rig, const Buffer& input, const RifeTextures& t
                                              matrix, fused_end, subgroup);
     });
     score = psnr_of(download_half(rig, fused_first, count), wanted, worst);
-    INFO("end by matrices, " << (motion ? "flow" : "frame") << ": PSNR " << score << " dB, maximal deviation "
-                             << worst);
+    INFO("end by matrices, frame: PSNR " << score << " dB, maximal deviation " << worst);
     CHECK(score >= 55.0);
-    if (motion) {
-      score = psnr_of(download_half(rig, fused_mask, area), wanted_mask, worst);
-      INFO("end by matrices, mask: PSNR " << score << " dB, maximal deviation " << worst);
-      CHECK(score >= 55.0);
-    }
   }
 }
 
@@ -237,6 +287,41 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   INFO("plan " << plan.reduce[0] << "…" << plan.blocks << " blocks, " << w << "x" << h << ", A in slot "
                << first);
   double worst = 0.0;
+  std::mt19937 rng(seed + 7);
+  std::uniform_real_distribution<double> small(-0.2, 0.2);
+  const auto random_head = [&](int in, int out) {
+    net::ConvHead head{.out_channels = out, .in_channels = in, .alpha = 0.2F};
+    for (int i = 0; i < out * in * 9; ++i) head.weights.push_back(static_cast<float>(half_of(small(rng))));
+    for (int i = 0; i < out; ++i) head.bias.push_back(static_cast<float>(half_of(small(rng))));
+    return head;
+  };
+  // The input of block k and its first Conv in one launch by matrices.
+  const auto check_glue = [&](int k) {
+    const auto dims = kernels::rife_fused_x(plan, k, h, w);
+    constexpr std::array kChannels{16, 32, 48, 64, 96};  // of 4.25, from the last block to the first
+    const int channels = kChannels[static_cast<std::size_t>(plan.blocks - 1 - k)];
+    const net::ConvHead head = random_head(dims.channels, channels);
+    const std::vector<double> want =
+        head_conv_of(head, kernels::ref::rife_fused_block_input(state, k), dims.height, dims.width);
+    const Buffer out = half_buffer(rig, want.size());
+    for (const net::MatrixForm form : matrix_forms(rig)) {
+      EntryCut cut = rife_glue_cut(rig.target, k, channels);
+      cut.form = form;
+      for (const std::uint32_t groups : {1U, 7U, cut.groups}) {
+        cut.groups = groups;
+        cut.weights_columns = groups == 7;
+        const TakenWeights weights = uploaded(rig, rife_glue_weights(head, cut.weights_columns), channels);
+        run_recorded(rig, [&](Recorder& r) {
+          return record_rife_fused_glue_matrix(*rig.pipelines, r, plan, k, input.view(), textures, first,
+                                               weights, out.view(), cut);
+        });
+        const double score = psnr_of(download_half(rig, out, want.size()), want, worst);
+        INFO("block " << k << ", glue by matrices, " << form_name(form) << ", " << groups << " groups: PSNR "
+                      << score << " dB, maximal deviation " << worst);
+        CHECK(score >= 55.0);
+      }
+    }
+  };
   const auto check_block = [&](int k) {
     const auto dims = kernels::rife_fused_x(plan, k, h, w);
     const std::vector<double> got =
@@ -244,6 +329,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
     const double score = psnr_of(got, kernels::ref::rife_fused_block_input(state, k), worst);
     INFO("X" << k << ": PSNR " << score << " dB, maximal deviation " << worst);
     CHECK(score >= 55.0);
+    check_glue(k);
   };
   run_recorded(rig, [&](Recorder& r) {
     return record_rife_fused_entry(*rig.pipelines, r, plan, input.view(), textures, first, x[0].view());
@@ -296,11 +382,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   // against the same Conv in double on the reference X.
   const int k = plan.blocks - 1;
   REQUIRE(rife_glue_conv_block(plan, k));
-  std::mt19937 rng(seed + 7);
-  std::uniform_real_distribution<double> small(-0.2, 0.2);
-  net::ConvHead head{.out_channels = 16, .in_channels = 28, .alpha = 0.2F};
-  for (int i = 0; i < 16 * 28 * 9; ++i) head.weights.push_back(static_cast<float>(half_of(small(rng))));
-  for (int i = 0; i < 16; ++i) head.bias.push_back(static_cast<float>(half_of(small(rng))));
+  const net::ConvHead head = random_head(28, 16);
   const TakenWeights taken = uploaded(rig, rife_glue_conv_params(head), 16);
   const int oh = h / 2;
   const int ow = w / 2;
@@ -314,39 +396,6 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   score = psnr_of(download_half(rig, conv, want_conv.size()), want_conv, worst);
   INFO("fused glue, Conv: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
-  // The same on cooperative matrices, on a device that has them (not lavapipe).
-  if (const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
-      rig.target.matrix_units && subgroup != 0) {
-    const TakenWeights matrix = uploaded(rig, rife_glue_conv_matrix(head), 16);
-    const Buffer matrix_conv = half_buffer(rig, static_cast<std::size_t>(16 * oh * ow));
-    run_recorded(rig, [&](Recorder& r) {
-      return record_rife_fused_glue_conv_matrix(*rig.pipelines, r, plan, k, input.view(), textures, first,
-                                                matrix, matrix_conv.view(), subgroup);
-    });
-    score = psnr_of(download_half(rig, matrix_conv, want_conv.size()), want_conv, worst);
-    INFO("glue fused by matrices, Conv: PSNR " << score << " dB, maximal deviation " << worst);
-    CHECK(score >= 55.0);
-    // The second-to-last block, reduced by 2 (matrix_blocks): X averaged on the fly, its Conv with 32
-    // outputs.
-    const int before = plan.blocks - 2;
-    REQUIRE(rife_glue_conv_block(plan, before, true));
-    REQUIRE_FALSE(rife_glue_conv_block(plan, before));
-    net::ConvHead wide{.out_channels = 32, .in_channels = 28, .alpha = 0.2F};
-    for (int i = 0; i < 32 * 28 * 9; ++i) wide.weights.push_back(static_cast<float>(half_of(small(rng))));
-    for (int i = 0; i < 32; ++i) wide.bias.push_back(static_cast<float>(half_of(small(rng))));
-    const TakenWeights wide_matrix = uploaded(rig, rife_glue_conv_matrix(wide), 32);
-    const std::vector<double> want_before =
-        head_conv_of(wide, kernels::ref::rife_fused_block_input(state, before), h / 2, w / 2);
-    const Buffer before_conv = half_buffer(rig, want_before.size());
-    run_recorded(rig, [&](Recorder& r) {
-      return record_rife_fused_glue_conv_matrix(*rig.pipelines, r, plan, before, input.view(), textures,
-                                                first, wide_matrix, before_conv.view(), subgroup);
-    });
-    score = psnr_of(download_half(rig, before_conv, want_before.size()), want_before, worst);
-    INFO("second-to-last block, glue fused by matrices, Conv: PSNR " << score << " dB, maximal deviation "
-                                                                     << worst);
-    CHECK(score >= 55.0);
-  }
   compare_finish_conv(rig, input, textures, rng);
 }
 
@@ -374,54 +423,45 @@ TEST_CASE("Fused RIFE: the Vulkan glue kernels follow the double-precision CPU r
   }
 }
 
-TEST_CASE("Fused RIFE: the tail of a block made by phases follows the ConvTranspose in double",
+TEST_CASE("Fused RIFE: the end of a block by matrices follows the ConvTranspose in double",
           "[vk_backend][rife_fused]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
-  if (!rig.target.matrix_units || subgroup == 0) SKIP("device without cooperative matrices");
-  // F of 9 × 37: the last tile of 16 columns and the one of four rows overflow. 40 channels are stored at
-  // stride 48, NaNs in the padding, which the projection must ignore. Blocks 0 and 1 share a table: the
-  // second adds its flow to that of the first, and leaves what it found in its place.
-  const int ci = GENERATE(64, 40);
-  // With the words against the banks, or without where the device's memory only holds the window: the same
-  // values.
-  const std::uint32_t shared = rife_fused_project_shared_bytes(ci, GENERATE(4U, 0U));
-  constexpr int h = 9;
-  constexpr int w = 37;
+  // F of 9 × 37: three strips of corners, the last one short; and of 5 × 16, whose second strip holds the
+  // last corner alone. Blocks 0 and 1 share a table: the second adds its flow to that of the first, and
+  // leaves what it found in its place.
+  const int ci = GENERATE(64, 16);
+  const auto [h, w] = GENERATE(std::pair{9, 37}, std::pair{5, 16});
   constexpr int co = kernels::kFusedOutChannels;
-  const int pitch = kernels::rife_fused_nhwc16_pitch(ci);
   std::mt19937 rng(static_cast<std::uint32_t>(20261215 + ci));
   std::uniform_real_distribution<double> value(-1.0, 1.0);
   std::uniform_real_distribution<double> small(-0.1, 0.1);
   net::ConvTail tail{.in_channels = ci, .out_channels = co};
   for (int i = 0; i < ci * co * 16; ++i) tail.weights.push_back(static_cast<float>(half_of(small(rng))));
   for (int i = 0; i < co; ++i) tail.bias.push_back(static_cast<float>(half_of(small(rng))));
-  const TakenWeights matrix = uploaded(rig, rife_fused_phase_tail_matrix(tail), ci);
   std::vector<double> f(static_cast<std::size_t>(h * w * ci));
   for (double& v : f) v = half_of(value(rng));
-  std::vector<double> padded(static_cast<std::size_t>(h * w * pitch), std::nan(""));
-  for (int p = 0; p < h * w; ++p)
-    std::copy_n(f.begin() + static_cast<std::ptrdiff_t>(p * ci), ci,
-                padded.begin() + static_cast<std::ptrdiff_t>(p * pitch));
-  const Buffer feature = upload_half(rig, padded);
+  const Buffer feature = upload_half(rig, f);
   constexpr kernels::RifeFusedPlan kPlan{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};
   const RifeTextures textures =
       require_value(RifeTextures::create(*rig.context, *rig.memory, 4 * h * 8, 4 * w * 8));
-  std::vector<double> want = z_of(conv_transpose_of(tail, f, h, w), 2 * h, 2 * w);
-  for (int k = 0; k < 2; ++k) {
-    INFO("block " << k << ", " << ci << " channels");
-    run_recorded(rig, [&](Recorder& r) {
-      return record_rife_fused_project_matrix(*rig.pipelines, r, textures.stored_table(kPlan, k),
-                                              feature.view(), matrix, subgroup, shared);
-    });
-    if (k == 1)
-      for (std::size_t i = 0; i < want.size(); ++i)
-        if (i % 13 < 4) want[i] *= 2.0;
-    double worst = 0.0;
-    const double score = psnr_of(read_table(rig, textures, 0), want, worst);
-    INFO("PSNR " << score << " dB, maximal deviation " << worst);
-    CHECK(score >= 55.0);
+  const std::vector<double> found = z_of(conv_transpose_of(tail, f, h, w), 2 * h, 2 * w);
+  std::vector<double> twice = found;
+  for (std::size_t i = 0; i < twice.size(); ++i)
+    if (i % 13 < 4) twice[i] *= 2.0;
+  for (const RifeEndCut& cut : end_cuts(rig, ci, false)) {
+    const TakenWeights weights = uploaded(rig, rife_end_weights(tail, false, cut.weights_columns), ci);
+    for (int k = 0; k < 2; ++k) {
+      run_recorded(rig, [&](Recorder& r) {
+        return record_rife_fused_tables_matrix(*rig.pipelines, r, textures.stored_table(kPlan, k),
+                                               feature.view(), weights, cut);
+      });
+      double worst = 0.0;
+      const double score = psnr_of(read_table(rig, textures, 0), k == 0 ? found : twice, worst);
+      INFO("block " << k << ", " << ci << " channels, " << name_of(cut) << ": PSNR " << score
+                    << " dB, maximal deviation " << worst);
+      CHECK(score >= 55.0);
+    }
   }
 }
 
@@ -458,17 +498,6 @@ TEST_CASE("Fused RIFE: what a block found reaches its table", "[vk_backend][rife
   }
 }
 
-TEST_CASE("Fused RIFE: the projection of a block's tail fits the device's shared memory",
-          "[vk_backend][rife_fused][no_device]") {
-  constexpr std::uint32_t kAmdWindows = 32768;
-  CHECK(rife_fused_project_shared_bytes(192, 4) == 34000);  // block 0 of RIFE 4.22 lite and 4.25
-  CHECK(rife_fused_project_pad(192, 49152) == 4U);
-  CHECK(rife_fused_project_pad(192, kAmdWindows) == 0U);
-  CHECK(rife_fused_project_shared_bytes(192, 0) <= kAmdWindows);
-  CHECK(rife_fused_project_pad(128, kAmdWindows) == 4U);
-  CHECK_FALSE(rife_fused_project_pad(192, 16384));
-}
-
 // Nothing compares a glue with its FMA twin in playback: a chip outside the tables does not take the matrix
 // ones, while its layers, which the autotuner checks, do.
 TEST_CASE("Fused RIFE: the matrix glues are left to the listed families",
@@ -503,6 +532,7 @@ TEST_CASE("Fused RIFE: the Vulkan artifact key reads back", "[vk_backend][rife_f
   CHECK(rife_fused_artifact_key_parse(rife_fused_artifact_key(fused)) == fused);
   RifeFusedKey phases = fused;
   phases.matrix_blocks = true;
+  phases.artifacts.erase(phases.artifacts.begin());  // without the encoder's
   CHECK(rife_fused_artifact_key(phases).find(":fin-matrices:") != std::string::npos);
   CHECK(rife_fused_artifact_key_parse(rife_fused_artifact_key(phases)) == phases);
   CHECK_FALSE(rife_fused_artifact_key_parse("0123456789abcdef"));

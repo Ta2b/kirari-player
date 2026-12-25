@@ -47,8 +47,10 @@ const uint WS = 12u;
 const uint kOutWords = kCout / 2u;  // a pixel's output in the tile, in FP16 pairs
 
 // Stored by column parity (the even ones, then the odd ones): the 16 points a tap reads (columns 2i + kx)
-// follow each other, one point apart. Every shared array takes a multiple of 16 bytes, for the matrix loads of
-// the tile (rife_fused_glue_conv_matrix.comp).
+// follow each other, one point apart. Every shared array takes a multiple of 16 bytes: a matrix load wants each
+// row on 16 bytes, and nothing says in which order a driver places the arrays. With 495 flows (8 modulo 16),
+// NVIDIA 580 put the tile 8 bytes off and the loads ignored them: a wrong picture, 16 to 27 dB
+// (tests/unit/vk_backend/matrix_shared_test.cpp).
 shared uint tile[kPoints * WS];
 // The flow of each point, which the first slice of the warps finds.
 shared uvec2 flows[(kPoints + 1u) & ~1u];

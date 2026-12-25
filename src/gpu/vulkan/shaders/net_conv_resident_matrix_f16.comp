@@ -1,0 +1,336 @@
+#version 450
+// Conv whose weights stay in the registers of its subgroups, through cooperative matrices with float sums
+// (net/conv_resident_matrix.h). The output is cut in strips of WIDTH columns, whose rows follow each other in one
+// list, a strip after the other, an image after the other. A group takes its share of the list, one output row
+// per step. Of the 16 × 16 tiles of the weights, each subgroup loads its own once, before the first row: those of
+// OUTS × 16 output channels and of its share (one of PARTS) of the input channels, for every tap.
+//
+// The input rows come to shared memory once, one step ahead: they are read before the products of a step, stored
+// after them, and a single barrier ends it. A subgroup multiplies each tile of a row that it loads by every tap
+// row that takes it, and adds the products to the LIVE output rows not finished yet, which never leave its
+// registers. When the input channels are shared, the subgroups of a tile finish its rows in turn: the others
+// hand their sums over through shared memory.
+//
+// Where the residual is the input itself (SAME), it comes from shared memory. Reference: lower/op_window.cpp
+// (eval_conv).
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#include "net_tensor.glsl"
+#include "net_activation.glsl"
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+layout(local_size_x_id = 31) in;
+
+#include "net_conv_shape.glsl"
+layout(constant_id = 30) const uint TM = 1;         // tiles of 16 output columns of a subgroup
+layout(constant_id = 32) const uint OUTS = 1;       // its tiles of 16 output channels
+layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
+layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1: CRD order, 0: DCR
+layout(constant_id = 35) const uint B_COLS = 0;     // 1: weight tiles stored in columns
+layout(constant_id = 36) const uint PARTS = 1;      // subgroups that share the input channels of an output
+layout(constant_id = 37) const uint SHARES = 1;     // subgroups that share the output channels of a group
+layout(constant_id = 38) const uint SAME = 0;       // 1: the residual is x
+layout(constant_id = 39) const uint OWN_Q = 64;     // uvec4 of a tile of outputs in shared memory, 0: none
+
+const uint LANES = 32u;
+const uint COLUMNS = gl_WorkGroupSize.x / (LANES * PARTS * SHARES);  // subgroups side by side
+const uint WIDTH = COLUMNS * TM * 16u;
+const uint KT = (CIN + 15u) / 16u;    // tiles of 16 input channels
+const uint HELD_IN = KT / PARTS;      // those of a subgroup
+const uint NT = (COUT + 15u) / 16u;   // tiles of 16 output channels
+const uint GROUP_OUTS = SHARES * OUTS;  // those of a group
+const uint HELD = KH * KW * HELD_IN * OUTS;  // tiles of weights of a subgroup
+const uint LIVE = (KH - 1u) / SH + 1u;       // output rows that an input row serves, at most
+const uint WARM = LIVE - 1u;                 // steps before the first whole output row
+const uint SUMS = OUTS * TM;                 // tiles of sums of an output row
+const uint STRIPS = (WOUT + WIDTH - 1u) / WIDTH;
+const uint PASS = WARM + HOUT;  // steps of a strip
+
+// The rows of a step in shared memory: SH rows of WINDOW pixels, CQ packs of eight channels and an empty one
+// (rows of a tile at an odd stride: no bank conflict). At stride 2, the even columns first: the pixels of a tile
+// stay next to each other.
+const uint WINDOW = (WIDTH - 1u) * SW + KW;
+const uint EVEN = SW == 2u ? (WINDOW + 1u) / 2u : WINDOW;
+const uint CQ = 2u * KT;
+const uint PITCH = CQ + 1u;
+const uint ROW_Q = WINDOW * PITCH;
+const uint STEP_Q = SH * ROW_Q;
+const uint UNITS = SH * WINDOW * CQ;  // packs to read per step
+const uint TURNS = (UNITS + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
+
+// Can a tile of outputs be written whole, padding included: 16 channels that follow each other, without anything
+// that depends on the channel or on a tensor of another layout.
+const bool WHOLE = TY == 1u && LY == 1u && SPACE <= 1u && ACT != kActPrelu &&
+                   (RESIDUAL == 0u || (RESIDUAL == 1u && (SAME == 1u || (TR == 1u && LR == 1u))));
+
+// Shared memory: the rows of two steps, the sums handed over between PARTS (two steps too), then a tile per
+// subgroup for the outputs that no matrix store writes (OWN_Q, given by the host: glslang loses the order of the
+// booleans that the size of an array depends on).
+const uint FLOATS_Q = 64u;  // uvec4 of a float matrix
+const uint GIVEN_Q = (PARTS - 1u) * COLUMNS * SHARES * SUMS * FLOATS_Q;
+const uint GIVEN_AT = 2u * STEP_Q;
+const uint OWN_AT = GIVEN_AT + 2u * GIVEN_Q;
+
+layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } src4;
+// The tiles of the weights: [tap][input channels / 16][output channels / 16].
+layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+// 16 identical rows: the bias, padded to NT × 16.
+layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
+KIRARI_NET_BUFFER(4, res, readonly)
+layout(std430, binding = 4) readonly buffer Residual4 { uvec4 v[]; } res4;
+KIRARI_NET_BUFFER(5, dst, writeonly)
+layout(std430, binding = 5) writeonly buffer Dst4 { uvec4 v[]; } dst4;
+
+shared uvec4 scratch[OWN_AT + OWN_Q * (gl_WorkGroupSize.x / LANES)];
+
+#define MATRIX_INPUT_STRIDE PITCH
+#include "net_matrix.glsl"
+
+// The place, among the pixels of a row in shared memory, of the column w of the window.
+uint place(uint w) { return SW == 2u ? (w & 1u) * EVEN + (w >> 1u) : w; }
+
+// Channels beyond CIN set to zero: the padding of a tensor is not defined.
+uvec4 known_channels(uvec4 v, uint q) {
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    const uint c = q * 8u + 2u * k;
+    v[k] = c >= CIN ? 0u : (c + 1u >= CIN ? v[k] & 0xFFFFu : v[k]);
+  }
+  return v;
+}
+
+// --- Outputs ---
+
+// x at pixel (y, x) and channel c, for the SPAN gate (output of the shape of x).
+float source_at(uint n, uint c, uint y, uint x) {
+  const uint e = ((n * HIN + y) * WIN + x) * CXP + c;
+  const vec2 h = unpackHalf2x16(src4.v[e / 8u][(e % 8u) / 2u]);
+  return (e & 1u) == 0u ? h.x : h.y;
+}
+
+// The outputs of 16 pixels from (y, x) and of 16 channels, tile j, whose sums are complete. mine: the subgroup
+// finishes them; the others follow, for the barriers. whole: the group lies in the image.
+void finish(bool mine, MatrixSums sums, MatrixFloats base, uint n, uint y, uint x, uint j, bool whole) {
+  const uint own = OWN_AT + MATRIX_GROUP * OWN_Q;
+  const uint first = (n * HOUT + y) * WOUT + x;  // pixel
+  if (WHOLE) {
+    const bool other = RESIDUAL == 1u && SAME == 0u;
+    const uint pixel = MATRIX_LANE / 2u, side = MATRIX_LANE % 2u;
+    if (other && !whole) {
+      if (mine)
+        scratch[own + MATRIX_LANE] = res4.v[x + pixel < WOUT ? (first + pixel) * (CRP / 8u) + j * 2u + side : 0u];
+      matrix_barrier();
+    }
+    if (mine) {
+      const MatrixFloats f = matrix_floats(sums);
+      MatrixHalves r;
+      if (other && whole) MATRIX_LOAD(r, res_h.v, first * CRP + j * 16u, CRP)
+      if (other && !whole) r = matrix_from_scratch(own);
+      MatrixHalves h;
+      [[unroll]] for (uint e = 0u; e < MATRIX_VALUES(h); ++e) {
+        float v = MATRIX_VALUE(f, e) + MATRIX_VALUE(base, e);
+        if (other) v += float(MATRIX_VALUE(r, e));
+        MATRIX_VALUE(h, e) = to_half(net_activate(ACT, v, ALPHA, LO, HI, 0.0));
+      }
+      if (whole) {
+        MATRIX_STORE(h, dst_h.v, first * CYP + j * 16u, CYP)
+      } else {
+        matrix_to_scratch(h, own);
+      }
+    }
+    if (whole) return;
+    matrix_barrier();
+    if (mine && x + pixel < WOUT) dst4.v[(first + pixel) * (CYP / 8u) + j * 2u + side] = scratch[own + MATRIX_LANE];
+    matrix_barrier();
+    return;
+  }
+  if (mine) {
+    MatrixFloats f = matrix_floats(sums);
+    [[unroll]] for (uint e = 0u; e < MATRIX_VALUES(f); ++e) MATRIX_VALUE(f, e) += MATRIX_VALUE(base, e);
+    matrix_floats_to_scratch(f, own);
+  }
+  matrix_barrier();
+  if (mine) {
+    const uint sb = SPACE > 1u ? SPACE : 1u;
+    const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
+    const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
+    for (uint e = MATRIX_LANE; e < 256u; e += MATRIX_LANES) {
+      const uint ox = x + e / 16u;
+      const uint co = j * 16u + e % 16u;
+      if (ox < WOUT && co < COUT) {
+        float v = uintBitsToFloat(scratch[own + e / 4u][e % 4u]);
+        const float r = RESIDUAL != 0u && SAME == 0u ? KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox)) : 0.0;
+        if (RESIDUAL == 1u) v += r;
+        v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
+        if (RESIDUAL == 2u) v *= source_at(n, co, y, ox) + r;
+        KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, y, ox), v)
+      }
+    }
+  }
+  matrix_barrier();
+}
+
+// --- The list of rows ---
+
+// A step of the list: its strip, counted over the images, and the output row that it completes, negative in the
+// first WARM steps of a strip, which begin the sums of the rows that follow. The sums still open at the end of a
+// strip complete there, and are lost.
+ivec2 spot(int i) {
+  const int strip = (i + int(PASS)) / int(PASS) - 1;  // a group begins WARM steps ahead of its share
+  return ivec2(strip, i - strip * int(PASS) - int(WARM));
+}
+uint strip_image(ivec2 at) { return uint(at.x) / STRIPS; }
+uint strip_column(ivec2 at) { return uint(at.x) % STRIPS * WIDTH; }
+
+// The packs that the invocation brings at each step: row among those of the step, column of the window, channels
+// / 8. Beyond the last pack, the last one again: reads and stores without a condition.
+uvec3 pack_of(uint q) {
+  const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, UNITS - 1u);
+  return uvec3(SH == 1u ? 0u : i / (CQ * WINDOW), i / CQ % WINDOW, i % CQ);
+}
+uvec4 source_pack(ivec2 at, uvec3 p) {
+  // Both wrap above every size before the first row or column.
+  const uint y = uint(at.y) * SH + KH - SH + p.x - PT;
+  const uint x = strip_column(at) * SW + p.y - PL;
+  const bool inside = uint(at.x) < N * STRIPS && y < HIN && x < WIN;
+  const uvec4 v = src4.v[inside ? ((strip_image(at) * HIN + y) * WIN + x) * (CXP / 8u) + p.z : 0u];
+  return inside ? (CIN % 16u != 0u ? known_channels(v, p.z) : v) : uvec4(0u);
+}
+
+void main() {
+  const uint length = N * STRIPS * PASS, groups = gl_NumWorkGroups.x, g = gl_WorkGroupID.x;
+  const int start = int(g * (length / groups) + min(g, length % groups)) - int(WARM);
+  const uint steps = length / groups + (g < length % groups ? 1u : 0u) + WARM;
+  const uint part = MATRIX_GROUP % PARTS;
+  const uint share = MATRIX_GROUP / PARTS % SHARES;
+  const uint column = MATRIX_GROUP / (PARTS * SHARES) * TM * 16u;  // first output column, in the strip
+  const uint j0 = (gl_WorkGroupID.y * SHARES + share) * OUTS;
+  const uint k0 = part * HELD_IN;
+
+#define KIRARI_READ_AHEAD(t)                          \
+  {                                                   \
+    const ivec2 to = spot(start + int(t));            \
+    [[unroll]] for (uint q = 0u; q < TURNS; ++q)      \
+      ahead[q] = source_pack(to, pack_of(q));         \
+  }
+#define KIRARI_STORE_AHEAD(t)                                                              \
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {                                           \
+    const uvec3 p = pack_of(q);                                                            \
+    scratch[((t) & 1u) * STEP_Q + p.x * ROW_Q + place(p.y) * PITCH + p.z] = ahead[q];      \
+  }
+
+  MatrixSums sums[LIVE * SUMS];
+  [[unroll]] for (uint i = 0u; i < LIVE * SUMS; ++i) sums[i] = matrix_sums(0.0);
+  MatrixSums done[SUMS];  // PARTS > 1: the row that the last step completed, of the subgroup that finishes it
+  uvec4 ahead[TURNS];
+  KIRARI_READ_AHEAD(0u)
+  MatrixFloats base[OUTS];
+  [[unroll]] for (uint o = 0u; o < OUTS; ++o) MATRIX_LOAD(base[o], bias.v, (j0 + o) * 16u, NT * 16u)
+  MatrixWeights held[HELD];
+  [[unroll]] for (uint i = 0u; i < HELD; ++i)
+    held[i] = matrix_weights((i / (HELD_IN * OUTS) * KT + k0 + i / OUTS % HELD_IN) * NT + j0 + i % OUTS);
+  barrier();
+  KIRARI_STORE_AHEAD(0u)
+  barrier();
+
+  // The sums that the parts hand over at step t: those of part p, for the one that finishes the row.
+#define KIRARI_GIVEN(t, p, s)                                                                                 \
+  (GIVEN_AT + ((t) & 1u) * GIVEN_Q +                                                                          \
+   (((MATRIX_GROUP / PARTS) * (PARTS - 1u) + ((p) + 2u * PARTS - 1u - (t) % PARTS) % PARTS) * SUMS + (s)) * FLOATS_Q)
+  // The output row of step t, whose sums are complete, in tiles from the first on; mine: the subgroup finishes it.
+#define KIRARI_FINISH(t, tiles, first, mine)                                                                   \
+  {                                                                                                            \
+    const ivec2 at = spot(start + int(t));                                                                     \
+    if (at.y >= 0) {                                                                                           \
+      const uint x0 = strip_column(at);                                                                        \
+      [[unroll]] for (uint o = 0u; o < OUTS; ++o) {                                                            \
+        [[unroll]] for (uint m = 0u; m < TM; ++m)                                                              \
+          finish(mine, tiles[(first) + o * TM + m], base[o], strip_image(at), uint(at.y),                      \
+                 x0 + column + m * 16u, j0 + o, OWN_Q == 0u || x0 + WIDTH <= WOUT);                            \
+      }                                                                                                        \
+    }                                                                                                          \
+  }
+#define KIRARI_FINISH_GIVEN(t)                                                                                 \
+  if ((t) >= WARM) {                                                                                           \
+    const bool mine = part == (t) % PARTS;                                                                     \
+    if (mine) {                                                                                                \
+      [[unroll]] for (uint p = 1u; p < PARTS; ++p) {                                                           \
+        [[unroll]] for (uint s = 0u; s < SUMS; ++s) {                                                          \
+          const MatrixFloats given = matrix_floats_from_scratch(KIRARI_GIVEN(t, part + p, s));                 \
+          [[unroll]] for (uint e = 0u; e < MATRIX_VALUES(given); ++e)                                          \
+            MATRIX_VALUE(done[s], e) += KIRARI_SUM(MATRIX_VALUE(given, e));                                    \
+        }                                                                                                      \
+      }                                                                                                        \
+    }                                                                                                          \
+    KIRARI_FINISH(t, done, 0u, mine)                                                                           \
+  }
+
+  // LIVE steps per turn: each sum then keeps its registers.
+  [[dont_unroll]] for (uint t0 = 0u; t0 < steps; t0 += LIVE) {
+    [[unroll]] for (uint u = 0u; u < LIVE; ++u) {
+      const uint t = t0 + u;
+      if (u > 0u && t >= steps) break;
+      const uint rows = (t & 1u) * STEP_Q;
+      KIRARI_READ_AHEAD(t + 1u)
+      if (PARTS > 1u && t > 0u) {
+        KIRARI_FINISH_GIVEN(t - 1u)
+      }
+      // Row r of the step serves the output rows whose tap row ky it is: the one that the step completes, and
+      // the next ones.
+      [[unroll]] for (uint r = 0u; r < SH; ++r) {
+        if (KH + r < SH) continue;
+        const uint last = KH + r - SH;  // tap row of row r in the output row that the step completes
+        [[unroll]] for (uint kx = 0u; kx < KW; ++kx) {
+          KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < HELD_IN; ++k) {
+            MatrixInput a[TM];
+            [[unroll]] for (uint m = 0u; m < TM; ++m)
+              a[m] = matrix_input(rows + r * ROW_Q + place((column + m * 16u) * SW + kx) * PITCH + (k0 + k) * 2u);
+            [[unroll]] for (uint ky = 0u; ky < KH; ++ky) {
+              if (ky > last || (last - ky) % SH != 0u) continue;
+              const uint later = (last - ky) / SH;  // steps until this output row is complete
+              const uint live = (u + 1u + later) % LIVE;
+              [[unroll]] for (uint o = 0u; o < OUTS; ++o) {
+                [[unroll]] for (uint m = 0u; m < TM; ++m) {
+                  const uint s = (live * OUTS + o) * TM + m;
+                  sums[s] = matrix_multiply_add(a[m], held[((ky * KW + kx) * HELD_IN + k) * OUTS + o], sums[s]);
+                }
+              }
+            }
+          }
+        }
+        if (SAME == 1u && last >= PT && part == 0u) {
+          // Stride 1: row r is the residual of the output row whose tap row PT it is.
+          const uint live = (u + 1u + last - PT) % LIVE;
+          [[unroll]] for (uint o = 0u; o < OUTS; ++o) {
+            [[unroll]] for (uint m = 0u; m < TM; ++m) {
+              const uint s = (live * OUTS + o) * TM + m;
+              const uint at = rows + r * ROW_Q + (column + m * 16u + PL) * PITCH + (j0 + o) * 2u;
+              const MatrixHalves x = matrix_halves_from_scratch(at);
+              [[unroll]] for (uint e = 0u; e < MATRIX_VALUES(x); ++e)
+                MATRIX_VALUE(sums[s], e) += KIRARI_SUM(MATRIX_VALUE(x, e));
+            }
+          }
+        }
+      }
+      const uint complete = (u + 1u) % LIVE;
+      if (PARTS == 1u) {
+        if (t >= WARM) KIRARI_FINISH(t, sums, complete * SUMS, true)
+      } else if (part == t % PARTS) {
+        [[unroll]] for (uint s = 0u; s < SUMS; ++s) done[s] = sums[complete * SUMS + s];
+      } else {
+        [[unroll]] for (uint s = 0u; s < SUMS; ++s)
+          matrix_floats_to_scratch(matrix_floats(sums[complete * SUMS + s]), KIRARI_GIVEN(t, part, s));
+      }
+      [[unroll]] for (uint s = 0u; s < SUMS; ++s) sums[complete * SUMS + s] = matrix_sums(0.0);
+      KIRARI_STORE_AHEAD(t + 1u)
+      barrier();
+    }
+  }
+  if (PARTS > 1u) KIRARI_FINISH_GIVEN(steps - 1u)
+}
