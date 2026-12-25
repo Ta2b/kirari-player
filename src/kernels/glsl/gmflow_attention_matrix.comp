@@ -1,0 +1,438 @@
+#version 450
+// A window attention of GMFlow's transformer on matrix units (gmflow_matrix.glsl): softmax(q kᵀ / √128) v
+// over the tokens of a region, the merge, the LayerNorm and, for a self-attention, the residual. Reference:
+// onnx/gmflow_attention.h; the counterpart of nets/gmflow/window_attention.cuh, CUDA backend.
+//
+// The projections of the keys and of the values are folded into those of the queries and into the merge: keys
+// and values are the tokens themselves, the first in 8 bits (gmflow_keys_matrix.comp).
+//
+// A group takes jobs one after the other, a job being at most SUBGROUPS tiles of queries, a tile to a
+// subgroup, which keeps their projections and their sums in its registers. The tiles of the region go through
+// shared memory, one place after the other: a turn compares the queries with a tile of keys, then adds up the
+// values of the tile before, and among these products takes the softmax of the new scores, brings the next
+// tile and asks for the one after. The tiles of a job follow those of the job before.
+//
+// The weights are powers of two of a score's distance to the reference of its query, which a score that comes
+// too high raises, the sums being scaled accordingly: nothing overflows, whatever the scores.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_vote : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#include "gmflow_matrix.glsl"
+
+#ifndef SUBGROUPS
+#define SUBGROUPS 4
+#endif
+layout(local_size_x = 32 * SUBGROUPS) in;
+
+layout(constant_id = 0) const bool kSelf = true;
+
+layout(push_constant) uniform Push {
+  Line queries;  // [tile][32][16 lines], the padding included
+  Line values;   // the same
+  Line keys;     // [tile][kKeyLines]
+  LineOut result;
+  Line weights;  // of the queries, then of the merge: [8 outputs][8 inputs][32 lanes]
+  Line norm;     // for eight channels after eight: 64 times gamma, then beta
+  Line jobs;     // the first tile of queries, how many, the first tile of keys, how many
+  uint count;    // of jobs
+  float epsilon;
+} pc;
+
+#define QUERIES MATRIX(int8_t, 16, 32, gl_MatrixUseA)
+#define KEYS MATRIX(int8_t, 32, 16, gl_MatrixUseB)
+#define SCORES MATRIX(int, 16, 16, gl_MatrixUseAccumulator)
+
+// --- The places of the tiles in shared memory ---
+
+// The tokens of a tile are 17 and 9 lines apart rather than 16 and 8: those that a load reads together are
+// then in different banks.
+const uint kRow = 17u, kKeyRow = 9u, kLanes = 32u * SUBGROUPS;
+const uint kKeysAt = 32u * kRow, kPlace = kKeysAt + 32u * kKeyRow, kPlaces = 3u;
+const uint kValueLines = 512u / kLanes, kByteLines = 256u / kLanes;  // that an invocation carries
+
+shared uvec4 places[kPlaces * kPlace];
+shared vec4 scales[kPlaces * 16u];
+// Tiles written, and read to the end, by each subgroup. Whole lines, like every array here: a driver places them
+// in the order it likes, and a matrix is read where a line begins.
+shared uvec4 written, readings;
+
+void count_written() {
+  settle();
+  if (gl_SubgroupInvocationID == 0u)
+    atomicAdd(written.x, 1u, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsRelease);
+}
+void count_read() {
+  settle();
+  if (gl_SubgroupInvocationID == 0u)
+    atomicAdd(readings.x, 1u, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsRelease);
+}
+uint all_written() {
+  return atomicLoad(written.x, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsAcquire);
+}
+uint all_read() {
+  return atomicLoad(readings.x, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsAcquire);
+}
+
+#define AFTER(place) ((place) + 1u == kPlaces ? 0u : (place) + 1u)
+
+// Asking for the tile `course` is at, by parts that the invocations of the group share out.
+#define ASK_VALUES()                                         \
+  [[unroll]] for (uint i = 0u; i < kValueLines; ++i)         \
+    next_values[i] = (pc.values + int((course.z + course_tile) * 512u + id + kLanes * i)).v;
+#define ASK_KEYS()                                                                                      \
+  {                                                                                                     \
+    [[unroll]] for (uint i = 0u; i < kByteLines; ++i)                                                   \
+      next_keys[i] = (pc.keys + int((course.z + course_tile) * kKeyLines + id + kLanes * i)).v;         \
+    next_scales =                                                                                       \
+        uintBitsToFloat((pc.keys + int((course.z + course_tile) * kKeyLines + kScaleLines + (id & 15u))).v); \
+    if (++course_tile == course.w) {                                                                    \
+      course_tile = 0u;                                                                                 \
+      if (course_at + gl_NumWorkGroups.x < pc.count) {                                                  \
+        course_at += gl_NumWorkGroups.x;                                                                \
+        course = (pc.jobs + int(course_at)).v;                                                          \
+      }                                                                                                 \
+    }                                                                                                   \
+  }
+#define PUT_VALUES(place)                                                                 \
+  [[unroll]] for (uint i = 0u; i < kValueLines; ++i) {                                    \
+    const uint l_ = id + kLanes * i;                                                      \
+    places[(place) * kPlace + (l_ >> 4u) * kRow + (l_ & 15u)] = next_values[i];           \
+  }
+#define PUT_KEYS(place)                                                                     \
+  {                                                                                         \
+    [[unroll]] for (uint i = 0u; i < kByteLines; ++i) {                                     \
+      const uint l_ = id + kLanes * i;                                                      \
+      places[(place) * kPlace + kKeysAt + (l_ & 31u) * kKeyRow + (l_ >> 5u)] = next_keys[i]; \
+    }                                                                                       \
+    if (id < 16u) scales[(place) * 16u + id] = next_scales;                                 \
+  }
+
+// Sixteen tokens of a place: 32 channels of the keys, 16 of the values, half a tile after the other.
+#define READ_KEYS(b, place, t)                                                                       \
+  coopMatLoad(b, places, (place) * kPlace + kKeysAt + ((t) >> 2u) * 16u * kKeyRow + ((t) & 3u) * 2u, \
+              kKeyRow, gl_CooperativeMatrixLayoutColumnMajor)
+#define READ_VALUES(b, place, t) \
+  LOAD_B(b, places, (place) * kPlace + ((t) >> 3u) * 16u * kRow + ((t) & 7u) * 2u, kRow)
+
+// The tokens of the queries of a job, in the order of the lanes: of sixteen (m), eight further or not (r).
+#define ASK_TOKENS()                                                                                        \
+  TWO(m) TWO(r) FOUR(i) tokens[m][r][i] =                                                                   \
+      (pc.queries + int((tile_q * 32u + 16u * m + g + 8u * r) * 16u + quad + 4u * i)).v;
+
+// --- The scores and their softmax ---
+
+#define PAIR_OF(sums, e) f16vec2(OF_A(sums, e), OF_A(sums, (e) + 1u))
+
+// The queries of the subgroup by a tile of keys, on top of 1.5 · 2^23: the bits of the sums are then those of
+// a float.
+#define COMPARE(place)                                                      \
+  {                                                                         \
+    KEYS b;                                                                 \
+    READ_KEYS(b, place, 0u);                                                \
+    TWO(m) TWO(h) sc[m][h] = SCORES(0x4B400000);                            \
+    EIGHT(t) {                                                              \
+      const KEYS now = b;                                                   \
+      if (t < 7u) READ_KEYS(b, place, t + 1u);                              \
+      if (t == 4u) SCALES_OF(place, 0u)                                     \
+      if (t == 5u) FLOATS(0u, 0u)                                           \
+      if (t == 6u) FLOATS(1u, 0u)                                           \
+      if (t == 7u) SCALES_OF(place, 1u)                                     \
+      TWO(m) sc[m][t >> 2u] = coopMatMulAdd(q[m][t & 3u], now, sc[m][t >> 2u], 0); \
+    }                                                                       \
+  }
+#define SCALES_OF(place, h)                                                                  \
+  {                                                                                          \
+    const vec4 a_ = scales[(place) * 16u + quad * 4u + 2u * (h)];                            \
+    const vec4 b_ = scales[(place) * 16u + quad * 4u + 2u * (h) + 1u];                       \
+    per_key[0] = a_.xz;                                                                      \
+    per_key[1] = a_.yw;                                                                      \
+    per_key[2] = b_.xz;                                                                      \
+    per_key[3] = b_.yw;                                                                      \
+  }
+#define FLOATS(m, h) \
+  EIGHT(e) score[m][h][e] = fma(intBitsToFloat(sc[m][h][e]), per_key[e & 3u].x, per_key[e & 3u].y);
+
+// The largest score of each query over the reference: this lane's, then the four's that share the query.
+#define LARGEST(m)                                                      \
+  TWO(r) {                                                              \
+    float top_ = -1e9;                                                  \
+    TWO(h) FOUR(e) top_ = max(top_, score[m][h][4u * r + e]);           \
+    over[m][r] = fma(top_, scale[m][r], -reference[m][r]);              \
+  }
+#define SHARE(by)                                                                                       \
+  {                                                                                                     \
+    const uvec2 mine_ = uvec2(packFloat2x16(f16vec2(over[0])), packFloat2x16(f16vec2(over[1])));        \
+    const uvec2 other_ = subgroupShuffleXor(mine_, by);                                                 \
+    TWO(m) over[m] = vec2(max(halves(mine_[m]), halves(other_[m])));                                    \
+  }
+// The reference goes to 12 above the largest score once this one comes 3 below it; the sums, scaled by a
+// power of two, follow at the next turn (MOVE).
+#define RAISE()                                                                                         \
+  moves = subgroupAny(any(greaterThan(max(over[0], over[1]), vec2(-3.0))));                             \
+  if (moves) TWO(m) {                                                                                   \
+      const vec2 rise = mix(vec2(0.0), roundEven(over[m] + 12.0), greaterThan(over[m], vec2(-3.0)));    \
+      down[m] = exp2(-rise);                                                                            \
+      reference[m] += rise;                                                                             \
+      total[m] *= f16vec2(down[m]);                                                                     \
+    }
+#define MOVE()                                                                       \
+  if (moves) TWO(m) {                                                                \
+      const f16vec2 by_ = f16vec2(down[m]);                                          \
+      EIGHT(n) FOUR(e) {                                                             \
+        const f16vec2 y_ = PAIR_OF(sums[m][n], 2u * e) * by_[e >> 1u];               \
+        OF_A(sums[m][n], 2u * e) = y_.x;                                             \
+        OF_A(sums[m][n], 2u * e + 1u) = y_.y;                                        \
+      }                                                                              \
+    }
+#define WEIGH(W, m, h, r)                                                                           \
+  TWO(j_) {                                                                                         \
+    const uint e_ = 4u * (r) + 2u * j_;                                                             \
+    const f16vec2 two_ = f16vec2(exp2(fma(score[m][h][e_], scale[m][r], -reference[m][r])),         \
+                                 exp2(fma(score[m][h][e_ + 1u], scale[m][r], -reference[m][r])));   \
+    OF_A(weights[W][m][h], e_) = two_.x;                                                            \
+    OF_A(weights[W][m][h], e_ + 1u) = two_.y;                                                       \
+    total[m][r] += two_.x + two_.y;                                                                 \
+  }
+
+// --- The sums, and what goes on among their sixteen products ---
+
+// The softmax of the last scores, into the weights W.
+#define SOFTMAX(W, t)                                     \
+  if ((t) == 0u) FLOATS(0u, 1u)                           \
+  if ((t) == 1u) FLOATS(1u, 1u)                           \
+  if ((t) == 2u) LARGEST(0u)                              \
+  if ((t) == 3u) LARGEST(1u)                              \
+  if ((t) == 4u) SHARE(1u)                                \
+  if ((t) == 5u) SHARE(2u)                                \
+  if ((t) == 6u) { RAISE() }                              \
+  if ((t) >= 7u && (t) < 15u)                             \
+    WEIGH(W, (((t) - 7u) >> 2u), ((((t) - 7u) >> 1u) & 1u), (((t) - 7u) & 1u))
+// The next tile goes to the place that follows, once all have read what was there; then the one after is
+// asked for. The counts are looked at a few products before they are needed.
+#define COME(t)                                                                                      \
+  if ((t) == 1u) seen_read = all_read();                                                             \
+  if ((t) == 3u) {                                                                                   \
+    if (tile + 2u > kPlaces) {                                                                       \
+      if (seen_read < (tile + 2u - kPlaces) * SUBGROUPS)                                             \
+        [[dont_unroll]] while (all_read() < (tile + 2u - kPlaces) * SUBGROUPS) {}                    \
+    }                                                                                                \
+    PUT_VALUES(AFTER(place))                                                                         \
+  }                                                                                                  \
+  if ((t) == 4u) {                                                                                   \
+    PUT_KEYS(AFTER(place))                                                                           \
+    count_written();                                                                                 \
+  }                                                                                                  \
+  if ((t) == 8u) ASK_VALUES()                                                                        \
+  if ((t) == 11u) ASK_KEYS()                                                                         \
+  if ((t) == 13u) seen_written = all_written();
+#define NO_SOFTMAX(W, t)
+#define NO_TILE(t)
+#define GATHER(place, W, AMONG, NEXT)                                                     \
+  {                                                                                       \
+    FACTOR_B b;                                                                           \
+    READ_VALUES(b, place, 0u)                                                             \
+    [[unroll]] for (uint t = 0u; t < 16u; ++t) {                                          \
+      const FACTOR_B now = b;                                                             \
+      if (t < 15u) { READ_VALUES(b, place, t + 1u) }                                      \
+      AMONG(1u - W, t)                                                                    \
+      NEXT(t)                                                                             \
+      TWO(m) { ADD_PRODUCT(sums[m][t & 7u], weights[W][m][t >> 3u], now) }                \
+    }                                                                                     \
+    count_read();                                                                         \
+  }
+
+#define ARRIVED()                                \
+  if (seen_written < (tile + 1u) * SUBGROUPS)    \
+    [[dont_unroll]] while (all_written() < (tile + 1u) * SUBGROUPS) {}
+#define TURN(W)                            \
+  {                                        \
+    const uint last = place;               \
+    place = AFTER(place);                  \
+    ++tile;                                \
+    MOVE()                                 \
+    SCORES sc[2][2];                       \
+    float score[2][2][8];                  \
+    vec2 per_key[4], over[2];              \
+    ARRIVED()                              \
+    COMPARE(place)                         \
+    GATHER(last, W, SOFTMAX, COME)         \
+  }
+
+// The 128 channels of the 32 tokens of `from` by the matrix that starts at the tile `first`.
+#define PROJECT(from, first, to)                                                \
+  EIGHT(n) {                                                                    \
+    TWO(m) { CLEAR(float16_t, to[m][n]) }                                       \
+    EIGHT(k) {                                                                  \
+      FACTOR_B w_;                                                              \
+      TILE(OF_B, w_, (own_weights + int(((first) + 8u * n + k) * 32u)).v)       \
+      TWO(m) { ADD_PRODUCT(to[m][n], from[m][k], w_) }                          \
+    }                                                                           \
+  }
+
+f16vec2 larger(f16vec2 v, uint by) {
+  return max(v, halves(subgroupShuffleXor(packFloat2x16(v), by)));
+}
+
+void main() {
+  const uint sub = gl_SubgroupID, lane = gl_SubgroupInvocationID, quad = lane & 3u, g = lane >> 2u;
+  const uint id = gl_LocalInvocationID.x;
+  uint at = gl_WorkGroupID.x;
+  if (at >= pc.count) return;
+  Line own_weights = pc.weights + int(lane);
+  uvec4 job = (pc.jobs + int(at)).v;
+  uint tile_q = job.x + min(sub, job.y - 1u);
+  bool mine = sub < job.y;
+  uvec4 tokens[2][2][4];
+  ASK_TOKENS()
+
+  // The course of the tiles of keys and values, which runs ahead of the products.
+  uvec4 course = job, next_values[kValueLines], next_keys[kByteLines];
+  vec4 next_scales;
+  uint course_at = at, course_tile = 0u;
+  if (id == 0u) {
+    written.x = 0u;
+    readings.x = 0u;
+  }
+  ASK_VALUES()
+  ASK_KEYS()
+  barrier();
+  PUT_VALUES(0u)
+  PUT_KEYS(0u)
+  count_written();
+  ASK_VALUES()
+  ASK_KEYS()
+  uint place = 0u, tile = 0u, seen_written = 0u, seen_read = 0u;  // of the tile that is compared
+
+  [[dont_unroll]] for (;;) {
+    // --- The queries in 8 bits ---
+    QUERIES q[2][4];
+    vec2 scale[2];  // of a score, for each query of the lane
+    {
+      FACTOR_A x[2][8];
+      TWO(m) FOUR(i) TWO(h) TWO(r) TWO(e) {
+        const f16vec2 v_ = halves(tokens[m][r][i][2u * h + e]);
+        OF_A(x[m][2u * i + h], 4u * r + 2u * e) = v_.x;
+        OF_A(x[m][2u * i + h], 4u * r + 2u * e + 1u) = v_.y;
+      }
+      SUMS(float16_t) y[2][8];
+      PROJECT(x, 0u, y)
+      TWO(m) {
+        f16vec2 top = f16vec2(0.0);
+        EIGHT(n) TWO(r) {
+          const f16vec2 a_ = max(abs(PAIR_OF(y[m][n], 4u * r)), abs(PAIR_OF(y[m][n], 4u * r + 2u)));
+          top[r] = max(top[r], max(a_.x, a_.y));
+        }
+        top = larger(top, 1u);
+        top = larger(top, 2u);
+        const f16vec2 by = f16vec2(127.0 / max(vec2(top), vec2(1.0 / 256.0)));
+        scale[m] = 1.0 / vec2(by);
+        FOUR(c) TWO(r) {
+          const i8vec4 one =
+              unpack8(int(bytes_of(PAIR_OF(y[m][2u * c], 4u * r), PAIR_OF(y[m][2u * c], 4u * r + 2u), by[r])));
+          const i8vec4 two = unpack8(int(
+              bytes_of(PAIR_OF(y[m][2u * c + 1u], 4u * r), PAIR_OF(y[m][2u * c + 1u], 4u * r + 2u), by[r])));
+          FOUR(e) {
+            q[m][c][8u * r + e] = one[e];
+            q[m][c][8u * r + 4u + e] = two[e];
+          }
+        }
+      }
+    }
+
+    // --- The turns ---
+    SUMS(float16_t) sums[2][8];
+    TWO(m) EIGHT(n) { CLEAR(float16_t, sums[m][n]) }
+    FACTOR_A weights[2][2][2];  // of the last tile compared, for the even and for the odd turns
+    vec2 reference[2], down[2];
+    f16vec2 total[2];
+    TWO(m) {
+      reference[m] = vec2(-1024.0);
+      total[m] = f16vec2(0.0);
+      down[m] = vec2(1.0);
+    }
+    bool moves = false;
+    {
+      SCORES sc[2][2];
+      float score[2][2][8];
+      vec2 per_key[4], over[2];
+      ARRIVED()
+      COMPARE(place)
+      [[unroll]] for (uint t = 0u; t < 16u; ++t) {
+        SOFTMAX(0u, t)
+        COME(t)
+      }
+      moves = false;  // the sums are still zero
+    }
+    uint turn = 1u;
+    [[dont_unroll]] for (;;) {
+      if (turn == job.w) break;
+      TURN(0u)
+      ++turn;
+      if (turn == job.w) {
+        weights[0] = weights[1];
+        break;
+      }
+      TURN(1u)
+      ++turn;
+    }
+
+    // The job to come, whose tokens are asked for before anything is written.
+    const uint done = tile_q;
+    const bool there = mine;
+    at += gl_NumWorkGroups.x;
+    const bool again = at < pc.count;
+    if (again) {
+      job = (pc.jobs + int(at)).v;
+      tile_q = job.x + min(sub, job.y - 1u);
+      mine = sub < job.y;
+    }
+    MOVE()
+    GATHER(place, 0u, NO_SOFTMAX, NO_TILE)
+
+    // --- The merge, the norm, the residual ---
+    SUMS(float16_t) y[2][8];
+    {
+      FACTOR_A x[2][8];
+      TWO(m) EIGHT(k) EIGHT(e) OF_A(x[m][k], e) = OF_A(sums[m][k], e);
+      PROJECT(x, 64u, y)
+    }
+    uvec4 own[2][2][4], gamma[4], beta[4];
+    TWO(m) TWO(r) FOUR(c) own[m][r][c] =
+        kSelf ? (pc.queries + int((done * 32u + 16u * m + g + 8u * r) * 16u + 4u * c + quad)).v : uvec4(0u);
+    ASK_TOKENS()
+    FOUR(c) {
+      gamma[c] = (pc.norm + int(2u * (4u * c + quad))).v;
+      beta[c] = (pc.norm + int(2u * (4u * c + quad) + 1u)).v;
+    }
+    // The sums were never divided by those of their weights: the norm undoes the scale, its epsilon follows.
+    vec4 sum = vec4(0.0), square = vec4(0.0), all = vec4(vec2(total[0]), vec2(total[1]));
+    TWO(m) EIGHT(n) EIGHT(e) {
+      const float v_ = float(OF_A(y[m][n], e));
+      const uint i_ = 2u * m + (e >> 2u);
+      sum[i_] += v_;
+      square[i_] = fma(v_, v_, square[i_]);
+    }
+    TWO(i) {
+      sum += subgroupShuffleXor(sum, 1u + i);
+      square += subgroupShuffleXor(square, 1u + i);
+      all += subgroupShuffleXor(all, 1u + i);
+    }
+    const vec4 mean = sum / 128.0;
+    const vec4 by = inversesqrt(max(fma(square, vec4(1.0 / 128.0), -mean * mean), 0.0) + pc.epsilon * all * all) / 64.0;
+    const f16vec4 gain = f16vec4(by), offset = f16vec4(-mean * by);
+    uvec4 lines[2][2][4];
+    TWO(m) TWO(r) FOUR(c) FOUR(j) {
+      f16vec2 v = fma(PAIR_OF(y[m][2u * c + (j >> 1u)], 4u * r + 2u * (j & 1u)), f16vec2(gain[2u * m + r]),
+                      f16vec2(offset[2u * m + r]));
+      v = fma(v, halves(gamma[c][j]), halves(beta[c][j]));
+      if (kSelf) v += halves(own[m][r][c][j]);
+      lines[m][r][c][j] = packFloat2x16(v);
+    }
+    if (there) TWO(m) TWO(r) FOUR(c)
+      (pc.result + int((done * 32u + 16u * m + g + 8u * r) * 16u + 4u * c + quad)).v = lines[m][r][c];
+    if (!again) break;
+    place = AFTER(place);
+    ++tile;
+    seen_written = all_written();
+  }
+}

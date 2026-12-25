@@ -25,6 +25,10 @@ struct BufferView {
   friend bool operator==(const BufferView&, const BufferView&) = default;
 };
 
+// The address of a view, for the kernels that reach their buffers without a binding (GL_EXT_buffer_reference,
+// Recorder::dispatch_reaching); 0 for an empty view, or without Features::buffer_device_address.
+VkDeviceAddress address_of(const VkContext& context, const BufferView& view);
+
 class Buffer {
  public:
   // Refusal: FieldOutOfRange (zero size), those of MemoryAllocator::allocate, VulkanCallFailed.

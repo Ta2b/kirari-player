@@ -363,7 +363,9 @@ Done VkContext::create_device(const CreateOptions& options) {
   VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                        .pNext = extension_chain,
                                        .shaderFloat16 = flag(available.shader_float16),
+                                       .shaderInt8 = flag(available.shader_int8),
                                        .timelineSemaphore = VK_TRUE,
+                                       .bufferDeviceAddress = flag(available.buffer_device_address),
                                        .vulkanMemoryModel = flag(matrix),
                                        .vulkanMemoryModelDeviceScope = flag(matrix)};
   if (caps_.api_version >= VK_API_VERSION_1_3) v12.pNext = &v13;

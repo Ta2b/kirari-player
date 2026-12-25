@@ -25,17 +25,6 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// GMFlow reads the pair's half images as they are (half0, half1): the whole flow. The pair at half flow
-// (s05), which halved them again, is removed.
-std::expected<void, Refusal> full_flow(const onnx::OnnxView& g) {
-  const auto* a = g.node("/flownet/Sub", "Sub");
-  const auto* b = g.node("/flownet/Sub_1", "Sub");
-  if (a != nullptr && b != nullptr && a->inputs.size() == 2 && b->inputs.size() == 2 &&
-      g.base(a->inputs[0]) == "half0" && g.base(b->inputs[0]) == "half1")
-    return {};
-  return refuse(RefusalCode::FieldMissing, "GMFlow: the full-flow pair expected (half0 and half1)");
-}
-
 // height × width: the fusion, where GMFlow estimates the motion.
 struct Geometry {
   int height, width;
@@ -218,7 +207,7 @@ class Net final : public GmflowPairFlowNet {
 
 std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::create(
     const onnx::OnnxView& pair, int height, int width) {
-  if (auto full = full_flow(pair); !full) return std::unexpected(std::move(full.error()));
+  if (auto full = onnx::gmflow_full_flow(pair); !full) return std::unexpected(std::move(full.error()));
   if (height < 32 || width < 32 || height > 2176 || width > 3840 || height % 32 != 0 || width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "native GMFlow: network size not a multiple of 32");
   auto net = std::make_unique<Net>(Geometry{.height = height, .width = width});

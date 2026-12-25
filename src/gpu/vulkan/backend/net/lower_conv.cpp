@@ -17,6 +17,7 @@
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/conv_matrix_wino.h"
+#include "gpu/vulkan/backend/net/conv_planes.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
@@ -321,15 +322,17 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
   }
 }
 
-// The variants that only the autotuner picks, behind the direct kernel, which stays the default choice and
-// its reference: tiles in shared memory (KIRARI_CONV_TILED; tune/deduced.cpp takes them on small grids),
-// products of eight rows (net/conv_m8.h), Winograd of the 3 × 3 from 16 to 64 channels (net/conv_cn_wino.h),
-// Winograd with several tiles per invocation (net/conv_wino_tiles.h), float-sum twins
+// The variants behind the direct kernel, which stays their reference. First that of an input stored in planes
+// (net/conv_planes.h), alone for such an input and taken before any other (tune/deduced.h, recipe_choice).
+// Then those that only the autotuner picks: tiles in shared memory (KIRARI_CONV_TILED; tune/deduced.cpp takes
+// them on small grids), products of eight rows (net/conv_m8.h), Winograd of the 3 × 3 from 16 to 64 channels
+// (net/conv_cn_wino.h), Winograd with several tiles per invocation (net/conv_wino_tiles.h), float-sum twins
 // (net/conv_float_twins.h), weights kept in the registers of a subgroup (net/conv_resident.h; on matrices,
 // net/conv_resident_matrix.h) and Winograd F(4×4), one tile per lane (net/conv_lane_wino.h) or on matrices
 // (net/conv_matrix_wino.h), only taken by a duel (tune/autotune.h).
 void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
+  detail::add_planes_candidates(graph, node, target, out);
   add_tiled_candidates(graph, node, target, out);  // just behind the direct kernel and Winograd
   detail::add_wino_tiles_candidates(out);          // just behind the winograd ones, before any matrix variant
   detail::add_float_twins(target, out);            // behind them: the earlier candidates keep their order

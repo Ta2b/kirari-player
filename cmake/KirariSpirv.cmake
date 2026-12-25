@@ -74,6 +74,10 @@ set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16 net_conv_re
     artcnn_c16_dot2 artcnn_c32_dot2
     net_conv_lane_wino_dot2_f16
     CACHE INTERNAL "Shaders kept out of spirv-opt and spirv-val")
+# The shaders of KIRARI_SPIRV_PLAIN are validated, not optimised: NVIDIA's driver takes seconds rather than
+# tens of them over gmflow_attention_matrix as glslc writes it, for the same code to within a few instructions.
+set(KIRARI_SPIRV_PLAIN gmflow_attention_matrix gmflow_attention_matrix_wide
+    CACHE INTERNAL "Shaders kept out of spirv-opt")
 # Cached: include_guard(GLOBAL) only runs this file once, and another folder calling kirari_add_spirv would
 # not see an ordinary variable set here.
 set(KIRARI_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_FILE}" CACHE INTERNAL "SPIR-V to C++ conversion script")
@@ -109,7 +113,7 @@ function(_kirari_spirv_command source name defines out_dir out_inc)
   set(glslc_opt -O)
   set(separate_opt "")
   set(spirv_tools "")
-  if(name IN_LIST KIRARI_SPIRV_UNCHECKED)
+  if(name IN_LIST KIRARI_SPIRV_UNCHECKED OR name IN_LIST KIRARI_SPIRV_PLAIN)
     set(glslc_opt "")
   elseif(name IN_LIST KIRARI_SPIRV_OPT_APART)
     set(glslc_opt "")

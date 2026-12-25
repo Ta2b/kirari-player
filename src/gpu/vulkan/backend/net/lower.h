@@ -57,7 +57,8 @@ class Lowerer {
   std::expected<void, Refusal> node(std::size_t index, const KernelChoice& choice);
 
   // Fusions between nodes (lower() only: the autotuner times a single node): SPAN's end-of-block gate into
-  // the 3 × 3 that precedes it (net/conv_gate.h).
+  // the 3 × 3 that precedes it (net/conv_gate.h), what follows an InstanceNormalization into its last pass
+  // (net/instance_norm.h).
   void fuse_across_nodes() { fuse_ = true; }
 
   Program take() {
@@ -116,6 +117,9 @@ class Lowerer {
   // GMFlow's transformer (net/lower_matrix.cpp): MatMul, then Softmax and the normalizations.
   std::expected<void, Refusal> mat_mul(std::size_t index);
   std::expected<void, Refusal> normalize(std::size_t index);
+  // InstanceNormalization by lines of eight float16 channels, with the nodes that follow it
+  // (net/instance_norm.h); false, nothing being emitted, where x or y does not allow it.
+  std::expected<bool, Refusal> instance_norm(std::size_t index, const Bound& x, const Bound& y);
   // net_strided.comp (net/lower_strided.cpp): rank 5 to 8, Gather of affine indices, comparisons, Where.
   struct StridedArgs {
     lower::Dims dims;  // the output, contiguous
@@ -146,9 +150,11 @@ class Lowerer {
   std::expected<Binding, Refusal> prelu_slope(const lower::Node& n, const lower::Epilogue& e,
                                               std::uint32_t channels);
   // SPAN's end-of-block gate, computed by the 3 × 3 Conv before it (net/conv_gate.h): the tensor it adds to
-  // that Conv's output, bound, its shape in constants; then the gate itself, which emits nothing.
+  // that Conv's output, bound, its shape in constants.
   std::expected<Binding, Refusal> gate_residual(const lower::Node& gate, detail::ConvConstants& constants);
-  void absorb_gate(std::size_t conv, std::size_t gate);
+  // The nodes, each the only reader of the one before it and the first of `node`, are computed by the
+  // dispatch of `node`: they emit nothing, and the tensors in between are never written.
+  void absorb(std::size_t node, std::span<const std::size_t> nodes);
   // The kernel of the chosen variant: direct, coopmat, coopmat_m8, cN_wino, winograd_tiles, resident,
   // matrix_wino or lane_wino.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
@@ -162,6 +168,8 @@ class Lowerer {
                                             std::uint32_t split);
   // coopmat_m8 variant, on products of eight rows (net/conv_m8.cpp).
   std::expected<void, Refusal> conv_matrix_m8(std::size_t index, const KernelChoice& choice);
+  // planes variant, from an image stored in planes (net/conv_planes.cpp).
+  std::expected<void, Refusal> conv_planes(std::size_t index, const KernelChoice& choice);
   // cN_wino variants, vertical Winograd F(2,3) of the 3 × 3 from 16 to 64 channels (net/conv_cn_wino.cpp).
   std::expected<void, Refusal> conv_cn_wino(std::size_t index, const KernelChoice& choice);
   // winograd_tiles variants, several F(2×2, 3×3) tiles per invocation (net/conv_wino_tiles.cpp).

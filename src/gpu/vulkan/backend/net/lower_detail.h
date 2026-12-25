@@ -2,14 +2,18 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
 #include "core/types.h"
 #include "gpu/vulkan/backend/net/params.h"
 #include "lower/graph.h"
+#include "lower/memory_plan.h"
 
 namespace kirari::gpu::vk::net::detail {
 
@@ -19,6 +23,11 @@ void put_f(std::vector<std::uint32_t>& push, float value);
 
 // A refusal naming the operator and the node.
 std::unexpected<Refusal> refuse_node(RefusalCode code, const lower::Node& node, std::string_view detail);
+// The only node that reads v after node; nothing if there are several (v must then exist) or none.
+std::optional<std::size_t> sole_reader(const lower::Graph& graph, std::size_t node, lower::TensorId v);
+// Can v never be written, its only reader being fused with its producer: neither a graph output, nor stored
+// in another tensor, nor the place of one.
+bool unseen(const lower::Graph& graph, lower::TensorId v, std::span<const lower::Alias> aliases);
 // Groups of a dispatch in y and z: the minimum Vulkan guarantees (maxComputeWorkGroupCount).
 inline constexpr std::uint32_t kMaxGroups = 65535;
 // Division rounded up: a number of groups or tiles, on 32 bits or, for a width in bytes or a product already

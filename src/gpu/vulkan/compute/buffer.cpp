@@ -21,12 +21,24 @@ Done check_range(const Buffer& buffer, VkDeviceSize offset, VkDeviceSize size, s
 
 }  // namespace
 
+VkDeviceAddress address_of(const VkContext& context, const BufferView& view) {
+  if (view.buffer == VK_NULL_HANDLE || !context.caps().enabled.buffer_device_address ||
+      context.fn().vkGetBufferDeviceAddress == nullptr)
+    return 0;
+  const VkBufferDeviceAddressInfo info{.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
+                                       .buffer = view.buffer};
+  return context.fn().vkGetBufferDeviceAddress(context.device(), &info) + view.offset;
+}
+
 std::expected<Buffer, Refusal> Buffer::create(const VkContext& context, MemoryAllocator& memory,
                                               VkDeviceSize size, MemoryUse use) {
   if (size == 0) return refuse(RefusalCode::FieldOutOfRange, "buffer of 0 B");
+  const VkBufferUsageFlags address = context.caps().enabled.buffer_device_address
+                                         ? VkBufferUsageFlags{VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT}
+                                         : 0;
   const VkBufferCreateInfo info{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
                                 .size = size,
-                                .usage = kUsage,
+                                .usage = kUsage | address,
                                 .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
   const DeviceFunctions& fn = context.fn();
   VkBuffer buffer = VK_NULL_HANDLE;

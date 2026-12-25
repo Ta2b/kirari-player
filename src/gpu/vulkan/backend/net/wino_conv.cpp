@@ -133,7 +133,7 @@ void Lowerer::emit_wino(std::size_t index, detail::WinoConv conv, std::string_vi
   const Binding b{.kind = BindingKind::Blob, .index = add_blob(std::move(biases))};
   emit(index, std::string(shader), std::move(conv.constants),
        {conv.x, w, b, conv.slope, conv.residual, conv.y}, {}, groups);
-  if (conv.gate) absorb_gate(index, *conv.gate);
+  if (conv.gate) absorb(index, std::array{*conv.gate});
 }
 
 }  // namespace kirari::gpu::vk::net

@@ -1,0 +1,44 @@
+#version 450
+// GMFlow's convex upsampling (arXiv 2111.13680, after RAFT, arXiv 2003.12039): each fine vector of the flow
+// is a mean of the nine vectors around its token, zero outside the image, four times as long; the softmax of
+// its nine weights in float. The weights come in planes: neighbour after neighbour, 4 × 4 fine places each.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(std430, binding = 0) readonly buffer Mask { float16_t v[]; } mask;
+layout(std430, binding = 1) readonly buffer Flow { vec2 v[]; } flow;
+layout(std430, binding = 2) writeonly buffer Out { vec2 v[]; } fine;
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+} pc;
+
+void main() {
+  const ivec2 size = ivec2(pc.width, pc.height), at = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(at, size))) return;
+  const int plane = size.x * size.y, side = int(gl_WorkGroupID.z), place = at.y * size.x + at.x;
+  vec2 around[9];
+  [[unroll]] for (int tap = 0; tap < 9; ++tap) {
+    const ivec2 to = at + ivec2(tap % 3, tap / 3) - 1;
+    const bool inside = all(greaterThanEqual(to, ivec2(0))) && all(lessThan(to, size));
+    around[tap] = inside ? 4.0 * flow.v[side * plane + to.y * size.x + to.x] : vec2(0.0);
+  }
+  [[dont_unroll]] for (int sub = 0; sub < 16; ++sub) {
+    float share[9], peak = -1e30;
+    [[unroll]] for (int tap = 0; tap < 9; ++tap) {
+      share[tap] = float(mask.v[(side * 144 + tap * 16 + sub) * plane + place]);
+      peak = max(peak, share[tap]);
+    }
+    float total = 0.0;
+    vec2 sum = vec2(0.0);
+    [[unroll]] for (int tap = 0; tap < 9; ++tap) {
+      const float by = exp(share[tap] - peak);
+      total += by;
+      sum += by * around[tap];
+    }
+    fine.v[side * 16 * plane + (4 * at.y + sub / 4) * 4 * size.x + 4 * at.x + sub % 4] = sum / total;
+  }
+}

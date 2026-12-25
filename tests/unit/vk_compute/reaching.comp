@@ -1,0 +1,24 @@
+#version 450
+// Test kernel of the buffers reached by address (Recorder::dispatch_reaching): each word of `to` becomes that
+// of `from`, plus one.
+#extension GL_EXT_buffer_reference : require
+
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer From {
+  uint v[];
+};
+layout(buffer_reference, std430, buffer_reference_align = 16) writeonly buffer To {
+  uint v[];
+};
+
+layout(push_constant) uniform Push {
+  From from;
+  To to;
+  uint count;
+} pc;
+
+void main() {
+  const uint i = gl_GlobalInvocationID.x;
+  if (i < pc.count) pc.to.v[i] = pc.from.v[i] + 1u;
+}

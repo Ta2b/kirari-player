@@ -63,8 +63,9 @@ namespace kirari::gpu::vk::net {
 // matrix products by rows of four values; 54: without matrices, the Conv by tiles from sixteen input channels
 // on, in settings of its own on NVIDIA's driver; 55: the gate gives the layers of an untried kernel back to
 // their known one, and under the strict rule keeps a loss above 80 dB (kGateStrictDb): the artifacts sent
-// back to the reference kernels are rebuilt
-inline constexpr std::uint32_t kArtifactVersion = 55;
+// back to the reference kernels are rebuilt; 56: InstanceNormalization by lines, with what follows it
+// (net/instance_norm.h), and the Conv of an input in planes (net/conv_planes.h)
+inline constexpr std::uint32_t kArtifactVersion = 56;
 
 struct ShaderHash {
   std::string shader;

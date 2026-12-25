@@ -298,6 +298,8 @@ struct ComputeFeatures {
   VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                        .pNext = &v13,
                                        .shaderFloat16 = VK_TRUE,
+                                       .shaderInt8 = VK_TRUE,
+                                       .bufferDeviceAddress = VK_TRUE,
                                        .vulkanMemoryModel = VK_TRUE};
   VkPhysicalDeviceVulkan11Features v11{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
                                        .pNext = &v12,

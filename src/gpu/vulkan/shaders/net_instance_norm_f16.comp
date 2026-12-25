@@ -1,0 +1,128 @@
+#version 450
+// InstanceNormalization of a float16 Nhwc16 tensor at the pace of the memory: where net_normalize.comp goes
+// through each channel by itself, three times, value by value, the channels of an image go together here, by
+// lines of eight that a pixel stores side by side. Three dispatches:
+//   0  Σd and Σd² of each channel over a run of lines, d its distance to the first pixel of the image: the
+//      variance is then not lost behind the square of a large mean;
+//   1  from the sums of the runs, what multiplies each channel and what is added to it;
+//   2  the output, with the nodes that follow when they are fused (net/instance_norm.h): Relu, the addition
+//      of a tensor, Relu.
+// Reference: lower/op_matrix.cpp (eval_normalize).
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#define KIRARI_NET_F16
+#include "net_tensor.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(constant_id = 0) const uint STEP = 0;
+layout(constant_id = 1) const uint TS = 0;  // type of the scale, then of the bias
+layout(constant_id = 2) const uint TB = 0;
+layout(constant_id = 3) const bool BIAS = false;
+layout(constant_id = 4) const bool FIRST_RELU = false;
+layout(constant_id = 5) const bool RESIDUAL = false;
+layout(constant_id = 6) const bool LAST_RELU = false;
+
+layout(std430, binding = 0) readonly buffer Src { uvec4 v[]; } src;
+KIRARI_NET_BUFFER(1, scale, readonly)
+KIRARI_NET_BUFFER(2, bias, readonly)
+layout(std430, binding = 3) readonly buffer Residual { uvec4 v[]; } residual;
+layout(std430, binding = 4) writeonly buffer Dst { uvec4 v[]; } dst;
+// Of each image, run and channel: the two sums; then of each image and channel: the factor and the term.
+layout(std430, binding = 5) buffer Work { vec2 v[]; } work;
+
+layout(push_constant) uniform Push {
+  uint images;
+  uint lines;     // of an image
+  uint across;    // of a pixel
+  uint width;     // of a step of a group: whole pixels
+  uint run;       // lines of a run, whole steps
+  uint runs;      // of an image
+  uint channels;  // of the tensor; those stored beyond receive 0
+  float epsilon;
+} pc;
+
+shared vec2 partial[256 * 8];
+
+vec4 low(uvec4 line) { return vec4(unpackHalf2x16(line.x), unpackHalf2x16(line.y)); }
+vec4 high(uvec4 line) { return vec4(unpackHalf2x16(line.z), unpackHalf2x16(line.w)); }
+vec4 relu(vec4 v) { return mix(vec4(0.0), v, greaterThan(v, vec4(0.0))); }
+
+uint sums_at(uint image, uint run) { return (image * pc.runs + run) * pc.across * 8u; }
+uint factors_at(uint image) { return (pc.images * pc.runs + image) * pc.across * 8u; }
+
+// The lines of a run that the invocation takes, all of the same eight channels.
+#define EACH_LINE(l)                                                                          \
+  const uint first_ = gl_WorkGroupID.y * pc.lines, run_ = gl_WorkGroupID.x * pc.run;          \
+  const uint end_ = first_ + min(run_ + pc.run, pc.lines);                                    \
+  if (gl_LocalInvocationIndex < pc.width)                                                     \
+    for (uint l = first_ + run_ + gl_LocalInvocationIndex; l < end_; l += pc.width)
+
+void sums() {
+  const uint lane = gl_LocalInvocationIndex;
+  const uvec4 origin = src.v[gl_WorkGroupID.y * pc.lines + lane % pc.across];
+  const vec4 from[2] = vec4[2](low(origin), high(origin));
+  vec4 sum[2] = vec4[2](vec4(0.0), vec4(0.0)), square[2] = sum;
+  EACH_LINE(l) {
+    const uvec4 line = src.v[l];
+    const vec4 a = low(line) - from[0], b = high(line) - from[1];
+    sum[0] += a;
+    sum[1] += b;
+    square[0] += a * a;
+    square[1] += b * b;
+  }
+  for (uint e = 0u; e < 8u; ++e) partial[lane * 8u + e] = vec2(sum[e >> 2u][e & 3u], square[e >> 2u][e & 3u]);
+  barrier();
+  const uint to = sums_at(gl_WorkGroupID.y, gl_WorkGroupID.x);
+  for (uint c = lane; c < pc.across * 8u; c += 256u) {
+    vec2 total = vec2(0.0);
+    for (uint l = c / 8u; l < 256u; l += pc.across) total += partial[l * 8u + c % 8u];
+    work.v[to + c] = total;
+  }
+}
+
+void factors() {
+  const uint i = gl_GlobalInvocationID.x, stored = pc.across * 8u;
+  const uint image = i / stored, c = i % stored;
+  if (image >= pc.images) return;
+  vec2 total = vec2(0.0);
+  for (uint run = 0u; run < pc.runs; ++run) total += work.v[sums_at(image, run) + c];
+  total /= float(pc.lines / pc.across);
+  vec2 factor = vec2(0.0);
+  if (c < pc.channels) {
+    const uvec4 origin = src.v[image * pc.lines + c / 8u];
+    const float from = (c % 8u < 4u ? low(origin) : high(origin))[c % 4u];
+    factor.x = KIRARI_LOAD(scale, TS, c) / sqrt(max(total.y - total.x * total.x, 0.0) + pc.epsilon);
+    factor.y = -(from + total.x) * factor.x;
+    if (BIAS) factor.y += KIRARI_LOAD(bias, TB, c);
+  }
+  work.v[factors_at(image) + c] = factor;
+}
+
+void apply_() {
+  const uint at = factors_at(gl_WorkGroupID.y) + gl_LocalInvocationIndex % pc.across * 8u;
+  mat2x4 by, plus;
+  for (uint e = 0u; e < 8u; ++e) {
+    const vec2 factor = work.v[at + e];
+    by[e >> 2u][e & 3u] = factor.x;
+    plus[e >> 2u][e & 3u] = factor.y;
+  }
+  EACH_LINE(l) {
+    const uvec4 line = src.v[l];
+    mat2x4 y = mat2x4(low(line) * by[0] + plus[0], high(line) * by[1] + plus[1]);
+    if (FIRST_RELU) y = mat2x4(relu(y[0]), relu(y[1]));
+    if (RESIDUAL) {
+      const uvec4 other = residual.v[l];
+      y += mat2x4(low(other), high(other));
+    }
+    if (LAST_RELU) y = mat2x4(relu(y[0]), relu(y[1]));
+    const f16vec4 a = to_half4(y[0]), b = to_half4(y[1]);
+    dst.v[l] = uvec4(packFloat2x16(a.xy), packFloat2x16(a.zw), packFloat2x16(b.xy), packFloat2x16(b.zw));
+  }
+}
+
+void main() {
+  if (STEP == 0u) sums();
+  if (STEP == 1u) factors();
+  if (STEP == 2u) apply_();
+}

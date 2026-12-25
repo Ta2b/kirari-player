@@ -1,12 +1,14 @@
 // GMFSS Fortuna Union in the chain (upscale_gmfss.cpp): its two graphs found next to RIFE, fixed to
-// playback's padded planes, built then loaded at the work size. On an engine that has its kernels
-// (BackendCaps::gmfss): CUDA, native, and Vulkan, whole. A refusal leaves RIFE alone, the reason in the log,
+// playback's padded planes, built then loaded at the work size, on an engine that runs them
+// (BackendCaps::gmfss). CUDA has kernels for both graphs; Vulkan has some for the pair, cut in pieces, and
+// goes back to the whole pair if they are refused. A refusal leaves RIFE alone, the reason in the log,
 // remembered for the session.
 #include <expected>
 #include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "app/play/engines/gmfss_model.h"
@@ -19,56 +21,77 @@
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 #include "onnx/gmfss_fused.h"
+#include "onnx/gmfss_pair_pieces.h"
 #include "onnx/gmfss_pair_split.h"
 
 namespace kirari::app::play {
 namespace {
 
-// A consistent pair of manifests, for the native kernels: GMFlow estimates the motion at the fusion's size,
-// which the verdict judges against Vulkan.
-std::expected<void, Refusal> select_gmfss_manifests(GmfssModels& models, int height, int width) {
-  if (auto pair = derive_pumped(
-          [model = models.pair, height, width] { return onnx::derive_gmfss_pair(model, height, width); }))
-    models.pair = std::move(*pair);
-  else
-    return std::unexpected(std::move(pair.error()));
-  if (auto fusion = derive_pumped(
-          [model = models.fusion, height, width] { return onnx::derive_gmfss_fused(model, height, width); }))
-    models.fusion = std::move(*fusion);
-  else
-    return std::unexpected(std::move(fusion.error()));
-  return {};
+// A graph replaced by the manifest that the engine's kernels read, derived from it for the fusion's size.
+using Derivation = std::expected<std::filesystem::path, Refusal> (*)(const std::filesystem::path& model,
+                                                                     int height, int width);
+std::expected<std::filesystem::path, Refusal> manifest_of(const std::filesystem::path& model,
+                                                          Derivation derive, const kernels::RifeGeometry& g) {
+  return derive_pumped([model, derive, height = g.padded_height / 2, width = g.padded_width / 2] {
+    return derive(model, height, width);
+  });
 }
 
-struct GmfssNetworks {
-  std::unique_ptr<gpu::Engine> pair;
-  std::unique_ptr<gpu::Engine> fusion;
-};
-using GmfssLoad = std::expected<std::optional<GmfssNetworks>, Refusal>;
+// The engines of GMFSS on a chain's backend; nothing in an engine: window closed during its build.
+struct GmfssLoad {
+  using Loaded = std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal>;
 
-GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
-                               const GmfssModels& models, const kernels::RifeGeometry& g, bool direct) {
-  const auto build = [&](const std::filesystem::path& model, const gpu::Shape& shape, std::string name,
-                         gpu::Lane lane) {
+  Player& p;
+  const gpu::BackendInit& init;
+  const ChainEngines& c;
+  const kernels::RifeGeometry& g;
+  const GmfssModels& graphs;
+  InnerFallbacks& inner;
+  std::string pieces_key;  // of the pair in pieces refused under Vulkan
+  bool on_cuda;
+
+  Loaded pair() const;
+  Loaded fusion() const;
+
+ private:
+  Loaded engine(const std::filesystem::path& model, const gpu::Shape& shape, std::string name,
+                gpu::Lane lane) const {
     return prepare_engine(p, init, *c.backend, model, shape,
                           EngineLabel{.name = std::move(name),
                                       .model = core::to_utf8(model.stem()),
                                       .role = gpu::EngineRole::Interpolation,
                                       .width = static_cast<int>(shape.dims[3]),
                                       .height = static_cast<int>(shape.dims[2]),
-                                      .first_build_s = direct ? 1.0 : kDefaultBuildSeconds},
+                                      .first_build_s = on_cuda ? 1.0 : kDefaultBuildSeconds},
                           played_lane(lane, c.one_lane));
-  };
-  auto pair =
-      build(models.pair, gpu::Shape{.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}},
-            i18n::tr("GMFSS (pair)"), gpu::Lane::Pair);
-  if (!pair) return std::unexpected(std::move(pair.error()));
-  if (!*pair) return std::nullopt;
-  auto fusion = build(models.fusion, gpu::Shape{.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
-                      i18n::tr("GMFSS (fusion)"), gpu::Lane::Interpolate);
-  if (!fusion) return std::unexpected(std::move(fusion.error()));
-  if (!*fusion) return std::nullopt;
-  return GmfssNetworks{.pair = std::move(**pair), .fusion = std::move(**fusion)};
+  }
+  Loaded pair_engine(const std::filesystem::path& model) const {
+    return engine(model, gpu::Shape{.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}},
+                  i18n::tr("GMFSS (pair)"), gpu::Lane::Pair);
+  }
+};
+
+// Under CUDA, GMFlow estimates the motion at the fusion's size, which the verdict judges against Vulkan.
+GmfssLoad::Loaded GmfssLoad::pair() const {
+  if (!on_cuda && inner.refused(ChainStage::Motion, pieces_key) != nullptr) return pair_engine(graphs.pair);
+  const auto manifest =
+      manifest_of(graphs.pair, on_cuda ? onnx::derive_gmfss_pair : onnx::derive_gmfss_pieces, g);
+  Loaded loaded = manifest ? pair_engine(*manifest) : std::unexpected(manifest.error());
+  if (loaded || on_cuda || !engine_may_retry(loaded.error())) return loaded;
+  log_channel("app")->warn("GMFSS pair in pieces refused ({}): the whole graph", loaded.error().detail);
+  inner.failed(ChainStage::Motion, pieces_key, loaded.error());
+  return pair_engine(graphs.pair);
+}
+
+GmfssLoad::Loaded GmfssLoad::fusion() const {
+  std::filesystem::path model = graphs.fusion;
+  if (on_cuda) {
+    auto manifest = manifest_of(model, onnx::derive_gmfss_fused, g);
+    if (!manifest) return std::unexpected(std::move(manifest.error()));
+    model = std::move(*manifest);
+  }
+  return engine(model, gpu::Shape{.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
+                i18n::tr("GMFSS (fusion)"), gpu::Lane::Interpolate);
 }
 
 void configure_gmfss(ChainEngines& c, WorkSize size) {
@@ -108,8 +131,6 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
     p.add_notice(i18n::ui_tr("GMFSS unavailable: RIFE plays instead"));
     return true;
   }
-  // The native kernels (".gmfssfused", ".gmfsspair" manifests) only exist under CUDA: Vulkan builds both
-  // whole graphs.
   const bool on_cuda = caps.name == "cuda";
   // An old export can remain in a personal folder ahead of the package's new models.
   std::string dropped;
@@ -124,9 +145,10 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const GmfssModels& chosen = *usable;
   const WorkSize size = c.work;
   const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height, kernels::kGmfssAlign);
-  const bool cuda_direct = on_cuda;
-  const std::string key =
-      inner_key(cuda_direct ? "gmfss-cuda" : "gmfss", library, chosen.pair, g.padded_width, g.padded_height);
+  const auto key_of = [&](std::string_view what) {
+    return inner_key(what, library, chosen.pair, g.padded_width, g.padded_height);
+  };
+  const std::string key = key_of(on_cuda ? "gmfss-cuda" : "gmfss");
   if (inner.refused(ChainStage::Motion, key, StagePart::Gmfss) != nullptr) {
     log->info("GMFSS union refused earlier in the session: {}", without);
     return true;
@@ -141,23 +163,25 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   };
   auto fixed = fixed_gmfss(chosen, size, g, paths::derived_models(p.paths));
   if (!fixed) return refused(fixed.error());
-  const auto attempt = [&](bool native) -> GmfssLoad {
-    if (!native) return build_gmfss_networks(p, init, c, fixed->graphs, g, false);
-    GmfssModels cut = fixed->graphs;
-    if (auto manifests = select_gmfss_manifests(cut, g.padded_height / 2, g.padded_width / 2); !manifests)
-      return std::unexpected(std::move(manifests.error()));
-    return build_gmfss_networks(p, init, c, cut, g, cuda_direct);
-  };
   // --gmfss-lanes: GMFSS alone on the parallel lanes, settled before its engines load (played_lane).
   c.one_lane = !p.options.gmfss_lanes;
-  // Under CUDA, the native kernels only, without falling back on the whole graphs; a refusal leaves RIFE in
-  // its place, its reason in the log. Vulkan builds both whole graphs.
-  auto loaded = attempt(cuda_direct);
-  if (!loaded) return refused(loaded.error());
-  if (!*loaded) return false;
-  c.gmfss_pair = std::move((**loaded).pair);
-  c.gmfss_fusion = std::move((**loaded).fusion);
-  if (cuda_direct) c.native_networks.push_back(std::move(fixed->judged));
+  const GmfssLoad load{.p = p,
+                       .init = init,
+                       .c = c,
+                       .g = g,
+                       .graphs = fixed->graphs,
+                       .inner = inner,
+                       .pieces_key = key_of("gmfss-pieces"),
+                       .on_cuda = on_cuda};
+  auto pair = load.pair();
+  if (!pair) return refused(pair.error());
+  if (!*pair) return false;
+  auto fusion = load.fusion();
+  if (!fusion) return refused(fusion.error());
+  if (!*fusion) return false;
+  c.gmfss_pair = std::move(**pair);
+  c.gmfss_fusion = std::move(**fusion);
+  if (on_cuda) c.native_networks.push_back(std::move(fixed->judged));
   configure_gmfss(c, size);
   return true;
 }

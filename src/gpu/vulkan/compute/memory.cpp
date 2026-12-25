@@ -201,8 +201,14 @@ std::expected<MemoryAllocator::Block*, Refusal> MemoryAllocator::new_block(std::
                   std::format("memory budget of {} B reached: {} B reserved, block of {} B requested",
                               limits_.budget, reserved_, size));
   }
-  const VkMemoryAllocateInfo info{
-      .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = size, .memoryTypeIndex = type};
+  // The buffers of the GPU may be reached by address (Buffer::create).
+  const VkMemoryAllocateFlagsInfo addressed{.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO,
+                                            .flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT};
+  const bool by_address = tiling == Tiling::Linear && context_.caps().enabled.buffer_device_address;
+  const VkMemoryAllocateInfo info{.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+                                  .pNext = by_address ? &addressed : nullptr,
+                                  .allocationSize = size,
+                                  .memoryTypeIndex = type};
   VkDeviceMemory memory = VK_NULL_HANDLE;
   VkResult allocated = context_.fn().vkAllocateMemory(context_.device(), &info, nullptr, &memory);
   // The driver is short where the budget, taken once at creation, is not (another program took video memory

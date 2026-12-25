@@ -15,6 +15,7 @@
 #include "gpu/vulkan/backend/net/conv_lane_wino.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_matrix_wino.h"
+#include "gpu/vulkan/backend/net/conv_planes.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
 #include "gpu/vulkan/backend/net/conv_resident_wino.h"
@@ -108,6 +109,22 @@ namespace detail {
 std::unexpected<Refusal> refuse_node(RefusalCode code, const lower::Node& node, std::string_view detail) {
   return std::unexpected(
       Refusal{.code = code, .detail = std::format("{} {}: {}", lower::name(node.op), node.name, detail)});
+}
+
+std::optional<std::size_t> sole_reader(const lower::Graph& graph, std::size_t node, lower::TensorId v) {
+  std::optional<std::size_t> reader;
+  for (std::size_t k = node + 1; k < graph.nodes.size(); ++k) {
+    if (!std::ranges::contains(graph.nodes[k].inputs, v)) continue;
+    if (reader) return std::nullopt;
+    reader = k;
+  }
+  return reader;
+}
+
+bool unseen(const lower::Graph& graph, lower::TensorId v, std::span<const lower::Alias> aliases) {
+  if (std::ranges::contains(graph.outputs, v)) return false;
+  if (v < aliases.size() && aliases[v].parent != lower::kNoTensor) return false;
+  return std::ranges::none_of(aliases, [&](const lower::Alias& a) { return a.parent == v; });
 }
 
 std::uint32_t count_of(const Desc4& d) {
@@ -208,12 +225,27 @@ void Lowerer::emit_linear(std::size_t node, std::string shader, std::vector<std:
        {static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), 1});
 }
 
+void Lowerer::absorb(std::size_t node, std::span<const std::size_t> nodes) {
+  if (nodes.empty()) return;
+  absorbed_.resize(graph_.nodes.size(), false);
+  aliases_.resize(graph_.tensors.size());
+  // What is never written is stored in the output: the life of the output thus starts at this node, and the
+  // memory plan does not give it the place of a tensor that this dispatch still reads.
+  const lower::TensorId output = graph_.nodes[nodes.back()].outputs[0];
+  aliases_[graph_.nodes[node].outputs[0]] = {.parent = output};
+  for (const std::size_t n : nodes) {
+    absorbed_[n] = true;
+    if (const lower::TensorId v = graph_.nodes[n].outputs[0]; v != output) aliases_[v] = {.parent = output};
+  }
+}
+
 // --- Dispatching a node ---
 
 std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const KernelChoice& choice) {
   if (choice.variant.starts_with(detail::kMatrixResident)) return conv_resident_matrix(index, choice);
   if (choice.variant.starts_with(detail::kResidentWino)) return conv_resident_wino(index, choice);
   if (choice.variant == detail::kMatrixM8) return conv_matrix_m8(index, choice);
+  if (choice.variant == detail::kPlanes) return conv_planes(index, choice);
   if (detail::cn_wino_channels(choice.variant)) return conv_cn_wino(index, choice);
   if (detail::wino_tiles_base(choice.variant)) return conv_wino_tiles(index, choice);
   if (choice.variant.starts_with(detail::kResident)) return conv_resident(index, choice);

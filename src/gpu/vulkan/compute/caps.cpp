@@ -29,6 +29,8 @@ std::string version_text(std::uint32_t version) {
 void read_v12(const VkPhysicalDeviceVulkan12Features& v12, Features& f) {
   f.timeline_semaphore = f.timeline_semaphore || yes(v12.timelineSemaphore);
   f.shader_float16 = f.shader_float16 || yes(v12.shaderFloat16);
+  f.shader_int8 = f.shader_int8 || yes(v12.shaderInt8);
+  f.buffer_device_address = f.buffer_device_address || yes(v12.bufferDeviceAddress);
   f.vulkan_memory_model = f.vulkan_memory_model || yes(v12.vulkanMemoryModel);
   f.vulkan_memory_model_device_scope =
       f.vulkan_memory_model_device_scope || yes(v12.vulkanMemoryModelDeviceScope);
@@ -87,6 +89,12 @@ void read_link(const VkBaseInStructure& link, Features& f) {
     case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES: {
       const auto& float16 = reinterpret_cast<const VkPhysicalDeviceShaderFloat16Int8Features&>(link);
       f.shader_float16 = f.shader_float16 || yes(float16.shaderFloat16);
+      f.shader_int8 = f.shader_int8 || yes(float16.shaderInt8);
+      break;
+    }
+    case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES: {
+      const auto& address = reinterpret_cast<const VkPhysicalDeviceBufferDeviceAddressFeatures&>(link);
+      f.buffer_device_address = f.buffer_device_address || yes(address.bufferDeviceAddress);
       break;
     }
     default:
@@ -268,18 +276,20 @@ std::string describe(const DeviceCaps& caps) {
   if (f.vulkan_memory_model) matrices += ", Vulkan memory model";
   if (f.mixed_float_dot) matrices += ", paired float16 products (VALVE)";
   if (f.buffer_float32_atomic_add) matrices += ", atomic float addition";
+  if (f.buffer_device_address) matrices += ", buffer addresses";
   const auto flag = [](bool on, const char* name) { return on ? std::format(", {}", name) : std::string{}; };
   return std::format(
-      "{} ({} {}), Vulkan {}, device {}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
+      "{} ({} {}), Vulkan {}, device {}{}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
       "invocations, "
       "shared {} B, buffer {} B{}{}",
       caps.device_name, caps.driver_name, caps.driver_info, version_text(caps.api_version), model_text(caps),
       caps.pci ? std::format(", PCI {}", pci_text(*caps.pci)) : std::string{},
       flag(f.timeline_semaphore, "timeline"), flag(f.storage_buffer_16bit, "16-bit storage"),
       flag(f.shader_float16, "fp16"), flag(caps.float16_to_nearest, "fp16 rounded to nearest"),
-      flag(f.shader_int16, "int16"), flag(f.subgroup_size_control, "subgroup control"),
-      flag(f.compute_full_subgroups, "full subgroups"), caps.subgroup_size, caps.max_push_constants,
-      caps.max_workgroup_invocations, caps.max_shared_memory, caps.max_storage_buffer_range,
+      flag(f.shader_int16, "int16"), flag(f.shader_int8, "int8"),
+      flag(f.subgroup_size_control, "subgroup control"), flag(f.compute_full_subgroups, "full subgroups"),
+      caps.subgroup_size, caps.max_push_constants, caps.max_workgroup_invocations, caps.max_shared_memory,
+      caps.max_storage_buffer_range,
       caps.compute_units != 0 ? std::format(", {} compute units", caps.compute_units) : std::string{},
       matrices);
 }

@@ -1,0 +1,47 @@
+#version 450
+// GMFlow's global matching and its propagation of the flow, at an eighth of the image (gmflow_match.glsl):
+// each token against all those of the other image, whose places are averaged and give a displacement; then
+// against all those of its own image, whose flows are averaged. The projections of the propagation's keys are
+// folded into those of its queries (gmflow.glsl).
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow_match.glsl"
+
+layout(local_size_x = 64) in;
+
+layout(constant_id = 0) const bool kPropagation = false;
+
+layout(std430, binding = 0) readonly buffer Tokens { uvec4 v[]; } tokens;  // of both images
+layout(std430, binding = 1) writeonly buffer Out { vec2 v[]; } result;      // from a to b, then from b to a
+layout(std430, binding = 2) readonly buffer Flow { vec2 v[]; } flow;
+layout(std430, binding = 3) readonly buffer Weights { uvec4 v[]; } weights;  // the queries' matrix, their bias
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint plane;
+} pc;
+
+void main() {
+  const uint token = gl_GlobalInvocationID.x, side = gl_WorkGroupID.y;
+  if (token >= pc.plane) return;
+  const uint own = (side * pc.plane + token) * kLines;
+  const uint keys = (kPropagation ? side : 1u - side) * pc.plane;
+  vec2 query[kPairs];
+#define TOKEN(i) tokens.v[own + i]
+  if (kPropagation) {
+    EACH_LINE(i) {
+      const uvec4 line = weights.v[128u * kLines + i];
+      EACH_WORD(j) query[4u * i + j] = vec2(halves(line[j]));
+    }
+    GMFLOW_PROJECT(query, TOKEN, weights.v, 0u)
+  } else {
+    EACH_LINE(i) { const uvec4 line = TOKEN(i); EACH_WORD(j) query[4u * i + j] = vec2(halves(line[j])); }
+  }
+  Average mean = no_average();
+  [[dont_unroll]] for (uint key = 0u; key < pc.plane; ++key) {
+#define KEY(i) tokens.v[(keys + key) * kLines + (i)]
+    GMFLOW_SCORE(score, query, KEY)
+    weigh(mean, score, kPropagation ? flow.v[keys + key] : vec2(key % pc.width, key / pc.width));
+  }
+  const vec2 value = mean.sum / mean.total;
+  result.v[side * pc.plane + token] = kPropagation ? value : value - vec2(token % pc.width, token / pc.width);
+}

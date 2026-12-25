@@ -21,6 +21,9 @@ struct Features {
   bool storage_buffer_16bit = false;  // "_f16" variants of the kernels (float16_t tensors)
   bool shader_float16 = false;        // fp16 compute (networks)
   bool shader_int16 = false;
+  bool shader_int8 = false;
+  // The kernels that reach their buffers by address (GL_EXT_buffer_reference): address_of, buffer.h.
+  bool buffer_device_address = false;
   bool subgroup_size_control = false;   // Vulkan 1.3
   bool compute_full_subgroups = false;  // Vulkan 1.3
   bool vulkan_memory_model = false;     // required by the cooperative matrix shaders

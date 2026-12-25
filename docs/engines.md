@@ -218,8 +218,8 @@ it and 15.5 with the box ticked (RTX 4070 Ti, in playback, ABBA of five pairs).
 
 ### Fused networks
 
-RIFE, DistilDRBA, TemporalFix, GMFSS (both full graphs, splats by our shaders) and ArtCNN follow the CUDA recipes
-where they pay off:
+RIFE, DistilDRBA, TemporalFix, GMFSS (its pair in pieces, its fusion a full graph, splats by our shaders) and ArtCNN
+follow the CUDA recipes where they pay off:
 
 - **RIFE**: the last block only computes flow and mask (`net/head_split.h`, `keep_output_channels`); blocks
   write Y laid out by DepthToSpace phase, as their reader takes it (`output_by_phase`); the first convolution of the
@@ -249,10 +249,24 @@ where they pay off:
 - **TemporalFix**: fused by pieces and kernels of its own (`nets/tfix/fused_engine.h`;
   [`temporalfix.md`](temporalfix.md), "Under Vulkan"), with the cached encoder graph as fallback. At 1080p and half
   size, 5.1 → 2.6 ms per window on the L4, 20.7 → 8.8 on the T4 without matrices.
-- **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
-  the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
-  longer writes 3.5 GiB and reads 3.3 GiB of them each time, for 209 MiB of video memory more; at 1280 × 768, it
-  takes 70 MiB less. Counted on the graph, the time not measured on a card.
+- **GMFSS**: its pair runs in pieces (`onnx/gmfss_pair_pieces.h`, `nets/gmfss`). Three small graphs go through the
+  engine above: the encoder, the upsampling mask and the metric network. Our kernels do GMFlow and all that ties the
+  pieces, from the tokens to the motions, with the recipes of the CUDA ones. Where NVIDIA's own driver lists the
+  products (RTX, `DeviceProfile::matrix_lanes`), GMFlow's transformer and its matching over the whole image run on the
+  tensor cores: queries and keys compared in 8 bits, the rest in float16, and each weight stored where the lane that
+  multiplies it reads it, one read of 16 bytes for eight of 2. When the network loads, they are compared with the
+  portable kernels on noise: 40 dB asked on the tokens of each scale, 44 to 45 on an L4 and a T4. If they are refused,
+  the portable kernels play; if the pieces are, the whole graph does.
+  Two kernels of the engine come from there and serve every network: InstanceNormalization by lines of 16 bytes, in one
+  dispatch with the residual and the activations that follow it (`net/instance_norm.h`; in the encoder, on the T4:
+  111.5 → 5.3 ms), and the convolution of an image stored in planes (`net/conv_planes.h`: 49.9 → 3.2 ms).
+  A pair at 1080p and 900 MHz, from the whole graph to the pieces: 1,344 → 80 ms on the L4, 2,439 → 162 on the T4;
+  there without matrices, 2,583 → 1,170.
+  The whole graph is also what the verdict compares CUDA with. In it, what depends on no image (GMFlow's shifted
+  window masks, its coordinate grids) is computed once, when the network is loaded, and kept in the arena
+  (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no longer writes 3.5 GiB and reads 3.3 GiB of them
+  each time, for 209 MiB of video memory more; at 1280 × 768, it takes 70 MiB less. Counted on the graph, the time not
+  measured on a card.
   GMFlow's two matchings weigh positions by a softmax, then subtract the token's own: these sums, and the 81 weights
   of the local one, are in f32 (`lower::promote_position_sums`), where the graph has them in FP16. Against ONNX Runtime
   in FP32, the worst of three images of a drawn scene (T4): 45.2 → 53.9 dB at 640 × 360, 53.5 → 61.9 at 1280 × 720,

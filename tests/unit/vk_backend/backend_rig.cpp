@@ -6,6 +6,8 @@
 #include <cstring>
 #include <format>
 #include <fstream>
+#include <iostream>
+#include <string_view>
 
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/compute/buffer.h"
@@ -63,11 +65,16 @@ void copy_buffers(VulkanBackend& backend, VkBuffer from, VkDeviceSize from_offse
 
 std::unique_ptr<VulkanBackend> make_backend(const std::filesystem::path& cache_dir, BackendOptions options,
                                             std::uint32_t trials) {
+  // The benches read the profile of the networks, which the backend only logs.
+  BackendLog log;
+  if (options.profile_dispatches)
+    log = [](BackendLogLevel, std::string_view text) { std::cout << text << '\n'; };
   auto backend = kirari::test::with_validation([&](bool validation, kirari::test::ValidationSink sink) {
     BackendOptions wanted = options;
     wanted.validation = validation;
     wanted.validation_sink = std::move(sink);
-    return VulkanBackend::create(BackendInit{.cache_dir = cache_dir, .trials = trials}, std::move(wanted));
+    return VulkanBackend::create(BackendInit{.cache_dir = cache_dir, .log = log, .trials = trials},
+                                 std::move(wanted));
   });
   if (!backend) {
     const RefusalCode code = backend.error().code;

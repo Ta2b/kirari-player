@@ -32,8 +32,10 @@ kirari_add_module(vk_backend
     net/engine.cpp
     net/head_split.cpp
     net/hoist.cpp
+    net/instance_norm.cpp
     net/lower.cpp
     net/conv_m8.cpp
+    net/conv_planes.cpp
     net/conv_matrix.cpp
     net/conv_matrix_wino.cpp
     net/conv_cn_wino.cpp
@@ -80,6 +82,16 @@ kirari_add_module(vk_backend
     sched/stage_clock.cpp
     backend.cpp
     nets/drba/backend.cpp
+    nets/gmfss/backend.cpp
+    nets/gmfss/flow_choice.cpp
+    nets/gmfss/flow_steps.cpp
+    nets/gmfss/flow_tiles.cpp
+    nets/gmfss/flow_weights.cpp
+    nets/gmfss/gmflow_net.cpp
+    nets/gmfss/matching.cpp
+    nets/gmfss/pair_engine.cpp
+    nets/gmfss/transformer.cpp
+    nets/gmfss/transformer_matrix.cpp
     nets/rife/backend.cpp
   DEPS kirari::vk_compute kirari::gpu kirari::lower kirari::core_types
   PRIVATE_DEPS kirari::core kirari::kernels kirari::onnx kirari::dep::spdlog)
@@ -124,6 +136,8 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_resident_wino_f16.comp"
     "${shaders}/net_conv_dw_f16.comp"
     "${shaders}/net_conv_depthwise_f16.comp"
+    "${shaders}/net_conv_planes_f16.comp"
+    "${shaders}/net_instance_norm_f16.comp"
     "${shaders}/rife_fused_encode_matrix.comp"
     "${shaders}/rife_fused_glue_matrix.comp"
     "${shaders}/rife_fused_motion_matrix.comp"
