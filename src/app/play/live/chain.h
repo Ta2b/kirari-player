@@ -120,9 +120,6 @@ struct Chain {
   std::function<void()> retry_cuda;
   ManualTracks* manual_tracks = nullptr;           // the tracks chosen by hand, for the next videos
   std::optional<std::filesystem::path> next_file;  // dropped on the window, or the neighbouring episode
-  std::optional<std::int64_t> next_start_us;       // PlayFile: the next file's instant (otherwise the resume
-                                                   // point)
-  bool next_paused = false;                        // PlayFile: the next file opens paused
   EpisodeSearch* episodes = nullptr;  // Player::episodes, which a step to a neighbouring episode asks
   bool rederive = false;              // another screen or source size, the preset rebuilds the chain
   std::filesystem::path luts_dir;     // paths::luts, for an output that turns to HDR (apply_looks)
