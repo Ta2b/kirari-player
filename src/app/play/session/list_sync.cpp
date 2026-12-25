@@ -1,15 +1,17 @@
 // The progress sent to the lists (list_sync.h).
 #include "app/play/session/list_sync.h"
 
+#include <algorithm>
 #include <format>
 
 #include "app/play/system/json_scan.h"
 
 namespace kirari::app::play {
 
-bool episode_watched(std::int64_t position_us, std::int64_t duration_us) {
+bool episode_watched(std::int64_t position_us, std::int64_t duration_us, std::int64_t played_us) {
   return duration_us > 0 && position_us >= 0 &&
-         static_cast<double>(position_us) >= kWatchedShare * static_cast<double>(duration_us);
+         static_cast<double>(position_us) >= kWatchedShare * static_cast<double>(duration_us) &&
+         played_us >= std::min(kWatchedPlayedUs, duration_us / kWatchedPlayedPart);
 }
 
 std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int episodes,

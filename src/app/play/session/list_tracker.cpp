@@ -115,7 +115,8 @@ void ListTracker::keep_to(bool anilist, bool mal) {
 }
 
 void ListTracker::queue_watched(const ListWatch& watch) {
-  if (queued_file_ == watch.file || !episode_watched(watch.position_us, watch.duration_us)) return;
+  if (queued_file_ == watch.file || !episode_watched(watch.position_us, watch.duration_us, watch.played_us))
+    return;
   if (!folder_ || !follows(watch)) return;
   queue_.add(watch, *folder_);
   queued_file_ = watch.file;

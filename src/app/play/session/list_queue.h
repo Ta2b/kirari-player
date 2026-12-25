@@ -19,7 +19,8 @@ struct ListWatch {
   std::optional<EpisodeName> name;  // nothing: not an episode (no tracking)
   std::int64_t position_us = 0;
   std::int64_t duration_us = 0;
-  bool anilist = false;  // the settings
+  std::int64_t played_us = 0;  // of this video since it was opened (played_time.h)
+  bool anilist = false;        // the settings
   bool mal = false;
 };
 

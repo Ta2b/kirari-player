@@ -1,9 +1,9 @@
 // List tracking during playback (AniList and MyAnimeList, off by default): each series of a folder is
 // confirmed once (the card at the top left, series_card.h, shows the question), then each episode watched at
-// 85 % moves forward the list of the connected accounts (list_accounts.h), in the background. The list only
-// moves forward (list_sync.h). A confirmed series follows the title read in the file name when it was
-// confirmed: another anime in the same folder has its own question, once. The episodes waiting are
-// queued per series (list_queue.h); a failed send (no network) is retried like the series search
+// 85 %, some of it really played, moves forward the list of the connected accounts (list_accounts.h), in the
+// background. The list only moves forward (list_sync.h). A confirmed series follows the title read in the
+// file name when it was confirmed: another anime in the same folder has its own question, once. The episodes
+// waiting are queued per series (list_queue.h); a failed send (no network) is retried like the series search
 // (series_retry_delay); a refused token is not retried, the account needs reconnecting in the menu; an entry
 // the service refuses for good (list_client.h) is dropped with a message. The tracker lives as long as the
 // player: an outage over the end of a video holds its episode back, the next videos or the home screen see it

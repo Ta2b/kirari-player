@@ -148,6 +148,7 @@ void follow_lists(Player& p, const Chain& chain) {
                    .name = p.series ? p.series->name() : std::nullopt,
                    .position_us = view.position_us,
                    .duration_us = view.duration_us,
+                   .played_us = p.played.total_us(),
                    .anilist = chain.running.anilist_list,
                    .mal = chain.running.mal_list});
   tell_lists(p.ui.controls(), p.lists->take_sent(), host_now_us());

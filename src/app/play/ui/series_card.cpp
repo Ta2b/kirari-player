@@ -94,8 +94,8 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
   const std::vector<CardSlot> slots = card_row(needs, inner, ImGui::GetStyle().ItemSpacing.x);
   if (card_button(i18n::tr("Yes"), slots.front().width, true))
     answer = SeriesAnswer{.folder = question_->folder, .chosen = series};
-  panel::tip(i18n::tr("Yes"), i18n::tr("The episodes of this folder advance this series in your lists, from "
-                                       "85% of each episode on."));
+  panel::tip(i18n::tr("Yes"), i18n::tr("The episodes of this folder advance this series in your lists, each "
+                                       "once watched to 85%."));
   if (others) {
     if (!slots[1].new_line) ImGui::SameLine();
     if (card_button(i18n::tr("Other season"), slots[1].width, false)) choosing_ = !choosing_;
