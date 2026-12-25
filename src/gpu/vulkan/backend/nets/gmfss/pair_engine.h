@@ -1,14 +1,16 @@
 // The pair of GMFSS Fortuna Union on the Vulkan backend with its networks cut out (onnx/gmfss_pair_pieces.h):
 // the input and the outputs of the whole graph, which the stage (upscale_gmfss.cpp) does not tell apart.
-// Three networks of convolutions, each a NetEngine, and between them the kernels of GmfssFlow: GMFlow's
+// Four networks of convolutions, each a NetEngine, and between them the kernels of GmfssFlow: GMFlow's
 // attentions, which the graph does by products of matrices of tens of megabytes, need no more than their
-// tokens.
+// tokens. The first two take one image: a pair that follows the last one only encodes its second image, and
+// takes from the last pair what that one made of the first.
 #pragma once
 
 #include <array>
 #include <cstddef>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -28,13 +30,14 @@
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
 #include "gpu/vulkan/compute/recording_sets.h"
+#include "kernels/spec/gmfss.h"
 #include "onnx/gmfss_pair_pieces.h"
 
 namespace kirari::gpu::vk {
 
 class GmfssPairEngine final : public Engine {
  public:
-  // The sets of tensors whose recordings are kept: the stage alternates two.
+  // The sets of tensors whose recordings are kept: the stage alternates two, and three banks of features.
   static constexpr std::size_t kMaxSteps = 8;
 
   // pieces: the networks of key, loaded; net: the rest of the pair. Refused: InputMismatch (a piece of
@@ -48,6 +51,7 @@ class GmfssPairEngine final : public Engine {
 
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
+  bool next_gmfss_pair(bool follows) override { return follows_ = follows && last_.has_value(); }
   // Which kernels GMFlow has, for the log (ChosenFlow).
   const std::string& flow_kernels() const { return flow_kernels_; }
 
@@ -67,9 +71,12 @@ class GmfssPairEngine final : public Engine {
                                        std::span<const Tensor> outputs);
 
  private:
-  // What our kernels do on a set of tensors: the frames, then the outputs.
+  // What the pair gives of one image: the halved one, then the three levels of its features.
+  using Image = std::array<BufferView, 1 + kernels::kGmfssLevels>;
+
+  // What our kernels do on a set of tensors: the halved images, then the motions.
   struct Steps {
-    std::array<BufferView, 1 + kOutputs> io{};
+    std::array<BufferView, 2 + 2 * kernels::kGmfssLevels> io{};
     std::unique_ptr<Recording> motion;
     std::unique_ptr<Recording> metric;
     void retire(RetiredRecordings& retired) {
@@ -77,13 +84,27 @@ class GmfssPairEngine final : public Engine {
       retired.retire(std::move(metric));
     }
   };
+  // The second image of the last pair becomes the first one: its tensors, then those that this pair gives,
+  // which are often the same ones (bind_feature_views, upscale_gmfss.cpp).
+  struct Handover {
+    std::array<BufferView, 2 * std::tuple_size_v<Image>> io{};
+    std::unique_ptr<Recording> copies;
+    void retire(RetiredRecordings& retired) { retired.retire(std::move(copies)); }
+  };
 
   GmfssPairEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
-      : context_(context), memory_(memory), pipelines_(pipelines), steps_(context.destroyed(), kMaxSteps) {}
+      : context_(context),
+        memory_(memory),
+        pipelines_(pipelines),
+        steps_(context.destroyed(), kMaxSteps),
+        handovers_(context.destroyed(), kMaxSteps) {}
   void name_tensors();
-  std::expected<std::unique_ptr<Steps>, Refusal> make_steps(std::span<const BufferView> io);
+  std::expected<std::unique_ptr<Steps>, Refusal> make_steps(const decltype(Steps::io)& io);
   Done submit(BackendQueue& queue, onnx::GmfssPiece piece, std::span<const BufferView> inputs,
               std::span<const BufferView> outputs);
+  // The networks of image `side` of the frames.
+  Done encode(BackendQueue& queue, const BufferView& frames, std::size_t side, const Image& image);
+  Done hand_over(BackendQueue& queue, const Image& from, const Image& to);
 
   VkContext& context_;
   MemoryAllocator& memory_;
@@ -99,7 +120,10 @@ class GmfssPairEngine final : public Engine {
   std::vector<std::string> outputs_;
   std::vector<Shape> shapes_;  // of the outputs
   RecordingSets<Steps> steps_;
+  RecordingSets<Handover> handovers_;
   RetiredRecordings retired_;
+  std::optional<Image> last_;  // the second image of the last pair, whose features the flow still holds
+  bool follows_ = false;
 };
 
 }  // namespace kirari::gpu::vk

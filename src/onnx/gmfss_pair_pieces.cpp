@@ -39,6 +39,8 @@ std::string_view piece_name(GmfssPiece piece) {
   switch (piece) {
     case GmfssPiece::Encode:
       return "encode";
+    case GmfssPiece::Backbone:
+      return "backbone";
     case GmfssPiece::Mask:
       return "mask";
     case GmfssPiece::Metric:
@@ -53,18 +55,20 @@ SplitPiece gmfss_piece(GmfssPiece piece, int height, int width) {
   SplitPiece cut{.name = std::string(piece_name(piece)), .inputs = {}, .outputs = {}};
   switch (piece) {
     case GmfssPiece::Encode:
-      cut.inputs = {half_tensor("frames", {1, 6, 2 * h, 2 * w})};
+      cut.inputs = {half_tensor("/Slice_1_output_0", {1, 3, 2 * h, 2 * w})};
       cut.outputs = {
-          half_tensor("feature0_1", {1, 64, h, w}),
           half_tensor("feature1_1", {1, 64, h, w}),
-          half_tensor("source0_2", {1, 128, h / 2, w / 2}),
           half_tensor("source1_2", {1, 128, h / 2, w / 2}),
-          half_tensor("source0_3", {1, 192, h / 4, w / 4}),
           half_tensor("source1_3", {1, 192, h / 4, w / 4}),
-          half_tensor("half0", {1, 3, h, w}),
           half_tensor("half1", {1, 3, h, w}),
-          half_tensor("/flownet/backbone/trident_conv/Conv_output_0", {2, 128, h / 4, w / 4}),
-          half_tensor("/flownet/backbone/trident_conv/Conv_1_output_0", {2, 128, h / 8, w / 8}),
+          half_tensor("/flownet/Div_1_output_0", {1, 3, h, w}),
+      };
+      break;
+    case GmfssPiece::Backbone:
+      cut.inputs = {half_tensor("/flownet/Concat_output_0", {1, 3, h, w})};
+      cut.outputs = {
+          half_tensor("/flownet/backbone/trident_conv/Conv_output_0", {1, 128, h / 4, w / 4}),
+          half_tensor("/flownet/backbone/trident_conv/Conv_1_output_0", {1, 128, h / 8, w / 8}),
       };
       break;
     case GmfssPiece::Mask:
@@ -85,9 +89,9 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair_pieces(const std
       kGmfssPairCut, pair, height, width,
       [&](std::span<const std::byte> bytes) -> std::expected<std::vector<SplitPiece>, Refusal> {
         if (auto ok = recognized(bytes); !ok) return std::unexpected(std::move(ok.error()));
-        return std::vector{gmfss_piece(GmfssPiece::Encode, height, width),
-                           gmfss_piece(GmfssPiece::Mask, height, width),
-                           gmfss_piece(GmfssPiece::Metric, height, width)};
+        return std::vector{
+            gmfss_piece(GmfssPiece::Encode, height, width), gmfss_piece(GmfssPiece::Backbone, height, width),
+            gmfss_piece(GmfssPiece::Mask, height, width), gmfss_piece(GmfssPiece::Metric, height, width)};
       });
 }
 

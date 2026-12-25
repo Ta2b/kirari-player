@@ -264,7 +264,9 @@ where they pay off:
 - **GMFSS**: its pair and its created images run in pieces (`onnx/gmfss_pieces.h`, `nets/gmfss`): small graphs go
   through the engine above, and our kernels do the rest, with the recipes of the CUDA ones. If the pieces are refused,
   the whole graph plays.
-  For the pair, the graphs are the encoder, the upsampling mask and the metric network. Our kernels do GMFlow and all
+  For the pair, the graphs are the encoder of an image, GMFlow's backbone, the upsampling mask and the metric network.
+  The second image of a pair is the first one of the next: the next pair copies what the last one made of it, and
+  encodes one image instead of two (`nets/gmfss/pair_engine.h`): 64 → 54 ms on the L4. Our kernels do GMFlow and all
   that ties the pieces, from the tokens to the motions. Where NVIDIA's own driver lists the products (RTX,
   `DeviceProfile::matrix_lanes`), GMFlow's transformer and its matching over the whole image run on the tensor cores:
   queries and keys compared in 8 bits, the rest in float16, and each weight stored where the lane that multiplies it
@@ -280,9 +282,9 @@ where they pay off:
   the convolution of an image stored in planes (`net/conv_planes.h`: 49.9 → 3.2 ms), and the LeakyRelu that the
   convolutions apply as they read their image, when only they read it (`lower::fuse_input_activations`): no tensor is
   written for it, which takes 12.7 ms off a created image on the L4.
-  At 1080p and 900 MHz, from the whole graphs to the pieces: with matrices, a pair 1,344 → 64 ms on the L4 and 2,439 →
-  125 on the T4, an image 161 → 60 and 174 → 129 to 136 (a T4 slows down as it warms up); without, a pair 2,583 → 963
-  on the T4, an image 179 → 147 on the L4.
+  At 1080p and 900 MHz, from the whole graphs to the pieces: with matrices, a pair that follows another 1,344 → 54 ms on
+  the L4 and 2,439 → 107 to 113 on the T4, an image 161 → 60 and 174 → 129 to 136 (a T4 slows down as it warms up);
+  without, a pair 2,583 → 912 on the T4, an image 179 → 147 on the L4.
   The whole graph is also what the verdict compares CUDA with. In it, what depends on no image (GMFlow's shifted
   window masks, its coordinate grids) is computed once, when the network is loaded, and kept in the arena
   (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no longer writes 3.5 GiB and reads 3.3 GiB of them

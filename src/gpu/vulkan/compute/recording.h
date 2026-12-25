@@ -198,6 +198,10 @@ class Recorder {
   // command since the last one has touched the range.
   Done fill(const BufferView& view, std::uint32_t value);
 
+  // Copies `from` over `to`, a view of the same size that it does not meet, at each execution, after a
+  // barrier if a command since the last one has written the one or touched the other.
+  Done copy(const BufferView& from, const BufferView& to);
+
   // Commands written by the caller with its own functions (copies, timestamps), after a barrier on everything
   // before; what follows waits for them too (their accesses are unknown: the next command has its barrier).
   // Refusal InputMismatch: already ended.
