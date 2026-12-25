@@ -122,6 +122,10 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
   VkPhysicalDevicePCIBusInfoPropertiesEXT pci{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT};
   const bool has_pci = has_extension(extensions, VK_EXT_PCI_BUS_INFO_EXTENSION_NAME);
+  VkPhysicalDeviceShaderSMBuiltinsPropertiesNV multiprocessors{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_SM_BUILTINS_PROPERTIES_NV};
+  VkPhysicalDeviceShaderCoreProperties2AMD cores{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_2_AMD};
   VkPhysicalDeviceSubgroupSizeControlProperties sizes{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
   // The PCI address does not depend on API 1.3, only the subgroup size does: on a 1.2 loader or device, `pci`
@@ -131,6 +135,14 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
   if (api >= VK_API_VERSION_1_3) {
     sizes.pNext = driver.pNext;
     driver.pNext = &sizes;
+  }
+  if (has_extension(extensions, VK_NV_SHADER_SM_BUILTINS_EXTENSION_NAME)) {
+    multiprocessors.pNext = driver.pNext;
+    driver.pNext = &multiprocessors;
+  }
+  if (has_extension(extensions, VK_AMD_SHADER_CORE_PROPERTIES_2_EXTENSION_NAME)) {
+    cores.pNext = driver.pNext;
+    driver.pNext = &cores;
   }
   VkPhysicalDeviceFloatControlsProperties floats{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES, .pNext = &driver};
@@ -157,6 +169,7 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
       .max_workgroup_count = {limits.maxComputeWorkGroupCount[0], limits.maxComputeWorkGroupCount[1],
                               limits.maxComputeWorkGroupCount[2]},
       .max_shared_memory = limits.maxComputeSharedMemorySize,
+      .compute_units = std::max(multiprocessors.shaderSMCount, cores.activeComputeUnitCount),
       .max_storage_buffer_range = limits.maxStorageBufferRange,
       .min_storage_buffer_alignment = limits.minStorageBufferOffsetAlignment,
       .max_image_dimension_2d = limits.maxImageDimension2D,
@@ -243,6 +256,7 @@ std::string describe(const DeviceCaps& caps) {
   if (f.vulkan_memory_model) matrices += ", Vulkan memory model";
   if (f.mixed_float_dot) matrices += ", paired float16 products (VALVE)";
   if (f.buffer_float32_atomic_add) matrices += ", atomic float addition";
+  if (caps.compute_units != 0) matrices += std::format(", {} compute units", caps.compute_units);
   const auto flag = [](bool on, const char* name) { return on ? std::format(", {}", name) : std::string{}; };
   return std::format(
       "{} ({} {}), Vulkan {}, device {}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "

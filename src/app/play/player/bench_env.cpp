@@ -24,12 +24,14 @@ std::span<const BenchVariable> cuda_bench_variables() {
 
 std::span<const BenchVariable> other_bench_variables() {
   static const std::array variables{
-      BenchVariable{"KIRARI_AB_VK_F16P_FLUSH", std::getenv("KIRARI_AB_VK_F16P_FLUSH")},          // env: bench
-      BenchVariable{"KIRARI_AB_VK_ATOMIC_FLOAT", std::getenv("KIRARI_AB_VK_ATOMIC_FLOAT")},      // env: bench
-      BenchVariable{"KIRARI_AB_VK_F16_DOT2", std::getenv("KIRARI_AB_VK_F16_DOT2")},              // env: bench
-      BenchVariable{"KIRARI_AB_VK_RESIDENT", std::getenv("KIRARI_AB_VK_RESIDENT")},              // env: bench
-      BenchVariable{"KIRARI_AB_VK_LANE_WINO", std::getenv("KIRARI_AB_VK_LANE_WINO")},            // env: bench
-      BenchVariable{"KIRARI_AB_VK_MATRIX_WINO", std::getenv("KIRARI_AB_VK_MATRIX_WINO")},        // env: bench
+      BenchVariable{"KIRARI_AB_VK_F16P_FLUSH", std::getenv("KIRARI_AB_VK_F16P_FLUSH")},      // env: bench
+      BenchVariable{"KIRARI_AB_VK_ATOMIC_FLOAT", std::getenv("KIRARI_AB_VK_ATOMIC_FLOAT")},  // env: bench
+      BenchVariable{"KIRARI_AB_VK_F16_DOT2", std::getenv("KIRARI_AB_VK_F16_DOT2")},          // env: bench
+      BenchVariable{"KIRARI_AB_VK_RESIDENT", std::getenv("KIRARI_AB_VK_RESIDENT")},          // env: bench
+      BenchVariable{"KIRARI_AB_VK_LANE_WINO", std::getenv("KIRARI_AB_VK_LANE_WINO")},        // env: bench
+      BenchVariable{"KIRARI_AB_VK_MATRIX_WINO", std::getenv("KIRARI_AB_VK_MATRIX_WINO")},    // env: bench
+      BenchVariable{"KIRARI_AB_VK_MATRIX_RESIDENT",
+                    std::getenv("KIRARI_AB_VK_MATRIX_RESIDENT")},                                // env: bench
       BenchVariable{"KIRARI_AB_VK_MATRIX_M8", std::getenv("KIRARI_AB_VK_MATRIX_M8")},            // env: bench
       BenchVariable{"KIRARI_AB_VK_PIPELINE_STATS", std::getenv("KIRARI_AB_VK_PIPELINE_STATS")},  // env: bench
       BenchVariable{"KIRARI_AB_SWAP_DEPTH", std::getenv("KIRARI_AB_SWAP_DEPTH")},                // env: bench

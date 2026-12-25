@@ -224,8 +224,10 @@ class VulkanBackend final : public Backend {
   void take_resident(std::optional<bool> bench);     // default, or KIRARI_AB_VK_RESIDENT (take_trials)
   void take_lane_wino(std::optional<bool> bench);    // default, or KIRARI_AB_VK_LANE_WINO (take_trials)
   void take_matrix_wino(std::optional<bool> bench);  // default, or KIRARI_AB_VK_MATRIX_WINO (take_trials)
-  void take_matrix_m8(std::optional<bool> bench);    // default, or KIRARI_AB_VK_MATRIX_M8 (take_trials)
-  void settle_tables();                              // preset tables and autotuner mode (open)
+  void take_matrix_resident(
+      std::optional<bool> bench);                  // default, or KIRARI_AB_VK_MATRIX_RESIDENT (take_trials)
+  void take_matrix_m8(std::optional<bool> bench);  // default, or KIRARI_AB_VK_MATRIX_M8 (take_trials)
+  void settle_tables();                            // preset tables and autotuner mode (open)
   bool reference_ = false;  // kReferenceKernels: reference kernels everywhere, separate cache
   bool remeasure_ = false;  // --vk-autotune: the cached artifacts are rebuilt, measured
   std::unique_ptr<VkContext> context_;

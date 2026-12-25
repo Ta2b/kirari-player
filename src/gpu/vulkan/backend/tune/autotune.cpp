@@ -234,7 +234,7 @@ std::vector<KernelChoice> float_sums(std::span<const KernelChoice> candidates, b
 
 namespace {
 
-// Unchecked kernels ("Check kernels" unticked), under the strict gate (interpolation, TemporalFix): no gate
+// Unchecked kernels ("Check kernels" unticked), under the strict gate (DistilDRBA, TemporalFix): no gate
 // would send coopmat_acc16 back to its float tile, and DistilDRBA in float16 sums loses up to 6 dB: float
 // sums only. SPAN (reduced gate) keeps coopmat_acc16: it is its choice with the box ticked too, and without
 // it SPAN with matrices went from 19.4 to 41.9 ms unticked (RTX 4070 Ti, in playback, fresh cache, ABBA of

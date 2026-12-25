@@ -141,6 +141,10 @@ inline constexpr TrialOption kTrialEnv[]{
     // at 1080p: 32.9 ms against 32.8, its known kernels kept on 25 layers of 26. Left to measure: ABBA on a
     // Radeon 860M, SPAN b8f64 at 1080p under Vulkan (under Windows, with =1 and without the variable).
     {"KIRARI_AB_VK_MATRIX_WINO",              Trial::Fallback,  "2027-02-28", "docs/engines.md"},
+    // Vulkan: Conv whose weights stay in registers, on cooperative matrices (net/conv_resident_matrix.h,
+    // Target::matrix_resident), offered by default under NVIDIA's driver, each large layer keeping it only if
+    // it is the faster one there; 0 turns it off (fallback, ABBA), 1 offers it to every card able to run it.
+    {"KIRARI_AB_VK_MATRIX_RESIDENT",          Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Vulkan: Conv on products of eight rows, those of Intel's XMX (net/conv_m8.h, Target::matrix_m8), offered by
     // default under Mesa's Intel driver, each large layer keeping it only if it is the faster one there; 0 turns
     // it off (fallback, ABBA), 1 offers it under Intel's Windows driver too. Compiled for Arc A, Arc B and Lunar

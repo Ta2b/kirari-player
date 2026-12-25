@@ -391,10 +391,10 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 
 // The tool's trials: without cooperative matrices (--vk-no-matrix), full autotuner (--vk-autotune), weights
 // in columns (--vk-weights-columns); the packed fp16 flush through its bench variable
-// (KIRARI_AB_VK_F16P_FLUSH); paired float16 products, weights kept in registers, the Winograd by lanes and
-// that on matrices, products of eight rows, on by default under the drivers device/profile.h names, turned
-// off or forced by KIRARI_AB_VK_F16_DOT2, KIRARI_AB_VK_RESIDENT, KIRARI_AB_VK_LANE_WINO,
-// KIRARI_AB_VK_MATRIX_WINO and KIRARI_AB_VK_MATRIX_M8.
+// (KIRARI_AB_VK_F16P_FLUSH); paired float16 products, weights kept in registers, by lanes or on matrices, the
+// Winograd by lanes and that on matrices, products of eight rows, on by default under the drivers
+// device/profile.h names, turned off or forced by KIRARI_AB_VK_F16_DOT2, KIRARI_AB_VK_RESIDENT,
+// KIRARI_AB_VK_MATRIX_RESIDENT, KIRARI_AB_VK_LANE_WINO, KIRARI_AB_VK_MATRIX_WINO and KIRARI_AB_VK_MATRIX_M8.
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   if ((trials & kTrialVkWeightsColumns) != 0) {
@@ -413,11 +413,12 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
     log(BackendLogLevel::Warn,
         std::format("KIRARI_AB_VK_F16P_FLUSH={} set aside: 16, 32 or 64", flush.refused));
   }
-  take_f16_dot2(on_or_off(std::getenv("KIRARI_AB_VK_F16_DOT2")));        // env: bench
-  take_resident(on_or_off(std::getenv("KIRARI_AB_VK_RESIDENT")));        // env: bench
-  take_lane_wino(on_or_off(std::getenv("KIRARI_AB_VK_LANE_WINO")));      // env: bench
-  take_matrix_wino(on_or_off(std::getenv("KIRARI_AB_VK_MATRIX_WINO")));  // env: bench
-  take_matrix_m8(on_or_off(std::getenv("KIRARI_AB_VK_MATRIX_M8")));      // env: bench
+  take_f16_dot2(on_or_off(std::getenv("KIRARI_AB_VK_F16_DOT2")));                // env: bench
+  take_resident(on_or_off(std::getenv("KIRARI_AB_VK_RESIDENT")));                // env: bench
+  take_lane_wino(on_or_off(std::getenv("KIRARI_AB_VK_LANE_WINO")));              // env: bench
+  take_matrix_wino(on_or_off(std::getenv("KIRARI_AB_VK_MATRIX_WINO")));          // env: bench
+  take_matrix_resident(on_or_off(std::getenv("KIRARI_AB_VK_MATRIX_RESIDENT")));  // env: bench
+  take_matrix_m8(on_or_off(std::getenv("KIRARI_AB_VK_MATRIX_M8")));              // env: bench
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
     remeasure_ = true;
@@ -493,6 +494,21 @@ void VulkanBackend::take_matrix_wino(std::optional<bool> bench) {
         "KIRARI_AB_VK_MATRIX_WINO=1: no effect, matrices of 16 × 16 × 16, fp16 or subgroups of 32 missing");
 }
 
+// The convs whose weights stay in the registers of the subgroups, on cooperative matrices (device/profile.h),
+// timed likewise.
+void VulkanBackend::take_matrix_resident(std::optional<bool> bench) {
+  if (bench == false) {
+    log(BackendLogLevel::Info, "KIRARI_AB_VK_MATRIX_RESIDENT=0: matrix weights kept in registers off");
+    return;
+  }
+  if (vk::take_matrix_resident(profile_, bench == true))
+    log(BackendLogLevel::Info, "Conv with matrix weights kept in registers, timed against the known kernels");
+  else if (bench == true)
+    log(BackendLogLevel::Warn,
+        "KIRARI_AB_VK_MATRIX_RESIDENT=1: no effect, matrices of 16 × 16 × 16, fp16 or subgroups of 32 "
+        "missing");
+}
+
 // The convs on products of eight rows (device/profile.h), timed likewise.
 void VulkanBackend::take_matrix_m8(std::optional<bool> bench) {
   if (bench == false) {
@@ -509,8 +525,9 @@ void VulkanBackend::take_matrix_m8(std::optional<bool> bench) {
 }
 
 // The card's table in the log. Nothing is measured without --vk-autotune, table or not, but for the duels of
-// the new kernels (take_resident, take_lane_wino, take_matrix_wino, take_matrix_m8): a card without its own
-// table takes the choice deduced from its family's rule (tune/deduced.h), not the table of another card.
+// the new kernels (take_resident, take_lane_wino, take_matrix_wino, take_matrix_resident, take_matrix_m8): a
+// card without its own table takes the choice deduced from its family's rule (tune/deduced.h), not the table
+// of another card.
 // Measuring each layer took minutes per network and, at 1080p, tens of GB of RAM.
 void VulkanBackend::settle_tables() {
   const net::PresetSelection tables =

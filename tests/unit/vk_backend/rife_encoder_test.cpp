@@ -1,0 +1,203 @@
+// The encoder of fused RIFE in one launch (nets/rife/encoder.h) against the interpreter on the same four
+// layers, on random weights and images: several widths of strips, numbers of groups and layouts of the
+// weights, through the emulated matrices on any device, and through its own on one that has them.
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <format>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include "../lower/onnx_builder.h"
+#include "../vk_compute/storage_image.h"
+#include "backend_rig.h"
+#include "fused_rig.h"
+#include "gpu/vulkan/backend/nets/rife/encoder.h"
+#include "gpu/vulkan/backend/nets/rife/fused_engine.h"
+#include "gpu/vulkan/backend/nets/rife/glue.h"
+#include "gpu/vulkan/backend/nets/rife/textures.h"
+#include "kernels/ref/half.h"
+#include "lower/import.h"
+#include "lower/shape.h"
+#include "net_rig.h"
+#include "onnx/rife_split.h"
+#include "test_models.h"
+
+using kirari::lower::test::attr_float;
+using kirari::lower::test::attr_ints;
+using kirari::lower::test::ModelBuilder;
+
+namespace kirari::gpu::vk::test {
+namespace {
+
+// As a file is loaded: only the shape of its input is known.
+kirari::lower::Graph encoder_graph(std::int64_t h, std::int64_t w, float second_slope = 0.2F) {
+  ModelBuilder m;
+  m.input("x", {1, 3, h, w}, kirari::lower::onnx::kFloat16);
+  std::string from = "x";
+  for (int l = 0; l < 3; ++l) {
+    const std::string n = std::to_string(l);
+    add_weight(m, "w" + n, {16, l == 0 ? 3 : 16, 3, 3}, true, static_cast<std::size_t>(71 + l), 0.2F);
+    add_weight(m, "b" + n, {16}, true, static_cast<std::size_t>(81 + l), 0.3F);
+    const std::int64_t stride = l == 0 ? 2 : 1;
+    m.node("Conv", {from, "w" + n, "b" + n}, {"c" + n},
+           {attr_ints("pads", {1, 1, 1, 1}), attr_ints("strides", {stride, stride})});
+    m.node("LeakyRelu", {"c" + n}, {"r" + n}, {attr_float("alpha", l == 1 ? second_slope : 0.2F)});
+    from = "r" + n;
+  }
+  add_weight(m, "w3", {16, 4, 4, 4}, true, 74, 0.2F);
+  add_weight(m, "b3", {4}, true, 84, 0.3F);
+  m.node("ConvTranspose", {from, "w3", "b3"}, {"y"},
+         {attr_ints("pads", {1, 1, 1, 1}), attr_ints("strides", {2, 2})});
+  m.output("y", kirari::lower::onnx::kFloat16);
+  return require_value(kirari::lower::load_onnx(m.bytes()));
+}
+
+// The colour codes and the encoding of a slot.
+struct Slot {
+  std::vector<std::uint32_t> colors;
+  std::vector<double> encoding;  // four planes
+};
+Slot read_slot(NetRig& rig, const RifeTextures& textures, std::size_t slot) {
+  const auto width = static_cast<std::uint32_t>(textures.width());
+  const auto height = static_cast<std::uint32_t>(textures.height());
+  const std::size_t pixels = std::size_t{width} * height;
+  Slot out;
+  const std::vector<std::byte> colors =
+      require_value(read_image(*rig.context, *rig.memory, textures.set().image(2 * slot), width, height, 4));
+  out.colors.resize(pixels);
+  std::memcpy(out.colors.data(), colors.data(), 4 * pixels);
+  const std::vector<std::byte> halves = require_value(
+      read_image(*rig.context, *rig.memory, textures.set().image((2 * slot) + 1), width, height, 8));
+  out.encoding.resize(4 * pixels);
+  for (std::size_t p = 0; p < pixels; ++p) {
+    for (std::size_t c = 0; c < 4; ++c) {
+      std::uint16_t half = 0;
+      std::memcpy(&half, halves.data() + (((p * 4) + c) * 2), 2);
+      out.encoding[(c * pixels) + p] = static_cast<double>(kernels::ref::half_to_float(half));
+    }
+  }
+  return out;
+}
+
+struct Size {
+  int height;
+  int width;
+};
+
+void check_encoder(NetRig& rig, Size size, const std::vector<RifeEncoderCut>& cuts) {
+  kirari::lower::Graph graph = encoder_graph(size.height, size.width);
+  const net::ConvEncoder encoder = require_value(net::read_encoder(graph));
+  require_ok(kirari::lower::infer_shapes(graph));
+  // Colours below 0 and above 1 too: the codes hold them back, the layers do not.
+  const kirari::lower::Value image =
+      test_values(kirari::lower::DataType::F16, {1, 3, size.height, size.width}, 91, -0.1F, 1.1F);
+  const std::array inputs{kirari::lower::NamedValue{.name = "x", .value = image}};
+  const std::vector<kirari::lower::Value> reference = run_reference(graph, inputs);
+  const std::vector<double> want(reference[0].f.begin(), reference[0].f.end());
+  const std::size_t pixels = static_cast<std::size_t>(size.height) * static_cast<std::size_t>(size.width);
+  std::vector<std::uint32_t> codes(pixels);
+  for (std::size_t p = 0; p < pixels; ++p) {
+    for (std::size_t c = 0; c < 3; ++c) {
+      const float v = std::clamp(image.f[(c * pixels) + p], 0.0F, 1.0F) * 1023.0F;
+      codes[p] |= static_cast<std::uint32_t>(std::nearbyint(v)) << (10 * c);
+    }
+  }
+  const Buffer planes = upload_half(rig, std::vector<double>(image.f.begin(), image.f.end()));
+  const RifeTextures textures =
+      require_value(RifeTextures::create(*rig.context, *rig.memory, size.height, size.width));
+  for (const RifeEncoderCut& cut : cuts) {
+    INFO(size.width << "×" << size.height << ", " << form_name(cut.form) << ", " << cut.teams << " teams of "
+                    << cut.split << " subgroups, " << cut.groups << " groups, weights in "
+                    << (cut.weights_columns ? "columns" : "rows"));
+    const TakenWeights weights = uploaded(rig, rife_encoder_weights(encoder, cut.weights_columns), 4);
+    run_recorded(rig, [&](Recorder& r) {
+      return record_rife_fused_encode_matrix(*rig.pipelines, r, textures, 1, planes.view(), weights, cut);
+    });
+    const Slot got = read_slot(rig, textures, 1);
+    CHECK(got.colors == codes);
+    double worst = 0.0;
+    const double score = psnr_of(got.encoding, want, worst);
+    INFO("PSNR " << score << " dB, maximal deviation " << worst);
+    CHECK(score >= 60.0);
+  }
+}
+
+TEST_CASE("Fused RIFE: the encoder in one launch follows its four layers", "[vk_backend][rife_fused]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  const net::MatrixForm written_out = matrix_forms(rig).front();
+  // Strips of 59 features: 48 + 1 corners in one, 132 + 1 in three, 176 + 1 in exactly three.
+  const auto size = GENERATE(Size{64, 96}, Size{48, 264}, Size{40, 352});
+  check_encoder(rig, size,
+                {{.teams = 4, .split = 1, .groups = 1, .weights_columns = false, .form = written_out},
+                 {.teams = 4, .split = 1, .groups = 7, .weights_columns = true, .form = written_out},
+                 {.teams = 4, .split = 2, .groups = 5, .weights_columns = false, .form = written_out},
+                 {.teams = 2, .split = 1, .groups = 300, .weights_columns = false, .form = written_out}});
+}
+
+TEST_CASE("Fused RIFE: the encoder on the device's matrices follows its four layers",
+          "[vk_backend][rife_fused]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  std::vector<RifeEncoderCut> cuts;
+  for (const net::MatrixForm form : matrix_forms(rig)) {
+    if (form == net::MatrixForm::Emulated) continue;
+    cuts.push_back(rife_encoder_cut(target_in(rig, form)));
+    for (const std::uint32_t split : {1U, 2U})
+      for (const std::uint32_t groups : {1U, 13U, 200U})
+        for (const bool columns : {false, true})
+          cuts.push_back({.teams = 8 / split,
+                          .split = split,
+                          .groups = groups,
+                          .weights_columns = columns,
+                          .form = form});
+  }
+  if (cuts.empty()) SKIP("no 16 × 16 × 16 cooperative matrices with subgroups of 32");
+  check_encoder(rig, GENERATE(Size{64, 96}, Size{544, 960}), cuts);
+}
+
+TEST_CASE("Fused RIFE: an encoder of another structure is refused", "[vk_backend][rife_fused][no_device]") {
+  const kirari::lower::Graph graph = encoder_graph(32, 32);
+  net::ConvEncoder encoder = require_value(net::read_encoder(graph));
+  CHECK(require_value(rife_encoder_weights(encoder, false)).weights.size() == std::size_t{24} * 256);
+  // The kernel has one slope for the three layers.
+  const net::ConvEncoder other = require_value(net::read_encoder(encoder_graph(32, 32, 0.1F)));
+  require_refusal(rife_encoder_weights(other, false), RefusalCode::ShapeInvalid);
+  encoder.tail.out_channels = 3;
+  require_refusal(rife_encoder_weights(encoder, false), RefusalCode::ShapeInvalid);
+  // A graph that stops at the last Conv.
+  kirari::lower::Graph cut = graph;
+  require_ok(net::drop_tail(cut));
+  require_refusal(net::read_encoder(cut), RefusalCode::GraphInvalid);
+}
+
+TEST_CASE("Fused RIFE: the kernels by matrices take the layers of the models",
+          "[vk_backend][rife_fused][no_device]") {
+  const std::filesystem::path model =
+      std::filesystem::path(KIRARI_RIFE_MODEL_DIR) / GENERATE("rife_v4.22_lite.onnx", "rife_v4.25.onnx");
+  if (!std::filesystem::is_regular_file(model)) SKIP("model missing: " << model.string());
+  const TempDir dir("kirari-rife-layers");
+  const auto derived = onnx::derive_rife_fused(model, dir.path(), 64, 128, onnx::RifeFusedOutput::Motion);
+  REQUIRE(derived);
+  const auto manifest = require_value(onnx::load_rife_manifest(*derived));
+  const auto graph_of = [&](std::size_t piece) {
+    return require_value(kirari::lower::load_onnx_file(dir.path() / manifest.pieces[piece]));
+  };
+  CHECK(
+      require_value(rife_encoder_weights(require_value(net::read_encoder(graph_of(0))), false)).bias.size() ==
+      65);
+  for (std::size_t piece = 1; piece < manifest.pieces.size(); ++piece)
+    CHECK(rife_glue_weights(require_value(net::read_head(graph_of(piece))), false));
+}
+
+}  // namespace
+}  // namespace kirari::gpu::vk::test

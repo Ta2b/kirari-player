@@ -111,7 +111,7 @@ TEST_CASE("Duel: the untried kernels of a layer", "[vk_backend][autotune][duel][
   CHECK(offered(kLarge, true).empty());
   // A small layer, a card without the kernels.
   target = amd_target();
-  CHECK(offered(kLarge / 8, false).empty());
+  CHECK(offered(kLarge / 16, false).empty());
   target.resident = false;
   CHECK(offered(kLarge, false).empty());
 }
@@ -228,7 +228,7 @@ TEST_CASE("Duel: with cooperative matrices, their Winograd, in the sums that sui
         net::KernelChoice{.variant = "matrix_wino_acc16", .tuning = {4, 1, 0}});
   // A Winograd rounded in float16 does not go before the strict gate; a small layer has no duel.
   CHECK(offered(radeon, kLarge, true).variant.empty());
-  CHECK(offered(radeon, kLarge / 8).variant.empty());
+  CHECK(offered(radeon, kLarge / 16).variant.empty());
   // Another driver: only when forced; subgroups of 64 only, or no matrices: never.
   DeviceProfile other = radeon;
   other.driver = DriverKind::AmdProprietary;
@@ -239,6 +239,56 @@ TEST_CASE("Duel: with cooperative matrices, their Winograd, in the sums that sui
   other = radeon;
   other.target.matrix_units = other.target.matrix_first = other.target.matrix_f16_acc = false;
   CHECK(offered(other, kLarge, false, true).variant.empty());
+}
+
+TEST_CASE("Duel: with NVIDIA's cooperative matrices, the kernels that keep their weights in registers",
+          "[vk_backend][autotune][duel][no_device]") {
+  DeviceProfile geforce{.family = GpuFamily::NvidiaAda,
+                        .driver = DriverKind::NvidiaProprietary,
+                        .target = {.f16_storage = true,
+                                   .f16_math = true,
+                                   .matrix_units = true,
+                                   .matrix_first = true,
+                                   .matrix_f16_acc = true,
+                                   .subgroup_size = 32,
+                                   .subgroup_min = 32,
+                                   .subgroup_max = 32,
+                                   .max_shared_memory = 49152,
+                                   .compute_units = 60,
+                                   .max_workgroup_invocations = 1536},
+                        .key = "k",
+                        .stable_key = "s"};
+  const auto offered = [](DeviceProfile profile, std::int64_t channels, bool strict = false,
+                          bool forced = false) {
+    const bool done = take_matrix_resident(profile, forced);
+    CHECK(done == profile.target.matrix_resident);
+    CHECK((profile.key == (done ? "k:matrices-registres" : "k")));
+    CHECK((profile.stable_key == (done ? "s:matrices-registres" : "s")));
+    const kirari::lower::Graph graph = three_convs(channels, 540, 960);
+    const std::vector<net::KernelChoice> options = require_value(net::candidates(graph, 1, profile.target));
+    return net::challengers(profile.target, options, kLarge, strict);
+  };
+  // In float16 sums, by Winograd then directly; under the strict gate, the exact products.
+  const std::vector<std::uint32_t> direct{1, 1, 1, 1, 1, 120, 0};
+  CHECK(offered(geforce, 64) ==
+        std::vector{net::KernelChoice{.variant = "wino_resident_acc16", .tuning = {2, 1, 2, 60, 0}},
+                    net::KernelChoice{.variant = "matrix_resident_acc16", .tuning = direct}});
+  CHECK(offered(geforce, 64, true) ==
+        std::vector{net::KernelChoice{.variant = "matrix_resident", .tuning = direct}});
+  // Many channels: the direct products only.
+  const std::vector<net::KernelChoice> wide = offered(geforce, 192);
+  REQUIRE(wide.size() == 1U);
+  CHECK(wide.front().variant == "matrix_resident_acc16");
+  // Another driver: only when forced; no matrices, or subgroups of 64 only: never.
+  DeviceProfile other = geforce;
+  other.driver = DriverKind::Radv;
+  CHECK(offered(other, 64).empty());
+  CHECK(offered(other, 64, false, true).size() == 2U);
+  other.target.subgroup_size = other.target.subgroup_min = other.target.subgroup_max = 64;
+  CHECK(offered(other, 64, false, true).empty());
+  other = geforce;
+  other.target.matrix_units = other.target.matrix_first = other.target.matrix_f16_acc = false;
+  CHECK(offered(other, 64).empty());
 }
 
 TEST_CASE("Duel: kernels that the device cannot run leave the known choice", "[vk_backend][autotune][duel]") {

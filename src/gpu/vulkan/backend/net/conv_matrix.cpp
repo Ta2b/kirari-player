@@ -190,7 +190,7 @@ void matrix_fill_first(const MatrixShape& shape, std::vector<KernelChoice>& matr
     return matrix_subgroups_launched(shape, matrix_tuning(c));
   };
   if (launched(matrix.front()) >= kMatrixFillSubgroups) return;
-  // Float sums, like the first one: the strict gate (RIFE, DistilDRBA) keeps no others.
+  // Float sums, like the first one: the strict gate keeps no others.
   const auto eligible = [](const KernelChoice& c) {
     return c.variant == kMatrix && matrix_tuning(c).halo == 0;
   };

@@ -1,0 +1,120 @@
+#version 450
+// Fused RIFE: the input of a block and its first Conv in one launch, on cooperative matrices with float sums: the
+// images and their encodings, moved by the flow so far, and what the block before found (fused_entry_rows.glsl).
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_TENSOR_F16
+#include "tensor.glsl"
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+// Subgroups of 32 invocations required by the host.
+layout(local_size_x_id = 0) in;
+
+#define KIRARI_SAMPLED_AT 4
+#include "rife_fused_glue.glsl"
+
+const uint KT = TABLES > 0u ? 2u : 1u;
+#define KIRARI_ENTRY_SIZE ivec2(pc.out_width, pc.out_height)
+#define KIRARI_ENTRY_AT 0u
+#include "fused_entry_rows.glsl"
+
+// What the block before found is read in one point of its table, or in four (found_at, rife_fused_glue.glsl).
+const uint FOUND_SCALE = 16u >> TABLES;
+const uint FOUND = TABLES > 0u && FOUND_SCALE <= REDUCE ? POINTS : 1u;
+
+float instant;
+void start_points() { instant = x_instant(); }
+
+// Of each point: the flows of the next step; those of this one, the images that they moved, and what the block before
+// found.
+vec4 flow_ahead[TURNS * POINTS];
+vec4 flow_here[TURNS * POINTS];
+vec3 color_a[TURNS * POINTS];
+vec3 color_b[TURNS * POINTS];
+vec4 coded_a[TURNS * POINTS];
+vec4 coded_b[TURNS * POINTS];
+vec4 first[TURNS * FOUND];
+vec4 second[TURNS * FOUND];
+float third[TURNS * FOUND];
+
+void ask_flows(Spot at) {
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {
+    const vec2 centre = x_centre(uvec2(max(input_at(at, point_of(q)), ivec2(0))));
+    [[unroll]] for (uint t = 0u; t < POINTS; ++t) flow_ahead[q * POINTS + t] = flow_at(x_point(centre, t));
+  }
+}
+
+void ask_points(uint n, Spot at) {
+  [[unroll]] for (uint i = 0u; i < TURNS * POINTS; ++i) flow_here[i] = flow_ahead[i];
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {
+    const vec2 centre = x_centre(uvec2(max(input_at(at, point_of(q)), ivec2(0))));
+    [[unroll]] for (uint t = 0u; t < POINTS; ++t) {
+      const uint i = q * POINTS + t;
+      const vec2 a = x_point(centre, t) + flow_here[i].xy;
+      const vec2 b = x_point(centre, t) + flow_here[i].zw;
+      color_a[i] = textureLod(colors_a, a, 0.0).rgb;
+      color_b[i] = textureLod(colors_b, b, 0.0).rgb;
+      coded_a[i] = textureLod(encoding_a, a, 0.0);
+      coded_b[i] = textureLod(encoding_b, b, 0.0);
+    }
+    if (TABLES == 0u) continue;
+    [[unroll]] for (uint t = 0u; t < FOUND; ++t) {
+      const vec2 from = (FOUND == 1u ? centre : x_point(centre, t)) / float(FOUND_SCALE);
+      first[q * FOUND + t] = textureLod(found_first, from, 0.0);
+      second[q * FOUND + t] = textureLod(found_second, from, 0.0);
+      third[q * FOUND + t] = textureLod(found_last, from, 0.0).r;
+    }
+  }
+}
+
+void store_points(uint n, Spot at) {
+  const float mean = 1.0 / float(POINTS), found_mean = 1.0 / float(FOUND);
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {
+    const uvec2 point = point_of(q);
+    if (point.y > 1u) continue;
+    const ivec2 x = input_at(at, point);
+    const bool inside = drawn(at) && x.x >= 0 && x.x < int(pc.out_width);
+    vec3 ca = vec3(0.0), cb = vec3(0.0);
+    vec4 ea = vec4(0.0), eb = vec4(0.0), flow = vec4(0.0);
+    [[unroll]] for (uint t = 0u; t < POINTS; ++t) {
+      ca += color_a[q * POINTS + t];
+      cb += color_b[q * POINTS + t];
+      ea += coded_a[q * POINTS + t];
+      eb += coded_b[q * POINTS + t];
+      flow += flow_here[q * POINTS + t];
+    }
+    ca *= mean;
+    cb *= mean;
+    ea *= mean;
+    eb *= mean;
+    flow *= mean / float(REDUCE);
+    const uvec4 none = uvec4(0u);
+    const uvec4 low = uvec4(packHalf2x16(ca.rg), packHalf2x16(vec2(ca.b, cb.r)), packHalf2x16(cb.gb),
+                            packHalf2x16(ea.xy));
+    const uvec4 high = uvec4(packHalf2x16(ea.zw), packHalf2x16(eb.xy), packHalf2x16(eb.zw),
+                             packHalf2x16(vec2(instant, 0.0)));
+    put(row_at(n, point.y, 0u, point.x), inside ? low : none, inside ? high : none);
+    if (TABLES == 0u) continue;
+    vec4 a = vec4(0.0), b = vec4(0.0);
+    float c = 0.0;
+    [[unroll]] for (uint t = 0u; t < FOUND; ++t) {
+      a += first[q * FOUND + t];
+      b += second[q * FOUND + t];
+      c += third[q * FOUND + t];
+    }
+    a *= found_mean;
+    b *= found_mean;
+    c *= found_mean;
+    const uvec4 attributes = uvec4(packHalf2x16(a.yz), packHalf2x16(vec2(a.w, b.x)), packHalf2x16(b.yz),
+                                   packHalf2x16(vec2(b.w, c)));
+    const uvec4 rest = uvec4(packHalf2x16(flow.xy), packHalf2x16(flow.zw), packHalf2x16(vec2(a.x, 0.0)), 0u);
+    put(row_at(n, point.y, 1u, point.x), inside ? attributes : none, inside ? rest : none);
+  }
+}
+
+#include "fused_entry_conv.glsl"

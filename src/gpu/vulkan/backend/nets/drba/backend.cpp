@@ -39,7 +39,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
   const std::size_t count = manifest->pieces.size();
   // On a card with matrices, the glue computes the head of block 2 (drba_fused_glue_conv_matrix.comp), whose
   // fixed part is not built, and separate kernels the final ConvTranspose of each block
-  // (rife_fused_project_matrix.comp, drba_fused_project_matrix.comp): its piece stops before it.
+  // (rife_fused_tables_matrix.comp, drba_fused_project_matrix.comp): its piece stops before it.
   const bool matrices = fused_glue_matrix_subgroup(profile_.target) != 0;
   DrbaFusedKey key{.height = h, .width = w, .matrices = matrices};
   // The encoder, the remainder of blocks 0 to 2 (without the fixed channels of their head), then the fixed
@@ -71,7 +71,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
                   .stop = progress.stop};
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
     if (!request) return std::unexpected(std::move(request.error()));
-    // Like fused RIFE (nets/rife/backend.cpp): FP16 and float sums, strict gate. Except block 2 on a card
+    // FP16 tensors and float sums, strict gate, whatever the setting. Except block 2 on a card
     // with matrices when "Speed over precision" is checked, summed in float16: its Convs in c96_wino_f16,
     // 26-27 µs instead of 32-33, the window 0.998 → 0.930 ms (RTX 4070 Ti, 1080p, bench [.drba_fused_bench])
     // for 0.02 dB less against the float interpreter (62.22 → 62.20 dB at tau 0.5); its loss and gain are
@@ -164,7 +164,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_drba_fused(c
     tails = std::move(read->tails);
   }
   auto engine = DrbaFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), head,
-                                        tails, fused_glue_matrix_subgroup(profile_.target));
+                                        tails, profile_.target);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info, std::format("fused DistilDRBA loaded: {}×{}{}", key->width, key->height,
                                          key->matrices ? ", ends of the blocks by matrices" : ""));

@@ -47,18 +47,13 @@ std::size_t leading_constant_dispatches(const lower::Graph& graph, const Program
 }
 
 // The pipeline of a dispatch, whose constants it refers to.
-std::expected<PipelineDesc, Refusal> pipeline_desc(const Dispatch& dispatch) {
-  const std::span<const std::uint32_t> words = spirv::words(dispatch.shader);
-  if (words.empty()) {
-    return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("shader {} missing from the Vulkan engine", dispatch.shader));
-  }
-  return PipelineDesc{.shader = dispatch.shader,
-                      .constants = dispatch.constants,
-                      .buffers = static_cast<std::uint32_t>(dispatch.bindings.size()),
-                      .push_bytes = static_cast<std::uint32_t>(dispatch.push.size() * 4),
-                      .spirv = words,
-                      .subgroup_size = dispatch.subgroup};
+PipelineDesc pipeline_desc(const Dispatch& dispatch) {
+  return {.shader = dispatch.shader,
+          .constants = dispatch.constants,
+          .buffers = static_cast<std::uint32_t>(dispatch.bindings.size()),
+          .push_bytes = static_cast<std::uint32_t>(dispatch.push.size() * 4),
+          .spirv = spirv::words(dispatch.shader),
+          .subgroup_size = dispatch.subgroup};
 }
 
 }  // namespace
@@ -69,8 +64,7 @@ void prepare_pipelines(PipelineCache& pipelines, std::span<const Program> progra
                        const PipelineWatch& watch) {
   std::vector<PipelineDesc> descs;
   for (const Program& program : programs)
-    for (const Dispatch& dispatch : program.dispatches)
-      if (const auto desc = pipeline_desc(dispatch)) descs.push_back(*desc);
+    for (const Dispatch& dispatch : program.dispatches) descs.push_back(pipeline_desc(dispatch));
   pipelines.prepare(descs, watch);
 }
 
@@ -79,9 +73,7 @@ std::expected<std::vector<const Pipeline*>, Refusal> pipelines_of(PipelineCache&
   prepare_pipelines(pipelines, std::span(&program, 1));
   std::vector<const Pipeline*> out;
   for (const Dispatch& dispatch : program.dispatches) {
-    const auto desc = pipeline_desc(dispatch);
-    if (!desc) return std::unexpected(desc.error());
-    const auto pipeline = pipelines.get(*desc);
+    const auto pipeline = pipelines.get(pipeline_desc(dispatch));
     if (!pipeline) return std::unexpected(pipeline.error());
     out.push_back(*pipeline);
   }

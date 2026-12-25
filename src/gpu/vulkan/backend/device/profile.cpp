@@ -39,11 +39,11 @@ std::string_view component(VkComponentTypeKHR type) {
   }
 }
 
-// One m × n × 16 tile per subgroup, A and B of type inputs, sums and result of type sums.
+// One m × n × k tile per subgroup, A and B of type inputs, sums and result of type sums.
 bool offers_tile(std::span<const VkCooperativeMatrixPropertiesKHR> properties, VkComponentTypeKHR inputs,
-                 VkComponentTypeKHR sums, std::uint32_t m = 16, std::uint32_t n = 16) {
+                 VkComponentTypeKHR sums, std::uint32_t m = 16, std::uint32_t n = 16, std::uint32_t k = 16) {
   return std::ranges::any_of(properties, [&](const VkCooperativeMatrixPropertiesKHR& p) {
-    return p.MSize == m && p.NSize == n && p.KSize == 16 && p.AType == inputs && p.BType == inputs &&
+    return p.MSize == m && p.NSize == n && p.KSize == k && p.AType == inputs && p.BType == inputs &&
            p.CType == sums && p.ResultType == sums && p.scope == VK_SCOPE_SUBGROUP_KHR;
   });
 }
@@ -65,8 +65,8 @@ MatrixTiles query_matrix_tiles(const VkContext& context) {
 }  // namespace
 
 MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> properties) {
-  const auto tile = [&](VkComponentTypeKHR sums, std::uint32_t m, std::uint32_t n) {
-    return offers_tile(properties, VK_COMPONENT_TYPE_FLOAT16_KHR, sums, m, n);
+  const auto tile = [&](VkComponentTypeKHR sums, std::uint32_t m, std::uint32_t n, std::uint32_t k = 16) {
+    return offers_tile(properties, VK_COMPONENT_TYPE_FLOAT16_KHR, sums, m, n, k);
   };
   constexpr auto kFloat = VK_COMPONENT_TYPE_FLOAT32_KHR;
   // All the driver's tiles in the log, rather than assuming 16 × 16 × 16.
@@ -81,6 +81,7 @@ MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> prope
           .f16_sums = tile(VK_COMPONENT_TYPE_FLOAT16_KHR, 16, 16),
           .f8_e4m3 = offers_tile(properties, kComponentFloat8E4M3, kFloat),
           .m8_columns = tile(kFloat, 8, 16) ? 16U : (tile(kFloat, 8, 8) ? 8U : 0U),
+          .by_eight = tile(kFloat, 16, 8, 8) && tile(VK_COMPONENT_TYPE_FLOAT16_KHR, 16, 8, 8),
           .shapes = std::move(shapes)};
 }
 
@@ -104,26 +105,29 @@ DeviceProfile profile_device(const VkContext& context) {
   if (!tiles.f32_sums && profile.matrix_allowed && sized && caps.min_subgroup_size <= tiles.m8_columns &&
       tiles.m8_columns <= caps.max_subgroup_size)
     profile.matrix_m8_lanes = tiles.m8_columns;
-  profile.target = net::Target{.f16_storage = f.storage_buffer_16bit,
-                               .f16_math = f.storage_buffer_16bit && f.shader_float16,
-                               .matrix_units = offered,
-                               .matrix_first = offered && !profile.matrix_unlisted,
-                               .matrix_f16_acc = offered && tiles.f16_sums,
-                               .matrix_f16_sums_wide = offered && profile.family == GpuFamily::AmdRdna3,
-                               .direct_two_pixels = profile.family == GpuFamily::IntelXeLp ||
-                                                    profile.family == GpuFamily::IntelXeLpg ||
-                                                    profile.family == GpuFamily::IntelAlchemist,
-                               .nvidia_tiles = profile.driver == DriverKind::NvidiaProprietary,
-                               .subgroup_size = caps.subgroup_size,
-                               // Size required only with full subgroups guaranteed.
-                               .subgroup_min = sized ? caps.min_subgroup_size : 0,
-                               .subgroup_max = sized ? caps.max_subgroup_size : 0,
-                               .max_push_constants = caps.max_push_constants,
-                               .max_shared_memory = caps.max_shared_memory,
-                               .max_workgroup_invocations = caps.max_workgroup_invocations,
-                               .max_workgroup_count_x = caps.max_workgroup_count[0],
-                               .storage_alignment = static_cast<std::uint32_t>(
-                                   std::max<VkDeviceSize>(caps.min_storage_buffer_alignment, 4))};
+  profile.target = net::Target{
+      .f16_storage = f.storage_buffer_16bit,
+      .f16_math = f.storage_buffer_16bit && f.shader_float16,
+      .matrix_units = offered,
+      .matrix_first = offered && !profile.matrix_unlisted,
+      .matrix_f16_acc = offered && tiles.f16_sums,
+      .matrix_f16_sums_wide = offered && profile.family == GpuFamily::AmdRdna3,
+      .matrix_by_eight = offered && tiles.by_eight && profile.family == GpuFamily::NvidiaTuring,
+      .direct_two_pixels = profile.family == GpuFamily::IntelXeLp ||
+                           profile.family == GpuFamily::IntelXeLpg ||
+                           profile.family == GpuFamily::IntelAlchemist,
+      .nvidia_tiles = profile.driver == DriverKind::NvidiaProprietary,
+      .subgroup_size = caps.subgroup_size,
+      // Size required only with full subgroups guaranteed.
+      .subgroup_min = sized ? caps.min_subgroup_size : 0,
+      .subgroup_max = sized ? caps.max_subgroup_size : 0,
+      .max_push_constants = caps.max_push_constants,
+      .max_shared_memory = caps.max_shared_memory,
+      .compute_units = caps.compute_units,
+      .max_workgroup_invocations = caps.max_workgroup_invocations,
+      .max_workgroup_count_x = caps.max_workgroup_count[0],
+      .storage_alignment =
+          static_cast<std::uint32_t>(std::max<VkDeviceSize>(caps.min_storage_buffer_alignment, 4))};
   // driverVersion is encoded differently by each vendor: it goes in raw, with a readable driverInfo.
   profile.stable_key = std::format("{:04x}:{:04x}:{}", caps.vendor_id, caps.device_id, caps.driver_name);
   profile.driver_build = std::format("{}:{:08x}", caps.driver_info, caps.driver_version);
@@ -135,7 +139,7 @@ void drop_matrices(DeviceProfile& profile) {
   profile.matrix_hardware = false;
   profile.matrix_shapes.clear();
   net::Target& t = profile.target;
-  t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_f16_sums_wide = false;
+  t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_f16_sums_wide = t.matrix_by_eight = false;
   profile.matrix_m8_lanes = t.matrix_m8 = 0;
   profile.stable_key += ":sans-matrices";
   profile.key += ":sans-matrices";
@@ -203,6 +207,14 @@ bool take_matrix_wino(DeviceProfile& profile, bool forced) {
   if (!t.matrix_units || !t.f16_math || net::detail::matrix_subgroup(t) != 32) return false;
   t.matrix_b_columns = matrix_b_columns_suited(profile.family);
   set_lowering_recipe(profile, &net::Target::matrix_wino, "wino-matrices");
+  return true;
+}
+
+bool take_matrix_resident(DeviceProfile& profile, bool forced) {
+  const net::Target& t = profile.target;
+  if (profile.driver != DriverKind::NvidiaProprietary && !forced) return false;
+  if (!t.matrix_units || !t.f16_math || net::detail::matrix_subgroup(t) != 32) return false;
+  set_lowering_recipe(profile, &net::Target::matrix_resident, "matrices-registres");
   return true;
 }
 

@@ -69,6 +69,10 @@ struct DeviceCaps {
   std::uint32_t max_workgroup_invocations = 0;
   std::array<std::uint32_t, 3> max_workgroup_count{};
   std::uint32_t max_shared_memory = 0;
+  // The compute units of the device, each with its registers and its shared memory: the multiprocessors of an
+  // NVIDIA card (VK_NV_shader_sm_builtins), the compute units of an AMD card
+  // (VK_AMD_shader_core_properties2); 0: the driver does not say.
+  std::uint32_t compute_units = 0;
   std::uint32_t max_storage_buffer_range = 0;
   VkDeviceSize min_storage_buffer_alignment = 0;
   std::uint32_t max_image_dimension_2d = 0;
