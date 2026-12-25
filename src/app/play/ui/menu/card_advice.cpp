@@ -28,15 +28,14 @@ bool same_value(const ChainSettings& a, const ChainSettings& b, Advised what) {
 // plays: what Auto gives with asked on this machine. by_level: the machine whose level alone would answer.
 AdviceReason reason_of(const ChainSettings& plays, const ChainSettings& asked, const Machine& machine,
                        const Machine& by_level, Advised what) {
-  const bool motion = what == Advised::InterpolationLevel;
-  if (motion && !display_shows_motion(machine.display_hz, kTypicalSource.fps)) return AdviceReason::Display;
+  if (what == Advised::InterpolationLevel && !display_shows_motion(machine.display_hz, kTypicalSource.fps))
+    return AdviceReason::Display;
   if (machine.calibrated && covers(*machine.calibrated, asked)) return AdviceReason::Measured;
   if (same_value(plays, apply_preset(asked, by_level, kTypicalSource), what)) return AdviceReason::CardLevel;
   if (!machine.calibrated) return AdviceReason::Unstated;
   // The estimate of a chain the calibration did not measure keeps the bounds it proved (auto_config.cpp:
   // bounded_estimate): measured when the value is the one of the chain it did measure.
   const CalibratedChain& profile = *machine.calibrated;
-  if (motion ? !profile.tried_rife : !profile.tried_span) return AdviceReason::Unstated;
   ChainSettings measured = asked;
   measured.auto_sharper = profile.tried_span;
   measured.auto_smoother = profile.tried_rife;
@@ -56,6 +55,8 @@ CardAdvice card_advice(const PlaySettings& d, const SettingsChoices& choices, bo
   }
   Machine by_level = machine;
   by_level.calibrated.reset();
+  by_level.explored_work_height = 0;  // kirari bench raised them above the level
+  by_level.explored_rife_model.clear();
   if (exporting) machine.tier = std::max(machine.tier, Tier::Fast);  // Economy leaves both stages out
 
   ChainSettings asked = static_cast<const ChainSettings&>(wanted);

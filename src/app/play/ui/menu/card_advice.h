@@ -21,7 +21,7 @@ inline constexpr std::size_t kAdvisedCount = 3;
 
 // Why Auto plays the advised value; the tooltip only gives a reason that is true.
 enum class AdviceReason : std::uint8_t {
-  Unstated,   // none of the others alone: the level and the calibration both had a say
+  Unstated,   // none of the others alone
   CardLevel,  // what the card's level gives, without a calibration
   Measured,   // this display's calibration measured it
   Display,    // the display shows no frame in between

@@ -163,6 +163,16 @@ TEST_CASE("Advice: the reason given is the one that decided", "[app][menu][advic
   choices.profile = measured({kSpan480});
   CHECK(advice({}, choices, Advised::InterpolationLevel) == "Recommended: RIFE 4.22 lite");
 
+  // The same card: the model comes from neither, the calibration measured another.
+  choices.profile->models.span = std::string(kQualitySpanModel);
+  CHECK(advice({}, choices, Advised::Model) == "Recommended: the default model");
+  // What "kirari bench" found above the level.
+  choices = card(Tier::Normal);
+  choices.explored_work_height = 1080;
+  choices.explored_rife_model = kRife425File;
+  CHECK(advice({}, choices, Advised::WorkHeight) == "Recommended: the source, up to 1080p");
+  CHECK(advice({}, choices, Advised::InterpolationLevel) == "Recommended: RIFE 4.25");
+
   // The screen decides, calibrated or not; an export does not depend on it.
   choices = card(Tier::Ultra);
   choices.display_hz = 30.0;
