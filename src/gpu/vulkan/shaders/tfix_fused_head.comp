@@ -60,14 +60,17 @@ f16vec2 begun[2 * kFirst];
   [[unroll]] for (int c = 0; c < CELLS; ++c) {                                   \
     const int at = place(CELLS, from, c, point);                                 \
     f16vec2 done = begun[2 * c], here = begun[2 * c + 1], after = f16vec2(0.0);  \
-    [[unroll]] for (int g = 0; 8 * g < CHANNELS; ++g) {                          \
+    [[unroll]] for (int g = 0; g < (CHANNELS + 7) / 8; ++g) {                    \
       const uvec4 v = columns[at + g];                                           \
-      [[unroll]] for (int i = 8 * g; i < min(8 * g + 8, CHANNELS); ++i) {        \
-        const f16vec2 two = unpackFloat2x16(v[i / 2 % 4]);                       \
-        const f16vec2 d = i % 2 == 0 ? two.xx : two.yy;                          \
-        done = fma(d, held[3 * i + 2], done);                                    \
-        here = fma(d, held[3 * i + 1], here);                                    \
-        after = fma(d, held[3 * i], after);                                      \
+      [[unroll]] for (int e = 0; e < 8; ++e) {                                   \
+        const int i = 8 * g + e;                                                 \
+        if (i < CHANNELS) {                                                      \
+          const f16vec2 two = unpackFloat2x16(v[e / 2]);                         \
+          const f16vec2 d = e % 2 == 0 ? two.xx : two.yy;                        \
+          done = fma(d, held[3 * i + 2], done);                                  \
+          here = fma(d, held[3 * i + 1], here);                                  \
+          after = fma(d, held[3 * i], after);                                    \
+        }                                                                        \
       }                                                                          \
     }                                                                            \
     begun[2 * c] = here;                                                         \

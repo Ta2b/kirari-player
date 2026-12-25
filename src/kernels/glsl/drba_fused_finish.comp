@@ -13,6 +13,7 @@
 layout(local_size_x = 16, local_size_y = 8) in;
 
 layout(constant_id = 0) const uint MOTION = 0;
+layout(constant_id = 1) const uint PHASES = 0;  // 1: Y as block 2 leaves it without matrices, see read_z
 const uint S = 4u;  // the reduction of block 2 (kernels/spec/drba_fused.h)
 
 layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;  // the 20 channels kept, at h/8 × w/8
@@ -27,10 +28,15 @@ layout(push_constant) uniform Push {
 } pc;
 
 // DepthToSpace (CRD, 2) read on the fly: Z[c][zy][zx] = Y[4c + 2 (zy & 1) + (zx & 1)][zy >> 1][zx >> 1], Z of
-// zh × zw.
+// zh × zw. PHASES: the 80 values of a pixel of F, half of Y, follow each other: by pixel of Y, by phase of the
+// DepthToSpace, by channel of Z (net/head_split.h, output_by_phase).
 float read_z(uint c, uint zy, uint zx, uint zh, uint zw) {
-  const uint plane = 4u * c + 2u * (zy & 1u) + (zx & 1u);
-  return float(y.v[(plane * (zh / 2u) + (zy >> 1u)) * (zw / 2u) + (zx >> 1u)]);
+  const uint phase = 2u * (zy & 1u) + (zx & 1u);
+  if (PHASES == 1u) {
+    const uint pixel = 2u * (zy >> 1u & 1u) + (zx >> 1u & 1u);
+    return float(y.v[((zy >> 2u) * (zw >> 2u) + (zx >> 2u)) * 80u + pixel * 20u + phase * 5u + c]);
+  }
+  return float(y.v[((4u * c + phase) * (zh / 2u) + (zy >> 1u)) * (zw / 2u) + (zx >> 1u)]);
 }
 
 // Half-pixel bilinear Resize of factor S (source coordinates clamped): the four neighbors and fractions.

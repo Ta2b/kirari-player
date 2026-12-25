@@ -37,7 +37,7 @@ struct BuildRequest {
   bool nhwc_input = false;
   // > 0: the first Conv split on this number of input channels (net/head_split.h), fixed part (head_fixed) or
   // remainder; an Nhwc16 input (nhwc_input) is then split whatever its width, and the remainder's rounded up
-  // to 16 channels, with zero weights.
+  // to 16 channels, with zero weights. The fixed part passes from one to the other in Nhwc16.
   int head_channels = 0;
   bool head_fixed = false;
   // The first Conv and its LeakyRelu removed (net/head_split.h, drop_head): the glue of fused RIFE computes

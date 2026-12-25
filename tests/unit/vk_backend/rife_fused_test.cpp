@@ -13,6 +13,7 @@
 #include <format>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <random>
 #include <span>
 #include <string>
@@ -27,6 +28,7 @@
 #include "gpu/vulkan/backend/nets/rife/ends.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/backend/nets/rife/glue.h"
+#include "gpu/vulkan/backend/nets/rife/held.h"
 #include "gpu/vulkan/backend/nets/rife/textures.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/recording.h"
@@ -156,6 +158,42 @@ void compare_motion_ends(NetRig& rig, const RifeTextures& textures, const net::C
   }
 }
 
+// The device as one whose registers hold the weights of the last block (nets/rife/held.h).
+net::Target holding(const NetRig& rig) {
+  net::Target target = rig.target;
+  target.resident = target.nvidia_tiles = true;
+  return target;
+}
+
+// The end that keeps the weights of the final ConvTranspose in registers (rife_fused_finish_held), against
+// the end on Y: one group, several, more groups than rows, and those of the device.
+void compare_held_end(NetRig& rig, const Buffer& input, const RifeTextures& textures, const Buffer& feature,
+                      const net::ConvTail& tail, bool motion, const std::vector<double>& wanted,
+                      const std::vector<double>& wanted_mask) {
+  if (!rig.target.f16_math || !rig.context->caps().subgroup_shuffle) return;
+  const std::optional<RifeHeldEndCut> own = rife_held_end_cut(holding(rig), tail.in_channels);
+  REQUIRE(own);
+  const TakenWeights weights = uploaded(rig, rife_held_end_weights(tail), tail.in_channels);
+  const Buffer first = half_buffer(rig, wanted.size());
+  const Buffer mask = half_buffer(rig, wanted_mask.size());
+  const RifeEnd end{.motion = motion, .first = first.view(), .mask = mask.view()};
+  for (const std::uint32_t groups : {1U, 7U, 2000U, own->fives}) {
+    run_recorded(rig, [&](Recorder& r) {
+      return record_rife_fused_finish_held(*rig.pipelines, r, input.view(), textures, feature.view(), weights,
+                                           end, {.fours = 0, .fives = groups});
+    });
+    double worst = 0.0;
+    double score = psnr_of(download_half(rig, first, wanted.size()), wanted, worst);
+    INFO("held end, " << groups << " groups, " << (motion ? "flow" : "frame") << ": PSNR " << score
+                      << " dB, maximal deviation " << worst);
+    CHECK(score >= 55.0);
+    if (!motion) continue;
+    score = psnr_of(download_half(rig, mask, wanted_mask.size()), wanted_mask, worst);
+    INFO("mask: PSNR " << score << " dB, maximal deviation " << worst);
+    CHECK(score >= 55.0);
+  }
+}
+
 // The end fused with the final ConvTranspose (rife_fused_finish_conv): on F and random weights, against the
 // end on Y computed in double from the same, rounded to FP16 (its 20 channels). textures: the flows of the
 // blocks before the last one.
@@ -238,6 +276,7 @@ void compare_finish_conv(NetRig& rig, const Buffer& input, const RifeTextures& t
       INFO("fused end, mask: PSNR " << score << " dB, maximal deviation " << worst);
       CHECK(score >= 55.0);
     }
+    compare_held_end(rig, input, textures, feature_buffer, tail, motion, wanted, wanted_mask);
     if (motion) {
       compare_motion_ends(rig, textures, tail, feature_buffer, wanted, wanted_mask);
       continue;
@@ -396,6 +435,29 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   score = psnr_of(download_half(rig, conv, want_conv.size()), want_conv, worst);
   INFO("fused glue, Conv: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
+  // The same with the weights of the Conv in registers, whose sums are in float16.
+  for (const int channels : {16, 32}) {
+    const std::optional<RifeHeldGlueCut> own = rife_held_glue_cut(holding(rig), channels);
+    if (!rig.target.f16_math || !rig.context->caps().subgroup_shuffle || !own) continue;
+    const net::ConvHead held = channels == 16 ? head : random_head(28, channels);
+    const std::vector<double> wanted =
+        head_conv_of(held, kernels::ref::rife_fused_block_input(state, k), h, w);
+    const Buffer out = half_buffer(rig, wanted.size());
+    for (const RifeHeldGlueCut& cut : {RifeHeldGlueCut{.rounds = 0, .groups = 1},
+                                       {.rounds = 1, .groups = 7},
+                                       {.rounds = 2, .groups = 2000},
+                                       *own}) {
+      const TakenWeights weights = uploaded(rig, rife_held_glue_weights(held, cut), channels);
+      run_recorded(rig, [&](Recorder& r) {
+        return record_rife_fused_glue_held(*rig.pipelines, r, plan, input.view(), textures, first, weights,
+                                           out.view(), cut);
+      });
+      score = psnr_of(download_half(rig, out, wanted.size()), wanted, worst);
+      INFO("held glue, " << channels << " outputs, " << cut.rounds << " rounds, " << cut.groups
+                         << " groups: PSNR " << score << " dB, maximal deviation " << worst);
+      CHECK(score >= 55.0);
+    }
+  }
   compare_finish_conv(rig, input, textures, rng);
 }
 
@@ -423,15 +485,16 @@ TEST_CASE("Fused RIFE: the Vulkan glue kernels follow the double-precision CPU r
   }
 }
 
-TEST_CASE("Fused RIFE: the end of a block by matrices follows the ConvTranspose in double",
-          "[vk_backend][rife_fused]") {
-  NetRig rig = make_net_rig();
-  require_f16(rig);
-  // F of 9 × 37: three strips of corners, the last one short; and of 5 × 16, whose second strip holds the
-  // last corner alone. Blocks 0 and 1 share a table: the second adds its flow to that of the first, and
-  // leaves what it found in its place.
-  const int ci = GENERATE(64, 16);
-  const auto [h, w] = GENERATE(std::pair{9, 37}, std::pair{5, 16});
+// The last layer of a block, of ci inputs, on features of h × w, and what blocks 0 and 1 leave in the table
+// that they share: the second adds its flow to that of the first, and leaves what it found in its place.
+struct BlockEnd {
+  net::ConvTail tail;
+  Buffer feature;
+  RifeTextures textures;
+  std::array<std::vector<double>, 2> found;
+};
+
+BlockEnd block_end(NetRig& rig, int ci, int h, int w) {
   constexpr int co = kernels::kFusedOutChannels;
   std::mt19937 rng(static_cast<std::uint32_t>(20261215 + ci));
   std::uniform_real_distribution<double> value(-1.0, 1.0);
@@ -441,28 +504,68 @@ TEST_CASE("Fused RIFE: the end of a block by matrices follows the ConvTranspose 
   for (int i = 0; i < co; ++i) tail.bias.push_back(static_cast<float>(half_of(small(rng))));
   std::vector<double> f(static_cast<std::size_t>(h * w * ci));
   for (double& v : f) v = half_of(value(rng));
-  const Buffer feature = upload_half(rig, f);
-  constexpr kernels::RifeFusedPlan kPlan{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};
-  const RifeTextures textures =
-      require_value(RifeTextures::create(*rig.context, *rig.memory, 4 * h * 8, 4 * w * 8));
-  const std::vector<double> found = z_of(conv_transpose_of(tail, f, h, w), 2 * h, 2 * w);
+  std::vector<double> found = z_of(conv_transpose_of(tail, f, h, w), 2 * h, 2 * w);
   std::vector<double> twice = found;
   for (std::size_t i = 0; i < twice.size(); ++i)
     if (i % 13 < 4) twice[i] *= 2.0;
-  for (const RifeEndCut& cut : end_cuts(rig, ci, false)) {
-    const TakenWeights weights = uploaded(rig, rife_end_weights(tail, false, cut.weights_columns), ci);
-    for (int k = 0; k < 2; ++k) {
-      run_recorded(rig, [&](Recorder& r) {
-        return record_rife_fused_tables_matrix(*rig.pipelines, r, textures.stored_table(kPlan, k),
-                                               feature.view(), weights, cut);
-      });
-      double worst = 0.0;
-      const double score = psnr_of(read_table(rig, textures, 0), k == 0 ? found : twice, worst);
-      INFO("block " << k << ", " << ci << " channels, " << name_of(cut) << ": PSNR " << score
-                    << " dB, maximal deviation " << worst);
-      CHECK(score >= 55.0);
-    }
+  return {.tail = std::move(tail),
+          .feature = upload_half(rig, f),
+          .textures = require_value(RifeTextures::create(*rig.context, *rig.memory, 4 * h * 8, 4 * w * 8)),
+          .found = {std::move(found), std::move(twice)}};
+}
+
+void check_block_end(NetRig& rig, const BlockEnd& end, const std::string& name,
+                     const std::function<Done(Recorder&, const BlockTable&)>& record) {
+  constexpr kernels::RifeFusedPlan kPlan{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};
+  for (int k = 0; k < 2; ++k) {
+    run_recorded(rig, [&](Recorder& r) { return record(r, end.textures.stored_table(kPlan, k)); });
+    double worst = 0.0;
+    const double score =
+        psnr_of(read_table(rig, end.textures, 0), end.found[static_cast<std::size_t>(k)], worst);
+    INFO("block " << k << ", " << end.tail.in_channels << " channels, " << name << ": PSNR " << score
+                  << " dB, maximal deviation " << worst);
+    CHECK(score >= 55.0);
   }
+}
+
+TEST_CASE("Fused RIFE: the end of a block by matrices follows the ConvTranspose in double",
+          "[vk_backend][rife_fused]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  // F of 9 × 37: three strips of corners, the last one short; and of 5 × 16, whose second strip holds the
+  // last corner alone.
+  const int ci = GENERATE(64, 16);
+  const auto [h, w] = GENERATE(std::pair{9, 37}, std::pair{5, 16});
+  const BlockEnd end = block_end(rig, ci, h, w);
+  for (const RifeEndCut& cut : end_cuts(rig, ci, false)) {
+    const TakenWeights weights = uploaded(rig, rife_end_weights(end.tail, false, cut.weights_columns), ci);
+    check_block_end(rig, end, name_of(cut), [&](Recorder& r, const BlockTable& table) {
+      return record_rife_fused_tables_matrix(*rig.pipelines, r, table, end.feature.view(), weights, cut);
+    });
+  }
+}
+
+TEST_CASE("Fused RIFE: the end of a block that holds its weights follows the ConvTranspose in double",
+          "[vk_backend][rife_fused]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  if (!rig.target.f16_math || !rig.context->caps().subgroup_shuffle)
+    SKIP("no packed halves, or no shuffle between the invocations of a subgroup");
+  // A last strip that is short, or not; one group, several, more groups than rows.
+  const int ci = GENERATE(64, 96, 128, 192);
+  const auto [h, w] = GENERATE(std::pair{9, 14}, std::pair{5, 8});
+  const std::optional<RifeHeldEndCut> own = rife_held_end_cut(holding(rig), ci);
+  if (!own) SKIP(ci << " channels do not fit " << rig.context->caps().device_name);
+  const BlockEnd end = block_end(rig, ci, h, w);
+  const TakenWeights weights = uploaded(rig, rife_held_end_weights(end.tail), ci);
+  for (const RifeHeldEndCut& cut :
+       {RifeHeldEndCut{.fours = 2, .fives = 1}, RifeHeldEndCut{.fours = 14, .fives = 7},
+        RifeHeldEndCut{.fours = 1000, .fives = 500}, *own})
+    check_block_end(rig, end, std::format("{} and {} groups", cut.fours, cut.fives),
+                    [&](Recorder& r, const BlockTable& table) {
+                      return record_rife_fused_tables_held(*rig.pipelines, r, table, end.feature.view(),
+                                                           weights, cut);
+                    });
 }
 
 // The kernel for the other devices, on the same Y stored by phase.
@@ -530,7 +633,11 @@ TEST_CASE("Fused RIFE: the Vulkan artifact key reads back", "[vk_backend][rife_f
   fused.fused_tail = true;
   CHECK(rife_fused_artifact_key(fused).find(":fin-fondue:") != std::string::npos);
   CHECK(rife_fused_artifact_key_parse(rife_fused_artifact_key(fused)) == fused);
-  RifeFusedKey phases = fused;
+  RifeFusedKey ends = fused;
+  ends.fused_ends = true;
+  CHECK(rife_fused_artifact_key(ends).find(":fins-fondues:") != std::string::npos);
+  CHECK(rife_fused_artifact_key_parse(rife_fused_artifact_key(ends)) == ends);
+  RifeFusedKey phases = ends;
   phases.matrix_blocks = true;
   phases.artifacts.erase(phases.artifacts.begin());  // without the encoder's
   CHECK(rife_fused_artifact_key(phases).find(":fin-matrices:") != std::string::npos);

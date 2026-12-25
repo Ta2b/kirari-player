@@ -1,0 +1,142 @@
+#version 450
+// Fused RIFE, the input of the last block and its first Conv in one launch, as rife_fused_glue_conv.comp, for the cards
+// without cooperative matrices whose registers hold the weights of the layer: 28 channels to 16 or 32, on packed halves
+// (held_stride.glsl). The points of X that a row of the output brings are sampled a step ahead, behind the products,
+// and only go through shared memory.
+//
+// To be compiled without spirv-opt, as net_conv_held_wino_f16p.comp.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_TENSOR_F16
+#include "tensor.glsl"
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+
+layout(local_size_x_id = 0) in;
+layout(constant_id = 0) const uint LANES = 32;  // two per output channel
+layout(constant_id = 3) const uint ROUNDS = 0;
+
+layout(std430, binding = 1) writeonly buffer Head { uint v[]; } head;       // Nhwc16, two channels per word
+layout(std430, binding = 2) readonly buffer Weights { uvec4 v[]; } weights;  // [four registers][invocation]
+layout(std430, binding = 3) readonly buffer Bias { float v[]; } bias;        // then the slope of the LeakyRelu
+#define KIRARI_SAMPLED_AT 4
+#include "rife_fused_glue.glsl"
+
+const uint PAIRS = 14u, SEATS = 16u, OWNERS = LANES / SEATS;
+#include "held_stride.glsl"
+
+// The list of rows: a strip of the output after the other.
+int rows, columns;  // of the output
+struct Spot {
+  int strip, row;
+};
+Spot spot(int p) { return Spot(p / rows, p % rows); }
+Spot after(Spot s) { return s.row + 1 < rows ? Spot(s.strip, s.row + 1) : Spot(s.strip + 1, 0); }
+
+// --- X ---
+
+// The point of the invocation among those that a place of the list brings: the flows are asked first, then all that
+// they move.
+bool there;
+vec2 centre;
+vec4 tables[3];
+Motion motion;
+Found found;
+float instant;
+
+void ask_flows(Spot s, bool listed) {
+  const int x = s.strip * int(2u * COLS) - 1 + int(gl_LocalInvocationIndex % SEEN);
+  const uint y = uint(s.row) * 2u + gl_LocalInvocationIndex / SEEN;
+  there = listed && gl_LocalInvocationIndex < 2u * SEEN && x >= 0 && x < int(pc.out_width);
+  if (!there) return;
+  centre = x_centre(uvec2(x, y));
+  tables[0] = textureLod(flows_eighth, centre * 0.125, 0.0);
+  if (TABLES > 1u) tables[1] = textureLod(flows_quarter, centre * 0.25, 0.0);
+  if (TABLES > 2u) tables[2] = textureLod(flows_half, centre * 0.5, 0.0);
+}
+
+void ask_point() {
+  if (!there) return;
+  motion.flow = tables[0] * 8.0;
+  if (TABLES > 1u) motion.flow += tables[1] * 4.0;
+  if (TABLES > 2u) motion.flow += tables[2] * 2.0;
+  const vec2 a = centre + motion.flow.xy, b = centre + motion.flow.zw;
+  motion.color_a = textureLod(colors_a, a, 0.0).rgb;
+  motion.color_b = textureLod(colors_b, b, 0.0).rgb;
+  motion.encoding_a = textureLod(encoding_a, a, 0.0);
+  motion.encoding_b = textureLod(encoding_b, b, 0.0);
+  found = found_at(uvec2(centre));
+}
+
+void put_point() {
+  if (gl_LocalInvocationIndex >= 2u * SEEN) return;
+  uint w[PAIRS];
+  if (there) {
+    x_words(motion, instant, found, w);
+  } else {
+    [[unroll]] for (uint k = 0u; k < PAIRS; ++k) w[k] = 0u;
+  }
+  const uint column = gl_LocalInvocationIndex % SEEN, word = gl_LocalInvocationIndex / SEEN * 2u + column % 2u;
+  [[unroll]] for (uint k = 0u; k < PAIRS; ++k) inputs[k * QUADS + column / 2u][word] = w[k];
+}
+
+// --- The output ---
+
+f16vec2 base;     // the biases of the invocation's two outputs
+float16_t slope;  // of the LeakyRelu
+
+f16vec2 above() { return gathered(gl_LocalInvocationIndex / WORDS, gl_LocalInvocationIndex % WORDS) + base; }
+
+void finish(Spot s, f16vec2 v) {
+  const uint x = uint(s.strip) * COLS + gl_LocalInvocationIndex / WORDS;
+  v = f16vec2(v.x < float16_t(0.0) ? v.x * slope : v.x, v.y < float16_t(0.0) ? v.y * slope : v.y);
+  if (x < uint(columns))
+    head.v[(uint(s.row) * uint(columns) + x) * WORDS + gl_LocalInvocationIndex % WORDS] = packFloat2x16(v);
+}
+
+void main() {
+  rows = int(pc.out_height / 2u);
+  columns = int(pc.out_width / 2u);
+  const int list = (columns + int(COLS) - 1) / int(COLS) * rows;
+  const int group = int(gl_WorkGroupID.x), groups = int(gl_NumWorkGroups.x);
+  const int from = group * (list / groups) + min(group, list % groups);
+  const int end = from + list / groups + (group < list % groups ? 1 : 0);
+  if (from == end) return;
+
+  [[unroll]] for (uint k = 0u; k < HELD / 4u; ++k) {
+    const uvec4 v = weights.v[k * LANES + gl_LocalInvocationIndex];
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) held[4u * k + e] = unpackFloat2x16(v[e]);
+  }
+  const uint channel = gl_LocalInvocationIndex % WORDS * 2u;
+  base = f16vec2(bias.v[channel], bias.v[channel + 1u]);
+  slope = float16_t(bias.v[2u * WORDS]);
+  instant = x_instant();
+
+  // The step before the first one only makes the sums that it leaves to it.
+  Spot leaves, here = spot(max(from - 1, 0)), enters = spot(from);  // of the steps p - 1, p and p + 1
+  ask_flows(here, from > 0);
+  ask_point();
+  put_point();
+  barrier();
+  begin_strip();
+  [[dont_unroll]] for (int p = from - 1; p < end; ++p) {
+    read_inputs();
+    const f16vec2 sums_above = above();
+    ask_flows(enters, p + 1 < end);
+    barrier();
+    if (here.row == 0) begin_strip();
+    multiply(0u);
+    if (p > from) finish(leaves, sums_above);
+    multiply(1u);
+    ask_point();
+    multiply(2u);
+    multiply(3u);
+    leave_sums();
+    put_point();
+    barrier();
+    leaves = here;
+    here = enters;
+    enters = after(enters);
+  }
+  finish(leaves, above());
+}

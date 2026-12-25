@@ -20,8 +20,10 @@
 
 namespace kirari::gpu::vk {
 
-bool drba_tail_float16(bool matrix_units, const BackendOptions& options) {
-  return matrix_units && !options.strict_precision && !options.drba_tail_strict;
+DrbaHalfSums drba_half_sums(const net::Target& target, const BackendOptions& options) {
+  if (options.strict_precision) return DrbaHalfSums::None;
+  if (target.matrix_units) return options.drba_tail_strict ? DrbaHalfSums::None : DrbaHalfSums::Tail;
+  return target.resident ? DrbaHalfSums::Everywhere : DrbaHalfSums::None;
 }
 
 std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec& model,
@@ -71,15 +73,14 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
                   .stop = progress.stop};
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
     if (!request) return std::unexpected(std::move(request.error()));
-    // FP16 tensors and float sums, strict gate, whatever the setting. Except block 2 on a card
-    // with matrices when "Speed over precision" is checked, summed in float16: its Convs in c96_wino_f16,
-    // 26-27 µs instead of 32-33, the window 0.998 → 0.930 ms (RTX 4070 Ti, 1080p, bench [.drba_fused_bench])
-    // for 0.02 dB less against the float interpreter (62.22 → 62.20 dB at tau 0.5); its loss and gain are
-    // announced with the engine's (merge_notices). Unchecked, the setting asks for precision: block 2 stays
-    // under the strict gate. Without matrices, nothing to gain (3.26 ms with the strict gate, 3.24 with the
-    // tail allowed).
-    const bool tail16 = drba_tail_float16(profile_.target.matrix_units, options_);
-    request->strict = !(tail16 && last && !fixed);
+    // FP16 tensors and float sums, strict gate, but where drba_half_sums allows float16 ones, whose loss and
+    // gain are announced with the engine's (merge_notices). Block 2 on a card with matrices: its Convs in
+    // c96_wino_f16, 26-27 µs instead of 32-33, the window 0.998 → 0.930 ms (RTX 4070 Ti, 1080p, bench
+    // [.drba_fused_bench]) for 0.02 dB less against the float interpreter (62.22 → 62.20 dB at tau 0.5).
+    // Every piece where the kernels that keep their weights in registers exist: 73.7 dB against the exact
+    // network on sixteen instants of real pictures, 74.3 under the strict gate. Elsewhere, nothing to gain.
+    const DrbaHalfSums halves = drba_half_sums(profile_.target, options_);
+    request->strict = halves == DrbaHalfSums::None || (halves == DrbaHalfSums::Tail && (!last || fixed));
     // The heads of blocks 1 and 2 read X_k in Nhwc16, written that way by their glue (drba_fused_glue.comp):
     // without the 109-channel copy that the lowering added (net/build.cpp).
     request->nhwc_input = i >= 2;
@@ -89,15 +90,16 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
       request->head_channels = kernels::kDrbaFusedFixedChannels;
       request->head_fixed = fixed;
     }
-    // Without matrices, blocks 0 and 1 write Y stored as the kernel that makes their table reads it
-    // (rife_fused_tables.comp); the last one only computes the flow and the mask, which the end reads: 20
-    // channels out of 52.
+    // Without matrices, each block writes Y stored by phase, as the kernel after it reads it
+    // (rife_fused_tables.comp, drba_fused_finish.comp); the last one only computes the flow and the mask,
+    // which the end reads: 20 channels out of 52.
     if (i > 0 && !fixed) {
       if (matrices) {
         request->tail_dropped = true;
         request->nhwc_output = true;
       } else if (last) {
         request->output_channels = kernels::kDrbaFusedReadChannels;
+        request->output_phase_group = kernels::kDrbaFusedReadChannels / 4;
       } else {
         request->output_phase_group = kRifeYPhaseGroup;
       }

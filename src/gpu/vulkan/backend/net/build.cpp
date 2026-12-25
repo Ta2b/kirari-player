@@ -156,6 +156,35 @@ std::expected<void, Refusal> check_interface(const lower::Graph& graph) {
   return {};
 }
 
+// An input takes the requested shape; several (DistilDRBA) keep the model's, which the player freezes
+// before the build (derived_model.h), except a free height and width, taken from the requested shape: the
+// seven images of TemporalFix and their features (temporal_fix_model.h) follow the work size, with their
+// own channels.
+std::expected<std::vector<lower::InputShape>, Refusal> input_shapes(const lower::Graph& graph,
+                                                                    const BuildRequest& request) {
+  std::vector<lower::InputShape> shapes;
+  for (const lower::TensorId id : graph.inputs) {
+    const lower::Tensor& input = graph.tensors[id];
+    if (graph.inputs.size() == 1) {
+      shapes.push_back({.name = input.name, .dims = request.input_shape});
+      break;
+    }
+    lower::Dims dims = input.dims;
+    if (dims.size() == 4 && request.input_shape.size() == 4) {
+      for (const std::size_t k : {std::size_t{2}, std::size_t{3}})
+        if (dims[k] < 0) dims[k] = request.input_shape[k];
+    }
+    if (std::ranges::any_of(dims, [](std::int64_t d) { return d < 0; })) {
+      return refuse(RefusalCode::InputMismatch,
+                    std::format("{}: input {} with free dimensions ({}), a network with several inputs "
+                                "must be frozen",
+                                request.model_id, input.name, lower::format_dims(input.dims)));
+    }
+    shapes.push_back({.name = input.name, .dims = std::move(dims)});
+  }
+  return shapes;
+}
+
 }  // namespace
 
 // --- Graph preparation ---
@@ -234,31 +263,9 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
   lower::Graph graph = std::move(*imported);
   if (graph.inputs.empty())
     return refuse(RefusalCode::InputMismatch, std::format("{}: no input", request.model_id));
-  // An input takes the requested shape; several (DistilDRBA) keep the model's, which the player freezes
-  // before the build (derived_model.h), except a free height and width, taken from the requested shape: the
-  // seven images of TemporalFix and their features (temporal_fix_model.h) follow the work size, with their
-  // own channels.
-  std::vector<lower::InputShape> shapes;
-  for (const lower::TensorId id : graph.inputs) {
-    const lower::Tensor& input = graph.tensors[id];
-    if (graph.inputs.size() == 1) {
-      shapes.push_back({.name = input.name, .dims = request.input_shape});
-      break;
-    }
-    lower::Dims dims = input.dims;
-    if (dims.size() == 4 && request.input_shape.size() == 4) {
-      for (const std::size_t k : {std::size_t{2}, std::size_t{3}})
-        if (dims[k] < 0) dims[k] = request.input_shape[k];
-    }
-    if (std::ranges::any_of(dims, [](std::int64_t d) { return d < 0; })) {
-      return refuse(RefusalCode::InputMismatch,
-                    std::format("{}: input {} with free dimensions ({}), a network with several inputs "
-                                "must be frozen",
-                                request.model_id, input.name, lower::format_dims(input.dims)));
-    }
-    shapes.push_back({.name = input.name, .dims = std::move(dims)});
-  }
-  if (auto ok = lower::infer_shapes(graph, shapes); !ok) return std::unexpected(ok.error());
+  const auto shapes = input_shapes(graph, request);
+  if (!shapes) return std::unexpected(shapes.error());
+  if (auto ok = lower::infer_shapes(graph, *shapes); !ok) return std::unexpected(ok.error());
   const bool split = request.head_channels > 0;
   if (split) {
     if (auto ok = split_head(graph, request.head_channels, request.head_fixed, request.nhwc_input); !ok)
@@ -277,11 +284,13 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
   if (request.output_phase_group > 0) {
     if (auto ok = output_by_phase(graph, request.output_phase_group); !ok) return std::unexpected(ok.error());
   }
-  if (auto ok =
-          engine_passes(graph, request.model_id, request.fp16, target, true, request.nhwc_input,
-                        split || request.head_dropped, request.nhwc_output || request.output_phase_group > 0);
+  const bool nhwc_output =
+      request.nhwc_output || request.output_phase_group > 0 || (split && request.head_fixed);
+  if (auto ok = engine_passes(graph, request.model_id, request.fp16, target, true, request.nhwc_input,
+                              split || request.head_dropped, nhwc_output);
       !ok)
     return std::unexpected(ok.error());
+  if (split && !request.head_fixed) fixed_part_as_nhwc(graph);
   return graph;
 }
 

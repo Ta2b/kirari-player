@@ -217,10 +217,10 @@ there on the premise that nothing measured the gain; that is undone. On another 
 `table_capture_test.cpp`, run on it, gives its own figure.
 
 With "Check the kernels" off (`--no-kernel-check`), neither the layer check nor the gate runs. Under the strict gate
-(DistilDRBA; TemporalFix, but for its blocks on NVIDIA's matrices; both and RIFE on "Quality · FP32"), only float-sum
-variants remain candidates, since nothing judges a precision loss any more. SPAN keeps `coopmat_acc16`, its choice with
-the box ticked too: 19.4 ms, against 41.9 without it and 15.5 with the box ticked (RTX 4070 Ti, in playback, ABBA of
-five pairs).
+(DistilDRBA with matrices, but for its last block; TemporalFix, but for its blocks on NVIDIA's matrices; both and RIFE
+on "Quality · FP32"), only float-sum variants remain candidates, since nothing judges a precision loss any more. SPAN
+keeps `coopmat_acc16`, its choice with the box ticked too: 19.4 ms, against 41.9 without it and 15.5 with the box
+ticked (RTX 4070 Ti, in playback, ABBA of five pairs).
 
 ### Fused networks
 
@@ -252,12 +252,19 @@ where they pay off:
   RIFE's blocks need 60 dB, like the upscalers', and not the strict gate's 80, unless the Precision list is on
   "Quality · FP32": float16 sums then run without matrices too (40.7 → 36.8 ms on the T4). Against the network in FP32,
   the images keep 70 to 74 dB on a large motion and on thin lines, with matrices or without.
+  On NVIDIA's cards without matrices (GTX), four more kernels keep their weights in registers (`nets/rife/held.h`): the
+  last glue with its first convolution, a block's last layer with what it gives, the end of the network, and the last
+  layer of the encoder. With the kernels of the next sections, a new image takes 20.5 → 15.0 ms on the T4, and 22.8 →
+  14.9 in RIFE 4.22 lite.
 - **DistilDRBA**: block 2 keeps only the 20 channels its tail reads (`kDrbaFusedReadChannels`); with matrices,
   its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a trio are kept from one
   instant to the next; the tail reads Z through shared memory. The three images of a trio have their slots too: the
   next trio encodes one image instead of three (6.7 → 6.2 ms on the same T4). Its glues sample the images, their
   encodings and the flows as RIFE's do (`nets/drba/textures.h`): 6.3 → 5.9 ms per new image on the T4 with
   matrices, 14.5 → 13.5 without. With RIFE's kernels on matrices, 3.4 → 2.9 ms on the L4 and 5.9 → 4.2 on the T4.
+  Without matrices, on the cards whose registers hold the weights of a layer, all its pieces sum in float16, unless the
+  Precision list is on "Quality · FP32": 14.1 → 5.2 ms per new image on the T4, and 73.8 dB against the exact network
+  on sixteen instants of real pictures, instead of 74.3.
 - **TemporalFix**: fused by pieces and kernels of its own (`nets/tfix/fused_engine.h`;
   [`temporalfix.md`](temporalfix.md), "Under Vulkan"), with the cached encoder graph as fallback. At 1080p and half
   size, 5.1 → 1.9 ms per window on the L4 and 11.9 → 3.5 on the T4, 20.7 → 8.8 there without matrices.
@@ -364,7 +371,7 @@ the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the r
   only with `KIRARI_AB_VK_RESIDENT=1`, until a Radeon 860M shows what AMD's Windows compiler makes of the lane
   exchanges. `=0` turns it off.
 
-### Winograd kept in the registers of a group
+### Winograd and strides kept in the registers of a group
 
 For the same cards, the `held_wino_f16p` kernel (`net/conv_held_wino.h`, `net_conv_held_wino_f16p.comp`) computes a
 stride-1 3 × 3 by cells of 4 × 2 outputs, 24 products where the plain convolution takes 72, on packed halves. A group of
@@ -373,21 +380,29 @@ cell to each invocation, and goes down strips two to four cells wide. In each st
 the one before is multiplied and the one before that leaves: every invocation multiplies, some also bring the pixels in or
 take them out.
 
-- Cuts: at most 96 registers of weights to an invocation (NVIDIA gives each of 384 invocations 170 of them), and as many
-  cells across, up to four, as shared memory holds: 44 KB at 192 channels, 47 at 128, 38 at 96 and at 64, 29 at 48. At
-  32 channels and below, an invocation makes twice as many outputs: 200 µs a layer instead of 232.
-- Its shader is not optimised at build time: `spirv-opt` merges the weights into the loop, and NVIDIA's compiler then
-  spills them (1.97 ms instead of 0.14 at 192 channels).
-- **Timed on a T4 without its matrices** (NVIDIA 580.82.07, 900 MHz), a layer of RIFE 4.25 at 1080p: 612 → 144 µs at
-  192 channels, 313 → 64 at 128, 550 → 116 at 96, 440 → 197 at 64, 775 → 200 at 32. The networks at 1080p, once the duel
-  has chosen, on the player's queue: RIFE 4.25 40.0 → 19.2 ms per new image, RIFE 4.22 lite 39.5 → 21.3, SPAN b8f64
-  299 → 99, b5f48 84.6 → 48.7. DistilDRBA and TemporalFix, under the strict gate, keep their kernels.
+A 3 × 3 of stride 2 takes `held_stride_f16p` (`net/conv_held_stride.h`, `held_stride.glsl`): nine products, the weights
+from two inputs to eight outputs in each invocation, and strips of four columns. It adds a residual too, as the first
+layers of DistilDRBA's blocks need.
+
+- Cuts of the Winograd: at most 96 registers of weights to an invocation (NVIDIA gives each of 384 invocations 170 of
+  them), and as many cells across, up to four, as shared memory holds: 44 KB at 192 channels, 47 at 128, 38 at 96 and at
+  64, 42 at 48. An invocation makes one pair of outputs, but two at 32 channels and three at 48: 548 → 400 µs a layer
+  there.
+- Cuts of the strides: a group of one subgroup, whose barriers cost nothing, where it holds the inputs of two packs of
+  outputs, otherwise up to five subgroups (`held_stride_cut`).
+- Their shaders are not optimised at build time: `spirv-opt` merges the weights into the loop, and NVIDIA's compiler
+  then spills them (1.97 ms instead of 0.14 at 192 channels). Nor do they leave a loop over the weights to the drivers:
+  NVIDIA's compiler puts them in memory for some cuts, and Mesa 25.2.8 looks for each one behind sixteen branches.
+- **Timed on a T4 without its matrices** (NVIDIA 580.82.07, 900 MHz), a layer of RIFE 4.25 at 1080p: 612 → 157 µs at 192
+  channels, 313 → 68 at 128, 550 → 118 at 96, 440 → 190 at 64, 775 → 194 at 32; the strides of a new image, 2.30 → 1.32
+  ms. SPAN at 1080p, once the duel has chosen, on the player's queue: b8f64 299 → 99 ms, b5f48 84.6 → 48.7 with the
+  first form of the Winograd; this one takes 6 and 18 % less. TemporalFix, under the strict gate, keeps its kernels.
 - Precision: reduced, 78 to 87 dB on a layer of RIFE 4.25. What whole networks lose: "Fidelity of the Winograd and
-  resident kernels".
-- Parity: every cut and epilogue, odd frames and several images against the interpreter, on lavapipe too: it needs no
-  subgroup.
-- Offered with `resident`, under RADV and NVIDIA's driver, where the duel decides. Counted for RDNA 2 (ACO, Mesa 26.3.3):
-  nothing spilled, 80 % of the loop's vector instructions are products. Intel's compiler spills it.
+  resident kernels". A kernel of this kind for the first layer of the encoders was not kept: 0.06 ms less on the T4, for
+  1 to 2 dB on RIFE's images.
+- Parity: every cut and epilogue, odd frames and several images against the interpreter, on lavapipe too.
+- Offered with `resident`, under RADV and NVIDIA's driver, where the duel decides. Counted for RDNA 2 (ACO, Mesa
+  25.2.8): nothing spilled in any cut. Intel's compiler spills the Winograd.
 
 ### Winograd by lanes
 
@@ -575,9 +590,9 @@ The gain comes from the autotuner's timings when it measured this card, otherwis
 times the table recorded relative to each layer's fastest rank, on the table's card, said as "on the reference
 card". A choice from the user's cache has no gain.
 
-DistilDRBA's fused block 2 sums in float16 on a card with matrices only when the Precision list is not on "Quality ·
-FP32" (0.02 dB against the float interpreter, window 0.998 → 0.930 ms, RTX 4070 Ti, 1080p); on it, it stays under the
-strict gate like the rest. The fixed part of each DistilDRBA block head (`net/head_split.h`) is a float16 tensor added
+DistilDRBA sums in float16 only when the Precision list is not on "Quality · FP32": in block 2 on a card with matrices
+(0.02 dB against the float interpreter, window 0.998 → 0.930 ms, RTX 4070 Ti, 1080p), everywhere on a card whose kernels
+hold their weights. The fixed part of each DistilDRBA block head (`net/head_split.h`) is a float16 tensor added
 to the rest: one more float16 rounding of the size of an activation's storage, not measured; keeping it in float needs a
 float input to the fused engine, to measure on the card first.
 

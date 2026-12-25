@@ -23,6 +23,10 @@ namespace kirari::gpu::vk::net {
 // channels then take it).
 std::expected<void, Refusal> split_head(lower::Graph& graph, int channels, bool fixed, bool padded = false);
 
+// After the passes: the remainder reads "fixed" in Nhwc16, the layout that the fixed part writes, where a
+// Conv alone adds it as its residual.
+void fixed_part_as_nhwc(lower::Graph& graph);
+
 // The head of a fused RIFE block: its first Conv (3 × 3, stride 2, padding 1, without groups, bias), followed
 // by a LeakyRelu, which the glue computes itself (rife_fused_glue_conv.comp). Weights [output][input][3][3].
 struct ConvHead {
