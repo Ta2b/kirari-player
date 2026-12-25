@@ -359,6 +359,35 @@ TEST_CASE("End to end: a grade turned off by Ctrl+G stays off for the next episo
   CHECK(settings->grade);
 }
 
+// Turned off then on again on a video that cannot interpolate: refused there, not for the next episode.
+TEST_CASE("End to end: Ctrl+I pressed twice on a 60 fps video leaves the next episode interpolated",
+          "[.e2e][app]") {
+  const auto clip_of = [](const char* name, int fps, int frames) {
+    return kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = name,
+                                                                         .width = 320,
+                                                                         .height = 180,
+                                                                         .frames = frames,
+                                                                         .frame_rate = {fps, 1},
+                                                                         .shot_frames = frames,
+                                                                         .shot_lumas = {120}});
+  };
+  const auto fast = clip_of("e2e-twice-60.mkv", 60, 180);
+  const auto episode = clip_of("e2e-twice-24.mkv", 24, 24);
+  REQUIRE(fast);
+  REQUIRE(episode);
+  const fs::path dir = fresh_dir("kirari-e2e-twice");
+  fs::copy_file(*fast, dir / "Show - 01.mkv");
+  fs::copy_file(*episode, dir / "Show - 02.mkv");
+  const Run run = play(dir / "Show - 01.mkv", dir, {"--rife=2", "--keys=0.7:ctrl+i,1.4:ctrl+i"});
+  INFO(run.output);
+  CHECK(run.code == 0);
+  const std::size_t next = run.output.find("next episode: Show - 02.mkv");
+  REQUIRE(next != std::string::npos);
+  CHECK(run.output.substr(0, next).contains("live interpolation: ×0"));
+  if (run.output.contains("RIFE model not found")) SKIP("no interpolation model on this machine");
+  CHECK(run.output.substr(next).contains("Show - 02.mkv: RIFE"));
+}
+
 // The grade before the warp follows what the screen last published: an episode opened after another one must
 // not take the previous one's. The screen grades the first sources itself, as in the first video of a
 // session.

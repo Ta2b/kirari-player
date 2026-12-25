@@ -249,12 +249,14 @@ void note_opening(const std::filesystem::path& settings_path, const PlaySettings
 bool calibrate_in_playback(Player& player, PlaySettings& settings, const auto& machine_now,
                            const core::SourceInfo& source, const PlayOptions& file_options) {
   note_crash_stage("calibrating in playback");
+  const PlaySettings before = settings;
   const CalibrationOutcome calibrated =
       calibrate_on_screen(player.screen, player.ui, player.paths, player.settings_path.parent_path(),
                           settings, player.options.sdr);
   settings =
       settings_for(with_chain(calibrated.settings, apply_preset(calibrated.settings, machine_now(), source)),
                    file_options);
+  follow_menu(player.kept, before, settings);  // the calibrated chain takes the place of a shortcut's
   if (calibrated.closed) save_playing(player, settings);
   return !calibrated.closed;
 }

@@ -435,7 +435,10 @@ void toggle_motion(Chain& to, std::int64_t now_us) {
   if (motion_asked_again(to, now_us)) return;
   PlaySettings wanted = to.running;
   set_motion_rate(wanted, toggled_interpolation(motion_rate(wanted), to.kept.rife));
-  if (motion_held_off(to, wanted, now_us)) return;
+  if (motion_held_off(to, wanted, now_us)) {
+    to.kept.shortcuts.motion.reset();  // refused for this video only: the next ones follow play.toml
+    return;
+  }
   keep_shortcut(to.kept, to.running, wanted, false, true);
   switch_chain(to, wanted, now_us);
 }
