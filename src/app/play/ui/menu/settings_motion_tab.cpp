@@ -69,7 +69,7 @@ std::string motion_description(const InterpChoice& choice) {
           "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE when the picture moves; "
           "on calm scenes, up to ×5. One frame of delay.");
     case InterpLevel::Rife422Lite:
-      // Which RIFE suits this card is said once, by the list's advice line (card_advice.h), from its tier.
+      // Which RIFE suits this card is said once, by the list's advice line (card_advice.h).
       return i18n::tr("The lightest RIFE, with fine lines.");
     case InterpLevel::Rife425:
       return i18n::tr("The most precise RIFE, slightly heavier than RIFE 4.22 lite.");

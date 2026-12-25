@@ -2,7 +2,8 @@
 // tooltips say the same.
 #include "app/play/ui/menu/card_advice.h"
 
-#include <format>
+#include <algorithm>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,6 +13,7 @@
 
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/chain_labels.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/menu/settings_upscale_engine.h"
@@ -84,6 +86,8 @@ TEST_CASE("Advice: without a calibration, the chain of the card's level", "[app]
         "Recommended: interpolation off (level Economy of this card).");
   CHECK(marked(d, card(Tier::Fast)) == "AnimeJaNai (recommended)");
   CHECK(marked(d, card(Tier::Fast, false)) == "ArtCNN (recommended)");
+  CHECK(advice(d, card(Tier::Fast, false), Advised::Model) ==
+        "Recommended: " + model_label(std::string(kLightestSpanModel)) + " (level Fast of this card).");
   CHECK(advice(d, card(Tier::Quality), Advised::WorkHeight) ==
         "Recommended: the source, up to 1080p (level Quality of this card).");
   CHECK(advice(d, card(Tier::Quality), Advised::InterpolationLevel) ==
@@ -135,6 +139,95 @@ TEST_CASE("Advice: a profile Auto does not follow is not advised", "[app][menu][
   CHECK(marked({}, choices) == "Off (recommended)");
 }
 
+// "480p (level Quality of this card)", where Quality plays the source, "interpolation off (level Ultra of
+// this card)" on a 30 Hz screen: the value was right, its reason was not.
+TEST_CASE("Advice: the reason given is the one that decided", "[app][menu][advice]") {
+  constexpr ChainCandidate kSpan480{.span = true, .rife = false, .height = 480};
+  // The upscaling measured alone, then "Auto: smoother motion" ticked: the calibration still bounds it.
+  SettingsChoices choices = card(Tier::Quality);
+  choices.profile = measured({kSpan480});
+  CHECK(advice({}, choices, Advised::WorkHeight) == "Recommended: 480p (measured on this PC).");
+  CHECK(advice({}, choices, Advised::InterpolationLevel) ==
+        "Recommended: RIFE 4.25 (level Quality of this card).");
+  choices.profile = measured({kSpan480}, false);
+  CHECK(advice({}, choices, Advised::Model) == "Recommended: upscaling off (measured on this PC).");
+  choices.profile = measured({kRifeAlone}, false);
+  CHECK(advice({}, choices, Advised::InterpolationLevel) ==
+        "Recommended: interpolation off (measured on this PC).");
+  // Above the bound of the calibration, the level's own height.
+  choices = card(Tier::Normal);
+  choices.profile = measured({ChainCandidate{.span = true, .rife = false, .height = 1080}});
+  CHECK(advice({}, choices, Advised::WorkHeight) == "Recommended: 720p (level Normal of this card).");
+  // Economy raised by the upscaling measured alone: RIFE is neither the level's nor measured.
+  choices = card(Tier::Economy);
+  choices.profile = measured({kSpan480});
+  CHECK(advice({}, choices, Advised::InterpolationLevel) == "Recommended: RIFE 4.22 lite");
+
+  // The screen decides, calibrated or not; an export does not depend on it.
+  choices = card(Tier::Ultra);
+  choices.display_hz = 30.0;
+  const std::string unseen = "Recommended: interpolation off (this display shows no frame in between).";
+  CHECK(advice({}, choices, Advised::InterpolationLevel) == unseen);
+  choices.profile = measured({kSpanAlone});
+  CHECK(advice({}, choices, Advised::InterpolationLevel) == unseen);
+  CHECK(advice({}, choices, Advised::InterpolationLevel, true) ==
+        "Recommended: RIFE 4.25 (level Ultra of this card).");
+}
+
+TEST_CASE("Advice: a stage left out of Auto is advised as if it were ticked", "[app][menu][advice]") {
+  PlaySettings neither;
+  neither.auto_sharper = false;
+  neither.auto_smoother = false;
+  CHECK_FALSE(with_preset_chain(neither, card(Tier::Normal)).upscale);
+  CHECK(marked(neither, card(Tier::Normal)) == "AnimeJaNai (recommended)");
+  CHECK(advice(neither, card(Tier::Normal), Advised::WorkHeight) ==
+        "Recommended: 720p (level Normal of this card).");
+  CHECK(advice(neither, card(Tier::Normal), Advised::InterpolationLevel) ==
+        "Recommended: RIFE 4.22 lite (level Normal of this card).");
+}
+
+namespace {
+
+bool interpolating(const PlaySettings& chain) {
+  return factor_of(chain).num > factor_of(chain).den;
+}
+
+// The reasons against what they claim: bare is the chain of the card's level, without the calibration.
+void check_reasons(const CardAdvice& card, const SettingsChoices& choices, const PlaySettings& bare) {
+  const bool as_level[kAdvisedCount] = {
+      card.upscales == bare.upscale && (!card.upscales || card.model == bare.model),
+      card.upscales == bare.upscale && (!card.upscales || card.work_height == bare.work_height),
+      card.interpolates == interpolating(bare) && (!card.interpolates || card.rife_model == bare.rife_model)};
+  for (std::size_t i = 0; i < kAdvisedCount; ++i) {
+    CAPTURE(i);
+    const bool motion = i == static_cast<std::size_t>(Advised::InterpolationLevel);
+    switch (card.reasons.at(i)) {
+      case AdviceReason::Unstated:
+        CHECK_FALSE(as_level[i]);
+        break;
+      case AdviceReason::CardLevel:
+        CHECK(as_level[i]);
+        break;
+      case AdviceReason::Measured: {
+        REQUIRE(choices.profile.has_value());
+        const ChainCandidate& held = choices.profile->chosen;
+        CHECK(std::ranges::any_of(choices.profile->tried, [&](const auto& trial) {
+          return motion ? trial.chain.rife : trial.chain.span;
+        }));
+        CHECK((motion ? card.interpolates == held.rife : card.upscales == held.span));
+        if (i == static_cast<std::size_t>(Advised::WorkHeight) && card.upscales)
+          CHECK(card.work_height == held.height);
+        break;
+      }
+      case AdviceReason::Display:
+        CHECK((motion && choices.display_hz == 30.0 && !card.interpolates));
+        break;
+    }
+  }
+}
+
+}  // namespace
+
 TEST_CASE("Advice: the chain Auto plays, whatever the machine, the profile and the settings",
           "[app][menu][advice]") {
   const std::vector<std::optional<MachineCalibration>> profiles{std::nullopt,
@@ -143,6 +236,8 @@ TEST_CASE("Advice: the chain Auto plays, whatever the machine, the profile and t
                                                                 measured({kBoth, kRifeAlone}),
                                                                 measured({kSpanAlone}),
                                                                 measured({kRifeAlone}),
+                                                                measured({kSpanAlone}, false),
+                                                                measured({kRifeAlone}, false),
                                                                 measured({kBoth, kRifeAlone}, false)};
   int compared = 0;
   for (const Tier tier : {Tier::Economy, Tier::Fast, Tier::Normal, Tier::Quality, Tier::Ultra})
@@ -161,6 +256,10 @@ TEST_CASE("Advice: the chain Auto plays, whatever the machine, the profile and t
             CAPTURE(static_cast<int>(tier), hz, matrices, p, bits);
             const PlaySettings plays = with_preset_chain(d, choices);
             const CardAdvice card = card_advice(d, choices, false);
+            SettingsChoices uncalibrated = choices;
+            uncalibrated.profile.reset();
+            if (d.auto_sharper && d.auto_smoother)
+              check_reasons(card, choices, with_preset_chain(d, uncalibrated));
             if (d.auto_sharper) {
               CHECK(card.upscales == plays.upscale);
               if (plays.upscale) CHECK(card.model == plays.model);
@@ -168,12 +267,12 @@ TEST_CASE("Advice: the chain Auto plays, whatever the machine, the profile and t
               ++compared;
             }
             if (d.auto_smoother) {
-              CHECK(card.interpolates == (factor_of(plays).num > factor_of(plays).den));
+              CHECK(card.interpolates == interpolating(plays));
               if (card.interpolates) CHECK(card.rife_model == plays.rife_model);
               ++compared;
             }
           }
-  CHECK(compared == 5 * 3 * 2 * 7 * 16);
+  CHECK(compared == 5 * 3 * 2 * 9 * 16);
 }
 
 // An export does not have to keep up with playback: neither the level, the matrix units, the screen nor the
@@ -189,6 +288,8 @@ TEST_CASE("Advice: the Export page recommends without the limits of playback", "
   CHECK(advice({}, choices, Advised::InterpolationLevel, true) ==
         "Recommended: RIFE 4.22 lite (level Normal of this card).");
   CHECK(marked({}, card(Tier::Economy), true) == "AnimeJaNai (recommended)");
+  // Economy alone would leave the stage out: its name is no reason.
+  CHECK(advice({}, card(Tier::Economy), Advised::Model, true) == "Recommended: the default model");
 
   // The real page.
   choices.source_file = "/no-such-folder/episode.mkv";

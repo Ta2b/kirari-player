@@ -3,6 +3,8 @@
 // Ti and a 1080 Ti do not receive the same advice.
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -13,6 +15,18 @@ namespace kirari::app::play {
 
 struct SettingsChoices;
 
+// What a recommendation answers for.
+enum class Advised : std::uint8_t { Model, WorkHeight, InterpolationLevel };
+inline constexpr std::size_t kAdvisedCount = 3;
+
+// Why Auto plays the advised value; the tooltip only gives a reason that is true.
+enum class AdviceReason : std::uint8_t {
+  Unstated,   // none of the others alone: the level and the calibration both had a say
+  CardLevel,  // what the card's level gives, without a calibration
+  Measured,   // this display's calibration measured it
+  Display,    // the display shows no frame in between
+};
+
 struct CardAdvice {
   Tier tier = Tier::Normal;
   bool upscales = false;
@@ -20,9 +34,7 @@ struct CardAdvice {
   int work_height = 0;  // 0: the source as it is
   bool interpolates = false;
   std::string rife_model;
-  // This display's calibration measured the stage: it answers, and not the card's level.
-  bool upscaling_measured = false;
-  bool interpolation_measured = false;
+  std::array<AdviceReason, kAdvisedCount> reasons{};  // by Advised
 };
 // d: the settings as edited. Under Auto, what it plays with them; otherwise, what choosing Auto would play. A
 // stage Auto was asked to leave out (auto_sharper, auto_smoother) is advised as if it were ticked. The video
@@ -35,8 +47,7 @@ std::string work_height_advice(const CardAdvice& card);
 std::string interpolation_level_advice(const CardAdvice& card);
 
 // The recommendation sentence, the end of a tooltip (split_tip): "Recommended: {value} (level Fast of this
-// card).", or measured on this PC.
-enum class Advised : std::uint8_t { Model, WorkHeight, InterpolationLevel };
+// card).", or its other reason.
 std::string advice_line(const CardAdvice& card, Advised what);
 
 }  // namespace kirari::app::play
