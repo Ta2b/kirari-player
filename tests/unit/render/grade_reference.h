@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -56,6 +57,14 @@ inline constexpr std::array<Color, 3> kTo709{{{1.6604910, -0.5876411, -0.0728499
                                               {-0.1245505, 1.1328999, -0.0083494},
                                               {-0.0181508, -0.1005789, 1.1187297}}};
 
+// BT.2020 light to the cone responses of Oklab, and back.
+inline constexpr std::array<Color, 3> kToOklabLms{{{0.6166884418, 0.3601590705, 0.0230432935},
+                                                   {0.2651401962, 0.6358564847, 0.0990302336},
+                                                   {0.1001506451, 0.2040043234, 0.6963246774}}};
+inline constexpr std::array<Color, 3> kFromOklabLms{{{2.1401404110, -1.2463559505, 0.1064317259},
+                                                     {-0.8848324528, 2.1631727207, -0.2783615921},
+                                                     {-0.0485790580, -0.4544909080, 1.5023562946}}};
+
 // The gap between two colors given as PQ codes of BT.2020, in dE ITP (BT.2124): 1 is about the least one
 // sees.
 inline double itp_gap(const Color& a, const Color& b) {
@@ -93,7 +102,8 @@ class ReferenceGrade {
     for (int y = 0; y < height; ++y)
       for (int x = 0; x < width; ++x)
         out[index(x, y, width)] =
-            each(display(scaled(looked[index(x, y, width)], black_at(looked, x, y, width, height))),
+            each(display(scaled(looked[index(x, y, width)], black_at(looked, x, y, width, height)),
+                         graded[index(x, y, width)]),
                  pq::from_nits);
     return out;
   }
@@ -131,8 +141,9 @@ class ReferenceGrade {
     return m >= toe_.join ? stack : blend(scaled(n, toe_level(toe_, m) / m), stack, toe_pile_share(toe_, m));
   }
 
-  // The compression toward the display, the gamut expansion and the clip at the peak.
-  Color display(const Color& n) const {
+  // The compression toward the display, the gamut expansion, the lights and vivid colors, the clip at the
+  // peak. `source`: the light before the look.
+  Color display(const Color& n, const Color& source) const {
     if (!tune_) return n;
     const double k = tune_->reference / kContentReferenceNits;
     static constexpr std::array<Color, 3> kToLms{{{1688.0 / 4096.0, 2146.0 / 4096.0, 262.0 / 4096.0},
@@ -147,6 +158,7 @@ class ReferenceGrade {
         pq::from_nits(compress_neutral(pq::to_nits(intensity) / k, tune_->reference, tune_->curve_peak));
     Color out = times(kFromLms, each(lms, [&](double e) { return pq::to_nits(e + mapped - intensity); }));
     out = expanded(each(out, [&](double v) { return std::max(v, 0.0) * tune_->curve_gain; }));
+    if (tune_->top > 0.0) out = lit(source, out);
     const double m = highest(out);
     return scaled(out, (m > tune_->panel_peak ? tune_->panel_peak / m : 1.0) / k);
   }
@@ -159,16 +171,10 @@ class ReferenceGrade {
 
   // Oklab around the gray of the same lightness, luminance `y` kept, less of it at the edge of BT.2020.
   static Color saturated(const Color& c, double y, double k) {
-    constexpr std::array<Color, 3> kLms{{{0.6166884418, 0.3601590705, 0.0230432935},
-                                         {0.2651401962, 0.6358564847, 0.0990302336},
-                                         {0.1001506451, 0.2040043234, 0.6963246774}}};
-    constexpr std::array<Color, 3> kRgb{{{2.1401404110, -1.2463559505, 0.1064317259},
-                                         {-0.8848324528, 2.1631727207, -0.2783615921},
-                                         {-0.0485790580, -0.4544909080, 1.5023562946}}};
-    const Color q = each(times(kLms, c), [](double v) { return std::cbrt(std::max(v, 0.0)); });
+    const Color q = each(times(kToOklabLms, c), [](double v) { return std::cbrt(std::max(v, 0.0)); });
     const double level = 0.2104542553 * q[0] + 0.7936177850 * q[1] - 0.0040720468 * q[2];
     const auto at = [&](double share) {
-      return times(kRgb, each(q, [&](double v) {
+      return times(kFromOklabLms, each(q, [&](double v) {
                      const double r = level + (v - level) * share;
                      return r * r * r;
                    }));
@@ -258,10 +264,85 @@ class ReferenceGrade {
     hue /= 6.0;
     const double skin = smoothstep(0.0, 0.03, hue) * (1.0 - smoothstep(0.11, 0.15, hue)) *
                         (1.0 - smoothstep(0.85, 0.95, saturation));
+    const double turned = hue > 0.5 ? hue - 1.0 : hue;
+    const double shade = smoothstep(-0.045, -0.015, turned) * (1.0 - smoothstep(0.03, 0.06, turned)) *
+                         (1.0 - smoothstep(0.82, 0.95, saturation));
     const Color wide =
-        blend(n, times(kAsP3, c), params_.an_gamut * smoothstep(0.15, 0.60, saturation) * (1.0 - skin));
+        blend(n, times(kAsP3, c),
+              params_.an_gamut * smoothstep(0.15, 0.60, saturation) * (1.0 - std::max(skin, shade)));
     const double y = luminance(wide);
     return y > 1e-9 ? scaled(wide, luminance(n) / y) : n;
+  }
+
+  // What the display gives a gray of light `nits` before the look, displayed nits.
+  double gray(double nits) const {
+    const double shown =
+        compress_neutral(look_neutral(chain(), toe_, nits), tune_->reference, tune_->curve_peak) *
+        tune_->curve_gain;
+    return open_top(shown, tune_->top_from, tune_->top);
+  }
+
+  static Color lab(const Color& n) {
+    const Color q = each(times(kToOklabLms, n), [](double v) { return std::cbrt(std::max(v, 0.0)); });
+    return times({{{0.2104542553, 0.7936177850, -0.0040720468},
+                   {1.9779984951, -2.4285922050, 0.4505937099},
+                   {0.0259040371, 0.7827717662, -0.8086757660}}},
+                 q);
+  }
+
+  // The opened top and the vivid colors (kg_vivid, grade-table.glsl), displayed nits.
+  Color lit(const Color& source, Color shown) const {
+    const double y = luminance(shown);
+    if (y <= 1e-6) return shown;
+    const double opened = open_top(y, tune_->top_from, tune_->top);
+    shown = scaled(shown, opened / y);
+    const double white = source_white(params_) * kAnimeLift;
+    const auto level = [white](double code) { return std::pow(code, 2.4) * white; };
+    const Color c =
+        each(times(kTo709, source), [&](double v) { return std::pow(std::max(v, 0.0) / white, 1.0 / 2.4); });
+    const double hi = highest(c);
+    const double d = hi - lowest(c);
+    if (hi <= 0.02 || d <= 0.25 * hi) return shown;
+    const double saturation = d / hi;
+    double hue = (hi == c[0]   ? (c[1] - c[2]) / d
+                  : hi == c[1] ? (c[2] - c[0]) / d + 2.0
+                               : (c[0] - c[1]) / d + 4.0) /
+                 6.0;
+    if (hue > 0.5) hue -= 1.0;
+    const double warm = smoothstep(-0.07, -0.015, hue) * (1.0 - smoothstep(0.115, 0.165, hue));
+    const double pale = std::lerp(0.25, 0.48, warm);
+    const double w = smoothstep(pale, std::lerp(0.75, 0.90, warm), saturation) * smoothstep(0.02, 0.10, hi);
+    if (w <= 0.0) return shown;
+
+    const double share = 0.5 + 0.25 * smoothstep(0.033, 0.083, std::abs(hue));
+    double wanted = luminance(source) / level(hi) * gray(level(hi));
+    const double room = std::max(1.0 - wanted / tune_->top, 0.0);
+    wanted *= std::exp(0.30 * smoothstep(0.55, 1.0, hi) * room * room / share);
+    const Color paler = each(c, [&](double v) { return level(hi - (hi - v) * pale / saturation); });
+    const double most = std::max(gray(0.2126 * paler[0] + 0.7152 * paler[1] + 0.0722 * paler[2]), 1e-6);
+    wanted *= std::pow(1.0 + std::pow(wanted / most, 8.0), -1.0 / 8.0);
+    double lift = std::pow(std::max(wanted / opened, 1.0), w * share);
+    const double was = highest(shown);
+    const double knee = 0.8 * tune_->panel_peak;
+    const double over = tune_->panel_peak - knee;
+    if (was * lift > knee)
+      lift = std::max((knee + over * (1.0 - std::exp((knee - was * lift) / over))) / was, 1.0);
+    shown = scaled(shown, lift);
+    if (warm <= 0.0) return shown;
+
+    const Color before = lab(source);
+    const Color after = lab(shown);
+    double turn = std::atan2(before[2], before[1]) - std::atan2(after[2], after[1]);
+    turn = 0.5 * w * warm * std::remainder(turn, 2.0 * std::numbers::pi);
+    const double a = after[1] * std::cos(turn) - after[2] * std::sin(turn);
+    const double b = after[1] * std::sin(turn) + after[2] * std::cos(turn);
+    const Color q{after[0] + 0.3963377774 * a + 0.2158037573 * b,
+                  after[0] - 0.1055613458 * a - 0.0638541728 * b,
+                  after[0] - 0.0894841775 * a - 1.2914855480 * b};
+    const Color out = each(times(kFromOklabLms, each(q, [](double v) { return v * v * v; })),
+                           [](double v) { return std::max(v, 0.0); });
+    const double kept = luminance(out);
+    return kept > 1e-9 ? scaled(out, opened * lift / kept) : shown;
   }
 
   GradeParams params_;

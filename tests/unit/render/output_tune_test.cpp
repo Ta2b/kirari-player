@@ -194,19 +194,47 @@ TEST_CASE("black toe: true black under RGB 4, nights kept, increasing curve (shi
   }
 }
 
-// D23-01, awaiting the maintainer's decision on the grade's default levels: kept as a known gap
-// ([!shouldfail] runs it and reports it). With "Surface white" at 40 % (the default), the curve is solved to
-// put the source's white at 0.4 × peak, and its top (10,000 nits of content) lands near 526 nits on a
-// 1000-nit display: nothing in an SDR source reaches the panel's peak.
-TEST_CASE("HDR output: something reaches the panel's peak with the default settings (known gap, D23-01)",
-          "[render][tune][!shouldfail]") {
+// The compression alone left nothing above 526 nits on a 1,000-nit display, and a light 6 % above a shirt.
+TEST_CASE("HDR output: the top of the range opens for lights, surfaces keep their level", "[render][tune]") {
   const gpu_test::Pile stack;
+  const auto code_nits = [](double code) { return std::pow(code / 255.0, 2.4) * 203.0; };
+  for (const double peak : {500.0, 1000.0}) {
+    for (const double level : {0.2, 0.4, 0.7, 1.0}) {
+      GradeParams p = gpu_test::player_params(peak);
+      p.white_level = level;
+      const OutputTune flat = output_tune(p, stack.luts, 203.0, peak);
+      GradeParams lit = p;
+      lit.an_vivid = true;
+      const OutputTune open = output_tune(lit, stack.luts, 203.0, peak);
+      CAPTURE(peak, level, flat.white, open.top_from, open.top);
+      CHECK(open.white == flat.white);
+      CHECK(open.top == Approx(std::min(kTopRise * flat.white, peak)).epsilon(0.001));
+      CHECK(open.brightest() == open.top);
+      CHECK(flat.brightest() == flat.white);
+      double before = 0.0;
+      for (double code = 8.0; code <= 255.0; code += 1.0) {
+        const double was = grade_neutral(p, stack.luts, flat, code_nits(code));
+        const double now = grade_neutral(lit, stack.luts, open, code_nits(code));
+        CAPTURE(code, was, now);
+        CHECK(now > before);
+        CHECK(now >= was);
+        if (was < 0.7 * flat.white) CHECK(now == Approx(was));
+        before = now;
+      }
+      CHECK(before == Approx(open.top).epsilon(0.001));
+    }
+  }
+  // More contrast carries the white above the slider: the top follows it.
   GradeParams p = gpu_test::player_params(1000.0);
   p.white_level = 0.4;
-  const OutputTune tune = output_tune(p, stack.luts, 203.0, 1000.0);
-  const double top = compress_neutral(10000.0, 203.0, tune.curve_peak) * tune.curve_gain;
-  INFO("surface white " << tune.white << ", top of the curve " << top << " nits");
-  CHECK(top >= 0.9 * 1000.0);
+  p.an_vivid = true;
+  p.an_punch = 0.5;
+  const OutputTune punched = output_tune(p, stack.luts, 203.0, 1000.0);
+  CHECK(punched.white == Approx(400.0).epsilon(0.002));
+  CHECK(punched.top_from > 1.02 * punched.white);
+  CHECK(grade_neutral(p, stack.luts, punched, 203.0) == Approx(punched.top).epsilon(0.001));
+  // Without a stack, nothing was compressed: nothing to open.
+  CHECK(output_tune(p, {}, 203.0, 1000.0).top == 0.0);
 }
 
 }  // namespace kirari::render

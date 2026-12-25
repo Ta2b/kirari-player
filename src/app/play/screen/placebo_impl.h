@@ -339,8 +339,8 @@ struct PlaceboScreen::Impl {
   bool frame_pending = false;
   pl_tex pending_fbo = nullptr;  // the acquired image, as long as frame_pending
   void match_kwin();             // HDR10 metadata and "kwin" pass, depending on the grade and the target
-  // Announced MaxFALL: the screen contract's full screen, otherwise the surface white rendered by the last
-  // pass, in content units, bounded to the announced maximum.
+  // Announced MaxFALL: the screen contract's full screen, otherwise an all-white frame rendered by the
+  // last pass, in content units, bounded to the announced maximum.
   double announced_fall(double max_nits);
   FinalScaler final_scaler = FinalScaler::Default;  // set by set_finish
   bool deband = false;

@@ -246,10 +246,11 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     panel::live_preview();
     panel::reset_on_right_click(d.white_level, defaults.white_level);
     panel::tip(i18n::tr("Surface white"),
-               i18n::tr("How bright whites and skin are, in % of the display peak. 40 % keeps colours dense "
-                        "and leaves the top for lights. Higher is brighter but paler, and the brightest "
-                        "highlights clip at the peak. Lower makes the picture calmer, and spares OLED panels "
-                        "that dim large bright areas, but never goes below SDR white. Recommended: 40 %."),
+               i18n::tr("How bright white surfaces and skin are, in % of the display peak. The purest "
+                        "whites, those of lights, go up to half more. 40 % keeps colours dense. Higher is "
+                        "brighter but paler, and the brightest highlights clip at the peak. Lower makes the "
+                        "picture calmer, and spares OLED panels that dim large bright areas, but never goes "
+                        "below SDR white. Recommended: 40 %."),
                panel::Apply::Live, reason);
     panel::slider_ends(i18n::tr("Calm"), i18n::tr("Bright"));
     ImGui::EndDisabled();

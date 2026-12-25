@@ -125,9 +125,10 @@ struct GradeParams {
   double fs_series = -1.0;
   // Surface lift (kAnimeLift, the same for all shots).
   double an_lift = kAnimeLift;
-  double an_punch = 0.0;       // --anime-contrast: extra contrast (0: none)
-  double an_chroma = 1.0;      // --anime-saturation: saturation factor (1: identity)
-  double an_gamut = 0.0;       // anime gamut expansion, BT.709 toward P3 (0: none)
+  double an_punch = 0.0;   // --anime-contrast: extra contrast (0: none)
+  double an_chroma = 1.0;  // --anime-saturation: saturation factor (1: identity)
+  double an_gamut = 0.0;   // anime gamut expansion, BT.709 toward P3 (0: none)
+  bool an_vivid = false;   // with the stack: the top of the range opened, vivid colors lifted (OutputTune)
   double emit_strength = 0.0;  // emitter highlights in the margin above surfaces (0: none, 1: whole)
   double emit_view = 0.0;      // 1: heat map of the emitter mask (--emitters-mask)
   friend bool operator==(const GradeParams&, const GradeParams&) = default;

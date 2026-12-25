@@ -8,6 +8,8 @@
 // stack's sliders carry it. Without that setting (0, the tests), the top is the display's peak and the white
 // comes out where the stack puts it, around 70% of it.
 // True black for pure black (below about RGB 4), softened toe above it to keep night scenes.
+// The top of the range is opened (GradeParams::an_vivid): the compression alone put a light 6 % above a white
+// shirt, and nothing beyond 526 nits on a 1,000-nit display.
 #pragma once
 
 #include <array>
@@ -66,14 +68,26 @@ struct SurfaceCurve {
 };
 SurfaceCurve surface_curve_for(double content_nits, double target, double reference);
 
+// The rise of the source's white where the top of the range is opened: 400 nits become 600.
+inline constexpr double kTopRise = 1.5;
+// A displayed gray of `shown` nits once the top is opened: nothing up to 0.7 of `from` (the source's white as
+// the compression renders it), a rise in cube above, which brings `from` to `to`.
+double open_top(double shown, double from, double to);
+
 // The settings of the compression for a grade, the LUTs of its stack (their strengths are in
 // params.look_mixes; none: no stack) and the display. With the stack, the curve goes toward the display's
 // peak; without it, an image that the stack did not raise is not compressed.
 struct OutputTune {
   double curve_peak = 1000.0;  // top of the compression curve, displayed nits
   double curve_gain = 1.0;     // factor on the curve's output (SurfaceCurve::gain)
-  double white = 700.0;        // a surface's white on the display, displayed nits (the announced MaxFALL)
-  double reference = 203.0;    // the display it is set for: its reference white and its peak
+  double white = 700.0;        // a surface's white on the display, displayed nits
+  // The opened top, displayed nits: the source's white as the compression renders it with the punch of the
+  // grade, and what it becomes, up to the display's peak. 0: the compression alone.
+  double top_from = 0.0;
+  double top = 0.0;
+  // An all-white frame (the announced MaxFALL).
+  double brightest() const { return top > 0.0 ? top : white; }
+  double reference = 203.0;  // the display it is set for: its reference white and its peak
   double panel_peak = 1000.0;
   friend bool operator==(const OutputTune&, const OutputTune&) = default;
 };

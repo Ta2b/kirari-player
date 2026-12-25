@@ -132,6 +132,11 @@ SurfaceCurve surface_curve_for(double content_nits, double target, double refere
   return curve;
 }
 
+double open_top(double shown, double from, double to) {
+  const double t = std::clamp((shown / from - 0.7) / 0.3, 0.0, 1.0);
+  return shown * (1.0 + (to / from - 1.0) * t * t * t);
+}
+
 OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const> luts, double reference,
                        double panel_peak) {
   // A surface's white before the stack: the source's white at the fixed lift (not the shot's: the target does
@@ -156,6 +161,13 @@ OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const
     tune.curve_gain = curve.gain;
     tune.white = std::min(compress_neutral(pile_white, reference, tune.curve_peak) * curve.gain, panel_peak);
   }
+  if (pile && params.an_vivid) {
+    const double brightest =
+        look_neutral(chain, look_toe(lifted), anime_neutral(params, source_white(params)));
+    tune.top_from =
+        std::min(compress_neutral(brightest, reference, tune.curve_peak) * tune.curve_gain, panel_peak);
+    tune.top = std::min(kTopRise * tune.top_from, panel_peak);
+  }
   return tune;
 }
 
@@ -166,7 +178,8 @@ double grade_neutral(const GradeParams& params, std::span<const CubeLut* const> 
   if (chain.active()) out = look_neutral(chain, look_toe(source_white(params) * kAnimeLift), out);
   if (params.black_hi > params.black_lo) out *= smoothstep(params.black_lo, params.black_hi, out);
   if (!tune) return out;
-  const double shown = compress_neutral(out, tune->reference, tune->curve_peak) * tune->curve_gain;
+  double shown = compress_neutral(out, tune->reference, tune->curve_peak) * tune->curve_gain;
+  if (tune->top > 0.0) shown = open_top(shown, tune->top_from, tune->top);
   return std::min(shown, tune->panel_peak) * kContentReferenceNits / tune->reference;
 }
 

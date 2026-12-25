@@ -124,6 +124,7 @@ GradeParams shipped_params(const Pile& pile) {
   params.shadows = 0.5;
   params.white_level = 0.40;
   params.an_gamut = 1.0;
+  params.an_vivid = true;
   return params;
 }
 
@@ -188,6 +189,9 @@ TEST_CASE("grade pass: a drawing, its grain and its edges", "[render][gpu][chain
   oled.black_lo = 0.002;
   oled.black_hi = 0.05;
   against("OLED true black", oled, kSide, kSide);
+  GradeParams bright = shipped;
+  bright.white_level = 0.8;
+  against("surface white at 80 % of the peak", bright, kSide, 96);
 }
 
 // --- The two ways in ---

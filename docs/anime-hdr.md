@@ -11,8 +11,8 @@ contrast, saturation, shoulder), one read of a table, the true black, the clip a
 of 64 × 32 pixels, each computing once the luminances the grain step reads around its pixels.
 
 - **The table** holds what follows from a pixel's light alone: the LUT stack and its softened toe
-  ([`luts.md`](luts.md)), the compression toward the display and the gamut expansion, as a PQ code; and half the slope of
-  that compression, for the grain step. 161 nodes a side, 16 bits a channel, 33 MB, filled on the GPU at the first
+  ([`luts.md`](luts.md)), the compression toward the display, the gamut expansion, the lights and vivid colors, as a PQ
+  code; and half the slope of all that follows the look, for the grain step. 161 nodes a side, 16 bits a channel, 33 MB, filled on the GPU at the first
   image, then after a change of LUT, slider or display. The clip at the peak stays in the pass: a corner would not
   survive the interpolation. On an SDR output, no table: the pass brings the grade back to SDR pixel by pixel.
 - **Its axis** is a polynomial of the logarithm of the light, whose nodes fall on the grid of the 33-point LUTs, where the
@@ -161,13 +161,25 @@ reading, as for a manual switch.
   identity and the top of the highlights clips at the peak. Never under the reference white (203 nits, or KDE's SDR
   white): 40 % of a 400-nit display would be 160 nits, darker than the desktop. The old keys (`surface_level`, as a %
   of the stack, and its Auto) are ignored.
+- Lights and vivid colors (`kg_vivid`, `grade-table.glsl`), always on, from the color of the pixel alone. The compression
+  goes by luminance: it doubled a white (203 to 400 nits) and left a violet of magic at 45 nits (40 in the source); and it
+  flattened the top, where a white light came out 6 % above a white shirt (RGB 243). Measured in double precision over
+  18 anime frames, no pixel passed 500 nits.
+  - *Opened top* (`open_top`): nothing up to 70 % of the surface white, a rise in cube above, which brings the source's
+    white (RGB 255) to 1.5 times "Surface white" (600 nits by default), never above the display's peak. A shirt comes out
+    at 475 nits: 21 % under a light.
+  - *Vivid colors* go most of the way to the light their brightest channel deserves (that of a gray of this level): violet
+    45 → 106 nits, orange of a fire 129 → 216, blue sky 155 → 210. Skins and pale tones are left alone, and a color never
+    passes the paler ones of its hue by more than 11 %: the core of a flame stays brighter than its rim.
+  - *Warm hues* get back half of what the stack turned toward red (13° on a flame, 6 now).
 - Extended colors, always full and without a setting (the HDR grade should use the display's gamut; Video > Image >
   Colors > "Anime grade", off, gives the source's colors). The output used to stay almost entirely in the source's
   BT.709 (99 % of pixels over 25 frames) when the display shows P3. The table moves a vivid color read in BT.709
-  onto P3 primaries (like libplacebo's "saturation" mode); nothing on grays, pale tones and the skin hue band;
-  luminance kept; continuous at the BT.709 boundary. Over 6 frames (lavapipe, measured): Oklab chroma of vivid pixels
-  +4 to +13 %, 21 to 38 % of pixels outside BT.709 in colorful scenes, hue drift at p95 of 1.5 to 6.5°, luminance
-  unchanged. HDR output only.
+  onto P3 primaries (like libplacebo's "saturation" mode); nothing on grays, pale tones and the skin hue band, the
+  redder shade of a skin included (its chroma rose by 1.7, that of the lit skin beside it by 1.3); luminance kept;
+  continuous at the BT.709 boundary. Over 6 frames (lavapipe, measured, before the shade of skins was left out): Oklab
+  chroma of vivid pixels +4 to +13 %, 21 to 38 % of pixels outside BT.709 in colorful scenes, hue drift at p95 of 1.5
+  to 6.5°, luminance unchanged. HDR output only.
 - Pure black at 0 below RGB 4, a softened toe up to RGB 48.
 - No per-shot exposure (it made the same set jump between two shots); in SDR, the highlight headroom still follows the
   shot, changed at the cut frame. `--no-anime-shots` (fallback) keeps it fixed in SDR as in HDR; no figure was

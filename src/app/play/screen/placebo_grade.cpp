@@ -231,8 +231,8 @@ void PlaceboScreen::Impl::match_kwin() {
   kwin_applied = match;
   grade->set_kwin_match(match);
   // MaxFALL: the screen contract's when it knows it (the limiter's full screen), otherwise the real average
-  // of an all-white frame: the surface white the grade renders, in content units (at the fixed lift, not
-  // the shot's: the announcement does not move at each cut). Without the compression (`on` false), nothing.
+  // of an all-white frame as the grade renders it, in content units (at the fixed lift, not the shot's: the
+  // announcement does not move at each cut). Without the compression (`on` false), nothing.
   const double max_fall = on ? announced_fall(max_nits) : 0.0;
   if (max_nits == hinted_max_nits && max_fall == hinted_max_fall) return;
   hinted_max_nits = max_nits;
@@ -248,7 +248,8 @@ double PlaceboScreen::Impl::announced_fall(double max_nits) {
   if (contract_fall > 0.0) return std::min(max_nits, contract_fall);
   if (!grade) return 0.0;  // without a grade, the rendered white is not known: MaxFALL not announced
   const std::optional<render::OutputTune> tune = grade->output();
-  return std::min(max_nits, tune ? tune->white * render::kContentReferenceNits / tune->reference : max_nits);
+  return std::min(max_nits,
+                  tune ? tune->brightest() * render::kContentReferenceNits / tune->reference : max_nits);
 }
 
 // --- Grade of each presentation ---
