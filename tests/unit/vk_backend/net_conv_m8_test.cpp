@@ -174,6 +174,25 @@ TEST_CASE("Profile: tiles of eight rows read in the driver's properties",
   CHECK(r.m8_columns == 0U);
 }
 
+// The float16 tiles of NVIDIA's list, on a T4 and on an L4.
+TEST_CASE("Profile: products of eight outputs read in the driver's properties",
+          "[vk_backend][conv][m8][artcnn][no_device]") {
+  constexpr auto kF16 = VK_COMPONENT_TYPE_FLOAT16_KHR;
+  constexpr auto kF32 = VK_COMPONENT_TYPE_FLOAT32_KHR;
+  const std::vector nvidia{tile(16, 16, 16, kF16, kF16), tile(16, 16, 16, kF16, kF32),
+                           tile(16, 8, 16, kF16, kF16),  tile(16, 8, 16, kF16, kF32),
+                           tile(16, 8, 8, kF16, kF16),   tile(16, 8, 8, kF16, kF32)};
+  const vk::MatrixTiles all = vk::matrix_tiles(nvidia);
+  CHECK(all.f16_thin);
+  CHECK(all.f32_sums);
+  CHECK(all.f16_sums);
+  // Both sizes of input are needed, in float16 sums.
+  CHECK_FALSE(vk::matrix_tiles(std::vector{tile(16, 8, 16, kF16, kF16)}).f16_thin);
+  CHECK_FALSE(vk::matrix_tiles(std::vector{tile(16, 8, 8, kF16, kF16)}).f16_thin);
+  CHECK_FALSE(
+      vk::matrix_tiles(std::vector{tile(16, 8, 16, kF16, kF32), tile(16, 8, 8, kF16, kF32)}).f16_thin);
+}
+
 TEST_CASE("Profile: matrices of eight rows offered by driver, under keys of their own",
           "[vk_backend][conv][m8][no_device]") {
   vk::DeviceProfile card;

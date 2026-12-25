@@ -1,6 +1,6 @@
-// What the kernel of ArtCNN does on a card (nets/artcnn/plan.h), without a card: the frame covered once by
-// the strips and the pieces, the limits of the device, and the shared memory that the host counts against the
-// one that each module declares.
+// What the kernels of ArtCNN do on a card (nets/artcnn/plan.h), without a card: the frame covered once by the
+// strips and the pieces, the limits of the device, the shared memory that the host counts against the one
+// that each module declares, and the weights of the matrix units, as many as their kernel reads.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -12,11 +12,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "core/binary_file.h"
 #include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/nets/artcnn/engine.h"
+#include "gpu/vulkan/backend/nets/artcnn/pack.h"
 #include "gpu/vulkan/backend/nets/artcnn/plan.h"
 #include "gpu/vulkan/backend/nets/artcnn/race.h"
 #include "kirari_vk_backend_spirv.h"
+#include "onnx/artcnn_native.h"
 #include "spirv_shared.h"
 
 namespace kirari::gpu::vk::test {
@@ -40,6 +43,21 @@ DeviceProfile radeon(std::uint32_t shared = 32768) {
   return card;
 }
 
+// A GeForce under NVIDIA's driver, with its matrix units.
+DeviceProfile geforce(GpuFamily family) {
+  DeviceProfile card;
+  card.family = family;
+  card.driver = DriverKind::NvidiaProprietary;
+  card.matrix_thin = true;
+  card.target.compute_units = 40;
+  card.target.f16_storage = true;
+  card.target.f16_math = true;
+  card.target.subgroup_min = card.target.subgroup_max = 32;
+  card.target.max_shared_memory = 49152;
+  card.target.max_workgroup_invocations = 1024;
+  return card;
+}
+
 // The columns that the strips make, the first one six short of its width, the others ten (artcnn_group.glsl).
 std::uint32_t covered(const Form& form, std::uint32_t strips) {
   return strips * (form.strip - 10) + 4;
@@ -51,16 +69,18 @@ TEST_CASE("ArtCNN's kernel: the shared memory that the host counts is the module
   for (const auto& shader : net::spirv::shaders()) {
     if (!shader.name.starts_with("artcnn_")) continue;
     ++modules;
-    const std::uint32_t channels = shader.name.starts_with("artcnn_c32") ? 32 : 16;
+    const bool matrices = shader.name.contains("matrix");
     for (const std::uint32_t strip : {64U, 128U, 256U}) {
       INFO(shader.name << ", " << strip << " columns");
-      const std::array<std::uint32_t, 2> constants{strip, strip * (channels / 16)};
-      const auto declared = spirv_shared_bytes(shader.words, spec_constants(constants));
+      const Form form{.inputs = matrices ? 8U : 0U,
+                      .channels = shader.name.starts_with("artcnn_c32") ? 32U : 16U,
+                      .strip = strip};
+      const auto declared = spirv_shared_bytes(shader.words, spec_constants(form.constants()));
       REQUIRE(declared);
-      CHECK(*declared == artcnn::shared_bytes(channels, strip));
+      CHECK(*declared == form.shared_bytes());
     }
   }
-  CHECK(modules == 6);
+  CHECK(modules == 8);
 }
 
 TEST_CASE("ArtCNN's kernel: strips and pieces cover the frame, and none is left over",
@@ -73,11 +93,11 @@ TEST_CASE("ArtCNN's kernel: strips and pieces cover the frame, and none is left 
         REQUIRE(forms.size() == 1);
         for (const Form& form : forms) {
           CHECK(form.strip / 2 % form.subgroup == 0);
-          CHECK(artcnn::shared_bytes(channels, form.strip) <= 32768);
+          CHECK(form.shared_bytes() <= 32768);
           CHECK(!net::spirv::words(form.shader()).empty());
-          const std::vector<std::uint32_t> heights = artcnn::heights(form, frame, units);
-          REQUIRE_FALSE(heights.empty());
-          for (const std::uint32_t rows : heights) {
+          const std::vector<std::uint32_t> cuts = artcnn::cuts(form, frame, units);
+          REQUIRE_FALSE(cuts.empty());
+          for (const std::uint32_t rows : cuts) {
             INFO(form.shader() << ", " << units << " units, " << frame.width << "×" << frame.height << " by "
                                << rows << " rows");
             const Groups groups = artcnn::groups_of(form, frame, rows);
@@ -119,13 +139,63 @@ TEST_CASE("ArtCNN's kernel: the strip follows the shared memory, the subgroup th
   CHECK(artcnn::forms(48, frame, radeon(), false).empty());
 }
 
+TEST_CASE("ArtCNN's kernel: the matrix units where they are offered, the lanes elsewhere",
+          "[vk_backend][artcnn][no_device]") {
+  const Frame frame{1080, 1920};
+  const auto inputs = [](const DeviceProfile& card, const Frame& of, std::uint32_t channels = 16,
+                         bool strict = false) {
+    const std::vector<Form> forms = artcnn::forms(channels, of, card, strict);
+    REQUIRE(forms.size() == 1);
+    return forms[0].inputs;
+  };
+  // A product of sixteen inputs is only right on the cards after Turing, and only faster on Ada.
+  CHECK(inputs(geforce(GpuFamily::NvidiaTuring), frame) == 8);
+  CHECK(inputs(geforce(GpuFamily::NvidiaAmpere), frame) == 8);
+  CHECK(inputs(geforce(GpuFamily::NvidiaAda), frame) == 16);
+  CHECK(inputs(geforce(GpuFamily::NvidiaBlackwell), frame) == 8);
+
+  const DeviceProfile card = geforce(GpuFamily::NvidiaTuring);
+  const Form form = artcnn::forms(16, frame, card, false).front();
+  CHECK(form.shader() == "artcnn_c16_matrix8");
+  CHECK(!net::spirv::words(form.shader()).empty());
+  CHECK(!net::spirv::words(Form{.inputs = 16, .channels = 16}.shader()).empty());
+  CHECK(form.constants().empty());
+  // A group for each unit, whatever the frame.
+  CHECK(artcnn::cuts(form, frame, card.target.compute_units) == std::vector<std::uint32_t>{40});
+  const Groups groups = artcnn::groups_of(form, frame, 40);
+  CHECK(groups.strips == 40);
+  CHECK(groups.pieces == 1);
+  const auto [small, cut] = artcnn::sample_of(form, {1079, 1920});
+  CHECK(small == Frame{23, 130});
+  CHECK(artcnn::forms(16, small, card, false).front() == form);
+  CHECK(cut == 5);
+
+  // The strips are inside the frame, by pairs of columns.
+  CHECK(inputs(card, {2, 64}) == 8);
+  CHECK(inputs(card, {1, 64}) == 0);
+  CHECK(inputs(card, {1080, 62}) == 0);
+  CHECK(inputs(card, {1080, 1919}) == 0);
+  CHECK(inputs(card, frame, 32) == 0);
+  CHECK(inputs(card, frame, 16, true) == 0);
+  const auto without = [&](auto change) {
+    DeviceProfile less = card;
+    change(less);
+    return inputs(less, frame) == 0;
+  };
+  CHECK(without([](DeviceProfile& c) { c.target.compute_units = 0; }));
+  CHECK(without([](DeviceProfile& c) { c.target.max_shared_memory = 32768; }));
+  CHECK(without([](DeviceProfile& c) { c.target.max_workgroup_invocations = 256; }));
+  CHECK(without([](DeviceProfile& c) { c.target.subgroup_min = c.target.subgroup_max = 16; }));
+  CHECK(without([](DeviceProfile& c) { drop_matrices(c); }));
+}
+
 // However many groups a unit takes at once, one of the heights must not leave most of the card idle at the
 // end.
 TEST_CASE("ArtCNN's kernel: the pieces fill the card", "[vk_backend][artcnn][no_device]") {
   for (const Frame frame : {Frame{720, 1280}, Frame{1080, 1920}, Frame{2160, 3840}})
     for (std::uint32_t units = 4; units <= 96; ++units) {
       const Form form = artcnn::forms(16, frame, radeon(), false).back();
-      const std::vector<std::uint32_t> heights = artcnn::heights(form, frame, units);
+      const std::vector<std::uint32_t> heights = artcnn::cuts(form, frame, units);
       CHECK(heights.size() <= 4);
       for (std::uint32_t by_unit = 1; by_unit <= 4; ++by_unit) {
         const std::uint32_t at_once = by_unit * units;
@@ -159,10 +229,10 @@ TEST_CASE("ArtCNN's kernel: the sums and the read-ahead that a card takes",
   CHECK(lanes(card, false).ahead == 0);
 }
 
-TEST_CASE("ArtCNN's kernel: the key of its artifact says its frame, its pieces and its form",
+TEST_CASE("ArtCNN's kernel: the key of its artifact says its frame, its cut and its form",
           "[vk_backend][artcnn][no_device]") {
   const Form form = artcnn::forms(16, {1080, 1920}, radeon(), false).front();
-  const ArtcnnKey key{.frame = {1080, 1920}, .rows = 54, .form = form.key()};
+  const ArtcnnKey key{.frame = {1080, 1920}, .cut = 54, .form = form.key()};
   CHECK(artcnn_artifact_key_parse(artcnn_artifact_key(key)) == key);
   const auto differs = [&](auto change) {
     Form other = form;
@@ -170,13 +240,14 @@ TEST_CASE("ArtCNN's kernel: the key of its artifact says its frame, its pieces a
     return other.key() != form.key();
   };
   CHECK(differs([](Form& f) { f.sums = Sums::Float; }));
+  CHECK(differs([](Form& f) { f.inputs = 8; }));
   CHECK(differs([](Form& f) { f.ahead = 0; }));
   CHECK(differs([](Form& f) { f.channels = 32; }));
   CHECK(differs([](Form& f) { f.strip = 64; }));
   CHECK(differs([](Form& f) { f.subgroup = 16; }));
   for (const char* const bad :
        {"", "artcnn-vk:", "artcnn-vk:1080", "artcnn-vk:1080x", "artcnn-vk:0x4:6:a", "artcnn-vk:-2x4:6:a",
-        "artcnn-vk:4x4:7:a", "artcnn-vk:4x4:0:a", "artcnn-vk:4x4:6:", "artcnn-vk:4x4:a",
+        "artcnn-vk:4x4:x:a", "artcnn-vk:4x4:0:a", "artcnn-vk:4x4:6:", "artcnn-vk:4x4:a",
         "tfix-fused-vk:1080x1920", "00112233445566aa"})
     CHECK_FALSE(artcnn_artifact_key_parse(bad));
 }
@@ -187,7 +258,7 @@ TEST_CASE("ArtCNN's races: the last ones are kept, the others run again", "[vk_b
   CHECK_FALSE(read_artcnn_times(file, 7));
   const auto times = [](double graph_ms) {
     return ArtcnnTimes{.form = "artcnn_c16_f16:0:128:32",
-                       .rows = 54,
+                       .cut = 54,
                        .kernel_ms = 2.5,
                        .graph_ms = graph_ms,
                        .loss_db = 70.25};
@@ -213,6 +284,19 @@ TEST_CASE("ArtCNN's races: the last ones are kept, the others run again", "[vk_b
     std::ofstream(file, std::ios::binary | std::ios::trunc) << bad;
     CHECK_FALSE(read_artcnn_times(file, 7));
   }
+}
+
+TEST_CASE("ArtCNN's kernel: as many matrices of weights as the matrix units read",
+          "[vk_backend][artcnn][no_device]") {
+  const auto bytes = core::read_binary_file(
+      std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F16_rgb_fp16.onnx", 1U << 20U);
+  REQUIRE(bytes);
+  const auto net = onnx::artcnn_native(*bytes);
+  REQUIRE(net);
+  const Form form{.inputs = 8, .channels = 16, .strip = 64, .subgroup = 32};
+  // artcnn_matrix_c16.comp, after kLastCorners: sixteen inputs by eight outputs in float16 each.
+  constexpr std::size_t kMatrices = 196, kWords = 64;
+  CHECK(artcnn::pack(*net, form).size() == kMatrices * kWords);
 }
 
 }  // namespace

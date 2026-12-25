@@ -1,0 +1,527 @@
+#version 450
+// ArtCNN with 16 channels, in one dispatch, for matrix units (nets/artcnn/engine.h). The network is folded as
+// for the other kernels (onnx/artcnn_fold.h): a 5 × 5 from the luma, the first layer; three 3 × 3 of all the
+// channels, the wide ones; a 5 × 5 to the four phases of the enlarged luma, the last layer, to which a 5 × 5
+// of the luma itself is added, the skip. An activation follows the first four.
+//
+// A group is twelve subgroups of 32 lanes, two for each of six tasks: the first layer, with what comes in of
+// the frame; the three wide layers; the last layer, in two halves of its columns, each with one of the two
+// rows of a step that leave. The two of a task have half of the 64 columns of a strip each. A task keeps its
+// weights in its registers and has loops of its own, so that its code is short; the activations go from a task
+// to another through shared memory. The group goes down the strip two rows at a step, and a layer reads what
+// the one before it gave at the step before, a row behind it: nobody waits within a step.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+
+layout(local_size_x = 384) in;
+
+// An activation has a block for the rows of the even steps and one for those of the odd steps: 32 pairs of
+// columns after one of zeros, two places by row and by column of the pair. The place left of a pair is for
+// what a half of the last layer gives to the other one.
+const uint kBlock = 33u * 17u, kBlocks = 4u;
+const uint kActs = kBlocks * kBlock + 17u;
+#include "artcnn_matrix.glsl"
+const int kPast = 0;
+#include "artcnn_matrix_strips.glsl"
+const uint kTurns = 13u;
+#include "artcnn_matrix_rows.glsl"
+#include "artcnn_matrix_last.glsl"
+
+uint place(uint block, uint pair) {
+  return block * kBlock + (pair + 1u) * kPlaces;
+}
+// The places of the rows that a layer gives at a step, and of those that the one before it gave at the step
+// before.
+uint given(int step_) {
+  return 8u * (uint(step_) & 1u);
+}
+uint taken(int step_) {
+  return 8u - given(step_);
+}
+
+uint side;  // half of the strip
+
+// Steps between what comes in and the others. The first and the last layers read a step ahead: they multiply
+// while the wide layers load. The image leaves at the step after the last layer.
+const int kFirstLag = 2, kWideLag = 3, kLastLag = 7, kOutLag = 8;
+void idle(int steps) {
+  [[dont_unroll]] for (; steps > 0; --steps) barrier();
+}
+
+// --- Weights ---
+
+// By matrices of sixteen inputs and eight outputs. A wide layer: by point of the rows, of the columns, by half
+// of the outputs; then its bias. The first layer: by half of its inputs, by column of the pair, by half; then
+// what the borders change in it, by side, first or last row, column, half. The last layer: by column, by
+// point. The skip: by half of its inputs; its borders, by side, first or last row. Those of the last layer: by
+// side, by point; by first or last row, by column; by side, first or last row for the corners.
+const uint kWideSize = 34u;
+const uint kFirstAt = 3u * kWideSize, kFirstBorders = kFirstAt + 8u;
+const uint kLastAt = kFirstBorders + 16u, kSkipAt = kLastAt + 36u, kSkipBorders = kSkipAt + 2u;
+const uint kLastSides = kSkipBorders + 4u, kLastRows = kLastSides + 12u, kLastCorners = kLastRows + 12u;
+
+// --- Wide layers ---
+
+Taps wide[16][2];
+Sums bias[2];
+
+void add(inout Sums s[2], Acts x, const uint point) {
+  TWO(t) s[t] = product(x, wide[point][t], s[t]);
+}
+void cross_(inout Sums a[2], inout Sums b[2]) {
+  TWO(t) {
+    const Sums v = a[t];
+    a[t] = v + b[t];
+    b[t] = v - b[t];
+  }
+}
+
+// A row of an activation, for the pairs from the place `at` on, at the four points of the columns.
+void columns(out Acts q[4], uint at) {
+  Acts x0;
+  Acts x1;
+  Acts x2;
+  Acts x3;
+  load_acts(x1, at);
+  load_acts(x2, at + 2u);
+  load_acts(x0, at + 2u - kPlaces);
+  load_acts(x3, at + kPlaces);
+  q[0] = minus(x0, x2);
+  q[1] = plus(x1, x2);
+  q[2] = minus(x2, x1);
+  q[3] = minus(x3, x1);
+}
+// Two rows of the next activation from two of this one, n0 and n1, and the two before them, by Winograd F(2,3)
+// in both directions. Half of the additions of the transforms are left to the products: a sum of these goes on
+// from what the additions before it gave.
+void two_rows(Acts r0[4], Acts r1[4], out Acts n0[4], out Acts n1[4], uint at, uint to, uint keep_a, uint keep_b) {
+  Sums a0[2];
+  Sums a1[2];
+  Sums b0[2];
+  Sums b1[2];
+  columns(n0, at);
+  TWO(t) a0[t] = bias[t];
+  TWO(t) a1[t] = bias[t];
+  TWO(t) b0[t] = Sums(0.0);
+  TWO(t) b1[t] = Sums(0.0);
+  add(a0, plus(r1[0], n0[0]), 4u);
+  add(a1, plus(r1[3], n0[3]), 7u);
+  add(b0, minus(n0[0], r1[0]), 8u);
+  add(b1, minus(n0[3], r1[3]), 11u);
+  cross_(a0, a1);
+  cross_(b0, b1);
+  add(a0, plus(r1[1], n0[1]), 5u);
+  add(a1, plus(r1[2], n0[2]), 6u);
+  add(b0, minus(n0[1], r1[1]), 9u);
+  add(b1, minus(n0[2], r1[2]), 10u);
+  cross_(a0, b0);
+  cross_(a1, b1);
+  add(a0, minus(r0[1], n0[1]), 1u);
+  add(a1, minus(r0[2], n0[2]), 2u);
+  cross_(a0, a1);
+  add(a0, minus(r0[0], n0[0]), 0u);
+  add(a1, minus(r0[3], n0[3]), 3u);
+  columns(n1, at + 4u);
+  add(b0, minus(n1[1], r1[1]), 13u);
+  add(b1, minus(n1[2], r1[2]), 14u);
+  cross_(b0, b1);
+  add(b0, minus(n1[0], r1[0]), 12u);
+  add(b1, minus(n1[3], r1[3]), 15u);
+  store(a0, to, uint[2](keep_a, keep_a));
+  store(a1, to + 2u, uint[2](keep_a, keep_a));
+  store(b0, to + 4u, uint[2](keep_b, keep_b));
+  store(b1, to + 6u, uint[2](keep_b, keep_b));
+}
+
+void wide_task(uint layer, int steps) {
+  EACH(i, 16u) TWO(t) load_taps(wide[i][t], kWideSize * layer + 2u * i + t);
+  TWO(t) load_bias(bias[t], kWideSize * layer + 32u, t);
+  const uint at = place(layer, 16u * side), to = place(layer + 1u, 16u * side);
+  Acts r[4][4];  // the two rows before, then those of the step; each pair of them in turn
+  EACH(i, 4u) EACH(q, 4u) r[i][q] = no_acts();
+  const int lag = kWideLag + int(layer), first = max(above - kTop + int(layer), 0), stop = stages + lag;
+  const int down = 4 - int(layer);  // its rows are 2 · stage + down and the next one
+  const int low = -(down >> 1), high = (frame.height - 2 - down) >> 1;  // the stages whose rows are in the frame
+  int step_ = first + lag;
+  Place p = place_at(first);
+  idle(step_);
+  [[dont_unroll]] while (step_ < stop) {
+    int twice = (step_ & 1) == 0 && p.stage >= low ? max(min(high + 1 - p.stage, stop - step_), 0) >> 1 : 0;
+    step_ += 2 * twice;
+    p.stage += 2 * twice;
+    [[dont_unroll]] for (; twice > 0; --twice) {
+      two_rows(r[0], r[1], r[2], r[3], at + 8u, to, ~0u, ~0u);
+      barrier();
+      two_rows(r[2], r[3], r[0], r[1], at, to + 8u, ~0u, ~0u);
+      barrier();
+    }
+    if (step_ < stop) {
+      const int row = 2 * p.stage + down;
+      two_rows(r[0], r[1], r[2], r[3], at + taken(step_), to + given(step_), kept(row), kept(row + 1));
+      TWO(i) EACH(q, 4u) r[i][q] = r[i + 2u][q];
+      ++step_;
+      advance(p);
+      barrier();
+    }
+  }
+  idle(steps - stop);
+}
+
+// --- First layer ---
+
+Taps taps[18];      // of the first or of the last layer
+Taps side_taps[6];  // what the side of the frame changes in them
+
+// Two rows of the first activation from their windows, whose first row is that of a turn.
+void first_rows(const uint kind, Acts l[2][2], uint to, uint turn, Place p) {
+  const bool on = kind == kAny && on_side(side, p.strip);
+  TWO(r) {
+    const int row = 2 * p.stage + 5 + int(r);
+    Sums s[2][2];  // by column of the pair
+    TWO(e) TWO(t) s[e][t] = Sums(0.0);
+    if (kind == kSide) {
+      Acts x;
+      side_rows(x, side, 2u * turn + r);
+      TWO(t) {
+        const Sums more = product(x, side_taps[t], Sums(0.0));
+        TWO(e) TWO(h) set_word(s[e][t], h, pick(e == side, word(more, h), 0u));
+      }
+    }
+    TWO(c) TWO(e) TWO(t) s[e][t] = product(l[r][c], taps[4u * c + 2u * e + t], s[e][t]);
+    if (kind == kAny) {
+      [[branch]] if (at_edge(row) || on) {
+        Acts x;
+        any_borders(x, side, 2u * turn + r, at_edge(row), on);
+        const uint which = kFirstBorders + 8u * side + (at_edge(row) && row != 0 ? 4u : 0u);
+        TWO(e) TWO(t) {
+          Taps v;
+          load_taps(v, which + 2u * e + t);
+          s[e][t] = product(x, v, s[e][t]);
+        }
+      }
+    }
+    const uint keep = kind == kAny ? kept(row) : ~0u;
+    TWO(e) store(s[e], to + 4u * r + 2u * e, uint[2](keep, keep));
+  }
+}
+
+// A step: the first layer makes a stage, the rows of the second one after it come in, `own` and `beyond`, and
+// those of the third one are asked for.
+void first_step(const uint kind, inout Acts l[2][2], inout Asked own, inout Asked beyond, int at, int beyond_at, uint to, uint turn, Place first, Place comes) {
+  const Asked next_own = ask(at), next_beyond = ask(beyond_at);
+  first_rows(kind, l, to, back(turn, 4u), first);
+  windows(l, back(turn, 3u));
+  take_in(kind, side, own, beyond, turn, comes);
+  own = next_own;
+  beyond = next_beyond;
+}
+void first_task(int steps) {
+  EACH(i, 8u) load_taps(taps[i], kFirstAt + i);
+  TWO(t) load_taps(side_taps[t], kFirstBorders + 10u * side + t);
+  find_windows(side);
+  find_side(side);
+  const uint to = place(0u, 16u * side);
+  const int pair = own_pair(side), past = pair_beyond(side), stop = stages + kFirstLag;
+  // The stages where the rows of the three are in the frame, none of the first layer's at an edge.
+  const int low = -kFirstLag, high = ((frame.height - 9) >> 1) - 3;
+  Acts l[2][2];
+  TWO(r) TWO(c) l[r][c] = no_acts();
+  int step_ = 0;
+  uint turn = 0u;
+  Place first = place_at(-kFirstLag), comes = place_at(0), asked = place_at(1);
+  Asked own = ask(asked_at(comes, pair)), beyond = ask(asked_at(comes, past));
+  [[dont_unroll]] while (step_ < stop) {
+    int at = asked_at(asked, pair);
+    int turns = first.stage >= low ? max(min(high + 1 - first.stage, stop - step_), 0) : 0;
+    if (turns > 0) {
+      const int more = asked_at(asked, past) - at;
+      const bool on = on_side(side, first.strip);
+      first.stage += turns;
+      comes.stage += turns;
+      asked.stage += turns;
+      if (!on) {
+        [[dont_unroll]] for (; turns > 0; --turns) {
+          first_step(kPlain, l, own, beyond, at, at + more, to + given(step_), turn, first, comes);
+          at += frame.width;
+          turn = next(turn);
+          ++step_;
+          barrier();
+        }
+      } else {
+        [[dont_unroll]] for (; turns > 0; --turns) {
+          first_step(kSide, l, own, beyond, at, at + more, to + given(step_), turn, first, comes);
+          at += frame.width;
+          turn = next(turn);
+          ++step_;
+          barrier();
+        }
+      }
+    } else {
+      first_step(kAny, l, own, beyond, at, asked_at(asked, past), to + given(step_), turn, first, comes);
+      turn = next(turn);
+      ++step_;
+      advance(first);
+      advance(comes);
+      advance(asked);
+      barrier();
+    }
+  }
+  idle(steps - stop);
+}
+
+// --- Last layer ---
+
+// A half of the strip reads five columns around each of its pairs: six, by pairs of columns, those of a pair
+// for each half of the task. The far half has the three furthest from the side of the frame and the skip; the
+// near one, the column of the side.
+uint column_at(const bool far, uint n) {
+  return (side == 0u) == far ? 5u - n : n;
+}
+// Only the pair of the first or of the last column.
+void keep_side(inout Acts m) {
+  EACH(j, 4u) set_word(m, j, word(m, j) & here[j >> 1u]);
+}
+
+// What the borders of the frame change for a column of the inputs, x and y by rows: the first or the last row,
+// the corners, the first or the last column.
+void last_borders(const bool far, const uint n, Acts x, Acts y, inout Sums sum[kPoints], inout Sums more[2], Place p) {
+  const bool of_side = !far && n == 2u;
+  const uint c = column_at(far, n);
+  TWO(r) {
+    const int row = 2 * p.stage + 2 + int(r);
+    [[branch]] if (at_edge(row)) {
+      const uint which = row == 0 ? 0u : 1u;
+      Acts z = y;
+      if (r == 0u) z = x;
+      Taps v;
+      load_taps(v, kLastRows + 6u * which + c);
+      more[r] = product(z, v, more[r]);
+      if (of_side) {
+        [[branch]] if (on_side(side, p.strip)) {
+          keep_side(z);
+          load_taps(v, kLastCorners + 2u * side + which);
+          more[r] = product(z, v, more[r]);
+        }
+      }
+    }
+  }
+  if (of_side) {
+    [[branch]] if (on_side(side, p.strip)) {
+      keep_side(x);
+      keep_side(y);
+      EACH(j, kPoints) sum[j] = product(at_point(j, x, y), side_taps[j], sum[j]);
+    }
+  }
+}
+
+// The skip of the second row of a stage and of the row after it.
+Taps skip_taps[2];
+void skip_rows(const uint kind, out Sums skip[2], uint turn, Place p) {
+  Acts l[2][2];
+  windows(l, turn);
+  TWO(r) skip[r] = Sums(0.0);
+  TWO(r) TWO(c) skip[r] = product(l[r][c], skip_taps[c], skip[r]);
+  if (kind == kSide) TWO(r) {
+    Acts x;
+    side_rows(x, side, 2u * turn + r);
+    skip[r] = product(x, side_taps[0], skip[r]);
+  }
+  if (kind == kAny) TWO(r) {
+    const int row = 2 * p.stage + 1 + int(r);
+    const bool on = on_side(side, p.strip);
+    [[branch]] if (at_edge(row) || on) {
+      Acts x;
+      Taps v;
+      any_borders(x, side, 2u * turn + r, at_edge(row), on);
+      load_taps(v, kSkipBorders + 2u * side + (at_edge(row) && row != 0 ? 1u : 0u));
+      skip[r] = product(x, v, skip[r]);
+    }
+  }
+}
+
+// The words of the luma that the halves of the last layer pass to each other: of a row that the other one
+// shows, at the step before.
+uint gift_at(int step_, uint row, uint pair) {
+  return place(2u * (uint(step_) & 1u) + row, pair) + 16u;
+}
+uint waits[4][2], mine[2];  // rows that the next steps add to; the row that this half shows: by half of the pairs
+void last_rows(const uint kind, const bool far, inout Acts x[3], inout Acts y[3], uint inputs[3], int step_, uint turn, Place p) {
+  Sums sum[kPoints];
+  Sums more[2];
+  Sums skip[2];
+  EACH(j, kPoints) sum[j] = Sums(0.0);
+  TWO(r) more[r] = Sums(0.0);
+  EACH(n, 3u) {
+    EACH(j, kPoints) {
+      Acts z = at_point(j, x[n], y[n]);
+      sum[j] = product(z, taps[kPoints * n + j], sum[j]);
+      if (!far && n == 2u && kind == kSide) {
+        keep_side(z);
+        sum[j] = product(z, side_taps[j], sum[j]);
+      }
+    }
+    if (kind == kAny) last_borders(far, n, x[n], y[n], sum, more, p);
+    load_acts(x[n], inputs[n] + taken(step_));
+    load_acts(y[n], inputs[n] + taken(step_) + 4u);
+  }
+  if (far) skip_rows(kind, skip, back(turn, 11u), p);
+  uint done[2][2];
+  TWO(h) {
+    f16vec2 row[6];
+    to_rows(sum, h, row);
+    if (far) TWO(r) row[1u + r] += both(skip[r], h);
+    if (kind == kAny) TWO(r) row[2u + r] += both(more[r], h);
+    pass_on(row, h, waits, done);
+  }
+  const uint shows = far ? 1u : 0u, word_ = 2u * (lane & 1u) + (lane >> 1u & 1u);
+  TWO(h) acts[gift_at(step_, 1u - shows, 16u * side + (lane >> 2u) + 8u * h)][word_] = done[1u - shows][h];
+  TWO(h) mine[h] = done[shows][h];
+}
+
+// --- What leaves ---
+
+layout(std430, binding = 1) writeonly buffer Enlarged { uvec2 v[]; } enlarged;  // [3][2 height][width / 2]
+layout(std430, binding = 1) writeonly buffer EnlargedWords { uint v[]; } enlarged_words;
+
+// The pair of columns of a lane, and the enlarged row lane % 2 of a row of the frame. A strip gives from the
+// second column of a pair to the first one of another: it leaves the others to its neighbours.
+struct Column {
+  uint pair;
+  int x;             // in the frame
+  bool whole, part;  // whether this strip gives both of its columns, or only one of them
+  uint which;
+};
+Column column_of(int strip) {
+  Column c;
+  c.pair = 16u * side + (lane >> 2u) + 8u * (lane >> 1u & 1u);
+  c.x = left_of(strip) + 2 * int(c.pair);
+  const int first = strip == 0 ? 0 : kUseful * strip + 5;
+  const int over = strip == strips - 1 ? frame.width : kUseful * strip + kSpan - 5;
+  c.whole = c.x >= first && c.x + 1 < over;
+  c.part = !c.whole && c.x + 1 >= first && c.x < over;
+  c.which = c.x < first ? 1u : 0u;
+  return c;
+}
+// A row of the step before, of the two that leave. The colours in between are at a quarter from their pixel,
+// in both directions.
+void image_out(const uint row, Column c, int at, bool shown, int step_, uint turn) {
+  const uint i = lane & 1u, above_ = next(turn), below = next(above_);
+  const uint near_at = kTints + (row == 0u ? 2u * above_ + 1u : 2u * below) * kAcross + c.pair;
+  const uint far_at = kTints + (2u * pick(i == 0u, above_, below) + row) * kAcross + c.pair;
+  const uint gift = gift_at(step_ - 1, row, c.pair);
+  const uvec2 theirs = uvec2(acts[gift][2u * i], acts[gift][2u * i + 1u]);
+  f16vec2 v[2][3];  // red and blue of the pair and of its neighbours
+  EACH(k, 3u) {
+    const uvec2 near_ = rows[near_at + k], far = rows[far_at + k];
+    TWO(t) v[t][k] = float16_t(3.0) * unpackFloat2x16(near_[t]) + unpackFloat2x16(far[t]);
+  }
+  f16vec2 tint[2][2];
+  TWO(t) {
+    tint[0][t] = float16_t(3.0) * v[t][1].xx + f16vec2(v[t][0].y, v[t][1].y);
+    tint[1][t] = float16_t(3.0) * v[t][1].yy + f16vec2(v[t][1].x, v[t][2].x);
+  }
+  uvec2 rgb[3];
+  to_colours(own_columns(mine, (lane >> 1u & 1u) != 0u), theirs, tint, rgb);
+  const int plane = frame.height * frame.width;
+  [[flatten]] if (shown && c.whole) EACH(k, 3u) enlarged.v[at + int(k) * plane] = rgb[k];
+  [[flatten]] if (shown && c.part) EACH(k, 3u)
+    enlarged_words.v[2 * (at + int(k) * plane) + int(c.which)] = pick(c.which == 0u, rgb[k].x, rgb[k].y);
+}
+
+void last_task(const bool far, int steps) {
+  const uint shows = far ? 1u : 0u;  // of the two rows that leave
+  uint inputs[3];
+  find_side(side);
+  EACH(n, 3u) {
+    const uint c = column_at(far, n);
+    EACH(j, kPoints) load_taps(taps[kPoints * n + j], kLastAt + kPoints * c + j);
+    inputs[n] = place(3u, 16u * side) + 2u * (c & 1u) + kPlaces * (c >> 1u) - kPlaces;
+  }
+  if (far) {
+    TWO(c) load_taps(skip_taps[c], kSkipAt + c);
+    load_taps(side_taps[0], kSkipBorders + 2u * side);
+    find_windows(side);
+  } else {
+    EACH(j, kPoints) load_taps(side_taps[j], kLastSides + kPoints * side + j);
+  }
+  EACH(r, 4u) TWO(h) waits[r][h] = 0u;
+  TWO(h) mine[h] = 0u;
+  Acts x[3];
+  Acts y[3];
+  EACH(n, 3u) {
+    x[n] = no_acts();
+    y[n] = no_acts();
+  }
+  // The stages whose rows are not those of an edge.
+  const int low = 1, high = (frame.height - 5) >> 1;
+  int step_ = above - 3 + kLastLag;
+  uint turn = uint(step_) % kTurns;
+  Place p = place_at(above - 3), leaves = place_at(above - 4);
+  idle(step_);
+  [[dont_unroll]] while (step_ < steps) {
+    // A step of a loop has rows to show.
+    int turns = p.stage >= low && step_ > above + kLastLag ? max(min(high + 1 - p.stage, steps - step_), 0) : 0;
+    const Column c = column_of(leaves.strip);
+    const int row = 2 * leaves.stage + int(shows);
+    int at = (2 * row + int(lane & 1u)) * (frame.width / 2) + c.x / 2;
+    if (turns > 0) {
+      const bool on = on_side(side, p.strip);
+      p.stage += turns;
+      leaves.stage += turns;
+      if (!on) {
+        [[dont_unroll]] for (; turns > 0; --turns) {
+          image_out(shows, c, at, true, step_, turn);
+          last_rows(kPlain, far, x, y, inputs, step_, turn, p);
+          at += 2 * frame.width;
+          turn = next(turn);
+          ++step_;
+          barrier();
+        }
+      } else {
+        [[dont_unroll]] for (; turns > 0; --turns) {
+          image_out(shows, c, at, true, step_, turn);
+          last_rows(kSide, far, x, y, inputs, step_, turn, p);
+          at += 2 * frame.width;
+          turn = next(turn);
+          ++step_;
+          barrier();
+        }
+      }
+    } else {
+      const int stage = leaves.strip * strip_stages + leaves.stage;
+      const bool shown = leaves.stage >= 0 && stage >= from && stage < end && row < frame.height;
+      image_out(shows, c, at, shown, step_, turn);
+      last_rows(kAny, far, x, y, inputs, step_, turn, p);
+      turn = next(turn);
+      ++step_;
+      advance(p);
+      advance(leaves);
+      barrier();
+    }
+  }
+}
+
+// --- Group ---
+
+void main() {
+  // The subgroups whose numbers are four apart share a scheduler of the card. Two wide layers with the first
+  // one, or the third one with both halves of the last: every scheduler has as much to multiply.
+  const uint task = gl_SubgroupID >> 1u;
+  side = gl_SubgroupID & 1u;
+  lane = gl_SubgroupInvocationID;
+  if (!share_out()) return;
+  for (uint i = gl_LocalInvocationIndex; i < acts.length(); i += gl_WorkGroupSize.x) acts[i] = uvec4(0u);
+  for (uint i = gl_LocalInvocationIndex; i < rows.length(); i += gl_WorkGroupSize.x) rows[i] = uvec2(0u);
+  barrier();
+  const int steps = stages + kOutLag;
+  if (task < 3u) wide_task(task == 0u ? 0u : 3u - task, steps);
+  else if (task == 3u) last_task(false, steps);
+  else if (task == 4u) first_task(steps);
+  else last_task(true, steps);
+}

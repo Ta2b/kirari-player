@@ -24,6 +24,9 @@ struct DeviceProfile {
   // Lanes of the products of eight rows that the driver advertises and a subgroup can hold, 16 or 8; 0: none,
   // or a card with the 16 × 16 × 16 tile (take_matrix_m8).
   std::uint32_t matrix_m8_lanes = 0;
+  // The products that ArtCNN's kernel for matrix units does (nets/artcnn/plan.h), in NVIDIA's driver only,
+  // for which it is written: MatrixTiles::f16_thin, and shuffles between the lanes of a subgroup.
+  bool matrix_thin = false;
   net::Target target;
   // "10de:2782:NVIDIA:615.78.08:9a13a200": vendor, device, name, readable version and driverVersion of the
   // driver. The artifacts are tied to it: rebuilt at each driver, which costs little as long as the autotuner
@@ -91,8 +94,8 @@ DeviceProfile profile_device(const VkContext& context);
 // The product tiles per subgroup that the driver advertises
 // (vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR) and that a kernel uses: 16 × 16 × 16 with float sums
 // (net_conv_coopmat.glsl) or float16 sums (_acc16), 8 × 16 × 16 and 8 × 8 × 16 with float sums
-// (net_conv_m8.glsl); FP8 in 16 × 16 × 16 only places a card in its family (device/family.h,
-// family_from_tiles).
+// (net_conv_m8.glsl), 16 × 8 × 16 and 16 × 8 × 8 with float16 sums (artcnn_matrix.glsl); FP8 in 16 × 16 × 16
+// only places a card in its family (device/family.h, family_from_tiles).
 struct MatrixTiles {
   bool f32_sums = false;
   bool f16_sums = false;
@@ -100,6 +103,7 @@ struct MatrixTiles {
   // float16 × float16 → float32 in 8 × N × 16, Intel's XMX under ANV: N, 16 on Xe2 and 8 on Arc A (DG2); 0
   // without it.
   std::uint32_t m8_columns = 0;
+  bool f16_thin = false;  // float16 × float16 → float16 for eight outputs, from sixteen inputs and from eight
   bool by_eight = false;  // float16 × float16 in 16 × 8 × 8, to float32 and to float16
   std::string shapes;     // all of the driver's, for the log
 };
