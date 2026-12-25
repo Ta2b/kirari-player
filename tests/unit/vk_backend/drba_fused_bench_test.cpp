@@ -1,5 +1,5 @@
 // Hidden bench of fused DistilDRBA v2 lite at playback size (1920 × 1088): the time of a pass in steady
-// state, a new pair at each pass then the same instant replayed (next_times_only: encoder and pre skipped),
+// state, a new pair at each pass then the same instant replayed (next_times_only: no image encoded),
 // and the dispatch profile of the networks in the log. The difference between the whole pass and the sum of
 // the networks is what the glue kernels and the gaps between submissions cost.
 //   kirari_vk_backend_tests "[.drba_fused_bench]"

@@ -1,0 +1,5 @@
+#version 450
+// 3 × 3 Conv through Winograd F(4×4, 3×3) or F(4×2, 3×3) and cooperative matrices (net_conv_matrix_wino.glsl).
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#include "net_conv_matrix_wino.glsl"

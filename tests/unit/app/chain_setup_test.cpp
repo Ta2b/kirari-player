@@ -409,6 +409,57 @@ TEST_CASE("Session: what Ctrl+I changed goes back to play.toml as it was, the Au
   CHECK(motion_rate(filed) == motion_rate(off));
 }
 
+TEST_CASE("Session: what a shortcut turned off stays so for the next episodes, not in play.toml",
+          "[app][chain]") {
+  const PlaySettings filed;
+  REQUIRE(filed.grade);
+  REQUIRE(filed.rife_factor >= 2);
+  PlaySettings off = filed;  // Ctrl+0
+  off.grade = false;
+  off.rife_factor = 0;
+  KeptChoices first;
+  keep_shortcut(first, filed, off, true, true);
+  // A 60 fps source between two episodes, where the preset plays without interpolation.
+  PlaySettings fitted = filed;
+  fitted.rife_factor = 0;
+  KeptChoices second;
+  const PlaySettings between = with_shortcuts(second, first.shortcuts, fitted);
+  CHECK(between.rife_factor == 0);
+  CHECK(with_kept_choices(second, between) == fitted);
+  KeptChoices third;
+  const PlaySettings next = with_shortcuts(third, second.shortcuts, filed);
+  CHECK(next == off);
+  CHECK(with_kept_choices(third, next) == filed);
+
+  SECTION("Ctrl+I again: the episode after follows play.toml") {
+    PlaySettings back = next;
+    set_motion_rate(back, toggled_interpolation(motion_rate(next), third.rife));
+    keep_shortcut(third, next, back, false, true);
+    CHECK(motion_rate(back) == motion_rate(filed));
+    CHECK(third.shortcuts == ShortcutChoices{.grade = false, .motion = std::nullopt});
+  }
+  SECTION("the menu chooses for good") {
+    PlaySettings chosen = next;
+    chosen.rife_factor = 2;
+    follow_menu(third, next, chosen);
+    CHECK(third.shortcuts == ShortcutChoices{.grade = false, .motion = std::nullopt});
+    CHECK(motion_rate(with_kept_choices(third, chosen)) == motion_rate(chosen));
+  }
+}
+
+TEST_CASE("Session: an interpolation turned on by Ctrl+I is on for the next episode too", "[app][chain]") {
+  PlaySettings filed;
+  filed.rife_factor = 0;
+  filed.rife_auto = false;
+  PlaySettings playing = filed;
+  set_motion_rate(playing, toggled_interpolation(motion_rate(filed), std::nullopt));
+  KeptChoices kept;
+  keep_shortcut(kept, filed, playing, false, true);
+  KeptChoices next;
+  CHECK(with_shortcuts(next, kept.shortcuts, filed) == playing);
+  CHECK(with_kept_choices(next, playing) == filed);
+}
+
 TEST_CASE("B39-02: the playback facts go at the top of the report, video, display, output, chain",
           "[app][chain]") {
   const auto facts = playback_facts({.file = "ep01.mkv",

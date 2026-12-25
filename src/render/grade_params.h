@@ -1,8 +1,8 @@
 // Settings and parameters of the HDR grade, without a GPU.
 //
 // GradeSettings holds the grade settings (play.toml, grade section); decide_grade() derives from them, for a
-// given route, source and display, the grade mode and the values of the hooks' PARAM directives
-// (anime-hdr-params.hook). tests/unit/render/grade_params_test.cpp pins its outputs.
+// given route, source and display, the grade mode and the values the grade's pass reads (grade_pass.h).
+// tests/unit/render/grade_params_test.cpp pins its outputs.
 #pragma once
 
 #include <array>
@@ -79,7 +79,7 @@ struct GradeSettings {
 // FieldOutOfRange naming the field ("grade.shadows").
 std::expected<void, Refusal> check_grade_settings(const GradeSettings& settings);
 
-// --- Hook parameters ---
+// --- Values of the pass ---
 
 // What is graded, and how. An SDR output takes the PQ grade brought back to SDR (sdr_tonemap).
 enum class GradeMode : std::uint8_t {
@@ -95,12 +95,12 @@ struct GradeContext {
   double peak_nits = grade_limits::kDefaultPeakNits;
 };
 
-// The grade's //!PARAM (anime-hdr-params.hook).
+// The grade's values, in nits unless said otherwise.
 struct GradeParams {
-  double peak = 1000.0;
-  double paper = 203.0;
-  double shadows = 0.30;
-  double shadow_knee = 50.0;
+  double peak = 1000.0;       // of the output
+  double paper = 203.0;       // the source's white outside the native route
+  double shadows = 0.30;      // black depth (0: neutral, 0.95 at most)
+  double shadow_knee = 50.0;  // end of the shadow zone
   // 1: the SDR source is placed at sdr_white (native route, the default); 0: its white at paper white.
   double adapt = 0.0;
   double sdr_white = 203.0;
@@ -113,17 +113,10 @@ struct GradeParams {
   double sdr_tm = 0.0;
   double tm_white = 233.0;
   double tm_top = 1000.0;
-  // The look (.cube LUT, anime-hdr-look.hook): strength (0: pass skipped), reference white of the LUT in
-  // nits, 1 if the LUT expects PQ BT.2020 rather than SDR BT.709.
-  std::array<double, kLookSlots> look_mixes{};  // one strength per chained LUT, [0] the first
-  double look_white = 203.0;
-  double look_pq = 0.0;
+  // The look: the strength of each chained LUT (.cube, on the PQ BT.2020 codes), [0] the first; 0: skipped.
+  std::array<double, kLookSlots> look_mixes{};
   double look_clean = 0.0;  // 1: the stack on the neighborhood's color, grain and steps not stretched
-  // 1: the stack read from a 129³-point table built on the GPU (render/look_table.h), one read per pixel
-  // instead of nineteen; an approximation (a few PQ codes at worst) that the player always sets
-  // (live/chain_hdr.cpp): 0 is only the struct's value, the tests'.
-  double look_table = 0.0;
-  // Surface white as a share of the display's peak (0.2 to 1), set by the last pass (output_tune); 0: where
+  // Surface white as a share of the display's peak (0.2 to 1), set by the compression (output_tune); 0: where
   // the stack puts it (around 70% of the peak), the struct's value, the tests'.
   double white_level = 0.0;
   // The scene's average luminance on the display (nits; < 0: unknown), given by the player.
@@ -132,13 +125,19 @@ struct GradeParams {
   double fs_series = -1.0;
   // Surface lift (kAnimeLift, the same for all shots).
   double an_lift = kAnimeLift;
-  double an_punch = 0.0;       // --anime-contrast: extra contrast (0: none)
-  double an_chroma = 1.0;      // --anime-saturation: saturation factor (1: identity)
-  double an_gamut = 0.0;       // anime gamut expansion, BT.709 toward P3 (0: none; anime-hdr-black.hook)
+  double an_punch = 0.0;   // --anime-contrast: extra contrast (0: none)
+  double an_chroma = 1.0;  // --anime-saturation: saturation factor (1: identity)
+  double an_gamut = 0.0;   // anime gamut expansion, BT.709 toward P3 (0: none)
+  bool an_vivid = false;   // with the stack: the top of the range opened, vivid colors lifted (OutputTune)
   double emit_strength = 0.0;  // emitter highlights in the margin above surfaces (0: none, 1: whole)
   double emit_view = 0.0;      // 1: heat map of the emitter mask (--emitters-mask)
   friend bool operator==(const GradeParams&, const GradeParams&) = default;
 };
+
+// The nits of the source's white before the lift.
+inline double source_white(const GradeParams& p) {
+  return p.adapt > 0.5 ? p.sdr_white : p.paper;
+}
 
 // The chain's grade for each output; the display takes its target's (PQ or SDR).
 struct GradeChoice {

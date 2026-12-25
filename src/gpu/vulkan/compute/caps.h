@@ -59,8 +59,8 @@ struct DeviceCaps {
   Features enabled;
   // Subgroup size in compute (Vulkan 1.1); 0 if compute has no access to them.
   std::uint32_t subgroup_size = 0;
-  // Sizes a compute pipeline can require (Vulkan 1.3, subgroup size control: AMD 32 or 64, Intel 8 to 32); 0
-  // if compute cannot require any.
+  // Sizes a compute pipeline can count on (Vulkan 1.3, subgroup size control: AMD 32 or 64, Intel 8 to 32),
+  // the device's own if it has a single one (Vega, NVIDIA); 0 if compute can require none among several.
   std::uint32_t min_subgroup_size = 0;
   std::uint32_t max_subgroup_size = 0;
   bool subgroup_shuffle = false;  // subgroupShuffle in compute (VK_SUBGROUP_FEATURE_SHUFFLE_BIT)
@@ -74,6 +74,9 @@ struct DeviceCaps {
   std::uint32_t max_image_dimension_2d = 0;
   // Compute units of a Radeon, streaming multiprocessors of a GeForce; 0 when the driver does not say.
   std::uint32_t compute_units = 0;
+  // Images that a kernel can bind: sampled, each with its sampler, and stored. Vulkan guarantees 16 and 4.
+  std::uint32_t max_sampled_images = 0;
+  std::uint32_t max_stored_images = 0;
   // A module may ask for its float16 results to be rounded to the nearest value (spirv_rounding.h).
   bool float16_to_nearest = false;
   // Present on the device, without being enabled by the base.

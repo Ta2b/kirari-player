@@ -44,7 +44,7 @@ std::string play_usage(bool debug) {
   const std::string usage = std::format(
       "kirari play [file] [options]   (without a file: home screen, Open a video); kirari --version\n"
       "  --model=FILE.onnx      SPAN ×2 model (default: {})\n"
-      "  --no-upscale           source picture, reduced only to the working resolution\n"
+      "  --no-upscale           source picture, reduced only to a chosen working resolution\n"
       "  --no-restore-lines     a source above the working resolution keeps its detail, no SPAN\n"
       "  --window=WxH           window size (default 1280x720)\n"
       "  --fullscreen           full screen from the start\n"
@@ -80,7 +80,8 @@ std::string play_usage(bool debug) {
       "                         export or export=FILE.mkv (or .mp4, .mov) starts exporting\n"
       "                         the current chain (export-lossless=FILE.mkv: lossless FFV1);\n"
       "                         size=WxH resizes the window\n"
-      "  --work-height=N        shrinks the source to N lines before SPAN (default: the preset's; 0 never)\n"
+      "  --work-height=N        shrinks the source to N lines before the chain, with upscaling or without\n"
+      "                         (default: the preset's; 0 never)\n"
       "  --rife=N               ×N interpolation (0 none, 1, 1.5 to 9.5 by halves, 10; default: preset's)\n"
       "  --rife-model=FILE      RIFE model (default: the preset's, {} without one)\n"
       "  --motion=rife|drba|gmfss  RIFE, DistilDRBA or GMFSS union alone (default: the preset's)\n"

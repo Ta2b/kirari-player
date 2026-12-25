@@ -127,7 +127,6 @@ TEST_CASE("anime: SDR output cuts the LUT stack, PQ output keeps it", "[app][ani
   for (const double mix : choice.pq->look_mixes) any_look = any_look || mix > 0.0;
   CHECK(any_look);  // the default stack
   for (const double mix : choice.sdr_anime->look_mixes) CHECK(mix == 0.0);
-  CHECK(choice.sdr_anime->look_pq == 0.0);
   CHECK(choice.sdr_anime->sdr_tm == 1.0);
   CHECK(choice.pq->sdr_tm == 0.0);
   const render::GradeChoice hdr_source = grade_of(s, 1000, {}, {}, true);

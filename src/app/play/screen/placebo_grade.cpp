@@ -171,31 +171,9 @@ void PlaceboScreen::Impl::select_grade(const pl_color_space& target) {
       grade->set_params(*params);
       ++grade_serial;
     }
-    note_look_path(*params);
     grade_loaded_pq = target.transfer == PL_COLOR_TRC_PQ;
   }
   if (grade_loaded_pq != before) ++grade_serial;
-}
-
-// The look's path in the log, at each change: the 129³-point table (one read per pixel) or the stack LUT by
-// LUT, and why. The end profile only says it through the pass's name, and the stack is expensive (measured at
-// 165 Hz: 3.2 ms per frame in 4K out of the grade's 3.7).
-void PlaceboScreen::Impl::note_look_path(const render::GradeParams& params) {
-  if (!grade || !grade->look_active()) return;
-  const bool wanted = params.look_table > 0.5;
-  const bool active = grade->look_table_active();
-  const int path = active ? 0 : wanted ? 1 : 2;
-  if (std::exchange(look_path_noted, path) == path) return;
-  if (active) {
-    channel->info("look: 129³-point table, one read per pixel");
-  } else if (wanted) {
-    channel->warn(
-        "look: table refused by the GPU, stack LUT by LUT (look pass several times more expensive)");
-  } else {
-    channel->info(
-        "look: stack LUT by LUT, \"LUT in a single table\" setting off (look pass several "
-        "times more expensive)");
-  }
 }
 
 // --- "kwin" pass and HDR10 metadata ---
@@ -216,7 +194,7 @@ double PlaceboScreen::Impl::sdr_reference() const {
                                                : std::nullopt});
 }
 
-// The last pass (compression towards the screen's peak, then the highlights) and the metadata: wherever the
+// The compression towards the screen's peak, then the highlights, and the metadata: wherever the
 // output is in PQ, except with --no-hdr-metadata. Without it, the LUT asks for about 6,000 nits for a white
 // and any compositor that does not compress itself (GNOME, Hyprland) clips beyond 75 % of the code.
 bool PlaceboScreen::Impl::kwin_metadata() const {
@@ -253,8 +231,8 @@ void PlaceboScreen::Impl::match_kwin() {
   kwin_applied = match;
   grade->set_kwin_match(match);
   // MaxFALL: the screen contract's when it knows it (the limiter's full screen), otherwise the real average
-  // of an all-white frame: the surface white the last pass renders, in content units (at the fixed lift, not
-  // the shot's: the announcement does not move at each cut). Without the last pass (`on` false), nothing.
+  // of an all-white frame as the grade renders it, in content units (at the fixed lift, not the shot's: the
+  // announcement does not move at each cut). Without the compression (`on` false), nothing.
   const double max_fall = on ? announced_fall(max_nits) : 0.0;
   if (max_nits == hinted_max_nits && max_fall == hinted_max_fall) return;
   hinted_max_nits = max_nits;
@@ -270,7 +248,8 @@ double PlaceboScreen::Impl::announced_fall(double max_nits) {
   if (contract_fall > 0.0) return std::min(max_nits, contract_fall);
   if (!grade) return 0.0;  // without a grade, the rendered white is not known: MaxFALL not announced
   const std::optional<render::OutputTune> tune = grade->output();
-  return std::min(max_nits, tune ? tune->white * render::kContentReferenceNits / tune->reference : max_nits);
+  return std::min(max_nits,
+                  tune ? tune->brightest() * render::kContentReferenceNits / tune->reference : max_nits);
 }
 
 // --- Grade of each presentation ---
@@ -324,8 +303,8 @@ bool PlaceboScreen::Impl::graded(const pl_color_space& target) const {
 
 namespace {
 // The nits of an SDR code read at the ramp's output. SDR output of the anime method: true black works on the
-// PQ frame, which the last pass divides by tm_white; a code there is thus worth code^gamma × tm_white.
-// Without this pass (sdr_tm off), the scale is the peak.
+// PQ frame, which the grade divides by tm_white; a code there is thus worth code^gamma × tm_white.
+// Without that (sdr_tm off), the scale is the peak.
 double sdr_code_nits(const render::GradeParams& params, double code) {
   return std::pow(code, params.sdr_gamma) * (params.sdr_tm > 0.5 ? params.tm_white : params.peak);
 }

@@ -116,6 +116,15 @@ struct Target {
   // The Convs with stride 1 whose weights stay in the registers of a subgroup offered (net/conv_resident.h):
   // cards without cooperative matrices, by driver (device/profile.h, take_resident).
   bool resident = false;
+  // The 3 × 3 Convs with stride 1 through Winograd F(4×4), one tile per lane, offered (net/conv_lane_wino.h):
+  // cards without cooperative matrices whose lanes share registers, by driver (device/profile.h,
+  // take_lane_wino).
+  bool lane_wino = false;
+  // The 3 × 3 Convs with stride 1 through Winograd F(4×4) on 16 × 16 × 16 matrices offered
+  // (net/conv_matrix_wino.h), their weights in columns where each lane of a product reads one column of B
+  // (device/family.h, matrix_b_columns_suited).
+  bool matrix_wino = false;
+  bool matrix_b_columns = false;
   std::uint32_t subgroup_size = 0;
   // Subgroup sizes that a dispatch can require; 0: none (the driver chooses).
   std::uint32_t subgroup_min = 0;

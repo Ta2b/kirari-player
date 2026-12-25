@@ -77,6 +77,49 @@ PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings) {
   return settings;
 }
 
+void keep_shortcut(KeptChoices& kept, const PlaySettings& running, const PlaySettings& wanted, bool grade,
+                   bool motion) {
+  // Pressed again, it comes back to play.toml: the next videos follow the file.
+  const auto choice = [](bool now, bool asked, bool filed) -> std::optional<bool> {
+    if (asked != now && asked == filed) return std::nullopt;
+    return asked;
+  };
+  if (grade) {
+    if (!kept.grade) kept.grade = running.grade;
+    kept.shortcuts.grade = choice(running.grade, wanted.grade, *kept.grade);
+  }
+  if (motion) {
+    if (!kept.rife) kept.rife = motion_rate(running);
+    kept.shortcuts.motion = choice(running.rife_factor >= 2, wanted.rife_factor >= 2, kept.rife->factor >= 2);
+  }
+}
+
+PlaySettings with_shortcuts(KeptChoices& kept, const ShortcutChoices& shortcuts, PlaySettings settings) {
+  // Kept even where they change nothing (a 60 fps source): the video after may need them.
+  kept.shortcuts = shortcuts;
+  if (shortcuts.grade && *shortcuts.grade != settings.grade)
+    kept.grade = std::exchange(settings.grade, *shortcuts.grade);
+  if (shortcuts.motion && *shortcuts.motion != (settings.rife_factor >= 2)) {
+    kept.rife = motion_rate(settings);
+    set_motion_rate(settings, toggled_interpolation(*kept.rife, std::nullopt));
+  }
+  return settings;
+}
+
+void follow_menu(KeptChoices& kept, const PlaySettings& running, const PlaySettings& wanted) {
+  // The menu that changes one of these settings chooses it for good; otherwise the shortcut stays.
+  if (wanted.grade != running.grade) {
+    kept.grade.reset();
+    kept.shortcuts.grade.reset();
+  }
+  if (motion_rate(wanted) != motion_rate(running)) {
+    kept.rife.reset();
+    kept.shortcuts.motion.reset();
+  }
+  // A preset that gives this video the same chain applies live: it is the one Custom would leave.
+  if (kept.fit && wanted.preset != Preset::Custom) kept.fit->preset = wanted.preset;
+}
+
 std::vector<std::string> options_left(const KeptChoices& kept, PlaySettings running,
                                       const PlaySettings& started, const PlayOptions& options) {
   return options_left(without_shortcuts(kept, std::move(running)), started, options);
@@ -119,12 +162,6 @@ i18n::Translated skipped_toast(const ControlsView& view) {
     default:
       return i18n::ui_tr("Credits skipped");
   }
-}
-
-// A shortcut changes the chain for the session: play.toml keeps what it had before.
-void keep_for_file(Chain& to, bool grade, bool rife) {
-  if (grade && !to.kept.grade) to.kept.grade = to.running.grade;
-  if (rife && !to.kept.rife) to.kept.rife = motion_rate(to.running);
 }
 
 // --- Tracks ---
@@ -397,9 +434,13 @@ bool motion_asked_again(Chain& to, std::int64_t now_us) {
 void toggle_motion(Chain& to, std::int64_t now_us) {
   if (motion_asked_again(to, now_us)) return;
   PlaySettings wanted = to.running;
-  keep_for_file(to, false, true);
   set_motion_rate(wanted, toggled_interpolation(motion_rate(wanted), to.kept.rife));
-  if (!motion_held_off(to, wanted, now_us)) switch_chain(to, wanted, now_us);
+  if (motion_held_off(to, wanted, now_us)) {
+    to.kept.shortcuts.motion.reset();  // refused for this video only: the next ones follow play.toml
+    return;
+  }
+  keep_shortcut(to.kept, to.running, wanted, false, true);
+  switch_chain(to, wanted, now_us);
 }
 
 // Engines tab: the chain closes to change engine or rerun the wizard, then reopens with the same settings at
@@ -526,15 +567,6 @@ void step_episode_from(Chain& to, const StepEpisode& step, std::int64_t now_us) 
   if (to.episodes != nullptr) to.episodes->step(step.direction);  // land_step, once the folder answers
 }
 
-// What the menu changes in the choices play.toml must keep.
-void follow_menu(KeptChoices& kept, const PlaySettings& running, const PlaySettings& wanted) {
-  // The menu that changes one of these settings chooses it for good; otherwise the shortcut stays.
-  if (wanted.grade != running.grade) kept.grade.reset();
-  if (motion_rate(wanted) != motion_rate(running)) kept.rife.reset();
-  // A preset that gives this video the same chain applies live: it is the one Custom would leave.
-  if (kept.fit && wanted.preset != Preset::Custom) kept.fit->preset = wanted.preset;
-}
-
 // Neighbouring chapter; at the edges, the start or the end of the episode.
 void step_chapter(Chain& to, int direction, std::int64_t now_us) {
   const ControlsView view = to.session.view();
@@ -575,7 +607,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             if (std::holds_alternative<cmd::ToggleGrade>(command)) {
               PlaySettings wanted = to.running;
               wanted.grade = !wanted.grade;
-              keep_for_file(to, true, false);
+              keep_shortcut(to.kept, to.running, wanted, true, false);
               switch_chain(to, wanted, now_us);
               return;
             }
@@ -587,7 +619,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
               PlaySettings wanted = to.running;
               wanted.grade = false;
               wanted.rife_factor = 0;
-              keep_for_file(to, true, true);
+              keep_shortcut(to.kept, to.running, wanted, true, true);
               switch_chain(to, wanted, now_us);
               return;
             }

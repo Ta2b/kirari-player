@@ -7,6 +7,7 @@
 #include <cstring>
 #include <format>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -270,8 +271,8 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   // The full autotuner measures everything, tables included: its ranks go to the cache, from which the tables
   // are rebuilt.
   if (options_.mode == TuneMode::Full) return measure_candidates(graph, node, candidates, key, stop);
-  if (const KernelChoice* untried = rival(graph, node, candidates))
-    return duel(graph, node, *untried, candidates, all, key, stop);
+  if (const auto untried = rivals(graph, node, candidates); !untried.empty())
+    return duel(graph, node, untried, candidates, all, key, stop);
   return known_choice(graph, node, candidates, all);
 }
 
@@ -346,7 +347,7 @@ void Autotuner::prepare(const lower::Graph& graph, std::span<const std::vector<K
         std::ranges::find(candidates[node], std::string_view("direct"), &KernelChoice::variant);
     if (!first || first->variant == "direct" || direct == candidates[node].end()) continue;
     std::vector<KernelChoice> tried{*direct, *first};
-    if (const KernelChoice* untried = rival(graph, node, candidates[node])) tried.push_back(*untried);
+    std::ranges::copy(rivals(graph, node, candidates[node]), std::back_inserter(tried));
     for (const KernelChoice& choice : tried) {
       Lowerer lowerer(graph, profile_.target);
       if (lowerer.node(node, choice)) programs.push_back(lowerer.take());
@@ -510,74 +511,93 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
   return best->choice;
 }
 
-// --- Two kernels in turn ---
+// --- Kernels timed in turn ---
 
-const KernelChoice* Autotuner::rival(const lower::Graph& graph, std::size_t node,
-                                     std::span<const KernelChoice> candidates) const {
-  if (!options_.duels || !options_.verify) return nullptr;
-  return challenger(profile_.target, candidates, conv_products(graph, node), options_.strict);
+std::vector<KernelChoice> Autotuner::rivals(const lower::Graph& graph, std::size_t node,
+                                            std::span<const KernelChoice> candidates) const {
+  if (!options_.duels || !options_.verify) return {};
+  return challengers(profile_.target, candidates, conv_products(graph, node), options_.strict);
+}
+
+bool Autotuner::enters(const lower::Graph& graph, std::size_t node, const KernelChoice& untried,
+                       std::span<const KernelChoice> candidates) {
+  const auto same = agrees_with_direct(graph, node, untried, candidates);
+  if (same && *same) return true;
+  note_rejected(graph, node, untried, same);
+  return false;
 }
 
 std::expected<KernelChoice, Refusal> Autotuner::duel(const lower::Graph& graph, std::size_t node,
-                                                     const KernelChoice& rival,
+                                                     std::span<const KernelChoice> untried,
                                                      std::span<const KernelChoice> candidates,
                                                      std::span<const KernelChoice> all,
                                                      const std::string& key, const std::stop_token& stop) {
-  const auto decided = duels_.find(key);
-  const bool timed_already = decided != duels_.end();
-  if (timed_already && !decided->second) return known_choice(graph, node, candidates, all);
-  std::optional<KernelChoice> kept;
-  if (!timed_already) {
-    kept = known_choice(graph, node, candidates, all);
-    if (*kept == rival) return *kept;
+  if (const auto decided = duels_.find(key); decided != duels_.end()) {
+    const std::optional<KernelChoice>& winner = decided->second.winner;
+    if (!winner || !enters(graph, node, *winner, candidates))
+      return known_choice(graph, node, candidates, all);
+    if (announced_precision(*winner)) reduced_.push_back({.node = node, .variant = winner->variant});
+    beaten_[node] = decided->second.known;
+    return *winner;
   }
-  const auto same = agrees_with_direct(graph, node, rival, candidates);
-  if (!same || !*same) {
-    note_rejected(graph, node, rival, same);
-    return kept ? *kept : known_choice(graph, node, candidates, all);
+  std::vector<KernelChoice> entrants{known_choice(graph, node, candidates, all)};
+  for (const KernelChoice& rival : untried)
+    if (rival != entrants.front() && enters(graph, node, rival, candidates)) entrants.push_back(rival);
+  if (entrants.size() == 1) return entrants.front();
+  const auto us = timed_in_turn(graph, node, entrants, stop);
+  if (!us && us.error().code == RefusalCode::Cancelled) return std::unexpected(us.error());
+  if (!us) {
+    note_rejected(graph, node, entrants.back(), std::unexpected(us.error()));
+    return entrants.front();
   }
-  ReducedChoice reduced{.node = node, .variant = rival.variant};
-  if (kept) {
-    const auto us = timed_in_turn(graph, node, {*kept, rival}, stop);
-    if (!us && us.error().code == RefusalCode::Cancelled) return std::unexpected(us.error());
-    if (!us) {
-      note_rejected(graph, node, rival, std::unexpected(us.error()));
-      return *kept;
-    }
-    const bool won = (*us)[1] * kPrecisionTie < (*us)[0];
-    duels_[key] = won;
-    decisions_.push_back(std::format("node {} ({}): {} {} in {:.1f} µs, {} {} in {:.1f} µs, {} kept", node,
-                                     graph.nodes[node].name, kept->variant, tuning_text(*kept), (*us)[0],
-                                     rival.variant, tuning_text(rival), (*us)[1],
-                                     won ? rival.variant : kept->variant));
-    if (!won) return *kept;
-    reduced.chosen_us = (*us)[1];
-    if (!announced_precision(*kept)) reduced.full_precision_us = (*us)[0];
-  }
+  const auto best = static_cast<std::size_t>(std::ranges::min_element(*us) - us->begin());
+  const bool won = best != 0 && (*us)[best] * kPrecisionTie < us->front();
+  const KernelChoice& kept = entrants[won ? best : 0];
+  duels_[key] = {.known = entrants.front(), .winner = won ? std::optional(kept) : std::nullopt};
+  std::string line = std::format("node {} ({}):", node, graph.nodes[node].name);
+  for (std::size_t k = 0; k < entrants.size(); ++k)
+    line += std::format(" {} {} in {:.1f} µs,", entrants[k].variant, tuning_text(entrants[k]), (*us)[k]);
+  decisions_.push_back(line + std::format(" {} kept", kept.variant));
+  if (!won) return kept;
+  beaten_[node] = entrants.front();
   std::erase_if(reduced_, [node](const ReducedChoice& r) { return r.node == node; });
-  if (announced_precision(rival)) reduced_.push_back(std::move(reduced));
-  return rival;
+  if (announced_precision(kept)) {
+    ReducedChoice reduced{.node = node, .variant = kept.variant, .chosen_us = (*us)[best]};
+    if (!announced_precision(entrants.front())) reduced.full_precision_us = us->front();
+    reduced_.push_back(std::move(reduced));
+  }
+  return kept;
 }
 
 std::size_t Autotuner::duels_won() const {
-  return static_cast<std::size_t>(std::ranges::count(duels_ | std::views::values, true));
+  return static_cast<std::size_t>(std::ranges::count_if(
+      duels_ | std::views::values, [](const Duel& duel) { return duel.winner.has_value(); }));
 }
 
-std::expected<std::array<double, 2>, Refusal> Autotuner::timed_in_turn(
-    const lower::Graph& graph, std::size_t node, const std::array<KernelChoice, 2>& choices,
-    const std::stop_token& stop) {
-  // On the backend's pipelines: the output check has just built both. As many passes as 40 ms hold, after as
-  // many to warm the card up.
+std::vector<KernelChoice> Autotuner::known_choices(std::span<const KernelChoice> choices) const {
+  std::vector<KernelChoice> known(choices.begin(), choices.end());
+  for (const auto& [node, choice] : beaten_)
+    if (node < known.size()) known[node] = choice;
+  return known;
+}
+
+std::expected<std::vector<double>, Refusal> Autotuner::timed_in_turn(const lower::Graph& graph,
+                                                                     std::size_t node,
+                                                                     std::span<const KernelChoice> choices,
+                                                                     const std::stop_token& stop) {
+  // On the backend's pipelines: the output check has just built them all. As many passes as 40 ms hold, after
+  // as many to warm the card up.
   constexpr double kMeasuredUs = 40'000.0;
   TunerOptions options{.warmup = 1, .passes = 1, .repeats = 1, .read_output = false};
-  const auto first = measure_with(pipelines_, graph, node, choices[0], options);
+  const auto first = measure_with(pipelines_, graph, node, choices.front(), options);
   if (!first) return std::unexpected(first.error());
   options.passes =
       static_cast<std::uint32_t>(std::clamp(kMeasuredUs / std::max(first->median_us, 1.0), 2.0, 24.0));
   options.warmup = options.passes;
-  std::array<double, 2> us{};
-  for (const std::size_t k : {std::size_t{0}, std::size_t{1}, std::size_t{1}, std::size_t{0}}) {
+  std::vector<double> us(choices.size(), 0.0);
+  for (std::size_t turn = 0; turn < 2 * choices.size(); ++turn) {
     if (stop.stop_requested()) return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner stopped"});
+    const std::size_t k = turn < choices.size() ? turn : (2 * choices.size()) - 1 - turn;
     const auto m = measure_with(pipelines_, graph, node, choices[k], options);
     if (!m) return std::unexpected(m.error());
     ++timings_;

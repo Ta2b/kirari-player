@@ -49,7 +49,7 @@ endif()
 # spirv-opt, in the same place as spirv-val. The shaders of KIRARI_SPIRV_OPT_APART are compiled by glslc
 # without -O then optimised by spirv-opt -O (the same passes): the optimiser built into shaderc 2023.8's glslc
 # (Ubuntu 24.04, the CI image) crashes while folding an instruction of net_conv_c64_wino_f16 (and its other
-# widths), whereas spirv-opt alone optimises it. Without spirv-opt, they stay unoptimised (the driver
+# widths) and the sums of cooperative matrices, whereas spirv-opt alone optimises them. Without spirv-opt, they stay unoptimised (the driver
 # optimises anyway).
 find_program(KIRARI_SPIRV_OPT NAMES spirv-opt
   HINTS "$ENV{VULKAN_SDK}/bin" "${VCPKG_INSTALLED_DIR}/${VCPKG_HOST_TRIPLET}/tools/spirv-tools")
@@ -63,6 +63,7 @@ endif()
 set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_c48_wino_f16 net_conv_c64_wino_f16
     net_conv_c96_wino_f16 net_conv_c16_wino_f32 net_conv_c32_wino_f32 net_conv_c48_wino_f32 net_conv_c64_wino_f32
     net_conv_c96_wino_f32 artcnn_c16_tiles_f32 artcnn_c16_tiles_f16 artcnn_c32_tiles_f32 artcnn_c32_tiles_f16
+    net_conv_matrix_wino_f16 net_conv_matrix_wino_acc16
     CACHE INTERNAL "Shaders optimized by spirv-opt outside glslc")
 # The shaders of KIRARI_SPIRV_UNCHECKED go through neither the optimiser nor spirv-val: they use a capability
 # the build's SPIRV-Tools do not know yet (DotProductFloat16AccFloat32VALVE of
@@ -70,6 +71,7 @@ set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_
 # The driver optimises; the validation layers and parity against the direct path judge the module.
 set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16 net_conv_resident_dot2_f16
     artcnn_c16_dot2 artcnn_c32_dot2 artcnn_c16_tiles_dot2 artcnn_c32_tiles_dot2
+    net_conv_lane_wino_dot2_f16
     CACHE INTERNAL "Shaders kept out of spirv-opt and spirv-val")
 # Cached: include_guard(GLOBAL) only runs this file once, and another folder calling kirari_add_spirv would
 # not see an ordinary variable set here.

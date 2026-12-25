@@ -21,6 +21,7 @@
 
 #include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/net/conv_cn_wino.h"
+#include "gpu/vulkan/backend/net/conv_gate.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "kernels/ref/half.h"
 #include "kirari_vk_backend_spirv.h"
@@ -335,7 +336,7 @@ TEST_CASE("Network: the SPAN gate is not fused when its residual comes after the
     std::size_t count = 0;
     for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
       if (graph.nodes[k].op != kirari::lower::OpKind::Conv) continue;
-      if (vk::net::detail::cn_wino_gate(graph, k, aliases)) ++count;
+      if (vk::net::detail::fused_gate(graph, k, aliases)) ++count;
     }
     return count;
   };

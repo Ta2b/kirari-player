@@ -8,6 +8,7 @@
 #include <utility>
 #include <variant>
 
+#include "app/play/live/chain.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/player/player_run.h"
 #include "app/play/ui/ui.h"
@@ -92,6 +93,7 @@ std::optional<Reopen> stopped_preparation(Player& p, const Refusal& refusal, con
   if (!dropped && refusal.key != kSettingsChangedKey) return std::nullopt;
   Reopen reopen = reopen_stopped(std::exchange(p.loading, {}), settings, std::move(dropped));
   p.keep_tracks(tracks_for_settings(p.relaunch_tracks(), settings, reopen.settings));
+  follow_menu(p.kept, settings, reopen.settings);
   reopen.position_us = start_us;
   reopen.paused = start_paused;
   return reopen;

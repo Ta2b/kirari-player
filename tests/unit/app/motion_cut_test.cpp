@@ -158,6 +158,9 @@ TEST_CASE("motion cut: a reopening keeps the cut unless the chain it judged chan
   idle.work_height = 480;
   idle.temporal_fix_full = !idle.temporal_fix_full;
   CHECK(interpolation_choice(idle) == alone);
+  // The height it works at then gives the card another load.
+  idle.work_height_off = 540;
+  CHECK_FALSE(interpolation_choice(idle) == alone);
 }
 
 TEST_CASE("motion cut: the message names GMFSS only when GMFSS ran", "[app][motion_cut]") {

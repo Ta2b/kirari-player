@@ -396,6 +396,7 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   // SPAN downscales then upscales back: calibration measures this way (candidate_settings), and without this
   // setting a source taller than the step would pass as is, without SPAN, under a preset that announces it.
   out.restore_lines = true;
+  out.work_height_off = 0;             // without upscaling, the source as it is
   out.downscale = Downscale::Hermite;  // sharp on lines, without ringing, four points like Mitchell
   out.span_order = SpanOrder::Auto;
 
@@ -482,11 +483,11 @@ bool motion_options_differ(const ChainSettings& a, const ChainSettings& b) {
 // The FPS limit (auto_cap) is not compared: apply_preset keeps it, so lowering it on a laptop leaves Auto
 // adapting the chain to each video instead of freezing it in Custom.
 bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b) {
-  return a.upscale != b.upscale || a.work_height != b.work_height || a.downscale != b.downscale ||
-         a.model != b.model || a.span_order != b.span_order || a.rife_auto != b.rife_auto ||
-         a.rife_factor != b.rife_factor || a.rife_factor_den != b.rife_factor_den ||
-         a.span_precision != b.span_precision || a.restore_lines != b.restore_lines ||
-         motion_options_differ(a, b);
+  return a.upscale != b.upscale || a.work_height != b.work_height || a.work_height_off != b.work_height_off ||
+         a.downscale != b.downscale || a.model != b.model || a.span_order != b.span_order ||
+         a.rife_auto != b.rife_auto || a.rife_factor != b.rife_factor ||
+         a.rife_factor_den != b.rife_factor_den || a.span_precision != b.span_precision ||
+         a.restore_lines != b.restore_lines || motion_options_differ(a, b);
 }
 
 Preset preset_after_edit(const ChainSettings& before, const ChainSettings& after) {

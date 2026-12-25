@@ -223,31 +223,57 @@ std::expected<double, Refusal> fidelity_db(const lower::Graph& graph, const Outp
   return std::min(kGateExactDb, 10.0 * std::log10(peak * peak * static_cast<double>(total) / diff));
 }
 
+// The program of the float twin with its reference kernels, then that of the graph with each set of choices.
+std::expected<std::vector<Program>, Refusal> gate_programs(const lower::Graph& twin,
+                                                           const lower::Graph& graph,
+                                                           std::span<const std::vector<KernelChoice>> sets,
+                                                           const Target& target) {
+  auto twin_reference = reference_choices(twin, target);
+  if (!twin_reference) return std::unexpected(twin_reference.error());
+  std::vector<Program> programs;
+  for (std::size_t k = 0; k <= sets.size(); ++k) {
+    auto program = k == 0 ? lower(twin, *twin_reference, target) : lower(graph, sets[k - 1], target);
+    if (!program) return std::unexpected(program.error());
+    programs.push_back(std::move(*program));
+  }
+  return programs;
+}
+
+// What `kept` takes back from the autotuner's choices, in the log's words.
+std::string taken_back(std::span<const KernelChoice> tuned, const GateSet& kept) {
+  if (kept.verdict == GateVerdict::FullPrecision) return "full precision instead of reduced precision";
+  std::size_t layers = 0;
+  for (std::size_t k = 0; k < tuned.size(); ++k)
+    if (tuned[k] != kept.choices[k]) ++layers;
+  return std::format("{} layers back to the kernel known before", layers);
+}
+
 // The earlier gate (quadratic difference to the reference kernels in float16, on noise), when the float twin
 // cannot be played.
 std::expected<Gated, Refusal> gate_on_reference(VkContext& context, MemoryAllocator& memory,
                                                 PipelineCache& pipelines, const lower::Graph& graph,
-                                                Gated gated, std::vector<KernelChoice> reference,
-                                                const Target& target) {
-  auto drift = network_drift(context, memory, pipelines, graph, gated.choices, reference, target);
-  if (!drift) return std::unexpected(drift.error());
-  gated.drift = *drift;
-  const bool low = std::ranges::any_of(gated.choices, low_precision);
-  if (*drift <= (low ? kNetworkDriftLow : kNetworkDrift)) return gated;
-  if (low) {
-    std::vector<KernelChoice> wider = full_precision(gated.choices, reference);
-    // A setting that the float sums do not take (lowering refusal): the reference everywhere.
-    auto again = network_drift(context, memory, pipelines, graph, wider, reference, target);
-    if (again && *again <= kNetworkDrift) {
-      gated.choices = std::move(wider);
+                                                std::vector<GateSet> order,
+                                                std::vector<KernelChoice> reference, const Target& target) {
+  Gated gated;
+  const std::vector<KernelChoice> tuned = order.front().choices;
+  for (GateSet& set : order) {
+    const auto drift = network_drift(context, memory, pipelines, graph, set.choices, reference, target);
+    const bool first = &set == &order.front();
+    if (!drift && first) return std::unexpected(drift.error());
+    // A setting that the float sums do not take (lowering refusal): the next set.
+    if (!drift) continue;
+    if (first) gated.drift = *drift;
+    const bool low = std::ranges::any_of(set.choices, low_precision);
+    if (*drift > (low ? kNetworkDriftLow : kNetworkDrift)) continue;
+    if (!first)
       gated.fallback =
-          std::format("full precision instead of reduced precision (gap {:.4f} then {:.4f})", *drift, *again);
-      gated.verdict = GateVerdict::FullPrecision;
-      return gated;
-    }
+          std::format("{} (gap {:.4f} then {:.4f})", taken_back(tuned, set), gated.drift, *drift);
+    gated.verdict = set.verdict;
+    gated.choices = std::move(set.choices);
+    return gated;
   }
   gated.choices = std::move(reference);
-  gated.fallback = std::format("reference kernels everywhere (gap {:.4f})", *drift);
+  gated.fallback = std::format("reference kernels everywhere (gap {:.4f})", gated.drift);
   gated.verdict = GateVerdict::Reference;
   return gated;
 }
@@ -269,8 +295,9 @@ std::vector<KernelChoice> full_precision(std::span<const KernelChoice> choices,
                                          std::span<const KernelChoice> reference) {
   std::vector<KernelChoice> wider(choices.begin(), choices.end());
   for (std::size_t k = 0; k < wider.size(); ++k) {
-    if (wider[k].variant == "coopmat_acc16") {
-      wider[k].variant = "coopmat";
+    constexpr std::string_view kSums16 = "_acc16";
+    if (wider[k].variant.ends_with(kSums16)) {
+      wider[k].variant.erase(wider[k].variant.size() - kSums16.size());
     } else if (low_precision(wider[k])) {
       wider[k] = reference[k];
     }
@@ -329,7 +356,8 @@ float gate_drawing(std::int64_t c, std::int64_t y, std::int64_t x) {
 std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllocator& memory,
                                                   PipelineCache& pipelines, const lower::Graph& graph,
                                                   std::span<const std::vector<KernelChoice>> sets,
-                                                  const Target& target, const GateWatch& watch) {
+                                                  const Target& target, const GateWatch& watch,
+                                                  const NextSet& next) {
   // A requested stop is seen before each pipeline, then before each replay: the float twin, then one set of
   // choices after the other.
   const auto cancelled = [&]() -> std::optional<Refusal> {
@@ -346,40 +374,46 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
     report(kPipelinesShare * static_cast<float>(made) / static_cast<float>(missing),
            std::format("pipelines: {} / {}", made, missing));
   };
-  const auto report_replays = [&](std::size_t done, const std::string& stage) {
-    const float replays = static_cast<float>(done) / static_cast<float>(sets.size() + 1);
+  const auto report_replays = [&](std::size_t done, std::size_t total, const std::string& stage) {
+    const float replays = static_cast<float>(done) / static_cast<float>(total);
     report(kPipelinesShare + ((1.0F - kPipelinesShare) * replays), stage);
   };
   if (auto stop = cancelled()) return std::unexpected(*stop);
   const lower::Graph twin = float_twin(graph);
-  auto twin_reference = reference_choices(twin, target);
-  if (!twin_reference) return std::unexpected(twin_reference.error());
-  // The twin's program, then one per set: all their pipelines are created together.
-  std::vector<Program> programs;
-  for (std::size_t k = 0; k <= sets.size(); ++k) {
-    auto program = k == 0 ? lower(twin, *twin_reference, target) : lower(graph, sets[k - 1], target);
-    if (!program) return std::unexpected(program.error());
-    programs.push_back(std::move(*program));
-  }
-  prepare_pipelines(pipelines, programs, {.stop = watch.stop, .report = report_pipelines});
+  auto programs = gate_programs(twin, graph, sets, target);
+  if (!programs) return std::unexpected(programs.error());
+  prepare_pipelines(pipelines, *programs, {.stop = watch.stop, .report = report_pipelines});
   if (auto stop = cancelled()) return std::unexpected(*stop);
   auto twin_inputs = upload_inputs(context, memory, twin, true);
   if (!twin_inputs) return std::unexpected(twin_inputs.error());
-  auto truth = run_once(context, memory, pipelines, twin, std::move(programs[0]), *twin_inputs);
+  auto truth = run_once(context, memory, pipelines, twin, std::move(programs->front()), *twin_inputs);
   if (!truth) return std::unexpected(truth.error());
   twin_inputs->clear();
-  report_replays(1, "gate: float twin");
+  report_replays(1, sets.size() + 1, "gate: float twin");
   auto inputs = upload_inputs(context, memory, graph, true);
   if (!inputs) return std::unexpected(inputs.error());
-  Fidelity out;
-  for (Program& program : std::span(programs).subspan(1)) {
-    if (auto stop = cancelled()) return std::unexpected(*stop);
-    auto got = run_once(context, memory, pipelines, graph, std::move(program), *inputs);
+  const auto replay = [&](std::expected<Program, Refusal> program) -> std::expected<double, Refusal> {
+    if (!program) return std::unexpected(program.error());
+    auto got = run_once(context, memory, pipelines, graph, std::move(*program), *inputs);
     if (!got) return std::unexpected(got.error());
-    auto db = fidelity_db(graph, *got, twin, *truth);
-    if (!db) return std::unexpected(db.error());
-    out.db.push_back(*db);
-    report_replays(out.db.size() + 1, std::format("gate: {} / {}", out.db.size(), sets.size()));
+    return fidelity_db(graph, *got, twin, *truth);
+  };
+  Fidelity out;
+  const std::vector<KernelChoice>* asked = nullptr;
+  while (out.db.size() < sets.size() || asked != nullptr) {
+    if (auto stop = cancelled()) return std::unexpected(*stop);
+    std::expected<Program, Refusal> program =
+        asked == nullptr ? std::move((*programs)[out.db.size() + 1]) : lower(graph, *asked, target);
+    if (asked != nullptr && program)
+      prepare_pipelines(pipelines, std::span(&*program, 1), {.stop = watch.stop});
+    auto db = replay(std::move(program));
+    // Without a set that was given, or without a device, there is nothing to judge.
+    if (!db && (asked == nullptr || db.error().code == RefusalCode::DeviceLost))
+      return std::unexpected(db.error());
+    out.db.push_back(db.value_or(-std::numeric_limits<double>::infinity()));
+    asked = next && out.db.size() >= sets.size() ? next(out.db) : nullptr;
+    const std::size_t total = std::max(sets.size(), out.db.size() + (asked != nullptr ? 1 : 0));
+    report_replays(out.db.size() + 1, total + 1, std::format("gate: {} / {}", out.db.size(), total));
   }
   return out;
 }
@@ -389,29 +423,27 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
 std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& memory,
                                            PipelineCache& pipelines, const lower::Graph& graph,
                                            std::vector<KernelChoice> tuned, const Target& target,
-                                           const GateWatch& watch, bool strict) {
+                                           const GateWatch& watch, bool strict,
+                                           std::span<const KernelChoice> known) {
   auto reference = reference_choices(graph, target);
   if (!reference) return std::unexpected(reference.error());
-  Gated gated{.choices = std::move(tuned)};
-  if (gated.choices == *reference) return gated;
-  const bool low = std::ranges::any_of(gated.choices, low_precision);
-  std::vector<std::vector<KernelChoice>> sets{*reference, gated.choices};
-  if (low) sets.push_back(full_precision(gated.choices, *reference));
-  auto fidelity = network_fidelity(context, memory, pipelines, graph, sets, target, watch);
+  if (tuned == *reference) return Gated{.choices = std::move(tuned)};
+  std::vector<GateSet> order = gate_order(tuned, known, *reference);
+  const auto next = [&](std::span<const double> db) -> const std::vector<KernelChoice>* {
+    const std::size_t judged = db.size() - 1;
+    const bool settled = !std::isfinite(db.front()) || passes_gate(db.front(), db.back(), strict);
+    return settled || judged == order.size() ? nullptr : &order[judged].choices;
+  };
+  const std::vector<std::vector<KernelChoice>> sets{*reference, std::move(tuned)};
+  auto fidelity = network_fidelity(context, memory, pipelines, graph, sets, target, watch, next);
   // A stop is not an unplayable twin: it goes through the gate.
   if (!fidelity && fidelity.error().code == RefusalCode::Cancelled) return std::unexpected(fidelity.error());
-  // The float twin does not play (memory, operator without a float kernel): the earlier gate. A setting that
-  // the float sums do not take is removed from the list and replayed without it.
-  if (!fidelity && low) {
-    sets.pop_back();
-    fidelity = network_fidelity(context, memory, pipelines, graph, sets, target, watch);
-    if (!fidelity && fidelity.error().code == RefusalCode::Cancelled)
-      return std::unexpected(fidelity.error());
-  }
+  // The float twin does not play (memory, operator without a float kernel): the earlier gate.
   if (!fidelity) {
-    gated.unjudged = fidelity.error();
-    return gate_on_reference(context, memory, pipelines, graph, std::move(gated), std::move(*reference),
-                             target);
+    auto gated =
+        gate_on_reference(context, memory, pipelines, graph, std::move(order), std::move(*reference), target);
+    if (gated) gated->unjudged = fidelity.error();
+    return gated;
   }
   // A twin or reference kernels that output a non-finite value (a constant that overflows in float16, a
   // network that diverges) judge nothing: -∞ for all sets passed for "no loss". Refusal.
@@ -419,31 +451,53 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
     return refuse(RefusalCode::GraphInvalid,
                   "the reference computation outputs a non-finite value: the network cannot be judged");
   }
-  return settle_gate(std::move(gated), std::move(sets), fidelity->db, strict);
+  return settle_gate(std::move(order), std::move(*reference), fidelity->db, strict);
 }
 
-Gated settle_gate(Gated gated, std::vector<std::vector<KernelChoice>> sets, std::span<const double> played_db,
-                  bool strict) {
-  gated.against_float = true;
-  gated.floor_db = played_db[0];
-  gated.db = played_db[1];
-  const std::optional<double> wider = played_db.size() == 3 ? std::optional(played_db[2]) : std::nullopt;
-  gated.verdict = gate_verdict(gated.floor_db, gated.db, wider, strict);
-  if (gated.verdict == GateVerdict::Keep) return gated;
-  if (gated.verdict == GateVerdict::FullPrecision && wider) {
-    gated.choices = std::move(sets[2]);
+std::vector<GateSet> gate_order(std::span<const KernelChoice> tuned, std::span<const KernelChoice> known,
+                                std::span<const KernelChoice> reference) {
+  std::vector<GateSet> order{{.choices = {tuned.begin(), tuned.end()}}};
+  std::vector<std::size_t> won;  // the layers to give back, in the order of the network
+  for (std::size_t k = 0; k < known.size(); ++k)
+    if (tuned[k] != known[k]) won.push_back(k);
+  constexpr std::size_t kSteps = 4;
+  std::size_t back = 0;
+  for (std::size_t step = 1; step <= kSteps && back < won.size(); ++step) {
+    GateSet next{.choices = order.back().choices, .verdict = GateVerdict::GivenBack};
+    for (; back < won.size() && back * kSteps < won.size() * step; ++back)
+      next.choices[won[back]] = known[won[back]];
+    order.push_back(std::move(next));
+  }
+  if (std::ranges::any_of(order.back().choices, low_precision))
+    order.push_back(
+        {.choices = full_precision(order.back().choices, reference), .verdict = GateVerdict::FullPrecision});
+  return order;
+}
+
+Gated settle_gate(std::vector<GateSet> order, std::vector<KernelChoice> reference,
+                  std::span<const double> played_db, bool strict) {
+  const std::span<const double> judged = played_db.subspan(1);
+  Gated gated{.against_float = true, .db = judged.front(), .floor_db = played_db.front()};
+  const auto passing = static_cast<std::size_t>(
+      std::ranges::find_if(judged, [&](double db) { return passes_gate(gated.floor_db, db, strict); }) -
+      judged.begin());
+  if (passing == judged.size()) {
+    gated.choices = std::move(reference);
+    gated.verdict = GateVerdict::Reference;
     gated.fallback = std::format(
-        "full precision instead of reduced precision ({:.1f} dB then {:.1f} dB "
-        "against the float computation, {:.1f} dB for the reference kernels)",
-        gated.db, *wider, gated.floor_db);
-    gated.db = *wider;
+        "reference kernels everywhere ({:.1f} dB against the float computation, {:.1f} dB "
+        "for the reference kernels)",
+        gated.db, gated.floor_db);
     return gated;
   }
-  gated.choices = std::move(sets[0]);
-  gated.fallback = std::format(
-      "reference kernels everywhere ({:.1f} dB against the float computation, {:.1f} dB "
-      "for the reference kernels)",
-      gated.db, gated.floor_db);
+  GateSet& kept = order[passing];
+  if (passing > 0)
+    gated.fallback = std::format(
+        "{} ({:.1f} dB then {:.1f} dB against the float computation, {:.1f} dB for the reference kernels)",
+        taken_back(order.front().choices, kept), gated.db, judged[passing], gated.floor_db);
+  gated.db = judged[passing];
+  gated.verdict = kept.verdict;
+  gated.choices = std::move(kept.choices);
   return gated;
 }
 

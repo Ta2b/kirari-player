@@ -209,32 +209,9 @@ BenchFlush f16p_flush_from_bench() {
   return {.refused = text};
 }
 
-// ArtCNN by its kernel or by the graph according to KIRARI_AB_VK_ARTCNN (trial registry), for an ABBA: "1" or
-// "0"; absent or another value, the faster one.
-std::optional<ArtcnnBy> artcnn_from_bench() {
-  const char* value = std::getenv("KIRARI_AB_VK_ARTCNN");  // env: bench
-  if (value == nullptr) return std::nullopt;
-  const std::string_view text(value);
-  if (text == "0") return ArtcnnBy::Graph;
-  if (text == "1") return ArtcnnBy::Kernel;
-  return std::nullopt;
-}
-
-// Paired float16 products according to KIRARI_AB_VK_F16_DOT2 (trial registry): "0" turns them off (the
-// earlier path, for an ABBA), "1" forces them; absent or another value, the default.
-std::optional<bool> f16_dot2_from_bench() {
-  const char* value = std::getenv("KIRARI_AB_VK_F16_DOT2");  // env: bench
-  if (value == nullptr) return std::nullopt;
-  const std::string_view text(value);
-  if (text == "0") return false;
-  if (text == "1") return true;
-  return std::nullopt;
-}
-
-// The convs with weights kept in registers according to KIRARI_AB_VK_RESIDENT (trial registry): "0" turns
-// them off, "1" offers them on every card that can run them; absent or another value, the default.
-std::optional<bool> resident_from_bench() {
-  const char* value = std::getenv("KIRARI_AB_VK_RESIDENT");  // env: bench
+// A bench variable that turns a form of the kernels off ("0": the earlier path, for an ABBA) or offers it on
+// every card able to run it ("1"); absent or another value, the default.
+std::optional<bool> on_or_off(const char* value) {
   if (value == nullptr) return std::nullopt;
   const std::string_view text(value);
   if (text == "0") return false;
@@ -422,9 +399,10 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 
 // The tool's trials: without cooperative matrices (--vk-no-matrix), 8 × 16 × 16 tiles (--vk-coopmat-m8), full
 // autotuner (--vk-autotune), weights in columns (--vk-weights-columns);
-// the packed fp16 flush through its bench variable (KIRARI_AB_VK_F16P_FLUSH); paired float16 products and
-// weights kept in registers, on by default under the drivers device/profile.h names, turned off or forced by
-// KIRARI_AB_VK_F16_DOT2 and KIRARI_AB_VK_RESIDENT.
+// the packed fp16 flush through its bench variable (KIRARI_AB_VK_F16P_FLUSH); paired float16 products,
+// weights kept in registers, the Winograd by lanes and that on matrices, on by default under the drivers
+// device/profile.h names, turned off or forced by KIRARI_AB_VK_F16_DOT2, KIRARI_AB_VK_RESIDENT,
+// KIRARI_AB_VK_LANE_WINO and KIRARI_AB_VK_MATRIX_WINO.
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   if ((trials & kTrialVkCoopmatM8) == 0 && drop_matrix_m8(profile_))
@@ -445,9 +423,11 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
     log(BackendLogLevel::Warn,
         std::format("KIRARI_AB_VK_F16P_FLUSH={} set aside: 16, 32 or 64", flush.refused));
   }
-  take_f16_dot2(f16_dot2_from_bench());
-  take_resident(resident_from_bench());
-  take_artcnn();
+  take_f16_dot2(on_or_off(std::getenv("KIRARI_AB_VK_F16_DOT2")));        // env: bench
+  take_resident(on_or_off(std::getenv("KIRARI_AB_VK_RESIDENT")));        // env: bench
+  take_lane_wino(on_or_off(std::getenv("KIRARI_AB_VK_LANE_WINO")));      // env: bench
+  take_matrix_wino(on_or_off(std::getenv("KIRARI_AB_VK_MATRIX_WINO")));  // env: bench
+  take_artcnn(on_or_off(std::getenv("KIRARI_AB_VK_ARTCNN")));            // env: bench
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
     remeasure_ = true;
@@ -480,11 +460,11 @@ void VulkanBackend::take_f16_dot2(std::optional<bool> bench) {
            : "Conv in paired float16 products (VK_VALVE_shader_mixed_float_dot_product)");
 }
 
-void VulkanBackend::take_artcnn() {
-  if (const auto bench = artcnn_from_bench()) {
-    options_.artcnn = *bench;
-    log(BackendLogLevel::Info, *bench == ArtcnnBy::Kernel ? "KIRARI_AB_VK_ARTCNN=1: ArtCNN by its kernel"
-                                                          : "KIRARI_AB_VK_ARTCNN=0: ArtCNN by the graph");
+void VulkanBackend::take_artcnn(std::optional<bool> bench) {
+  if (bench) {
+    options_.artcnn = *bench ? ArtcnnBy::Kernel : ArtcnnBy::Graph;
+    log(BackendLogLevel::Info, *bench ? "KIRARI_AB_VK_ARTCNN=1: ArtCNN by its kernel"
+                                      : "KIRARI_AB_VK_ARTCNN=0: ArtCNN by the graph");
   } else if (options_.artcnn == ArtcnnBy::Fastest && !artcnn::suits(profile_.family)) {
     options_.artcnn = ArtcnnBy::Graph;
   }
@@ -505,10 +485,38 @@ void VulkanBackend::take_resident(std::optional<bool> bench) {
         "their shuffles missing");
 }
 
+// The 3 × 3 convs through Winograd with one tile per lane (device/profile.h), timed likewise.
+void VulkanBackend::take_lane_wino(std::optional<bool> bench) {
+  if (bench == false) {
+    log(BackendLogLevel::Info, "KIRARI_AB_VK_LANE_WINO=0: Winograd by lanes off");
+    return;
+  }
+  if (vk::take_lane_wino(profile_, bench == true))
+    log(BackendLogLevel::Info, "Conv through Winograd by lanes, timed against the known kernels");
+  else if (bench == true)
+    log(BackendLogLevel::Warn,
+        "KIRARI_AB_VK_LANE_WINO=1: no effect, cooperative matrices in use, or fp16 or subgroups of 32 or 64 "
+        "missing");
+}
+
+// The 3 × 3 convs through Winograd on cooperative matrices (device/profile.h), timed likewise.
+void VulkanBackend::take_matrix_wino(std::optional<bool> bench) {
+  if (bench == false) {
+    log(BackendLogLevel::Info, "KIRARI_AB_VK_MATRIX_WINO=0: Winograd on cooperative matrices off");
+    return;
+  }
+  if (vk::take_matrix_wino(profile_, bench == true))
+    log(BackendLogLevel::Info,
+        "Conv through Winograd on cooperative matrices, timed against the known kernels");
+  else if (bench == true)
+    log(BackendLogLevel::Warn,
+        "KIRARI_AB_VK_MATRIX_WINO=1: no effect, matrices of 16 × 16 × 16, fp16 or subgroups of 32 missing");
+}
+
 // The card's table in the log. Nothing is measured without --vk-autotune, table or not, but for the duels of
-// a new kernel (take_resident): a card without its own table takes the choice deduced from its family's rule
-// (tune/deduced.h), not the table of another card.
-// Measuring each layer took minutes per network and, at 1080p, tens of GB of RAM.
+// the new kernels (take_resident, take_lane_wino, take_matrix_wino): a card without its own table takes the
+// choice deduced from its family's rule (tune/deduced.h), not the table of another card. Measuring each layer
+// took minutes per network and, at 1080p, tens of GB of RAM.
 void VulkanBackend::settle_tables() {
   const net::PresetSelection tables =
       net::select_presets(net::preset_tables(), profile_.family, profile_.driver, profile_.stable_key,
@@ -629,7 +637,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
     // The ranks of a table are recorded layer by layer: each agrees on its own, their sum can end up too far
     // from the float computation. RIFE 4.25 under a fully recorded table (RTX 4070 Ti): encoder with
     // reference kernels, block 3 with float sums, 4.91 → 5.47 ms per frame.
-    if (*verdict != net::GateVerdict::Keep && tuner->from_table() > 0) {
+    if (*verdict > net::GateVerdict::GivenBack && tuner->from_table() > 0) {
       if (auto ok = without_table(model, request, *data, *verdict, progress); !ok)
         return std::unexpected(ok.error());
     }
@@ -736,8 +744,10 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
                              .report = progress != nullptr ? progress->report : nullptr,
                              .from = net::layers_share(tuner),
                              .to = 1.0F};
+  const std::vector<net::KernelChoice> known =
+      tuner != nullptr ? tuner->known_choices(data.choices) : std::vector<net::KernelChoice>{};
   auto gated = net::gate_network(*context_, *memory_, *pipelines_, data.graph, data.choices, profile_.target,
-                                 watch, strict.value_or(options_.strict_precision));
+                                 watch, strict.value_or(options_.strict_precision), known);
   // A stop goes through the gate, as does a network that its non-finite values prevent from being judged and
   // a lost device: none of these is settled by the reference kernels, which an artifact would then keep for
   // good (RX 6500: SPAN at 1080p taken again at 1.26 s per frame instead of 0.4 s).

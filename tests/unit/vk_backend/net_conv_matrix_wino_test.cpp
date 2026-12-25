@@ -1,0 +1,298 @@
+// The 3 × 3 Convs through Winograd F(4×4) on cooperative matrices (net/conv_matrix_wino.h): offered under
+// Target::matrix_wino only, behind the direct kernel; lowered with their constants, their grid and their
+// subgroup required; each setting gives back the interpreter: channels that fill their tiles or not, each
+// epilogue, frames that no group fills, several images. A device without 16 × 16 × 16 matrices (a CPU driver)
+// runs the same shader with its products written out (KIRARI_MATRIX_EMULATED, modules of this executable).
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <initializer_list>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "conv_layer.h"
+#include "gpu/vulkan/backend/net/conv_matrix.h"
+#include "gpu/vulkan/backend/net/conv_matrix_wino.h"
+#include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
+#include "gpu/vulkan/backend/tune/gate.h"
+#include "gpu/vulkan/backend/tune/query.h"
+#include "kirari_vk_backend_tests_spirv.h"
+#include "lower/graph.h"
+#include "net_rig.h"
+
+using namespace kirari::gpu;
+using namespace kirari::gpu::vk::test;
+using kirari::RefusalCode;
+
+namespace {
+
+// A card with matrices, without a GPU: RDNA 3 or 4 (columns) or a GeForce RTX.
+vk::net::Target matrix_target(bool columns = true) {
+  return {.f16_storage = true,
+          .f16_math = true,
+          .matrix_units = true,
+          .matrix_first = true,
+          .matrix_f16_acc = true,
+          .matrix_wino = true,
+          .matrix_b_columns = columns,
+          .subgroup_size = 64,
+          .subgroup_min = 32,
+          .subgroup_max = 64,
+          .max_shared_memory = 65536,
+          .max_workgroup_invocations = 1024};
+}
+
+std::vector<vk::net::KernelChoice> wino_candidates(const Layer& layer, const vk::net::Target& target) {
+  const kirari::lower::Graph graph = conv_layer(layer);
+  std::vector<vk::net::KernelChoice> out =
+      require_value(vk::net::candidates(graph, tested_node(graph), target));
+  std::erase_if(out, [](const vk::net::KernelChoice& c) { return !c.variant.starts_with("matrix_wino"); });
+  return out;
+}
+
+struct WinoRig {
+  NetRig rig;
+  bool as_shipped = false;  // the device has the matrices of the shipped modules
+};
+
+WinoRig wino_rig() {
+  WinoRig w{.rig = make_net_rig()};
+  vk::net::Target& t = w.rig.target;
+  require_f16(w.rig);
+  if (!t.f16_math) SKIP("no float16 compute on " << w.rig.context->caps().device_name);
+  w.as_shipped = t.matrix_units && t.matrix_f16_acc && vk::net::detail::matrix_subgroup(t) == 32;
+  if (!w.as_shipped) {
+    t.matrix_units = t.matrix_f16_acc = true;
+    t.subgroup_min = t.subgroup_max = 32;
+  }
+  t.matrix_wino = true;
+  return w;
+}
+
+// The modules of the program replaced by those that write their products out: the cache keeps the first
+// module loaded under a name.
+void emulate(NetRig& rig, vk::net::Program& program) {
+  for (vk::net::Dispatch& d : program.dispatches) {
+    if (!d.shader.starts_with("net_conv_matrix_wino")) continue;
+    d.subgroup = 0;
+    const std::string_view twin =
+        d.shader.ends_with("_acc16") ? "matrix_wino_acc16_emulated" : "matrix_wino_emulated";
+    (void)require_value(rig.pipelines->get({.shader = d.shader,
+                                            .constants = d.constants,
+                                            .buffers = static_cast<std::uint32_t>(d.bindings.size()),
+                                            .spirv = spirv::words(twin)}));
+  }
+}
+
+// The dispatches that compute SPAN's gate (constant 36) in the epilogue of their Conv.
+std::ptrdiff_t fused_gates(const vk::net::Program& program) {
+  return std::ranges::count_if(program.dispatches, [](const vk::net::Dispatch& d) {
+    return d.shader.starts_with("net_conv_matrix_wino") && d.constants[36] == 1U;
+  });
+}
+
+// float16 sums round each product of a tile of points, then their combinations.
+constexpr Tolerance kReducedSums{.rtol = 2e-2F, .atol = 2e-2F};
+
+// The settings, against the interpreter.
+void check_layer(WinoRig& w, const Layer& layer, std::span<const vk::net::KernelChoice> settings) {
+  NetRig& rig = w.rig;
+  const kirari::lower::Graph graph = conv_layer(layer);
+  const std::size_t node = tested_node(graph);
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F16, {layer.n, kLayerInputs, layer.h, layer.w}, 67)}};
+  const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
+  // Around the Conv under test, the direct kernels: a CPU driver has no matrices.
+  vk::net::Target plain = rig.target;
+  plain.matrix_units = plain.matrix_first = plain.matrix_f16_acc = plain.matrix_wino = false;
+  std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, plain));
+  for (const vk::net::KernelChoice& setting : settings) {
+    INFO(layer.cin << " → " << layer.cout << ", end " << static_cast<int>(layer.end) << ", " << layer.n
+                   << " × " << layer.h << " × " << layer.w << ": " << setting.variant << " "
+                   << vk::net::tuning_text(setting));
+    choices[node] = setting;
+    vk::net::Program program = require_value(vk::net::lower(graph, choices, rig.target));
+    CHECK(fused_gates(program) == (layer.end == End::Block || layer.end == End::BlockCat ? 1 : 0));
+    if (!w.as_shipped) emulate(rig, program);
+    // A CPU driver compiles each of these modules for seconds, at its first dispatch.
+    const auto got = run_program(rig, graph, std::move(program), inputs, std::chrono::seconds(120));
+    REQUIRE(got.size() == want.size());
+    require_close(got[0], want[0], setting.variant == "matrix_wino" ? kFp16 : kReducedSums, "output");
+  }
+  release_pipelines(rig);
+}
+
+// Float sums, one tile with its weights in columns and the other in rows.
+void check_layers(std::initializer_list<Layer> layers) {
+  WinoRig w = wino_rig();
+  const std::array<vk::net::KernelChoice, 2> settings{
+      {{.variant = "matrix_wino", .tuning = {4, 1, 1}}, {.variant = "matrix_wino", .tuning = {2, 2, 0}}}};
+  for (const Layer& layer : layers) check_layer(w, layer, settings);
+}
+
+}  // namespace
+
+TEST_CASE("Matrix Winograd: never offered without Target::matrix_wino, behind the known kernels with it",
+          "[vk_backend][net][conv][matrix_wino][no_device]") {
+  const Layer layer{.cin = 64, .cout = 64, .h = 540, .w = 960};
+  vk::net::Target target = matrix_target();
+  const std::vector<vk::net::KernelChoice> offered = wino_candidates(layer, target);
+  REQUIRE(offered.size() == 6U);
+  CHECK(offered.front() == vk::net::KernelChoice{.variant = "matrix_wino", .tuning = {4, 1, 1}});
+  CHECK(offered[1] == vk::net::KernelChoice{.variant = "matrix_wino_acc16", .tuning = {4, 1, 1}});
+  const kirari::lower::Graph graph = conv_layer(layer);
+  CHECK_FALSE(require_value(vk::net::candidates(graph, tested_node(graph), target))
+                  .front()
+                  .variant.starts_with("matrix_wino"));
+  // A card that reads B in rows; without float16 sums.
+  CHECK(wino_candidates(layer, matrix_target(false)).front().tuning == std::vector<std::uint32_t>{4, 1, 0});
+  target.matrix_f16_acc = false;
+  CHECK(std::ranges::all_of(wino_candidates(layer, target),
+                            [](const auto& c) { return c.variant == "matrix_wino"; }));
+  target.matrix_wino = false;
+  CHECK(wino_candidates(layer, target).empty());
+  // Without matrices, or without subgroups of 32.
+  target = matrix_target();
+  target.matrix_units = false;
+  CHECK(wino_candidates(layer, target).empty());
+  target = matrix_target();
+  target.subgroup_min = 64;
+  CHECK(wino_candidates(layer, target).empty());
+}
+
+TEST_CASE("Matrix Winograd: the layers it takes, within the limits of the card",
+          "[vk_backend][net][conv][matrix_wino][no_device]") {
+  const auto tiles = [](const Layer& layer, const vk::net::Target& target) {
+    std::vector<std::array<std::uint32_t, 2>> out;
+    for (const vk::net::KernelChoice& c : wino_candidates(layer, target))
+      if (c.variant == "matrix_wino") out.push_back({c.tuning[0], c.tuning[1]});
+    return out;
+  };
+  using Tiles = std::vector<std::array<std::uint32_t, 2>>;
+  // 32 KB of shared memory (AMD under Windows): 24 KB for four columns at 64 channels, 36 at 96.
+  vk::net::Target target = matrix_target();
+  target.max_shared_memory = 32768;
+  CHECK(tiles({.cin = 64, .cout = 64}, target) == Tiles{{4, 1}, {2, 2}, {2, 1}});
+  CHECK(tiles({.cin = 96, .cout = 96}, target) == Tiles{{2, 1}});
+  CHECK(tiles({.cin = 192, .cout = 192}, target).empty());
+  CHECK(tiles({.cin = 192, .cout = 192}, matrix_target()) == Tiles{{2, 1}});
+  target.max_workgroup_invocations = 96;
+  CHECK(tiles({.cin = 48, .cout = 48}, target) == Tiles{{4, 1}, {2, 2}, {2, 1}});
+  CHECK(tiles({.cin = 64, .cout = 64}, target).empty());
+  // Neither another window nor SPAN's gate.
+  CHECK(tiles({.cin = 64, .cout = 64, .kh = 1, .kw = 1}, matrix_target()).empty());
+  CHECK(tiles({.cin = 64, .cout = 64, .end = End::Gate}, matrix_target()).empty());
+}
+
+TEST_CASE("Matrix Winograd: constants, grid, module and subgroup of the dispatch",
+          "[vk_backend][net][conv][matrix_wino][no_device]") {
+  const kirari::lower::Graph graph = conv_layer({.cin = 48, .cout = 40, .end = End::SpaceCrd, .n = 2});
+  const std::size_t node = tested_node(graph);
+  const auto dispatch = [&](const vk::net::Target& target, const vk::net::KernelChoice& choice) {
+    std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
+    choices[node] = choice;
+    const vk::net::Program program = require_value(vk::net::lower(graph, choices, target));
+    const auto d =
+        std::ranges::find(program.dispatches, static_cast<std::uint32_t>(node), &vk::net::Dispatch::node);
+    REQUIRE(d != program.dispatches.end());
+    return *d;
+  };
+  vk::net::Target target = matrix_target();
+  vk::net::Dispatch d = dispatch(target, {.variant = "matrix_wino", .tuning = {2, 2, 1}});
+  CHECK(d.shader == "net_conv_matrix_wino_f16");
+  CHECK(d.subgroup == 32U);
+  // 30 TILE_W, 31 the invocations (three tiles of 16 outputs), 32 BATCH, 33 and 34 DepthToSpace (2, CRD), 35
+  // B_COLS, 36 to 40 no gate.
+  REQUIRE(d.constants.size() == 41U);
+  CHECK(std::vector<std::uint32_t>(d.constants.begin() + 30, d.constants.end()) ==
+        std::vector<std::uint32_t>{2, 96, 2, 2, 1, 1, 0, 0, 0, 0, 0});
+  // 17 columns in groups of 32, 11 rows in groups of 8, two images.
+  CHECK(d.groups == std::array<std::uint32_t, 3>{1, 2, 2});
+  target.subgroup_size = 32;
+  d = dispatch(target, {.variant = "matrix_wino_acc16", .tuning = {4, 1, 0}});
+  CHECK(d.shader == "net_conv_matrix_wino_acc16");
+  CHECK(d.subgroup == 0U);
+  CHECK(d.groups == std::array<std::uint32_t, 3>{1, 3, 2});
+  std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
+  choices[node] = {.variant = "matrix_wino", .tuning = {3, 1, 0}};
+  require_refusal(vk::net::lower(graph, choices, target), RefusalCode::InputMismatch);
+  choices[node] = {.variant = "matrix_wino", .tuning = {4, 8, 0}};
+  require_refusal(vk::net::lower(graph, choices, target), RefusalCode::FeatureUnavailable);
+}
+
+TEST_CASE("Matrix Winograd: SPAN's end of block in the same dispatch, where its outputs fit",
+          "[vk_backend][net][conv][matrix_wino][no_device]") {
+  const auto dispatches = [](const Layer& layer, const vk::net::Target& target,
+                             std::vector<std::uint32_t> tuning) {
+    const kirari::lower::Graph graph = conv_layer(layer);
+    std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
+    choices[tested_node(graph)] = {.variant = "matrix_wino", .tuning = std::move(tuning)};
+    const vk::net::Program program = require_value(vk::net::lower(graph, choices, target));
+    return fused_gates(program);
+  };
+  const Layer block{.cin = 64, .cout = 64, .end = End::Block};
+  // 16 pixels of 64 outputs in float16 for each of the 16 tiles: 32 KB, what AMD offers under Windows.
+  vk::net::Target target = matrix_target();
+  target.max_shared_memory = 32768;
+  CHECK(dispatches(block, target, {4, 1, 1}) == 1);
+  CHECK(dispatches(block, target, {2, 2, 0}) == 1);
+  CHECK(dispatches({.cin = 64, .cout = 80, .end = End::Block}, target, {4, 1, 1}) == 0);
+  CHECK(dispatches({.cin = 64, .cout = 80, .end = End::Block}, matrix_target(), {4, 1, 1}) == 1);
+  // Nothing to fuse after another layer.
+  CHECK(dispatches({.cin = 64, .cout = 64, .end = End::Relu}, target, {4, 1, 1}) == 0);
+}
+
+TEST_CASE("Matrix Winograd: precision announced", "[vk_backend][net][conv][matrix_wino][no_device]") {
+  const vk::net::KernelChoice sums32{.variant = "matrix_wino", .tuning = {4, 1, 1}};
+  const vk::net::KernelChoice sums16{.variant = "matrix_wino_acc16", .tuning = {4, 1, 1}};
+  CHECK(vk::net::announced_precision(sums32));
+  CHECK_FALSE(vk::net::low_precision(sums32));
+  CHECK(vk::net::low_precision(sums16));
+  // The gate sends the float16 sums back to the same tile in float sums.
+  CHECK(vk::net::full_precision(std::array{sums16}, std::array{sums32}).front() == sums32);
+}
+
+// The frames: a group that is not whole, whole groups only (128 × 8 pixels for each tile), a whole one before
+// one that is not.
+TEST_CASE("Matrix Winograd: each tuning gives back the interpreter", "[vk_backend][net][conv][matrix_wino]") {
+  WinoRig w = wino_rig();
+  const std::array<vk::net::KernelChoice, 7> settings{{{.variant = "matrix_wino", .tuning = {4, 1, 0}},
+                                                       {.variant = "matrix_wino", .tuning = {4, 1, 1}},
+                                                       {.variant = "matrix_wino_acc16", .tuning = {4, 1, 1}},
+                                                       {.variant = "matrix_wino", .tuning = {2, 2, 0}},
+                                                       {.variant = "matrix_wino", .tuning = {2, 2, 1}},
+                                                       {.variant = "matrix_wino_acc16", .tuning = {2, 2, 0}},
+                                                       {.variant = "matrix_wino", .tuning = {2, 1, 1}}}};
+  check_layer(w, {.cin = 64, .cout = 64, .end = End::Relu, .h = 9, .w = 130}, settings);
+}
+
+TEST_CASE("Matrix Winograd: outputs stored by whole matrices", "[vk_backend][net][conv][matrix_wino]") {
+  check_layers({{.cin = 64, .cout = 64, .end = End::Plain, .h = 16, .w = 128},
+                {.cin = 48, .cout = 48, .end = End::Leaky, .h = 16, .w = 130},
+                {.cin = 32, .cout = 32, .end = End::Relu, .n = 2, .h = 6, .w = 66},
+                {.cin = 12, .cout = 64, .end = End::Plain, .h = 10, .w = 130},
+                {.cin = 64, .cout = 16, .end = End::Relu, .h = 5, .w = 67}});
+}
+
+TEST_CASE("Matrix Winograd: outputs stored value by value", "[vk_backend][net][conv][matrix_wino]") {
+  check_layers({{.cin = 16, .cout = 16, .end = End::Output, .h = 11, .w = 70},
+                {.cin = 33, .cout = 21, .end = End::Relu, .h = 5, .w = 67},
+                {.cin = 64, .cout = 64, .end = End::Residual},
+                {.cin = 48, .cout = 48, .end = End::PRelu},
+                {.cin = 64, .cout = 48, .end = End::SpaceCrd, .h = 12, .w = 67},
+                {.cin = 20, .cout = 24, .end = End::SpaceDcr, .n = 2}});
+}
+
+TEST_CASE("Matrix Winograd: SPAN's end of block", "[vk_backend][net][conv][matrix_wino]") {
+  check_layers({{.cin = 64, .cout = 64, .end = End::Block, .h = 16, .w = 128},
+                {.cin = 48, .cout = 48, .end = End::Block, .n = 2, .h = 7, .w = 67},
+                {.cin = 16, .cout = 24, .end = End::Block, .h = 5, .w = 3},
+                {.cin = 48, .cout = 48, .end = End::BlockCat, .h = 8, .w = 66}});
+}

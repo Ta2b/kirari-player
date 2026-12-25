@@ -24,7 +24,8 @@ namespace kirari::gpu::vk::net {
 
 namespace detail {
 struct ConvConstants;
-}
+struct WinoConv;
+}  // namespace detail
 
 // Version of the lowering, recorded in the autotuner's measurements and preset tables (tune/presets.h):
 // changes only when a change makes the recorded timings meaningless (another weight layout, a new binding,
@@ -56,7 +57,7 @@ class Lowerer {
   std::expected<void, Refusal> node(std::size_t index, const KernelChoice& choice);
 
   // Fusions between nodes (lower() only: the autotuner times a single node): SPAN's end-of-block gate into
-  // the cN_wino 3 × 3 that precedes it (net/conv_cn_wino.cpp).
+  // the 3 × 3 that precedes it (net/conv_gate.h).
   void fuse_across_nodes() { fuse_ = true; }
 
   Program take() {
@@ -144,7 +145,12 @@ class Lowerer {
   // The epilogue's PRelu slope, stored as a blob of channels floats; empty binding without PRelu.
   std::expected<Binding, Refusal> prelu_slope(const lower::Node& n, const lower::Epilogue& e,
                                               std::uint32_t channels);
-  // The kernel of the chosen variant: direct, coopmat, coopmat_m8, cN_wino, winograd_tiles or resident.
+  // SPAN's end-of-block gate, computed by the 3 × 3 Conv before it (net/conv_gate.h): the tensor it adds to
+  // that Conv's output, bound, its shape in constants; then the gate itself, which emits nothing.
+  std::expected<Binding, Refusal> gate_residual(const lower::Node& gate, detail::ConvConstants& constants);
+  void absorb_gate(std::size_t conv, std::size_t gate);
+  // The kernel of the chosen variant: direct, coopmat, coopmat_m8, cN_wino, winograd_tiles, resident,
+  // matrix_wino or lane_wino.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
@@ -162,6 +168,18 @@ class Lowerer {
   std::expected<void, Refusal> conv_wino_tiles(std::size_t index, const KernelChoice& choice);
   // resident variants, weights kept in the registers of a subgroup (net/conv_resident.cpp).
   std::expected<void, Refusal> conv_resident(std::size_t index, const KernelChoice& choice);
+  // What matrix_wino and lane_wino lower alike (net/wino_conv.h): the tensors of the Conv, those of SPAN's
+  // gate where gate_fits lets the same dispatch compute it, constants 0 to 40, of which settings gives 30,
+  // 31, 32 and 35; then the dispatch, which absorbs that gate.
+  std::expected<detail::WinoConv, Refusal> wino_conv(std::size_t index, bool gate_fits,
+                                                     const std::array<std::uint32_t, 4>& settings);
+  void emit_wino(std::size_t index, detail::WinoConv conv, std::string_view shader,
+                 std::vector<std::byte> weights, std::vector<std::byte> biases,
+                 const std::array<std::uint32_t, 3>& groups);
+  // matrix_wino variants, Winograd F(4×4, 3×3) on cooperative matrices (net/conv_matrix_wino.cpp).
+  std::expected<void, Refusal> conv_matrix_wino(std::size_t index, const KernelChoice& choice);
+  // lane_wino variants, the same Winograd with one tile per lane (net/conv_lane_wino.cpp).
+  std::expected<void, Refusal> conv_lane_wino(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);
 
   const lower::Graph& graph_;

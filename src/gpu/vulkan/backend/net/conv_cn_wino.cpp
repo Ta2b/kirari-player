@@ -12,6 +12,7 @@
 #include <string>
 #include <variant>
 
+#include "gpu/vulkan/backend/net/conv_gate.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
@@ -100,7 +101,7 @@ bool width_allowed(std::int64_t c, const Target& target, bool float_sums) {
          (target.wino_cn && std::ranges::contains(kWinoRecipeChannels, c));
 }
 
-// --- Conditions on the 3 × 3 Conv and the gate that follows it ---
+// --- Conditions on the 3 × 3 Conv ---
 
 // A float16 Conv without groups, on matrix units that sum in float16 (in float for the
 // float-sum form).
@@ -115,44 +116,6 @@ template <typename Window>
 bool same_size_3x3(const Window& win) {
   return win && win->kh == 3 && win->kw == 3 && win->sh == 1 && win->sw == 1 && win->dh == 1 &&
          win->dw == 1 && win->pt == 1 && win->pl == 1;
-}
-
-// 1 × 1 window with stride 1, without padding.
-template <typename Window>
-bool pointwise(const Window& win) {
-  return win && win->kh == 1 && win->kw == 1 && win->sh == 1 && win->sw == 1 && win->pt == 0 && win->pl == 0;
-}
-
-// Can v, the output of the 3 × 3, stay in shared memory: no fused end that writes it otherwise, neither a
-// graph output nor an alias.
-bool private_result(const lower::Graph& graph, const lower::ConvAttrs& attrs, lower::TensorId v,
-                    std::span<const lower::Alias> aliases) {
-  if (attrs.epilogue.residual || attrs.epilogue.gate || attrs.epilogue.space > 1 ||
-      std::ranges::contains(graph.outputs, v))
-    return false;
-  if (!aliases.empty() && aliases[v].parent != lower::kNoTensor) return false;
-  return std::ranges::none_of(aliases, [&](const lower::Alias& a) { return a.parent == v; });
-}
-
-// The only node that reads v after node; nothing if there are several (v must then exist) or none.
-std::optional<std::size_t> sole_reader(const lower::Graph& graph, std::size_t node, lower::TensorId v) {
-  std::optional<std::size_t> reader;
-  for (std::size_t k = node + 1; k < graph.nodes.size(); ++k) {
-    if (!std::ranges::contains(graph.nodes[k].inputs, v)) continue;
-    if (reader) return std::nullopt;
-    reader = k;
-  }
-  return reader;
-}
-
-// SPAN's gate: a 1 × 1 Conv with a fused gate, read on v, with a residual distinct from v.
-bool gate_attrs_ok(const lower::Node& g, lower::TensorId v) {
-  const auto* ga = std::get_if<lower::ConvAttrs>(&g.attrs);
-  if (g.op != lower::OpKind::Conv || ga == nullptr || !ga->epilogue.gate || ga->epilogue.residual ||
-      ga->epilogue.space > 1 || ga->epilogue.act == lower::Activation::PRelu || ga->group != 1)
-    return false;
-  return g.inputs[lower::kConvX] == v && has_input(g, lower::kConvResidual) &&
-         g.inputs[lower::kConvResidual] != v;
 }
 
 }  // namespace
@@ -229,30 +192,6 @@ void add_cn_wino_candidates(const lower::Graph& graph, const lower::Node& node, 
   }
 }
 
-std::optional<std::size_t> cn_wino_gate(const lower::Graph& graph, std::size_t node,
-                                        std::span<const lower::Alias> aliases) {
-  const lower::Node& n = graph.nodes[node];
-  const lower::TensorId v = n.outputs[0];
-  if (!private_result(graph, std::get<lower::ConvAttrs>(n.attrs), v, aliases)) return std::nullopt;
-  const std::optional<std::size_t> reader = sole_reader(graph, node, v);
-  if (!reader) return std::nullopt;
-  const lower::Node& g = graph.nodes[*reader];
-  if (!gate_attrs_ok(g, v)) return std::nullopt;
-  // The fused dispatch runs at the 3 × 3's rank and reads the gate's residual there: a residual written
-  // between the two would be read before its producer.
-  const lower::TensorId r = g.inputs[lower::kConvResidual];
-  for (std::size_t k = node + 1; k < *reader; ++k) {
-    if (std::ranges::count(graph.nodes[k].outputs, r) != 0) return std::nullopt;
-  }
-  const lower::Tensor* w = constant_input(graph, g, lower::kConvW);
-  const lower::Tensor& out = graph.tensors[g.outputs[0]];
-  const std::int64_t c = graph.tensors[v].dims.size() == 4 ? graph.tensors[v].dims[1] : 0;
-  if (w == nullptr || w->dims != lower::Dims{c, c, 1, 1} || !pointwise(conv_window(graph, g)) || !out.known ||
-      out.dims != graph.tensors[v].dims)
-    return std::nullopt;
-  return reader;
-}
-
 std::vector<std::byte> cn_wino_weights(const lower::Tensor& w, bool columns) {
   const lower::Dims& d = w.dims;  // [cout][cin][3][3]
   const auto channels = static_cast<std::uint32_t>(d[0]);
@@ -313,7 +252,7 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
   const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
   // The end-of-block gate that follows, fused (lower() only, float16 sums only): the output is its own.
   const std::optional<std::size_t> gate =
-      fuse_ && !float_sums ? detail::cn_wino_gate(graph_, index, aliases_) : std::optional<std::size_t>{};
+      fuse_ && !float_sums ? detail::fused_gate(graph_, index, aliases_) : std::optional<std::size_t>{};
   const lower::Node* g = gate ? &graph_.nodes[*gate] : nullptr;
   auto x = bind(n.inputs[lower::kConvX]);
   if (!x) return std::unexpected(x.error());
@@ -336,16 +275,10 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
   Binding gate_b{};
   std::array<std::uint32_t, 5> gate_constants{};  // GATE, G_ACT, G_ALPHA, G_LO, G_HI
   if (g != nullptr) {
-    const auto& ga = std::get<lower::ConvAttrs>(g->attrs);
-    auto r = bind(g->inputs[lower::kConvResidual]);
+    auto r = gate_residual(*g, e);
     if (!r) return std::unexpected(r.error());
-    e.tr = r->type;
-    e.lr = r->desc.order;
-    e.crp = r->desc.cp;
-    residual = r->binding;
-    gate_constants = {
-        1, static_cast<std::uint32_t>(ga.epilogue.act), std::bit_cast<std::uint32_t>(ga.epilogue.alpha),
-        std::bit_cast<std::uint32_t>(ga.epilogue.lo), std::bit_cast<std::uint32_t>(ga.epilogue.hi)};
+    residual = *r;
+    gate_constants = detail::gate_constants(*g);
     gate_w = {.kind = BindingKind::Blob,
               .index = add_blob(detail::matrix_b_blob(*constant_input(graph_, *g, lower::kConvW), *channels,
                                                       *channels, false, target_))};
@@ -379,16 +312,7 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
        {detail::div_up(yc.w, tile_width), detail::div_up(yc.h, 2 * pairs), x->desc.n});
   // One subgroup per row pair and channel part: 32 invocations required.
   if (target_.subgroup_size != detail::kSubgroup) program_.dispatches.back().subgroup = detail::kSubgroup;
-  if (g != nullptr) {
-    // The gate no longer emits anything. The output of the 3 × 3, never written, is stored in the gate's: its
-    // life thus starts at this node, and the memory plan does not give it the place of a tensor that this
-    // dispatch still reads.
-    absorbed_.resize(graph_.nodes.size(), false);
-    absorbed_[static_cast<std::size_t>(g - graph_.nodes.data())] = true;  // the gate, without reading gate
-                                                                          // again
-    aliases_.resize(graph_.tensors.size());
-    aliases_[n.outputs[0]] = {.parent = g->outputs[0]};
-  }
+  if (gate) absorb_gate(index, *gate);
   return {};
 }
 

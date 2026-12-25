@@ -339,8 +339,8 @@ struct PlaceboScreen::Impl {
   bool frame_pending = false;
   pl_tex pending_fbo = nullptr;  // the acquired image, as long as frame_pending
   void match_kwin();             // HDR10 metadata and "kwin" pass, depending on the grade and the target
-  // Announced MaxFALL: the screen contract's full screen, otherwise the surface white rendered by the last
-  // pass, in content units, bounded to the announced maximum.
+  // Announced MaxFALL: the screen contract's full screen, otherwise an all-white frame rendered by the
+  // last pass, in content units, bounded to the announced maximum.
   double announced_fall(double max_nits);
   FinalScaler final_scaler = FinalScaler::Default;  // set by set_finish
   bool deband = false;
@@ -374,8 +374,7 @@ struct PlaceboScreen::Impl {
   void announce_grade(const RingFrame* frame);
   // The same on the output the image really has, then publishing to the grade before the warp.
   void ready_grade();
-  // The mask view, the glow and the emitters' trials (GradeParams::fx_*).
-  int look_path_noted = -1;  // the look's path in the log (note_look_path); -1: not said yet
+  bool grade_failed_noted = false;  // the pass the GPU refused, said once in the log
   void take_frame_marks(const RingFrame* frame) {
     frame_debanded = frame != nullptr && frame->debanded;
     frame_graded_for = frame != nullptr ? frame->graded : 0;
@@ -418,7 +417,6 @@ struct PlaceboScreen::Impl {
   void take_next_grade(const RingFrame* frame);
   // Loads into the grade the choice that goes with this target; graded() says whether it applies to a target.
   void select_grade(const pl_color_space& target);
-  void note_look_path(const render::GradeParams& params);
   bool graded(const pl_color_space& target) const;
   // That of the last presentation; the one expected from an output just asked for (request_output).
   pl_color_space target_color{};

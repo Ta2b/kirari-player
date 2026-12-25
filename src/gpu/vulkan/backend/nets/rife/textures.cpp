@@ -49,10 +49,15 @@ std::array<VkImageView, 2> RifeTextures::stored_image(unsigned slot) const {
   return {set_.views(at).stored, set_.views(at + 1).stored};
 }
 
-std::array<VkImageView, 4> RifeTextures::stored_table(int table) const {
-  const std::size_t at = table_at(table);
-  return {set_.views(at).stored, set_.views(at + 1).stored, set_.views(at + 2).stored,
-          set_.views(at + 3).stored};
+BlockTable RifeTextures::stored_table(const kernels::RifeFusedPlan& plan, int k) const {
+  const int reduce = plan.reduce[static_cast<std::size_t>(k)];
+  const std::size_t at = table_at(rife_table(reduce));
+  return {.key = key(),
+          .stored = {set_.views(at).stored, set_.views(at + 1).stored, set_.views(at + 2).stored,
+                     set_.views(at + 3).stored},
+          .height = height_ / reduce,
+          .width = width_ / reduce,
+          .add = rife_table_shared(plan, k)};
 }
 
 std::array<VkImageView, 4> RifeTextures::images(unsigned first) const {

@@ -181,6 +181,8 @@ TEST_CASE("Machine code audit of the playback networks", "[.isa_audit]") {
   take_lowering_recipes(played);
   (void)take_f16_dot2(played, rig.context->caps().enabled.mixed_float_dot);
   (void)take_resident(played, rig.context->caps().subgroup_shuffle);
+  (void)take_lane_wino(played);
+  (void)take_matrix_wino(played);
   const net::Target& target = played.target;
   for (const auto& e : fs::directory_iterator(dir.path() / "cache" / "vulkan")) {
     if (e.path().extension() != ".ajpvk") continue;
@@ -241,6 +243,8 @@ TEST_CASE("Machine code audit: all the candidates of the large layers", "[.isa_a
   take_lowering_recipes(device);
   (void)take_f16_dot2(device, rig.context->caps().enabled.mixed_float_dot);
   (void)take_resident(device, rig.context->caps().subgroup_shuffle);
+  (void)take_lane_wino(device);
+  (void)take_matrix_wino(device);
   TempDir dir("kirari-isa-audit-candidates");
   const std::vector<ReadingModel> list = reading_models(dir.path() / "derived");
   if (list.empty()) SKIP("no model under " << KIRARI_RIFE_MODEL_DIR);

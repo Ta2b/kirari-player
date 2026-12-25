@@ -42,12 +42,13 @@ set(glsl "${PROJECT_SOURCE_DIR}/src/kernels/glsl")
 # The networks' tensors in float16: "_f16" variant of the shaders that read or write them.
 set(tensor_shaders
   "${glsl}/deband.comp"
+  "${glsl}/drba_fused_entry.comp"
   "${glsl}/drba_fused_finish.comp"
   "${glsl}/drba_fused_glue.comp"
   "${glsl}/drba_fused_glue_conv_matrix.comp"
-  "${glsl}/drba_fused_post.comp"
-  "${glsl}/drba_fused_pre.comp"
+  "${glsl}/drba_fused_pack.comp"
   "${glsl}/drba_fused_project_matrix.comp"
+  "${glsl}/drba_fused_reduce.comp"
   "${glsl}/flow_max.comp"
   "${glsl}/frame_stats.comp"
   "${glsl}/gmfss_normalize.comp"

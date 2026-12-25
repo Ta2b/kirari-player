@@ -59,21 +59,23 @@ inline constexpr std::uint32_t kPatternPeriodF16 = 32749;  // 65,498 bytes
 inline constexpr std::uint32_t kPatternPeriodF32 = 16381;  // 65,524 bytes
 float tuning_input(lower::DataType type, std::uint64_t index);
 
-// The reduced precision variants: float16 sums (coopmat_acc16, *_f16p, cN_wino). Their
-// output is allowed a wider difference than that of float sums, per layer as well as end to end.
+// The reduced precision variants: float16 sums (*_acc16, *_f16p, cN_wino). Their output is allowed a wider
+// difference than that of float sums, per layer as well as end to end.
 inline bool low_precision(const KernelChoice& c) {
-  return c.variant == "coopmat_acc16" || c.variant.ends_with("_f16p") ||
+  return c.variant.ends_with("_acc16") || c.variant.ends_with("_f16p") ||
          (c.variant.starts_with('c') && c.variant.ends_with("_wino"));
 }
 
 // The variants whose result rounds more than float16 storage with float sums: the reduced precision ones, and
 // the Winograd forms in float sums (cN_wino, "c<C>_wino_f32", net/conv_cn_wino.h; resident with its first
-// setting at 1, net/conv_resident.h), whose transformed weights and input transform round in float16 before
-// the float sums. Those keep the per-layer tolerance and the strict gate of float sums (the end-to-end gate
-// measures their loss against the float twin), but their loss is announced with the others (PrecisionNotice).
+// setting at 1, net/conv_resident.h; matrix_wino, net/conv_matrix_wino.h; lane_wino, net/conv_lane_wino.h),
+// whose transformed weights and input transform round in float16 before the float sums. Those keep the
+// per-layer tolerance and the strict gate of float sums (the end-to-end gate measures their loss against the
+// float twin), but their loss is announced with the others (PrecisionNotice).
 inline bool announced_precision(const KernelChoice& c) {
   return low_precision(c) || (c.variant.starts_with('c') && c.variant.ends_with("_wino_f32")) ||
-         (c.variant == "resident" && !c.tuning.empty() && c.tuning.front() == 1);
+         (c.variant == "resident" && !c.tuning.empty() && c.tuning.front() == 1) ||
+         c.variant == "matrix_wino" || c.variant == "lane_wino";
 }
 
 // The candidates with float sums (none of low_precision), plus coopmat_acc16 when kept_acc16: its sums are in
@@ -123,9 +125,9 @@ struct TunerOptions {
   // Tables, always at load time, table or not: an unknown layer takes the deduced choice (tune/deduced.h).
   // Full only on request (--vk-autotune, kTrialVkAutotune).
   TuneMode mode = TuneMode::Tables;
-  // Tables: a large layer with a kernel that no card of its family has measured (tune/deduced.h, challenger)
-  // times it against the choice it would replace, once per signature, and keeps the faster one. Without the
-  // output check (verify), nothing runs before playback: no duel.
+  // Tables: a large layer with kernels that no card of its family has measured (tune/deduced.h, challengers)
+  // times them against the choice they would replace, once per signature, and keeps the fastest one. Without
+  // the output check (verify), nothing runs before playback: no duel.
   bool duels = true;
   // The node's output read back (Measured::output); a timing alone does without.
   bool read_output = true;
@@ -206,10 +208,13 @@ class Autotuner {
   // choices taken from another version of the driver or of the table, output checked again (counted in
   // cached)
   std::size_t reverified() const { return reverified_; }
-  // Kinds of layers (one signature) whose known choice was timed against an untried kernel (TunerOptions::
-  // duels), and those where this kernel won.
+  // Kinds of layers (one signature) whose known choice was timed against untried kernels (TunerOptions::
+  // duels), and those where one of these won.
   std::size_t duels() const { return duels_.size(); }
   std::size_t duels_won() const;
+  // These choices with each layer that an untried kernel won given back to the known choice it was timed
+  // against: what the end-to-end gate falls back on (tune/gate.h).
+  std::vector<KernelChoice> known_choices(std::span<const KernelChoice> choices) const;
   // Trial pipelines still alive: none between two layers (see trials_).
   std::size_t trial_pipelines() const { return trials_ ? trials_->size() : 0; }
   // One line per choice decided by measurement (layer, variant, median and standard deviation), and one per
@@ -282,23 +287,23 @@ class Autotuner {
                                                           std::span<const KernelChoice> candidates,
                                                           const std::string& key,
                                                           const std::stop_token& stop);
-  // The untried kernel to time against the known choice (TunerOptions::duels); nullptr without one.
-  const KernelChoice* rival(const lower::Graph& graph, std::size_t node,
-                            std::span<const KernelChoice> candidates) const;
-  // `rival` if its output agrees and if it is faster than known_choice here, known_choice otherwise. The
-  // first layer of a signature decides for the others, whose output is still checked on their own weights.
-  // Nothing goes to the cache: another build (another driver, rule or table) times them again. Refusal:
-  // Cancelled.
+  // The untried kernels to time against the known choice (TunerOptions::duels); empty without one.
+  std::vector<KernelChoice> rivals(const lower::Graph& graph, std::size_t node,
+                                   std::span<const KernelChoice> candidates) const;
+  // The fastest of `untried` whose output agrees, if it is faster than known_choice here, known_choice
+  // otherwise. The first layer of a signature decides for the others, whose output is still checked on their
+  // own weights. Nothing goes to the cache: another build (another driver, rule or table) times them again.
+  // Refusal: Cancelled.
   std::expected<KernelChoice, Refusal> duel(const lower::Graph& graph, std::size_t node,
-                                            const KernelChoice& rival,
+                                            std::span<const KernelChoice> untried,
                                             std::span<const KernelChoice> candidates,
                                             std::span<const KernelChoice> all, const std::string& key,
                                             const std::stop_token& stop);
-  // The times of two settings in µs, each the mean of two measurements in the order a, b, b, a: a frequency
-  // that climbs weighs on both. Refusal: Cancelled, those of the run.
-  std::expected<std::array<double, 2>, Refusal> timed_in_turn(const lower::Graph& graph, std::size_t node,
-                                                              const std::array<KernelChoice, 2>& choices,
-                                                              const std::stop_token& stop);
+  // The times of several settings in µs, each the mean of two measurements in the order a, b, c, c, b, a: a
+  // frequency that climbs weighs on all. Refusal: Cancelled, those of the run.
+  std::expected<std::vector<double>, Refusal> timed_in_turn(const lower::Graph& graph, std::size_t node,
+                                                            std::span<const KernelChoice> choices,
+                                                            const std::stop_token& stop);
   // Each candidate probed (one pass) and its output compared with the direct kernel's; the agreeing ones.
   std::expected<std::vector<Measured>, Refusal> probe_candidates(const lower::Graph& graph, std::size_t node,
                                                                  std::span<const KernelChoice> candidates,
@@ -338,6 +343,9 @@ class Autotuner {
   std::expected<bool, Refusal> agrees_with_direct(const lower::Graph& graph, std::size_t node,
                                                   const KernelChoice& choice,
                                                   std::span<const KernelChoice> candidates);
+  // The same for an untried kernel; one that does not agree is noted (note_rejected).
+  bool enters(const lower::Graph& graph, std::size_t node, const KernelChoice& untried,
+              std::span<const KernelChoice> candidates);
   // A reused choice (cache, table, default) refused by this check: counted, and its reason in decisions()
   // (debug log at build time), without which a fallback to the direct kernel went unseen.
   void note_rejected(const lower::Graph& graph, std::size_t node, const KernelChoice& choice,
@@ -385,7 +393,12 @@ class Autotuner {
   std::size_t timings_ = 0;
   std::size_t from_table_ = 0;
   std::size_t defaulted_ = 0;
-  std::map<std::string, bool> duels_;  // by cache_key: whether the untried kernel won
+  struct Duel {
+    KernelChoice known;
+    std::optional<KernelChoice> winner;  // the untried kernel that won
+  };
+  std::map<std::string, Duel> duels_;           // by cache_key
+  std::map<std::size_t, KernelChoice> beaten_;  // by node, the known choice that an untried kernel replaced
   // The pipelines of the timed variants, apart from the backend's and returned after each measured layer,
   // with the VkPipelineCache that keeps their code: each variant of a layer is its own pipeline (its shapes
   // are specialization constants), and the driver keeps its own in RAM. In the backend's cache, they stayed

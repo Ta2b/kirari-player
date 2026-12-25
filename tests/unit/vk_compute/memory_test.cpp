@@ -94,6 +94,24 @@ TEST_CASE("memory: a block of its own size does not go into the spares", "[vk_co
   CHECK(memory->reserved() == 0);
 }
 
+TEST_CASE("memory: images take a block of their exact size", "[vk_compute][memory]") {
+  Rig rig = make_rig();
+  auto memory = require_value(
+      MemoryAllocator::create(*rig.context, {.block_size = kMiB, .budget = 4 * kMiB, .large_spares = kMiB}));
+  const VkMemoryRequirements images{.size = 128 * kKiB, .alignment = kKiB, .memoryTypeBits = ~0U};
+  {
+    const Allocation first = require_value(memory->allocate(images, MemoryUse::Device, Tiling::Optimal));
+    CHECK(memory->reserved() == 128 * kKiB);
+    // Buffers keep their blocks.
+    const Buffer buffer = require_value(Buffer::create(*rig.context, *memory, kKiB, MemoryUse::Device));
+    CHECK(memory->reserved() == kMiB + 128 * kKiB);
+  }
+  // Kept empty for the next engine of this size.
+  const Allocation again = require_value(memory->allocate(images, MemoryUse::Device, Tiling::Optimal));
+  CHECK(memory->block_count() == 2);
+  CHECK(memory->reserved() == kMiB + 128 * kKiB);
+}
+
 TEST_CASE("memory: own blocks kept spare up to large_spares", "[vk_compute][memory]") {
   Rig rig = make_rig();
   auto memory = require_value(MemoryAllocator::create(

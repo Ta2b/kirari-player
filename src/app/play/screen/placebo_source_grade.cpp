@@ -1,6 +1,8 @@
 // The grade before the warp (source_grade.h), on the libplacebo side: two images on the ring protocol
-// (core/ring.h), the input the backend writes and the output it reads back, a separate renderer and grade.
-// Everything runs on the upscaling thread; pl_gpu is safe there (pl_gpu_limits.thread_safe under Vulkan).
+// (core/ring.h), the input the backend writes and the output it reads back, a separate grade. A source goes
+// straight through it (Grade::draw); a renderer serves what that cannot do, debanding and the conversions
+// Grade::takes() refuses. Everything runs on the upscaling thread; pl_gpu is safe there
+// (pl_gpu_limits.thread_safe under Vulkan).
 #include <chrono>
 #include <format>
 #include <string>
@@ -57,6 +59,7 @@ class PlaceboSourceGrader final : public SourceGrader {
     }
     ring_.clear(gpu_);
     pl_renderer_destroy(&renderer_);
+    pl_dispatch_destroy(&dispatch_);
     grade_.reset();
   }
 
@@ -101,7 +104,7 @@ class PlaceboSourceGrader final : public SourceGrader {
     if (in_back.generation == UINT32_MAX || out_back.generation == UINT32_MAX || ring_.lost())
       return refuse(RefusalCode::VendorCallFailed,
                     "grade before the warp: an image could not be handed back");
-    if (!drawn) return refuse(RefusalCode::VendorCallFailed, "grade before the warp: pl_render_image");
+    if (!drawn) return refuse(RefusalCode::VendorCallFailed, "grade before the warp: render refused");
     // Output: libplacebo has written it (odd signal), the backend reads it back into the tensor then releases
     // it.
     if (auto ok = ops.read_ring(slots_[kOut], {.wait_value = out_ready, .signal_value = out_free_}, rgb); !ok)
@@ -134,7 +137,7 @@ class PlaceboSourceGrader final : public SourceGrader {
   // The two images at the size of the screen's ring slots; rebuilt if it changes.
   std::expected<void, Refusal> open(int width, int height) {
     if (!slots_.empty() && slots_[kIn].width == width && slots_[kIn].height == height) return {};
-    // The output is pl_render_image's target: without renderable, libplacebo refuses it.
+    // The output may be pl_render_image's target: without renderable, libplacebo refuses it.
     auto slots = ring_.create(gpu_, width, height, 2, external_, RingFormat::Rgba16Unorm, true);
     if (!slots) return std::unexpected(std::move(slots.error()));
     ring_generation_ = slots->front().generation;
@@ -147,8 +150,11 @@ class PlaceboSourceGrader final : public SourceGrader {
     slots_ = std::move(*slots);
     in_ready_ = 0;
     out_free_ = 0;
-    if (renderer_ == nullptr) renderer_ = pl_renderer_create(log_, gpu_);
-    if (renderer_ == nullptr) return refuse(RefusalCode::VendorCallFailed, "pl_renderer_create");
+    if (dispatch_ == nullptr) dispatch_ = pl_dispatch_create(log_, gpu_);
+    if (dispatch_ == nullptr) return refuse(RefusalCode::VendorCallFailed, "pl_dispatch_create");
+    pl_dispatch_callback(dispatch_, this, [](void* priv, const pl_dispatch_info* pass) {
+      static_cast<PlaceboSourceGrader*>(priv)->gpu_ns_ += pass->last;
+    });
     return {};
   }
 
@@ -173,6 +179,21 @@ class PlaceboSourceGrader final : public SourceGrader {
   }
 
   bool render(pl_tex in, pl_tex out, const SourceGradeState& state, bool deband) {
+    if (!grade_) return false;  // follow() applies the grade before any render
+    render::Grade& grade = *grade_;
+    ++timed_;
+    if (!deband && grade.takes(state.source, state.target)) {
+      pl_dispatch_reset_frame(dispatch_);
+      return grade.draw(dispatch_, in, out);
+    }
+    return render_converted(grade, in, out, state, deband);
+  }
+
+  // The same through a renderer, which converts and debands before the grade's hooks.
+  bool render_converted(render::Grade& grade, pl_tex in, pl_tex out, const SourceGradeState& state,
+                        bool deband) {
+    if (renderer_ == nullptr) renderer_ = pl_renderer_create(log_, gpu_);
+    if (renderer_ == nullptr) return false;
     static const pl_deband_params kQuietDeband = [] {
       pl_deband_params quiet = pl_deband_default_params;
       quiet.grain = 0.0F;
@@ -181,16 +202,13 @@ class PlaceboSourceGrader final : public SourceGrader {
     pl_render_params params = pl_render_default_params;
     params.dither_params = nullptr;  // RGBA16: the screen will dither to its output
     if (deband) params.deband_params = &kQuietDeband;
-    if (!grade_) return false;  // follow() applies the grade before any render
-    const std::span<const pl_hook* const> hooks = grade_->hooks();
+    const std::span<const pl_hook* const> hooks = grade.hooks();
     params.hooks = hooks.data();
     params.num_hooks = static_cast<int>(hooks.size());
     params.info_priv = this;
     params.info_callback = [](void* priv, const pl_render_info* info) {
       if (info->stage != PL_RENDER_STAGE_FRAME || info->pass == nullptr) return;
-      auto& self = *static_cast<PlaceboSourceGrader*>(priv);
-      self.gpu_ns_ += info->pass->last;
-      if (info->index == 0) ++self.timed_;
+      static_cast<PlaceboSourceGrader*>(priv)->gpu_ns_ += info->pass->last;
     };
     const pl_frame image = frame_of(in, state.source);
     const pl_frame target = frame_of(out, state.target);
@@ -210,7 +228,8 @@ class PlaceboSourceGrader final : public SourceGrader {
   std::vector<RingSlotDesc> slots_;
   std::uint64_t in_ready_ = 0;  // last ready value of the input (odd), 0 before the first
   std::uint64_t out_free_ = 0;  // value at which the output is free (even), 0 before the first render
-  pl_renderer renderer_ = nullptr;
+  pl_dispatch dispatch_ = nullptr;
+  pl_renderer renderer_ = nullptr;  // made at the first source the grade cannot take itself
   std::optional<render::Grade> grade_;
   std::optional<std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots>> looks_;
   std::uint64_t graded_ = 0;

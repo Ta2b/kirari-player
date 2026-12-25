@@ -1,11 +1,12 @@
 // The tools of the GPU grade tests (*_gpu_test.cpp, grade_gpu_anime_test.cpp): a windowless Vulkan,
-// synthetic images in PQ BT.2020 or SDR, and their pass through the grade hooks.
+// synthetic images in PQ BT.2020 or SDR, and their pass through the grade, as hooks or straight.
 #pragma once
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <optional>
 #include <span>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <libplacebo/dispatch.h>
 #include <libplacebo/log.h>
 #include <libplacebo/renderer.h>
 #include <libplacebo/vulkan.h>
@@ -38,13 +40,13 @@ inline double pq_to_nits(double e) {
   return 10000.0 * std::pow(std::max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), 1.0 / 0.1593017578125);
 }
 
-// Validation layer errors, which libplacebo logs as "vk …" (vk_dbg_utils_cb).
+// libplacebo's errors, printed: a shader it cannot compile otherwise only shows as a failed hook. Those of
+// the validation layer, which it logs as "vk …" (vk_dbg_utils_cb), count as such.
 inline void on_placebo_log(void* /*priv*/, pl_log_level level, const char* message) {
-  if (message == nullptr) return;
+  if (message == nullptr || (level != PL_LOG_ERR && level != PL_LOG_FATAL)) return;
   const std::string_view text(message);
-  if ((level == PL_LOG_ERR || level == PL_LOG_FATAL) && text.starts_with("vk ")) {
-    kirari::test::note_validation_error(text);
-  }
+  std::fprintf(stderr, "libplacebo: %s\n", message);
+  if (text.starts_with("vk ")) kirari::test::note_validation_error(text);
 }
 
 inline bool has_validation_layer(const pl_vk_inst_t& inst) {
@@ -61,6 +63,7 @@ struct Gpu {
   pl_vk_inst inst = nullptr;
   pl_vulkan vk = nullptr;
   pl_renderer renderer = nullptr;
+  pl_dispatch dispatch = nullptr;
   std::optional<Grade> grade;
   bool layer_missing = false;  // requested (on or require mode) and missing
   Gpu() {
@@ -89,6 +92,7 @@ struct Gpu {
     vk = pl_vulkan_create(log, &params);
     if (vk == nullptr) return;
     renderer = pl_renderer_create(log, vk->gpu);
+    dispatch = pl_dispatch_create(log, vk->gpu);
     if (auto created = Grade::create(vk->gpu)) grade.emplace(std::move(*created));
   }
   Gpu(const Gpu&) = delete;
@@ -98,6 +102,7 @@ struct Gpu {
   ~Gpu() {
     grade.reset();
     pl_renderer_destroy(&renderer);
+    pl_dispatch_destroy(&dispatch);
     pl_vulkan_destroy(&vk);
     pl_vk_inst_destroy(&inst);
     pl_log_destroy(&log);
@@ -112,11 +117,25 @@ inline void require_device(const Gpu& gpu) {
   if (gpu.vk == nullptr) SKIP("no Vulkan device");
 }
 
+inline pl_color_space bt709_space(pl_color_transfer transfer) {
+  pl_color_space space{};
+  space.primaries = PL_COLOR_PRIM_BT_709;
+  space.transfer = transfer;
+  return space;
+}
+
 // The tests' SDR output: BT.709, gamma 2.2 (that of an SDR display under libplacebo).
 inline pl_color_space sdr_space() {
   pl_color_space space{};
   space.primaries = PL_COLOR_PRIM_BT_709;
   space.transfer = PL_COLOR_TRC_GAMMA22;
+  return space;
+}
+
+// The tests' HDR output, at the peak kPeak.
+inline pl_color_space hdr_space() {
+  pl_color_space space = pl_color_space_hdr10;
+  space.hdr.max_luma = static_cast<float>(kPeak);
   return space;
 }
 
@@ -128,9 +147,7 @@ inline pl_frame frame_of(pl_tex tex, bool sdr) {
   frame.planes[0].components = 4;
   for (int c = 0; c < 4; ++c) frame.planes[0].component_mapping[c] = c;
   frame.repr = pl_color_repr_rgb;
-  frame.color = pl_color_space_hdr10;
-  frame.color.hdr.max_luma = static_cast<float>(kPeak);
-  if (sdr) frame.color = sdr_space();
+  frame.color = sdr ? sdr_space() : hdr_space();
   frame.crop = {0, 0, static_cast<float>(tex->params.w), static_cast<float>(tex->params.h)};
   return frame;
 }
@@ -167,56 +184,93 @@ inline std::vector<std::uint16_t> sdr_ramp(double top, double green, double blue
 
 using Rgb = std::array<double, 3>;
 
-// The whole image passed through the grade: its 16-bit RGBA codes. look_only: the look hook alone, without
-// the grade pass in front of it or the true black behind it (the LUT stack judged alone, on a PQ image).
-inline std::vector<std::uint16_t> graded_image(Gpu& gpu, const std::vector<std::uint16_t>& source,
-                                               const GradeParams& params, bool look_only = false,
-                                               int width = kSide, int height = kSide) {
-  const bool sdr = params.sdr_tm > 0.5;  // sdr_tm: SDR target, grade in PQ
+// An RGBA16 texture of these pixels, or an empty one the grade can write and the test read back.
+inline pl_tex texture_of(pl_gpu gpu, int width, int height, const std::uint16_t* pixels) {
+  pl_tex_params params{};
+  params.w = width;
+  params.h = height;
+  params.format = pl_find_named_fmt(gpu, "rgba16");
+  params.sampleable = pixels != nullptr;
+  params.host_writable = pixels != nullptr;
+  params.initial_data = pixels;
+  params.renderable = pixels == nullptr;
+  params.storable = pixels == nullptr;
+  params.host_readable = pixels == nullptr;
+  pl_tex tex = pl_tex_create(gpu, &params);
+  REQUIRE(tex != nullptr);
+  return tex;
+}
+
+inline std::vector<std::uint16_t> pixels_of(pl_gpu gpu, pl_tex tex) {
+  std::vector<std::uint16_t> pixels(static_cast<std::size_t>(tex->params.w) *
+                                    static_cast<std::size_t>(tex->params.h) * 4);
+  pl_tex_transfer_params download{};
+  download.tex = tex;
+  download.ptr = pixels.data();
+  REQUIRE(pl_tex_download(gpu, &download));
+  return pixels;
+}
+
+// An image through a renderer and the grade's hooks, as the display does: its 16-bit RGBA codes.
+inline std::vector<std::uint16_t> hooked_image(Gpu& gpu, const std::vector<std::uint16_t>& source,
+                                               const GradeParams& params, const pl_color_space& from,
+                                               const pl_color_space& to, int width = kSide,
+                                               int height = kSide) {
   const pl_gpu g = gpu.vk->gpu;
-  pl_tex_params tex_params{};
-  tex_params.w = width;
-  tex_params.h = height;
-  tex_params.format = pl_find_named_fmt(g, "rgba16");
-  tex_params.sampleable = true;
-  tex_params.host_writable = true;
-  tex_params.initial_data = source.data();
-  pl_tex in = pl_tex_create(g, &tex_params);
-  tex_params.initial_data = nullptr;
-  tex_params.sampleable = false;
-  tex_params.host_writable = false;
-  tex_params.renderable = true;
-  tex_params.host_readable = true;
-  pl_tex out = pl_tex_create(g, &tex_params);
-  REQUIRE(in != nullptr);
-  REQUIRE(out != nullptr);
+  pl_tex in = texture_of(g, width, height, source.data());
+  pl_tex out = texture_of(g, width, height, nullptr);
   gpu.grade->set_params(params);
   pl_render_params render = pl_render_default_params;
   render.dither_params = nullptr;
-  const std::span<const pl_hook* const> hooks =
-      look_only ? gpu.grade->hooks().subspan(1, 1) : gpu.grade->hooks();
+  const std::span<const pl_hook* const> hooks = gpu.grade->hooks();
   render.hooks = hooks.data();
   render.num_hooks = static_cast<int>(hooks.size());
-  const pl_frame image = frame_of(in, sdr);
-  const pl_frame target = frame_of(out, sdr);
+  pl_frame image = frame_of(in, false);
+  pl_frame target = frame_of(out, false);
+  image.color = from;
+  target.color = to;
   REQUIRE(pl_render_image(gpu.renderer, &image, &target, &render));
   // A hook refused by libplacebo is dropped for the whole life of the renderer, without failing the render:
   // the effects mask pass thus only held for the first frame (green view on a PC).
   CHECK(pl_renderer_get_errors(gpu.renderer).errors == PL_RENDER_ERR_NONE);
-  std::vector<std::uint16_t> pixels(source.size());
-  pl_tex_transfer_params download{};
-  download.tex = out;
-  download.ptr = pixels.data();
-  REQUIRE(pl_tex_download(g, &download));
+  CHECK_FALSE(gpu.grade->failed());
+  std::vector<std::uint16_t> pixels = pixels_of(g, out);
   pl_tex_destroy(g, &in);
   pl_tex_destroy(g, &out);
   return pixels;
 }
 
+// The same straight through the grade's pass, as the grade before the warp does.
+inline std::vector<std::uint16_t> drawn_image(Gpu& gpu, const std::vector<std::uint16_t>& source,
+                                              const GradeParams& params, const pl_color_space& from,
+                                              const pl_color_space& to, int width = kSide,
+                                              int height = kSide) {
+  const pl_gpu g = gpu.vk->gpu;
+  pl_tex in = texture_of(g, width, height, source.data());
+  pl_tex out = texture_of(g, width, height, nullptr);
+  gpu.grade->set_params(params);
+  REQUIRE(gpu.grade->takes(from, to));
+  pl_dispatch_reset_frame(gpu.dispatch);
+  REQUIRE(gpu.grade->draw(gpu.dispatch, in, out));
+  CHECK_FALSE(gpu.grade->failed());
+  std::vector<std::uint16_t> pixels = pixels_of(g, out);
+  pl_tex_destroy(g, &in);
+  pl_tex_destroy(g, &out);
+  return pixels;
+}
+
+// An image already encoded for the output (PQ BT.2020, or SDR when params bring the grade back to it).
+inline std::vector<std::uint16_t> graded_image(Gpu& gpu, const std::vector<std::uint16_t>& source,
+                                               const GradeParams& params, int width = kSide,
+                                               int height = kSide) {
+  const pl_color_space space = params.sdr_tm > 0.5 ? sdr_space() : hdr_space();
+  return hooked_image(gpu, source, params, space, space, width, height);
+}
+
 // The ramp passed through the grade: the codes of R, G and B along the middle row.
 inline std::vector<Rgb> graded_codes(Gpu& gpu, const std::vector<std::uint16_t>& source,
-                                     const GradeParams& params, bool look_only = false) {
-  const std::vector<std::uint16_t> pixels = graded_image(gpu, source, params, look_only);
+                                     const GradeParams& params) {
+  const std::vector<std::uint16_t> pixels = graded_image(gpu, source, params);
   std::vector<Rgb> line(kSide);
   const std::size_t row = static_cast<std::size_t>(kSide / 2) * kSide;
   for (std::size_t x = 0; x < line.size(); ++x)
@@ -242,13 +296,14 @@ inline std::vector<double> graded(Gpu& gpu, const std::vector<std::uint16_t>& so
   return red;
 }
 
-// The look alone on a PQ image (graded_codes(..., true)), the stack read as SDR LUTs (look_pq at 0) at the
-// 203-nit white. These tests used to go through an SDR output specific to the grade, which the player never
-// played.
-inline GradeParams look_neutral() {
+// Under these, the grade is its LUT stack alone: neither lift, nor deep blacks, nor compression. The stack's
+// softened toe stays, below RGB 48 (4.3 nits).
+inline GradeParams look_alone() {
   GradeParams p;
-  p.look_white = 203.0;
-  p.look_pq = 0.0;
+  p.adapt = 1.0;
+  p.an_lift = 1.0;
+  p.shadows = 0.0;
+  p.peak = 10000.0;
   return p;
 }
 

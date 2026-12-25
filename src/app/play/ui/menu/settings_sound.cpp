@@ -90,6 +90,15 @@ bool sound_tab(PlaySettings& d, const SettingsChoices& choices) {
   device_section(d, choices);
   panel::advanced_header();
   section(i18n::tr("Sync"));
+  // The sound then plays on the system's output, with its own delay (AudioPlayer::follow_device_delay).
+  const bool here =
+      d.audio_device.empty() || choices.audio_outputs.empty() ||
+      std::ranges::contains(choices.audio_outputs, d.audio_device, &SettingsChoices::AudioOut::name);
+  if (!here)
+    note(
+        i18n::tr_format("Audio delay of {}, which is not connected. A change is also heard on the output "
+                        "that replaces it.",
+                        d.audio_device));
   if (!panel::begin_grid("##synchro")) return false;
   panel::cell();
   // Without AlwaysClamp: Ctrl + click enters a delay beyond the rail, up to ±5,000 ms.

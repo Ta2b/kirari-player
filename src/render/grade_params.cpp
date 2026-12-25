@@ -50,6 +50,7 @@ void apply_anime(const GradeSettings& s, GradeParams& p) {
   // Extended colors, always whole: the HDR grade uses the display's gamut; whoever wants the source's colors
   // turns the grade off.
   p.an_gamut = 1.0;
+  p.an_vivid = true;
   p.emit_strength = s.emitters ? 1.0 : 0.0;
   p.emit_view = s.emitters_mask ? 1.0 : 0.0;
 }
@@ -104,14 +105,13 @@ void sdr_tonemap(GradeParams& p) {
   // Without the LUT stack: tuned to compensate KWin's compression, it carries SDR white toward 5,500 nits,
   // and the curve toward SDR would clip a quarter of the range at white.
   p.look_mixes.fill(0.0);
-  p.look_pq = 0.0;
   p.emit_strength = 0.0;
   p.emit_view = 0.0;
   p.sdr_tm = 1.0;
-  // True black stays: its thresholds are measured on this output, in nits of the PQ image that the last pass
+  // True black stays: its thresholds are measured on this output, in nits of the PQ image that the grade
   // brings back to SDR (PlaceboScreen::grade_ramp). The source's white, the scene's key, the margin above
   // surfaces.
-  const double white = p.adapt > 0.5 ? p.sdr_white : p.paper;
+  const double white = source_white(p);
   const double key = std::clamp((p.fs_apl >= 0.0 ? p.fs_apl : 0.15 * white) / p.sdr_white, 0.0, 1.0);
   const double t = std::clamp((key - 0.30) / 0.40, 0.0, 1.0);
   p.tm_white = p.sdr_white * p.an_lift;

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <expected>
+#include <filesystem>
 #include <optional>
 
 #include "app/play/session/list_client.h"
@@ -12,6 +13,9 @@
 #include "core/types.h"
 
 namespace kirari::app::play {
+
+// What the folder of this file says of its series.
+SeriesFolder read_series_folder(const std::filesystem::path& file);
 
 class EpisodeSend {
  public:

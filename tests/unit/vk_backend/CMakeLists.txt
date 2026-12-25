@@ -18,6 +18,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     artcnn_plan_test.cpp
     backend_test.cpp
     checked_artifacts_test.cpp
+    conv_layer.cpp
     deband_test.cpp
     entry_test.cpp
     family_test.cpp
@@ -30,6 +31,8 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_cn_wino_test.cpp
     net_conv_coopmat_test.cpp
     net_conv_m8_test.cpp
+    net_conv_matrix_wino_test.cpp
+    net_conv_lane_wino_test.cpp
     net_conv_resident_test.cpp
     net_conv_test.cpp
     net_conv_store_test.cpp
@@ -53,6 +56,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     artifact_purge_test.cpp
     net_profile_test.cpp
     net_rig.cpp
+    fused_rig.cpp
     net_sums_test.cpp
     net_transpose_bench_test.cpp
     net_tune_duel_test.cpp
@@ -82,14 +86,20 @@ kirari_add_unit_tests(vk_backend DEVICE
   MAIN kirari_test_vulkan)
 
 # The resident Convs with their lanes exchanged through shared memory (net_conv_resident_test.cpp): their parity
-# on a CPU driver, whose subgroups are too narrow for the shipped modules.
+# on a CPU driver, whose subgroups are too narrow for the shipped modules. The Winograd on cooperative matrices
+# with its products written out (net_conv_matrix_wino_test.cpp) and the one by lanes with those of its group
+# (net_conv_lane_wino_test.cpp), for the same reason.
 include(KirariSpirv)
 set(shaders "${PROJECT_SOURCE_DIR}/src/gpu/vulkan/shaders")
 kirari_add_spirv(kirari_vk_backend_tests
   NAMESPACE kirari::gpu::vk::test::spirv
   NAMED
     "resident_emulated|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_EMULATED,KIRARI_RESIDENT_DOT2,KIRARI_DOT2_GLSL"
-    "resident_f16p_emulated|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_EMULATED,KIRARI_RESIDENT_PACKED")
+    "resident_f16p_emulated|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_EMULATED,KIRARI_RESIDENT_PACKED"
+    "matrix_wino_emulated|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_EMULATED"
+    "matrix_wino_acc16_emulated|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
+    "lane_wino_emulated|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_EMULATED,KIRARI_LANE_DOT2,KIRARI_DOT2_GLSL"
+    "lane_wino_f16p_emulated|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_EMULATED,KIRARI_LANE_PACKED")
 
 # Reference outputs per model (vendor_runtime_test.cpp): recorded under the build folder, then compared with
 # the Vulkan engine when its hardware is there. KIRARI_SPAN_MODEL: AnimeJaNai's real SPAN installed on the

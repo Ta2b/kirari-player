@@ -68,16 +68,14 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     request->nhwc_input = i > 0;
     request->head_dropped =
         i > 0 && rife_glue_conv_block(manifest->plan, static_cast<int>(i) - 1, key.matrix_blocks);
-    if (i == count - 1 && key.fused_tail) {
-      request->tail_dropped = true;  // the final ConvTranspose, computed by the end
-      // F read by the matrix end in Nhwc16: four 16-byte reads per point instead of 32 2-byte reads on
-      // planes.
-      request->nhwc_output = matrix_glue;
-    } else if (i == count - 1) {
-      request->output_channels = kRifeLastYChannels;
-    } else if (i > 0 && key.matrix_blocks) {
-      request->tail_dropped = true;  // the final ConvTranspose, done separately by phases
+    const bool last = i == count - 1;
+    if (last ? key.fused_tail : i > 0 && key.matrix_blocks) {
+      // The final ConvTranspose, computed by the end, or for the other blocks separately, by phases. F read
+      // in Nhwc16: four 16-byte reads per point instead of 32 2-byte reads on planes.
+      request->tail_dropped = true;
       request->nhwc_output = true;
+    } else if (last) {
+      request->output_channels = kRifeLastYChannels;
     } else if (i > 0) {
       request->output_phase_group = kRifeYPhaseGroup;  // Y stored as the glue reads it
     }

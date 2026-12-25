@@ -67,7 +67,7 @@ struct Pile {
 };
 
 // The grade the player sets on an HDR10 output of `peak` nits for an SDR source (native route, decide_grade's
-// default settings), the stack in the first slot.
+// default settings).
 inline GradeParams player_params(double peak) {
   GradeParams p;
   p.peak = peak;
@@ -76,7 +76,6 @@ inline GradeParams player_params(double peak) {
   p.shadows = 0.0;  // "Deep blacks" at 0: the chain's curve alone
   p.shadow_knee = 0.25 * 203.0;
   std::ranges::copy(kDefaultMixes, p.look_mixes.begin());
-  p.look_pq = 1.0;
   p.look_clean = 1.0;
   return p;
 }
@@ -86,7 +85,7 @@ inline double sdr_code_nits(double code) {
   return std::pow(code / 255.0, 2.4) * 203.0;
 }
 
-// The player, HDR10 output: the stack set, the last pass tuned for the display (SDR white of 203 nits).
+// The player, HDR10 output: the stack set, the compression tuned for the display (SDR white of 203 nits).
 inline void set_player_output(Gpu& gpu, const Pile& pile, double peak) {
   REQUIRE(gpu.grade->set_looks(pile.luts));
   gpu.grade->set_kwin_match(Grade::KwinMatch{.reference = 203.0, .peak = peak});

@@ -24,13 +24,10 @@ layout(constant_id = 0) const uint MOTION = 0;
 layout(constant_id = 1) const uint CUBIC = 0;
 // Channels of F.
 layout(constant_id = 3) const uint CIN = 32;
-// 1: F stored in Nhwc16 (channels with stride CINP, the output of the last block's chunk, net/build.h
-// nhwc_output), read in packets of eight channels; 0: in planes.
-layout(constant_id = 4) const uint FHWC = 0;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
-layout(std430, binding = 1) readonly buffer Feature { KIRARI_TENSOR v[]; } feature;  // CIN plans h/4 × w/4
-layout(std430, binding = 1) readonly buffer FeatureQuads { uvec4 v[]; } feature_quads;  // FHWC: 8 channels
+// F in Nhwc16, h/4 × w/4: channels with stride CINP, by packets of eight (net/build.h, nhwc_output).
+layout(std430, binding = 1) readonly buffer Feature { uvec4 v[]; } feature;
 layout(std430, binding = 2) writeonly buffer Image { KIRARI_TENSOR v[]; } image;
 layout(std430, binding = 3) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;
 // B: [phase py·2 + px][tap ty·2 + tx][channel of F, CINP][channel of Y, 32] in float16
@@ -70,19 +67,18 @@ void main() {
   const uint t = gl_LocalInvocationID.x;
   const uint row0 = gl_WorkGroupID.y * kRows;
   const uint col0 = gl_WorkGroupID.x * kCols;
-  const uint fplane = pc.f_height * pc.f_width;
-  // F in Nhwc16: packet k of eight channels, point p; neighboring invocations read the neighboring packets of
-  // a point, then the neighboring points of a row, contiguous in memory.
-  for (uint q = t; FHWC == 1u && q < kWin * (CINP / 8u); q += gl_WorkGroupSize.x) {
+  // Packet k of eight channels, point p; neighboring invocations read the neighboring packets of a point, then
+  // the neighboring points of a row, contiguous in memory.
+  for (uint q = t; q < kWin * (CINP / 8u); q += gl_WorkGroupSize.x) {
     const uint k = q % (CINP / 8u);
     const uint p = q / (CINP / 8u);
     const int m = int(row0 + p / kWid) - 1;
     const int n = int(col0 + p % kWid) - 1;
     uvec4 v = uvec4(0u);
     if (m >= 0 && n >= 0 && m < int(pc.f_height) && n < int(pc.f_width))
-      v = feature_quads.v[(uint(m) * pc.f_width + uint(n)) * (CINP / 8u) + k];
-    // The padding channels beyond CIN, which the network does not necessarily write: zeroed, as in planes (a
-    // NaN there would pass through the zero weights).
+      v = feature.v[(uint(m) * pc.f_width + uint(n)) * (CINP / 8u) + k];
+    // The padding channels beyond CIN, which the network does not necessarily write: zeroed (a NaN there would
+    // pass through the zero weights).
     if (CIN % 16u != 0u && 8u * k + 8u > CIN) {
       [[unroll]] for (uint i = 0u; i < 4u; ++i) {
         const uint c = 8u * k + 2u * i;
@@ -94,20 +90,6 @@ void main() {
     win[at + 1u] = v.y;
     win[at + 2u] = v.z;
     win[at + 3u] = v.w;
-  }
-  // In planes: pair of planes k, point p; neighboring invocations read neighboring points of a plane.
-  for (uint q = t; FHWC == 0u && q < kWin * QP; q += gl_WorkGroupSize.x) {
-    const uint p = q % kWin;
-    const uint k = q / kWin;
-    const int m = int(row0 + p / kWid) - 1;
-    const int n = int(col0 + p % kWid) - 1;
-    vec2 v = vec2(0.0);
-    if (m >= 0 && n >= 0 && m < int(pc.f_height) && n < int(pc.f_width)) {
-      const uint at = uint(m) * pc.f_width + uint(n);
-      if (2u * k < CIN) v.x = float(feature.v[2u * k * fplane + at]);
-      if (2u * k + 1u < CIN) v.y = float(feature.v[(2u * k + 1u) * fplane + at]);
-    }
-    win[p * WS + k] = packHalf2x16(v);
   }
   barrier();
 

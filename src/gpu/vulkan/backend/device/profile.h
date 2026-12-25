@@ -61,6 +61,17 @@ bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl = false);
 // elsewhere only when forced (KIRARI_AB_VK_RESIDENT=1), until a card has shown what its compiler makes of the
 // shuffles. False and nothing set otherwise.
 bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced = false);
+// The 3 × 3 convs through Winograd F(4×4) with one tile per lane (Target::lane_wino, net/conv_lane_wino.h):
+// without cooperative matrices, with float16 compute and subgroups of 32 or 64 that a dispatch can require.
+// By default under RADV, which reads a weight that all lanes need once, into their shared registers;
+// elsewhere only when forced (KIRARI_AB_VK_LANE_WINO=1): NVIDIA's lanes read it one by one, and AMD's own
+// compiler has to be seen on a card. False and nothing set otherwise.
+bool take_lane_wino(DeviceProfile& profile, bool forced = false);
+// The 3 × 3 convs through Winograd F(4×4) on cooperative matrices (Target::matrix_wino,
+// net/conv_matrix_wino.h), on tiles of 16 × 16 × 16 in subgroups of 32. By default under RADV, where each
+// large layer times it against its known kernel; elsewhere only when forced (KIRARI_AB_VK_MATRIX_WINO=1):
+// a T4 and an L4 keep their own kernels. False and nothing set otherwise.
+bool take_matrix_wino(DeviceProfile& profile, bool forced = false);
 // The float16 sums of the direct kernel in packed fp16 flushed every channels channels (16, 32 or 64, bench
 // variable KIRARI_AB_VK_F16P_FLUSH): separate target and keys.
 void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels);

@@ -650,6 +650,14 @@ TEST_CASE("Deduced choice: the family's rule without measurement", "[vk_backend]
   CHECK(net::deduced_choice(rdna3, big, 540 * 960, 64, 64) == halo32);
   const std::array no_halo32{direct, halo16, halo_direct};
   CHECK(net::deduced_choice(rdna3, no_halo32, 540 * 960, 64, 64) == halo16);
+  // A shared memory too small for its eight subgroups: four, before the single tile.
+  const KernelChoice four16{.variant = "coopmat_acc16", .tuning = {4, 4, 0, 0, 1, 0, 1, 1}};
+  const KernelChoice four32{.variant = "coopmat", .tuning = {4, 4, 0, 0, 1, 0, 1, 1}};
+  const std::array narrow{direct, halo_direct, four16, four32};
+  CHECK(net::deduced_choice(units, narrow, 540 * 960, 64, 64) == four16);
+  CHECK(net::deduced_choice(rdna3, narrow, 540 * 960, 64, 64) == four32);
+  const std::array narrow_float{direct, halo_direct, four32};
+  CHECK(net::deduced_choice(units, narrow_float, 540 * 960, 64, 64) == halo_direct);
   // From 2^14 to 2^18 pixels, 16 channels at least, the 2 × 4 halo tiles in float sums (halo_tile) ahead of
   // the other rules: RIFE 4.25 at 1080p, block 3 (64 channels at 136 × 240) and block 4 (32 at 272 × 480).
   // Under 2^14 pixels (block 2, 96 at 68 × 120), the small grid rule.

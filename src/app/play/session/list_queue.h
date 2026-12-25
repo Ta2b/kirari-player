@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "app/play/session/episode_name.h"
@@ -22,17 +24,33 @@ struct ListWatch {
   std::int64_t played_us = 0;  // of this video since it was opened (played_time.h)
   bool anilist = false;        // the settings
   bool mal = false;
+  bool operator==(const ListWatch&) const = default;
+};
+
+// The folder of a series, read while its video plays: its disk may be gone when the episode is sent.
+struct SeriesFolder {
+  std::string path;  // as series.tsv writes it; empty when it cannot
+  // The smallest and largest numbers of the series' files, which tell where a folder numbered from 13 to 25
+  // starts; 0: none.
+  int lowest = 0;
+  int highest = 0;
+  bool operator==(const SeriesFolder&) const = default;
 };
 
 struct QueuedSend {
   ListWatch watch;  // its name holds the episode
   FolderSeries series;
+  SeriesFolder folder;
+  std::string later;  // the fields of a later version of list_queue_store.h (tsv_store.h)
+  bool operator==(const QueuedSend&) const = default;
 };
 
 class ListQueue {
  public:
+  ListQueue() = default;
+  explicit ListQueue(std::vector<QueuedSend> entries) : entries_(std::move(entries)) {}
   // An episode watched: it replaces a lower one of the same series, never a higher one.
-  void add(const ListWatch& watch, const FolderSeries& series);
+  void add(QueuedSend queued);
   // The series waiting longest.
   std::optional<QueuedSend> next() const;
   // Sent, or refused for good: the entry leaves, unless a higher episode of its series came meanwhile.
@@ -44,6 +62,7 @@ class ListQueue {
   // The lists still turned on: what waits is no longer wanted by the others, and leaves when none is left.
   void keep_to(bool anilist, bool mal);
   bool empty() const { return entries_.empty(); }
+  const std::vector<QueuedSend>& entries() const { return entries_; }
 
  private:
   std::vector<QueuedSend> entries_;

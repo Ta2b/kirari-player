@@ -7,6 +7,7 @@ include(KirariSpirv)
 kirari_add_module(vk_backend
   SOURCES
     nets/drba/fused_engine.cpp
+    nets/drba/textures.cpp
     device/profile.cpp
     device/family.cpp
     io/frames.cpp
@@ -34,10 +35,14 @@ kirari_add_module(vk_backend
     net/lower.cpp
     net/conv_m8.cpp
     net/conv_matrix.cpp
+    net/conv_matrix_wino.cpp
     net/conv_cn_wino.cpp
+    net/conv_gate.cpp
     net/conv_wino_tiles.cpp
     net/conv_float_twins.cpp
     net/conv_resident.cpp
+    net/conv_lane_wino.cpp
+    net/wino_conv.cpp
     net/lower_conv.cpp
     net/lower_copy.cpp
     net/lower_reduce.cpp
@@ -98,6 +103,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_coopmat_f16.comp"
     "${shaders}/net_conv_coopmat_acc16.comp"
     "${shaders}/net_conv_coopmat_m8_f16.comp"
+    "${shaders}/net_conv_matrix_wino_f16.comp"
     "${shaders}/net_conv_wino_f16.comp"
     "${shaders}/net_conv_wino_f16p.comp"
     "${shaders}/net_conv_tiled_f16.comp"
@@ -115,6 +121,7 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_c32_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=32"
     "net_conv_c48_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=48"
     "net_conv_c64_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=64"
+    "net_conv_matrix_wino_acc16|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_ACC16"
     # Target::wino_cn (NVIDIA): 96 channels (DistilDRBA's tail), and float sums at each width
     # (kWinoRecipeChannels, kWinoFloatChannels).
     "net_conv_c96_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=96"
@@ -134,6 +141,10 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_resident_dot2_f16|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_DOT2"
     "net_conv_resident_dot2g_f16|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_DOT2,KIRARI_DOT2_GLSL"
     "net_conv_resident_f16p|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_PACKED"
+    # Target::lane_wino: Winograd F(4×4), one tile per lane (net/conv_lane_wino.h).
+    "net_conv_lane_wino_dot2_f16|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_DOT2"
+    "net_conv_lane_wino_dot2g_f16|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_DOT2,KIRARI_DOT2_GLSL"
+    "net_conv_lane_wino_f16p|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_PACKED"
     # The whole of ArtCNN by network width, by whoever makes the products of its wide layers, the lanes or the
     # matrix units (_tiles), and by sums (nets/artcnn/plan.h); _dot2 outside spirv-opt and spirv-val too.
     "artcnn_c16_dot2|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=16,KIRARI_ARTCNN_DOT2"

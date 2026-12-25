@@ -162,8 +162,11 @@ keeps the deduced choices, until `--vk-autotune` measures it.
 A kernel written for cards that nobody here has goes through a duel (`Autotuner::duel`): at the first opening of a
 network, each kind of large layer (2^28 products or more) times it on the user's card against the choice above, 40 ms
 each, in the order a, b, b, a. It stays only if its output agrees with the direct kernel's and if it is more than 5 %
-faster. The log counts the kinds timed and won, and gives the times at debug level. One kernel goes through it today:
-"Weights kept in registers".
+faster. The log counts the kinds timed and won, and gives the times at debug level. Three kernels go through it today:
+"Weights kept in registers" and "Winograd by lanes" on cards without cooperative matrices, "Winograd on cooperative
+matrices" on the others. Where the end-to-end gate refuses the network that results, their layers go back to the choice
+they were timed against, a quarter of them more at each replay, from the input on (`gate_order`, `tune/gate.h`): what
+the first layers lose, the others amplify. Reduced precision goes next, and the reference kernels come last.
 
 Measuring every layer used to cost minutes per network and more than 20 GB of RAM at 1080p. The log says at
 startup which table is in use. The hidden test `[.table_capture]` (`table_capture_test.cpp`) captures the table of
@@ -177,7 +180,9 @@ refuses a stable tag whose tables come from an older lowering version.
 The deduced choice, in short:
 
 - with cooperative matrices, the first matrix candidate; on a small grid that would launch fewer than 768
-  subgroups, the setting that launches them, K split included (`matrix_fill_first`, `net/conv_matrix.h`);
+  subgroups, the setting that launches them, K split included (`matrix_fill_first`, `net/conv_matrix.h`); on a large
+  one, eight subgroups of four tiles that copy their window once per channel pack, or four where the driver gives
+  32 KiB of shared memory (AMD's on Windows; deduced from ACO's code, never timed on that card);
 - without them, tiled convolutions (`tiled`, `net_conv.glsl`, float sums), which read their input by sixteen
   channels: from 32 on, and 16 where the layer has 32 outputs, or 16 on NVIDIA's driver, which has settings of
   its own (`Target::nvidia_tiles`, chosen on a T4 and an L4); the one-pixel direct kernel below one quad of
@@ -218,11 +223,14 @@ where they pay off:
   (`nets/rife/textures.h`). What the blocks find goes into three tables, at 1/8, 1/4 and 1/2 of the image: three
   fetches give the flow so far, whatever the number of blocks. The end still warps the image from its planes, in full
   precision. RIFE 4.25 at 1080p on an L4 at 900 MHz, per new image: 11.5 → 9.8 ms with matrices, 25.6 → 23.3
-  without; the engine holds 251 and 191 MiB less.
+  without; the engine holds 251 and 191 MiB less. Without matrices, the end and the last glue read each weight once
+  for four neighbouring points: 42.8 → 40.7 ms on the T4, same bytes.
 - **DistilDRBA**: block 2 keeps only the 20 channels its tail reads (`kDrbaFusedReadChannels`); with matrices,
-  its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a pair are kept from one
+  its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a trio are kept from one
   instant to the next; the tail reads Z through shared memory. The three images of a trio have their slots too: the
-  next trio encodes one image instead of three (6.7 → 6.2 ms on the same T4).
+  next trio encodes one image instead of three (6.7 → 6.2 ms on the same T4). Its glues sample the images, their
+  encodings and the flows as RIFE's do (`nets/drba/textures.h`): 6.3 → 5.9 ms per new image on the T4 with
+  matrices, 14.5 → 13.5 without.
 - **TemporalFix**: fused by pieces (`nets/tfix/fused_engine.h`), with the cached encoder graph as fallback.
 - **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
   the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
@@ -288,14 +296,84 @@ the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the r
 - Compiled for RDNA 2 (ACO, Mesa 26.3.3), 64 → 64 in Winograd: 224 vector registers, nothing spilled, 208 vector
   instructions for two pixels of 16 outputs.
 - Parity: every form, output count and epilogue against the interpreter; on lavapipe, the lanes meet in shared memory.
-  Whole SPAN against its float twin at 256 × 128: 70.2 dB (b5f48) and 67.8 dB (b8f64) in Winograd, 76.5 and 76.9 dB
-  for today's kernels; the gate asks for 60.
+  What whole networks lose: "Fidelity of these three kernels".
 - **Timed on a T4 without its matrices**, the stand-in for a GTX 16 (NVIDIA 580.82.07, 900 MHz, 1080p): SPAN b8f64
   334.4 → 180.8 ms, b5f48 165.5 → 77.5 ms, gate at 62.9 and 64.2 dB. A 64 → 64 3 × 3 takes 5.8 ms instead of 12.5; a
   1 × 1 of 64 channels loses its duel and keeps its tile. The first opening lasts 1 to 4 s longer.
 - **Never timed on an AMD card.** Offered by default under RADV and NVIDIA's driver, where the duel decides; elsewhere
   only with `KIRARI_AB_VK_RESIDENT=1`, until a Radeon 860M shows what AMD's Windows compiler makes of the lane
   exchanges. `=0` turns it off.
+
+### Winograd by lanes
+
+For the same cards, the `lane_wino` kernel (`net/conv_lane_wino.h`, `net_conv_lane_wino.glsl`) computes a stride-1 3 × 3
+by tiles of 4 × 4 outputs, 36 products where the plain convolution takes 144, or of 4 × 2, 24 for 72. Each lane of a
+subgroup has a tile of its own, and all of them need the same weights at the same time: an AMD card reads them once for
+the subgroup, into the registers that its lanes share, and the product takes them from there. The transformed input goes
+through shared memory, a third of the points at a time. It also ends SPAN's blocks (`net/conv_gate.h`), like the next
+kernel, whose tiles and points it shares (`net/wino_conv.h`, `net_wino_tiles.glsl`).
+
+- Forms: paired float16 products in float sums on tiles of 4 × 4 (`lane_wino`, 8 outputs per lane), or packed float16
+  products on tiles of 4 × 2 (`lane_wino_f16p`, 16 outputs, reduced precision), summed in float16 over 16 input
+  channels, then in float. Tiles of 4 × 4 lose too much with float16 sums: 59.3 dB on SPAN b5f48 at 1080p with sums of
+  eight channels (simulated). Where shared memory cannot hold every input channel, they come in parts. The strict gate
+  sees neither form.
+- Compiled by ACO (Mesa 26.3.3), 64 → 64, nothing spilled, in vector instructions for 16 pixels: 2,980 on RDNA 2 in
+  float sums, against 6,656 for `resident`; 4,049 on RDNA 1, packed. Nothing spills either on a Steam Deck, on Vega and
+  on the Ryzen chips that hold one.
+- Two to four of an AMD card's compute units share 32 KB of instruction cache. The stages and the gate are therefore
+  loops, whose code serves several times: a group inside the image runs through 16 to 22 KB of code, 19 to 28 with the
+  gate, against 30 to 36 and 44 to 56 unrolled.
+- Vega has subgroups of 64 only, which RADV lets no pipeline require: a device with a single size is not asked for it
+  (`compute/caps.cpp`).
+- Parity: every form, tile, epilogue and frame that no group fills against the interpreter; on lavapipe, on the lanes of
+  the group, and on real subgroups of 16.
+- **Never timed on a card.** Offered by default under RADV, where each large layer times it against the known kernel and
+  `resident`, and keeps the fastest; elsewhere only with `KIRARI_AB_VK_LANE_WINO=1`. `=0` turns it off.
+
+### Winograd on cooperative matrices
+
+On matrices of 16 × 16 × 16 in subgroups of 32 (RDNA 3 and 4, GeForce RTX), the `matrix_wino` kernel
+(`net/conv_matrix_wino.h`, `net_conv_matrix_wino.glsl`) computes a stride-1 3 × 3 by tiles of 4 × 4 outputs: 36 products
+where the plain convolution takes 144. A group covers 16 tiles side by side and every output channel, so that the
+transformed input is shared through shared memory and written nowhere else. It also ends SPAN's blocks
+(`net/conv_gate.h`): the 1 × 1, its tanh and the product with the residual run in the same dispatch, on outputs that stay
+in shared memory, as `cN_wino` does; the network then reads and writes a fifth less.
+
+- Forms: float sums (`matrix_wino`) or float16 sums (`matrix_wino_acc16`), tiles of 4 × 4 outputs or 4 × 2, weights in
+  columns on AMD, whose lanes each read one column of B. 32 KB of shared memory hold 64 channels, gate included.
+- Points 0, ∞, ±√½ and ±√2, whose squares are powers of two: most sums of the input transform are then exact in
+  float16. In SPAN b5f48, others lose more: ±1 and ±2, 3.0 dB; ±½ and ±1, 1.8; ±⅝ and ±1¼, 2.0; ±¾ and ±1⅜, 3.5.
+- Parity: every form, tile, epilogue and frame that no group fills against the interpreter; on lavapipe, the products
+  are written out. The strict gate never sees it.
+- Compiled by ACO (Mesa 26.3.3), 64 → 64, nothing spilled, in vector cycles for 16 pixels: 1,602 on RDNA 3.5 and 983 on
+  RDNA 4, against 5,023 and 2,690 for the best plain matrix kernel; 2,387 and 1,526 with SPAN's gate. 44 to 45 KB of
+  code, 24 to 25 with the gate, of which a group inside the image runs 1,800 to 2,400 instructions: the rest is for the
+  edges.
+- **NVIDIA cards keep their own kernels**, at 900 MHz and 540 × 960: 64 → 64 in 2.64 ms against 2.96 here on a T4, 1.05
+  against 1.14 on an L4; 48 → 48 in 1.69 against 1.93, and 0.56 against 0.74. Each group reads its weights again, 0.8 to
+  1.2 KB per pixel. Only SPAN's first layer gains (12 → 64 on an L4: 0.54 ms, 0.39 here), and the whole network does not.
+- **Never timed on an AMD card.** Offered by default under RADV, where the duel decides; elsewhere only with
+  `KIRARI_AB_VK_MATRIX_WINO=1`, until a Radeon 860M shows what AMD's Windows compiler makes of it. `=0` turns it off.
+
+### Fidelity of these three kernels
+
+Whole SPAN against its float twin, in dB, with the kernel on every layer that can take it, on the gate's drawing at
+512 × 256 (lavapipe). A smaller picture does not hold the four zones of that drawing: at 256 × 128, the same kernels
+gave 66 to 70 dB. The gate asks for 60.
+
+| | V3.1 Balanced | V3.1 Performance | Sharp1 Balanced | Sharp1 Performance |
+|---|---|---|---|---|
+| Reference kernels | 76.0 | 75.7 | 74.9 | 69.6 |
+| `resident` | 66.3 | 70.1 | 67.4 | 64.4 |
+| `resident_f16p` | 62.1 | 62.2 | 62.3 | 55.4 |
+| `lane_wino` | 63.1 | 62.0 | 62.3 | 53.8 |
+| `lane_wino_f16p` | 62.7 | 61.3 | 62.1 | 52.8 |
+| `matrix_wino` | 62.9 | 62.0 | 62.1 | 53.9 |
+| `matrix_wino_acc16` | 60.4 | 59.1 | 59.4 | 50.5 |
+
+Sharp1 Performance loses most of it in its first layers. The gate gives them back: with `matrix_wino`, 56.7 dB once the
+first five of its seventeen layers have their known kernel again, 64.0 with nine, which it keeps.
 
 ### Reduced precision, announced
 
@@ -425,6 +503,10 @@ to compare or fall back.
     (SPAN b8f64 at 1080p) and on the log of a first opening on a Radeon 860M without its matrices;
   - `KIRARI_AB_VK_ARTCNN` (Fallback): ArtCNN by the graph with `0`, by its own kernel with `1`, instead of the faster
     one on the card ("Fused networks"); until 2027-02-28;
+  - `KIRARI_AB_VK_LANE_WINO` (Fallback): see "Winograd by lanes". Judged by 2027-02-28 on an ABBA on an RX 6500 (SPAN
+    b8f64 at 1080p);
+  - `KIRARI_AB_VK_MATRIX_WINO` (Fallback): see "Winograd on cooperative matrices". Judged by 2027-02-28 on an ABBA on a
+    Radeon 860M (SPAN b8f64 at 1080p);
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see
     "Diagnostics".
 - **Auto**: `kLightSpanInAuto` (compile-time gate, off) puts ArtCNN in the Economy and Light tiers once the

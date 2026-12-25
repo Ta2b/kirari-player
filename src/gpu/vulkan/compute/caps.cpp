@@ -185,6 +185,9 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
       .min_storage_buffer_alignment = limits.minStorageBufferOffsetAlignment,
       .max_image_dimension_2d = limits.maxImageDimension2D,
       .compute_units = compute_units(fn, device, extensions),
+      .max_sampled_images =
+          std::min(limits.maxPerStageDescriptorSampledImages, limits.maxPerStageDescriptorSamplers),
+      .max_stored_images = limits.maxPerStageDescriptorStorageImages,
       .float16_to_nearest = yes(floats.shaderRoundingModeRTEFloat16),
   };
   std::copy(std::begin(ids.deviceUUID), std::end(ids.deviceUUID), caps.uuid.begin());
@@ -198,7 +201,10 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
     caps.subgroup_size = subgroup.subgroupSize;
     caps.subgroup_shuffle = (subgroup.supportedOperations & VK_SUBGROUP_FEATURE_SHUFFLE_BIT) != 0;
   }
-  if ((sizes.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0) {
+  // A device with a single size gives it without being asked: RADV lets no stage of a Vega require its 64.
+  const bool single = caps.subgroup_size != 0 && sizes.minSubgroupSize == caps.subgroup_size &&
+                      sizes.maxSubgroupSize == caps.subgroup_size;
+  if (single || (sizes.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0) {
     caps.min_subgroup_size = sizes.minSubgroupSize;
     caps.max_subgroup_size = sizes.maxSubgroupSize;
   }

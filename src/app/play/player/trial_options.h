@@ -134,6 +134,18 @@ inline constexpr TrialOption kTrialEnv[]{
     // (fallback, ABBA), 1 the kernel, even where it is set aside (nets/artcnn/plan.h, suits).
     // Measure: ABBA "1" against "0" at 1080p on an RX 6500, a Radeon 860M and a T4 with --vk-no-matrix.
     {"KIRARI_AB_VK_ARTCNN",                   Trial::Fallback,  "2027-02-28", "docs/engines.md"},
+    // Vulkan: 3 × 3 Conv through Winograd with one tile per lane (net/conv_lane_wino.h, Target::lane_wino),
+    // offered by default without cooperative matrices under RADV, each large layer keeping it only if it is
+    // the fastest one there; 0 turns it off (fallback, ABBA), 1 offers it to every card able to run it. Left
+    // to measure: ABBA on an RX 6500, bench.sh --b-env="KIRARI_AB_VK_LANE_WINO=0", Vulkan, SPAN b8f64 at
+    // 1080p.
+    {"KIRARI_AB_VK_LANE_WINO",                Trial::Fallback,  "2027-02-28", "docs/engines.md"},
+    // Vulkan: 3 × 3 Conv through Winograd on cooperative matrices (net/conv_matrix_wino.h, Target::matrix_wino),
+    // offered by default under RADV, each large layer keeping it only if it is the faster one there; 0 turns it
+    // off (fallback, ABBA), 1 offers it to every card able to run it. Measured on an L4 at 900 MHz, SPAN b8f64
+    // at 1080p: 32.9 ms against 32.8, its known kernels kept on 25 layers of 26. Left to measure: ABBA on a
+    // Radeon 860M, SPAN b8f64 at 1080p under Vulkan (under Windows, with =1 and without the variable).
+    {"KIRARI_AB_VK_MATRIX_WINO",              Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Vulkan: compiler statistics per pipeline (registers, scratch memory), a diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Tool,      "",           "docs/engines.md"},

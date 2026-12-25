@@ -11,14 +11,15 @@
 
 layout(local_size_x = 256) in;
 
-// Output channels of the Conv: 16 or 32 (a multiple of 8).
+// Output channels of the Conv: 16 or 32.
 layout(constant_id = 3) const uint COUT = 16;
 
 layout(std430, binding = 1) writeonly buffer Out { uvec2 v[]; } head;  // COUT / 4 8-byte words per pixel
-// Weights [tap ky·3+kx][input channel 0..27][output / 4] in vec4, then the bias in vec4, then the LeakyRelu's
-// negative slope.
-layout(std430, binding = 2) readonly buffer Params { vec4 v[]; } params;
-#define KIRARI_SAMPLED_AT 3
+// [tap][pair of input channels][output]: the weights of the pair (rife_glue_conv_params).
+layout(std430, binding = 2) readonly buffer Weights { uvec4 v[]; } weights;
+// The bias, then the LeakyRelu's negative slope.
+layout(std430, binding = 3) readonly buffer Bias { vec4 v[]; } bias;
+#define KIRARI_SAMPLED_AT 4
 #include "rife_fused_glue.glsl"
 
 const uint kTW = 16u;
@@ -28,8 +29,9 @@ const uint kIR = 2u * kTH + 1u;  // rows
 // Two threads per tile output: shared memory bounds the groups per multiprocessor, and the computation of X,
 // made of dependent reads, wants enough threads to wait for them.
 const uint kThreads = 256u;
-// 28 channels in 14 FP16 pairs per pixel of the input tile: 31 KiB.
-shared uint tile[kIR * kIC * 14u];
+const uint kPoints = 4u;  // outputs of a row that a thread sums
+// 28 channels in FP16 per pixel of the input tile, four by four: 31 KiB.
+shared uvec2 tile[kIR * kIC * 7u];
 
 void main() {
   const uint t = gl_LocalInvocationID.x;
@@ -45,30 +47,41 @@ void main() {
     } else {
       [[unroll]] for (uint k = 0u; k < 14u; ++k) w[k] = 0u;
     }
-    [[unroll]] for (uint k = 0u; k < 14u; ++k) tile[q * 14u + k] = w[k];
+    [[unroll]] for (uint k = 0u; k < 7u; ++k) tile[q * 7u + k] = uvec2(w[2u * k], w[2u * k + 1u]);
   }
   barrier();
 
-  // The Conv: each thread sums four outputs (a vec4 of weights) over P = COUT / 8 neighboring pixels of a
-  // row, each weight read once for P pixels; the threads of the same chain of 16 or 32 read the same weights.
+  // The Conv: a thread sums four outputs over four neighbours of a row, each weight read once for them all; the
+  // threads of a chain read the same weights.
   const uint quads = COUT / 4u;
-  const uint P = kTW * kTH * quads / kThreads;
-  const uint q = t / (kThreads / quads);  // outputs 4q to 4q + 3
-  const uint g = t % (kThreads / quads);
-  const uint row = g / (kTW / P);
-  const uint col = (g % (kTW / P)) * P;
-  vec4 acc[COUT / 8u];
-  [[unroll]] for (uint j = 0u; j < P; ++j) acc[j] = vec4(0.0);
+  const uint chain = kTW * kTH / kPoints;  // threads of the same four outputs
+  if (t >= chain * quads) return;
+  const uint q = t / chain;  // outputs 4q to 4q + 3
+  const uint row = t % chain / (kTW / kPoints);
+  const uint col = t % (kTW / kPoints) * kPoints;
+  vec4 acc[kPoints];
+  [[unroll]] for (uint j = 0u; j < kPoints; ++j) acc[j] = vec4(0.0);
   [[unroll]] for (uint ky = 0u; ky < 3u; ++ky) {
     [[unroll]] for (uint kx = 0u; kx < 3u; ++kx) {
-      const uint p0 = ((2u * row + ky) * kIC + 2u * col + kx) * 14u;
-      const uint w0 = (ky * 3u + kx) * 28u * quads + q;
-      for (uint k = 0u; k < 14u; ++k) {
-        const vec4 wa = params.v[w0 + 2u * k * quads];
-        const vec4 wb = params.v[w0 + (2u * k + 1u) * quads];
-        [[unroll]] for (uint j = 0u; j < P; ++j) {
-          const vec2 xv = unpackHalf2x16(tile[p0 + 2u * j * 14u + k]);
-          acc[j] += wa * xv.x + wb * xv.y;
+      const uint p0 = ((2u * row + ky) * kIC + 2u * col + kx) * 7u;
+      for (uint k = 0u; k < 7u; ++k) {
+        const uint w0 = ((ky * 3u + kx) * 14u + 2u * k) * quads + q;
+        const uvec4 u = weights.v[w0];
+        const uvec4 v = weights.v[w0 + quads];
+        const vec2 u0 = unpackHalf2x16(u.x);
+        const vec2 u1 = unpackHalf2x16(u.y);
+        const vec2 u2 = unpackHalf2x16(u.z);
+        const vec2 u3 = unpackHalf2x16(u.w);
+        const vec2 v0 = unpackHalf2x16(v.x);
+        const vec2 v1 = unpackHalf2x16(v.y);
+        const vec2 v2 = unpackHalf2x16(v.z);
+        const vec2 v3 = unpackHalf2x16(v.w);
+        [[unroll]] for (uint j = 0u; j < kPoints; ++j) {
+          const uvec2 f = tile[p0 + 14u * j + k];
+          const vec2 x = unpackHalf2x16(f.x);
+          const vec2 y = unpackHalf2x16(f.y);
+          acc[j] += vec4(u0.x, u1.x, u2.x, u3.x) * x.x + vec4(u0.y, u1.y, u2.y, u3.y) * x.y;
+          acc[j] += vec4(v0.x, v1.x, v2.x, v3.x) * y.x + vec4(v0.y, v1.y, v2.y, v3.y) * y.y;
         }
       }
     }
@@ -76,16 +89,15 @@ void main() {
   const uint oh = pc.out_height / 2u;
   const uint ow = pc.out_width / 2u;
   const uint oy = gl_WorkGroupID.y * kTH + row;
-  const uint bias = 9u * 28u * quads;
-  const float alpha = params.v[bias + quads].x;
+  const vec4 start = bias.v[q];
+  const float alpha = bias.v[quads].x;
   // Bias, rounding of the Conv's result, LeakyRelu (net_conv.glsl, finish); 8 bytes per pixel and thread.
-  const vec4 b = params.v[bias + q];
-  [[unroll]] for (uint j = 0u; j < P; ++j) {
+  [[unroll]] for (uint j = 0u; j < kPoints; ++j) {
     const uint ox = gl_WorkGroupID.x * kTW + col + j;
     if (ox >= ow || oy >= oh) continue;
-    vec4 v = acc[j] + b;
+    vec4 v = acc[j] + start;
     [[unroll]] for (uint e = 0u; e < 4u; ++e) {
-      float r = half_rounded(v[e]);
+      const float r = half_rounded(v[e]);
       v[e] = r < 0.0 ? r * alpha : r;
     }
     head.v[(oy * ow + ox) * quads + q] = uvec2(packHalf2x16(v.xy), packHalf2x16(v.zw));

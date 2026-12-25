@@ -1,5 +1,5 @@
 // C++ double of the grade's HDR output (output_tune.h): PQ (ST 2084), softened toe, KWin's compression curve
-// and settings of the last pass.
+// and its settings.
 #include "render/output_tune.h"
 
 #include <algorithm>
@@ -23,17 +23,15 @@ double code_level(double code) {
 // KWin's compression without metadata: from 10,000 nits of content toward the top of the curve.
 constexpr double kContentTop = 10000.0;
 
-// The anime pass on a gray (anime-hdr-anime.hook, last pass): lift, deep blacks, punch, shoulder.
+// The anime pass on a gray (kg_anime, shaders/grade-pass.glsl): lift, deep blacks, punch, shoulder.
 double anime_neutral(const GradeParams& p, double nits) {
   double c = nits * p.an_lift;
-  const double series =
-      std::clamp((p.fs_series >= 0.0 ? p.fs_series : 0.13 * p.sdr_white) / p.sdr_white, 0.0, 1.0);
   if (c < p.shadow_knee) {
     const double u = 1.0 - c / p.shadow_knee;
-    c *= 1.0 - p.shadows * smoothstep(0.03, 0.40, series) * u * u;
+    c *= 1.0 - black_depth(p) * u * u;
   }
   if (c > 1e-4 && p.an_punch != 0.0) {
-    const double pivot = 0.4 * (p.adapt > 0.5 ? p.sdr_white : p.paper);
+    const double pivot = 0.4 * source_white(p);
     const double x = c / pivot;
     c = pivot * std::pow(x, 1.0 + p.an_punch * std::lerp(0.40, 0.55, smoothstep(0.7, 1.4, x)));
   }
@@ -83,6 +81,23 @@ double look_neutral(const LookChain& chain, const LookToe& toe, double nits) {
   return std::lerp(toe_level(toe, nits), pile, share);
 }
 
+double look_light(const LookChain& chain, const LookToe& toe, double nits) {
+  double lo = 0.0;
+  double hi = 10000.0;
+  for (int i = 0; i < 48; ++i) {
+    const double middle = 0.5 * (lo + hi);
+    (look_neutral(chain, toe, middle) < nits ? lo : hi) = middle;
+  }
+  return hi;
+}
+
+double black_depth(const GradeParams& p) {
+  // Series not known yet: 26 nits, a rather dark one, so that a night at the start keeps its detail.
+  const double series =
+      std::clamp((p.fs_series >= 0.0 ? p.fs_series : 0.13 * p.sdr_white) / p.sdr_white, 0.0, 1.0);
+  return p.shadows * smoothstep(0.03, 0.40, series);
+}
+
 double compress_neutral(double content_nits, double reference, double curve_peak) {
   const double k = reference / kContentReferenceNits;
   const double rel = std::max(content_nits * k / reference, 0.0);
@@ -117,14 +132,18 @@ SurfaceCurve surface_curve_for(double content_nits, double target, double refere
   return curve;
 }
 
+double open_top(double shown, double from, double to) {
+  const double t = std::clamp((shown / from - 0.7) / 0.3, 0.0, 1.0);
+  return shown * (1.0 + (to / from - 1.0) * t * t * t);
+}
+
 OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const> luts, double reference,
                        double panel_peak) {
   // A surface's white before the stack: the source's white at the fixed lift (not the shot's: the target does
   // not move at each cut).
-  const double source_white = params.adapt > 0.5 ? params.sdr_white : params.paper;
-  const double lifted = source_white * kAnimeLift;
+  const double lifted = source_white(params) * kAnimeLift;
   const LookChain chain{.luts = luts, .mixes = params.look_mixes};
-  const bool pile = chain.active() && params.look_pq > 0.5;
+  const bool pile = chain.active();
   const double pile_white = pile ? look_neutral(chain, look_toe(lifted), lifted) : lifted;
   OutputTune tune{.reference = reference, .panel_peak = panel_peak};
   tune.curve_peak = pile ? panel_peak : identity_curve_peak(reference);
@@ -142,6 +161,13 @@ OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const
     tune.curve_gain = curve.gain;
     tune.white = std::min(compress_neutral(pile_white, reference, tune.curve_peak) * curve.gain, panel_peak);
   }
+  if (pile && params.an_vivid) {
+    const double brightest =
+        look_neutral(chain, look_toe(lifted), anime_neutral(params, source_white(params)));
+    tune.top_from =
+        std::min(compress_neutral(brightest, reference, tune.curve_peak) * tune.curve_gain, panel_peak);
+    tune.top = std::min(kTopRise * tune.top_from, panel_peak);
+  }
   return tune;
 }
 
@@ -149,13 +175,11 @@ double grade_neutral(const GradeParams& params, std::span<const CubeLut* const> 
                      const std::optional<OutputTune>& tune, double nits) {
   double out = anime_neutral(params, nits);
   const LookChain chain{.luts = luts, .mixes = params.look_mixes};
-  if (chain.active() && params.look_pq > 0.5) {
-    const double white = params.adapt > 0.5 ? params.sdr_white : params.paper;
-    out = look_neutral(chain, look_toe(white * kAnimeLift), out);
-  }
+  if (chain.active()) out = look_neutral(chain, look_toe(source_white(params) * kAnimeLift), out);
   if (params.black_hi > params.black_lo) out *= smoothstep(params.black_lo, params.black_hi, out);
   if (!tune) return out;
-  const double shown = compress_neutral(out, tune->reference, tune->curve_peak) * tune->curve_gain;
+  double shown = compress_neutral(out, tune->reference, tune->curve_peak) * tune->curve_gain;
+  if (tune->top > 0.0) shown = open_top(shown, tune->top_from, tune->top);
   return std::min(shown, tune->panel_peak) * kContentReferenceNits / tune->reference;
 }
 
