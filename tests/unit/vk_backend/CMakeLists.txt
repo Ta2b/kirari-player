@@ -31,6 +31,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_cn_wino_test.cpp
     net_conv_coopmat_test.cpp
     net_conv_m8_test.cpp
+    net_conv_entry_test.cpp
     net_conv_planes_test.cpp
     net_conv_resident_matrix_test.cpp
     net_conv_resident_wino_test.cpp
@@ -77,9 +78,10 @@ kirari_add_unit_tests(vk_backend DEVICE
     gmfss_flow_test.cpp
     gmfss_flow_tiles_test.cpp
     gmfss_ops_test.cpp
-    gmfss_pair_bench_test.cpp
+    gmfss_bench_test.cpp
     gmfss_pair_chain_test.cpp
     gmfss_pair_image_test.cpp
+    gmfss_splats_test.cpp
     rife_fused_bench_test.cpp
     drba_fused_bench_test.cpp
     net_isa_audit_test.cpp

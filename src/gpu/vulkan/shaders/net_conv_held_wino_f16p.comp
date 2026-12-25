@@ -20,13 +20,15 @@
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
+#define KIRARI_ENTRY_HALVES
+#include "net_conv_entry.glsl"
 layout(constant_id = 30) const uint OUTS = 1;    // packs of eight output channels of a group
 layout(constant_id = 32) const uint PARTS = 1;   // of the input channels, each to invocations of its own
 layout(constant_id = 33) const uint ACROSS = 1;  // cells of a strip
 layout(constant_id = 34) const uint SAME = 0;    // 1: the residual is x
 layout(constant_id = 35) const uint PAIRS = 1;   // of output channels of an invocation
 layout(constant_id = 36) const uint RUN = 4;     // packs of eight input channels of a sum of halves
-layout(constant_id = 37) const uint SIGNS = 0;   // 1: LeakyRelu by the signs, without a maximum of packed halves
+layout(constant_id = 37) const uint SIGNS = 0;   // 1: LeakyRelus by the signs, without a maximum of packed halves
 
 layout(std430, binding = 0) readonly buffer Input { uint v[]; } x_;
 layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;  // [share][four registers][invocation]
@@ -75,6 +77,13 @@ const uint INPUTS = CIN / 2u;         // pairs of input channels
 const uint TAKERS = ACROSS * INPUTS;  // invocations that bring the pixels in: a cell and a pair each
 const float A = 0.75, B = 1.5, A2 = A * A, B2 = B * B;
 
+// A slope below 1.
+f16vec2 leaky(f16vec2 v, float16_t slope) {
+  if (SIGNS == 0u) return max(v, v * slope);
+  const uint bits = packFloat2x16(v), below = (bits >> 15u & 0x10001u) * 0xffffu;
+  return unpackFloat2x16(bits & ~below | packFloat2x16(v * slope) & below);
+}
+
 uint pixels[12];   // the next two rows of a taker, asked for one step ahead
 f16vec2 kept[12];  // the two rows before them, at the points of the rows
 
@@ -103,6 +112,7 @@ void take_rows(Spot at, uint slot, bool whole) {
     [[unroll]] for (uint k = 0u; k < 6u; ++k) {
       const bool inside = y >= 0 && y < int(HIN) && x + int(k) >= 0 && x + int(k) < int(WIN);
       d[k] = unpackFloat2x16(inside ? pixels[6u * r + k] : 0u);
+      if (IN_SLOPE != 1.0) d[k] = leaky(d[k], float16_t(IN_SLOPE));
     }
     const f16vec2 t0 = fma(-b2, d[2], d[4]), t1 = fma(-b2, d[1], d[3]);
     const f16vec2 t2 = fma(-a2, d[2], d[4]), t3 = fma(-a2, d[1], d[3]);
@@ -193,12 +203,8 @@ void ask_residual(Spot at, uint share, uint i) {
 f16vec2 activated(f16vec2 v) {
   if (ACT == kActNone) return v;
   if (ACT == kActRelu && SIGNS == 0u) return max(v, f16vec2(0.0));
-  if ((ACT == kActLeaky && ALPHA >= 0.0 && ALPHA <= 1.0) || ACT == kActRelu) {
-    const float16_t slope = ACT == kActRelu ? float16_t(0.0) : float16_t(ALPHA);
-    if (SIGNS == 0u) return max(v, v * slope);
-    const uint bits = packFloat2x16(v), below = (bits >> 15u & 0x10001u) * 0xffffu;
-    return unpackFloat2x16(bits & ~below | packFloat2x16(v * slope) & below);
-  }
+  if ((ACT == kActLeaky && ALPHA >= 0.0 && ALPHA <= 1.0) || ACT == kActRelu)
+    return leaky(v, ACT == kActRelu ? float16_t(0.0) : float16_t(ALPHA));
   return f16vec2(to_half(net_activate(ACT, float(v.x), ALPHA, LO, HI, 0.0)),
                  to_half(net_activate(ACT, float(v.y), ALPHA, LO, HI, 0.0)));
 }

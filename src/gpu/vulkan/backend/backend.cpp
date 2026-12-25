@@ -25,7 +25,9 @@
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/nets/artcnn/engine.h"
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
+#include "gpu/vulkan/backend/nets/gmfss/fusion_engine.h"
 #include "gpu/vulkan/backend/nets/gmfss/pair_engine.h"
+#include "gpu/vulkan/backend/nets/gmfss/pieces.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/backend/nets/tfix/frames.h"
 #include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
@@ -35,6 +37,7 @@
 #include "lower/graph.h"
 #include "onnx/artcnn_native.h"
 #include "onnx/drba_split.h"
+#include "onnx/gmfss_fusion_pieces.h"
 #include "onnx/gmfss_pair_pieces.h"
 #include "onnx/rife_split.h"
 #include "onnx/tfix_split.h"
@@ -160,7 +163,7 @@ std::string fused_stage(std::string_view model, std::span<const Tensor> inputs) 
   return std::format("fused {} engine {}×{}", model, d[3], d[2]);
 }
 
-// The fused engines (RIFE, TemporalFix, DistilDRBA, GMFSS's pair) and ArtCNN's own, each under its name in
+// The fused engines (RIFE, TemporalFix, DistilDRBA, GMFSS in pieces) and ArtCNN's own, each under its name in
 // the GPU profile; nothing if engine is not one of them.
 std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, BackendQueue* queue,
                                                           StageClock* clock, std::span<const Tensor> inputs,
@@ -168,9 +171,11 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
   auto* rife = dynamic_cast<RifeFusedEngine*>(&engine);
   auto* tfix = dynamic_cast<TfixFusedEngine*>(&engine);
   auto* drba = dynamic_cast<DrbaFusedEngine*>(&engine);
-  auto* gmfss = dynamic_cast<GmfssPairEngine*>(&engine);
+  auto* pair = dynamic_cast<GmfssPairEngine*>(&engine);
+  auto* fusion = dynamic_cast<GmfssFusionEngine*>(&engine);
   auto* artcnn = dynamic_cast<ArtcnnEngine*>(&engine);
-  if (rife == nullptr && tfix == nullptr && drba == nullptr && gmfss == nullptr && artcnn == nullptr)
+  if (rife == nullptr && tfix == nullptr && drba == nullptr && pair == nullptr && fusion == nullptr &&
+      artcnn == nullptr)
     return std::nullopt;
   if (queue == nullptr) {
     if (rife != nullptr) rife->drop_hint();
@@ -194,9 +199,13 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
     return artcnn->enqueue(*queue, inputs, outputs);
   }
   const StageClock::Scope role(clock, kInterpolationRole);
-  if (gmfss != nullptr) {
+  if (pair != nullptr) {
     const StageClock::Scope timed(clock, fused_stage("GMFSS pair", inputs));
-    return gmfss->enqueue(*queue, inputs, outputs);
+    return pair->enqueue(*queue, inputs, outputs);
+  }
+  if (fusion != nullptr) {
+    const StageClock::Scope timed(clock, fused_stage("GMFSS fusion", inputs));
+    return fusion->enqueue(*queue, inputs, outputs);
   }
   const StageClock::Scope timed(clock, fused_stage("DistilDRBA", inputs));
   return drba->enqueue(*queue, inputs, outputs);
@@ -625,7 +634,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
   if (onnx::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
   if (onnx::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
   if (onnx::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
-  if (onnx::is_gmfss_pieces_manifest(model.onnx_path)) return build_gmfss_pair(model, shapes, progress);
+  if (onnx::is_manifest_of(onnx::kGmfssPairCut, model.onnx_path) ||
+      onnx::is_manifest_of(onnx::kGmfssFusionCut, model.onnx_path))
+    return build_gmfss(model, shapes, progress);
   // The reference of a verdict is the graph.
   const Shape& shape = shapes.opt;
   if (!reference_ && options_.artcnn != ArtcnnBy::Graph && model.precision == TensorType::F16 &&
@@ -693,7 +704,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_anew(const ModelSpec& mode
   std::optional<net::Autotuner> tuner;
   if (options_.autotune) {
     net::TunerOptions tuning = options_.tuner;
-    tuning.strict = request.strict;
+    tuning.strict = request.strict || request.float_sums;
     tuning.guard = &guard;
     tuner.emplace(*context_, *memory_, *pipelines_, profile_, cache_dir_ / "vulkan" / "autotune.tsv", tuning);
   }
@@ -885,7 +896,7 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
                                                           net::ArtifactData& data, net::GateVerdict verdict,
                                                           net::TrialGuard& guard, Progress& progress) {
   net::TunerOptions tuning = options_.tuner;
-  tuning.strict = request.strict;
+  tuning.strict = request.strict || request.float_sums;
   tuning.guard = &guard;
   net::Autotuner deduced(*context_, *memory_, *pipelines_, profile_, cache_dir_ / "vulkan" / "autotune.tsv",
                          tuning, std::span<const net::PresetTable>{});
@@ -987,7 +998,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
   if (tfix_fused_artifact_key_parse(artifact.cache_key)) return load_tfix_fused(artifact);
-  if (gmfss_pair_artifact_key_parse(artifact.cache_key)) return load_gmfss_pair(artifact);
+  if (auto gmfss = load_gmfss(artifact)) return std::move(*gmfss);
   if (const auto key = artcnn_artifact_key_parse(artifact.cache_key)) return load_artcnn(artifact, *key);
   auto data = read_artifact(artifact.path);
   if (!data) return std::unexpected(std::move(data.error()));

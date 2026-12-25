@@ -4,12 +4,13 @@
 // shifted images and their grid for an interpolation network), against its twin computed entirely in float:
 // the reference is the exact computation, not another float16 network. The floor is the PSNR of the reference
 // kernels (the direct kernel of each layer, float sums, float16 storage) against this twin; the autotuner's
-// choices pass if they lose at most kGateLossDb below it. Otherwise (gate_order) the layers that a kernel
-// without any record won go back to the choice known before it, from the input on, then the reduced precision
-// layers give up their place (float sums for coopmat_acc16, reference kernel otherwise), then the whole
-// network goes back to the reference kernels. When the float twin cannot be played (memory, operator without
-// a float kernel), the earlier gate judges: quadratic difference to the reference kernels on noise,
-// kNetworkDrift (kNetworkDriftLow if a layer is at reduced precision).
+// choices pass if they lose at most kGateLossDb below it, or if what they add to its error cannot be seen
+// (added_error_db). Otherwise (gate_order) the layers that a kernel without any record won go back to the
+// choice known before it, from the input on, then the reduced precision layers give up their place (float
+// sums for coopmat_acc16, reference kernel otherwise), then the whole network goes back to the reference
+// kernels. When the float twin cannot be played (memory, operator without a float kernel), the earlier gate
+// judges: quadratic difference to the reference kernels on noise, kNetworkDrift (kNetworkDriftLow if a layer
+// is at reduced precision).
 #pragma once
 
 #include <cstdint>
@@ -49,24 +50,32 @@ inline constexpr double kGateLossDb = 0.5;
 // effect on them.
 inline constexpr double kGateExactDb = 200.0;
 inline constexpr double kGateExactFloorDb = 90.0;
-// Above this PSNR against the float computation, a loss cannot be seen, whatever the floor: the mean squared
-// error stays under a quarter of a level out of 255. The 0.5 dB rule alone sent SPAN b5f48 back to float sums
-// (70 dB against 75): on an Ada GeForce, the Tensor Cores in float sums run half as fast, SPAN runs at each
-// displayed frame, and interpolation under Vulkan lost nearly half its frames per second compared with 0.10.3
-// for an invisible difference.
+// Above this PSNR, what the choices add to the error of the reference kernels cannot be seen, whatever the
+// floor: its mean square stays under a quarter of a level out of 255. The 0.5 dB rule alone sent SPAN b5f48
+// back to float sums (70 dB against 75): on an Ada GeForce, the Tensor Cores in float sums run half as fast,
+// SPAN runs at each displayed frame, and interpolation under Vulkan lost nearly half its frames per second
+// compared with 0.10.3 for an invisible difference.
 inline constexpr double kGateInvisibleDb = 60.0;
-// The same under the strict gate, whose networks feed one another: a mean error of a fortieth of a level. The
-// 0.5 dB rule alone refused block 1 of RIFE 4.22 lite at 92.7 dB, its reference kernels being at 93.7.
+// The same under the strict gate, whose networks feed one another: a mean error of a fortieth of a level, for
+// a network whose reference kernels are themselves above kGateInvisibleDb. The 0.5 dB rule alone refused
+// block 1 of RIFE 4.22 lite at 92.7 dB, its reference kernels being at 93.7.
 inline constexpr double kGateStrictDb = 80.0;
+// What the choices add may also be four times (6 dB) what the reference kernels lose. A network that warps an
+// image has a low floor of its own, that kernels of the same precision move by some dB either way: on an L4,
+// GMFSS's IFNet at 288 × 480 has 58.7 dB with the reference kernels, 60.0 with three layers read from planes
+// and 54.0 with its products on matrices, all in float sums. The kGateInvisibleDb rule alone sent it back to
+// the reference kernels: 12.1 ms instead of 3.3.
+inline constexpr double kGateOwnDb = 6.0;
+
+// What choices at db against the float twin add to the error of the reference kernels, at floor_db, as a
+// PSNR: the two errors, of independent roundings, add up in power. A network that warps an image has a low
+// floor of its own: 57.5 dB for GMFSS's IFNet, whose choices at 56.4 add an error of 62.9 dB. kGateExactDb if
+// they add none.
+double added_error_db(double floor_db, double db);
 
 // Whether choices at db against the float twin pass, the reference kernels being at floor_db. strict: "Speed
 // over precision" unchecked.
-constexpr bool passes_gate(double floor_db, double db, bool strict = false) {
-  // A float32 graph (exact floor) only has the kGateLossDb rule: precision is wanted there.
-  const bool exact = floor_db >= kGateExactDb;
-  const double floor = exact ? kGateExactFloorDb : floor_db;
-  return db >= floor - kGateLossDb || (!exact && db >= (strict ? kGateStrictDb : kGateInvisibleDb));
-}
+bool passes_gate(double floor_db, double db, bool strict = false);
 
 // What the autotuner's choices became. Ordered from best to worst: the build keeps the lesser of two verdicts
 // (backend.cpp, fallback of a table that the gate refuses).

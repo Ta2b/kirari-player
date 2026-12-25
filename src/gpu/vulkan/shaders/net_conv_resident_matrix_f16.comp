@@ -28,6 +28,8 @@
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
+#define KIRARI_ENTRY_HALVES
+#include "net_conv_entry.glsl"
 layout(constant_id = 30) const uint TM = 1;         // tiles of 16 output columns of a subgroup
 layout(constant_id = 32) const uint OUTS = 1;       // its tiles of 16 output channels
 layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
@@ -222,7 +224,7 @@ void main() {
 #define KIRARI_STORE_AHEAD(t)                                                              \
   [[unroll]] for (uint q = 0u; q < TURNS; ++q) {                                           \
     const uvec3 p = pack_of(q);                                                            \
-    scratch[((t) & 1u) * STEP_Q + p.x * ROW_Q + place(p.y) * PITCH + p.z] = ahead[q];      \
+    scratch[((t) & 1u) * STEP_Q + p.x * ROW_Q + place(p.y) * PITCH + p.z] = entry_halves(ahead[q]); \
   }
 
   MatrixSums sums[LIVE * SUMS];

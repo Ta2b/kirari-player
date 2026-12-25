@@ -275,7 +275,8 @@ TEST_CASE("Matrix Winograd: outputs stored by whole matrices", "[vk_backend][net
                 {.cin = 48, .cout = 48, .end = End::Leaky, .h = 16, .w = 130},
                 {.cin = 32, .cout = 32, .end = End::Relu, .n = 2, .h = 6, .w = 66},
                 {.cin = 12, .cout = 64, .end = End::Plain, .h = 10, .w = 130},
-                {.cin = 64, .cout = 16, .end = End::Relu, .h = 5, .w = 67}});
+                {.cin = 64, .cout = 16, .end = End::Relu, .h = 5, .w = 67},
+                {.cin = 64, .cout = 64, .end = End::Leaky, .h = 10, .w = 66, .leaky_input = true}});
 }
 
 TEST_CASE("Matrix Winograd: outputs stored value by value", "[vk_backend][net][conv][matrix_wino]") {

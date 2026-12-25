@@ -83,11 +83,17 @@ kirari::lower::Graph conv_layer(const Layer& layer) {
   add_weight(m, "w0", {layer.cin, kLayerInputs, 1, 1}, true, 61, 0.4F);
   add_weight(m, "w1", {layer.cout, layer.cin, layer.kh, layer.kw}, true, 62, 0.1F);
   add_weight(m, "b1", {layer.cout}, true, 63);
-  m.node("Conv", {"x", "w0"}, {"c0"}).node("Relu", {"c0"}, {"r0"});
+  if (layer.leaky_input) {
+    add_weight(m, "wz", {4, layer.cin, 1, 1}, true, 67);
+    m.node("Conv", {"x", "w0"}, {"r0"}).node("Conv", {"r0", "wz"}, {"z"});
+    m.node("LeakyRelu", {"r0"}, {"i0"}, {attr_float("alpha", 0.25F)});
+  } else {
+    m.node("Conv", {"x", "w0"}, {"c0"}).node("Relu", {"c0"}, {"r0"});
+  }
   add_residual(m, layer);
   const std::int64_t py = layer.kh / 2 * layer.dilation;
   const std::int64_t px = layer.kw / 2 * layer.dilation;
-  m.node("Conv", {"r0", "w1", "b1"}, {"tested"},
+  m.node("Conv", {layer.leaky_input ? "i0" : "r0", "w1", "b1"}, {"tested"},
          {attr_ints("pads", {py, px, py, px}), attr_ints("strides", {layer.stride, layer.stride}),
           attr_ints("dilations", {layer.dilation, layer.dilation})});
   std::string last = add_end(m, layer);
@@ -97,9 +103,11 @@ kirari::lower::Graph conv_layer(const Layer& layer) {
     last = "y";
   }
   m.output(last, kirari::lower::onnx::kFloat16);
+  if (layer.leaky_input) m.output("z", kirari::lower::onnx::kFloat16);
   kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
   require_ok(kirari::lower::infer_shapes(graph));
-  (void)require_value(kirari::lower::optimize(graph));
+  const auto stats = require_value(kirari::lower::optimize(graph));
+  REQUIRE(stats.input_activations == (layer.leaky_input ? 1 : 0));
   return graph;
 }
 

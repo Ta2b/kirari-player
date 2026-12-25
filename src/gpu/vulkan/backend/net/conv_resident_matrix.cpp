@@ -151,11 +151,12 @@ void add_matrix_resident_candidates(const lower::Graph& graph, const lower::Node
 
 namespace {
 
-// The residual is x: read in shared memory, where its rows are already.
+// The residual is x: read in shared memory, where its rows are already, as they came.
 bool residual_is_input(const lower::Node& n, const ConvConstants& e, const Window& win, const Desc4& x,
                        const Desc4& y) {
-  return e.residual == 1 && n.inputs[lower::kConvResidual] == n.inputs[lower::kConvX] && win.sh == 1 &&
-         win.sw == 1 && x.c == y.c && x.h == y.h && x.w == y.w;
+  return e.residual == 1 && n.inputs[lower::kConvResidual] == n.inputs[lower::kConvX] &&
+         std::get<lower::ConvAttrs>(n.attrs).in_slope == 1.0F && win.sh == 1 && win.sw == 1 && x.c == y.c &&
+         x.h == y.h && x.w == y.w;
 }
 
 // 16 identical rows of biases.

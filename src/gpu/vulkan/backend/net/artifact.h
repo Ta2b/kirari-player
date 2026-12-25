@@ -67,8 +67,10 @@ namespace kirari::gpu::vk::net {
 // registers of a group enters the duels (net/conv_held_wino.h); 58: InstanceNormalization by lines, with what
 // follows it (net/instance_norm.h), and the Conv of an input in planes (net/conv_planes.h); 59:
 // ArtifactData::waves; 61: a separable layer in one launch (net/conv_separable.h), whose buffers its shader
-// reaches by address
-inline constexpr std::uint32_t kArtifactVersion = 61;
+// reaches by address; 62: the LeakyRelus that only Convs read go into them (ConvAttrs::in_slope), and the
+// gate judges what the choices add to the error of the reference kernels (added_error_db): the artifacts sent
+// back to those are rebuilt
+inline constexpr std::uint32_t kArtifactVersion = 62;
 
 struct ShaderHash {
   std::string shader;

@@ -317,6 +317,42 @@ bool try_space(Graph& graph, std::size_t d, GraphIndex& index) {
   return true;
 }
 
+// An image that the network's caller holds in planes, too wide for the kernels that read planes.
+bool wide_in_planes(const Graph& graph, TensorId id, const OptimizeOptions& options) {
+  const Tensor& t = graph.tensors[id];
+  if (t.dims.size() != 4 || t.dims[1] < kNhwcMinChannels) return false;
+  if (is_graph_input(graph, id))
+    return !options.input_nhwc_external || t.dims[1] < options.input_nhwc_min_channels;
+  return is_graph_output(graph, id) && !options.output_nhwc_external;
+}
+
+// LeakyRelu whose every reader is a Conv that takes it as its image: each applies it as it reads the source,
+// as the larger of v and slope × v, which every slope up to 1 allows.
+bool try_input_activation(Graph& graph, std::size_t n, GraphIndex& index, const OptimizeOptions& options) {
+  const Node& act = graph.nodes[n];
+  const auto* leaky = std::get_if<LeakyReluAttrs>(&act.attrs);
+  if (act.op != OpKind::LeakyRelu || leaky == nullptr || !std::isfinite(leaky->alpha) || leaky->alpha >= 1.0F)
+    return false;
+  const TensorId x = act.inputs[0];
+  const TensorId y = act.outputs[0];
+  const std::span<const std::size_t> readers = index.readers(y);
+  if (readers.empty() || is_graph_output(graph, y) || wide_in_planes(graph, x, options)) return false;
+  const bool all = std::ranges::all_of(readers, [&](std::size_t r) {
+    const Node& conv = graph.nodes[r];
+    const auto* attrs = std::get_if<ConvAttrs>(&conv.attrs);
+    return conv.op == OpKind::Conv && attrs != nullptr && attrs->in_slope == 1.0F && !attrs->epilogue.gate &&
+           conv.inputs[kConvX] == y && std::ranges::count(conv.inputs, y) == 1;
+  });
+  if (!all) return false;
+  for (const std::size_t r : readers) {
+    Node& conv = graph.nodes[r];
+    std::get<ConvAttrs>(conv.attrs).in_slope = leaky->alpha;
+    conv.inputs[kConvX] = x;
+  }
+  graph.nodes.erase(graph.nodes.begin() + static_cast<std::ptrdiff_t>(n));
+  return true;
+}
+
 // After a fusion, the node at index n has changed: it is examined again.
 template <class Fn>
 int fuse_each(Graph& graph, Fn&& fuse) {
@@ -356,6 +392,12 @@ int fuse_activations(Graph& graph) {
 
 int fuse_spaces(Graph& graph) {
   return fuse_each(graph, try_space);
+}
+
+int fuse_input_activations(Graph& graph, const OptimizeOptions& options) {
+  return fuse_each(graph, [&options](Graph& g, std::size_t n, GraphIndex& index) {
+    return try_input_activation(g, n, index, options);
+  });
 }
 
 // Two nodes before the Mul disappear at each fusion: restart from the beginning rather than skip one

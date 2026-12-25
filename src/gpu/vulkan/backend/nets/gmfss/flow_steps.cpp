@@ -84,8 +84,7 @@ VkDeviceSize GmfssFlow::lay_out(VkBuffer buffer) {
   };
   region(
       [&](VkDeviceSize& at) {  // until the tokens at a quarter are there
-        zones_.planes_quarter = view(at, 2 * quarter * kTokenBytes);
-        zones_.planes_eighth = view(at, 2 * eighth * kTokenBytes);
+        zones_.features_eighth = view(at, 2 * eighth * kTokenBytes);
         tokens_eighth = {.tokens = view(at, rooms[kEighth].tokens),
                          .turned = view(at, rooms[kEighth].tokens),
                          .message = view(at, rooms[kEighth].tokens),
@@ -94,7 +93,7 @@ VkDeviceSize GmfssFlow::lay_out(VkBuffer buffer) {
       [&](VkDeviceSize& at) { tokens_quarter.tokens = view(at, rooms[kQuarter].tokens); },  // until the mask
       [&](VkDeviceSize& at) { zones_.fine = view(at, 2 * fusion * kVectorBytes); });
   region(
-      [&](VkDeviceSize& at) { zones_.kept = view(at, 2 * quarter * kTokenBytes); },
+      [&](VkDeviceSize& at) { zones_.features_quarter = view(at, 2 * quarter * kTokenBytes); },
       [&](VkDeviceSize& at) { tokens_quarter.turned = view(at, rooms[kQuarter].tokens); },
       [&](VkDeviceSize& at) {
         zones_.mask_input = view(at, 2 * quarter * (by_pixel_.mask ? 144U : 130U) * 2);
@@ -150,18 +149,12 @@ Chain::Groups by_pixels(const SizePush& size) {
 }  // namespace
 
 Done GmfssFlow::record_eighth(Recorder& recorder, PipelineCache& pipelines) const {
-  const Zones& z = zones_;
-  const GmflowTransformer::Entry later = transformer_->entry(kQuarter);
+  const GmflowTransformer::Zones& tokens = zones_.tokens[kEighth];
   if (auto ok = record_entry(recorder, pipelines, scales_[kEighth], transformer_->entry(kEighth),
-                             z.planes_eighth, positions_[kEighth], z.tokens[kEighth].tokens);
+                             zones_.features_eighth, positions_[kEighth], tokens.tokens);
       !ok)
     return ok;
-  Chain chain(recorder, pipelines);
-  chain.run("gmflow_tokens", flag(false),
-            std::array{z.planes_quarter, positions_[kQuarter], z.kept, later.places},
-            entry_push(scales_[kQuarter], later), by_tokens(scales_[kQuarter], 2));
-  if (!chain.done()) return chain.done();
-  return transformer_->record(recorder, pipelines, kEighth, z.tokens[kEighth], 0, onnx::kGmflowBlocks);
+  return transformer_->record(recorder, pipelines, kEighth, tokens, 0, onnx::kGmflowBlocks);
 }
 
 Done GmfssFlow::record_matching(Recorder& recorder, PipelineCache& pipelines) const {
@@ -173,7 +166,7 @@ Done GmfssFlow::record_matching(Recorder& recorder, PipelineCache& pipelines) co
   const GmflowTransformer::Entry entry = transformer_->entry(kQuarter);
   Chain chain(recorder, pipelines);
   chain.run("gmflow_quarter",
-            std::array{z.kept, positions_[kQuarter], z.flow_eighth[1], z.tokens[kQuarter].tokens,
+            std::array{z.features_quarter, positions_[kQuarter], z.flow_eighth[1], z.tokens[kQuarter].tokens,
                        z.flow_quarter[0], entry.places},
             entry_push(scales_[kQuarter], entry), by_tokens(scales_[kQuarter], 4));
   return chain.done();

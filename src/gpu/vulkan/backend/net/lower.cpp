@@ -209,6 +209,11 @@ std::expected<std::string, Refusal> Lowerer::shader(std::string_view base,
 void Lowerer::emit(std::size_t node, std::string shader, std::vector<std::uint32_t> constants,
                    std::vector<Binding> bindings, std::vector<std::uint32_t> push,
                    std::array<std::uint32_t, 3> groups) {
+  if (const auto* conv = std::get_if<lower::ConvAttrs>(&graph_.nodes[node].attrs);
+      conv != nullptr && conv->in_slope != 1.0F) {
+    constants.resize(detail::kInSlopeConstant, 0U);
+    constants.push_back(std::bit_cast<std::uint32_t>(conv->in_slope));
+  }
   program_.dispatches.push_back(Dispatch{.node = static_cast<std::uint32_t>(node),
                                          .shader = std::move(shader),
                                          .constants = std::move(constants),

@@ -11,6 +11,21 @@
 
 namespace kirari::lower {
 
+struct OptimizeOptions {
+  std::int64_t transpose_conv_channels = 0;      // > 0: transposes_as_convs, before the fusions
+  bool transpose_phases = false;                 // and one Conv without zeros per phase when it pays off,
+  std::int64_t transpose_phases_min_pixels = 0;  // on an input of at least this many pixels
+  bool input_nhwc = false;                       // inputs_as_nhwc, just before assign_layout
+  std::int64_t input_nhwc_min_channels = 0;      // for an input of at least this many channels (both)
+  bool input_nhwc_external = false;              // inputs_as_nhwc_external instead, after assign_layout
+  bool output_nhwc_external = false;             // outputs_as_nhwc_external, after assign_layout
+  bool float16 = true;                           // false: computed in float, fused weights not rounded
+};
+
+// Channels below which a tensor stays in Nchw: stored in groups of 16, the flow (2), an image (3) or a mask
+// (1) would read and write 5 to 16 times their useful bytes.
+inline constexpr std::int64_t kNhwcMinChannels = 8;
+
 // All the values folded in a graph, in bytes as the host stores them: the intermediate ones are only freed at
 // the end. GMFSS's pair takes the most of the player's networks, 596 MiB at the largest frame whose window
 // masks still fold (537 at 1280 × 768).
@@ -76,6 +91,13 @@ int fuse_gates(Graph& graph);
 // writes each value at its place in the rearranged output (Epilogue::space). One dispatch and one read and
 // write of the largest image fewer.
 int fuse_spaces(Graph& graph);
+
+// LeakyRelu that only Convs read, as their image, and that no Conv took in its epilogue: its source has other
+// readers, like that of a residual block that activates before it convolves (GMFSS's GridNet, feature and
+// metric networks). Each reader applies it as it reads the source (ConvAttrs::in_slope): one pass over the
+// image and one image written fewer. Not on a wide image that the network's caller holds in planes: its Convs
+// would leave their fast kernels to read it. After fuse_activations and fuse_gates.
+int fuse_input_activations(Graph& graph, const OptimizeOptions& options);
 
 // End of luma models wrapped in RGB (tools/upscale/wrap_luma_rgb.py, ArtCNN): Clip(Add(Resize(rgb −
 // Concat(Y', Y', Y')), Concat(L, L, L))), Y' a 1 × 1 Conv of rgb without bias, half-pixel linear Resize ×2, L
@@ -152,7 +174,7 @@ int tiles_as_expands(Graph& graph);
 // checked by infer_shapes. Returns the number of tensors brought down (pass_rank.cpp).
 int squeeze_unit_batch(Graph& graph);
 
-// Float rank-4 graph input with at least kNhwcMinChannels channels (pass_layout.cpp), that only Convs read as
+// Float rank-4 graph input with at least kNhwcMinChannels channels, that only Convs read as
 // an image: an Identity copies it just before its first reader, and assign_layout stores the copy in Nhwc16.
 // The Convs then read it in the layout of the fast variants (cooperative matrices, Winograd) instead of the
 // direct kernel on planes, like the X_2 packing of DistilDRBA's CUDA engine. One more copy of the input per
@@ -161,7 +183,7 @@ int inputs_as_nhwc(Graph& graph, std::int64_t min_channels = 0);
 // The same inputs (whatever their size in bytes) declared as Nhwc16, without a copy: the caller writes them
 // that way. After assign_layout; the number of inputs declared.
 int inputs_as_nhwc_external(Graph& graph, std::int64_t min_channels = 0);
-// Float rank-4 graph output with at least kNhwcMinChannels channels (pass_layout.cpp), written by a Conv or
+// Float rank-4 graph output with at least kNhwcMinChannels channels, written by a Conv or
 // by a Concat whose inputs are in Nhwc16: declared as Nhwc16, which the caller reads that way. The Concat's
 // inputs are written there in place, as channel slices (net/alias.cpp). After assign_layout; the number of
 // outputs declared.
@@ -178,6 +200,7 @@ struct PassStats {
   int activations = 0;
   int gates = 0;
   int spaces = 0;
+  int input_activations = 0;
   int luma_chroma = 0;
   int grid_transposes = 0;
   int transposes = 0;
@@ -188,17 +211,6 @@ struct PassStats {
   int tiles = 0;
   int space_pairs = 0;
   int constants = 0;
-};
-
-struct OptimizeOptions {
-  std::int64_t transpose_conv_channels = 0;      // > 0: transposes_as_convs, before the fusions
-  bool transpose_phases = false;                 // and one Conv without zeros per phase when it pays off,
-  std::int64_t transpose_phases_min_pixels = 0;  // on an input of at least this many pixels
-  bool input_nhwc = false;                       // inputs_as_nhwc, just before assign_layout
-  std::int64_t input_nhwc_min_channels = 0;      // for an input of at least this many channels (both)
-  bool input_nhwc_external = false;              // inputs_as_nhwc_external instead, after assign_layout
-  bool output_nhwc_external = false;             // outputs_as_nhwc_external, after assign_layout
-  bool float16 = true;                           // false: computed in float, fused weights not rounded
 };
 
 // All passes, in order. Requires known shapes (infer_shapes). Refuses a graph of too many nodes once its

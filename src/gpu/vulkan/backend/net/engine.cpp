@@ -167,6 +167,39 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
     arena_ = std::move(*arena);
   }
 
+  if (auto ok = keep_weights(alignment); !ok) return ok;
+  auto dummy = Buffer::create(context_, memory_, alignment, MemoryUse::Device);
+  if (!dummy) return std::unexpected(dummy.error());
+  const std::vector<std::byte> zeros(alignment, std::byte{0});
+  if (auto ok = upload(context_, memory_, *dummy, 0, zeros); !ok) return std::unexpected(ok.error());
+  dummy_ = std::move(*dummy);
+  if (program_.scratch_bytes > 0) {
+    auto scratch = Buffer::create(context_, memory_, program_.scratch_bytes, MemoryUse::Device);
+    if (!scratch) return std::unexpected(scratch.error());
+    scratch_ = std::move(*scratch);
+  }
+
+  VkDeviceSize ring_bytes = 0;
+  for (const std::uint64_t bytes : program_.rings) {
+    ring_offsets_.push_back(ring_bytes);
+    ring_bytes = align(ring_bytes + bytes, alignment);
+  }
+  if (ring_bytes > 0) {
+    auto rings = Buffer::create(context_, memory_, ring_bytes, MemoryUse::Device);
+    if (!rings) return std::unexpected(rings.error());
+    rings_ = std::move(*rings);
+  }
+
+  auto created = pipelines_of(pipelines, program_);
+  if (!created) return std::unexpected(created.error());
+  pipelines_ = std::move(*created);
+  constant_dispatches_ = leading_constant_dispatches(graph_, program_);
+  if (options_.fill)
+    if (auto ok = fill(*options_.fill); !ok) return ok;
+  return run_slices(0, constant_dispatches_, {}, {});
+}
+
+std::expected<void, Refusal> NetEngine::keep_weights(VkDeviceSize alignment) {
   // The blobs end to end, each aligned like a storage buffer view, uploaded once.
   VkDeviceSize total = 0;
   for (const auto& blob : program_.blobs) {
@@ -194,33 +227,21 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
     std::vector<float>().swap(tensor.value.f);
     std::vector<std::int64_t>().swap(tensor.value.i);
   }
-  auto dummy = Buffer::create(context_, memory_, alignment, MemoryUse::Device);
-  if (!dummy) return std::unexpected(dummy.error());
-  const std::vector<std::byte> zeros(alignment, std::byte{0});
-  if (auto ok = upload(context_, memory_, *dummy, 0, zeros); !ok) return std::unexpected(ok.error());
-  dummy_ = std::move(*dummy);
-  if (program_.scratch_bytes > 0) {
-    auto scratch = Buffer::create(context_, memory_, program_.scratch_bytes, MemoryUse::Device);
-    if (!scratch) return std::unexpected(scratch.error());
-    scratch_ = std::move(*scratch);
-  }
+  return {};
+}
 
-  VkDeviceSize ring_bytes = 0;
-  for (const std::uint64_t bytes : program_.rings) {
-    ring_offsets_.push_back(ring_bytes);
-    ring_bytes = align(ring_bytes + bytes, alignment);
+std::expected<void, Refusal> NetEngine::fill(std::uint32_t word) {
+  auto recorder = Recorder::begin(context_, memory_);
+  if (!recorder) return std::unexpected(recorder.error());
+  for (const std::optional<Buffer>* memory : {&arena_, &scratch_}) {
+    if (!*memory) continue;
+    if (auto ok = recorder->fill((*memory)->view(), word); !ok) return std::unexpected(ok.error());
   }
-  if (ring_bytes > 0) {
-    auto rings = Buffer::create(context_, memory_, ring_bytes, MemoryUse::Device);
-    if (!rings) return std::unexpected(rings.error());
-    rings_ = std::move(*rings);
-  }
-
-  auto created = pipelines_of(pipelines, program_);
-  if (!created) return std::unexpected(created.error());
-  pipelines_ = std::move(*created);
-  constant_dispatches_ = leading_constant_dispatches(graph_, program_);
-  return run_slices(0, constant_dispatches_, {}, {});
+  auto recording = recorder->finish();
+  if (!recording) return std::unexpected(recording.error());
+  if (auto ok = context_.submit(**recording); !ok) return std::unexpected(ok.error());
+  if (auto ok = context_.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
+  return {};
 }
 
 // --- Tensor views ---

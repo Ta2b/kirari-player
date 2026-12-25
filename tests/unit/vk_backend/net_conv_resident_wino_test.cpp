@@ -70,13 +70,15 @@ void check(NetRig& rig, const Case& c) {
 
 TEST_CASE("Resident Winograd: the interpreter's outputs", "[vk_backend][net][conv][wino_resident]") {
   // One strip or several, whole or not, an odd number of rows, more groups than units.
-  const std::array<Case, 11> cases{
+  const std::array<Case, 13> cases{
       {{{.cin = 32, .cout = 32, .end = End::Same, .h = 9, .w = 70}, {1, 1, 2, 3, 0}},
        {{.cin = 32, .cout = 32, .end = End::Same, .h = 8, .w = 60}, {2, 1, 1, 5, 1}},
        {{.cin = 64, .cout = 64, .end = End::Same, .h = 11, .w = 31}, {2, 1, 2, 2, 0}},
        {{.cin = 64, .cout = 64, .end = End::Same, .h = 6, .w = 30}, {1, 2, 2, 4, 1}},
        {{.cin = 96, .cout = 96, .end = End::Same, .h = 5, .w = 40}, {1, 2, 2, 1, 0}},
        {{.cin = 48, .cout = 48, .end = End::Leaky, .h = 7, .w = 29}, {1, 1, 1, 9, 0}},
+       {{.cin = 32, .cout = 32, .end = End::Leaky, .h = 9, .w = 60, .leaky_input = true}, {1, 1, 2, 3, 0}},
+       {{.cin = 32, .cout = 32, .end = End::Same, .h = 8, .w = 45, .leaky_input = true}, {2, 1, 1, 2, 1}},
        {{.cin = 48, .cout = 16, .end = End::Relu, .n = 2, .h = 7, .w = 33}, {1, 1, 1, 3, 0}},
        {{.cin = 16, .cout = 32, .end = End::Plain, .h = 4, .w = 90}, {2, 1, 1, 2, 0}},
        {{.cin = 32, .cout = 32, .end = End::Residual, .h = 10, .w = 45}, {1, 1, 2, 2, 0}},

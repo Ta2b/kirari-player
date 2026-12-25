@@ -48,9 +48,9 @@ class GmfssFlow {
   GmfssFlow& operator=(const GmfssFlow&) = delete;
 
   // What the networks write or read, both images or both directions side by side: the features at a quarter
-  // and at an eighth, the input and the output of the mask, those of the MetricNet.
-  const BufferView& features_quarter() const { return zones_.planes_quarter; }
-  const BufferView& features_eighth() const { return zones_.planes_eighth; }
+  // and at an eighth, by pixel; the input and the output of the mask, those of the MetricNet.
+  const BufferView& features_quarter() const { return zones_.features_quarter; }
+  const BufferView& features_eighth() const { return zones_.features_eighth; }
   const BufferView& mask_input() const { return zones_.mask_input; }
   const BufferView& mask() const { return zones_.mask; }
   const BufferView& metric_input() const { return zones_.metric_input; }
@@ -73,10 +73,9 @@ class GmfssFlow {
 
  private:
   struct Zones {
-    BufferView planes_quarter;
-    BufferView planes_eighth;
+    BufferView features_quarter;
+    BufferView features_eighth;
     std::array<GmflowTransformer::Zones, 2> tokens;  // of each scale
-    BufferView kept;                                 // the features at a quarter, as tokens
     std::array<BufferView, 2> flow_eighth;
     std::array<BufferView, 2> flow_quarter;
     BufferView mask_input;

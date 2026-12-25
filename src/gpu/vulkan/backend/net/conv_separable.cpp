@@ -70,8 +70,8 @@ bool ends_layer(const lower::Node& end, lower::TensorId v, lower::TensorId x) {
   if (end.op != lower::OpKind::Conv || attrs == nullptr || attrs->group != 1) return false;
   const lower::Epilogue& e = attrs->epilogue;
   const bool leaky = e.act == lower::Activation::LeakyRelu && e.alpha >= 0.0F && e.alpha <= 1.0F;
-  return leaky && e.residual && !e.gate && e.space <= 1 && end.inputs[lower::kConvX] == v &&
-         end.inputs[lower::kConvResidual] == x;
+  return leaky && attrs->in_slope == 1.0F && e.residual && !e.gate && e.space <= 1 &&
+         end.inputs[lower::kConvX] == v && end.inputs[lower::kConvResidual] == x;
 }
 
 }  // namespace
@@ -84,9 +84,11 @@ std::optional<std::size_t> separable_end(const lower::Graph& graph, std::size_t 
   const lower::TensorId v = n.outputs[0];
   const lower::Dims& dims = graph.tensors[x].dims;
   const std::int64_t channels = dims[1];
-  const lower::Epilogue& e = std::get<lower::ConvAttrs>(n.attrs).epilogue;
-  if (!target.matrix_lanes || e.residual || e.act != lower::Activation::None || channels % kSide != 0 ||
-      channels > kMostChannels || graph.tensors[v].dims != dims || !unseen(graph, v, aliases))
+  const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
+  const lower::Epilogue& e = attrs.epilogue;
+  if (!target.matrix_lanes || attrs.in_slope != 1.0F || e.residual || e.act != lower::Activation::None ||
+      channels % kSide != 0 || channels > kMostChannels || graph.tensors[v].dims != dims ||
+      !unseen(graph, v, aliases))
     return std::nullopt;
   const std::optional<std::size_t> end = sole_reader(graph, node, v);
   if (!end || !ends_layer(graph.nodes[*end], v, x)) return std::nullopt;

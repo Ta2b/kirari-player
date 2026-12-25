@@ -415,10 +415,10 @@ std::expected<void, Refusal> check_artifact(const ArtifactData& data, const Devi
 
 std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& profile) {
   const std::string text = std::format(
-      "{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}{}{}{}{}", request.model_id, request.model_sha256,
+      "{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}{}{}{}{}{}", request.model_id, request.model_sha256,
       lower::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion, kArtifactVersion,
-      request.strict ? "|strict" : "", request.unchecked ? "|unchecked" : "",
-      request.nhwc_input ? "|nhwc_in" : "",
+      request.strict ? "|strict" : "", request.float_sums ? "|float_sums" : "",
+      request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "",
       request.head_channels > 0
           ? std::format("|head{}{}", request.head_channels, request.head_fixed ? "f" : "t")
           : std::string(),

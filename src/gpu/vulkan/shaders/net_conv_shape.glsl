@@ -1,5 +1,6 @@
 // Shape of a Conv as specialization constants 0 to 29 (lower_detail.h, conv_constants): shared by all Conv
-// variants; each declares its own constants from 30 on (31: the group size).
+// variants; each declares its own constants from 30 on (31: the group size). Those that the lowering may leave
+// out mean the same at 0 as left out: the slope of the input (48, net_conv_entry.glsl) comes after zeros.
 layout(constant_id = 0) const uint TX = 0;
 layout(constant_id = 1) const uint TY = 0;
 layout(constant_id = 2) const uint TR = 0;

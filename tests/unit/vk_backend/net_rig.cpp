@@ -142,8 +142,11 @@ std::vector<kirari::lower::Value> run_program(NetRig& rig, const kirari::lower::
                                               net::Program program,
                                               std::span<const kirari::lower::NamedValue> inputs,
                                               std::chrono::nanoseconds timeout) {
-  auto engine = require_value(
-      net::NetEngine::create(*rig.context, *rig.memory, *rig.pipelines, graph, std::move(program)));
+  // A sentinel (0x7F: NaN in FP16, 3.4e38 in FP32), like vk_compute: a region that the engine does not write
+  // does not pass for a zero of the reference, nor for what the kernel tried before left there.
+  constexpr std::uint8_t kSentinel = 0x7F;
+  auto engine = require_value(net::NetEngine::create(*rig.context, *rig.memory, *rig.pipelines, graph,
+                                                     std::move(program), {.fill = 0x01010101U * kSentinel}));
 
   std::vector<Buffer> in_buffers;
   std::vector<BufferView> in_views;
@@ -162,10 +165,8 @@ std::vector<kirari::lower::Value> run_program(NetRig& rig, const kirari::lower::
   for (std::size_t k = 0; k < graph.outputs.size(); ++k) {
     Buffer buffer =
         require_value(Buffer::create(*rig.context, *rig.memory, engine->output_bytes(k), MemoryUse::Device));
-    // A sentinel (0x7F: NaN in FP16, 3.4e38 in FP32), like vk_compute: a region that the engine does not
-    // write does not pass for a zero of the reference, whatever the allocator returns.
     require_ok(upload(*rig.context, *rig.memory, buffer, 0,
-                      std::vector<std::byte>(engine->output_bytes(k), std::byte{0x7F})));
+                      std::vector<std::byte>(engine->output_bytes(k), std::byte{kSentinel})));
     out_views.push_back(buffer.view());
     out_buffers.push_back(std::move(buffer));
   }

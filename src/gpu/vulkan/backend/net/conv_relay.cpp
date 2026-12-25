@@ -30,7 +30,7 @@ std::optional<RelayLayer> square_layer(const lower::Graph& graph, const lower::N
                                        const Target& target) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
   if (!target.relay || node.op != lower::OpKind::Conv || attrs == nullptr || attrs->group != 1 ||
-      attrs->epilogue.residual || attrs->epilogue.space > 1 ||
+      attrs->epilogue.residual || attrs->epilogue.space > 1 || attrs->in_slope != 1.0F ||
       constant_input(graph, node, lower::kConvW) == nullptr)
     return std::nullopt;
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];

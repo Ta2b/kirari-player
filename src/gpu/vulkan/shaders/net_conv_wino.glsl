@@ -25,6 +25,10 @@
 #define WINO_UNPACK unpackHalf2x16
 #define WINO_SCALAR float
 #endif
+#ifdef KIRARI_CONV_PACKED
+#define KIRARI_ENTRY_HALVES
+#endif
+#include "net_conv_entry.glsl"
 
 layout(local_size_x_id = 31) in;
 
@@ -56,8 +60,9 @@ layout(constant_id = 30) const uint QUADS = 1;
 // 31: the workgroup size; 32 (PIX of net_conv.glsl): 1.
 layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
 layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1: CRD order, 0: DCR
-layout(constant_id = 35) const uint WT = 1;  // 2 × 2 tiles per invocation, side by side on the row
+layout(constant_id = 35) const uint WT_SET = 0;     // 2 × 2 tiles per invocation, side by side on the row; 0: one
 
+const uint WT = WT_SET == 0u ? 1u : WT_SET;
 const uint BLOCKS = (COUT + 4u * QUADS - 1u) / (4u * QUADS);
 const uint TILES_W = (WOUT + 2u * WT - 1u) / (2u * WT);  // groups of WT tiles
 const uint TILES_H = (HOUT + 1u) / 2u;
@@ -155,7 +160,7 @@ void main() {
             const uint ix = ox0 + c - PL;
             v.x = WINO_SCALAR(KIRARI_LOAD(src, TX, t_index(xd, n, ci, iy, ix)));
           }
-          e[r * COLS + c] = v;
+          e[r * COLS + c] = entry(v);
         }
       }
       WINO_D d[16 * WT];

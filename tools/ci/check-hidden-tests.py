@@ -32,6 +32,8 @@ MANUAL = {
     ("vk_backend", "drba_heads_bench"): "DistilDRBA block heads bench, times to read",
     ("vk_backend", "gmfss_pair_bench"): "GMFSS pair bench, in pieces, times to read",
     ("vk_backend", "gmfss_pair_bench_whole"): "GMFSS pair bench, the whole graph, times to read",
+    ("vk_backend", "gmfss_fusion_bench"): "GMFSS created-image bench, in pieces, times to read",
+    ("vk_backend", "gmfss_fusion_bench_whole"): "GMFSS created-image bench, the whole graph, times to read",
     ("vk_backend", "gmfss_flow_bench"): "GMFlow bench, a time per submission to read",
     ("vk_backend", "gmfss_flow_repeat"): "GMFlow launched twenty times, its bits counted on the machine's card",
     ("vk_backend", "rife_fused_bench"): "fused RIFE bench, times to read",

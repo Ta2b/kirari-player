@@ -34,6 +34,8 @@
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
+#define KIRARI_ENTRY_HALVES
+#include "net_conv_entry.glsl"
 layout(constant_id = 30) const uint PAIRS = 2;      // pairs of output rows of a group
 layout(constant_id = 32) const uint CG = 2;         // parts of the C output channels (subgroups per pair)
 layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
@@ -48,9 +50,10 @@ layout(constant_id = 39) const float G_HI = 0.0;
 // 1: weight tiles stored in columns (net/conv_cn_wino.cpp, cn_wino_weights; the gate in
 // matrix_weights_columns), trial --vk-weights-columns.
 layout(constant_id = 40) const uint B_COLS = 0;
-// Output columns of a group, 32 or 16 (net/conv_cn_wino.h, cn_wino_tile_width): at 16, twice as many groups
-// on a small grid.
-layout(constant_id = 41) const uint TW = 32;
+// Output columns of a group, 32 (0) or 16 (net/conv_cn_wino.h, cn_wino_tile_width): at 16, twice as many
+// groups on a small grid.
+layout(constant_id = 41) const uint TW_SET = 0;
+const uint TW = TW_SET == 0u ? 32u : TW_SET;
 
 const uint C = KIRARI_WINO_CHANNELS;               // input and output channels
 const uint NT = C / 16u;             // tiles of 16 channels
@@ -160,7 +163,7 @@ void main() {
     const int ix = int(x0 + p % HW) - 1;
     uvec4 v = uvec4(0u);
     if (iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN))
-      v = src4.v[((n * HIN + uint(iy)) * WIN + uint(ix)) * (CXP / 8u) + i % CQ];
+      v = entry_halves(src4.v[((n * HIN + uint(iy)) * WIN + uint(ix)) * (CXP / 8u) + i % CQ]);
     scratch[p * PITCH + i % CQ] = v;
   }
   barrier();

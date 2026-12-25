@@ -315,8 +315,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   if (const i18n::Translated reduced = reduced_precision_notice(label.name, precision); !reduced.empty()) {
     if (precision.loss_measured && precision.loss_db >= kInvisibleLossDb && !precision.half_storage)
       log_channel("app")->info(
-          "engine {}: reduced precision on {} layer(s), {:.1f} dB against the computation in "
-          "float, no notice on screen",
+          "engine {}: reduced precision on {} layer(s), which add an error of {:.1f} dB against the "
+          "computation in float, no notice on screen",
           label.name, precision.layers, precision.loss_db);
     else
       p.add_notice(reduced);

@@ -1,8 +1,8 @@
 // GMFSS Fortuna Union in the chain (upscale_gmfss.cpp): its two graphs found next to RIFE, fixed to
 // playback's padded planes, built then loaded at the work size, on an engine that runs them
-// (BackendCaps::gmfss). CUDA has kernels for both graphs; Vulkan has some for the pair, cut in pieces, and
-// goes back to the whole pair if they are refused. A refusal leaves RIFE alone, the reason in the log,
-// remembered for the session.
+// (BackendCaps::gmfss). CUDA and Vulkan have kernels for both graphs; under Vulkan, a graph cut in pieces
+// that is refused sends both back to the whole graphs, whose features are stored otherwise. A refusal of
+// those leaves RIFE alone, the reason in the log, remembered for the session.
 #include <expected>
 #include <filesystem>
 #include <memory>
@@ -21,6 +21,7 @@
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 #include "onnx/gmfss_fused.h"
+#include "onnx/gmfss_fusion_pieces.h"
 #include "onnx/gmfss_pair_pieces.h"
 #include "onnx/gmfss_pair_split.h"
 
@@ -37,61 +38,72 @@ std::expected<std::filesystem::path, Refusal> manifest_of(const std::filesystem:
   });
 }
 
-// The engines of GMFSS on a chain's backend; nothing in an engine: window closed during its build.
+// The two graphs, whole or replaced by the manifests of the engine's kernels.
+struct GmfssForm {
+  Derivation pair = nullptr;
+  Derivation fusion = nullptr;
+};
+constexpr GmfssForm kWhole{};
+// Under CUDA, GMFlow estimates the motion at the fusion's size, which the verdict judges against Vulkan.
+constexpr GmfssForm kCuda{.pair = onnx::derive_gmfss_pair, .fusion = onnx::derive_gmfss_fused};
+constexpr GmfssForm kPieces{.pair = onnx::derive_gmfss_pair_pieces,
+                            .fusion = onnx::derive_gmfss_fusion_pieces};
+
+// The engines of GMFSS on a chain's backend.
 struct GmfssLoad {
-  using Loaded = std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal>;
+  struct Engines {
+    std::unique_ptr<gpu::Engine> pair;
+    std::unique_ptr<gpu::Engine> fusion;
+  };
+  // Nothing: window closed during a build.
+  using Loaded = std::expected<std::optional<Engines>, Refusal>;
 
   Player& p;
   const gpu::BackendInit& init;
   const ChainEngines& c;
   const kernels::RifeGeometry& g;
   const GmfssModels& graphs;
-  InnerFallbacks& inner;
-  std::string pieces_key;  // of the pair in pieces refused under Vulkan
   bool on_cuda;
 
-  Loaded pair() const;
-  Loaded fusion() const;
+  Loaded engines(const GmfssForm& form) const;
 
  private:
-  Loaded engine(const std::filesystem::path& model, const gpu::Shape& shape, std::string name,
-                gpu::Lane lane) const {
-    return prepare_engine(p, init, *c.backend, model, shape,
-                          EngineLabel{.name = std::move(name),
-                                      .model = core::to_utf8(model.stem()),
-                                      .role = gpu::EngineRole::Interpolation,
-                                      .width = static_cast<int>(shape.dims[3]),
-                                      .height = static_cast<int>(shape.dims[2]),
-                                      .first_build_s = on_cuda ? 1.0 : kDefaultBuildSeconds},
-                          played_lane(lane, c.one_lane));
-  }
-  Loaded pair_engine(const std::filesystem::path& model) const {
-    return engine(model, gpu::Shape{.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}},
-                  i18n::tr("GMFSS (pair)"), gpu::Lane::Pair);
-  }
+  std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> engine(
+      const std::filesystem::path& graph, Derivation derive, const gpu::Shape& shape, std::string name,
+      gpu::Lane lane) const;
 };
 
-// Under CUDA, GMFlow estimates the motion at the fusion's size, which the verdict judges against Vulkan.
-GmfssLoad::Loaded GmfssLoad::pair() const {
-  if (!on_cuda && inner.refused(ChainStage::Motion, pieces_key) != nullptr) return pair_engine(graphs.pair);
-  const auto manifest =
-      manifest_of(graphs.pair, on_cuda ? onnx::derive_gmfss_pair : onnx::derive_gmfss_pieces, g);
-  Loaded loaded = manifest ? pair_engine(*manifest) : std::unexpected(manifest.error());
-  if (loaded || on_cuda || !engine_may_retry(loaded.error())) return loaded;
-  log_channel("app")->warn("GMFSS pair in pieces refused ({}): the whole graph", loaded.error().detail);
-  inner.failed(ChainStage::Motion, pieces_key, loaded.error());
-  return pair_engine(graphs.pair);
-}
-
-GmfssLoad::Loaded GmfssLoad::fusion() const {
-  std::filesystem::path model = graphs.fusion;
-  if (on_cuda) {
-    auto manifest = manifest_of(model, onnx::derive_gmfss_fused, g);
+std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> GmfssLoad::engine(
+    const std::filesystem::path& graph, Derivation derive, const gpu::Shape& shape, std::string name,
+    gpu::Lane lane) const {
+  std::filesystem::path model = graph;
+  if (derive != nullptr) {
+    auto manifest = manifest_of(graph, derive, g);
     if (!manifest) return std::unexpected(std::move(manifest.error()));
     model = std::move(*manifest);
   }
-  return engine(model, gpu::Shape{.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
-                i18n::tr("GMFSS (fusion)"), gpu::Lane::Interpolate);
+  return prepare_engine(p, init, *c.backend, model, shape,
+                        EngineLabel{.name = std::move(name),
+                                    .model = core::to_utf8(model.stem()),
+                                    .role = gpu::EngineRole::Interpolation,
+                                    .width = static_cast<int>(shape.dims[3]),
+                                    .height = static_cast<int>(shape.dims[2]),
+                                    .first_build_s = on_cuda ? 1.0 : kDefaultBuildSeconds},
+                        played_lane(lane, c.one_lane));
+}
+
+GmfssLoad::Loaded GmfssLoad::engines(const GmfssForm& form) const {
+  auto pair = engine(graphs.pair, form.pair,
+                     gpu::Shape{.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}},
+                     i18n::tr("GMFSS (pair)"), gpu::Lane::Pair);
+  if (!pair) return std::unexpected(std::move(pair.error()));
+  if (!*pair) return std::nullopt;
+  auto fusion =
+      engine(graphs.fusion, form.fusion, gpu::Shape{.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
+             i18n::tr("GMFSS (fusion)"), gpu::Lane::Interpolate);
+  if (!fusion) return std::unexpected(std::move(fusion.error()));
+  if (!*fusion) return std::nullopt;
+  return Engines{.pair = std::move(**pair), .fusion = std::move(**fusion)};
 }
 
 void configure_gmfss(ChainEngines& c, WorkSize size) {
@@ -165,22 +177,19 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   if (!fixed) return refused(fixed.error());
   // --gmfss-lanes: GMFSS alone on the parallel lanes, settled before its engines load (played_lane).
   c.one_lane = !p.options.gmfss_lanes;
-  const GmfssLoad load{.p = p,
-                       .init = init,
-                       .c = c,
-                       .g = g,
-                       .graphs = fixed->graphs,
-                       .inner = inner,
-                       .pieces_key = key_of("gmfss-pieces"),
-                       .on_cuda = on_cuda};
-  auto pair = load.pair();
-  if (!pair) return refused(pair.error());
-  if (!*pair) return false;
-  auto fusion = load.fusion();
-  if (!fusion) return refused(fusion.error());
-  if (!*fusion) return false;
-  c.gmfss_pair = std::move(**pair);
-  c.gmfss_fusion = std::move(**fusion);
+  const GmfssLoad load{.p = p, .init = init, .c = c, .g = g, .graphs = fixed->graphs, .on_cuda = on_cuda};
+  const std::string pieces_key = key_of("gmfss-pieces");
+  const bool in_pieces = !on_cuda && inner.refused(ChainStage::Motion, pieces_key) == nullptr;
+  auto engines = load.engines(on_cuda ? kCuda : in_pieces ? kPieces : kWhole);
+  if (!engines && in_pieces && engine_may_retry(engines.error())) {
+    log->warn("GMFSS in pieces refused ({}): the whole graphs", engines.error().detail);
+    inner.failed(ChainStage::Motion, pieces_key, engines.error());
+    engines = load.engines(kWhole);
+  }
+  if (!engines) return refused(engines.error());
+  if (!*engines) return false;
+  c.gmfss_pair = std::move((*engines)->pair);
+  c.gmfss_fusion = std::move((*engines)->fusion);
   if (on_cuda) c.native_networks.push_back(std::move(fixed->judged));
   configure_gmfss(c, size);
   return true;

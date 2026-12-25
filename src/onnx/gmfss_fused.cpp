@@ -22,9 +22,9 @@ namespace {
 constexpr std::string_view kHeader = "kirari-gmfss-fused";
 constexpr std::size_t kPieces = 2;
 
-// The first convolution of union's GridNet, and at most the nodes between it and the Concat of the images:
-// the PReLU the export decomposes (Relu, Neg, Mul, Sub), one Cast at most.
-constexpr std::string_view kHeadWeight = "gmfss.fusionnet.residual_model_head0.1.weight";
+// The first convolution of a head of union's GridNet, and at most the nodes between it and the Concat that
+// the head reads: the PReLU the export decomposes (Relu, Neg, Mul, Sub), one Cast at most.
+constexpr std::string_view kHeadWeight = "gmfss.fusionnet.residual_model_head{}.1.weight";
 constexpr std::size_t kHeadReach = 8;
 
 // A "key rest" line of the manifest; nothing: read.
@@ -42,6 +42,40 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
     return "field \"" + std::string(key) + "\" unknown";
   }
   return std::nullopt;
+}
+
+// The Concat that a head of the GridNet reads: going up from its first convolution, the first one met.
+std::expected<const OnnxFullNode*, Refusal> head_concat(const OnnxGraph& graph, std::size_t head) {
+  std::map<std::string_view, const OnnxFullNode*, std::less<>> producer;
+  for (const OnnxFullNode& node : graph.nodes)
+    for (const std::string& output : node.outputs) producer.emplace(output, &node);
+  const std::string weight = std::format(kHeadWeight, head);
+  const auto first = std::ranges::find_if(graph.nodes, [&](const OnnxFullNode& node) {
+    return node.op_type == "Conv" && node.inputs.size() >= 2 && node.inputs[1] == weight;
+  });
+  if (first == graph.nodes.end())
+    return refuse(RefusalCode::ModelMismatch,
+                  std::format("GMFSS: no union GridNet in the fusion (residual_model_head{} missing)", head));
+  std::deque<std::string_view> pending{first->inputs[0]};
+  std::set<std::string_view, std::less<>> seen;
+  std::size_t reached = 0;
+  while (!pending.empty() && reached < kHeadReach) {
+    const std::string_view tensor = pending.front();
+    pending.pop_front();
+    if (!seen.insert(tensor).second) continue;
+    const auto found = producer.find(tensor);
+    if (found == producer.end()) continue;  // graph input or constant
+    const OnnxFullNode& node = *found->second;
+    ++reached;
+    if (node.op_type == "Concat") {
+      // The images of the first head, [image0, IFNet, image1]; the features of both sides for the others.
+      if (node.inputs.size() != (head == 0 ? 3U : 2U)) break;
+      return &node;
+    }
+    pending.insert(pending.end(), node.inputs.begin(), node.inputs.end());
+  }
+  return refuse(RefusalCode::ModelMismatch,
+                std::format("GMFSS: no Concat of both sides before head {} of the GridNet", head));
 }
 
 }  // namespace
@@ -87,35 +121,22 @@ bool is_gmfss_fused_manifest(const std::filesystem::path& path) {
 std::expected<std::string, Refusal> gmfss_ifnet_tensor(std::span<const std::byte> fusion) {
   auto graph = read_onnx_graph(fusion);
   if (!graph) return std::unexpected(std::move(graph.error()));
-  std::map<std::string_view, const OnnxFullNode*, std::less<>> producer;
-  for (const OnnxFullNode& node : graph->nodes)
-    for (const std::string& output : node.outputs) producer.emplace(output, &node);
-  const auto head = std::ranges::find_if(graph->nodes, [](const OnnxFullNode& node) {
-    return node.op_type == "Conv" && node.inputs.size() >= 2 && node.inputs[1] == kHeadWeight;
-  });
-  if (head == graph->nodes.end())
-    return refuse(RefusalCode::ModelMismatch,
-                  "native GMFSS: no union GridNet in the fusion (residual_model_head0 missing)");
-  // Going up from the convolution, the first Concat met: that of the three images.
-  std::deque<std::string_view> pending{head->inputs[0]};
-  std::set<std::string_view, std::less<>> seen;
-  std::size_t reached = 0;
-  while (!pending.empty() && reached < kHeadReach) {
-    const std::string_view tensor = pending.front();
-    pending.pop_front();
-    if (!seen.insert(tensor).second) continue;
-    const auto found = producer.find(tensor);
-    if (found == producer.end()) continue;  // graph input or constant
-    const OnnxFullNode& node = *found->second;
-    ++reached;
-    if (node.op_type == "Concat") {
-      if (node.inputs.size() != 3) break;
-      return node.inputs[1];
-    }
-    pending.insert(pending.end(), node.inputs.begin(), node.inputs.end());
+  auto images = head_concat(*graph, 0);
+  if (!images) return std::unexpected(std::move(images.error()));
+  return (*images)->inputs[1];
+}
+
+std::expected<std::array<std::string, kGmfssGridInputs>, Refusal> gmfss_grid_inputs(
+    std::span<const std::byte> fusion) {
+  auto graph = read_onnx_graph(fusion);
+  if (!graph) return std::unexpected(std::move(graph.error()));
+  std::array<std::string, kGmfssGridInputs> names;
+  for (std::size_t head = 0; head < names.size(); ++head) {
+    auto concat = head_concat(*graph, head);
+    if (!concat) return std::unexpected(std::move(concat.error()));
+    names[head] = (*concat)->outputs[0];
   }
-  return refuse(RefusalCode::ModelMismatch,
-                "native GMFSS: no Concat of the three frames [image0, IFNet, image1] before the GridNet");
+  return names;
 }
 
 std::expected<std::vector<std::byte>, Refusal> gmfss_ifnet(std::span<const std::byte> fusion, int height,
