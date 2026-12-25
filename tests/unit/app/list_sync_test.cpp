@@ -269,7 +269,10 @@ TEST_CASE("Tracking: an offset is kept for its folder and its answer alone", "[a
   for (const char* folder : {"A", "B"}) REQUIRE(remember_folder_series(store, dir / folder, show));
   const auto path = kirari::app::play::tsv::path_field(dir / "B");
   REQUIRE(path);
+  CHECK_FALSE(folder_offset(store, *path, show));
   REQUIRE(remember_folder_offset(store, *path, show, 13));
+  CHECK(folder_offset(store, *path, show) == 13);
+  CHECK_FALSE(folder_offset(store, *path, {.anilist_id = 2, .title = "Show", .name_title = "Show"}));
   CHECK(folder_series(store, dir / "A", name) == show);
   CHECK(folder_series(store, dir / "B", name).value_or(show).offset == 13);
   REQUIRE(remember_folder_offset(store, *path, show, 12));  // no longer the answer it was found for

@@ -48,8 +48,10 @@ std::expected<void, Refusal> remember_folder_series(const std::filesystem::path&
                                                     const std::filesystem::path& folder,
                                                     const FolderSeries& series);
 
-// Keeps the offset deduced for this series in this folder, named as the store writes it: its disk may be
-// gone. Another answer kept since is left alone.
+// The offset kept for this answer in its folder, named as the store writes it: its disk may be gone.
+std::optional<int> folder_offset(const std::filesystem::path& store, std::string_view folder,
+                                 const FolderSeries& series);
+// Keeps the offset deduced for it; another answer kept meanwhile is left alone.
 std::expected<void, Refusal> remember_folder_offset(const std::filesystem::path& store,
                                                     std::string_view folder, const FolderSeries& series,
                                                     int offset);

@@ -570,11 +570,11 @@ TEST_CASE("Lists: an episode kept keeps its number when its disk is gone", "[app
   CHECK(scene.services.asked("progress:13,status:CURRENT") == 1);
 }
 
-// Once the episode is sent, the list no longer says that it was the next one.
+// Once the episode is written, its answer lost here, the list no longer says that it was the next one.
 TEST_CASE("Lists: the numbering found during another series' video is kept", "[app][list_tracker]") {
   Scene scene;
   scene.confirmed({.anilist_id = 101, .episodes = 25, .title = "Show Part 2", .name_title = "Show"});
-  scene.services.answer("SaveMediaListEntry", "{}");
+  scene.services.answer("SaveMediaListEntry", "", 503);
   scene.services.answer(
       "Media(id:101){nextAiring",
       R"({"data":{"Media":{"nextAiringEpisode":null,"relations":{"edges":[{"relationType":"PREQUEL",)"
@@ -599,6 +599,14 @@ TEST_CASE("Lists: the numbering found during another series' video is kept", "[a
       folder_series(scene.dir / "series.tsv", reopened.file.parent_path(), reopened.name.value());
   REQUIRE(kept);
   CHECK(kept->offset == 13);
+  // AniList had taken the write: the episode sent again is already in the list.
+  REQUIRE(fs::exists(scene.dir / "lists-waiting.tsv"));
+  scene.services.replace("Media(id:101)",
+                         R"({"data":{"Media":{"episodes":25,"mediaListEntry":{"progress":4}}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  tracker.follow(scene.at("Other - 02", 0.01));
+  CHECK(eventually([&] { return !fs::exists(scene.dir / "lists-waiting.tsv"); }));
+  CHECK(scene.services.asked("SaveMediaListEntry") == 1);
 }
 
 TEST_CASE("Lists: what waited goes during a video that is not an episode", "[app][list_tracker]") {

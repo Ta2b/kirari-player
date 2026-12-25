@@ -111,6 +111,19 @@ std::expected<void, Refusal> remember_folder_series(const std::filesystem::path&
   return write_entries(store, entries);
 }
 
+std::optional<int> folder_offset(const std::filesystem::path& store, std::string_view folder,
+                                 const FolderSeries& series) {
+  const std::scoped_lock lock(writers());
+  const auto entries = tsv::read_entries(store, tsv::ReadFor::Lookup, parse_line);
+  if (!entries) return std::nullopt;
+  for (const Entry& e : *entries) {
+    FolderSeries same = series;
+    same.offset = e.series.offset;
+    if (tsv::same_path(e.path, folder) && e.series == same) return e.series.offset;
+  }
+  return std::nullopt;
+}
+
 std::expected<void, Refusal> remember_folder_offset(const std::filesystem::path& store,
                                                     std::string_view folder, const FolderSeries& series,
                                                     int offset) {

@@ -334,11 +334,15 @@ void ListTracker::keep_offset(const QueuedSend& queued, int offset) {
 }
 
 void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>& lock) {
-  const std::optional<QueuedSend> queued = queue_.next();
+  std::optional<QueuedSend> queued = queue_.next();
   if (!queued) return;
   const ListWatch& watch = queued->watch;
   const FolderSeries& series = queued->series;
   lock.unlock();
+  // Found since the episode was queued, by a send whose answer was lost or by another player: the list may
+  // have moved, and no longer tell it.
+  if (const auto offset = folder_offset(folders_file_, queued->folder.path, series))
+    queued->series.offset = offset;
   ListAccounts accounts = read_list_accounts(accounts_file_);
   const ListAccounts read = accounts;
   const Asker asker{web_, private_dir_, stop};
