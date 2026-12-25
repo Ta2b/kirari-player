@@ -27,14 +27,15 @@ struct Look {
   static constexpr int kCell = 16;
   static constexpr std::size_t kCells = static_cast<std::size_t>(kSide / kCell) * (kSide / kCell);
   Gpu gpu;
-  Pile pile{0, 0, true};
+  Pile pile;
   GradeParams params = player_params(1000.0);
 
-  Look() {
+  explicit Look(int contrast = 0) : pile(contrast, 0, true) {
     require_device(gpu);
     REQUIRE(gpu.grade);
     set_player_output(gpu, pile, 1000.0);
     params.look_mixes = pile.mixes;
+    params.look_rest = Pile(0, 0, true).mixes;
     params.white_level = 0.40;
     params.an_gamut = 1.0;
     params.an_vivid = true;
@@ -75,6 +76,15 @@ Tint tint(const Color& nits) {
   const double b = 0.0259040371 * q[0] + 0.7827717662 * q[1] - 0.8086757660 * q[2];
   return {.hue = std::atan2(b, a) * 180.0 / std::numbers::pi, .chroma = std::hypot(a, b) / l};
 }
+// The same color, `share` times its chroma.
+Color chroma_scaled(const Color& nits, double share) {
+  const Color q = each(times(kToOklabLms, nits), [](double v) { return std::cbrt(std::max(v, 0.0)); });
+  const double l = 0.2104542553 * q[0] + 0.7936177850 * q[1] - 0.0040720468 * q[2];
+  return times(kFromOklabLms, each(q, [&](double v) {
+                 const double root = l + (v - l) * share;
+                 return root * root * root;
+               }));
+}
 Color source_light(const Color& code) {
   return times(kTo2020, each(code, [](double v) { return 203.0 * std::pow(v / 255.0, 2.4); }));
 }
@@ -112,19 +122,50 @@ TEST_CASE("HDR grade: every color gets the light of its level", "[render][gpu][c
   }
 }
 
-// The stack lifts dark vivid colors, blood or night, to twice their light: equal gains for all took it away.
-TEST_CASE("HDR grade: a dark vivid color keeps the light the look gives it", "[render][gpu][chain]") {
+// Blood or night: equal gains for all took a third of its light from a red scene.
+TEST_CASE("HDR grade: a dark vivid color shines more than a gray of its level", "[render][gpu][chain]") {
   Look look;
-  GradeParams before = look.params;
-  before.an_vivid = false;
   std::vector<Color> codes;
-  for (const Color& hue : {Color{1.0, 0.1, 0.1}, {0.1, 0.1, 1.0}, {0.6, 0.1, 1.0}, {1.0, 0.2, 0.7}})
-    for (const double level : {60.0, 90.0, 130.0, 160.0}) codes.push_back(scaled(hue, level));
-  const std::vector<Color> flat = look(codes, before);
+  for (const double level : {60.0, 90.0, 130.0}) {
+    codes.push_back({level, level, level});
+    for (const Color& hue : {Color{1.0, 0.1, 0.1}, {0.1, 0.1, 1.0}, {0.6, 0.1, 1.0}})
+      codes.push_back(scaled(hue, level));
+  }
   const std::vector<Color> shown = look(codes, look.params);
+  const auto gain = [&](std::size_t i) { return luminance(shown[i]) / luminance(source_light(codes[i])); };
   for (std::size_t i = 0; i < codes.size(); ++i) {
-    CAPTURE(codes[i], luminance(flat[i]), luminance(shown[i]));
-    CHECK(luminance(shown[i]) > 0.92 * luminance(flat[i]));
+    CAPTURE(codes[i], gain(i), gain(i / 4 * 4));
+    if (i % 4 != 0) CHECK(gain(i) > 1.2 * gain(i / 4 * 4));
+  }
+}
+
+// The light the stack gave a pure red or blue stood still while the source rose by half, then jumped.
+TEST_CASE("HDR grade: a dark red or blue brightens with the source", "[render][gpu][chain]") {
+  Look look;
+  constexpr std::size_t kSteps = 5;
+  std::vector<Color> codes;
+  for (const std::size_t channel : {std::size_t{0}, std::size_t{2}}) {
+    for (const double level : {70.0, 140.0}) {
+      for (std::size_t i = 0; i < kSteps; ++i) {
+        Color code{};
+        code[channel] = level;
+        code[1] = level / 14.0 * static_cast<double>(i);
+        codes.push_back(code);
+      }
+    }
+  }
+  const std::vector<Color> shown = look(codes, look.params);
+  for (std::size_t first = 0; first < codes.size(); first += kSteps) {
+    const auto rise = [&](const std::vector<Color>& light, std::size_t i) {
+      return luminance(light[first + i]) / luminance(light[first]);
+    };
+    std::vector<Color> source;
+    for (const Color& code : codes) source.push_back(source_light(code));
+    for (std::size_t i = 1; i < kSteps; ++i) {
+      CAPTURE(codes[first + i], rise(source, i), rise(shown, i));
+      CHECK(rise(shown, i) > 1.0 + 0.5 * (rise(source, i) - 1.0));
+      CHECK(rise(shown, i) < 1.0 + 1.5 * (rise(source, i) - 1.0) + 0.01);
+    }
   }
 }
 
@@ -142,20 +183,63 @@ TEST_CASE("HDR grade: hues stay close to the source's", "[render][gpu][chain]") 
   for (std::size_t i = 0; i < codes.size(); ++i) {
     const double turn = std::remainder(tint(shown[i]).hue - tint(source_light(codes[i])).hue, 360.0);
     CAPTURE(codes[i], turn);
-    CHECK(std::abs(turn) < 4.0);
+    CHECK(std::abs(turn) < 1.0);
   }
 }
 
-// Stone and wood in the dark took 2.2 to 3 times their chroma, when the rest of the image took 1.5: a brown
-// wall turned blood red.
+// Stone and wood in the dark took 2.2 to 3 times their chroma, when the rest of the image took 1.5, a brown
+// leather still 1.9 a little higher up: a wall and a chair turned blood red.
 TEST_CASE("HDR grade: a dark dull color is not tinted more than the others", "[render][gpu][chain]") {
   Look look;
-  const std::array<Color, 5> codes{{{48, 40, 36}, {36, 42, 46}, {50, 34, 28}, {42, 40, 48}, {44, 38, 30}}};
+  const std::array<Color, 7> codes{
+      {{48, 40, 36}, {36, 42, 46}, {50, 34, 28}, {42, 40, 48}, {44, 38, 30}, {66, 39, 39}, {64, 39, 31}}};
   const std::vector<Color> shown = look(codes, look.params);
   for (std::size_t i = 0; i < codes.size(); ++i) {
     const double gain = tint(shown[i]).chroma / tint(source_light(codes[i])).chroma;
     CAPTURE(codes[i], gain);
-    CHECK(gain < 1.7);
+    CHECK(gain < 1.6);
+    if (codes[i][0] > codes[i][2]) CHECK(gain < 1.4);  // the warm ones
+  }
+}
+
+// The stack and the gamut expansion carried a sky or a night of neons past P3: the display cut them there,
+// and their shades with them.
+TEST_CASE("HDR grade: vivid colors stay within P3 and keep room for their shades", "[render][gpu][chain]") {
+  Look look;
+  constexpr std::size_t kSide3 = 6;
+  std::vector<Color> codes{{72, 168, 232}, {88, 184, 232}, {24, 72, 88}, {24, 56, 88}, {40, 88, 104}};
+  const std::size_t shades = codes.size();
+  for (std::size_t i = 0; i < kSide3 * kSide3 * kSide3; ++i)
+    codes.push_back(scaled({static_cast<double>(i % kSide3), static_cast<double>(i / kSide3 % kSide3),
+                            static_cast<double>(i / kSide3 / kSide3)},
+                           51.0));
+  const std::vector<Color> shown = look(codes, look.params);
+  for (std::size_t i = 0; i < codes.size(); ++i) {
+    // The room for the shades: 2 % more chroma, still within P3.
+    const Color color = i < shades ? chroma_scaled(shown[i], 1.02) : shown[i];
+    CAPTURE(codes[i], color);
+    CHECK(lowest(times(kToP3, color)) >= -0.006 * luminance(color));
+  }
+}
+
+// "LUT contrast" removed or doubled: soft colors follow it, as they followed the stack.
+TEST_CASE("HDR grade: the sliders of the LUTs move the saturation of soft colors", "[render][gpu][chain]") {
+  const std::array<Color, 3> codes{{{134, 102, 90}, {120, 78, 99}, {78, 88, 120}}};
+  const auto chromas = [&](int contrast) {
+    Look look(contrast);
+    std::vector<double> out;
+    for (const Color& color : look(codes, look.params)) out.push_back(tint(color).chroma);
+    return out;
+  };
+  const std::vector<double> rest = chromas(0);
+  const std::vector<double> less = chromas(-100);
+  const std::vector<double> more = chromas(100);
+  for (std::size_t i = 0; i < codes.size(); ++i) {
+    CAPTURE(codes[i], less[i] / rest[i], more[i] / rest[i]);
+    CHECK(less[i] < 0.90 * rest[i]);
+    CHECK(less[i] > 0.65 * rest[i]);
+    CHECK(more[i] > 1.12 * rest[i]);
+    CHECK(more[i] < 1.50 * rest[i]);
   }
 }
 

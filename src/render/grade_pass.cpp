@@ -8,12 +8,14 @@
 #include <cmath>
 #include <cstddef>
 #include <format>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "render/display_model.h"
+#include "render/gamut_widening.h"
 #include "render/grade_axis.h"
 #include "render/shaders.h"
 #include "render/source_light.h"
@@ -49,10 +51,11 @@ pl_shader_var uniform(pl_var var, const void* data) {
 
 using Nodes = std::array<float, kGradeTableSize>;
 
-pl_shader_var node_uniform(const char* name, const Nodes& nodes) {
+template <std::size_t N>
+pl_shader_var array_uniform(const char* name, const std::array<float, N>& values) {
   pl_var var = pl_var_float(name);
-  var.dim_a = kGradeTableSize;
-  return uniform(var, nodes.data());
+  var.dim_a = static_cast<int>(N);
+  return uniform(var, values.data());
 }
 
 // --- Text of the stack ---
@@ -87,13 +90,15 @@ std::string lut_input(const CubeLut& lut) {
                      hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
 
-// The occupied slots in order, each LUT blended at its strength.
+// The occupied slots in order, each LUT blended at its strength, from kg_mix[first].
 std::string stack_glsl(const std::array<const CubeLut*, kLookSlots>& luts, const Stack& stack) {
-  std::string out = "vec3 kg_stack(vec3 c) {\n";
+  std::string out = "vec3 kg_stack(vec3 c, int first) {\n";
   for (std::size_t i = 0; i < kLookSlots; ++i) {
     if (luts.at(i) == nullptr) continue;
-    out += std::format("    if (kg_mix[{0}] > 0.0) c = mix(c, kg_lut(KG_LUT{1}, {2}, {3}.0), kg_mix[{0}]);\n",
-                       i, stack.lut.at(i), lut_input(*luts.at(i)), luts.at(i)->size - 1);
+    out += std::format(
+        "    if (kg_mix[first + {0}] > 0.0) c = mix(c, kg_lut(KG_LUT{1}, {2}, {3}.0), kg_mix[first + "
+        "{0}]);\n",
+        i, stack.lut.at(i), lut_input(*luts.at(i)), luts.at(i)->size - 1);
   }
   return out + "    return c;\n}\n";
 }
@@ -123,9 +128,9 @@ struct Values {
 
 // What the table holds: it is filled again when this changes.
 struct Content {
-  std::array<float, kLookSlots> mixes{};
-  float toe = 0.0F;        // the source's lifted white; 0: no look
-  float reference = 0.0F;  // 0: no compression
+  std::array<float, 2 * kLookSlots> mixes{};  // the strengths of the stack, then those of the reference look
+  float toe = 0.0F;                           // the source's lifted white; 0: no look
+  float reference = 0.0F;                     // 0: no compression
   float curve = 0.0F;
   float gain = 1.0F;
   float gamut = 0.0F;
@@ -135,6 +140,13 @@ struct Content {
   bool look() const { return toe > 0.0F; }
   bool display() const { return reference > 0.0F; }
   bool vivid() const { return grays.top > 0.0; }
+  // The sliders of the LUTs moved from 0, where colors follow the curve of grays.
+  bool moved() const {
+    return vivid() &&
+           !std::ranges::equal(std::span(mixes).first(kLookSlots), std::span(mixes).last(kLookSlots));
+  }
+  // The stack is read node by node: without the curve of grays, or for what its sliders add.
+  bool stacked() const { return look() && (!vivid() || moved()); }
   bool any() const { return look() || display(); }
   friend bool operator==(const Content&, const Content&) = default;
 };
@@ -254,9 +266,14 @@ void GradePass::Impl::set_values() {
 
   content = {};
   if (look) {
-    for (std::size_t i = 0; i < kLookSlots; ++i)
-      content.mixes.at(i) =
-          slots.at(i) == nullptr ? 0.0F : static_cast<float>(std::clamp(p.look_mixes.at(i), 0.0, 1.0));
+    const std::array<double, kLookSlots>& rest = rest_mixes(p);
+    const auto strength = [&](double mix, std::size_t i) {
+      return slots.at(i) == nullptr ? 0.0F : static_cast<float>(std::clamp(mix, 0.0, 1.0));
+    };
+    for (std::size_t i = 0; i < kLookSlots; ++i) {
+      content.mixes.at(i) = strength(p.look_mixes.at(i), i);
+      content.mixes.at(kLookSlots + i) = strength(rest.at(i), i);
+    }
     // The softened toe goes with the stack: its thresholds follow the source's lifted white.
     content.toe = static_cast<float>(white * kAnimeLift);
   }
@@ -378,6 +395,7 @@ bool GradePass::Impl::fill(pl_dispatch dispatch) {
   Nodes nits{};
   Nodes codes{};
   Nodes grays{};
+  const auto curve_rest = static_cast<float>(content.grays.rest_peak);
   for (std::size_t i = 0; i < nits.size(); ++i) {
     const double at = axis_nits(content.axis, static_cast<double>(i));
     nits.at(i) = static_cast<float>(at);
@@ -387,19 +405,17 @@ bool GradePass::Impl::fill(pl_dispatch dispatch) {
           static_cast<float>(shown_gray(params, slots, *tune, at) * kContentReferenceNits / tune->reference);
   }
   std::vector<pl_shader_desc> descs;
-  if (content.look()) {
+  if (content.stacked()) {
     for (std::size_t t = 0; t < luts.size(); ++t)
       descs.push_back(sampled(lut_names[t].c_str(), luts[t], PL_TEX_SAMPLE_NEAREST));
   }
   descs.push_back(storage("KG_TABLE", table));
-  std::vector<pl_shader_var> vars{node_uniform("kg_axis_nits", nits)};
-  if (content.look()) {
-    vars.push_back(node_uniform("kg_axis_code", codes));
-    pl_var mix = pl_var_float("kg_mix");
-    mix.dim_a = static_cast<int>(kLookSlots);
-    vars.push_back(uniform(mix, content.mixes.data()));
-    vars.push_back(uniform(pl_var_float("kg_toe"), &content.toe));
+  std::vector<pl_shader_var> vars{array_uniform("kg_axis_nits", nits)};
+  if (content.stacked()) {
+    vars.push_back(array_uniform("kg_axis_code", codes));
+    vars.push_back(array_uniform("kg_mix", content.mixes));
   }
+  if (content.look()) vars.push_back(uniform(pl_var_float("kg_toe"), &content.toe));
   if (content.display()) {
     vars.push_back(uniform(pl_var_float("kg_reference"), &content.reference));
     vars.push_back(uniform(pl_var_float("kg_curve"), &content.curve));
@@ -408,17 +424,19 @@ bool GradePass::Impl::fill(pl_dispatch dispatch) {
   }
   if (content.vivid()) {
     vars.push_back(uniform(pl_var_vec2("kg_ends"), content.ends.data()));
-    vars.push_back(node_uniform("kg_axis_gray", grays));
+    vars.push_back(array_uniform("kg_axis_gray", grays));
+    vars.push_back(array_uniform("kg_widening", p3_widening()));
+    vars.push_back(uniform(pl_var_float("kg_curve_rest"), &curve_rest));
     add_axis(vars);
   }
   std::string text(shaders::grade_table);
   constexpr std::string_view kMark = "//@KG_STACK@";
-  text.replace(text.find(kMark), kMark.size(), content.look() ? stack : std::string());
+  text.replace(text.find(kMark), kMark.size(), content.stacked() ? stack : std::string());
   text = std::format(
       "#define KG_NODES {}\n#define KG_LOOK {:d}\n#define KG_DISPLAY {:d}\n#define KG_VIVID {:d}\n"
-      "#define KG_AXIS {:d}\n{}{}",
-      kGradeTableSize, content.look(), content.display(), content.vivid(), content.vivid(),
-      shaders::grade_common, text);
+      "#define KG_MOVED {:d}\n#define KG_SLOTS {}\n#define KG_AXIS {:d}\n{}{}",
+      kGradeTableSize, content.stacked(), content.display(), content.vivid(), content.moved(), kLookSlots,
+      content.vivid(), shaders::grade_common, text);
   pl_custom_shader custom{};
   custom.header = text.c_str();
   custom.body = "kg_build();";

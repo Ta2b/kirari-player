@@ -110,19 +110,23 @@ void warp_pairs(Motion m, out uint w[7]) {
 }
 
 // The 28 channels in FP16 pairs.
-void x_pairs(uvec2 o, out uint w[14]) {
-  const Motion m = motion_at(o);
-  const Found f = found_at(o);
+void x_words(Motion m, float instant, Found f, out uint w[14]) {
   uint warps[7];
   warp_pairs(m, warps);
   [[unroll]] for (uint k = 0u; k < 7u; ++k) w[k] = warps[k];
-  w[7] = packHalf2x16(vec2(x_instant(), f.mask));
+  w[7] = packHalf2x16(vec2(instant, f.mask));
   w[8] = packHalf2x16(f.first.xy);
   w[9] = packHalf2x16(f.first.zw);
   w[10] = packHalf2x16(f.second.xy);
   w[11] = packHalf2x16(f.second.zw);
   w[12] = packHalf2x16(m.flow.xy);
   w[13] = packHalf2x16(m.flow.zw);
+}
+
+void x_pairs(uvec2 o, out uint w[14]) {
+  const Motion m = motion_at(o);
+  const Found f = found_at(o);
+  x_words(m, x_instant(), f, w);
 }
 
 #endif  // KIRARI_RIFE_FUSED_GLUE_GLSL

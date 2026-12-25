@@ -4,8 +4,10 @@ The anime HDR grade ([`anime-hdr.md`](anime-hdr.md)) runs the image through a st
 (`anime_look_layers`, `src/app/play/screen/look_catalog.cpp`), after the anime pass and before the true OLED black. The
 stack chains the LUTs, each one read as is and mixed at its intensity (19 fixed slots: 11 LUTs are used by default, 19
 with the sliders at 100, the others are at intensity 0 and skipped; four textures, one per file). The image never walks
-the stack: the GPU walks it once for each node of the grade's table (`src/render/grade_pass.h`), again when a slider
-moves, without reading any file again. The files are read at the first HDR output and kept until the player closes; an
+the stack, which acts in two ways: it draws the curve of grays, whose light colors follow, and its sliders move the
+saturation of colors as they move its own ([`anime-hdr.md`](anime-hdr.md), "Levels on screen"). The GPU only walks it
+for the second, once for each node of the grade's table (`src/render/grade_pass.h`) when a slider is not at 0, without
+reading any file again. The files are read at the first HDR output and kept until the player closes; an
 SDR output reads neither them nor the table. `--bake-looks` writes a 65-point table, for another player.
 
 A correction surrounds the stack ([`anime-hdr.md`](anime-hdr.md), "Levels on screen"): below RGB 48, a softened toe

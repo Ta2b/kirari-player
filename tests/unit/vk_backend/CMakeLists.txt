@@ -36,6 +36,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_resident_matrix_test.cpp
     net_conv_resident_wino_test.cpp
     net_conv_matrix_wino_test.cpp
+    net_conv_held_stride_test.cpp
     net_conv_held_wino_test.cpp
     net_conv_lane_wino_test.cpp
     net_conv_resident_test.cpp
@@ -57,6 +58,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_gate_test.cpp
     net_gmfss_test.cpp
     net_hoist_test.cpp
+    net_head_split_test.cpp
     net_output_trim_test.cpp
     net_measure_test.cpp
     net_ops_test.cpp

@@ -29,7 +29,8 @@ void add_residual(ModelBuilder& m, const Layer& layer) {
       layer.end != End::BlockCat)
     return;
   add_weight(m, "wr", {layer.cout, kLayerInputs, 1, 1}, true, 64, 0.3F);
-  m.node("Conv", {"x", "wr"}, {"cr"}).node("Relu", {"cr"}, {"r"});
+  m.node("Conv", {"x", "wr"}, {"cr"}, {attr_ints("strides", {layer.stride, layer.stride})});
+  m.node("Relu", {"cr"}, {"r"});
 }
 
 // The end of "tested": the name of the tensor it gives.

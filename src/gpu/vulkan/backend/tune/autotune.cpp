@@ -818,10 +818,7 @@ std::expected<Measured, Refusal> Autotuner::measure_with(PipelineCache& cache, c
         const Dispatch& d = program.dispatches[k];
         views.clear();
         for (const Binding& b : d.bindings) views.push_back(view(b));
-        if (auto ok =
-                recorder.dispatch(*(*pipelines)[k], views, {}, std::as_bytes(std::span(d.push)), d.groups);
-            !ok)
-          return ok;
+        if (auto ok = record_dispatch(recorder, context_, *(*pipelines)[k], d, views); !ok) return ok;
       }
     }
     return {};

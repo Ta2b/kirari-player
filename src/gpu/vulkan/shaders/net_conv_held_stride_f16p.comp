@@ -1,0 +1,171 @@
+#version 450
+// 3 × 3 Conv of stride 2, pad 1, whose weights stay in the registers of a group, on packed halves: 72 products per
+// invocation and column of its strip, between two readings of shared memory (net/conv_held_stride.h, held_stride.glsl).
+//
+// To be compiled without spirv-opt, as net_conv_held_wino_f16p.comp.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#include "net_tensor.glsl"
+#extension GL_EXT_buffer_reference2 : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+
+layout(local_size_x_id = 31) in;
+
+#include "net_conv_shape.glsl"
+layout(constant_id = 30) const uint OWNERS = 1;  // packs of eight output channels of a group
+layout(constant_id = 32) const uint SEATS = 1;   // invocations of each
+layout(constant_id = 33) const uint ROUNDS = 0;  // of sums, from invocation to invocation
+layout(constant_id = 34) const uint SIGNS = 0;   // 1: see net_activated_pair.glsl
+#include "net_activated_pair.glsl"
+
+const uint PAIRS = (CIN + 1u) / 2u;
+#include "held_stride.glsl"
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Packs { uvec4 v; };
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Floats { float v; };
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words { uint v; };
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer WordsOut { uint v; };
+layout(push_constant) uniform Push {
+  Packs x;        // Nhwc16, eight channels at a time
+  Packs weights;  // [share of the outputs][four registers][invocation]
+  Floats bias;
+  Words residual;  // stored as y
+  WordsOut y;      // Nhwc16, two channels at a time
+} pc;
+
+const uint LANES = SEATS * OWNERS;
+const uint SHARES = COUT / (8u * OWNERS);
+
+// --- The list of rows ---
+
+// The strips of all the images follow each other, each with the rows of its image.
+const int ROWS = int(HOUT), STRIPS = int((WOUT + COLS - 1u) / COLS), LIST = int(N) * STRIPS * ROWS;
+struct Place {
+  int image, strip, row;
+};
+Place place(int p) { return Place(p / ROWS / STRIPS, p / ROWS % STRIPS, p % ROWS); }
+Place after(Place s) {
+  const bool down = s.row + 1 < ROWS, right = s.strip + 1 < STRIPS;
+  return Place(down || right ? s.image : s.image + 1, down ? s.strip : (right ? s.strip + 1 : 0), down ? s.row + 1 : 0);
+}
+
+// --- The input ---
+
+const uint PACKS = (CIN + 7u) / 8u;                         // of input channels
+const uint ENTRIES = 2u * SEEN * PACKS;                     // of a step: rows, columns, packs
+const uint TAKES = (ENTRIES + LANES - 1u) / LANES;          // of an invocation
+uvec4 asked[TAKES];
+
+void ask(Place at, bool listed) {
+  [[unroll]] for (uint i = 0u; i < TAKES; ++i) {
+    const uint n = i * LANES + gl_LocalInvocationIndex, point = n / PACKS;
+    const int x = (at.strip * int(COLS) * 2 - 1) + int(point % SEEN), y = 2 * at.row + int(point / SEEN);
+    asked[i] = uvec4(0u);
+    if (listed && n < ENTRIES && x >= 0 && x < int(WIN) && y < int(HIN))
+      asked[i] = (pc.x + ((at.image * int(HIN) + y) * int(WIN) + x) * int(CXP / 8u) + int(n % PACKS)).v;
+  }
+}
+
+void enter() {
+  [[unroll]] for (uint i = 0u; i < TAKES; ++i) {
+    const uint n = i * LANES + gl_LocalInvocationIndex, point = n / PACKS, column = point % SEEN;
+    if (n < ENTRIES)
+      [[unroll]] for (uint e = 0u; e < 4u; ++e) {
+        const uint pair = n % PACKS * 4u + e;
+        // Nothing is known of what follows the last channel of an odd number.
+        const uint seen = pair == CIN / 2u ? 0xffffu : ~0u;
+        if (pair < PAIRS)
+          inputs[pair * QUADS + column / 2u][point / SEEN * 2u + column % 2u] =
+              packFloat2x16(entry_pair(unpackFloat2x16(asked[i][e] & seen)));
+      }
+  }
+}
+
+// --- The output ---
+
+const uint LEAVES = (COLS * WORDS + LANES - 1u) / LANES;  // pairs of outputs of an invocation
+f16vec2 base[LEAVES], above[LEAVES];
+uint residual[LEAVES];
+
+void gather() {
+  [[unroll]] for (uint i = 0u; i < LEAVES; ++i) {
+    const uint n = i * LANES + gl_LocalInvocationIndex;
+    [[dont_flatten]] if (n < COLS * WORDS) above[i] = gathered(n / WORDS, n % WORDS);
+  }
+}
+
+// The pixel of the output that the invocation writes with its value i, or -1.
+int pixel_of(Place at, uint i) {
+  const uint n = i * LANES + gl_LocalInvocationIndex;
+  const int x = at.strip * int(COLS) + int(n / WORDS);
+  return n < COLS * WORDS && x < int(WOUT) ? (at.image * ROWS + at.row) * int(WOUT) + x : -1;
+}
+// Its pair of channels.
+int word_of(uint i, uint share) { return int(share * WORDS + (i * LANES + gl_LocalInvocationIndex) % WORDS); }
+
+void ask_residual(Place at, uint share) {
+  if (RESIDUAL == 0u) return;
+  [[unroll]] for (uint i = 0u; i < LEAVES; ++i) {
+    const int pixel = pixel_of(at, i);
+    residual[i] = pixel >= 0 ? (pc.residual + pixel * int(CRP / 2u) + word_of(i, share)).v : 0u;
+  }
+}
+
+void finish(Place at, uint share) {
+  [[unroll]] for (uint i = 0u; i < LEAVES; ++i) {
+    f16vec2 v = above[i] + base[i];
+    if (RESIDUAL == 1u) v += unpackFloat2x16(residual[i]);
+    const uint bits = packFloat2x16(activated(v));
+    const int pixel = pixel_of(at, i);
+    if (pixel >= 0) (pc.y + pixel * int(CYP / 2u) + word_of(i, share)).v = bits;
+  }
+}
+
+// --- The steps ---
+
+void main() {
+  // The groups of a share of the output channels divide the list between them.
+  const uint share = gl_WorkGroupID.x % SHARES;
+  const int group = int(gl_WorkGroupID.x / SHARES), groups = int(gl_NumWorkGroups.x / SHARES);
+  const int from = group * (LIST / groups) + min(group, LIST % groups);
+  const int end = from + LIST / groups + (group < LIST % groups ? 1 : 0);
+  if (from == end) return;
+
+  [[unroll]] for (uint k = 0u; k < HELD / 4u; ++k) {
+    const uvec4 v = (pc.weights + int((share * (HELD / 4u) + k) * LANES + gl_LocalInvocationIndex)).v;
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) held[4u * k + e] = unpackFloat2x16(v[e]);
+  }
+  [[unroll]] for (uint i = 0u; i < LEAVES; ++i) {
+    const int channel = int((share * WORDS + (i * LANES + gl_LocalInvocationIndex) % WORDS) * 2u);
+    base[i] = f16vec2((pc.bias + channel).v, (pc.bias + channel + 1).v);
+  }
+
+  // The step before the first one only makes the sums that it leaves to it.
+  Place leaves, here = place(max(from - 1, 0)), enters = place(from);  // of the steps p - 1, p and p + 1
+  ask(here, from > 0);
+  enter();
+  barrier();
+  begin_strip();
+  [[dont_unroll]] for (int p = from - 1; p < end; ++p) {
+    read_inputs();
+    gather();
+    ask(enters, p + 1 < end);
+    if (p > from) ask_residual(leaves, share);
+    barrier();
+    if (here.row == 0) begin_strip();
+    multiply(0u);
+    if (p > from) finish(leaves, share);
+    [[unroll]] for (uint c = 1u; c < COLS; ++c) multiply(c);
+    leave_sums();
+    enter();
+    barrier();
+    leaves = here;
+    here = enters;
+    enters = after(enters);
+  }
+  gather();
+  ask_residual(leaves, share);
+  finish(leaves, share);
+}

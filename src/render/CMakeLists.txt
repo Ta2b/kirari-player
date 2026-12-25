@@ -1,7 +1,7 @@
 # render: libplacebo composition, grade, subtitles, OSD; offscreen for export. In the vertical slice: the HDR
 # grade (a compute pass, decide_grade), which the app/play display puts on OUTPUT.
 kirari_add_module(render
-  SOURCES cube_lut.cpp display_model.cpp anime4k.cpp film_grain.cpp flash_dim.cpp grade.cpp grade_axis.cpp grade_curve.cpp grade_params.cpp grade_pass.cpp graded_scale.cpp output_tune.cpp sharpen.cpp source_light.cpp "${CMAKE_CURRENT_BINARY_DIR}/render_shaders.cpp"
+  SOURCES cube_lut.cpp display_model.cpp anime4k.cpp film_grain.cpp flash_dim.cpp gamut_widening.cpp grade.cpp grade_axis.cpp grade_curve.cpp grade_params.cpp grade_pass.cpp graded_scale.cpp output_tune.cpp sharpen.cpp source_light.cpp "${CMAKE_CURRENT_BINARY_DIR}/render_shaders.cpp"
           "${CMAKE_CURRENT_BINARY_DIR}/anime4k_shaders.cpp"
   DEPS kirari::core kirari::dep::placebo)
 

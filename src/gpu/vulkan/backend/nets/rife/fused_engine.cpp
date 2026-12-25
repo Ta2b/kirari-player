@@ -107,8 +107,10 @@ std::string rife_fused_artifact_key(const RifeFusedKey& key) {
   for (std::size_t i = 0; i < key.artifacts.size(); ++i) artifacts += (i == 0 ? "" : "|") + key.artifacts[i];
   const std::string_view output =
       key.motion ? "motion" : (key.warp == kernels::RifeWarp::CatmullRom ? "image-cubic" : "image");
-  const std::string_view finish =
-      key.matrix_blocks ? "fin-matrices" : (key.fused_tail ? "fin-fondue" : "fin");
+  const std::string_view finish = key.matrix_blocks ? "fin-matrices"
+                                  : key.fused_ends  ? "fins-fondues"
+                                  : key.fused_tail  ? "fin-fondue"
+                                                    : "fin";
   return std::format("rife-fused-vk:{}x{}:{}:{}:{}:{}", key.height, key.width, output, reduce, finish,
                      artifacts);
 }
@@ -144,9 +146,11 @@ std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text)
     if (!d) return std::nullopt;
     key.plan.reduce[k] = *d;
   }
-  if (head[3] != "fin" && head[3] != "fin-fondue" && head[3] != "fin-matrices") return std::nullopt;
+  if (head[3] != "fin" && head[3] != "fin-fondue" && head[3] != "fins-fondues" && head[3] != "fin-matrices")
+    return std::nullopt;
   key.matrix_blocks = head[3] == "fin-matrices";
-  key.fused_tail = key.matrix_blocks || head[3] == "fin-fondue";
+  key.fused_ends = key.matrix_blocks || head[3] == "fins-fondues";
+  key.fused_tail = key.fused_ends || head[3] == "fin-fondue";
   if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width)) return std::nullopt;
   for (const std::string_view path : split(text, '|')) key.artifacts.emplace_back(path);
   if (key.artifacts.size() != key.first_block() + static_cast<std::size_t>(key.plan.blocks))
@@ -168,9 +172,10 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
   if (pieces.size() != key.first_block() + blocks)
     return refuse(RefusalCode::InputMismatch, "fused RIFE: wrong number of pieces");
   const std::uint32_t matrix_subgroup = fused_glue_matrix_subgroup(target);
-  if (layers.block_tails.size() != (key.matrix_blocks ? blocks - 1 : 0) ||
-      layers.encoder.has_value() != key.matrix_blocks || (key.matrix_blocks && matrix_subgroup == 0))
-    return refuse(RefusalCode::InputMismatch, "fused RIFE: layers of the blocks by matrices");
+  if (layers.block_tails.size() != (key.fused_ends ? blocks - 1 : 0) ||
+      layers.encoder.has_value() != key.matrix_blocks || (key.matrix_blocks && matrix_subgroup == 0) ||
+      layers.encoder_tail.has_value() != (key.fused_ends && !key.matrix_blocks))
+    return refuse(RefusalCode::InputMismatch, "fused RIFE: layers that the engine computes");
   auto textures = RifeTextures::create(context, memory, h, w);
   if (!textures) return std::unexpected(textures.error());
   std::unique_ptr<RifeFusedEngine> engine(
@@ -201,12 +206,19 @@ RifeFusedEngine::~RifeFusedEngine() = default;
 
 Done RifeFusedEngine::take_encoder(std::span<const std::unique_ptr<VulkanEngine>> pieces,
                                    const RifeFusedLayers& layers, const net::Target& target) {
-  if (!layers.encoder)  // one image at a time (fusion3): the encoder of the old split, in a batch of 2, is
-                        // refused
-    return expect_piece(*pieces[0], "encoder", {1, 3, height_, width_},
-                        {1, kFusedEncodePlanes, height_, width_});
-  encoder_cut_ = rife_encoder_cut(target);
-  return take(encoder_, rife_encoder_weights(*layers.encoder, encoder_cut_), kFusedEncodePlanes);
+  if (layers.encoder) {
+    encoder_cut_ = rife_encoder_cut(target);
+    return take(encoder_, rife_encoder_weights(*layers.encoder, encoder_cut_), kFusedEncodePlanes);
+  }
+  lower::Dims out{1, kFusedEncodePlanes, height_, width_};
+  if (layers.encoder_tail) {
+    encoding_groups_ = rife_held_encoding_groups(target);
+    if (auto ok = take(encoder_, rife_held_encoding_weights(*layers.encoder_tail), kRifeHeldFeatures); !ok)
+      return ok;
+    out = {1, kRifeHeldFeatures, height_ / 2, width_ / 2};
+  }
+  // One image at a time (fusion3): the encoder of the old split, in a batch of 2, is refused.
+  return expect_piece(*pieces[0], "encoder", {1, 3, height_, width_}, out);
 }
 
 Done RifeFusedEngine::take_blocks(const RifeFusedKey& key,
@@ -228,7 +240,7 @@ Done RifeFusedEngine::take_blocks(const RifeFusedKey& key,
     const bool last = k == plan_.blocks - 1;
     lower::Dims out{1, 4 * kRifeYHalves, y.height / 2, y.width / 2};
     if (last) out = {1, kRifeLastYChannels, y.height, y.width};
-    if (last ? layers.tail.has_value() : key.matrix_blocks) {
+    if (last ? layers.tail.has_value() : key.fused_ends) {
       if (auto ok = take_tail(k, last ? *layers.tail : layers.block_tails[i], target); !ok) return ok;
       out = {1, tails_[i].channels, y.height / 2, y.width / 2};
     }
@@ -240,6 +252,11 @@ Done RifeFusedEngine::take_blocks(const RifeFusedKey& key,
 }
 
 Done RifeFusedEngine::read_layouts() {
+  if (encoding_groups_ != 0) {
+    const lower::Graph& g = pieces_[0]->net().graph();
+    if (g.tensors[g.outputs[0]].layout != lower::Layout::Nhwc16)
+      return refuse(RefusalCode::InputMismatch, "fused RIFE: features of the encoder outside Nhwc16");
+  }
   for (int k = 0; k < plan_.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     const lower::Graph& g = pieces_[first_block_ + i]->net().graph();
@@ -252,7 +269,7 @@ Done RifeFusedEngine::read_layouts() {
 
 Done RifeFusedEngine::allocate() {
   std::int64_t in = 0;
-  std::int64_t out = encoder_.buffer ? 0 : encode_elements();
+  std::int64_t out = first_block_ == 0 ? 0 : encode_elements();
   for (int k = 0; k < plan_.blocks; ++k) {
     in = std::max(in, input_elements(k));
     out = std::max(out, output_elements(k));
@@ -275,7 +292,12 @@ Done RifeFusedEngine::take(TakenWeights& taken, const std::expected<KernelWeight
 
 Done RifeFusedEngine::take_head(int k, const net::ConvHead& head, const net::Target& target) {
   const auto i = static_cast<std::size_t>(k);
-  if (matrix_subgroup_ == 0) return take(heads_[i], rife_glue_conv_params(head), head.out_channels);
+  if (matrix_subgroup_ == 0) {
+    held_glue_ = rife_held_glue_cut(target, head.out_channels);
+    return take(heads_[i],
+                held_glue_ ? rife_held_glue_weights(head, *held_glue_) : rife_glue_conv_params(head),
+                head.out_channels);
+  }
   glue_cuts_[i] = rife_glue_cut(target, k, head.out_channels);
   return take(heads_[i], rife_glue_weights(head, glue_cuts_[i].weights_columns), head.out_channels);
 }
@@ -283,7 +305,15 @@ Done RifeFusedEngine::take_head(int k, const net::ConvHead& head, const net::Tar
 Done RifeFusedEngine::take_tail(int k, const net::ConvTail& tail, const net::Target& target) {
   const auto i = static_cast<std::size_t>(k);
   const bool last = k == plan_.blocks - 1;
-  if (last && matrix_subgroup_ == 0) return take(tails_[i], rife_fused_tail_params(tail), tail.in_channels);
+  if (matrix_subgroup_ == 0) {
+    if (!last ||
+        (tail.in_channels == kRifeHeldFinishChannels && (motion_ || warp_ == kernels::RifeWarp::Bilinear)))
+      held_ends_[i] = rife_held_end_cut(target, tail.in_channels);
+    if (!last && !held_ends_[i])
+      return refuse(RefusalCode::InputMismatch, std::format("fused RIFE: end of block {} refused", k));
+    return take(tails_[i], held_ends_[i] ? rife_held_end_weights(tail) : rife_fused_tail_params(tail),
+                tail.in_channels);
+  }
   if (last && !motion_) return take(tails_[i], rife_fused_tail_matrix(tail), tail.in_channels);
   end_cuts_[i] = rife_end_cut(target, tail.in_channels, last);
   return take(tails_[i], rife_end_weights(tail, last, end_cuts_[i].weights_columns), tail.in_channels);
@@ -564,10 +594,13 @@ Done record_rife_fused_finish_matrix(PipelineCache& pipelines, Recorder& recorde
 // --- What a call replays ---
 
 Done RifeFusedEngine::record_image(Recorder& recorder, unsigned slot, const BufferView& planes) {
-  if (encoder_.buffer)
+  if (first_block_ == 0)
     return record_rife_fused_encode(pipelines_, recorder, textures_, slot, planes, encoder_, encoder_cut_);
-  return record_rife_fused_pack(pipelines_, recorder, textures_, slot, planes,
-                                area(outputs_at_, encode_elements()));
+  const BufferView left = area(outputs_at_, encode_elements());
+  if (encoding_groups_ != 0)
+    return record_rife_fused_encoding_held(pipelines_, recorder, textures_, slot, planes, left, encoder_,
+                                           encoding_groups_);
+  return record_rife_fused_pack(pipelines_, recorder, textures_, slot, planes, left);
 }
 
 Done RifeFusedEngine::record_block_input(Recorder& recorder, const BufferView& input, unsigned first, int k) {
@@ -582,6 +615,9 @@ Done RifeFusedEngine::record_block_input(Recorder& recorder, const BufferView& i
 Done RifeFusedEngine::record_head(Recorder& recorder, const BufferView& input, unsigned first, int k) {
   const TakenWeights& head = heads_[static_cast<std::size_t>(k)];
   const BufferView out = area(0, input_elements(k));
+  if (held_glue_)
+    return record_rife_fused_glue_held(pipelines_, recorder, plan_, input, textures_, first, head, out,
+                                       *held_glue_);
   if (matrix_subgroup_ == 0)
     return record_rife_fused_glue_conv(pipelines_, recorder, plan_, k, input, textures_, first, head, out);
   return record_rife_fused_glue_matrix(pipelines_, recorder, plan_, k, input, textures_, first, head, out,
@@ -593,6 +629,8 @@ Done RifeFusedEngine::record_found(Recorder& recorder, int k) {
   const BlockTable table = textures_.stored_table(plan_, k);
   const BufferView left = area(outputs_at_, output_elements(k));  // F or Y
   if (!tails_[i].buffer) return record_rife_fused_tables(pipelines_, recorder, table, left);
+  if (const auto& cut = held_ends_[i])
+    return record_rife_fused_tables_held(pipelines_, recorder, table, left, tails_[i], *cut);
   return record_rife_fused_tables_matrix(pipelines_, recorder, table, left, tails_[i], end_cuts_[i]);
 }
 
@@ -616,6 +654,8 @@ Done RifeFusedEngine::record_finish(Recorder& recorder, const BufferView& input,
       .motion = motion_, .warp = warp_, .first = outputs[0], .mask = motion_ ? outputs[1] : BufferView{}};
   const BufferView left = area(outputs_at_, output_elements(plan_.blocks - 1));  // F or Y
   if (!tail.buffer) return record_rife_fused_finish(pipelines_, recorder, input, textures_, left, end);
+  if (const auto& cut = held_ends_[last])
+    return record_rife_fused_finish_held(pipelines_, recorder, input, textures_, left, tail, end, *cut);
   if (matrix_subgroup_ == 0)
     return record_rife_fused_finish_conv(pipelines_, recorder, input, textures_, left, tail, end);
   if (motion_)
@@ -651,7 +691,7 @@ Done RifeFusedEngine::submit_images(BackendQueue& queue, Start& start, const Rin
   for (unsigned image = 0; image < kernels::kFusedImages; ++image) {
     if (!ring_.encodes(pass, image)) continue;
     const BufferView planes = image_view(start.io[0], image);
-    if (!encoder_.buffer) {
+    if (first_block_ != 0) {
       if (auto ok = submit_net(queue, *pieces_[0], planes, area(outputs_at_, encode_elements())); !ok)
         return ok;
     }

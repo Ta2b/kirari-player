@@ -16,7 +16,7 @@ src/gpu/span_fp8/package.cpp	kirari::gpu::span_fp8::parse	29	53
 src/gpu/vulkan/backend/io/frames.cpp	kirari::gpu::vk::VulkanKernelOps::staging_for	26	65
 src/gpu/vulkan/backend/net/alias.cpp	kirari::gpu::vk::net::Planner::slice_channels	26	24
 src/gpu/vulkan/backend/net/lower_conv.cpp	kirari::gpu::vk::net::Lowerer::conv_matrix	34	80
-src/gpu/vulkan/backend/tune/autotune.cpp	kirari::gpu::vk::net::Autotuner::measure_with	40	133
+src/gpu/vulkan/backend/tune/autotune.cpp	kirari::gpu::vk::net::Autotuner::measure_with	40	130
 src/gpu/vulkan/compute/spirv_access.cpp	kirari::gpu::vk::spirv_readonly_bindings	37	51
 src/lower/import_attrs.cpp	kirari::lower::detail::import_attrs	36	80
 src/lower/interpreter.cpp	kirari::lower::run	28	61

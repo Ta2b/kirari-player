@@ -67,13 +67,14 @@ void check(NetRig& rig, const Case& c, bool signs) {
 
 // One strip or several, whole or not, an odd number of rows, more groups than units, a share of the output
 // channels or several, their inputs in one part or in several, an activation read with the image.
-const std::array<Case, 14> kCases{
+const std::array<Case, 15> kCases{
     {{{.cin = 32, .cout = 32, .end = End::Same, .h = 9, .w = 70}, {4, 1, 3, 2, 4, 3}},
      {{.cin = 32, .cout = 32, .end = End::Same, .h = 8, .w = 60}, {2, 1, 2, 1, 4, 5}},
      {{.cin = 64, .cout = 64, .end = End::Same, .h = 11, .w = 31}, {4, 2, 2, 2, 4, 2}},
      {{.cin = 64, .cout = 64, .end = End::Same, .h = 6, .w = 30}, {4, 1, 3, 1, 8, 4}},
      {{.cin = 96, .cout = 96, .end = End::Same, .h = 5, .w = 40}, {4, 1, 2, 1, 6, 1}},
      {{.cin = 48, .cout = 48, .end = End::Leaky, .h = 7, .w = 29}, {3, 1, 2, 1, 6, 9}},
+     {{.cin = 48, .cout = 48, .end = End::Same, .h = 9, .w = 37}, {6, 2, 2, 3, 4, 3}},
      {{.cin = 48, .cout = 16, .end = End::Relu, .n = 2, .h = 7, .w = 33}, {2, 1, 2, 1, 4, 3}},
      {{.cin = 16, .cout = 32, .end = End::Plain, .h = 4, .w = 90}, {4, 1, 2, 1, 2, 2}},
      {{.cin = 32, .cout = 32, .end = End::Residual, .h = 10, .w = 45}, {2, 1, 1, 1, 4, 2}},
@@ -139,7 +140,7 @@ TEST_CASE("Held Winograd: the cut of each width", "[vk_backend][net][conv][held_
   CHECK(cut(128) == Cut{2, 2, 3, 1, 4, 22});
   CHECK(cut(96) == Cut{4, 1, 3, 1, 6, 22});
   CHECK(cut(64) == Cut{4, 1, 4, 1, 4, 22});
-  CHECK(cut(48) == Cut{3, 1, 4, 1, 6, 22});
+  CHECK(cut(48) == Cut{6, 2, 3, 3, 4, 22});
   CHECK(cut(32) == Cut{4, 1, 4, 2, 4, 44});
   // Neither a slope per channel nor a fused DepthToSpace.
   CHECK(cut(64, End::PRelu).empty());

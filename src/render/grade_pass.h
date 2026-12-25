@@ -3,9 +3,10 @@
 // hook of the renderer or from one image to another.
 //
 // The table holds what follows from the light of a pixel alone: the look (up to nineteen LUTs and their
-// softened toe) and the compression toward the display. It is filled at the first render that needs it, then
-// again after a change of LUT, strength or display. An approximation: 0.06 dE ITP on average against the
-// LUTs read one after the other in double precision, 0.5 for one color in a hundred.
+// softened toe) and the compression toward the display, or the light and the saturation of colors drawn from
+// their curve of grays (GradeParams::an_vivid). It is filled at the first render that needs it, then again
+// after a change of LUT, strength or display. An approximation: 0.06 dE ITP on average against the same grade
+// in double precision, 0.6 for one color in a hundred.
 #pragma once
 
 #include <array>

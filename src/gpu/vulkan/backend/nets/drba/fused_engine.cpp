@@ -60,8 +60,8 @@ std::array<VkImageView, kGlueImages> glue_images(const DrbaTextures& textures, i
   return views;
 }
 
-// The inputs (the first in float16, the next, "fixed", in planes) and the output of a piece, in planes except
-// out_layout.
+// The inputs, in float16 (from the second on, "fixed", in Nhwc16), and the output of a piece, in planes
+// except out_layout.
 Done expect(VulkanEngine& piece, std::string_view what, std::span<const lower::Dims> in,
             const lower::Dims& out, lower::Layout out_layout = lower::Layout::Nchw) {
   const lower::Graph& g = piece.net().graph();
@@ -74,7 +74,7 @@ Done expect(VulkanEngine& piece, std::string_view what, std::span<const lower::D
   if (g.inputs.size() != in.size() || g.outputs.size() != 1) return refused();
   for (std::size_t i = 0; i < in.size(); ++i) {
     const lower::Tensor& x = g.tensors[g.inputs[i]];
-    if (x.type != lower::DataType::F16 || x.dims != in[i] || (i > 0 && x.layout != lower::Layout::Nchw))
+    if (x.type != lower::DataType::F16 || x.dims != in[i] || (i > 0 && x.layout != lower::Layout::Nhwc16))
       return refused();
   }
   const lower::Tensor& y = g.tensors[g.outputs[0]];
@@ -241,15 +241,10 @@ Done expect_block(const DrbaFusedKey& key, std::span<const std::unique_ptr<Vulka
   const kernels::DrbaFusedDims x = kernels::drba_fused_x(k, key.height, key.width);
   const kernels::DrbaFusedDims y = kernels::drba_fused_y(k, key.height, key.width);
   // The remainder stops at F, the input of the final ConvTranspose (at half of Y), when another kernel
-  // computes it. Otherwise at Y: by phase, or for the last block the channels that the end reads.
-  lower::Dims out{1, 4 * kRifeYHalves, y.height / 2, y.width / 2};
-  lower::Layout out_layout = lower::Layout::Nhwc16;
-  if (key.matrices) {
-    out[1] = tails[i].in_channels;
-  } else if (k == kLast) {
-    out = {1, kDrbaFusedReadChannels, y.height, y.width};
-    out_layout = lower::Layout::Nchw;
-  }
+  // computes it. Otherwise at Y, by phase: for the last block, the channels that the end reads.
+  lower::Dims out{1, 4 * (k == kLast ? kDrbaFusedReadChannels : kRifeYHalves), y.height / 2, y.width / 2};
+  const lower::Layout out_layout = lower::Layout::Nhwc16;
+  if (key.matrices) out[1] = tails[i].in_channels;
   if (key.matrices && head && k == kLast)  // there: expect_pieces checked it
     return expect(*pieces[i + 1], "block 2 without its head",
                   std::array{lower::Dims{1, head->out_channels, x.height / 2, x.width / 2}}, out, out_layout);
@@ -259,7 +254,8 @@ Done expect_block(const DrbaFusedKey& key, std::span<const std::unique_ptr<Vulka
     return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: fixed part without one output");
   heads[i] = fixed.tensors[fixed.outputs[0]].dims;
   if (auto ok = expect(fixed_part, std::format("fixed head of block {}", k),
-                       std::array{lower::Dims{1, kDrbaFusedFixedChannels, x.height, x.width}}, heads[i]);
+                       std::array{lower::Dims{1, kDrbaFusedFixedChannels, x.height, x.width}}, heads[i],
+                       lower::Layout::Nhwc16);
       !ok)
     return ok;
   VulkanEngine& rest = *pieces[i + 1];
@@ -467,7 +463,7 @@ Done DrbaFusedEngine::record_finish(Recorder& recorder, std::span<const BufferVi
                                     bool motion) const {
   const SizePush push{u32(height()), u32(width())};
   const std::array buffers{last_y_view(), io[0], io[1], io[2], motion ? io[3] : io[2]};
-  const std::array constants{motion ? 1U : 0U};
+  const std::array constants{motion ? 1U : 0U, tail(kLast).buffer ? 0U : 1U};
   return detail::run(pipelines_, recorder, "drba_fused_finish", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
                      {detail::groups_for(push.width), detail::groups_for(push.height), 1});

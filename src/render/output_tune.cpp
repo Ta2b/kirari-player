@@ -27,11 +27,6 @@ constexpr double kContentTop = 10000.0;
 constexpr double kGrayStart = 40.0;
 constexpr double kGrayBlend = 6.5;
 
-// The strengths of the reference look.
-const std::array<double, kLookSlots>& rest_mixes(const GradeParams& p) {
-  return std::ranges::any_of(p.look_rest, [](double mix) { return mix > 0.0; }) ? p.look_rest : p.look_mixes;
-}
-
 // The anime pass on a gray (kg_anime, shaders/grade-pass.glsl): lift, deep blacks, punch, shoulder.
 double anime_neutral(const GradeParams& p, double nits) {
   double c = nits * p.an_lift;
@@ -105,6 +100,10 @@ double black_depth(const GradeParams& p) {
   const double series =
       std::clamp((p.fs_series >= 0.0 ? p.fs_series : 0.13 * p.sdr_white) / p.sdr_white, 0.0, 1.0);
   return p.shadows * smoothstep(0.03, 0.40, series);
+}
+
+const std::array<double, kLookSlots>& rest_mixes(const GradeParams& p) {
+  return std::ranges::any_of(p.look_rest, [](double mix) { return mix > 0.0; }) ? p.look_rest : p.look_mixes;
 }
 
 double compress_neutral(double content_nits, double reference, double curve_peak) {
