@@ -118,6 +118,10 @@ void windows(out Acts m[2][2], uint turn) {
 
 // --- Borders ---
 
+// Whether a half of the strip has a side of the frame: the first half its first column, the other its last.
+bool on_side(uint half_, int strip) {
+  return strip == (half_ == 0u ? 0 : strips - 1);
+}
 // The middle tensor of a fold is zero outside of the frame, where the folded layer goes on: what it has too
 // much depends on the pixels of the border only. Sixteen inputs: the columns of the first or of the last row
 // and a one; the corner and a one; the five rows around the pixel of the first or of the last column and a one

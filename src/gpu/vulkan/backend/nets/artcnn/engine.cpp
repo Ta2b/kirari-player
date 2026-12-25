@@ -85,8 +85,8 @@ std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::create(
   const auto& luma = net.luma;
   if (std::abs(luma[0] + luma[1] + luma[2] - 1.F) > 1e-3F || luma[1] <= 0.F)
     return refuse(RefusalCode::FormatUnsupported, "ArtCNN: a luma whose weights do not add up to 1");
-  // The kernel of the matrix units has the bounds of the shipped models written in it.
-  if (form.inputs != 0 && (net.low != 0.F || net.high != 1.F))
+  // The kernels of strips laid end to end have the bounds of the shipped models written in them.
+  if (form.end_to_end() && (net.low != 0.F || net.high != 1.F))
     return refuse(RefusalCode::FormatUnsupported, "ArtCNN: bounds of the enlarged luma other than 0 and 1");
   const std::vector<std::uint32_t> words = artcnn::pack(net, form);
   const auto bytes = std::as_bytes(std::span(words));

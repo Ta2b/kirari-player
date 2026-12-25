@@ -1,18 +1,18 @@
-// The kernels of ArtCNN for matrix units: the strips of the frame, and what a group makes of them.
+// The kernels of ArtCNN that make a frame with a group for each processor of the card (artcnn_held.comp and
+// those for matrix units): the strips of the frame, and what a group makes of them.
 //
-// Laid end to end, the strips are a ribbon of stages of two rows. The groups share it out, one for each
-// processor of the card, in parts of equal costs: they end together. A group starts above its part, and
-// goes on at the top of the next strip, with stages that only bring in what the first rows read.
+// Laid end to end, the strips are a ribbon of stages of two rows. The groups share it out in parts of equal
+// costs: they end together. A group starts above its part, and goes on at the top of the next strip, with
+// stages that only bring in what the first rows read.
 //
-// The kernel gives first the columns of its last strip that are past the frame, kPast, and the numbers that
-// end the groups together: what a stage costs in the first and in the last strip, where the side of the frame
-// has its own products, kOuter, and in another one, kInner; and, in stages, what the borders above and below
-// add to a strip, kHead and kFoot.
-#ifndef KIRARI_ARTCNN_MATRIX_STRIPS_GLSL
-#define KIRARI_ARTCNN_MATRIX_STRIPS_GLSL
+// The kernel gives first the columns of a strip, kSpan, and from a strip to the next one, kUseful: a strip
+// loses five on each side. All together they cover kPast columns more than the frame, from its column kFirst
+// on. Then the numbers that end the groups together: what a stage costs in the first and in the last strip,
+// where the side of the frame has its own products, kOuter, and in another one, kInner; and, in stages, what
+// the borders above and below add to a strip, kHead and kFoot.
+#ifndef KIRARI_ARTCNN_STRIPS_GLSL
+#define KIRARI_ARTCNN_STRIPS_GLSL
 
-const int kSpan = 64;    // columns of a strip, of which it loses five on each side
-const int kUseful = 54;  // from a strip to the next one
 const int kTop = 5;      // the stages at the top of a strip that give no row
 const int kBeside = kTop + kHead + kFoot;
 // The rows that an output reads on each side of its own: those that come in at a stage are as many below those
@@ -67,12 +67,21 @@ void advance(inout Place p) {
     p.stage = -kTop;
   }
 }
+// The stage before.
+Place before(Place p) {
+  if (--p.stage < -kTop) {
+    --p.strip;
+    p.stage = strip_stages - 1;
+  }
+  return p;
+}
 int left_of(int strip) {
-  return min(kUseful * strip, frame.width + kPast - kSpan);
+  return min(kUseful * strip, frame.width + kPast - kSpan) + kFirst;
 }
 // The columns of the frame that a strip gives, up to the second one: it leaves the others to its neighbours.
 ivec2 columns_of(int strip) {
-  return ivec2(strip == 0 ? 0 : kUseful * strip + 5, strip == strips - 1 ? frame.width : kUseful * strip + kSpan - 5);
+  return ivec2(strip == 0 ? 0 : kUseful * strip + (kFirst + 5),
+               strip == strips - 1 ? frame.width : kUseful * strip + kSpan + (kFirst - 5));
 }
 
 bool outside(int row) {
@@ -84,13 +93,5 @@ uint kept(int row) {
 bool at_edge(int row) {
   return row == 0 || row == frame.height - 1;
 }
-// Whether a half of the strip has a side of the frame: the first half its first column, the other its last.
-bool on_side(uint half_, int strip) {
-  return strip == (half_ == 0u ? 0 : strips - 1);
-}
 
-// The loops of a task. Most steps have nothing of the borders of the frame in their way, or the side only,
-// whose weights stay in the registers; the others are made one by one, where anything can be.
-const uint kPlain = 0u, kSide = 1u, kAny = 2u;
-
-#endif  // KIRARI_ARTCNN_MATRIX_STRIPS_GLSL
+#endif  // KIRARI_ARTCNN_STRIPS_GLSL

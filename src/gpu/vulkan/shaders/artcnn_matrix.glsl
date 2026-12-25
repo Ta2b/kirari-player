@@ -12,16 +12,7 @@
 #define TWO(i) [[unroll]] for (uint i = 0u; i < 2u; ++i)
 #define EACH(i, n) [[unroll]] for (uint i = 0u; i < n; ++i)
 
-layout(push_constant) uniform Frame {
-  int height;
-  int width;                    // even, and that of a strip at least
-  int rows;                     // of a piece, for the kernel without matrices
-  float luma_r, luma_g, luma_b;
-  float red;                    // green = luma + red · (R' − luma) + blue · (B' − luma)
-  float blue;
-  float low;                    // bounds of the enlarged luma: 0 and 1 here, whatever these two say
-  float high;
-} frame;
+#include "artcnn_frame.glsl"
 
 // The compiler of the card makes a branch of a choice between two values that it has to compute, not of these.
 uint pick(bool which, uint a, uint b) {

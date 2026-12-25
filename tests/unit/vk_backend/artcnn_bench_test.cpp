@@ -10,6 +10,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -28,7 +29,10 @@ namespace fs = std::filesystem;
 constexpr int kHeight = 1080;
 constexpr int kWidth = 1920;
 constexpr int kRounds = 10;
-constexpr double kMeasureMs = 200.0;
+// Short measures, with rests: a card that reaches its power limit lowers its clock. Held at 900 MHz, a T4
+// fell to 360 to 885 MHz with measures of 200 ms one after the other.
+constexpr double kMeasureMs = 40.0;
+constexpr std::chrono::milliseconds kRest{160};
 
 // One of the two, ready to play the same frame again.
 struct Contender {
@@ -39,10 +43,11 @@ struct Contender {
   int passes = 4;
   std::vector<double> ms;
 
-  // The mean time of a pass, the queue drained before and after.
+  // The mean time of a pass after a rest, the queue drained before and after.
   double measure() const {
     const std::array in{source->tensor()};
     std::array out{enlarged->tensor()};
+    std::this_thread::sleep_for(kRest);
     (void)read_tensor(*backend, enlarged->tensor(), 2);
     const auto start = std::chrono::steady_clock::now();
     for (int k = 0; k < passes; ++k) require_ok(backend->enqueue(*engine, in, out));

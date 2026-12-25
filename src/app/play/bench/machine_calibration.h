@@ -57,8 +57,9 @@ namespace kirari::app::play {
 // at the calibrated screen's refresh rate (--display-hz), and a trial that played on another engine than the
 // first is judged instead of being set aside: an older file judged its chains too harshly. 11 and CUDA 9: the
 // trials play without the FPS limit (trial_settings); an older file may have removed interpolation because a
-// limit under twice the sequence's rate made every trial with RIFE miss its target.
-inline constexpr int kCalibrationVersion = 11;
+// limit under twice the sequence's rate made every trial with RIFE miss its target. 12: under Vulkan, SPAN,
+// RIFE and ArtCNN keep their weights in registers and take less time; an older file bounds the chain too low.
+inline constexpr int kCalibrationVersion = 12;
 inline constexpr int kCudaCalibrationVersion = 9;
 // A run with RIFE holds if the new frames obtained, credited with the instants left without a frame on
 // purpose (the sequence's cuts and held drawings), make at least this share of the doubled frame rate. Below

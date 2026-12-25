@@ -1,0 +1,54 @@
+#version 450
+// ArtCNN in one dispatch, with 16 or 32 channels, for the GeForce without matrix units
+// (nets/artcnn/engine.h). The network is folded as for the other kernels (onnx/artcnn_fold.h): a 5 × 5 from
+// the luma, the first layer; three 3 × 3 of all the channels, the wide ones; a 5 × 5 to the four phases of
+// the enlarged luma, the last layer, to which a 5 × 5 of the luma itself is added, the skip. An activation
+// follows the first four.
+//
+// The weights stay in the registers. A group is eight subgroups of 32 lanes: two for each wide layer, one for
+// the last layer, one for all that reads or writes the frame, with the first layer and the skip. A lane
+// multiplies by its own weights, of one point of the transform in a wide layer; then the lanes put their sums
+// together. The group goes along a strip by steps of two rows and eight columns, or four with 32 channels,
+// and comes back two rows below: this is a stage. The activations go from a task to the next one in shared
+// memory, and serve at a later step: nobody waits within a step.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_control_flow_attributes : require
+
+layout(local_size_x = 256) in;
+
+#include "artcnn_held_group.glsl"
+#include "artcnn_held_sums.glsl"
+#include "artcnn_held_wide.glsl"
+#include "artcnn_held_last.glsl"
+#include "artcnn_held_ends.glsl"
+
+// Zeros around the frame, for the network and in the sums that wait; no light.
+void clear_group() {
+  const uint first = gl_LocalInvocationIndex;
+  for (uint i = first; i < acts.length(); i += gl_WorkGroupSize.x) acts[i] = uvec4(0u);
+  for (uint i = first; i < first_rows.length(); i += gl_WorkGroupSize.x) first_rows[i] = uvec4(0u);
+  for (uint i = first; i < wide_rows.length(); i += gl_WorkGroupSize.x) wide_rows[i] = Kept(0u);
+  for (uint i = first; i < lumas.length(); i += gl_WorkGroupSize.x) lumas[i] = kBlack;
+  for (uint i = first; i < tints.length(); i += gl_WorkGroupSize.x) tints[i] = uvec2(0u);
+  for (uint i = first; i < phases.length(); i += gl_WorkGroupSize.x) phases[i] = uvec2(0u);
+#if KIRARI_ARTCNN_CHANNELS == 16
+  for (uint i = first; i < points.length(); i += gl_WorkGroupSize.x) points[i] = 0u;
+#endif
+}
+
+void main() {
+  lane = gl_SubgroupInvocationID;
+  if (!share_out()) return;
+  clear_group();
+  barrier();
+  // The subgroups whose numbers are four apart share a scheduler of the card: two with much to multiply, one
+  // of which gives its sums late in a step, or one of them and one with little.
+  const uint steps = uint(stages) * kSteps, id = gl_SubgroupID;
+  const uint layer = id < 2u ? 0u : id < 4u ? 2u : 1u;
+  if (id == 7u) ends_task(steps);
+  else if (id < 6u) wide_task(layer, id & 1u, steps);
+  else last_task(steps);
+}

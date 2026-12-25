@@ -19,16 +19,7 @@ const uint kWords = kChannels / 2u;   // uint of the channels of a pixel
 const uint kPairs = kStrip / 2u;      // of columns
 const int kLost = 5;                  // columns on each side of a strip
 
-layout(push_constant) uniform Frame {
-  int height;
-  int width;
-  int rows;                     // of a piece
-  float luma_r, luma_g, luma_b;
-  float red;                    // green = luma + red · (R' − luma) + blue · (B' − luma)
-  float blue;
-  float low;                    // bounds of the enlarged luma
-  float high;
-} frame;
+#include "artcnn_frame.glsl"
 
 // --- Shared memory ---
 

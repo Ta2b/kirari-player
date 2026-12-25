@@ -136,8 +136,10 @@ std::optional<std::string> next_rife_model(const std::string& held);
 // throughput changes. 8: Vulkan carries the native recipes (RIFE, SPAN, DistilDRBA), the throughput changes;
 // without matrix units, the level plays ArtCNN C4F16 instead of SPAN, like Auto (a version 7 measured SPAN
 // there). CUDA 6: native kernels only, without TensorRT. 9 and CUDA 7: a skipped frame counts once instead of
-// twice, and SPAN takes half the time under CUDA; an older file judged its levels too harshly.
-inline constexpr std::int64_t kBenchVersion = 9;
+// twice, and SPAN takes half the time under CUDA; an older file judged its levels too harshly. 10: under
+// Vulkan, SPAN, RIFE and ArtCNN keep their weights in registers and take less time; an older file
+// underestimates the card.
+inline constexpr std::int64_t kBenchVersion = 10;
 inline constexpr std::int64_t kCudaBenchVersion = 7;
 std::string format_bench(const BenchResult& result);
 std::expected<BenchResult, Refusal> parse_bench(std::string_view toml);

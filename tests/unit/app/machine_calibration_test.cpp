@@ -934,7 +934,7 @@ TEST_CASE("a Vulkan profile is only followed at the precision it was measured wi
   CHECK_FALSE(read->fast_precision);
   // A file from before the key: measured at the default.
   const auto old = parse_calibration(
-      "version = 11\ngpu = \"RX 7800 XT\"\ndisplay_height = 1440\nengine = \"vulkan\"\n"
+      "version = 12\ngpu = \"RX 7800 XT\"\ndisplay_height = 1440\nengine = \"vulkan\"\n"
       "chosen = { span = true, rife = true, height = 1080 }\n"
       "[[trials]]\nspan = true\nrife = true\nheight = 1080\nholds = true\n");
   REQUIRE(old);

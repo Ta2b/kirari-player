@@ -16,7 +16,8 @@
 # .glsl files of their own folder and of src/kernels/glsl.
 #
 # This file also serves as a script: cmake -DKIRARI_SPIRV_IN=<.spv> -DKIRARI_SPIRV_OUT=<.inc> -P
-# KirariSpirv.cmake writes a SPIR-V module's words as a C++ list.
+# KirariSpirv.cmake writes a SPIR-V module's words as a C++ list; with -DKIRARI_SPIRV_TEXT=<.spvasm>, it marks the
+# products of a module written by spirv-dis (KIRARI_SPIRV_EXACT).
 
 if(CMAKE_SCRIPT_MODE_FILE AND DEFINED KIRARI_SPIRV_IN)
   file(READ "${KIRARI_SPIRV_IN}" hex HEX)
@@ -29,6 +30,20 @@ if(CMAKE_SCRIPT_MODE_FILE AND DEFINED KIRARI_SPIRV_IN)
   endif()
   string(REGEX REPLACE "(..)(..)(..)(..)" "0x\\4\\3\\2\\1u,\n" words "${hex}")
   file(WRITE "${KIRARI_SPIRV_OUT}" "${words}")
+  return()
+endif()
+if(CMAKE_SCRIPT_MODE_FILE AND DEFINED KIRARI_SPIRV_TEXT)
+  file(READ "${KIRARI_SPIRV_TEXT}" text)
+  string(REGEX MATCHALL "%[0-9]+ = OpExtInst %[0-9]+ %[0-9]+ Fma " products "${text}")
+  list(TRANSFORM products REPLACE "^(%[0-9]+) .*$" "OpDecorate \\1 NoContraction\n")
+  string(FIND "${text}" "OpDecorate " first)
+  if(NOT products OR first EQUAL -1)
+    message(FATAL_ERROR "${KIRARI_SPIRV_TEXT}: no fma() to mark")
+  endif()
+  string(SUBSTRING "${text}" 0 ${first} before)
+  string(SUBSTRING "${text}" ${first} -1 after)
+  list(JOIN products "" marks)
+  file(WRITE "${KIRARI_SPIRV_TEXT}" "${before}${marks}${after}")
   return()
 endif()
 
@@ -113,6 +128,21 @@ set(KIRARI_SPIRV_PLAIN net_conv_held_wino_f16p rife_fused_encode_rows
     tfix_fused_head_teams tfix_fused_head_teams_by8
     gmflow_attention_matrix gmflow_attention_matrix_by8
     CACHE INTERNAL "Shaders kept out of spirv-opt")
+# The shaders of KIRARI_SPIRV_EXACT have each of their fma() decorated NoContraction: NVIDIA's compiler then keeps
+# the order of long chains of float16 products, which it regroups otherwise. GLSL cannot ask for it: `precise`
+# leaves this function without the decoration. Without the two tools, the modules stay as they are, right too.
+find_program(KIRARI_SPIRV_DIS NAMES spirv-dis
+  HINTS "$ENV{VULKAN_SDK}/bin" "${VCPKG_INSTALLED_DIR}/${VCPKG_HOST_TRIPLET}/tools/spirv-tools")
+find_program(KIRARI_SPIRV_AS NAMES spirv-as
+  HINTS "$ENV{VULKAN_SDK}/bin" "${VCPKG_INSTALLED_DIR}/${VCPKG_HOST_TRIPLET}/tools/spirv-tools")
+if(NOT KIRARI_SPIRV_DIS OR NOT KIRARI_SPIRV_AS)
+  if(KIRARI_REQUIRE_SPIRV_VAL)
+    message(FATAL_ERROR "spirv-dis or spirv-as not found (KIRARI_REQUIRE_SPIRV_VAL): spirv-tools package, or the Vulkan SDK")
+  endif()
+  message(STATUS "spirv-dis or spirv-as not found: the sums of the shaders with weights in registers are not marked")
+endif()
+set(KIRARI_SPIRV_EXACT artcnn_c16_held artcnn_c32_held
+    CACHE INTERNAL "Shaders whose products keep their order")
 # Cached: include_guard(GLOBAL) only runs this file once, and another folder calling kirari_add_spirv would
 # not see an ordinary variable set here.
 set(KIRARI_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_FILE}" CACHE INTERNAL "SPIR-V to C++ conversion script")
@@ -164,6 +194,14 @@ function(_kirari_spirv_command source name defines out_dir out_inc)
       list(APPEND spirv_tools "${KIRARI_SPIRV_OPT}")
     endif()
   endif()
+  set(exact "")
+  if(name IN_LIST KIRARI_SPIRV_EXACT AND KIRARI_SPIRV_DIS AND KIRARI_SPIRV_AS)
+    set(text "${out_dir}/${name}.spvasm")
+    set(exact COMMAND "${KIRARI_SPIRV_DIS}" --raw-id "${spv}" -o "${text}"
+              COMMAND "${CMAKE_COMMAND}" -DKIRARI_SPIRV_TEXT=${text} -P "${KIRARI_SPIRV_SCRIPT}"
+              COMMAND "${KIRARI_SPIRV_AS}" --target-env ${KIRARI_SPIRV_TARGET_ENV} --preserve-numeric-ids "${text}" -o "${spv}")
+    list(APPEND spirv_tools "${KIRARI_SPIRV_DIS}" "${KIRARI_SPIRV_AS}")
+  endif()
   add_custom_command(
     OUTPUT "${inc}"
     BYPRODUCTS "${spv}"
@@ -171,6 +209,7 @@ function(_kirari_spirv_command source name defines out_dir out_inc)
             -I "${KIRARI_KERNELS_GLSL_DIR}" -I "${source_dir}" -I "${PROJECT_SOURCE_DIR}/src/kernels/glsl" ${define_flags}
             -MD -MF "${dep}" -MT "${inc}" -o "${spv}" "${source}"
     ${separate_opt}
+    ${exact}
     ${validate}
     COMMAND "${CMAKE_COMMAND}" -DKIRARI_SPIRV_IN=${spv} -DKIRARI_SPIRV_OUT=${inc} -P "${KIRARI_SPIRV_SCRIPT}"
     # The tools too: a new glslc or spirv-opt (SDK update) recompiles every shader.

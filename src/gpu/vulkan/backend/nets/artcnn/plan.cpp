@@ -94,30 +94,77 @@ std::optional<Form> in_strips(Form form, const Frame& frame, const net::Target& 
   return best;
 }
 
-// The form of the matrix units: subgroups of 32 lanes, strips of 64 columns, on pairs of columns of the
-// frame. Products of sixteen inputs are faster on Ada (with 16 channels, 0.71 ms against 0.74 for a frame of
-// 1080p on an L4); on Turing they give wrong values in most frames (24 of 30 on a T4), those of eight inputs
-// in none (of 250).
-std::optional<Form> on_matrices(std::uint32_t channels, const Frame& frame, const DeviceProfile& profile) {
-  const Form form{.inputs = profile.family == GpuFamily::NvidiaAda ? 16U : 8U,
-                  .channels = channels,
-                  .strip = 64,
-                  .subgroup = 32};
-  if (!profile.matrix_thin || profile.target.compute_units == 0) return std::nullopt;
+// A form whose strips are laid end to end, if the device and the frame allow it: a group for each compute
+// unit, on pairs of columns of the frame.
+std::optional<Form> end_to_end(const Form& form, const Frame& frame, const net::Target& target) {
+  if (target.compute_units == 0) return std::nullopt;
   if (frame.width < form.strip || frame.width % 2 != 0 || frame.height < 2) return std::nullopt;
-  if (form.subgroup < profile.target.subgroup_min || form.subgroup > profile.target.subgroup_max)
-    return std::nullopt;
-  return fits(form, profile.target) ? std::optional(form) : std::nullopt;
+  if (form.subgroup < target.subgroup_min || form.subgroup > target.subgroup_max) return std::nullopt;
+  return fits(form, target) ? std::optional(form) : std::nullopt;
+}
+
+// Of the matrix units. Products of sixteen inputs are faster on Ada (with 16 channels, 0.71 ms against 0.74
+// for a frame of 1080p on an L4); on Turing they give wrong values in most frames (24 of 30 on a T4), those
+// of eight inputs in none (of 250).
+std::optional<Form> on_matrices(std::uint32_t channels, const Frame& frame, const DeviceProfile& profile) {
+  if (!profile.matrix_thin) return std::nullopt;
+  return end_to_end({.inputs = profile.family == GpuFamily::NvidiaAda ? 16U : 8U,
+                     .channels = channels,
+                     .strip = 64,
+                     .subgroup = 32},
+                    frame, profile.target);
+}
+
+// Steps of a stage of the held kernel, as many as its shared memory allows, and columns of a step
+// (shaders/artcnn_held_group.glsl).
+constexpr std::uint32_t held_steps(std::uint32_t channels) {
+  return channels == 32 ? 15 : 12;
+}
+constexpr std::uint32_t held_columns(std::uint32_t channels) {
+  return channels == 32 ? 4 : 8;
+}
+
+// Of the lanes that keep their weights in their registers: the GeForce without matrix units (GTX 16, or an
+// older driver), whose lanes have the 255 registers that it takes, and where float16 goes twice as fast as
+// float.
+std::optional<Form> in_registers(std::uint32_t channels, const Frame& frame, const DeviceProfile& profile) {
+  switch (profile.family) {
+    case GpuFamily::NvidiaTuring:
+    case GpuFamily::NvidiaAmpere:
+    case GpuFamily::NvidiaAda:
+    case GpuFamily::NvidiaBlackwell:
+      return end_to_end({.held = true,
+                         .channels = channels,
+                         .strip = held_steps(channels) * held_columns(channels),
+                         .subgroup = 32},
+                        frame, profile.target);
+    default:
+      return std::nullopt;
+  }
 }
 
 }  // namespace
 
 std::uint32_t Form::lanes() const {
+  if (held) return 256;
   if (inputs != 0) return channels == 32 ? 256 : 384;
   return strip * (channels / 16);
 }
 
 std::uint32_t Form::shared_bytes() const {
+  if (held) {
+    // Eleven slots of activations of a step; by step, the last two rows of four layers; by pair of columns,
+    // the luma and the colours, with a place of its own for a lane that has nothing to put, then the skip and
+    // the enlarged luma, whose last steps wait to leave; with 16 channels, the sums of four turns of the last
+    // layer.
+    const std::uint32_t steps = held_steps(channels), step = held_columns(channels) / 2, pairs = step * steps;
+    const std::uint32_t acts = 11 * 64 * 16, rows = 128 * steps * 16;
+    const std::uint32_t lumas = (10 * (pairs + 4) + 32) * 4, tints = (4 * (pairs + 2) + 32) * 8;
+    const std::uint32_t leaving = (channels == 32 ? 2 : 3) * 4 * step;
+    const std::uint32_t phases = (20 * (pairs / 2 + 2) + 4 * pairs + leaving) * 8;
+    const std::uint32_t points = channels == 32 ? 0 : 4 * 6 * 32 * 4;
+    return acts + rows + lumas + tints + phases + points;
+  }
   if (inputs != 0) {
     // The activations, by pairs of columns; the luma, then the colours, by turns of two rows, of which the
     // luma has two again, in multiples of 16 bytes.
@@ -138,13 +185,14 @@ std::string_view Form::shader() const {
       {"artcnn_c16_dot2", "artcnn_c16_f32", "artcnn_c16_f16"},
       {"artcnn_c32_dot2", "artcnn_c32_f32", "artcnn_c32_f16"},
   }};
+  if (held) return channels == 32 ? "artcnn_c32_held" : "artcnn_c16_held";
   if (inputs == 16) return channels == 32 ? "artcnn_c32_matrix16" : "artcnn_c16_matrix16";
   if (inputs != 0) return channels == 32 ? "artcnn_c32_matrix8" : "artcnn_c16_matrix8";
   return kModules[channels == 32 ? 1U : 0U][static_cast<std::size_t>(sums)];
 }
 
 std::vector<std::uint32_t> Form::constants() const {
-  if (inputs != 0) return {};
+  if (end_to_end()) return {};
   return {strip, lanes(), ahead};
 }
 
@@ -171,7 +219,10 @@ std::vector<Form> forms(std::uint32_t channels, const Frame& frame, const Device
   const net::Target& target = profile.target;
   if (channels != 16 && channels != 32) return {};
   if (frame.height == 0 || frame.width == 0 || !target.f16_storage || !target.f16_math) return {};
-  if (const auto form = strict ? std::nullopt : on_matrices(channels, frame, profile)) return {*form};
+  if (!strict) {
+    if (const auto form = on_matrices(channels, frame, profile)) return {*form};
+    if (const auto form = in_registers(channels, frame, profile)) return {*form};
+  }
   const auto form =
       in_strips({.sums = sums_for(target, strict), .ahead = ahead_for(profile.family), .channels = channels},
                 frame, target);
@@ -179,12 +230,12 @@ std::vector<Form> forms(std::uint32_t channels, const Frame& frame, const Device
 }
 
 Groups groups_of(const Form& form, const Frame& frame, std::uint32_t cut) {
-  if (form.inputs != 0) return {.strips = cut, .pieces = 1};
+  if (form.end_to_end()) return {.strips = cut, .pieces = 1};
   return {.strips = strips_of(frame.width, form.strip), .pieces = div_up(frame.height, cut)};
 }
 
 std::vector<std::uint32_t> cuts(const Form& form, const Frame& frame, std::uint32_t compute_units) {
-  if (form.inputs != 0) return {compute_units};
+  if (form.end_to_end()) return {compute_units};
   std::vector<std::uint32_t> out;
   const auto add = [&out](std::uint32_t rows) {
     if (!std::ranges::contains(out, rows)) out.push_back(rows);
@@ -207,8 +258,8 @@ std::vector<std::uint32_t> cuts(const Form& form, const Frame& frame, std::uint3
 
 Sample sample_of(const Form& form, const Frame& frame) {
   const std::uint32_t height = 24 - frame.height % 2;
-  // Three strips of matrix units between five groups; or two strips of lanes in two pieces.
-  if (form.inputs != 0) return {.frame = {.height = height, .width = 130}, .cut = 5};
+  // Two or three strips laid end to end, between five groups; or two strips in two pieces.
+  if (form.end_to_end()) return {.frame = {.height = height, .width = 130}, .cut = 5};
   return {.frame = {.height = height, .width = form.strip + 2 - frame.width % 2}, .cut = 12};
 }
 

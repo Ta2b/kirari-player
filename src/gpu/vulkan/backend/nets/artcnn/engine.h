@@ -1,6 +1,7 @@
-// ArtCNN by its own kernels (shaders/artcnn.comp, shaders/artcnn_matrix.glsl), with the interface of a
-// network's engine: one dispatch by frame, from the R'G'B' planes in float16 to those of the frame twice as
-// large. The backend checks it on the card, then takes it instead of the graph (nets/artcnn/backend.cpp).
+// ArtCNN by its own kernels (shaders/artcnn.comp, shaders/artcnn_held.comp, shaders/artcnn_matrix.glsl), with
+// the interface of a network's engine: one dispatch by frame, from the R'G'B' planes in float16 to those of
+// the frame twice as large. The backend checks it on the card, then takes it instead of the graph
+// (nets/artcnn/backend.cpp).
 #pragma once
 
 #include <array>
@@ -71,11 +72,11 @@ class ArtcnnEngine final : public Engine {
     std::unique_ptr<Recording> recording;
     void retire(RetiredRecordings& retired) { retired.retire(std::move(recording)); }
   };
-  // The push constants of the kernels (Frame in artcnn_group.glsl and in artcnn_matrix.glsl).
+  // The push constants of the kernels (Frame in artcnn_frame.glsl).
   struct Push {
     std::int32_t height = 0;
     std::int32_t width = 0;
-    std::int32_t cut = 0;  // which the matrix units read in the number of groups instead
+    std::int32_t cut = 0;  // which the strips laid end to end have in the number of groups instead
     float luma_r = 0.F, luma_g = 0.F, luma_b = 0.F;
     float red = 0.F, blue = 0.F;
     float low = 0.F, high = 1.F;

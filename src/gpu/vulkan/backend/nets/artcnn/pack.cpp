@@ -122,6 +122,7 @@ void pack_border_last(const Border& border, const ArtcnnFold& fold, int part, Wo
 
 std::vector<std::uint32_t> pack(const onnx::ArtcnnNative& net, const Form& form) {
   if (form.inputs != 0) return pack_matrix(net);
+  if (form.held) return pack_held(net);
   Words to{.all = {}, .half_sums = form.sums == Sums::Half};
   const int parts = net.channels / 16;
   const Borders borders(net);

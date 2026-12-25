@@ -30,11 +30,11 @@ const uint kWideLag = 3u, kLastLag = kWideLag + 4u, kOutLag = kLastLag + 1u, kMo
 // The place left of a pair is for what a half of the last layer gives to the other one.
 const uint kActs = 138u * 17u;
 #include "artcnn_matrix.glsl"
-const int kPast = 6;
+const int kSpan = 64, kUseful = 54, kFirst = 0, kPast = 6;
 // Measured on a T4 with 8 inputs and on an L4 with 16.
 const int kOuter = 17, kInner = 16;
 const int kHead = 7, kFoot = 5;
-#include "artcnn_matrix_strips.glsl"
+#include "artcnn_strips.glsl"
 const uint kTurns = kMore + 5u, kBefore = 4u;
 #include "artcnn_matrix_rows.glsl"
 #include "artcnn_matrix_last.glsl"

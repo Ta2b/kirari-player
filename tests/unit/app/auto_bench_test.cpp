@@ -97,7 +97,10 @@ TEST_CASE("bench.toml: round trip, refusals, missing file", "[auto_bench]") {
   // A bench.toml from an older version (other chains) no longer decides.
   CHECK_FALSE(parse_bench("version = 1\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("level = 3\ngpu = \"x\""));
-  CHECK(parse_bench("version = 9\nlevel = 3\ngpu = \"x\""));
+  CHECK(parse_bench("version = 10\nlevel = 3\ngpu = \"x\""));
+  // Weights kept in registers under Vulkan: a version 9 measurement underestimates the card.
+  CHECK_FALSE(parse_bench("version = 9\nlevel = 3\ngpu = \"x\""));
+  CHECK_FALSE(parse_bench("version = 9\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
   // A skipped frame counted twice: a version 8 Vulkan and a version 6 CUDA measurement judged too harshly.
   CHECK_FALSE(parse_bench("version = 8\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 8\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
@@ -121,7 +124,7 @@ TEST_CASE("bench.toml: round trip, refusals, missing file", "[auto_bench]") {
   CHECK(format_bench(trt).find("version = 7") != std::string::npos);
   auto vulkan = result;
   vulkan.engine = "vulkan";
-  CHECK(format_bench(vulkan).find("version = 9") != std::string::npos);
+  CHECK(format_bench(vulkan).find("version = 10") != std::string::npos);
   // The stable FP16 chains are no longer those of the old benches, on any engine.
   CHECK_FALSE(parse_bench("version = 4\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 3\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
@@ -362,13 +365,13 @@ TEST_CASE("bench.toml keeps the exploration and reads old files", "[auto_bench][
   CHECK(back->rife_model == "rife_v4.25.onnx");
   // A bench.toml without exploration: nothing explored.
   const auto bare =
-      parse_bench("version = 9\ngpu = \"x\"\ndriver = \"y\"\nlevel = 2\ndate = \"2026-10-28\"\n");
+      parse_bench("version = 10\ngpu = \"x\"\ndriver = \"y\"\nlevel = 2\ndate = \"2026-10-28\"\n");
   REQUIRE(bare);
   CHECK(bare->work_height == 0);
   CHECK(bare->rife_model.empty());
   // One from an earlier version (other chains) reads without crashing, but no longer decides.
   CHECK_FALSE(parse_bench("version = 1\ngpu = \"x\"\ndriver = \"y\"\nlevel = 2\n").has_value());
-  CHECK_FALSE(parse_bench("version = 9\ngpu = \"x\"\nlevel = 2\nwork_height = 99999\n").has_value());
+  CHECK_FALSE(parse_bench("version = 10\ngpu = \"x\"\nlevel = 2\nwork_height = 99999\n").has_value());
 }
 
 TEST_CASE("reading a trial keeps the played height and model", "[auto_bench][exploration]") {

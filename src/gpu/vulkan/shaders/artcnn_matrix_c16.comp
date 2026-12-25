@@ -27,7 +27,7 @@ layout(local_size_x = 384) in;
 const uint kBlock = 33u * 17u, kBlocks = 4u;
 const uint kActs = kBlocks * kBlock + 17u;
 #include "artcnn_matrix.glsl"
-const int kPast = 0;
+const int kSpan = 64, kUseful = 54, kFirst = 0, kPast = 0;
 // Measured on a T4 with 8 inputs and on an L4 with 16.
 #if KIRARI_ARTCNN_INPUTS == 8
 const int kOuter = 8, kInner = 7;
@@ -35,7 +35,7 @@ const int kOuter = 8, kInner = 7;
 const int kOuter = 11, kInner = 10;
 #endif
 const int kHead = 0, kFoot = 0;
-#include "artcnn_matrix_strips.glsl"
+#include "artcnn_strips.glsl"
 const uint kTurns = 13u, kBefore = 1u;
 #include "artcnn_matrix_rows.glsl"
 #include "artcnn_matrix_last.glsl"
@@ -60,6 +60,9 @@ const int kFirstLag = 2, kWideLag = 3, kLastLag = 7, kOutLag = 8;
 void idle(int steps) {
   [[dont_unroll]] for (; steps > 0; --steps) barrier();
 }
+// The loops of a task. Most steps have nothing of the borders of the frame in their way, or the side only,
+// whose weights stay in the registers; the others are made one by one, where anything can be.
+const uint kPlain = 0u, kSide = 1u, kAny = 2u;
 
 // --- Weights ---
 
