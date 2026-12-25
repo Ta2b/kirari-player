@@ -299,7 +299,9 @@ TEST_CASE("measure: 4K GPU cost of the emitter detector", "[.measure][gpu][emitt
   tp.format = pl_find_named_fmt(g, "rgba16");
   tp.sampleable = true;
   tp.renderable = true;
+  tp.blit_dst = true;  // to clear it
   pl_tex in = pl_tex_create(g, &tp);
+  tp.blit_dst = false;
   pl_tex out = pl_tex_create(g, &tp);
   REQUIRE(in != nullptr);
   REQUIRE(out != nullptr);

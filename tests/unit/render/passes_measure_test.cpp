@@ -134,7 +134,7 @@ void draw(Gpu& gpu, pl_tex in, pl_tex out, const char* what, const std::function
   times.print(what);
 }
 
-TEST_CASE("measure: each pass of a 4K source graded before the warp", "[.measure][.passes]") {
+TEST_CASE("measure: each pass of a 4K source graded before the warp", "[.measure][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -187,7 +187,7 @@ TEST_CASE("measure: each pass of a 4K source graded before the warp", "[.measure
   grade("SDR", false, false, true);
 }
 
-TEST_CASE("measure: the composition of a shown 4K image", "[.measure][.passes]") {
+TEST_CASE("measure: the composition of a shown 4K image", "[.measure][gpu]") {
   Gpu gpu;
   require_device(gpu);
   const std::vector<std::uint16_t> source = drawing();
