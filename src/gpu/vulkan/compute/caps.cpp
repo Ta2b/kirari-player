@@ -160,6 +160,9 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
       .max_storage_buffer_range = limits.maxStorageBufferRange,
       .min_storage_buffer_alignment = limits.minStorageBufferOffsetAlignment,
       .max_image_dimension_2d = limits.maxImageDimension2D,
+      .max_sampled_images =
+          std::min(limits.maxPerStageDescriptorSampledImages, limits.maxPerStageDescriptorSamplers),
+      .max_stored_images = limits.maxPerStageDescriptorStorageImages,
       .float16_to_nearest = yes(floats.shaderRoundingModeRTEFloat16),
   };
   std::copy(std::begin(ids.deviceUUID), std::end(ids.deviceUUID), caps.uuid.begin());

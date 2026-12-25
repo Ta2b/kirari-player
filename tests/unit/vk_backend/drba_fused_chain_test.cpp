@@ -143,8 +143,7 @@ TEST_CASE("Fused DistilDRBA: the Vulkan chain against the whole DistilDRBA", "[v
   const std::size_t ready = backend->pipelines().size();
   (void)run(**fused, 4);
   CHECK(backend->pipelines().size() == ready);
-  // Times-only call: the same images at another instant, announced by next_times_only: the encoder and post
-  // skipped.
+  // Times-only call: the same images at another instant, announced by next_times_only: no image encoded.
   const auto times_only = [&](float tau) {
     write_tensor(*backend, in01->tensor(), planes_bytes(pair_of(img0, img1, h, w, tau), TensorType::F16));
     write_tensor(*backend, in12->tensor(), planes_bytes(pair_of(img1, img2, h, w, tau), TensorType::F16));

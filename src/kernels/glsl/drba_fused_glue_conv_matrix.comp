@@ -1,14 +1,13 @@
 #version 450
-// Fused DistilDRBA, the first Conv of block 2 (3 × 3, stride 2, pad 1, 112 → 48 channels, bias, LeakyRelu) on
-// X_2 computed on the fly, with 16 × 16 × 16 cooperative matrices: the counterpart of the assembly of the
-// CUDA backend (gpu/nvidia/nets/drba/glue.cuh). X_2 is never written. Its first 48 channels (downscaled
-// images and encodings) do not change from one instant to the next of the same pair: their sums, bias
-// included, are kept in float from one call to the next (COLD = 1 computes and writes them, COLD = 0 reads
-// them back), like conv_with_cache. The following 64 (channels 48 to 108 of X_2, then three zeros) are those
-// of drba_fused_glue.comp, with the same roundings. Sums in float (DistilDRBA's strict gate), FP16 rounding
-// of the result then LeakyRelu; output in Nhwc16, the input of the rest of the block (net/head_split.h,
-// drop_head). Per output row, per tap (ky, kx) and per slice of 16 channels, a product of 16 points of X_2
-// (A, read from the tile in shared memory) by the tap's weights (B, three tiles of 16 outputs).
+// Fused DistilDRBA, the first Conv of block 2 (3 × 3, stride 2, pad 1, 109 → 48 channels, bias, LeakyRelu) on
+// X_2 computed on the fly (drba_fused_glue.glsl), with 16 × 16 × 16 cooperative matrices: the counterpart of
+// the assembly of the CUDA backend (gpu/nvidia/nets/drba/glue.cuh). X_2 is never written. Its first 48
+// channels (images and encodings) do not change from one instant to the next of the same images: their sums,
+// bias included, are kept in float from one call to the next (COLD = 1 computes and writes them, 0 reads them
+// back). Sums in float (DistilDRBA's strict gate), FP16 rounding of the result then LeakyRelu; output in
+// Nhwc16, the input of the rest of the block (net/head_split.h, drop_head). Per output row, per tap (ky, kx)
+// and per slice of 16 channels, a product of 16 points of X_2 (A, read from the tile in shared memory) by the
+// tap's weights (B, three tiles of 16 outputs).
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require
@@ -16,45 +15,31 @@
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
-#include "rife_fused.glsl"
 
-// Subgroups of 32 invocations required by the host: four per group, one per output row.
-layout(local_size_x = 128) in;
+// Subgroups of 32 invocations required by the host: eight per group.
+layout(local_size_x = 256) in;
 
-layout(constant_id = 0) const uint COLD = 0;
-
-layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;            // Y_1: 52 planes
-layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // plane 6: tau / 2
-// Channels 0-56 of X_2 (pre and the encoder), in planes (drba_kept_plane).
-layout(std430, binding = 2) readonly buffer X { KIRARI_TENSOR v[]; } x;
-// The sums of the 48 fixed channels, bias included: [output row][column, with stride pc.cache_width][48].
-layout(std430, binding = 3) buffer Cache { float v[]; } cache;
-layout(std430, binding = 4) writeonly buffer Out { uvec4 v[]; } head;  // 48 channels: 6 × 16 bytes per pixel
-// B: [tap ky·3 + kx][channel of X_2, 112][output, 48] in float16 (drba_glue_conv_matrix).
-layout(std430, binding = 5) readonly buffer Weights { float16_t w[]; } weights;
+// The sums of the 48 fixed channels, bias included: [output row][column, with a stride of the width rounded to
+// 16][48].
+layout(std430, binding = 1) buffer Cache { float v[]; } cache;
+layout(std430, binding = 2) writeonly buffer Out { uvec4 v[]; } head;  // 48 channels: 6 × 16 bytes per pixel
+// B: [tap ky·3 + kx][channel, 112, in the order of the slices][output, 48] in float16 (drba_glue_conv_matrix).
+layout(std430, binding = 3) readonly buffer Weights { float16_t w[]; } weights;
 // The 48 biases repeated over 16 rows (the starting sums), then the LeakyRelu's negative slope.
-layout(std430, binding = 6) readonly buffer Bias { float v[]; } bias;
-
-#define DRBA_Y(i) y.v[i]
-#include "drba_fused.glsl"
-
-layout(push_constant) uniform Push {
-  uint height;  // X_2
-  uint width;
-  uint full_height;
-  uint full_width;
-  uint cache_width;  // output columns rounded to 16
-  uint first;        // the slot of image 0
-} pc;
+layout(std430, binding = 4) readonly buffer Bias { float v[]; } bias;
+#define KIRARI_SAMPLED_AT 5
+#include "drba_fused_glue.glsl"
 
 const uint kCout = 48u;
-const uint kCin = 112u;
-// Outputs per group: 16 × 4; the input tile makes 33 × 9 points of it.
+const uint kSlices = 7u;       // of 16 channels
+const uint kFixedSlices = 3u;  // the first ones
+// Outputs per group: 16 × 7, so that the input tile (15 × 33 = 495 points) is computed in two rounds of 256
+// threads.
 const uint kTW = 16u;
-const uint kTH = 4u;
+const uint kTH = 7u;
 const uint kIC = 2u * kTW + 1u;
 const uint kIR = 2u * kTH + 1u;
-const uint kCells = kIR * kIC;
+const uint kPoints = kIR * kIC;
 const uint kOdd = kTW + 1u;  // the place of the first odd column in a row
 // A slice of 16 channels in 8 FP16 pairs per point, padded with 4 words: the 48-byte stride puts the eight
 // rows of a matrix load on distinct banks, and stays a multiple of 16 bytes.
@@ -64,120 +49,104 @@ const uint kOutWords = kCout / 2u;  // a pixel's output in the tile, in FP16 pai
 // Stored by column parity (the even ones, then the odd ones): the 16 points a tap reads (columns 2i + kx)
 // follow each other, one point apart. Every shared array takes a multiple of 16 bytes, for the matrix loads of
 // the tile (rife_fused_glue_conv_matrix.comp).
-shared uint tile[kCells * WS];
-// Per tile point: the doubled flow (four FP16) and the two taps of the warp, the starting point (y0 · w + x0,
-// bit 30 if x1 ≠ x0, bit 31 if y1 ≠ y0) and the fractions.
-shared uvec2 flows[(kCells + 1u) & ~1u];
-shared uint anchors[(2u * kCells + 3u) & ~3u];
-shared vec2 fractions[2u * kCells];
+shared uint tile[kPoints * WS];
+// The flow of each point, which the first slice of the warps finds.
+shared uvec2 flows[(kPoints + 1u) & ~1u];
 
-uint slot(uint r, uint c) {
+uint slot(uint q) {
+  const uint r = q / kIC;
+  const uint c = q % kIC;
   return r * kIC + ((c & 1u) == 0u ? c >> 1u : kOdd + (c >> 1u));
 }
 
-float lerp_z(uint c, DrbaEnlarge e, uint zh, uint zw) {
-  float a = DRBA_READ_Z(c, e.y0, e.x0, zh, zw);
-  float b = DRBA_READ_Z(c, e.y0, e.x1, zh, zw);
-  float d = DRBA_READ_Z(c, e.y1, e.x0, zh, zw);
-  float f = DRBA_READ_Z(c, e.y1, e.x1, zh, zw);
-  return rounded(bilinear_blend(a, b, d, f, e.wx, e.wy));
+// Point q of the input tile in X_2: true if it is inside the image.
+bool tile_point(uint q, out vec2 centre) {
+  const ivec2 p = 2 * ivec2(gl_WorkGroupID.xy) * ivec2(kTW, kTH) - 1 + ivec2(q % kIC, q / kIC);
+  centre = vec2(p) + 0.5;
+  return p.x >= 0 && p.y >= 0 && p.x < int(pc.width) && p.y < int(pc.height);
 }
 
-// Plane p of X_2 sampled by tap n of tile point i.
-float x_tap(uint p, uint n, uint i) {
-  const uint anchor = anchors[n * kCells + i];
-  const uint i00 = p * pc.height * pc.width + (anchor & 0x3FFFFFFFu);
-  const uint i01 = i00 + ((anchor >> 30u) & 1u);
-  const uint i10 = i00 + (anchor >> 31u) * pc.width;
-  const uint i11 = i10 + (i01 - i00);
-  const vec2 f = fractions[n * kCells + i];
-  return bilinear_blend(float(x.v[i00]), float(x.v[i01]), float(x.v[i10]), float(x.v[i11]), f.x, f.y);
-}
+// --- What a point is made of ---
 
-// --- The tile's points ---
-
-// Block 1's flow upscaled ×2 (doubled values) at each point, and the taps it gives: n = 0 image 1 and f1 with
-// flow 0-1, n = 1 the chosen side with flow 2-3.
-void set_flows(int x0, int y0) {
-  const uint zh = pc.height / 2u;
-  const uint zw = pc.width / 2u;
-  for (uint i = gl_LocalInvocationID.x; i < kCells; i += gl_WorkGroupSize.x) {
-    const int px = x0 + int(i % kIC);
-    const int py = y0 + int(i / kIC);
-    if (px < 0 || py < 0 || px >= int(pc.width) || py >= int(pc.height)) continue;
-    const DrbaEnlarge e = drba_enlarge(uint(px), uint(py), 2u, zh, zw);
-    float flow[4];
-    [[unroll]] for (uint k = 0u; k < 4u; ++k) flow[k] = rounded(lerp_z(k, e, zh, zw) * 2.0);
-    flows[i] = uvec2(packHalf2x16(vec2(flow[0], flow[1])), packHalf2x16(vec2(flow[2], flow[3])));
-    [[unroll]] for (uint n = 0u; n < 2u; ++n) {
-      const FusedTap t = pixel_tap(uint(px), uint(py), flow[2u * n], flow[2u * n + 1u], pc.width, pc.height);
-      anchors[n * kCells + i] =
-          (t.y0 * pc.width + t.x0) | (t.x1 != t.x0 ? 1u << 30u : 0u) | (t.y1 != t.y0 ? 1u << 31u : 0u);
-      fractions[n * kCells + i] = vec2(t.wx, t.wy);
-    }
+// The slices, in an order that asks the fewest samples of each (drba_glue_conv_matrix puts the weights in the
+// same one). Those that do not depend on the instant first: the encodings of images 0 and 1, then the colours
+// of the three and the first seven channels of the encoding of image 2. Then the encodings warped, of the
+// middle image and of the other one; their colours, the instant, the mask and the attributes; the flow, the
+// last nine channels of the encoding of image 2 and three zeros.
+void add_encoding(uint n, vec2 at, out uint w[8]) {
+  [[unroll]] for (uint q = 0u; q < 4u; ++q) {
+    const vec4 four = encoding_at(n, q, at);
+    w[2u * q] = packHalf2x16(four.xy);
+    w[2u * q + 1u] = packHalf2x16(four.zw);
   }
 }
 
-// Channel c of X_2 at tile point i (o in the planes), c known at compile time once fill is unrolled: 0-56 read
-// from the planes, 57-62 and 63-94 the warps of the images and encodings (n = 0 then 1, from the planes
-// images[n] and encodings[n]), 95 the instant, 96-104 the upscaled mask and attributes, 105-108 the flow,
-// 109-111 zero.
-float channel(uint c, uint i, uint o, uvec2 images, uvec2 encodings, float tau, DrbaEnlarge e, uint zh,
-              uint zw) {
-  if (c < 57u) return float(x.v[drba_kept_plane(c, pc.first) * pc.height * pc.width + o]);
-  if (c < 60u) return x_tap(images.x + c - 57u, 0u, i);
-  if (c < 63u) return x_tap(images.y + c - 60u, 1u, i);
-  if (c < 79u) return x_tap(encodings.x + c - 63u, 0u, i);
-  if (c < 95u) return x_tap(encodings.y + c - 79u, 1u, i);
-  if (c == 95u) return tau;
-  if (c < 105u) return lerp_z(c - 92u, e, zh, zw);
-  if (c < 109u) {
-    const vec2 pair = unpackHalf2x16(c < 107u ? flows[i].x : flows[i].y);
-    return (c & 1u) == 0u ? pair.y : pair.x;
-  }
-  return 0.0;
+void add_colors(vec2 centre, out uint w[8]) {
+  const vec3 a = color_at(0u, centre);
+  const vec3 b = color_at(1u, centre);
+  const vec3 c = color_at(2u, centre);
+  const vec4 first = encoding_at(2u, 0u, centre);
+  const vec4 second = encoding_at(2u, 1u, centre);
+  w = uint[8](packHalf2x16(a.rg), packHalf2x16(vec2(a.b, b.r)), packHalf2x16(b.gb), packHalf2x16(c.rg),
+              packHalf2x16(vec2(c.b, first.x)), packHalf2x16(first.yz), packHalf2x16(vec2(first.w, second.x)),
+              packHalf2x16(second.yz));
 }
 
-// The slice of channels base to base + 15 of X_2 over the whole tile, rounded to float16 like the planes of
-// drba_fused_glue; zero outside the image (the Conv's pad).
-void fill(uint base, int x0, int y0, float half_tau) {
-  const uint zh = pc.height / 2u;
-  const uint zw = pc.width / 2u;
-  const uint side = drba_before(half_tau) ? 0u : 2u;
-  const uvec2 images = uvec2(drba_kept_plane(3u, pc.first), drba_kept_plane(3u * side, pc.first));
-  const uvec2 encodings = uvec2(drba_kept_plane(25u, pc.first), drba_kept_plane(9u + 16u * side, pc.first));
-  for (uint i = gl_LocalInvocationID.x; i < kCells; i += gl_WorkGroupSize.x) {
-    const uint r = i / kIC;
-    const uint col = i % kIC;
-    const int px = x0 + int(col);
-    const int py = y0 + int(r);
-    uint w[8];
-    if (px < 0 || py < 0 || px >= int(pc.width) || py >= int(pc.height)) {
-      [[unroll]] for (uint k = 0u; k < 8u; ++k) w[k] = 0u;
-    } else {
-      const uint o = uint(py) * pc.width + uint(px);
-      const DrbaEnlarge e = drba_enlarge(uint(px), uint(py), 2u, zh, zw);
-      [[unroll]] for (uint k = 0u; k < 8u; ++k) {
-        const float lo = channel(base + 2u * k, i, o, images, encodings, 2.0 * half_tau, e, zh, zw);
-        const float hi = channel(base + 2u * k + 1u, i, o, images, encodings, 2.0 * half_tau, e, zh, zw);
-        w[k] = packHalf2x16(vec2(lo, hi));
+void add_found(vec2 centre, vec4 flow, float half_tau, uint side, out uint w[8]) {
+  const vec3 middle = color_at(1u, centre + flow.xy);
+  const vec3 other = color_at(side, centre + flow.zw);
+  const float found[9] = x_found(centre);
+  w = uint[8](packHalf2x16(middle.rg), packHalf2x16(vec2(middle.b, other.r)), packHalf2x16(other.gb),
+              packHalf2x16(vec2(2.0 * half_tau, found[0])), packHalf2x16(vec2(found[1], found[2])),
+              packHalf2x16(vec2(found[3], found[4])), packHalf2x16(vec2(found[5], found[6])),
+              packHalf2x16(vec2(found[7], found[8])));
+}
+
+void add_rest(vec2 centre, uvec2 flow, out uint w[8]) {
+  const float last = encoding_at(2u, 1u, centre).w;
+  const vec4 third = encoding_at(2u, 2u, centre);
+  const vec4 fourth = encoding_at(2u, 3u, centre);
+  w = uint[8](flow.x, flow.y, packHalf2x16(vec2(last, third.x)), packHalf2x16(third.yz),
+              packHalf2x16(vec2(third.w, fourth.x)), packHalf2x16(fourth.yz), packHalf2x16(vec2(fourth.w, 0.0)),
+              0u);
+}
+
+// Slice s over the whole tile, rounded to float16; zero outside the image (the Conv's pad).
+void fill(uint s, float half_tau) {
+  const uint side = drba_side(half_tau);
+  for (uint q = gl_LocalInvocationID.x; q < kPoints; q += gl_WorkGroupSize.x) {
+    vec2 centre;
+    uint w[8] = uint[8](0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+    const uint at = slot(q);
+    if (tile_point(q, centre)) {
+      if (s == kFixedSlices) {
+        const vec4 flow = x_flow(centre);
+        flows[at] = uvec2(packHalf2x16(flow.xy), packHalf2x16(flow.zw));
+        add_encoding(1u, centre + flow.xy, w);
+      } else if (s < 2u) {
+        add_encoding(s, centre, w);
+      } else if (s == 2u) {
+        add_colors(centre, w);
+      } else {
+        const vec4 flow = vec4(unpackHalf2x16(flows[at].x), unpackHalf2x16(flows[at].y));
+        if (s == 4u) add_encoding(side, centre + flow.zw, w);
+        else if (s == 5u) add_found(centre, flow, half_tau, side, w);
+        else add_rest(centre, flows[at], w);
       }
     }
-    const uint at = slot(r, col) * WS;
-    [[unroll]] for (uint k = 0u; k < 8u; ++k) tile[at + k] = w[k];
+    [[unroll]] for (uint k = 0u; k < 8u; ++k) tile[at * WS + k] = w[k];
   }
 }
 
 // --- The Conv ---
 
 void main() {
-  const int x0 = int(gl_WorkGroupID.x * kTW) * 2 - 1;
-  const int y0 = int(gl_WorkGroupID.y * kTH) * 2 - 1;
-  const uint row = gl_SubgroupID;
+  const uint row = gl_SubgroupID;  // one output row per subgroup, the eighth without one
   const uint oy = gl_WorkGroupID.y * kTH + row;
   const bool inside = row < kTH && oy < pc.height / 2u;
-  const uint cached = (oy * pc.cache_width + gl_WorkGroupID.x * kTW) * kCout;
-  const float half_tau = float(pair01.v[6u * pc.full_height * pc.full_width]);
+  const uint cache_width = (pc.width / 2u + 15u) / 16u * 16u;
+  const uint cached = (oy * cache_width + gl_WorkGroupID.x * kTW) * kCout;
+  const float half_tau = x_half_tau();
 
   coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc[3];
   [[unroll]] for (uint j = 0u; j < 3u; ++j) {
@@ -186,40 +155,37 @@ void main() {
     else
       coopMatLoad(acc[j], cache.v, cached + 16u * j, kCout, gl_CooperativeMatrixLayoutRowMajor);
   }
-  set_flows(x0, y0);
-  const uint first = COLD == 1u ? 0u : 3u;
-  for (uint q = first; q < kCin / 16u; ++q) {
-    // The previous slice is no longer read (and, at the first, the taps are set).
-    barrier();
-    switch (q) {
-      case 0u: fill(0u, x0, y0, half_tau); break;
-      case 1u: fill(16u, x0, y0, half_tau); break;
-      case 2u: fill(32u, x0, y0, half_tau); break;
-      case 3u: fill(48u, x0, y0, half_tau); break;
-      case 4u: fill(64u, x0, y0, half_tau); break;
-      case 5u: fill(80u, x0, y0, half_tau); break;
-      default: fill(96u, x0, y0, half_tau); break;
+  for (uint s = COLD == 1u ? 0u : kFixedSlices; s < kSlices; ++s) {
+    barrier();  // the previous slice is no longer read
+    // Each case knows its slice at compile time.
+    switch (s) {
+      case 0u: fill(0u, half_tau); break;
+      case 1u: fill(1u, half_tau); break;
+      case 2u: fill(2u, half_tau); break;
+      case 3u: fill(3u, half_tau); break;
+      case 4u: fill(4u, half_tau); break;
+      case 5u: fill(5u, half_tau); break;
+      default: fill(6u, half_tau); break;
     }
     barrier();
-    if (inside) {
-      [[unroll]] for (uint tap = 0u; tap < 9u; ++tap) {
-        const uint ky = tap / 3u;
-        const uint kx = tap % 3u;
-        const uint p0 = (2u * row + ky) * kIC + (kx == 1u ? kOdd : kx >> 1u);
-        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
-        coopMatLoad(a, tile, p0 * WS, WS, gl_CooperativeMatrixLayoutRowMajor);
-        const uint k = tap * kCin + 16u * q;
-        [[unroll]] for (uint j = 0u; j < 3u; ++j) {
-          coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
-          coopMatLoad(b, weights.w, k * kCout + 16u * j, kCout, gl_CooperativeMatrixLayoutRowMajor);
-          acc[j] = coopMatMulAdd(a, b, acc[j]);
-        }
+    if (!inside) continue;
+    [[unroll]] for (uint tap = 0u; tap < 9u; ++tap) {
+      const uint ky = tap / 3u;
+      const uint kx = tap % 3u;
+      const uint p0 = (2u * row + ky) * kIC + (kx == 1u ? kOdd : kx >> 1u);
+      coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
+      coopMatLoad(a, tile, p0 * WS, WS, gl_CooperativeMatrixLayoutRowMajor);
+      const uint k = tap * 16u * kSlices + 16u * s;
+      [[unroll]] for (uint j = 0u; j < 3u; ++j) {
+        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
+        coopMatLoad(b, weights.w, k * kCout + 16u * j, kCout, gl_CooperativeMatrixLayoutRowMajor);
+        acc[j] = coopMatMulAdd(a, b, acc[j]);
       }
-      // The sums of the fixed channels, kept for the other instants of the pair.
-      if (COLD == 1u && q == 2u) {
-        [[unroll]] for (uint j = 0u; j < 3u; ++j)
-          coopMatStore(acc[j], cache.v, cached + 16u * j, kCout, gl_CooperativeMatrixLayoutRowMajor);
-      }
+    }
+    // The sums of the fixed channels, kept for the other instants of these images.
+    if (COLD == 1u && s == kFixedSlices - 1u) {
+      [[unroll]] for (uint j = 0u; j < 3u; ++j)
+        coopMatStore(acc[j], cache.v, cached + 16u * j, kCout, gl_CooperativeMatrixLayoutRowMajor);
     }
   }
 

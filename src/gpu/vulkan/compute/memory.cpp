@@ -267,6 +267,9 @@ std::expected<Allocation, Refusal> MemoryAllocator::allocate(const VkMemoryRequi
                               requirements.memoryTypeBits));
   }
 
+  // The images of an engine are asked for at once (ImageSet): the rest of a whole block would serve nobody.
+  const VkDeviceSize whole =
+      tiling == Tiling::Optimal ? requirements.size : std::max(requirements.size, limits_.block_size);
   Block* chosen = nullptr;
   VkDeviceSize offset = 0;
   Refusal full{.code = RefusalCode::GpuMemoryExhausted, .detail = {}};  // the last heap that ran short
@@ -279,9 +282,8 @@ std::expected<Allocation, Refusal> MemoryAllocator::allocate(const VkMemoryRequi
       }
     }
     if (chosen != nullptr) break;
-    // A request larger than a block has its own block, at its exact size.
     bool heap_full = false;
-    auto block = new_block(type, tiling, std::max(requirements.size, limits_.block_size), heap_full);
+    auto block = new_block(type, tiling, whole, heap_full);
     if (block) {
       chosen = *block;
       carve(*chosen, requirements.size, requirements.alignment, offset);
@@ -292,7 +294,7 @@ std::expected<Allocation, Refusal> MemoryAllocator::allocate(const VkMemoryRequi
   }
   // No heap has a whole block left; one may still hold a small request: a quarter of a block, then its size.
   for (const VkDeviceSize smaller : {limits_.block_size / 4, requirements.size}) {
-    if (chosen != nullptr || smaller < requirements.size || requirements.size >= limits_.block_size) continue;
+    if (chosen != nullptr || smaller < requirements.size || smaller >= whole) continue;
     for (const std::uint32_t type : types) {
       bool heap_full = false;
       auto block = new_block(type, tiling, smaller, heap_full);

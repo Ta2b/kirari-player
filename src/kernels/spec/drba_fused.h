@@ -2,7 +2,7 @@
 // encoder, one image at a time, and blocks 0 to 2, low-resolution convolutions) linked by our glue
 // kernels, CUDA or Vulkan, for everything that is not a convolution (image reductions, choice of the pair's
 // side, Resize, DepthToSpace, flow, grid, GridSample, Concat, masked blend). This file gives the shape of the
-// split and the layout of the intermediate tensors; the kernels read it.
+// split; the kernels read it.
 //
 // Scales (reduce): s0, s1, s2 = 16, 8, 4. The encoder works on the images reduced by 4, like block 2.
 //   - X_k: input of block k, at resolution 1/s_k of the padded image;
@@ -16,14 +16,8 @@
 //   60-62 warped image of the chosen side, 63-78 warped f1, 79-94 warped f of the chosen side, 95 time,
 //   96 mask, 97-104 attributes, 105-108 flow.
 // X_0 (58 channels): 0-8 reduced images, 9-56 reduced encodings, 57 time.
-//
-// Vulkan stores all of X_0, but of X_1 and X_2 only their first 57 channels, those that do not depend on the
-// instant (drba_fused_stored), the three images and their encodings each in its slot (gpu/image_ring.h). The
-// encoder reads an image and writes its encoding inside X_2: they do not have to be copied.
 #pragma once
 
-#include <array>
-#include <cstddef>
 #include <cstdint>
 
 #include "kernels/spec/fp_off_begin.h"  // IWYU pragma: keep
@@ -81,42 +75,6 @@ constexpr DrbaFusedDims drba_fused_x(int k, int height, int width) {
 constexpr DrbaFusedDims drba_fused_y(int k, int height, int width) {
   const int d = 2 * drba_fused_reduce(k);
   return {kDrbaFusedOutChannels, height / d, width / d};
-}
-
-// What Vulkan keeps of X_k in planes: all of X_0, the images and the encodings of the others.
-constexpr DrbaFusedDims drba_fused_stored(int k, int height, int width) {
-  DrbaFusedDims x = drba_fused_x(k, height, width);
-  if (k > 0) x.channels = kDrbaFusedImagePlanes + kDrbaFusedEncodePlanes;
-  return x;
-}
-
-// The intermediate buffers of one execution, stored one after the other in a zone (in bytes, FP16): what is
-// stored of X_k then Y_k of each block. Each start is a multiple of 256 bytes.
-struct DrbaFusedLayout {
-  std::array<std::size_t, kDrbaFusedBlocks> x{};
-  std::array<std::size_t, kDrbaFusedBlocks> y{};
-  std::size_t bytes = 0;
-};
-
-constexpr std::size_t drba_fused_align(std::size_t bytes) {
-  return (bytes + 255U) / 256U * 256U;
-}
-
-constexpr DrbaFusedLayout drba_fused_layout(int height, int width) {
-  DrbaFusedLayout layout;
-  std::size_t at = 0;
-  const auto take = [&at](std::int64_t elements) {
-    const std::size_t begin = at;
-    at += drba_fused_align(static_cast<std::size_t>(elements) * 2U);
-    return begin;
-  };
-  for (int k = 0; k < kDrbaFusedBlocks; ++k) {
-    const auto i = static_cast<std::size_t>(k);
-    layout.x[i] = take(drba_fused_stored(k, height, width).elements());
-    layout.y[i] = take(drba_fused_y(k, height, width).elements());
-  }
-  layout.bytes = at;
-  return layout;
 }
 
 }  // namespace kirari::kernels

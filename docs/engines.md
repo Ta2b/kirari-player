@@ -212,11 +212,14 @@ where they pay off:
   (`nets/rife/textures.h`). What the blocks find goes into three tables, at 1/8, 1/4 and 1/2 of the image: three
   fetches give the flow so far, whatever the number of blocks. The end still warps the image from its planes, in full
   precision. RIFE 4.25 at 1080p on an L4 at 900 MHz, per new image: 11.5 → 9.8 ms with matrices, 25.6 → 23.3
-  without; the engine holds 251 and 191 MiB less.
+  without; the engine holds 251 and 191 MiB less. Without matrices, the end and the last glue read each weight once
+  for four neighbouring points: 42.8 → 40.7 ms on the T4, same bytes.
 - **DistilDRBA**: block 2 keeps only the 20 channels its tail reads (`kDrbaFusedReadChannels`); with matrices,
-  its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a pair are kept from one
+  its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a trio are kept from one
   instant to the next; the tail reads Z through shared memory. The three images of a trio have their slots too: the
-  next trio encodes one image instead of three (6.7 → 6.2 ms on the same T4).
+  next trio encodes one image instead of three (6.7 → 6.2 ms on the same T4). Its glues sample the images, their
+  encodings and the flows as RIFE's do (`nets/drba/textures.h`): 6.3 → 5.9 ms per new image on the T4 with
+  matrices, 14.5 → 13.5 without.
 - **TemporalFix**: fused by pieces (`nets/tfix/fused_engine.h`), with the cached encoder graph as fallback.
 - **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
   the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
