@@ -32,6 +32,14 @@ GradeCurve grade_curve(const GradeParams& params, std::span<const CubeLut* const
   return curve;
 }
 
+double graded_nits(const GradeCurve& curve, double nits) {
+  const double at = std::pow(std::max(nits, 0.0) / grade_limits::kSdrWhiteNits, 1.0 / kSourceGamma);
+  const double x = std::min(at / GradeCurve::kStep, static_cast<double>(GradeCurve::kPoints) - 1.0);
+  const std::size_t i = std::min(static_cast<std::size_t>(x), GradeCurve::kPoints - 2);
+  return pq::to_nits(std::lerp(static_cast<double>(curve.codes.at(i)),
+                               static_cast<double>(curve.codes.at(i + 1)), x - static_cast<double>(i)));
+}
+
 // Sums of clamped segments: no search nor indexing in the shader, and each function undoes the other whatever
 // the points.
 std::string grade_curve_glsl(const std::function<std::string(std::size_t)>& point) {

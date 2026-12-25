@@ -77,9 +77,11 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::op
   if (decision->mode != render::GradeMode::Neutral) {
     render::GradeParams params = decision->params;
     // A LUT without a name is skipped (intensity 0).
-    const std::vector<LookLayer> slots = look_slots(s);
-    for (std::size_t i = 0; i < slots.size(); ++i)
-      params.look_mixes[i] = slots[i].key.empty() ? 0.0 : slots[i].mix;
+    const auto mixes = [](const std::vector<LookLayer>& slots, auto& out) {
+      for (std::size_t i = 0; i < slots.size(); ++i) out[i] = slots[i].key.empty() ? 0.0 : slots[i].mix;
+    };
+    mixes(look_slots(s), params.look_mixes);
+    mixes(anime_look_layers(0, 0), params.look_rest);
     params.look_clean = 1.0;  // grain and steps not stretched by the stack
     params.white_level = std::clamp(s.white_level, kWhiteLevel.lo, kWhiteLevel.hi) / 100.0;
     choice.pq = params;

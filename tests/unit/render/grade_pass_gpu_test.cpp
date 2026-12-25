@@ -153,7 +153,9 @@ TEST_CASE("grade pass: its table against the LUTs one after the other", "[render
   }
   const Gaps gap = gaps_of(std::move(gaps));
   print("every color", gap);
-  CHECK(gap.max < 4.0);
+  // The worst is a vivid green, where the edge of P3 makes a corner between two nodes.
+  CHECK(gap.max < 4.5);
+  CHECK(gap.p999 < 2.2);
   CHECK(gap.p99 < 0.8);
   CHECK(gap.mean < 0.10);
   CHECK(gpu.grade->table_fills() == 1);  // one table for all these images

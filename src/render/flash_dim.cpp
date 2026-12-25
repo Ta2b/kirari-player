@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <string>
@@ -46,6 +47,31 @@ std::uint64_t hash_of(float gain, const std::optional<GradeCurve>& curve) {
 }
 
 }  // namespace
+
+float graded_flash_gain(float gain, const GradeCurve& curve, const FlashStep& step) {
+  // The tallest step on screen, from black to the lightest dark frame, once the light is multiplied by
+  // `share`.
+  const auto shown = [&](double share) {
+    constexpr int kSteps = 8;
+    double most = 0.0;
+    for (int i = 0; i <= kSteps; ++i) {
+      const double low = step.darkest * i / kSteps;
+      most =
+          std::max(most, graded_nits(curve, (low + step.source) * share) - graded_nits(curve, low * share));
+    }
+    return most;
+  };
+  double share = 1.0;
+  if (shown(share) > step.shown) {
+    double lo = 0.0;
+    for (int i = 0; i < 16; ++i) {
+      const double middle = 0.5 * (lo + share);
+      (shown(middle) > step.shown ? share : lo) = middle;
+    }
+  }
+  const double dimmed = std::clamp((1.0 - static_cast<double>(gain)) / (1.0 - 2.0 * step.floor), 0.0, 1.0);
+  return static_cast<float>(static_cast<double>(gain) * std::lerp(1.0, share, dimmed));
+}
 
 const pl_hook* FlashDimHook::hook_for(float gain, const std::optional<GradeCurve>& graded) {
   if (gain >= 0.999F) return nullptr;

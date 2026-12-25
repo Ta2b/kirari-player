@@ -68,9 +68,10 @@ class VideoDecoder {
   void skip_before(std::optional<std::int64_t> target_us);
   // On seek: empties the decoder without reopening it.
   void flush();
-  // For the tests: the open software decoder behaves like hardware decoder api (GOP kept, software resume),
-  // and receiving image after_frames (from 0) returns error, once, like a driver that gives up mid-playback.
-  void fail_as_hardware(HwApi api, int after_frames, int error);
+  // For the tests, before the first packet: the open software decoder behaves like hardware decoder api (one
+  // thread, GOP kept, software resume on the requested threads), and receiving image after_frames (from 0)
+  // returns error, once, like a driver that gives up mid-playback.
+  std::expected<void, Refusal> fail_as_hardware(HwApi api, int after_frames, int error);
 
  private:
   struct State;

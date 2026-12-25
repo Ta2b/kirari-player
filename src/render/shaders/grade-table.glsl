@@ -2,8 +2,8 @@
 // the look (the LUT stack and its softened toe) and the compression toward the display, up to the clip at its
 // peak, which the pass does itself: a corner there would not survive the interpolation.
 //
-// rgb: the PQ code. a: half the slope of the compression, d ln(shown) / d ln(look): the pass puts the grain
-// back on this side of it.
+// rgb: the PQ code. a: half the slope of the compression, d ln(shown) / d ln(look), 1 where colors follow the
+// curve of grays: the pass puts the grain back on this side of it.
 //
 // Written in front by render/grade_pass.cpp: KG_NODES, KG_LOOK, KG_DISPLAY and KG_VIVID (what the table goes
 // through), and kg_stack(), the LUTs chained at their strengths, through kg_lut().
@@ -117,20 +117,14 @@ vec3 kg_expand(vec3 n) {
 
 #if KG_VIVID
 
-// --- Lights and vivid colors ---
+// --- The light, the hue and the saturation of colors ---
 
-// The compression goes by luminance: it doubles a white (203 to 400 nits) and leaves a vivid color, dark by
-// nature, where it was (a violet of magic, 40 to 45 nits); and it flattens the top of the range, so that a
-// light hardly beats a white shirt. Both are taken back here, from the color of the pixel alone.
+// The stack and the compression give each color a light of its own: a pastel green twice that of the source, pink
+// hair or a skin at dusk 1.35 times, a violet of magic no more than it had; they turn the hues (13 degrees on a
+// violet, 28 on a dark color) and triple the chroma of dark stone. The three are set again here, from the color
+// of the pixel alone.
 
-// The top of the range opened: up to 0.7 of the source's white as the compression renders it (kg_white.x),
-// nothing; above, a rise in cube that brings this white to kg_white.y. Same computation: render/output_tune.h.
-float kg_open(float y) {
-    float t = clamp((y / kg_white.x - 0.7) / 0.3, 0.0, 1.0);
-    return y * (1.0 + (kg_white.y / kg_white.x - 1.0) * t * t * t);
-}
-
-// What the display gives a gray of light y before the look, at the opened top.
+// What the display gives a gray of light y before the look, on the curve of render/output_tune.h (curved_gray).
 float kg_gray(float y) {
     float at = clamp(kg_node(vec3(y)).x, 0.0, float(KG_NODES - 1) - 1e-3);
     int i = int(at);
@@ -148,62 +142,80 @@ vec3 kg_lab(vec3 n) {
     return pow(max(n * KG_RGB_TO_LMS, vec3(0.0)), vec3(1.0 / 3.0)) * KG_LMS_TO_LAB;
 }
 
-// `source`: the light before the look; `shown`: what the look and the compression make of it. The luminance of
-// a vivid color goes most of the way to what its brightest channel deserves, that of a gray of this level: the
-// ratio of the two is the source's. Its warm hues get back half of what the stack turned toward red (up to 13
-// degrees on a flame). Grays, pale tones and skins only get the opened top.
+const mat3 KG_2020_TO_P3 = mat3( 1.3435783, -0.0652975,  0.0028218,
+                                -0.2821797,  1.0757879, -0.0195985,
+                                -0.0613986, -0.0104905,  1.0167767);
+
+float kg_least(vec3 c) {
+    return min(c.r, min(c.g, c.b));
+}
+
+// `source`: the light before the look; `shown`: what the look and the compression make of it.
 vec3 kg_vivid(vec3 source, vec3 shown) {
-    float y = dot(shown, KG_LUMA);
-    if (y <= 1e-6) return shown;
-    float opened = kg_open(y);
-    shown *= opened / y;
-    // The codes of the source (BT.709, gamma 2.4, 1 at its lifted white).
-    vec3 c = pow(max(KG_2020_TO_709 * source, 0.0) / kg_toe, vec3(1.0 / 2.4));
+    float was = dot(shown, KG_LUMA);
+    vec3 c = max(KG_2020_TO_709 * source, 0.0);
     float hi = kg_max(c);
-    float d = hi - min(c.r, min(c.g, c.b));
-    if (hi <= 0.02 || d <= 0.25 * hi) return shown;
-    float sat = d / hi;
-    // Hue in turns, from -0.5 to 0.5: 0 red, 0.083 orange, 0.167 yellow.
+    if (was <= 1e-6 || hi <= 1e-6) return shown;
+    float light = dot(source, KG_LUMA);
+    float lo = kg_least(c);
+    float d = max(hi - lo, 1e-9);
+    // Hue in turns, from -0.5 to 0.5: 0 red, 0.083 orange, 0.167 yellow. Saturation and `code` on the codes of
+    // the source (gamma 2.4, 1 at its lifted white).
     float hue = (hi == c.r ? (c.g - c.b) / d : (hi == c.g ? (c.b - c.r) / d + 2.0 : (c.r - c.g) / d + 4.0)) / 6.0;
     if (hue > 0.5) hue -= 1.0;
-    // Where skins are, a color has to be more saturated to count as vivid: a tanned skin reaches 0.6.
+    float saturation = 1.0 - pow(lo / hi, 1.0 / 2.4);
+    float code = pow(hi / kg_toe, 1.0 / 2.4);
+
+    // The light: a color gets the gain of the gray whose level lies between its luminance and its brightest
+    // channel, nearer the latter; nearer the former on skins, which would shine.
     float warm = smoothstep(-0.07, -0.015, hue) * (1.0 - smoothstep(0.115, 0.165, hue));
-    float pale = mix(0.25, 0.48, warm);
-    float w = smoothstep(pale, mix(0.75, 0.90, warm), sat) * smoothstep(0.02, 0.10, hi);
-    if (w <= 0.0) return shown;
+    float skin = warm * (1.0 - smoothstep(0.55, 0.85, saturation));
+    float level = light * pow(hi / light, mix(0.80, 0.35, skin));
+    float gray = kg_gray(level);
+    float wanted = max(light / level * gray, 1e-7);
+    // A vivid color at the top of its channel is a light: up to 30 % more, the darker the color the more.
+    float room = max(1.0 - wanted / kg_ends.x, 0.0);
+    wanted *= exp(0.30 * smoothstep(0.35, 0.95, saturation) * smoothstep(0.55, 1.0, code) * room * room);
+    // The stack doubles the light of dark vivid colors (a red of blood, a blue of night): they keep it.
+    float more = log(was / wanted);
+    if (more > 0.0) wanted *= exp(smoothstep(0.10, 0.60, saturation) * more * more / (more + 0.05));
 
-    float wanted = dot(source, KG_LUMA) * kg_gray(pow(hi, 2.4) * kg_toe) / (pow(hi, 2.4) * kg_toe);
-    // Pure reds take less: they would pass the pinks they fade into.
-    float share = 0.5 + 0.25 * smoothstep(0.033, 0.083, abs(hue));
-    // A color at the top of its channel is a light: up to 30 % more, the darker the color the more.
-    float room = max(1.0 - wanted / kg_white.y, 0.0);
-    wanted *= exp(0.30 * smoothstep(0.55, 1.0, hi) * room * room / share);
-    // Never above the palest color of this hue and level that is left alone: the core of a flame stays brighter
-    // than its rim. A soft minimum: the corner of a plain one would not survive the interpolation.
-    vec3 paler = pow(vec3(hi) - (vec3(hi) - c) * (pale / sat), vec3(2.4)) * kg_toe;
-    float most = max(kg_gray(dot(paler, vec3(0.2126, 0.7152, 0.0722))), 1e-6);
-    wanted *= pow(1.0 + pow(wanted / most, 8.0), -1.0 / 8.0);
-    float lift = pow(max(wanted / opened, 1.0), w * share);
-    // A soft end for the brightest channel below the display's peak.
-    float was = kg_max(shown);
-    float knee = 0.8 * kg_white.z;
-    float over = kg_white.z - knee;
-    if (was * lift > knee) lift = max((knee + over * (1.0 - exp((knee - was * lift) / over))) / was, 1.0);
-    shown *= lift;
-
-    if (warm > 0.0) {
-        vec3 before = kg_lab(source);
-        vec3 after = kg_lab(shown);
-        float turn = atan(before.z, before.y) - atan(after.z, after.y);
-        turn -= 6.28318531 * round(turn / 6.28318531);
-        turn *= 0.5 * w * warm;
-        after.yz = vec2(after.y * cos(turn) - after.z * sin(turn), after.y * sin(turn) + after.z * cos(turn));
-        vec3 q = after * KG_LAB_TO_LMS;
-        vec3 o = max((q * q * q) * KG_LMS_TO_RGB, 0.0);
-        float kept = dot(o, KG_LUMA);
-        if (kept > 1e-9) shown = o * (opened * lift / kept);
+    // The chroma, over the lightness: a dark color gains half of the source's at most, a bright one three times
+    // as much.
+    vec3 before = kg_lab(source);
+    vec3 after = kg_lab(shown);
+    float own = length(before.yz) / before.x;
+    float chroma = length(after.yz) / after.x;
+    float added = max(own * mix(0.55, 2.0, smoothstep(0.18, 0.37, code)), 1e-4);
+    float gained = chroma - own;
+    if (gained > 0.0) chroma = own + gained * pow(1.0 + pow(gained / added, 6.0), -1.0 / 6.0);
+    // The hue goes back three quarters of the way to the source's.
+    float turned = own > 0.0 && chroma > 0.0 ? atan(after.z, after.y) : 0.0;
+    float turn = own > 0.0 ? atan(before.z, before.y) - turned : 0.0;
+    turn -= 6.28318531 * round(turn / 6.28318531);
+    turned += 0.75 * smoothstep(0.01, 0.04, own) * turn;
+    vec2 way = after.x * vec2(cos(turned), sin(turned));
+    // No further out of P3 than it was: less chroma, then what is left straight toward the gray.
+    float out_of = min(kg_least(KG_2020_TO_P3 * shown) / was, 0.0);
+    vec3 o;
+    float y;
+    for (int i = 0; i < 4; i++) {
+        vec3 q = vec3(after.x, way * chroma) * KG_LAB_TO_LMS;
+        o = (q * q * q) * KG_LMS_TO_RGB;
+        y = dot(o, KG_LUMA);
+        float least = kg_least(KG_2020_TO_P3 * o);
+        if (least >= out_of * y) break;
+        float kept = y * (1.0 - out_of) / (y - least);
+        if (i < 3) chroma *= kept;
+        else o = vec3(y) + (o - y) * kept;
     }
-    return shown;
+    o = max(o, 0.0) * (wanted / y);
+
+    // A soft end below the display's peak for what the brightest channel has above the gray of this level.
+    float m = kg_max(o);
+    float knee = clamp(gray, 0.8 * kg_ends.y, 0.999 * kg_ends.y);
+    float over = kg_ends.y - knee;
+    return m > knee ? o * ((knee + over * (1.0 - exp((knee - m) / over))) / m) : o;
 }
 
 #endif  // KG_VIVID
@@ -257,7 +269,11 @@ vec3 kg_shown_code(vec3 n, vec3 source) {
 }
 
 float kg_slope(vec3 n, vec3 source) {
-#if KG_DISPLAY
+#if KG_VIVID
+    // The light follows the curve of grays: grain keeps its contrast in the source, neither the curve's nor
+    // the compression's.
+    return 1.0;
+#elif KG_DISPLAY
     float above = dot(kg_shown(n * 1.05, source * 1.05), KG_LUMA);
     float below = dot(kg_shown(n / 1.05, source / 1.05), KG_LUMA);
     if (below > 1e-6) return log(above / below) / (2.0 * log(1.05));

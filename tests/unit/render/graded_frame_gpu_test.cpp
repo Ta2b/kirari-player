@@ -190,6 +190,41 @@ TEST_CASE("grade curve: the PQ codes the grade gives grays, whatever its setting
   CHECK_FALSE(gpu.grade->curve());
 }
 
+// The limiter leaves 10 nits of the source between the frames of a flash, which the grade stretches.
+TEST_CASE("flashes: what the limiter leaves is not stretched over FlashGuard's step by the grade",
+          "[render][flash]") {
+  const Pile pile(0, 0, true);
+  for (const double peak : {400.0, 1000.0, 2500.0}) {
+    for (const double white : {0.2, 0.4, 1.0}) {
+      GradeParams params = player_params(peak);
+      params.look_mixes = pile.mixes;
+      params.white_level = white;
+      params.an_vivid = true;
+      const GradeCurve curve = grade_curve(params, pile.luts, output_tune(params, pile.luts, 203.0, peak));
+      CAPTURE(peak, white);
+      CHECK(graded_flash_gain(1.0F, curve, {}) == 1.0F);
+      // A dark frame under 160 nits and a bright one 10 nits above once dimmed, by the gain of the scene.
+      for (const double low : {0.0, 40.0, 100.0, 160.0}) {
+        const double high_gain = (0.2 * low + 10.0) / 203.0;
+        const double low_shown =
+            graded_nits(curve, low * static_cast<double>(graded_flash_gain(0.2F, curve, {})));
+        const double high_shown = graded_nits(
+            curve, 203.0 * static_cast<double>(graded_flash_gain(static_cast<float>(high_gain), curve, {})));
+        CAPTURE(low, low_shown, high_shown);
+        CHECK(high_shown - low_shown < 14.1);
+      }
+      float before = 0.0F;
+      for (float gain = 0.02F; gain < 1.0F; gain += 0.02F) {
+        const float now = graded_flash_gain(gain, curve, {});
+        CAPTURE(gain, now);
+        CHECK(now > before);
+        CHECK(now <= gain);
+        before = now;
+      }
+    }
+  }
+}
+
 TEST_CASE("frame graded before the warp: what is left of a flash is what the limiter leaves of its source",
           "[render][gpu][flash]") {
   Gpu gpu;
@@ -212,15 +247,17 @@ TEST_CASE("frame graded before the warp: what is left of a flash is what the lim
   for (const double peak : {600.0, 1000.0, 2500.0}) {
     for (const double white : {40.0, 70.0}) {
       const Output output(gpu, peak, white);
+      const std::optional<GradeCurve>& curve = gpu.grade->curve();
+      REQUIRE(curve);
       for (const Flash& flash : flashes) {
         std::array<double, 2> source_first{};
         std::array<double, 2> graded_first{};
         for (std::size_t i = 0; i < 2; ++i) {
           const Pixels source = flat(i == 0 ? flash.low : flash.high);
-          const float gain = i == 0 ? flash.low_gain : flash.high_gain;
+          const float gain = graded_flash_gain(i == 0 ? flash.low_gain : flash.high_gain, *curve, {});
           source_first.at(i) = light(nits_at(output.before_grade(source, dim.hook_for(gain)), kSide / 2));
           graded_first.at(i) =
-              light(nits_at(output.after_grade(source, dim.hook_for(gain, gpu.grade->curve())), kSide / 2));
+              light(nits_at(output.after_grade(source, dim.hook_for(gain, curve)), kSide / 2));
         }
         CAPTURE(peak, white, flash.high, source_first, graded_first);
         CHECK(graded_first[0] == Catch::Approx(source_first[0]).margin(1.5));
