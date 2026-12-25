@@ -14,8 +14,8 @@
 
 namespace kirari::app::play {
 
-// The numbers of the files of the same series as file, in its folder.
-FolderNumbers folder_numbers(const std::filesystem::path& file);
+// What the folder of this file says of its series.
+SeriesFolder read_series_folder(const std::filesystem::path& file);
 
 class EpisodeSend {
  public:

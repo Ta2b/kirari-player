@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "app/play/session/episode_name.h"
 #include "core/types.h"
@@ -46,5 +47,11 @@ std::optional<FolderSeries> folder_series(const std::filesystem::path& store,
 std::expected<void, Refusal> remember_folder_series(const std::filesystem::path& store,
                                                     const std::filesystem::path& folder,
                                                     const FolderSeries& series);
+
+// Keeps the offset deduced for this series in this folder, named as the store writes it: its disk may be
+// gone. Another answer kept since is left alone.
+std::expected<void, Refusal> remember_folder_offset(const std::filesystem::path& store,
+                                                    std::string_view folder, const FolderSeries& series,
+                                                    int offset);
 
 }  // namespace kirari::app::play

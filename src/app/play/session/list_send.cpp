@@ -9,24 +9,26 @@
 #include "app/play/session/anilist_parts.h"
 #include "app/play/session/episode_name.h"
 #include "app/play/session/list_sync.h"
+#include "app/play/session/tsv_store.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
-FolderNumbers folder_numbers(const std::filesystem::path& file) {
+
+SeriesFolder read_series_folder(const std::filesystem::path& file) {
   namespace fs = std::filesystem;
-  FolderNumbers numbers;
+  const fs::path folder = file.parent_path();
+  SeriesFolder read{.path = tsv::path_field(folder).value_or("")};
   std::error_code error;
-  for (fs::directory_iterator it(file.parent_path(), error), end; !error && it != end; it.increment(error)) {
+  for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
     if (!same_series(it->path(), file)) continue;
-    const auto place = episode_place(core::to_utf8(it->path().stem()), naming_folder(file.parent_path()));
-    if (!counts_in_list(place)) continue;
+    if (!counts_in_list(episode_place(core::to_utf8(it->path().stem()), naming_folder(folder)))) continue;
     if (const auto name = file_episode_name(it->path())) {
-      numbers.lowest = numbers.lowest > 0 ? std::min(numbers.lowest, name->episode) : name->episode;
-      numbers.highest = std::max(numbers.highest, name->episode);
+      read.lowest = read.lowest > 0 ? std::min(read.lowest, name->episode) : name->episode;
+      read.highest = std::max(read.highest, name->episode);
     }
   }
-  return numbers;
+  return read;
 }
 
 std::expected<bool, Refusal> EpisodeSend::settle_offset(NumberedEpisode seen) {
@@ -38,7 +40,7 @@ std::expected<bool, Refusal> EpisodeSend::settle_offset(NumberedEpisode seen) {
     if (!asked) return std::unexpected(asked.error());
     parts_ = std::move(*asked);
   }
-  const FolderNumbers& folder = queued_.numbers;
+  const SeriesFolder& folder = queued_.folder;
   seen.lowest = folder.lowest > 0 ? std::min(folder.lowest, seen.episode) : seen.episode;
   seen.highest = std::max(folder.highest, seen.episode);
   const Numbering numbering = numbering_of(seen, *parts_);

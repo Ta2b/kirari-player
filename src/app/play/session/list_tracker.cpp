@@ -127,7 +127,7 @@ void ListTracker::queue_watched(const ListWatch& watch) {
   if (queued_file_ == watch.file || !episode_watched(watch.position_us, watch.duration_us, watch.played_us))
     return;
   if (!folder_ || !follows(watch)) return;
-  queue_.add({.watch = watch, .series = *folder_, .numbers = folder_numbers_});
+  queue_.add({.watch = watch, .series = *folder_, .folder = series_folder_});
   queued_file_ = watch.file;
   changed_.notify_all();
 }
@@ -278,7 +278,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   std::optional<FolderSeries> kept;
   std::optional<std::vector<SeriesCandidate>> candidates;
   std::optional<Refusal> failed;
-  FolderNumbers numbers;
+  SeriesFolder read;
   if (has_account(read_list_accounts(accounts_file_), watch) && watch.name) {
     if (!reask) kept = play::folder_series(folders_file_, folder, *watch.name);
     if (!kept) {
@@ -288,7 +288,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
       else
         failed = asked.error();
     }
-    numbers = folder_numbers(watch.file);
+    read = read_series_folder(watch.file);
   }
   lock.lock();
   if (folder_due_ || watch_.file.parent_path() != folder) return;  // the folder changed in the meantime
@@ -303,7 +303,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   failures_ = 0;
   folder_known_ = kept.has_value();
   folder_ = kept;
-  folder_numbers_ = numbers;
+  series_folder_ = read;
   question_.reset();
   question_name_.reset();
   if (!candidates || !watch.name) return;
@@ -325,18 +325,11 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
 }
 
 void ListTracker::keep_offset(const QueuedSend& queued, int offset) {
-  if (!queued.watch.name) return;
-  const fs::path folder = queued.watch.file.parent_path();
-  FolderSeries series = queued.series;
-  series.offset = offset;
   {
     const std::scoped_lock lock(mutex_);
-    if (folder_ != queued.series || watch_.file.parent_path() != folder) return;
-    folder_ = series;
+    if (series_folder_.path == queued.folder.path && folder_ == queued.series) folder_->offset = offset;
   }
-  // Only over the answer it was deduced for: "Change" may have replaced it meanwhile.
-  if (play::folder_series(folders_file_, folder, *queued.watch.name) != queued.series) return;
-  if (auto kept = remember_folder_series(folders_file_, folder, series); !kept)
+  if (auto kept = remember_folder_offset(folders_file_, queued.folder.path, queued.series, offset); !kept)
     log_channel("app")->warn("lists: folder numbering not kept: {}", kept.error().detail);
 }
 

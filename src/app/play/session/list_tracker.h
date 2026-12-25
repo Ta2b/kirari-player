@@ -74,8 +74,7 @@ class ListTracker {
   void run(const std::stop_token& stop);
   void settle_folder(const std::stop_token& stop, std::unique_lock<std::mutex>& lock);
   void send(const std::stop_token& stop, std::unique_lock<std::mutex>& lock);
-  // The offset deduced by a send goes with the folder of the video, whose disk is there: the next jump does
-  // not ask for it again.
+  // The offset deduced by a send goes with the folder: the next jump does not ask for it again.
   void keep_offset(const QueuedSend& queued, int offset);
   void keep_answer(std::unique_lock<std::mutex>& lock);
   // What waited at the last closing: read before a folder is known, hence before this player adds anything.
@@ -104,7 +103,7 @@ class ListTracker {
   bool folder_known_ = false;
   bool reask_ = false;  // "Change": the kept answer is ignored, the question comes back
   std::optional<FolderSeries> folder_;
-  FolderNumbers folder_numbers_;  // of the files of the current series, for its episodes to come
+  SeriesFolder series_folder_;  // of the current series, for its episodes to come
   std::optional<SeriesQuestion> question_;
   std::optional<EpisodeName> question_name_;  // the name the question was asked for
   // The card's answer, written to series.tsv by the thread, not by the window's.

@@ -12,7 +12,6 @@
 
 #include "app/play/session/tsv_store.h"
 #include "core/text_file.h"
-#include "core/utf8_path.h"
 
 namespace kirari::app::play {
 namespace {
@@ -27,7 +26,7 @@ bool flag(std::string_view field, bool& value) {
 
 std::optional<QueuedSend> parse_line(std::string_view line) {
   const std::vector<std::string_view> fields = tsv::fields(line);
-  if (fields.size() < kFields || fields[8].empty()) return std::nullopt;
+  if (fields.size() < kFields) return std::nullopt;
   QueuedSend queued;
   EpisodeName name{.title = std::string(fields[5])};
   FolderSeries& series = queued.series;
@@ -39,11 +38,11 @@ std::optional<QueuedSend> parse_line(std::string_view line) {
       !tsv::number(fields[7], name.year) || !tsv::number(fields[9], series.anilist_id) ||
       !tsv::number(fields[10], mal) || !tsv::number(fields[11], series.episodes) ||
       !tsv::number(fields[14], series.name_season) || !tsv::number(fields[15], series.name_year) ||
-      !tsv::number(fields[16], offset) || !tsv::number(fields[17], queued.numbers.lowest) ||
-      !tsv::number(fields[18], queued.numbers.highest))
+      !tsv::number(fields[16], offset) || !tsv::number(fields[17], queued.folder.lowest) ||
+      !tsv::number(fields[18], queued.folder.highest))
     return std::nullopt;
   queued.watch.name = std::move(name);
-  queued.watch.file = core::path_from_utf8(fields[8]);
+  queued.folder.path = std::string(fields[8]);
   if (mal > 0) series.mal_id = mal;
   series.title = std::string(fields[12]);
   series.name_title = std::string(fields[13]);
@@ -52,20 +51,17 @@ std::optional<QueuedSend> parse_line(std::string_view line) {
   return queued;
 }
 
-// Nothing for a path no line can carry. The path is written as it is, already absolute, and not resolved
-// (tsv::path_field): a share gone since would lose its episode or hold the closing, and a file reached by a
-// link has its neighbours beside the link.
 std::string line_of(const QueuedSend& queued) {
-  const std::string path = core::to_utf8(queued.watch.file);
-  if (path.empty() || path.find_first_of("\t\n\r") != std::string::npos || !queued.watch.name) return {};
+  if (!queued.watch.name) return {};
   const EpisodeName& name = *queued.watch.name;
   const FolderSeries& series = queued.series;
+  const SeriesFolder& folder = queued.folder;
   return std::format("{:d}\t{:d}\t{}\t{:d}\t{:d}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}{}\n",
                      queued.watch.anilist, queued.watch.mal, name.episode, name.film, name.special,
-                     tsv::one_line(name.title), name.season, name.year, path, series.anilist_id,
+                     tsv::one_line(name.title), name.season, name.year, folder.path, series.anilist_id,
                      series.mal_id.value_or(-1), series.episodes, tsv::one_line(series.title),
                      tsv::one_line(series.name_title), series.name_season, series.name_year,
-                     series.offset.value_or(-1), queued.numbers.lowest, queued.numbers.highest, queued.later);
+                     series.offset.value_or(-1), folder.lowest, folder.highest, queued.later);
 }
 
 std::mutex& writers() {

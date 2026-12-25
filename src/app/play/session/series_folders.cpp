@@ -1,6 +1,7 @@
 // The series confirmed for a folder (series_folders.h): a text file rewritten in one go.
 #include "app/play/session/series_folders.h"
 
+#include <algorithm>
 #include <expected>
 #include <format>
 #include <mutex>
@@ -57,6 +58,17 @@ bool replaces(const FolderSeries& answer, const FolderSeries& kept) {
          core::iequal(answer.name_title, kept.name_title);
 }
 
+std::expected<void, Refusal> write_entries(const std::filesystem::path& store,
+                                           const std::vector<Entry>& entries) {
+  std::string text;
+  for (const Entry& e : entries)
+    text += std::format("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}{}\n", e.series.track ? 1 : 0,
+                        e.series.anilist_id, e.series.mal_id.value_or(-1), e.series.episodes,
+                        tsv::one_line(e.series.title), e.path, tsv::one_line(e.series.name_title),
+                        e.series.name_season, e.series.offset.value_or(-1), e.series.name_year, e.later);
+  return core::write_text_atomically(store, text);
+}
+
 std::mutex& writers() {
   static std::mutex mutex;
   return mutex;
@@ -96,13 +108,21 @@ std::expected<void, Refusal> remember_folder_series(const std::filesystem::path&
                 [&](const Entry& e) { return tsv::same_path(e.path, *key) && replaces(series, e.series); });
   entries.push_back({.series = series, .path = *key});
   tsv::keep_last(entries, kFolderEntries);
-  std::string text;
-  for (const Entry& e : entries)
-    text += std::format("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}{}\n", e.series.track ? 1 : 0,
-                        e.series.anilist_id, e.series.mal_id.value_or(-1), e.series.episodes,
-                        tsv::one_line(e.series.title), e.path, tsv::one_line(e.series.name_title),
-                        e.series.name_season, e.series.offset.value_or(-1), e.series.name_year, e.later);
-  return core::write_text_atomically(store, text);
+  return write_entries(store, entries);
+}
+
+std::expected<void, Refusal> remember_folder_offset(const std::filesystem::path& store,
+                                                    std::string_view folder, const FolderSeries& series,
+                                                    int offset) {
+  const auto turn = tsv::write_turn(store, writers());
+  if (!turn) return std::unexpected(turn.error());
+  auto entries = tsv::read_entries(store, tsv::ReadFor::Rewrite, parse_line);
+  if (!entries) return std::unexpected(std::move(entries.error()));
+  const auto kept = std::ranges::find_if(
+      *entries, [&](const Entry& e) { return tsv::same_path(e.path, folder) && e.series == series; });
+  if (kept == entries->end()) return {};
+  kept->series.offset = offset;
+  return write_entries(store, *entries);
 }
 
 }  // namespace kirari::app::play

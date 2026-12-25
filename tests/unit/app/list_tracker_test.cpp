@@ -570,6 +570,37 @@ TEST_CASE("Lists: an episode kept keeps its number when its disk is gone", "[app
   CHECK(scene.services.asked("progress:13,status:CURRENT") == 1);
 }
 
+// Once the episode is sent, the list no longer says that it was the next one.
+TEST_CASE("Lists: the numbering found during another series' video is kept", "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed({.anilist_id = 101, .episodes = 25, .title = "Show Part 2", .name_title = "Show"});
+  scene.services.answer("SaveMediaListEntry", "{}");
+  scene.services.answer(
+      "Media(id:101){nextAiring",
+      R"({"data":{"Media":{"nextAiringEpisode":null,"relations":{"edges":[{"relationType":"PREQUEL",)"
+      R"("node":{"id":100,"type":"ANIME","format":"TV","episodes":13}}]}}}})");
+  scene.services.answer("Media(id:100){nextAiring", std::string(kNoPart));
+  scene.services.answer("Media(id:101)",
+                        R"({"data":{"Media":{"episodes":25,"mediaListEntry":{"progress":3}}}})");
+  for (int i = 14; i <= 20; ++i) std::ofstream(scene.at(std::format("Show - {}", i), 0).file) << "x";
+  {
+    ListTracker tracker(scene.dir.path(), scene.services.queries());
+    scene.watch_cut(tracker, "Show - 17", 1);
+  }
+  const ListWatch reopened = scene.at("Show - 17", 0.01);
+  scene.services.cut(false);
+  scene.move_to("Other", {.anilist_id = 7, .title = "Other", .name_title = "Other"});
+  {
+    ListTracker tracker(scene.dir.path(), scene.services.queries());
+    tracker.follow(scene.at("Other - 01", 0.01));
+    CHECK(eventually([&] { return scene.services.asked("progress:4,") == 1; }));
+  }
+  const auto kept =
+      folder_series(scene.dir / "series.tsv", reopened.file.parent_path(), reopened.name.value());
+  REQUIRE(kept);
+  CHECK(kept->offset == 13);
+}
+
 TEST_CASE("Lists: what waited goes during a video that is not an episode", "[app][list_tracker]") {
   Scene scene;
   scene.confirmed({.anilist_id = 1, .mal_id = 2, .episodes = 24, .title = "Show", .name_title = "Show"});

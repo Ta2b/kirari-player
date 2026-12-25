@@ -260,6 +260,22 @@ TEST_CASE("Tracking: a folder's series kept, \"not this folder\" too", "[app][li
   std::filesystem::remove_all(dir);
 }
 
+// Two folders of one series, the second one counting from its first episode.
+TEST_CASE("Tracking: an offset is kept for its folder and its answer alone", "[app][list_sync]") {
+  const kirari::test::ScratchDir dir("series-offset");
+  const std::filesystem::path store = dir / "series.tsv";
+  const EpisodeName name{.title = "Show", .episode = 14};
+  const FolderSeries show{.anilist_id = 1, .title = "Show", .name_title = "Show"};
+  for (const char* folder : {"A", "B"}) REQUIRE(remember_folder_series(store, dir / folder, show));
+  const auto path = kirari::app::play::tsv::path_field(dir / "B");
+  REQUIRE(path);
+  REQUIRE(remember_folder_offset(store, *path, show, 13));
+  CHECK(folder_series(store, dir / "A", name) == show);
+  CHECK(folder_series(store, dir / "B", name).value_or(show).offset == 13);
+  REQUIRE(remember_folder_offset(store, *path, show, 12));  // no longer the answer it was found for
+  CHECK(folder_series(store, dir / "B", name).value_or(show).offset == 13);
+}
+
 // A flat folder: one line per series, which an earlier version reads as the lines it knows.
 TEST_CASE("Tracking: a folder keeps an answer for each of its series", "[app][list_sync]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-flat";
