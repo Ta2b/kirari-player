@@ -1,9 +1,10 @@
-// The lane_wino variants of a float16 3 × 3 Conv with stride 1: Winograd F(4×4, 3×3), 36 products for 16
-// pixels instead of 144, each lane of a subgroup with a tile of its own (net_conv_lane_wino.glsl). For cards
-// without cooperative matrices whose lanes share registers (Target::lane_wino): a weight is read once for
-// them all. "lane_wino": float16 pairs in float sums; "lane_wino_f16p": packed float16 products and sums,
-// reduced precision (tune/autotune.h, low_precision). Either computes SPAN's end-of-block gate too
-// (net/conv_gate.h). Internal to the lowering (net/lower_conv.cpp, net/lower.cpp).
+// The lane_wino variants of a float16 3 × 3 Conv with stride 1: Winograd F(4×4) or F(4×2), 36 products for 16
+// pixels or 24 for 8 instead of 9 each, each lane of a subgroup with a tile of its own
+// (net_conv_lane_wino.glsl). For cards without cooperative matrices whose lanes share registers
+// (Target::lane_wino): a weight is read once for them all. "lane_wino": float16 pairs in float sums;
+// "lane_wino_f16p": packed float16 products and short float16 sums, reduced precision (tune/autotune.h,
+// low_precision). Either computes SPAN's end-of-block gate too (net/conv_gate.h). Internal to the lowering
+// (net/lower_conv.cpp, net/lower.cpp).
 #pragma once
 
 #include <cstddef>
@@ -44,8 +45,8 @@ std::optional<LaneWinoShape> lane_wino_shape(const lower::Graph& graph, const lo
                                              const Target& target, LaneWinoShape shape);
 
 // The candidates, added to out, the usually best one first: tuning {output columns of a tile, lanes, output
-// channels of a lane, parts of the input channels}. Float sums under Target::f16_dot2, packed float16 sums
-// with float16 compute.
+// channels of a lane, parts of the input channels}. Float sums under Target::f16_dot2, tiles of four columns;
+// packed float16 products with float16 compute, tiles of two.
 void add_lane_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                               std::vector<KernelChoice>& out);
 

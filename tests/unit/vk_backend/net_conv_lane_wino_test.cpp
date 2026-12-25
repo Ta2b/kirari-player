@@ -1,4 +1,4 @@
-// The 3 × 3 Convs through Winograd F(4×4) with one tile per lane (net/conv_lane_wino.h): offered under
+// The 3 × 3 Convs through Winograd with one tile per lane (net/conv_lane_wino.h): offered under
 // Target::lane_wino only, behind the direct kernel; lowered with their constants, their grid and their
 // subgroup required; each setting gives back the interpreter: either sums, both widths of tile, subgroups of
 // 16, 32 and 64, input channels in one part or several, each epilogue, frames that no group fills, several
@@ -112,6 +112,7 @@ void check_layer(NetRig& rig, const Layer& layer, std::span<const vk::net::Kerne
       {"x", test_values(kirari::lower::DataType::F16, {layer.n, kLayerInputs, layer.h, layer.w}, 67)}};
   const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
   std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, rig.target));
+  bool shipped = true;  // the modules that the cache holds
   for (const vk::net::KernelChoice& setting : settings) {
     INFO(layer.cin << " → " << layer.cout << ", end " << static_cast<int>(layer.end) << ", " << layer.n
                    << " × " << layer.h << " × " << layer.w << ": " << setting.variant << " "
@@ -119,7 +120,8 @@ void check_layer(NetRig& rig, const Layer& layer, std::span<const vk::net::Kerne
     choices[node] = setting;
     vk::net::Program program = require_value(vk::net::lower(graph, choices, rig.target));
     CHECK(fused_gates(program) == (layer.end == End::Block || layer.end == End::BlockCat ? 1 : 0));
-    if (!runs_as_shipped(rig, setting.tuning[1])) emulate(rig, program);
+    if (std::exchange(shipped, runs_as_shipped(rig, setting.tuning[1])) != shipped) release_pipelines(rig);
+    if (!shipped) emulate(rig, program);
     // A CPU driver compiles each of these modules for seconds, at its first dispatch.
     const auto got = run_program(rig, graph, std::move(program), inputs, std::chrono::seconds(120));
     REQUIRE(got.size() == want.size());
@@ -145,16 +147,16 @@ TEST_CASE("Lane Winograd: never offered without Target::lane_wino, behind the di
   const Layer layer{.cin = 64, .cout = 64, .h = 540, .w = 960};
   using Choices = std::vector<vk::net::KernelChoice>;
   vk::net::Target target = lane_target();
-  CHECK(lane_candidates(layer, target) == Choices{paired({4, 32, 8, 1}), packed({4, 32, 16, 1})});
+  CHECK(lane_candidates(layer, target) == Choices{paired({4, 32, 8, 1}), packed({2, 32, 16, 1})});
   const kirari::lower::Graph graph = conv_layer(layer);
   CHECK_FALSE(require_value(vk::net::candidates(graph, tested_node(graph), target))
                   .front()
                   .variant.starts_with("lane_wino"));
   // Without paired products, packed sums alone; subgroups of 64 where the card has no others.
   target.f16_dot2 = false;
-  CHECK(lane_candidates(layer, target) == Choices{packed({4, 32, 16, 1})});
+  CHECK(lane_candidates(layer, target) == Choices{packed({2, 32, 16, 1})});
   target = lane_target(64);
-  CHECK(lane_candidates(layer, target) == Choices{packed({4, 64, 16, 2})});
+  CHECK(lane_candidates(layer, target) == Choices{packed({2, 64, 16, 1})});
   target = lane_target();
   target.lane_wino = false;
   CHECK(lane_candidates(layer, target).empty());
@@ -175,19 +177,19 @@ TEST_CASE("Lane Winograd: the layers it takes, within the limits of the card",
     return out;
   };
   using Tunings = std::vector<std::vector<std::uint32_t>>;
-  // The transformed input in shared memory: 48 KB for 64 channels, in two parts under 32 KB; 36 KB for 48,
-  // whose three tiles of channels make three parts.
+  // The transformed input in shared memory: with four columns, 48 KB for 64 channels, in two parts under
+  // 32 KB, and 36 KB for 48, whose three tiles of channels make three parts; two thirds of it with two.
   vk::net::Target target = lane_target();
   target.max_shared_memory = 32768;
-  CHECK(tunings({.cin = 64, .cout = 64}, target) == Tunings{{4, 32, 8, 2}, {4, 32, 16, 2}});
-  CHECK(tunings({.cin = 48, .cout = 48}, target) == Tunings{{4, 32, 8, 3}, {4, 32, 16, 3}});
-  CHECK(tunings({.cin = 48, .cout = 48}, lane_target()) == Tunings{{4, 32, 8, 1}, {4, 32, 16, 1}});
+  CHECK(tunings({.cin = 64, .cout = 64}, target) == Tunings{{4, 32, 8, 2}, {2, 32, 16, 1}});
+  CHECK(tunings({.cin = 48, .cout = 48}, target) == Tunings{{4, 32, 8, 3}, {2, 32, 16, 1}});
+  CHECK(tunings({.cin = 48, .cout = 48}, lane_target()) == Tunings{{4, 32, 8, 1}, {2, 32, 16, 1}});
   // 256 invocations at most: 64 outputs, 128 of packed sums.
-  CHECK(tunings({.cin = 64, .cout = 96}, lane_target()) == Tunings{{4, 32, 16, 1}});
+  CHECK(tunings({.cin = 64, .cout = 96}, lane_target()) == Tunings{{2, 32, 16, 1}});
   CHECK(tunings({.cin = 64, .cout = 144}, lane_target()).empty());
   target = lane_target();
   target.max_workgroup_invocations = 128;
-  CHECK(tunings({.cin = 64, .cout = 64}, target) == Tunings{{4, 32, 16, 1}});
+  CHECK(tunings({.cin = 64, .cout = 64}, target) == Tunings{{2, 32, 16, 1}});
   // Neither another window nor an epilogue that is a gate.
   CHECK(tunings({.cin = 64, .cout = 64, .kh = 1, .kw = 1}, lane_target()).empty());
   CHECK(tunings({.cin = 64, .cout = 64, .end = End::Gate}, lane_target()).empty());

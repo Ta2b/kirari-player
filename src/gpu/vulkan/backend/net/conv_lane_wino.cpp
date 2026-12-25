@@ -87,21 +87,23 @@ void add_lane_wino_candidates(const lower::Graph& graph, const lower::Node& node
                               std::vector<KernelChoice>& out) {
   if (!target.lane_wino) return;
   const std::uint32_t lanes = resident_lanes(target);
-  // Both take as many registers per lane, and as many instructions per output: packed sums hold two outputs
-  // each, paired products take two inputs each.
+  // Paired products take two inputs each, packed ones two outputs. With float16 sums, however short, tiles of
+  // four columns fail the end-to-end gate on SPAN (docs/engines.md).
   struct Form {
     std::string_view variant;
+    std::uint32_t columns;
     std::uint32_t outs;
     bool offered;
   };
-  for (const auto& [variant, outs, offered] :
-       {Form{kLaneWino, 8, target.f16_dot2}, Form{kLaneWinoPacked, 16, target.f16_math}}) {
+  for (const auto& [variant, columns, outs, offered] :
+       {Form{kLaneWino, 4, 8, target.f16_dot2}, Form{kLaneWinoPacked, 2, 16, target.f16_math}}) {
     if (!offered) continue;
     // In as few parts as shared memory allows: each one computes the output transform again.
     for (std::uint32_t parts = 1; parts <= 4; ++parts) {
-      const auto shape = lane_wino_shape(graph, node, target, {.lanes = lanes, .outs = outs, .parts = parts});
-      if (!shape) continue;
-      out.push_back({.variant = std::string(variant), .tuning = {shape->columns, lanes, outs, parts}});
+      if (!lane_wino_shape(graph, node, target,
+                           {.columns = columns, .lanes = lanes, .outs = outs, .parts = parts}))
+        continue;
+      out.push_back({.variant = std::string(variant), .tuning = {columns, lanes, outs, parts}});
       break;
     }
   }

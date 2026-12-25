@@ -11,8 +11,9 @@
 // memory cannot hold them all.
 //
 // Products of float16 pairs in float sums (KIRARI_LANE_DOT2, through Valve's extension or, with
-// KIRARI_DOT2_GLSL, in ordinary GLSL), or packed float16 products and sums, two output channels at a time
-// (KIRARI_LANE_PACKED): half the registers, hence twice the outputs per lane.
+// KIRARI_DOT2_GLSL, in ordinary GLSL), or packed float16 products, two output channels at a time
+// (KIRARI_LANE_PACKED): these go into float16 sums of a short run of input channels, added up in float. A
+// float16 sum of all the channels would lose 3 dB more on SPAN.
 //
 // With GATE, the group goes on with the 1 × 1 Conv that ends a block of SPAN, one output row of the tiles at a
 // time, whose outputs v go through shared memory (net_conv_gate.glsl). Reference: lower/op_window.cpp
@@ -87,7 +88,7 @@ shared uvec4 scratch[STAGE_Q > GATE_Q ? STAGE_Q : GATE_Q];
 
 const uint MAX_OUTS = 16u;
 #ifdef KIRARI_LANE_PACKED
-#define KIRARI_SUM f16vec2  // two output channels
+#define KIRARI_SUM vec2  // two output channels
 const uint SUM_OUTS = 2u;
 const uint INPUTS = 8u;  // of a pack, a channel each: weights of [input channel][pair of outputs]
 #else
@@ -102,9 +103,27 @@ KIRARI_SUM sums[MAX_W][MAX_SUMS];               // of products: a pair of points
 KIRARI_SUM point_columns[2][MAX_W][MAX_SUMS];   // the output columns of the two row points of a stage
 KIRARI_SUM pixels[TILE_H][MAX_W][MAX_SUMS];     // the output pixels of the lane's tile
 
-// Packs of eight input channels per turn of a loop over the products, about 64 of them. Written out whole, the
-// 36 points would take twice the instruction cache of an RDNA 2 card.
+// Packs of eight input channels per turn of a loop over the products.
+#ifdef KIRARI_LANE_PACKED
+const uint TURN_PACKS = 2u;     // a run: 16 products in each float16 sum
+const uint GATE_TURN_PACKS = TURN_PACKS;
+f16vec2 runs[MAX_W][MAX_SUMS];  // those sums, one for each of sums
+#else
 const uint TURN_PACKS = OUTS == 16u ? 1u : 2u;
+const uint GATE_TURN_PACKS = 1u;
+#endif
+
+// Before and after the products of a turn into sums[r].
+void open_run(uint r) {
+#ifdef KIRARI_LANE_PACKED
+  [[unroll]] for (uint e = 0u; e < SUMS; ++e) runs[r][e] = f16vec2(0.0);
+#endif
+}
+void close_run(uint r) {
+#ifdef KIRARI_LANE_PACKED
+  [[unroll]] for (uint e = 0u; e < SUMS; ++e) sums[r][e] += vec2(runs[r][e]);
+#endif
+}
 
 // Adds to sums[r] the products of input i of the pack x by the weights of the pack w.
 void add_products(uint i, uvec4 x, uint w, uint r) {
@@ -118,7 +137,7 @@ void add_products(uint i, uvec4 x, uint w, uint r) {
     const uint at = i * SUMS + e;
     const f16vec2 y = unpackFloat2x16(weights.v[w * OUTS + at / 4u][at % 4u]);
 #if defined(KIRARI_LANE_PACKED)
-    sums[r][e] = fma(twice, y, sums[r][e]);
+    runs[r][e] = fma(twice, y, runs[r][e]);
 #elif defined(KIRARI_LANE_VALVE)
     sums[r][e] = fdot2_mix(pair, y, sums[r][e]);
 #else
@@ -129,35 +148,28 @@ void add_products(uint i, uvec4 x, uint w, uint r) {
 
 // The output channels 2k and 2k + 1 of a lane, in its sums s.
 #ifdef KIRARI_LANE_PACKED
-#define KIRARI_OUTPUT_PAIR(s, k) vec2(s[k])
+#define KIRARI_OUTPUT_PAIR(s, k) s[k]
 #else
 #define KIRARI_OUTPUT_PAIR(s, k) vec2(s[2u * (k)], s[2u * (k) + 1u])
 #endif
 
 // The part of a pair of points in the four values that they rebuild, from their products first and second: the
-// sum over the points of the k-th power of the point times its products. The points 0 and ∞ give the first and
-// the last value. fresh: nothing was added to y0 and y3 before pair 0, to y1 and y2 before pair 1.
-void rebuild_pair(uint pair, const bool fresh, KIRARI_SUM first, KIRARI_SUM second, inout KIRARI_SUM y0,
-                  inout KIRARI_SUM y1, inout KIRARI_SUM y2, inout KIRARI_SUM y3) {
-  if (pair == 0u) {
+// sum over the points of the k-th power of the point times its products. ends: the points 0 and ∞, pair 0, give
+// the first and the last value; fresh: and set the others to zero, nothing having been added before them.
+void rebuild_pair(const bool ends, uint pair, const bool fresh, KIRARI_SUM first, KIRARI_SUM second,
+                  inout KIRARI_SUM y0, inout KIRARI_SUM y1, inout KIRARI_SUM y2, inout KIRARI_SUM y3) {
+  if (ends) {
     y0 = fresh ? first : y0 + first;
     y3 = fresh ? second : y3 + second;
+    if (fresh) y1 = y2 = KIRARI_SUM(0.0);
     return;
   }
-  const KIRARI_SUM a = KIRARI_SUM(pair_point(pair));
-  const KIRARI_SUM square = KIRARI_SUM(pair_square(pair));
-  const KIRARI_SUM cube = KIRARI_SUM(pair_point(pair) * pair_square(pair));
   const KIRARI_SUM even = first + second;
   const KIRARI_SUM odd = first - second;
   y0 += even;
-  y3 = fma(odd, cube, y3);
-  if (pair == 1u && fresh) {
-    y1 = odd * a;
-    y2 = even * square;
-  } else {
-    y1 = fma(odd, a, y1);
-    y2 = fma(even, square, y2);
-  }
+  y1 = fma(odd, KIRARI_SUM(pair_point(pair)), y1);
+  y2 = fma(even, KIRARI_SUM(pair_square(pair)), y2);
+  y3 = fma(odd, KIRARI_SUM(pair_point(pair) * pair_square(pair)), y3);
 }
 
 // --- Input ---
@@ -165,23 +177,23 @@ void rebuild_pair(uint pair, const bool fresh, KIRARI_SUM first, KIRARI_SUM seco
 // The place in scratch of the pack q of tile t at a point of the stage.
 uint stage_place(uint point, uint q, uint t) { return (point * PART_PACKS + q) * LANES + t; }
 
-void transform(uint stage, uint part, uint n, uint t, uint q, const bool inside) {
+void transform(const bool ends, uint stage, uint part, uint n, uint t, uint q, const bool inside) {
   const uint x0 = (min(gl_WorkGroupID.x, WOUT) * ACROSS + t % ACROSS) * TILE_W - PL;
   // The last term is zero, which a compiler does not know: the window would otherwise stay in registers from
   // one stage to the next, 27 too many on RDNA 2 (ACO, Mesa 26.3).
   const uint y0 = (min(gl_WorkGroupID.y, HOUT) * DOWN + t / ACROSS) * TILE_H - PT +
                   (3u * part + stage) * (gl_WorkGroupID.z - n);
-  transform_tile(stage, n, x0, y0, part * PART_PACKS + q, inside);
+  transform_tile(ends, stage, n, x0, y0, part * PART_PACKS + q, inside);
   [[unroll]] for (uint u = 0u; u < 2u; ++u) {
     [[unroll]] for (uint p = 0u; p < COLUMN_POINTS; ++p)
       scratch[stage_place(u * COLUMN_POINTS + p, q, t)] = transformed[u][p];
   }
 }
 
-void transform_all(uint stage, uint part, uint n, const bool inside) {
+void transform_all(const bool ends, uint stage, uint part, uint n, const bool inside) {
   [[unroll]] for (uint turn = 0u; turn < TURNS; ++turn) {
     const uint i = turn * gl_WorkGroupSize.x + gl_LocalInvocationIndex;
-    if (i < UNITS) transform(stage, part, n, i / PART_PACKS, i % PART_PACKS, inside);
+    if (i < UNITS) transform(ends, stage, part, n, i / PART_PACKS, i % PART_PACKS, inside);
   }
 }
 
@@ -193,58 +205,83 @@ void point_products(uint stage, uint part, uint u, uint p, uint r) {
   const uint point = u * COLUMN_POINTS + p;
   [[unroll]] for (uint e = 0u; e < SUMS; ++e) sums[r][e] = KIRARI_SUM(0.0);
   [[dont_unroll]] for (uint turn = 0u; turn < PART_PACKS; turn += TURN_PACKS) {
+    open_run(r);
     [[unroll]] for (uint h = 0u; h < TURN_PACKS; ++h) {
       const uint q = turn + h;
       const uvec4 x = scratch[stage_place(point, q, KIRARI_LANE)];
       const uint w = ((stage * POINTS + point) * IN_PACKS + part * PART_PACKS + q) * SUBGROUPS + KIRARI_SUBGROUP;
       KIRARI_WRITTEN_OUT for (uint i = 0u; i < INPUTS; ++i) add_products(i, x, w, r);
     }
+    close_run(r);
   }
 }
 
-// Adds the pair of column points to the output columns of row point u.
+// Adds the pair of column points to the four output columns of row point u.
 void column_pair(uint stage, uint part, uint u, uint pair) {
   point_products(stage, part, u, 2u * pair, 0u);
   point_products(stage, part, u, 2u * pair + 1u, 1u);
+  [[unroll]] for (uint e = 0u; e < SUMS; ++e)
+    rebuild_pair(pair == 0u, pair, true, sums[0][e], sums[1][e], point_columns[1][0][e],
+                 point_columns[1][1][e], point_columns[1][2][e], point_columns[1][3][e]);
+}
+
+// Adds column point p, of 0, ∞, 1 and −1, to the two output columns of row point u.
+void column_point(uint stage, uint part, uint u, uint p) {
+  point_products(stage, part, u, p, 0u);
   [[unroll]] for (uint e = 0u; e < SUMS; ++e) {
-    const KIRARI_SUM first = sums[0][e];
-    const KIRARI_SUM second = sums[1][e];
-    if (TILE_W == 4u) {
-      rebuild_pair(pair, true, first, second, point_columns[u][0][e], point_columns[u][1][e],
-                   point_columns[u][2][e], point_columns[u][3][e]);
-    } else if (pair == 0u) {
-      point_columns[u][0][e] = first;
-      point_columns[u][1][e] = second;
+    const KIRARI_SUM sum = sums[0][e];
+    if (p < 2u) {
+      point_columns[1][p][e] = sum;
     } else {
-      point_columns[u][0][e] += first + second;
-      point_columns[u][1][e] += first - second;
+      point_columns[1][0][e] += sum;
+      point_columns[1][1][e] += p == 2u ? sum : -sum;
     }
   }
 }
 
-// The output columns of row point u. Written out: a loop around another one stays a loop, whatever its
-// attribute (ACO).
+// Sets the last output columns to those of row point u. Its column points written out: a loop would read
+// registers by an index.
 void row_columns(uint stage, uint part, uint u) {
-  column_pair(stage, part, u, 0u);
-  column_pair(stage, part, u, 1u);
-  if (TILE_W == 4u) column_pair(stage, part, u, 2u);
+  if (TILE_W == 4u) {
+    column_pair(stage, part, u, 0u);
+    column_pair(stage, part, u, 1u);
+    column_pair(stage, part, u, 2u);
+  } else {
+    column_point(stage, part, u, 0u);
+    column_point(stage, part, u, 1u);
+    column_point(stage, part, u, 2u);
+    column_point(stage, part, u, 3u);
+  }
 }
 
-// A stage: its transform, its products, their part of the output pixels.
-void run_stage(uint stage, uint part, uint n, bool inside) {
+// A stage: its transform, its products, their part of the output pixels. ends: stage 0.
+void run_stage(const bool ends, uint stage, uint part, uint n, bool inside) {
   // Each case with its own transform: values that both would hand over cost a register move each.
   if (inside) {
-    transform_all(stage, part, n, true);
+    transform_all(ends, stage, part, n, true);
   } else {
-    transform_all(stage, part, n, false);
+    transform_all(ends, stage, part, n, false);
   }
   barrier();
-  row_columns(stage, part, 0u);
-  row_columns(stage, part, 1u);
+  [[dont_unroll]] for (uint u = 0u; u < 2u; ++u) {
+    [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
+      [[unroll]] for (uint e = 0u; e < SUMS; ++e) point_columns[0][c][e] = point_columns[1][c][e];
+    }
+    row_columns(stage, part, u);
+  }
   [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
     [[unroll]] for (uint e = 0u; e < SUMS; ++e)
-      rebuild_pair(stage, PARTS == 1u, point_columns[0][c][e], point_columns[1][c][e], pixels[0][c][e],
-                   pixels[1][c][e], pixels[2][c][e], pixels[3][c][e]);
+      rebuild_pair(ends, stage, PARTS == 1u, point_columns[0][c][e], point_columns[1][c][e],
+                   pixels[0][c][e], pixels[1][c][e], pixels[2][c][e], pixels[3][c][e]);
+  }
+}
+
+// The three stages for a part of the input channels.
+void run_part(uint part, uint n, bool inside) {
+  run_stage(true, 0u, part, n, inside);
+  [[dont_unroll]] for (uint stage = 1u; stage < 3u; ++stage) {
+    barrier();
+    run_stage(false, stage, part, n, inside);
   }
 }
 
@@ -302,29 +339,34 @@ void store_values(uint n, uint row, uint x, uint r, uint c) {
 // The place in scratch of the pack q of v at column c of tile t.
 uint gate_place(uint c, uint q, uint t) { return (c * OUT_PACKS + q) * LANES + t; }
 
-// The gated outputs of row r of the lane's tile. A tensor written in place in a channel Concat has the pixel
+uint outputs[TILE_H][MAX_W][MAX_OUTS / 2u];  // v for the lane's tile, the next row to gate first
+
+// The gated outputs of the first row of outputs. A tensor written in place in a channel Concat has the pixel
 // stride of the Concat: CRP and CYP.
-void store_gated(uint n, uint row, uint x, uint r) {
-  uint v[MAX_W][MAX_OUTS / 2u];
+void store_gated(uint n, uint row, uint x) {
   [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
     [[unroll]] for (uint k = 0u; k < OUTS / 2u; ++k) {
-      v[c][k] = conv_output(r, c, k);
       const uint pair = KIRARI_SUBGROUP * (OUTS / 2u) + k;
-      scratch[gate_place(c, pair / 4u, KIRARI_LANE)][pair % 4u] = v[c][k];
+      scratch[gate_place(c, pair / 4u, KIRARI_LANE)][pair % 4u] = outputs[0][c][k];
     }
   }
   barrier();
   [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
     [[unroll]] for (uint e = 0u; e < SUMS; ++e) sums[c][e] = KIRARI_SUM(0.0);
   }
-  [[dont_unroll]] for (uint q = 0u; q < OUT_PACKS; ++q) {
-    uvec4 x[MAX_W];
-    [[unroll]] for (uint c = 0u; c < TILE_W; ++c) x[c] = scratch[gate_place(c, q, KIRARI_LANE)];
-    // The columns inside: the weights of an input serve them all before those of the next one are needed.
-    KIRARI_WRITTEN_OUT for (uint i = 0u; i < INPUTS; ++i) {
-      [[unroll]] for (uint c = 0u; c < TILE_W; ++c)
-        add_products(i, x[c], W1 + q * SUBGROUPS + KIRARI_SUBGROUP, c);
+  [[dont_unroll]] for (uint turn = 0u; turn < OUT_PACKS; turn += GATE_TURN_PACKS) {
+    [[unroll]] for (uint c = 0u; c < TILE_W; ++c) open_run(c);
+    [[unroll]] for (uint h = 0u; h < GATE_TURN_PACKS; ++h) {
+      const uint q = turn + h;
+      uvec4 x[MAX_W];
+      [[unroll]] for (uint c = 0u; c < TILE_W; ++c) x[c] = scratch[gate_place(c, q, KIRARI_LANE)];
+      // The columns inside: the weights of an input serve them all before those of the next one are needed.
+      KIRARI_WRITTEN_OUT for (uint i = 0u; i < INPUTS; ++i) {
+        [[unroll]] for (uint c = 0u; c < TILE_W; ++c)
+          add_products(i, x[c], W1 + q * SUBGROUPS + KIRARI_SUBGROUP, c);
+      }
     }
+    [[unroll]] for (uint c = 0u; c < TILE_W; ++c) close_run(c);
   }
   [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
     if (row >= HOUT || x + c >= WOUT) continue;
@@ -334,7 +376,7 @@ void store_gated(uint n, uint row, uint x, uint r) {
       const uint b1 = OUT_PACKS * 8u + co;
       const f16vec2 gate = f16vec2(KIRARI_OUTPUT_PAIR(sums[c], k) + vec2(bias.v[b1], bias.v[b1 + 1u]));
       const uint other = res4.v[(pixel * CRP + co) / 8u][co / 2u % 4u];
-      const vec2 inputs = vec2(unpackFloat2x16(v[c][k])) + vec2(unpackFloat2x16(other));
+      const vec2 inputs = vec2(unpackFloat2x16(outputs[0][c][k])) + vec2(unpackFloat2x16(other));
       stored[k] = packFloat2x16(saturated_pair(gate_factors(gate) * inputs, -65504.0));
     }
     store_whole(pixel);
@@ -347,38 +389,35 @@ void main() {
   const uint y0 = min(gl_WorkGroupID.y, HOUT) * DOWN * TILE_H;
   const bool inside = x0 >= PL && x0 + ACROSS * TILE_W + 2u - PL <= WIN && y0 >= PT &&
                       y0 + DOWN * TILE_H + 2u - PT <= HIN;
-  // The stages written out, like row_columns.
   if (PARTS == 1u) {
-    run_stage(0u, 0u, n, inside);
-    barrier();
-    run_stage(1u, 0u, n, inside);
-    barrier();
-    run_stage(2u, 0u, n, inside);
+    run_part(0u, n, inside);
   } else {
     [[unroll]] for (uint i = 0u; i < TILE_H * MAX_W; ++i) {
       [[unroll]] for (uint e = 0u; e < SUMS; ++e) pixels[i / MAX_W][i % MAX_W][e] = KIRARI_SUM(0.0);
     }
     [[dont_unroll]] for (uint part = 0u; part < PARTS; ++part) {
       if (part > 0u) barrier();
-      run_stage(0u, part, n, inside);
-      barrier();
-      run_stage(1u, part, n, inside);
-      barrier();
-      run_stage(2u, part, n, inside);
+      run_part(part, n, inside);
     }
   }
   const uint x = x0 + KIRARI_LANE % ACROSS * TILE_W;
   const uint top = y0 + KIRARI_LANE / ACROSS * TILE_H;
   if (GATE == 1u) {
-    // Each row waits until every lane has read the last stage, or the v of the row before.
-    barrier();
-    store_gated(n, top, x, 0u);
-    barrier();
-    store_gated(n, top + 1u, x, 1u);
-    barrier();
-    store_gated(n, top + 2u, x, 2u);
-    barrier();
-    store_gated(n, top + 3u, x, 3u);
+    [[unroll]] for (uint r = 0u; r < TILE_H; ++r) {
+      [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
+        [[unroll]] for (uint k = 0u; k < OUTS / 2u; ++k) outputs[r][c][k] = conv_output(r, c, k);
+      }
+    }
+    // The rows move up from one turn to the next: an index would not reach registers.
+    [[dont_unroll]] for (uint r = 0u; r < TILE_H; ++r) {
+      // Until every lane has read the last stage, or the v of the row before.
+      barrier();
+      store_gated(n, top + r, x);
+      [[unroll]] for (uint k = 0u; k < TILE_W * OUTS / 2u; ++k) {
+        [[unroll]] for (uint i = 0u; i + 1u < TILE_H; ++i)
+          outputs[i][k * 2u / OUTS][k % (OUTS / 2u)] = outputs[i + 1u][k * 2u / OUTS][k % (OUTS / 2u)];
+      }
+    }
     return;
   }
   [[unroll]] for (uint r = 0u; r < TILE_H; ++r) {
