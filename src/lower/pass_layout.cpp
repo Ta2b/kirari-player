@@ -257,13 +257,10 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());
   make_logger()->debug(
       "passes: {} folded, {} dead, {} no-op, {} rearrangements, {} biases, {} LeakyRelus of five nodes, {} "
-      "residuals, "
-      "{} activations, {} gates, {} DepthToSpace fused, {} activations of inputs, {} luma and colour ends, "
-      "{} "
-      "grids folded, {} "
-      "ConvTranspose as Conv, {} DepthToSpace and SpaceToDepth pairs cancelled, {} Gathers as Slices, {} "
-      "rank-5 tensors brought down, {} Tiles as Expands, {} repeated constants, {} inputs copied to NHWC16, "
-      "{} NHWC16 tensors; {} nodes left",
+      "residuals, {} activations, {} gates, {} DepthToSpace fused, {} activations of inputs, {} luma and "
+      "colour ends, {} grids folded, {} ConvTranspose as Conv, {} DepthToSpace and SpaceToDepth pairs "
+      "cancelled, {} Gathers as Slices, {} rank-5 tensors brought down, {} Tiles as Expands, {} repeated "
+      "constants, {} inputs copied to NHWC16, {} NHWC16 tensors; {} nodes left",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.leaky_relus,
       stats.residuals, stats.activations, stats.gates, stats.spaces, stats.input_activations,
       stats.luma_chroma, stats.grid_transposes, stats.transposes, stats.space_pairs, stats.gathers,

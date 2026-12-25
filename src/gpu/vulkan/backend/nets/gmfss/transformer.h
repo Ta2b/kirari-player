@@ -68,10 +68,10 @@ struct EntryPush {
 };
 EntryPush entry_push(const GmflowScale& scale, const GmflowTransformer::Entry& entry);
 
-// The features of a scale's images, planes that the backbone left, as the tokens that enter its first block:
-// with the positions of a token in its window (flow_weights.h), where entry says (gmflow_tokens.comp).
+// The features of a scale's images, by pixel, as the tokens that enter its first block: with the positions of
+// a token in its window (flow_weights.h), where entry says (gmflow_tokens.comp).
 Done record_entry(Recorder& recorder, PipelineCache& pipelines, const GmflowScale& scale,
-                  const GmflowTransformer::Entry& entry, const BufferView& planes,
+                  const GmflowTransformer::Entry& entry, const BufferView& features,
                   const BufferView& positions, const BufferView& tokens);
 
 }  // namespace kirari::gpu::vk

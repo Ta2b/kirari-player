@@ -9,12 +9,10 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
-#include <span>
-#include <string>
 #include <string_view>
-#include <vector>
 
 #include "core/types.h"
+#include "onnx/gmfss_pieces.h"
 #include "onnx/onnx_split.h"
 
 namespace kirari::onnx {
@@ -33,36 +31,15 @@ std::string_view piece_name(GmfssPiece piece);  // "encode", "mask", "metric"
 // source1_3, half0, half1, then the features at a quarter and at an eighth, both images in a batch.
 SplitPiece gmfss_piece(GmfssPiece piece, int height, int width);
 
-// The manifest (".gmfsspieces") the backend reads: the fusion's size, then in the manifest's folder the FP16
-// pair whose weights the kernels read and the three pieces in the order of GmfssPiece, with their sizes and
-// SHA-256 digests.
-inline constexpr std::string_view kGmfssPiecesExtension = ".gmfsspieces";
+inline constexpr GmfssCut kGmfssPairCut{.title = "GMFSS pair in pieces",
+                                        .header = "kirari-gmfss-pieces",
+                                        .extension = ".gmfsspieces",
+                                        .derivation = "pieces1",
+                                        .pieces = kGmfssPieces};
 
-struct GmfssPiecesManifest {
-  int height = 0;
-  int width = 0;
-  std::vector<std::string> pieces;  // the whole pair, then the three pieces
-  std::vector<std::uint64_t> sizes;
-  std::vector<std::string> digests;
-};
-
-std::string format_gmfss_pieces_manifest(const GmfssPiecesManifest& manifest);
-// Refused: FieldOutOfRange (absent or unknown field, another version, size not a multiple of 32, another
-// number of pieces).
-std::expected<GmfssPiecesManifest, Refusal> parse_gmfss_pieces_manifest(std::string_view text);
-// The manifest of file path, read then parsed. Refused: FileUnreadable, those of the parsing.
-std::expected<GmfssPiecesManifest, Refusal> load_gmfss_pieces_manifest(const std::filesystem::path& path);
-
-bool is_gmfss_pieces_manifest(const std::filesystem::path& path);
-
-// Version of the derivation: it goes into the file names.
-inline constexpr std::string_view kGmfssPiecesDerivation = "pieces1";
-
-// The three pieces and the manifest of pair pair (FP16), written next to it: the caller passes the copy
-// derived into its derived folder (static_gmfss), never the installed pair. What is already there and intact
-// is kept. Returns the manifest's path. Refused: ShapeInvalid (size), ModelUnreadable, ModelMismatch (a
-// structure that the kernels do not redo), FileUnwritable.
-std::expected<std::filesystem::path, Refusal> derive_gmfss_pieces(const std::filesystem::path& pair,
-                                                                  int height, int width);
+// The three pieces and the manifest of the pair `pair` (derive_gmfss_cut). Refused besides: ModelMismatch (a
+// structure that the kernels do not redo).
+std::expected<std::filesystem::path, Refusal> derive_gmfss_pair_pieces(const std::filesystem::path& pair,
+                                                                       int height, int width);
 
 }  // namespace kirari::onnx

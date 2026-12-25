@@ -32,7 +32,8 @@ namespace {
 std::vector<vk::net::KernelChoice> ends_of_each(const std::vector<vk::net::KernelChoice>& offered) {
   std::vector<vk::net::KernelChoice> out;
   for (auto at = offered.begin(); at != offered.end();) {
-    const auto next = std::find_if(at, offered.end(), [&](const auto& c) { return c.variant != at->variant; });
+    const auto next =
+        std::find_if(at, offered.end(), [&](const auto& c) { return c.variant != at->variant; });
     out.push_back(*at);
     if (next - at > 1) out.push_back(*(next - 1));
     at = next;
@@ -67,8 +68,8 @@ TEST_CASE("Activation of a Conv's input: its slope behind the constants of every
   const auto constants = [&](const Layer& layer) {
     const kirari::lower::Graph graph = conv_layer(layer);
     const std::size_t node = tested_node(graph);
-    const vk::net::Program program = require_value(
-        vk::net::lower(graph, require_value(vk::net::default_choices(graph, target)), target));
+    const vk::net::Program program =
+        require_value(vk::net::lower(graph, require_value(vk::net::default_choices(graph, target)), target));
     const auto at = std::ranges::find(program.dispatches, node, &vk::net::Dispatch::node);
     REQUIRE(at != program.dispatches.end());
     return at->constants;
@@ -104,10 +105,11 @@ TEST_CASE("Activation of a Conv's input: every kernel offered gives back the int
     const kirari::lower::Graph graph = conv_layer(layer);
     return check_node(rig, graph, tested_node(graph), {layer.n, kLayerInputs, layer.h, layer.w});
   };
-  const auto blocks = check({.cin = 64, .cout = 64, .end = End::Leaky, .h = 14, .w = 40, .leaky_input = true});
+  const auto blocks =
+      check({.cin = 64, .cout = 64, .end = End::Leaky, .h = 14, .w = 40, .leaky_input = true});
   CHECK(blocks.contains("direct"));
   // Where matrix units take over, the plain Winograd is not offered.
-  CHECK((blocks.contains("winograd") || rig.target.compute_units > 0));
+  CHECK((blocks.contains("winograd") || rig.target.matrix_units));
   check({.cin = 32, .cout = 32, .end = End::Same, .n = 2, .leaky_input = true});
   check({.cin = 28, .cout = 32, .end = End::Leaky, .stride = 2, .leaky_input = true});
   check({.cin = 21, .cout = 24, .kh = 1, .kw = 1, .end = End::Relu, .leaky_input = true});

@@ -420,6 +420,20 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
 
 // --- Gate of a network ---
 
+double added_error_db(double floor_db, double db) {
+  const double added = std::pow(10.0, -db / 10.0) - std::pow(10.0, -floor_db / 10.0);
+  return added > 0.0 ? std::min(kGateExactDb, -10.0 * std::log10(added)) : kGateExactDb;
+}
+
+bool passes_gate(double floor_db, double db, bool strict) {
+  // A float32 graph (exact floor) only has the kGateLossDb rule: precision is wanted there.
+  if (floor_db >= kGateExactDb) return db >= kGateExactFloorDb - kGateLossDb;
+  // Reference kernels that lose more than kGateInvisibleDb themselves leave no sense to kGateStrictDb.
+  const bool closer = strict && floor_db >= kGateInvisibleDb;
+  const double unseen = closer ? kGateStrictDb : std::min(kGateInvisibleDb, floor_db - kGateOwnDb);
+  return db >= floor_db - kGateLossDb || added_error_db(floor_db, db) >= unseen;
+}
+
 std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& memory,
                                            PipelineCache& pipelines, const lower::Graph& graph,
                                            std::vector<KernelChoice> tuned, const Target& target,
@@ -552,7 +566,7 @@ PrecisionNotice precision_notice(std::span<const KernelChoice> choices, const Ga
     notice.gain_from_table = sum.from_table;
   }
   notice.loss_measured = gated.against_float;
-  if (notice.loss_measured) notice.loss_db = static_cast<float>(gated.db);
+  if (notice.loss_measured) notice.loss_db = static_cast<float>(added_error_db(gated.floor_db, gated.db));
   return notice;
 }
 

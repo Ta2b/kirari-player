@@ -1,0 +1,47 @@
+#version 450
+// Writes the index of a motion (gmfss_index.glsl): each source goes to four pixels at most, takes its rank
+// there and leaves its number and its weight. The ranks follow the order in which the sources come, which is
+// free: the sums differ in their last bits from one run to the next, as with atomic additions.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_control_flow_attributes : require
+#include "gmfss_index.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(std430, binding = 0) readonly buffer Motion { float16_t v[]; } motion;
+layout(std430, binding = 1) readonly buffer Instant { float s[2]; } instant;
+layout(std430, binding = 2) buffer Counts { uint v[]; } counts;            // zero before
+layout(std430, binding = 3) writeonly buffer Listed { uvec2 v[]; } listed;  // [rank][pixel]: source, weight
+layout(std430, binding = 4) buffer Heads { uint v[]; } heads;               // the last one of the others
+layout(std430, binding = 5) writeonly buffer Chained { uvec2 v[]; } chained;  // [source][corner]: the one before it, weight
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+  uint side;
+} pc;
+
+void put(uint pixel, uint node, float weight) {
+  const uint rank = atomicAdd(counts.v[pixel], 1u);
+  if (rank < kListed)
+    listed.v[rank * pc.width * pc.height + pixel] = uvec2(node / 4u, floatBitsToUint(weight));
+  else if (rank < kFollowed)
+    chained.v[node] = uvec2(atomicExchange(heads.v[pixel], node), floatBitsToUint(weight));
+}
+
+void main() {
+  const uint source = gl_GlobalInvocationID.x, pixels = pc.width * pc.height;
+  if (source >= pixels) return;
+  const ivec2 size = ivec2(pc.width, pc.height), at = ivec2(source % pc.width, source / pc.width);
+  const vec3 push = vec3(motion.v[source], motion.v[pixels + source], motion.v[2u * pixels + source]);
+  const Landing to = land(at, push, instant.s[pc.side], size);
+  if (!to.inside) return;
+  [[unroll]] for (int corner = 0; corner < 4; ++corner) {
+    const ivec2 pixel = to.first + ivec2(corner & 1, corner >> 1);
+    if (any(lessThan(pixel, ivec2(0))) || any(greaterThanEqual(pixel, size))) continue;
+    const float weight = to.factor * (((corner & 1) == 0 ? to.before.x : to.after.x) *
+                                      ((corner >> 1) == 0 ? to.before.y : to.after.y));
+    if (weight != 0.0) put(uint(pixel.y) * pc.width + uint(pixel.x), 4u * source + uint(corner), weight);
+  }
+}

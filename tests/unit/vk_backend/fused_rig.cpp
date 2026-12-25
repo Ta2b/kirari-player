@@ -64,6 +64,30 @@ std::unique_ptr<Recording> run_recorded(NetRig& rig, const std::function<Done(Re
   return recording;
 }
 
+namespace {
+
+void copy_zone(NetRig& rig, const BufferView& from, const BufferView& to) {
+  run_recorded(rig, [&](Recorder& r) {
+    return r.commands([&](VkCommandBuffer cb) {
+      const VkBufferCopy range{.srcOffset = from.offset, .dstOffset = to.offset, .size = to.size};
+      rig.context->fn().vkCmdCopyBuffer(cb, from.buffer, to.buffer, 1, &range);
+    });
+  });
+}
+
+}  // namespace
+
+void write_half(NetRig& rig, const BufferView& to, const std::vector<double>& values) {
+  REQUIRE(to.size == 2 * values.size());
+  copy_zone(rig, upload_half(rig, values).view(), to);
+}
+
+std::vector<double> read_half(NetRig& rig, const BufferView& from) {
+  const Buffer copy = half_buffer(rig, from.size / 2);
+  copy_zone(rig, from, copy.view());
+  return download_half(rig, copy, from.size / 2);
+}
+
 double psnr_of(const std::vector<double>& got, const std::vector<double>& want, double& worst) {
   REQUIRE(got.size() == want.size());
   double square = 0.0;

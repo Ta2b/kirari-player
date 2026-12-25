@@ -91,9 +91,12 @@ kirari_add_module(vk_backend
     nets/gmfss/flow_steps.cpp
     nets/gmfss/flow_tiles.cpp
     nets/gmfss/flow_weights.cpp
+    nets/gmfss/fusion_engine.cpp
     nets/gmfss/gmflow_net.cpp
     nets/gmfss/matching.cpp
     nets/gmfss/pair_engine.cpp
+    nets/gmfss/pieces.cpp
+    nets/gmfss/splats.cpp
     nets/gmfss/transformer.cpp
     nets/gmfss/transformer_matrix.cpp
     nets/rife/backend.cpp

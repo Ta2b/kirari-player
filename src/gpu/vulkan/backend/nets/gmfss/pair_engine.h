@@ -9,10 +9,8 @@
 #include <cstddef>
 #include <expected>
 #include <memory>
-#include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "core/types.h"
@@ -22,6 +20,7 @@
 #include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/nets/gmfss/flow_steps.h"
 #include "gpu/vulkan/backend/nets/gmfss/gmflow_net.h"
+#include "gpu/vulkan/backend/nets/gmfss/pieces.h"
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
@@ -33,27 +32,16 @@
 
 namespace kirari::gpu::vk {
 
-// The key of an Artifact of this engine: "gmfss-pair-vk:<w>x<h>:<a0>|<a1>|<a2>", the fusion's size and the
-// artifacts of the pieces (full paths, in the order of onnx::GmfssPiece).
-struct GmfssPairKey {
-  int height = 0;
-  int width = 0;
-  std::vector<std::string> artifacts;
-};
-std::string gmfss_pair_artifact_key(const GmfssPairKey& key);
-// Nothing if the key is that of another engine or unreadable.
-std::optional<GmfssPairKey> gmfss_pair_artifact_key_parse(std::string_view text);
-
 class GmfssPairEngine final : public Engine {
  public:
   // The sets of tensors whose recordings are kept: the stage alternates two.
   static constexpr std::size_t kMaxSteps = 8;
 
   // pieces: the networks of key, loaded; net: the rest of the pair. Refused: InputMismatch (a piece of
-  // another shape), those of choose_flow and of the recordings.
+  // another shape, or that does not write the features by pixel), those of choose_flow and of the recordings.
   static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const DeviceProfile& profile,
-      const GmfssPairKey& key, std::vector<std::unique_ptr<VulkanEngine>> pieces, const GmflowNet& net);
+      const GmfssPiecesKey& key, std::vector<std::unique_ptr<VulkanEngine>> pieces, const GmflowNet& net);
   ~GmfssPairEngine() override;
   GmfssPairEngine(const GmfssPairEngine&) = delete;
   GmfssPairEngine& operator=(const GmfssPairEngine&) = delete;
@@ -64,7 +52,7 @@ class GmfssPairEngine final : public Engine {
   const std::string& flow_kernels() const { return flow_kernels_; }
 
   // The outputs, in the order of output_names(): half0, half1, then for each side feature{k}_1, source{k}_2
-  // and source{k}_3, then motion{k}_1 to motion{k}_3.
+  // and source{k}_3, by pixel (GmfssFusionEngine reads them), then motion{k}_1 to motion{k}_3.
   enum Output : std::size_t {
     kHalf0,
     kHalf1,
@@ -92,8 +80,7 @@ class GmfssPairEngine final : public Engine {
 
   GmfssPairEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
       : context_(context), memory_(memory), pipelines_(pipelines), steps_(context.destroyed(), kMaxSteps) {}
-  template <class Record>
-  std::expected<std::unique_ptr<Recording>, Refusal> recorded(const Record& record);
+  void name_tensors();
   std::expected<std::unique_ptr<Steps>, Refusal> make_steps(std::span<const BufferView> io);
   Done submit(BackendQueue& queue, onnx::GmfssPiece piece, std::span<const BufferView> inputs,
               std::span<const BufferView> outputs);

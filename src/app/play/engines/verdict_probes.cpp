@@ -949,15 +949,6 @@ std::expected<NamedTensors, Refusal> gmfss_tensors(gpu::Backend& backend, const 
   return named;
 }
 
-// Planes [first, first + count) of a 1 × c × h × w F16 tensor.
-gpu::Tensor channel_slice(const gpu::Tensor& whole, std::int64_t first, std::int64_t count) {
-  gpu::Tensor slice = whole;
-  const std::int64_t plane = whole.shape.dims[2] * whole.shape.dims[3];
-  slice.shape.dims[1] = count;
-  slice.offset += static_cast<std::uint64_t>(first * plane) * sizeof(std::uint16_t);
-  return slice;
-}
-
 // The eight splats of an instant: per side, the image and the level-1 features, then levels 2 and 3.
 std::vector<gpu::KernelOps::SplatJob> splat_jobs(const NamedTensors& named, float t) {
   std::vector<gpu::KernelOps::SplatJob> jobs;

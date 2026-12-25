@@ -48,6 +48,15 @@ struct Tensor {
   std::uint64_t offset = 0;
 };
 
+// The planes [first, first + count) of a tensor 1 × C × h × w, which follow each other in its memory.
+inline Tensor channel_slice(const Tensor& whole, std::int64_t first, std::int64_t count) {
+  Tensor slice = whole;
+  const std::int64_t plane = whole.shape.dims[2] * whole.shape.dims[3];
+  slice.shape.dims[1] = count;
+  slice.offset += static_cast<std::uint64_t>(first * plane) * tensor_element_bytes(whole.type);
+  return slice;
+}
+
 // Memory of a tensor allocated by Backend::alloc_tensor, freed at its destruction; it must be destroyed
 // before the Backend that allocated it.
 class TensorBuffer {

@@ -26,6 +26,9 @@ std::vector<double> halves_of(const std::vector<double>& values);
 Buffer half_buffer(NetRig& rig, std::size_t count);
 Buffer upload_half(NetRig& rig, const std::vector<double>& values);
 std::vector<double> download_half(NetRig& rig, const Buffer& buffer, std::size_t count);
+// The same for a zone that only the device reaches.
+void write_half(NetRig& rig, const BufferView& to, const std::vector<double>& values);
+std::vector<double> read_half(NetRig& rig, const BufferView& from);
 
 // Runs what body records, and waits for its end.
 std::unique_ptr<Recording> run_recorded(NetRig& rig, const std::function<Done(Recorder&)>& body);

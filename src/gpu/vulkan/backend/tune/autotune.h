@@ -115,9 +115,10 @@ struct TunerOptions {
   // After a probe of each candidate (one pass), only those within this factor of the fastest are measured in
   // full.
   double keep_within = 2.0;
-  // The strict gate (BuildRequest::strict): the reduced precision variants without a float-sum twin (every
-  // low_precision except coopmat_acc16) are not measured. The gate would replace them with the reference
-  // kernel of their layer: a refused FP16 Winograd became a direct kernel three times slower.
+  // The strict gate (BuildRequest::strict), or no float16 sums (float_sums): the reduced precision variants
+  // without a float-sum twin (every low_precision except coopmat_acc16) are not measured. The gate would
+  // replace them with the reference kernel of their layer: a refused FP16 Winograd became a direct kernel
+  // three times slower.
   bool strict = false;
   // "Check kernels" (BackendInit::kernel_check): each choice is compared with the direct kernel. Unchecked,
   // nothing is compared and the end-to-end gate does not run; with nothing left to judge a precision loss,

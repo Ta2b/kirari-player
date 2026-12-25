@@ -1,0 +1,17 @@
+#version 450
+// The instant of an image that GMFSS Fortuna Union creates (kernels/spec/gmfss.h), read from a parameter word:
+// the "time" input of its IFNet, and the instant of each side of the splats. What reads them thus stays
+// recorded once whatever the instant.
+#extension GL_EXT_shader_16bit_storage : require
+
+layout(local_size_x = 1) in;
+
+layout(std430, binding = 0) writeonly buffer Time { float16_t v[]; } time;
+layout(std430, binding = 1) writeonly buffer Sides { float s[2]; } sides;
+layout(std430, binding = 2) readonly buffer Params { float t; } params;
+
+void main() {
+  time.v[0] = float16_t(params.t);
+  sides.s[0] = params.t;
+  sides.s[1] = 1.0 - params.t;
+}

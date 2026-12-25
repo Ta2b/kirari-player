@@ -73,6 +73,13 @@ inline constexpr float kGmfssNormalizeEpsilon = 1e-7F;
 // The metric comes out of tanh × 10: e^z' stays in [e^-10, e^10], without overflow in FP32.
 inline constexpr float kGmfssMetricLimit = 10.0F;
 
+// The splats of the Vulkan fusion go through an index of each motion (kernels/glsl/gmfss_index.glsl): how
+// many contributions to a pixel have a place of their own in it, then how many its sums count. A pixel that
+// takes more, at least 256 sources, keeps the first ones to come: following them all could hold up the card
+// for seconds.
+inline constexpr int kGmfssListed = 12;
+inline constexpr int kGmfssFollowed = 1024;
+
 }  // namespace kirari::kernels
 
 #include "kernels/spec/fp_off_end.h"  // IWYU pragma: keep

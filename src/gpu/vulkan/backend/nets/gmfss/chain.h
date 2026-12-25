@@ -1,4 +1,4 @@
-// The kernels of GMFSS's pair, recorded one after the other (flow_steps.h, transformer.h); and the arrays
+// The kernels of GMFSS, recorded one after the other (flow_steps.h, transformer.h, splats.h); and the arrays
 // they read, gathered in one buffer.
 #pragma once
 
@@ -32,10 +32,11 @@ class Chain {
 
   template <class Push, std::size_t N>
   Chain& run(std::string_view shader, std::span<const std::uint32_t> constants,
-             const std::array<BufferView, N>& buffers, const Push& push, const Groups& groups) {
+             const std::array<BufferView, N>& buffers, const Push& push, const Groups& groups,
+             DispatchOrder order = DispatchOrder::AfterPrevious) {
     if (done_)
       done_ = detail::run(pipelines_, recorder_, shader, Precision::F32, constants, buffers, {},
-                          detail::bytes_of(push), groups);
+                          detail::bytes_of(push), groups, order);
     return *this;
   }
   // The same without a specialization constant.

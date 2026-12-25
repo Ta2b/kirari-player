@@ -80,9 +80,18 @@ Outputs interpreted(const fs::path& model, const std::vector<float>& frames) {
   return out;
 }
 
-// The outputs of the engine that the backend makes of a file, a pair or a manifest.
+// The planes of a tensor held by pixel.
+std::vector<float> in_planes(const std::vector<float>& pixels, std::size_t channels) {
+  const std::size_t area = pixels.size() / channels;
+  std::vector<float> planes(pixels.size());
+  for (std::size_t i = 0; i < pixels.size(); ++i) planes[i % channels * area + i / channels] = pixels[i];
+  return planes;
+}
+
+// The outputs of the engine that the backend makes of a file, a pair or a manifest: the features by pixel for
+// a manifest, all in planes here.
 Outputs played(VulkanBackend& backend, const fs::path& file, const std::vector<float>& frames,
-               const Outputs& like) {
+               const Outputs& like, bool in_pieces) {
   const auto sha = core::sha256_file(file);
   REQUIRE(sha);
   const Shape shape{.dims = {1, 6, 2 * kH, 2 * kW}};
@@ -124,6 +133,8 @@ Outputs played(VulkanBackend& backend, const fs::path& file, const std::vector<f
       std::memcpy(&half, bytes.data() + 2 * k, 2);
       to[k] = kernels::ref::half_to_float(half);
     }
+    if (in_pieces && (name.starts_with("feature") || name.starts_with("source")))
+      to = in_planes(to, static_cast<std::size_t>(tensors[i].shape.dims[1]));
   }
   return out;
 }
@@ -158,12 +169,12 @@ TEST_CASE("GMFSS: the pair in pieces against the interpreter", "[vk_backend][gmf
   // The pieces are written next to the pair they come from.
   const fs::path pair = dir.path() / "pair.onnx";
   fs::copy_file(model, pair);
-  const fs::path manifest = require_value(onnx::derive_gmfss_pieces(pair, kH, kW));
+  const fs::path manifest = require_value(onnx::derive_gmfss_pair_pieces(pair, kH, kW));
   const auto backend = make_backend(dir.path() / "cache");
   const std::vector<float> frames = moving_frames();
   const Outputs want = interpreted(pair, frames);
-  const Outputs pieces = played(*backend, manifest, frames, want);
-  const Outputs whole = played(*backend, pair, frames, want);
+  const Outputs pieces = played(*backend, manifest, frames, want, true);
+  const Outputs whole = played(*backend, pair, frames, want, false);
   // Measured on an L4 and a T4: 77.8 dB on the halved images, 87 on the features (the whole pair 71.9 on the
   // T4); on the motions 39.4 for the whole pair, 39.7 for the pieces, 30.8 by the matrix units, which compare
   // queries and keys in 8 bits.

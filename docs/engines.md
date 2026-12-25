@@ -124,7 +124,11 @@ trial registry (a `reserved path: name` comment, checked by `tools/ci/check-tria
 
 The ONNX graph is lowered to GLSL shaders (`src/lower`): direct convolutions, Winograd and cooperative matrices
 in FP16. Kernel variants are chosen at load time and checked twice: each layer against the direct kernel, then
-the whole network by the end-to-end gate.
+the whole network by the end-to-end gate (`tune/gate.h`). The gate plays the network once on a drawing, against its
+twin in float: the choices lose at most 0.5 dB on the reference kernels, or what they add to the error of those is
+60 dB below the image, where nobody sees it (80 under the strict gate, for the networks that feed one another), or at
+most four times that error, in a network that warps an image and has less than 66 dB with the reference kernels
+themselves.
 
 A network's pipelines are created together (`PipelineCache::prepare`), on eight threads at most, the caller's included,
 one processor left to the player; what a check compares is read as the tensors hold it (`tune/agreement.h`). First
@@ -218,8 +222,8 @@ it and 15.5 with the box ticked (RTX 4070 Ti, in playback, ABBA of five pairs).
 
 ### Fused networks
 
-RIFE, DistilDRBA, TemporalFix, GMFSS (its pair in pieces, its fusion a full graph, splats by our shaders) and ArtCNN
-follow the CUDA recipes where they pay off:
+RIFE, DistilDRBA, TemporalFix, GMFSS (its pair and its created images in pieces) and ArtCNN follow the CUDA recipes
+where they pay off:
 
 - **RIFE**: the last block only computes flow and mask (`net/head_split.h`, `keep_output_channels`); blocks
   write Y laid out by DepthToSpace phase, as their reader takes it (`output_by_phase`); the first convolution of the
@@ -255,19 +259,28 @@ follow the CUDA recipes where they pay off:
 - **TemporalFix**: fused by pieces and kernels of its own (`nets/tfix/fused_engine.h`;
   [`temporalfix.md`](temporalfix.md), "Under Vulkan"), with the cached encoder graph as fallback. At 1080p and half
   size, 5.1 → 2.6 ms per window on the L4, 20.7 → 8.8 on the T4 without matrices.
-- **GMFSS**: its pair runs in pieces (`onnx/gmfss_pair_pieces.h`, `nets/gmfss`). Three small graphs go through the
-  engine above: the encoder, the upsampling mask and the metric network. Our kernels do GMFlow and all that ties the
-  pieces, from the tokens to the motions, with the recipes of the CUDA ones. Where NVIDIA's own driver lists the
-  products (RTX, `DeviceProfile::matrix_lanes`), GMFlow's transformer and its matching over the whole image run on the
-  tensor cores: queries and keys compared in 8 bits, the rest in float16, and each weight stored where the lane that
-  multiplies it reads it, one read of 16 bytes for eight of 2. When the network loads, they are compared with the
-  portable kernels on noise: 40 dB asked on the tokens of each scale, 44 to 45 on an L4 and a T4. If they are refused,
-  the portable kernels play; if the pieces are, the whole graph does.
-  Two kernels of the engine come from there and serve every network: InstanceNormalization by lines of 16 bytes, in one
-  dispatch with the residual and the activations that follow it (`net/instance_norm.h`; in the encoder, on the T4:
-  111.5 → 5.3 ms), and the convolution of an image stored in planes (`net/conv_planes.h`: 49.9 → 3.2 ms).
-  A pair at 1080p and 900 MHz, from the whole graph to the pieces: 1,344 → 80 ms on the L4, 2,439 → 162 on the T4;
-  there without matrices, 2,583 → 1,170.
+- **GMFSS**: its pair and its created images run in pieces (`onnx/gmfss_pieces.h`, `nets/gmfss`): small graphs go
+  through the engine above, and our kernels do the rest, with the recipes of the CUDA ones. If the pieces are refused,
+  the whole graph plays.
+  For the pair, the graphs are the encoder, the upsampling mask and the metric network. Our kernels do GMFlow and all
+  that ties the pieces, from the tokens to the motions. Where NVIDIA's own driver lists the products (RTX,
+  `DeviceProfile::matrix_lanes`), GMFlow's transformer and its matching over the whole image run on the tensor cores:
+  queries and keys compared in 8 bits, the rest in float16, and each weight stored where the lane that multiplies it
+  reads it, one read of 16 bytes for eight of 2. When the network loads, they are compared with the portable kernels on
+  noise: 40 dB asked on the tokens of each scale, 44 to 45 on an L4 and a T4. If they are refused, the portable kernels
+  play.
+  For an image, the graphs are the IFNet and the GridNet, and our kernels splat (`nets/gmfss/splats.h`): an index of
+  each motion gives the sources that reach a pixel and their weights, then the sums are made from it, in float, where
+  the GridNet reads them. Before, atomics on integers added each source to four pixels of tensors that the graph then
+  read. The IFNet takes no kernel with float16 sums: they leave 43 dB of its image, 57 without them.
+  Three things come from there and serve every network: InstanceNormalization by lines of 16 bytes, in one dispatch with
+  the residual and the activations that follow it (`net/instance_norm.h`; in the encoder, on the T4: 111.5 → 5.3 ms),
+  the convolution of an image stored in planes (`net/conv_planes.h`: 49.9 → 3.2 ms), and the LeakyRelu that the
+  convolutions apply as they read their image, when only they read it (`lower::fuse_input_activations`): no tensor is
+  written for it, which takes 12.7 ms off a created image on the L4.
+  At 1080p and 900 MHz, from the whole graphs to the pieces: with matrices, a pair 1,344 → 64 ms on the L4 and 2,439 →
+  125 on the T4, an image 161 → 60 and 174 → 129 to 136 (a T4 slows down as it warms up); without, a pair 2,583 → 963
+  on the T4, an image 179 → 147 on the L4.
   The whole graph is also what the verdict compares CUDA with. In it, what depends on no image (GMFlow's shifted
   window masks, its coordinate grids) is computed once, when the network is loaded, and kept in the arena
   (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no longer writes 3.5 GiB and reads 3.3 GiB of them
@@ -489,8 +502,8 @@ What they give up, and where they run:
 ### Reduced precision, announced
 
 A precision the backend gives up for speed is said on screen and in the log when a network loads
-(`gpu::PrecisionNotice`, `src/app/play/ui/chain_notices.cpp`), with its loss against the float twin and its gain,
-each written "not measured" when it is not. The screen keeps quiet only for a loss measured at 60 dB or more (the
+(`gpu::PrecisionNotice`, `src/app/play/ui/chain_notices.cpp`), with the error that it adds against the float twin and
+its gain, each written "not measured" when it is not. The screen keeps quiet only for a loss measured at 60 dB or more (the
 log still says it). What is announced:
 
 - float16 sums (`low_precision`, `tune/autotune.h`), as before;
