@@ -70,8 +70,9 @@ namespace kirari::gpu::vk::net {
 // reaches by address; 62: the LeakyRelus that only Convs read go into them (ConvAttrs::in_slope), and the
 // gate judges what the choices add to the error of the reference kernels (added_error_db): the artifacts sent
 // back to those are rebuilt; 63: Program::together, a kernel that computes the layer before its own as well
-// (net/conv_ends.h)
-inline constexpr std::uint32_t kArtifactVersion = 63;
+// (net/conv_ends.h); 64: `resident` without loops that Mesa 25.2 leaves, the layers whose duels it lost there
+// are timed again
+inline constexpr std::uint32_t kArtifactVersion = 64;
 
 struct ShaderHash {
   std::string shader;

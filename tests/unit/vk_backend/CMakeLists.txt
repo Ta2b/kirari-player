@@ -45,6 +45,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_wino_tiles_test.cpp
     net_conv_relay_test.cpp
     net_conv_ends_test.cpp
+    net_unrolled_loops_test.cpp
     net_float_twins_test.cpp
     net_conv_tiled_test.cpp
     net_conv_depthwise_test.cpp

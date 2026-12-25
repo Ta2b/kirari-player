@@ -34,7 +34,11 @@ constexpr std::uint32_t kOpVariable = 59;
 constexpr std::uint32_t kOpAccessChain = 65;
 constexpr std::uint32_t kOpInBoundsAccessChain = 66;
 constexpr std::uint32_t kOpDecorate = 71;
+constexpr std::uint32_t kOpBitcast = 124;
+constexpr std::uint32_t kOpPhi = 245;
 constexpr std::uint32_t kOpLoopMerge = 246;
+constexpr std::uint32_t kOpBranchConditional = 250;
+constexpr std::uint32_t kOpCooperativeMatrixLengthKHR = 4460;
 constexpr std::uint32_t kDecorationSpecId = 1;
 constexpr std::uint32_t kStorageWorkgroup = 4;
 constexpr std::uint32_t kStoragePrivate = 6;
@@ -60,6 +64,7 @@ constexpr std::uint32_t kUGreaterThan = 172;
 constexpr std::uint32_t kUGreaterThanEqual = 174;
 constexpr std::uint32_t kULessThan = 176;
 constexpr std::uint32_t kULessThanEqual = 178;
+constexpr std::uint32_t kSLessThanEqual = 179;
 constexpr std::uint32_t kShiftRightLogical = 194;
 constexpr std::uint32_t kShiftLeftLogical = 196;
 constexpr std::uint32_t kBitwiseOr = 197;
@@ -244,6 +249,67 @@ class Evaluator {
   const std::map<std::uint32_t, std::uint32_t>& constants_;
 };
 
+// Reads the loops of a module in its order: how many of those to unroll turn a number of times that depends
+// on something else than its constants (the values of its specialization included).
+class LoopBounds {
+ public:
+  void visit(std::uint32_t op, std::span<const std::uint32_t> w) {
+    if (op == kOpLoopMerge && w.size() >= 4) {
+      loop_ = (w[3] & kLoopUnroll) != 0 ? std::optional(Loop{.end = w[1], .next = w[2]}) : std::nullopt;
+    } else if (op == kOpBranchConditional && w.size() >= 4 && loop_) {  // the first one: that of its test
+      const bool leaves = w[2] == loop_->end || w[3] == loop_->end;
+      if (!leaves || !fixed(w[1])) ++moving_;
+      loop_.reset();
+    } else if (constant(op, w)) {
+      constants_.insert(w[2]);
+    } else if (w.size() >= 5 && (op == kIAdd || op == kISub || op == kOpPhi || comparison(op))) {
+      defs_[w[2]] = std::vector<std::uint32_t>(w.begin(), w.end());
+    }
+  }
+
+  bool holds(std::uint32_t id) const { return constants_.contains(id); }
+  int moving() const { return moving_; }
+
+ private:
+  struct Loop {
+    std::uint32_t end = 0;   // the block after it
+    std::uint32_t next = 0;  // the block that goes to the next turn
+  };
+
+  static bool comparison(std::uint32_t op) { return op >= kIEqual && op <= kSLessThanEqual; }
+
+  bool constant(std::uint32_t op, std::span<const std::uint32_t> w) const {
+    if (op >= kOpConstantTrue && op <= kOpSpecConstantOp && w.size() >= 3) return true;
+    if (op == kOpCooperativeMatrixLengthKHR && w.size() >= 4) return true;
+    return op == kOpBitcast && w.size() >= 4 && holds(w[3]);
+  }
+
+  // The test compares a counter with a constant, and the counter starts from one.
+  bool fixed(std::uint32_t test) const {
+    const auto found = defs_.find(test);
+    if (found == defs_.end() || !comparison(opcode(found->second))) return false;
+    const std::uint32_t a = found->second[3];
+    const std::uint32_t b = found->second[4];
+    return holds(a) != holds(b) && starts_fixed(holds(a) ? b : a);
+  }
+
+  bool starts_fixed(std::uint32_t counter) const {
+    auto found = defs_.find(counter);
+    if (found != defs_.end() && opcode(found->second) != kOpPhi)  // i + 1 < N
+      found = defs_.find(holds(found->second[3]) ? found->second[4] : found->second[3]);
+    if (found == defs_.end() || opcode(found->second) != kOpPhi) return true;  // read from a variable
+    const std::vector<std::uint32_t>& from = found->second;  // then [value][block it comes from]
+    for (std::size_t k = 3; k + 1 < from.size(); k += 2)
+      if (from[k + 1] != loop_->next && !holds(from[k])) return false;
+    return true;
+  }
+
+  std::set<std::uint32_t> constants_;
+  std::map<std::uint32_t, std::vector<std::uint32_t>> defs_;
+  std::optional<Loop> loop_;
+  int moving_ = 0;
+};
+
 }  // namespace
 
 std::optional<std::uint64_t> spirv_shared_bytes(std::span<const std::uint32_t> words,
@@ -286,18 +352,19 @@ std::map<std::uint32_t, std::uint32_t> spec_constants(std::span<const std::uint3
 }
 
 std::optional<LeftToDriver> spirv_left_to_driver(std::span<const std::uint32_t> words) {
-  std::set<std::uint32_t> constants;
+  LoopBounds bounds;
   std::set<std::uint32_t> variables;
   LeftToDriver left;
   const bool read = each_instruction(words, [&](std::uint32_t op, std::span<const std::uint32_t> w) {
-    if (op >= kOpConstantTrue && op <= kOpSpecConstantOp && w.size() >= 3) constants.insert(w[2]);
+    bounds.visit(op, w);
     if (op == kOpVariable && w.size() >= 4 && (w[3] == kStoragePrivate || w[3] == kStorageFunction))
       variables.insert(w[2]);
     if (op == kOpLoopMerge && w.size() >= 4 && (w[3] & kLoopUnroll) != 0) ++left.loops;
     if ((op == kOpAccessChain || op == kOpInBoundsAccessChain) && w.size() >= 5 && variables.contains(w[3]) &&
-        !std::ranges::all_of(w.subspan(4), [&](std::uint32_t id) { return constants.contains(id); }))
+        !std::ranges::all_of(w.subspan(4), [&](std::uint32_t id) { return bounds.holds(id); }))
       ++left.places;
   });
+  left.moving_loops = bounds.moving();
   return read ? std::optional(left) : std::nullopt;
 }
 
