@@ -309,19 +309,32 @@ TEST_CASE("HDR chain: grain and 8-bit steps keep their contrast", "[render][gpu]
                  << " by the stack alone");
   CHECK(grain_stretched > 1.5);
   CHECK(grain_kept < 1.05);
-  // Each side of a step takes its own level a few pixels away; at the step itself, the jump is the source's.
-  const auto step = gray_codes([](int x, int /*y*/) { return x < kSide / 2 ? 170 : 171; });
-  const auto jump = [&](double clean) {
-    GradeParams params = player_params(1000.0);
-    params.look_clean = clean;
-    const std::vector<double> row = graded(gpu, step, params);
-    return std::log(row[kSide / 2] / row[(kSide / 2) - 1]) / (2.4 * std::log(171.0 / 170.0));
-  };
-  const double step_kept = jump(1.0);
-  const double step_stretched = jump(0.0);
-  INFO("step: " << step_kept << " times the source's, " << step_stretched << " by the stack alone");
-  CHECK(step_stretched > 1.5);
-  CHECK(step_kept < 1.05);
+  // Each side of a step takes its own level a few pixels away; at the step itself, the jump is about the
+  // source's (1.07 times at RGB 170 in the exact computation). Straight through the pass: the buffers of a
+  // renderer are in float16, whose codes are a third of such a step apart.
+  for (const int code : {150, 170, 190}) {
+    std::vector<std::uint16_t> step(static_cast<std::size_t>(kSide) * kSide * 4, 65535);
+    for (std::size_t i = 0; i < step.size(); ++i) {
+      const bool left = i / 4 % kSide < kSide / 2;
+      if (i % 4 != 3) step[i] = static_cast<std::uint16_t>((left ? code : code + 1) * 257);
+    }
+    const auto jump = [&](double clean) {
+      GradeParams params = player_params(1000.0);
+      params.look_clean = clean;
+      const std::vector<std::uint16_t> out =
+          drawn_image(gpu, step, params, bt709_space(PL_COLOR_TRC_BT_1886), hdr_space());
+      const auto nits = [&](std::size_t x) {
+        return pq_to_nits(out[(((kSide / 2) * std::size_t{kSide}) + x) * 4] / 65535.0);
+      };
+      return std::log(nits(kSide / 2) / nits((kSide / 2) - 1)) / (2.4 * std::log((code + 1.0) / code));
+    };
+    const double step_kept = jump(1.0);
+    const double step_stretched = jump(0.0);
+    INFO("step from RGB " << code << ": " << step_kept << " times the source's, " << step_stretched
+                          << " by the stack alone");
+    CHECK(step_stretched > 1.5);
+    CHECK(step_kept < 1.15);
+  }
   gpu.grade->set_kwin_match(std::nullopt);
 }
 

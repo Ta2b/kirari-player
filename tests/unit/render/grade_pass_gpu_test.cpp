@@ -21,13 +21,6 @@ using namespace kirari::render::gpu_test;
 
 // --- Images ---
 
-pl_color_space bt709_space(pl_color_transfer transfer) {
-  pl_color_space space{};
-  space.primaries = PL_COLOR_PRIM_BT_709;
-  space.transfer = transfer;
-  return space;
-}
-
 std::uint16_t code16(double v) {
   return static_cast<std::uint16_t>(std::lround(std::clamp(v, 0.0, 1.0) * 65535.0));
 }

@@ -117,6 +117,13 @@ inline void require_device(const Gpu& gpu) {
   if (gpu.vk == nullptr) SKIP("no Vulkan device");
 }
 
+inline pl_color_space bt709_space(pl_color_transfer transfer) {
+  pl_color_space space{};
+  space.primaries = PL_COLOR_PRIM_BT_709;
+  space.transfer = transfer;
+  return space;
+}
+
 // The tests' SDR output: BT.709, gamma 2.2 (that of an SDR display under libplacebo).
 inline pl_color_space sdr_space() {
   pl_color_space space{};
