@@ -122,6 +122,10 @@ inline constexpr TrialOption kTrialEnv[]{
     // Target::f16_dot2), by default under RADV; 0 turns it off (fallback, ABBA), 1 forces it in GLSL under
     // the AMD driver (trial to measure on a Radeon 860M).
     {"KIRARI_AB_VK_F16_DOT2",                 Trial::Fallback,  "2027-01-31", "docs/engines.md"},
+    // Vulkan: ArtCNN by its own kernel or by the graph, the faster one on the card by default; 0 the graph
+    // (fallback, ABBA), 1 the kernel, even where it is set aside (nets/artcnn/plan.h, suits).
+    // Measure: ABBA "1" against "0" at 1080p on an RX 6500, a Radeon 860M and a T4 with --vk-no-matrix.
+    {"KIRARI_AB_VK_ARTCNN",                   Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Vulkan: compiler statistics per pipeline (registers, scratch memory), a diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Tool,      "",           "docs/engines.md"},

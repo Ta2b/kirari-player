@@ -207,25 +207,19 @@ constexpr std::array kImageTabs{
     Entry{"FP16 where invisible", "FP16 là où rien ne se voit"},
     Entry{"Reduced precision where the player finds no visible difference (60 dB or more against the full "
           "computation), full precision elsewhere. The gain depends on the card and the network; the log "
-          "gives the "
-          "loss and the gain of what was reduced. ArtCNN is the exception: always FP16, its loss against "
-          "FP32 not "
-          "measured. Recommended.",
+          "gives the loss and the gain of what was reduced. ArtCNN is the exception: its intermediate values "
+          "are always in FP16. Recommended.",
           "Précision réduite là où le lecteur ne trouve aucune différence visible (60 dB ou plus contre le "
-          "calcul "
-          "complet), pleine précision ailleurs. Le gain dépend de la carte et du réseau ; le journal donne "
-          "la perte "
-          "et le gain de ce qui a été réduit. ArtCNN fait exception : toujours en FP16, sa perte contre le "
-          "FP32 "
-          "n'est pas mesurée. Recommandé."},
+          "calcul complet), pleine précision ailleurs. Le gain dépend de la carte et du réseau ; le journal "
+          "donne la perte et le gain de ce qui a été réduit. ArtCNN fait exception : ses valeurs "
+          "intermédiaires sont toujours en FP16. Recommandé."},
     Entry{
-        "Full precision everywhere, except ArtCNN, which stays in FP16: in FP32 it takes 18.8 ms per 3 × 3 "
-        "layer "
-        "at 1080p (RTX 4070 Ti) and cannot follow the video. Only if you see banding or artifacts.",
-        "Pleine précision partout, sauf ArtCNN, qui reste en FP16 : en FP32, il prend 18,8 ms par couche 3 × "
-        "3 en "
-        "1080p (RTX 4070 Ti) et ne suit pas la vidéo. Seulement si vous voyez des aplats en escalier ou des "
-        "défauts."},
+        "Full precision everywhere, except for ArtCNN's intermediate values, which stay in FP16: in FP32 it "
+        "takes 18.8 ms per 3 × 3 layer at 1080p (RTX 4070 Ti) and cannot follow the video. Only if you see "
+        "banding or artifacts.",
+        "Pleine précision partout, sauf pour les valeurs intermédiaires d'ArtCNN, qui restent en FP16 : en "
+        "FP32, il prend 18,8 ms par couche 3 × 3 en 1080p (RTX 4070 Ti) et ne suit pas la vidéo. Seulement "
+        "si vous voyez des aplats en escalier ou des défauts."},
     Entry{"How precisely the Vulkan engine computes the networks.",
           "La précision avec laquelle le moteur Vulkan calcule les réseaux."},
     Entry{"Source (no downscale)", "Source (sans réduction)"},

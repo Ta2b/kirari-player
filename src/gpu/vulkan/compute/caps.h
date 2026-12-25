@@ -71,6 +71,8 @@ struct DeviceCaps {
   std::uint32_t max_storage_buffer_range = 0;
   VkDeviceSize min_storage_buffer_alignment = 0;
   std::uint32_t max_image_dimension_2d = 0;
+  // Compute units of a Radeon, streaming multiprocessors of a GeForce; 0 when the driver does not say.
+  std::uint32_t compute_units = 0;
   // A module may ask for its float16 results to be rounded to the nearest value (spirv_rounding.h).
   bool float16_to_nearest = false;
   // Present on the device, without being enabled by the base.

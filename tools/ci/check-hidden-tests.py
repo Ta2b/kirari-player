@@ -28,6 +28,7 @@ MANUAL = {
     ("vk_backend", "drba_fused_bench"): "fused DistilDRBA bench, times to read",
     ("vk_backend", "queues_bench"): "compute queues bench, the same network on each queue, times to read",
     ("vk_backend", "tfix_fused_bench"): "fused TemporalFix bench, times and profile to read",
+    ("vk_backend", "artcnn_bench"): "ArtCNN bench, its kernel against the graph, times to read",
     ("vk_backend", "drba_heads_bench"): "DistilDRBA block heads bench, times to read",
     ("vk_backend", "rife_fused_bench"): "fused RIFE bench, times to read",
     ("vk_backend", "rife_fused_bench_sizes"): "fused RIFE bench outside the table sizes, times to read",

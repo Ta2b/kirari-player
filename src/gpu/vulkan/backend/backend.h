@@ -26,6 +26,7 @@
 #include "gpu/vulkan/backend/io/kernel_ops.h"
 #include "gpu/vulkan/backend/net/artifact.h"
 #include "gpu/vulkan/backend/net/engine.h"
+#include "gpu/vulkan/backend/nets/artcnn/plan.h"
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/gate.h"
@@ -33,11 +34,20 @@
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
 
+namespace kirari::onnx {
+struct ArtcnnNative;
+}  // namespace kirari::onnx
+
 namespace kirari::gpu::vk {
 
 namespace net {
 struct BuildRequest;
 }  // namespace net
+class ArtcnnEngine;
+struct ArtcnnTimes;
+
+// What plays ArtCNN (nets/artcnn/backend.cpp).
+enum class ArtcnnBy : std::uint8_t { Fastest, Kernel, Graph };
 
 // Settings outside the contract, for the tests and the bench.
 struct BackendOptions {
@@ -57,6 +67,8 @@ struct BackendOptions {
   // Benches: DistilDRBA's block 2 under the strict gate, float sums, also on a card with matrices
   // (nets/drba/backend.cpp).
   bool drba_tail_strict = false;
+  // Its kernel or the graph, without timing them; also through KIRARI_AB_VK_ARTCNN.
+  ArtcnnBy artcnn = ArtcnnBy::Fastest;
 };
 
 // DistilDRBA's fused block 2 in float16 sums (nets/drba/backend.cpp): only on a card with matrices, and only
@@ -190,6 +202,21 @@ class VulkanBackend final : public Backend {
   std::expected<Artifact, Refusal> build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_fused(const Artifact& artifact);
+  // A network by the graph: everything that has no engine of its own.
+  std::expected<Artifact, Refusal> build_graph(const ModelSpec& model, const ShapeSet& shapes,
+                                               Progress& progress);
+  // ArtCNN by its own kernel or by the graph (nets/artcnn/backend.cpp); read_artcnn: nothing for another
+  // network.
+  static std::optional<onnx::ArtcnnNative> read_artcnn(const std::filesystem::path& path);
+  std::optional<artcnn::Plan> artcnn_plan(const onnx::ArtcnnNative& net, const artcnn::Frame& frame) const;
+  std::optional<double> check_artcnn(const ModelSpec& model, const onnx::ArtcnnNative& net,
+                                     const artcnn::Plan& plan, const artcnn::Frame& frame);
+  std::expected<Artifact, Refusal> build_artcnn(const ModelSpec& model, const ShapeSet& shapes,
+                                                Progress& progress, const onnx::ArtcnnNative& net);
+  std::expected<ArtcnnTimes, Refusal> race_artcnn(const Artifact& kernel, const Artifact& graph,
+                                                  const artcnn::Frame& frame, const Progress& progress);
+  std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> load_artcnn(const Artifact& artifact,
+                                                                    const artcnn::Frame& frame);
   // The pieces of a fused engine (their .ajpvk artifacts, in order), their pipelines created together.
   std::expected<std::vector<std::unique_ptr<VulkanEngine>>, Refusal> load_pieces(
       std::span<const std::string> artifacts);
@@ -215,6 +242,7 @@ class VulkanBackend final : public Backend {
   BackendOptions options_;
   void take_trials(std::uint32_t trials);         // --vk-no-matrix, --vk-autotune (open)
   void take_f16_dot2(std::optional<bool> bench);  // default, or KIRARI_AB_VK_F16_DOT2 (take_trials)
+  void take_artcnn();                             // default, or KIRARI_AB_VK_ARTCNN (take_trials)
   void settle_tables();                           // preset tables and autotuner mode (open)
   bool reference_ = false;  // kReferenceKernels: reference kernels everywhere, separate cache
   bool remeasure_ = false;  // --vk-autotune: the cached artifacts are rebuilt, measured

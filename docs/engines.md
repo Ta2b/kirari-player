@@ -218,8 +218,17 @@ where they pay off:
   same order (`net_mat_mul.comp`). At 1920 × 1080 on an L4 at 900 MHz: a pair 4,125 → 1,362 ms, a fusion 586 → 139 ms.
   The verdict's reference, at the card's own clock, takes 4.3 s instead of 7.5 for its two pairs and three images, and
   the first opening of SPAN and GMFSS under CUDA 15.7 s instead of 18.3.
-- **ArtCNN**: the color difference, its ×2 bilinear resize, the clips and the final add run in one pass
-  (`fuse_luma_chroma`, `net_luma_chroma.comp`): 15 dispatches become 9.
+- **ArtCNN** has a kernel of its own (`nets/artcnn`, `shaders/artcnn.comp`), without matrix units: the whole network in
+  one dispatch, folded as under CUDA (`onnx/artcnn_fold.h`; [`cuda-kernels.md`](cuda-kernels.md), "ArtCNN in one
+  launch"). A group goes down a strip of 64 to 256 columns; the activations stay in its registers and its shared
+  memory. The products are paired with float sums under RADV, packed in float16 elsewhere, in float with "Quality ·
+  FP32". The first time that a frame size comes, the backend checks the kernel against the float computation on the
+  processor (60 dB, no value off by more than 4 levels out of 255), then times it and the graph on the card, and keeps
+  the faster one (`artcnn-races.txt` in the cache, both times in the log). The graph stays for the GTX 10, whose float16
+  is slow, for Intel, where the kernel would spill its registers, and as the reference of the verdict: there, the color
+  difference, its ×2 bilinear resize, the clips and the final add run in one pass (`fuse_luma_chroma`,
+  `net_luma_chroma.comp`), 9 dispatches in all. On crops of six 1080p frames, against ONNX Runtime in FP32: 76 to 81 dB
+  with float sums, 70 to 73 dB in float16, about one level out of 255 at worst (lavapipe). Not timed on a card yet.
 
 Each fused kernel is checked against the interpreter on the original graph (lavapipe), and its compiled code is
 audited off-card (below). FP8 is retired everywhere: an ONNX with FP8 Q/DQ is refused at load time.
@@ -256,10 +265,10 @@ log still says it). What is announced:
   loss is announced (`announced_precision`). A form with an input transform in float is still to be measured;
 - the pieces of fused RIFE, DistilDRBA and TemporalFix, merged (`merge_notices`): layers added up, the worst loss,
   the smallest gain;
-- ArtCNN, a float32 network in its file, computed in float16 (`demote_to_half`): neither its loss against
-  float32 nor its gain is measured; in float32 there is neither float16 nor cooperative matrices (18.8 ms per 3 ×
-  3 at 1080p on an RTX 4070 Ti). Kept (audit 5, G04): at that time per convolution, the float32 network cannot
-  follow a 24 fps source, so float16 is the only form that plays.
+- ArtCNN by the graph, a float32 network in its file, computed in float16 (`demote_to_half`): neither its loss against
+  float32 nor its gain is measured (its own kernel measures its loss); in float32 there is neither float16 nor
+  cooperative matrices (18.8 ms per 3 × 3 at 1080p on an RTX 4070 Ti). Kept (audit 5, G04): at that time per
+  convolution, the float32 network cannot follow a 24 fps source, so float16 is the only form that plays.
 
 The gain comes from the autotuner's timings when it measured this card, otherwise from the preset table: the
 times the table recorded relative to each layer's fastest rank, on the table's card, said as "on the reference
@@ -367,6 +376,8 @@ to compare or fall back.
     judged on the reference card under Vulkan: `--profile-dispatches` on a 1080p GMFSS clip, time of
     `gmfss_splat` with and without it;
   - `KIRARI_AB_VK_F16_DOT2` (Fallback): see "Paired float16 products";
+  - `KIRARI_AB_VK_ARTCNN` (Fallback): ArtCNN by the graph with `0`, by its own kernel with `1`, instead of the faster
+    one on the card ("Fused networks"); until 2027-02-28;
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see
     "Diagnostics".
 - **Auto**: `kLightSpanInAuto` (compile-time gate, off) puts ArtCNN in the Economy and Light tiers once the

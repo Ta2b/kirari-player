@@ -106,6 +106,10 @@ struct GateWatch {
   float to = 1.0F;
 };
 
+// The gate's drawing, in [0, 1], at the row y and the column x of the channel c: dark flat areas, fine lines,
+// gradients and grain.
+float gate_drawing(std::int64_t c, std::int64_t y, std::int64_t x);
+
 // The PSNR, against the float twin and on the gate's drawing, of the network's outputs with each of the given
 // sets of choices, in their order. Refusal: those of the lowering, of the allocation and of the run.
 struct Fidelity {

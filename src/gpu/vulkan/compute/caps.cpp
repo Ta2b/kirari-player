@@ -5,6 +5,7 @@
 #include <format>
 #include <iterator>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace kirari::gpu::vk {
@@ -93,6 +94,29 @@ void read_link(const VkBaseInStructure& link, Features& f) {
   }
 }
 
+// DeviceCaps::compute_units: the count of the units in service, otherwise that of the whole chip.
+std::uint32_t compute_units(const InstanceFunctions& fn, VkPhysicalDevice device,
+                            std::span<const VkExtensionProperties> extensions) {
+  VkPhysicalDeviceShaderCorePropertiesAMD chip{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_AMD};
+  VkPhysicalDeviceShaderCoreProperties2AMD active{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_2_AMD};
+  VkPhysicalDeviceShaderSMBuiltinsPropertiesNV geforce{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_SM_BUILTINS_PROPERTIES_NV};
+  VkPhysicalDeviceProperties2 properties{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+  const auto chain = [&](auto& link, const char* extension) {
+    if (has_extension(extensions, extension)) link.pNext = std::exchange(properties.pNext, &link);
+  };
+  chain(chip, VK_AMD_SHADER_CORE_PROPERTIES_EXTENSION_NAME);
+  chain(active, VK_AMD_SHADER_CORE_PROPERTIES_2_EXTENSION_NAME);
+  chain(geforce, VK_NV_SHADER_SM_BUILTINS_EXTENSION_NAME);
+  if (properties.pNext == nullptr) return 0;
+  fn.vkGetPhysicalDeviceProperties2(device, &properties);
+  if (geforce.shaderSMCount != 0) return geforce.shaderSMCount;
+  if (active.activeComputeUnitCount != 0) return active.activeComputeUnitCount;
+  return chip.shaderEngineCount * chip.shaderArraysPerEngineCount * chip.computeUnitsPerShaderArray;
+}
+
 }  // namespace
 
 std::vector<VkExtensionProperties> device_extensions(const InstanceFunctions& fn, VkPhysicalDevice device) {
@@ -160,6 +184,7 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
       .max_storage_buffer_range = limits.maxStorageBufferRange,
       .min_storage_buffer_alignment = limits.minStorageBufferOffsetAlignment,
       .max_image_dimension_2d = limits.maxImageDimension2D,
+      .compute_units = compute_units(fn, device, extensions),
       .float16_to_nearest = yes(floats.shaderRoundingModeRTEFloat16),
   };
   std::copy(std::begin(ids.deviceUUID), std::end(ids.deviceUUID), caps.uuid.begin());
@@ -239,14 +264,16 @@ std::string describe(const DeviceCaps& caps) {
   return std::format(
       "{} ({} {}), Vulkan {}, device {}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
       "invocations, "
-      "shared {} B, buffer {} B{}",
+      "shared {} B, buffer {} B{}{}",
       caps.device_name, caps.driver_name, caps.driver_info, version_text(caps.api_version), model_text(caps),
       caps.pci ? std::format(", PCI {}", pci_text(*caps.pci)) : std::string{},
       flag(f.timeline_semaphore, "timeline"), flag(f.storage_buffer_16bit, "16-bit storage"),
       flag(f.shader_float16, "fp16"), flag(caps.float16_to_nearest, "fp16 rounded to nearest"),
       flag(f.shader_int16, "int16"), flag(f.subgroup_size_control, "subgroup control"),
       flag(f.compute_full_subgroups, "full subgroups"), caps.subgroup_size, caps.max_push_constants,
-      caps.max_workgroup_invocations, caps.max_shared_memory, caps.max_storage_buffer_range, matrices);
+      caps.max_workgroup_invocations, caps.max_shared_memory, caps.max_storage_buffer_range,
+      caps.compute_units != 0 ? std::format(", {} compute units", caps.compute_units) : std::string{},
+      matrices);
 }
 
 }  // namespace kirari::gpu::vk

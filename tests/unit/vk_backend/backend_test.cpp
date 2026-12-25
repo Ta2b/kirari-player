@@ -266,7 +266,7 @@ TEST_CASE("Backend: the reduced precision notice follows the artifact up to the 
 // the build and at each launch from the cache, even without the gate.
 TEST_CASE("Backend: the float16 computation of the float32 ArtCNN is announced", "[vk_backend][backend]") {
   TempDir dir("half-storage");
-  auto backend = make_backend(dir.path() / "cache", {.autotune = false});
+  auto backend = make_backend(dir.path() / "cache", {.autotune = false, .artcnn = vk::ArtcnnBy::Graph});
   if (!backend->profile().target.f16_storage) SKIP("device without float16");
   const std::filesystem::path file =
       std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F32_rgb_fp16.onnx";

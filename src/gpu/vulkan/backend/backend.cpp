@@ -23,12 +23,14 @@
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/checked_artifacts.h"
 #include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/nets/artcnn/engine.h"
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "lower/graph.h"
+#include "onnx/artcnn_native.h"
 #include "onnx/drba_split.h"
 #include "onnx/rife_split.h"
 #include "onnx/tfix_split.h"
@@ -154,15 +156,16 @@ std::string fused_stage(std::string_view model, std::span<const Tensor> inputs) 
   return std::format("fused {} engine {}×{}", model, d[3], d[2]);
 }
 
-// The fused engines (RIFE, TemporalFix, DistilDRBA), each under its name in the GPU profile; nothing if
-// engine is not one of them.
+// The fused engines (RIFE, TemporalFix, DistilDRBA) and ArtCNN's own, each under its name in the GPU profile;
+// nothing if engine is not one of them.
 std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, BackendQueue* queue,
                                                           StageClock* clock, std::span<const Tensor> inputs,
                                                           std::span<Tensor> outputs) {
   auto* rife = dynamic_cast<RifeFusedEngine*>(&engine);
   auto* tfix = dynamic_cast<TfixFusedEngine*>(&engine);
   auto* drba = dynamic_cast<DrbaFusedEngine*>(&engine);
-  if (rife == nullptr && tfix == nullptr && drba == nullptr) return std::nullopt;
+  auto* artcnn = dynamic_cast<ArtcnnEngine*>(&engine);
+  if (rife == nullptr && tfix == nullptr && drba == nullptr && artcnn == nullptr) return std::nullopt;
   if (queue == nullptr) {
     if (rife != nullptr) rife->drop_hint();
     if (drba != nullptr) drba->drop_hint();
@@ -178,6 +181,11 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
     const StageClock::Scope timed(
         clock, tfix->window() ? "fused TemporalFix, window" : "fused TemporalFix, encoder");
     return tfix->enqueue(*queue, inputs, outputs);
+  }
+  if (artcnn != nullptr) {
+    const StageClock::Scope role(clock, kUpscaleRole);
+    const StageClock::Scope timed(clock, fused_stage("ArtCNN", inputs));
+    return artcnn->enqueue(*queue, inputs, outputs);
   }
   const StageClock::Scope role(clock, kInterpolationRole);
   const StageClock::Scope timed(clock, fused_stage("DistilDRBA", inputs));
@@ -199,6 +207,17 @@ BenchFlush f16p_flush_from_bench() {
   for (const std::uint32_t channels : {16U, 32U, 64U})
     if (text == std::to_string(channels)) return {.channels = channels};
   return {.refused = text};
+}
+
+// ArtCNN by its kernel or by the graph according to KIRARI_AB_VK_ARTCNN (trial registry), for an ABBA: "1" or
+// "0"; absent or another value, the faster one.
+std::optional<ArtcnnBy> artcnn_from_bench() {
+  const char* value = std::getenv("KIRARI_AB_VK_ARTCNN");  // env: bench
+  if (value == nullptr) return std::nullopt;
+  const std::string_view text(value);
+  if (text == "0") return ArtcnnBy::Graph;
+  if (text == "1") return ArtcnnBy::Kernel;
+  return std::nullopt;
 }
 
 // Paired float16 products according to KIRARI_AB_VK_F16_DOT2 (trial registry): "0" turns them off (the
@@ -415,6 +434,7 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
         std::format("KIRARI_AB_VK_F16P_FLUSH={} set aside: 16, 32 or 64", flush.refused));
   }
   take_f16_dot2(f16_dot2_from_bench());
+  take_artcnn();
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
     remeasure_ = true;
@@ -445,6 +465,16 @@ void VulkanBackend::take_f16_dot2(std::optional<bool> bench) {
       glsl ? "Conv in paired float16 products in GLSL, fusion left to the compiler "
              "AMD (KIRARI_AB_VK_F16_DOT2=1)"
            : "Conv in paired float16 products (VK_VALVE_shader_mixed_float_dot_product)");
+}
+
+void VulkanBackend::take_artcnn() {
+  if (const auto bench = artcnn_from_bench()) {
+    options_.artcnn = *bench;
+    log(BackendLogLevel::Info, *bench == ArtcnnBy::Kernel ? "KIRARI_AB_VK_ARTCNN=1: ArtCNN by its kernel"
+                                                          : "KIRARI_AB_VK_ARTCNN=0: ArtCNN by the graph");
+  } else if (options_.artcnn == ArtcnnBy::Fastest && !artcnn::suits(profile_.family)) {
+    options_.artcnn = ArtcnnBy::Graph;
+  }
 }
 
 // The card's table in the log. Nothing is measured without --vk-autotune, table or not: a card without its
@@ -497,7 +527,18 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
   if (onnx::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
   if (onnx::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
   if (onnx::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
-  auto request = request_of(model, shapes, options_.strict_precision, !options_.tuner.verify);
+  // The reference of a verdict is the graph.
+  const Shape& shape = shapes.opt;
+  if (!reference_ && options_.artcnn != ArtcnnBy::Graph && model.precision == TensorType::F16 &&
+      shapes.min == shape && shapes.max == shape && shape.dims[0] == 1 && shape.dims[1] == 3 &&
+      dense_tensor_bytes(TensorType::F16, shape) != 0)
+    if (const auto net = read_artcnn(model.onnx_path)) return build_artcnn(model, shapes, progress, *net);
+  return build_graph(model, shapes, progress);
+}
+
+std::expected<Artifact, Refusal> VulkanBackend::build_graph(const ModelSpec& model, const ShapeSet& shapes,
+                                                            Progress& progress) {
+  auto request = request_for(model, shapes);
   if (!request) return std::unexpected(request.error());
   return build_request(model, *request, progress);
 }
@@ -784,6 +825,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
   if (tfix_fused_artifact_key_parse(artifact.cache_key)) return load_tfix_fused(artifact);
+  if (const auto frame = artcnn_artifact_key_parse(artifact.cache_key)) return load_artcnn(artifact, *frame);
   auto data = read_artifact(artifact.path);
   if (!data) return std::unexpected(std::move(data.error()));
   auto program = net::lower(data->graph, data->choices, profile_.target);

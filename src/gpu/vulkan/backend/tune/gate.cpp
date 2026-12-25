@@ -322,6 +322,10 @@ std::expected<double, Refusal> network_drift(VkContext& context, MemoryAllocator
   return std::sqrt(diff / energy);
 }
 
+float gate_drawing(std::int64_t c, std::int64_t y, std::int64_t x) {
+  return drawing({.c = c, .y = y, .x = x});
+}
+
 std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllocator& memory,
                                                   PipelineCache& pipelines, const lower::Graph& graph,
                                                   std::span<const std::vector<KernelChoice>> sets,

@@ -12,6 +12,10 @@ kirari_set_warnings(kirari_vk_backend_fake)
 kirari_add_unit_tests(vk_backend DEVICE
   SOURCES
     backend_rig.cpp
+    artcnn_backend_test.cpp
+    artcnn_bench_test.cpp
+    artcnn_engine_test.cpp
+    artcnn_plan_test.cpp
     backend_test.cpp
     checked_artifacts_test.cpp
     deband_test.cpp

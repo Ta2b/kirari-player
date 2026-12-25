@@ -68,7 +68,7 @@ set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_
 # the build's SPIRV-Tools do not know yet (DotProductFloat16AccFloat32VALVE of
 # SPV_VALVE_mixed_float_dot_product, refused by spirv-val and spirv-opt 2025.1: "Invalid capability operand").
 # The driver optimises; the validation layers and parity against the direct path judge the module.
-set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16
+set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16 artcnn_c16_dot2 artcnn_c32_dot2
     CACHE INTERNAL "Shaders kept out of spirv-opt and spirv-val")
 # Cached: include_guard(GLOBAL) only runs this file once, and another folder calling kirari_add_spirv would
 # not see an ordinary variable set here.
