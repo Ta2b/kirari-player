@@ -501,7 +501,7 @@ TEST_CASE("VideoDecoder: a hardware decoder that fails mid-playback resumes in s
   // Before the first image (the sent packets are replayed), in the middle of the second GOP (replayed from
   // its keyframe, images already shown dropped), on the third one's keyframe. On the keyframe, the image held
   // for its duration (held) comes from the previous GOP: the replay must start from the last keyframe shown,
-  // not from the last one sent. One thread, like a hardware decoder, or FFmpeg's.
+  // not from the last one sent. Software resumes on one thread or on FFmpeg's.
   const int after = GENERATE(0, 14, 20);
   const int threads = GENERATE(1, 0);
   INFO("failure at frame " << after << ", threads " << threads);
@@ -512,9 +512,11 @@ TEST_CASE("VideoDecoder: a hardware decoder that fails mid-playback resumes in s
   auto decoder =
       VideoDecoder::open(demuxer->tracks()[0], {.attempts = {HwApi::Software}, .threads = threads});
   REQUIRE(decoder.has_value());
-  decoder->fail_as_hardware(HwApi::Vaapi, after, AVERROR(EIO));
+  REQUIRE(decoder->fail_as_hardware(HwApi::Vaapi, after, AVERROR(EIO)));
+  CHECK(decoder->threads() == 1);
   const std::vector<DecodedFrame> frames = drain(*demuxer, *decoder);
   CHECK(decoder->api() == HwApi::Software);
+  CHECK(decoder->threads() == (threads == 1 ? 1 : std::clamp(av_cpu_count(), 1, kAutoDecoderThreads)));
   REQUIRE(decoder->rejected().size() == 1);
   CHECK(decoder->rejected()[0].api == HwApi::Vaapi);
   // Each image once, in order, with the pixels of a decode in one go.

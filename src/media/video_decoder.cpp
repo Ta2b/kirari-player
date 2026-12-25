@@ -898,12 +898,15 @@ void VideoDecoder::skip_before(std::optional<std::int64_t> target_us) {
   if (!target_us) state_->last_skipped.reset();
 }
 
-void VideoDecoder::fail_as_hardware(HwApi api, int after_frames, int error) {
+std::expected<void, Refusal> VideoDecoder::fail_as_hardware(HwApi api, int after_frames, int error) {
   State& s = *state_;
+  // Frame threads would still read the hardware device in get_format while the switch takes it away.
+  if (auto single = s.open_codec(*s.codec->codec, s.opened, 1); !single) return single;
   s.api = api;
   s.posing_as_hardware = true;
   s.fault_after = after_frames;
   s.fault_error = error;
+  return {};
 }
 
 void VideoDecoder::flush() {
