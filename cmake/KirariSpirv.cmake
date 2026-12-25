@@ -75,8 +75,9 @@ set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16 net_conv_re
     net_conv_lane_wino_dot2_f16
     CACHE INTERNAL "Shaders kept out of spirv-opt and spirv-val")
 # The shaders of KIRARI_SPIRV_PLAIN are validated, not optimised: NVIDIA's driver takes seconds rather than
-# tens of them over gmflow_attention_matrix as glslc writes it, for the same code to within a few instructions.
-set(KIRARI_SPIRV_PLAIN gmflow_attention_matrix gmflow_attention_matrix_wide
+# tens of them over gmflow_attention_matrix as glslc writes it, for code as fast; and under Windows, where a
+# program has a stack of 1 MB, the optimiser overflows it on the variant by eight.
+set(KIRARI_SPIRV_PLAIN gmflow_attention_matrix gmflow_attention_matrix_by8
     CACHE INTERNAL "Shaders kept out of spirv-opt")
 # Cached: include_guard(GLOBAL) only runs this file once, and another folder calling kirari_add_spirv would
 # not see an ordinary variable set here.
