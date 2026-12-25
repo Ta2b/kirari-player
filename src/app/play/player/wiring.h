@@ -96,6 +96,9 @@ class MainMail final : public RingSink, public subs::SubtitleSink, public media:
   void held_back(bool on) override;
   // For how long the source has been stopped on a frame it cannot deliver; 0 if it is not.
   std::int64_t source_held_back_us(std::int64_t host_us) const;
+  void reading_file(bool on) override;
+  // For how long the source has been waiting for one read of the file; 0 if it is not.
+  std::int64_t file_wait_us(std::int64_t host_us) const;
 
   // A thread's reporter: its refusals go to the OSD, its stop stops playback.
   ThreadReport reporter(std::string stage);
@@ -106,6 +109,7 @@ class MainMail final : public RingSink, public subs::SubtitleSink, public media:
   audio::AudioThread* audio_;
   VideoStage* video_ = nullptr;
   std::atomic<std::int64_t> held_back_since_us_{kNoPts};
+  std::atomic<std::int64_t> reading_since_us_{kNoPts};
 };
 
 // --- Orders to the threads ---

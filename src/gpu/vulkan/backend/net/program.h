@@ -97,6 +97,11 @@ struct Target {
   // almost every layer (72 to 121 registers, Mesa 26.3.1's brw, drm-shim, [.isa_audit_candidates]); with two
   // pixels, never. Xe2 does not spill.
   bool direct_two_pixels = false;
+  // NVIDIA's driver: without matrices, the tiled conv takes the layers of 16 to 31 input channels too, in
+  // settings of its own (tune/deduced.cpp), and the inputs of fewer than 64 channels that a caller writes are
+  // asked in Nhwc16, which it reads (net/build.cpp). The direct kernel stores the sums of its loops in local
+  // memory there.
+  bool nvidia_tiles = false;
   // Trial KIRARI_AB_VK_F16P_FLUSH: input channels summed in float16 before each flush to float in the direct
   // kernel in packed fp16 (net_conv.glsl, FLUSH); 0: the earlier flush (8 channels per uvec4 read, 16
   // otherwise).
@@ -108,6 +113,9 @@ struct Target {
   // than RADV).
   bool f16_dot2 = false;
   bool f16_dot2_glsl = false;
+  // The Convs with stride 1 whose weights stay in the registers of a subgroup offered (net/conv_resident.h):
+  // cards without cooperative matrices, by driver (device/profile.h, take_resident).
+  bool resident = false;
   std::uint32_t subgroup_size = 0;
   // Subgroup sizes that a dispatch can require; 0: none (the driver chooses).
   std::uint32_t subgroup_min = 0;

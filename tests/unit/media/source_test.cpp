@@ -668,6 +668,10 @@ TEST_CASE("SourceThread: a transient read error is retried, nothing is lost", "[
   REQUIRE(pts.size() == 100);
   CHECK(pts.back() == 99 * kFrameUs);
   CHECK(source.listener.failure_count() == 0);
+  // The listener saw the read that waited: 50, 100 then 200 ms between the attempts.
+  const auto reads = source.listener.reads();
+  REQUIRE_FALSE(reads.empty());
+  CHECK(std::ranges::max(reads) >= 300ms);
 }
 
 // The end of stream that follows is not an end of file. The refusal that precedes it says so, with an I/O
@@ -971,4 +975,8 @@ TEST_CASE("SourceThread: a seek refused by a read error is SeekFailed", "[media]
     CHECK(refused.recoverable);
   }
   CHECK(failures.back().detail.starts_with("position lost"));
+  // The listener saw both seeks wait for the file.
+  const auto reads = source.listener.reads();
+  REQUIRE(reads.size() == 2);
+  for (const auto& read : reads) CHECK(read >= 150ms);
 }

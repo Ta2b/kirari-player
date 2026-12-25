@@ -63,6 +63,7 @@ struct DeviceCaps {
   // if compute cannot require any.
   std::uint32_t min_subgroup_size = 0;
   std::uint32_t max_subgroup_size = 0;
+  bool subgroup_shuffle = false;  // subgroupShuffle in compute (VK_SUBGROUP_FEATURE_SHUFFLE_BIT)
   // Limits useful to the kernels.
   std::uint32_t max_push_constants = 0;
   std::uint32_t max_workgroup_invocations = 0;

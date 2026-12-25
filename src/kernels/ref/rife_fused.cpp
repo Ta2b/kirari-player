@@ -99,8 +99,8 @@ std::vector<double> rife_fused_block_input(const RifeFusedState& s, int k) {
   };
   if (k == 0) {
     for (std::size_t c = 0; c < 6; ++c) planes.push_back(plane_of(s.input, c, area));
-    for (std::size_t c = 0; c < static_cast<std::size_t>(kFusedEncodePlanes); ++c)
-      planes.push_back(plane_of(s.encode, c, area));
+    for (int c = 0; c < kFusedImages * kFusedEncodePlanes; ++c)
+      planes.push_back(plane_of(s.encode, static_cast<std::size_t>(c), area));
     planes.push_back(plane_of(s.input, 6, area));
   } else {
     const std::vector<Plane> flow = accumulated_flow(s, k);

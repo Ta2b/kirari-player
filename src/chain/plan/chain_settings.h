@@ -95,9 +95,10 @@ enum class HdrMode : std::uint8_t { Auto, On, Off };
 enum class Preset : std::uint8_t { Auto, Economy, Fast, Normal, Quality, Ultra, Custom };
 inline constexpr int kPresetCount = 7;
 
-// The bounds of auto_cap (fps): enough to cut at 24 fps or allow 480 fps; 0 takes the display.
+// The bounds of auto_cap (fps): from the rate of a film to that of the fastest displays; 0 takes the
+// display.
 inline constexpr int kAutoCapMin = 24;
-inline constexpr int kAutoCapMax = 480;
+inline constexpr int kAutoCapMax = 1000;
 
 // The trials of the [experimental] section; a command-line option turns one on for one playback only
 // (settings_options.cpp).

@@ -148,7 +148,7 @@ features they alone asked for: an INT8 ONNX is refused when it is read.
 
 ### How a layer picks its kernel
 
-Nothing is measured at load time. A layer takes, in order:
+Nothing is measured at load time, but for the duels below. A layer takes, in order:
 
 1. its entry in the autotuner cache, when `kirari --debug --vk-autotune` has measured this card;
 2. the preset table recorded on this very card (`tune/presets.h`, built by `tools/vk/presets_from_cache.py`
@@ -158,6 +158,12 @@ Nothing is measured at load time. A layer takes, in order:
 
 Another card of the family does not take these tables: a rank tuned on the 4070 Ti may be slower elsewhere. It
 keeps the deduced choices, until `--vk-autotune` measures it.
+
+A kernel written for cards that nobody here has goes through a duel (`Autotuner::duel`): at the first opening of a
+network, each kind of large layer (2^28 products or more) times it on the user's card against the choice above, 40 ms
+each, in the order a, b, b, a. It stays only if its output agrees with the direct kernel's and if it is more than 5 %
+faster. The log counts the kinds timed and won, and gives the times at debug level. One kernel goes through it today:
+"Weights kept in registers".
 
 Measuring every layer used to cost minutes per network and more than 20 GB of RAM at 1080p. The log says at
 startup which table is in use. The hidden test `[.table_capture]` (`table_capture_test.cpp`) captures the table of
@@ -172,9 +178,15 @@ The deduced choice, in short:
 
 - with cooperative matrices, the first matrix candidate; on a small grid that would launch fewer than 768
   subgroups, the setting that launches them, K split included (`matrix_fill_first`, `net/conv_matrix.h`);
-- without them, tiled convolutions (`tiled`, `net_conv.glsl`, float sums) from 32 input channels, and the
-  one-pixel direct kernel below one quad of output channels; Winograd in packed fp16 for 3 × 3 convolutions as
-  in ncnn, then the packed two-pixel direct kernel;
+- without them, tiled convolutions (`tiled`, `net_conv.glsl`, float sums), which read their input by sixteen
+  channels: from 32 on, and 16 where the layer has 32 outputs, or 16 on NVIDIA's driver, which has settings of
+  its own (`Target::nvidia_tiles`, chosen on a T4 and an L4); the one-pixel direct kernel below one quad of
+  output channels; Winograd in packed fp16 for 3 × 3 convolutions as in ncnn, then the packed two-pixel direct
+  kernel. On a T4 at 900 MHz, 1080p, against tiles from 32 channels only and one setting for all cards: RIFE 4.25
+  61.0 → 44.3 ms per new image, DistilDRBA 17.1 → 14.3, TemporalFix 102.9 → 82.6 and 25.9 → 20.4 at half size,
+  SPAN b8f64 343 → 282, b5f48 168 → 128, ArtCNN C4F32 82.3 → 63.8. On an L4 at the same clock: 38.9 → 25.6, 8.9 →
+  8.0, 222.0 → 35.3 and 58.9 → 9.7, 159 → 148, 79.4 → 62.2, 36.2 → 34.7. The table of an RX 6500 agrees on the
+  narrow layers: tiles first for 16 → 32 and 24 → 48, the direct kernel for 16 → 16;
 - depthwise convolutions on float16 Nhwc16 take the `depthwise` variant (four channels per invocation,
   contiguous 8-byte reads);
 - float-sum twins of every fp16-packed setting (`net/conv_float_twins.h`), so the strict gate and the unchecked
@@ -198,11 +210,19 @@ RIFE, DistilDRBA, TemporalFix, GMFSS (both full graphs, splats by our shaders) a
 where they pay off:
 
 - **RIFE**: the last block only computes flow and mask (`net/head_split.h`, `keep_output_channels`); blocks
-  write Y laid out by DepthToSpace phase as the glue reads it (`output_by_phase`); the first convolution of the
-  last block runs inside its glue (`rife_fused_glue_conv.comp`), so X is never written.
+  write Y laid out by DepthToSpace phase, as their reader takes it (`output_by_phase`); the first convolution of the
+  last block runs inside its glue (`rife_fused_glue_conv.comp`), so X is never written. An image is encoded once
+  and stored with its encoding in a slot of the engine (`gpu/image_ring.h`, the ring of the CUDA chain): the next
+  pair encodes the new image alone and copies nothing (18.5 → 18.1 ms on a T4 at 900 MHz, with matrices). The glues
+  sample the images, their encodings and the flows through the texture units, as the CUDA engine's do
+  (`nets/rife/textures.h`). What the blocks find goes into three tables, at 1/8, 1/4 and 1/2 of the image: three
+  fetches give the flow so far, whatever the number of blocks. The end still warps the image from its planes, in full
+  precision. RIFE 4.25 at 1080p on an L4 at 900 MHz, per new image: 11.5 → 9.8 ms with matrices, 25.6 → 23.3
+  without; the engine holds 251 and 191 MiB less.
 - **DistilDRBA**: block 2 keeps only the 20 channels its tail reads (`kDrbaFusedReadChannels`); with matrices,
   its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a pair are kept from one
-  instant to the next; the tail reads Z through shared memory.
+  instant to the next; the tail reads Z through shared memory. The three images of a trio have their slots too: the
+  next trio encodes one image instead of three (6.7 → 6.2 ms on the same T4).
 - **TemporalFix**: fused by pieces (`nets/tfix/fused_engine.h`), with the cached encoder graph as fallback.
 - **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
   the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
@@ -254,6 +274,28 @@ Measured on an RX 6500 (Mesa 26.2.8, ABBA): DistilDRBA 1080p −13 % alone, −2
 spirv-val (`KIRARI_SPIRV_UNCHECKED`); parity runs on lavapipe through the GLSL variant (`…_dot2g_f16`).
 `KIRARI_AB_VK_F16_DOT2=0` turns them off, `1` forces the GLSL variant under the AMD proprietary driver (to be
 measured on a Radeon 860M under Windows).
+
+### Weights kept in registers
+
+For a card without cooperative matrices, the `resident` kernel (`net/conv_resident.h`, `net_conv_resident.glsl`) loads
+the weights of a stride-1 convolution once per strip of the image instead of once per tile. A subgroup keeps them in
+its registers and hands pairs of input channels from lane to lane, without shared memory or barrier: an AMD card reads
+the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the rows, or the plain products), 3 × 1,
+1 × 3 and 1 × 1, as long as 192 registers hold a lane's weights: 64 channels to 64 at most for a 3 × 3.
+
+- Forms: paired float16 products with float sums (`resident`), or packed float16 sums (`resident_f16p`, reduced
+  precision). The strict gate only sees the plain products in float sums.
+- Compiled for RDNA 2 (ACO, Mesa 26.3.3), 64 → 64 in Winograd: 224 vector registers, nothing spilled, 208 vector
+  instructions for two pixels of 16 outputs.
+- Parity: every form, output count and epilogue against the interpreter; on lavapipe, the lanes meet in shared memory.
+  Whole SPAN against its float twin at 256 × 128: 70.2 dB (b5f48) and 67.8 dB (b8f64) in Winograd, 76.5 and 76.9 dB
+  for today's kernels; the gate asks for 60.
+- **Timed on a T4 without its matrices**, the stand-in for a GTX 16 (NVIDIA 580.82.07, 900 MHz, 1080p): SPAN b8f64
+  334.4 → 180.8 ms, b5f48 165.5 → 77.5 ms, gate at 62.9 and 64.2 dB. A 64 → 64 3 × 3 takes 5.8 ms instead of 12.5; a
+  1 × 1 of 64 channels loses its duel and keeps its tile. The first opening lasts 1 to 4 s longer.
+- **Never timed on an AMD card.** Offered by default under RADV and NVIDIA's driver, where the duel decides; elsewhere
+  only with `KIRARI_AB_VK_RESIDENT=1`, until a Radeon 860M shows what AMD's Windows compiler makes of the lane
+  exchanges. `=0` turns it off.
 
 ### Reduced precision, announced
 
@@ -379,6 +421,8 @@ to compare or fall back.
     judged on the reference card under Vulkan: `--profile-dispatches` on a 1080p GMFSS clip, time of
     `gmfss_splat` with and without it;
   - `KIRARI_AB_VK_F16_DOT2` (Fallback): see "Paired float16 products";
+  - `KIRARI_AB_VK_RESIDENT` (Fallback): see "Weights kept in registers". Judged by 2027-02-28 on an ABBA on an RX 6500
+    (SPAN b8f64 at 1080p) and on the log of a first opening on a Radeon 860M without its matrices;
   - `KIRARI_AB_VK_ARTCNN` (Fallback): ArtCNN by the graph with `0`, by its own kernel with `1`, instead of the faster
     one on the card ("Fused networks"); until 2027-02-28;
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see

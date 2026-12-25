@@ -1,8 +1,10 @@
 #version 450
-// Fused DistilDRBA, post: the downscaled encodings of X_1 (mean of pixels 2o, 2o+1) and of X_0 (4o+1, 4o+2)
-// from the encoder's output stored in X_2 (channels 9 to 56). See drba_fused.glsl.
+// Fused DistilDRBA, post: the encodings reduced for blocks 1 and 0 from those that the encoder left in X_2.
+// Those of the images that the call encodes, each into its slot of X_1 (mean of pixels 2o, 2o+1), and the three
+// into X_0 (4o+1, 4o+2), which block 0 reads in their order. See drba_fused.glsl.
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
+#include "drba_fused.glsl"
 
 layout(local_size_x = 256) in;
 
@@ -14,34 +16,28 @@ layout(push_constant) uniform Push {
   uint enc_height;  // H / 4
   uint enc_width;
   uint groups_x;
+  uint from;   // the first image that the call encodes
+  uint first;  // the slot of image 0
 } pc;
 
 void main() {
   uint j = gl_GlobalInvocationID.y * pc.groups_x * 256u + gl_GlobalInvocationID.x;
-  uint w1 = pc.enc_width / 2u;
-  uint w0 = pc.enc_width / 4u;
-  uint plane1 = (pc.enc_height / 2u) * w1;
-  uint plane0 = (pc.enc_height / 4u) * w0;
-  uint d;
-  uint ow;
-  uint plane;
-  bool first;
-  if (j < 48u * plane1) {
-    d = 2u, ow = w1, plane = plane1, first = true;
-  } else if (j < 48u * plane1 + 48u * plane0) {
-    j -= 48u * plane1, d = 4u, ow = w0, plane = plane0, first = false;
-  } else {
-    return;
-  }
-  uint c = j / plane;
-  uint r = j % plane;
-  uint oy = r / ow;
-  uint ox = r % ow;
-  uint base = d / 2u - 1u;
-  uint src = (9u + c) * pc.enc_height * pc.enc_width;
-  uint i00 = src + (d * oy + base) * pc.enc_width + d * ox + base;
+  const uint skipped = 16u * pc.from;
+  const uint plane1 = (pc.enc_height / 2u) * (pc.enc_width / 2u);
+  const uint plane0 = (pc.enc_height / 4u) * (pc.enc_width / 4u);
+  const bool block1 = j < (48u - skipped) * plane1;
+  if (!block1) j -= (48u - skipped) * plane1;
+  const uint d = block1 ? 2u : 4u;
+  const uint ow = pc.enc_width / d;
+  const uint plane = block1 ? plane1 : plane0;
+  const uint c = 9u + (block1 ? skipped : 0u) + j / plane;
+  if (c >= 57u) return;
+  const uint r = j % plane;
+  const uint base = d / 2u - 1u;
+  const uint kept = drba_kept_plane(c, pc.first);
+  const uint i00 = kept * pc.enc_height * pc.enc_width + (d * (r / ow) + base) * pc.enc_width + d * (r % ow) + base;
   precise float v = (float(x2.v[i00]) + float(x2.v[i00 + 1u]) + float(x2.v[i00 + pc.enc_width]) +
                      float(x2.v[i00 + pc.enc_width + 1u])) * 0.25;
-  if (first) x1.v[(9u + c) * plane + r] = KIRARI_TENSOR(v);
-  else x0.v[(9u + c) * plane + r] = KIRARI_TENSOR(v);
+  if (block1) x1.v[kept * plane + r] = KIRARI_TENSOR(v);
+  else x0.v[c * plane + r] = KIRARI_TENSOR(v);
 }

@@ -1,8 +1,7 @@
 // "Fused" RIFE: the network cut into small pieces (the encoder and blocks 0 to N-1, low-resolution
 // convolutions) linked by our glue kernels, CUDA or Vulkan, for everything that works at full resolution
 // (DepthToSpace, Resize, flow, grid, GridSample, Concat, masked blend). This file gives the shape of the
-// split and the layout of the intermediate tensors; the kernels and their CPU reference
-// (kernels/ref/rife_fused.h) read it.
+// split; the kernels and their CPU reference (kernels/ref/rife_fused.h) read it.
 //
 // Block k of the network (RIFE 4.22 lite: 4 blocks; 4.25: 5) receives input X_k at resolution 1/d_k of the
 // padded image (input Resize of scale 1/d_k) and outputs Y_k, 52 channels at half that resolution (before the
@@ -29,7 +28,8 @@ namespace kirari::kernels {
 
 inline constexpr int kFusedMaxBlocks = 5;
 inline constexpr int kFusedInputPlanes = 11;    // RIFE v1's input (kernels/spec/rife.h)
-inline constexpr int kFusedEncodePlanes = 8;    // encoding of A (4 planes) then of B (4 planes)
+inline constexpr int kFusedImages = 2;          // A and B
+inline constexpr int kFusedEncodePlanes = 4;    // the encoding of an image
 inline constexpr int kFusedFirstChannels = 15;  // channels of X_0
 inline constexpr int kFusedNextChannels = 28;   // channels of X_k, k ≥ 1
 inline constexpr int kFusedOutChannels = 52;    // channels of Y_k, before DepthToSpace
@@ -93,15 +93,7 @@ constexpr FusedDims rife_fused_y(const RifeFusedPlan& plan, int k, int height, i
   return {kFusedOutChannels, height / d, width / d};
 }
 
-// The intermediate buffers of one execution, stored one after the other in a zone (in bytes, FP16): the
-// pair's encoding, then X_k and Y_k of each block. Each start is a multiple of 256 bytes.
-struct RifeFusedLayout {
-  std::size_t encode = 0;
-  std::array<std::size_t, kFusedMaxBlocks> x{};
-  std::array<std::size_t, kFusedMaxBlocks> y{};
-  std::size_t bytes = 0;
-};
-
+// The start of a buffer in an area that several share: a multiple of 256 bytes.
 constexpr std::size_t fused_align(std::size_t bytes) {
   return (bytes + 255U) / 256U * 256U;
 }
@@ -110,33 +102,6 @@ constexpr std::size_t fused_align(std::size_t bytes) {
 // multiple of 16 (15 → 16, 28 → 32).
 constexpr int rife_fused_nhwc16_pitch(int channels) {
   return (channels + 15) / 16 * 16;
-}
-
-// Those of the Vulkan engine (the CUDA one keeps other things from one kernel to the next:
-// gpu/nvidia/nets/rife/engine.h). x_nhwc16: the space of X_k counted with stride rife_fused_nhwc16_pitch.
-// y_pitch > 0: that of Y_k, except for the last block, counted at that many values per pixel of Y (stored by
-// phase).
-constexpr RifeFusedLayout rife_fused_layout(const RifeFusedPlan& plan, int height, int width,
-                                            bool x_nhwc16 = false, std::int64_t y_pitch = 0) {
-  RifeFusedLayout layout;
-  std::size_t at = 0;
-  const auto take = [&at](std::int64_t elements) {
-    const std::size_t begin = at;
-    at += fused_align(static_cast<std::size_t>(elements) * 2U);
-    return begin;
-  };
-  layout.encode = take(std::int64_t{kFusedEncodePlanes} * height * width);
-  for (int k = 0; k < plan.blocks; ++k) {
-    const auto i = static_cast<std::size_t>(k);
-    FusedDims x = rife_fused_x(plan, k, height, width);
-    FusedDims y = rife_fused_y(plan, k, height, width);
-    if (x_nhwc16) x.channels = rife_fused_nhwc16_pitch(x.channels);
-    if (y_pitch > 0 && k + 1 < plan.blocks) y.channels = static_cast<int>(y_pitch);
-    layout.x[i] = take(x.elements());
-    layout.y[i] = take(y.elements());
-  }
-  layout.bytes = at;
-  return layout;
 }
 
 }  // namespace kirari::kernels

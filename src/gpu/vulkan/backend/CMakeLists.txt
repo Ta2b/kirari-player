@@ -37,6 +37,7 @@ kirari_add_module(vk_backend
     net/conv_cn_wino.cpp
     net/conv_wino_tiles.cpp
     net/conv_float_twins.cpp
+    net/conv_resident.cpp
     net/lower_conv.cpp
     net/lower_copy.cpp
     net/lower_reduce.cpp
@@ -55,6 +56,7 @@ kirari_add_module(vk_backend
     nets/artcnn/plan.cpp
     nets/artcnn/race.cpp
     nets/rife/fused_engine.cpp
+    nets/rife/textures.cpp
     nets/tfix/fused_engine.cpp
     nets/tfix/backend.cpp
     sched/stage_clock.cpp
@@ -128,6 +130,10 @@ kirari_add_spirv(kirari_vk_backend
     # The same in ordinary GLSL, for AMD drivers other than RADV (Target::f16_dot2_glsl).
     "net_conv_tiled_dot2g_f16|${shaders}/net_conv_tiled_f16.comp|KIRARI_CONV_DOT2,KIRARI_DOT2_GLSL"
     "net_conv_dot2g_f16|${shaders}/net_conv.comp|KIRARI_NET_F16,KIRARI_CONV_DOT2,KIRARI_DOT2_GLSL"
+    # Target::resident: weights kept in the registers of a subgroup (net/conv_resident.h).
+    "net_conv_resident_dot2_f16|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_DOT2"
+    "net_conv_resident_dot2g_f16|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_DOT2,KIRARI_DOT2_GLSL"
+    "net_conv_resident_f16p|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_PACKED"
     # The whole of ArtCNN by network width, by whoever makes the products of its wide layers, the lanes or the
     # matrix units (_tiles), and by sums (nets/artcnn/plan.h); _dot2 outside spirv-opt and spirv-val too.
     "artcnn_c16_dot2|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=16,KIRARI_ARTCNN_DOT2"

@@ -36,9 +36,6 @@ using panel::section;
 
 // --- Video > General boxes ---
 
-namespace {
-
-// The machine the player passes to apply_preset when a video opens with d (player.cpp).
 Machine panel_machine(const SettingsChoices& choices, const PlaySettings& d) {
   return Machine{.tier = static_cast<Tier>(std::clamp(choices.machine_tier, 0, kTierCount - 1)),
                  .display_height = choices.display_height,
@@ -52,8 +49,6 @@ Machine panel_machine(const SettingsChoices& choices, const PlaySettings& d) {
                  .vulkan_lowered = choices.vulkan_lowered};
 }
 
-// A preset chosen in the list. Auto, with a profile it can follow: the settings the profile was measured
-// with, as "Back to the calibrated profile" does; otherwise the choices as they are.
 PlaySettings chosen_preset(PlaySettings d, Preset preset, const SettingsChoices& choices) {
   d.preset = preset;
   if (preset != Preset::Auto || !choices.profile) return d;
@@ -61,6 +56,8 @@ PlaySettings chosen_preset(PlaySettings d, Preset preset, const SettingsChoices&
   if (auto_follows(choices, measured)) return measured;
   return d;
 }
+
+namespace {
 
 // Video > General: the level, from Economy to Ultra, rebuilds the chain (reduction, SPAN, interpolation) for
 // this machine, this screen and this video (auto_config.h: apply_preset). Auto takes the machine's level; a

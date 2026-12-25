@@ -26,9 +26,6 @@ struct GmfssModels {
   std::filesystem::path fusion;
 };
 
-// GMFSS's Auto frame rate cap alone, before the screen's or the setting's limit.
-int gmfss_frame_limit(double source_fps);
-
 // Where to look for the graphs: each folder, then its neighbour "gmfss" (~/kirari/models/gmfss next to
 // ~/kirari/models/rife, the --out tools/gmfss/export_gmfss.py suggests), without duplicates.
 std::vector<std::filesystem::path> gmfss_places(std::span<const std::filesystem::path> dirs);

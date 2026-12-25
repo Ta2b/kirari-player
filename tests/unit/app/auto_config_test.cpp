@@ -9,7 +9,6 @@
 #include "app/play/player/options.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/chain_labels.h"
-#include "app/play/ui/menu/card_advice.h"
 #include "chain/plan/model_choice.h"
 
 using namespace kirari;
@@ -110,22 +109,6 @@ TEST_CASE("Auto without matrix units: ArtCNN Light instead of SPAN, RIFE stays",
   CHECK(measured.upscale);
   CHECK(measured.model.empty());  // the measured SPAN
   CHECK(measured.work_height == 540);
-  // The tooltip advises what Auto sets.
-  CHECK(model_advice(CardAdvice{.tier = Tier::Normal, .slow_networks = true}) ==
-        model_label(std::string(kLightestSpanModel)));
-  CHECK(work_height_advice(CardAdvice{.tier = Tier::Normal, .display_height = 1080, .slow_networks = true}) ==
-        work_height_advice(CardAdvice{.tier = Tier::Normal, .display_height = 1080}));
-}
-
-// The working resolution tooltip advised 720p in Normal on a 1080p screen, where Auto sets 540p.
-TEST_CASE("the tooltip advises the resolution Auto sets on this display", "[auto_config][advice]") {
-  for (const int display : {0, 1080, 1440, 2160}) {
-    for (const Tier tier : {Tier::Fast, Tier::Normal}) {
-      CAPTURE(display, static_cast<int>(tier));
-      CHECK(work_height_advice(CardAdvice{.tier = tier, .display_height = display}) ==
-            std::format("{}p", applied(Preset::Auto, tier, display, 60.0).work_height));
-    }
-  }
 }
 
 TEST_CASE("the working resolution follows the display and the tier", "[auto_config]") {
@@ -269,7 +252,8 @@ TEST_CASE("the multiplier follows the display, a fast source is not interpolated
 // Real player under Xvfb (60 Hz): a 5 fps source asked for ×12, validate() refused the settings and the
 // player quit. Same thing from 264 Hz up (a 280, 360 or 500 Hz screen) for 23.976 fps, or at 165 Hz for a
 // source at 15 fps or less. Such a slow source is no longer interpolated at all (F09-03).
-TEST_CASE("Auto's multiplier never exceeds ×10, whatever the display and the source", "[auto_config]") {
+TEST_CASE("Auto writes a multiplier play.toml accepts, whatever the display and the source",
+          "[auto_config]") {
   const core::SourceInfo fps5{.width = 640, .height = 360, .fps = 5.0};
   const core::SourceInfo fps15{.width = 1280, .height = 720, .fps = 15.0};
   const core::SourceInfo odd{.width = 1920, .height = 1080, .fps = 0.5};  // a frame rate read wrong (VFR)
@@ -278,7 +262,7 @@ TEST_CASE("Auto's multiplier never exceeds ×10, whatever the display and the so
     INFO(std::format("{} Hz, {} i/s", hz, source.fps));
     const PlaySettings s = applied(Preset::Auto, Tier::Normal, 1080, hz, source);
     const bool anime = source.fps == k1080p24.fps;
-    CHECK(s.rife_factor == (anime ? limits::kRifeFactor.hi : 0));
+    CHECK(s.rife_factor == (anime ? kAutoFactor : 0));
     CHECK(s.rife_auto == anime);
     CHECK(validate(s).has_value());
   }

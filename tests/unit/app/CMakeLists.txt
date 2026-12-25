@@ -19,6 +19,7 @@ kirari_add_unit_tests(app
     build_progress_test.cpp
     cadence_watch_test.cpp
     calibration_offer_test.cpp
+    card_advice_test.cpp
     chain_end_test.cpp
     chain_setup_test.cpp
     chain_shots_test.cpp

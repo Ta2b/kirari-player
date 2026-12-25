@@ -577,7 +577,52 @@ TEST_CASE("Deduced choice: the family's rule without measurement", "[vk_backend]
   CHECK(net::deduced_choice(plain, mid_grid, 6 * 60 * 34, 32, 64) == tiled_mid);
   CHECK(net::deduced_choice(plain, mid_grid, 30 * 30, 48, 96) == wino_packed);
   CHECK(net::deduced_choice(plain, mid_grid, 30 * 30, 64, 64) == tiled_split);
-  CHECK(net::deduced_choice(plain, mid_grid, 120 * 68, 16, 96) == wino_packed);
+  // The tiled conv reads sixteen channels per step: 24 count as 32 (TemporalFix, 24 → 48). Sixteen are enough
+  // for 32 outputs and more.
+  CHECK(net::deduced_choice(plain, mid_grid, 120 * 68, 24, 48) == tiled_mid);
+  CHECK(net::deduced_choice(plain, mid_grid, 120 * 68, 16, 96) == tiled_mid);
+  CHECK(net::deduced_choice(plain, mid_grid, 120 * 68, 15, 32) == tiled_mid);
+  CHECK(net::deduced_choice(plain, mid_grid, 120 * 68, 16, 16) == wino_packed);
+  // A fused DepthToSpace spreads the pixels that the conv computes (DistilDRBA, end of block 0: 192 → 208 at
+  // 17 × 30, stored at 68 × 120).
+  CHECK(net::deduced_choice(plain, mid_grid, 68 * 120, 192, 208, 0, 1, 16) == tiled_split);
+  // NVIDIA's driver (Target::nvidia_tiles): settings of its own for the 3 × 3, sixteen channels enough for
+  // the encoders' 16 → 16; the 1 × 1 keep the common ones.
+  net::Target nvidia = plain;
+  nvidia.nvidia_tiles = true;
+  const auto tiled = [](std::vector<std::uint32_t> tuning) {
+    return KernelChoice{.variant = "tiled", .tuning = std::move(tuning)};
+  };
+  const std::vector<KernelChoice> own{direct,
+                                      wino_packed,
+                                      tiled({8, 64, 2, 0, 4}),
+                                      tiled({8, 128, 1, 0, 1}),
+                                      tiled({8, 128, 2, 0, 1}),
+                                      tiled({16, 128, 2, 0, 1}),
+                                      tiled({16, 128, 4, 0, 1}),
+                                      tiled({8, 128, 1, 0, 1, 2}),
+                                      tiled({8, 128, 2, 0, 1, 2}),
+                                      tiled({16, 128, 2, 0, 1, 2})};
+  struct Layer {
+    std::uint64_t pixels;
+    std::uint32_t channels, outputs;
+    std::size_t choice;  // in own
+  };
+  for (const auto& [pixels, channels, outputs, choice] : {Layer{17 * 30, 192, 192, 2},      // DistilDRBA
+                                                          Layer{34 * 60, 128, 128, 3},      // RIFE
+                                                          Layer{68 * 120, 96, 96, 4},       //
+                                                          Layer{136 * 240, 64, 64, 7},      //
+                                                          Layer{136 * 240, 28, 48, 6},      //
+                                                          Layer{272 * 480, 32, 32, 7},      //
+                                                          Layer{544 * 960, 16, 16, 8},      //
+                                                          Layer{6 * 540 * 960, 25, 32, 8},  // TemporalFix
+                                                          Layer{540 * 960, 48, 48, 6},      // SPAN
+                                                          Layer{540 * 960, 64, 64, 9}}) {   //
+    CAPTURE(pixels, channels, outputs);
+    CHECK(net::deduced_choice(nvidia, own, pixels, channels, outputs) == own[choice]);
+  }
+  CHECK(net::deduced_choice(nvidia, own, 540 * 960, 0, 48, 192) == own[5]);
+  CHECK(net::deduced_choice(nvidia, own, 120 * 68, 16, 8) == wino_packed);
   // Under one quad of outputs (TemporalFix's confidence, 32 → 1 at 6 × 960 × 540): neither tiles nor four
   // pixels, the direct kernel with one pixel; unknown outputs, or one quad and more: the tiles.
   const KernelChoice one_quad{.variant = "direct", .tuning = {1, 64}};

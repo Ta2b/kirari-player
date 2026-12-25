@@ -30,7 +30,7 @@ namespace kirari::app::play {
 class RingStage : public VideoStage, public FrameSink {
  public:
   static constexpr std::size_t kMaxFrames = 4;
-  // One pair of the cadence accumulator at most (×10): beyond it, outputs() is refused.
+  // One pair of the output grid at most: beyond it, outputs() is refused.
   static constexpr auto kMaxOutputs = static_cast<std::uint32_t>(core::kMaxInstantsPerPair);
 
   RingStage(const RingStage&) = delete;
@@ -74,8 +74,9 @@ class RingStage : public VideoStage, public FrameSink {
     core::Ratio again{.num = 0, .den = 1};
     // The source shown as is when it is not the frame (the one before it).
     std::optional<SourceAt> shown;
-    std::int64_t file_us = kNoPts;  // RingFrame::file_us of an interpolated frame
-    bool before_pair = false;       // shown before the pair: it does not count in it (RingFrame::pair)
+    std::int64_t file_us = kNoPts;   // RingFrame::file_us of an interpolated frame
+    std::optional<Between> between;  // RingFrame::between
+    bool before_pair = false;        // shown before the pair: it does not count in it (RingFrame::pair)
   };
   // Number of outputs of frame (1 to kMaxOutputs), decided once when it reaches the head; 1 by default. A
   // refusal stops the video like a refusal of produce, and so does more than kMaxOutputs.

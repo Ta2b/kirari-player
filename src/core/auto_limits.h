@@ -6,21 +6,19 @@
 #include <cmath>
 #include <cstdint>
 
+#include "core/cadence.h"
+
 namespace kirari::core {
 
-// ×10, the limit of the grid and of the stages (kMaxInstantsPerPair): enough to follow a 240 Hz display all
-// the way (×10.01 for 23.976 fps at a fixed refresh rate).
-inline constexpr int kAutoMaxStep = 10;
-
-// The largest integer multiplier whose rate stays under the display refresh rate for a `source_fps` source; 1
-// if the display or the frame rate is unknown. A 1 % margin (24.0 fps ×6 on a display announced at 143.99 Hz,
-// which the playback speed catches up).
+// The largest integer multiplier whose rate stays under the display refresh rate for a `source_fps` source,
+// within what a pair holds (kMaxInstantsPerPair); 1 if the display or the frame rate is unknown. A 1 % margin
+// (24.0 fps ×6 on a display announced at 143.99 Hz, which the playback speed catches up).
 inline int auto_ceiling(double display_hz, double source_fps) {
   // Outside [5, 240] fps: a wrong frame rate (VFR, time base). NaN fails comparisons like 0.
   if (!(display_hz > 0.0) || !(source_fps >= 5.0) || source_fps > 240.0) return 1;
   const double limit = display_hz * 1.01;
   int best = 1;
-  for (int step = 2; step <= kAutoMaxStep; ++step) {
+  for (int step = 2; step <= static_cast<int>(kMaxInstantsPerPair); ++step) {
     if (source_fps * step <= limit) best = step;
   }
   return best;

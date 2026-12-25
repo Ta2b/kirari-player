@@ -381,7 +381,7 @@ heads and their tables. What is its own:
 - the end (`nets/drba/end.cu`): the last block's flow and mask, enlarged to the image by blocks of one warp. An RTX 20
   writes the fewer rows in flight 7 % faster (161 to 149 µs at 1080p), an RTX 40 1 % (46.4 to 45.9 µs);
 - three images per call, of which playback brings one: at ×2 every trio starts one image after the one before. The
-  engine keeps the encodings of the others (`nets/rife/ring.h`), when the player says that a call follows
+  engine keeps the encodings of the others (`gpu/image_ring.h`), when the player says that a call follows
   (`Engine::next_pair_follows`) or only changes the instant (`next_times_only`).
 
 The former engine took twice as long, except at 1920 × 1088, the one size it had kernels of its own for.

@@ -43,8 +43,9 @@ std::int64_t ntsc_pts(std::int64_t k) {
 }  // namespace
 
 TEST_CASE("cadence: factors refused and reduced", "[cadence]") {
-  for (Ratio bad : {Ratio{1, 1}, Ratio{0, 1}, Ratio{3, 0}, Ratio{-2, 1}, Ratio{21, 2}, Ratio{11, 1},
-                    Ratio{100001, 100000}, Ratio{2, 3}}) {
+  constexpr std::int64_t kMost = kirari::core::kMaxInstantsPerPair;
+  for (Ratio bad : {Ratio{1, 1}, Ratio{0, 1}, Ratio{3, 0}, Ratio{-2, 1}, Ratio{(2 * kMost) + 1, 2},
+                    Ratio{kMost + 1, 1}, Ratio{100001, 100000}, Ratio{2, 3}}) {
     auto accumulator = CadenceAccumulator::create(bad);
     REQUIRE_FALSE(accumulator);
     CHECK(accumulator.error().code == RefusalCode::FieldOutOfRange);

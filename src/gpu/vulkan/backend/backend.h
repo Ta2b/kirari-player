@@ -249,6 +249,7 @@ class VulkanBackend final : public Backend {
   BackendOptions options_;
   void take_trials(std::uint32_t trials);         // --vk-no-matrix, --vk-autotune (open)
   void take_f16_dot2(std::optional<bool> bench);  // default, or KIRARI_AB_VK_F16_DOT2 (take_trials)
+  void take_resident(std::optional<bool> bench);  // default, or KIRARI_AB_VK_RESIDENT (take_trials)
   void take_artcnn();                             // default, or KIRARI_AB_VK_ARTCNN (take_trials)
   void settle_tables();                           // preset tables and autotuner mode (open)
   bool reference_ = false;  // kReferenceKernels: reference kernels everywhere, separate cache

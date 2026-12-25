@@ -39,7 +39,8 @@ std::expected<CadenceAccumulator, Refusal> CadenceAccumulator::create(Ratio fact
     return refuse(RefusalCode::FieldOutOfRange, where + ": term outside [1, 100000]");
   }
   if (factor.num <= factor.den || factor.num > std::int64_t{kMaxInstantsPerPair} * factor.den) {
-    return refuse(RefusalCode::FieldOutOfRange, where + ": outside 1 < num/den <= 10");
+    return refuse(RefusalCode::FieldOutOfRange,
+                  std::format("{}: outside 1 < num/den <= {}", where, kMaxInstantsPerPair));
   }
   const Ratio r = reduced(factor);
   return CadenceAccumulator(r.num, r.den);

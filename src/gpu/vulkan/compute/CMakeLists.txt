@@ -12,6 +12,7 @@ kirari_add_module(vk_compute
     context_create.cpp
     descriptors.cpp
     functions.cpp
+    image.cpp
     kernel_dispatch.cpp
     kernel_runner.cpp
     kernel_types.cpp
@@ -75,6 +76,7 @@ kirari_add_spirv(kirari_vk_compute
   NAMESPACE kirari::gpu::vk::spirv
   SHADERS
     ${tensor_shaders}
+    "${glsl}/rife_fused_tables.comp"
     "${glsl}/tfix_fused_blend.comp"
     "${glsl}/tfix_fused_conf.comp"
     "${glsl}/tfix_fused_first.comp"

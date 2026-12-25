@@ -1,9 +1,8 @@
 // The finish of fused RIFE, shared by rife_fused_finish (Y of the last block read) and rife_fused_finish_conv
-// (Y computed by the final ConvTranspose): the last block's flow added to the accumulated flow; then the
-// image (warp of both images, bilinear or, CUBIC = 1, Catmull-Rom; sigmoid mask, blend), or, motion variant
-// (MOTION = 1), the final flow and the mask. Included after the caller's declarations: constants MOTION,
-// CUBIC and XHWC, buffers input_planes, x_last (and x_last_packed in FP16), image and mask, pc.height and
-// pc.width.
+// (Y computed by the final ConvTranspose): the last block's flow added to that of the blocks before it
+// (rife_fused_flow.glsl); then the image (warp of both images, bilinear or, CUBIC = 1, Catmull-Rom; sigmoid
+// mask, blend), or, motion variant (MOTION = 1), the final flow and the mask. Included after the caller's
+// declarations: constants MOTION and CUBIC, buffers input_planes, image and mask, pc.height and pc.width.
 #ifndef KIRARI_RIFE_FUSED_FINISH_GLSL
 #define KIRARI_RIFE_FUSED_FINISH_GLSL
 
@@ -49,31 +48,10 @@ float plane_cubic(uint p, FusedTap t) {
   return min(max(sum, lo), hi);
 }
 
-// The accumulated flow of pixel i (channels 24 to 27 of X_last, or the flow alone, XHWC = 2).
-void accumulated_flow(uint i, uint plane, out float flow[4]) {
-#ifdef KIRARI_TENSOR_F16
-  if (XHWC != 0u) {
-    uvec2 packed = x_last_packed.v[XHWC == 2u ? i : i * 8u + 6u];
-    vec2 a = unpackHalf2x16(packed.x);
-    vec2 b = unpackHalf2x16(packed.y);
-    flow = float[4](a.x, a.y, b.x, b.y);
-    return;
-  }
-#endif
-  [[unroll]] for (uint k = 0u; k < 4u; ++k)
-    flow[k] = float(x_last.v[XHWC == 2u ? i * 4u + k : XHWC == 1u ? i * 32u + 24u + k : (24u + k) * plane + i]);
-}
-
 // The finish at pixel (x, y), of index i, from z: channels 0 to 4 of the last block's Z at this point (flow,
 // mask before its sigmoid).
 void finish_pixel(uint x, uint y, uint i, uint plane, float z[5]) {
-  float flow[4];
-  accumulated_flow(i, plane, flow);
-  float fl[4];
-  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
-    precise float sum = flow[k] + z[k];
-    fl[k] = rounded(sum);
-  }
+  const vec4 fl = flow_at(vec2(x, y) + 0.5) + vec4(z[0], z[1], z[2], z[3]);
   float sig = rounded(1.0 / (1.0 + exp(-z[4])));
   if (MOTION == 1u) {
     [[unroll]] for (uint k = 0u; k < 4u; ++k) image.v[k * plane + i] = KIRARI_TENSOR(fl[k]);

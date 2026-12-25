@@ -231,6 +231,17 @@ std::optional<bool> f16_dot2_from_bench() {
   return std::nullopt;
 }
 
+// The convs with weights kept in registers according to KIRARI_AB_VK_RESIDENT (trial registry): "0" turns
+// them off, "1" offers them on every card that can run them; absent or another value, the default.
+std::optional<bool> resident_from_bench() {
+  const char* value = std::getenv("KIRARI_AB_VK_RESIDENT");  // env: bench
+  if (value == nullptr) return std::nullopt;
+  const std::string_view text(value);
+  if (text == "0") return false;
+  if (text == "1") return true;
+  return std::nullopt;
+}
+
 }  // namespace
 
 // --- Adopted device and opening ---
@@ -411,8 +422,9 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 
 // The tool's trials: without cooperative matrices (--vk-no-matrix), 8 × 16 × 16 tiles (--vk-coopmat-m8), full
 // autotuner (--vk-autotune), weights in columns (--vk-weights-columns);
-// the packed fp16 flush through its bench variable (KIRARI_AB_VK_F16P_FLUSH); paired float16 products, on by
-// default under RADV, turned off or forced by KIRARI_AB_VK_F16_DOT2.
+// the packed fp16 flush through its bench variable (KIRARI_AB_VK_F16P_FLUSH); paired float16 products and
+// weights kept in registers, on by default under the drivers device/profile.h names, turned off or forced by
+// KIRARI_AB_VK_F16_DOT2 and KIRARI_AB_VK_RESIDENT.
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   if ((trials & kTrialVkCoopmatM8) == 0 && drop_matrix_m8(profile_))
@@ -434,6 +446,7 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
         std::format("KIRARI_AB_VK_F16P_FLUSH={} set aside: 16, 32 or 64", flush.refused));
   }
   take_f16_dot2(f16_dot2_from_bench());
+  take_resident(resident_from_bench());
   take_artcnn();
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
@@ -477,8 +490,24 @@ void VulkanBackend::take_artcnn() {
   }
 }
 
-// The card's table in the log. Nothing is measured without --vk-autotune, table or not: a card without its
-// own table takes the choice deduced from its family's rule (tune/deduced.h), not the table of another card.
+// Convs whose weights stay in registers (device/profile.h): each large layer times them against its known
+// choice at the first opening (net::Autotuner::duel).
+void VulkanBackend::take_resident(std::optional<bool> bench) {
+  if (bench == false) {
+    log(BackendLogLevel::Info, "KIRARI_AB_VK_RESIDENT=0: weights kept in registers off");
+    return;
+  }
+  if (vk::take_resident(profile_, context_->caps().subgroup_shuffle, bench == true))
+    log(BackendLogLevel::Info, "Conv with weights kept in registers, timed against the known kernels");
+  else if (bench == true)
+    log(BackendLogLevel::Warn,
+        "KIRARI_AB_VK_RESIDENT=1: no effect, cooperative matrices in use, or fp16, subgroups of 32 or 64 or "
+        "their shuffles missing");
+}
+
+// The card's table in the log. Nothing is measured without --vk-autotune, table or not, but for the duels of
+// a new kernel (take_resident): a card without its own table takes the choice deduced from its family's rule
+// (tune/deduced.h), not the table of another card.
 // Measuring each layer took minutes per network and, at 1080p, tens of GB of RAM.
 void VulkanBackend::settle_tables() {
   const net::PresetSelection tables =
@@ -634,11 +663,12 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
                   std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
                   data->graph.nodes.size(), data->dispatches.size(),
                   tuner ? std::format(", {} layers measured, {} from the table, {} by default, "
+                                      "{} kinds timed against a new kernel, {} won, "
                                       "{} variants set aside (mismatching output), "
                                       "{} from their probe, {} choices rechecked under this driver ({}, {})",
                                       tuner->measured(), tuner->from_table(), tuner->defaulted(),
-                                      tuner->rejected(), tuner->pruned(), tuner->reverified(),
-                                      name(profile_.family), profile_.driver_build)
+                                      tuner->duels(), tuner->duels_won(), tuner->rejected(), tuner->pruned(),
+                                      tuner->reverified(), name(profile_.family), profile_.driver_build)
                         : ""));
   return artifact;
 }

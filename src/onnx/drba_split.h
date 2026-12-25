@@ -1,11 +1,11 @@
 // Cutting an ONNX DistilDRBA (v2 lite, export from tools/drba/export_distil_drba.py converted to FP16) into
-// four small models (fused DistilDRBA, kernels/spec/drba_fused.h): the encoder, in a batch of three images,
-// and one model per block, low-resolution convolutions that the backend builds into four engines; all the
-// rest of the graph (image reductions, choice of the pair's side, Resize, DepthToSpace, flow, grid,
-// GridSample, Concat, blend) is redone by our kernels. The split only applies to a graph whose whole
-// structure is recognized: nodes and wiring of the glue, scales of the Resizes, constants of the Muls and
-// Slices, attributes of Resize, GridSample and DepthToSpace. Otherwise a refusal says what is missing and
-// playback keeps the whole DistilDRBA.
+// four small models (fused DistilDRBA, kernels/spec/drba_fused.h): the encoder, one image at a time, and one
+// model per block, low-resolution convolutions that the backend builds into four engines; all the rest of the
+// graph (image reductions, choice of the pair's side, Resize, DepthToSpace, flow, grid, GridSample, Concat,
+// blend) is redone by our kernels. The split only applies to a graph whose whole structure is recognized:
+// nodes and wiring of the glue, scales of the Resizes, constants of the Muls and Slices, attributes of
+// Resize, GridSample and DepthToSpace. Otherwise a refusal says what is missing and playback keeps the whole
+// DistilDRBA.
 #pragma once
 
 #include <array>
@@ -24,9 +24,9 @@
 namespace kirari::onnx {
 
 struct DrbaSplit {
-  std::string encode_input;   // an image reduced by 4: 1 × 3 × H/4 × W/4 (the batch of 3 takes three)
-  std::string encode_output;  // its encoding: 1 × 16 × H/4 × W/4
-  std::array<std::string, kernels::kDrbaFusedBlocks> block_input;   // X_k
+  std::string encode_input;                                        // an image reduced by 4: 1 × 3 × H/4 × W/4
+  std::string encode_output;                                       // its encoding: 1 × 16 × H/4 × W/4
+  std::array<std::string, kernels::kDrbaFusedBlocks> block_input;  // X_k
   std::array<std::string, kernels::kDrbaFusedBlocks> block_output;  // Y_k
   std::int32_t elem_type = 10;                                      // ONNX type of the boundaries: FLOAT16
 };
@@ -102,9 +102,11 @@ std::expected<DrbaFusedManifest, Refusal> load_drba_manifest(const std::filesyst
 bool is_drba_fused_manifest(const std::filesystem::path& path);
 
 // Version of the derivation: it goes into the file names, so a changed cutting rule produces other files.
-inline constexpr std::string_view kDrbaFusedDerivation = "fusion2";
+// fusion3: the encoder in a batch of 1 (one image), to encode only the new image when the trio follows the
+// previous one (Engine::next_pair_follows).
+inline constexpr std::string_view kDrbaFusedDerivation = "fusion3";
 
-// The start of the name of each file derived from drba_onnx ("<model>-fusion2-"), followed by the size, the
+// The start of the name of each file derived from drba_onnx ("<model>-fusion3-"), followed by the size, the
 // model's fingerprint and the piece: the family the player purges (purge_sized_derivatives).
 std::string drba_fused_family(const std::filesystem::path& drba_onnx);
 

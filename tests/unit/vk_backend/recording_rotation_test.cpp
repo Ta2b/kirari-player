@@ -26,7 +26,11 @@ namespace kirari::gpu::vk::test {
 namespace {
 
 constexpr std::size_t kSources = 1200;
-constexpr std::size_t kRing = 8;  // chain_shape.cpp, ring_depth: from x4 on
+
+// The slots of the ring that follows a display at hz (chain_shape.cpp, ring_depth).
+constexpr std::uint32_t ring_of(std::uint64_t hz) {
+  return hz <= 240 ? 8 : hz <= 360 ? 12 : 16;
+}
 
 // The tensors of one pass, each by its number.
 using Tensors = std::array<std::uint32_t, 4>;
@@ -72,7 +76,7 @@ std::vector<Tensors> warps(std::uint64_t hz) {
     passes.push_back({3, frames, 0, 0});
     for (std::uint32_t k = 0; k < outputs_of(source, hz); ++k) {
       passes.push_back({4, frames, k, slot});
-      slot = (slot + 1) % kRing;
+      slot = (slot + 1) % ring_of(hz);
     }
   }
   return passes;
@@ -98,11 +102,11 @@ std::vector<Tensors> windows(std::uint32_t buffers, std::uint32_t frames) {
 
 TEST_CASE("Recordings: strong pairs find theirs again at every refresh rate",
           "[vk_backend][recordings][no_device]") {
-  for (const std::uint64_t hz : {120U, 144U, 165U, 180U, 200U, 240U}) {
+  for (const std::uint64_t hz : {120U, 144U, 165U, 180U, 200U, 240U, 360U, 540U, 720U, 1000U}) {
     INFO(hz << " Hz");
     CHECK(recorded_again(warps(hz), VulkanKernelOps::kMaxRecordings) == 0);
     CHECK(recorded_again(motions(hz), net::NetEngine::kMaxRecordings) == 0);
-    CHECK(recorded_again(motions(hz), RifeFusedEngine::kMaxGlues) == 0);
+    CHECK(recorded_again(motions(hz), RifeFusedEngine::kMaxSets) == 0);
   }
 }
 

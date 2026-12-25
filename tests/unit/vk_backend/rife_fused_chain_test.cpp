@@ -165,8 +165,8 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
 }
 
 // The encoding kept from one call to the next (next_times_only, next_pair_follows) gives the exact bytes of a
-// chain that encodes everything at each call: three images, two pairs in two input buffers in turn, two
-// instants for the first, on the image variant and the motion variant.
+// chain that encodes everything at each call: three images, their three pairs in two input buffers in turn,
+// two instants for the first ones, on the image variant and the motion variant.
 void kept_encoding_is_exact(const std::string& file, bool motion) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
@@ -214,13 +214,14 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
     }
     return bytes;
   };
-  // One call: the pair (first, first + 1) in buffer buffer at instant t; whole rewrites everything, otherwise
-  // rife_time only writes the instant.
+  // One call: the pair (first, the next one) in buffer buffer at instant t; whole rewrites everything,
+  // otherwise rife_time only writes the instant.
   enum class Say { Nothing, TimesOnly, Follows };
   const auto call = [&](std::size_t first, std::size_t buffer, float t, bool whole, Say say) {
     const Tensor& input = inputs[buffer]->tensor();
     if (whole) {
-      REQUIRE(backend->kernels()->rife_input(images[first]->tensor(), images[first + 1]->tensor(), t, input));
+      REQUIRE(backend->kernels()->rife_input(images[first]->tensor(),
+                                             images[(first + 1) % images.size()]->tensor(), t, input));
     } else {
       REQUIRE(backend->kernels()->rife_time(input, t));
     }
@@ -236,29 +237,37 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   const auto want_b = call(0, 0, 0.75F, true, Say::Nothing);
   const auto want_c = call(1, 1, 0.5F, true, Say::Nothing);
   const auto want_d = call(1, 1, 0.25F, true, Say::Nothing);
+  const auto want_e = call(2, 0, 0.5F, true, Say::Nothing);
   // The same path keeping the encoding: the pair when cold, the instant alone, the following pair, the
-  // instant alone.
-  const std::uint64_t before = fused->encodes();
+  // instant alone, the following pair.
+  const RifeFusedEngine::Ring::Counts before = fused->encode_counts();
   const auto got_a = call(0, 0, 0.25F, true, Say::Nothing);
   const auto got_b = call(0, 0, 0.75F, false, Say::TimesOnly);
   const auto got_c = call(1, 1, 0.5F, true, Say::Follows);
   const auto got_d = call(1, 1, 0.25F, false, Say::TimesOnly);
-  CHECK(fused->encodes() - before == 3);  // A and B of the first pair, B of the second
+  const auto got_e = call(2, 0, 0.5F, true, Say::Follows);
+  RifeFusedEngine::Ring::Counts after = fused->encode_counts();
+  CHECK(after.all - before.all == 1);
+  CHECK(after.last - before.last == 2);
+  CHECK(after.none - before.none == 2);
   CHECK(got_a == want_a);
   CHECK(got_b == want_b);
   CHECK(got_c == want_c);
   CHECK(got_d == want_d);
+  CHECK(got_e == want_e);
   CHECK(want_a != want_b);  // the instant does change the output
 
-  // An instant announced on an input other than the last call's: the encoder runs again, nothing wrong.
-  const std::uint64_t again = fused->encodes();
-  REQUIRE(
-      backend->kernels()->rife_input(images[0]->tensor(), images[1]->tensor(), 0.25F, inputs[0]->tensor()));
-  fused->next_times_only();
+  // An instant announced on an input other than the last call's, then a pair that follows a refused call:
+  // everything is encoded, nothing wrong.
+  CHECK(call(1, 1, 0.5F, true, Say::TimesOnly) == want_c);
   const std::array ins{inputs[0]->tensor()};
-  REQUIRE(backend->enqueue(*fused, ins, outs));
-  CHECK(read() == want_a);
-  CHECK(fused->encodes() - again == 2);
+  std::array input_as_output{inputs[1]->tensor()};
+  CHECK_FALSE(backend->enqueue(*fused, ins, input_as_output));
+  CHECK(call(2, 0, 0.5F, true, Say::Follows) == want_e);
+  const RifeFusedEngine::Ring::Counts end = fused->encode_counts();
+  CHECK(end.all - after.all == 2);
+  CHECK(end.last == after.last);
+  CHECK(end.none == after.none);
 }
 
 }  // namespace

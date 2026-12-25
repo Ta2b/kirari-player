@@ -27,6 +27,7 @@ std::span<const BenchVariable> other_bench_variables() {
       BenchVariable{"KIRARI_AB_VK_F16P_FLUSH", std::getenv("KIRARI_AB_VK_F16P_FLUSH")},          // env: bench
       BenchVariable{"KIRARI_AB_VK_ATOMIC_FLOAT", std::getenv("KIRARI_AB_VK_ATOMIC_FLOAT")},      // env: bench
       BenchVariable{"KIRARI_AB_VK_F16_DOT2", std::getenv("KIRARI_AB_VK_F16_DOT2")},              // env: bench
+      BenchVariable{"KIRARI_AB_VK_RESIDENT", std::getenv("KIRARI_AB_VK_RESIDENT")},              // env: bench
       BenchVariable{"KIRARI_AB_VK_ARTCNN", std::getenv("KIRARI_AB_VK_ARTCNN")},                  // env: bench
       BenchVariable{"KIRARI_AB_VK_PIPELINE_STATS", std::getenv("KIRARI_AB_VK_PIPELINE_STATS")},  // env: bench
       BenchVariable{"KIRARI_AB_SWAP_DEPTH", std::getenv("KIRARI_AB_SWAP_DEPTH")},                // env: bench

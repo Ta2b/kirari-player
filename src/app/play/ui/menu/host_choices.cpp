@@ -45,7 +45,6 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen,
   choices.kde_session = kde_session();
   choices.gpu_name = machine.name;
   choices.gpus = screen.device_names();
-  choices.tensor_cores = machine.tensor_cores;
   choices.slow_networks = !matrix_units(machine);
   choices.switchable = offered_engines(installed_switchable(paths), machine.tensor_cores, choices.gpus);
   choices.place = place_of(paths);

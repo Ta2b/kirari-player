@@ -235,7 +235,7 @@ TEST_CASE("A graph with the structure of DistilDRBA is recognized and split", "[
   CHECK(split->block_input[2] == "/block2/Concat_output_0");
   CHECK(split->block_output[2] == "/block2/lastconv/lastconv.0/ConvTranspose_output_0");
 
-  // A size that is a multiple of 32 is split; the encoder takes the batch of three images reduced by four.
+  // A size that is a multiple of 32 is split; the encoder takes one image reduced by four.
   const auto pieces = split_drba(model, *split, 128, 192);
   REQUIRE(pieces);
   REQUIRE(pieces->size() == 4);
@@ -244,7 +244,7 @@ TEST_CASE("A graph with the structure of DistilDRBA is recognized and split", "[
   const auto encode = scan_onnx((*pieces)[0].model);
   REQUIRE(encode);
   REQUIRE(encode->inputs.size() == 1);
-  CHECK(encode->inputs[0].dims == std::vector<std::int64_t>{3, 3, 32, 48});
+  CHECK(encode->inputs[0].dims == std::vector<std::int64_t>{1, 3, 32, 48});
   const auto block1 = scan_onnx((*pieces)[2].model);  // 109 channels at 1/8
   REQUIRE(block1);
   CHECK(block1->inputs[0].name == "/block1/Concat_output_0");
@@ -375,7 +375,7 @@ TEST_CASE("The derivation writes four pieces and their manifest once, then reads
   const auto manifest = derive_drba_fused(source, folder, 128, 192);
   REQUIRE(manifest);
   CHECK(manifest->extension() == ".drbafused");
-  CHECK(manifest->filename().string().find("fusion2-128x192") != std::string::npos);
+  CHECK(manifest->filename().string().find("fusion3-128x192") != std::string::npos);
   // Read then closed: under Windows, a file left open cannot be replaced (the derivation rewrites the
   // manifest).
   std::string content;
@@ -488,8 +488,8 @@ TEST_CASE("The DistilDRBA pieces do not change without their version going up (A
   }
   const std::string fingerprint = kirari::core::sha256_hex(hashes);
   INFO("fingerprint of the pieces: " << fingerprint);
-  CHECK(std::string(kDrbaFusedDerivation) == "fusion2");
-  CHECK(fingerprint == "431dd79645f898ebb89194c9d069bd11b9436241bd3382cd7f605594fa1c3a23");
+  CHECK(std::string(kDrbaFusedDerivation) == "fusion3");
+  CHECK(fingerprint == "216a67919ee94c883b47f438acfd70f1078e964a78e1d918a0e47a7172d078e2");
   std::error_code ignored;
   fs::remove_all(dir, ignored);
 }

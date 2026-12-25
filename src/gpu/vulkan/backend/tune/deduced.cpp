@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "gpu/vulkan/backend/net/conv_matrix.h"
+#include "gpu/vulkan/backend/net/conv_resident.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/presets.h"
 
 namespace kirari::gpu::vk::net {
@@ -19,13 +21,20 @@ namespace {
 constexpr std::uint64_t kDirectFourPixelsMin = 512ULL * 512ULL;
 constexpr std::uint32_t kDirectFourPixelsMinChannels = 64;
 constexpr std::uint64_t kWinogradMaxPixels = 128ULL * 128ULL;
-// Tiled Conv: input channels at least (64 up to kTiledSplitMaxPixels output pixels, the only ones measured),
-// K slices up to there, sixteen quads beyond kTiledMidMaxPixels for 48 output channels at least.
+// Tiled Conv: a step reads sixteen input channels of a tap (net_conv.glsl, KC), so that they count by
+// sixteens. Thirty-two at least (64 up to kTiledSplitMaxPixels pixels, the only ones measured), or sixteen
+// where the layer computes kTiledNarrowMinOutputs channels at least.
+constexpr std::uint32_t kTiledStepChannels = 16;
 constexpr std::uint32_t kTiledMinChannels = 32;
 constexpr std::uint32_t kTiledSmallMinChannels = 64;
+constexpr std::uint32_t kTiledNarrowMinOutputs = 32;
+// The grids of its settings, in pixels: K slices up to the first, sixteen quads beyond the second for
+// kTiledWideMinOutputs channels at least. On NVIDIA's driver, two packs beyond kPacksMinPixels.
 constexpr std::uint64_t kTiledSplitMaxPixels = 32ULL * 32ULL;
 constexpr std::uint64_t kTiledMidMaxPixels = 240ULL * 136ULL;
 constexpr std::uint32_t kTiledWideMinOutputs = 48;
+constexpr std::uint64_t kPacksMinPixels = 64ULL * 64ULL;
+constexpr std::uint64_t kPacksLargeMinPixels = 512ULL * 512ULL;
 // Less than one quad of output channels (TemporalFix's confidence, 32 → 1): neither tiles, which compute at
 // least 16, nor four pixels per invocation for the direct kernel in float sums.
 constexpr std::uint32_t kOneQuadOutputs = 4;
@@ -143,49 +152,60 @@ const KernelChoice* matrix_choice(const Target& target, std::span<const KernelCh
   return nullptr;
 }
 
-const KernelChoice* tiled_choice(std::span<const KernelChoice> candidates, std::uint64_t pixels,
-                                 std::uint32_t channels, std::uint32_t outputs) {
-  // Conv by tiles in shared memory (net_conv.glsl, KIRARI_CONV_TILED, float sums). Measured without matrices
-  // (RTX 4070 Ti with --vk-no-matrix, against the earlier Winograd and direct kernel). Small grids,
-  // DistilDRBA at 1080p ([.drba_fused_bench], strict gate, µs per layer): 192 → 192 at 30 × 17, 107 → 40 with
-  // four quads and eight K slices; 128 → 128 at 60 × 34, 145 → 62 with eight quads on 128 invocations; 96 →
-  // 96 at 120 × 68, 215 → 92; ConvTranspose of the block ends, 103 → 38, 149 → 81, 420 → 190. Large grids,
-  // TemporalFix + SPAN + RIFE 4.25 chain in playback (fresh cache, ms per pass): two quads per invocation;
-  // SPAN, 64 channels at 960 × 540, 110.1 → 77.2 with sixteen quads (81.6 with eight); TemporalFix, 32
-  // channels, 25.4 → 22.8 with eight (24.9 with sixteen); RIFE, last block of 32 channels at 480 × 272, 11.8
-  // → 10.7. The bench of a single layer ([.drba_corps_banc], set aside) gave them twice as slow as in the
-  // engine. Not measured on Intel. The 1 × 1 count their channels there (deduced_choice, pointwise_channels).
-  // TemporalFix window at 1080p, same card, in playback, per-dispatch profile, deduced choices against
-  // autotune: 48 → 48 at 6 × 240 × 135, 0.86 ms with the direct kernel against 0.084 with tiles; 64 → 64 at 6
-  // × 120 × 68, 0.093 against 0.026; the window 19.4 ms deduced against 14.55 with autotune, the difference
-  // almost entirely in these 1 × 1. The RDNA 2 autotune (RX 6500, RADV) takes them too: 48 → 48 at 6 × 120 ×
-  // 68 with 16,128,2,0,1, this choice, and 64 → 64 at 6 × 60 × 34 with 8,64,1,0,1 (8,128,1,0,1 here). SPAN (1
-  // × 1 from 48 to 256 channels at 960 × 540): deduced, not measured. On a medium grid, from 32 channels on:
-  // the autotunes take them there where the deduced choice kept the direct kernel. RX 6500 (RADV, rc.46): 48
-  // → 96 at 120 × 68 (block 2 of DistilDRBA and RIFE) with 12,64,3,0,1, 8,128,1,0,1 third, the direct kernel
-  // outside the first three; 32 → 64 at 6 × 60 × 34 (TemporalFix) and at 240 × 136 (RIFE 4.25) with
-  // 16,64,4,0,1; 48 → 96 at 6 × 30 × 17 with 16,256,1,0,1,2. RTX 4070 Ti with --vk-no-matrix, in playback:
-  // the same outputs (96 channels at 120 × 68, 64 at 240 × 136) with tiles at autotune, about 0.15 ms in all
-  // with two layers under 32 channels. The fixed parts of DistilDRBA's heads (net/head_split.h, 48 channels),
-  // without a table rank, go there too: deduced, not measured. Not under one quad of outputs: 32 → 1 at 6 ×
-  // 960 × 540 (TemporalFix, confidence), 1.16 ms with tiles against 0.65 with Winograd at autotune (RTX 4070
-  // Ti with --vk-no-matrix, in playback); at 6 × 480 × 270, the RX 6500's autotune only puts the direct
-  // kernel in its first three. The outputs are those of the Conv before a fused DepthToSpace: the last layer
-  // of SPAN (48, then 3 channels in 4K) takes sixteen quads, like any layer with 48 outputs (deduced, not
-  // measured).
-  const bool outputs_fill = outputs == 0 || outputs >= kOneQuadOutputs;
-  if (pixels != 0 && channels >= kTiledMinChannels && outputs_fill) {
-    std::array<std::uint32_t, 5> tiled{};
-    if (pixels > kTiledMidMaxPixels)
-      tiled = outputs >= kTiledWideMinOutputs ? std::array<std::uint32_t, 5>{16, 128, 2, 0, 1}
-                                              : std::array<std::uint32_t, 5>{8, 128, 2, 0, 1};
-    else if (pixels > kTiledSplitMaxPixels)
-      tiled = {8, 128, 1, 0, 1};
-    else if (channels >= kTiledSmallMinChannels)
-      tiled = {4, 64, 1, 0, 8};
-    if (const KernelChoice* c = find(candidates, "tiled", tiled)) return c;
-  }
-  return nullptr;
+// Whether a layer without matrices goes to the Conv by tiles in shared memory (net_conv.glsl,
+// KIRARI_CONV_TILED, float sums); grid: the pixels it computes, batch included.
+bool tiled_pays(const Target& target, std::uint64_t grid, std::uint32_t channels, std::uint32_t outputs,
+                bool pointwise) {
+  if (grid == 0 || (outputs != 0 && outputs < kOneQuadOutputs)) return false;
+  const std::uint32_t read = (channels + kTiledStepChannels - 1) / kTiledStepChannels * kTiledStepChannels;
+  if (grid <= kTiledSplitMaxPixels) return read >= kTiledSmallMinChannels;
+  if (read >= kTiledMinChannels) return true;
+  const std::uint32_t least = target.nvidia_tiles ? kTiledStepChannels : kTiledNarrowMinOutputs;
+  return read == kTiledStepChannels && !pointwise && outputs >= least;
+}
+
+// A setting of the tiled conv: quads per group, invocations, quads per invocation, 0, K slices, packs of four
+// pixels per invocation.
+using TiledSetting = std::array<std::uint32_t, 6>;
+
+// RTX 4070 Ti with --vk-no-matrix, against the direct kernel and Winograd. DistilDRBA at 1080p, µs per layer:
+// 192 → 192 at 17 × 30, 107 → 40; 128 → 128 at 34 × 60, 145 → 62; 96 → 96 at 68 × 120, 215 → 92. Large grids,
+// ms per pass in playback: SPAN, 64 channels, 110.1 → 77.2 (81.6 with eight quads); TemporalFix, 25.4 → 22.8.
+// The RX 6500's autotune takes tiles for these layers too, 1 × 1 included, in settings of its own (its
+// table).
+TiledSetting tiled_setting(std::uint64_t grid, std::uint32_t outputs) {
+  if (grid <= kTiledSplitMaxPixels) return {4, 64, 1, 0, 8, 1};
+  if (grid <= kTiledMidMaxPixels) return {8, 128, 1, 0, 1, 1};
+  return {outputs >= kTiledWideMinOutputs ? 16U : 8U, 128, 2, 0, 1, 1};
+}
+
+// NVIDIA's driver (Target::nvidia_tiles): each 3 × 3 of the playback networks at 1080p under twelve settings,
+// T4 and L4 at 900 MHz, ms per launch. Two packs of four pixels share each weight read: 64 → 64 at 540 × 960
+// (SPAN), 12.7 → 10.1 on the T4; 32 → 32 at 1080 × 1920 (ArtCNN), 13.7 → 10.7; at 6 × 540 × 960
+// (TemporalFix), 9.18 → 7.43 on the L4. One quad per invocation on a medium grid, 64 → 64 at 136 × 240
+// (RIFE), 1.01 → 0.77 and 0.444 → 0.401, except where the outputs leave a quarter of the eight quads idle. 48
+// outputs fill three quarters of sixteen quads, four per invocation: 48 → 48 at 540 × 960 (SPAN), 9.5 → 6.9
+// on the T4. 96 outputs take one pack: 0.589 → 0.542 at 68 × 120.
+TiledSetting nvidia_tiled_setting(std::uint64_t grid, std::uint32_t outputs) {
+  constexpr std::uint32_t kGroupOutputs = 32;  // of eight quads
+  if (grid <= kTiledSplitMaxPixels) return {8, 64, 2, 0, 4, 1};
+  if (outputs == 48) return {16, 128, 4, 0, 1, 1};
+  if (grid <= kPacksMinPixels) return {8, 128, 1, 0, 1, 1};
+  if (outputs % 48 == 0 && outputs % 64 != 0) return {8, 128, 2, 0, 1, 1};
+  const bool large = grid > kPacksLargeMinPixels;
+  if (large && outputs % 64 == 0) return {16, 128, 2, 0, 1, 2};
+  const std::uint32_t computed = (outputs + kGroupOutputs - 1) / kGroupOutputs * kGroupOutputs;
+  return {8, 128, large || 4 * outputs <= 3 * computed ? 2U : 1U, 0, 1, 2};
+}
+
+const KernelChoice* tiled_choice(const Target& target, std::span<const KernelChoice> candidates,
+                                 std::uint64_t grid, std::uint32_t channels, std::uint32_t outputs,
+                                 bool pointwise) {
+  if (!tiled_pays(target, grid, channels, outputs, pointwise)) return nullptr;
+  const TiledSetting tiled =
+      target.nvidia_tiles && !pointwise ? nvidia_tiled_setting(grid, outputs) : tiled_setting(grid, outputs);
+  // One pack is not named in a tuning (net/lower_conv.cpp, add_tiled_candidates).
+  return find(candidates, "tiled", std::span(tiled).first(tiled[5] == 1 ? 5 : 6));
 }
 
 // The direct kernel (packed fp16, then in float sums), then Winograd; nullptr without any.
@@ -253,14 +273,29 @@ const KernelChoice* direct_choice(const Target& target, std::span<const KernelCh
 
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
                                    std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs,
-                                   std::uint32_t pointwise_channels, std::uint32_t stride) {
+                                   std::uint32_t pointwise_channels, std::uint32_t stride,
+                                   std::uint32_t spread) {
   const KernelChoice& first = candidates.front();
   if (const KernelChoice* c = matrix_choice(target, candidates, pixels, channels, stride)) return *c;
   if (target.matrix_first && matrix_variant(first)) return first;
-  const std::uint32_t tiled_channels = channels != 0 ? channels : pointwise_channels;
-  if (const KernelChoice* c = tiled_choice(candidates, pixels, tiled_channels, outputs)) return *c;
+  const bool pointwise = channels == 0;
+  if (const KernelChoice* c = tiled_choice(target, candidates, pixels / std::max(spread, 1U),
+                                           pointwise ? pointwise_channels : channels, outputs, pointwise))
+    return *c;
   if (const KernelChoice* c = direct_choice(target, candidates, pixels, channels, outputs)) return *c;
   return first;
+}
+
+const KernelChoice* challenger(const Target& target, std::span<const KernelChoice> candidates,
+                               std::uint64_t products, bool strict) {
+  // 0.05 ms at the peak rate of an RX 6500 XT (16 compute units, 128 float16 products per cycle each).
+  constexpr std::uint64_t kMinProducts = std::uint64_t{1} << 28;
+  if (!target.resident || products < kMinProducts) return nullptr;
+  const auto suits = [strict](const KernelChoice& c) {
+    return c.variant.starts_with(detail::kResident) && (!strict || !announced_precision(c));
+  };
+  const auto it = std::ranges::find_if(candidates, suits);
+  return it == candidates.end() ? nullptr : &*it;
 }
 
 bool cn_wino_choice(const KernelChoice& choice) {

@@ -1,0 +1,30 @@
+#version 450
+// Fused RIFE without cooperative matrices: what a block found, from its Y stored by phase by its chunk
+// (net/head_split.h, output_by_phase), into the images that the next glues sample (rife_fused_tables.glsl).
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+// 1: the block before has the same reduction, and its flow is in the table already.
+layout(constant_id = 0) const uint ADD = 0;
+
+// 256 FP16 values per pixel of F, 64 per pixel of Y and 16 per DepthToSpace phase (kRifeYHalves).
+layout(std430, binding = 0) readonly buffer Y { uvec4 v[]; } y;
+#define KIRARI_TABLES_AT 1
+#include "rife_fused_tables.glsl"
+
+layout(push_constant) uniform Push {
+  uint height;  // of the tables
+  uint width;
+} pc;
+
+void main() {
+  const uvec2 z = gl_GlobalInvocationID.xy;
+  if (z.x >= pc.width || z.y >= pc.height) return;
+  // DepthToSpace (CRD, 2): Z[c][zy][zx] = Y[4c + 2 (zy & 1) + (zx & 1)][zy >> 1][zx >> 1], whose pixel is
+  // stored at pixel (zy >> 2, zx >> 2) of F, spatial phase 2 ((zy >> 1) & 1) + ((zx >> 1) & 1).
+  const uint f = (z.y >> 2u) * (pc.width >> 2u) + (z.x >> 2u);
+  const uint spatial = 2u * ((z.y >> 1u) & 1u) + ((z.x >> 1u) & 1u);
+  const uint at = ((f * 4u + spatial) * 4u + 2u * (z.y & 1u) + (z.x & 1u)) * 2u;
+  store_tables(ivec2(z), y.v[at], y.v[at + 1u]);
+}

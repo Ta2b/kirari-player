@@ -1,0 +1,6 @@
+#version 450
+// Conv whose weights stay in the registers of a subgroup (net_conv_resident.glsl): KIRARI_RESIDENT_DOT2 or
+// KIRARI_RESIDENT_PACKED.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#include "net_conv_resident.glsl"

@@ -60,7 +60,7 @@ inline constexpr std::size_t kMaxSubtitleChanges = 8;
 // one would surprise.
 inline constexpr std::int64_t kNextLineWaitUs = 5'000'000;
 inline constexpr std::size_t kMaxKeptSubtitles = subs::kMaxAtlasesInFlight - kMaxSubtitleRequests - 1;
-static_assert(kMaxKeptSubtitles >= kGmfssRingSlots);
+static_assert(kMaxKeptSubtitles >= kMaxRingSlots);
 
 // Measurements the session does not hold itself (RIFE counters, video memory), read at each OSD refresh;
 // nothing when the measurement does not exist.
@@ -307,7 +307,10 @@ class Session {
       failure_from_read_ = true;
     }
   }
-  void request_subtitles(std::int64_t pts_us, std::uint32_t epoch);
+  // between: where the picture of that instant stands, for the signs that follow it.
+  void request_subtitles(std::int64_t pts_us, std::uint32_t epoch, const std::optional<Between>& between);
+  // The same for an instant without a frame, at the pace of the last interpolated pair.
+  std::optional<Between> between_at(std::int64_t pts_us) const;
   void retire(const RingFrame& frame);
   void retire_written();                        // the frames returned before being written, which are now
   void measure_latency(std::int64_t host_now);  // the frames written since the previous round
@@ -434,7 +437,12 @@ class Session {
   void redo_subtitles();
   // The most recent instant whose request had to wait for an answer: the only one that counts, the previous
   // ones would have given subtitles already out of date.
-  std::optional<std::int64_t> subtitle_waiting_;
+  struct WaitingRequest {
+    std::int64_t pts_us = 0;
+    std::optional<Between> between;
+  };
+  std::optional<WaitingRequest> subtitle_waiting_;
+  std::optional<Between> last_between_;  // of the newest frames; nothing: the picture is not interpolated
   // Subtitles of a held frame: without a new frame, a still shot would freeze them. The pts of the last
   // request moves forward on the source grid as long as the clock is ahead of the shown frame by more than
   // one period.

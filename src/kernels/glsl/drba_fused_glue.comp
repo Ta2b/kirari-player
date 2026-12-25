@@ -1,7 +1,10 @@
 #version 450
 // Fused DistilDRBA, glue: input X_k (k = 1, 2) from the output of block k-1 upscaled ×2 (DepthToSpace then
-// Resize): flow (channels 105-108), mask and attributes (96-104), warps of the images and encodings (57-94).
-// Planes 0-56 and 95 of X_k, written by pre and post, are read here. See drba_fused.glsl.
+// Resize): flow (channels 105-108), mask and attributes (96-104), warps of the images and encodings (57-94), the
+// instant (95). Channels 0-56, written by pre, post and the encoder, are read here. X_k is stored per pixel in
+// Nhwc16, in two buffers, which the two parts of the block's head read without a copy (net/head_split.h): the
+// 48 fixed channels (kDrbaFusedFixedChannels), then the following 61 with a stride of 64, the last 3 zero. See
+// drba_fused.glsl.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
@@ -9,20 +12,11 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// 1: X_k stored per pixel in Nhwc16 in two buffers, which the two parts of the block's head read without a
-// copy (net/head_split.h): XS, the 48 fixed channels (kDrbaFusedFixedChannels); XT, the following 61 with a
-// stride of 64, the last 3 zero. The planes written by pre and post are copied there, the glue's planes are
-// written there directly. 0: the glue writes its planes into X.
-layout(constant_id = 0) const uint XHWC = 0;
-
 layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;            // 52 channels at h/4 × w/4
 layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // plane 6: tau / 2
-layout(std430, binding = 2) buffer X { KIRARI_TENSOR v[]; } x;                     // 109 channels at h × w
-#ifdef KIRARI_TENSOR_F16
-// X_k in Nhwc16 (XHWC = 1), 16 bytes at a time; otherwise bound to X, never written.
-layout(std430, binding = 3) writeonly buffer XFixed { uvec4 v[]; } xs;
+layout(std430, binding = 2) readonly buffer X { KIRARI_TENSOR v[]; } x;            // channels 0-56 at h × w
+layout(std430, binding = 3) writeonly buffer XFixed { uvec4 v[]; } xs;             // 16 bytes at a time
 layout(std430, binding = 4) writeonly buffer XTime { uvec4 v[]; } xt;
-#endif
 
 #define DRBA_Y(i) y.v[i]
 #include "drba_fused.glsl"
@@ -32,8 +26,8 @@ layout(push_constant) uniform Push {
   uint width;
   uint full_height;
   uint full_width;
-  // 1 (XHWC, same pair, another instant): XS is not written, the fixed part of the head is not redone.
-  uint skip_static;
+  uint skip_fixed;  // 1 (same images, another instant): the fixed channels are not written again
+  uint first;       // the slot of image 0
 } pc;
 
 float lerp_z(uint c, DrbaEnlarge e, uint zh, uint zw) {
@@ -59,54 +53,41 @@ void main() {
   uint o = oy * pc.width + ox;
   uint zh = pc.height / 2u;
   uint zw = pc.width / 2u;
-  bool before = drba_before(float(pair01.v[6u * pc.full_height * pc.full_width]));
+  const float half_tau = float(pair01.v[6u * pc.full_height * pc.full_width]);
+  const uint side = drba_before(half_tau) ? 0u : 2u;
   DrbaEnlarge e = drba_enlarge(ox, oy, 2u, zh, zw);
   float flow[4];
   for (uint k = 0u; k < 4u; ++k) flow[k] = rounded(lerp_z(k, e, zh, zw) * 2.0);
-#ifdef KIRARI_TENSOR_F16
-  if (XHWC == 1u) {
-    // Channel c of X_k: 0-56 and 95 from pre and post, 57-62 and 63-94 the warps (n = 0 then 1), 96-104 mask
-    // and attributes, 105-108 the flow, 109-111 zero. The unrolled loops make each c a constant.
-    FusedTap taps[2];
-    uint imgs[2];
-    uint encs[2];
-    for (uint n = 0u; n < 2u; ++n) {
-      taps[n] = pixel_tap(ox, oy, flow[2u * n], flow[2u * n + 1u], pc.width, pc.height);
-      imgs[n] = n == 0u ? 3u : (before ? 0u : 6u);
-      encs[n] = n == 0u ? 25u : (before ? 9u : 41u);
-    }
-    [[unroll]] for (uint q = 0u; q < 14u; ++q) {
-      if (pc.skip_static != 0u && q < 6u) continue;
-      uint w[4];
-      [[unroll]] for (uint j = 0u; j < 4u; ++j) {
-        float v2[2];
-        [[unroll]] for (uint i = 0u; i < 2u; ++i) {
-          const uint c = 8u * q + 2u * j + i;
-          float v = 0.0;
-          if (c < 57u || c == 95u) v = float(x.v[c * plane + o]);
-          else if (c < 63u) v = x_tap(imgs[(c - 57u) / 3u] + (c - 57u) % 3u, taps[(c - 57u) / 3u]);
-          else if (c < 95u) v = x_tap(encs[(c - 63u) / 16u] + (c - 63u) % 16u, taps[(c - 63u) / 16u]);
-          else if (c < 105u) v = lerp_z(c - 92u, e, zh, zw);
-          else if (c < 109u) v = flow[c - 105u];
-          v2[i] = v;
-        }
-        // Rounded to float16 like KIRARI_TENSOR(v) in the planes.
-        w[j] = packHalf2x16(vec2(v2[0], v2[1]));
-      }
-      if (q < 6u) xs.v[o * 6u + q] = uvec4(w[0], w[1], w[2], w[3]);
-      else xt.v[o * 8u + q - 6u] = uvec4(w[0], w[1], w[2], w[3]);
-    }
-    return;
-  }
-#endif
-  for (uint k = 0u; k < 4u; ++k) x.v[(105u + k) * plane + o] = KIRARI_TENSOR(flow[k]);
-  for (uint k = 0u; k < 9u; ++k) x.v[(96u + k) * plane + o] = KIRARI_TENSOR(lerp_z(4u + k, e, zh, zw));
-  // Warps: n = 0 image 1 and f1 with flow 0-1; n = 1 the chosen side's image and f with flow 2-3.
+  // The warps: n = 0, image 1 with flow 0-1; n = 1, that of the chosen side with flow 2-3.
+  FusedTap taps[2];
+  uint imgs[2];
+  uint encs[2];
   for (uint n = 0u; n < 2u; ++n) {
-    FusedTap t = pixel_tap(ox, oy, flow[2u * n], flow[2u * n + 1u], pc.width, pc.height);
-    uint img = n == 0u ? 3u : (before ? 0u : 6u);
-    uint enc = n == 0u ? 25u : (before ? 9u : 41u);
-    for (uint k = 0u; k < 3u; ++k) x.v[(57u + 3u * n + k) * plane + o] = KIRARI_TENSOR(x_tap(img + k, t));
-    for (uint k = 0u; k < 16u; ++k) x.v[(63u + 16u * n + k) * plane + o] = KIRARI_TENSOR(x_tap(enc + k, t));
+    taps[n] = pixel_tap(ox, oy, flow[2u * n], flow[2u * n + 1u], pc.width, pc.height);
+    const uint image = n == 0u ? 1u : side;
+    imgs[n] = drba_kept_plane(3u * image, pc.first);
+    encs[n] = drba_kept_plane(9u + 16u * image, pc.first);
+  }
+  // The unrolled loops make each channel c a constant.
+  [[unroll]] for (uint q = 0u; q < 14u; ++q) {
+    if (pc.skip_fixed != 0u && q < 6u) continue;
+    uint w[4];
+    [[unroll]] for (uint j = 0u; j < 4u; ++j) {
+      float v2[2];
+      [[unroll]] for (uint i = 0u; i < 2u; ++i) {
+        const uint c = 8u * q + 2u * j + i;
+        float v = 0.0;
+        if (c < 57u) v = float(x.v[drba_kept_plane(c, pc.first) * plane + o]);
+        else if (c < 63u) v = x_tap(imgs[(c - 57u) / 3u] + (c - 57u) % 3u, taps[(c - 57u) / 3u]);
+        else if (c < 95u) v = x_tap(encs[(c - 63u) / 16u] + (c - 63u) % 16u, taps[(c - 63u) / 16u]);
+        else if (c == 95u) v = 2.0 * half_tau;
+        else if (c < 105u) v = lerp_z(c - 92u, e, zh, zw);
+        else if (c < 109u) v = flow[c - 105u];
+        v2[i] = v;
+      }
+      w[j] = packHalf2x16(vec2(v2[0], v2[1]));
+    }
+    if (q < 6u) xs.v[o * 6u + q] = uvec4(w[0], w[1], w[2], w[3]);
+    else xt.v[o * 8u + q - 6u] = uvec4(w[0], w[1], w[2], w[3]);
   }
 }

@@ -33,8 +33,13 @@ constexpr std::array<PresetEntry, 61> kAmdBeforeRdna3Radvc13q12{{
          {{{"direct", "4,128,1,32", 1.000}, {"direct", "4,64,1,32", 1.003}, {"direct", "4,64,4", 1.024}}}},
     {.signature = 0x22805f6e4710c3f8,
      .ranked = {{{"direct", "4,64", 1.000}, {"direct", "4,128,1,32", 1.016}, {"direct", "4,128", 1.055}}}},
+    {.signature = 0x22c43a2e0ce192d1,
+     .ranked = {{{"direct", "4,64", 1.000}, {"tiled", "8,128,1,0,1,2", 2.467}, {"direct", "1,64", 2.723}}}},
     {.signature = 0x25627fc8b07922cb,
      .ranked = {{{"direct", "2,64", 1.000}, {"tiled", "8,128,1,0,1,2", 2.985}, {"winograd", "2,64", 3.278}}}},
+    {.signature = 0x2f95545b0de3e0d3,
+     .ranked =
+         {{{"direct", "4,128,1,32", 1.000}, {"direct", "4,64,1,32", 1.004}, {"direct", "4,64", 1.077}}}},
     {.signature = 0x34cf99c1560aa535,
      .ranked = {{{"tiled", "16,64,4,0,1", 1.000},
                  {"tiled", "16,128,4,0,1", 1.012},
@@ -66,13 +71,13 @@ constexpr std::array<PresetEntry, 61> kAmdBeforeRdna3Radvc13q12{{
     {.signature = 0x4d19e250df4142c4,
      .ranked =
          {{{"tiled", "8,32,2,0,1", 1.000}, {"tiled", "8,64,1,0,1", 1.025}, {"tiled", "8,64,2,0,1", 1.040}}}},
-    {.signature = 0x546883c995d30011,
-     .ranked =
-         {{{"direct", "4,64,1,32", 1.000}, {"direct", "4,128,1,32", 1.004}, {"direct", "4,64", 1.044}}}},
     {.signature = 0x546fda4d5dd98bc5,
      .ranked = {{{"tiled", "16,128,2,0,1", 1.000},
                  {"tiled", "16,256,1,0,1,2", 1.091},
                  {"tiled", "16,128,2,0,1,2", 1.100}}}},
+    {.signature = 0x59085fbdf4aa1711,
+     .ranked =
+         {{{"direct", "4,64,1,32", 1.000}, {"direct", "4,128,1,32", 1.009}, {"direct", "4,128", 1.050}}}},
     {.signature = 0x62276754293e65cc,
      .ranked = {{{"direct", "4,128,1,32", 1.000},
                  {"direct", "4,64,1,32", 1.097},
@@ -101,6 +106,12 @@ constexpr std::array<PresetEntry, 61> kAmdBeforeRdna3Radvc13q12{{
      .ranked = {{{"tiled", "8,64,1,0,1,2", 1.000},
                  {"tiled", "8,64,2,0,1", 1.020},
                  {"tiled", "16,64,4,0,1", 1.034}}}},
+    {.signature = 0x7c707577e07dab7c,
+     .ranked =
+         {{{"direct", "4,64,1,32", 1.000}, {"direct", "4,128,2,32", 1.067}, {"direct", "4,64,2,32", 1.067}}}},
+    {.signature = 0x7d4ff94f695f16d1,
+     .ranked =
+         {{{"direct", "4,64", 1.000}, {"direct", "4,128,4", 1.824}, {"tiled", "8,128,2,0,1,2", 1.869}}}},
     {.signature = 0x7e5c8a9a7df4ffb5,
      .ranked = {{{"tiled", "8,64,1,0,1", 1.000},
                  {"tiled", "16,64,4,0,1", 1.024},
@@ -109,8 +120,6 @@ constexpr std::array<PresetEntry, 61> kAmdBeforeRdna3Radvc13q12{{
      .ranked = {{{"tiled", "16,64,4,0,1", 1.000},
                  {"tiled", "16,128,4,0,1", 1.011},
                  {"tiled", "16,128,2,0,1,2", 1.050}}}},
-    {.signature = 0xa27f42050c880411,
-     .ranked = {{{"direct", "4,64", 1.000}, {"tiled", "8,128,1,0,1,2", 2.467}, {"direct", "1,64", 2.723}}}},
     {.signature = 0xa2a4242bf2a9ff75,
      .ranked = {{{"tiled", "8,64,1,0,1", 1.000},
                  {"tiled", "16,64,4,0,1", 1.020},
@@ -156,17 +165,14 @@ constexpr std::array<PresetEntry, 61> kAmdBeforeRdna3Radvc13q12{{
      .ranked = {{{"tiled", "16,64,4,0,1", 1.000},
                  {"tiled", "16,128,2,0,1", 1.023},
                  {"tiled", "8,64,2,0,1,2", 1.024}}}},
+    {.signature = 0xd4ad7bf2962c8ed1,
+     .ranked =
+         {{{"direct", "4,64,1,32", 1.000}, {"direct", "4,128,1,32", 1.004}, {"direct", "4,64", 1.044}}}},
     {.signature = 0xd6ab19fedff5ff79, .ranked = {{{"tiled", "16,256,1,0,1,2", 1.000}}}},
     {.signature = 0xd6dfb6d58fb5c034,
      .ranked = {{{"tiled", "8,64,1,0,1,2", 1.002},
                  {"tiled", "8,64,2,0,1", 1.012},
                  {"tiled", "16,64,4,0,1", 1.073}}}},
-    {.signature = 0xd75f1c5ec810bc13,
-     .ranked =
-         {{{"direct", "4,128,1,32", 1.000}, {"direct", "4,64,1,32", 1.004}, {"direct", "4,64", 1.077}}}},
-    {.signature = 0xd8c36794f4508851,
-     .ranked =
-         {{{"direct", "4,64,1,32", 1.000}, {"direct", "4,128,1,32", 1.009}, {"direct", "4,128", 1.050}}}},
     {.signature = 0xd920603395a342a7,
      .ranked = {{{"tiled", "8,64,1,0,1", 1.000},
                  {"tiled", "8,128,1,0,1", 1.046},
@@ -203,12 +209,6 @@ constexpr std::array<PresetEntry, 61> kAmdBeforeRdna3Radvc13q12{{
      .ranked = {{{"tiled", "8,64,1,0,1", 1.000},
                  {"tiled", "16,64,4,0,1", 1.008},
                  {"tiled", "16,128,2,0,1", 1.037}}}},
-    {.signature = 0xfa9f67ea1b71133c,
-     .ranked =
-         {{{"direct", "4,64,1,32", 1.000}, {"direct", "4,128,2,32", 1.067}, {"direct", "4,64,2,32", 1.067}}}},
-    {.signature = 0xfd0b012669058811,
-     .ranked =
-         {{{"direct", "4,64", 1.000}, {"direct", "4,128,4", 1.824}, {"tiled", "8,128,2,0,1,2", 1.869}}}},
 }};
 
 constexpr std::array<PresetEntry, 127> kNvidiaAdaNvidiaProprietaryc13{{
@@ -283,6 +283,9 @@ constexpr std::array<PresetEntry, 127> kNvidiaAdaNvidiaProprietaryc13{{
          {{{"coopmat", "2,2,1", 1.000}, {"coopmat_acc16", "4,4", 1.020}, {"coopmat_acc16", "2,4", 1.040}}}},
     {.signature = 0x21dee18ac1f4021b,
      .ranked = {{{"coopmat", "2,2", 1.000}, {"coopmat", "2,4,1", 1.028}, {"coopmat_acc16", "1,4", 1.028}}}},
+    {.signature = 0x22c43a2e0ce192d1,
+     .ranked =
+         {{{"coopmat", "1,8", 1.010}, {"coopmat_acc16", "1,8", 1.016}, {"coopmat_acc16", "2,4", 1.091}}}},
     {.signature = 0x24ddcfcc84719715,
      .ranked =
          {{{"coopmat_acc16", "1,2", 1.046}, {"coopmat", "1,2", 1.109}, {"coopmat", "1,2,0,0,0,0,8", 1.125}}}},
@@ -310,6 +313,8 @@ constexpr std::array<PresetEntry, 127> kNvidiaAdaNvidiaProprietaryc13{{
      .ranked = {{{"coopmat_acc16", "1,2", 1.063},
                  {"coopmat", "1,2", 1.094},
                  {"coopmat_acc16", "1,2,0,0,1,2,1,1", 1.098}}}},
+    {.signature = 0x2f95545b0de3e0d3,
+     .ranked = {{{"direct", "4,128,2", 1.083}, {"direct", "4,64,2", 1.089}, {"direct", "2,128", 1.105}}}},
     {.signature = 0x306e15edd1f378eb,
      .ranked = {{{"coopmat", "1,2", 1.054},
                  {"coopmat_acc16", "2,4,0,0,1", 1.010},
@@ -351,9 +356,6 @@ constexpr std::array<PresetEntry, 127> kNvidiaAdaNvidiaProprietaryc13{{
     {.signature = 0x544b7d1453da8965,
      .ranked =
          {{{"c16_wino_f32", "1,1", 1.004}, {"c16_wino", "1,1", 1.000}, {"tiled", "8,128,2,0,1,2", 1.007}}}},
-    {.signature = 0x546883c995d30011,
-     .ranked =
-         {{{"coopmat", "2,4,1", 1.028}, {"coopmat_acc16", "2,4", 1.018}, {"coopmat", "2,2,0,1,1", 1.028}}}},
     {.signature = 0x546fda4d5dd98bc5,
      .ranked =
          {{{"coopmat", "2,4,1", 1.000}, {"coopmat_acc16", "2,4", 1.013}, {"tiled", "8,128,2,0,1", 1.561}}}},
@@ -361,6 +363,10 @@ constexpr std::array<PresetEntry, 127> kNvidiaAdaNvidiaProprietaryc13{{
      .ranked = {{{"tiled", "8,128,2,0,1", 1.000},
                  {"tiled", "8,128,1,0,1", 1.038},
                  {"tiled", "16,128,2,0,1", 1.128}}}},
+    {.signature = 0x59085fbdf4aa1711,
+     .ranked = {{{"coopmat", "2,2,0,1,1,0,1,1", 1.018},
+                 {"coopmat_acc16", "2,4", 1.020},
+                 {"coopmat", "2,2,0,1,1", 1.038}}}},
     {.signature = 0x62276754293e65cc,
      .ranked = {{{"coopmat", "4,4,0,1,1", 1.018},
                  {"coopmat_acc16", "4,4,0,0,1,0,1,1", 1.000},
@@ -403,9 +409,17 @@ constexpr std::array<PresetEntry, 127> kNvidiaAdaNvidiaProprietaryc13{{
     {.signature = 0x7c5f0e8c156938e1,
      .ranked =
          {{{"coopmat_acc16", "4,4", 1.075}, {"coopmat_acc16", "2,4", 1.109}, {"coopmat", "4,4", 1.139}}}},
+    {.signature = 0x7c707577e07dab7c,
+     .ranked = {{{"coopmat", "2,4,0,1,1", 1.000},
+                 {"coopmat", "2,2,0,1,1", 1.011},
+                 {"c16_wino_f32", "2,1", 1.022}}}},
     {.signature = 0x7cd2cbfa07b08ca1,
      .ranked =
          {{{"depthwise", "1,256", 1.019}, {"direct_f16p", "1,128", 1.006}, {"direct_f16p", "1,64", 1.010}}}},
+    {.signature = 0x7d4ff94f695f16d1,
+     .ranked = {{{"coopmat", "2,4,1", 1.019},
+                 {"coopmat_acc16", "2,4", 1.008},
+                 {"coopmat_acc16", "1,4,0,0,1", 1.022}}}},
     {.signature = 0x7e5c8a9a7df4ffb5,
      .ranked = {{{"tiled", "8,128,2,0,1", 1.004},
                  {"tiled", "16,128,2,0,1", 1.020},
@@ -453,9 +467,6 @@ constexpr std::array<PresetEntry, 127> kNvidiaAdaNvidiaProprietaryc13{{
      .ranked = {{{"coopmat_acc16", "1,8", 1.046},
                  {"coopmat_acc16", "1,2", 3.530},
                  {"coopmat", "1,2,0,0,0,0,8", 3.855}}}},
-    {.signature = 0xa27f42050c880411,
-     .ranked =
-         {{{"coopmat", "1,8", 1.010}, {"coopmat_acc16", "1,8", 1.016}, {"coopmat_acc16", "2,4", 1.091}}}},
     {.signature = 0xa2a4242bf2a9ff75,
      .ranked = {{{"tiled", "8,128,1,0,1,2", 1.000},
                  {"tiled", "8,64,1,0,1,2", 1.161},
@@ -541,16 +552,13 @@ constexpr std::array<PresetEntry, 127> kNvidiaAdaNvidiaProprietaryc13{{
      .ranked = {{{"coopmat_acc16", "1,4", 1.097},
                  {"coopmat", "2,2,0,0,0,2,1,1", 1.236},
                  {"coopmat", "2,4,0,0,0,2,1,1", 1.280}}}},
+    {.signature = 0xd4ad7bf2962c8ed1,
+     .ranked =
+         {{{"coopmat", "2,4,1", 1.028}, {"coopmat_acc16", "2,4", 1.018}, {"coopmat", "2,2,0,1,1", 1.028}}}},
     {.signature = 0xd6ab19fedff5ff79,
      .ranked = {{{"coopmat", "2,4,1", 1.000}, {"coopmat", "1,4", 1.032}, {"coopmat_acc16", "2,4", 1.070}}}},
-    {.signature = 0xd75f1c5ec810bc13,
-     .ranked = {{{"direct", "4,128,2", 1.083}, {"direct", "4,64,2", 1.089}, {"direct", "2,128", 1.105}}}},
     {.signature = 0xd861bcb22901ef75,
      .ranked = {{{"coopmat", "1,4", 1.000}, {"coopmat_acc16", "2,4", 10.948}, {"coopmat", "2,4", 11.481}}}},
-    {.signature = 0xd8c36794f4508851,
-     .ranked = {{{"coopmat", "2,2,0,1,1,0,1,1", 1.018},
-                 {"coopmat_acc16", "2,4", 1.020},
-                 {"coopmat", "2,2,0,1,1", 1.038}}}},
     {.signature = 0xd91800fa5a785b35,
      .ranked =
          {{{"coopmat_acc16", "2,4", 1.043}, {"coopmat", "2,4", 1.070}, {"coopmat_acc16", "1,2", 1.082}}}},
@@ -598,14 +606,6 @@ constexpr std::array<PresetEntry, 127> kNvidiaAdaNvidiaProprietaryc13{{
     {.signature = 0xfa01a6cf1f777775,
      .ranked =
          {{{"tiled", "16,256,1,0,1", 1.038}, {"coopmat", "2,4,1", 1.079}, {"coopmat_acc16", "2,4", 1.089}}}},
-    {.signature = 0xfa9f67ea1b71133c,
-     .ranked = {{{"coopmat", "2,4,0,1,1", 1.000},
-                 {"coopmat", "2,2,0,1,1", 1.011},
-                 {"c16_wino_f32", "2,1", 1.022}}}},
-    {.signature = 0xfd0b012669058811,
-     .ranked = {{{"coopmat", "2,4,1", 1.019},
-                 {"coopmat_acc16", "2,4", 1.008},
-                 {"coopmat_acc16", "1,4,0,0,1", 1.022}}}},
 }};
 
 }  // namespace

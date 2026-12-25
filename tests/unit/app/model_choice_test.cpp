@@ -290,6 +290,15 @@ TEST_CASE("Fused derivatives of RIFE and TemporalFix: the latest sizes kept, per
   // goes.
   CHECK(purge_sized_derivatives(dir, rife, used, 1) == 0);
 
+  // The pieces of an earlier cut go, whatever their size; those of a later one, or of another model, stay.
+  file(std::format("rife_v4.25-fusion2-1088x1920-{}-bloc0.onnx", now), 1);
+  file(std::format("rife_v4.25-fusion2-736x1280-{}-motion.rifefused", now), 1);
+  file(std::format("rife_v4.25-fusion4-1088x1920-{}-bloc0.onnx", now), 1);
+  file(std::format("rife_v4.22_lite-fusion2-1088x1920-{}-bloc0.onnx", now), 1);
+  CHECK(purge_sized_derivatives(dir, rife, used, 2, now) == 2);
+  CHECK(std::filesystem::exists(dir / std::format("rife_v4.25-fusion4-1088x1920-{}-bloc0.onnx", now)));
+  CHECK(std::filesystem::exists(dir / std::format("rife_v4.22_lite-fusion2-1088x1920-{}-bloc0.onnx", now)));
+
   const std::string window = onnx::tfix_fused_family("tfix.onnx", onnx::TfixRole::Window, false);
   const std::string window_half = onnx::tfix_fused_family("tfix.onnx", onnx::TfixRole::Window, true);
   CHECK(window_half.starts_with(window));

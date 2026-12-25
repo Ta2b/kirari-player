@@ -7,6 +7,8 @@
 #include <string_view>
 #include <vector>
 
+#include "gpu/vulkan/backend/net/conv_resident.h"
+
 namespace kirari::gpu::vk {
 namespace {
 
@@ -112,6 +114,7 @@ DeviceProfile profile_device(const VkContext& context) {
                                .direct_two_pixels = profile.family == GpuFamily::IntelXeLp ||
                                                     profile.family == GpuFamily::IntelXeLpg ||
                                                     profile.family == GpuFamily::IntelAlchemist,
+                               .nvidia_tiles = profile.driver == DriverKind::NvidiaProprietary,
                                .subgroup_size = caps.subgroup_size,
                                // Size required only with full subgroups guaranteed.
                                .subgroup_min = sized ? caps.min_subgroup_size : 0,
@@ -173,6 +176,15 @@ bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl) {
   if (!profile.target.f16_math || (!extension && !glsl)) return false;
   set_lowering_recipe(profile, &net::Target::f16_dot2, "dot2-f16");
   if (glsl) set_lowering_recipe(profile, &net::Target::f16_dot2_glsl, "glsl");
+  return true;
+}
+
+bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced) {
+  const net::Target& t = profile.target;
+  const bool offered = profile.driver == DriverKind::Radv || profile.driver == DriverKind::NvidiaProprietary;
+  if (!offered && !forced) return false;
+  if (!subgroup_shuffle || t.matrix_units || !t.f16_math || net::detail::resident_lanes(t) == 0) return false;
+  set_lowering_recipe(profile, &net::Target::resident, "resident");
   return true;
 }
 

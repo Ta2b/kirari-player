@@ -97,6 +97,15 @@ OutputBytes output_bytes(const lower::Graph& graph, std::size_t node, const Meas
   return out;
 }
 
+// The output tensor of a run read back on the host; nothing if no dispatch bound it.
+std::expected<std::optional<Buffer>, Refusal> node_output(VkContext& context, MemoryAllocator& memory,
+                                                          const lower::Graph& graph, lower::TensorId id,
+                                                          const std::map<std::uint32_t, Buffer>& tensors) {
+  const auto out = tensors.find(id);
+  if (out == tensors.end()) return std::nullopt;
+  return read_back(context, memory, out->second, 0, lower::storage_bytes(graph.tensors[id]));
+}
+
 // Returns the trial pipelines when leaving the scope, whatever the outcome: those of one layer no longer
 // serve the next one (other shapes, other specialization constants).
 class TrialRelease {
@@ -255,12 +264,21 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   if (!kept.empty()) candidates = kept;
   if (candidates.empty()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "no candidate"});
   if (candidates.size() == 1) return candidates.front();
-  const std::uint64_t signature = layer_signature(graph, node);
-  const std::string key = cache_key(scope, signature);
+  referenced_ = false;
+  const std::string key = cache_key(scope, layer_signature(graph, node));
   if (auto hit = from_cache(graph, node, key, candidates)) return *hit;
   // The full autotuner measures everything, tables included: its ranks go to the cache, from which the tables
   // are rebuilt.
   if (options_.mode == TuneMode::Full) return measure_candidates(graph, node, candidates, key, stop);
+  if (const KernelChoice* untried = rival(graph, node, candidates))
+    return duel(graph, node, *untried, candidates, all, key, stop);
+  return known_choice(graph, node, candidates, all);
+}
+
+KernelChoice Autotuner::known_choice(const lower::Graph& graph, std::size_t node,
+                                     std::span<const KernelChoice> candidates,
+                                     std::span<const KernelChoice> all) {
+  const std::uint64_t signature = layer_signature(graph, node);
   if (const auto ranks = table_ranks(graph, node, candidates, all)) {
     if (auto chosen = from_ranks(graph, node, *ranks, candidates, *tables_.own, signature)) {
       ++from_table_;
@@ -327,7 +345,9 @@ void Autotuner::prepare(const lower::Graph& graph, std::span<const std::vector<K
     const auto direct =
         std::ranges::find(candidates[node], std::string_view("direct"), &KernelChoice::variant);
     if (!first || first->variant == "direct" || direct == candidates[node].end()) continue;
-    for (const KernelChoice& choice : {*direct, *first}) {
+    std::vector<KernelChoice> tried{*direct, *first};
+    if (const KernelChoice* untried = rival(graph, node, candidates[node])) tried.push_back(*untried);
+    for (const KernelChoice& choice : tried) {
       Lowerer lowerer(graph, profile_.target);
       if (lowerer.node(node, choice)) programs.push_back(lowerer.take());
     }
@@ -490,6 +510,82 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
   return best->choice;
 }
 
+// --- Two kernels in turn ---
+
+const KernelChoice* Autotuner::rival(const lower::Graph& graph, std::size_t node,
+                                     std::span<const KernelChoice> candidates) const {
+  if (!options_.duels || !options_.verify) return nullptr;
+  return challenger(profile_.target, candidates, conv_products(graph, node), options_.strict);
+}
+
+std::expected<KernelChoice, Refusal> Autotuner::duel(const lower::Graph& graph, std::size_t node,
+                                                     const KernelChoice& rival,
+                                                     std::span<const KernelChoice> candidates,
+                                                     std::span<const KernelChoice> all,
+                                                     const std::string& key, const std::stop_token& stop) {
+  const auto decided = duels_.find(key);
+  const bool timed_already = decided != duels_.end();
+  if (timed_already && !decided->second) return known_choice(graph, node, candidates, all);
+  std::optional<KernelChoice> kept;
+  if (!timed_already) {
+    kept = known_choice(graph, node, candidates, all);
+    if (*kept == rival) return *kept;
+  }
+  const auto same = agrees_with_direct(graph, node, rival, candidates);
+  if (!same || !*same) {
+    note_rejected(graph, node, rival, same);
+    return kept ? *kept : known_choice(graph, node, candidates, all);
+  }
+  ReducedChoice reduced{.node = node, .variant = rival.variant};
+  if (kept) {
+    const auto us = timed_in_turn(graph, node, {*kept, rival}, stop);
+    if (!us && us.error().code == RefusalCode::Cancelled) return std::unexpected(us.error());
+    if (!us) {
+      note_rejected(graph, node, rival, std::unexpected(us.error()));
+      return *kept;
+    }
+    const bool won = (*us)[1] * kPrecisionTie < (*us)[0];
+    duels_[key] = won;
+    decisions_.push_back(std::format("node {} ({}): {} {} in {:.1f} µs, {} {} in {:.1f} µs, {} kept", node,
+                                     graph.nodes[node].name, kept->variant, tuning_text(*kept), (*us)[0],
+                                     rival.variant, tuning_text(rival), (*us)[1],
+                                     won ? rival.variant : kept->variant));
+    if (!won) return *kept;
+    reduced.chosen_us = (*us)[1];
+    if (!announced_precision(*kept)) reduced.full_precision_us = (*us)[0];
+  }
+  std::erase_if(reduced_, [node](const ReducedChoice& r) { return r.node == node; });
+  if (announced_precision(rival)) reduced_.push_back(std::move(reduced));
+  return rival;
+}
+
+std::size_t Autotuner::duels_won() const {
+  return static_cast<std::size_t>(std::ranges::count(duels_ | std::views::values, true));
+}
+
+std::expected<std::array<double, 2>, Refusal> Autotuner::timed_in_turn(
+    const lower::Graph& graph, std::size_t node, const std::array<KernelChoice, 2>& choices,
+    const std::stop_token& stop) {
+  // On the backend's pipelines: the output check has just built both. As many passes as 40 ms hold, after as
+  // many to warm the card up.
+  constexpr double kMeasuredUs = 40'000.0;
+  TunerOptions options{.warmup = 1, .passes = 1, .repeats = 1, .read_output = false};
+  const auto first = measure_with(pipelines_, graph, node, choices[0], options);
+  if (!first) return std::unexpected(first.error());
+  options.passes =
+      static_cast<std::uint32_t>(std::clamp(kMeasuredUs / std::max(first->median_us, 1.0), 2.0, 24.0));
+  options.warmup = options.passes;
+  std::array<double, 2> us{};
+  for (const std::size_t k : {std::size_t{0}, std::size_t{1}, std::size_t{1}, std::size_t{0}}) {
+    if (stop.stop_requested()) return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner stopped"});
+    const auto m = measure_with(pipelines_, graph, node, choices[k], options);
+    if (!m) return std::unexpected(m.error());
+    ++timings_;
+    us[k] += m->median_us / 2.0;
+  }
+  return us;
+}
+
 bool Autotuner::remeasure_noisy(const lower::Graph& graph, std::size_t node, std::vector<Measured>& measured,
                                 const std::stop_token& stop) {
   if (measured.empty()) return true;
@@ -519,11 +615,12 @@ std::expected<bool, Refusal> Autotuner::agrees_with_direct(const lower::Graph& g
   // on TemporalFix's depthwise Convs (autotune of the RX 6500).
   if (direct == candidates.end()) return true;
   const TunerOptions once{.warmup = 0, .passes = 1, .repeats = 1};
-  {
+  if (!referenced_) {
     const auto reference = measure_with(pipelines_, graph, node, *direct, once);
     if (!reference) return std::unexpected(reference.error());
     const OutputBytes wanted = output_bytes(graph, node, *reference);
     reference_.assign(wanted.bytes.begin(), wanted.bytes.end());
+    referenced_ = true;
   }
   const auto mine = measure_with(pipelines_, graph, node, choice, once);
   if (!mine) return std::unexpected(mine.error());
@@ -707,12 +804,10 @@ std::expected<Measured, Refusal> Autotuner::measure_with(PipelineCache& cache, c
   if (times->retry) return measure_with(cache, graph, node, choice, *times->retry);
   const std::vector<double>& samples = times->samples;
   Measured result{.choice = choice, .median_us = median(samples), .spread_us = deviation(samples)};
-  if (const auto out = tensors.find(n.outputs[0]); out != tensors.end()) {
-    auto output =
-        read_back(context_, memory_, out->second, 0, lower::storage_bytes(graph.tensors[n.outputs[0]]));
-    if (!output) return std::unexpected(output.error());
-    result.output = std::move(*output);
-  }
+  if (!options.read_output) return result;
+  auto output = node_output(context_, memory_, graph, n.outputs[0], tensors);
+  if (!output) return std::unexpected(output.error());
+  result.output = std::move(*output);
   return result;
 }
 

@@ -10,7 +10,6 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
-#include "app/play/ui/menu/card_advice.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "chain/plan/anime4k_choice.h"
@@ -142,21 +141,22 @@ std::string upscale_variant_text(UpscaleEngine engine, int variant, const Settin
 }
 
 std::string upscale_engine_text(std::optional<UpscaleEngine> engine, const SettingsChoices& choices,
-                                bool exporting) {
-  const bool off = !exporting && card_advice(choices).tier == Tier::Economy;
-  // Without matrix units, ArtCNN, which the Auto takes (auto_config.h: Machine::matrices).
-  const std::optional<UpscaleEngine> best =
-      choices.slow_networks ? UpscaleEngine::ArtCnn : upscale_engine(choices.default_model);
+                                const CardAdvice& card) {
   std::string shown = engine ? entry_of(*engine).name : i18n::tr("Off");
-  if (engine ? !off && engine == best : off) shown += i18n::tr(" (recommended)");
+  const bool advised =
+      engine
+          ? card.upscales && engine == upscale_engine(card.model.empty() ? choices.default_model : card.model)
+          : !card.upscales;
+  if (advised) shown += i18n::tr(" (recommended)");
   return shown;
 }
 
 void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
   const std::string current = current_model(d, choices);
   const std::optional<UpscaleEngine> now = upscale_engine(current);
+  const CardAdvice card = card_advice(d, choices, panel::state().exporting);
   const auto text = [&](std::optional<UpscaleEngine> engine) {
-    return upscale_engine_text(engine, choices, panel::state().exporting);
+    return upscale_engine_text(engine, choices, card);
   };
   // Without matrix units, SPAN does not keep up with playback (auto_config.h: Machine::matrices): the list
   // says so, without recommending it, and it stays available for whoever wants to try it or export.
@@ -193,7 +193,7 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
                  "Redraws the video at twice its size: sharper lines and less blur on a big screen. Listed "
                  "from lightest to finest; it is the heaviest step, choose a lighter engine or variant first "
                  "if the video stutters.")) +
-                 " " + advice_line(choices, model_advice),
+                 " " + advice_line(card, Advised::Model),
              panel::Apply::Reload, {}, lines);
   if (d.upscale && now && slow(*now))
     panel::note(

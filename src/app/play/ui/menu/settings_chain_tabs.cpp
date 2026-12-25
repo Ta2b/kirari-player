@@ -223,7 +223,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
       std::string(i18n::tr("The size the upscaler works at, then doubles (720p gives 1440p). Higher keeps "
                            "more detail but asks much more of the card: lower it first if the video "
                            "stutters. Speed: 1080p costs about 2× 720p. Quality impact: modest.")) +
-          " " + advice_line(choices, work_height_advice),
+          " " + advice_line(card_advice(d, choices, panel::state().exporting), Advised::WorkHeight),
       panel::Apply::Reload, panel::unless(upscaling, i18n::tr("upscaling is off")));
   if (choices.source_height > 0) output_notes(d, choices);
   panel::next_box();

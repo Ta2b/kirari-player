@@ -150,7 +150,7 @@ std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::open(const W
       .height = config.height,
       .fps_num = config.fps_num,
       .fps_den = config.fps_den,
-      .sample_aspect = muxer->source_aspect(),
+      .sample_aspect = {config.sar_num, config.sar_den},
       .color = config.color,
       .codec = config.codec,
       .quality = config.quality,
@@ -178,8 +178,8 @@ std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::start(
   writer->upload_ = encoder->upload();
   writer->color_ = config.color;
   writer->encoder_ = std::format("{} · {}", label(config.codec), encoder->label());
-  if (const AVRational shape = muxer.source_aspect(); shape.num > 0 && shape.den > 0)
-    writer->pixel_shape_ = av_q2d(shape);
+  if (config.sar_num > 0 && config.sar_den > 0)
+    writer->pixel_shape_ = static_cast<double>(config.sar_num) / config.sar_den;
   writer->output_ = config.output;
   writer->queue_depth_ = std::max<std::size_t>(config.queue_depth, 1);
   writer->state_ = std::make_unique<State>(State{.muxer = std::move(muxer),
