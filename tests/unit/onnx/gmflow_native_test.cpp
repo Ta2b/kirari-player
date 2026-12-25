@@ -211,7 +211,7 @@ float as_half(float v) {
 }  // namespace
 
 TEST_CASE("native GMFlow: the fake backbone is read, laid out for the kernels", "[onnx][gmflow]") {
-  const auto backbone = gmflow_backbone(fake_backbone(FakeBackbone{}));
+  const auto backbone = read_graph(gmflow_backbone, fake_backbone(FakeBackbone{}), GmflowStemInput::kFolded);
   INFO((backbone ? std::string() : backbone.error().detail));
   REQUIRE(backbone);
   const GmflowBackbone& b = *backbone;
@@ -250,8 +250,8 @@ TEST_CASE("native GMFlow: the fake backbone is read, laid out for the kernels", 
 TEST_CASE("native GMFlow: normalized at read time, the 7 × 7 keeps its weights", "[onnx][gmflow]") {
   // What the player asks for (pair_flow_net.cpp): only the 7 × 7 and the constants of the image change.
   const Bytes pair = fake_backbone(FakeBackbone{});
-  const auto folded = gmflow_backbone(pair);
-  const auto played = gmflow_backbone(pair, GmflowStemInput::kNormalizeF16);
+  const auto folded = read_graph(gmflow_backbone, pair, GmflowStemInput::kFolded);
+  const auto played = read_graph(gmflow_backbone, pair, GmflowStemInput::kNormalizeF16);
   REQUIRE(folded);
   REQUIRE(played);
   CHECK(played->stem_input == GmflowStemInput::kNormalizeF16);
@@ -277,7 +277,7 @@ TEST_CASE("native GMFlow: normalized at read time, the 7 × 7 keeps its weights"
 
 TEST_CASE("native GMFlow: the faults of the fake backbone are refused", "[onnx][gmflow]") {
   const auto refused = [](const FakeBackbone& f) {
-    const auto backbone = gmflow_backbone(fake_backbone(f), GmflowStemInput::kNormalizeF16);
+    const auto backbone = read_graph(gmflow_backbone, fake_backbone(f), GmflowStemInput::kNormalizeF16);
     return !backbone && backbone.error().code == RefusalCode::ModelMismatch;
   };
   CHECK(refused({.trident_stride = 1}));  // the trident no longer outputs the eighth
@@ -291,13 +291,10 @@ TEST_CASE("native GMFlow: the faults of the fake backbone are refused", "[onnx][
   CHECK(refused({.second_mean_differs = true}));
   CHECK(refused({.conv1_bias = true}));
   CHECK(refused({.c1 = 48}));  // input channels that cannot be taken by 32
-  const auto garbage = gmflow_backbone(std::vector<std::byte>(16, std::byte{0x7f}));
-  REQUIRE_FALSE(garbage);
-  CHECK(garbage.error().code == RefusalCode::ModelUnreadable);
 }
 
 TEST_CASE("native GMFlow: the plan holds, its faults are refused", "[onnx][gmflow]") {
-  const auto read = gmflow_backbone(fake_backbone(FakeBackbone{}));
+  const auto read = read_graph(gmflow_backbone, fake_backbone(FakeBackbone{}), GmflowStemInput::kFolded);
   REQUIRE(read);
   CHECK(gmflow_backbone_check(*read));
   const auto broken = [&](auto&& change) {
@@ -322,12 +319,15 @@ TEST_CASE("native GMFlow: the plan holds, its faults are refused", "[onnx][gmflo
 
 TEST_CASE("native GMFlow: the backbone, the attention and the MLP of the exported pair are read",
           "[onnx][gmflow]") {
-  const std::filesystem::path model =
+  const std::filesystem::path file =
       std::filesystem::path(KIRARI_RIFE_MODEL_DIR) / "gmfss_fortuna_union_pair.onnx";
-  if (!std::filesystem::exists(model)) SKIP("gmfss_fortuna_union_pair.onnx missing");
-  auto bytes = read_onnx_bytes(model);
+  if (!std::filesystem::exists(file)) SKIP("gmfss_fortuna_union_pair.onnx missing");
+  auto bytes = read_onnx_bytes(file);
   REQUIRE(bytes);
-  const auto backbone = gmflow_backbone(*bytes);
+  const auto model = lower::onnx::read_onnx(*bytes);
+  REQUIRE(model);
+  const OnnxView pair(*model);
+  const auto backbone = gmflow_backbone(pair);
   INFO((backbone ? std::string() : backbone.error().detail));
   REQUIRE(backbone);
   const GmflowBackbone& b = *backbone;
@@ -344,7 +344,7 @@ TEST_CASE("native GMFlow: the backbone, the attention and the MLP of the exporte
   }
   CHECK(b.tensors[static_cast<std::size_t>(b.quarter)].channels == 128);
   // The transformer's attention: twelve layers, odd blocks shifted, windows 2 and 8 per side.
-  const auto attention = gmflow_attention(*bytes);
+  const auto attention = gmflow_attention(pair);
   INFO((attention ? std::string() : attention.error().detail));
   REQUIRE(attention);
   CHECK(attention->splits == std::array<int, 2>{2, 8});
@@ -356,7 +356,7 @@ TEST_CASE("native GMFlow: the backbone, the attention and the MLP of the exporte
     CHECK(attention->layers[i].shifted == (i / 2 % 2 == 1));
   }
   // The MLP of the cross-attentions: six layers 256 → 1024 → 128, twelve uses (eighth then quarter).
-  const auto mlp = gmflow_mlp(*bytes);
+  const auto mlp = gmflow_mlp(pair);
   INFO((mlp ? std::string() : mlp.error().detail));
   REQUIRE(mlp);
   CHECK(mlp->hidden == 1024);
@@ -366,7 +366,7 @@ TEST_CASE("native GMFlow: the backbone, the attention and the MLP of the exporte
   CHECK(mlp->uses[0].source == "/flownet/transformer/layers.0/self_attn/Add_output_0");
   CHECK(mlp->uses[11].output == "/flownet/transformer/layers.5/cross_attn_ffn_1/Add_17_output_0");
 
-  const auto propagation = gmflow_propagation(*bytes);
+  const auto propagation = gmflow_propagation(pair);
   INFO((propagation ? std::string() : propagation.error().detail));
   REQUIRE(propagation);
   CHECK(propagation->query.weights.size() == 128 * 128);

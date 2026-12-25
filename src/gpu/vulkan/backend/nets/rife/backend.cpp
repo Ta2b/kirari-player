@@ -104,7 +104,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(const Artifact& artifact) {
   const std::optional<RifeFusedKey> key = rife_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "fused RIFE: unreadable artifact key");
-  auto loaded_pieces = load_pieces(key->artifacts, "fused RIFE");
+  auto loaded_pieces = load_pieces(key->artifacts);
   if (!loaded_pieces) return std::unexpected(std::move(loaded_pieces.error()));
   std::vector<std::unique_ptr<VulkanEngine>> pieces = std::move(*loaded_pieces);
   // The heads that the glue computes and the tail that the end computes, read from the ONNX of their block

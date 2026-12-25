@@ -56,17 +56,14 @@ std::expected<Projection, Refusal> read(const OnnxView& g, const std::string& na
 
 }  // namespace
 
-std::expected<GmflowPropagation, Refusal> gmflow_propagation(std::span<const std::byte> pair) {
-  auto parsed = ir::read_onnx(pair);
-  if (!parsed) return refuse(RefusalCode::ModelUnreadable, parsed.error().detail);
-  const OnnxView g(*parsed);
-  auto q = read(g, std::string(kPrefix) + "q_proj");
+std::expected<GmflowPropagation, Refusal> gmflow_propagation(const OnnxView& pair) {
+  auto q = read(pair, std::string(kPrefix) + "q_proj");
   if (!q) return std::unexpected(std::move(q.error()));
-  auto k = read(g, std::string(kPrefix) + "k_proj");
+  auto k = read(pair, std::string(kPrefix) + "k_proj");
   if (!k) return std::unexpected(std::move(k.error()));
-  auto q4 = read(g, std::string(kPrefix) + "q_proj_1");
+  auto q4 = read(pair, std::string(kPrefix) + "q_proj_1");
   if (!q4) return std::unexpected(std::move(q4.error()));
-  auto k4 = read(g, std::string(kPrefix) + "k_proj_1");
+  auto k4 = read(pair, std::string(kPrefix) + "k_proj_1");
   if (!k4) return std::unexpected(std::move(k4.error()));
   if (k->input != q->output || k4->input != q4->input || q->data != q4->data || k->data != k4->data)
     return refuse(RefusalCode::ModelMismatch, "GMFlow: the propagation projections differ between scales");

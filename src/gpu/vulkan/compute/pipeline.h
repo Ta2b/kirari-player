@@ -121,6 +121,13 @@ class PipelineCache {
   // left out, as are those that a stop finds not begun: get() creates it again, and says why.
   void prepare(std::span<const PipelineDesc> descs, const PipelineWatch& watch = {});
 
+  // Plays record once for the pipelines that it asks for, which are then created together: during the
+  // rehearsal, run() (kernel_dispatch.h) dispatches nothing. What record makes is not to be submitted, and
+  // the views that it binds can be empty.
+  void rehearse(const std::function<void()>& record);
+  // Of run(): true during a rehearsal, which notes the pipeline.
+  bool rehearses(const PipelineDesc& desc);
+
   std::size_t size() const { return pipelines_.size(); }
   // Those that the driver did not find in its cache: serialize() has nothing more to say as long as this
   // number stays.
@@ -151,6 +158,8 @@ class PipelineCache {
   std::map<std::string, std::uint64_t, std::less<>> readonly_;  // per module, spirv_readonly_bindings
   std::map<Key, std::unique_ptr<Pipeline>> pipelines_;
   std::size_t compiled_ = 0;
+  // During a rehearsal, the pipelines asked for, their name and their constants in the key.
+  std::map<Key, PipelineDesc>* rehearsal_ = nullptr;
 };
 
 }  // namespace kirari::gpu::vk

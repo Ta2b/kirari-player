@@ -135,6 +135,7 @@ struct FakeModel {
   std::vector<std::string> ops{"Conv", "Relu"};
   std::vector<std::string> initializers;  // names, also declared as inputs (older ONNX)
   std::vector<std::string> external;      // external weight locations
+  std::vector<std::string> outputs;
 };
 
 inline std::string onnx(const FakeModel& model) {
@@ -147,6 +148,7 @@ inline std::string onnx(const FakeModel& model) {
   for (const FakeInput& input : model.inputs) graph += field(11, value_info(input));
   for (const std::string& name : model.initializers)
     graph += field(11, value_info({.name = name, .elem_type = 1, .dims = {4}}));
+  for (const std::string& name : model.outputs) graph += field(12, value_info({.name = name}));
   return field(1, std::uint64_t{8}) + field(7, graph);
 }
 

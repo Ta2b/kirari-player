@@ -394,4 +394,24 @@ void PipelineCache::prepare(std::span<const PipelineDesc> descs, const PipelineW
     if (one.pipeline) add(key, std::move(one.pipeline), *one.desc);
 }
 
+bool PipelineCache::rehearses(const PipelineDesc& desc) {
+  if (rehearsal_ == nullptr) return false;
+  rehearsal_->try_emplace(key_of(desc), desc);
+  return true;
+}
+
+void PipelineCache::rehearse(const std::function<void()>& record) {
+  std::map<Key, PipelineDesc> asked;
+  rehearsal_ = &asked;
+  record();
+  rehearsal_ = nullptr;
+  std::vector<PipelineDesc> descs;
+  for (const auto& [key, desc] : asked) {
+    descs.push_back(desc);
+    descs.back().shader = std::get<0>(key);
+    descs.back().constants = std::get<1>(key);
+  }
+  prepare(descs);
+}
+
 }  // namespace kirari::gpu::vk

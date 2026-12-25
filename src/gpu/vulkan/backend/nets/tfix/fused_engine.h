@@ -96,6 +96,8 @@ class TfixFusedEngine final : public Engine {
     }
   };
   std::expected<Steps*, Refusal> steps_for(std::span<const BufferView> io);
+  std::expected<std::unique_ptr<Steps>, Refusal> make_window_steps(std::span<const BufferView> io);
+  std::expected<std::unique_ptr<Steps>, Refusal> make_encoder_steps(std::span<const BufferView> io);
   std::expected<void, Refusal> enqueue_encoder(BackendQueue& queue, const BufferView& rgb,
                                                const BufferView& packed);
   std::expected<void, Refusal> enqueue_window(BackendQueue& queue, std::span<const BufferView> io);

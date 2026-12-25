@@ -73,7 +73,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_tfix_fused(const Artifact& artifact) {
   const std::optional<TfixFusedKey> key = tfix_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "fused TemporalFix: unreadable artifact key");
-  auto loaded_pieces = load_pieces(key->artifacts, "fused TemporalFix");
+  auto loaded_pieces = load_pieces(key->artifacts);
   if (!loaded_pieces) return std::unexpected(std::move(loaded_pieces.error()));
   std::vector<std::unique_ptr<VulkanEngine>> pieces = std::move(*loaded_pieces);
   auto engine = TfixFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces));

@@ -1,14 +1,12 @@
 // A decoded ONNX seen as a graph to walk, for native GMFlow's reads (docs/engines.md): the nodes by name, the
 // producer and readers of each tensor, the constants (initializers and Constant outputs, through Identity).
-// The model's tensors must outlive the view.
+// The model must outlive the view, whose keys are its names.
 #pragma once
 
 #include <cstdint>
-#include <functional>
-#include <map>
 #include <optional>
-#include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "lower/onnx_model.h"
@@ -36,10 +34,10 @@ class OnnxView {
   const lower::onnx::Node* made_by(std::string_view tensor, std::string_view op) const;
 
  private:
-  std::map<std::string, const lower::onnx::Tensor*, std::less<>> constants_;
-  std::map<std::string, const lower::onnx::Node*, std::less<>> nodes_;
-  std::map<std::string, const lower::onnx::Node*, std::less<>> producers_;
-  std::map<std::string, std::vector<const lower::onnx::Node*>, std::less<>> readers_;
+  std::unordered_map<std::string_view, const lower::onnx::Tensor*> constants_;
+  std::unordered_map<std::string_view, const lower::onnx::Node*> nodes_;
+  std::unordered_map<std::string_view, const lower::onnx::Node*> producers_;
+  std::unordered_map<std::string_view, std::vector<const lower::onnx::Node*>> readers_;
 };
 
 }  // namespace kirari::onnx

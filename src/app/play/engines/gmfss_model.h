@@ -42,7 +42,7 @@ inline constexpr std::array<std::string_view, 4> kGmfssPairLevel1{"feature0_1", 
                                                                   "half1"};
 
 // Does the pair have the outputs of kGmfssPairLevel1? Refusals: those of onnx::read_onnx_bytes and
-// onnx::read_onnx_graph, GraphInvalid (outdated export: say so and re-export it).
+// onnx::scan_onnx, GraphInvalid (outdated export: say so and re-export it).
 std::expected<void, Refusal> gmfss_pair_current(const std::filesystem::path& pair);
 
 // The first folder whose pair is in format 2 (gmfss_pair_current); an outdated pair gives way to the next

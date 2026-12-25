@@ -140,6 +140,7 @@ void run(const fs::path& model, bool half) {
   };
   const auto encoder = built(*backend, manifest(onnx::TfixRole::Encoder), image_shape);
   const auto window = built(*backend, manifest(onnx::TfixRole::Window), image_shape);
+  const std::size_t ready = backend->pipelines().size();
   for (std::size_t i = 0; i < kFrames; ++i) {
     const std::array in{images[i]->tensor()};
     std::array out{packed[i]->tensor()};
@@ -150,6 +151,7 @@ void run(const fs::path& model, bool half) {
   for (std::size_t i = 0; i < kFrames; ++i) window_in.push_back(packed[i]->tensor());
   std::array window_out{(*got_out)->tensor()};
   REQUIRE(backend->enqueue(*window, window_in, window_out));
+  CHECK(backend->pipelines().size() == ready);  // created with the engines, none at their first frame
 
   const double score = psnr(read_tensor(*backend, (*got_out)->tensor(), image_bytes),
                             read_tensor(*backend, (*want_out)->tensor(), image_bytes));

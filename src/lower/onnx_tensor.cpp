@@ -1,11 +1,16 @@
 // ONNX decoder, tensors and attributes half: TensorProto (raw or typed data, FLOAT, FLOAT16, INT32,
 // INT64) and AttributeProto; any other type (INT8 and FLOAT8E4M3FN included) is refused. The graph, nodes and
 // inputs are in onnx_reader.cpp.
+#include <algorithm>
 #include <bit>
+#include <cstddef>
+#include <cstdint>
 #include <format>
 #include <limits>
 #include <optional>
+#include <span>
 #include <utility>
+#include <vector>
 
 #include "kernels/ref/half.h"
 #include "lower/graph.h"
@@ -40,35 +45,37 @@ std::size_t element_size(std::int32_t data_type) {
   }
 }
 
+// The numbers of raw, copied whole: the file's order of bytes is the machine's.
+template <class T>
+std::vector<T> numbers(Bytes raw) {
+  static_assert(std::endian::native == std::endian::little);
+  std::vector<T> values(raw.size() / sizeof(T));
+  std::ranges::copy(raw.first(values.size() * sizeof(T)), std::as_writable_bytes(std::span(values)).begin());
+  return values;
+}
+
 std::expected<void, Refusal> decode_raw(Tensor& tensor, Bytes raw, std::size_t count) {
   const std::size_t size = element_size(tensor.data_type);
   if (raw.size() / size != count || raw.size() % size != 0) {
     return proto::malformed(
         std::format("tensor {}: {} raw bytes for {} elements", tensor.name, raw.size(), count));
   }
-  if (tensor.data_type == kFloat || tensor.data_type == kFloat16) {
-    tensor.floats.reserve(count);
-  } else {
-    tensor.ints.reserve(count);
-  }
-  for (std::size_t i = 0; i < count; ++i) {
-    switch (tensor.data_type) {
-      case kFloat:
-        tensor.floats.push_back(std::bit_cast<float>(proto::read_le32(raw.subspan(4 * i, 4))));
-        break;
-      case kFloat16: {
-        const auto lo = std::to_integer<std::uint16_t>(raw[2 * i]);
-        const auto hi = std::to_integer<std::uint16_t>(raw[(2 * i) + 1]);
-        tensor.floats.push_back(kernels::ref::half_to_float(static_cast<std::uint16_t>(lo | (hi << 8U))));
-        break;
-      }
-      case kInt32:
-        tensor.ints.push_back(static_cast<std::int32_t>(proto::read_le32(raw.subspan(4 * i, 4))));
-        break;
-      default:
-        tensor.ints.push_back(static_cast<std::int64_t>(proto::read_le64(raw.subspan(8 * i, 8))));
-        break;
+  switch (tensor.data_type) {
+    case kFloat:
+      tensor.floats = numbers<float>(raw);
+      break;
+    case kFloat16:
+      tensor.floats.resize(count);
+      kernels::ref::halves_to_floats(numbers<std::uint16_t>(raw), tensor.floats);
+      break;
+    case kInt32: {
+      const auto words = numbers<std::int32_t>(raw);
+      tensor.ints.assign(words.begin(), words.end());
+      break;
     }
+    default:
+      tensor.ints = numbers<std::int64_t>(raw);
+      break;
   }
   return {};
 }

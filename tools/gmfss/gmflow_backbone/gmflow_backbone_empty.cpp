@@ -6,10 +6,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 
+#include "lower/onnx_model.h"
 #include "onnx/gmflow_native.h"
+#include "onnx/gmflow_onnx_view.h"
 
 namespace {
 
@@ -54,7 +57,9 @@ int main(int argc, char** argv) {
   std::ifstream in(std::filesystem::path(argv[1]), std::ios::binary);
   const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   const auto backbone =
-      kirari::onnx::gmflow_backbone({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
+      kirari::lower::onnx::read_onnx(std::as_bytes(std::span(bytes))).and_then([](const auto& model) {
+        return kirari::onnx::gmflow_backbone(kirari::onnx::OnnxView(model));
+      });
   if (!backbone) {
     std::fprintf(stderr, "refused: %s\n", backbone.error().detail.c_str());
     return 1;

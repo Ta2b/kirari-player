@@ -298,7 +298,11 @@ std::expected<VerdictShots, Refusal> native_pass(const ChainEngines& c, const Na
     case NativeRole::Gmfss:
       if (!c.gmfss_pair || !c.gmfss_fusion) return missing();
       return gmfss_verdict_pass(backend, *c.gmfss_pair, *c.gmfss_fusion,
-                                {.geometry = n.geometry, .width = n.size.width, .height = n.size.height});
+                                {.geometry = n.geometry,
+                                 .width = n.size.width,
+                                 .height = n.size.height,
+                                 .pair_lane = played_lane(gpu::Lane::Pair, c.one_lane),
+                                 .fusion_lane = motion_lane});
   }
   return missing();
 }

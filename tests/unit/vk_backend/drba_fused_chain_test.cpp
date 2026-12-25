@@ -138,6 +138,10 @@ TEST_CASE("Fused DistilDRBA: the Vulkan chain against the whole DistilDRBA", "[v
     return planes_from(read_tensor(*backend, out->tensor(), static_cast<std::size_t>(planes * h * w * 2)), w,
                        h, planes, TensorType::F16);
   };
+  // Every pipeline of the engine exists before its first frame, in the motion variant that the player takes.
+  const std::size_t ready = backend->pipelines().size();
+  (void)run(**fused, 4);
+  CHECK(backend->pipelines().size() == ready);
   // Times-only call: the same images at another instant, announced by next_times_only: the encoder and post
   // skipped.
   const auto times_only = [&](float tau) {

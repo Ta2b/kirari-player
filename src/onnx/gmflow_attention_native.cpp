@@ -449,14 +449,11 @@ void build_plan(GmflowAttention& a) {
 
 }  // namespace
 
-std::expected<GmflowAttention, Refusal> gmflow_attention(std::span<const std::byte> pair) {
-  auto parsed = ir::read_onnx(pair);
-  if (!parsed) return std::unexpected(Refusal{RefusalCode::ModelUnreadable, parsed.error().detail});
-  const OnnxView view(*parsed);
-  Reading reading{.g = view};
+std::expected<GmflowAttention, Refusal> gmflow_attention(const OnnxView& pair) {
+  Reading reading{.g = pair};
   GmflowAttention a;
   for (int index = 0; index < 2; ++index) {
-    auto scale = read_scale(view, index, a.mask);
+    auto scale = read_scale(pair, index, a.mask);
     if (!scale) return std::unexpected(std::move(scale.error()));
     a.splits[static_cast<std::size_t>(index)] = scale->splits;
     if (auto ok = read_blocks(reading, *scale, a.layers); !ok) return std::unexpected(std::move(ok.error()));

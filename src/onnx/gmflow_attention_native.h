@@ -7,19 +7,17 @@
 // residual. The graph is read at both scales (nodes suffixed "_1" at a quarter): same weights, windows read.
 #pragma once
 
-#include <cstddef>
 #include <expected>
-#include <span>
 
 #include "core/types.h"
 #include "onnx/gmflow_attention.h"
+#include "onnx/gmflow_onnx_view.h"
 
 namespace kirari::onnx {
 
 // The twelve layers and the plan of the six blocks. The pair can be in FP16 or in FP32. Refused:
-// ModelUnreadable (unreadable ONNX), ModelMismatch (a name, a shape, an attribute or a link the kernels do
-// not do, with its name).
-std::expected<GmflowAttention, Refusal> gmflow_attention(std::span<const std::byte> pair);
+// ModelMismatch (a name, a shape, an attribute or a link the kernels do not do, with its name).
+std::expected<GmflowAttention, Refusal> gmflow_attention(const OnnxView& pair);
 
 // Does the plan hold for the kernels? Weights of 128 channels, finite and representable in FP16 (the kernels
 // store them in FP16), a finite LayerNorm, a self then a cross per block, each operation reads tensors

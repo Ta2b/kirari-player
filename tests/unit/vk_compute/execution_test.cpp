@@ -531,6 +531,25 @@ TEST_CASE("pipelines: created together, those refused left to get", "[vk_compute
   CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1000.0F * 1e-3F);
 }
 
+TEST_CASE("pipelines: a rehearsal creates those of a recording, and dispatches nothing",
+          "[vk_compute][execution]") {
+  Rig rig = make_rig();
+  const TensorBuffer src = upload_rgb(rig, synthetic_rgb(32, 16, 5), Precision::F32);
+  const TensorBuffer dst = tensor_target(rig, 64, 32, 3, Precision::F32);
+  const auto resized = [&](Rig& on) {
+    return record(on, [&](Recorder& r) {
+      return on.kernels().resize(r, src.view, dst.view, kernels::Filter::Spline36);
+    });
+  };
+  std::unique_ptr<Recording> rehearsed;
+  rig.pipelines->rehearse([&] { rehearsed = resized(rig); });
+  CHECK(rehearsed->dispatches() == 0);
+  CHECK(rig.pipelines->size() == 2);  // the rows, then the columns
+  const std::unique_ptr<Recording> recording = resized(rig);
+  CHECK(recording->dispatches() == 2);
+  CHECK(rig.pipelines->size() == 2);
+}
+
 TEST_CASE("pipelines: a stop leaves those not begun, the progress is said by the caller",
           "[vk_compute][execution]") {
   Rig rig = make_rig();

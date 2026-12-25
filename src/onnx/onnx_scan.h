@@ -29,10 +29,11 @@ struct OnnxInput {
 
 struct OnnxSummary {
   std::vector<OnnxInput> inputs;  // graph inputs, initializers excluded
+  std::vector<std::string> outputs;
 };
 
-// The graph inputs. Refused: ModelUnreadable, ModelMismatch (what lower's decoder refuses, external weights
-// aside: whoever decodes the weights refuses them).
+// The graph's inputs and outputs, without its nodes nor its weights. Refused: ModelUnreadable, ModelMismatch
+// (what lower's decoder refuses, external weights aside: whoever decodes the weights refuses them).
 std::expected<OnnxSummary, Refusal> scan_onnx(std::span<const std::byte> model);
 
 // A refusal of lower's decoder in this module's codes: unreadable bytes are ModelUnreadable; external

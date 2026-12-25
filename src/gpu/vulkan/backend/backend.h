@@ -128,6 +128,7 @@ class VulkanBackend final : public Backend {
 
   VkContext& context() { return *context_; }
   MemoryAllocator& memory() { return *memory_; }
+  const PipelineCache& pipelines() const { return *pipelines_; }
   const DeviceProfile& profile() const { return profile_; }
   // NOLINTNEXTLINE(bugprone-unchecked-optional-access): set by create, before any call.
   BackendQueue& queue() { return *queue_; }
@@ -189,10 +190,15 @@ class VulkanBackend final : public Backend {
   std::expected<Artifact, Refusal> build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_fused(const Artifact& artifact);
-  // The pieces of a fused engine (their .ajpvk artifacts, in order), each loaded by load(); engine names the
-  // fused engine in the refusals.
+  // The pieces of a fused engine (their .ajpvk artifacts, in order), their pipelines created together.
   std::expected<std::vector<std::unique_ptr<VulkanEngine>>, Refusal> load_pieces(
-      std::span<const std::string> artifacts, std::string_view engine);
+      std::span<const std::string> artifacts);
+  // The two halves of load() for a network: its artifact checked for this device, then the engine of its
+  // program.
+  std::expected<net::ArtifactData, Refusal> read_artifact(const std::filesystem::path& path) const;
+  std::expected<std::unique_ptr<VulkanEngine>, Refusal> load_network(const Artifact& artifact,
+                                                                     net::ArtifactData data,
+                                                                     net::Program program);
 
   BackendLog log_;
   std::filesystem::path cache_dir_;

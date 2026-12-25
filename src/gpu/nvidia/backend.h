@@ -144,7 +144,7 @@ class CudaBackend final : public Backend, public KernelOps {
   static constexpr std::size_t kLaneMarks = 64;
   // Below this memory, a single lane and a single activation area: the 6 GB mobile RTX 4050 does not pay for
   // the others (an 8 GB card, which reports a little less, keeps the lanes). The player only takes several
-  // with --gmfss-lanes (settle_chain, app/play/live/chain_setup.cpp).
+  // with --gmfss-lanes (load_gmfss, app/play/live/chain_gmfss.cpp).
   static constexpr std::size_t kLaneMemory = std::size_t{15} << 29;  // 7.5 GiB
  public:
   // And below this free memory when the backend opens: an 8 GB card under Windows with the desktop and a

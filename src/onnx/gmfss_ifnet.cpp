@@ -179,9 +179,9 @@ bool layers_match(std::span<const RifeNativeLayer> layers, const BlockShape& sha
   return true;
 }
 
-std::expected<std::vector<RifeNativeLayer>, Refusal> read_block(std::span<const std::byte> ifnet,
-                                                                const ir::Graph& graph, const OnnxView& view,
-                                                                std::size_t block, int height, int width) {
+// The piece of block, from its first convolution to its transposed one, once both and its body are checked.
+std::expected<SplitPiece, Refusal> block_piece(const ir::Graph& graph, const OnnxView& view,
+                                               std::size_t block, int height, int width) {
   const BlockShape& shape = kShapes[block];
   const std::string prefix = std::format("/ifnet/block{}/", block);
   const auto* first = view.node(prefix + "conv0/conv0.0/conv0.0.0/Conv", "Conv");
@@ -198,14 +198,9 @@ std::expected<std::vector<RifeNativeLayer>, Refusal> read_block(std::span<const 
     return unsupported(std::format("non-FP16 operator or weights in block {}", block));
 
   const int h = height / shape.reduce, w = width / shape.reduce;
-  const SplitTensor input{.name = first->inputs[0], .dims = {1, shape.input, h, w}};
-  const SplitTensor output{.name = tail->outputs[0], .dims = {1, kTailChannels, h / 2, w / 2}};
-  auto piece = extract_subgraph(ifnet, std::span(&input, 1), std::span(&output, 1), prefix);
-  if (!piece) return std::unexpected(std::move(piece.error()));
-  auto layers = rife_native_layers(*piece);
-  if (!layers) return std::unexpected(std::move(layers.error()));
-  if (!layers_match(*layers, shape)) return unsupported(std::format("layers of block {}", block));
-  return layers;
+  return SplitPiece{.name = prefix,
+                    .inputs = {{.name = first->inputs[0], .dims = {1, shape.input, h, w}}},
+                    .outputs = {{.name = tail->outputs[0], .dims = {1, kTailChannels, h / 2, w / 2}}}};
 }
 
 }  // namespace
@@ -220,9 +215,18 @@ std::expected<GmfssIfnetBlocks, Refusal> gmfss_ifnet_blocks(std::span<const std:
   if (!inputs_match(model->graph, height, width)) return unsupported("inputs/output of the derived IFNet");
   const OnnxView view(*model);
   GmfssIfnetBlocks blocks;
+  std::vector<SplitPiece> pieces;
   for (std::size_t b = 0; b < blocks.size(); ++b) {
-    auto layers = read_block(ifnet, model->graph, view, b, height, width);
+    auto piece = block_piece(model->graph, view, b, height, width);
+    if (!piece) return std::unexpected(std::move(piece.error()));
+    pieces.push_back(std::move(*piece));
+  }
+  const auto cut = extract_subgraphs(ifnet, pieces);
+  if (!cut) return std::unexpected(cut.error());
+  for (std::size_t b = 0; b < blocks.size(); ++b) {
+    auto layers = rife_native_layers((*cut)[b]);
     if (!layers) return std::unexpected(std::move(layers.error()));
+    if (!layers_match(*layers, kShapes[b])) return unsupported(std::format("layers of block {}", b));
     blocks[b] = std::move(*layers);
   }
   return blocks;

@@ -50,7 +50,7 @@ GmfssPairEngine::~GmfssPairEngine() {
 }
 
 std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_direct(
-    std::span<const std::byte> pair, const onnx::GmfssPairNets& nets, int h, int w, cudaStream_t stream) {
+    const onnx::OnnxView& pair, const onnx::GmfssPairNets& nets, int h, int w, cudaStream_t stream) {
   auto flow = GmflowPairFlowNet::create(pair, h, w);
   if (!flow) return std::unexpected(std::move(flow.error()));
   std::string error;

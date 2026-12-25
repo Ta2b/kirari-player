@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <format>
+#include <tuple>
 #include <utility>
 
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
@@ -203,6 +204,11 @@ std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> TfixFusedEngine::create
     engine->inputs_ = {"input"};
     engine->outputs_ = {"features"};
   }
+  // The first frame would ask the driver for the pipelines of its glues one after the other.
+  pipelines.rehearse([&] {
+    const std::array<BufferView, 15> none{};
+    std::ignore = key.window ? engine->make_window_steps(none) : engine->make_encoder_steps(none);
+  });
   return engine;
 }
 
@@ -217,6 +223,49 @@ BufferView TfixFusedEngine::zone(std::size_t offset, std::int64_t elements) cons
 
 // --- Encoder ---
 
+std::expected<std::unique_ptr<TfixFusedEngine::Steps>, Refusal> TfixFusedEngine::make_encoder_steps(
+    std::span<const BufferView> io) {
+  const BufferView& rgb = io[0];
+  const BufferView& packed = io[1];
+  const kernels::TfixPacked p = kernels::tfix_packed(height_, width_, half_);
+  auto made = std::make_unique<Steps>();
+  std::ranges::copy(io, made->io.begin());
+  if (half_) {
+    auto recorder = Recorder::begin(context_, memory_);
+    if (!recorder) return std::unexpected(std::move(recorder.error()));
+    const PoolPush push{height_, width_, u32(static_cast<std::int64_t>(p.image))};
+    const std::array buffers{rgb, packed};
+    if (auto ok = detail::run(pipelines_, *recorder, "tfix_fused_pool", Precision::F32, {}, buffers, {},
+                              detail::bytes_of(push),
+                              {detail::groups_for(u32(width_)), detail::groups_for(u32(height_)), 1});
+        !ok)
+      return std::unexpected(ok.error());
+    auto pool = recorder->finish();
+    if (!pool) return std::unexpected(std::move(pool.error()));
+    made->steps.push_back(std::move(*pool));
+  }
+  auto recorder = Recorder::begin(context_, memory_);
+  if (!recorder) return std::unexpected(std::move(recorder.error()));
+  PyramidPush push{height_,
+                   width_,
+                   half_ ? u32(static_cast<std::int64_t>(p.image)) : 0U,
+                   u32(static_cast<std::int64_t>(p.traits)),
+                   {}};
+  for (std::size_t l = 0; l < 3; ++l) push.pyramid[l] = u32(static_cast<std::int64_t>(p.pyramid[l]));
+  const kernels::TfixDims l2 = kernels::tfix_level(2, height_, width_);
+  const std::array buffers{half_ ? packed : rgb, packed};
+  if (auto ok = detail::run(
+          pipelines_, *recorder, "tfix_fused_pyramid", Precision::F32, {}, buffers, {},
+          detail::bytes_of(push),
+          {detail::groups_for(u32(l2.width)), detail::groups_for(u32(l2.height)), u32(kTfixLevels)});
+      !ok)
+    return std::unexpected(ok.error());
+  auto pyramid = recorder->finish();
+  if (!pyramid) return std::unexpected(std::move(pyramid.error()));
+  made->steps.push_back(std::move(*pyramid));
+  return made;
+}
+
 std::expected<void, Refusal> TfixFusedEngine::enqueue_encoder(BackendQueue& queue, const BufferView& rgb,
                                                               const BufferView& packed) {
   const kernels::TfixPacked p = kernels::tfix_packed(height_, width_, half_);
@@ -229,42 +278,9 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_encoder(BackendQueue& queu
   const std::array<BufferView, 15> io{rgb, packed};
   Steps* steps = steps_.find(io);
   if (steps == nullptr) {
-    auto made = std::make_unique<Steps>();
-    made->io = io;
-    if (half_) {
-      auto recorder = Recorder::begin(context_, memory_);
-      if (!recorder) return std::unexpected(std::move(recorder.error()));
-      const PoolPush push{height_, width_, u32(static_cast<std::int64_t>(p.image))};
-      const std::array buffers{rgb, packed};
-      if (auto ok = detail::run(pipelines_, *recorder, "tfix_fused_pool", Precision::F32, {}, buffers, {},
-                                detail::bytes_of(push),
-                                {detail::groups_for(u32(width_)), detail::groups_for(u32(height_)), 1});
-          !ok)
-        return ok;
-      auto pool = recorder->finish();
-      if (!pool) return std::unexpected(std::move(pool.error()));
-      made->steps.push_back(std::move(*pool));
-    }
-    auto recorder = Recorder::begin(context_, memory_);
-    if (!recorder) return std::unexpected(std::move(recorder.error()));
-    PyramidPush push{height_,
-                     width_,
-                     half_ ? u32(static_cast<std::int64_t>(p.image)) : 0U,
-                     u32(static_cast<std::int64_t>(p.traits)),
-                     {}};
-    for (std::size_t l = 0; l < 3; ++l) push.pyramid[l] = u32(static_cast<std::int64_t>(p.pyramid[l]));
-    const kernels::TfixDims l2 = kernels::tfix_level(2, height_, width_);
-    const std::array buffers{half_ ? packed : rgb, packed};
-    if (auto ok = detail::run(
-            pipelines_, *recorder, "tfix_fused_pyramid", Precision::F32, {}, buffers, {},
-            detail::bytes_of(push),
-            {detail::groups_for(u32(l2.width)), detail::groups_for(u32(l2.height)), u32(kTfixLevels)});
-        !ok)
-      return ok;
-    auto pyramid = recorder->finish();
-    if (!pyramid) return std::unexpected(std::move(pyramid.error()));
-    made->steps.push_back(std::move(*pyramid));
-    steps = steps_.keep(std::move(made), retired_);
+    auto made = make_encoder_steps(io);
+    if (!made) return std::unexpected(std::move(made.error()));
+    steps = steps_.keep(std::move(*made), retired_);
   }
   std::size_t next = 0;
   if (half_) {
@@ -284,6 +300,13 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_encoder(BackendQueue& queu
 
 std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::span<const BufferView> io) {
   if (Steps* found = steps_.find(io)) return found;
+  auto made = make_window_steps(io);
+  if (!made) return std::unexpected(std::move(made.error()));
+  return steps_.keep(std::move(*made), retired_);
+}
+
+std::expected<std::unique_ptr<TfixFusedEngine::Steps>, Refusal> TfixFusedEngine::make_window_steps(
+    std::span<const BufferView> io) {
   auto made = std::make_unique<Steps>();
   std::ranges::copy(io, made->io.begin());
   // Bindings of the kernels (tfix_fused.glsl): 0-6 kept buffers, 7-13 images, 14 area, 15 output.
@@ -333,7 +356,7 @@ std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::
         !ok)
       return std::unexpected(ok.error());
   }
-  return steps_.keep(std::move(made), retired_);
+  return made;
 }
 
 std::expected<void, Refusal> TfixFusedEngine::enqueue_window(BackendQueue& queue,

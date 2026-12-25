@@ -160,6 +160,8 @@ struct GmfssProbe {
   kernels::RifeGeometry geometry;
   int width = 0;
   int height = 0;
+  gpu::Lane pair_lane = gpu::Lane::Pair;  // like RifeProbe's, for each of the two engines
+  gpu::Lane fusion_lane = gpu::Lane::Interpolate;
 };
 std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, gpu::Engine& pair,
                                                         gpu::Engine& fusion, const GmfssProbe& probe);

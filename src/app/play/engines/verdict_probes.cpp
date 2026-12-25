@@ -1019,7 +1019,7 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
   // features reused where the engine keeps them (the CUDA pair engine).
   constexpr std::array<std::array<float, 2>, 2> kPairInstants{{{0.25F, 0.5F}, {0.25F, 0.0F}}};
   for (std::size_t pair_index = 0; pair_index < 2; ++pair_index) {
-    backend.use_lane(gpu::Lane::Pair);
+    backend.use_lane(probe.pair_lane);
     if (auto ok = ops.gmfss_frames((*images)[pair_index]->tensor(), (*images)[pair_index + 1]->tensor(),
                                    (*frames)->tensor());
         !ok)
@@ -1028,7 +1028,7 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
     const std::array pair_in{(*frames)->tensor()};
     if (auto paired = backend.enqueue(pair, pair_in, *pair_outputs); !paired)
       return std::unexpected(std::move(paired.error()));
-    backend.use_lane(gpu::Lane::Interpolate);
+    backend.use_lane(probe.fusion_lane);
     for (const float t : kPairInstants[pair_index]) {
       if (t <= 0.0F) continue;
       std::array results{(*padded)->tensor()};

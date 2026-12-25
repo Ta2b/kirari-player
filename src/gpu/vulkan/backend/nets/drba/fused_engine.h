@@ -137,6 +137,7 @@ class DrbaFusedEngine final : public Engine {
     }
   };
   std::expected<Glue*, Refusal> glue_for(std::span<const BufferView, 4> io, bool motion);
+  std::expected<std::unique_ptr<Glue>, Refusal> make_glue(std::span<const BufferView, 4> io, bool motion);
   // Block k: its glue (k ≥ 1), the fixed part of its head (except in a times-only call), then its remainder.
   std::expected<void, Refusal> enqueue_block(BackendQueue& queue, const Glue& glue, int k, bool times_only);
   BufferView scratch(std::size_t offset, std::int64_t elements) const;

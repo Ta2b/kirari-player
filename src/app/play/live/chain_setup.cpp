@@ -333,12 +333,6 @@ void note_drba_fused(ChainEngines& c, const DrbaFusedUse& fused, bool tried) {
     log_channel("app")->warn("fused DistilDRBA unavailable ({}): whole DistilDRBA", fused.declined);
 }
 
-// --gmfss-lanes: GMFSS alone on the parallel lanes. Then shot by shot (settle_shot_plan).
-void settle_chain(ChainEngines& c, const PlayOptions& o) {
-  if (c.gmfss_use == GmfssUse::Only && o.gmfss_lanes) c.one_lane = false;
-  settle_shot_plan(c);
-}
-
 }  // namespace
 
 void take_trials(ChainEngines& c, const PlayOptions& o) {
@@ -753,7 +747,7 @@ Prepared load_engines(Player& p, const gpu::BackendInit& init, ChainEngines& c, 
   if (!*rife) return std::nullopt;
   // Shot by shot may return DistilDRBA: decided before the verdict, which then neither builds its reference
   // nor names it in the crash key.
-  settle_chain(c, p.options);
+  settle_shot_plan(c);
   if (!c.drba)
     std::erase_if(c.native_networks, [](const NativeNetwork& n) { return n.role == NativeRole::Drba; });
   if (auto failed = loaded_chain_refused(p, init, c, settings, want_gmfss_only))

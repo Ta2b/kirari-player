@@ -18,6 +18,7 @@
 #include "gpu/nvidia/tensor_access.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
+#include "onnx/gmflow_onnx_view.h"
 #include "onnx/gmfss_fused.h"
 #include "onnx/gmfss_pair_native.h"
 #include "onnx/gmfss_pair_split.h"
@@ -93,15 +94,18 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
     return refuse(RefusalCode::ShapeInvalid, "CUDA GMFSS pair: artifact size inconsistent");
   auto bytes = onnx::read_gmfss_piece(artifact.path.parent_path(), manifest->pieces[0], manifest->digests[0]);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  auto nets = onnx::gmfss_pair_nets(*bytes);
+  // Read once for GMFlow, the FeatureNet and the MetricNet: twelve thousand nodes, millions of weights.
+  const auto model = lower::onnx::read_onnx(*bytes);
+  if (!model) return refuse(RefusalCode::ModelUnreadable, model.error().detail);
+  const onnx::OnnxView pair(*model);
+  auto nets = onnx::gmfss_pair_nets(pair);
   if (!nets) return std::unexpected(std::move(nets.error()));
   FusedScratch loading;
   if (auto ok = cuda_check(cudaStreamCreateWithFlags(&loading.stream, cudaStreamNonBlocking),
                            "CUDA GMFSS pair: loading lane");
       !ok)
     return std::unexpected(std::move(ok.error()));
-  auto direct =
-      GmfssPairEngine::load_direct(*bytes, *nets, manifest->height, manifest->width, loading.stream);
+  auto direct = GmfssPairEngine::load_direct(pair, *nets, manifest->height, manifest->width, loading.stream);
   if (!direct) return std::unexpected(std::move(direct.error()));
   const auto ms =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
