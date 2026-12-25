@@ -104,6 +104,19 @@ class TestListener final : public SourceListener {
     changed_.notify_all();
   }
 
+  void reading_file(bool on) override {
+    std::scoped_lock lock(mutex_);
+    const auto now = std::chrono::steady_clock::now();
+    if (on) reading_since_ = now;
+    if (!on) reads_.push_back(now - reading_since_.value_or(now));
+    if (!on) reading_since_.reset();
+  }
+
+  // How long each read of the file held the thread, in order; nothing if one is still going on.
+  std::vector<std::chrono::steady_clock::duration> reads() const {
+    std::scoped_lock lock(mutex_);
+    return reading_since_ ? std::vector<std::chrono::steady_clock::duration>{} : reads_;
+  }
   bool wait_held_back() {
     std::unique_lock lock(mutex_);
     return changed_.wait_for(lock, kTimeout, [&] { return held_back_; });
@@ -145,6 +158,8 @@ class TestListener final : public SourceListener {
   ReadExtent read_;
   std::vector<Refusal> failures_;
   bool held_back_ = false;
+  std::optional<std::chrono::steady_clock::time_point> reading_since_;
+  std::vector<std::chrono::steady_clock::duration> reads_;
 };
 
 }  // namespace kirari::media::test

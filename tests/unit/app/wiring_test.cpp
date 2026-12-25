@@ -10,6 +10,7 @@
 
 #include "../../support/eventually.h"
 #include "../audio/fake_sink.h"
+#include "app/play/player/player_notices.h"
 #include "audio/audio_thread.h"
 #include "audio/output.h"
 #include "doubles.h"
@@ -122,6 +123,20 @@ TEST_CASE("Orders to the threads: no sound to wait for while there is no audio o
   CHECK(stages.sound_exhausted());
   fake->bring_back();  // an output: its sound is worth waiting for
   CHECK(kirari::test::eventually([&] { return !stages.sound_exhausted(); }));
+}
+
+TEST_CASE("Mail to main: for how long the source waits for the file", "[app][clock]") {
+  MainInbox inbox(kMainInboxBounds);
+  MainMail mail(inbox, nullptr);
+  CHECK(mail.file_wait_us(host_now_us()) == 0);
+  mail.reading_file(true);
+  CHECK(mail.file_wait_us(host_now_us() + 3'000'000) >= 3'000'000);
+  mail.reading_file(false);
+  CHECK(mail.file_wait_us(host_now_us() + 3'000'000) == 0);
+  // A read that lasts is said, a usual one is not.
+  CHECK_FALSE(slow_file_notice(0));
+  CHECK_FALSE(slow_file_notice(500'000));
+  CHECK(slow_file_notice(3'000'000));
 }
 
 namespace {

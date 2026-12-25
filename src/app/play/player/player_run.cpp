@@ -53,6 +53,7 @@
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_after.h"
 #include "app/play/player/player_engines.h"
+#include "app/play/player/player_notices.h"
 #include "app/play/player/player_screenshots.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
@@ -719,6 +720,7 @@ struct LoopRunner {
       p.ui.controls().warn(
           update_notice(load_update_state(p.update_news->file), p.update_news->ready_here.load()),
           host_now_us());
+    p.ui.controls().wait_for(slow_file_notice(pipeline.file_wait_us(host_now_us())));
     free_log.show(chain.live, session.stats().shown_fps);
   }
 
@@ -804,6 +806,7 @@ struct LoopRunner {
       follow_tracks();
     }
     follow_tracks();  // a round that failed too: its loss relaunches on the tracks it played
+    p.ui.controls().wait_for(std::nullopt);  // the next video does not wait for this one's file
     screen_saver.want(false);
     guard_chain_end(stuck, p, !session.quit_asked() && !scripted_run(p.options),
                     relaunch_from_stuck(Reopen{.next_file = chain.next_file}, p.relaunch_tracks()));
