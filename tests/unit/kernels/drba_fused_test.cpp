@@ -1,5 +1,5 @@
-// Split of fused DistilDRBA (spec/drba_fused.h): reductions, shapes and buffers of the graph at 1088 × 1920;
-// and its CPU reference (ref/drba_fused.h).
+// Split of fused DistilDRBA (spec/drba_fused.h): reductions and shapes of the graph at 1088 × 1920; and its
+// CPU reference (ref/drba_fused.h).
 #include "kernels/ref/drba_fused.h"
 
 #include <algorithm>
@@ -18,6 +18,8 @@ namespace kirari::kernels {
 namespace {
 
 static_assert(drba_fused_reduce(0) == 16 && drba_fused_reduce(1) == 8 && drba_fused_reduce(2) == 4);
+static_assert(kDrbaFusedImagePlanes == 3 * kDrbaFusedImages);
+static_assert(kDrbaFusedEncodePlanes == kDrbaFusedEncodeChannels * kDrbaFusedImages);
 
 TEST_CASE("Fused DRBA: a padded size is taken when the residual layers of each block are whole",
           "[kernels][drba_fused]") {
@@ -51,30 +53,6 @@ TEST_CASE("The shapes of the block inputs and outputs are those of the graph at 
   CHECK(y(1).height == 68);
   CHECK(y(2).height == 136);
   CHECK(y(2).width == 240);
-}
-
-TEST_CASE("Fused DRBA: the buffer layout, aligned, without overlap, in order", "[kernels][drba_fused]") {
-  const DrbaFusedLayout layout = drba_fused_layout(1088, 1920);
-  std::size_t end = 0;
-  for (int k = 0; k < kDrbaFusedBlocks; ++k) {
-    const auto i = static_cast<std::size_t>(k);
-    CHECK(layout.x[i] == end);
-    CHECK(layout.x[i] % 256 == 0);
-    end += drba_fused_align(static_cast<std::size_t>(drba_fused_stored(k, 1088, 1920).elements()) * 2);
-    CHECK(layout.y[i] == end);
-    CHECK(layout.y[i] % 256 == 0);
-    end += drba_fused_align(static_cast<std::size_t>(drba_fused_y(k, 1088, 1920).elements()) * 2);
-  }
-  CHECK(layout.bytes == end);
-  // About 24 MB at 1088 × 1920 (X2: 15 MB), no more.
-  CHECK(layout.bytes < std::size_t{25} << 20U);
-  CHECK(layout.bytes > std::size_t{20} << 20U);
-  // The encoder reads and writes in X2: the 3 planes of an image, like the 16 of an encoding, are multiples
-  // of 16 bytes at the smallest size.
-  const DrbaFusedDims smallest = drba_fused_stored(2, kDrbaAlign, kDrbaAlign);
-  CHECK((3 * smallest.height * smallest.width * 2) % 16 == 0);
-  CHECK(kDrbaFusedImagePlanes == 3 * kDrbaFusedImages);
-  CHECK(kDrbaFusedEncodePlanes == kDrbaFusedEncodeChannels * kDrbaFusedImages);
 }
 
 // --- The reference ---

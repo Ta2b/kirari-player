@@ -7,6 +7,7 @@ include(KirariSpirv)
 kirari_add_module(vk_backend
   SOURCES
     nets/drba/fused_engine.cpp
+    nets/drba/textures.cpp
     device/profile.cpp
     device/family.cpp
     io/frames.cpp

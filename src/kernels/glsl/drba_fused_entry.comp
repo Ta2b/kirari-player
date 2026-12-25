@@ -1,0 +1,70 @@
+#version 450
+// Fused DistilDRBA, the input X_0 of block 0, in planes: the three images reduced by sixteen, the mean of the
+// four pixels around the centre of each point, their encodings reduced by four, sampled at the corner that
+// the same four points share, then the instant. In two buffers, for the two parts of the block's head
+// (net/head_split.h): the first 48 channels, only for new images, then the ten others.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#include "tensor.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+// 1: new images; 0: another instant of the same ones.
+layout(constant_id = 0) const uint COLD = 0;
+
+layout(std430, binding = 0) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // 7 planes
+layout(std430, binding = 1) readonly buffer Pair12 { KIRARI_TENSOR v[]; } pair12;
+layout(std430, binding = 2) writeonly buffer Fixed { KIRARI_TENSOR v[]; } fixed_part;    // channels 0 to 47
+layout(std430, binding = 3) writeonly buffer Moving { KIRARI_TENSOR v[]; } moving_part;  // the ten others
+#define KIRARI_SAMPLED_AT 4
+#include "drba_fused_images.glsl"
+
+layout(push_constant) uniform Push {
+  uint height;  // of the images
+  uint width;
+} pc;
+
+// The colours of image n, three planes in pair01 or in pair12, at point o of X_0.
+vec3 reduced(uint n, uvec2 o) {
+  const uint plane = pc.height * pc.width;
+  vec3 sum = vec3(0.0);
+  [[unroll]] for (uint i = 0u; i < 4u; ++i) {
+    const uint at = (16u * o.y + 7u + (i >> 1u)) * pc.width + 16u * o.x + 7u + (i & 1u);
+    if (n < 2u) {
+      const uint from = 3u * n * plane + at;
+      sum += vec3(pair01.v[from], pair01.v[from + plane], pair01.v[from + 2u * plane]);
+    } else {
+      const uint from = 3u * plane + at;
+      sum += vec3(pair12.v[from], pair12.v[from + plane], pair12.v[from + 2u * plane]);
+    }
+  }
+  return sum * 0.25;
+}
+
+void main() {
+  const uvec2 o = gl_GlobalInvocationID.xy;
+  const uint width = pc.width / 16u;
+  const uint height = pc.height / 16u;
+  if (o.x >= width || o.y >= height) return;
+  const uint plane = height * width;
+  const uint at = o.y * width + o.x;
+  const vec2 corner = vec2(o) * 4.0 + 2.0;
+  if (COLD == 1u) {
+    [[unroll]] for (uint n = 0u; n < 3u; ++n) {
+      const vec3 color = reduced(n, o);
+      [[unroll]] for (uint c = 0u; c < 3u; ++c) fixed_part.v[(3u * n + c) * plane + at] = KIRARI_TENSOR(color[c]);
+    }
+    // The sixteen channels of each encoding, from the ninth of X_0; the last nine belong to the other part.
+    [[unroll]] for (uint c = 0u; c < 39u; c += 4u) {
+      const vec4 four = encoding_at(c / 16u, c % 16u / 4u, corner);
+      [[unroll]] for (uint i = 0u; i < 4u && c + i < 39u; ++i)
+        fixed_part.v[(9u + c + i) * plane + at] = KIRARI_TENSOR(four[i]);
+    }
+  }
+  [[unroll]] for (uint c = 36u; c < 48u; c += 4u) {
+    const vec4 four = encoding_at(2u, c % 16u / 4u, corner);
+    [[unroll]] for (uint i = 0u; i < 4u; ++i)
+      if (c + i >= 39u) moving_part.v[(c + i - 39u) * plane + at] = KIRARI_TENSOR(four[i]);
+  }
+  moving_part.v[9u * plane + at] = KIRARI_TENSOR(2.0 * float(pair01.v[6u * pc.height * pc.width]));
+}

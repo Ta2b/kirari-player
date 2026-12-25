@@ -28,8 +28,9 @@ enum class MemoryUse : std::uint8_t {
 enum class Tiling : std::uint8_t { Linear, Optimal };
 
 struct MemoryLimits {
-  // A larger request has its own block. Where the driver refuses a block (another program holds the card's
-  // memory), a small request takes a quarter of one, then only its size.
+  // A larger request has its own block, at its exact size, and so have images. Where the driver refuses a
+  // block (another program holds the card's memory), a small request takes a quarter of one, then only its
+  // size.
   VkDeviceSize block_size = VkDeviceSize{64} << 20U;
   VkDeviceSize budget = VkDeviceSize{2} << 30U;  // total of the blocks reserved on the device
   // Bytes of own blocks (larger than a block) kept empty in reserve: the networks' tensors and the 4K outputs
