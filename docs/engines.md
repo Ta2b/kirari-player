@@ -172,9 +172,13 @@ The deduced choice, in short:
 
 - with cooperative matrices, the first matrix candidate; on a small grid that would launch fewer than 768
   subgroups, the setting that launches them, K split included (`matrix_fill_first`, `net/conv_matrix.h`);
-- without them, tiled convolutions (`tiled`, `net_conv.glsl`, float sums) from 32 input channels, and the
-  one-pixel direct kernel below one quad of output channels; Winograd in packed fp16 for 3 × 3 convolutions as
-  in ncnn, then the packed two-pixel direct kernel;
+- without them, tiled convolutions (`tiled`, `net_conv.glsl`, float sums), which read their input by sixteen
+  channels: from 32 on, and 16 where the layer has 32 outputs, or 16 on NVIDIA's driver, which has settings of
+  its own (`Target::nvidia_tiles`, chosen on a T4 and an L4); the one-pixel direct kernel below one quad of
+  output channels; Winograd in packed fp16 for 3 × 3 convolutions as in ncnn, then the packed two-pixel direct
+  kernel. On a T4 at 900 MHz, 1080p, against tiles from 32 channels only and one setting for all cards: RIFE 4.25
+  61.0 → 44.3 ms per new image, DistilDRBA 17.1 → 14.3, TemporalFix 102.9 → 82.6 and 25.9 → 20.4 at half size,
+  SPAN b8f64 343 → 282, b5f48 168 → 128, ArtCNN C4F32 82.3 → 63.8;
 - depthwise convolutions on float16 Nhwc16 take the `depthwise` variant (four channels per invocation,
   contiguous 8-byte reads);
 - float-sum twins of every fp16-packed setting (`net/conv_float_twins.h`), so the strict gate and the unchecked
