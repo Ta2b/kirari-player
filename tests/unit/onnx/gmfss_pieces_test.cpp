@@ -36,9 +36,9 @@ GmfssPiecesManifest manifest() {
   const std::string digest(64, 'b');
   return {.height = 384,
           .width = 640,
-          .pieces = {"pair.onnx", "encode.onnx", "mask.onnx", "metric.onnx"},
-          .sizes = {10, 20, 30, 40},
-          .digests = std::vector<std::string>(4, digest)};
+          .pieces = {"pair.onnx", "encode.onnx", "backbone.onnx", "mask.onnx", "metric.onnx"},
+          .sizes = {10, 20, 30, 40, 50},
+          .digests = std::vector<std::string>(5, digest)};
 }
 
 // The tensors of a piece, inputs then outputs, are those that its cut names, the inputs with their shape.
@@ -132,20 +132,20 @@ TEST_CASE("GMFSS in pieces: the exported pair is cut", "[onnx][gmfss]") {
   CHECK(derived->parent_path() == dir.path());
   const auto cut = load_gmfss_pieces(kGmfssPairCut, *derived);
   REQUIRE(cut);
-  const std::array pieces{gmfss_piece(GmfssPiece::Encode, kHeight, kWidth),
-                          gmfss_piece(GmfssPiece::Mask, kHeight, kWidth),
-                          gmfss_piece(GmfssPiece::Metric, kHeight, kWidth)};
+  const std::array pieces{
+      gmfss_piece(GmfssPiece::Encode, kHeight, kWidth), gmfss_piece(GmfssPiece::Backbone, kHeight, kWidth),
+      gmfss_piece(GmfssPiece::Mask, kHeight, kWidth), gmfss_piece(GmfssPiece::Metric, kHeight, kWidth)};
   // Each holds its own weights, and the transformer's are in none.
   CHECK(check_pieces(*cut, dir.path(), pieces) < fs::file_size(pair));
 
   // Already there and intact: kept. A damaged piece is made again.
-  const fs::path mask = dir.path() / core::path_from_utf8(cut->pieces[2]);
+  const fs::path mask = dir.path() / core::path_from_utf8(cut->pieces[3]);
   const auto written = fs::last_write_time(mask);
   CHECK(derive_gmfss_pair_pieces(pair, kHeight, kWidth) == *derived);
   CHECK(fs::last_write_time(mask) == written);
   std::ofstream(mask, std::ios::binary) << "bytes";
   CHECK(derive_gmfss_pair_pieces(pair, kHeight, kWidth) == *derived);
-  CHECK(fs::file_size(mask) == cut->sizes[2]);
+  CHECK(fs::file_size(mask) == cut->sizes[3]);
 
   const auto odd = derive_gmfss_pair_pieces(pair, kHeight, kWidth + 16);
   REQUIRE_FALSE(odd);

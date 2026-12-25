@@ -48,6 +48,11 @@ inline bool gmfss_by_pixel(const lower::Graph& graph, lower::TensorId id) {
 std::expected<std::unique_ptr<Recording>, Refusal> gmfss_recording(
     VkContext& context, MemoryAllocator& memory, const std::function<Done(Recorder&)>& record);
 
+// What a view that holds something of both images, one after the other, holds of `image`, 0 or 1.
+inline BufferView gmfss_image_of(const BufferView& both, std::size_t image) {
+  return {.buffer = both.buffer, .offset = both.offset + image * (both.size / 2), .size = both.size / 2};
+}
+
 // The view of a tensor of an FP16 engine. Refused: InputMismatch (another type or shape, no memory).
 std::expected<BufferView, Refusal> gmfss_view(const Tensor& tensor, const Shape& shape,
                                               std::string_view name);

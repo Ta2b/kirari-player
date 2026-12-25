@@ -328,6 +328,19 @@ Done Recorder::fill(const BufferView& view, std::uint32_t value) {
   return {};
 }
 
+Done Recorder::copy(const BufferView& from, const BufferView& to) {
+  if (auto ok = open(); !ok) return ok;
+  if (from.buffer == VK_NULL_HANDLE || to.buffer == VK_NULL_HANDLE || from.size == 0 || from.size != to.size)
+    return refuse(RefusalCode::InputMismatch, std::format("copy of {} B over {} B", from.size, to.size));
+  const std::array views{from, to};
+  constexpr std::uint64_t kWritten = 0b10;
+  if (depends(views, false, kWritten)) barrier();
+  const VkBufferCopy region{.srcOffset = from.offset, .dstOffset = to.offset, .size = from.size};
+  context_->fn().vkCmdCopyBuffer(recording_->command_buffer_, from.buffer, to.buffer, 1, &region);
+  touch(views, 0, kWritten);
+  return {};
+}
+
 Done Recorder::commands(const std::function<void(VkCommandBuffer)>& record) {
   if (auto ok = open(); !ok) return ok;
   barrier();

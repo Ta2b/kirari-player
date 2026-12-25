@@ -47,8 +47,10 @@ class GmfssFlow {
   GmfssFlow(const GmfssFlow&) = delete;
   GmfssFlow& operator=(const GmfssFlow&) = delete;
 
-  // What the networks write or read, both images or both directions side by side: the features at a quarter
-  // and at an eighth, by pixel; the input and the output of the mask, those of the MetricNet.
+  // What the networks write or read. One image as GMFlow normalizes it, until the backbone has read it.
+  const BufferView& normalized() const { return zones_.normalized; }
+  // Both images or both directions one after the other: the features at a quarter and at an eighth, by pixel,
+  // kept until they are written again; the input and the output of the mask, those of the MetricNet.
   const BufferView& features_quarter() const { return zones_.features_quarter; }
   const BufferView& features_eighth() const { return zones_.features_eighth; }
   const BufferView& mask_input() const { return zones_.mask_input; }
@@ -62,6 +64,8 @@ class GmfssFlow {
     std::array<std::array<BufferView, kernels::kGmfssLevels>, 2> motions;
   };
 
+  // The features of the second image take the place of the first one's: the first of the pair that follows.
+  Done record_handover(Recorder& recorder) const;
   // From the features to the input of the mask, in as many submissions: a driver takes a card back when one
   // of them lasts more than two seconds, and the transformer is long on a slow card.
   static constexpr std::size_t kFlowParts = 4;
@@ -73,6 +77,7 @@ class GmfssFlow {
 
  private:
   struct Zones {
+    BufferView normalized;
     BufferView features_quarter;
     BufferView features_eighth;
     std::array<GmflowTransformer::Zones, 2> tokens;  // of each scale

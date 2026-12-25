@@ -33,7 +33,8 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::create
     const GmfssPiecesKey& key, std::vector<std::unique_ptr<VulkanEngine>> pieces, const GmflowNet& net) {
   if (pieces.size() != onnx::kGmfssPieces)
     return refuse(RefusalCode::ShapeInvalid, "GMFSS pair in pieces: number of pieces");
-  for (const GmfssPiece piece : {GmfssPiece::Encode, GmfssPiece::Mask, GmfssPiece::Metric}) {
+  for (const GmfssPiece piece :
+       {GmfssPiece::Encode, GmfssPiece::Backbone, GmfssPiece::Mask, GmfssPiece::Metric}) {
     if (auto ok = check_gmfss_piece(pieces[index_of(piece)]->net().graph(),
                                     onnx::gmfss_piece(piece, key.height, key.width));
         !ok)
@@ -48,10 +49,12 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::create
     return engine->pieces_[index_of(piece)]->net().graph();
   };
   // The halved images stay in planes; the kernels of the flow, then the splats, read the features by pixel.
-  const lower::Graph& encode = graph_of(GmfssPiece::Encode);
-  if (!std::ranges::all_of(encode.outputs, [&](lower::TensorId id) {
-        return encode.tensors[id].dims[1] == kernels::kGmfssImagePlanes || gmfss_by_pixel(encode, id);
-      }))
+  const auto features_by_pixel = [](const lower::Graph& graph) {
+    return std::ranges::all_of(graph.outputs, [&](lower::TensorId id) {
+      return graph.tensors[id].dims[1] == kernels::kGmfssImagePlanes || gmfss_by_pixel(graph, id);
+    });
+  };
+  if (!features_by_pixel(graph_of(GmfssPiece::Encode)) || !features_by_pixel(graph_of(GmfssPiece::Backbone)))
     return refuse(RefusalCode::InputMismatch, "GMFSS pair in pieces: features written in planes");
   const auto input_by_pixel = [&](GmfssPiece piece) {
     return gmfss_by_pixel(graph_of(piece), graph_of(piece).inputs[0]);
@@ -69,7 +72,7 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::create
   // The first pair would ask the driver for the pipelines one after the other.
   pipelines.rehearse([&] {
     for (std::size_t part = 0; part < GmfssFlow::kFlowParts; ++part) std::ignore = flow_part(part);
-    std::ignore = engine->make_steps(std::array<BufferView, 1 + kOutputs>{});
+    std::ignore = engine->make_steps({});
   });
   for (std::size_t part = 0; part < GmfssFlow::kFlowParts; ++part) {
     auto recording = flow_part(part);
@@ -99,13 +102,13 @@ void GmfssPairEngine::name_tensors() {
 }
 
 std::expected<std::unique_ptr<GmfssPairEngine::Steps>, Refusal> GmfssPairEngine::make_steps(
-    std::span<const BufferView> io) {
+    const decltype(Steps::io)& io) {
   auto made = std::make_unique<Steps>();
-  std::ranges::copy(io, made->io.begin());
-  const std::span<const BufferView> outputs = io.subspan(1);
-  GmfssFlow::Tensors tensors{.halves = {outputs[kHalf0], outputs[kHalf1]}, .motions = {}};
+  made->io = io;
+  GmfssFlow::Tensors tensors{.halves = {io[0], io[1]}, .motions = {}};
   for (std::size_t side = 0; side < 2; ++side)
-    std::ranges::copy(outputs.subspan(kMotions + 3 * side, 3), tensors.motions[side].begin());
+    std::copy_n(io.begin() + 2 + kernels::kGmfssLevels * side, kernels::kGmfssLevels,
+                tensors.motions[side].begin());
   auto motion = gmfss_recording(context_, memory_,
                                 [&](Recorder& r) { return flow_->record_motion(r, pipelines_, tensors); });
   if (!motion) return std::unexpected(std::move(motion.error()));
@@ -126,43 +129,78 @@ Done GmfssPairEngine::submit(BackendQueue& queue, GmfssPiece piece, std::span<co
   return queue.submit(**recording);
 }
 
+Done GmfssPairEngine::encode(BackendQueue& queue, const BufferView& frames, std::size_t side,
+                             const Image& image) {
+  const auto& [half, feature, source2, source3] = image;
+  // In the order of onnx::gmfss_piece.
+  if (auto ok = submit(queue, GmfssPiece::Encode, std::array{gmfss_image_of(frames, side)},
+                       std::array{feature, source2, source3, half, flow_->normalized()});
+      !ok)
+    return ok;
+  return submit(queue, GmfssPiece::Backbone, std::array{flow_->normalized()},
+                std::array{gmfss_image_of(flow_->features_quarter(), side),
+                           gmfss_image_of(flow_->features_eighth(), side)});
+}
+
+Done GmfssPairEngine::hand_over(BackendQueue& queue, const Image& from, const Image& to) {
+  decltype(Handover::io) io{};
+  std::ranges::copy(to, std::ranges::copy(from, io.begin()).out);
+  Handover& set = handovers_.of(io, retired_);
+  if (set.copies == nullptr) {
+    auto copies = gmfss_recording(context_, memory_, [&](Recorder& r) {
+      auto ok = flow_->record_handover(r);
+      for (std::size_t i = 0; ok && i < from.size(); ++i)
+        if (from[i] != to[i]) ok = r.copy(from[i], to[i]);
+      return ok;
+    });
+    if (!copies) return std::unexpected(std::move(copies.error()));
+    set.copies = std::move(*copies);
+  }
+  return queue.submit(*set.copies);
+}
+
 std::expected<void, Refusal> GmfssPairEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
   steps_.forget_destroyed(retired_);
+  handovers_.forget_destroyed(retired_);
+  // Nothing is left to the next pair if this one stops on the way.
+  std::optional<Image> last = std::exchange(last_, std::nullopt);
+  if (!std::exchange(follows_, false) ||
+      (last && std::ranges::any_of(*last, [&](const BufferView& view) { return steps_.gone(view); })))
+    last.reset();
+
   if (inputs.size() != 1 || outputs.size() != kOutputs)
     return refuse(RefusalCode::InputMismatch, "GMFSS pair: one input and fourteen outputs expected");
-  std::array<BufferView, 1 + kOutputs> io{};
-  const Shape frames{
+  const Shape frames_shape{
       .dims = {1, kernels::kGmfssFramePlanes, 2 * std::int64_t{height_}, 2 * std::int64_t{width_}}};
-  for (std::size_t i = 0; i < io.size(); ++i) {
-    auto view = i == 0 ? gmfss_view(inputs[0], frames, inputs_[0])
-                       : gmfss_view(outputs[i - 1], shapes_[i - 1], outputs_[i - 1]);
+  const auto frames = gmfss_view(inputs[0], frames_shape, inputs_[0]);
+  if (!frames) return std::unexpected(frames.error());
+  std::array<BufferView, kOutputs> outs{};
+  for (std::size_t i = 0; i < outs.size(); ++i) {
+    auto view = gmfss_view(outputs[i], shapes_[i], outputs_[i]);
     if (!view) return std::unexpected(std::move(view.error()));
-    io[i] = *view;
+    outs[i] = *view;
   }
 
+  decltype(Steps::io) io{outs[kHalf0], outs[kHalf1]};
+  std::ranges::copy(std::span(outs).subspan(kMotions), io.begin() + 2);
   Steps* steps = steps_.find(io);
   if (steps == nullptr) {
     auto made = make_steps(io);
     if (!made) return std::unexpected(std::move(made.error()));
     steps = steps_.keep(std::move(*made), retired_);
   }
-  const std::span<const BufferView> outs = std::span(io).subspan(1);
-  const auto feature = [&](std::size_t side, std::size_t level) {
-    return outs[kFeatures + 3 * side + level];
+  const auto image = [&](std::size_t side) {
+    Image of{outs[kHalf0 + side]};
+    std::ranges::copy(
+        std::span(outs).subspan(kFeatures + kernels::kGmfssLevels * side, kernels::kGmfssLevels),
+        of.begin() + 1);
+    return of;
   };
-  // In the order of onnx::gmfss_piece.
-  const std::array encoded{feature(0, 0),
-                           feature(1, 0),
-                           feature(0, 1),
-                           feature(1, 1),
-                           feature(0, 2),
-                           feature(1, 2),
-                           outs[kHalf0],
-                           outs[kHalf1],
-                           flow_->features_quarter(),
-                           flow_->features_eighth()};
-  if (auto ok = submit(queue, GmfssPiece::Encode, std::span(io).first(1), encoded); !ok) return ok;
+  // The first image before the second, whose tensors may still hold what the first one takes over.
+  if (auto ok = last ? hand_over(queue, *last, image(0)) : encode(queue, *frames, 0, image(0)); !ok)
+    return ok;
+  if (auto ok = encode(queue, *frames, 1, image(1)); !ok) return ok;
   for (const std::unique_ptr<Recording>& part : flow_parts_)
     if (auto ok = queue.submit(*part); !ok) return ok;
   if (auto ok = submit(queue, GmfssPiece::Mask, std::array{flow_->mask_input()}, std::array{flow_->mask()});
@@ -173,7 +211,9 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue(BackendQueue& queue, std::
           submit(queue, GmfssPiece::Metric, std::array{flow_->metric_input()}, std::array{flow_->metric()});
       !ok)
     return ok;
-  return queue.submit(*steps->metric);
+  if (auto ok = queue.submit(*steps->metric); !ok) return ok;
+  last_ = image(1);
+  return {};
 }
 
 }  // namespace kirari::gpu::vk

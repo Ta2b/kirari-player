@@ -156,6 +156,16 @@ TEST_CASE("execution: a barrier between dependent commands only", "[vk_compute][
     return r.fill(middle.view.buffer, 0);
   });
   CHECK(fills->barriers() == 1);
+  // A copy waits for what it reads, and only then: the next one reads the same range.
+  const std::unique_ptr<Recording> copies = record(rig, [&](Recorder& r) -> Done {
+    if (auto ok = transfer(rig, r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
+    if (auto ok = r.copy(middle.view.buffer, aside.view.buffer); !ok) return ok;
+    return r.copy(middle.view.buffer, dst.view.buffer);
+  });
+  CHECK(copies->barriers() == 1);
+  run(rig, *copies);
+  CHECK(max_abs_diff(download_rgb(rig, aside), download_rgb(rig, middle)) == 0.0F);
+  CHECK(max_abs_diff(download_rgb(rig, dst), download_rgb(rig, middle)) == 0.0F);
   // Two reads of the same buffer (readonly binding of the shader) do not get in each other's way; writing
   // what an earlier dispatch only read needs the barrier.
   const std::unique_ptr<Recording> reads = record(rig, [&](Recorder& r) -> Done {
@@ -414,6 +424,8 @@ TEST_CASE("execution: refusals of the Recorder and of the submissions", "[vk_com
   const std::array empty{BufferView{}, b.view.buffer};
   require_refusal(recorder.dispatch(pipeline, empty, {}, push, {1, 1, 1}), RefusalCode::InputMismatch);
   require_refusal(recorder.fill({.buffer = a.view.buffer.buffer, .offset = 2, .size = 8}, 0),
+                  RefusalCode::InputMismatch);
+  require_refusal(recorder.copy(a.view.buffer, {.buffer = b.view.buffer.buffer, .offset = 0, .size = 8}),
                   RefusalCode::InputMismatch);
   // The pool only holds one set: each dispatch opens another, up to kMaxPools; the next one is refused before
   // the driver.

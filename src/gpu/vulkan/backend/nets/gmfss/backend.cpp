@@ -75,6 +75,7 @@ std::expected<GmfssPlan, Refusal> pair_plan(const std::filesystem::path& path) {
       .asked = {.dims = {1, kernels::kGmfssFramePlanes, 2 * std::int64_t{h}, 2 * std::int64_t{w}}},
       .manifest = std::move(*manifest),
       .networks = {{.piece = onnx::gmfss_piece(GmfssPiece::Encode, h, w), .output_by_pixel = true},
+                   {.piece = onnx::gmfss_piece(GmfssPiece::Backbone, h, w), .output_by_pixel = true},
                    {.piece = onnx::gmfss_piece(GmfssPiece::Mask, h, w), .input_by_pixel = true},
                    {.piece = onnx::gmfss_piece(GmfssPiece::Metric, h, w), .input_by_pixel = true}}};
 }

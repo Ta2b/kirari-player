@@ -6,8 +6,10 @@
 
 #include "gpu/vulkan/backend/nets/gmfss/chain.h"
 #include "gpu/vulkan/backend/nets/gmfss/flow_weights.h"
+#include "gpu/vulkan/backend/nets/gmfss/pieces.h"
 #include "gpu/vulkan/backend/nets/gmfss/transformer_matrix.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
+#include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife_fused.h"
 #include "onnx/gmflow_attention.h"
 
@@ -82,9 +84,13 @@ VkDeviceSize GmfssFlow::lay_out(VkBuffer buffer) {
     };
     (one(fill), ...);
   };
+  region([&](VkDeviceSize& at) {  // from one pair to the next
+    zones_.features_quarter = view(at, 2 * quarter * kTokenBytes);
+    zones_.features_eighth = view(at, 2 * eighth * kTokenBytes);
+  });
   region(
+      [&](VkDeviceSize& at) { zones_.normalized = view(at, fusion * kernels::kGmfssImagePlanes * 2); },
       [&](VkDeviceSize& at) {  // until the tokens at a quarter are there
-        zones_.features_eighth = view(at, 2 * eighth * kTokenBytes);
         tokens_eighth = {.tokens = view(at, rooms[kEighth].tokens),
                          .turned = view(at, rooms[kEighth].tokens),
                          .message = view(at, rooms[kEighth].tokens),
@@ -93,7 +99,6 @@ VkDeviceSize GmfssFlow::lay_out(VkBuffer buffer) {
       [&](VkDeviceSize& at) { tokens_quarter.tokens = view(at, rooms[kQuarter].tokens); },  // until the mask
       [&](VkDeviceSize& at) { zones_.fine = view(at, 2 * fusion * kVectorBytes); });
   region(
-      [&](VkDeviceSize& at) { zones_.features_quarter = view(at, 2 * quarter * kTokenBytes); },
       [&](VkDeviceSize& at) { tokens_quarter.turned = view(at, rooms[kQuarter].tokens); },
       [&](VkDeviceSize& at) {
         zones_.mask_input = view(at, 2 * quarter * (by_pixel_.mask ? 144U : 130U) * 2);
@@ -147,6 +152,12 @@ Chain::Groups by_pixels(const SizePush& size) {
 }
 
 }  // namespace
+
+Done GmfssFlow::record_handover(Recorder& recorder) const {
+  for (const BufferView& features : {zones_.features_quarter, zones_.features_eighth})
+    if (auto ok = recorder.copy(gmfss_image_of(features, 1), gmfss_image_of(features, 0)); !ok) return ok;
+  return {};
+}
 
 Done GmfssFlow::record_eighth(Recorder& recorder, PipelineCache& pipelines) const {
   const GmflowTransformer::Zones& tokens = zones_.tokens[kEighth];
