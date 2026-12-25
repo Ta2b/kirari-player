@@ -43,8 +43,8 @@ i18n::Translated engine_offer(const std::filesystem::path& notices, const GpuFac
                               const EnginesHere& here, const core::Settings& engines);
 
 // The playback waits for a read of the file that has lasted wait_us: said past two seconds, when the frames
-// decoded ahead have run out. Without it the picture is still, up to the twenty seconds the reads are
-// retried.
+// decoded ahead have run out. The cause is not known here: a disk or a network share that does not answer, a
+// download without its index, a hole to cross.
 std::optional<i18n::Translated> slow_file_notice(std::int64_t wait_us);
 
 }  // namespace kirari::app::play

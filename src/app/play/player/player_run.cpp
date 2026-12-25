@@ -806,6 +806,7 @@ struct LoopRunner {
       follow_tracks();
     }
     follow_tracks();  // a round that failed too: its loss relaunches on the tracks it played
+    p.ui.controls().wait_for(std::nullopt);  // the next video does not wait for this one's file
     screen_saver.want(false);
     guard_chain_end(stuck, p, !session.quit_asked() && !scripted_run(p.options),
                     relaunch_from_stuck(Reopen{.next_file = chain.next_file}, p.relaunch_tracks()));

@@ -69,7 +69,7 @@ i18n::Translated engine_offer(const std::filesystem::path& notices, const GpuFac
 std::optional<i18n::Translated> slow_file_notice(std::int64_t wait_us) {
   constexpr std::int64_t kSlowReadUs = 2'000'000;
   if (wait_us < kSlowReadUs) return std::nullopt;
-  return i18n::ui_tr("Waiting for the file: its disk or network share is slow to answer");
+  return i18n::ui_tr("Waiting for the file: reading it takes longer than usual");
 }
 
 }  // namespace kirari::app::play
