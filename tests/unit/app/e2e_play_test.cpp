@@ -384,8 +384,9 @@ TEST_CASE("End to end: Ctrl+I pressed twice on a 60 fps video leaves the next ep
   const std::size_t next = run.output.find("next episode: Show - 02.mkv");
   REQUIRE(next != std::string::npos);
   CHECK(run.output.substr(0, next).contains("live interpolation: ×0"));
-  if (run.output.contains("RIFE model not found")) SKIP("no interpolation model on this machine");
-  CHECK(run.output.substr(next).contains("Show - 02.mkv: RIFE"));
+  // The interpolation is asked for again: it plays, or its model is missing on this machine.
+  const std::string second = run.output.substr(next);
+  CHECK((second.contains("Show - 02.mkv: RIFE") || second.contains("RIFE model not found")));
 }
 
 // The grade before the warp follows what the screen last published: an episode opened after another one must
