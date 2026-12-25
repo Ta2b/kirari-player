@@ -19,7 +19,8 @@ namespace kirari::app::play {
 inline constexpr double kWatchedShare = 0.85;
 // The playback an episode needs (played_time.h), or a tenth of it below 20 minutes: less than what follows
 // kWatchedShare, so an episode resumed before that point and played to its end always counts. Resumed just
-// before it and left at the ending theme, it may not: the next episode then brings the list up to date.
+// before it and left at the ending theme, it may not: the next episode then brings the list up to date, and
+// the last one of a series has to be played again.
 inline constexpr std::int64_t kWatchedPlayedUs = 120'000'000;
 inline constexpr std::int64_t kWatchedPlayedPart = 10;
 
