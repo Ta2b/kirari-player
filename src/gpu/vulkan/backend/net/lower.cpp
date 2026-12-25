@@ -12,6 +12,7 @@
 #include "gpu/vulkan/backend/net/alias.h"
 #include "gpu/vulkan/backend/net/conv_cn_wino.h"
 #include "gpu/vulkan/backend/net/conv_depthwise.h"
+#include "gpu/vulkan/backend/net/conv_ends.h"
 #include "gpu/vulkan/backend/net/conv_held_wino.h"
 #include "gpu/vulkan/backend/net/conv_lane_wino.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
@@ -271,6 +272,7 @@ std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const Kern
   if (choice.variant.starts_with(detail::kLaneWino)) return conv_lane_wino(index, choice);
   if (choice.variant == detail::kRelay) return conv_relay(index);
   if (choice.variant == detail::kBlockEnd) return conv_block_end(index);
+  if (detail::ends_kernel(choice)) return conv_ends(index);
   return choice.variant.starts_with("coopmat") ? conv_matrix(index, choice) : conv(index, choice);
 }
 
@@ -576,6 +578,7 @@ std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const
   Lowerer lowerer(graph, target,
                   plan_aliases(graph, target.storage_alignment, target.concat_in_place, target.split_views));
   lowerer.fuse_across_nodes(choices);
+  if (auto ok = lowerer.take_ends(choices); !ok) return std::unexpected(ok.error());
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     if (auto ok = lowerer.node(k, choices[k]); !ok) return std::unexpected(ok.error());
   }

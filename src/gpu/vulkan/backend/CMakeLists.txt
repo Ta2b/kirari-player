@@ -50,6 +50,7 @@ kirari_add_module(vk_backend
     net/conv_resident.cpp
     net/conv_lane_wino.cpp
     net/conv_relay.cpp
+    net/conv_ends.cpp
     net/wino_conv.cpp
     net/lower_conv.cpp
     net/lower_copy.cpp
@@ -200,10 +201,23 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_relay_c64|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=64"
     "net_conv_relay_c48_by8|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_MATRIX_EIGHT"
     "net_conv_relay_c64_by8|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_MATRIX_EIGHT"
+    "net_conv_relay_c48_planes|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_RELAY_PLANES"
+    "net_conv_relay_c64_planes|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_RELAY_PLANES"
+    "net_conv_relay_c48_planes_by8|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_RELAY_PLANES,KIRARI_MATRIX_EIGHT"
+    "net_conv_relay_c64_planes_by8|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_RELAY_PLANES,KIRARI_MATRIX_EIGHT"
     "net_conv_block_end_c48|${shaders}/net_conv_block_end.comp|KIRARI_RELAY_CHANNELS=48"
     "net_conv_block_end_c64|${shaders}/net_conv_block_end.comp|KIRARI_RELAY_CHANNELS=64"
     "net_conv_block_end_c48_by8|${shaders}/net_conv_block_end.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_MATRIX_EIGHT"
     "net_conv_block_end_c64_by8|${shaders}/net_conv_block_end.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_MATRIX_EIGHT"
+    # The layers at both ends of these blocks (net/conv_ends.h), by the tensors that they read besides the image.
+    "net_conv_ends_c48_s0|${shaders}/net_conv_ends.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_ENDS_SOURCES=0"
+    "net_conv_ends_c48_s3|${shaders}/net_conv_ends.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_ENDS_SOURCES=3"
+    "net_conv_ends_c64_s0|${shaders}/net_conv_ends.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_ENDS_SOURCES=0"
+    "net_conv_ends_c64_s3|${shaders}/net_conv_ends.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_ENDS_SOURCES=3"
+    "net_conv_ends_c48_s0_by8|${shaders}/net_conv_ends.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_ENDS_SOURCES=0,KIRARI_MATRIX_EIGHT"
+    "net_conv_ends_c48_s3_by8|${shaders}/net_conv_ends.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_ENDS_SOURCES=3,KIRARI_MATRIX_EIGHT"
+    "net_conv_ends_c64_s0_by8|${shaders}/net_conv_ends.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_ENDS_SOURCES=0,KIRARI_MATRIX_EIGHT"
+    "net_conv_ends_c64_s3_by8|${shaders}/net_conv_ends.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_ENDS_SOURCES=3,KIRARI_MATRIX_EIGHT"
     # Target::wino_cn (NVIDIA): 96 channels (DistilDRBA's tail), and float sums at each width
     # (kWinoRecipeChannels, kWinoFloatChannels).
     "net_conv_c96_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=96"

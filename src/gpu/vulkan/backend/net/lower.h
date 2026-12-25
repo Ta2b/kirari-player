@@ -65,6 +65,10 @@ class Lowerer {
     fuse_ = true;
     choices_ = choices;
   }
+  // The kernels among these choices, one per node, that compute the node before theirs as well
+  // (net/conv_ends.h): that one is absorbed, and what it reads is stored apart. Before the first node;
+  // refusal: FeatureUnavailable.
+  std::expected<void, Refusal> take_ends(std::span<const KernelChoice> choices);
   // The dispatches that compute any rows of their output, in the order of the program.
   std::span<const BandDispatch> bands() const { return bands_; }
 
@@ -166,7 +170,7 @@ class Lowerer {
   // dispatch of `node`: they emit nothing, and the tensors in between are never written.
   void absorb(std::size_t node, std::span<const std::size_t> nodes);
   // The kernel of the chosen variant: direct, coopmat, coopmat_m8, cN_wino, winograd_tiles, resident,
-  // held_wino, matrix_wino, lane_wino, relay or block_end.
+  // held_wino, matrix_wino, lane_wino, relay, block_end, from_image or joined.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
@@ -212,6 +216,8 @@ class Lowerer {
   // The kernels of SPAN's blocks with their weights in registers (net/conv_relay.cpp).
   std::expected<void, Refusal> conv_relay(std::size_t index);
   std::expected<void, Refusal> conv_block_end(std::size_t index);
+  // The layers at both ends of these blocks, with the node before each (net/conv_ends.cpp).
+  std::expected<void, Refusal> conv_ends(std::size_t index);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);
 
   const lower::Graph& graph_;

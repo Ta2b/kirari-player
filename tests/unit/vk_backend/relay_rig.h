@@ -20,7 +20,7 @@ namespace kirari::gpu::vk::test {
 // A GeForce RTX of so many units.
 net::Target relay_target(std::uint32_t units = 60);
 
-inline constexpr std::size_t kBandWords = 12;  // of the push block of these kernels, which no other one has
+inline constexpr std::size_t kBandWords = 15;  // of the push block of these kernels, which no other one has
 
 bool relay_kernel(const net::KernelChoice& choice);
 
@@ -32,7 +32,14 @@ std::optional<net::KernelChoice> relay_offer(const lower::Graph& graph, std::siz
 // the 1 × 1 that reads the first of these outputs, the last two and that of the first block, joined.
 lower::Graph span_trunk(std::int64_t channels, int blocks, std::int64_t height, std::int64_t width);
 
-// The choices of a graph with the new kernels wherever they are offered; around them, the direct ones.
+// The whole network in small: these blocks after a 3 × 3 over the 2 × 2 values that the image has for each
+// pixel, then the 1 × 1 back to as many channels and the 3 × 3 that gives 4 × 4 values for each. cells: the
+// order of the first ones.
+lower::Graph small_span(std::int64_t channels, int blocks, std::int64_t height, std::int64_t width,
+                        lower::BlockMode cells = lower::BlockMode::Dcr);
+
+// The choices of a graph with the new kernels wherever they are offered, those of the ends (net/conv_ends.h)
+// included; around them, the direct ones.
 std::vector<net::KernelChoice> relay_choices(const lower::Graph& graph, const net::Target& target);
 
 // The forms of these kernels that a device runs, with the target that asks for each: their products written

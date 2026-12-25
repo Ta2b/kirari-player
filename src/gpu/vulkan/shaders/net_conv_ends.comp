@@ -1,0 +1,208 @@
+#version 450
+// The linear layers at both ends of SPAN's blocks, on cooperative matrices, from the image that the network reads and
+// from SOURCES tensors of C channels, to C channels. SOURCES 0: the 3 × 3 that opens the network. SOURCES 3: the
+// 1 × 1 that closes it, over the output of the former and three other tensors: as the former is linear, its share is
+// again a 3 × 3 of the image, four to five times smaller than that output (net/conv_ends.h).
+//
+// The weights stay in the registers of the lanes, without shared memory or barrier, as for the end of a block
+// (net_conv_block_end.comp): the subgroups of a group take turns at segments of eight pixels, the cells of a product
+// (net_matrix_lanes.glsl). A step is sixteen inputs of a segment, those of the image first. As soon as the products have
+// what a step has read, its registers take what a later one reads, of the next segment most often. A group goes down
+// columns of segments: two of the three rows of the image that a segment needs are those of the one above. It computes
+// the rows that the dispatch asks for (net_band.glsl).
+//
+// A pixel is 2 × 2 values of each of the three planes of the image. Sums in float32: most of the noise of the image
+// that the network gives came from these layers when they had float16 ones.
+//
+// Reference: lower/op_window.cpp (eval_conv).
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+layout(local_size_x = 256) in;
+
+layout(constant_id = 0) const uint W = 960;     // of the output
+layout(constant_id = 1) const uint H = 540;
+layout(constant_id = 2) const uint GROUPS = 1;  // of the dispatch
+const uint C = KIRARI_RELAY_CHANNELS;           // 64 or 48
+const uint SOURCES = KIRARI_ENDS_SOURCES;       // 0 or 3
+
+const uint KT = C / 16u;                        // sixteens of channels
+const uint IMAGE_STEPS = 7u, STEPS = IMAGE_STEPS + SOURCES * KT;
+// The subgroups that share the outputs of a segment: 64 matrices take all the registers of a lane.
+const uint PARTS = STEPS * KT >= 64u ? 2u : 1u, OWN = KT / PARTS;
+// The steps read ahead: as many as a segment has, or half of them for a lane that holds 48 matrices.
+const uint AHEAD = STEPS * OWN == 48u ? STEPS / 2u : STEPS;
+
+layout(std430, binding = 0) readonly buffer Image { uint v[]; } image;       // two values of a row of a plane
+layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;  // [part][step][sixteen of outputs][lane]
+layout(std430, binding = 2) readonly buffer Bias { vec2 v[]; } bias;         // [part][sixteen of outputs][lane / 4]
+layout(std430, binding = 3) writeonly buffer Dst4 { uvec4 v[]; } dst4;       // by eight, four and two channels
+layout(std430, binding = 3) writeonly buffer Dst2 { uvec2 v[]; } dst2;
+layout(std430, binding = 3) writeonly buffer Dst1 { uint v[]; } dst1;
+#if KIRARI_ENDS_SOURCES == 3
+layout(std430, binding = 4) readonly buffer First4 { uvec4 v[]; } first4;
+layout(std430, binding = 4) readonly buffer First2 { uvec2 v[]; } first2;
+layout(std430, binding = 5) readonly buffer Second4 { uvec4 v[]; } second4;
+layout(std430, binding = 5) readonly buffer Second2 { uvec2 v[]; } second2;
+layout(std430, binding = 6) readonly buffer Third4 { uvec4 v[]; } third4;
+layout(std430, binding = 6) readonly buffer Third2 { uvec2 v[]; } third2;
+uvec4 source4(const uint k, uint at) { return k == 0u ? first4.v[at] : k == 1u ? second4.v[at] : third4.v[at]; }
+uvec2 source2(const uint k, uint at) { return k == 0u ? first2.v[at] : k == 1u ? second2.v[at] : third2.v[at]; }
+#else
+uvec4 source4(const uint k, uint at) { return uvec4(0u); }
+uvec2 source2(const uint k, uint at) { return uvec2(0u); }
+#endif
+
+#define KIRARI_LANE_SUM float
+#include "net_band.glsl"
+#include "net_matrix_lanes.glsl"
+
+const uint TURNS = gl_WorkGroupSize.x / 32u / PARTS;
+const uint SEGMENTS = (W + 7u) / 8u;  // of a row
+const uint PLANE = 2u * H * W;        // words of a plane of the image, whose rows have W
+
+// --- Segments ---
+
+// The first column of a segment and its row, counted from the first of the dispatch; for what it reads, the place of
+// that row in the words of each tensor, and those of the three rows of the image.
+struct Segment { uint x, y, at[3], line[3]; };
+uint dst_first, src_first[3];  // places of the first row of the dispatch
+void find_rows() {
+  dst_first = band_row(band.from, band.dst);
+  [[unroll]] for (uint k = 0u; k < SOURCES; ++k) src_first[k] = band_row(band.from, band.src[k]);
+}
+Segment segment_of(uint i) {
+  const uint rows = band.to - band.from;
+  Segment s;
+  s.x = i / rows * 8u;
+  s.y = i % rows;
+  [[unroll]] for (uint k = 0u; k < SOURCES; ++k)
+    s.at[k] = band_place(src_first[k] + s.y, band.src[k].rows) * (W * band.src[k].pixel);
+  [[unroll]] for (uint r = 0u; r < 3u; ++r) s.line[r] = (clamp(band.from + s.y + r, 1u, H) - 1u) * (2u * W);
+  return s;
+}
+
+// --- Reads ---
+
+uvec2 pieces[AHEAD][LANE_VIEWS];  // four inputs of each step, at the pixel of the lane
+
+// The channels 4 (KT (LANE % 4) + step) of a tensor and the three next ones. With 64 of them, a read has two steps.
+void ask_tensor(const Segment s, const uint k, const uint step_, const uint count) {
+  const uint to = (IMAGE_STEPS + k * KT + step_) % AHEAD;
+  LANE_EACH_VIEW {
+    const uint column = s.x + lane_of(view) / 4u, x = W % 8u == 0u ? column : min(column, W - 1u);
+    const uint at = s.at[k] + x * band.src[k].pixel, share = lane_of(view) % 4u;
+    if (count == 2u) {
+      const uvec4 two = source4(k, at / 4u + 2u * share + step_ / 2u);
+      pieces[to][view] = two.xy;
+      pieces[to + 1u][view] = two.zw;
+    } else {
+      pieces[to][view] = source2(k, at / 2u + share * KT + step_);
+    }
+  }
+}
+// 2 × 2 values of a plane, two rows of it: three lanes of a pixel have the step's row and plane in its three columns.
+// The fourth one has the two that the seven steps leave to them, a column at a time; in the last step, nothing that
+// counts (weights at zero).
+uint column_of(const uint step_, const uint lane) { return lane % 4u < 3u ? lane % 4u : step_ % 3u; }
+void ask_image(const Segment s, const uint step_) {
+  LANE_EACH_VIEW {
+    const uint near = s.line[step_ / 3u] + step_ % 3u * PLANE, far = s.line[2] + (1u + step_ / 3u % 2u) * PLANE;
+    const uint column = clamp(s.x + lane_of(view) / 4u + column_of(step_, lane_of(view)), 1u, W) - 1u;
+    const uint at = (lane_of(view) % 4u < 3u ? near : far) + column;
+    pieces[step_][view] = uvec2(image.v[at], image.v[at + W]);
+  }
+}
+// The zeros around the image: for the segments at its edges only.
+void clear_outside(const Segment s) {
+  const uint y = band.from + s.y;
+  const bool left = s.x == 0u, right = s.x + 8u >= W, top = y == 0u, bottom = y + 1u == H;
+  if (left || right || top || bottom) {
+    [[unroll]] for (uint step_ = 0u; step_ < IMAGE_STEPS; ++step_)
+      LANE_EACH_VIEW {
+        const bool column_there = s.x + lane_of(view) / 4u + column_of(step_, lane_of(view)) - 1u < W;
+        const bool row_there = y + (lane_of(view) % 4u < 3u ? step_ / 3u : 2u) - 1u < H;
+        pieces[step_][view] &= uvec2(column_there && row_there ? 0xffffffffu : 0u);
+      }
+  }
+}
+// What a step reads; of the two that share a read, the second one asks.
+void ask_step(const Segment s, const uint step_) {
+  if (step_ < IMAGE_STEPS) {
+    ask_image(s, step_);
+    return;
+  }
+  const uint n = step_ - IMAGE_STEPS;
+  if (C == 48u) ask_tensor(s, n / KT, n % KT, 1u);
+  if (C == 64u && n % 2u == 1u) ask_tensor(s, n / KT, n % KT - 1u, 2u);
+}
+
+// --- Outputs ---
+
+// A lane stores its channels side by side: eight of 64, four of a part of them, or with 48 four of the first 32 and
+// two of the last 16.
+void store(const Segment s, const uint side, uvec4 z, uint part) {
+  const uint p = LANE / 4u, x = s.x + 2u * (LANE % 4u) + side;
+  if (W % 8u != 0u && x >= W) return;
+  const uint at = band_place(dst_first + s.y, band.dst.rows) * (W * band.dst.pixel) + x * band.dst.pixel;
+  if (OWN == 4u) {
+    dst4.v[at / 4u + p] = z;
+  } else if (OWN == 2u) {
+    dst2.v[at / 2u + 8u * part + p] = z.xy;
+  } else {
+    dst2.v[at / 2u + p] = z.xy;
+    dst1.v[at + 16u + p] = z.z;
+  }
+}
+
+void main() {
+  const uint all = (band.to - band.from) * SEGMENTS;
+  const uint first = gl_WorkGroupID.x * all / GROUPS, last = (gl_WorkGroupID.x + 1u) * all / GROUPS;
+  if (first == last) return;
+  find_rows();
+  const uint part = LANE_TEAM % PARTS, turn = LANE_TEAM / PARTS;
+  Segment now = segment_of(min(first + turn, last - 1u));
+  [[unroll]] for (uint n = 0u; n < AHEAD; ++n) ask_step(now, n);
+  LaneWeights held[STEPS * OWN * LANE_HALVES];
+  [[unroll]] for (uint j = 0u; j < STEPS * OWN; ++j) LANE_HOLD(held, j, part * STEPS * OWN + j)
+  vec2 base[OWN];
+  [[unroll]] for (uint o = 0u; o < OWN; ++o) base[o] = bias.v[(part * OWN + o) * 8u + LANE / 4u];
+  [[dont_unroll]] for (uint i = first + turn; i < last; i += TURNS) {
+    clear_outside(now);
+    Segment next;
+    LaneSums sums[OWN];
+    [[unroll]] for (uint o = 0u; o < OWN; ++o) {
+      LANE_VALUE(sums[o], 0) = LANE_VALUE(sums[o], 1) = base[o].x;
+      LANE_VALUE(sums[o], 2) = LANE_VALUE(sums[o], 3) = base[o].y;
+    }
+    [[unroll]] for (uint n = 0u; n < STEPS; ++n) {
+      LaneInputs inputs[LANE_HALVES];
+      LANE_EACH_VIEW {
+        const uvec2 piece = pieces[n % AHEAD][view];
+        LANE_FILL(inputs, 0u, unpackFloat2x16(piece.x), unpackFloat2x16(piece.y))
+      }
+      if (n == STEPS - AHEAD) next = segment_of(min(i + TURNS, last - 1u));
+      if (n < STEPS - AHEAD)
+        ask_step(now, n + AHEAD);
+      else
+        ask_step(next, n - (STEPS - AHEAD));
+      [[unroll]] for (uint half_ = 0u; half_ < LANE_HALVES; ++half_)
+        [[unroll]] for (uint o = 0u; o < OWN; ++o)
+          sums[o] = LANE_MULTIPLY_ADD(held[LANE_HALVES * (n * OWN + o) + half_], inputs[half_], sums[o]);
+    }
+    [[unroll]] for (uint side = 0u; side < 2u; ++side) {
+      uvec4 z = uvec4(0u);
+      [[unroll]] for (uint o = 0u; o < OWN; ++o)
+        z[o] = packFloat2x16(f16vec2(LANE_VALUE(sums[o], side), LANE_VALUE(sums[o], 2u + side)));
+      store(now, side, z, part);
+    }
+    now = next;
+  }
+}

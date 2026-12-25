@@ -64,8 +64,9 @@ TEST_CASE("Relay kernels: no loop to unroll and no unknown place left to the dri
 #endif
   for (const std::string_view name :
        {"net_conv_relay_c64", "net_conv_relay_c48", "net_conv_relay_c64_by8", "net_conv_relay_c48_by8",
-        "net_conv_block_end_c64", "net_conv_block_end_c48", "net_conv_block_end_c64_by8",
-        "net_conv_block_end_c48_by8"}) {
+        "net_conv_relay_c64_planes", "net_conv_relay_c48_planes", "net_conv_relay_c64_planes_by8",
+        "net_conv_relay_c48_planes_by8", "net_conv_block_end_c64", "net_conv_block_end_c48",
+        "net_conv_block_end_c64_by8", "net_conv_block_end_c48_by8"}) {
     INFO(name);
     const auto left = spirv_left_to_driver(vk::net::spirv::words(name));
     REQUIRE(left);
@@ -148,7 +149,7 @@ TEST_CASE("Relay kernels: the layers they take, never first, and only under Targ
   CHECK(variant_of(layer, target) == "relay");
   CHECK(variant_of({.cin = 48, .cout = 48, .end = End::Plain}, target) == "relay");
   CHECK(variant_of({.cin = 64, .cout = 64, .end = End::Block}, target) == "relay");
-  // Another number of channels, another window, another epilogue, several images.
+  // Another number of channels, another window, another epilogue, several images, an input to activate.
   CHECK(variant_of({.cin = 96, .cout = 96}, target).empty());
   CHECK(variant_of({.cin = 64, .cout = 48}, target).empty());
   CHECK(variant_of({.cin = 64, .cout = 64, .kh = 1, .kw = 1}, target).empty());
@@ -157,6 +158,7 @@ TEST_CASE("Relay kernels: the layers they take, never first, and only under Targ
   CHECK(variant_of({.cin = 64, .cout = 64, .end = End::PRelu}, target).empty());
   CHECK(variant_of({.cin = 64, .cout = 64, .end = End::Residual}, target).empty());
   CHECK(variant_of({.cin = 64, .cout = 64, .n = 2}, target).empty());
+  CHECK(variant_of({.cin = 64, .cout = 64, .leaky_input = true}, target).empty());
   vk::net::Target without = target;
   without.relay = false;
   CHECK(variant_of(layer, without).empty());
@@ -175,11 +177,11 @@ TEST_CASE("Relay kernels: one group per unit of the card, any rows of the output
   CHECK(found[0]->shader == "net_conv_relay_c48");
   CHECK(found[0]->constants == std::vector<std::uint32_t>{17, 40, 58, 0});
   CHECK(found[0]->groups == std::array<std::uint32_t, 3>{58, 1, 1});
-  CHECK(found[0]->push == std::vector<std::uint32_t>{0, 40, 40, 0, 1, 0, 40, 0, 24, 0, 24, 0});
+  CHECK(found[0]->push == std::vector<std::uint32_t>{0, 40, 0, 40, 0, 24, 40, 0, 24, 1, 0, 0, 1, 0, 0});
   CHECK(found[1]->shader == "net_conv_block_end_c48");
   CHECK(found[1]->constants == std::vector<std::uint32_t>{17, 40, 58, 0});
   // Its residual and its output are slices of a tensor of 96 channels.
-  CHECK(found[1]->push == std::vector<std::uint32_t>{0, 40, 40, 0, 40, 0, 40, 0, 24, 48, 48, 0});
+  CHECK(found[1]->push == std::vector<std::uint32_t>{0, 40, 0, 40, 0, 48, 40, 0, 24, 40, 0, 48, 1, 0, 0});
 
   vk::net::Target rtx20 = target;
   rtx20.matrix_by_eight = true;
