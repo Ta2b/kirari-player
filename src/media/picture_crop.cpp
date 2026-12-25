@@ -84,10 +84,15 @@ AVRational shown_shape(const AVRational& read, const AVCodecParameters& par) {
   AVRational widened{1, 1};
   av_reduce(&widened.num, &widened.den, width * par.height, par.width * height, kMaxTerm);
   const AVRational whole = av_mul_q(read, widened);
+  // A stream that says nothing, or square as encoders write by default, settles nothing.
   const AVRational& stream = par.sample_aspect_ratio;
-  const double expected = stream.num > 0 && stream.den > 0 ? av_q2d(stream) : 1.0;
-  const auto away = [expected](const AVRational& shape) { return std::abs(av_q2d(shape) / expected - 1.0); };
-  return away(read) <= kSameShape && away(read) < away(whole) ? read : whole;
+  const bool told = stream.num > 0 && stream.den > 0 && stream.num != stream.den;
+  const auto away = [&stream](const AVRational& shape) {
+    return std::abs(av_q2d(shape) / av_q2d(stream) - 1.0);
+  };
+  // Square is also what a file without a display size gives, whatever its stream says.
+  if (read.num == read.den) return told && away(whole) <= kSameShape ? whole : read;
+  return told && away(read) <= kSameShape && away(read) < away(whole) ? read : whole;
 }
 
 void ask_crop(AVFrame& frame, const PictureCrop& crop, const AVCodecParameters& announced) {

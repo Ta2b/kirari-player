@@ -404,10 +404,14 @@ TEST_CASE("VideoDecoder: a stream of another size than the file announces keeps 
 
 TEST_CASE("shown_shape: the display size of the whole picture, or of what is shown",
           "[media][decoder][crop]") {
-  const auto shape_of = [](AVRational read, AVRational stream, std::array<std::uint32_t, 4> edges) {
-    const Parameters par = cropped_parameters(1280, 720, edges);
+  const auto shape_in = [](int width, int height, AVRational read, AVRational stream,
+                           std::array<std::uint32_t, 4> edges) {
+    const Parameters par = cropped_parameters(width, height, edges);
     par->sample_aspect_ratio = stream;
     return av_q2d(shown_shape(read, *par));
+  };
+  const auto shape_of = [&shape_in](AVRational read, AVRational stream, std::array<std::uint32_t, 4> edges) {
+    return shape_in(1280, 720, read, stream, edges);
   };
   constexpr AVRational kUnknown{0, 1};
   // 1280x720 divided by 1280x536 (MKVToolNix); 1280x536, as the standard has it.
@@ -421,6 +425,11 @@ TEST_CASE("shown_shape: the display size of the whole picture, or of what is sho
   CHECK(shape_of({4, 3}, {4, 3}, {92, 92, 0, 0}) == Catch::Approx(4.0 / 3.0));
   CHECK(shape_of({4 * 67, 3 * 90}, {4, 3}, {92, 92, 0, 0}) == Catch::Approx(4.0 / 3.0));
   CHECK(shape_of({4 * 67, 3 * 90}, kUnknown, {92, 92, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  // 1440x1080 shown in 16:9, cut to three quarters of its height: read as square, or nearly, by chance.
+  CHECK(shape_in(1440, 1080, {404, 405}, kUnknown, {136, 136, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  CHECK(shape_in(1440, 1080, {1, 1}, {4, 3}, {135, 135, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  // No display size in the file, and a stream that wrongly says 4:3: square, as without edges.
+  CHECK(shape_of({1, 1}, {4, 3}, {92, 92, 0, 0}) == 1.0);
   // No edge hidden, or no shape: left alone.
   CHECK(shape_of({4, 3}, kUnknown, {0, 0, 0, 0}) == Catch::Approx(4.0 / 3.0));
   CHECK(shown_shape(kUnknown, *cropped_parameters(1280, 720, {92, 92, 0, 0})).num == 0);
