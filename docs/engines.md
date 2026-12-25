@@ -593,8 +593,8 @@ kernels of the first, a quarter of them more each time, from the input on. The l
   image, to the bit; on lavapipe, the products are written out (`net/matrix_form.h`).
 - Measured at 900 MHz, a whole network at 1080p, each time twice in opposite orders. On an L4 (AD104, driver 580.82.07):
   6.8 ms in four waves for V3.1 and Sharp1 Performance, where the kernels known before take 16.6 and CUDA's 6.9;
-  14.8 ms in five for b8f64, against 26.6 and 14.1. On a T4, without `relay_end`, 35.9 ms for b8f64 and 22.0 for b5f48,
-  against 59.5 and 31.6, and 24.7 and 10.7 for CUDA: its cache is too small for the waves of b8f64.
+  14.8 ms in five for b8f64, against 26.6 and 14.1. On a T4, without `relay_end` and in three waves, 30.1 ms for b8f64
+  and 14.9 for b5f48, against 59.5 and 31.6, and 24.7 and 10.7 for CUDA.
 - Offered by default on every GeForce RTX under NVIDIA's driver, where the duel decides, `KIRARI_AB_VK_RELAY=0` turns
   them off. On an RTX 20, in products of eight inputs: those of sixteen give wrong values there.
 
