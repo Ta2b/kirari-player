@@ -66,4 +66,10 @@ i18n::Translated engine_offer(const std::filesystem::path& notices, const GpuFac
   return i18n::ui_tr("This graphics card can play with CUDA, faster than Vulkan: Video > General > Backend.");
 }
 
+std::optional<i18n::Translated> slow_file_notice(std::int64_t wait_us) {
+  constexpr std::int64_t kSlowReadUs = 2'000'000;
+  if (wait_us < kSlowReadUs) return std::nullopt;
+  return i18n::ui_tr("Waiting for the file: its disk or network share is slow to answer");
+}
+
 }  // namespace kirari::app::play
