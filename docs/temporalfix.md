@@ -27,8 +27,7 @@ The whole window is a CUDA graph (`src/gpu/nvidia/nets/tfix`):
 
 - **what is kept of a frame** (`frame.h`): the network's image and its reductions by 2 and 4, in texels of four bytes
   that the texture units sample, zeros outside: three colours on ten bits, or two features in halves; the reduction by
-  8 by points of sixteen bytes. Five planes of halves at the size of the frame, two at half size, where Vulkan keeps
-  seven and three;
+  8 by points of sixteen bytes. Five planes of halves at the size of the frame, two at half size;
 - **the encoder**, two launches per frame. The first is the kernel that RIFE and DistilDRBA share (`encoder.h`,
   [`cuda-kernels.md`](cuda-kernels.md), "The encoder"): the image in texels, at half size the mean of the frame's pixels
   by fours, and the four convolutions. The second makes the three reduced sizes (`frame.cu`): a blur, then a resize,
@@ -84,14 +83,36 @@ the f32 rate of a GeForce: not kept.
 
 ## Under Vulkan
 
-The same cut (`src/gpu/vulkan/backend/nets/tfix/fused_engine.h`): the five pieces lowered by the shared import
-(`src/lower`), linked by the `src/kernels/glsl/tfix_fused_*.comp` kernels. With cooperative matrices, the glue writes
-the inputs of the three blocks and of the head per pixel (Nhwc16), point by point in 16-byte blocks, like the native
-kernels: their Convs read them without a copy (at half size 1080p, ~115 MB fewer copies per window); without matrices,
-they stay planar. RTX 4070 Ti, with matrices, bench `[.tfix_fused_bench]`, 1080p: window 2.10 ms at half size and
-7.30 ms at full size, against 1.70 and 6.21 ms in native CUDA. The remaining gap: block 2's glue and its first Conv,
-which CUDA fuses (0.69 + 0.56 against 0.87 ms at full size), the confidence head (2.35 against 1.96 ms) and the blend
-(0.55 against 0.43 ms).
+The same cut and the same texels (`src/gpu/vulkan/backend/nets/tfix`), with cooperative matrices or without. The pieces
+are lowered by the shared import (`src/lower`); kernels of our own do the rest:
+
+- **what is kept of a frame** (`frames.h`): what the flows move is in images beside the kept buffer, which only has the
+  reduction by 8;
+- **the encoder**: its four convolutions are a piece. Three fetches in a row and in a column then make a reduced size,
+  the blur and the resize together (`tfix_fused_levels.comp`);
+- **the blocks**: a piece each, for the six frames of a window. One kernel makes the input of blocks 1 and 2 and their
+  first convolution (`entry.h`): for block 2 at 1080p and full size, 200 MB less to write and to read back. In their
+  separable layers, the 3 × 3 reads each point once (`depthwise_run`, `net/conv_depthwise.h`);
+- **the confidence** (`head.h`): the three convolutions of the head in one kernel that goes down strips, and nothing
+  between them leaves the shared memory. The first two go by Winograd: F(2 × 2, 3 × 3) on matrices, F(4, 3) on the rows
+  without them, in packed halves;
+- **the blend** (`tfix_fused_blend.comp`): the network's change is taken on the ten-bit colours and added to the frame
+  itself, at half size once enlarged (`tfix_fused_carry.comp`).
+
+At 1080p, two cards at 900 MHz, in ms, before these kernels and now, next to CUDA. A T4 without its matrices stands for
+a GTX 1660:
+
+| Card, network | window | encoder | CUDA, both |
+|---|---|---|---|
+| L4, full size | 17.39 → 7.97 | 1.89 → 0.81 | 4.35, 0.30 |
+| L4, half size | 5.08 → 2.56 | 0.60 → 0.30 | 1.27, 0.11 |
+| T4, half size | 11.94 → 5.14 | 1.16 → 0.55 | 2.73 for the window |
+| T4 without matrices, full size | 87.9 → 31.9 | 5.38 → 3.47 | |
+| T4 without matrices, half size | 20.7 → 8.81 | 1.56 → 1.03 | |
+
+What remains against CUDA: the separable layers, two launches each instead of one, and the encoder, whose layers go
+through the memory. The image moves by 0.0002 at most on average, 0.013 for the farthest value (L4 and T4, real
+scenes): the colours on ten bits and the positions rounded to 1/256 of a pixel, as under CUDA.
 
 When the fused version is refused (size outside the kernels, engine refusal), the graph with the encoder cache runs as
 is: Equal, Where and ConstantOfShape fold once the size is fixed; Abs, Expand, CumSum, ReduceSum and ReduceL2 have

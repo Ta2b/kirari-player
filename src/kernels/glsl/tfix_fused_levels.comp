@@ -1,0 +1,92 @@
+#version 450
+// Fused TemporalFix, encoder: the image and its features at the size of a level, 8, 4 or 2 times smaller. In
+// the graph, a blur over five pixels by five, 1 4 6 4 1, with zeros outside the image, then a linear Resize:
+// together, six pixels in a row and in a column, which three fetches between two pixels bring. The features go
+// through the same after they were enlarged twice: six of their enlarged points in a row are a sum of five of
+// the points there were before, three fetches too. Reference: kernels/ref/tfix_fused.h.
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_GOOGLE_include_directive : require
+#include "ten_bits.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+// Level 8, by points of eight halves: three colours, zero, four features (kernels::kTfixCoarse).
+layout(std430, binding = 0) writeonly buffer Coarse { uvec4 v[]; } coarse;
+layout(r32ui, binding = 1) writeonly uniform uimage2D colours_4;
+layout(rgba16f, binding = 2) writeonly uniform image2D traits_4;
+layout(r32ui, binding = 3) writeonly uniform uimage2D colours_2;
+layout(rgba16f, binding = 4) writeonly uniform image2D traits_2;
+layout(binding = 5) uniform sampler2D image;
+layout(binding = 6) uniform sampler2D encoded;
+
+layout(push_constant) uniform Push {
+  int height;  // the network
+  int width;
+  int level;  // 0 to 2
+} pc;
+
+// Of a row or of a column: where the fetches are, and what each of them weighs.
+struct Taps {
+  vec3 pixels, pixel_weights;
+  vec3 points, point_weights;
+};
+
+// The point p of a level of `to` points, in an image of `from` pixels.
+Taps taps(int p, int from, int to) {
+  const float at = clamp((float(p) + 0.5) * (float(from) / float(to)) - 0.5, 0.0, float(from - 1));
+  // The blur around the pixel before `at`, times 1 - t, and around the one after, times t: six pixels from
+  // `first`, the even ones then the odd ones.
+  const float down = floor(at), t = (at - down) / 16.0, u = 1.0 / 16.0 - t;
+  const int first = int(down) - 2;
+  vec3 even = vec3(u, 6.0 * u + 4.0 * t, u + 4.0 * t);
+  vec3 odd = vec3(4.0 * u + t, 4.0 * u + 6.0 * t, t);
+  const vec3 pixel = float(first) + vec3(0.0, 2.0, 4.0);
+  Taps r;
+  r.pixel_weights = even + odd;
+  r.pixels = pixel + 0.5 + odd / r.pixel_weights;
+
+  // A pixel is worth three quarters of the nearest point of the encoding and a quarter of the next one; those
+  // outside the image are worth nothing, and the borders of the encoding are repeated.
+  even *= vec3(greaterThanEqual(pixel, vec3(0.0))) * vec3(lessThan(pixel, vec3(from)));
+  odd *= vec3(greaterThanEqual(pixel, vec3(-1.0))) * vec3(lessThan(pixel, vec3(from - 1)));
+  // Of the five points from the one before the pixel `first`.
+  vec3 a, b;  // 0, 2, 4 and 1, 3
+  if ((first & 1) == 0) {
+    a = vec3(0.25 * even.x, 0.25 * odd.x + 0.75 * (even.y + odd.y) + 0.25 * even.z, 0.25 * odd.z);
+    b = vec3(0.75 * (even.x + odd.x) + 0.25 * even.y, 0.25 * odd.y + 0.75 * (even.z + odd.z), 0.0);
+  } else {
+    a = vec3(0.0, 0.25 * even.x + 0.75 * (odd.x + even.y) + 0.25 * odd.y, 0.25 * even.z + 0.75 * odd.z);
+    b = vec3(0.75 * even.x + 0.25 * odd.x, 0.25 * even.y + 0.75 * (odd.y + even.z) + 0.25 * odd.z, 0.0);
+  }
+  r.point_weights = a + b;
+  r.points = clamp(float((first >> 1) - 1) + vec3(0.5, 2.5, 4.5) + b / max(r.point_weights, 1e-6), 0.5,
+                      float(from / 2) - 0.5);
+  return r;
+}
+
+void main() {
+  const ivec2 size = ivec2(pc.width, pc.height), scale = ivec2(8 >> pc.level);
+  const ivec2 to = (size + scale - 1) / scale, at = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(at, to))) return;
+  const Taps x = taps(at.x, size.x, to.x), y = taps(at.y, size.y, to.y);
+  vec3 colour = vec3(0.0);
+  vec4 traits = vec4(0.0);
+  [[unroll]] for (int j = 0; j < 3; ++j) {
+    [[unroll]] for (int i = 0; i < 3; ++i) {
+      colour += y.pixel_weights[j] * x.pixel_weights[i] *
+                textureLod(image, vec2(x.pixels[i], y.pixels[j]), 0.0).rgb;
+      traits += y.point_weights[j] * x.point_weights[i] *
+                textureLod(encoded, vec2(x.points[i], y.points[j]), 0.0);
+    }
+  }
+  if (pc.level == 0) {
+    coarse.v[at.y * to.x + at.x] = uvec4(packHalf2x16(colour.rg), packHalf2x16(vec2(colour.b, 0.0)),
+                                         packHalf2x16(traits.xy), packHalf2x16(traits.zw));
+  } else if (pc.level == 1) {
+    imageStore(colours_4, at, uvec4(ten_bits(colour)));
+    imageStore(traits_4, at, traits);
+  } else {
+    imageStore(colours_2, at, uvec4(ten_bits(colour)));
+    imageStore(traits_2, at, traits);
+  }
+}

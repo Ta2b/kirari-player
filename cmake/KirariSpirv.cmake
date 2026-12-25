@@ -64,6 +64,7 @@ set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_
     net_conv_c96_wino_f16 net_conv_c16_wino_f32 net_conv_c32_wino_f32 net_conv_c48_wino_f32 net_conv_c64_wino_f32
     net_conv_c96_wino_f32 net_conv_matrix_wino_f16 net_conv_matrix_wino_acc16 net_conv_resident_wino_f16
     net_conv_resident_wino_f16_by8 net_conv_resident_wino_acc16 net_conv_resident_wino_acc16_by8
+    tfix_fused_head_matrix tfix_fused_head_matrix_by8
     CACHE INTERNAL "Shaders optimized by spirv-opt outside glslc")
 # The kernels of ArtCNN for matrix units, optimised apart too, with passes of their own: every loop over a table
 # of matrices is unrolled, then every table split, so that no matrix is chosen at run time; -O leaves some of

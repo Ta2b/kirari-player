@@ -210,7 +210,8 @@ Done record_drba_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& reco
   return detail::run_textured(
       pipelines, recorder, "drba_fused_glue_conv_matrix", Precision::F16, constants, buffers,
       {.key = textures.key(), .stored = {}, .sampled = sampled}, detail::bytes_of(push),
-      {detail::groups_for(push.width / 2, 16), detail::groups_for(push.height / 2, 7), 1}, subgroup_size);
+      {detail::groups_for(push.width / 2, 16), detail::groups_for(push.height / 2, 7), 1},
+      DispatchOrder::AfterPrevious, subgroup_size);
 }
 
 Done record_drba_fused_project_matrix(PipelineCache& pipelines, Recorder& recorder, int f_height, int f_width,

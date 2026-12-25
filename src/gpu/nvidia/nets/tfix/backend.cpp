@@ -13,15 +13,14 @@
 #include "gpu/nvidia/nets/native_piece.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "onnx/model_source.h"
-#include "onnx/onnx_split.h"
 #include "onnx/rife_native.h"
 #include "onnx/tfix_split.h"
 
 namespace kirari::gpu::cuda {
 namespace {
 
-// The layers of the pieces the manifest names, checked by their fingerprint: the encoder (cut before its
-// Resize), or the three blocks and the head.
+// The layers of the pieces the manifest names, checked by their fingerprint: the encoder, or the three blocks
+// and the head.
 std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::filesystem::path& path,
                                                                    const onnx::TfixFusedManifest& manifest) {
   const bool window = manifest.role == onnx::TfixRole::Window;
@@ -45,15 +44,6 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
       const auto b = static_cast<int>(i);
       in = b < kernels::kTfixLevels ? kernels::tfix_block_x(b, 16, 16).channels : kernels::kTfixConf;
       out = b < kernels::kTfixLevels ? kernels::kTfixY : 1;
-    } else {
-      // The encoder without its Resize: the kernel of the reduced sizes makes it (nets/tfix/frame.cu).
-      const onnx::TfixSplit split;
-      const onnx::SplitTensor from{.name = split.encode_input,
-                                   .dims = {1, kernels::kTfixImage, manifest.height, manifest.width}};
-      const onnx::SplitTensor to{.name = split.encode_last};
-      auto cut = onnx::extract_subgraph(*bytes, std::span(&from, 1), std::span(&to, 1), "encode_native");
-      if (!cut) return std::unexpected(std::move(cut.error()));
-      bytes = std::move(*cut);
     }
     auto layers = onnx::rife_native_layers(*bytes);
     if (!layers) return std::unexpected(std::move(layers.error()));

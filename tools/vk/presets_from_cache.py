@@ -68,6 +68,10 @@ RESHAPED = {
     0x546883C995D30011: 0xD4AD7BF2962C8ED1,
 }
 
+# The variants that a newer kernel replaces, one that the cards of the caches have never timed: a layer with one of them
+# among its ranks has no row, and takes the deduced choice, the newer kernel (net/conv_depthwise.h).
+REPLACED = {"depthwise"}
+
 Choice = tuple[str, str]  # variant, settings
 
 
@@ -138,6 +142,9 @@ class Layer:
     def merge(self, other: Layer) -> None:
         self.first.update(other.first)
         self.lines.extend(other.lines)
+
+    def replaced(self) -> bool:
+        return any(variant in REPLACED for line in self.lines for variant, _ in line)
 
     def ranks(self, tie: float) -> list[tuple[Choice, float]]:
         seen = {choice for line in self.lines for choice in line}
@@ -279,6 +286,10 @@ def main(argv: list[str] | None = None) -> int:
             table.setdefault(signature, Layer()).merge(layer)
             sources[(family, driver, cset)] |= cards
             drivers[(family, driver, cset)] |= seen
+    for key, table in merged.items():
+        kept = {signature: layer for signature, layer in table.items() if not layer.replaced()}
+        print(f"{'-'.join(filter(None, key))}: {len(table) - len(kept)} layers left to a newer kernel", file=sys.stderr)
+        merged[key] = kept
     args.out.write_text(render(merged, sources, drivers, wanted_set, lowering, precision_tie()), encoding="utf-8")
     print(f"{args.out}: {sum(len(t) for t in merged.values())} layers, {len(merged)} tables")
     return 0

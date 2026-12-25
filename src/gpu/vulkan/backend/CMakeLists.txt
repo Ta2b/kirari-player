@@ -39,6 +39,7 @@ kirari_add_module(vk_backend
     net/conv_cn_wino.cpp
     net/conv_gate.cpp
     net/conv_wino_tiles.cpp
+    net/conv_depthwise.cpp
     net/conv_resident_matrix.cpp
     net/conv_resident_wino.cpp
     net/conv_float_twins.cpp
@@ -71,6 +72,10 @@ kirari_add_module(vk_backend
     nets/rife/fused_engine.cpp
     nets/rife/glue.cpp
     nets/rife/textures.cpp
+    nets/tfix/entry.cpp
+    nets/tfix/frames.cpp
+    nets/tfix/head.cpp
+    nets/tfix/steps.cpp
     nets/tfix/fused_engine.cpp
     nets/tfix/backend.cpp
     sched/stage_clock.cpp
@@ -119,10 +124,15 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_resident_matrix_f16.comp"
     "${shaders}/net_conv_resident_wino_f16.comp"
     "${shaders}/net_conv_dw_f16.comp"
+    "${shaders}/net_conv_depthwise_f16.comp"
     "${shaders}/rife_fused_encode_matrix.comp"
     "${shaders}/rife_fused_glue_matrix.comp"
     "${shaders}/rife_fused_motion_matrix.comp"
     "${shaders}/rife_fused_tables_matrix.comp"
+    "${shaders}/tfix_fused_entry.comp"
+    "${shaders}/tfix_fused_entry_matrix.comp"
+    "${shaders}/tfix_fused_head.comp"
+    "${shaders}/tfix_fused_head_matrix.comp"
   VARIANT f16
   DEFINES KIRARI_NET_F16
   VARIANT_SHADERS ${net_shaders}
@@ -142,6 +152,8 @@ kirari_add_spirv(kirari_vk_backend
     "rife_fused_glue_matrix_by8|${shaders}/rife_fused_glue_matrix.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_motion_matrix_by8|${shaders}/rife_fused_motion_matrix.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_tables_matrix_by8|${shaders}/rife_fused_tables_matrix.comp|KIRARI_MATRIX_EIGHT"
+    "tfix_fused_entry_matrix_by8|${shaders}/tfix_fused_entry_matrix.comp|KIRARI_MATRIX_EIGHT"
+    "tfix_fused_head_matrix_by8|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EIGHT"
     "net_conv_coopmat_tb_acc16|${shaders}/net_conv_coopmat_acc16.comp|KIRARI_COOPMAT_TILED_B"
     "net_conv_c16_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=16"
     "net_conv_c32_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=32"

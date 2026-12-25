@@ -11,6 +11,7 @@
 #include <variant>
 
 #include "gpu/vulkan/backend/net/conv_cn_wino.h"
+#include "gpu/vulkan/backend/net/conv_depthwise.h"
 #include "gpu/vulkan/backend/net/conv_float_twins.h"
 #include "gpu/vulkan/backend/net/conv_lane_wino.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
@@ -269,6 +270,7 @@ bool depthwise_eligible(const lower::Graph& graph, const lower::Node& node, cons
 void add_depthwise_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                               std::vector<KernelChoice>& out) {
   if (!depthwise_eligible(graph, node, target)) return;
+  detail::add_depthwise_run_candidates(graph, node, target, out);
   for (const std::uint32_t wg : {64U, 128U, 256U})
     if (wg <= target.max_workgroup_invocations)
       out.push_back({.variant = std::string(kDepthwise), .tuning = {1, wg}});

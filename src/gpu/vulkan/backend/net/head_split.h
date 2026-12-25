@@ -69,6 +69,12 @@ struct ConvEncoder {
 // Refusal: GraphInvalid (another structure).
 std::expected<ConvEncoder, Refusal> read_encoder(const lower::Graph& graph);
 
+// The confidence head of fused TemporalFix, whole: three 3 × 3 Convs of stride 1 with bias, a LeakyRelu after
+// the first two, the only layers of the graph. The last one has a slope of 1: nothing follows it. A single
+// kernel computes it (tfix_fused_head.comp). Refusal: GraphInvalid (another structure).
+using ConvConfidence = std::array<ConvHead, 3>;
+std::expected<ConvConfidence, Refusal> read_confidence(const lower::Graph& graph);
+
 // The tail removed: the graph's output becomes the ConvTranspose's input (same shape). Refusal: those of
 // read_tail.
 std::expected<void, Refusal> drop_tail(lower::Graph& graph);

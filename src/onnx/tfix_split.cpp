@@ -165,11 +165,10 @@ std::expected<TfixSplit, Refusal> analyze_tfix(std::span<const std::byte> model)
   TfixSplit split;
 
   const OnnxFullNode* encode_in = index.named("/encode/cnn0/Conv", "Conv");
-  const OnnxFullNode* encode_out = index.named("/encode/Resize", "Resize");
-  if (encode_in == nullptr || encode_out == nullptr || encode_in->inputs.empty() ||
-      encode_in->inputs[0] != split.encode_input || encode_out->outputs.size() != 1 ||
-      encode_out->outputs[0] != split.encode_output || encode_out->inputs.empty() ||
-      encode_out->inputs[0] != split.encode_last)
+  const OnnxFullNode* enlarged = index.named("/encode/Resize", "Resize");
+  if (encode_in == nullptr || enlarged == nullptr || encode_in->inputs.empty() ||
+      encode_in->inputs[0] != split.encode_input || enlarged->inputs.empty() ||
+      enlarged->inputs[0] != split.encode_output)
     return unknown("encoder");
 
   if (auto problem = blocks_problem(index, split)) return unknown(*problem);
@@ -206,8 +205,7 @@ std::expected<std::vector<TfixPiece>, Refusal> split_tfix(std::span<const std::b
                             {kernels::kTfixSupports, x.channels, x.height, x.width}, split.block_output[i]));
     }
     const kernels::TfixDims half = kernels::tfix_level(2, height, width);
-    cuts.push_back(cut_of("conf", split.conf_input,
-                          {kernels::kTfixSupports, kernels::kTfixConf, half.height, half.width},
+    cuts.push_back(cut_of("conf", split.conf_input, {1, kernels::kTfixConf, half.height, half.width},
                           split.conf_output));
   }
   return split::cut_pieces<TfixPiece>(model, std::move(cuts));

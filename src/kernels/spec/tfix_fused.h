@@ -74,6 +74,12 @@ constexpr TfixDims tfix_block_y(int block, int height, int width) {
   return {kTfixY, tfix_ceil_div(tfix_ceil_div(x.height, 2), 2), tfix_ceil_div(tfix_ceil_div(x.width, 2), 2)};
 }
 
+// The output of the first convolution of blocks 1 and 2, before the block goes on.
+constexpr TfixDims tfix_block_entry(int block, int height, int width) {
+  const TfixDims x = tfix_block_x(block, height, width);
+  return {block == 1 ? 32 : 24, tfix_ceil_div(x.height, 2), tfix_ceil_div(x.width, 2)};
+}
+
 // The network size the kernels accept: even (level 2 is then exactly half), at least 16 pixels per side.
 constexpr bool tfix_size_valid(int height, int width) {
   return height >= 16 && width >= 16 && height % 2 == 0 && width % 2 == 0;
@@ -83,40 +89,22 @@ constexpr std::size_t tfix_align(std::size_t elements) {
   return (elements + 127U) / 128U * 128U;  // 256 bytes in FP16
 }
 
-// What the fused encoder writes under Vulkan for each image in its kept buffer (temporal_window, "features"):
-// at half size, the 2 × 2 averaged image (the network reads it); its features; its three pyramid levels (7
-// channels each). Offsets in FP16 elements from the start of the buffer.
-struct TfixPacked {
-  std::size_t image = 0;  // half size only
-  std::size_t traits = 0;
-  std::array<std::size_t, kTfixLevels> pyramid{};
-  std::size_t elements = 0;
-};
+// What an encoder keeps of a frame is all that the windows read. Its level 8, which no flow moves, is in the
+// kept buffer (temporal_window, "features") by points of kTfixCoarse halves. The rest is sampled where a flow
+// leads, zeros outside, in texels of three colours of ten bits or of halves: the network's image; its levels
+// 4 and 2, the image and the features apart. Under Vulkan, images beside the buffer hold it
+// (gpu/vulkan/backend/nets/tfix/frames.h).
+inline constexpr int kTfixCoarse = 8;  // three colours, zero, four features
 
-constexpr TfixPacked tfix_packed(int height, int width, bool half) {
-  TfixPacked p;
-  std::size_t at = 0;
-  const auto take = [&at](std::int64_t n) {
-    const std::size_t begin = at;
-    at += tfix_align(static_cast<std::size_t>(n));
-    return begin;
-  };
-  const TfixDims image{kTfixImage, height, width};
-  if (half) p.image = take(image.elements());
-  p.traits = take(TfixDims{kTfixTraits, height, width}.elements());
-  for (int l = 0; l < kTfixLevels; ++l)
-    p.pyramid[static_cast<std::size_t>(l)] = take(tfix_level(l, height, width).elements());
-  p.elements = at;
-  return p;
+constexpr std::size_t tfix_coarse_bytes(int height, int width) {
+  return 2U * tfix_align(static_cast<std::size_t>(tfix_level(0, height, width, kTfixCoarse).elements()));
 }
 
-// What the CUDA encoder keeps instead (gpu/nvidia/nets/tfix/frame.h), all that the window samples in texels
-// of four bytes, three colours of ten bits or two halves: the network's image; its levels 4 and 2, the image
-// then the features by twos, one after the other; level 8 by points of kTfixCoarse halves. Offsets in bytes
-// from the first multiple of kTfixTexelBase in the buffer.
+// Under CUDA, all is in the buffer (gpu/nvidia/nets/tfix/frame.h), in texels of four bytes: the network's
+// image; its levels 4 and 2, the image then the features by twos, one after the other; level 8. Offsets in
+// bytes from the first multiple of kTfixTexelBase in the buffer.
 inline constexpr std::size_t kTfixTexelBase = 512;  // where a texture may start
 inline constexpr int kTfixTexelRow = 8;             // its rows: a multiple of these texels
-inline constexpr int kTfixCoarse = 8;               // three colours, zero, four features
 
 struct TfixTexels {
   std::size_t image = 0;
@@ -143,8 +131,7 @@ constexpr TfixTexels tfix_texels(int height, int width) {
     at += 3 * bytes;
   }
   t.coarse = at;
-  t.bytes =
-      at + 2U * tfix_align(static_cast<std::size_t>(tfix_level(0, height, width, kTfixCoarse).elements()));
+  t.bytes = at + tfix_coarse_bytes(height, width);
   return t;
 }
 
@@ -154,7 +141,7 @@ constexpr int tfix_packed_planes(int net_height, int net_width, bool half, bool 
   const std::size_t work =
       static_cast<std::size_t>(net_height) * static_cast<std::size_t>(net_width) * (half ? 4U : 1U) * 2U;
   const std::size_t bytes = texels ? tfix_texels(net_height, net_width).bytes + kTfixTexelBase
-                                   : 2U * tfix_packed(net_height, net_width, half).elements;
+                                   : tfix_coarse_bytes(net_height, net_width);
   return static_cast<int>((bytes + work - 1) / work);
 }
 
@@ -165,15 +152,20 @@ constexpr int tfix_in_ld(int channels, bool pixels) {
 }
 
 // The buffers of a window under Vulkan, in the engine's zone (FP16 elements, aligned starts): X_b and Y_b of
-// the three blocks, the head's input, the averaged mask, its output, and at half size the network's output
-// before it is carried over to the whole image. CUDA has its own (gpu/nvidia/nets/tfix/window.h).
+// the three blocks, then what the head reads and writes. x: what the piece of the block reads, the output of
+// the first convolution of blocks 1 and 2 under kTfixOwnEntries. A head made of a piece takes one support at
+// a time, so that its input and the outputs of its layers stay in the L2 cache of the card: at 1080p and half
+// size, the six supports together write and read back 300 MB. conf_in: its input, for tfix_head_supports
+// supports.
+// moved: four halves per support and point of level 2, the flow of block 2, the averaged mask, nothing.
+// conf_out: its output, a support each tfix_conf_out elements. CUDA has its own
+// (gpu/nvidia/nets/tfix/window.h).
 struct TfixLayout {
   std::array<std::size_t, kTfixLevels> x{};
   std::array<std::size_t, kTfixLevels> y{};
   std::size_t conf_in = 0;
-  std::size_t mask_half = 0;
+  std::size_t moved = 0;
   std::size_t conf_out = 0;
-  std::size_t net_out = 0;
   std::size_t elements = 0;
   constexpr std::size_t bytes() const { return elements * 2U; }
 };
@@ -181,11 +173,45 @@ struct TfixLayout {
 // The inputs stored per pixel with stride tfix_in_ld (those a piece's Conv reads in Nhwc16, net/build.h,
 // BuildRequest::nhwc_input): X_b at bit b, the head's input at bit kTfixHwcConf.
 inline constexpr unsigned kTfixHwcConf = 1U << kTfixLevels;
+// The head computed by a kernel of the engine (gpu/vulkan/backend/nets/tfix/head.h) instead of a piece: its
+// input per pixel, kTfixSeen channels, without the time, which it knows.
+inline constexpr unsigned kTfixOwnHead = 1U << (kTfixLevels + 1);
+inline constexpr int kTfixSeen = 24;
+// The input of blocks 1 and 2 and their first convolution computed by a kernel of the engine
+// (gpu/vulkan/backend/nets/tfix/entry.h): X_b is never written, and its flow stays in an image.
+inline constexpr unsigned kTfixOwnEntries = 1U << (kTfixLevels + 2);
 constexpr bool tfix_hwc(unsigned hwc, unsigned bit) {
   return (hwc & bit) != 0U;
 }
 
-constexpr TfixLayout tfix_layout(int height, int width, bool half, unsigned hwc = 0) {
+// The elements of the head's output for a support, up to the next one: a point of level 2 each, aligned.
+constexpr std::size_t tfix_conf_out(int height, int width) {
+  return tfix_align(static_cast<std::size_t>(tfix_level(2, height, width, 1).plane()));
+}
+
+// The elements of the head's input for a support, and the supports that it takes at once. A kernel of the
+// engine keeps its feature maps for itself: the more it takes, the fewer rows its groups compute twice. Their
+// input stays in the L2 cache of a large card, 48 MB.
+constexpr std::int64_t tfix_conf_in(int height, int width, unsigned hwc) {
+  const int channels =
+      tfix_hwc(hwc, kTfixOwnHead) ? kTfixSeen : tfix_in_ld(kTfixConf, tfix_hwc(hwc, kTfixHwcConf));
+  return tfix_level(2, height, width, channels).elements();
+}
+constexpr int tfix_head_supports(int height, int width, unsigned hwc) {
+  if (!tfix_hwc(hwc, kTfixOwnHead)) return 1;
+  constexpr std::int64_t kMost = std::int64_t{20} << 20U;  // halves
+  for (const int n : {kTfixSupports, 3, 2})
+    if (n * tfix_conf_in(height, width, hwc) <= kMost) return n;
+  return 1;
+}
+
+// What the piece of block b reads.
+constexpr TfixDims tfix_block_in(int block, int height, int width, unsigned hwc) {
+  return block > 0 && tfix_hwc(hwc, kTfixOwnEntries) ? tfix_block_entry(block, height, width)
+                                                     : tfix_block_x(block, height, width);
+}
+
+constexpr TfixLayout tfix_layout(int height, int width, unsigned hwc = 0) {
   TfixLayout layout;
   std::size_t at = 0;
   const auto take = [&at](std::int64_t n) {
@@ -195,17 +221,15 @@ constexpr TfixLayout tfix_layout(int height, int width, bool half, unsigned hwc 
   };
   for (int b = 0; b < kTfixLevels; ++b) {
     const auto i = static_cast<std::size_t>(b);
-    const TfixDims x = tfix_block_x(b, height, width);
+    const TfixDims x = tfix_block_in(b, height, width, hwc);
     layout.x[i] =
         take(std::int64_t{kTfixSupports} * tfix_in_ld(x.channels, tfix_hwc(hwc, 1U << b)) * x.plane());
     layout.y[i] = take(kTfixSupports * tfix_block_y(b, height, width).elements());
   }
   const TfixDims half_level = tfix_level(2, height, width, 1);
-  layout.conf_in = take(std::int64_t{kTfixSupports} * tfix_in_ld(kTfixConf, tfix_hwc(hwc, kTfixHwcConf)) *
-                        half_level.plane());
-  layout.mask_half = take(kTfixSupports * half_level.plane());
-  layout.conf_out = take(kTfixSupports * half_level.plane());
-  if (half) layout.net_out = take(TfixDims{kTfixImage, height, width}.elements());
+  layout.conf_in = take(tfix_head_supports(height, width, hwc) * tfix_conf_in(height, width, hwc));
+  layout.moved = take(std::int64_t{4} * kTfixSupports * half_level.plane());
+  layout.conf_out = take(kTfixSupports * static_cast<std::int64_t>(tfix_conf_out(height, width)));
   layout.elements = at;
   return layout;
 }

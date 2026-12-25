@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -27,21 +28,22 @@ std::size_t span_of(std::size_t begin, std::size_t next) {
 
 TEST_CASE("TemporalFix: an input stored per pixel takes the stride of 16 or 32 channels",
           "[kernels][tfix_fused]") {
-  constexpr TfixLayout planes = tfix_layout(kH, kW, true);
+  constexpr TfixLayout planes = tfix_layout(kH, kW);
   // X_1 alone per pixel: 26 → 32 channels; X_0 and X_2 stay in planes, the head's input too.
-  constexpr TfixLayout x1 = tfix_layout(kH, kW, true, 1U << 1);
+  constexpr TfixLayout x1 = tfix_layout(kH, kW, 1U << 1);
   const auto points = [](int b) { return static_cast<std::size_t>(tfix_block_x(b, kH, kW).plane()); };
   CHECK(span_of(planes.x[1], planes.y[1]) == tfix_align(std::size_t{kTfixSupports} * kTfixX * points(1)));
   CHECK(span_of(x1.x[1], x1.y[1]) == tfix_align(std::size_t{kTfixSupports} * 32 * points(1)));
   CHECK(span_of(x1.x[0], x1.y[0]) == span_of(planes.x[0], planes.y[0]));
   CHECK(span_of(x1.x[2], x1.y[2]) == span_of(planes.x[2], planes.y[2]));
-  CHECK(span_of(x1.conf_in, x1.mask_half) == span_of(planes.conf_in, planes.mask_half));
+  CHECK(span_of(x1.conf_in, x1.moved) == span_of(planes.conf_in, planes.moved));
 
   // All inputs per pixel, outputs in planes.
-  constexpr TfixLayout all = tfix_layout(kH, kW, true, 0b111U | kTfixHwcConf);
+  constexpr TfixLayout all = tfix_layout(kH, kW, 0b111U | kTfixHwcConf);
   CHECK(span_of(all.x[0], all.y[0]) == tfix_align(std::size_t{kTfixSupports} * 16 * points(0)));
   CHECK(span_of(all.x[2], all.y[2]) == tfix_align(std::size_t{kTfixSupports} * 32 * points(2)));
-  CHECK(span_of(all.conf_in, all.mask_half) == tfix_align(std::size_t{kTfixSupports} * 32 * points(2)));
+  // The head's input: one support.
+  CHECK(span_of(all.conf_in, all.moved) == tfix_align(std::size_t{32} * points(2)));
   CHECK(span_of(all.y[2], all.conf_in) == span_of(planes.y[2], planes.conf_in));
 }
 
@@ -73,11 +75,12 @@ TEST_CASE("TemporalFix: the texels of a kept frame follow one another where a te
       CHECK((planes - 1) * plane < t.bytes + kTfixTexelBase);
     }
   }
-  // 1080p: 5 planes instead of 7, and 2 instead of 3 at half size.
-  CHECK(tfix_packed_planes(1080, 1920, false, false) == 7);
   CHECK(tfix_packed_planes(1080, 1920, false, true) == 5);
-  CHECK(tfix_packed_planes(540, 960, true, false) == 3);
   CHECK(tfix_packed_planes(540, 960, true, true) == 2);
+  // Under Vulkan, level 8 alone.
+  for (const auto& [h, w, half] :
+       {std::tuple{1080, 1920, false}, {540, 960, true}, {16, 16, false}, {38, 54, true}})
+    CHECK(tfix_packed_planes(h, w, half, false) == 1);
 }
 
 // --- The reference ---

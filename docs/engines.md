@@ -198,8 +198,9 @@ The deduced choice, in short:
   SPAN b8f64 343 → 282, b5f48 168 → 128, ArtCNN C4F32 82.3 → 63.8. On an L4 at the same clock: 38.9 → 25.6, 8.9 →
   8.0, 222.0 → 35.3 and 58.9 → 9.7, 159 → 148, 79.4 → 62.2, 36.2 → 34.7. The table of an RX 6500 agrees on the
   narrow layers: tiles first for 16 → 32 and 24 → 48, the direct kernel for 16 → 16;
-- depthwise convolutions on float16 Nhwc16 take the `depthwise` variant (four channels per invocation,
-  contiguous 8-byte reads);
+- depthwise 3 × 3 convolutions on float16 Nhwc16 take `depthwise_run` (`net/conv_depthwise.h`): an invocation makes
+  four channels of a run of columns by two rows, and reads each point once. The other ones take `depthwise` (four
+  channels per invocation, contiguous 8-byte reads);
 - float-sum twins of every fp16-packed setting (`net/conv_float_twins.h`), so the strict gate and the unchecked
   mode always have a float candidate.
 
@@ -245,7 +246,9 @@ where they pay off:
   next trio encodes one image instead of three (6.7 → 6.2 ms on the same T4). Its glues sample the images, their
   encodings and the flows as RIFE's do (`nets/drba/textures.h`): 6.3 → 5.9 ms per new image on the T4 with
   matrices, 14.5 → 13.5 without. With RIFE's kernels on matrices, 3.4 → 2.9 ms on the L4 and 5.9 → 4.2 on the T4.
-- **TemporalFix**: fused by pieces (`nets/tfix/fused_engine.h`), with the cached encoder graph as fallback.
+- **TemporalFix**: fused by pieces and kernels of its own (`nets/tfix/fused_engine.h`;
+  [`temporalfix.md`](temporalfix.md), "Under Vulkan"), with the cached encoder graph as fallback. At 1080p and half
+  size, 5.1 → 2.6 ms per window on the L4, 20.7 → 8.8 on the T4 without matrices.
 - **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
   the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
   longer writes 3.5 GiB and reads 3.3 GiB of them each time, for 209 MiB of video memory more; at 1280 × 768, it

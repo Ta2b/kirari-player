@@ -11,6 +11,7 @@
 
 #include "gpu/vulkan/backend/net/alias.h"
 #include "gpu/vulkan/backend/net/conv_cn_wino.h"
+#include "gpu/vulkan/backend/net/conv_depthwise.h"
 #include "gpu/vulkan/backend/net/conv_lane_wino.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_matrix_wino.h"
@@ -216,6 +217,7 @@ std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const Kern
   if (detail::cn_wino_channels(choice.variant)) return conv_cn_wino(index, choice);
   if (detail::wino_tiles_base(choice.variant)) return conv_wino_tiles(index, choice);
   if (choice.variant.starts_with(detail::kResident)) return conv_resident(index, choice);
+  if (choice.variant == detail::kDepthwiseRun) return conv_depthwise(index, choice);
   if (choice.variant.starts_with(detail::kMatrixWino)) return conv_matrix_wino(index, choice);
   if (choice.variant.starts_with(detail::kLaneWino)) return conv_lane_wino(index, choice);
   return choice.variant.starts_with("coopmat") ? conv_matrix(index, choice) : conv(index, choice);

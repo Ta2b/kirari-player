@@ -173,6 +173,8 @@ class Lowerer {
   std::expected<void, Refusal> conv_resident_wino(std::size_t index, const KernelChoice& choice);
   // resident variants, weights kept in the registers of a subgroup (net/conv_resident.cpp).
   std::expected<void, Refusal> conv_resident(std::size_t index, const KernelChoice& choice);
+  // depthwise_run variant, each point of a depthwise 3 × 3 read once (net/conv_depthwise.cpp).
+  std::expected<void, Refusal> conv_depthwise(std::size_t index, const KernelChoice& choice);
   // What matrix_wino and lane_wino lower alike (net/wino_conv.h): the tensors of the Conv, those of SPAN's
   // gate where gate_fits lets the same dispatch compute it, constants 0 to 40, of which settings gives 30,
   // 31, 32 and 35; then the dispatch, which absorbs that gate.

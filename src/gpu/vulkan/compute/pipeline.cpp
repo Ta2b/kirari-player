@@ -167,20 +167,29 @@ PipelineCache::~PipelineCache() {
 
 // --- Sampler and modules ---
 
-std::expected<VkSampler, Refusal> PipelineCache::sampler(bool linear) {
-  VkSampler& sampler = samplers_[linear ? 1 : 0];
+std::size_t PipelineCache::sampler_of(const PipelineDesc& desc) {
+  if (!desc.linear) return 0;
+  return desc.zeros_outside ? 2 : 1;
+}
+
+std::expected<VkSampler, Refusal> PipelineCache::sampler(std::size_t which) {
+  VkSampler& sampler = samplers_[which];
   if (sampler != VK_NULL_HANDLE) return sampler;
-  // The coordinates of the linear one are in texels: divided by the size of the image, those of a texel's
+  // The coordinates of the linear ones are in texels: divided by the size of the image, those of a texel's
   // centre come back a hair off, and a unit that cuts its weights blends the neighbour in.
+  const bool linear = which != 0;
   const VkFilter filter = linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+  const VkSamplerAddressMode outside =
+      which == 2 ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
   const VkSamplerCreateInfo info{.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
                                  .magFilter = filter,
                                  .minFilter = filter,
                                  .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
-                                 .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-                                 .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+                                 .addressModeU = outside,
+                                 .addressModeV = outside,
                                  .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
                                  .maxLod = 0.0F,
+                                 .borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK,
                                  .unnormalizedCoordinates = linear ? VK_TRUE : VK_FALSE};
   if (auto ok = check(context_.fn().vkCreateSampler(context_.device(), &info, nullptr, &sampler),
                       "vkCreateSampler");
@@ -241,7 +250,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
                                                            : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                         .descriptorCount = 1,
                         .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-                        .pImmutableSamplers = sampled ? &samplers_[desc.linear ? 1 : 0] : nullptr});
+                        .pImmutableSamplers = sampled ? &samplers_[sampler_of(desc)] : nullptr});
   }
   const VkDescriptorSetLayoutCreateInfo set_info{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
                                                  .bindingCount = static_cast<std::uint32_t>(bindings.size()),
@@ -333,7 +342,7 @@ std::expected<VkShaderModule, Refusal> PipelineCache::needs(const PipelineDesc& 
                               desc.subgroup_size, caps.min_subgroup_size, caps.max_subgroup_size));
   }
   if (desc.sampled > 0) {
-    if (auto made = sampler(desc.linear); !made) return std::unexpected(made.error());
+    if (auto made = sampler(sampler_of(desc)); !made) return std::unexpected(made.error());
   }
   return module(desc.shader, desc.spirv);
 }

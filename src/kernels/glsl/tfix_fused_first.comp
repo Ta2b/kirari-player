@@ -1,29 +1,21 @@
 #version 450
-// Fused TemporalFix, X0 (15 channels at level 8): one thread per point and per tap (gl_WorkGroupID.z). See
-// tfix_fused.glsl.
+// Fused TemporalFix, the input of block 0 for a support: 15 channels at level 8, the middle frame and the
+// support, which no flow moves yet, then the time. See tfix_fused.glsl.
 #extension GL_GOOGLE_include_directive : require
 #include "tfix_fused.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
+// By points: three colours, zero, four features (kernels::kTfixCoarse).
+layout(std430, binding = 1) readonly buffer Centre { uvec4 v[]; } centre;
+layout(std430, binding = 2) readonly buffer Support { uvec4 v[]; } support;
+
 void main() {
-  const int k = int(gl_WorkGroupID.z);
-  const int x = int(gl_GlobalInvocationID.x);
-  const int y = int(gl_GlobalInvocationID.y);
-  if (x >= s.lw[0] || y >= s.lh[0]) return;
-  const uint plane = uint(s.lh[0] * s.lw[0]);
-  const uint at = uint(y * s.lw[0] + x);
-  const int frame = kSupportFrame[k];
-  // X0 at the point (x_point).
-  Point o = x_point(0, k, at, plane);
-  [[unroll]] for (int c = 0; c < kTfixImage; ++c) {
-    put(o, c, pyramid(kTfixCenter, 0, uint(c) * plane + at));
-    put(o, 3 + c, pyramid(frame, 0, uint(c) * plane + at));
-  }
-  [[unroll]] for (int c = 0; c < kTfixTraits; ++c) {
-    put(o, 6 + c, pyramid(kTfixCenter, 0, uint(3 + c) * plane + at));
-    put(o, 10 + c, pyramid(frame, 0, uint(3 + c) * plane + at));
-  }
-  put(o, 14, kTime[k]);
-  store_point(o, kTfixX0);
+  const ivec2 size = ivec2(s.lw[0], s.lh[0]), at = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(at, size))) return;
+  const uint plane = uint(size.x * size.y), i = uint(at.y * size.x + at.x);
+  const uvec4 c = centre.v[i], k = support.v[i];
+  store_point(0u, support_at(0u, s.x[0], 15, plane), i, plane, 15,
+              uint[16](c.x, c.y & 0xffffu | k.x << 16u, k.x >> 16u | k.y << 16u, c.z, c.w, k.z, k.w,
+                       packHalf2x16(vec2(kTime[s.support], 0.0)), 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u));
 }
