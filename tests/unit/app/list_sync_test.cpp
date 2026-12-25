@@ -134,13 +134,13 @@ TEST_CASE("Tracking: the queue keeps the highest episode of each series (F26-04)
   const FolderSeries a{.anilist_id = 1};
   const FolderSeries b{.anilist_id = 2};
   ListQueue queue;
-  queue.add(watched("A", 5), a);
+  queue.add({.watch = watched("A", 5), .series = a});
   // The send of 5 fails; 6 and 7 are watched meanwhile.
   const auto failed = queue.next();
   REQUIRE(failed);
-  queue.add(watched("A", 6), a);
-  queue.add(watched("A", 7), a);
-  queue.add(watched("A", 4), a);  // a rewatched episode does not take its place
+  queue.add({.watch = watched("A", 6), .series = a});
+  queue.add({.watch = watched("A", 7), .series = a});
+  queue.add({.watch = watched("A", 4), .series = a});  // a rewatched episode does not take its place
   REQUIRE(queue.next());
   CHECK(queue.next()->watch.name->episode == 7);
   // The failed send of 5, ended later, does not drop 7.
@@ -148,7 +148,7 @@ TEST_CASE("Tracking: the queue keeps the highest episode of each series (F26-04)
   REQUIRE(queue.next());
   CHECK(queue.next()->watch.name->episode == 7);
   // A series refused for good leaves; another series is not held behind it.
-  queue.add(watched("B", 2), b);
+  queue.add({.watch = watched("B", 2), .series = b});
   queue.done(*queue.next());
   REQUIRE(queue.next());
   CHECK(queue.next()->series == b);
@@ -157,8 +157,8 @@ TEST_CASE("Tracking: the queue keeps the highest episode of each series (F26-04)
   // No answer from MyAnimeList: A waits behind B, and AniList, which answered, is not asked again.
   ListWatch both = watched("A", 8);
   both.mal = true;
-  queue.add(both, a);
-  queue.add(watched("B", 3), b);
+  queue.add({.watch = both, .series = a});
+  queue.add({.watch = watched("B", 3), .series = b});
   queue.retry_later(*queue.next(), false, true);
   REQUIRE(queue.next());
   CHECK(queue.next()->series == b);
@@ -167,14 +167,14 @@ TEST_CASE("Tracking: the queue keeps the highest episode of each series (F26-04)
   CHECK_FALSE(queue.next()->watch.anilist);
   CHECK(queue.next()->watch.mal);
   // The same episode again, its account corrected: both are asked.
-  queue.add(both, a);
+  queue.add({.watch = both, .series = a});
   CHECK(queue.next()->watch.anilist);
   queue.done(*queue.next());
   CHECK(queue.empty());
   // AniList turned off: what waits is for MyAnimeList alone, and what only AniList wanted leaves. A send
   // under way at that moment does not bring AniList back.
-  queue.add(both, a);
-  queue.add(watched("B", 4), b);
+  queue.add({.watch = both, .series = a});
+  queue.add({.watch = watched("B", 4), .series = b});
   const auto under_way = queue.next();
   queue.keep_to(false, true);
   REQUIRE(queue.next());
@@ -258,6 +258,25 @@ TEST_CASE("Tracking: a folder's series kept, \"not this folder\" too", "[app][li
   CHECK(read->title == "Sousou no Frieren");  // the tab does not break the line
   CHECK(folder_series(store, dir / "Other", name) == FolderSeries{.track = false});
   std::filesystem::remove_all(dir);
+}
+
+// Two folders of one series, the second one counting from its first episode.
+TEST_CASE("Tracking: an offset is kept for its folder and its answer alone", "[app][list_sync]") {
+  const kirari::test::ScratchDir dir("series-offset");
+  const std::filesystem::path store = dir / "series.tsv";
+  const EpisodeName name{.title = "Show", .episode = 14};
+  const FolderSeries show{.anilist_id = 1, .title = "Show", .name_title = "Show"};
+  for (const char* folder : {"A", "B"}) REQUIRE(remember_folder_series(store, dir / folder, show));
+  const auto path = kirari::app::play::tsv::path_field(dir / "B");
+  REQUIRE(path);
+  CHECK_FALSE(folder_offset(store, *path, show));
+  REQUIRE(remember_folder_offset(store, *path, show, 13));
+  CHECK(folder_offset(store, *path, show) == 13);
+  CHECK_FALSE(folder_offset(store, *path, {.anilist_id = 2, .title = "Show", .name_title = "Show"}));
+  CHECK(folder_series(store, dir / "A", name) == show);
+  CHECK(folder_series(store, dir / "B", name).value_or(show).offset == 13);
+  REQUIRE(remember_folder_offset(store, *path, show, 12));  // no longer the answer it was found for
+  CHECK(folder_series(store, dir / "B", name).value_or(show).offset == 13);
 }
 
 // A flat folder: one line per series, which an earlier version reads as the lines it knows.
