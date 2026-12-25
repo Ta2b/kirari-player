@@ -224,6 +224,7 @@ TEST_CASE("Bench: candidates of a 3 × 3 on cooperative matrices", "[.coopmat_gr
   DeviceProfile profile = profile_device(*rig.context);
   take_lowering_recipes(profile);
   (void)take_f16_dot2(profile, rig.context->caps().enabled.mixed_float_dot);
+  (void)take_resident(profile, rig.context->caps().subgroup_shuffle);
   rig.target = profile.target;
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
                        {.warmup = 24, .passes = 7, .repeats = 1}, {});

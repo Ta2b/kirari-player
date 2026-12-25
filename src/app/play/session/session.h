@@ -60,7 +60,7 @@ inline constexpr std::size_t kMaxSubtitleChanges = 8;
 // one would surprise.
 inline constexpr std::int64_t kNextLineWaitUs = 5'000'000;
 inline constexpr std::size_t kMaxKeptSubtitles = subs::kMaxAtlasesInFlight - kMaxSubtitleRequests - 1;
-static_assert(kMaxKeptSubtitles >= kGmfssRingSlots);
+static_assert(kMaxKeptSubtitles >= kMaxRingSlots);
 
 // Measurements the session does not hold itself (RIFE counters, video memory), read at each OSD refresh;
 // nothing when the measurement does not exist.

@@ -793,7 +793,7 @@ TEST_CASE("A click made before the video opened does not pause it", "[app][ui]")
   const ControlsView view{.position_us = 60'000'000, .duration_us = 1'440'000'000};
   std::int64_t now = 100'000'000;
   std::vector<Input> actions;
-  const auto click = [&](Uint64 at_ns, Uint8 clicks) {
+  const auto click = [&](Uint64 at_ns, Uint8 clicks, float x = 640.0F, float y = 200.0F) {
     for (const SDL_EventType type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
       SDL_Event event{};
       event.type = type;
@@ -801,8 +801,8 @@ TEST_CASE("A click made before the video opened does not pause it", "[app][ui]")
       event.button.windowID = SDL_GetWindowID(hidden.get());
       event.button.button = SDL_BUTTON_LEFT;
       event.button.clicks = clicks;
-      event.button.x = 640.0F;
-      event.button.y = 200.0F;
+      event.button.x = x;
+      event.button.y = y;
       (*ui)->handle(event, now, actions);
     }
   };
@@ -827,6 +827,15 @@ TEST_CASE("A click made before the video opened does not pause it", "[app][ui]")
   click(kOpenedNs + (10 * kMsNs), 2);
   CHECK(played().empty());
   click(kOpenedNs + (2000 * kMsNs), 1);
+  CHECK(pauses(played()));
+
+  // A setting reloads the video: two quick clicks where the bar comes back, read while "Loading" is drawn.
+  click(kOpenedNs + (4000 * kMsNs), 1, 44.0F, 676.0F);
+  click(kOpenedNs + (4100 * kMsNs), 2, 44.0F, 676.0F);
+  static_cast<void>((*ui)->preparation(now, PrepareView{}));
+  (*ui)->ignore_earlier_clicks(kOpenedNs + (5000 * kMsNs));
+  CHECK(played().empty());
+  click(kOpenedNs + (6000 * kMsNs), 1);
   CHECK(pauses(played()));
 }
 

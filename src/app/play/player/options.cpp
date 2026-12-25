@@ -594,17 +594,33 @@ std::expected<BenchOptions, Refusal> parse_bench_options(std::span<const std::st
   return options;  // without a file: the player's test sequence (media/bench_clip.h)
 }
 
+namespace {
+
+// The options of a variant, separated by spaces. Quotes, single or double, keep the spaces of a value
+// (--model='/my models/x.onnx') when they open it: an apostrophe inside a path is a letter.
+std::expected<std::vector<std::string>, Refusal> variant_words(std::string_view name, std::string_view text) {
+  std::vector<std::string> out;
+  std::string word;
+  char quote = 0;
+  for (const char c : text) {
+    if (quote != 0 ? c == quote : (c == '"' || c == '\'') && (word.empty() || word.back() == '=')) {
+      quote = quote != 0 ? '\0' : c;
+    } else if (c == ' ' && quote == 0) {
+      if (!word.empty()) out.push_back(std::exchange(word, {}));
+    } else {
+      word += c;
+    }
+  }
+  if (quote != 0)
+    return refuse(RefusalCode::OptionUnknown, std::format("{}: a {} is not closed: {}", name, quote, text));
+  if (!word.empty()) out.push_back(std::move(word));
+  return out;
+}
+
+}  // namespace
+
 std::expected<CompareOptions, Refusal> parse_compare_options(std::span<const std::string_view> args) {
   CompareOptions options;
-  const auto words = [](std::string_view text) {
-    std::vector<std::string> out;
-    while (!text.empty()) {
-      const auto space = text.find(' ');
-      if (space != 0) out.emplace_back(text.substr(0, space));
-      text = space == std::string_view::npos ? std::string_view{} : text.substr(space + 1);
-    }
-    return out;
-  };
   for (std::size_t i = 0; i < args.size(); ++i) {
     const std::string_view arg = args[i];
     if (!arg.starts_with("--")) {
@@ -630,8 +646,11 @@ std::expected<CompareOptions, Refusal> parse_compare_options(std::span<const std
       if (!*value) continue;
       known = true;
       const std::string_view text = **value;
-      if (name == "--a") options.a = words(text);
-      if (name == "--b") options.b = words(text);
+      if (name == "--a" || name == "--b") {
+        auto words = variant_words(name, text);
+        if (!words) return std::unexpected(std::move(words.error()));
+        (name == "--a" ? options.a : options.b) = std::move(*words);
+      }
       if (name == "--a-settings") options.a_settings = std::filesystem::path(text);
       if (name == "--b-settings") options.b_settings = std::filesystem::path(text);
       if (name == "--report") options.report = std::filesystem::path(text);

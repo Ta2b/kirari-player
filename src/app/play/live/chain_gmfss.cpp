@@ -2,7 +2,6 @@
 // playback's padded planes, built then loaded at the work size. On an engine that has its kernels
 // (BackendCaps::gmfss): CUDA, native, and Vulkan, whole. A refusal leaves RIFE alone, the reason in the log,
 // remembered for the session.
-#include <algorithm>
 #include <expected>
 #include <filesystem>
 #include <memory>
@@ -79,13 +78,6 @@ void configure_gmfss(ChainEngines& c, WorkSize size) {
 }
 
 }  // namespace
-
-int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps) {
-  // GMFSS at every instant: ×2 (measured on an RTX 4070 Ti).
-  if (c.gmfss_use != GmfssUse::Only || source_fps <= 0.0) return cap;
-  const int most = gmfss_frame_limit(source_fps);
-  return cap > 0 ? std::min(cap, most) : most;
-}
 
 GmfssUse gmfss_wanted(const PlaySettings& settings) {
   if (settings.rife_factor < 2) return GmfssUse::Off;

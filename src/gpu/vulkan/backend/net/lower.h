@@ -144,7 +144,7 @@ class Lowerer {
   // The epilogue's PRelu slope, stored as a blob of channels floats; empty binding without PRelu.
   std::expected<Binding, Refusal> prelu_slope(const lower::Node& n, const lower::Epilogue& e,
                                               std::uint32_t channels);
-  // The kernel of the chosen variant: direct, coopmat, coopmat_m8, cN_wino or winograd_tiles.
+  // The kernel of the chosen variant: direct, coopmat, coopmat_m8, cN_wino, winograd_tiles or resident.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
@@ -160,6 +160,8 @@ class Lowerer {
   std::expected<void, Refusal> conv_cn_wino(std::size_t index, const KernelChoice& choice);
   // winograd_tiles variants, several F(2×2, 3×3) tiles per invocation (net/conv_wino_tiles.cpp).
   std::expected<void, Refusal> conv_wino_tiles(std::size_t index, const KernelChoice& choice);
+  // resident variants, weights kept in the registers of a subgroup (net/conv_resident.cpp).
+  std::expected<void, Refusal> conv_resident(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);
 
   const lower::Graph& graph_;

@@ -172,8 +172,10 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
     caps.pci = PciAddress{
         .domain = pci.pciDomain, .bus = pci.pciBus, .device = pci.pciDevice, .function = pci.pciFunction};
   }
-  if ((subgroup.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0)
+  if ((subgroup.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0) {
     caps.subgroup_size = subgroup.subgroupSize;
+    caps.subgroup_shuffle = (subgroup.supportedOperations & VK_SUBGROUP_FEATURE_SHUFFLE_BIT) != 0;
+  }
   if ((sizes.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0) {
     caps.min_subgroup_size = sizes.minSubgroupSize;
     caps.max_subgroup_size = sizes.maxSubgroupSize;

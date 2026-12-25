@@ -196,22 +196,6 @@ TEST_CASE("GMFSS: a pair from before format 2 is discarded before the build", "[
 
 }  // namespace kirari::app::play
 
-namespace kirari::app::play {
-
-TEST_CASE("GMFSS: the Auto cadence capped at ×2 of the source", "[app][gmfss]") {
-  ChainEngines c;
-  CHECK(gmfss_auto_cap(c, 0, 23.976) == 0);  // RIFE: the screen
-  c.gmfss_use = GmfssUse::Only;
-  CHECK(gmfss_auto_cap(c, 0, 23.976) == 48);
-  CHECK(gmfss_auto_cap(c, 30, 23.976) == 30);  // a lower chosen cap stays
-  CHECK(gmfss_auto_cap(c, 165, 24.0) == 48);
-  CHECK(gmfss_auto_cap(c, 90, 0.0) == 90);
-  c.gmfss_use = GmfssUse::Off;
-  CHECK(gmfss_auto_cap(c, 0, 24.0) == 0);
-}
-
-}  // namespace kirari::app::play
-
 TEST_CASE("GMFSS: always alone or disabled", "[app][gmfss]") {
   using namespace kirari::app::play;
   PlaySettings s;

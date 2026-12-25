@@ -8,13 +8,20 @@
 
 using kirari::core::auto_ceiling;
 using kirari::core::auto_limit_hz;
+using kirari::core::kMaxInstantsPerPair;
 
 TEST_CASE("Auto: the highest multiplier the display shows", "[core][auto_limits]") {
   CHECK(auto_ceiling(165.0, 23.976) == 6);  // 143.86 fps under 165 Hz
   CHECK(auto_ceiling(120.0, 23.976) == 5);  // 119,88
   CHECK(auto_ceiling(60.0, 23.976) == 2);
-  CHECK(auto_ceiling(144.0, 24.0) == 6);     // 1 % margin
-  CHECK(auto_ceiling(240.0, 23.976) == 10);  // ×10: the factor limit
+  CHECK(auto_ceiling(144.0, 24.0) == 6);  // 1 % margin
+  CHECK(auto_ceiling(240.0, 23.976) == 10);
+  // The fastest displays all the way: nothing stops before them.
+  CHECK(auto_ceiling(360.0, 23.976) == 15);
+  CHECK(auto_ceiling(540.0, 23.976) == 22);
+  CHECK(auto_ceiling(720.0, 23.976) == 30);
+  CHECK(auto_ceiling(1000.0, 23.976) == 42);
+  CHECK(auto_ceiling(5000.0, 23.976) == static_cast<int>(kMaxInstantsPerPair));  // a refresh rate read wrong
   CHECK(auto_ceiling(0.0, 24.0) == 1);
   CHECK(auto_ceiling(165.0, 1000.0) == 1);  // cadence source absurde
   CHECK(auto_ceiling(165.0, 2.0) == 1);

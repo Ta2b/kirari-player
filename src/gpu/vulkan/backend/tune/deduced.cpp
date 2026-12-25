@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "gpu/vulkan/backend/net/conv_matrix.h"
+#include "gpu/vulkan/backend/net/conv_resident.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/presets.h"
 
 namespace kirari::gpu::vk::net {
@@ -282,6 +284,18 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
     return *c;
   if (const KernelChoice* c = direct_choice(target, candidates, pixels, channels, outputs)) return *c;
   return first;
+}
+
+const KernelChoice* challenger(const Target& target, std::span<const KernelChoice> candidates,
+                               std::uint64_t products, bool strict) {
+  // 0.05 ms at the peak rate of an RX 6500 XT (16 compute units, 128 float16 products per cycle each).
+  constexpr std::uint64_t kMinProducts = std::uint64_t{1} << 28;
+  if (!target.resident || products < kMinProducts) return nullptr;
+  const auto suits = [strict](const KernelChoice& c) {
+    return c.variant.starts_with(detail::kResident) && (!strict || !announced_precision(c));
+  };
+  const auto it = std::ranges::find_if(candidates, suits);
+  return it == candidates.end() ? nullptr : &*it;
 }
 
 bool cn_wino_choice(const KernelChoice& choice) {

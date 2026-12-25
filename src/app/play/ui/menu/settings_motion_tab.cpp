@@ -13,7 +13,6 @@
 #include <imgui.h>
 
 #include "app/play/engines/drba_model.h"
-#include "app/play/engines/gmfss_model.h"
 #include "app/play/export/export_job.h"
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/ui/chain_labels.h"
@@ -146,16 +145,16 @@ void gmfss_state_note(const PlaySettings& d, const SettingsChoices& choices) {
     note(i18n::tr("GMFSS could not load for this video. RIFE is running instead."));
 }
 
-// GMFSS estimates motion at half the working size, without a lighter setting: above a 720p working size, it
-// only holds real time on a very large card (1080p at ×2: 71 ms per source frame on an RTX 4070 Ti, for 41.7
-// ms at 24 fps). The choice stays with the user, the note advises it.
+// GMFSS has no lighter setting: the working size decides how many frames it makes. Whole player on an L4 held
+// at 900 MHz (about an RTX 4060), small SPAN and HDR grade in 4K: 32 frames per second in motion at 1080p of
+// work, 42 at 720p, 54 at 540p. The choice stays with the user, the note advises it.
 void gmfss_work_note(const PlaySettings& d, const SettingsChoices& choices) {
   if (d.motion_engine != MotionEngine::Gmfss || choices.source_height <= 0) return;
   const PlaySettings played = fit_upscaling(d, choices.source_hdr);
   if (chain_work_size(played, choices.source_width, choices.source_height).height <= 720) return;
   note(
-      i18n::tr("GMFSS above 720p of work needs a very strong card: if playback stutters, choose 720p in "
-               "Upscaling > Working resolution."));
+      i18n::tr("GMFSS is the heaviest engine: a lower working resolution gives it many more frames per "
+               "second (Upscaling > Working resolution, 720p or 540p)."));
 }
 
 void gmfss_notes(const PlaySettings& d, const SettingsChoices& choices) {
@@ -192,9 +191,9 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
         d.rife_model =
             choice.rife_model == choices.default_rife_model ? std::string() : std::string(choice.rife_model);
       if (!on) {
-        // During playback, the Auto up to ×10; at export, ×2 until the multiplier is set.
+        // During playback, the Auto; at export, ×2 until the multiplier is set.
         d.rife_auto = !exporting;
-        d.rife_factor = exporting ? 2 : core::kAutoMaxStep;
+        d.rife_factor = exporting ? 2 : kAutoFactor;
         d.rife_factor_den = 1;
       }
     }
@@ -399,7 +398,7 @@ void fixed_combo(PlaySettings& d) {
   if (panel::begin_combo(panel::left(i18n::tr("Mode")).c_str(), shown.c_str())) {
     if (panel::option(i18n::tr("Auto"), false)) {
       d.rife_auto = true;
-      d.rife_factor = core::kAutoMaxStep;
+      d.rife_factor = kAutoFactor;
       d.rife_factor_den = 1;
     }
     ImGui::EndCombo();
@@ -520,19 +519,9 @@ void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor no
 
 // The real cap takes the screen, the source and the mode into account.
 void auto_limit_note(const PlaySettings& d, const SettingsChoices& choices) {
-  const double limit_hz = core::auto_limit_hz(choices.display_hz, d.auto_cap);
-  int gmfss_cap = 0;
-  if (d.motion_engine == MotionEngine::Gmfss) {
-    gmfss_cap = choices.gmfss_only_auto_cap;
-    if (choices.chain() == nullptr && gmfss_available(choices))
-      gmfss_cap = gmfss_frame_limit(choices.source_fps);
-  }
-  if (gmfss_cap > 0) {
-    note(i18n::tr_format("GMFSS frame rate limit: {:.0f} fps.", core::auto_limit_hz(limit_hz, gmfss_cap)));
-  } else {
-    note(i18n::tr_format("Here interpolation goes up to ×{} ({:.0f} fps limit).",
-                         top_factor(d, choices.display_hz, choices.source_fps), limit_hz));
-  }
+  note(i18n::tr_format("Here interpolation goes up to ×{} ({:.0f} fps limit).",
+                       top_factor(d, choices.display_hz, choices.source_fps),
+                       core::auto_limit_hz(choices.display_hz, d.auto_cap)));
 }
 
 }  // namespace

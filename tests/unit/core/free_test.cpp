@@ -112,16 +112,20 @@ TEST_CASE("free grid: a pair already past only emits the source", "[free]") {
   CHECK(step.instants()[0].is_source());
 }
 
-TEST_CASE("free grid: without a measurement, two instants per pair; ten at most", "[free]") {
+TEST_CASE("free grid: without a measurement, two instants per pair; kMaxInstantsPerPair at most", "[free]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   const CadenceStep two = grid.push(stamp(2, kSourcePeriod), FreeInputs{.min_gap_us = 1'000});
   REQUIRE(two.instants().size() == 3);  // two instants, then the source in place of the one past it
   CHECK_FALSE(two.instants()[1].is_source());
   CHECK(two.instants()[2].is_source());
-  // A tiny step: the pair is bounded to kMaxInstantsPerPair instants.
-  const CadenceStep many = grid.push(stamp(3, 2 * kSourcePeriod), FreeInputs{.min_gap_us = 1, .step_us = 10});
-  CHECK(many.instants().size() <= kMaxInstantsPerPair);
+  // A tiny step: a pair is bounded to kMaxInstantsPerPair instants, and reaches them.
+  std::size_t most = 0;
+  for (std::uint32_t k = 2; k < 6; ++k) {
+    const FreeInputs tiny{.min_gap_us = 1, .step_us = 10};
+    most = std::max(most, grid.push(stamp(k + 1, k * kSourcePeriod), tiny).instants().size());
+  }
+  CHECK(most == kMaxInstantsPerPair);
 }
 
 TEST_CASE("free grid: the engine bounds the instants per pair and tau stays in ]0, 1[", "[free]") {

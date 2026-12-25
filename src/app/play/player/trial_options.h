@@ -53,10 +53,10 @@ inline constexpr TrialOption kTrialOptions[]{
     // Linux; deleted at the date with gpu/lanes.h, unless they give more images there.
     {"--gmfss-lanes",            Trial::Fallback,  "2027-01-31", "docs/engines.md"},
     // The ring, the held frames and shot by shot.
-    {"--ring-rgb10a2",           Trial::Candidate, "2027-01-15", "docs/ARCHITECTURE.md"},
-    {"--no-ring-rgb10a2",        Trial::Candidate, "2027-01-15", "docs/ARCHITECTURE.md"},
+    {"--ring-rgb10a2",           Trial::Candidate, "2027-02-15", "docs/ARCHITECTURE.md"},
+    {"--no-ring-rgb10a2",        Trial::Candidate, "2027-02-15", "docs/ARCHITECTURE.md"},
     {"--no-skip-held",           Trial::Fallback,  "2027-01-31", "docs/interpolation.md"},
-    {"--shot-plan",              Trial::Candidate, "2027-01-15", "docs/interpolation.md"},
+    {"--shot-plan",              Trial::Candidate, "2027-02-15", "docs/interpolation.md"},
     // The display loop, the clock and presentation.
     // Measure: bench.sh --b="--debug --no-present", frames lost and latency, HDR10 at 165 Hz, RTX 4070 Ti.
     {"--no-present",             Trial::Fallback,  "2027-01-31", "docs/ARCHITECTURE.md"},
@@ -122,6 +122,14 @@ inline constexpr TrialOption kTrialEnv[]{
     // Target::f16_dot2), by default under RADV; 0 turns it off (fallback, ABBA), 1 forces it in GLSL under
     // the AMD driver (trial to measure on a Radeon 860M).
     {"KIRARI_AB_VK_F16_DOT2",                 Trial::Fallback,  "2027-01-31", "docs/engines.md"},
+    // Vulkan: Conv whose weights stay in registers (net/conv_resident.h, Target::resident), offered by default
+    // without cooperative matrices under RADV and NVIDIA's driver, each large layer keeping it only if it is
+    // the faster one there; 0 turns it off (fallback, ABBA), 1 offers it to every card able to run it.
+    // Measured on a T4 without its matrices at 900 MHz, SPAN at 1080p: b8f64 334.4 ms against 180.8, b5f48
+    // 165.5 against 77.5. Left to measure: ABBA on an RX 6500, bench.sh --b-env="KIRARI_AB_VK_RESIDENT=0",
+    // Vulkan, SPAN b8f64 at 1080p; the log of a first opening on a Radeon 860M with --vk-no-matrix and
+    // KIRARI_AB_VK_RESIDENT=1 (AMD's compiler).
+    {"KIRARI_AB_VK_RESIDENT",                 Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Vulkan: compiler statistics per pipeline (registers, scratch memory), a diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Tool,      "",           "docs/engines.md"},

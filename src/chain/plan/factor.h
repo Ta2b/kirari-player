@@ -14,6 +14,10 @@ namespace limits {
 inline constexpr core::Range<int> kRifeFactor{0, 10};
 }  // namespace limits
 
+// What rife_factor holds in Auto, where it is only a switch: the display decides the multiplier, beyond ×10
+// too (top_factor, chain_shape.h).
+inline constexpr int kAutoFactor = limits::kRifeFactor.hi;
+
 // Default interpolation: ×3. On the RTX 4070 Ti, a moving pair costs 2 RIFE at 720p and 3 SPAN, about 31 ms
 // out of 41.7: 8 frames skipped over 25 s of opening, against 304 at ×4.
 inline constexpr int kDefaultRifeFactor = 3;

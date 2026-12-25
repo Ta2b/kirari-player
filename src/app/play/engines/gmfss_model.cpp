@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <format>
 #include <string>
@@ -34,10 +33,6 @@ std::vector<onnx::NamedDim> gmfss_dims(int padded_width, int padded_height) {
 }
 
 }  // namespace
-
-int gmfss_frame_limit(double source_fps) {
-  return source_fps > 0.0 ? static_cast<int>(std::ceil(source_fps * 2.0)) : 0;
-}
 
 std::vector<std::filesystem::path> gmfss_places(std::span<const std::filesystem::path> dirs) {
   std::vector<std::filesystem::path> places;

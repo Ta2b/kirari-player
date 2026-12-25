@@ -226,11 +226,11 @@ int span_alone_height(int held, const core::SourceInfo& source, Tier level, cons
 }
 
 // The multiplier the refresh rate asks for, rounded with 1 % tolerance: 59.94 Hz on a 30 fps source counts as
-// ×2, not ×1. Bounded to ×10 (core::kAutoMaxStep, the bound of validate): in Auto it is only a switch
-// (top_factor takes auto_ceiling), but ×11 and more, from a 264 Hz display (280, 360, 500 Hz) or for a source
-// at 15 fps or less, made the settings be refused at opening and the player quit.
+// ×2, not ×1. Bounded to what validate accepts: in Auto it is only a switch (top_factor takes auto_ceiling),
+// but ×11 and more, from a 264 Hz display (280, 360, 500 Hz) or for a source at 15 fps or less, made the
+// settings be refused at opening and the player quit.
 int wanted_factor(double display_hz, double fps) {
-  return std::min(static_cast<int>(std::floor((display_hz / fps) + 0.01)), core::kAutoMaxStep);
+  return std::min(static_cast<int>(std::floor((display_hz / fps) + 0.01)), kAutoFactor);
 }
 
 // The height a calibration held at kCalibrationFps, for this source: a source the chain interpolates goes

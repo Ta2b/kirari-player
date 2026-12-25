@@ -85,7 +85,13 @@ std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower
                                                 std::chrono::nanoseconds timeout) {
   std::vector<net::KernelChoice> chosen(choices.begin(), choices.end());
   if (chosen.empty()) chosen = require_value(net::default_choices(graph, rig.target));
-  net::Program program = require_value(net::lower(graph, chosen, rig.target));
+  return run_program(rig, graph, require_value(net::lower(graph, chosen, rig.target)), inputs, timeout);
+}
+
+std::vector<kirari::lower::Value> run_program(NetRig& rig, const kirari::lower::Graph& graph,
+                                              net::Program program,
+                                              std::span<const kirari::lower::NamedValue> inputs,
+                                              std::chrono::nanoseconds timeout) {
   auto engine = require_value(
       net::NetEngine::create(*rig.context, *rig.memory, *rig.pipelines, graph, std::move(program)));
 

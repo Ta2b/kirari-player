@@ -92,7 +92,6 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
       .distil_drba_available = c.drba_found,
       .gmfss_available = gmfss.available,
       .gmfss_loaded = c.gmfss_use != GmfssUse::Off,
-      .gmfss_only_auto_cap = gmfss_auto_cap(c, 0, source_fps),
       .rife_loaded = rife_loaded,
       .opened = c.opened,
       .rife_models = c.rife_choice ? c.rife_choice->available : std::vector<std::string>{},
