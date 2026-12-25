@@ -175,15 +175,17 @@ void follow_engine(const Player& player, const EngineChange& request, std::optio
 }
 
 // The wizard rerun during playback wrote play.toml (languages, updates, calibrated chain). The video reopens
-// like a file being opened, at the same place: settings read again, preset replayed, and the old chain in
-// memory does not rewrite its choices (Reopen::settings_written). tracks: its dropped subtitles.
-void follow_wizard(const Player& player, const EngineChange& request, Reopen& reopen,
+// like a file being opened, at the same place: settings read again, preset replayed, and neither the old
+// chain in memory (Reopen::settings_written) nor its shortcuts change its choices. tracks: its dropped
+// subtitles.
+void follow_wizard(Player& player, const EngineChange& request, Reopen& reopen,
                    const std::filesystem::path& file, std::optional<RelaunchTracks>& tracks) {
   if (!std::holds_alternative<OpenWizard>(request)) return;
   reopen.next_file = file;
   reopen.next_start_us = reopen.position_us;
   reopen.next_paused = reopen.paused;
   reopen.settings_written = true;
+  player.kept.shortcuts = {};
   tracks = tracks_after_wizard(player.relaunch_tracks());
 }
 
@@ -208,8 +210,9 @@ void save_playing(const Player& player, const PlaySettings& settings) {
 }
 
 // Before another video: the current chain into play.toml.
-void save_before_next(const Player& player, const Reopen& reopen, const PlaySettings& settings) {
+void save_before_next(Player& player, const Reopen& reopen, const PlaySettings& settings) {
   if (!reopen.settings_written) save_playing(player, settings);
+  player.unsaved.reset();
 }
 
 // What was applied from the menu before the chain opened (outcome: what run_chain returned) is written now
@@ -626,16 +629,18 @@ struct AcrossVideos {
   ~AcrossVideos() { ui.set_lists(nullptr); }
 
   // Back to the home screen, from a next file that did not open too: Windows HDR turned on for playback is
-  // restored, and the activity of the last episode goes; the next episode keeps both.
+  // restored, the activity of the last episode goes, and the shortcuts end; the next episode keeps all three.
   void back_home(SDL_Window* window, const std::filesystem::path& dir) {
     windows_hdr.follow(window, false, dir);
     discord.show(std::nullopt);
+    shortcuts = {};
   }
 
   PlayerUi& ui;
   std::optional<CloseWatch> stuck;     // over the end of what follows
   DiscordPresence discord;             // Player::discord; its end clears the activity
   std::shared_ptr<ListTracker> lists;  // Player::lists
+  ShortcutChoices shortcuts;           // of the video before, for the next one
   WindowsHdr windows_hdr;              // its thread joined, then the screen restored
   CloseWatchOnExit guard = guarded_end(stuck, "the system does not answer about the screen");
 };
@@ -932,6 +937,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .windows_hdr = across.windows_hdr};
     player.cuda_set_aside = cuda_set_aside;
     player.kept = std::move(kept);
+    settings = with_shortcuts(player.kept, across.shortcuts, std::move(settings));
     player.display_of = SDL_GetDisplayForWindow((*screen)->window());
     library_now = &player.library;
     engines_now = &player.engines;
@@ -951,11 +957,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     i18n::Translated aside = i18n::Translated::data(std::exchange(set_aside_notes, {}));
     announce_first(player.notice, aside);
     log_screen(player.display);
-    std::int64_t start_us = forced_start.value_or(file_options.start_us);
     bool start_paused = std::exchange(forced_paused, false);
-    const bool forced = forced_start.has_value();
-    forced_start.reset();
-    start_us = resume_point(player, file_options, settings_path, start_us, forced);
+    const std::optional<std::int64_t> forced = std::exchange(forced_start, std::nullopt);
+    std::int64_t start_us = resume_point(player, file_options, settings_path,
+                                         forced.value_or(file_options.start_us), forced.has_value());
     std::expected<void, Refusal> result;
     std::optional<std::filesystem::path> next_file;
     while (true) {
@@ -1002,7 +1007,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       player.details = settings.stats.all;
       if ((*outcome)->next_file) {
         save_before_next(player, **outcome, settings);
-        player.unsaved.reset();
+        across.shortcuts = player.kept.shortcuts;
         next_file = (*outcome)->next_file;
         forced_start = (*outcome)->next_start_us;
         forced_paused = (*outcome)->next_paused;
