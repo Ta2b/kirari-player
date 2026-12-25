@@ -33,6 +33,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_m8_test.cpp
     net_conv_entry_test.cpp
     net_conv_planes_test.cpp
+    net_conv_rim_test.cpp
     net_conv_resident_matrix_test.cpp
     net_conv_resident_wino_test.cpp
     net_conv_matrix_wino_test.cpp

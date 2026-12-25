@@ -182,6 +182,8 @@ class Lowerer {
                                             std::uint32_t split);
   // coopmat_m8 variant, on products of eight rows (net/conv_m8.cpp).
   std::expected<void, Refusal> conv_matrix_m8(std::size_t index, const KernelChoice& choice);
+  // The outermost pixels of a joined Conv, after the variant that wrote the others (net/conv_rim.cpp).
+  std::expected<void, Refusal> conv_rim(std::size_t index);
   // planes variant, from an image stored in planes (net/conv_planes.cpp).
   std::expected<void, Refusal> conv_planes(std::size_t index, const KernelChoice& choice);
   // cN_wino variants, vertical Winograd F(2,3) of the 3 × 3 from 16 to 64 channels (net/conv_cn_wino.cpp).

@@ -281,7 +281,8 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
   const bool plain = choice.variant == "default";
   switch (n.op) {
     case lower::OpKind::Conv:
-      return conv_variant(index, choice);
+      if (auto done = conv_variant(index, choice); !done) return done;
+      return conv_rim(index);
     case lower::OpKind::ConvTranspose:
       return conv_transpose(index, choice);
     default:

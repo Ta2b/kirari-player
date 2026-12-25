@@ -94,6 +94,12 @@ int fuse_gates(Graph& graph);
 // write of the largest image fewer.
 int fuse_spaces(Graph& graph);
 
+// 3 × 3 Conv without an activation whose fused DepthToSpace of two by two goes to a last 3 × 3 Conv alone, up
+// to four channels: one 5 × 5 Conv that writes the enlarged image, when it at least halves the products
+// (pass_join.cpp; the outermost pixels have weights of their own, kConvRim). round_half: a graph that stays
+// in float16 holds the joined weights rounded, like the GPU. Returns the number of pairs joined.
+int join_last_convs(Graph& graph, bool round_half);
+
 // LeakyRelu that only Convs read, as their image, and that no Conv took in its epilogue: its source has other
 // readers, like that of a residual block that activates before it convolves (GMFSS's GridNet, feature and
 // metric networks). Each reader applies it as it reads the source (ConvAttrs::in_slope): one pass over the
@@ -204,6 +210,7 @@ struct PassStats {
   int activations = 0;
   int gates = 0;
   int spaces = 0;
+  int joined = 0;
   int input_activations = 0;
   int luma_chroma = 0;
   int grid_transposes = 0;
