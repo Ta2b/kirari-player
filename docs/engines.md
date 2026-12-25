@@ -364,6 +364,10 @@ the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the r
   precision). The strict gate only sees the plain products in float sums.
 - Compiled for RDNA 2 (ACO, Mesa 26.3.3), 64 → 64 in Winograd: 224 vector registers, nothing spilled, 208 vector
   instructions for two pixels of 16 outputs.
+- Mesa 25.2, the one of Ubuntu 24.04, only unrolls a loop whose number of turns is made of constants. With bounds taken
+  from the loops around, 8 of 16 forms compiled for RDNA 2 and Vega spilled 18 to 24 KB, up to 22,226 instructions; with
+  a test inside instead, they are those of Mesa 26.3 within 4 %. A test checks it in every shader of the engine
+  (`net_unrolled_loops_test.cpp`).
 - Parity: every form, output count and epilogue against the interpreter; on lavapipe, the lanes meet in shared memory.
   What whole networks lose: "Fidelity of the Winograd and resident kernels".
 - **Timed on a T4 without its matrices**, the stand-in for a GTX 16 (NVIDIA 580.82.07, 900 MHz, 1080p): SPAN b8f64

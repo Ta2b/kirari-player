@@ -17,6 +17,9 @@
 // are odd in number, the rows of lanes share the last one: each computes only the terms of its own row
 // (direct), or two of the four points (WINO, points 0 and 1 against 3 and 2, by the sign of one sum).
 // Subgroups of 64: two such halves of 32 lanes, each with half of the input channels.
+//
+// Each loop to unroll has constant bounds, and a test inside where it would need those of the loop around: Mesa 25.2
+// leaves the others, then moves the arrays that they read to memory.
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
 #extension GL_EXT_control_flow_attributes : require
@@ -197,7 +200,8 @@ void main() {
     const bool column_in = (cx) >= 0 && (cx) < int(WIN);                                                    \
     const uint column = column_in ? uint(cx) * (CXP / 2u) : 0u;                                             \
     [[unroll]] for (uint c = 0u; c < CHUNKS; ++c) {                                                         \
-      [[unroll]] for (uint r = 0u; r < (c >= CHUNKS - ODD ? KH : RAWS); ++r) {                              \
+      [[unroll]] for (uint r = 0u; r < RAWS; ++r) {                                                         \
+        if (c >= CHUNKS - ODD && r >= KH) continue;                                                         \
         const uint v = src_p.v[raw_at[c * RAWS + r] + column];                                              \
         raw[c * RAWS + r] = column_in && raw_in[r] ? (PADDED ? v & stored[c] : v) : 0u;                     \
       }                                                                                                     \
@@ -235,11 +239,11 @@ void main() {
         const uint turns = c < WIDE ? 16u : 8u;
         const uint base = odd ? OWN_WORDS : c * ROWS_W * KW * 16u;
         const uint rows = WINO == 1u ? (odd ? 2u : 4u) : (odd ? KH : RAWS);
-        [[unroll]] for (uint turn = 0u; turn < turns; ++turn) {
-          [[unroll]] for (uint r = 0u; r < rows; ++r) {
+        [[unroll]] for (uint turn = 0u; turn < 16u; ++turn) {
+          [[unroll]] for (uint r = 0u; r < RAWS; ++r) {
+            if (turn >= turns || r >= rows) continue;
             const uint pair = turned(a[c * RAWS + r], turn);
             // Direct: input row r serves output row h through kernel row r - h. WINO: point r, its own sum.
-            // Constant bounds and a test: a loop whose bounds depend on r is not unrolled (Mesa 26.3).
             [[unroll]] for (uint h = 0u; h < SUMS; ++h) {
               if (WINO == 1u ? h != r : r < h || r - h >= KH || (odd && h != 0u)) continue;
               const uint k = WINO == 1u ? r : r - h;

@@ -72,8 +72,9 @@ namespace kirari::gpu::vk::net {
 // back to those are rebuilt; 63: Program::together, a kernel that computes the layer before its own as well
 // (net/conv_ends.h); 64: without matrices, the Conv of stride 2 whose weights stay in the registers of a
 // group (net/conv_held_stride.h), smaller layers in the duels of NVIDIA's cards, and the fixed part of a
-// split head in Nhwc16
-inline constexpr std::uint32_t kArtifactVersion = 64;
+// split head in Nhwc16; 65: `resident` without loops that Mesa 25.2 leaves, the layers whose duels it lost
+// there are timed again
+inline constexpr std::uint32_t kArtifactVersion = 65;
 
 struct ShaderHash {
   std::string shader;
