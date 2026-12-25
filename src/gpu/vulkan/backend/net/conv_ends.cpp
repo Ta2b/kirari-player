@@ -274,10 +274,13 @@ std::expected<void, Refusal> Lowerer::conv_ends(std::size_t index) {
     band.sources[k] = {.tensor = id, .binding = static_cast<std::uint32_t>(bindings.size())};
     bindings.push_back(x->binding);
   }
-  emit_band(index,
-            matrix_shader(std::format("net_conv_ends_c{}_s{}", layer.size.outputs, sources),
-                          detail::lane_form(target_)),
-            {layer.size.width, layer.size.height, target_.compute_units}, std::move(bindings), band);
+  emit_band({.node = static_cast<std::uint32_t>(index),
+             .shader = matrix_shader(std::format("net_conv_ends_c{}_s{}", layer.size.outputs, sources),
+                                     detail::lane_form(target_)),
+             .constants = {layer.size.width, layer.size.height, target_.compute_units},
+             .bindings = std::move(bindings),
+             .groups = {target_.compute_units, 1, 1}},
+            band);
   return {};
 }
 
