@@ -6,14 +6,17 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <format>
 #include <optional>
 #include <random>
+#include <string_view>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "fused_rig.h"
+#include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/nets/tfix/head.h"
 #include "gpu/vulkan/backend/nets/tfix/steps.h"
@@ -53,14 +56,18 @@ void check_head(NetRig& rig, int height, int width, TfixHeadCut cut, std::uint32
   const Buffer buffer = upload_half(rig, zone);
   window.zone = buffer.view();
   std::optional<Buffer> scratch;
-  if (cut.matrices && cut.form == net::MatrixForm::Emulated) {
+  if (cut.form == net::MatrixForm::Emulated) {
     scratch.emplace(require_value(
         Buffer::create(*rig.context, *rig.memory, cut.groups * kTfixHeadScratch, MemoryUse::Device)));
     cut.scratch = scratch->view();
   }
   const TakenWeights weights = uploaded(rig, tfix_head_weights(head, cut), 1);
-  run_recorded(
-      rig, [&](Recorder& r) { return record_tfix_fused_head(*rig.pipelines, r, window, 0, weights, cut); });
+  run_recorded(rig, [&](Recorder& r) -> std::expected<void, Refusal> {
+    // Shared memory holds anything before a group: here, no numbers.
+    if (scratch)
+      if (auto done = r.fill(cut.scratch, 0x7E00'7E00U); !done) return done;
+    return record_tfix_fused_head(*rig.pipelines, r, window, 0, weights, cut);
+  });
   const std::vector<double> after = download_half(rig, buffer, window.layout.elements);
   std::vector<double> got;
   const std::size_t next = kernels::tfix_conf_out(height, width);
@@ -77,8 +84,10 @@ void check_head(NetRig& rig, int height, int width, TfixHeadCut cut, std::uint32
                    zone.begin()));
   double worst = 0.;
   const double score = psnr_of(got, want, worst);
-  INFO(std::format("{}x{}, {} groups, {}: PSNR {:.1f} dB, maximal deviation {:.5f}", dims.width, dims.height,
-                   cut.groups, cut.matrices ? form_name(cut.form) : "halves", score, worst));
+  constexpr std::array<std::string_view, 3> kKernels{"halves", "matrices", "teams"};
+  INFO(std::format("{}x{}, {} groups, {}, {}: PSNR {:.1f} dB, maximal deviation {:.5f}", dims.width,
+                   dims.height, cut.groups, kKernels.at(static_cast<std::size_t>(cut.kernel)),
+                   cut.kernel == TfixHeadKernel::Halves ? "packed" : form_name(cut.form), score, worst));
   // The sums stay in halves, the first two layers' through a Winograd: 56 to 60 dB here on packed halves, 66
   // to 70 on matrices.
   CHECK(score >= 54.);
@@ -98,13 +107,25 @@ TEST_CASE("Fused TemporalFix: the head in one launch follows its three Convs in 
   // a column in the last strip, more groups than rows.
   const std::array sizes{Size{64, 96, 4},  Size{134, 202, 64}, Size{16, 16, 1},  Size{18, 104, 7},
                          Size{18, 112, 7}, Size{20, 54, 500},  Size{22, 114, 90}};
+  const std::vector<net::MatrixForm> forms = matrix_forms(rig);
+  const bool lanes = profile_device(*rig.context).matrix_lanes;
   std::uint32_t seed = 0;
   for (const Size& size : sizes) {
     check_head(rig, size.height, size.width, {.groups = size.groups}, ++seed);
-    for (const net::MatrixForm form : matrix_forms(rig))
+    for (const net::MatrixForm form : forms) {
       check_head(rig, size.height, size.width,
-                 {.matrices = true, .weights_columns = seed % 2 == 0, .groups = size.groups, .form = form},
+                 {.kernel = TfixHeadKernel::Matrices,
+                  .weights_columns = seed % 2 == 0,
+                  .groups = size.groups,
+                  .form = form},
                  seed);
+      // A card that multiplies by eight does so because its whole products can go wrong
+      // (net/matrix_form.h).
+      const bool trusted = form != net::MatrixForm::Whole || !rig.target.matrix_by_eight;
+      if (form == net::MatrixForm::Emulated || (lanes && trusted))
+        check_head(rig, size.height, size.width,
+                   {.kernel = TfixHeadKernel::Teams, .groups = size.groups, .form = form}, seed);
+    }
   }
 }
 
@@ -117,11 +138,15 @@ TEST_CASE("Fused TemporalFix: the head refuses layers that its kernels do not kn
       .f16_storage = true, .f16_math = true, .max_shared_memory = 49152, .max_workgroup_invocations = 1024};
   auto cut = tfix_head_cut(target, head);
   REQUIRE(cut);
-  CHECK_FALSE(cut->matrices);
+  CHECK(cut->kernel == TfixHeadKernel::Halves);
   target.matrix_units = target.matrix_first = target.matrix_f16_acc = true;
   cut = tfix_head_cut(target, head);
   REQUIRE(cut);
-  CHECK(cut->matrices);
+  CHECK(cut->kernel == TfixHeadKernel::Matrices);
+  target.matrix_lanes = true;
+  cut = tfix_head_cut(target, head);
+  REQUIRE(cut);
+  CHECK(cut->kernel == TfixHeadKernel::Teams);
   net::ConvConfidence wide = head;
   wide[1] = random_conv(32, 48, 0.1F, rng);
   CHECK_FALSE(tfix_head_cut(target, wide));
@@ -129,11 +154,15 @@ TEST_CASE("Fused TemporalFix: the head refuses layers that its kernels do not kn
   net::ConvConfidence steep = head;
   steep[0].alpha = 2.F;
   CHECK_FALSE(tfix_head_cut(target, steep));
-  // Too little shared memory for the matrices, then for any of them.
+  // Too few invocations for the teams, too little shared memory for the matrices, then for any of them.
+  target.max_workgroup_invocations = 256;
+  cut = tfix_head_cut(target, head);
+  REQUIRE(cut);
+  CHECK(cut->kernel == TfixHeadKernel::Matrices);
   target.max_shared_memory = 32768;
   cut = tfix_head_cut(target, head);
   REQUIRE(cut);
-  CHECK_FALSE(cut->matrices);
+  CHECK(cut->kernel == TfixHeadKernel::Halves);
   target.max_shared_memory = 16384;
   CHECK_FALSE(tfix_head_cut(target, head));
 }

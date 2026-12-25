@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/types.h"
+#include "onnx/gmfss_grid.h"
 #include "onnx/rife_native.h"
 
 namespace kirari::onnx {
@@ -52,6 +53,12 @@ bool is_gmfss_fused_manifest(const std::filesystem::path& path);
 // tools/gmfss/gmfss_graph.py Fusion.grid. "rife" for ifnet_rife.py, "/ifnet/Add_16_output_0" for
 // export_gmfss.py. Refused: those of read_onnx_graph, ModelMismatch (no union GridNet, or not this Concat).
 std::expected<std::string, Refusal> gmfss_ifnet_tensor(std::span<const std::byte> fusion);
+
+// What the GridNet reads in the fusion, whatever its export: the output of the Concat before the first
+// convolution of each of its heads. x0: the three images; x1 to x3: the features of both sides at each level.
+// Refused: those of read_onnx_graph, ModelMismatch.
+std::expected<std::array<std::string, kGmfssGridInputs>, Refusal> gmfss_grid_inputs(
+    std::span<const std::byte> fusion);
 
 // The IFNet of a height × width fusion: half0 and half1 (1 × 3 × h × w), time (1 × 1 × 1 × 1) toward the
 // IFNet's image (gmfss_ifnet_tensor). Refused: those of gmfss_ifnet_tensor and extract_subgraph.

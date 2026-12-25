@@ -6,6 +6,7 @@
 #include <string>
 
 #include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/net/lower_detail.h"
 #include "lower/ops.h"
 
 namespace kirari::gpu::vk::net {
@@ -31,7 +32,10 @@ void detail::add_wino_tiles_candidates(std::vector<KernelChoice>& out) {
 
 // --- Lowering ---
 
-// The winograd dispatch, then WT as constant 35 and WT times fewer tiles per row.
+// WT in net_conv_wino.glsl.
+constexpr std::size_t kTilesConstant = 35;
+
+// The winograd dispatch, then WT and WT times fewer tiles per row.
 std::expected<void, Refusal> Lowerer::conv_wino_tiles(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   const auto base = detail::wino_tiles_base(choice.variant);
@@ -45,16 +49,19 @@ std::expected<void, Refusal> Lowerer::conv_wino_tiles(std::size_t index, const K
   if (auto ok = conv(index, {.variant = std::string(*base), .tuning = {choice.tuning[0], choice.tuning[1]}});
       !ok)
     return ok;
-  // Constants of net_conv_wino.glsl: 14 HOUT, 15 WOUT, 31 the group size, 35 WT.
+  // Constants of net_conv_wino.glsl: 14 HOUT, 15 WOUT, 31 the group size, then WT; far behind, the slope of
+  // the input if it has one (emit).
   Dispatch& d = program_.dispatches.back();
-  if (program_.dispatches.size() != before + 1 || d.constants.size() != 35) {
+  if (program_.dispatches.size() != before + 1 ||
+      (d.constants.size() != kTilesConstant && d.constants.size() != detail::kInSlopeConstant + 1)) {
     return std::unexpected(
         Refusal{.code = RefusalCode::InputMismatch,
                 .detail = std::format("{} {}: unexpected Winograd constants", lower::name(n.op), n.name)});
   }
   const std::uint32_t tiles = choice.tuning[2];
   const std::uint32_t across = (d.constants[15] + (2 * tiles) - 1) / (2 * tiles);
-  d.constants.push_back(tiles);
+  d.constants.resize(std::max(d.constants.size(), kTilesConstant + 1), 0U);
+  d.constants[kTilesConstant] = tiles;
   const std::uint32_t rows = (d.constants[14] + 1) / 2;
   d.groups[0] = ((across * rows) + d.constants[31] - 1) / d.constants[31];
   return {};

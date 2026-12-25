@@ -153,7 +153,9 @@ struct Progress {
 struct PrecisionNotice {
   std::uint32_t layers = 0;
   bool loss_measured = false;
-  float loss_db = 0.0F;  // PSNR of the kept choices against the float computation
+  // PSNR, against the float computation, of the error that the kept choices add to that of the kernels with
+  // float sums.
+  float loss_db = 0.0F;
   bool gain_measured = false;
   float gain_percent = 0.0F;  // speed gained on the measured layers, against float sums
   // The gain comes from the preset table (tune/presets.h): the ranks recorded on the table's card, not timed

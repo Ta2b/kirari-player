@@ -59,8 +59,12 @@ class Lowerer {
 
   // Fusions between nodes (lower() only: the autotuner times a single node): SPAN's end-of-block gate into
   // the 3 × 3 that precedes it (net/conv_gate.h), what follows an InstanceNormalization into its last pass
-  // (net/instance_norm.h).
-  void fuse_across_nodes() { fuse_ = true; }
+  // (net/instance_norm.h), a separable layer (net/conv_separable.h). choices: those of all the nodes, which
+  // the lowerer refers to.
+  void fuse_across_nodes(std::span<const KernelChoice> choices) {
+    fuse_ = true;
+    choices_ = choices;
+  }
   // The kernels among these choices, one per node, that compute the node before theirs as well
   // (net/conv_ends.h): that one is absorbed, and what it reads is stored apart. Before the first node;
   // refusal: FeatureUnavailable.
@@ -195,6 +199,8 @@ class Lowerer {
   std::expected<void, Refusal> conv_held_wino(std::size_t index, const KernelChoice& choice);
   // depthwise_run variant, each point of a depthwise 3 × 3 read once (net/conv_depthwise.cpp).
   std::expected<void, Refusal> conv_depthwise(std::size_t index, const KernelChoice& choice);
+  // The separable layer that the node begins and that `end` ends (net/conv_separable.cpp).
+  std::expected<void, Refusal> conv_separable(std::size_t index, std::size_t end);
   // What matrix_wino and lane_wino lower alike (net/wino_conv.h): the tensors of the Conv, those of SPAN's
   // gate where gate_fits lets the same dispatch compute it, constants 0 to 40, of which settings gives 30,
   // 31, 32 and 35; then the dispatch, which absorbs that gate.
@@ -220,7 +226,8 @@ class Lowerer {
   Program program_;
   std::map<lower::TensorId, std::uint32_t> constants_;  // constants already stored as a blob
   bool fuse_ = false;
-  std::vector<bool> absorbed_;  // nodes computed by the fusion of an earlier node: nothing to emit
+  std::span<const KernelChoice> choices_;  // with fuse_
+  std::vector<bool> absorbed_;             // nodes computed by the fusion of an earlier node: nothing to emit
   std::vector<BandDispatch> bands_;
 };
 

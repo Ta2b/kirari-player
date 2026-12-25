@@ -179,10 +179,12 @@ void add_deband(Table& t) {
   t.real("DEBAND_THRESHOLD", ref::kDebandThreshold);
 }
 
-// GMFSS's softmax splatting (spec/gmfss.h), for gmfss_splat.comp and gmfss_normalize.comp.
+// GMFSS's softmax splatting (spec/gmfss.h), for gmfss_splat.comp, gmfss_normalize.comp and gmfss_index.glsl.
 void add_gmfss(Table& t) {
   t.real("GMFSS_METRIC_LIMIT", kGmfssMetricLimit, "GMFSS: bounded metric, normalization epsilon");
   t.real("GMFSS_NORMALIZE_EPSILON", kGmfssNormalizeEpsilon);
+  t.unsigned_integer("GMFSS_LISTED", kGmfssListed, "and the index of its motions");
+  t.unsigned_integer("GMFSS_FOLLOWED", kGmfssFollowed);
 }
 
 void add_frame_stats(Table& t) {

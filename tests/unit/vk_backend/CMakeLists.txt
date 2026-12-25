@@ -31,6 +31,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_cn_wino_test.cpp
     net_conv_coopmat_test.cpp
     net_conv_m8_test.cpp
+    net_conv_entry_test.cpp
     net_conv_planes_test.cpp
     net_conv_resident_matrix_test.cpp
     net_conv_resident_wino_test.cpp
@@ -39,6 +40,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_lane_wino_test.cpp
     net_conv_resident_test.cpp
     net_conv_test.cpp
+    net_conv_separable_test.cpp
     net_conv_store_test.cpp
     net_conv_wino_tiles_test.cpp
     net_conv_relay_test.cpp
@@ -77,9 +79,10 @@ kirari_add_unit_tests(vk_backend DEVICE
     gmfss_flow_test.cpp
     gmfss_flow_tiles_test.cpp
     gmfss_ops_test.cpp
-    gmfss_pair_bench_test.cpp
+    gmfss_bench_test.cpp
     gmfss_pair_chain_test.cpp
     gmfss_pair_image_test.cpp
+    gmfss_splats_test.cpp
     rife_fused_bench_test.cpp
     drba_fused_bench_test.cpp
     net_isa_audit_test.cpp
@@ -119,6 +122,7 @@ include(KirariSpirv)
 set(shaders "${PROJECT_SOURCE_DIR}/src/gpu/vulkan/shaders")
 kirari_add_spirv(kirari_vk_backend_tests
   NAMESPACE kirari::gpu::vk::test::spirv
+  SHADERS shared_remains.comp
   NAMED
     "resident_emulated|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_EMULATED,KIRARI_RESIDENT_DOT2,KIRARI_DOT2_GLSL"
     "resident_f16p_emulated|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_EMULATED,KIRARI_RESIDENT_PACKED"
@@ -131,6 +135,7 @@ kirari_add_spirv(kirari_vk_backend_tests
     "net_conv_resident_matrix_acc16_emulated|${shaders}/net_conv_resident_matrix_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
     "net_conv_resident_wino_f16_emulated|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_EMULATED"
     "net_conv_resident_wino_acc16_emulated|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
+    "net_conv_separable_f16_emulated|${shaders}/net_conv_separable_f16.comp|KIRARI_MATRIX_EMULATED"
     "rife_fused_encode_matrix_emulated|${shaders}/rife_fused_encode_matrix.comp|KIRARI_MATRIX_EMULATED"
     "rife_fused_encode_rows_emulated|${shaders}/rife_fused_encode_rows.comp|KIRARI_MATRIX_EMULATED"
     "rife_fused_glue_matrix_emulated|${shaders}/rife_fused_glue_matrix.comp|KIRARI_MATRIX_EMULATED"
@@ -139,6 +144,7 @@ kirari_add_spirv(kirari_vk_backend_tests
     "tfix_fused_encode_rows_emulated|${shaders}/tfix_fused_encode_rows.comp|KIRARI_MATRIX_EMULATED"
     "tfix_fused_entry_matrix_emulated|${shaders}/tfix_fused_entry_matrix.comp|KIRARI_MATRIX_EMULATED"
     "tfix_fused_head_matrix_emulated|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "tfix_fused_head_teams_emulated|${shaders}/tfix_fused_head_teams.comp|KIRARI_MATRIX_EMULATED"
     "net_conv_relay_c64_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=64"
     "net_conv_relay_c48_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=48"
     "net_conv_relay_c64_planes_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=64,KIRARI_RELAY_PLANES"

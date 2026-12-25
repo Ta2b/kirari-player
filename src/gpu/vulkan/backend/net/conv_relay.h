@@ -39,8 +39,9 @@ struct RelayLayer {
 };
 
 // The node as such a layer, nothing if it is not one: Target::relay, one image in float16 and Nhwc16 on both
-// sides, constant weights, output of the size of the input. relay_layer: 3 × 3 with stride and dilation 1,
-// alone, with a Relu, or to planes. block_end_layer: 1 × 1 with SPAN's gate (Epilogue::gate) and a Tanh.
+// sides, read as it is (ConvAttrs::in_slope of 1), constant weights, output of the size of the input.
+// relay_layer: 3 × 3 with stride and dilation 1, alone, with a Relu, or to planes. block_end_layer: 1 × 1
+// with SPAN's gate (Epilogue::gate) and a Tanh.
 std::optional<RelayLayer> relay_layer(const lower::Graph& graph, const lower::Node& node,
                                       const Target& target);
 std::optional<RelayLayer> block_end_layer(const lower::Graph& graph, const lower::Node& node,

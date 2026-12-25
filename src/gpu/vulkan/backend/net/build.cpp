@@ -20,6 +20,7 @@
 #include "core/fnv1a.h"
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/conv_ends.h"
+#include "gpu/vulkan/backend/net/conv_separable.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/hoist.h"
 #include "gpu/vulkan/backend/net/lower.h"
@@ -360,6 +361,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
     progress(prepared + ((chosen - prepared) * static_cast<float>(done / total)),
              std::format("kernels: {} / {}", k + 1, graph->nodes.size()));
   }
+  if (!request.strict) detail::end_separable_layers(*graph, profile.target, options, choices);
   auto program = lower(*graph, choices, profile.target);
   if (!program) return std::unexpected(program.error());
   // The interfaces stay in float16 after demote_to_half: the same test says the graph was demoted.
@@ -418,10 +420,10 @@ std::expected<void, Refusal> check_artifact(const ArtifactData& data, const Devi
 
 std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& profile) {
   const std::string text = std::format(
-      "{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}{}{}{}{}", request.model_id, request.model_sha256,
+      "{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}{}{}{}{}{}", request.model_id, request.model_sha256,
       lower::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion, kArtifactVersion,
-      request.strict ? "|strict" : "", request.unchecked ? "|unchecked" : "",
-      request.nhwc_input ? "|nhwc_in" : "",
+      request.strict ? "|strict" : "", request.float_sums ? "|float_sums" : "",
+      request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "",
       request.head_channels > 0
           ? std::format("|head{}{}", request.head_channels, request.head_fixed ? "f" : "t")
           : std::string(),

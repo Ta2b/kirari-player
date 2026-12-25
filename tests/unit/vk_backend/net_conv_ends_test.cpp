@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -92,6 +93,11 @@ TEST_CASE("Ends: the first and the last layer around the blocks, under Target::r
   };
   CHECK(read_twice(OpKind::Concat) == std::vector<std::string>{"from_image"});
   CHECK(read_twice(OpKind::SpaceToDepth) == std::vector<std::string>{"joined"});
+  // A LeakyRelu that a Conv applies to what it reads: they have none.
+  Graph activated = graph;
+  for (kirari::lower::Node& n : activated.nodes)
+    if (auto* conv = std::get_if<kirari::lower::ConvAttrs>(&n.attrs)) conv->in_slope = 0.25F;
+  CHECK(ends_of(activated, target).empty());
   // A duel lowers a node alone: these kernels are not in it.
   for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
     const auto offered = require_value(vk::net::candidates(graph, n, target));

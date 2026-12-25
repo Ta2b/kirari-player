@@ -168,7 +168,9 @@ std::uint64_t layer_signature(const lower::Graph& graph, std::size_t node) {
     s.add(a->epilogue.alpha).add(a->epilogue.lo).add(a->epilogue.hi);
     s.add(static_cast<std::int64_t>(a->epilogue.gate)).add(a->epilogue.space);
     s.add(static_cast<std::int64_t>(a->epilogue.space_mode));
-    s.add(0.0F).add(0.0F);  // two removed attributes: the recorded tables and caches keep their signatures
+    // Two removed attributes held these places: a Conv without an input activation keeps the signature it has
+    // in the recorded tables and caches.
+    s.add(a->in_slope == 1.0F ? 0.0F : a->in_slope).add(0.0F);
   } else if (const auto* t = std::get_if<lower::ConvTransposeAttrs>(&n.attrs)) {
     s.add(t->kernel).add(t->strides).add(t->dilations).add(t->pads).add(t->output_padding);
     s.add(t->output_shape).add(static_cast<std::int64_t>(t->auto_pad)).add(t->group);

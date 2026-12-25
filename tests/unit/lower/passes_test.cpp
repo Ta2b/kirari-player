@@ -439,6 +439,93 @@ TEST_CASE("passes: LeakyRelus of five nodes that share their Relus", "[lower][pa
 
 namespace {
 
+// Who reads the LeakyRelu of a block that activates before it convolves, besides its two Convs.
+enum class BlockReader : std::uint8_t {
+  Nobody,
+  Sigmoid,
+  Residual,  // of one of the Convs
+  Caller,    // an output of the graph
+};
+
+// f = Conv(x), a = LeakyRelu(f), y = f + Conv(a), z = Conv(a): GMFSS's GridNet, feature and metric networks.
+ModelBuilder activated_first(BlockReader other, float slope = 0.25F) {
+  ModelBuilder m;
+  m.input("x", {1, 3, 6, 5})
+      .weight("w0", {4, 3, 3, 3}, sequence(108, -0.4F, 0.4F, 81))
+      .weight("w1", {4, 4, 3, 3}, sequence(144, -0.4F, 0.4F, 82))
+      .weight("w2", {2, 4, 1, 1}, sequence(8, -0.4F, 0.4F, 83))
+      .node("Conv", {"x", "w0"}, {"f"}, {attr_ints("pads", {1, 1, 1, 1})})
+      .node("LeakyRelu", {"f"}, {"a"}, {attr_float("alpha", slope)})
+      .node("Conv", {"a", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1})})
+      .node("Add", {"c1", other == BlockReader::Residual ? "a" : "f"}, {"y"})
+      .node("Conv", {"a", "w2"}, {"z"})
+      .output("y")
+      .output("z");
+  if (other == BlockReader::Sigmoid) m.node("Sigmoid", {"a"}, {"s"}).output("s");
+  if (other == BlockReader::Residual) m.node("Sigmoid", {"f"}, {"s"}).output("s");
+  if (other == BlockReader::Caller) m.output("a");
+  return m;
+}
+
+}  // namespace
+
+TEST_CASE("passes: the LeakyRelu of a block that activates first enters the Convs that read it",
+          "[lower][passes]") {
+  const std::vector<NamedValue> x{{.name = "x", .value = random_floats({1, 3, 6, 5}, 84)}};
+  Graph after;
+  CHECK(check_preserved(build(activated_first(BlockReader::Nobody)), after, x).input_activations == 1);
+  CHECK(count_ops(after, OpKind::LeakyRelu) == 0);
+  const TensorId source = after.nodes.front().outputs[0];
+  int activated = 0;
+  for (const Node& node : after.nodes) {
+    if (node.op != OpKind::Conv || conv_attrs(node).in_slope == 1.0F) continue;
+    ++activated;
+    CHECK(conv_attrs(node).in_slope == 0.25F);
+    CHECK(node.inputs[kConvX] == source);
+  }
+  CHECK(activated == 2);
+  CHECK(describe_nodes(after).contains("LeakyRelu 0.25 of the input +residual"));
+
+  for (const BlockReader other : {BlockReader::Sigmoid, BlockReader::Residual, BlockReader::Caller}) {
+    INFO("reader " << static_cast<int>(other));
+    CHECK(check_preserved(build(activated_first(other)), after, x).input_activations == 0);
+    CHECK(count_ops(after, OpKind::LeakyRelu) == 1);
+  }
+  // The kernels take the larger of v and slope × v, which holds up to a slope of 1.
+  CHECK(check_preserved(build(activated_first(BlockReader::Nobody, -0.25F)), after, x).input_activations ==
+        1);
+  CHECK(check_preserved(build(activated_first(BlockReader::Nobody, 1.5F)), after, x).input_activations == 0);
+}
+
+TEST_CASE("passes: a wide image that the caller holds in planes keeps its activation", "[lower][passes]") {
+  const auto fused = [](std::int64_t channels, OptimizeOptions options) {
+    ModelBuilder m;
+    m.input("x", {1, channels, 6, 5})
+        .weight("w1", {channels, channels, 1, 1},
+                sequence(static_cast<std::size_t>(channels * channels), -0.4F, 0.4F, 85))
+        .weight("w2", {16, channels, 1, 1},
+                sequence(static_cast<std::size_t>(16 * channels), -0.4F, 0.4F, 86))
+        .node("LeakyRelu", {"x"}, {"a"}, {attr_float("alpha", 0.25F)})
+        .node("Conv", {"a", "w1"}, {"f"})
+        .node("LeakyRelu", {"f"}, {"b"}, {attr_float("alpha", 0.5F)})
+        .node("Conv", {"b", "w2"}, {"y"})
+        .output("f")
+        .output("y");
+    Graph graph = build(m);
+    const auto report = optimize(graph, options);
+    REQUIRE(report);
+    return report->input_activations;
+  };
+  CHECK(fused(7, {}) == 2);
+  CHECK(fused(8, {}) == 0);
+  CHECK(fused(8, {.input_nhwc_external = true}) == 1);
+  CHECK(fused(8, {.input_nhwc_min_channels = 9, .input_nhwc_external = true}) == 0);
+  CHECK(fused(8, {.output_nhwc_external = true}) == 1);
+  CHECK(fused(8, {.input_nhwc_external = true, .output_nhwc_external = true}) == 2);
+}
+
+namespace {
+
 enum class LumaTail : std::uint8_t { Wrapped, NearestColor, ColorReversed };
 
 // The wrapper of tools/upscale/wrap_luma_rgb.py around a miniature luma network (a 3 × 3 Conv to four phases,

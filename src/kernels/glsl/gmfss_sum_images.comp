@@ -1,0 +1,48 @@
+#version 450
+// The three images that the GridNet of GMFSS Fortuna Union reads (kernels/spec/gmfss.h), nine channels: that of
+// the first side splatted from the index of its motion (gmfss_index.comp), that of the IFNet, then that of the
+// second side. A dispatch per side, the first one copying the IFNet's. In planes, or by pixel with seven
+// channels of zero, as the engine asks. Reference: kernels/ref/gmfss.cpp (soft_splat).
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_control_flow_attributes : require
+#include "gmfss_reached.glsl"
+
+layout(local_size_x = 32, local_size_y = 4) in;
+
+layout(constant_id = 0) const bool kByPixel = false;
+
+layout(std430, binding = 4) readonly buffer Image { float16_t v[]; } image;
+layout(std430, binding = 5) readonly buffer Middle { float16_t v[]; } middle;
+layout(std430, binding = 6) writeonly buffer Out { float16_t v[]; } result;
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+  uint side;
+} pc;
+
+void main() {
+  const uvec2 at = gl_GlobalInvocationID.xy;
+  if (at.x >= pc.width || at.y >= pc.height) return;
+  const uint pixels = pc.width * pc.height, pixel = at.y * pc.width + at.x;
+  vec3 sum = vec3(0.0);
+  float total = 0.0;
+  uint node = 0u;
+  const uint count = reaching(pixel);
+  for (uint rank = 0u; rank < count; ++rank) {
+    const Contribution one = contribution(pixels, pixel, rank, node);
+    sum += one.weight *
+           vec3(image.v[one.source], image.v[pixels + one.source], image.v[2u * pixels + one.source]);
+    total += one.weight;
+  }
+  const uint first = kByPixel ? 16u * pixel : pixel, next = kByPixel ? 1u : pixels;
+  const vec3 splat = normalized_by(total) * sum;
+  const uint own = pc.side == 0u ? 0u : 6u;
+  [[unroll]] for (uint c = 0u; c < 3u; ++c) result.v[first + (own + c) * next] = float16_t(splat[c]);
+  if (pc.side == 0u) {
+    [[unroll]] for (uint c = 0u; c < 3u; ++c) result.v[first + (3u + c) * next] = middle.v[c * pixels + pixel];
+  } else if (kByPixel) {
+    [[unroll]] for (uint c = 9u; c < 16u; ++c) result.v[first + c] = float16_t(0.0);
+  }
+}

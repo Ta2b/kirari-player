@@ -66,8 +66,8 @@ void check(NetRig& rig, const Case& c, bool signs) {
 }
 
 // One strip or several, whole or not, an odd number of rows, more groups than units, a share of the output
-// channels or several, their inputs in one part or in several.
-const std::array<Case, 12> kCases{
+// channels or several, their inputs in one part or in several, an activation read with the image.
+const std::array<Case, 14> kCases{
     {{{.cin = 32, .cout = 32, .end = End::Same, .h = 9, .w = 70}, {4, 1, 3, 2, 4, 3}},
      {{.cin = 32, .cout = 32, .end = End::Same, .h = 8, .w = 60}, {2, 1, 2, 1, 4, 5}},
      {{.cin = 64, .cout = 64, .end = End::Same, .h = 11, .w = 31}, {4, 2, 2, 2, 4, 2}},
@@ -79,7 +79,9 @@ const std::array<Case, 12> kCases{
      {{.cin = 32, .cout = 32, .end = End::Residual, .h = 10, .w = 45}, {2, 1, 1, 1, 4, 2}},
      {{.cin = 96, .cout = 96, .end = End::Same, .n = 2, .h = 1, .w = 3}, {2, 2, 1, 1, 6, 3}},
      {{.cin = 128, .cout = 128, .end = End::Same, .h = 6, .w = 31}, {2, 2, 1, 1, 4, 1}},
-     {{.cin = 192, .cout = 192, .end = End::Same, .h = 4, .w = 9}, {2, 2, 1, 1, 6, 5}}}};
+     {{.cin = 192, .cout = 192, .end = End::Same, .h = 4, .w = 9}, {2, 2, 1, 1, 6, 5}},
+     {{.cin = 32, .cout = 32, .end = End::Same, .h = 9, .w = 40, .leaky_input = true}, {2, 1, 2, 1, 4, 3}},
+     {{.cin = 48, .cout = 48, .end = End::Leaky, .h = 7, .w = 29, .leaky_input = true}, {3, 1, 2, 1, 6, 9}}}};
 
 }  // namespace
 

@@ -30,6 +30,7 @@ struct BuildRequest {
                             // others
   bool fp16 = true;         // false: all tensors in float
   bool strict = false;      // the strict gate (BackendOptions::strict_precision): another artifact
+  bool float_sums = false;  // no float16 sums, as under the strict gate, but the ordinary one judges
   bool unchecked = false;   // "Check kernels" unchecked (TunerOptions::verify): another artifact
   // The input that only Convs read already arrives in Nhwc16, written that way by the caller (the glue of
   // fused RIFE, nets/rife/fused_engine.cpp): neither copy nor Nchw input.

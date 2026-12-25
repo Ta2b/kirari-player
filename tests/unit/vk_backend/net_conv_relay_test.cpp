@@ -149,7 +149,7 @@ TEST_CASE("Relay kernels: the layers they take, never first, and only under Targ
   CHECK(variant_of(layer, target) == "relay");
   CHECK(variant_of({.cin = 48, .cout = 48, .end = End::Plain}, target) == "relay");
   CHECK(variant_of({.cin = 64, .cout = 64, .end = End::Block}, target) == "relay");
-  // Another number of channels, another window, another epilogue, several images.
+  // Another number of channels, another window, another epilogue, several images, an input to activate.
   CHECK(variant_of({.cin = 96, .cout = 96}, target).empty());
   CHECK(variant_of({.cin = 64, .cout = 48}, target).empty());
   CHECK(variant_of({.cin = 64, .cout = 64, .kh = 1, .kw = 1}, target).empty());
@@ -158,6 +158,7 @@ TEST_CASE("Relay kernels: the layers they take, never first, and only under Targ
   CHECK(variant_of({.cin = 64, .cout = 64, .end = End::PRelu}, target).empty());
   CHECK(variant_of({.cin = 64, .cout = 64, .end = End::Residual}, target).empty());
   CHECK(variant_of({.cin = 64, .cout = 64, .n = 2}, target).empty());
+  CHECK(variant_of({.cin = 64, .cout = 64, .leaky_input = true}, target).empty());
   vk::net::Target without = target;
   without.relay = false;
   CHECK(variant_of(layer, without).empty());

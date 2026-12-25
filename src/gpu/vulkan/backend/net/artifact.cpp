@@ -203,6 +203,7 @@ void attr_fields(Ar& ar, S& a) {
   using A = std::remove_const_t<S>;
   if constexpr (std::is_same_v<A, lower::ConvAttrs>) {
     ar(a.kernel), ar(a.strides), ar(a.dilations), ar(a.pads), ar(a.auto_pad), ar(a.group), ar(a.epilogue);
+    ar(a.in_slope);
   } else if constexpr (std::is_same_v<A, lower::ConvTransposeAttrs>) {
     ar(a.kernel), ar(a.strides), ar(a.dilations), ar(a.pads), ar(a.output_padding), ar(a.output_shape);
     ar(a.auto_pad), ar(a.group);
@@ -316,6 +317,7 @@ void fields(Ar& ar, S& d)
   ar(d.push);
   ar(d.groups);
   ar(d.subgroup);
+  ar(d.by_address);
 }
 
 template <class Ar, class S>

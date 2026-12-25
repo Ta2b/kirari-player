@@ -14,6 +14,7 @@
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
+#include "net_conv_entry.glsl"
 layout(constant_id = 30) const uint PIX = 4;    // a multiple of 4
 layout(constant_id = 32) const uint QUADS = 2;  // an even number
 
@@ -38,7 +39,7 @@ vec4 word(uint plane, uint y, uint first, uint q) {
     const uint at = first + q;
     const bool inside = y < HIN && at < WIN / 4u;
     const uvec2 v = src_words.v[inside ? (plane * HIN + y) * (WIN / 4u) + at : 0u];
-    return inside ? vec4(unpackHalf2x16(v.x), unpackHalf2x16(v.y)) : vec4(0.0);
+    return inside ? entry(vec4(unpackHalf2x16(v.x), unpackHalf2x16(v.y))) : vec4(0.0);
   }
   vec4 v;
   [[unroll]] for (uint i = 0u; i < 4u; ++i) {
@@ -47,7 +48,7 @@ vec4 word(uint plane, uint y, uint first, uint q) {
     const float16_t s = src.v[inside ? (plane * HIN + y) * WIN + at : 0u];
     v[i] = inside ? float(s) : 0.0;
   }
-  return v;
+  return entry(v);
 }
 
 vec4 activated(vec4 v, uint q) {

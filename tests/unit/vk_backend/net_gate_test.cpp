@@ -86,8 +86,8 @@ TEST_CASE("End-to-end gate: the verdict follows the loss under the reference ker
   // Under this threshold, quality first: more than 0.5 dB below the floor does not pass.
   CHECK(vk::net::kGateLossDb <= 0.5);
   CHECK(vk::net::kGateInvisibleDb >= 60.0);
-  CHECK(passes_gate(58.0, 57.9));
-  CHECK_FALSE(passes_gate(58.0, 55.0));
+  CHECK(passes_gate(70.0, 69.6));
+  CHECK_FALSE(passes_gate(70.0, 58.5));
   CHECK_FALSE(passes_gate(81.6, 52.0));
   // "Speed over precision" unchecked: the 0.5 dB rule, and a threshold far above the other one. RIFE 4.22
   // lite, block 1: 92.7 against 93.7 dB; TemporalFix's encoder with float16 products: 78.9 against 86.1.
@@ -96,6 +96,20 @@ TEST_CASE("End-to-end gate: the verdict follows the loss under the reference ker
   CHECK(passes_gate(78.0, 77.6, true));
   CHECK(passes_gate(93.7, 92.7, true));
   CHECK_FALSE(passes_gate(86.1, 78.9, true));
+  // Under the threshold, what the choices add counts, not what the reference kernels lose already: GMFSS's
+  // IFNet on a T4, 56.4 against 57.5 dB.
+  CHECK(vk::net::added_error_db(57.5, 56.4) > 62.8);
+  CHECK(vk::net::added_error_db(57.5, 57.6) == vk::net::kGateExactDb);
+  CHECK(passes_gate(57.5, 56.4));
+  // The strict threshold is for a network whose reference kernels lose less than it asks.
+  CHECK(passes_gate(57.5, 56.4, true));
+  CHECK_FALSE(passes_gate(61.0, 60.0, true));
+  // Choices may add up to four times what the reference kernels lose: the same IFNet on an L4, for films of
+  // 720 and 540 lines, with its float sums. Its float16 sums leave 42.7 dB.
+  CHECK(passes_gate(56.7, 52.9));
+  CHECK(passes_gate(58.7, 54.0, true));
+  CHECK_FALSE(passes_gate(57.5, 49.0));
+  CHECK_FALSE(passes_gate(57.5, 42.7, true));
   // RIFE 4.25: 77.9 against 77.8 dB, kept.
   CHECK(passes_gate(77.9, 77.8));
   // A non-finite value in the output: never kept.
@@ -189,7 +203,7 @@ TEST_CASE("End-to-end gate: refused choices end on the known ones, not on the re
   const auto gated = require_value(vk::net::gate_network(*rig.context, *rig.memory, *rig.pipelines, graph,
                                                          tuned, rig.target, {}, true, known));
   INFO(gated.fallback);
-  CHECK(gated.db >= played.db[0] - vk::net::kGateLossDb);
+  CHECK(vk::net::passes_gate(played.db[0], gated.db, true));
   if (vk::net::passes_gate(played.db[0], played.db[1], true)) {
     CHECK(gated.verdict == vk::net::GateVerdict::Keep);
   } else {
@@ -312,7 +326,7 @@ TEST_CASE("End-to-end gate: the figures shown on screen follow the log",
   const PrecisionNotice notice = vk::net::precision_notice(choices, gated, measured);
   CHECK(notice.layers == 1);
   CHECK(notice.loss_measured);
-  CHECK(notice.loss_db == Catch::Approx(80.9F));
+  CHECK(notice.loss_db == Catch::Approx(vk::net::added_error_db(81.6, 80.9)));
   CHECK(notice.gain_measured);
   CHECK(notice.gain_percent == Catch::Approx(50.0F));
   // Choice taken from the cache, and gate judged without the float twin: neither gain nor loss quantified,
@@ -375,12 +389,13 @@ TEST_CASE("End-to-end gate: what float sums keep is announced with its own loss"
   const PrecisionNotice notice = vk::net::precision_notice(wider.choices, wider, {});
   CHECK(notice.layers == 1);
   CHECK(notice.loss_measured);
-  CHECK(notice.loss_db == Catch::Approx(57.9F));
+  CHECK(notice.loss_db == Catch::Approx(vk::net::added_error_db(58.0, 57.9)));
   // Kept: the loss of the autotuner's choices. Reference kernels: nothing to say.
   const vk::net::Gated kept = vk::net::settle_gate(order, reference, std::vector<double>{58.0, 57.8});
   CHECK(kept.verdict == GateVerdict::Keep);
   CHECK(vk::net::precision_notice(kept.choices, kept, {}).layers == 2);
-  CHECK(vk::net::precision_notice(kept.choices, kept, {}).loss_db == Catch::Approx(57.8F));
+  CHECK(vk::net::precision_notice(kept.choices, kept, {}).loss_db ==
+        Catch::Approx(vk::net::added_error_db(58.0, 57.8)));
   const vk::net::Gated refused =
       vk::net::settle_gate(order, reference, std::vector<double>{58.0, 50.0, 50.0});
   CHECK(refused.verdict == GateVerdict::Reference);
@@ -438,7 +453,9 @@ TEST_CASE("End-to-end gate: an exact floor does not reject a variant within roun
   // A measured floor (float16) keeps its rule: the ceiling does not reach it.
   CHECK(vk::net::kGateExactFloorDb > 82.0);
   CHECK(passes_gate(81.6, 81.2));
-  CHECK_FALSE(passes_gate(58.0, 56.5));
+  // Over a floor of 70 dB, choices at 59.7 add an error of 60.1 dB, which cannot be seen; at 59.0, of 59.4.
+  CHECK(passes_gate(70.0, 59.7));
+  CHECK_FALSE(passes_gate(70.0, 59.0));
 }
 
 namespace {

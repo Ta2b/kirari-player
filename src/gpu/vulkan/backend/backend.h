@@ -48,6 +48,7 @@ class TfixFrames;
 struct ArtcnnKey;
 struct ArtcnnRunner;
 struct ArtcnnTimes;
+struct GmfssPiecesKey;
 
 // What plays ArtCNN (nets/artcnn/backend.cpp).
 enum class ArtcnnBy : std::uint8_t { Fastest, Kernel, Graph };
@@ -214,11 +215,16 @@ class VulkanBackend final : public Backend {
   std::expected<Artifact, Refusal> build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_fused(const Artifact& artifact);
-  // GMFSS's pair in pieces (nets/gmfss/backend.cpp): a ".gmfsspieces" manifest builds its three networks;
-  // load joins them through GMFlow's kernels (nets/gmfss/pair_engine.h).
-  std::expected<Artifact, Refusal> build_gmfss_pair(const ModelSpec& model, const ShapeSet& shapes,
-                                                    Progress& progress);
-  std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_pair(const Artifact& artifact);
+  // GMFSS in pieces (nets/gmfss/backend.cpp): the manifest of its pair (".gmfsspieces") or of its fusion
+  // (".gmfssgrid") builds the networks that it names; load joins them through the kernels of the pair
+  // (nets/gmfss/pair_engine.h) or of the fusion (fusion_engine.h). load_gmfss: nothing for another engine.
+  std::expected<Artifact, Refusal> build_gmfss(const ModelSpec& model, const ShapeSet& shapes,
+                                               Progress& progress);
+  std::optional<std::expected<std::unique_ptr<Engine>, Refusal>> load_gmfss(const Artifact& artifact);
+  std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_pair(const Artifact& artifact,
+                                                                  const GmfssPiecesKey& key);
+  std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_fusion(const Artifact& artifact,
+                                                                    const GmfssPiecesKey& key);
   // A network by the graph: everything that has no engine of its own.
   std::expected<Artifact, Refusal> build_graph(const ModelSpec& model, const ShapeSet& shapes,
                                                Progress& progress);

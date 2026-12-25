@@ -24,6 +24,8 @@
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
+#define KIRARI_ENTRY_HALVES
+#include "net_conv_entry.glsl"
 layout(constant_id = 30) const uint ROWS = 1;       // rows of pixels of a group
 layout(constant_id = 32) const uint LANES = 16;     // of a subgroup, which is the group: 16 or 8
 layout(constant_id = 33) const uint OUTS = 64;      // output channels of a group, a multiple of 8
@@ -122,7 +124,7 @@ void add_step(uint step, uint n, uint x, uint y, uint pack) {
       low = known_channels(low, k * 16u);
       high = known_channels(high, k * 16u + 8u);
     }
-    x_at[r] = pixel_inputs(low, high);
+    x_at[r] = pixel_inputs(entry_halves(low), entry_halves(high));
   }
   const uint w = (step * OUT_PACKS + pack) * 16u;
   [[unroll]] for (uint p = 0u; p < PACKS; ++p) {

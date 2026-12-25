@@ -211,26 +211,15 @@ std::vector<double> middles(const std::vector<double>& plane, exact::Size size, 
 
 // --- On the device ---
 
-std::vector<double> read(NetRig& rig, const BufferView& view) {
-  const Buffer copy = half_buffer(rig, view.size / 2);
-  run_recorded(rig, [&](Recorder& r) {
-    return r.commands([&](VkCommandBuffer cb) {
-      const VkBufferCopy range{.srcOffset = view.offset, .dstOffset = 0, .size = view.size};
-      rig.context->fn().vkCmdCopyBuffer(cb, view.buffer, copy.handle(), 1, &range);
-    });
-  });
-  return download_half(rig, copy, view.size / 2);
-}
-
-void write(NetRig& rig, const BufferView& view, const std::vector<double>& values) {
-  REQUIRE(view.size == 2 * values.size());
-  const Buffer from = upload_half(rig, values);
-  run_recorded(rig, [&](Recorder& r) {
-    return r.commands([&](VkCommandBuffer cb) {
-      const VkBufferCopy range{.srcOffset = 0, .dstOffset = view.offset, .size = view.size};
-      rig.context->fn().vkCmdCopyBuffer(cb, from.handle(), view.buffer, 1, &range);
-    });
-  });
+// Planes of `channels` channels by pixel, as the network leaves the features.
+std::vector<double> by_pixels(const std::vector<double>& planes, std::size_t channels, std::size_t images) {
+  const std::size_t area = planes.size() / channels / images;
+  std::vector<double> out(planes.size());
+  for (std::size_t i = 0; i < planes.size(); ++i) {
+    const std::size_t plane = i / area;
+    out[(plane / channels * area + i % area) * channels + plane % channels] = planes[i];
+  }
+  return out;
 }
 
 // The planes of a zone that its network reads by pixel, `channels` of them, those past `kept` being zeros.
@@ -285,11 +274,11 @@ void check_flow(NetRig& rig, exact::Size fusion, const Bounds& bounds, const Dev
     const std::unique_ptr<GmfssFlow> flow =
         require_value(GmfssFlow::create(*rig.context, *rig.memory, net, fusion.height, fusion.width,
                                         {.mask = by_pixel, .metric = by_pixel}, matrices));
-    write(rig, flow->features_eighth(), features_eighth);
-    write(rig, flow->features_quarter(), features_quarter);
+    write_half(rig, flow->features_eighth(), by_pixels(features_eighth, kModel, 2));
+    write_half(rig, flow->features_quarter(), by_pixels(features_quarter, kModel, 2));
     for (std::size_t part = 0; part < GmfssFlow::kFlowParts; ++part)
       run_recorded(rig, [&](Recorder& r) { return flow->record_flow(r, *rig.pipelines, part); });
-    std::vector<double> left = read(rig, flow->mask_input());
+    std::vector<double> left = read_half(rig, flow->mask_input());
     if (by_pixel) left = in_planes(left, 144, 2 + kModel, 2);
     std::vector<double> found, tokens;
     for (std::size_t direction = 0; direction < 2; ++direction) {
@@ -325,16 +314,16 @@ void check_flow(NetRig& rig, exact::Size fusion, const Bounds& bounds, const Dev
     for (auto& side : tensors.motions)
       for (std::size_t level = 0; level < side.size(); ++level)
         side[level] = tensor(std::vector<double>(3 * (area >> (2 * level)), 7.));
-    write(rig, flow->mask(), mask);
+    write_half(rig, flow->mask(), mask);
     run_recorded(rig, [&](Recorder& r) { return flow->record_motion(r, *rig.pipelines, tensors); });
-    std::vector<double> input = read(rig, flow->metric_input());
+    std::vector<double> input = read_half(rig, flow->metric_input());
     if (by_pixel) input = in_planes(input, 16, 14, 1);
-    write(rig, flow->metric(), metric);
+    write_half(rig, flow->metric(), metric);
     run_recorded(rig, [&](Recorder& r) { return flow->record_metric(r, *rig.pipelines, tensors); });
 
     std::vector<double> flows;
     for (std::size_t side = 0; side < 2; ++side) {
-      const std::vector<double> full = read(rig, tensors.motions[side][0]);
+      const std::vector<double> full = read_half(rig, tensors.motions[side][0]);
       flows.insert(flows.end(), full.begin(), full.begin() + static_cast<std::ptrdiff_t>(2 * area));
       for (std::size_t plane = 0; plane < 3; ++plane) {
         const auto of = [&](const std::vector<double>& motion, std::size_t size) {
@@ -353,8 +342,8 @@ void check_flow(NetRig& rig, exact::Size fusion, const Bounds& bounds, const Dev
           // A flow in pixels of its level.
           if (plane < 2)
             for (double& v : reduced) v = half_of(v / (1 << level));
-          CHECK(of(read(rig, tensors.motions[side][static_cast<std::size_t>(level)]), area >> (2 * level)) ==
-                reduced);
+          CHECK(of(read_half(rig, tensors.motions[side][static_cast<std::size_t>(level)]),
+                   area >> (2 * level)) == reduced);
         }
       }
     }

@@ -342,8 +342,9 @@ TEST_CASE("Conv on matrices of eight rows: the 3 × 3 give back the interpreter"
                              {.cin = 32, .cout = 48, .end = End::SpaceCrd},
                              {.cin = 33, .cout = 21, .end = End::PRelu},
                              {.cin = 12, .cout = 24, .end = End::SpaceDcr},
-                             {.cin = 16, .cout = 8, .end = End::Output}});
-    CHECK(checked == 18U);
+                             {.cin = 16, .cout = 8, .end = End::Output},
+                             {.cin = 24, .cout = 24, .end = End::Same, .h = 9, .leaky_input = true}});
+    CHECK(checked == 21U);
   }
 }
 

@@ -35,9 +35,10 @@ bool dims_are(const lower::Tensor& t, std::int64_t channels, std::int64_t height
 std::optional<RelayLayer> linear_layer(const lower::Graph& graph, const lower::Node& node,
                                        std::uint32_t side) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
-  if (node.op != lower::OpKind::Conv || attrs == nullptr || attrs->group != 1 || attrs->epilogue.residual ||
-      attrs->epilogue.gate || attrs->epilogue.act != lower::Activation::None || attrs->epilogue.space > 1 ||
-      constant_input(graph, node, lower::kConvW) == nullptr || !centred_window(graph, node, side))
+  if (node.op != lower::OpKind::Conv || attrs == nullptr || attrs->group != 1 || attrs->in_slope != 1.0F ||
+      attrs->epilogue.residual || attrs->epilogue.gate || attrs->epilogue.act != lower::Activation::None ||
+      attrs->epilogue.space > 1 || constant_input(graph, node, lower::kConvW) == nullptr ||
+      !centred_window(graph, node, side))
     return std::nullopt;
   const lower::Tensor& y = graph.tensors[node.outputs[0]];
   if (y.dims.size() != 4 || !dims_are(y, y.dims[1], y.dims[2], y.dims[3]) ||

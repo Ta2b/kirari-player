@@ -54,6 +54,7 @@ std::vector<double> download_half(NetRig& rig, const Buffer& buffer, std::size_t
 }
 
 std::unique_ptr<Recording> run_recorded(NetRig& rig, const std::function<Done(Recorder&)>& body) {
+  dirty_shared_memory(rig);
   Recorder recorder = require_value(Recorder::begin(*rig.context, *rig.memory));
   require_ok(body(recorder));
   std::unique_ptr<Recording> recording = require_value(recorder.finish());
@@ -62,6 +63,30 @@ std::unique_ptr<Recording> run_recorded(NetRig& rig, const std::function<Done(Re
   // the default 10 s (CI run 49485950608; 4 s alone, without validation).
   require_ok(rig.context->wait_on_host(recording->last_run(), std::chrono::seconds(60)));
   return recording;
+}
+
+namespace {
+
+void copy_zone(NetRig& rig, const BufferView& from, const BufferView& to) {
+  run_recorded(rig, [&](Recorder& r) {
+    return r.commands([&](VkCommandBuffer cb) {
+      const VkBufferCopy range{.srcOffset = from.offset, .dstOffset = to.offset, .size = to.size};
+      rig.context->fn().vkCmdCopyBuffer(cb, from.buffer, to.buffer, 1, &range);
+    });
+  });
+}
+
+}  // namespace
+
+void write_half(NetRig& rig, const BufferView& to, const std::vector<double>& values) {
+  REQUIRE(to.size == 2 * values.size());
+  copy_zone(rig, upload_half(rig, values).view(), to);
+}
+
+std::vector<double> read_half(NetRig& rig, const BufferView& from) {
+  const Buffer copy = half_buffer(rig, from.size / 2);
+  copy_zone(rig, from, copy.view());
+  return download_half(rig, copy, from.size / 2);
 }
 
 double psnr_of(const std::vector<double>& got, const std::vector<double>& want, double& worst) {

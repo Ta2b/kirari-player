@@ -145,14 +145,14 @@ EntryPush entry_push(const GmflowScale& scale, const GmflowTransformer::Entry& e
 }
 
 Done record_entry(Recorder& recorder, PipelineCache& pipelines, const GmflowScale& scale,
-                  const GmflowTransformer::Entry& entry, const BufferView& planes,
+                  const GmflowTransformer::Entry& entry, const BufferView& features,
                   const BufferView& positions, const BufferView& tokens) {
   // Lines of a token by tokens, for each image.
   const Chain::Groups groups{1, detail::groups_for(static_cast<std::uint32_t>(scale.plane())),
                              static_cast<std::uint32_t>(scale.images)};
   Chain chain(recorder, pipelines);
-  chain.run("gmflow_tokens", flag(true), std::array{planes, positions, tokens, entry.places},
-            entry_push(scale, entry), groups);
+  chain.run("gmflow_tokens", std::array{features, positions, tokens, entry.places}, entry_push(scale, entry),
+            groups);
   return chain.done();
 }
 

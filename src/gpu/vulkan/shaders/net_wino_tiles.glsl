@@ -77,7 +77,7 @@ void transform_tile(const bool ends, uint stage, uint n, uint x0, uint y0, uint 
       if (CIN % 16u != 0u) window[r] = known_channels(window[r], q);
     }
     [[unroll]] for (uint k = 0u; k < 4u; ++k) {
-      [[unroll]] for (uint r = first_row; r <= last_row; ++r) taps[r] = unpackFloat2x16(window[r][k]);
+      [[unroll]] for (uint r = first_row; r <= last_row; ++r) taps[r] = entry(unpackFloat2x16(window[r][k]));
       transform_pair(ends, stage, rows[0][c][k], rows[1][c][k]);
     }
   }

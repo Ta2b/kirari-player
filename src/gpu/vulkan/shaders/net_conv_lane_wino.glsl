@@ -36,6 +36,8 @@ float fdot2_mix(f16vec2 a, f16vec2 b, float acc);
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
+#define KIRARI_ENTRY_HALVES
+#include "net_conv_entry.glsl"
 layout(constant_id = 30) const uint TILE_W = 4;     // output columns of a tile, 2 or 4
 layout(constant_id = 32) const uint LANES = 32;     // lanes of a subgroup, 16, 32 or 64
 layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE

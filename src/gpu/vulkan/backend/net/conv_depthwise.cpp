@@ -9,6 +9,7 @@
 #include <utility>
 #include <variant>
 
+#include "gpu/vulkan/backend/net/conv_separable.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "lower/graph.h"
@@ -75,6 +76,10 @@ std::expected<void, Refusal> Lowerer::conv_depthwise(std::size_t index, const Ke
     return detail::refuse_node(RefusalCode::InputMismatch, n, "incomplete depthwise_run tuning");
   if (!detail::depthwise_run_suits(graph_, n, target_))
     return detail::refuse_node(RefusalCode::FeatureUnavailable, n, "depthwise_run: 3 × 3 of stride 1 only");
+  if (fuse_) {
+    const auto end = detail::separable_end(graph_, index, target_, aliases_);
+    if (end && detail::separable_sums(choices_[*end])) return conv_separable(index, *end);
+  }
   const std::uint32_t run = choice.tuning[0];
   const std::uint32_t lanes = choice.tuning[1];
   const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
