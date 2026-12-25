@@ -66,12 +66,13 @@ inline bool low_precision(const KernelChoice& c) {
 }
 
 // The variants whose result rounds more than float16 storage with float sums: the reduced precision ones, and
-// the float-sum forms of cN_wino ("c<C>_wino_f32", net/conv_cn_wino.h), whose transformed weights and input
-// transform round in float16 before the float sums. Those keep the per-layer tolerance and the strict gate of
-// float sums (the end-to-end gate measures their loss against the float twin), but their loss is announced
-// with the others (PrecisionNotice).
+// the Winograd forms in float sums (cN_wino, "c<C>_wino_f32", net/conv_cn_wino.h; resident with its first
+// setting at 1, net/conv_resident.h), whose transformed weights and input transform round in float16 before
+// the float sums. Those keep the per-layer tolerance and the strict gate of float sums (the end-to-end gate
+// measures their loss against the float twin), but their loss is announced with the others (PrecisionNotice).
 inline bool announced_precision(const KernelChoice& c) {
-  return low_precision(c) || (c.variant.starts_with('c') && c.variant.ends_with("_wino_f32"));
+  return low_precision(c) || (c.variant.starts_with('c') && c.variant.ends_with("_wino_f32")) ||
+         (c.variant == "resident" && !c.tuning.empty() && c.tuning.front() == 1);
 }
 
 // The candidates with float sums (none of low_precision), plus coopmat_acc16 when kept_acc16: its sums are in

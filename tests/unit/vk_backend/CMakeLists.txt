@@ -26,6 +26,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_cn_wino_test.cpp
     net_conv_coopmat_test.cpp
     net_conv_m8_test.cpp
+    net_conv_resident_test.cpp
     net_conv_test.cpp
     net_conv_store_test.cpp
     net_conv_wino_tiles_test.cpp
@@ -74,6 +75,16 @@ kirari_add_unit_tests(vk_backend DEVICE
   # core: the SHA-256 of the real model of the references (core/sha256.h).
   DEPS kirari::lower kirari::kernels kirari::core kirari::onnx ${CMAKE_DL_LIBS}
   MAIN kirari_test_vulkan)
+
+# The resident Convs with their lanes exchanged through shared memory (net_conv_resident_test.cpp): their parity
+# on a CPU driver, whose subgroups are too narrow for the shipped modules.
+include(KirariSpirv)
+set(shaders "${PROJECT_SOURCE_DIR}/src/gpu/vulkan/shaders")
+kirari_add_spirv(kirari_vk_backend_tests
+  NAMESPACE kirari::gpu::vk::test::spirv
+  NAMED
+    "resident_emulated|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_EMULATED,KIRARI_RESIDENT_DOT2,KIRARI_DOT2_GLSL"
+    "resident_f16p_emulated|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_EMULATED,KIRARI_RESIDENT_PACKED")
 
 # Reference outputs per model (vendor_runtime_test.cpp): recorded under the build folder, then compared with
 # the Vulkan engine when its hardware is there. KIRARI_SPAN_MODEL: AnimeJaNai's real SPAN installed on the
