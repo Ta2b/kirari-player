@@ -15,6 +15,8 @@ std::string compare_usage() {
          "off\n"
          "  --a, --b            \"kirari play\" options of each variant, e.g. --a=\"--rife=3\" "
          "--b=\"--rife=4\"\n"
+         "                      a value with a space goes between quotes: --a=\"--model='/my "
+         "models/x.onnx'\"\n"
          "  --a-settings=FILE, --b-settings=FILE   starting play.toml (DRBA poses, interpolation engine…)\n"
          "  --seconds=S         length of one run (5 to 120, default 12); A, B, B, A: the worse of two "
          "passes\n"
