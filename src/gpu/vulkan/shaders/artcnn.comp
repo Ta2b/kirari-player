@@ -1,5 +1,5 @@
 #version 450
-// The whole of ArtCNN in one dispatch, in float16, for the cards without matrix units (nets/artcnn/engine.h).
+// The whole of ArtCNN in one dispatch, in float16 (nets/artcnn/engine.h).
 // The activations never leave the registers and the shared memory of the card: its own memory only sees the
 // frame come in and the enlarged one go out. The network is folded as for the CUDA kernel
 // (onnx/artcnn_fold.h): a 5 × 5 from the luma, the first layer; three 3 × 3 of all the channels, the wide
@@ -26,6 +26,10 @@
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_EXT_shader_16bit_storage : require
 #extension GL_EXT_control_flow_attributes : require
+#ifdef KIRARI_ARTCNN_TILES
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#endif
 
 #include "artcnn_group.glsl"
 #include "artcnn_weights.glsl"
@@ -40,6 +44,7 @@ void main() {
   clear_group();
   barrier();
   const int top = int(gl_WorkGroupID.y) * frame.rows, bottom = min(top + frame.rows, frame.height);
+  const int column = left + int(2u * pair + side);  // that the first layer makes
   // Nothing to make above the frame: its first piece starts three stages further.
   for (int y = top == 0 ? -3 : top - 9; y - 5 < bottom; y += 2) {
     const bool rim = left < 1 || left + int(kStrip) >= frame.width || y <= 3 || y + 2 >= frame.height;
@@ -47,14 +52,22 @@ void main() {
     barrier();
     if (y + 1 >= max(top - 5, 0)) first_layer(y, rim);
     barrier();
+    f16vec2 n[2][8];  // what the last of them makes
     for (uint k = 0u; k < 3u; ++k) {
-      if (y - int(k) >= max(top - 4 + int(k), 0)) {
-        wide_layer(k, y - 1 - int(k), rim);
+      const bool made = y - int(k) >= max(top - 4 + int(k), 0);
+      if (made) wide_layer(k, y - 1 - int(k), column - 1 - int(k), rim, n);
+      if (k == 2u) break;
+      if (made) {
+        give_wide(held[1], n);
         barrier();
       }
-      if (k < 2u) turn_held();
+      turn_held();
     }
-    if (y - 2 >= max(top - 2, 0)) last_layer(y - 5, rim);
+    if (y - 2 >= max(top - 2, 0)) {
+      last_layer(n, y - 5, column - 3, rim);
+      barrier();
+      take_gifts();
+    }
     if (y >= top) skip_layer(y - 1, rim);
     // Either way a barrier: the luma of the next stage takes the place of rows that the skip has just read.
     if (y - 5 >= top) image_out(y - 5, bottom);

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -26,8 +27,10 @@
 namespace kirari::gpu::vk::test {
 namespace {
 
+using artcnn::Form;
 using artcnn::Frame;
 using artcnn::Sums;
+using artcnn::Tiles;
 
 std::filesystem::path model_file(std::uint32_t channels) {
   return std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) /
@@ -87,10 +90,10 @@ std::vector<float> on_processor(const onnx::ArtcnnNative& net, const Frame& fram
   return onnx::artcnn_forward(net, rgb, static_cast<int>(frame.height), static_cast<int>(frame.width));
 }
 
-std::vector<float> on_device(NetRig& rig, const onnx::ArtcnnNative& net, const artcnn::Plan& plan,
-                             const Frame& frame, std::span<const std::uint16_t> halves) {
+std::vector<float> on_device(NetRig& rig, const onnx::ArtcnnNative& net, const Form& form, const Frame& frame,
+                             std::uint32_t rows, std::span<const std::uint16_t> halves) {
   const auto engine =
-      require_value(ArtcnnEngine::create(*rig.context, *rig.memory, *rig.pipelines, net, plan, frame));
+      require_value(ArtcnnEngine::create(*rig.context, *rig.memory, *rig.pipelines, net, form, frame, rows));
   const Buffer source =
       require_value(Buffer::create(*rig.context, *rig.memory, halves.size_bytes(), MemoryUse::Upload));
   std::memcpy(source.mapped(), halves.data(), halves.size_bytes());
@@ -119,32 +122,89 @@ constexpr std::array kCases{
     Case{32, 64, 0, 8, {17, 67}},   Case{32, 64, 0, 60, {6, 44}},   Case{32, 64, 0, 60, {3, 2}},
 };
 
-// worst: the largest difference on a noise, then on a flat. The PSNR of a few pixels says nothing more.
+// worst: the largest difference. The PSNR of a few pixels says nothing more.
 struct Bound {
   double db;
   double worst;
 };
-void check_sums(NetRig& rig, Sums sums, const Bound& noise, const Bound& flat) {
-  DeviceProfile profile;
-  profile.target = rig.target;
-  for (const Case& c : kCases) {
-    const onnx::ArtcnnNative net = read_net(c.channels);
-    artcnn::Plan plan = artcnn::plan(c.channels, c.frame, profile, 0, true).value();
-    plan.sums = sums;
-    plan.ahead = c.ahead;
-    plan.strip = c.strip;
-    plan.subgroup = std::min(plan.subgroup, c.strip / 2);
-    plan = artcnn::cut(plan, c.frame, c.rows);
-    for (const Content content : {Content::Noise, Content::Flat}) {
-      const Bound& bound = content == Content::Noise ? noise : flat;
-      const std::vector<std::uint16_t> halves = frame_of(c.frame, content);
-      const Off gap = off(on_device(rig, net, plan, c.frame, halves), on_processor(net, c.frame, halves));
-      INFO(plan.shader() << ", " << c.frame.width << "×" << c.frame.height << ", "
-                         << (content == Content::Noise ? "noise" : "flat") << ": " << gap.db << " dB, "
-                         << gap.worst << " at worst");
-      CHECK(gap.worst <= bound.worst);
-      if (c.frame.height * c.frame.width >= 100) CHECK(gap.db >= bound.db);
-    }
+struct Bounds {
+  Bound noise, flat;
+};
+constexpr Bounds kFloatSums{.noise = {.db = 66.0, .worst = 0.004}, .flat = {.db = 78.0, .worst = 0.0015}};
+// A noise is what sums in float16 lose the most on: 70 to 73 dB on frames of films.
+constexpr Bounds kHalfSums{.noise = {.db = 53.0, .worst = 0.02}, .flat = {.db = 66.0, .worst = 0.005}};
+// The sums of a matrix product go through the shared memory, in float16, before their bias comes.
+constexpr Bounds kTileFloatSums{.noise = {.db = 66.0, .worst = 0.004}, .flat = {.db = 74.0, .worst = 0.0015}};
+
+void check(NetRig& rig, const Form& form, const Case& c, const Bounds& bounds) {
+  const onnx::ArtcnnNative net = read_net(c.channels);
+  for (const Content content : {Content::Noise, Content::Flat}) {
+    const Bound& bound = content == Content::Noise ? bounds.noise : bounds.flat;
+    const std::vector<std::uint16_t> halves = frame_of(c.frame, content);
+    const Off gap =
+        off(on_device(rig, net, form, c.frame, c.rows, halves), on_processor(net, c.frame, halves));
+    INFO(form.key() << ", " << c.frame.width << "×" << c.frame.height << ", "
+                    << (content == Content::Noise ? "noise" : "flat") << ": " << gap.db << " dB, "
+                    << gap.worst << " at worst");
+    CHECK(gap.worst <= bound.worst);
+    if (c.frame.height * c.frame.width >= 100) CHECK(gap.db >= bound.db);
+  }
+}
+
+void check_lanes(NetRig& rig, Sums sums, const Bounds& bounds) {
+  for (const Case& c : kCases)
+    check(rig,
+          {.sums = sums,
+           .ahead = c.ahead,
+           .channels = c.channels,
+           .strip = c.strip,
+           .subgroup = std::min(rig.target.subgroup_max, c.strip / 2)},
+          c, bounds);
+}
+
+// The largest product of float16 matrices, with these sums, that a subgroup of the device makes for the
+// kernel. The backend only takes 16 × 16 × 16, which a software device does not have. Skips without any.
+Tiles tiles_of(const NetRig& rig, VkComponentTypeKHR sums) {
+  constexpr const char* kNone = "no product of float16 matrices by subgroup with these sums";
+  if (!rig.context->caps().enabled.cooperative_matrix) SKIP(kNone);
+  const auto query = reinterpret_cast<PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR>(
+      rig.context->get_instance_proc_addr()(rig.context->instance(),
+                                            "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR"));
+  REQUIRE(query != nullptr);
+  std::uint32_t count = 0;
+  REQUIRE(query(rig.context->physical_device(), &count, nullptr) == VK_SUCCESS);
+  std::vector<VkCooperativeMatrixPropertiesKHR> offered(
+      count, VkCooperativeMatrixPropertiesKHR{.sType = VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR});
+  REQUIRE(query(rig.context->physical_device(), &count, offered.data()) == VK_SUCCESS);
+  std::optional<Tiles> best;
+  for (const VkCooperativeMatrixPropertiesKHR& p : offered) {
+    const Tiles tiles{.rows = p.MSize, .inner = p.KSize, .cols = p.NSize};
+    const bool takes = p.scope == VK_SCOPE_SUBGROUP_KHR && p.AType == VK_COMPONENT_TYPE_FLOAT16_KHR &&
+                       p.BType == VK_COMPONENT_TYPE_FLOAT16_KHR && p.CType == sums && p.ResultType == sums &&
+                       p.saturatingAccumulation == VK_FALSE && 16 % p.KSize == 0 && 16 % p.NSize == 0 &&
+                       p.KSize >= 8 && p.NSize >= 8 && 32 % p.MSize == 0 &&
+                       tiles.subgroup() >= rig.target.subgroup_min &&
+                       tiles.subgroup() <= rig.target.subgroup_max;
+    if (takes && (!best || tiles.subgroup() > best->subgroup())) best = tiles;
+  }
+  if (!best) SKIP(kNone);
+  return best.value_or(Tiles{});
+}
+
+void check_tiles(NetRig& rig, Sums sums, const Bounds& bounds) {
+  Tiles tiles =
+      tiles_of(rig, sums == Sums::Half ? VK_COMPONENT_TYPE_FLOAT16_KHR : VK_COMPONENT_TYPE_FLOAT32_KHR);
+  for (std::size_t i = 0; i < kCases.size(); ++i) {
+    const Case& c = kCases[i];
+    tiles.by_columns = i % 2 != 0;
+    check(rig,
+          {.sums = sums,
+           .tiles = tiles,
+           .ahead = c.ahead,
+           .channels = c.channels,
+           .strip = c.strip,
+           .subgroup = tiles.subgroup()},
+          c, bounds);
   }
 }
 
@@ -153,7 +213,7 @@ NetRig make_rig() {
   NetRig rig = make_net_rig();
   DeviceProfile profile;
   profile.target = rig.target;
-  if (!artcnn::plan(32, {64, 64}, profile, 0, true))
+  if (artcnn::forms(32, {64, 64}, profile, true).empty())
     SKIP("no float16 computation, no required subgroup size or too little shared memory");
   return rig;
 }
@@ -162,19 +222,37 @@ NetRig make_rig() {
 
 TEST_CASE("ArtCNN's kernel: sums in float against the processor", "[vk_backend][artcnn][parity]") {
   NetRig rig = make_rig();
-  check_sums(rig, Sums::Float, {.db = 66.0, .worst = 0.004}, {.db = 78.0, .worst = 0.0015});
+  check_lanes(rig, Sums::Float, kFloatSums);
 }
 
-// A noise is what they lose the most on: 70 to 73 dB on frames of films.
 TEST_CASE("ArtCNN's kernel: sums in float16 against the processor", "[vk_backend][artcnn][parity]") {
   NetRig rig = make_rig();
-  check_sums(rig, Sums::Half, {.db = 53.0, .worst = 0.02}, {.db = 66.0, .worst = 0.005});
+  check_lanes(rig, Sums::Half, kHalfSums);
 }
 
 TEST_CASE("ArtCNN's kernel: paired products against the processor", "[vk_backend][artcnn][parity]") {
   NetRig rig = make_rig();
   if (!rig.context->caps().enabled.mixed_float_dot) SKIP("no VK_VALVE_shader_mixed_float_dot_product");
-  check_sums(rig, Sums::Paired, {.db = 66.0, .worst = 0.004}, {.db = 78.0, .worst = 0.0015});
+  check_lanes(rig, Sums::Paired, kFloatSums);
+}
+
+TEST_CASE("ArtCNN's kernel: matrix products, sums in float, against the processor",
+          "[vk_backend][artcnn][parity]") {
+  NetRig rig = make_rig();
+  check_tiles(rig, Sums::Float, kTileFloatSums);
+}
+
+TEST_CASE("ArtCNN's kernel: matrix products, sums in float16, against the processor",
+          "[vk_backend][artcnn][parity]") {
+  NetRig rig = make_rig();
+  check_tiles(rig, Sums::Half, kHalfSums);
+}
+
+TEST_CASE("ArtCNN's kernel: matrix products, paired products at both ends, against the processor",
+          "[vk_backend][artcnn][parity]") {
+  NetRig rig = make_rig();
+  if (!rig.context->caps().enabled.mixed_float_dot) SKIP("no VK_VALVE_shader_mixed_float_dot_product");
+  check_tiles(rig, Sums::Paired, kTileFloatSums);
 }
 
 }  // namespace kirari::gpu::vk::test

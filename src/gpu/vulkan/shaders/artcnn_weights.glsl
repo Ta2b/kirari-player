@@ -21,7 +21,7 @@ const uint kRoleSize = 3u * kWideSize + 4u * (kFirstRun + kSkipRun);
 uint wide_weights(uint k) { return role * kRoleSize + k * kWideSize; }
 uint first_weights() { return role * kRoleSize + 3u * kWideSize; }
 uint skip_weights() { return first_weights() + 4u * kFirstRun; }
-// Then by part: the last layer, six points of five columns of four words.
+// Then by part: the last layer, five columns of six points, eight words each.
 const uint kLastRun = 60u;
 const uint kLastAt = 2u * kParts * kRoleSize;
 uint last_weights() { return kLastAt + part * 4u * kLastRun; }
@@ -98,6 +98,15 @@ uvec4 pass4(float s[4]) { return floatBitsToUint(vec4(s[0], s[1], s[2], s[3])); 
 void add4(inout float s[4], uvec4 p) {
   [[unroll]] for (uint o = 0u; o < 4u; ++o) s[o] += uintBitsToFloat(p[o]);
 }
+// The phases 2i and 2i + 1.
+f16vec2 rounded(float s[4], uint i) { return f16vec2(s[2u * i], s[2u * i + 1u]); }
+void add_rounded(inout float s[4], uvec2 p) {
+  [[unroll]] for (uint i = 0u; i < 2u; ++i) {
+    const vec2 more = vec2(unpackFloat2x16(p[i]));
+    s[2u * i] += more.x;
+    s[2u * i + 1u] += more.y;
+  }
+}
 
 #else
 
@@ -126,6 +135,8 @@ uvec4 pass4(f16vec2 s[2]) { return uvec4(packFloat2x16(s[0]), packFloat2x16(s[1]
 void add4(inout f16vec2 s[2], uvec4 p) {
   [[unroll]] for (uint o = 0u; o < 2u; ++o) s[o] += unpackFloat2x16(p[o]);
 }
+f16vec2 rounded(f16vec2 s[2], uint i) { return s[i]; }
+void add_rounded(inout f16vec2 s[2], uvec2 p) { add4(s, uvec4(p, 0u, 0u)); }
 
 #endif
 

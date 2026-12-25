@@ -43,7 +43,8 @@ namespace kirari::gpu::vk {
 namespace net {
 struct BuildRequest;
 }  // namespace net
-class ArtcnnEngine;
+struct ArtcnnKey;
+struct ArtcnnRunner;
 struct ArtcnnTimes;
 
 // What plays ArtCNN (nets/artcnn/backend.cpp).
@@ -208,15 +209,21 @@ class VulkanBackend final : public Backend {
   // ArtCNN by its own kernel or by the graph (nets/artcnn/backend.cpp); read_artcnn: nothing for another
   // network.
   static std::optional<onnx::ArtcnnNative> read_artcnn(const std::filesystem::path& path);
-  std::optional<artcnn::Plan> artcnn_plan(const onnx::ArtcnnNative& net, const artcnn::Frame& frame) const;
+  std::vector<artcnn::Form> artcnn_forms(const onnx::ArtcnnNative& net, const artcnn::Frame& frame) const;
   std::optional<double> check_artcnn(const ModelSpec& model, const onnx::ArtcnnNative& net,
-                                     const artcnn::Plan& plan, const artcnn::Frame& frame);
+                                     const artcnn::Form& form, const artcnn::Frame& frame);
+  std::expected<std::vector<ArtcnnRunner>, Refusal> artcnn_runners(const ModelSpec& model,
+                                                                   const onnx::ArtcnnNative& net,
+                                                                   std::span<const artcnn::Form> forms,
+                                                                   const artcnn::Frame& frame,
+                                                                   const Progress& progress);
   std::expected<Artifact, Refusal> build_artcnn(const ModelSpec& model, const ShapeSet& shapes,
                                                 Progress& progress, const onnx::ArtcnnNative& net);
-  std::expected<ArtcnnTimes, Refusal> race_artcnn(const Artifact& kernel, const Artifact& graph,
-                                                  const artcnn::Frame& frame, const Progress& progress);
-  std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> load_artcnn(const Artifact& artifact,
-                                                                    const artcnn::Frame& frame);
+  std::expected<ArtcnnTimes, Refusal> race_artcnn(const onnx::ArtcnnNative& net,
+                                                  std::span<const ArtcnnRunner> runners,
+                                                  const Artifact* graph, const artcnn::Frame& frame,
+                                                  const Progress& progress);
+  std::expected<std::unique_ptr<Engine>, Refusal> load_artcnn(const Artifact& artifact, const ArtcnnKey& key);
   // The pieces of a fused engine (their .ajpvk artifacts, in order), their pipelines created together.
   std::expected<std::vector<std::unique_ptr<VulkanEngine>>, Refusal> load_pieces(
       std::span<const std::string> artifacts);

@@ -12,6 +12,6 @@
 namespace kirari::gpu::vk::artcnn {
 
 // net: 16 or 32 channels.
-std::vector<std::uint32_t> pack(const onnx::ArtcnnNative& net, Sums sums);
+std::vector<std::uint32_t> pack(const onnx::ArtcnnNative& net, const Form& form);
 
 }  // namespace kirari::gpu::vk::artcnn

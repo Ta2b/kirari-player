@@ -825,7 +825,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
   if (tfix_fused_artifact_key_parse(artifact.cache_key)) return load_tfix_fused(artifact);
-  if (const auto frame = artcnn_artifact_key_parse(artifact.cache_key)) return load_artcnn(artifact, *frame);
+  if (const auto key = artcnn_artifact_key_parse(artifact.cache_key)) return load_artcnn(artifact, *key);
   auto data = read_artifact(artifact.path);
   if (!data) return std::unexpected(std::move(data.error()));
   auto program = net::lower(data->graph, data->choices, profile_.target);

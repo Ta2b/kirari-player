@@ -72,8 +72,9 @@ void clear_group() {
   [[unroll]] for (uint o = 0u; o < 6u; ++o) clear(ends[o]);
   [[unroll]] for (uint i = 0u; i < 5u; ++i) tint[i][0] = tint[i][1] = f16vec2(0.0);
   const uint lane = role * kPairs + pair;
-  for (uint i = lane; i < 6u * kEights * 2u * 2u; i += gl_WorkGroupSize.x)
-    acts[(i / 2u) * kRun + (i & 1u)] = uvec4(0u);
+  // The first two slots of each run.
+  for (uint i = lane; i < kPlanes * kEights * 2u * 2u; i += gl_WorkGroupSize.x)
+    acts[i / (2u * kPitch) * kPitch * kRun + i % (2u * kPitch)] = uvec4(0u);
   for (uint i = lane; i < 8u * kLumaRun; i += gl_WorkGroupSize.x) lumas[i] = kBlack;
 }
 

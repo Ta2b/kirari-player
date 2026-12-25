@@ -32,16 +32,26 @@ layout(push_constant) uniform Frame {
 
 // --- Shared memory ---
 
-// The activations of a layer, at the points that the next one multiplies: by plane, a point each; by eight
-// channels; the even columns of the strip, then the odd ones, after two pairs of columns, always 0, that the
-// first lanes read on their left. The last layer reads six points. The wide ones read four, and pass their
-// sums from lane to lane in the two other planes.
+// The activations of a layer, at the four points that the next one multiplies: by plane, a point each; by
+// eight channels; the even columns of the strip, then the odd ones, after two pairs of columns, always 0, that
+// the first lanes read on their left. Two planes more for the sums of a wide layer. The last layer takes the
+// place of them all.
+const uint kPlanes = 6u, kSumsPlane = 4u;
 const uint kRun = kPairs + 2u;
-const uint kSumsPlane = 4u;
-shared uvec4 acts[6u * kEights * 2u * kRun];
+shared uvec4 acts[kPlanes * kEights * 2u * kRun];
+// kPitch: uvec4 from a pair of columns to the next one. A tile reads sixteen channels of a pixel at once: they
+// follow each other.
+#ifdef KIRARI_ARTCNN_TILES
+const uint kPitch = 2u;
+uint act_at(uint plane, uint eight, uint odd, uint slot) {
+  return (((plane * 2u + odd) * (kEights / 2u) + (eight >> 1u)) * kRun + slot) * kPitch + (eight & 1u);
+}
+#else
+const uint kPitch = 1u;
 uint act_at(uint plane, uint eight, uint odd, uint slot) {
   return ((plane * kEights + eight) * 2u + odd) * kRun + slot;
 }
+#endif
 
 // The luma − 0.5, by pairs of columns: three pairs before the first of the strip, two after the last. A ring
 // of eight rows.

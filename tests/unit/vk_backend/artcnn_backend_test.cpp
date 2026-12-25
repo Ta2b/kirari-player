@@ -21,6 +21,7 @@
 #include "core/binary_file.h"
 #include "core/sha256.h"
 #include "gpu/vulkan/backend/nets/artcnn/engine.h"
+#include "gpu/vulkan/backend/nets/artcnn/plan.h"
 #include "gpu/vulkan/backend/nets/artcnn/race.h"
 #include "kernels/image.h"
 #include "net_rig.h"
@@ -81,7 +82,7 @@ double loss_db(VulkanBackend& backend, const Artifact& artifact) {
 
 std::unique_ptr<VulkanBackend> make(const TempDir& dir, BackendOptions options) {
   auto backend = make_backend(dir.path(), std::move(options));
-  if (!artcnn::plan(16, {kHeight, kWidth}, backend->profile(), 0, true))
+  if (artcnn::forms(16, {kHeight, kWidth}, backend->profile(), true).empty())
     SKIP("no float16 computation, no required subgroup size or too little shared memory");
   return backend;
 }
@@ -103,7 +104,7 @@ TEST_CASE("Backend: ArtCNN by its kernel, checked by one instance, loaded by ano
   CHECK(loss_db(*chain, artifact) >= 56.0);
 
   Artifact other = artifact;
-  other.cache_key = "artcnn-vk:22x70:artcnn_c16_f16:0:32:4:2";
+  other.cache_key = "artcnn-vk:22x70:22:artcnn_c16_f16:0:32:4";
   require_refusal(chain->load(other), RefusalCode::DeviceMismatch);
   other = artifact;
   other.path = dir.path() / "gone.onnx";

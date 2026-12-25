@@ -5,6 +5,7 @@
 #include <bit>
 #include <cstddef>
 #include <functional>
+#include <optional>
 
 #include "kernels/ref/half.h"
 #include "onnx/artcnn_fold.h"
@@ -44,33 +45,45 @@ struct Words {
     for (int input = 0; input < 2; ++input)
       for (int o = 0; o < outputs; o += 2) all.push_back(halves(of(o, input), of(o + 1, input)));
   }
+  // The weights of a matrix product (artcnn_tiles.glsl), sixteen outputs by sixteen inputs: line by line,
+  // those of an input, or by columns, those of an output.
+  void tile(bool by_columns, const Weight& of) {
+    for (int line = 0; line < 16; ++line)
+      for (int i = 0; i < 16; i += 2)
+        all.push_back(by_columns ? halves(of(line, i), of(line, i + 1))
+                                 : halves(of(i, line), of(i + 1, line)));
+  }
   void padding(int words) { all.insert(all.end(), at(words), 0U); }
 };
 
 // --- Wide layers ---
 
 // A 3 × 3 layer for a role: its two vertical points, the four horizontal ones in the order of the kernel
-// (artcnn_wide.glsl, wide_sums), the words of channels; then the bias, which only the first lanes of the
-// pairs add, at a point that counts for the four pixels.
-void pack_wide(const onnx::RifeNativeLayer& layer, int side, int part, Words& to) {
-  const auto taps = [&](int o, int t, int i) {
-    return double{layer.weights[at(((16 * part + o) * 9 + t) * layer.cin + i)]};
-  };
+// (artcnn_lanes.glsl, wide_sums; artcnn_tiles.glsl), the channels, by words or by tiles; then the bias, which
+// only the first lanes of the pairs add, at a point that counts for the four pixels.
+void pack_wide(const onnx::RifeNativeLayer& layer, int side, int part, const std::optional<Tiles>& tiles,
+               Words& to) {
   for (int r = 0; r < 2; ++r) {
     const auto& vertical = onnx::kArtcnnCell[at(side == 0 ? 1 + r : 3 * r)];
     for (const int point : {1, 2, 0, 3}) {
       const auto& horizontal = onnx::kArtcnnCell[at(point)];
-      for (int word = 0; word < layer.cin / 2; ++word)
-        to.product(16, [&](int o, int input) {
-          double v = 0.;
-          for (int t = 0; t < 9; ++t)
-            v += vertical[at(t / 3)] * horizontal[at(t % 3)] * taps(o, t, 2 * word + input);
-          return v;
-        });
+      const auto weight = [&](int output, int input) {
+        double v = 0.;
+        for (int t = 0; t < 9; ++t)
+          v += vertical[at(t / 3)] * horizontal[at(t % 3)] *
+               double{layer.weights[at(((16 * part + output) * 9 + t) * layer.cin + input)]};
+        return v;
+      };
+      if (tiles)
+        for (int from = 0; from < layer.cin; from += 16)
+          to.tile(tiles->by_columns, [&](int o, int input) { return weight(o, from + input); });
+      else
+        for (int from = 0; from < layer.cin; from += 2)
+          to.product(16, [&](int o, int input) { return weight(o, from + input); });
     }
   }
   const auto bias = [&](int o) { return side == 0 ? layer.bias[at(16 * part + o)] : 0.F; };
-  if (to.half_sums) {
+  if (tiles || to.half_sums) {
     for (int o = 0; o < 16; o += 2) to.all.push_back(halves(double{bias(o)}, double{bias(o + 1)}));
     to.padding(8);
   } else {
@@ -125,8 +138,8 @@ void pack_luma(const ArtcnnFold& fold, const std::vector<double>& bias, int firs
 }
 
 void pack_last(const ArtcnnFold& fold, int part, Words& to) {
-  for (int p = 0; p < onnx::kArtcnnProductPoints; ++p)
-    for (int column = 0; column < 5; ++column)
+  for (int column = 0; column < 5; ++column)
+    for (int p = 0; p < onnx::kArtcnnProductPoints; ++p)
       for (int word = 0; word < 8; ++word)
         to.product(4, [&](int phase, int input) {
           return onnx::artcnn_product_at(
@@ -186,13 +199,13 @@ struct Taken {
 
 }  // namespace
 
-std::vector<std::uint32_t> pack(const onnx::ArtcnnNative& net, Sums sums) {
-  Words to{.all = {}, .half_sums = sums == Sums::Half};
+std::vector<std::uint32_t> pack(const onnx::ArtcnnNative& net, const Form& form) {
+  Words to{.all = {}, .half_sums = form.sums == Sums::Half};
   const int parts = net.channels / 16;
   const Ends ends(net, 0, 0);
   for (int role = 0; role < 2 * parts; ++role) {
     const int side = role % 2, part = role / 2;
-    for (int k = 0; k < 3; ++k) pack_wide(net.layers[at(2 + k)], side, part, to);
+    for (int k = 0; k < 3; ++k) pack_wide(net.layers[at(2 + k)], side, part, form.tiles, to);
     pack_luma(ends.first, ends.first_bias, 16 * part, 16, side, to);
     pack_luma(ends.skip, ends.skip_bias, 0, 4, 1 - side, to);
     to.padding(12);

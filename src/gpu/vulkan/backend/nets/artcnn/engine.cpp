@@ -25,17 +25,6 @@ namespace {
 
 constexpr std::string_view kKeyPrefix = "artcnn-vk:";
 
-// The push constants of the kernel (artcnn_group.glsl, Frame).
-struct FramePush {
-  std::int32_t height = 0;
-  std::int32_t width = 0;
-  std::int32_t rows = 0;
-  float luma_r = 0.F, luma_g = 0.F, luma_b = 0.F;
-  float red = 0.F, blue = 0.F;
-  float low = 0.F, high = 1.F;
-};
-static_assert(sizeof(FramePush) == 40);
-
 // The planes of a height × width frame in float16, rounded to the words that the backend allocates.
 VkDeviceSize frame_bytes(std::int64_t height, std::int64_t width) {
   return static_cast<VkDeviceSize>((3 * height * width * 2 + 3) / 4 * 4);
@@ -53,74 +42,91 @@ std::expected<BufferView, Refusal> view_of(const Tensor& t, const Shape& want, s
 
 // --- Key ---
 
-std::string artcnn_artifact_key(const artcnn::Frame& frame, const artcnn::Plan& plan) {
-  return std::format("{}{}x{}:{}:{}:{}:{}:{}", kKeyPrefix, frame.height, frame.width, plan.shader(),
-                     plan.ahead, plan.strip, plan.subgroup, plan.rows);
+std::string artcnn_artifact_key(const ArtcnnKey& key) {
+  return std::format("{}{}x{}:{}:{}", kKeyPrefix, key.frame.height, key.frame.width, key.rows, key.form);
 }
 
-std::optional<artcnn::Frame> artcnn_artifact_key_parse(std::string_view text) {
+std::optional<ArtcnnKey> artcnn_artifact_key_parse(std::string_view text) {
   if (!text.starts_with(kKeyPrefix)) return std::nullopt;
   text.remove_prefix(kKeyPrefix.size());
-  const std::string_view size = text.substr(0, text.find(':'));
-  const std::size_t cross = size.find('x');
-  if (cross == std::string_view::npos) return std::nullopt;
-  const std::optional<int> height = core::parse_int(size.substr(0, cross));
-  const std::optional<int> width = core::parse_int(size.substr(cross + 1));
-  if (!height || !width || *height <= 0 || *width <= 0) return std::nullopt;
-  return artcnn::Frame{.height = static_cast<std::uint32_t>(*height),
-                       .width = static_cast<std::uint32_t>(*width)};
+  // The number before `end`, which it takes off the text.
+  const auto number = [&text](char end) -> std::optional<std::uint32_t> {
+    const std::size_t at = text.find(end);
+    if (at == std::string_view::npos) return std::nullopt;
+    const std::optional<int> value = core::parse_int(text.substr(0, at));
+    text.remove_prefix(at + 1);
+    if (!value || *value <= 0) return std::nullopt;
+    return static_cast<std::uint32_t>(*value);
+  };
+  const auto height = number('x');
+  const auto width = height ? number(':') : std::nullopt;
+  const auto rows = width ? number(':') : std::nullopt;
+  if (!rows || *rows % 2 != 0 || text.empty()) return std::nullopt;
+  return ArtcnnKey{.frame = {.height = *height, .width = *width}, .rows = *rows, .form = std::string(text)};
 }
 
 // --- Creation ---
 
-ArtcnnEngine::ArtcnnEngine(VkContext& context, MemoryAllocator& memory, Buffer weights)
+ArtcnnEngine::ArtcnnEngine(VkContext& context, MemoryAllocator& memory, Buffer weights,
+                           const artcnn::Form& form, const artcnn::Frame& frame)
     : context_(context),
       memory_(memory),
       weights_(std::move(weights)),
+      form_(form),
+      frame_(frame),
+      input_{.dims = {1, 3, frame.height, frame.width}},
+      output_{.dims = {1, 3, 2 * std::int64_t{frame.height}, 2 * std::int64_t{frame.width}}},
       runs_(context.destroyed(), net::NetEngine::kMaxRecordings) {}
 
 std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::create(
     VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const onnx::ArtcnnNative& net,
-    const artcnn::Plan& plan, const artcnn::Frame& frame) {
+    const artcnn::Form& form, const artcnn::Frame& frame, std::uint32_t rows) {
   // The green comes back from the luma and from the two other colours.
   const auto& luma = net.luma;
   if (std::abs(luma[0] + luma[1] + luma[2] - 1.F) > 1e-3F || luma[1] <= 0.F)
     return refuse(RefusalCode::FormatUnsupported, "ArtCNN: a luma whose weights do not add up to 1");
-  const std::vector<std::uint32_t> words = artcnn::pack(net, plan.sums);
+  const std::vector<std::uint32_t> words = artcnn::pack(net, form);
   const auto bytes = std::as_bytes(std::span(words));
   auto weights = Buffer::create(context, memory, bytes.size(), MemoryUse::Device);
   if (!weights) return std::unexpected(std::move(weights.error()));
   if (auto ok = upload(context, memory, *weights, 0, bytes); !ok) return std::unexpected(ok.error());
-  std::unique_ptr<ArtcnnEngine> engine(new ArtcnnEngine(context, memory, std::move(*weights)));
+  std::unique_ptr<ArtcnnEngine> engine(new ArtcnnEngine(context, memory, std::move(*weights), form, frame));
 
-  const std::string_view shader = plan.shader();
-  const std::array constants{plan.strip, plan.lanes(), plan.ahead};
+  const std::string_view shader = form.shader();
+  const std::vector<std::uint32_t> constants = form.constants();
   auto pipeline = pipelines.get({.shader = shader,
                                  .constants = constants,
                                  .buffers = 3,
-                                 .push_bytes = sizeof(FramePush),
+                                 .push_bytes = sizeof(Push),
                                  .spirv = net::spirv::words(shader),
-                                 .subgroup_size = plan.subgroup});
+                                 .subgroup_size = form.subgroup});
   if (!pipeline) return std::unexpected(std::move(pipeline.error()));
   engine->pipeline_ = *pipeline;
-  const FramePush push{.height = static_cast<std::int32_t>(frame.height),
-                       .width = static_cast<std::int32_t>(frame.width),
-                       .rows = static_cast<std::int32_t>(plan.rows),
-                       .luma_r = luma[0],
-                       .luma_g = luma[1],
-                       .luma_b = luma[2],
-                       .red = -luma[0] / luma[1],
-                       .blue = -luma[2] / luma[1],
-                       .low = net.low,
-                       .high = net.high};
-  const auto pushed = std::as_bytes(std::span(&push, 1));
-  engine->push_.assign(pushed.begin(), pushed.end());
-  engine->groups_ = {plan.strips, plan.pieces, 1};
-  engine->input_ = Shape{.dims = {1, 3, frame.height, frame.width}};
-  engine->output_ = Shape{.dims = {1, 3, 2 * std::int64_t{frame.height}, 2 * std::int64_t{frame.width}}};
+  engine->push_ = {.height = static_cast<std::int32_t>(frame.height),
+                   .width = static_cast<std::int32_t>(frame.width),
+                   .rows = static_cast<std::int32_t>(rows),
+                   .luma_r = luma[0],
+                   .luma_g = luma[1],
+                   .luma_b = luma[2],
+                   .red = -luma[0] / luma[1],
+                   .blue = -luma[2] / luma[1],
+                   .low = net.low,
+                   .high = net.high};
   engine->inputs_ = {net.input};
   engine->outputs_ = {net.output};
   return engine;
+}
+
+void ArtcnnEngine::cut(std::uint32_t rows) {
+  push_.rows = static_cast<std::int32_t>(rows);
+}
+
+VkDeviceSize ArtcnnEngine::source_bytes(const artcnn::Frame& frame) {
+  return frame_bytes(frame.height, frame.width);
+}
+
+VkDeviceSize ArtcnnEngine::enlarged_bytes(const artcnn::Frame& frame) {
+  return frame_bytes(2 * std::int64_t{frame.height}, 2 * std::int64_t{frame.width});
 }
 
 // --- Frames ---
@@ -130,7 +136,10 @@ std::expected<std::unique_ptr<Recording>, Refusal> ArtcnnEngine::record(const Bu
   auto recorder = Recorder::begin(context_, memory_);
   if (!recorder) return std::unexpected(std::move(recorder.error()));
   const std::array views{source, enlarged, weights_.view()};
-  if (auto ok = recorder->dispatch(*pipeline_, views, {}, push_, groups_); !ok)
+  const artcnn::Groups groups = artcnn::groups_of(form_, frame_, static_cast<std::uint32_t>(push_.rows));
+  if (auto ok = recorder->dispatch(*pipeline_, views, {}, std::as_bytes(std::span(&push_, 1)),
+                                   {groups.strips, groups.pieces, 1});
+      !ok)
     return std::unexpected(ok.error());
   return recorder->finish();
 }
@@ -165,11 +174,11 @@ bool ArtcnnCheck::passes() const {
 
 std::expected<ArtcnnCheck, Refusal> check_artcnn(VkContext& context, MemoryAllocator& memory,
                                                  PipelineCache& pipelines, const onnx::ArtcnnNative& net,
-                                                 const artcnn::Plan& plan, const artcnn::Frame& frame) {
+                                                 const artcnn::Form& form, const artcnn::Frame& frame) {
   constexpr std::uint32_t kRows = 12;  // of a piece
   const artcnn::Frame small{.height = 2 * kRows - frame.height % 2,
-                            .width = plan.strip + 2 - frame.width % 2};
-  auto engine = ArtcnnEngine::create(context, memory, pipelines, net, artcnn::cut(plan, small, kRows), small);
+                            .width = form.strip + 2 - frame.width % 2};
+  auto engine = ArtcnnEngine::create(context, memory, pipelines, net, form, small, kRows);
   if (!engine) return std::unexpected(std::move(engine.error()));
 
   std::vector<float> rgb;

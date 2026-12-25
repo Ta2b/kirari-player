@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <optional>
@@ -27,20 +28,30 @@
 
 namespace kirari::gpu::vk {
 
-// The key of an Artifact of this engine:
-// "artcnn-vk:<height>x<width>:<kernel>:<ahead>:<strip>:<subgroup>:<rows>", the frame and what was checked on
-// the card. Its path is the ONNX itself, which load reads again.
-std::string artcnn_artifact_key(const artcnn::Frame& frame, const artcnn::Plan& plan);
-// The frame of a key; nothing if it is that of another engine or unreadable.
-std::optional<artcnn::Frame> artcnn_artifact_key_parse(std::string_view text);
+// The key of an Artifact of this engine, "artcnn-vk:<height>x<width>:<rows>:<form>": the frame, the height of
+// a piece, and the form of the kernel (artcnn::Form::key) that was checked on the card. Its path is the ONNX
+// itself, which load reads again.
+struct ArtcnnKey {
+  artcnn::Frame frame;
+  std::uint32_t rows = 0;
+  std::string form;
+  friend bool operator==(const ArtcnnKey&, const ArtcnnKey&) = default;
+};
+std::string artcnn_artifact_key(const ArtcnnKey& key);
+// Nothing if it is the key of another engine or unreadable.
+std::optional<ArtcnnKey> artcnn_artifact_key_parse(std::string_view text);
 
 class ArtcnnEngine final : public Engine {
  public:
-  // Folds the weights and sends them to the card. plan: that of the frame. Refusal: FormatUnsupported (a luma
-  // whose weights do not add up to 1), those of the pipeline and of the allocation.
+  // Folds the weights and sends them to the card. rows: of a piece, an even number. Refusal:
+  // FormatUnsupported (a luma whose weights do not add up to 1), those of the pipeline and of the allocation.
   static std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const onnx::ArtcnnNative& net,
-      const artcnn::Plan& plan, const artcnn::Frame& frame);
+      const artcnn::Form& form, const artcnn::Frame& frame, std::uint32_t rows);
+  // Another height of piece, for the recordings to come.
+  void cut(std::uint32_t rows);
+  static VkDeviceSize source_bytes(const artcnn::Frame& frame);
+  static VkDeviceSize enlarged_bytes(const artcnn::Frame& frame);
 
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
@@ -59,15 +70,27 @@ class ArtcnnEngine final : public Engine {
     std::unique_ptr<Recording> recording;
     void retire(RetiredRecordings& retired) { retired.retire(std::move(recording)); }
   };
-  ArtcnnEngine(VkContext& context, MemoryAllocator& memory, Buffer weights);
+  // The push constants of the kernel (artcnn_group.glsl, Frame).
+  struct Push {
+    std::int32_t height = 0;
+    std::int32_t width = 0;
+    std::int32_t rows = 0;
+    float luma_r = 0.F, luma_g = 0.F, luma_b = 0.F;
+    float red = 0.F, blue = 0.F;
+    float low = 0.F, high = 1.F;
+  };
+  static_assert(sizeof(Push) == 40);
+  ArtcnnEngine(VkContext& context, MemoryAllocator& memory, Buffer weights, const artcnn::Form& form,
+               const artcnn::Frame& frame);
 
   VkContext& context_;
   MemoryAllocator& memory_;
   Buffer weights_;
-  const Pipeline* pipeline_ = nullptr;
-  std::vector<std::byte> push_;
-  std::array<std::uint32_t, 3> groups_{};
+  artcnn::Form form_;
+  artcnn::Frame frame_;
   Shape input_, output_;
+  const Pipeline* pipeline_ = nullptr;
+  Push push_;
   std::vector<std::string> inputs_, outputs_;
   RecordingSets<Run> runs_;
   RetiredRecordings retired_;
@@ -81,11 +104,10 @@ struct ArtcnnCheck {
   // hardly weighs on the PSNR: no value may be off by more than 4 levels out of 255 either.
   bool passes() const;
 };
-// The kernel of `plan` on a small frame that the gate draws (tune/gate.h), of two strips by two pieces: each
-// border and each corner, at the parity of `frame`. Refusal: those of the engine, of the allocation and of
-// the run.
+// The kernel on a small frame that the gate draws (tune/gate.h), of two strips by two pieces: each border and
+// each corner, at the parity of `frame`. Refusal: those of the engine, of the allocation and of the run.
 std::expected<ArtcnnCheck, Refusal> check_artcnn(VkContext& context, MemoryAllocator& memory,
                                                  PipelineCache& pipelines, const onnx::ArtcnnNative& net,
-                                                 const artcnn::Plan& plan, const artcnn::Frame& frame);
+                                                 const artcnn::Form& form, const artcnn::Frame& frame);
 
 }  // namespace kirari::gpu::vk

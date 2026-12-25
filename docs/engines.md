@@ -218,17 +218,20 @@ where they pay off:
   same order (`net_mat_mul.comp`). At 1920 × 1080 on an L4 at 900 MHz: a pair 4,125 → 1,362 ms, a fusion 586 → 139 ms.
   The verdict's reference, at the card's own clock, takes 4.3 s instead of 7.5 for its two pairs and three images, and
   the first opening of SPAN and GMFSS under CUDA 15.7 s instead of 18.3.
-- **ArtCNN** has a kernel of its own (`nets/artcnn`, `shaders/artcnn.comp`), without matrix units: the whole network in
-  one dispatch, folded as under CUDA (`onnx/artcnn_fold.h`; [`cuda-kernels.md`](cuda-kernels.md), "ArtCNN in one
-  launch"). A group goes down a strip of 64 to 256 columns; the activations stay in its registers and its shared
-  memory. The products are paired with float sums under RADV, packed in float16 elsewhere, in float with "Quality ·
-  FP32". The first time that a frame size comes, the backend checks the kernel against the float computation on the
-  processor (60 dB, no value off by more than 4 levels out of 255), then times it and the graph on the card, and keeps
-  the faster one (`artcnn-races.txt` in the cache, both times in the log). The graph stays for the GTX 10, whose float16
-  is slow, for Intel, where the kernel would spill its registers, and as the reference of the verdict: there, the color
-  difference, its ×2 bilinear resize, the clips and the final add run in one pass (`fuse_luma_chroma`,
+- **ArtCNN** has a kernel of its own (`nets/artcnn`, `shaders/artcnn.comp`): the whole network in one dispatch, folded
+  as under CUDA (`onnx/artcnn_fold.h`; [`cuda-kernels.md`](cuda-kernels.md), "ArtCNN in one launch"). A group goes down
+  a strip of 64 to 256 columns; the activations stay in its registers and its shared memory. The lanes make the
+  products, paired with float sums under RADV, packed in float16 elsewhere, in float with "Quality · FP32"; a second
+  form gives those of the wide layers to the matrix units, where the card has them in 16 × 16 × 16. The first time that a
+  frame size comes, the backend checks each form against the float computation on the processor (60 dB, no value off by
+  more than 4 levels out of 255), then times them on the card, the frame cut at several heights, along with the graph,
+  and keeps the fastest (`artcnn-races.txt` in the cache, times in the log). The graph stays for the GTX 10, whose
+  float16 is slow, for Intel, where the kernel would spill its registers, and as the reference of the verdict: there, the
+  color difference, its ×2 bilinear resize, the clips and the final add run in one pass (`fuse_luma_chroma`,
   `net_luma_chroma.comp`), 9 dispatches in all. On crops of six 1080p frames, against ONNX Runtime in FP32: 76 to 81 dB
-  with float sums, 70 to 73 dB in float16, about one level out of 255 at worst (lavapipe). Not timed on a card yet.
+  with float sums, 70 to 73 dB in float16, about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz,
+  without matrix units, the graph then the lanes: T4 28.3 → 13.8 ms with 16 channels and 82.3 → 42.6 with 32, L4
+  12.4 → 6.4 and 36.2 → 26.6.
 
 Each fused kernel is checked against the interpreter on the original graph (lavapipe), and its compiled code is
 audited off-card (below). FP8 is retired everywhere: an ONNX with FP8 Q/DQ is refused at load time.
