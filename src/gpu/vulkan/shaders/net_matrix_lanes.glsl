@@ -13,9 +13,14 @@
 // for the parity tests on a CPU driver: a lane computes its four sums alone, from the buffer of the weights and from
 // what the eight lanes of its two cells hold of the inputs, its views. Elsewhere a lane has one view, its own.
 //
-// The includer declares weights before it, uvec4 v[], a lane's share of a matrix in each: [matrix][lane].
+// The includer declares weights before it, uvec4 v[], a lane's share of a matrix in each: [matrix][lane]; and
+// KIRARI_LANE_SUM, float, if its sums are not in float16.
 #ifndef KIRARI_NET_MATRIX_LANES_GLSL
 #define KIRARI_NET_MATRIX_LANES_GLSL
+
+#ifndef KIRARI_LANE_SUM
+#define KIRARI_LANE_SUM float16_t
+#endif
 
 #ifndef KIRARI_MATRIX_EMULATED
 
@@ -35,7 +40,7 @@ const uint LANE_HALVES = 1u;
 #define LaneWeights coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
 #define LaneInputs coopmat<float16_t, gl_ScopeSubgroup, 16, 8, gl_MatrixUseB>
 #endif
-#define LaneSums coopmat<float16_t, gl_ScopeSubgroup, 16, 8, gl_MatrixUseAccumulator>
+#define LaneSums coopmat<KIRARI_LANE_SUM, gl_ScopeSubgroup, 16, 8, gl_MatrixUseAccumulator>
 #define LANE_VALUE(m, e) (m)[e]
 #define LANE_MULTIPLY_ADD(w, x, sums) coopMatMulAdd(w, x, sums)
 // Sums at zero, a zero that the compiler does not know: before a product whose sums start from a known one, NVIDIA's
@@ -97,9 +102,9 @@ uint lane_of(const uint view_) { return (2u * (LANE % 4u) + view_ / 4u) * 4u + v
 const uint LANE_HALVES = 1u;
 #define LaneWeights uint  // the rank of the matrix: a product reads it in its buffer
 struct LaneInputs { f16vec4 v[LANE_VIEWS]; };
-struct LaneSums { float16_t v[4]; };
+struct LaneSums { KIRARI_LANE_SUM v[4]; };
 #define LANE_VALUE(m, e) (m).v[e]
-#define LANE_ZERO(unknown_zero) LaneSums(float16_t[4](0.0hf, 0.0hf, 0.0hf, 0.0hf))
+#define LANE_ZERO(unknown_zero) LaneSums(KIRARI_LANE_SUM[4](0.0hf, 0.0hf, 0.0hf, 0.0hf))
 #define LANE_HOLD(held, i, from) held[i] = from;
 #define LANE_FILL(inputs, i, a, b) inputs[i].v[view] = f16vec4(a, b);
 
@@ -113,7 +118,7 @@ LaneSums LANE_MULTIPLY_ADD(uint matrix, LaneInputs x, LaneSums sums) {
       sum[e] += dot(weight, vec4(x.v[e % 2u * 4u + c]));
     }
   }
-  [[unroll]] for (uint e = 0u; e < 4u; ++e) sums.v[e] = float16_t(sum[e]);
+  [[unroll]] for (uint e = 0u; e < 4u; ++e) sums.v[e] = KIRARI_LANE_SUM(sum[e]);
   return sums;
 }
 

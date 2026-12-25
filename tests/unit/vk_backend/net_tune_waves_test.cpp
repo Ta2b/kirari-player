@@ -13,6 +13,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "conv_layer.h"
+#include "gpu/vulkan/backend/net/conv_ends.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/tune/wave_choice.h"
 #include "lower/memory_plan.h"
@@ -152,6 +153,24 @@ TEST_CASE("Waves: the numbers worth timing", "[vk_backend][waves][autotune][no_d
     INFO(trials[k].waves << " waves");
     CHECK(kept(trials[k]) < kept(trials[k - 1]));
   }
+  // A whole SPAN: also the network that the duels settled with only the layers that they cannot time.
+  const Graph network = small_span(64, 3, 540, 960);
+  const std::vector<KernelChoice> plain = require_value(vk::net::default_choices(network, target));
+  const std::vector<WaveTrial> more = trials_of(network, plain);
+  CHECK(counts(more) == std::vector<std::uint32_t>{1, 1, 3, 4, 5, 6, 7, 9, 12});
+  CHECK(more.front().choices == plain);
+  const auto both_ends = [](const WaveTrial& t) {
+    return std::ranges::count_if(t.choices, vk::net::detail::ends_kernel);
+  };
+  CHECK(both_ends(more[0]) == 0);
+  CHECK(std::ranges::none_of(more[1].choices, relay_kernel));
+  CHECK(more[1].program.rings.empty());
+  for (const WaveTrial& t : std::span(more).subspan(1)) CHECK(both_ends(t) == 2);
+  // Three blocks and the layer that gives the image, in waves from the first layer to the last.
+  for (const WaveTrial& t : std::span(more).subspan(2)) {
+    CHECK(std::ranges::count_if(t.choices, relay_kernel) == 13);
+    CHECK(t.program.dispatches.size() == t.waves * 15U);
+  }
   // Fewer rows than some of these numbers need.
   const Graph low = span_trunk(48, 2, 43, 36);
   const std::vector<std::uint32_t> fewer = counts(trials_of(low, relay_choices(low, target)));
@@ -190,11 +209,12 @@ TEST_CASE("Waves: refused by the gate, layers given back from the input on",
   CHECK(require_value(vk::net::partial_trials(graph, target, trials[2], trials[2])).empty());
 }
 
-TEST_CASE("Waves: the fastest, and the fewest of those as fast", "[vk_backend][waves][autotune][no_device]") {
-  CHECK(vk::net::fastest_waves({}) == 1U);
-  CHECK(vk::net::fastest_waves(std::vector<WaveTime>{{1, 23.3}, {4, 12.0}, {5, 11.0}, {6, 11.5}}) == 5U);
-  CHECK(vk::net::fastest_waves(std::vector<WaveTime>{{1, 23.3}, {4, 11.1}, {5, 11.05}, {6, 11.0}}) == 4U);
-  CHECK(vk::net::fastest_waves(std::vector<WaveTime>{{1, 10.05}, {4, 10.0}, {5, 12.0}}) == 1U);
+TEST_CASE("Waves: the fastest, and the first of those as fast", "[vk_backend][waves][autotune][no_device]") {
+  CHECK(vk::net::fastest_trial({}) == 0U);
+  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{1, 23.3}, {4, 12.0}, {5, 11.0}, {6, 11.5}}) == 2U);
+  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{1, 23.3}, {4, 11.1}, {5, 11.05}, {6, 11.0}}) == 1U);
+  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{1, 10.05}, {4, 10.0}, {5, 12.0}}) == 0U);
+  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{1, 23.3}, {1, 20.0}, {4, 21.0}}) == 1U);
 }
 
 TEST_CASE("Waves: timed on the device, kept if they are as faithful", "[vk_backend][waves][autotune]") {
@@ -221,7 +241,7 @@ TEST_CASE("Waves: timed on the device, kept if they are as faithful", "[vk_backe
   const vk::net::WaveChoice timed = require_value(choose({whole, trial(choices, 2)}));
   REQUIRE(timed.times.size() == 2U);
   for (const WaveTime& t : timed.times) CHECK(t.ms > 0.0);
-  CHECK(timed.kept.waves == vk::net::fastest_waves(timed.times));
+  CHECK(timed.kept.waves == timed.times[vk::net::fastest_trial(timed.times)].waves);
   CHECK(timed.kept.choices == choices);
   CHECK(timed.given_back == 0U);
 

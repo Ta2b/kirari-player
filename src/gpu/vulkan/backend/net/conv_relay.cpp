@@ -11,6 +11,7 @@
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/matrix_form.h"
+#include "gpu/vulkan/backend/net/matrix_lanes.h"
 #include "gpu/vulkan/backend/net/params.h"
 #include "gpu/vulkan/backend/net/weights.h"
 
@@ -18,51 +19,56 @@ namespace kirari::gpu::vk::net {
 namespace detail {
 namespace {
 
-constexpr std::uint32_t kLanes = 32;  // of a subgroup
 constexpr std::uint32_t kSubgroups = kRelayInvocations / kLanes;
-constexpr std::uint32_t kSide = 16;  // of a matrix of weights
-constexpr std::uint32_t kHeld = 8;   // weights of a matrix that a lane holds
 
 // --- Layers ---
 
-// What both kernels ask of a Conv, apart from its window and its epilogue.
+constexpr std::uint32_t kPlanes = 3;  // of an image
+constexpr std::uint32_t kPixel = 4;   // values of it on each side of a pixel
+
+// What both kernels ask of a Conv, apart from its window and the rest of its epilogue.
 std::optional<RelayLayer> square_layer(const lower::Graph& graph, const lower::Node& node,
                                        const Target& target) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
   if (!target.relay || node.op != lower::OpKind::Conv || attrs == nullptr || attrs->group != 1 ||
-      attrs->epilogue.residual || attrs->epilogue.space > 1 || attrs->in_slope != 1.0F ||
+      attrs->epilogue.residual || attrs->in_slope != 1.0F ||
       constant_input(graph, node, lower::kConvW) == nullptr)
     return std::nullopt;
+  const bool planes = attrs->epilogue.space == kPixel;
+  if (attrs->epilogue.space > 1 && !planes) return std::nullopt;
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
   const lower::Tensor& y = graph.tensors[node.outputs[0]];
-  const auto suits = [](const lower::Tensor& t) {
-    return t.known && t.dims.size() == 4 && t.type == lower::DataType::F16 &&
-           t.layout == lower::Layout::Nhwc16;
+  const auto suits = [](const lower::Tensor& t, lower::Layout layout) {
+    return t.known && t.dims.size() == 4 && t.type == lower::DataType::F16 && t.layout == layout;
   };
-  if (!suits(x) || !suits(y) || x.dims != y.dims || x.dims[0] != 1) return std::nullopt;
+  if (!suits(x, lower::Layout::Nhwc16) || x.dims[0] != 1 ||
+      !suits(y, planes ? lower::Layout::Nchw : lower::Layout::Nhwc16) ||
+      y.dims != (planes ? lower::Dims{1, kPlanes, kPixel * x.dims[2], kPixel * x.dims[3]} : x.dims))
+    return std::nullopt;
   const RelayLayer layer{.channels = static_cast<std::uint32_t>(x.dims[1]),
                          .height = static_cast<std::uint32_t>(x.dims[2]),
-                         .width = static_cast<std::uint32_t>(x.dims[3])};
+                         .width = static_cast<std::uint32_t>(x.dims[3]),
+                         .planes = planes};
   if (!std::ranges::contains(kRelayChannels, layer.channels)) return std::nullopt;
   return layer;
 }
 
-// A window of side × side with stride and dilation 1, centred.
-bool centred(const lower::Graph& graph, const lower::Node& node, std::uint32_t side) {
+}  // namespace
+
+bool centred_window(const lower::Graph& graph, const lower::Node& node, std::uint32_t side) {
   const auto win = conv_window(graph, node);
   return win && win->kh == side && win->kw == side && win->sh == 1 && win->sw == 1 && win->dh == 1 &&
          win->dw == 1 && win->pt == side / 2 && win->pl == side / 2;
 }
-
-}  // namespace
 
 std::optional<RelayLayer> relay_layer(const lower::Graph& graph, const lower::Node& node,
                                       const Target& target) {
   const auto layer = square_layer(graph, node, target);
   if (!layer) return std::nullopt;
   const lower::Epilogue& e = std::get<lower::ConvAttrs>(node.attrs).epilogue;
-  if (e.gate || (e.act != lower::Activation::None && e.act != lower::Activation::Relu)) return std::nullopt;
-  return centred(graph, node, 3) ? layer : std::nullopt;
+  if (e.gate || (e.act != lower::Activation::None && (e.act != lower::Activation::Relu || layer->planes)))
+    return std::nullopt;
+  return centred_window(graph, node, 3) ? layer : std::nullopt;
 }
 
 std::optional<RelayLayer> block_end_layer(const lower::Graph& graph, const lower::Node& node,
@@ -70,13 +76,13 @@ std::optional<RelayLayer> block_end_layer(const lower::Graph& graph, const lower
   const auto layer = square_layer(graph, node, target);
   if (!layer) return std::nullopt;
   const lower::Epilogue& e = std::get<lower::ConvAttrs>(node.attrs).epilogue;
-  if (!e.gate || e.act != lower::Activation::Tanh || !has_input(node, lower::kConvResidual))
+  if (layer->planes || !e.gate || e.act != lower::Activation::Tanh || !has_input(node, lower::kConvResidual))
     return std::nullopt;
   const lower::Tensor& r = graph.tensors[node.inputs[lower::kConvResidual]];
   if (r.dims != graph.tensors[node.outputs[0]].dims || r.type != lower::DataType::F16 ||
       r.layout != lower::Layout::Nhwc16)
     return std::nullopt;
-  return centred(graph, node, 1) ? layer : std::nullopt;
+  return centred_window(graph, node, 1) ? layer : std::nullopt;
 }
 
 void add_relay_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
@@ -88,16 +94,6 @@ void add_relay_candidates(const lower::Graph& graph, const lower::Node& node, co
 // --- Weights ---
 
 namespace {
-
-// The place of the weight s of the sixteen bytes of a lane in its matrix: output (row) and input (column).
-struct Element {
-  std::uint32_t output = 0;
-  std::uint32_t input = 0;
-};
-Element element_of(std::uint32_t lane, std::uint32_t s) {
-  const std::uint32_t half = kSide / 2;
-  return {.output = (lane / 4) + (s / 2 % 2 * half), .input = (2 * (lane % 4)) + (s % 2) + (s / 4 * half)};
-}
 
 // The six row points of three taps, F(4,3) at 0, ±3/4, ±3/2 and ∞.
 std::array<double, 6> row_points(const std::array<double, 3>& taps) {
@@ -132,6 +128,14 @@ std::array<std::array<double, 6>, 4> at_points(const float* taps) {
   return out;
 }
 
+// The channel of the Conv that an output of the kernel is: with planes, the kernel has the 4 × 4 values of a
+// plane, row after row, before those of the next one.
+std::uint32_t channel_of(std::uint32_t output, std::optional<lower::BlockMode> planes) {
+  constexpr std::uint32_t kValues = kPixel * kPixel;
+  if (planes != lower::BlockMode::Dcr) return output;
+  return (output % kValues * kPlanes) + (output / kValues);
+}
+
 // The output channel that the products of the 3 × 3 have at row of the matrix o. A lane that turns a tile
 // back to pixels takes four neighbouring channels: their sums come from a lane of two matrices, or at 48
 // channels from two lanes of the last one.
@@ -142,8 +146,8 @@ std::uint32_t relay_channel(std::uint32_t channels, std::uint32_t o, std::uint32
   return o < 2 ? (4 * lane) + (2 * o) + second : 32 + (4 * (lane % 4)) + (2 * (lane / 4)) + second;
 }
 
-// Likewise of a block end: a lane stores the pairs of its channels side by side in the pixel, eight channels
-// at 64, four of the first 32 and two of the last sixteen at 48.
+}  // namespace
+
 std::uint32_t block_end_channel(std::uint32_t channels, std::uint32_t o, std::uint32_t row) {
   const std::uint32_t lane = row % 8;
   const std::uint32_t second = row / 8;
@@ -151,12 +155,11 @@ std::uint32_t block_end_channel(std::uint32_t channels, std::uint32_t o, std::ui
   return o < 2 ? (4 * lane) + (2 * o) + second : 32 + (2 * lane) + second;
 }
 
-}  // namespace
-
-std::vector<std::byte> relay_weights(const lower::Tensor& w) {
-  const auto channels = static_cast<std::uint32_t>(w.dims[0]);
-  const std::uint32_t tiles = channels / kSide;
-  const std::size_t pairs = std::size_t{channels} * channels;
+std::vector<std::byte> relay_weights(const lower::Tensor& w, std::optional<lower::BlockMode> planes) {
+  const auto outputs = static_cast<std::uint32_t>(w.dims[0]);
+  const auto inputs = static_cast<std::uint32_t>(w.dims[1]);
+  const std::uint32_t tiles = outputs / kMatrixSide;
+  const std::size_t pairs = std::size_t{outputs} * inputs;
   std::vector<std::array<std::array<double, 6>, 4>> points(pairs);
   for (std::size_t p = 0; p < pairs; ++p) points[p] = at_points(w.value.f.data() + (9 * p));
 
@@ -168,43 +171,42 @@ std::vector<std::byte> relay_weights(const lower::Tensor& w) {
     for (std::uint32_t point = 0; point < 3; ++point) {
       const std::uint32_t row = team < 2 ? (3 * team) + point : team - 2;
       const std::uint32_t column = team < 2 ? 3 : point;
-      for (std::uint32_t product = 0; product < tiles * tiles; ++product) {
-        for (std::uint32_t held = 0; held < kLanes * kHeld; ++held) {
-          const std::uint32_t lane = held / kHeld;
-          const Element e = element_of(lane, held % kHeld);
-          const std::uint32_t output = relay_channel(channels, product % tiles, e.output);
-          // A lane fills its inputs with four neighbouring channels.
-          const std::uint32_t input =
-              (product / tiles * kSide) + (4 * (lane % 4)) + (e.input / 8 * 2) + (e.input % 2);
-          out.push_back(static_cast<float>(points[(std::size_t{output} * channels) + input][column][row]));
-        }
-      }
+      for (std::uint32_t product = 0; product < inputs / kMatrixSide * tiles; ++product)
+        add_lane_matrix(out, [&](const LaneWeight& at) {
+          const std::uint32_t output = channel_of(relay_channel(outputs, product % tiles, at.output), planes);
+          const std::uint32_t input = (product / tiles * kMatrixSide) + (4 * at.share) + at.four;
+          return points[(std::size_t{output} * inputs) + input][column][row];
+        });
     }
   }
   return half_floats(out);
 }
 
+std::vector<std::byte> relay_bias(const lower::Tensor* b, std::uint32_t outputs,
+                                  std::optional<lower::BlockMode> planes) {
+  std::vector<float> out(outputs, 0.0F);
+  if (b != nullptr)
+    for (std::uint32_t at = 0; at < outputs; ++at) out[at] = b->value.f[channel_of(at, planes)];
+  return planes ? whole_floats(out) : half_floats(out);
+}
+
 std::vector<std::byte> block_end_weights(const lower::Tensor& w) {
   const auto channels = static_cast<std::uint32_t>(w.dims[0]);
-  const std::uint32_t tiles = channels / kSide;
+  const std::uint32_t tiles = channels / kMatrixSide;
   std::vector<float> out;
   out.reserve(std::size_t{channels} * channels);
-  for (std::uint32_t product = 0; product < tiles * tiles; ++product) {
-    for (std::uint32_t held = 0; held < kLanes * kHeld; ++held) {
-      const std::uint32_t lane = held / kHeld;
-      const Element e = element_of(lane, held % kHeld);
-      const std::uint32_t output = block_end_channel(channels, product % tiles, e.output);
-      const std::uint32_t input =
-          (lane % 4 * 4 * tiles) + (product / tiles * 4) + (e.input / 8 * 2) + (e.input % 2);
-      out.push_back(w.value.f[(std::size_t{output} * channels) + input]);
-    }
-  }
+  for (std::uint32_t product = 0; product < tiles * tiles; ++product)
+    add_lane_matrix(out, [&](const LaneWeight& at) {
+      const std::uint32_t output = block_end_channel(channels, product % tiles, at.output);
+      const std::uint32_t input = (4 * ((at.share * tiles) + (product / tiles))) + at.four;
+      return w.value.f[(std::size_t{output} * channels) + input];
+    });
   return half_floats(out);
 }
 
 std::vector<std::byte> block_end_bias(const lower::Tensor* b, std::uint32_t channels) {
   std::vector<float> out;
-  for (std::uint32_t o = 0; o < channels / kSide; ++o)
+  for (std::uint32_t o = 0; o < channels / kMatrixSide; ++o)
     for (std::uint32_t lane = 0; lane < 8; ++lane)
       for (std::uint32_t second = 0; second < 2; ++second)
         out.push_back(b == nullptr ? 0.0F : b->value.f[block_end_channel(channels, o, lane + (8 * second))]);
@@ -215,19 +217,6 @@ std::vector<std::byte> block_end_bias(const lower::Tensor* b, std::uint32_t chan
 
 // --- Lowering ---
 
-namespace {
-
-MatrixForm lane_form(const Target& target) {
-  return target.matrix_units ? matrix_form(target) : MatrixForm::Emulated;
-}
-
-// A tensor stored whole, as a band reads or writes it.
-RowStore whole(const Desc4& d) {
-  return {.rows = d.h, .place = 0};
-}
-
-}  // namespace
-
 std::expected<void, Refusal> Lowerer::conv_relay(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   const auto layer = detail::relay_layer(graph_, n, target_);
@@ -237,32 +226,34 @@ std::expected<void, Refusal> Lowerer::conv_relay(std::size_t index) {
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
-  const lower::Tensor* bias = constant_input(graph_, n, lower::kConvB);
-  const std::vector<float> none(layer->channels, 0.0F);
-  const Binding w{.kind = BindingKind::Blob,
-                  .index = add_blob(detail::relay_weights(*constant_input(graph_, n, lower::kConvW)))};
+  const lower::Epilogue& e = std::get<lower::ConvAttrs>(n.attrs).epilogue;
+  const lower::Tensor& weights = *constant_input(graph_, n, lower::kConvW);
+  const auto planes = layer->planes ? std::optional(e.space_mode) : std::nullopt;
+  const Binding w{.kind = BindingKind::Blob, .index = add_blob(detail::relay_weights(weights, planes))};
   const Binding b{.kind = BindingKind::Blob,
-                  .index = add_blob(half_floats(bias == nullptr ? none : bias->value.f))};
-  const bool relu = std::get<lower::ConvAttrs>(n.attrs).epilogue.act == lower::Activation::Relu;
+                  .index = add_blob(detail::relay_bias(constant_input(graph_, n, lower::kConvB),
+                                                       static_cast<std::uint32_t>(weights.dims[0]), planes))};
   std::vector<Binding> bindings{x->binding, w, b, y->binding};
-  const MatrixForm form = lane_form(target_);
+  const MatrixForm form = detail::lane_form(target_);
   if (form == MatrixForm::Emulated) {  // what a group shares, more than a CPU driver has
     bindings.push_back({.kind = BindingKind::Scratch});
     program_.scratch_bytes = std::max<std::uint64_t>(
         program_.scratch_bytes, std::uint64_t{target_.compute_units} * detail::kRelaySharedBytes);
   }
-  BandDispatch band{.push = {.to = layer->height,
-                             .source = whole(x->desc),
-                             .output = whole(y->desc),
-                             .source_pixel = x->desc.cp / 2,
-                             .output_pixel = y->desc.cp / 2},
-                    .source = {.tensor = n.inputs[lower::kConvX], .binding = 0},
-                    .output = {.tensor = n.outputs[0], .binding = 3},
-                    .radius = 1,
-                    .height = layer->height,
-                    .row_bytes = layer->width * layer->channels * 2};
-  emit_band(index, matrix_shader(std::format("net_conv_relay_c{}", layer->channels), form),
-            {layer->width, layer->height, target_.compute_units, relu ? 1U : 0U}, std::move(bindings), band);
+  // The planes are always stored whole, each four rows of theirs for one of the others.
+  BandDispatch band{
+      .push = {.to = layer->height,
+               .output = layer->planes ? RowStore{.rows = layer->height} : detail::whole_rows(y->desc),
+               .sources = {detail::whole_rows(x->desc)}},
+      .sources = {{{.tensor = n.inputs[lower::kConvX], .binding = 0, .radius = 1}}},
+      .output = {.tensor = n.outputs[0], .binding = 3},
+      .height = layer->height,
+      .row_bytes = layer->planes ? 0 : layer->width * layer->channels * 2};
+  emit_band(index,
+            matrix_shader(
+                std::format("net_conv_relay_c{}{}", layer->channels, layer->planes ? "_planes" : ""), form),
+            {layer->width, layer->height, target_.compute_units, e.act == lower::Activation::Relu ? 1U : 0U},
+            std::move(bindings), band);
   return {};
 }
 
@@ -283,19 +274,16 @@ std::expected<void, Refusal> Lowerer::conv_block_end(std::size_t index) {
       .kind = BindingKind::Blob,
       .index = add_blob(detail::block_end_bias(constant_input(graph_, n, lower::kConvB), layer->channels))};
   BandDispatch band{.push = {.to = layer->height,
-                             .source = whole(x->desc),
-                             .residual = whole(r->desc),
-                             .output = whole(y->desc),
-                             .source_pixel = x->desc.cp / 2,
-                             .residual_pixel = r->desc.cp / 2,
-                             .output_pixel = y->desc.cp / 2},
-                    .source = {.tensor = n.inputs[lower::kConvX], .binding = 0},
-                    .residual = {.tensor = n.inputs[lower::kConvResidual], .binding = 3},
+                             .output = detail::whole_rows(y->desc),
+                             .sources = {detail::whole_rows(x->desc), detail::whole_rows(r->desc)}},
+                    .sources = {{{.tensor = n.inputs[lower::kConvX], .binding = 0},
+                                 {.tensor = n.inputs[lower::kConvResidual], .binding = 3, .in_place = true}}},
                     .output = {.tensor = n.outputs[0], .binding = 4},
                     .in_place_constant = 3,
                     .height = layer->height,
                     .row_bytes = layer->width * layer->channels * 2};
-  emit_band(index, matrix_shader(std::format("net_conv_block_end_c{}", layer->channels), lane_form(target_)),
+  emit_band(index,
+            matrix_shader(std::format("net_conv_block_end_c{}", layer->channels), detail::lane_form(target_)),
             {layer->width, layer->height, target_.compute_units, 0U},
             {x->binding, w, b, r->binding, y->binding}, band);
   return {};

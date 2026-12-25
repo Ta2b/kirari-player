@@ -88,8 +88,13 @@ set(KIRARI_SPIRV_TABLES_PASSES
 # of the array of weights becomes a variable of its own.
 set(KIRARI_SPIRV_UNROLLED net_conv_relay_c48 net_conv_relay_c64 net_conv_relay_c48_by8 net_conv_relay_c64_by8
     net_conv_relay_c48_emulated net_conv_relay_c64_emulated
+    net_conv_relay_c48_planes net_conv_relay_c64_planes net_conv_relay_c48_planes_by8
+    net_conv_relay_c64_planes_by8 net_conv_relay_c48_planes_emulated net_conv_relay_c64_planes_emulated
     net_conv_block_end_c48 net_conv_block_end_c64 net_conv_block_end_c48_by8 net_conv_block_end_c64_by8
     net_conv_block_end_c48_emulated net_conv_block_end_c64_emulated
+    net_conv_ends_c48_s0 net_conv_ends_c48_s3 net_conv_ends_c64_s0 net_conv_ends_c64_s3 net_conv_ends_c48_s0_by8
+    net_conv_ends_c48_s3_by8 net_conv_ends_c64_s0_by8 net_conv_ends_c64_s3_by8 net_conv_ends_c48_s0_emulated
+    net_conv_ends_c48_s3_emulated net_conv_ends_c64_s0_emulated net_conv_ends_c64_s3_emulated
     CACHE INTERNAL "Shaders without any loop left to the driver to unroll")
 # The shaders of KIRARI_SPIRV_UNCHECKED go through neither the optimiser nor spirv-val: they use a capability
 # the build's SPIRV-Tools do not know yet (DotProductFloat16AccFloat32VALVE of
