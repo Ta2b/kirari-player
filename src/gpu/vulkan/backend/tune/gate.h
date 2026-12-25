@@ -78,8 +78,8 @@ constexpr GateVerdict gate_verdict(double floor_db, double db, std::optional<dou
 // The same graph, every float16 tensor turned into float: same weights, the whole computation in float.
 lower::Graph float_twin(const lower::Graph& graph);
 
-// The choices without reduced precision: coopmat_acc16 takes back the same tile in float sums (always offered
-// alongside), the other reduced precision variants the reference kernel of their layer.
+// The choices without reduced precision: coopmat_acc16 and matrix_wino_acc16 take back the same tile in float
+// sums (always offered alongside), the other reduced precision variants the reference kernel of their layer.
 std::vector<KernelChoice> full_precision(std::span<const KernelChoice> choices,
                                          std::span<const KernelChoice> reference);
 

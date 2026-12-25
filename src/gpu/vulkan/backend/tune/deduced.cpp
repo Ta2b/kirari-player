@@ -5,9 +5,12 @@
 #include <array>
 #include <cstdint>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "gpu/vulkan/backend/net/conv_lane_wino.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
+#include "gpu/vulkan/backend/net/conv_matrix_wino.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/presets.h"
@@ -300,16 +303,22 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
   return first;
 }
 
-const KernelChoice* challenger(const Target& target, std::span<const KernelChoice> candidates,
-                               std::uint64_t products, bool strict) {
+std::vector<KernelChoice> challengers(const Target& target, std::span<const KernelChoice> candidates,
+                                      std::uint64_t products, bool strict) {
   // 0.05 ms at the peak rate of an RX 6500 XT (16 compute units, 128 float16 products per cycle each).
   constexpr std::uint64_t kMinProducts = std::uint64_t{1} << 28;
-  if (!target.resident || products < kMinProducts) return nullptr;
-  const auto suits = [strict](const KernelChoice& c) {
-    return c.variant.starts_with(detail::kResident) && (!strict || !announced_precision(c));
-  };
-  const auto it = std::ranges::find_if(candidates, suits);
-  return it == candidates.end() ? nullptr : &*it;
+  std::vector<KernelChoice> out;
+  if (products < kMinProducts) return out;
+  for (const auto& [offered, untried] :
+       {std::pair{target.lane_wino, detail::kLaneWino}, std::pair{target.resident, detail::kResident},
+        std::pair{target.matrix_wino, detail::kMatrixWino}}) {
+    if (!offered) continue;
+    const auto it = std::ranges::find_if(candidates, [&](const KernelChoice& c) {
+      return c.variant.starts_with(untried) && (!strict || !announced_precision(c));
+    });
+    if (it != candidates.end()) out.push_back(*it);
+  }
+  return out;
 }
 
 bool cn_wino_choice(const KernelChoice& choice) {

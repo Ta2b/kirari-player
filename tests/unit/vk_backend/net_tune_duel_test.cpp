@@ -1,8 +1,8 @@
-// The duels of the autotuner (TunerOptions::duels): a kernel that no table has measured (tune/deduced.h,
-// challenger) goes only to the large layers of a card that offers it, is timed once per kind of layer against
-// the known choice, and stays only if its output agrees and if it wins. A device that cannot run it (a CPU
-// driver, whose subgroups are too small) keeps the known choice. Where it runs, without cooperative matrices:
-// the choice announced, the kinds counted, nothing timed twice.
+// The duels of the autotuner (TunerOptions::duels): the kernels that no table has measured (tune/deduced.h,
+// challengers) go only to the large layers of a card that offers them, are timed once per kind of layer
+// against the known choice, and one stays only if its output agrees and if it wins. A device that cannot run
+// them (a CPU driver, whose subgroups are too small) keeps the known choice. Where they run, without
+// cooperative matrices: the choice announced, the kinds counted, nothing timed twice.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -71,6 +71,10 @@ bool resident(const net::KernelChoice& c) {
   return c.variant.starts_with("resident");
 }
 
+bool by_lanes(const net::KernelChoice& c) {
+  return c.variant.starts_with("lane_wino");
+}
+
 // The device seen without its cooperative matrices, as on the cards the kernel is written for.
 DeviceProfile without_matrices(const NetRig& rig) {
   DeviceProfile profile = profile_device(*rig.context);
@@ -80,28 +84,36 @@ DeviceProfile without_matrices(const NetRig& rig) {
 
 }  // namespace
 
-TEST_CASE("Duel: the untried kernel of a layer", "[vk_backend][autotune][duel][no_device]") {
+TEST_CASE("Duel: the untried kernels of a layer", "[vk_backend][autotune][duel][no_device]") {
   const kirari::lower::Graph graph = three_convs(64, 540, 960);
   net::Target target = amd_target();
   const auto offered = [&](std::uint64_t products, bool strict) {
-    const std::vector<net::KernelChoice> options = require_value(net::candidates(graph, 1, target));
-    const net::KernelChoice* c = net::challenger(target, options, products, strict);
-    return c == nullptr ? net::KernelChoice{} : *c;
+    return net::challengers(target, require_value(net::candidates(graph, 1, target)), products, strict);
   };
   // Winograd in float sums first; under the strict gate, the exact products.
-  CHECK(offered(kLarge, false) == net::KernelChoice{.variant = "resident", .tuning = {1, 1, 120}});
-  const net::KernelChoice exact = offered(kLarge, true);
-  CHECK(exact.variant == "resident");
-  CHECK_FALSE(net::announced_precision(exact));
+  const net::KernelChoice kept_weights{.variant = "resident", .tuning = {1, 1, 120}};
+  CHECK(offered(kLarge, false) == std::vector{kept_weights});
+  std::vector<net::KernelChoice> exact = offered(kLarge, true);
+  REQUIRE(exact.size() == 1U);
+  CHECK(exact.front().variant == "resident");
+  CHECK_FALSE(net::announced_precision(exact.front()));
+  // Winograd by lanes before it, each kernel in its first settings; the strict gate refuses both of its sums.
+  target.lane_wino = true;
+  CHECK(offered(kLarge, false) ==
+        std::vector{net::KernelChoice{.variant = "lane_wino", .tuning = {4, 32, 8, 1}}, kept_weights});
+  CHECK(offered(kLarge, true) == exact);
   // Without paired products only packed sums remain, which the strict gate does not take.
   target.f16_dot2 = false;
-  CHECK(offered(kLarge, false).variant == "resident_f16p");
-  CHECK(offered(kLarge, true).variant.empty());
-  // A small layer, a card without the kernel.
+  const std::vector<net::KernelChoice> packed = offered(kLarge, false);
+  REQUIRE(packed.size() == 2U);
+  CHECK(packed[0].variant == "lane_wino_f16p");
+  CHECK(packed[1].variant == "resident_f16p");
+  CHECK(offered(kLarge, true).empty());
+  // A small layer, a card without the kernels.
   target = amd_target();
-  CHECK(offered(kLarge / 8, false).variant.empty());
+  CHECK(offered(kLarge / 8, false).empty());
   target.resident = false;
-  CHECK(offered(kLarge, false).variant.empty());
+  CHECK(offered(kLarge, false).empty());
 }
 
 TEST_CASE("Duel: the cards that offer the kernel kept in registers",
@@ -144,8 +156,92 @@ TEST_CASE("Duel: the cards that offer the kernel kept in registers",
   CHECK(taken(other, true, true));
 }
 
-TEST_CASE("Duel: a kernel that the device cannot run leaves the known choice",
-          "[vk_backend][autotune][duel]") {
+TEST_CASE("Duel: the cards that offer Winograd by lanes", "[vk_backend][autotune][duel][no_device]") {
+  const DeviceProfile radv{.family = GpuFamily::AmdBeforeRdna3,
+                           .driver = DriverKind::Radv,
+                           .target = {.f16_math = true, .subgroup_min = 32, .subgroup_max = 64},
+                           .key = "k",
+                           .stable_key = "s"};
+  const auto taken = [](DeviceProfile profile, bool forced = false) {
+    const bool done = take_lane_wino(profile, forced);
+    CHECK(done == profile.target.lane_wino);
+    CHECK((profile.key == (done ? "k:wino-voies" : "k")));
+    CHECK((profile.stable_key == (done ? "s:wino-voies" : "s")));
+    return done;
+  };
+  CHECK(taken(radv));
+  // Matrices in use, no float16 compute, subgroups of 16 only: never.
+  DeviceProfile other = radv;
+  other.target.matrix_units = true;
+  CHECK_FALSE(taken(other, true));
+  other = radv;
+  other.target.f16_math = false;
+  CHECK_FALSE(taken(other, true));
+  other = radv;
+  other.target.subgroup_min = other.target.subgroup_max = 16;
+  CHECK_FALSE(taken(other, true));
+  // Another driver: only when forced.
+  for (const DriverKind driver : {DriverKind::AmdProprietary, DriverKind::NvidiaProprietary}) {
+    other = radv;
+    other.driver = driver;
+    CHECK_FALSE(taken(other));
+    CHECK(taken(other, true));
+  }
+}
+
+TEST_CASE("Duel: with cooperative matrices, their Winograd, in the sums that suit the card",
+          "[vk_backend][autotune][duel][no_device]") {
+  const kirari::lower::Graph graph = three_convs(64, 540, 960);
+  DeviceProfile radeon{.family = GpuFamily::AmdRdna3,
+                       .driver = DriverKind::Radv,
+                       .target = {.f16_storage = true,
+                                  .f16_math = true,
+                                  .matrix_units = true,
+                                  .matrix_first = true,
+                                  .matrix_f16_acc = true,
+                                  .subgroup_size = 64,
+                                  .subgroup_min = 32,
+                                  .subgroup_max = 64,
+                                  .max_shared_memory = 65536,
+                                  .max_workgroup_invocations = 1024},
+                       .key = "k",
+                       .stable_key = "s"};
+  const auto offered = [&](DeviceProfile profile, std::uint64_t products = kLarge, bool strict = false,
+                           bool forced = false) {
+    const bool done = take_matrix_wino(profile, forced);
+    CHECK(done == profile.target.matrix_wino);
+    CHECK((profile.key == (done ? "k:wino-matrices" : "k")));
+    CHECK((profile.stable_key == (done ? "s:wino-matrices" : "s")));
+    const std::vector<net::KernelChoice> options = require_value(net::candidates(graph, 1, profile.target));
+    const std::vector<net::KernelChoice> untried =
+        net::challengers(profile.target, options, products, strict);
+    REQUIRE(untried.size() <= 1U);
+    return untried.empty() ? net::KernelChoice{} : untried.front();
+  };
+  // Float sums and weights in columns on RDNA 3; float16 sums and weights in rows on a GeForce, when forced.
+  CHECK(offered(radeon) == net::KernelChoice{.variant = "matrix_wino", .tuning = {4, 1, 1}});
+  DeviceProfile geforce = radeon;
+  geforce.family = GpuFamily::NvidiaAda;
+  geforce.driver = DriverKind::NvidiaProprietary;
+  CHECK(offered(geforce).variant.empty());
+  CHECK(offered(geforce, kLarge, false, true) ==
+        net::KernelChoice{.variant = "matrix_wino_acc16", .tuning = {4, 1, 0}});
+  // A Winograd rounded in float16 does not go before the strict gate; a small layer has no duel.
+  CHECK(offered(radeon, kLarge, true).variant.empty());
+  CHECK(offered(radeon, kLarge / 8).variant.empty());
+  // Another driver: only when forced; subgroups of 64 only, or no matrices: never.
+  DeviceProfile other = radeon;
+  other.driver = DriverKind::AmdProprietary;
+  CHECK(offered(other).variant.empty());
+  CHECK(offered(other, kLarge, false, true).variant == "matrix_wino");
+  other.target.subgroup_min = 64;
+  CHECK(offered(other, kLarge, false, true).variant.empty());
+  other = radeon;
+  other.target.matrix_units = other.target.matrix_first = other.target.matrix_f16_acc = false;
+  CHECK(offered(other, kLarge, false, true).variant.empty());
+}
+
+TEST_CASE("Duel: kernels that the device cannot run leave the known choice", "[vk_backend][autotune][duel]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   DeviceProfile profile = without_matrices(rig);
@@ -156,14 +252,14 @@ TEST_CASE("Duel: a kernel that the device cannot run leaves the known choice",
   const auto known = require_value(net::candidates(graph, 1, profile.target));
   // The subgroups of an AMD card, which this device refuses.
   profile.target.subgroup_max = 64;
-  profile.target.resident = true;
+  profile.target.resident = profile.target.lane_wino = true;
   const auto options = require_value(net::candidates(graph, 1, profile.target));
   REQUIRE(std::ranges::any_of(options, resident));
+  REQUIRE(std::ranges::any_of(options, by_lanes));
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, {}, {});
   const net::KernelChoice chosen = require_value(tuner.choose(graph, 1, options, "test"));
-  CHECK_FALSE(resident(chosen));
   CHECK(std::ranges::contains(known, chosen));
-  CHECK(tuner.rejected() == 1);
+  CHECK(tuner.rejected() == 2);
   CHECK(tuner.duels() == 0);
   CHECK(tuner.timings() == 0);
 }
@@ -173,31 +269,34 @@ TEST_CASE("Duel: timed once per kind of layer, never without the output check",
   NetRig rig = make_net_rig();
   require_f16(rig);
   DeviceProfile profile = without_matrices(rig);
-  if (!take_resident(profile, rig.context->caps().subgroup_shuffle, true))
+  if (!take_resident(profile, rig.context->caps().subgroup_shuffle, true) || !take_lane_wino(profile, true))
     SKIP("no float16 compute, subgroups of 32 or 64, or shuffles on " << rig.context->caps().device_name);
   const kirari::lower::Graph graph = three_convs(64, 540, 960);
   std::vector<std::vector<net::KernelChoice>> options;
   for (std::size_t k = 0; k < graph.nodes.size(); ++k)
     options.push_back(require_value(net::candidates(graph, k, profile.target)));
   REQUIRE(std::ranges::any_of(options[1], resident));
+  REQUIRE(std::ranges::any_of(options[1], by_lanes));
 
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, {}, {});
   const net::KernelChoice first = require_value(tuner.choose(graph, 1, options[1], "test"));
   for (const std::string& line : tuner.decisions()) INFO(line);
   CHECK(tuner.rejected() == 0);
   CHECK(tuner.duels() == 1);
-  CHECK(tuner.timings() == 4);
-  CHECK(tuner.duels_won() == (resident(first) ? 1U : 0U));
+  // Three kernels, each timed twice.
+  CHECK(tuner.timings() == 6);
+  CHECK(tuner.duels_won() == (resident(first) || by_lanes(first) ? 1U : 0U));
   // Same shapes on other weights: the same choice, without timing again.
   CHECK(require_value(tuner.choose(graph, 2, options[2], "test")) == first);
   CHECK(tuner.duels() == 1);
-  CHECK(tuner.timings() == 4);
+  CHECK(tuner.timings() == 6);
   CHECK(tuner.reduced().size() == (net::announced_precision(first) ? 2U : 0U));
 
   for (const net::TunerOptions off :
        {net::TunerOptions{.verify = false}, net::TunerOptions{.duels = false}}) {
     net::Autotuner still(*rig.context, *rig.memory, *rig.pipelines, profile, {}, off, {});
-    CHECK_FALSE(resident(require_value(still.choose(graph, 1, options[1], "test"))));
+    const net::KernelChoice known = require_value(still.choose(graph, 1, options[1], "test"));
+    CHECK_FALSE((resident(known) || by_lanes(known)));
     CHECK(still.duels() == 0);
     CHECK(still.timings() == 0);
   }

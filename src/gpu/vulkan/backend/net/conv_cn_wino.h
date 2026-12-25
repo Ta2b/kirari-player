@@ -75,14 +75,6 @@ std::optional<std::uint32_t> cn_wino_eligible(const lower::Graph& graph, const l
 void add_cn_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                             std::vector<KernelChoice>& out);
 
-// SPAN's end-of-block gate that the node can compute in its epilogue (the kGate mode of the CUDA kernels,
-// nets/span/native.cuh): the only reader of its output v, a 1 × 1 Conv from C channels to C with a gate
-// (Epilogue::gate, output = activation(W1·v + b1) × (v + r)), without PRelu or DepthToSpace; v is neither a
-// graph output nor stored in another tensor. The node itself: neither residual, nor gate, nor DepthToSpace.
-// Nothing otherwise.
-std::optional<std::size_t> cn_wino_gate(const lower::Graph& graph, std::size_t node,
-                                        std::span<const lower::Alias> aliases);
-
 // Transformed weights, in float16: for each tap column dx and each point p (g0, (g0 + g1 + g2) / 2, (g0 − g1
 // + g2) / 2, g2, gi the tap of row i), the C × C matrix (input channel, output channel) stored in 16 × 16
 // tiles: [dx × 4 + p][input / 16][output / 16][16][16], each tile in rows (input, output), or in columns

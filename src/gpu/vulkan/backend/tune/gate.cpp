@@ -269,8 +269,9 @@ std::vector<KernelChoice> full_precision(std::span<const KernelChoice> choices,
                                          std::span<const KernelChoice> reference) {
   std::vector<KernelChoice> wider(choices.begin(), choices.end());
   for (std::size_t k = 0; k < wider.size(); ++k) {
-    if (wider[k].variant == "coopmat_acc16") {
-      wider[k].variant = "coopmat";
+    constexpr std::string_view kSums16 = "_acc16";
+    if (wider[k].variant.ends_with(kSums16)) {
+      wider[k].variant.erase(wider[k].variant.size() - kSums16.size());
     } else if (low_precision(wider[k])) {
       wider[k] = reference[k];
     }

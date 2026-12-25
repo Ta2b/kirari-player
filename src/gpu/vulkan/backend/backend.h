@@ -213,10 +213,12 @@ class VulkanBackend final : public Backend {
   std::size_t pipelines_saved_ = 0;     // size of the file read or written
   std::size_t pipelines_compiled_ = 0;  // PipelineCache::compiled() then
   BackendOptions options_;
-  void take_trials(std::uint32_t trials);         // --vk-no-matrix, --vk-autotune (open)
-  void take_f16_dot2(std::optional<bool> bench);  // default, or KIRARI_AB_VK_F16_DOT2 (take_trials)
-  void take_resident(std::optional<bool> bench);  // default, or KIRARI_AB_VK_RESIDENT (take_trials)
-  void settle_tables();                           // preset tables and autotuner mode (open)
+  void take_trials(std::uint32_t trials);            // --vk-no-matrix, --vk-autotune (open)
+  void take_f16_dot2(std::optional<bool> bench);     // default, or KIRARI_AB_VK_F16_DOT2 (take_trials)
+  void take_resident(std::optional<bool> bench);     // default, or KIRARI_AB_VK_RESIDENT (take_trials)
+  void take_lane_wino(std::optional<bool> bench);    // default, or KIRARI_AB_VK_LANE_WINO (take_trials)
+  void take_matrix_wino(std::optional<bool> bench);  // default, or KIRARI_AB_VK_MATRIX_WINO (take_trials)
+  void settle_tables();                              // preset tables and autotuner mode (open)
   bool reference_ = false;  // kReferenceKernels: reference kernels everywhere, separate cache
   bool remeasure_ = false;  // --vk-autotune: the cached artifacts are rebuilt, measured
   std::unique_ptr<VkContext> context_;

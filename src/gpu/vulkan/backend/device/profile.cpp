@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 
 namespace kirari::gpu::vk {
@@ -181,10 +182,27 @@ bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl) {
 
 bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced) {
   const net::Target& t = profile.target;
-  const bool offered = profile.driver == DriverKind::Radv || profile.driver == DriverKind::NvidiaProprietary;
-  if (!offered && !forced) return false;
+  const bool seen = profile.driver == DriverKind::Radv || profile.driver == DriverKind::NvidiaProprietary;
+  if (!seen && !forced) return false;
   if (!subgroup_shuffle || t.matrix_units || !t.f16_math || net::detail::resident_lanes(t) == 0) return false;
   set_lowering_recipe(profile, &net::Target::resident, "resident");
+  return true;
+}
+
+bool take_lane_wino(DeviceProfile& profile, bool forced) {
+  const net::Target& t = profile.target;
+  if (profile.driver != DriverKind::Radv && !forced) return false;
+  if (t.matrix_units || !t.f16_math || net::detail::resident_lanes(t) == 0) return false;
+  set_lowering_recipe(profile, &net::Target::lane_wino, "wino-voies");
+  return true;
+}
+
+bool take_matrix_wino(DeviceProfile& profile, bool forced) {
+  net::Target& t = profile.target;
+  if (profile.driver != DriverKind::Radv && !forced) return false;
+  if (!t.matrix_units || !t.f16_math || net::detail::matrix_subgroup(t) != 32) return false;
+  t.matrix_b_columns = matrix_b_columns_suited(profile.family);
+  set_lowering_recipe(profile, &net::Target::matrix_wino, "wino-matrices");
   return true;
 }
 

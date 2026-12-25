@@ -162,8 +162,8 @@ keeps the deduced choices, until `--vk-autotune` measures it.
 A kernel written for cards that nobody here has goes through a duel (`Autotuner::duel`): at the first opening of a
 network, each kind of large layer (2^28 products or more) times it on the user's card against the choice above, 40 ms
 each, in the order a, b, b, a. It stays only if its output agrees with the direct kernel's and if it is more than 5 %
-faster. The log counts the kinds timed and won, and gives the times at debug level. One kernel goes through it today:
-"Weights kept in registers".
+faster. The log counts the kinds timed and won, and gives the times at debug level. Two kernels go through it today:
+"Weights kept in registers" on cards without cooperative matrices, "Winograd on cooperative matrices" on the others.
 
 Measuring every layer used to cost minutes per network and more than 20 GB of RAM at 1080p. The log says at
 startup which table is in use. The hidden test `[.table_capture]` (`table_capture_test.cpp`) captures the table of
@@ -286,6 +286,54 @@ the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the r
 - **Never timed on an AMD card.** Offered by default under RADV and NVIDIA's driver, where the duel decides; elsewhere
   only with `KIRARI_AB_VK_RESIDENT=1`, until a Radeon 860M shows what AMD's Windows compiler makes of the lane
   exchanges. `=0` turns it off.
+
+### Winograd by lanes
+
+For the same cards, the `lane_wino` kernel (`net/conv_lane_wino.h`, `net_conv_lane_wino.glsl`) computes a stride-1 3 × 3
+by tiles of 4 × 4 outputs: 36 products where the plain convolution takes 144. Each lane of a subgroup has a tile of its
+own, and all of them need the same weights at the same time: an AMD card reads them once for the subgroup, into the
+registers that its lanes share, and the product takes them from there. The transformed input goes through shared memory,
+a third of the points at a time. It also ends SPAN's blocks (`net/conv_gate.h`), like the next kernel, whose tiles and
+points it shares (`net/wino_conv.h`, `net_wino_tiles.glsl`).
+
+- Forms: paired float16 products in float sums (`lane_wino`, 8 outputs per lane) or packed float16 sums
+  (`lane_wino_f16p`, 16 outputs, reduced precision). Where shared memory cannot hold every input channel, they come in
+  parts. The strict gate sees neither.
+- Compiled for RDNA 2 (ACO, Mesa 26.3.3), 64 → 64, nothing spilled: 230 vector registers, 244 with SPAN's gate; 2,878
+  vector instructions for 16 pixels, against 6,656 for `resident`. Nothing spills either on RDNA 1, on a Steam Deck, on
+  Vega and on the Ryzen chips that hold one. A pipeline compiles in 1.4 to 2.8 s on a 2.1 GHz Xeon core, 9 to 16 before
+  its arrays became globals.
+- Vega has subgroups of 64 only, which RADV lets no pipeline require: a device with a single size is not asked for it
+  (`compute/caps.cpp`).
+- Parity: every form, tile, epilogue and frame that no group fills against the interpreter; on lavapipe, on the lanes of
+  the group, and on real subgroups of 16. Whole SPAN against its float twin at 256 × 128: 69.9 dB (b5f48) and 70.3 dB
+  (b8f64) in float sums, 66.2 and 66.6 dB packed; the gate asks for 60.
+- **Never timed on a card.** Offered by default under RADV, where each large layer times it against the known kernel and
+  `resident`, and keeps the fastest; elsewhere only with `KIRARI_AB_VK_LANE_WINO=1`. `=0` turns it off.
+
+### Winograd on cooperative matrices
+
+On matrices of 16 × 16 × 16 in subgroups of 32 (RDNA 3 and 4, GeForce RTX), the `matrix_wino` kernel
+(`net/conv_matrix_wino.h`, `net_conv_matrix_wino.glsl`) computes a stride-1 3 × 3 by tiles of 4 × 4 outputs: 36 products
+where the plain convolution takes 144. A group covers 16 tiles side by side and every output channel, so that the
+transformed input is shared through shared memory and written nowhere else. It also ends SPAN's blocks
+(`net/conv_gate.h`): the 1 × 1, its tanh and the product with the residual run in the same dispatch, on outputs that stay
+in shared memory, as `cN_wino` does; the network then reads and writes a fifth less.
+
+- Forms: float sums (`matrix_wino`) or float16 sums (`matrix_wino_acc16`), tiles of 4 × 4 outputs or 4 × 2, weights in
+  columns on AMD, whose lanes each read one column of B. 32 KB of shared memory hold 64 channels, gate included.
+- Points 0, ∞, ±√½ and ±√2, whose squares are powers of two: most sums of the input transform are then exact in
+  float16. In SPAN b5f48, others lose more: ±1 and ±2, 3.0 dB; ±½ and ±1, 1.8; ±⅝ and ±1¼, 2.0; ±¾ and ±1⅜, 3.5.
+- Parity: every form, tile, epilogue and frame that no group fills against the interpreter; on lavapipe, the products
+  are written out. Whole SPAN against its float twin at 256 × 128: 69.8 dB (b5f48) and 70.3 dB (b8f64) in float sums, 67.5
+  and 67.8 dB in float16 sums, 76.4 and 76.8 dB for the direct kernel; the gate asks for 60. The strict gate never sees it.
+- Compiled by ACO (Mesa 26.3.3), 64 → 64, nothing spilled, in vector cycles for 16 pixels: 1,607 on RDNA 3.5 and 945 on
+  RDNA 4, against 5,023 and 2,690 for the best plain matrix kernel; 2,390 and 1,482 with SPAN's gate.
+- **NVIDIA cards keep their own kernels**, at 900 MHz and 540 × 960: 64 → 64 in 2.64 ms against 2.96 here on a T4, 1.05
+  against 1.14 on an L4; 48 → 48 in 1.69 against 1.93, and 0.56 against 0.74. Each group reads its weights again, 0.8 to
+  1.2 KB per pixel. Only SPAN's first layer gains (12 → 64 on an L4: 0.54 ms, 0.39 here), and the whole network does not.
+- **Never timed on an AMD card.** Offered by default under RADV, where the duel decides; elsewhere only with
+  `KIRARI_AB_VK_MATRIX_WINO=1`, until a Radeon 860M shows what AMD's Windows compiler makes of it. `=0` turns it off.
 
 ### Reduced precision, announced
 
@@ -413,6 +461,10 @@ to compare or fall back.
   - `KIRARI_AB_VK_F16_DOT2` (Fallback): see "Paired float16 products";
   - `KIRARI_AB_VK_RESIDENT` (Fallback): see "Weights kept in registers". Judged by 2027-02-28 on an ABBA on an RX 6500
     (SPAN b8f64 at 1080p) and on the log of a first opening on a Radeon 860M without its matrices;
+  - `KIRARI_AB_VK_LANE_WINO` (Fallback): see "Winograd by lanes". Judged by 2027-02-28 on an ABBA on an RX 6500 (SPAN
+    b8f64 at 1080p);
+  - `KIRARI_AB_VK_MATRIX_WINO` (Fallback): see "Winograd on cooperative matrices". Judged by 2027-02-28 on an ABBA on a
+    Radeon 860M (SPAN b8f64 at 1080p);
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see
     "Diagnostics".
 - **Auto**: `kLightSpanInAuto` (compile-time gate, off) puts ArtCNN in the Economy and Light tiers once the

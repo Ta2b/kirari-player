@@ -38,7 +38,7 @@ layout(constant_id = 30) const uint PAIRS = 2;      // pairs of output rows of a
 layout(constant_id = 32) const uint CG = 2;         // parts of the C output channels (subgroups per pair)
 layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
 layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1: CRD order, 0: DCR
-// 1: SPAN's end-of-block gate fused (net/conv_cn_wino.cpp, cn_wino_gate); res is then r, neither residual nor
+// 1: SPAN's end-of-block gate fused (net/conv_gate.h); res is then r, neither residual nor
 // gate of the 3 × 3 (RESIDUAL = 0), nor DepthToSpace.
 layout(constant_id = 35) const uint GATE = 0;
 layout(constant_id = 36) const uint G_ACT = 0;
