@@ -7,7 +7,7 @@
 #ifndef KIRARI_RIFE_FUSED_FLOW_GLSL
 #define KIRARI_RIFE_FUSED_FLOW_GLSL
 
-// The tables that hold something: the first ones.
+// The tables that hold something: the first ones; none before the first block.
 layout(constant_id = 2) const uint TABLES = 1;
 
 layout(binding = KIRARI_FLOWS_AT) uniform sampler2D flows_eighth;
@@ -16,6 +16,7 @@ layout(binding = KIRARI_FLOWS_AT + 2) uniform sampler2D flows_half;
 
 // In pixels of the image, towards A (x, y) then towards B, at a point given in pixels too (centres at .5).
 vec4 flow_at(vec2 at) {
+  if (TABLES == 0u) return vec4(0.0);
   vec4 flow = textureLod(flows_eighth, at * 0.125, 0.0) * 8.0;
   if (TABLES > 1u) flow += textureLod(flows_quarter, at * 0.25, 0.0) * 4.0;
   if (TABLES > 2u) flow += textureLod(flows_half, at * 0.5, 0.0) * 2.0;

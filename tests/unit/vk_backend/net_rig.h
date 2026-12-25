@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -20,6 +21,7 @@
 #include "core/fnv1a.h"
 #include "core/types.h"
 #include "gpu/vulkan/backend/net/head_split.h"
+#include "gpu/vulkan/backend/net/matrix_form.h"
 #include "gpu/vulkan/backend/net/program.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/compute/context.h"
@@ -65,6 +67,14 @@ void require_f16(const NetRig& rig);
 // time. Nothing must hold *rig.pipelines any longer (Autotuner, engine).
 void release_pipelines(NetRig& rig);
 
+// The forms in which this device runs a kernel on matrices of 16 × 16 (net/matrix_form.h): its products
+// written out, on any device, by the modules of this executable, which the cache of the rig then holds; then
+// its own matrices if it has them, whole and by eight inputs.
+std::vector<net::MatrixForm> matrix_forms(NetRig& rig);
+std::string_view form_name(net::MatrixForm form);
+// The target that lowers to this form.
+net::Target target_in(const NetRig& rig, net::MatrixForm form);
+
 // The graph run on the device with these choices (the default ones if empty), inputs in the order of
 // graph.inputs; outputs in float in the order of graph.outputs. timeout: the wait for the end (a large graph
 // under lavapipe exceeds the default 10 s).
@@ -95,6 +105,8 @@ struct Tolerance {
 inline constexpr Tolerance kFp32{.rtol = 1e-4F, .atol = 1e-5F};
 // float16: each stored tensor rounds to within 2^-11; a few roundings accumulate.
 inline constexpr Tolerance kFp16{.rtol = 8e-3F, .atol = 4e-3F};
+// float16 sums round each product of a tile, then their combinations.
+inline constexpr Tolerance kReducedSums{.rtol = 2e-2F, .atol = 2e-2F};
 
 void require_close(const kirari::lower::Value& got, const kirari::lower::Value& want, Tolerance tolerance,
                    const std::string& what);

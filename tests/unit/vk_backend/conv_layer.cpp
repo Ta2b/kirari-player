@@ -47,6 +47,9 @@ std::string add_end(ModelBuilder& m, const Layer& layer) {
     case End::Residual:
       m.node("Add", {"tested", "r"}, {"s"}).node("LeakyRelu", {"s"}, {"e"}, {attr_float("alpha", 0.2F)});
       break;
+    case End::Same:
+      m.node("Add", {"tested", "r0"}, {"s"}).node("LeakyRelu", {"s"}, {"e"}, {attr_float("alpha", 0.2F)});
+      break;
     case End::PRelu:
       add_weight(m, "slope", {layer.cout, 1, 1}, true, 65);
       m.node("PRelu", {"tested", "slope"}, {"e"});

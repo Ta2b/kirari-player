@@ -166,6 +166,11 @@ class Lowerer {
   std::expected<void, Refusal> conv_cn_wino(std::size_t index, const KernelChoice& choice);
   // winograd_tiles variants, several F(2×2, 3×3) tiles per invocation (net/conv_wino_tiles.cpp).
   std::expected<void, Refusal> conv_wino_tiles(std::size_t index, const KernelChoice& choice);
+  // matrix_resident variants, weights kept in the registers of the subgroups
+  // (net/conv_resident_matrix.cpp).
+  std::expected<void, Refusal> conv_resident_matrix(std::size_t index, const KernelChoice& choice);
+  // wino_resident variants, the same by Winograd (net/conv_resident_wino.cpp).
+  std::expected<void, Refusal> conv_resident_wino(std::size_t index, const KernelChoice& choice);
   // resident variants, weights kept in the registers of a subgroup (net/conv_resident.cpp).
   std::expected<void, Refusal> conv_resident(std::size_t index, const KernelChoice& choice);
   // What matrix_wino and lane_wino lower alike (net/wino_conv.h): the tensors of the Conv, those of SPAN's

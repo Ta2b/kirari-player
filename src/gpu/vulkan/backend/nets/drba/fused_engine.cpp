@@ -314,13 +314,13 @@ Done expect_pieces(const DrbaFusedKey& key, std::span<const std::unique_ptr<Vulk
 std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create(
     VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const DrbaFusedKey& key,
     std::vector<std::unique_ptr<VulkanEngine>> pieces, const std::optional<net::ConvHead>& head,
-    std::span<const net::ConvTail> tails, std::uint32_t subgroup) {
+    std::span<const net::ConvTail> tails, const net::Target& target) {
   if (!kernels::drba_fused_size_valid(key.height, key.width))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("fused DistilDRBA: {}×{} outside the split", key.width, key.height));
   if (auto ok = expect_images(context.caps()); !ok) return std::unexpected(ok.error());
   std::array<lower::Dims, kDrbaFusedBlocks> heads;
-  if (auto ok = expect_pieces(key, pieces, head, tails, subgroup, heads); !ok)
+  if (auto ok = expect_pieces(key, pieces, head, tails, fused_glue_matrix_subgroup(target), heads); !ok)
     return std::unexpected(ok.error());
   auto textures = DrbaTextures::create(context, memory, key.height, key.width);
   if (!textures) return std::unexpected(textures.error());
@@ -328,7 +328,7 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create
       new DrbaFusedEngine(context, memory, pipelines, std::move(*textures)));
   engine->pieces_ = std::move(pieces);
   if (key.matrices && head) {
-    if (auto ok = engine->take_ends(*head, tails, subgroup); !ok) return std::unexpected(ok.error());
+    if (auto ok = engine->take_ends(*head, tails, target); !ok) return std::unexpected(ok.error());
   }
   if (auto ok = engine->allocate(heads); !ok) return std::unexpected(ok.error());
   // The first frame would ask the driver for the pipelines of its glues one after the other.
@@ -342,24 +342,22 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create
 DrbaFusedEngine::~DrbaFusedEngine() = default;
 
 Done DrbaFusedEngine::take_ends(const net::ConvHead& head, std::span<const net::ConvTail> tails,
-                                std::uint32_t subgroup) {
+                                const net::Target& target) {
   auto first = take_weights(context_, memory_, drba_glue_conv_matrix(head), head.out_channels);
   if (!first) return std::unexpected(std::move(first.error()));
   head_ = std::move(*first);
   for (std::size_t k = 0; k < tails_.size(); ++k) {
-    // The projections read F by pixels of so many channels.
-    if (tails[k].in_channels % 16 != 0)
-      return refuse(
-          RefusalCode::ShapeInvalid,
-          std::format("fused DistilDRBA: tail of {} channels outside the projections", tails[k].in_channels));
-    auto taken = take_weights(
-        context_, memory_,
-        k + 1 == tails_.size() ? rife_fused_tail_matrix(tails[k]) : rife_fused_phase_tail_matrix(tails[k]),
-        tails[k].in_channels);
+    const net::ConvTail& tail = tails[k];
+    end_cuts_[k] = rife_end_cut(target, tail.in_channels, false);
+    auto taken =
+        take_weights(context_, memory_,
+                     k + 1 == tails_.size() ? rife_fused_tail_matrix(tail)
+                                            : rife_end_weights(tail, false, end_cuts_[k].weights_columns),
+                     tail.in_channels);
     if (!taken) return std::unexpected(std::move(taken.error()));
     tails_[k] = std::move(*taken);
   }
-  subgroup_ = subgroup;
+  subgroup_ = fused_glue_matrix_subgroup(target);
   return {};
 }
 
@@ -460,8 +458,8 @@ Done DrbaFusedEngine::record_after(Recorder& recorder, int k) const {
   }
   const BlockTable table = textures_.stored_table(k);
   if (!tail(k).buffer) return record_rife_fused_tables(pipelines_, recorder, table, left);
-  return record_rife_fused_project_matrix(pipelines_, recorder, table, left, tail(k), subgroup_,
-                                          context_.caps().max_shared_memory);
+  return record_rife_fused_tables_matrix(pipelines_, recorder, table, left, tail(k),
+                                         end_cuts_[static_cast<std::size_t>(k)]);
 }
 
 Done DrbaFusedEngine::record_finish(Recorder& recorder, std::span<const BufferView, 4> io,

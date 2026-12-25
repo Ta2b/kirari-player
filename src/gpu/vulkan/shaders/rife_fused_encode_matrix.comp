@@ -1,0 +1,330 @@
+#version 450
+// Fused RIFE: the encoder of an image, its four layers and the texels that the glues sample, in one launch, on
+// cooperative matrices of 16 × 16 × 16 with float sums (the counterpart of gpu/nvidia/kernels/conv/encoder.cuh).
+// Between two layers, only a few rows exist, in the shared memory of a group.
+//
+// The layers: a 3 × 3 Conv of stride 2 from the three colours to sixteen channels, two 3 × 3 that keep them, each
+// followed by a LeakyRelu, then a 4 × 4 ConvTranspose of stride 2 to the four channels of the encoding. This last
+// one is a 2 × 2 convolution of the corners between the features: the four pixels around a corner read the same
+// four features, each with its own weights. Its sixteen outputs, four pixels of four channels, are a matrix.
+//
+// The image is cut in strips of ACROSS features, USEFUL of them given: the layers after the first lose two columns
+// on the left and three on the right. The rows of all the strips follow each other, with a row of zeros above
+// each, which is what a layer reads outside the image: a group takes its share of this list, a strip after the
+// other, one row per step. At step n, the first layer makes row v = first − 2 + n, the second one row v − 2, the
+// third one row v − 4 and the last one the corners of row v − 6, each from what the step before left; one barrier
+// ends a step. What a step reads of the image, it asks for before its products and uses after them.
+//
+// The weights stay in the registers of the subgroups: one makes the four layers of sixteen columns, or two share
+// them (SPLIT), the first two layers and the last two.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+// Subgroups of 32 invocations required by the host.
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const uint SPLIT = 1;   // subgroups that share the layers of sixteen columns: 1 or 2
+layout(constant_id = 2) const uint B_COLS = 0;  // 1: the tiles of the weights stored in columns
+
+// The image, three planes of halves.
+layout(std430, binding = 0) readonly buffer Image { float16_t v[]; } image_planes;
+// The tiles of the weights, [input][output]: two for the first layer, whose inputs are the 27 values of its window,
+// then five that count for nothing; nine for each of the next two, by taps; four for the last one, by features.
+layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+// The biases of the four layers, then the slope of the LeakyRelu, between 0 and 1.
+layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+layout(r32ui, binding = 3) writeonly uniform uimage2D colors;  // read back as A2B10G10R10
+layout(rgba16f, binding = 4) writeonly uniform image2D encoding;
+
+layout(push_constant) uniform Push {
+  uint height;  // of the image, even
+  uint width;
+} pc;
+
+const uint TEAMS = gl_WorkGroupSize.x / (32u * SPLIT);  // tiles of sixteen columns of a strip
+const uint ACROSS = 16u * TEAMS;
+const uint USEFUL = ACROSS - 5u;
+
+// Shared memory, in uvec4: two rows of each of the first three layers, two uvec4 per feature, with a column on
+// each side that is never written and that only the outputs lost read; then the corners of a team.
+const uint ROW = 2u * (ACROSS + 2u);
+const uint CORNERS = 32u;
+const uint CORNERS_AT = 6u * ROW;
+#ifdef KIRARI_MATRIX_EMULATED
+const uint WINDOW_AT = CORNERS_AT + TEAMS * CORNERS;  // the windows of the first layer, that no register holds
+shared uvec4 scratch[WINDOW_AT + 4u * TEAMS * CORNERS];
+#else
+shared uvec4 scratch[CORNERS_AT + TEAMS * CORNERS];
+#endif
+#include "net_matrix.glsl"
+
+// The tiles of the weights of each layer, and those that a subgroup keeps.
+const uint SECOND = 2u, THIRD = 11u, LAST = 20u, TILES = 24u;
+const uint HELD = SPLIT == 1u ? TILES : TILES - THIRD;
+const uint TAIL_FROM = SPLIT == 1u ? 0u : THIRD;
+const uint BASES = 4u / SPLIT;  // the layers of a subgroup, and the first one of the last two
+const uint TAIL_BASE = 4u - 2u * SPLIT;
+// The sums that lack rows of inputs, from a step to the next: two rows of the second layer, two of the third, one
+// of the last.
+const uint OPEN_THIRD = SPLIT == 1u ? 2u : 0u;
+const uint OPEN_LAST = OPEN_THIRD + 2u;
+
+// --- The list of rows ---
+
+int height, width;    // of the image
+int rows, columns;    // of the features
+int strips;
+float slope;
+
+// A row: its strip, and its row there, -1 for the zeros above the strip. Outside the list, a strip that does not
+// exist.
+#define Spot ivec2
+Spot before(Spot at, int d) {
+  return at.y - d < -1 ? Spot(at.x - 1, at.y - d + rows + 1) : Spot(at.x, at.y - d);
+}
+Spot after(Spot at) { return at.y + 1 == rows ? Spot(at.x + 1, -1) : Spot(at.x, at.y + 1); }
+// Whether it is a row of the image.
+bool drawn(Spot at) { return at.x >= 0 && at.x < strips && at.y >= 0; }
+// The column of the image under the column x of the strip.
+int column(Spot at, uint x) { return at.x * int(USEFUL) - 3 + int(x); }
+
+// --- Matrices ---
+
+// The place in shared memory of row n of a layer, from the column x - 1 of the strip on.
+uint row_at(uint layer, uint n, uint x) { return (2u * layer + (n & 1u)) * ROW + 2u * x; }
+
+// What an invocation holds of a matrix of sixteen pixels of sixteen values: 16 · pixel + value, a byte for each.
+uint number(uvec2 of, uint e) { return bitfieldExtract(of[e / 4u], int(8u * (e % 4u)), 8); }
+
+// The windows of the first layer for sixteen features of the row `at`, from the column x0 of the strip: 3 × 3 × 3
+// values, zeros outside the image, in two matrices. The values are asked for all at once. rel: where they are from
+// the first pixel of the row.
+float16_t asked[16];
+uint outside;  // a bit for each
+void ask_windows(uvec2 of, const int rel[16], Spot at, uint x0) {
+  const int x = column(at, x0);
+  const int from = 2 * (at.y * width + x);
+  int place[16];
+  [[unroll]] for (uint i = 0u; i < 16u; ++i) place[i] = from + rel[i];
+  outside = 0u;
+  [[dont_flatten]] if (!drawn(at) || at.y == 0 || x <= 0 || x + 16 >= columns) {
+    [[unroll]] for (uint i = 0u; i < 16u; ++i) {
+      const uint id = number(of, i % 8u), q = 16u * (i / 8u) + id % 16u;
+      const int r = 2 * at.y - 1 + int(q / 9u);
+      const int c = 2 * (x + int(id / 16u)) - 1 + int(q % 9u / 3u);
+      if (q >= 27u || !drawn(at) || r < 0 || c < 0 || c >= width) {
+        outside |= 1u << i;
+        place[i] = 0;
+      }
+    }
+  }
+  [[unroll]] for (uint i = 0u; i < 16u; ++i) asked[i] = image_planes.v[place[i]];
+}
+void clear_outside() {
+  [[dont_flatten]] if (outside != 0u) {
+    [[unroll]] for (uint i = 0u; i < 16u; ++i)
+      if ((outside >> i & 1u) != 0u) asked[i] = float16_t(0.0);
+  }
+}
+#ifdef KIRARI_MATRIX_EMULATED
+MatrixInput window(uint slot, uint j) {
+  MatrixHalves a;
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) MATRIX_VALUE(a, e) = asked[8u * j + e];
+  matrix_to_scratch(a, slot);
+  return slot;
+}
+#else
+MatrixInput window(uint slot, uint j) {
+  MatrixInput a;
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) MATRIX_VALUE(a, e) = asked[8u * j + e];
+  return a;
+}
+#endif
+
+// The outputs of a layer for sixteen features of the row `at`: sums and biases, LeakyRelu, zeros outside the image.
+MatrixHalves activated(MatrixFloats sums, uvec2 of, Spot at, uint x0) {
+  const int x = column(at, x0);
+  MatrixHalves h;
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) {
+    const float v = MATRIX_VALUE(sums, e);
+    MATRIX_VALUE(h, e) = float16_t(max(v, v * slope));
+  }
+  [[dont_flatten]] if (!drawn(at) || x < 0 || x + 16 > columns) {
+    [[unroll]] for (uint e = 0u; e < 8u; ++e) {
+      const int c = x + int(number(of, e) / 16u);
+      if (!drawn(at) || c < 0 || c >= columns) MATRIX_VALUE(h, e) = float16_t(0.0);
+    }
+  }
+  return h;
+}
+MatrixFloats biased(MatrixSums sums, MatrixHalves base) {
+  MatrixFloats f = matrix_floats(sums);
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) MATRIX_VALUE(f, e) += float(MATRIX_VALUE(base, e));
+  return f;
+}
+
+// --- Texels ---
+
+// The four pixels around each of the sixteen corners of a team: two for each invocation, whose colours are asked for
+// first.
+float16_t colour[6];
+bool inside[2];  // the pixels that exist
+ivec2 texel;     // the first one
+void ask_texels(Spot at, uint x0) {
+  const uint x = x0 + MATRIX_LANE / 2u;  // the feature on the left of the corner, in the strip
+  texel = ivec2(2 * column(at, x) + 1, 2 * at.y + 1 + int(MATRIX_LANE % 2u));
+  const bool useful = x >= 2u && x < 2u + USEFUL && texel.y >= 0 && texel.y < height;
+  [[unroll]] for (int k = 0; k < 2; ++k) inside[k] = useful && texel.x + k >= 0 && texel.x + k < width;
+  int place[6];
+  [[unroll]] for (int i = 0; i < 6; ++i)
+    place[i] = inside[i % 2] ? (i / 2 * height + texel.y) * width + texel.x + i % 2 : 0;
+  [[unroll]] for (int i = 0; i < 6; ++i) colour[i] = image_planes.v[place[i]];
+}
+// pair: their encodings.
+void write_texels(uvec4 pair) {
+  [[unroll]] for (int k = 0; k < 2; ++k) {
+    if (!inside[k]) continue;
+    const vec3 v = vec3(float(colour[k]), float(colour[2 + k]), float(colour[4 + k]));
+    const uvec3 code = uvec3(roundEven(clamp(v, 0.0, 1.0) * 1023.0));
+    const ivec2 at = texel + ivec2(k, 0);
+    imageStore(colors, at, uvec4(code.r | (code.g << 10u) | (code.b << 20u), 0u, 0u, 0u));
+    imageStore(encoding, at, vec4(unpackHalf2x16(pair[2 * k]), unpackHalf2x16(pair[2 * k + 1])));
+  }
+}
+
+// --- The list, row after row ---
+
+// The tiles of the weights of the subgroup: the first two layers', or the last two's.
+bool head, tail;
+uint held_tile(uint i) { return tail ? TAIL_FROM + i : min(i, THIRD - 1u); }
+
+void main() {
+  height = int(pc.height);
+  width = int(pc.width);
+  rows = height / 2;
+  columns = width / 2;
+  strips = (columns + int(USEFUL)) / int(USEFUL);  // for columns + 1 corners
+
+  // The share of the group: rows first to first + count - 1 of the list.
+  const int units = strips * (rows + 1);
+  const int groups = int(gl_NumWorkGroups.x), g = int(gl_WorkGroupID.x);
+  const int first = g * (units / groups) + min(g, units % groups);
+  const int count = units / groups + (g < units % groups ? 1 : 0);
+
+  const uint team = MATRIX_GROUP / SPLIT;
+  head = MATRIX_GROUP % SPLIT == 0u;          // makes the first two layers
+  tail = MATRIX_GROUP % SPLIT == SPLIT - 1u;  // the last two
+  const uint own = CORNERS_AT + team * CORNERS;
+  const uint x0 = 16u * team;
+
+  // Which values of a matrix the invocation holds: a matrix of their numbers tells it.
+  uvec4 numbers;
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    const float v = float(8u * MATRIX_LANE + 2u * k);
+    numbers[k] = packHalf2x16(vec2(v, v + 1.0));
+  }
+  scratch[own + MATRIX_LANE] = numbers;
+  matrix_barrier();
+  uvec2 of_output = uvec2(0u), of_input = uvec2(0u);
+  const MatrixHalves out_numbers = matrix_from_scratch(own);
+  [[unroll]] for (uint e = 0u; e < 8u; ++e)
+    of_output[e / 4u] |= uint(MATRIX_VALUE(out_numbers, e)) << (8u * (e % 4u));
+#ifdef KIRARI_MATRIX_EMULATED
+  of_input = of_output;
+#define KIRARI_SLOT(n, j) (WINDOW_AT + (4u * team + 2u * (uint(n) & 1u) + (j)) * CORNERS)
+#else
+  const MatrixInput in_numbers = matrix_input(own);
+  [[unroll]] for (uint e = 0u; e < 8u; ++e)
+    of_input[e / 4u] |= uint(MATRIX_VALUE(in_numbers, e)) << (8u * (e % 4u));
+#define KIRARI_SLOT(n, j) 0u
+#endif
+  int rel[16];
+  [[unroll]] for (uint i = 0u; i < 16u; ++i) {
+    const uint id = number(of_input, i % 8u), q = 16u * (i / 8u) + id % 16u;
+    rel[i] = q >= 27u ? 0
+                      : (int(q % 3u) * height + int(q / 9u) - 1) * width + 2 * int(id / 16u) - 1 + int(q % 9u / 3u);
+  }
+
+  // Row v of the list is the one that the first layer makes: first - 2 at the first step.
+  const int turn = rows + 1;
+  Spot v = Spot((first - 2 + turn) / turn - 1, (first - 2 + turn) % turn - 1);
+  ask_windows(of_input, rel, v, x0);
+  MatrixHalves base[4];
+  [[unroll]] for (uint l = 0u; l < BASES; ++l)
+    [[unroll]] for (uint e = 0u; e < 8u; ++e)
+      MATRIX_VALUE(base[l], e) =
+          float16_t(bias.v[16u * (SPLIT == 2u && tail ? 2u + l : l) + number(of_output, e) % 16u]);
+  slope = bias.v[64];
+  MatrixWeights held[HELD];
+  barrier();
+  [[unroll]] for (uint i = 0u; i < HELD; ++i) held[i] = matrix_weights(held_tile(i));
+  clear_outside();
+  MatrixInput w[2];
+  [[unroll]] for (uint j = 0u; j < 2u; ++j) w[j] = window(KIRARI_SLOT(0, j), j);
+  MatrixSums open[OPEN_LAST + 1u];
+  [[unroll]] for (uint i = 0u; i <= OPEN_LAST; ++i) open[i] = matrix_sums(0.0);
+  barrier();
+
+  // A 3 × 3 that keeps the channels: a row of its inputs, at `from`, ends a row of outputs, done, and adds to the
+  // next two.
+#define KIRARI_SAME(from, tiles, s, done)                                       \
+  MatrixSums done = open[s];                                                    \
+  open[s] = open[(s) + 1u];                                                     \
+  open[(s) + 1u] = matrix_sums(0.0);                                            \
+  KIRARI_PRODUCTS_LOOP for (uint dx = 0u; dx < 3u; ++dx) {                      \
+    const MatrixInput a = matrix_input((from) + 2u * dx);                       \
+    done = matrix_multiply_add(a, held[(tiles) + 6u + dx], done);               \
+    open[s] = matrix_multiply_add(a, held[(tiles) + 3u + dx], open[s]);         \
+    open[(s) + 1u] = matrix_multiply_add(a, held[(tiles) + dx], open[(s) + 1u]); \
+  }
+
+  [[dont_unroll]] for (int n = 0; n < count + 9; ++n) {
+    const uint now = uint(n), last = now + 1u;  // the rows left by this step, by the one before
+    uvec4 corners;  // of the step before, whose place this one takes
+    if (tail && n >= 9) {
+      corners = scratch[own + MATRIX_LANE];
+      ask_texels(before(v, 7), x0);
+    }
+    if (head && n < count + 4) ask_windows(of_input, rel, after(v), x0);
+    matrix_barrier();
+    if (head && n < count + 5) {
+      MatrixSums sums = matrix_sums(0.0);
+      [[unroll]] for (uint j = 0u; j < 2u; ++j) sums = matrix_multiply_add(w[j], held[j], sums);
+      matrix_to_scratch(activated(biased(sums, base[0]), of_output, v, x0), row_at(0u, now, x0 + 1u));
+    }
+    if (head && n > 0 && n < count + 6) {
+      KIRARI_SAME(row_at(0u, last, x0), SECOND, 0u, done)
+      matrix_to_scratch(activated(biased(done, base[1]), of_output, before(v, 2), x0), row_at(1u, now, x0 + 1u));
+    }
+    if (tail && n > 3 && n < count + 7) {
+      KIRARI_SAME(row_at(1u, last, x0), THIRD - TAIL_FROM, OPEN_THIRD, done)
+      matrix_to_scratch(activated(biased(done, base[TAIL_BASE]), of_output, before(v, 4), x0), row_at(2u, now, x0 + 1u));
+    }
+    if (tail && n > 6 && n < count + 8) {
+      MatrixSums done = open[OPEN_LAST];
+      open[OPEN_LAST] = matrix_sums(0.0);
+      KIRARI_PRODUCTS_LOOP for (uint dx = 0u; dx < 2u; ++dx) {
+        const MatrixInput a = matrix_input(row_at(2u, last, x0 + 1u + dx));
+        done = matrix_multiply_add(a, held[LAST - TAIL_FROM + 2u + dx], done);
+        open[OPEN_LAST] = matrix_multiply_add(a, held[LAST - TAIL_FROM + dx], open[OPEN_LAST]);
+      }
+      const MatrixFloats f = biased(done, base[TAIL_BASE + 1u]);
+      MatrixHalves h;
+      [[unroll]] for (uint e = 0u; e < 8u; ++e) MATRIX_VALUE(h, e) = float16_t(MATRIX_VALUE(f, e));
+      matrix_to_scratch(h, own);
+    }
+    if (head && n < count + 4) {
+      clear_outside();
+      [[unroll]] for (uint j = 0u; j < 2u; ++j) w[j] = window(KIRARI_SLOT(n + 1, j), j);
+    }
+    if (tail && n >= 9) write_texels(corners);
+    v = after(v);
+    barrier();
+  }
+}

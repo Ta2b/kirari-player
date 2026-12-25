@@ -49,7 +49,7 @@ DeviceProfile geforce(GpuFamily family) {
   card.family = family;
   card.driver = DriverKind::NvidiaProprietary;
   card.matrix_thin = true;
-  card.compute_units = 40;
+  card.target.compute_units = 40;
   card.target.f16_storage = true;
   card.target.f16_math = true;
   card.target.subgroup_min = card.target.subgroup_max = 32;
@@ -161,7 +161,7 @@ TEST_CASE("ArtCNN's kernel: the matrix units where they are offered, the lanes e
   CHECK(!net::spirv::words(Form{.inputs = 16, .channels = 16}.shader()).empty());
   CHECK(form.constants().empty());
   // A group for each unit, whatever the frame.
-  CHECK(artcnn::cuts(form, frame, card.compute_units) == std::vector<std::uint32_t>{40});
+  CHECK(artcnn::cuts(form, frame, card.target.compute_units) == std::vector<std::uint32_t>{40});
   const Groups groups = artcnn::groups_of(form, frame, 40);
   CHECK(groups.strips == 40);
   CHECK(groups.pieces == 1);
@@ -182,7 +182,7 @@ TEST_CASE("ArtCNN's kernel: the matrix units where they are offered, the lanes e
     change(less);
     return inputs(less, frame) == 0;
   };
-  CHECK(without([](DeviceProfile& c) { c.compute_units = 0; }));
+  CHECK(without([](DeviceProfile& c) { c.target.compute_units = 0; }));
   CHECK(without([](DeviceProfile& c) { c.target.max_shared_memory = 32768; }));
   CHECK(without([](DeviceProfile& c) { c.target.max_workgroup_invocations = 256; }));
   CHECK(without([](DeviceProfile& c) { c.target.subgroup_min = c.target.subgroup_max = 16; }));

@@ -1,0 +1,45 @@
+#version 450
+// Fused RIFE, the end of the motion variant: the last layer of the last block, its flow added to that of the blocks
+// before it, and its mask, in one launch on cooperative matrices (rife_fused_corners.glsl).
+//
+// The 4 × 4 pixels of a corner, five values each, in tiles: four of flows, one for each row of four pixels, then the
+// mask of the sixteen pixels.
+#define KIRARI_CORNER_TILES 5u
+#include "rife_fused_corners.glsl"
+// Halves by pairs: the four planes of the flow, then that of the mask.
+layout(std430, binding = 3) writeonly buffer Flow { uint v[]; } flow_planes;
+layout(std430, binding = 4) writeonly buffer Mask { uint v[]; } mask_plane;
+#define KIRARI_FLOWS_AT 5
+#include "rife_fused_flow.glsl"
+
+vec4 before[2u * OUTS];  // the flow of the blocks before, at the two pixels of the invocation
+
+ivec2 first_pixel(uint tile, Spot at) {
+  return corner_pixel(at) + ivec2(2 * int(MATRIX_LANE % 2u), int(tile));
+}
+
+void ask(uint o, uint tile, Spot at) {
+  if (tile == TILES - 1u) return;
+  const vec2 centre = vec2(first_pixel(tile, at)) + 0.5;
+  [[unroll]] for (uint e = 0u; e < 2u; ++e) before[2u * o + e] = flow_at(centre + vec2(float(e), 0.0));
+}
+
+void write(uint o, uint tile, uvec4 values, Spot at) {
+  const ivec2 size = 4 * ivec2(pc.f_width, pc.f_height);
+  if (tile == TILES - 1u) {
+    // Two rows of four pixels.
+    [[unroll]] for (int e = 0; e < 4; ++e) {
+      const ivec2 p = corner_pixel(at) + ivec2(2 * (e % 2), 2 * int(MATRIX_LANE % 2u) + e / 2);
+      if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, size))) continue;
+      const vec2 mask = 1.0 / (1.0 + exp(-unpackHalf2x16(values[e])));
+      mask_plane.v[(p.y * size.x + p.x) / 2] = packFloat2x16(f16vec2(mask));
+    }
+    return;
+  }
+  const ivec2 p = first_pixel(tile, at);
+  if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, size))) return;
+  const vec4 left = before[2u * o] + vec4(unpackHalf2x16(values.x), unpackHalf2x16(values.y));
+  const vec4 right = before[2u * o + 1u] + vec4(unpackHalf2x16(values.z), unpackHalf2x16(values.w));
+  [[unroll]] for (int c = 0; c < 4; ++c)
+    flow_planes.v[((c * size.y + p.y) * size.x + p.x) / 2] = packFloat2x16(f16vec2(left[c], right[c]));
+}

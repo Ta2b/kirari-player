@@ -102,7 +102,7 @@ std::optional<Form> on_matrices(std::uint32_t channels, const Frame& frame, cons
                   .channels = channels,
                   .strip = 64,
                   .subgroup = 32};
-  if (!profile.matrix_thin || channels != 16 || profile.compute_units == 0) return std::nullopt;
+  if (!profile.matrix_thin || channels != 16 || profile.target.compute_units == 0) return std::nullopt;
   if (frame.width < form.strip || frame.width % 2 != 0 || frame.height < 2) return std::nullopt;
   if (form.subgroup < profile.target.subgroup_min || form.subgroup > profile.target.subgroup_max)
     return std::nullopt;

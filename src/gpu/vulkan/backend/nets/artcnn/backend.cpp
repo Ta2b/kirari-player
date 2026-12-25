@@ -101,7 +101,7 @@ std::expected<std::vector<ArtcnnRunner>, Refusal> VulkanBackend::artcnn_runners(
       loss_db = check_artcnn(model, net, forms[i], frame);
     }
     if (!loss_db) continue;
-    for (const std::uint32_t cut : artcnn::cuts(forms[i], frame, profile_.compute_units))
+    for (const std::uint32_t cut : artcnn::cuts(forms[i], frame, profile_.target.compute_units))
       out.push_back({.form = forms[i], .cut = cut, .loss_db = *loss_db});
   }
   return out;
@@ -130,7 +130,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_artcnn(const ModelSpec& mo
                                        : PrecisionNotice{.half_storage = true}};
   };
   const std::uint64_t race =
-      race_key(net::artifact_key(*request, profile_), forms, frame, profile_.compute_units);
+      race_key(net::artifact_key(*request, profile_), forms, frame, profile_.target.compute_units);
   const std::filesystem::path file = cache_dir_ / "vulkan" / "artcnn-races.txt";
   const auto tell = [&](const ArtcnnTimes& times) {
     log(BackendLogLevel::Info,
@@ -247,7 +247,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_artcnn(const
   const std::vector<artcnn::Form> forms = artcnn_forms(*net, key.frame);
   const auto form = std::ranges::find(forms, key.form, &artcnn::Form::key);
   if (form == forms.end() ||
-      !std::ranges::contains(artcnn::cuts(*form, key.frame, profile_.compute_units), key.cut))
+      !std::ranges::contains(artcnn::cuts(*form, key.frame, profile_.target.compute_units), key.cut))
     return refuse(RefusalCode::DeviceMismatch, "ArtCNN: kernel checked on another device");
   auto engine = ArtcnnEngine::create(*context_, *memory_, *pipelines_, *net, *form, key.frame, key.cut);
   if (!engine) return std::unexpected(std::move(engine.error()));

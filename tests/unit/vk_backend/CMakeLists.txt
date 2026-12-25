@@ -31,6 +31,8 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_cn_wino_test.cpp
     net_conv_coopmat_test.cpp
     net_conv_m8_test.cpp
+    net_conv_resident_matrix_test.cpp
+    net_conv_resident_wino_test.cpp
     net_conv_matrix_wino_test.cpp
     net_conv_lane_wino_test.cpp
     net_conv_resident_test.cpp
@@ -73,6 +75,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     table_capture_test.cpp
     rife_fused_chain_test.cpp
     tfix_fused_chain_test.cpp
+    rife_encoder_test.cpp
     rife_fused_test.cpp
     ring_warp_test.cpp
     ../vk_compute/storage_image.cpp
@@ -90,7 +93,8 @@ kirari_add_unit_tests(vk_backend DEVICE
 # on a CPU driver, whose subgroups are too narrow for the shipped modules. The Winograd on cooperative matrices
 # with its products written out (net_conv_matrix_wino_test.cpp), the one by lanes with those of its group
 # (net_conv_lane_wino_test.cpp) and the products of eight rows written out (net_conv_m8_test.cpp), for the same
-# reason.
+# reason. So are the products of every kernel that has a form of net/matrix_form.h, under the name that it gives
+# (matrix_forms, net_rig.h).
 include(KirariSpirv)
 set(shaders "${PROJECT_SOURCE_DIR}/src/gpu/vulkan/shaders")
 kirari_add_spirv(kirari_vk_backend_tests
@@ -102,7 +106,15 @@ kirari_add_spirv(kirari_vk_backend_tests
     "matrix_wino_acc16_emulated|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
     "m8_emulated|${shaders}/net_conv_m8_f16.comp|KIRARI_M8_EMULATED"
     "lane_wino_emulated|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_EMULATED,KIRARI_LANE_DOT2,KIRARI_DOT2_GLSL"
-    "lane_wino_f16p_emulated|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_EMULATED,KIRARI_LANE_PACKED")
+    "lane_wino_f16p_emulated|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_EMULATED,KIRARI_LANE_PACKED"
+    "net_conv_resident_matrix_f16_emulated|${shaders}/net_conv_resident_matrix_f16.comp|KIRARI_MATRIX_EMULATED"
+    "net_conv_resident_matrix_acc16_emulated|${shaders}/net_conv_resident_matrix_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
+    "net_conv_resident_wino_f16_emulated|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_EMULATED"
+    "net_conv_resident_wino_acc16_emulated|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
+    "rife_fused_encode_matrix_emulated|${shaders}/rife_fused_encode_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "rife_fused_glue_matrix_emulated|${shaders}/rife_fused_glue_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "rife_fused_motion_matrix_emulated|${shaders}/rife_fused_motion_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "rife_fused_tables_matrix_emulated|${shaders}/rife_fused_tables_matrix.comp|KIRARI_MATRIX_EMULATED")
 
 # Reference outputs per model (vendor_runtime_test.cpp): recorded under the build folder, then compared with
 # the Vulkan engine when its hardware is there. KIRARI_SPAN_MODEL: AnimeJaNai's real SPAN installed on the

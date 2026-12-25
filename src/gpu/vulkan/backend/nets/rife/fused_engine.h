@@ -30,6 +30,10 @@
 #include "gpu/vulkan/backend/backend.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/program.h"
+#include "gpu/vulkan/backend/nets/kernel_weights.h"
+#include "gpu/vulkan/backend/nets/rife/encoder.h"
+#include "gpu/vulkan/backend/nets/rife/ends.h"
+#include "gpu/vulkan/backend/nets/rife/glue.h"
 #include "gpu/vulkan/backend/nets/rife/textures.h"
 #include "gpu/vulkan/backend/nets/step.h"
 #include "gpu/vulkan/backend/sched/queue.h"
@@ -45,7 +49,8 @@ namespace kirari::gpu::vk {
 
 // The key of an Artifact of this engine:
 // "rife-fused-vk:<h>x<w>:<image|motion|image-cubic>:<d0,d1…>:<fin|fin-fondue>:<artifact0>|<artifact1>…", the
-// artifacts of the pieces (full paths) in the order encoder, blocks 0 to N-1.
+// artifacts of the pieces (full paths) in the order encoder, blocks 0 to N-1; with matrix_blocks, the blocks
+// alone.
 struct RifeFusedKey {
   int height = 0;
   int width = 0;
@@ -56,9 +61,12 @@ struct RifeFusedKey {
   bool fused_tail =
       false;  // the last piece stops at F, the end computes its ConvTranspose (without matrices)
   // The blocks through matrices (with the matrix end): the pieces of blocks 0 to N-2 also stop at F (Nhwc16),
-  // their final ConvTranspose done separately (rife_fused_project_matrix), and the head of the second-to-last
-  // block, reduced by 2, is computed in its glue (rife_glue_conv_block); "fin-matrices" in the key.
+  // one kernel makes the table of a block from it (nets/rife/ends.h), and the head of every block is computed
+  // in its glue (rife_glue_conv_block). The encoder is not a piece: one kernel makes it
+  // (nets/rife/encoder.h). "fin-matrices" in the key.
   bool matrix_blocks = false;
+  // The artifact of block 0.
+  std::size_t first_block() const { return matrix_blocks ? 0 : 1; }
   friend bool operator==(const RifeFusedKey&, const RifeFusedKey&) = default;
 };
 std::string rife_fused_artifact_key(const RifeFusedKey& key);
@@ -105,15 +113,13 @@ struct RifeEnd {
 Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder, const BufferView& input,
                               const RifeTextures& textures, const BufferView& y_last, const RifeEnd& end);
 
-// The block whose glue also computes the first Conv (rife_fused_glue_conv.comp), without writing X_k: the
-// last one, at full resolution (134 MB of X at 1920 × 1088). Its piece is built without its head
-// (net/build.h, head_dropped). The second-to-last, at half resolution (33 MB), only through matrices
-// (matrix_blocks, RifeFusedKey): in FMA, RIFE 4.25 takes 0.6 ms more per image (L4 at 900 MHz, 1080p).
+// The block whose glue also computes the first Conv, without writing X_k; its piece is built without its head
+// (net/build.h, head_dropped). Through matrices (matrix_blocks, RifeFusedKey), every one (nets/rife/glue.h).
+// In FMA (rife_fused_glue_conv.comp), the last one alone, at full resolution (134 MB of X at 1920 × 1088):
+// with the second-to-last one too, RIFE 4.25 takes 0.6 ms more per image (L4 at 900 MHz, 1080p).
 constexpr bool rife_glue_conv_block(const kernels::RifeFusedPlan& plan, int k, bool matrix_blocks = false) {
-  const int last = plan.blocks - 1;
-  if (k < 1 || k > last) return false;
-  const int d = plan.reduce[static_cast<std::size_t>(k)];
-  return (k == last && d == 1) || (matrix_blocks && k == last - 1 && d == 2);
+  if (k < 0 || k >= plan.blocks) return false;
+  return matrix_blocks || (k == plan.blocks - 1 && plan.reduce[static_cast<std::size_t>(k)] == 1);
 }
 // The channels of Y of the last block that the end reads: flow and mask, at the four phases of the
 // DepthToSpace (channels 4c + p for c = 0 to 4). The end computes them itself, from F
@@ -121,68 +127,20 @@ constexpr bool rife_glue_conv_block(const kernels::RifeFusedPlan& plan, int k, b
 // (net/build.h, tail_dropped).
 constexpr int kRifeLastYChannels = 4 * (kernels::kFusedFlowChannels + 1);
 
-// The weights of a layer in the order in which a kernel reads them, in float16 (bits), then its biases in
-// float (over 16 rows for the matrices, the start of their sums), followed by the kernel's constants.
-struct KernelWeights {
-  std::vector<std::uint16_t> weights;
-  std::vector<float> bias;
-};
-// Weights that a kernel of a fused engine takes from a piece, on the device: the first Conv of a block, that
-// its glue computes, or its final ConvTranspose.
-struct TakenWeights {
-  std::optional<Buffer> buffer;  // nothing: the piece keeps its own
-  VkDeviceSize bias_offset = 0;
-  int channels = 0;  // those of the Conv's output, or of F, the input of the ConvTranspose
-  BufferView weights() const;
-  BufferView bias() const;
-};
 // The weights of a head, stored for rife_fused_glue_conv.comp (28 input channels, 16 or 32 outputs).
 // Refusal: ShapeInvalid.
 std::expected<KernelWeights, Refusal> rife_glue_conv_params(const net::ConvHead& head);
 // The weights of the tail (its kRifeLastYChannels outputs), stored for rife_fused_finish_conv.comp: per point
 // class (y & 3, x & 3) and tap. Refusal: ShapeInvalid.
 std::expected<KernelWeights, Refusal> rife_fused_tail_params(const net::ConvTail& tail);
-// Refusal: that of host, those of the allocation and of the upload.
-std::expected<TakenWeights, Refusal> take_weights(VkContext& context, MemoryAllocator& memory,
-                                                  const std::expected<KernelWeights, Refusal>& host,
-                                                  int channels);
 // The weights of the tail stored for rife_fused_finish_matrix.comp: B of each phase of Y and each tap,
 // [phase][tap][channel of F, padded to a multiple of 16][32 channels of Y, the first kRifeLastYChannels
 // non-zero], and the biases of the 32 channels. Refusal: ShapeInvalid.
 std::expected<KernelWeights, Refusal> rife_fused_tail_matrix(const net::ConvTail& tail);
-// The weights of the tail of a block that a glue reads, stored for rife_fused_project_matrix.comp: B of each
-// spatial phase and each tap, [phase][tap][channel of F, padded to a multiple of 16][64 columns: p · 16 + c
-// carries channel 4c + p of Y, zero for c ≥ 13], and the biases of the 64 columns. Refusal: ShapeInvalid.
-std::expected<KernelWeights, Refusal> rife_fused_phase_tail_matrix(const net::ConvTail& tail);
-// The shared memory of rife_fused_project_matrix.comp, in bytes: its window of F, 5 × 17 points of channels
-// FP16 values and pad words, or the tile of Y it writes back (4 × 16 points of 36 words).
-constexpr std::uint32_t rife_fused_project_shared_bytes(int channels, std::uint32_t pad) {
-  const auto words = static_cast<std::uint32_t>(kernels::rife_fused_nhwc16_pitch(channels)) / 2;
-  return std::max(5U * 17U * (words + pad), 4U * 16U * 36U) * 4U;
-}
-// The words that spread the window over the shared-memory banks: 4, or 0 when only the bare window fits
-// max_shared_memory. The 192 channels of block 0 (RIFE 4.22 lite and 4.25) take 34,000 bytes with them and
-// 32,640 without, on drivers that offer 32,768 (AMD on Windows). Nothing when even the bare window is too
-// large.
-constexpr std::optional<std::uint32_t> rife_fused_project_pad(int channels, std::uint32_t max_shared_memory) {
-  for (const std::uint32_t pad : {4U, 0U})
-    if (rife_fused_project_shared_bytes(channels, pad) <= max_shared_memory) return pad;
-  return std::nullopt;
-}
-// The final ConvTranspose of a block through matrices (rife_fused_project_matrix.comp), subgroups of
-// subgroup_size (rife_fused_finish_matrix_subgroup), into table: feature, F in Nhwc16; tail, its weights
-// (rife_fused_phase_tail_matrix). Refusal: FormatUnsupported, the window of F larger than the shared memory
-// (rife_fused_project_pad).
-Done record_rife_fused_project_matrix(PipelineCache& pipelines, Recorder& recorder, const BlockTable& table,
-                                      const BufferView& feature, const TakenWeights& tail,
-                                      std::uint32_t subgroup_size, std::uint32_t max_shared_memory);
-// The weights of a 3 × 3 head stored for a matrix glue: B of each tap, [tap ky·3 + kx][input channel, padded
-// to padded_in with zero weights][output], then the biases repeated over 16 rows and the negative slope (one
-// vec4). The caller checks the shape (rife_glue_conv_matrix, drba_glue_conv_matrix).
+// The weights of a 3 × 3 head stored for DistilDRBA's matrix glue: B of each tap, [tap ky·3 + kx][input
+// channel, padded to padded_in with zero weights][output], then the biases repeated over 16 rows and the
+// negative slope (one vec4). The caller checks the shape (drba_glue_conv_matrix).
 KernelWeights glue_conv_matrix(const net::ConvHead& head, std::size_t padded_in);
-// Those of a RIFE head for rife_fused_glue_conv_matrix.comp: the 28 channels of X padded to 32, the mask
-// after the flow. Refusal: ShapeInvalid.
-std::expected<KernelWeights, Refusal> rife_glue_conv_matrix(const net::ConvHead& head);
 // The subgroup size required by rife_fused_finish_matrix.comp on target: 32 if the device allows requiring
 // it; 0, the matrix end does not run there (its sums hold four subgroups per group).
 std::uint32_t rife_fused_finish_matrix_subgroup(const net::Target& target);
@@ -196,7 +154,8 @@ Done record_rife_fused_finish_conv(PipelineCache& pipelines, Recorder& recorder,
                                    const RifeTextures& textures, const BufferView& feature,
                                    const TakenWeights& tail, const RifeEnd& end);
 // The same on cooperative matrices (rife_fused_finish_matrix.comp), subgroups of subgroup_size
-// (rife_fused_finish_matrix_subgroup): tail, rife_fused_tail_matrix.
+// (rife_fused_finish_matrix_subgroup), for the frame: tail, rife_fused_tail_matrix. The motion variant has
+// its own (nets/rife/ends.h).
 Done record_rife_fused_finish_matrix(PipelineCache& pipelines, Recorder& recorder, const BufferView& input,
                                      const RifeTextures& textures, const BufferView& feature,
                                      const TakenWeights& tail, const RifeEnd& end,
@@ -208,13 +167,14 @@ Done record_rife_fused_glue_conv(PipelineCache& pipelines, Recorder& recorder,
                                  const kernels::RifeFusedPlan& plan, int k, const BufferView& input,
                                  const RifeTextures& textures, unsigned first, const TakenWeights& weights,
                                  const BufferView& head);
-// The same on cooperative matrices (rife_fused_glue_conv_matrix.comp), subgroups of subgroup_size
-// (rife_fused_finish_matrix_subgroup): weights, rife_glue_conv_matrix.
-Done record_rife_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& recorder,
-                                        const kernels::RifeFusedPlan& plan, int k, const BufferView& input,
-                                        const RifeTextures& textures, unsigned first,
-                                        const TakenWeights& weights, const BufferView& head,
-                                        std::uint32_t subgroup_size);
+
+// The layers that the engine computes itself, that the pieces do not have, read from their ONNX.
+struct RifeFusedLayers {
+  std::vector<net::ConvHead> heads;        // of each block rife_glue_conv_block, in order
+  std::optional<net::ConvTail> tail;       // the final ConvTranspose of the last block
+  std::vector<net::ConvTail> block_tails;  // those of blocks 0 to N-2, in order (RifeFusedKey::matrix_blocks)
+  std::optional<net::ConvEncoder> encoder;  // likewise
+};
 
 class RifeFusedEngine final : public Engine {
  public:
@@ -222,20 +182,15 @@ class RifeFusedEngine final : public Engine {
   // with strong motion, plus those of the middle.
   static constexpr std::size_t kMaxSets = (2 * core::kMaxInstantsPerPair) + 4;
 
-  // The loaded pieces (encoder, then one per block): checks their inputs and outputs against the split and
-  // allocates what they exchange. heads: the head of each block rife_glue_conv_block, in order, read from its
-  // ONNX (its piece is deprived of it); tail, the final ConvTranspose of the last block, likewise.
-  // matrix_subgroup: non-zero, the head of the last block and the end are computed on cooperative matrices,
-  // subgroups of this size (record_rife_fused_glue_conv_matrix, record_rife_fused_finish_matrix).
-  // block_tails: the final ConvTranspose of blocks 0 to N-2, in order, when their pieces stop at F
-  // (RifeFusedKey::matrix_blocks, with matrix_subgroup), empty otherwise. Refusal: InputMismatch (piece of
-  // unexpected shape), ShapeInvalid (a split that the tables do not hold: rife_tables_hold), those of the
-  // allocation.
+  // The loaded pieces (RifeFusedKey::artifacts) and the layers that they do not have: checks their inputs and
+  // outputs against the split and allocates what they exchange. target: the device, which says whether the
+  // layers that the engine computes are on its cooperative matrices (fused_glue_matrix_subgroup), and how.
+  // Refusal: InputMismatch (piece of unexpected shape), ShapeInvalid (a split that the tables do not hold:
+  // rife_tables_hold), those of the allocation.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const RifeFusedKey& key,
-      std::vector<std::unique_ptr<VulkanEngine>> pieces, std::span<const net::ConvHead> heads,
-      const std::optional<net::ConvTail>& tail, std::uint32_t matrix_subgroup = 0,
-      std::span<const net::ConvTail> block_tails = {});
+      std::vector<std::unique_ptr<VulkanEngine>> pieces, const RifeFusedLayers& layers,
+      const net::Target& target);
   ~RifeFusedEngine() override;
   RifeFusedEngine(const RifeFusedEngine&) = delete;
   RifeFusedEngine& operator=(const RifeFusedEngine&) = delete;
@@ -276,11 +231,11 @@ class RifeFusedEngine final : public Engine {
   // of block 0, the glues of the others).
   struct Start {
     std::array<BufferView, 1> io{};
-    std::array<std::array<Step, kernels::kFusedImages>, kernels::kFusedImages> packs;  // [image][slot]
+    std::array<std::array<Step, kernels::kFusedImages>, kernels::kFusedImages> images;  // [image][slot]
     std::array<std::array<Step, kernels::kFusedMaxBlocks>, kernels::kFusedImages>
         blocks;  // [slot of A][block]
     void retire(RetiredRecordings& retired) {
-      for (auto& slots : packs)
+      for (auto& slots : images)
         for (Step& step : slots) retired.retire(std::move(step));
       for (auto& steps : blocks)
         for (Step& step : steps) retired.retire(std::move(step));
@@ -294,12 +249,14 @@ class RifeFusedEngine final : public Engine {
   };
 
   Done take(TakenWeights& taken, const std::expected<KernelWeights, Refusal>& host, int channels);
-  Done take_head(int k, const net::ConvHead& head);
-  Done take_tail(int k, const net::ConvTail& tail);
+  Done take_head(int k, const net::ConvHead& head, const net::Target& target);
+  Done take_tail(int k, const net::ConvTail& tail, const net::Target& target);
   // The pieces of the blocks against the split (create), and the weights that they left to the engine.
   Done take_blocks(const RifeFusedKey& key, std::span<const std::unique_ptr<VulkanEngine>> pieces,
-                   std::span<const net::ConvHead> heads, const std::optional<net::ConvTail>& tail,
-                   std::span<const net::ConvTail> block_tails);
+                   const RifeFusedLayers& layers, const net::Target& target);
+  // The encoder, a piece or a kernel.
+  Done take_encoder(std::span<const std::unique_ptr<VulkanEngine>> pieces, const RifeFusedLayers& layers,
+                    const net::Target& target);
   // The layouts of the pieces: X_k read in Nhwc16 or in planes. Refusal: InputMismatch, an F outside Nhwc16
   // (net/build.h, nhwc_output).
   Done read_layouts();
@@ -311,6 +268,9 @@ class RifeFusedEngine final : public Engine {
   Done submit_images(BackendQueue& queue, Start& start, const Ring::Pass& pass);
   // The blocks, each after its glue, image A in slot first; what each found, into the tables.
   Done submit_blocks(BackendQueue& queue, Start& start, unsigned first);
+  // An image into its slot, with its encoding, that the encoder's piece left in the work buffer if there is
+  // one.
+  Done record_image(Recorder& recorder, unsigned slot, const BufferView& planes);
   // The input of block k, image A in slot first.
   Done record_block_input(Recorder& recorder, const BufferView& input, unsigned first, int k);
   // The glue and the head of block k.
@@ -332,6 +292,7 @@ class RifeFusedEngine final : public Engine {
   PipelineCache& pipelines_;
   RifeTextures textures_;
   std::vector<std::unique_ptr<VulkanEngine>> pieces_;
+  std::size_t first_block_ = 1;  // of pieces_
   kernels::RifeFusedPlan plan_;
   int height_ = 0;
   int width_ = 0;
@@ -342,7 +303,11 @@ class RifeFusedEngine final : public Engine {
   // X_k read in Nhwc16 by the head of block k (the build took it, net/build.h, nhwc_input).
   std::array<bool, kernels::kFusedMaxBlocks> x_hwc_{};
   std::array<TakenWeights, kernels::kFusedMaxBlocks> heads_;
+  std::array<EntryCut, kernels::kFusedMaxBlocks> glue_cuts_{};   // through matrices
+  std::array<RifeEndCut, kernels::kFusedMaxBlocks> end_cuts_{};  // likewise
   std::array<TakenWeights, kernels::kFusedMaxBlocks> tails_;
+  TakenWeights encoder_;
+  RifeEncoderCut encoder_cut_;
   // What the pieces read, then what they write. They run one after the other, each after the kernels that use
   // up what the one before it left: one area for all their inputs, one for all their outputs.
   std::optional<Buffer> work_;

@@ -98,9 +98,6 @@ std::ptrdiff_t fused_gates(const vk::net::Program& program) {
   });
 }
 
-// float16 sums round each product of a tile of points, then their combinations.
-constexpr Tolerance kReducedSums{.rtol = 2e-2F, .atol = 2e-2F};
-
 // The settings, against the interpreter.
 void check_layer(WinoRig& w, const Layer& layer, std::span<const vk::net::KernelChoice> settings) {
   NetRig& rig = w.rig;

@@ -93,18 +93,21 @@ std::expected<void, Refusal> split_head(lower::Graph& graph, int channels, bool 
 
 namespace {
 
-struct HeadNodes {
+// A Conv and the LeakyRelu that follows it.
+struct ConvNodes {
   std::size_t conv = 0;
   std::size_t act = 0;
 };
 
-// The Conv that read_head takes: 3 × 3, stride 2, padding 1, without groups or dilation, constant weights and
-// bias, on the in channels of input x.
-bool head_conv(const lower::Graph& graph, const lower::Node& conv, lower::TensorId x, std::int64_t in) {
+// The Conv that read_conv takes: 3 × 3, padding 1, without groups or dilation, constant weights and bias, on
+// the in channels of x.
+bool plain_conv(const lower::Graph& graph, const lower::Node& conv, lower::TensorId x, std::int64_t in,
+                std::int64_t stride) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&conv.attrs);
   if (conv.op != lower::OpKind::Conv || attrs == nullptr || conv.inputs[lower::kConvX] != x) return false;
-  if (attrs->group != 1 || attrs->strides != lower::Pair{2, 2} || attrs->dilations != lower::Pair{1, 1} ||
-      attrs->pads != lower::Quad{1, 1, 1, 1} || attrs->auto_pad != lower::AutoPad::NotSet)
+  if (attrs->group != 1 || attrs->strides != lower::Pair{stride, stride} ||
+      attrs->dilations != lower::Pair{1, 1} || attrs->pads != lower::Quad{1, 1, 1, 1} ||
+      attrs->auto_pad != lower::AutoPad::NotSet)
     return false;
   const lower::Value* w = lower::constant_operand(graph, conv, lower::kConvW);
   if (w == nullptr || w->dims != lower::Dims{w->dims.empty() ? 0 : w->dims[0], in, 3, 3} ||
@@ -139,20 +142,48 @@ std::expected<std::size_t, Refusal> find_tail(const lower::Graph& graph) {
   return static_cast<std::size_t>(writer - graph.nodes.begin());
 }
 
-std::expected<HeadNodes, Refusal> find_head(const lower::Graph& graph) {
-  if (graph.inputs.size() != 1) return refuse(RefusalCode::GraphInvalid, "RIFE head: one input expected");
-  const lower::TensorId x = graph.inputs[0];
-  const lower::Dims& in = graph.tensors[x].dims;
+// The Conv of this stride that alone reads x, of `in` channels, and the LeakyRelu that alone reads it. A file
+// as it is loaded only knows the shape of its inputs.
+std::expected<ConvNodes, Refusal> find_conv(const lower::Graph& graph, lower::TensorId x, std::int64_t in,
+                                            std::int64_t stride) {
   const std::vector<std::vector<std::size_t>> readers = lower::consumers(graph);
-  if (in.size() != 4 || in[1] <= 0 || readers[x].size() != 1)
-    return refuse(RefusalCode::GraphInvalid, "RIFE head: NCHW input read by the head alone expected");
+  if (readers[x].size() != 1)
+    return refuse(RefusalCode::GraphInvalid, "cut layers: a tensor read by a Conv alone expected");
   const std::size_t n = readers[x].front();
-  if (!head_conv(graph, graph.nodes[n], x, in[1]))
-    return refuse(RefusalCode::GraphInvalid, "RIFE head: 3 × 3 Conv of stride 2 with bias expected");
+  if (!plain_conv(graph, graph.nodes[n], x, in, stride))
+    return refuse(RefusalCode::GraphInvalid,
+                  std::format("cut layers: 3 × 3 Conv of stride {} with bias expected", stride));
   const lower::TensorId y = graph.nodes[n].outputs[0];
   if (readers[y].size() != 1 || graph.nodes[readers[y].front()].op != lower::OpKind::LeakyRelu)
-    return refuse(RefusalCode::GraphInvalid, "RIFE head: LeakyRelu after the Conv expected");
-  return HeadNodes{.conv = n, .act = readers[y].front()};
+    return refuse(RefusalCode::GraphInvalid, "cut layers: LeakyRelu after the Conv expected");
+  return ConvNodes{.conv = n, .act = readers[y].front()};
+}
+
+// The channels of the graph's only input.
+std::expected<std::int64_t, Refusal> input_channels(const lower::Graph& graph) {
+  if (graph.inputs.size() != 1) return refuse(RefusalCode::GraphInvalid, "cut layers: one input expected");
+  const lower::Dims& in = graph.tensors[graph.inputs[0]].dims;
+  if (in.size() != 4 || in[1] <= 0)
+    return refuse(RefusalCode::GraphInvalid, "cut layers: NCHW input expected");
+  return in[1];
+}
+
+std::expected<ConvNodes, Refusal> find_head(const lower::Graph& graph) {
+  const auto in = input_channels(graph);
+  if (!in) return std::unexpected(in.error());
+  return find_conv(graph, graph.inputs[0], *in, 2);
+}
+
+ConvHead read_conv(const lower::Graph& graph, const ConvNodes& found) {
+  const lower::Node& conv = graph.nodes[found.conv];
+  const lower::Value* w = lower::constant_operand(graph, conv, lower::kConvW);
+  const lower::Value* b = lower::constant_operand(graph, conv, lower::kConvB);
+  const auto* leaky = std::get_if<lower::LeakyReluAttrs>(&graph.nodes[found.act].attrs);
+  return ConvHead{.out_channels = static_cast<int>(w->dims[0]),
+                  .in_channels = static_cast<int>(w->dims[1]),
+                  .weights = w->f,
+                  .bias = b->f,
+                  .alpha = leaky != nullptr ? leaky->alpha : lower::LeakyReluAttrs{}.alpha};
 }
 
 }  // namespace
@@ -160,15 +191,30 @@ std::expected<HeadNodes, Refusal> find_head(const lower::Graph& graph) {
 std::expected<ConvHead, Refusal> read_head(const lower::Graph& graph) {
   auto found = find_head(graph);
   if (!found) return std::unexpected(found.error());
-  const lower::Node& conv = graph.nodes[found->conv];
-  const lower::Value* w = lower::constant_operand(graph, conv, lower::kConvW);
-  const lower::Value* b = lower::constant_operand(graph, conv, lower::kConvB);
-  const auto* leaky = std::get_if<lower::LeakyReluAttrs>(&graph.nodes[found->act].attrs);
-  return ConvHead{.out_channels = static_cast<int>(w->dims[0]),
-                  .in_channels = static_cast<int>(w->dims[1]),
-                  .weights = w->f,
-                  .bias = b->f,
-                  .alpha = leaky != nullptr ? leaky->alpha : lower::LeakyReluAttrs{}.alpha};
+  return read_conv(graph, *found);
+}
+
+std::expected<ConvEncoder, Refusal> read_encoder(const lower::Graph& graph) {
+  auto in = input_channels(graph);
+  if (!in) return std::unexpected(in.error());
+  ConvEncoder encoder;
+  lower::TensorId x = graph.inputs[0];
+  for (std::size_t l = 0; l < encoder.convs.size(); ++l) {
+    auto found = find_conv(graph, x, *in, l == 0 ? 2 : 1);
+    if (!found) return std::unexpected(found.error());
+    encoder.convs[l] = read_conv(graph, *found);
+    in = encoder.convs[l].out_channels;
+    x = graph.nodes[found->act].outputs[0];
+  }
+  auto last = find_tail(graph);
+  if (!last) return std::unexpected(last.error());
+  if (graph.nodes[*last].inputs[lower::kConvX] != x || lower::consumers(graph)[x].size() != 1)
+    return refuse(RefusalCode::GraphInvalid, "RIFE encoder: three Convs then a ConvTranspose expected");
+  const lower::Value* w = lower::constant_operand(graph, graph.nodes[*last], lower::kConvW);
+  auto tail = read_tail(graph, static_cast<int>(w->dims[1]));
+  if (!tail) return std::unexpected(tail.error());
+  encoder.tail = std::move(*tail);
+  return encoder;
 }
 
 std::expected<void, Refusal> keep_output_channels(lower::Graph& graph, int channels) {

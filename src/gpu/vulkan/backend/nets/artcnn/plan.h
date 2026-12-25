@@ -67,7 +67,7 @@ std::vector<Form> forms(std::uint32_t channels, const Frame& frame, const Device
 
 // The cuts worth a run on the card. For the lanes, the best heights by calculation, for as many groups at
 // once as a card may take; with the matrix units, a group for each compute unit, whose shared memory it
-// fills. compute_units: DeviceProfile::compute_units.
+// fills. compute_units: net::Target::compute_units.
 std::vector<std::uint32_t> cuts(const Form& form, const Frame& frame, std::uint32_t compute_units);
 
 // The small frame of the check on the card, and its cut: every border, every corner, a group that starts in

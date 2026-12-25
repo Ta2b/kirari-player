@@ -1,0 +1,281 @@
+#version 450
+// 3 × 3 Conv of stride 1 by Winograd F(2 × 2, 3 × 3) (Lavin and Gray, 2015), whose weights stay in the registers of
+// its subgroups, on cooperative matrices of 16 × 16 × 16 with float sums (net/conv_resident_wino.h): 16 products for four
+// pixels instead of 36. The scheme is that of gpu/nvidia/kernels/conv/residual.cuh.
+//
+// The image is cut in strips of ACROSS cells of 2 × 2 pixels, whose rows follow each other in one list, a strip after
+// the other, an image after the other. A group takes its share of this list, one row of cells (a unit) after the other;
+// the input channels of a unit go by CHUNK × 16, a step each.
+//
+// The two transforms are apart. An invocation takes a column of the input to the four points of the rows, and shared
+// memory holds the columns at these points. Each of four subgroups has a point of the rows: it reads the columns there as
+// matrices, takes them to the four points of the columns in its registers, and multiplies. At the end of a unit it leaves
+// two columns of sums instead of four points. An invocation then adds up those of the four subgroups, for the two pixels
+// of a column of a cell, adds the residual and writes.
+//
+// A step multiplies the columns that the one before left. Meanwhile it reads those of the next one from the memory, and
+// at the start of a unit it writes the unit before. One barrier ends it.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#include "net_tensor.glsl"
+#include "net_activation.glsl"
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+layout(local_size_x_id = 31) in;
+
+#include "net_conv_shape.glsl"
+layout(constant_id = 30) const uint OUTS = 1;    // tiles of 16 output channels of a group
+layout(constant_id = 32) const uint PARTS = 1;   // subgroups that share the input channels of a point of the rows
+layout(constant_id = 33) const uint B_COLS = 0;  // 1: weight tiles stored in columns
+layout(constant_id = 34) const uint CHUNK = 1;   // tiles of 16 input channels of a step
+layout(constant_id = 35) const uint SAME = 0;    // 1: the residual is x
+
+const uint LANES = 32u;
+const uint PAIRS = 16u;          // of columns in a unit: the rows of a matrix
+const uint ACROSS = PAIRS - 1u;  // its cells, each between two pairs
+const uint KT = (CIN + 15u) / 16u;
+const uint NT = (COUT + 15u) / 16u;
+const uint STEPS = KT / CHUNK;                 // of a unit
+const uint MINE = CHUNK / PARTS;               // tiles of input channels of a subgroup in a step
+const uint HELD = 4u * STEPS * MINE * OUTS;    // tiles of weights of a subgroup
+const uint STRIPS = (WOUT + 2u * ACROSS - 1u) / (2u * ACROSS);
+const uint ROWS = (HOUT + 1u) / 2u;            // of cells
+
+// Shared memory, in uvec4. The columns of two steps: [point of the rows][pair][side][eight channels], and an empty one
+// after each pair (no bank conflict between the rows of a matrix); the last pair is one that the sixteenth row of the
+// right-hand columns reads for nothing. The sums of a unit, or of two when a unit is a step: [part][point of the
+// rows][side][tile of outputs][cell][eight channels].
+const uint PACKS = 2u * CHUNK;
+const uint PITCH = 2u * PACKS + 1u;
+const uint PLANE = PAIRS * PITCH;
+const uint COLUMNS_Q = 4u * PLANE + PITCH;
+const uint TILE_Q = 32u;
+const uint SUMS_AT = 2u * COLUMNS_Q;
+const uint SUMS_Q = PARTS * 4u * 2u * OUTS * TILE_Q;
+const uint COPIES = 1u + 1u / STEPS;
+const uint SCRATCH_Q = SUMS_AT + COPIES * SUMS_Q;
+
+layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } src4;
+// The tiles of the weights: [point of the rows][point of the columns][input channels / 16][output channels / 16].
+layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 4) readonly buffer Residual { uvec4 v[]; } res4;
+layout(std430, binding = 5) writeonly buffer Destination { uvec4 v[]; } dst4;
+
+#ifdef KIRARI_MATRIX_EMULATED
+shared uvec4 scratch[SCRATCH_Q + TILE_Q * (gl_WorkGroupSize.x / LANES)];  // and the matrix of a product
+#else
+shared uvec4 scratch[SCRATCH_Q];
+#endif
+#define MATRIX_INPUT_STRIDE PITCH
+#define MATRIX_PRODUCT_STRIDE 2u
+#include "net_matrix.glsl"
+
+// --- The list of units ---
+
+struct Spot {
+  uint image, strip, row;
+};
+Spot spot(uint unit) {
+  const uint strip = unit / ROWS;
+  return Spot(strip / STRIPS, strip % STRIPS, unit % ROWS);
+}
+
+// --- The columns of the input ---
+
+// The last invocations of a group take them, one for a side of a pair and eight channels.
+const uint TAKEN = PAIRS * 2u * PACKS;
+uint taker() { return gl_LocalInvocationIndex + TAKEN - gl_WorkGroupSize.x; }  // TAKEN and more: none
+
+uvec4 read_rows[4];
+uint known;  // a bit for each one inside the image
+void ask_columns(Spot at, uint chunk) {
+  const uint i = taker(), side = i / PACKS;
+  if (i >= TAKEN) return;
+  // Both wrap above every size before the first row or column.
+  const uint x = at.strip * (2u * ACROSS) + side - 1u, y = 2u * at.row - 1u;
+  uint place[4];
+  known = 0u;
+  [[unroll]] for (uint r = 0u; r < 4u; ++r) {
+    const bool inside = x < WIN && y + r < HIN;
+    known |= inside ? 1u << r : 0u;
+    place[r] = inside ? ((at.image * HIN + y + r) * WIN + x) * (CXP / 8u) + chunk * PACKS + i % PACKS : 0u;
+  }
+  [[unroll]] for (uint r = 0u; r < 4u; ++r) read_rows[r] = src4.v[place[r]];
+}
+void store_columns(uint step_) {
+  const uint i = taker(), side = i / PACKS;
+  if (i >= TAKEN) return;
+  uvec4 d[4];
+  [[unroll]] for (uint w = 0u; w < 4u; ++w) {
+    f16vec2 e[4];
+    [[unroll]] for (uint r = 0u; r < 4u; ++r)
+      e[r] = unpackFloat2x16((known >> r & 1u) != 0u ? read_rows[r][w] : 0u);
+    d[0][w] = packFloat2x16(e[0] - e[2]);
+    d[1][w] = packFloat2x16(e[1] + e[2]);
+    d[2][w] = packFloat2x16(e[2] - e[1]);
+    d[3][w] = packFloat2x16(e[1] - e[3]);
+  }
+  const uint to = (step_ & 1u) * COLUMNS_Q + side / 2u * PITCH + side % 2u * PACKS + i % PACKS;
+  [[unroll]] for (uint p = 0u; p < 4u; ++p) scratch[to + p * PLANE] = d[p];
+}
+
+// --- The products ---
+
+uint point, part;  // of the subgroup
+uint first_out;    // tile of outputs of the group
+// [step][input channels / 16][point of the columns][output channels / 16]
+uint held_tile(uint i) {
+  const uint o = i % OUTS, x = i / OUTS % 4u, k = i / (4u * OUTS) % MINE, chunk = i / (4u * OUTS * MINE);
+  return ((point * 4u + x) * KT + chunk * CHUNK + part * MINE + k) * NT + first_out + o;
+}
+
+// Four columns, taken to a point.
+#ifdef KIRARI_MATRIX_EMULATED
+MatrixInput column_point(const MatrixInput c[4], uint x) {
+  MatrixHalves a = matrix_halves_from_scratch(c[x == 0u ? 0u : (x == 2u ? 2u : 1u)]);
+  const MatrixHalves b = matrix_halves_from_scratch(c[x < 2u ? 2u : (x == 2u ? 1u : 3u)]);
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) a.v[e] = x == 1u ? a.v[e] + b.v[e] : a.v[e] - b.v[e];
+  const uint slot = SCRATCH_Q + TILE_Q * MATRIX_GROUP;
+  matrix_barrier();  // the product before has read its own
+  matrix_to_scratch(a, slot);
+  matrix_barrier();
+  return slot;
+}
+#else
+MatrixInput column_point(const MatrixInput c[4], uint x) {
+  if (x == 0u) return matrix_input_minus(c[0], c[2]);
+  if (x == 1u) return matrix_input_plus(c[1], c[2]);
+  if (x == 2u) return matrix_input_minus(c[2], c[1]);
+  return matrix_input_minus(c[1], c[3]);
+}
+#endif
+
+uint sums_at(uint unit) { return SUMS_AT + (COPIES == 2u ? (unit & 1u) * SUMS_Q : 0u); }
+
+void leave_sums(uint unit, uint side, uint o, MatrixFloats sums) {
+  MatrixHalves h;
+  [[unroll]] for (uint e = 0u; e < MATRIX_VALUES(h); ++e) MATRIX_VALUE(h, e) = float16_t(MATRIX_VALUE(sums, e));
+  matrix_to_scratch(h, sums_at(unit) + (((part * 4u + point) * 2u + side) * OUTS + o) * TILE_Q);
+}
+
+// --- The outputs ---
+
+// The first invocations of a group write them, one for a side of a cell and eight channels.
+const uint WRITTEN = 2u * OUTS * TILE_Q;
+const uint TURNS = (WRITTEN + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
+
+uvec4 left[TURNS * PARTS * 4u];
+uvec4 residual[TURNS * 2u];
+vec4 base[TURNS * 2u];  // the biases of its channels
+uint pixel_at(Spot at, uint i, uint r) {
+  const uint x = at.strip * (2u * ACROSS) + i % TILE_Q / 2u * 2u + i / (TILE_Q * OUTS), y = 2u * at.row + r;
+  // Nothing to write in the sixteenth cell, nor beyond the image.
+  return i < WRITTEN && i % TILE_Q < 2u * ACROSS && x < WOUT && y < HOUT ? (at.image * HOUT + y) * WOUT + x : ~0u;
+}
+uint pack_at(uint i) { return (first_out + i / TILE_Q % OUTS) * 2u + i % 2u; }
+void ask_outputs(Spot at, uint unit) {
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {
+    const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, WRITTEN - 1u);
+    const uint side = i / (TILE_Q * OUTS), o = i / TILE_Q % OUTS;
+    [[unroll]] for (uint p = 0u; p < PARTS * 4u; ++p)
+      left[q * PARTS * 4u + p] = scratch[sums_at(unit) + ((p * 2u + side) * OUTS + o) * TILE_Q + i % TILE_Q];
+    if (RESIDUAL == 0u) continue;
+    [[unroll]] for (uint r = 0u; r < 2u; ++r) {
+      const uint pixel = pixel_at(at, i, r), of = pixel == ~0u ? 0u : pixel;
+      residual[q * 2u + r] = SAME == 1u ? src4.v[of * (CXP / 8u) + pack_at(i)] : res4.v[of * (CRP / 8u) + pack_at(i)];
+    }
+  }
+}
+void write_outputs(Spot at) {
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {
+    const uint i = gl_LocalInvocationIndex + q * gl_WorkGroupSize.x;
+    uvec4 to[2];
+    [[unroll]] for (uint w = 0u; w < 4u; ++w) {
+      vec2 m[4];
+      [[unroll]] for (uint p = 0u; p < 4u; ++p) {
+        m[p] = unpackHalf2x16(left[q * PARTS * 4u + p][w]);
+        [[unroll]] for (uint of = 1u; of < PARTS; ++of) m[p] += unpackHalf2x16(left[(q * PARTS + of) * 4u + p][w]);
+      }
+      const vec2 b = w % 2u == 0u ? base[q * 2u + w / 2u].xy : base[q * 2u + w / 2u].zw;
+      vec2 o[2];
+      o[0] = m[0] + m[1] + m[2] + b;
+      o[1] = m[1] - m[2] - m[3] + b;
+      [[unroll]] for (uint r = 0u; r < 2u; ++r) {
+        if (RESIDUAL == 1u) o[r] += unpackHalf2x16(residual[q * 2u + r][w]);
+        to[r][w] = packFloat2x16(f16vec2(to_half(net_activate(ACT, o[r].x, ALPHA, LO, HI, 0.0)),
+                                         to_half(net_activate(ACT, o[r].y, ALPHA, LO, HI, 0.0))));
+      }
+    }
+    [[unroll]] for (uint r = 0u; r < 2u; ++r) {
+      const uint pixel = pixel_at(at, i, r);
+      if (pixel != ~0u) dst4.v[pixel * (CYP / 8u) + pack_at(i)] = to[r];
+    }
+  }
+}
+
+// --- The list, unit after unit ---
+
+void main() {
+  const uint units = N * STRIPS * ROWS, groups = gl_NumWorkGroups.x, g = gl_WorkGroupID.x;
+  const uint first = g * (units / groups) + min(g, units % groups);
+  const uint count = units / groups + (g < units % groups ? 1u : 0u);
+  point = MATRIX_GROUP % 4u;
+  part = MATRIX_GROUP / 4u;
+  first_out = gl_WorkGroupID.y * OUTS;
+  if (count == 0u) return;
+
+  ask_columns(spot(first), 0u);
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {
+    const uint c = pack_at(min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, WRITTEN - 1u)) * 8u;
+    [[unroll]] for (uint e = 0u; e < 8u; ++e) base[q * 2u + e / 4u][e % 4u] = bias.v[c + e];
+  }
+  MatrixWeights held[HELD];
+  [[unroll]] for (uint i = 0u; i < HELD; ++i) held[i] = matrix_weights(held_tile(i));
+  barrier();
+  store_columns(0u);
+  barrier();
+
+  MatrixSums sums[4u * OUTS];
+  [[unroll]] for (uint i = 0u; i < 4u * OUTS; ++i) sums[i] = matrix_sums(0.0);
+  // Unit u ends the unit before it; the last turn only does that.
+  [[dont_unroll]] for (uint u = 0u; u <= count; ++u) {
+    [[unroll]] for (uint chunk = 0u; chunk < STEPS; ++chunk) {
+      const uint n = u * STEPS + chunk;
+      const bool more = n + 1u < count * STEPS;
+      if (more) ask_columns(spot(first + (chunk + 1u == STEPS ? u + 1u : u)), (chunk + 1u) % STEPS);
+      if (chunk == 0u && u > 0u) ask_outputs(spot(first + u - 1u), u - 1u);
+      if (u < count) {
+        [[unroll]] for (uint k = 0u; k < MINE; ++k) {
+          const uint at = (n & 1u) * COLUMNS_Q + point * PLANE + 2u * (part * MINE + k);
+          MatrixInput c[4];
+          [[unroll]] for (uint i = 0u; i < 4u; ++i) c[i] = matrix_input(at + i / 2u * PITCH + i % 2u * PACKS);
+          [[unroll]] for (uint x = 0u; x < 4u; ++x) {
+            const MatrixInput d = column_point(c, x);
+            [[unroll]] for (uint o = 0u; o < OUTS; ++o)
+              sums[x * OUTS + o] =
+                  matrix_multiply_add(d, held[((chunk * MINE + k) * 4u + x) * OUTS + o], sums[x * OUTS + o]);
+          }
+        }
+        if (chunk + 1u == STEPS) {
+          [[unroll]] for (uint o = 0u; o < OUTS; ++o) {
+            const MatrixSums odd = matrix_minus(sums[OUTS + o], sums[2u * OUTS + o]);
+            leave_sums(u, 0u, o, matrix_floats(matrix_plus(matrix_plus(sums[o], sums[OUTS + o]), sums[2u * OUTS + o])));
+            leave_sums(u, 1u, o, matrix_floats(matrix_minus(odd, sums[3u * OUTS + o])));
+          }
+          [[unroll]] for (uint i = 0u; i < 4u * OUTS; ++i) sums[i] = matrix_sums(0.0);
+        }
+      }
+      if (more) store_columns(n + 1u);
+      if (chunk == 0u && u > 0u) write_outputs(spot(first + u - 1u));
+      barrier();
+      if (u == count) break;
+    }
+  }
+}

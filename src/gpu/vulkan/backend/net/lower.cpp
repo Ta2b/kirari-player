@@ -15,6 +15,8 @@
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_matrix_wino.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
+#include "gpu/vulkan/backend/net/conv_resident_matrix.h"
+#include "gpu/vulkan/backend/net/conv_resident_wino.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/params.h"
@@ -208,6 +210,8 @@ void Lowerer::emit_linear(std::size_t node, std::string shader, std::vector<std:
 // --- Dispatching a node ---
 
 std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const KernelChoice& choice) {
+  if (choice.variant.starts_with(detail::kMatrixResident)) return conv_resident_matrix(index, choice);
+  if (choice.variant.starts_with(detail::kResidentWino)) return conv_resident_wino(index, choice);
   if (choice.variant == detail::kMatrixM8) return conv_matrix_m8(index, choice);
   if (detail::cn_wino_channels(choice.variant)) return conv_cn_wino(index, choice);
   if (detail::wino_tiles_base(choice.variant)) return conv_wino_tiles(index, choice);

@@ -201,7 +201,7 @@ TEST_CASE("ArtCNN's kernel: matrix units against the processor", "[vk_backend][a
   };
   for (const auto& [frame, groups] :
        {Cut{{24, 130}, 5}, Cut{{23, 130}, 5}, Cut{{41, 64}, 1}, Cut{{2, 66}, 3}, Cut{{7, 118}, 40},
-        Cut{{100, 200}, 7}, Cut{{181, 254}, profile.compute_units}})
+        Cut{{100, 200}, 7}, Cut{{181, 254}, profile.target.compute_units}})
     check(rig, form, frame, groups, kHalfSums);
 }
 

@@ -5,6 +5,7 @@
 // as a residual (same model, two artifacts).
 #pragma once
 
+#include <array>
 #include <expected>
 #include <vector>
 
@@ -57,6 +58,16 @@ struct ConvTail {
 
 // Refusal: GraphInvalid (expected structure missing), ShapeInvalid (channels outside ]0, C]).
 std::expected<ConvTail, Refusal> read_tail(const lower::Graph& graph, int channels);
+
+// The encoder of fused RIFE, whole: the head, two 3 × 3 Convs of stride 1, each followed by a LeakyRelu of
+// the same slope as the head's, then the tail, the only layers of the graph. A single kernel computes it
+// (rife_fused_encode_matrix.comp).
+struct ConvEncoder {
+  std::array<ConvHead, 3> convs;
+  ConvTail tail;
+};
+// Refusal: GraphInvalid (another structure).
+std::expected<ConvEncoder, Refusal> read_encoder(const lower::Graph& graph);
 
 // The tail removed: the graph's output becomes the ConvTranspose's input (same shape). Refusal: those of
 // read_tail.
