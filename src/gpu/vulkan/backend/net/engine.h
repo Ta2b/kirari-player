@@ -143,6 +143,8 @@ class NetEngine {
         options_(std::move(options)),
         destroyed_(context.destroyed()) {}
   std::expected<void, Refusal> prepare(PipelineCache& pipelines);
+  // The weights on the device, uploaded once; the host frees its own.
+  std::expected<void, Refusal> keep_weights(VkDeviceSize alignment);
   // The activations and the work buffer, whole, with this word (NetEngineOptions::fill).
   std::expected<void, Refusal> fill(std::uint32_t word);
   // The dispatches of each run: the program after the ones of the load.

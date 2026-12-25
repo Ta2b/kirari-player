@@ -167,33 +167,7 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
     arena_ = std::move(*arena);
   }
 
-  // The blobs end to end, each aligned like a storage buffer view, uploaded once.
-  VkDeviceSize total = 0;
-  for (const auto& blob : program_.blobs) {
-    blob_offsets_.push_back(total);
-    total = align(total + std::max<VkDeviceSize>(blob.size(), 4), alignment);
-  }
-  if (total > 0) {
-    std::vector<std::byte> bytes(total, std::byte{0});
-    for (std::size_t k = 0; k < program_.blobs.size(); ++k) {
-      std::memcpy(bytes.data() + blob_offsets_[k], program_.blobs[k].data(), program_.blobs[k].size());
-    }
-    auto blobs = Buffer::create(context_, memory_, total, MemoryUse::Device);
-    if (!blobs) return std::unexpected(blobs.error());
-    if (auto ok = upload(context_, memory_, *blobs, 0, bytes); !ok) return std::unexpected(ok.error());
-    blobs_ = std::move(*blobs);
-  }
-  // The weights now live on the device: the host only keeps their sizes.
-  for (const auto& blob : program_.blobs) blob_sizes_.push_back(std::max<VkDeviceSize>(blob.size(), 4));
-  program_.blobs.clear();
-  program_.blobs.shrink_to_fit();
-  // The graph only serves for its shapes, types and names now: its constants (the original weights, in
-  // float32 on the host) are freed, they are not read again.
-  for (lower::Tensor& tensor : graph_.tensors) {
-    if (tensor.kind != lower::TensorKind::Constant) continue;
-    std::vector<float>().swap(tensor.value.f);
-    std::vector<std::int64_t>().swap(tensor.value.i);
-  }
+  if (auto ok = keep_weights(alignment); !ok) return ok;
   auto dummy = Buffer::create(context_, memory_, alignment, MemoryUse::Device);
   if (!dummy) return std::unexpected(dummy.error());
   const std::vector<std::byte> zeros(alignment, std::byte{0});
@@ -223,6 +197,37 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
   if (options_.fill)
     if (auto ok = fill(*options_.fill); !ok) return ok;
   return run_slices(0, constant_dispatches_, {}, {});
+}
+
+std::expected<void, Refusal> NetEngine::keep_weights(VkDeviceSize alignment) {
+  // The blobs end to end, each aligned like a storage buffer view, uploaded once.
+  VkDeviceSize total = 0;
+  for (const auto& blob : program_.blobs) {
+    blob_offsets_.push_back(total);
+    total = align(total + std::max<VkDeviceSize>(blob.size(), 4), alignment);
+  }
+  if (total > 0) {
+    std::vector<std::byte> bytes(total, std::byte{0});
+    for (std::size_t k = 0; k < program_.blobs.size(); ++k) {
+      std::memcpy(bytes.data() + blob_offsets_[k], program_.blobs[k].data(), program_.blobs[k].size());
+    }
+    auto blobs = Buffer::create(context_, memory_, total, MemoryUse::Device);
+    if (!blobs) return std::unexpected(blobs.error());
+    if (auto ok = upload(context_, memory_, *blobs, 0, bytes); !ok) return std::unexpected(ok.error());
+    blobs_ = std::move(*blobs);
+  }
+  // The weights now live on the device: the host only keeps their sizes.
+  for (const auto& blob : program_.blobs) blob_sizes_.push_back(std::max<VkDeviceSize>(blob.size(), 4));
+  program_.blobs.clear();
+  program_.blobs.shrink_to_fit();
+  // The graph only serves for its shapes, types and names now: its constants (the original weights, in
+  // float32 on the host) are freed, they are not read again.
+  for (lower::Tensor& tensor : graph_.tensors) {
+    if (tensor.kind != lower::TensorKind::Constant) continue;
+    std::vector<float>().swap(tensor.value.f);
+    std::vector<std::int64_t>().swap(tensor.value.i);
+  }
+  return {};
 }
 
 std::expected<void, Refusal> NetEngine::fill(std::uint32_t word) {
