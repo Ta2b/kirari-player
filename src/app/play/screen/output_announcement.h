@@ -1,4 +1,4 @@
-// What an HDR10 output announces to the display and what the grade's last pass compresses for
+// What an HDR10 output announces to the display and what the grade compresses for
 // (--hdr-metadata), from what the system, the option, the grade and the swapchain give. The swapchain's
 // format itself is libplacebo's choice, among those the surface offers. Pure.
 #pragma once
@@ -24,7 +24,7 @@ struct OutputFacts {
   std::optional<double> screen_nits;  // the screen contract's peak, in content units
 };
 struct OutputAnnouncement {
-  bool compress = false;  // the last pass runs, towards the panel's peak
+  bool compress = false;  // the grade compresses towards the panel's peak
   double max_nits = 0.0;  // the announced maximum; 0: plain HDR10, which libplacebo announces at 10,000 nits
   friend bool operator==(const OutputAnnouncement&, const OutputAnnouncement&) = default;
 };

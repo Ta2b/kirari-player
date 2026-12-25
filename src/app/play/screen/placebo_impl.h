@@ -374,8 +374,7 @@ struct PlaceboScreen::Impl {
   void announce_grade(const RingFrame* frame);
   // The same on the output the image really has, then publishing to the grade before the warp.
   void ready_grade();
-  // The mask view, the glow and the emitters' trials (GradeParams::fx_*).
-  int look_path_noted = -1;  // the look's path in the log (note_look_path); -1: not said yet
+  bool grade_failed_noted = false;  // the pass the GPU refused, said once in the log
   void take_frame_marks(const RingFrame* frame) {
     frame_debanded = frame != nullptr && frame->debanded;
     frame_graded_for = frame != nullptr ? frame->graded : 0;
@@ -418,7 +417,6 @@ struct PlaceboScreen::Impl {
   void take_next_grade(const RingFrame* frame);
   // Loads into the grade the choice that goes with this target; graded() says whether it applies to a target.
   void select_grade(const pl_color_space& target);
-  void note_look_path(const render::GradeParams& params);
   bool graded(const pl_color_space& target) const;
   // That of the last presentation; the one expected from an output just asked for (request_output).
   pl_color_space target_color{};

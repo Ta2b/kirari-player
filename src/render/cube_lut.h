@@ -43,16 +43,15 @@ struct LookChain {
   bool active() const;  // at least one LUT applies
 };
 
-// The color `c` passed through the stack as in the look hook: at each LUT, input clamped to [0, 1], trilinear
-// lookup, blend at its strength. The shader's computation for c in [0, 1]; `c` itself is clamped here, the
-// shader's blend is not.
+// The color `c` passed through the stack: at each LUT, input clamped to [0, 1], trilinear lookup, blend at
+// its strength. The computation of the grade's table (shaders/grade-table.glsl).
 std::array<float, 3> sample_chain(const LookChain& chain, std::array<float, 3> c);
 
 // A LUT stack reduced to a single table of size³ points (--bake-looks, for another player). An approximation:
 // between two points the table interpolates the whole stack instead of walking it, up to 18 10-bit PQ codes
-// off at 65 points for the shipped stack. The player itself reads it from a 129-point table built on the GPU
-// (render/look_table.h), with the exact stack as a fallback. A stack of a single 17- or 33-point LUT is
-// redone at 65 points without error.
+// off at 65 points for the shipped stack. The player itself reads the stack from a finer table, built on the
+// GPU with the compression toward the display (render/grade_pass.h). A stack of a single 17- or 33-point LUT
+// is redone at 65 points without error.
 CubeLut compose_luts(std::span<const CubeLut* const> luts, std::span<const double> mixes,
                      int size = kLutMaxSize);
 
@@ -60,25 +59,16 @@ CubeLut compose_luts(std::span<const CubeLut* const> luts, std::span<const doubl
 // within 1e-6.
 std::string write_cube(const CubeLut& lut);
 
-// The text of a libplacebo //!TEXTURE block (rgba32f, linear, clamped edges) named `name`, data included.
-std::string lut_texture_block(const CubeLut& lut, std::string_view name);
-
 // The LUT entries that are never used: some HDR LUTs return (0, 0, 0) for colors outside their input gamut (a
 // third of the cube for "HDR grading base"). Interpolation between a valid area and this black darkens pixels
 // near the edge; these entries (black output for an input that is not) are copied from the nearest valid
 // neighbor. Returns the number of entries replaced.
 std::size_t fill_unreachable(CubeLut& lut);
 
-// The trilinear lookup of the texture (like the look hook): point c, clamped to [0, 1]³, falls at c × (size −
-// 1) in the grid.
+// The trilinear lookup of a LUT: point c, clamped to [0, 1]³, falls at c × (size − 1) in the grid.
 std::array<float, 3> sample_lut(const CubeLut& lut, const std::array<float, 3>& c);
 
 // The neutral LUT (identity) of `size` points.
 CubeLut identity_lut(int size);
-
-// A LUT whose name or title has one of the whole words "pq", "hdr", "hdr10", "st2084", "2084", "bt2020" or
-// "rec2020" expects PQ BT.2020 (graded for HDR); any other is read as an SDR BT.709 LUT ("look_2020" is a
-// dated SDR LUT).
-bool look_is_pq(std::string_view name, std::string_view title);
 
 }  // namespace kirari::render

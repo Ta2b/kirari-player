@@ -230,7 +230,7 @@ std::optional<Refusal> FrameExport::grade_problem(PlaceboScreen& screen, const F
   return std::nullopt;
 }
 
-// Its parameters and the exported frame rate. In PQ, the last pass compresses towards the file's peak as
+// Its parameters and the exported frame rate. In PQ, the grade compresses towards the file's peak as
 // playback does towards the screen's, at the content's reference white (203 nits: PQ goes through as is, as
 // under Windows).
 std::expected<void, Refusal> FrameExport::open_grade(pl_gpu gpu) {
@@ -416,6 +416,8 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, double shape,
   const bool rendered = pl_render_image(renderer_, &image, &target, &params);
   Converted out = given_back(std::nullopt);  // the copy reads the output textures, not the slot
   if (!rendered) out.failure = Refusal{RefusalCode::VendorCallFailed, "export: pl_render_image"};
+  // libplacebo drops a hook that fails and renders all the same: the file would come out without its grade.
+  if (grade_ && grade_->failed()) out.failure = Refusal{RefusalCode::VendorCallFailed, "export: HDR grade"};
   return out;
 }
 

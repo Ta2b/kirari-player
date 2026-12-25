@@ -35,7 +35,7 @@ struct GradeCurve {
   friend bool operator==(const GradeCurve&, const GradeCurve&) = default;
 };
 
-// The curve of an HDR10 grade, with the LUTs of its stack and its last pass (nothing: that pass is skipped).
+// The curve of an HDR10 grade, with the LUTs of its stack and its compression (nothing: skipped).
 GradeCurve grade_curve(const GradeParams& params, std::span<const CubeLut* const> luts,
                        const std::optional<OutputTune>& tune);
 

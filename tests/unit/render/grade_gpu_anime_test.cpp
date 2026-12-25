@@ -258,12 +258,11 @@ TEST_CASE("anime HDR: deep blacks follow the series, not the shot (P3.52)", "[re
         Catch::Approx(luma(graded_rgb(gpu, dim, dark_shot)[mid])).epsilon(0.01));
 }
 
-TEST_CASE("anime HDR: the output stays opaque when the last pass is skipped (D23-04)", "[render][gpu]") {
+TEST_CASE("anime HDR: the output stays opaque (D23-04)", "[render][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
-  // PQ output without metadata, true black off: the end-of-grade pass is skipped (//!WHEN), and the anime
-  // pass's alpha reaches the target. It used to carry the emitter mask, 0 with the detector off.
+  // The alpha used to carry the emitter mask to the target, 0 with the detector off.
   const std::vector<std::uint16_t> pixels = graded_image(gpu, ramp(1000.0, 1.0, 1.0), anime_params());
   const std::size_t row = static_cast<std::size_t>(kSide / 2) * kSide;
   for (std::size_t x = 0; x < static_cast<std::size_t>(kSide); x += 37) {
@@ -276,24 +275,25 @@ TEST_CASE("anime HDR: a saturated colour above the display's peak keeps its hue 
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
-  // An orange ramp, toward a 1000-nit display under a KDE SDR brightness of 406 (k = 2), without a stack: the
-  // curve compresses nothing, and the top of the ramp passes the panel's peak once multiplied by k. A
-  // per-channel clip there made G/R rise (toward yellow).
-  constexpr double kK = 2.0;
-  gpu.grade->set_kwin_match(Grade::KwinMatch{.reference = 203.0 * kK, .peak = 1000.0});
-  const std::vector<Rgb> out = graded_rgb(gpu, ramp(10000.0, 0.45, 0.08), anime_params());
+  // An orange ramp up to the source's white, toward a 400-nit display under a KDE SDR brightness of 609 (k =
+  // 3), without a stack: the curve compresses nothing, and the top of the ramp passes the panel's peak once
+  // multiplied by k. A per-channel clip there made G/R rise (toward yellow).
+  constexpr double kK = 3.0;
+  constexpr double kPanel = 400.0;
+  gpu.grade->set_kwin_match(Grade::KwinMatch{.reference = 203.0 * kK, .peak = kPanel});
+  const std::vector<Rgb> out = graded_rgb(gpu, ramp(203.0, 0.45, 0.08), anime_params());
   gpu.grade->set_kwin_match(std::nullopt);
   // The output's signal is displayed nits / k. The brightest pixel whose red stays clearly under the peak,
   // and the top of the ramp.
   std::size_t below = 0;
   for (std::size_t x = 0; x < out.size(); ++x)
-    if (out[x][0] * kK < 0.8 * kPeak) below = x;
+    if (out[x][0] * kK < 0.8 * kPanel) below = x;
   const Rgb& top = out.back();
   REQUIRE(out[below][0] > 1.0);
   INFO("below the peak: R " << out[below][0] * kK << " G " << out[below][1] * kK << "; top: R " << top[0] * kK
                             << " G " << top[1] * kK << " (displayed nits)");
-  REQUIRE(top[0] * kK >= 0.99 * kPeak);  // the top does reach the peak: the case is exercised
-  CHECK(std::max({top[0], top[1], top[2]}) * kK <= kPeak * 1.01);
+  REQUIRE(top[0] * kK >= 0.99 * kPanel);  // the top does reach the peak: the case is exercised
+  CHECK(std::max({top[0], top[1], top[2]}) * kK <= kPanel * 1.01);
   CHECK(top[1] / top[0] <= out[below][1] / out[below][0] + 0.03);
 }
 

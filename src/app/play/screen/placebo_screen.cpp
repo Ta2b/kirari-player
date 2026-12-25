@@ -224,8 +224,8 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
   add(std::array{sharp});
   if (graded_now && grade) {
     add(grade->hooks());
-    // A look table that failed while rendering hands over to the stack: said once, as at a settings change.
-    if (look_path_noted == 0 && !grade->look_table_active()) note_look_path(grade->params());
+    if (grade->failed() && !std::exchange(grade_failed_noted, true))
+      channel->warn("HDR grade: the GPU refused its pass, the picture goes through without it");
   }
   return count;
 }
