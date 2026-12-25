@@ -117,11 +117,11 @@ struct VideoDecoder::State {
   // if it is a keyframe, otherwise from the next one (wait_key).
   std::optional<Packet> last;
   bool wait_key = false;
-  // The packets sent since the last keyframe already shown, once the first image is returned (hardware
-  // decoding only, bounded). A driver error then reopens in software from that keyframe, without freezing the
-  // image until the next one; delivered_us discards what has already been shown (catching_up). Starting from
-  // the last keyframe sent lost the held image (held) when it preceded it: a failure on a GOP's keyframe
-  // skipped the last image of the previous one.
+  // The packets sent since the last keyframe already shown (hardware decoding only, bounded), the first of
+  // them from sent once the first image is out. A driver error then reopens in software from that keyframe,
+  // without freezing the image until the next one; delivered_us discards what has already been shown
+  // (catching_up). Starting from the last keyframe sent lost the held image (held) when it preceded it: a
+  // failure on a GOP's keyframe skipped the last image of the previous one.
   static constexpr std::size_t kMaxGopPackets = 2048;
   static constexpr std::size_t kMaxGopBytes = std::size_t{48} << 20;
   std::deque<Packet> gop;
@@ -305,6 +305,16 @@ struct VideoDecoder::State {
         return reset_gop(false);  // too long: the fallback for a switch after the
                                   // first image
     }
+  }
+
+  // The first image is out: what was kept to replay from the opening becomes the first GOP.
+  void first_image() {
+    output = true;
+    if (api != HwApi::Software && replayable) {
+      for (const Packet& packet : sent) track_gop(packet);
+    }
+    sent.clear();
+    sent.shrink_to_fit();
   }
 
   // At each image handed over: the GOPs before the last keyframe already shown are no longer needed for
@@ -779,11 +789,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::next_im
   if (err < 0) return refuse_av(RefusalCode::DecodeFailed, "receiving a frame", err);
   s.note_host_frame(*frame);
   if (s.leave_hardware_for(*frame)) return std::nullopt;
-  if (!s.output) {
-    s.output = true;
-    s.sent.clear();
-    s.sent.shrink_to_fit();
-  }
+  if (!s.output) s.first_image();
 
   s.complete_color(*frame);
   s.pulldown.time(*frame);
@@ -898,12 +904,15 @@ void VideoDecoder::skip_before(std::optional<std::int64_t> target_us) {
   if (!target_us) state_->last_skipped.reset();
 }
 
-void VideoDecoder::fail_as_hardware(HwApi api, int after_frames, int error) {
+std::expected<void, Refusal> VideoDecoder::fail_as_hardware(HwApi api, int after_frames, int error) {
   State& s = *state_;
+  // Frame threads would still read the hardware device in get_format while the switch takes it away.
+  if (auto single = s.open_codec(*s.codec->codec, s.opened, 1); !single) return single;
   s.api = api;
   s.posing_as_hardware = true;
   s.fault_after = after_frames;
   s.fault_error = error;
+  return {};
 }
 
 void VideoDecoder::flush() {
