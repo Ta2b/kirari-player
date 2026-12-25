@@ -133,15 +133,16 @@ std::uintptr_t key_of(VkBuffer buffer) {
 
 }  // namespace
 
-void Recorder::touch(std::span<const BufferView> buffers, bool images, std::uint64_t writes) {
+void Recorder::touch(std::span<const BufferView> buffers, std::uintptr_t images, std::uint64_t writes) {
   for (std::size_t i = 0; i < buffers.size(); ++i) {
     const BufferView& view = buffers[i];
     const bool write = written(writes, i);
     touched_.push_back({.buffer = view.buffer, .offset = view.offset, .size = view.size, .write = write});
     note(write ? recording_->writes_ : recording_->reads_, key_of(view.buffer));
   }
-  touched_images_ = touched_images_ || images;
-  if (images) note(recording_->writes_, Recording::kImageAccess);
+  if (images == 0) return;
+  touched_images_ = true;
+  note(recording_->writes_, images);
 }
 
 void Recorder::barrier() {
@@ -232,7 +233,7 @@ std::expected<BufferView, Refusal> Recorder::parameter(std::uint32_t value) {
 
 Done Recorder::dispatch(const Pipeline& pipeline, std::span<const BufferView> buffers,
                         std::span<const VkImageView> images, std::span<const std::byte> push,
-                        std::array<std::uint32_t, 3> groups, DispatchOrder order) {
+                        std::array<std::uint32_t, 3> groups, DispatchOrder order, std::uintptr_t images_key) {
   if (auto ok = open(); !ok) return ok;
   if (buffers.size() != pipeline.buffers() || images.size() != pipeline.images() + pipeline.sampled() ||
       push.size() != pipeline.push_bytes()) {
@@ -270,7 +271,7 @@ Done Recorder::dispatch(const Pipeline& pipeline, std::span<const BufferView> bu
   }
   fn.vkCmdDispatch(cb, groups[0], groups[1], groups[2]);
   ++recording_->dispatches_;
-  touch(buffers, !images.empty(), writes);
+  touch(buffers, images.empty() ? 0 : images_key, writes);
   return {};
 }
 
@@ -283,7 +284,7 @@ Done Recorder::fill(const BufferView& view, std::uint32_t value) {
   const std::span<const BufferView> views(&view, 1);
   if (depends(views, false)) barrier();
   context_->fn().vkCmdFillBuffer(recording_->command_buffer_, view.buffer, view.offset, view.size, value);
-  touch(views, false);
+  touch(views, 0);
   return {};
 }
 

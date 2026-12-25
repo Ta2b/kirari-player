@@ -1,9 +1,12 @@
-// Fused RIFE (kernels/spec/rife_fused.h) in the Vulkan backend: the three GLSL glue kernels against the CPU
+// Fused RIFE (kernels/spec/rife_fused.h) in the Vulkan backend: the GLSL glue kernels against the CPU
 // reference in double (kernels/ref/rife_fused.h), on random data, for the two splits of the catalogue (4.25:
-// 8, 8, 4, 2, 1; 4.22 lite: 8, 4, 2, 1); and the engine's artifact key.
+// 8, 8, 4, 2, 1; 4.22 lite: 8, 4, 2, 1); and the engine's artifact key. The glues sample colours on ten bits
+// at weights in 256ths: on noise, the worst there is for both, the inputs of the blocks stay above 77 dB
+// under lavapipe.
 #include "kernels/ref/rife_fused.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -17,7 +20,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../vk_compute/storage_image.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
+#include "gpu/vulkan/backend/nets/rife/textures.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/recording.h"
 #include "kernels/ref/half.h"
@@ -87,7 +92,47 @@ std::vector<double> download_half(NetRig& rig, const Buffer& buffer, std::size_t
   return out;
 }
 
-void run(NetRig& rig, const std::function<Done(Recorder&)>& body) {
+// What a block found (Z: the DepthToSpace of its Y, 52 planes of h × w), its 13 channels pixel by pixel.
+std::vector<double> z_of(const std::vector<double>& planes, int h, int w) {
+  const auto plane = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
+  std::vector<double> out;
+  out.reserve(52 * plane);
+  for (int zy = 0; zy < 2 * h; ++zy) {
+    for (int zx = 0; zx < 2 * w; ++zx) {
+      const auto phase = static_cast<std::size_t>((2 * (zy & 1)) + (zx & 1));
+      const auto pixel =
+          static_cast<std::size_t>(zy >> 1) * static_cast<std::size_t>(w) + static_cast<std::size_t>(zx >> 1);
+      for (std::size_t c = 0; c < 13; ++c) out.push_back(planes[(4 * c + phase) * plane + pixel]);
+    }
+  }
+  return out;
+}
+
+// The same, read in a table (nets/rife/textures.h).
+std::vector<double> read_table(NetRig& rig, const RifeTextures& textures, int table) {
+  constexpr std::array<std::size_t, 4> kHalves{4, 4, 4, 2};  // per texel of each image
+  const std::uint32_t scale = 8U >> static_cast<unsigned>(table);
+  const std::uint32_t width = static_cast<std::uint32_t>(textures.width()) / scale;
+  const std::uint32_t height = static_cast<std::uint32_t>(textures.height()) / scale;
+  const std::size_t pixels = std::size_t{width} * height;
+  std::vector<double> out(13 * pixels);
+  std::size_t channel = 0;
+  for (std::size_t i = 0; i < kHalves.size(); ++i) {
+    const VkImage image = textures.set().image(4 + (4 * static_cast<std::size_t>(table)) + i);
+    const std::vector<std::byte> bytes =
+        require_value(read_image(*rig.context, *rig.memory, image, width, height, 2 * kHalves[i]));
+    for (std::size_t c = 0; c < kHalves[i] && channel < 13; ++c, ++channel) {
+      for (std::size_t p = 0; p < pixels; ++p) {
+        std::uint16_t half = 0;
+        std::memcpy(&half, bytes.data() + (((p * kHalves[i]) + c) * 2), 2);
+        out[(13 * p) + channel] = static_cast<double>(kernels::ref::half_to_float(half));
+      }
+    }
+  }
+  return out;
+}
+
+std::unique_ptr<Recording> run(NetRig& rig, const std::function<Done(Recorder&)>& body) {
   Recorder recorder = require_value(Recorder::begin(*rig.context, *rig.memory));
   require_ok(body(recorder));
   std::unique_ptr<Recording> recording = require_value(recorder.finish());
@@ -95,6 +140,7 @@ void run(NetRig& rig, const std::function<Done(Recorder&)>& body) {
   // 60 s: under lavapipe, with validation and the other tests in parallel, a RIFE glue at 160 × 96 exceeded
   // the default 10 s (CI run 49485950608; 4 s alone, without validation).
   require_ok(rig.context->wait_on_host(recording->last_run(), std::chrono::seconds(60)));
+  return recording;
 }
 
 double psnr_of(const std::vector<double>& got, const std::vector<double>& want, double& worst) {
@@ -176,10 +222,11 @@ kernels::ref::RifeFusedState random_state(const kernels::RifeFusedPlan& plan, in
 }
 
 // The end fused with the final ConvTranspose (rife_fused_finish_conv): on F and random weights, against the
-// end on Y computed in double from the same, rounded to FP16 (its 20 channels). compact: the accumulated flow
-// of the last block, four values per pixel (rife_fused_glue_conv).
-void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int w, const Buffer& input,
-                         const Buffer& compact, std::mt19937& rng) {
+// end on Y computed in double from the same, rounded to FP16 (its 20 channels). textures: the flows of the
+// blocks before the last one.
+void compare_finish_conv(NetRig& rig, const Buffer& input, const RifeTextures& textures, std::mt19937& rng) {
+  const int h = textures.height();
+  const int w = textures.width();
   std::uniform_real_distribution<double> small(-0.2, 0.2);
   const std::size_t area = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
   const Buffer image = half_buffer(rig, 3 * area);
@@ -246,18 +293,17 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
   for (const bool motion : {true, false}) {
     const Buffer& first = motion ? flow : image;
     const Buffer& fused_first = motion ? fused_flow : image;
+    const RifeEnd end{.motion = motion, .first = first.view(), .mask = mask.view()};
+    const RifeEnd fused_end{.motion = motion, .first = fused_first.view(), .mask = fused_mask.view()};
     run(rig, [&](Recorder& r) {
-      return record_rife_fused_finish(*rig.pipelines, r, plan, h, w, motion, input.view(), compact.view(),
-                                      y_buffer.view(), first.view(), mask.view(), kernels::RifeWarp::Bilinear,
-                                      false, true);
+      return record_rife_fused_finish(*rig.pipelines, r, input.view(), textures, y_buffer.view(), end);
     });
     const std::size_t count = (motion ? 4 : 3) * area;
     const std::vector<double> wanted = download_half(rig, first, count);
     const std::vector<double> wanted_mask = download_half(rig, mask, area);
     run(rig, [&](Recorder& r) {
-      return record_rife_fused_finish_conv(*rig.pipelines, r, h, w, motion, input.view(), compact.view(),
-                                           feature_buffer.view(), tail_buffer.view(), kF, fused_first.view(),
-                                           fused_mask.view(), kernels::RifeWarp::Bilinear, false, true);
+      return record_rife_fused_finish_conv(*rig.pipelines, r, input.view(), textures, feature_buffer.view(),
+                                           tail_buffer.view(), kF, fused_end);
     });
     score = psnr_of(download_half(rig, fused_first, count), wanted, worst);
     INFO("fused end, " << (motion ? "flow" : "frame") << ": PSNR " << score << " dB, maximal deviation "
@@ -272,10 +318,9 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
     const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
     if (!rig.target.matrix_units || subgroup == 0) continue;
     run(rig, [&](Recorder& r) {
-      return record_rife_fused_finish_matrix(*rig.pipelines, r, h, w, motion, input.view(), compact.view(),
-                                             feature_buffer.view(), matrix_weights.view(), matrix_bias.view(),
-                                             kF, fused_first.view(), fused_mask.view(),
-                                             kernels::RifeWarp::Bilinear, false, true, subgroup);
+      return record_rife_fused_finish_matrix(*rig.pipelines, r, input.view(), textures, feature_buffer.view(),
+                                             matrix_weights.view(), matrix_bias.view(), kF, fused_end,
+                                             subgroup);
     });
     const std::vector<double> planes_first = download_half(rig, fused_first, count);
     const std::vector<double> planes_mask = download_half(rig, fused_mask, area);
@@ -290,10 +335,9 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
     }
     // F read in Nhwc16: the same sums, the same bytes.
     run(rig, [&](Recorder& r) {
-      return record_rife_fused_finish_matrix(*rig.pipelines, r, h, w, motion, input.view(), compact.view(),
+      return record_rife_fused_finish_matrix(*rig.pipelines, r, input.view(), textures,
                                              feature_hwc_buffer.view(), matrix_weights.view(),
-                                             matrix_bias.view(), kF, fused_first.view(), fused_mask.view(),
-                                             kernels::RifeWarp::Bilinear, false, true, subgroup, true);
+                                             matrix_bias.view(), kF, fused_end, subgroup, true);
     });
     CHECK(download_half(rig, fused_first, count) == planes_first);
     if (motion) CHECK(download_half(rig, fused_mask, area) == planes_mask);
@@ -307,30 +351,28 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   const kernels::ref::RifeFusedState state = random_state(plan, h, w, seed);
   const Buffer input = upload_half(rig, state.input);
   const Buffer encode = upload_half(rig, state.encode);
-  std::vector<Buffer> y;
-  std::vector<Buffer> x;
-  std::vector<BufferView> y_views;
-  // The glue reads the warp sources stored per pixel (rife_fused_pack.comp) and the Y stored by phase.
+  // The images and their encodings into their slots, then what each block found into the tables, from its Y
+  // stored by phase.
+  const RifeTextures textures = require_value(RifeTextures::create(*rig.context, *rig.memory, h, w));
   const auto plane = static_cast<VkDeviceSize>(h) * static_cast<VkDeviceSize>(w) * 2;
-  const Buffer texels = half_buffer(rig, std::size_t{16} * static_cast<std::size_t>(h * w));
-  const RifeSources sources{.texels = texels.view(), .first = first};
   for (std::uint32_t image = 0; image < 2; ++image) {
     run(rig, [&](Recorder& r) {
-      return record_rife_fused_pack(*rig.pipelines, r, h, w,
+      return record_rife_fused_pack(*rig.pipelines, r, textures, (first + image) % 2,
                                     require_value(input.view(3 * image * plane, 3 * plane)),
-                                    require_value(encode.view(4 * image * plane, 4 * plane)),
-                                    require_value(texels.view(((first + image) % 2) * 8 * plane, 8 * plane)));
+                                    require_value(encode.view(4 * image * plane, 4 * plane)));
     });
   }
-  for (int k = 0; k < plan.blocks; ++k) {
-    const auto i = static_cast<std::size_t>(k);
-    const kernels::FusedDims dims = kernels::rife_fused_y(plan, k, h, w);
-    // Y_{N-1}, which only the end reads, stays in planes.
-    y.push_back(
-        upload_half(rig, k + 1 < plan.blocks ? by_phase(state.y[i], dims.height, dims.width) : state.y[i]));
-    y_views.push_back(y.back().view());
+  std::vector<Buffer> x;
+  for (int k = 0; k < plan.blocks; ++k)
     x.push_back(half_buffer(rig, static_cast<std::size_t>(kernels::rife_fused_x(plan, k, h, w).elements())));
-  }
+  const auto find = [&](int k) {
+    const kernels::FusedDims dims = kernels::rife_fused_y(plan, k, h, w);
+    const Buffer y =
+        upload_half(rig, by_phase(state.y[static_cast<std::size_t>(k)], dims.height, dims.width));
+    run(rig, [&](Recorder& r) {
+      return record_rife_fused_tables(*rig.pipelines, r, plan, k, textures, y.view());
+    });
+  };
   INFO("plan " << plan.reduce[0] << "…" << plan.blocks << " blocks, " << w << "x" << h << ", A in slot "
                << first);
   double worst = 0.0;
@@ -343,26 +385,27 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
     CHECK(score >= 55.0);
   };
   run(rig, [&](Recorder& r) {
-    return record_rife_fused_entry(*rig.pipelines, r, plan, h, w, input.view(), sources, x[0].view());
+    return record_rife_fused_entry(*rig.pipelines, r, plan, input.view(), textures, first, x[0].view());
   });
   check_block(0);
   for (int k = 1; k < plan.blocks; ++k) {
+    find(k - 1);
     run(rig, [&](Recorder& r) {
-      return record_rife_fused_glue(*rig.pipelines, r, plan, h, w, k, input.view(), sources,
-                                    x[static_cast<std::size_t>(k)].view(),
-                                    std::span<const BufferView>(y_views).first(static_cast<std::size_t>(k)));
+      return record_rife_fused_glue(*rig.pipelines, r, plan, k, input.view(), textures, first,
+                                    x[static_cast<std::size_t>(k)].view());
     });
     check_block(k);
   }
   const kernels::ref::RifeFusedResult want = kernels::ref::rife_fused_finish(state);
   const auto last = static_cast<std::size_t>(plan.blocks - 1);
   const std::size_t area = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
+  const Buffer y_last = upload_half(rig, state.y[last]);
   const Buffer image = half_buffer(rig, 3 * area);
   const Buffer flow = half_buffer(rig, 4 * area);
   const Buffer mask = half_buffer(rig, area);
   run(rig, [&](Recorder& r) {
-    return record_rife_fused_finish(*rig.pipelines, r, plan, h, w, false, input.view(), x[last].view(),
-                                    y[last].view(), image.view(), image.view());
+    return record_rife_fused_finish(*rig.pipelines, r, input.view(), textures, y_last.view(),
+                                    {.first = image.view()});
   });
   double score = psnr_of(download_half(rig, image, want.image.size()), want.image, worst);
   INFO("frame: PSNR " << score << " dB, maximal deviation " << worst);
@@ -371,16 +414,15 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   const kernels::ref::RifeFusedResult cubic =
       kernels::ref::rife_fused_finish(state, kernels::RifeWarp::CatmullRom);
   run(rig, [&](Recorder& r) {
-    return record_rife_fused_finish(*rig.pipelines, r, plan, h, w, false, input.view(), x[last].view(),
-                                    y[last].view(), image.view(), image.view(),
-                                    kernels::RifeWarp::CatmullRom);
+    return record_rife_fused_finish(*rig.pipelines, r, input.view(), textures, y_last.view(),
+                                    {.warp = kernels::RifeWarp::CatmullRom, .first = image.view()});
   });
   score = psnr_of(download_half(rig, image, cubic.image.size()), cubic.image, worst);
   INFO("frame, Catmull-Rom warp: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
   run(rig, [&](Recorder& r) {
-    return record_rife_fused_finish(*rig.pipelines, r, plan, h, w, true, input.view(), x[last].view(),
-                                    y[last].view(), flow.view(), mask.view());
+    return record_rife_fused_finish(*rig.pipelines, r, input.view(), textures, y_last.view(),
+                                    {.motion = true, .first = flow.view(), .mask = mask.view()});
   });
   score = psnr_of(download_half(rig, flow, want.flow.size()), want.flow, worst);
   INFO("flow: PSNR " << score << " dB, maximal deviation " << worst);
@@ -390,7 +432,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   CHECK(score >= 55.0);
 
   // The last block through the fused glue (rife_fused_glue_conv): its first Conv on X computed on the fly,
-  // against the same Conv in double on the reference X; then the end on the compact flow it writes.
+  // against the same Conv in double on the reference X.
   const int k = plan.blocks - 1;
   REQUIRE(rife_glue_conv_block(plan, k));
   std::mt19937 rng(seed + 7);
@@ -405,19 +447,16 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   const int oh = h / 2;
   const int ow = w / 2;
   const Buffer conv = half_buffer(rig, static_cast<std::size_t>(16 * oh * ow));
-  const Buffer compact = half_buffer(rig, 4 * area);
   run(rig, [&](Recorder& r) {
-    return record_rife_fused_glue_conv(
-        *rig.pipelines, r, plan, h, w, k, input.view(), sources,
-        std::span<const BufferView>(y_views).first(static_cast<std::size_t>(k)), params_buffer.view(), 16,
-        conv.view(), compact.view());
+    return record_rife_fused_glue_conv(*rig.pipelines, r, plan, k, input.view(), textures, first,
+                                       params_buffer.view(), 16, conv.view());
   });
   const std::vector<double> want_conv =
       head_conv_of(head, kernels::ref::rife_fused_block_input(state, k), h, w);
   score = psnr_of(download_half(rig, conv, want_conv.size()), want_conv, worst);
   INFO("fused glue, Conv: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
-  // The same on cooperative matrices, on a device that has them (not lavapipe): same X, same flow written.
+  // The same on cooperative matrices, on a device that has them (not lavapipe).
   if (const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
       rig.target.matrix_units && subgroup != 0) {
     const RifeMatrixWeights matrix = require_value(rife_glue_conv_matrix(head));
@@ -428,20 +467,14 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
         Buffer::create(*rig.context, *rig.memory, matrix.bias.size() * sizeof(float), MemoryUse::Device));
     require_ok(upload(*rig.context, *rig.memory, bias, 0, std::as_bytes(std::span(matrix.bias))));
     const Buffer matrix_conv = half_buffer(rig, static_cast<std::size_t>(16 * oh * ow));
-    const Buffer matrix_flow = half_buffer(rig, 4 * area);
     run(rig, [&](Recorder& r) {
-      return record_rife_fused_glue_conv_matrix(
-          *rig.pipelines, r, plan, h, w, k, input.view(), sources,
-          std::span<const BufferView>(y_views).first(static_cast<std::size_t>(k)), weights.view(),
-          bias.view(), 16, matrix_conv.view(), matrix_flow.view(), subgroup);
+      return record_rife_fused_glue_conv_matrix(*rig.pipelines, r, plan, k, input.view(), textures, first,
+                                                weights.view(), bias.view(), 16, matrix_conv.view(),
+                                                subgroup);
     });
     score = psnr_of(download_half(rig, matrix_conv, want_conv.size()), want_conv, worst);
     INFO("glue fused by matrices, Conv: PSNR " << score << " dB, maximal deviation " << worst);
     CHECK(score >= 55.0);
-    const std::vector<double> fma_flow = download_half(rig, compact, 4 * area);
-    score = psnr_of(download_half(rig, matrix_flow, 4 * area), fma_flow, worst);
-    INFO("glue fused by matrices, flow: largest gap " << worst);
-    CHECK(worst == 0.0);
     // The second-to-last block, reduced by 2 (matrix_blocks): X averaged on the fly, its Conv with 32
     // outputs.
     const int before = plan.blocks - 2;
@@ -463,26 +496,16 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
         head_conv_of(wide, kernels::ref::rife_fused_block_input(state, before), h / 2, w / 2);
     const Buffer before_conv = half_buffer(rig, want_before.size());
     run(rig, [&](Recorder& r) {
-      return record_rife_fused_glue_conv_matrix(
-          *rig.pipelines, r, plan, h, w, before, input.view(), sources,
-          std::span<const BufferView>(y_views).first(static_cast<std::size_t>(before)), wide_weights.view(),
-          wide_bias.view(), 32, before_conv.view(), matrix_flow.view(), subgroup);
+      return record_rife_fused_glue_conv_matrix(*rig.pipelines, r, plan, before, input.view(), textures,
+                                                first, wide_weights.view(), wide_bias.view(), 32,
+                                                before_conv.view(), subgroup);
     });
     score = psnr_of(download_half(rig, before_conv, want_before.size()), want_before, worst);
     INFO("second-to-last block, glue fused by matrices, Conv: PSNR " << score << " dB, maximal deviation "
                                                                      << worst);
     CHECK(score >= 55.0);
   }
-  run(rig, [&](Recorder& r) {
-    return record_rife_fused_finish(*rig.pipelines, r, plan, h, w, true, input.view(), compact.view(),
-                                    y[last].view(), flow.view(), mask.view(), kernels::RifeWarp::Bilinear,
-                                    false, true);
-  });
-  score = psnr_of(download_half(rig, flow, want.flow.size()), want.flow, worst);
-  INFO("compact flow: PSNR " << score << " dB, maximal deviation " << worst);
-  CHECK(score >= 55.0);
-
-  compare_finish_conv(rig, plan, h, w, input, compact, rng);
+  compare_finish_conv(rig, input, textures, rng);
 }
 
 }  // namespace
@@ -516,7 +539,8 @@ TEST_CASE("Fused RIFE: the tail of a block made by phases follows the ConvTransp
   const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
   if (!rig.target.matrix_units || subgroup == 0) SKIP("device without cooperative matrices");
   // F of 9 × 37: the last tile of 16 columns and the one of four rows overflow. 40 channels are stored at
-  // stride 48, NaNs in the padding, which the projection must ignore.
+  // stride 48, NaNs in the padding, which the projection must ignore. Blocks 0 and 1 share a table: the
+  // second adds its flow to that of the first, and leaves what it found in its place.
   const int ci = GENERATE(64, 40);
   const std::uint32_t pad = GENERATE(4U, 0U);  // without the words against the banks: the same values
   constexpr int h = 9;
@@ -547,17 +571,57 @@ TEST_CASE("Fused RIFE: the tail of a block made by phases follows the ConvTransp
     std::copy_n(f.begin() + static_cast<std::ptrdiff_t>(p * ci), ci,
                 padded.begin() + static_cast<std::ptrdiff_t>(p * pitch));
   const Buffer feature = upload_half(rig, padded);
-  const auto count = static_cast<std::size_t>(4 * h * w * kRifeYHalves);
-  const Buffer y = upload_half(rig, std::vector<double>(count, 7.0));
-  run(rig, [&](Recorder& r) {
-    return record_rife_fused_project_matrix(*rig.pipelines, r, h, w, ci, feature.view(), y.view(),
-                                            weights.view(), bias.view(), subgroup, pad);
-  });
-  double worst = 0.0;
-  const double score =
-      psnr_of(download_half(rig, y, count), by_phase(conv_transpose_of(tail, f, h, w), 2 * h, 2 * w), worst);
-  INFO(ci << " channels: PSNR " << score << " dB, maximal deviation " << worst);
-  CHECK(score >= 55.0);
+  constexpr kernels::RifeFusedPlan kPlan{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};
+  const RifeTextures textures =
+      require_value(RifeTextures::create(*rig.context, *rig.memory, 4 * h * 8, 4 * w * 8));
+  std::vector<double> want = z_of(conv_transpose_of(tail, f, h, w), 2 * h, 2 * w);
+  for (int k = 0; k < 2; ++k) {
+    INFO("block " << k << ", " << ci << " channels");
+    run(rig, [&](Recorder& r) {
+      return record_rife_fused_project_matrix(*rig.pipelines, r, kPlan, k, textures, ci, feature.view(),
+                                              weights.view(), bias.view(), subgroup, pad);
+    });
+    if (k == 1)
+      for (std::size_t i = 0; i < want.size(); ++i)
+        if (i % 13 < 4) want[i] *= 2.0;
+    double worst = 0.0;
+    const double score = psnr_of(read_table(rig, textures, 0), want, worst);
+    INFO("PSNR " << score << " dB, maximal deviation " << worst);
+    CHECK(score >= 55.0);
+  }
+}
+
+// The kernel for the other devices, on the same Y stored by phase.
+TEST_CASE("Fused RIFE: what a block found reaches its table", "[vk_backend][rife_fused]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  constexpr int h = 64;
+  constexpr int w = 96;
+  constexpr kernels::RifeFusedPlan kPlan{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};
+  const kernels::ref::RifeFusedState state = random_state(kPlan, h, w, 11);
+  const RifeTextures textures = require_value(RifeTextures::create(*rig.context, *rig.memory, h, w));
+  std::vector<double> before;
+  for (int k = 0; k < kPlan.blocks - 1; ++k) {
+    INFO("block " << k);
+    const std::vector<double>& y = state.y[static_cast<std::size_t>(k)];
+    const kernels::FusedDims dims = kernels::rife_fused_y(kPlan, k, h, w);
+    const Buffer stored = upload_half(rig, by_phase(y, dims.height, dims.width));
+    const std::unique_ptr<Recording> recording = run(rig, [&](Recorder& r) {
+      return record_rife_fused_tables(*rig.pipelines, r, kPlan, k, textures, stored.view());
+    });
+    // Another lane waits for these images, not for all those of the device.
+    CHECK(std::ranges::count(recording->writes(), textures.key()) == 1);
+    CHECK(std::ranges::count(recording->writes(), Recording::kImageAccess) == 0);
+    std::vector<double> want = z_of(y, dims.height, dims.width);
+    if (rife_table_shared(kPlan, k)) {
+      for (std::size_t i = 0; i < want.size(); ++i)
+        if (i % 13 < 4) want[i] += before[i];
+      want = rounded(want);
+    }
+    const int table = rife_table(kPlan.reduce[static_cast<std::size_t>(k)]);
+    CHECK(read_table(rig, textures, table) == want);
+    before = std::move(want);
+  }
 }
 
 TEST_CASE("Fused RIFE: the projection of a block's tail fits the device's shared memory",

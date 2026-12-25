@@ -50,6 +50,7 @@ kirari_add_module(vk_backend
     sched/queue.cpp
     io/reduce_weights.cpp
     nets/rife/fused_engine.cpp
+    nets/rife/textures.cpp
     nets/tfix/fused_engine.cpp
     nets/tfix/backend.cpp
     sched/stage_clock.cpp

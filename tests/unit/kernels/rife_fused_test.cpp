@@ -74,25 +74,6 @@ TEST_CASE("The shapes of the block inputs and outputs are those of the graph at 
   CHECK(rife_fused_y(kV422, 3, 768, 1280).height == 384);
 }
 
-TEST_CASE("Fused RIFE: the buffer layout, aligned, without overlap, in order", "[kernels][rife_fused]") {
-  const RifeFusedLayout layout = rife_fused_layout(kV425, 768, 1280);
-  CHECK(layout.encode == 0);
-  std::size_t end = fused_align(std::size_t{4} * 768 * 1280 * 2);
-  for (int k = 0; k < kV425.blocks; ++k) {
-    const auto i = static_cast<std::size_t>(k);
-    CHECK(layout.x[i] == end);
-    CHECK(layout.x[i] % 256 == 0);
-    end += fused_align(static_cast<std::size_t>(rife_fused_x(kV425, k, 768, 1280).elements()) * 2);
-    CHECK(layout.y[i] == end);
-    CHECK(layout.y[i] % 256 == 0);
-    end += fused_align(static_cast<std::size_t>(rife_fused_y(kV425, k, 768, 1280).elements()) * 2);
-  }
-  CHECK(layout.bytes == end);
-  // About 120 MB at 768 × 1280, no more: the activation zone of a whole RIFE weighs a thousand.
-  CHECK(layout.bytes < std::size_t{130} << 20U);
-  CHECK(layout.bytes > std::size_t{80} << 20U);
-}
-
 // Without flow (the Y are zero), the warp moves nothing: image A of X1 is that of X0 when both reduce the
 // same way, and the flow channels are zero.
 TEST_CASE("The reference: a zero flow leaves the frames in place", "[kernels][rife_fused]") {

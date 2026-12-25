@@ -1,18 +1,18 @@
 #version 450
-// Fused RIFE, the final ConvTranspose (4 × 4, stride 2, pad 1) of a block that a glue reads, by phases and
-// with 16 × 16 × 16 cooperative matrices, in a single kernel instead of the chunk's four Convs per phase
-// (net/head_split.h, output_by_phase). As in rife_fused_finish_matrix.comp, each spatial phase (py, px) of Y has only four
+// Fused RIFE, the final ConvTranspose (4 × 4, stride 2, pad 1) of a block that a glue reads, with 16 × 16 ×
+// 16 cooperative matrices, in a single kernel instead of the chunk's four Convs per phase (net/head_split.h,
+// output_by_phase). As in rife_fused_finish_matrix.comp, each spatial phase (py, px) of Y has only four
 // useful taps: point (2m + py, 2n + px) of Y sums the points of F (m + py − ty, n + px − tx), ty and tx in
 // {0, 1}, with weight (2ty + 1 − py, 2tx + 1 − px); a phase is a matrix product with K = 4 × CIN. F, the
-// output of the block's body, is read in Nhwc16; Y is written stored by phase as the glue reads it
-// (kRifeYHalves): at point (m, n) of F and at the spatial phase, 64 values, those of each DepthToSpace phase
-// p in 16 (channels 4c + p of Y, c from 0 to 12, then three zeros). Sums in float from the bias, capped like
-// to_half, rounded to FP16 when Y is written.
+// output of the block's body, is read in Nhwc16; Y is not written: its DepthToSpace, whose phase p holds
+// channels 4c + p of Y (c from 0 to 12), goes to the images that the glues sample (rife_fused_tables.glsl).
+// Sums in float from the bias, capped like to_half, rounded to FP16.
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_EXT_control_flow_attributes : require
+#extension GL_GOOGLE_include_directive : require
 
 // Subgroups of 32 invocations required by the host (rife_fused_finish_matrix_subgroup): four per group, one
 // per DepthToSpace phase p (a tile of 16 columns of B). One spatial phase per group (gl_WorkGroupID.z).
@@ -23,14 +23,17 @@ layout(constant_id = 0) const uint CIN = 64;
 // Words added to the stride of a window point against the shared-memory banks: 4, or 0 where the window would
 // not fit (rife_fused_project_pad).
 layout(constant_id = 1) const uint PAD = 4;
+// 1: the block before has the same reduction, and its flow is in the table already.
+layout(constant_id = 2) const uint ADD = 0;
 
 layout(std430, binding = 0) readonly buffer Feature { uvec4 v[]; } feature;  // F: CINP channels per point
-layout(std430, binding = 1) writeonly buffer Y { uvec4 v[]; } y;  // 4 × 64 values per point of F
 // B: [spatial phase][tap ty·2 + tx][channel of F, CINP][column p·16 + c, 64] in float16
 // (rife_fused_phase_tail_matrix).
-layout(std430, binding = 2) readonly buffer Weights { float16_t w[]; } weights;
+layout(std430, binding = 1) readonly buffer Weights { float16_t w[]; } weights;
 // The biases of the 64 columns, repeated over 16 rows: the starting sums.
-layout(std430, binding = 3) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+#define KIRARI_TABLES_AT 3
+#include "rife_fused_tables.glsl"
 
 layout(push_constant) uniform Push {
   uint f_height;
@@ -126,16 +129,17 @@ void main() {
   }
   barrier();
 
-  // The 64 values of a point in eight 16-byte words, at the group's spatial phase: neighboring invocations
-  // write the 128 bytes of a point, then the next point.
-  for (uint q = t; q < kRows * kCols * 8u; q += gl_WorkGroupSize.x) {
-    const uint w = q % 8u;
-    const uint i = (q / 8u) % kCols;
-    const uint r = q / (8u * kCols);
+  // The pixels of the tables at the group's spatial phase: four per point of Y, one per DepthToSpace phase.
+  for (uint q = t; q < kRows * kCols * 4u; q += gl_WorkGroupSize.x) {
+    const uint p = q % 4u;
+    const uint i = (q / 4u) % kCols;
+    const uint r = q / (4u * kCols);
     const uint m = row0 + r;
     const uint n = col0 + i;
     if (m >= pc.f_height || n >= pc.f_width) continue;
-    const uint at = (r * kCols + i) * YS + 4u * w;
-    y.v[((m * pc.f_width + n) * 4u + phase) * 8u + w] = uvec4(win[at], win[at + 1u], win[at + 2u], win[at + 3u]);
+    const uint at = (r * kCols + i) * YS + 8u * p;
+    store_tables(ivec2(4u * n + 2u * px + (p & 1u), 4u * m + 2u * py + (p >> 1u)),
+                 uvec4(win[at], win[at + 1u], win[at + 2u], win[at + 3u]),
+                 uvec4(win[at + 4u], win[at + 5u], win[at + 6u], win[at + 7u]));
   }
 }

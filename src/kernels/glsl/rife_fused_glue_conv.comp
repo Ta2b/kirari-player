@@ -1,28 +1,24 @@
 #version 450
 // Fused RIFE, the first Conv of the last block (3 × 3, stride 2, pad 1, bias, LeakyRelu) on X computed on the
 // fly (rife_fused_glue.glsl), without writing it: at 1920 × 1088, X weighs 134 MB that the glue wrote and the
-// Conv read back. Each group computes X's 28 channels over its input tile in shared memory (same functions,
-// same FP16 roundings as rife_fused_glue), then the Conv of its output tile, sums in float (RIFE's strict
-// gate). Output in Nhwc16, read without a copy by the rest of the block (net/head_split.h, drop_head). Each
-// pixel of X belonging to the tile also writes its accumulated flow (channels 24 to 27), four values grouped
-// per pixel, for the finish (rife_fused_finish, XHWC = 2).
+// Conv read back. Each group computes X's 28 channels over its input tile in shared memory (same functions
+// as rife_fused_glue), then the Conv of its output tile, sums in float (RIFE's strict gate). Output in
+// Nhwc16, read without a copy by the rest of the block (net/head_split.h, drop_head).
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
-#include "rife_fused.glsl"
+#include "half.glsl"
 
-layout(local_size_x = 16, local_size_y = 16) in;
+layout(local_size_x = 256) in;
 
 // Output channels of the Conv: 16 or 32 (a multiple of 8).
-layout(constant_id = 7) const uint COUT = 16;
+layout(constant_id = 3) const uint COUT = 16;
 
-layout(std430, binding = 2) writeonly buffer Out { uvec2 v[]; } head;  // COUT / 4 8-byte words per pixel
+layout(std430, binding = 1) writeonly buffer Out { uvec2 v[]; } head;  // COUT / 4 8-byte words per pixel
 // Weights [tap ky·3+kx][input channel 0..27][output / 4] in vec4, then the bias in vec4, then the LeakyRelu's
 // negative slope.
-layout(std430, binding = 7) readonly buffer Params { vec4 v[]; } params;
-layout(std430, binding = 8) writeonly buffer Flow { uvec2 v[]; } flow_out;  // D = 1: accumulated flow per
-                                                                            // pixel
-
+layout(std430, binding = 2) readonly buffer Params { vec4 v[]; } params;
+#define KIRARI_SAMPLED_AT 3
 #include "rife_fused_glue.glsl"
 
 const uint kTW = 16u;
@@ -36,29 +32,20 @@ const uint kThreads = 256u;
 shared uint tile[kIR * kIC * 14u];
 
 void main() {
-  const uint lx = gl_LocalInvocationID.x;
-  const uint ly = gl_LocalInvocationID.y;
-  const uint t = ly * 16u + lx;
+  const uint t = gl_LocalInvocationID.x;
   // X_k and the Conv's output: input grid (pc.out_height × pc.out_width) and half of it.
   const int x0 = int(gl_WorkGroupID.x * kTW) * 2 - 1;
   const int y0 = int(gl_WorkGroupID.y * kTH) * 2 - 1;
   for (uint q = t; q < kIR * kIC; q += kThreads) {
-    const uint r = q / kIC;
-    const uint c = q % kIC;
-    const int x = x0 + int(c);
-    const int y = y0 + int(r);
-    float v[28];
+    const int x = x0 + int(q % kIC);
+    const int y = y0 + int(q / kIC);
+    uint w[14];
     if (x >= 0 && y >= 0 && x < int(pc.out_width) && y < int(pc.out_height)) {
-      x_at(uint(x), uint(y), v);
-      // The pixel belonging to this tile (neither the first row nor the first column, those of the
-      // neighbors).
-      if (REDUCE == 1u && r > 0u && c > 0u)
-        flow_out.v[uint(y) * pc.out_width + uint(x)] =
-            uvec2(packHalf2x16(vec2(v[24], v[25])), packHalf2x16(vec2(v[26], v[27])));
+      x_pairs(uvec2(x, y), w);
     } else {
-      [[unroll]] for (uint k = 0u; k < 28u; ++k) v[k] = 0.0;
+      [[unroll]] for (uint k = 0u; k < 14u; ++k) w[k] = 0u;
     }
-    [[unroll]] for (uint k = 0u; k < 14u; ++k) tile[q * 14u + k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
+    [[unroll]] for (uint k = 0u; k < 14u; ++k) tile[q * 14u + k] = w[k];
   }
   barrier();
 
@@ -98,7 +85,7 @@ void main() {
     if (ox >= ow || oy >= oh) continue;
     vec4 v = acc[j] + b;
     [[unroll]] for (uint e = 0u; e < 4u; ++e) {
-      float r = rounded(v[e]);
+      float r = half_rounded(v[e]);
       v[e] = r < 0.0 ? r * alpha : r;
     }
     head.v[(oy * ow + ox) * quads + q] = uvec2(packHalf2x16(v.xy), packHalf2x16(v.zw));

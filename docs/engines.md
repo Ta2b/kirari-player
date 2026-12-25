@@ -178,7 +178,9 @@ The deduced choice, in short:
   output channels; Winograd in packed fp16 for 3 × 3 convolutions as in ncnn, then the packed two-pixel direct
   kernel. On a T4 at 900 MHz, 1080p, against tiles from 32 channels only and one setting for all cards: RIFE 4.25
   61.0 → 44.3 ms per new image, DistilDRBA 17.1 → 14.3, TemporalFix 102.9 → 82.6 and 25.9 → 20.4 at half size,
-  SPAN b8f64 343 → 282, b5f48 168 → 128, ArtCNN C4F32 82.3 → 63.8;
+  SPAN b8f64 343 → 282, b5f48 168 → 128, ArtCNN C4F32 82.3 → 63.8. On an L4 at the same clock: 38.9 → 25.6, 8.9 →
+  8.0, 222.0 → 35.3 and 58.9 → 9.7, 159 → 148, 79.4 → 62.2, 36.2 → 34.7. The table of an RX 6500 agrees on the
+  narrow layers: tiles first for 16 → 32 and 24 → 48, the direct kernel for 16 → 16;
 - depthwise convolutions on float16 Nhwc16 take the `depthwise` variant (four channels per invocation,
   contiguous 8-byte reads);
 - float-sum twins of every fp16-packed setting (`net/conv_float_twins.h`), so the strict gate and the unchecked
@@ -202,10 +204,15 @@ RIFE, DistilDRBA, TemporalFix, GMFSS (both full graphs, splats by our shaders) a
 where they pay off:
 
 - **RIFE**: the last block only computes flow and mask (`net/head_split.h`, `keep_output_channels`); blocks
-  write Y laid out by DepthToSpace phase as the glue reads it (`output_by_phase`); the first convolution of the
+  write Y laid out by DepthToSpace phase, as their reader takes it (`output_by_phase`); the first convolution of the
   last block runs inside its glue (`rife_fused_glue_conv.comp`), so X is never written. An image is encoded once
   and stored with its encoding in a slot of the engine (`gpu/image_ring.h`, the ring of the CUDA chain): the next
-  pair encodes the new image alone and copies nothing (18.5 → 18.1 ms on a T4 at 900 MHz, with matrices).
+  pair encodes the new image alone and copies nothing (18.5 → 18.1 ms on a T4 at 900 MHz, with matrices). The glues
+  sample the images, their encodings and the flows through the texture units, as the CUDA engine's do
+  (`nets/rife/textures.h`). What the blocks find goes into three tables, at 1/8, 1/4 and 1/2 of the image: three
+  fetches give the flow so far, whatever the number of blocks. The end still warps the image from its planes, in full
+  precision. RIFE 4.25 at 1080p on an L4 at 900 MHz, per new image: 11.5 → 9.8 ms with matrices, 25.6 → 23.3
+  without; the engine holds 251 and 191 MiB less.
 - **DistilDRBA**: block 2 keeps only the 20 channels its tail reads (`kDrbaFusedReadChannels`); with matrices,
   its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a pair are kept from one
   instant to the next; the tail reads Z through shared memory. The three images of a trio have their slots too: the

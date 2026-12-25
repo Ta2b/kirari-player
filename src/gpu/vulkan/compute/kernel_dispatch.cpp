@@ -3,6 +3,7 @@
 #include <array>
 #include <format>
 #include <string>
+#include <vector>
 
 namespace kirari::gpu::vk::detail {
 namespace {
@@ -91,6 +92,29 @@ Done run(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, 
   auto pipeline = pipelines.get(desc);
   if (!pipeline) return std::unexpected(pipeline.error());
   return recorder.dispatch(**pipeline, buffers, images, push, groups, order);
+}
+
+Done run_textured(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,
+                  std::span<const std::uint32_t> constants, std::span<const BufferView> buffers,
+                  const Textures& images, std::span<const std::byte> push,
+                  std::array<std::uint32_t, 3> groups, std::uint32_t subgroup_size) {
+  std::string name(shader);
+  if (variant == Precision::F16) name += "_f16";
+  const PipelineDesc desc{.shader = name,
+                          .constants = constants,
+                          .buffers = static_cast<std::uint32_t>(buffers.size()),
+                          .images = static_cast<std::uint32_t>(images.stored.size()),
+                          .sampled = static_cast<std::uint32_t>(images.sampled.size()),
+                          .linear = true,
+                          .push_bytes = static_cast<std::uint32_t>(push.size()),
+                          .subgroup_size = subgroup_size};
+  if (pipelines.rehearses(desc)) return {};
+  auto pipeline = pipelines.get(desc);
+  if (!pipeline) return std::unexpected(pipeline.error());
+  std::vector<VkImageView> views(images.stored.begin(), images.stored.end());
+  views.insert(views.end(), images.sampled.begin(), images.sampled.end());
+  return recorder.dispatch(**pipeline, buffers, views, push, groups, DispatchOrder::AfterPrevious,
+                           images.key);
 }
 
 Done run_planes(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,
