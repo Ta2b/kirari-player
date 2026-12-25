@@ -1,0 +1,58 @@
+#version 450
+// Fused TemporalFix: the input of block 1 or 2 for a support and its first Conv in one launch, on cooperative
+// matrices with float16 sums (fused_entry_rows.glsl). See tfix_fused_entry.glsl.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+// Subgroups of 32 invocations required by the host.
+layout(local_size_x_id = 1) in;
+
+#define KIRARI_IMAGES_AT 4
+#include "tfix_fused_entry.glsl"
+
+const uint KT = 2u;
+#define KIRARI_ENTRY_SIZE ivec2(s.lw[s.level], s.lh[s.level])
+#define KIRARI_ENTRY_AT (s.x[s.level] + uint(s.support * rows * columns) * COUT)
+#define KIRARI_MATRIX_ACC16
+#include "fused_entry_rows.glsl"
+
+Found ahead[TURNS];  // of each point, for the next step
+Seen seen[TURNS];    // for this one
+ivec2 size;
+void start_points() { size = KIRARI_ENTRY_SIZE; }
+
+ivec2 nearest(Spot at, uint q) { return clamp(input_at(at, point_of(q)), ivec2(0), size - 1); }
+void ask_flows(Spot at) {
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) ahead[q] = found_at(nearest(at, q));
+}
+// The channels of the tile k of the point q, zeros outside the input.
+void put_point(uint n, Spot at, uint q, uint k, uvec4 low, uvec4 high) {
+  const uvec2 point = point_of(q);
+  const ivec2 x = input_at(at, point);
+  const bool inside = drawn(at) && all(greaterThanEqual(x, ivec2(0))) && all(lessThan(x, size));
+  if (point.y < 2u) put(row_at(n, point.y, k, point.x), inside ? low : uvec4(0u), inside ? high : uvec4(0u));
+}
+// What the block before gives goes at once to the shared memory of the step n.
+void ask_points(uint n, Spot at) {
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {
+    seen[q] = seen_at(nearest(at, q), 2.0 * ahead[q].first.xy);
+    uvec4 low, high;
+    pack_found(ahead[q], low, high);
+    put_point(n, at, q, 1u, low, high);
+  }
+}
+void store_points(uint n, Spot at) {
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {
+    uvec4 low, high;
+    pack_seen(seen[q], low, high);
+    put_point(n, at, q, 0u, low, high);
+  }
+}
+
+#include "fused_entry_conv.glsl"

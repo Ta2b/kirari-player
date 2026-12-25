@@ -1,0 +1,22 @@
+#version 450
+// Fused TemporalFix, encoder: the four features that its convolutions give, half the size of the image, as
+// texels for tfix_fused_levels.comp.
+#extension GL_EXT_shader_16bit_storage : require
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) readonly buffer Planes { float16_t v[]; } planes;
+layout(rgba16f, binding = 1) writeonly uniform image2D encoded;
+
+layout(push_constant) uniform Push {
+  int height;  // of the features
+  int width;
+} pc;
+
+void main() {
+  const ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+  if (at.x >= pc.width || at.y >= pc.height) return;
+  const uint plane = uint(pc.height * pc.width), i = uint(at.y * pc.width + at.x);
+  imageStore(encoded, at,
+             vec4(planes.v[i], planes.v[plane + i], planes.v[2u * plane + i], planes.v[3u * plane + i]));
+}

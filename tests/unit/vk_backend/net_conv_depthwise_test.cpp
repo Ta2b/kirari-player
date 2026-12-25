@@ -1,7 +1,8 @@
-// The per-channel Conv (net_conv.glsl, KIRARI_CONV_DW): the only one offered for a depthwise Conv on float16
-// in Nhwc16; each of its settings gives back the interpreter, channels that are not multiples of 4, residual,
-// stride 2 and graph output in Nchw included.
+// The per-channel Convs (net_conv.glsl, KIRARI_CONV_DW; net/conv_depthwise.h), the only ones offered for a
+// depthwise Conv on float16 in Nhwc16; each of their settings gives back the interpreter, channels that are
+// not multiples of 4, residual, stride 2 and graph output in Nchw included.
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -60,19 +61,23 @@ TEST_CASE("Depthwise Conv: each tuning gives back the interpreter", "[vk_backend
       {"x", test_values(kirari::lower::DataType::F16, {2, 8, 9, 13}, 96)}};
   std::size_t checked = 0;
   std::size_t nodes = 0;
+  std::ptrdiff_t runs = 0;
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     const auto candidates = require_value(vk::net::candidates(graph, k, rig.target));
     if (std::ranges::none_of(candidates, [](const auto& c) { return c.variant == "depthwise"; })) continue;
     ++nodes;
-    CHECK(std::ranges::all_of(candidates, [](const auto& c) { return c.variant == "depthwise"; }));
+    CHECK(std::ranges::all_of(candidates, [](const auto& c) { return c.variant.starts_with("depthwise"); }));
+    // Each point read once: stride 1 and output in Nhwc16 only, the first of the two layers.
+    runs += std::ranges::count(candidates, "depthwise_run", &vk::net::KernelChoice::variant);
     for (const vk::net::KernelChoice& c : candidates) {
       std::vector<vk::net::KernelChoice> choices = defaults;
       choices[k] = c;
-      INFO("node " << k << ": depthwise " << c.tuning[1]);
+      INFO("node " << k << ": " << c.variant << " " << c.tuning[0] << " " << c.tuning[1]);
       check_graph(rig, graph, inputs, kFp16, choices);
       ++checked;
     }
   }
   CHECK(nodes == 2);
   CHECK(checked >= 2 * 2);
+  CHECK(runs == 3);
 }

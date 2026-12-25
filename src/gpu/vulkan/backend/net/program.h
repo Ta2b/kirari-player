@@ -99,6 +99,9 @@ struct Target {
   // almost every layer (72 to 121 registers, Mesa 26.3.1's brw, drm-shim, [.isa_audit_candidates]); with two
   // pixels, never. Xe2 does not spill.
   bool direct_two_pixels = false;
+  // Intel: 64 to 128 registers of 32 bits per lane, against 256 elsewhere. The kernels that keep their
+  // weights there would spill them.
+  bool few_registers = false;
   // NVIDIA's driver: without matrices, the tiled conv takes the layers of 16 to 31 input channels too, in
   // settings of its own (tune/deduced.cpp), and the inputs of fewer than 64 channels that a caller writes are
   // asked in Nhwc16, which it reads (net/build.cpp). The direct kernel stores the sums of its loops in local

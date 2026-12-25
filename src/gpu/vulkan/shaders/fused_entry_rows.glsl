@@ -1,5 +1,5 @@
 // The first Conv of a block (3 × 3 of stride 2, bias, LeakyRelu) on an input that the kernel makes itself, on
-// cooperative matrices of 16 × 16 × 16 (rife_fused_glue_matrix.comp; the counterpart of
+// cooperative matrices of 16 × 16 × 16 (rife_fused_glue_matrix.comp, tfix_fused_entry_matrix.comp; the counterpart of
 // gpu/nvidia/nets/rife/glue.cuh). The input never goes through the card's memory.
 //
 // The output is cut in strips of USEFUL columns, whose rows follow each other in one list, below a row of zeros at the

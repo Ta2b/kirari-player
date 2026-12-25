@@ -1,0 +1,47 @@
+#version 450
+// Fused TemporalFix, encoder: the image that the network sees, as the texels that the windows sample
+// (gpu/vulkan/backend/nets/tfix/frames.h). At half size, it is the working image with its pixels averaged by
+// fours, also written in planes for the encoder's convolutions. Two pixels per invocation.
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_GOOGLE_include_directive : require
+#include "ten_bits.glsl"
+
+layout(local_size_x = 8, local_size_y = 16) in;
+
+layout(constant_id = 0) const uint kHalfSize = 0u;
+
+// Halves by twos.
+layout(std430, binding = 0) readonly buffer Rgb { uint v[]; } rgb;
+layout(std430, binding = 1) writeonly buffer Planes { uint v[]; } planes;
+layout(r32ui, binding = 2) writeonly uniform uimage2D texels;
+
+layout(push_constant) uniform Push {
+  int height;  // the network
+  int width;
+} pc;
+
+void main() {
+  const ivec2 at = ivec2(2, 1) * ivec2(gl_GlobalInvocationID.xy);
+  if (at.x >= pc.width || at.y >= pc.height) return;
+  // In words: of the working image, from a row to the next and from a colour to the next.
+  const uint row = kHalfSize != 0u ? uint(pc.width) : uint(pc.width / 2);
+  const uint plane = (kHalfSize != 0u ? 2u : 1u) * uint(pc.height) * row;
+  const uint reduced = uint(at.y * (pc.width / 2) + at.x / 2);
+  vec3 left, right;
+  [[unroll]] for (uint c = 0u; c < 3u; ++c) {
+    vec2 pair;
+    if (kHalfSize != 0u) {
+      const uint i = c * plane + uint(2 * at.y) * row + uint(at.x);
+      const vec4 sums = vec4(unpackHalf2x16(rgb.v[i]), unpackHalf2x16(rgb.v[i + 1u])) +
+                        vec4(unpackHalf2x16(rgb.v[i + row]), unpackHalf2x16(rgb.v[i + row + 1u]));
+      pair = 0.25 * (sums.xz + sums.yw);
+      planes.v[c * (plane / 4u) + reduced] = packHalf2x16(pair);
+    } else {
+      pair = unpackHalf2x16(rgb.v[c * plane + reduced]);
+    }
+    left[c] = pair.x;
+    right[c] = pair.y;
+  }
+  imageStore(texels, at, uvec4(ten_bits(left)));
+  imageStore(texels, at + ivec2(1, 0), uvec4(ten_bits(right)));
+}

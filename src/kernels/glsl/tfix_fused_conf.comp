@@ -1,128 +1,162 @@
 #version 450
-// Fused TemporalFix, input of the confidence head (25 channels at level 2) and averaged mask: one tile of 16
-// × 16 level-2 points per group, one tap per gl_WorkGroupID.z. Block 2's flow upscaled to the image and the
-// tap displaced by it in shared memory, then the 5 × 5 blur downscaled ×2. Port of conf_kernel
-// (gpu/nvidia/nets/tfix/tfix_blend_kernels.cu). See tfix_fused.glsl.
-#extension GL_EXT_control_flow_attributes : require
+// Fused TemporalFix, the input of the confidence head for a support: 25 channels at level 2, which compare the
+// support, moved by the flow of the last block, with the middle frame. Then what the blend reads again: this
+// flow, and the mask blurred like the images.
+//
+// The graph moves the support at the size of the image, then blurs it over five pixels and halves it: six
+// pixels in a row and in a column, 1 5 10 10 5 1. An invocation has the four pixels around a point of level 2
+// and tells the points around what these pixels are worth to them, so that a point sums nine blocks of four
+// pixels, not thirty-six pixels. A group makes the 14 × 14 points in the middle of its 16 × 16. See
+// tfix_fused.glsl.
 #extension GL_GOOGLE_include_directive : require
 #include "tfix_fused.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// The head's input stored per pixel (kHwc, bit kHwcConf): 32 channels of which the last 7 are zero.
-const bool kConfHwc = (kHwc & kHwcConf) != 0u;
+layout(binding = 1) uniform sampler2D centre_colours;
+layout(binding = 2) uniform sampler2D centre_traits;
+layout(binding = 3) uniform sampler2D support_traits;
+layout(binding = 4) uniform sampler2D support_image;
+layout(binding = 5) uniform sampler2D found;  // under kOwnEntries, by tfix_fused_found.comp for block 2: flow
 
-const int kTile = 16;
-const int kLowSide = kTile + 4;
-const int kFullSide = 2 * kTile + 4;
+const int kBlocks = 16, kTile = kBlocks - 2;
+// What the group reads: the points around its blocks, and for these, at most 8 points of the block's output per
+// side (it has at most a third of them, the sizes being even and of at least 16).
+const int kAround = kBlocks + 2;
+const int kOutputs = 8;
 
-shared float low[kLowSide * kLowSide * 3];
-// Flow x, y, mask, displaced tap (3): six halves per cell, in three uint (packHalf2x16), rounded to FP16 like
-// the CUDA kernel's __half values, without requiring float16 arithmetic (shared memory).
-shared uint full[kFullSide * kFullSide * 3];
+shared vec3 outputs[kOutputs * kOutputs];   // flow, mask
+shared vec3 around[kAround * kAround];  // the same at level 2
+// What the pixels of a block are worth to the point after it (0) or before it (1), by rows then by columns, in
+// 1024ths: red and green, blue and mask by halves, then the flow.
+shared uvec4 worth[4][kBlocks * kBlocks];
+
+struct Pixels {
+  vec4 colours;  // and the mask
+  vec2 flow;
+};
+
+Pixels plus(Pixels a, float k, Pixels b) {
+  return Pixels(a.colours + k * b.colours, a.flow + k * b.flow);
+}
+
+uvec4 packed(Pixels p) {
+  return uvec4(packHalf2x16(p.colours.xy), packHalf2x16(p.colours.zw), floatBitsToUint(p.flow));
+}
+
+Pixels worth_at(int part, ivec2 block) {
+  const uvec4 w = worth[part][block.y * kBlocks + block.x];
+  return Pixels(vec4(unpackHalf2x16(w.x), unpackHalf2x16(w.y)), uintBitsToFloat(w.zw));
+}
+
+vec3 around_at(ivec2 block, int dy, int dx) {
+  return around[(block.y + 1 + dy) * kAround + block.x + 1 + dx];
+}
 
 void main() {
-  const int k = int(gl_WorkGroupID.z);
-  const int h2 = s.lh[2];
-  const int w2 = s.lw[2];
-  const int tx0 = int(gl_WorkGroupID.x) * kTile;
-  const int ty0 = int(gl_WorkGroupID.y) * kTile;
-  const int tid = int(gl_LocalInvocationIndex);
-  const int threads = kTile * kTile;
+  const ivec2 size = ivec2(s.lw[2], s.lh[2]), low = ivec2(s.yw[2], s.yh[2]);
+  const uint plane = uint(size.x * size.y);
+  const int lane = int(gl_LocalInvocationIndex);
+  const ivec2 block = ivec2(gl_LocalInvocationID.xy);
+  const ivec2 corner = ivec2(gl_WorkGroupID.xy) * kTile - 1;  // the first block
 
-  // 1. Block 2's flow and mask over the level-2 region the tile reads.
-  for (int i = tid; i < kLowSide * kLowSide; i += threads) {
-    const int qy = ty0 - 2 + i / kLowSide;
-    const int qx = tx0 - 2 + i % kLowSide;
-    if (qy < 0 || qy >= h2 || qx < 0 || qx >= w2) continue;
-    float v[3];
-    last_at(k, qy, qx, v);
-    [[unroll]] for (int c = 0; c < 3; ++c) low[i * 3 + c] = v[c];
+  const ivec2 low_corner = between(max(corner - 1, ivec2(0)), low, size).first;
+  if (lane < kOutputs * kOutputs) {
+    const ivec2 at = min(low_corner + ivec2(lane % kOutputs, lane / kOutputs), low - 1);
+    const uint each = uint(low.x * low.y);
+    const uint i = s.y[2] + uint(s.support * kY) * each + uint(at.y * low.x + at.x);
+    outputs[lane] = vec3(zone.v[i], zone.v[i + each], zone.v[i + 2u * each]);
+  }
+  barrier();
+  [[unroll]] for (int turn = 0; turn < 2; ++turn) {
+    const int i = lane + turn * kBlocks * kBlocks;
+    if (i < kAround * kAround) {
+      const ivec2 at = clamp(corner - 1 + ivec2(i % kAround, i / kAround), ivec2(0), size - 1);
+      const Between p = between(at, low, size);
+      const ivec2 near = p.first - low_corner, far = p.next - low_corner;
+      const vec3 v = mix(mix(outputs[near.y * kOutputs + near.x], outputs[near.y * kOutputs + far.x], p.t.x),
+                         mix(outputs[far.y * kOutputs + near.x], outputs[far.y * kOutputs + far.x], p.t.x), p.t.y);
+      const vec2 given = (kHwc & kOwnEntries) != 0u
+                             ? 2.0 * textureLod(found, enlarged(at, ivec2(s.lw[1], s.lh[1]), size), 0.0).xy
+                             : given_flow(2, uint(at.y * size.x + at.x), plane);
+      around[i] = v + vec3(given, 0.0);
+    }
   }
   barrier();
 
-  // 2. At full size: the flow upscaled ×2 (FP16 like the graph), the upscaled mask, the displaced tap; zero
-  //    outside the image (the blur's edge).
-  const int frame = kSupportFrame[k];
-  const uint plane = uint(s.height * s.width);
-  for (int i = tid; i < kFullSide * kFullSide; i += threads) {
-    const int py = 2 * ty0 - 2 + i / kFullSide;
-    const int px = 2 * tx0 - 2 + i % kFullSide;
-    if (py < 0 || py >= s.height || px < 0 || px >= s.width) {
-      [[unroll]] for (int c = 0; c < 3; ++c) full[i * 3 + c] = 0u;
-      continue;
+  // The four pixels of the block, by rows. Those outside the image are worth nothing.
+  const ivec2 at = corner + block;
+  Pixels rows[2][2];  // to the point below, above; by columns
+  Pixels own[4];
+  if (all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, size))) {
+    vec3 across[3][2];
+    [[unroll]] for (int r = 0; r < 3; ++r) {
+      const vec3 here = around_at(block, r - 1, 0);
+      across[r][0] = mix(here, around_at(block, r - 1, -1), 0.25);
+      across[r][1] = mix(here, around_at(block, r - 1, 1), 0.25);
     }
-    const Axis ax = resize_axis(px, w2, s.width);
-    const Axis ay = resize_axis(py, h2, s.height);
-    const int r0 = ay.i0 - (ty0 - 2);
-    const int r1 = ay.i1 - (ty0 - 2);
-    const int c0 = ax.i0 - (tx0 - 2);
-    const int c1 = ax.i1 - (tx0 - 2);
-    float v[3];
-    [[unroll]] for (int c = 0; c < 3; ++c)
-      v[c] = lerp2(low[(r0 * kLowSide + c0) * 3 + c], low[(r0 * kLowSide + c1) * 3 + c],
-                   low[(r1 * kLowSide + c0) * 3 + c], low[(r1 * kLowSide + c1) * 3 + c], ax, ay);
-    const float fx = rounded(2.0 * v[0]);
-    const float fy = rounded(2.0 * v[1]);
-    const ZeroTap tap = zero_tap(float(px) + fx, float(py) + fy, s.height, s.width);
-    float warped[3];
-    [[unroll]] for (int c = 0; c < kTfixImage; ++c) {
-      float sum = 0.0;
-      [[unroll]] for (int j = 0; j < 4; ++j) sum += tap.weight[j] * net_image(frame, uint(c) * plane + tap.index[j]);
-      warped[c] = sum;
-    }
-    full[i * 3 + 0] = packHalf2x16(vec2(fx, fy));
-    full[i * 3 + 1] = packHalf2x16(vec2(v[2], warped[0]));
-    full[i * 3 + 2] = packHalf2x16(vec2(warped[1], warped[2]));
-  }
-  barrier();
-
-  // 3. One thread per level-2 point: the 5 × 5 blur downscaled ×2 of the six planes, then the head's Concat.
-  const int x = tx0 + int(gl_LocalInvocationID.x);
-  const int y = ty0 + int(gl_LocalInvocationID.y);
-  if (x >= w2 || y >= h2) return;
-  float down[6] = float[6](0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-  [[unroll]] for (int r = 0; r < 6; ++r) {
-    [[unroll]] for (int c = 0; c < 6; ++c) {
-      const float w = half_kernel(r) * half_kernel(c);
-      const int cell = ((2 * int(gl_LocalInvocationID.y) + r) * kFullSide + 2 * int(gl_LocalInvocationID.x) + c) * 3;
-      [[unroll]] for (int q = 0; q < 3; ++q) {
-        const vec2 h = unpackHalf2x16(full[cell + q]);
-        down[2 * q] += w * h.x;
-        down[2 * q + 1] += w * h.y;
+    Pixels pixels[2][2];
+    [[unroll]] for (int e = 0; e < 2; ++e) {
+      [[unroll]] for (int f = 0; f < 2; ++f) {
+        const vec3 v = mix(across[1][f], across[2 * e][f], 0.25);
+        const vec2 there = vec2(2 * at + ivec2(f, e)) + 0.5 + 2.0 * v.xy;
+        const vec3 c = textureLod(support_image, near_image(there, ivec2(s.width, s.height)), 0.0).rgb;
+        pixels[e][f] = Pixels(vec4(c, v.z), v.xy);
       }
     }
+    [[unroll]] for (int f = 0; f < 2; ++f) {
+      rows[0][f] = plus(pixels[0][f], 5.0, pixels[1][f]);
+      rows[1][f] = plus(pixels[1][f], 5.0, pixels[0][f]);
+    }
+    [[unroll]] for (int e = 0; e < 2; ++e) {
+      own[2 * e] = plus(rows[e][0], 5.0, rows[e][1]);
+      own[2 * e + 1] = plus(rows[e][1], 5.0, rows[e][0]);
+    }
+    [[unroll]] for (int part = 0; part < 4; ++part) worth[part][lane] = packed(own[part]);
+  } else {
+    [[unroll]] for (int part = 0; part < 4; ++part) worth[part][lane] = uvec4(0u);
   }
-  const float hx = rounded(0.5 * rounded(down[0]));
-  const float hy = rounded(0.5 * rounded(down[1]));
-  const uint lplane = uint(h2 * w2);
-  const uint at = uint(y * w2 + x);
-  // The head's input at the point (Point, tfix_fused.glsl).
-  const uint first = kConfHwc ? s.conf_in + (uint(k) * lplane + at) * hwc_pitch(kTfixConf)
-                              : s.conf_in + uint(k * kTfixConf) * lplane + at;
-  Point o = point_at(kConfHwc, first, lplane);
-  [[unroll]] for (int c = 0; c < kTfixImage; ++c) {
-    const float ci = pyramid(kTfixCenter, 2, uint(c) * lplane + at);
-    const float wi = rounded(down[3 + c]);
-    put(o, c, ci);
-    put(o, 3 + c, wi);
-    put(o, 6 + c, abs(wi - ci));
+  barrier();
+  if (any(lessThan(block, ivec2(1))) || any(greaterThan(block, ivec2(kTile))) || any(greaterThanEqual(at, size)))
+    return;
+
+  // Ten pixels in a row, two by two around the point, are worth 5 / 3 of what they are to its two neighbours
+  // together: 10 (a + b) = 5 / 3 ((a + 5 b) + (5 a + b)).
+  const float kBoth = 5.0 / 3.0;
+  Pixels sides = Pixels(vec4(0.0), vec2(0.0)), corners = sides, middle = sides;
+  [[unroll]] for (int e = 0; e < 2; ++e) {
+    [[unroll]] for (int f = 0; f < 2; ++f) {
+      const ivec2 to = 2 * ivec2(f, e) - 1;
+      const int part = 2 * e + f;
+      corners = plus(corners, 1.0, worth_at(part, block + to));
+      sides = plus(plus(sides, 1.0, worth_at(part, block + ivec2(0, to.y))), 1.0,
+                   worth_at(part, block + ivec2(to.x, 0)));
+      middle = plus(middle, 1.0, own[part]);
+    }
   }
-  const ZeroTap tap = zero_tap(float(x) + hx, float(y) + hy, h2, w2);
-  [[unroll]] for (int c = 0; c < kTfixTraits; ++c) {
-    const uint from = uint(kTfixImage + c) * lplane;
-    const float cf = pyramid(kTfixCenter, 2, from + at);
-    float sum = 0.0;
-    [[unroll]] for (int j = 0; j < 4; ++j) sum += tap.weight[j] * pyramid(frame, 2, from + tap.index[j]);
-    const float wf = rounded(sum);
-    put(o, 9 + c, cf);
-    put(o, 13 + c, wf);
-    put(o, 17 + c, abs(wf - cf));
+  const Pixels sum = plus(plus(corners, kBoth, sides), kBoth * kBoth, middle);
+  const vec4 moved = sum.colours / 1024.0;
+  const vec2 flow = sum.flow / 1024.0;
+
+  const vec3 cc = texelFetch(centre_colours, at, 0).rgb, ca = abs(moved.rgb - cc);
+  const vec4 ct = texelFetch(centre_traits, at, 0);
+  const vec4 st = textureLod(support_traits, near_image(vec2(at) + 0.5 + flow, size), 0.0), ta = abs(st - ct);
+  const uint i = uint(at.y * size.x + at.x);
+  const uint seen[12] = uint[12](
+      packHalf2x16(cc.rg), packHalf2x16(vec2(cc.b, moved.r)), packHalf2x16(moved.gb), packHalf2x16(ca.rg),
+      packHalf2x16(vec2(ca.b, ct.x)), packHalf2x16(ct.yz), packHalf2x16(vec2(ct.w, st.x)), packHalf2x16(st.yz),
+      packHalf2x16(vec2(st.w, ta.x)), packHalf2x16(ta.yz), packHalf2x16(vec2(ta.w, flow.x)),
+      packHalf2x16(vec2(flow.y, length(flow))));
+  if ((kHwc & kOwnHead) != 0u) {
+    [[unroll]] for (uint q = 0u; q < 3u; ++q)
+      zone_blocks.v[s.conf_in / 8u + i * 3u + q] =
+          uvec4(seen[4u * q], seen[4u * q + 1u], seen[4u * q + 2u], seen[4u * q + 3u]);
+  } else {
+    uint pairs[16];
+    [[unroll]] for (uint q = 0u; q < 16u; ++q)
+      pairs[q] = q < 12u ? seen[q] : (q == 12u ? packHalf2x16(vec2(kTime[s.support], 0.0)) : 0u);
+    store_point(3u, s.conf_in, i, plane, 25, pairs);
   }
-  put(o, 21, hx);
-  put(o, 22, hy);
-  put(o, 23, sqrt(hx * hx + hy * hy));
-  put(o, 24, kTime[k]);
-  store_point(o, kTfixConf);
-  zone.v[s.mask_half + uint(k) * lplane + at] = float16_t(down[2]);
+  zone_pairs.v[s.moved / 4u + uint(s.support) * plane + i] =
+      uvec2(packHalf2x16(around_at(block, 0, 0).xy), packHalf2x16(vec2(moved.a, 0.0)));
 }

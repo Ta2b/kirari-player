@@ -44,6 +44,7 @@ namespace kirari::gpu::vk {
 namespace net {
 struct BuildRequest;
 }  // namespace net
+class TfixFrames;
 struct ArtcnnKey;
 struct ArtcnnRunner;
 struct ArtcnnTimes;
@@ -268,6 +269,7 @@ class VulkanBackend final : public Backend {
   std::unique_ptr<VkContext> context_;
   std::unique_ptr<MemoryAllocator> memory_;
   std::unique_ptr<PipelineCache> pipelines_;
+  std::unique_ptr<TfixFrames> tfix_frames_;  // what the two engines of fused TemporalFix share
   DeviceProfile profile_;
   std::optional<BackendQueue> queue_;
   std::unique_ptr<VulkanKernelOps> kernels_;

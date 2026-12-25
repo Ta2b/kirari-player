@@ -196,11 +196,13 @@ struct Textures {
   std::uintptr_t key = Recording::kImageAccess;
   std::span<const VkImageView> stored;
   std::span<const VkImageView> sampled;
+  bool zeros_outside = false;  // PipelineDesc::zeros_outside
 };
 Done run_textured(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,
                   std::span<const std::uint32_t> constants, std::span<const BufferView> buffers,
                   const Textures& images, std::span<const std::byte> push,
-                  std::array<std::uint32_t, 3> groups, std::uint32_t subgroup_size = 0);
+                  std::array<std::uint32_t, 3> groups, DispatchOrder order = DispatchOrder::AfterPrevious,
+                  std::uint32_t subgroup_size = 0);
 // Like run, for a shader that reads sampled images (the planes of a decoded frame): no storage image, sampled
 // at the bindings that follow the buffers.
 Done run_planes(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,

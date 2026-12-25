@@ -75,6 +75,8 @@ kirari_add_unit_tests(vk_backend DEVICE
     table_capture_test.cpp
     rife_fused_chain_test.cpp
     tfix_fused_chain_test.cpp
+    tfix_fused_test.cpp
+    tfix_head_test.cpp
     rife_encoder_test.cpp
     rife_fused_test.cpp
     ring_warp_test.cpp
@@ -114,7 +116,9 @@ kirari_add_spirv(kirari_vk_backend_tests
     "rife_fused_encode_matrix_emulated|${shaders}/rife_fused_encode_matrix.comp|KIRARI_MATRIX_EMULATED"
     "rife_fused_glue_matrix_emulated|${shaders}/rife_fused_glue_matrix.comp|KIRARI_MATRIX_EMULATED"
     "rife_fused_motion_matrix_emulated|${shaders}/rife_fused_motion_matrix.comp|KIRARI_MATRIX_EMULATED"
-    "rife_fused_tables_matrix_emulated|${shaders}/rife_fused_tables_matrix.comp|KIRARI_MATRIX_EMULATED")
+    "rife_fused_tables_matrix_emulated|${shaders}/rife_fused_tables_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "tfix_fused_entry_matrix_emulated|${shaders}/tfix_fused_entry_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "tfix_fused_head_matrix_emulated|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EMULATED")
 
 # Reference outputs per model (vendor_runtime_test.cpp): recorded under the build folder, then compared with
 # the Vulkan engine when its hardware is there. KIRARI_SPAN_MODEL: AnimeJaNai's real SPAN installed on the

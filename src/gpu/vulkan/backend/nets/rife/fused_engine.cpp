@@ -555,10 +555,11 @@ Done record_rife_fused_finish_matrix(PipelineCache& pipelines, Recorder& recorde
   const std::array constants{motion, cubic, tables, u32(tail.channels)};
   const auto sampled = textures.flows();
   // One tile of 64 × 16 points (16 × 4 of F) per group of 256 invocations.
-  return detail::run_textured(
-      pipelines, recorder, "rife_fused_finish_matrix", Precision::F16, constants, buffers,
-      {.key = textures.key(), .stored = {}, .sampled = sampled}, detail::bytes_of(push),
-      {detail::groups_for(push.width, 64), detail::groups_for(push.height, 16), 1}, subgroup_size);
+  return detail::run_textured(pipelines, recorder, "rife_fused_finish_matrix", Precision::F16, constants,
+                              buffers, {.key = textures.key(), .stored = {}, .sampled = sampled},
+                              detail::bytes_of(push),
+                              {detail::groups_for(push.width, 64), detail::groups_for(push.height, 16), 1},
+                              DispatchOrder::AfterPrevious, subgroup_size);
 }
 
 // --- What a call replays ---

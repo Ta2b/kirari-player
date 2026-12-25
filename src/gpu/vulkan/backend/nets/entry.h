@@ -1,5 +1,6 @@
 // The first Conv of a block of a fused engine in one launch with its input, on cooperative matrices
-// (shaders/fused_entry_rows.glsl): the glue of RIFE (nets/rife/glue.h).
+// (shaders/fused_entry_rows.glsl): what the glue of RIFE (nets/rife/glue.h) and the entries of TemporalFix
+// (nets/tfix/entry.h) share.
 #pragma once
 
 #include <cstddef>

@@ -77,15 +77,18 @@ kirari_add_spirv(kirari_vk_compute
     ${tensor_shaders}
     "${glsl}/rife_fused_tables.comp"
     "${glsl}/tfix_fused_blend.comp"
+    "${glsl}/tfix_fused_carry.comp"
     "${glsl}/tfix_fused_conf.comp"
+    "${glsl}/tfix_fused_encoded.comp"
     "${glsl}/tfix_fused_first.comp"
+    "${glsl}/tfix_fused_found.comp"
     "${glsl}/tfix_fused_glue.comp"
-    "${glsl}/tfix_fused_half_out.comp"
-    "${glsl}/tfix_fused_pool.comp"
-    "${glsl}/tfix_fused_pyramid.comp"
+    "${glsl}/tfix_fused_image.comp"
+    "${glsl}/tfix_fused_levels.comp"
     "${glsl}/ingest_chroma_h.comp"
-  # Direct read of the planes of a decoded frame (planes.glsl): same source as the read of a buffer.
   NAMED
+    "tfix_fused_blend_half|${glsl}/tfix_fused_blend.comp|KIRARI_HALF_SIZE"
+  # Direct read of the planes of a decoded frame (planes.glsl): same source as the read of a buffer.
     "ingest_chroma_h_planes|${glsl}/ingest_chroma_h.comp|KIRARI_FROM_PLANES"
     "ingest_combine_planes|${glsl}/ingest_combine.comp|KIRARI_FROM_PLANES"
     "ingest_combine_planes_f16|${glsl}/ingest_combine.comp|KIRARI_FROM_PLANES,KIRARI_TENSOR_F16"
