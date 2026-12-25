@@ -123,10 +123,13 @@ class Frames {
         half_buffer(rig_, kernels::tfix_coarse_bytes(size_.height, size_.width) / 2)));
     const TfixFrame frame = require_value(frames_.of(kept.view(), size_.height, size_.width));
     run_recorded(rig_, [&](Recorder& r) {
+      const ImageViews texels = encoded_->views(0);
       if (auto ok = record_tfix_fused_image(*rig_.pipelines, r, size_, rgb.view(), planes_.view(), frame);
           !ok)
         return ok;
-      return record_tfix_fused_levels(*rig_.pipelines, r, size_, features.view(), encoded_->views(0), frame);
+      if (auto ok = record_tfix_fused_encoded(*rig_.pipelines, r, size_, features.view(), texels, frame); !ok)
+        return ok;
+      return record_tfix_fused_levels(*rig_.pipelines, r, size_, texels, frame);
     });
     return frame;
   }

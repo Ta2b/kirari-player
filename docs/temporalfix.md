@@ -88,8 +88,10 @@ are lowered by the shared import (`src/lower`); kernels of our own do the rest:
 
 - **what is kept of a frame** (`frames.h`): what the flows move is in images beside the kept buffer, which only has the
   reduction by 8;
-- **the encoder**: its four convolutions are a piece. Three fetches in a row and in a column then make a reduced size,
-  the blur and the resize together (`tfix_fused_levels.comp`);
+- **the encoder**: on NVIDIA's matrices, the texels of the image and its four convolutions in one launch
+  (`tfix_fused_encode_rows.comp`, with what RIFE's encoder shares: [`engines.md`](engines.md), "Fused networks"); on
+  another card, the convolutions are a piece. Three fetches in a row and in a column then make a reduced size, the blur
+  and the resize together (`tfix_fused_levels.comp`);
 - **the blocks**: a piece each, for the six frames of a window. One kernel makes the input of blocks 1 and 2 and their
   first convolution (`entry.h`): for block 2 at 1080p and full size, 200 MB less to write and to read back. In their
   separable layers, the 3 × 3 reads each point once (`depthwise_run`, `net/conv_depthwise.h`);
@@ -104,15 +106,18 @@ a GTX 1660:
 
 | Card, network | window | encoder | CUDA, both |
 |---|---|---|---|
-| L4, full size | 17.39 → 7.97 | 1.89 → 0.81 | 4.35, 0.30 |
-| L4, half size | 5.08 → 2.56 | 0.60 → 0.30 | 1.27, 0.11 |
-| T4, half size | 11.94 → 5.14 | 1.16 → 0.55 | 2.73 for the window |
+| L4, full size | 17.39 → 7.97 | 1.89 → 0.48 | 4.35, 0.30 |
+| L4, half size | 5.08 → 2.56 | 0.60 → 0.20 | 1.27, 0.11 |
+| T4, half size | 11.94 → 5.14 | 1.16 → 0.32 | 2.73 for the window |
 | T4 without matrices, full size | 87.9 → 31.9 | 5.38 → 3.47 | |
 | T4 without matrices, half size | 20.7 → 8.81 | 1.56 → 1.03 | |
 
-What remains against CUDA: the separable layers, two launches each instead of one, and the encoder, whose layers go
-through the memory. The image moves by 0.0002 at most on average, 0.013 for the farthest value (L4 and T4, real
-scenes): the colours on ten bits and the positions rounded to 1/256 of a pixel, as under CUDA.
+Timed on a compute-only queue, but for the encoders with matrices; on the player's queue ([`engines.md`](engines.md),
+"Scheduling"), the window takes 7.95 and 2.46 ms on the L4, 5.79 at half size on the T4.
+
+What remains against CUDA: the separable layers, two launches each instead of one, and the head. The image moves by
+0.0002 at most on average, 0.013 for the farthest value (L4 and T4, real scenes): the colours on ten bits and the
+positions rounded to 1/256 of a pixel, as under CUDA.
 
 When the fused version is refused (size outside the kernels, engine refusal), the graph with the encoder cache runs as
 is: Equal, Where and ConstantOfShape fold once the size is fixed; Abs, Expand, CumSum, ReduceSum and ReduceL2 have

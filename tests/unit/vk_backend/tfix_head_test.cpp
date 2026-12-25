@@ -26,38 +26,6 @@ namespace {
 
 constexpr std::size_t kSeen = kernels::kTfixSeen, kSupports = kernels::kTfixSupports;
 
-net::ConvHead random_conv(int in, int out, float alpha, std::mt19937& rng) {
-  net::ConvHead conv{.out_channels = out, .in_channels = in, .weights = {}, .bias = {}, .alpha = alpha};
-  std::normal_distribution<float> weight(0.F, 0.5F / std::sqrt(static_cast<float>(in))), bias(0.F, 0.2F);
-  conv.weights.resize(static_cast<std::size_t>(in) * static_cast<std::size_t>(out) * 9);
-  std::ranges::generate(conv.weights, [&] { return weight(rng); });
-  conv.bias.resize(static_cast<std::size_t>(out));
-  std::ranges::generate(conv.bias, [&] { return bias(rng); });
-  return conv;
-}
-
-// A 3 × 3 Conv in double, zeros outside, and its LeakyRelu, on planes of h × w.
-std::vector<double> convolved(const net::ConvHead& conv, const std::vector<double>& x, int h, int w) {
-  const auto in = static_cast<std::size_t>(conv.in_channels), wide = static_cast<std::size_t>(w);
-  const std::size_t area = static_cast<std::size_t>(h) * wide;
-  std::vector<double> y;
-  for (std::size_t o = 0; o < static_cast<std::size_t>(conv.out_channels); ++o)
-    for (int row = 0; row < h; ++row)
-      for (int column = 0; column < w; ++column) {
-        double sum = static_cast<double>(conv.bias[o]);
-        for (int tap = 0; tap < 9; ++tap) {
-          const int r = row - 1 + tap / 3, c = column - 1 + tap % 3;
-          if (r < 0 || r >= h || c < 0 || c >= w) continue;
-          const std::size_t at = static_cast<std::size_t>(r) * wide + static_cast<std::size_t>(c);
-          for (std::size_t i = 0; i < in; ++i)
-            sum += static_cast<double>(conv.weights[(o * in + i) * 9 + static_cast<std::size_t>(tap)]) *
-                   x[i * area + at];
-        }
-        y.push_back(sum < 0. ? sum * static_cast<double>(conv.alpha) : sum);
-      }
-  return y;
-}
-
 // The head on six supports of a height × width network, by the kernel that the cut names.
 void check_head(NetRig& rig, int height, int width, TfixHeadCut cut, std::uint32_t seed) {
   std::mt19937 rng(seed);

@@ -10,25 +10,36 @@
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/head_split.h"
+#include "gpu/vulkan/backend/nets/tfix/encoder.h"
 #include "gpu/vulkan/backend/nets/tfix/entry.h"
 #include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
 #include "gpu/vulkan/backend/nets/tfix/head.h"
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/refuse.h"
+#include "lower/graph.h"
 #include "lower/import.h"
+#include "lower/passes.h"
 #include "onnx/tfix_split.h"
 
 namespace kirari::gpu::vk {
 namespace {
 
-// The layers that kernels may compute, from the pieces of a window.
+// The layers that kernels may compute, from the pieces of an engine.
 std::expected<TfixFusedLayers, Refusal> read_tfix_layers(const onnx::TfixFusedManifest& manifest,
                                                          const std::filesystem::path& folder) {
   TfixFusedLayers layers;
-  for (std::size_t i = 1; i < manifest.pieces.size(); ++i) {
+  const bool window = manifest.role == onnx::TfixRole::Window;
+  for (std::size_t i = window ? 1 : 0; i < manifest.pieces.size(); ++i) {
     auto graph = lower::load_onnx_file(folder / core::path_from_utf8(manifest.pieces[i]));
     if (!graph) return std::unexpected(std::move(graph.error()));
-    if (i <= kTfixEntries) {
+    if (!window) {
+      // What the Resize after the encoder read of it is still there.
+      (void)lower::eliminate_dead_code(*graph);
+      lower::compact(*graph);
+      auto encoder = net::read_traits(*graph);
+      if (!encoder) return std::unexpected(std::move(encoder.error()));
+      layers.encoder = std::move(*encoder);
+    } else if (i <= kTfixEntries) {
       auto entry = net::read_head(*graph);
       if (!entry) return std::unexpected(std::move(entry.error()));
       layers.entries[i - 1] = std::move(*entry);
@@ -58,16 +69,17 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
   const bool window = manifest->role == onnx::TfixRole::Window;
   TfixFusedKey key{.window = window, .height = h, .width = w, .half = manifest->half, .artifacts = {}};
   const std::filesystem::path folder = model.onnx_path.parent_path();
-  // The head, and the first Conv of blocks 1 and 2 with their input, by kernels of the engine where they run.
-  bool own_head = false;
-  if (window) {
-    if (const auto layers = read_tfix_layers(*manifest, folder)) {
-      own_head = tfix_head_cut(profile_.target, layers->head).has_value();
-      key.own_entries = tfix_entry_cut(profile_.target, 1, layers->entries[0]).has_value() &&
-                        tfix_entry_cut(profile_.target, 2, layers->entries[1]).has_value();
-    }
+  // The encoder; or the head, and the first Conv of blocks 1 and 2 with their input: by kernels of the engine
+  // where they run.
+  bool own_last = false;  // the last piece, not built
+  if (const auto layers = read_tfix_layers(*manifest, folder)) {
+    const net::Target& target = profile_.target;
+    own_last = window ? tfix_head_cut(target, layers->head).has_value()
+                      : tfix_encoder_cut(target, layers->encoder).has_value();
+    key.own_entries = window && tfix_entry_cut(target, 1, layers->entries[0]).has_value() &&
+                      tfix_entry_cut(target, 2, layers->entries[1]).has_value();
   }
-  const std::size_t count = manifest->pieces.size() - (own_head ? 1U : 0U);
+  const std::size_t count = manifest->pieces.size() - (own_last ? 1U : 0U);
   PrecisionNotice reduced;
   bool reused = true;
   for (std::size_t i = 0; i < count; ++i) {
@@ -115,7 +127,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_tfix_fused(c
   if (!loaded_pieces) return std::unexpected(std::move(loaded_pieces.error()));
   std::vector<std::unique_ptr<VulkanEngine>> pieces = std::move(*loaded_pieces);
   TfixFusedLayers layers;
-  if (key->own_head() || key->own_entries) {
+  if (key->own_encoder() || key->own_head() || key->own_entries) {
     auto manifest = onnx::load_tfix_manifest(artifact.path);
     if (!manifest) return std::unexpected(std::move(manifest.error()));
     auto read = read_tfix_layers(*manifest, artifact.path.parent_path());

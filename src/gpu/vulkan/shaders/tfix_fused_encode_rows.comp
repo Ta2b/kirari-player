@@ -1,0 +1,86 @@
+#version 450
+// Fused TemporalFix: the encoder of an image, its four layers and the texels of the image that the network sees and of
+// its features, for tfix_fused_levels.comp, in one launch, on cooperative matrices with float16 sums
+// (fused_encode_rows.glsl; the counterpart of gpu/nvidia/nets/tfix/encoder.cu).
+//
+// The last layer is a 3 × 3 Conv to the four features. A matrix holds the outputs of three rows, that a row of inputs
+// all serves: four columns for the row above, which it ends, four for its own, four for the one below, then zeros. From
+// a step to the next, the sums move by four columns through the shared memory.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+// Subgroups of 32 invocations required by the host.
+layout(local_size_x_id = 0) in;
+
+const uint CORNERS = 0u;
+const uint LAST_TILES = 3u;  // by columns of taps
+const uint LAST_SIZE = 40u;  // sixteen outputs of two uvec4, then the zeros of four more
+#include "fused_encode_rows.glsl"
+
+layout(rgba16f, binding = 4) writeonly uniform image2D features;
+
+#ifdef KIRARI_MATRIX_EMULATED
+// By pixels: an invocation has eight outputs of one.
+void put_sums(MatrixSums s, uint at) { matrix_sums_to_scratch(s, at, 2u); }
+MatrixSums sums_on(uint at) {
+  MatrixSums s;
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) {
+    const uint c = MATRIX_LANE % 2u * 8u + e + 4u;
+    const uint pair = scratch[at + MATRIX_LANE / 2u * 2u + min(c, 15u) / 8u][c % 8u / 2u];
+    s.v[e] = c < 16u ? unpackFloat2x16(pair)[c % 2u] : float16_t(0.0);
+  }
+  return s;
+}
+vec4 ended(uint at, uint x) {
+  const uvec4 v = scratch[at + 2u * x];
+  return vec4(unpackHalf2x16(v.x), unpackHalf2x16(v.y));
+}
+#else
+// By outputs: those of four columns further are eight uvec4 further.
+#ifdef KIRARI_MATRIX_EIGHT
+void put_sums(MatrixSums s, uint at) {
+  coopMatStore(s.side[0], scratch, at, 2u, gl_CooperativeMatrixLayoutColumnMajor);
+  coopMatStore(s.side[1], scratch, at + 16u, 2u, gl_CooperativeMatrixLayoutColumnMajor);
+}
+MatrixSums sums_on(uint at) {
+  MatrixSums s;
+  coopMatLoad(s.side[0], scratch, at + 8u, 2u, gl_CooperativeMatrixLayoutColumnMajor);
+  coopMatLoad(s.side[1], scratch, at + 24u, 2u, gl_CooperativeMatrixLayoutColumnMajor);
+  return s;
+}
+#else
+void put_sums(MatrixSums s, uint at) { coopMatStore(s, scratch, at, 2u, gl_CooperativeMatrixLayoutColumnMajor); }
+MatrixSums sums_on(uint at) {
+  MatrixSums s;
+  coopMatLoad(s, scratch, at + 8u, 2u, gl_CooperativeMatrixLayoutColumnMajor);
+  return s;
+}
+#endif
+vec4 ended(uint at, uint x) {
+  vec4 v;
+  [[unroll]] for (uint c = 0u; c < 4u; ++c) v[c] = unpackHalf2x16(scratch[at + 2u * c + x / 8u][x % 8u / 2u])[x % 2u];
+  return v;
+}
+#endif
+
+void take_row(uint n) {
+  MatrixSums sums = sums_on(last_at(n + 1u));
+  KIRARI_PRODUCTS_LOOP for (uint dx = 0u; dx < 3u; ++dx)
+    sums = matrix_multiply_add(matrix_input(row_at(2u, n + 1u, x0 + dx)), held[LAST + dx], sums);
+  put_sums(sums, last_at(n));
+}
+
+void write_last(uint n, Spot at) {
+  if (MATRIX_LANE >= 16u) return;
+  const uint x = x0 + MATRIX_LANE;
+  const ivec2 texel = ivec2(column(at, x), at.y);
+  if (x - EDGE < USEFUL && texel.x >= 0 && texel.x < columns && texel.y >= 0)
+    imageStore(features, texel, ended(last_at(n), MATRIX_LANE) + vec4(bias.v[48], bias.v[49], bias.v[50], bias.v[51]));
+}

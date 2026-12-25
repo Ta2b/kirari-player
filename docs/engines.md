@@ -233,10 +233,16 @@ where they pay off:
   without; the engine holds 251 and 191 MiB less. Without matrices, the end and the last glue read each weight once
   for four neighbouring points: 42.8 → 40.7 ms on the T4, same bytes.
   On matrices of 16 × 16 × 16 in subgroups of 32, three kernels do what CUDA's do ([`cuda-kernels.md`](cuda-kernels.md)):
-  one for the encoder of an image and its texels (`rife_fused_encode_matrix.comp`), one per block for the glue and the
-  first convolution, whose input is written nowhere (`fused_entry_rows.glsl`), one for a block's last layer and what it
-  gives (`rife_fused_corners.glsl`). With the convolutions of "Weights kept in registers, on cooperative matrices"
-  between them, a new image takes 9.8 → 5.8 ms on the L4 and 15.9 → 8.6 on the T4 (RIFE 4.22 lite: 10.0 → 5.4 on the L4).
+  one for the encoder of an image and its texels, one per block for the glue and the first convolution, whose input is
+  written nowhere (`fused_entry_rows.glsl`), one for a block's last layer and what it gives (`rife_fused_corners.glsl`).
+  With the convolutions of "Weights kept in registers, on cooperative matrices" between them, a new image takes
+  9.8 → 5.8 ms on the L4 and 15.9 → 8.6 on the T4 (RIFE 4.22 lite: 10.0 → 5.4 on the L4).
+  The encoder has two kernels. On NVIDIA's cards, `rife_fused_encode_rows.comp` follows CUDA's order: a group goes down
+  a strip of the image, a row of each layer per step, and only a few rows of a layer exist at once, in shared memory
+  (`fused_encode_rows.glsl`, which TemporalFix's encoder shares); 0.53 → 0.28 ms per image on the L4, 1.11 → 0.55 on
+  the T4, against 0.20 under CUDA on the L4. With it, and on the player's queue, a new image takes 4.6 ms on the L4 and
+  8.3 on the T4. Elsewhere, `rife_fused_encode_matrix.comp` makes blocks of the image: AMD's compiler has not shown yet
+  that it holds the weights of the other one.
   RIFE's blocks need 60 dB, like the upscalers', and not the strict gate's 80, unless the Precision list is on
   "Quality · FP32": float16 sums then run without matrices too (40.7 → 36.8 ms on the T4). Against the network in FP32,
   the images keep 70 to 74 dB on a large motion and on thin lines, with matrices or without.
