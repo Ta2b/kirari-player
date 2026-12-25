@@ -36,11 +36,6 @@ namespace {
 
 using core::Overloaded;
 
-// A file in the log: its name only, the public report says neither the folder nor the user.
-std::string file_for_log(const std::filesystem::path& file) {
-  return file.empty() ? std::string("the home screen") : core::to_utf8(file.filename());
-}
-
 std::string label_of(const std::vector<TrackEntry>& entries, int track) {
   const auto found = std::ranges::find(entries, track, &TrackEntry::index);
   return found != entries.end() ? found->label : i18n::tr_format("track {}", track);
@@ -443,8 +438,9 @@ void land_step(Chain& to, const EpisodeSearch::Step& step, std::int64_t now_us) 
                     now_us);
     return;
   }
+  // Its name only: the public report says neither the folder nor the user.
   log_channel("app")->info("{} episode: {}", step.direction > 0 ? "next" : "previous",
-                           file_for_log(*step.file));
+                           core::to_utf8(step.file->filename()));
   to.next_file = *step.file;
   to.reopen = to.running;
 }

@@ -444,7 +444,7 @@ std::int64_t relaunch_position(const std::optional<std::int64_t>& forced_start,
 }
 
 // A video that does not open brings back to the home screen with the reason. The position and pause forced
-// for it (relaunch, home screen) must not carry over to the next video chosen there.
+// for it (relaunch, assistant) must not carry over to the next video chosen there.
 std::string drop_unopened(std::filesystem::path& file, const Refusal& refused,
                           std::optional<std::int64_t>& forced_start, bool& forced_paused) {
   std::string problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),

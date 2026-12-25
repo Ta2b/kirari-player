@@ -225,6 +225,9 @@ TEST_CASE("Automatic skip on the card: \"Watch credits\", Escape and the open me
     CHECK(last.offer.skips_in_us() == 3'000'000);
     CHECK(last.actions.empty());
     last.choice.menu_open = false;
+    last.play(1'310'500'000);  // the ten seconds of the menu stay out of the count
+    CHECK(last.offer.skips_in_us() == 2'500'000);
+    CHECK(last.actions.empty());
     last.play(1'313'000'000);
     CHECK(skipped(last.actions));
   }
