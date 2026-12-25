@@ -127,7 +127,7 @@ void ListTracker::queue_watched(const ListWatch& watch) {
   if (queued_file_ == watch.file || !episode_watched(watch.position_us, watch.duration_us, watch.played_us))
     return;
   if (!folder_ || !follows(watch)) return;
-  queue_.add({.watch = watch, .series = *folder_});
+  queue_.add({.watch = watch, .series = *folder_, .numbers = folder_numbers_});
   queued_file_ = watch.file;
   changed_.notify_all();
 }
@@ -278,6 +278,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   std::optional<FolderSeries> kept;
   std::optional<std::vector<SeriesCandidate>> candidates;
   std::optional<Refusal> failed;
+  FolderNumbers numbers;
   if (has_account(read_list_accounts(accounts_file_), watch) && watch.name) {
     if (!reask) kept = play::folder_series(folders_file_, folder, *watch.name);
     if (!kept) {
@@ -287,6 +288,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
       else
         failed = asked.error();
     }
+    numbers = folder_numbers(watch.file);
   }
   lock.lock();
   if (folder_due_ || watch_.file.parent_path() != folder) return;  // the folder changed in the meantime
@@ -301,6 +303,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   failures_ = 0;
   folder_known_ = kept.has_value();
   folder_ = kept;
+  folder_numbers_ = numbers;
   question_.reset();
   question_name_.reset();
   if (!candidates || !watch.name) return;
@@ -328,7 +331,8 @@ void ListTracker::keep_offset(const QueuedSend& queued, int offset) {
   series.offset = offset;
   {
     const std::scoped_lock lock(mutex_);
-    if (folder_ == queued.series) folder_ = series;
+    if (folder_ != queued.series || watch_.file.parent_path() != folder) return;
+    folder_ = series;
   }
   // Only over the answer it was deduced for: "Change" may have replaced it meanwhile.
   if (play::folder_series(folders_file_, folder, *queued.watch.name) != queued.series) return;

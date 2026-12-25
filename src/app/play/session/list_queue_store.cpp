@@ -17,7 +17,7 @@
 namespace kirari::app::play {
 namespace {
 
-constexpr std::size_t kFields = 17;
+constexpr std::size_t kFields = 19;
 constexpr std::size_t kWaitingSeries = 500;
 
 bool flag(std::string_view field, bool& value) {
@@ -39,7 +39,8 @@ std::optional<QueuedSend> parse_line(std::string_view line) {
       !tsv::number(fields[7], name.year) || !tsv::number(fields[9], series.anilist_id) ||
       !tsv::number(fields[10], mal) || !tsv::number(fields[11], series.episodes) ||
       !tsv::number(fields[14], series.name_season) || !tsv::number(fields[15], series.name_year) ||
-      !tsv::number(fields[16], offset))
+      !tsv::number(fields[16], offset) || !tsv::number(fields[17], queued.numbers.lowest) ||
+      !tsv::number(fields[18], queued.numbers.highest))
     return std::nullopt;
   queued.watch.name = std::move(name);
   queued.watch.file = core::path_from_utf8(fields[8]);
@@ -59,12 +60,12 @@ std::string line_of(const QueuedSend& queued) {
   if (path.empty() || path.find_first_of("\t\n\r") != std::string::npos || !queued.watch.name) return {};
   const EpisodeName& name = *queued.watch.name;
   const FolderSeries& series = queued.series;
-  return std::format("{:d}\t{:d}\t{}\t{:d}\t{:d}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}{}\n",
+  return std::format("{:d}\t{:d}\t{}\t{:d}\t{:d}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}{}\n",
                      queued.watch.anilist, queued.watch.mal, name.episode, name.film, name.special,
                      tsv::one_line(name.title), name.season, name.year, path, series.anilist_id,
                      series.mal_id.value_or(-1), series.episodes, tsv::one_line(series.title),
                      tsv::one_line(series.name_title), series.name_season, series.name_year,
-                     series.offset.value_or(-1), queued.later);
+                     series.offset.value_or(-1), queued.numbers.lowest, queued.numbers.highest, queued.later);
 }
 
 std::mutex& writers() {

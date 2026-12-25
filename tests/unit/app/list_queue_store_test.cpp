@@ -29,7 +29,8 @@ QueuedSend waiting(const fs::path& folder, int anilist_id, int episode) {
                      .name_title = "Show",
                      .name_season = 2,
                      .name_year = 2019,
-                     .offset = 12}};
+                     .offset = 12},
+          .numbers = {.lowest = 13, .highest = 24}};
 }
 
 }  // namespace

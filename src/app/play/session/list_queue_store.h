@@ -2,7 +2,8 @@
 // next to play.toml, one line per episode, gone once nothing waits. A line holds the lists that want it
 // (AniList, MyAnimeList), the episode read in the file name (number, film, special, title, season, year), the
 // absolute path of the file, then its series, as series_folders.h keeps it: AniList and MyAnimeList numbers,
-// number of episodes, title, the title, season and year of its names, and the offset, or -1.
+// number of episodes, title, the title, season and year of its names, and the offset, or -1; last, the
+// smallest and largest numbers of its files in the folder.
 #pragma once
 
 #include <expected>

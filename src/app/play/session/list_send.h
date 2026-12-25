@@ -3,6 +3,7 @@
 #pragma once
 
 #include <expected>
+#include <filesystem>
 #include <optional>
 
 #include "app/play/session/list_client.h"
@@ -12,6 +13,9 @@
 #include "core/types.h"
 
 namespace kirari::app::play {
+
+// The numbers of the files of the same series as file, in its folder.
+FolderNumbers folder_numbers(const std::filesystem::path& file);
 
 class EpisodeSend {
  public:

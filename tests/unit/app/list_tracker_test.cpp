@@ -128,13 +128,13 @@ struct Scene {
     confirmed(series);
   }
   // An episode watched while the network is cut: asked for once, still waiting.
-  void watch_cut(ListTracker& tracker, const std::string& name) {
+  void watch_cut(ListTracker& tracker, const std::string& name, int lists = 2) {
     services.cut(true);
     tracker.follow(at(name, 0.01));
     REQUIRE(eventually([&] { return tracker.folder_series().has_value(); }));
     const int before = services.asked("");
     tracker.follow(at(name, 0.9));
-    REQUIRE(eventually([&] { return services.asked("") >= before + 2; }));  // both lists
+    REQUIRE(eventually([&] { return services.asked("") >= before + lists; }));
   }
   ListWatch at(const std::string& name, double share) const {
     const fs::path file = folder / (name + ".mkv");
@@ -546,6 +546,45 @@ TEST_CASE("Lists: an episode still waiting when the player closes goes at the ne
                                       {.service = ListService::MyAnimeList, .episode = 5, .title = "Show"}});
 }
 
+// The twelve episodes of the part before could make 13 the first one: the folder says it is not.
+TEST_CASE("Lists: an episode kept keeps its number when its disk is gone", "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed(
+      {.anilist_id = 142838, .episodes = 24, .title = "Spy x Family Part 2", .name_title = "Spy x Family"});
+  scene.services.answer("SaveMediaListEntry", "{}");
+  scene.services.answer("Media(id:142838){nextAiring", std::string(kSpyParts));
+  scene.services.answer("Media(id:140960){nextAiring", std::string(kNoPart));
+  scene.services.answer("Media(id:142838)", R"({"data":{"Media":{"episodes":24,"mediaListEntry":null}}})");
+  for (int i = 1; i <= 24; ++i)
+    std::ofstream(scene.at(std::format("Spy x Family - {:02}", i), 0).file) << "x";
+  {
+    ListTracker tracker(scene.dir.path(), scene.services.queries());
+    scene.watch_cut(tracker, "Spy x Family - 13", 1);
+  }
+  fs::remove_all(scene.folder);
+  scene.services.cut(false);
+  scene.move_to("Other", {.anilist_id = 7, .title = "Other", .name_title = "Other"});
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  tracker.follow(scene.at("Other - 01", 0.01));
+  CHECK(eventually([&] { return scene.services.asked("SaveMediaListEntry") == 1; }));
+  CHECK(scene.services.asked("progress:13,status:CURRENT") == 1);
+}
+
+TEST_CASE("Lists: what waited goes during a video that is not an episode", "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed({.anilist_id = 1, .mal_id = 2, .episodes = 24, .title = "Show", .name_title = "Show"});
+  {
+    ListTracker tracker(scene.dir.path(), scene.services.queries());
+    scene.watch_cut(tracker, "Show - 05");
+  }
+  const int asked = scene.services.asked("");
+  scene.services.cut(false);
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));  // its thread waits for the first round
+  tracker.follow({.file = scene.dir / "clip.mkv", .anilist = true, .mal = true});
+  CHECK(eventually([&] { return scene.services.asked("") > asked; }));
+}
+
 TEST_CASE("Lists: closing during a send keeps its episode, and the one watched meanwhile",
           "[app][list_tracker]") {
   for (const bool next_watched : {false, true}) {
@@ -594,7 +633,7 @@ TEST_CASE("Lists: a list turned on during the video follows it", "[app][list_tra
   ListWatch off = scene.at("Show - 05", 0.01);
   off.anilist = off.mal = false;
   tracker.follow(off);
-  tracker.keep_to(true, false);
+  tracker.keep_to(true, true);
   tracker.follow(scene.at("Show - 05", 0.02));
   CHECK(eventually([&] { return tracker.folder_series().has_value(); }));
 }

@@ -27,10 +27,19 @@ struct ListWatch {
   bool operator==(const ListWatch&) const = default;
 };
 
+// The smallest and largest numbers of a series' files in their folder, which tell where a folder numbered
+// from 13 to 25 starts; 0: not read.
+struct FolderNumbers {
+  int lowest = 0;
+  int highest = 0;
+  bool operator==(const FolderNumbers&) const = default;
+};
+
 struct QueuedSend {
   ListWatch watch;  // its name holds the episode
   FolderSeries series;
-  std::string later;  // the fields of a later version of list_queue_store.h (tsv_store.h)
+  FolderNumbers numbers;  // read while the video plays: its disk may be gone when the episode is sent
+  std::string later;      // the fields of a later version of list_queue_store.h (tsv_store.h)
   bool operator==(const QueuedSend&) const = default;
 };
 
