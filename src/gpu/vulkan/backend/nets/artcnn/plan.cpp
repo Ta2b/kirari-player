@@ -94,15 +94,16 @@ std::optional<Form> in_strips(Form form, const Frame& frame, const net::Target& 
   return best;
 }
 
-// The form of the matrix units: subgroups of 32 lanes, strips of 64 columns, all inside the frame, by pairs.
-// Products of sixteen inputs are faster on Ada (0.71 ms against 0.74 for a frame of 1080p on an L4); on
-// Turing they give wrong values in most frames (24 of 30 on a T4), those of eight inputs in none (of 250).
+// The form of the matrix units: subgroups of 32 lanes, strips of 64 columns, on pairs of columns of the
+// frame. Products of sixteen inputs are faster on Ada (with 16 channels, 0.71 ms against 0.74 for a frame of
+// 1080p on an L4); on Turing they give wrong values in most frames (24 of 30 on a T4), those of eight inputs
+// in none (of 250).
 std::optional<Form> on_matrices(std::uint32_t channels, const Frame& frame, const DeviceProfile& profile) {
   const Form form{.inputs = profile.family == GpuFamily::NvidiaAda ? 16U : 8U,
                   .channels = channels,
                   .strip = 64,
                   .subgroup = 32};
-  if (!profile.matrix_thin || channels != 16 || profile.target.compute_units == 0) return std::nullopt;
+  if (!profile.matrix_thin || profile.target.compute_units == 0) return std::nullopt;
   if (frame.width < form.strip || frame.width % 2 != 0 || frame.height < 2) return std::nullopt;
   if (form.subgroup < profile.target.subgroup_min || form.subgroup > profile.target.subgroup_max)
     return std::nullopt;
@@ -112,15 +113,18 @@ std::optional<Form> on_matrices(std::uint32_t channels, const Frame& frame, cons
 }  // namespace
 
 std::uint32_t Form::lanes() const {
-  return inputs != 0 ? 384 : strip * (channels / 16);
+  if (inputs != 0) return channels == 32 ? 256 : 384;
+  return strip * (channels / 16);
 }
 
 std::uint32_t Form::shared_bytes() const {
   if (inputs != 0) {
-    // The activations by pairs of columns, four blocks of 33 and one more; the luma, then the colours, by
-    // thirteen turns of two rows, of which the luma has two again.
-    constexpr std::uint32_t kPlaces = 17, kAcross = 34, kTurns = 13;
-    return (4 * 33 + 1) * kPlaces * 16 + kAcross * (kTurns + 2 + 2 * kTurns) * 8;
+    // The activations, by pairs of columns; the luma, then the colours, by turns of two rows, of which the
+    // luma has two again.
+    constexpr std::uint32_t kPlaces = 17;
+    const std::uint32_t pairs = channels == 32 ? 138 : 4 * 33 + 1;
+    const std::uint32_t across = channels == 32 ? 37 : 34, turns = channels == 32 ? 9 : 13;
+    return pairs * kPlaces * 16 + across * (turns + 2 + 2 * turns) * 8;
   }
   const std::uint32_t pairs = strip / 2;
   const std::uint32_t acts = 6 * (channels / 8) * 2 * (pairs + 2) * 16;
@@ -130,11 +134,12 @@ std::uint32_t Form::shared_bytes() const {
 }
 
 std::string_view Form::shader() const {
-  if (inputs != 0) return inputs == 16 ? "artcnn_c16_matrix16" : "artcnn_c16_matrix8";
   static constexpr std::array<std::array<std::string_view, 3>, 2> kModules{{
       {"artcnn_c16_dot2", "artcnn_c16_f32", "artcnn_c16_f16"},
       {"artcnn_c32_dot2", "artcnn_c32_f32", "artcnn_c32_f16"},
   }};
+  if (inputs == 16) return channels == 32 ? "artcnn_c32_matrix16" : "artcnn_c16_matrix16";
+  if (inputs != 0) return channels == 32 ? "artcnn_c32_matrix8" : "artcnn_c16_matrix8";
   return kModules[channels == 32 ? 1U : 0U][static_cast<std::size_t>(sums)];
 }
 

@@ -70,9 +70,9 @@ set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_
 # of matrices is unrolled, then every table split, so that no matrix is chosen at run time; -O leaves some of
 # these loops to the driver.
 set(kirari_scalars --scalar-replacement=0 --convert-local-access-chains --eliminate-local-single-block
-    --eliminate-local-single-store --ssa-rewrite --ccp --eliminate-dead-branches --merge-blocks
-    --eliminate-dead-code-aggressive)
-set(KIRARI_SPIRV_OPT_TABLES artcnn_c16_matrix8 artcnn_c16_matrix16
+    --eliminate-local-single-store --ssa-rewrite --ccp --simplify-instructions --eliminate-dead-branches
+    --merge-blocks --eliminate-dead-code-aggressive)
+set(KIRARI_SPIRV_OPT_TABLES artcnn_c16_matrix8 artcnn_c16_matrix16 artcnn_c32_matrix8 artcnn_c32_matrix16
     CACHE INTERNAL "Shaders whose tables spirv-opt splits, outside glslc")
 set(KIRARI_SPIRV_TABLES_PASSES
     --eliminate-dead-branches --merge-return ${kirari_scalars} --loop-unroll ${kirari_scalars} --loop-unroll

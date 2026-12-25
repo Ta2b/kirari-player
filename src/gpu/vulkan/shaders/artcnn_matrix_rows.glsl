@@ -2,7 +2,8 @@
 // in of the frame, the windows of the luma that the first layer and the skip multiply, and what the borders of
 // the frame change in them.
 //
-// The kernel gives kTurns first, how many pairs of rows it keeps.
+// The kernel gives first how many pairs of rows it keeps, kTurns, and of columns before those of a strip,
+// kBefore.
 #ifndef KIRARI_ARTCNN_MATRIX_ROWS_GLSL
 #define KIRARI_ARTCNN_MATRIX_ROWS_GLSL
 
@@ -10,10 +11,10 @@
 
 // By turns of two rows. The luma, by pair of columns, whose first rows are there again after the last ones: a
 // load takes two rows that follow each other. Then the colours, by row, two words by pair of columns. A pair
-// before those of the strip and one after them.
+// more after those of the strip.
 const uint kRing = 2u * kTurns, kAgain = 4u;
 const uint kHigh = (kRing + kAgain) / 2u;  // of a pair of columns, in places of two rows
-const uint kAcross = 34u;
+const uint kAcross = kBefore + 33u;
 const uint kTints = kAcross * kHigh;
 shared uvec2 rows[kTints + kRing * kAcross];
 
@@ -32,8 +33,7 @@ uint luma_at(uint pair, uint row) {
 
 layout(std430, binding = 0) readonly buffer Source { uint v[]; } source;  // [3][height][width / 2]
 
-// The rows of a stage for a half of the strip. A lane has a pair of columns of one of them; two lanes have also
-// the pair before those of the strip, or the one after them.
+// The rows of a stage for a half of the strip: a lane has a pair of columns of one of them.
 struct Asked {
   uint red, green, blue;
 };
@@ -42,9 +42,6 @@ int row_in(Place p) {
 }
 int own_pair(uint half_) {
   return int(16u * half_ + (lane >> 1u));
-}
-int pair_beyond(uint half_) {
-  return half_ == 0u ? -1 : 32;
 }
 // Of a pair of the strip in the source: the nearest one in the frame.
 int asked_at(Place p, int pair) {
@@ -78,25 +75,11 @@ void put_luma(uint turn, uint pair, uint v) {
 void put_tint(uint turn, uint pair, uvec2 v) {
   rows[kTints + (2u * turn + (lane & 1u)) * kAcross + pair] = v;
 }
-// Outside of the frame the network sees black, and its colours go on.
+// Outside of the frame the network sees black, and its colours go on: the first column twice, or the last one.
 const uint kBlack = 0xB800B800u;  // −0.5 twice
-void take_in(const uint kind, uint half_, Asked own, Asked beyond, uint turn, Place p) {
-  const bool dark = kind == kAny && outside(row_in(p));
-  const bool side = kind == kSide || kind == kAny && on_side(half_, p.strip);
-  const uint pair = uint(own_pair(half_)) + 1u;
-  uint l;
-  uvec2 t;
-  split(own, l, t);
-  if (dark) l = kBlack;
-  put_luma(turn, pair, l);
-  put_tint(turn, pair, t);
-  split(beyond, l, t);
-  if (dark || side) l = kBlack;
-  if (lane < 2u) put_luma(turn, 33u * half_, l);
-  if (kind != kPlain && side) {  // the first column of the frame twice, or its last one
-    TWO(k) t[k] = pick(half_ == 0u, t[k] & 0xFFFFu, t[k] >> 16u) * 0x10001u;
-    if (lane < 2u) put_tint(turn, 33u * half_, t);
-  }
+uvec2 go_on(uint half_, uvec2 tint) {
+  TWO(k) tint[k] = pick(half_ == 0u, tint[k] & 0xFFFFu, tint[k] >> 16u) * 0x10001u;
+  return tint;
 }
 
 // --- Windows of the luma ---
@@ -110,7 +93,7 @@ uint window_at[2][3];  // by half of the pairs
 void find_windows(uint half_) {
   const uint k = lane & 3u;
   TWO(h) EACH(i, 3u) {
-    const uint pair = 16u * half_ + (lane >> 2u) + 8u * h;
+    const uint pair = kBefore - 1u + 16u * half_ + (lane >> 2u) + 8u * h;
     window_at[h][i] = pick(k == 3u, (pair + i) * kHigh + 2u, (pair + k) * kHigh + i);
   }
 }
@@ -137,17 +120,14 @@ void windows(out Acts m[2][2], uint turn) {
 // much depends on the pixels of the border only. Sixteen inputs: the columns of the first or of the last row
 // and a one; the corner and a one; the five rows around the pixel of the first or of the last column and a one
 // (nets/artcnn/pack_matrix.cpp).
-uint here[2];  // all the bits where the lane has the pair of that column, by half of the pairs
-void find_side(uint half_) {
-  TWO(h) here[h] = h == half_ && lane >> 2u == 7u * half_ ? ~0u : 0u;
-}
+uint here[2];  // all the bits where the lane has the pair of that column, by half of the pairs: the kernel says where
 uint side_luma(uint half_, uint row) {
-  return luma_at(half_ == 0u ? 1u : 32u, row) >> 16u * half_ & 0xFFFFu;
+  return luma_at(half_ == 0u ? kBefore : kBefore + 31u - uint(kPast) / 2u, row) >> 16u * half_ & 0xFFFFu;
 }
 // The inputs 8 + 2 (lane % 4) and the next one: two of the five rows, or one and the one.
 uint side_word(uint half_, uint row) {
   const uint k = lane & 3u;
-  const uint low = side_luma(half_, row + pick(k == 0u, 0u, 2u * k - 1u));
+  const uint low = side_luma(half_, row + (2u * k - 1u & 3u));
   const uint high = side_luma(half_, row + pick(k == 3u, 0u, 2u * k));
   return pick(k == 0u, 0u, pick(k == 3u, kOne, low)) | pick(k == 3u, 0u, high << 16u);
 }
@@ -160,7 +140,7 @@ void any_borders(out Acts m, uint half_, uint row, bool at_row, bool side) {
   const uint k = lane & 3u, v = side_word(half_, row), one = pick(k == 0u && at_row, kOne, 0u);
   m = no_acts();
   TWO(h) {
-    const uint pair = 16u * half_ + (lane >> 2u) + 8u * h, mine = side ? here[h] : 0u;
+    const uint pair = kBefore - 1u + 16u * half_ + (lane >> 2u) + 8u * h, mine = side ? here[h] : 0u;
     const uint along = luma_at(pair + min(k, 2u), row + 2u);
     const uint corner = kOne | side_luma(half_, row + 2u) << 16u & mine;
     set_word(m, 2u * h, at_row ? pick(k == 3u, corner, along) : 0u);

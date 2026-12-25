@@ -28,8 +28,15 @@ const uint kBlock = 33u * 17u, kBlocks = 4u;
 const uint kActs = kBlocks * kBlock + 17u;
 #include "artcnn_matrix.glsl"
 const int kPast = 0;
+// Measured on a T4 with 8 inputs and on an L4 with 16.
+#if KIRARI_ARTCNN_INPUTS == 8
+const int kOuter = 8, kInner = 7;
+#else
+const int kOuter = 11, kInner = 10;
+#endif
+const int kHead = 0, kFoot = 0;
 #include "artcnn_matrix_strips.glsl"
-const uint kTurns = 13u;
+const uint kTurns = 13u, kBefore = 1u;
 #include "artcnn_matrix_rows.glsl"
 #include "artcnn_matrix_last.glsl"
 
@@ -173,6 +180,11 @@ void wide_task(uint layer, int steps) {
   idle(steps - stop);
 }
 
+// The sides of the frame are the first and the last columns of the strip.
+void find_side(uint half_) {
+  TWO(h) here[h] = h == half_ && lane >> 2u == 7u * half_ ? ~0u : 0u;
+}
+
 // --- First layer ---
 
 Taps taps[18];      // of the first or of the last layer
@@ -208,6 +220,29 @@ void first_rows(const uint kind, Acts l[2][2], uint to, uint turn, Place p) {
     }
     const uint keep = kind == kAny ? kept(row) : ~0u;
     TWO(e) store(s[e], to + 4u * r + 2u * e, uint[2](keep, keep));
+  }
+}
+
+// Two lanes have also the pair before those of the strip, or the one after them.
+int pair_beyond(uint half_) {
+  return half_ == 0u ? -1 : 32;
+}
+void take_in(const uint kind, uint half_, Asked own, Asked beyond, uint turn, Place p) {
+  const bool dark = kind == kAny && outside(row_in(p));
+  const bool on = kind == kSide || kind == kAny && on_side(half_, p.strip);
+  const uint pair = uint(own_pair(half_)) + 1u;
+  uint l;
+  uvec2 t;
+  split(own, l, t);
+  if (dark) l = kBlack;
+  put_luma(turn, pair, l);
+  put_tint(turn, pair, t);
+  split(beyond, l, t);
+  if (dark || on) l = kBlack;
+  if (lane < 2u) put_luma(turn, 33u * half_, l);
+  if (kind != kPlain && on) {
+    t = go_on(half_, t);
+    if (lane < 2u) put_tint(turn, 33u * half_, t);
   }
 }
 
@@ -401,11 +436,10 @@ Column column_of(int strip) {
   Column c;
   c.pair = 16u * side + (lane >> 2u) + 8u * (lane >> 1u & 1u);
   c.x = left_of(strip) + 2 * int(c.pair);
-  const int first = strip == 0 ? 0 : kUseful * strip + 5;
-  const int over = strip == strips - 1 ? frame.width : kUseful * strip + kSpan - 5;
-  c.whole = c.x >= first && c.x + 1 < over;
-  c.part = !c.whole && c.x + 1 >= first && c.x < over;
-  c.which = c.x < first ? 1u : 0u;
+  const ivec2 its = columns_of(strip);
+  c.whole = c.x >= its.x && c.x + 1 < its.y;
+  c.part = !c.whole && c.x + 1 >= its.x && c.x < its.y;
+  c.which = c.x < its.x ? 1u : 0u;
   return c;
 }
 // A row of the step before, of the two that leave. The colours in between are at a quarter from their pixel,

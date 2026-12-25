@@ -288,22 +288,23 @@ follow the CUDA recipes where they pay off:
   comes, the backend checks the one that the card can run against the float computation on the processor (60 dB, no
   value off by more than 4 levels out of 255), then times it along with the graph, and keeps the faster one
   (`artcnn-races.txt` in the cache, times in the log).
-  - `shaders/artcnn_matrix_c16.comp`, for 16 channels on the matrix units of NVIDIA's driver, a group on each processor
-    of the card, whose strips of 64 columns are laid end to end. Its twelve subgroups have six tasks, whose weights stay
-    in their registers; the activations go from one to the other through shared memory. A product has eight inputs, or
-    sixteen on Ada, where it is faster: on Turing, those of sixteen gave wrong values in most frames. At 1920 × 1080 and
-    900 MHz, the graph then the kernel: T4 9.06 → 1.70 ms, L4 4.57 → 0.77 (the CUDA kernel: 1.86 and 0.72). On crops of
-    six 1080p frames, against ONNX Runtime in FP32: 72 to 79 dB, less than one level out of 255 at worst (simulated on
-    the processor).
+  - `shaders/artcnn_matrix_c16.comp` and `artcnn_matrix_c32.comp`, for the matrix units of NVIDIA's driver, a group on
+    each processor of the card, whose strips of 64 columns are laid end to end. Its subgroups, twelve with 16 channels
+    and eight with 32, have a task each, whose weights stay in their registers; the activations go from one to the other
+    through shared memory. A product has eight inputs, or sixteen on Ada, where it is faster: on Turing, those of
+    sixteen gave wrong values in most frames. At 1920 × 1080 and 900 MHz, the graph then the kernel, and the CUDA kernel:
+    with 16 channels, T4 9.06 → 1.70 ms (1.86), L4 4.57 → 0.77 (0.72); with 32, T4 13.59 → 5.19 (5.31), L4 8.93 → 2.62
+    (1.88). On crops of six 1080p frames, against ONNX Runtime in FP32: 72 to 79 dB with 16 channels, 71 to 78 with 32, less
+    than one level out of 255 at worst (simulated on the processor).
   - `shaders/artcnn.comp`, for the other cards. A group goes down a strip of 64 to 256 columns, and the frame is timed
     cut at several heights; the lanes make the products, paired with float sums under RADV, packed in float16
     elsewhere, in float with "Quality · FP32". On the same crops: 76 to 81 dB with float sums, 70 to 73 dB in float16,
-    about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, without cooperative matrices, the graph
-    then the kernel: T4 13.9 → 13.3 ms with 16 channels and 56.8 → 42.9 with 32, L4 8.6 → 6.5 and 33.4 → 21.6.
-  - The graph stays with matrix units and 32 channels, where it is the faster one, for the GTX 10, whose float16 is slow,
-    for Intel, where the kernel would spill its registers, and as the reference of the verdict: there, the color
-    difference, its ×2 bilinear resize, the clips and the final add run in one pass (`fuse_luma_chroma`,
-    `net_luma_chroma.comp`), 9 dispatches in all.
+    about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, on NVIDIA's cards without cooperative
+    matrices, the graph is ahead since its Winograd is held in registers (below): 8.9 ms against 13.2 on the T4 with 16
+    channels and 21.6 against 43.3 with 32, 5.5 against 6.5 and 14.4 against 21.7 on the L4.
+  - The graph also stays for the GTX 10, whose float16 is slow, for Intel, where the kernel would spill its registers,
+    and as the reference of the verdict: there, the color difference, its ×2 bilinear resize, the clips and the final
+    add run in one pass (`fuse_luma_chroma`, `net_luma_chroma.comp`), 9 dispatches in all.
 
 Each fused kernel is checked against the interpreter on the original graph (lavapipe), and its compiled code is
 audited off-card (below). FP8 is retired everywhere: an ONNX with FP8 Q/DQ is refused at load time.
