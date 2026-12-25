@@ -7,7 +7,7 @@
 // (series_retry_delay); a refused token is not retried, the account needs reconnecting in the menu; an entry
 // the service refuses for good (list_client.h) is dropped with a message. The tracker lives as long as the
 // player: an outage over the end of a video holds its episode back, the next videos or the home screen see it
-// go. Closing the player loses what still waits.
+// go. What still waits when the player closes is kept (list_queue_store.h) and goes at the next video.
 #pragma once
 
 #include <chrono>
@@ -77,6 +77,11 @@ class ListTracker {
   // The offset deduced by a send goes with the folder: the next jump does not ask for it again.
   void keep_offset(const QueuedSend& queued, int offset);
   void keep_answer(std::unique_lock<std::mutex>& lock);
+  // What waited at the last closing, before what this player adds.
+  void restore_queue(std::unique_lock<std::mutex>& lock);
+  void keep_queue(std::unique_lock<std::mutex>& lock);
+  // Under the lock: the lists the settings turn on, at each round and on the home screen.
+  void want(bool anilist, bool mal);
   // Under the lock: the folder's series follows this file (tracks_file), a regular episode of it.
   bool follows(const ListWatch& watch) const;
   // Under the lock: an episode watched far enough goes to the queue, once.
@@ -87,6 +92,7 @@ class ListTracker {
 
   std::filesystem::path accounts_file_;
   std::filesystem::path folders_file_;
+  std::filesystem::path queue_file_;
   std::filesystem::path private_dir_;
   WebQueries web_;
 
@@ -107,6 +113,13 @@ class ListTracker {
   std::optional<Answer> answered_;
   std::filesystem::path queued_file_;  // the episode already queued, until its account or series changes
   ListQueue queue_;
+  std::vector<QueuedSend> kept_queue_;  // queue_ as the disk holds it
+  // The lists turned on; nothing before the first round tells: what is kept on disk waits for it.
+  struct Wanted {
+    bool anilist = false;
+    bool mal = false;
+  };
+  std::optional<Wanted> wanted_;
   int failures_ = 0;
   std::chrono::steady_clock::time_point retry_at_{};
   std::vector<ListSent> sent_;

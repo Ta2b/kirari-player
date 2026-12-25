@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "app/play/session/list_client.h"
+#include "app/play/session/list_queue_store.h"
 #include "app/play/session/list_send.h"
 #include "app/play/session/list_sync.h"
 #include "app/play/session/series_lookup.h"
@@ -41,6 +42,7 @@ void keep_renewed_mal(const fs::path& file, const ListAccounts& read, const List
 ListTracker::ListTracker(fs::path settings_dir, WebQueries web)
     : accounts_file_(settings_dir / "list-accounts.tsv"),
       folders_file_(settings_dir / "series.tsv"),
+      queue_file_(settings_dir / "lists-waiting.tsv"),
       private_dir_(std::move(settings_dir)),
       web_(std::move(web)),
       thread_(background_thread("lists", [this](const std::stop_token& stop) { run(stop); })) {}
@@ -73,7 +75,7 @@ void ListTracker::follow(const ListWatch& watch) {
        !core::iequal(watch.name->title, watch_.name->title));
   watch_ = watch;
   // A file that is not an episode leaves the queue alone.
-  queue_.keep_to(watch.anilist, watch.mal);
+  want(watch.anilist, watch.mal);
   if (!wanted) {
     question_.reset();
     folder_known_ = false;
@@ -111,6 +113,12 @@ void ListTracker::end_video() {
 
 void ListTracker::keep_to(bool anilist, bool mal) {
   const std::scoped_lock lock(mutex_);
+  want(anilist, mal);
+}
+
+void ListTracker::want(bool anilist, bool mal) {
+  if (!wanted_) changed_.notify_all();
+  wanted_ = Wanted{.anilist = anilist, .mal = mal};
   queue_.keep_to(anilist, mal);
 }
 
@@ -118,7 +126,7 @@ void ListTracker::queue_watched(const ListWatch& watch) {
   if (queued_file_ == watch.file || !episode_watched(watch.position_us, watch.duration_us, watch.played_us))
     return;
   if (!folder_ || !follows(watch)) return;
-  queue_.add(watch, *folder_);
+  queue_.add({.watch = watch, .series = *folder_});
   queued_file_ = watch.file;
   changed_.notify_all();
 }
@@ -210,22 +218,47 @@ void ListTracker::forget_folder_troubles() {
 
 void ListTracker::run(const std::stop_token& stop) {
   std::unique_lock lock(mutex_);
+  if (changed_.wait(lock, stop, [&] { return wanted_.has_value(); })) restore_queue(lock);
+  const auto to_keep = [&] { return answered_.has_value() || queue_.entries() != kept_queue_; };
   while (!stop.stop_requested()) {
     const bool waiting = failures_ > 0 && Clock::now() < retry_at_;
     if (answered_) {
       keep_answer(lock);
+    } else if (to_keep()) {
+      keep_queue(lock);
     } else if (!waiting && folder_due_) {
       settle_folder(stop, lock);
     } else if (!waiting && !queue_.empty()) {
       send(stop, lock);
     } else if (waiting) {
-      changed_.wait_until(lock, stop, retry_at_, [&] { return failures_ == 0 || answered_.has_value(); });
+      changed_.wait_until(lock, stop, retry_at_, [&] { return failures_ == 0 || to_keep(); });
     } else {
-      changed_.wait(lock, stop, [&] { return folder_due_ || !queue_.empty() || answered_.has_value(); });
+      changed_.wait(lock, stop, [&] { return folder_due_ || !queue_.empty() || to_keep(); });
     }
   }
-  // An answer given just before the closing is still kept.
+  // An answer given or an episode watched just before the closing is still kept.
   if (answered_) keep_answer(lock);
+  if (to_keep()) keep_queue(lock);
+}
+
+void ListTracker::restore_queue(std::unique_lock<std::mutex>& lock) {
+  lock.unlock();
+  std::vector<QueuedSend> waiting = read_waiting(queue_file_);
+  lock.lock();
+  kept_queue_ = waiting;
+  ListQueue restored(std::move(waiting));
+  for (const QueuedSend& added : queue_.entries()) restored.add(added);
+  if (wanted_) restored.keep_to(wanted_->anilist, wanted_->mal);
+  queue_ = std::move(restored);
+}
+
+void ListTracker::keep_queue(std::unique_lock<std::mutex>& lock) {
+  const std::vector<QueuedSend> before = std::exchange(kept_queue_, queue_.entries());
+  const std::vector<QueuedSend> now = kept_queue_;
+  lock.unlock();
+  if (auto kept = keep_waiting(queue_file_, before, now); !kept)
+    log_channel("app")->warn("lists: waiting episodes not kept: {}", kept.error().detail);
+  lock.lock();
 }
 
 void ListTracker::keep_answer(std::unique_lock<std::mutex>& lock) {
@@ -347,7 +380,7 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
       else if (refused_for_good(why))
         done.push_back({.service = service, .outcome = ListOutcome::Refused});
       else
-        left = why.code != RefusalCode::Cancelled;
+        left = true;  // the player closing included: sent at the next video
       continue;
     }
     if (*sent) {

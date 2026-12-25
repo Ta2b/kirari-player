@@ -137,7 +137,8 @@ void follow_series(Player& p, const Chain& chain) {
 }
 
 void follow_lists(Player& p, const Chain& chain) {
-  const bool wanted = chain.running.anilist_list || chain.running.mal_list;
+  // A bench sends nothing, neither what an earlier playback left waiting (list_queue_store.h).
+  const bool wanted = (chain.running.anilist_list || chain.running.mal_list) && !p.options.bench_out;
   if (!wanted && !p.lists) return;
   if (!p.lists) {
     p.lists = std::make_shared<ListTracker>(p.settings_path.parent_path());
