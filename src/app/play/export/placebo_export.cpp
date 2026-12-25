@@ -230,7 +230,7 @@ std::optional<Refusal> FrameExport::grade_problem(PlaceboScreen& screen, const F
   return std::nullopt;
 }
 
-// Its parameters and the exported frame rate. In PQ, the last pass compresses towards the file's peak as
+// Its parameters and the exported frame rate. In PQ, the grade compresses towards the file's peak as
 // playback does towards the screen's, at the content's reference white (203 nits: PQ goes through as is, as
 // under Windows).
 std::expected<void, Refusal> FrameExport::open_grade(pl_gpu gpu) {

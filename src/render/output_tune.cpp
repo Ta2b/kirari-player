@@ -1,5 +1,5 @@
 // C++ double of the grade's HDR output (output_tune.h): PQ (ST 2084), softened toe, KWin's compression curve
-// and settings of the last pass.
+// and its settings.
 #include "render/output_tune.h"
 
 #include <algorithm>
@@ -23,7 +23,7 @@ double code_level(double code) {
 // KWin's compression without metadata: from 10,000 nits of content toward the top of the curve.
 constexpr double kContentTop = 10000.0;
 
-// The anime pass on a gray (anime-hdr-anime.hook, last pass): lift, deep blacks, punch, shoulder.
+// The anime pass on a gray (kg_anime, shaders/grade-pass.glsl): lift, deep blacks, punch, shoulder.
 double anime_neutral(const GradeParams& p, double nits) {
   double c = nits * p.an_lift;
   if (c < p.shadow_knee) {

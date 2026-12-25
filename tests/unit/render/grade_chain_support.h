@@ -85,7 +85,7 @@ inline double sdr_code_nits(double code) {
   return std::pow(code / 255.0, 2.4) * 203.0;
 }
 
-// The player, HDR10 output: the stack set, the last pass tuned for the display (SDR white of 203 nits).
+// The player, HDR10 output: the stack set, the compression tuned for the display (SDR white of 203 nits).
 inline void set_player_output(Gpu& gpu, const Pile& pile, double peak) {
   REQUIRE(gpu.grade->set_looks(pile.luts));
   gpu.grade->set_kwin_match(Grade::KwinMatch{.reference = 203.0, .peak = peak});

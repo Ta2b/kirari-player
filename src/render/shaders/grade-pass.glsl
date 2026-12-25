@@ -2,8 +2,9 @@
 // the look and the compression toward the display (grade-table.glsl), the OLED true black and the clip at the
 // display's peak. Toward an SDR screen, the PQ rendering is brought back to SDR per pixel, without a table.
 //
-// Written in front by render/grade_pass.cpp: KG_GROUP (pixels per side of a tile), KG_NODES, the parts in use
-// (KG_TABLED, KG_CLEAN, KG_BLACK, KG_SDR, KG_EMIT) and kg_source(), the light of a pixel of the image.
+// Written in front by render/grade_pass.cpp: KG_WIDE and KG_HIGH (the pixels of a tile), KG_EACH (those of a
+// thread, a block), KG_NODES, the parts in use (KG_TABLED, KG_CLEAN, KG_BLACK, KG_SDR, KG_EMIT) and
+// kg_source(), the light of a pixel of the image.
 //
 // Two parts read around the pixel: the grain (6 pixels away) and the true black (blocks of 8). Each tile
 // computes the luminance of its pixels and of its margin once, in shared memory.
@@ -14,14 +15,16 @@
 #else
 #define KG_MARGIN 0
 #endif
-#define KG_SIDE (KG_GROUP + 2 * KG_MARGIN)
-#define KG_BLOCKS (KG_GROUP / 8 + 2)
+#define KG_ROW (KG_WIDE + 2 * KG_MARGIN)
+#define KG_ROWS (KG_HIGH + 2 * KG_MARGIN)
+#define KG_BLOCK_ROW (KG_WIDE / 8 + 2)
+#define KG_BLOCK_ROWS (KG_HIGH / 8 + 2)
 
 #if KG_CLEAN
-shared float kg_luma[KG_SIDE * KG_SIDE];
+shared float kg_luma[KG_ROW * KG_ROWS];
 #endif
 #if KG_BLACK
-shared uint kg_blocks[KG_BLOCKS * KG_BLOCKS];
+shared uint kg_blocks[KG_BLOCK_ROW * KG_BLOCK_ROWS];
 #endif
 
 // --- The anime pass ---
@@ -99,25 +102,25 @@ vec4 kg_pixel(ivec2 p, ivec2 last) {
 // The light of the pixel t of the tile and its margin, for its neighbors.
 void kg_share(ivec2 t, vec3 n) {
 #if KG_CLEAN
-    kg_luma[t.y * KG_SIDE + t.x] = max(dot(n, KG_LUMA), 1e-4);
+    kg_luma[t.y * KG_ROW + t.x] = max(dot(n, KG_LUMA), 1e-4);
 #endif
 #if KG_BLACK
     // Positive floats sort like the bits that hold them.
-    atomicMax(kg_blocks[(t.y / 8) * KG_BLOCKS + t.x / 8], floatBitsToUint(max(kg_max(n), 0.0)));
+    atomicMax(kg_blocks[(t.y / 8) * KG_BLOCK_ROW + t.x / 8], floatBitsToUint(max(kg_max(n), 0.0)));
 #endif
 }
 
 // The pixel i of the margin: the full rows above and below the tile, then the columns on its sides.
 ivec2 kg_margin(uint i) {
-    const uint side = uint(KG_SIDE);
+    const uint row = uint(KG_ROW);
     const uint margin = uint(KG_MARGIN);
-    if (i < 2u * margin * side) {
-        uint y = i / side;
-        return ivec2(i % side, y < margin ? y : y + uint(KG_GROUP));
+    if (i < 2u * margin * row) {
+        uint y = i / row;
+        return ivec2(i % row, y < margin ? y : y + uint(KG_HIGH));
     }
-    i -= 2u * margin * side;
+    i -= 2u * margin * row;
     uint x = i % (2u * margin);
-    return ivec2(x < margin ? x : x + uint(KG_GROUP), margin + i / (2u * margin));
+    return ivec2(x < margin ? x : x + uint(KG_WIDE), margin + i / (2u * margin));
 }
 
 // --- Table, grain ---
@@ -145,13 +148,13 @@ vec4 kg_read(vec3 n) {
 // slope there (in the table) times that of ST 2084, a cubic fitted to 1 %. Against the exact computation, under
 // 0.4 dE up to a difference of 6 %, where the neighborhood starts to lose its share.
 vec3 kg_clean(vec3 n, ivec2 at) {
-    const int here = (at.y + KG_MARGIN) * KG_SIDE + at.x + KG_MARGIN;
+    const int here = (at.y + KG_MARGIN) * KG_ROW + at.x + KG_MARGIN;
     float y = kg_luma[here];
     float mean = 0.0;  // of the points' differences with the pixel
     float square = 0.0;
     for (int j = -6; j <= 6; j += 6)
         for (int i = -6; i <= 6; i += 6) {
-            float d = kg_luma[here + j * KG_SIDE + i] - y;
+            float d = kg_luma[here + j * KG_ROW + i] - y;
             mean += d;
             square += d * d;
         }
@@ -190,8 +193,8 @@ float kg_around(ivec2 at, ivec2 origin, ivec2 last) {
     ivec2 end = (last - origin) / 8 + 1;
     ivec2 a = clamp(lo, first, end);
     ivec2 b = clamp(lo + 1, first, end);
-    vec4 m = uintBitsToFloat(uvec4(kg_blocks[a.y * KG_BLOCKS + a.x], kg_blocks[a.y * KG_BLOCKS + b.x],
-                                   kg_blocks[b.y * KG_BLOCKS + a.x], kg_blocks[b.y * KG_BLOCKS + b.x]));
+    vec4 m = uintBitsToFloat(uvec4(kg_blocks[a.y * KG_BLOCK_ROW + a.x], kg_blocks[a.y * KG_BLOCK_ROW + b.x],
+                                   kg_blocks[b.y * KG_BLOCK_ROW + a.x], kg_blocks[b.y * KG_BLOCK_ROW + b.x]));
     return mix(mix(m.x, m.y, f.x), mix(m.z, m.w, f.x), f.y);
 }
 #endif
@@ -267,27 +270,9 @@ vec3 kg_rise(vec3 n, float m) {
 
 // --- The pass ---
 
-void kg_grade() {
-    const ivec2 origin = ivec2(gl_WorkGroupID.xy) * KG_GROUP;
-    const ivec2 at = ivec2(gl_LocalInvocationID.xy);
-    const ivec2 last = kg_size - 1;
-    vec4 px = kg_pixel(origin + at, last);
-    vec3 n = kg_anime(kg_source(px.rgb));
-#if KG_MARGIN > 0
-    const uint tile = uint(KG_GROUP * KG_GROUP);
-#if KG_BLACK
-    for (uint i = gl_LocalInvocationIndex; i < uint(KG_BLOCKS * KG_BLOCKS); i += tile) kg_blocks[i] = 0u;
-    barrier();
-#endif
-    kg_share(at + KG_MARGIN, n);
-    for (uint i = gl_LocalInvocationIndex; i < uint(KG_SIDE * KG_SIDE) - tile; i += tile) {
-        ivec2 t = kg_margin(i);
-        kg_share(t, kg_anime(kg_source(kg_pixel(origin + t - KG_MARGIN, last).rgb)));
-    }
-    barrier();
-#endif
+// The pixel `at` of the tile, of light n after the anime pass, once the luminances around it are shared.
+void kg_finish(ivec2 at, ivec2 origin, ivec2 last, vec3 n, float mask) {
     if (any(greaterThan(origin + at, last))) return;
-
 #if KG_TABLED && KG_CLEAN
     vec3 e = kg_clean(n, at);
 #elif KG_TABLED
@@ -314,7 +299,6 @@ void kg_grade() {
 #endif
 #if KG_EMIT
     vec3 shown = kg_nits(e) * kg_ratio;
-    float mask = clamp(px.a, 0.0, 1.0);
     e = kg_code((kg_emit.y > 0.5 ? kg_heat(shown, mask) : kg_rise(shown, mask)) / kg_ratio);
 #endif
 #if KG_TABLED
@@ -326,4 +310,33 @@ void kg_grade() {
     }
 #endif
     imageStore(KG_OUT, origin + at, vec4(e, 1.0));
+}
+
+void kg_grade() {
+    const ivec2 origin = ivec2(gl_WorkGroupID.xy) * ivec2(KG_WIDE, KG_HIGH);
+    const ivec2 last = kg_size - 1;
+    const ivec2 each = KG_EACH;
+    const ivec2 corner = ivec2(gl_LocalInvocationID.xy) * each;
+    vec3 n[KG_EACH_COUNT];
+    float mask[KG_EACH_COUNT];
+    for (int p = 0; p < KG_EACH_COUNT; p++) {
+        vec4 px = kg_pixel(origin + corner + ivec2(p % each.x, p / each.x), last);
+        n[p] = kg_anime(kg_source(px.rgb));
+        mask[p] = clamp(px.a, 0.0, 1.0);
+    }
+#if KG_MARGIN > 0
+    const uint threads = gl_WorkGroupSize.x * gl_WorkGroupSize.y;
+#if KG_BLACK
+    for (uint i = gl_LocalInvocationIndex; i < uint(KG_BLOCK_ROW * KG_BLOCK_ROWS); i += threads) kg_blocks[i] = 0u;
+    barrier();
+#endif
+    for (int p = 0; p < KG_EACH_COUNT; p++) kg_share(corner + ivec2(p % each.x, p / each.x) + KG_MARGIN, n[p]);
+    for (uint i = gl_LocalInvocationIndex; i < uint(KG_ROW * KG_ROWS - KG_WIDE * KG_HIGH); i += threads) {
+        ivec2 t = kg_margin(i);
+        kg_share(t, kg_anime(kg_source(kg_pixel(origin + t - KG_MARGIN, last).rgb)));
+    }
+    barrier();
+#endif
+    for (int p = 0; p < KG_EACH_COUNT; p++)
+        kg_finish(corner + ivec2(p % each.x, p / each.x), origin, last, n[p], mask[p]);
 }

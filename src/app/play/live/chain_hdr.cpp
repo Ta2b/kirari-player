@@ -298,7 +298,7 @@ void refresh_black(Chain& to) {
   to.black_at_us = host_now_us();
   const PlaySettings& s = to.running;
   // True black applies to both outputs of the grade: in HDR10, and in SDR where its thresholds are measured
-  // on the frame the last pass brings back to SDR (render::sdr_tonemap keeps them).
+  // on the frame the grade brings back to SDR (render::sdr_tonemap keeps them).
   const bool wanted = black_wanted(s, to.display) && s.grade && !to.source_hdr;
   const std::optional<render::BlackThresholds> before = std::exchange(to.black, std::nullopt);
   if (!wanted) {

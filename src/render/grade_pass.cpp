@@ -146,13 +146,25 @@ struct Parts {
   friend bool operator==(const Parts&, const Parts&) = default;
 };
 
+// The pixels of a tile and of each of its threads.
+struct Tile {
+  int wide = 16;
+  int high = 16;
+  int across = 1;
+  int down = 1;
+  int threads_x() const { return wide / across; }
+  int threads_y() const { return high / down; }
+};
+constexpr Tile kTile{.wide = 16, .high = 16, .across = 1, .down = 1};
+constexpr Tile kAloneTile{.wide = 16, .high = 16, .across = 1, .down = 1};
+
 // The shared memory of a tile: the luminances of its pixels and their margin, the maxima of its blocks
 // (grade-pass.glsl).
-std::size_t shared_bytes(int group, const Parts& parts) {
-  const int side = group + 2 * (parts.black ? 8 : 6);
-  const int blocks = group / 8 + 2;
-  return sizeof(float) *
-         static_cast<std::size_t>((parts.clean ? side * side : 0) + (parts.black ? blocks * blocks : 0));
+std::size_t shared_bytes(const Tile& tile, const Parts& parts) {
+  const int margin = 2 * (parts.black ? 8 : 6);
+  const int luma = (tile.wide + margin) * (tile.high + margin);
+  const int blocks = (tile.wide / 8 + 2) * (tile.high / 8 + 2);
+  return sizeof(float) * static_cast<std::size_t>((parts.clean ? luma : 0) + (parts.black ? blocks : 0));
 }
 
 // The brightest light the anime pass gives an SDR source, a quarter more for what scaling adds to an edge.
@@ -175,7 +187,7 @@ double brightest(const GradeParams& p) {
 struct GradePass::Impl {
   pl_gpu gpu = nullptr;
   pl_fmt table_fmt = nullptr;
-  int group = 32;
+  Tile tile;
 
   std::vector<pl_tex> luts;
   std::vector<std::string> lut_names;
@@ -286,10 +298,12 @@ void GradePass::Impl::set_values() {
 }
 
 void GradePass::Impl::set_texts() {
+  tile = parts.clean || parts.black ? kTile : kAloneTile;
   pass_text = std::format(
-      "#define KG_GROUP {}\n#define KG_NODES {}\n#define KG_TABLED {:d}\n#define KG_CLEAN {:d}\n"
-      "#define KG_BLACK {:d}\n#define KG_SDR {:d}\n#define KG_EMIT {:d}\n{}",
-      group, kGradeTableSize, parts.tabled, parts.clean, parts.black, parts.sdr, parts.emit,
+      "#define KG_WIDE {}\n#define KG_HIGH {}\n#define KG_EACH ivec2({}, {})\n#define KG_EACH_COUNT {}\n"
+      "#define KG_NODES {}\n#define KG_TABLED {:d}\n#define KG_CLEAN {:d}\n#define KG_BLACK {:d}\n"
+      "#define KG_SDR {:d}\n#define KG_EMIT {:d}\n{}",
+      tile.wide, tile.high, tile.across, tile.down, tile.across * tile.down, kGradeTableSize, parts.tabled, parts.clean, parts.black, parts.sdr, parts.emit,
       shaders::grade_common);
   encoded = pass_text + encoded_light_glsl(parts.sdr) + std::string(shaders::grade_pass);
   direct_known = false;
@@ -476,9 +490,9 @@ bool GradePass::Impl::run(pl_dispatch dispatch, const std::string& text, pl_tex 
   custom.variables = vars.data();
   custom.num_variables = static_cast<int>(vars.size());
   custom.compute = true;
-  custom.compute_group_size[0] = group;
-  custom.compute_group_size[1] = group;
-  custom.compute_shmem = shared_bytes(group, parts);
+  custom.compute_group_size[0] = tile.threads_x();
+  custom.compute_group_size[1] = tile.threads_y();
+  custom.compute_shmem = shared_bytes(tile, parts);
   pl_shader sh = pl_dispatch_begin(dispatch);
   if (!pl_shader_custom(sh, &custom)) {
     pl_dispatch_abort(dispatch, &sh);
@@ -486,8 +500,8 @@ bool GradePass::Impl::run(pl_dispatch dispatch, const std::string& text, pl_tex 
   }
   pl_dispatch_compute_params go{};
   go.shader = &sh;
-  go.dispatch_size[0] = (width + group - 1) / group;
-  go.dispatch_size[1] = (height + group - 1) / group;
+  go.dispatch_size[0] = (width + tile.wide - 1) / tile.wide;
+  go.dispatch_size[1] = (height + tile.high - 1) / tile.high;
   go.dispatch_size[2] = 1;
   return pl_dispatch_compute(dispatch, &go);
 }
@@ -550,15 +564,14 @@ std::expected<std::unique_ptr<GradePass>, Refusal> GradePass::create(pl_gpu gpu,
   auto impl = std::make_unique<Impl>();
   impl->gpu = gpu;
   if (!gpu->glsl.compute) return refuse("no compute shaders");
-  // A tile of 32 pixels computes 1.9 lights per pixel for its margin, one of 16 pixels 3.1.
-  const auto fits = [&](int group) {
-    const auto side = static_cast<std::uint32_t>(group);
-    return gpu->glsl.max_group_threads >= side * side && gpu->glsl.max_group_size[0] >= side &&
-           gpu->glsl.max_group_size[1] >= side &&
-           gpu->glsl.max_shmem_size >= shared_bytes(group, {.clean = true, .black = true});
+  const auto fits = [&](const Tile& tile) {
+    const auto wide = static_cast<std::uint32_t>(tile.threads_x());
+    const auto high = static_cast<std::uint32_t>(tile.threads_y());
+    return gpu->glsl.max_group_threads >= wide * high && gpu->glsl.max_group_size[0] >= wide &&
+           gpu->glsl.max_group_size[1] >= high &&
+           gpu->glsl.max_shmem_size >= shared_bytes(tile, {.clean = true, .black = true});
   };
-  if (!fits(impl->group)) impl->group = 16;
-  if (!fits(impl->group)) return refuse("compute tiles too small");
+  if (!fits(kTile) || !fits(kAloneTile)) return refuse("compute tiles too small");
   constexpr auto kCaps = PL_FMT_CAP_SAMPLEABLE | PL_FMT_CAP_LINEAR | PL_FMT_CAP_STORABLE;
   for (const char* name : {"rgba16", "rgba32f", "rgba16f"}) {
     const pl_fmt fmt = pl_find_named_fmt(gpu, name);

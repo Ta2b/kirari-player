@@ -1,19 +1,15 @@
 # 3D LUTs (.cube) of the anime HDR grade
 
 The anime HDR grade ([`anime-hdr.md`](anime-hdr.md)) runs the image through a stack of HDR 3D LUTs
-(`anime_look_layers`, `src/app/play/screen/look_catalog.cpp`), applied by `anime-hdr-look.hook` after the grade and
-before the true OLED black. The stack chains the LUTs, each one read as is and mixed at its intensity (19 fixed slots:
-11 LUTs are used by default, 19 with the sliders at 100, the others are at intensity 0 and skipped; four textures, one
-per file). The player always reads it through a 129-point table built on the GPU (`render/look_table.h`, `look_table`
-set by `live/chain_hdr.cpp`): between two points, the table interpolates the whole stack instead of walking it, a few
-PQ codes off at worst (12.7 out of 1,023 at 65 points, 7.5 at 129; hidden measurement `measure: deviation of the
-composed table from the exact stack` in `tests/unit/render`), for four times less GPU. The exact stack, LUT by LUT
-in the shader, only comes back if the GPU refuses the table. The files are read at the first HDR output and kept until
-the player closes; an SDR output reads neither them nor the table. A look slider only changes intensities, and the table
-is rebuilt on the GPU without reading anything again. `--bake-looks` writes a 65-point table, for another player.
+(`anime_look_layers`, `src/app/play/screen/look_catalog.cpp`), after the anime pass and before the true OLED black. The
+stack chains the LUTs, each one read as is and mixed at its intensity (19 fixed slots: 11 LUTs are used by default, 19
+with the sliders at 100, the others are at intensity 0 and skipped; four textures, one per file). The image never walks
+the stack: the GPU walks it once for each node of the grade's table (`src/render/grade_pass.h`), again when a slider
+moves, without reading any file again. The files are read at the first HDR output and kept until the player closes; an
+SDR output reads neither them nor the table. `--bake-looks` writes a 65-point table, for another player.
 
 A correction surrounds the stack ([`anime-hdr.md`](anime-hdr.md), "Levels on screen"): below RGB 48, a softened toe
-replaces the bottom of the base LUT, which turned everything below RGB 16 black. The last pass brings the white the
+replaces the bottom of the base LUT, which turned everything below RGB 16 black. The compression brings the white the
 stack carries towards 6,300 nits back to the "Surface white" setting (40 % of the display's peak by default), whatever
 the contrast and highlight sliders.
 

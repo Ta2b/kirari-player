@@ -107,7 +107,7 @@ void sdr_tonemap(GradeParams& p) {
   p.emit_strength = 0.0;
   p.emit_view = 0.0;
   p.sdr_tm = 1.0;
-  // True black stays: its thresholds are measured on this output, in nits of the PQ image that the last pass
+  // True black stays: its thresholds are measured on this output, in nits of the PQ image that the grade
   // brings back to SDR (PlaceboScreen::grade_ramp). The source's white, the scene's key, the margin above
   // surfaces.
   const double white = source_white(p);

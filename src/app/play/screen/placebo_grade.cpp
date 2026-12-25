@@ -194,7 +194,7 @@ double PlaceboScreen::Impl::sdr_reference() const {
                                                : std::nullopt});
 }
 
-// The last pass (compression towards the screen's peak, then the highlights) and the metadata: wherever the
+// The compression towards the screen's peak, then the highlights, and the metadata: wherever the
 // output is in PQ, except with --no-hdr-metadata. Without it, the LUT asks for about 6,000 nits for a white
 // and any compositor that does not compress itself (GNOME, Hyprland) clips beyond 75 % of the code.
 bool PlaceboScreen::Impl::kwin_metadata() const {
@@ -231,8 +231,8 @@ void PlaceboScreen::Impl::match_kwin() {
   kwin_applied = match;
   grade->set_kwin_match(match);
   // MaxFALL: the screen contract's when it knows it (the limiter's full screen), otherwise the real average
-  // of an all-white frame: the surface white the last pass renders, in content units (at the fixed lift, not
-  // the shot's: the announcement does not move at each cut). Without the last pass (`on` false), nothing.
+  // of an all-white frame: the surface white the grade renders, in content units (at the fixed lift, not
+  // the shot's: the announcement does not move at each cut). Without the compression (`on` false), nothing.
   const double max_fall = on ? announced_fall(max_nits) : 0.0;
   if (max_nits == hinted_max_nits && max_fall == hinted_max_fall) return;
   hinted_max_nits = max_nits;
@@ -302,8 +302,8 @@ bool PlaceboScreen::Impl::graded(const pl_color_space& target) const {
 
 namespace {
 // The nits of an SDR code read at the ramp's output. SDR output of the anime method: true black works on the
-// PQ frame, which the last pass divides by tm_white; a code there is thus worth code^gamma × tm_white.
-// Without this pass (sdr_tm off), the scale is the peak.
+// PQ frame, which the grade divides by tm_white; a code there is thus worth code^gamma × tm_white.
+// Without that (sdr_tm off), the scale is the peak.
 double sdr_code_nits(const render::GradeParams& params, double code) {
   return std::pow(code, params.sdr_gamma) * (params.sdr_tm > 0.5 ? params.tm_white : params.peak);
 }

@@ -1,4 +1,4 @@
-// The complete HDR grade chain on the GPU: the anime pass, the shipped LUT stack and the last pass. The
+// The complete HDR grade chain on the GPU: the anime pass, the shipped LUT stack and the compression. The
 // levels written here are those of docs/anime-hdr.md: the white from before 0.11, and the black-level
 // decision.
 #include <algorithm>
@@ -95,7 +95,7 @@ TEST_CASE("HDR chain: surface white near 70% of the peak, mid gray unchanged", "
     CHECK(white == Approx(expected).epsilon(0.03));
     CHECK(grey > 41.0);
     CHECK(grey < 47.0);
-    // What the last pass announces is what it renders (MaxFALL).
+    // What the grade announces is what it renders (MaxFALL).
     REQUIRE(gpu.grade->output());
     CHECK(gpu.grade->output()->white == Approx(white).epsilon(0.02));
     // The "Surface white" slider, as a share of the peak: lower and higher than the stack, on the display
@@ -114,7 +114,7 @@ TEST_CASE("HDR chain: surface white near 70% of the peak, mid gray unchanged", "
 }
 
 // The "LUT contrast intensity" and "LUT highlight intensity" sliders change the number of LUTs in the stack:
-// the player sets a new stack (set_looks, a new hook) then its strengths. Under 0.11.0-rc.1, the last pass
+// the player sets a new stack (set_looks, a new hook) then its strengths. Under 0.11.0-rc.1, the compression
 // brought white to the same target whatever the stack: the sliders no longer changed anything on bright
 // surfaces.
 TEST_CASE("HDR chain: the stack sliders act live, even when the number of LUTs changes",
@@ -174,7 +174,7 @@ TEST_CASE("HDR chain: the shader and its C++ double render the same neutral curv
   const Pile stack;
   set_player_output(gpu, stack, 1000.0);
   const GradeParams params = player_params(1000.0);
-  gpu.grade->set_params(params);  // the last pass adjusts to the parameters set
+  gpu.grade->set_params(params);  // the compression adjusts to the parameters set
   REQUIRE(gpu.grade->output());
   const OutputTune tune = *gpu.grade->output();
   const LookToe toe = look_toe(203.0 * kAnimeLift);
@@ -402,8 +402,7 @@ TEST_CASE("HDR chain: extended colors, continuous at the BT.709 boundary", "[ren
   CHECK(std::abs(inside[x][2] - plain[x][2]) > 1.0);  // the expansion does act
 }
 
-TEST_CASE("HDR chain: without a stack, the last pass no longer compresses the frame (A41-04)",
-          "[render][gpu][chain]") {
+TEST_CASE("HDR chain: without a stack, the frame is no longer compressed (A41-04)", "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -414,13 +413,13 @@ TEST_CASE("HDR chain: without a stack, the last pass no longer compresses the fr
   // White came out at 119 nits: it stays at the surface lift (233 nits).
   CHECK(chain_level(gpu, 203.0, params) == Approx(203.0 * kAnimeLift).epsilon(0.03));
   CHECK(chain_level(gpu, 40.0, params) == Approx(40.0 * kAnimeLift).epsilon(0.03));
-  // The pass turned off: an isolated light flat area stays a surface, at the fixed lift (no emitter).
+  // The compression turned off: an isolated light flat area stays a surface, at the fixed lift (no emitter).
   gpu.grade->set_kwin_match(std::nullopt);
   CHECK_FALSE(gpu.grade->output());
   CHECK(graded(gpu, halo(), params)[128] == Approx(195.0 * kAnimeLift).epsilon(0.03));
 }
 
-TEST_CASE("HDR chain: an out-of-bounds display is bounded once, shader and last pass together",
+TEST_CASE("HDR chain: an out-of-bounds display is bounded once, pass and tuning together",
           "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
@@ -477,7 +476,7 @@ TEST_CASE("anime SDR output: OLED true black applies (A41-07)", "[render][gpu][c
   params.sdr_gamma = 2.2;
   const std::vector<std::uint16_t> source = sdr_ramp(0.25, 1.0, 1.0);  // codes from 0 to 0.25
   const std::vector<Rgb> plain = graded_codes(gpu, source, params);
-  // The thresholds, in nits of the PQ image that the last pass brings back to SDR: codes 0.02 and 0.06.
+  // The thresholds, in nits of the PQ image that the grade brings back to SDR: codes 0.02 and 0.06.
   params.black_lo = params.tm_white * std::pow(0.02, 2.2);
   params.black_hi = params.tm_white * std::pow(0.06, 2.2);
   const std::vector<Rgb> black = graded_codes(gpu, source, params);
