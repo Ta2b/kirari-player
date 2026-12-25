@@ -173,6 +173,10 @@ class VulkanBackend final : public Backend {
   std::expected<void, Refusal> without_table(const ModelSpec& model, const net::BuildRequest& request,
                                              net::ArtifactData& data, net::GateVerdict verdict,
                                              net::TrialGuard& guard, Progress& progress);
+  // The network by bands of rows if it is faster so (tune/wave_choice.h), once its choices are final; as it
+  // is if that cannot be timed. Refusal: Cancelled, DeviceLost.
+  std::expected<void, Refusal> settle_waves(const ModelSpec& model, net::ArtifactData& data,
+                                            net::TrialGuard& guard, const std::stop_token& stop);
   // The layers kept at reduced precision, in the log and in the notice, which the artifact keeps for the
   // following launches. gated: the figures of the gate; those of a Gated{} when it was not played (kernels
   // unchecked), the loss is then said not to be measured. tuner: its records quantify the gain.
@@ -263,6 +267,7 @@ class VulkanBackend final : public Backend {
       std::optional<bool> bench);                  // default, or KIRARI_AB_VK_MATRIX_RESIDENT (take_trials)
   void take_matrix_m8(std::optional<bool> bench);  // default, or KIRARI_AB_VK_MATRIX_M8 (take_trials)
   void take_artcnn(std::optional<bool> bench);     // default, or KIRARI_AB_VK_ARTCNN (take_trials)
+  void take_relay(std::optional<bool> bench);      // default, or KIRARI_AB_VK_RELAY (take_trials)
   void settle_tables();                            // preset tables and autotuner mode (open)
   bool reference_ = false;  // kReferenceKernels: reference kernels everywhere, separate cache
   bool remeasure_ = false;  // --vk-autotune: the cached artifacts are rebuilt, measured

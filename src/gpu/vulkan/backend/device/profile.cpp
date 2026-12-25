@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "gpu/vulkan/backend/net/conv_matrix.h"
+#include "gpu/vulkan/backend/net/conv_relay.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 
 namespace kirari::gpu::vk {
@@ -227,6 +228,22 @@ bool take_matrix_m8(DeviceProfile& profile, bool forced) {
   if (profile.matrix_m8_lanes == 0 || (profile.driver != DriverKind::IntelMesa && !forced)) return false;
   profile.target.matrix_m8 = profile.matrix_m8_lanes;
   separate_keys(profile, "matrices-8-rangs");
+  return true;
+}
+
+bool take_relay(DeviceProfile& profile) {
+  const net::Target& t = profile.target;
+  const bool multiplies = profile.family == GpuFamily::NvidiaTuring
+                              ? t.matrix_by_eight
+                              : profile.matrix_thin && (profile.family == GpuFamily::NvidiaAmpere ||
+                                                        profile.family == GpuFamily::NvidiaAda ||
+                                                        profile.family == GpuFamily::NvidiaBlackwell);
+  if (!multiplies || profile.driver != DriverKind::NvidiaProprietary) return false;
+  if (!t.matrix_units || !t.f16_math || t.subgroup_size != 32 || t.compute_units == 0 ||
+      t.max_shared_memory < net::detail::kRelaySharedBytes ||
+      t.max_workgroup_invocations < net::detail::kRelayInvocations)
+    return false;
+  set_lowering_recipe(profile, &net::Target::relay, "poids-en-registres");
   return true;
 }
 

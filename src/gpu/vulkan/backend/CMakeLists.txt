@@ -45,6 +45,7 @@ kirari_add_module(vk_backend
     net/conv_float_twins.cpp
     net/conv_resident.cpp
     net/conv_lane_wino.cpp
+    net/conv_relay.cpp
     net/wino_conv.cpp
     net/lower_conv.cpp
     net/lower_copy.cpp
@@ -56,6 +57,9 @@ kirari_add_module(vk_backend
     tune/profile.cpp
     tune/query.cpp
     tune/trial_guard.cpp
+    tune/wave_choice.cpp
+    net/wave_program.cpp
+    net/waves.cpp
     net/weights.cpp
     sched/queue.cpp
     io/reduce_weights.cpp
@@ -160,6 +164,16 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_c48_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=48"
     "net_conv_c64_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=64"
     "net_conv_matrix_wino_acc16|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_ACC16"
+    # Target::relay: SPAN's blocks with their weights in registers, one module per width (net/conv_relay.h,
+    # kRelayChannels) and per form of net/matrix_form.h.
+    "net_conv_relay_c48|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=48"
+    "net_conv_relay_c64|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=64"
+    "net_conv_relay_c48_by8|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_MATRIX_EIGHT"
+    "net_conv_relay_c64_by8|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_MATRIX_EIGHT"
+    "net_conv_block_end_c48|${shaders}/net_conv_block_end.comp|KIRARI_RELAY_CHANNELS=48"
+    "net_conv_block_end_c64|${shaders}/net_conv_block_end.comp|KIRARI_RELAY_CHANNELS=64"
+    "net_conv_block_end_c48_by8|${shaders}/net_conv_block_end.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_MATRIX_EIGHT"
+    "net_conv_block_end_c64_by8|${shaders}/net_conv_block_end.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_MATRIX_EIGHT"
     # Target::wino_cn (NVIDIA): 96 channels (DistilDRBA's tail), and float sums at each width
     # (kWinoRecipeChannels, kWinoFloatChannels).
     "net_conv_c96_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=96"

@@ -166,6 +166,9 @@ std::expected<Outputs, Refusal> run_once(VkContext& context, MemoryAllocator& me
     auto buffer = Buffer::create(context, memory, std::max<std::uint64_t>((*engine)->output_bytes(k), 4),
                                  MemoryUse::Readback);
     if (!buffer) return std::unexpected(buffer.error());
+    // NaN: what the program does not write is seen, instead of the output of the run before, which had the
+    // same memory.
+    if (buffer->mapped() != nullptr) std::memset(buffer->mapped(), 0xFF, buffer->size());
     out_views.push_back(buffer->view());
     out.buffers.push_back(std::move(*buffer));
   }
@@ -353,6 +356,11 @@ float gate_drawing(std::int64_t c, std::int64_t y, std::int64_t x) {
   return drawing({.c = c, .y = y, .x = x});
 }
 
+std::expected<std::vector<Buffer>, Refusal> gate_inputs(VkContext& context, MemoryAllocator& memory,
+                                                        const lower::Graph& graph) {
+  return upload_inputs(context, memory, graph, true);
+}
+
 std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllocator& memory,
                                                   PipelineCache& pipelines, const lower::Graph& graph,
                                                   std::span<const std::vector<KernelChoice>> sets,
@@ -414,6 +422,32 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
     asked = next && out.db.size() >= sets.size() ? next(out.db) : nullptr;
     const std::size_t total = std::max(sets.size(), out.db.size() + (asked != nullptr ? 1 : 0));
     report_replays(out.db.size() + 1, total + 1, std::format("gate: {} / {}", out.db.size(), total));
+  }
+  return out;
+}
+
+std::expected<std::vector<double>, Refusal> program_fidelity(VkContext& context, MemoryAllocator& memory,
+                                                             PipelineCache& pipelines,
+                                                             const lower::Graph& graph, const Target& target,
+                                                             std::vector<Program> programs) {
+  const lower::Graph twin = float_twin(graph);
+  auto twin_program = gate_programs(twin, graph, {}, target);
+  if (!twin_program) return std::unexpected(twin_program.error());
+  auto twin_inputs = upload_inputs(context, memory, twin, true);
+  if (!twin_inputs) return std::unexpected(twin_inputs.error());
+  const auto truth =
+      run_once(context, memory, pipelines, twin, std::move(twin_program->front()), *twin_inputs);
+  if (!truth) return std::unexpected(truth.error());
+  twin_inputs->clear();
+  const auto inputs = upload_inputs(context, memory, graph, true);
+  if (!inputs) return std::unexpected(inputs.error());
+  std::vector<double> out;
+  for (Program& program : programs) {
+    const auto got = run_once(context, memory, pipelines, graph, std::move(program), *inputs);
+    if (!got) return std::unexpected(got.error());
+    const auto db = fidelity_db(graph, *got, twin, *truth);
+    if (!db) return std::unexpected(db.error());
+    out.push_back(*db);
   }
   return out;
 }

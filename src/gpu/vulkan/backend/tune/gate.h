@@ -26,6 +26,7 @@
 #include "gpu/backend.h"
 #include "gpu/vulkan/backend/net/program.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
+#include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
@@ -103,6 +104,10 @@ std::expected<double, Refusal> network_drift(VkContext& context, MemoryAllocator
                                              std::span<const KernelChoice> tuned,
                                              std::span<const KernelChoice> reference, const Target& target);
 
+// The gate's drawing in the inputs of a network, on the device, in the order of graph.inputs.
+std::expected<std::vector<Buffer>, Refusal> gate_inputs(VkContext& context, MemoryAllocator& memory,
+                                                        const lower::Graph& graph);
+
 // Stop and progress of the gate: it replays the network three times, and up to eight when it refuses, which
 // lasts a few seconds on an RTX and much longer under lavapipe. The stop is read before each pipeline and
 // between two replays; report receives a fraction of [from, to] as the pipelines are created, then at each
@@ -131,6 +136,12 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
                                                   std::span<const std::vector<KernelChoice>> sets,
                                                   const Target& target, const GateWatch& watch = {},
                                                   const NextSet& next = {});
+
+// The same for programs of the graph already lowered, in their order.
+std::expected<std::vector<double>, Refusal> program_fidelity(VkContext& context, MemoryAllocator& memory,
+                                                             PipelineCache& pipelines,
+                                                             const lower::Graph& graph, const Target& target,
+                                                             std::vector<Program> programs);
 
 struct Gated {
   std::vector<KernelChoice> choices;        // those that pass the gate

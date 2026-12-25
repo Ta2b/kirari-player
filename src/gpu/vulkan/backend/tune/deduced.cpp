@@ -12,6 +12,7 @@
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/conv_matrix_wino.h"
+#include "gpu/vulkan/backend/net/conv_relay.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
 #include "gpu/vulkan/backend/net/conv_resident_wino.h"
@@ -318,7 +319,8 @@ std::vector<KernelChoice> challengers(const Target& target, std::span<const Kern
         std::pair{target.matrix_wino, detail::kMatrixWino},
         std::pair{target.matrix_resident, detail::kResidentWino},
         std::pair{target.matrix_resident, detail::kMatrixResident},
-        std::pair{target.matrix_m8 != 0, detail::kMatrixM8}}) {
+        std::pair{target.matrix_m8 != 0, detail::kMatrixM8}, std::pair{target.relay, detail::kRelay},
+        std::pair{target.relay, detail::kBlockEnd}}) {
     if (!offered) continue;
     const auto it = std::ranges::find_if(candidates, [&](const KernelChoice& c) {
       return c.variant.starts_with(untried) && (!strict || !announced_precision(c));

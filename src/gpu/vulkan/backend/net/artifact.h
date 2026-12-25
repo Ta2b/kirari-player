@@ -63,8 +63,8 @@ namespace kirari::gpu::vk::net {
 // matrix products by rows of four values; 54: without matrices, the Conv by tiles from sixteen input channels
 // on, in settings of its own on NVIDIA's driver; 55: the gate gives the layers of an untried kernel back to
 // their known one, and under the strict rule keeps a loss above 80 dB (kGateStrictDb): the artifacts sent
-// back to the reference kernels are rebuilt
-inline constexpr std::uint32_t kArtifactVersion = 55;
+// back to the reference kernels are rebuilt; 58: ArtifactData::waves
+inline constexpr std::uint32_t kArtifactVersion = 58;
 
 struct ShaderHash {
   std::string shader;
@@ -82,6 +82,7 @@ struct ArtifactData {
   bool half_storage = false;  // a float32 network computed in float16 (net/build.cpp, demote_to_half)
   lower::Graph graph;
   std::vector<KernelChoice> choices;  // one per node
+  std::uint32_t waves = 1;            // that these choices run in (net/wave_program.h)
   std::vector<Dispatch> dispatches;   // the program without its blobs
   std::vector<ShaderHash> shaders;
   PrecisionNotice notice;  // the kept reduced precision, shown on screen at each launch

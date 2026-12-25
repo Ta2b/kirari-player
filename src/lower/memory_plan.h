@@ -37,6 +37,15 @@ struct Alias {
   bool channel_slab = false;
 };
 
+// Nodes that run together, first to last: each one has several turns, a part of its output at a time, before
+// the next ones have finished. What they read or write lives through all of them; the tensors stored
+// elsewhere have no place in the arena.
+struct Together {
+  std::size_t first = 0;
+  std::size_t last = 0;
+  std::vector<TensorId> elsewhere;
+};
+
 struct MemoryPlan {
   std::vector<Allocation> allocations;  // internal activations, by tensor identifier
   std::uint64_t arena_bytes = 0;        // arena size with reuse
@@ -50,10 +59,12 @@ struct MemoryPlan {
 // follow each tensor's layout (storage_bytes). A tensor stored inside another (aliases, one per tensor, or
 // empty) has no place of its own: its root stands for it, reserved for the life of its whole family. What the
 // constant nodes at the head of the graph (graph.h, constant_prefix) leave to the others keeps its place to
-// the end: an engine runs these nodes once, then only the others, in the same arena. Refuses
-// an invalid graph, an unknown shape, an alignment outside [1, kMaxBufferAlignment] and aliases of a size
-// other than the graph's.
+// the end: an engine runs these nodes once, then only the others, in the same arena. together: the nodes that
+// take turns, if some do. Refuses an invalid graph, an unknown shape, an alignment outside [1,
+// kMaxBufferAlignment], aliases of a size other than the graph's and nodes or tensors that the graph does not
+// have.
 std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t alignment = kBufferAlignment,
-                                               std::span<const Alias> aliases = {});
+                                               std::span<const Alias> aliases = {},
+                                               std::span<const Together> together = {});
 
 }  // namespace kirari::lower

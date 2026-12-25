@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "core/types.h"
+#include "gpu/vulkan/backend/net/band.h"
 #include "gpu/vulkan/backend/net/params.h"
 #include "gpu/vulkan/backend/net/program.h"
 #include "lower/ir.h"
@@ -59,6 +60,8 @@ class Lowerer {
   // Fusions between nodes (lower() only: the autotuner times a single node): SPAN's end-of-block gate into
   // the 3 × 3 that precedes it (net/conv_gate.h).
   void fuse_across_nodes() { fuse_ = true; }
+  // The dispatches that compute any rows of their output, in the order of the program.
+  std::span<const BandDispatch> bands() const { return bands_; }
 
   Program take() {
     program_.aliases = std::move(aliases_);
@@ -85,6 +88,9 @@ class Lowerer {
   void emit(std::size_t node, std::string shader, std::vector<std::uint32_t> constants,
             std::vector<Binding> bindings, std::vector<std::uint32_t> push,
             std::array<std::uint32_t, 3> groups);
+  // A dispatch of one group per unit of the card, by rows of its output; band.dispatch is filled in here.
+  void emit_band(std::size_t node, std::string shader, std::vector<std::uint32_t> constants,
+                 std::vector<Binding> bindings, BandDispatch band);
   void emit_linear(std::size_t node, std::string shader, std::vector<std::uint32_t> constants,
                    std::vector<Binding> bindings, std::vector<std::uint32_t> push, std::uint64_t count);
 
@@ -150,7 +156,7 @@ class Lowerer {
   std::expected<Binding, Refusal> gate_residual(const lower::Node& gate, detail::ConvConstants& constants);
   void absorb_gate(std::size_t conv, std::size_t gate);
   // The kernel of the chosen variant: direct, coopmat, coopmat_m8, cN_wino, winograd_tiles, resident,
-  // matrix_wino or lane_wino.
+  // matrix_wino, lane_wino, relay or block_end.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
@@ -187,6 +193,9 @@ class Lowerer {
   std::expected<void, Refusal> conv_matrix_wino(std::size_t index, const KernelChoice& choice);
   // lane_wino variants, the same Winograd with one tile per lane (net/conv_lane_wino.cpp).
   std::expected<void, Refusal> conv_lane_wino(std::size_t index, const KernelChoice& choice);
+  // The kernels of SPAN's blocks with their weights in registers (net/conv_relay.cpp).
+  std::expected<void, Refusal> conv_relay(std::size_t index);
+  std::expected<void, Refusal> conv_block_end(std::size_t index);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);
 
   const lower::Graph& graph_;
@@ -196,12 +205,15 @@ class Lowerer {
   std::map<lower::TensorId, std::uint32_t> constants_;  // constants already stored as a blob
   bool fuse_ = false;
   std::vector<bool> absorbed_;  // nodes computed by the fusion of an earlier node: nothing to emit
+  std::vector<BandDispatch> bands_;
 };
 
 // The whole program: one choice per node, in graph order, with the aliases that target.storage_alignment
-// allows.
+// allows. waves: turns of the chain of layers that runs in waves (net/wave_program.h), 1 to run every layer
+// whole. Refusal, besides those of the nodes: InputMismatch for a number of waves that the program does not
+// take.
 std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const KernelChoice> choices,
-                                      const Target& target);
+                                      const Target& target, std::uint32_t waves = 1);
 
 // The default choices (first candidate of each node).
 std::expected<std::vector<KernelChoice>, Refusal> default_choices(const lower::Graph& graph,
