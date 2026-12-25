@@ -38,7 +38,10 @@ constexpr std::size_t kModel = exact::kModel;
 constexpr std::size_t kLogits = std::size_t{exact::kNeighbours} * exact::kFine;
 
 std::vector<float> floats(const std::vector<double>& v) {
-  return {v.begin(), v.end()};
+  std::vector<float> out;
+  out.reserve(v.size());
+  for (const double value : v) out.push_back(static_cast<float>(value));
+  return out;
 }
 std::vector<double> drawn(Draw& draw, std::size_t count, float reach) {
   const std::vector<float> v = draw.numbers(count, reach);

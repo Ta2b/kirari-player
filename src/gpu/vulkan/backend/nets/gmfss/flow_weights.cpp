@@ -19,6 +19,13 @@ constexpr std::size_t kChannels = onnx::kGmflowModel;
 // A matrix [output][input] of 128 × 128 values, by rows.
 using Matrix = std::span<const float>;
 
+std::vector<float> rounded(std::span<const double> values) {
+  std::vector<float> out;
+  out.reserve(values.size());
+  for (const double v : values) out.push_back(static_cast<float>(v));
+  return out;
+}
+
 // aᵀ · b, times scale.
 std::vector<float> transposed_by(Matrix a, Matrix b, double scale) {
   std::vector<double> sum(kChannels * kChannels, 0.0);
@@ -29,7 +36,7 @@ std::vector<float> transposed_by(Matrix a, Matrix b, double scale) {
         sum[o * kChannels + i] += by * static_cast<double>(b[k * kChannels + i]);
     }
   }
-  return {sum.begin(), sum.end()};
+  return rounded(sum);
 }
 
 // a · b.
@@ -42,7 +49,7 @@ std::vector<float> product(Matrix a, Matrix b) {
         sum[o * kChannels + i] += by * static_cast<double>(b[k * kChannels + i]);
     }
   }
-  return {sum.begin(), sum.end()};
+  return rounded(sum);
 }
 
 // aᵀ · v.
@@ -51,7 +58,7 @@ std::vector<float> transposed_by_vector(Matrix a, std::span<const float> v) {
   for (std::size_t k = 0; k < kChannels; ++k)
     for (std::size_t o = 0; o < kChannels; ++o)
       sum[o] += static_cast<double>(a[k * kChannels + o]) * static_cast<double>(v[k]);
-  return {sum.begin(), sum.end()};
+  return rounded(sum);
 }
 
 // The matrix input by input, as the kernels read it.
