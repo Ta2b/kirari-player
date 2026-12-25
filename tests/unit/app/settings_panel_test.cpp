@@ -548,6 +548,20 @@ TEST_CASE("Menu: the delay the subtitle sync finds goes into the settings once",
   }
 }
 
+TEST_CASE("Menu: the audio delay names its device when it is not connected", "[app][settings][panel]") {
+  PlaySettings settings;
+  settings.audio_device = "Headphones";
+  SettingsChoices choices = episode();
+  choices.audio_outputs = {{.name = "Speakers", .channels = 2, .is_default = true}};
+  const bool connected = GENERATE(false, true);
+  if (connected) choices.audio_outputs.push_back({.name = "Headphones", .channels = 2});
+  PanelRig menu(settings, choices);
+  menu.category(2);
+  const std::string shown = menu.text();
+  REQUIRE(shown.contains("Audio delay"));
+  CHECK(shown.contains("Audio delay of Headphones, which is not connected") == !connected);
+}
+
 TEST_CASE("Menu: \"Undo\" names the setting that was changed", "[app][settings][panel]") {
   const PlaySettings settings = with_preset_chain(PlaySettings{}, episode());
   PanelRig menu(settings, playing(episode(), settings));

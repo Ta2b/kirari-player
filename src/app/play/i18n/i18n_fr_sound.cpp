@@ -10,6 +10,9 @@ namespace {
 constexpr std::array kSoundPage{
     Entry{"Audio delay", "Décalage audio"},
     Entry{"Audio delay: {} ms", "Décalage audio : {} ms"},
+    Entry{"Audio delay of {}, which is not connected. A change is also heard on the output that replaces it.",
+          "Décalage audio de {}, qui n'est pas connecté. Un changement s'entend aussi sur la sortie qui le "
+          "remplace."},
     Entry{"{:.0f} fps: many TVs and phones refuse or stutter above 60.",
           "{:.0f} FPS : beaucoup de téléviseurs et de téléphones refusent ou saccadent au-delà de 60."},
     Entry{"Device", "Appareil"},

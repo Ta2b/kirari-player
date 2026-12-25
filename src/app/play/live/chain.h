@@ -65,11 +65,20 @@ struct MotionRate {
 MotionRate motion_rate(const PlaySettings& settings);
 void set_motion_rate(PlaySettings& settings, const MotionRate& rate);
 
+// What the shortcuts turned on or off against play.toml; nothing: as it says. The videos that follow keep it,
+// until the home screen.
+struct ShortcutChoices {
+  std::optional<bool> grade;
+  std::optional<bool> motion;
+  friend bool operator==(const ShortcutChoices&, const ShortcutChoices&) = default;
+};
+
 // The play.toml values that a session shortcut (Ctrl+G, interpolation, turn everything off) replaced in the
 // chain; nothing: the chain follows the file. They survive the reopenings of a video's chain (Player::kept).
 struct KeptChoices {
   std::optional<bool> grade;
   std::optional<MotionRate> rife;
+  ShortcutChoices shortcuts;
   // The preset this video's chain was last derived from, even once an edit has made it Custom: play.toml does
   // not keep what it fitted to this video (without_source_fit).
   std::optional<PresetFit> fit;
@@ -165,6 +174,14 @@ struct Chain {
 // The settings play.toml keeps: the grade and interpolation chosen in the menu, not those of a session
 // shortcut (Chain::kept).
 PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings);
+// A shortcut asks for wanted: what play.toml keeps, and what the next videos take of it. grade, motion: what
+// the shortcut is about.
+void keep_shortcut(KeptChoices& kept, const PlaySettings& running, const PlaySettings& wanted, bool grade,
+                   bool motion);
+// The settings a video opens with, under the shortcuts of the one before it.
+PlaySettings with_shortcuts(KeptChoices& kept, const ShortcutChoices& shortcuts, PlaySettings settings);
+// What the menu changes in the choices play.toml must keep.
+void follow_menu(KeptChoices& kept, const PlaySettings& running, const PlaySettings& wanted);
 // The options the user has gone against (settings_options.h): neither a session shortcut nor what the preset
 // fits to the video counts.
 std::vector<std::string> options_left(const KeptChoices& kept, PlaySettings running,
