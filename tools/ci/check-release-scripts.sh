@@ -65,11 +65,12 @@ public_stage() {  # player folder, module suffix
     licenses/libass.txt licenses/sdl3.txt)
   if [ "$2" = dll ]; then player+=(kirari.exe); else player+=(kirari lib/libSDL3.so.0 fonts/a.otf); fi
   for name in "${player[@]}"; do mkdir -p "$(dirname "$1/$name")" && touch "$1/$name"; done
+  if [ "$2" != dll ]; then chmod +x "$1/kirari"; fi
   # libavcodec, with the encoder names the package check looks for in it.
   local avcodec=lib/libavcodec.so.63
   if [ "$2" = dll ]; then avcodec=avcodec-63.dll; fi
   printf 'hevc_nvenc\0av1_nvenc\0h264_nvenc\0' > "$1/$avcodec"
-  (cd "$1" && find . -type f ! -name kirari-files.txt | sed 's|^\./||' | LC_ALL=C sort > kirari-files.txt)
+  "$R/write-file-list.sh" "$1"
 }
 zip_stage() {
   python3 -I -c 'import pathlib, sys, zipfile; root=pathlib.Path(sys.argv[1]); z=zipfile.ZipFile(sys.argv[2], "w"); [z.write(p, p.relative_to(root.parent).as_posix()) for p in root.rglob("*") if p.is_file()]' "$1" "$2"
@@ -83,6 +84,17 @@ release_dir() {  # folder of a fake release
 }
 release_dir good_rel
 expect 0 "complete release, CUDA modules in the archives" "" "$R/check-release.sh" v1.0.0 good_rel
+# The AppImage's folder holds the runtime's licences besides the archive's files, and passes the same inventory
+# before the packing tool is fetched: a fake curl gives a file of another hash, which stops the script there.
+mkdir fake-curl
+cat > fake-curl/curl <<'CURL'
+#!/usr/bin/env bash
+while [ "$1" != -o ]; do shift; done
+echo "not the tool" > "$2"
+CURL
+chmod +x fake-curl/curl
+expect 1 "AppImage: its folder passes the inventory" "Kirari.AppDir/usr/lib/kirari: production inventory conforms" \
+  env PATH="$work/fake-curl:$PATH" "$R/appimage.sh" good_rel/kirari-linux-x64.tar.gz "$work/kirari.AppImage"
 release_dir stale_model_rel
 touch stale_model_rel.stage/kirari-linux-x64/models/rife/obsolete.onnx
 tar -C stale_model_rel.stage -czf stale_model_rel/kirari-linux-x64.tar.gz kirari-linux-x64

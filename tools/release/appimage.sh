@@ -29,6 +29,9 @@ cp -a "$STAGE"/. "$APPDIR/usr/lib/kirari/"
 # The licences of the runtime at the head of the file, which the archive does not have.
 mkdir -p "$APPDIR/usr/lib/kirari/licenses/appimage-runtime"
 cp "$HERE/../../third_party/appimage-runtime"/*.txt "$APPDIR/usr/lib/kirari/licenses/appimage-runtime/"
+# The archive's list does not name them: the list of this folder, under the same check as the archive.
+"$HERE/write-file-list.sh" "$APPDIR/usr/lib/kirari"
+python3 "$HERE/check-production-package.py" --stage "$APPDIR/usr/lib/kirari" linux
 
 cat > "$APPDIR/AppRun" <<'RUN'
 #!/bin/sh

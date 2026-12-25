@@ -223,9 +223,8 @@ cp -R "$ROOT/data/luts" "$STAGE/luts"
 # The SPAN and RIFE models, to play right after extraction (KIRARI_WITHOUT_MODELS=1 to do without).
 [ -n "${KIRARI_WITHOUT_MODELS:-}" ] || "$ROOT/tools/release/fetch-models.sh" --production "$STAGE/models"
 
-# Every file of the package, last: an update removes those a newer package no longer lists (update_swap.h).
-(cd "$STAGE" && find . \( -type f -o -type l \) ! -name kirari-files.txt | sed 's|^\./||' | LC_ALL=C sort) \
-  > "$STAGE/kirari-files.txt"
+# Last: the list names every file of the package.
+"$ROOT/tools/release/write-file-list.sh" "$STAGE"
 
 model_check=()
 [ -z "${KIRARI_WITHOUT_MODELS:-}" ] || model_check=(--without-models)
