@@ -67,7 +67,7 @@ struct Pile {
 };
 
 // The grade the player sets on an HDR10 output of `peak` nits for an SDR source (native route, decide_grade's
-// default settings), the stack in the first slot.
+// default settings).
 inline GradeParams player_params(double peak) {
   GradeParams p;
   p.peak = peak;
@@ -76,7 +76,6 @@ inline GradeParams player_params(double peak) {
   p.shadows = 0.0;  // "Deep blacks" at 0: the chain's curve alone
   p.shadow_knee = 0.25 * 203.0;
   std::ranges::copy(kDefaultMixes, p.look_mixes.begin());
-  p.look_pq = 1.0;
   p.look_clean = 1.0;
   return p;
 }

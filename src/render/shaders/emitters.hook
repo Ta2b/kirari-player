@@ -1,3 +1,18 @@
+// The emitter detector of the HDR grade (experimental, off by default: [hdr] bright_lights): lamps, fire,
+// magic, neons and beams, told apart from bright skin, sky and white clothes. In front of the grade's pass
+// (grade-pass.glsl), which reads its mask in the image's alpha, only when it is on (render/grade.cpp) and
+// toward an HDR display. The image reaches it encoded in PQ BT.2020.
+//
+// Thirteen passes: the source's features at 1/4 of 1080p, their blurs on a multi-scale Gaussian pyramid, the
+// ambience of the scene, a confidence field and its smoothing, then the mask at full size.
+
+//!PARAM emit_white
+//!DESC Level of the source's white (nits)
+//!TYPE float
+//!MINIMUM 50.0
+//!MAXIMUM 5000.0
+203.0
+
 //!HOOK OUTPUT
 //!BIND HOOKED
 //!SAVE AJG_EMIT_Q
@@ -18,19 +33,12 @@ const mat3 EMQ_2020_TO_709 = mat3( 1.6604910, -0.1245505, -0.0181508,
                                   -0.0728499, -0.0083494,  1.1187297);
 
 vec3 emq_nits(vec3 e) {
-    if (sdr_tm < 0.5) {
-        vec3 p = pow(clamp(e, 0.0, 1.0), vec3(1.0 / 78.84375));
-        return 10000.0 * pow(max(p - 0.8359375, 0.0) / max(18.8515625 - 18.6875 * p, 1e-6),
-                             vec3(6.27739463));
-    }
-    const mat3 to2020 = mat3(0.6274040, 0.0690970, 0.0163916,
-                             0.3292820, 0.9195400, 0.0880132,
-                             0.0433136, 0.0113612, 0.8955950);
-    return clamp(to2020 * (pow(clamp(e, 0.0, 1.0), vec3(sdr_gamma)) * sdr_white), 0.0, 10000.0);
+    vec3 p = pow(clamp(e, 0.0, 1.0), vec3(1.0 / 78.84375));
+    return 10000.0 * pow(max(p - 0.8359375, 0.0) / max(18.8515625 - 18.6875 * p, 1e-6), vec3(6.27739463));
 }
 
-vec4 emq_sample(vec2 pos, float white) {
-    vec3 lin = clamp(EMQ_2020_TO_709 * (emq_nits(HOOKED_tex(pos).rgb) / white), 0.0, 1.0);
+vec4 emq_sample(vec2 pos) {
+    vec3 lin = clamp(EMQ_2020_TO_709 * (emq_nits(HOOKED_tex(pos).rgb) / emit_white), 0.0, 1.0);
     vec3 g = pow(lin, vec3(1.0 / 2.2));
     float hi = max(g.r, max(g.g, g.b));
     float lo = min(g.r, min(g.g, g.b));
@@ -75,11 +83,9 @@ vec4 emq_sample(vec2 pos, float white) {
 }
 
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
-    float white = adapt > 0.5 ? sdr_white : paper;
     vec2 o = HOOKED_pt * max(HOOKED_size / vec2(1920.0, 1080.0), vec2(1.0));  // same field as at 1080p
-    vec4 s0 = emq_sample(HOOKED_pos + vec2(-o.x, -o.y), white), s1 = emq_sample(HOOKED_pos + vec2(o.x, -o.y), white);
-    vec4 s2 = emq_sample(HOOKED_pos + vec2(-o.x,  o.y), white), s3 = emq_sample(HOOKED_pos + vec2(o.x,  o.y), white);
+    vec4 s0 = emq_sample(HOOKED_pos + vec2(-o.x, -o.y)), s1 = emq_sample(HOOKED_pos + vec2(o.x, -o.y));
+    vec4 s2 = emq_sample(HOOKED_pos + vec2(-o.x,  o.y)), s3 = emq_sample(HOOKED_pos + vec2(o.x,  o.y));
     vec4 avg = (s0 + s1 + s2 + s3) * 0.25;
     vec3 peak_rba = max(max(s0.rba, s1.rba), max(s2.rba, s3.rba));
     // Mean for .g (ambience), mean/peak mix for .r, .b, .a (preserves beams and thin auras).
@@ -96,7 +102,6 @@ vec4 hook() {
 //!DESC Kirari HDR anime - emitter detector, fine blur H
 
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
     vec2 dx = vec2(AJG_EMIT_Q_pt.x, 0.0);
     vec4 s = AJG_EMIT_Q_tex(AJG_EMIT_Q_pos) * 0.227027
            + (AJG_EMIT_Q_tex(AJG_EMIT_Q_pos + dx * 1.384615) + AJG_EMIT_Q_tex(AJG_EMIT_Q_pos - dx * 1.384615)) * 0.316216
@@ -113,7 +118,6 @@ vec4 hook() {
 //!DESC Kirari HDR anime - emitter detector, fine blur V
 
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
     vec2 dy = vec2(0.0, AJG_EMIT_FH_pt.y);
     return AJG_EMIT_FH_tex(AJG_EMIT_FH_pos) * 0.227027
          + (AJG_EMIT_FH_tex(AJG_EMIT_FH_pos + dy * 1.384615) + AJG_EMIT_FH_tex(AJG_EMIT_FH_pos - dy * 1.384615)) * 0.316216
@@ -129,7 +133,6 @@ vec4 hook() {
 //!DESC Kirari HDR anime - emitter detector, medium blur H
 
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
     vec2 dx = vec2(AJG_EMIT_FINE_pt.x * 2.5, 0.0);
     return AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos) * 0.227027
          + (AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos + dx * 1.384615) + AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos - dx * 1.384615)) * 0.316216
@@ -145,7 +148,6 @@ vec4 hook() {
 //!DESC Kirari HDR anime - emitter detector, medium blur V
 
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
     vec2 dy = vec2(0.0, AJG_EMIT_MH_pt.y * 2.5);
     return AJG_EMIT_MH_tex(AJG_EMIT_MH_pos) * 0.227027
          + (AJG_EMIT_MH_tex(AJG_EMIT_MH_pos + dy * 1.384615) + AJG_EMIT_MH_tex(AJG_EMIT_MH_pos - dy * 1.384615)) * 0.316216
@@ -161,7 +163,6 @@ vec4 hook() {
 //!DESC Kirari HDR anime - emitter detector, wide blur H
 
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
     vec2 dx = vec2(AJG_EMIT_MED_pt.x * 8.0, 0.0);
     return AJG_EMIT_MED_tex(AJG_EMIT_MED_pos) * 0.227027
          + (AJG_EMIT_MED_tex(AJG_EMIT_MED_pos + dx * 1.384615) + AJG_EMIT_MED_tex(AJG_EMIT_MED_pos - dx * 1.384615)) * 0.316216
@@ -177,7 +178,6 @@ vec4 hook() {
 //!DESC Kirari HDR anime - emitter detector, wide blur V
 
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
     vec2 dy = vec2(0.0, AJG_EMIT_WH_pt.y * 2.0);
     return AJG_EMIT_WH_tex(AJG_EMIT_WH_pos) * 0.227027
          + (AJG_EMIT_WH_tex(AJG_EMIT_WH_pos + dy * 1.384615) + AJG_EMIT_WH_tex(AJG_EMIT_WH_pos - dy * 1.384615)) * 0.316216
@@ -195,7 +195,6 @@ vec4 hook() {
 // Uniform global ambience of the shot (5x5 mean in the active area 0.20..0.80 in Y to ignore 2.35:1 cinema
 // black bars): a large emitter does not poison its own ambience.
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
     float y = AJG_EMIT_WIDE_pos.y;
     return (AJG_EMIT_WIDE_tex(vec2(0.10, y)) + AJG_EMIT_WIDE_tex(vec2(0.30, y))
           + AJG_EMIT_WIDE_tex(vec2(0.50, y)) + AJG_EMIT_WIDE_tex(vec2(0.70, y))
@@ -211,7 +210,6 @@ vec4 hook() {
 //!DESC Kirari HDR anime - emitter detector, scene ambience V
 
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
     float x = AJG_EMIT_FARH_pos.x;
     return (AJG_EMIT_FARH_tex(vec2(x, 0.20)) + AJG_EMIT_FARH_tex(vec2(x, 0.35))
           + AJG_EMIT_FARH_tex(vec2(x, 0.50)) + AJG_EMIT_FARH_tex(vec2(x, 0.65))
@@ -245,7 +243,6 @@ float second_max4(float a, float b, float c, float d) {
 }
 
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
     vec2 uv = AJG_EMIT_Q_pos;
     vec4 q = AJG_EMIT_Q_tex(uv), fine = AJG_EMIT_FINE_tex(uv), med = AJG_EMIT_MED_tex(uv);
     vec4 wide = AJG_EMIT_WIDE_tex(uv), far = AJG_EMIT_FAR_tex(uv);
@@ -318,7 +315,6 @@ vec4 hook() {
 // Gaussian smoothing of the mask field (step 0.85: closes inner holes and erases posterization while keeping
 // the vividness of beams and thin auras).
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
     vec2 dx = vec2(AJG_EMIT_M0_pt.x * 0.85, 0.0);
     return AJG_EMIT_M0_tex(AJG_EMIT_M0_pos) * 0.227027
          + (AJG_EMIT_M0_tex(AJG_EMIT_M0_pos + dx * 1.384615) + AJG_EMIT_M0_tex(AJG_EMIT_M0_pos - dx * 1.384615)) * 0.316216
@@ -334,7 +330,6 @@ vec4 hook() {
 //!DESC Kirari HDR anime - emitter detector, mask smoothing V
 
 vec4 hook() {
-    if (emit_on < 0.5) return vec4(0.0);
     vec2 dy = vec2(0.0, AJG_EMIT_MSH_pt.y * 0.85);
     return AJG_EMIT_MSH_tex(AJG_EMIT_MSH_pos) * 0.227027
          + (AJG_EMIT_MSH_tex(AJG_EMIT_MSH_pos + dy * 1.384615) + AJG_EMIT_MSH_tex(AJG_EMIT_MSH_pos - dy * 1.384615)) * 0.316216
@@ -346,34 +341,15 @@ vec4 hook() {
 //!BIND AJG_EMIT_MASK
 //!BIND AJG_EMIT_FINE
 //!COMPONENTS 4
-//!DESC Kirari HDR anime - surface lift, blacks, contrast, saturation and emitter mask
+//!DESC Kirari HDR anime - emitter detector, mask in the alpha
 
-// The player's HDR grade ("anime HDR" method):
-// - Surfaces: a fixed lift an_lift (the same in all shots): a skin, a wall, a shirt keep their level from one
-//    shot to the next.
-//  - Deep blacks according to the series, punch (contrast, saturation), safeguard below the peak.
-// - Emitter mask in px.a (0..1): smooth field AJG_EMIT_MASK gently modulated by the pixel's brightness (clean
-//    stop on ink lines and nearby diffuse skin, without ever digging a hole).
-const vec3 LUMA = vec3(0.2627, 0.6780, 0.0593);
-const mat3 AN_2020_TO_709 = mat3( 1.6604910, -0.1245505, -0.0181508,
-                                 -0.5876411,  1.1328999, -0.1005789,
-                                 -0.0728499, -0.0083494,  1.1187297);
+const mat3 EMR_2020_TO_709 = mat3( 1.6604910, -0.1245505, -0.0181508,
+                                  -0.5876411,  1.1328999, -0.1005789,
+                                  -0.0728499, -0.0083494,  1.1187297);
 
-vec3 pq_to_nits(vec3 e) {
+vec3 emr_nits(vec3 e) {
     vec3 p = pow(clamp(e, 0.0, 1.0), vec3(1.0 / 78.84375));
-    return 10000.0 * pow(max(p - 0.8359375, 0.0) / max(18.8515625 - 18.6875 * p, 1e-6),
-                         vec3(6.27739463));
-}
-vec3 nits_to_pq(vec3 n) {
-    vec3 q = pow(clamp(n / 10000.0, 0.0, 1.0), vec3(0.1593017578125));
-    return pow((0.8359375 + 18.8515625 * q) / (1.0 + 18.6875 * q), vec3(78.84375));
-}
-vec3 an_nits(vec3 e) {
-    if (sdr_tm < 0.5) return pq_to_nits(e);
-    const mat3 to2020 = mat3(0.6274040, 0.0690970, 0.0163916,
-                             0.3292820, 0.9195400, 0.0880132,
-                             0.0433136, 0.0113612, 0.8955950);
-    return clamp(to2020 * (pow(clamp(e, 0.0, 1.0), vec3(sdr_gamma)) * sdr_white), 0.0, 10000.0);
+    return 10000.0 * pow(max(p - 0.8359375, 0.0) / max(18.8515625 - 18.6875 * p, 1e-6), vec3(6.27739463));
 }
 
 // Soft, edge-respecting full-resolution modulation (ink lines, skin next to an aura):
@@ -381,11 +357,11 @@ vec3 an_nits(vec3 e) {
 // - Cold thin-aura complement (green, cyan, magenta) just around a thin core (fine.b) to keep the full glow
 //    of thin 4-10 px edges (thin magic auras, neon lines) without ever touching skin, blue sky, white clouds
 //    or cheeks.
-float refine_emitter(vec3 src_nits, float white, vec2 field, vec4 fine) {
+float refine_emitter(vec3 nits, vec2 field, vec4 fine) {
     float m = field.x;
     float allow_thin = field.y;
     if (m <= 0.03 && allow_thin <= 0.02) return 0.0;
-    vec3 lin = clamp(AN_2020_TO_709 * (src_nits / white), 0.0, 1.0);
+    vec3 lin = clamp(EMR_2020_TO_709 * (nits / emit_white), 0.0, 1.0);
     vec3 g = pow(lin, vec3(1.0 / 2.2));
     float hi = max(g.r, max(g.g, g.b));
     if (hi < 0.40) return 0.0;
@@ -419,85 +395,9 @@ float refine_emitter(vec3 src_nits, float white, vec2 field, vec4 fine) {
     return pow(smoothstep(0.07, 0.88, out_m), 0.82);
 }
 
-// Soft shoulder toward `top`: slope 1 at the knee, never above the top.
-float shoulder(float v, float knee, float top) {
-    if (v <= knee) return v;
-    float room = max(top - knee, 1e-3);
-    return knee + room * (1.0 - exp(-(v - knee) / room));
-}
-
-// Black toe on the RGB maximum (the same as the current grade: shadows, shadow_knee).
-float shadow_ratio(float m, float depth) {
-    if (m >= shadow_knee) return 1.0;
-    float u = 1.0 - m / shadow_knee;
-    return 1.0 - depth * u * u;
-}
-
-const mat3 TO_LMS = mat3(0.6166884418, 0.3601590705, 0.0230432935,
-                         0.2651401962, 0.6358564847, 0.0990302336,
-                         0.1001506451, 0.2040043234, 0.6963246774);
-const mat3 FROM_LMS = mat3(2.1401404110, -1.2463559505, 0.1064317259,
-                           -0.8848324528, 2.1631727207, -0.2783615921,
-                           -0.0485790580, -0.4544909080, 1.5023562946);
-const vec3 OK_L = vec3(0.2104542553, 0.7936177850, -0.0040720468);
-
-vec3 oklab_scaled(vec3 q, float L, float k) {
-    vec3 r = vec3(L) + (q - vec3(L)) * k;
-    return (r * r * r) * FROM_LMS;
-}
-vec3 oklab_chroma(vec3 c, float yc, float k) {
-    vec3 q = pow(max(c * TO_LMS, vec3(0.0)), vec3(1.0 / 3.0));
-    float L = dot(OK_L, q);
-    vec3 out_c = oklab_scaled(q, L, k);
-    if (min(min(out_c.r, out_c.g), out_c.b) < 0.0) {
-        float lo = 1.0;
-        float hi = k;
-        for (int i = 0; i < 8; i++) {
-            float mid = 0.5 * (lo + hi);
-            vec3 t = oklab_scaled(q, L, mid);
-            if (min(min(t.r, t.g), t.b) < 0.0) hi = mid; else lo = mid;
-        }
-        out_c = oklab_scaled(q, L, lo);
-    }
-    out_c = max(out_c, vec3(0.0));
-    float yo = dot(out_c, LUMA);
-    return yo > 1e-9 ? out_c * (yc / yo) : c;
-}
-
 vec4 hook() {
     vec4 px = HOOKED_tex(HOOKED_pos);
-    float white = adapt > 0.5 ? sdr_white : paper;
-    vec3 src_nits = an_nits(px.rgb);
-    float emit_m = 0.0;
-    if (emit_on > 0.5) {
-        emit_m = refine_emitter(src_nits, white,
-                                AJG_EMIT_MASK_tex(AJG_EMIT_MASK_pos).rg,
-                                AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos));
-    }
-    vec3 c = src_nits * an_lift;
-    // Series not known yet: 26 nits, a rather dark one, so that a night at the start keeps its detail.
-    float series = clamp((fs_series >= 0.0 ? fs_series : 0.13 * sdr_white) / sdr_white, 0.0, 1.0);
-    float deep = shadows * smoothstep(0.03, 0.40, series);
-    c *= shadow_ratio(max(max(c.r, c.g), c.b), deep);
-    float yc = dot(c, LUMA);
-    if (yc > 1e-4 && an_punch != 0.0) {
-        float an_pivot = 0.4 * white;
-        float x = yc / an_pivot;
-        // The exponent slides from 0.40 (below the pivot) to 0.55 (above) instead of jumping at x = 1: the
-        // value was continuous, the slope was not (a Mach band in grey gradients around the pivot).
-        float shaped = an_pivot * pow(x, 1.0 + an_punch * mix(0.40, 0.55, smoothstep(0.7, 1.4, x)));
-        c *= shaped / yc;
-        yc = shaped;
-    }
-    if (yc > 1e-4 && an_chroma != 1.0) {
-        float k = 1.0 + (an_chroma - 1.0) * (1.0 - 0.6 * smoothstep(0.35 * peak, peak, yc));
-        c = oklab_chroma(c, yc, k);
-    }
-    float m = max(max(c.r, c.g), c.b);
-    if (m > 1e-4) c *= shoulder(m, 0.80 * peak, peak) / m;
-    px.rgb = nits_to_pq(c);
-    // The mask only travels to the output pass that reads it (emit_on implies kwin_on, which sets alpha back
-    // to 1); otherwise the pass that ends the grade can be skipped and the alpha would reach the swapchain.
-    px.a = emit_on > 0.5 ? emit_m : 1.0;
+    px.a = refine_emitter(emr_nits(px.rgb), AJG_EMIT_MASK_tex(AJG_EMIT_MASK_pos).rg,
+                          AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos));
     return px;
 }

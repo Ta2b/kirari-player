@@ -171,31 +171,9 @@ void PlaceboScreen::Impl::select_grade(const pl_color_space& target) {
       grade->set_params(*params);
       ++grade_serial;
     }
-    note_look_path(*params);
     grade_loaded_pq = target.transfer == PL_COLOR_TRC_PQ;
   }
   if (grade_loaded_pq != before) ++grade_serial;
-}
-
-// The look's path in the log, at each change: the 129³-point table (one read per pixel) or the stack LUT by
-// LUT, and why. The end profile only says it through the pass's name, and the stack is expensive (measured at
-// 165 Hz: 3.2 ms per frame in 4K out of the grade's 3.7).
-void PlaceboScreen::Impl::note_look_path(const render::GradeParams& params) {
-  if (!grade || !grade->look_active()) return;
-  const bool wanted = params.look_table > 0.5;
-  const bool active = grade->look_table_active();
-  const int path = active ? 0 : wanted ? 1 : 2;
-  if (std::exchange(look_path_noted, path) == path) return;
-  if (active) {
-    channel->info("look: 129³-point table, one read per pixel");
-  } else if (wanted) {
-    channel->warn(
-        "look: table refused by the GPU, stack LUT by LUT (look pass several times more expensive)");
-  } else {
-    channel->info(
-        "look: stack LUT by LUT, \"LUT in a single table\" setting off (look pass several "
-        "times more expensive)");
-  }
 }
 
 // --- "kwin" pass and HDR10 metadata ---

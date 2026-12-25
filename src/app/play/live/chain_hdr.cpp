@@ -76,18 +76,11 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::op
   }
   if (decision->mode != render::GradeMode::Neutral) {
     render::GradeParams params = decision->params;
-    // A LUT without a name is skipped (intensity 0); a single HDR LUT puts the whole chain in PQ codes.
+    // A LUT without a name is skipped (intensity 0).
     const std::vector<LookLayer> slots = look_slots(s);
-    bool any_pq = false;
-    for (std::size_t i = 0; i < slots.size(); ++i) {
+    for (std::size_t i = 0; i < slots.size(); ++i)
       params.look_mixes[i] = slots[i].key.empty() ? 0.0 : slots[i].mix;
-      any_pq = any_pq || (!slots[i].key.empty() && render::look_is_pq(slots[i].key, ""));
-    }
-    params.look_pq = any_pq ? 1.0 : 0.0;
     params.look_clean = 1.0;  // grain and steps not stretched by the stack
-    // The look as one table (render/look_table.h), always: 52 to 53 dB against the stack LUT by LUT, four
-    // times less GPU. The exact stack only comes back if the GPU refuses the table.
-    params.look_table = 1.0;
     params.white_level = std::clamp(s.white_level, kWhiteLevel.lo, kWhiteLevel.hi) / 100.0;
     choice.pq = params;
   }

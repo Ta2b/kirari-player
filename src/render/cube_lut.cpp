@@ -1,16 +1,13 @@
-// 3D .cube LUT (cube_lut.h, docs/luts.md): parsing, repair of out-of-gamut entries, texture of the look hook,
-// trilinear lookup of the stack and writing.
+// 3D .cube LUT (cube_lut.h, docs/luts.md): parsing, repair of out-of-gamut entries, trilinear lookup of the
+// stack and writing.
 #include "render/cube_lut.h"
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cctype>
 #include <charconv>
 #include <cmath>
-#include <cstdint>
 #include <format>
-#include <limits>
 
 #include "core/text.h"
 
@@ -243,37 +240,6 @@ CubeLut identity_lut(int size) {
   return lut;
 }
 
-// --- Hook texture ---
-
-// In 32-bit floats. In half floats, each node of a PQ LUT would round by up to 0.25 10-bit code, and the 19
-// slots of the shipped stack would add up to 2. The price: a text twice as long (8 digits per component) and
-// a texture twice as heavy (33³ × 16 bytes per distinct LUT: 2.3 MB for the four of the stack).
-std::string lut_texture_block(const CubeLut& lut, std::string_view name) {
-  std::string out =
-      std::format("//!TEXTURE {}\n//!SIZE {} {} {}\n//!FORMAT rgba32f\n//!FILTER LINEAR\n//!BORDER CLAMP\n",
-                  name, lut.size, lut.size, lut.size);
-  static constexpr char kHex[] = "0123456789abcdef";
-  const std::size_t texels = lut.rgb.size() / 3;
-  out.reserve(out.size() + texels * 32 + texels / 4 + 8);
-  const auto put = [&](float value) {  // little-endian, like the texture in memory
-    const auto bits = std::bit_cast<std::uint32_t>(value);
-    for (unsigned shift = 0; shift < 32U; shift += 8U) {
-      const auto byte = static_cast<unsigned char>((bits >> shift) & 0xffU);
-      out.push_back(kHex[byte >> 4U]);
-      out.push_back(kHex[byte & 0xfU]);
-    }
-  };
-  for (std::size_t i = 0; i < texels; ++i) {
-    put(lut.rgb[3 * i]);
-    put(lut.rgb[3 * i + 1]);
-    put(lut.rgb[3 * i + 2]);
-    put(1.0F);
-    if (i % 4 == 3) out.push_back('\n');
-  }
-  out.push_back('\n');
-  return out;
-}
-
 // --- Trilinear lookup and stack ---
 
 std::array<float, 3> sample_lut(const CubeLut& lut, const std::array<float, 3>& c) {
@@ -344,7 +310,7 @@ CubeLut compose_luts(std::span<const CubeLut* const> luts, std::span<const doubl
   return out;
 }
 
-// --- Writing and name ---
+// --- Writing ---
 
 std::string write_cube(const CubeLut& lut) {
   std::string out;
@@ -353,27 +319,6 @@ std::string write_cube(const CubeLut& lut) {
   for (std::size_t i = 0; i + 2 < lut.rgb.size(); i += 3)
     out += std::format("{:.6f} {:.6f} {:.6f}\n", lut.rgb[i], lut.rgb[i + 1], lut.rgb[i + 2]);
   return out;
-}
-
-bool look_is_pq(std::string_view name, std::string_view title) {
-  // Whole words, split on anything that is neither a letter nor a digit: "ete_2020" is a dated SDR LUT,
-  // "Resolve_ST2084_look" a PQ LUT.
-  constexpr std::array<std::string_view, 7> kWords{"pq",   "hdr",    "hdr10",  "st2084",
-                                                   "2084", "bt2020", "rec2020"};
-  for (const std::string_view text : {name, title}) {
-    const std::string lowered = core::ascii_lower(text);
-    std::size_t at = 0;
-    while (at < lowered.size()) {
-      const auto alnum = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; };
-      while (at < lowered.size() && !alnum(lowered[at])) ++at;
-      std::size_t end = at;
-      while (end < lowered.size() && alnum(lowered[end])) ++end;
-      if (std::ranges::find(kWords, std::string_view(lowered).substr(at, end - at)) != kWords.end())
-        return true;
-      at = end;
-    }
-  }
-  return false;
 }
 
 }  // namespace kirari::render

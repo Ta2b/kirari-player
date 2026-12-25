@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -75,59 +74,6 @@ TEST_CASE("named refusals: size, lines, numbers, 1D LUT, file size", "[render][l
   CHECK_FALSE(parse_cube("DOMAIN_MIN -3e38 -3e38 -3e38\nDOMAIN_MAX 3e38 3e38 3e38\nLUT_3D_SIZE 17\n0 0 0\n"));
   CHECK_FALSE(parse_cube("DOMAIN_MIN 0 0 0\nDOMAIN_MAX 1e-40 1e-40 1e-40\nLUT_3D_SIZE 17\n0 0 0\n"));
 }
-
-TEST_CASE("the texture block announces its size and carries 16 bytes per point", "[render][lut]") {
-  const CubeLut lut = identity_lut(17);
-  const std::string block = lut_texture_block(lut, "AJG_LUT");
-  CHECK(block.starts_with("//!TEXTURE AJG_LUT\n//!SIZE 17 17 17\n//!FORMAT rgba32f\n"));
-  std::size_t hex = 0;
-  const std::size_t data = block.find("CLAMP\n") + 6;
-  for (std::size_t i = data; i < block.size(); ++i)
-    if (block[i] != '\n') ++hex;
-  CHECK(hex == 17U * 17U * 17U * 32U);  // 4 components × 4 bytes × 2 digits
-}
-
-// The texture carries the nodes as they are. In half floats, a PQ LUT node rounded by up to 0.25 10-bit code
-// (the four shipped LUTs), up to 2 codes over the 19-slot stack.
-TEST_CASE("the texture block keeps each node to the bit (C41-02)", "[render][lut]") {
-  CubeLut lut = identity_lut(2);
-  lut.rgb.at(0) = 0.5126953F;  // a PQ code that half float rounds by 0.25 10-bit code
-  lut.rgb.at(1) = 0.123456789F;
-  lut.rgb.at(2) = 0.987654321F;
-  const std::string block = lut_texture_block(lut, "AJG_LUT");
-  const std::size_t data = block.find("CLAMP\n") + 6;
-  const auto read = [&](std::size_t component) {
-    std::uint32_t bits = 0;
-    for (unsigned byte = 0; byte < 4U; ++byte) {
-      const std::string pair = block.substr(data + (component * 8) + (byte * 2), 2);
-      bits |= static_cast<std::uint32_t>(std::stoul(pair, nullptr, 16)) << (8U * byte);
-    }
-    return std::bit_cast<float>(bits);
-  };
-  for (std::size_t c = 0; c < 3; ++c) {
-    INFO("component " << c);
-    CHECK(read(c) == lut.rgb.at(c));
-  }
-  CHECK(read(3) == 1.0F);
-}
-
-}  // namespace kirari::render
-
-namespace kirari::render {
-
-TEST_CASE("an HDR LUT is recognized by its name or its title", "[render][lut][looks]") {
-  CHECK(look_is_pq("HDR_grading_LUT_ver9.1.cube", ""));
-  CHECK(look_is_pq("look.cube", "PQ Rec2020"));
-  CHECK(look_is_pq("rec2020-warm.cube", ""));
-  CHECK_FALSE(look_is_pq("teal-orange.cube", "Teal Orange"));
-  CHECK_FALSE(look_is_pq("summer_2020.cube", ""));  // a date, not BT.2020
-  CHECK(look_is_pq("Resolve_ST2084_look.cube", ""));
-  CHECK_FALSE(look_is_pq("graphql.cube", ""));  // "pq" in the middle of a word
-}
-
-}  // namespace kirari::render
-
-namespace kirari::render {
 
 TEST_CASE("the black entries of a useless input gamut are copied from the valid neighbour", "[render][lut]") {
   CubeLut lut = identity_lut(17);

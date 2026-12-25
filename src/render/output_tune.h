@@ -41,6 +41,13 @@ double toe_pile_share(const LookToe& toe, double m);
 // A gray of `nits` passed through the stack (PQ codes, each LUT read trilinearly) and the toe: its nits.
 double look_neutral(const LookChain& chain, const LookToe& toe, double nits);
 
+// The gray (nits) the stack and its toe render at `nits`: the inverse of look_neutral.
+double look_light(const LookChain& chain, const LookToe& toe, double nits);
+
+// The share the black toe of the anime pass takes from black: the setting, according to the series' average
+// luminance.
+double black_depth(const GradeParams& params);
+
 // The last pass's compression on a gray: `content_nits` (PQ signal) rendered in displayed nits, for the
 // compositor's reference white `reference` and the top `curve_peak` of the curve (displayed nits).
 double compress_neutral(double content_nits, double reference, double curve_peak);

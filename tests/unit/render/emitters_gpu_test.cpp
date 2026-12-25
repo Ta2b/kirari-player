@@ -1,4 +1,4 @@
-// Anime HDR highlight and light detector (anime-hdr-anime.hook, anime-hdr-black.hook): checks on the GPU the
+// Anime HDR highlight and light detector (emitters.hook, kg_rise in grade-pass.glsl): checks on the GPU the
 // absence of false positives (white flat areas, pale skin, blue sky, red jacket at night, sunset), the rise
 // of real emitters (green magic, orange fire, cyan-white Zoltraak beam) in the margin above surfaces (400 ->
 // 1000 nits), translation invariance and identity at 0.
@@ -311,7 +311,6 @@ TEST_CASE("measure: 4K GPU cost of the emitter detector", "[.measure][gpu][emitt
     GradeParams p = player_params(1000.0);
     p.white_level = 0.40;
     p.an_gamut = 1.0;
-    p.look_table = 1.0;
     p.emit_strength = emit_strength;
     gpu.grade->set_params(p);
     pl_render_params render = pl_render_default_params;
@@ -356,7 +355,7 @@ TEST_CASE("HDR emitters: an image smaller than the detector's reduction is grade
     const auto grey = sdr709_to_pq16(0.5, 0.5, 0.5);
     for (std::size_t i = 0; i < source.size(); i += 4)
       std::ranges::copy(grey, source.begin() + static_cast<long>(i));
-    const std::vector<std::uint16_t> out = graded_image(gpu, source, params, false, width, height);
+    const std::vector<std::uint16_t> out = graded_image(gpu, source, params, width, height);
     CHECK(out.front() > 0);
   }
 }
