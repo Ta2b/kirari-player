@@ -7,6 +7,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <random>
 #include <vector>
 
 #include "core/types.h"
@@ -40,6 +41,12 @@ std::vector<double> by_phase(const std::vector<double>& planes, int h, int w);
 // The first Conv of a block (3 × 3, stride 2, padding 1, LeakyRelu) in double on X in planes of h × w: output
 // in Nhwc (head.out_channels channels) at half the size, rounded up.
 std::vector<double> head_conv_of(const net::ConvHead& head, const std::vector<double>& x, int h, int w);
+
+// A 3 × 3 Conv with normal weights and biases, whose outputs keep about the size of its inputs.
+net::ConvHead random_conv(int in, int out, float alpha, std::mt19937& rng);
+// A 3 × 3 Conv of padding 1 in double, zeros outside, and its LeakyRelu, on planes of h × w: in planes too.
+std::vector<double> convolved(const net::ConvHead& conv, const std::vector<double>& x, int h, int w,
+                              int stride = 1);
 
 // The weights of a head or of a tail on the device, for a kernel on cooperative matrices.
 TakenWeights uploaded(NetRig& rig, const std::expected<KernelWeights, Refusal>& matrix, int channels);

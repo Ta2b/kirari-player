@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
+#include "gpu/vulkan/backend/nets/tfix/encoder.h"
 #include "gpu/vulkan/backend/sched/stage_clock.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/refuse.h"
@@ -26,9 +27,9 @@ std::array<std::int64_t, 4> dims_of(const kernels::TfixDims& d, int batch) {
   return {batch, d.channels, d.height, d.width};
 }
 
-// How many pieces an engine joins: the encoder alone, or the blocks, and the head unless it is its own.
+// How many pieces an engine joins: the encoder's, or the blocks and the head; without those that are its own.
 std::size_t pieces_of(const TfixFusedKey& key) {
-  if (!key.window) return 1;
+  if (!key.window) return key.own_encoder() ? 0 : 1;
   return static_cast<std::size_t>(kTfixLevels) + (key.own_head() ? 0U : 1U);
 }
 
@@ -139,12 +140,11 @@ std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> TfixFusedEngine::create
       const lower::Graph& g = engine->pieces_[i]->net().graph();
       if (g.tensors[g.inputs[0]].layout == lower::Layout::Nhwc16) engine->hwc_ |= 1U << i;
     }
-    if (auto ok = engine->take_layers(key, layers, target); !ok)
-      return std::unexpected(std::move(ok.error()));
   } else {
     engine->inputs_ = {"input"};
     engine->outputs_ = {"features"};
   }
+  if (auto ok = engine->take_layers(key, layers, target); !ok) return std::unexpected(std::move(ok.error()));
   if (auto ok = engine->allocate(); !ok) return std::unexpected(std::move(ok.error()));
   // The first frame would ask the driver for the pipelines of its steps one after the other.
   pipelines.rehearse([&] {
@@ -158,6 +158,15 @@ TfixFusedEngine::~TfixFusedEngine() = default;
 
 Done TfixFusedEngine::take_layers(const TfixFusedKey& key, const TfixFusedLayers& layers,
                                   const net::Target& target) {
+  if (key.own_encoder()) {
+    const auto cut = tfix_encoder_cut(target, layers.encoder);
+    if (!cut) return refuse(RefusalCode::InputMismatch, "fused TemporalFix: no kernel for the encoder");
+    auto weights = take_weights(context_, memory_, tfix_encoder_weights(layers.encoder, cut->weights_columns),
+                                kernels::kTfixTraits);
+    if (!weights) return std::unexpected(std::move(weights.error()));
+    encoder_ = std::move(*weights);
+    encoder_cut_ = *cut;
+  }
   if (key.own_head()) {
     const auto cut = tfix_head_cut(target, layers.head);
     if (!cut) return refuse(RefusalCode::InputMismatch, "fused TemporalFix: no kernel for the head");
@@ -192,14 +201,16 @@ Done TfixFusedEngine::allocate() {
   if (window_) {
     layout_ = kernels::tfix_layout(size_.height, size_.width, hwc_);
     bytes = layout_.bytes();
-  } else {
+  } else if (!encoder_.buffer) {
     layout_.elements = kernels::tfix_align(static_cast<std::size_t>(kernels::kTfixTraits * network / 4));
     bytes =
         kHalf * (layout_.elements + static_cast<std::size_t>(size_.half ? kernels::kTfixImage * network : 0));
   }
-  auto zone = Buffer::create(context_, memory_, bytes, MemoryUse::Device);
-  if (!zone) return std::unexpected(std::move(zone.error()));
-  zone_.emplace(std::move(*zone));
+  if (bytes != 0) {
+    auto zone = Buffer::create(context_, memory_, bytes, MemoryUse::Device);
+    if (!zone) return std::unexpected(std::move(zone.error()));
+    zone_.emplace(std::move(*zone));
+  }
   if (window_ && !size_.half) return {};
   const auto side = [&](int of) { return static_cast<std::uint32_t>(window_ ? of : of / 2); };
   const std::array texels{ImageSpec{.width = side(size_.width),
@@ -213,7 +224,7 @@ Done TfixFusedEngine::allocate() {
 }
 
 BufferView TfixFusedEngine::zone(std::size_t offset, std::int64_t elements) const {
-  if (!zone_) return {};  // set by create(), always there
+  if (!zone_) return {};  // an encoder without a piece
   return {.buffer = zone_->handle(),
           .offset = static_cast<VkDeviceSize>(offset) * kHalf,
           .size = static_cast<VkDeviceSize>(elements) * kHalf};
@@ -258,6 +269,15 @@ Done TfixFusedEngine::add_encoder_steps(Steps& steps) {
   const auto& [rgb, kept] = std::tie(steps.io[0], steps.io[1]);
   auto frame = frames_.of(kept, size_.height, size_.width);
   if (!frame) return std::unexpected(std::move(frame.error()));
+  const ImageViews features = texels_ ? texels_->views(0) : ImageViews{};
+  if (encoder_.buffer)
+    return add_step(context_, memory_, steps.steps, [&](Recorder& r) {
+      if (auto ok =
+              record_tfix_fused_encode(pipelines_, r, size_, rgb, features, *frame, encoder_, encoder_cut_);
+          !ok)
+        return ok;
+      return record_tfix_fused_levels(pipelines_, r, size_, features, *frame);
+    });
   const std::int64_t network = std::int64_t{size_.height} * size_.width;
   const BufferView planes =
       size_.half ? zone(layout_.elements, kernels::kTfixImage * network) : zone(0, network);
@@ -267,8 +287,11 @@ Done TfixFusedEngine::add_encoder_steps(Steps& steps) {
       !ok)
     return ok;
   return add_step(context_, memory_, steps.steps, [&](Recorder& r) {
-    return record_tfix_fused_levels(pipelines_, r, size_, zone(0, kernels::kTfixTraits * network / 4),
-                                    texels_->views(0), *frame);
+    if (auto ok = record_tfix_fused_encoded(pipelines_, r, size_, zone(0, kernels::kTfixTraits * network / 4),
+                                            features, *frame);
+        !ok)
+      return ok;
+    return record_tfix_fused_levels(pipelines_, r, size_, features, *frame);
   });
 }
 
@@ -333,6 +356,7 @@ Done TfixFusedEngine::submit_encoder(BackendQueue& queue, std::span<const Buffer
   auto steps = steps_for(io);
   if (!steps) return std::unexpected(std::move(steps.error()));
   const auto& recorded = (*steps)->steps;
+  if (encoder_.buffer) return queue.submit(*recorded[0]);
   if (auto ok = queue.submit(*recorded[0]); !ok) return ok;
   const std::int64_t network = std::int64_t{size_.height} * size_.width;
   const BufferView image = size_.half ? zone(layout_.elements, kernels::kTfixImage * network) : io[0];

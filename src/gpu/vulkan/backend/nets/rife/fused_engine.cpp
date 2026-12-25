@@ -206,8 +206,7 @@ Done RifeFusedEngine::take_encoder(std::span<const std::unique_ptr<VulkanEngine>
     return expect_piece(*pieces[0], "encoder", {1, 3, height_, width_},
                         {1, kFusedEncodePlanes, height_, width_});
   encoder_cut_ = rife_encoder_cut(target);
-  return take(encoder_, rife_encoder_weights(*layers.encoder, encoder_cut_.weights_columns),
-              kFusedEncodePlanes);
+  return take(encoder_, rife_encoder_weights(*layers.encoder, encoder_cut_), kFusedEncodePlanes);
 }
 
 Done RifeFusedEngine::take_blocks(const RifeFusedKey& key,
@@ -566,8 +565,7 @@ Done record_rife_fused_finish_matrix(PipelineCache& pipelines, Recorder& recorde
 
 Done RifeFusedEngine::record_image(Recorder& recorder, unsigned slot, const BufferView& planes) {
   if (encoder_.buffer)
-    return record_rife_fused_encode_matrix(pipelines_, recorder, textures_, slot, planes, encoder_,
-                                           encoder_cut_);
+    return record_rife_fused_encode(pipelines_, recorder, textures_, slot, planes, encoder_, encoder_cut_);
   return record_rife_fused_pack(pipelines_, recorder, textures_, slot, planes,
                                 area(outputs_at_, encode_elements()));
 }

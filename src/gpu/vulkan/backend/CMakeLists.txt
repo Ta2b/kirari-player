@@ -45,6 +45,7 @@ kirari_add_module(vk_backend
     net/conv_resident_matrix.cpp
     net/conv_resident_wino.cpp
     net/conv_float_twins.cpp
+    net/conv_held_wino.cpp
     net/conv_resident.cpp
     net/conv_lane_wino.cpp
     net/wino_conv.cpp
@@ -67,6 +68,7 @@ kirari_add_module(vk_backend
     nets/artcnn/pack_matrix.cpp
     nets/artcnn/plan.cpp
     nets/artcnn/race.cpp
+    nets/encoder.cpp
     nets/entry.cpp
     nets/kernel_weights.cpp
     nets/rife/encoder.cpp
@@ -74,6 +76,7 @@ kirari_add_module(vk_backend
     nets/rife/fused_engine.cpp
     nets/rife/glue.cpp
     nets/rife/textures.cpp
+    nets/tfix/encoder.cpp
     nets/tfix/entry.cpp
     nets/tfix/frames.cpp
     nets/tfix/head.cpp
@@ -135,14 +138,17 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_tiled_f16.comp"
     "${shaders}/net_conv_resident_matrix_f16.comp"
     "${shaders}/net_conv_resident_wino_f16.comp"
+    "${shaders}/net_conv_held_wino_f16p.comp"
     "${shaders}/net_conv_dw_f16.comp"
     "${shaders}/net_conv_depthwise_f16.comp"
     "${shaders}/net_conv_planes_f16.comp"
     "${shaders}/net_instance_norm_f16.comp"
     "${shaders}/rife_fused_encode_matrix.comp"
+    "${shaders}/rife_fused_encode_rows.comp"
     "${shaders}/rife_fused_glue_matrix.comp"
     "${shaders}/rife_fused_motion_matrix.comp"
     "${shaders}/rife_fused_tables_matrix.comp"
+    "${shaders}/tfix_fused_encode_rows.comp"
     "${shaders}/tfix_fused_entry.comp"
     "${shaders}/tfix_fused_entry_matrix.comp"
     "${shaders}/tfix_fused_head.comp"
@@ -163,9 +169,11 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_resident_wino_acc16|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_ACC16"
     "net_conv_resident_wino_acc16_by8|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_ACC16,KIRARI_MATRIX_EIGHT"
     "rife_fused_encode_matrix_by8|${shaders}/rife_fused_encode_matrix.comp|KIRARI_MATRIX_EIGHT"
+    "rife_fused_encode_rows_by8|${shaders}/rife_fused_encode_rows.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_glue_matrix_by8|${shaders}/rife_fused_glue_matrix.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_motion_matrix_by8|${shaders}/rife_fused_motion_matrix.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_tables_matrix_by8|${shaders}/rife_fused_tables_matrix.comp|KIRARI_MATRIX_EIGHT"
+    "tfix_fused_encode_rows_by8|${shaders}/tfix_fused_encode_rows.comp|KIRARI_MATRIX_EIGHT"
     "tfix_fused_entry_matrix_by8|${shaders}/tfix_fused_entry_matrix.comp|KIRARI_MATRIX_EIGHT"
     "tfix_fused_head_matrix_by8|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EIGHT"
     "net_conv_coopmat_tb_acc16|${shaders}/net_conv_coopmat_acc16.comp|KIRARI_COOPMAT_TILED_B"

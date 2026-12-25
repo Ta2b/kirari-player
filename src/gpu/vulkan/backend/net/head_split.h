@@ -61,7 +61,7 @@ std::expected<ConvTail, Refusal> read_tail(const lower::Graph& graph, int channe
 
 // The encoder of fused RIFE, whole: the head, two 3 × 3 Convs of stride 1, each followed by a LeakyRelu of
 // the same slope as the head's, then the tail, the only layers of the graph. A single kernel computes it
-// (rife_fused_encode_matrix.comp).
+// (nets/rife/encoder.h).
 struct ConvEncoder {
   std::array<ConvHead, 3> convs;
   ConvTail tail;
@@ -74,6 +74,11 @@ std::expected<ConvEncoder, Refusal> read_encoder(const lower::Graph& graph);
 // kernel computes it (tfix_fused_head.comp). Refusal: GraphInvalid (another structure).
 using ConvConfidence = std::array<ConvHead, 3>;
 std::expected<ConvConfidence, Refusal> read_confidence(const lower::Graph& graph);
+
+// The encoder of fused TemporalFix, whole: the same with four Convs, the first one of stride 2
+// (nets/tfix/encoder.h).
+using ConvTraits = std::array<ConvHead, 4>;
+std::expected<ConvTraits, Refusal> read_traits(const lower::Graph& graph);
 
 // The tail removed: the graph's output becomes the ConvTranspose's input (same shape). Refusal: those of
 // read_tail.
