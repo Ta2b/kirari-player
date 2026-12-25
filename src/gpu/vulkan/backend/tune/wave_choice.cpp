@@ -1,4 +1,4 @@
-// The number of waves of a network, by the clock; the contract is in wave_choice.h.
+// The waves of a network, by the clock; the contract is in wave_choice.h.
 #include "gpu/vulkan/backend/tune/wave_choice.h"
 
 #include <algorithm>
@@ -21,18 +21,20 @@
 namespace kirari::gpu::vk::net {
 namespace {
 
-// Of SPAN at 1080p, 540 rows: bands of 180 to 44 rows.
-constexpr std::array<std::uint32_t, 7> kWaveCounts{3, 4, 5, 6, 7, 9, 12};
+// In MiB, for the cards from 96 MB of cache to 3: on a card of 48 MB, the fastest waves are those planned for
+// 104.
+constexpr std::array<std::uint64_t, 10> kCaches{208, 144, 104, 72, 50, 35, 24, 16, 10, 6};
 
 // The choices with the kernels that take two nodes in, then with every kernel that runs by bands of rows, for
 // each layer that has one, and how many have.
-struct ByBands {
+struct BandChoices {
   std::vector<KernelChoice> ends;
   std::vector<KernelChoice> all;
   std::size_t layers = 0;
 };
-ByBands by_bands(const lower::Graph& graph, std::span<const KernelChoice> choices, const Target& target) {
-  ByBands out{.ends = {choices.begin(), choices.end()}, .all = {choices.begin(), choices.end()}};
+BandChoices band_choices(const lower::Graph& graph, std::span<const KernelChoice> choices,
+                         const Target& target) {
+  BandChoices out{.ends = {choices.begin(), choices.end()}, .all = {choices.begin(), choices.end()}};
   lower::GraphIndex nodes(graph);
   for (std::size_t node = 0; node < choices.size(); ++node) {
     std::vector<KernelChoice> bands;
@@ -101,7 +103,7 @@ std::expected<std::vector<WaveTime>, Refusal> time_waves(const Bench& bench,
   for (const Buffer& b : outputs) out_views.push_back(b.view());
 
   std::vector<WaveTime> times(trials.size());
-  for (std::size_t k = 0; k < trials.size(); ++k) times[k].waves = trials[k].waves;
+  for (std::size_t k = 0; k < trials.size(); ++k) times[k].cache = trials[k].cache;
   for (std::size_t turn = 0; turn < 2 * trials.size(); ++turn) {
     if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "build stopped while waves were timed");
     const std::size_t k = turn < trials.size() ? turn : (2 * trials.size()) - 1 - turn;
@@ -152,22 +154,27 @@ std::expected<std::vector<WaveTrial>, Refusal> wave_trials(const lower::Graph& g
                                                            std::span<const KernelChoice> choices,
                                                            const Target& target) {
   std::vector<WaveTrial> trials;
-  const ByBands bands = by_bands(graph, choices, target);
+  const BandChoices bands = band_choices(graph, choices, target);
   if (bands.layers < 2) return trials;
   auto whole = lower(graph, choices, target);
   if (!whole) return std::unexpected(whole.error());
-  trials.push_back({.waves = 1, .choices = {choices.begin(), choices.end()}, .program = std::move(*whole)});
+  trials.push_back({.choices = {choices.begin(), choices.end()}, .program = std::move(*whole)});
   if (bands.ends != trials.front().choices) {
     auto program = lower(graph, bands.ends, target);
     if (!program) return std::unexpected(program.error());
-    trials.push_back({.waves = 1, .choices = bands.ends, .program = std::move(*program)});
+    trials.push_back({.choices = bands.ends, .program = std::move(*program)});
   }
-  for (const std::uint32_t waves : kWaveCounts) {
-    auto program = lower(graph, bands.all, target, waves);
-    if (program)
-      trials.push_back({.waves = waves, .choices = bands.all, .program = std::move(*program)});
-    else if (program.error().code != RefusalCode::InputMismatch)
-      return std::unexpected(program.error());
+  const auto by_bands = lower_by_bands(graph, bands.all, target);
+  if (!by_bands) return std::unexpected(by_bands.error());
+  for (const std::uint64_t mebibytes : kCaches) {
+    const std::uint64_t cache = mebibytes << 20U;
+    auto program = in_waves(graph, *by_bands, cut_for(target, cache));
+    if (!program) {
+      if (program.error().code != RefusalCode::InputMismatch) return std::unexpected(program.error());
+      continue;
+    }
+    if (program->dispatches != trials.back().program.dispatches)
+      trials.push_back({.cache = cache, .choices = bands.all, .program = std::move(*program)});
   }
   if (trials.size() == 1) trials.clear();
   return trials;
@@ -179,10 +186,10 @@ std::expected<std::vector<WaveTrial>, Refusal> partial_trials(const lower::Graph
   std::vector<WaveTrial> trials;
   for (GateSet& set : gate_order(waves.choices, whole.choices, whole.choices)) {
     if (set.verdict != GateVerdict::GivenBack) continue;
-    auto program = lower(graph, set.choices, target, waves.waves);
+    auto program = lower(graph, set.choices, target, waves.cache);
     if (program)
       trials.push_back(
-          {.waves = waves.waves, .choices = std::move(set.choices), .program = std::move(*program)});
+          {.cache = waves.cache, .choices = std::move(set.choices), .program = std::move(*program)});
     else if (program.error().code != RefusalCode::InputMismatch)
       return std::unexpected(program.error());
   }
@@ -227,21 +234,21 @@ std::expected<WaveChoice, Refusal> choose_waves(VkContext& context, MemoryAlloca
 }
 
 std::string waves_line(const WaveChoice& choice) {
-  const auto counted = [](std::uint32_t waves, bool ends) {
-    if (waves > 1) return std::format("{} waves", waves);
-    return std::string(ends ? "1 wave with the image read at both ends" : "1 wave");
+  const auto named = [](std::uint64_t cache, bool ends) {
+    if (cache > 0) return std::format("waves for {} MiB", cache >> 20U);
+    return std::string(ends ? "whole layers with the image read at both ends" : "whole layers");
   };
   std::string line;
   for (std::size_t k = 0; k < choice.times.size(); ++k)
-    line += std::format("{} in {:.2f} ms, ", counted(choice.times[k].waves, k > 0), choice.times[k].ms);
+    line += std::format("{} {:.2f} ms, ", named(choice.times[k].cache, k > 0), choice.times[k].ms);
   if (choice.whole_db > 0.0)
     line += std::format("the fastest at {:.1f} dB against the float computation, the first at {:.1f} dB, ",
                         choice.waves_db, choice.whole_db);
   if (choice.given_back > 0)
     line += std::format("{} layers given back: {:.1f} dB in {:.2f} ms, ", choice.given_back, choice.kept_db,
                         choice.kept_ms);
-  return line + std::format("{} kept", counted(choice.kept.waves, std::ranges::any_of(choice.kept.choices,
-                                                                                      detail::ends_kernel)));
+  return line + std::format("{} kept", named(choice.kept.cache,
+                                             std::ranges::any_of(choice.kept.choices, detail::ends_kernel)));
 }
 
 }  // namespace kirari::gpu::vk::net

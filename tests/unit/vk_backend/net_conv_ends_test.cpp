@@ -146,7 +146,7 @@ TEST_CASE("Ends: the node before each is absorbed, and what it would have writte
     }));
   }
   // In waves, a single group with the layers of the blocks.
-  const Program waves = require_value(vk::net::lower(graph, choices, target, 3));
+  const Program waves = lower_waves(graph, choices, target, 3);
   REQUIRE(waves.together.size() == 1U);
   CHECK(waves.together[0].first == 0U);
   CHECK(plan(waves).arena_bytes < plan(program).arena_bytes);
@@ -160,24 +160,25 @@ TEST_CASE("Ends: the node before each is absorbed, and what it would have writte
 
 TEST_CASE("Ends: an artifact built with them serves again, on a card that has them",
           "[vk_backend][net][artifact][relay][ends][no_device]") {
-  const Graph graph = small_span(64, 2, 48, 40);
+  const Graph graph = small_span(64, 2, 540, 960);
   vk::DeviceProfile card{.target = relay_target(), .key = "card"};
   const std::vector<KernelChoice> choices = relay_choices(graph, card.target);
   REQUIRE(std::ranges::count_if(choices, vk::net::detail::ends_kernel) == 2);
-  for (const std::uint32_t waves : {1U, 3U}) {
-    INFO(waves << " waves");
-    Program program = require_value(vk::net::lower(graph, choices, card.target, waves));
+  for (const std::uint64_t cache : {std::uint64_t{0}, std::uint64_t{48} << 20U}) {
+    INFO("for a cache of " << cache << " bytes");
+    Program program = require_value(vk::net::lower(graph, choices, card.target, cache));
+    CHECK(program.rings.empty() == (cache == 0));
     const vk::net::ArtifactData built{.lowering = vk::net::kLoweringVersion,
                                       .model_id = "span",
                                       .device_key = card.key,
                                       .graph = graph,
                                       .choices = choices,
-                                      .waves = waves,
+                                      .cache = cache,
                                       .dispatches = program.dispatches,
                                       .shaders = vk::net::shader_hashes(program.dispatches)};
     const vk::net::ArtifactData read = require_value(vk::net::deserialize(vk::net::serialize(built)));
     require_ok(vk::net::check_artifact(read, card));
-    const Program again = require_value(vk::net::lower(read.graph, read.choices, card.target, read.waves));
+    const Program again = require_value(vk::net::lower(read.graph, read.choices, card.target, read.cache));
     CHECK(again.dispatches == program.dispatches);
     CHECK(again.together.size() == program.together.size());
 
@@ -202,8 +203,8 @@ void check_network(NetRig& rig, std::int64_t channels, std::int64_t height, std:
       const std::vector<KernelChoice> choices = relay_choices(graph, target);
       REQUIRE(std::ranges::count_if(choices, vk::net::detail::ends_kernel) == 2);
       REQUIRE(std::ranges::count_if(choices, relay_kernel) == 5);  // the last one gives the image
-      const auto got = run_program(rig, graph, require_value(vk::net::lower(graph, choices, target, waves)),
-                                   inputs, kRelayTimeout);
+      const auto got =
+          run_program(rig, graph, lower_waves(graph, choices, target, waves), inputs, kRelayTimeout);
       REQUIRE(got.size() == want.size());
       require_close(got[0], want[0], kReducedSums, "output");
     }

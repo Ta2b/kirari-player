@@ -5,7 +5,7 @@
 // stored whole: their rows take turns in a few rings, whose size does not depend on the length of the image.
 //
 // Here without the device: the rows of a layer in a wave, and the place of a row of a tensor. The kernels
-// take both as push constants (Banded), so that no pipeline depends on the band.
+// take both as push constants (net/band.h), so that no pipeline depends on the band.
 // tests/unit/vk_backend/net_waves_test.cpp replays the waves on the host and checks each row read.
 #pragma once
 

@@ -2,6 +2,7 @@
 #include "relay_rig.h"
 
 #include <algorithm>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -63,11 +64,19 @@ struct SpanBuilder {
   std::size_t seed = 80;
 
   void conv(const std::string& in, const std::string& out, std::int64_t cin, std::int64_t cout,
-            std::int64_t side, float scale) {
+            std::int64_t side, float scale, std::int64_t stride = 1) {
     add_weight(m, "w_" + out, {cout, cin, side, side}, true, ++seed, scale);
     add_weight(m, "b_" + out, {cout}, true, ++seed, 0.5F);
     m.node("Conv", {in, "w_" + out, "b_" + out}, {out},
-           {attr_ints("pads", {side / 2, side / 2, side / 2, side / 2})});
+           {attr_ints("pads", {side / 2, side / 2, side / 2, side / 2}),
+            attr_ints("strides", {stride, stride})});
+  }
+  // Two layers, to the output "s" + at: the second one adds what the first gives.
+  void added(const std::string& in, const std::string& at, std::int64_t cin) {
+    conv(in, "1" + at, cin, 64, 3, 0.1F);
+    m.node("Relu", {"1" + at}, {"r" + at});
+    conv(cin == 64 ? "r" + at : in, "2" + at, cin, 64, 3, 0.1F);
+    m.node("Add", {"2" + at, "r" + at}, {"s" + at});
   }
   // The blocks after the tensor start, and what the 1 × 1 behind them reads.
   void blocks(int count, const std::string& joined) {
@@ -129,6 +138,23 @@ lower::Graph small_span(std::int64_t channels, int blocks, std::int64_t height, 
   return graph;
 }
 
+lower::Graph three_chains(std::int64_t height, std::int64_t width) {
+  SpanBuilder net{.channels = 64};
+  net.m.input("x", {1, kLayerInputs, height, width}, lower::onnx::kFloat16);
+  net.conv("x", "start", kLayerInputs, 64, 1, 0.3F);
+  net.added("start", "a", 64);
+  net.conv("sa", "wide", 64, 128, 3, 0.1F);
+  net.added("wide", "b", 128);
+  net.conv("sb", "last", 64, 64, 3, 0.1F);
+  net.conv("last", "half", 64, 64, 3, 0.1F, 2);
+  net.added("half", "c", 64);
+  net.conv("sc", "y", 64, 12, 1, 0.1F);
+  net.m.output("y", lower::onnx::kFloat16);
+  lower::Graph graph = net.graph();
+  (void)require_value(lower::optimize(graph));
+  return graph;
+}
+
 std::vector<net::KernelChoice> relay_choices(const lower::Graph& graph, const net::Target& target) {
   net::Target plain = target;
   plain.matrix_units = plain.matrix_first = plain.matrix_f16_acc = plain.relay = false;
@@ -141,6 +167,17 @@ std::vector<net::KernelChoice> relay_choices(const lower::Graph& graph, const ne
       choices[n] = net::detail::ends_choice(*ends, n);
   }
   return choices;
+}
+
+net::Program lower_waves(const lower::Graph& graph, const std::vector<net::KernelChoice>& choices,
+                         const net::Target& target, std::uint32_t waves) {
+  net::BandProgram whole = require_value(net::lower_by_bands(graph, choices, target));
+  if (waves == 1) return std::move(whole.program);
+  const auto one_chain = [&](std::span<const net::CutLayer> run,
+                             std::uint32_t) -> std::vector<net::WaveChain> {
+    return {{.first = 0, .last = run.size(), .waves = waves}};
+  };
+  return require_value(net::in_waves(graph, whole, one_chain));
 }
 
 std::vector<RelayForm> relay_forms(NetRig& rig, std::uint32_t units) {

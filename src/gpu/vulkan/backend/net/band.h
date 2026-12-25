@@ -59,7 +59,14 @@ struct BandPush {
   }
 };
 
-// One that computes its whole output, as lowered.
+// The cycles of a unit on a tile of 16 × 4 pixels, for so many products of channels per pixel: in float16,
+// its matrix units make 512 of them per cycle, of which these kernels reach two thirds.
+constexpr double tile_cycles(std::uint32_t products) {
+  return 64.0 * products * 1.5 / 512.0;
+}
+
+// One that computes its whole output, as lowered. Several of the same node, one after the other: each adds to
+// what the one before has left in the output.
 struct BandDispatch {
   // Its tensors, and their rank among its bindings.
   struct Side {
@@ -77,6 +84,9 @@ struct BandDispatch {
   std::uint32_t in_place_constant = 0;
   std::uint32_t height = 0;
   std::uint32_t row_bytes = 0;  // of its output stored alone; 0: it is always stored whole
+  // The tiles of 16 × 4 pixels that four of its rows have, for the units to share, and the cycles on each.
+  std::uint32_t tiles = 0;
+  double cycles = 0.0;
 };
 
 }  // namespace kirari::gpu::vk::net

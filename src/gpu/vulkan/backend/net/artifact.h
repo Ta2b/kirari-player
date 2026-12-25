@@ -66,11 +66,11 @@ namespace kirari::gpu::vk::net {
 // back to the reference kernels are rebuilt; 57: without matrices, the Winograd whose weights stay in the
 // registers of a group enters the duels (net/conv_held_wino.h); 58: InstanceNormalization by lines, with what
 // follows it (net/instance_norm.h), and the Conv of an input in planes (net/conv_planes.h); 59:
-// ArtifactData::waves; 61: a separable layer in one launch (net/conv_separable.h), whose buffers its shader
-// reaches by address; 62: the LeakyRelus that only Convs read go into them (ConvAttrs::in_slope), and the
-// gate judges what the choices add to the error of the reference kernels (added_error_db): the artifacts sent
-// back to those are rebuilt; 63: Program::together, a kernel that computes the layer before its own as well
-// (net/conv_ends.h)
+// the waves of a chain of layers (net/waves.h); 61: a separable layer in one launch (net/conv_separable.h),
+// whose buffers its shader reaches by address; 62: the LeakyRelus that only Convs read go into them
+// (ConvAttrs::in_slope), and the gate judges what the choices add to the error of the reference kernels
+// (added_error_db): the artifacts sent back to those are rebuilt; 63: Program::together, a kernel that
+// computes the layer before its own as well (net/conv_ends.h)
 inline constexpr std::uint32_t kArtifactVersion = 63;
 
 struct ShaderHash {
@@ -89,7 +89,7 @@ struct ArtifactData {
   bool half_storage = false;  // a float32 network computed in float16 (net/build.cpp, demote_to_half)
   lower::Graph graph;
   std::vector<KernelChoice> choices;  // one per node
-  std::uint32_t waves = 1;            // that these choices run in (net/wave_program.h)
+  std::uint64_t cache = 0;            // the bytes that its waves count on (net/lower.h, lower); 0: none
   std::vector<Dispatch> dispatches;   // the program without its blobs
   std::vector<ShaderHash> shaders;
   PrecisionNotice notice;  // the kept reduced precision, shown on screen at each launch

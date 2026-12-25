@@ -354,9 +354,9 @@ std::expected<void, Refusal> Lowerer::conv_relay(std::size_t index) {
     const Binding weights{.kind = BindingKind::Blob, .index = add_blob(std::move(held))};
     const Binding biases{.kind = BindingKind::Blob,
                          .index = add_blob(layer->planes ? whole_floats(added) : half_floats(added))};
-    // Without a residual, nothing reads its place: any buffer.
+    // Only a launch that adds the residual reads its place: any buffer for the others.
     std::vector<Binding> bindings{x->binding, weights, biases, y->binding,
-                                  residual ? residual->binding : weights};
+                                  more == RelayMore::Residual ? residual->binding : weights};
     if (form == MatrixForm::Emulated) bindings.push_back({.kind = BindingKind::Scratch});
     BandDispatch band{.push = {.to = layer->height,
                                .width = layer->width,
@@ -370,11 +370,15 @@ std::expected<void, Refusal> Lowerer::conv_relay(std::size_t index) {
                                .sources = {detail::whole_rows(x->desc, i * slice.inputs)}},
                       .sources = {{{.tensor = n.inputs[lower::kConvX], .binding = 0, .radius = 1}}},
                       .output = {.tensor = n.outputs[0], .binding = 3},
+                      .in_place_constant = 1,
                       .height = layer->height,
-                      .row_bytes = layer->planes ? 0 : layer->width * layer->outputs * 2};
-    if (residual) {
+                      .row_bytes = layer->space > 1 ? 0 : layer->width * layer->outputs * 2,
+                      .tiles = detail::div_up(layer->width, 16) * slices,
+                      .cycles = tile_cycles(3 * slice.inputs * slice.outputs)};
+    if (more == RelayMore::Residual) {
+      // In its place, the outputs add it as it is.
       band.push.sources[1] = detail::whole_rows(residual->desc);
-      band.sources[1] = {.tensor = n.inputs[lower::kConvResidual], .binding = 4};
+      band.sources[1] = {.tensor = n.inputs[lower::kConvResidual], .binding = 4, .in_place = !out.applied};
     }
     Dispatch dispatch{
         .node = static_cast<std::uint32_t>(index),
@@ -384,10 +388,7 @@ std::expected<void, Refusal> Lowerer::conv_relay(std::size_t index) {
         .bindings = std::move(bindings),
         .push = band.push.words(),
         .groups = {groups, 1, 1}};
-    if (across == 1 && (layer->space == 1 || layer->planes))
-      emit_band(std::move(dispatch), band);
-    else
-      program_.dispatches.push_back(std::move(dispatch));
+    emit_band(std::move(dispatch), band);
   }
   return {};
 }
@@ -418,7 +419,9 @@ std::expected<void, Refusal> Lowerer::conv_block_end(std::size_t index) {
                     .output = {.tensor = n.outputs[0], .binding = 4},
                     .in_place_constant = 3,
                     .height = layer->height,
-                    .row_bytes = layer->width * layer->outputs * 2};
+                    .row_bytes = layer->width * layer->outputs * 2,
+                    .tiles = detail::div_up(layer->width, 16),
+                    .cycles = tile_cycles(layer->inputs * layer->outputs)};
   emit_band({.node = static_cast<std::uint32_t>(index),
              .shader = matrix_shader(std::format("net_conv_block_end_c{}", layer->outputs),
                                      detail::lane_form(target_)),

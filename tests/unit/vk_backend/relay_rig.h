@@ -38,9 +38,18 @@ lower::Graph span_trunk(std::int64_t channels, int blocks, std::int64_t height, 
 lower::Graph small_span(std::int64_t channels, int blocks, std::int64_t height, std::int64_t width,
                         lower::BlockMode cells = lower::BlockMode::Dcr);
 
+// Layers that waves take in several chains: two of 64 channels, one to 128, three that come back to 64, of
+// which two read these 128 in two launches, then a stride, which no kernel by bands of rows has, and two more
+// over half the rows. The second layer of each chain adds what the first one gives.
+lower::Graph three_chains(std::int64_t height, std::int64_t width);
+
 // The choices of a graph with the new kernels wherever they are offered, those of the ends (net/conv_ends.h)
 // included; around them, the direct ones.
 std::vector<net::KernelChoice> relay_choices(const lower::Graph& graph, const net::Target& target);
+
+// These choices lowered with every run of their layers as one chain in so many waves; 1: layer after layer.
+net::Program lower_waves(const lower::Graph& graph, const std::vector<net::KernelChoice>& choices,
+                         const net::Target& target, std::uint32_t waves);
 
 // The forms of these kernels that a device runs, with the target that asks for each: their products written
 // out, then the shipped ones if it is a card that takes them (device/profile.h). Before the pipelines, like

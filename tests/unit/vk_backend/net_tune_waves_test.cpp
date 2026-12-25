@@ -1,9 +1,10 @@
-// SPAN's blocks in waves (net/wave_program.h) and the number of waves (tune/wave_choice.h): the turns of the
-// layers, the rings between them and what the arena keeps; the rings change nothing to the output; the counts
-// worth timing, the one kept, and the fidelity asked of it. On a small trunk (relay_rig.h).
+// SPAN's blocks in waves (net/wave_program.h) and the choice of the waves (tune/wave_choice.h): the turns of
+// the layers, the rings between them and what the arena keeps; the rings change nothing to the output; the
+// waves worth timing, those kept, and the fidelity asked of them. On a small trunk (relay_rig.h).
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <span>
 #include <stop_token>
 #include <utility>
@@ -40,8 +41,9 @@ Program layer_after_layer(const Program& waves, Program whole) {
       dispatches.push_back(d);
       continue;
     }
+    // The same launch of the same layer: that of these weights.
     for (const vk::net::Dispatch& turn : waves.dispatches) {
-      if (turn.node != d.node) continue;
+      if (turn.node != d.node || turn.bindings[1] != d.bindings[1]) continue;
       vk::net::Dispatch& part = dispatches.emplace_back(d);
       part.push[0] = turn.push[0];
       part.push[1] = turn.push[1];
@@ -51,10 +53,16 @@ Program layer_after_layer(const Program& waves, Program whole) {
   return whole;
 }
 
-std::vector<std::uint32_t> counts(std::span<const WaveTrial> trials) {
-  std::vector<std::uint32_t> out;
-  for (const WaveTrial& t : trials) out.push_back(t.waves);
-  return out;
+// The turns of the layer that has the most.
+std::size_t turns(const Graph& graph, const Program& program) {
+  std::vector<std::size_t> of(graph.nodes.size(), 0);
+  for (const vk::net::Dispatch& d : program.dispatches) ++of[d.node];
+  return std::ranges::max(of);
+}
+
+// The bytes of the rings.
+std::uint64_t kept(const WaveTrial& trial) {
+  return std::accumulate(trial.program.rings.begin(), trial.program.rings.end(), std::uint64_t{0});
 }
 
 }  // namespace
@@ -71,7 +79,7 @@ TEST_CASE("Waves: the turns of the layers, their rings and the nodes that run to
   CHECK(whole.rings.empty());
   CHECK(whole.together.empty());
 
-  const Program program = require_value(vk::net::lower(graph, choices, target, 3));
+  const Program program = lower_waves(graph, choices, target, 3);
   CHECK(program.dispatches.size() == whole.dispatches.size() + (2U * 8U));
   REQUIRE(program.together.size() == 1U);
   CHECK(program.together[0].last - program.together[0].first == 7U);
@@ -97,17 +105,44 @@ TEST_CASE("Waves: the turns of the layers, their rings and the nodes that run to
     return require_value(kirari::lower::plan_memory(graph, 256, p.aliases, p.together)).arena_bytes;
   };
   CHECK(arena(program) <= arena(whole));
-  // Too many waves for so few rows; no chain to run in waves.
-  require_refusal(vk::net::lower(graph, choices, target, 40), RefusalCode::InputMismatch);
-  const Graph alone = conv_layer({.cin = 64, .cout = 64, .h = 64});
-  require_refusal(vk::net::lower(alone, relay_choices(alone, target), target, 2), RefusalCode::InputMismatch);
+  // Images that any cache holds; one that holds nothing; no layer by bands of rows.
+  require_refusal(vk::net::lower(graph, choices, target, 48U << 20U), RefusalCode::InputMismatch);
+  require_refusal(vk::net::lower(graph, choices, target, 1), RefusalCode::InputMismatch);
+  const std::vector<KernelChoice> direct = require_value(vk::net::default_choices(graph, target));
+  require_refusal(vk::net::lower(graph, direct, target, 48U << 20U), RefusalCode::InputMismatch);
+}
+
+TEST_CASE("Waves: chains apart, the same rings, and no place for what they hold",
+          "[vk_backend][net][waves][no_device]") {
+  const Graph graph = three_chains(59, 36);
+  const vk::net::Target target = relay_target(4);
+  const std::vector<KernelChoice> choices = relay_choices(graph, target);
+  REQUIRE(std::ranges::count_if(choices, relay_kernel) == 8);
+  const Program program = lower_waves(graph, choices, target, 3);
+  // The layer to 128 channels, whose rows are twice as long, is between the first two chains.
+  REQUIRE(program.together.size() == 3U);
+  std::vector<kirari::lower::TensorId> elsewhere;
+  for (const kirari::lower::Together& t : program.together) {
+    CHECK(t.elsewhere.size() == t.last - t.first);
+    elsewhere.insert(elsewhere.end(), t.elsewhere.begin(), t.elsewhere.end());
+  }
+  CHECK(elsewhere.size() == 4U);
+  CHECK(program.rings.size() <= 2U);
+  // Any launch of a layer that would bind one of these tensors would find no room in the arena for it.
+  for (const vk::net::Dispatch& d : program.dispatches)
+    for (const vk::net::Binding& b : d.bindings) {
+      if (b.kind != vk::net::BindingKind::Tensor) continue;
+      INFO("node " << d.node << " binds " << graph.tensors[b.index].name);
+      CHECK_FALSE(std::ranges::contains(elsewhere, b.index));
+    }
 }
 
 TEST_CASE("Waves: the rings change nothing to the output", "[vk_backend][net][waves]") {
-  const std::int64_t channels = GENERATE(64, 48);
+  const std::int64_t channels = GENERATE(64, 48, 0);
   NetRig rig = make_net_rig();
   const vk::net::Target target = relay_forms(rig, 3).back().target;
-  const Graph graph = span_trunk(channels, 2, 43, 36);
+  // 0: several chains, of layers of one launch or two.
+  const Graph graph = channels == 0 ? three_chains(43, 36) : span_trunk(channels, 2, 43, 36);
   const std::vector<KernelChoice> choices = relay_choices(graph, target);
   const auto run = [&](Program program, std::span<const kirari::lower::NamedValue> inputs) {
     return run_program(rig, graph, std::move(program), inputs, kRelayTimeout)[0];
@@ -118,7 +153,7 @@ TEST_CASE("Waves: the rings change nothing to the output", "[vk_backend][net][wa
   const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
   for (const std::uint32_t waves : {2U, 4U}) {
     INFO(channels << " channels, " << waves << " waves");
-    const Program program = require_value(vk::net::lower(graph, choices, target, waves));
+    const Program program = lower_waves(graph, choices, target, waves);
     const kirari::lower::Value got = run(program, inputs);
     // A tile that starts on another row than in the whole image rounds otherwise: close to the interpreter,
     // and the same to the bit as the same rows without rings.
@@ -127,9 +162,9 @@ TEST_CASE("Waves: the rings change nothing to the output", "[vk_backend][net][wa
   }
 }
 
-// --- Their number ---
+// --- Their choice ---
 
-TEST_CASE("Waves: the numbers worth timing", "[vk_backend][waves][autotune][no_device]") {
+TEST_CASE("Waves: those worth timing", "[vk_backend][waves][autotune][no_device]") {
   const vk::net::Target target = relay_target(58);
   const auto trials_of = [&](const Graph& graph, const std::vector<KernelChoice>& choices) {
     return require_value(vk::net::wave_trials(graph, choices, target));
@@ -138,26 +173,28 @@ TEST_CASE("Waves: the numbers worth timing", "[vk_backend][waves][autotune][no_d
   // Whatever the duels kept for its layers, the whole network with it, then every block by bands.
   const std::vector<KernelChoice> settled = require_value(vk::net::default_choices(span, target));
   const std::vector<WaveTrial> trials = trials_of(span, settled);
-  CHECK(counts(trials) == std::vector<std::uint32_t>{1, 3, 4, 5, 6, 7, 9, 12});
+  REQUIRE(trials.size() >= 6U);
+  CHECK(trials.front().cache == 0U);
   CHECK(trials.front().choices == settled);
   CHECK(trials.front().program.rings.empty());
-  for (const WaveTrial& t : std::span(trials).subspan(1))
-    CHECK(std::ranges::count_if(t.choices, relay_kernel) == 32);
-  // The more waves, the less they keep of each layer.
-  const auto kept = [](const WaveTrial& t) {
-    std::uint64_t bytes = 0;
-    for (const std::uint64_t ring : t.program.rings) bytes += ring;
-    return bytes;
-  };
-  for (std::size_t k = 2; k < trials.size(); ++k) {
-    INFO(trials[k].waves << " waves");
+  for (std::size_t k = 1; k < trials.size(); ++k) {
+    INFO("for a cache of " << trials[k].cache << " bytes");
+    CHECK(std::ranges::count_if(trials[k].choices, relay_kernel) == 32);
+    CHECK(kept(trials[k]) <= trials[k].cache);
+    if (k == 1) continue;
+    // The smaller the cache, the less the waves keep of each layer; never twice the same ones.
+    CHECK(trials[k].cache < trials[k - 1].cache);
     CHECK(kept(trials[k]) < kept(trials[k - 1]));
+    CHECK(turns(span, trials[k].program) >= turns(span, trials[k - 1].program));
   }
   // A whole SPAN: also the network that the duels settled with only the layers that they cannot time.
   const Graph network = small_span(64, 3, 540, 960);
   const std::vector<KernelChoice> plain = require_value(vk::net::default_choices(network, target));
   const std::vector<WaveTrial> more = trials_of(network, plain);
-  CHECK(counts(more) == std::vector<std::uint32_t>{1, 1, 3, 4, 5, 6, 7, 9, 12});
+  REQUIRE(more.size() >= 6U);
+  CHECK(more[0].cache == 0U);
+  CHECK(more[1].cache == 0U);
+  CHECK(more[2].cache > 0U);
   CHECK(more.front().choices == plain);
   const auto both_ends = [](const WaveTrial& t) {
     return std::ranges::count_if(t.choices, vk::net::detail::ends_kernel);
@@ -166,17 +203,12 @@ TEST_CASE("Waves: the numbers worth timing", "[vk_backend][waves][autotune][no_d
   CHECK(std::ranges::none_of(more[1].choices, relay_kernel));
   CHECK(more[1].program.rings.empty());
   for (const WaveTrial& t : std::span(more).subspan(1)) CHECK(both_ends(t) == 2);
-  // Three blocks and the layer that gives the image, in waves from the first layer to the last.
-  for (const WaveTrial& t : std::span(more).subspan(2)) {
+  // Three blocks and the layer that gives the image.
+  for (const WaveTrial& t : std::span(more).subspan(2))
     CHECK(std::ranges::count_if(t.choices, relay_kernel) == 13);
-    CHECK(t.program.dispatches.size() == t.waves * 15U);
-  }
-  // Fewer rows than some of these numbers need.
+  // Any of these caches holds such images whole.
   const Graph low = span_trunk(48, 2, 43, 36);
-  const std::vector<std::uint32_t> fewer = counts(trials_of(low, relay_choices(low, target)));
-  REQUIRE(fewer.size() >= 2U);
-  CHECK(fewer.size() < trials.size());
-  CHECK(fewer.front() == 1U);
+  CHECK(trials_of(low, relay_choices(low, target)).empty());
   // Nothing to run by bands of rows.
   const Graph alone = conv_layer({.cin = 64, .cout = 64, .h = 64});
   CHECK(trials_of(alone, relay_choices(alone, target)).empty());
@@ -198,7 +230,7 @@ TEST_CASE("Waves: refused by the gate, layers given back from the input on",
   REQUIRE(rests.size() == 3U);
   for (std::size_t k = 0; k < rests.size(); ++k) {
     INFO("set " << k);
-    CHECK(rests[k].waves == trials[2].waves);
+    CHECK(rests[k].cache == trials[2].cache);
     std::vector<bool> by_bands;
     for (std::size_t node = 0; node < graph.nodes.size(); ++node)
       if (relay_offer(graph, node, target)) by_bands.push_back(relay_kernel(rests[k].choices[node]));
@@ -211,10 +243,10 @@ TEST_CASE("Waves: refused by the gate, layers given back from the input on",
 
 TEST_CASE("Waves: the fastest, and the first of those as fast", "[vk_backend][waves][autotune][no_device]") {
   CHECK(vk::net::fastest_trial({}) == 0U);
-  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{1, 23.3}, {4, 12.0}, {5, 11.0}, {6, 11.5}}) == 2U);
-  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{1, 23.3}, {4, 11.1}, {5, 11.05}, {6, 11.0}}) == 1U);
-  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{1, 10.05}, {4, 10.0}, {5, 12.0}}) == 0U);
-  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{1, 23.3}, {1, 20.0}, {4, 21.0}}) == 1U);
+  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{0, 23.3}, {9, 12.0}, {8, 11.0}, {7, 11.5}}) == 2U);
+  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{0, 23.3}, {9, 11.1}, {8, 11.05}, {7, 11.0}}) == 1U);
+  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{0, 10.05}, {9, 10.0}, {8, 12.0}}) == 0U);
+  CHECK(vk::net::fastest_trial(std::vector<WaveTime>{{0, 23.3}, {0, 20.0}, {9, 21.0}}) == 1U);
 }
 
 TEST_CASE("Waves: timed on the device, kept if they are as faithful", "[vk_backend][waves][autotune]") {
@@ -222,10 +254,10 @@ TEST_CASE("Waves: timed on the device, kept if they are as faithful", "[vk_backe
   const RelayForm relay = relay_forms(rig, 3).back();
   const Graph graph = span_trunk(48, 1, 43, 36);
   const std::vector<KernelChoice> choices = relay_choices(graph, relay.target);
+  // cache: any number, but for 0, that of the whole layers.
   const auto trial = [&](const std::vector<KernelChoice>& with, std::uint32_t waves) {
-    return WaveTrial{.waves = waves,
-                     .choices = with,
-                     .program = require_value(vk::net::lower(graph, with, relay.target, waves))};
+    return WaveTrial{
+        .cache = waves - 1, .choices = with, .program = lower_waves(graph, with, relay.target, waves)};
   };
   const std::vector<kirari::lower::NamedValue> inputs{
       {"x", test_values(kirari::lower::DataType::F16, {1, kLayerInputs, 43, 36}, 71)}};
@@ -241,26 +273,26 @@ TEST_CASE("Waves: timed on the device, kept if they are as faithful", "[vk_backe
   const vk::net::WaveChoice timed = require_value(choose({whole, trial(choices, 2)}));
   REQUIRE(timed.times.size() == 2U);
   for (const WaveTime& t : timed.times) CHECK(t.ms > 0.0);
-  CHECK(timed.kept.waves == timed.times[vk::net::fastest_trial(timed.times)].waves);
+  CHECK(timed.kept.cache == timed.times[vk::net::fastest_trial(timed.times)].cache);
   CHECK(timed.kept.choices == choices);
   CHECK(timed.given_back == 0U);
 
   // Another program in the place of the waves, sooner done: kept if it is as faithful as the whole images.
   WaveTrial sooner = trial(require_value(vk::net::default_choices(graph, relay.target)), 1);
-  sooner.waves = 2;
+  sooner.cache = 1;
   if (relay.form == vk::net::MatrixForm::Emulated) {
     const vk::net::WaveChoice kept = require_value(choose({whole, sooner}));
-    CHECK(kept.kept.waves == 2U);
+    CHECK(kept.kept.cache == 1U);
     CHECK(kept.kept.choices == sooner.choices);
     CHECK(kept.whole_db > 40.0);
     CHECK(kept.waves_db > kept.whole_db);
   }
   // Without its last turn, nobody writes the output, which does not pass for that of the run before; under
   // the choices of the whole images, no layer to give back.
-  WaveTrial silent{.waves = 2, .choices = choices, .program = sooner.program};
+  WaveTrial silent{.cache = 1, .choices = choices, .program = sooner.program};
   silent.program.dispatches.pop_back();
   const vk::net::WaveChoice refused = require_value(choose({whole, silent}));
-  CHECK(refused.kept.waves == 1U);
+  CHECK(refused.kept.cache == 0U);
   CHECK(refused.given_back == 0U);
   if (refused.waves_db != 0.0) CHECK(refused.waves_db < refused.whole_db);
 

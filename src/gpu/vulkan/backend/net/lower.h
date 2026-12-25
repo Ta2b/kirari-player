@@ -19,6 +19,7 @@
 #include "gpu/vulkan/backend/net/band.h"
 #include "gpu/vulkan/backend/net/params.h"
 #include "gpu/vulkan/backend/net/program.h"
+#include "gpu/vulkan/backend/net/wave_program.h"
 #include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
@@ -234,11 +235,23 @@ class Lowerer {
 };
 
 // The whole program: one choice per node, in graph order, with the aliases that target.storage_alignment
-// allows. waves: turns of the chain of layers that runs in waves (net/wave_program.h), 1 to run every layer
-// whole. Refusal, besides those of the nodes: InputMismatch for a number of waves that the program does not
-// take.
+// allows. cache: the bytes that layers in waves may count on (net/wave_cut.h), 0 to run each of them whole.
+// Refusal, besides those of the nodes: InputMismatch if no layer runs in waves for that cache.
 std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const KernelChoice> choices,
-                                      const Target& target, std::uint32_t waves = 1);
+                                      const Target& target, std::uint64_t cache = 0);
+
+// The same in two steps, for several cuts of one network: its weights are transformed once.
+struct BandProgram {
+  Program program;  // every layer whole
+  std::vector<BandDispatch> bands;
+};
+std::expected<BandProgram, Refusal> lower_by_bands(const lower::Graph& graph,
+                                                   std::span<const KernelChoice> choices,
+                                                   const Target& target);
+std::expected<Program, Refusal> in_waves(const lower::Graph& graph, const BandProgram& whole,
+                                         const WaveCut& cut);
+// The cut of net/wave_cut.h for a card with this cache.
+WaveCut cut_for(const Target& target, std::uint64_t cache);
 
 // The default choices (first candidate of each node).
 std::expected<std::vector<KernelChoice>, Refusal> default_choices(const lower::Graph& graph,

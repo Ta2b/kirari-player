@@ -569,7 +569,16 @@ std::expected<void, Refusal> Lowerer::average_pool(std::size_t index) {
 // --- Entry points ---
 
 std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const KernelChoice> choices,
-                                      const Target& target, std::uint32_t waves) {
+                                      const Target& target, std::uint64_t cache) {
+  auto whole = lower_by_bands(graph, choices, target);
+  if (!whole) return std::unexpected(std::move(whole.error()));
+  if (cache == 0) return std::move(whole->program);
+  return in_waves(graph, *whole, cut_for(target, cache));
+}
+
+std::expected<BandProgram, Refusal> lower_by_bands(const lower::Graph& graph,
+                                                   std::span<const KernelChoice> choices,
+                                                   const Target& target) {
   if (choices.size() != graph.nodes.size()) {
     return std::unexpected(
         Refusal{RefusalCode::InputMismatch,
@@ -582,13 +591,22 @@ std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     if (auto ok = lowerer.node(k, choices[k]); !ok) return std::unexpected(ok.error());
   }
-  if (waves == 1) return lowerer.take();
-  const std::vector<BandDispatch> bands(lowerer.bands().begin(), lowerer.bands().end());
-  Program program = lowerer.take();
-  if (!run_in_waves(graph, bands, waves, program))
-    return std::unexpected(
-        Refusal{RefusalCode::InputMismatch, std::format("program without {} waves", waves)});
+  std::vector<BandDispatch> bands(lowerer.bands().begin(), lowerer.bands().end());
+  return BandProgram{.program = lowerer.take(), .bands = std::move(bands)};
+}
+
+std::expected<Program, Refusal> in_waves(const lower::Graph& graph, const BandProgram& whole,
+                                         const WaveCut& cut) {
+  Program program = whole.program;
+  if (run_in_waves(graph, whole.bands, cut, program) == 0)
+    return std::unexpected(Refusal{RefusalCode::InputMismatch, "no layer runs in waves"});
   return program;
+}
+
+WaveCut cut_for(const Target& target, std::uint64_t cache) {
+  return
+      [card = WaveCard{.cache = cache, .units = std::max(target.compute_units, 1U)}](
+          std::span<const CutLayer> run, std::uint32_t height) { return cut_in_chains(run, height, card); };
 }
 
 std::expected<std::vector<KernelChoice>, Refusal> default_choices(const lower::Graph& graph,

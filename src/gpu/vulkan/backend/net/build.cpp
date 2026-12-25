@@ -282,7 +282,8 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
   }
   // The relay's float16 sums are for the ordinary gate only: elsewhere, the graph is not cut for it.
   Target allowed = target;
-  allowed.relay = target.relay && request.fp16 && !request.strict && !request.unchecked;
+  allowed.relay =
+      target.relay && request.fp16 && !request.strict && !request.float_sums && !request.unchecked;
   if (auto ok =
           engine_passes(graph, request.model_id, request.fp16, allowed, true, request.nhwc_input,
                         split || request.head_dropped, request.nhwc_output || request.output_phase_group > 0);

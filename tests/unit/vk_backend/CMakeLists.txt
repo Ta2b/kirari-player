@@ -73,6 +73,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_tune_memory_test.cpp
     net_tune_submit_test.cpp
     net_tune_waves_test.cpp
+    net_wave_cut_test.cpp
     net_waves_test.cpp
     net_weights_columns_test.cpp
     drba_fused_chain_test.cpp

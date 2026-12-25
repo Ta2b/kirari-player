@@ -730,7 +730,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_anew(const ModelSpec& mode
       if (auto ok = without_table(model, request, *data, *verdict, guard, progress); !ok)
         return std::unexpected(ok.error());
     }
-    if (options_.tuner.duels) {
+    // The kernels that run in waves have float16 sums.
+    if (options_.tuner.duels && !request.float_sums) {
       if (auto ok = settle_waves(model, *data, guard, progress.stop); !ok) return std::unexpected(ok.error());
     }
   } else if (tuner) {
@@ -816,7 +817,7 @@ std::expected<void, Refusal> VulkanBackend::to_reference_kernels(net::ArtifactDa
   auto program = net::lower(data.graph, *reference, profile_.target);
   if (!program) return std::unexpected(program.error());
   data.choices = std::move(*reference);
-  data.waves = 1;
+  data.cache = 0;
   data.dispatches = std::move(program->dispatches);
   data.shaders = net::shader_hashes(data.dispatches);
   return {};
@@ -874,7 +875,7 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
   log(BackendLogLevel::Warn,
       std::format("{}: network output too far from the reference, {}", model.id, gated->fallback));
   data.choices = std::move(gated->choices);
-  data.waves = 1;
+  data.cache = 0;
   data.dispatches = std::move(program->dispatches);
   data.shaders = net::shader_hashes(data.dispatches);
   announce_reduced(model, data, *gated, tuner);
@@ -956,8 +957,8 @@ std::expected<void, Refusal> VulkanBackend::settle_waves(const ModelSpec& model,
     return {};
   }
   log(BackendLogLevel::Info, std::format("{}: {}", model.id, net::waves_line(*choice)));
-  if (choice->kept.waves == 1 && choice->kept.choices == data.choices) return {};
-  data.waves = choice->kept.waves;
+  if (choice->kept.cache == 0 && choice->kept.choices == data.choices) return {};
+  data.cache = choice->kept.cache;
   data.choices = std::move(choice->kept.choices);
   data.dispatches = std::move(choice->kept.program.dispatches);
   data.shaders = net::shader_hashes(data.dispatches);
@@ -977,7 +978,7 @@ std::expected<std::vector<std::unique_ptr<VulkanEngine>>, Refusal> VulkanBackend
   for (const std::string& path : artifacts) {
     auto read = read_artifact(core::path_from_utf8(path));
     if (!read) return std::unexpected(std::move(read.error()));
-    auto program = net::lower(read->graph, read->choices, profile_.target, read->waves);
+    auto program = net::lower(read->graph, read->choices, profile_.target, read->cache);
     if (!program) return std::unexpected(std::move(program.error()));
     data.push_back(std::move(*read));
     programs.push_back(std::move(*program));
@@ -1002,7 +1003,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   if (const auto key = artcnn_artifact_key_parse(artifact.cache_key)) return load_artcnn(artifact, *key);
   auto data = read_artifact(artifact.path);
   if (!data) return std::unexpected(std::move(data.error()));
-  auto program = net::lower(data->graph, data->choices, profile_.target, data->waves);
+  auto program = net::lower(data->graph, data->choices, profile_.target, data->cache);
   if (!program) return std::unexpected(std::move(program.error()));
   return load_network(artifact, std::move(*data), std::move(*program));
 }
@@ -1043,7 +1044,7 @@ std::expected<std::unique_ptr<VulkanEngine>, Refusal> VulkanBackend::load_networ
           !ok)
         return std::unexpected(ok.error());
       if (data.dispatches != program.dispatches) {
-        auto fallback = net::lower(data.graph, data.choices, profile_.target, data.waves);
+        auto fallback = net::lower(data.graph, data.choices, profile_.target, data.cache);
         if (!fallback) return std::unexpected(fallback.error());
         program = std::move(*fallback);
       }

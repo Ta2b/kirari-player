@@ -1,7 +1,7 @@
-// How many waves a network runs in (net/wave_program.h). In more waves, more of what its layers pass on to
-// one another stays in the cache of the card, but each dispatch has its start; the right number depends on
-// that cache, which Vulkan does not give the size of. Each build therefore times the whole network, layer
-// after layer then in a few numbers of waves, and keeps the fastest.
+// The waves of a network (net/wave_program.h). The smaller the bands of rows, the more of what its layers
+// pass on to one another stays in the cache of the card, but each dispatch has its start; how to cut the
+// network depends on that cache, which Vulkan does not give the size of. Each build therefore times the whole
+// network, layer after layer, then in the waves planned for a few sizes of cache, and keeps the fastest.
 //
 // Only some kernels run by bands of rows (net/conv_relay.h, net/conv_ends.h), and what they gain by it is not
 // in one layer: a duel (tune/autotune.h), which times each of them on whole images, may have refused them,
@@ -29,14 +29,14 @@
 namespace kirari::gpu::vk::net {
 
 struct WaveTrial {
-  std::uint32_t waves = 1;
+  std::uint64_t cache = 0;            // the bytes that its waves count on (net/lower.h, lower); 0: none
   std::vector<KernelChoice> choices;  // one per node
   Program program;
 };
 
 // The network with these choices, layer after layer; the same with the kernels that take two nodes in, if it
-// has some; then by bands of rows in each number of waves to time. None if no chain of its layers can run in
-// waves. Refusal: those of the lowering.
+// has some; then in the waves of each size of cache, once each, the largest bands first. None if none of its
+// layers can run in waves. Refusal: those of the lowering.
 std::expected<std::vector<WaveTrial>, Refusal> wave_trials(const lower::Graph& graph,
                                                            std::span<const KernelChoice> choices,
                                                            const Target& target);
@@ -47,7 +47,7 @@ std::expected<std::vector<WaveTrial>, Refusal> partial_trials(const lower::Graph
                                                               const WaveTrial& whole, const WaveTrial& waves);
 
 struct WaveTime {
-  std::uint32_t waves = 1;
+  std::uint64_t cache = 0;
   double ms = 0.0;  // of the network: the mean of two measurements, in the order a, b, c, c, b, a
 };
 

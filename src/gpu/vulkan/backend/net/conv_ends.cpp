@@ -264,8 +264,12 @@ std::expected<void, Refusal> Lowerer::conv_ends(std::size_t index) {
   BandDispatch band{.push = {.to = layer.size.height, .output = detail::whole_rows(y->desc)},
                     .output = {.tensor = n.outputs[0], .binding = 3},
                     .height = layer.size.height,
-                    .row_bytes = layer.size.width * layer.size.outputs * 2};
+                    .row_bytes = layer.size.width * layer.size.outputs * 2,
+                    .tiles = detail::div_up(layer.size.width, 16)};
   const std::size_t sources = layer.opening == index ? 0 : kBandSources;
+  band.cycles = tile_cycles((detail::kImageChannels * detail::kTaps * detail::kTaps +
+                             static_cast<std::uint32_t>(sources) * layer.size.outputs) *
+                            layer.size.outputs);
   for (std::size_t k = 0; k < sources; ++k) {
     const lower::TensorId id = graph_.nodes[layer.before].inputs[layer.ranks[k + 1]];
     const auto x = bind(id);

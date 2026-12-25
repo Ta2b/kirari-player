@@ -354,7 +354,7 @@ void fields(Ar& ar, S& a)
   ar(a.half_storage);
   ar(a.graph);
   ar(a.choices);
-  ar(a.waves);
+  ar(a.cache);
   ar(a.dispatches);
   ar(a.shaders);
   ar(a.notice);
