@@ -38,9 +38,10 @@ lower::Graph span_trunk(std::int64_t channels, int blocks, std::int64_t height, 
 lower::Graph small_span(std::int64_t channels, int blocks, std::int64_t height, std::int64_t width,
                         lower::BlockMode cells = lower::BlockMode::Dcr);
 
-// The choices of a graph with the new kernels wherever they are offered, those of the ends (net/conv_ends.h)
-// included; around them, the direct ones.
-std::vector<net::KernelChoice> relay_choices(const lower::Graph& graph, const net::Target& target);
+// The choices of a graph with the new kernels wherever they are offered, those of two nodes
+// (net/two_nodes.h) included unless two_nodes is false; around them, the direct ones.
+std::vector<net::KernelChoice> relay_choices(const lower::Graph& graph, const net::Target& target,
+                                             bool two_nodes = true);
 
 // The forms of these kernels that a device runs, with the target that asks for each: their products written
 // out, then the shipped ones if it is a card that takes them (device/profile.h). Before the pipelines, like

@@ -87,7 +87,7 @@ set(KIRARI_SPIRV_TABLES_PASSES
 # slower). Each spirv-opt -O unrolls the innermost loops alone, and they are nested three deep; then each matrix
 # of the array of weights becomes a variable of its own.
 set(KIRARI_SPIRV_UNROLLED net_conv_relay_c48 net_conv_relay_c64 net_conv_relay_c48_by8 net_conv_relay_c64_by8
-    net_conv_relay_c48_emulated net_conv_relay_c64_emulated
+    net_conv_relay_c48_emulated net_conv_relay_c64_emulated net_conv_relay_end_c48 net_conv_relay_end_c48_emulated
     net_conv_relay_c48_planes net_conv_relay_c64_planes net_conv_relay_c48_planes_by8
     net_conv_relay_c64_planes_by8 net_conv_relay_c48_planes_emulated net_conv_relay_c64_planes_emulated
     net_conv_block_end_c48 net_conv_block_end_c64 net_conv_block_end_c48_by8 net_conv_block_end_c64_by8

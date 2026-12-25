@@ -5,6 +5,9 @@
 
 struct Rows { uint rows, place, pixel; };  // pixel: 32-bit words from a pixel to the next
 layout(push_constant) uniform Band {
+#ifdef BAND_ADDRESSES  // of the buffers of the dispatch, where its shader reaches them so
+  BAND_ADDRESSES
+#endif
   uint from, to;
   uint zero;  // 0, which the compiler does not know
   Rows dst;

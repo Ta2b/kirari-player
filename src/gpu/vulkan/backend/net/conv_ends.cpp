@@ -225,26 +225,6 @@ EndsWeights ends_weights(const lower::Graph& graph, std::size_t node, const Ends
 
 // --- Lowering ---
 
-std::expected<void, Refusal> Lowerer::take_ends(std::span<const KernelChoice> choices) {
-  lower::GraphIndex nodes(graph_);
-  for (std::size_t k = 0; k < choices.size(); ++k) {
-    if (!detail::ends_kernel(choices[k])) continue;
-    const lower::Node& n = graph_.nodes[k];
-    const auto layer = detail::ends_layer(graph_, nodes, k, target_);
-    if (!layer || detail::ends_choice(*layer, k) != choices[k])
-      return detail::refuse_node(RefusalCode::FeatureUnavailable, n,
-                                 std::format("{} unavailable for this node", choices[k].variant));
-    absorbed_.resize(graph_.nodes.size(), false);
-    absorbed_[layer->before] = true;
-    // What the Concat would have joined is read where each layer writes it.
-    const lower::TensorId between = n.inputs[lower::kConvX];
-    for (lower::Alias& alias : aliases_)
-      if (alias.parent == between) alias = {};
-    program_.together.push_back({.first = layer->before, .last = k, .elsewhere = {between}});
-  }
-  return {};
-}
-
 std::expected<void, Refusal> Lowerer::conv_ends(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   lower::GraphIndex nodes(graph_);

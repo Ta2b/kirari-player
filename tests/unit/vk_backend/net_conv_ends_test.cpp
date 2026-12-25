@@ -126,7 +126,8 @@ TEST_CASE("Ends: the node before each is absorbed, and what it would have writte
   CHECK(last.push == std::vector<std::uint32_t>{0, 40, 0, 40, 0, 24, 40, 0, 24, 40, 0, 24, 40, 0, 24});
   CHECK(first.bindings[0] == last.bindings[0]);
 
-  REQUIRE(program.together.size() == 2U);
+  // With the two ends of blocks (net/relay_end.h).
+  REQUIRE(program.together.size() == 4U);
   const auto plan = [&](const Program& p) {
     return require_value(kirari::lower::plan_memory(graph, 256, p.aliases, p.together));
   };

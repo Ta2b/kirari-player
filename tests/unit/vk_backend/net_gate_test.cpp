@@ -89,6 +89,12 @@ TEST_CASE("End-to-end gate: the verdict follows the loss under the reference ker
   CHECK(passes_gate(70.0, 69.6));
   CHECK_FALSE(passes_gate(70.0, 58.5));
   CHECK_FALSE(passes_gate(81.6, 52.0));
+  // An upscaler feeds no other network: SPAN Sharp1 Performance in waves, 70 to 80 dB on drawings.
+  CHECK(vk::net::kGateUpscalerDb >= 55.0);
+  CHECK_FALSE(passes_gate(69.6, 55.4));
+  CHECK(passes_gate(69.6, 55.4, false, vk::net::kGateUpscalerDb));
+  CHECK_FALSE(passes_gate(69.6, 54.5, false, vk::net::kGateUpscalerDb));
+  CHECK_FALSE(passes_gate(81.6, 55.4, true, vk::net::kGateUpscalerDb));
   // "Speed over precision" unchecked: the 0.5 dB rule, and a threshold far above the other one. RIFE 4.22
   // lite, block 1: 92.7 against 93.7 dB; TemporalFix's encoder with float16 products: 78.9 against 86.1.
   CHECK_FALSE(passes_gate(81.6, 74.3, true));

@@ -459,12 +459,12 @@ double added_error_db(double floor_db, double db) {
   return added > 0.0 ? std::min(kGateExactDb, -10.0 * std::log10(added)) : kGateExactDb;
 }
 
-bool passes_gate(double floor_db, double db, bool strict) {
+bool passes_gate(double floor_db, double db, bool strict, double invisible_db) {
   // A float32 graph (exact floor) only has the kGateLossDb rule: precision is wanted there.
   if (floor_db >= kGateExactDb) return db >= kGateExactFloorDb - kGateLossDb;
   // Reference kernels that lose more than kGateInvisibleDb themselves leave no sense to kGateStrictDb.
   const bool closer = strict && floor_db >= kGateInvisibleDb;
-  const double unseen = closer ? kGateStrictDb : std::min(kGateInvisibleDb, floor_db - kGateOwnDb);
+  const double unseen = closer ? kGateStrictDb : std::min(invisible_db, floor_db - kGateOwnDb);
   return db >= floor_db - kGateLossDb || added_error_db(floor_db, db) >= unseen;
 }
 

@@ -46,6 +46,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_wino_tiles_test.cpp
     net_conv_relay_test.cpp
     net_conv_ends_test.cpp
+    net_relay_end_test.cpp
     net_unrolled_loops_test.cpp
     net_float_twins_test.cpp
     net_conv_tiled_test.cpp
@@ -150,6 +151,7 @@ kirari_add_spirv(kirari_vk_backend_tests
     "tfix_fused_head_teams_emulated|${shaders}/tfix_fused_head_teams.comp|KIRARI_MATRIX_EMULATED"
     "net_conv_relay_c64_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=64"
     "net_conv_relay_c48_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=48"
+    "net_conv_relay_end_c48_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=48,KIRARI_RELAY_GATE"
     "net_conv_relay_c64_planes_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=64,KIRARI_RELAY_PLANES"
     "net_conv_relay_c48_planes_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=48,KIRARI_RELAY_PLANES"
     "net_conv_block_end_c64_emulated|${shaders}/net_conv_block_end.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=64"

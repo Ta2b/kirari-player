@@ -49,7 +49,7 @@ namespace {
 
 // A precision loss measured at this PSNR or more against the float computation is not visible: less than half
 // a step of an 8-bit code on average.
-constexpr double kInvisibleLossDb = 60.0;
+constexpr double kInvisibleLossDb = 55.0;
 
 // A shorter build shows nothing: an engine from the cache comes back at once.
 constexpr std::int64_t kQuietBuildUs = 250'000;

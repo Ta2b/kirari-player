@@ -3,7 +3,7 @@
 // that cache, which Vulkan does not give the size of. Each build therefore times the whole network, layer
 // after layer then in a few numbers of waves, and keeps the fastest.
 //
-// Only some kernels run by bands of rows (net/conv_relay.h, net/conv_ends.h), and what they gain by it is not
+// Only some kernels run by bands of rows (net/conv_relay.h, net/two_nodes.h), and what they gain by it is not
 // in one layer: a duel (tune/autotune.h), which times each of them on whole images, may have refused them,
 // and has no way to time those that take two nodes in. In waves, every layer that has such a kernel takes it,
 // and the network is compared with the one that the duels and the gate (tune/gate.h) have settled, and with

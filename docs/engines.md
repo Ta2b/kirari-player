@@ -126,8 +126,8 @@ The ONNX graph is lowered to GLSL shaders (`src/lower`): direct convolutions, Wi
 in FP16. Kernel variants are chosen at load time and checked twice: each layer against the direct kernel, then
 the whole network by the end-to-end gate (`tune/gate.h`). The gate plays the network once on a drawing, against its
 twin in float: the choices lose at most 0.5 dB on the reference kernels, or what they add to the error of those is
-60 dB below the image, where nobody sees it (80 under the strict gate, for the networks that feed one another), or at
-most four times that error, in a network that warps an image and has less than 66 dB with the reference kernels
+60 dB below the image, where nobody sees it (80 under the strict gate, for the networks that feed one another; 55 for
+an upscaler in waves, whose output only goes to the screen), or at most four times that error, in a network that warps an image and has less than 66 dB with the reference kernels
 themselves.
 
 A network's pipelines are created together (`PipelineCache::prepare`), on eight threads at most, the caller's included,
@@ -485,7 +485,7 @@ product to the activation, with no shared memory and no barrier.
 
 Whole SPAN against its float twin, in dB, with the kernel on every layer that can take it, on the gate's drawing at
 512 × 256 (lavapipe). A smaller picture does not hold the four zones of that drawing: at 256 × 128, the same kernels
-gave 66 to 70 dB. The gate asks for 60.
+gave 66 to 70 dB. The gate asks for 60, and for 55 in waves.
 
 | | V3.1 Balanced | V3.1 Performance | Sharp1 Balanced | Sharp1 Performance |
 |---|---|---|---|---|
@@ -502,6 +502,12 @@ gave 66 to 70 dB. The gate asks for 60.
 
 Sharp1 Performance loses most of it in its first layers. The gate gives them back: with `matrix_wino`, 56.7 dB once the
 first five of its seventeen layers have their known kernel again, 64.0 with nine, which it keeps.
+
+That drawing is harsher than pictures. On an L4, the network in waves against its float twin, 1080p shown in 4K: 70.6 to
+74.8 dB on four drawings for Sharp1 Performance and 72.0 to 75.0 for V3.1 Performance, 80 or more on a dark scene, 66.4
+and 68.4 on dense synthetic lines, where the worst value is off by 1.9 levels out of 255 and one in a thousand by more
+than one. The worst square of 64 pixels keeps 62.6 dB. Hence the 55 dB asked for in waves, and 57.9 dB is what Sharp1
+Performance has there on the gate's drawing at 1080p.
 
 ### Weights kept in registers, on cooperative matrices
 
@@ -546,7 +552,14 @@ their registers. For the blocks (`net/conv_relay.h`):
   matrix unit: one multiplies while the other moves pixels and sums, then they change over. Vulkan gives a group 48 KB
   of shared memory, half of what CUDA's kernel takes, hence two tiles at a time instead of three;
 - `block_end` (`net_conv_block_end.comp`), the 1 × 1, its tanh and the product with the residual, without shared memory
-  or barrier: what a segment of eight pixels reads is asked for one segment ahead.
+  or barrier: what a segment of eight pixels reads is asked for one segment ahead;
+- `relay_end` (`KIRARI_RELAY_GATE`, `net_relay_gate.glsl`, `net/relay_end.h`), both in one launch at 48 channels: the
+  last 3 × 3 of a block, then its gate, on the pixels that the subgroup has just summed and that never go through
+  memory. The gate's own weights stay in the registers too. 0.111 → 0.087 ms for 108 rows on an L4 at 900 MHz. At 64
+  channels the two do not fit in the registers, and stay apart.
+
+How many products a subgroup does before the pixels come and after they leave decides how long it waits for the other
+one: found by trial for each form (`FORE_FIRST`, `BACK_LAST`), 9 % on the 3 × 3 at 48 channels.
 
 For the layers around them, in float sums, where most of the noise of the image came from (`net/conv_ends.h`):
 
@@ -578,10 +591,10 @@ kernels of the first, a quarter of them more each time, from the input on. The l
   Winograd and resident kernels".
 - Parity: every width, edge, epilogue and band against the interpreter, the rows of a ring against those of a whole
   image, to the bit; on lavapipe, the products are written out (`net/matrix_form.h`).
-- Measured at 900 MHz, a whole network at 1080p, ABBA. On an L4 (AD104, driver 580.82.07), in five waves: 15.4 ms for
-  b8f64, where the kernels known before take 26.6 and CUDA's 14.1; 7.6 ms for b5f48, against 16.6 and 6.9. Sharp1
-  Performance loses too much there, 7.5 ms at 58.3 dB: nine layers go back, which leaves 11.0 ms. On a T4, 35.9 and
-  22.0 ms, against 59.5 and 31.6, and 24.7 and 10.7 for CUDA: its cache is too small for the waves of b8f64.
+- Measured at 900 MHz, a whole network at 1080p, each time twice in opposite orders. On an L4 (AD104, driver 580.82.07):
+  6.8 ms in four waves for V3.1 and Sharp1 Performance, where the kernels known before take 16.6 and CUDA's 6.9;
+  14.8 ms in five for b8f64, against 26.6 and 14.1. On a T4, without `relay_end`, 35.9 ms for b8f64 and 22.0 for b5f48,
+  against 59.5 and 31.6, and 24.7 and 10.7 for CUDA: its cache is too small for the waves of b8f64.
 - Offered by default on every GeForce RTX under NVIDIA's driver, where the duel decides, `KIRARI_AB_VK_RELAY=0` turns
   them off. On an RTX 20, in products of eight inputs: those of sixteen give wrong values there.
 
