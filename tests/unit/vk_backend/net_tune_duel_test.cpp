@@ -75,6 +75,14 @@ bool by_lanes(const net::KernelChoice& c) {
   return c.variant.starts_with("lane_wino");
 }
 
+bool held(const net::KernelChoice& c) {
+  return c.variant.starts_with("held_wino");
+}
+
+bool untried(const net::KernelChoice& c) {
+  return resident(c) || by_lanes(c) || held(c);
+}
+
 // The device seen without its cooperative matrices, as on the cards the kernel is written for.
 DeviceProfile without_matrices(const NetRig& rig) {
   DeviceProfile profile = profile_device(*rig.context);
@@ -90,9 +98,10 @@ TEST_CASE("Duel: the untried kernels of a layer", "[vk_backend][autotune][duel][
   const auto offered = [&](std::uint64_t products, bool strict) {
     return net::challengers(target, require_value(net::candidates(graph, 1, target)), products, strict);
   };
-  // Winograd in float sums first; under the strict gate, the exact products.
+  // Winograd in float sums first, then the one of a whole group; under the strict gate, the exact products.
   const net::KernelChoice kept_weights{.variant = "resident", .tuning = {1, 1, 120}};
-  CHECK(offered(kLarge, false) == std::vector{kept_weights});
+  const net::KernelChoice by_group{.variant = "held_wino_f16p", .tuning = {4, 1, 4, 1, 4, 32}};
+  CHECK(offered(kLarge, false) == std::vector{kept_weights, by_group});
   std::vector<net::KernelChoice> exact = offered(kLarge, true);
   REQUIRE(exact.size() == 1U);
   CHECK(exact.front().variant == "resident");
@@ -100,14 +109,16 @@ TEST_CASE("Duel: the untried kernels of a layer", "[vk_backend][autotune][duel][
   // Winograd by lanes before it, each kernel in its first settings; the strict gate refuses both of its sums.
   target.lane_wino = true;
   CHECK(offered(kLarge, false) ==
-        std::vector{net::KernelChoice{.variant = "lane_wino", .tuning = {4, 32, 8, 1}}, kept_weights});
+        std::vector{net::KernelChoice{.variant = "lane_wino", .tuning = {4, 32, 8, 1}}, kept_weights,
+                    by_group});
   CHECK(offered(kLarge, true) == exact);
   // Without paired products only packed sums remain, which the strict gate does not take.
   target.f16_dot2 = false;
   const std::vector<net::KernelChoice> packed = offered(kLarge, false);
-  REQUIRE(packed.size() == 2U);
+  REQUIRE(packed.size() == 3U);
   CHECK(packed[0].variant == "lane_wino_f16p");
   CHECK(packed[1].variant == "resident_f16p");
+  CHECK(packed[2] == by_group);
   CHECK(offered(kLarge, true).empty());
   // A small layer, a card without the kernels.
   target = amd_target();
@@ -303,9 +314,10 @@ TEST_CASE("Duel: kernels that the device cannot run leave the known choice", "[v
   // The subgroups of an AMD card, which this device refuses.
   profile.target.subgroup_max = 64;
   profile.target.resident = profile.target.lane_wino = true;
-  const auto options = require_value(net::candidates(graph, 1, profile.target));
+  auto options = require_value(net::candidates(graph, 1, profile.target));
   REQUIRE(std::ranges::any_of(options, resident));
   REQUIRE(std::ranges::any_of(options, by_lanes));
+  std::erase_if(options, held);  // needs no subgroup: this device runs it
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, {}, {});
   const net::KernelChoice chosen = require_value(tuner.choose(graph, 1, options, "test"));
   CHECK(std::ranges::contains(known, chosen));
@@ -327,20 +339,21 @@ TEST_CASE("Duel: timed once per kind of layer, never without the output check",
     options.push_back(require_value(net::candidates(graph, k, profile.target)));
   REQUIRE(std::ranges::any_of(options[1], resident));
   REQUIRE(std::ranges::any_of(options[1], by_lanes));
+  const std::size_t entrants = std::ranges::any_of(options[1], held) ? 4 : 3;
 
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, {}, {});
   const net::KernelChoice first = require_value(tuner.choose(graph, 1, options[1], "test"));
   for (const std::string& line : tuner.decisions()) INFO(line);
   CHECK(tuner.rejected() == 0);
   CHECK(tuner.duels() == 1);
-  // Three kernels, each timed twice.
-  CHECK(tuner.timings() == 6);
-  const bool won = resident(first) || by_lanes(first);
+  // Each kernel is timed twice.
+  CHECK(tuner.timings() == 2 * entrants);
+  const bool won = untried(first);
   CHECK(tuner.duels_won() == (won ? 1U : 0U));
   // Same shapes on other weights: the same choice, without timing again.
   CHECK(require_value(tuner.choose(graph, 2, options[2], "test")) == first);
   CHECK(tuner.duels() == 1);
-  CHECK(tuner.timings() == 6);
+  CHECK(tuner.timings() == 2 * entrants);
   CHECK(tuner.reduced().size() == (net::announced_precision(first) ? 2U : 0U));
   // Both can be given back to the choice that was timed first; a layer without a duel keeps its own.
   const std::vector<net::KernelChoice> chosen{options[0].front(), first, first, options[3].front()};
@@ -348,7 +361,7 @@ TEST_CASE("Duel: timed once per kind of layer, never without the output check",
   REQUIRE(known.size() == 4U);
   CHECK((known == chosen) != won);
   CHECK(known[0] == chosen[0]);
-  CHECK_FALSE((resident(known[1]) || by_lanes(known[1])));
+  CHECK_FALSE(untried(known[1]));
   CHECK(known[2] == known[1]);
   CHECK(known[3] == chosen[3]);
 
@@ -356,7 +369,7 @@ TEST_CASE("Duel: timed once per kind of layer, never without the output check",
        {net::TunerOptions{.verify = false}, net::TunerOptions{.duels = false}}) {
     net::Autotuner still(*rig.context, *rig.memory, *rig.pipelines, profile, {}, off, {});
     const net::KernelChoice settled = require_value(still.choose(graph, 1, options[1], "test"));
-    CHECK_FALSE((resident(settled) || by_lanes(settled)));
+    CHECK_FALSE(untried(settled));
     CHECK(still.duels() == 0);
     CHECK(still.timings() == 0);
   }

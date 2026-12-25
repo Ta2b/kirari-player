@@ -90,6 +90,10 @@ set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16 net_conv_re
     artcnn_c16_dot2 artcnn_c32_dot2
     net_conv_lane_wino_dot2_f16
     CACHE INTERNAL "Shaders kept out of spirv-opt and spirv-val")
+# The shaders of KIRARI_SPIRV_PLAIN are validated, not optimised: spirv-opt merges the values that they keep in
+# registers from one step to the next into their loops, and NVIDIA's compiler then copies them, or spills them.
+set(KIRARI_SPIRV_PLAIN net_conv_held_wino_f16p rife_fused_encode_rows
+    CACHE INTERNAL "Shaders kept out of spirv-opt")
 # Cached: include_guard(GLOBAL) only runs this file once, and another folder calling kirari_add_spirv would
 # not see an ordinary variable set here.
 set(KIRARI_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_FILE}" CACHE INTERNAL "SPIR-V to C++ conversion script")
@@ -125,7 +129,7 @@ function(_kirari_spirv_command source name defines out_dir out_inc)
   set(glslc_opt -O)
   set(separate_opt "")
   set(spirv_tools "")
-  if(name IN_LIST KIRARI_SPIRV_UNCHECKED)
+  if(name IN_LIST KIRARI_SPIRV_UNCHECKED OR name IN_LIST KIRARI_SPIRV_PLAIN)
     set(glslc_opt "")
   elseif(name IN_LIST KIRARI_SPIRV_OPT_APART OR name IN_LIST KIRARI_SPIRV_OPT_TABLES)
     set(glslc_opt "")

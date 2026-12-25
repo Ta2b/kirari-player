@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/vulkan/backend/net/conv_held_wino.h"
 #include "gpu/vulkan/backend/net/conv_lane_wino.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
@@ -315,7 +316,7 @@ std::vector<KernelChoice> challengers(const Target& target, std::span<const Kern
   if (products < kMinProducts) return out;
   for (const auto& [offered, untried] :
        {std::pair{target.lane_wino, detail::kLaneWino}, std::pair{target.resident, detail::kResident},
-        std::pair{target.matrix_wino, detail::kMatrixWino},
+        std::pair{target.resident, detail::kHeldWino}, std::pair{target.matrix_wino, detail::kMatrixWino},
         std::pair{target.matrix_resident, detail::kResidentWino},
         std::pair{target.matrix_resident, detail::kMatrixResident},
         std::pair{target.matrix_m8 != 0, detail::kMatrixM8}}) {

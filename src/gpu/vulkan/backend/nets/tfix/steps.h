@@ -29,10 +29,13 @@ struct TfixSize {
 // encoder's piece. At full size, the piece reads the working image, and planes only has to be a buffer.
 Done record_tfix_fused_image(PipelineCache& pipelines, Recorder& recorder, const TfixSize& size,
                              const BufferView& rgb, const BufferView& planes, const TfixFrame& frame);
-// The three levels of the frame, from its image and from what the piece returned (kTfixTraits planes, half
-// the network's size), which goes through encoded, an image of this size in float16.
+// What the piece returned, kTfixTraits planes of half the network's size, in an image of this size in
+// float16.
+Done record_tfix_fused_encoded(PipelineCache& pipelines, Recorder& recorder, const TfixSize& size,
+                               const BufferView& planes, const ImageViews& features, const TfixFrame& frame);
+// The three levels of the frame, from its image and from these features.
 Done record_tfix_fused_levels(PipelineCache& pipelines, Recorder& recorder, const TfixSize& size,
-                              const BufferView& features, const ImageViews& encoded, const TfixFrame& frame);
+                              const ImageViews& features, const TfixFrame& frame);
 
 // --- The window ---
 

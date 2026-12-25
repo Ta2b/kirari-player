@@ -150,7 +150,7 @@ class Lowerer {
   std::expected<Binding, Refusal> gate_residual(const lower::Node& gate, detail::ConvConstants& constants);
   void absorb_gate(std::size_t conv, std::size_t gate);
   // The kernel of the chosen variant: direct, coopmat, coopmat_m8, cN_wino, winograd_tiles, resident,
-  // matrix_wino or lane_wino.
+  // held_wino, matrix_wino or lane_wino.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
@@ -173,6 +173,8 @@ class Lowerer {
   std::expected<void, Refusal> conv_resident_wino(std::size_t index, const KernelChoice& choice);
   // resident variants, weights kept in the registers of a subgroup (net/conv_resident.cpp).
   std::expected<void, Refusal> conv_resident(std::size_t index, const KernelChoice& choice);
+  // held_wino variant, a Winograd whose weights stay in the registers of a group (net/conv_held_wino.cpp).
+  std::expected<void, Refusal> conv_held_wino(std::size_t index, const KernelChoice& choice);
   // depthwise_run variant, each point of a depthwise 3 × 3 read once (net/conv_depthwise.cpp).
   std::expected<void, Refusal> conv_depthwise(std::size_t index, const KernelChoice& choice);
   // What matrix_wino and lane_wino lower alike (net/wino_conv.h): the tensors of the Conv, those of SPAN's

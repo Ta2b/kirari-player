@@ -148,7 +148,9 @@ TEST_CASE("Duel: a kernel is written down before it runs, a barred one does not 
   profile.target.resident = profile.target.lane_wino = true;
   const kirari::lower::Graph graph = conv_layer({.cin = 64, .cout = 64, .h = 128, .w = 256});
   const std::size_t node = tested_node(graph);
-  const auto options = require_value(net::candidates(graph, node, profile.target));
+  auto options = require_value(net::candidates(graph, node, profile.target));
+  // The Winograd of a whole group needs no subgroup: this device runs it.
+  std::erase_if(options, [](const net::KernelChoice& c) { return c.variant.starts_with("held_wino"); });
   const auto rejected = [&](net::TrialGuard& guard) {
     net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, {.guard = &guard}, {});
     const net::KernelChoice chosen = require_value(tuner.choose(graph, node, options, "test"));

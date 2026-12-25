@@ -1,0 +1,58 @@
+#version 450
+// Fused RIFE: the encoder of an image, its four layers and the texels that the glues sample, in one launch, on
+// cooperative matrices with float16 sums (fused_encode_rows.glsl). NVIDIA's; rife_fused_encode_matrix.comp serves the
+// others.
+//
+// The last layer is a 4 × 4 ConvTranspose of stride 2 to the four channels of the encoding: a 2 × 2 convolution of the
+// corners between the features, whose four pixels around read the same four features, each with its own weights. Its
+// sixteen outputs, four pixels of four channels, are a matrix.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+// Subgroups of 32 invocations required by the host.
+layout(local_size_x_id = 0) in;
+
+const uint CORNERS = 1u;
+const uint LAST_TILES = 4u;  // by features around the corner
+const uint LAST_SIZE = 32u;
+#include "fused_encode_rows.glsl"
+
+layout(rgba16f, binding = 4) writeonly uniform image2D encoding;
+
+MatrixSums corners;  // that lack the features below them
+
+void take_row(uint n) {
+  MatrixSums ended = corners;
+  corners = matrix_sums(0.0);
+  KIRARI_PRODUCTS_LOOP for (uint dx = 0u; dx < 2u; ++dx) {
+    const MatrixInput a = matrix_input(row_at(2u, n + 1u, x0 + 1u + dx));
+    ended = matrix_multiply_add(a, held[LAST + 2u + dx], ended);
+    corners = matrix_multiply_add(a, held[LAST + dx], corners);
+  }
+  MatrixHalves h;
+  [[unroll]] for (uint e = 0u; e < 8u; e += 2u) {
+    const f16vec2 v = f16vec2(MATRIX_VALUE(ended, e), MATRIX_VALUE(ended, e + 1u)) +
+                      f16vec2(base[3][e], base[3][e + 1u]);
+    MATRIX_VALUE(h, e) = v.x;
+    MATRIX_VALUE(h, e + 1u) = v.y;
+  }
+  matrix_to_scratch(h, last_at(n));
+}
+
+// An invocation has two of the four pixels around a corner.
+void write_last(uint n, Spot at) {
+  const uvec4 pair = scratch[last_at(n) + MATRIX_LANE];
+  const uint x = x0 + MATRIX_LANE / 2u;  // the feature on the left of the corner
+  const ivec2 texel = ivec2(2 * column(at, x) + 1, 2 * at.y + 1 + int(MATRIX_LANE % 2u));
+  const bool given = x - EDGE < USEFUL && texel.y >= 0 && texel.y < pc.height;
+  [[unroll]] for (int k = 0; k < 2; ++k)
+    if (given && texel.x + k >= 0 && texel.x + k < pc.width)
+      imageStore(encoding, texel + ivec2(k, 0), vec4(unpackHalf2x16(pair[2 * k]), unpackHalf2x16(pair[2 * k + 1])));
+}

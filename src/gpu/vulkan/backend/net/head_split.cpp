@@ -217,25 +217,40 @@ std::expected<ConvEncoder, Refusal> read_encoder(const lower::Graph& graph) {
   return encoder;
 }
 
-std::expected<ConvConfidence, Refusal> read_confidence(const lower::Graph& graph) {
+namespace {
+
+// 3 × 3 Convs with bias one after the other, a LeakyRelu after each but the last one, the only layers of the
+// graph; stride: that of the first one.
+template <std::size_t N>
+std::expected<std::array<ConvHead, N>, Refusal> read_convs(const lower::Graph& graph, std::int64_t stride) {
   auto in = input_channels(graph);
   if (!in) return std::unexpected(in.error());
-  ConvConfidence head;
+  std::array<ConvHead, N> convs;
   lower::TensorId x = graph.inputs[0];
-  for (std::size_t l = 0; l + 1 < head.size(); ++l) {
-    auto found = find_conv(graph, x, *in, 1);
+  for (std::size_t l = 0; l + 1 < N; ++l) {
+    auto found = find_conv(graph, x, *in, l == 0 ? stride : 1);
     if (!found) return std::unexpected(found.error());
-    head[l] = read_conv(graph, *found);
-    in = head[l].out_channels;
+    convs[l] = read_conv(graph, *found);
+    in = convs[l].out_channels;
     x = graph.nodes[found->act].outputs[0];
   }
   const std::vector<std::size_t> last = lower::consumers(graph)[x];
   if (last.size() != 1 || !plain_conv(graph, graph.nodes[last.front()], x, *in, 1) ||
       graph.outputs != std::vector<lower::TensorId>{graph.nodes[last.front()].outputs[0]})
-    return refuse(RefusalCode::GraphInvalid, "confidence head: a last 3 × 3 Conv with bias expected");
-  head.back() = read_conv(graph, {.conv = last.front(), .act = last.front()});
-  head.back().alpha = 1.0F;
-  return head;
+    return refuse(RefusalCode::GraphInvalid, "cut layers: a last 3 × 3 Conv with bias expected");
+  convs.back() = read_conv(graph, {.conv = last.front(), .act = last.front()});
+  convs.back().alpha = 1.0F;
+  return convs;
+}
+
+}  // namespace
+
+std::expected<ConvConfidence, Refusal> read_confidence(const lower::Graph& graph) {
+  return read_convs<3>(graph, 1);
+}
+
+std::expected<ConvTraits, Refusal> read_traits(const lower::Graph& graph) {
+  return read_convs<4>(graph, 2);
 }
 
 std::expected<void, Refusal> keep_output_channels(lower::Graph& graph, int channels) {
