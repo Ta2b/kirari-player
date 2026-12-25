@@ -60,11 +60,12 @@ inline constexpr std::uint32_t kPatternPeriodF16 = 32749;  // 65,498 bytes
 inline constexpr std::uint32_t kPatternPeriodF32 = 16381;  // 65,524 bytes
 float tuning_input(lower::DataType type, std::uint64_t index);
 
-// The reduced precision variants: float16 sums (*_acc16, *_f16p, cN_wino). Their output is allowed a wider
-// difference than that of float sums, per layer as well as end to end.
+// The reduced precision variants: float16 sums (*_acc16, *_f16p, cN_wino, relay, block_end). Their output is
+// allowed a wider difference than that of float sums, per layer as well as end to end.
 inline bool low_precision(const KernelChoice& c) {
   return c.variant.ends_with("_acc16") || c.variant.ends_with("_f16p") ||
-         (c.variant.starts_with('c') && c.variant.ends_with("_wino"));
+         (c.variant.starts_with('c') && c.variant.ends_with("_wino")) || c.variant == "relay" ||
+         c.variant == "block_end";
 }
 
 // The variants whose result rounds more than float16 storage with float sums: the reduced precision ones, and

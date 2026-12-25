@@ -1,7 +1,8 @@
 // Network loaded on the device: pipelines created, weights uploaded once, activation arena allocated
 // according to lower's memory plan; a tensor stored in another (net/alias.h) is bound through a view into its
 // root. The dispatches that depend on no input run once, at load time: the plan keeps their values in the
-// arena (lower::constant_prefix), and the recordings start after them. One recording per set of input and
+// arena (lower::constant_prefix), and the recordings start after them. The rings of a program in waves
+// (net/wave_program.h) have a buffer of their own. One recording per set of input and
 // output tensors, made at the first pass then replayed as is: nothing is allocated or recomputed per frame.
 // Beyond kMaxRecordings sets, the oldest leaves the cache and is freed at the end of its last run, without a
 // host wait (RetiredRecordings).
@@ -185,6 +186,8 @@ class NetEngine {
   std::optional<Buffer> arena_;
   std::optional<Buffer> blobs_;
   std::optional<Buffer> scratch_;  // Program::scratch_bytes
+  std::optional<Buffer> rings_;    // Program::rings, end to end
+  std::vector<VkDeviceSize> ring_offsets_;
   std::optional<Buffer> dummy_;
   NetEngineOptions options_;
   bool profiling_ = false;

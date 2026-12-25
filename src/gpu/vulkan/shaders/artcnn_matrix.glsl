@@ -1,5 +1,5 @@
-// The kernels of ArtCNN for matrix units (artcnn_matrix_c16.comp): the frame, the matrices, and what a lane
-// has of them.
+// The kernels of ArtCNN for matrix units (artcnn_matrix_c16.comp, artcnn_matrix_c32.comp): the frame, the
+// matrices, and what a lane has of them.
 //
 // They are for NVIDIA's driver: which components of a matrix a lane holds is not in the specification, and
 // those written here are that driver's. The backend checks the image on the card before such a kernel serves
@@ -57,6 +57,10 @@ Acts plus(Acts a, Acts b) {
 Acts minus(Acts a, Acts b) {
   EACH(p, kParts) a.part[p] = a.part[p] - b.part[p];
   return a;
+}
+// By one of the two matrices of inputs, for the products of other sums to come in between.
+Sums product(Acts x, Taps w, const uint p, Sums s) {
+  return coopMatMulAdd(x.part[p], w.part[p], s);
 }
 Sums product(Acts x, Taps w, Sums s) {
   EACH(p, kParts) s = coopMatMulAdd(x.part[p], w.part[p], s);

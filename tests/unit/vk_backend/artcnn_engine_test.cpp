@@ -189,20 +189,21 @@ TEST_CASE("ArtCNN's kernel: paired products against the processor", "[vk_backend
 // One group to several, that start at the top of a strip or within one, and more groups than there are rows
 // for; strips that all have a side of the frame, or none; as few rows as the kernel takes, where a row is on
 // both borders.
-TEST_CASE("ArtCNN's kernel: matrix units against the processor", "[vk_backend][artcnn][parity]") {
+TEST_CASE("ArtCNN's kernels: matrix units against the processor", "[vk_backend][artcnn][parity]") {
   NetRig rig = make_rig();
   const DeviceProfile profile = profile_device(*rig.context);
-  const std::vector<Form> offered = artcnn::forms(16, {1080, 1920}, profile, false);
-  if (offered.empty() || offered.front().inputs == 0) SKIP("no matrix units that this kernel can use");
-  const Form form = offered.front();
   struct Cut {
     Frame frame;
     std::uint32_t groups;
   };
-  for (const auto& [frame, groups] :
-       {Cut{{24, 130}, 5}, Cut{{23, 130}, 5}, Cut{{41, 64}, 1}, Cut{{2, 66}, 3}, Cut{{7, 118}, 40},
-        Cut{{100, 200}, 7}, Cut{{181, 254}, profile.target.compute_units}})
-    check(rig, form, frame, groups, kHalfSums);
+  for (const std::uint32_t channels : {16U, 32U}) {
+    const std::vector<Form> offered = artcnn::forms(channels, {1080, 1920}, profile, false);
+    if (offered.empty() || offered.front().inputs == 0) SKIP("no matrix units that these kernels can use");
+    for (const auto& [frame, groups] :
+         {Cut{{24, 130}, 5}, Cut{{23, 130}, 5}, Cut{{41, 64}, 1}, Cut{{2, 66}, 3}, Cut{{7, 118}, 40},
+          Cut{{100, 200}, 7}, Cut{{181, 254}, profile.target.compute_units}})
+      check(rig, offered.front(), frame, groups, kHalfSums);
+  }
 }
 
 }  // namespace kirari::gpu::vk::test

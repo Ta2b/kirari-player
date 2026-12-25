@@ -27,8 +27,9 @@ struct DeviceProfile {
   // Lanes of the products of eight rows that the driver advertises and a subgroup can hold, 16 or 8; 0: none,
   // or a card with the 16 × 16 × 16 tile (take_matrix_m8).
   std::uint32_t matrix_m8_lanes = 0;
-  // The products that ArtCNN's kernel for matrix units does (nets/artcnn/plan.h), in NVIDIA's driver only,
-  // for which it is written: MatrixTiles::f16_thin, and shuffles between the lanes of a subgroup.
+  // The products that ArtCNN's kernel for matrix units (nets/artcnn/plan.h) and those of SPAN's blocks
+  // (take_relay) do, in NVIDIA's driver only, for which they are written: MatrixTiles::f16_thin, and shuffles
+  // between the lanes of a subgroup.
   bool matrix_thin = false;
   net::Target target;
   // "10de:2782:NVIDIA:615.78.08:9a13a200": vendor, device, name, readable version and driverVersion of the
@@ -88,6 +89,12 @@ bool take_matrix_resident(DeviceProfile& profile, bool forced = false);
 // registers of Arc A, Arc B and Lunar Lake: each large layer times them against its known kernel, as nobody
 // has on such a card. Elsewhere only when forced (KIRARI_AB_VK_MATRIX_M8=1). False and nothing set otherwise.
 bool take_matrix_m8(DeviceProfile& profile, bool forced = false);
+// The kernels of SPAN's blocks that keep their weights in the registers of a whole unit of the card
+// (Target::relay, net/conv_relay.h), on products of 16 × 8 × 16 in float16 (matrix_thin), of 16 × 8 × 8 on an
+// RTX 20 (Target::matrix_by_eight). They count on how a GeForce spreads its matrices over its lanes, and on
+// its 48 KB of shared memory: the RTX cards under NVIDIA's driver, where each large layer times them against
+// its known kernel; without the count of the units of the card, never. False and nothing set otherwise.
+bool take_relay(DeviceProfile& profile);
 // The float16 sums of the direct kernel in packed fp16 flushed every channels channels (16, 32 or 64, bench
 // variable KIRARI_AB_VK_F16P_FLUSH): separate target and keys.
 void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels);
@@ -97,9 +104,9 @@ DeviceProfile profile_device(const VkContext& context);
 // The product tiles per subgroup that the driver advertises
 // (vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR) and that a kernel uses: 16 × 16 × 16 with float sums
 // (net_conv_coopmat.glsl) or float16 sums (_acc16), 8 × 16 × 16 and 8 × 8 × 16 with float sums
-// (net_conv_m8.glsl), 16 × 8 × 16 and 16 × 8 × 8 with float16 sums (artcnn_matrix.glsl), 16 × 16 × 32 in
-// 8-bit integers with 32-bit sums (gmflow_attention_matrix.comp); FP8 in 16 × 16 × 16 only places a card in
-// its family (device/family.h, family_from_tiles).
+// (net_conv_m8.glsl), 16 × 8 × 16 and 16 × 8 × 8 with float16 sums (artcnn_matrix.glsl,
+// net_matrix_lanes.glsl), 16 × 16 × 32 in 8-bit integers with 32-bit sums (gmflow_attention_matrix.comp); FP8
+// in 16 × 16 × 16 only places a card in its family (device/family.h, family_from_tiles).
 struct MatrixTiles {
   bool f32_sums = false;
   bool f16_sums = false;

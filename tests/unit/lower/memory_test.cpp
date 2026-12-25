@@ -1,10 +1,14 @@
 // NHWC16 layout and memory plan.
 #include <cstdint>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/types.h"
+#include "lower/graph.h"
 #include "lower/memory_plan.h"
 #include "lower/passes.h"
 #include "test_util.h"
@@ -125,6 +129,51 @@ TEST_CASE("memory: what the constant nodes leave to the others keeps its place",
   }
   CHECK(plan->arena_bytes == 3 * kBuffer);
   check_disjoint(*plan);
+}
+
+TEST_CASE("memory: nodes that take turns keep all they read and write", "[lower][memory]") {
+  ModelBuilder m;
+  m.input("x", {1, 4, 8, 8})
+      .node("Relu", {"x"}, {"before"})
+      .node("Sigmoid", {"before"}, {"a"})
+      .node("Tanh", {"a"}, {"b"})
+      .node("Relu", {"b"}, {"c"})
+      .node("Tanh", {"c"}, {"after"})
+      .node("Relu", {"after"}, {"y"})
+      .output("y");
+  Graph graph = build(m);
+  const auto id = [&](std::string_view name) { return find_tensor(graph, name).value_or(kNoTensor); };
+  constexpr std::uint64_t kBuffer = std::uint64_t{4} * 8 * 8 * 4;
+  CHECK(plan_memory(graph)->arena_bytes == 2 * kBuffer);
+
+  // Sigmoid, Tanh and Relu a part of their output at a time: their input, their outputs, all at once.
+  const std::vector<Together> turns{{.first = 1, .last = 3, .elsewhere = {}}};
+  const auto all = plan_memory(graph, kBufferAlignment, {}, turns);
+  REQUIRE(all);
+  CHECK(all->arena_bytes == 4 * kBuffer);
+  for (const Allocation& a : all->allocations) {
+    if (a.tensor == id("after")) continue;
+    INFO(graph.tensors[a.tensor].name);
+    CHECK(a.last >= 3U);
+  }
+  check_disjoint(*all);
+
+  // What they pass on to one another stored elsewhere: no place for it.
+  const std::vector<Together> elsewhere{{.first = 1, .last = 3, .elsewhere = {id("a"), id("b")}}};
+  const auto less = plan_memory(graph, kBufferAlignment, {}, elsewhere);
+  REQUIRE(less);
+  CHECK(less->arena_bytes == 2 * kBuffer);
+  CHECK(less->allocations.size() == 3);
+  check_disjoint(*less);
+
+  // Nodes, or a tensor, that the graph does not have.
+  for (const Together& wrong :
+       {Together{.first = 3, .last = 1, .elsewhere = {}}, Together{.first = 1, .last = 6, .elsewhere = {}},
+        Together{.first = 1, .last = 2, .elsewhere = {static_cast<TensorId>(graph.tensors.size())}}}) {
+    const auto refused = plan_memory(graph, kBufferAlignment, {}, std::span(&wrong, 1));
+    REQUIRE_FALSE(refused);
+    CHECK(refused.error().code == kirari::RefusalCode::InputMismatch);
+  }
 }
 
 TEST_CASE("memory: various sizes, chosen alignment", "[lower][memory]") {

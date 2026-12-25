@@ -70,9 +70,9 @@ set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_
 # of matrices is unrolled, then every table split, so that no matrix is chosen at run time; -O leaves some of
 # these loops to the driver.
 set(kirari_scalars --scalar-replacement=0 --convert-local-access-chains --eliminate-local-single-block
-    --eliminate-local-single-store --ssa-rewrite --ccp --eliminate-dead-branches --merge-blocks
-    --eliminate-dead-code-aggressive)
-set(KIRARI_SPIRV_OPT_TABLES artcnn_c16_matrix8 artcnn_c16_matrix16
+    --eliminate-local-single-store --ssa-rewrite --ccp --simplify-instructions --eliminate-dead-branches
+    --merge-blocks --eliminate-dead-code-aggressive)
+set(KIRARI_SPIRV_OPT_TABLES artcnn_c16_matrix8 artcnn_c16_matrix16 artcnn_c32_matrix8 artcnn_c32_matrix16
     CACHE INTERNAL "Shaders whose tables spirv-opt splits, outside glslc")
 set(KIRARI_SPIRV_TABLES_PASSES
     --eliminate-dead-branches --merge-return ${kirari_scalars} --loop-unroll ${kirari_scalars} --loop-unroll
@@ -82,6 +82,15 @@ set(KIRARI_SPIRV_TABLES_PASSES
     --eliminate-dead-code-aggressive --simplify-instructions --redundancy-elimination
     --eliminate-dead-code-aggressive
     CACHE INTERNAL "Passes of spirv-opt for KIRARI_SPIRV_OPT_TABLES")
+# The shaders of KIRARI_SPIRV_UNROLLED keep their weights in registers, which takes places known when they are
+# compiled: with a loop over the products left to it, NVIDIA's compiler moved the weights to memory (six times
+# slower). Each spirv-opt -O unrolls the innermost loops alone, and they are nested three deep; then each matrix
+# of the array of weights becomes a variable of its own.
+set(KIRARI_SPIRV_UNROLLED net_conv_relay_c48 net_conv_relay_c64 net_conv_relay_c48_by8 net_conv_relay_c64_by8
+    net_conv_relay_c48_emulated net_conv_relay_c64_emulated
+    net_conv_block_end_c48 net_conv_block_end_c64 net_conv_block_end_c48_by8 net_conv_block_end_c64_by8
+    net_conv_block_end_c48_emulated net_conv_block_end_c64_emulated
+    CACHE INTERNAL "Shaders without any loop left to the driver to unroll")
 # The shaders of KIRARI_SPIRV_UNCHECKED go through neither the optimiser nor spirv-val: they use a capability
 # the build's SPIRV-Tools do not know yet (DotProductFloat16AccFloat32VALVE of
 # SPV_VALVE_mixed_float_dot_product, refused by spirv-val and spirv-opt 2025.1: "Invalid capability operand").
@@ -135,11 +144,14 @@ function(_kirari_spirv_command source name defines out_dir out_inc)
   set(spirv_tools "")
   if(name IN_LIST KIRARI_SPIRV_UNCHECKED OR name IN_LIST KIRARI_SPIRV_PLAIN)
     set(glslc_opt "")
-  elseif(name IN_LIST KIRARI_SPIRV_OPT_APART OR name IN_LIST KIRARI_SPIRV_OPT_TABLES)
+  elseif(name IN_LIST KIRARI_SPIRV_OPT_APART OR name IN_LIST KIRARI_SPIRV_OPT_TABLES
+         OR name IN_LIST KIRARI_SPIRV_UNROLLED)
     set(glslc_opt "")
     set(passes -O)
     if(name IN_LIST KIRARI_SPIRV_OPT_TABLES)
       set(passes ${KIRARI_SPIRV_TABLES_PASSES})
+    elseif(name IN_LIST KIRARI_SPIRV_UNROLLED)
+      set(passes -O -O -O --scalar-replacement=0 --ssa-rewrite --eliminate-dead-code-aggressive)
     endif()
     if(KIRARI_SPIRV_OPT)
       set(separate_opt COMMAND "${KIRARI_SPIRV_OPT}" --target-env=${KIRARI_SPIRV_TARGET_ENV} ${passes} "${spv}" -o "${spv}")

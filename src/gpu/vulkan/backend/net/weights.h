@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "lower/ir.h"
@@ -53,6 +54,9 @@ std::vector<std::byte> winograd_weights(const lower::Tensor& w, std::uint32_t la
 // One vector per output channel in float (bias, PRelu slope), padded with zeros up to count; absent
 // (nullptr): zeros.
 std::vector<std::byte> channel_floats(const lower::Tensor* values, std::uint32_t count);
+
+// Values already in the order of their kernel, rounded once to float16.
+std::vector<std::byte> half_floats(std::span<const float> values);
 
 // A constant read as a tensor by a kernel: its values in its type, in row order.
 std::vector<std::byte> constant_blob(const lower::Tensor& constant);

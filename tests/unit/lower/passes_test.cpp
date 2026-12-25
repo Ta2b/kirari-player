@@ -501,8 +501,10 @@ TEST_CASE("passes: a wide image that the caller holds in planes keeps its activa
   const auto fused = [](std::int64_t channels, OptimizeOptions options) {
     ModelBuilder m;
     m.input("x", {1, channels, 6, 5})
-        .weight("w1", {channels, channels, 1, 1}, sequence(channels * channels, -0.4F, 0.4F, 85))
-        .weight("w2", {16, channels, 1, 1}, sequence(16 * channels, -0.4F, 0.4F, 86))
+        .weight("w1", {channels, channels, 1, 1},
+                sequence(static_cast<std::size_t>(channels * channels), -0.4F, 0.4F, 85))
+        .weight("w2", {16, channels, 1, 1},
+                sequence(static_cast<std::size_t>(16 * channels), -0.4F, 0.4F, 86))
         .node("LeakyRelu", {"x"}, {"a"}, {attr_float("alpha", 0.25F)})
         .node("Conv", {"a", "w1"}, {"f"})
         .node("LeakyRelu", {"f"}, {"b"}, {attr_float("alpha", 0.5F)})

@@ -19,6 +19,7 @@
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/conv_matrix_wino.h"
 #include "gpu/vulkan/backend/net/conv_planes.h"
+#include "gpu/vulkan/backend/net/conv_relay.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
@@ -329,8 +330,9 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
 // them on small grids), products of eight rows (net/conv_m8.h), Winograd of the 3 × 3 from 16 to 64 channels
 // (net/conv_cn_wino.h), Winograd with several tiles per invocation (net/conv_wino_tiles.h), float-sum twins
 // (net/conv_float_twins.h), weights kept in the registers of a subgroup (net/conv_resident.h; on matrices,
-// net/conv_resident_matrix.h) or of a group (net/conv_held_wino.h) and Winograd F(4×4), one tile per lane
-// (net/conv_lane_wino.h) or on matrices (net/conv_matrix_wino.h), only taken by a duel (tune/autotune.h).
+// net/conv_resident_matrix.h) or of a group (net/conv_held_wino.h), Winograd F(4×4), one tile per lane
+// (net/conv_lane_wino.h) or on matrices (net/conv_matrix_wino.h), and the kernels of SPAN's blocks with their
+// weights in the registers of a unit (net/conv_relay.h), only taken by a duel (tune/autotune.h).
 void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
   detail::add_planes_candidates(graph, node, target, out);
@@ -344,6 +346,7 @@ void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node,
   detail::add_held_wino_candidates(graph, node, target, out);
   detail::add_matrix_wino_candidates(graph, node, target, out);
   detail::add_matrix_resident_candidates(graph, node, target, out);
+  detail::add_relay_candidates(graph, node, target, out);
 }
 
 // Shape and Gather: integers computed at run time, except the Gather of constant indices on floats

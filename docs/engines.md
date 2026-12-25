@@ -166,12 +166,13 @@ keeps the deduced choices, until `--vk-autotune` measures it.
 A kernel written for cards that nobody here has goes through a duel (`Autotuner::duel`): at the first opening of a
 network, each kind of large layer (2^27 products or more) times it on the user's card against the choice above, 40 ms
 each, in the order a, b, b, a. It stays only if its output agrees with the direct kernel's and if it is more than 5 %
-faster. The log counts the kinds timed and won, and gives the times at debug level. These go through it today, each in a
-section below: "Weights kept in registers" and "Winograd by lanes" on cards without cooperative matrices, "Winograd on
-cooperative matrices" and "Weights kept in registers, on cooperative matrices" on the others, "Products of eight rows
-(Intel)" on Intel's. Where the end-to-end gate refuses the network that results, their layers go back to the choice they
-were timed against, a quarter of them more at each replay, from the input on (`gate_order`, `tune/gate.h`): what the
-first layers lose, the others amplify. Reduced precision goes next, and the reference kernels come last.
+faster. The log counts the kinds timed and won, and gives the times at debug level. These go through it today, each in
+a section below: "Weights kept in registers" and "Winograd by lanes" on cards without cooperative matrices, "Winograd
+on cooperative matrices", "Weights kept in registers, on cooperative matrices" and "SPAN's blocks with their weights in
+registers" on the others, "Products of eight rows (Intel)" on Intel's. Where the end-to-end gate refuses the network
+that results, their layers go back to the choice they were timed against, a quarter of them more at each replay, from
+the input on (`gate_order`, `tune/gate.h`): what the first layers lose, the others amplify. Reduced precision goes
+next, and the reference kernels come last.
 
 A driver can crash on such a kernel, or the card hang, and take the player with it. The backend therefore writes the
 kernel to `vulkan/unfinished.tsv`, in the engine cache, before its first run, and strikes it out when the build ends
@@ -301,22 +302,23 @@ where they pay off:
   comes, the backend checks the one that the card can run against the float computation on the processor (60 dB, no
   value off by more than 4 levels out of 255), then times it along with the graph, and keeps the faster one
   (`artcnn-races.txt` in the cache, times in the log).
-  - `shaders/artcnn_matrix_c16.comp`, for 16 channels on the matrix units of NVIDIA's driver, a group on each processor
-    of the card, whose strips of 64 columns are laid end to end. Its twelve subgroups have six tasks, whose weights stay
-    in their registers; the activations go from one to the other through shared memory. A product has eight inputs, or
-    sixteen on Ada, where it is faster: on Turing, those of sixteen gave wrong values in most frames. At 1920 × 1080 and
-    900 MHz, the graph then the kernel: T4 9.06 → 1.70 ms, L4 4.57 → 0.77 (the CUDA kernel: 1.86 and 0.72). On crops of
-    six 1080p frames, against ONNX Runtime in FP32: 72 to 79 dB, less than one level out of 255 at worst (simulated on
-    the processor).
+  - `shaders/artcnn_matrix_c16.comp` and `artcnn_matrix_c32.comp`, for the matrix units of NVIDIA's driver, a group on
+    each processor of the card, whose strips of 64 columns are laid end to end. Its subgroups, twelve with 16 channels
+    and eight with 32, have a task each, whose weights stay in their registers; the activations go from one to the other
+    through shared memory. A product has eight inputs, or sixteen on Ada, where it is faster: on Turing, those of
+    sixteen gave wrong values in most frames. At 1920 × 1080 and 900 MHz, the graph then the kernel, and the CUDA kernel:
+    with 16 channels, T4 9.06 → 1.70 ms (1.86), L4 4.57 → 0.77 (0.72); with 32, T4 13.59 → 5.19 (5.31), L4 8.93 → 2.62
+    (1.88). On crops of six 1080p frames, against ONNX Runtime in FP32: 72 to 79 dB with 16 channels, 71 to 78 with 32, less
+    than one level out of 255 at worst (simulated on the processor).
   - `shaders/artcnn.comp`, for the other cards. A group goes down a strip of 64 to 256 columns, and the frame is timed
     cut at several heights; the lanes make the products, paired with float sums under RADV, packed in float16
     elsewhere, in float with "Quality · FP32". On the same crops: 76 to 81 dB with float sums, 70 to 73 dB in float16,
-    about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, without cooperative matrices, the graph
-    then the kernel: T4 13.9 → 13.3 ms with 16 channels and 56.8 → 42.9 with 32, L4 8.6 → 6.5 and 33.4 → 21.6.
-  - The graph stays with matrix units and 32 channels, where it is the faster one, for the GTX 10, whose float16 is slow,
-    for Intel, where the kernel would spill its registers, and as the reference of the verdict: there, the color
-    difference, its ×2 bilinear resize, the clips and the final add run in one pass (`fuse_luma_chroma`,
-    `net_luma_chroma.comp`), 9 dispatches in all.
+    about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, on NVIDIA's cards without cooperative
+    matrices, the graph is ahead since its Winograd is held in registers (below): 8.9 ms against 13.2 on the T4 with 16
+    channels and 21.6 against 43.3 with 32, 5.5 against 6.5 and 14.4 against 21.7 on the L4.
+  - The graph also stays for the GTX 10, whose float16 is slow, for Intel, where the kernel would spill its registers,
+    and as the reference of the verdict: there, the color difference, its ×2 bilinear resize, the clips and the final
+    add run in one pass (`fuse_luma_chroma`, `net_luma_chroma.comp`), 9 dispatches in all.
 
 Each fused kernel is checked against the interpreter on the original graph (lavapipe), and its compiled code is
 audited off-card (below). FP8 is retired everywhere: an ONNX with FP8 Q/DQ is refused at load time.
@@ -473,6 +475,7 @@ gave 66 to 70 dB. The gate asks for 60.
 | `lane_wino_f16p` | 62.7 | 61.3 | 62.1 | 52.8 |
 | `matrix_wino` | 62.9 | 62.0 | 62.1 | 53.9 |
 | `matrix_wino_acc16` | 60.4 | 59.1 | 59.4 | 50.5 |
+| `relay` with `block_end` | 66.2 | 64.6 | 65.4 | 55.6 |
 
 Sharp1 Performance loses most of it in its first layers. The gate gives them back: with `matrix_wino`, 56.7 dB once the
 first five of its seventeen layers have their known kernel again, 64.0 with nine, which it keeps.
@@ -498,6 +501,46 @@ What they give up, and where they run:
 - Parity: every form, sharing and epilogue against the interpreter; on lavapipe, the products are written out.
 - Offered by default under NVIDIA's driver, where the duel decides; elsewhere only with `KIRARI_AB_VK_MATRIX_RESIDENT=1`.
   `=0` turns them off.
+
+### SPAN's blocks with their weights in registers
+
+SPAN's blocks take nine tenths of its time. On a GeForce RTX, two kernels do what CUDA's do
+([`cuda-kernels.md`](cuda-kernels.md), "SPAN's resident Winograd"), one group for each of the card's units, whose eight
+subgroups keep every weight of the layer in their registers (`net/conv_relay.h`):
+
+- `relay` (`net_conv_relay.comp`), the 3 × 3 from 64 or 48 channels to as many: Winograd F(4, 3) down the columns and
+  F(2, 3) along the rows, 24 products for eight pixels instead of 72. A core of the unit runs two subgroups and has one
+  matrix unit: one multiplies while the other moves pixels and sums, then they change over. Vulkan gives a group 48 KB
+  of shared memory, half of what CUDA's kernel takes, hence two tiles at a time instead of three;
+- `block_end` (`net_conv_block_end.comp`), the 1 × 1, its tanh and the product with the residual, without shared memory
+  or barrier: what a segment of eight pixels reads is asked for one segment ahead.
+
+**The order of the accesses to shared memory.** The card serves sixteen lanes at a time, from sixteen banks of eight
+bytes. Each half of a subgroup therefore finds its sixteen banks at every access, which gaps between the arrays and a
+permutation of the lanes give: 2 to 5 % on the blocks.
+
+**No loop is left to the driver.** NVIDIA's compiler puts in memory any array read at a place it does not know, and keeps
+a loop around the products when its body is long: every weight then leaves the registers, and the layer takes six times
+as long. `spirv-opt` therefore unrolls all of it first (`KIRARI_SPIRV_UNROLLED`, `cmake/KirariSpirv.cmake`), and
+`net_conv_relay_test.cpp` refuses a module where a loop or such a read remains.
+
+**In waves.** Layer after layer, a whole image has left the cache of the card by the time the next layer reads it. A band
+of rows may instead go through all the blocks before the next one does (`net/waves.h`, `net/wave_program.h`), the
+tensors between them in rings of a few rows. What a kernel gains by it does not show on one layer: in waves, every layer
+that has a kernel by bands takes it, whatever its duel said. Vulkan does not give the size of the cache: when a network
+is built, the backend times it whole, then in 3 to 12 waves, and keeps the fewest waves within a hundredth of the
+fastest (`tune/wave_choice.h`). The end-to-end gate judges them against the whole images; if it refuses them, layers go
+back to their kernels of whole images, a quarter of them more each time, from the input on. The log gives each time.
+
+- Forms: float16 sums, reduced precision; the strict gate never sees them. What whole networks lose: "Fidelity of the
+  Winograd and resident kernels".
+- Parity: every width, edge, epilogue and band against the interpreter, the rows of a ring against those of a whole
+  image, to the bit; on lavapipe, the products are written out (`net/matrix_form.h`).
+- Measured on an L4 (AD104, driver 580.82.07) at 900 MHz, the blocks at 1080p: 12.4 ms for b8f64 in five waves, where
+  the kernels known before take 23.5 and CUDA's 13.2; 6.0 ms for b5f48 in four waves, against 15.1 and 6.3. On a T4,
+  whose cache is too small for the waves, 29.9 and 17.0 ms.
+- Offered by default on every GeForce RTX under NVIDIA's driver, where the duel decides, `KIRARI_AB_VK_RELAY=0` turns
+  them off. On an RTX 20, in products of eight inputs: those of sixteen give wrong values there.
 
 ### Reduced precision, announced
 
@@ -633,6 +676,8 @@ to compare or fall back.
     2027-02-28 on an ABBA under Vulkan on an RTX 4070 Ti (RIFE 4.25 at 1080p);
   - `KIRARI_AB_VK_MATRIX_M8` (Fallback): see "Products of eight rows (Intel)". Judged by 2027-03-31 on the log of a
     first opening on an Arc or a Lunar Lake under Mesa: what each layer chose, and in how long;
+  - `KIRARI_AB_VK_RELAY` (Fallback): see "SPAN's blocks with their weights in registers". Judged by 2027-02-28 on an
+    ABBA on an RTX 4070 Ti (SPAN b8f64 at 1080p, under Vulkan);
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see
     "Diagnostics".
 - **Auto**: `kLightSpanInAuto` (compile-time gate, off) puts ArtCNN in the Economy and Light tiers once the

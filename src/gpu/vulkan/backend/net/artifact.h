@@ -65,10 +65,11 @@ namespace kirari::gpu::vk::net {
 // their known one, and under the strict rule keeps a loss above 80 dB (kGateStrictDb): the artifacts sent
 // back to the reference kernels are rebuilt; 57: without matrices, the Winograd whose weights stay in the
 // registers of a group enters the duels (net/conv_held_wino.h); 58: InstanceNormalization by lines, with what
-// follows it (net/instance_norm.h), and the Conv of an input in planes (net/conv_planes.h); 60: the
-// LeakyRelus that only Convs read go into them (ConvAttrs::in_slope), and the gate judges what the choices
-// add to the error of the reference kernels (added_error_db): the artifacts sent back to those are rebuilt
-inline constexpr std::uint32_t kArtifactVersion = 60;
+// follows it (net/instance_norm.h), and the Conv of an input in planes (net/conv_planes.h); 59:
+// ArtifactData::waves; 62: the LeakyRelus that only Convs read go into them (ConvAttrs::in_slope), and the
+// gate judges what the choices add to the error of the reference kernels (added_error_db): the artifacts sent
+// back to those are rebuilt
+inline constexpr std::uint32_t kArtifactVersion = 62;
 
 struct ShaderHash {
   std::string shader;
@@ -86,6 +87,7 @@ struct ArtifactData {
   bool half_storage = false;  // a float32 network computed in float16 (net/build.cpp, demote_to_half)
   lower::Graph graph;
   std::vector<KernelChoice> choices;  // one per node
+  std::uint32_t waves = 1;            // that these choices run in (net/wave_program.h)
   std::vector<Dispatch> dispatches;   // the program without its blobs
   std::vector<ShaderHash> shaders;
   PrecisionNotice notice;  // the kept reduced precision, shown on screen at each launch

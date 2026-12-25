@@ -42,6 +42,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_test.cpp
     net_conv_store_test.cpp
     net_conv_wino_tiles_test.cpp
+    net_conv_relay_test.cpp
     net_float_twins_test.cpp
     net_conv_tiled_test.cpp
     net_conv_depthwise_test.cpp
@@ -68,6 +69,8 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_tune_duel_test.cpp
     net_tune_memory_test.cpp
     net_tune_submit_test.cpp
+    net_tune_waves_test.cpp
+    net_waves_test.cpp
     net_weights_columns_test.cpp
     drba_fused_chain_test.cpp
     drba_fused_test.cpp
@@ -102,6 +105,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     stage_clock_test.cpp
     test_models.cpp
     vendor_runtime_test.cpp
+    relay_rig.cpp
   # core: the SHA-256 of the real model of the references (core/sha256.h).
   DEPS kirari::lower kirari::kernels kirari::core kirari::onnx ${CMAKE_DL_LIBS}
   MAIN kirari_test_vulkan)
@@ -135,7 +139,11 @@ kirari_add_spirv(kirari_vk_backend_tests
     "rife_fused_tables_matrix_emulated|${shaders}/rife_fused_tables_matrix.comp|KIRARI_MATRIX_EMULATED"
     "tfix_fused_encode_rows_emulated|${shaders}/tfix_fused_encode_rows.comp|KIRARI_MATRIX_EMULATED"
     "tfix_fused_entry_matrix_emulated|${shaders}/tfix_fused_entry_matrix.comp|KIRARI_MATRIX_EMULATED"
-    "tfix_fused_head_matrix_emulated|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EMULATED")
+    "tfix_fused_head_matrix_emulated|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "net_conv_relay_c64_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=64"
+    "net_conv_relay_c48_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=48"
+    "net_conv_block_end_c64_emulated|${shaders}/net_conv_block_end.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=64"
+    "net_conv_block_end_c48_emulated|${shaders}/net_conv_block_end.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=48")
 
 # Reference outputs per model (vendor_runtime_test.cpp): recorded under the build folder, then compared with
 # the Vulkan engine when its hardware is there. KIRARI_SPAN_MODEL: AnimeJaNai's real SPAN installed on the
@@ -165,7 +173,8 @@ target_compile_definitions(kirari_vk_backend_tests PRIVATE
   KIRARI_TEST_BACKEND="$<TARGET_FILE:kirari_backend_vulkan>"
   KIRARI_TEST_FAKE_BACKEND="$<TARGET_FILE:kirari_vk_backend_fake>"
   KIRARI_TEST_REFERENCE_DIR="${CMAKE_CURRENT_BINARY_DIR}/reference"
-  KIRARI_SPAN_MODEL="${KIRARI_SPAN_MODEL}")
+  KIRARI_SPAN_MODEL="${KIRARI_SPAN_MODEL}"
+  $<$<BOOL:${KIRARI_SPIRV_OPT}>:KIRARI_SPIRV_OPT_FOUND>)
 add_dependencies(kirari_vk_backend_tests kirari_backend_vulkan kirari_vk_backend_fake)
 
 # The hidden tests of the Vulkan fallback on the real card: fused RIFE, DistilDRBA and TemporalFix against the

@@ -1,6 +1,9 @@
 #include "spirv_shared.h"
 
+#include <algorithm>
 #include <numeric>
+#include <set>
+#include <utility>
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -28,9 +31,15 @@ constexpr std::uint32_t kOpSpecConstant = 50;
 constexpr std::uint32_t kOpSpecConstantComposite = 51;
 constexpr std::uint32_t kOpSpecConstantOp = 52;
 constexpr std::uint32_t kOpVariable = 59;
+constexpr std::uint32_t kOpAccessChain = 65;
+constexpr std::uint32_t kOpInBoundsAccessChain = 66;
 constexpr std::uint32_t kOpDecorate = 71;
+constexpr std::uint32_t kOpLoopMerge = 246;
 constexpr std::uint32_t kDecorationSpecId = 1;
 constexpr std::uint32_t kStorageWorkgroup = 4;
+constexpr std::uint32_t kStoragePrivate = 6;
+constexpr std::uint32_t kStorageFunction = 7;
+constexpr std::uint32_t kLoopUnroll = 1;
 constexpr std::uint32_t kCooperativeMatrixKHR = 6022;
 // Operations of OpSpecConstantOp.
 constexpr std::uint32_t kCompositeExtract = 81;
@@ -73,20 +82,27 @@ std::optional<std::uint32_t> result_id(std::uint32_t op, std::span<const std::ui
   return std::nullopt;
 }
 
-std::optional<Module> parse(std::span<const std::uint32_t> words) {
-  if (words.size() < 5 || words[0] != kMagic) return std::nullopt;
-  Module m;
+// Each instruction in turn; false: unreadable module.
+template <typename Visit>
+bool each_instruction(std::span<const std::uint32_t> words, Visit visit) {
+  if (words.size() < 5 || words[0] != kMagic) return false;
   for (std::size_t at = 5; at < words.size();) {
     const std::uint32_t count = words[at] >> 16U;
-    if (count == 0 || at + count > words.size()) return std::nullopt;
-    const std::span<const std::uint32_t> w = words.subspan(at, count);
-    const std::uint32_t op = w[0] & 0xFFFFU;
-    if (op == kOpDecorate && count >= 4 && w[2] == kDecorationSpecId) m.spec_ids[w[1]] = w[3];
-    if (op == kOpVariable && count >= 4 && w[3] == kStorageWorkgroup) m.shared.push_back(w[1]);
-    if (const auto id = result_id(op, w)) m.defs[*id] = std::vector<std::uint32_t>(w.begin(), w.end());
+    if (count == 0 || at + count > words.size()) return false;
+    visit(words[at] & 0xFFFFU, words.subspan(at, count));
     at += count;
   }
-  return m;
+  return true;
+}
+
+std::optional<Module> parse(std::span<const std::uint32_t> words) {
+  Module m;
+  const bool read = each_instruction(words, [&](std::uint32_t op, std::span<const std::uint32_t> w) {
+    if (op == kOpDecorate && w.size() >= 4 && w[2] == kDecorationSpecId) m.spec_ids[w[1]] = w[3];
+    if (op == kOpVariable && w.size() >= 4 && w[3] == kStorageWorkgroup) m.shared.push_back(w[1]);
+    if (const auto id = result_id(op, w)) m.defs[*id] = std::vector<std::uint32_t>(w.begin(), w.end());
+  });
+  return read ? std::optional(std::move(m)) : std::nullopt;
 }
 
 class Evaluator {
@@ -267,6 +283,22 @@ std::map<std::uint32_t, std::uint32_t> spec_constants(std::span<const std::uint3
   std::map<std::uint32_t, std::uint32_t> out;
   for (std::size_t i = 0; i < constants.size(); ++i) out[static_cast<std::uint32_t>(i)] = constants[i];
   return out;
+}
+
+std::optional<LeftToDriver> spirv_left_to_driver(std::span<const std::uint32_t> words) {
+  std::set<std::uint32_t> constants;
+  std::set<std::uint32_t> variables;
+  LeftToDriver left;
+  const bool read = each_instruction(words, [&](std::uint32_t op, std::span<const std::uint32_t> w) {
+    if (op >= kOpConstantTrue && op <= kOpSpecConstantOp && w.size() >= 3) constants.insert(w[2]);
+    if (op == kOpVariable && w.size() >= 4 && (w[3] == kStoragePrivate || w[3] == kStorageFunction))
+      variables.insert(w[2]);
+    if (op == kOpLoopMerge && w.size() >= 4 && (w[3] & kLoopUnroll) != 0) ++left.loops;
+    if ((op == kOpAccessChain || op == kOpInBoundsAccessChain) && w.size() >= 5 && variables.contains(w[3]) &&
+        !std::ranges::all_of(w.subspan(4), [&](std::uint32_t id) { return constants.contains(id); }))
+      ++left.places;
+  });
+  return read ? std::optional(left) : std::nullopt;
 }
 
 }  // namespace kirari::gpu::vk::test

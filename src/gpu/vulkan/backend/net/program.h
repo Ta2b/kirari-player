@@ -18,13 +18,14 @@
 namespace kirari::gpu::vk::net {
 
 // What a dispatch binds to a binding: a tensor of the graph (input, output or activation of the arena), a
-// blob of the program, a small dummy buffer for a binding the shader does not use, or the program's work
-// buffer (Program::scratch_bytes: the partial sums of the K split), shared by all its dispatches.
-enum class BindingKind : std::uint8_t { Tensor, Blob, Dummy, Scratch };
+// blob of the program, a small dummy buffer for a binding the shader does not use, the program's work buffer
+// (Program::scratch_bytes: the partial sums of the K split), shared by all its dispatches, or a ring of rows
+// (Program::rings).
+enum class BindingKind : std::uint8_t { Tensor, Blob, Dummy, Scratch, Ring };
 
 struct Binding {
   BindingKind kind = BindingKind::Dummy;
-  std::uint32_t index = 0;  // tensor identifier or rank of the blob
+  std::uint32_t index = 0;  // tensor identifier, rank of the blob or of the ring
   friend bool operator==(const Binding&, const Binding&) = default;
 };
 
@@ -52,6 +53,10 @@ struct Program {
   std::vector<std::vector<std::byte>> blobs;  // stored weights, biases, constants read by the kernels
   std::vector<lower::Alias> aliases;          // one per tensor (net/alias.h), or empty: none
   std::uint64_t scratch_bytes = 0;            // work buffer (BindingKind::Scratch); 0: none
+  // The nodes that run in waves (net/wave_program.h), with the tensors that the rings hold, and the bytes of
+  // each ring; empty: every node runs whole.
+  std::vector<lower::Together> together;
+  std::vector<std::uint64_t> rings;
 };
 
 // What the device allows the kernels.
@@ -135,6 +140,9 @@ struct Target {
   // (net/conv_resident_matrix.h) and by Winograd F(2×2) (net/conv_resident_wino.h), by driver
   // (device/profile.h, take_matrix_resident).
   bool matrix_resident = false;
+  // The kernels of SPAN's blocks that keep their weights in the registers of a whole unit of the card offered
+  // (net/conv_relay.h): one group for each of its compute_units.
+  bool relay = false;
   std::uint32_t subgroup_size = 0;
   // Subgroup sizes that a dispatch can require; 0: none (the driver chooses).
   std::uint32_t subgroup_min = 0;
