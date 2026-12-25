@@ -260,6 +260,10 @@ TEST_CASE("Backend: the reduced precision notice follows the artifact up to the 
   const vk::net::ArtifactData back =
       require_value(vk::net::deserialize(require_value(vk::net::read_file(again.path))));
   CHECK(back.notice == data.notice);
+  // The number of waves (tune/wave_choice.h) too, with the dispatches of a lowering in that many.
+  CHECK(back.waves == 1U);
+  data.waves = 5;
+  CHECK(require_value(vk::net::deserialize(vk::net::serialize(data))).waves == 5U);
 }
 
 // ArtCNN, float32 in its file, is computed in float16 (net/build.cpp, demote_to_half): the notice says so at

@@ -61,7 +61,8 @@ const KernelChoice* strided_halo(const Target& target, std::span<const KernelCho
 // kept in registers (net/conv_resident.h), both in float sums if they are offered; Target::matrix_wino:
 // Winograd on cooperative matrices (net/conv_matrix_wino.h); Target::matrix_resident: weights kept in
 // registers on matrices, by Winograd and directly (net/conv_resident_matrix.h); Target::matrix_m8: products
-// of eight rows (net/conv_m8.h).
+// of eight rows (net/conv_m8.h); Target::relay: the 3 × 3 and the end of SPAN's blocks with their weights in
+// registers (net/conv_relay.h), in float16 sums.
 std::vector<KernelChoice> challengers(const Target& target, std::span<const KernelChoice> candidates,
                                       std::uint64_t products, bool strict);
 

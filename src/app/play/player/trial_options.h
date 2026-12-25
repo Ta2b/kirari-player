@@ -154,6 +154,12 @@ inline constexpr TrialOption kTrialEnv[]{
     // it off (fallback, ABBA), 1 offers it under Intel's Windows driver too. Compiled for Arc A, Arc B and Lunar
     // Lake, never run on one. Left to measure: the log of a first opening on any of them, SPAN at 1080p.
     {"KIRARI_AB_VK_MATRIX_M8",                Trial::Fallback,  "2027-03-31", "docs/engines.md"},
+    // Vulkan: SPAN's blocks with their weights in the registers of a whole unit, in waves (net/conv_relay.h,
+    // tune/wave_choice.h, Target::relay), offered by default to a GeForce RTX, where each large layer keeps them
+    // only if they are the faster there; 0 turns them off (fallback, ABBA), 1 says in the log why a card has none
+    // of them. Left to measure: ABBA on an RTX 4070 Ti, bench.sh --b-env="KIRARI_AB_VK_RELAY=0", Vulkan, SPAN
+    // b8f64 at 1080p.
+    {"KIRARI_AB_VK_RELAY",                    Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Vulkan: compiler statistics per pipeline (registers, scratch memory), a diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Tool,      "",           "docs/engines.md"},

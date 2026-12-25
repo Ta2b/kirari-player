@@ -135,7 +135,7 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
   if (!program_.aliases.empty() && program_.aliases.size() != graph_.tensors.size()) {
     return mismatch(std::format("{} aliases for {} tensors", program_.aliases.size(), graph_.tensors.size()));
   }
-  auto plan = lower::plan_memory(graph_, alignment, program_.aliases);
+  auto plan = lower::plan_memory(graph_, alignment, program_.aliases, program_.together);
   if (!plan) return std::unexpected(plan.error());
   plan_ = std::move(*plan);
   places_.resize(graph_.tensors.size());
@@ -184,6 +184,17 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
     scratch_ = std::move(*scratch);
   }
 
+  VkDeviceSize ring_bytes = 0;
+  for (const std::uint64_t bytes : program_.rings) {
+    ring_offsets_.push_back(ring_bytes);
+    ring_bytes = align(ring_bytes + bytes, alignment);
+  }
+  if (ring_bytes > 0) {
+    auto rings = Buffer::create(context_, memory_, ring_bytes, MemoryUse::Device);
+    if (!rings) return std::unexpected(rings.error());
+    rings_ = std::move(*rings);
+  }
+
   auto created = pipelines_of(pipelines, program_);
   if (!created) return std::unexpected(created.error());
   pipelines_ = std::move(*created);
@@ -203,6 +214,10 @@ std::expected<BufferView, Refusal> NetEngine::resolve(const Binding& binding,
     case BindingKind::Scratch:
       if (!scratch_) return mismatch("work buffer missing");
       return scratch_->view();
+    case BindingKind::Ring:
+      if (binding.index >= ring_offsets_.size() || !rings_)
+        return mismatch(std::format("ring {} missing", binding.index));
+      return rings_->view(ring_offsets_[binding.index], program_.rings[binding.index]);
     case BindingKind::Blob: {
       if (binding.index >= blob_sizes_.size() || !blobs_)
         return mismatch(std::format("blob {} missing", binding.index));

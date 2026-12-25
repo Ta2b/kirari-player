@@ -140,6 +140,7 @@ std::vector<ShaderCount> static_count(const lower::Graph& graph, const Program& 
           break;
         case BindingKind::Dummy:
         case BindingKind::Scratch:
+        case BindingKind::Ring:
           break;
       }
     }

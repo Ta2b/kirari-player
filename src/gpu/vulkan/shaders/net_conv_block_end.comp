@@ -1,0 +1,165 @@
+#version 450
+// SPAN's end of a block, output = tanh(W1·v + b1) × (v + r), a dispatch of its own on cooperative matrices with the
+// weights of the 1 × 1 from C to C channels in the registers of the lanes. The subgroups of a group take turns at
+// segments of eight pixels, the cells of a product (net_matrix_lanes.glsl), without shared memory or barrier: none
+// waits for another. What a segment reads is asked for one segment ahead, behind the products of the one before. The
+// group has a unit of the card to itself (net/conv_relay.h) and computes the rows that the dispatch asks for
+// (net_band.glsl).
+//
+// A lane brings its share of the inputs in one read of 32 bytes, and has the sums of 2 KT channels of two pixels: v
+// and the output keep their channels in the tensor's order, the weights are set out for the lanes.
+//
+// IN_PLACE: r and the output are the same rows of the same tensor. The lane that writes a value is the one that has
+// read it, one segment before.
+//
+// Reference: lower/op_window.cpp (eval_conv).
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+layout(local_size_x = 256) in;
+
+layout(constant_id = 0) const uint W = 960;     // of the image
+layout(constant_id = 1) const uint H = 540;
+layout(constant_id = 2) const uint GROUPS = 1;  // of the dispatch
+layout(constant_id = 3) const uint IN_PLACE = 0;
+const uint C = KIRARI_RELAY_CHANNELS;           // 64 or 48
+
+// By eight, four and two channels. With 48 of them, a lane has twelve bytes of a pixel: four of the first 32 channels,
+// two of the last 16.
+layout(std430, binding = 0) readonly buffer Source4 { uvec4 v[]; } src4;
+layout(std430, binding = 0) readonly buffer Source2 { uvec2 v[]; } src2;
+layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;  // [product][lane]
+layout(std430, binding = 2) readonly buffer Bias { f16vec2 v[]; } bias;      // of a lane, by output matrix
+layout(std430, binding = 3) readonly buffer Residual4 { uvec4 v[]; } res4;
+layout(std430, binding = 3) readonly buffer Residual2 { uvec2 v[]; } res2;
+layout(std430, binding = 4) buffer Dst4 { uvec4 v[]; } dst4;
+layout(std430, binding = 4) buffer Dst2 { uvec2 v[]; } dst2;
+layout(std430, binding = 4) buffer Dst1 { uint v[]; } dst1;
+
+#include "net_band.glsl"
+#include "net_matrix_lanes.glsl"
+
+const uint TEAMS = gl_WorkGroupSize.x / 32u;
+const uint KT = C / 16u, POINT = KT * KT;  // sixteens of channels, products of a segment
+const uint SEGMENTS = (W + 7u) / 8u;       // of a row
+
+uint src_first, res_first, dst_first;  // places of the first row of the dispatch
+void find_rows() {
+  src_first = (band.from + band.src_place) % band.src_rows;
+  res_first = (band.from + band.res_place) % band.res_rows;
+  dst_first = (band.from + band.dst_place) % band.dst_rows;
+}
+// Column x of segment i, in a tensor with these rows; beyond the image, the last pixel of the row.
+uint pixel(uint i, uint x, uint first_row, uint rows) {
+  const uint column = i % SEGMENTS * 8u + x;
+  return band_place(first_row + i / SEGMENTS, rows) * W + (W % 8u == 0u ? column : min(column, W - 1u));
+}
+
+// --- Reads ---
+
+uvec2 in_[KT][LANE_VIEWS], ahead[KT][LANE_VIEWS];  // four inputs of each product, at the pixel of the lane
+uvec4 v_[2], r_[2];                                // the 2 KT channels of the lane at its two pixels
+void ask_inputs(uint i) {
+  LANE_EACH_VIEW {
+    const uint at = pixel(i, lane_of(view) / 4u, src_first, band.src_rows), share = lane_of(view) % 4u;
+    if (C == 64u) {
+      const uint from = at * (band.src_pixel / 4u) + 2u * share;
+      const uvec4 a = src4.v[from], b = src4.v[from + 1u];
+      ahead[0][view] = a.xy;
+      ahead[1][view] = a.zw;
+      ahead[2][view] = b.xy;
+      ahead[KT - 1u][view] = b.zw;
+    } else {
+      [[unroll]] for (uint k = 0u; k < KT; ++k)
+        ahead[k][view] = src2.v[at * (band.src_pixel / 2u) + share * KT + k];
+    }
+  }
+}
+// With 48 channels, the last four of the lane's twelve: one word or the other of a read.
+uint half_of(uvec2 high) { return (LANE / 4u & 1u) == 0u ? high.x : high.y; }
+uvec4 channels_of_residual(uint at) {
+  const uint p = LANE / 4u;
+  if (C == 64u) {
+    const uint from = at * (band.res_pixel / 4u) + p;
+    return IN_PLACE == 1u ? dst4.v[from] : res4.v[from];
+  }
+  const uint from = at * (band.res_pixel / 2u);
+  const uvec2 low = IN_PLACE == 1u ? dst2.v[from + p] : res2.v[from + p];
+  const uvec2 high = IN_PLACE == 1u ? dst2.v[from + 8u + p / 2u] : res2.v[from + 8u + p / 2u];
+  return uvec4(low, half_of(high), 0u);
+}
+uvec4 channels_of_v(uint at) {
+  const uint p = LANE / 4u;
+  if (C == 64u) return src4.v[at * (band.src_pixel / 4u) + p];
+  const uint from = at * (band.src_pixel / 2u);
+  return uvec4(src2.v[from + p], half_of(src2.v[from + 8u + p / 2u]), 0u);
+}
+void ask_pixels(uint i) {
+  [[unroll]] for (uint side = 0u; side < 2u; ++side) {
+    const uint x = 2u * (LANE % 4u) + side;
+    v_[side] = channels_of_v(pixel(i, x, src_first, band.src_rows));
+    r_[side] = channels_of_residual(pixel(i, x, res_first, band.res_rows));
+  }
+}
+
+// --- Segments ---
+
+void store(uint i, const uint side, uvec4 z) {
+  const uint p = LANE / 4u, x = 2u * (LANE % 4u) + side;
+  if (W % 8u != 0u && i % SEGMENTS * 8u + x >= W) return;
+  const uint at = pixel(i, x, dst_first, band.dst_rows);
+  if (C == 64u) {
+    dst4.v[at * (band.dst_pixel / 4u) + p] = z;
+  } else {
+    dst2.v[at * (band.dst_pixel / 2u) + p] = z.xy;
+    dst1.v[at * band.dst_pixel + 16u + p] = z.z;
+  }
+}
+
+void main() {
+  const uint all = (band.to - band.from) * SEGMENTS;
+  const uint first = gl_WorkGroupID.x * all / GROUPS, last = (gl_WorkGroupID.x + 1u) * all / GROUPS;
+  if (first == last) return;
+  find_rows();
+  ask_inputs(min(first + LANE_TEAM, last - 1u));
+  ask_pixels(min(first + LANE_TEAM, last - 1u));
+  LaneWeights held[POINT * LANE_HALVES];
+  [[unroll]] for (uint j = 0u; j < POINT; ++j) LANE_HOLD(held, j, j)
+  f16vec2 base[KT];
+  [[unroll]] for (uint o = 0u; o < KT; ++o) base[o] = bias.v[o * 8u + LANE / 4u];
+  [[dont_unroll]] for (uint i = first + LANE_TEAM; i < last; i += TEAMS) {
+    in_ = ahead;
+    f16vec2 both[2][KT];
+    [[unroll]] for (uint side = 0u; side < 2u; ++side)
+      [[unroll]] for (uint o = 0u; o < KT; ++o)
+        both[side][o] = unpackFloat2x16(v_[side][o]) + unpackFloat2x16(r_[side][o]);
+    const uint next = min(i + TEAMS, last - 1u);
+    ask_inputs(next);
+    ask_pixels(next);
+    LaneSums sums[KT];
+    [[unroll]] for (uint k = 0u; k < KT; ++k) {
+      LaneInputs inputs[LANE_HALVES];
+      LANE_EACH_VIEW LANE_FILL(inputs, 0u, unpackFloat2x16(in_[k][view].x), unpackFloat2x16(in_[k][view].y))
+      [[unroll]] for (uint half_ = 0u; half_ < LANE_HALVES; ++half_)
+        [[unroll]] for (uint o = 0u; o < KT; ++o) {
+          if (k == 0u && half_ == 0u) sums[o] = LANE_ZERO(band.zero);
+          sums[o] = LANE_MULTIPLY_ADD(held[LANE_HALVES * (k * KT + o) + half_], inputs[half_], sums[o]);
+        }
+    }
+    [[unroll]] for (uint side = 0u; side < 2u; ++side) {
+      uvec4 z = uvec4(0u);
+      [[unroll]] for (uint o = 0u; o < KT; ++o) {
+        const f16vec2 sum = f16vec2(LANE_VALUE(sums[o], side), LANE_VALUE(sums[o], 2u + side));
+        z[o] = packFloat2x16(tanh(sum + base[o]) * both[side][o]);
+      }
+      store(i, side, z);
+    }
+  }
+}
