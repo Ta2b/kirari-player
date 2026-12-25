@@ -40,6 +40,11 @@ Retired for a loss without a measured gain (audit 5, G04):
   frames at the output size.
 - Held drawings (a frame identical to the previous one) do not run another pass; the cuts found by the pre-analysis
   stop interpolation.
+- The signs an ASS script places source by source (one line per source, each with its `\pos`) follow the interpolated
+  picture: their position, angles, scales, clip and colors are taken between the two sources (`src/subs/sign_glide.h`).
+  A line that animates by itself (`\t`, `\move`, `\fad`) keeps the script's time. On a pan of 12 pixels per source at
+  ×6, the sign was up to 6.15 pixels away from the picture; it is now under 0.1. Eight blurred signs that zoom and turn
+  at once cost 3.3 ms per output frame in 1080p on a server CPU, 11.8 ms in 4K.
 
 ## Auto mode
 

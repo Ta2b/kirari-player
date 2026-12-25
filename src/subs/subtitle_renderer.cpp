@@ -14,6 +14,7 @@
 
 #include "core/utf8_path.h"
 #include "subs/atlas_packer.h"
+#include "subs/sign_glide.h"
 #include "subs/timebase.h"
 
 namespace kirari::subs {
@@ -280,6 +281,13 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render(const SubtitleTra
   // where its authors placed it.
   const bool use_margins = track.kind() == TrackKind::Text;
   if (!target_ || shrunk(request.target, shrink_) != *target_) shrink_ = 1;  // new request
+  std::optional<SignGlide> glide;  // until the image is rendered: the track keeps the script's lines
+  if (request.between && track.kind() == TrackKind::Ass) {
+    const Between& pair = *request.between;
+    glide.emplace(*track.get(), to_ms(pair.from_us - request.delay_us), to_ms(pair.to_us - request.delay_us),
+                  pair.at, to_ms(request.pts_us - request.delay_us));
+    if (glide->moves()) quiet_until_ms_ = -1;
+  }
   bool may_grow = true;  // new content retries full size, once per request
   while (true) {
     auto outcome = render_at(track, request, pool, use_margins, may_grow);
