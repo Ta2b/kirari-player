@@ -1,8 +1,10 @@
 // The edges of a coded picture its container asks to hide (picture_crop.h).
 #include "media/picture_crop.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include "media/video_bounds.h"
 
@@ -11,6 +13,7 @@ extern "C" {
 #include <libavcodec/packet.h>
 #include <libavutil/frame.h>
 #include <libavutil/intreadwrite.h>
+#include <libavutil/rational.h>
 }
 
 namespace kirari::media {
@@ -18,6 +21,28 @@ namespace {
 
 // AV_PKT_DATA_FRAME_CROPPING: four 32-bit little-endian numbers, top, bottom, left, right.
 constexpr std::size_t kCropBytes = 16;
+// A display size in whole pixels rounds the shape it gives: one line in 360. Beyond, another shape is meant.
+constexpr double kSameShape = 0.003;
+constexpr std::int64_t kMaxTerm = std::int64_t{1} << 24;
+
+// The request as the container writes it; nothing when it hides no edge.
+struct Asked {
+  std::int64_t top = 0;
+  std::int64_t bottom = 0;
+  std::int64_t left = 0;
+  std::int64_t right = 0;
+};
+std::optional<Asked> asked_of(const AVCodecParameters& par) {
+  const AVPacketSideData* data =
+      av_packet_side_data_get(par.coded_side_data, par.nb_coded_side_data, AV_PKT_DATA_FRAME_CROPPING);
+  if (data == nullptr || data->size < kCropBytes) return std::nullopt;
+  const Asked asked{.top = AV_RL32(data->data),
+                    .bottom = AV_RL32(data->data + 4),
+                    .left = AV_RL32(data->data + 8),
+                    .right = AV_RL32(data->data + 12)};
+  if (asked.top + asked.bottom + asked.left + asked.right == 0) return std::nullopt;
+  return asked;
+}
 
 // What remains of a side of `size` once the two edges are hidden: the first edge, rounded up to even, and the
 // even length after it. A length under 2: nothing left.
@@ -34,16 +59,10 @@ Span kept(std::int64_t size, std::int64_t before, std::int64_t after) {
 }  // namespace
 
 PictureCrop container_crop(const AVCodecParameters& par) {
-  const AVPacketSideData* data =
-      av_packet_side_data_get(par.coded_side_data, par.nb_coded_side_data, AV_PKT_DATA_FRAME_CROPPING);
-  if (data == nullptr || data->size < kCropBytes) return {};
-  const std::int64_t top = AV_RL32(data->data);
-  const std::int64_t bottom = AV_RL32(data->data + 4);
-  const std::int64_t left = AV_RL32(data->data + 8);
-  const std::int64_t right = AV_RL32(data->data + 12);
-  if (top + bottom + left + right == 0) return {};
-  const Span columns = kept(par.width, left, right);
-  const Span lines = kept(par.height, top, bottom);
+  const std::optional<Asked> asked = asked_of(par);
+  if (!asked) return {};
+  const Span columns = kept(par.width, asked->left, asked->right);
+  const Span lines = kept(par.height, asked->top, asked->bottom);
   if (columns.length == 0 || lines.length == 0) return {};
   // Within par's size from here on: they fit in an int.
   const auto width = static_cast<int>(columns.length);
@@ -53,6 +72,22 @@ PictureCrop container_crop(const AVCodecParameters& par) {
           .bottom = par.height - static_cast<int>(lines.first) - height,
           .left = static_cast<int>(columns.first),
           .right = par.width - static_cast<int>(columns.first) - width};
+}
+
+AVRational shown_shape(const AVRational& read, const AVCodecParameters& par) {
+  const std::optional<Asked> asked = asked_of(par);
+  if (!asked || read.num <= 0 || read.den <= 0) return read;
+  const std::int64_t width = par.width - asked->left - asked->right;
+  const std::int64_t height = par.height - asked->top - asked->bottom;
+  if (width <= 0 || height <= 0) return read;
+  // From the proportions of what is shown to those of the whole picture.
+  AVRational widened{1, 1};
+  av_reduce(&widened.num, &widened.den, width * par.height, par.width * height, kMaxTerm);
+  const AVRational whole = av_mul_q(read, widened);
+  const AVRational& stream = par.sample_aspect_ratio;
+  const double expected = stream.num > 0 && stream.den > 0 ? av_q2d(stream) : 1.0;
+  const auto away = [expected](const AVRational& shape) { return std::abs(av_q2d(shape) / expected - 1.0); };
+  return away(read) <= kSameShape && away(read) < away(whole) ? read : whole;
 }
 
 void ask_crop(AVFrame& frame, const PictureCrop& crop, const AVCodecParameters& announced) {

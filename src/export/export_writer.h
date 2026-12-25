@@ -60,6 +60,8 @@ struct WriterConfig {
   int height = 0;
   int fps_num = 0;  // output rate (source × interpolation): a reference for rate control
   int fps_den = 1;
+  int sar_num = 0;  // the source's pixel shape, as the player shows it (TrackInfo::sample_aspect); 0: unknown
+  int sar_den = 1;
   ColorInfo color;  // that of the converted images: the stream says it, the source's tags are not read again
   Codec codec = Codec::Hevc;
   Quality quality = Quality::VeryHigh;

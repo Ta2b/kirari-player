@@ -1,9 +1,11 @@
-// The edges of a coded picture its container asks to hide (Matroska PixelCrop, MP4 clean aperture): black
-// bars or a damaged border the author left in the stream and out of the picture. Followed like mpv does.
+// The edges of a coded picture its container asks to hide: black bars or a damaged border the author left in
+// the stream and out of the picture. Matroska's PixelCrop, which mpv follows too, and the clean aperture of
+// MP4, which mpv leaves out and the ffmpeg tool follows.
 #pragma once
 
 struct AVCodecParameters;
 struct AVFrame;
+struct AVRational;
 
 namespace kirari::media {
 
@@ -23,6 +25,12 @@ struct PictureCrop {
 // two columns or lines sharing one of chroma, and the right and the bottom so that what remains is even too.
 // Nothing asked, or a request that would leave no playable picture: no crop.
 PictureCrop container_crop(const AVCodecParameters& par);
+
+// The pixel shape of a Matroska that hides its edges, from the one FFmpeg reads. The standard gives the
+// display size of what is shown, and FFmpeg divides it so; MKVToolNix, where most of these files come from,
+// leaves the display size of the whole picture, which would stretch what is shown. Read on the whole picture,
+// as mpv does (demuxer-mkv-crop-compat), unless the shape FFmpeg reads is the stream's own, or square.
+AVRational shown_shape(const AVRational& read, const AVCodecParameters& par);
 
 // The frame's crop, if it still has the size the container announced: a stream that changes its size on the
 // way is no longer the picture the container describes. FFmpeg's own fields carry it to to_decoded_frame.

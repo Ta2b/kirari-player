@@ -269,7 +269,8 @@ struct FontBudget {
 
 // An attachment that is not a font is not copied at all: FFmpeg already keeps a whole copy of it, a second
 // one is waste.
-std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kind, FontBudget& fonts) {
+std::expected<TrackInfo, Refusal> describe(const AVFormatContext& format, const AVStream& stream,
+                                           TrackKind kind, FontBudget& fonts) {
   const AVCodecParameters& par = *stream.codecpar;
   std::shared_ptr<const CodecParameters> parameters;
   if (kind != TrackKind::Attachment ||
@@ -311,8 +312,9 @@ std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kin
       info.inverse_telecine = true;
       info.frame_rate = {24000, 1001};
     }
-    const AVRational sar =
+    AVRational sar =
         stream.sample_aspect_ratio.num > 0 ? stream.sample_aspect_ratio : par.sample_aspect_ratio;
+    if (std::string_view(format.iformat->name).starts_with("matroska")) sar = shown_shape(sar, par);
     if (sar.num > 0 && sar.den > 0) info.sample_aspect = {sar.num, sar.den};
     switch (par.color_space) {
       case AVCOL_SPC_BT709:
@@ -413,7 +415,7 @@ static std::expected<void, Refusal> describe_streams(const AVFormatContext& form
                stream.codecpar->extradata_size, kMaxAttachmentBytes >> 20, kMaxAttachedFonts);
     if (*kind == TrackKind::Video && stream.codecpar->color_space == AVCOL_SPC_BT2020_CL)
       log.warn("{}: constant-luminance BT.2020 matrix not supported, guessed from the size", shown);
-    auto info = describe(stream, *kind, fonts);
+    auto info = describe(format, stream, *kind, fonts);
     if (!info) return std::unexpected(info.error());
     info->programs = programs_of(format, stream);
     if (info->crop.any())

@@ -340,7 +340,8 @@ class Writer {
     video_->time_base = out_.encoder->time_base;
     video_->avg_frame_rate = spec_.frame_rate;
     video_->codecpar->field_order = spec_.fields == Fields::Progressive ? spec_.field_order : AV_FIELD_TT;
-    video_->sample_aspect_ratio = spec_.sample_aspect;
+    video_->sample_aspect_ratio =
+        spec_.container_aspect.num > 0 ? spec_.container_aspect : spec_.sample_aspect;
     video_->disposition = AV_DISPOSITION_DEFAULT;
     if (spec_.color.hdr10) add_hdr10(*video_->codecpar);
     if (spec_.hidden_edges != std::array<std::uint32_t, 4>{})

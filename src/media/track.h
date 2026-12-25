@@ -86,6 +86,9 @@ struct TrackInfo {
   // Its images are rebuilt from their fields: Deinterlacer needs every line of them, and the repeated fields
   // the pictures announce.
   constexpr bool in_fields() const { return interlaced || telecined(); }
+  // The analysis may take its images reduced by NVDEC: neither the fields nor the hidden edges would come out
+  // of them.
+  constexpr bool reducible() const { return !in_fields() && !crop.any(); }
   Rational sample_aspect;  // pixel shape (SAR): the stream's, otherwise the container's; {0, 1} if unknown
   // What the container tags (codecpar): nothing if unset, or outside these three values.
   std::optional<ColorMatrix> color_matrix;

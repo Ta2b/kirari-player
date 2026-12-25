@@ -207,12 +207,6 @@ void Muxer::abandon() {
   }
 }
 
-AVRational Muxer::source_aspect() const {
-  if (source_video_ < 0) return {0, 1};
-  const AVStream& video = *input_->streams[source_video_];
-  return video.sample_aspect_ratio.num > 0 ? video.sample_aspect_ratio : video.codecpar->sample_aspect_ratio;
-}
-
 std::int64_t Muxer::bytes() const {
   return output_ != nullptr && output_->pb != nullptr ? avio_tell(output_->pb) : written_;
 }

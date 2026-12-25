@@ -100,6 +100,21 @@ int sample(const DecodedFrame& frame, int plane, int x, int y, int bits) {
   return static_cast<int>(bytes[offset]) | (static_cast<int>(bytes[offset + 1]) << 8);
 }
 
+// What a container announces of a picture whose edges it hides: top, bottom, left, right.
+struct FreeParameters {
+  void operator()(AVCodecParameters* par) const { avcodec_parameters_free(&par); }
+};
+using Parameters = std::unique_ptr<AVCodecParameters, FreeParameters>;
+Parameters cropped_parameters(int width, int height, std::array<std::uint32_t, 4> edges) {
+  Parameters par(avcodec_parameters_alloc());
+  par->width = width;
+  par->height = height;
+  auto* data = av_packet_side_data_new(&par->coded_side_data, &par->nb_coded_side_data,
+                                       AV_PKT_DATA_FRAME_CROPPING, 4 * edges.size(), 0);
+  for (std::size_t i = 0; i < edges.size(); ++i) AV_WL32(data->data + 4 * i, edges[i]);
+  return par;
+}
+
 }  // namespace
 
 TEST_CASE("VideoDecoder: exact FFV1 pixels, pts and durations in microseconds", "[media][decoder]") {
@@ -356,16 +371,64 @@ TEST_CASE("VideoDecoder: the colour is guessed from the whole picture, not from 
   CHECK(announced->matrix == frames[0].color.matrix);
 }
 
+TEST_CASE("VideoDecoder: a Matroska whose display size is the whole picture's is not stretched",
+          "[media][decoder][crop]") {
+  // MKVToolNix leaves DisplayWidth and DisplayHeight at 64x48, square pixels: divided by the 56x36 shown,
+  // they give 6:7.
+  auto demuxer = Demuxer::open(test::require_clip(test::ClipSpec{.name = "hidden-edges-display.mkv",
+                                                                 .frames = 1,
+                                                                 .container_aspect = {6, 7},
+                                                                 .hidden_edges = {8, 4, 6, 2}}));
+  REQUIRE(demuxer);
+  CHECK(demuxer->tracks()[0].width == 56);
+  CHECK(demuxer->tracks()[0].sample_aspect == Rational{1, 1});
+}
+
+TEST_CASE("VideoDecoder: a stream of another size than the file announces keeps its edges",
+          "[media][decoder][crop]") {
+  const Parameters par = cropped_parameters(1920, 1080, {140, 140, 0, 0});
+  const PictureCrop crop = container_crop(*par);
+  const FramePtr frame(av_frame_alloc());
+  frame->width = 1920;
+  frame->height = 1080;
+  ask_crop(*frame, crop, *par);
+  CHECK(frame->crop_top == 140);
+  CHECK(frame->crop_bottom == 140);
+  const FramePtr other(av_frame_alloc());
+  other->width = 1280;
+  other->height = 720;
+  ask_crop(*other, crop, *par);
+  CHECK(other->crop_top == 0);
+  CHECK(other->crop_bottom == 0);
+}
+
+TEST_CASE("shown_shape: the display size of the whole picture, or of what is shown",
+          "[media][decoder][crop]") {
+  const auto shape_of = [](AVRational read, AVRational stream, std::array<std::uint32_t, 4> edges) {
+    const Parameters par = cropped_parameters(1280, 720, edges);
+    par->sample_aspect_ratio = stream;
+    return av_q2d(shown_shape(read, *par));
+  };
+  constexpr AVRational kUnknown{0, 1};
+  // 1280x720 divided by 1280x536 (MKVToolNix); 1280x536, as the standard has it.
+  CHECK(shape_of({67, 90}, kUnknown, {92, 92, 0, 0}) == Catch::Approx(1.0));
+  CHECK(shape_of({67, 90}, {1, 1}, {92, 92, 0, 0}) == Catch::Approx(1.0));
+  CHECK(shape_of({1, 1}, {1, 1}, {92, 92, 0, 0}) == 1.0);
+  // An edge of two lines: both readings are near square, the exact one is kept.
+  CHECK(shape_of({718, 720}, {1, 1}, {2, 0, 0, 0}) == Catch::Approx(1.0));
+  CHECK(shape_of({1, 1}, {1, 1}, {2, 0, 0, 0}) == 1.0);
+  // Pixels that are not square: the stream's own shape tells the two apart, otherwise as mpv reads it.
+  CHECK(shape_of({4, 3}, {4, 3}, {92, 92, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  CHECK(shape_of({4 * 67, 3 * 90}, {4, 3}, {92, 92, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  CHECK(shape_of({4 * 67, 3 * 90}, kUnknown, {92, 92, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  // No edge hidden, or no shape: left alone.
+  CHECK(shape_of({4, 3}, kUnknown, {0, 0, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  CHECK(shown_shape(kUnknown, *cropped_parameters(1280, 720, {92, 92, 0, 0})).num == 0);
+}
+
 TEST_CASE("container_crop: a request that leaves no picture is ignored", "[media][decoder][crop]") {
   const auto crop_of = [](std::array<std::uint32_t, 4> edges) {
-    const std::unique_ptr<AVCodecParameters, void (*)(AVCodecParameters*)> par(
-        avcodec_parameters_alloc(), [](AVCodecParameters* p) { avcodec_parameters_free(&p); });
-    par->width = 1920;
-    par->height = 1080;
-    auto* data = av_packet_side_data_new(&par->coded_side_data, &par->nb_coded_side_data,
-                                         AV_PKT_DATA_FRAME_CROPPING, 16, 0);
-    for (std::size_t i = 0; i < 4; ++i) AV_WL32(data->data + 4 * i, edges[i]);
-    return container_crop(*par);
+    return container_crop(*cropped_parameters(1920, 1080, edges));
   };
   CHECK(crop_of({140, 140, 0, 0}) == PictureCrop{.top = 140, .bottom = 140});
   CHECK_FALSE(crop_of({0, 0, 0, 0}).any());

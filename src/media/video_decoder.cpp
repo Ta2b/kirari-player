@@ -486,8 +486,9 @@ struct VideoDecoder::State {
         return refuse(RefusalCode::DecoderUnavailable, std::format("no {} decoder", avcodec_get_name(id)));
       }
       // The image reduced by NVDEC, otherwise the ordinary software decoder.
-      if (!options.cuvid_resize.empty() && track.in_fields()) {
-        log->info("track in fields: full-size software decoding");
+      if (!options.cuvid_resize.empty() && !track.reducible()) {
+        log->info("track {}: full-size software decoding",
+                  track.in_fields() ? "in fields" : "with hidden edges");
       } else if (!options.cuvid_resize.empty()) {
         if (const AVCodec* reduced = cuvid_decoder(id); reduced == nullptr) {
           log->info("no NVDEC decoder of {} in FFmpeg: full-size software decoding", avcodec_get_name(id));
