@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <format>
+#include <optional>
 
 namespace kirari::gpu::vk::artcnn {
 namespace {
@@ -67,11 +68,6 @@ std::uint32_t ahead_for(GpuFamily family) {
 // subgroup, and a lane costs less in a large one (RDNA in wave64).
 std::uint32_t subgroup_of(const Form& form, const net::Target& target) {
   const std::uint32_t pairs = form.strip / 2;
-  if (form.tiles) {
-    const std::uint32_t size = form.tiles->subgroup();
-    const bool fits = size >= target.subgroup_min && size <= target.subgroup_max && pairs % size == 0;
-    return fits ? size : 0;
-  }
   for (std::uint32_t size = target.subgroup_max; size != 0 && size >= target.subgroup_min; size /= 2)
     if (pairs % size == 0) return size;
   return 0;
@@ -99,27 +95,19 @@ std::optional<Form> in_strips(Form form, const Frame& frame, const net::Target& 
 }  // namespace
 
 std::string_view Form::shader() const {
-  static constexpr std::array<std::array<std::string_view, 3>, 4> kModules{{
+  static constexpr std::array<std::array<std::string_view, 3>, 2> kModules{{
       {"artcnn_c16_dot2", "artcnn_c16_f32", "artcnn_c16_f16"},
       {"artcnn_c32_dot2", "artcnn_c32_f32", "artcnn_c32_f16"},
-      {"artcnn_c16_tiles_dot2", "artcnn_c16_tiles_f32", "artcnn_c16_tiles_f16"},
-      {"artcnn_c32_tiles_dot2", "artcnn_c32_tiles_f32", "artcnn_c32_tiles_f16"},
   }};
-  return kModules[(tiles ? 2U : 0U) + (channels == 32 ? 1U : 0U)][static_cast<std::size_t>(sums)];
+  return kModules[channels == 32 ? 1U : 0U][static_cast<std::size_t>(sums)];
 }
 
 std::vector<std::uint32_t> Form::constants() const {
-  std::vector<std::uint32_t> out{strip, lanes(), ahead};
-  // gl_CooperativeMatrixLayoutColumnMajor is 1, RowMajor 0 (GLSL_KHR_cooperative_matrix).
-  if (tiles) out.insert(out.end(), {tiles->rows, tiles->inner, tiles->cols, tiles->by_columns ? 1U : 0U});
-  return out;
+  return {strip, lanes(), ahead};
 }
 
 std::string Form::key() const {
-  std::string text = std::format("{}:{}:{}:{}", shader(), ahead, strip, subgroup);
-  if (tiles)
-    text += std::format(":{}x{}x{}{}", tiles->rows, tiles->inner, tiles->cols, tiles->by_columns ? "c" : "");
-  return text;
+  return std::format("{}:{}:{}:{}", shader(), ahead, strip, subgroup);
 }
 
 std::uint32_t shared_bytes(std::uint32_t channels, std::uint32_t strip) {
@@ -149,20 +137,10 @@ std::vector<Form> forms(std::uint32_t channels, const Frame& frame, const Device
   const net::Target& target = profile.target;
   if (channels != 16 && channels != 32) return {};
   if (frame.height == 0 || frame.width == 0 || !target.f16_storage || !target.f16_math) return {};
-  std::vector<Form> out;
-  const auto offer = [&](const Form& form) {
-    if (const auto cut = in_strips(form, frame, target)) out.push_back(*cut);
-  };
-  const Form lanes{
-      .sums = sums_for(target, strict), .ahead = ahead_for(profile.family), .channels = channels};
-  if (target.matrix_units && (target.matrix_first || !strict)) {
-    Form form = lanes;
-    form.tiles = Tiles{.by_columns = matrix_b_columns_suited(profile.family)};
-    if (form.sums == Sums::Half && !target.matrix_f16_acc) form.sums = Sums::Float;
-    offer(form);
-  }
-  offer(lanes);
-  return out;
+  const auto form =
+      in_strips({.sums = sums_for(target, strict), .ahead = ahead_for(profile.family), .channels = channels},
+                frame, target);
+  return form ? std::vector{*form} : std::vector<Form>{};
 }
 
 Groups groups_of(const Form& form, const Frame& frame, std::uint32_t rows) {

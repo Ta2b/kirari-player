@@ -27,7 +27,7 @@ using artcnn::Frame;
 using artcnn::Groups;
 using artcnn::Sums;
 
-// A Radeon without matrix units; the shared memory is that of AMD's own driver unless said otherwise.
+// A Radeon; the shared memory is that of AMD's own driver unless said otherwise.
 DeviceProfile radeon(std::uint32_t shared = 32768) {
   DeviceProfile card;
   card.family = GpuFamily::AmdBeforeRdna3;
@@ -37,13 +37,6 @@ DeviceProfile radeon(std::uint32_t shared = 32768) {
   card.target.subgroup_max = 64;
   card.target.max_shared_memory = shared;
   card.target.max_workgroup_invocations = 1024;
-  return card;
-}
-// One that has them, with sums in float16.
-DeviceProfile with_matrices() {
-  DeviceProfile card = radeon();
-  card.family = GpuFamily::AmdRdna4;
-  card.target.matrix_units = card.target.matrix_first = card.target.matrix_f16_acc = true;
   return card;
 }
 
@@ -67,7 +60,7 @@ TEST_CASE("ArtCNN's kernel: the shared memory that the host counts is the module
       CHECK(*declared == artcnn::shared_bytes(channels, strip));
     }
   }
-  CHECK(modules == 12);
+  CHECK(modules == 6);
 }
 
 TEST_CASE("ArtCNN's kernel: strips and pieces cover the frame, and none is left over",
@@ -76,8 +69,8 @@ TEST_CASE("ArtCNN's kernel: strips and pieces cover the frame, and none is left 
     for (const std::uint32_t units : {0U, 1U, 4U, 16U, 32U, 60U, 96U})
       for (const Frame frame : {Frame{1, 1}, Frame{2, 3}, Frame{480, 854}, Frame{540, 960}, Frame{719, 1279},
                                 Frame{1080, 1920}, Frame{2160, 3840}}) {
-        const std::vector<Form> forms = artcnn::forms(channels, frame, with_matrices(), false);
-        REQUIRE(forms.size() == 2);
+        const std::vector<Form> forms = artcnn::forms(channels, frame, radeon(), false);
+        REQUIRE(forms.size() == 1);
         for (const Form& form : forms) {
           CHECK(form.strip / 2 % form.subgroup == 0);
           CHECK(artcnn::shared_bytes(channels, form.strip) <= 32768);
@@ -120,7 +113,7 @@ TEST_CASE("ArtCNN's kernel: the strip follows the shared memory, the subgroup th
   card = radeon();
   card.target.f16_math = false;
   CHECK(strip(16, card) == 0);
-  card = with_matrices();
+  card = radeon();
   card.target.subgroup_min = card.target.subgroup_max = 0;  // no size can be required
   CHECK(strip(16, card) == 0);
   CHECK(artcnn::forms(48, frame, radeon(), false).empty());
@@ -151,7 +144,6 @@ TEST_CASE("ArtCNN's kernel: the sums and the read-ahead that a card takes",
   const auto lanes = [](const DeviceProfile& card, bool strict) {
     const auto forms = artcnn::forms(16, {1080, 1920}, card, strict);
     REQUIRE(forms.size() == 1);
-    CHECK_FALSE(forms[0].tiles);
     return forms[0];
   };
   DeviceProfile card = radeon();
@@ -167,41 +159,9 @@ TEST_CASE("ArtCNN's kernel: the sums and the read-ahead that a card takes",
   CHECK(lanes(card, false).ahead == 0);
 }
 
-TEST_CASE("ArtCNN's kernel: the form of the matrix units comes first, where the card has them",
-          "[vk_backend][artcnn][no_device]") {
-  const auto forms = [](const DeviceProfile& card, bool strict) {
-    auto out = artcnn::forms(16, {1080, 1920}, card, strict);
-    REQUIRE_FALSE(out.empty());
-    return out;
-  };
-  DeviceProfile card = with_matrices();
-  REQUIRE(forms(card, false).size() == 2);
-  const Form first = forms(card, false)[0];
-  REQUIRE(first.tiles);
-  CHECK(first.sums == Sums::Half);
-  CHECK(first.subgroup == 32);
-  CHECK(first.tiles->by_columns);
-  CHECK(forms(card, true)[0].sums == Sums::Float);
-  card.target.matrix_f16_acc = false;
-  CHECK(forms(card, false)[0].sums == Sums::Float);
-  CHECK(forms(card, false)[1].sums == Sums::Half);
-  card.target.f16_dot2 = true;
-  CHECK(forms(card, false)[0].sums == Sums::Paired);
-  card.family = GpuFamily::NvidiaAda;
-  CHECK_FALSE(forms(card, false)[0].tiles->by_columns);
-  // A tile takes a subgroup of 32.
-  card.target.subgroup_min = 64;
-  CHECK_FALSE(forms(card, false).front().tiles);
-  // Matrix units that nobody has identified: only where a check follows.
-  card = with_matrices();
-  card.target.matrix_first = false;
-  CHECK(forms(card, false).size() == 2);
-  CHECK_FALSE(forms(card, true).front().tiles);
-}
-
 TEST_CASE("ArtCNN's kernel: the key of its artifact says its frame, its pieces and its form",
           "[vk_backend][artcnn][no_device]") {
-  const Form form = artcnn::forms(16, {1080, 1920}, with_matrices(), false).front();
+  const Form form = artcnn::forms(16, {1080, 1920}, radeon(), false).front();
   const ArtcnnKey key{.frame = {1080, 1920}, .rows = 54, .form = form.key()};
   CHECK(artcnn_artifact_key_parse(artcnn_artifact_key(key)) == key);
   const auto differs = [&](auto change) {
@@ -214,9 +174,6 @@ TEST_CASE("ArtCNN's kernel: the key of its artifact says its frame, its pieces a
   CHECK(differs([](Form& f) { f.channels = 32; }));
   CHECK(differs([](Form& f) { f.strip = 64; }));
   CHECK(differs([](Form& f) { f.subgroup = 16; }));
-  CHECK(differs([](Form& f) { f.tiles.reset(); }));
-  CHECK(differs([](Form& f) { f.tiles->by_columns = false; }));
-  CHECK(differs([](Form& f) { f.tiles->rows = 8; }));
   for (const char* const bad :
        {"", "artcnn-vk:", "artcnn-vk:1080", "artcnn-vk:1080x", "artcnn-vk:0x4:6:a", "artcnn-vk:-2x4:6:a",
         "artcnn-vk:4x4:7:a", "artcnn-vk:4x4:0:a", "artcnn-vk:4x4:6:", "artcnn-vk:4x4:a",

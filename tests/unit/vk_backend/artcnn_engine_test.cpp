@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
-#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -30,7 +29,6 @@ namespace {
 using artcnn::Form;
 using artcnn::Frame;
 using artcnn::Sums;
-using artcnn::Tiles;
 
 std::filesystem::path model_file(std::uint32_t channels) {
   return std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) /
@@ -133,8 +131,6 @@ struct Bounds {
 constexpr Bounds kFloatSums{.noise = {.db = 66.0, .worst = 0.004}, .flat = {.db = 78.0, .worst = 0.0015}};
 // A noise is what sums in float16 lose the most on: 70 to 73 dB on frames of films.
 constexpr Bounds kHalfSums{.noise = {.db = 53.0, .worst = 0.02}, .flat = {.db = 66.0, .worst = 0.005}};
-// The sums of a matrix product go through the shared memory, in float16, before their bias comes.
-constexpr Bounds kTileFloatSums{.noise = {.db = 66.0, .worst = 0.004}, .flat = {.db = 74.0, .worst = 0.0015}};
 
 void check(NetRig& rig, const Form& form, const Case& c, const Bounds& bounds) {
   const onnx::ArtcnnNative net = read_net(c.channels);
@@ -160,52 +156,6 @@ void check_lanes(NetRig& rig, Sums sums, const Bounds& bounds) {
            .strip = c.strip,
            .subgroup = std::min(rig.target.subgroup_max, c.strip / 2)},
           c, bounds);
-}
-
-// The largest product of float16 matrices, with these sums, that a subgroup of the device makes for the
-// kernel. The backend only takes 16 × 16 × 16, which a software device does not have. Skips without any.
-Tiles tiles_of(const NetRig& rig, VkComponentTypeKHR sums) {
-  constexpr const char* kNone = "no product of float16 matrices by subgroup with these sums";
-  if (!rig.context->caps().enabled.cooperative_matrix) SKIP(kNone);
-  const auto query = reinterpret_cast<PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR>(
-      rig.context->get_instance_proc_addr()(rig.context->instance(),
-                                            "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR"));
-  REQUIRE(query != nullptr);
-  std::uint32_t count = 0;
-  REQUIRE(query(rig.context->physical_device(), &count, nullptr) == VK_SUCCESS);
-  std::vector<VkCooperativeMatrixPropertiesKHR> offered(
-      count, VkCooperativeMatrixPropertiesKHR{.sType = VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR});
-  REQUIRE(query(rig.context->physical_device(), &count, offered.data()) == VK_SUCCESS);
-  std::optional<Tiles> best;
-  for (const VkCooperativeMatrixPropertiesKHR& p : offered) {
-    const Tiles tiles{.rows = p.MSize, .inner = p.KSize, .cols = p.NSize};
-    const bool takes = p.scope == VK_SCOPE_SUBGROUP_KHR && p.AType == VK_COMPONENT_TYPE_FLOAT16_KHR &&
-                       p.BType == VK_COMPONENT_TYPE_FLOAT16_KHR && p.CType == sums && p.ResultType == sums &&
-                       p.saturatingAccumulation == VK_FALSE && 16 % p.KSize == 0 && 16 % p.NSize == 0 &&
-                       p.KSize >= 8 && p.NSize >= 8 && 32 % p.MSize == 0 &&
-                       tiles.subgroup() >= rig.target.subgroup_min &&
-                       tiles.subgroup() <= rig.target.subgroup_max;
-    if (takes && (!best || tiles.subgroup() > best->subgroup())) best = tiles;
-  }
-  if (!best) SKIP(kNone);
-  return best.value_or(Tiles{});
-}
-
-void check_tiles(NetRig& rig, Sums sums, const Bounds& bounds) {
-  Tiles tiles =
-      tiles_of(rig, sums == Sums::Half ? VK_COMPONENT_TYPE_FLOAT16_KHR : VK_COMPONENT_TYPE_FLOAT32_KHR);
-  for (std::size_t i = 0; i < kCases.size(); ++i) {
-    const Case& c = kCases[i];
-    tiles.by_columns = i % 2 != 0;
-    check(rig,
-          {.sums = sums,
-           .tiles = tiles,
-           .ahead = c.ahead,
-           .channels = c.channels,
-           .strip = c.strip,
-           .subgroup = tiles.subgroup()},
-          c, bounds);
-  }
 }
 
 // Skips where the kernel cannot run.
@@ -234,25 +184,6 @@ TEST_CASE("ArtCNN's kernel: paired products against the processor", "[vk_backend
   NetRig rig = make_rig();
   if (!rig.context->caps().enabled.mixed_float_dot) SKIP("no VK_VALVE_shader_mixed_float_dot_product");
   check_lanes(rig, Sums::Paired, kFloatSums);
-}
-
-TEST_CASE("ArtCNN's kernel: matrix products, sums in float, against the processor",
-          "[vk_backend][artcnn][parity]") {
-  NetRig rig = make_rig();
-  check_tiles(rig, Sums::Float, kTileFloatSums);
-}
-
-TEST_CASE("ArtCNN's kernel: matrix products, sums in float16, against the processor",
-          "[vk_backend][artcnn][parity]") {
-  NetRig rig = make_rig();
-  check_tiles(rig, Sums::Half, kHalfSums);
-}
-
-TEST_CASE("ArtCNN's kernel: matrix products, paired products at both ends, against the processor",
-          "[vk_backend][artcnn][parity]") {
-  NetRig rig = make_rig();
-  if (!rig.context->caps().enabled.mixed_float_dot) SKIP("no VK_VALVE_shader_mixed_float_dot_product");
-  check_tiles(rig, Sums::Paired, kTileFloatSums);
 }
 
 }  // namespace kirari::gpu::vk::test

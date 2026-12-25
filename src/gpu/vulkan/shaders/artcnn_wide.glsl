@@ -1,8 +1,7 @@
 // ArtCNN in one dispatch (artcnn.comp): the activations on their way from a layer to the next, and the three
 // wide layers. A wide layer is a 3 × 3 of all the channels through Winograd F(2,3) in both directions: for
 // two rows of two columns, sixteen products of the channels instead of thirty-six. The layer before leaves
-// its rows at the four vertical points. The products are made by the lanes (artcnn_lanes.glsl) or by the
-// matrix units of the card (artcnn_tiles.glsl).
+// its rows at the four vertical points.
 #ifndef KIRARI_ARTCNN_WIDE_GLSL
 #define KIRARI_ARTCNN_WIDE_GLSL
 
@@ -40,11 +39,7 @@ void give_wide(inout f16vec2 was[2][8], f16vec2 n[2][8]) {
 
 // --- Wide layers ---
 
-#ifdef KIRARI_ARTCNN_TILES
-#include "artcnn_tiles.glsl"
-#else
 #include "artcnn_lanes.glsl"
-#endif
 
 // The wide layer k, 0 to 2: its rows y and y + 1, of the column x.
 void wide_layer(uint k, int y, int x, bool rim, out f16vec2 n[2][8]) {

@@ -3,7 +3,6 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,18 +20,6 @@ enum class Sums : std::uint8_t {
   Half,    // in float16: twice the products of Float on a card without the paired one
 };
 
-// The matrix product of a subgroup, when the matrix units of the card make those of the wide layers
-// (shaders/artcnn_tiles.glsl). Its sums are in float16 with Sums::Half, in float otherwise.
-struct Tiles {
-  std::uint32_t rows = 16;   // pairs of columns
-  std::uint32_t inner = 16;  // channels read
-  std::uint32_t cols = 16;   // channels made
-  bool by_columns = false;   // the weights, stored by channel made instead of by channel read
-  // One by subgroup, of this size.
-  std::uint32_t subgroup() const { return rows * cols / 8; }
-  friend bool operator==(const Tiles&, const Tiles&) = default;
-};
-
 // Of the source; the output is twice as large.
 struct Frame {
   std::uint32_t height = 0;
@@ -43,7 +30,6 @@ struct Frame {
 // A module and its constants.
 struct Form {
   Sums sums = Sums::Half;
-  std::optional<Tiles> tiles;  // nothing: the lanes make all the products
   std::uint32_t ahead = 0;     // products between the reading of a weight and its use, 0 to 3
   std::uint32_t channels = 0;  // of the network, 16 or 32
   std::uint32_t strip = 0;     // columns of a group, those that it loses at its edges included
@@ -70,9 +56,8 @@ std::uint32_t shared_bytes(std::uint32_t channels, std::uint32_t strip);
 // it spills into memory (Intel; compiled off card with Mesa's compiler). Apple's chips: never tried.
 bool suits(GpuFamily family);
 
-// The forms that the device can run, the one of the matrix units first; none if it misses float16
-// computation or storage, a required subgroup size, enough shared memory or invocations. strict: float sums
-// only, and no matrix units that nobody has identified.
+// The forms that the device can run; none if it misses float16 computation or storage, a required subgroup
+// size, enough shared memory or invocations. strict: float sums only.
 std::vector<Form> forms(std::uint32_t channels, const Frame& frame, const DeviceProfile& profile,
                         bool strict);
 

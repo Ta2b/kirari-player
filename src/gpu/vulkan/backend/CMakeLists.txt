@@ -145,20 +145,14 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_lane_wino_dot2_f16|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_DOT2"
     "net_conv_lane_wino_dot2g_f16|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_DOT2,KIRARI_DOT2_GLSL"
     "net_conv_lane_wino_f16p|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_PACKED"
-    # The whole of ArtCNN by network width, by whoever makes the products of its wide layers, the lanes or the
-    # matrix units (_tiles), and by sums (nets/artcnn/plan.h); _dot2 outside spirv-opt and spirv-val too.
+    # The whole of ArtCNN by network width and by sums (nets/artcnn/plan.h); _dot2 outside spirv-opt and
+    # spirv-val too.
     "artcnn_c16_dot2|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=16,KIRARI_ARTCNN_DOT2"
     "artcnn_c16_f32|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=16,KIRARI_ARTCNN_F32"
     "artcnn_c16_f16|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=16"
     "artcnn_c32_dot2|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=32,KIRARI_ARTCNN_DOT2"
     "artcnn_c32_f32|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=32,KIRARI_ARTCNN_F32"
-    "artcnn_c32_f16|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=32"
-    "artcnn_c16_tiles_dot2|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=16,KIRARI_ARTCNN_TILES,KIRARI_ARTCNN_DOT2"
-    "artcnn_c16_tiles_f32|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=16,KIRARI_ARTCNN_TILES,KIRARI_ARTCNN_F32"
-    "artcnn_c16_tiles_f16|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=16,KIRARI_ARTCNN_TILES"
-    "artcnn_c32_tiles_dot2|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=32,KIRARI_ARTCNN_TILES,KIRARI_ARTCNN_DOT2"
-    "artcnn_c32_tiles_f32|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=32,KIRARI_ARTCNN_TILES,KIRARI_ARTCNN_F32"
-    "artcnn_c32_tiles_f16|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=32,KIRARI_ARTCNN_TILES")
+    "artcnn_c32_f16|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=32")
 
 # The library loaded at run time links these static libraries: position-independent code.
 set_target_properties(kirari_vk_backend kirari_vk_compute kirari_lower kirari_kernels kirari_core_log kirari_core_os kirari_core PROPERTIES POSITION_INDEPENDENT_CODE ON)

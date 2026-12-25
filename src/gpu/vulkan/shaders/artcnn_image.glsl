@@ -74,7 +74,7 @@ void clear_group() {
   const uint lane = role * kPairs + pair;
   // The first two slots of each run.
   for (uint i = lane; i < kPlanes * kEights * 2u * 2u; i += gl_WorkGroupSize.x)
-    acts[i / (2u * kPitch) * kPitch * kRun + i % (2u * kPitch)] = uvec4(0u);
+    acts[i / 2u * kRun + i % 2u] = uvec4(0u);
   for (uint i = lane; i < 8u * kLumaRun; i += gl_WorkGroupSize.x) lumas[i] = kBlack;
 }
 

@@ -39,19 +39,9 @@ layout(push_constant) uniform Frame {
 const uint kPlanes = 6u, kSumsPlane = 4u;
 const uint kRun = kPairs + 2u;
 shared uvec4 acts[kPlanes * kEights * 2u * kRun];
-// kPitch: uvec4 from a pair of columns to the next one. A tile reads sixteen channels of a pixel at once: they
-// follow each other.
-#ifdef KIRARI_ARTCNN_TILES
-const uint kPitch = 2u;
-uint act_at(uint plane, uint eight, uint odd, uint slot) {
-  return (((plane * 2u + odd) * (kEights / 2u) + (eight >> 1u)) * kRun + slot) * kPitch + (eight & 1u);
-}
-#else
-const uint kPitch = 1u;
 uint act_at(uint plane, uint eight, uint odd, uint slot) {
   return ((plane * kEights + eight) * 2u + odd) * kRun + slot;
 }
-#endif
 
 // The luma − 0.5, by pairs of columns: three pairs before the first of the strip, two after the last. A ring
 // of eight rows.
