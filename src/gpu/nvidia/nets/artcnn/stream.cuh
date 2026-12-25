@@ -3,7 +3,7 @@
 // its shared memory. The memory of the card only sees the frame come in, the enlarged one go out and, with 32
 // channels on an RTX 30 or 40, the last columns of a strip for the next one.
 //
-// The network is folded first (nets/artcnn/pack.h): its linear layers go two by two into 5×5 ones. What is
+// The network is folded first (onnx/artcnn_fold.h): its linear layers go two by two into 5×5 ones. What is
 // left is a 5×5 of the luma, three 3×3 of C channels, and a last 5×5 that gives the four phases of the
 // enlarged luma. An activation follows the first four.
 //

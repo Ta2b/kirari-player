@@ -1,0 +1,73 @@
+#version 450
+// The whole of ArtCNN in one dispatch, in float16 (nets/artcnn/engine.h).
+// The activations never leave the registers and the shared memory of the card: its own memory only sees the
+// frame come in and the enlarged one go out. The network is folded as for the CUDA kernel
+// (onnx/artcnn_fold.h): a 5 × 5 from the luma, the first layer; three 3 × 3 of all the channels, the wide
+// ones; a 5 × 5 to the four phases of the enlarged luma, the last layer, to which a 5 × 5 of the luma itself
+// is added, the skip. An activation follows the first four.
+//
+// A group goes down a strip of kStrip columns, over a piece of `rows` rows, two rows at a time. In such a
+// stage the layers follow one another, each a row and a column behind the one before: what it reads is there,
+// the neighbours in shared memory and the rows above in the registers. At the stage y, for the column c of the
+// strip:
+//
+//   the frame comes in       rows y + 2, y + 3
+//   first layer              rows y, y + 1            column left + c
+//   wide layer k             rows y − 1 − k, y − k    column left + c − 1 − k
+//   last layer and skip      add to the sums of rows y − 5 to y
+//   the frame goes out       rows y − 5, y − 4        column left + c − 5
+//
+// So a strip loses five columns on each side, and a piece starts with stages that only make what its first
+// rows read. A lane makes one column of the strip and sixteen channels, for the two rows. The lanes of a
+// subgroup have the same role, the parity of their column and their part of the channels: a weight is read
+// once for all of them.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_control_flow_attributes : require
+
+#include "artcnn_group.glsl"
+#include "artcnn_weights.glsl"
+#include "artcnn_border.glsl"
+#include "artcnn_wide.glsl"
+#include "artcnn_last.glsl"
+#include "artcnn_luma.glsl"
+#include "artcnn_image.glsl"
+
+void main() {
+  place_lane();
+  clear_group();
+  barrier();
+  const int top = int(gl_WorkGroupID.y) * frame.rows, bottom = min(top + frame.rows, frame.height);
+  const int column = left + int(2u * pair + side);  // that the first layer makes
+  // Nothing to make above the frame: its first piece starts three stages further.
+  for (int y = top == 0 ? -3 : top - 9; y - 5 < bottom; y += 2) {
+    const bool rim = left < 1 || left + int(kStrip) >= frame.width || y <= 3 || y + 2 >= frame.height;
+    image_in(y + 2);
+    barrier();
+    if (y + 1 >= max(top - 5, 0)) first_layer(y, rim);
+    barrier();
+    f16vec2 n[2][8];  // what the last of them makes
+    for (uint k = 0u; k < 3u; ++k) {
+      const bool made = y - int(k) >= max(top - 4 + int(k), 0);
+      if (made) wide_layer(k, y - 1 - int(k), column - 1 - int(k), rim, n);
+      if (k == 2u) break;
+      if (made) {
+        give_wide(held[1], n);
+        barrier();
+      }
+      turn_held();
+    }
+    if (y - 2 >= max(top - 2, 0)) {
+      last_layer(n, y - 5, column - 3, rim);
+      barrier();
+      take_gifts();
+    }
+    if (y >= top) skip_layer(y - 1, rim);
+    // Either way a barrier: the luma of the next stage takes the place of rows that the skip has just read.
+    if (y - 5 >= top) image_out(y - 5, bottom);
+    else barrier();
+    next_rows();
+  }
+}

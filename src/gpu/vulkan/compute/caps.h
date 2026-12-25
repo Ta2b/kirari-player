@@ -72,6 +72,8 @@ struct DeviceCaps {
   std::uint32_t max_storage_buffer_range = 0;
   VkDeviceSize min_storage_buffer_alignment = 0;
   std::uint32_t max_image_dimension_2d = 0;
+  // Compute units of a Radeon, streaming multiprocessors of a GeForce; 0 when the driver does not say.
+  std::uint32_t compute_units = 0;
   // Images that a kernel can bind: sampled, each with its sampler, and stored. Vulkan guarantees 16 and 4.
   std::uint32_t max_sampled_images = 0;
   std::uint32_t max_stored_images = 0;

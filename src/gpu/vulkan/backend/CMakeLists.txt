@@ -56,6 +56,11 @@ kirari_add_module(vk_backend
     net/weights.cpp
     sched/queue.cpp
     io/reduce_weights.cpp
+    nets/artcnn/backend.cpp
+    nets/artcnn/engine.cpp
+    nets/artcnn/pack.cpp
+    nets/artcnn/plan.cpp
+    nets/artcnn/race.cpp
     nets/rife/fused_engine.cpp
     nets/rife/textures.cpp
     nets/tfix/fused_engine.cpp
@@ -140,7 +145,15 @@ kirari_add_spirv(kirari_vk_backend
     # Target::lane_wino: Winograd F(4×4), one tile per lane (net/conv_lane_wino.h).
     "net_conv_lane_wino_dot2_f16|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_DOT2"
     "net_conv_lane_wino_dot2g_f16|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_DOT2,KIRARI_DOT2_GLSL"
-    "net_conv_lane_wino_f16p|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_PACKED")
+    "net_conv_lane_wino_f16p|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_PACKED"
+    # The whole of ArtCNN by network width and by sums (nets/artcnn/plan.h); _dot2 outside spirv-opt and
+    # spirv-val too.
+    "artcnn_c16_dot2|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=16,KIRARI_ARTCNN_DOT2"
+    "artcnn_c16_f32|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=16,KIRARI_ARTCNN_F32"
+    "artcnn_c16_f16|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=16"
+    "artcnn_c32_dot2|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=32,KIRARI_ARTCNN_DOT2"
+    "artcnn_c32_f32|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=32,KIRARI_ARTCNN_F32"
+    "artcnn_c32_f16|${shaders}/artcnn.comp|KIRARI_ARTCNN_CHANNELS=32")
 
 # The library loaded at run time links these static libraries: position-independent code.
 set_target_properties(kirari_vk_backend kirari_vk_compute kirari_lower kirari_kernels kirari_core_log kirari_core_os kirari_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
