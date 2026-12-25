@@ -4,7 +4,7 @@
 // two, its motion: the flow 1 × 4 × H × W and the mask 1 × 1 × H × W of the final warp. The images of an
 // input are in its planes, or left where the chain has them (nets/rife/filled.h). What a call computes
 // on its way lives in the lane's shared area (SharedActivations), or where its motion goes. Not the images
-// and their encodings, which the engine keeps from one call to the next (nets/rife/ring.h). The backend
+// and their encodings, which the engine keeps from one call to the next (gpu/image_ring.h). The backend
 // orders the lanes on the engine: they never run it at the same time.
 #pragma once
 
@@ -20,16 +20,21 @@
 #include <vector>
 
 #include "gpu/backend.h"
+#include "gpu/image_ring.h"
 #include "gpu/nvidia/nets/rife/encoder.h"
 #include "gpu/nvidia/nets/rife/filled.h"
 #include "gpu/nvidia/nets/rife/head.h"
-#include "gpu/nvidia/nets/rife/ring.h"
 #include "gpu/nvidia/nets/rife/tables.h"
 #include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/tensor_access.h"
 
 namespace kirari::gpu::cuda {
+
+namespace rife {
+// The addresses of the inputs, the second zero without.
+using Ring = ImageRing<std::array<std::uintptr_t, 2>>;
+}  // namespace rife
 
 class InterpolationEngine : public Engine {
  public:

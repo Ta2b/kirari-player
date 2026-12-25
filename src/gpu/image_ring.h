@@ -1,7 +1,7 @@
-// The images that an engine that interpolates keeps encoded from one call to the next: the two of a pair for
-// RIFE, the three of a trio for DistilDRBA. They turn in as many slots. When a call starts from the last
-// images of the previous one, as announced (Engine::next_times_only, next_pair_follows), only its last image
-// is encoded, in the slot of the one that leaves; when it takes the same ones, none is.
+// The images that an engine that interpolates keeps encoded from one call to the next, CUDA or Vulkan: the
+// two of a pair for RIFE, the three of a trio for DistilDRBA. They turn in as many slots. When a call starts
+// from the last images of the previous one, as announced (Engine::next_times_only, next_pair_follows), only
+// its last image is encoded, in the slot of the one that leaves; when it takes the same ones, none is.
 #pragma once
 
 #include <array>
@@ -9,18 +9,19 @@
 #include <cstdint>
 #include <optional>
 
-namespace kirari::gpu::cuda::rife {
+namespace kirari::gpu {
 
-class Ring {
+// From: where the images of a call come from, comparable: addresses, or views of buffers.
+template <class From>
+class ImageRing {
  public:
+  using Inputs = From;
   // The encoder's work at a call: all the images, the last one, none.
   enum class Encode : std::uint8_t { kAll, kLast, kNone };
   struct Pass {
     Encode encode = Encode::kAll;
     unsigned first = 0;  // the slot of the first image, those of the others after it
   };
-  // Where the images of a call come from.
-  using Inputs = std::array<std::uintptr_t, 2>;
   // The calls by encoder work, since the start.
   struct Counts {
     std::uint64_t all = 0;
@@ -28,7 +29,7 @@ class Ring {
     std::uint64_t none = 0;
   };
 
-  explicit Ring(unsigned images) : images_(images) {}
+  explicit ImageRing(unsigned images) : images_(images) {}
 
   // The announcement of the next call.
   void announce_same() { hint_ = Hint::kSame; }
@@ -52,6 +53,8 @@ class Ring {
     ++counts_[static_cast<std::size_t>(pass.encode)];
     return pass;
   }
+  // The inputs of the last call, if it ended well.
+  const Inputs* last() const { return kept_ ? &kept_->inputs : nullptr; }
   // Nothing of what the slots hold is known any more.
   void forget() {
     kept_.reset();
@@ -77,4 +80,4 @@ class Ring {
   std::array<std::uint64_t, 3> counts_{};
 };
 
-}  // namespace kirari::gpu::cuda::rife
+}  // namespace kirari::gpu

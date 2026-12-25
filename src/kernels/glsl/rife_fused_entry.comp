@@ -1,9 +1,9 @@
 #version 450
 // Fused RIFE, input of block 0: 15 channels, 2 × 2 mean (centered in each d × d square) of images A and B, of
 // their encodings and of the instant. See rife_fused.glsl.
+#extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
-#include "rife_fused.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
@@ -11,8 +11,7 @@ layout(local_size_x = 16, local_size_y = 16) in;
 // block 0's head); 0: in planes.
 layout(constant_id = 0) const uint XHWC = 0;
 
-layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;  // 11 planes
-layout(std430, binding = 1) readonly buffer Encode { KIRARI_TENSOR v[]; } encode;       // 8 planes
+layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;  // the instant (plane 6)
 layout(std430, binding = 2) writeonly buffer X { KIRARI_TENSOR v[]; } x;                // 15 downscaled planes
 
 layout(push_constant) uniform Push {
@@ -21,27 +20,30 @@ layout(push_constant) uniform Push {
   uint reduce;
   uint out_height;
   uint out_width;
+  uint first;
 } pc;
 
-float source(uint c, uint i) {
-  uint plane = pc.height * pc.width;
-  if (c < 6u) return float(input_planes.v[c * plane + i]);
-  if (c < 14u) return float(encode.v[(c - 6u) * plane + i]);
-  return float(input_planes.v[6u * plane + i]);
-}
+#include "rife_fused_sources.glsl"
 
 void main() {
-  uint ox = gl_GlobalInvocationID.x;
-  uint oy = gl_GlobalInvocationID.y;
+  const uint ox = gl_GlobalInvocationID.x;
+  const uint oy = gl_GlobalInvocationID.y;
   if (ox >= pc.out_width || oy >= pc.out_height) return;
-  uint base = pc.reduce / 2u - 1u;
-  uint i00 = (pc.reduce * oy + base) * pc.width + pc.reduce * ox + base;
-  uint out_plane = pc.out_height * pc.out_width;
-  for (uint c = 0u; c < 15u; ++c) {
-    precise float v =
-        (source(c, i00) + source(c, i00 + 1u) + source(c, i00 + pc.width) + source(c, i00 + pc.width + 1u)) * 0.25;
-    uint o = oy * pc.out_width + ox;
-    x.v[XHWC == 1u ? o * 16u + c : c * out_plane + o] = KIRARI_TENSOR(v);
+  const uint base = pc.reduce / 2u - 1u;
+  const uint px = pc.reduce * ox + base, py = pc.reduce * oy + base;
+  const uint o = oy * pc.out_width + ox;
+  precise float mean[16];
+  [[unroll]] for (uint n = 0u; n < 2u; ++n) {
+    float t[4][7];
+    [[unroll]] for (uint i = 0u; i < 4u; ++i) source_texel(n, px + (i & 1u), py + (i >> 1u), t[i]);
+    [[unroll]] for (uint c = 0u; c < 7u; ++c)
+      mean[c < 3u ? 3u * n + c : 3u + 4u * n + c] = (t[0][c] + t[1][c] + t[2][c] + t[3][c]) * 0.25;
   }
-  if (XHWC == 1u) x.v[(oy * pc.out_width + ox) * 16u + 15u] = KIRARI_TENSOR(0.0);
+  const uint at = 6u * pc.height * pc.width + py * pc.width + px;
+  mean[14] = (float(input_planes.v[at]) + float(input_planes.v[at + 1u]) + float(input_planes.v[at + pc.width]) +
+              float(input_planes.v[at + pc.width + 1u])) * 0.25;
+  mean[15] = 0.0;
+  const uint out_plane = pc.out_height * pc.out_width;
+  [[unroll]] for (uint c = 0u; c < 15u + XHWC; ++c)
+    x.v[XHWC == 1u ? o * 16u + c : c * out_plane + o] = KIRARI_TENSOR(mean[c]);
 }

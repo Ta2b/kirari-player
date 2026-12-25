@@ -300,7 +300,9 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
   }
 }
 
-void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int w, std::uint32_t seed) {
+// first: the slot of image A.
+void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int w, std::uint32_t seed,
+                     std::uint32_t first) {
   REQUIRE(kernels::rife_fused_size_valid(plan, h, w));
   const kernels::ref::RifeFusedState state = random_state(plan, h, w, seed);
   const Buffer input = upload_half(rig, state.input);
@@ -309,11 +311,17 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   std::vector<Buffer> x;
   std::vector<BufferView> y_views;
   // The glue reads the warp sources stored per pixel (rife_fused_pack.comp) and the Y stored by phase.
-  const Buffer sources = half_buffer(rig, std::size_t{16} * static_cast<std::size_t>(h * w));
-  run(rig, [&](Recorder& r) {
-    return record_rife_fused_pack_sources(*rig.pipelines, r, h, w, input.view(), encode.view(),
-                                          sources.view());
-  });
+  const auto plane = static_cast<VkDeviceSize>(h) * static_cast<VkDeviceSize>(w) * 2;
+  const Buffer texels = half_buffer(rig, std::size_t{16} * static_cast<std::size_t>(h * w));
+  const RifeSources sources{.texels = texels.view(), .first = first};
+  for (std::uint32_t image = 0; image < 2; ++image) {
+    run(rig, [&](Recorder& r) {
+      return record_rife_fused_pack(*rig.pipelines, r, h, w,
+                                    require_value(input.view(3 * image * plane, 3 * plane)),
+                                    require_value(encode.view(4 * image * plane, 4 * plane)),
+                                    require_value(texels.view(((first + image) % 2) * 8 * plane, 8 * plane)));
+    });
+  }
   for (int k = 0; k < plan.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     const kernels::FusedDims dims = kernels::rife_fused_y(plan, k, h, w);
@@ -323,7 +331,8 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
     y_views.push_back(y.back().view());
     x.push_back(half_buffer(rig, static_cast<std::size_t>(kernels::rife_fused_x(plan, k, h, w).elements())));
   }
-  INFO("plan " << plan.reduce[0] << "…" << plan.blocks << " blocks, " << w << "x" << h);
+  INFO("plan " << plan.reduce[0] << "…" << plan.blocks << " blocks, " << w << "x" << h << ", A in slot "
+               << first);
   double worst = 0.0;
   const auto check_block = [&](int k) {
     const auto dims = kernels::rife_fused_x(plan, k, h, w);
@@ -334,12 +343,12 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
     CHECK(score >= 55.0);
   };
   run(rig, [&](Recorder& r) {
-    return record_rife_fused_entry(*rig.pipelines, r, plan, h, w, input.view(), encode.view(), x[0].view());
+    return record_rife_fused_entry(*rig.pipelines, r, plan, h, w, input.view(), sources, x[0].view());
   });
   check_block(0);
   for (int k = 1; k < plan.blocks; ++k) {
     run(rig, [&](Recorder& r) {
-      return record_rife_fused_glue(*rig.pipelines, r, plan, h, w, k, input.view(), sources.view(),
+      return record_rife_fused_glue(*rig.pipelines, r, plan, h, w, k, input.view(), sources,
                                     x[static_cast<std::size_t>(k)].view(),
                                     std::span<const BufferView>(y_views).first(static_cast<std::size_t>(k)));
     });
@@ -399,7 +408,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   const Buffer compact = half_buffer(rig, 4 * area);
   run(rig, [&](Recorder& r) {
     return record_rife_fused_glue_conv(
-        *rig.pipelines, r, plan, h, w, k, input.view(), sources.view(),
+        *rig.pipelines, r, plan, h, w, k, input.view(), sources,
         std::span<const BufferView>(y_views).first(static_cast<std::size_t>(k)), params_buffer.view(), 16,
         conv.view(), compact.view());
   });
@@ -422,7 +431,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
     const Buffer matrix_flow = half_buffer(rig, 4 * area);
     run(rig, [&](Recorder& r) {
       return record_rife_fused_glue_conv_matrix(
-          *rig.pipelines, r, plan, h, w, k, input.view(), sources.view(),
+          *rig.pipelines, r, plan, h, w, k, input.view(), sources,
           std::span<const BufferView>(y_views).first(static_cast<std::size_t>(k)), weights.view(),
           bias.view(), 16, matrix_conv.view(), matrix_flow.view(), subgroup);
     });
@@ -455,7 +464,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
     const Buffer before_conv = half_buffer(rig, want_before.size());
     run(rig, [&](Recorder& r) {
       return record_rife_fused_glue_conv_matrix(
-          *rig.pipelines, r, plan, h, w, before, input.view(), sources.view(),
+          *rig.pipelines, r, plan, h, w, before, input.view(), sources,
           std::span<const BufferView>(y_views).first(static_cast<std::size_t>(before)), wide_weights.view(),
           wide_bias.view(), 32, before_conv.view(), matrix_flow.view(), subgroup);
     });
@@ -485,18 +494,18 @@ TEST_CASE("Fused RIFE: the Vulkan glue kernels follow the double-precision CPU r
   const kernels::RifeFusedPlan v425{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};
   const kernels::RifeFusedPlan v422{.blocks = 4, .reduce = {8, 4, 2, 1}};
   SECTION("4.25, 96x160") {
-    compare_kernels(rig, v425, 96, 160, 1);
+    compare_kernels(rig, v425, 96, 160, 1, 0);
   }
   SECTION("4.22 lite, 96x160") {
-    compare_kernels(rig, v422, 96, 160, 2);
+    compare_kernels(rig, v422, 96, 160, 2, 1);
   }
   // Y, twice F, stored per pixel of F (kRifeYHalves): a size the engine takes (rife_fused_size_valid), with
   // odd rows and columns of F at block 0.
   SECTION("4.25, non-square size and odd rows of blocks") {
-    compare_kernels(rig, v425, 160, 224, 3);
+    compare_kernels(rig, v425, 160, 224, 3, 1);
   }
   SECTION("4.22 lite, 64x128") {
-    compare_kernels(rig, v422, 64, 128, 4);
+    compare_kernels(rig, v422, 64, 128, 4, 0);
   }
 }
 

@@ -199,7 +199,9 @@ where they pay off:
 
 - **RIFE**: the last block only computes flow and mask (`net/head_split.h`, `keep_output_channels`); blocks
   write Y laid out by DepthToSpace phase as the glue reads it (`output_by_phase`); the first convolution of the
-  last block runs inside its glue (`rife_fused_glue_conv.comp`), so X is never written.
+  last block runs inside its glue (`rife_fused_glue_conv.comp`), so X is never written. An image is encoded once
+  and stored with its encoding in a slot of the engine (`gpu/image_ring.h`, the ring of the CUDA chain): the next
+  pair encodes the new image alone and copies nothing (18.5 → 18.1 ms on a T4 at 900 MHz, with matrices).
 - **DistilDRBA**: block 2 keeps only the 20 channels its tail reads (`kDrbaFusedReadChannels`); with matrices,
   its head runs inside the glue (`drba_fused_glue_conv_matrix.comp`); fixed channels of a pair are kept from one
   instant to the next; the tail reads Z through shared memory.
