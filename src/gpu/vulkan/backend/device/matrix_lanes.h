@@ -21,4 +21,10 @@ constexpr MatrixPlace place_in_b(std::size_t lane, std::size_t e) {
   return {.row = 2 * (lane % 4) + (e & 1U) + 8 * ((e >> 1U) & 1U), .column = lane / 4 + 8 * (e >> 2U)};
 }
 
+// The channel, among sixteen, to put in a column of the inputs or of the sums for a lane to have four in a
+// row, which a kernel then reads and writes at once.
+constexpr std::size_t channel_in_row(std::size_t column) {
+  return (column % 8 / 2 * 4) + (column & 1U) + (column / 8 * 2);
+}
+
 }  // namespace kirari::gpu::vk

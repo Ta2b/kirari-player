@@ -48,12 +48,33 @@ std::size_t leading_constant_dispatches(const lower::Graph& graph, const Program
 
 // The pipeline of a dispatch, whose constants it refers to.
 PipelineDesc pipeline_desc(const Dispatch& dispatch) {
+  const std::size_t bound = dispatch.by_address ? 0 : dispatch.bindings.size();
+  const std::size_t reached = dispatch.bindings.size() - bound;
   return {.shader = dispatch.shader,
           .constants = dispatch.constants,
-          .buffers = static_cast<std::uint32_t>(dispatch.bindings.size()),
-          .push_bytes = static_cast<std::uint32_t>(dispatch.push.size() * 4),
+          .buffers = static_cast<std::uint32_t>(bound),
+          .push_bytes =
+              static_cast<std::uint32_t>((reached * sizeof(VkDeviceAddress)) + (dispatch.push.size() * 4)),
           .spirv = spirv::words(dispatch.shader),
           .subgroup_size = dispatch.subgroup};
+}
+
+// A dispatch on the views of its bindings.
+Done record_dispatch(Recorder& recorder, const VkContext& context, const Pipeline& pipeline,
+                     const Dispatch& dispatch, std::span<const BufferView> views) {
+  if (!dispatch.by_address)
+    return recorder.dispatch(pipeline, views, {}, std::as_bytes(std::span(dispatch.push)), dispatch.groups);
+  std::vector<std::uint32_t> push;
+  push.reserve((2 * views.size()) + dispatch.push.size());
+  for (const BufferView& view : views) {
+    const VkDeviceAddress at = address_of(context, view);
+    push.push_back(static_cast<std::uint32_t>(at));
+    push.push_back(static_cast<std::uint32_t>(at >> 32U));
+  }
+  push.insert(push.end(), dispatch.push.begin(), dispatch.push.end());
+  return recorder.dispatch_reaching(pipeline,
+                                    {.reads = views.first(views.size() - 1), .writes = views.last(1)},
+                                    std::as_bytes(std::span(push)), dispatch.groups);
 }
 
 }  // namespace
@@ -301,13 +322,11 @@ std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<c
       if (!view) return std::unexpected(view.error());
       views.push_back(*view);
     }
-    const std::span<const std::byte> push = std::as_bytes(std::span(d.push));
     if (stamps != nullptr) {
       if (auto ok = stamp(static_cast<std::uint32_t>(2 * k)); !ok) return std::unexpected(ok.error());
     }
-    if (auto ok = recorder->dispatch(*pipelines_[constant_dispatches_ + k], views, {}, push, d.groups); !ok) {
+    if (auto ok = record_dispatch(*recorder, context_, *pipelines_[constant_dispatches_ + k], d, views); !ok)
       return std::unexpected(ok.error());
-    }
     if (stamps != nullptr) {
       if (auto ok = stamp(static_cast<std::uint32_t>((2 * k) + 1)); !ok) return std::unexpected(ok.error());
     }
@@ -343,10 +362,8 @@ std::expected<void, Refusal> NetEngine::run_slices(std::size_t first, std::size_
         if (!view) return std::unexpected(view.error());
         views.push_back(*view);
       }
-      if (auto ok = recorder->dispatch(*pipelines_[k], views, {}, std::as_bytes(std::span(d.push)), d.groups);
-          !ok) {
+      if (auto ok = record_dispatch(*recorder, context_, *pipelines_[k], d, views); !ok)
         return std::unexpected(ok.error());
-      }
     }
     auto recording = recorder->finish();
     if (!recording) return std::unexpected(recording.error());

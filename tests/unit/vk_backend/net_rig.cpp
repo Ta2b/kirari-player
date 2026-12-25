@@ -11,6 +11,7 @@
 #include "gpu/vulkan/backend/net/engine.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/compute/buffer.h"
+#include "gpu/vulkan/compute/recording.h"
 #include "kernels/ref/half.h"
 #include "kirari_vk_backend_tests_spirv.h"
 #include "lower/graph.h"
@@ -83,6 +84,22 @@ void require_f16(const NetRig& rig) {
   if (!rig.target.f16_storage) SKIP("no 16-bit storage on " << rig.context->caps().device_name);
 }
 
+void dirty_shared_memory(NetRig& rig) {
+  // Groups enough for each thread of a CPU driver, and each unit of a card, to run one.
+  constexpr std::uint32_t kGroups = 256;
+  const auto shader = std::ranges::find(spirv::shaders(), "shared_remains", &spirv::SpirvShader::name);
+  REQUIRE(shader != spirv::shaders().end());
+  const std::array places{rig.context->caps().max_shared_memory / 16U};
+  const Pipeline* pipeline = require_value(rig.pipelines->get(
+      {.shader = shader->name, .constants = places, .buffers = 1, .spirv = shader->words}));
+  Recorder recorder = require_value(Recorder::begin(*rig.context, *rig.memory));
+  const std::array seen{require_value(recorder.scratch(VkDeviceSize{kGroups} * 4))};
+  require_ok(recorder.dispatch(*pipeline, seen, {}, {}, {kGroups, 1, 1}));
+  const std::unique_ptr<Recording> recording = require_value(recorder.finish());
+  require_ok(rig.context->submit(*recording));
+  require_ok(rig.context->wait_on_host(recording->last_run()));
+}
+
 std::vector<net::MatrixForm> matrix_forms(NetRig& rig) {
   // The cache keeps the first module loaded under a name: a stop asked beforehand leaves the pipelines out.
   std::vector<PipelineDesc> modules;
@@ -152,6 +169,7 @@ std::vector<kirari::lower::Value> run_program(NetRig& rig, const kirari::lower::
     out_views.push_back(buffer.view());
     out_buffers.push_back(std::move(buffer));
   }
+  dirty_shared_memory(rig);
   Recording* recording = require_value(engine->recording(in_views, out_views));
   require_ok(rig.context->submit(*recording));
   require_ok(rig.context->wait_on_host(recording->last_run(), timeout));

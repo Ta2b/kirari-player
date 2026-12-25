@@ -45,6 +45,7 @@ kirari_add_module(vk_backend
     net/conv_resident_matrix.cpp
     net/conv_resident_wino.cpp
     net/conv_float_twins.cpp
+    net/conv_separable.cpp
     net/conv_held_wino.cpp
     net/conv_resident.cpp
     net/conv_lane_wino.cpp
@@ -145,6 +146,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_held_wino_f16p.comp"
     "${shaders}/net_conv_dw_f16.comp"
     "${shaders}/net_conv_depthwise_f16.comp"
+    "${shaders}/net_conv_separable_f16.comp"
     "${shaders}/net_conv_planes_f16.comp"
     "${shaders}/net_instance_norm_f16.comp"
     "${shaders}/rife_fused_encode_matrix.comp"
@@ -157,6 +159,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/tfix_fused_entry_matrix.comp"
     "${shaders}/tfix_fused_head.comp"
     "${shaders}/tfix_fused_head_matrix.comp"
+    "${shaders}/tfix_fused_head_teams.comp"
   VARIANT f16
   DEFINES KIRARI_NET_F16
   VARIANT_SHADERS ${net_shaders}
@@ -172,6 +175,7 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_resident_wino_f16_by8|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_EIGHT"
     "net_conv_resident_wino_acc16|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_ACC16"
     "net_conv_resident_wino_acc16_by8|${shaders}/net_conv_resident_wino_f16.comp|KIRARI_MATRIX_ACC16,KIRARI_MATRIX_EIGHT"
+    "net_conv_separable_f16_by8|${shaders}/net_conv_separable_f16.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_encode_matrix_by8|${shaders}/rife_fused_encode_matrix.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_encode_rows_by8|${shaders}/rife_fused_encode_rows.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_glue_matrix_by8|${shaders}/rife_fused_glue_matrix.comp|KIRARI_MATRIX_EIGHT"
@@ -180,6 +184,7 @@ kirari_add_spirv(kirari_vk_backend
     "tfix_fused_encode_rows_by8|${shaders}/tfix_fused_encode_rows.comp|KIRARI_MATRIX_EIGHT"
     "tfix_fused_entry_matrix_by8|${shaders}/tfix_fused_entry_matrix.comp|KIRARI_MATRIX_EIGHT"
     "tfix_fused_head_matrix_by8|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EIGHT"
+    "tfix_fused_head_teams_by8|${shaders}/tfix_fused_head_teams.comp|KIRARI_MATRIX_EIGHT"
     "net_conv_coopmat_tb_acc16|${shaders}/net_conv_coopmat_acc16.comp|KIRARI_COOPMAT_TILED_B"
     "net_conv_c16_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=16"
     "net_conv_c32_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=32"

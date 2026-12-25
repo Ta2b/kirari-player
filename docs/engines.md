@@ -213,9 +213,10 @@ there on the premise that nothing measured the gain; that is undone. On another 
 `table_capture_test.cpp`, run on it, gives its own figure.
 
 With "Check the kernels" off (`--no-kernel-check`), neither the layer check nor the gate runs. Under the strict gate
-(DistilDRBA, TemporalFix, RIFE on "Quality · FP32"), only float-sum variants remain candidates, since nothing judges a
-precision loss any more. SPAN keeps `coopmat_acc16`, its choice with the box ticked too: 19.4 ms, against 41.9 without
-it and 15.5 with the box ticked (RTX 4070 Ti, in playback, ABBA of five pairs).
+(DistilDRBA; TemporalFix, but for its blocks on NVIDIA's matrices; both and RIFE on "Quality · FP32"), only float-sum
+variants remain candidates, since nothing judges a precision loss any more. SPAN keeps `coopmat_acc16`, its choice with
+the box ticked too: 19.4 ms, against 41.9 without it and 15.5 with the box ticked (RTX 4070 Ti, in playback, ABBA of
+five pairs).
 
 ### Fused networks
 
@@ -255,7 +256,7 @@ follow the CUDA recipes where they pay off:
   matrices, 14.5 → 13.5 without. With RIFE's kernels on matrices, 3.4 → 2.9 ms on the L4 and 5.9 → 4.2 on the T4.
 - **TemporalFix**: fused by pieces and kernels of its own (`nets/tfix/fused_engine.h`;
   [`temporalfix.md`](temporalfix.md), "Under Vulkan"), with the cached encoder graph as fallback. At 1080p and half
-  size, 5.1 → 2.6 ms per window on the L4, 20.7 → 8.8 on the T4 without matrices.
+  size, 5.1 → 1.9 ms per window on the L4 and 11.9 → 3.5 on the T4, 20.7 → 8.8 there without matrices.
 - **GMFSS**: its pair runs in pieces (`onnx/gmfss_pair_pieces.h`, `nets/gmfss`). Three small graphs go through the
   engine above: the encoder, the upsampling mask and the metric network. Our kernels do GMFlow and all that ties the
   pieces, from the tokens to the motions, with the recipes of the CUDA ones. Where NVIDIA's own driver lists the
@@ -478,7 +479,17 @@ in their registers; the input comes to shared memory one step ahead, and one bar
 - `wino_resident` (`net/conv_resident_wino.h`): Winograd F(2 × 2, 3 × 3) for a 3 × 3 of stride 1, 16 products for four
   pixels instead of 36. Not at 192 channels and more, where the plain products are as fast and more precise.
 
-What they give up, and where they run:
+A third one makes a whole separable layer in one launch (`net/conv_separable.h`): a 3 × 3 per channel, the 1 × 1 that
+reads it, their residual and their LeakyRelu, up to 64 channels, as in TemporalFix's blocks. Each of its subgroups works
+alone, without shared memory: the driver's lanes hold known values of a matrix (`device/matrix_lanes.h`), so that they
+give the sums of the 3 × 3 to the product, and store its own, from their registers. It adds up in float16 as under CUDA:
+a layer takes it when the 1 × 1 may do so, which the strict gate refuses. It reaches its buffers by address: NVIDIA's
+driver checks the bounds of every access through a binding, four instructions each time. On an L4, the layers of 64
+channels take 0.038 ms instead of 0.100 at 120 × 68, those of 48 channels 0.071 instead of 0.200 at 240 × 135, where
+CUDA takes 0.065; 0.087 and 0.197 on a T4. Eight groups per compute unit are the best number on the L4, or within
+0.2 µs of it, from 60 × 34 to 240 × 136.
+
+What the first two give up, and where they run:
 
 - Forms: float sums, or float16 sums (`_acc16`, reduced precision). `matrix_resident` in float sums makes the products and
   the sums of the known matrix kernel, and is the only one that the strict gate sees. `wino_resident` rounds its

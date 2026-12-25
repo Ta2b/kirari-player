@@ -1,7 +1,6 @@
 // The confidence head of fused TemporalFix computed by a kernel of the engine, in one launch for several
 // supports, instead of a piece of the split, whose three layers exchange their feature maps through buffers,
-// one support at a time: on cooperative matrices (shaders/tfix_fused_head_matrix.comp) or on packed halves
-// (shaders/tfix_fused_head.comp).
+// one support at a time.
 #pragma once
 
 #include <cstdint>
@@ -21,12 +20,17 @@
 
 namespace kirari::gpu::vk {
 
+enum class TfixHeadKernel : std::uint8_t {
+  Halves,    // shaders/tfix_fused_head.comp
+  Matrices,  // shaders/tfix_fused_head_matrix.comp
+  Teams,     // shaders/tfix_fused_head_teams.comp, on the matrices of device/matrix_lanes.h
+};
 // The kernel of a device.
 struct TfixHeadCut {
-  bool matrices = false;
-  bool weights_columns = false;  // the tiles of its weights stored in columns
-  std::uint32_t groups = 64;     // that share the rows of a launch
-  net::MatrixForm form = net::MatrixForm::Whole;
+  TfixHeadKernel kernel = TfixHeadKernel::Halves;
+  bool weights_columns = false;                   // the tiles of Matrices stored in columns
+  std::uint32_t groups = 64;                      // that share the rows of a launch
+  net::MatrixForm form = net::MatrixForm::Whole;  // on matrices
   BufferView scratch;  // what the emulated form shares, too much for a CPU driver: kTfixHeadScratch per group
 };
 inline constexpr VkDeviceSize kTfixHeadScratch = 49'920;
@@ -34,8 +38,8 @@ inline constexpr VkDeviceSize kTfixHeadScratch = 49'920;
 // Nothing when no kernel runs on this device or takes this head: its piece stays.
 std::optional<TfixHeadCut> tfix_head_cut(const net::Target& target, const net::ConvConfidence& head);
 
-// The weights in the order in which the kernel reads them; after them, the slope and the last bias. Refusal:
-// ShapeInvalid.
+// The weights in the order in which the kernel reads them; after them, what bends its first two layers (the
+// slope, or bend_of() for Teams) and the last bias. Refusal: ShapeInvalid.
 std::expected<KernelWeights, Refusal> tfix_head_weights(const net::ConvConfidence& head,
                                                         const TfixHeadCut& cut);
 
