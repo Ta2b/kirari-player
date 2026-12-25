@@ -269,13 +269,14 @@ where they pay off:
     of the card, whose strips of 64 columns are laid end to end. Its twelve subgroups have six tasks, whose weights stay
     in their registers; the activations go from one to the other through shared memory. A product has eight inputs, or
     sixteen on Ada, where it is faster: on Turing, those of sixteen gave wrong values in most frames. At 1920 × 1080 and
-    900 MHz, the graph then the kernel: T4 8.89 → 1.58 ms, L4 4.57 → 0.73 (CUDA: 1.86 and 0.72).
+    900 MHz, the graph then the kernel: T4 9.06 → 1.70 ms, L4 4.57 → 0.77 (the CUDA kernel: 1.86 and 0.72). On crops of
+    six 1080p frames, against ONNX Runtime in FP32: 72 to 79 dB, less than one level out of 255 at worst (simulated on
+    the processor).
   - `shaders/artcnn.comp`, for the other cards. A group goes down a strip of 64 to 256 columns, and the frame is timed
     cut at several heights; the lanes make the products, paired with float sums under RADV, packed in float16
-    elsewhere, in float with "Quality · FP32". On crops of six 1080p frames, against ONNX Runtime in FP32: 76 to 81 dB
-    with float sums, 70 to 73 dB in float16, about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900
-    MHz, without cooperative matrices, the graph then the kernel: T4 13.9 → 13.3 ms with 16 channels and 56.8 → 42.9
-    with 32, L4 8.6 → 6.5 and 33.4 → 21.6.
+    elsewhere, in float with "Quality · FP32". On the same crops: 76 to 81 dB with float sums, 70 to 73 dB in float16,
+    about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, without cooperative matrices, the graph
+    then the kernel: T4 13.9 → 13.3 ms with 16 channels and 56.8 → 42.9 with 32, L4 8.6 → 6.5 and 33.4 → 21.6.
   - The graph stays with matrix units and 32 channels, where it is the faster one, for the GTX 10, whose float16 is slow,
     for Intel, where the kernel would spill its registers, and as the reference of the verdict: there, the color
     difference, its ×2 bilinear resize, the clips and the final add run in one pass (`fuse_luma_chroma`,
