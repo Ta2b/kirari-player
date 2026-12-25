@@ -56,6 +56,18 @@ OUT = BACKEND / "tune" / "presets.cpp"
 KEPT = ROOT / "tools" / "vk" / "presets"
 RANKS = 3  # kPresetRanks, tune/presets.h
 
+# The layers whose shape changed since the caches were collected, and which keep their ranks: signature collected,
+# signature played. DistilDRBA's encoder, collected on a batch of three images, now takes one (kDrbaFusedDerivation,
+# onnx/drba_split.h): the same convolutions at the same height and width, on a third of the pixels.
+RESHAPED = {
+    0xD75F1C5EC810BC13: 0x2F95545B0DE3E0D3,  # 3 -> 16, stride 2
+    0xFA9F67EA1B71133C: 0x7C707577E07DAB7C,  # 16 -> 16
+    0xFD0B012669058811: 0x7D4FF94F695F16D1,  # the ConvTranspose, by phase
+    0xD8C36794F4508851: 0x59085FBDF4AA1711,
+    0xA27F42050C880411: 0x22C43A2E0CE192D1,
+    0x546883C995D30011: 0xD4AD7BF2962C8ED1,
+}
+
 Choice = tuple[str, str]  # variant, settings
 
 
@@ -176,7 +188,8 @@ def read_cache(path: pathlib.Path, wanted_set: str, lowering: int) -> tuple[dict
             continue
         cards.add(prefix.split("|", 1)[0])
         drivers.add(fields[3])
-        layers[(cset, int(signature, 16))].add(ranking)
+        collected = int(signature, 16)
+        layers[(cset, RESHAPED.get(collected, collected))].add(ranking)
     return layers, cards, drivers, skipped
 
 

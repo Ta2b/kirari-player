@@ -5,9 +5,9 @@
 // × 4 × H × W flow and the 1 × 1 × H × W mask. The intermediate buffers (encoding, X_k and Y_k) live in a
 // buffer of the engine, laid out by rife_fused_layout. What works at full resolution no longer goes through
 // the graph's operators one by one (Resize, Split, Mul, Add, GridSample, Concat…): three kernels per pair
-// instead of some twenty dispatches. The encoder takes one image at a time: the pair's encoding, kept in the
-// engine's buffer, still serves another instant of the same pair (next_times_only), and B's becomes A's at
-// the next pair (next_pair_follows).
+// instead of some twenty dispatches. The encoder takes one image at a time, stored with its encoding in a
+// slot of the engine (gpu/image_ring.h): the pair's still serve another instant (next_times_only), and B's
+// becomes A's at the next pair (next_pair_follows), where it is.
 #pragma once
 
 #include <algorithm>
@@ -24,10 +24,12 @@
 #include "core/cadence.h"
 #include "core/types.h"
 #include "gpu/backend.h"
+#include "gpu/image_ring.h"
 #include "gpu/tensor.h"
 #include "gpu/vulkan/backend/backend.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/program.h"
+#include "gpu/vulkan/backend/nets/step.h"
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
@@ -61,11 +63,15 @@ std::string rife_fused_artifact_key(const RifeFusedKey& key);
 // Nothing if the key is that of another engine or unreadable.
 std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text);
 
-// The warp sources that the glue of blocks 1 to N-1 reads, stored per pixel (rife_fused_pack.comp): the 3
-// planes of each image of the input and its 4 encoding planes (2 × h × w words of 16 bytes).
-Done record_rife_fused_pack_sources(PipelineCache& pipelines, Recorder& recorder, int height, int width,
-                                    const BufferView& input, const BufferView& encode,
-                                    const BufferView& sources);
+// The warp sources that the glues read, stored per pixel (rife_fused_pack.comp): the two images of the pair,
+// each in its slot of h × w words of 16 bytes, its 3 planes and its 4 encoding planes.
+struct RifeSources {
+  BufferView texels;        // the two slots
+  std::uint32_t first = 0;  // that of A, B in the other
+};
+// An image (3 planes) and its encoding stored into a slot.
+Done record_rife_fused_pack(PipelineCache& pipelines, Recorder& recorder, int height, int width,
+                            const BufferView& image, const BufferView& encode, const BufferView& slot);
 // The outputs Y_0 to Y_{N-2}, which the glues read, written by their piece stored by phase (net/head_split.h,
 // output_by_phase, groups of kRifeYPhaseGroup): for pixel (y, x) of Y, at pixel (y >> 1, x >> 1) of F, the
 // spatial phase 2 (y & 1) + (x & 1), then for each phase p of the DepthToSpace (CRD, 2) that the glue reads
@@ -74,16 +80,16 @@ constexpr int kRifeYPhaseGroup = 16;
 constexpr std::int64_t kRifeYHalves = std::int64_t{4} * kRifeYPhaseGroup;
 
 // The three glue kernels, recorded as is (the engine; the tests against kernels/ref/rife_fused.h). FP16
-// tensors with the shapes of the split: input 11 planes, encoding 8 planes, X_k, Y_k (y: Y_0 to Y_{k-1}).
+// tensors with the shapes of the split: input 11 planes, X_k, Y_k (y: Y_0 to Y_{k-1}).
 // first: the image (3 planes), or the flow (4 planes) with mask (1 plane) if motion. hwc: X_k stored in
 // Nhwc16 (kernels::rife_fused_nhwc16_pitch), otherwise in planes.
 Done record_rife_fused_entry(PipelineCache& pipelines, Recorder& recorder, const kernels::RifeFusedPlan& plan,
-                             int height, int width, const BufferView& input, const BufferView& encode,
+                             int height, int width, const BufferView& input, const RifeSources& sources,
                              const BufferView& x0, bool hwc = false);
-// The glue reads the instant in input, the stored warp sources (record_rife_fused_pack_sources) and Y_0 to
-// Y_{k-1} stored by phase (kRifeYHalves).
+// The glue reads the instant in input, the stored warp sources and Y_0 to Y_{k-1} stored by phase
+// (kRifeYHalves).
 Done record_rife_fused_glue(PipelineCache& pipelines, Recorder& recorder, const kernels::RifeFusedPlan& plan,
-                            int height, int width, int k, const BufferView& input, const BufferView& sources,
+                            int height, int width, int k, const BufferView& input, const RifeSources& sources,
                             const BufferView& xk, std::span<const BufferView> y, bool hwc = false);
 // warp: the image's (ignored if motion). flow_only: x_last only holds the accumulated flow, four values per
 // pixel (record_rife_fused_glue_conv).
@@ -194,23 +200,23 @@ Done record_rife_fused_finish_conv(PipelineCache& pipelines, Recorder& recorder,
 // accumulated flow of each pixel (4 values, full resolution).
 Done record_rife_fused_glue_conv(PipelineCache& pipelines, Recorder& recorder,
                                  const kernels::RifeFusedPlan& plan, int height, int width, int k,
-                                 const BufferView& input, const BufferView& sources,
+                                 const BufferView& input, const RifeSources& sources,
                                  std::span<const BufferView> y, const BufferView& params, int out_channels,
                                  const BufferView& head, const BufferView& flow);
 // The same on cooperative matrices (rife_fused_glue_conv_matrix.comp), subgroups of subgroup_size
 // (rife_fused_finish_matrix_subgroup): weights and bias, rife_glue_conv_matrix.
 Done record_rife_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& recorder,
                                         const kernels::RifeFusedPlan& plan, int height, int width, int k,
-                                        const BufferView& input, const BufferView& sources,
+                                        const BufferView& input, const RifeSources& sources,
                                         std::span<const BufferView> y, const BufferView& weights,
                                         const BufferView& bias, int out_channels, const BufferView& head,
                                         const BufferView& flow, std::uint32_t subgroup_size);
 
 class RifeFusedEngine final : public Engine {
  public:
-  // The glue recordings kept, one per set of tensors: in motion, two inputs × one motion per output of a pair
+  // The sets of tensors whose recordings are kept: in motion, two inputs × one motion per output of a pair
   // with strong motion, plus those of the middle.
-  static constexpr std::size_t kMaxGlues = (2 * core::kMaxInstantsPerPair) + 4;
+  static constexpr std::size_t kMaxSets = (2 * core::kMaxInstantsPerPair) + 4;
 
   // The loaded pieces (encoder, then one per block): checks their inputs and outputs against the split and
   // allocates the intermediate buffers. heads: the head of each block rife_glue_conv_block, in order, read
@@ -233,59 +239,72 @@ class RifeFusedEngine final : public Engine {
   std::span<const std::string> output_names() const override { return outputs_; }
   bool motion() const { return motion_; }
   // The next enqueue takes the same input again, only the instant has changed: the encoder is skipped.
-  void next_times_only() override { hint_ = Hint::TimesOnly; }
-  // The next enqueue takes the previous call's B as A: its encoding is copied in place of A, only the new B
-  // goes through the encoder.
-  void next_pair_follows() override { hint_ = Hint::Follows; }
+  void next_times_only() override { ring_.announce_same(); }
+  // The next enqueue takes the previous call's B as A: only the new B goes through the encoder.
+  void next_pair_follows() override { ring_.announce_follows(); }
   // The announcement forgotten: the backend refused the call before queuing the chain.
-  void drop_hint() { hint_ = Hint::None; }
+  void drop_hint() { ring_.drop_hint(); }
   int height() const { return height_; }
   int width() const { return width_; }
-  // The encoder passes since creation, one image each (tests: two per pair when cold, one when the pair
-  // follows, none for another instant).
-  std::uint64_t encodes() const { return encodes_; }
+  // The calls by encoder work since creation (tests: both images when cold, one when the pair follows, none
+  // for another instant).
+  using Ring = ImageRing<BufferView>;
+  Ring::Counts encode_counts() const { return ring_.counts(); }
 
   // Submits the chain on queue, in order: encoder, input of block 0, block 0, glue, block 1… then the end.
-  // The glue recordings are made at the first pass of these tensors, then replayed. Refusal: InputMismatch
-  // (tensor of unexpected type or shape), those of the recordings and of the queue.
+  // Its recordings are made when a call first wants them, then replayed. Refusal: InputMismatch (tensor of
+  // unexpected type or shape), those of the recordings and of the queue.
   std::expected<void, Refusal> enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                        std::span<const Tensor> outputs);
 
  private:
   RifeFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
-      : context_(context), memory_(memory), pipelines_(pipelines), glues_(context.destroyed(), kMaxGlues) {}
-  // The glue recordings for these views: input of block 0, glue of blocks 1 to N-1, end.
-  struct Glue {
-    std::array<BufferView, 3> io{};  // input, output (image or flow), mask
-    std::vector<std::unique_ptr<Recording>> steps;
-    std::unique_ptr<Recording> pack;  // the stored warp sources, after each encoding
+      : context_(context),
+        memory_(memory),
+        pipelines_(pipelines),
+        ring_(kernels::kFusedImages),
+        starts_(context.destroyed(), kMaxSets),
+        ends_(context.destroyed(), kMaxSets) {}
+  // What the calls on an input replay: its images stored into the slots, then the input of each block (that
+  // of block 0, the glues of the others).
+  struct Start {
+    std::array<BufferView, 1> io{};
+    std::array<std::array<Step, kernels::kFusedImages>, kernels::kFusedImages> packs;  // [image][slot]
+    std::array<std::array<Step, kernels::kFusedMaxBlocks>, kernels::kFusedImages>
+        blocks;  // [slot of A][block]
     void retire(RetiredRecordings& retired) {
-      for (auto& step : steps) retired.retire(std::move(step));
-      retired.retire(std::move(pack));
+      for (auto& slots : packs)
+        for (Step& step : slots) retired.retire(std::move(step));
+      for (auto& steps : blocks)
+        for (Step& step : steps) retired.retire(std::move(step));
     }
+  };
+  // The end, for an input and the outputs: the image, or the flow and the mask.
+  struct End {
+    std::array<BufferView, 3> io{};
+    Step step;
+    void retire(RetiredRecordings& retired) { retired.retire(std::move(step)); }
   };
   // The pieces of the blocks against the split (create); the heads taken along the way.
   Done expect_blocks(const RifeFusedKey& key, std::span<const std::unique_ptr<VulkanEngine>> pieces,
                      std::span<const net::ConvHead> heads, const std::optional<net::ConvTail>& tail,
                      std::span<const net::ConvTail> block_tails);
-  // The blocks, each after its glue; the tail of a block separately after its piece.
-  Done submit_blocks(BackendQueue& queue, const Glue& glue);
-  std::expected<Glue*, Refusal> glue_for(const BufferView& input, std::span<const BufferView> outputs);
-  std::expected<std::unique_ptr<Glue>, Refusal> make_glue(const BufferView& input,
-                                                          std::span<const BufferView> outputs);
-  std::expected<std::unique_ptr<Recording>, Refusal> record_entry(const BufferView& input);
-  std::expected<std::unique_ptr<Recording>, Refusal> record_glue(const BufferView& input, int k);
-  std::expected<std::unique_ptr<Recording>, Refusal> record_finish(const BufferView& input,
-                                                                   std::span<const BufferView> outputs);
+  // The chain on these tensors: input, then the image, or the flow and the mask.
+  Done submit_chain(BackendQueue& queue, const BufferView& input, std::span<const BufferView> outputs);
+  // The images that the pass encodes, each into its slot.
+  Done submit_images(BackendQueue& queue, Start& start, const Ring::Pass& pass);
+  // The blocks, each after its glue, image A in slot first; the tail of a block separately after its piece.
+  Done submit_blocks(BackendQueue& queue, Start& start, unsigned first);
+  // Image image of the input stored with its encoding into a slot.
+  Done record_pack(Recorder& recorder, const BufferView& input, unsigned image, unsigned slot);
+  // The input of block k, image A in slot first.
+  Done record_block_input(Recorder& recorder, const BufferView& input, unsigned first, int k);
+  Done record_finish(Recorder& recorder, const BufferView& input, std::span<const BufferView> outputs);
+  // Every kernel that a call records, on no tensor (PipelineCache::rehearse).
+  Done record_all(Recorder& recorder);
+  // Image image of an input: its 3 planes.
+  BufferView image_view(const BufferView& input, unsigned image) const;
   BufferView scratch(std::size_t offset, std::int64_t elements) const;
-  // B's encoding copied in place of A's, recorded once.
-  std::expected<Recording*, Refusal> shift_encoding();
-  enum class Hint : std::uint8_t { None, TimesOnly, Follows };
-  // The encoding of input's pair according to the announcement and to what the last call carried through to
-  // the end encoded (encoded_from, its input): nothing, B alone, or A and B. True if the encoding changed
-  // (the warp sources must be stored again).
-  std::expected<bool, Refusal> encode_pair(BackendQueue& queue, const BufferView& input, Hint hint,
-                                           const std::optional<BufferView>& encoded_from);
   static Done submit_net(BackendQueue& queue, VulkanEngine& piece, const BufferView& in,
                          const BufferView& out);
 
@@ -298,11 +317,7 @@ class RifeFusedEngine final : public Engine {
   int width_ = 0;
   bool motion_ = false;
   kernels::RifeWarp warp_ = kernels::RifeWarp::Bilinear;
-  Hint hint_ = Hint::None;
-  // The input of the last call carried through to the end, whose encoding is in the engine's buffer; null
-  // otherwise.
-  std::optional<BufferView> encoded_from_;
-  std::uint64_t encodes_ = 0;  // encoder passes, one image each
+  Ring ring_;  // of the slots of packed_
   kernels::RifeFusedLayout layout_;
   // X_k read in Nhwc16 by the head of block k (the build took it, net/build.h, nhwc_input).
   std::array<bool, kernels::kFusedMaxBlocks> x_hwc_{};
@@ -313,7 +328,7 @@ class RifeFusedEngine final : public Engine {
   std::array<std::optional<Buffer>, kernels::kFusedMaxBlocks> head_params_;
   std::array<int, kernels::kFusedMaxBlocks> head_channels_{};
   std::array<VkDeviceSize, kernels::kFusedMaxBlocks> head_bias_offset_{};
-  std::size_t flow_offset() const;
+  BufferView flow_view() const;
   // The weights of the head of block k stored for the fused glue, on the device.
   Done take_head(int k, const net::ConvHead& head);
   Done take_tail(const net::ConvTail& tail);
@@ -337,8 +352,8 @@ class RifeFusedEngine final : public Engine {
   VkDeviceSize tail_bias_offset_ = 0;
   Done record_tail_finish(Recorder& recorder, const Buffer& tail, const BufferView& input,
                           const BufferView& x_last, std::span<const BufferView> outputs, bool flow_only);
-  Done record_head(Recorder& recorder, const Buffer& params, const BufferView& input, int k,
-                   std::span<const BufferView> y, const BufferView& flow);
+  Done record_head(Recorder& recorder, const Buffer& params, const BufferView& input,
+                   const RifeSources& sources, int k, std::span<const BufferView> y, const BufferView& flow);
   // The layouts of the pieces: X_k read in Nhwc16, F written in Nhwc16 (tail: the end computes the tail;
   // block_tails: that of blocks 0 to N-2 too, separately). Refusal: InputMismatch, F in Nhwc16 without the
   // matrix end, F of a block 0 to N-2 outside Nhwc16 with block_tails.
@@ -358,17 +373,19 @@ class RifeFusedEngine final : public Engine {
   // The tail of each block 0 to N-2 (block_tails), recorded once, after scratch_.
   Done record_projections();
   std::optional<Buffer> scratch_;
-  std::optional<Buffer> packed_;
-  BufferView sources_view() const;
+  std::optional<Buffer> packed_;  // the slots of the images
+  BufferView encode_view() const;
+  BufferView slot_view(unsigned slot) const;
+  RifeSources sources(unsigned first) const;
   // Y_k (k < N-1), stored by phase by its piece (kRifeYHalves); Y_{N-1} only serves the end, read in planes.
   BufferView y_view(int k) const;
   std::vector<std::string> inputs_{"input"};
   std::vector<std::string> outputs_;
-  RecordingSets<Glue> glues_;
+  RecordingSets<Start> starts_;
+  RecordingSets<End> ends_;
   RetiredRecordings retired_;
   // Destroyed before the buffers they bind (each waits for its end).
-  std::array<std::unique_ptr<Recording>, kernels::kFusedMaxBlocks> projections_;
-  std::unique_ptr<Recording> shift_;  // destroyed first: it waits for its end before the buffer goes
+  std::array<Step, kernels::kFusedMaxBlocks> projections_;
 };
 
 }  // namespace kirari::gpu::vk

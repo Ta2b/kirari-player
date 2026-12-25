@@ -29,7 +29,8 @@ namespace kirari::kernels {
 
 inline constexpr int kFusedMaxBlocks = 5;
 inline constexpr int kFusedInputPlanes = 11;    // RIFE v1's input (kernels/spec/rife.h)
-inline constexpr int kFusedEncodePlanes = 8;    // encoding of A (4 planes) then of B (4 planes)
+inline constexpr int kFusedImages = 2;          // A and B
+inline constexpr int kFusedEncodePlanes = 4;    // the encoding of an image
 inline constexpr int kFusedFirstChannels = 15;  // channels of X_0
 inline constexpr int kFusedNextChannels = 28;   // channels of X_k, k ≥ 1
 inline constexpr int kFusedOutChannels = 52;    // channels of Y_k, before DepthToSpace
@@ -94,7 +95,7 @@ constexpr FusedDims rife_fused_y(const RifeFusedPlan& plan, int k, int height, i
 }
 
 // The intermediate buffers of one execution, stored one after the other in a zone (in bytes, FP16): the
-// pair's encoding, then X_k and Y_k of each block. Each start is a multiple of 256 bytes.
+// encoding of an image, then X_k and Y_k of each block. Each start is a multiple of 256 bytes.
 struct RifeFusedLayout {
   std::size_t encode = 0;
   std::array<std::size_t, kFusedMaxBlocks> x{};

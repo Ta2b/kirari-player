@@ -37,8 +37,9 @@ inline constexpr int kDerivedSizesKept = 4;
 // Purge of a family's fixed-size derivatives: the files of dir named <family><w>x<h>-<rest>. used is the one
 // that has just served, and its date is refreshed. sha16 is the source's fingerprint (16 hexadecimal digits);
 // empty, the one that ends used's name, before the extension (nothing is removed if it is not one). The files
-// whose name does not carry this fingerprint (replaced source) are removed; of the others, only the keep most
-// recently served sizes remain. Returns the number of removed files; a deletion failure is ignored.
+// whose name does not carry this fingerprint (replaced source) and those of an earlier version of the family
+// ("<model>-fusion2-" for "<model>-fusion3-") are removed; of the others, only the keep most recently served
+// sizes remain. Returns the number of removed files; a deletion failure is ignored.
 int purge_sized_derivatives(const std::filesystem::path& dir, std::string_view family,
                             const std::filesystem::path& used, int keep = kDerivedSizesKept,
                             std::string_view sha16 = {});

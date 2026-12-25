@@ -253,7 +253,7 @@ bool input_matches(const Index& index, const OnnxFullNode& node, std::size_t i, 
 constexpr std::string_view kPrefix = "/encode/cnn";
 
 // The encoder's three chains ("/encode/cnn<k>/…", "/encode/cnn<k>_1/…", "/encode/cnn<k>_2/…") are cut on the
-// first one and built in a batch of 3: their weights must be the same, by name or by content. The first
+// first one, which encodes the three images: their weights must be the same, by name or by content. The first
 // copy's node serves as the reference for each node of the same rank in the other two.
 std::optional<std::string> encoder_weights_problem(std::span<const std::byte> model, const OnnxGraph& graph) {
   // The name without the "_1" or "_2" that follows the layer's digit: "/encode/cnn0_1/Conv" →
@@ -404,11 +404,10 @@ std::expected<std::vector<DrbaPiece>, Refusal> split_drba(std::span<const std::b
                       .inputs = {{.name = input, .elem_type = split.elem_type, .dims = std::move(dims)}},
                       .outputs = {{.name = output, .elem_type = split.elem_type}}};
   };
-  // The encoder on the batch of three images: its weights are shared, the convolution does not depend on the
-  // batch.
+  // The encoder of the first image, for each of the three: their weights are the same.
   constexpr int kReduce = kernels::kDrbaFusedReduce;
   std::vector<SplitPiece> cuts{
-      cut_of(0, split.encode_input, {3, 3, height / kReduce, width / kReduce}, split.encode_output)};
+      cut_of(0, split.encode_input, {1, 3, height / kReduce, width / kReduce}, split.encode_output)};
   for (int b = 0; b < kernels::kDrbaFusedBlocks; ++b) {
     const auto i = static_cast<std::size_t>(b);
     const kernels::DrbaFusedDims x = kernels::drba_fused_x(b, height, width);

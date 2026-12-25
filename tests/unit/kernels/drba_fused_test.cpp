@@ -60,19 +60,21 @@ TEST_CASE("Fused DRBA: the buffer layout, aligned, without overlap, in order", "
     const auto i = static_cast<std::size_t>(k);
     CHECK(layout.x[i] == end);
     CHECK(layout.x[i] % 256 == 0);
-    end += drba_fused_align(static_cast<std::size_t>(drba_fused_x(k, 1088, 1920).elements()) * 2);
+    end += drba_fused_align(static_cast<std::size_t>(drba_fused_stored(k, 1088, 1920).elements()) * 2);
     CHECK(layout.y[i] == end);
     CHECK(layout.y[i] % 256 == 0);
     end += drba_fused_align(static_cast<std::size_t>(drba_fused_y(k, 1088, 1920).elements()) * 2);
   }
   CHECK(layout.bytes == end);
-  // About 41 MB at 1088 × 1920 (X2: 28.5 MB), no more.
-  CHECK(layout.bytes < std::size_t{40} << 20U);
-  CHECK(layout.bytes > std::size_t{30} << 20U);
-  // The encoder reads and writes in X2: its 9 + 48 planes are multiples of 16 bytes.
-  const std::size_t plane = std::size_t{272} * 480;
-  CHECK((kDrbaFusedImagePlanes * plane * 2) % 16 == 0);
-  CHECK((std::size_t{kDrbaFusedImagePlanes + kDrbaFusedEncodePlanes} <= std::size_t{kDrbaFusedNextChannels}));
+  // About 24 MB at 1088 × 1920 (X2: 15 MB), no more.
+  CHECK(layout.bytes < std::size_t{25} << 20U);
+  CHECK(layout.bytes > std::size_t{20} << 20U);
+  // The encoder reads and writes in X2: the 3 planes of an image, like the 16 of an encoding, are multiples
+  // of 16 bytes at the smallest size.
+  const DrbaFusedDims smallest = drba_fused_stored(2, kDrbaAlign, kDrbaAlign);
+  CHECK((3 * smallest.height * smallest.width * 2) % 16 == 0);
+  CHECK(kDrbaFusedImagePlanes == 3 * kDrbaFusedImages);
+  CHECK(kDrbaFusedEncodePlanes == kDrbaFusedEncodeChannels * kDrbaFusedImages);
 }
 
 // --- The reference ---

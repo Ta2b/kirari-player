@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <chrono>
 #include <format>
 #include <map>
@@ -34,6 +35,35 @@ std::string_view size_token(std::string_view text) {
   const std::size_t end = digits(cross + 1);
   if (end == cross + 1 || end >= text.size() || text[end] != '-') return {};
   return text.substr(0, end);
+}
+
+// The version a family of pieces ends with ("<model>-fusion3-": 3) and the start of its files' names whatever
+// their version ("<model>-fusion"); 0 for a family without a version.
+struct FamilyVersion {
+  std::string_view start;
+  int number = 0;
+};
+
+FamilyVersion family_version(std::string_view family) {
+  constexpr std::string_view kMark = "-fusion";
+  const std::size_t mark = family.rfind(kMark);
+  if (mark == std::string_view::npos) return {};
+  FamilyVersion version{.start = family.substr(0, mark + kMark.size())};
+  const std::string_view rest = family.substr(version.start.size());
+  const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), version.number);
+  if (error != std::errc{} || std::string_view(end, rest.data() + rest.size()) != "-") return {};
+  return version;
+}
+
+// The file of an earlier version of the family: nothing reads it any more.
+bool outdated(std::string_view name, const FamilyVersion& family) {
+  if (family.number == 0 || !name.starts_with(family.start)) return false;
+  name.remove_prefix(family.start.size());
+  int number = 0;
+  const auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), number);
+  if (error != std::errc{} || number >= family.number) return false;
+  const std::string_view rest(end, name.data() + name.size());
+  return rest.starts_with('-') && !size_token(rest.substr(1)).empty();
 }
 
 // The file that keeps the SHA-256 of a derivative's bytes, next to it.
@@ -105,10 +135,15 @@ int purge_sized_derivatives(const std::filesystem::path& dir, std::string_view f
     std::error_code gone;
     if (std::filesystem::remove(file, gone)) ++removed;
   };
+  const FamilyVersion version = family_version(family);
   std::map<std::string, SizedGroup, std::less<>> groups;
   std::filesystem::directory_iterator it(dir, error);
   for (; !error && it != std::filesystem::directory_iterator(); it.increment(error)) {
     const std::string name = core::to_utf8(it->path().filename());
+    if (outdated(name, version)) {
+      drop(it->path());
+      continue;
+    }
     if (!name.starts_with(family)) continue;
     const std::string_view size = size_token(std::string_view(name).substr(family.size()));
     if (size.empty()) continue;

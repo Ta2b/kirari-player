@@ -50,6 +50,14 @@ class RecordingSets {
     return sets_.back().get();
   }
 
+  // The set of these views, kept from now on, without a recording, if there was none.
+  Set& of(const decltype(Set::io)& io, RetiredRecordings& retired) {
+    if (Set* found = find(io)) return *found;
+    auto set = std::make_unique<Set>();
+    set->io = io;
+    return *keep(std::move(set), retired);
+  }
+
   // Keeps set at the end of the list; at full capacity, the least recently served is removed first.
   Set* keep(std::unique_ptr<Set> set, RetiredRecordings& retired) {
     if (sets_.size() >= capacity_) {
