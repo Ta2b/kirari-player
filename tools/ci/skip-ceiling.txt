@@ -47,8 +47,10 @@ asan-fuzz 0
 # its lines at every window size, an image smaller than the reduction of the emitters, the table look of an SDR
 # output (4, in render); the screen that opens in SDR, the output asked for before the next presentation, OLED
 # care read late, the metadata of the first HDR10 image, the look's LUTs read once, an image refused before a
-# resize (6, placebo_screen_test.cpp) and the ring without memory (1, placebo_ring_test.cpp): 87.
-windows 87
+# resize (6, placebo_screen_test.cpp) and the ring without memory (1, placebo_ring_test.cpp): 87. Then the
+# lights and the vivid colors of the HDR10 grade (grade_vivid_gpu_test.cpp, 3 GPU renders played under
+# lavapipe), over the 86 of run 51734418865: 89 (run 51735583609).
+windows 89
 # Jobs without a GPU or software Vulkan (core only): no skipped test.
 core-gcc-13 0
 core-clang-20 0
