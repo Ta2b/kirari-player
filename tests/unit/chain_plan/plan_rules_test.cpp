@@ -372,18 +372,30 @@ TEST_CASE("plan: a discrete card whose VRAM is unread is not taken for an iGPU (
   CHECK(estimate_tier(TierTable{}, small).tier == Tier::Economy);
 }
 
-TEST_CASE("plan: without upscaling the source keeps its size (E09-02)", "[chain_plan]") {
-  CHECK(chain_work_size(false, true, 1920, 1080, 540) == WorkSize{1920, 1080});
-  CHECK(chain_work_size(false, false, 1920, 1080, 720) == WorkSize{1920, 1080});
-  CHECK(chain_work_size(false, true, 3840, 2160, 720) == WorkSize{3840, 2160});
-  // With SPAN: reduced then doubled, as before.
-  CHECK(chain_work_size(true, true, 1920, 1080, 540) == WorkSize{960, 540});
+TEST_CASE("plan: without upscaling the source keeps its size, or takes the one asked for (E09-02)",
+          "[chain_plan]") {
   // The menu's "Upscaling: Off" under Auto Normal (540p) leaves Custom at the source's size.
   ChainSettings off;
   off.preset = Preset::Custom;
   off.upscale = false;
   off.work_height = 540;
   CHECK(chain_work_size(off, 1920, 1080) == WorkSize{1920, 1080});
+  // A height of its own, never enlarged, whatever "Restore line art" says.
+  for (const bool restore_lines : {false, true}) {
+    off.restore_lines = restore_lines;
+    off.work_height_off = 720;
+    CHECK_FALSE(span_runs(off, 1080));
+    CHECK(chain_work_size(off, 1920, 1080) == WorkSize{1280, 720});
+    CHECK(chain_work_size(off, 3840, 2160) == WorkSize{1280, 720});
+    CHECK(chain_work_size(off, 7680, 4320) == WorkSize{1280, 720});
+    CHECK(chain_work_size(off, 854, 480) == WorkSize{854, 480});
+  }
+  // A height beyond 4K stays within it.
+  off.work_height_off = 4320;
+  CHECK(chain_work_size(off, 7680, 4320) == WorkSize{3840, 2160});
+  // Upscaling on again: its own height, reduced then doubled.
+  off.upscale = true;
+  CHECK(chain_work_size(off, 1920, 1080) == WorkSize{960, 540});
 }
 
 TEST_CASE("plan: an Economy card calibrated with RIFE alone interpolates (E09-01)", "[chain_plan]") {
@@ -396,7 +408,7 @@ TEST_CASE("plan: an Economy card calibrated with RIFE alone interpolates (E09-01
   CHECK(out.rife_auto);
   CHECK(out.rife_factor == 2);
   CHECK_FALSE(out.upscale);
-  CHECK(out.work_height == 0);
+  CHECK(chain_work_size(out, source.width, source.height) == WorkSize{1920, 1080});
   // The same card without a calibration plays Economy: neither SPAN nor RIFE.
   machine.calibrated.reset();
   const ChainSettings economy = apply_preset(automatic, machine, source);

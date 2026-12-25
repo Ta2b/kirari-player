@@ -115,6 +115,14 @@ constexpr std::array kMenuTexts{
           "La taille à laquelle l'agrandissement travaille, puis qu'il double (720p donne 1440p). Plus haut "
           "garde plus de détails mais demande beaucoup plus à la carte : à baisser en premier si la vidéo "
           "saccade. Vitesse : 1080p coûte environ 2× 720p. Impact sur la qualité : modeste."},
+    Entry{
+        "Without upscaling, the video is shrunk to this size for the whole chain, then enlarged by the "
+        "display. For a card that does not hold stabilization or interpolation at the size of the video. "
+        "Speed: 1080p costs about 2× 720p. Quality impact: the picture is less sharp. Recommended: Source.",
+        "Sans agrandissement, la vidéo est réduite à cette taille pour toute la chaîne, puis agrandie par "
+        "l'affichage. Pour une carte qui ne tient pas la stabilisation ou l'interpolation à la taille de la "
+        "vidéo. Vitesse : 1080p coûte environ 2× 720p. Impact sur la qualité : l'image est moins nette. "
+        "Recommandé : Source."},
     Entry{"Makes lines crisper after upscaling, without halos. Too high makes the picture look harsh. Speed: "
           "imperceptible cost. Recommended: 0 %, to taste.",
           "Rend les traits plus nets après l'agrandissement, sans halos. Trop haut, l'image devient dure. "
@@ -139,10 +147,11 @@ constexpr std::array kMenuTexts{
           "Recommandé : 100 "
           "%."},
     Entry{"Filter and precision", "Filtre et précision"},
-    Entry{"How the video is shrunk before upscaling. Hermite keeps lines clean, with no halos; Spline36 "
-          "keeps a little more detail. Quality impact: minor. Recommended: Hermite.",
-          "La façon de réduire la vidéo avant l'agrandissement. Hermite garde des traits propres, sans halos "
-          "; Spline36 garde un peu plus de détails. Impact sur la qualité : mineur. Recommandé : Hermite."},
+    Entry{"How the video is shrunk to the working resolution. Hermite keeps lines clean, with no halos; "
+          "Spline36 keeps a little more detail. Quality impact: minor. Recommended: Hermite.",
+          "La façon de réduire la vidéo à la résolution de travail. Hermite garde des traits propres, sans "
+          "halos ; Spline36 garde un peu plus de détails. Impact sur la qualité : mineur. Recommandé : "
+          "Hermite."},
     Entry{"HDR", "HDR"},
     Entry{"Now: HDR10.", "En ce moment : HDR10."},
     Entry{"System HDR during playback", "HDR du système pendant la lecture"},

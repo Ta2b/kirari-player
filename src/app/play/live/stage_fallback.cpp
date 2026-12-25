@@ -47,7 +47,7 @@ std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_
   // The work size and the source fix the engines' shape; the model, the level and the module, the graph and
   // its build. Not the reduction filter: it changes live, without touching an engine.
   const std::string common =
-      std::format("{}|{}x{}|{}|{}", library, source_width, source_height, s.work_height, s.restore_lines);
+      std::format("{}|{}x{}|{}|{}", library, source_width, source_height, work_height_of(s), s.restore_lines);
   if (stage == ChainStage::Upscale)
     return std::format("span|{}|{}|{}", common, s.model, name(s.span_precision));
   // Interpolation also depends on SPAN: the warp order, which the highest factor and the output fix, computed
@@ -201,12 +201,11 @@ bool stage_on(ChainStage stage, const PlaySettings& s) {
   return stage == ChainStage::Upscale ? s.upscale : s.rife_factor >= 2;
 }
 
-// The stage retired for this playback. Without SPAN, the source keeps its size: reducing it only makes sense
-// for SPAN.
+// The stage retired for this playback. Without SPAN, the source keeps its size, unless a working height was
+// chosen for that case (work_height_off).
 void drop(ChainStage stage, PlaySettings& s) {
   if (stage == ChainStage::Upscale) {
     s.upscale = false;
-    s.work_height = 0;
   } else {
     s.rife_factor = 0;
     s.rife_auto = false;
