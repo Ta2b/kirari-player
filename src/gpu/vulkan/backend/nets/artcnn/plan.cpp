@@ -120,11 +120,11 @@ std::uint32_t Form::lanes() const {
 std::uint32_t Form::shared_bytes() const {
   if (inputs != 0) {
     // The activations, by pairs of columns; the luma, then the colours, by turns of two rows, of which the
-    // luma has two again.
+    // luma has two again, in multiples of 16 bytes.
     constexpr std::uint32_t kPlaces = 17;
     const std::uint32_t pairs = channels == 32 ? 138 : 4 * 33 + 1;
     const std::uint32_t across = channels == 32 ? 37 : 34, turns = channels == 32 ? 9 : 13;
-    return pairs * kPlaces * 16 + across * (turns + 2 + 2 * turns) * 8;
+    return pairs * kPlaces * 16 + div_up(across * (turns + 2 + 2 * turns), 2) * 16;
   }
   const std::uint32_t pairs = strip / 2;
   const std::uint32_t acts = 6 * (channels / 8) * 2 * (pairs + 2) * 16;

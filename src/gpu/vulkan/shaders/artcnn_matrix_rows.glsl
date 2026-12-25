@@ -16,7 +16,9 @@ const uint kRing = 2u * kTurns, kAgain = 4u;
 const uint kHigh = (kRing + kAgain) / 2u;  // of a pair of columns, in places of two rows
 const uint kAcross = kBefore + 33u;
 const uint kTints = kAcross * kHigh;
-shared uvec2 rows[kTints + kRing * kAcross];
+// An even number of places: a driver puts the arrays in the order it likes, and the matrices are read from
+// activations that start on 16 bytes.
+shared uvec2 rows[(kTints + kRing * kAcross + 1u) / 2u * 2u];
 
 // The turn n steps before another one, and the next one.
 uint back(uint turn, const uint n) {
