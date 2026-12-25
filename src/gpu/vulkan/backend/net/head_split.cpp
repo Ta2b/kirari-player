@@ -217,6 +217,27 @@ std::expected<ConvEncoder, Refusal> read_encoder(const lower::Graph& graph) {
   return encoder;
 }
 
+std::expected<ConvConfidence, Refusal> read_confidence(const lower::Graph& graph) {
+  auto in = input_channels(graph);
+  if (!in) return std::unexpected(in.error());
+  ConvConfidence head;
+  lower::TensorId x = graph.inputs[0];
+  for (std::size_t l = 0; l + 1 < head.size(); ++l) {
+    auto found = find_conv(graph, x, *in, 1);
+    if (!found) return std::unexpected(found.error());
+    head[l] = read_conv(graph, *found);
+    in = head[l].out_channels;
+    x = graph.nodes[found->act].outputs[0];
+  }
+  const std::vector<std::size_t> last = lower::consumers(graph)[x];
+  if (last.size() != 1 || !plain_conv(graph, graph.nodes[last.front()], x, *in, 1) ||
+      graph.outputs != std::vector<lower::TensorId>{graph.nodes[last.front()].outputs[0]})
+    return refuse(RefusalCode::GraphInvalid, "confidence head: a last 3 × 3 Conv with bias expected");
+  head.back() = read_conv(graph, {.conv = last.front(), .act = last.front()});
+  head.back().alpha = 1.0F;
+  return head;
+}
+
 std::expected<void, Refusal> keep_output_channels(lower::Graph& graph, int channels) {
   if (graph.outputs.size() != 1) return refuse(RefusalCode::GraphInvalid, "cut output: one output expected");
   const lower::TensorId y = graph.outputs[0];

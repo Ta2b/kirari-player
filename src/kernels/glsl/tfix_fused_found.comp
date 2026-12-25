@@ -1,0 +1,46 @@
+#version 450
+// Fused TemporalFix, what the block before gives to block 1 or 2, for a support: its eleven outputs enlarged to
+// the size of its own input, its flow added to the one that it was given. In texels: the texture units
+// enlarge them again to the size of the next block (tfix_fused_entry.glsl). See tfix_fused.glsl.
+#extension GL_GOOGLE_include_directive : require
+#include "tfix_fused.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+// The flow, the mask and an attribute; four attributes; the last three.
+layout(rgba16f, binding = 1) writeonly uniform image2D found_first;
+layout(rgba16f, binding = 2) writeonly uniform image2D found_second;
+layout(rgba16f, binding = 3) writeonly uniform image2D found_third;
+layout(binding = 4) uniform sampler2D given;  // found_first of the level before; block 0 is given no flow
+
+// The points of the output that a group reads, per side: it has at most a third of the points of the input (even
+// sizes of at least 16, kernels/spec/tfix_fused.h).
+const int kOutputs = 8;
+shared vec4 outputs[3][kOutputs * kOutputs];  // eleven channels, then zero
+
+void main() {
+  const int b = s.level - 1, lane = int(gl_LocalInvocationIndex);
+  const ivec2 size = ivec2(s.lw[b], s.lh[b]), low = ivec2(s.yw[b], s.yh[b]);
+  const ivec2 low_corner = between(ivec2(gl_WorkGroupID.xy) * 16, low, size).first;
+  if (lane < kOutputs * kOutputs) {
+    const ivec2 at = min(low_corner + ivec2(lane % kOutputs, lane / kOutputs), low - 1);
+    const uint plane = uint(low.x * low.y), i = s.y[b] + uint(s.support * kY) * plane + uint(at.y * low.x + at.x);
+    float v[12];
+    [[unroll]] for (uint c = 0u; c < 12u; ++c) v[c] = c < 11u ? float(zone.v[i + c * plane]) : 0.0;
+    [[unroll]] for (int q = 0; q < 3; ++q)
+      outputs[q][lane] = vec4(v[4 * q], v[4 * q + 1], v[4 * q + 2], v[4 * q + 3]);
+  }
+  barrier();
+  const ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(at, size))) return;
+  const Between p = between(at, low, size);
+  const ivec2 near = p.first - low_corner, far = p.next - low_corner;
+  vec4 v[3];
+  [[unroll]] for (int q = 0; q < 3; ++q)
+    v[q] = mix(mix(outputs[q][near.y * kOutputs + near.x], outputs[q][near.y * kOutputs + far.x], p.t.x),
+               mix(outputs[q][far.y * kOutputs + near.x], outputs[q][far.y * kOutputs + far.x], p.t.x), p.t.y);
+  if (b > 0) v[0].xy += 2.0 * textureLod(given, enlarged(at, ivec2(s.lw[b - 1], s.lh[b - 1]), size), 0.0).xy;
+  imageStore(found_first, at, v[0]);
+  imageStore(found_second, at, v[1]);
+  imageStore(found_third, at, v[2]);
+}

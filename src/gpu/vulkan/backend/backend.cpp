@@ -26,6 +26,7 @@
 #include "gpu/vulkan/backend/nets/artcnn/engine.h"
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
+#include "gpu/vulkan/backend/nets/tfix/frames.h"
 #include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/buffer.h"
@@ -360,6 +361,7 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   auto pipelines = PipelineCache::create(*context_, saved_pipelines());
   if (!pipelines) return std::unexpected(pipelines.error());
   pipelines_ = std::move(*pipelines);
+  tfix_frames_ = std::make_unique<TfixFrames>(*context_, *memory_);
   auto queue = BackendQueue::create(*context_);
   if (!queue) return std::unexpected(queue.error());
   BackendQueue& made = queue_.emplace(std::move(*queue));

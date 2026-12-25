@@ -77,6 +77,7 @@ class Recording {
   VkCommandBuffer command_buffer_ = VK_NULL_HANDLE;
   std::vector<Buffer> owned_;
   std::vector<std::shared_ptr<const Buffer>> shared_;  // work buffers of a ScratchShare
+  std::vector<std::shared_ptr<const void>> held_;      // Recorder::hold
   std::vector<std::uint32_t> parameters_;
   std::vector<std::byte*> parameter_words_;  // the mapping of each word, in owned_
   std::uint32_t dispatches_ = 0;
@@ -164,6 +165,11 @@ class Recorder {
   // Recording::set_parameters rewrites between two. What only changes it (the instant t) thus does not need a
   // new recording.
   std::expected<BufferView, Refusal> parameter(std::uint32_t value);
+
+  // What the recording binds and its caller may let go before it: kept as long as the recording is.
+  void hold(std::shared_ptr<const void> bound) {
+    if (bound != nullptr) recording_->held_.push_back(std::move(bound));
+  }
 
   // A dispatch, after a barrier on everything before it in the recording if a command since the last barrier
   // has touched one of its buffers (a range that overlaps one of its own, one of the two written: a readonly

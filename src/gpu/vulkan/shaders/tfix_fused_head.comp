@@ -1,0 +1,286 @@
+#version 450
+// Fused TemporalFix, the confidence head in one launch (docs/temporalfix.md), for the cards without
+// cooperative matrices: 3 × 3 Convs of 25 → 32, 32 → 32 and 32 → 1 channels, a LeakyRelu after the first two,
+// for BATCH supports. The weights of the first two stay in the registers of the lanes, what goes from a layer
+// to the next one in the shared memory of a group. All in float16, down to the sum of the last layer.
+//
+// The first two layers go by Winograd on the rows, F(4, 3), with the points and the weights of CUDA
+// (gpu/nvidia/kernels/conv/winograd.cuh), and take the three rows of their taps as they are: 4.5 products per
+// pixel instead of 9. Half of the lanes multiply for the first layer, half for the second one, each at one
+// point and for two outputs. Some of them also carry the pixels from a layer to the next.
+//
+// A group goes down strips of 26 columns, one row per step, then to the next strip, then to the next support.
+// The row after the last one of a strip is empty: there every layer gives zeros, as it does outside of the
+// image, which keeps the strips apart. All the lanes work at once, each on the row that the stage before it
+// left a step earlier: two buffers of each, one barrier per step.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#include "tfix_fused.glsl"
+
+const int kPoints = 6, kPairs = 16;   // of the rows of a cell; of outputs
+const int kLayer = kPoints * kPairs;  // lanes that multiply for a layer
+layout(local_size_x = 192) in;
+
+layout(constant_id = 1) const int BATCH = 6;  // supports of a launch, from s.support on
+
+layout(std430, binding = 0) readonly buffer Input { uvec4 v[]; } given;              // kernels::kTfixOwnHead
+layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;          // of each lane, then `last`
+layout(std430, binding = 2) readonly buffer Numbers { float slope, bias; } numbers;  // bias: the last layer's
+
+const int kUseful = 26;             // columns of a strip
+const int kFirst = 8, kSecond = 7;  // cells of four columns that a layer computes, to have those of the next
+const int kColumns = 4 * kSecond;   // that the last layer reads
+const int kPacks = 4;               // of eight channels
+
+// By cells, points and packs. The 25th channel of the first layer, the time, is alone in its pack.
+shared uvec4 columns1[2 * kFirst * kPoints * kPacks];
+shared uvec4 sums1[2 * kFirst * kPoints * kPacks];
+shared uvec4 columns2[2 * kSecond * kPoints * kPacks];
+shared uvec4 sums2[2 * kSecond * kPoints * kPacks];
+// What a pack of a column is worth to the outputs of the last layer before it, at it and after it.
+shared uvec2 parts[2 * kColumns * kPacks];
+shared uvec4 last[9 * kPacks];  // its weights, by rows of taps, columns of taps and packs
+
+int place(int cells, int side, int cell, int point) {
+  return ((side * cells + cell) * kPoints + point) * kPacks;
+}
+
+// What a lane holds: its weights, by input channels then by rows of taps. The first layer leaves room after
+// its own for what the same lanes need to carry pixels: the biases of the layer that they read, and the sums
+// that the last layer has begun, per column, column of taps and row.
+const int kHeld = 96, kBias = 75, kLater = 79;
+f16vec2 held[kHeld];
+// The sums that a lane has begun, per cell: of the row that the next one completes, then of this next one.
+f16vec2 begun[2 * kFirst];
+
+// --- Multiplying ---
+
+// The row that a mover left in `columns`: with it, the sums of the row before are complete.
+#define KIRARI_MULTIPLY(columns, sums, CELLS, CHANNELS)                          \
+  [[unroll]] for (int c = 0; c < CELLS; ++c) {                                   \
+    const int at = place(CELLS, from, c, point);                                 \
+    f16vec2 done = begun[2 * c], here = begun[2 * c + 1], after = f16vec2(0.0);  \
+    [[unroll]] for (int g = 0; 8 * g < CHANNELS; ++g) {                          \
+      const uvec4 v = columns[at + g];                                           \
+      [[unroll]] for (int i = 8 * g; i < min(8 * g + 8, CHANNELS); ++i) {        \
+        const f16vec2 two = unpackFloat2x16(v[i / 2 % 4]);                       \
+        const f16vec2 d = i % 2 == 0 ? two.xx : two.yy;                          \
+        done = fma(d, held[3 * i + 2], done);                                    \
+        here = fma(d, held[3 * i + 1], here);                                    \
+        after = fma(d, held[3 * i], after);                                      \
+      }                                                                          \
+    }                                                                            \
+    begun[2 * c] = here;                                                         \
+    begun[2 * c + 1] = after;                                                    \
+    sums[place(CELLS, to, c, point) + pair / 4][pair % 4] = packFloat2x16(done); \
+  }
+
+// --- Winograd ---
+
+const float kA = 0.75, kB = 1.5;  // the points: 0, ±kA, ±kB, infinity
+const float kA2 = kA * kA, kB2 = kB * kB;
+
+// Six columns of a pack, then what they are at the points of the cell that they surround.
+void to_points(inout uvec4 v[6]) {
+  const f16vec2 a = f16vec2(kA), b = f16vec2(kB), a2 = f16vec2(kA2), b2 = f16vec2(kB2), both = f16vec2(kA2 * kB2);
+  [[unroll]] for (int e = 0; e < 4; ++e) {
+    f16vec2 d[6];
+    [[unroll]] for (int x = 0; x < 6; ++x)
+      d[x] = unpackFloat2x16(v[x][e]);
+    const f16vec2 t0 = fma(-b2, d[2], d[4]), t1 = fma(-b2, d[1], d[3]);
+    const f16vec2 t2 = fma(-a2, d[2], d[4]), t3 = fma(-a2, d[1], d[3]);
+    v[0][e] = packFloat2x16(fma(both, d[0], fma(-a2, d[2], t0)));
+    v[1][e] = packFloat2x16(fma(a, t1, t0));
+    v[2][e] = packFloat2x16(fma(-a, t1, t0));
+    v[3][e] = packFloat2x16(fma(b, t3, t2));
+    v[4][e] = packFloat2x16(fma(-b, t3, t2));
+    v[5][e] = packFloat2x16(fma(both, d[1], fma(-a2 - b2, d[3], d[5])));
+  }
+}
+
+f16vec2 leaky(f16vec2 v) {
+  return max(v, v * float16_t(numbers.slope));
+}
+
+// Two pixels of the word e of a pack, the two left ones of a cell or its two right ones, from its sums m.
+const float kNear = 1.0 / (kA2 * (kB2 - kA2)), kFar = 4.0 / (kB2 * (kB2 - kA2)), kMiddle = 1.0 / (kA2 * kB2);
+void to_pixels(uvec4 m[6], int e, bool right, out f16vec2 even, out f16vec2 odd) {
+  f16vec2 at[6];
+  [[unroll]] for (int i = 0; i < kPoints; ++i)
+    at[i] = unpackFloat2x16(m[i][e]);
+  const f16vec2 s1 = at[1] + at[2], d1 = at[1] - at[2], s2 = at[3] + at[4], d2 = at[3] - at[4];
+  const f16vec2 by_even = f16vec2(right ? vec2(kNear * kA2, kFar * kB2) : vec2(kNear, kFar));
+  const f16vec2 by_odd = f16vec2(right ? vec2(kNear * kA2 * kA, kFar * kB2 * kB) : vec2(kNear * kA, kFar * kB));
+  const f16vec2 by_end = f16vec2(right ? vec2(0.0, 1.0) : vec2(kMiddle, 0.0));  // the points 0 and infinity
+  const f16vec2 bias = held[kBias + e];
+  even = leaky(fma(by_even.yy, s2, fma(by_even.xx, s1, fma(by_end.xx, at[0], bias))));
+  odd = leaky(fma(by_odd.yy, d2, fma(by_odd.xx, d1, fma(by_end.yy, at[5], bias))));
+}
+
+// --- Carrying ---
+
+// The row of a strip that a lane carries, of a support of the launch.
+struct Place {
+  int support, strip, row;
+};
+Place next_of(Place p, int strips) {
+  if (++p.row > s.lh[2]) {
+    p.row = 0;
+    if (++p.strip == strips) {
+      p.strip = 0;
+      ++p.support;
+    }
+  }
+  return p;
+}
+// Whether some of the n columns from x on are outside of the image, on this row.
+bool outside(Place p, int x, int n) {
+  return p.row == s.lh[2] || x < 0 || x + n > s.lw[2];
+}
+void clear_outside(inout uvec4 v[6], Place p, int x0) {
+  [[dont_flatten]] if (outside(p, x0, 6)) {
+    [[unroll]] for (int x = 0; x < 6; ++x)
+      if (outside(p, x0 + x, 1)) v[x] = uvec4(0u);
+  }
+}
+
+// The input of the first layer, for a cell and a pack.
+void take_input(int to, int who, Place p) {
+  const int cell = who / kPacks, g = who % kPacks, width = s.lw[2], height = s.lh[2];
+  const int x0 = p.strip * kUseful - 3 + 4 * cell;
+  const int support = min(p.support, BATCH - 1), row = (support * height + min(p.row, height - 1)) * width;
+  uvec4 v[6];
+  [[unroll]] for (int x = 0; x < 6; ++x) {
+    v[x] = given.v[s.conf_in / 8u + uint((row + clamp(x0 + x, 0, width - 1)) * 3 + min(g, 2))];
+    if (g == 3) v[x] = uvec4(packFloat2x16(f16vec2(kTime[s.support + support], 0.0)), 0u, 0u, 0u);
+  }
+  clear_outside(v, p, x0);
+  to_points(v);
+  [[unroll]] for (int i = 0; i < kPoints; ++i)
+    columns1[place(kFirst, to, cell, i) + g] = v[i];
+}
+
+// From the first layer to the second one, for a cell of the second and a pack: of the six columns that it
+// reads, a cell of the first one has four, the next cell two.
+void relay(int from, int to, int who, Place p) {
+  const int cell = who / kPacks, g = who % kPacks;
+  uvec4 v[6], m[6];
+  [[unroll]] for (int two = 0; two < 3; ++two) {
+    if (two != 1)
+      [[unroll]] for (int i = 0; i < kPoints; ++i) m[i] = sums1[place(kFirst, from, cell + two / 2, i) + g];
+    [[unroll]] for (int e = 0; e < 4; ++e) {
+      f16vec2 even, odd;
+      to_pixels(m, e, two == 1, even, odd);
+      v[2 * two][e] = packFloat2x16(even);
+      v[2 * two + 1][e] = packFloat2x16(odd);
+    }
+  }
+  clear_outside(v, p, p.strip * kUseful - 2 + 4 * cell);
+  to_points(v);
+  [[unroll]] for (int i = 0; i < kPoints; ++i)
+    columns2[place(kSecond, to, cell, i) + g] = v[i];
+}
+
+// From the second layer to the last one, for two columns and a pack: the pixels, then their products. With
+// this row, the sums of the row before are complete.
+void finish(int from, int to, int who, Place p) {
+  const int g = who % kPacks, column = 2 * (who / kPacks), cell = column / 4;
+  uvec4 m[6];
+  [[unroll]] for (int i = 0; i < kPoints; ++i)
+    m[i] = sums2[place(kSecond, from, cell, i) + g];
+  f16vec2 v[2][4];
+  [[unroll]] for (int e = 0; e < 4; ++e)
+    to_pixels(m, e, column % 4 != 0, v[0][e], v[1][e]);
+  const int x0 = p.strip * kUseful - 1 + column;
+  [[dont_flatten]] if (outside(p, x0, 2)) {
+    [[unroll]] for (int x = 0; x < 2; ++x)
+      if (outside(p, x0 + x, 1)) v[x] = f16vec2[4](f16vec2(0.0), f16vec2(0.0), f16vec2(0.0), f16vec2(0.0));
+  }
+  float16_t part[2][3];
+  [[unroll]] for (int k = 0; k < 3; ++k) {
+    uvec4 w[3];
+    [[unroll]] for (int r = 0; r < 3; ++r)
+      w[r] = last[(3 * r + k) * kPacks + g];
+    [[unroll]] for (int x = 0; x < 2; ++x) {
+      const int i = kLater + 2 * (3 * x + k);
+      f16vec2 done = held[i], here = held[i + 1], after = f16vec2(0.0);
+      [[unroll]] for (int e = 0; e < 4; ++e) {
+        done = fma(v[x][e], unpackFloat2x16(w[2][e]), done);
+        here = fma(v[x][e], unpackFloat2x16(w[1][e]), here);
+        after = fma(v[x][e], unpackFloat2x16(w[0][e]), after);
+      }
+      held[i] = here;
+      held[i + 1] = after;
+      part[x][k] = done.x + done.y;
+    }
+  }
+  [[unroll]] for (int x = 0; x < 2; ++x) {
+    parts[(to * kColumns + column + x) * kPacks + g] =
+        uvec2(packFloat2x16(f16vec2(part[x][0], part[x][1])), packFloat2x16(f16vec2(part[x][2], 0.0)));
+  }
+}
+
+// The output, for a column of the strip.
+void give_output(int from, int column, Place p) {
+  float sum = numbers.bias;
+  [[unroll]] for (int i = 0; i < 3 * kPacks; ++i) {
+    const int k = i / kPacks;
+    sum += unpackHalf2x16(parts[(from * kColumns + column + k) * kPacks + i % kPacks][k / 2])[k % 2];
+  }
+  const int x = p.strip * kUseful + column, width = s.lw[2], height = s.lh[2];
+  const uint next = uint(width * height + 127) / 128u * 128u;  // kernels::tfix_conf_out
+  if (!outside(p, x, 1))
+    zone.v[s.conf_out + uint(s.support + p.support) * next + uint(p.row * width + x)] = float16_t(sum);
+}
+
+// --- Main ---
+
+// The row of the input that a group takes at its first step, and those that the next stages meet then, before
+// its first row of outputs: each one reads what is complete, and a row of taps later.
+const int kInput = 3, kRelay = 6, kFinish = 9, kOutput = 11;
+
+void main() {
+  const int lane = int(gl_LocalInvocationIndex);
+  const bool second = lane >= kLayer;
+  const int point = lane % kLayer / kPairs, pair = lane % kPairs;
+  [[unroll]] for (int i = 0; i < kHeld / 4; ++i) {
+    const uvec4 v = weights.v[lane * (kHeld / 4) + i];
+    [[unroll]] for (int e = 0; e < 4; ++e)
+      held[4 * i + e] = unpackFloat2x16(v[e]);
+  }
+  [[unroll]] for (int i = 0; i < 2 * kFirst; ++i)
+    begun[i] = f16vec2(0.0);
+  if (lane < last.length()) last[lane] = weights.v[2 * kLayer * (kHeld / 4) + lane];
+  barrier();
+
+  // The rows of all the strips of all the supports, one after the other, shared out between the groups.
+  const int strips = (s.lw[2] + kUseful - 1) / kUseful, rows = s.lh[2] + 1;
+  const int all = BATCH * strips * rows, groups = int(gl_NumWorkGroups.x), group = int(gl_WorkGroupID.x);
+  const int first = group * (all / groups) + min(group, all % groups);
+  const int count = all / groups + (group < all % groups ? 1 : 0);
+  if (count == 0) return;
+  const int late = second ? (lane < kLayer + 32 ? kInput : kOutput) : (lane < 32 ? kRelay : kFinish);
+  // Two strips before the first one: the first group begins there, and nothing comes out of them.
+  const int from_row = first - late + 2 * rows, from_strip = from_row / rows - 2;
+  Place p = Place(max(from_strip, 0) / strips, from_strip, from_row % rows);
+  p.strip -= p.support * strips;
+
+  for (int t = 0; t < count + kOutput; ++t) {
+    const int to = t & 1, from = 1 - to;
+    if (second) {
+      KIRARI_MULTIPLY(columns2, sums2, kSecond, 32)
+      if (lane < kLayer + kFirst * kPacks)
+        take_input(to, lane - kLayer, p);
+      else if (lane >= kLayer + 32 && lane < kLayer + 32 + kUseful && t >= kOutput)
+        give_output(from, lane - kLayer - 32, p);
+    } else {
+      KIRARI_MULTIPLY(columns1, sums1, kFirst, 25)
+      if (lane < kSecond * kPacks)
+        relay(from, to, lane, p);
+      else if (lane >= 32 && lane < 32 + 2 * kSecond * kPacks)
+        finish(from, to, lane - 32, p);
+    }
+    p = next_of(p, strips);
+    barrier();
+  }
+}

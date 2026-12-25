@@ -1,0 +1,32 @@
+#version 450
+// Fused TemporalFix at half size: the working image, plus what the network changes in its reduction by two
+// (tfix_fused_blend.comp) enlarged to its size by the graph's linear half-pixel Resize, the borders repeated.
+// Four pixels per invocation, two by two.
+#extension GL_EXT_control_flow_attributes : require
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+// Halves by twos.
+layout(std430, binding = 0) readonly buffer Rgb { uint v[]; } rgb;
+layout(std430, binding = 1) writeonly buffer Stable { uint v[]; } stable;
+layout(binding = 2) uniform sampler2D change;
+
+layout(push_constant) uniform Push {
+  int height;  // the network
+  int width;
+} pc;
+
+void main() {
+  const ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+  if (at.x >= pc.width || at.y >= pc.height) return;
+  const uint row = uint(pc.width), area = 2u * uint(pc.height) * row;
+  [[unroll]] for (int e = 0; e < 2; ++e) {
+    const vec2 there = vec2(at) + vec2(0.25, 0.25 + 0.5 * float(e));
+    const vec3 left = textureLod(change, there, 0.0).rgb,
+               right = textureLod(change, there + vec2(0.5, 0.0), 0.0).rgb;
+    [[unroll]] for (uint c = 0u; c < 3u; ++c) {
+      const uint i = c * area + uint(2 * at.y + e) * row + uint(at.x);
+      stable.v[i] = packHalf2x16(unpackHalf2x16(rgb.v[i]) + vec2(left[c], right[c]));
+    }
+  }
+}

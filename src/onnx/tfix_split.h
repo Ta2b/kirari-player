@@ -1,11 +1,11 @@
 // Cutting TemporalFix into small models (fused TemporalFix, kernels/spec/tfix_fused.h): the encoder (one
-// image), the three flow blocks and the confidence head (batches of six supports), convolutions that the
-// backend builds into five engines; all the rest of the graph (blurs, Resize, grids, GridSample, Concat,
-// blend) is redone by our kernels. The split only applies to a graph whose structure is recognized: names of
-// the tensors at the boundaries, input Concats, times of the supports, weights of the blurs, constants of the
-// blend, attributes of the Resizes and GridSamples (not the Resizes' sizes, which the graph computes at run
-// time). Otherwise a refusal says what is missing, and playback keeps the whole graph.
-// Today: s1 v1.1, s2 v1 and s3 v1 from pifroggi/vs_temporalfix (FP16 exports, opset 18).
+// image), the three flow blocks (batches of six supports) and the confidence head (one support), convolutions
+// that the backend builds into five engines; all the rest of the graph (blurs, Resize, grids, GridSample,
+// Concat, blend) is redone by our kernels. The split only applies to a graph whose structure is recognized:
+// names of the tensors at the boundaries, input Concats, times of the supports, weights of the blurs,
+// constants of the blend, attributes of the Resizes and GridSamples (not the Resizes' sizes, which the graph
+// computes at run time). Otherwise a refusal says what is missing, and playback keeps the whole graph. Today:
+// s1 v1.1, s2 v1 and s3 v1 from pifroggi/vs_temporalfix (FP16 exports, opset 18).
 #pragma once
 
 #include <cstdint>
@@ -27,9 +27,8 @@ std::string_view role_name(TfixRole role);  // "encoder", "window"
 // The tensors at the boundaries of the pieces.
 struct TfixSplit {
   std::string encode_input = "/Reshape_1_output_0";
-  std::string encode_output = "/encode/Resize_output_0";
-  // The encoder's last convolution, which its Resize upscales ×2: the native kernels stop there.
-  std::string encode_last = "/encode/proj/Conv_output_0";
+  // The encoder's last convolution: the Resize after it, which enlarges it twice, goes with the blurs.
+  std::string encode_output = "/encode/proj/Conv_output_0";
   std::vector<std::string> block_input;   // X0, X1, X2
   std::vector<std::string> block_output;  // the last convolution of each block, before its Resize
   std::string conf_input = "/conf_head/Concat_output_0";
@@ -77,7 +76,7 @@ std::expected<TfixFusedManifest, Refusal> load_tfix_manifest(const std::filesyst
 bool is_tfix_fused_manifest(const std::filesystem::path& path);
 
 // Version of the derivation: it goes into the file names.
-inline constexpr std::string_view kTfixFusedDerivation = "fusion1";
+inline constexpr std::string_view kTfixFusedDerivation = "fusion2";
 
 // The start of the name of each file derived for a role ("<model>-fusion1-window-half-"), followed by the
 // size, the model's fingerprint and the piece: the family the player purges (purge_sized_derivatives).

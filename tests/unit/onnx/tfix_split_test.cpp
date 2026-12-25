@@ -16,7 +16,6 @@
 
 #include "kernels/spec/tfix_fused.h"
 #include "onnx/model_source.h"
-#include "onnx/onnx_split.h"
 #include "onnx/rife_native.h"
 #include "rife_fake.h"
 #include "support.h"
@@ -179,7 +178,7 @@ TEST_CASE("Miniature TemporalFix: recognized, split into five pieces, each devia
     const auto inputs = scan_onnx((*window)[i].model);
     REQUIRE(inputs);
     REQUIRE(inputs->inputs.size() == 1);
-    CHECK(inputs->inputs[0].dims.front() == kernels::kTfixSupports);
+    CHECK(inputs->inputs[0].dims.front() == (i < 3 ? kernels::kTfixSupports : 1));
   }
   const auto encoder = split_tfix(model, *split, TfixRole::Encoder, 68, 120);
   REQUIRE(encoder);
@@ -187,7 +186,8 @@ TEST_CASE("Miniature TemporalFix: recognized, split into five pieces, each devia
   const auto encode = scan_onnx((*encoder)[0].model);
   REQUIRE(encode);
   CHECK(encode->inputs[0].dims == std::vector<std::int64_t>{1, kernels::kTfixImage, 68, 120});
-  CHECK(read_onnx_graph((*encoder)[0].model)->outputs == std::vector<std::string>{"/encode/Resize_output_0"});
+  // Without its last step: the kernels double the size of the encoding.
+  CHECK(read_onnx_graph((*encoder)[0].model)->outputs == std::vector{split->encode_output});
   CHECK(test::refusal(split_tfix(model, *split, TfixRole::Window, 67, 120)) == RefusalCode::ShapeInvalid);
 
   // Each link the kernels hard-code: a deviation, a refusal that names it.
@@ -230,13 +230,8 @@ TEST_CASE("The TemporalFix models of the catalog split into pieces", "[onnx][onn
     REQUIRE(encoder);
     CHECK(encoder->size() == 1);
     CHECK_FALSE(split_tfix(*bytes, *split, TfixRole::Window, 67, 120));
-    // The native kernels: the encoder cut before its Resize, then chains of 3 × 3 convolutions, some of them
-    // separable.
-    const SplitTensor from{.name = split->encode_input, .dims = {1, 3, 68, 120}};
-    const SplitTensor to{.name = split->encode_last};
-    const auto cut = extract_subgraph((*encoder)[0].model, std::span(&from, 1), std::span(&to, 1), "e");
-    REQUIRE(cut);
-    const auto encode = rife_native_layers(*cut);
+    // The native kernels: chains of 3 × 3 convolutions, some of them separable.
+    const auto encode = rife_native_layers((*encoder)[0].model);
     REQUIRE(encode);
     CHECK(encode->size() == 4);
     CHECK(conv_chain_check(*encode, kernels::kTfixImage, kernels::kTfixTraits));

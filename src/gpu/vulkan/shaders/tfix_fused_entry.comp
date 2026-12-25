@@ -1,0 +1,213 @@
+#version 450
+// Fused TemporalFix: the input of block 1 or 2 for a support and its first Conv (3 × 3 of stride 2, bias, LeakyRelu)
+// in one launch, on packed halves, for the cards without cooperative matrices. See tfix_fused_entry.glsl.
+//
+// A group goes down strips of the output, a row per step, then to the next strip. TEAMS teams of lanes share the
+// columns of a strip, ACROSS each. The lanes of a team share the outputs and the rows of taps, and keep their weights
+// in registers from the first step to the last: a lane has two rows of taps for a pair of outputs, the first and the
+// last, or the middle one for two pairs. A step has two rows of the input: the middle one of its output, and the last
+// one, which is also the first one of the output below.
+//
+// The texture units bring the input of the next step while the lanes multiply. One barrier ends a step.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+layout(constant_id = 1) const int PAIRS = 12;   // of outputs, 12 or 16
+layout(constant_id = 2) const int TEAMS = 14;
+layout(constant_id = 3) const int ACROSS = 4;   // columns of the output that a team makes, at most 4
+layout(local_size_x_id = 4) in;                 // TEAMS × PAIRS × 3 / 2
+
+#define KIRARI_IMAGES_AT 3
+#include "tfix_fused_entry.glsl"
+
+layout(std430, binding = 0) writeonly buffer ZoneWords { uint v[]; } zone_words;
+layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;  // of each lane of a team
+layout(std430, binding = 2) readonly buffer Numbers { float slope; } numbers;
+
+const int kInputs = 26, kWords = kInputs / 2;
+const int LANES = PAIRS * 3 / 2;     // of a team: PAIRS, then those of the middle row of taps
+const int USEFUL = TEAMS * ACROSS;   // columns of a strip
+const int POINTS = 2 * USEFUL + 1;   // of a row of its input
+const int OWN = 2 * ACROSS;          // from the first point of a team to that of the next one
+
+// The rows of a step, twice: the first twelve words of a point, then the last one. The points of a team start a
+// vector further than a multiple of 128 bytes from those of the one before: they fill the banks of the memory.
+const int PITCH = 3 * POINTS + TEAMS + 1;
+shared uvec4 rows_most[4 * PITCH];
+shared uint rows_last[4 * POINTS];
+// What the middle row of taps gives to each column and pair of outputs, twice.
+shared uint middles[2 * USEFUL * PAIRS];
+
+int row_of(int n, int row) { return (n & 1) * 2 + row; }
+
+// --- The rows of the output ---
+
+struct Place {
+  int strip, row;
+};
+int rows, columns, strips;  // of the output
+Place place_of(int i) { return Place((i + rows) / rows - 1, (i + rows) % rows); }
+bool drawn(Place p) { return p.strip >= 0 && p.strip < strips; }
+
+// --- The input ---
+
+// The point that a lane brings, and where. All bring one: beyond the last one, it goes nowhere.
+ivec2 point;
+bool useful;
+ivec2 input_at(Place p) { return ivec2(2 * p.strip * USEFUL - 1 + point.x, 2 * p.row + point.y); }
+bool inside(Place p) {
+  const ivec2 at = input_at(p), size = ivec2(s.lw[s.level], s.lh[s.level]);
+  return drawn(p) && all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, size));
+}
+ivec2 nearest(Place p) { return clamp(input_at(p), ivec2(0), ivec2(s.lw[s.level], s.lh[s.level]) - 1); }
+
+void store_found(int n, Place p, Found f) {
+  if (!useful) return;
+  const int row = row_of(n, point.y), at = row * PITCH + 3 * point.x + point.x / OWN;
+  const bool there = inside(p);
+  rows_most[at + 1].w = there ? packHalf2x16(vec2(kTime[s.support], f.first.z)) : 0u;
+  rows_most[at + 2] = there ? uvec4(packHalf2x16(vec2(f.first.w, f.second.x)), packHalf2x16(f.second.yz),
+                                    packHalf2x16(vec2(f.second.w, f.third.x)), packHalf2x16(f.third.yz))
+                            : uvec4(0u);
+  rows_last[row * POINTS + point.x] = there ? packHalf2x16(2.0 * f.first.xy) : 0u;
+}
+void store_seen(int n, Place p, Seen v) {
+  if (!useful) return;
+  const int at = row_of(n, point.y) * PITCH + 3 * point.x + point.x / OWN;
+  const bool there = inside(p);
+  rows_most[at] = there ? uvec4(packHalf2x16(v.centre_colours.rg),
+                                packHalf2x16(vec2(v.centre_colours.b, v.support_colours.r)),
+                                packHalf2x16(v.support_colours.gb), packHalf2x16(v.centre_traits.xy))
+                        : uvec4(0u);
+  rows_most[at + 1].xyz = there ? uvec3(packHalf2x16(v.centre_traits.zw), packHalf2x16(v.support_traits.xy),
+                                        packHalf2x16(v.support_traits.zw))
+                                : uvec3(0u);
+}
+
+// --- Multiplying ---
+
+// The weights of a lane: two rows of taps for a pair of outputs, or one for two pairs, by columns of taps then by
+// inputs. Then its biases.
+const int kSet = 3 * kInputs, kHeld = 2 * kSet + 4;
+f16vec2 held[kHeld];
+// Per column: the sums that the step completes, and those that it begins, or the ones of the second pair.
+f16vec2 done[4], begun[4];
+
+struct Words {
+  uvec4 v[3];
+  uint last;
+};
+int own_row, own_most, own_last;  // where the lane reads its first point
+Words words_of(int q) {
+  const int at = own_most + 3 * q + q / OWN;
+  Words w;
+  [[unroll]] for (int i = 0; i < 3; ++i) w.v[i] = rows_most[at + i];
+  w.last = rows_last[own_last + q];
+  return w;
+}
+
+// The point q of the team: the middle column of taps for an odd one, or the last one for the column before it and the
+// first one for the column after it.
+void multiply(int q, Words w) {
+  [[unroll]] for (int i = 0; i < kInputs; ++i) {
+    const f16vec2 two = unpackFloat2x16(i < 24 ? w.v[i / 8][i / 2 % 4] : w.last);
+    const f16vec2 d = i % 2 == 0 ? two.xx : two.yy;
+    if (q % 2 == 1) {
+      done[q / 2] = fma(d, held[kInputs + i], done[q / 2]);
+      begun[q / 2] = fma(d, held[kSet + kInputs + i], begun[q / 2]);
+      continue;
+    }
+    if (q > 0) {
+      done[q / 2 - 1] = fma(d, held[2 * kInputs + i], done[q / 2 - 1]);
+      begun[q / 2 - 1] = fma(d, held[kSet + 2 * kInputs + i], begun[q / 2 - 1]);
+    }
+    if (q < OWN) {
+      done[q / 2] = fma(d, held[i], done[q / 2]);
+      begun[q / 2] = fma(d, held[kSet + i], begun[q / 2]);
+    }
+  }
+}
+
+// --- Main ---
+
+void main() {
+  const int lane = int(gl_LocalInvocationIndex), team = lane / LANES, own = lane % LANES;
+  const bool middle = own >= PAIRS;
+  [[unroll]] for (int i = 0; i < kHeld / 4; ++i) {
+    const uvec4 v = weights.v[own * (kHeld / 4) + i];
+    [[unroll]] for (int e = 0; e < 4; ++e) held[4 * i + e] = unpackFloat2x16(v[e]);
+  }
+  const f16vec2 bias = held[2 * kSet];
+  const float16_t slope = float16_t(numbers.slope);
+  columns = (s.lw[s.level] + 1) / 2;
+  rows = (s.lh[s.level] + 1) / 2;
+  strips = (columns + USEFUL - 1) / USEFUL;
+  useful = lane < 2 * POINTS;
+  point = ivec2(lane % POINTS, lane / POINTS % 2);
+
+  // The share of the group. Its first step only begins the sums of its first row, on the row before.
+  const int all_rows = strips * rows, groups = int(gl_NumWorkGroups.x), group = int(gl_WorkGroupID.x);
+  const int first = group * (all_rows / groups) + min(group, all_rows % groups);
+  const int count = all_rows / groups + (group < all_rows % groups ? 1 : 0);
+  if (count == 0) return;
+  Place next = place_of(first - 1);
+  const Found start = found_at(nearest(next));
+  store_found(0, next, start);
+  store_seen(0, next, seen_at(nearest(next), 2.0 * start.first.xy));
+  [[unroll]] for (int c = 0; c < 4; ++c) done[c] = begun[c] = f16vec2(0.0);
+  barrier();
+
+  const uint output_at = (s.x[s.level] + uint(s.support * rows * columns) * 32u) / 2u;
+  Place before = next, here = next;
+  [[dont_unroll]] for (int n = 0; n <= count + 1; ++n) {
+    before = here;
+    here = next;
+    next = place_of(first + n);
+    // The row that the step before completed.
+    if (n > 1) {
+      [[unroll]] for (int c = 0; c < ACROSS; ++c) {
+        const int x = before.strip * USEFUL + team * ACROSS + c;
+        const uint at = output_at + uint(before.row * columns + x) * 16u;
+        if (x >= columns) continue;
+        if (!middle) {
+          const f16vec2 sum =
+              done[c] + unpackFloat2x16(middles[(((n - 1) & 1) * USEFUL + team * ACROSS + c) * PAIRS + own]) + bias;
+          zone_words.v[at + uint(own)] = packFloat2x16(max(sum, sum * slope));
+        } else if (own < 16) {
+          zone_words.v[at + uint(own)] = 0u;  // the channels that round up a tile
+        }
+      }
+    }
+    if (n > count) break;
+
+    [[unroll]] for (int c = 0; c < ACROSS; ++c) {
+      done[c] = middle || here.row == 0 ? f16vec2(0.0) : begun[c];
+      begun[c] = f16vec2(0.0);
+    }
+    const int row = row_of(n, middle ? 0 : 1);
+    own_most = row * PITCH + team * (3 * OWN + 1);
+    own_last = row * POINTS + team * OWN;
+    // The input of the next step: first what says where to sample the frames.
+    const Found f = found_at(nearest(next));
+    Seen v;
+    Words w = words_of(0);
+    [[unroll]] for (int q = 0; q <= OWN; ++q) {
+      const Words ahead = w;
+      if (q < OWN) w = words_of(q + 1);
+      multiply(q, ahead);
+      if (q == OWN / 3) {
+        store_found(n + 1, next, f);
+        v = seen_at(nearest(next), 2.0 * f.first.xy);
+      }
+    }
+    store_seen(n + 1, next, v);
+    if (middle) {
+      [[unroll]] for (int c = 0; c < ACROSS; ++c) {
+        const int at = ((n & 1) * USEFUL + team * ACROSS + c) * PAIRS + 2 * (own - PAIRS);
+        middles[at] = packFloat2x16(done[c]);
+        middles[at + 1] = packFloat2x16(begun[c]);
+      }
+    }
+    barrier();
+  }
+}

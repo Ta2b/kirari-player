@@ -116,6 +116,7 @@ DeviceProfile profile_device(const VkContext& context) {
       .direct_two_pixels = profile.family == GpuFamily::IntelXeLp ||
                            profile.family == GpuFamily::IntelXeLpg ||
                            profile.family == GpuFamily::IntelAlchemist,
+      .few_registers = profile.driver == DriverKind::IntelMesa || profile.driver == DriverKind::IntelWindows,
       .nvidia_tiles = profile.driver == DriverKind::NvidiaProprietary,
       .subgroup_size = caps.subgroup_size,
       // Size required only with full subgroups guaranteed.

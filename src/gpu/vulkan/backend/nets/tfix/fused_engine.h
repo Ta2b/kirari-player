@@ -1,14 +1,16 @@
 // Fused TemporalFix on the Vulkan backend (kernels/spec/tfix_fused.h, docs/temporalfix.md): the two engines
 // of the encoder cache, with the interface of the CUDA backend's (gpu/nvidia/nets/tfix/tfix_fused_engine.h),
-// which the stage does not tell apart.
+// which the stage does not tell apart. The kernels around the convolutions are in steps.h.
 //
-// - The encoder: a work image (1 × 3) → its kept buffer (1 × P planes): at half size the 2 × 2 averaged
-//   image, then the features (the encoder's piece, a Vulkan engine), then the three pyramid levels.
+// - The encoder: a work image (1 × 3) → its kept buffer, and the images beside it that a flow moves
+//   (frames.h): the image that the network sees, averaged by fours at half size; its features (the encoder's
+//   piece, a Vulkan engine); their three levels.
 // - The window: seven work images ("input_0" to "input_6") and their seven kept buffers ("features_0" to
 //   "features_6") → the stabilized middle image. The six supports go in a batch of six through the three
-//   blocks and the head (four Vulkan engines), joined by the tfix_fused_*.comp kernels; the intermediate
-//   buffers live in the engine's buffer (kernels::tfix_layout, in planes, the inputs that the Convs read in
-//   Nhwc16 stored per pixel).
+//   blocks (three Vulkan engines, blocks 1 and 2 after a kernel that makes their input and their first Conv,
+//   entry.h, where one runs), then through the head: a kernel (head.h), or a fourth engine, which takes them
+//   one after the other. What lies between them is in the engine's zone (kernels::tfix_layout, in planes,
+//   the inputs that the Convs read in Nhwc16 stored per pixel).
 #pragma once
 
 #include <array>
@@ -25,9 +27,17 @@
 #include "gpu/backend.h"
 #include "gpu/tensor.h"
 #include "gpu/vulkan/backend/backend.h"
+#include "gpu/vulkan/backend/net/head_split.h"
+#include "gpu/vulkan/backend/net/program.h"
+#include "gpu/vulkan/backend/nets/kernel_weights.h"
+#include "gpu/vulkan/backend/nets/tfix/entry.h"
+#include "gpu/vulkan/backend/nets/tfix/frames.h"
+#include "gpu/vulkan/backend/nets/tfix/head.h"
+#include "gpu/vulkan/backend/nets/tfix/steps.h"
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
+#include "gpu/vulkan/compute/image.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
@@ -36,26 +46,36 @@
 
 namespace kirari::gpu::vk {
 
-// The key of an Artifact of this engine: "tfix-fused-vk:<encoder|window>:<w>x<h>:<half|full>:<a0>|<a1>…", the
-// network's size and the artifacts of the pieces (full paths, in the order of the manifest).
+// The key of an Artifact of this engine:
+// "tfix-fused-vk:<encoder|window|window-entries>:<w>x<h>:<half|full>:<a0>|<a1>…", the network's size and the
+// artifacts of the pieces (full paths, in the order of the manifest). A window without the last one, the
+// head, computes it with its own kernel; one with entries, the first Conv of blocks 1 and 2.
 struct TfixFusedKey {
   bool window = false;
+  bool own_entries = false;
   int height = 0;  // the network
   int width = 0;
   bool half = false;
   std::vector<std::string> artifacts;
+  bool own_head() const { return window && artifacts.size() == kernels::kTfixLevels; }
 };
 std::string tfix_fused_artifact_key(const TfixFusedKey& key);
 // Nothing if the key is that of another engine or unreadable.
 std::optional<TfixFusedKey> tfix_fused_artifact_key_parse(std::string_view text);
 
 // The input and the output of a piece (batch of 1 for the encoder, of 6 supports for the window), in planes:
-// the contract of the build and of the load.
+// the contract of the build, and of the load under the key's own_entries.
 struct TfixPieceDims {
   std::array<std::int64_t, 4> input{};
   std::array<std::int64_t, 4> output{};
 };
-TfixPieceDims tfix_piece_dims(bool window, int piece, int height, int width);
+TfixPieceDims tfix_piece_dims(bool window, int piece, int height, int width, bool own_entries = false);
+
+// The layers of a window that kernels of the engine compute, read from its pieces.
+struct TfixFusedLayers {
+  std::array<net::ConvHead, kTfixEntries> entries;  // under own_entries: blocks 1 and 2
+  net::ConvConfidence head;                         // under own_head()
+};
 
 class TfixFusedEngine final : public Engine {
  public:
@@ -64,11 +84,12 @@ class TfixFusedEngine final : public Engine {
   static constexpr std::size_t kMaxSteps = 40;
 
   // The loaded pieces (the encoder alone, or the three blocks and the head): checks their shapes and
-  // allocates the engine's buffer. Refusal: InputMismatch (piece of unexpected shape), those of the
-  // allocation.
+  // allocates the engine's buffer. frames: the images that the two engines share. Refusal: InputMismatch
+  // (piece of unexpected shape, layer outside the kernels), those of the allocation.
   static std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> create(
-      VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const TfixFusedKey& key,
-      std::vector<std::unique_ptr<VulkanEngine>> pieces);
+      VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, TfixFrames& frames,
+      const TfixFusedKey& key, std::vector<std::unique_ptr<VulkanEngine>> pieces,
+      const TfixFusedLayers& layers, const net::Target& target);
   ~TfixFusedEngine() override;
   TfixFusedEngine(const TfixFusedEngine&) = delete;
   TfixFusedEngine& operator=(const TfixFusedEngine&) = delete;
@@ -84,10 +105,15 @@ class TfixFusedEngine final : public Engine {
                                        std::span<const Tensor> outputs);
 
  private:
-  TfixFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
-      : context_(context), memory_(memory), pipelines_(pipelines), steps_(context.destroyed(), kMaxSteps) {}
-  // The window's kernels for these fourteen inputs and this output: X0, glue of levels 1 and 2, input of the
-  // head, blend (and at half size the transfer onto the whole image).
+  TfixFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, TfixFrames& frames)
+      : context_(context),
+        memory_(memory),
+        pipelines_(pipelines),
+        frames_(frames),
+        steps_(context.destroyed(), kMaxSteps) {}
+  // What goes between the pieces, for these inputs and this output. The encoder: before its piece, then after
+  // it. The window: before each block, before the head for each support, or the head itself with what comes
+  // before it, then the blend.
   struct Steps {
     std::array<BufferView, 15> io{};  // the encoder: the image and the kept buffer, the rest null
     std::vector<std::unique_ptr<Recording>> steps;
@@ -95,27 +121,40 @@ class TfixFusedEngine final : public Engine {
       for (auto& step : steps) retired.retire(std::move(step));
     }
   };
+  // The layers that the kernels of a window compute.
+  Done take_layers(const TfixFusedKey& key, const TfixFusedLayers& layers, const net::Target& target);
+  // The zone and the images of the engine alone.
+  Done allocate();
   std::expected<Steps*, Refusal> steps_for(std::span<const BufferView> io);
-  std::expected<std::unique_ptr<Steps>, Refusal> make_window_steps(std::span<const BufferView> io);
-  std::expected<std::unique_ptr<Steps>, Refusal> make_encoder_steps(std::span<const BufferView> io);
-  std::expected<void, Refusal> enqueue_encoder(BackendQueue& queue, const BufferView& rgb,
-                                               const BufferView& packed);
-  std::expected<void, Refusal> enqueue_window(BackendQueue& queue, std::span<const BufferView> io);
+  std::expected<std::unique_ptr<Steps>, Refusal> make_steps(std::span<const BufferView> io);
+  Done add_encoder_steps(Steps& steps);
+  Done add_window_steps(Steps& steps);
+  Done submit_encoder(BackendQueue& queue, std::span<const BufferView> io);
+  Done submit_window(BackendQueue& queue, std::span<const BufferView> io);
+  Done submit_piece(BackendQueue& queue, std::size_t piece, const BufferView& in, const BufferView& out);
   BufferView zone(std::size_t offset, std::int64_t elements) const;
 
   VkContext& context_;
   MemoryAllocator& memory_;
   PipelineCache& pipelines_;
+  TfixFrames& frames_;
   std::vector<std::unique_ptr<VulkanEngine>> pieces_;
   bool window_ = false;
-  int height_ = 0;  // the network
-  int width_ = 0;
-  bool half_ = false;
-  kernels::TfixLayout layout_;
+  TfixSize size_;
+  kernels::TfixLayout layout_;  // of the window
   // The inputs of the pieces read in Nhwc16 (the build took them, net/build.h): bit i for piece i
-  // (kernels::tfix_layout, X_b then the head).
+  // (kernels::tfix_layout, X_b then the head, or kTfixOwnHead).
   unsigned hwc_ = 0;
+  // Of its own head, and of its own entries: blocks 1 and 2.
+  TakenWeights head_;
+  TfixHeadCut head_cut_;
+  std::array<TakenWeights, kTfixEntries> entries_;
+  std::array<TfixEntryCut, kTfixEntries> entry_cuts_;
+  std::optional<TfixFound> found_;
+  // Of the encoder: the features that its piece returns, then at half size the image that it reads.
   std::optional<Buffer> zone_;
+  // Of the encoder, these features; of the window at half size, what it changes in the network's image.
+  std::optional<ImageSet> texels_;
   std::vector<std::string> inputs_;
   std::vector<std::string> outputs_;
   RecordingSets<Steps> steps_;

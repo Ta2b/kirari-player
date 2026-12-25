@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
+#include "gpu/vulkan/backend/sched/stage_clock.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "lower/graph.h"
@@ -21,75 +22,14 @@ using kernels::kTfixSupports;
 constexpr VkDeviceSize kHalf = 2;
 constexpr std::string_view kKeyPrefix = "tfix-fused-vk:";
 
-std::uint32_t u32(std::int64_t v) {
-  return static_cast<std::uint32_t>(v);
-}
-
-// The push block of the window's kernels (tfix_fused.glsl, Shape): 31 words, float16 elements.
-struct ShapePush {
-  std::int32_t height = 0;
-  std::int32_t width = 0;
-  std::int32_t half = 0;
-  std::int32_t level = 0;
-  std::uint32_t image = 0;
-  std::uint32_t traits = 0;
-  std::array<std::uint32_t, 3> pyramid{};
-  std::array<std::uint32_t, 3> x{};
-  std::array<std::uint32_t, 3> y{};
-  std::uint32_t conf_in = 0;
-  std::uint32_t mask_half = 0;
-  std::uint32_t conf_out = 0;
-  std::uint32_t net_out = 0;
-  std::array<std::int32_t, 3> lh{};
-  std::array<std::int32_t, 3> lw{};
-  std::array<std::int32_t, 3> yh{};
-  std::array<std::int32_t, 3> yw{};
-};
-static_assert(sizeof(ShapePush) == std::size_t{31} * 4);
-
-struct PoolPush {
-  std::int32_t height = 0;
-  std::int32_t width = 0;
-  std::uint32_t image = 0;
-};
-
-struct PyramidPush {
-  std::int32_t height = 0;
-  std::int32_t width = 0;
-  std::uint32_t source = 0;
-  std::uint32_t traits = 0;
-  std::array<std::uint32_t, 3> pyramid{};
-};
-
-ShapePush shape_push(int height, int width, bool half, const kernels::TfixLayout& layout) {
-  const kernels::TfixPacked packed = kernels::tfix_packed(height, width, half);
-  ShapePush s;
-  s.height = height;
-  s.width = width;
-  s.half = half ? 1 : 0;
-  s.image = u32(static_cast<std::int64_t>(packed.image));
-  s.traits = u32(static_cast<std::int64_t>(packed.traits));
-  for (int l = 0; l < kTfixLevels; ++l) {
-    const auto i = static_cast<std::size_t>(l);
-    s.pyramid[i] = u32(static_cast<std::int64_t>(packed.pyramid[i]));
-    s.x[i] = u32(static_cast<std::int64_t>(layout.x[i]));
-    s.y[i] = u32(static_cast<std::int64_t>(layout.y[i]));
-    const kernels::TfixDims level = kernels::tfix_level(l, height, width);
-    const kernels::TfixDims y = kernels::tfix_block_y(l, height, width);
-    s.lh[i] = level.height;
-    s.lw[i] = level.width;
-    s.yh[i] = y.height;
-    s.yw[i] = y.width;
-  }
-  s.conf_in = u32(static_cast<std::int64_t>(layout.conf_in));
-  s.mask_half = u32(static_cast<std::int64_t>(layout.mask_half));
-  s.conf_out = u32(static_cast<std::int64_t>(layout.conf_out));
-  s.net_out = u32(static_cast<std::int64_t>(layout.net_out));
-  return s;
-}
-
 std::array<std::int64_t, 4> dims_of(const kernels::TfixDims& d, int batch) {
   return {batch, d.channels, d.height, d.width};
+}
+
+// How many pieces an engine joins: the encoder alone, or the blocks, and the head unless it is its own.
+std::size_t pieces_of(const TfixFusedKey& key) {
+  if (!key.window) return 1;
+  return static_cast<std::size_t>(kTfixLevels) + (key.own_head() ? 0U : 1U);
 }
 
 }  // namespace
@@ -97,8 +37,9 @@ std::array<std::int64_t, 4> dims_of(const kernels::TfixDims& d, int batch) {
 // --- Key and contract of the pieces ---
 
 std::string tfix_fused_artifact_key(const TfixFusedKey& key) {
-  std::string text = std::format("{}{}:{}x{}:{}:", kKeyPrefix, key.window ? "window" : "encoder", key.width,
-                                 key.height, key.half ? "half" : "full");
+  const std::string_view role = !key.window ? "encoder" : key.own_entries ? "window-entries" : "window";
+  std::string text =
+      std::format("{}{}:{}x{}:{}:", kKeyPrefix, role, key.width, key.height, key.half ? "half" : "full");
   for (std::size_t i = 0; i < key.artifacts.size(); ++i) {
     if (i > 0) text += '|';
     text += key.artifacts[i];
@@ -120,10 +61,11 @@ std::optional<TfixFusedKey> tfix_fused_artifact_key_parse(std::string_view text)
   const auto role = field();
   const auto size = field();
   const auto half = field();
-  if (!role || !size || !half || (*role != "window" && *role != "encoder") ||
+  if (!role || !size || !half || (*role != "window" && *role != "window-entries" && *role != "encoder") ||
       (*half != "half" && *half != "full"))
     return std::nullopt;
-  key.window = *role == "window";
+  key.window = *role != "encoder";
+  key.own_entries = *role == "window-entries";
   key.half = *half == "half";
   const std::size_t x = size->find('x');
   if (x == std::string_view::npos) return std::nullopt;
@@ -139,36 +81,39 @@ std::optional<TfixFusedKey> tfix_fused_artifact_key_parse(std::string_view text)
     if (bar == std::string_view::npos) break;
     text.remove_prefix(bar + 1);
   }
-  if (key.artifacts.size() != (key.window ? 4U : 1U)) return std::nullopt;
+  if (key.artifacts.size() != pieces_of(key)) return std::nullopt;
   return key;
 }
 
-TfixPieceDims tfix_piece_dims(bool window, int piece, int height, int width) {
+TfixPieceDims tfix_piece_dims(bool window, int piece, int height, int width, bool own_entries) {
   if (!window)
     return {.input = {1, kernels::kTfixImage, height, width},
-            .output = {1, kernels::kTfixTraits, height, width}};
+            .output = {1, kernels::kTfixTraits, height / 2, width / 2}};
   if (piece < kTfixLevels) {
-    return {.input = dims_of(kernels::tfix_block_x(piece, height, width), kTfixSupports),
+    const unsigned hwc = own_entries ? kernels::kTfixOwnEntries : 0;
+    return {.input = dims_of(kernels::tfix_block_in(piece, height, width, hwc), kTfixSupports),
             .output = dims_of(kernels::tfix_block_y(piece, height, width), kTfixSupports)};
   }
   const kernels::TfixDims half_level = kernels::tfix_level(2, height, width, 1);
-  return {.input = {kTfixSupports, kernels::kTfixConf, half_level.height, half_level.width},
-          .output = {kTfixSupports, 1, half_level.height, half_level.width}};
+  return {.input = {1, kernels::kTfixConf, half_level.height, half_level.width},
+          .output = {1, 1, half_level.height, half_level.width}};
 }
 
 // --- Creation ---
 
 std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> TfixFusedEngine::create(
-    VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const TfixFusedKey& key,
-    std::vector<std::unique_ptr<VulkanEngine>> pieces) {
+    VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, TfixFrames& frames,
+    const TfixFusedKey& key, std::vector<std::unique_ptr<VulkanEngine>> pieces, const TfixFusedLayers& layers,
+    const net::Target& target) {
   if (!kernels::tfix_size_valid(key.height, key.width))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("fused TemporalFix: network {}×{} outside the kernels", key.width, key.height));
-  if (pieces.size() != (key.window ? 4U : 1U))
+  if (pieces.size() != pieces_of(key))
     return refuse(RefusalCode::InputMismatch, "fused TemporalFix: wrong number of pieces");
   for (std::size_t i = 0; i < pieces.size(); ++i) {
     const lower::Graph& g = pieces[i]->net().graph();
-    const TfixPieceDims want = tfix_piece_dims(key.window, static_cast<int>(i), key.height, key.width);
+    const TfixPieceDims want =
+        tfix_piece_dims(key.window, static_cast<int>(i), key.height, key.width, key.own_entries);
     if (g.inputs.size() != 1 || g.outputs.size() != 1)
       return refuse(RefusalCode::InputMismatch, "fused TemporalFix: piece without one input and one output");
     const lower::Tensor& x = g.tensors[g.inputs[0]];
@@ -181,233 +126,255 @@ std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> TfixFusedEngine::create
           std::format("fused TemporalFix: piece {} {} → {}, {} → {} expected", i, lower::format_dims(x.dims),
                       lower::format_dims(y.dims), lower::format_dims(in), lower::format_dims(out)));
   }
-  std::unique_ptr<TfixFusedEngine> engine(new TfixFusedEngine(context, memory, pipelines));
+  std::unique_ptr<TfixFusedEngine> engine(new TfixFusedEngine(context, memory, pipelines, frames));
   engine->pieces_ = std::move(pieces);
   engine->window_ = key.window;
-  engine->height_ = key.height;
-  engine->width_ = key.width;
-  engine->half_ = key.half;
+  engine->size_ = {.height = key.height, .width = key.width, .half = key.half};
   if (key.window) {
     for (int r = 0; r < kTfixFrames; ++r) engine->inputs_.push_back(std::format("input_{}", r));
     for (int r = 0; r < kTfixFrames; ++r) engine->inputs_.push_back(std::format("features_{}", r));
     engine->outputs_ = {"output"};
-    // The inputs that the build took in Nhwc16 (net/build.h, nhwc_input), written that way by the glues.
+    // The inputs that the build took in Nhwc16 (net/build.h, nhwc_input), written that way by the steps.
     for (std::size_t i = 0; i < engine->pieces_.size(); ++i) {
       const lower::Graph& g = engine->pieces_[i]->net().graph();
       if (g.tensors[g.inputs[0]].layout == lower::Layout::Nhwc16) engine->hwc_ |= 1U << i;
     }
-    engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, engine->hwc_);
-    auto zone = Buffer::create(context, memory, engine->layout_.bytes(), MemoryUse::Device);
-    if (!zone) return std::unexpected(std::move(zone.error()));
-    engine->zone_.emplace(std::move(*zone));
+    if (auto ok = engine->take_layers(key, layers, target); !ok)
+      return std::unexpected(std::move(ok.error()));
   } else {
     engine->inputs_ = {"input"};
     engine->outputs_ = {"features"};
   }
-  // The first frame would ask the driver for the pipelines of its glues one after the other.
+  if (auto ok = engine->allocate(); !ok) return std::unexpected(std::move(ok.error()));
+  // The first frame would ask the driver for the pipelines of its steps one after the other.
   pipelines.rehearse([&] {
     const std::array<BufferView, 15> none{};
-    std::ignore = key.window ? engine->make_window_steps(none) : engine->make_encoder_steps(none);
+    std::ignore = engine->make_steps(none);
   });
   return engine;
 }
 
 TfixFusedEngine::~TfixFusedEngine() = default;
 
+Done TfixFusedEngine::take_layers(const TfixFusedKey& key, const TfixFusedLayers& layers,
+                                  const net::Target& target) {
+  if (key.own_head()) {
+    const auto cut = tfix_head_cut(target, layers.head);
+    if (!cut) return refuse(RefusalCode::InputMismatch, "fused TemporalFix: no kernel for the head");
+    auto weights = take_weights(context_, memory_, tfix_head_weights(layers.head, *cut), 1);
+    if (!weights) return std::unexpected(std::move(weights.error()));
+    head_ = std::move(*weights);
+    head_cut_ = *cut;
+    hwc_ |= kernels::kTfixOwnHead;
+  }
+  if (!key.own_entries) return {};
+  for (std::size_t i = 0; i < kTfixEntries; ++i) {
+    const net::ConvHead& conv = layers.entries[i];
+    const auto cut = tfix_entry_cut(target, static_cast<int>(i) + 1, conv);
+    if (!cut || !kernels::tfix_hwc(hwc_, 2U << i))
+      return refuse(RefusalCode::InputMismatch,
+                    std::format("fused TemporalFix: no kernel for the entry of block {}", i + 1));
+    auto weights = take_weights(context_, memory_, tfix_entry_weights(conv, *cut), conv.out_channels);
+    if (!weights) return std::unexpected(std::move(weights.error()));
+    entries_[i] = std::move(*weights);
+    entry_cuts_[i] = *cut;
+  }
+  hwc_ |= kernels::kTfixOwnEntries;
+  auto found = TfixFound::create(context_, memory_, size_.height, size_.width);
+  if (!found) return std::unexpected(std::move(found.error()));
+  found_.emplace(std::move(*found));
+  return {};
+}
+
+Done TfixFusedEngine::allocate() {
+  const std::int64_t network = std::int64_t{size_.height} * size_.width;
+  std::size_t bytes = 0;
+  if (window_) {
+    layout_ = kernels::tfix_layout(size_.height, size_.width, hwc_);
+    bytes = layout_.bytes();
+  } else {
+    layout_.elements = kernels::tfix_align(static_cast<std::size_t>(kernels::kTfixTraits * network / 4));
+    bytes =
+        kHalf * (layout_.elements + static_cast<std::size_t>(size_.half ? kernels::kTfixImage * network : 0));
+  }
+  auto zone = Buffer::create(context_, memory_, bytes, MemoryUse::Device);
+  if (!zone) return std::unexpected(std::move(zone.error()));
+  zone_.emplace(std::move(*zone));
+  if (window_ && !size_.half) return {};
+  const auto side = [&](int of) { return static_cast<std::uint32_t>(window_ ? of : of / 2); };
+  const std::array texels{ImageSpec{.width = side(size_.width),
+                                    .height = side(size_.height),
+                                    .sampled = VK_FORMAT_R16G16B16A16_SFLOAT,
+                                    .stored = VK_FORMAT_R16G16B16A16_SFLOAT}};
+  auto images = ImageSet::create(context_, memory_, texels);
+  if (!images) return std::unexpected(std::move(images.error()));
+  texels_.emplace(std::move(*images));
+  return {};
+}
+
 BufferView TfixFusedEngine::zone(std::size_t offset, std::int64_t elements) const {
-  if (!zone_) return {};
+  if (!zone_) return {};  // set by create(), always there
   return {.buffer = zone_->handle(),
           .offset = static_cast<VkDeviceSize>(offset) * kHalf,
           .size = static_cast<VkDeviceSize>(elements) * kHalf};
 }
 
-// --- Encoder ---
-
-std::expected<std::unique_ptr<TfixFusedEngine::Steps>, Refusal> TfixFusedEngine::make_encoder_steps(
-    std::span<const BufferView> io) {
-  const BufferView& rgb = io[0];
-  const BufferView& packed = io[1];
-  const kernels::TfixPacked p = kernels::tfix_packed(height_, width_, half_);
-  auto made = std::make_unique<Steps>();
-  std::ranges::copy(io, made->io.begin());
-  if (half_) {
-    auto recorder = Recorder::begin(context_, memory_);
-    if (!recorder) return std::unexpected(std::move(recorder.error()));
-    const PoolPush push{height_, width_, u32(static_cast<std::int64_t>(p.image))};
-    const std::array buffers{rgb, packed};
-    if (auto ok = detail::run(pipelines_, *recorder, "tfix_fused_pool", Precision::F32, {}, buffers, {},
-                              detail::bytes_of(push),
-                              {detail::groups_for(u32(width_)), detail::groups_for(u32(height_)), 1});
-        !ok)
-      return std::unexpected(ok.error());
-    auto pool = recorder->finish();
-    if (!pool) return std::unexpected(std::move(pool.error()));
-    made->steps.push_back(std::move(*pool));
-  }
-  auto recorder = Recorder::begin(context_, memory_);
-  if (!recorder) return std::unexpected(std::move(recorder.error()));
-  PyramidPush push{height_,
-                   width_,
-                   half_ ? u32(static_cast<std::int64_t>(p.image)) : 0U,
-                   u32(static_cast<std::int64_t>(p.traits)),
-                   {}};
-  for (std::size_t l = 0; l < 3; ++l) push.pyramid[l] = u32(static_cast<std::int64_t>(p.pyramid[l]));
-  const kernels::TfixDims l2 = kernels::tfix_level(2, height_, width_);
-  const std::array buffers{half_ ? packed : rgb, packed};
-  if (auto ok = detail::run(
-          pipelines_, *recorder, "tfix_fused_pyramid", Precision::F32, {}, buffers, {},
-          detail::bytes_of(push),
-          {detail::groups_for(u32(l2.width)), detail::groups_for(u32(l2.height)), u32(kTfixLevels)});
-      !ok)
-    return std::unexpected(ok.error());
-  auto pyramid = recorder->finish();
-  if (!pyramid) return std::unexpected(std::move(pyramid.error()));
-  made->steps.push_back(std::move(*pyramid));
-  return made;
-}
-
-std::expected<void, Refusal> TfixFusedEngine::enqueue_encoder(BackendQueue& queue, const BufferView& rgb,
-                                                              const BufferView& packed) {
-  const kernels::TfixPacked p = kernels::tfix_packed(height_, width_, half_);
-  const std::int64_t plane = std::int64_t{height_} * width_;
-  const auto in_packed = [&](std::size_t offset, std::int64_t elements) {
-    return BufferView{.buffer = packed.buffer,
-                      .offset = packed.offset + static_cast<VkDeviceSize>(offset) * kHalf,
-                      .size = static_cast<VkDeviceSize>(elements) * kHalf};
-  };
-  const std::array<BufferView, 15> io{rgb, packed};
-  Steps* steps = steps_.find(io);
-  if (steps == nullptr) {
-    auto made = make_encoder_steps(io);
-    if (!made) return std::unexpected(std::move(made.error()));
-    steps = steps_.keep(std::move(*made), retired_);
-  }
-  std::size_t next = 0;
-  if (half_) {
-    if (auto ok = queue.submit(*steps->steps[next++]); !ok) return ok;
-  }
-  // The features: the encoder's piece, from the network's image to the kept buffer.
-  const BufferView image = half_ ? in_packed(p.image, kernels::kTfixImage * plane) : rgb;
-  const std::array ins{image};
-  const std::array outs{in_packed(p.traits, kernels::kTfixTraits * plane)};
-  auto net = pieces_[0]->net().recording(ins, outs);
-  if (!net) return std::unexpected(net.error());
-  if (auto ok = queue.submit(**net); !ok) return ok;
-  return queue.submit(*steps->steps[next]);
-}
-
-// --- Window ---
+// --- Steps ---
 
 std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::span<const BufferView> io) {
   if (Steps* found = steps_.find(io)) return found;
-  auto made = make_window_steps(io);
+  auto made = make_steps(io);
   if (!made) return std::unexpected(std::move(made.error()));
   return steps_.keep(std::move(*made), retired_);
 }
 
-std::expected<std::unique_ptr<TfixFusedEngine::Steps>, Refusal> TfixFusedEngine::make_window_steps(
+std::expected<std::unique_ptr<TfixFusedEngine::Steps>, Refusal> TfixFusedEngine::make_steps(
     std::span<const BufferView> io) {
   auto made = std::make_unique<Steps>();
   std::ranges::copy(io, made->io.begin());
-  // Bindings of the kernels (tfix_fused.glsl): 0-6 kept buffers, 7-13 images, 14 area, 15 output.
-  std::array<BufferView, 16> buffers{};
-  for (int r = 0; r < kTfixFrames; ++r) {
-    buffers[static_cast<std::size_t>(r)] =
-        io[static_cast<std::size_t>(kTfixFrames) + static_cast<std::size_t>(r)];
-    buffers[7 + static_cast<std::size_t>(r)] = io[static_cast<std::size_t>(r)];
-  }
-  buffers[14] = zone(0, static_cast<std::int64_t>(layout_.elements));
-  buffers[15] = io[14];
-  ShapePush push = shape_push(height_, width_, half_, layout_);
-  const auto record = [&](std::string_view shader, std::array<std::uint32_t, 3> groups) -> Done {
-    auto recorder = Recorder::begin(context_, memory_);
-    if (!recorder) return std::unexpected(std::move(recorder.error()));
-    // The inputs of the pieces stored per pixel (tfix_fused.glsl, kHwc), which their Convs read without a
-    // copy.
-    const std::array<std::uint32_t, 1> hwc{hwc_};
-    if (auto ok = detail::run(pipelines_, *recorder, shader, Precision::F32, hwc, buffers, {},
-                              detail::bytes_of(push), groups);
-        !ok)
-      return ok;
-    auto done = recorder->finish();
-    if (!done) return std::unexpected(std::move(done.error()));
-    made->steps.push_back(std::move(*done));
-    return {};
-  };
-  const auto level_groups = [&](int l) {
-    const kernels::TfixDims d = kernels::tfix_level(l, height_, width_);
-    return std::array<std::uint32_t, 3>{detail::groups_for(u32(d.width)), detail::groups_for(u32(d.height)),
-                                        u32(kTfixSupports)};
-  };
-  if (auto ok = record("tfix_fused_first", level_groups(0)); !ok) return std::unexpected(ok.error());
-  for (int level = 1; level < kTfixLevels; ++level) {
-    push.level = level;
-    if (auto ok = record("tfix_fused_glue", level_groups(level)); !ok) return std::unexpected(ok.error());
-  }
-  if (auto ok = record("tfix_fused_conf", level_groups(2)); !ok) return std::unexpected(ok.error());
-  // The blend by tiles of 32 × 8 pixels of the network, then at half size the transfer onto the whole image.
-  if (auto ok = record("tfix_fused_blend",
-                       {detail::groups_for(u32(width_), 32), detail::groups_for(u32(height_), 8), 1});
-      !ok)
-    return std::unexpected(ok.error());
-  if (half_) {
-    if (auto ok = record("tfix_fused_half_out", {detail::groups_for(u32(std::int64_t{2} * width_)),
-                                                 detail::groups_for(u32(std::int64_t{2} * height_)), 1});
-        !ok)
-      return std::unexpected(ok.error());
-  }
+  if (auto ok = window_ ? add_window_steps(*made) : add_encoder_steps(*made); !ok)
+    return std::unexpected(std::move(ok.error()));
   return made;
 }
 
-std::expected<void, Refusal> TfixFusedEngine::enqueue_window(BackendQueue& queue,
-                                                             std::span<const BufferView> io) {
-  auto steps = steps_for(io);
-  if (!steps) return std::unexpected(steps.error());
-  const auto net = [&](std::size_t piece, std::size_t in, std::int64_t in_elements, std::size_t out,
-                       std::int64_t out_elements) -> Done {
-    const std::array ins{zone(in, in_elements)};
-    const std::array outs{zone(out, out_elements)};
-    auto recording = pieces_[piece]->net().recording(ins, outs);
-    if (!recording) return std::unexpected(recording.error());
-    return queue.submit(**recording);
-  };
-  const auto block = [&](int b) {
-    const auto i = static_cast<std::size_t>(b);
-    const kernels::TfixDims x = kernels::tfix_block_x(b, height_, width_);
-    const kernels::TfixDims y = kernels::tfix_block_y(b, height_, width_);
-    const int x_ld = kernels::tfix_in_ld(x.channels, kernels::tfix_hwc(hwc_, 1U << b));
-    return net(i, layout_.x[i], std::int64_t{kTfixSupports} * x_ld * x.plane(), layout_.y[i],
-               kTfixSupports * y.elements());
-  };
-  const auto& recorded = (*steps)->steps;
-  if (auto ok = queue.submit(*recorded[0]); !ok) return ok;  // X0
-  if (auto ok = block(0); !ok) return ok;
-  for (int level = 1; level < kTfixLevels; ++level) {
-    if (auto ok = queue.submit(*recorded[static_cast<std::size_t>(level)]); !ok) return ok;  // glue
-    if (auto ok = block(level); !ok) return ok;
-  }
-  if (auto ok = queue.submit(*recorded[3]); !ok) return ok;  // input of the head
-  const kernels::TfixDims half_level = kernels::tfix_level(2, height_, width_, 1);
-  if (auto ok =
-          net(3, layout_.conf_in,
-              std::int64_t{kTfixSupports} *
-                  kernels::tfix_in_ld(kernels::kTfixConf, kernels::tfix_hwc(hwc_, kernels::kTfixHwcConf)) *
-                  half_level.plane(),
-              layout_.conf_out, std::int64_t{kTfixSupports} * half_level.plane());
+namespace {
+
+// The steps that `record` puts in a recording, after those that are already there.
+template <class Record>
+Done add_step(VkContext& context, MemoryAllocator& memory, std::vector<std::unique_ptr<Recording>>& steps,
+              const Record& record) {
+  auto recorder = Recorder::begin(context, memory);
+  if (!recorder) return std::unexpected(std::move(recorder.error()));
+  if (auto ok = record(*recorder); !ok) return ok;
+  auto step = recorder->finish();
+  if (!step) return std::unexpected(std::move(step.error()));
+  steps.push_back(std::move(*step));
+  return {};
+}
+
+}  // namespace
+
+Done TfixFusedEngine::add_encoder_steps(Steps& steps) {
+  const auto& [rgb, kept] = std::tie(steps.io[0], steps.io[1]);
+  auto frame = frames_.of(kept, size_.height, size_.width);
+  if (!frame) return std::unexpected(std::move(frame.error()));
+  const std::int64_t network = std::int64_t{size_.height} * size_.width;
+  const BufferView planes =
+      size_.half ? zone(layout_.elements, kernels::kTfixImage * network) : zone(0, network);
+  if (auto ok = add_step(
+          context_, memory_, steps.steps,
+          [&](Recorder& r) { return record_tfix_fused_image(pipelines_, r, size_, rgb, planes, *frame); });
       !ok)
     return ok;
-  for (std::size_t s = 4; s < recorded.size(); ++s) {
-    if (auto ok = queue.submit(*recorded[s]); !ok) return ok;  // blend, transfer
+  return add_step(context_, memory_, steps.steps, [&](Recorder& r) {
+    return record_tfix_fused_levels(pipelines_, r, size_, zone(0, kernels::kTfixTraits * network / 4),
+                                    texels_->views(0), *frame);
+  });
+}
+
+Done TfixFusedEngine::add_window_steps(Steps& steps) {
+  TfixWindow window{.size = size_,
+                    .layout = layout_,
+                    .hwc = hwc_,
+                    .zone = zone(0, static_cast<std::int64_t>(layout_.elements)),
+                    .frames = {},
+                    .found = found_ ? &*found_ : nullptr};
+  for (std::size_t r = 0; r < window.frames.size(); ++r) {
+    auto frame = frames_.of(steps.io[window.frames.size() + r], size_.height, size_.width);
+    if (!frame) return std::unexpected(std::move(frame.error()));
+    window.frames[r] = std::move(*frame);
   }
-  return {};
+  const auto add = [&](const auto& record) { return add_step(context_, memory_, steps.steps, record); };
+  if (auto ok = add([&](Recorder& r) { return record_tfix_fused_first(pipelines_, r, window); }); !ok)
+    return ok;
+  for (int block = 1; block < kTfixLevels; ++block) {
+    if (auto ok = add([&](Recorder& r) {
+          if (!found_) return record_tfix_fused_glue(pipelines_, r, window, block);
+          const auto i = static_cast<std::size_t>(block) - 1;
+          if (auto done = record_tfix_fused_found(pipelines_, r, window, block); !done) return done;
+          return record_tfix_fused_entry(pipelines_, r, window, block, entries_[i], entry_cuts_[i]);
+        });
+        !ok)
+      return ok;
+  }
+  const int taken = kernels::tfix_head_supports(size_.height, size_.width, hwc_);
+  for (int support = 0; support < kTfixSupports; support += taken) {
+    if (auto ok = add([&](Recorder& r) {
+          for (int k = support; k < support + taken; ++k)
+            if (auto done = record_tfix_fused_conf(pipelines_, r, window, k); !done) return done;
+          return Done{};
+        });
+        !ok)
+      return ok;
+    if (!kernels::tfix_hwc(hwc_, kernels::kTfixOwnHead)) continue;
+    if (auto ok = add([&](Recorder& r) {
+          return record_tfix_fused_head(pipelines_, r, window, support, head_, head_cut_);
+        });
+        !ok)
+      return ok;
+  }
+  const BufferView& rgb = steps.io[static_cast<std::size_t>(kernels::kTfixCenter)];
+  const ImageViews change = texels_ ? texels_->views(0) : ImageViews{};
+  return add([&](Recorder& r) {
+    return record_tfix_fused_blend(pipelines_, r, window, rgb, steps.io.back(), change);
+  });
+}
+
+// --- Passes ---
+
+Done TfixFusedEngine::submit_piece(BackendQueue& queue, std::size_t piece, const BufferView& in,
+                                   const BufferView& out) {
+  auto recording = pieces_[piece]->net().recording(std::array{in}, std::array{out});
+  if (!recording) return std::unexpected(recording.error());
+  return queue.submit(**recording);
+}
+
+Done TfixFusedEngine::submit_encoder(BackendQueue& queue, std::span<const BufferView> io) {
+  auto steps = steps_for(io);
+  if (!steps) return std::unexpected(std::move(steps.error()));
+  const auto& recorded = (*steps)->steps;
+  if (auto ok = queue.submit(*recorded[0]); !ok) return ok;
+  const std::int64_t network = std::int64_t{size_.height} * size_.width;
+  const BufferView image = size_.half ? zone(layout_.elements, kernels::kTfixImage * network) : io[0];
+  if (auto ok = submit_piece(queue, 0, image, zone(0, kernels::kTfixTraits * network / 4)); !ok) return ok;
+  return queue.submit(*recorded[1]);
+}
+
+Done TfixFusedEngine::submit_window(BackendQueue& queue, std::span<const BufferView> io) {
+  auto steps = steps_for(io);
+  if (!steps) return std::unexpected(std::move(steps.error()));
+  const auto& recorded = (*steps)->steps;
+  for (int b = 0; b < kTfixLevels; ++b) {
+    const auto i = static_cast<std::size_t>(b);
+    const kernels::TfixDims x = kernels::tfix_block_in(b, size_.height, size_.width, hwc_);
+    const kernels::TfixDims y = kernels::tfix_block_y(b, size_.height, size_.width);
+    const int channels = kernels::tfix_in_ld(x.channels, kernels::tfix_hwc(hwc_, 1U << i));
+    if (auto ok = queue.submit(*recorded[i]); !ok) return ok;
+    if (auto ok =
+            submit_piece(queue, i, zone(layout_.x[i], std::int64_t{kTfixSupports} * channels * x.plane()),
+                         zone(layout_.y[i], kTfixSupports * y.elements()));
+        !ok)
+      return ok;
+  }
+  const std::int64_t points = kernels::tfix_level(2, size_.height, size_.width).plane();
+  const bool own_head = kernels::tfix_hwc(hwc_, kernels::kTfixOwnHead);
+  for (std::size_t i = kTfixLevels; i + 1 < recorded.size(); ++i) {
+    const std::size_t k = i - kTfixLevels;
+    if (auto ok = queue.submit(*recorded[i]); !ok) return ok;
+    if (own_head) continue;
+    const BufferView in = zone(layout_.conf_in, kernels::tfix_conf_in(size_.height, size_.width, hwc_));
+    const std::size_t out = layout_.conf_out + (k * kernels::tfix_conf_out(size_.height, size_.width));
+    if (auto ok = submit_piece(queue, kTfixLevels, in, zone(out, points)); !ok) return ok;
+  }
+  return queue.submit(*recorded.back());
 }
 
 std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
   steps_.forget_destroyed(retired_);
-  const int scale = half_ ? 2 : 1;
-  const int wh = scale * height_;
-  const int ww = scale * width_;
+  const int scale = size_.half ? 2 : 1;
+  const int wh = scale * size_.height;
+  const int ww = scale * size_.width;
   const auto view_of = [](const Tensor& t, const Shape& want,
                           std::string_view what) -> std::expected<BufferView, Refusal> {
     if (t.type != TensorType::F16 || !(t.shape == want) || t.handle == 0)
@@ -420,7 +387,8 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::
                       .size = static_cast<VkDeviceSize>(elements) * kHalf};
   };
   const Shape image{.dims = {1, kernels::kTfixImage, wh, ww}};
-  const Shape packed{.dims = {1, kernels::tfix_packed_planes(height_, width_, half_, false), wh, ww}};
+  const Shape packed{
+      .dims = {1, kernels::tfix_packed_planes(size_.height, size_.width, size_.half, false), wh, ww}};
   if (!window_) {
     if (inputs.size() != 1 || outputs.size() != 1)
       return refuse(RefusalCode::InputMismatch, "fused TemporalFix: encoder, 1 input and 1 output");
@@ -428,7 +396,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::
     if (!rgb) return std::unexpected(rgb.error());
     auto out = view_of(outputs[0], packed, "kept buffer");
     if (!out) return std::unexpected(out.error());
-    return enqueue_encoder(queue, *rgb, *out);
+    return submit_encoder(queue, std::array<BufferView, 15>{*rgb, *out});
   }
   if (inputs.size() != 2 * static_cast<std::size_t>(kTfixFrames) || outputs.size() != 1)
     return refuse(RefusalCode::InputMismatch, "fused TemporalFix: window, 14 inputs and 1 output");
@@ -444,7 +412,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::
   auto out = view_of(outputs[0], image, "output");
   if (!out) return std::unexpected(out.error());
   io[14] = *out;
-  return enqueue_window(queue, io);
+  return submit_window(queue, io);
 }
 
 }  // namespace kirari::gpu::vk
