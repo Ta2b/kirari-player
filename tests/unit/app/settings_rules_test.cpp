@@ -38,8 +38,8 @@ TEST_CASE("Settings: without upscaling, \"SPAN reloads\" is not announced (C22-0
   CHECK(live_part(running, wanted, false, nullptr).restore_lines == wanted.restore_lines);
 }
 
-// chain_work_size keeps the source without SPAN: a reload would give back the same image.
-TEST_CASE("Settings: without upscaling, the working height applies live", "[app][settings]") {
+// Without upscaling nothing reads the upscaler's height: a reload would give back the same image.
+TEST_CASE("Settings: without upscaling, the upscaler's working height applies live", "[app][settings]") {
   PlaySettings running;
   running.upscale = false;
   running.work_height = 720;
@@ -58,6 +58,24 @@ TEST_CASE("Settings: without upscaling, the working height applies live", "[app]
   on.work_height = 1080;
   CHECK(live_part(running, on, false).work_height == 720);
   CHECK(change_between(running, on, false).cost == ChangeCost::Reopen);
+}
+
+TEST_CASE("Settings: the working height without upscaling reloads the chain that plays it",
+          "[app][settings]") {
+  PlaySettings running;
+  running.upscale = false;
+  PlaySettings wanted = running;
+  wanted.work_height_off = 540;
+  CHECK(live_part(running, wanted, false).work_height_off == 0);
+  CHECK(change_between(running, wanted, false).cost == ChangeCost::Reopen);
+  // Upscaling turned off or on along with it: the whole gesture waits.
+  running.upscale = true;
+  CHECK(live_part(running, wanted, false).work_height_off == 0);
+  CHECK(change_between(running, wanted, false).cost == ChangeCost::Reopen);
+  // Under upscaling nothing reads it.
+  wanted.upscale = true;
+  CHECK(live_part(running, wanted, false).work_height_off == 540);
+  CHECK(change_between(running, wanted, false).cost == ChangeCost::Live);
 }
 
 // The A/V delay belongs to a device: the keys change the current output's while another one waits for

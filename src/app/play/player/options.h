@@ -85,8 +85,8 @@ struct PlayOptions {
   // "3:Right,5:Space,6:Space,8:F". SDL key names; "export" or "export=FILE.mkv" starts the export of the
   // current chain (scripted_input.h).
   std::vector<std::pair<std::int64_t, std::string>> keys;
-  // --work-height=N: a source taller than N is reduced by Area to N rows before SPAN (1080p to 720p, then ×2
-  // to 1440p); 0: never.
+  // --work-height=N: a source taller than N is reduced to N rows before the chain (1080p to 720p, then ×2 to
+  // 1440p by SPAN, or shown so without upscaling); 0: never.
   int work_height = 720;
   // --rife=N: interpolation ×N (2 to 10, or a half: 1.5, 2.5…) before SPAN; 0 or 1: none.
   int rife_factor = kDefaultRifeFactor;

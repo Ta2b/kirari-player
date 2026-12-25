@@ -328,6 +328,7 @@ std::vector<Entry> make_schema() {
       named("upscaling", "stabilization", A::Reload, field(&C::temporal_fix), kTemporalFixCount),
       value("upscaling", "stabilization_full_size", A::Varies, field(&C::temporal_fix_full)),
       value("upscaling", "work_height", A::Reload, field(&C::work_height)),
+      value("upscaling", "work_height_off", A::Varies, field(&C::work_height_off)),
       named("upscaling", "downscaler", A::Live, field(&C::downscale), kDownscaleCount),
       value("upscaling", "sharpness", A::Live, field(&P::sharpness)),
       value("upscaling", "film_grain", A::Live, field(&P::grain)),

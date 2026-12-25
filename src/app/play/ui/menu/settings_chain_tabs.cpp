@@ -201,30 +201,38 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
       return i18n::tr_format("Source, no downscale ({})", resolution_text(choices.source_height));
     return std::string(i18n::tr(choice.label));
   };
-  const auto height = std::ranges::find(kHeights, d.work_height, &HeightChoice::lines);
-  const std::string height_label =
-      height != kHeights.end() ? label_of(*height) : resolution_text(d.work_height);
+  // The height that applies: the upscaler's, or that of the chain without upscaling.
   const bool upscaling = upscale_on(d, choices);
-  ImGui::BeginDisabled(!upscaling);
-  if (panel::combo(i18n::tr("Working resolution"), height_label.c_str(),
-                   d.work_height != panel::defaults().work_height)) {
+  int& lines = upscaling ? d.work_height : d.work_height_off;
+  const int usual = upscaling ? panel::defaults().work_height : panel::defaults().work_height_off;
+  const int before = lines;
+  const auto height = std::ranges::find(kHeights, lines, &HeightChoice::lines);
+  const std::string height_label = height != kHeights.end() ? label_of(*height) : resolution_text(lines);
+  if (panel::combo(i18n::tr("Working resolution"), height_label.c_str(), lines != usual)) {
     for (const HeightChoice& choice : kHeights) {
-      if (panel::option(label_of(choice).c_str(), choice.lines == d.work_height))
-        d.work_height = choice.lines;
+      if (panel::option(label_of(choice).c_str(), choice.lines == before)) lines = choice.lines;
     }
     // A play.toml height outside the list stays visible and selected, instead of disappearing.
     if (height == kHeights.end()) panel::option(height_label.c_str(), true);
     ImGui::EndCombo();
   }
-  ImGui::EndDisabled();
-  if (upscaling) panel::reset_on_right_click(d.work_height, panel::defaults().work_height);
+  panel::reset_on_right_click(lines, usual);
+  // Without an upscaler installed, the menu shows Off: the height chosen under it makes it the setting.
+  if (!upscaling && lines != before) d.upscale = false;
   panel::tip(
       i18n::tr("Working resolution"),
-      std::string(i18n::tr("The size the upscaler works at, then doubles (720p gives 1440p). Higher keeps "
-                           "more detail but asks much more of the card: lower it first if the video "
-                           "stutters. Speed: 1080p costs about 2× 720p. Quality impact: modest.")) +
-          " " + advice_line(card_advice(d, choices, panel::state().exporting), Advised::WorkHeight),
-      panel::Apply::Reload, panel::unless(upscaling, i18n::tr("upscaling is off")));
+      upscaling
+          ? std::string(
+                i18n::tr("The size the upscaler works at, then doubles (720p gives 1440p). Higher keeps "
+                         "more detail but asks much more of the card: lower it first if the video "
+                         "stutters. Speed: 1080p costs about 2× 720p. Quality impact: modest.")) +
+                " " + advice_line(card_advice(d, choices, panel::state().exporting), Advised::WorkHeight)
+          : std::string(
+                i18n::tr("Without upscaling, the video is shrunk to this size for the whole chain, then "
+                         "enlarged by the display. For a card that does not hold stabilization or "
+                         "interpolation at the size of the video. Speed: 1080p costs about 2× 720p. "
+                         "Quality impact: the picture is less sharp. Recommended: Source.")),
+      panel::Apply::Reload);
   if (choices.source_height > 0) output_notes(d, choices);
   panel::next_box();
   stability_section(d);
@@ -293,8 +301,8 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
   panel::choice(
       i18n::tr("Downscaler"), d.downscale, panel::defaults().downscale,
       std::span<const panel::Option<Downscale>>(filters),
-      {.body = i18n::tr("How the video is shrunk before upscaling. Hermite keeps lines clean, with no "
-                        "halos; Spline36 keeps a little more detail. Quality impact: minor. "
+      {.body = i18n::tr("How the video is shrunk to the working resolution. Hermite keeps lines clean, "
+                        "with no halos; Spline36 keeps a little more detail. Quality impact: minor. "
                         "Recommended: Hermite."),
        .unavailable = panel::unless(reduces, i18n::tr("the video is not shrunk"))});
   // A single Precision control: the notches of our kernels under NVIDIA, the FP16 gate under Vulkan.

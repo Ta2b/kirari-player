@@ -76,6 +76,17 @@ without, frames per second in motion (never more losses without it):
 | 720p | 31.1 → 42.3 | 40.8 → 50.9 |
 | 540p | 42.2 → 54.4 | 47.9 → 82.6 |
 
+A card that does not hold the chain at the size of the source works at a lower one, "Working resolution", with upscaling
+(`work_height`) or without (`work_height_off`, the source's size unless the user lowers it): every stage then computes
+the smaller image, which the display enlarges (`chain_work_size`). Whole player on a Tesla T4 held at 600 MHz, a slow
+card, under Vulkan with matrices, 1080p source, 165 Hz, no upscaling, two runs each, frames per second in motion:
+
+| Working size | DistilDRBA after the stabilization ("Normal") | RIFE 4.25 |
+|---|---|---|
+| 1080p | 42.4, 44.5 (142 and 102 frames lost) | 47.8, 47.8 |
+| 720p | 107.9, 105.2 (none lost) | 115.4, 110.6 |
+| 540p | 146.0, 143.3 (none lost) | 125.7, 125.2 |
+
 On a fixed refresh rate, frames land on the display's refreshes, which the source frames miss. A card that keeps up
 shows a source frame as is only when a refresh falls within 3 ms of it (`kSourceReachUs`), and interpolates at the
 refresh otherwise. A card that does not keep up shows it as is at any refresh within half a period: one inference less

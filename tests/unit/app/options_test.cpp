@@ -284,8 +284,9 @@ TEST_CASE("the chain's working size is computed only once (A08-15)", "[app][opti
   CHECK(chain_work_size(true, false, 1920, 1080, 720) == WorkSize{1920, 1080});
   CHECK(chain_work_size(true, true, 1920, 1080, 720) == WorkSize{1280, 720});  // with it: reduced, then SPAN
   CHECK(chain_work_size(true, false, 854, 480, 720) == WorkSize{854, 480});    // SPAN runs, nothing to reduce
-  // Without SPAN nothing brings the picture back up: the source is kept (E09-02).
-  CHECK(chain_work_size(false, false, 1920, 1080, 720) == WorkSize{1920, 1080});
+  // Without upscaling: the size asked for that case.
+  CHECK(chain_work_size(false, false, 1920, 1080, 0) == WorkSize{1920, 1080});
+  CHECK(chain_work_size(false, false, 1920, 1080, 720) == WorkSize{1280, 720});
   CHECK(chain_work_size(true, false, 1920, 1080, 0) == WorkSize{1920, 1080});
   PlaySettings s;
   s.work_height = 720;
