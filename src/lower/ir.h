@@ -175,6 +175,9 @@ struct ConvAttrs {
   AutoPad auto_pad = AutoPad::NotSet;
   std::int64_t group = 1;
   Epilogue epilogue;
+  // Slope of the LeakyRelu that x goes through as the Conv reads it (fuse_input_activations), below 1; 1: none.
+  // The residual and the gate read their tensors without it.
+  float in_slope = 1.0F;
 };
 
 struct ConvTransposeAttrs {

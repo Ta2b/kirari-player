@@ -36,6 +36,8 @@ float fdot2_mix(f16vec2 a, f16vec2 b, float acc);
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
+#define KIRARI_ENTRY_HALVES
+#include "net_conv_entry.glsl"
 layout(constant_id = 30) const uint WINO = 0;
 layout(constant_id = 32) const uint OUTS = 1;       // packs of 16 output channels per group
 layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
@@ -214,17 +216,17 @@ void main() {
         const uint i = c * RAWS;
         if (WINO == 1u) {
           // The flipped row of lanes takes points 3, 2, 1, 0 (its signs are in the weights).
-          const f16vec2 r0 = unpackFloat2x16(raw[i]);
-          const f16vec2 r1 = unpackFloat2x16(raw[i + 1u]);
-          const f16vec2 r2 = unpackFloat2x16(raw[i + 2u]);
+          const f16vec2 r0 = entry(unpackFloat2x16(raw[i]));
+          const f16vec2 r1 = entry(unpackFloat2x16(raw[i + 1u]));
+          const f16vec2 r2 = entry(unpackFloat2x16(raw[i + 2u]));
           a[i] = packFloat2x16(r0 - r2);
           a[i + 1u] = packFloat2x16(fma(r2, sign2, r1));
           if (c < CHUNKS - ODD) {
             a[i + 2u] = packFloat2x16(fma(r1, -sign2, r2));
-            a[i + 3u] = packFloat2x16(r1 - unpackFloat2x16(raw[i + 3u]));
+            a[i + 3u] = packFloat2x16(r1 - entry(unpackFloat2x16(raw[i + 3u])));
           }
         } else {
-          [[unroll]] for (uint r = 0u; r < RAWS; ++r) a[i + r] = raw[i + r];
+          [[unroll]] for (uint r = 0u; r < RAWS; ++r) a[i + r] = entry_halves(raw[i + r]);
         }
       }
       KIRARI_LOAD_COLUMN(before + int(s) + 1)

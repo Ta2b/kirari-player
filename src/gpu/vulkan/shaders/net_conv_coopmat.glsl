@@ -50,6 +50,8 @@ const uint TILED_B = 0u;
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
+#define KIRARI_ENTRY_HALVES
+#include "net_conv_entry.glsl"
 layout(constant_id = 30) const uint TM = 2;
 layout(constant_id = 32) const uint SGS = 32;
 layout(constant_id = 33) const uint KC = 16;
@@ -242,7 +244,7 @@ uint a_index(uint i, uint n, uint first_pixel, uint s) {
 uvec4 a_value(uvec4 raw, uint at, uint i, uint s) {
   const uint c = (s % CSTEPS) * KC + (i % QA) * 8u;
   if (at == kNoA) return uvec4(0u);
-  return CIN % 8u != 0u && c + 8u > CIN ? keep_halves(raw, CIN - c) : raw;
+  return entry_halves(CIN % 8u != 0u && c + 8u > CIN ? keep_halves(raw, CIN - c) : raw);
 }
 
 void stage_a(uint buf, uint n, uint first_pixel, uint s) {
@@ -280,7 +282,7 @@ uint halo_index(uint i, uint n, uint row0, uint x0, uint chunk) {
 uvec4 halo_value(uvec4 raw, uint at, uint i, uint chunk) {
   const uint c = chunk * KC + (i % QA) * 8u;
   if (at == kNoA) return uvec4(0u);
-  return CIN % 8u != 0u && c + 8u > CIN ? keep_halves(raw, CIN - c) : raw;
+  return entry_halves(CIN % 8u != 0u && c + 8u > CIN ? keep_halves(raw, CIN - c) : raw);
 }
 
 // HALO: the window of channel package chunk in buffer buf, in one go (the first one).

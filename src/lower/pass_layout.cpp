@@ -14,10 +14,6 @@
 namespace kirari::lower {
 namespace {
 
-// Channels below which a tensor stays in Nchw: stored in groups of 16, the flow (2), an image (3) or a mask
-// (1) would read and write 5 to 16 times their useful bytes.
-constexpr std::int64_t kNhwcMinChannels = 8;
-
 // Internal float activation of rank 4, with at least kNhwcMinChannels channels: the only candidate for
 // Nhwc16.
 bool internal_image(const Graph& graph, TensorId id) {
@@ -248,6 +244,7 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.activations = fuse_activations(graph);
   stats.gates = fuse_gates(graph);
   stats.spaces = fuse_spaces(graph);
+  stats.input_activations = fuse_input_activations(graph, options);
   stats.luma_chroma = fuse_luma_chroma(graph);
   stats.dead += eliminate_dead_code(graph);
   stats.constants = merge_constants(graph);
@@ -261,14 +258,16 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   make_logger()->debug(
       "passes: {} folded, {} dead, {} no-op, {} rearrangements, {} biases, {} LeakyRelus of five nodes, {} "
       "residuals, "
-      "{} activations, {} gates, {} DepthToSpace fused, {} luma and colour ends, {} grids folded, {} "
+      "{} activations, {} gates, {} DepthToSpace fused, {} activations of inputs, {} luma and colour ends, "
+      "{} "
+      "grids folded, {} "
       "ConvTranspose as Conv, {} DepthToSpace and SpaceToDepth pairs cancelled, {} Gathers as Slices, {} "
       "rank-5 tensors brought down, {} Tiles as Expands, {} repeated constants, {} inputs copied to NHWC16, "
       "{} NHWC16 tensors; {} nodes left",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.leaky_relus,
-      stats.residuals, stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
-      stats.transposes, stats.space_pairs, stats.gathers, stats.ranks, stats.tiles, stats.constants,
-      stats.input_copies, stats.nhwc, graph.nodes.size());
+      stats.residuals, stats.activations, stats.gates, stats.spaces, stats.input_activations,
+      stats.luma_chroma, stats.grid_transposes, stats.transposes, stats.space_pairs, stats.gathers,
+      stats.ranks, stats.tiles, stats.constants, stats.input_copies, stats.nhwc, graph.nodes.size());
   return stats;
 }
 

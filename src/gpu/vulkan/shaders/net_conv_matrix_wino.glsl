@@ -25,6 +25,8 @@
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
+#define KIRARI_ENTRY_HALVES
+#include "net_conv_entry.glsl"
 layout(constant_id = 30) const uint TILE_W = 2;     // output columns of a tile, 2 or 4
 layout(constant_id = 32) const uint BATCH = 1;      // rows of 16 tiles per group
 layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE

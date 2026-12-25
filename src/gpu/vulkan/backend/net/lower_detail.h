@@ -88,6 +88,8 @@ std::vector<std::uint32_t> conv_constants(const Desc4& x, std::uint32_t tx, cons
 // The shape computed by a Conv before its fused DepthToSpace: the layout (arrangement, stored channels) stays
 // that of output y.
 Desc4 result_desc(const Desc4& y, const lower::Epilogue& e);
+// Behind those of every variant (net_conv_entry.glsl): the slope of the input's LeakyRelu, where there is one.
+inline constexpr std::size_t kInSlopeConstant = 48;
 // Constants of the fused DepthToSpace: block size (0 without), CRD order.
 std::array<std::uint32_t, 2> space_constants(const lower::Epilogue& e);
 

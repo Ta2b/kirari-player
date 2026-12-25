@@ -233,6 +233,7 @@ Evaluated eval_conv(const Node& node, std::span<const Value* const> in, std::spa
   if (!win) return std::unexpected(win.error());
 
   const Epilogue& e = (*attrs)->epilogue;
+  const float in_slope = (*attrs)->in_slope;
   Value out = make_output({.type = outs[0].type, .dims = conv_result_dims(outs[0].dims, e)});
   const Dims& od = out.dims;
   const std::int64_t c_group = x.dims[1] / (*attrs)->group;
@@ -250,7 +251,8 @@ Evaluated eval_conv(const Node& node, std::span<const Value* const> in, std::spa
               for (std::int64_t ow = 0; ow < od[3]; ++ow) {
                 const std::int64_t iw = (ow * win->strides[1]) - win->pads[1] + (kw * win->dilations[1]);
                 if (iw < 0 || iw >= x.dims[3]) continue;
-                out.f[at4(od, n, m, oh, ow)] += weight * x.f[at4(x.dims, n, first_c + c, ih, iw)];
+                const float v = x.f[at4(x.dims, n, first_c + c, ih, iw)];
+                out.f[at4(od, n, m, oh, ow)] += weight * (v < 0.0F ? v * in_slope : v);
               }
             }
           }

@@ -188,7 +188,23 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
   if (!created) return std::unexpected(created.error());
   pipelines_ = std::move(*created);
   constant_dispatches_ = leading_constant_dispatches(graph_, program_);
+  if (options_.fill)
+    if (auto ok = fill(*options_.fill); !ok) return ok;
   return run_slices(0, constant_dispatches_, {}, {});
+}
+
+std::expected<void, Refusal> NetEngine::fill(std::uint32_t word) {
+  auto recorder = Recorder::begin(context_, memory_);
+  if (!recorder) return std::unexpected(recorder.error());
+  for (const std::optional<Buffer>* memory : {&arena_, &scratch_}) {
+    if (!*memory) continue;
+    if (auto ok = recorder->fill((*memory)->view(), word); !ok) return std::unexpected(ok.error());
+  }
+  auto recording = recorder->finish();
+  if (!recording) return std::unexpected(recording.error());
+  if (auto ok = context_.submit(**recording); !ok) return std::unexpected(ok.error());
+  if (auto ok = context_.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
+  return {};
 }
 
 // --- Tensor views ---

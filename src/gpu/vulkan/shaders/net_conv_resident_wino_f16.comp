@@ -30,6 +30,8 @@
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
+#define KIRARI_ENTRY_HALVES
+#include "net_conv_entry.glsl"
 layout(constant_id = 30) const uint OUTS = 1;    // tiles of 16 output channels of a group
 layout(constant_id = 32) const uint PARTS = 1;   // subgroups that share the input channels of a point of the rows
 layout(constant_id = 33) const uint B_COLS = 0;  // 1: weight tiles stored in columns
@@ -116,7 +118,7 @@ void store_columns(uint step_) {
   [[unroll]] for (uint w = 0u; w < 4u; ++w) {
     f16vec2 e[4];
     [[unroll]] for (uint r = 0u; r < 4u; ++r)
-      e[r] = unpackFloat2x16((known >> r & 1u) != 0u ? read_rows[r][w] : 0u);
+      e[r] = entry(unpackFloat2x16((known >> r & 1u) != 0u ? read_rows[r][w] : 0u));
     d[0][w] = packFloat2x16(e[0] - e[2]);
     d[1][w] = packFloat2x16(e[1] + e[2]);
     d[2][w] = packFloat2x16(e[2] - e[1]);

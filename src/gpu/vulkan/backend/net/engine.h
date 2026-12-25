@@ -50,6 +50,9 @@ struct NetEngineOptions {
   bool profile_dispatches = false;
   // Receives the profile's table, and the finding of a device without timestamps. Empty: nothing is written.
   std::function<void(std::string_view)> log;
+  // The word that the activations and the work buffer hold before the first dispatch, for the tests: a value that
+  // no kernel writes does not pass for the one that an earlier engine left in this memory. Nothing: what it held.
+  std::optional<std::uint32_t> fill;
 };
 
 class NetEngine {
@@ -138,6 +141,8 @@ class NetEngine {
         options_(std::move(options)),
         destroyed_(context.destroyed()) {}
   std::expected<void, Refusal> prepare(PipelineCache& pipelines);
+  // The activations and the work buffer, whole, with this word (NetEngineOptions::fill).
+  std::expected<void, Refusal> fill(std::uint32_t word);
   // The dispatches of each run: the program after the ones of the load.
   std::span<const Dispatch> run_dispatches() const {
     return std::span(program_.dispatches).subspan(constant_dispatches_);

@@ -40,6 +40,9 @@ struct Layer {
   std::int64_t w = 17;
   std::int64_t stride = 1;
   std::int64_t dilation = 1;
+  // Its input goes through a LeakyRelu that it applies itself (lower::ConvAttrs::in_slope): the raw values,
+  // which are also the residual of Same, have another reader.
+  bool leaky_input = false;
 };
 
 // The channels of the graph's input x, [n, kLayerInputs, h, w] in float16.

@@ -42,6 +42,10 @@ float fdot2_mix(f16vec2 a, f16vec2 b, float acc);
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_consts.glsl"
+#if defined(KIRARI_CONV_PACKED) || defined(KIRARI_CONV_DOT2)
+#define KIRARI_ENTRY_HALVES
+#endif
+#include "net_conv_entry.glsl"
 
 const uint CING = CIN / GROUPS;
 const uint COUTG = COUT / GROUPS;
@@ -144,7 +148,8 @@ vec4 finish4(vec4 a, uint n, uint c4, uint oy, uint ox) {
 // bytes per cycle and per SM (Ada) or per CU (RDNA), for 128 or 64 products: with one package and one quad, x
 // in float, the loop read 2 per product (64 ds_read_b64 for 256 v_fmac_f32 on RDNA 2); more packages and
 // quads per invocation read fewer (net/lower_conv.cpp).
-layout(constant_id = 37) const uint TPG = 1;      // 36: FLUSH of the packed direct kernel, absent here
+layout(constant_id = 37) const uint TPG_SET = 0;  // 36: FLUSH of the packed direct kernel, absent here
+const uint TPG = TPG_SET == 0u ? 1u : TPG_SET;
 const uint KC = 16u;
 const uint QCOLS = QUADS / PIX;                   // invocations side by side on the channels
 const uint PROWS = gl_WorkGroupSize.x / QCOLS;    // invocations side by side on the pixels
@@ -230,7 +235,7 @@ void main() {
         const bool inside = m < pixels && c < CING && iy < HIN && ix < WIN;
         const uint at = inside ? (((n * HIN + iy) * WIN + ix) * CXP + c) / 8u : 0u;
         const uvec4 x = src_v.v[at];  // unguarded read, like those of the direct kernel
-        v[j] = inside ? x : uvec4(0u);
+        v[j] = inside ? entry_halves(x) : uvec4(0u);
       }
 #ifdef KIRARI_CONV_DOT2
       [[unroll]] for (uint k2 = 0u; k2 < 4u; ++k2) {
@@ -334,7 +339,7 @@ void main() {
       const int ix = int(ox * SW + kx * DW) - int(PL);
       const bool tap_in = row_in && ix >= 0 && ix < int(WIN);
       const uvec2 raw = src_d.v[tap_in ? (((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c4) / 4u : 0u];
-      const vec4 xv = tap_in ? vec4(unpackHalf2x16(raw.x), unpackHalf2x16(raw.y)) : vec4(0.0);
+      const vec4 xv = tap_in ? entry(vec4(unpackHalf2x16(raw.x), unpackHalf2x16(raw.y))) : vec4(0.0);
       const uint tap = ky * KW + kx;
       vec4 wv;
       for (uint k = 0u; k < 4u; ++k) {
@@ -425,7 +430,7 @@ void main() {
               f16vec4 w0 = weights.w[row + ci * QUADS + q];
               f16vec4 w1 = weights.w[row + (ci + 1u) * QUADS + q];
               for (uint p = 0u; p < PIX; ++p) {
-                f16vec2 xv = unpackFloat2x16(packed[p][h]);
+                f16vec2 xv = entry(unpackFloat2x16(packed[p][h]));
                 part[p * QUADS + q] += xv.x * w0;
                 part[p * QUADS + q] += xv.y * w1;
               }
@@ -452,7 +457,7 @@ void main() {
             for (uint q = 0u; q < QUADS; ++q) {
               const uvec4 wp = weight_pairs(row, ci, q);
               for (uint p = 0u; p < PIX; ++p)
-                acc[p * QUADS + q] = dot2_quad(unpackFloat2x16(packed[p][h]), wp, acc[p * QUADS + q]);
+                acc[p * QUADS + q] = dot2_quad(entry(unpackFloat2x16(packed[p][h])), wp, acc[p * QUADS + q]);
             }
           }
         }
@@ -469,7 +474,7 @@ void main() {
               vec4 w0 = weights.w[row + ci * QUADS + q];
               vec4 w1 = weights.w[row + (ci + 1u) * QUADS + q];
               for (uint p = 0u; p < PIX; ++p) {
-                vec2 xv = unpackHalf2x16(packed[p][h]);
+                vec2 xv = entry(unpackHalf2x16(packed[p][h]));
                 acc[p * QUADS + q] += xv.x * w0;
                 acc[p * QUADS + q] += xv.y * w1;
               }
@@ -482,7 +487,7 @@ void main() {
           for (uint p = 0u; p < PIX; ++p) {
             const uint at = inside[p] ? t_index(xd, n, ci, uint(iy), uint(ix[p])) : 0u;
             const float v = KIRARI_LOAD(src, TX, at);
-            xv[p] = inside[p] ? v : 0.0;
+            xv[p] = inside[p] ? entry(v) : 0.0;
           }
           for (uint q = 0u; q < QUADS; ++q) {
             vec4 wv = weight4(row, ci, q);
@@ -502,7 +507,7 @@ void main() {
           for (uint p = 0u; p < PIX; ++p) {
             const uint at = inside[p] ? t_index(xd, n, g * CING + ci, uint(iy), uint(ix[p])) : 0u;
             const float16_t v = float16_t(KIRARI_LOAD(src, TX, at));
-            xv[p] = inside[p] ? v : float16_t(0.0);
+            xv[p] = inside[p] ? entry(v) : float16_t(0.0);
           }
           for (uint q = 0u; q < QUADS; ++q) {
             f16vec4 wv = weights.w[row + ci * QUADS + q];
@@ -524,7 +529,7 @@ void main() {
           const uint at = inside[p] ? t_index(xd, n, g * CING + ci, uint(iy), uint(ix[p])) : 0u;
           const uint next = inside[p] && pair ? t_index(xd, n, g * CING + ci + 1u, uint(iy), uint(ix[p])) : 0u;
           const vec2 v = vec2(KIRARI_LOAD(src, TX, at), pair ? KIRARI_LOAD(src, TX, next) : 0.0);
-          xv[p] = inside[p] ? packHalf2x16(v) : 0u;  // exact: x in float16 (lower_conv.cpp)
+          xv[p] = inside[p] ? entry_halves(packHalf2x16(v)) : 0u;  // exact: x in float16 (lower_conv.cpp)
         }
         for (uint q = 0u; q < QUADS; ++q) {
           const uvec4 wp = weight_pairs(row, ci, q);
@@ -538,7 +543,7 @@ void main() {
         for (uint p = 0u; p < PIX; ++p) {
           const uint at = inside[p] ? t_index(xd, n, g * CING + ci, uint(iy), uint(ix[p])) : 0u;
           const float v = KIRARI_LOAD(src, TX, at);
-          xv[p] = inside[p] ? v : 0.0;
+          xv[p] = inside[p] ? entry(v) : 0.0;
         }
         for (uint q = 0u; q < QUADS; ++q) {
           vec4 wv = weight4(row, ci, q);

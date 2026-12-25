@@ -234,7 +234,8 @@ TEST_CASE("Resident Conv: each tuning gives back the interpreter in subgroups of
         Layer{.cin = 32, .cout = 32, .end = End::Relu, .n = 2, .h = 6},
         Layer{.cin = 16, .cout = 16, .end = End::Output}, Layer{.cin = 12, .cout = 64, .end = End::Relu},
         Layer{.cin = 33, .cout = 21, .end = End::Relu}, Layer{.cin = 64, .cout = 48, .end = End::SpaceCrd},
-        Layer{.cin = 20, .cout = 24, .end = End::SpaceDcr}})
+        Layer{.cin = 20, .cout = 24, .end = End::SpaceDcr},
+        Layer{.cin = 32, .cout = 32, .end = End::Same, .leaky_input = true}})
     checked += check_layer(rig, layer);
   CHECK(checked >= 100);
 }

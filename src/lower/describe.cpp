@@ -47,6 +47,7 @@ std::string node_params(const Graph& graph, const Node& node) {
     const Dims& w = graph.tensors[node.inputs[kConvW]].dims;  // [M, C/g, kH, kW] after inference
     std::string out = w.size() == 4 ? std::format("k{}x{} ", w[2], w[3]) : std::string{};
     out += std::format("s{}x{} g{}", conv->strides[0], conv->strides[1], conv->group);
+    if (conv->in_slope != 1.0F) out += std::format(" LeakyRelu {} of the input", conv->in_slope);
     if (node.inputs.size() > kConvB && node.inputs[kConvB] != kNoTensor) out += " +bias";
     if (conv->epilogue.residual) out += " +residual";
     if (conv->epilogue.act != Activation::None)
