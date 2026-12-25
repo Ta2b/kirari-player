@@ -319,7 +319,10 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
               .right = smooth_.right_at().id,
               .t = instant.in_pair,
               .debanded = frames_.head.debanded,
-              .file_us = file_between(*frames_.previous, frames_.head, instant.pts_us)};
+              .file_us = file_between(*frames_.previous, frames_.head, instant.pts_us),
+              .between = Between{.from_us = frames_.previous->pts_us,
+                                 .to_us = smooth_.right_at().pts_us,
+                                 .at = static_cast<double>(instant.t)}};
   shown_.reset();
   lane_.use(gpu::Lane::Interpolate);
   middle_at_ =
@@ -344,6 +347,8 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
     made.right = frame.id;
     made.t = {.num = 0, .den = 1};
     shown_ = frame.id;
+  } else if (made.repeated) {
+    made.between->at = 0.0;  // the drawing before, copied
   }
   return made;
 }

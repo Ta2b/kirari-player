@@ -152,12 +152,13 @@ PipelineCache::~PipelineCache() {
   pipelines_.clear();
   const DeviceFunctions& fn = context_.fn();
   const VkDevice device = context_.device();
-  const auto destroy = [&fn, device, modules = modules_, sampler = sampler_, cache = cache_] {
+  const auto destroy = [&fn, device, modules = modules_, samplers = samplers_, cache = cache_] {
     for (const auto& [name, module] : modules) fn.vkDestroyShaderModule(device, module, nullptr);
-    if (sampler != VK_NULL_HANDLE) fn.vkDestroySampler(device, sampler, nullptr);
+    for (const VkSampler sampler : samplers)
+      if (sampler != VK_NULL_HANDLE) fn.vkDestroySampler(device, sampler, nullptr);
     if (cache != VK_NULL_HANDLE) fn.vkDestroyPipelineCache(device, cache, nullptr);
   };
-  if (context_.stalled()) {  // modules, sampler and cache stay, like the pipelines
+  if (context_.stalled()) {  // modules, samplers and cache stay, like the pipelines
     context_.retire(destroy);
     return;
   }
@@ -166,22 +167,27 @@ PipelineCache::~PipelineCache() {
 
 // --- Sampler and modules ---
 
-std::expected<VkSampler, Refusal> PipelineCache::sampler() {
-  if (sampler_ != VK_NULL_HANDLE) return sampler_;
+std::expected<VkSampler, Refusal> PipelineCache::sampler(bool linear) {
+  VkSampler& sampler = samplers_[linear ? 1 : 0];
+  if (sampler != VK_NULL_HANDLE) return sampler;
+  // The coordinates of the linear one are in texels: divided by the size of the image, those of a texel's
+  // centre come back a hair off, and a unit that cuts its weights blends the neighbour in.
+  const VkFilter filter = linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
   const VkSamplerCreateInfo info{.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-                                 .magFilter = VK_FILTER_NEAREST,
-                                 .minFilter = VK_FILTER_NEAREST,
+                                 .magFilter = filter,
+                                 .minFilter = filter,
                                  .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
                                  .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
                                  .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
                                  .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-                                 .maxLod = 0.0F};
-  if (auto ok = check(context_.fn().vkCreateSampler(context_.device(), &info, nullptr, &sampler_),
+                                 .maxLod = 0.0F,
+                                 .unnormalizedCoordinates = linear ? VK_TRUE : VK_FALSE};
+  if (auto ok = check(context_.fn().vkCreateSampler(context_.device(), &info, nullptr, &sampler),
                       "vkCreateSampler");
       !ok) {
     return std::unexpected(ok.error());
   }
-  return sampler_;
+  return sampler;
 }
 
 std::expected<VkShaderModule, Refusal> PipelineCache::module(std::string_view shader,
@@ -235,7 +241,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
                                                            : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                         .descriptorCount = 1,
                         .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-                        .pImmutableSamplers = sampled ? &sampler_ : nullptr});
+                        .pImmutableSamplers = sampled ? &samplers_[desc.linear ? 1 : 0] : nullptr});
   }
   const VkDescriptorSetLayoutCreateInfo set_info{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
                                                  .bindingCount = static_cast<std::uint32_t>(bindings.size()),
@@ -324,7 +330,7 @@ std::expected<VkShaderModule, Refusal> PipelineCache::needs(const PipelineDesc& 
                               desc.subgroup_size, caps.min_subgroup_size, caps.max_subgroup_size));
   }
   if (desc.sampled > 0) {
-    if (auto made = sampler(); !made) return std::unexpected(made.error());
+    if (auto made = sampler(desc.linear); !made) return std::unexpected(made.error());
   }
   return module(desc.shader, desc.spirv);
 }

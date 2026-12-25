@@ -10,20 +10,13 @@ layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(constant_id = 0) const uint MOTION = 0;
 layout(constant_id = 1) const uint CUBIC = 0;
-// 1: X of the last block stored per pixel with a stride of 32 channels (Nhwc16); 0: in planes; 2: the
-// accumulated flow alone, four values per pixel (rife_fused_glue_conv, X never written).
-layout(constant_id = 2) const uint XHWC = 0;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
-layout(std430, binding = 1) readonly buffer XLast { KIRARI_TENSOR v[]; } x_last;  // channels 24-27: accumulated
-                                                                                  // flow
-#ifdef KIRARI_TENSOR_F16
-// X_last in Nhwc16: channels 24-27 of a pixel read at once (same buffer).
-layout(std430, binding = 1) readonly buffer XLastPacked { uvec2 v[]; } x_last_packed;
-#endif
-layout(std430, binding = 2) readonly buffer YLast { KIRARI_TENSOR v[]; } y_last;  // 52 channels at h/2 × w/2
-layout(std430, binding = 3) writeonly buffer Image { KIRARI_TENSOR v[]; } image;  // 3 planes (or the flow)
-layout(std430, binding = 4) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;    // 1 plane (motion variant)
+layout(std430, binding = 1) readonly buffer YLast { KIRARI_TENSOR v[]; } y_last;  // 52 channels at h/2 × w/2
+layout(std430, binding = 2) writeonly buffer Image { KIRARI_TENSOR v[]; } image;  // 3 planes (or the flow)
+layout(std430, binding = 3) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;    // 1 plane (motion variant)
+#define KIRARI_FLOWS_AT 4
+#include "rife_fused_flow.glsl"
 
 layout(push_constant) uniform Push {
   uint height;

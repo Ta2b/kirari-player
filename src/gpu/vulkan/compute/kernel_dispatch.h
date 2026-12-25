@@ -190,6 +190,17 @@ Done run(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, 
          std::span<const VkImageView> images, std::span<const std::byte> push,
          std::array<std::uint32_t, 3> groups, DispatchOrder order = DispatchOrder::AfterPrevious,
          std::uint32_t subgroup_size = 0);
+// Like run, for a shader that samples images between their texels (PipelineDesc::linear): its buffers, the
+// images that it writes, then those that it samples, all of the same set (ImageSet::key).
+struct Textures {
+  std::uintptr_t key = Recording::kImageAccess;
+  std::span<const VkImageView> stored;
+  std::span<const VkImageView> sampled;
+};
+Done run_textured(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,
+                  std::span<const std::uint32_t> constants, std::span<const BufferView> buffers,
+                  const Textures& images, std::span<const std::byte> push,
+                  std::array<std::uint32_t, 3> groups, std::uint32_t subgroup_size = 0);
 // Like run, for a shader that reads sampled images (the planes of a decoded frame): no storage image, sampled
 // at the bindings that follow the buffers.
 Done run_planes(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,

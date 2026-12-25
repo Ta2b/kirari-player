@@ -22,8 +22,6 @@ layout(local_size_x = 256) in;
 
 layout(constant_id = 0) const uint MOTION = 0;
 layout(constant_id = 1) const uint CUBIC = 0;
-// Like rife_fused_finish: 0, X of the last block in planes; 1, in Nhwc16; 2, the accumulated flow alone.
-layout(constant_id = 2) const uint XHWC = 0;
 // Channels of F.
 layout(constant_id = 3) const uint CIN = 32;
 // 1: F stored in Nhwc16 (channels with stride CINP, the output of the last block's chunk, net/build.h
@@ -31,19 +29,17 @@ layout(constant_id = 3) const uint CIN = 32;
 layout(constant_id = 4) const uint FHWC = 0;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
-layout(std430, binding = 1) readonly buffer XLast { KIRARI_TENSOR v[]; } x_last;
-#ifdef KIRARI_TENSOR_F16
-layout(std430, binding = 1) readonly buffer XLastPacked { uvec2 v[]; } x_last_packed;
-#endif
-layout(std430, binding = 2) readonly buffer Feature { KIRARI_TENSOR v[]; } feature;  // CIN plans h/4 × w/4
-layout(std430, binding = 2) readonly buffer FeatureQuads { uvec4 v[]; } feature_quads;  // FHWC: 8 channels
-layout(std430, binding = 3) writeonly buffer Image { KIRARI_TENSOR v[]; } image;
-layout(std430, binding = 4) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;
+layout(std430, binding = 1) readonly buffer Feature { KIRARI_TENSOR v[]; } feature;  // CIN plans h/4 × w/4
+layout(std430, binding = 1) readonly buffer FeatureQuads { uvec4 v[]; } feature_quads;  // FHWC: 8 channels
+layout(std430, binding = 2) writeonly buffer Image { KIRARI_TENSOR v[]; } image;
+layout(std430, binding = 3) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;
 // B: [phase py·2 + px][tap ty·2 + tx][channel of F, CINP][channel of Y, 32] in float16
 // (rife_fused_tail_matrix).
-layout(std430, binding = 5) readonly buffer Weights { float16_t w[]; } weights;
+layout(std430, binding = 4) readonly buffer Weights { float16_t w[]; } weights;
 // The biases of B's 32 channels (zero beyond Y's 20), repeated over 16 rows: the starting sums.
-layout(std430, binding = 6) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 5) readonly buffer Bias { float v[]; } bias;
+#define KIRARI_FLOWS_AT 6
+#include "rife_fused_flow.glsl"
 
 layout(push_constant) uniform Push {
   uint height;

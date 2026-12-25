@@ -172,8 +172,10 @@ TEST_CASE("execution: a barrier between dependent commands only", "[vk_compute][
 TEST_CASE("execution: the readonly bindings read in the SPIR-V", "[vk_compute][execution][no_device]") {
   // transfer: readonly source (0), writeonly destination (1).
   CHECK(spirv_readonly_bindings(transfer_spirv()) == 0b01U);
-  // rife_fused_glue: input, encoding and Y_0 to Y_3 read (0, 1, 3 to 6), X written (2).
-  CHECK(spirv_readonly_bindings(spirv::words("rife_fused_glue_f16")) == 0b1111011U);
+  // gmfss_splat: source, motion and instant read (0, 1, 3), sums read and written (2).
+  CHECK(spirv_readonly_bindings(spirv::words("gmfss_splat_f16")) == 0b1011U);
+  // rife_fused_glue: instant read (0), X written (1); its images are the caller's to declare.
+  CHECK(spirv_readonly_bindings(spirv::words("rife_fused_glue_f16")) == 0b01U);
   CHECK(spirv_readonly_bindings({}) == 0U);
 }
 

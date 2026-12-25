@@ -97,6 +97,12 @@ TEST_CASE("gpu stage: Smooth, the hold (1, 2) melts into the motion from 1 to 3"
   CHECK(shape_of(frames) == std::vector<std::string>{"1", "1-3", "1-3", "2-3", "3", "3-4", "4"});
   CHECK(pts_of(frames) ==
         std::vector<std::int64_t>{40'000, 60'000, 80'000, 100'000, 120'000, 140'000, 160'000});
+  // What goes with the picture follows the same motion: toward 3 from its first instant, then toward 4.
+  CHECK_FALSE(frames[0].between);
+  CHECK(frames[2].between == Between{.from_us = 40'000, .to_us = 120'000, .at = 0.5});
+  CHECK(frames[3].between == Between{.from_us = 80'000, .to_us = 120'000, .at = 0.75});
+  CHECK_FALSE(frames[4].between);
+  CHECK(frames[5].between == Between{.from_us = 120'000, .to_us = 160'000, .at = 0.5});
   // The warp of pair (1, 3): 1/4 and 1/2 on the middle pass. Pair (2, 3) resumes at 3/4: RIFE estimates that
   // instant itself (a single frame, no middle pass to serve it).
   const std::vector<float> warps = rig.backend.warp_ts();

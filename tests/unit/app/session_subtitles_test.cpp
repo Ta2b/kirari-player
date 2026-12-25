@@ -236,6 +236,31 @@ TEST_CASE("Subtitles: a source shown at a vsync before its pts takes the lines o
   CHECK(rig.session.view().position_us == kCutUs);
 }
 
+// A line that starts while a sign follows the picture: the answer of its instant holds the sign too.
+TEST_CASE("Subtitles: the requests say where the interpolated picture stands", "[app][session]") {
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  rig.show_first();
+  CHECK_FALSE(rig.stages.requests.back().between);
+  rig.clock.value = {.media_us = 0, .host_us = rig.screen.now_us, .rate = 1.0, .valid = true};
+  RingFrame middle = ring_frame(1, 10'000);
+  middle.between = Between{.from_us = 0, .to_us = 40'000, .at = 0.25};
+  rig.session.handle(RingFrame(middle));
+  CHECK(rig.stages.requests.back().between == middle.between);
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 10'000, .epoch = 0, .next_change_us = 70'000});
+  rig.tick();
+  REQUIRE(rig.stages.requests.back().pts_us == 70'000);
+  CHECK(rig.stages.requests.back().between == Between{.from_us = 40'000, .to_us = 80'000, .at = 0.75});
+  // Interpolation turned off: two sources in a row, the script's own instants again.
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 70'000, .epoch = 0, .next_change_us = 110'000});
+  rig.session.handle(ring_frame(2, 40'000));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 40'000, .epoch = 0});
+  rig.session.handle(ring_frame(3, 80'000));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 80'000, .epoch = 0});
+  rig.tick();
+  REQUIRE(rig.stages.requests.back().pts_us == 110'000);
+  CHECK_FALSE(rig.stages.requests.back().between);
+}
+
 TEST_CASE("Subtitles: turned on while paused, the frame on screen requests its own", "[app][session]") {
   FrenchUi french;
   Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
