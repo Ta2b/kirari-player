@@ -1,5 +1,8 @@
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <cstring>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -10,8 +13,10 @@
 #include "media/video_decoder.h"
 
 extern "C" {
+#include <libavcodec/avcodec.h>
 #include <libavcodec/packet.h>
 #include <libavutil/cpu.h>
+#include <libavutil/intreadwrite.h>
 #include <libavutil/mathematics.h>
 }
 
@@ -19,6 +24,7 @@ extern "C" {
 #include "encoded_clips.h"
 #include "media/av_util.h"
 #include "media/demuxer.h"
+#include "media/picture_crop.h"
 #include "media/signalled_color.h"
 
 using namespace kirari::media;
@@ -92,6 +98,21 @@ int sample(const DecodedFrame& frame, int plane, int x, int y, int bits) {
                              static_cast<std::size_t>(x) * (bits > 8 ? 2U : 1U);
   if (bits <= 8) return static_cast<int>(bytes[offset]);
   return static_cast<int>(bytes[offset]) | (static_cast<int>(bytes[offset + 1]) << 8);
+}
+
+// What a container announces of a picture whose edges it hides: top, bottom, left, right.
+struct FreeParameters {
+  void operator()(AVCodecParameters* par) const { avcodec_parameters_free(&par); }
+};
+using Parameters = std::unique_ptr<AVCodecParameters, FreeParameters>;
+Parameters cropped_parameters(int width, int height, std::array<std::uint32_t, 4> edges) {
+  Parameters par(avcodec_parameters_alloc());
+  par->width = width;
+  par->height = height;
+  auto* data = av_packet_side_data_new(&par->coded_side_data, &par->nb_coded_side_data,
+                                       AV_PKT_DATA_FRAME_CROPPING, 4 * edges.size(), 0);
+  for (std::size_t i = 0; i < edges.size(); ++i) AV_WL32(data->data + 4 * i, edges[i]);
+  return par;
 }
 
 }  // namespace
@@ -287,6 +308,144 @@ TEST_CASE("VideoDecoder: the stream's left and top cropping is exact", "[media][
   CHECK(frames[0].height == demuxer->tracks()[0].decoded_height());
   CHECK(sample(frames[0], 0, 0, 0, 8) == 16 + 2 * 6);
   CHECK(sample(frames[0], 0, 57, 61, 8) == 16 + 2 * 63);
+}
+
+// --- The edges the container hides ---
+
+TEST_CASE("VideoDecoder: the edges the container hides are out of the picture", "[media][decoder][crop]") {
+  auto demuxer = Demuxer::open(test::require_clip(test::ClipSpec{
+      .name = "hidden-edges.mkv", .frames = 3, .sample_aspect = {1, 1}, .hidden_edges = {8, 4, 6, 2}}));
+  REQUIRE(demuxer);
+  const TrackInfo& track = demuxer->tracks()[0];
+  CHECK(track.width == 64 - 6 - 2);
+  CHECK(track.height == 48 - 8 - 4);
+  CHECK(track.crop == PictureCrop{.top = 8, .bottom = 4, .left = 6, .right = 2});
+  // The pixels stay square: the container gives the shape of what it shows.
+  CHECK((track.sample_aspect.num == 0 || track.sample_aspect.num == track.sample_aspect.den));
+  CHECK_FALSE(track.decoded_crop());
+  const std::vector<DecodedFrame> frames = decode_all(*demuxer);
+  REQUIRE(frames.size() == 3);
+  for (int n = 0; n < 3; ++n) {
+    const DecodedFrame& frame = frames[static_cast<std::size_t>(n)];
+    CHECK(frame.width == track.width);
+    CHECK(frame.height == track.height);
+    CHECK(sample(frame, 0, 0, 0, 8) == test::pattern(0, 6, 8, n, 8));
+    CHECK(sample(frame, 0, 55, 35, 8) == test::pattern(0, 61, 43, n, 8));
+    CHECK(sample(frame, 1, 0, 0, 8) == test::pattern(1, 3, 4, n, 8));
+    CHECK(sample(frame, 2, 27, 17, 8) == test::pattern(2, 30, 21, n, 8));
+  }
+}
+
+TEST_CASE("VideoDecoder: a converted picture hides its edges too, odd ones to the next pair",
+          "[media][decoder][crop]") {
+  auto demuxer = Demuxer::open(test::require_clip(test::ClipSpec{.name = "hidden-odd-edges.mkv",
+                                                                 .pixel_format = AV_PIX_FMT_YUV444P,
+                                                                 .frames = 1,
+                                                                 .hidden_edges = {3, 0, 5, 0}}));
+  REQUIRE(demuxer);
+  const TrackInfo& track = demuxer->tracks()[0];
+  CHECK(track.crop == PictureCrop{.top = 4, .left = 6});
+  const std::vector<DecodedFrame> frames = decode_all(*demuxer);
+  REQUIRE(frames.size() == 1);
+  CHECK(frames[0].format == PixelFormat::Yuv420p);
+  CHECK(frames[0].width == 58);
+  CHECK(frames[0].height == 44);
+  CHECK(sample(frames[0], 0, 0, 0, 8) == test::pattern(0, 6, 4, 0, 8));
+}
+
+TEST_CASE("VideoDecoder: the colour is guessed from the whole picture, not from what is shown of it",
+          "[media][decoder][crop]") {
+  // 720 lines are high definition, BT.709; the 544 shown would be read as BT.601.
+  auto demuxer = Demuxer::open(test::require_clip(test::ClipSpec{.name = "hidden-bars-720.mkv",
+                                                                 .width = 960,
+                                                                 .height = 720,
+                                                                 .frames = 1,
+                                                                 .hidden_edges = {88, 88, 0, 0}}));
+  REQUIRE(demuxer);
+  const std::vector<DecodedFrame> frames = decode_all(*demuxer);
+  REQUIRE(frames.size() == 1);
+  CHECK(frames[0].height == 544);
+  CHECK(frames[0].color.matrix == ColorMatrix::Bt709);
+  const auto announced = track_color(demuxer->tracks()[0]);
+  REQUIRE(announced);
+  CHECK(announced->matrix == frames[0].color.matrix);
+}
+
+TEST_CASE("VideoDecoder: a Matroska whose display size is the whole picture's is not stretched",
+          "[media][decoder][crop]") {
+  // MKVToolNix leaves DisplayWidth and DisplayHeight at 64x48, square pixels: divided by the 56x36 shown,
+  // they give 6:7.
+  auto demuxer = Demuxer::open(test::require_clip(test::ClipSpec{.name = "hidden-edges-display.mkv",
+                                                                 .frames = 1,
+                                                                 .container_aspect = {6, 7},
+                                                                 .hidden_edges = {8, 4, 6, 2}}));
+  REQUIRE(demuxer);
+  CHECK(demuxer->tracks()[0].width == 56);
+  CHECK(demuxer->tracks()[0].sample_aspect == Rational{1, 1});
+}
+
+TEST_CASE("VideoDecoder: a stream of another size than the file announces keeps its edges",
+          "[media][decoder][crop]") {
+  const Parameters par = cropped_parameters(1920, 1080, {140, 140, 0, 0});
+  const PictureCrop crop = container_crop(*par);
+  const FramePtr frame(av_frame_alloc());
+  frame->width = 1920;
+  frame->height = 1080;
+  ask_crop(*frame, crop, *par);
+  CHECK(frame->crop_top == 140);
+  CHECK(frame->crop_bottom == 140);
+  const FramePtr other(av_frame_alloc());
+  other->width = 1280;
+  other->height = 720;
+  ask_crop(*other, crop, *par);
+  CHECK(other->crop_top == 0);
+  CHECK(other->crop_bottom == 0);
+}
+
+TEST_CASE("shown_shape: the display size of the whole picture, or of what is shown",
+          "[media][decoder][crop]") {
+  const auto shape_in = [](int width, int height, AVRational read, AVRational stream,
+                           std::array<std::uint32_t, 4> edges) {
+    const Parameters par = cropped_parameters(width, height, edges);
+    par->sample_aspect_ratio = stream;
+    return av_q2d(shown_shape(read, *par));
+  };
+  const auto shape_of = [&shape_in](AVRational read, AVRational stream, std::array<std::uint32_t, 4> edges) {
+    return shape_in(1280, 720, read, stream, edges);
+  };
+  constexpr AVRational kUnknown{0, 1};
+  // 1280x720 divided by 1280x536 (MKVToolNix); 1280x536, as the standard has it.
+  CHECK(shape_of({67, 90}, kUnknown, {92, 92, 0, 0}) == Catch::Approx(1.0));
+  CHECK(shape_of({67, 90}, {1, 1}, {92, 92, 0, 0}) == Catch::Approx(1.0));
+  CHECK(shape_of({1, 1}, {1, 1}, {92, 92, 0, 0}) == 1.0);
+  // An edge of two lines: both readings are near square, the exact one is kept.
+  CHECK(shape_of({718, 720}, {1, 1}, {2, 0, 0, 0}) == Catch::Approx(1.0));
+  CHECK(shape_of({1, 1}, {1, 1}, {2, 0, 0, 0}) == 1.0);
+  // Pixels that are not square: the stream's own shape tells the two apart, otherwise as mpv reads it.
+  CHECK(shape_of({4, 3}, {4, 3}, {92, 92, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  CHECK(shape_of({4 * 67, 3 * 90}, {4, 3}, {92, 92, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  CHECK(shape_of({4 * 67, 3 * 90}, kUnknown, {92, 92, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  // 1440x1080 shown in 16:9, cut to three quarters of its height: read as square, or nearly, by chance.
+  CHECK(shape_in(1440, 1080, {404, 405}, kUnknown, {136, 136, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  CHECK(shape_in(1440, 1080, {1, 1}, {4, 3}, {135, 135, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  // No display size in the file, and a stream that wrongly says 4:3: square, as without edges.
+  CHECK(shape_of({1, 1}, {4, 3}, {92, 92, 0, 0}) == 1.0);
+  // No edge hidden, or no shape: left alone.
+  CHECK(shape_of({4, 3}, kUnknown, {0, 0, 0, 0}) == Catch::Approx(4.0 / 3.0));
+  CHECK(shown_shape(kUnknown, *cropped_parameters(1280, 720, {92, 92, 0, 0})).num == 0);
+}
+
+TEST_CASE("container_crop: a request that leaves no picture is ignored", "[media][decoder][crop]") {
+  const auto crop_of = [](std::array<std::uint32_t, 4> edges) {
+    return container_crop(*cropped_parameters(1920, 1080, edges));
+  };
+  CHECK(crop_of({140, 140, 0, 0}) == PictureCrop{.top = 140, .bottom = 140});
+  CHECK_FALSE(crop_of({0, 0, 0, 0}).any());
+  CHECK_FALSE(crop_of({540, 540, 0, 0}).any());
+  CHECK_FALSE(crop_of({0, 0, 0xFFFFFFFF, 0xFFFFFFFF}).any());
+  CHECK_FALSE(crop_of({500, 500, 0, 0}).any());  // 1920x80: beyond the bounds of a video
+  // What remains is even, or the export would refuse it.
+  CHECK(crop_of({1, 0, 0, 1}) == PictureCrop{.top = 2, .right = 2});
 }
 
 TEST_CASE("VideoDecoder: B frames put back in order, exact pts at 24000/1001", "[media][decoder]") {

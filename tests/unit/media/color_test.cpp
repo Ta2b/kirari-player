@@ -328,7 +328,7 @@ TEST_CASE("track_color: the stream's color, guessed like a frame's", "[media][co
 }
 
 TEST_CASE("software_planar_format: only the tracks NVDEC does not take", "[media][color]") {
-  const auto format_of = [](AVCodecID codec, AVPixelFormat format) {
+  const auto format_of = [](AVCodecID codec, AVPixelFormat format, PictureCrop crop = {}) {
     AVCodecParameters* par = avcodec_parameters_alloc();
     par->codec_type = AVMEDIA_TYPE_VIDEO;
     par->codec_id = codec;
@@ -336,7 +336,7 @@ TEST_CASE("software_planar_format: only the tracks NVDEC does not take", "[media
     auto copy = CodecParameters::copy_of(*par);
     avcodec_parameters_free(&par);
     REQUIRE(copy);
-    return software_planar_format(TrackInfo{.kind = TrackKind::Video, .parameters = *copy});
+    return software_planar_format(TrackInfo{.kind = TrackKind::Video, .crop = crop, .parameters = *copy});
   };
   CHECK(format_of(AV_CODEC_ID_H264, AV_PIX_FMT_YUV420P10LE) == PixelFormat::Yuv420p10);  // Hi10P
   CHECK(format_of(AV_CODEC_ID_H264, AV_PIX_FMT_YUV444P) == PixelFormat::Yuv444p16);
@@ -349,6 +349,9 @@ TEST_CASE("software_planar_format: only the tracks NVDEC does not take", "[media
   CHECK_FALSE(format_of(AV_CODEC_ID_FFV1, AV_PIX_FMT_GBRP));
   CHECK_FALSE(format_of(AV_CODEC_ID_H264, AV_PIX_FMT_NONE));
   CHECK_FALSE(software_planar_format(TrackInfo{.kind = TrackKind::Audio}));
+  // The file hides the top or the left edge: decoded in software.
+  CHECK(format_of(AV_CODEC_ID_HEVC, AV_PIX_FMT_YUV420P10LE, {.top = 140}) == PixelFormat::Yuv420p10);
+  CHECK_FALSE(format_of(AV_CODEC_ID_HEVC, AV_PIX_FMT_YUV420P10LE, {.bottom = 140, .right = 8}));
 }
 
 TEST_CASE("unreadable_video: a codec without an allowed decoder is refused before the chain",

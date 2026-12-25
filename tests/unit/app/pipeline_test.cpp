@@ -695,6 +695,22 @@ TEST_CASE("A line left open past the end does not lengthen the picture and the s
   CHECK(config.played_duration_us == 2'000'000);
 }
 
+TEST_CASE("Subtitle colours are read as the picture's, guessed with the edges the file hides",
+          "[app][pipeline][crop]") {
+  // 960x720 is high definition, BT.709; the 960x544 shown would be read as BT.601.
+  const auto file = media::test::write_clip(media::test::ClipSpec{.name = "app-pipeline-hidden-bars.mkv",
+                                                                  .width = 960,
+                                                                  .height = 720,
+                                                                  .frames = 2,
+                                                                  .hidden_edges = {88, 88, 0, 0}});
+  REQUIRE(file);
+  const Playing playing(*file);
+  const SessionConfig config = playing.pipeline->session_config();
+  CHECK(config.video_height == 544);
+  REQUIRE(config.video_matrix);
+  CHECK(config.video_matrix->matrix == ColorMatrix::Bt709);
+}
+
 // The queue outlives the track it opens on: opened on a mono commentary, it folded every stereo track chosen
 // afterwards into one channel.
 TEST_CASE("Audio output: its channels are the device's, whatever the first track", "[app][pipeline]") {

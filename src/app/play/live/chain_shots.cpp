@@ -43,16 +43,19 @@ void note_cache_failure(const std::filesystem::path& dir) {
                            core::to_utf8(dir.filename()));
 }
 
-// The cache variant (media/shot_cache.h): the decoding path (bit 0, never NVDEC for a track in fields). Bits
-// 1 to 28 carried the flash limiter's gain, formerly judged in the grade's light; it is 1 (100) since it
-// judges the source, like IRIS. Bit 29: the shots of a telecine, dated by the file (DecodedFrame::file_us);
-// those dated by an even film are not taken up. Bit 30 marked the caches with face skin, now removed: they
-// are no longer taken up. Bit 31 stays that of the caches without NVOF; the old caches with flow are not
-// taken up.
+// The cache variant (media/shot_cache.h): the decoding path (bit 0, never NVDEC for a track it cannot
+// reduce). Bits 1 to 27 carried the flash limiter's gain, formerly judged in the grade's light; it is 1 (100)
+// since it judges the source, like IRIS. Bit 28: a picture without the edges its file hides; the caches
+// measured with them are not taken up. Bit 29: the shots of a telecine, dated by the file
+// (DecodedFrame::file_us); those dated by an even film are not taken up. Bit 30 marked the caches with face
+// skin, now removed: they are no longer taken up. Bit 31 stays that of the caches without NVOF; the old
+// caches with flow are not taken up.
 std::uint32_t cache_variant(bool nvdec, const media::TrackInfo* video) {
-  const bool in_fields = video != nullptr && video->in_fields();
+  const bool reduced = nvdec && (video == nullptr || video->reducible());
+  const bool cropped = video != nullptr && video->crop.any();
   const bool telecined = video != nullptr && video->telecined();
-  return (nvdec && !in_fields ? 1U : 0U) + (100U << 1U) + (telecined ? 1U << 29U : 0U) + (1U << 31U);
+  return (reduced ? 1U : 0U) + (100U << 1U) + (cropped ? 1U << 28U : 0U) + (telecined ? 1U << 29U : 0U) +
+         (1U << 31U);
 }
 
 // The analysis thread keeps the part done in the cache when it stops, unless the video is already there

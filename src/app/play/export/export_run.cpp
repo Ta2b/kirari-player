@@ -617,8 +617,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
   // The ring's RGB keeps the source's transfer and primaries. libplacebo needs them for rendering and
   // resizing, even when the grade is off (an HDR source, for instance).
   const ColorInfo source_color = color_of_source(p.options.file, video);
-  // The interpolation takes its cuts from the shots, the grade its series, as in playback: their analysis
-  // goes on while the engines open.
+  // The interpolation takes its cuts from the shots, the grade its series: analysed while the engines open.
   const Factor allowed = export_factor(job.chain, fps_of(video.frame_rate));
   ShotWork* const analysis =
       export_reads_shots(job, source_color, allowed, p.options.shot_plan) ? p.shots : nullptr;
@@ -680,8 +679,9 @@ ExportOutcome run_export(Player& p, const ExportJob& job, bool& misplaced) {
       .height = size.height,
       .fps_num = rate.num,
       .fps_den = rate.den,
-      // Without a grade, the colour the render read (track_color): an HDR10 that has no matrix
-      // stays in BT.2020, as on screen: the writer does not look at the source's own tags.
+      .sar_num = video.sample_aspect.num,
+      .sar_den = video.sample_aspect.den,
+      // Without a grade, the colour the render read, not the source's tags (an HDR10 without a matrix).
       .color = export_color(graded.look).value_or(source_color),
       .codec = job.codec,
       .quality = job.quality,

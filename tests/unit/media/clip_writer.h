@@ -2,6 +2,7 @@
 // enters the repository.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -93,6 +94,10 @@ struct ClipSpec {
   int gop = 10;
   AVFieldOrder field_order = AV_FIELD_UNKNOWN;  // what the container says of the fields (Matroska FieldOrder)
   AVRational sample_aspect{0, 1};               // pixel shape (SAR); {0, 1}: square, unstated
+  // The pixel shape the container alone gives, which the stream does not; {0, 1}: sample_aspect, in both.
+  AVRational container_aspect{0, 1};
+  // The edges the container asks to hide: top, bottom, left, right (Matroska PixelCrop, MP4 clean aperture).
+  std::array<std::uint32_t, 4> hidden_edges{};
   int b_frames = 0;
   // pts of each image in steps of 1/frame_rate (variable-rate video); empty: 0, 1, 2… A clip at thousands of
   // images per second takes one-millisecond steps.

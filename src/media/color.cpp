@@ -420,8 +420,8 @@ std::optional<PixelFormat> software_planar_format(const TrackInfo& track) {
   if (desc == nullptr || desc->nb_components < 3 || (desc->flags & AV_PIX_FMT_FLAG_RGB) != 0)
     return std::nullopt;
   if (desc->log2_chroma_w == 0 && desc->log2_chroma_h == 0) return PixelFormat::Yuv444p16;
-  if (desc->log2_chroma_w == 1 && desc->log2_chroma_h == 1 && par.codec_id == AV_CODEC_ID_H264 &&
-      desc->comp[0].depth > 8)
+  if (desc->log2_chroma_w == 1 && desc->log2_chroma_h == 1 &&
+      (par.codec_id == AV_CODEC_ID_H264 || track.crop.needs_host()) && desc->comp[0].depth > 8)
     return PixelFormat::Yuv420p10;
   return std::nullopt;
 }
