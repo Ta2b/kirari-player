@@ -35,15 +35,17 @@ int span_height_cap(int width, int height) {
 }
 
 WorkSize chain_work_size(bool upscale, bool restore_lines, int width, int height, int work_height) {
-  // Without SPAN nothing brings the picture back up: the source keeps its size, within 4K (an 8K source
-  // would carry interpolation, ring and grade at four times the memory and time per frame).
   if (!span_runs(upscale, restore_lines, height, work_height)) {
-    if (width <= kMaxOutputWidth && height <= kMaxOutputHeight) return work_size(width, height, 0);
+    // A source that SPAN leaves aside for its detail (upscale, without "Restore line art") is not reduced.
+    const int asked = upscale ? 0 : work_height;
+    if (width <= kMaxOutputWidth && height <= kMaxOutputHeight) return work_size(width, height, asked);
+    // An 8K source would carry interpolation, ring and grade at four times the memory and time per frame.
     int lines = std::min(kMaxOutputHeight, static_cast<int>(static_cast<long long>(kMaxOutputWidth) * height /
                                                             std::max(width, 1)));
     lines -= lines % 2;
     while (lines > 2 && work_size(width, height, lines).width > kMaxOutputWidth) lines -= 2;
-    return work_size(width, height, std::max(2, lines));
+    lines = std::max(2, lines);
+    return work_size(width, height, asked > 0 ? std::min(asked, lines) : lines);
   }
   const int cap = span_height_cap(width, height);
   const int lines = work_height > 0 ? std::min(work_height, cap) : cap;

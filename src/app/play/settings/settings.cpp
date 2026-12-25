@@ -356,8 +356,9 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
                       std::format(": {}/{} outside 0 to {} (integer or half)", s.rife_factor,
                                   s.rife_factor_den, limits::kRifeFactor.hi));
   }
-  const std::array<std::expected<void, Refusal>, 9> checks{
+  const std::array<std::expected<void, Refusal>, 10> checks{
       check("upscaling.work_height", s.work_height, limits::kWorkHeight),
+      check("upscaling.work_height_off", s.work_height_off, limits::kWorkHeight),
       check("audio.delay_ms", s.audio_delay_ms, limits::kAudioDelayMs),
       check("audio.display_latency_ms", s.video_latency_ms, limits::kVideoLatencyMs),
       check("audio.volume", s.volume, limits::kVolume),
@@ -453,6 +454,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.restore_lines = wanted.restore_lines;
     s.natural_lines = wanted.natural_lines;
   }
+  if (running.upscale && wanted.upscale) s.work_height_off = wanted.work_height_off;  // it waits for the off
   // Stabilisation off on both sides: its size waits until it is turned on (settle announces nothing).
   if (running.temporal_fix == TemporalFix::Off && wanted.temporal_fix == TemporalFix::Off)
     s.temporal_fix_full = wanted.temporal_fix_full;
@@ -753,14 +755,17 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
                       const OpenedChain* opened) {
   std::vector<std::string> reopen;
   const PlaySettings base = loaded_base(running, rife_loaded, opened);
-  // Upscaling off on both sides: the model, the lines and the working height reload nothing (live_part takes
-  // them), the chain works on the source as it is (chain_work_size).
+  // Upscaling off on both sides: the model, the lines and its working height reload nothing (live_part takes
+  // them), the chain works on the source, reduced to the height asked for without upscaling
+  // (chain_work_size).
   const bool upscaling = running.upscale || wanted.upscale;
   if (running.upscale != wanted.upscale ||
       (upscaling &&
        (running.model != wanted.model || running.restore_lines != wanted.restore_lines ||
         running.natural_lines != wanted.natural_lines || running.work_height != wanted.work_height)))
     reopen.emplace_back(upscale_reason(wanted));
+  if (!upscaling && running.work_height_off != wanted.work_height_off)
+    reopen.emplace_back(i18n::tr("the working resolution changes"));
   add_track_reasons(reopen, running, wanted);
   for (std::string& reason : engine_reasons(running, wanted, rife_loaded, opened))
     reopen.push_back(std::move(reason));

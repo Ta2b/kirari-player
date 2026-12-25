@@ -224,7 +224,7 @@ TEST_CASE("Menu: \"Discard changes\" takes an Auto stage box back with the chain
   }
 }
 
-TEST_CASE("Menu: without upscaling, the working resolution is greyed and reloads nothing",
+TEST_CASE("Menu: the working resolution is that of the chain shown, with upscaling or without",
           "[app][settings][panel]") {
   PlaySettings playing;
   playing.upscale = GENERATE(true, false);
@@ -234,7 +234,12 @@ TEST_CASE("Menu: without upscaling, the working resolution is greyed and reloads
   PanelRig menu(playing, choices);
   menu.page(1, "Upscaling");
   menu.choose("Working resolution", "480p");
-  CHECK(menu.text().contains(kApply) == playing.upscale);
+  menu.press(kApply);
+  REQUIRE(menu.reopen);
+  CHECK(menu.reopen->upscale == playing.upscale);
+  // The other one keeps its value.
+  CHECK(menu.reopen->work_height == (playing.upscale ? 480 : playing.work_height));
+  CHECK(menu.reopen->work_height_off == (playing.upscale ? playing.work_height_off : 480));
 }
 
 TEST_CASE("Menu: a right click takes back CUDA's precision and the interface's language",

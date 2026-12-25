@@ -1,5 +1,5 @@
-// decide_grade(): the values of the guided anime grade's //!PARAM (anime-hdr-params.hook) for a given route,
-// source and display.
+// decide_grade(): the values the anime grade's pass reads (grade_pass.h) for a given route, source and
+// display.
 #include "render/grade_params.h"
 
 #include <cmath>
@@ -170,13 +170,11 @@ TEST_CASE("anime SDR output: surfaces at SDR white, headroom for the shot's high
   p.fs_apl = 10.0;        // dark scene: the whole margin
   p.look_mixes[0] = 1.0;  // the HDR stack
   p.look_mixes[10] = 0.5;
-  p.look_pq = 1.0;
   p.emit_strength = 1.0;
   p.emit_view = 1.0;
   sdr_tonemap(p);
   CHECK(p.look_mixes[0] == 0.0);
   CHECK(p.look_mixes[10] == 0.0);
-  CHECK(p.look_pq == 0.0);
   CHECK(p.emit_strength == 0.0);
   CHECK(p.emit_view == 0.0);
   CHECK(p.sdr_tm == 1.0);

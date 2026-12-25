@@ -115,7 +115,7 @@ TEST_CASE("Stages: cancelling TemporalFix after a permanent SPAN refusal stays s
   REQUIRE(without_span);
   CHECK_FALSE(without_span->settings.upscale);
   CHECK(without_span->settings.temporal_fix == TemporalFix::Light);
-  CHECK(without_span->settings.work_height == 0);
+  CHECK(chain_work_size(without_span->settings, 1920, 1080) == WorkSize{1920, 1080});
   memory.remember({.stage = ChainStage::Upscale,
                    .signature = temporal_cancel_signature(kLibrary),
                    .refusal = {RefusalCode::Cancelled, "cancelled"},
@@ -155,9 +155,13 @@ TEST_CASE("Stages: SPAN refused, the source kept at its size, interpolation cont
   const auto tried = plan(wanted, memory);
   REQUIRE(tried);
   CHECK_FALSE(tried->settings.upscale);
-  CHECK(tried->settings.work_height == 0);  // the source is no longer reduced for a missing SPAN
   CHECK(tried->settings.rife_factor == 2);
+  // The source is no longer reduced for a missing SPAN, only to the height chosen without upscaling.
   CHECK(chain_work_size(tried->settings, 1919, 1079) == WorkSize{1919, 1079});
+  wanted.work_height_off = 540;
+  const auto reduced = plan(wanted, memory);
+  REQUIRE(reduced);
+  CHECK(chain_work_size(reduced->settings, 1920, 1080) == WorkSize{960, 540});
   CHECK_FALSE(plan(wanted, memory, false));  // export refuses the requested chain, no silent fallback
 }
 

@@ -180,7 +180,7 @@ TEST_CASE("grade curve: the PQ codes the grade gives grays, whatever its setting
   check(plain, params);
   const Output dim(gpu, 400.0, 100.0, 300.0);  // KDE's white at 300 nits, whites clipped at the peak
   check(dim, dim.params);
-  gpu.grade->set_kwin_match(std::nullopt);  // the last pass skipped
+  gpu.grade->set_kwin_match(std::nullopt);  // the compression skipped
   check(dim, dim.params);
   // An SDR output: no curve.
   params = plain.params;

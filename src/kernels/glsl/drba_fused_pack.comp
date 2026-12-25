@@ -1,0 +1,56 @@
+#version 450
+// Fused DistilDRBA, the encoding of an image as the texels that the glues sample (drba_fused_glue.glsl), once,
+// into its slot of the ring (gpu/image_ring.h): its sixteen channels by four, at its size, a quarter of the
+// image, for blocks 0 and 2, then reduced by two for block 1, the mean of each four points.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#include "tensor.glsl"
+#include "half.glsl"
+
+// A point of the eighth, and the four of the quarter that it covers.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) readonly buffer Encode { KIRARI_TENSOR v[]; } encode;  // 16 planes
+layout(rgba16f, binding = 1) writeonly uniform image2D eighth_a;
+layout(rgba16f, binding = 2) writeonly uniform image2D eighth_b;
+layout(rgba16f, binding = 3) writeonly uniform image2D eighth_c;
+layout(rgba16f, binding = 4) writeonly uniform image2D eighth_d;
+layout(rgba16f, binding = 5) writeonly uniform image2D quarter_a;
+layout(rgba16f, binding = 6) writeonly uniform image2D quarter_b;
+layout(rgba16f, binding = 7) writeonly uniform image2D quarter_c;
+layout(rgba16f, binding = 8) writeonly uniform image2D quarter_d;
+
+layout(push_constant) uniform Push {
+  uint height;  // of the encoding
+  uint width;
+} pc;
+
+// How a store rounds is the driver's business.
+vec4 rounded4(vec4 v) {
+  return vec4(half_rounded(v.x), half_rounded(v.y), half_rounded(v.z), half_rounded(v.w));
+}
+
+void main() {
+  const uvec2 o = gl_GlobalInvocationID.xy;
+  if (o.x >= pc.width / 2u || o.y >= pc.height / 2u) return;
+  const uint plane = pc.height * pc.width;
+  vec4 sum[4] = vec4[4](vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0));
+  [[unroll]] for (uint i = 0u; i < 4u; ++i) {
+    const uvec2 q = 2u * o + uvec2(i & 1u, i >> 1u);
+    const uint at = q.y * pc.width + q.x;
+    vec4 e[4];
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+      const uint p = 4u * k * plane + at;
+      e[k] = vec4(encode.v[p], encode.v[p + plane], encode.v[p + 2u * plane], encode.v[p + 3u * plane]);
+      sum[k] += e[k];
+    }
+    imageStore(quarter_a, ivec2(q), e[0]);
+    imageStore(quarter_b, ivec2(q), e[1]);
+    imageStore(quarter_c, ivec2(q), e[2]);
+    imageStore(quarter_d, ivec2(q), e[3]);
+  }
+  imageStore(eighth_a, ivec2(o), rounded4(sum[0] * 0.25));
+  imageStore(eighth_b, ivec2(o), rounded4(sum[1] * 0.25));
+  imageStore(eighth_c, ivec2(o), rounded4(sum[2] * 0.25));
+  imageStore(eighth_d, ivec2(o), rounded4(sum[3] * 0.25));
+}

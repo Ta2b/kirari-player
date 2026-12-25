@@ -1,5 +1,5 @@
-// What an HDR10 output announces (output_announcement.h), system by system: the reference white the last pass
-// imitates, and the peak told to the display.
+// What an HDR10 output announces (output_announcement.h), system by system: the reference white the grade
+// takes, and the peak told to the display.
 #include "app/play/screen/output_announcement.h"
 
 #include <optional>
@@ -30,7 +30,7 @@ TEST_CASE("HDR10 announcement: the reference white, system by system", "[app][sc
   }
 }
 
-TEST_CASE("HDR10 announcement: the peak and the last pass, output by output", "[app][screen]") {
+TEST_CASE("HDR10 announcement: the peak and the compression, output by output", "[app][screen]") {
   struct Case {
     const char* what;
     OutputFacts facts;

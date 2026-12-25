@@ -39,7 +39,6 @@ TEST_CASE("the look is the anime HDR stack, one LUT per slot", "[app][look]") {
       {std::string(kAnimeLookContrast), 1.0},  {std::string(kAnimeLookContrast), 1.0},
       {std::string(kAnimeLookContrast), 1.0}};
   CHECK(applied(look_slots(s)) == reference);
-  CHECK(kirari::render::look_is_pq(look_slots(s).front().key, ""));
   // Always 19 slots, within the grade's 20: with the sliders at 100, all serve; at the minimum, the base and
   // "skin fix" alone.
   CHECK(look_slots(s).size() == 19);

@@ -50,6 +50,17 @@ constexpr bool rife_tables_hold(const kernels::RifeFusedPlan& plan) {
   return plan.reduce[static_cast<std::size_t>(plan.blocks) - 2] == 2;
 }
 
+// Where a kernel stores what a block found (rife_fused_tables.glsl): the flow, the mask and attributes 0 to
+// 2, attributes 3 to 6, then the last, images of height × width. Fused DistilDRBA has its own
+// (nets/drba/textures.h).
+struct BlockTable {
+  std::uintptr_t key = 0;  // of their set (ImageSet::key)
+  std::array<VkImageView, 4> stored{};
+  int height = 0;
+  int width = 0;
+  bool add = false;  // the flow adds to the one that the table holds
+};
+
 class RifeTextures {
  public:
   // For images of height × width, multiples of 8. Refusal: those of ImageSet::create.
@@ -63,10 +74,9 @@ class RifeTextures {
   // (tests).
   const ImageSet& set() const { return set_; }
 
-  // To write: the colours then the encoding of a slot; the flow of a table, the mask and attributes 0 to 2,
-  // attributes 3 to 6, then the last.
+  // To write: the colours then the encoding of a slot; what block k finds.
   std::array<VkImageView, 2> stored_image(unsigned slot) const;
-  std::array<VkImageView, 4> stored_table(int table) const;
+  BlockTable stored_table(const kernels::RifeFusedPlan& plan, int k) const;
   // To sample: the colours and the encoding of A, in slot first, then of B; the flows; what the last block
   // found, in table.
   std::array<VkImageView, 4> images(unsigned first) const;

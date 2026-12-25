@@ -371,6 +371,7 @@ PlaySettings candidate_settings(const ChainCandidate& chain, PlaySettings base,
   base.span_precision = PrecisionTier::Balanced;  // what Auto will play (auto_config.cpp)
   base.span_order = SpanOrder::Auto;
   base.work_height = chain.span ? chain.height : 0;
+  base.work_height_off = 0;
   base.downscale = Downscale::Hermite;
   base.motion_engine = MotionEngine::Rife;
   base.rife_model = models.rife.empty() ? std::string(kLightRifeModel) : models.rife;

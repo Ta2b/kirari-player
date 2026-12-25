@@ -140,6 +140,10 @@ struct ChainSettings {
   TemporalFix temporal_fix = TemporalFix::Off;
   bool temporal_fix_full = false;  // at full working size; otherwise at half size, detail kept
   int work_height = 720;
+  // The same without upscaling, when the card does not hold the other stages at the size of the source; 0:
+  // the source as it is. A setting of its own: whoever turned upscaling off keeps their work_height, which
+  // would take the detail of their videos.
+  int work_height_off = 0;
   Downscale downscale = Downscale::Hermite;
   int rife_factor = kDefaultRifeFactor;  // 0: no interpolation
   int rife_factor_den = 1;               // 2: ×rife_factor / 2 (×1.5: 3 and 2)
@@ -222,13 +226,18 @@ inline Factor factor_of(const ChainSettings& s) {
   return {.num = s.rife_factor, .den = s.rife_factor_den};
 }
 
+// The working height that applies, with upscaling or without.
+inline int work_height_of(const ChainSettings& s) {
+  return s.upscale ? s.work_height : s.work_height_off;
+}
+
 // Does SPAN run, and at what size does the chain work, for a source of this size? The only two readings of
-// work_height for the chain: chain_setup, the ring, the stage and the export.
+// the working height for the chain: chain_setup, the ring, the stage and the export.
 inline bool span_runs(const ChainSettings& s, int source_height) {
   return span_runs(s.upscale, s.restore_lines, source_height, s.work_height);
 }
 inline WorkSize chain_work_size(const ChainSettings& s, int width, int height) {
-  return chain_work_size(s.upscale, s.restore_lines, width, height, s.work_height);
+  return chain_work_size(s.upscale, s.restore_lines, width, height, work_height_of(s));
 }
 
 }  // namespace kirari::app::play

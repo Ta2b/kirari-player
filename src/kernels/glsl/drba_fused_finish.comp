@@ -8,25 +8,56 @@
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "rife_fused.glsl"
+#include "drba_fused.glsl"
 
 layout(local_size_x = 16, local_size_y = 8) in;
 
 layout(constant_id = 0) const uint MOTION = 0;
 const uint S = 4u;  // the reduction of block 2 (kernels/spec/drba_fused.h)
 
-layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;  // 52 channels at h/8 × w/8
+layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;  // the 20 channels kept, at h/8 × w/8
 layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;
 layout(std430, binding = 2) readonly buffer Pair12 { KIRARI_TENSOR v[]; } pair12;
 layout(std430, binding = 3) writeonly buffer Out { KIRARI_TENSOR v[]; } image;  // 3 planes (or the flow, 4)
 layout(std430, binding = 4) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;  // 1 plane (motion variant)
 
-#define DRBA_Y(i) y.v[i]
-#include "drba_fused.glsl"
-
 layout(push_constant) uniform Push {
   uint height;
   uint width;
 } pc;
+
+// DepthToSpace (CRD, 2) read on the fly: Z[c][zy][zx] = Y[4c + 2 (zy & 1) + (zx & 1)][zy >> 1][zx >> 1], Z of
+// zh × zw.
+float read_z(uint c, uint zy, uint zx, uint zh, uint zw) {
+  const uint plane = 4u * c + 2u * (zy & 1u) + (zx & 1u);
+  return float(y.v[(plane * (zh / 2u) + (zy >> 1u)) * (zw / 2u) + (zx >> 1u)]);
+}
+
+// Half-pixel bilinear Resize of factor S (source coordinates clamped): the four neighbors and fractions.
+struct Enlarge {
+  uint x0;
+  uint x1;
+  uint y0;
+  uint y1;
+  float wx;
+  float wy;
+};
+
+Enlarge enlarge(uint px, uint py, uint zh, uint zw) {
+  float inv = 1.0 / float(S);
+  precise float sy = (float(py) + 0.5) * inv - 0.5;
+  precise float sx = (float(px) + 0.5) * inv - 0.5;
+  sy = min(max(sy, 0.0), float(zh - 1u));
+  sx = min(max(sx, 0.0), float(zw - 1u));
+  Enlarge e;
+  e.y0 = uint(sy);
+  e.x0 = uint(sx);
+  e.y1 = min(e.y0 + 1u, zh - 1u);
+  e.x1 = min(e.x0 + 1u, zw - 1u);
+  e.wy = sy - float(e.y0);
+  e.wx = sx - float(e.x0);
+  return e;
+}
 
 float source_tap(uint which, uint p, FusedTap t) {
   uint base = p * pc.height * pc.width;
@@ -49,7 +80,7 @@ void main() {
   uint first = gl_WorkGroupID.y * 16u + 2u * gl_LocalInvocationID.y;
   uint zh = pc.height / S;
   uint zw = pc.width / S;
-  // The points of Z that the group's pixels read, clamped to Z like drba_enlarge.
+  // The points of Z that the group's pixels read, clamped to Z like enlarge.
   const int left = int(gl_WorkGroupID.x * (16u / S)) - 1;
   const int top = int(gl_WorkGroupID.y * (16u / S)) - 1;
   for (uint t = gl_LocalInvocationIndex; t < 5u * kCells; t += 128u) {
@@ -57,14 +88,14 @@ void main() {
     const uint i = t % kCells;
     const uint zy = uint(clamp(top + int(i / kSide), 0, int(zh) - 1));
     const uint zx = uint(clamp(left + int(i % kSide), 0, int(zw) - 1));
-    tile[t] = DRBA_READ_Z(c, zy, zx, zh, zw);
+    tile[t] = read_z(c, zy, zx, zh, zw);
   }
   barrier();
   if (x >= pc.width || first >= pc.height) return;
   uint plane = pc.height * pc.width;
   // The two rows have the same points and the same horizontal fraction; only wy changes.
-  DrbaEnlarge e = drba_enlarge(x, first, S, zh, zw);
-  const float wy[2] = float[2](e.wy, drba_enlarge(x, first + 1u, S, zh, zw).wy);
+  Enlarge e = enlarge(x, first, zh, zw);
+  const float wy[2] = float[2](e.wy, enlarge(x, first + 1u, zh, zw).wy);
   const uint x0 = uint(int(e.x0) - left);
   const uint x1 = uint(int(e.x1) - left);
   const uint y0 = uint(int(e.y0) - top) * kSide;
@@ -93,7 +124,7 @@ void main() {
       mask.v[o] = KIRARI_TENSOR(sig);
       continue;
     }
-    bool before = drba_before(float(pair01.v[6u * plane]));
+    const bool before = drba_side(float(pair01.v[6u * plane])) == 0u;
     float rest = rounded(1.0 - sig);
     float warped[6];
     [[unroll]] for (uint n = 0u; n < 2u; ++n) {

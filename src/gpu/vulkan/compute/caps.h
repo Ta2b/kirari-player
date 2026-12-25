@@ -72,6 +72,9 @@ struct DeviceCaps {
   std::uint32_t max_storage_buffer_range = 0;
   VkDeviceSize min_storage_buffer_alignment = 0;
   std::uint32_t max_image_dimension_2d = 0;
+  // Images that a kernel can bind: sampled, each with its sampler, and stored. Vulkan guarantees 16 and 4.
+  std::uint32_t max_sampled_images = 0;
+  std::uint32_t max_stored_images = 0;
   // A module may ask for its float16 results to be rounded to the nearest value (spirv_rounding.h).
   bool float16_to_nearest = false;
   // Present on the device, without being enabled by the base.

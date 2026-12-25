@@ -15,17 +15,18 @@ layout(local_size_x = 256) in;
 
 layout(constant_id = 0) const uint MOTION = 0;
 layout(constant_id = 1) const uint CUBIC = 0;
-// Channels of F, even.
+// Channels of F, a multiple of 16.
 layout(constant_id = 3) const uint CIN = 32;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
-layout(std430, binding = 1) readonly buffer Feature { KIRARI_TENSOR v[]; } feature;  // CIN plans h/4 × w/4
+layout(std430, binding = 1) readonly buffer Feature { uvec4 v[]; } feature;  // F in Nhwc16, h/4 × w/4
 layout(std430, binding = 2) writeonly buffer Image { KIRARI_TENSOR v[]; } image;
 layout(std430, binding = 3) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;
-// Weights [class ry·4 + rx][tap ty·2 + tx][pair of channels of F] in three vec4, then each class's bias in
-// two vec4 (rife_fused_tail_params).
-layout(std430, binding = 4) readonly buffer Params { vec4 v[]; } params;
-#define KIRARI_FLOWS_AT 5
+// [class][tap][eight channels of F]: five uvec4, for each pair of channels the weights of the first four
+// values of Z, then those of the fifth for the four pairs (rife_fused_tail_params).
+layout(std430, binding = 4) readonly buffer Weights { uvec4 v[]; } weights;
+layout(std430, binding = 5) readonly buffer Bias { vec4 v[]; } bias;  // two per class
+#define KIRARI_FLOWS_AT 6
 #include "rife_fused_flow.glsl"
 
 layout(push_constant) uniform Push {
@@ -40,8 +41,10 @@ layout(push_constant) uniform Push {
 const uint kTile = 32u;              // full-resolution points per tile side
 const uint kSpan = kTile / 4u + 2u;  // points of F per side, pad included
 const uint kThreads = 256u;
-shared uint feat[kSpan * kSpan * (CIN / 2u)];  // CIN / 2 planes of FP16 pairs, kSpan × kSpan points each
-shared uint zs[kTile * kTile * 3u];            // the five values of Z of each point, in FP16 pairs
+const uint kPoints = 4u;  // points of a class that a thread sums
+const uint kEights = CIN / 8u;
+shared uvec4 feat[kSpan * kSpan * kEights];  // the tile of F, its channels eight by eight
+shared uint zs[kTile * kTile * 3u];          // the five values of Z of each point, in FP16 pairs
 
 void main() {
   const uint t = gl_LocalInvocationID.x;
@@ -49,60 +52,61 @@ void main() {
   const uint y0 = gl_WorkGroupID.y * kTile;
   const int m0 = int(y0 / 4u) - 1;
   const int n0 = int(x0 / 4u) - 1;
-  const uint fplane = pc.f_height * pc.f_width;
-  // Pair of planes k, point p: neighboring threads read neighboring points of the same plane.
-  for (uint q = t; q < kSpan * kSpan * (CIN / 2u); q += kThreads) {
-    const uint p = q % (kSpan * kSpan);
-    const uint k = q / (kSpan * kSpan);
+  for (uint q = t; q < kSpan * kSpan * kEights; q += kThreads) {
+    const uint p = q / kEights;
     const int m = m0 + int(p / kSpan);
     const int n = n0 + int(p % kSpan);
-    vec2 v = vec2(0.0);
-    if (m >= 0 && n >= 0 && m < int(pc.f_height) && n < int(pc.f_width)) {
-      const uint at = uint(m) * pc.f_width + uint(n);
-      v = vec2(float(feature.v[2u * k * fplane + at]), float(feature.v[(2u * k + 1u) * fplane + at]));
-    }
-    feat[q] = packHalf2x16(v);
+    const bool inside = m >= 0 && n >= 0 && m < int(pc.f_height) && n < int(pc.f_width);
+    feat[q] = inside ? feature.v[(uint(m) * pc.f_width + uint(n)) * kEights + q % kEights] : uvec4(0u);
   }
   barrier();
 
-  // The tile's 1024 points in 16 classes of 64: each chain of 32 threads takes two classes, two passes of 32
-  // points per class; its threads then read the same weights. Passes not unrolled: unrolled, their weight
-  // reads all stayed in flight (Mesa 26.3: 815 VGPRs spilled and 105 KB of scratch under ACO, RDNA 2 and 3;
-  // 1,281 spills under brw, Xe-LP); this way 80 VGPRs on RDNA 2, 120 on RDNA 3, none spilled.
-  const uint lane = t % 32u;
-  const uint chain = t / 32u;
-  [[dont_unroll]] for (uint it = 0u; it < 4u; ++it) {
-    const uint cls = 2u * chain + (it >> 1u);
-    const uint idx = lane + 32u * (it & 1u);
+  // The tile's 1024 points in 16 classes of 64: each thread sums four neighbours of a class, each weight read
+  // once for them all.
+  {
+    const uint cls = t / 16u;
     const uint ry = cls >> 2u;
     const uint rx = cls & 3u;
-    const uint j = idx >> 3u;
-    const uint i = idx & 7u;
-    const uint py = ry >> 1u;
-    const uint px = rx >> 1u;
-    vec4 acc = vec4(0.0);
-    float acc4 = 0.0;
-    [[unroll]] for (uint tap = 0u; tap < 4u; ++tap) {
-      const uint ty = tap >> 1u;
-      const uint tx = tap & 1u;
-      // Tap (ty, tx): the point of F (y >> 2) + py - ty, (x >> 2) + px - tx, pad included.
-      const uint p0 = (j + 1u + py - ty) * kSpan + (i + 1u + px - tx);
-      const uint w0 = (cls * 4u + tap) * (CIN / 2u) * 3u;
-      for (uint k = 0u; k < CIN / 2u; ++k) {
-        const vec2 f = unpackHalf2x16(feat[k * kSpan * kSpan + p0]);
-        const uint w = w0 + 3u * k;
-        acc += params.v[w] * f.x + params.v[w + 1u] * f.y;
-        acc4 += dot(params.v[w + 2u].xy, f);
+    const uint j = (t % 16u) >> 1u;       // row of F, in the tile
+    const uint i = (t & 1u) * kPoints;    // its first column
+    // Tap (ty, tx): the point of F (y >> 2) + py - ty, (x >> 2) + px - tx, pad included.
+    const uint at = (j + 1u + (ry >> 1u)) * kSpan + i + 1u + (rx >> 1u);
+    vec4 acc[kPoints];
+    float acc4[kPoints];
+    [[unroll]] for (uint p = 0u; p < kPoints; ++p) {
+      acc[p] = vec4(0.0);
+      acc4[p] = 0.0;
+    }
+    [[dont_unroll]] for (uint s = 0u; s < 4u * kEights; ++s) {
+      const uint tap = s / kEights;
+      const uint from = (at - (tap >> 1u) * kSpan - (tap & 1u)) * kEights + s % kEights;
+      uvec4 f[kPoints];
+      [[unroll]] for (uint p = 0u; p < kPoints; ++p) f[p] = feat[from + p * kEights];
+      const uint w0 = (cls * 4u * kEights + s) * 5u;
+      const uvec4 fifth = weights.v[w0 + 4u];
+      [[unroll]] for (uint q = 0u; q < 4u; ++q) {
+        const uvec4 w = weights.v[w0 + q];
+        const vec2 a = unpackHalf2x16(w.x);
+        const vec2 b = unpackHalf2x16(w.y);
+        const vec2 c = unpackHalf2x16(w.z);
+        const vec2 d = unpackHalf2x16(w.w);
+        const vec2 e = unpackHalf2x16(fifth[q]);
+        [[unroll]] for (uint p = 0u; p < kPoints; ++p) {
+          const vec2 x = unpackHalf2x16(f[p][q]);
+          acc[p] += vec4(a.x, b.x, c.x, d.x) * x.x + vec4(a.y, b.y, c.y, d.y) * x.y;
+          acc4[p] += dot(e, x);
+        }
       }
     }
-    const uint b = 16u * 4u * (CIN / 2u) * 3u + cls * 2u;
-    const vec4 z = vec4(rounded(acc.x + params.v[b].x), rounded(acc.y + params.v[b].y),
-                        rounded(acc.z + params.v[b].z), rounded(acc.w + params.v[b].w));
-    const float z4 = rounded(acc4 + params.v[b + 1u].x);
-    const uint at = ((4u * j + ry) * kTile + 4u * i + rx) * 3u;
-    zs[at] = packHalf2x16(z.xy);
-    zs[at + 1u] = packHalf2x16(z.zw);
-    zs[at + 2u] = packHalf2x16(vec2(z4, 0.0));
+    const vec4 b = bias.v[2u * cls];
+    const float b4 = bias.v[2u * cls + 1u].x;
+    [[unroll]] for (uint p = 0u; p < kPoints; ++p) {
+      const vec4 z = acc[p] + b;
+      const uint to = ((4u * j + ry) * kTile + 4u * (i + p) + rx) * 3u;
+      zs[to] = packHalf2x16(vec2(rounded(z.x), rounded(z.y)));
+      zs[to + 1u] = packHalf2x16(vec2(rounded(z.z), rounded(z.w)));
+      zs[to + 2u] = packHalf2x16(vec2(rounded(acc4[p] + b4), 0.0));
+    }
   }
   barrier();
 
