@@ -52,7 +52,7 @@ irregular intervals) or Steady (a whole number of refreshes between two frames);
 60 Hz display: 50 fps with Highest rate against 30 with Steady (measured).
 
 Only the display, the user's FPS limit and the card bound it: a pair holds up to 48 instants (`kMaxInstantsPerPair`,
-`src/core/cadence.h`), more than a 1,000 Hz display asks for at 23.976 fps. Whole
+`src/core/cadence.h`), more than a 1,000 Hz display asks for at 23.976 fps, with every engine, GMFSS included. Whole
 player on an L4, 1080p source, displays simulated at a fixed refresh rate (`--display-hz`), frames per second in motion,
 two runs each:
 
@@ -61,6 +61,15 @@ two runs each:
 | 360 Hz | 355, 355 | 351, 352 | 343, 342 | 271, 258 |
 | 540 Hz | 528, 529 | 506, 436 | 357, 353 | 277, 290 |
 | 720 Hz | 687, 687 | 554, 545 | 367, 367 | 296, 291 |
+
+GMFSS was held at 48 fps by default. Small SPAN, HDR grade in 4K, 165 Hz, four alternated runs with that limit, then
+without, frames per second in motion (never more losses without it):
+
+| Working size | L4 held at 900 MHz, about an RTX 4060 | L4 at its free clock |
+|---|---|---|
+| 1080p | 25.0 → 31.6 | 27.6 → 35.7 |
+| 720p | 31.1 → 42.3 | 40.8 → 50.9 |
+| 540p | 42.2 → 54.4 | 47.9 → 82.6 |
 
 On a fixed refresh rate, frames land on the display's refreshes, which the source frames miss. A card that keeps up
 shows a source frame as is only when a refresh falls within 3 ms of it (`kSourceReachUs`), and interpolates at the

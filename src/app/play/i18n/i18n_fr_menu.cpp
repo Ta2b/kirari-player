@@ -10,11 +10,10 @@ namespace {
 
 // Settings menu: (English key, French).
 constexpr std::array kMenuTexts{
-    Entry{"GMFSS above 720p of work needs a very strong card: if playback stutters, choose 720p in "
-          "Upscaling > Working resolution.",
-          "Au-dessus de 720p de travail, GMFSS demande une très grosse carte : si la lecture saccade, "
-          "choisissez "
-          "720p dans Agrandissement > Résolution de travail."},
+    Entry{"GMFSS is the heaviest engine: a lower working resolution gives it many more frames per second "
+          "(Upscaling > Working resolution, 720p or 540p).",
+          "GMFSS est le moteur le plus lourd : une résolution de travail plus basse lui donne bien plus "
+          "d'images par seconde (Agrandissement > Résolution de travail, 720p ou 540p)."},
     Entry{"Advanced", "Avancé"},
     Entry{"Speed:", "Vitesse :"},
     Entry{"Quality impact:", "Impact sur la qualité :"},

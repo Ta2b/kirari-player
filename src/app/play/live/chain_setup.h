@@ -256,10 +256,6 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
 // c.work, before RIFE. Nothing if the user closes the window; a refusal (engine without GMFSS, missing
 // graphs, build) leaves RIFE, the reason in the log, remembered for the session in inner.
 GmfssUse gmfss_wanted(const PlaySettings& settings);
-// The ceiling of the Auto frame rate (Hz, 0: the screen) when GMFSS runs, what an RTX 4070 Ti holds with 720p
-// work (a fusion of 11 to 13 ms per instant, a pair of 35 ms) instead of going up to ×8: GMFSS alone, ×2 the
-// source. cap, the chosen ceiling.
-int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps);
 // GMFSS's two graphs fixed to the padded planes g of size, derived in dir (static_gmfss), and the network the
 // verdict judges for them: the source models, since a derivative's date changes at each opening
 // (purge_sized_derivatives) and would replay the verdict every time.

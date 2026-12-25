@@ -65,7 +65,6 @@ struct SettingsChoices {
   bool distil_drba_available = false;  // DistilDRBA's graph
   bool gmfss_available = false;        // GMFSS Union's two graphs, on an engine that runs them
   bool gmfss_loaded = false;           // the engine loaded on the active chain, independently of the files
-  int gmfss_only_auto_cap = 0;         // in fps, for the loaded GMFSS alone; 0 without it
   bool rife_loaded = false;            // RIFE engine loaded: ×N live
   // The open chain (chain_shape.h): a factor, Auto or Fast that require another ring or another warp order
   // wait for "Apply". Nothing: on the home screen, no chain.
