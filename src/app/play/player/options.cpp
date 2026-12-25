@@ -167,7 +167,6 @@ constexpr Flag kFlags[]{
     {"--profile-dispatches", &PlayOptions::profile_dispatches, true},
     {"--vk-no-matrix", &PlayOptions::vk_no_matrix, true},
     {"--vk-autotune", &PlayOptions::vk_autotune, true},
-    {"--vk-coopmat-m8", &PlayOptions::vk_coopmat_m8, true},
     {"--vk-weights-columns", &PlayOptions::vk_weights_columns, true},
     {"--no-skip-held", &PlayOptions::skip_held, false},
     {"--no-kernel-check", &PlayOptions::kernel_check, false},

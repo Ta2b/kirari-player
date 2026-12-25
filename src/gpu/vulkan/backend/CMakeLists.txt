@@ -52,6 +52,7 @@ kirari_add_module(vk_backend
     net/params.cpp
     tune/profile.cpp
     tune/query.cpp
+    tune/trial_guard.cpp
     net/weights.cpp
     sched/queue.cpp
     io/reduce_weights.cpp
@@ -97,7 +98,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_f16p.comp"
     "${shaders}/net_conv_coopmat_f16.comp"
     "${shaders}/net_conv_coopmat_acc16.comp"
-    "${shaders}/net_conv_coopmat_m8_f16.comp"
+    "${shaders}/net_conv_m8_f16.comp"
     "${shaders}/net_conv_matrix_wino_f16.comp"
     "${shaders}/net_conv_wino_f16.comp"
     "${shaders}/net_conv_wino_f16p.comp"

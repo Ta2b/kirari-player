@@ -140,8 +140,8 @@ TEST_CASE("Machine code audit of the playback networks", "[.isa_audit]") {
   require_f16(rig);
   const DeviceProfile device = profile_device(*rig.context);
   const bool matrices = GENERATE(true, false);
-  // 8 × 16 × 16 tiles alone (Intel Xe2, Target::matrix_m8): matrices too, through the _m8 variant.
-  if (matrices && !device.target.matrix_units && !device.target.matrix_m8)
+  // Tiles of eight rows alone (Intel's XMX): matrices too, through the coopmat_m8 variant.
+  if (matrices && !device.target.matrix_units && device.matrix_m8_lanes == 0)
     SKIP("device without cooperative matrices");
   TempDir dir("kirari-isa-audit");
   const std::vector<ReadingModel> list = reading_models(dir.path() / "derived");

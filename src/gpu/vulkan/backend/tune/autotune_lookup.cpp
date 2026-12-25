@@ -1,7 +1,6 @@
 // What the autotuner finds without timing anything (tune/autotune.h): its text cache, the ranks of a preset
 // table and the default candidate, each checked against the direct kernel before being reused.
 #include <algorithm>
-#include <charconv>
 #include <cstdint>
 #include <format>
 #include <fstream>
@@ -14,6 +13,7 @@
 #include "gpu/vulkan/backend/net/params.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/deduced.h"
+#include "gpu/vulkan/backend/tune/tsv.h"
 #include "lower/graph.h"
 #include "lower/ir.h"
 
@@ -21,27 +21,12 @@ namespace kirari::gpu::vk::net {
 
 // --- Text cache ---
 
-namespace {
-
-// The columns of a line, separated by tabs.
-std::vector<std::string_view> columns(std::string_view line) {
-  std::vector<std::string_view> out;
-  for (std::size_t from = 0;;) {
-    const std::size_t tab = line.find('\t', from);
-    out.push_back(line.substr(from, tab == std::string_view::npos ? tab : tab - from));
-    if (tab == std::string_view::npos) return out;
-    from = tab + 1;
-  }
-}
-
-}  // namespace
-
 void Autotuner::read_cache(std::map<std::string, Remembered>& into) const {
   if (cache_file_.empty()) return;
   std::ifstream in(cache_file_);
   std::string line;
   while (std::getline(in, line)) {
-    const std::vector<std::string_view> cells = columns(line);
+    const std::vector<std::string_view> cells = tsv_columns(line);
     if (cells.size() < 3) continue;  // damaged line: ignored, it will be measured again
     auto tuning = tuning_of(cells[2]);
     if (!tuning) continue;
@@ -49,13 +34,9 @@ void Autotuner::read_cache(std::map<std::string, Remembered>& into) const {
     // lowering and the ranks of a measured layer; missing from an older cache.
     Remembered entry{.choice = {.variant = std::string(cells[1]), .tuning = std::move(*tuning)},
                      .driver = cells.size() > 3 ? std::string(cells[3]) : std::string()};
-    if (cells.size() > 5) {
-      std::uint32_t lowering = 0;
-      const auto [ptr, ec] = std::from_chars(cells[4].data(), cells[4].data() + cells[4].size(), lowering);
-      if (ec == std::errc{} && ptr == cells[4].data() + cells[4].size()) {
-        entry.lowering = lowering;
-        entry.ranking = std::string(cells[5]);
-      }
+    if (const auto lowering = cells.size() > 5 ? tsv_number(cells[4]) : std::nullopt) {
+      entry.lowering = *lowering;
+      entry.ranking = std::string(cells[5]);
     }
     into.try_emplace(std::string(cells[0]), std::move(entry));
   }

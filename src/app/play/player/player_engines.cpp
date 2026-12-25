@@ -516,7 +516,6 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings) {
           .trials = (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |
-                    (p.options.vk_coopmat_m8 ? gpu::kTrialVkCoopmatM8 : 0U) |
                     (p.options.vk_weights_columns ? gpu::kTrialVkWeightsColumns : 0U) |
                     (strict_precision(settings) ? gpu::kStrictPrecision : 0U),
           .kernel_check = p.options.kernel_check && settings.kernel_check};

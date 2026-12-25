@@ -59,7 +59,8 @@ const KernelChoice* strided_halo(const Target& target, std::span<const KernelCho
 // which a Winograd rounded in float16 would make fail on the whole piece (lowering_recipe_target).
 // Target::lane_wino: Winograd with one tile per lane (net/conv_lane_wino.h); Target::resident: the weights
 // kept in registers (net/conv_resident.h), both in float sums if they are offered; Target::matrix_wino:
-// Winograd on cooperative matrices (net/conv_matrix_wino.h).
+// Winograd on cooperative matrices (net/conv_matrix_wino.h); Target::matrix_m8: products of eight rows
+// (net/conv_m8.h).
 std::vector<KernelChoice> challengers(const Target& target, std::span<const KernelChoice> candidates,
                                       std::uint64_t products, bool strict);
 

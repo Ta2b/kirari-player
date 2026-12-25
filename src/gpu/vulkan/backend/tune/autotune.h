@@ -42,13 +42,14 @@
 
 namespace kirari::gpu::vk::net {
 
+class TrialGuard;  // tune/trial_guard.h
+
 // Signature of a layer: operation, attributes and shapes, types and layouts of its tensors, without the
 // values of the weights or the names.
 std::uint64_t layer_signature(const lower::Graph& graph, std::size_t node);
 
-// The version of the candidates in the cache key: that of all devices, followed by "m8" where the coopmat_m8
-// variant is added to the candidates (Target::matrix_m8): only these devices re-measure what they had decided
-// without it, the others keep their measurements.
+// The version of the candidates in the cache key: that of all devices, followed by "q12" on those without
+// matrices, whose tiles of 12 quads came after the measurements of the others.
 std::string candidate_set(const Target& target);
 
 // The inputs of a measurement: a pseudo-random value in [-1, 1] per element, hash of its index modulo the
@@ -129,6 +130,9 @@ struct TunerOptions {
   // times them against the choice they would replace, once per signature, and keeps the fastest one. Without
   // the output check (verify), nothing runs before playback: no duel.
   bool duels = true;
+  // The untried kernels are written there before their first run, and those it bars stay out (tune/
+  // trial_guard.h). None: nothing survives a crash of the driver during a duel.
+  TrialGuard* guard = nullptr;
   // The node's output read back (Measured::output); a timing alone does without.
   bool read_output = true;
   // Target duration of a measurement submission, and duration of a first pass beyond which it alone measures

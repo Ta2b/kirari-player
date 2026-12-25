@@ -48,8 +48,8 @@ enum class BackendLogLevel : std::uint8_t { Debug, Info, Warn, Error };
 using BackendLog = std::function<void(BackendLogLevel level, std::string_view message)>;
 
 // The bits of BackendInit::trials, one per trial or setting, so that a new one does not raise kBackendAbi (an
-// installed backend module stays valid). A removed bit is never reused: bits 0, 2, 3, 5 to 12, 14 to 21 and
-// 25 to 30 are reserved.
+// installed backend module stays valid). A removed bit is never reused: bits 0, 2 to 12, 14 to 21 and 25 to
+// 30 are reserved.
 // Precision asked for (app/play/settings/settings.h, strict_precision: "Quality · FP32" in the Precision
 // list, or SPAN's Quality notch): the Vulkan engine gate keeps a reduced precision only within 0.5 dB of the
 // reference kernels, even when the loss does not show (vulkan/backend/tune/gate.h). Read by the Vulkan
@@ -73,10 +73,6 @@ inline constexpr std::uint32_t kReferenceKernels = 1U << 24U;
 // columns in each tile, and reads them that way. Same computation, other layout; artifacts and measurements
 // apart. Read by the Vulkan backend; no effect elsewhere.
 inline constexpr std::uint32_t kTrialVkWeightsColumns = 1U << 31U;
-// --vk-coopmat-m8 (trial): opens the coopmat_m8 variant (8 × 16 × 16 tiles, Intel Xe2 under ANV) to the
-// player. Closed by default as long as no B580 or Lunar Lake has run it: a shared-memory mismatch had lost
-// the device on a neighbouring kernel. Read by the Vulkan backend; no effect elsewhere.
-inline constexpr std::uint32_t kTrialVkCoopmatM8 = 1U << 4U;
 
 // What the player passes to kirari_backend_create. The backend keeps what it needs from render, cache_dir and
 // log; render stays valid until kirari_backend_destroy. refusal is only valid during the call: the backend
