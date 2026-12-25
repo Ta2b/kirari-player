@@ -50,6 +50,14 @@ const KernelChoice* halo_tile(const Target& target, std::span<const KernelChoice
 const KernelChoice* strided_halo(const Target& target, std::span<const KernelChoice> candidates,
                                  std::uint64_t pixels, std::uint32_t channels);
 
+// The candidate to time on the card itself against the choice of the table or of the rule, at the first
+// opening (Autotuner::duel): a kernel that no table has measured; nullptr without one. products: those of a
+// pass of the layer, a small one is not worth a duel. strict: the strict gate, which a Winograd rounded in
+// float16 would make fail on the whole piece (lowering_recipe_target). Target::resident: the weights kept in
+// registers (net/conv_resident.h), in float sums if they are offered.
+const KernelChoice* challenger(const Target& target, std::span<const KernelChoice> candidates,
+                               std::uint64_t products, bool strict);
+
 // A vertical Winograd cN_wino variant ("c64_wino", "c96_wino_f32"…).
 bool cn_wino_choice(const KernelChoice& choice);
 

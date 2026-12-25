@@ -12,6 +12,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -95,9 +96,9 @@ constexpr std::uint32_t longer_repeats(std::uint32_t repeats) {
   return grown > kMaxStampRepeats ? kMaxStampRepeats : grown;
 }
 
-// What the autotuner times. Tables, the default: nothing; the first launch on a recorded card only waits for
-// the output check. Full: the full autotuner, the bench that fills the tables; no table serves there, so that
-// each layer receives its measured ranks.
+// What the autotuner times. Tables, the default: nothing but the duels (TunerOptions::duels); the first
+// launch on a recorded card otherwise only waits for the output check. Full: the full autotuner, the bench
+// that fills the tables; no table serves there, so that each layer receives its measured ranks.
 enum class TuneMode : std::uint8_t { Tables, Full };
 
 struct TunerOptions {
@@ -119,9 +120,15 @@ struct TunerOptions {
   // only the variants with float sums stay candidates, plus coopmat_acc16 outside the strict gate (SPAN,
   // Autotuner::choose).
   bool verify = true;
-  // Tables, always at load time, table or not: nothing is measured, an unknown layer takes the deduced choice
-  // (tune/deduced.h). Full only on request (--vk-autotune, kTrialVkAutotune).
+  // Tables, always at load time, table or not: an unknown layer takes the deduced choice (tune/deduced.h).
+  // Full only on request (--vk-autotune, kTrialVkAutotune).
   TuneMode mode = TuneMode::Tables;
+  // Tables: a large layer with a kernel that no card of its family has measured (tune/deduced.h, challenger)
+  // times it against the choice it would replace, once per signature, and keeps the faster one. Without the
+  // output check (verify), nothing runs before playback: no duel.
+  bool duels = true;
+  // The node's output read back (Measured::output); a timing alone does without.
+  bool read_output = true;
   // Target duration of a measurement submission, and duration of a first pass beyond which it alone measures
   // the candidate (Autotuner::time_passes): far below the driver's timeout (amdgpu, Windows: 2 s), even when
   // the first, cold pass underestimates a following one.
@@ -199,6 +206,10 @@ class Autotuner {
   // choices taken from another version of the driver or of the table, output checked again (counted in
   // cached)
   std::size_t reverified() const { return reverified_; }
+  // Kinds of layers (one signature) whose known choice was timed against an untried kernel (TunerOptions::
+  // duels), and those where this kernel won.
+  std::size_t duels() const { return duels_.size(); }
+  std::size_t duels_won() const;
   // Trial pipelines still alive: none between two layers (see trials_).
   std::size_t trial_pipelines() const { return trials_ ? trials_->size() : 0; }
   // One line per choice decided by measurement (layer, variant, median and standard deviation), and one per
@@ -237,6 +248,8 @@ class Autotuner {
   static std::uint32_t pointwise_channels(const lower::Graph& graph, std::size_t node);
   // The largest stride of a Conv (1: another layer).
   static std::uint32_t conv_stride(const lower::Graph& graph, std::size_t node);
+  // The products of a pass of a Conv: its output pixels, batch included, × its weights (0: another layer).
+  static std::uint64_t conv_products(const lower::Graph& graph, std::size_t node);
   // The output pixels of a layer, batch included (0: not an image).
   static std::uint64_t output_pixels(const lower::Graph& graph, std::size_t node);
   // The halo tiles of the deduced choice that go ahead of the tables, recorded without them: ahead of the
@@ -256,6 +269,9 @@ class Autotuner {
   // then the deduced choice.
   std::vector<KernelChoice> default_order(const lower::Graph& graph, std::size_t node,
                                           std::span<const KernelChoice> candidates) const;
+  // The choice of the table, or else the default one: nothing is timed.
+  KernelChoice known_choice(const lower::Graph& graph, std::size_t node,
+                            std::span<const KernelChoice> candidates, std::span<const KernelChoice> all);
   // The default candidate (the first); if its output differs from the direct kernel's, the direct kernel.
   KernelChoice default_choice(const lower::Graph& graph, std::size_t node,
                               std::span<const KernelChoice> candidates);
@@ -266,6 +282,23 @@ class Autotuner {
                                                           std::span<const KernelChoice> candidates,
                                                           const std::string& key,
                                                           const std::stop_token& stop);
+  // The untried kernel to time against the known choice (TunerOptions::duels); nullptr without one.
+  const KernelChoice* rival(const lower::Graph& graph, std::size_t node,
+                            std::span<const KernelChoice> candidates) const;
+  // `rival` if its output agrees and if it is faster than known_choice here, known_choice otherwise. The
+  // first layer of a signature decides for the others, whose output is still checked on their own weights.
+  // Nothing goes to the cache: another build (another driver, rule or table) times them again. Refusal:
+  // Cancelled.
+  std::expected<KernelChoice, Refusal> duel(const lower::Graph& graph, std::size_t node,
+                                            const KernelChoice& rival,
+                                            std::span<const KernelChoice> candidates,
+                                            std::span<const KernelChoice> all, const std::string& key,
+                                            const std::stop_token& stop);
+  // The times of two settings in µs, each the mean of two measurements in the order a, b, b, a: a frequency
+  // that climbs weighs on both. Refusal: Cancelled, those of the run.
+  std::expected<std::array<double, 2>, Refusal> timed_in_turn(const lower::Graph& graph, std::size_t node,
+                                                              const std::array<KernelChoice, 2>& choices,
+                                                              const std::stop_token& stop);
   // Each candidate probed (one pass) and its output compared with the direct kernel's; the agreeing ones.
   std::expected<std::vector<Measured>, Refusal> probe_candidates(const lower::Graph& graph, std::size_t node,
                                                                  std::span<const KernelChoice> candidates,
@@ -352,6 +385,7 @@ class Autotuner {
   std::size_t timings_ = 0;
   std::size_t from_table_ = 0;
   std::size_t defaulted_ = 0;
+  std::map<std::string, bool> duels_;  // by cache_key: whether the untried kernel won
   // The pipelines of the timed variants, apart from the backend's and returned after each measured layer,
   // with the VkPipelineCache that keeps their code: each variant of a layer is its own pipeline (its shapes
   // are specialization constants), and the driver keeps its own in RAM. In the backend's cache, they stayed
@@ -363,6 +397,7 @@ class Autotuner {
   // The direct kernel's output, kept while the others of its layer run: on the host, out of the card's
   // budget, in memory that the next layers use again.
   std::vector<std::byte> reference_;
+  bool referenced_ = false;  // agrees_with_direct has filled reference_ for the layer being chosen
 };
 
 }  // namespace kirari::gpu::vk::net

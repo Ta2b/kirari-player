@@ -51,6 +51,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_rig.cpp
     net_sums_test.cpp
     net_transpose_bench_test.cpp
+    net_tune_duel_test.cpp
     net_tune_memory_test.cpp
     net_tune_submit_test.cpp
     net_weights_columns_test.cpp

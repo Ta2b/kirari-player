@@ -11,8 +11,11 @@
 #include <vector>
 
 #include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/net/params.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/deduced.h"
+#include "lower/graph.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 
@@ -174,6 +177,18 @@ std::uint32_t Autotuner::conv_stride(const lower::Graph& graph, std::size_t node
   const auto* conv = std::get_if<lower::ConvAttrs>(&graph.nodes[node].attrs);
   if (conv == nullptr || conv->strides.empty()) return 1;
   return static_cast<std::uint32_t>(std::max<std::int64_t>(1, std::ranges::max(conv->strides)));
+}
+
+std::uint64_t Autotuner::conv_products(const lower::Graph& graph, std::size_t node) {
+  const lower::Node& n = graph.nodes[node];
+  const lower::Tensor* w = n.op == lower::OpKind::Conv ? constant_input(graph, n, lower::kConvW) : nullptr;
+  const auto* attrs = std::get_if<lower::ConvAttrs>(&n.attrs);
+  if (w == nullptr || attrs == nullptr) return 0;
+  const lower::Dims& out = graph.tensors[n.outputs[0]].dims;
+  if (out.size() != 4) return 0;
+  const lower::Dims result = lower::conv_result_dims(out, attrs->epilogue);
+  return static_cast<std::uint64_t>(std::max<std::int64_t>(0, result[0] * result[2] * result[3])) *
+         lower::element_count(w->dims);
 }
 
 std::uint64_t Autotuner::output_pixels(const lower::Graph& graph, std::size_t node) {

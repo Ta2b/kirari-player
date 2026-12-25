@@ -122,6 +122,12 @@ inline constexpr TrialOption kTrialEnv[]{
     // Target::f16_dot2), by default under RADV; 0 turns it off (fallback, ABBA), 1 forces it in GLSL under
     // the AMD driver (trial to measure on a Radeon 860M).
     {"KIRARI_AB_VK_F16_DOT2",                 Trial::Fallback,  "2027-01-31", "docs/engines.md"},
+    // Vulkan: Conv whose weights stay in registers (net/conv_resident.h, Target::resident), offered by default
+    // under RADV without cooperative matrices, each large layer keeping it only if it is the faster one there;
+    // 0 turns it off (fallback, ABBA), 1 offers it to every card able to run it.
+    // Measure: ABBA on an RX 6500, bench.sh --b-env="KIRARI_AB_VK_RESIDENT=0", Vulkan, SPAN b8f64 at 1080p; the
+    // log of a first opening on a Radeon 860M with --vk-no-matrix and KIRARI_AB_VK_RESIDENT=1 (AMD's compiler).
+    {"KIRARI_AB_VK_RESIDENT",                 Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Vulkan: compiler statistics per pipeline (registers, scratch memory), a diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Tool,      "",           "docs/engines.md"},

@@ -7,6 +7,8 @@
 #include <string_view>
 #include <vector>
 
+#include "gpu/vulkan/backend/net/conv_resident.h"
+
 namespace kirari::gpu::vk {
 namespace {
 
@@ -173,6 +175,14 @@ bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl) {
   if (!profile.target.f16_math || (!extension && !glsl)) return false;
   set_lowering_recipe(profile, &net::Target::f16_dot2, "dot2-f16");
   if (glsl) set_lowering_recipe(profile, &net::Target::f16_dot2_glsl, "glsl");
+  return true;
+}
+
+bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced) {
+  const net::Target& t = profile.target;
+  if (!forced && profile.driver != DriverKind::Radv) return false;
+  if (!subgroup_shuffle || t.matrix_units || !t.f16_math || net::detail::resident_lanes(t) == 0) return false;
+  set_lowering_recipe(profile, &net::Target::resident, "resident");
   return true;
 }
 

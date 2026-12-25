@@ -54,6 +54,12 @@ void take_lowering_recipes(DeviceProfile& profile);
 // forced by KIRARI_AB_VK_F16_DOT2=1). False and nothing set without float16 compute or either of them. The
 // player's default (glsl false) also holds for a bench.
 bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl = false);
+// The convs whose weights stay in the registers of a subgroup (Target::resident, net/conv_resident.h), on a
+// card without cooperative matrices, with float16 compute, subgroups of 32 or 64 that can be required and
+// shuffles between their lanes. By default under RADV alone, whose compiler reads the other lane within the
+// product; elsewhere only when forced (KIRARI_AB_VK_RESIDENT=1), until a card has shown what its compiler
+// makes of the shuffles. False and nothing set otherwise.
+bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced = false);
 // The float16 sums of the direct kernel in packed fp16 flushed every channels channels (16, 32 or 64, bench
 // variable KIRARI_AB_VK_F16P_FLUSH): separate target and keys.
 void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels);

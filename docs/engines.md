@@ -148,7 +148,7 @@ features they alone asked for: an INT8 ONNX is refused when it is read.
 
 ### How a layer picks its kernel
 
-Nothing is measured at load time. A layer takes, in order:
+Nothing is measured at load time, but for the duels below. A layer takes, in order:
 
 1. its entry in the autotuner cache, when `kirari --debug --vk-autotune` has measured this card;
 2. the preset table recorded on this very card (`tune/presets.h`, built by `tools/vk/presets_from_cache.py`
@@ -158,6 +158,12 @@ Nothing is measured at load time. A layer takes, in order:
 
 Another card of the family does not take these tables: a rank tuned on the 4070 Ti may be slower elsewhere. It
 keeps the deduced choices, until `--vk-autotune` measures it.
+
+A kernel written for cards that nobody here has goes through a duel (`Autotuner::duel`): at the first opening of a
+network, each kind of large layer (2^28 products or more) times it on the user's card against the choice above, 40 ms
+each, in the order a, b, b, a. It stays only if its output agrees with the direct kernel's and if it is more than 5 %
+faster. The log counts the kinds timed and won, and gives the times at debug level. One kernel goes through it today:
+"Weights kept in registers".
 
 Measuring every layer used to cost minutes per network and more than 20 GB of RAM at 1080p. The log says at
 startup which table is in use. The hidden test `[.table_capture]` (`table_capture_test.cpp`) captures the table of
@@ -242,6 +248,25 @@ Measured on an RX 6500 (Mesa 26.2.8, ABBA): DistilDRBA 1080p −13 % alone, −2
 spirv-val (`KIRARI_SPIRV_UNCHECKED`); parity runs on lavapipe through the GLSL variant (`…_dot2g_f16`).
 `KIRARI_AB_VK_F16_DOT2=0` turns them off, `1` forces the GLSL variant under the AMD proprietary driver (to be
 measured on a Radeon 860M under Windows).
+
+### Weights kept in registers
+
+For a card without cooperative matrices, the `resident` kernel (`net/conv_resident.h`, `net_conv_resident.glsl`) loads
+the weights of a stride-1 convolution once per strip of the image instead of once per tile. A subgroup keeps them in
+its registers and hands pairs of input channels from lane to lane, without shared memory or barrier: an AMD card reads
+the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the rows, or the plain products), 3 × 1,
+1 × 3 and 1 × 1, as long as 192 registers hold a lane's weights: 64 channels to 64 at most for a 3 × 3.
+
+- Forms: paired float16 products with float sums (`resident`), or packed float16 sums (`resident_f16p`, reduced
+  precision). The strict gate only sees the plain products in float sums.
+- Compiled for RDNA 2 (ACO, Mesa 26.3.3), 64 → 64 in Winograd: 224 vector registers, nothing spilled, 208 vector
+  instructions for two pixels of 16 outputs.
+- Parity: every form, output count and epilogue against the interpreter; on lavapipe, the lanes meet in shared memory.
+  Whole SPAN against its float twin at 256 × 128: 70.2 dB (b5f48) and 67.8 dB (b8f64) in Winograd, 76.5 and 76.9 dB
+  for today's kernels; the gate asks for 60.
+- **Never timed on an AMD card.** Offered by default under RADV, where the duel decides; elsewhere only with
+  `KIRARI_AB_VK_RESIDENT=1`, until a Radeon 860M shows what AMD's Windows compiler makes of the lane exchanges. `=0`
+  turns it off.
 
 ### Reduced precision, announced
 
@@ -367,6 +392,8 @@ to compare or fall back.
     judged on the reference card under Vulkan: `--profile-dispatches` on a 1080p GMFSS clip, time of
     `gmfss_splat` with and without it;
   - `KIRARI_AB_VK_F16_DOT2` (Fallback): see "Paired float16 products";
+  - `KIRARI_AB_VK_RESIDENT` (Fallback): see "Weights kept in registers". Judged by 2027-02-28 on an ABBA on an RX 6500
+    (SPAN b8f64 at 1080p) and on the log of a first opening on a Radeon 860M without its matrices;
   - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see
     "Diagnostics".
 - **Auto**: `kLightSpanInAuto` (compile-time gate, off) puts ArtCNN in the Economy and Light tiers once the
