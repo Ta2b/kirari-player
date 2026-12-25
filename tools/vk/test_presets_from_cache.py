@@ -117,12 +117,6 @@ class PresetsFromCache(unittest.TestCase):
         text, _ = self.run_script(line("rife-lite", 0x12, "coopmat/1,2/1.029;coopmat_acc16/1,2/1.000"))
         self.assertIn('.ranked = {{{"coopmat", "1,2", 1.029}, {"coopmat_acc16", "1,2", 1.000}}}', text)
 
-    def test_table_m8_a_part(self):
-        text, _ = self.run_script("\n".join([line("a", 0xC, "coopmat_m8/1/1.000", cset=CSET + "m8"),
-                                             line("a", 0xD, "direct/4,64/1.000")]))
-        self.assertIn(f'.candidates = "{CSET}m8"', text)
-        self.assertIn(f'.candidates = "{CSET}"', text)
-
     def test_table_sans_matrices_a_part(self):
         # A device without matrices records "q12" (tiles of 12 quads): its table does not mix with the others.
         text, _ = self.run_script("\n".join([line("a", 0xE, "tiled/12,64,3,0,1/1.000", cset=CSET + "q12"),

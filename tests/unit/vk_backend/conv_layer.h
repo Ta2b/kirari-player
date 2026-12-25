@@ -36,6 +36,8 @@ struct Layer {
   std::int64_t n = 1;
   std::int64_t h = 11;
   std::int64_t w = 17;
+  std::int64_t stride = 1;
+  std::int64_t dilation = 1;
 };
 
 // The channels of the graph's input x, [n, kLayerInputs, h, w] in float16.

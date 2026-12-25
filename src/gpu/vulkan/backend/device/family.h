@@ -59,9 +59,9 @@ DriverKind driver_kind(std::string_view driver_name);
 // (vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR, device/profile.cpp) and on the output of each layer,
 // checked by the autotuner; a single exclusion list sets aside the devices and drivers known to advertise
 // them wrongly (AMD before RDNA3, Intel without XMX, CPU, NVIDIA outside the proprietary driver...).
-// matrix_units_excluded gives the reason. Intel Alchemist and Xe2 are not excluded. The Xe2 advertise an
-// 8×16×16 tile under ANV: the coopmat_m8 variant (net/conv_m8.h, Target::matrix_m8), which only the autotuner
-// picks, in subgroups of 16. The Arc A (DG2) advertise 8×8×16 there (N = 8), which no kernel tiles yet.
+// matrix_units_excluded gives the reason. Intel Alchemist and Xe2 are not excluded. They advertise
+// tiles of eight rows under ANV, 8×16×16 on Xe2 and 8×8×16 on Arc A (DG2): the coopmat_m8 variant
+// (net/conv_m8.h, device/profile.h, take_matrix_m8).
 std::optional<std::string_view> matrix_units_excluded(GpuFamily family, DriverKind driver);
 bool matrix_units_allowed(GpuFamily family, DriverKind driver);
 

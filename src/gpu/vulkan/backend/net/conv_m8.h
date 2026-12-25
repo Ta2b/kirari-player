@@ -1,14 +1,13 @@
-// The coopmat_m8 variant of a float16 Conv: cooperative matrices in 8 × 16 × 16 tiles (f16 × f16 → f32,
-// Target::matrix_m8), those that the XMX of Intel Xe2 (Lunar Lake, Battlemage) advertise under ANV. Kernel
-// net_conv_coopmat_m8_f16: net_conv_coopmat.glsl in tiles of 8 pixels (KIRARI_COOPMAT_M8), weights stored
-// like the coopmat variant (matrix_weights: N and K stay 16), B read from the buffer or shared, neither halo,
-// nor register epilogue, nor split channels. Subgroups of 16 required. Never first among the candidates:
-// written without an Intel card to try it, it is only picked by the autotuner, which compares its output with
-// the direct kernel's, then by the end-to-end gate. Internal to the lowering (net/lower_conv.cpp,
-// net/lower.cpp).
+// The coopmat_m8 variant of a float16 Conv: cooperative matrices of eight rows, f16 × f16 → f32
+// (Target::matrix_m8), those that Intel's XMX offer: 8 × 16 × 16 on Xe2 (Arc B, Lunar Lake), 8 × 8 × 16 on
+// Arc A. A group is one subgroup: a lane per pixel, its sums in registers, neither shared memory nor barrier
+// (net_conv_m8.glsl). Compiled by Mesa for these cards, never timed on one: only taken by a duel or a
+// measurement on the card (tune/autotune.h). Internal to the lowering (net/lower_conv.cpp, net/lower.cpp).
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -18,27 +17,35 @@
 namespace kirari::gpu::vk::net::detail {
 
 inline constexpr std::string_view kMatrixM8 = "coopmat_m8";
-inline constexpr std::string_view kMatrixM8Shader = "net_conv_coopmat_m8_f16";
-inline constexpr std::uint32_t kMatrixM8Pixels = 8;  // M: pixels of a tile
+inline constexpr std::string_view kMatrixM8Shader = "net_conv_m8_f16";
 
-// Subgroup size of the variant: 16, the SIMD width of the Xe2 and that of their N tile, when the device lets
-// it be required (full subgroups, between subgroup_min and subgroup_max); 0 otherwise, and the variant is not
-// offered. Not matrix_subgroup, which requires 32 as soon as it can (the WMMA of RDNA in wave32).
-std::uint32_t matrix_m8_subgroup(const Target& target);
+// What a group computes: rows × lanes neighbouring pixels, for outs output channels.
+struct MatrixM8Shape {
+  std::uint32_t kh = 1;
+  std::uint32_t kw = 1;
+  std::uint32_t cin = 0;
+  std::uint32_t cout = 0;    // before a fused DepthToSpace
+  std::uint32_t lanes = 16;  // of the subgroup, 16 or 8: Target::matrix_m8
+  std::uint32_t rows = 1;
+  std::uint32_t outs = 64;  // a multiple of 8
 
-// Shared memory that net_conv_coopmat_m8_f16 declares: like matrix_shared_bytes, in tiles of 8 pixels (two
-// buffers of A of subgroups × tm × 8 rows, one epilogue tile of 8 × 16 floats per subgroup, two buffers of
-// B). The count must equal the kernel's declaration.
-std::uint32_t matrix_m8_shared_bytes(std::uint32_t subgroups, std::uint32_t tm, std::uint32_t kc,
-                                     std::uint32_t np);
+  std::uint32_t in_tiles() const;   // sixteens of input channels
+  std::uint32_t out_packs() const;  // eights of output channels, an even number of them
+  std::uint32_t groups() const;     // groups along the output channels
+};
 
-// Does the variant suit the node? Tiles advertised, subgroups of 16 allowed, single-group Conv, float16 input
-// in Nhwc16, at most 16 tiles of 16 output channels, constant weights.
-bool matrix_m8_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target);
+// The shape of the node with these settings, nothing if the variant does not suit it: its tiles, a single
+// group Conv, float16 input in Nhwc16, constant weights, sums that fit in the registers.
+std::optional<MatrixM8Shape> matrix_m8_shape(const lower::Graph& graph, const lower::Node& node,
+                                             const Target& target, std::uint32_t rows, std::uint32_t outs);
 
-// The variant's candidates, added to out (behind the direct kernel): tuning {tm, subgroups} or {tm,
-// subgroups, 1} for B in shared memory.
+// The candidates, added to out, the usually best one first: tuning {rows, output channels of a group}.
 void add_matrix_m8_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                               std::vector<KernelChoice>& out);
+
+// ONNX weights [cout][cin][kh][kw] in the kernel's order of use: kernel row, sixteen of input channels,
+// kernel column, eight of output channels, then the pairs of inputs that each lane holds of the 8 × 16
+// matrix.
+std::vector<std::byte> matrix_m8_weights(const lower::Tensor& w, const MatrixM8Shape& shape);
 
 }  // namespace kirari::gpu::vk::net::detail

@@ -171,9 +171,9 @@ def read_cache(path: pathlib.Path, wanted_set: str, lowering: int) -> tuple[dict
             print(f"{path}:{number}: unreadable key, ignored", file=sys.stderr)
             continue
         prefix, signature, cset = parts
-        # "m8": the same version on a device with 8 × 16 × 16 tiles; "q12": on a device without matrices,
-        # tiles of 12 quads included (candidate_set, tune/autotune.cpp).
-        if cset not in (wanted_set, wanted_set + "m8", wanted_set + "q12"):
+        # "q12": the same version on a device without matrices, tiles of 12 quads included (candidate_set,
+        # tune/autotune.cpp).
+        if cset not in (wanted_set, wanted_set + "q12"):
             skipped["other candidate version"] += 1
             continue
         if len(fields) < 6:

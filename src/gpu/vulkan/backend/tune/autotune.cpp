@@ -27,6 +27,7 @@
 #include "gpu/vulkan/backend/tune/deduced.h"
 #include "gpu/vulkan/backend/tune/measure.h"
 #include "gpu/vulkan/backend/tune/query.h"
+#include "gpu/vulkan/backend/tune/trial_guard.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/recording.h"
 #include "kernels/ref/half.h"
@@ -42,9 +43,8 @@ namespace {
 // (TunerOptions::warmup); 10: Winograd of the 3 × 3 with 64 channels (c64_wino), warmed-up probes; 11: the
 // same Winograd at 16, 32 and 48 channels (c16_wino… c48_wino), which earlier measurements did not see; 12:
 // coopmat with weights by 16 × 16 tiles and coopmat K split on small images; 13: Winograd with several tiles
-// per invocation (winograd_tiles). A device with 8 × 16 × 16 tiles adds "m8" there, a device without matrices
-// "q12", its tiles of 12 quads (add_tiled_candidates, net/lower_conv.cpp), which the "c13" measurements did
-// not see (candidate_set).
+// per invocation (winograd_tiles). A device without matrices adds "q12" there, its tiles of 12 quads
+// (add_tiled_candidates, net/lower_conv.cpp), which the "c13" measurements did not see (candidate_set).
 constexpr std::string_view kCandidateSet = "c13";
 
 // --- Signatures and outputs ---
@@ -253,8 +253,7 @@ std::string Autotuner::cache_key(std::string_view scope, std::uint64_t signature
 }
 
 std::string candidate_set(const Target& target) {
-  const bool matrices = target.matrix_units || target.matrix_m8;
-  return std::format("{}{}{}", kCandidateSet, target.matrix_m8 ? "m8" : "", matrices ? "" : "q12");
+  return std::format("{}{}", kCandidateSet, target.matrix_units ? "" : "q12");
 }
 
 std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph, std::size_t node,
@@ -516,11 +515,20 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
 std::vector<KernelChoice> Autotuner::rivals(const lower::Graph& graph, std::size_t node,
                                             std::span<const KernelChoice> candidates) const {
   if (!options_.duels || !options_.verify) return {};
-  return challengers(profile_.target, candidates, conv_products(graph, node), options_.strict);
+  std::vector<KernelChoice> untried =
+      challengers(profile_.target, candidates, conv_products(graph, node), options_.strict);
+  if (options_.guard != nullptr)
+    std::erase_if(untried, [&](const KernelChoice& c) { return options_.guard->barred(c.variant); });
+  return untried;
 }
 
 bool Autotuner::enters(const lower::Graph& graph, std::size_t node, const KernelChoice& untried,
                        std::span<const KernelChoice> candidates) {
+  if (options_.guard != nullptr && !options_.guard->enter(untried.variant)) {
+    decisions_.push_back(std::format("node {} ({}): {} not tried, its trial cannot be written on disk", node,
+                                     graph.nodes[node].name, untried.variant));
+    return false;
+  }
   const auto same = agrees_with_direct(graph, node, untried, candidates);
   if (same && *same) return true;
   note_rejected(graph, node, untried, same);

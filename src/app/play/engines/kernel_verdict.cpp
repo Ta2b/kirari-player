@@ -589,7 +589,7 @@ std::vector<std::string> lines_of(const std::filesystem::path& file) {
 // The bits that only the Vulkan backend reads: switching a Vulkan tool does not replay a CUDA verdict.
 constexpr std::uint32_t kVulkanOnlyTrials = gpu::kStrictPrecision | gpu::kTrialVkNoMatrix |
                                             gpu::kTrialVkAutotune | gpu::kReferenceKernels |
-                                            gpu::kTrialVkWeightsColumns | gpu::kTrialVkCoopmatM8;
+                                            gpu::kTrialVkWeightsColumns;
 // The bits that SPAN's CUDA kernels read and the other networks' do not. A bit missing from these two lists
 // stays in every key: a new trial replays every verdict until it is placed here.
 constexpr std::uint32_t kSpanTrials = gpu::kDisableSharp1Winograd;

@@ -308,7 +308,7 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
   // quads. With matrices, the cooperative tiles take these layers: the list does not change there
   // (candidate_set).
   const std::int64_t cout = y.size() == 4 ? result_dims(node, y)[1] : 0;
-  if (target.matrix_units || target.matrix_m8 || cout % 48 != 0 || cout % 64 == 0) return;
+  if (target.matrix_units || cout % 48 != 0 || cout % 64 == 0) return;
   for (const auto& [quads, wg, per] : {std::array{12U, 64U, 3U}, std::array{12U, 96U, 4U}}) {
     if (wg > target.max_workgroup_invocations) continue;
     for (const std::uint32_t split : {1U, 2U, 4U, 8U}) {
@@ -319,11 +319,12 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
 }
 
 // The variants that only the autotuner picks, behind the direct kernel, which stays the default choice and
-// its reference: tiles in shared memory (KIRARI_CONV_TILED; tune/deduced.cpp takes them on small grids), 8 ×
-// 16 × 16 tiles (net/conv_m8.h), Winograd of the 3 × 3 from 16 to 64 channels (net/conv_cn_wino.h), Winograd
-// with several tiles per invocation (net/conv_wino_tiles.h), float-sum twins (net/conv_float_twins.h),
-// weights kept in the registers of a subgroup (net/conv_resident.h) and Winograd F(4×4), one tile per lane
-// (net/conv_lane_wino.h) or on matrices (net/conv_matrix_wino.h), only taken by a duel (tune/autotune.h).
+// its reference: tiles in shared memory (KIRARI_CONV_TILED; tune/deduced.cpp takes them on small grids),
+// products of eight rows (net/conv_m8.h), Winograd of the 3 × 3 from 16 to 64 channels (net/conv_cn_wino.h),
+// Winograd with several tiles per invocation (net/conv_wino_tiles.h), float-sum twins
+// (net/conv_float_twins.h), weights kept in the registers of a subgroup (net/conv_resident.h) and Winograd
+// F(4×4), one tile per lane (net/conv_lane_wino.h) or on matrices (net/conv_matrix_wino.h), only taken by a
+// duel (tune/autotune.h).
 void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
   add_tiled_candidates(graph, node, target, out);  // just behind the direct kernel and Winograd
@@ -508,7 +509,6 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   if (!matrix_eligible(graph, node, target) && winograd_eligible(graph, node, target))
     add_winograd_candidates(target, cout_g, packed, out);
   if (!matrix_first) out.insert(out.end(), matrix.begin(), matrix.end());
-  // 8 × 16 × 16 tiles: behind the direct kernel, default choice and reference of the autotuner.
   if (conv) add_trailing_candidates(graph, node, target, out);
   return out;
 }

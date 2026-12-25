@@ -93,7 +93,7 @@ NetRig lane_rig() {
   NetRig rig = make_net_rig();
   require_f16(rig);
   if (!rig.target.f16_math) SKIP("no float16 compute on " << rig.context->caps().device_name);
-  rig.target.matrix_units = rig.target.matrix_first = rig.target.matrix_m8 = false;
+  rig.target.matrix_units = rig.target.matrix_first = false;
   rig.target.lane_wino = rig.target.f16_dot2 = true;
   rig.target.f16_dot2_glsl = !rig.context->caps().enabled.mixed_float_dot;
   rig.target.subgroup_min = 16;

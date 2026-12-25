@@ -412,13 +412,11 @@ std::expected<void, Refusal> check_artifact(const ArtifactData& data, const Devi
 }
 
 std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& profile) {
-  // "|m8": a device with 8 × 16 × 16 tiles (Target::matrix_m8) rebuilds the artifacts built before the
-  // coopmat_m8 variant, which the autotuner then measures; the key of the other devices does not change.
   const std::string text = std::format(
-      "{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}{}{}{}{}{}", request.model_id, request.model_sha256,
+      "{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}{}{}{}{}", request.model_id, request.model_sha256,
       lower::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion, kArtifactVersion,
-      request.strict ? "|strict" : "", profile.target.matrix_m8 ? "|m8" : "",
-      request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "",
+      request.strict ? "|strict" : "", request.unchecked ? "|unchecked" : "",
+      request.nhwc_input ? "|nhwc_in" : "",
       request.head_channels > 0
           ? std::format("|head{}{}", request.head_channels, request.head_fixed ? "f" : "t")
           : std::string(),

@@ -37,26 +37,11 @@
 #define ACC_T float
 #endif
 
-// "_m8" variant (KIRARI_COOPMAT_M8): tiles of 8 pixels, those of Intel Xe2's XMX (8 × 16 × 16, f16 → f32): A
-// of 8 × 16, sums of 8 × 16, B of 16 × 16 stored as elsewhere. Sums in float, neither HALO nor DIRECT_EPI:
-// the module only declares the types of this tile. The host requires subgroups of 16 (net/conv_m8.cpp).
-#ifdef KIRARI_COOPMAT_M8
-#ifdef KIRARI_COOPMAT_ACC16
-#error "KIRARI_COOPMAT_M8: float sums only"
-#endif
-#define KIRARI_TILE_M 8
-#else
-#define KIRARI_TILE_M 16
-#endif
-
 // "_tb" modules (KIRARI_COOPMAT_TILED_B): weights stored by 16 × 16 tiles (net/weights.h,
 // matrix_weights_tiled). Tile (k / 16, j) starts at k × NP + j × 256 halves, at the same place as the 16 rows
 // of K that carry it in the matrix layout: the SHARED_B copy does not change, only the index and the pitch of
 // the reads of B change.
 #ifdef KIRARI_COOPMAT_TILED_B
-#ifdef KIRARI_COOPMAT_M8
-#error "KIRARI_COOPMAT_TILED_B: 16 × 16 × 16 tiles only"
-#endif
 const uint TILED_B = 1u;
 #else
 const uint TILED_B = 0u;
@@ -88,7 +73,7 @@ layout(constant_id = 38) const uint HALO = 0;
 layout(constant_id = 39) const uint NTG = 0;
 // Slices of K (split of K): 1, none; otherwise the grid in z counts SPLIT times N × NT / NTW groups, the
 // slice first, and each group goes through the steps [s × STEPS / SPLIT, (s + 1) × STEPS / SPLIT). The host
-// only offers it with HALO = 0 and DIRECT_EPI = 0, never in the _m8 variant.
+// only offers it with HALO = 0 and DIRECT_EPI = 0.
 layout(constant_id = 40) const uint SPLIT = 1;
 // 1: weights stored by 16 × 16 tiles and in columns within each tile (net/weights.h, matrix_weights_columns;
 // trial --vk-weights-columns, Target::weights_columns). Same order of tiles as TILED_B, so the same SHARED_B
@@ -105,7 +90,7 @@ const uint NT = (COUT + 15u) / 16u;
 const uint NP = NT * 16u;
 const uint NTW = NTG == 0u ? NT : NTG;  // channel tiles of the group
 const uint SUBGROUPS = gl_WorkGroupSize.x / SGS;
-const uint TPIX = KIRARI_TILE_M;                   // pixels of a tile: rows of A and of the sums
+const uint TPIX = 16;                   // pixels of a tile: rows of A and of the sums
 const uint TC = TPIX * 16u;                     // values of a sum tile
 const uint BM = SUBGROUPS * TM * TPIX;
 const uint QA = KC / 8u;                        // uvec4 of channels per pixel and per step
@@ -148,10 +133,8 @@ KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
 layout(std430, binding = 4) readonly buffer ResQ { uvec4 v[]; } res4;    // STORE16: eight float16
 layout(std430, binding = 5) writeonly buffer DstQ { uvec4 v[]; } dst4;  // STORE16: eight float16
-#ifndef KIRARI_COOPMAT_M8
 // Partial sums of the split of K, stored as net_conv_reduce reads them.
 layout(std430, binding = 6) writeonly buffer Partial { float v[]; } partial;
-#endif
 
 // A single A buffer for the halo tiles of a single package of channels: the second would never be written,
 // and its shared memory would keep groups off the SM.
@@ -182,9 +165,9 @@ float source_at(uint n, uint c, uint y, uint x) {
 // The epilogue of a sum of channel co (bias if not already summed, residual, activation, SPAN gate), read
 // into r for the residual when the caller already has it.
 float finish(float sum, uint n, uint co, uint oy, uint ox, TDesc rd, float r) {
-#if defined(KIRARI_COOPMAT_ACC16) || defined(KIRARI_COOPMAT_M8)
-  // The float16 sums, like those of the _m8 variant, never start from the bias (initialization under #if
-  // below): it is always added here, whatever DIRECT_EPI.
+#ifdef KIRARI_COOPMAT_ACC16
+  // The float16 sums never start from the bias (initialization under #if below): it is always added here,
+  // whatever DIRECT_EPI.
   float v = sum + bias.v[co];
 #else
   float v = sum + (DIRECT_EPI == 1u ? 0.0 : bias.v[co]);  // bias already summed
@@ -199,18 +182,12 @@ float finish(float sum, uint n, uint co, uint oy, uint ox, TDesc rd, float r) {
 // 16 bytes (CYP a multiple of 16, channel views at offsets that are multiples of 16); residual read likewise
 // if it is stored that way.
 const bool WIDE_OUT = STORE16 == 1u && TY == 1u && LY == 1u && SPACE <= 1u && SPLIT == 1u;
-// Partial sums of the split of K stored in columns in tile_c (see the epilogue); the M8 module never writes
-// partials.
-#ifndef KIRARI_COOPMAT_M8
+// Partial sums of the split of K stored in columns in tile_c (see the epilogue).
 const bool PARTIAL_COLS = SPLIT > 1u;
 // Output in Nchw (that of a network, stored in planes): the tile stored in columns too, so that neighbouring
 // invocations write neighbouring pixels of the same plane; stored in rows, each wrote into another plane
 // (with a DepthToSpace fused in DCR order too). Same values, same output.
 const bool COLS_OUT = LY == 0u && SPLIT == 1u;
-#else
-const bool PARTIAL_COLS = false;
-const bool COLS_OUT = false;
-#endif
 const bool WIDE_RES = TR == 1u && LR == 1u && RESIDUAL != 0u;
 
 // STORE16: the eight channels c0… of pixel p of the tile (sums in tile_c from e0), one 16-byte write; the end
@@ -353,18 +330,17 @@ void main() {
   uint x0 = gl_WorkGroupID.x * 16u;
   uint row0 = gl_WorkGroupID.y * ROWS;
 
-  coopmat<ACC_T, gl_ScopeSubgroup, KIRARI_TILE_M, 16, gl_MatrixUseAccumulator> acc[TM * NTW];
+  coopmat<ACC_T, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc[TM * NTW];
   [[unroll]] for (uint i = 0u; i < TM * NTW; ++i) {
-    acc[i] = coopmat<ACC_T, gl_ScopeSubgroup, KIRARI_TILE_M, 16, gl_MatrixUseAccumulator>(0.0);
+    acc[i] = coopmat<ACC_T, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0.0);
   }
-#if !defined(KIRARI_COOPMAT_ACC16) && !defined(KIRARI_COOPMAT_M8)
+#ifndef KIRARI_COOPMAT_ACC16
   if (DIRECT_EPI == 1u) {
     // The sums start from the bias (16 identical rows), added this way without a matrix addition.
     [[unroll]] for (uint i = 0u; i < TM * NTW; ++i)
       coopMatLoad(acc[i], bias.v, (j0 + i % NTW) * 16u, NP, gl_CooperativeMatrixLayoutRowMajor);
   }
 #endif
-#ifndef KIRARI_COOPMAT_M8
   if (HALO == 1u) {
     stage_halo(0u, n, row0, x0, 0u);
     barrier();
@@ -420,7 +396,6 @@ void main() {
       barrier();
     }
   }
-#endif
   if (HALO == 0u) stage_a(0u, n, first_pixel, s_begin);
   if (SHARED_B == 1u) stage_b(0u, s_begin);
   if (HALO == 0u) barrier();
@@ -446,7 +421,7 @@ void main() {
     }
     uint k0 = (s / CSTEPS) * CKP + (s % CSTEPS) * KC;
     [[unroll]] for (uint c16 = 0u; c16 < KC; c16 += 16u) {
-      coopmat<float16_t, gl_ScopeSubgroup, KIRARI_TILE_M, 16, gl_MatrixUseA> a[TM];
+      coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a[TM];
       [[unroll]] for (uint t = 0u; t < TM; ++t) {
         coopMatLoad(a[t], tile_a, buf * ABUF + (sg * TM + t) * TPIX * AS + c16 / 8u, AS,
                     gl_CooperativeMatrixLayoutRowMajor);
@@ -482,7 +457,7 @@ void main() {
     const uint p0 = HALO == 1u ? oy_h * WOUT + x0 : first_pixel + (sg * TM + t) * TPIX;
     const uint count = HALO == 1u ? (oy_h < HOUT && x0 < WOUT ? min(16u, WOUT - x0) : 0u)
                                   : (p0 < HOUT * WOUT ? min(TPIX, HOUT * WOUT - p0) : 0u);
-#if !defined(KIRARI_COOPMAT_ACC16) && !defined(KIRARI_COOPMAT_M8)
+#ifndef KIRARI_COOPMAT_ACC16
     if (DIRECT_EPI == 1u && count == 16u) {
       [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
         uint j = j0 + jl;
@@ -523,7 +498,7 @@ void main() {
       // have a length unknown at compile time), and a single access indexed by a variable is enough for NIR
       // to store all of acc in scratch memory beyond 256 bytes (more than 8 float sum tiles), loaded then
       // stored at each step of K (RADV ISA on RDNA 3 and 4). These selections, on the other hand, unroll.
-      coopmat<ACC_T, gl_ScopeSubgroup, KIRARI_TILE_M, 16, gl_MatrixUseAccumulator> cur = acc[0];
+      coopmat<ACC_T, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> cur = acc[0];
       [[unroll]] for (uint i = 1u; i < TM * NTW; ++i) {
         if (i == t * NTW + jl) cur = acc[i];
       }
@@ -551,7 +526,6 @@ void main() {
 #endif
       subgroupMemoryBarrierShared();
       subgroupBarrier();
-#ifndef KIRARI_COOPMAT_M8
       if (PARTIAL_COLS) {
         // e = channel × 16 + pixel (column layout of tile_c).
         for (uint e = gl_SubgroupInvocationID; e < TC; e += gl_SubgroupSize) {
@@ -565,7 +539,6 @@ void main() {
         subgroupBarrier();
         continue;
       }
-#endif
       if (WIDE_OUT) {
         // Two packages of eight channels per pixel of the tile, one per invocation.
         for (uint q = gl_SubgroupInvocationID; q < TC / 8u; q += gl_SubgroupSize) {

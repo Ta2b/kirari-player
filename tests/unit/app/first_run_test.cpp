@@ -125,7 +125,7 @@ TEST_CASE("AMD matrix units: dedicated RDNA3 and RDNA4, and Strix Halo", "[app][
 // One rule with the Vulkan backend: the 16 × 16 × 16 float16 tile with float sums (device/profile.cpp), on a
 // card and driver the backend does not set aside.
 TEST_CASE("matrix units: only where the Vulkan backend uses its tiles", "[app][first_run]") {
-  // Arc B580 under ANV: the 8 × 16 × 16 tile only (coopmat_m8, a trial). No matrix units for the plan.
+  // Arc B580 under ANV: the 8 × 16 × 16 tile only (coopmat_m8, never timed). No matrix units for the plan.
   CHECK_FALSE(matrix_units_of(GpuVendor::Intel, "Intel(R) Graphics (BMG G21)", false, false).xmx);
   CHECK(matrix_units_of(GpuVendor::Intel, "Intel(R) Graphics (BMG G21)", true, false).xmx);
   // An RTX under NVK: the backend excludes NVIDIA outside its own driver.

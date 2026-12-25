@@ -1,7 +1,7 @@
 // The shared memory that an embedded SPIR-V module declares, given its specialization constants: the sum of
 // the sizes of its Workgroup variables, array lengths evaluated as the driver would (OpSpecConstantOp on the
 // specialization constants). Serves to compare the host's count (matrix_shared_bytes and its neighbours,
-// net/lower_detail.h, net/conv_m8.h) with what the kernel really declares.
+// net/lower_detail.h) with what the kernel really declares.
 #pragma once
 
 #include <cstdint>

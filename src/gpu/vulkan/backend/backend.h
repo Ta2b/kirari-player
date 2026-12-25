@@ -29,6 +29,7 @@
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/gate.h"
+#include "gpu/vulkan/backend/tune/trial_guard.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
@@ -157,7 +158,7 @@ class VulkanBackend final : public Backend {
   // any other failure leaves the table's choices.
   std::expected<void, Refusal> without_table(const ModelSpec& model, const net::BuildRequest& request,
                                              net::ArtifactData& data, net::GateVerdict verdict,
-                                             Progress& progress);
+                                             net::TrialGuard& guard, Progress& progress);
   // The layers kept at reduced precision, in the log and in the notice, which the artifact keeps for the
   // following launches. gated: the figures of the gate; those of a Gated{} when it was not played (kernels
   // unchecked), the loss is then said not to be measured. tuner: its records quantify the gain.
@@ -177,6 +178,11 @@ class VulkanBackend final : public Backend {
   std::expected<net::BuildRequest, Refusal> request_for(const ModelSpec& model, const ShapeSet& shapes) const;
   std::expected<Artifact, Refusal> build_request(const ModelSpec& model, const net::BuildRequest& request,
                                                  Progress& progress);
+  // The same without an engine to reuse: chosen, judged and written at artifact.path. The kernels it tries
+  // are entered in guard; unjudged: that of reuse().
+  std::expected<Artifact, Refusal> build_anew(const ModelSpec& model, const net::BuildRequest& request,
+                                              Artifact artifact, std::uint32_t unjudged,
+                                              net::TrialGuard& guard, Progress& progress);
   std::expected<Artifact, Refusal> build_rife_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_rife_fused(const Artifact& artifact);
@@ -218,6 +224,7 @@ class VulkanBackend final : public Backend {
   void take_resident(std::optional<bool> bench);     // default, or KIRARI_AB_VK_RESIDENT (take_trials)
   void take_lane_wino(std::optional<bool> bench);    // default, or KIRARI_AB_VK_LANE_WINO (take_trials)
   void take_matrix_wino(std::optional<bool> bench);  // default, or KIRARI_AB_VK_MATRIX_WINO (take_trials)
+  void take_matrix_m8(std::optional<bool> bench);    // default, or KIRARI_AB_VK_MATRIX_M8 (take_trials)
   void settle_tables();                              // preset tables and autotuner mode (open)
   bool reference_ = false;  // kReferenceKernels: reference kernels everywhere, separate cache
   bool remeasure_ = false;  // --vk-autotune: the cached artifacts are rebuilt, measured
