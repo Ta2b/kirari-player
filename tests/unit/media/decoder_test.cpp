@@ -502,7 +502,7 @@ TEST_CASE("VideoDecoder: a hardware decoder that fails mid-playback resumes in s
   // (replayed from its keyframe, images already shown dropped), on the third one's keyframe. On the keyframe,
   // the image held for its duration (held) comes from the previous GOP: the replay must start from the last
   // keyframe shown, not from the last one sent. Software resumes on one thread or on FFmpeg's.
-  const int after = GENERATE(0, 5, 14, 20);
+  const int after = GENERATE(0, 5, 14, 21);
   const int threads = GENERATE(1, 0);
   INFO("failure at frame " << after << ", threads " << threads);
   test::ClipSpec clip = test::seek_clip();
