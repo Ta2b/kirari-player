@@ -1,0 +1,256 @@
+#version 450
+// The dense network of GMFlow's transformer on matrix units (gmflow_matrix.glsl):
+// x + LayerNorm(W2 · GELU(W1 · [x, message])), 256 → 1024 → 128 channels. Reference: onnx/gmflow_mlp.h; the
+// counterpart of nets/gmflow/resident_transformer.cu, CUDA backend.
+//
+// A group stays on its processor and takes its tokens by passes: 16 × SUBGROUPS of them, sixteen to a
+// subgroup, in the registers from end to end. The weights go round through shared memory, by stages of
+// sixteen tiles in the order of their products, without a stop between two passes. The hidden layer goes by
+// slices of 32 units: the GELU of a slice is taken among the products of the next one, and the norm of a pass
+// among the first products of the pass that follows.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow_matrix.glsl"
+
+#ifndef SUBGROUPS
+#define SUBGROUPS 8
+#endif
+layout(local_size_x = 32 * SUBGROUPS) in;
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Reals { vec4 v; };
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Place { uint v; };
+
+layout(push_constant) uniform Push {
+  Line tokens;   // x, by rows of sixteen lines
+  Line message;  // the same
+  LineOut result;
+  Line weights;  // [96 stages][16 tiles][32 lanes]
+  Reals norm;    // gamma then beta
+  Place places;  // by row: where its token goes in the result, or kNowhere
+  uint passes;
+  float epsilon;
+} pc;
+
+const uint kNowhere = ~0u;
+const uint kLanes = 32u * SUBGROUPS;
+const uint kSlice = 2u;       // tiles of sixteen hidden units
+const uint kSlices = 32u;     // of the hidden layer
+const uint kStage = 512u;     // lines
+const uint kStages = 96u;     // of the weights: two for W1 and one for W2 by slice
+const uint kPart = kStage / kLanes;  // lines of a stage that an invocation brings
+
+// --- The weights ---
+
+// A stage is read once all have brought their part of it, and its place written over once all have read what
+// was there: with an odd number of places, a stage being written kEarly places ahead, the two are one wait.
+const uint kPlaces = 5u, kEarly = (kPlaces + 1u) / 2u;
+shared uvec4 ring[kPlaces * kStage];
+// Parts written in each place, since the start. Whole lines, like the ring: a driver places the arrays in the
+// order it likes, and a matrix is read where a line begins.
+shared uvec4 brought[kPlaces];
+
+uint place = 0u, next_place = 1u;       // of the stage that is read, and of the one after
+uint due = SUBGROUPS;                   // what brought[next_place] reaches once it is there
+uint seen = 0u;                         // what it was a few products ago
+uint left = kStages;                    // stages before the weights start again
+Line from;                              // this invocation's part of the next stage to ask for
+uvec4 next[kPart], ready[2];            // the part that comes, and the two tiles that serve now
+
+void ask() {
+  [[unroll]] for (uint i = 0u; i < kPart; ++i) next[i] = (from + int(i * kLanes)).v;
+  from = from + int(kStage);
+  if (--left == 0u) {
+    left = kStages;
+    from = from + -int(kStages * kStage);
+  }
+}
+void put(uint at) {
+  [[unroll]] for (uint i = 0u; i < kPart; ++i)
+    ring[at * kStage + gl_LocalInvocationID.x + i * kLanes] = next[i];
+}
+void read(uint at, uint t) {
+  TWO(i) ready[i] = ring[at * kStage + (2u * t + i) * 32u + gl_SubgroupInvocationID];
+}
+uint look() {
+  return atomicLoad(brought[next_place].x, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsAcquire);
+}
+// Of the eight pairs of tiles of a stage, the one after t: the next stage's first when t is the last.
+void step(uint t) {
+  if (t < 7u) {
+    read(place, t + 1u);
+    if (t == 5u) seen = look();
+    return;
+  }
+  if (seen < due) {
+    [[dont_unroll]] while (look() < due) {}
+  }
+  uint to = place + kEarly;
+  if (to >= kPlaces) to -= kPlaces;
+  put(to);
+  settle();
+  if (gl_SubgroupInvocationID == 0u)
+    atomicAdd(brought[to].x, 1u, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsRelease);
+  place = next_place;
+  if (++next_place == kPlaces) {
+    next_place = 0u;
+    due += SUBGROUPS;
+  }
+  ask();
+  read(place, 0u);
+}
+
+// --- The tokens of a pass ---
+
+// A lane holds two rows of sixteen, eight apart; of each, the channels 32 p + 8 (lane % 4) + 0 to 7. The
+// weights are stored for the channels so placed: a token's memory is what the tile expects.
+uvec4 inputs[16];  // the lane's part of the tiles of [x, message]
+
+uint row_of(uint pass) {
+  return pass * SUBGROUPS * 16u + gl_SubgroupID * 16u + (gl_SubgroupInvocationID >> 2u);
+}
+void ask_tokens(uint pass) {
+  const uint row = row_of(pass), quad = gl_SubgroupInvocationID & 3u;
+  FOUR(i) {
+    const uvec4 a = (pc.tokens + int(row * 16u + quad + 4u * i)).v;
+    const uvec4 b = (pc.tokens + int((row + 8u) * 16u + quad + 4u * i)).v;
+    inputs[2u * i] = uvec4(a.xy, b.xy);
+    inputs[2u * i + 1u] = uvec4(a.zw, b.zw);
+    const uvec4 c = (pc.message + int(row * 16u + quad + 4u * i)).v;
+    const uvec4 d = (pc.message + int((row + 8u) * 16u + quad + 4u * i)).v;
+    inputs[8u + 2u * i] = uvec4(c.xy, d.xy);
+    inputs[8u + 2u * i + 1u] = uvec4(c.zw, d.zw);
+  }
+}
+
+// --- The products of a slice, and what goes on among them ---
+
+// AMONG(k): before the k-th pair of products.
+#define NOTHING(k)
+#define W1(AMONG)                                                                \
+  TWO(stage) EIGHT(t) {                                                          \
+    const uvec4 now[2] = ready;                                                  \
+    step(t);                                                                     \
+    AMONG((8u * stage + t))                                                      \
+    TWO(i) {                                                                     \
+      const uint tile = 16u * stage + 2u * t + i;                                \
+      FACTOR_B w;                                                                \
+      TILE(OF_B, w, now[i])                                                      \
+      FACTOR_A v;                                                                \
+      TILE(OF_A, v, inputs[tile / kSlice])                                       \
+      ADD_PRODUCT(hidden[tile % kSlice], v, w)                                   \
+    }                                                                            \
+  }
+#define W2()                                                                     \
+  EIGHT(t) {                                                                     \
+    const uvec4 now[2] = ready;                                                  \
+    step(t);                                                                     \
+    TWO(i) {                                                                     \
+      const uint tile = 2u * t + i;                                              \
+      FACTOR_B w;                                                                \
+      TILE(OF_B, w, now[i])                                                      \
+      ADD_PRODUCT(outputs[tile & 7u], active_[tile >> 3u], w)                    \
+    }                                                                            \
+  }
+
+// max(v, 0) - |v| 2^P(|v|): 9e-6 at most from the GELU.
+float gelu(float v) {
+  const float a = min(abs(v), 7.0);
+  const float power =
+      fma(fma(fma(fma(4.160934e-3, a, -4.5732595e-2), a, -0.46493378), a, -1.1495658), a, -1.0);
+  return max(v, 0.0) - a * exp2(power);
+}
+#define ACTIVATE(k) \
+  OF_A(active_[(k) >> 3u], (k) & 7u) = float16_t(gelu(float(OF_A(before[(k) >> 3u], (k) & 7u))));
+
+vec2 over_four(vec2 v) {
+  const vec2 a = v + subgroupShuffleXor(v, 1u);
+  return a + subgroupShuffleXor(a, 2u);
+}
+// The norm and the residual of the pass before, in 13 parts: the sums, the mean, then of each of its two rows
+// (i) a line for each group of 32 channels (p), asked for a part before it is written.
+#define ASK_ROW(p, i)                                                            \
+  if ((i) == 0u) TWO(half_) {                                                    \
+      gamma[half_] = (pc.norm + int(8u * (p) + 2u * quad + half_)).v;            \
+      beta[half_] = (pc.norm + int(32u + 8u * (p) + 2u * quad + half_)).v;       \
+    }                                                                            \
+  own = (pc.tokens + int((done + 8u * (i)) * 16u + quad + 4u * (p))).v;
+#define NORM(t)                                                                  \
+  if ((t) < 4u) {                                                                \
+    TWO(d) EIGHT(e) {                                                            \
+      const float v = float(OF_A(outputs[2u * (t) + d], e));                     \
+      sum[e >> 2u] += v;                                                         \
+      square[e >> 2u] += v * v;                                                  \
+    }                                                                            \
+  } else if ((t) == 4u) {                                                        \
+    mean = over_four(sum) / 128.0;                                               \
+    gain = inversesqrt(max(over_four(square) / 128.0 - mean * mean, 0.0) + pc.epsilon); \
+    ASK_ROW(0u, 0u)                                                              \
+  } else if ((t) < 13u) {                                                        \
+    const uint p = ((t) - 5u) >> 1u, i = ((t) - 5u) & 1u;                        \
+    uvec4 line;                                                                  \
+    TWO(half_) {                                                                 \
+      vec4 v;                                                                    \
+      FOUR(e) v[e] = (float(OF_A(outputs[2u * p + half_], 4u * i + e)) - mean[i]) * gain[i] * \
+                         gamma[half_][e] +                                       \
+                     beta[half_][e];                                             \
+      v += vec4(unpackHalf2x16(own[2u * half_]), unpackHalf2x16(own[2u * half_ + 1u])); \
+      line[2u * half_] = packHalf2x16(v.xy);                                     \
+      line[2u * half_ + 1u] = packHalf2x16(v.zw);                                \
+    }                                                                            \
+    if ((t) < 12u) { ASK_ROW(((t) - 4u) >> 1u, ((t) - 4u) & 1u) }                \
+    if (to[i] != kNowhere) (pc.result + int(to[i] * 16u + 4u * p + quad)).v = line; \
+  }
+#define BOTH(k) ACTIVATE(k) NORM(k)
+
+// The slice whose first layer was done: W1 of the next one, then its W2.
+#define SLICE(AMONG, START)                                                      \
+  {                                                                              \
+    const SUMS(float16_t) before[kSlice] = hidden;                               \
+    TWO(j) { CLEAR(float16_t, hidden[j]) }                                       \
+    W1(AMONG)                                                                    \
+    START                                                                        \
+    W2()                                                                         \
+  }
+
+void main() {
+  const uint quad = gl_SubgroupInvocationID & 3u;
+  uint pass = gl_WorkGroupID.x;
+  if (pass >= pc.passes) return;
+  from = pc.weights + int(gl_LocalInvocationID.x);
+  ask_tokens(pass);
+  if (gl_LocalInvocationID.x == 0u) {
+    [[unroll]] for (uint i = 0u; i < kPlaces; ++i) brought[i].x = i < kEarly ? SUBGROUPS : 0u;
+  }
+  [[unroll]] for (uint i = 0u; i < kEarly; ++i) {
+    ask();
+    put(i);
+  }
+  ask();
+  barrier();
+  read(0u, 0u);
+
+  SUMS(float16_t) hidden[kSlice];
+  TWO(j) { CLEAR(float16_t, hidden[j]) }
+  W1(NOTHING)
+  EIGHT(t) step(t);  // the second layer of the last slice, at the end of a pass before
+  SUMS(float) outputs[8];
+  uint done = 0u, to[2] = {kNowhere, kNowhere};  // the rows of the pass before, and where they go
+  bool more = true;
+  [[dont_unroll]] while (more) {
+    FACTOR_A active_[kSlice];
+    vec2 sum = vec2(0.0), square = vec2(0.0), mean, gain;
+    vec4 gamma[2], beta[2];
+    uvec4 own;
+    SLICE(BOTH, EIGHT(n) { CLEAR(float, outputs[n]) })
+    [[dont_unroll]] for (uint slice = 1u; slice < kSlices - 1u; ++slice) SLICE(ACTIVATE, )
+    done = row_of(pass);
+    TWO(i) to[i] = (pc.places + int(done + 8u * i)).v;
+    pass += gl_NumWorkGroups.x;
+    more = pass < pc.passes;
+    if (more) ask_tokens(pass);
+    SLICE(ACTIVATE, )
+  }
+  vec2 sum = vec2(0.0), square = vec2(0.0), mean, gain;
+  vec4 gamma[2], beta[2];
+  uvec4 own;
+  [[unroll]] for (uint t = 0u; t < 13u; ++t) { NORM(t) }
+}

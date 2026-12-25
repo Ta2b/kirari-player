@@ -1,26 +1,30 @@
 // The window attention of GMFlow's transformer cut for the card, without CUDA (docs/cuda-kernels.md).
 //
-// A token attends to those of its window; in the shifted layers, to those of its window that were beside it
-// before the shift. Each of these parts is an attention of its own, a region, so that nothing is masked. Its
-// tokens are laid out side by side, padded to whole tiles of 32: the queries of a warp, or the keys a block
-// brings at once. The queries go eight tiles at a time, a pass, from two regions at most; its steps are the
-// tiles of keys of these regions, shared between the SMs by nets/gmflow/shares.h.
+// The tokens of a region (kernels/spec/gmflow_windows.h) are laid out side by side, padded to whole tiles of
+// 32: the queries of a warp, or the keys a block brings at once. The queries go eight tiles at a time, a
+// pass, from two regions at most; its steps are the tiles of keys of these regions, shared between the SMs by
+// nets/gmflow/shares.h.
 //
 // tests/unit/gpu/gmflow_windows_test.cpp replays the launches on the host.
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>
 
 #include "gpu/nvidia/nets/gmflow/shares.h"
+#include "kernels/spec/gmflow_windows.h"
 
 namespace kirari::gpu::cuda::gmflow {
 
-inline constexpr int kTile = 32, kStreams = 2;
+using kernels::gmflow::Cut;
+using kernels::gmflow::cut;
+using kernels::gmflow::kTile;
+using kernels::gmflow::Region;
+
+inline constexpr int kStreams = 2;
 inline constexpr std::uint32_t kTileBytes = kTile * 256;  // of 128 channels in FP16
 
 // A tile of queries or of keys in 8 bits, then the scales of its tokens, in f32; in memory:
@@ -30,54 +34,6 @@ inline constexpr std::uint32_t kTileBytes = kTile * 256;  // of 128 channels in 
 //   products, each with what is added to the scaled product: [4 lanes][8 keys at a time][scale, offset][2].
 inline constexpr std::uint32_t kPackedBytes = kTile * 128 + kTile * 8;
 inline constexpr unsigned kPackedScales = kTile * 128 / 16;  // where the scales start, in 16 bytes
-
-// --- Regions ---
-
-struct Region {
-  int first = 0;  // its first tile
-  int tokens = 0;
-  constexpr int tiles() const { return (tokens + kTile - 1) / kTile; }
-};
-
-// The tokens of an image in the order of their regions, longest first. order: for each place of a tile, the
-// token, row by row in the image; in the padding, the complement of the last token of the region.
-struct Cut {
-  std::vector<int> order;
-  std::vector<Region> regions;
-  int tiles() const { return static_cast<int>(order.size()) / kTile; }
-};
-
-// The extents of the regions along an axis: the windows, and the last one cut where the image was joined to
-// its other end.
-inline std::vector<std::array<int, 2>> extents(int length, int splits, int shift) {
-  const int window = length / splits;
-  std::vector<std::array<int, 2>> parts;
-  for (int i = 0; i + 1 < splits; ++i) parts.push_back({i * window, (i + 1) * window});
-  parts.push_back({length - window, length - shift});
-  if (shift > 0) parts.push_back({length - shift, length});
-  return parts;
-}
-
-// height × width tokens, splits × splits windows, shifted by half a window or not.
-inline Cut cut(int height, int width, int splits, bool shifted) {
-  const int down = shifted ? height / splits / 2 : 0, right = shifted ? width / splits / 2 : 0;
-  std::vector<std::vector<int>> parts;
-  for (const auto& [top, bottom] : extents(height, splits, down))
-    for (const auto& [left, end] : extents(width, splits, right)) {
-      std::vector<int>& part = parts.emplace_back();
-      for (int y = top; y < bottom; ++y)
-        for (int x = left; x < end; ++x) part.push_back((y + down) % height * width + (x + right) % width);
-    }
-  std::ranges::stable_sort(parts, [](const auto& a, const auto& b) { return a.size() > b.size(); });
-  Cut out;
-  for (const std::vector<int>& part : parts) {
-    Region& region =
-        out.regions.emplace_back(Region{.first = out.tiles(), .tokens = static_cast<int>(part.size())});
-    out.order.insert(out.order.end(), part.begin(), part.end());
-    out.order.resize(static_cast<std::size_t>(region.first + region.tiles()) * kTile, ~part.back());
-  }
-  return out;
-}
 
 // --- Waves ---
 

@@ -1,0 +1,125 @@
+#version 450
+// The fourteen channels that the MetricNet of GMFSS Fortuna Union reads (docs/engines.md): both images, less
+// the mean error of each against the other brought onto it by the flow, both flows over half the image, and
+// where the two flows disagree. In planes, or by pixel with two channels of zero, as the engine asks. The
+// roundings to float16 are those of the graph.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_control_flow_attributes : require
+#include "half.glsl"
+#include "bilinear.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(constant_id = 0) const bool kByPixel = false;
+
+layout(std430, binding = 0) readonly buffer ImageA { float16_t v[]; } image_a;
+layout(std430, binding = 1) readonly buffer ImageB { float16_t v[]; } image_b;
+layout(std430, binding = 2) readonly buffer Fine { vec2 v[]; } fine;
+layout(std430, binding = 3) writeonly buffer Out { float16_t v[]; } result;
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+} pc;
+
+int plane() {
+  return int(pc.width * pc.height);
+}
+
+float image(int side, int i) {
+  return side == 0 ? float(image_a.v[i]) : float(image_b.v[i]);
+}
+
+vec2 rounded(vec2 v) {
+  return vec2(half_rounded(v.x), half_rounded(v.y));
+}
+
+vec2 flow(int side, int i) {
+  return rounded(fine.v[side * plane() + i]);
+}
+
+// The place where a flow leads, by the two expressions of the graph: the one that brings an image back adds
+// the flow to a normalized grid, the one that compares the flows normalizes the place.
+float led(int p, float f, float span, bool compared) {
+  precise float grid;
+  if (compared) {
+    precise float to = float(p) + f;
+    grid = 2.0 * to / span - 1.0;
+  } else {
+    precise float base = float(p) * (2.0 / span) - 1.0;
+    grid = base + f / (0.5 * span);
+  }
+  precise float half_way = (grid + 1.0) * 0.5;
+  precise float place = half_way * span;
+  return place;
+}
+
+// Bilinear, zero outside: the four neighbours, -1 for one outside.
+struct Tap {
+  ivec4 at;
+  vec2 part;
+};
+
+Tap tap_of(ivec2 p, vec2 f, bool compared) {
+  const ivec2 size = ivec2(pc.width, pc.height);
+  const vec2 to = vec2(led(p.x, f.x, float(size.x - 1), compared), led(p.y, f.y, float(size.y - 1), compared));
+  Tap tap = Tap(ivec4(-1), vec2(0.0));
+  if (!(to.x > -1.0 && to.x < float(size.x) && to.y > -1.0 && to.y < float(size.y))) return tap;
+  const vec2 low = floor(to);
+  tap.part = to - low;
+  [[unroll]] for (int k = 0; k < 4; ++k) {
+    const ivec2 one = ivec2(low) + ivec2(k & 1, k >> 1);
+    if (all(greaterThanEqual(one, ivec2(0))) && all(lessThan(one, size))) tap.at[k] = one.y * size.x + one.x;
+  }
+  return tap;
+}
+
+float blend(vec4 v, Tap tap) {
+  return half_rounded(bilinear_blend(v.x, v.y, v.z, v.w, tap.part.x, tap.part.y));
+}
+
+float length_of(vec2 f) {
+  return half_rounded(sqrt(f.x * f.x + f.y * f.y));
+}
+
+void put(int i, int channel, float value) {
+  result.v[kByPixel ? i * 16 + channel : channel * plane() + i] = float16_t(value);
+}
+
+void main() {
+  const ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+  if (at.x >= int(pc.width) || at.y >= int(pc.height)) return;
+  const int i = at.y * int(pc.width) + at.x;
+  const vec2 flows[2] = vec2[2](flow(0, i), flow(1, i));
+  const float kAlpha = 0.01000213623046875;  // the graph's 0.01, in float16
+  const float bound = half_rounded(0.5 + half_rounded(kAlpha * half_rounded(length_of(flows[0]) + length_of(flows[1]))));
+  const vec2 half_size = rounded(0.5 * vec2(pc.width - 1u, pc.height - 1u));
+  [[unroll]] for (int side = 0; side < 2; ++side) {
+    const vec2 f = flows[side];
+    const Tap seen = tap_of(at, f, false), met = tap_of(at, f, true);
+    float error = 0.0;
+    [[unroll]] for (int c = 0; c < 3; ++c) {
+      vec4 v;
+      [[unroll]] for (int k = 0; k < 4; ++k) v[k] = seen.at[k] < 0 ? 0.0 : image(1 - side, c * plane() + seen.at[k]);
+      const float own = image(side, c * plane() + i);
+      error += abs(half_rounded(own - blend(v, seen)));
+      put(i, 3 * side + c, own);
+    }
+    vec4 x, y;
+    [[unroll]] for (int k = 0; k < 4; ++k) {
+      const vec2 other = met.at[k] < 0 ? vec2(0.0) : flow(1 - side, met.at[k]);
+      x[k] = other.x;
+      y[k] = other.y;
+    }
+    const vec2 left = rounded(f + vec2(blend(x, met), blend(y, met)));
+    put(i, 6 + side, -error / 3.0);
+    put(i, 8 + 2 * side, f.x / half_size.x);
+    put(i, 9 + 2 * side, f.y / half_size.y);
+    put(i, 12 + side, length_of(left) > bound ? 1.0 : 0.0);
+  }
+  if (kByPixel) {
+    put(i, 14, 0.0);
+    put(i, 15, 0.0);
+  }
+}

@@ -202,6 +202,70 @@ TEST_CASE("GMFSS: InstanceNormalization between two Convs, in Nhwc16", "[vk_back
 
 namespace {
 
+// How the block of residual_block ends: the normalization alone, then with what follows it in GMFlow.
+enum class BlockEnd { Norm, NormRelu, NormReluAddRelu, NormAddRelu };
+
+// The end of a residual block in float16: a Conv around `bias`, normalized, what the block started from added
+// or not.
+kirari::lower::Graph residual_block(std::int64_t channels, std::int64_t h, std::int64_t w, BlockEnd end,
+                                    float bias) {
+  const auto count = static_cast<std::size_t>(channels);
+  const std::int32_t half = kirari::lower::onnx::kFloat16;
+  ModelBuilder m;
+  m.input("x", {2, channels, h, w}, half)
+      .initializer(tensor_f16("w1", {channels, channels, 1, 1}, weights(count * count, 41)))
+      .initializer(tensor_f16("w2", {channels, channels, 3, 3}, weights(count * count * 9, 42)))
+      .initializer(tensor_f16("b2", {channels}, std::vector<float>(count, bias)))
+      .initializer(tensor_f16("s", {channels}, weights(count, 43)))
+      .initializer(tensor_f16("b", {channels}, weights(count, 44)))
+      .initializer(tensor_f16("w3", {8, channels, 1, 1}, weights(count * 8, 45)))
+      .node("Conv", {"x", "w1"}, {"r"})
+      .node("Conv", {"r", "w2", "b2"}, {"c"}, {attr_ints("pads", {1, 1, 1, 1})})
+      .node("InstanceNormalization", {"c", "s", "b"}, {"n"}, {attr_float("epsilon", 1e-5F)});
+  std::string_view last = "n";
+  if (end == BlockEnd::NormRelu || end == BlockEnd::NormReluAddRelu) {
+    m.node("Relu", {last}, {"a"});
+    last = "a";
+  }
+  if (end == BlockEnd::NormReluAddRelu || end == BlockEnd::NormAddRelu) {
+    m.node("Add", {"r", last}, {"p"}).node("Relu", {"p"}, {"q"});
+    last = "q";
+  }
+  m.node("Conv", {last, "w3"}, {"y"}).output("y", half);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  return graph;
+}
+
+}  // namespace
+
+// A pixel of 12 lines (96 channels) does not divide a group of 256; at 20 channels, 12 of the 32 stored are
+// padding; a bias of 20 takes the mean far from zero.
+TEST_CASE("GMFSS: InstanceNormalization by lines, with the nodes that follow", "[vk_backend][net][gmfss]") {
+  const std::int64_t channels = GENERATE(16, 20, 64, 96);
+  const BlockEnd end =
+      GENERATE(BlockEnd::Norm, BlockEnd::NormRelu, BlockEnd::NormReluAddRelu, BlockEnd::NormAddRelu);
+  const float bias = GENERATE(0.0F, 20.0F);
+  const std::int64_t width = GENERATE(5, 131);
+  INFO(channels << " channels, end " << static_cast<int>(end) << ", bias " << bias << ", width " << width);
+  NetRig rig = make_net_rig();
+  if (!rig.target.f16_math) SKIP("no float16 arithmetic on this device");
+  const kirari::lower::Graph graph = residual_block(channels, 9, width, end, bias);
+  const vk::net::Program program = require_value(
+      vk::net::lower(graph, require_value(vk::net::default_choices(graph, rig.target)), rig.target));
+  std::map<std::string, int> shaders;
+  for (const vk::net::Dispatch& d : program.dispatches) ++shaders[d.shader];
+  CHECK(shaders["net_instance_norm_f16"] == 3);
+  CHECK(shaders["net_unary_f16"] == 0);
+  CHECK(shaders["net_binary_f16"] == 0);
+  const std::vector<kirari::lower::NamedValue> values{
+      {"x", test_values(kirari::lower::DataType::F16, {2, channels, 9, width}, 46)}};
+  check_graph(rig, graph, values, kFp16);
+}
+
+namespace {
+
 // The flow of GMFlow's matchings over a row of tokens: a softmax weighs positions, minus the token's own.
 // neighbours: 0, every position of the row, all in float16 (the global matching); otherwise as many around
 // the token, a sum in float behind a softmax in float16 (the local one).

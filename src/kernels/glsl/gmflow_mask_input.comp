@@ -1,0 +1,48 @@
+#version 450
+// What the convolutions of GMFlow's convex mask read, at a quarter of the image (gmflow.glsl): the flow then
+// the 128 channels of the transformer, for both directions; in planes, or by pixel as 144 channels whose
+// last fourteen are zero, as their engine asks.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow.glsl"
+
+layout(local_size_x = 64) in;
+
+layout(constant_id = 0) const bool kByPixel = false;
+
+layout(std430, binding = 0) readonly buffer Tokens { uvec4 v[]; } tokens;
+layout(std430, binding = 1) readonly buffer Flow { vec2 v[]; } flow;
+layout(std430, binding = 2) writeonly buffer Planes { float16_t v[]; } planes;
+layout(std430, binding = 2) writeonly buffer Pixels { uvec4 v[]; } pixels;
+
+layout(push_constant) uniform Push {
+  uint plane;
+} pc;
+
+void main() {
+  const uint token = gl_GlobalInvocationID.x, side = gl_WorkGroupID.y;
+  if (token >= pc.plane) return;
+  const f16vec2 xy = f16vec2(flow.v[side * pc.plane + token]);
+  if (kByPixel) {
+    const uint at = (side * pc.plane + token) * 18u;
+    uint before = packFloat2x16(xy);
+    EACH_LINE(i) {
+      const uvec4 line = tokens.v[(side * pc.plane + token) * kLines + i];
+      pixels.v[at + i] = uvec4(before, line.xyz);
+      before = line.w;
+    }
+    pixels.v[at + 16u] = uvec4(before, 0u, 0u, 0u);
+    pixels.v[at + 17u] = uvec4(0u);
+    return;
+  }
+  const uint at = side * 130u * pc.plane + token;
+  planes.v[at] = xy.x;
+  planes.v[at + pc.plane] = xy.y;
+  EACH_LINE(i) {
+    const uvec4 line = tokens.v[(side * pc.plane + token) * kLines + i];
+    EACH_WORD(j) {
+      const f16vec2 v = halves(line[j]);
+      planes.v[at + (2u + 8u * i + 2u * j) * pc.plane] = v.x;
+      planes.v[at + (3u + 8u * i + 2u * j) * pc.plane] = v.y;
+    }
+  }
+}

@@ -21,6 +21,9 @@ struct DeviceProfile {
   bool matrix_allowed = false;   // family and driver outside the exclusion list (matrix_units_excluded)
   bool matrix_unlisted = false;  // unknown family: only where a check follows (matrix_units_unlisted)
   std::string matrix_shapes;     // tiles advertised by the driver ("16×16×16 f16→f32, …"), or empty
+  // NVIDIA's RTX cards under their driver, with what the kernels take that keep to a processor and load their
+  // matrices lane by lane (device/matrix_lanes.h, nets/gmfss/transformer_matrix.h).
+  bool matrix_lanes = false;
   // Lanes of the products of eight rows that the driver advertises and a subgroup can hold, 16 or 8; 0: none,
   // or a card with the 16 × 16 × 16 tile (take_matrix_m8).
   std::uint32_t matrix_m8_lanes = 0;
@@ -94,11 +97,13 @@ DeviceProfile profile_device(const VkContext& context);
 // The product tiles per subgroup that the driver advertises
 // (vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR) and that a kernel uses: 16 × 16 × 16 with float sums
 // (net_conv_coopmat.glsl) or float16 sums (_acc16), 8 × 16 × 16 and 8 × 8 × 16 with float sums
-// (net_conv_m8.glsl), 16 × 8 × 16 and 16 × 8 × 8 with float16 sums (artcnn_matrix.glsl); FP8 in 16 × 16 × 16
-// only places a card in its family (device/family.h, family_from_tiles).
+// (net_conv_m8.glsl), 16 × 8 × 16 and 16 × 8 × 8 with float16 sums (artcnn_matrix.glsl), 16 × 16 × 32 in
+// 8-bit integers with 32-bit sums (gmflow_attention_matrix.comp); FP8 in 16 × 16 × 16 only places a card in
+// its family (device/family.h, family_from_tiles).
 struct MatrixTiles {
   bool f32_sums = false;
   bool f16_sums = false;
+  bool s8_s32_sums = false;
   bool f8_e4m3 = false;  // FP8 E4M3 × E4M3 → float32 (VK_EXT_shader_float8) : RDNA 4, Blackwell
   // float16 × float16 → float32 in 8 × N × 16, Intel's XMX under ANV: N, 16 on Xe2 and 8 on Arc A (DG2); 0
   // without it.

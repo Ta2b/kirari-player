@@ -1,0 +1,69 @@
+#version 450
+// GMFlow's matching and its propagation of the flow near each token, at a quarter of the image
+// (gmflow_match.glsl): against the tokens of the other image within 4 of its place, which the flow has
+// already brought there; the average of their displacements corrects the flow. Then against those of its own
+// image within 1, whose flows are averaged.
+//
+// The displacements are averaged, not the places: an error of the weights does not grow with the place. A
+// neighbour outside the image does not take part in the matching; in the propagation it has a score and a
+// flow of zero.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow_match.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(constant_id = 0) const bool kPropagation = false;
+
+layout(std430, binding = 0) readonly buffer Tokens { uvec4 v[]; } tokens;  // a, b, b onto a, a onto b
+layout(std430, binding = 1) writeonly buffer Out { vec2 v[]; } result;
+layout(std430, binding = 2) readonly buffer Flow { vec2 v[]; } flow;
+// The queries' matrix, their bias, then what the bias of the keys adds to the scores: the weights of the
+// token's 128 channels and, on one more line, a constant.
+layout(std430, binding = 3) readonly buffer Weights { uvec4 v[]; } weights;
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+} pc;
+
+void main() {
+  const ivec2 size = ivec2(pc.width, pc.height), at = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(at, size))) return;
+  const int plane = size.x * size.y, first = int(gl_WorkGroupID.z) * plane, place = at.y * size.x + at.x;
+  const uint own = uint(first + place) * kLines;
+  const int keys = kPropagation ? first : first + 2 * plane;
+  vec2 query[kPairs];
+  float outside = 0.0;  // the score of a neighbour outside, less what the scores leave out
+#define TOKEN(i) tokens.v[own + i]
+  if (kPropagation) {
+    const uint kBias = 128u * kLines, kKeys = kBias + kLines;
+    EACH_LINE(i) {
+      const uvec4 bias = weights.v[kBias + i], line = TOKEN(i), more = weights.v[kKeys + i];
+      EACH_WORD(j) {
+        query[4u * i + j] = vec2(halves(bias[j]));
+        outside -= dot(unpackHalf2x16(line[j]), unpackHalf2x16(more[j]));
+      }
+    }
+    outside = (outside - uintBitsToFloat(weights.v[kKeys + kLines].x)) * kScale;
+    GMFLOW_PROJECT(query, TOKEN, weights.v, 0u)
+  } else {
+    EACH_LINE(i) { const uvec4 line = TOKEN(i); EACH_WORD(j) query[4u * i + j] = vec2(halves(line[j])); }
+  }
+  const int radius = kPropagation ? 1 : 4;
+  Average mean = no_average();
+  [[dont_unroll]] for (int down = -radius; down <= radius; ++down) {
+    [[dont_unroll]] for (int right = -radius; right <= radius; ++right) {
+      const ivec2 to = at + ivec2(right, down);
+      if (any(lessThan(to, ivec2(0))) || any(greaterThanEqual(to, size))) {
+        if (kPropagation) weigh(mean, outside, vec2(0.0));
+        continue;
+      }
+      const int key = to.y * size.x + to.x;
+#define KEY(i) tokens.v[uint(keys + key) * kLines + (i)]
+      GMFLOW_SCORE(score, query, KEY)
+      weigh(mean, score, kPropagation ? flow.v[first + key] : vec2(right, down));
+    }
+  }
+  const vec2 value = mean.sum / mean.total;
+  result.v[first + place] = kPropagation ? value : flow.v[first + place] + value;
+}

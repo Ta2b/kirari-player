@@ -75,6 +75,21 @@ kirari_add_spirv(kirari_vk_compute
   NAMESPACE kirari::gpu::vk::spirv
   SHADERS
     ${tensor_shaders}
+    "${glsl}/gmflow_attention.comp"
+    "${glsl}/gmflow_attention_matrix.comp"
+    "${glsl}/gmflow_convex.comp"
+    "${glsl}/gmflow_global.comp"
+    "${glsl}/gmflow_global_matrix.comp"
+    "${glsl}/gmflow_keys_matrix.comp"
+    "${glsl}/gmflow_local.comp"
+    "${glsl}/gmflow_mask_input.comp"
+    "${glsl}/gmflow_mlp.comp"
+    "${glsl}/gmflow_mlp_matrix.comp"
+    "${glsl}/gmflow_quarter.comp"
+    "${glsl}/gmflow_tokens.comp"
+    "${glsl}/gmfss_pair_flow.comp"
+    "${glsl}/gmfss_pair_metric.comp"
+    "${glsl}/gmfss_pair_metric_input.comp"
     "${glsl}/rife_fused_tables.comp"
     "${glsl}/tfix_fused_blend.comp"
     "${glsl}/tfix_fused_carry.comp"
@@ -92,6 +107,11 @@ kirari_add_spirv(kirari_vk_compute
     "ingest_chroma_h_planes|${glsl}/ingest_chroma_h.comp|KIRARI_FROM_PLANES"
     "ingest_combine_planes|${glsl}/ingest_combine.comp|KIRARI_FROM_PLANES"
     "ingest_combine_planes_f16|${glsl}/ingest_combine.comp|KIRARI_FROM_PLANES,KIRARI_TENSOR_F16"
+  # On Turing: products by eight channels, and eight subgroups to a group rather than four, a processor holding
+  # a single group of them.
+    "gmflow_attention_matrix_by8|${glsl}/gmflow_attention_matrix.comp|KIRARI_MATRIX_EIGHT,SUBGROUPS=8"
+    "gmflow_global_matrix_by8|${glsl}/gmflow_global_matrix.comp|KIRARI_MATRIX_EIGHT,SUBGROUPS=8"
+    "gmflow_mlp_matrix_by8|${glsl}/gmflow_mlp_matrix.comp|KIRARI_MATRIX_EIGHT"
   # GMFSS splat with the native atomic float addition (VK_EXT_shader_atomic_float).
     "gmfss_splat_atomic|${glsl}/gmfss_splat.comp|KIRARI_ATOMIC_FLOAT"
     "gmfss_splat_atomic_f16|${glsl}/gmfss_splat.comp|KIRARI_ATOMIC_FLOAT,KIRARI_TENSOR_F16"

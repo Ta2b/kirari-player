@@ -144,6 +144,12 @@ class ScratchShare {
 // and does not read what it writes, like the atomic additions of splats onto distinct sums).
 enum class DispatchOrder : std::uint8_t { AfterPrevious, BesidePrevious };
 
+// What a shader reaches by address.
+struct Reached {
+  std::span<const BufferView> reads;
+  std::span<const BufferView> writes;
+};
+
 class Recorder {
  public:
   // Refusal: those of DescriptorArena::create, VulkanCallFailed.
@@ -183,6 +189,11 @@ class Recorder {
                 std::array<std::uint32_t, 3> groups, DispatchOrder order = DispatchOrder::AfterPrevious,
                 std::uintptr_t images_key = Recording::kImageAccess);
 
+  // The same for a shader that no binding ties to its buffers: it reaches them by the addresses of its push
+  // block (address_of), and the caller says which ones it reads and writes. Refusal: those of dispatch.
+  Done dispatch_reaching(const Pipeline& pipeline, const Reached& reached, std::span<const std::byte> push,
+                         std::array<std::uint32_t, 3> groups);
+
   // Fills the view with value at each execution (offset and size multiples of 4), after a barrier if a
   // command since the last one has touched the range.
   Done fill(const BufferView& view, std::uint32_t value);
@@ -210,6 +221,12 @@ class Recorder {
     bool write = true;
   };
   Done open() const;
+  // The groups of a dispatch are within the device's limits.
+  Done check_groups(const Pipeline& pipeline, const std::array<std::uint32_t, 3>& groups) const;
+  // Binds the pipeline and its set, writes the push block and launches the groups.
+  Done launch(const Pipeline& pipeline, std::span<const BufferView> buffers,
+              std::span<const VkImageView> images, std::span<const std::byte> push,
+              const std::array<std::uint32_t, 3>& groups);
   // A command since the last barrier has written one of these views, or touched it if it is written (writes:
   // bit i for view i; all written by default), or an image if images.
   bool depends(std::span<const BufferView> buffers, bool images,

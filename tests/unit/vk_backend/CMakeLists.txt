@@ -31,6 +31,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_cn_wino_test.cpp
     net_conv_coopmat_test.cpp
     net_conv_m8_test.cpp
+    net_conv_planes_test.cpp
     net_conv_resident_matrix_test.cpp
     net_conv_resident_wino_test.cpp
     net_conv_matrix_wino_test.cpp
@@ -69,7 +70,12 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_weights_columns_test.cpp
     drba_fused_chain_test.cpp
     drba_fused_test.cpp
+    gmfss_flow_test.cpp
+    gmfss_flow_tiles_test.cpp
     gmfss_ops_test.cpp
+    gmfss_pair_bench_test.cpp
+    gmfss_pair_chain_test.cpp
+    gmfss_pair_image_test.cpp
     rife_fused_bench_test.cpp
     drba_fused_bench_test.cpp
     net_isa_audit_test.cpp
@@ -82,7 +88,12 @@ kirari_add_unit_tests(vk_backend DEVICE
     rife_encoder_test.cpp
     rife_fused_test.cpp
     ring_warp_test.cpp
+    ../backend_cuda/conv_reference.cpp
+    ../backend_cuda/gmflow_reference.cpp
     ../vk_compute/storage_image.cpp
+    # The passes and the measurement of the player's verdict (gmfss_pair_image_test.cpp), without the player.
+    ${PROJECT_SOURCE_DIR}/src/app/play/engines/kernel_verdict.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/play/engines/verdict_probes.cpp
     slice_ops_test.cpp
     matrix_shared_test.cpp
     spirv_shared.cpp

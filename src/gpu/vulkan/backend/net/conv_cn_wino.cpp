@@ -312,7 +312,7 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
        {detail::div_up(yc.w, tile_width), detail::div_up(yc.h, 2 * pairs), x->desc.n});
   // One subgroup per row pair and channel part: 32 invocations required.
   if (target_.subgroup_size != detail::kSubgroup) program_.dispatches.back().subgroup = detail::kSubgroup;
-  if (gate) absorb_gate(index, *gate);
+  if (gate) absorb(index, std::array{*gate});
   return {};
 }
 

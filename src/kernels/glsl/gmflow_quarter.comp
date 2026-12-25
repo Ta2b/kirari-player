@@ -1,0 +1,67 @@
+#version 450
+// What enters GMFlow's transformer at a quarter of the image (gmflow.glsl): the tokens of both images, then
+// those of each displaced by the flow found at an eighth, all with their positions; and this flow at a
+// quarter. The flow is enlarged between aligned corners; the displaced tokens are bilinear, zero outside.
+// Images: a, b, b brought onto a, a brought onto b; their tokens go where the first block looks for them.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow.glsl"
+#include "bilinear.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;  // the lines of a token, tokens
+
+layout(std430, binding = 0) readonly buffer Features { uvec4 v[]; } features;
+layout(std430, binding = 1) readonly buffer Positions { uvec4 v[]; } positions;
+layout(std430, binding = 2) readonly buffer Coarse { vec2 v[]; } coarse;  // from a to b, then from b to a
+layout(std430, binding = 3) writeonly buffer Out { uvec4 v[]; } tokens;
+layout(std430, binding = 4) writeonly buffer Flow { vec2 v[]; } flow;
+layout(std430, binding = 5) readonly buffer Places { uint v[]; } places;  // of the tokens of an image
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+  uint window_width;
+  uint window_height;
+  uint stride;  // places from an image to the next
+} pc;
+
+vec2 enlarged(uint side, uvec2 at) {
+  const ivec2 half_size = ivec2(pc.width, pc.height) / 2;
+  const vec2 p = vec2(at) * (vec2(half_size - 1) / vec2(pc.width - 1u, pc.height - 1u));
+  const ivec2 low = ivec2(p), high = min(low + 1, half_size - 1);
+  const vec2 f = p - vec2(low);
+  const int first = int(side) * half_size.x * half_size.y;
+  const vec2 a = coarse.v[first + low.y * half_size.x + low.x], b = coarse.v[first + low.y * half_size.x + high.x];
+  const vec2 c = coarse.v[first + high.y * half_size.x + low.x], d = coarse.v[first + high.y * half_size.x + high.x];
+  return 2.0 * vec2(bilinear_blend(a.x, b.x, c.x, d.x, f.x, f.y), bilinear_blend(a.y, b.y, c.y, d.y, f.x, f.y));
+}
+
+void main() {
+  const uint plane = pc.width * pc.height, token = gl_GlobalInvocationID.y, i = gl_GlobalInvocationID.x;
+  if (token >= plane) return;
+  const uint image = gl_WorkGroupID.z;
+  const uvec2 at = uvec2(token % pc.width, token / pc.width);
+  vec4 near = vec4(0.0), far = vec4(0.0);  // the channels of the line, the even ones then the odd ones
+  if (image < 2u) {
+    const uvec4 line = features.v[(image * plane + token) * kLines + i];
+    EACH_WORD(j) { const vec2 v = unpackHalf2x16(line[j]); near[j] = v.x; far[j] = v.y; }
+  } else {
+    const uint side = image - 2u;
+    const vec2 f = enlarged(side, at);
+    if (i == 0u) flow.v[side * plane + token] = f;
+    // Bounded: a flow out of proportion does not reach the conversions, all its neighbours are outside.
+    const ivec2 size = ivec2(pc.width, pc.height);
+    const vec2 p = min(max(vec2(at) + f, vec2(-2.0)), vec2(size) + 1.0), low = floor(p), part = p - low;
+    [[unroll]] for (int corner = 0; corner < 4; ++corner) {
+      const ivec2 to = ivec2(low) + ivec2(corner & 1, corner >> 1);
+      if (any(lessThan(to, ivec2(0))) || any(greaterThanEqual(to, size))) continue;
+      const float share = ((corner & 1) != 0 ? part.x : 1.0 - part.x) * ((corner >> 1) != 0 ? part.y : 1.0 - part.y);
+      const uvec4 line = features.v[((1u - side) * plane + uint(to.y * size.x + to.x)) * kLines + i];
+      EACH_WORD(j) { const vec2 v = unpackHalf2x16(line[j]); near[j] += share * v.x; far[j] += share * v.y; }
+    }
+  }
+  const uint axis = i < 8u ? at.y % pc.window_height : pc.window_height + at.x % pc.window_width;
+  const uvec4 added = positions.v[axis * 8u + i % 8u];
+  uvec4 line;
+  EACH_WORD(j) line[j] = packFloat2x16(f16vec2(near[j], far[j]) + halves(added[j]));
+  tokens.v[(image * pc.stride + places.v[token]) * kLines + i] = line;
+}

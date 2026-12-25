@@ -13,6 +13,7 @@
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/conv_matrix_wino.h"
+#include "gpu/vulkan/backend/net/conv_planes.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
 #include "gpu/vulkan/backend/net/conv_resident_wino.h"
@@ -339,6 +340,10 @@ bool cn_wino_choice(const KernelChoice& choice) {
 // NOLINTBEGIN(bugprone-return-const-ref-from-parameter)
 const KernelChoice& recipe_choice(const Target& target, const KernelChoice& chosen,
                                   std::span<const KernelChoice> candidates, std::uint64_t pixels) {
+  // An input in planes: the direct kernel, the only other one that reads it, goes through it value by value.
+  if (const auto planes = std::ranges::find(candidates, detail::kPlanes, &KernelChoice::variant);
+      planes != candidates.end())
+    return *planes;
   // On a large grid, cN_wino in float16 sums (fused SPAN gate) goes ahead of everything: SPAN b8f64, RTX 4070
   // Ti, in playback, verification checked: 15.5 ms with c64_wino against 19.4 with coopmat_acc16 halo tiles
   // at 1080p, 3.65 against 4.51 ms at 540p. In float sums, at 64 channels, the choice stays. On a small grid,

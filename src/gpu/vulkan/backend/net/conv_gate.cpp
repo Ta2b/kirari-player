@@ -25,22 +25,8 @@ bool pointwise(const Window& win) {
 // graph output nor an alias.
 bool private_result(const lower::Graph& graph, const lower::ConvAttrs& attrs, lower::TensorId v,
                     std::span<const lower::Alias> aliases) {
-  if (attrs.epilogue.residual || attrs.epilogue.gate || attrs.epilogue.space > 1 ||
-      std::ranges::contains(graph.outputs, v))
-    return false;
-  if (!aliases.empty() && aliases[v].parent != lower::kNoTensor) return false;
-  return std::ranges::none_of(aliases, [&](const lower::Alias& a) { return a.parent == v; });
-}
-
-// The only node that reads v after node; nothing if there are several (v must then exist) or none.
-std::optional<std::size_t> sole_reader(const lower::Graph& graph, std::size_t node, lower::TensorId v) {
-  std::optional<std::size_t> reader;
-  for (std::size_t k = node + 1; k < graph.nodes.size(); ++k) {
-    if (!std::ranges::contains(graph.nodes[k].inputs, v)) continue;
-    if (reader) return std::nullopt;
-    reader = k;
-  }
-  return reader;
+  return !attrs.epilogue.residual && !attrs.epilogue.gate && attrs.epilogue.space <= 1 &&
+         unseen(graph, v, aliases);
 }
 
 // SPAN's gate: a 1 × 1 Conv with a fused gate, read on v, with a residual distinct from v.
@@ -107,15 +93,6 @@ std::expected<Binding, Refusal> Lowerer::gate_residual(const lower::Node& gate, 
   e.lr = r->desc.order;
   e.crp = r->desc.cp;
   return r->binding;
-}
-
-void Lowerer::absorb_gate(std::size_t conv, std::size_t gate) {
-  absorbed_.resize(graph_.nodes.size(), false);
-  absorbed_[gate] = true;
-  // The output of the 3 × 3, never written, is stored in the gate's: its life thus starts at this node, and
-  // the memory plan does not give it the place of a tensor that this dispatch still reads.
-  aliases_.resize(graph_.tensors.size());
-  aliases_[graph_.nodes[conv].outputs[0]] = {.parent = graph_.nodes[gate].outputs[0]};
 }
 
 }  // namespace kirari::gpu::vk::net

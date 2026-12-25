@@ -1,0 +1,43 @@
+#version 450
+// The flow of the pair of GMFSS Fortuna Union at one of its levels (kernels/spec/gmfss.h), the first two
+// planes of motion{side}_{level}: the flow itself at level 1; at levels 2 and 3, that of the middle of 2 × 2
+// or 4 × 4 pixels, divided by as much. Every value goes through a float16, as in the graph.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_16bit_storage : require
+#include "half.glsl"
+#include "bilinear.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) readonly buffer Fine { vec2 v[]; } fine;  // from a to b, then from b to a
+layout(std430, binding = 1) writeonly buffer Motion { float16_t v[]; } motion;
+
+layout(push_constant) uniform Push {
+  uint width;  // of the level
+  uint height;
+  uint side;
+  uint reduced;  // 1, 2 or 4
+} pc;
+
+vec2 at_level_one(uint x, uint y) {
+  const vec2 v = fine.v[pc.side * pc.width * pc.height * pc.reduced * pc.reduced + y * pc.width * pc.reduced + x];
+  return vec2(half_rounded(v.x), half_rounded(v.y));
+}
+
+void main() {
+  const uvec2 at = gl_GlobalInvocationID.xy;
+  if (at.x >= pc.width || at.y >= pc.height) return;
+  vec2 value;
+  if (pc.reduced == 1u) {
+    value = at_level_one(at.x, at.y);
+  } else {
+    const uint x = at.x * pc.reduced + pc.reduced / 2u - 1u, y = at.y * pc.reduced + pc.reduced / 2u - 1u;
+    const vec2 a = at_level_one(x, y), b = at_level_one(x + 1u, y);
+    const vec2 c = at_level_one(x, y + 1u), d = at_level_one(x + 1u, y + 1u);
+    value = vec2(half_rounded(bilinear_blend(a.x, b.x, c.x, d.x, 0.5, 0.5)),
+                 half_rounded(bilinear_blend(a.y, b.y, c.y, d.y, 0.5, 0.5))) / float(pc.reduced);
+  }
+  const uint i = at.y * pc.width + at.x;
+  motion.v[i] = float16_t(value.x);
+  motion.v[pc.width * pc.height + i] = float16_t(value.y);
+}

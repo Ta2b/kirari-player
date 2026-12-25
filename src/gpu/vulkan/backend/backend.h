@@ -210,6 +210,11 @@ class VulkanBackend final : public Backend {
   std::expected<Artifact, Refusal> build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_fused(const Artifact& artifact);
+  // GMFSS's pair in pieces (nets/gmfss/backend.cpp): a ".gmfsspieces" manifest builds its three networks;
+  // load joins them through GMFlow's kernels (nets/gmfss/pair_engine.h).
+  std::expected<Artifact, Refusal> build_gmfss_pair(const ModelSpec& model, const ShapeSet& shapes,
+                                                    Progress& progress);
+  std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_pair(const Artifact& artifact);
   // A network by the graph: everything that has no engine of its own.
   std::expected<Artifact, Refusal> build_graph(const ModelSpec& model, const ShapeSet& shapes,
                                                Progress& progress);

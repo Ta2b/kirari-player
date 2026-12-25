@@ -1,0 +1,91 @@
+#version 450
+// The dense network that ends a block of GMFlow's transformer (gmflow.glsl): x + LayerNorm(W2 · GELU(W1 ·
+// [x, message])). Reference: onnx/gmflow_mlp_plan.h.
+//
+// An invocation is a token. The hidden units go by one at a time: the product of the unit's 256 weights by
+// the two tokens, its GELU, then its share of the 128 outputs; the hidden layer is never stored. The outputs
+// are summed in float16 over 32 units at a time: over all of them, they lose 4 dB of the motion.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow.glsl"
+
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer Tokens { uvec4 v[]; } tokens;
+layout(std430, binding = 1) readonly buffer Message { uvec4 v[]; } message;
+layout(std430, binding = 2) writeonly buffer Out { uvec4 v[]; } result;
+// Unit after unit, the weights of its 256 inputs then those of the 128 outputs; then gamma and beta.
+layout(std430, binding = 3) readonly buffer Weights { uvec4 v[]; } weights;
+
+layout(push_constant) uniform Push {
+  uint count;  // tokens
+  uint hidden;
+  float epsilon;
+} pc;
+
+const uint kRun = 32u;
+
+shared uvec4 sums[gl_WorkGroupSize.x * kLines];
+
+// The GELU, x · (1 + erf(x / √2)) / 2, to 1e-5: x or 0, less |x| · (1 - erf) / 2, a power of two.
+float gelu(float v) {
+  const float a = min(abs(v), 7.0);
+  float power = fma(4.160934e-3, a, -4.5732595e-2);
+  power = fma(power, a, -0.46493378);
+  power = fma(power, a, -1.1495658);
+  power = fma(power, a, -1.0);
+  return max(v, 0.0) - a * exp2(power);
+}
+
+void main() {
+  const uint token = gl_GlobalInvocationID.x * kLines;
+  if (gl_GlobalInvocationID.x >= pc.count) return;
+  f16vec2 x[kPairs], m[kPairs], sum[kPairs];
+  EACH_LINE(i) {
+    const uvec4 a = tokens.v[token + i], b = message.v[token + i];
+    EACH_WORD(j) {
+      x[4u * i + j] = halves(a[j]);
+      m[4u * i + j] = halves(b[j]);
+      sum[4u * i + j] = f16vec2(0.0);
+    }
+  }
+  const uint mine = gl_LocalInvocationID.x * kLines;
+  EACH_LINE(i) sums[mine + i] = uvec4(0u);
+  [[dont_unroll]] for (uint first = 0u; first < pc.hidden; first += kRun) {
+    [[dont_unroll]] for (uint unit = first; unit < first + kRun; ++unit) {
+      const uint at = unit * 3u * kLines;
+      float input_sum = 0.0;
+      EACH_WORD(part) {
+        f16vec2 near = f16vec2(0.0), far = f16vec2(0.0);
+        EACH_WORD(n) {
+          const uint i = 4u * part + n;
+          const uvec4 a = weights.v[at + i], b = weights.v[at + kLines + i];
+          EACH_WORD(j) {
+            near = fma(x[4u * i + j], halves(a[j]), near);
+            far = fma(m[4u * i + j], halves(b[j]), far);
+          }
+        }
+        input_sum += dot(vec2(near), vec2(1.0)) + dot(vec2(far), vec2(1.0));
+      }
+      const f16vec2 value = f16vec2(gelu(input_sum));
+      EACH_LINE(i) {
+        const uvec4 c = weights.v[at + 2u * kLines + i];
+        EACH_WORD(j) sum[4u * i + j] = fma(value, halves(c[j]), sum[4u * i + j]);
+      }
+    }
+    GMFLOW_GATHER(sums[mine + i_], sum, 1.0)
+  }
+  vec2 mixed[kPairs];
+  EACH_LINE(i) { const uvec4 line = sums[mine + i]; EACH_WORD(j) mixed[4u * i + j] = unpackHalf2x16(line[j]); }
+  Norm norm;
+  GMFLOW_NORM(norm, mixed, pc.epsilon)
+  EACH_LINE(i) {
+    const uvec4 gamma = weights.v[pc.hidden * 3u * kLines + i];
+    const uvec4 beta = weights.v[pc.hidden * 3u * kLines + kLines + i];
+    uvec4 line;
+    EACH_WORD(j) {
+      const vec2 y = mixed[4u * i + j] * norm.gain + norm.offset;
+      line[j] = packHalf2x16(vec2(x[4u * i + j]) + y * vec2(halves(gamma[j])) + vec2(halves(beta[j])));
+    }
+    result.v[token + i] = line;
+  }
+}

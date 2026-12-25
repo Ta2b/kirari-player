@@ -190,6 +190,12 @@ Done run(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, 
          std::span<const VkImageView> images, std::span<const std::byte> push,
          std::array<std::uint32_t, 3> groups, DispatchOrder order = DispatchOrder::AfterPrevious,
          std::uint32_t subgroup_size = 0);
+// Like run, for a shader without a binding, which reaches its buffers by the addresses of its push block
+// (Recorder::dispatch_reaching).
+Done run_reaching(PipelineCache& pipelines, Recorder& recorder, std::string_view shader,
+                  std::span<const std::uint32_t> constants, const Reached& reached,
+                  std::span<const std::byte> push, std::array<std::uint32_t, 3> groups,
+                  std::uint32_t subgroup_size = 0);
 // Like run, for a shader that samples images between their texels (PipelineDesc::linear): its buffers, the
 // images that it writes, then those that it samples, all of the same set (ImageSet::key).
 struct Textures {

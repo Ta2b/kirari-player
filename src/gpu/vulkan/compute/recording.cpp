@@ -231,6 +231,36 @@ std::expected<BufferView, Refusal> Recorder::parameter(std::uint32_t value) {
 
 // --- Commands ---
 
+Done Recorder::check_groups(const Pipeline& pipeline, const std::array<std::uint32_t, 3>& groups) const {
+  const DeviceCaps& caps = context_->caps();
+  for (std::size_t axis = 0; axis < groups.size(); ++axis) {
+    if (groups[axis] == 0 || groups[axis] > caps.max_workgroup_count[axis]) {
+      return refuse(RefusalCode::FeatureUnavailable,
+                    std::format("{}: {} groups on axis {}, from 1 to {} allowed", pipeline.name(),
+                                groups[axis], axis, caps.max_workgroup_count[axis]));
+    }
+  }
+  return {};
+}
+
+Done Recorder::launch(const Pipeline& pipeline, std::span<const BufferView> buffers,
+                      std::span<const VkImageView> images, std::span<const std::byte> push,
+                      const std::array<std::uint32_t, 3>& groups) {
+  auto set = recording_->arena_.bind(pipeline, buffers, images);
+  if (!set) return std::unexpected(set.error());
+  const DeviceFunctions& fn = context_->fn();
+  const VkCommandBuffer cb = recording_->command_buffer_;
+  fn.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.handle());
+  fn.vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.layout(), 0, 1, &*set, 0, nullptr);
+  if (!push.empty()) {
+    fn.vkCmdPushConstants(cb, pipeline.layout(), VK_SHADER_STAGE_COMPUTE_BIT, 0,
+                          static_cast<std::uint32_t>(push.size()), push.data());
+  }
+  fn.vkCmdDispatch(cb, groups[0], groups[1], groups[2]);
+  ++recording_->dispatches_;
+  return {};
+}
+
 Done Recorder::dispatch(const Pipeline& pipeline, std::span<const BufferView> buffers,
                         std::span<const VkImageView> images, std::span<const std::byte> push,
                         std::array<std::uint32_t, 3> groups, DispatchOrder order, std::uintptr_t images_key) {
@@ -245,33 +275,43 @@ Done Recorder::dispatch(const Pipeline& pipeline, std::span<const BufferView> bu
   for (std::size_t i = 0; i < buffers.size(); ++i) {
     if (auto ok = check_view(buffers[i], std::format("{} binding {}", pipeline.name(), i)); !ok) return ok;
   }
-  const DeviceCaps& caps = context_->caps();
-  for (std::size_t axis = 0; axis < groups.size(); ++axis) {
-    if (groups[axis] == 0 || groups[axis] > caps.max_workgroup_count[axis]) {
-      return refuse(RefusalCode::FeatureUnavailable,
-                    std::format("{}: {} groups on axis {}, from 1 to {} allowed", pipeline.name(),
-                                groups[axis], axis, caps.max_workgroup_count[axis]));
-    }
-  }
-  auto set = recording_->arena_.bind(pipeline, buffers, images);
-  if (!set) return std::unexpected(set.error());
-
+  if (auto ok = check_groups(pipeline, groups); !ok) return ok;
   std::uint64_t writes = ~std::uint64_t{0};
   for (std::uint32_t i = 0; i < buffers.size() && i < 64; ++i) {
     if (pipeline.reads_only(i)) writes &= ~(std::uint64_t{1} << i);
   }
   if (order == DispatchOrder::AfterPrevious && depends(buffers, !images.empty(), writes)) barrier();
-  const DeviceFunctions& fn = context_->fn();
-  const VkCommandBuffer cb = recording_->command_buffer_;
-  fn.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.handle());
-  fn.vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.layout(), 0, 1, &*set, 0, nullptr);
-  if (!push.empty()) {
-    fn.vkCmdPushConstants(cb, pipeline.layout(), VK_SHADER_STAGE_COMPUTE_BIT, 0,
-                          static_cast<std::uint32_t>(push.size()), push.data());
-  }
-  fn.vkCmdDispatch(cb, groups[0], groups[1], groups[2]);
-  ++recording_->dispatches_;
+  if (auto ok = launch(pipeline, buffers, images, push, groups); !ok) return ok;
   touch(buffers, images.empty() ? 0 : images_key, writes);
+  return {};
+}
+
+Done Recorder::dispatch_reaching(const Pipeline& pipeline, const Reached& reached,
+                                 std::span<const std::byte> push, std::array<std::uint32_t, 3> groups) {
+  if (auto ok = open(); !ok) return ok;
+  if (!context_->caps().enabled.buffer_device_address)
+    return refuse(RefusalCode::FeatureUnavailable, std::format("{}: no buffer addresses", pipeline.name()));
+  if (pipeline.buffers() != 0 || pipeline.images() + pipeline.sampled() != 0 ||
+      push.size() != pipeline.push_bytes()) {
+    return refuse(RefusalCode::InputMismatch,
+                  std::format("{}: {} buffers, {} images and {} B of push, none, none and {} expected",
+                              pipeline.name(), pipeline.buffers(), pipeline.images() + pipeline.sampled(),
+                              push.size(), pipeline.push_bytes()));
+  }
+  std::vector<BufferView> views(reached.reads.begin(), reached.reads.end());
+  views.insert(views.end(), reached.writes.begin(), reached.writes.end());
+  if (views.size() > 64)
+    return refuse(RefusalCode::InputMismatch, std::format("{}: {} views", pipeline.name(), views.size()));
+  for (const BufferView& view : views) {
+    if (view.buffer == VK_NULL_HANDLE || view.size == 0)
+      return refuse(RefusalCode::InputMismatch, std::format("{}: empty buffer view", pipeline.name()));
+  }
+  if (auto ok = check_groups(pipeline, groups); !ok) return ok;
+  std::uint64_t writes = 0;
+  for (std::size_t i = reached.reads.size(); i < views.size(); ++i) writes |= std::uint64_t{1} << i;
+  if (depends(views, false, writes)) barrier();
+  if (auto ok = launch(pipeline, {}, {}, push, groups); !ok) return ok;
+  touch(views, 0, writes);
   return {};
 }
 

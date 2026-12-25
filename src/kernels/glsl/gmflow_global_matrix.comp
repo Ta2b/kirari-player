@@ -1,0 +1,215 @@
+#version 450
+// GMFlow's global matching and its propagation of the flow (gmflow_global.comp) on matrix units
+// (gmflow_matrix.glsl). A subgroup keeps a tile of 32 queries in its registers; the keys, a tile after the
+// other, go through one of two places of shared memory while the products read the other.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow_matrix.glsl"
+
+#ifndef SUBGROUPS
+#define SUBGROUPS 4
+#endif
+layout(local_size_x = 32 * SUBGROUPS) in;
+
+layout(constant_id = 0) const bool kPropagation = false;
+
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Word { uint v; };
+layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Vector { vec2 v; };
+layout(buffer_reference, std430, buffer_reference_align = 8) writeonly buffer VectorOut { vec2 v; };
+
+layout(push_constant) uniform Push {
+  Line tokens;       // of both images: [image][token][16 lines]
+  Vector flow;       // by token: what the propagation averages
+  VectorOut result;  // the same
+  Line weights;      // of the propagation's queries: [8 outputs][8 inputs][32 lanes], then their bias
+  uint width;
+  uint plane;  // tokens of an image
+} pc;
+
+// A key takes a line more than its channels: its place, or its flow. Seventeen lines apart, the keys that a
+// load reads together are in different banks.
+const uint kRow = 17u, kPlace = 32u * kRow, kGroup = 32u * SUBGROUPS, kLinesEach = 512u / kGroup;
+shared uvec4 places[2u * kPlace];
+
+const float kScale = 1.4426950408889634 / 11.313708498984761;  // log2(e) / √128: the weights are powers of two
+
+// The tile `from` of the keys, asked for by parts, then put in a place.
+#define ASK(from)                                                                                              \
+  {                                                                                                            \
+    [[unroll]] for (uint i = 0u; i < kLinesEach; ++i)                                                          \
+      next[i] = (keys + int(min((from) * 32u + (id + kGroup * i) / 16u, pc.plane - 1u) * 16u + (id & 15u))).v; \
+    const uint key_ = min((from) * 32u + id, pc.plane - 1u);                                                   \
+    next_value = kPropagation ? (flow + int(key_)).v : vec2(key_ % pc.width, key_ / pc.width);                 \
+  }
+#define PUT(place)                                                                                        \
+  {                                                                                                       \
+    [[unroll]] for (uint i = 0u; i < kLinesEach; ++i) {                                                   \
+      const uint l_ = id + kGroup * i;                                                                    \
+      places[(place) * kPlace + (l_ >> 4u) * kRow + (l_ & 15u)] = next[i];                                \
+    }                                                                                                     \
+    if (id < 32u) places[(place) * kPlace + id * kRow + 16u] = uvec4(floatBitsToUint(next_value), 0u, 0u); \
+  }
+
+// --- A turn ---
+
+// The scores of a tile of keys: C, 32 queries by 32 keys, in [half of the queries][half of the keys]. Among
+// the products, the softmax of the scores L of the tile before: the weight of a value is 2^(score - top), top
+// being the largest score so far, which the sums follow.
+#define LARGEST(L, m)                                             \
+  TWO(r) {                                                        \
+    float top_ = -1e9;                                            \
+    TWO(h) FOUR(e) top_ = max(top_, OF_A(L[m][h], 4u * r + e));   \
+    top_ = max(top_ * kScale, top[m][r]);                         \
+    const float by_ = exp2(top[m][r] - top_);                     \
+    top[m][r] = top_;                                             \
+    total[m][r] *= by_;                                           \
+    sum[m][r] *= by_;                                             \
+  }
+#define WEIGH(L, m, h)                                                         \
+  TWO(r) FOUR(e) {                                                             \
+    const float w_ = exp2(fma(OF_A(L[m][h], 4u * r + e), kScale, -top[m][r])); \
+    total[m][r] += w_;                                                         \
+    sum[m][r] = fma(vec2(w_), value[4u * (h) + e], sum[m][r]);                 \
+  }
+#define SOFTMAX(L, t)             \
+  if ((t) == 0u) LARGEST(L, 0u)   \
+  if ((t) == 1u) LARGEST(L, 1u)   \
+  if ((t) == 2u) WEIGH(L, 0u, 0u) \
+  if ((t) == 3u) WEIGH(L, 0u, 1u) \
+  if ((t) == 4u) WEIGH(L, 1u, 0u) \
+  if ((t) == 5u) WEIGH(L, 1u, 1u)
+#define NOTHING(L, t)
+#define COMPARE(place, C, L, AMONG)                                                 \
+  {                                                                                 \
+    TWO(m) TWO(h) { CLEAR(float, C[m][h]) }                                         \
+    EIGHT(t) {                                                                      \
+      TWO(h) {                                                                      \
+        FACTOR_B b_;                                                                \
+        LOAD_COLUMNS(b_, places, ((place) * 32u + (h) * 16u) * kRow + (t) * 2u, kRow) \
+        TWO(m) { ADD_PRODUCT(C[m][h], query[m][t], b_) }                            \
+      }                                                                             \
+      AMONG(L, t)                                                                   \
+    }                                                                               \
+  }
+// The key of a half tile that the element e of a lane, among the first four, scores.
+uint key_of(uint e) {
+  return 2u * (gl_SubgroupInvocationID & 3u) + (e & 1u) + 8u * (e >> 1u & 1u);
+}
+// The values of the keys whose scores a lane holds.
+#define VALUES(place)              \
+  TWO(h) FOUR(e) value[4u * h + e] = \
+      uintBitsToFloat(places[((place) * 32u + 16u * h + key_of(e)) * kRow + 16u].xy);
+
+void main() {
+  const uint lane = gl_SubgroupInvocationID, quad = lane & 3u, g = lane >> 2u, id = gl_LocalInvocationID.x;
+  const uint side = gl_WorkGroupID.y, tiles = (pc.plane + 31u) / 32u;
+  const uint first = (gl_WorkGroupID.x * SUBGROUPS + gl_SubgroupID) * 32u;
+  Line keys = pc.tokens + int((kPropagation ? side : 1u - side) * pc.plane * 16u);
+  Line own = pc.tokens + int(side * pc.plane * 16u);
+  Vector flow = pc.flow + int(side * pc.plane);
+
+  // --- The queries ---
+  FACTOR_A query[2][8];
+  uvec4 next[kLinesEach];
+  vec2 next_value;
+  ASK(0u)
+  if (kPropagation) {
+    FACTOR_A x[2][8];
+    TWO(m) TWO(r) FOUR(i) {
+      const uvec4 line = (own + int(min(first + 16u * m + g + 8u * r, pc.plane - 1u) * 16u + quad + 4u * i)).v;
+      TWO(h) TWO(e) {
+        const f16vec2 pair = halves(line[2u * h + e]);
+        OF_A(x[m][2u * i + h], 4u * r + 2u * e) = pair.x;
+        OF_A(x[m][2u * i + h], 4u * r + 2u * e + 1u) = pair.y;
+      }
+    }
+    Line weights = pc.weights + int(lane);
+    EIGHT(n) {
+      SUMS(float) y[2];
+      TWO(m) { CLEAR(float, y[m]) }
+      EIGHT(k) {
+        FACTOR_B w;
+        TILE(OF_B, w, (weights + int((8u * n + k) * 32u)).v)
+        TWO(m) { ADD_PRODUCT(y[m], x[m][k], w) }
+      }
+      TWO(h) {
+        const vec2 bias = vec2(halves((Word(pc.weights + int(64u * 32u + 2u * n + h)) + int(quad)).v));
+        TWO(m) TWO(r) TWO(e)
+          OF_A(query[m][n], 4u * r + 2u * h + e) = float16_t(OF_A(y[m], 4u * r + 2u * h + e) + bias[e]);
+      }
+    }
+  } else {
+    TWO(m) TWO(r) EIGHT(t) TWO(h) {
+      const uint token = min(first + 16u * m + g + 8u * r, pc.plane - 1u);
+      const f16vec2 pair = halves((Word(own + int(token * 16u + 2u * t + h)) + int(quad)).v);
+      TWO(e) OF_A(query[m][t], 4u * r + 2u * h + e) = pair[e];
+    }
+  }
+
+  // --- The turns ---
+  float top[2][2], total[2][2];
+  vec2 sum[2][2], value[8];
+  TWO(m) TWO(r) {
+    top[m][r] = -1e9;
+    total[m][r] = 0.0;
+    sum[m][r] = vec2(0.0);
+  }
+  SUMS(float) even[2][2];
+  SUMS(float) odd[2][2];
+  PUT(0u)
+  ASK(1u)
+  barrier();
+  // Turn j compares the tile j while the tile j + 1 goes to the other place, which all have read to the end.
+  PUT(1u)
+  ASK(2u)
+  COMPARE(0u, even, odd, NOTHING)
+  VALUES(0u)
+  barrier();
+  uint tile = 1u;
+  bool ends_even = true;
+  [[dont_unroll]] for (;;) {
+    if (tile == tiles) break;
+    PUT(0u)
+    ASK(tile + 2u)
+    COMPARE(1u, odd, even, SOFTMAX)
+    VALUES(1u)
+    barrier();
+    ++tile;
+    ends_even = false;
+    if (tile == tiles) break;
+    PUT(1u)
+    ASK(tile + 2u)
+    COMPARE(0u, even, odd, SOFTMAX)
+    VALUES(0u)
+    barrier();
+    ++tile;
+    ends_even = true;
+  }
+  if (!ends_even) TWO(m) TWO(h) even[m][h] = odd[m][h];
+  // Of the last tile, the keys that the image has.
+  const uint left = pc.plane - (tiles - 1u) * 32u;
+  if (left < 32u) TWO(m) TWO(h) EIGHT(e)
+    if (16u * h + key_of(e) >= left) OF_A(even[m][h], e) = -1e9;
+  EIGHT(t) { SOFTMAX(even, t) }
+
+  // --- The four lanes that share a query ---
+  vec4 tops = vec4(top[0][0], top[0][1], top[1][0], top[1][1]);
+  const vec4 before = tops;
+  TWO(i) tops = max(tops, subgroupShuffleXor(tops, 1u + i));
+  const vec4 by = exp2(before - tops);
+  vec4 weight = by * vec4(total[0][0], total[0][1], total[1][0], total[1][1]);
+  vec4 across = by * vec4(sum[0][0].x, sum[0][1].x, sum[1][0].x, sum[1][1].x);
+  vec4 down = by * vec4(sum[0][0].y, sum[0][1].y, sum[1][0].y, sum[1][1].y);
+  TWO(i) {
+    weight += subgroupShuffleXor(weight, 1u + i);
+    across += subgroupShuffleXor(across, 1u + i);
+    down += subgroupShuffleXor(down, 1u + i);
+  }
+  if (quad < 2u) TWO(m) {
+    const uint token = first + 16u * m + g + 8u * quad, i = 2u * m + quad;
+    if (token < pc.plane) {
+      const vec2 mean = vec2(across[i], down[i]) / weight[i];
+      (pc.result + int(side * pc.plane + token)).v =
+          kPropagation ? mean : mean - vec2(token % pc.width, token / pc.width);
+    }
+  }
+}

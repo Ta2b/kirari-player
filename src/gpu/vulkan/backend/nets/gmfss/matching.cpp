@@ -1,0 +1,83 @@
+#include "gpu/vulkan/backend/nets/gmfss/matching.h"
+
+#include <array>
+#include <span>
+
+#include "gpu/vulkan/backend/device/family.h"
+#include "gpu/vulkan/backend/nets/gmfss/chain.h"
+#include "gpu/vulkan/backend/nets/gmfss/flow_tiles.h"
+#include "gpu/vulkan/backend/nets/gmfss/flow_weights.h"
+#include "gpu/vulkan/compute/kernel_dispatch.h"
+
+namespace kirari::gpu::vk {
+namespace {
+
+using gmflow::Chain;
+using gmflow::flag;
+
+struct GlobalPush {
+  std::uint32_t width;
+  std::uint32_t plane;
+};
+struct GlobalMatrixPush {
+  VkDeviceAddress tokens;
+  VkDeviceAddress flow;
+  VkDeviceAddress result;
+  VkDeviceAddress weights;
+  std::uint32_t width;
+  std::uint32_t plane;
+};
+
+}  // namespace
+
+std::expected<GmflowMatching, Refusal> GmflowMatching::create(VkContext& context, MemoryAllocator& memory,
+                                                              const onnx::GmflowPropagation& propagation,
+                                                              const GmflowScale& scale,
+                                                              const DeviceProfile* matrices) {
+  std::optional<Units> units;
+  if (matrices != nullptr) {
+    if (!matrices->matrix_lanes)
+      return refuse(RefusalCode::FeatureUnavailable, "GMFlow on matrix units: not on this card or driver");
+    // The subgroups of a group share the keys that it brings.
+    units = matrices->family == GpuFamily::NvidiaTuring
+                ? Units{.shader = "gmflow_global_matrix_by8", .queries = 8 * kernels::gmflow::kTile}
+                : Units{.shader = "gmflow_global_matrix", .queries = 4 * kernels::gmflow::kTile};
+  }
+  const gmflow::Halves halves =
+      units ? gmflow::global_tiles(propagation) : gmflow::global_weights(propagation);
+  auto weights = Buffer::create(context, memory, halves.size() * sizeof(halves[0]), MemoryUse::Device);
+  if (!weights) return std::unexpected(std::move(weights.error()));
+  if (auto ok = upload(context, memory, *weights, 0, std::as_bytes(std::span(halves))); !ok)
+    return std::unexpected(std::move(ok.error()));
+  return GmflowMatching(context, scale, units, std::move(*weights));
+}
+
+Done GmflowMatching::record(Recorder& recorder, PipelineCache& pipelines, const BufferView& tokens,
+                            const BufferView& matched, const BufferView& averaged) const {
+  const auto width = static_cast<std::uint32_t>(scale_.width);
+  const auto plane = static_cast<std::uint32_t>(scale_.plane());
+  const BufferView weights = weights_.view();
+  Chain chain(recorder, pipelines);
+  for (const bool propagation : {false, true}) {
+    // The matching averages places: it does not read the flow that it is given.
+    const BufferView& flow = propagation ? matched : averaged;
+    const BufferView& result = propagation ? averaged : matched;
+    if (!units_) {
+      chain.run("gmflow_global", flag(propagation), std::array{tokens, result, flow, weights},
+                GlobalPush{.width = width, .plane = plane}, {detail::groups_for(plane, 64), 2, 1});
+      continue;
+    }
+    chain.reach(units_->shader, flag(propagation),
+                Reached{.reads = std::array{tokens, matched, weights}, .writes = std::array{result}},
+                GlobalMatrixPush{.tokens = address_of(*context_, tokens),
+                                 .flow = address_of(*context_, flow),
+                                 .result = address_of(*context_, result),
+                                 .weights = address_of(*context_, weights),
+                                 .width = width,
+                                 .plane = plane},
+                {detail::groups_for(plane, units_->queries), 2, 1});
+  }
+  return chain.done();
+}
+
+}  // namespace kirari::gpu::vk
