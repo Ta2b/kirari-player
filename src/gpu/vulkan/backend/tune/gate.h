@@ -56,6 +56,11 @@ inline constexpr double kGateExactFloorDb = 90.0;
 // SPAN runs at each displayed frame, and interpolation under Vulkan lost nearly half its frames per second
 // compared with 0.10.3 for an invisible difference.
 inline constexpr double kGateInvisibleDb = 60.0;
+// The same for an upscaler, whose output goes to the screen and feeds no other network. The gate's drawing is
+// harsher than pictures: at 55 dB on it, the kernels in waves of SPAN Sharp1 Performance keep 70 to 80 dB on
+// drawings of 1080 lines shown in 4K and 66 on dense lines, no value off by more than two levels
+// (docs/engines.md).
+inline constexpr double kGateUpscalerDb = 55.0;
 // The same under the strict gate, whose networks feed one another: a mean error of a fortieth of a level, for
 // a network whose reference kernels are themselves above kGateInvisibleDb. The 0.5 dB rule alone refused
 // block 1 of RIFE 4.22 lite at 92.7 dB, its reference kernels being at 93.7.
@@ -74,8 +79,8 @@ inline constexpr double kGateOwnDb = 6.0;
 double added_error_db(double floor_db, double db);
 
 // Whether choices at db against the float twin pass, the reference kernels being at floor_db. strict: "Speed
-// over precision" unchecked.
-bool passes_gate(double floor_db, double db, bool strict = false);
+// over precision" unchecked. invisible_db: what nobody sees in this network, without strict.
+bool passes_gate(double floor_db, double db, bool strict = false, double invisible_db = kGateInvisibleDb);
 
 // What the autotuner's choices became. Ordered from best to worst: the build keeps the lesser of two verdicts
 // (backend.cpp, fallback of a table that the gate refuses).

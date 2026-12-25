@@ -44,7 +44,7 @@ void check_layer(NetRig& rig, std::uint32_t units, const Layer& layer) {
   for (const auto& [form, target] : relay_forms(rig, units)) {
     INFO(layer.cin << " channels, end " << static_cast<int>(layer.end) << ", " << layer.h << " × " << layer.w
                    << ", " << form_name(form));
-    const std::vector<vk::net::KernelChoice> choices = relay_choices(graph, target);
+    const std::vector<vk::net::KernelChoice> choices = relay_choices(graph, target, false);
     REQUIRE(choices[tested_node(graph)].variant == vk::net::detail::kRelay);
     const auto got =
         run_program(rig, graph, require_value(vk::net::lower(graph, choices, target)), inputs, kRelayTimeout);
@@ -66,7 +66,7 @@ TEST_CASE("Relay kernels: no loop to unroll and no unknown place left to the dri
        {"net_conv_relay_c64", "net_conv_relay_c48", "net_conv_relay_c64_by8", "net_conv_relay_c48_by8",
         "net_conv_relay_c64_planes", "net_conv_relay_c48_planes", "net_conv_relay_c64_planes_by8",
         "net_conv_relay_c48_planes_by8", "net_conv_block_end_c64", "net_conv_block_end_c48",
-        "net_conv_block_end_c64_by8", "net_conv_block_end_c48_by8"}) {
+        "net_conv_block_end_c64_by8", "net_conv_block_end_c48_by8", "net_conv_relay_end_c48"}) {
     INFO(name);
     const auto left = spirv_left_to_driver(vk::net::spirv::words(name));
     REQUIRE(left);
@@ -168,7 +168,8 @@ TEST_CASE("Relay kernels: one group per unit of the card, any rows of the output
           "[vk_backend][net][conv][relay][no_device]") {
   const kirari::lower::Graph graph = conv_layer({.cin = 48, .cout = 48, .end = End::BlockCat, .h = 40});
   const vk::net::Target target = relay_target(58);
-  const vk::net::Program program = require_value(vk::net::lower(graph, relay_choices(graph, target), target));
+  const vk::net::Program program =
+      require_value(vk::net::lower(graph, relay_choices(graph, target, false), target));
   std::vector<const vk::net::Dispatch*> found;
   for (const vk::net::Dispatch& d : program.dispatches)
     if (d.shader.starts_with("net_conv_relay") || d.shader.starts_with("net_conv_block_end"))

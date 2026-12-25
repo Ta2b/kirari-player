@@ -66,9 +66,9 @@ class Lowerer {
     choices_ = choices;
   }
   // The kernels among these choices, one per node, that compute the node before theirs as well
-  // (net/conv_ends.h): that one is absorbed, and what it reads is stored apart. Before the first node;
+  // (net/two_nodes.h): that one is absorbed, and what it reads is stored apart. Before the first node;
   // refusal: FeatureUnavailable.
-  std::expected<void, Refusal> take_ends(std::span<const KernelChoice> choices);
+  std::expected<void, Refusal> take_two_nodes(std::span<const KernelChoice> choices);
   // The dispatches that compute any rows of their output, in the order of the program.
   std::span<const BandDispatch> bands() const { return bands_; }
 
@@ -218,6 +218,10 @@ class Lowerer {
   // The kernels of SPAN's blocks with their weights in registers (net/conv_relay.cpp).
   std::expected<void, Refusal> conv_relay(std::size_t index);
   std::expected<void, Refusal> conv_block_end(std::size_t index);
+  // The end of a block, both nodes (net/relay_end.cpp).
+  std::expected<void, Refusal> conv_relay_end(std::size_t index);
+  // What the groups of these kernels share, where a CPU driver has it in a buffer.
+  Binding relay_scratch();
   // The layers at both ends of these blocks, with the node before each (net/conv_ends.cpp).
   std::expected<void, Refusal> conv_ends(std::size_t index);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);

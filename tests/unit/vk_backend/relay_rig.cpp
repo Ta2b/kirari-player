@@ -11,8 +11,9 @@
 #include "../lower/onnx_builder.h"
 #include "conv_layer.h"
 #include "gpu/vulkan/backend/device/profile.h"
-#include "gpu/vulkan/backend/net/conv_ends.h"
 #include "gpu/vulkan/backend/net/conv_relay.h"
+#include "gpu/vulkan/backend/net/relay_end.h"
+#include "gpu/vulkan/backend/net/two_nodes.h"
 #include "lower/import.h"
 #include "lower/passes.h"
 #include "lower/shape.h"
@@ -42,7 +43,8 @@ net::Target relay_target(std::uint32_t units) {
 }
 
 bool relay_kernel(const net::KernelChoice& c) {
-  return c.variant == net::detail::kRelay || c.variant == net::detail::kBlockEnd;
+  return c.variant == net::detail::kRelay || c.variant == net::detail::kBlockEnd ||
+         c.variant == net::detail::kRelayEnd;
 }
 
 std::optional<net::KernelChoice> relay_offer(const lower::Graph& graph, std::size_t node,
@@ -129,7 +131,8 @@ lower::Graph small_span(std::int64_t channels, int blocks, std::int64_t height, 
   return graph;
 }
 
-std::vector<net::KernelChoice> relay_choices(const lower::Graph& graph, const net::Target& target) {
+std::vector<net::KernelChoice> relay_choices(const lower::Graph& graph, const net::Target& target,
+                                             bool two_nodes) {
   net::Target plain = target;
   plain.matrix_units = plain.matrix_first = plain.matrix_f16_acc = plain.relay = false;
   std::vector<net::KernelChoice> choices = require_value(net::default_choices(graph, plain));
@@ -137,8 +140,8 @@ std::vector<net::KernelChoice> relay_choices(const lower::Graph& graph, const ne
   for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
     if (graph.nodes[n].op != lower::OpKind::Conv) continue;
     if (const auto choice = relay_offer(graph, n, target)) choices[n] = *choice;
-    if (const auto ends = net::detail::ends_layer(graph, nodes, n, target))
-      choices[n] = net::detail::ends_choice(*ends, n);
+    if (!two_nodes) continue;
+    if (const auto taken = net::detail::two_nodes(graph, nodes, n, target)) choices[n] = taken->choice;
   }
   return choices;
 }

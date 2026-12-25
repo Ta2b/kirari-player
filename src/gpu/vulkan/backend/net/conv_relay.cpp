@@ -217,6 +217,12 @@ std::vector<std::byte> block_end_bias(const lower::Tensor* b, std::uint32_t chan
 
 // --- Lowering ---
 
+Binding Lowerer::relay_scratch() {
+  program_.scratch_bytes = std::max<std::uint64_t>(
+      program_.scratch_bytes, std::uint64_t{target_.compute_units} * detail::kRelaySharedBytes);
+  return {.kind = BindingKind::Scratch};
+}
+
 std::expected<void, Refusal> Lowerer::conv_relay(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   const auto layer = detail::relay_layer(graph_, n, target_);
@@ -235,11 +241,7 @@ std::expected<void, Refusal> Lowerer::conv_relay(std::size_t index) {
                                                        static_cast<std::uint32_t>(weights.dims[0]), planes))};
   std::vector<Binding> bindings{x->binding, w, b, y->binding};
   const MatrixForm form = detail::lane_form(target_);
-  if (form == MatrixForm::Emulated) {  // what a group shares, more than a CPU driver has
-    bindings.push_back({.kind = BindingKind::Scratch});
-    program_.scratch_bytes = std::max<std::uint64_t>(
-        program_.scratch_bytes, std::uint64_t{target_.compute_units} * detail::kRelaySharedBytes);
-  }
+  if (form == MatrixForm::Emulated) bindings.push_back(relay_scratch());
   // The planes are always stored whole, each four rows of theirs for one of the others.
   BandDispatch band{
       .push = {.to = layer->height,
