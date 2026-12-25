@@ -32,9 +32,10 @@ constexpr std::array<GradeAxis, 4> kAxes{{
 }  // namespace
 
 const GradeAxis& grade_axis(double nits) {
-  const auto* const it = std::ranges::find_if(
-      kAxes, [nits](const GradeAxis& axis) { return static_cast<double>(axis.top) >= nits; });
-  return it != kAxes.end() ? *it : kAxes.back();
+  for (const GradeAxis& axis : kAxes) {
+    if (static_cast<double>(axis.top) >= nits) return axis;
+  }
+  return kAxes.back();
 }
 
 double axis_node(const GradeAxis& axis, double nits) {
