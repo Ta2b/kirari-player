@@ -1,0 +1,504 @@
+#version 450
+// Fused TemporalFix, the confidence head in one launch (docs/temporalfix.md) on cooperative matrices of 16 × 16 × 16,
+// for the drivers that spread them as device/matrix_lanes.h says: 3 × 3 Convs of 25 → 32, 32 → 32 and 32 → 1 channels,
+// a LeakyRelu after the first two, for BATCH supports. Elsewhere: tfix_fused_head_matrix.comp, tfix_fused_head.comp.
+//
+// The first two layers go by Winograd, F(4, 3) on the rows and F(2, 3) on the columns, with float16 sums: 24 products
+// for eight pixels instead of 72. The subgroups of a group have roles. Six multiply for the first layer, one per point
+// of the rows, and six for the second one; four of the former multiply for the last layer too, which is taken as it is.
+// Their weights stay in their registers. Four others move the pixels from a layer to the next one.
+//
+// A group goes down strips of 28 columns, four rows per step (a unit), then to the next strip, then to the next
+// support. For the unit q of a strip, the first layer reads the rows 4q - 1 to 4q + 4 of the input and gives its rows
+// 4q to 4q + 3, the second one gives its rows 4q - 1 to 4q + 2, and the last one the rows 4q - 2 to 4q + 1 of the
+// output. The sums of a layer take the place of its columns, and the movers put the next columns there as soon as they
+// have read them: the two layers multiply in turns.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+#include "tfix_fused.glsl"
+
+const uint POINTS = 6u;  // of the rows of a unit
+const uint TEAM = 2u * POINTS, MOVERS = 4u;
+layout(local_size_x = 512) in;  // subgroups of 32, required by the host
+
+layout(constant_id = 1) const int BATCH = 6;  // supports of a launch, from s.support on
+
+layout(std430, binding = 0) readonly buffer Input { uvec4 v[]; } given;  // kernels::kTfixOwnHead
+// Tiles of 16 × 16 in the order of the lanes. Of the first two layers, [layer][outputs / 16][point of the rows]
+// [point of the columns][inputs / 16]; of the last one, [inputs / 16], a tap of row dy and column dx in the output
+// 4 dx + dy. The outputs of a tile are numbered as leave() writes them. Then the biases, [pack]: those of the second
+// layer; of the first one, [support][first, inner, last column][inner row, what the first, the last one has more]. They
+// hold what the 25th channel adds, the time, the same in the whole image and nothing outside.
+layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 1) readonly buffer WeightLanes { uvec4 v[]; } weight_lanes;
+layout(std430, binding = 2) readonly buffer Numbers { float bend, bias; } numbers;  // of bent(), of the last layer
+const uint kHeld = 8u * POINTS, kLast = 4u * kHeld, kBiases = (kLast + 2u) * 32u;
+
+const int kUseful = 28;  // columns of a strip
+const uint kPacks = 4u;  // of eight channels; the input has three
+
+// Shared memory, in uvec4. The columns that a layer reads, at the points of the rows: [point][pair][side][pack], and an
+// empty one after each pair (no bank conflict between the rows of a matrix); 17 pairs for the first layer, 16 for the
+// second, whose last two columns are not used. The pixels of the second layer, in two turns: [row][half of the
+// columns][sixteen channels], a matrix each; their sums by the taps take the place of the first one. These sums over
+// the rows of the taps, in four turns: [column][columns 0 and 1 of the taps, column 2], four rows of the output each.
+const uint PITCH = 2u * kPacks + 1u;
+const uint TILE_Q = 32u;
+const uint AT_2 = POINTS * 17u * PITCH;
+const uint AT_3 = AT_2 + POINTS * 16u * PITCH, TURN_3 = 16u * TILE_Q;
+const uint AT_4 = AT_3 + 2u * TURN_3, TURN_4 = 2u * 32u, TURNS_4 = 4u;
+const uint SCRATCH_Q = AT_4 + TURNS_4 * TURN_4;
+#ifdef KIRARI_MATRIX_EMULATED
+#define KIRARI_MATRIX_BUFFERED  // more than a CPU driver shares
+layout(std430, binding = 3) coherent buffer Scratch { uvec4 v[]; } scratch_memory;
+#define scratch scratch_memory.v
+#define BASE (gl_WorkGroupID.x * SCRATCH_Q)
+#else
+shared uvec4 scratch[SCRATCH_Q];
+#define BASE 0u
+#endif
+const uint B_COLS = 0u;
+#define KIRARI_MATRIX_ACC16
+#define MATRIX_INPUT_STRIDE PITCH
+#define MATRIX_PRODUCT_STRIDE 2u  // of the products of the last layer
+#define MATRIX_WEIGHTS_BY_LANES
+#include "net_matrix.glsl"
+uint columns_at(uint layer, uint point) {
+  return BASE + (layer == 0u ? point * 17u * PITCH : AT_2 + point * 16u * PITCH);
+}
+uint pixels_at(uint turn, uint row, uint side) {
+  return BASE + AT_3 + turn * TURN_3 + (2u * row + side) * 2u * TILE_Q;
+}
+uint taps_at(int t) { return BASE + AT_4 + uint(t) % TURNS_4 * TURN_4; }
+
+// --- Waiting ---
+
+// How many subgroups have put the columns of a layer in their place, have put its sums there, since the beginning.
+#ifdef KIRARI_MATRIX_EMULATED
+#define WAIT(count, n) {}
+#define TELL(count) {}
+#else
+shared uint fed[4], summed[4];  // two of each: every array fills whole blocks of 16 bytes
+#define WAIT(count, n)                                                                                                \
+  {                                                                                                                   \
+    [[dont_unroll]] while (atomicLoad(count, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsAcquire) < (n)); \
+    subgroupBarrier();                                                                                                \
+  }
+#define TELL(count)                                                                                                   \
+  {                                                                                                                   \
+    matrix_barrier();                                                                                                 \
+    if (gl_SubgroupInvocationID == 0u)                                                                                \
+      atomicAdd(count, 1u, gl_ScopeWorkgroup, gl_StorageSemanticsShared, gl_SemanticsRelease);                        \
+  }
+#endif
+
+// --- The list of units ---
+
+int width, height;  // of the image
+int units, strips;  // of a strip, of a support
+int from, count;    // the first unit of the group, two before those it gives; how many it gives
+struct Place {
+  int support, strip, unit;
+};
+// The unit n of the list, whose first strip is one before the image: the first group begins there.
+float by_units, by_strips;
+Place place_of(int n) {
+  const int over = int(float(n) * by_units), strip = over - 1, support = int(float(max(strip, 0)) * by_strips);
+  return Place(support, strip - support * strips, n - over * units);
+}
+bool inside(int at, int size) { return uint(at) < uint(size); }
+
+// --- The movers ---
+
+// An invocation has a column and a pack of every map. The input has one pack less and two columns more, which are for
+// the invocations of the last pack.
+uint column, pack;
+uint spot, line;  // of the column and the pack among the columns, among the pixels
+uint taken, taken_pack, taken_spot;
+bool takes;
+uint spot_of(uint x, uint p) { return x / 2u * PITCH + x % 2u * kPacks + p; }
+
+// Where the rows of a step are. Its unit is from + t for the first layer; the rows asked are those of two units later,
+// 4q - 3 to 4q for the unit q. Away from the ends of a strip, the step only goes on from the one before.
+int unit;                    // of its strip
+uint lane_in, row_in[4];     // of the rows asked
+uint below, kept;            // a bit for each of them: in the image and in the strip of the unit before; in the image
+int top[2];                  // the first of the rows that a layer gives
+bool across[2], special[2];  // whether their column is in the image; whether it or one of them is on an edge
+uint first_biases;           // of the first layer
+uvec4 biases[2];
+uint out_at;
+bool live;
+void settle(int t) {
+  const Place a = place_of(from + t + 2);
+  const int x = a.strip * kUseful - 3 + int(taken);
+  kept = 0u;
+  [[unroll]] for (uint r = 0u; r < 4u; ++r) {
+    const int y = 4 * a.unit - 3 + int(r);
+    kept |= inside(y, height) ? 1u << r : 0u;
+    row_in[r] = uint(clamp(y, 0, height - 1) * width) * 3u;
+  }
+  kept = takes ? (inside(x, width) ? kept : 0u) : 15u;
+  below = a.unit > 0 || !takes ? kept : 0u;
+  lane_in = s.conf_in / 8u + taken_pack +
+            uint(min(a.support, BATCH - 1) * height * width + clamp(x, 0, width - 1)) * 3u;
+
+  const Place p = place_of(from + t - 1), q = place_of(from + t - 2), o = place_of(from + t - 6);
+  const int at = p.strip * kUseful - 2 + int(column);
+  top[0] = 4 * p.unit;
+  top[1] = 4 * q.unit - 1;
+  across[0] = inside(at, width);
+  across[1] = inside(q.strip * kUseful - 1 + int(column), width);
+  special[0] = !across[0] || top[0] == 0 || top[0] + 4 >= height;
+  special[1] = !across[1] || top[1] < 0 || top[1] + 4 > height;
+  const uint side = at <= 0 ? 0u : (at < width - 1 ? 1u : 2u);
+  first_biases = kBiases + (1u + (uint(s.support + min(p.support, BATCH - 1)) * 3u + side) * 3u) * kPacks + pack;
+  biases[0] = weight_lanes.v[first_biases];
+
+  const int x_out = o.strip * kUseful + int(column), y_out = 4 * o.unit - 2 + int(pack);
+  const uint each = uint(width * height + 127) / 128u * 128u;  // kernels::tfix_conf_out
+  live = column < uint(kUseful) && inside(x_out, width) && inside(y_out, height);
+  out_at = s.conf_out + uint(s.support + o.support) * each + uint(y_out * width + x_out);
+}
+void place(int t) {
+  // Of the steps that ask rows below the image or give some above it, and of the one after.
+  const bool ends = unit < 8 || unit > (height - 1) / 4 - 2;
+  [[dont_flatten]] if (ends || t == 0) {
+    settle(t);
+  } else {
+    [[unroll]] for (uint r = 0u; r < 4u; ++r) row_in[r] += 12u * uint(width);
+    out_at += 4u * uint(width);
+  }
+  unit = unit + 1 == units ? 0 : unit + 1;
+}
+
+uvec4 above[2], asked[4];  // the rows 4q - 1 and 4q of the input, the four after them
+uvec4 next[6];             // the next columns of the first layer
+uvec4 before[2];           // the last two rows of the first layer
+f16vec2 pending[2];        // what the last layer has of its next two rows, for two columns of taps
+
+const float kA = 0.75, kB = 1.5;  // the points of the rows: 0, ±kA, ±kB, infinity
+const float kA2 = kA * kA, kB2 = kB * kB;
+// Six rows of a pack at the points of the four that they surround.
+void to_points(const uvec4 rows[6], out uvec4 at[6]) {
+  const f16vec2 a = f16vec2(kA), b = f16vec2(kB), a2 = f16vec2(kA2), b2 = f16vec2(kB2);
+  const f16vec2 both = f16vec2(kA2 * kB2), sum = f16vec2(kA2 + kB2);
+  [[unroll]] for (uint w = 0u; w < 4u; ++w) {
+    f16vec2 d[6];
+    [[unroll]] for (uint r = 0u; r < 6u; ++r) d[r] = unpackFloat2x16(rows[r][w]);
+    const f16vec2 t0 = fma(-b2, d[2], d[4]), t1 = fma(-b2, d[1], d[3]);
+    const f16vec2 t2 = fma(-a2, d[2], d[4]), t3 = fma(-a2, d[1], d[3]);
+    at[0][w] = packFloat2x16(fma(both, d[0], fma(-sum, d[2], d[4])));
+    at[1][w] = packFloat2x16(fma(a, t1, t0));
+    at[2][w] = packFloat2x16(fma(-a, t1, t0));
+    at[3][w] = packFloat2x16(fma(b, t3, t2));
+    at[4][w] = packFloat2x16(fma(-b, t3, t2));
+    at[5][w] = packFloat2x16(fma(both, d[1], fma(-sum, d[3], d[5])));
+  }
+}
+// The four rows that the sums of a layer give, zeros outside the image. The scales of the points are in the weights.
+void to_pixels(const uvec4 m[6], uint l, out uvec4 rows[4]) {
+  const f16vec2 a = f16vec2(kA), b = f16vec2(kB), a2 = f16vec2(kA2), b2 = f16vec2(kB2);
+  const f16vec2 a3 = f16vec2(kA2 * kA), b3 = f16vec2(kB2 * kB);
+  [[unroll]] for (uint w = 0u; w < 4u; ++w) {
+    f16vec2 e[6];
+    [[unroll]] for (uint v = 0u; v < 6u; ++v) e[v] = unpackFloat2x16(m[v][w]);
+    const f16vec2 s1 = e[1] + e[2], d1 = e[1] - e[2], s2 = e[3] + e[4], d2 = e[3] - e[4];
+    const f16vec2 bias = unpackFloat2x16(biases[l][w]);
+    rows[0][w] = packFloat2x16(s1 + s2 + (e[0] + bias));
+    rows[1][w] = packFloat2x16(fma(b, d2, fma(a, d1, bias)));
+    rows[2][w] = packFloat2x16(fma(b2, s2, fma(a2, s1, bias)));
+    rows[3][w] = packFloat2x16(fma(b3, d2, fma(a3, d1, e[5] + bias)));
+  }
+  [[dont_flatten]] if (special[l]) {
+    [[unroll]] for (uint r = 0u; r < 4u; ++r) {
+      const int y = top[l] + int(r);
+      if (!across[l] || !inside(y, height)) {
+        rows[r] = uvec4(0u);
+      } else if (l == 0u && (y == 0 || y == height - 1)) {
+        const uvec4 more = weight_lanes.v[first_biases + (y == 0 ? 1u : 2u) * kPacks];
+        [[unroll]] for (uint w = 0u; w < 4u; ++w)
+          rows[r][w] = packFloat2x16(unpackFloat2x16(rows[r][w]) + unpackFloat2x16(more[w]));
+      }
+    }
+  }
+  // The LeakyRelu up to a scale, which the weights of the next layer take back.
+  const f16vec2 bend = f16vec2(numbers.bend);
+  [[unroll]] for (uint r = 0u; r < 4u; ++r)
+    [[unroll]] for (uint w = 0u; w < 4u; ++w) {
+      const f16vec2 v = unpackFloat2x16(rows[r][w]);
+      rows[r][w] = packFloat2x16(fma(abs(v), bend, v));
+    }
+}
+
+void ask() {
+  [[unroll]] for (uint r = 0u; r < 4u; ++r) asked[r] = given.v[lane_in + row_in[r]];
+}
+// With the rows asked, the columns of the unit before for the first layer.
+void prepare() {
+  uvec4 rows[6] = uvec4[6](above[0], above[1], asked[0], asked[1], asked[2], asked[3]);
+  above[0] = asked[2];
+  above[1] = asked[3];
+  [[dont_flatten]] if (below != 15u) {
+    [[unroll]] for (uint r = 0u; r < 4u; ++r)
+      if ((below >> r & 1u) == 0u) rows[2u + r] = uvec4(0u);
+    [[unroll]] for (uint r = 0u; r < 2u; ++r)
+      if ((kept >> (2u + r) & 1u) == 0u) above[r] = uvec4(0u);
+  }
+  to_points(rows, next);
+}
+
+// At the step t, the sums of the first layer over the unit from + t - 1 give way to its next columns,
+uvec4 sums_1[6], sums_2[6];
+void turn_first(int t) {
+  WAIT(summed[0], POINTS * uint(t))
+  [[unroll]] for (uint v = 0u; v < 6u; ++v) sums_1[v] = scratch[columns_at(0u, v) + spot];
+  if (takes)
+    [[unroll]] for (uint v = 0u; v < 6u; ++v) scratch[columns_at(0u, v) + taken_spot] = next[v];
+  TELL(fed[0])
+}
+// those of the second one, over the unit before, to the columns that these sums give,
+void turn_second(int t) {
+  uvec4 rows[4], columns[6];
+  to_pixels(sums_1, 0u, rows);
+  to_points(uvec4[6](before[0], before[1], rows[0], rows[1], rows[2], rows[3]), columns);
+  before[0] = rows[2];
+  before[1] = rows[3];
+  WAIT(summed[1], POINTS * uint(t))
+  [[unroll]] for (uint v = 0u; v < 6u; ++v) sums_2[v] = scratch[columns_at(1u, v) + spot];
+  [[unroll]] for (uint v = 0u; v < 6u; ++v) scratch[columns_at(1u, v) + spot] = columns[v];
+  TELL(fed[1])
+}
+// and those of the last one, over the unit from + t - 4, to the pixels that the second one gives. The rows of its taps
+// are added up; two steps later, when every mover has done so, their columns are too.
+void turn_last(int t) {
+  const uint turn = uint(t) & 1u;
+  uvec4 taps[4], rows[4];
+  [[unroll]] for (uint r = 0u; r < 4u; ++r) taps[r] = scratch[pixels_at(turn, r, column / 16u) + line];
+  to_pixels(sums_2, 1u, rows);
+  [[unroll]] for (uint r = 0u; r < 4u; ++r)
+    scratch[pixels_at(turn, r, column / 16u) + pack / 2u * TILE_Q + line] = rows[r];
+  if (pack < 2u) {
+    uvec4 done;
+    [[unroll]] for (uint d = 0u; d < 2u; ++d) {
+      f16vec2 a[4], b[4];  // the rows 0 and 1 of the taps, then 2
+      [[unroll]] for (uint r = 0u; r < 4u; ++r) {
+        a[r] = unpackFloat2x16(taps[r][2u * d]);
+        b[r] = unpackFloat2x16(taps[r][2u * d + 1u]);
+      }
+      done[2u * d] = packFloat2x16(pending[d] + f16vec2(b[0].x, b[1].x + a[0].y));
+      done[2u * d + 1u] = packFloat2x16(f16vec2(b[2].x + a[1].y + a[0].x, b[3].x + a[2].y + a[1].x));
+      pending[d] = f16vec2(a[3].y + a[2].x, a[3].x);
+    }
+    scratch[taps_at(t) + 2u * column + pack] = done;
+  }
+  if (t < 8 || !live) return;
+  float sum = numbers.bias;
+  [[unroll]] for (uint dx = 0u; dx < 3u; ++dx)
+    sum += unpackHalf2x16(scratch[taps_at(t - 2) + 2u * (column + dx) + dx / 2u][dx % 2u * 2u + pack / 2u])[pack % 2u];
+  zone.v[out_at] = float16_t(sum);
+}
+void begin_to_move() {
+  const uint i = gl_LocalInvocationIndex - TEAM * MATRIX_LANES;
+  column = i / 4u;
+  pack = i % 4u;
+  spot = spot_of(column, pack);
+  line = column % 16u * 2u + pack % 2u;
+  const bool more = pack == 3u && column < 6u;
+  takes = pack < 3u || more;
+  taken = more ? 32u + column % 2u : column;
+  taken_pack = more ? column / 2u : pack % 3u;
+  taken_spot = spot_of(taken, taken_pack);
+  biases[1] = weight_lanes.v[kBiases + pack];
+  before[0] = before[1] = uvec4(0u);
+  pending[0] = pending[1] = f16vec2(0.0);
+  above[0] = above[1] = uvec4(0u);
+  [[unroll]] for (int t = -2; t < 0; ++t) {
+    settle(t);
+    ask();
+    prepare();
+  }
+  unit = place_of(from).unit;
+}
+
+// --- The multipliers ---
+
+uint point, layer;
+MatrixWeights held[16];  // [inputs / 16][point of the columns][outputs / 16]
+MatrixWeights taps_held[2];
+MatrixSums sums[8];
+MatrixSums ends[2];
+// The first layer is at the unit from + t, the second at the one before, the last at the third one before.
+bool has_layer(int t) { return t >= int(layer) && t < count + 2 + int(layer); }
+bool has_last(int t) { return layer == 0u && point < 4u && t >= 4 && t < count + 5; }
+
+MatrixWeights tile(uint i) {
+#ifdef KIRARI_MATRIX_EMULATED
+  return i;
+#else
+  return matrix_weights_of(weight_lanes.v[i * MATRIX_LANES + MATRIX_LANE]);
+#endif
+}
+void begin_to_multiply() {
+  point = MATRIX_GROUP % POINTS;
+  layer = MATRIX_GROUP / POINTS;
+  [[unroll]] for (uint i = 0u; i < 16u; ++i)
+    held[i] = tile((2u * layer + i % 2u) * kHeld + 8u * point + i / 2u % 4u * 2u + i / 8u);
+  [[unroll]] for (uint i = 0u; i < 2u; ++i) taps_held[i] = tile(kLast + i);
+  if (layer == 1u) return;
+  // The inputs 24 to 31 of the first layer are its own sums, or nothing: their weights are zeros. But zero times what
+  // the shared memory holds before the first step is no number if that is not one.
+  const uint columns = columns_at(0u, point);
+  [[unroll]] for (uint k = 0u; k < 5u; ++k) {
+    const uint i = k * MATRIX_LANES + MATRIX_LANE;
+    if (i < 17u * PITCH) scratch[columns + i] = uvec4(0u);
+  }
+}
+
+// Sixteen channels of sixteen cells at the point x of their columns.
+#ifdef KIRARI_MATRIX_EMULATED
+MatrixSums at_point(uint c[4], uint x, MatrixWeights b, MatrixSums s_) {
+  const uint a[2] = uint[2](x == 0u ? c[0] : (x == 2u ? c[2] : c[1]), x < 2u ? c[2] : (x == 2u ? c[1] : c[3]));
+  const uint row = MATRIX_LANE / 2u * PITCH;
+  float total[8];
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) total[e] = float(s_.v[e]);
+  [[dont_unroll]] for (uint k = 0u; k < 16u; ++k) {
+    float v[2];
+    [[unroll]] for (uint i = 0u; i < 2u; ++i) v[i] = unpackHalf2x16(scratch[a[i] + row + k / 8u][k % 8u / 2u])[k % 2u];
+    const float d = float(float16_t(x == 1u ? v[0] + v[1] : v[0] - v[1]));
+    [[unroll]] for (uint e = 0u; e < 8u; ++e)
+      total[e] += d * float(weights.v[b * 256u + matrix_weight_at(k, MATRIX_LANE % 2u * 8u + e)]);
+  }
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) s_.v[e] = float16_t(total[e]);
+  return s_;
+}
+#else
+MatrixInput columns_point(const MatrixInput c[4], uint x) {
+  if (x == 0u) return matrix_input_minus(c[0], c[2]);
+  if (x == 1u) return matrix_input_plus(c[1], c[2]);
+  if (x == 2u) return matrix_input_minus(c[2], c[1]);
+  return matrix_input_minus(c[1], c[3]);
+}
+#endif
+void multiply(int t) {
+  if (has_layer(t)) {
+    const uint columns = columns_at(layer, point);
+    [[unroll]] for (uint i = 0u; i < 8u; ++i) sums[i] = matrix_sums(0.0);
+    [[unroll]] for (uint k = 0u; k < 2u; ++k) {
+      MatrixInput c[4];  // a column of the cells, of the first pair then of the next one
+      [[unroll]] for (uint i = 0u; i < 4u; ++i)
+        c[i] = matrix_input(columns + 2u * k + i / 2u * PITCH + i % 2u * kPacks);
+      [[unroll]] for (uint x = 0u; x < 4u; ++x) {
+#ifdef KIRARI_MATRIX_EMULATED
+        [[unroll]] for (uint i = 2u * x; i < 2u * x + 2u; ++i) sums[i] = at_point(c, x, held[8u * k + i], sums[i]);
+#else
+        const MatrixInput d = columns_point(c, x);
+        [[unroll]] for (uint i = 2u * x; i < 2u * x + 2u; ++i)
+          sums[i] = matrix_multiply_add(d, held[8u * k + i], sums[i]);
+#endif
+      }
+    }
+  }
+  if (!has_last(t)) return;
+  [[unroll]] for (uint h = 0u; h < 2u; ++h) {
+    const uint pixels = pixels_at(uint(t + 1) & 1u, point, h);
+    ends[h] = matrix_sums(0.0);
+    [[unroll]] for (uint k = 0u; k < 2u; ++k)
+      ends[h] = matrix_multiply_add(matrix_input_packed(pixels + k * TILE_Q), taps_held[k], ends[h]);
+  }
+}
+
+// Sums, a row every `stride` uvec4: a lane writes at once the four outputs that it has of a row, as the tiles number
+// them.
+void leave(MatrixSums m, uint at, uint stride) {
+#ifdef KIRARI_MATRIX_EMULATED
+  [[unroll]] for (uint i = 0u; i < 4u; ++i)
+    scratch[at + MATRIX_LANE / 2u * stride + i / 2u][i % 2u * 2u + MATRIX_LANE % 2u] =
+        packFloat2x16(f16vec2(m.v[2u * i], m.v[2u * i + 1u]));
+#else
+  const uint row = MATRIX_LANE / 4u, four = MATRIX_LANE % 4u;
+  [[unroll]] for (uint h = 0u; h < 2u; ++h)
+    [[unroll]] for (uint i = 0u; i < 2u; ++i)
+      scratch[at + (row + 8u * h) * stride + four / 2u][four % 2u * 2u + i] =
+          packFloat2x16(f16vec2(MATRIX_VALUE(m, 4u * h + 2u * i), MATRIX_VALUE(m, 4u * h + 2u * i + 1u)));
+#endif
+}
+void leave_sums(int t) {
+#ifndef KIRARI_MATRIX_EMULATED
+  matrix_barrier();
+#endif
+  if (has_layer(t)) {
+    const uint columns = columns_at(layer, point);
+    [[unroll]] for (uint o = 0u; o < 2u; ++o) {
+      leave(matrix_plus(matrix_plus(sums[o], sums[2u + o]), sums[4u + o]), columns + 2u * o, PITCH);
+      leave(matrix_plus(matrix_minus(sums[2u + o], sums[4u + o]), sums[6u + o]), columns + kPacks + 2u * o, PITCH);
+    }
+  }
+  if (has_last(t))
+    [[unroll]] for (uint h = 0u; h < 2u; ++h) leave(ends[h], pixels_at(uint(t + 1) & 1u, point, h), 2u);
+}
+void main() {
+  width = s.lw[2];
+  height = s.lh[2];
+  units = (height + 6) / 4;  // the last one ends the output, and has no row of the image after its own
+  strips = (width + kUseful - 1) / kUseful;
+  by_units = (1.0 + 1e-6) / float(units);
+  by_strips = (1.0 + 1e-6) / float(strips);
+  // The units of all the strips of all the supports, one after the other, shared out between the groups.
+  const int all = BATCH * strips * units, groups = int(gl_NumWorkGroups.x), group = int(gl_WorkGroupID.x);
+  count = all / groups + (group < all % groups ? 1 : 0);
+  if (count == 0) return;
+  from = group * (all / groups) + min(group, all % groups) - 2 + units;
+
+  const bool moves = MATRIX_GROUP >= TEAM;
+  if (moves)
+    begin_to_move();
+  else
+    begin_to_multiply();
+#ifdef KIRARI_MATRIX_EMULATED
+  // One loop for all: these subgroups are made up, and wait for each other with the group.
+  matrix_barrier();
+  [[dont_unroll]] for (int t = 0; t < count + 8; ++t) {
+    if (moves) turn_first(t);
+    matrix_barrier();
+    if (moves) place(t);
+    if (moves) ask();
+    if (moves) turn_second(t);
+    if (!moves && layer == 0u) multiply(t);
+    matrix_barrier();
+    if (moves) turn_last(t);
+    if (moves) prepare();
+    if (!moves && layer == 0u) leave_sums(t);
+    if (!moves && layer == 1u) multiply(t);
+    matrix_barrier();
+    if (!moves && layer == 1u) leave_sums(t);
+    matrix_barrier();
+  }
+#else
+  if (gl_LocalInvocationIndex == 0u) fed[0] = fed[1] = summed[0] = summed[1] = 0u;
+  barrier();
+  if (moves) {
+    [[dont_unroll]] for (int t = 0; t < count + 8; ++t) {
+      turn_first(t);
+      place(t);
+      ask();
+      turn_second(t);
+      turn_last(t);
+      prepare();
+    }
+  } else {
+    [[dont_unroll]] for (int t = 0; t < count + 8; ++t) {
+      WAIT(fed[layer], MOVERS * uint(t + 1))
+      multiply(t);
+      leave_sums(t);
+      TELL(summed[layer])
+    }
+  }
+#endif
+}

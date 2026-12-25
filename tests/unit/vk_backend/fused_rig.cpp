@@ -54,6 +54,7 @@ std::vector<double> download_half(NetRig& rig, const Buffer& buffer, std::size_t
 }
 
 std::unique_ptr<Recording> run_recorded(NetRig& rig, const std::function<Done(Recorder&)>& body) {
+  dirty_shared_memory(rig);
   Recorder recorder = require_value(Recorder::begin(*rig.context, *rig.memory));
   require_ok(body(recorder));
   std::unique_ptr<Recording> recording = require_value(recorder.finish());

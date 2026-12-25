@@ -67,6 +67,10 @@ void require_f16(const NetRig& rig);
 // time. Nothing must hold *rig.pipelines any longer (Autotuner, engine).
 void release_pipelines(NetRig& rig);
 
+// Shared memory holds anything before a group writes it, though a CPU driver gives it zeros at first: no
+// numbers there, for what runs next.
+void dirty_shared_memory(NetRig& rig);
+
 // The forms in which this device runs a kernel on matrices of 16 × 16 (net/matrix_form.h): its products
 // written out, on any device, by the modules of this executable, which the cache of the rig then holds; then
 // its own matrices if it has them, whole and by eight inputs.

@@ -317,6 +317,7 @@ void fields(Ar& ar, S& d)
   ar(d.push);
   ar(d.groups);
   ar(d.subgroup);
+  ar(d.by_address);
 }
 
 template <class Ar, class S>
