@@ -9,18 +9,15 @@
 
 namespace kirari::app::play {
 
-// The playback between two rounds elapsed_us apart. A step forward no longer than the time elapsed (with a
-// frame of margin) is playback; a jump (an arrow key, a click on the bar) or a step back is a seek. Nothing
-// while either round has no position (kNoPts).
-std::int64_t played_step(std::int64_t from_us, std::int64_t to_us, std::int64_t elapsed_us);
-
-// The total of one video, told its position at each round.
+// The total over one video or one theme, told the position at each round.
 class PlayedTime {
  public:
   // The position is the shown image's, which may hold for many rounds (a still shot whose repeated images
   // were dropped, a slow machine): the step to the next one is measured from the round this one arrived, or
   // from the end of the pause.
   void follow(std::int64_t now_us, std::int64_t position_us, bool paused);
+  // A round whose playback does not count: the next one is measured from it.
+  void pass(std::int64_t now_us, std::int64_t position_us);
   std::int64_t total_us() const { return total_us_; }
 
  private:

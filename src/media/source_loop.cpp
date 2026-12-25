@@ -43,6 +43,14 @@ std::vector<PacketSink*> sinks_of(const SourceLinks& links) {
   return sinks;
 }
 
+template <class Call>
+auto from_file(SourceListener& listener, const Call& call) {
+  listener.reading_file(true);
+  auto result = call();
+  listener.reading_file(false);
+  return result;
+}
+
 }  // namespace
 
 // --- Loop and mail ---
@@ -113,7 +121,8 @@ void SourceLoop::on_seek(const cmd::Seek& seek) {
   const bool flushed = std::exchange(awaiting_seek_, false);  // the Flush dropped the held image and packets
   const SeekTarget where = seek.exact ? SeekTarget::PreviousKeyframe : SeekTarget::NearestKeyframe;
   const std::uint32_t file_seeks = media_.demuxer.file_seeks();
-  if (auto moved = media_.demuxer.seek(seek.target_us, media_.video_track, where); !moved) {
+  const auto move = [&] { return media_.demuxer.seek(seek.target_us, media_.video_track, where); };
+  if (auto moved = from_file(*links_.listener, move); !moved) {
     Refusal refused = moved.error();
     refused.recoverable = true;  // playback resumes where it was
     // A read error while seeking (IoFailed, DecodeFailed from the keyframe search) is still a refused seek:
@@ -150,7 +159,10 @@ void SourceLoop::recover_position() {
   trim_before_.reset();
   if (!last_pts_us_) return;
   const std::int64_t back_to = *last_pts_us_;
-  if (auto back = media_.demuxer.seek(back_to, media_.video_track, SeekTarget::PreviousKeyframe); !back) {
+  const auto go_back = [&] {
+    return media_.demuxer.seek(back_to, media_.video_track, SeekTarget::PreviousKeyframe);
+  };
+  if (auto back = from_file(*links_.listener, go_back); !back) {
     // No safe position anymore: nothing leaves before another seek, which the session replays.
     Refusal lost = back.error();
     lost.code = RefusalCode::SeekFailed;
@@ -265,7 +277,7 @@ SourceLoop::Progress SourceLoop::decode() {
 }
 
 SourceLoop::Reading SourceLoop::read_file() {
-  Reading packet = media_.demuxer.read();
+  Reading packet = from_file(*links_.listener, [this] { return media_.demuxer.read(); });
   if (packet && *packet) {
     if (const TrackInfo* track = media_.demuxer.track((*packet)->track))
       read_.add(track->kind, (*packet)->pts_us, (*packet)->duration_us);

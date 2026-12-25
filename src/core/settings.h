@@ -39,8 +39,9 @@ struct Settings {
   bool first_run_done = false;
   int first_run_step = 0;             // the last wizard screen seen (0: none), to resume midway
   bool open_with_registered = false;  // the "Open with" registration was done once: no re-registration
-  std::vector<EngineId> chosen_engines{EngineId::Vulkan};     // checked in the "Engines" screen
-  std::vector<EngineId> installed_engines{EngineId::Vulkan};  // present and verified
+  std::vector<EngineId> chosen_engines{EngineId::Vulkan};  // checked in the "Engines" screen
+  // Checked by the assistant, or chosen on a machine that cannot play them today.
+  std::vector<EngineId> installed_engines{EngineId::Vulkan};
   std::array<std::optional<EngineId>, kUsageCount> preferred{EngineId::Vulkan, EngineId::Vulkan};
   bool resume_position = true;  // resume a video where it stopped
   friend bool operator==(const Settings&, const Settings&) = default;

@@ -74,6 +74,12 @@ class PresetsFromCache(unittest.TestCase):
         for why in ("without measurement", "lowering", "candidate"):
             self.assertIn(why, err)
 
+    def test_a_reshaped_layer_keeps_its_ranks(self):
+        collected, played = next(iter(presets.RESHAPED.items()))
+        text, _ = self.run_script(line("drba", collected, "direct/2,64/1.000"))
+        self.assertIn(f'{{.signature = 0x{played:016x}, .ranked = {{{{{{"direct", "2,64", 1.000}}}}}}}},', text)
+        self.assertNotIn(f"0x{collected:016x}", text)
+
     def test_merges_the_scopes_and_reports_disagreements(self):
         rows = [
             line("span-720p", 0xB, "coopmat/64,2/1.000;direct/4,64/1.300"),

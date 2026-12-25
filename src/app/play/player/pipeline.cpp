@@ -24,7 +24,6 @@ extern "C" {
 #include "core/pacing.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
-#include "kernels/spec/color.h"
 #include "media/demuxer.h"
 #include "media/selection.h"
 #include "media/telecine.h"
@@ -619,9 +618,10 @@ void Pipeline::pump() {
 }
 
 SessionConfig Pipeline::session_config() const {
-  // The video's matrix for VSFilter colours: the one the stream announces, otherwise the one mpv guesses from
-  // the size. The range comes from the stream too: in full range, VSFilter does not convert.
-  const bool hd = !kernels::sd_size(video_track_.width, video_track_.height);
+  // The video's matrix for VSFilter colours: the one its images are read with, announced or guessed. The
+  // range comes from the stream too: in full range, VSFilter does not convert.
+  const ColorMatrix matrix =
+      video_track_.color_matrix.value_or(media::track_color(video_track_).value_or(ColorInfo{}).matrix);
   const auto shape = [](const auto& ratio) {
     return ratio.num > 0 && ratio.den > 0 ? static_cast<double>(ratio.num) / ratio.den : 0.0;
   };
@@ -636,9 +636,8 @@ SessionConfig Pipeline::session_config() const {
       .video_sar = shape(video_track_.sample_aspect),
       .stream_sar = video_track_.parameters ? shape(video_track_.parameters->av().sample_aspect_ratio) : 0.0,
       .video_matrix =
-          subs::VideoMatrix{
-              .matrix = video_track_.color_matrix.value_or(hd ? ColorMatrix::Bt709 : ColorMatrix::Bt601),
-              .range = video_track_.full_range ? ColorRange::Full : ColorRange::Limited},
+          subs::VideoMatrix{.matrix = matrix,
+                            .range = video_track_.full_range ? ColorRange::Full : ColorRange::Limited},
   };
 }
 

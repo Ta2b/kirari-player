@@ -25,7 +25,7 @@ layout(constant_id = 0) const uint COLD = 0;
 
 layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;            // Y_1: 52 planes
 layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // plane 6: tau / 2
-// X_2 in planes: 0-56 (pre and the encoder) and 95 (the time, pre) only.
+// Channels 0-56 of X_2 (pre and the encoder), in planes (drba_kept_plane).
 layout(std430, binding = 2) readonly buffer X { KIRARI_TENSOR v[]; } x;
 // The sums of the 48 fixed channels, bias included: [output row][column, with stride pc.cache_width][48].
 layout(std430, binding = 3) buffer Cache { float v[]; } cache;
@@ -44,6 +44,7 @@ layout(push_constant) uniform Push {
   uint full_height;
   uint full_width;
   uint cache_width;  // output columns rounded to 16
+  uint first;        // the slot of image 0
 } pc;
 
 const uint kCout = 48u;
@@ -117,16 +118,18 @@ void set_flows(int x0, int y0) {
   }
 }
 
-// Channel c of X_2 at tile point i (o in the planes), c known at compile time once fill is unrolled: 0-56 and
-// 95 read from the planes, 57-62 and 63-94 the warps of the images and encodings (n = 0 then 1), 96-104 the
-// upscaled mask and attributes, 105-108 the flow, 109-111 zero.
-float channel(uint c, uint i, uint o, uint image1, uint encoding1, DrbaEnlarge e, uint zh, uint zw) {
-  const uint plane = pc.height * pc.width;
-  if (c < 57u || c == 95u) return float(x.v[c * plane + o]);
-  if (c < 60u) return x_tap(3u + c - 57u, 0u, i);
-  if (c < 63u) return x_tap(image1 + c - 60u, 1u, i);
-  if (c < 79u) return x_tap(25u + c - 63u, 0u, i);
-  if (c < 95u) return x_tap(encoding1 + c - 79u, 1u, i);
+// Channel c of X_2 at tile point i (o in the planes), c known at compile time once fill is unrolled: 0-56 read
+// from the planes, 57-62 and 63-94 the warps of the images and encodings (n = 0 then 1, from the planes
+// images[n] and encodings[n]), 95 the instant, 96-104 the upscaled mask and attributes, 105-108 the flow,
+// 109-111 zero.
+float channel(uint c, uint i, uint o, uvec2 images, uvec2 encodings, float tau, DrbaEnlarge e, uint zh,
+              uint zw) {
+  if (c < 57u) return float(x.v[drba_kept_plane(c, pc.first) * pc.height * pc.width + o]);
+  if (c < 60u) return x_tap(images.x + c - 57u, 0u, i);
+  if (c < 63u) return x_tap(images.y + c - 60u, 1u, i);
+  if (c < 79u) return x_tap(encodings.x + c - 63u, 0u, i);
+  if (c < 95u) return x_tap(encodings.y + c - 79u, 1u, i);
+  if (c == 95u) return tau;
   if (c < 105u) return lerp_z(c - 92u, e, zh, zw);
   if (c < 109u) {
     const vec2 pair = unpackHalf2x16(c < 107u ? flows[i].x : flows[i].y);
@@ -137,11 +140,12 @@ float channel(uint c, uint i, uint o, uint image1, uint encoding1, DrbaEnlarge e
 
 // The slice of channels base to base + 15 of X_2 over the whole tile, rounded to float16 like the planes of
 // drba_fused_glue; zero outside the image (the Conv's pad).
-void fill(uint base, int x0, int y0, bool before) {
+void fill(uint base, int x0, int y0, float half_tau) {
   const uint zh = pc.height / 2u;
   const uint zw = pc.width / 2u;
-  const uint image1 = before ? 0u : 6u;
-  const uint encoding1 = before ? 9u : 41u;
+  const uint side = drba_before(half_tau) ? 0u : 2u;
+  const uvec2 images = uvec2(drba_kept_plane(3u, pc.first), drba_kept_plane(3u * side, pc.first));
+  const uvec2 encodings = uvec2(drba_kept_plane(25u, pc.first), drba_kept_plane(9u + 16u * side, pc.first));
   for (uint i = gl_LocalInvocationID.x; i < kCells; i += gl_WorkGroupSize.x) {
     const uint r = i / kIC;
     const uint col = i % kIC;
@@ -154,8 +158,8 @@ void fill(uint base, int x0, int y0, bool before) {
       const uint o = uint(py) * pc.width + uint(px);
       const DrbaEnlarge e = drba_enlarge(uint(px), uint(py), 2u, zh, zw);
       [[unroll]] for (uint k = 0u; k < 8u; ++k) {
-        const float lo = channel(base + 2u * k, i, o, image1, encoding1, e, zh, zw);
-        const float hi = channel(base + 2u * k + 1u, i, o, image1, encoding1, e, zh, zw);
+        const float lo = channel(base + 2u * k, i, o, images, encodings, 2.0 * half_tau, e, zh, zw);
+        const float hi = channel(base + 2u * k + 1u, i, o, images, encodings, 2.0 * half_tau, e, zh, zw);
         w[k] = packHalf2x16(vec2(lo, hi));
       }
     }
@@ -173,7 +177,7 @@ void main() {
   const uint oy = gl_WorkGroupID.y * kTH + row;
   const bool inside = row < kTH && oy < pc.height / 2u;
   const uint cached = (oy * pc.cache_width + gl_WorkGroupID.x * kTW) * kCout;
-  const bool before = drba_before(float(pair01.v[6u * pc.full_height * pc.full_width]));
+  const float half_tau = float(pair01.v[6u * pc.full_height * pc.full_width]);
 
   coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc[3];
   [[unroll]] for (uint j = 0u; j < 3u; ++j) {
@@ -188,13 +192,13 @@ void main() {
     // The previous slice is no longer read (and, at the first, the taps are set).
     barrier();
     switch (q) {
-      case 0u: fill(0u, x0, y0, before); break;
-      case 1u: fill(16u, x0, y0, before); break;
-      case 2u: fill(32u, x0, y0, before); break;
-      case 3u: fill(48u, x0, y0, before); break;
-      case 4u: fill(64u, x0, y0, before); break;
-      case 5u: fill(80u, x0, y0, before); break;
-      default: fill(96u, x0, y0, before); break;
+      case 0u: fill(0u, x0, y0, half_tau); break;
+      case 1u: fill(16u, x0, y0, half_tau); break;
+      case 2u: fill(32u, x0, y0, half_tau); break;
+      case 3u: fill(48u, x0, y0, half_tau); break;
+      case 4u: fill(64u, x0, y0, half_tau); break;
+      case 5u: fill(80u, x0, y0, half_tau); break;
+      default: fill(96u, x0, y0, half_tau); break;
     }
     barrier();
     if (inside) {

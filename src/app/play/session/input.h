@@ -78,13 +78,6 @@ struct RestartPlayer {
 struct UseEngine {
   core::EngineId id = core::EngineId::Vulkan;
 };
-// Play another file at this instant, paused or not, or the home screen (empty queue). The settings panel
-// stays open.
-struct PlayFile {
-  std::filesystem::path file;
-  std::int64_t start_us = 0;
-  bool paused = false;
-};
 // General > "Run the setup assistant again".
 struct OpenWizard {};
 using EngineChange = std::variant<UseEngine, OpenWizard>;
@@ -102,7 +95,7 @@ using Input =
     std::variant<Command, ToggleFullscreen, LeaveFullscreen, ToggleMute, VolumeStep, SelectAudio,
                  SelectSubtitles, CycleAudio, CycleSubtitles, SubtitleDelayStep, StepChapter, StepEpisode,
                  SkipCredits, TakeScreenshot, ToggleRemainingTime, ToggleSettings, ApplySettings,
-                 RestartPlayer, UseEngine, OpenWizard, StartExport, PlayFile, StartCalibration, RetryStages>;
+                 RestartPlayer, UseEngine, OpenWizard, StartExport, StartCalibration, RetryStages>;
 
 // The action of an SDL event, or nothing. Closing the window means cmd::Quit.
 std::optional<Input> input_of(const SDL_Event& event, const core::KeyMap& keys);

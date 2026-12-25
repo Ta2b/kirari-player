@@ -189,11 +189,12 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
       // ms and 0.459 → 0.128 + 0.253 ms); the inputs of TemporalFix and RIFE, narrower, lost with it (0.3 ms
       // each).
       .input_nhwc = true,
-      .input_nhwc_min_channels =
-          target.matrix_units || nhwc_any_width ? 0 : kInputNhwcMinChannelsWithoutMatrices,
-      // Without matrices, a narrower input stays in planes, faster (TemporalFix head 5.8 ms direct against 22
-      // ms in wino_f16 on Nhwc16, RIFE block heads slower too); a wider one is written in Nhwc16 by the
-      // caller instead of being copied.
+      .input_nhwc_min_channels = target.matrix_units || nhwc_any_width || (nhwc_input && target.nvidia_tiles)
+                                     ? 0
+                                     : kInputNhwcMinChannelsWithoutMatrices,
+      // The caller writes the input in Nhwc16 instead of having it copied: from 64 channels on, and at any
+      // width on NVIDIA's driver, whose tiled conv takes the narrow layers too (Target::nvidia_tiles).
+      // Elsewhere a narrower one stays in planes, which the direct kernel reads.
       .input_nhwc_external = nhwc_input,
       .output_nhwc_external = nhwc_output,
       .float16 = fp16};

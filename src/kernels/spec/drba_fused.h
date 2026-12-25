@@ -1,5 +1,5 @@
 // "Fused" DistilDRBA: the network (v2 lite, three blocks at scales 16, 8 and 4) cut into four pieces (the
-// encoder, in a batch of three images, and blocks 0 to 2, low-resolution convolutions) linked by our glue
+// encoder, one image at a time, and blocks 0 to 2, low-resolution convolutions) linked by our glue
 // kernels, CUDA or Vulkan, for everything that is not a convolution (image reductions, choice of the pair's
 // side, Resize, DepthToSpace, flow, grid, GridSample, Concat, masked blend). This file gives the shape of the
 // split and the layout of the intermediate tensors; the kernels read it.
@@ -17,8 +17,9 @@
 //   96 mask, 97-104 attributes, 105-108 flow.
 // X_0 (58 channels): 0-8 reduced images, 9-56 reduced encodings, 57 time.
 //
-// The encoder's input (batch of 3 × 3 planes, the images reduced by 4) and its output (3 × 16 planes) are
-// addressed INSIDE X_2, at planes 0-8 and 9-56: these 57 channels do not have to be copied.
+// Vulkan stores all of X_0, but of X_1 and X_2 only their first 57 channels, those that do not depend on the
+// instant (drba_fused_stored), the three images and their encodings each in its slot (gpu/image_ring.h). The
+// encoder reads an image and writes its encoding inside X_2: they do not have to be copied.
 #pragma once
 
 #include <array>
@@ -34,6 +35,7 @@ inline constexpr int kDrbaFusedInputPlanes = 7;  // pair01 and pair12 (kernels/s
 inline constexpr int kDrbaFusedFirstChannels = 58;
 inline constexpr int kDrbaFusedNextChannels = 109;
 inline constexpr int kDrbaFusedOutChannels = 52;  // channels of Y_k, before DepthToSpace
+inline constexpr int kDrbaFusedImages = 3;
 inline constexpr int kDrbaFusedEncodeChannels = 16;
 inline constexpr int kDrbaFusedImagePlanes = 9;    // three reduced RGB images
 inline constexpr int kDrbaFusedEncodePlanes = 48;  // three encodings of 16 channels
@@ -81,8 +83,15 @@ constexpr DrbaFusedDims drba_fused_y(int k, int height, int width) {
   return {kDrbaFusedOutChannels, height / d, width / d};
 }
 
-// The intermediate buffers of one execution, stored one after the other in a zone (in bytes, FP16): X_k then
-// Y_k of each block. Each start is a multiple of 256 bytes.
+// What Vulkan keeps of X_k in planes: all of X_0, the images and the encodings of the others.
+constexpr DrbaFusedDims drba_fused_stored(int k, int height, int width) {
+  DrbaFusedDims x = drba_fused_x(k, height, width);
+  if (k > 0) x.channels = kDrbaFusedImagePlanes + kDrbaFusedEncodePlanes;
+  return x;
+}
+
+// The intermediate buffers of one execution, stored one after the other in a zone (in bytes, FP16): what is
+// stored of X_k then Y_k of each block. Each start is a multiple of 256 bytes.
 struct DrbaFusedLayout {
   std::array<std::size_t, kDrbaFusedBlocks> x{};
   std::array<std::size_t, kDrbaFusedBlocks> y{};
@@ -103,7 +112,7 @@ constexpr DrbaFusedLayout drba_fused_layout(int height, int width) {
   };
   for (int k = 0; k < kDrbaFusedBlocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
-    layout.x[i] = take(drba_fused_x(k, height, width).elements());
+    layout.x[i] = take(drba_fused_stored(k, height, width).elements());
     layout.y[i] = take(drba_fused_y(k, height, width).elements());
   }
   layout.bytes = at;

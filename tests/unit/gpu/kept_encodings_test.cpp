@@ -1,15 +1,18 @@
-// The images that a CUDA engine that interpolates keeps encoded from one call to the next
-// (gpu/nvidia/nets/rife/ring.h): what a call encodes depending on what was announced, and in which slots.
+// The images that an engine that interpolates keeps encoded from one call to the next (gpu/image_ring.h):
+// what a call encodes depending on what was announced, and in which slots.
+#include <array>
 #include <cstddef>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-#include "gpu/nvidia/nets/rife/ring.h"
+#include "gpu/image_ring.h"
 
-namespace kirari::gpu::cuda::rife {
+namespace kirari::gpu {
 namespace {
+
+using Ring = ImageRing<std::array<int, 2>>;
 
 constexpr Ring::Inputs kOneBuffer{1, 2}, kAnother{3, 4};
 
@@ -62,6 +65,7 @@ TEST_CASE("Kept encodings: nothing is reused without an announcement that holds"
   // Before any call.
   slots.ring.announce_follows();
   CHECK(slots.call(kOneBuffer, 0) == 3);
+  CHECK((slots.ring.last() != nullptr && *slots.ring.last() == kOneBuffer));
   // An announcement serves once.
   slots.ring.announce_same();
   CHECK(slots.call(kOneBuffer, 0) == 0);
@@ -74,9 +78,10 @@ TEST_CASE("Kept encodings: nothing is reused without an announcement that holds"
   slots.ring.drop_hint();
   CHECK(slots.call(kAnother, 20) == 3);
   slots.ring.forget();
+  CHECK(slots.ring.last() == nullptr);
   slots.ring.announce_follows();
   CHECK(slots.call(kAnother, 21) == 3);
 }
 
 }  // namespace
-}  // namespace kirari::gpu::cuda::rife
+}  // namespace kirari::gpu

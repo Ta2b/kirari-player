@@ -54,8 +54,6 @@ class Muxer {
   Muxer& operator=(const Muxer&) = delete;
   ~Muxer();
 
-  AVRational source_aspect() const;  // pixel aspect ratio of the source video
-
   // The encoder's video track, then the copied tracks, the header and the file. Refused: FileUnwritable,
   // EncodeFailed; here and below, InsufficientSpace on a full disk.
   std::expected<void, Refusal> begin(const AVCodecContext& encoder);

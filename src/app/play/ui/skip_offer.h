@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "app/play/session/input.h"
+#include "app/play/session/played_time.h"
 #include "app/play/ui/controls.h"
 
 namespace kirari::app::play {
@@ -60,12 +61,10 @@ class SkipOffer {
   // The countdown of the automatic skip, and the skip at its end.
   void count(const SkipChoice& choice, std::vector<Input>& actions);
 
-  std::optional<std::int64_t> key_;    // the start of the offered theme
-  std::int64_t since_us_ = 0;          // interface clock when it arrived
-  std::int64_t last_position_us_ = 0;  // playback position at the previous frame
-  std::int64_t last_now_us_ = 0;
-  std::int64_t played_us_ = 0;  // playback time in the theme, without the seeks
-  std::int64_t left_us_ = 0;    // of the delay, during a countdown
+  std::optional<std::int64_t> key_;  // the start of the offered theme
+  std::int64_t since_us_ = 0;        // interface clock when it arrived
+  PlayedTime played_;                // in the theme
+  std::int64_t left_us_ = 0;         // of the delay, during a countdown
   std::int64_t drawn_us_ = 0;
   float drawn_offer_ = 0.0F;
   bool card_ = false;

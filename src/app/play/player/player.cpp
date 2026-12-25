@@ -444,7 +444,7 @@ std::int64_t relaunch_position(const std::optional<std::int64_t>& forced_start,
 }
 
 // A video that does not open brings back to the home screen with the reason. The position and pause forced
-// for it (relaunch, home screen) must not carry over to the next video chosen there.
+// for it (relaunch, assistant) must not carry over to the next video chosen there.
 std::string drop_unopened(std::filesystem::path& file, const Refusal& refused,
                           std::optional<std::int64_t>& forced_start, bool& forced_paused) {
   std::string problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
@@ -788,7 +788,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   StageMemory stage_memory;
   RelaunchTracks session;            // session_of: from one video to the next, never in play.toml
   i18n::Translated engine_fallback;  // the chosen engine replaced at opening: to say on the video
-  // PlayFile: the next file's instant and pause, in place of the resume point.
+  // The next file's instant and pause, in place of the resume point: a relaunch, or the wizard over a video.
   std::optional<std::int64_t> forced_start;
   bool forced_paused = false;
   i18n::Translated relaunch_note;                 // said on the next video: a GPU loss, a cut file before it
@@ -818,10 +818,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       relaunch_tracks.reset();
       from_home = true;                                      // whatever the launch opened, a driven one too
       show_loading(**screen, **ui, i18n::ui_tr("Loading"));  // its probe may wait kProbeLimit
-      if (state.start) {
-        forced_start = state.start->start_us;
-        forced_paused = state.start->paused;
-      }
     }
     media::TrackInfo video;
     if (given) {

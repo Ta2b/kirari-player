@@ -1,16 +1,17 @@
 // Fused DistilDRBA on the Vulkan backend (kernels/spec/drba_fused.h): the four small networks of the split
-// (the encoder in a batch of three images, and blocks 0 to 2, each a NetEngine) joined by the GLSL glue
-// kernels (kernels/glsl/drba_fused_*.comp, port of the CUDA backend's kernels). The head of each block is
-// split (net/head_split.h): its fixed part, on the channels of the images and encodings, is a separate
-// NetEngine, played once per pair. On a card with cooperative matrices, the first Conv of block 2 is computed
-// by the glue on X_2 computed on the fly (drba_fused_glue_conv_matrix.comp, the hot path of the CUDA engine):
-// the piece of block 2 starts from its output, without a separate fixed part; the sums of the fixed channels
-// are kept in float from one instant to the next. Its final ConvTranspose is computed separately there by
-// phases (drba_fused_project_matrix.comp, the projection of the CUDA engine): the piece stops at its input,
-// F, written in Nhwc16. The interface is that of the whole DistilDRBA engine: two inputs "pair01" and
-// "pair12" of 1 × 7 × H × W and one output of 1 × 3 × H × W; or, motion variant, two outputs: the 1 × 4 flow
-// and the 1 × 1 mask of the final warp. The intermediate buffers (X_k, Y_k) live in a buffer of the engine
-// (drba_fused_layout).
+// (the encoder and blocks 0 to 2, each a NetEngine) joined by the GLSL glue kernels
+// (kernels/glsl/drba_fused_*.comp, port of the CUDA backend's kernels). The encoder takes one image at a
+// time: those of the previous call that the next one starts from keep their encodings, in their slots of X_1
+// and X_2 (gpu/image_ring.h). The head of each block is split (net/head_split.h): its fixed part, on the
+// channels of the images and encodings, is a separate NetEngine, played once per pair. On a card with
+// cooperative matrices, the first Conv of block 2 is computed by the glue on X_2 computed on the fly
+// (drba_fused_glue_conv_matrix.comp, the hot path of the CUDA engine): the piece of block 2 starts from its
+// output, without a separate fixed part; the sums of the fixed channels are kept in float from one instant to
+// the next. Its final ConvTranspose is computed separately there by phases (drba_fused_project_matrix.comp,
+// the projection of the CUDA engine): the piece stops at its input, F, written in Nhwc16. The interface is
+// that of the whole DistilDRBA engine: two inputs "pair01" and "pair12" of 1 × 7 × H × W and one output of 1
+// × 3 × H × W; or, motion variant, two outputs: the 1 × 4 flow and the 1 × 1 mask of the final warp. The
+// intermediate buffers (X_k, Y_k) live in a buffer of the engine (drba_fused_layout).
 #pragma once
 
 #include <array>
@@ -25,10 +26,12 @@
 
 #include "core/types.h"
 #include "gpu/backend.h"
+#include "gpu/image_ring.h"
 #include "gpu/tensor.h"
 #include "gpu/vulkan/backend/backend.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
+#include "gpu/vulkan/backend/nets/step.h"
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
@@ -55,12 +58,17 @@ std::string drba_fused_artifact_key(const DrbaFusedKey& key);
 // Nothing if the key is that of another engine or unreadable.
 std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text);
 
-// The glue of block k (drba_fused_glue.comp) on X_k of height × width: hwc, X_k written in Nhwc16 into
-// x_fixed and x_time (otherwise its planes 57 to 108 into x); skip_static, without the fixed channels
-// (times-only call).
+// The first 57 channels of X_1 or X_2, in planes: the images of the trio and their encodings, each in its
+// slot (drba_fused.glsl, drba_kept_plane).
+struct DrbaKept {
+  BufferView planes;
+  std::uint32_t first = 0;  // the slot of image 0
+};
+// The glue of block k (drba_fused_glue.comp): X_k of height × width written in Nhwc16, its fixed channels
+// into x_fixed, unless skip_fixed (another instant of the same images), the others into x_time.
 Done record_drba_fused_glue(PipelineCache& pipelines, Recorder& recorder, int height, int width,
-                            int full_height, int full_width, bool hwc, bool skip_static, const BufferView& y,
-                            const BufferView& pair01, const BufferView& x, const BufferView& x_fixed,
+                            int full_height, int full_width, bool skip_fixed, const BufferView& y,
+                            const BufferView& pair01, const DrbaKept& kept, const BufferView& x_fixed,
                             const BufferView& x_time);
 // The weights of the head of block 2 stored for drba_fused_glue_conv_matrix.comp (glue_conv_matrix): the 109
 // channels of X_2 padded to 112, 48 outputs. Refusal: ShapeInvalid.
@@ -70,7 +78,7 @@ std::expected<RifeMatrixWeights, Refusal> drba_glue_conv_matrix(const net::ConvH
 // computed and written into cache (otherwise read again); head, its output in Nhwc16.
 Done record_drba_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& recorder, int height, int width,
                                         int full_height, int full_width, bool cold, const BufferView& y,
-                                        const BufferView& pair01, const BufferView& x,
+                                        const BufferView& pair01, const DrbaKept& kept,
                                         const BufferView& cache, const BufferView& head,
                                         const BufferView& weights, const BufferView& bias,
                                         std::uint32_t subgroup_size);
@@ -103,58 +111,83 @@ class DrbaFusedEngine final : public Engine {
 
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
-  void next_times_only() override { times_only_next_ = true; }
+  // The next enqueue takes the same inputs again, only the instant has changed: the encoder and the fixed
+  // parts of the heads are skipped.
+  void next_times_only() override { ring_.announce_same(); }
+  // The next enqueue starts from the last two images of the previous call: only its last one is encoded.
+  void next_pair_follows() override { ring_.announce_follows(); }
   // The announcement forgotten: the backend refused the call before queuing the chain.
-  void drop_hint() { times_only_next_ = false; }
+  void drop_hint() { ring_.drop_hint(); }
   int height() const { return height_; }
   int width() const { return width_; }
+  // The calls by encoder work since creation (tests).
+  using Ring = ImageRing<std::array<BufferView, 2>>;
+  Ring::Counts encode_counts() const { return ring_.counts(); }
 
   // Submits the chain on queue: pre, encoder, post, block 0, glue, block 1, glue, block 2, end; each block
   // plays the fixed part of its head then its remainder. One output: the image; two: the flow and the mask.
-  // The glue recordings are made at the first pass of these tensors, then replayed. After next_times_only()
-  // on the same inputs, pre only writes the time planes, the encoder, post and the fixed parts of the heads
-  // are skipped: the reduced images, their encodings and the fixed sums of the previous call are still in the
-  // intermediate buffers, which nothing else writes. Refusal: InputMismatch, those of the recordings and of
-  // the queue.
+  // Its recordings are made when a call first wants them, then replayed. Refusal: InputMismatch, those of the
+  // recordings and of the queue.
   std::expected<void, Refusal> enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                        std::span<const Tensor> outputs);
 
  private:
   DrbaFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
-      : context_(context), memory_(memory), pipelines_(pipelines), glues_(context.destroyed(), kMaxGlues) {}
-  // The glue recordings for these views: pre, post, glues of blocks 1 and 2, end.
-  struct Glue {
-    std::array<BufferView, 4> io{};  // pair01, pair12, output (or flow), mask
-    std::vector<std::unique_ptr<Recording>> steps;
-    std::unique_ptr<Recording> times;  // pre, time planes only
-    // Glues of blocks 1 and 2 of a times-only call (times_only), without the fixed channels of X_k in Nhwc16;
-    // null for a block whose head reads the planes (the glue of steps then serves).
-    std::vector<std::unique_ptr<Recording>> times_glues;
+      : context_(context),
+        memory_(memory),
+        pipelines_(pipelines),
+        ring_(kernels::kDrbaFusedImages),
+        starts_(context.destroyed(), kMaxSets),
+        ends_(context.destroyed(), kMaxSets) {}
+  // A step by the encoder's work (Ring::Encode) and the slot of image 0.
+  using StepPerPass = std::array<std::array<Step, kernels::kDrbaFusedImages>, 3>;
+  // What the calls on a pair of inputs replay: pre, then the glues of blocks 1 and 2.
+  struct Start {
+    std::array<BufferView, 2> io{};  // pair01, pair12
+    std::array<StepPerPass, kernels::kDrbaFusedBlocks> steps;
     void retire(RetiredRecordings& retired) {
-      for (auto& step : steps) retired.retire(std::move(step));
-      retired.retire(std::move(times));
-      for (auto& step : times_glues) retired.retire(std::move(step));
+      for (StepPerPass& step : steps)
+        for (auto& slots : step)
+          for (Step& recording : slots) retired.retire(std::move(recording));
     }
   };
-  std::expected<Glue*, Refusal> glue_for(std::span<const BufferView, 4> io, bool motion);
-  std::expected<std::unique_ptr<Glue>, Refusal> make_glue(std::span<const BufferView, 4> io, bool motion);
-  // Block k: its glue (k ≥ 1), the fixed part of its head (except in a times-only call), then its remainder.
-  std::expected<void, Refusal> enqueue_block(BackendQueue& queue, const Glue& glue, int k, bool times_only);
+  // The end, for the inputs and the outputs.
+  struct End {
+    std::array<BufferView, 4> io{};  // pair01, pair12, output (or flow), mask
+    Step step;
+    void retire(RetiredRecordings& retired) { retired.retire(std::move(step)); }
+  };
+  static Step& step_of(StepPerPass& steps, const Ring::Pass& pass) {
+    return steps[static_cast<std::size_t>(pass.encode)][pass.first];
+  }
+  // The chain on these tensors: pair01, pair12, output (or flow), mask.
+  Done submit_chain(BackendQueue& queue, std::span<const BufferView, 4> io, bool motion);
+  // The reduced images and the encodings of what the pass encodes, and the instant.
+  Done submit_images(BackendQueue& queue, Start& start, const Ring::Pass& pass);
+  // Block k: its glue (k ≥ 1), the fixed part of its head (unless the pass encodes nothing), its remainder.
+  Done submit_block(BackendQueue& queue, Start& start, const Ring::Pass& pass, int k);
+  Done record_pre(Recorder& recorder, std::span<const BufferView, 2> io, const Ring::Pass& pass) const;
+  Done record_post(Recorder& recorder, const Ring::Pass& pass) const;
+  // The glue of block k ≥ 1.
+  Done record_glue(Recorder& recorder, const BufferView& pair01, const Ring::Pass& pass, int k) const;
+  // Every kernel that a call records, on no tensor (PipelineCache::rehearse).
+  Done record_all(Recorder& recorder) const;
   BufferView scratch(std::size_t offset, std::int64_t elements) const;
+  // What is stored of X_k (kernels::drba_fused_stored), and Y_k.
+  BufferView x_view(int k) const;
+  BufferView y_view(int k) const;
   // key.glue_conv: the weights of the head of block 2, the fixed sums cache and the head's output; those of
   // its tail, and F.
   Done take_glue_conv(const net::ConvHead& head, std::uint32_t subgroup);
   Done take_projection(const net::ConvTail& tail);
   // The tail of block 2 (glue_conv_): Y_2 from F.
-  Done record_projection(Recorder& recorder, const BufferView& y) const;
-  // The end on Y_2 (y), preceded by the projection with glue_conv_; io, like Glue::io.
-  Done record_finish(Recorder& recorder, std::span<const BufferView, 4> io, const BufferView& y,
-                     bool motion) const;
+  Done record_projection(Recorder& recorder) const;
+  // The end, preceded by the projection with glue_conv_; io, like End::io.
+  Done record_finish(Recorder& recorder, std::span<const BufferView, 4> io, bool motion) const;
   // The glue that computes the head of block 2 (glue_conv_): cold, the sums of the fixed channels computed.
-  Done record_glue_conv(Recorder& recorder, bool cold, const BufferView& y, const BufferView& pair01,
-                        const BufferView& x) const;
-  // The input of the fixed part of the head of block k, that of its remainder (in Nhwc16 or in the planes of
-  // X_k).
+  Done record_glue_conv(Recorder& recorder, const BufferView& pair01, const DrbaKept& kept, bool cold) const;
+  // The input of the fixed part of the head of block k, that of its remainder: in the planes of X_0, in
+  // Nhwc16 for the others.
   BufferView fixed_view(int k) const;
   BufferView time_view(int k) const;
 
@@ -164,11 +197,12 @@ class DrbaFusedEngine final : public Engine {
   std::vector<std::unique_ptr<VulkanEngine>> pieces_;
   int height_ = 0;
   int width_ = 0;
+  Ring ring_;  // of the slots of X_1 and X_2
   kernels::DrbaFusedLayout layout_;
   std::optional<Buffer> scratch_;
   // X_k (k ≥ 1) in Nhwc16, fixed channels (48 per pixel) and the following ones (64), written by the glue of
-  // block k and read without a copy by the two parts of its head, when their build took their input that way
-  // (net/build.h, nhwc_input).
+  // block k and read without a copy by the two parts of its head (net/build.h, nhwc_input); not those of a
+  // block 2 whose head the glue computes.
   std::array<std::optional<Buffer>, kernels::kDrbaFusedBlocks> x_fixed_;
   std::array<std::optional<Buffer>, kernels::kDrbaFusedBlocks> x_time_;
   // The output of the fixed part of the head of block k, kept from one instant of the pair to the next.
@@ -190,12 +224,11 @@ class DrbaFusedEngine final : public Engine {
   int feature_channels_ = 0;
   std::vector<std::string> inputs_{"pair01", "pair12"};
   std::vector<std::string> outputs_{"out"};
-  static constexpr std::size_t kMaxGlues = 16;
-  RecordingSets<Glue> glues_;
+  static constexpr std::size_t kMaxSets = 16;
+  RecordingSets<Start> starts_;
+  RecordingSets<End> ends_;
+  StepPerPass posts_;  // it only reads and writes what the engine stores
   RetiredRecordings retired_;
-  bool times_only_next_ = false;
-  std::optional<std::array<BufferView, 2>> last_inputs_;  // those of the previous call, carried through to
-                                                          // the end
 };
 
 }  // namespace kirari::gpu::vk

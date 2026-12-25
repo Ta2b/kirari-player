@@ -293,6 +293,22 @@ TEST_CASE("Network: an input read by a single Conv goes to Nhwc16", "[vk_backend
   }
 }
 
+// An input that the caller can write in Nhwc16 (nhwc_input), of 24 channels: taken so with cooperative
+// matrices and on NVIDIA's driver, where a kernel reads it by vec4; elsewhere it stays in planes, which the
+// direct kernel reads. The Conv is alone in the graph either way: no copy.
+TEST_CASE("Network: a narrow input is taken in Nhwc16 where a kernel reads it so",
+          "[vk_backend][net][passes]") {
+  const auto input_layout = [](const vk::net::Target& target) {
+    kirari::lower::Graph graph = kirari::lower::test::build(input_conv(true));
+    require_ok(vk::net::engine_passes(graph, "trial", true, target, true, true));
+    CHECK(graph.nodes.size() == 1);
+    return graph.tensors[graph.inputs[0]].layout;
+  };
+  CHECK(input_layout({.f16_storage = true}) == kirari::lower::Layout::Nchw);
+  CHECK(input_layout({.f16_storage = true, .nvidia_tiles = true}) == kirari::lower::Layout::Nhwc16);
+  CHECK(input_layout({.f16_storage = true, .matrix_units = true}) == kirari::lower::Layout::Nhwc16);
+}
+
 TEST_CASE("Network: the engine's passes keep the output of the shipped SPANs", "[vk_backend][net][passes]") {
   constexpr std::array<std::string_view, 4> kFiles{
       "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",

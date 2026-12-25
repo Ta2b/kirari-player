@@ -28,6 +28,7 @@ extern "C" {
 #include "media/frame_data.h"
 #include "media/hw_device.h"
 #include "media/log.h"
+#include "media/picture_crop.h"
 #include "media/pulldown.h"
 
 namespace kirari::media {
@@ -401,6 +402,8 @@ struct VideoDecoder::State {
       ready = std::move(*recorded);
     }
     const std::int64_t file_us = opened.telecined() ? frame->pts : AV_NOPTS_VALUE;
+    // After the deinterlacing: an edge of two lines would swap the fields of the chroma.
+    ask_crop(*frame, opened.crop, opened.parameters->av());
     bool fallback_used = false;
     auto decoded = to_decoded_frame(std::move(frame), pts, duration, std::move(ready), full_host_formats,
                                     host_422, last_color ? &*last_color : nullptr, &fallback_used);
@@ -483,8 +486,9 @@ struct VideoDecoder::State {
         return refuse(RefusalCode::DecoderUnavailable, std::format("no {} decoder", avcodec_get_name(id)));
       }
       // The image reduced by NVDEC, otherwise the ordinary software decoder.
-      if (!options.cuvid_resize.empty() && track.in_fields()) {
-        log->info("track in fields: full-size software decoding");
+      if (!options.cuvid_resize.empty() && !track.reducible()) {
+        log->info("track {}: full-size software decoding",
+                  track.in_fields() ? "in fields" : "with hidden edges");
       } else if (!options.cuvid_resize.empty()) {
         if (const AVCodec* reduced = cuvid_decoder(id); reduced == nullptr) {
           log->info("no NVDEC decoder of {} in FFmpeg: full-size software decoding", avcodec_get_name(id));
@@ -587,7 +591,9 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
       state->software_allowed && av.field_order != AV_FIELD_UNKNOWN && av.field_order != AV_FIELD_PROGRESSIVE;
   // NVDEC and Vulkan Video would return full or 4:2:2 chroma in GPU memory, which neither ingestion takes
   // there. D3D11VA and VA-API copy to host memory, where the image is converted: they stay.
-  const bool device_hopeless = state->software_allowed && chroma_beyond_420(av);
+  const bool chroma_beyond = chroma_beyond_420(av);
+  // Nor would they hide the top or the left edge of an image in GPU memory.
+  const bool device_hopeless = state->software_allowed && (chroma_beyond || track.crop.needs_host());
   for (const HwApi attempt : options.attempts) {
     if ((hardware_hopeless || interlaced) && attempt != HwApi::Software) {
       state->log->info("track {}: {} skipped, {}", track.index, name(attempt),
@@ -596,8 +602,8 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
     }
     if (device_hopeless &&
         (attempt == HwApi::Cuda || (attempt == HwApi::Vulkan && is_vulkan_video_codec(av.codec_id)))) {
-      state->log->info("track {}: {} skipped, chroma beyond 4:2:0 (software decoding, converted)",
-                       track.index, name(attempt));
+      state->log->info("track {}: {} skipped, {} (software decoding)", track.index, name(attempt),
+                       chroma_beyond ? "chroma beyond 4:2:0" : "the file hides the top or the left edge");
       continue;
     }
     auto opened = state->try_attempt(attempt, track, options);
