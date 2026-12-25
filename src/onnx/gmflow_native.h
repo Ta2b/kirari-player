@@ -15,6 +15,10 @@
 
 namespace kirari::onnx {
 
+// GMFlow reads the pair's halved images as they are (half0, half1): the whole flow. A pair at half flow,
+// which halves them again, is refused (ModelMismatch).
+std::expected<void, Refusal> gmflow_full_flow(const OnnxView& pair);
+
 // The backbone and its plan: the stride-2 7 × 7, the six residual blocks (64, 96, 128 channels), the 1 × 1
 // and the trident with shared weights (stride 1 toward the quarter, stride 2 toward the eighth). The pair can
 // be in FP16 or in FP32. Refused: ModelMismatch (a name, a shape or an attribute the kernels do not do, with

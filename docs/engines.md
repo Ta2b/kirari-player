@@ -219,8 +219,8 @@ it and 15.5 with the box ticked (RTX 4070 Ti, in playback, ABBA of five pairs).
 
 ### Fused networks
 
-RIFE, DistilDRBA, TemporalFix, GMFSS (both full graphs, splats by our shaders) and ArtCNN follow the CUDA recipes
-where they pay off:
+RIFE, DistilDRBA, TemporalFix, GMFSS (its pair in pieces, its fusion a full graph, splats by our shaders) and ArtCNN
+follow the CUDA recipes where they pay off:
 
 - **RIFE**: the last block only computes flow and mask (`net/head_split.h`, `keep_output_channels`); blocks
   write Y laid out by DepthToSpace phase, as their reader takes it (`output_by_phase`); the first convolution of the
@@ -234,10 +234,16 @@ where they pay off:
   without; the engine holds 251 and 191 MiB less. Without matrices, the end and the last glue read each weight once
   for four neighbouring points: 42.8 → 40.7 ms on the T4, same bytes.
   On matrices of 16 × 16 × 16 in subgroups of 32, three kernels do what CUDA's do ([`cuda-kernels.md`](cuda-kernels.md)):
-  one for the encoder of an image and its texels (`rife_fused_encode_matrix.comp`), one per block for the glue and the
-  first convolution, whose input is written nowhere (`fused_entry_rows.glsl`), one for a block's last layer and what it
-  gives (`rife_fused_corners.glsl`). With the convolutions of "Weights kept in registers, on cooperative matrices"
-  between them, a new image takes 9.8 → 5.8 ms on the L4 and 15.9 → 8.6 on the T4 (RIFE 4.22 lite: 10.0 → 5.4 on the L4).
+  one for the encoder of an image and its texels, one per block for the glue and the first convolution, whose input is
+  written nowhere (`fused_entry_rows.glsl`), one for a block's last layer and what it gives (`rife_fused_corners.glsl`).
+  With the convolutions of "Weights kept in registers, on cooperative matrices" between them, a new image takes
+  9.8 → 5.8 ms on the L4 and 15.9 → 8.6 on the T4 (RIFE 4.22 lite: 10.0 → 5.4 on the L4).
+  The encoder has two kernels. On NVIDIA's cards, `rife_fused_encode_rows.comp` follows CUDA's order: a group goes down
+  a strip of the image, a row of each layer per step, and only a few rows of a layer exist at once, in shared memory
+  (`fused_encode_rows.glsl`, which TemporalFix's encoder shares); 0.53 → 0.28 ms per image on the L4, 1.11 → 0.55 on
+  the T4, against 0.20 under CUDA on the L4. With it, and on the player's queue, a new image takes 4.6 ms on the L4 and
+  8.3 on the T4. Elsewhere, `rife_fused_encode_matrix.comp` makes blocks of the image: AMD's compiler has not shown yet
+  that it holds the weights of the other one.
   RIFE's blocks need 60 dB, like the upscalers', and not the strict gate's 80, unless the Precision list is on
   "Quality · FP32": float16 sums then run without matrices too (40.7 → 36.8 ms on the T4). Against the network in FP32,
   the images keep 70 to 74 dB on a large motion and on thin lines, with matrices or without.
@@ -250,10 +256,24 @@ where they pay off:
 - **TemporalFix**: fused by pieces and kernels of its own (`nets/tfix/fused_engine.h`;
   [`temporalfix.md`](temporalfix.md), "Under Vulkan"), with the cached encoder graph as fallback. At 1080p and half
   size, 5.1 → 2.6 ms per window on the L4, 20.7 → 8.8 on the T4 without matrices.
-- **GMFSS**: what depends on no image (GMFlow's shifted window masks, its coordinate grids) is computed once, when
-  the network is loaded, and kept in the arena (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no
-  longer writes 3.5 GiB and reads 3.3 GiB of them each time, for 209 MiB of video memory more; at 1280 × 768, it
-  takes 70 MiB less. Counted on the graph, the time not measured on a card.
+- **GMFSS**: its pair runs in pieces (`onnx/gmfss_pair_pieces.h`, `nets/gmfss`). Three small graphs go through the
+  engine above: the encoder, the upsampling mask and the metric network. Our kernels do GMFlow and all that ties the
+  pieces, from the tokens to the motions, with the recipes of the CUDA ones. Where NVIDIA's own driver lists the
+  products (RTX, `DeviceProfile::matrix_lanes`), GMFlow's transformer and its matching over the whole image run on the
+  tensor cores: queries and keys compared in 8 bits, the rest in float16, and each weight stored where the lane that
+  multiplies it reads it, one read of 16 bytes for eight of 2. When the network loads, they are compared with the
+  portable kernels on noise: 40 dB asked on the tokens of each scale, 44 to 45 on an L4 and a T4. If they are refused,
+  the portable kernels play; if the pieces are, the whole graph does.
+  Two kernels of the engine come from there and serve every network: InstanceNormalization by lines of 16 bytes, in one
+  dispatch with the residual and the activations that follow it (`net/instance_norm.h`; in the encoder, on the T4:
+  111.5 → 5.3 ms), and the convolution of an image stored in planes (`net/conv_planes.h`: 49.9 → 3.2 ms).
+  A pair at 1080p and 900 MHz, from the whole graph to the pieces: 1,344 → 80 ms on the L4, 2,439 → 162 on the T4;
+  there without matrices, 2,583 → 1,170.
+  The whole graph is also what the verdict compares CUDA with. In it, what depends on no image (GMFlow's shifted
+  window masks, its coordinate grids) is computed once, when the network is loaded, and kept in the arena
+  (`lower::constant_prefix`, `net/engine.h`). At 1080p, the pair no longer writes 3.5 GiB and reads 3.3 GiB of them
+  each time, for 209 MiB of video memory more; at 1280 × 768, it takes 70 MiB less. Counted on the graph, the time not
+  measured on a card.
   GMFlow's two matchings weigh positions by a softmax, then subtract the token's own: these sums, and the 81 weights
   of the local one, are in f32 (`lower::promote_position_sums`), where the graph has them in FP16. Against ONNX Runtime
   in FP32, the worst of three images of a drawn scene (T4): 45.2 → 53.9 dB at 640 × 360, 53.5 → 61.9 at 1280 × 720,
@@ -328,6 +348,31 @@ the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the r
 - **Never timed on an AMD card.** Offered by default under RADV and NVIDIA's driver, where the duel decides; elsewhere
   only with `KIRARI_AB_VK_RESIDENT=1`, until a Radeon 860M shows what AMD's Windows compiler makes of the lane
   exchanges. `=0` turns it off.
+
+### Winograd kept in the registers of a group
+
+For the same cards, the `held_wino_f16p` kernel (`net/conv_held_wino.h`, `net_conv_held_wino_f16p.comp`) computes a
+stride-1 3 × 3 by cells of 4 × 2 outputs, 24 products where the plain convolution takes 72, on packed halves. A group of
+384 invocations keeps the transformed weights of a share of the layer from its first cell to its last, one point of the
+cell to each invocation, and goes down strips two to four cells wide. In each step a row of cells enters shared memory,
+the one before is multiplied and the one before that leaves: every invocation multiplies, some also bring the pixels in or
+take them out.
+
+- Cuts: at most 96 registers of weights to an invocation (NVIDIA gives each of 384 invocations 170 of them), and as many
+  cells across, up to four, as shared memory holds: 44 KB at 192 channels, 47 at 128, 38 at 96 and at 64, 29 at 48. At
+  32 channels and below, an invocation makes twice as many outputs: 200 µs a layer instead of 232.
+- Its shader is not optimised at build time: `spirv-opt` merges the weights into the loop, and NVIDIA's compiler then
+  spills them (1.97 ms instead of 0.14 at 192 channels).
+- **Timed on a T4 without its matrices** (NVIDIA 580.82.07, 900 MHz), a layer of RIFE 4.25 at 1080p: 612 → 144 µs at
+  192 channels, 313 → 64 at 128, 550 → 116 at 96, 440 → 197 at 64, 775 → 200 at 32. The networks at 1080p, once the duel
+  has chosen, on the player's queue: RIFE 4.25 40.0 → 19.2 ms per new image, RIFE 4.22 lite 39.5 → 21.3, SPAN b8f64
+  299 → 99, b5f48 84.6 → 48.7. DistilDRBA and TemporalFix, under the strict gate, keep their kernels.
+- Precision: reduced, 78 to 87 dB on a layer of RIFE 4.25. What whole networks lose: "Fidelity of the Winograd and
+  resident kernels".
+- Parity: every cut and epilogue, odd frames and several images against the interpreter, on lavapipe too: it needs no
+  subgroup.
+- Offered with `resident`, under RADV and NVIDIA's driver, where the duel decides. Counted for RDNA 2 (ACO, Mesa 26.3.3):
+  nothing spilled, 80 % of the loop's vector instructions are products. Intel's compiler spills it.
 
 ### Winograd by lanes
 
@@ -411,6 +456,7 @@ gave 66 to 70 dB. The gate asks for 60.
 | Reference kernels | 76.0 | 75.7 | 74.9 | 69.6 |
 | `resident` | 66.3 | 70.1 | 67.4 | 64.4 |
 | `resident_f16p` | 62.1 | 62.2 | 62.3 | 55.4 |
+| `held_wino_f16p` | 64.7 | 61.5 | 63.3 | 51.2 |
 | `lane_wino` | 63.1 | 62.0 | 62.3 | 53.8 |
 | `lane_wino_f16p` | 62.7 | 61.3 | 62.1 | 52.8 |
 | `matrix_wino` | 62.9 | 62.0 | 62.1 | 53.9 |

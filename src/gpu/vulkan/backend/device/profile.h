@@ -21,6 +21,9 @@ struct DeviceProfile {
   bool matrix_allowed = false;   // family and driver outside the exclusion list (matrix_units_excluded)
   bool matrix_unlisted = false;  // unknown family: only where a check follows (matrix_units_unlisted)
   std::string matrix_shapes;     // tiles advertised by the driver ("16×16×16 f16→f32, …"), or empty
+  // NVIDIA's RTX cards under their driver, with what the kernels take that keep to a processor and load their
+  // matrices lane by lane (device/matrix_lanes.h, nets/gmfss/transformer_matrix.h).
+  bool matrix_lanes = false;
   // Lanes of the products of eight rows that the driver advertises and a subgroup can hold, 16 or 8; 0: none,
   // or a card with the 16 × 16 × 16 tile (take_matrix_m8).
   std::uint32_t matrix_m8_lanes = 0;
@@ -58,12 +61,12 @@ void take_lowering_recipes(DeviceProfile& profile);
 // forced by KIRARI_AB_VK_F16_DOT2=1). False and nothing set without float16 compute or either of them. The
 // player's default (glsl false) also holds for a bench.
 bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl = false);
-// The convs whose weights stay in the registers of a subgroup (Target::resident, net/conv_resident.h), on a
-// card without cooperative matrices, with float16 compute, subgroups of 32 or 64 that can be required and
-// shuffles between their lanes. By default under RADV, whose compiler reads the other lane within the
-// product, and under NVIDIA's driver (GTX 16; a T4 without its matrices, SPAN at 1080p in half the time);
-// elsewhere only when forced (KIRARI_AB_VK_RESIDENT=1), until a card has shown what its compiler makes of the
-// shuffles. False and nothing set otherwise.
+// The convs whose weights stay in the registers of a subgroup or of a group (Target::resident,
+// net/conv_resident.h, net/conv_held_wino.h), on a card without cooperative matrices, with float16 compute,
+// subgroups of 32 or 64 that can be required and shuffles between their lanes. By default under RADV, whose
+// compiler reads the other lane within the product, and under NVIDIA's driver (GTX 16; a T4 without its
+// matrices, SPAN at 1080p in half the time); elsewhere only when forced (KIRARI_AB_VK_RESIDENT=1), until a
+// card has shown what its compiler makes of the shuffles. False and nothing set otherwise.
 bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced = false);
 // The 3 × 3 convs through Winograd F(4×4) with one tile per lane (Target::lane_wino, net/conv_lane_wino.h):
 // without cooperative matrices, with float16 compute and subgroups of 32 or 64 that a dispatch can require.
@@ -102,11 +105,12 @@ DeviceProfile profile_device(const VkContext& context);
 // (vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR) and that a kernel uses: 16 × 16 × 16 with float sums
 // (net_conv_coopmat.glsl) or float16 sums (_acc16), 8 × 16 × 16 and 8 × 8 × 16 with float sums
 // (net_conv_m8.glsl), 16 × 8 × 16 and 16 × 8 × 8 with float16 sums (artcnn_matrix.glsl,
-// net_matrix_lanes.glsl); FP8 in 16 × 16 × 16 only places a card in its family (device/family.h,
-// family_from_tiles).
+// net_matrix_lanes.glsl), 16 × 16 × 32 in 8-bit integers with 32-bit sums (gmflow_attention_matrix.comp); FP8
+// in 16 × 16 × 16 only places a card in its family (device/family.h, family_from_tiles).
 struct MatrixTiles {
   bool f32_sums = false;
   bool f16_sums = false;
+  bool s8_s32_sums = false;
   bool f8_e4m3 = false;  // FP8 E4M3 × E4M3 → float32 (VK_EXT_shader_float8) : RDNA 4, Blackwell
   // float16 × float16 → float32 in 8 × N × 16, Intel's XMX under ANV: N, 16 on Xe2 and 8 on Arc A (DG2); 0
   // without it.

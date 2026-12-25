@@ -123,8 +123,9 @@ struct Target {
   // than RADV).
   bool f16_dot2 = false;
   bool f16_dot2_glsl = false;
-  // The Convs with stride 1 whose weights stay in the registers of a subgroup offered (net/conv_resident.h):
-  // cards without cooperative matrices, by driver (device/profile.h, take_resident).
+  // The Convs with stride 1 whose weights stay in the registers of a subgroup (net/conv_resident.h) or of a
+  // group (net/conv_held_wino.h) offered: cards without cooperative matrices, by driver (device/profile.h,
+  // take_resident).
   bool resident = false;
   // The 3 × 3 Convs with stride 1 through Winograd F(4×4), one tile per lane, offered (net/conv_lane_wino.h):
   // cards without cooperative matrices whose lanes share registers, by driver (device/profile.h,

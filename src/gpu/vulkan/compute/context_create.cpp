@@ -363,7 +363,9 @@ Done VkContext::create_device(const CreateOptions& options) {
   VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                        .pNext = extension_chain,
                                        .shaderFloat16 = flag(available.shader_float16),
+                                       .shaderInt8 = flag(available.shader_int8),
                                        .timelineSemaphore = VK_TRUE,
+                                       .bufferDeviceAddress = flag(available.buffer_device_address),
                                        .vulkanMemoryModel = flag(matrix),
                                        .vulkanMemoryModelDeviceScope = flag(matrix)};
   if (caps_.api_version >= VK_API_VERSION_1_3) v12.pNext = &v13;
@@ -372,6 +374,7 @@ Done VkContext::create_device(const CreateOptions& options) {
                                        .storageBuffer16BitAccess = flag(available.storage_buffer_16bit)};
   VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &v11};
   features.features.shaderInt16 = flag(available.shader_int16);
+  features.features.shaderInt64 = flag(available.buffer_device_address);
 
   settle_floor_ = options.settle_floor;
   const std::vector<float> priorities(plan->count, 1.0F);

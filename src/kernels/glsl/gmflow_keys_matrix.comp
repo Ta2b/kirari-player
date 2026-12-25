@@ -1,0 +1,59 @@
+#version 450
+// The keys of a block's two attentions in 8 bits: the tokens that enter it about their centre, each at its
+// own scale (gmflow_matrix.glsl). A subgroup takes a tile, a lane a token. In the padding of a region, the
+// key scores -1e30, and the token is set to zero: the attentions multiply it by a null weight.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow_matrix.glsl"
+
+layout(local_size_x = 512) in;
+
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer Real { float v; };
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Place { int v; };
+
+layout(push_constant) uniform Push {
+  Line tokens;      // [image][tile][32][16 lines]
+  LineOut padding;  // the same, written
+  LineOut values;   // [image][tile][kKeyLines]
+  Real scales;      // the same
+  Line centre;
+  Place order;  // by place of an image: its token, negative in the padding
+  uint tiles;   // of an image
+  uint images;
+} pc;
+
+void main() {
+  const uint lane = gl_SubgroupInvocationID, tiles = pc.tiles * pc.images;
+  uvec4 centre[16];
+  [[unroll]] for (uint i = 0u; i < 16u; ++i) centre[i] = (pc.centre + int(i)).v;
+  [[dont_unroll]] for (uint tile = gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID; tile < tiles;
+                       tile += gl_NumWorkGroups.x * gl_NumSubgroups) {
+    const bool none = (pc.order + int(tile % pc.tiles * 32u + lane)).v < 0;
+    const int token = int((tile * 32u + lane) * 16u);
+    f16vec2 v[16][4], top = f16vec2(0.0);
+    [[unroll]] for (uint i = 0u; i < 16u; ++i) {
+      const uvec4 line = (pc.tokens + token + int(i)).v;
+      FOUR(j) {
+        v[i][j] = halves(line[j]) - halves(centre[i][j]);
+        top = max(top, abs(v[i][j]));
+      }
+    }
+    if (none) {
+      [[unroll]] for (uint i = 0u; i < 16u; ++i) (pc.padding + token + int(i)).v = uvec4(0u);
+    }
+    const float16_t by = float16_t(127.0 / max(float(max(top.x, top.y)), 1.0 / 256.0));
+    EIGHT(w) {
+      uvec4 line;
+      FOUR(j) {
+        const uint i = 2u * w + (j >> 1u), n = 2u * (j & 1u);
+        line[j] = bytes_of(v[i][n], v[i][n + 1u], by);
+      }
+      (pc.values + int(tile * kKeyLines + w * 32u + lane)).v = line;
+    }
+    // A score comes as an integer on top of 1.5 · 2^23 (gmflow_attention_matrix.comp).
+    const float scale = none ? 0.0 : 1.0 / float(by);
+    Real to = pc.scales + int((tile * kKeyLines + kScaleLines) * 4u + ((lane & 7u) >> 1u) * 16u +
+                              4u * (lane >> 3u) + (lane & 1u));
+    to.v = scale;
+    (to + 2).v = none ? -1e30 : -12582912.0 * scale;
+  }
+}

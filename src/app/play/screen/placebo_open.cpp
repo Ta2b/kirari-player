@@ -298,13 +298,16 @@ struct ComputeFeatures {
   VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                        .pNext = &v13,
                                        .shaderFloat16 = VK_TRUE,
+                                       .shaderInt8 = VK_TRUE,
+                                       .bufferDeviceAddress = VK_TRUE,
                                        .vulkanMemoryModel = VK_TRUE};
   VkPhysicalDeviceVulkan11Features v11{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
                                        .pNext = &v12,
                                        .storageBuffer16BitAccess = VK_TRUE};
   VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &v11};
 
-  ComputeFeatures() { features.features.shaderInt16 = VK_TRUE; }
+  // The kernels that reach their buffers by address (bufferDeviceAddress) count in 64-bit integers.
+  ComputeFeatures() { features.features.shaderInt16 = features.features.shaderInt64 = VK_TRUE; }
   ComputeFeatures(const ComputeFeatures&) = delete;
   ComputeFeatures& operator=(const ComputeFeatures&) = delete;
   ComputeFeatures(ComputeFeatures&&) = delete;

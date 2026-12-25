@@ -88,19 +88,21 @@ Done record_tfix_fused_image(PipelineCache& pipelines, Recorder& recorder, const
                               detail::bytes_of(push), groups_of(size.width, size.height));
 }
 
-Done record_tfix_fused_levels(PipelineCache& pipelines, Recorder& recorder, const TfixSize& size,
-                              const BufferView& features, const ImageViews& encoded, const TfixFrame& frame) {
-  recorder.hold(frame.images);
+Done record_tfix_fused_encoded(PipelineCache& pipelines, Recorder& recorder, const TfixSize& size,
+                               const BufferView& planes, const ImageViews& features, const TfixFrame& frame) {
   const SizePush half{size.height / 2, size.width / 2};
-  const std::array taken{encoded.stored};
-  if (auto ok = detail::run_textured(pipelines, recorder, "tfix_fused_encoded", Precision::F32, {},
-                                     std::array{features}, {.key = frame.key, .stored = taken, .sampled = {}},
-                                     detail::bytes_of(half), groups_of(half.width, half.height));
-      !ok)
-    return ok;
+  const std::array stored{features.stored};
+  return detail::run_textured(pipelines, recorder, "tfix_fused_encoded", Precision::F32, {},
+                              std::array{planes}, {.key = frame.key, .stored = stored, .sampled = {}},
+                              detail::bytes_of(half), groups_of(half.width, half.height));
+}
+
+Done record_tfix_fused_levels(PipelineCache& pipelines, Recorder& recorder, const TfixSize& size,
+                              const ImageViews& features, const TfixFrame& frame) {
+  recorder.hold(frame.images);
   const std::array stored{frame.stored(TfixPart::Colours4), frame.stored(TfixPart::Traits4),
                           frame.stored(TfixPart::Colours2), frame.stored(TfixPart::Traits2)};
-  const std::array sampled{frame.sampled(TfixPart::Image), encoded.sampled};
+  const std::array sampled{frame.sampled(TfixPart::Image), features.sampled};
   const detail::Textures images{
       .key = frame.key, .stored = stored, .sampled = sampled, .zeros_outside = true};
   for (int level = 0; level < kTfixLevels; ++level) {

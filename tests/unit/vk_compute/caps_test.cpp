@@ -135,3 +135,13 @@ TEST_CASE("Capabilities: paired float16 products are read in the enabled chain a
   CHECK(caps.enabled.mixed_float_dot);
   CHECK(describe(caps).find("paired float16 products") != std::string::npos);
 }
+
+TEST_CASE("Capabilities: buffer addresses only with the 64-bit integers that the shaders count them in",
+          "[vk_compute][caps][no_device]") {
+  VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+                                       .bufferDeviceAddress = VK_TRUE};
+  VkPhysicalDeviceFeatures2 chain{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &v12};
+  CHECK_FALSE(features_from_chain(&chain).buffer_device_address);
+  chain.features.shaderInt64 = VK_TRUE;
+  CHECK(features_from_chain(&chain).buffer_device_address);
+}

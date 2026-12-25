@@ -1,0 +1,43 @@
+#version 450
+// The features of the two images at one scale, planes that the backbone left, as tokens (gmflow.glsl). At an
+// eighth they enter the transformer at once: with the sine positions of a token in its window, and where its
+// first block looks for them.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;  // the lines of a token, tokens
+
+layout(constant_id = 0) const bool kEntering = true;
+
+layout(std430, binding = 0) readonly buffer Planes { float16_t v[]; } planes;
+layout(std430, binding = 1) readonly buffer Positions { uvec4 v[]; } positions;  // gmflow_positions
+layout(std430, binding = 2) writeonly buffer Out { uvec4 v[]; } tokens;
+layout(std430, binding = 3) readonly buffer Places { uint v[]; } places;  // of the tokens of an image
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+  uint window_width;
+  uint window_height;
+  uint stride;  // places from an image to the next
+} pc;
+
+void main() {
+  const uint plane = pc.width * pc.height, token = gl_GlobalInvocationID.y, i = gl_GlobalInvocationID.x;
+  if (token >= plane) return;
+  const uint image = gl_WorkGroupID.z;
+  const uint x = token % pc.width, y = token / pc.width;
+  uvec4 added = uvec4(0u);
+  if (kEntering) {
+    const uint axis = i < 8u ? y % pc.window_height : pc.window_height + x % pc.window_width;
+    added = positions.v[axis * 8u + i % 8u];
+  }
+  const uint at = (image * 128u + 8u * i) * plane + token;
+  uvec4 line;
+  EACH_WORD(j) {
+    const f16vec2 pair = f16vec2(planes.v[at + 2u * j * plane], planes.v[at + (2u * j + 1u) * plane]);
+    line[j] = packFloat2x16(pair + halves(added[j]));
+  }
+  const uint to = kEntering ? image * pc.stride + places.v[token] : image * plane + token;
+  tokens.v[to * kLines + i] = line;
+}

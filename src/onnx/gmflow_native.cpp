@@ -385,6 +385,15 @@ bool output_is(const GmflowBackbone& b, const Progress& p, int id, int level) {
 
 }  // namespace
 
+std::expected<void, Refusal> gmflow_full_flow(const OnnxView& pair) {
+  const auto* a = pair.node("/flownet/Sub", "Sub");
+  const auto* b = pair.node("/flownet/Sub_1", "Sub");
+  if (a != nullptr && b != nullptr && pair.base(a->inputs[0]) == "half0" &&
+      pair.base(b->inputs[0]) == "half1")
+    return {};
+  return refuse(RefusalCode::ModelMismatch, "GMFlow: the full-flow pair expected (half0 and half1)");
+}
+
 std::expected<GmflowBackbone, Refusal> gmflow_backbone(const OnnxView& pair, GmflowStemInput input) {
   GmflowBackbone backbone;
   backbone.stem_input = input;

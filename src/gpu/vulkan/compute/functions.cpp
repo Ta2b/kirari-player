@@ -49,6 +49,9 @@ std::expected<DeviceFunctions, Refusal> load_device(const InstanceFunctions& ins
   if (!assign(f.name, instance.vkGetDeviceProcAddr(device, #name))) return missing(#name);
   KIRARI_VK_DEVICE_FUNCTIONS(KIRARI_VK_LOAD)
 #undef KIRARI_VK_LOAD
+#define KIRARI_VK_LOAD(name) assign(f.name, instance.vkGetDeviceProcAddr(device, #name));
+  KIRARI_VK_OPTIONAL_DEVICE_FUNCTIONS(KIRARI_VK_LOAD)
+#undef KIRARI_VK_LOAD
   return f;
 }
 

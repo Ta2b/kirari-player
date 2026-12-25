@@ -70,11 +70,12 @@ std::vector<KernelChoice> challengers(const Target& target, std::span<const Kern
 bool cn_wino_choice(const KernelChoice& choice);
 
 // What a lowering recipe takes in place of chosen, among the candidates; chosen without a recipe or without a
-// replacement. Target::wino_cn: the first cN_wino of the layer (its usually fastest settings first; on a
-// large grid, one row pair and four channel parts). The float16-sum forms are taken on every grid; the
-// float-sum forms on a large grid (more than detail::kMatrixSplitMaxPixels output pixels) only when the
-// deduced choice is not a halo tile and the layer has other than 64 channels. Target::tile_weights: the twin
-// of a coopmat with weights by tiles (same settings, the eighth at 1).
+// replacement. An input in planes: its kernel (net/conv_planes.h). Target::wino_cn: the first cN_wino of the
+// layer (its usually fastest settings first; on a large grid, one row pair and four channel parts). The
+// float16-sum forms are taken on every grid; the float-sum forms on a large grid (more than
+// detail::kMatrixSplitMaxPixels output pixels) only when the deduced choice is not a halo tile and the layer
+// has other than 64 channels. Target::tile_weights: the twin of a coopmat with weights by tiles (same
+// settings, the eighth at 1).
 const KernelChoice& recipe_choice(const Target& target, const KernelChoice& chosen,
                                   std::span<const KernelChoice> candidates, std::uint64_t pixels = 0);
 

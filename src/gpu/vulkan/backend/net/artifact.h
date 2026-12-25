@@ -63,8 +63,11 @@ namespace kirari::gpu::vk::net {
 // matrix products by rows of four values; 54: without matrices, the Conv by tiles from sixteen input channels
 // on, in settings of its own on NVIDIA's driver; 55: the gate gives the layers of an untried kernel back to
 // their known one, and under the strict rule keeps a loss above 80 dB (kGateStrictDb): the artifacts sent
-// back to the reference kernels are rebuilt; 58: ArtifactData::waves
-inline constexpr std::uint32_t kArtifactVersion = 58;
+// back to the reference kernels are rebuilt; 57: without matrices, the Winograd whose weights stay in the
+// registers of a group enters the duels (net/conv_held_wino.h); 58: InstanceNormalization by lines, with what
+// follows it (net/instance_norm.h), and the Conv of an input in planes (net/conv_planes.h); 59:
+// ArtifactData::waves
+inline constexpr std::uint32_t kArtifactVersion = 59;
 
 struct ShaderHash {
   std::string shader;

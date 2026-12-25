@@ -1,8 +1,8 @@
 // SPAN's end-of-block gate, output = activation(W1·v + b1) × (v + r), computed by the 3 × 3 Conv that makes v
 // (the kGate mode of the CUDA kernels, nets/span/native.cuh): v stays in shared memory, and the block reads
 // and writes one tensor less. Shared by the variants that fuse it (net/conv_cn_wino.h,
-// net/conv_matrix_wino.h, net/conv_lane_wino.h). Internal to the lowering; Lowerer::gate_residual and
-// Lowerer::absorb_gate are defined with it.
+// net/conv_matrix_wino.h, net/conv_lane_wino.h). Internal to the lowering; Lowerer::gate_residual is defined
+// with it.
 #pragma once
 
 #include <array>

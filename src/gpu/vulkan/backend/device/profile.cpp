@@ -49,6 +49,19 @@ bool offers_tile(std::span<const VkCooperativeMatrixPropertiesKHR> properties, V
   });
 }
 
+// The kernels of DeviceProfile::matrix_lanes have a subgroup wait for another of its group, which NVIDIA's
+// processors from Turing on let advance side by side; their tiles go round in up to 48 KB of shared memory.
+bool lanes_offered(const DeviceProfile& profile, const DeviceCaps& caps, const MatrixTiles& tiles) {
+  const Features& f = caps.enabled;
+  const bool family = profile.family == GpuFamily::NvidiaTuring ||
+                      profile.family == GpuFamily::NvidiaAmpere || profile.family == GpuFamily::NvidiaAda ||
+                      profile.family == GpuFamily::NvidiaBlackwell;
+  return family && profile.driver == DriverKind::NvidiaProprietary && tiles.f16_sums && tiles.s8_s32_sums &&
+         f.shader_int8 && f.buffer_device_address && f.subgroup_size_control && f.compute_full_subgroups &&
+         caps.min_subgroup_size <= 32 && caps.max_subgroup_size >= 32 && caps.compute_units > 0 &&
+         caps.max_shared_memory >= 48U * 1024U && caps.max_workgroup_invocations >= 512;
+}
+
 MatrixTiles query_matrix_tiles(const VkContext& context) {
   const auto query = reinterpret_cast<PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR>(
       context.get_instance_proc_addr()(context.instance(),
@@ -80,6 +93,8 @@ MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> prope
   }
   return {.f32_sums = tile(kFloat, 16, 16),
           .f16_sums = tile(kHalf, 16, 16),
+          .s8_s32_sums =
+              offers_tile(properties, VK_COMPONENT_TYPE_SINT8_KHR, VK_COMPONENT_TYPE_SINT32_KHR, 16, 16, 32),
           .f8_e4m3 = offers_tile(properties, kComponentFloat8E4M3, kFloat),
           .m8_columns = tile(kFloat, 8, 16) ? 16U : (tile(kFloat, 8, 8) ? 8U : 0U),
           .f16_thin = tile(kHalf, 16, 8) && tile(kHalf, 16, 8, 8),
@@ -103,6 +118,7 @@ DeviceProfile profile_device(const VkContext& context) {
   profile.matrix_allowed = matrix_units_allowed(profile.family, profile.driver);
   profile.matrix_unlisted = matrix_units_unlisted(profile.family, profile.driver);
   const bool offered = profile.matrix_hardware && profile.matrix_allowed;
+  profile.matrix_lanes = lanes_offered(profile, caps, tiles);
   const bool sized = f.subgroup_size_control && f.compute_full_subgroups;
   if (!tiles.f32_sums && profile.matrix_allowed && sized && caps.min_subgroup_size <= tiles.m8_columns &&
       tiles.m8_columns <= caps.max_subgroup_size)
@@ -142,6 +158,7 @@ DeviceProfile profile_device(const VkContext& context) {
 
 void drop_matrices(DeviceProfile& profile) {
   profile.matrix_hardware = false;
+  profile.matrix_lanes = false;
   profile.matrix_shapes.clear();
   net::Target& t = profile.target;
   t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_f16_sums_wide = t.matrix_by_eight = false;

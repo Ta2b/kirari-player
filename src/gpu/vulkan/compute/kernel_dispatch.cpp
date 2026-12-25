@@ -94,6 +94,20 @@ Done run(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, 
   return recorder.dispatch(**pipeline, buffers, images, push, groups, order);
 }
 
+Done run_reaching(PipelineCache& pipelines, Recorder& recorder, std::string_view shader,
+                  std::span<const std::uint32_t> constants, const Reached& reached,
+                  std::span<const std::byte> push, std::array<std::uint32_t, 3> groups,
+                  std::uint32_t subgroup_size) {
+  const PipelineDesc desc{.shader = shader,
+                          .constants = constants,
+                          .push_bytes = static_cast<std::uint32_t>(push.size()),
+                          .subgroup_size = subgroup_size};
+  if (pipelines.rehearses(desc)) return {};
+  auto pipeline = pipelines.get(desc);
+  if (!pipeline) return std::unexpected(pipeline.error());
+  return recorder.dispatch_reaching(**pipeline, reached, push, groups);
+}
+
 Done run_textured(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,
                   std::span<const std::uint32_t> constants, std::span<const BufferView> buffers,
                   const Textures& images, std::span<const std::byte> push,

@@ -1,7 +1,8 @@
 // Lowering of GMFlow's transformer (GMFSS's "pair" graph): the dispatching of its operations outside the
 // image kernels (Gather, comparisons and Where are in net/lower_strided.cpp), MatMul with broadcast batches
-// (net_mat_mul.comp), Softmax, LayerNormalization and InstanceNormalization (net_normalize.comp). Simple
-// kernels, one invocation per output or one group per block: parity with the interpreter first
+// (net_mat_mul.comp), Softmax and LayerNormalization (net_normalize.comp), and InstanceNormalization, by
+// lines where it can (net/instance_norm.h), otherwise with the same kernel as those two. The others are
+// simple, one invocation per output or one group per block: parity with the interpreter first
 // (lower/op_matrix.cpp), speed afterwards.
 #include <algorithm>
 #include <array>
@@ -165,6 +166,11 @@ std::expected<void, Refusal> Lowerer::normalize(std::size_t index) {
     y->desc = *block->view;
   }
   const std::uint32_t mode = block->mode;
+  if (n.op == lower::OpKind::InstanceNormalization) {
+    auto by_lines = instance_norm(index, *x, *y);
+    if (!by_lines) return std::unexpected(by_lines.error());
+    if (*by_lines) return {};
+  }
   const std::uint32_t mask = block->mask;
   const std::uint32_t channel = block->channel;
   // Scale and bias: those of the normalizations, the output in their place for Softmax (never read).

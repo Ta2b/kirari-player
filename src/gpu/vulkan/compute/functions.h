@@ -85,6 +85,10 @@
   X(vkWaitSemaphores)                     \
   X(vkSignalSemaphore)                    \
   X(vkGetSemaphoreCounterValue)
+
+// Those without which the device still computes: null where the driver does not give them.
+#define KIRARI_VK_OPTIONAL_DEVICE_FUNCTIONS(X) \
+  X(vkGetBufferDeviceAddress)
 // clang-format on
 
 #define KIRARI_VK_DECLARE(name) PFN_##name name = nullptr;
@@ -101,6 +105,7 @@ struct InstanceFunctions {
 
 struct DeviceFunctions {
   KIRARI_VK_DEVICE_FUNCTIONS(KIRARI_VK_DECLARE)
+  KIRARI_VK_OPTIONAL_DEVICE_FUNCTIONS(KIRARI_VK_DECLARE)
 };
 
 // Refusal LibraryUnavailable that names the first missing function.

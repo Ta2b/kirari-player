@@ -23,6 +23,7 @@ struct Desc4 {
   std::uint32_t w = 1;
   std::uint32_t order = 0;  // 0 Nchw, 1 Nhwc16
   std::uint32_t cp = 1;     // stored channels (Nhwc16: multiple of 16)
+  friend bool operator==(const Desc4&, const Desc4&) = default;
 };
 
 // K channels of a matrix convolution: those of x padded to 16 (CKP of the coopmat kernels). cp, the pixel

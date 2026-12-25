@@ -1,0 +1,281 @@
+#version 450
+// 3 × 3 Conv of stride 1 by Winograd, F(4, 3) on the rows and F(2, 3) on the columns (Lavin and Gray,
+// arXiv:1509.09308), whose transformed weights stay in the registers of a group, on packed halves: 24 products for
+// eight pixels instead of 72 (net/conv_held_wino.h). The rows take the points 0, ±3/4, ±3/2 and infinity, those of
+// CUDA's (gpu/nvidia/kernels/conv/winograd.cuh).
+//
+// A group goes down strips of ACROSS cells of 4 × 2 pixels. In each step the pixels of one unit, a cell of the strip,
+// enter shared memory at the 24 points, the unit before is multiplied, and the one before that leaves. Every
+// invocation multiplies, at one point; the first ones also bring the pixels in, the next ones also take them out.
+//
+// To be compiled without spirv-opt: it merges the weights into the loop, and NVIDIA's compiler then keeps them in
+// memory (192 channels on a T4: 1.97 ms instead of 0.14).
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#include "net_tensor.glsl"
+#include "net_activation.glsl"
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+layout(local_size_x_id = 31) in;
+
+#include "net_conv_shape.glsl"
+layout(constant_id = 30) const uint OUTS = 1;    // packs of eight output channels of a group
+layout(constant_id = 32) const uint PARTS = 1;   // of the input channels, each to invocations of its own
+layout(constant_id = 33) const uint ACROSS = 1;  // cells of a strip
+layout(constant_id = 34) const uint SAME = 0;    // 1: the residual is x
+layout(constant_id = 35) const uint PAIRS = 1;   // of output channels of an invocation
+layout(constant_id = 36) const uint RUN = 4;     // packs of eight input channels of a sum of halves
+layout(constant_id = 37) const uint SIGNS = 0;   // 1: LeakyRelu by the signs, without a maximum of packed halves
+
+layout(std430, binding = 0) readonly buffer Input { uint v[]; } x_;
+layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;  // [share][four registers][invocation]
+layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 4) readonly buffer Residual { uint v[]; } residual_;
+layout(std430, binding = 5) writeonly buffer Output { uint v[]; } y_;
+
+const uint ALONG = 6u, POINTS = 4u * ALONG;  // the points of the rows; of a cell
+const uint MINE = CIN / 8u / PARTS;          // packs of eight input channels of an invocation
+const uint HELD = 8u * MINE * PAIRS;         // its weights, for the two channels of a pair
+const uint SIDE = 4u * OUTS;                 // pairs of output channels of a group
+const uint OWNERS = SIDE / PAIRS;            // invocations of a point and of a part
+const uint SPOTS = POINTS * PARTS;
+
+// The input of two units at the points: by cells, packs of an invocation, points and parts. With one place more than
+// the points and the parts need, the packs fall in different banks.
+const uint PITCH = SPOTS + 1u;
+shared uvec4 taken[2u * ACROSS * MINE * PITCH];
+// The sums of two units: by cells, points, parts and pairs of output channels.
+const uint SPREAD = SPOTS * SIDE + SIDE;
+shared uint sums[2u * ACROSS * SPREAD];
+
+// --- The units ---
+
+const uint STRIPS = (WOUT + 4u * ACROSS - 1u) / (4u * ACROSS);
+const uint ROWS = (HOUT + 1u) / 2u;          // of cells
+const uint LIST = N * STRIPS * (ROWS + 1u);  // units of a share of the output channels
+
+struct Spot {
+  uint image, strip;
+  int row;  // -1: before the first one of a strip, where only the two rows of pixels that it shares are taken
+};
+Spot spot(uint unit) {
+  const uint strip = unit / (ROWS + 1u);
+  return Spot(strip / STRIPS, strip % STRIPS, int(unit % (ROWS + 1u)) - 1);
+}
+Spot after(Spot s) {
+  const bool down = s.row + 1 < int(ROWS), right = s.strip + 1u < STRIPS;
+  return Spot(down || right ? s.image : min(s.image + 1u, N - 1u), down ? s.strip : (right ? s.strip + 1u : 0u),
+              down ? s.row + 1 : -1);
+}
+
+// --- The input ---
+
+const uint INPUTS = CIN / 2u;         // pairs of input channels
+const uint TAKERS = ACROSS * INPUTS;  // invocations that bring the pixels in: a cell and a pair each
+const float A = 0.75, B = 1.5, A2 = A * A, B2 = B * B;
+
+uint pixels[12];   // the next two rows of a taker, asked for one step ahead
+f16vec2 kept[12];  // the two rows before them, at the points of the rows
+
+int first_column(Spot at) { return int((at.strip * ACROSS + gl_LocalInvocationIndex / INPUTS) * 4u) - 1; }
+
+void ask_rows(Spot at) {
+  const int x = first_column(at);
+  uint column[6];
+  [[unroll]] for (uint k = 0u; k < 6u; ++k)
+    column[k] = uint(clamp(x + int(k), 0, int(WIN) - 1)) * (CXP / 2u) + gl_LocalInvocationIndex % INPUTS;
+  [[unroll]] for (uint r = 0u; r < 2u; ++r) {
+    const uint y = at.image * HIN + uint(clamp(2 * at.row + 1 + int(r), 0, int(HIN) - 1));
+    [[unroll]] for (uint k = 0u; k < 6u; ++k) pixels[6u * r + k] = x_.v[y * WIN * (CXP / 2u) + column[k]];
+  }
+}
+
+// The rows asked for, at the points of the rows; with `whole`, at those of the columns too, with the rows before them,
+// in the half `slot` of shared memory.
+void take_rows(Spot at, uint slot, bool whole) {
+  const int x = first_column(at);
+  const f16vec2 a = f16vec2(A), b = f16vec2(B), a2 = f16vec2(A2), b2 = f16vec2(B2), both = f16vec2(A2 * B2);
+  f16vec2 fresh[12];
+  [[unroll]] for (uint r = 0u; r < 2u; ++r) {
+    const int y = 2 * at.row + 1 + int(r);
+    f16vec2 d[6];
+    [[unroll]] for (uint k = 0u; k < 6u; ++k) {
+      const bool inside = y >= 0 && y < int(HIN) && x + int(k) >= 0 && x + int(k) < int(WIN);
+      d[k] = unpackFloat2x16(inside ? pixels[6u * r + k] : 0u);
+    }
+    const f16vec2 t0 = fma(-b2, d[2], d[4]), t1 = fma(-b2, d[1], d[3]);
+    const f16vec2 t2 = fma(-a2, d[2], d[4]), t3 = fma(-a2, d[1], d[3]);
+    fresh[6u * r] = fma(both, d[0], fma(-a2, d[2], t0));
+    fresh[6u * r + 1u] = fma(a, t1, t0);
+    fresh[6u * r + 2u] = fma(-a, t1, t0);
+    fresh[6u * r + 3u] = fma(b, t3, t2);
+    fresh[6u * r + 4u] = fma(-b, t3, t2);
+    fresh[6u * r + 5u] = fma(both, d[1], fma(-a2 - b2, d[3], d[5]));
+  }
+  if (whole) {
+    // The points 0, 1, -1 and infinity of the columns.
+    const uint pair = gl_LocalInvocationIndex % INPUTS, pack = pair / 4u, e = pair % 4u;
+    const uint cell = slot * ACROSS + gl_LocalInvocationIndex / INPUTS;
+    const uint to = (cell * MINE + pack % MINE) * PITCH + pack / MINE;
+    [[unroll]] for (uint p = 0u; p < ALONG; ++p) {
+      taken[to + p * PARTS][e] = packFloat2x16(kept[p] - fresh[p]);
+      taken[to + (ALONG + p) * PARTS][e] = packFloat2x16(kept[6u + p] + fresh[p]);
+      taken[to + (2u * ALONG + p) * PARTS][e] = packFloat2x16(fresh[p] - kept[6u + p]);
+      taken[to + (3u * ALONG + p) * PARTS][e] = packFloat2x16(kept[6u + p] - fresh[6u + p]);
+    }
+  }
+  kept = fresh;
+}
+
+// --- The products ---
+
+f16vec2 held[HELD];
+
+void hold(uint share) {
+  [[unroll]] for (uint k = 0u; k < HELD / 4u; ++k) {
+    const uvec4 v = weights.v[(share * (HELD / 4u) + k) * gl_WorkGroupSize.x + gl_LocalInvocationIndex];
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) held[4u * k + e] = unpackFloat2x16(v[e]);
+  }
+}
+
+void multiply(uint from, uint to) {
+  const uint lane = gl_LocalInvocationIndex;
+  [[unroll]] for (uint c = 0u; c < ACROSS; ++c) {
+    const uint at = (from * ACROSS + c) * MINE * PITCH + lane / OWNERS;
+    f16vec2 total[PAIRS];
+    [[unroll]] for (uint q = 0u; q < PAIRS; ++q) total[q] = f16vec2(0.0);
+    [[unroll]] for (uint first = 0u; first < MINE; first += RUN) {
+      f16vec2 even[PAIRS], odd[PAIRS];
+      [[unroll]] for (uint q = 0u; q < PAIRS; ++q) even[q] = odd[q] = f16vec2(0.0);
+      [[unroll]] for (uint k = first; k < min(first + RUN, MINE); ++k) {
+        const uvec4 v = taken[at + k * PITCH];
+        [[unroll]] for (uint e = 0u; e < 4u; ++e) {
+          const f16vec2 d = unpackFloat2x16(v[e]);
+          const uint w = (k * 8u + e * 2u) * PAIRS;
+          [[unroll]] for (uint q = 0u; q < PAIRS; ++q) even[q] = fma(d.xx, held[w + q], even[q]);
+          [[unroll]] for (uint q = 0u; q < PAIRS; ++q) odd[q] = fma(d.yy, held[w + PAIRS + q], odd[q]);
+        }
+      }
+      [[unroll]] for (uint q = 0u; q < PAIRS; ++q) total[q] += even[q] + odd[q];
+    }
+    [[unroll]] for (uint q = 0u; q < PAIRS; ++q)
+      sums[(to * ACROSS + c) * SPREAD + lane * PAIRS + q] = packFloat2x16(total[q]);
+  }
+}
+
+// --- The output ---
+
+// The invocations that take the pixels out come after those that bring them in: a cell, a row and a pair of output
+// channels each.
+const uint WRITERS = ACROSS * 2u * SIDE;
+const uint WRITERS_AT = (TAKERS + 31u) / 32u * 32u;
+uint writer() {
+  const uint size = gl_WorkGroupSize.x;
+  return (gl_LocalInvocationIndex + size - WRITERS_AT % size) % size;
+}
+
+f16vec2 base;      // the biases of a writer
+uint residual[4];  // of the unit that it writes next
+
+// The pixel k of a writer, or none.
+uint pixel_at(Spot at, uint i, uint k) {
+  const uint x = (at.strip * ACROSS + i / (2u * SIDE)) * 4u + k, y = uint(2 * at.row) + i / SIDE % 2u;
+  return at.row >= 0 && x < WOUT && y < HOUT ? (at.image * HOUT + y) * WOUT + x : ~0u;
+}
+void ask_residual(Spot at, uint share, uint i) {
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    const uint pixel = pixel_at(at, i, k), of = pixel == ~0u ? 0u : pixel, pair = share * SIDE + i % SIDE;
+    residual[k] = SAME == 1u ? x_.v[of * (CXP / 2u) + pair] : residual_.v[of * (CRP / 2u) + pair];
+  }
+}
+
+f16vec2 activated(f16vec2 v) {
+  if (ACT == kActNone) return v;
+  if (ACT == kActRelu && SIGNS == 0u) return max(v, f16vec2(0.0));
+  if ((ACT == kActLeaky && ALPHA >= 0.0 && ALPHA <= 1.0) || ACT == kActRelu) {
+    const float16_t slope = ACT == kActRelu ? float16_t(0.0) : float16_t(ALPHA);
+    if (SIGNS == 0u) return max(v, v * slope);
+    const uint bits = packFloat2x16(v), below = (bits >> 15u & 0x10001u) * 0xffffu;
+    return unpackFloat2x16(bits & ~below | packFloat2x16(v * slope) & below);
+  }
+  return f16vec2(to_half(net_activate(ACT, float(v.x), ALPHA, LO, HI, 0.0)),
+                 to_half(net_activate(ACT, float(v.y), ALPHA, LO, HI, 0.0)));
+}
+
+void write_pixels(Spot at, uint share, uint slot, uint i) {
+  const uint o = i % SIDE, lower = i / SIDE % 2u, row = ALONG * PARTS * SIDE;
+  // Upper row: the points 1 + (-1) + 0; lower row: 1 - (-1) - infinity.
+  const f16vec2 sign_ = f16vec2(lower == 1u ? -1.0 : 1.0);
+  const uint from = (slot * ACROSS + i / (2u * SIDE)) * SPREAD + o, third = from + lower * 3u * row;
+  f16vec2 m[6];
+  [[unroll]] for (uint p = 0u; p < ALONG; ++p) {
+    f16vec2 s = f16vec2(0.0), t = f16vec2(0.0);
+    [[unroll]] for (uint part = 0u; part < PARTS; ++part) {
+      const uint k = (p * PARTS + part) * SIDE;
+      s += unpackFloat2x16(sums[from + row + k]);
+      t += unpackFloat2x16(sums[from + 2u * row + k]) + unpackFloat2x16(sums[third + k]);
+    }
+    m[p] = fma(t, sign_, s);
+  }
+  const f16vec2 s1 = m[1] + m[2], d1 = m[1] - m[2], s2 = m[3] + m[4], d2 = m[3] - m[4];
+  f16vec2 v[4];
+  v[0] = m[0] + s1 + s2 + base;
+  v[1] = fma(d1, f16vec2(A), fma(d2, f16vec2(B), base));
+  v[2] = fma(s1, f16vec2(A2), fma(s2, f16vec2(B2), base));
+  v[3] = fma(d1, f16vec2(A * A2), fma(d2, f16vec2(B * B2), m[5] + base));
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    if (RESIDUAL == 1u) v[k] += unpackFloat2x16(residual[k]);
+    const uint bits = packFloat2x16(activated(v[k])), pixel = pixel_at(at, i, k);
+    if (pixel != ~0u) y_.v[pixel * (CYP / 2u) + share * SIDE + o] = bits;
+  }
+}
+
+// --- The steps ---
+
+void main() {
+  const uint shares = COUT / (8u * OUTS), all = shares * LIST, groups = gl_NumWorkGroups.x, g = gl_WorkGroupID.x;
+  uint unit = g * (all / groups) + min(g, all % groups);
+  const uint end = unit + all / groups + (g < all % groups ? 1u : 0u);
+  const uint i = writer();
+  const bool takes = gl_LocalInvocationIndex < TAKERS, writes = i < WRITERS;
+  // A share of the output channels after the other, most often one.
+  [[dont_unroll]] while (unit < end) {
+    const uint share = unit / LIST, first = unit % LIST, count = min(end - unit, LIST - first);
+    // The two rows that the first unit has in common with the one before it, in the same strip.
+    Spot next = spot(first), now = next, done = next, last = next;
+    const Spot before = Spot(next.image, next.strip, next.row - 1);
+    if (takes) ask_rows(before);
+    hold(share);
+    const uint channel = (share * SIDE + i % SIDE) * 2u;
+    base = f16vec2(bias.v[channel], bias.v[channel + 1u]);
+    if (takes) {
+      take_rows(before, 0u, false);
+      ask_rows(next);
+    }
+    // The unit t enters in step t, is multiplied in the next one and leaves in the one after.
+    [[dont_unroll]] for (uint t = 0u; t < count + 2u; ++t) {
+      const uint slot = t & 1u;
+      last = done, done = now, now = next, next = after(next);
+      // Undefined values on the other side of a branch: the registers of the old ones are free there too.
+      if (takes) {
+        take_rows(now, slot, true);
+        ask_rows(next);
+      } else {
+        uint no_pixels[12];
+        f16vec2 no_rows[12];
+        pixels = no_pixels, kept = no_rows;
+      }
+      if (writes) {
+        if (t >= 2u) write_pixels(last, share, slot ^ 1u, i);
+        if (RESIDUAL == 1u) ask_residual(done, share, i);
+      } else {
+        uint no_residual[4];
+        residual = no_residual;
+      }
+      if (t >= 1u && t <= count && done.row >= 0) multiply(slot ^ 1u, slot);
+      barrier();
+    }
+    unit += count;
+  }
+}
