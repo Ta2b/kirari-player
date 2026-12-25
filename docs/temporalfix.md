@@ -93,11 +93,15 @@ are lowered by the shared import (`src/lower`); kernels of our own do the rest:
   another card, the convolutions are a piece. Three fetches in a row and in a column then make a reduced size, the blur
   and the resize together (`tfix_fused_levels.comp`);
 - **the blocks**: a piece each, for the six frames of a window. One kernel makes the input of blocks 1 and 2 and their
-  first convolution (`entry.h`): for block 2 at 1080p and full size, 200 MB less to write and to read back. In their
-  separable layers, the 3 × 3 reads each point once (`depthwise_run`, `net/conv_depthwise.h`);
+  first convolution (`entry.h`): for block 2 at 1080p and full size, 200 MB less to write and to read back. On NVIDIA's
+  matrices, their separable layers take one launch each, as under CUDA (`net/conv_separable.h`): a subgroup goes down a
+  strip with all the weights in its registers, and hands the sums of the 3 × 3 to the 1 × 1 without shared memory.
+  Elsewhere they take two, the first of which reads each point once (`depthwise_run`, `net/conv_depthwise.h`);
 - **the confidence** (`head.h`): the three convolutions of the head in one kernel that goes down strips, and nothing
-  between them leaves the shared memory. The first two go by Winograd: F(2 × 2, 3 × 3) on matrices, F(4, 3) on the rows
-  without them, in packed halves;
+  between them leaves the shared memory. The first two go by Winograd. On NVIDIA's matrices, F(4, 3) on the rows and
+  F(2, 3) on the columns, as under CUDA: twelve subgroups keep the weights and multiply, four move the pixels from a
+  layer to the next one (`tfix_fused_head_teams.comp`). On another card's matrices, F(2, 3) both ways; without them,
+  F(4, 3) on the rows, in packed halves;
 - **the blend** (`tfix_fused_blend.comp`): the network's change is taken on the ten-bit colours and added to the frame
   itself, at half size once enlarged (`tfix_fused_carry.comp`).
 
@@ -106,18 +110,21 @@ a GTX 1660:
 
 | Card, network | window | encoder | CUDA, both |
 |---|---|---|---|
-| L4, full size | 17.39 → 7.97 | 1.89 → 0.48 | 4.35, 0.30 |
-| L4, half size | 5.08 → 2.56 | 0.60 → 0.20 | 1.27, 0.11 |
-| T4, half size | 11.94 → 5.14 | 1.16 → 0.32 | 2.73 for the window |
+| L4, full size | 17.39 → 6.01 | 1.89 → 0.47 | 4.35, 0.30 |
+| L4, half size | 5.08 → 1.92 | 0.60 → 0.20 | 1.27, 0.11 |
+| T4, full size | 21.42 (last version) → 11.55 | 0.88 | 9.17 for the window |
+| T4, half size | 11.94 → 3.53 | 1.16 → 0.31 | 2.73 for the window |
 | T4 without matrices, full size | 87.9 → 31.9 | 5.38 → 3.47 | |
 | T4 without matrices, half size | 20.7 → 8.81 | 1.56 → 1.03 | |
 
-Timed on a compute-only queue, but for the encoders with matrices; on the player's queue ([`engines.md`](engines.md),
-"Scheduling"), the window takes 7.95 and 2.46 ms on the L4, 5.79 at half size on the T4.
+Now, with matrices, on the player's queue ([`engines.md`](engines.md), "Scheduling"); the others on a compute-only one.
 
-What remains against CUDA: the separable layers, two launches each instead of one, and the head. The image moves by
+What remains against CUDA: the input of block 2, the head's and the blend. Against the whole graph, the image moves by
 0.0002 at most on average, 0.013 for the farthest value (L4 and T4, real scenes): the colours on ten bits and the
-positions rounded to 1/256 of a pixel, as under CUDA.
+positions rounded to 1/256 of a pixel, as under CUDA. As there too, the blocks and the head add up in float16 with
+matrices. Against float32 sums, forty windows of real frames (a pan, a held drawing, a fast motion, a zoom) keep 76.6 dB
+at full size and 80.4 at half size: 74.7 and 78.4 for the worst window, 60.8 and 66.1 for the worst square of 32 pixels,
+0.019 and 0.003 for the farthest value.
 
 When the fused version is refused (size outside the kernels, engine refusal), the graph with the encoder cache runs as
 is: Equal, Where and ConstantOfShape fold once the size is fixed; Abs, Expand, CumSum, ReduceSum and ReduceL2 have

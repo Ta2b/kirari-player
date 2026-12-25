@@ -558,7 +558,7 @@ std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const
   }
   Lowerer lowerer(graph, target,
                   plan_aliases(graph, target.storage_alignment, target.concat_in_place, target.split_views));
-  lowerer.fuse_across_nodes();
+  lowerer.fuse_across_nodes(choices);
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     if (auto ok = lowerer.node(k, choices[k]); !ok) return std::unexpected(ok.error());
   }

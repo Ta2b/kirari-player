@@ -132,6 +132,7 @@ DeviceProfile profile_device(const VkContext& context) {
       .matrix_f16_acc = offered && tiles.f16_sums,
       .matrix_f16_sums_wide = offered && profile.family == GpuFamily::AmdRdna3,
       .matrix_by_eight = offered && tiles.by_eight && profile.family == GpuFamily::NvidiaTuring,
+      .matrix_lanes = offered && profile.matrix_lanes,
       .direct_two_pixels = profile.family == GpuFamily::IntelXeLp ||
                            profile.family == GpuFamily::IntelXeLpg ||
                            profile.family == GpuFamily::IntelAlchemist,
@@ -161,6 +162,7 @@ void drop_matrices(DeviceProfile& profile) {
   profile.matrix_shapes.clear();
   net::Target& t = profile.target;
   t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_f16_sums_wide = t.matrix_by_eight = false;
+  t.matrix_lanes = false;
   profile.matrix_m8_lanes = t.matrix_m8 = 0;
   profile.matrix_thin = false;
   profile.stable_key += ":sans-matrices";

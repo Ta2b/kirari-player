@@ -19,6 +19,7 @@
 #include "core/file_sync.h"
 #include "core/fnv1a.h"
 #include "core/utf8_path.h"
+#include "gpu/vulkan/backend/net/conv_separable.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/hoist.h"
 #include "gpu/vulkan/backend/net/lower.h"
@@ -359,6 +360,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
     progress(prepared + ((chosen - prepared) * static_cast<float>(done / total)),
              std::format("kernels: {} / {}", k + 1, graph->nodes.size()));
   }
+  if (!request.strict) detail::end_separable_layers(*graph, profile.target, options, choices);
   auto program = lower(*graph, choices, profile.target);
   if (!program) return std::unexpected(program.error());
   // The interfaces stay in float16 after demote_to_half: the same test says the graph was demoted.

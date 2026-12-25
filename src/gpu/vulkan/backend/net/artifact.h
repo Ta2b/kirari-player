@@ -65,8 +65,9 @@ namespace kirari::gpu::vk::net {
 // their known one, and under the strict rule keeps a loss above 80 dB (kGateStrictDb): the artifacts sent
 // back to the reference kernels are rebuilt; 57: without matrices, the Winograd whose weights stay in the
 // registers of a group enters the duels (net/conv_held_wino.h); 58: InstanceNormalization by lines, with what
-// follows it (net/instance_norm.h), and the Conv of an input in planes (net/conv_planes.h)
-inline constexpr std::uint32_t kArtifactVersion = 58;
+// follows it (net/instance_norm.h), and the Conv of an input in planes (net/conv_planes.h); 61: a separable
+// layer in one launch (net/conv_separable.h), whose buffers its shader reaches by address
+inline constexpr std::uint32_t kArtifactVersion = 61;
 
 struct ShaderHash {
   std::string shader;

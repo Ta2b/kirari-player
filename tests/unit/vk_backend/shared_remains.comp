@@ -1,0 +1,18 @@
+#version 460
+// Test kernel: what the shader before leaves in the memory of a group, here no numbers from end to end. A kernel that
+// reads a place before it has written it gives them back.
+layout(local_size_x = 32) in;
+layout(constant_id = 0) const uint PLACES = 1024u;
+
+layout(binding = 0) writeonly buffer Seen {
+  uint seen[];
+};
+
+shared uvec4 places[PLACES];
+
+void main() {
+  for (uint i = gl_LocalInvocationIndex; i < PLACES; i += 32u) places[i] = uvec4(0x7E007E00u);
+  barrier();
+  // Read once, or the compiler drops the writes.
+  if (gl_LocalInvocationIndex == 0u) seen[gl_WorkGroupID.x] = places[gl_WorkGroupID.x * 97u % PLACES].x;
+}

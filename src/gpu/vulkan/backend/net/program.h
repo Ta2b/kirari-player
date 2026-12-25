@@ -36,6 +36,9 @@ struct Dispatch {
   std::vector<std::uint32_t> push;  // words of the push_constant block
   std::array<std::uint32_t, 3> groups{1, 1, 1};
   std::uint32_t subgroup = 0;  // required subgroup size; 0: the driver's
+  // The shader reaches its buffers by address: those of the bindings open the push_constant block, eight
+  // bytes each, before the words of push. It writes the last one and reads the others.
+  bool by_address = false;
   friend bool operator==(const Dispatch&, const Dispatch&) = default;
 };
 
@@ -94,6 +97,9 @@ struct Target {
   bool matrix_f16_sums_wide = false;
   // The products of our own kernels on matrices take eight inputs at a time, not sixteen (net/matrix_form.h).
   bool matrix_by_eight = false;
+  // The lanes hold the matrices as NVIDIA's driver spreads them (device/matrix_lanes.h) and the shaders reach
+  // buffers by address: the separable layers in one launch (net/conv_separable.h).
+  bool matrix_lanes = false;
   // Intel Gen12 (Xe-LP, Xe-LPG, Alchemist): 128 registers of 32 bytes per thread, in SIMD8 at best for these
   // kernels. The direct kernel in float sums with four pixels per invocation (tune/deduced.h) spills there on
   // almost every layer (72 to 121 registers, Mesa 26.3.1's brw, drm-shim, [.isa_audit_candidates]); with two

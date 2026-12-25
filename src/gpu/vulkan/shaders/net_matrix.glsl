@@ -8,7 +8,9 @@
 // float16 matrix takes 32 uvec4 of scratch, a float matrix 64, one row after the other; those of a product may
 // have their rows further apart, MATRIX_INPUT_STRIDE uvec4 from one to the next, which the includer then
 // defines. MATRIX_LOAD and MATRIX_STORE take the scalar array of a buffer, of the matrix's type; stride: values
-// from a row to the next. Emulated, scratch may be a buffer: KIRARI_MATRIX_BUFFERED.
+// from a row to the next. Emulated, scratch may be a buffer: KIRARI_MATRIX_BUFFERED. Under MATRIX_WEIGHTS_BY_LANES, the
+// tiles of the weights are stored in the order of the lanes (device/matrix_lanes.h): the includer reads its own part of
+// each, for matrix_weights_of, and declares them value by value for the emulated form only.
 #ifndef KIRARI_NET_MATRIX_GLSL
 #define KIRARI_NET_MATRIX_GLSL
 
@@ -55,6 +57,14 @@ const uint MATRIX_LANES = 32u;
 #define KIRARI_FROM_SCRATCH(m, at, stride, PER) KIRARI_LOAD_ROWS(m, scratch, at, stride);
 #define KIRARI_TO_SCRATCH(m, at, stride, PER) KIRARI_STORE_ROWS(m, scratch, at, stride);
 
+#ifdef MATRIX_WEIGHTS_BY_LANES
+// The tile of which the invocation has read its eight halves.
+MatrixWeights matrix_weights_of(uvec4 halves) {
+  MatrixWeights b;
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) b[e] = unpackFloat2x16(halves[e / 2u])[e % 2u];
+  return b;
+}
+#else
 // The direction of a coopMatLoad is a module constant.
 MatrixWeights matrix_weights(uint tile) {
   MatrixWeights b;
@@ -65,6 +75,7 @@ MatrixWeights matrix_weights(uint tile) {
   }
   return b;
 }
+#endif
 #define matrix_multiply_add(a, b, s) coopMatMulAdd(a, b, s)
 #define matrix_sums(value) MatrixSums(value)
 #define matrix_plus(s, t) ((s) + (t))
@@ -88,7 +99,8 @@ struct MatrixHalves { KIRARI_SIDES(float16_t, gl_MatrixUseAccumulator); };
 struct MatrixWeights { coopmat<float16_t, gl_ScopeSubgroup, 8, 8, gl_MatrixUseB> part[4]; };
 
 #define MATRIX_VALUES(m) 8u
-#define MATRIX_VALUE(m, e) (m).side[(e) / 4u][(e) % 4u]
+// The value e of a lane in the matrix of 16 × 16 (device/matrix_lanes.h).
+#define MATRIX_VALUE(m, e) (m).side[(e) >> 1u & 1u][((e) >> 1u & 2u) + ((e) & 1u)]
 #define MATRIX_LOAD(m, array, at, stride)                    \
   {                                                          \
     KIRARI_LOAD_ROWS((m).side[0], array, at, stride);        \
@@ -110,6 +122,14 @@ struct MatrixWeights { coopmat<float16_t, gl_ScopeSubgroup, 8, 8, gl_MatrixUseB>
     KIRARI_STORE_ROWS((m).side[1], scratch, (at) + 8u / PER, stride); \
   }
 
+#ifdef MATRIX_WEIGHTS_BY_LANES
+MatrixWeights matrix_weights_of(uvec4 halves) {
+  MatrixWeights b;
+  [[unroll]] for (uint p = 0u; p < 4u; ++p)
+    [[unroll]] for (uint e = 0u; e < 2u; ++e) b.part[p][e] = unpackFloat2x16(halves[p / 2u + p % 2u * 2u])[e];
+  return b;
+}
+#else
 MatrixWeights matrix_weights(uint tile) {
   MatrixWeights b;
   [[unroll]] for (uint p = 0u; p < 4u; ++p) {
@@ -123,6 +143,7 @@ MatrixWeights matrix_weights(uint tile) {
   }
   return b;
 }
+#endif
 MatrixSums matrix_multiply_add(MatrixInput a, MatrixWeights b, MatrixSums s) {
   [[unroll]] for (uint p = 0u; p < 4u; ++p) s.side[p % 2u] = coopMatMulAdd(a.side[p / 2u], b.part[p], s.side[p % 2u]);
   return s;
@@ -268,6 +289,14 @@ void matrix_barrier() {
 }
 
 #define matrix_weights(tile) (tile)
+// The place in a tile of the weight of the input `row` for the output `column`.
+uint matrix_weight_at(uint row, uint column) {
+#ifdef MATRIX_WEIGHTS_BY_LANES
+  return (row % 8u / 2u + column % 8u * 4u) * 8u + row % 2u + row / 8u * 2u + column / 8u * 4u;
+#else
+  return B_COLS == 1u ? column * 16u + row : row * 16u + column;
+#endif
+}
 MatrixSums matrix_multiply_add(uint a, uint b, MatrixSums s) {
   const uint row = MATRIX_LANE / 2u;
   const uint column = MATRIX_LANE % 2u * 8u;
@@ -276,10 +305,8 @@ MatrixSums matrix_multiply_add(uint a, uint b, MatrixSums s) {
   KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < 16u; ++k) {
     const vec2 pair = unpackHalf2x16(scratch[a + row * MATRIX_PRODUCT_STRIDE + k / 8u][k % 8u / 2u]);
     const float x = k % 2u == 0u ? pair.x : pair.y;
-    [[unroll]] for (uint e = 0u; e < 8u; ++e) {
-      const uint w = B_COLS == 1u ? (column + e) * 16u + k : k * 16u + column + e;
-      sums[e] += x * float(weights.v[b * 256u + w]);
-    }
+    [[unroll]] for (uint e = 0u; e < 8u; ++e)
+      sums[e] += x * float(weights.v[b * 256u + matrix_weight_at(k, column + e)]);
   }
   [[unroll]] for (uint e = 0u; e < 8u; ++e) s.v[e] = KIRARI_SUM(sums[e]);
   return s;
