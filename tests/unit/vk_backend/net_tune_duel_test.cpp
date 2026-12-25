@@ -305,8 +305,8 @@ TEST_CASE("Duel: timed once per kind of layer, never without the output check",
   for (const net::TunerOptions off :
        {net::TunerOptions{.verify = false}, net::TunerOptions{.duels = false}}) {
     net::Autotuner still(*rig.context, *rig.memory, *rig.pipelines, profile, {}, off, {});
-    const net::KernelChoice known = require_value(still.choose(graph, 1, options[1], "test"));
-    CHECK_FALSE((resident(known) || by_lanes(known)));
+    const net::KernelChoice settled = require_value(still.choose(graph, 1, options[1], "test"));
+    CHECK_FALSE((resident(settled) || by_lanes(settled)));
     CHECK(still.duels() == 0);
     CHECK(still.timings() == 0);
   }

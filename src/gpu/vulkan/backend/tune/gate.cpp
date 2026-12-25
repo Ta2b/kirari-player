@@ -243,7 +243,8 @@ std::expected<std::vector<Program>, Refusal> gate_programs(const lower::Graph& t
 std::string taken_back(std::span<const KernelChoice> tuned, const GateSet& kept) {
   if (kept.verdict == GateVerdict::FullPrecision) return "full precision instead of reduced precision";
   std::size_t layers = 0;
-  for (std::size_t k = 0; k < tuned.size(); ++k) layers += tuned[k] != kept.choices[k] ? 1 : 0;
+  for (std::size_t k = 0; k < tuned.size(); ++k)
+    if (tuned[k] != kept.choices[k]) ++layers;
   return std::format("{} layers back to the kernel known before", layers);
 }
 
