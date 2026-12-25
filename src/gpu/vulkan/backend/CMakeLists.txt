@@ -46,6 +46,7 @@ kirari_add_module(vk_backend
     net/conv_resident_wino.cpp
     net/conv_float_twins.cpp
     net/conv_separable.cpp
+    net/conv_held_stride.cpp
     net/conv_held_wino.cpp
     net/conv_resident.cpp
     net/conv_lane_wino.cpp
@@ -81,6 +82,7 @@ kirari_add_module(vk_backend
     nets/rife/ends.cpp
     nets/rife/fused_engine.cpp
     nets/rife/glue.cpp
+    nets/rife/held.cpp
     nets/rife/textures.cpp
     nets/tfix/encoder.cpp
     nets/tfix/entry.cpp
@@ -148,6 +150,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_resident_matrix_f16.comp"
     "${shaders}/net_conv_resident_wino_f16.comp"
     "${shaders}/net_conv_held_wino_f16p.comp"
+    "${shaders}/net_conv_held_stride_f16p.comp"
     "${shaders}/net_conv_dw_f16.comp"
     "${shaders}/net_conv_depthwise_f16.comp"
     "${shaders}/net_conv_separable_f16.comp"
@@ -155,8 +158,12 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_instance_norm_f16.comp"
     "${shaders}/rife_fused_encode_matrix.comp"
     "${shaders}/rife_fused_encode_rows.comp"
+    "${shaders}/rife_fused_encoding_held.comp"
+    "${shaders}/rife_fused_finish_held.comp"
+    "${shaders}/rife_fused_glue_held.comp"
     "${shaders}/rife_fused_glue_matrix.comp"
     "${shaders}/rife_fused_motion_matrix.comp"
+    "${shaders}/rife_fused_tables_held.comp"
     "${shaders}/rife_fused_tables_matrix.comp"
     "${shaders}/tfix_fused_encode_rows.comp"
     "${shaders}/tfix_fused_entry.comp"

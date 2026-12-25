@@ -197,6 +197,8 @@ class Lowerer {
   std::expected<void, Refusal> conv_resident(std::size_t index, const KernelChoice& choice);
   // held_wino variant, a Winograd whose weights stay in the registers of a group (net/conv_held_wino.cpp).
   std::expected<void, Refusal> conv_held_wino(std::size_t index, const KernelChoice& choice);
+  // held_stride variant, a 3 × 3 of stride 2, likewise (net/conv_held_stride.cpp).
+  std::expected<void, Refusal> conv_held_stride(std::size_t index, const KernelChoice& choice);
   // depthwise_run variant, each point of a depthwise 3 × 3 read once (net/conv_depthwise.cpp).
   std::expected<void, Refusal> conv_depthwise(std::size_t index, const KernelChoice& choice);
   // The separable layer that the node begins and that `end` ends (net/conv_separable.cpp).

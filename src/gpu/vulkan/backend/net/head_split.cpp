@@ -91,6 +91,16 @@ std::expected<void, Refusal> split_head(lower::Graph& graph, int channels, bool 
   return lower::validate(graph);
 }
 
+void fixed_part_as_nhwc(lower::Graph& graph) {
+  const lower::TensorId fixed = graph.inputs.back();
+  const std::vector<std::vector<std::size_t>> readers = lower::consumers(graph);
+  if (readers[fixed].size() != 1) return;
+  const lower::Node& conv = graph.nodes[readers[fixed].front()];
+  if (conv.op == lower::OpKind::Conv && conv.inputs.size() > lower::kConvResidual &&
+      conv.inputs[lower::kConvResidual] == fixed)
+    graph.tensors[fixed].layout = lower::Layout::Nhwc16;
+}
+
 namespace {
 
 // A Conv and the LeakyRelu that follows it.

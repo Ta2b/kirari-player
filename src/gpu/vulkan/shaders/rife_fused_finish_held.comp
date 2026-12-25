@@ -1,0 +1,158 @@
+#version 450
+// Fused RIFE, the final ConvTranspose of the last block and the end in one launch, as rife_fused_finish_conv.comp, for
+// the cards without cooperative matrices whose registers hold the weights of the layer (held_corners.glsl). A step
+// computes the values of a row of points of F and finishes the pixels of the row before, two per invocation, whose
+// reads wait behind the products.
+//
+// To be compiled without spirv-opt, as net_conv_held_wino_f16p.comp.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_TENSOR_F16
+#include "tensor.glsl"
+#include "rife_fused.glsl"
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+
+layout(local_size_x = 32) in;
+layout(constant_id = 0) const uint MOTION = 0;
+
+layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
+layout(std430, binding = 1) readonly buffer Feature { uvec4 v[]; } feature;  // F in Nhwc16, h/4 × w/4
+layout(std430, binding = 2) writeonly buffer Image { uint v[]; } image;      // two pixels per word
+layout(std430, binding = 3) writeonly buffer Mask { uint v[]; } mask;
+layout(std430, binding = 4) readonly buffer Weights { uvec4 v[]; } weights;  // rife_held_end_weights
+layout(std430, binding = 5) readonly buffer Bias { vec2 v[]; } bias;
+#define KIRARI_FLOWS_AT 6
+#include "rife_fused_flow.glsl"
+
+layout(push_constant) uniform Push {
+  uint height;
+  uint width;
+  uint f_height;
+  uint f_width;
+} pc;
+
+// The flow and the mask before its sigmoid.
+const uint VALUES = 5u, TEAMS = 1u;
+uvec4 feature_at(uint point, uint pack) { return feature.v[point * 4u + pack]; }
+#include "held_corners.glsl"
+
+// --- The pixels ---
+
+// What the tables of the flows hold at the two pixels, asked before the products, added up behind some of them.
+vec4 tables[2][3];
+void ask_flows(uint x, uint y) {
+  [[unroll]] for (uint i = 0u; i < 2u; ++i) {
+    const vec2 at = vec2(x + i, y) + 0.5;
+    tables[i][0] = textureLod(flows_eighth, at * 0.125, 0.0);
+    if (TABLES > 1u) tables[i][1] = textureLod(flows_quarter, at * 0.25, 0.0);
+    if (TABLES > 2u) tables[i][2] = textureLod(flows_half, at * 0.5, 0.0);
+  }
+}
+vec4 flow_of(uint i, const f16vec2 mine[MOST]) {
+  vec4 flow = vec4(mine[0][i], mine[1][i], mine[2][i], mine[3][i]) + tables[i][0] * 8.0;
+  if (TABLES > 1u) flow += tables[i][1] * 4.0;
+  if (TABLES > 2u) flow += tables[i][2] * 2.0;
+  return flow;
+}
+
+// The two images where the flow of a pixel leads: asked, then blended.
+FusedTap taps[2];
+float16_t corners[2][3][4];
+void ask_images(uint x, uint y, vec4 flow) {
+  const uint plane = pc.height * pc.width;
+  [[unroll]] for (uint n = 0u; n < 2u; ++n) {
+    const FusedTap t = pixel_tap(x, y, flow[2u * n], flow[2u * n + 1u], pc.width, pc.height);
+    taps[n] = t;
+    [[unroll]] for (uint i = 0u; i < 4u; ++i) {
+      const uint at = (i < 2u ? t.y0 : t.y1) * pc.width + (i % 2u == 0u ? t.x0 : t.x1);
+      [[unroll]] for (uint c = 0u; c < 3u; ++c) corners[n][c][i] = input_planes.v[(3u * n + c) * plane + at];
+    }
+  }
+}
+f16vec3 blended(uint n) {
+  f16vec3 v;
+  [[unroll]] for (uint c = 0u; c < 3u; ++c)
+    v[c] = float16_t(bilinear_blend(float(corners[n][c][0]), float(corners[n][c][1]), float(corners[n][c][2]),
+                                    float(corners[n][c][3]), taps[n].wx, taps[n].wy));
+  return v;
+}
+
+void main() {
+  begin_lane();
+  f_rows = int(pc.f_height);
+  f_columns = int(pc.f_width);
+  const int list = list_of(), group = int(gl_WorkGroupID.x), groups = int(gl_NumWorkGroups.x);
+  const int from = group * (list / groups) + min(group, list % groups);
+  const int end = from + list / groups + (group < list % groups ? 1 : 0);
+  if (from == end) return;
+
+  [[unroll]] for (uint k = 0u; k < SHARE / 4u; ++k) hold(k, weights.v[k * LANES + gl_LocalInvocationIndex]);
+  f16vec2 base[MOST], own[MOST];
+  [[unroll]] for (uint v = 0u; v < VALUES; ++v) {
+    base[v] = f16vec2(bias.v[pair * VALUES + v]);
+    own[v] = f16vec2(0.0);  // no step has made them before the first one
+  }
+  [[unroll]] for (int i = -1; i < 2; ++i) put_row(from + i, asked_row(spot(max(from + i, 0))));
+  barrier();
+
+  const uint plane = pc.height * pc.width;
+  Spot leaves = spot(from), enters = spot(from + 2);  // of the row that the step finishes, of the one that it asks for
+  [[dont_unroll]] for (int p = from - 1; p < end; ++p) {
+    // Finishes the row p, computes the row p + 1, asks for the row p + 3.
+    const uvec4 asked = asked_row(enters);
+    const ivec2 at = pixel_of(leaves);
+    const bool live = p >= from && at.y >= 0 && at.x < int(pc.width);
+    const uint x = uint(at.x), y = uint(max(at.y, 0));
+    ask_flows(x, y);
+    f16vec2 mine[MOST], left[MOST];
+    [[unroll]] for (uint v = 0u; v < VALUES; ++v) mine[v] = own[v] + base[v];
+
+    begin_row();
+    take_point(0u, p + 1);
+    take_point(1u, p + 1);
+    own = now;
+    const vec4 flow[2] = vec4[2](flow_of(0u, mine), flow_of(1u, mine));
+    const vec2 sigmoid = 1.0 / (1.0 + exp(-vec2(mine[4])));
+    const uint to = y * pc.width + x;
+    if (MOTION == 1u) {
+      take_point(2u, p + 1);
+      halve(own, now, 1u);
+      if (live) {
+        [[unroll]] for (uint k = 0u; k < 4u; ++k)
+          image.v[(k * plane + to) / 2u] = packHalf2x16(vec2(flow[0][k], flow[1][k]));
+        mask.v[to / 2u] = packHalf2x16(sigmoid);
+      }
+      take_point(3u, p + 1);
+      left = now;
+      take_point(4u, p + 1);
+      halve(left, now, 1u);
+    } else {
+      f16vec3 warped[2][2];  // [pixel][image]
+      ask_images(x, y, flow[0]);
+      take_point(2u, p + 1);
+      halve(own, now, 1u);
+      warped[0] = f16vec3[2](blended(0u), blended(1u));
+      ask_images(x + 1u, y, flow[1]);
+      take_point(3u, p + 1);
+      left = now;
+      warped[1] = f16vec3[2](blended(0u), blended(1u));
+      take_point(4u, p + 1);
+      halve(left, now, 1u);
+      // Halves, as the graph rounds: each product, then their sum.
+      const f16vec2 m = f16vec2(sigmoid), rest = f16vec2(1.0) - m;
+      if (live)
+        [[unroll]] for (uint c = 0u; c < 3u; ++c) {
+          precise const f16vec2 from_a = f16vec2(warped[0][0][c], warped[1][0][c]) * m;
+          precise const f16vec2 from_b = f16vec2(warped[0][1][c], warped[1][1][c]) * rest;
+          precise const f16vec2 v = from_a + from_b;
+          image.v[(c * plane + to) / 2u] = packFloat2x16(v);
+        }
+    }
+    halve(own, left, 2u);
+    put_row(p + 3, asked);
+    enters = after(enters);
+    if (p >= from) leaves = after(leaves);
+    barrier();
+  }
+}

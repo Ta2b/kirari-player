@@ -16,6 +16,18 @@
 #include "onnx/rife_split.h"
 
 namespace kirari::gpu::vk {
+namespace {
+
+// The device as the engine sees it: the kernels that hold their weights sum in float16, which the strict
+// setting refuses (nets/rife/held.h).
+net::Target target_of(const net::Target& device, const BackendOptions& options) {
+  net::Target target = device;
+  target.resident = target.resident && !options.strict_precision;
+  return target;
+}
+
+}  // namespace
+
 std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec& model,
                                                                  const ShapeSet& shapes, Progress& progress) {
   auto manifest = onnx::load_rife_manifest(model.onnx_path);
@@ -46,6 +58,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
   // in one dispatch instead of the four Convs per phase of their piece, their glue their first Conv
   // (nets/rife/glue.h), and another one the encoder (nets/rife/encoder.h).
   key.matrix_blocks = matrix_glue;
+  // Without matrices, on the cards whose registers hold the weights of the ends (nets/rife/held.h).
+  key.fused_ends = matrix_glue || rife_holds_weights(target_of(profile_.target, options_));
   PrecisionNotice reduced;
   bool reused = true;
   for (std::size_t i = 1 - key.first_block(); i < count; ++i) {
@@ -68,9 +82,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     request->head_dropped =
         i > 0 && rife_glue_conv_block(manifest->plan, static_cast<int>(i) - 1, key.matrix_blocks);
     const bool last = i == count - 1;
-    if (last ? key.fused_tail : i > 0 && key.matrix_blocks) {
-      // The final ConvTranspose, computed by the end, or for the other blocks separately, by phases. F read
-      // in Nhwc16: four 16-byte reads per point instead of 32 2-byte reads on planes.
+    if (last ? key.fused_tail : key.fused_ends) {
+      // The final ConvTranspose, computed by the kernel of what follows it. F read in Nhwc16: four 16-byte
+      // reads per point instead of 32 2-byte reads on planes.
       request->tail_dropped = true;
       request->nhwc_output = true;
     } else if (last) {
@@ -119,10 +133,16 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
     auto read = net::read_encoder(*graph);
     if (!read) return std::unexpected(std::move(read.error()));
     layers.encoder = std::move(*read);
+  } else if (key->fused_ends) {
+    auto graph = graph_of(0);
+    if (!graph) return std::unexpected(std::move(graph.error()));
+    auto read = net::read_tail(*graph, kernels::kFusedEncodePlanes);
+    if (!read) return std::unexpected(std::move(read.error()));
+    layers.encoder_tail = std::move(*read);
   }
   for (int k = 0; k < key->plan.blocks; ++k) {
     const bool last = k == key->plan.blocks - 1;
-    const bool reads_tail = last ? key->fused_tail : key->matrix_blocks;
+    const bool reads_tail = last ? key->fused_tail : key->fused_ends;
     const bool head = rife_glue_conv_block(key->plan, k, key->matrix_blocks);
     if (!head && !reads_tail) continue;
     auto graph = graph_of(static_cast<std::size_t>(k) + 1);
@@ -142,7 +162,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
     }
   }
   auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), layers,
-                                        profile_.target);
+                                        target_of(profile_.target, options_));
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("fused RIFE loaded: {}×{}, {} blocks, output {}", key->width, key->height, key->plan.blocks,

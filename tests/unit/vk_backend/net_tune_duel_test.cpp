@@ -14,6 +14,7 @@
 
 #include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/device/profile.h"
+#include "gpu/vulkan/backend/net/conv_held_stride.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
@@ -120,9 +121,12 @@ TEST_CASE("Duel: the untried kernels of a layer", "[vk_backend][autotune][duel][
   CHECK(packed[1].variant == "resident_f16p");
   CHECK(packed[2] == by_group);
   CHECK(offered(kLarge, true).empty());
-  // A small layer, a card without the kernels.
+  // A small layer, that NVIDIA's cards time all the same; a card without the kernels.
   target = amd_target();
   CHECK(offered(kLarge / 16, false).empty());
+  target.nvidia_tiles = true;
+  CHECK(offered(kLarge / 16, false).size() == 2U);
+  CHECK(offered(kLarge / 256, false).empty());
   target.resident = false;
   CHECK(offered(kLarge, false).empty());
 }
@@ -324,6 +328,43 @@ TEST_CASE("Duel: kernels that the device cannot run leave the known choice", "[v
   CHECK(tuner.rejected() == 2);
   CHECK(tuner.duels() == 0);
   CHECK(tuner.timings() == 0);
+}
+
+TEST_CASE("Duel: the kernels that reach their buffers by address are timed like the others",
+          "[vk_backend][autotune][duel]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  DeviceProfile profile = without_matrices(rig);
+  if (!profile.target.f16_math) SKIP("no float16 compute on " << rig.context->caps().device_name);
+  profile.target.resident = true;
+  // A layer of stride 2, large enough for a duel, after the one that reads the image.
+  kirari::lower::test::ModelBuilder m;
+  const std::vector<std::int64_t> pads{1, 1, 1, 1};
+  const std::vector<std::int64_t> strides{2, 2};
+  m.input("x", {1, 3, 576, 640}, kirari::lower::onnx::kFloat16);
+  add_weight(m, "w0", {16, 3, 3, 3}, true, 51, 0.1F);
+  add_weight(m, "w1", {32, 16, 3, 3}, true, 52, 0.1F);
+  add_weight(m, "w2", {3, 32, 1, 1}, true, 53, 0.1F);
+  m.node("Conv", {"x", "w0"}, {"a"}, {kirari::lower::test::attr_ints("pads", pads)});
+  m.node("Relu", {"a"}, {"ra"});
+  m.node("Conv", {"ra", "w1"}, {"b"},
+         {kirari::lower::test::attr_ints("pads", pads), kirari::lower::test::attr_ints("strides", strides)});
+  m.node("Relu", {"b"}, {"rb"});
+  m.node("Conv", {"rb", "w2"}, {"y"});
+  m.output("y", kirari::lower::onnx::kFloat16);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, {}, {});
+  std::vector<net::KernelChoice> options = require_value(net::candidates(graph, 1, profile.target));
+  std::erase_if(options, untried);
+  REQUIRE(std::ranges::contains(options, net::detail::kHeldStride, &net::KernelChoice::variant));
+  (void)require_value(tuner.choose(graph, 1, options, "test"));
+  for (const std::string& line : tuner.decisions()) INFO(line);
+  CHECK(tuner.rejected() == 0);
+  CHECK(tuner.duels() == 1);
+  CHECK(tuner.timings() == 4);  // each kernel twice
 }
 
 TEST_CASE("Duel: timed once per kind of layer, never without the output check",
