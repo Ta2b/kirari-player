@@ -20,7 +20,7 @@
 namespace kirari::gpu::vk {
 namespace {
 
-// "<key> <kernel> <graph> <loss> <rows> <form>".
+// "<key> <kernel> <graph> <loss> <cut> <form>".
 std::string race_name(std::uint64_t key) {
   return std::format("{:016x} ", key);
 }
@@ -34,9 +34,9 @@ std::optional<ArtcnnTimes> parse_times(std::string_view text) {
     if (error != std::errc{} || !std::isfinite(value)) return std::nullopt;
     at = stop == end ? end : stop + 1;
   }
-  if (values[0] <= 0.0 || values[1] <= 0.0 || values[3] < 2.0 || at == end) return std::nullopt;
+  if (values[0] <= 0.0 || values[1] <= 0.0 || values[3] < 1.0 || at == end) return std::nullopt;
   return ArtcnnTimes{.form = std::string(at, end),
-                     .rows = static_cast<std::uint32_t>(values[3]),
+                     .cut = static_cast<std::uint32_t>(values[3]),
                      .kernel_ms = values[0],
                      .graph_ms = values[1],
                      .loss_db = values[2]};
@@ -62,7 +62,7 @@ std::expected<void, Refusal> write_artcnn_times(const std::filesystem::path& fil
                                                 const ArtcnnTimes& times) {
   const std::string name = race_name(key);
   std::string text = std::format("{}{:.4f} {:.4f} {} {} {}\n", name, times.kernel_ms, times.graph_ms,
-                                 times.loss_db, times.rows, times.form);
+                                 times.loss_db, times.cut, times.form);
   std::size_t kept = 1;
   const std::string races = races_of(file);
   for (const auto line : std::views::split(races, '\n')) {

@@ -64,6 +64,22 @@ set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_
     net_conv_c96_wino_f16 net_conv_c16_wino_f32 net_conv_c32_wino_f32 net_conv_c48_wino_f32 net_conv_c64_wino_f32
     net_conv_c96_wino_f32 net_conv_matrix_wino_f16 net_conv_matrix_wino_acc16
     CACHE INTERNAL "Shaders optimized by spirv-opt outside glslc")
+# The kernels of ArtCNN for matrix units, optimised apart too, with passes of their own: every loop over a table
+# of matrices is unrolled, then every table split, so that no matrix is chosen at run time; -O leaves some of
+# these loops to the driver.
+set(kirari_scalars --scalar-replacement=0 --convert-local-access-chains --eliminate-local-single-block
+    --eliminate-local-single-store --ssa-rewrite --ccp --eliminate-dead-branches --merge-blocks
+    --eliminate-dead-code-aggressive)
+set(KIRARI_SPIRV_OPT_TABLES artcnn_c16_matrix8 artcnn_c16_matrix16
+    CACHE INTERNAL "Shaders whose tables spirv-opt splits, outside glslc")
+set(KIRARI_SPIRV_TABLES_PASSES
+    --eliminate-dead-branches --merge-return ${kirari_scalars} --loop-unroll ${kirari_scalars} --loop-unroll
+    ${kirari_scalars} --inline-entry-points-exhaustive --eliminate-dead-functions --private-to-local
+    ${kirari_scalars} --simplify-instructions --redundancy-elimination --eliminate-dead-branches --merge-blocks
+    --eliminate-dead-code-aggressive --cfg-cleanup --scalar-replacement=0 --ssa-rewrite
+    --eliminate-dead-code-aggressive --simplify-instructions --redundancy-elimination
+    --eliminate-dead-code-aggressive
+    CACHE INTERNAL "Passes of spirv-opt for KIRARI_SPIRV_OPT_TABLES")
 # The shaders of KIRARI_SPIRV_UNCHECKED go through neither the optimiser nor spirv-val: they use a capability
 # the build's SPIRV-Tools do not know yet (DotProductFloat16AccFloat32VALVE of
 # SPV_VALVE_mixed_float_dot_product, refused by spirv-val and spirv-opt 2025.1: "Invalid capability operand").
@@ -109,10 +125,14 @@ function(_kirari_spirv_command source name defines out_dir out_inc)
   set(spirv_tools "")
   if(name IN_LIST KIRARI_SPIRV_UNCHECKED)
     set(glslc_opt "")
-  elseif(name IN_LIST KIRARI_SPIRV_OPT_APART)
+  elseif(name IN_LIST KIRARI_SPIRV_OPT_APART OR name IN_LIST KIRARI_SPIRV_OPT_TABLES)
     set(glslc_opt "")
+    set(passes -O)
+    if(name IN_LIST KIRARI_SPIRV_OPT_TABLES)
+      set(passes ${KIRARI_SPIRV_TABLES_PASSES})
+    endif()
     if(KIRARI_SPIRV_OPT)
-      set(separate_opt COMMAND "${KIRARI_SPIRV_OPT}" --target-env=${KIRARI_SPIRV_TARGET_ENV} -O "${spv}" -o "${spv}")
+      set(separate_opt COMMAND "${KIRARI_SPIRV_OPT}" --target-env=${KIRARI_SPIRV_TARGET_ENV} ${passes} "${spv}" -o "${spv}")
       list(APPEND spirv_tools "${KIRARI_SPIRV_OPT}")
     endif()
   endif()

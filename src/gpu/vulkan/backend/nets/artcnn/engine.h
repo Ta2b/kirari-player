@@ -1,6 +1,6 @@
-// ArtCNN by its own kernel (shaders/artcnn.comp), with the interface of a network's engine: one dispatch by
-// frame, from the R'G'B' planes in float16 to those of the frame twice as large. The backend checks it on the
-// card, then takes it instead of the graph (nets/artcnn/backend.cpp).
+// ArtCNN by its own kernels (shaders/artcnn.comp, shaders/artcnn_matrix_c16.comp), with the interface of a
+// network's engine: one dispatch by frame, from the R'G'B' planes in float16 to those of the frame twice as
+// large. The backend checks it on the card, then takes it instead of the graph (nets/artcnn/backend.cpp).
 #pragma once
 
 #include <array>
@@ -28,12 +28,12 @@
 
 namespace kirari::gpu::vk {
 
-// The key of an Artifact of this engine, "artcnn-vk:<height>x<width>:<rows>:<form>": the frame, the height of
-// a piece, and the form of the kernel (artcnn::Form::key) that was checked on the card. Its path is the ONNX
-// itself, which load reads again.
+// The key of an Artifact of this engine, "artcnn-vk:<height>x<width>:<cut>:<form>": the frame, its cut
+// (artcnn::groups_of), and the form of the kernel (artcnn::Form::key) that was checked on the card. Its path
+// is the ONNX itself, which load reads again.
 struct ArtcnnKey {
   artcnn::Frame frame;
-  std::uint32_t rows = 0;
+  std::uint32_t cut = 0;
   std::string form;
   friend bool operator==(const ArtcnnKey&, const ArtcnnKey&) = default;
 };
@@ -43,13 +43,14 @@ std::optional<ArtcnnKey> artcnn_artifact_key_parse(std::string_view text);
 
 class ArtcnnEngine final : public Engine {
  public:
-  // Folds the weights and sends them to the card. rows: of a piece, an even number. Refusal:
-  // FormatUnsupported (a luma whose weights do not add up to 1), those of the pipeline and of the allocation.
+  // Folds the weights and sends them to the card. cut: as for artcnn::groups_of. Refusal: FormatUnsupported
+  // (a luma whose weights do not add up to 1, or bounds that the kernel does not have), those of the pipeline
+  // and of the allocation.
   static std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const onnx::ArtcnnNative& net,
-      const artcnn::Form& form, const artcnn::Frame& frame, std::uint32_t rows);
-  // Another height of piece, for the recordings to come.
-  void cut(std::uint32_t rows);
+      const artcnn::Form& form, const artcnn::Frame& frame, std::uint32_t cut);
+  // Another cut, for the recordings to come.
+  void set_cut(std::uint32_t cut);
   static VkDeviceSize source_bytes(const artcnn::Frame& frame);
   static VkDeviceSize enlarged_bytes(const artcnn::Frame& frame);
 
@@ -70,11 +71,11 @@ class ArtcnnEngine final : public Engine {
     std::unique_ptr<Recording> recording;
     void retire(RetiredRecordings& retired) { retired.retire(std::move(recording)); }
   };
-  // The push constants of the kernel (artcnn_group.glsl, Frame).
+  // The push constants of the kernels (Frame in artcnn_group.glsl and in artcnn_matrix.glsl).
   struct Push {
     std::int32_t height = 0;
     std::int32_t width = 0;
-    std::int32_t rows = 0;
+    std::int32_t cut = 0;  // which the matrix units read in the number of groups instead
     float luma_r = 0.F, luma_g = 0.F, luma_b = 0.F;
     float red = 0.F, blue = 0.F;
     float low = 0.F, high = 1.F;
@@ -104,8 +105,8 @@ struct ArtcnnCheck {
   // hardly weighs on the PSNR: no value may be off by more than 4 levels out of 255 either.
   bool passes() const;
 };
-// The kernel on a small frame that the gate draws (tune/gate.h), of two strips by two pieces: each border and
-// each corner, at the parity of `frame`. Refusal: those of the engine, of the allocation and of the run.
+// The kernel on a small frame that the gate draws (tune/gate.h), with each border and each corner, at the
+// parity of `frame` (artcnn::sample_of). Refusal: those of the engine, of the allocation and of the run.
 std::expected<ArtcnnCheck, Refusal> check_artcnn(VkContext& context, MemoryAllocator& memory,
                                                  PipelineCache& pipelines, const onnx::ArtcnnNative& net,
                                                  const artcnn::Form& form, const artcnn::Frame& frame);

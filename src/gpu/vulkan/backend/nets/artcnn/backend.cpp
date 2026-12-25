@@ -37,14 +37,14 @@ void report(const Progress& progress, float fraction, const std::string& stage) 
   if (progress.report) progress.report(fraction, stage);
 }
 
-// What a race is of: these forms, by module and by height, against this graph, on its card and driver.
+// What a race is of: these forms, by module and by cut, against this graph, on its card and driver.
 std::uint64_t race_key(std::uint64_t graph, std::span<const artcnn::Form> forms, const artcnn::Frame& frame,
                        std::uint32_t compute_units) {
   std::string rivals = std::format("{:016x}", graph);
   for (const artcnn::Form& form : forms) {
     rivals += std::format("|{}|{:016x}", form.key(), net::spirv_hash(net::spirv::words(form.shader())));
-    for (const std::uint32_t rows : artcnn::heights(form, frame, compute_units))
-      rivals += std::format(":{}", rows);
+    for (const std::uint32_t cut : artcnn::cuts(form, frame, compute_units))
+      rivals += std::format(":{}", cut);
   }
   return core::fnv1a(std::as_bytes(std::span(rivals)));
 }
@@ -87,7 +87,7 @@ std::optional<double> VulkanBackend::check_artcnn(const ModelSpec& model, const 
   return check->db;
 }
 
-// The forms that have given the right image on the card, each at all its heights.
+// The forms that have given the right image on the card, each at all its cuts.
 std::expected<std::vector<ArtcnnRunner>, Refusal> VulkanBackend::artcnn_runners(
     const ModelSpec& model, const onnx::ArtcnnNative& net, std::span<const artcnn::Form> forms,
     const artcnn::Frame& frame, const Progress& progress) {
@@ -101,8 +101,8 @@ std::expected<std::vector<ArtcnnRunner>, Refusal> VulkanBackend::artcnn_runners(
       loss_db = check_artcnn(model, net, forms[i], frame);
     }
     if (!loss_db) continue;
-    for (const std::uint32_t rows : artcnn::heights(forms[i], frame, context_->caps().compute_units))
-      out.push_back({.form = forms[i], .rows = rows, .loss_db = *loss_db});
+    for (const std::uint32_t cut : artcnn::cuts(forms[i], frame, profile_.compute_units))
+      out.push_back({.form = forms[i], .cut = cut, .loss_db = *loss_db});
   }
   return out;
 }
@@ -121,22 +121,21 @@ std::expected<Artifact, Refusal> VulkanBackend::build_artcnn(const ModelSpec& mo
   if (!request) return std::unexpected(request.error());
   const bool checked = options_.tuner.verify;
   const auto by_kernel = [&](const ArtcnnTimes& times, bool reused) {
-    return Artifact{
-        .cache_key = artcnn_artifact_key({.frame = frame, .rows = times.rows, .form = times.form}),
-        .path = model.onnx_path,
-        .reused = reused,
-        .reduced = checked ? PrecisionNotice{.layers = onnx::ArtcnnNative::kLayers,
-                                             .loss_measured = true,
-                                             .loss_db = static_cast<float>(times.loss_db)}
-                           : PrecisionNotice{.half_storage = true}};
+    return Artifact{.cache_key = artcnn_artifact_key({.frame = frame, .cut = times.cut, .form = times.form}),
+                    .path = model.onnx_path,
+                    .reused = reused,
+                    .reduced = checked ? PrecisionNotice{.layers = onnx::ArtcnnNative::kLayers,
+                                                         .loss_measured = true,
+                                                         .loss_db = static_cast<float>(times.loss_db)}
+                                       : PrecisionNotice{.half_storage = true}};
   };
   const std::uint64_t race =
-      race_key(net::artifact_key(*request, profile_), forms, frame, context_->caps().compute_units);
+      race_key(net::artifact_key(*request, profile_), forms, frame, profile_.compute_units);
   const std::filesystem::path file = cache_dir_ / "vulkan" / "artcnn-races.txt";
   const auto tell = [&](const ArtcnnTimes& times) {
     log(BackendLogLevel::Info,
-        std::format("{} at {}×{} on this card: {:.2f} ms by its kernel ({}, {} rows), {:.2f} by the graph",
-                    model.id, frame.width, frame.height, times.kernel_ms, times.form, times.rows,
+        std::format("{} at {}×{} on this card: {:.2f} ms by its kernel ({}, cut {}), {:.2f} by the graph",
+                    model.id, frame.width, frame.height, times.kernel_ms, times.form, times.cut,
                     times.graph_ms));
   };
   const bool fastest = options_.artcnn == ArtcnnBy::Fastest;
@@ -213,11 +212,11 @@ std::expected<ArtcnnTimes, Refusal> VulkanBackend::race_artcnn(const onnx::Artcn
     const ArtcnnRunner& runner = runners[i];
     if (i == 0 || !(runner.form == runners[i - 1].form)) {
       auto engine =
-          ArtcnnEngine::create(*context_, *memory_, *pipelines_, net, runner.form, frame, runner.rows);
+          ArtcnnEngine::create(*context_, *memory_, *pipelines_, net, runner.form, frame, runner.cut);
       if (!engine) return std::unexpected(std::move(engine.error()));
       engines.push_back(std::move(*engine));
     }
-    engines.back()->cut(runner.rows);
+    engines.back()->set_cut(runner.cut);
     auto recording = engines.back()->record(source->view(), enlarged->view());
     if (!recording) return std::unexpected(std::move(recording.error()));
     by_kernel.push_back(std::move(*recording));
@@ -235,7 +234,7 @@ std::expected<ArtcnnTimes, Refusal> VulkanBackend::race_artcnn(const onnx::Artcn
       times->begin(),
       std::min_element(times->begin(), times->begin() + static_cast<std::ptrdiff_t>(runners.size()))));
   return ArtcnnTimes{.form = runners[best].form.key(),
-                     .rows = runners[best].rows,
+                     .cut = runners[best].cut,
                      .kernel_ms = (*times)[best],
                      .graph_ms = graph != nullptr ? times->back() : 0.0,
                      .loss_db = runners[best].loss_db};
@@ -247,9 +246,10 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_artcnn(const
   if (!net) return refuse(RefusalCode::GraphInvalid, "ArtCNN: file changed since its build");
   const std::vector<artcnn::Form> forms = artcnn_forms(*net, key.frame);
   const auto form = std::ranges::find(forms, key.form, &artcnn::Form::key);
-  if (form == forms.end())
+  if (form == forms.end() ||
+      !std::ranges::contains(artcnn::cuts(*form, key.frame, profile_.compute_units), key.cut))
     return refuse(RefusalCode::DeviceMismatch, "ArtCNN: kernel checked on another device");
-  auto engine = ArtcnnEngine::create(*context_, *memory_, *pipelines_, *net, *form, key.frame, key.rows);
+  auto engine = ArtcnnEngine::create(*context_, *memory_, *pipelines_, *net, *form, key.frame, key.cut);
   if (!engine) return std::unexpected(std::move(engine.error()));
   save_pipelines();
   return std::move(*engine);

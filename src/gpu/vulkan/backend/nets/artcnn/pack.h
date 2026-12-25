@@ -1,6 +1,6 @@
-// The weights of ArtCNN in the order of its kernel (shaders/artcnn_weights.glsl): the linear layers folded
-// two by two and taken at the points of their transforms (onnx/artcnn_fold.h), in float16, by role of the
-// lanes and in the order in which they multiply. On the processor, in f64.
+// The weights of ArtCNN in the order of its kernels: those of the lanes (shaders/artcnn_weights.glsl), by
+// role of the lanes and in the order in which they multiply; those of the matrix units
+// (nets/artcnn/pack_matrix.cpp), a matrix after another. In float16.
 #pragma once
 
 #include <cstdint>
@@ -11,7 +11,8 @@
 
 namespace kirari::gpu::vk::artcnn {
 
-// net: 16 or 32 channels.
+// net: as many channels as the form.
 std::vector<std::uint32_t> pack(const onnx::ArtcnnNative& net, const Form& form);
+std::vector<std::uint32_t> pack_matrix(const onnx::ArtcnnNative& net);
 
 }  // namespace kirari::gpu::vk::artcnn
