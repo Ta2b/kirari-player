@@ -49,8 +49,9 @@ asan-fuzz 0
 # care read late, the metadata of the first HDR10 image, the look's LUTs read once, an image refused before a
 # resize (6, placebo_screen_test.cpp) and the ring without memory (1, placebo_ring_test.cpp): 87. Then the
 # lights and the vivid colors of the HDR10 grade (grade_vivid_gpu_test.cpp, 3 GPU renders played under
-# lavapipe), over the 86 of run 51734418865: 89 (run 51735583609).
-windows 89
+# lavapipe), over the 86 of run 51734418865: 89 (run 51735583609). Then the dark vivid
+# colors, the hues and the dark dull colors of the grade (3 more in the same file, played under lavapipe): 92.
+windows 92
 # Jobs without a GPU or software Vulkan (core only): no skipped test.
 core-gcc-13 0
 core-clang-20 0

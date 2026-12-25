@@ -1,6 +1,6 @@
-// Lights and vivid colors of the HDR10 grade (kg_open and kg_vivid, shaders/grade-table.glsl), on the shipped
-// stack and settings of a 1,000-nit display: what the eye is meant to see, color by color. Their accuracy is
-// checked with the rest of the table (grade_pass_gpu_test.cpp).
+// The light, the hue and the saturation of colors in the HDR10 grade (kg_vivid, shaders/grade-table.glsl), on
+// the shipped stack and settings of a 1,000-nit display: what the eye is meant to see, color by color. Their
+// accuracy is checked with the rest of the table (grade_pass_gpu_test.cpp).
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -79,42 +79,84 @@ Color source_light(const Color& code) {
   return times(kTo2020, each(code, [](double v) { return 203.0 * std::pow(v / 255.0, 2.4); }));
 }
 
-TEST_CASE("HDR grade: vivid colors and lights rise, surfaces and skins stay", "[render][gpu][chain]") {
+TEST_CASE("HDR grade: every color gets the light of its level", "[render][gpu][chain]") {
   Look look;
-  GradeParams before = look.params;
-  before.an_vivid = false;
   struct Tone {
     const char* name;
     Color code;
-    double least, most;  // the luminance over that without the lift
+    double least, most;  // displayed nits
   };
-  const std::array<Tone, 12> tones{{{"violet of magic", {170, 80, 255}, 2.0, 2.7},
-                                    {"blue of magic", {60, 120, 255}, 2.0, 2.7},
-                                    {"orange of a fire", {255, 140, 0}, 1.5, 2.0},
-                                    {"red of a flame", {255, 60, 20}, 1.3, 1.8},
-                                    {"neon pink", {255, 60, 180}, 1.6, 2.2},
-                                    {"blue sky", {90, 180, 245}, 1.2, 1.5},
-                                    {"white light", {255, 255, 255}, 1.48, 1.52},
-                                    {"white shirt", {243, 242, 236}, 1.1, 1.3},
-                                    {"mid gray", {128, 128, 128}, 0.98, 1.02},
-                                    {"skin in the shade", {224, 170, 150}, 0.98, 1.02},
-                                    {"skin at dusk", {209, 136, 136}, 0.98, 1.02},
-                                    {"tanned skin", {180, 120, 90}, 0.98, 1.05}}};
+  // Behind each range, what the stack and the compression alone made of the color.
+  const std::array<Tone, 14> tones{{{"violet of magic", {170, 80, 255}, 100.0, 140.0},     // 45
+                                    {"blue of magic", {60, 120, 255}, 100.0, 140.0},       // 45
+                                    {"orange of a fire", {255, 140, 0}, 205.0, 250.0},     // 129
+                                    {"red of a flame", {255, 60, 20}, 115.0, 170.0},       // 81
+                                    {"blue sky", {90, 180, 245}, 200.0, 260.0},            // 155
+                                    {"white light", {255, 255, 255}, 594.0, 606.0},        // 400
+                                    {"white shirt", {243, 242, 236}, 470.0, 520.0},        // 375
+                                    {"mid gray", {128, 128, 128}, 57.0, 63.0},             // 42
+                                    {"skin in the shade", {224, 170, 150}, 190.0, 225.0},  // 184
+                                    {"skin at dusk", {209, 136, 136}, 115.0, 140.0},       // 83
+                                    {"tanned skin", {180, 120, 90}, 70.0, 90.0},           // 50
+                                    {"pink hair", {200, 130, 165}, 115.0, 140.0},          // 78
+                                    {"blue hair", {130, 147, 200}, 110.0, 135.0},          // 74
+                                    {"green hair", {130, 200, 130}, 185.0, 235.0}}};       // 204
   std::vector<Color> codes;
   for (const Tone& tone : tones) codes.push_back(tone.code);
-  const std::vector<Color> flat = look(codes, before);
-  const std::vector<Color> lit = look(codes, look.params);
+  const std::vector<Color> shown = look(codes, look.params);
   for (std::size_t i = 0; i < tones.size(); ++i) {
-    CAPTURE(tones[i].name, luminance(flat[i]), luminance(lit[i]));
-    CHECK(luminance(lit[i]) > tones[i].least * luminance(flat[i]));
-    CHECK(luminance(lit[i]) < tones[i].most * luminance(flat[i]));
-    CHECK(highest(lit[i]) < 1000.0);
+    CAPTURE(tones[i].name, luminance(shown[i]));
+    CHECK(luminance(shown[i]) > tones[i].least);
+    CHECK(luminance(shown[i]) < tones[i].most);
+    CHECK(highest(shown[i]) < 1000.0);
   }
-  CHECK(luminance(lit[6]) == Approx(600.0).epsilon(0.01));
-  CHECK(luminance(lit[7]) < 0.85 * luminance(lit[6]));  // 0.94 without the opened top
-  // The orange of a fire keeps closer to its hue, which the stack turns toward red.
-  const double fire = tint(source_light(tones[2].code)).hue;
-  CHECK(std::abs(tint(lit[2]).hue - fire) < 0.6 * std::abs(tint(flat[2]).hue - fire));
+}
+
+// The stack lifts dark vivid colors, blood or night, to twice their light: equal gains for all took it away.
+TEST_CASE("HDR grade: a dark vivid color keeps the light the look gives it", "[render][gpu][chain]") {
+  Look look;
+  GradeParams before = look.params;
+  before.an_vivid = false;
+  std::vector<Color> codes;
+  for (const Color& hue : {Color{1.0, 0.1, 0.1}, {0.1, 0.1, 1.0}, {0.6, 0.1, 1.0}, {1.0, 0.2, 0.7}})
+    for (const double level : {60.0, 90.0, 130.0, 160.0}) codes.push_back(scaled(hue, level));
+  const std::vector<Color> flat = look(codes, before);
+  const std::vector<Color> shown = look(codes, look.params);
+  for (std::size_t i = 0; i < codes.size(); ++i) {
+    CAPTURE(codes[i], luminance(flat[i]), luminance(shown[i]));
+    CHECK(luminance(shown[i]) > 0.92 * luminance(flat[i]));
+  }
+}
+
+// The stack turned a flame, a violet and a neon pink toward red or blue, by 8 to 13 degrees.
+TEST_CASE("HDR grade: hues stay close to the source's", "[render][gpu][chain]") {
+  Look look;
+  const std::array<Color, 7> codes{{{255, 140, 0},
+                                    {127, 0, 255},
+                                    {92, 92, 230},
+                                    {255, 60, 180},
+                                    {230, 92, 161},
+                                    {60, 200, 90},
+                                    {110, 40, 40}}};
+  const std::vector<Color> shown = look(codes, look.params);
+  for (std::size_t i = 0; i < codes.size(); ++i) {
+    const double turn = std::remainder(tint(shown[i]).hue - tint(source_light(codes[i])).hue, 360.0);
+    CAPTURE(codes[i], turn);
+    CHECK(std::abs(turn) < 4.0);
+  }
+}
+
+// Stone and wood in the dark took 2.2 to 3 times their chroma, when the rest of the image took 1.5: a brown
+// wall turned blood red.
+TEST_CASE("HDR grade: a dark dull color is not tinted more than the others", "[render][gpu][chain]") {
+  Look look;
+  const std::array<Color, 5> codes{{{48, 40, 36}, {36, 42, 46}, {50, 34, 28}, {42, 40, 48}, {44, 38, 30}}};
+  const std::vector<Color> shown = look(codes, look.params);
+  for (std::size_t i = 0; i < codes.size(); ++i) {
+    const double gain = tint(shown[i]).chroma / tint(source_light(codes[i])).chroma;
+    CAPTURE(codes[i], gain);
+    CHECK(gain < 1.7);
+  }
 }
 
 // A color loses its saturation toward the core of a flame or of a beam: it may not lose light on the way.
@@ -143,7 +185,7 @@ TEST_CASE("HDR grade: a paler color of the same level is never clearly darker", 
       for (std::size_t i = 0; i < kSteps; ++i) {
         const double y = luminance(shown[h * kSteps + i]);
         CAPTURE(level, h, i, y, most);
-        CHECK(y > 0.88 * most);  // 11 % on a red, 10 on a dark green
+        CHECK(y > 0.97 * most);
         most = std::max(most, y);
       }
     }

@@ -194,8 +194,9 @@ TEST_CASE("black toe: true black under RGB 4, nights kept, increasing curve (shi
   }
 }
 
-// The compression alone left nothing above 526 nits on a 1,000-nit display, and a light 6 % above a shirt.
-TEST_CASE("HDR output: the top of the range opens for lights, surfaces keep their level", "[render][tune]") {
+// The stack and the compression alone gave grays a local contrast of 0.9 at RGB 100 and of 2.5 at RGB 160,
+// and put a light 6 % above a shirt.
+TEST_CASE("HDR output: grays follow one curve from the toe to the source's white", "[render][tune]") {
   const gpu_test::Pile stack;
   const auto code_nits = [](double code) { return std::pow(code / 255.0, 2.4) * 203.0; };
   for (const double peak : {500.0, 1000.0}) {
@@ -205,36 +206,68 @@ TEST_CASE("HDR output: the top of the range opens for lights, surfaces keep thei
       const OutputTune flat = output_tune(p, stack.luts, 203.0, peak);
       GradeParams lit = p;
       lit.an_vivid = true;
-      const OutputTune open = output_tune(lit, stack.luts, 203.0, peak);
-      CAPTURE(peak, level, flat.white, open.top_from, open.top);
-      CHECK(open.white == flat.white);
-      CHECK(open.top == Approx(std::min(kTopRise * flat.white, peak)).epsilon(0.001));
-      CHECK(open.brightest() == open.top);
+      const OutputTune curved = output_tune(lit, stack.luts, 203.0, peak);
+      CAPTURE(peak, level, flat.white, curved.grays.from, curved.grays.top);
+      CHECK(curved.white == flat.white);
+      CHECK(curved.grays.top == Approx(std::min(kTopRise * flat.white, peak)).epsilon(0.001));
+      CHECK(curved.brightest() == curved.grays.top);
       CHECK(flat.brightest() == flat.white);
       double before = 0.0;
       for (double code = 8.0; code <= 255.0; code += 1.0) {
         const double was = grade_neutral(p, stack.luts, flat, code_nits(code));
-        const double now = grade_neutral(lit, stack.luts, open, code_nits(code));
+        const double now = grade_neutral(lit, stack.luts, curved, code_nits(code));
         CAPTURE(code, was, now);
         CHECK(now > before);
-        CHECK(now >= was);
-        if (was < 0.7 * flat.white) CHECK(now == Approx(was));
+        if (code <= 40.0) CHECK(now == Approx(was));  // the toe
+        if (code > 88.0) {
+          const double slope = std::log(now / before) / std::log(code_nits(code) / code_nits(code - 1.0));
+          CHECK(slope > 0.9);
+          CHECK(slope < 1.7);
+        }
         before = now;
       }
-      CHECK(before == Approx(open.top).epsilon(0.001));
+      CHECK(before == Approx(curved.grays.top).epsilon(0.001));
     }
   }
-  // More contrast carries the white above the slider: the top follows it.
   GradeParams p = gpu_test::player_params(1000.0);
   p.white_level = 0.4;
   p.an_vivid = true;
+  // A mid gray, which the stack left at 43 nits: 39 in the source.
+  CHECK(grade_neutral(p, stack.luts, output_tune(p, stack.luts, 203.0, 1000.0), code_nits(128.0)) ==
+        Approx(62.7).epsilon(0.01));
+  // More contrast carries the white above the slider: the top follows it.
   p.an_punch = 0.5;
   const OutputTune punched = output_tune(p, stack.luts, 203.0, 1000.0);
   CHECK(punched.white == Approx(400.0).epsilon(0.002));
-  CHECK(punched.top_from > 1.02 * punched.white);
-  CHECK(grade_neutral(p, stack.luts, punched, 203.0) == Approx(punched.top).epsilon(0.001));
-  // Without a stack, nothing was compressed: nothing to open.
-  CHECK(output_tune(p, {}, 203.0, 1000.0).top == 0.0);
+  CHECK(punched.grays.top > 1.02 * kTopRise * punched.white);
+  CHECK(grade_neutral(p, stack.luts, punched, 203.0) == Approx(punched.grays.top).epsilon(0.001));
+  // Without a stack, nothing was compressed: no curve.
+  CHECK(output_tune(p, {}, 203.0, 1000.0).grays.top == 0.0);
+}
+
+// The curve is drawn on the reference look: the sliders of the LUTs still move a gray as they move the
+// stack's.
+TEST_CASE("HDR output: the sliders of the LUTs act through the curve of grays", "[render][tune]") {
+  const gpu_test::Pile reference(0, 0, true);
+  const auto gray = [&](const gpu_test::Pile& stack, bool curved, double code) {
+    GradeParams p = gpu_test::player_params(1000.0);
+    p.look_mixes = stack.mixes;
+    p.look_rest = reference.mixes;
+    p.white_level = 0.4;
+    p.an_vivid = curved;
+    const OutputTune tune = output_tune(p, stack.luts, 203.0, 1000.0);
+    return grade_neutral(p, stack.luts, tune, std::pow(code / 255.0, 2.4) * 203.0);
+  };
+  for (const auto& [contrast, highlight] :
+       {std::pair{100, 0}, std::pair{-100, 0}, std::pair{0, 100}, std::pair{0, -100}}) {
+    const gpu_test::Pile moved(contrast, highlight, true);
+    for (const double code : {32.0, 64.0, 128.0, 160.0, 224.0, 255.0}) {
+      const double with = gray(moved, true, code) / gray(reference, true, code);
+      const double without = gray(moved, false, code) / gray(reference, false, code);
+      CAPTURE(contrast, highlight, code);
+      CHECK(with == Approx(without).epsilon(0.001));
+    }
+  }
 }
 
 }  // namespace kirari::render

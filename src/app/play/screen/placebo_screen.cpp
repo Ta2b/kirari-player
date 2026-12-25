@@ -199,9 +199,9 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
     }
   }
   const std::optional<render::GradeCurve> carried = image != nullptr ? carried_curve(*image) : std::nullopt;
-  // Dangerous flashes next, the whole frame, in linear light (render/flash_dim.h): before the grade, which
-  // stretches the highlights, dimming the source lowers the shown highlight at least as much.
-  add(std::array{flash_dim_hook(image, carried)});
+  // Dangerous flashes next, the whole frame, in linear light (render/flash_dim.h): before the grade, whose
+  // stretch of dark grays the gain makes up for.
+  add(std::array{flash_dim_hook(image, carried, graded_now)});
   const bool sdr_source = image == nullptr || !pl_color_space_is_hdr(&image->color);
   // Anime4K on an SDR source only: its networks learned on gamma SDR, and an HDR source would reach them
   // PQ-encoded (halos, wrong contrast, Clamp_Highlights off target). It then goes through the display's
@@ -241,11 +241,20 @@ std::optional<render::GradeCurve> PlaceboScreen::Impl::carried_curve(const pl_fr
 }
 
 const pl_hook* PlaceboScreen::Impl::flash_dim_hook(const pl_frame* image,
-                                                   const std::optional<render::GradeCurve>& carried) {
+                                                   const std::optional<render::GradeCurve>& carried,
+                                                   bool graded_now) {
   const pl_hook* dim = nullptr;
   if (image != nullptr && flash_dim) {
-    if (const std::optional<media::FlashDim> shown = flash_gain())
-      dim = flash_dim->hook_for(shown->gain, carried);
+    if (const std::optional<media::FlashDim> shown = flash_gain()) {
+      constexpr render::FlashStep kStep{.source = media::kDimStepNits,
+                                        .darkest = media::kDimSceneFloor * media::kFlashDarkNits,
+                                        .floor = media::kDimSceneFloor,
+                                        .shown = media::kFlashStepNits};
+      // The HDR10 grade the frame is shown through: the screen's, or the one it received before the warp.
+      const std::optional<render::GradeCurve> through = graded_now && grade ? grade->curve() : carried;
+      dim = flash_dim->hook_for(
+          through ? render::graded_flash_gain(shown->gain, *through, kStep) : shown->gain, carried);
+    }
   }
   // Once in the log: the sequence itself is reported by the chain (chain_hdr.cpp), and a black frame in the
   // middle of the flashes has nothing to dim.

@@ -64,12 +64,14 @@ IRIS's 0.1, and looked blinding.
 - The shot cache carries the analysis version (`kShotAnalysis`): it goes up with every change to the limiter,
   otherwise an already watched video keeps its old gains.
 - On screen (`render/flash_dim.h`): a libplacebo hook on RGB, before Anime4K, sharpening and the grade, in linear
-  light. The grade stretches the highlights: lowering the source lowers the shown highlight at least as much.
+  light. The HDR10 grade stretches dark grays: the 10 nits left between two frames of the source could be shown as 21.
+  The gain goes down until they are 14 at most over a dark frame of 32 nits (`graded_flash_gain`), by that much up to a
+  gain of 0.4, by less above.
 - A frame graded before the warp ([`anime-hdr.md`](anime-hdr.md)) reaches the screen with the light of its grade, not
   the source's the gains are computed on: applied to it as is, they left up to 146 nits of a flash between its two
-  frames instead of 11 to 13 (lavapipe, shipped LUTs, peaks of 600 to 2,500 nits). In HDR10 the gain goes through the
+  frames instead of 6 to 13 (lavapipe, shipped LUTs, peaks of 600 to 2,500 nits). In HDR10 the gain goes through the
   curve of the grade on grays (`render/grade_curve.h`), by the pixel's luminance: the light left is the one the grade
-  gives the dimmed source (within 1 nit on grays), or a little less on vivid colors. In SDR, the grade is close to the
+  gives the dimmed source (within 1 nit on grays, 4 on vivid colors). In SDR, the grade is close to the
   identity and the gain stays as is: 9 to 10 nits left either way at the default contrast, 15.4 at the most with
   "Contrast" at 200 %.
 - An interpolated frame takes the lower of the gains of the two sources around it, up to the longest gap interpolation

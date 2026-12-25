@@ -11,10 +11,11 @@ contrast, saturation, shoulder), one read of a table, the true black, the clip a
 of 64 × 32 pixels, each computing once the luminances the grain step reads around its pixels.
 
 - **The table** holds what follows from a pixel's light alone: the LUT stack and its softened toe
-  ([`luts.md`](luts.md)), the compression toward the display, the gamut expansion, the lights and vivid colors, as a PQ
-  code; and half the slope of all that follows the look, for the grain step. 161 nodes a side, 16 bits a channel, 33 MB, filled on the GPU at the first
-  image, then after a change of LUT, slider or display. The clip at the peak stays in the pass: a corner would not
-  survive the interpolation. On an SDR output, no table: the pass brings the grade back to SDR pixel by pixel.
+  ([`luts.md`](luts.md)), the compression toward the display, the gamut expansion, the light, hue and saturation of
+  colors, as a PQ code; and half the slope the grain step puts the grain back with. 161 nodes a side, 16 bits a channel,
+  33 MB, filled on the GPU at the first image, then after a change of LUT, slider or display. The clip at the peak stays
+  in the pass: a corner would not survive the interpolation. On an SDR output, no table: the pass brings the grade back
+  to SDR pixel by pixel.
 - **Its axis** is a polynomial of the logarithm of the light, whose nodes fall on the grid of the 33-point LUTs, where the
   stack folds (`src/render/grade_axis.h`). Four of them: the brightest light of the grade picks the finest that covers
   it. A line between two nodes stays on one side of a bend: the fill moves each node against it by a twelfth of its
@@ -23,12 +24,12 @@ of 64 × 32 pixels, each computing once the luminances the grain step reads arou
   libplacebo's renderer when there is more to do than curves and a matrix (deband, emitters, unusual transfer, tone or
   gamut mapping).
 - **Accuracy**, against the whole grade in double precision (`tests/unit/render/grade_reference.h`; ΔE ITP, 1 is about
-  the least one sees): 0.06 on average and 2.2 at most over a grid of 48³ colors, 0.06 to 0.08 and 1.1 on a drawing with
-  its grain and its lines, sliders moved included. On ten frames of a film, 0.003 to 0.12 on average and 0.05 to 0.76 for
-  99 % of the pixels, where the six passes it replaced gave 0.03 to 0.63 and 0.34 to 1.40.
+  the least one sees): 0.08 on average, under 0.71 for 99 % of the colors and 4.1 at most over a grid of 48³ colors, 0.03
+  to 0.10 and 0.9 on a drawing with its grain and its lines, sliders moved included. On 14 frames of anime, 0.05 to 0.16
+  on average and 0.18 to 1.25 for 99 % of the pixels.
 - **Cost** for one 4K source, HDR with its looks: 0.56 ms on an L4 and 0.89 on a Tesla T4, both held at 900 MHz (3.25 and
-  4.76 in six passes); 0.65 and 1.13 with the true black; 0.50 on an SDR output (L4). Filling the table takes 7.3 ms
-  there, once.
+  4.76 in six passes); 0.65 and 1.13 with the true black; 0.50 on an SDR output (L4). Filling the table takes about
+  8 ms there, once: measured before the curve of grays, which does not lengthen it on lavapipe (1.00 s against 1.20).
 
 ## Highlight and light detector
 
@@ -161,17 +162,28 @@ reading, as for a manual switch.
   identity and the top of the highlights clips at the peak. Never under the reference white (203 nits, or KDE's SDR
   white): 40 % of a 400-nit display would be 160 nits, darker than the desktop. The old keys (`surface_level`, as a %
   of the stack, and its Auto) are ignored.
-- Lights and vivid colors (`kg_vivid`, `grade-table.glsl`), always on, from the color of the pixel alone. The compression
-  goes by luminance: it doubled a white (203 to 400 nits) and left a violet of magic at 45 nits (40 in the source); and it
-  flattened the top, where a white light came out 6 % above a white shirt (RGB 243). Measured in double precision over
-  18 anime frames, no pixel passed 500 nits.
-  - *Opened top* (`open_top`): nothing up to 70 % of the surface white, a rise in cube above, which brings the source's
-    white (RGB 255) to 1.5 times "Surface white" (600 nits by default), never above the display's peak. A shirt comes out
-    at 475 nits: 21 % under a light.
-  - *Vivid colors* go most of the way to the light their brightest channel deserves (that of a gray of this level): violet
-    45 → 106 nits, orange of a fire 129 → 216, blue sky 155 → 210. Skins and pale tones are left alone, and a color never
-    passes the paler ones of its hue by more than 11 %: the core of a flame stays brighter than its rim.
-  - *Warm hues* get back half of what the stack turned toward red (13° on a flame, 6 now).
+- One curve for grays, and every color at its light (`curved_gray`, `output_tune.h`; `kg_vivid`, `grade-table.glsl`),
+  always on, from the color of the pixel alone. The stack and the compression gave each level and each hue a light of
+  its own. Measured in double precision, 1,000-nit display, 40 % of surface white, 38 anime frames:
+  - *Grays*: their local contrast (slope in log) went from 0.9 at RGB 100 to 2.5 at RGB 160 and back to 1.0 at RGB 210.
+    A face indoors stayed at its SDR level, and a gradient of skin or sky took steps of 2.7 ΔE ITP there (1.05 in the
+    source). From RGB 40 to the source's white, the slope now goes in a straight line from 1.12 to 1.42: RGB 128 comes
+    out at 60 nits (42 before, 39 in the source), RGB 160 at 127 (102), a shirt (RGB 243) at 509. The toe does not move,
+    nor does the white: 1.5 times "Surface white" (600 nits by default), never above the display's peak. The curve is
+    drawn on the look with its LUT sliders at 0; a slider moves a gray as much as it moves the look's.
+  - *Colors* get the gain of a gray whose level lies between their luminance and their brightest channel (share 0.80,
+    0.35 on skins). Pink hair (200, 130, 165) goes from 78 to 129 nits, blue hair from 74 to 123, a skin at dusk from 83
+    to 128, a violet of magic from 106 to 116, the orange of a fire from 216 to 240. A paler color is never darker than
+    a vivid one of its hue.
+  - *Dark vivid colors* (blood, night, magic) keep the light of the stack, twice the source's: with the same gain as
+    grays, a red scene lost a third of its light. Over the cube of colors, 95 % come out at 0.92 times their former light
+    or more.
+  - *Hues* go back three quarters of the way to the source's: the stack turned a violet by 13°, a neon pink by 10, a
+    flame by 7; 3, 2 and 3 now.
+  - *Dark dull colors* (up to RGB 45) gain 1.55 times their chroma at most (2.2 to 3 before, 1.3 to 1.7 for the rest
+    of the image): a brown wall turned blood red.
+  - Grain keeps its contrast in the source: on the flats of 14 frames, luminance noise goes from 1.44 to 1.39 ΔE ITP,
+    chroma noise from 2.30 to 2.13 (1.27 and 1.41 in the source).
 - Extended colors, always full and without a setting (the HDR grade should use the display's gamut; Video > Image >
   Colors > "Anime grade", off, gives the source's colors). The output used to stay almost entirely in the source's
   BT.709 (99 % of pixels over 25 frames) when the display shows P3. The table moves a vivid color read in BT.709

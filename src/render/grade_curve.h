@@ -6,8 +6,9 @@
 // times its flat area.
 //
 // The curve is that of grays: a color goes through it by its luminance (the limiter, one gain for the three
-// channels) or channel by channel (sharpening). It comes out close to the grade, vivid colors a little dimmer
-// (graded_frame_gpu_test.cpp, on the shipped LUTs).
+// channels) or channel by channel (sharpening). It comes out close to the grade, vivid colors apart: the
+// grade gives them more light than the grays of their luminance (graded_frame_gpu_test.cpp, on the shipped
+// LUTs).
 #pragma once
 
 #include <array>
@@ -38,6 +39,10 @@ struct GradeCurve {
 // The curve of an HDR10 grade, with the LUTs of its stack and its compression (nothing: skipped).
 GradeCurve grade_curve(const GradeParams& params, std::span<const CubeLut* const> luts,
                        const std::optional<OutputTune>& tune);
+
+// What the grade makes of a gray of `nits` in the source (its white at 203), read on its curve: nits of the
+// PQ signal.
+double graded_nits(const GradeCurve& curve, double nits);
 
 // GLSL: vec3 kirari_source(vec3 graded), the source codes of PQ codes, and its inverse vec3
 // kirari_graded(vec3 source). `point` names the shader's variable that holds a point of GradeCurve::codes.
