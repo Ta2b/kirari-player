@@ -55,7 +55,8 @@ TEST_CASE("SubsThread: a rendering past the reserve waits for the return of an a
   auto thread = SubsThread::start({}, sink, inbox);
   REQUIRE(thread);
 
-  const kirari::subs::test::TempFile file("track.ass", kirari::subs::test::numbered_script(20));
+  constexpr int kLines = static_cast<int>(kirari::subs::kMaxAtlasesInFlight) + 1;
+  const kirari::subs::test::TempFile file("track.ass", kirari::subs::test::numbered_script(kLines));
   REQUIRE(
       inbox->try_push(kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::ExternalFile{file.path()}}));
   // At most kMaxPendingRequests requests without an answer: one at a time, then the one too many.

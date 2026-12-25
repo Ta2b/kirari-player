@@ -51,6 +51,17 @@ checkbox). On a fixed refresh rate display, "Frame pacing" picks Highest rate (t
 irregular intervals) or Steady (a whole number of refreshes between two frames); no effect with VRR. On an RX 6500 and a
 60 Hz display: 50 fps with Highest rate against 30 with Steady (measured).
 
+Only the display, the user's FPS limit and the card bound it: a pair holds up to 48 instants (`kMaxInstantsPerPair`,
+`src/core/cadence.h`), more than a 1,000 Hz display asks for at 23.976 fps. Whole
+player on an L4, 1080p source, displays simulated at a fixed refresh rate (`--display-hz`), frames per second in motion,
+two runs each:
+
+| Display | DistilDRBA, no upscaling | RIFE 4.25, no upscaling | DistilDRBA, small SPAN, HDR grade in 4K | RIFE 4.25, same |
+|---|---|---|---|---|
+| 360 Hz | 355, 355 | 351, 352 | 343, 342 | 271, 258 |
+| 540 Hz | 528, 529 | 506, 436 | 357, 353 | 277, 290 |
+| 720 Hz | 687, 687 | 554, 545 | 367, 367 | 296, 291 |
+
 On a fixed refresh rate, frames land on the display's refreshes, which the source frames miss. A card that keeps up
 shows a source frame as is only when a refresh falls within 3 ms of it (`kSourceReachUs`), and interpolates at the
 refresh otherwise. A card that does not keep up shows it as is at any refresh within half a period: one inference less

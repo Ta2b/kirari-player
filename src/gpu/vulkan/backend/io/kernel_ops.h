@@ -100,9 +100,9 @@ struct OpKey {
 class VulkanKernelOps final : public KernelOps {
  public:
   // What rotates in playback, or each pass is recorded again at every frame: the warps of pairs with strong
-  // motion, from one of three pairs of working frames, with one motion per output, into one of the eight
-  // slots of the ring; then the other operations of a source frame.
-  static constexpr std::size_t kMaxRecordings = (3 * core::kMaxInstantsPerPair * 8) + 16;
+  // motion, from one of three pairs of working frames, with one motion per output, into one of the sixteen
+  // slots of the deepest ring; then the other operations of a source frame.
+  static constexpr std::size_t kMaxRecordings = (3 * core::kMaxInstantsPerPair * 16) + 16;
   // Recordings of the same operation that differ only in their parameter words (the instant t): while one run
   // reads its own, the next one takes another.
   static constexpr std::uint32_t kParameterSlots = 3;

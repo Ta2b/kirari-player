@@ -192,9 +192,9 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
         d.rife_model =
             choice.rife_model == choices.default_rife_model ? std::string() : std::string(choice.rife_model);
       if (!on) {
-        // During playback, the Auto up to ×10; at export, ×2 until the multiplier is set.
+        // During playback, the Auto; at export, ×2 until the multiplier is set.
         d.rife_auto = !exporting;
-        d.rife_factor = exporting ? 2 : core::kAutoMaxStep;
+        d.rife_factor = exporting ? 2 : kAutoFactor;
         d.rife_factor_den = 1;
       }
     }
@@ -389,7 +389,7 @@ void fixed_combo(PlaySettings& d) {
   if (panel::begin_combo(panel::left(i18n::tr("Mode")).c_str(), shown.c_str())) {
     if (panel::option(i18n::tr("Auto"), false)) {
       d.rife_auto = true;
-      d.rife_factor = core::kAutoMaxStep;
+      d.rife_factor = kAutoFactor;
       d.rife_factor_den = 1;
     }
     ImGui::EndCombo();

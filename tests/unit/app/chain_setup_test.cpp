@@ -37,7 +37,11 @@ TEST_CASE("Fast: the warp and the ring follow the display, not the requested fac
   CHECK(ring_depth(s, factor_of(s), 90.0, 23.976) == 6U);
   CHECK(ring_depth(s, factor_of(s), 0.0, 23.976) == 8U);
   CHECK(ring_depth(s, Factor{}, 165.0, 23.976) == 4U);  // without interpolation loaded
-  PlaySettings gmfss = s;                               // GMFSS: ten frames ahead
+  // Beyond 240 Hz, as far ahead in time, within the bound of main's inbox.
+  CHECK(ring_depth(s, factor_of(s), 240.0, 23.976) == 8U);
+  CHECK(ring_depth(s, factor_of(s), 360.0, 23.976) == 12U);
+  CHECK(ring_depth(s, factor_of(s), 720.0, 23.976) == kMaxRingSlots);
+  PlaySettings gmfss = s;  // GMFSS: ten frames ahead
   gmfss.motion_engine = MotionEngine::Gmfss;
   CHECK(ring_depth(gmfss, factor_of(gmfss), 60.0, 23.976) == kGmfssRingSlots);
   CHECK(ring_depth(gmfss, Factor{}, 60.0, 23.976) == 4U);
@@ -388,7 +392,7 @@ TEST_CASE("B08-01: Ctrl+I turns interpolation back on as the session had it, fai
   CHECK(toggled_interpolation({0, 1, true}, MotionRate{10, 1, true}) == MotionRate{10, 1, true});
   // Nothing kept, or kept off (the menu's "Off", a preset without interpolation): as the menu turns it on. A
   // fixed ×3 took the frame pacing out of the menu.
-  const MotionRate automatic{core::kAutoMaxStep, 1, true};
+  const MotionRate automatic{kAutoFactor, 1, true};
   CHECK(toggled_interpolation({0, 1, false}, std::nullopt) == automatic);
   CHECK(toggled_interpolation({0, 1, false}, MotionRate{0, 1, false}) == automatic);
 }
