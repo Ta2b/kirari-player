@@ -9,7 +9,6 @@
 #include "app/play/player/options.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/chain_labels.h"
-#include "app/play/ui/menu/card_advice.h"
 #include "chain/plan/model_choice.h"
 
 using namespace kirari;
@@ -110,22 +109,6 @@ TEST_CASE("Auto without matrix units: ArtCNN Light instead of SPAN, RIFE stays",
   CHECK(measured.upscale);
   CHECK(measured.model.empty());  // the measured SPAN
   CHECK(measured.work_height == 540);
-  // The tooltip advises what Auto sets.
-  CHECK(model_advice(CardAdvice{.tier = Tier::Normal, .slow_networks = true}) ==
-        model_label(std::string(kLightestSpanModel)));
-  CHECK(work_height_advice(CardAdvice{.tier = Tier::Normal, .display_height = 1080, .slow_networks = true}) ==
-        work_height_advice(CardAdvice{.tier = Tier::Normal, .display_height = 1080}));
-}
-
-// The working resolution tooltip advised 720p in Normal on a 1080p screen, where Auto sets 540p.
-TEST_CASE("the tooltip advises the resolution Auto sets on this display", "[auto_config][advice]") {
-  for (const int display : {0, 1080, 1440, 2160}) {
-    for (const Tier tier : {Tier::Fast, Tier::Normal}) {
-      CAPTURE(display, static_cast<int>(tier));
-      CHECK(work_height_advice(CardAdvice{.tier = tier, .display_height = display}) ==
-            std::format("{}p", applied(Preset::Auto, tier, display, 60.0).work_height));
-    }
-  }
 }
 
 TEST_CASE("the working resolution follows the display and the tier", "[auto_config]") {

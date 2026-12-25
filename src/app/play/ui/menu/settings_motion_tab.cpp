@@ -69,7 +69,7 @@ std::string motion_description(const InterpChoice& choice) {
           "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE when the picture moves; "
           "on calm scenes, up to ×5. One frame of delay.");
     case InterpLevel::Rife422Lite:
-      // Which RIFE suits this card is said once, by the list's advice line (card_advice.h), from its tier.
+      // Which RIFE suits this card is said once, by the list's advice line (card_advice.h).
       return i18n::tr("The lightest RIFE, with fine lines.");
     case InterpLevel::Rife425:
       return i18n::tr("The most precise RIFE, slightly heavier than RIFE 4.22 lite.");
@@ -203,6 +203,19 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
 
 // --- Interpolation list and GMFSS ---
 
+// The list marks what its tooltip advises (interpolation_level_advice).
+std::string marked_level(const InterpChoice& choice, const CardAdvice& card) {
+  std::string text = level_name(choice.level);
+  if (card.interpolates && choice.engine == MotionEngine::Rife && choice.rife_model == card.rife_model)
+    text += i18n::tr(" (recommended)");
+  return text;
+}
+std::string marked_off(bool advised) {
+  std::string text = i18n::tr("Off##interpolation");
+  if (advised) text.insert(text.find("##"), i18n::tr(" (recommended)"));
+  return text;
+}
+
 // Interpolation: Off or a level, at the top of the tab. A level turns on the Auto during playback (a fixed
 // factor at export); Off keeps the level for the next time.
 void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
@@ -212,12 +225,9 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   const std::optional<InterpLevel> level_now = interp_level(d.motion_engine, rife_now);
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
   const bool on = now.num > now.den;
-  const auto level_text = [&](const InterpChoice& choice) {
-    std::string text = level_name(choice.level);
-    if (choice.engine == MotionEngine::Rife && choice.rife_model == choices.default_rife_model)
-      text += i18n::tr(" (recommended)");
-    return text;
-  };
+  const CardAdvice card = card_advice(d, choices, exporting);
+  const auto level_text = [&card](const InterpChoice& choice) { return marked_level(choice, card); };
+  const std::string off_text = marked_off(!card.interpolates);
   std::string shown = level_now ? std::string() : rife_label(rife_now);
   if (d.motion_engine != MotionEngine::Rife && !level_now) shown = std::string(label(d.motion_engine));
   for (const InterpChoice& choice : kInterpLevels) {
@@ -226,10 +236,10 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   const bool available = interpolation_available(choices) && (!exporting || anime_rate(choices.source_fps));
   if (!on || !available ||
       (!choices.rife_available && !choices.rife_loaded && d.motion_engine != MotionEngine::Gmfss))
-    shown = i18n::tr("Off##interpolation");
+    shown = off_text;
   ImGui::BeginDisabled(!available);
   if (panel::combo(i18n::tr("Interpolation"), shown.c_str())) {
-    if (panel::option(i18n::tr("Off##interpolation"), !on)) {
+    if (panel::option(off_text.c_str(), !on)) {
       d.rife_auto = false;
       d.rife_factor = 0;
       d.rife_factor_den = 1;
@@ -254,7 +264,7 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
           i18n::tr("Adds frames between the video's own frames for smoother motion, as many as the "
                    "display and the graphics card allow. Listed roughly from lightest to heaviest; each "
                    "model has its strengths, the heaviest is not best everywhere.")) +
-      " " + advice_line(choices, interpolation_level_advice);
+      " " + advice_line(card, Advised::InterpolationLevel);
   panel::tip(i18n::tr("Interpolation"), body, panel::Apply::Reload, {}, lines);
 }
 

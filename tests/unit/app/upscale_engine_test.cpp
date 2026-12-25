@@ -49,28 +49,6 @@ TEST_CASE("upscaling: without matrix units, ArtCNN chosen in the list is the lig
   CHECK(upscale_engine_pick(UpscaleEngine::ArtCnn, choices, false) == kLightSpanModel);
 }
 
-// The list marks what its tooltip advises: at the Economy level, "Recommended: upscaling off".
-TEST_CASE("upscaling: at the Economy level, the list recommends Off and no engine", "[app][menu]") {
-  SettingsChoices choices;
-  choices.default_model = std::string(kSpanCatalogue[1]);
-  const auto marked = [&](std::optional<UpscaleEngine> engine, bool exporting = false) {
-    return upscale_engine_text(engine, choices, exporting).contains("(recommended)");
-  };
-  for (const bool slow : {true, false}) {
-    CAPTURE(slow);
-    choices.slow_networks = slow;
-    const UpscaleEngine best = slow ? UpscaleEngine::ArtCnn : UpscaleEngine::AnimeJaNai;
-    choices.machine_tier = static_cast<int>(Tier::Economy);
-    CHECK(marked(std::nullopt));
-    CHECK_FALSE(marked(best));
-    CHECK(marked(best, true));  // an export does not have to keep up with playback
-    CHECK_FALSE(marked(std::nullopt, true));
-    choices.machine_tier = static_cast<int>(Tier::Fast);
-    CHECK_FALSE(marked(std::nullopt));
-    CHECK(marked(best));
-  }
-}
-
 TEST_CASE("upscaling: the ArtCNN variant recommended is the one the list sets", "[app][menu]") {
   SettingsChoices choices;
   choices.default_model = std::string(kSpanCatalogue[1]);

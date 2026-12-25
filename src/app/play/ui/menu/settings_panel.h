@@ -79,7 +79,6 @@ struct SettingsChoices {
   std::string default_rife_model;        // the one an empty name designates
   std::string rife_folder;               // the folder of the RIFE (and DistilDRBA) models
   std::function<void(SettingsChoices&, const PlaySettings&)> refresh_motion_models;
-  bool tensor_cores = false;  // an NVIDIA RTX (GpuFacts): card_advice.h's advice
   // Without matrix units (gpu_facts.h: matrix_units), SPAN and GMFSS do not keep up with playback: the Auto
   // takes ArtCNN C4F16 (auto_config.h: Machine::matrices) and the menu flags them. False at export, outside
   // real time.

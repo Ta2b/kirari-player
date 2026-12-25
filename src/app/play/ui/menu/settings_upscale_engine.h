@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "app/play/settings/settings.h"
+#include "app/play/ui/menu/card_advice.h"
 #include "app/play/ui/menu/settings_panel.h"
 
 namespace kirari::app::play {
@@ -21,11 +22,9 @@ std::optional<UpscaleEngine> upscale_engine(std::string_view model);
 // The model of an engine and a variant (0: the lightest), with or without Sharp1 when it has one.
 std::string_view upscale_engine_model(UpscaleEngine engine, int variant, bool sharp);
 
-// An engine's name in the list, or "Off" (nullopt), marked when it is the one recommended: the one the
-// tooltip advises (model_advice), so "Off" at the Economy level. An export does not have to keep up with
-// playback: its engine at every level.
+// An engine's name in the list, or "Off" (nullopt), marked when it is the one the tooltip advises.
 std::string upscale_engine_text(std::optional<UpscaleEngine> engine, const SettingsChoices& choices,
-                                bool exporting);
+                                const CardAdvice& card);
 // The model the engine list sets when this engine is chosen (empty: none of its variants is installed).
 std::string_view upscale_engine_pick(UpscaleEngine engine, const SettingsChoices& choices, bool sharp);
 // A variant's line in the tooltip.
