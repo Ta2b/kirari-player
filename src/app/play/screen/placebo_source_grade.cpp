@@ -180,16 +180,18 @@ class PlaceboSourceGrader final : public SourceGrader {
 
   bool render(pl_tex in, pl_tex out, const SourceGradeState& state, bool deband) {
     if (!grade_) return false;  // follow() applies the grade before any render
+    render::Grade& grade = *grade_;
     ++timed_;
-    if (!deband && grade_->takes(state.source, state.target)) {
+    if (!deband && grade.takes(state.source, state.target)) {
       pl_dispatch_reset_frame(dispatch_);
-      return grade_->draw(dispatch_, in, out);
+      return grade.draw(dispatch_, in, out);
     }
-    return render_converted(in, out, state, deband);
+    return render_converted(grade, in, out, state, deband);
   }
 
   // The same through a renderer, which converts and debands before the grade's hooks.
-  bool render_converted(pl_tex in, pl_tex out, const SourceGradeState& state, bool deband) {
+  bool render_converted(render::Grade& grade, pl_tex in, pl_tex out, const SourceGradeState& state,
+                        bool deband) {
     if (renderer_ == nullptr) renderer_ = pl_renderer_create(log_, gpu_);
     if (renderer_ == nullptr) return false;
     static const pl_deband_params kQuietDeband = [] {
@@ -200,7 +202,7 @@ class PlaceboSourceGrader final : public SourceGrader {
     pl_render_params params = pl_render_default_params;
     params.dither_params = nullptr;  // RGBA16: the screen will dither to its output
     if (deband) params.deband_params = &kQuietDeband;
-    const std::span<const pl_hook* const> hooks = grade_->hooks();
+    const std::span<const pl_hook* const> hooks = grade.hooks();
     params.hooks = hooks.data();
     params.num_hooks = static_cast<int>(hooks.size());
     params.info_priv = this;
