@@ -223,11 +223,10 @@ void Lowerer::emit(std::size_t node, std::string shader, std::vector<std::uint32
                                          .groups = groups});
 }
 
-void Lowerer::emit_band(std::size_t node, std::string shader, std::vector<std::uint32_t> constants,
-                        std::vector<Binding> bindings, BandDispatch band) {
+void Lowerer::emit_band(Dispatch dispatch, BandDispatch band) {
   band.dispatch = program_.dispatches.size();
-  emit(node, std::move(shader), std::move(constants), std::move(bindings), band.push.words(),
-       {target_.compute_units, 1, 1});
+  dispatch.push = band.push.words();
+  program_.dispatches.push_back(std::move(dispatch));
   bands_.push_back(band);
 }
 

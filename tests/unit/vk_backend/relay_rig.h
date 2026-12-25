@@ -20,7 +20,7 @@ namespace kirari::gpu::vk::test {
 // A GeForce RTX of so many units.
 net::Target relay_target(std::uint32_t units = 60);
 
-inline constexpr std::size_t kBandWords = 15;  // of the push block of these kernels, which no other one has
+inline constexpr std::size_t kBandWords = 30;  // of the push block of these kernels, which no other one has
 
 bool relay_kernel(const net::KernelChoice& choice);
 

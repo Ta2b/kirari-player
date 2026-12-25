@@ -325,13 +325,25 @@ std::int64_t input_pixels(const Graph& graph, std::size_t index) {
   return d.size() == 4 ? d[2] * d[3] : 0;
 }
 
+// The outputs of the single Conv of a 4 × 4 ConvTranspose of stride 2 between multiples of so many channels,
+// 0 for any other node.
+std::int64_t whole_outputs(const Graph& graph, const Node& node, std::int64_t channels) {
+  const auto* a = std::get_if<ConvTransposeAttrs>(&node.attrs);
+  if (channels <= 0 || node.op != OpKind::ConvTranspose || a == nullptr || node.inputs.size() < 2) return 0;
+  const Dims& w = graph.tensors[node.inputs[1]].dims;  // [inputs][outputs][rows][columns]
+  if (w.size() != 4 || a->strides != Pair{2, 2} || w[2] != 4 || w[3] != 4) return 0;
+  return w[0] % channels == 0 && w[1] % channels == 0 ? 4 * w[1] : 0;
+}
+
 }  // namespace
 
-int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases,
-                        std::int64_t phases_min_pixels) {
+int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases, std::int64_t phases_min_pixels,
+                        std::int64_t whole_channels) {
   int rewritten = 0;
   for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
-    if (rewrite(graph, n, max_channels, phases && input_pixels(graph, n) >= phases_min_pixels)) ++rewritten;
+    const std::int64_t whole = whole_outputs(graph, graph.nodes[n], whole_channels);
+    const bool apart = whole == 0 && phases && input_pixels(graph, n) >= phases_min_pixels;
+    if (rewrite(graph, n, std::max(whole, max_channels), apart)) ++rewritten;
   }
   return rewritten;
 }

@@ -3,6 +3,7 @@
 // outputs.
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -39,12 +40,13 @@ ModelBuilder transpose_model(std::int64_t cout, std::int64_t k, std::int64_t s, 
 }
 
 PassStats check(const ModelBuilder& model, std::int64_t max_channels, Graph& after, bool phases = false,
-                std::int64_t min_pixels = 0) {
+                std::int64_t min_pixels = 0, std::int64_t whole_channels = 0) {
   const Graph before = build(model);
   after = before;
   auto stats = optimize(after, {.transpose_conv_channels = max_channels,
                                 .transpose_phases = phases,
-                                .transpose_phases_min_pixels = min_pixels});
+                                .transpose_phases_min_pixels = min_pixels,
+                                .transpose_whole_channels = whole_channels});
   if (!stats) FAIL("refusal " << kirari::name(stats.error().code) << ": " << stats.error().detail);
   const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({1, 8, 5, 6}, 43)}};
   const std::vector<NamedValue> expected = execute(before, inputs);
@@ -128,6 +130,29 @@ TEST_CASE("4 × 4 stride 2 ConvTranspose: one Conv without zeros per phase", "[l
   Graph after;
   CHECK(check(transpose_model(8, 2, 2, 0, ""), 256, after, true).transposes == 1);
   CHECK(count_ops(after, OpKind::Conv) == 1);
+}
+
+// Between multiples of the channels of the relay's kernels (net/conv_relay.h), the single Conv for them, even
+// past the channels of the other rewrites; elsewhere, and for a stride of its own, as without it.
+TEST_CASE("4 × 4 stride 2 ConvTranspose between multiples of the channels asked: a single Conv",
+          "[lower][passes]") {
+  Graph after;
+  CHECK(check(transpose_model(16, 4, 2, 1, ""), 32, after, true, 0, 8).transposes == 1);
+  REQUIRE(count_ops(after, OpKind::Conv) == 1);
+  CHECK(count_ops(after, OpKind::Concat) == 0);
+  CHECK(count_ops(after, OpKind::DepthToSpace) == 0);
+  const auto& conv = std::get<ConvAttrs>(after.nodes[0].attrs);
+  CHECK(conv.kernel == Pair{3, 3});
+  CHECK(conv.epilogue.space == 2);
+  // Outputs, then inputs, that are no multiple: one Conv per phase.
+  for (const auto& [cout, channels] : {std::pair<std::int64_t, std::int64_t>{36, 8}, {32, 16}}) {
+    INFO(cout << " outputs, multiples of " << channels);
+    Graph phases;
+    CHECK(check(transpose_model(cout, 4, 2, 1, ""), 256, phases, true, 0, channels).transposes == 1);
+    CHECK(count_ops(phases, OpKind::Conv) == 4);
+  }
+  Graph kept;
+  CHECK(check(transpose_model(16, 2, 2, 0, ""), 32, kept, true, 0, 8).transposes == 0);
 }
 
 // Few channels per phase (RIFE's encoder: 4): each phase would take an almost empty tile of 16 (16 taps × 1

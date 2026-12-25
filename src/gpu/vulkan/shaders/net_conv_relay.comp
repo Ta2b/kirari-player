@@ -16,6 +16,10 @@
 // column points 0, 1 and −1. With 48 channels, a tile takes fewer products for as many moves: three subgroups turn it
 // back to pixels, and the last one brings pixels in.
 //
+// A layer of several times 64 channels goes by slices of 64 (net/conv_relay.cpp): a dispatch for each slice of its
+// inputs, whose groups share those of its outputs. MORE adds to the outputs what the ones before have left in their
+// place, or a residual.
+//
 // KIRARI_RELAY_PLANES: 48 outputs, the 4 × 4 values that each pixel has in the three planes of an image. A lane has four
 // neighbours of a row, for both pixels of a cell: sixteen bytes at a time. The sums come back in float32: in float16,
 // the last additions of the transform would round the image itself.
@@ -33,10 +37,9 @@
 
 layout(local_size_x = 256) in;
 
-layout(constant_id = 0) const uint W = 960;     // of the image
-layout(constant_id = 1) const uint H = 540;
-layout(constant_id = 2) const uint GROUPS = 1;  // of the dispatch
-layout(constant_id = 3) const uint RELU = 0;
+layout(constant_id = 0) const uint ACTIVATION = 0;  // a sum: 1, Relu of the outputs; 2 and 4, leaky, of the inputs and of them
+layout(constant_id = 1) const uint MORE = 0;        // added to the outputs: 1, what is in their place; 2, the image more
+const bool RELU = (ACTIVATION & 1u) != 0u, LEAKY_IN = (ACTIVATION & 2u) != 0u, LEAKY_OUT = (ACTIVATION & 4u) != 0u;
 const uint C = KIRARI_RELAY_CHANNELS;           // inputs: 64 or 48
 #ifdef KIRARI_RELAY_PLANES
 const bool PLANES = true;
@@ -53,7 +56,8 @@ const uint OUTPUTS = C;
 layout(std430, binding = 0) readonly buffer Source { uvec2 v[]; } src;       // four channels
 layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;  // [subgroup][product][lane]
 layout(std430, binding = 2) readonly buffer Bias { Out4 v[]; } bias;
-layout(std430, binding = 3) writeonly buffer Dst { uvec2 v[]; } dst;
+layout(std430, binding = 3) buffer Dst { uvec2 v[]; } dst;
+layout(std430, binding = 4) readonly buffer More { uvec2 v[]; } more;
 #ifdef KIRARI_RELAY_PLANES
 layout(std430, binding = 3) writeonly buffer Dst4 { uvec4 v[]; } dst4;
 #endif
@@ -63,7 +67,8 @@ layout(std430, binding = 3) writeonly buffer Dst4 { uvec4 v[]; } dst4;
 
 const float A = 0.75, B = 1.5, A2 = A * A, B2 = B * B;  // the row points
 const uint KI = C / 16u, KO = OUTPUTS / 16u;            // sixteens of inputs, of outputs
-const uint TX = (W + 15u) / 16u;                        // tiles of a row
+#define W band.width
+#define H band.height
 
 // --- Shared memory ---
 
@@ -83,7 +88,7 @@ shared uvec2 scratch[SCRATCH];
 #define GROUP_AT 0u
 void meet() { barrier(); }
 #else  // more than a CPU driver has: in a buffer, a piece for each group
-layout(std430, binding = 4) coherent buffer Scratch { uvec2 scratch[]; };
+layout(std430, binding = 5) coherent buffer Scratch { uvec2 scratch[]; };
 #define GROUP_AT (gl_WorkGroupID.x * SCRATCH)
 // Mesa's CPU driver goes through the loop of the other team once with nobody in it, barriers included, unless they are
 // behind a branch that holds another one.
@@ -96,6 +101,22 @@ void meet() {
 }
 #endif
 
+// A LeakyRelu of slope a is (1 + a) / 2 times x + k |x|, one instruction for two values: k is (1 − a) / (1 + a), and the
+// factor is in the weights.
+f16vec2 leaky(f16vec2 x, uint k) { return fma(abs(x), unpackFloat2x16(k), x); }
+
+// --- The slice of a group ---
+
+uint slice;  // of the outputs
+uint dst_channels, more_channels;  // the words before its first value, in the outputs and in what is added to them
+void take_slice() {
+  slice = ((gl_WorkGroupID.x + 1u) * band.slices - 1u) / gl_NumWorkGroups.x;
+  const uint pixel = slice / band.side_by_side, channels = slice % band.side_by_side * (C / 2u);
+  // A pixel of the dispatch is two of the outputs on each side, where the slices go to four of them.
+  dst_channels = band.dst.first + channels + pixel % 2u * (band.dst.pixel / 2u) + pixel / 2u * (band.dst.row / 2u);
+  more_channels = band.src[1].first + channels;
+}
+
 // --- The tiles of a group ---
 
 struct Tile { uint x, y; };  // its first column; its first row, from the first of the dispatch
@@ -104,10 +125,12 @@ Tile tile_after(const Tile t) {
   return Tile(down ? t.x : t.x + 16u, down ? t.y + 4u : 0u);
 }
 
-uint src_first, dst_first;  // places of the first row that the dispatch reads and of the first that it writes
+// Places of the first row that the dispatch reads, of the first that it writes, and of the first that it adds.
+uint src_first, dst_first, more_first;
 void find_rows() {
   src_first = band_row(max(band.from, 1u) - 1u, band.src[0]);
   dst_first = band_row(band.from, band.dst);
+  if (MORE == 2u) more_first = band_row(band.from, band.src[1]);
 }
 
 // --- A tile in ---
@@ -136,14 +159,14 @@ Share shares[3];
 
 uvec2 rows[3][6];  // of each share
 void ask_tile(const uint SHARES, const Tile t) {
-  const uint first = max(band.from, 1u) - 1u, last = min(band.to, H - 1u), pixel = band.src[0].pixel / 2u;
+  const uint first = max(band.from, 1u) - 1u, last = min(band.to, H - 1u);
   uint line[6];
   [[unroll]] for (uint r = 0u; r < 6u; ++r) {
     const uint row = min(max(band.from + t.y + r, 1u) - 1u, last) - first;
-    line[r] = band_place(src_first + row, band.src[0].rows) * (W * pixel);
+    line[r] = (band.src[0].first + band_place(src_first + row, band.src[0].rows) * band.src[0].row) / 2u;
   }
   [[unroll]] for (uint i = 0u; i < SHARES; ++i) {
-    const uint at = (clamp(t.x + shares[i].column, 1u, W) - 1u) * pixel + shares[i].four;
+    const uint at = (clamp(t.x + shares[i].column, 1u, W) - 1u) * (band.src[0].pixel / 2u) + shares[i].four;
     [[unroll]] for (uint r = 0u; r < 6u; ++r) rows[i][r] = src.v[line[r] + at];
   }
 }
@@ -171,6 +194,10 @@ const uint STEPS_IN = 4u;
 f16vec2 ends[2][2], middle[4][2];
 void turn_in(const uint i, const uint step_, uint to) {
   if (step_ == 0u) {
+    if (LEAKY_IN)
+      [[unroll]] for (uint r = 0u; r < 6u; ++r)
+        [[unroll]] for (uint k = 0u; k < 2u; ++k)
+          rows[i][r][k] = packFloat2x16(leaky(row_half(i, r, k), band.in_slope));
     [[unroll]] for (uint e = 0u; e < 2u; ++e)
       [[unroll]] for (uint k = 0u; k < 2u; ++k)
         ends[e][k] = fma(f16vec2(A2 * B2), row_half(i, e, k),
@@ -228,7 +255,12 @@ void own_out(uint n) {  // n: the rank of the subgroup in the back
   // The two cells of a word: with planes, the one of the lane, to its right output.
   last_mask = PLANES ? 0xffff0000u : second == 0u ? 0u : 0xffffffffu;
   last_shift = PLANES && second == 0u ? 16u : 0u;
-  base = bias.v[out_four];
+  base = bias.v[slice * (OUTPUTS / 4u) + out_four];
+}
+
+// The four channels of the lane, from first on, of a tensor whose row this one is, before it goes round.
+uint place_of(const Rows tensor, uint first, uint row, uint column) {
+  return (first + band_place(row, tensor.rows) * tensor.row + column * tensor.pixel) / 2u + out_four;
 }
 
 uvec2 sums_in[2][6], last_in[2][2];
@@ -263,15 +295,29 @@ void turn_out(const uint channel, const uint step_) {
   } else {
     outputs[channel][2] = fma(Out2(B2), out_middle[2], fma(Out2(A2), out_middle[0], add));
     outputs[channel][3] = fma(Out2(B * B2), out_middle[3], fma(Out2(A * A2), out_middle[1], out_ends[1]));
-    if (RELU == 1u)
+    if (RELU)
       [[unroll]] for (uint y = 0u; y < 4u; ++y) outputs[channel][y] = max(outputs[channel][y], Out2(0.0));
+  }
+}
+// What the outputs of a row have added to them, asked for long before they go out: [row][cell].
+uvec2 others[4][2];
+void ask_others(const Tile t, const uint y) {
+  const uint row = min(t.y + y, band.to - band.from - 1u), x = t.x + out_column;
+  [[unroll]] for (uint cell = 0u; cell < 2u; ++cell) {
+    const uint column = min(x + 2u * cell, W - 1u);
+    if (MORE == 1u) others[y][cell] = dst.v[place_of(band.dst, dst_channels, dst_first + row, column)];
+    if (MORE == 2u) others[y][cell] = more.v[place_of(band.src[1], more_channels, more_first + row, column)];
   }
 }
 void store_row(const Tile t, const uint y, bool there) {
   uvec2 z[2];
   [[unroll]] for (uint cell = 0u; cell < 2u; ++cell)
-    [[unroll]] for (uint two = 0u; two < 2u; ++two)
-      z[cell][two] = packFloat2x16(f16vec2(outputs[2u * two][y][cell], outputs[2u * two + 1u][y][cell]));
+    [[unroll]] for (uint two = 0u; two < 2u; ++two) {
+      f16vec2 pair = f16vec2(outputs[2u * two][y][cell], outputs[2u * two + 1u][y][cell]);
+      if (MORE == 1u) pair = pair + unpackFloat2x16(others[y][cell][two]);
+      if (MORE == 2u) pair = fma(unpackFloat2x16(others[y][cell][two]), unpackFloat2x16(band.scale), pair);
+      z[cell][two] = packFloat2x16(LEAKY_OUT ? leaky(pair, band.out_slope) : pair);
+    }
   const uint x = t.x + out_column;
 #ifdef KIRARI_RELAY_PLANES
   // The channels are 4 × 4 values of each plane: four neighbours of a row, and those of the next pixel.
@@ -285,17 +331,21 @@ void store_row(const Tile t, const uint y, bool there) {
     }
   }
 #else
-  const uint pixel = band.dst.pixel / 2u;
-  const uint at = band_place(dst_first + t.y + y, band.dst.rows) * (W * pixel) + (x * pixel + out_four);
+  const uint at = place_of(band.dst, dst_channels, dst_first + t.y + y, x);
   if (there && t.y + y < band.to - band.from) {
-    if (W % 16u == 0u || x < W) dst.v[at] = z[0];
-    if (W % 16u == 0u || x + 2u < W) dst.v[at + 2u * pixel] = z[1];
+    if (x < W) dst.v[at] = z[0];
+    if (x + 2u < W) dst.v[at + band.dst.pixel] = z[1];
   }
 #endif
 }
-// The three steps of each channel, then the four rows.
+// The three steps of each channel, then the four rows. What is added to these comes two rows at a time: the registers
+// have no room for four beside the sums.
 const uint STEPS_OUT = 16u;
 void out_step(const Tile t, const uint i, bool there) {
+  if (MORE != 0u && i % 6u == 0u && i < 12u) {
+    ask_others(t, i / 3u);
+    ask_others(t, i / 3u + 1u);
+  }
   if (i < 12u) turn_out(i / 3u, i % 3u);
   if (i >= 12u) store_row(t, i - 12u, there);
 }
@@ -305,7 +355,7 @@ void out_step(const Tile t, const uint i, bool there) {
 const uint EACH = KI * KO * LANE_HALVES, PRODUCTS = 3u * EACH;  // of a point, of a subgroup for a tile
 LaneWeights held[PRODUCTS];
 void hold_weights(uint team) {
-  [[unroll]] for (uint i = 0u; i < 3u * KI * KO; ++i) LANE_HOLD(held, i, team * 3u * KI * KO + i)
+  [[unroll]] for (uint i = 0u; i < 3u * KI * KO; ++i) LANE_HOLD(held, i, (slice * 8u + team) * 3u * KI * KO + i)
 }
 
 LaneInputs inputs[3u * LANE_HALVES];
@@ -529,8 +579,11 @@ void bring_in(Tile now, uint tiles) {
 }
 
 void main() {
-  const uint down = (band.to - band.from + 3u) / 4u, all = down * TX;
-  const uint first = gl_WorkGroupID.x * all / GROUPS, tiles = (gl_WorkGroupID.x + 1u) * all / GROUPS - first;
+  take_slice();
+  const uint before = slice * gl_NumWorkGroups.x / band.slices, rank = gl_WorkGroupID.x - before;
+  const uint groups = (slice + 1u) * gl_NumWorkGroups.x / band.slices - before;  // of the slice
+  const uint down = (band.to - band.from + 3u) / 4u, all = down * ((W + 15u) / 16u);
+  const uint first = rank * all / groups, tiles = (rank + 1u) * all / groups - first;
   if (tiles == 0u) return;
   find_rows();
   const Tile start = Tile(first / down * 16u, first % down * 4u);

@@ -44,10 +44,10 @@ std::optional<RelayLayer> linear_layer(const lower::Graph& graph, const lower::N
   if (y.dims.size() != 4 || !dims_are(y, y.dims[1], y.dims[2], y.dims[3]) ||
       y.layout != lower::Layout::Nhwc16)
     return std::nullopt;
-  const RelayLayer layer{.channels = static_cast<std::uint32_t>(y.dims[1]),
+  const RelayLayer layer{.outputs = static_cast<std::uint32_t>(y.dims[1]),
                          .height = static_cast<std::uint32_t>(y.dims[2]),
                          .width = static_cast<std::uint32_t>(y.dims[3])};
-  if (!std::ranges::contains(kRelayChannels, layer.channels)) return std::nullopt;
+  if (!std::ranges::contains(kRelayChannels, layer.outputs)) return std::nullopt;
   return layer;
 }
 
@@ -88,7 +88,7 @@ std::optional<EndsLayer> closing_layer(const lower::Graph& graph, lower::GraphIn
   std::uint32_t others = 0;
   for (std::uint32_t k = 0; k < 4; ++k) {
     const lower::Tensor& t = graph.tensors[concat.inputs[k]];
-    if (!dims_are(t, size->channels, size->height, size->width) || t.layout != lower::Layout::Nhwc16 ||
+    if (!dims_are(t, size->outputs, size->height, size->width) || t.layout != lower::Layout::Nhwc16 ||
         t.kind != lower::TensorKind::Activation)
       return std::nullopt;
     const auto opening = layer.image == lower::kNoTensor
@@ -140,7 +140,7 @@ ImageTaps opening_taps(const lower::Graph& graph, const EndsLayer& layer) {
   const lower::Tensor& w = *constant_input(graph, n, lower::kConvW);
   const lower::Tensor* b = constant_input(graph, n, lower::kConvB);
   ImageTaps out{.taps = {w.value.f.begin(), w.value.f.end()},
-                .bias = std::vector<double>(layer.size.channels)};
+                .bias = std::vector<double>(layer.size.outputs)};
   if (b != nullptr) std::ranges::copy(b->value.f, out.bias.begin());
   return out;
 }
@@ -150,7 +150,7 @@ ImageTaps opening_taps(const lower::Graph& graph, const EndsLayer& layer) {
 ImageTaps through_closing(const ImageTaps& opening, const lower::Tensor& w, const lower::Tensor* b,
                           const EndsLayer& layer) {
   constexpr std::size_t kOf = std::size_t{kImageChannels} * kTaps * kTaps;  // of an output
-  const std::size_t channels = layer.size.channels;
+  const std::size_t channels = layer.size.outputs;
   ImageTaps out{.taps = std::vector<double>(channels * kOf), .bias = std::vector<double>(channels)};
   for (std::size_t o = 0; o < channels; ++o) {
     if (b != nullptr) out.bias[o] = b->value.f[o];
@@ -195,7 +195,7 @@ EndsWeights ends_weights(const lower::Graph& graph, std::size_t node, const Ends
   const bool joined = layer.opening != node;
   ImageTaps image = opening_taps(graph, layer);
   if (joined) image = through_closing(image, w, constant_input(graph, n, lower::kConvB), layer);
-  const std::uint32_t channels = layer.size.channels;
+  const std::uint32_t channels = layer.size.outputs;
   const std::uint32_t tiles = channels / kMatrixSide;
   const std::uint32_t steps = kImageSteps + (joined ? 3 * tiles : 0);
   const std::uint32_t parts = steps * tiles >= kAllRegisters ? 2 : 1;
@@ -264,7 +264,7 @@ std::expected<void, Refusal> Lowerer::conv_ends(std::size_t index) {
   BandDispatch band{.push = {.to = layer.size.height, .output = detail::whole_rows(y->desc)},
                     .output = {.tensor = n.outputs[0], .binding = 3},
                     .height = layer.size.height,
-                    .row_bytes = layer.size.width * layer.size.channels * 2};
+                    .row_bytes = layer.size.width * layer.size.outputs * 2};
   const std::size_t sources = layer.opening == index ? 0 : kBandSources;
   for (std::size_t k = 0; k < sources; ++k) {
     const lower::TensorId id = graph_.nodes[layer.before].inputs[layer.ranks[k + 1]];
@@ -275,7 +275,7 @@ std::expected<void, Refusal> Lowerer::conv_ends(std::size_t index) {
     bindings.push_back(x->binding);
   }
   emit_band(index,
-            matrix_shader(std::format("net_conv_ends_c{}_s{}", layer.size.channels, sources),
+            matrix_shader(std::format("net_conv_ends_c{}_s{}", layer.size.outputs, sources),
                           detail::lane_form(target_)),
             {layer.size.width, layer.size.height, target_.compute_units}, std::move(bindings), band);
   return {};

@@ -3,10 +3,17 @@
 #ifndef KIRARI_NET_BAND_GLSL
 #define KIRARI_NET_BAND_GLSL
 
-struct Rows { uint rows, place, pixel; };  // pixel: 32-bit words from a pixel to the next
+// row, pixel: 32-bit words from a row to the next, from a pixel to the next; first: those before the first value.
+struct Rows { uint rows, place, row, pixel, first; };
 layout(push_constant) uniform Band {
   uint from, to;
-  uint zero;  // 0, which the compiler does not know
+  uint zero;                 // 0, which the compiler does not know
+  uint width, height;        // of the image
+  uint in_slope, out_slope;  // of a LeakyRelu of the inputs, of the outputs (leaky), twice in float16
+  uint scale;                // of what is added to the outputs, likewise
+  // The slices of the outputs that the groups share: so many, and so many one after the other in a pixel; the next
+  // ones go to the pixel on its right, then to the two below (DepthToSpace).
+  uint slices, side_by_side;
   Rows dst;
   Rows src[3];
 } band;

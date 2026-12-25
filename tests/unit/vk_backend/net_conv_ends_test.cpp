@@ -4,8 +4,10 @@
 // both orders of the cells of the image, in every form that the device runs (relay_rig.h), whole and in
 // waves.
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,6 +17,7 @@
 #include "conv_layer.h"
 #include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/net/artifact.h"
+#include "gpu/vulkan/backend/net/band.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/conv_ends.h"
 #include "gpu/vulkan/backend/net/lower.h"
@@ -50,6 +53,18 @@ const vk::net::Dispatch& dispatch_of(const Program& program, std::string_view sh
                                        [&](const vk::net::Dispatch& d) { return d.shader == shader; });
   REQUIRE(it != program.dispatches.end());
   return *it;
+}
+
+// The push block for an image of 40 rows of 17 pixels: its output of 48 channels, and as many sources like
+// it.
+std::vector<std::uint32_t> push_words(std::size_t sources) {
+  std::vector<std::uint32_t> out{0, 40, 0, 0, 0, 0, 0, 0, 1, 1};
+  for (std::size_t k = 0; k <= vk::net::kBandSources; ++k) {
+    const std::array<std::uint32_t, 5> none{1, 0, 0, 0, 0};
+    const std::array<std::uint32_t, 5> whole{40, 0, 17 * 24, 24, 0};
+    std::ranges::copy(k <= sources ? whole : none, std::back_inserter(out));
+  }
+  return out;
 }
 
 }  // namespace
@@ -113,11 +128,11 @@ TEST_CASE("Ends: the node before each is absorbed, and what it would have writte
   CHECK(first.constants == std::vector<std::uint32_t>{17, 40, 58});
   CHECK(first.groups == std::array<std::uint32_t, 3>{58, 1, 1});
   CHECK(first.bindings.size() == 4U);
-  CHECK(first.push == std::vector<std::uint32_t>{0, 40, 0, 40, 0, 24, 1, 0, 0, 1, 0, 0, 1, 0, 0});
+  CHECK(first.push == push_words(0));
   const vk::net::Dispatch& last = dispatch_of(program, "net_conv_ends_c48_s3");
   CHECK(last.bindings.size() == 7U);
   // The three tensors are stored alone, where the Concat had them in slices of its own.
-  CHECK(last.push == std::vector<std::uint32_t>{0, 40, 0, 40, 0, 24, 40, 0, 24, 40, 0, 24, 40, 0, 24});
+  CHECK(last.push == push_words(3));
   CHECK(first.bindings[0] == last.bindings[0]);
 
   REQUIRE(program.together.size() == 2U);

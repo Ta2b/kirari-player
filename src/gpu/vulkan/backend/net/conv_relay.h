@@ -1,10 +1,14 @@
-// The two kernels of SPAN's blocks whose weights stay in the registers of a whole unit of a GeForce: "relay",
-// the 3 × 3 from C to C channels (net_conv_relay.comp), 24 products for eight pixels instead of 72, whose
+// The two kernels whose weights stay in the registers of a whole unit of a GeForce: "relay", the 3 × 3 from
+// 64 or 48 channels to as many (net_conv_relay.comp), 24 products for eight pixels instead of 72, whose
 // subgroups take turns at the matrix units and at the memory, and "block_end", the 1 × 1 with the gate that
-// ends a block (net_conv_block_end.comp). A dispatch has one group per unit of the card, which reads its
-// weights once and goes through its share of the image: it suits large layers. Both compute any rows of their
-// output, so that the layers of a block may run in waves (net/waves.h). Internal to the lowering
+// ends a block of SPAN (net_conv_block_end.comp). A dispatch has one group per unit of the card, which reads
+// its weights once and goes through its share of the image: it suits large layers. Both compute any rows of
+// their output, so that the layers of a block may run in waves (net/waves.h). Internal to the lowering
 // (net/lower_conv.cpp, net/lower.cpp).
+//
+// A 3 × 3 of several times 64 channels goes by slices of 64. Its inputs take a dispatch each, in turn: it
+// adds to what those before it have left in the outputs, whose slices share the units, so that a unit reads
+// the weights of one of them only.
 #pragma once
 
 #include <array>
@@ -29,19 +33,28 @@ inline constexpr std::array<std::uint32_t, 2> kRelayChannels{64, 48};
 inline constexpr std::uint32_t kRelaySharedBytes = 44352;
 inline constexpr std::uint32_t kRelayInvocations = 256;
 
-// The layer that one of them computes: from so many channels to as many, on an image of this size, or with
-// planes to 48, which are the 4 × 4 values of each pixel in the three planes of an image (Epilogue::space).
+// The layer that one of them computes: from so many channels to so many, on an image of this size.
 struct RelayLayer {
-  std::uint32_t channels = 0;
+  std::uint32_t inputs = 0;
+  std::uint32_t outputs = 0;
   std::uint32_t height = 0;
   std::uint32_t width = 0;
-  bool planes = false;
+  // Its window in the 3 × 3 around the pixel of the output: the row and the column of its first tap.
+  std::uint32_t top = 0;
+  std::uint32_t left = 0;
+  // Pixels that it writes for each of its own, on a side (DepthToSpace), and whether their channels are the
+  // first index of its outputs (lower::BlockMode::Crd).
+  std::uint32_t space = 1;
+  bool channel_first = false;
+  bool planes = false;  // those pixels, 4 × 4 of them, go to the three planes of an image
 };
 
 // The node as such a layer, nothing if it is not one: Target::relay, one image in float16 and Nhwc16 on both
-// sides, read as it is (ConvAttrs::in_slope of 1), constant weights, output of the size of the input.
-// relay_layer: 3 × 3 with stride and dilation 1, alone, with a Relu, or to planes. block_end_layer: 1 × 1
-// with SPAN's gate (Epilogue::gate) and a Tanh.
+// sides, constant weights, output of the size of the input. relay_layer: 3 × 3 with stride and dilation 1, or
+// any part of it (a phase of a ConvTranspose), from 48 channels to 48 or between multiples of 64; a residual
+// or a DepthToSpace of 2, a Relu or a LeakyRelu of the outputs, a LeakyRelu of the inputs
+// (ConvAttrs::in_slope); or to planes, from 64 channels or 48, without anything on the outputs.
+// block_end_layer: 1 × 1 with SPAN's gate (Epilogue::gate) and a Tanh.
 std::optional<RelayLayer> relay_layer(const lower::Graph& graph, const lower::Node& node,
                                       const Target& target);
 std::optional<RelayLayer> block_end_layer(const lower::Graph& graph, const lower::Node& node,
@@ -54,13 +67,19 @@ bool centred_window(const lower::Graph& graph, const lower::Node& node, std::uin
 void add_relay_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                           std::vector<KernelChoice>& out);
 
-// ONNX weights [outputs][C][3][3] transformed, rounded once to float16: [subgroup][product][lane], sixteen
-// bytes each, in the order of the registers of a lane (LANE_HOLD of net_matrix_lanes.glsl); and the bias.
-// planes: the order in which the outputs are those of an image, for a layer that gives its planes, whose bias
-// stays in float.
-std::vector<std::byte> relay_weights(const lower::Tensor& w, std::optional<lower::BlockMode> planes = {});
-std::vector<std::byte> relay_bias(const lower::Tensor* b, std::uint32_t outputs,
-                                  std::optional<lower::BlockMode> planes = {});
+// So many channels of a layer on each side, from these ones on; those of the outputs in the order of their
+// slices, pixel after pixel of a DepthToSpace, or plane after plane.
+struct RelaySlice {
+  std::uint32_t inputs = 0;
+  std::uint32_t outputs = 0;
+  std::uint32_t input = 0;
+  std::uint32_t output = 0;
+};
+// The weights of a slice, from ONNX's [outputs][inputs][rows][columns] times a factor, transformed, rounded
+// once to float16: [subgroup][product][lane], sixteen bytes each, in the order of the registers of a lane
+// (LANE_HOLD of net_matrix_lanes.glsl).
+std::vector<std::byte> relay_weights(const lower::Tensor& w, const RelayLayer& layer, const RelaySlice& slice,
+                                     double factor);
 // The output channel that the sums have at row of the matrix o, for a lane that stores the pairs of its
 // channels side by side in the pixel: eight channels of 64, four of the first 32 and two of the last sixteen
 // of 48.

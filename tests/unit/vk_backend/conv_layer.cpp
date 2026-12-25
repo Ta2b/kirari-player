@@ -97,8 +97,12 @@ kirari::lower::Graph conv_layer(const Layer& layer) {
          {attr_ints("pads", {py, px, py, px}), attr_ints("strides", {layer.stride, layer.stride}),
           attr_ints("dilations", {layer.dilation, layer.dilation})});
   std::string last = add_end(m, layer);
-  if (layer.end != End::Output && layer.end != End::SpaceDcr && layer.end != End::SpaceCrd) {
-    add_weight(m, "w2", {12, layer.end == End::BlockCat ? 2 * layer.cout : layer.cout, 1, 1}, true, 66);
+  const bool space = layer.end == End::SpaceDcr || layer.end == End::SpaceCrd;
+  if (layer.end != End::Output && (!space || layer.space_read)) {
+    const std::int64_t read = layer.end == End::BlockCat ? 2 * layer.cout
+                              : space                    ? layer.cout / 4
+                                                         : layer.cout;
+    add_weight(m, "w2", {12, read, 1, 1}, true, 66);
     m.node("Conv", {last, "w2"}, {"y"});
     last = "y";
   }

@@ -15,11 +15,13 @@ struct OptimizeOptions {
   std::int64_t transpose_conv_channels = 0;      // > 0: transposes_as_convs, before the fusions
   bool transpose_phases = false;                 // and one Conv without zeros per phase when it pays off,
   std::int64_t transpose_phases_min_pixels = 0;  // on an input of at least this many pixels
-  bool input_nhwc = false;                       // inputs_as_nhwc, just before assign_layout
-  std::int64_t input_nhwc_min_channels = 0;      // for an input of at least this many channels (both)
-  bool input_nhwc_external = false;              // inputs_as_nhwc_external instead, after assign_layout
-  bool output_nhwc_external = false;             // outputs_as_nhwc_external, after assign_layout
-  bool float16 = true;                           // false: computed in float, fused weights not rounded
+  // > 0: a single Conv, whatever its zeros and its channels, between multiples of so many channels
+  std::int64_t transpose_whole_channels = 0;
+  bool input_nhwc = false;                   // inputs_as_nhwc, just before assign_layout
+  std::int64_t input_nhwc_min_channels = 0;  // for an input of at least this many channels (both)
+  bool input_nhwc_external = false;          // inputs_as_nhwc_external instead, after assign_layout
+  bool output_nhwc_external = false;         // outputs_as_nhwc_external, after assign_layout
+  bool float16 = true;                       // false: computed in float, fused weights not rounded
 };
 
 // Channels below which a tensor stays in Nchw: stored in groups of 16, the flow (2), an image (3) or a mask
@@ -152,8 +154,10 @@ int promote_position_sums(Graph& graph);
 // exceed 40% of the single Conv (4 × 4 kernel of stride 2: 4 useful taps out of 9 per phase), s² Convs
 // without zeros, one per phase, of cout channels each (at most max_channels), concatenated in DCR order then
 // a DepthToSpace of block s; the DepthToSpace that is the output's single reader then stays in place.
+// whole_channels: between multiples of so many channels, a 4 × 4 of stride 2 stays a single Conv, for the
+// engine's Winograd of these widths, to which the zeros cost nothing (0: never).
 int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases = false,
-                        std::int64_t phases_min_pixels = 0);
+                        std::int64_t phases_min_pixels = 0, std::int64_t whole_channels = 0);
 
 // DepthToSpace followed by the SpaceToDepth of the same block and order that alone reads it: the two cancel
 // out, the producer of the DepthToSpace's input writes the SpaceToDepth's output (its shape). A ConvTranspose

@@ -16,13 +16,15 @@ namespace kirari::gpu::vk::net {
 struct RowStore {
   std::uint32_t rows = 1;
   std::uint32_t place = 0;
-  std::uint32_t pixel = 0;  // 32-bit words from a pixel to the next
+  std::uint32_t row = 0;    // 32-bit words from a row to the next
+  std::uint32_t pixel = 0;  // from a pixel to the next
+  std::uint32_t first = 0;  // before the first value
 };
 
 namespace detail {
-// A tensor stored whole, in float16.
-inline RowStore whole_rows(const Desc4& d) {
-  return {.rows = d.h, .pixel = d.cp / 2};
+// A tensor stored whole, in float16, from this channel on.
+inline RowStore whole_rows(const Desc4& d, std::uint32_t channel = 0) {
+  return {.rows = d.h, .row = d.w * (d.cp / 2), .pixel = d.cp / 2, .first = channel / 2};
 }
 }  // namespace detail
 
@@ -31,12 +33,28 @@ inline constexpr std::size_t kBandSources = 3;  // tensors that such a dispatch 
 struct BandPush {
   std::uint32_t from = 0;  // rows of the output
   std::uint32_t to = 0;
+  std::uint32_t width = 0;  // of the image
+  std::uint32_t height = 0;
+  // Of net_conv_relay.comp, each a float16 twice: k of the LeakyRelus of its inputs and of its outputs, and
+  // what multiplies the residual.
+  std::uint32_t in_slope = 0;
+  std::uint32_t out_slope = 0;
+  std::uint32_t scale = 0;
+  // The slices of its outputs that the groups share, and those of a pixel: the next ones go to the pixel on
+  // the right, then to the two below (a DepthToSpace of 2).
+  std::uint32_t slices = 1;
+  std::uint32_t side_by_side = 1;
   RowStore output;
   std::array<RowStore, kBandSources> sources;
 
   std::vector<std::uint32_t> words() const {
-    std::vector<std::uint32_t> out{from, to, 0, output.rows, output.place, output.pixel};
-    for (const RowStore& s : sources) out.insert(out.end(), {s.rows, s.place, s.pixel});
+    std::vector<std::uint32_t> out{from,     to,        0,     width,  height,
+                                   in_slope, out_slope, scale, slices, side_by_side};
+    const auto add = [&](const RowStore& s) {
+      out.insert(out.end(), {s.rows, s.place, s.row, s.pixel, s.first});
+    };
+    add(output);
+    for (const RowStore& s : sources) add(s);
     return out;
   }
 };

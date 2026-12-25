@@ -20,6 +20,7 @@
 #include "core/fnv1a.h"
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/conv_ends.h"
+#include "gpu/vulkan/backend/net/conv_relay.h"
 #include "gpu/vulkan/backend/net/conv_separable.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/hoist.h"
@@ -180,12 +181,13 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
   }
   // The ConvTransposes become Convs (at most 16 tiles of 16 channels, net/lower_conv.cpp): one per phase when
   // it pays off, without matrices only on a large input (kPhasesMinPixelsWithoutMatrices); otherwise a single
-  // 3 × 3, which Winograd takes. An input that only Convs read is copied into Nhwc16, the layout they require
-  // (the first Conv of a DistilDRBA block).
+  // 3 × 3, which Winograd takes, the relay's from 64 channels on (net/conv_relay.h). An input that only Convs
+  // read is copied into Nhwc16, the layout they require (the first Conv of a DistilDRBA block).
   const lower::OptimizeOptions options{
       .transpose_conv_channels = 256,
       .transpose_phases = true,
       .transpose_phases_min_pixels = target.matrix_units ? 0 : kPhasesMinPixelsWithoutMatrices,
+      .transpose_whole_channels = target.relay ? detail::kRelayChannels.front() : 0,
       // Without matrices, the copy only for 64 channels or more, where the Conv by tiles pays for it
       // (DistilDRBA at 1080p, RTX 4070 Ti with --vk-no-matrix: heads of blocks 1 and 2, 0.174 → 0.022 + 0.084
       // ms and 0.459 → 0.128 + 0.253 ms); the inputs of TemporalFix and RIFE, narrower, lost with it (0.3 ms
@@ -278,8 +280,11 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
   if (request.output_phase_group > 0) {
     if (auto ok = output_by_phase(graph, request.output_phase_group); !ok) return std::unexpected(ok.error());
   }
+  // The relay's float16 sums are for the ordinary gate only: elsewhere, the graph is not cut for it.
+  Target allowed = target;
+  allowed.relay = target.relay && request.fp16 && !request.strict && !request.unchecked;
   if (auto ok =
-          engine_passes(graph, request.model_id, request.fp16, target, true, request.nhwc_input,
+          engine_passes(graph, request.model_id, request.fp16, allowed, true, request.nhwc_input,
                         split || request.head_dropped, request.nhwc_output || request.output_phase_group > 0);
       !ok)
     return std::unexpected(ok.error());
