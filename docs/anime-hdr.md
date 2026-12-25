@@ -8,8 +8,7 @@ table `grade-table.glsl`; `emitters.hook` for the detector); output settings: `s
 
 The grade is one compute pass (`src/render/grade_pass.h`): the light of the source, the anime pass (lift, deep blacks,
 contrast, saturation, shoulder), one read of a table, the true black, the clip at the display's peak. It works in tiles
-of 32 × 32 pixels (16 × 16 where the driver allows no more), each computing once the luminances the grain step reads
-around its pixels.
+of 64 × 32 pixels, each computing once the luminances the grain step reads around its pixels.
 
 - **The table** holds what follows from a pixel's light alone: the LUT stack and its softened toe
   ([`luts.md`](luts.md)), the compression toward the display and the gamut expansion, as a PQ code; and half the slope of
@@ -18,13 +17,18 @@ around its pixels.
   survive the interpolation. On an SDR output, no table: the pass brings the grade back to SDR pixel by pixel.
 - **Its axis** is a polynomial of the logarithm of the light, whose nodes fall on the grid of the 33-point LUTs, where the
   stack folds (`src/render/grade_axis.h`). Four of them: the brightest light of the grade picks the finest that covers
-  it.
+  it. A line between two nodes stays on one side of a bend: the fill moves each node against it by a twelfth of its
+  second differences, which centers the error.
 - **Two ways in**: straight from the source's image (`Grade::draw`, for the grade before the warp), or as a hook of
   libplacebo's renderer when there is more to do than curves and a matrix (deband, emitters, unusual transfer, tone or
   gamut mapping).
 - **Accuracy**, against the whole grade in double precision (`tests/unit/render/grade_reference.h`; ΔE ITP, 1 is about
-  the least one sees): @ACCURACY@
-- **Cost** for one 4K source, HDR with its looks: @COST@
+  the least one sees): 0.06 on average and 2.2 at most over a grid of 48³ colors, 0.06 to 0.08 and 1.1 on a drawing with
+  its grain and its lines, sliders moved included. On ten frames of a film, 0.003 to 0.12 on average and 0.05 to 0.76 for
+  99 % of the pixels, where the six passes it replaced gave 0.03 to 0.63 and 0.34 to 1.40.
+- **Cost** for one 4K source, HDR with its looks: 0.56 ms on an L4 and 0.89 on a Tesla T4, both held at 900 MHz (3.25 and
+  4.76 in six passes); 0.65 and 1.13 with the true black; 0.50 on an SDR output (L4). Filling the table takes 7.3 ms
+  there, once.
 
 ## Highlight and light detector
 
@@ -105,7 +109,8 @@ occlusion boundaries, with no gain over the grade before the warp (main playback
 
 ### Cost, limits and diagnostics
 
-- **Cost**: @EMITTERS@
+- **Cost**: through the renderer, on an L4 at 900 MHz, 3.6 ms for a 4K source with it and 2.5 without (4.8 and 4.7 when
+  the grade had six passes): its last pass writes the whole image again, with the mask in its alpha.
 - **HDR10 output only**: on an SDR output or with `--no-hdr-metadata` (without `kwin_match`), the detector is not among
   the hooks.
 - **Known limits**: achromatic white sources in bright daylight are deliberately treated with caution (to avoid any
