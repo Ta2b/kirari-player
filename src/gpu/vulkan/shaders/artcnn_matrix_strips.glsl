@@ -11,8 +11,13 @@
 const int kSpan = 64;    // columns of a strip, of which it loses five on each side
 const int kUseful = 54;  // from a strip to the next one
 // What a stage costs, of the first or of the last strip, where the side of the frame has its own products, and
-// of another one; the stages at the top of a strip that give no row.
-const int kOuter = 16, kInner = 15, kTop = 5;
+// of another one: the ratios that end the groups together, measured on a T4 with 8 inputs and on an L4 with 16.
+#if KIRARI_ARTCNN_INPUTS == 8
+const int kOuter = 8, kInner = 7;
+#else
+const int kOuter = 11, kInner = 10;
+#endif
+const int kTop = 5;  // the stages at the top of a strip that give no row
 // The rows that an output reads on each side of its own: those that come in at a stage are as many below those
 // that leave, and a group starts as many stages above its part.
 const int kReach = 7;
