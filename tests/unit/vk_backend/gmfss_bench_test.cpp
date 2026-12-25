@@ -1,7 +1,8 @@
 // Hidden benches of GMFSS on the Vulkan backend, for a film of 1080 lines (frames of 1088 × 1920, the fusion
 // at half), then of 720 and 540: the time of a pair, then of an image that the fusion creates, in steady
-// state. Both graphs in pieces (onnx/gmfss_pieces.h), with the dispatch profile of their networks, then
-// without the matrix units; and the whole graphs, which the pieces replace.
+// state, where a pair follows the last one and shares an image with it. Both graphs in pieces
+// (onnx/gmfss_pieces.h), with the dispatch profile of their networks, then without the matrix units; and the
+// whole graphs, which the pieces replace.
 //   kirari_vk_backend_tests "[.gmfss_pair_bench]" -c "1080 lines" -c "as the card chooses"
 //   kirari_vk_backend_tests "[.gmfss_pair_bench_whole]"
 //   kirari_vk_backend_tests "[.gmfss_fusion_bench]" -c "540 lines" -c "no matrix unit"
@@ -28,6 +29,7 @@
 #include "backend_rig.h"
 #include "core/file_sync.h"
 #include "core/sha256.h"
+#include "gmfss_rig.h"
 #include "gpu/vulkan/backend/io/kernel_ops.h"
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/backend/net/build.h"
@@ -61,20 +63,12 @@ constexpr Film kFull{.name = "1080 lines", .h = 544, .w = 960};
 constexpr std::array kFilms{kFull, Film{.name = "720 lines", .h = 384, .w = 640},
                             Film{.name = "540 lines", .h = 288, .w = 480}};
 
-int level_of(const std::string& name) {
-  return name.ends_with("_2") ? 1 : name.ends_with("_3") ? 2 : 0;
-}
-
-// The shape of what the pair leaves to the fusion, by its name (nets/gmfss/pair_engine.h), and of the whole
-// fusion's inputs.
+// The shape of what the pair leaves to the fusion, by its name, and of the whole fusion's inputs.
 Shape shape_of(const std::string& name, const Film& film) {
   if (name == "time") return {.dims = {1, 1, 1, 1}};
-  const int level = level_of(name);
-  std::int64_t planes = 3;
-  if (name.starts_with("feature")) planes = 64;
-  if (name.starts_with("source")) planes = level == 1 ? 128 : 192;
-  if (name.starts_with("warped")) planes = level == 0 ? 67 : level == 1 ? 128 : 192;
-  return {.dims = {1, planes, film.h >> level, film.w >> level}};
+  Shape shape = gmfss_shape_of(name, film.h, film.w);
+  if (name.starts_with("warped")) shape.dims[1] = kernels::gmfss_warped_channels(gmfss_level_of(name) + 1);
+  return shape;
 }
 
 // An engine as the player loads it, with the tensors given to it by name.
@@ -115,7 +109,7 @@ class Played {
       for (int i = 0; i < count; ++i) turn();
       require_ok(backend_->context().wait_on_host(backend_->queue().last(), std::chrono::minutes(5)));
     };
-    run(3);
+    run(6);  // every set of tensors of a pair
     const auto start = std::chrono::steady_clock::now();
     run(turns);
     const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - start;
@@ -145,8 +139,24 @@ void bench_pair(const fs::path& cache, const fs::path& file, const Film& film, c
   frames.insert(frames.end(), second.begin(), second.end());
   const std::array inputs{played.tensor("frames", shape)};
   write_tensor(played.backend(), inputs[0], frames);
-  std::vector<Tensor> outputs = played.tensors(played.engine().output_names());
-  played.time(what, pairs, [&] { require_ok(played.backend().enqueue(played.engine(), inputs, outputs)); });
+  // As the stage binds them (upscale_gmfss.cpp): two sets in turn, and the features in three banks, where a
+  // pair finds those of the image that it shares with the one before.
+  std::array<std::vector<Tensor>, 6> outputs;
+  for (std::size_t pair = 0; pair < outputs.size(); ++pair) {
+    for (const std::string& name : played.engine().output_names()) {
+      const std::size_t side = name.contains("0_") ? 0 : 1;
+      const std::string tensor =
+          gmfss_features(name) ? std::format("level {}, bank {}", gmfss_level_of(name), (pair + side) % 3)
+                               : std::format("{}, set {}", name, pair % 2);
+      outputs[pair].push_back(played.tensor(tensor, shape_of(name, film)));
+    }
+  }
+  std::size_t pair = 0;
+  played.time(what, pairs, [&] {
+    static_cast<void>(played.engine().next_gmfss_pair(pair > 0));
+    require_ok(played.backend().enqueue(played.engine(), inputs, outputs[pair % outputs.size()]));
+    ++pair;
+  });
 }
 
 // What the pair could have left: images and features drawn, and a motion that turns around the middle, by
@@ -158,7 +168,7 @@ std::vector<std::byte> drawn(const std::string& name, const Shape& shape) {
   std::uniform_real_distribution<float> any(0.0F, 1.0F);
   for (float& v : values) v = any(draw);
   if (name.starts_with("motion")) {
-    const float reach = 32.0F / static_cast<float>(width << level_of(name));
+    const float reach = 32.0F / static_cast<float>(width << gmfss_level_of(name));
     for (std::int64_t y = 0, i = 0; y < height; ++y)
       for (std::int64_t x = 0; x < width; ++x, ++i) {
         values[static_cast<std::size_t>(i)] = reach * static_cast<float>(height / 2 - y);
