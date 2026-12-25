@@ -492,7 +492,8 @@ TEST_CASE("passes: the LeakyRelu of a block that activates first enters the Conv
     CHECK(count_ops(after, OpKind::LeakyRelu) == 1);
   }
   // The kernels take the larger of v and slope × v, which holds up to a slope of 1.
-  CHECK(check_preserved(build(activated_first(BlockReader::Nobody, -0.25F)), after, x).input_activations == 1);
+  CHECK(check_preserved(build(activated_first(BlockReader::Nobody, -0.25F)), after, x).input_activations ==
+        1);
   CHECK(check_preserved(build(activated_first(BlockReader::Nobody, 1.5F)), after, x).input_activations == 0);
 }
 

@@ -125,8 +125,8 @@ std::vector<kirari::lower::Value> run_program(NetRig& rig, const kirari::lower::
                                               net::Program program,
                                               std::span<const kirari::lower::NamedValue> inputs,
                                               std::chrono::nanoseconds timeout) {
-  // A sentinel (0x7F: NaN in FP16, 3.4e38 in FP32), like vk_compute: a region that the engine does not write does
-  // not pass for a zero of the reference, nor for what the kernel tried before left there.
+  // A sentinel (0x7F: NaN in FP16, 3.4e38 in FP32), like vk_compute: a region that the engine does not write
+  // does not pass for a zero of the reference, nor for what the kernel tried before left there.
   constexpr std::uint8_t kSentinel = 0x7F;
   auto engine = require_value(net::NetEngine::create(*rig.context, *rig.memory, *rig.pipelines, graph,
                                                      std::move(program), {.fill = 0x01010101U * kSentinel}));

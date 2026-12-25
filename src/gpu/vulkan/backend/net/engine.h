@@ -50,8 +50,9 @@ struct NetEngineOptions {
   bool profile_dispatches = false;
   // Receives the profile's table, and the finding of a device without timestamps. Empty: nothing is written.
   std::function<void(std::string_view)> log;
-  // The word that the activations and the work buffer hold before the first dispatch, for the tests: a value that
-  // no kernel writes does not pass for the one that an earlier engine left in this memory. Nothing: what it held.
+  // The word that the activations and the work buffer hold before the first dispatch, for the tests: a value
+  // that no kernel writes does not pass for the one that an earlier engine left in this memory. Nothing: what
+  // it held.
   std::optional<std::uint32_t> fill;
 };
 

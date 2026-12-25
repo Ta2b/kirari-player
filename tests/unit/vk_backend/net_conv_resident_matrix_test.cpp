@@ -90,8 +90,10 @@ TEST_CASE("Resident matrices: other windows", "[vk_backend][net][conv][matrix_re
 
 TEST_CASE("Resident matrices: an activation of the input", "[vk_backend][net][conv][matrix_resident]") {
   const std::array<Case, 3> cases{
-      {{{.cin = 32, .cout = 32, .end = End::Leaky, .h = 9, .w = 40, .leaky_input = true}, {1, 1, 1, 2, 1, 3, 0}},
-       {{.cin = 32, .cout = 32, .end = End::Same, .h = 9, .w = 32, .leaky_input = true}, {1, 2, 1, 1, 2, 2, 0}},
+      {{{.cin = 32, .cout = 32, .end = End::Leaky, .h = 9, .w = 40, .leaky_input = true},
+        {1, 1, 1, 2, 1, 3, 0}},
+       {{.cin = 32, .cout = 32, .end = End::Same, .h = 9, .w = 32, .leaky_input = true},
+        {1, 2, 1, 1, 2, 2, 0}},
        {{.cin = 20, .cout = 48, .end = End::Leaky, .h = 13, .w = 40, .stride = 2, .leaky_input = true},
         {1, 1, 2, 3, 1, 4, 1}}}};
   check_all(cases);

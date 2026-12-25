@@ -49,11 +49,11 @@ std::expected<void, Refusal> Lowerer::conv_wino_tiles(std::size_t index, const K
   if (auto ok = conv(index, {.variant = std::string(*base), .tuning = {choice.tuning[0], choice.tuning[1]}});
       !ok)
     return ok;
-  // Constants of net_conv_wino.glsl: 14 HOUT, 15 WOUT, 31 the group size, then WT; far behind, the slope of the
-  // input if it has one (emit).
+  // Constants of net_conv_wino.glsl: 14 HOUT, 15 WOUT, 31 the group size, then WT; far behind, the slope of
+  // the input if it has one (emit).
   Dispatch& d = program_.dispatches.back();
-  if (program_.dispatches.size() != before + 1 || (d.constants.size() != kTilesConstant &&
-                                                   d.constants.size() != detail::kInSlopeConstant + 1)) {
+  if (program_.dispatches.size() != before + 1 ||
+      (d.constants.size() != kTilesConstant && d.constants.size() != detail::kInSlopeConstant + 1)) {
     return std::unexpected(
         Refusal{.code = RefusalCode::InputMismatch,
                 .detail = std::format("{} {}: unexpected Winograd constants", lower::name(n.op), n.name)});
