@@ -57,6 +57,8 @@ std::vector<std::byte> channel_floats(const lower::Tensor* values, std::uint32_t
 
 // Values already in the order of their kernel, rounded once to float16.
 std::vector<std::byte> half_floats(std::span<const float> values);
+// The same, in float.
+std::vector<std::byte> whole_floats(std::span<const float> values);
 
 // A constant read as a tensor by a kernel: its values in its type, in row order.
 std::vector<std::byte> constant_blob(const lower::Tensor& constant);

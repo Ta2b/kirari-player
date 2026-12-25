@@ -19,6 +19,7 @@
 #include "core/file_sync.h"
 #include "core/fnv1a.h"
 #include "core/utf8_path.h"
+#include "gpu/vulkan/backend/net/conv_ends.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/hoist.h"
 #include "gpu/vulkan/backend/net/lower.h"
@@ -400,9 +401,13 @@ std::expected<void, Refusal> check_artifact(const ArtifactData& data, const Devi
     return refuse(RefusalCode::FormatVersion,
                   std::format("{} choices for {} nodes", data.choices.size(), data.graph.nodes.size()));
   }
+  lower::GraphIndex nodes(data.graph);
   for (std::size_t k = 0; k < data.choices.size(); ++k) {
     auto options = candidates(data.graph, k, profile.target);
     if (!options) return std::unexpected(options.error());
+    // Chosen on the whole network, hence outside the candidates of a node.
+    if (const auto layer = detail::ends_layer(data.graph, nodes, k, profile.target))
+      options->push_back(detail::ends_choice(*layer, k));
     if (std::ranges::find(*options, data.choices[k]) == options->end()) {
       return refuse(RefusalCode::FormatVersion,
                     std::format("node {}: variant {} no longer offered", k, data.choices[k].variant));

@@ -66,8 +66,9 @@ namespace kirari::gpu::vk::net {
 // back to the reference kernels are rebuilt; 57: without matrices, the Winograd whose weights stay in the
 // registers of a group enters the duels (net/conv_held_wino.h); 58: InstanceNormalization by lines, with what
 // follows it (net/instance_norm.h), and the Conv of an input in planes (net/conv_planes.h); 59:
-// ArtifactData::waves
-inline constexpr std::uint32_t kArtifactVersion = 59;
+// ArtifactData::waves; 63: Program::together, a kernel that computes the layer before its own as well
+// (net/conv_ends.h)
+inline constexpr std::uint32_t kArtifactVersion = 63;
 
 struct ShaderHash {
   std::string shader;

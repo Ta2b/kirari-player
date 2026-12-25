@@ -223,6 +223,12 @@ std::vector<std::byte> half_floats(std::span<const float> values) {
   return out.take();
 }
 
+std::vector<std::byte> whole_floats(std::span<const float> values) {
+  Packer out(values.size(), BlobType::F32);
+  for (std::size_t k = 0; k < values.size(); ++k) out.put(k, values[k]);
+  return out.take();
+}
+
 std::vector<std::byte> constant_blob(const lower::Tensor& constant) {
   const BlobType type = constant.type == lower::DataType::F16 ? BlobType::F16 : BlobType::F32;
   Packer out(constant.value.f.size(), type);

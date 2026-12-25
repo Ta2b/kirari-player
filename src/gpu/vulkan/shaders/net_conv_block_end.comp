@@ -52,9 +52,9 @@ const uint SEGMENTS = (W + 7u) / 8u;       // of a row
 
 uint src_first, res_first, dst_first;  // places of the first row of the dispatch
 void find_rows() {
-  src_first = (band.from + band.src_place) % band.src_rows;
-  res_first = (band.from + band.res_place) % band.res_rows;
-  dst_first = (band.from + band.dst_place) % band.dst_rows;
+  src_first = band_row(band.from, band.src[0]);
+  res_first = band_row(band.from, band.src[1]);
+  dst_first = band_row(band.from, band.dst);
 }
 // Column x of segment i, in a tensor with these rows; beyond the image, the last pixel of the row.
 uint pixel(uint i, uint x, uint first_row, uint rows) {
@@ -68,9 +68,9 @@ uvec2 in_[KT][LANE_VIEWS], ahead[KT][LANE_VIEWS];  // four inputs of each produc
 uvec4 v_[2], r_[2];                                // the 2 KT channels of the lane at its two pixels
 void ask_inputs(uint i) {
   LANE_EACH_VIEW {
-    const uint at = pixel(i, lane_of(view) / 4u, src_first, band.src_rows), share = lane_of(view) % 4u;
+    const uint at = pixel(i, lane_of(view) / 4u, src_first, band.src[0].rows), share = lane_of(view) % 4u;
     if (C == 64u) {
-      const uint from = at * (band.src_pixel / 4u) + 2u * share;
+      const uint from = at * (band.src[0].pixel / 4u) + 2u * share;
       const uvec4 a = src4.v[from], b = src4.v[from + 1u];
       ahead[0][view] = a.xy;
       ahead[1][view] = a.zw;
@@ -78,7 +78,7 @@ void ask_inputs(uint i) {
       ahead[KT - 1u][view] = b.zw;
     } else {
       [[unroll]] for (uint k = 0u; k < KT; ++k)
-        ahead[k][view] = src2.v[at * (band.src_pixel / 2u) + share * KT + k];
+        ahead[k][view] = src2.v[at * (band.src[0].pixel / 2u) + share * KT + k];
     }
   }
 }
@@ -87,25 +87,25 @@ uint half_of(uvec2 high) { return (LANE / 4u & 1u) == 0u ? high.x : high.y; }
 uvec4 channels_of_residual(uint at) {
   const uint p = LANE / 4u;
   if (C == 64u) {
-    const uint from = at * (band.res_pixel / 4u) + p;
+    const uint from = at * (band.src[1].pixel / 4u) + p;
     return IN_PLACE == 1u ? dst4.v[from] : res4.v[from];
   }
-  const uint from = at * (band.res_pixel / 2u);
+  const uint from = at * (band.src[1].pixel / 2u);
   const uvec2 low = IN_PLACE == 1u ? dst2.v[from + p] : res2.v[from + p];
   const uvec2 high = IN_PLACE == 1u ? dst2.v[from + 8u + p / 2u] : res2.v[from + 8u + p / 2u];
   return uvec4(low, half_of(high), 0u);
 }
 uvec4 channels_of_v(uint at) {
   const uint p = LANE / 4u;
-  if (C == 64u) return src4.v[at * (band.src_pixel / 4u) + p];
-  const uint from = at * (band.src_pixel / 2u);
+  if (C == 64u) return src4.v[at * (band.src[0].pixel / 4u) + p];
+  const uint from = at * (band.src[0].pixel / 2u);
   return uvec4(src2.v[from + p], half_of(src2.v[from + 8u + p / 2u]), 0u);
 }
 void ask_pixels(uint i) {
   [[unroll]] for (uint side = 0u; side < 2u; ++side) {
     const uint x = 2u * (LANE % 4u) + side;
-    v_[side] = channels_of_v(pixel(i, x, src_first, band.src_rows));
-    r_[side] = channels_of_residual(pixel(i, x, res_first, band.res_rows));
+    v_[side] = channels_of_v(pixel(i, x, src_first, band.src[0].rows));
+    r_[side] = channels_of_residual(pixel(i, x, res_first, band.src[1].rows));
   }
 }
 
@@ -114,12 +114,12 @@ void ask_pixels(uint i) {
 void store(uint i, const uint side, uvec4 z) {
   const uint p = LANE / 4u, x = 2u * (LANE % 4u) + side;
   if (W % 8u != 0u && i % SEGMENTS * 8u + x >= W) return;
-  const uint at = pixel(i, x, dst_first, band.dst_rows);
+  const uint at = pixel(i, x, dst_first, band.dst.rows);
   if (C == 64u) {
-    dst4.v[at * (band.dst_pixel / 4u) + p] = z;
+    dst4.v[at * (band.dst.pixel / 4u) + p] = z;
   } else {
-    dst2.v[at * (band.dst_pixel / 2u) + p] = z.xy;
-    dst1.v[at * band.dst_pixel + 16u + p] = z.z;
+    dst2.v[at * (band.dst.pixel / 2u) + p] = z.xy;
+    dst1.v[at * band.dst.pixel + 16u + p] = z.z;
   }
 }
 

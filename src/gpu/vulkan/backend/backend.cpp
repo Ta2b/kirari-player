@@ -945,7 +945,7 @@ std::expected<void, Refusal> VulkanBackend::settle_waves(const ModelSpec& model,
     return {};
   }
   log(BackendLogLevel::Info, std::format("{}: {}", model.id, net::waves_line(*choice)));
-  if (choice->kept.waves == 1) return {};
+  if (choice->kept.waves == 1 && choice->kept.choices == data.choices) return {};
   data.waves = choice->kept.waves;
   data.choices = std::move(choice->kept.choices);
   data.dispatches = std::move(choice->kept.program.dispatches);
