@@ -251,6 +251,7 @@ Features features_from_chain(const VkPhysicalDeviceFeatures2* chain) {
        link = link->pNext) {
     read_link(*link, f);
   }
+  f.buffer_device_address = f.buffer_device_address && yes(chain->features.shaderInt64);
   return f;
 }
 

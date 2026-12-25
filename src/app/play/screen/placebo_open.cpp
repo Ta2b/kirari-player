@@ -306,7 +306,8 @@ struct ComputeFeatures {
                                        .storageBuffer16BitAccess = VK_TRUE};
   VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &v11};
 
-  ComputeFeatures() { features.features.shaderInt16 = VK_TRUE; }
+  // The kernels that reach their buffers by address (bufferDeviceAddress) count in 64-bit integers.
+  ComputeFeatures() { features.features.shaderInt16 = features.features.shaderInt64 = VK_TRUE; }
   ComputeFeatures(const ComputeFeatures&) = delete;
   ComputeFeatures& operator=(const ComputeFeatures&) = delete;
   ComputeFeatures(ComputeFeatures&&) = delete;

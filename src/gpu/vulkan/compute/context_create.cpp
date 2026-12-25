@@ -374,6 +374,7 @@ Done VkContext::create_device(const CreateOptions& options) {
                                        .storageBuffer16BitAccess = flag(available.storage_buffer_16bit)};
   VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &v11};
   features.features.shaderInt16 = flag(available.shader_int16);
+  features.features.shaderInt64 = flag(available.buffer_device_address);
 
   settle_floor_ = options.settle_floor;
   const std::vector<float> priorities(plan->count, 1.0F);
