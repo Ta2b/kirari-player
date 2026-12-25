@@ -1,6 +1,6 @@
 #version 450
-// Fused RIFE, input of block 0: 15 channels, 2 × 2 mean (centered in each d × d square) of images A and B, of
-// their encodings and of the instant. See rife_fused.glsl.
+// Fused RIFE, input of block 0: 15 channels, images A and B, their encodings and the instant, each averaged
+// over the 2 × 2 pixels at the centre of its d × d square, that is, one sample where these four meet.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
@@ -12,7 +12,9 @@ layout(local_size_x = 16, local_size_y = 16) in;
 layout(constant_id = 0) const uint XHWC = 0;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;  // the instant (plane 6)
-layout(std430, binding = 2) writeonly buffer X { KIRARI_TENSOR v[]; } x;                // 15 downscaled planes
+layout(std430, binding = 1) writeonly buffer X { KIRARI_TENSOR v[]; } x;                // 15 downscaled planes
+#define KIRARI_IMAGES_AT 2
+#include "rife_fused_images.glsl"
 
 layout(push_constant) uniform Push {
   uint height;
@@ -20,30 +22,22 @@ layout(push_constant) uniform Push {
   uint reduce;
   uint out_height;
   uint out_width;
-  uint first;
 } pc;
-
-#include "rife_fused_sources.glsl"
 
 void main() {
   const uint ox = gl_GlobalInvocationID.x;
   const uint oy = gl_GlobalInvocationID.y;
   if (ox >= pc.out_width || oy >= pc.out_height) return;
-  const uint base = pc.reduce / 2u - 1u;
-  const uint px = pc.reduce * ox + base, py = pc.reduce * oy + base;
+  const vec2 at = (vec2(ox, oy) + 0.5) * float(pc.reduce);
+  const vec3 a = textureLod(colors_a, at, 0.0).rgb;
+  const vec3 b = textureLod(colors_b, at, 0.0).rgb;
+  const vec4 ea = textureLod(encoding_a, at, 0.0);
+  const vec4 eb = textureLod(encoding_b, at, 0.0);
+  const float instant = float(input_planes.v[6u * pc.height * pc.width]);  // the same everywhere
+  const float channels[16] = float[16](a.r, a.g, a.b, b.r, b.g, b.b, ea.x, ea.y, ea.z, ea.w, eb.x, eb.y, eb.z,
+                                       eb.w, instant, 0.0);
   const uint o = oy * pc.out_width + ox;
-  precise float mean[16];
-  [[unroll]] for (uint n = 0u; n < 2u; ++n) {
-    float t[4][7];
-    [[unroll]] for (uint i = 0u; i < 4u; ++i) source_texel(n, px + (i & 1u), py + (i >> 1u), t[i]);
-    [[unroll]] for (uint c = 0u; c < 7u; ++c)
-      mean[c < 3u ? 3u * n + c : 3u + 4u * n + c] = (t[0][c] + t[1][c] + t[2][c] + t[3][c]) * 0.25;
-  }
-  const uint at = 6u * pc.height * pc.width + py * pc.width + px;
-  mean[14] = (float(input_planes.v[at]) + float(input_planes.v[at + 1u]) + float(input_planes.v[at + pc.width]) +
-              float(input_planes.v[at + pc.width + 1u])) * 0.25;
-  mean[15] = 0.0;
   const uint out_plane = pc.out_height * pc.out_width;
   [[unroll]] for (uint c = 0u; c < 15u + XHWC; ++c)
-    x.v[XHWC == 1u ? o * 16u + c : c * out_plane + o] = KIRARI_TENSOR(mean[c]);
+    x.v[XHWC == 1u ? o * 16u + c : c * out_plane + o] = KIRARI_TENSOR(channels[c]);
 }

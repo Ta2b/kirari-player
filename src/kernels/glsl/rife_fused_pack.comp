@@ -1,9 +1,7 @@
 #version 450
-// Fused RIFE: the warp sources of an image stored per pixel, so that the glues read them in 16-byte words
-// instead of 2-byte values scattered over planes (rife_fused_sources.glsl). Same FP16 values, copied: eight per
-// pixel, the 3 planes of the image, its 4 encoding planes, a zero. Once per image, into its slot of the ring
-// (gpu/image_ring.h). The blocks' Y outputs, however, are written stored by their network (net/head_split.h,
-// output_by_phase).
+// Fused RIFE: an image and its encoding as the texels that the glues sample (rife_fused_images.glsl), the
+// colours on ten bits, the encoding in float16: twelve bytes per pixel. Once per image, into its slot of the
+// ring (gpu/image_ring.h).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 
@@ -11,16 +9,13 @@ layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(std430, binding = 0) readonly buffer Image { KIRARI_TENSOR v[]; } image_planes;
 layout(std430, binding = 1) readonly buffer Encode { KIRARI_TENSOR v[]; } encode;
-layout(std430, binding = 2) writeonly buffer Packed { uvec4 v[]; } packed;
+layout(r32ui, binding = 2) writeonly uniform uimage2D colors;  // read back as A2B10G10R10
+layout(rgba16f, binding = 3) writeonly uniform image2D encoding;
 
 layout(push_constant) uniform Push {
   uint height;
   uint width;
 } pc;
-
-uint pair(float a, float b) {
-  return packHalf2x16(vec2(a, b));
-}
 
 void main() {
   const uint x = gl_GlobalInvocationID.x;
@@ -28,9 +23,9 @@ void main() {
   if (x >= pc.width || y >= pc.height) return;
   const uint plane = pc.height * pc.width;
   const uint i = y * pc.width + x;
-  float v[8];
-  for (uint c = 0u; c < 3u; ++c) v[c] = float(image_planes.v[c * plane + i]);
-  for (uint c = 0u; c < 4u; ++c) v[3u + c] = float(encode.v[c * plane + i]);
-  v[7] = 0.0;
-  packed.v[i] = uvec4(pair(v[0], v[1]), pair(v[2], v[3]), pair(v[4], v[5]), pair(v[6], v[7]));
+  const vec3 color = vec3(image_planes.v[i], image_planes.v[plane + i], image_planes.v[2u * plane + i]);
+  const uvec3 code = uvec3(roundEven(clamp(color, 0.0, 1.0) * 1023.0));
+  imageStore(colors, ivec2(x, y), uvec4(code.r | (code.g << 10u) | (code.b << 20u), 0u, 0u, 0u));
+  imageStore(encoding, ivec2(x, y),
+             vec4(encode.v[i], encode.v[plane + i], encode.v[2u * plane + i], encode.v[3u * plane + i]));
 }

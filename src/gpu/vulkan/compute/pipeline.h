@@ -4,6 +4,7 @@
 // VkPipelineCache.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -29,9 +30,11 @@ struct PipelineDesc {
   std::span<const std::uint32_t> constants;  // specialization constants 0..n−1, 32 bits each
   std::uint32_t buffers = 0;                 // storage buffers, bindings 0..buffers−1
   std::uint32_t images = 0;                  // storage images, bindings buffers..buffers+images−1
-  // Sampled images (sampler2D, read by texelFetch with the cache's nearest sampler), bindings
-  // buffers+images..buffers+images+sampled−1: the planes of a decoded frame.
+  // Sampled images (sampler2D), bindings buffers+images..buffers+images+sampled−1: the planes of a decoded
+  // frame, read by texelFetch, or what a glue interpolates (linear).
   std::uint32_t sampled = 0;
+  // The sampled images are read between their texels: linear filter, coordinates in texels (textureLod).
+  bool linear = false;
   std::uint32_t push_bytes = 0;  // size of the push_constant block, a multiple of 4
   // SPIR-V of another module (the Vulkan engine's shaders), which must live as long as the cache; empty: the
   // base's embedded shader named shader.
@@ -139,8 +142,9 @@ class PipelineCache {
   static Key key_of(const PipelineDesc& desc);
 
   explicit PipelineCache(const VkContext& context) : context_(context) {}
-  // The immutable sampler of the sampled images (nearest, repeated edges), created at the first request.
-  std::expected<VkSampler, Refusal> sampler();
+  // The immutable sampler of the sampled images, linear or nearest, edges repeated: created at the first
+  // request.
+  std::expected<VkSampler, Refusal> sampler(bool linear);
   std::expected<VkShaderModule, Refusal> module(std::string_view shader,
                                                 std::span<const std::uint32_t> spirv);
   // What build() reads of the cache, created here: the shader's module and the sampler. Refusal: those of
@@ -153,7 +157,7 @@ class PipelineCache {
 
   const VkContext& context_;
   VkPipelineCache cache_ = VK_NULL_HANDLE;
-  VkSampler sampler_ = VK_NULL_HANDLE;
+  std::array<VkSampler, 2> samplers_{};  // nearest, linear
   std::map<std::string, VkShaderModule, std::less<>> modules_;
   std::map<std::string, std::uint64_t, std::less<>> readonly_;  // per module, spirv_readonly_bindings
   std::map<Key, std::unique_ptr<Pipeline>> pipelines_;

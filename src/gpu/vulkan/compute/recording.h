@@ -46,8 +46,9 @@ class Recording {
   TimelinePoint last_run() const { return runs_.at(submitted_); }
   const TimelineSemaphore& runs() const { return runs_; }
   // What the recording reads and writes, for the ordering between lanes (gpu/lanes.h): the bound VkBuffers (a
-  // readonly binding only counts as read), kImageAccess for any image. An unknown access (Recorder::commands
-  // without a list): unknown_access, everything must be waited for.
+  // readonly binding only counts as read), kImageAccess for any image, except those of a set that its caller
+  // names (ImageSet::key). An unknown access (Recorder::commands without a list): unknown_access, everything
+  // must be waited for.
   static constexpr std::uintptr_t kImageAccess = 1;
   std::span<const std::uintptr_t> reads() const { return reads_; }
   std::span<const std::uintptr_t> writes() const { return writes_; }
@@ -167,13 +168,14 @@ class Recorder {
   // A dispatch, after a barrier on everything before it in the recording if a command since the last barrier
   // has touched one of its buffers (a range that overlaps one of its own, one of the two written: a readonly
   // binding of the shader only counts as read) or an image (order AfterPrevious); without a barrier, beside
-  // the previous one (BesidePrevious). images: the pipeline's storage views, then its sampled views. Refusal:
-  // InputMismatch (number of buffers, images or push bytes different from the pipeline; empty, misaligned or
-  // too large view), FeatureUnavailable (groups beyond the limits), GpuMemoryExhausted (descriptor pools
-  // full, DescriptorArena::kMaxPools).
+  // the previous one (BesidePrevious). images: the pipeline's storage views, then its sampled views, known to
+  // the other lanes as images_key. Refusal: InputMismatch (number of buffers, images or push bytes different
+  // from the pipeline; empty, misaligned or too large view), FeatureUnavailable (groups beyond the limits),
+  // GpuMemoryExhausted (descriptor pools full, DescriptorArena::kMaxPools).
   Done dispatch(const Pipeline& pipeline, std::span<const BufferView> buffers,
                 std::span<const VkImageView> images, std::span<const std::byte> push,
-                std::array<std::uint32_t, 3> groups, DispatchOrder order = DispatchOrder::AfterPrevious);
+                std::array<std::uint32_t, 3> groups, DispatchOrder order = DispatchOrder::AfterPrevious,
+                std::uintptr_t images_key = Recording::kImageAccess);
 
   // Fills the view with value at each execution (offset and size multiples of 4), after a barrier if a
   // command since the last one has touched the range.
@@ -206,7 +208,9 @@ class Recorder {
   // bit i for view i; all written by default), or an image if images.
   bool depends(std::span<const BufferView> buffers, bool images,
                std::uint64_t writes = ~std::uint64_t{0}) const;
-  void touch(std::span<const BufferView> buffers, bool images, std::uint64_t writes = ~std::uint64_t{0});
+  // images: the key of the images that the command touches, 0 for none.
+  void touch(std::span<const BufferView> buffers, std::uintptr_t images,
+             std::uint64_t writes = ~std::uint64_t{0});
   // Memory barrier on everything before, if something touched remains.
   void barrier();
   Done check_view(const BufferView& view, std::string_view what) const;

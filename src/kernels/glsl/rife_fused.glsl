@@ -1,7 +1,6 @@
-// Full-resolution glue of fused RIFE (kernels/spec/rife_fused.h), shared by the three kernels rife_fused_entry,
-// rife_fused_glue and rife_fused_finish: formulas and FP16 roundings of the graph at the same places, except the
-// warp grid (pixel_tap). Reference: kernels/ref/rife_fused.cpp. The CUDA backend does this work another way
-// (gpu/nvidia/nets/rife/glue.h). Included after tensor.glsl.
+// What the end of fused RIFE (kernels/spec/rife_fused.h) and the glues of fused DistilDRBA compute alike: the FP16
+// rounding of a graph's output, and the four neighbours of a warp in full precision. Reference:
+// kernels/ref/rife_fused.cpp. Included after tensor.glsl.
 #ifndef KIRARI_RIFE_FUSED_GLSL
 #define KIRARI_RIFE_FUSED_GLSL
 
