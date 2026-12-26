@@ -178,6 +178,7 @@ constexpr std::array kMenuTexts{
         "Allume le HDR de l'écran de la fenêtre quand une vidéo commence, et le rend tel qu'il était à la "
         "fin de la vidéo, quand la fenêtre passe sur un autre écran, et au lancement suivant après un "
         "plantage. Seul cet écran change. Recommandé : activé si le bureau reste en SDR, désactivé sinon."},
+    Entry{"Needs KDE Plasma 6 or GNOME 48, on Wayland.", "Demande KDE Plasma 6 ou GNOME 48, sous Wayland."},
     Entry{"HDR is off above.", "Le HDR est désactivé ci-dessus."},
     Entry{"Now: SDR.", "En ce moment : SDR."},
     Entry{"Color intensity. Recommended: 100 %.", "L'intensité des couleurs. Recommandé : 100 %."},

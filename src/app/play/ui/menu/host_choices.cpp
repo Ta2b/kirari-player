@@ -11,6 +11,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/screen/playback_hdr.h"
 #include "app/play/screen/system_peak.h"
 #include "app/play/settings/paths.h"
 #include "app/play/system/default_player.h"
@@ -43,6 +44,7 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen,
   choices.explored_work_height = explored ? measured->work_height : 0;
   choices.explored_rife_model = explored ? measured->rife_model : std::string();
   choices.kde_session = kde_session();
+  choices.hdr_switch = hdr_switch_here();
   choices.gpu_name = machine.name;
   choices.gpus = screen.device_names();
   choices.slow_networks = !matrix_units(machine);

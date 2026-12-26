@@ -74,9 +74,9 @@ class DisplayFollow {
   void follow_display_facts(const std::optional<DisplayFacts>& display, std::uint64_t serial);
   // What the settings menu says of the screen, and builds "Auto" for.
   void show_in_menu();
-  // Windows HDR for the duration of playback (windows_hdr.h): reviewed on the first round, when the option or
-  // the HDR output change, and when the window changes screen.
-  void follow_windows_hdr(bool display_changed);
+  // The system's HDR for the duration of playback (playback_hdr.h): reviewed on the first round, when the
+  // option or the HDR output change, and when the window changes screen.
+  void follow_playback_hdr(bool display_changed);
   // The preset gives another chain on the window's screen: its height, its refresh rate or its calibration.
   // After show_in_menu, which reads that calibration.
   bool chain_moves() const;
@@ -98,7 +98,7 @@ class DisplayFollow {
   std::optional<double> last_peak_;
   bool peak_known_ = false;
   HdrMode mode_seen_ = HdrMode::Auto;
-  std::optional<bool> windows_hdr_asked_;  // what follow_windows_hdr asked for last time
+  std::optional<bool> playback_hdr_asked_;  // what follow_playback_hdr asked for last time
   bool display_moved_ = false;      // the window has changed screen: the requested screen sample follows it
   std::uint64_t moved_serial_ = 0;  // the probe's ask made for that move
   DisplayProbe probe_;              // last: its thread stops before the rest

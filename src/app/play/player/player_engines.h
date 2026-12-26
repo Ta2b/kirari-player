@@ -33,7 +33,7 @@
 #include "app/play/player/told_once.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/placebo_screen.h"
-#include "app/play/screen/windows_hdr.h"
+#include "app/play/screen/playback_hdr.h"
 #include "app/play/session/discord_presence.h"
 #include "app/play/session/list_tracker.h"
 #include "app/play/session/played_time.h"
@@ -240,9 +240,9 @@ struct Player {
   // every round of the loop.
   std::int64_t services_at_us = 0;
   ScreenshotSaver screenshots;  // the screenshots written in the background (s key)
-  // Windows HDR turned on for the duration of playback: play()'s, which keeps it from one episode to the next
-  // and restores it on the home screen or at closing.
-  WindowsHdr& windows_hdr;
+  // The system's HDR turned on for the duration of playback: play()'s, which keeps it from one episode to the
+  // next and restores it on the home screen or at closing.
+  PlaybackHdr& playback_hdr;
 };
 
 // --- Backend, loading screen and preparation refusals ---

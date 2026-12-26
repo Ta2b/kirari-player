@@ -30,6 +30,7 @@ kirari_add_module(app
     # ui/menu, screen, player, engines: what surrounds the chain plan (src/chain, kirari::chain_plan)
     play/ui/menu/card_advice.cpp play/ui/menu/chain_choices.cpp
     play/ui/menu/host_choices.cpp play/screen/host_facts.cpp play/screen/windows_display.cpp play/screen/windows_hdr.cpp
+    play/screen/playback_hdr.cpp play/screen/kwin_hdr.cpp play/screen/mutter_hdr.cpp
     play/player/model_lookup.cpp play/engines/motion_model.cpp
     # live/: the chain inside the player (opening, switching, fallbacks, motion guard, statistics)
     play/live/chain.cpp play/live/chain_gmfss.cpp
@@ -83,7 +84,7 @@ kirari_add_module(app
     play/export/export_checks.cpp play/export/export_events.cpp play/export/export_grade.cpp play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp play/export/screenshot_files.cpp play/export/screenshot_saver.cpp
     play/export/placebo_export.cpp play/export/placebo_export_vulkan.cpp
     # system/: default player and updates
-    play/system/config_home.cpp play/system/console.cpp play/system/default_player.cpp play/system/mime_names.cpp play/system/mimeapps.cpp play/system/player_registry.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
+    play/system/config_home.cpp play/system/sd_bus.cpp play/system/console.cpp play/system/default_player.cpp play/system/mime_names.cpp play/system/mimeapps.cpp play/system/player_registry.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp play/system/update_install.cpp play/system/update_swap.cpp
     play/system/update_selftest.cpp play/system/update_trial.cpp
     play/system/update_record.cpp play/system/update_outcome.cpp
