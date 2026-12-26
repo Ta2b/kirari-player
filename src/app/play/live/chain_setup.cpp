@@ -66,7 +66,7 @@ std::string ChainEngines::motion_label(const PlaySettings& settings) const {
                                                                    : "";
     return std::format("DistilDRBA {}{} · ", cadence, implementation);
   }
-  if (gmfss) return std::format("GMFSS union {} · ", cadence);
+  if (gmfss) return std::format("GMFSS {} {} · ", label(gmfss_version), cadence);
   if ((rife || rife_motion) && rife_model) {
     const std::string_view implementation = rife_cuda_direct ? i18n::tr(" · Direct CUDA")
                                             : rife_fused     ? i18n::tr(" fused")

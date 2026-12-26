@@ -46,6 +46,26 @@ TEST_CASE("play.toml: GMFSS union, and the half flow retired", "[app][settings][
     CHECK(settings.find(key) == std::string::npos);
 }
 
+TEST_CASE("play.toml: the GMFSS version, Fortuna Union in a file from before it", "[app][settings][gmfss]") {
+  const auto old = parse_settings("version = 2\n[interpolation]\nengine = \"gmfss_union\"\nfactor = 2\n");
+  REQUIRE(old);
+  CHECK(old->gmfss_version == GmfssVersion::FortunaUnion);
+  PlaySettings chosen = *old;
+  chosen.gmfss_version = GmfssVersion::AnimeRun;
+  const std::string text = format_settings(chosen);
+  CHECK(text.contains("gmfss_version = 'animerun'"));
+  const auto again = parse_settings(text);
+  REQUIRE(again);
+  CHECK(again->gmfss_version == GmfssVersion::AnimeRun);
+  // Another version of GMFSS reloads the video; under RIFE, the choice waits without reloading anything.
+  CHECK(change_between(*old, chosen, true, nullptr).cost == ChangeCost::Reopen);
+  PlaySettings rife = *old;
+  rife.motion_engine = MotionEngine::Rife;
+  PlaySettings rife_chosen = rife;
+  rife_chosen.gmfss_version = GmfssVersion::AnimeRun;
+  CHECK(change_between(rife, rife_chosen, true, nullptr).cost == ChangeCost::Live);
+}
+
 TEST_CASE("play.toml v2 naming GMFSS: read back as is, whatever the engine", "[app][settings][gmfss]") {
   // A file written under TensorRT (native CUDA always) read back on a card without NVIDIA: GMFSS stays
   // requested, the opened engine decides (chain_gmfss.cpp ignores native CUDA outside TensorRT).
@@ -160,10 +180,11 @@ TEST_CASE("GMFSS: a pair from before format 2 is discarded before the build", "[
   graph_with(kGmfssFusionFile, {"out"});
   const std::vector<std::filesystem::path> dirs{dir};
   GmfssMenuProbe menu;
-  CHECK(menu.read(dirs).available);
-  CHECK(gmfss_availability(dirs).available);
+  const std::vector fortuna{GmfssVersion::FortunaUnion};
+  CHECK(menu.read(dirs) == fortuna);
+  CHECK(gmfss_versions(dirs) == fortuna);
   std::string dropped;
-  auto usable = find_usable_gmfss(dirs, dropped);
+  auto usable = find_usable_gmfss(dirs, GmfssVersion::FortunaUnion, dropped);
   REQUIRE(usable);
   CHECK(usable->pair == dir / kGmfssPairFile);
   CHECK(dropped.empty());
@@ -173,24 +194,39 @@ TEST_CASE("GMFSS: a pair from before format 2 is discarded before the build", "[
   REQUIRE_FALSE(stale);
   CHECK(stale.error().code == RefusalCode::GraphInvalid);
   CHECK(stale.error().detail.find("feature0_1") != std::string::npos);
-  usable = find_usable_gmfss(dirs, dropped);
+  usable = find_usable_gmfss(dirs, GmfssVersion::FortunaUnion, dropped);
   REQUIRE_FALSE(usable);
   CHECK(usable.error().detail.find("export_gmfss.py") != std::string::npos);
-  CHECK_FALSE(gmfss_availability(dirs).available);
-  CHECK_FALSE(menu.read(dirs).available);
+  CHECK(gmfss_versions(dirs).empty());
+  CHECK(menu.read(dirs).empty());
   // The package's pair, in format 2, takes the place of the outdated pair from a personal folder.
   const auto bundled = dir / "package" / "models" / "rife";
   std::filesystem::create_directories(bundled);
   graph_with(bundled / kGmfssPairFile, {"half0", "half1", "feature0_1", "feature1_1"});
   graph_with(bundled / kGmfssFusionFile, {"out"});
   const std::vector ordered{dir, bundled};
-  usable = find_usable_gmfss(ordered, dropped);
+  usable = find_usable_gmfss(ordered, GmfssVersion::FortunaUnion, dropped);
   REQUIRE(usable);
   CHECK(usable->pair == bundled / kGmfssPairFile);
   CHECK(usable->fusion == bundled / kGmfssFusionFile);
   CHECK(dropped.find(kGmfssPairFile) != std::string::npos);
-  CHECK(menu.read(ordered).available);
-  CHECK(gmfss_availability(ordered).available);
+  CHECK(menu.read(ordered) == fortuna);
+  CHECK(gmfss_versions(ordered) == fortuna);
+  // AnimeRun missing: Fortuna Union plays, and the reason names the missing file.
+  auto any = find_any_gmfss(ordered, GmfssVersion::AnimeRun, dropped);
+  REQUIRE(any);
+  CHECK(any->version == GmfssVersion::FortunaUnion);
+  CHECK(dropped.find(kGmfssAnimeRunPairFile) != std::string::npos);
+  // Its two graphs added while the menu lives: offered, and chosen without touching the other version.
+  graph_with(kGmfssAnimeRunPairFile, {"half0", "half1", "feature0_1", "feature1_1"});
+  graph_with(kGmfssAnimeRunFusionFile, {"out"});
+  CHECK(menu.read(ordered) == std::vector{GmfssVersion::FortunaUnion, GmfssVersion::AnimeRun});
+  any = find_any_gmfss(ordered, GmfssVersion::AnimeRun, dropped);
+  REQUIRE(any);
+  CHECK(any->version == GmfssVersion::AnimeRun);
+  CHECK(any->pair == dir / kGmfssAnimeRunPairFile);
+  CHECK(any->fusion == dir / kGmfssAnimeRunFusionFile);
+  CHECK(dropped.empty());
   std::filesystem::remove_all(dir);
 }
 

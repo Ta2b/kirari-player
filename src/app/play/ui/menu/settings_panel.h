@@ -61,11 +61,11 @@ struct SettingsChoices {
   bool rife_available = false;            // an interpolation is possible: RIFE, DistilDRBA
   // The precision notches (precision.h) the machine provides: Balanced always; Quality depending on the
   // engine.
-  TierSupport span_tiers;              // for the current SPAN model (span_variants.h)
-  bool distil_drba_available = false;  // DistilDRBA's graph
-  bool gmfss_available = false;        // GMFSS Union's two graphs, on an engine that runs them
-  bool gmfss_loaded = false;           // the engine loaded on the active chain, independently of the files
-  bool rife_loaded = false;            // RIFE engine loaded: ×N live
+  TierSupport span_tiers;                    // for the current SPAN model (span_variants.h)
+  bool distil_drba_available = false;        // DistilDRBA's graph
+  std::vector<GmfssVersion> gmfss_versions;  // the GMFSS installed, on an engine that runs it; empty: none
+  bool gmfss_loaded = false;  // the engine loaded on the active chain, independently of the files
+  bool rife_loaded = false;   // RIFE engine loaded: ×N live
   // The open chain (chain_shape.h): a factor, Auto or Fast that require another ring or another warp order
   // wait for "Apply". Nothing: on the home screen, no chain.
   std::optional<OpenedChain> opened;

@@ -37,8 +37,14 @@ constexpr bool offered(MotionEngine engine) {
   return engine != MotionEngine::Apple;
 }
 
+// The weights GMFSS plays with: one network, one cost, the same kernels. Fortuna Union, or AnimeRun, the "new
+// union model" its author trained afterwards. Each has its two graphs (engines/gmfss_model.h); a version
+// whose graphs are missing gives way to the other. As for MotionEngine, play.toml carries the name.
+enum class GmfssVersion : std::uint8_t { FortunaUnion, AnimeRun };
+inline constexpr int kGmfssVersionCount = 2;
+
 // The interpolation models the menu shows (docs/interpolation.md), by name: DistilDRBA v2 lite, RIFE 4.22
-// lite, RIFE 4.25 and GMFSS Fortuna Union alone.
+// lite, RIFE 4.25 and GMFSS alone, whose version is a choice of its own (GmfssVersion).
 enum class InterpLevel : std::uint8_t { DistilDrba, Rife422Lite, Rife425, GmfssUnion };
 inline constexpr std::string_view kRife422LiteFile = "rife_v4.22_lite.onnx";
 inline constexpr std::string_view kRife425File = "rife_v4.25.onnx";
@@ -160,6 +166,7 @@ struct ChainSettings {
   bool auto_off = true;
   MotionEngine motion_engine = MotionEngine::Rife;
   std::string rife_model;  // RIFE ONNX file (name only); empty: the card's default
+  GmfssVersion gmfss_version = GmfssVersion::FortunaUnion;  // read by GMFSS alone
   // Keep the poses (DRBA, kernels/spec/poses.h): a character animated on twos keeps its rhythm while the
   // background is interpolated; live.
   bool keep_poses = true;

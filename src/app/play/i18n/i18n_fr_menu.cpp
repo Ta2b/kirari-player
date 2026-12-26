@@ -25,6 +25,14 @@ constexpr std::array kMenuTexts{
     Entry{"the source is already HDR", "la source est déjà en HDR"},
     Entry{"RIFE only", "RIFE seulement"},
     Entry{"Auto mode only", "en mode Auto seulement"},
+    Entry{"GMFSS version", "Version de GMFSS"},
+    Entry{"The version tested the longest.", "La version éprouvée depuis le plus longtemps."},
+    Entry{"The same network, trained again later by its author. On trial.",
+          "Le même réseau, entraîné de nouveau plus tard par son auteur. À l'essai."},
+    Entry{"The same engine with other weights: the speed is the same, the in-between frames differ. Playback "
+          "resumes at the same spot, to compare them on one scene.",
+          "Le même moteur avec d'autres poids : la vitesse est la même, les images créées diffèrent. La "
+          "lecture reprend au même endroit, pour les comparer sur une même scène."},
     Entry{"Held drawings", "Dessins tenus"},
     Entry{"Keep poses", "Garder les poses"},
     Entry{"Smooth", "Lisser"},

@@ -66,7 +66,7 @@ SettingsChoices episode() {
   choices.machine_tier = static_cast<int>(Tier::Quality);
   choices.rife_available = true;
   choices.distil_drba_available = true;
-  choices.gmfss_available = true;
+  choices.gmfss_versions = {GmfssVersion::FortunaUnion, GmfssVersion::AnimeRun};
   choices.rife_models = {std::string(kRife422LiteFile), std::string(kRife425File)};
   choices.default_rife_model = kRife425File;
   return choices;
@@ -136,6 +136,36 @@ TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video
     CHECK(menu.running.rife_factor >= 2);
     CHECK(menu.running.rife_model.empty());
     CHECK_FALSE(menu.text().contains("To apply:"));
+  }
+}
+
+TEST_CASE("Menu: the GMFSS version, under GMFSS alone and when there is a choice", "[app][settings][panel]") {
+  PlaySettings settings = with_preset_chain(PlaySettings{}, episode());
+  settings.preset = Preset::Custom;
+  settings.motion_engine = MotionEngine::Gmfss;
+  SettingsChoices choices = playing(episode(), settings);
+  SECTION("another version reloads the video with it") {
+    PanelRig menu(settings, choices);
+    menu.press("Interpolation", "##tabs");
+    menu.choose("GMFSS version", "AnimeRun");
+    CHECK(menu.running.gmfss_version == GmfssVersion::FortunaUnion);
+    CHECK(menu.text().contains("the GMFSS version changes"));
+    menu.press(kApply);
+    REQUIRE(menu.reopen);
+    CHECK(menu.reopen->gmfss_version == GmfssVersion::AnimeRun);
+    CHECK(menu.reopen->motion_engine == MotionEngine::Gmfss);
+  }
+  SECTION("one version installed: nothing to choose") {
+    choices.gmfss_versions = {GmfssVersion::FortunaUnion};
+    PanelRig menu(settings, choices);
+    menu.press("Interpolation", "##tabs");
+    CHECK_FALSE(menu.text().contains("GMFSS version"));
+  }
+  SECTION("another engine: the version is not shown") {
+    settings.motion_engine = MotionEngine::Rife;
+    PanelRig menu(settings, playing(episode(), settings));
+    menu.press("Interpolation", "##tabs");
+    CHECK_FALSE(menu.text().contains("GMFSS version"));
   }
 }
 

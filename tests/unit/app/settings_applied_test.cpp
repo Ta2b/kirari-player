@@ -178,6 +178,7 @@ TEST_CASE("Each menu setting is applied or announced", "[app][settings]") {
       {"work_height_off", [](PlaySettings& s) { s.work_height_off = 540; }},
       {"downscale", [](PlaySettings& s) { s.downscale = Downscale::Spline36; }},
       {"rife_model", [](PlaySettings& s) { s.rife_model = "other.onnx"; }},
+      {"gmfss_version", [](PlaySettings& s) { s.gmfss_version = GmfssVersion::AnimeRun; }},
       {"motion_engine", [](PlaySettings& s) { s.motion_engine = MotionEngine::DistilDrba; }},
       {"keep_poses", [](PlaySettings& s) { s.keep_poses = !s.keep_poses; }},
       {"smooth_drawings", [](PlaySettings& s) { s.smooth_drawings = !s.smooth_drawings; }},

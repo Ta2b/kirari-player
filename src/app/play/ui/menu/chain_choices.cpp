@@ -38,10 +38,11 @@ std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh
     if (found) rife = std::move(*found);
     const auto dirs = motion_model_dirs(paths, rife, options.gmfss_dir);
     const auto drba = find_distil_drba(dirs);
-    const GmfssAvailability gmfss = gmfss_supported ? probe.read(dirs) : GmfssAvailability{};
+    std::vector<GmfssVersion> gmfss;
+    if (gmfss_supported) gmfss = probe.read(dirs);
     choices.rife_available = rife || drba;
     choices.distil_drba_available = drba.has_value();
-    choices.gmfss_available = gmfss.available;
+    choices.gmfss_versions = std::move(gmfss);
     choices.default_rife_model = rife ? std::move(rife->default_name) : std::string();
     choices.rife_models = rife ? std::move(rife->available) : std::vector<std::string>{};
     choices.rife_folder = dirs.empty() ? std::string() : core::to_utf8(dirs.front());
@@ -73,7 +74,8 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
   const std::optional<DrbaModel> drba_file = find_distil_drba(c.model_places);
   const bool gmfss_supported = c.backend && c.backend->capabilities().gmfss;
   GmfssMenuProbe probe;
-  const GmfssAvailability gmfss = gmfss_supported ? probe.read(c.model_places) : GmfssAvailability{};
+  std::vector<GmfssVersion> gmfss;
+  if (gmfss_supported) gmfss = probe.read(c.model_places);
   // The machine's models, whether SPAN runs or not: a disabled upscaling does not empty the menu.
   const std::optional<ModelChoice>& span = c.model ? c.model : c.span_list;
   const std::optional<core::EngineId> in_use = engine_of_library(p.library->path());
@@ -90,7 +92,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
       .rife_available = c.rife_model.has_value() || c.drba_found,
       .span_tiers = span ? span_tiers(span->path, span_engine(c)) : TierSupport{},
       .distil_drba_available = c.drba_found,
-      .gmfss_available = gmfss.available,
+      .gmfss_versions = std::move(gmfss),
       .gmfss_loaded = c.gmfss_use != GmfssUse::Off,
       .rife_loaded = rife_loaded,
       .opened = c.opened,

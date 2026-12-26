@@ -71,7 +71,7 @@ SettingsChoices everything() {
   choices.default_model = kDefaultModelFile;
   choices.rife_available = true;
   choices.distil_drba_available = true;
-  choices.gmfss_available = true;
+  choices.gmfss_versions = {GmfssVersion::FortunaUnion, GmfssVersion::AnimeRun};
   choices.rife_models = {std::string(kRife422LiteFile), std::string(kRife425File)};
   choices.default_rife_model = kRife425File;
   choices.engine_in_use = core::EngineId::Cuda;

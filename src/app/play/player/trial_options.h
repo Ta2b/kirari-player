@@ -96,6 +96,9 @@ inline constexpr TrialOption kTrialSettings[]{
     {"experimental.sharp1_winograd",     Trial::Fallback,  "2027-02-28", "docs/engines.md"},
     // Measure: bench.sh on a long pan, off then on (its quality is measured, docs/interpolation.md).
     {"interpolation.fewer_fast_passes",  Trial::Candidate, "2027-01-31", "docs/interpolation.md"},
+    // Its second version, AnimeRun: beside Fortuna Union, or in its place, or deleted.
+    // Measure: by eye, in playback at the display's rate, both versions on the same scenes.
+    {"interpolation.gmfss_version",      Trial::Candidate, "2027-02-28", "docs/interpolation.md"},
     {"hdr.bright_lights",                Trial::Candidate, "2027-01-31", "docs/anime-hdr.md"},
 };
 

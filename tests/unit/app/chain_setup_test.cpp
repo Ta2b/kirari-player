@@ -79,7 +79,9 @@ TEST_CASE("GMFSS's label names no reduced motion: it is estimated at the work si
   chain.gmfss_use = GmfssUse::Only;
   chain.work = {.width = 1920, .height = 1080};
   const std::string label = chain.motion_label(PlaySettings{});
-  CHECK(label.starts_with("GMFSS union"));
+  CHECK(label.starts_with("GMFSS Fortuna Union"));
+  chain.gmfss_version = GmfssVersion::AnimeRun;
+  CHECK(chain.motion_label(PlaySettings{}).starts_with("GMFSS AnimeRun"));
   CHECK(label.find("motion estimated at") == std::string::npos);
 }
 

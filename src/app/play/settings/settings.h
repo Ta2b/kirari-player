@@ -42,8 +42,10 @@ std::string_view label(Downscale filter);  // "Area", for the menu
 // Readable label of a RIFE model: "rife_v4.22_lite.onnx" becomes "RIFE 4.22 lite".
 std::string rife_label(const std::string& file);
 
-std::string_view name(MotionEngine engine);   // "rife", the play.toml key
-std::string_view label(MotionEngine engine);  // "RIFE", for the menu
+std::string_view name(MotionEngine engine);    // "rife", the play.toml key
+std::string_view label(MotionEngine engine);   // "RIFE", for the menu
+std::string_view name(GmfssVersion version);   // "fortuna_union", the play.toml key
+std::string_view label(GmfssVersion version);  // "Fortuna Union", for the menu
 
 // The list markers (docs/ARCHITECTURE.md): a badge next to the choice, the detail in a tooltip.
 enum class Badge : std::uint8_t { Recommended, Fastest, Finest, Experimental };

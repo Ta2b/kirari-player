@@ -141,6 +141,7 @@ constexpr std::array kMessages{
     Entry{"Temporal stabilization: model not found, playing without it",
           "Stabilisation temporelle : modèle introuvable, lecture sans elle"},
     Entry{"GMFSS unavailable: RIFE plays instead", "GMFSS indisponible : RIFE joue à sa place"},
+    Entry{"GMFSS {}: model not found, {} plays instead", "GMFSS {} : modèle introuvable, {} joue à sa place"},
     Entry{"GMFSS: model not found, RIFE plays instead", "GMFSS : modèle introuvable, RIFE joue à sa place"},
     Entry{"(Video > General: Retry)", "(Vidéo > Général : Réessayer)"},
     Entry{"Retry", "Réessayer"},

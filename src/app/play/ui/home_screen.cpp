@@ -167,7 +167,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   // Every engine of the player runs GMFSS: offered as soon as its graphs are there, the open engine confirms
   // it (BackendCaps::gmfss).
   GmfssMenuProbe probe;
-  const GmfssAvailability gmfss = probe.read(places);
+  std::vector<GmfssVersion> gmfss = probe.read(places);
   const std::optional<DisplayFacts> display = window_display(h.screen.window());
   const std::optional<core::EngineId> engine =
       engine_to_open(gpu_facts(h.screen), engines_here(h.paths), st.engines);
@@ -184,7 +184,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .span_tiers =
           model ? span_tiers(model->path, {.native = native_span_here(h, st, on_cuda)}) : TierSupport{},
       .distil_drba_available = drba,
-      .gmfss_available = gmfss.available,
+      .gmfss_versions = std::move(gmfss),
       .rife_loaded = false,
       .rife_models = rife ? rife->available : std::vector<std::string>{},
       .default_rife_model = rife ? rife->default_name : std::string(),

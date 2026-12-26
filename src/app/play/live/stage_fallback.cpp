@@ -60,9 +60,9 @@ std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_
                                                   order_factor(s, rates.display_hz, rates.source_fps));
   // The cubic warp and the smoothed drawings change what is built and its memory: lightening the chain with
   // them tries it again.
-  return std::format("motion|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}", common, name(s.motion_engine), s.rife_model,
-                     s.rife_fused, s.drba_fused, s.cubic_warp ? "cubic" : "linear", s.smooth_drawings,
-                     s.upscale, name(s.span_order), after ? "warp-after" : "warp-before");
+  return std::format("motion|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}", common, name(s.motion_engine), s.rife_model,
+                     name(s.gmfss_version), s.rife_fused, s.drba_fused, s.cubic_warp ? "cubic" : "linear",
+                     s.smooth_drawings, s.upscale, name(s.span_order), after ? "warp-after" : "warp-before");
 }
 
 // --- Session memory ---

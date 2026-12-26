@@ -52,6 +52,7 @@ struct OpenedChain {
   struct Loaded {
     MotionEngine motion_engine = MotionEngine::Rife;
     std::string rife_model;
+    GmfssVersion gmfss_version = GmfssVersion::FortunaUnion;
     SpanOrder span_order = SpanOrder::Auto;
     bool rife_fused = true;
     bool drba_fused = true;

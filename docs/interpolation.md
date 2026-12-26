@@ -6,7 +6,14 @@ The player creates frames between two source frames to follow the display's refr
 |---|---|---|
 | RIFE 4.25, RIFE 4.22 lite | `rife` | CUDA, Vulkan |
 | DistilDRBA v2 lite | `distil_drba` | CUDA, Vulkan |
-| GMFSS Fortuna Union, alone | `gmfss_union` | CUDA, Vulkan |
+| GMFSS (Fortuna Union or AnimeRun), alone | `gmfss_union` | CUDA, Vulkan |
+
+GMFSS has two versions, one network with other weights: Fortuna Union, the default, and AnimeRun, on trial. The menu
+offers the choice when both are installed (`interpolation.gmfss_version`), each with its own two graphs beside RIFE's
+(`gmfss_fortuna_union_*.onnx`, `gmfss_animerun_*.onnx`); AnimeRun's are not published yet. On an L4 at 900 MHz, at
+1080p, they cost the same (first pair 45.0 ms, created image 26.9 against 27.1 ms), with the same fidelity to the
+exact calculation. Known defect of both, stronger with AnimeRun: a green veil on some flashes. The decision is made by
+eye, in motion.
 
 RIFE 4.26 and 4.25 lite are retired: a `rife_model` naming them falls back to 4.25 or 4.22 lite
 (`src/chain/plan/interp_retired.h`). Fused RIFE no longer takes a block reduced beyond 1/8, nor 4.25 lite's
