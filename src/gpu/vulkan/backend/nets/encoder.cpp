@@ -4,9 +4,9 @@
 #include <string>
 
 #include "gpu/vulkan/backend/net/tile_place.h"
+#include "gpu/vulkan/backend/nets/launch.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "kernels/ref/half.h"
-#include "kirari_vk_backend_spirv.h"
 
 namespace kirari::gpu::vk {
 namespace {
@@ -77,18 +77,14 @@ Done record_encoder(PipelineCache& pipelines, Recorder& recorder, std::string_vi
   const std::string name = net::matrix_shader(shader, cut.form);
   const std::array<std::int32_t, 2> push{height, width};
   const std::array buffers{image, weights.weights(), weights.bias()};
-  const PipelineDesc desc{.shader = name,
-                          .constants = constants,
-                          .buffers = static_cast<std::uint32_t>(buffers.size()),
-                          .images = static_cast<std::uint32_t>(texels.stored.size()),
-                          .push_bytes = sizeof(push),
-                          .spirv = net::spirv::words(name),
-                          .subgroup_size = net::matrix_form_subgroup(cut.form)};
-  if (pipelines.rehearses(desc)) return {};
-  auto pipeline = pipelines.get(desc);
-  if (!pipeline) return std::unexpected(pipeline.error());
-  return recorder.dispatch(**pipeline, buffers, texels.stored, detail::bytes_of(push), {cut.groups, 1, 1},
-                           DispatchOrder::AfterPrevious, texels.key);
+  return record_launch(pipelines, recorder,
+                       {.shader = name,
+                        .constants = constants,
+                        .buffers = buffers,
+                        .images = {.key = texels.key, .stored = texels.stored, .sampled = {}},
+                        .push = detail::bytes_of(push),
+                        .groups = {cut.groups, 1, 1},
+                        .subgroup_size = net::matrix_form_subgroup(cut.form)});
 }
 
 }  // namespace kirari::gpu::vk

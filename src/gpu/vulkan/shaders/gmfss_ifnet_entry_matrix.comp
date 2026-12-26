@@ -1,0 +1,91 @@
+#version 450
+// The IFNet of GMFSS Fortuna Union: the input X of a block and its first Conv in one launch, on cooperative matrices
+// with float sums: the half images moved by the flow so far, the instant, the mask and the flow
+// (fused_entry_rows.glsl).
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+// Subgroups of 32 invocations required by the host.
+layout(local_size_x_id = 0) in;
+
+layout(std430, binding = 0) readonly buffer Time { float16_t v[]; } time;
+#define KIRARI_SAMPLED_AT 4
+#include "gmfss_ifnet.glsl"
+#include "fused_points.glsl"
+
+layout(push_constant) uniform Push {
+  uint out_height;
+  uint out_width;
+} pc;
+
+const uint KT = 1u;
+#define KIRARI_ENTRY_SIZE ivec2(pc.out_width, pc.out_height)
+#define KIRARI_ENTRY_AT 0u
+#include "fused_entry_rows.glsl"
+
+float instant;
+void start_points() { instant = float(time.v[0]); }
+
+// Of each point: the flows of the next step; those of this one, the images that they moved, and the mask.
+vec4 flow_ahead[TURNS * POINTS];
+vec4 flow_here[TURNS * POINTS];
+vec3 color_a[TURNS * POINTS];
+vec3 color_b[TURNS * POINTS];
+float mask[TURNS];
+
+vec2 centre_of(Spot at, uint q) { return x_centre(uvec2(max(input_at(at, point_of(q)), ivec2(0)))); }
+
+void ask_flows(Spot at) {
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {
+    const vec2 centre = centre_of(at, q);
+    [[unroll]] for (uint t = 0u; t < POINTS; ++t) flow_ahead[q * POINTS + t] = flow_at(x_point(centre, t));
+  }
+}
+
+void ask_points(uint n, Spot at) {
+  [[unroll]] for (uint i = 0u; i < TURNS * POINTS; ++i) flow_here[i] = flow_ahead[i];
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {
+    const vec2 centre = centre_of(at, q);
+    [[unroll]] for (uint t = 0u; t < POINTS; ++t) {
+      const uint i = q * POINTS + t;
+      color_a[i] = textureLod(image_a, x_point(centre, t) + flow_here[i].xy, 0.0).rgb;
+      color_b[i] = textureLod(image_b, x_point(centre, t) + flow_here[i].zw, 0.0).rgb;
+    }
+    // The four points fall between the same texels of the masks, all coarser than X.
+    mask[q] = mask_at(centre);
+  }
+}
+
+void store_points(uint n, Spot at) {
+  const float mean = 1.0 / float(POINTS);
+  [[unroll]] for (uint q = 0u; q < TURNS; ++q) {
+    const uvec2 point = point_of(q);
+    if (point.y > 1u) continue;
+    const ivec2 x = input_at(at, point);
+    const bool inside = drawn(at) && x.x >= 0 && x.x < int(pc.out_width);
+    vec3 a = vec3(0.0), b = vec3(0.0);
+    vec4 flow = vec4(0.0);
+    [[unroll]] for (uint t = 0u; t < POINTS; ++t) {
+      a += color_a[q * POINTS + t];
+      b += color_b[q * POINTS + t];
+      flow += flow_here[q * POINTS + t];
+    }
+    a *= mean;
+    b *= mean;
+    flow *= mean / float(REDUCE);
+    const uvec4 none = uvec4(0u);
+    const uvec4 low = uvec4(packHalf2x16(a.rg), packHalf2x16(vec2(a.b, b.r)), packHalf2x16(b.gb),
+                            packHalf2x16(vec2(instant, mask[q])));
+    const uvec4 high = uvec4(packHalf2x16(flow.xy), packHalf2x16(flow.zw), 0u, 0u);
+    put(row_at(n, point.y, 0u, point.x), inside ? low : none, inside ? high : none);
+  }
+}
+
+#include "fused_entry_conv.glsl"
