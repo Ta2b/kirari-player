@@ -57,8 +57,10 @@ class Draw {
     return out;
   }
   std::vector<float> weights(int count, double most) {
-    const std::vector<double> drawn = halves(static_cast<std::size_t>(count), -most, most);
-    return {drawn.begin(), drawn.end()};
+    std::vector<float> out;
+    for (const double v : halves(static_cast<std::size_t>(count), -most, most))
+      out.push_back(static_cast<float>(v));
+    return out;
   }
 
  private:
