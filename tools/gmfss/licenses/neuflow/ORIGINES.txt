@@ -1,0 +1,12 @@
+GMFSS with NeuFlow v2 for Kirari
+
+Converted to FP16 ONNX graphs by tools/gmfss/export_gmfss.py --neuflow. The rest of
+GMFSS is that of ../ORIGINES.txt.
+
+NeuFlow_v2-Apache-2.0.txt: NeuFlow v2, Apache 2.0.
+https://github.com/neufieldrobotics/NeuFlow_v2
+
+The weights of the motion and of the fusion come from one file of TheAnimeScripter,
+whose notices give the motion's as Apache 2.0. The fusion's are those of GMFSS Fortuna
+(MIT) trained again; no licence of their own was found: not to be shipped until it is known.
+https://github.com/NevermindNilas/TAS-Models-Host/releases/download/main/neuflow_v2_gmfss_gan.pth

@@ -124,8 +124,8 @@ cn::Params params_of(const Layer& layer, Rows rows, const __half* from, __half* 
 }
 
 bool ConvNet::plan(const onnx::GmfssGrid& grid, const Io& io, cudaStream_t stream, std::string& error) {
-  if (grid.steps.empty()) {
-    error = "empty network";
+  if (grid.steps.empty() || io.two) {
+    error = grid.steps.empty() ? "empty network" : "two images";
     return false;
   }
   place(grid, io);

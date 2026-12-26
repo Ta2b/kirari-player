@@ -19,11 +19,13 @@ struct LayerParams : Params {
   Ring more_ring, out_ring;
   Stride in_at, out_at;             // out_at: of more too
   __half2 in_slope{}, out_slope{};  // the slope in both halves: no register to hold it
+  int split = 0;                    // Two: the row where the second image starts, a multiple of the tiles'
 };
 
-template <int C, bool In, bool More, bool Out>
-struct Layer : Worker<C, Layer<C, In, More, Out>, LayerParams> {
-  using Base = Worker<C, Layer<C, In, More, Out>, LayerParams>;
+// Two: two images one above the other, each with its zeros around it.
+template <int C, bool In, bool More, bool Out, bool Two = false>
+struct Layer : Worker<C, Layer<C, In, More, Out, Two>, LayerParams> {
+  using Base = Worker<C, Layer<C, In, More, Out, Two>, LayerParams>;
   using S = Shape<C>;
   using Base::p;
   using Base::raw;
@@ -48,6 +50,17 @@ struct Layer : Worker<C, Layer<C, In, More, Out>, LayerParams> {
   __device__ __forceinline__ const char* source(int x, int y, int piece) const {
     return p.in + static_cast<unsigned long>(p.in_ring.at(y)) * static_cast<unsigned>(p.in_at.row) +
            static_cast<unsigned>(x * p.in_at.pixel + piece * p.in_at.piece);
+  }
+  __device__ __forceinline__ bool row_there(int y, int top) const {
+    if constexpr (Two) return resident::within(top < p.split ? y : y - p.split, p.split);
+    return Base::row_there(y, top);
+  }
+  __device__ __forceinline__ bool rows_around(int top) const {
+    if constexpr (Two) {
+      const int row = top < p.split ? top : top - p.split;
+      return row > 0 && row + kHeight < p.split;
+    }
+    return Base::rows_around(top);
   }
   __device__ __forceinline__ Four entered(Four v) const {
     if constexpr (In) return resident::rectified(v, p.in_slope);
@@ -102,11 +115,11 @@ struct Layer : Worker<C, Layer<C, In, More, Out>, LayerParams> {
   }
 };
 
-template <int C, bool In, bool More, bool Out>
+template <int C, bool In, bool More, bool Out, bool Two = false>
 __global__ void __launch_bounds__(kThreads, 1) layer(const LayerParams p) {
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor the shared memory
   extern __shared__ __align__(128) unsigned char raw[];
-  Layer<C, In, More, Out> block(p, raw, static_cast<int>(threadIdx.x));
+  Layer<C, In, More, Out, Two> block(p, raw, static_cast<int>(threadIdx.x));
   run<1113, 3334>(block);
 #endif
 }
@@ -120,6 +133,15 @@ LayerKernel layer_kernel(bool in, bool more, bool out) {
       {{layer<C, true, false, false>, layer<C, true, false, true>},
        {layer<C, true, true, false>, layer<C, true, true, true>}}};
   return kernels[in][more][out];
+}
+
+// The same for two images; none with a slope on the input.
+template <int C>
+LayerKernel layer_kernel_of_two(bool more, bool out) {
+  static constexpr LayerKernel kernels[2][2]{
+      {layer<C, false, false, false, true>, layer<C, false, false, true, true>},
+      {layer<C, false, true, false, true>, layer<C, false, true, true, true>}};
+  return kernels[more][out];
 }
 
 }  // namespace kirari::gpu::cuda::winograd

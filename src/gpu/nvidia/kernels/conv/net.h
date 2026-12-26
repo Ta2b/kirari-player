@@ -49,6 +49,10 @@ struct Conv {
   float in_slope = 1.F, out_slope = 1.F;
   bool more = false;           // it has a residual
   int ih = 0, iw = 0, ow = 0;  // the rows and columns of the input, the columns of the output
+  // The row where a second image starts, as high as the first: each has its zeros around it (0: a single
+  // one). A kSame of 64·n or, in and out, of 96 channels, without a slope on its input, whose images are 4·n
+  // rows high.
+  int split = 0;
 };
 // The channels a tensor needs in memory for a layer of so many inputs or outputs: whole products.
 constexpr int padded(int channels) {

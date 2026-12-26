@@ -3,6 +3,7 @@
 # fused networks) and its own copy of spdlog; its symbols stay hidden, except the entry points (entry.cpp).
 add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/end.cu nets/drba/frames.cpp nets/drba/glue.cu io/export_kernels.cu
   nets/gmflow/attention_net.cu nets/gmflow/backbone_down.cu nets/gmflow/backbone_net.cu nets/gmflow/backbone_units.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
+  nets/neuflow/attend.cu nets/neuflow/glue.cu nets/neuflow/look_up.cu nets/neuflow/net.cu nets/neuflow/pointwise.cu
   nets/gmflow/mlp_net.cu nets/gmflow/resident_convex.cu nets/gmflow/resident_global.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/splat.cu
   nets/gmfss/ifnet_image.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/resident.cu nets/rife/encoder.cu nets/rife/head.cu
   kernels/conv/down.cu kernels/conv/net.cu kernels/conv/plain.cu kernels/conv/residual.cu kernels/conv/separable.cu kernels/conv/units.cu kernels/texel.cu nets/rife/frames.cpp nets/rife/glue.cu nets/rife/image.cu nets/rife/v1_kernels.cu kernels/conv/pick.cu
@@ -51,7 +52,7 @@ kirari_span_kernel_target(kirari_backend_span_ref "75-real;86-real;89-real;120")
 add_library(kirari_backend_cuda MODULE
   entry.cpp backend.cpp sched/graphs.cpp sched/gpu_timing.cpp sched/activations.cpp sched/lanes.cpp sched/trial.cpp
   io/host_upload.cpp io/ring_slot.cpp io/ingest_chroma.cpp io/export.cpp io/kernel_ops.cpp io/stats.cpp io/weight_upload.cpp
-  nets/drba/engine.cpp nets/drba/backend.cpp nets/gmflow/global_net.cpp nets/gmflow/pair_flow_net.cpp nets/gmflow/transformer_net.cpp
+  nets/drba/engine.cpp nets/drba/backend.cpp nets/gmflow/global_net.cpp nets/gmflow/pair_flow_net.cpp nets/gmflow/transformer_net.cpp nets/neuflow/pair_flow.cpp
   nets/gmfss/engine.cpp nets/gmfss/ifnet_native.cpp nets/gmfss/pair_engine.cpp nets/gmfss/backend_fused.cpp nets/gmfss/backend_pair.cpp
   nets/rife/engine.cpp nets/rife/interpolation.cpp nets/rife/trunk.cpp nets/rife/backend.cpp nets/span/engine.cpp nets/span/backend.cpp nets/artcnn/backend.cpp nets/artcnn/engine.cpp nets/image_key.cpp
   nets/tfix/backend.cpp nets/tfix/tfix_fused_engine.cpp verdict/span_fp8_check.cpp kernels/warp/warp_ops.cpp)

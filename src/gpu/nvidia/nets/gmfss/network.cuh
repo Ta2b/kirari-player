@@ -44,6 +44,9 @@ struct Io {
   std::vector<int> written;
   std::vector<int> kept;
   int rgb = -1;  // optional final image, in kept
+  // The network works on two images, one above the other, each with zeros around it: height counts both. Only
+  // the resident kernels do that, for convolutions of stride 1 (kernels/conv/net.h).
+  bool two = false;
   // What fills the first tensors of the GridNet: it asks for their rows when its convolutions read them.
   const splat::GridInputs* inputs = nullptr;
 };
