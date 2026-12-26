@@ -254,6 +254,8 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
     if (!level_present(choice, choices)) continue;
     names.push_back(level_name(choice.level));
     texts.push_back(motion_description(choice));
+    if (choice.level == InterpLevel::GmfssUnion && choices.gmfss_versions.size() > 1)
+      texts.back() += std::string(" ") + i18n::tr("Several versions, chosen just below once GMFSS is on.");
   }
   std::vector<panel::ChoiceLine> lines;
   lines.reserve(names.size());
@@ -272,13 +274,19 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
 const char* version_description(GmfssVersion version) {
   switch (version) {
     case GmfssVersion::FortunaUnion:
-      return i18n::tr("The version tested the longest.");
+      return i18n::tr(
+          "The original version, tested the longest, and the safest choice. Plays at every size, with CUDA "
+          "and with Vulkan.");
     case GmfssVersion::AnimeRun:
-      return i18n::tr("The same network, trained again later by its author. On trial.");
+      return i18n::tr(
+          "The same network with newer training: as heavy as Fortuna Union, other in-between frames. A green "
+          "veil may show on some flashes, more than with Fortuna Union. On trial.");
     case GmfssVersion::NeuFlow:
       return i18n::tr(
-          "Another network finds the motion, in less than half the time. On trial. "
-          "With CUDA, up to 2560 × 1080; elsewhere Fortuna Union plays.");
+          "The lightest: another network finds the motion, in less than half the time. At 1080p, GMFSS costs "
+          "about 35 % less at ×2 and 12 % less at ×7, since drawing each frame costs the same. Needs CUDA "
+          "and a working picture up to 2560 × 1080; otherwise Fortuna Union plays and a message says so. On "
+          "trial.");
   }
   return "";
 }
@@ -308,8 +316,9 @@ void gmfss_version_combo(PlaySettings& d, const SettingsChoices& choices) {
     lines.push_back({.name = names[i], .text = version_description(choices.gmfss_versions[i])});
   panel::tip(
       i18n::tr("GMFSS version"),
-      i18n::tr("The same engine with other models: the in-between frames differ. Playback resumes at the "
-               "same spot, to compare them on one scene."),
+      i18n::tr("Which networks GMFSS uses to follow the motion and draw the in-between frames. The "
+               "difference shows on large motion and flashes: playback resumes at the same spot, to compare "
+               "on one scene. Recommended: Fortuna Union; NeuFlow v2 if the card falls short."),
       panel::Apply::Reload, {}, lines);
 }
 
