@@ -97,8 +97,8 @@ std::vector<double> tables_of(const std::vector<double>& y, int h, int w) {
   for (int row = 0; row < 2 * h; ++row)
     for (int column = 0; column < 2 * w; ++column)
       for (int value = 0; value < 5; ++value) {
-        const std::ptrdiff_t channel = (4 * value) + (2 * (row % 2)) + (column % 2);
-        out.push_back(y.at((((channel * h) + (row / 2)) * w) + (column / 2)));
+        const int channel = (4 * value) + (2 * (row % 2)) + (column % 2);
+        out.push_back(y.at(static_cast<std::size_t>((((channel * h) + (row / 2)) * w) + (column / 2))));
       }
   return out;
 }
@@ -186,7 +186,7 @@ class Chain {
                              .out_channels = kGmfssIfnetRead,
                              .weights = draw_.weights(channels * kGmfssIfnetRead * 16, 0.05),
                              .bias = draw_.weights(kGmfssIfnetRead, 0.1)};
-    const std::vector<double> features = draw_.halves(static_cast<std::size_t>(channels) * h * w, -1.0, 1.0);
+    const std::vector<double> features = draw_.halves(static_cast<std::size_t>(channels * h * w), -1.0, 1.0);
     const Buffer left = upload_half(rig_, features);
     const std::vector<double> y = conv_transpose_of(tail, features, h, w);
     const std::vector<double> want = tables_of(y, 2 * h, 2 * w);
