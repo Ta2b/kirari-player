@@ -275,6 +275,10 @@ const char* version_description(GmfssVersion version) {
       return i18n::tr("The version tested the longest.");
     case GmfssVersion::AnimeRun:
       return i18n::tr("The same network, trained again later by its author. On trial.");
+    case GmfssVersion::NeuFlow:
+      return i18n::tr(
+          "Another network finds the motion, in less than half the time. On trial. "
+          "With CUDA, up to 2560 × 1080; elsewhere Fortuna Union plays.");
   }
   return "";
 }
@@ -302,10 +306,11 @@ void gmfss_version_combo(PlaySettings& d, const SettingsChoices& choices) {
   lines.reserve(names.size());
   for (std::size_t i = 0; i < names.size(); ++i)
     lines.push_back({.name = names[i], .text = version_description(choices.gmfss_versions[i])});
-  panel::tip(i18n::tr("GMFSS version"),
-             i18n::tr("The same engine with other weights: the speed is the same, the in-between frames "
-                      "differ. Playback resumes at the same spot, to compare them on one scene."),
-             panel::Apply::Reload, {}, lines);
+  panel::tip(
+      i18n::tr("GMFSS version"),
+      i18n::tr("The same engine with other models: the in-between frames differ. Playback resumes at the "
+               "same spot, to compare them on one scene."),
+      panel::Apply::Reload, {}, lines);
 }
 
 // --- Held drawings ---

@@ -151,6 +151,8 @@ std::string_view name(GmfssVersion version) {
       return "fortuna_union";
     case GmfssVersion::AnimeRun:
       return "animerun";
+    case GmfssVersion::NeuFlow:
+      return "neuflow_v2";
   }
   return "fortuna_union";
 }
@@ -161,6 +163,8 @@ std::string_view label(GmfssVersion version) {
       return "Fortuna Union";
     case GmfssVersion::AnimeRun:
       return "AnimeRun";
+    case GmfssVersion::NeuFlow:
+      return "NeuFlow v2";
   }
   return "Fortuna Union";
 }

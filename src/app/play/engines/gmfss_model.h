@@ -24,6 +24,8 @@ inline constexpr std::string_view kGmfssPairFile = "gmfss_fortuna_union_pair.onn
 inline constexpr std::string_view kGmfssFusionFile = "gmfss_fortuna_union_fusion.onnx";
 inline constexpr std::string_view kGmfssAnimeRunPairFile = "gmfss_animerun_pair.onnx";
 inline constexpr std::string_view kGmfssAnimeRunFusionFile = "gmfss_animerun_fusion.onnx";
+inline constexpr std::string_view kGmfssNeuflowPairFile = "gmfss_neuflow_pair.onnx";
+inline constexpr std::string_view kGmfssNeuflowFusionFile = "gmfss_neuflow_fusion.onnx";
 
 // The files of each version, in the menu's order.
 struct GmfssFiles {
@@ -34,6 +36,7 @@ struct GmfssFiles {
 inline constexpr std::array<GmfssFiles, kGmfssVersionCount> kGmfssFiles{{
     {.version = GmfssVersion::FortunaUnion, .pair = kGmfssPairFile, .fusion = kGmfssFusionFile},
     {.version = GmfssVersion::AnimeRun, .pair = kGmfssAnimeRunPairFile, .fusion = kGmfssAnimeRunFusionFile},
+    {.version = GmfssVersion::NeuFlow, .pair = kGmfssNeuflowPairFile, .fusion = kGmfssNeuflowFusionFile},
 }};
 
 struct GmfssModels {
@@ -65,7 +68,8 @@ std::expected<void, Refusal> gmfss_pair_current(const std::filesystem::path& pai
 std::expected<GmfssModels, Refusal> find_usable_gmfss(std::span<const std::filesystem::path> dirs,
                                                       GmfssVersion version, std::string& dropped);
 
-// The same for the version asked for, or else the first one installed: GmfssModels::version says which.
+// The same for the version asked for, or else the first one installed that every engine plays, never NeuFlow:
+// GmfssModels::version says which.
 // Refusal: that of the version asked for.
 std::expected<GmfssModels, Refusal> find_any_gmfss(std::span<const std::filesystem::path> dirs,
                                                    GmfssVersion wanted, std::string& dropped);

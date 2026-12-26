@@ -19,9 +19,11 @@
 #include "app/play/player/player.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/chain_labels.h"
+#include "app/play/ui/menu/chain_choices.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/interp_retired.h"
 #include "chain/plan/model_choice.h"
+#include "chain/plan/source_fit.h"
 #include "onnx/onnx_build.h"
 
 namespace kirari::app::play {
@@ -156,6 +158,20 @@ TEST_CASE("GMFSS: searched in --gmfss-dir, then next to RIFE and in the neighbou
   std::filesystem::remove_all(home);
 }
 
+// A graph without nodes, whose outputs have these names.
+void write_graph(const std::filesystem::path& file, std::initializer_list<std::string_view> outputs) {
+  onnx::onnx_build::Message graph;
+  for (const std::string_view name : outputs) {
+    const std::array<std::int64_t, 4> dims{1, 3, 32, 32};
+    graph.message(12, onnx::onnx_build::value_info(name, 10, dims));
+  }
+  onnx::onnx_build::Message model;
+  model.varint(1, 8).message(7, graph);
+  std::ofstream(file, std::ios::binary)
+      .write(reinterpret_cast<const char*>(model.data().data()),
+             static_cast<std::streamsize>(model.data().size()));
+}
+
 // PC trial: a pair from an export older than format 2 (source{k}_1 with 67 channels, without feature0_1) made
 // GMFSS refuse when the engine loaded, after its build. It now gives way to the next folder's pair; without a
 // format 2 pair, GMFSS is set aside before any build.
@@ -165,16 +181,7 @@ TEST_CASE("GMFSS: a pair from before format 2 is discarded before the build", "[
   std::filesystem::create_directories(dir);
   const auto graph_with = [&](const std::filesystem::path& file,
                               std::initializer_list<std::string_view> outputs) {
-    onnx::onnx_build::Message graph;
-    for (const std::string_view name : outputs) {
-      const std::array<std::int64_t, 4> dims{1, 3, 32, 32};
-      graph.message(12, onnx::onnx_build::value_info(name, 10, dims));
-    }
-    onnx::onnx_build::Message model;
-    model.varint(1, 8).message(7, graph);
-    std::ofstream(dir / file, std::ios::binary)
-        .write(reinterpret_cast<const char*>(model.data().data()),
-               static_cast<std::streamsize>(model.data().size()));
+    write_graph(dir / file, outputs);
   };
   graph_with(kGmfssPairFile, {"half0", "half1", "feature0_1", "feature1_1", "source0_2", "motion0_1"});
   graph_with(kGmfssFusionFile, {"out"});
@@ -227,6 +234,28 @@ TEST_CASE("GMFSS: a pair from before format 2 is discarded before the build", "[
   CHECK(any->pair == dir / kGmfssAnimeRunPairFile);
   CHECK(any->fusion == dir / kGmfssAnimeRunFusionFile);
   CHECK(dropped.empty());
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("GMFSS: NeuFlow's version is offered where it plays, never in place of another", "[app][gmfss]") {
+  const auto dir = kirari::test::scratch_root() / "kirari-gmfss-neuflow";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  write_graph(dir / kGmfssNeuflowPairFile, {"half0", "half1", "feature0_1", "feature1_1"});
+  write_graph(dir / kGmfssNeuflowFusionFile, {"out"});
+  const std::vector places{dir};
+  std::string dropped;
+  CHECK(find_any_gmfss(places, GmfssVersion::NeuFlow, dropped));
+  CHECK_FALSE(find_any_gmfss(places, GmfssVersion::FortunaUnion, dropped));
+  write_graph(dir / kGmfssPairFile, {"half0", "half1", "feature0_1", "feature1_1"});
+  write_graph(dir / kGmfssFusionFile, {"out"});
+  GmfssMenuProbe menu;
+  CHECK(offered_gmfss(menu, places, {.any = true, .neuflow = true}) ==
+        std::vector{GmfssVersion::FortunaUnion, GmfssVersion::NeuFlow});
+  CHECK(offered_gmfss(menu, places, {.any = true}) == std::vector{GmfssVersion::FortunaUnion});
+  CHECK(offered_gmfss(menu, places, {}).empty());
+  CHECK(neuflow_fits(1920, 1080));
+  CHECK_FALSE(neuflow_fits(2560, 1440));
   std::filesystem::remove_all(dir);
 }
 

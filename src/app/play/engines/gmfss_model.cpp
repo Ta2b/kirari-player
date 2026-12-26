@@ -36,7 +36,8 @@ constexpr const GmfssFiles& files_of(GmfssVersion version) {
   return kGmfssFiles[static_cast<std::size_t>(version)];
 }
 static_assert(files_of(GmfssVersion::FortunaUnion).version == GmfssVersion::FortunaUnion &&
-              files_of(GmfssVersion::AnimeRun).version == GmfssVersion::AnimeRun);
+              files_of(GmfssVersion::AnimeRun).version == GmfssVersion::AnimeRun &&
+              files_of(GmfssVersion::NeuFlow).version == GmfssVersion::NeuFlow);
 
 }  // namespace
 
@@ -106,7 +107,7 @@ std::expected<GmfssModels, Refusal> find_any_gmfss(std::span<const std::filesyst
   auto asked = find_usable_gmfss(dirs, wanted, dropped);
   if (asked) return asked;
   for (const GmfssFiles& files : kGmfssFiles) {
-    if (files.version == wanted) continue;
+    if (files.version == wanted || files.version == GmfssVersion::NeuFlow) continue;
     std::string unused;
     if (auto other = find_usable_gmfss(dirs, files.version, unused)) {
       dropped = asked.error().detail;

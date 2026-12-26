@@ -37,11 +37,12 @@ constexpr bool offered(MotionEngine engine) {
   return engine != MotionEngine::Apple;
 }
 
-// The weights GMFSS plays with: one network, one cost, the same kernels. Fortuna Union, or AnimeRun, the "new
-// union model" its author trained afterwards. Each has its two graphs (engines/gmfss_model.h); a version
-// whose graphs are missing gives way to the other. As for MotionEngine, play.toml carries the name.
-enum class GmfssVersion : std::uint8_t { FortunaUnion, AnimeRun };
-inline constexpr int kGmfssVersionCount = 2;
+// What GMFSS plays with. Fortuna Union, or AnimeRun, the "new union model" its author trained afterwards: one
+// network, one cost. NeuFlow: NeuFlow v2 estimates the motion instead of GMFlow, on its CUDA kernels alone
+// (neuflow_fits). Each has its two graphs (engines/gmfss_model.h); a version whose graphs are missing gives
+// way to Fortuna Union or to AnimeRun. As for MotionEngine, play.toml carries the name.
+enum class GmfssVersion : std::uint8_t { FortunaUnion, AnimeRun, NeuFlow };
+inline constexpr int kGmfssVersionCount = 3;
 
 // The interpolation models the menu shows (docs/interpolation.md), by name: DistilDRBA v2 lite, RIFE 4.22
 // lite, RIFE 4.25 and GMFSS alone, whose version is a choice of its own (GmfssVersion).
