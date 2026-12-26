@@ -56,6 +56,30 @@ TEST_CASE("Settings menu: a rectangle trimmed by the minimum does not change the
   CHECK(size.target({1600.0F, 900.0F}, {}) == PanelRect{800.0F, 0.0F, 800.0F, 900.0F});
 }
 
+TEST_CASE("Settings menu: widened to its minimum, it does not leave a window made smaller", "[app][panel]") {
+  PanelSize size;
+  size.observe(size.target({1600.0F, 900.0F}, {1000.0F, 600.0F, 600.0F, 300.0F}));  // the bottom right corner
+  CHECK(size.target({800.0F, 450.0F}, {}, {520.0F, 260.0F}) == PanelRect{280.0F, 190.0F, 520.0F, 260.0F});
+}
+
+TEST_CASE("Settings menu: a rectangle past an edge comes back to it with its size", "[app][panel]") {
+  using kirari::app::play::kept_inside;
+  constexpr PanelArea kArea{1600.0F, 900.0F};
+  CHECK(kept_inside({-50.0F, -20.0F, 800.0F, 450.0F}, kArea) == PanelRect{0.0F, 0.0F, 800.0F, 450.0F});
+  CHECK(kept_inside({1500.0F, 880.0F, 800.0F, 450.0F}, kArea) == PanelRect{800.0F, 450.0F, 800.0F, 450.0F});
+  CHECK(kept_inside({400.0F, 225.0F, 800.0F, 450.0F}, kArea) == PanelRect{400.0F, 225.0F, 800.0F, 450.0F});
+  // Larger than the place: its title stays in view.
+  CHECK(kept_inside({100.0F, 100.0F, 2000.0F, 1000.0F}, kArea) == PanelRect{0.0F, 0.0F, 2000.0F, 1000.0F});
+}
+
+TEST_CASE("Settings menu: a dragged edge stops at the edge of the place", "[app][panel]") {
+  using kirari::app::play::room_to_resize;
+  constexpr PanelArea kArea{1600.0F, 900.0F};
+  constexpr PanelRect kRect{400.0F, 200.0F, 800.0F, 450.0F};
+  CHECK(room_to_resize(kRect, kArea, 1700.0F, 1000.0F) == PanelArea{1200.0F, 700.0F});  // bottom right
+  CHECK(room_to_resize(kRect, kArea, -50.0F, -50.0F) == PanelArea{1200.0F, 650.0F});    // top left
+}
+
 // Without a video behind (home screen, engine build), the menu has a fixed place on the right that leaves the
 // screen's card visible on its left.
 TEST_CASE("Settings menu: without a video, a fixed place that leaves the home card", "[app][panel]") {

@@ -26,26 +26,37 @@ bool moved(PanelRect a, PanelRect b) {
 
 }  // namespace
 
+PanelRect kept_inside(PanelRect rect, PanelArea area) {
+  rect.x = std::clamp(rect.x, 0.0F, std::max(0.0F, area.width - rect.width));
+  rect.y = std::clamp(rect.y, 0.0F, std::max(0.0F, area.height - rect.height));
+  return rect;
+}
+
+PanelArea room_to_resize(PanelRect rect, PanelArea area, float x, float y) {
+  const bool from_left = x < rect.x + rect.width * 0.5F;
+  const bool from_top = y < rect.y + rect.height * 0.5F;
+  return {.width = from_left ? rect.x + rect.width : area.width - rect.x,
+          .height = from_top ? rect.y + rect.height : area.height - rect.y};
+}
+
 PanelRect fixed_panel(PanelArea area, float widest, float narrowest, float keep_left) {
   const float width =
       std::min(std::clamp(area.width - keep_left, std::min(narrowest, widest), widest), area.width);
   return {.x = area.width - width, .y = 0.0F, .width = width, .height = area.height};
 }
 
-PanelRect PanelSize::target(PanelArea area, PanelRect first) {
+PanelRect PanelSize::target(PanelArea area, PanelRect first, PanelArea least) {
   if (!placed_) {
     share_ = shares_of(first, area);
     placed_ = true;
   }
   area_changed_ = area != area_;
   area_ = area;
-  const float width = share_.width * area.width;
-  const float height = share_.height * area.height;
-  // The panel stays within the place: an edge pushed outside comes back to the edge.
-  return {.x = std::clamp(share_.x * area.width, 0.0F, std::max(0.0F, area.width - width)),
-          .y = std::clamp(share_.y * area.height, 0.0F, std::max(0.0F, area.height - height)),
-          .width = width,
-          .height = height};
+  return kept_inside({.x = share_.x * area.width,
+                      .y = share_.y * area.height,
+                      .width = std::max(share_.width * area.width, least.width),
+                      .height = std::max(share_.height * area.height, least.height)},
+                     area);
 }
 
 void PanelSize::observe(PanelRect rect) {
