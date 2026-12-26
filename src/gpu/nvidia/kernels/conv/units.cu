@@ -62,24 +62,29 @@ class Loaded : public Unit {
 
 // --- Winograd ---
 
-// K: kSame, or kDouble, whose outputs go by phases (kernels/conv/winograd_double.cuh).
-template <Kind K>
+// K: kSame, or kDouble, whose outputs go by phases (kernels/conv/winograd_double.cuh). C: the inputs and the
+// outputs of a block.
+template <Kind K, int C = 64>
 class Winograd final : public Loaded {
  public:
   static constexpr bool kDoubles = K == Kind::kDouble;
-  static constexpr int kC = 64, kTaps = kDoubles ? 2 : 3, kPhases = kDoubles ? winograd::kPhases : 1;
+  static constexpr int kC = C, kTaps = kDoubles ? 2 : 3, kPhases = kDoubles ? winograd::kPhases : 1;
   static constexpr int kStep = kDoubles ? 2 : 1;  // the rows of the output that one of the input makes
   using S = winograd::Shape<kC, kTaps>;
   using Cell = winograd::Cell<kTaps>;
+  static constexpr double kShare =
+      kC * kC / (64. * 64.);  // of the products and of the weights of 64 channels
   static bool takes(const Conv& c) {
+    if (c.split != 0 && (kDoubles || c.in_slope != 1.F || c.split % Cell::kHigh != 0)) return false;
     return c.kind == K && c.cin > 16 && c.cout > 8 && !(kDoubles && c.more);
   }
 
   Winograd(const Conv& c, int sms)
-      : groups_(padded(c.cin) / kC),
-        pieces_(kPhases * padded(c.cout) / kC),
+      : groups_((c.cin + kC - 1) / kC),
+        pieces_(kPhases * ((c.cout + kC - 1) / kC)),
         height_(c.ih),
         width_(c.iw),
+        split_(c.split),
         sms_(share_of(sms, pieces_)),
         more_(c.more),
         in_slope_(c.in_slope),
@@ -115,8 +120,8 @@ class Winograd final : public Loaded {
             .pieces = pieces_,
             .high = kStep * Cell::kHigh,
             .across = (width_ + Cell::kAcross - 1) / Cell::kAcross,
-            .tile = 4770. + activations,
-            .start = 12800.};
+            .tile = (4770. + activations) * kShare,
+            .start = 12800. * kShare};
   }
   void launch(cudaStream_t stream, const Place& from, const Place* more, const Place& to,
               bands::Rows rows) const override {
@@ -130,6 +135,7 @@ class Winograd final : public Loaded {
     p.out_slope = __float2half2_rn(out_slope_);
     p.fh = height_;
     p.fw = width_;
+    p.split = split_;
     p.y0 = p.top = rows.from / kStep;
     p.y1 = (rows.to + kStep - 1) / kStep;
     const dim3 grid(winograd::share_tiles<kTaps>(p, sms_), static_cast<unsigned>(pieces_));
@@ -149,10 +155,13 @@ class Winograd final : public Loaded {
   // ends with the activation.
   winograd::LayerKernel kernel(int g) const {
     const bool in = in_slope_ != 1.F, more = more_ || g > 0, out = g + 1 == groups_ && out_slope_ != 1.F;
-    return kDoubles ? winograd::transposed_kernel(in, more, out) : winograd::layer_kernel<kC>(in, more, out);
+    if constexpr (kDoubles) return winograd::transposed_kernel(in, more, out);
+    if (split_ != 0) return winograd::layer_kernel_of_two<kC>(more, out);
+    if constexpr (kC == 64) return winograd::layer_kernel<kC>(in, more, out);
+    return nullptr;
   }
 
-  int groups_, pieces_, height_, width_, sms_;
+  int groups_, pieces_, height_, width_, split_, sms_;
   bool more_;
   float in_slope_, out_slope_;
   std::vector<DeviceBuffer> weights_;
@@ -280,6 +289,12 @@ class Image final : public Loaded {
   DeviceBuffer weights_;
 };
 
+// Two blocks of 48 rather than two of 64 on each side.
+bool of_48(const Conv& c) {
+  const auto between = [](int channels) { return channels > 64 && channels <= 96; };
+  return between(c.cin) && between(c.cout);
+}
+
 template <class U>
 std::unique_ptr<Unit> made(const Conv& c, int sms, cudaStream_t stream, std::string& error) {
   auto unit = std::make_unique<U>(c, sms);
@@ -298,9 +313,12 @@ std::unique_ptr<Unit> make_unit(const Conv& c, const bands::Card& card, cudaStre
     error = "PReLU of a slope above 1";
     return nullptr;
   }
+  if (c.split != 0 && of_48(c)) {
+    if (Winograd<Kind::kSame, 48>::takes(c)) return made<Winograd<Kind::kSame, 48>>(c, sms, stream, error);
+  }
   if (Winograd<Kind::kSame>::takes(c)) return made<Winograd<Kind::kSame>>(c, sms, stream, error);
   if (Winograd<Kind::kDouble>::takes(c)) return made<Winograd<Kind::kDouble>>(c, sms, stream, error);
-  if (!c.more) {
+  if (!c.more && c.split == 0) {
     if (c.kind == Kind::kImage && c.cin == 3 && cout == 64 && c.iw % 2 == 0)
       return made<Image<64>>(c, sms, stream, error);
     if (is(Kind::kSame, 16) && cout == 64) return made<Strip<Reach::kSame, 16, 64>>(c, sms, stream, error);

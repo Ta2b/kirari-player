@@ -39,8 +39,8 @@ def soft_splat(source, flow, metric, strMode="soft"):  # noqa: N803, softsplat.p
     scale = metric.exp()
     values = torch.cat([source * scale, scale], 1)
     b, c, h, w = values.shape
-    tx = torch.arange(w, dtype=torch.float32, device=flow.device).view(1, 1, w) + flow[:, 0]
-    ty = torch.arange(h, dtype=torch.float32, device=flow.device).view(1, h, 1) + flow[:, 1]
+    tx = torch.arange(w, device=flow.device).float().view(1, 1, w) + flow[:, 0]
+    ty = torch.arange(h, device=flow.device).float().view(1, h, 1) + flow[:, 1]
     finite = torch.isfinite(tx) & torch.isfinite(ty)
     tx = torch.where(finite, tx, torch.zeros_like(tx))
     ty = torch.where(finite, ty, torch.zeros_like(ty))

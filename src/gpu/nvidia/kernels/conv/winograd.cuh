@@ -153,6 +153,10 @@ __host__ __device__ constexpr int step(int plan, int i) {
 //                        place of zeros;
 //   shift()              how far down and to the right the pixels that a cell reads go, none by default;
 //   taps()               the address of its weights, p.w by default;
+//   row_there(y, top)    whether the tile whose first row is top reads the row y, or zeros in its place: in
+//   the
+//                        image by default;
+//   rows_around(top)     whether it reads all the rows around it, likewise;
 //   kSums                1 or 2, the points whose sums have registers of their own (multiply);
 //   kFree                whether the tiles away from the borders of the image do without the tests;
 //   ask_constants()      its biases, read;
@@ -181,6 +185,8 @@ struct Worker {
         lane(thread & 31) {}
   __device__ __forceinline__ static int2 shift() { return make_int2(0, 0); }
   __device__ __forceinline__ const uint4* taps() const { return p.w; }
+  __device__ __forceinline__ bool row_there(int y, int /*top*/) const { return within(y, p.fh); }
+  __device__ __forceinline__ bool rows_around(int top) const { return top > 0 && top + kHeight < p.fh; }
   __device__ __forceinline__ const Own& own() const { return static_cast<const Own&>(*this); }
   __device__ __forceinline__ Own& own() { return static_cast<Own&>(*this); }
 
@@ -241,7 +247,7 @@ struct Worker {
     };
     const auto copies = [&](bool inside) {
       const bool ok0 = inside || within(x0 + c0, p.fw), ok1 = inside || within(x0 + c1, p.fw);
-      const auto row = [&](int r) { return inside || within(y0 + r, p.fh); };
+      const auto row = [&](int r) { return inside || own().row_there(y0 + r, at.y); };
 #pragma unroll
       for (int r = first; r < last; ++r)
         copy(to0 + static_cast<std::uint32_t>(r * kPx * S::kPlane), source(c0, r), ok0 && row(r));
@@ -258,8 +264,7 @@ struct Worker {
     }
   }
   __device__ __forceinline__ void call(std::uint32_t v, int2 at) const {
-    own().call(v, at, 0, kPy,
-               Own::kFree && at.x > 0 && at.x + kWidth < p.fw && at.y > 0 && at.y + kHeight < p.fh);
+    own().call(v, at, 0, kPy, Own::kFree && at.x > 0 && at.x + kWidth < p.fw && own().rows_around(at.y));
     ptx::cp_async_commit();
   }
   __device__ __forceinline__ void turn(std::uint32_t v) const {
