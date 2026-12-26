@@ -13,8 +13,8 @@
 #                  routineLife1/DistilDRBA db51bde, weights/v2_lite.pkl), from the release
 #                  models-interp-2 of the releases repository; DistilDRBA is under the MIT licence
 #                  GMFSS Fortuna Union in fp16 (pair and fusion), exported from vsgmfss_fortuna 1.0.0,
-#                  and its AnimeRun version, from the author's weights; both taken from models-interp-2,
-#                  licences next to them
+#                  and its versions AnimeRun and NeuFlow v2, from their published weights; all taken from
+#                  models-interp-2, licences next to them
 #   <dest>/temporalfix/  TemporalFix s1, s2 and s3 in fp16 (temporal stabilisation: light, normal,
 #                  strong), from pifroggi/vs_temporalfix at a pinned commit; Apache 2.0 licence, its text
 #                  next to it
@@ -64,6 +64,8 @@ INTERP=(
   "677fba758a7ff273a6ccd2fecbba867bae60c3588e4df3bc33d5560d1162b213 gmfss_fortuna_union_fusion.onnx"
   "8131eceb17a8781c8181b75d824fd95db9fafa6e8e6aec64e03be57c0612201c gmfss_animerun_pair.onnx"
   "d3af80a7b301e544a65528c41927c5a83ae369b6cd090804e2762b17b1ebeacd gmfss_animerun_fusion.onnx"
+  "8cdd790ace5b00f067de07a759c56aec55784fa1084ac481345a93d9b3f5c0c6 gmfss_neuflow_pair.onnx"
+  "2a29ff16ee160e083e80ad9743e2ee708cb4c85ffeb8d2abde77e1d3a57d994d gmfss_neuflow_fusion.onnx"
 )
 
 check() {  # sha256 file: a file with a wrong sum is deleted, so that no rerun takes it as good
@@ -158,6 +160,9 @@ rife/  RIFE 4.25 and 4.22 lite (Practical-RIFE, hzwer), vs-mlrt ONNX conversions
        https://github.com/98mxr/GMFSS_Fortuna
        https://github.com/HolyWu/vs-gmfss_fortuna
        https://github.com/haofeixu/gmflow
+       NeuFlow v2 (neufieldrobotics), the motion network of GMFSS NeuFlow v2: Apache 2.0 license,
+       full text in rife/.
+       https://github.com/neufieldrobotics/NeuFlow_v2
 temporalfix/  TemporalFix s1, s2 and s3 (pifroggi), as published: Apache 2.0 license
        (full text in temporalfix/LICENSE.txt).
        https://github.com/pifroggi/vs_temporalfix

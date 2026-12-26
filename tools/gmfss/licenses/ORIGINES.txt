@@ -21,3 +21,12 @@ https://github.com/haofeixu/gmflow/blob/b5123431164d01ec14526a1c3d22218aecb62024
 
 IFNet-RIFE-MIT.txt: RIFE's IFNet, used by the Union fusion, © Megvii Inc., MIT.
 https://github.com/hzwer/ECCV2022-RIFE/blob/5d8adbdd40e12c2c8f91930eff838aebe561c086/LICENSE
+
+gmfss_neuflow_*.onnx: GMFSS with NeuFlow v2 in the place of GMFlow, by export_gmfss.py --neuflow; the
+network is written again for the export, its weights are unchanged. Everything but the motion and the
+fusion is as above.
+NeuFlow_v2-Apache-2.0.txt: NeuFlow v2, the network of the motion, Apache 2.0.
+https://github.com/neufieldrobotics/NeuFlow_v2
+The weights of the motion and of the fusion come from one file:
+https://github.com/NevermindNilas/TAS-Models-Host/releases/download/main/neuflow_v2_gmfss_gan.pth
+SHA-256: 28dc35e8e7189b044af5b9330fa3bf0070211a1b9ed0b55c753d85653b60b394

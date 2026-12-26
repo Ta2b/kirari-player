@@ -9,9 +9,9 @@ The player creates frames between two source frames to follow the display's refr
 | GMFSS (Fortuna Union or AnimeRun), alone | `gmfss_union` | CUDA, Vulkan |
 | GMFSS (NeuFlow v2), alone | `gmfss_union` | CUDA, up to 2560 × 1080 |
 
-GMFSS has three versions (`interpolation.gmfss_version`): Fortuna Union, the default, and two on trial. The menu offers
-those that are installed, each with its own two graphs beside RIFE's (`gmfss_fortuna_union_*.onnx`,
-`gmfss_animerun_*.onnx`, `gmfss_neuflow_*.onnx`); NeuFlow's are not published yet.
+GMFSS has three versions (`interpolation.gmfss_version`): Fortuna Union, the default, and two on trial. All ship with the
+player, each with its own two graphs beside RIFE's (`gmfss_fortuna_union_*.onnx`, `gmfss_animerun_*.onnx`,
+`gmfss_neuflow_*.onnx`); the menu offers those that are there.
 
 - **AnimeRun**: the same network with other weights, the same cost and the same fidelity to the exact calculation. Known
   defect of both, stronger with AnimeRun: a green veil on some flashes.

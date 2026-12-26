@@ -20,10 +20,11 @@ PUBLIC = {
     "rife/distil_drba_v2_lite.onnx",
     "rife/gmfss_fortuna_union_pair.onnx", "rife/gmfss_fortuna_union_fusion.onnx",
     "rife/gmfss_animerun_pair.onnx", "rife/gmfss_animerun_fusion.onnx",
+    "rife/gmfss_neuflow_pair.onnx", "rife/gmfss_neuflow_fusion.onnx",
     "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
     "temporalfix/temporalfix_s2_v1_op18_fp16.onnx", "temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
     "onnx/ArtCNN-LICENSE.txt", "rife/GMFSS-Fortuna-MIT.txt", "rife/GMFlow-Apache-2.0.txt",
-    "rife/IFNet-RIFE-MIT.txt", "rife/ORIGINES.txt", "rife/vs-gmfss-fortuna-MIT.txt",
+    "rife/IFNet-RIFE-MIT.txt", "rife/NeuFlow_v2-Apache-2.0.txt", "rife/ORIGINES.txt", "rife/vs-gmfss-fortuna-MIT.txt",
     "temporalfix/LICENSE.txt", "LICENCES.txt",
 }
 
