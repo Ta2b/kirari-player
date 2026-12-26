@@ -1,4 +1,4 @@
-// The graphs of GMFSS Fortuna Union and their derivatives; the contract is in gmfss_model.h.
+// The graphs of GMFSS and their derivatives; the contract is in gmfss_model.h.
 #include "app/play/engines/gmfss_model.h"
 
 #include <algorithm>
@@ -32,6 +32,13 @@ std::vector<onnx::NamedDim> gmfss_dims(int padded_width, int padded_height) {
   return dims;
 }
 
+constexpr const GmfssFiles& files_of(GmfssVersion version) {
+  return kGmfssFiles[static_cast<std::size_t>(version)];
+}
+static_assert(files_of(GmfssVersion::FortunaUnion).version == GmfssVersion::FortunaUnion &&
+              files_of(GmfssVersion::AnimeRun).version == GmfssVersion::AnimeRun &&
+              files_of(GmfssVersion::NeuFlow).version == GmfssVersion::NeuFlow);
+
 }  // namespace
 
 std::vector<std::filesystem::path> gmfss_places(std::span<const std::filesystem::path> dirs) {
@@ -48,9 +55,10 @@ std::vector<std::filesystem::path> gmfss_places(std::span<const std::filesystem:
   return places;
 }
 
-std::optional<GmfssModels> gmfss_models_at(const std::filesystem::path& dir) {
+std::optional<GmfssModels> gmfss_models_at(const std::filesystem::path& dir, GmfssVersion version) {
   std::error_code error;
-  GmfssModels found{.pair = dir / kGmfssPairFile, .fusion = dir / kGmfssFusionFile};
+  const GmfssFiles& files = files_of(version);
+  GmfssModels found{.pair = dir / files.pair, .fusion = dir / files.fusion, .version = version};
   if (!std::filesystem::is_regular_file(found.fusion, error) ||
       !std::filesystem::is_regular_file(found.pair, error))
     return std::nullopt;
@@ -74,11 +82,11 @@ std::expected<void, Refusal> gmfss_pair_current(const std::filesystem::path& pai
 }
 
 std::expected<GmfssModels, Refusal> find_usable_gmfss(std::span<const std::filesystem::path> dirs,
-                                                      std::string& dropped) {
+                                                      GmfssVersion version, std::string& dropped) {
   dropped.clear();
   std::optional<Refusal> first_bad;
   for (const auto& dir : gmfss_places(dirs)) {
-    const auto found = gmfss_models_at(dir);
+    const auto found = gmfss_models_at(dir, version);
     if (!found) continue;
     if (auto current = gmfss_pair_current(found->pair); !current) {
       if (!first_bad) first_bad = std::move(current.error());
@@ -88,34 +96,56 @@ std::expected<GmfssModels, Refusal> find_usable_gmfss(std::span<const std::files
     return *found;
   }
   if (first_bad) return std::unexpected(std::move(*first_bad));
-  return refuse(RefusalCode::ModelUnreadable,
-                "GMFSS union: fusion and pair not found (--gmfss-dir, RIFE folders and their neighbours "
-                "gmfss)");
+  return refuse(
+      RefusalCode::ModelUnreadable,
+      std::format("GMFSS: {} and {} not found (--gmfss-dir, RIFE folders and their neighbours gmfss)",
+                  files_of(version).pair, files_of(version).fusion));
 }
 
-GmfssAvailability gmfss_availability(std::span<const std::filesystem::path> dirs) {
+std::expected<GmfssModels, Refusal> find_any_gmfss(std::span<const std::filesystem::path> dirs,
+                                                   GmfssVersion wanted, std::string& dropped) {
+  auto asked = find_usable_gmfss(dirs, wanted, dropped);
+  if (asked) return asked;
+  for (const GmfssFiles& files : kGmfssFiles) {
+    if (files.version == wanted || files.version == GmfssVersion::NeuFlow) continue;
+    std::string unused;
+    if (auto other = find_usable_gmfss(dirs, files.version, unused)) {
+      dropped = asked.error().detail;
+      return other;
+    }
+  }
+  return asked;
+}
+
+std::vector<GmfssVersion> gmfss_versions(std::span<const std::filesystem::path> dirs) {
+  std::vector<GmfssVersion> found;
   std::string dropped;
-  return {.available = find_usable_gmfss(dirs, dropped).has_value()};
+  for (const GmfssFiles& files : kGmfssFiles)
+    if (find_usable_gmfss(dirs, files.version, dropped)) found.push_back(files.version);
+  return found;
 }
 
-GmfssAvailability GmfssMenuProbe::read(std::span<const std::filesystem::path> dirs) {
+std::vector<GmfssVersion> GmfssMenuProbe::read(std::span<const std::filesystem::path> dirs) {
   std::vector<File> files;
+  const auto note = [&files](const std::filesystem::path& path) {
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) return;
+    const auto size = std::filesystem::file_size(path, error);
+    if (error) return;
+    const auto modified = std::filesystem::last_write_time(path, error);
+    if (!error) files.push_back({.path = path, .size = size, .modified = modified});
+  };
   for (const auto& dir : gmfss_places(dirs)) {
-    for (std::string_view name : {kGmfssPairFile, kGmfssFusionFile}) {
-      const auto path = dir / name;
-      std::error_code error;
-      if (!std::filesystem::is_regular_file(path, error)) continue;
-      const auto size = std::filesystem::file_size(path, error);
-      if (error) continue;
-      const auto modified = std::filesystem::last_write_time(path, error);
-      if (!error) files.push_back({.path = path, .size = size, .modified = modified});
+    for (const GmfssFiles& version : kGmfssFiles) {
+      note(dir / version.pair);
+      note(dir / version.fusion);
     }
   }
   if (files != files_) {
-    available_ = gmfss_availability(dirs);
+    versions_ = gmfss_versions(dirs);
     files_ = std::move(files);
   }
-  return available_;
+  return versions_;
 }
 
 std::expected<GmfssModels, Refusal> static_gmfss(const GmfssModels& models, int padded_width,
@@ -133,7 +163,8 @@ std::expected<GmfssModels, Refusal> static_gmfss(const GmfssModels& models, int 
   });
   for (auto& one : derived)
     if (!one) return std::unexpected(std::move(one.error()));
-  return GmfssModels{.pair = std::move(*derived[1]), .fusion = std::move(*derived[0])};
+  return GmfssModels{
+      .pair = std::move(*derived[1]), .fusion = std::move(*derived[0]), .version = models.version};
 }
 
 }  // namespace kirari::app::play

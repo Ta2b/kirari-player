@@ -19,9 +19,11 @@
 #include "app/play/player/player.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/chain_labels.h"
+#include "app/play/ui/menu/chain_choices.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/interp_retired.h"
 #include "chain/plan/model_choice.h"
+#include "chain/plan/source_fit.h"
 #include "onnx/onnx_build.h"
 
 namespace kirari::app::play {
@@ -44,6 +46,26 @@ TEST_CASE("play.toml: GMFSS union, and the half flow retired", "[app][settings][
   const auto settings = format_settings(*old);
   for (const std::string_view key : {"gmfss_motion", "gmfss_light", "gmfss_compose", "gmfss_key_floor"})
     CHECK(settings.find(key) == std::string::npos);
+}
+
+TEST_CASE("play.toml: the GMFSS version, Fortuna Union in a file from before it", "[app][settings][gmfss]") {
+  const auto old = parse_settings("version = 2\n[interpolation]\nengine = \"gmfss_union\"\nfactor = 2\n");
+  REQUIRE(old);
+  CHECK(old->gmfss_version == GmfssVersion::FortunaUnion);
+  PlaySettings chosen = *old;
+  chosen.gmfss_version = GmfssVersion::AnimeRun;
+  const std::string text = format_settings(chosen);
+  CHECK(text.contains("gmfss_version = 'animerun'"));
+  const auto again = parse_settings(text);
+  REQUIRE(again);
+  CHECK(again->gmfss_version == GmfssVersion::AnimeRun);
+  // Another version of GMFSS reloads the video; under RIFE, the choice waits without reloading anything.
+  CHECK(change_between(*old, chosen, true, nullptr).cost == ChangeCost::Reopen);
+  PlaySettings rife = *old;
+  rife.motion_engine = MotionEngine::Rife;
+  PlaySettings rife_chosen = rife;
+  rife_chosen.gmfss_version = GmfssVersion::AnimeRun;
+  CHECK(change_between(rife, rife_chosen, true, nullptr).cost == ChangeCost::Live);
 }
 
 TEST_CASE("play.toml v2 naming GMFSS: read back as is, whatever the engine", "[app][settings][gmfss]") {
@@ -136,6 +158,20 @@ TEST_CASE("GMFSS: searched in --gmfss-dir, then next to RIFE and in the neighbou
   std::filesystem::remove_all(home);
 }
 
+// A graph without nodes, whose outputs have these names.
+void write_graph(const std::filesystem::path& file, std::initializer_list<std::string_view> outputs) {
+  onnx::onnx_build::Message graph;
+  for (const std::string_view name : outputs) {
+    const std::array<std::int64_t, 4> dims{1, 3, 32, 32};
+    graph.message(12, onnx::onnx_build::value_info(name, 10, dims));
+  }
+  onnx::onnx_build::Message model;
+  model.varint(1, 8).message(7, graph);
+  std::ofstream(file, std::ios::binary)
+      .write(reinterpret_cast<const char*>(model.data().data()),
+             static_cast<std::streamsize>(model.data().size()));
+}
+
 // PC trial: a pair from an export older than format 2 (source{k}_1 with 67 channels, without feature0_1) made
 // GMFSS refuse when the engine loaded, after its build. It now gives way to the next folder's pair; without a
 // format 2 pair, GMFSS is set aside before any build.
@@ -145,25 +181,17 @@ TEST_CASE("GMFSS: a pair from before format 2 is discarded before the build", "[
   std::filesystem::create_directories(dir);
   const auto graph_with = [&](const std::filesystem::path& file,
                               std::initializer_list<std::string_view> outputs) {
-    onnx::onnx_build::Message graph;
-    for (const std::string_view name : outputs) {
-      const std::array<std::int64_t, 4> dims{1, 3, 32, 32};
-      graph.message(12, onnx::onnx_build::value_info(name, 10, dims));
-    }
-    onnx::onnx_build::Message model;
-    model.varint(1, 8).message(7, graph);
-    std::ofstream(dir / file, std::ios::binary)
-        .write(reinterpret_cast<const char*>(model.data().data()),
-               static_cast<std::streamsize>(model.data().size()));
+    write_graph(dir / file, outputs);
   };
   graph_with(kGmfssPairFile, {"half0", "half1", "feature0_1", "feature1_1", "source0_2", "motion0_1"});
   graph_with(kGmfssFusionFile, {"out"});
   const std::vector<std::filesystem::path> dirs{dir};
   GmfssMenuProbe menu;
-  CHECK(menu.read(dirs).available);
-  CHECK(gmfss_availability(dirs).available);
+  const std::vector fortuna{GmfssVersion::FortunaUnion};
+  CHECK(menu.read(dirs) == fortuna);
+  CHECK(gmfss_versions(dirs) == fortuna);
   std::string dropped;
-  auto usable = find_usable_gmfss(dirs, dropped);
+  auto usable = find_usable_gmfss(dirs, GmfssVersion::FortunaUnion, dropped);
   REQUIRE(usable);
   CHECK(usable->pair == dir / kGmfssPairFile);
   CHECK(dropped.empty());
@@ -173,24 +201,61 @@ TEST_CASE("GMFSS: a pair from before format 2 is discarded before the build", "[
   REQUIRE_FALSE(stale);
   CHECK(stale.error().code == RefusalCode::GraphInvalid);
   CHECK(stale.error().detail.find("feature0_1") != std::string::npos);
-  usable = find_usable_gmfss(dirs, dropped);
+  usable = find_usable_gmfss(dirs, GmfssVersion::FortunaUnion, dropped);
   REQUIRE_FALSE(usable);
   CHECK(usable.error().detail.find("export_gmfss.py") != std::string::npos);
-  CHECK_FALSE(gmfss_availability(dirs).available);
-  CHECK_FALSE(menu.read(dirs).available);
+  CHECK(gmfss_versions(dirs).empty());
+  CHECK(menu.read(dirs).empty());
   // The package's pair, in format 2, takes the place of the outdated pair from a personal folder.
   const auto bundled = dir / "package" / "models" / "rife";
   std::filesystem::create_directories(bundled);
   graph_with(bundled / kGmfssPairFile, {"half0", "half1", "feature0_1", "feature1_1"});
   graph_with(bundled / kGmfssFusionFile, {"out"});
   const std::vector ordered{dir, bundled};
-  usable = find_usable_gmfss(ordered, dropped);
+  usable = find_usable_gmfss(ordered, GmfssVersion::FortunaUnion, dropped);
   REQUIRE(usable);
   CHECK(usable->pair == bundled / kGmfssPairFile);
   CHECK(usable->fusion == bundled / kGmfssFusionFile);
   CHECK(dropped.find(kGmfssPairFile) != std::string::npos);
-  CHECK(menu.read(ordered).available);
-  CHECK(gmfss_availability(ordered).available);
+  CHECK(menu.read(ordered) == fortuna);
+  CHECK(gmfss_versions(ordered) == fortuna);
+  // AnimeRun missing: Fortuna Union plays, and the reason names the missing file.
+  auto any = find_any_gmfss(ordered, GmfssVersion::AnimeRun, dropped);
+  REQUIRE(any);
+  CHECK(any->version == GmfssVersion::FortunaUnion);
+  CHECK(dropped.find(kGmfssAnimeRunPairFile) != std::string::npos);
+  // Its two graphs added while the menu lives: offered, and chosen without touching the other version.
+  graph_with(kGmfssAnimeRunPairFile, {"half0", "half1", "feature0_1", "feature1_1"});
+  graph_with(kGmfssAnimeRunFusionFile, {"out"});
+  CHECK(menu.read(ordered) == std::vector{GmfssVersion::FortunaUnion, GmfssVersion::AnimeRun});
+  any = find_any_gmfss(ordered, GmfssVersion::AnimeRun, dropped);
+  REQUIRE(any);
+  CHECK(any->version == GmfssVersion::AnimeRun);
+  CHECK(any->pair == dir / kGmfssAnimeRunPairFile);
+  CHECK(any->fusion == dir / kGmfssAnimeRunFusionFile);
+  CHECK(dropped.empty());
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("GMFSS: NeuFlow's version is offered where it plays, never in place of another", "[app][gmfss]") {
+  const auto dir = kirari::test::scratch_root() / "kirari-gmfss-neuflow";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  write_graph(dir / kGmfssNeuflowPairFile, {"half0", "half1", "feature0_1", "feature1_1"});
+  write_graph(dir / kGmfssNeuflowFusionFile, {"out"});
+  const std::vector places{dir};
+  std::string dropped;
+  CHECK(find_any_gmfss(places, GmfssVersion::NeuFlow, dropped));
+  CHECK_FALSE(find_any_gmfss(places, GmfssVersion::FortunaUnion, dropped));
+  write_graph(dir / kGmfssPairFile, {"half0", "half1", "feature0_1", "feature1_1"});
+  write_graph(dir / kGmfssFusionFile, {"out"});
+  GmfssMenuProbe menu;
+  CHECK(offered_gmfss(menu, places, {.any = true, .neuflow = true}) ==
+        std::vector{GmfssVersion::FortunaUnion, GmfssVersion::NeuFlow});
+  CHECK(offered_gmfss(menu, places, {.any = true}) == std::vector{GmfssVersion::FortunaUnion});
+  CHECK(offered_gmfss(menu, places, {}).empty());
+  CHECK(neuflow_fits(1920, 1080));
+  CHECK_FALSE(neuflow_fits(2560, 1440));
   std::filesystem::remove_all(dir);
 }
 

@@ -25,6 +25,22 @@ constexpr std::array kMenuTexts{
     Entry{"the source is already HDR", "la source est déjà en HDR"},
     Entry{"RIFE only", "RIFE seulement"},
     Entry{"Auto mode only", "en mode Auto seulement"},
+    Entry{"GMFSS version", "Version de GMFSS"},
+    Entry{"The original, tested the longest. Every size, with CUDA or Vulkan.",
+          "L'original, le plus éprouvé. Toutes les tailles, avec CUDA ou Vulkan."},
+    Entry{"Newer training, same cost. More green tint on some flashes. On trial.",
+          "Entraînement plus récent, même coût. Plus de voile vert sur certains flashs. À l'essai."},
+    Entry{"The lightest: about 35 % less work at ×2, 12 % at ×7 (NVIDIA L4, 1080p). CUDA only, up to 2560 × "
+          "1080. On trial.",
+          "Le plus léger : environ 35 % de calcul en moins en ×2, 12 % en ×7 (NVIDIA L4, 1080p). CUDA "
+          "seulement, jusqu'à 2560 × 1080. À l'essai."},
+    Entry{"The networks that follow the motion and draw the in-between frames. Playback resumes at the same "
+          "spot, to compare them on one scene. Recommended: Fortuna Union, or NeuFlow v2 if the card can't "
+          "keep up.",
+          "Les réseaux qui suivent le mouvement et dessinent les images intermédiaires. La lecture reprend "
+          "au même endroit, pour les comparer sur une scène. Recommandé : Fortuna Union, ou NeuFlow v2 si la "
+          "carte ne suit pas."},
+    Entry{"Its version is chosen below.", "Sa version se choisit en dessous."},
     Entry{"Held drawings", "Dessins tenus"},
     Entry{"Keep poses", "Garder les poses"},
     Entry{"Smooth", "Lisser"},

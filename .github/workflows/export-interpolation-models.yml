@@ -1,5 +1,5 @@
-# Exports the ONNX graphs of DistilDRBA (full flow) and GMFSS Fortuna Union, and stores them as
-# an artifact. With "publish", also attaches them to a models-interp-<N> release of the releases repository
+# Exports the ONNX graphs of DistilDRBA (full flow) and GMFSS (Fortuna Union, AnimeRun, NeuFlow v2), and
+# stores them as an artifact. With "publish", also attaches them to a models-interp-<N> release of the releases repository
 # ("release" input), from which tools/release/fetch-models.sh takes them for the packages.
 #
 # The graphs are compared with the original network by the script itself: a difference fails the step. The
@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Attach the graphs to the models-interp-1 release (writes to the releases repository)"
+        description: "Attach the graphs to the models release (writes to the releases repository)"
         type: boolean
         default: false
       new_checksum:
@@ -26,9 +26,9 @@ on:
         type: boolean
         default: false
       release:
-        description: "Release to publish to (another one than models-interp-1 for new graphs)"
+        description: "Release to publish to (another one than those already shipped for new graphs)"
         type: string
-        default: models-interp-1
+        default: models-interp-2
 
 permissions:
   contents: read
@@ -38,6 +38,11 @@ env:
   DISTIL_DRBA_WEIGHTS_SHA256: 9de2437c40928d13c48fff0d5e1021b78c8446d544143a964d56c8a2b387c3ed
   GMFSS_WHEEL: vsgmfss_fortuna-1.0.0-py3-none-any.whl
   GMFSS_WHEEL_SHA256: b46909bc313bf569e106c791abf040bcdd8c1a9d5127b334caf3dd6ed9e86237
+  # fortuna_union_ft_animerun.zip, linked from the README of 98mxr/GMFSS_Fortuna.
+  ANIMERUN_FILE: 1_03uH6IvetezZIaYZzacxuXu-R4TklVc
+  ANIMERUN_SHA256: 1bd709d29ed8111345bad7f2da9b16b53fabee5ef5c49640886054cacfa4af5b
+  NEUFLOW_URL: https://github.com/NevermindNilas/TAS-Models-Host/releases/download/main/neuflow_v2_gmfss_gan.pth
+  NEUFLOW_SHA256: 28dc35e8e7189b044af5b9330fa3bf0070211a1b9ed0b55c753d85653b60b394
 
 jobs:
   export:
@@ -62,7 +67,7 @@ jobs:
           echo "$DISTIL_DRBA_WEIGHTS_SHA256  $RUNNER_TEMP/DistilDRBA/weights/v2_lite.pkl" | sha256sum -c -
           python -I tools/drba/export_distil_drba.py "$RUNNER_TEMP/DistilDRBA" \
             --weights "$RUNNER_TEMP/DistilDRBA/weights/v2_lite.pkl" --out out/distil_drba_v2_lite.onnx
-      - name: GMFSS Fortuna Union in FP16
+      - name: GMFSS Fortuna Union, AnimeRun and NeuFlow v2 in FP16
         env:
           OMP_NUM_THREADS: "4"
           MKL_NUM_THREADS: "4"
@@ -72,16 +77,34 @@ jobs:
           python -m zipfile -e "$RUNNER_TEMP/$GMFSS_WHEEL" "$RUNNER_TEMP/gmfss"
           package="$RUNNER_TEMP/gmfss/vsgmfss_fortuna"
           python -I tools/gmfss/export_gmfss.py "$package" --model union --out out
+          # AnimeRun: the same network, its weights in the place of the package's.
+          curl -fsSL --retry 5 --retry-delay 5 -o "$RUNNER_TEMP/animerun.zip" \
+            "https://drive.usercontent.google.com/download?id=$ANIMERUN_FILE&export=download&confirm=t"
+          echo "$ANIMERUN_SHA256  $RUNNER_TEMP/animerun.zip" | sha256sum -c -
+          python -m zipfile -e "$RUNNER_TEMP/animerun.zip" "$RUNNER_TEMP/animerun"
+          weights="$RUNNER_TEMP/animerun/train_log"
+          animerun="$RUNNER_TEMP/gmfss-animerun"
+          cp -r "$package" "$animerun"
+          for name in flownet rife; do cp "$weights/$name.pkl" "$animerun/models/$name.pkl"; done
+          for name in feat metric fusionnet; do cp "$weights/$name.pkl" "$animerun/models/${name}_union.pkl"; done
+          python -I tools/gmfss/export_gmfss.py "$animerun" --model union --out "$RUNNER_TEMP/animerun-out"
+          for part in pair fusion; do
+            mv "$RUNNER_TEMP/animerun-out/gmfss_fortuna_union_$part.onnx" "out/gmfss_animerun_$part.onnx"
+          done
+          curl -fsSL --retry 5 --retry-delay 5 -o "$RUNNER_TEMP/neuflow.pth" "$NEUFLOW_URL"
+          echo "$NEUFLOW_SHA256  $RUNNER_TEMP/neuflow.pth" | sha256sum -c -
+          python -I tools/gmfss/export_gmfss.py "$package" --model union --neuflow "$RUNNER_TEMP/neuflow.pth" --out out
           licenses=tools/gmfss/licenses
           {
             cat "$licenses/ORIGINES.txt"
             printf '\nSHA-256 checksums of the graphs\n\n'
-            (cd out && sha256sum gmfss_fortuna_union*.onnx)
-            for license in GMFSS-Fortuna-MIT.txt vs-gmfss-fortuna-MIT.txt GMFlow-Apache-2.0.txt IFNet-RIFE-MIT.txt; do
+            (cd out && sha256sum gmfss_*.onnx)
+            for license in GMFSS-Fortuna-MIT.txt vs-gmfss-fortuna-MIT.txt GMFlow-Apache-2.0.txt IFNet-RIFE-MIT.txt \
+                           NeuFlow_v2-Apache-2.0.txt; do
               printf '\n%s\n\n' "$license"
               cat "$licenses/$license"
             done
-          } > out/gmfss-fortuna-union-notices.txt
+          } > out/gmfss-notices.txt
       - name: Checksums
         env:
           NEW_CHECKSUM: ${{ inputs.new_checksum }}
@@ -118,8 +141,8 @@ jobs:
           [[ "$RELEASE" =~ ^models-interp-[0-9]+$ ]] || { echo "::error::release \"$RELEASE\": models-interp-<N> expected"; exit 1; }
           gh release view "$RELEASE" -R "$KIRARI_RELEASE_REPO" >/dev/null 2>&1 \
             || gh release create "$RELEASE" -R "$KIRARI_RELEASE_REPO" --latest=false \
-                 --title "Interpolation models (DistilDRBA, GMFSS Fortuna Union)" \
-                 --notes "ONNX graphs exported by .github/workflows/export-interpolation-models.yml. DistilDRBA (routineLife1, MIT), GMFSS Fortuna Union (98mxr and HolyWu, MIT; GMFlow, Apache 2.0)."
+                 --title "Interpolation models (DistilDRBA, GMFSS)" \
+                 --notes "ONNX graphs exported by .github/workflows/export-interpolation-models.yml. DistilDRBA (routineLife1, MIT), GMFSS Fortuna Union and AnimeRun (98mxr and HolyWu, MIT; GMFlow, Apache 2.0), GMFSS NeuFlow v2 (its motion network: neufieldrobotics, Apache 2.0)."
           present="$(gh release view "$RELEASE" -R "$KIRARI_RELEASE_REPO" --json assets --jq '.assets[].name')"
           mkdir -p "$RUNNER_TEMP/published"
           added=()

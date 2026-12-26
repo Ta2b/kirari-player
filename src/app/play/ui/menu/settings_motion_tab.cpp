@@ -123,13 +123,13 @@ std::string level_name(InterpLevel level) {
     case InterpLevel::Rife425:
       return std::string("RIFE 4.25");
     case InterpLevel::GmfssUnion:
-      return std::string("GMFSS Fortuna Union");
+      return std::string("GMFSS");
   }
   return {};
 }
 
 bool gmfss_available(const SettingsChoices& choices) {
-  return choices.gmfss_available;
+  return !choices.gmfss_versions.empty();
 }
 
 bool interpolation_available(const SettingsChoices& choices) {
@@ -254,6 +254,8 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
     if (!level_present(choice, choices)) continue;
     names.push_back(level_name(choice.level));
     texts.push_back(motion_description(choice));
+    if (choice.level == InterpLevel::GmfssUnion && choices.gmfss_versions.size() > 1)
+      texts.back() += std::string(" ") + i18n::tr("Its version is chosen below.");
   }
   std::vector<panel::ChoiceLine> lines;
   lines.reserve(names.size());
@@ -265,6 +267,52 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
                    "model has its strengths, the heaviest is not best everywhere.")) +
       " " + advice_line(card, Advised::InterpolationLevel);
   panel::tip(i18n::tr("Interpolation"), body, panel::Apply::Reload, {}, lines);
+}
+
+// --- GMFSS version ---
+
+const char* version_description(GmfssVersion version) {
+  switch (version) {
+    case GmfssVersion::FortunaUnion:
+      return i18n::tr("The original, tested the longest. Every size, with CUDA or Vulkan.");
+    case GmfssVersion::AnimeRun:
+      return i18n::tr("Newer training, same cost. More green tint on some flashes. On trial.");
+    case GmfssVersion::NeuFlow:
+      return i18n::tr(
+          "The lightest: about 35 % less work at ×2, 12 % at ×7 (NVIDIA L4, 1080p). CUDA only, up to 2560 × "
+          "1080. On trial.");
+  }
+  return "";
+}
+
+// The version of GMFSS, under the list that names it: shown when there is a choice to make.
+void gmfss_version_combo(PlaySettings& d, const SettingsChoices& choices) {
+  if (d.motion_engine != MotionEngine::Gmfss || choices.gmfss_versions.size() < 2) return;
+  const GmfssVersion reference = panel::defaults().gmfss_version;
+  const auto text = [](GmfssVersion version) { return std::string(label(version)); };
+  bool open = false;
+  {
+    const panel::BoldIf bold(d.gmfss_version != reference);
+    open = panel::begin_combo(panel::left(i18n::tr("GMFSS version")).c_str(), text(d.gmfss_version).c_str());
+  }
+  if (open) {
+    for (const GmfssVersion version : choices.gmfss_versions)
+      if (panel::option(text(version).c_str(), version == d.gmfss_version)) d.gmfss_version = version;
+    ImGui::EndCombo();
+  }
+  panel::reset_on_right_click(d.gmfss_version, reference);
+  std::vector<std::string> names;
+  names.reserve(choices.gmfss_versions.size());
+  for (const GmfssVersion version : choices.gmfss_versions) names.push_back(text(version));
+  std::vector<panel::ChoiceLine> lines;
+  lines.reserve(names.size());
+  for (std::size_t i = 0; i < names.size(); ++i)
+    lines.push_back({.name = names[i], .text = version_description(choices.gmfss_versions[i])});
+  panel::tip(i18n::tr("GMFSS version"),
+             i18n::tr("The networks that follow the motion and draw the in-between frames. Playback resumes "
+                      "at the same spot, to compare them on one scene. Recommended: Fortuna Union, or "
+                      "NeuFlow v2 if the card can't keep up."),
+             panel::Apply::Reload, {}, lines);
 }
 
 // --- Held drawings ---
@@ -543,6 +591,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
                            choices.source_fps));
     interpolation_combo(d, choices, exporting);
     ImGui::BeginDisabled(!on);
+    gmfss_version_combo(d, choices);
     held_drawings_combo(d);
     cubic_warp_checkbox(d);
     ImGui::EndDisabled();

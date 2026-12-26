@@ -340,6 +340,7 @@ std::vector<Entry> make_schema() {
       value("interpolation", "steady_pacing", A::Live, field(&C::steady_pacing)),
       named("interpolation", "engine", A::Varies, field(&C::motion_engine), kMotionEngineCount),
       value("interpolation", "rife_model", A::Varies, field(&C::rife_model)),
+      named("interpolation", "gmfss_version", A::Varies, field(&C::gmfss_version), kGmfssVersionCount),
       value("interpolation", "keep_poses", A::Live, field(&C::keep_poses)),
       value("interpolation", "smooth_held_drawings", A::Reload, field(&C::smooth_drawings)),
       // (interpolation.steady_slow_pans, removed: global motion is always there, is ignored)

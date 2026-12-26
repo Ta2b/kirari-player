@@ -184,10 +184,11 @@ struct ChainEngines {
   std::unique_ptr<gpu::Engine> drba;
   std::unique_ptr<gpu::Engine> rife;  // RIFE image
   std::unique_ptr<gpu::Engine> rife_motion;
-  // GMFSS Fortuna Union (chain_gmfss.cpp): its two graphs.
+  // GMFSS (chain_gmfss.cpp): its two graphs, and the version they are.
   std::unique_ptr<gpu::Engine> gmfss_pair;
   std::unique_ptr<gpu::Engine> gmfss_fusion;
   GmfssUse gmfss_use = GmfssUse::Off;
+  GmfssVersion gmfss_version = GmfssVersion::FortunaUnion;
   bool rife_fused = false;        // rife or rife_motion follows the fused split
   bool rife_cuda_direct = false;  // the weights were loaded directly into our CUDA kernels
   bool drba_fused = false;        // drba is fused DistilDRBA (four engines and glue kernels)

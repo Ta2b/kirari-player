@@ -374,6 +374,8 @@ constexpr std::array kSettingsPages{
     Entry{"libplacebo default", "Défaut de libplacebo"},
     Entry{"the RIFE model loads (prepared the first time for this size)",
           "le modèle RIFE est chargé (préparé la première fois pour cette taille)"},
+    Entry{"the GMFSS version changes (prepared the first time for this size)",
+          "la version de GMFSS change (préparée la première fois pour cette taille)"},
     Entry{"the interpolation engine changes", "le moteur d'interpolation change"},
     Entry{"the interpolation warp turns Catmull-Rom", "le warp de l'interpolation passe en Catmull-Rom"},
     Entry{"the interpolation warp turns bilinear", "le warp de l'interpolation repasse en bilinéaire"},

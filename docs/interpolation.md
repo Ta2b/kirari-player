@@ -6,7 +6,21 @@ The player creates frames between two source frames to follow the display's refr
 |---|---|---|
 | RIFE 4.25, RIFE 4.22 lite | `rife` | CUDA, Vulkan |
 | DistilDRBA v2 lite | `distil_drba` | CUDA, Vulkan |
-| GMFSS Fortuna Union, alone | `gmfss_union` | CUDA, Vulkan |
+| GMFSS (Fortuna Union or AnimeRun), alone | `gmfss_union` | CUDA, Vulkan |
+| GMFSS (NeuFlow v2), alone | `gmfss_union` | CUDA, up to 2560 × 1080 |
+
+GMFSS has three versions (`interpolation.gmfss_version`): Fortuna Union, the default, and two on trial. All ship with the
+player, each with its own two graphs beside RIFE's (`gmfss_fortuna_union_*.onnx`, `gmfss_animerun_*.onnx`,
+`gmfss_neuflow_*.onnx`); the menu offers those that are there.
+
+- **AnimeRun**: the same network with other weights, the same cost and the same fidelity to the exact calculation. Known
+  defect of both, stronger with AnimeRun: a green veil on some flashes.
+- **NeuFlow v2** estimates the motion in GMFlow's place, with a fusion trained again for it: a pair that follows takes
+  16.4 ms instead of 39.9 at 1080p on an L4 at 900 MHz, a created image as long. It has CUDA kernels alone, and the
+  network fails on larger pictures (`neuflow_fits`): elsewhere Fortuna Union plays, and a notice says it. Its wiring in
+  GMFSS (one iteration at a sixteenth, eight at an eighth, half of the picture's size) is our reading of a closed one.
+
+The decision is made by eye, in motion.
 
 RIFE 4.26 and 4.25 lite are retired: a `rife_model` naming them falls back to 4.25 or 4.22 lite
 (`src/chain/plan/interp_retired.h`). Fused RIFE no longer takes a block reduced beyond 1/8, nor 4.25 lite's

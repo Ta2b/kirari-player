@@ -140,9 +140,33 @@ std::string_view label(MotionEngine engine) {
     case MotionEngine::Apple:
       return "Apple (retired)";
     case MotionEngine::Gmfss:
-      return "GMFSS Fortuna Union";
+      return "GMFSS";
   }
   return "RIFE";
+}
+
+std::string_view name(GmfssVersion version) {
+  switch (version) {
+    case GmfssVersion::FortunaUnion:
+      return "fortuna_union";
+    case GmfssVersion::AnimeRun:
+      return "animerun";
+    case GmfssVersion::NeuFlow:
+      return "neuflow_v2";
+  }
+  return "fortuna_union";
+}
+
+std::string_view label(GmfssVersion version) {
+  switch (version) {
+    case GmfssVersion::FortunaUnion:
+      return "Fortuna Union";
+    case GmfssVersion::AnimeRun:
+      return "AnimeRun";
+    case GmfssVersion::NeuFlow:
+      return "NeuFlow v2";
+  }
+  return "Fortuna Union";
 }
 
 std::string_view name(SpanOrder order) {
@@ -463,6 +487,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   if (engine_ready) {
     s.motion_engine = wanted.motion_engine;
     s.rife_model = wanted.rife_model;
+    s.gmfss_version = wanted.gmfss_version;
     s.span_order = wanted.span_order;
     s.rife_fused = wanted.rife_fused;
     s.drba_fused = wanted.drba_fused;
@@ -681,6 +706,7 @@ PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, const Op
   if (!rife_loaded || opened == nullptr || !opened->loaded) return base;
   base.motion_engine = opened->loaded->motion_engine;
   base.rife_model = opened->loaded->rife_model;
+  base.gmfss_version = opened->loaded->gmfss_version;
   base.span_order = opened->loaded->span_order;
   base.rife_fused = opened->loaded->rife_fused;
   base.drba_fused = opened->loaded->drba_fused;
@@ -702,6 +728,9 @@ std::vector<std::string> engine_reasons(const PlaySettings& running, const PlayS
   add_rife_option_reasons(reopen, base, wanted);
   if (wanted.motion_engine == MotionEngine::Rife && base.rife_model != wanted.rife_model)
     reopen.emplace_back(i18n::tr("the RIFE model loads (prepared the first time for this size)"));
+  if (wanted.motion_engine == MotionEngine::Gmfss && base.motion_engine == MotionEngine::Gmfss &&
+      base.gmfss_version != wanted.gmfss_version)
+    reopen.emplace_back(i18n::tr("the GMFSS version changes (prepared the first time for this size)"));
   add_warp_order_reason(reopen, base, wanted);
   return reopen;
 }

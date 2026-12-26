@@ -31,6 +31,13 @@ inline bool motion_off_for_rate(const ChainSettings& s, double fps) {
   return s.rife_factor >= 2 && !anime_rate(fps);
 }
 
+// NeuFlow estimates GMFSS's motion for an image of this size. Beyond these pixels the network itself, in
+// FP32, finds motions wrong by over a hundred pixels (docs/cuda-kernels.md, "GMFSS's networks").
+inline constexpr int kNeuflowMostPixels = 2560 * 1080;
+constexpr bool neuflow_fits(int width, int height) {
+  return width * height <= kNeuflowMostPixels;
+}
+
 // Anime4K asked for on an HDR source, which it does not upscale: its networks learned on SDR
 // (screen/placebo_screen.cpp).
 inline bool anime4k_off_for_hdr(const ChainSettings& s, bool source_hdr) {

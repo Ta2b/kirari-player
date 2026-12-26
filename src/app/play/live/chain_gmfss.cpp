@@ -1,4 +1,4 @@
-// GMFSS Fortuna Union in the chain (upscale_gmfss.cpp): its two graphs found next to RIFE, fixed to
+// GMFSS in the chain (upscale_gmfss.cpp): its two graphs found next to RIFE, fixed to
 // playback's padded planes, built then loaded at the work size, on an engine that runs them
 // (BackendCaps::gmfss). CUDA and Vulkan have kernels for both graphs; under Vulkan, a graph cut in pieces
 // that is refused sends both back to the whole graphs, whose features are stored otherwise. A refusal of
@@ -16,6 +16,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/settings/paths.h"
+#include "chain/plan/source_fit.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "kernels/spec/gmfss.h"
@@ -106,10 +107,21 @@ GmfssLoad::Loaded GmfssLoad::engines(const GmfssForm& form) const {
   return Engines{.pair = std::move(**pair), .fusion = std::move(**fusion)};
 }
 
-void configure_gmfss(ChainEngines& c, WorkSize size) {
+// The version to look for: Fortuna Union where NeuFlow does not play, with a notice.
+GmfssVersion playable_version(Player& p, GmfssVersion asked, bool on_cuda, WorkSize size) {
+  if (asked != GmfssVersion::NeuFlow || (on_cuda && neuflow_fits(size.width, size.height))) return asked;
+  log_channel("app")->info("GMFSS {}: not on this engine or at {}x{}, {} instead", label(asked), size.width,
+                           size.height, label(GmfssVersion::FortunaUnion));
+  p.add_notice(on_cuda ? i18n::ui_tr("GMFSS NeuFlow v2 stops at 2560 × 1080: Fortuna Union plays instead")
+                       : i18n::ui_tr("GMFSS NeuFlow v2 needs CUDA: Fortuna Union plays instead"));
+  return GmfssVersion::FortunaUnion;
+}
+
+void configure_gmfss(ChainEngines& c, WorkSize size, GmfssVersion version) {
   const auto log = log_channel("app");
   c.gmfss_use = GmfssUse::Only;
-  log->info("GMFSS union: every instant at {}x{}", size.width, size.height);
+  c.gmfss_version = version;
+  log->info("GMFSS {}: every instant at {}x{}", label(version), size.width, size.height);
 }
 
 }  // namespace
@@ -146,7 +158,8 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const bool on_cuda = caps.name == "cuda";
   // An old export can remain in a personal folder ahead of the package's new models.
   std::string dropped;
-  const auto usable = find_usable_gmfss(c.model_places, dropped);
+  const GmfssVersion asked = playable_version(p, settings.gmfss_version, on_cuda, c.work);
+  const auto usable = find_any_gmfss(c.model_places, asked, dropped);
   if (!usable) {
     log->warn("GMFSS union refused ({}): {}", usable.error().detail, without);
     p.add_notice(i18n::ui_tr("GMFSS: model not found, RIFE plays instead"));
@@ -154,6 +167,9 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   }
   if (!dropped.empty())
     log->warn("GMFSS union: {}; {} instead", dropped, core::to_utf8(usable->pair.filename()));
+  if (usable->version != asked)
+    p.add_notice(i18n::ui_tr_format("GMFSS {}: model not found, {} plays instead", label(asked),
+                                    label(usable->version)));
   const GmfssModels& chosen = *usable;
   const WorkSize size = c.work;
   const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height, kernels::kGmfssAlign);
@@ -191,7 +207,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   c.gmfss_pair = std::move((*engines)->pair);
   c.gmfss_fusion = std::move((*engines)->fusion);
   if (on_cuda) c.native_networks.push_back(std::move(fixed->judged));
-  configure_gmfss(c, size);
+  configure_gmfss(c, size, chosen.version);
   return true;
 }
 

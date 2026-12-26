@@ -385,6 +385,7 @@ TEST_CASE("a chain setting made by hand shows, not a playback setting", "[auto_c
         +[](kirari::app::play::PlaySettings& s) {
           s.motion_engine = s.motion_engine == MotionEngine::Gmfss ? MotionEngine::Rife : MotionEngine::Gmfss;
         },
+        +[](kirari::app::play::PlaySettings& s) { s.gmfss_version = GmfssVersion::AnimeRun; },
         +[](kirari::app::play::PlaySettings& s) { s.model = s.model + "x"; },
         +[](kirari::app::play::PlaySettings& s) {
           s.downscale = s.downscale == Downscale::Area ? Downscale::Hermite : Downscale::Area;

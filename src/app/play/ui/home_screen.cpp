@@ -164,13 +164,14 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   const std::optional<DrbaModel> drba_file = find_distil_drba(places);
   const bool drba = drba_file.has_value();
   const bool on_cuda = cuda_backend_present(h.paths);
-  // Every engine of the player runs GMFSS: offered as soon as its graphs are there, the open engine confirms
-  // it (BackendCaps::gmfss).
-  GmfssMenuProbe probe;
-  const GmfssAvailability gmfss = probe.read(places);
-  const std::optional<DisplayFacts> display = window_display(h.screen.window());
   const std::optional<core::EngineId> engine =
       engine_to_open(gpu_facts(h.screen), engines_here(h.paths), st.engines);
+  // Every engine of the player runs GMFSS: offered as soon as its graphs are there, the open engine confirms
+  // it (BackendCaps::gmfss). CUDA alone runs NeuFlow's version.
+  const GmfssSupport support{.any = true, .neuflow = engine == core::EngineId::Cuda};
+  GmfssMenuProbe probe;
+  std::vector<GmfssVersion> gmfss = offered_gmfss(probe, places, support);
+  const std::optional<DisplayFacts> display = window_display(h.screen.window());
   SettingsChoices choices{
       .models = model ? model->available : std::vector<std::string>{},
       .default_model = model ? model->default_name : std::string(),
@@ -184,13 +185,13 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .span_tiers =
           model ? span_tiers(model->path, {.native = native_span_here(h, st, on_cuda)}) : TierSupport{},
       .distil_drba_available = drba,
-      .gmfss_available = gmfss.available,
+      .gmfss_versions = std::move(gmfss),
       .rife_loaded = false,
       .rife_models = rife ? rife->available : std::vector<std::string>{},
       .default_rife_model = rife ? rife->default_name : std::string(),
       .rife_folder = places.empty() ? std::string() : core::to_utf8(places.front()),
       .refresh_motion_models =
-          motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), true, std::move(probe)),
+          motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), support, std::move(probe)),
       .engine_in_use = engine,
       // Without the module, the box only has Vulkan: no card to blame.
       .engine_note = on_cuda ? fallback_note(st.engines, engine, gpu_facts(h.screen)) : std::string(),
