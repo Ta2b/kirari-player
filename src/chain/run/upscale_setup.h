@@ -91,9 +91,9 @@ struct UpscaleSetup {
   bool late_fate = false;
   // "Smooth held drawings" (play.toml interpolation.smooth_held_drawings, --smooth-drawings): a drawing held
   // over two to kSmoothMaxHold sources, followed by a new drawing already read, blends into a single motion
-  // (rife_plan.h, smooth_hold_u) instead of staying frozen and then jumping. RIFE motion only, without kept
-  // poses; the stage then reads up to kSmoothMaxHold - 1 frames ahead (frames_ahead). A longer hold, or a cut
-  // one, keeps the source pace.
+  // (rife_plan.h, smooth_hold_u) instead of staying frozen and then jumping. RIFE motion or GMFSS, without
+  // kept poses; the stage then reads up to kSmoothMaxHold - 1 frames ahead (frames_ahead). A longer hold, or
+  // a cut one, keeps the source pace.
   bool smooth_drawings = false;
   GmfssSetup gmfss;  // GMFSS Fortuna Union (upscale_gmfss.cpp)
   // The filter that reads the frames at the warp of RIFE's motion variant (PlaySettings::cubic_warp).

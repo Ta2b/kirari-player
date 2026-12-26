@@ -155,7 +155,7 @@ std::expected<VerdictShots, Refusal> tfix_verdict_pass(gpu::Backend& backend, gp
 
 // GMFSS union: the pair graph on a pair of frames of width × height, then two instants of splats and fusion,
 // the image cropped; then the next pair, which takes over the first one's features where the engine keeps
-// them (next_gmfss_pair). geometry with kernels::kGmfssAlign.
+// them (next_gmfss_pair) and keeps its poses. geometry with kernels::kGmfssAlign.
 struct GmfssProbe {
   kernels::RifeGeometry geometry;
   int width = 0;

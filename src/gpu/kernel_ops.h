@@ -286,6 +286,28 @@ class KernelOps {
                                                        const Tensor& /*time*/, float /*t*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "soft_splat: missing from this backend"});
   }
+  // Keep poses on GMFSS (kernels/spec/gmfss_poses.h), once per pair: into ratios (kGmfssRatioPlanes planes at
+  // level 1), from motion1_1 of the previous pair, without memory (handle 0) if it was held, and motion0_1,
+  // motion1_1 of this one (ref::gmfss_pose_ratios). All in FP16.
+  virtual std::expected<void, Refusal> gmfss_pose_ratios(const Tensor& /*before*/, const Tensor& /*from_a*/,
+                                                         const Tensor& /*from_b*/, const Tensor& /*ratios*/) {
+    return std::unexpected(
+        Refusal{RefusalCode::FormatUnsupported, "gmfss_pose_ratios: missing from this backend"});
+  }
+  // Then at each instant t of ]0, 1[, before its splats: the motions of the pair scaled by its ratios, each
+  // into another tensor of its shape (ref::gmfss_pose_motion), at most kMaxPosedMotions.
+  static constexpr std::size_t kMaxPosedMotions = 6;
+  struct PosedMotion {
+    int side = 0;
+    Tensor motion;
+    Tensor out;
+  };
+  virtual std::expected<void, Refusal> gmfss_pose_motions(const Tensor& /*ratios*/,
+                                                          std::span<const PosedMotion> /*motions*/,
+                                                          float /*t*/) {
+    return std::unexpected(
+        Refusal{RefusalCode::FormatUnsupported, "gmfss_pose_motions: missing from this backend"});
+  }
   // Device memory, used and total, in bytes, for the statistics; callable from any thread. Nothing if the
   // backend cannot read it.
   struct DeviceMemory {

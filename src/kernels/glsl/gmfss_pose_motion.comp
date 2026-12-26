@@ -1,0 +1,43 @@
+#version 450
+// Keep poses on GMFSS: a motion of the pair scaled by the ratios of its side, for one instant
+// (kernels/spec/gmfss_poses.h). The scale is read from two parameter words, rewritten from one run to the next
+// without re-recording. Reference: kernels/ref/gmfss_poses.cpp (gmfss_pose_motion); same computation as
+// gpu/nvidia/nets/gmfss/poses.cu.
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+#include "kirari_kernels_spec.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) readonly buffer Ratios { KIRARI_TENSOR v[]; } ratios;
+layout(std430, binding = 1) readonly buffer Motion { KIRARI_TENSOR v[]; } motion;
+layout(std430, binding = 2) writeonly buffer Out { KIRARI_TENSOR v[]; } posed;
+layout(std430, binding = 3) readonly buffer Offset { float v; } offset;
+layout(std430, binding = 4) readonly buffer Gain { float v; } gain;
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+  uint square;  // points of the ratios under a point of the motion, along an axis
+  uint side;
+} pc;
+
+void main() {
+  uint x = gl_GlobalInvocationID.x;
+  uint y = gl_GlobalInvocationID.y;
+  if (x >= pc.width || y >= pc.height) return;
+  uint plane = pc.width * pc.height;
+  uint i = y * pc.width + x;
+  uint row = pc.square * pc.width;
+  uint first = pc.side * row * pc.square * pc.height + pc.square * (y * row + x);
+  float sum = 0.0;
+  for (uint j = 0u; j < pc.square; ++j)
+    for (uint k = 0u; k < pc.square; ++k) sum += float(ratios.v[first + j * row + k]);
+  float by = offset.v + gain.v * (sum / float(pc.square * pc.square));
+  posed.v[i] = KIRARI_TENSOR(float(motion.v[i]) * by);
+  posed.v[plane + i] = KIRARI_TENSOR(float(motion.v[plane + i]) * by);
+  float z = float(motion.v[2u * plane + i]);
+  // NaN: the lower bound, like fmaxf.
+  float bounded = z > -KIRARI_GMFSS_METRIC_LIMIT ? min(z, KIRARI_GMFSS_METRIC_LIMIT) : -KIRARI_GMFSS_METRIC_LIMIT;
+  posed.v[2u * plane + i] = KIRARI_TENSOR(bounded * by);
+}

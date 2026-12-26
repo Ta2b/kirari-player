@@ -18,6 +18,7 @@ kirari_add_module(vk_compute
     kernel_types.cpp
     kernels_color.cpp
     kernels_gmfss.cpp
+    kernels_gmfss_poses.cpp
     kernels_planes.cpp
     kernels_slice.cpp
     kernels_window.cpp
@@ -50,6 +51,8 @@ set(tensor_shaders
   "${glsl}/flow_max.comp"
   "${glsl}/frame_stats.comp"
   "${glsl}/gmfss_normalize.comp"
+  "${glsl}/gmfss_pose_motion.comp"
+  "${glsl}/gmfss_pose_ratios.comp"
   "${glsl}/gmfss_splat.comp"
   "${glsl}/gmfss_time.comp"
   "${glsl}/ingest_combine.comp"

@@ -67,6 +67,7 @@ std::expected<void, Refusal> SmoothHold::decide(const DecodedFrame& frame, const
   leading_ = true;
   rank_ = 0;
   hold_ = hold;
+  ++hold_number_;
   far_ = hold > 2;
   const DecodedFrame& target = *shared_.next(hold - 1);
   b_ = source_at(target);

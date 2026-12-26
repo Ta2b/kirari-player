@@ -219,6 +219,30 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     const std::scoped_lock lock(mutex_);
     return splat_ts_;
   }
+  // The motion before (none after a held pair), the one of the pair and the ratios, under those names; then
+  // the instant of each set of scaled motions, in order.
+  std::expected<void, Refusal> gmfss_pose_ratios(const gpu::Tensor& before, const gpu::Tensor& /*from_a*/,
+                                                 const gpu::Tensor& from_b,
+                                                 const gpu::Tensor& /*ratios*/) override {
+    if (auto ok = note("GMFSS ratios before", before.handle); !ok) return ok;
+    if (auto ok = note("GMFSS ratios from b", from_b.handle); !ok) return ok;
+    return note(before.handle != 0 ? "gmfss_pose_ratios" : "gmfss_pose_ratios held");
+  }
+  std::expected<void, Refusal> gmfss_pose_motions(const gpu::Tensor& /*ratios*/,
+                                                  std::span<const gpu::KernelOps::PosedMotion> motions,
+                                                  float t) override {
+    if (motions.size() != kMaxPosedMotions)
+      return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "six motions expected"});
+    note_t(posed_ts_, t);
+    for (const auto& [side, motion, out] : motions) {
+      if (auto ok = note(std::format("GMFSS posed side {}", side), out.handle); !ok) return ok;
+    }
+    return note("gmfss_pose_motions");
+  }
+  std::vector<float> posed_ts() const {
+    const std::scoped_lock lock(mutex_);
+    return posed_ts_;
+  }
   std::expected<void, Refusal> rife_crop(const gpu::Tensor& /*padded*/, const gpu::Tensor& out) override {
     return note("rife_crop", out.handle);
   }
@@ -364,6 +388,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   std::vector<std::string> log_;
   std::vector<std::string> laned_;
   std::vector<float> splat_ts_;
+  std::vector<float> posed_ts_;
   std::map<std::string, std::vector<std::uintptr_t>, std::less<>> targets_;
   int lanes_ = 1;
   gpu::Lane lane_ = gpu::Lane::Upscale;

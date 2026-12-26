@@ -64,11 +64,14 @@ enum class OpCode : std::uint64_t {
   Deband = 53,
   GmfssFrames = 55,
   GmfssSplats = 56,
+  GmfssRatios = 57,
+  GmfssPoses = 58,
 };
-constexpr std::array kOpCodes{OpCode::Resample,  OpCode::RifeCrop,    OpCode::Warp,         OpCode::Ingest,
-                              OpCode::RifeInput, OpCode::ScoresStart, OpCode::FlowMaxStart, OpCode::RifeTime,
-                              OpCode::RifePair,  OpCode::WriteRing,   OpCode::FrameStats,   OpCode::ReadRing,
-                              OpCode::Deband,    OpCode::GmfssFrames, OpCode::GmfssSplats};
+constexpr std::array kOpCodes{
+    OpCode::Resample,    OpCode::RifeCrop,     OpCode::Warp,     OpCode::Ingest,      OpCode::RifeInput,
+    OpCode::ScoresStart, OpCode::FlowMaxStart, OpCode::RifeTime, OpCode::RifePair,    OpCode::WriteRing,
+    OpCode::FrameStats,  OpCode::ReadRing,     OpCode::Deband,   OpCode::GmfssFrames, OpCode::GmfssSplats,
+    OpCode::GmfssRatios, OpCode::GmfssPoses};
 static_assert(
     [] {
       for (std::size_t i = 0; i < kOpCodes.size(); ++i)
@@ -149,6 +152,11 @@ class VulkanKernelOps final : public KernelOps {
   std::expected<void, Refusal> gmfss_frames(const Tensor& a, const Tensor& b, const Tensor& frames) override;
   std::expected<void, Refusal> soft_splat_fill(std::span<const SplatJob> jobs, const Tensor& time,
                                                float t) override;
+  // Keep poses on GMFSS (io/gmfss_poses.cpp): the ratios of a pair, then its motions at an instant.
+  std::expected<void, Refusal> gmfss_pose_ratios(const Tensor& before, const Tensor& from_a,
+                                                 const Tensor& from_b, const Tensor& ratios) override;
+  std::expected<void, Refusal> gmfss_pose_motions(const Tensor& ratios, std::span<const PosedMotion> motions,
+                                                  float t) override;
   std::expected<std::uint64_t, Refusal> frame_stats_start(const Tensor& rgb,
                                                           kernels::FrameTransfer transfer) override;
   std::expected<std::optional<kernels::FrameStats>, Refusal> frame_stats_take(std::uint64_t ticket) override;

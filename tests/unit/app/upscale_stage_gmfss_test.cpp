@@ -258,6 +258,147 @@ TEST_CASE("gpu stage: GMFSS reuses B's three banks without copying their feature
   }
 }
 
+// --- Held drawings ---
+
+namespace {
+
+UpscaleSetup alone(Rig& rig, GmfssEngines& gmfss, Factor factor = {.num = 2, .den = 1}) {
+  UpscaleSetup s = rig.setup(true, factor);
+  s.rife = nullptr;
+  s.gmfss = gmfss.setup(GmfssUse::Only);
+  return s;
+}
+
+}  // namespace
+
+TEST_CASE("gpu stage: GMFSS keeps the poses from the previous pair, still in the other set",
+          "[app][stage][gmfss]") {
+  const bool splats_itself = GENERATE(false, true);
+  const bool keep = GENERATE(false, true);
+  CAPTURE(splats_itself, keep);
+  Rig rig;
+  GmfssEngines gmfss(splats_itself);
+  rig.live->set_keep_poses(keep);
+  rig.start(alone(rig, gmfss, {.num = 3, .den = 1}));
+  rig.feed(1, 5);
+  REQUIRE(rig.collect(13));
+  rig.stage.reset();
+  CHECK(rig.reported().empty());
+  CHECK(rig.backend.count("engine gmfss_pair") == 4);
+  CHECK(rig.backend.count("engine gmfss_fusion") == 8);
+  // Nothing before the first pair: it plays as the plain warp.
+  CHECK(rig.backend.count("gmfss_pose_ratios") == (keep ? 3 : 0));
+  CHECK(rig.backend.count("gmfss_pose_ratios held") == 0);
+  CHECK(rig.backend.posed_ts().size() == (keep ? 6 : 0));
+  if (!keep) return;
+  const auto pairs = rig.backend.targets("GMFSS pair motion1_1");
+  const auto before = rig.backend.targets("GMFSS ratios before");
+  const auto now = rig.backend.targets("GMFSS ratios from b");
+  REQUIRE(pairs.size() == 4);
+  REQUIRE(before.size() == 3);
+  for (std::size_t k = 0; k < before.size(); ++k) {
+    CHECK(before[k] == pairs[k]);
+    CHECK(now[k] == pairs[k + 1]);
+  }
+  // The ratios are taken before the next pair writes over what they read.
+  const std::vector<std::string> log = rig.backend.log();
+  std::size_t written = 0;
+  std::size_t rated = 0;
+  for (const std::string& entry : log) {
+    if (entry == "engine gmfss_pair") ++written;
+    if (entry == "gmfss_pose_ratios") {
+      ++rated;
+      CHECK(written <= rated + 1);
+    }
+  }
+  if (!splats_itself) return;
+  // The fusion reads the scaled motions, never those of the pair.
+  const auto read = rig.backend.targets("GMFSS fusion motion1_1");
+  const auto posed = rig.backend.targets("GMFSS posed side 1");
+  REQUIRE(read.size() == 8);
+  CHECK(read[0] == pairs[0]);
+  CHECK(read[1] == pairs[0]);
+  for (std::size_t k = 2; k < read.size(); ++k) CHECK(read[k] == posed.front());
+}
+
+TEST_CASE("gpu stage: GMFSS with poses, after a held drawing, b appears in the middle without a pass",
+          "[app][stage][gmfss]") {
+  const bool skip_held = GENERATE(true, false);
+  CAPTURE(skip_held);
+  Rig rig;
+  GmfssEngines gmfss;
+  rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 0);  // 2 holds 1's drawing
+  rig.live->set_keep_poses(true);
+  UpscaleSetup s = alone(rig, gmfss);
+  s.skip_held = skip_held;
+  rig.start(std::move(s));
+  rig.feed(1, 4);
+  REQUIRE(rig.collect(skip_held ? 4 : 6));
+  rig.stage.reset();
+  CHECK(rig.reported().empty());
+  CHECK(rig.backend.count("engine gmfss_fusion") == (skip_held ? 1 : 2));
+  // Written again instead of skipped: no displacement before, the pose holds a then changes to b.
+  CHECK(rig.backend.count("gmfss_pose_ratios held") == (skip_held ? 0 : 1));
+  // Skipped, the pair (2, 3) leaves no motion: the next one plays as the plain warp.
+  CHECK(rig.backend.count("gmfss_pose_ratios") == (skip_held ? 0 : 1));
+}
+
+TEST_CASE("gpu stage: GMFSS forgets the poses across a cut", "[app][stage][gmfss]") {
+  Rig rig;
+  GmfssEngines gmfss;
+  rig.backend.score(SourceId{2}, SourceId{3}, 0.9, 1000);
+  rig.live->set_keep_poses(true);
+  rig.start(alone(rig, gmfss));
+  rig.feed(1, 5);
+  REQUIRE(rig.collect(8));
+  rig.stage.reset();
+  CHECK(shape_of(rig.sink.frames()) ==
+        std::vector<std::string>{"1", "1-2", "2", "3", "3-4", "4", "4-5", "5"});
+  // (3, 4) follows the cut, even if the pair across it was computed ahead; (4, 5) follows (3, 4).
+  CHECK(rig.backend.count("gmfss_pose_ratios") == 1);
+  CHECK(rig.backend.count("gmfss_pose_ratios held") == 0);
+}
+
+TEST_CASE("gpu stage: Smooth under GMFSS, one pair from the drawing to the next one serves the hold",
+          "[app][stage][gmfss][smooth]") {
+  const std::uint32_t n = GENERATE(2U, 3U, 6U);  // sources that show drawing 1
+  const bool splats_itself = GENERATE(false, true);
+  CAPTURE(n, splats_itself);
+  Rig rig;
+  GmfssEngines gmfss(splats_itself);
+  for (std::uint32_t k = 1; k < n; ++k) rig.backend.score(SourceId{k}, SourceId{k + 1}, 0.0, 0);
+  for (std::uint32_t k = 3; k <= n; ++k) rig.backend.score(SourceId{2}, SourceId{k}, 0.0, 0);
+  UpscaleSetup s = alone(rig, gmfss);
+  s.smooth_drawings = true;
+  rig.start(std::move(s));
+  const std::uint32_t b = n + 1;
+  rig.feed(1, b + 1);
+  REQUIRE(rig.stage->post(StreamEnd{.epoch = 0}));
+  REQUIRE(rig.collect(2 * n + 3));
+  rig.stage.reset();
+  CHECK(rig.reported().empty());
+  const std::vector<RingFrame> frames = rig.sink.frames();
+  std::vector<std::string> shape{"1"};
+  for (std::uint32_t k = 1; k < n; ++k) {
+    const std::string middle = std::format("{}-{}", k, b);
+    shape.insert(shape.end(), {middle, middle});  // no copy comes out as is
+  }
+  shape.insert(shape.end(), {std::format("{}-{}", n, b), std::to_string(b), std::format("{}-{}", b, b + 1),
+                             std::to_string(b + 1)});
+  CHECK(shape_of(frames) == shape);
+  const auto pairs = rig.backend.gmfss_pairs();
+  CHECK(std::ranges::count(pairs, std::pair{1U, b}) == 1);
+  CHECK(pairs.back() == std::pair{b, b + 1});
+  CHECK(std::ranges::none_of(pairs, [&](const auto& p) { return p.first > 1 && p.first < b; }));
+  // Even steps from the drawing to the next one: k / 2n, then the pair that follows.
+  const std::vector<float> instants = splats_itself ? gmfss.fusion.instants() : rig.backend.splat_ts();
+  REQUIRE(instants.size() == 2 * n);
+  for (std::size_t k = 0; k + 1 < instants.size(); ++k)
+    CHECK(std::abs(static_cast<double>(instants[k]) - static_cast<double>(k + 1) / (2.0 * n)) < 1e-6);
+  CHECK(instants.back() == 0.5F);
+  CHECK(rig.backend.posed_ts().empty());
+}
+
 TEST_CASE("gpu stage: GMFSS refused without its graphs, or alone next to RIFE", "[app][stage][gmfss]") {
   Rig rig;
   GmfssEngines gmfss;

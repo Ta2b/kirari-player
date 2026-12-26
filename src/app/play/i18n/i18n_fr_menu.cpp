@@ -24,6 +24,7 @@ constexpr std::array kMenuTexts{
     Entry{"Unavailable: {}", "Indisponible : {}"},
     Entry{"the source is already HDR", "la source est déjà en HDR"},
     Entry{"RIFE only", "RIFE seulement"},
+    Entry{"RIFE and GMFSS only", "RIFE et GMFSS seulement"},
     Entry{"Auto mode only", "en mode Auto seulement"},
     Entry{"GMFSS version", "Version de GMFSS"},
     Entry{"The original, tested the longest. Every size, with CUDA or Vulkan.",
@@ -55,8 +56,9 @@ constexpr std::array kMenuTexts{
         "Un dessin tenu 2 à 6 images glisse vers le suivant. Change le rythme de l'animation et lit plus "
         "d'images à l'avance."},
     Entry{"Every frame is interpolated the same way.", "Chaque image est interpolée de la même façon."},
-    Entry{"How RIFE treats drawings held for several frames. Recommended: Keep poses.",
-          "Comment RIFE traite les dessins tenus plusieurs images. Recommandé : Garder les poses."},
+    Entry{
+        "How RIFE and GMFSS treat drawings held for several frames. Recommended: Keep poses.",
+        "Comment RIFE et GMFSS traitent les dessins tenus plusieurs images. Recommandé : Garder les poses."},
     Entry{"Light and clean. Speed: no cost.", "Léger et propre. Vitesse : sans coût."},
     Entry{"Sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.",
           "Bords plus nets quand l'image est agrandie. Vitesse : quelques % du temps de la carte en 4K."},

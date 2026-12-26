@@ -577,6 +577,10 @@ TEST_CASE("ChainEngines::upscale wires the Catmull-Rom warp and the trial option
   CHECK_FALSE(setup.late_fate);  // without a playback clock
   without_motion.smooth_drawings = true;
   CHECK_FALSE(without_motion.held_extras().smooth_drawings);
+  ChainEngines gmfss;
+  gmfss.smooth_drawings = true;
+  gmfss.gmfss_use = GmfssUse::Only;
+  CHECK(gmfss.held_extras().smooth_drawings);
   const UpscaleSetup plain = without_motion.upscale(s, nullptr, nullptr, 1920, 1080, {});
   CHECK_FALSE(plain.smooth_drawings);
   CHECK_FALSE(plain.skip_held);

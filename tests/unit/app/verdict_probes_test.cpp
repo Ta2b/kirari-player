@@ -201,6 +201,21 @@ class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
     splats.push_back(t);
     return {};
   }
+  std::expected<void, Refusal> gmfss_pose_ratios(const gpu::Tensor& before, const gpu::Tensor& /*from_a*/,
+                                                 const gpu::Tensor& from_b,
+                                                 const gpu::Tensor& /*ratios*/) override {
+    rated.emplace_back(before.handle, from_b.handle);
+    return {};
+  }
+  std::expected<void, Refusal> gmfss_pose_motions(const gpu::Tensor& /*ratios*/,
+                                                  std::span<const PosedMotion> motions, float t) override {
+    if (motions.size() != kMaxPosedMotions)
+      return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "six motions expected"});
+    posed.push_back(t);
+    return {};
+  }
+  std::vector<std::pair<std::uintptr_t, std::uintptr_t>> rated;  // motion1_1 before, and of the pair
+  std::vector<float> posed;                                      // instants of the scaled motions
   // A tensor reads back as it was written, an output as zeros: the passes' images are not judged here, only
   // their calls.
   std::expected<void, Refusal> write_tensor(const gpu::Tensor& tensor,
@@ -510,6 +525,11 @@ TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the firs
   CHECK((*shots)[2].what == "pair 1 t 0.25");
   CHECK((splats_itself ? fusion.instants : backend.splats) == std::vector<float>{0.25F, 0.5F, 0.25F});
   CHECK((splats_itself ? backend.splats : fusion.instants).empty());
+  // The second pair keeps its poses from the motion of the first one, which it left in place.
+  CHECK(backend.posed == std::vector<float>{0.25F});
+  REQUIRE(backend.rated.size() == 1);
+  CHECK(backend.rated[0].first != 0);
+  CHECK(backend.rated[0].first != backend.rated[0].second);
   for (const VerdictShot& shot : *shots)
     CHECK(shot.floors.line_db == gmfss_verdict_floors(kWidth, kHeight).line_db);
 }

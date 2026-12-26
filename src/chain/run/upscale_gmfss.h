@@ -4,6 +4,10 @@
 // the fusion does them itself (Engine::next_instant), or reads those of the backend.
 //
 // GMFSS alone (GmfssUse::Only): the fusion at each instant, like RIFE image, without RIFE.
+//
+// Held drawings, as under RIFE motion: Smooth gives the pair its right frame and its instants
+// (upscale_smooth.h); keep the poses scales the motions before the splats (kernels/spec/gmfss_poses.h), from
+// how much each point moved in the previous pair, whose motion is still in the other tensor set.
 #pragma once
 
 #include <array>
@@ -18,6 +22,7 @@
 #include "chain/run/upscale_ahead.h"
 #include "chain/run/upscale_grid.h"
 #include "chain/run/upscale_shared.h"
+#include "chain/run/upscale_smooth.h"
 #include "core/cadence.h"
 #include "core/frame.h"
 #include "core/types.h"
@@ -42,9 +47,20 @@ struct GmfssGraphs {
   // A splat of the batch: the side (0 from a, 1 from b), its source, its motion and its slice of warped.
   struct Splat {
     int side = 0;
+    int level = 1;
     gpu::Tensor source;
     gpu::Tensor motion;
     gpu::Tensor warped;
+  };
+  // Keep the poses: the ratios of the pair, and its motions scaled for one instant, which take the place of
+  // those of the set in what the fusion or the splats read.
+  struct Poses {
+    std::unique_ptr<gpu::TensorBuffer> ratios;
+    std::array<std::unique_ptr<gpu::TensorBuffer>, gpu::KernelOps::kMaxPosedMotions> motions;
+    std::array<std::vector<gpu::KernelOps::PosedMotion>, 2> jobs;  // per set
+    std::array<gpu::Tensor, 2> right;                              // motion1_1 of each set
+    std::vector<gpu::Tensor> inputs;                               // of the fusion, one instant
+    std::vector<std::pair<std::size_t, std::size_t>> ranks;        // among those inputs, of motions
   };
   std::unique_ptr<gpu::TensorBuffer> frames;  // 1 × 6 × ph × pw
   // The pair's outputs are doubled ("half0" and "half0#1"): the next pair, on its lane (gpu::Lane::Pair),
@@ -57,14 +73,15 @@ struct GmfssGraphs {
   bool pushed_before = false;
   std::array<std::vector<Splat>, 2> splats;
   std::vector<gpu::KernelOps::SplatJob> jobs;
+  Poses poses;
   gpu::Tensor time;                        // the fusion's "time" input
   std::unique_ptr<gpu::TensorBuffer> out;  // output of the fusion, 1 × 3 × ph × pw
 };
 
 class GmfssStage {
  public:
-  GmfssStage(StageShared& shared, const LookAhead& next, const OutputGrid& grid)
-      : shared_(shared), next_(next), grid_(grid) {}
+  GmfssStage(StageShared& shared, const LookAhead& next, const SmoothHold& smooth, const OutputGrid& grid)
+      : shared_(shared), next_(next), smooth_(smooth), grid_(grid) {}
   std::expected<void, Refusal> allocate();
 
   // --- The arriving frame ---
@@ -72,6 +89,8 @@ class GmfssStage {
   // Another working frame at the head: its pair must be done, unless it was ahead; taken: the frame is the
   // one LookAhead had ingested.
   void arrive(const DecodedFrame& frame, bool taken);
+  // The pair is judged. runs: it is interpolated; before_held: the previous one held its drawing.
+  void new_pair(bool runs, bool before_held);
   // All the intermediate instants of the pair are skipped for being late.
   void all_late() {
     if (ahead_adopted_) ++ahead_adopted_all_late_;
@@ -88,7 +107,14 @@ class GmfssStage {
   void log() const;
 
  private:
-  std::expected<void, Refusal> run_pair();  // of the current pair, in the other set
+  // What the poses know of the previous pair. Unknown (a cut, a jump, a pair never computed): the instant of
+  // the pair everywhere, like the plain warp.
+  enum class Before : std::uint8_t { Unknown, Still, Moving };
+
+  std::expected<void, Refusal> run_pair();      // of the current pair, in the other set
+  std::expected<void, Refusal> settle_pair();   // the "pair" graph and its ratios, unless already there
+  std::expected<void, Refusal> write_ratios();  // of the current pair, once, if it keeps its poses
+  std::expected<void, Refusal> splat(float t);  // the splats of instant t, by the backend
   // The "pair" graph of (a, b), on its lane, in set.
   std::expected<void, Refusal> enqueue_pair(const WorkFrame& a, const WorkFrame& b, std::uint32_t set);
   bool next_expired() const;  // the deadline of the next pair has passed
@@ -98,12 +124,20 @@ class GmfssStage {
   const UpscaleSetup& setup_ = shared_.setup;
   const SourceFrames& frames_ = shared_.frames;
   const LookAhead& next_;
+  const SmoothHold& smooth_;
   const OutputGrid& grid_;
   GmfssGraphs graphs_;
   std::uint32_t set_ = 0;  // the tensor set of the current pair
   bool pair_ready_ = false;
-  std::uint64_t last_right_ = 0;  // number of B at the last pass of the pair, zero while it is ahead
-  std::uint64_t pairs_ = 0;       // passes of the "pair" graph
+  std::uint64_t last_right_ = 0;          // number of B at the last pass of the pair, zero while it is ahead
+  std::uint64_t pair_hold_ = 0;           // the hold that the current set goes through (SmoothHold::blended)
+  std::array<std::uint64_t, 2> right_{};  // number of B in each set
+  Before before_ = Before::Unknown;
+  bool runs_ = false;    // the current pair is interpolated
+  bool ratios_ = false;  // write_ratios has passed on the current pair
+  bool posed_ = false;   // and the pair keeps its poses
+  std::uint64_t posed_pairs_ = 0;
+  std::uint64_t pairs_ = 0;  // passes of the "pair" graph
   std::uint64_t fusions_ = 0;
 
   bool ahead_queued_ = false;

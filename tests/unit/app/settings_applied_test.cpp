@@ -303,7 +303,11 @@ TEST_CASE("Settings: \"Smooth held drawings\" reopens playback, the session opti
   CHECK_FALSE(poses_kept(smooth));
   CHECK(smooth.keep_poses);
 
-  for (MotionEngine engine : {MotionEngine::DistilDrba, MotionEngine::Gmfss, MotionEngine::Apple}) {
+  // GMFSS offers the same choice as RIFE; DistilDRBA always keeps the poses.
+  smooth.motion_engine = MotionEngine::Gmfss;
+  CHECK(smooth_drawings_requested(smooth));
+  CHECK_FALSE(poses_kept(smooth));
+  for (MotionEngine engine : {MotionEngine::DistilDrba, MotionEngine::Apple}) {
     smooth.motion_engine = engine;
     CHECK(smooth.smooth_drawings);
     CHECK_FALSE(smooth_drawings_requested(smooth));

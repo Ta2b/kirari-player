@@ -1,0 +1,52 @@
+#version 450
+// Keep poses on GMFSS: the ratios of a pair, on a's grid then on b's (kernels/spec/gmfss_poses.h). Reference:
+// kernels/ref/gmfss_poses.cpp (gmfss_pose_ratios); same computation as gpu/nvidia/nets/gmfss/poses.cu.
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+#include "kirari_kernels_spec.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) readonly buffer Before { KIRARI_TENSOR v[]; } before;
+layout(std430, binding = 1) readonly buffer FromA { KIRARI_TENSOR v[]; } from_a;
+layout(std430, binding = 2) readonly buffer FromB { KIRARI_TENSOR v[]; } from_b;
+layout(std430, binding = 3) writeonly buffer Ratios { KIRARI_TENSOR v[]; } ratios;
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+  uint moved;  // 0: the previous pair was held
+} pc;
+
+float ratio_at(uint x, uint y) {
+  uint plane = pc.width * pc.height;
+  uint i = y * pc.width + x;
+  float now = length(vec2(float(from_a.v[i]), float(from_a.v[plane + i])));
+  float was = pc.moved != 0u ? length(vec2(float(before.v[i]), float(before.v[plane + i]))) : 0.0;
+  return (was + KIRARI_POSE_EPSILON) / (was + now + 2.0 * KIRARI_POSE_EPSILON);
+}
+
+// NaN: 0, like fmaxf.
+float on_plane(float at, uint last) {
+  return at > 0.0 ? min(at, float(last)) : 0.0;
+}
+
+void main() {
+  uint x = gl_GlobalInvocationID.x;
+  uint y = gl_GlobalInvocationID.y;
+  if (x >= pc.width || y >= pc.height) return;
+  uint plane = pc.width * pc.height;
+  uint i = y * pc.width + x;
+  ratios.v[i] = KIRARI_TENSOR(ratio_at(x, y));
+  float cx = on_plane(float(x) + float(from_b.v[i]), pc.width - 1u);
+  float cy = on_plane(float(y) + float(from_b.v[plane + i]), pc.height - 1u);
+  uint x0 = uint(cx);
+  uint y0 = uint(cy);
+  uint x1 = min(x0 + 1u, pc.width - 1u);
+  uint y1 = min(y0 + 1u, pc.height - 1u);
+  float ax = cx - float(x0);
+  float ay = cy - float(y0);
+  float top = ratio_at(x0, y0) * (1.0 - ax) + ratio_at(x1, y0) * ax;
+  float bottom = ratio_at(x0, y1) * (1.0 - ax) + ratio_at(x1, y1) * ax;
+  ratios.v[plane + i] = KIRARI_TENSOR(top * (1.0 - ay) + bottom * ay);
+}

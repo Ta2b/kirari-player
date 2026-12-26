@@ -604,9 +604,9 @@ bool interpolates(std::string_view network) {
 // twice the size, ring), DistilDRBA's call that only changes the instant, GMFSS's next pair. 3 for them: the
 // floors of their own. One more for every network: the 40 dB floor and the banding criterion. One more: the
 // tiles of the border, GMFSS's scene, the frames that RIFE and DistilDRBA warp at twice the size, the global
-// motion judged apart from them, and the floors of the three.
+// motion judged apart from them, and the floors of the three. One more for GMFSS: the poses of its next pair.
 int pass_revision(std::string_view network) {
-  return (interpolates(network) ? 3 : 1) + 2;
+  return (interpolates(network) ? 3 : 1) + 2 + (network.starts_with("gmfss") ? 1 : 0);
 }
 
 std::uint32_t judged_trials(const KernelVerdictKey& key) {

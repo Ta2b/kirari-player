@@ -124,6 +124,19 @@ struct GmfssTimePush {
   std::uint32_t count;
 };
 
+struct GmfssRatiosPush {
+  std::uint32_t width;
+  std::uint32_t height;
+  std::uint32_t moved;  // 0: the previous pair was held, its motion is not read
+};
+
+struct GmfssPosePush {
+  std::uint32_t width;
+  std::uint32_t height;
+  std::uint32_t square;  // points of the ratios under a point of the motion, along an axis
+  std::uint32_t side;
+};
+
 struct RgbPairPush {
   std::uint32_t width;
   std::uint32_t height;
@@ -152,6 +165,7 @@ static_assert(sizeof(RgbWindowPush) == 28 && sizeof(RifeConstantsPush) == 12);
 static_assert(sizeof(RifeFramesPush) == 32 && sizeof(RgbPairPush) == 20 && sizeof(FlowMaxPush) == 24);
 static_assert(sizeof(WarpPush) == 48);
 static_assert(sizeof(PanPush) == 8 && sizeof(GmfssSplatPush) == 12 && sizeof(GmfssTimePush) == 4);
+static_assert(sizeof(GmfssRatiosPush) == 12 && sizeof(GmfssPosePush) == 16);
 
 // Constants 0 to 5 of yuv.glsl: format, matrix, range, bytes per sample, interleaved chroma, 4:2:0 chroma,
 // taken from kernels::info.

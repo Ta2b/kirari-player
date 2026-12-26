@@ -43,7 +43,7 @@ the direct kernel of each layer, float sums). Code: `kernel_verdict.h`, `verdict
   SPAN's ring epilogue (`enqueue_ring`, with and without an output) and its moving tiles; for interpolation two instants
   and two consecutive pairs (`rife_time`, `rife_frames`), the warp as played (filter, poses, the law from the middle,
   the frames enlarged to twice the flow's size when SPAN plays), then the global motion on its own, written into the
-  ring, DistilDRBA's call that only changes the instant and GMFSS's second pair.
+  ring, DistilDRBA's call that only changes the instant and GMFSS's second pair, its poses kept.
 - **Not judged**: the other formats a CPU decoder hands over (8-bit planar 4:2:0, 4:2:2, 12-bit 4:2:0), among them an
   AV1 source on a card whose NVDEC does not take it; the poses written straight into a ring slot, as playback does
   (`warp_blend_poses_ring`), seen towards a tensor only; a pair after a still one.

@@ -143,11 +143,13 @@ std::expected<void, Refusal> FakeBackend::enqueue(gpu::Engine& engine, std::span
       ingested_.erase(outputs[0].handle);
     }
   }
-  if (name == "gmfss_pair" || name == "gmfss_fusion") {  // the features the pair writes, or the fusion reads
+  if (name == "gmfss_pair" || name == "gmfss_fusion") {  // what the pair writes, or the fusion reads
     const bool pair = name == "gmfss_pair";
     const auto names = pair ? engine.output_names() : engine.input_names();
     for (std::size_t i = 0; i < names.size(); ++i) {
-      if (!names[i].starts_with("feature") && !names[i].starts_with("source")) continue;
+      if (!names[i].starts_with("feature") && !names[i].starts_with("source") &&
+          !names[i].starts_with("motion"))
+        continue;
       const std::uintptr_t planes = pair ? outputs[i].handle : inputs[i].handle;
       if (auto ok = note(std::format("GMFSS {} {}", pair ? "pair" : "fusion", names[i]), planes); !ok)
         return ok;
