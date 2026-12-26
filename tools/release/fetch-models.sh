@@ -60,10 +60,10 @@ RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$(di
 INTERP_URL="${KIRARI_INTERP_MODELS_URL:-https://github.com/$RELEASE_REPO/releases/download/models-interp-2}"
 INTERP=(
   "40bda3486348dd1ad33f728eeb669f5178e73051bd64ea10c767e0ab8cd17a50 distil_drba_v2_lite.onnx"
-  "8a156ed4745a0bab614bb98eb7e9a55d0ab8b3cd745be9d996ec0f06f0bd7272 gmfss_fortuna_union_pair.onnx"
-  "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3 gmfss_fortuna_union_fusion.onnx"
-  "1e16b9b886bcf4f7faae6cd4060724ffd75ec277ea59742e270a3594510c8bec gmfss_animerun_pair.onnx"
-  "84c53d3a6bebc1619b1f6049614f5ab6b4d24fb61cb3ddc9afb5c19721715722 gmfss_animerun_fusion.onnx"
+  "33d009f91bf670b4fb6007d1fd5c79e34f6d6ff68087c4922363874ccfd8d8ce gmfss_fortuna_union_pair.onnx"
+  "677fba758a7ff273a6ccd2fecbba867bae60c3588e4df3bc33d5560d1162b213 gmfss_fortuna_union_fusion.onnx"
+  "8131eceb17a8781c8181b75d824fd95db9fafa6e8e6aec64e03be57c0612201c gmfss_animerun_pair.onnx"
+  "d3af80a7b301e544a65528c41927c5a83ae369b6cd090804e2762b17b1ebeacd gmfss_animerun_fusion.onnx"
 )
 
 check() {  # sha256 file: a file with a wrong sum is deleted, so that no rerun takes it as good
