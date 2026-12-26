@@ -299,6 +299,7 @@ void gmfss_version_combo(PlaySettings& d, const SettingsChoices& choices) {
   names.reserve(choices.gmfss_versions.size());
   for (const GmfssVersion version : choices.gmfss_versions) names.push_back(text(version));
   std::vector<panel::ChoiceLine> lines;
+  lines.reserve(names.size());
   for (std::size_t i = 0; i < names.size(); ++i)
     lines.push_back({.name = names[i], .text = version_description(choices.gmfss_versions[i])});
   panel::tip(i18n::tr("GMFSS version"),
