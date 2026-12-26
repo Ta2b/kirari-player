@@ -563,17 +563,31 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
                         .y = first_top,
                         .width = first_width,
                         .height = std::max(240.0F * scale, area.height - first_top - 102.0F * scale)};
+  const PanelArea least{.width = std::min(520.0F * scale, area.width),
+                        .height = std::min(260.0F * scale, area.height)};
   const bool switched = std::exchange(backdrop_, backdrop) != backdrop;
   const PanelRect wanted = fixed ? fixed_panel(area, first_width, 520.0F * scale, 600.0F * scale - pad)
-                                 : size_.target(area, first);
+                                 : size_.target(area, first, least);
   const ImGuiCond imposed =
       fixed || switched || size_.area_changed() ? ImGuiCond_Always : ImGuiCond_Appearing;
   ImGui::SetNextWindowPos({pad + wanted.x, pad + wanted.y}, imposed);
   ImGui::SetNextWindowSize({wanted.width, wanted.height}, imposed);
-  if (!fixed)
-    ImGui::SetNextWindowSizeConstraints(
-        {std::min(520.0F * scale, area.width), std::min(260.0F * scale, area.height)},
-        {area.width, area.height});
+  if (!fixed) {
+    PanelArea most = area;
+    if (imposed == ImGuiCond_Appearing && window_ != nullptr) {
+      // ImGui only keeps a corner of a dragged window in view: NewFrame has just moved this one to the
+      // pointer, and it is brought back inside before it is drawn.
+      const PanelRect dragged{.x = window_->Pos.x - pad,
+                              .y = window_->Pos.y - pad,
+                              .width = window_->SizeFull.x,
+                              .height = window_->SizeFull.y};
+      const PanelRect kept = kept_inside(dragged, area);
+      if (kept != dragged) ImGui::SetNextWindowPos({pad + kept.x, pad + kept.y});
+      most = room_to_resize(kept, area, io.MousePos.x - pad, io.MousePos.y - pad);
+    }
+    ImGui::SetNextWindowSizeConstraints({least.width, least.height}, {std::max(least.width, most.width),
+                                                                      std::max(least.height, most.height)});
+  }
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
   return fixed ? kFlags | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize : kFlags;

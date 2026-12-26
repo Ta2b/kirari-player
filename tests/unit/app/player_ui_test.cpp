@@ -137,6 +137,36 @@ class PlayedEpisode {
              static_cast<float>(height_) - y * scale_, now_, actions);
     for (int i = 0; i < 40; ++i) static_cast<void>(ui_->frame(now_ += kUiFrameUs, view_, actions));
   }
+  // The settings menu, opened and settled.
+  const ImGuiWindow& open_settings() {
+    ui_->open_settings();
+    settle_settings();
+    const ImGuiWindow* menu = ImGui::FindWindowByName("###settings");
+    REQUIRE(menu != nullptr);
+    REQUIRE(menu->WasActive);
+    return *menu;
+  }
+  // The left button held from one point to the other; seen is called after each frame.
+  template <class Seen>
+  void drag(ImVec2 from, ImVec2 to, Seen seen) {
+    point_at(*ui_, from.x, from.y, now_, actions);
+    settle_settings();
+    button(SDL_EVENT_MOUSE_BUTTON_DOWN, from);
+    constexpr int kSteps = 12;
+    for (int i = 0; i <= kSteps; ++i) {
+      const float t = static_cast<float>(i) / kSteps;
+      point_at(*ui_, from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, now_, actions);
+      draw_once();
+      seen();
+    }
+    button(SDL_EVENT_MOUSE_BUTTON_UP, to);
+    settle_settings();
+  }
+  void resize_window(int width, int height) {
+    REQUIRE(SDL_SetWindowSize(hidden_.get(), width, height));
+    REQUIRE(SDL_SyncWindow(hidden_.get()));
+  }
+  void draw_once() { static_cast<void>(ui_->frame(now_ += kUiFrameUs, view_, actions)); }
   void set_next(const std::string& title, bool goes_on = true) {
     ui_->set_episodes("Episode 1", title, goes_on);
   }
@@ -159,6 +189,21 @@ class PlayedEpisode {
   std::vector<Input> actions;
 
  private:
+  void settle_settings() {
+    for (int i = 0; i < 4; ++i) draw_once();
+  }
+  void button(SDL_EventType type, ImVec2 at) {
+    SDL_Event event{};
+    event.type = type;
+    event.common.timestamp = SDL_GetTicksNS();
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.clicks = 1;
+    event.button.x = at.x;
+    event.button.y = at.y;
+    ui_->handle(event, now_, actions);
+    draw_once();
+  }
+
   HiddenWindow hidden_;
   FontSearch fonts_ = FontSearch::start();
   std::unique_ptr<PlayerUi> ui_;
@@ -271,6 +316,71 @@ TEST_CASE("Home: the arrows leave the videos to resume alone behind an open list
   (*ui)->handle(escape, host_now_us(), actions);
   compose();
   CHECK_FALSE(view.behind);
+}
+
+// The whole menu within the player's window, whose size ImGui took at the last frame.
+bool in_view(const ImGuiWindow& menu) {
+  const ImVec2 room = ImGui::GetIO().DisplaySize;
+  return menu.Pos.x >= 0.0F && menu.Pos.y >= 0.0F && menu.Pos.x + menu.Size.x <= room.x &&
+         menu.Pos.y + menu.Size.y <= room.y;
+}
+
+TEST_CASE("The settings menu, dragged by its title, stops at the window's edges", "[app][ui]") {
+  PlayedEpisode played(1600, 900, 100, 1);
+  const ImGuiWindow& menu = played.open_settings();
+  const ImVec2 size = menu.Size;
+  const auto title = [&] { return ImVec2(menu.Pos.x + size.x * 0.5F, menu.Pos.y + 10.0F); };
+  const auto check = [&] {
+    CHECK(in_view(menu));
+    CHECK(menu.Size.x == size.x);
+    CHECK(menu.Size.y == size.y);
+  };
+  const float before = menu.Pos.x;
+  played.drag(title(), {-300.0F, -300.0F}, check);
+  CHECK(menu.Pos.x < before);
+  const ImVec2 corner = menu.Pos;
+  played.drag(title(), {1900.0F, 1200.0F}, check);
+  CHECK(menu.Pos.x > corner.x);
+  CHECK(menu.Pos.y > corner.y);
+  // The player's window made smaller, the menu against its bottom right corner.
+  played.resize_window(800, 500);
+  for (int i = 0; i < 3; ++i) {
+    played.draw_once();
+    REQUIRE(ImGui::GetIO().DisplaySize.x == 800.0F);
+    CHECK(in_view(menu));
+  }
+}
+
+TEST_CASE("An edge of the settings menu, dragged, stops at the window's and leaves the other one",
+          "[app][ui]") {
+  PlayedEpisode played(1600, 900, 100, 1);
+  const ImGuiWindow& menu = played.open_settings();
+  played.drag({menu.Pos.x + menu.Size.x * 0.5F, menu.Pos.y + 10.0F}, {800.0F, 60.0F}, [] {});
+  const float left = menu.Pos.x;
+  const float width = menu.Size.x;
+  played.drag({left + width - 1.0F, menu.Pos.y + 300.0F}, {1900.0F, menu.Pos.y + 300.0F}, [&] {
+    CHECK(in_view(menu));
+    CHECK(menu.Pos.x == left);
+  });
+  CHECK(menu.Size.x > width);
+  const float right = menu.Pos.x + menu.Size.x;
+  played.drag({left + 1.0F, menu.Pos.y + 300.0F}, {-300.0F, menu.Pos.y + 300.0F}, [&] {
+    CHECK(in_view(menu));
+    CHECK(menu.Pos.x + menu.Size.x == right);
+  });
+  CHECK(menu.Pos.x < left);
+}
+
+TEST_CASE("A drag on an empty part of the settings menu does not move it", "[app][ui]") {
+  PlayedEpisode played(1600, 900, 100, 1);
+  const ImGuiWindow& menu = played.open_settings();
+  const ImVec2 at = menu.Pos;
+  // The footer, to the right of Undo and Redo.
+  const ImVec2 empty(menu.Pos.x + menu.Size.x - 120.0F, menu.Pos.y + menu.Size.y - 25.0F);
+  played.drag(empty, {empty.x - 300.0F, empty.y - 200.0F}, [&] {
+    CHECK(menu.Pos.x == at.x);
+    CHECK(menu.Pos.y == at.y);
+  });
 }
 
 // Whether this frame draws over the windows, where the short messages and the notices go.
