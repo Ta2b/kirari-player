@@ -1,0 +1,53 @@
+#version 450
+// The image of the IFNet of GMFSS Fortuna Union (kernels/spec/gmfss.h): the half images moved by the flows of the four
+// blocks, then blended by their mask. In full precision, each value rounded to FP16 where the exported graph rounds
+// it.
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_GOOGLE_include_directive : require
+#include "rife_fused.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;  // two pixels of a row each
+
+layout(std430, binding = 0) writeonly buffer Image { uint v[]; } image;  // three planes, halves by pairs
+#define KIRARI_SAMPLED_AT 1
+#include "gmfss_ifnet.glsl"
+// Of the last block, a texel per pixel.
+layout(binding = KIRARI_SAMPLED_AT + 8) uniform sampler2D flows_whole;
+layout(binding = KIRARI_SAMPLED_AT + 9) uniform sampler2D masks_whole;
+
+layout(push_constant) uniform Push {
+  uint height;
+  uint width;
+} pc;
+
+vec3 moved(sampler2D texels, uvec2 at, vec2 flow) {
+  const FusedTap t = pixel_tap(at.x, at.y, flow.x, flow.y, pc.width, pc.height);
+  const vec3 p00 = texelFetch(texels, ivec2(t.x0, t.y0), 0).rgb, p10 = texelFetch(texels, ivec2(t.x1, t.y0), 0).rgb;
+  const vec3 p01 = texelFetch(texels, ivec2(t.x0, t.y1), 0).rgb, p11 = texelFetch(texels, ivec2(t.x1, t.y1), 0).rgb;
+  vec3 v;
+  [[unroll]] for (uint c = 0u; c < 3u; ++c)
+    v[c] = rounded(bilinear_blend(p00[c], p10[c], p01[c], p11[c], t.wx, t.wy));
+  return v;
+}
+
+vec3 pixel(uvec2 at) {
+  const vec2 centre = vec2(at) + 0.5;
+  const vec4 flow = flow_at(centre) + texelFetch(flows_whole, ivec2(at), 0);
+  const float mask = mask_at(centre) + texelFetch(masks_whole, ivec2(at), 0).r;
+  const float share = rounded(1.0 / (1.0 + exp(-mask))), rest = rounded(1.0 - share);
+  const vec3 a = moved(image_a, at, flow.xy), b = moved(image_b, at, flow.zw);
+  vec3 v;
+  [[unroll]] for (uint c = 0u; c < 3u; ++c) {
+    precise float sum = rounded(a[c] * share) + rounded(b[c] * rest);
+    v[c] = rounded(sum);  // packHalf2x16 rounds toward zero on Turing: 2 dB of the image
+  }
+  return v;
+}
+
+void main() {
+  const uvec2 at = uvec2(2u * gl_GlobalInvocationID.x, gl_GlobalInvocationID.y);
+  if (at.x >= pc.width || at.y >= pc.height) return;
+  const vec3 left = pixel(at), right = pixel(at + uvec2(1u, 0u));
+  [[unroll]] for (uint c = 0u; c < 3u; ++c)
+    image.v[((c * pc.height + at.y) * pc.width + at.x) / 2u] = packHalf2x16(vec2(left[c], right[c]));
+}

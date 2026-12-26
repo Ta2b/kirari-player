@@ -9,9 +9,9 @@
 #include <string_view>
 #include <vector>
 
+#include "gpu/vulkan/backend/nets/launch.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/refuse.h"
-#include "kirari_vk_backend_spirv.h"
 
 namespace kirari::gpu::vk {
 namespace {
@@ -62,19 +62,14 @@ Done record_rife_fused_glue_matrix(PipelineCache& pipelines, Recorder& recorder,
   auto at = std::ranges::copy(textures.images(first), sampled.begin()).out;
   at = std::ranges::copy(textures.flows(), at).out;
   std::ranges::copy(textures.found(static_cast<int>(std::max(tables, 1U)) - 1), at);
-  const PipelineDesc desc{.shader = shader,
-                          .constants = constants,
-                          .buffers = static_cast<std::uint32_t>(buffers.size()),
-                          .sampled = static_cast<std::uint32_t>(sampled.size()),
-                          .linear = true,
-                          .push_bytes = sizeof(push),
-                          .spirv = net::spirv::words(shader),
-                          .subgroup_size = net::matrix_form_subgroup(cut.form)};
-  if (pipelines.rehearses(desc)) return {};
-  auto pipeline = pipelines.get(desc);
-  if (!pipeline) return std::unexpected(pipeline.error());
-  return recorder.dispatch(**pipeline, buffers, sampled, detail::bytes_of(push), {cut.groups, 1, 1},
-                           DispatchOrder::AfterPrevious, textures.key());
+  return record_launch(pipelines, recorder,
+                       {.shader = shader,
+                        .constants = constants,
+                        .buffers = buffers,
+                        .images = {.key = textures.key(), .stored = {}, .sampled = sampled},
+                        .push = detail::bytes_of(push),
+                        .groups = {cut.groups, 1, 1},
+                        .subgroup_size = net::matrix_form_subgroup(cut.form)});
 }
 
 }  // namespace kirari::gpu::vk

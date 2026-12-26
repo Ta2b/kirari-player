@@ -7,14 +7,13 @@
 #ifndef KIRARI_RIFE_FUSED_GLUE_GLSL
 #define KIRARI_RIFE_FUSED_GLUE_GLSL
 
-layout(constant_id = 1) const uint REDUCE = 1;  // the block's input Resize
-
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;  // the instant (plane 6)
 
 #define KIRARI_IMAGES_AT KIRARI_SAMPLED_AT
 #include "rife_fused_images.glsl"
 #define KIRARI_FLOWS_AT KIRARI_SAMPLED_AT + 4
 #include "rife_fused_flow.glsl"
+#include "fused_points.glsl"
 // What block k-1 found, at the size of its flow: the mask and attributes 0 to 2, 3 to 6, then 7.
 layout(binding = KIRARI_SAMPLED_AT + 7) uniform sampler2D found_first;
 layout(binding = KIRARI_SAMPLED_AT + 8) uniform sampler2D found_second;
@@ -26,18 +25,6 @@ layout(push_constant) uniform Push {
   uint out_height;
   uint out_width;
 } pc;
-
-// Without a flow, before the first block, one sample where the four points meet is their mean.
-const uint POINTS = REDUCE > 1u && TABLES > 0u ? 4u : 1u;
-
-// The centre of point o of X_k in the image, in pixels: where its four points meet, or that of the only one.
-vec2 x_centre(uvec2 o) {
-  return (vec2(o) + 0.5) * float(REDUCE);
-}
-
-vec2 x_point(vec2 centre, uint t) {
-  return POINTS == 1u ? centre : centre + vec2(t & 1u, t >> 1u) - 0.5;
-}
 
 float x_instant() {
   return float(input_planes.v[6u * pc.height * pc.width]);  // the same everywhere

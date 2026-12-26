@@ -23,6 +23,8 @@ namespace kirari::gpu::vk {
 
 // The devices whose measurements took these kernels: NVIDIA's cards without cooperative matrices.
 bool rife_holds_weights(const net::Target& target);
+// The device as an engine that has them sees it: their float16 sums are not for the strict setting.
+net::Target rife_held_target(const net::Target& device, bool strict);
 
 // How the glue is cut on a device.
 struct RifeHeldGlueCut {
