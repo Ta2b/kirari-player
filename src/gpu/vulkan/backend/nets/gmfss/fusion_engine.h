@@ -1,7 +1,8 @@
 // The fusion of GMFSS Fortuna Union on the Vulkan backend with its networks cut out
-// (onnx/gmfss_fusion_pieces.h): what the pair wrote, then an instant, to the image at that instant. The
-// splats that the whole graph takes as inputs are part of it (nets/gmfss/splats.h), between two networks of
-// convolutions, each a NetEngine. The same tensors as CUDA's (gpu/nvidia/nets/gmfss/engine.h).
+// (onnx/gmfss_fusion_pieces.h): what the pair wrote, then an instant, to the image at that instant. The IFNet
+// makes a first image from the two half images (nets/gmfss/ifnet.h); the splats that the whole graph takes as
+// inputs are part of it (nets/gmfss/splats.h); the GridNet, a NetEngine, makes the image of them. The same
+// tensors as CUDA's (gpu/nvidia/nets/gmfss/engine.h).
 #pragma once
 
 #include <array>
@@ -17,6 +18,8 @@
 #include "gpu/backend.h"
 #include "gpu/tensor.h"
 #include "gpu/vulkan/backend/backend.h"
+#include "gpu/vulkan/backend/net/program.h"
+#include "gpu/vulkan/backend/nets/gmfss/ifnet.h"
 #include "gpu/vulkan/backend/nets/gmfss/pieces.h"
 #include "gpu/vulkan/backend/nets/gmfss/splats.h"
 #include "gpu/vulkan/backend/sched/queue.h"
@@ -38,11 +41,18 @@ class GmfssFusionEngine final : public Engine {
   // The instants that may wait on the queue, each in a recording of its own.
   static constexpr std::size_t kMaxInstants = 8;
 
-  // pieces: the networks of key, loaded; names: their tensors. Refused: InputMismatch (a piece of another
-  // shape, or that does not read the features by pixel), those of GmfssSplats::create.
+  // The networks of a key: the blocks of its IFNet, with the layers that our kernels make, and its GridNet,
+  // with the names of its tensors.
+  struct Networks {
+    std::array<GmfssIfnet::Block, GmfssIfnet::kBlocks> ifnet;
+    std::unique_ptr<VulkanEngine> grid;
+    onnx::GmfssFusionTensors names;
+  };
+  // Refused: InputMismatch (a GridNet of other shapes, or that does not read the features by pixel), those of
+  // GmfssIfnet::create and of GmfssSplats::create.
   static std::expected<std::unique_ptr<GmfssFusionEngine>, Refusal> create(
-      VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const GmfssPiecesKey& key,
-      const onnx::GmfssFusionTensors& names, std::vector<std::unique_ptr<VulkanEngine>> pieces);
+      VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const net::Target& target,
+      const GmfssPiecesKey& key, Networks networks);
   ~GmfssFusionEngine() override;
   GmfssFusionEngine(const GmfssFusionEngine&) = delete;
   GmfssFusionEngine& operator=(const GmfssFusionEngine&) = delete;
@@ -70,11 +80,15 @@ class GmfssFusionEngine final : public Engine {
                                        std::span<const Tensor> outputs);
 
  private:
-  // The splats of a set of tensors.
+  // What a set of tensors has of its own: the texels of its half images, and the splats.
   struct Steps {
     std::array<BufferView, kInputs> io{};
+    std::unique_ptr<Recording> texels;
     std::unique_ptr<Recording> splats;
-    void retire(RetiredRecordings& retired) { retired.retire(std::move(splats)); }
+    void retire(RetiredRecordings& retired) {
+      retired.retire(std::move(texels));
+      retired.retire(std::move(splats));
+    }
   };
 
   GmfssFusionEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
@@ -83,14 +97,13 @@ class GmfssFusionEngine final : public Engine {
   std::expected<std::unique_ptr<Steps>, Refusal> make_steps(std::span<const BufferView> io);
   // A recording that nothing plays any more, for the instant of this call.
   std::expected<Recording*, Refusal> instant();
-  Done submit(BackendQueue& queue, onnx::GmfssFusionPiece piece, std::span<const BufferView> inputs,
-              const BufferView& output);
 
   VkContext& context_;
   MemoryAllocator& memory_;
   PipelineCache& pipelines_;
-  std::vector<std::unique_ptr<VulkanEngine>> pieces_;
   std::unique_ptr<GmfssSplats> splats_;
+  std::unique_ptr<GmfssIfnet> ifnet_;
+  std::unique_ptr<VulkanEngine> grid_;
   float instant_ = 0.5F;
   std::vector<std::unique_ptr<Recording>> instants_;  // the one played last at the end
   std::vector<std::string> inputs_;

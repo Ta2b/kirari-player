@@ -8,11 +8,11 @@
 
 #include "gpu/vulkan/backend/device/matrix_lanes.h"
 #include "gpu/vulkan/backend/net/tile_place.h"
+#include "gpu/vulkan/backend/nets/launch.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/tfix_fused.h"
-#include "kirari_vk_backend_spirv.h"
 
 namespace kirari::gpu::vk {
 namespace {
@@ -312,17 +312,15 @@ Done record_tfix_fused_head(PipelineCache& pipelines, Recorder& recorder, const 
                              cut.weights_columns ? 1U : 0U};
   const std::array views{window.zone, weights.weights(), weights.bias(), cut.scratch};
   const auto buffers = std::span(views).first(cut.form == net::MatrixForm::Emulated ? 4 : 3);
-  const PipelineDesc desc{
-      .shader = shader,
-      .constants = std::span(constants).first(cut.kernel == TfixHeadKernel::Matrices ? 3 : 2),
-      .buffers = static_cast<std::uint32_t>(buffers.size()),
-      .push_bytes = sizeof(push),
-      .spirv = net::spirv::words(shader),
-      .subgroup_size = on_matrices ? net::matrix_form_subgroup(cut.form) : 0};
-  if (pipelines.rehearses(desc)) return {};
-  auto pipeline = pipelines.get(desc);
-  if (!pipeline) return std::unexpected(pipeline.error());
-  return recorder.dispatch(**pipeline, buffers, {}, detail::bytes_of(push), {cut.groups, 1, 1});
+  return record_launch(
+      pipelines, recorder,
+      {.shader = shader,
+       .constants = std::span(constants).first(cut.kernel == TfixHeadKernel::Matrices ? 3 : 2),
+       .buffers = buffers,
+       .images = {},
+       .push = detail::bytes_of(push),
+       .groups = {cut.groups, 1, 1},
+       .subgroup_size = on_matrices ? net::matrix_form_subgroup(cut.form) : 0});
 }
 
 }  // namespace kirari::gpu::vk

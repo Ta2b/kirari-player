@@ -10,23 +10,13 @@
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
+#include "gpu/vulkan/backend/nets/rife/held.h"
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "lower/import.h"
 #include "onnx/rife_split.h"
 
 namespace kirari::gpu::vk {
-namespace {
-
-// The device as the engine sees it: the kernels that hold their weights sum in float16, which the strict
-// setting refuses (nets/rife/held.h).
-net::Target target_of(const net::Target& device, const BackendOptions& options) {
-  net::Target target = device;
-  target.resident = target.resident && !options.strict_precision;
-  return target;
-}
-
-}  // namespace
 
 std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec& model,
                                                                  const ShapeSet& shapes, Progress& progress) {
@@ -59,7 +49,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
   // (nets/rife/glue.h), and another one the encoder (nets/rife/encoder.h).
   key.matrix_blocks = matrix_glue;
   // Without matrices, on the cards whose registers hold the weights of the ends (nets/rife/held.h).
-  key.fused_ends = matrix_glue || rife_holds_weights(target_of(profile_.target, options_));
+  key.fused_ends =
+      matrix_glue || rife_holds_weights(rife_held_target(profile_.target, options_.strict_precision));
   PrecisionNotice reduced;
   bool reused = true;
   for (std::size_t i = 1 - key.first_block(); i < count; ++i) {
@@ -162,7 +153,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
     }
   }
   auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), layers,
-                                        target_of(profile_.target, options_));
+                                        rife_held_target(profile_.target, options_.strict_precision));
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("fused RIFE loaded: {}×{}, {} blocks, output {}", key->width, key->height, key->plan.blocks,

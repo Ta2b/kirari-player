@@ -110,7 +110,7 @@ set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16 net_conv_re
 # The same compiler takes seconds rather than tens of them over gmflow_attention_matrix as glslc writes it, for
 # code as fast; and under Windows, where a program has a stack of 1 MB, the optimiser overflows it on the
 # variant by eight.
-set(KIRARI_SPIRV_PLAIN net_conv_held_wino_f16p net_conv_held_stride_f16p
+set(KIRARI_SPIRV_PLAIN net_conv_held_wino_f16p net_conv_held_stride_f16p gmfss_ifnet_tables_held
     rife_fused_encode_rows rife_fused_encoding_held rife_fused_finish_held rife_fused_glue_held rife_fused_tables_held
     net_conv_held_sums_f16 net_conv_held_sums_f16_by8 drba_fused_glue_teams drba_fused_glue_teams_by8 tfix_fused_head_teams
     tfix_fused_head_teams_by8

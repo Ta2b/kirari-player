@@ -1,0 +1,31 @@
+#version 450
+// The IFNet of GMFSS Fortuna Union: the last layer of a block and its tables (gmfss_ifnet_tables.glsl), in one launch
+// on cooperative matrices (rife_fused_corners.glsl).
+//
+// The 4 × 4 pixels of a corner, five values each, in tiles: four of flows, one for each row of four pixels, then the
+// mask of the sixteen pixels.
+#define KIRARI_CORNER_TILES 5u
+#include "rife_fused_corners.glsl"
+#define KIRARI_TABLES_AT 3
+#include "gmfss_ifnet_tables.glsl"
+
+void ask(uint o, uint tile, Spot at) {}
+
+void write(uint o, uint tile, uvec4 values, Spot at) {
+  const ivec2 size = 4 * ivec2(pc.f_width, pc.f_height);
+  const ivec2 corner = corner_pixel(at);
+  if (tile == TILES - 1u) {
+    // Two rows of four pixels.
+    [[unroll]] for (int e = 0; e < 8; ++e) {
+      const ivec2 p = corner + ivec2(e % 4, 2 * int(MATRIX_LANE % 2u) + e / 4);
+      if (all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, size)))
+        store_mask(p, bitfieldExtract(values[e / 2], 16 * (e % 2), 16));
+    }
+    return;
+  }
+  const ivec2 first = corner + ivec2(2 * int(MATRIX_LANE % 2u), int(tile));
+  if (any(lessThan(first, ivec2(0))) || any(greaterThanEqual(first, size))) return;
+  [[unroll]] for (int e = 0; e < 2; ++e)
+    imageStore(flow_table, first + ivec2(e, 0),
+               vec4(unpackHalf2x16(values[2 * e]), unpackHalf2x16(values[2 * e + 1])));
+}

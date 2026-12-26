@@ -1,8 +1,7 @@
 #version 450
 // Fused RIFE, the last layer of a block that a glue reads and the texels of its tables (rife_fused_tables.glsl), in
-// one launch, for the cards without cooperative matrices whose registers hold the weights (held_corners.glsl): a group
-// makes four of the thirteen values of a pixel, those of the flow or the next four, or the last five. A step computes
-// the values of a row of points of F, and finishes the pixels of the row before.
+// one launch, for the cards without cooperative matrices whose registers hold the weights (held_tables.glsl): a group
+// makes four of the thirteen values of a pixel, those of the flow or the next four, or the last five.
 //
 // To be compiled without spirv-opt, as net_conv_held_wino_f16p.comp.
 #extension GL_GOOGLE_include_directive : require
@@ -26,96 +25,25 @@ layout(push_constant) uniform Push {
   uint f_width;
 } pc;
 
-uvec4 feature_at(uint point, uint pack) { return feature.v[point * 4u * TEAMS + pack]; }
-#include "held_corners.glsl"
+// By four, half of the groups make the flows, the others the mask and the first attributes.
+const uint SHARES = VALUES == 4u ? 2u : 1u, BIASES = 13u;
+uint first_of(uint share) { return VALUES == 4u ? 4u * share : 8u; }
+#include "held_tables.glsl"
 
-// What the subgroups hand each other, for the rows of two steps: four values, then the fifth ones.
-shared uvec4 passed[2u * LANES];
-shared uint passed_last[2u * LANES];
-
-void pass_sums(int p, const f16vec2 own[MOST]) {
-  const uint at = uint(p & 1) * LANES + gl_LocalInvocationIndex;
-  uvec4 four;
-  [[unroll]] for (uint v = 0u; v < 4u; ++v) four[v] = packFloat2x16(own[v]);
-  passed[at] = four;
-  if (VALUES > 4u) passed_last[at] = packFloat2x16(own[4]);
-}
-// The first two subgroups each finish one of the two pixels that their invocations keep. By a choice: NVIDIA's compiler
-// puts the arrays whose values are indexed by the subgroup in memory.
-float16_t mine(f16vec2 two) { return team == 0u ? two.x : two.y; }
-// The values of that pixel.
-void gather(int p, const f16vec2 own[MOST], const f16vec2 base[MOST], out float16_t total[MOST]) {
-  [[unroll]] for (uint v = 0u; v < VALUES; ++v) total[v] = mine(own[v]) + mine(base[v]);
-  [[unroll]] for (uint t = 1u; t < TEAMS; ++t) {
-    const uint at = uint(p & 1) * LANES + (team + t) % TEAMS * 32u + gl_LocalInvocationIndex % 32u;
-    const uvec4 four = passed[at];
-    [[unroll]] for (uint v = 0u; v < 4u; ++v) total[v] += mine(unpackFloat2x16(four[v]));
-    if (VALUES > 4u) total[4] += mine(unpackFloat2x16(passed_last[at]));
-  }
+vec4 before = vec4(0.0);  // the flow that the table holds
+void ask_table(uint share, ivec2 at) {
+  if (ADD == 1u && VALUES == 4u && share == 0u) before = imageLoad(flow_table, at);
 }
 
-void main() {
-  begin_lane();
-  f_rows = int(pc.f_height);
-  f_columns = int(pc.f_width);
-  // By four, half of the groups make the flows, the others the mask and the first attributes.
-  const uint shares = VALUES == 4u ? 2u : 1u, share = gl_WorkGroupID.x % shares;
-  const uint first_value = VALUES == 4u ? 4u * share : 8u;
-  const int list = list_of(), group = int(gl_WorkGroupID.x / shares), groups = int(gl_NumWorkGroups.x / shares);
-  const int from = group * (list / groups) + min(group, list % groups);
-  const int end = from + list / groups + (group < list % groups ? 1 : 0);
-  if (from == end) return;
-
-  [[unroll]] for (uint k = 0u; k < SHARE / 4u; ++k)
-    hold(k, weights.v[(first_value * TAPS * EACH / 4u + k) * LANES + gl_LocalInvocationIndex]);
-  f16vec2 base[MOST], own[MOST];
-  [[unroll]] for (uint v = 0u; v < VALUES; ++v) {
-    base[v] = f16vec2(bias.v[pair * 13u + first_value + v]);
-    own[v] = f16vec2(0.0);  // no step has made them before the first one
-  }
-  [[unroll]] for (int i = -1; i < 2; ++i) put_row(from + i, asked_row(spot(max(from + i, 0))));
-  barrier();
-
-  Spot leaves = spot(from), enters = spot(from + 2);  // of the row that the step finishes, of the one that it asks for
-  [[dont_unroll]] for (int p = from - 1; p < end; ++p) {
-    // Finishes the row p, computes the row p + 1, asks for the row p + 3.
-    const uvec4 asked = asked_row(enters);
-    const ivec2 at = pixel_of(leaves) + ivec2(team, 0);
-    const bool live = team < 2u && p >= from && at.y >= 0 && at.x < 4 * f_columns;
-    vec4 before = vec4(0.0);
-    if (ADD == 1u && VALUES == 4u && share == 0u && live) before = imageLoad(flow_table, at);
-    float16_t total[MOST];
-    if (team < 2u) gather(p, own, base, total);
-
-    f16vec2 left[MOST];
-    begin_row();
-    take_point(0u, p + 1);
-    take_point(1u, p + 1);
-    own = now;
-    if (live) {
-      vec4 texel = vec4(total[0], total[1], total[2], total[3]);
-      if (VALUES > 4u) {
-        imageStore(found_second, at, texel);
-        imageStore(found_last, at, uvec4(packFloat2x16(f16vec2(total[4], float16_t(0.0))), 0u, 0u, 0u));
-      } else if (share == 0u) {
-        if (ADD == 1u)
-          [[unroll]] for (uint v = 0u; v < 4u; ++v) texel[v] = half_rounded(texel[v] + before[v]);
-        imageStore(flow_table, at, texel);
-      } else {
-        imageStore(found_first, at, texel);
-      }
-    }
-    take_point(2u, p + 1);
-    halve(own, now, 1u);
-    take_point(3u, p + 1);
-    left = now;
-    take_point(4u, p + 1);
-    halve(left, now, 1u);
-    halve(own, left, 2u);
-    pass_sums(p + 1, own);
-    put_row(p + 3, asked);
-    enters = after(enters);
-    if (p >= from) leaves = after(leaves);
-    barrier();
+void store_values(uint share, ivec2 at, const float16_t values[MOST]) {
+  vec4 texel = vec4(values[0], values[1], values[2], values[3]);
+  if (VALUES > 4u) {
+    imageStore(found_second, at, texel);
+    imageStore(found_last, at, uvec4(packFloat2x16(f16vec2(values[4], float16_t(0.0))), 0u, 0u, 0u));
+  } else if (share == 0u) {
+    if (ADD == 1u) [[unroll]] for (uint v = 0u; v < 4u; ++v) texel[v] = half_rounded(texel[v] + before[v]);
+    imageStore(flow_table, at, texel);
+  } else {
+    imageStore(found_first, at, texel);
   }
 }

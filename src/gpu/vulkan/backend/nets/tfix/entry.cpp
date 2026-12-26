@@ -8,11 +8,11 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/vulkan/backend/nets/launch.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/tfix_fused.h"
-#include "kirari_vk_backend_spirv.h"
 
 namespace kirari::gpu::vk {
 namespace {
@@ -255,21 +255,16 @@ Done record_tfix_fused_entry(PipelineCache& pipelines, Recorder& recorder, const
                              centre.sampled(traits),
                              support.sampled(colours),
                              support.sampled(traits)};
-    const PipelineDesc desc{.shader = shader,
-                            .constants = std::span(constants).first(cut.matrices ? 6 : 5),
-                            .buffers = static_cast<std::uint32_t>(buffers.size()),
-                            .sampled = static_cast<std::uint32_t>(sampled.size()),
-                            .linear = true,
-                            .zeros_outside = true,
-                            .push_bytes = sizeof(push),
-                            .spirv = net::spirv::words(shader),
-                            .subgroup_size = cut.matrices ? net::matrix_form_subgroup(tiles.form) : 0};
-    if (pipelines.rehearses(desc)) return {};
-    auto pipeline = pipelines.get(desc);
-    if (!pipeline) return std::unexpected(pipeline.error());
-    if (auto ok = recorder.dispatch(**pipeline, buffers, sampled, detail::bytes_of(push), {groups, 1, 1},
-                                    k == 0 ? DispatchOrder::AfterPrevious : DispatchOrder::BesidePrevious,
-                                    centre.key);
+    if (auto ok = record_launch(
+            pipelines, recorder,
+            {.shader = shader,
+             .constants = std::span(constants).first(cut.matrices ? 6 : 5),
+             .buffers = buffers,
+             .images = {.key = centre.key, .stored = {}, .sampled = sampled, .zeros_outside = true},
+             .push = detail::bytes_of(push),
+             .groups = {groups, 1, 1},
+             .subgroup_size = cut.matrices ? net::matrix_form_subgroup(tiles.form) : 0,
+             .order = k == 0 ? DispatchOrder::AfterPrevious : DispatchOrder::BesidePrevious});
         !ok)
       return ok;
   }

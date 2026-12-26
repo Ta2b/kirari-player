@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 
+#include "kernels/spec/gmfss.h"
 #include "onnx/gmflow_onnx_view.h"
 #include "onnx/gmfss_fused.h"
 #include "onnx/onnx_scan.h"
@@ -24,9 +25,12 @@ struct BlockShape {
   int body;
 };
 
-constexpr std::array<BlockShape, 4> kShapes{
-    {{8, 7, 96, 192}, {4, 12, 64, 128}, {2, 12, 48, 96}, {1, 12, 32, 64}}};
-constexpr int kTailChannels = 24;  // ×2 PixelShuffle: four flow channels and two mask channels
+constexpr BlockShape shape_of(int block, int first, int body) {
+  return {kernels::gmfss_ifnet_reduce(block), kernels::gmfss_ifnet_inputs(block), first, body};
+}
+constexpr std::array<BlockShape, kernels::kGmfssIfnetBlocks> kShapes{
+    {shape_of(0, 96, 192), shape_of(1, 64, 128), shape_of(2, 48, 96), shape_of(3, 32, 64)}};
+constexpr int kTailChannels = kernels::kGmfssIfnetOutputs;
 constexpr std::size_t kLayers = 11;
 
 std::unexpected<Refusal> unsupported(std::string detail) {
@@ -203,26 +207,40 @@ std::expected<SplitPiece, Refusal> block_piece(const ir::Graph& graph, const Onn
                     .outputs = {{.name = tail->outputs[0], .dims = {1, kTailChannels, h / 2, w / 2}}}};
 }
 
-}  // namespace
-
-std::expected<GmfssIfnetBlocks, Refusal> gmfss_ifnet_blocks(std::span<const std::byte> ifnet, int height,
-                                                            int width) {
+std::expected<std::array<SplitPiece, kernels::kGmfssIfnetBlocks>, Refusal> pieces_of(const ir::Graph& graph,
+                                                                                     const OnnxView& view,
+                                                                                     int height, int width) {
   // Two stride-2 convolutions after a reduction by 8: a grid that is a multiple of 32 is needed.
   if (height <= 0 || width <= 0 || height % 32 != 0 || width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "native IFNet: dimensions multiple of 32 expected");
+  std::array<SplitPiece, kernels::kGmfssIfnetBlocks> pieces;
+  for (std::size_t b = 0; b < pieces.size(); ++b) {
+    auto piece = block_piece(graph, view, b, height, width);
+    if (!piece) return std::unexpected(std::move(piece.error()));
+    pieces[b] = std::move(*piece);
+  }
+  return pieces;
+}
+
+}  // namespace
+
+std::expected<std::array<SplitPiece, kernels::kGmfssIfnetBlocks>, Refusal> gmfss_ifnet_pieces(
+    std::span<const std::byte> graph, int height, int width) {
+  auto model = ir::read_onnx(graph);
+  if (!model) return std::unexpected(decoder_refusal(std::move(model.error())));
+  return pieces_of(model->graph, OnnxView(*model), height, width);
+}
+
+std::expected<GmfssIfnetBlocks, Refusal> gmfss_ifnet_blocks(std::span<const std::byte> ifnet, int height,
+                                                            int width) {
   auto model = ir::read_onnx(ifnet);
   if (!model) return std::unexpected(decoder_refusal(std::move(model.error())));
+  const auto pieces = pieces_of(model->graph, OnnxView(*model), height, width);
+  if (!pieces) return std::unexpected(pieces.error());
   if (!inputs_match(model->graph, height, width)) return unsupported("inputs/output of the derived IFNet");
-  const OnnxView view(*model);
-  GmfssIfnetBlocks blocks;
-  std::vector<SplitPiece> pieces;
-  for (std::size_t b = 0; b < blocks.size(); ++b) {
-    auto piece = block_piece(model->graph, view, b, height, width);
-    if (!piece) return std::unexpected(std::move(piece.error()));
-    pieces.push_back(std::move(*piece));
-  }
-  const auto cut = extract_subgraphs(ifnet, pieces);
+  const auto cut = extract_subgraphs(ifnet, *pieces);
   if (!cut) return std::unexpected(cut.error());
+  GmfssIfnetBlocks blocks;
   for (std::size_t b = 0; b < blocks.size(); ++b) {
     auto layers = rife_native_layers((*cut)[b]);
     if (!layers) return std::unexpected(std::move(layers.error()));

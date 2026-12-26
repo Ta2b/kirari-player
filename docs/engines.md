@@ -283,10 +283,13 @@ where they pay off:
   reads it, one read of 16 bytes for eight of 2. When the network loads, they are compared with the portable kernels on
   noise: 40 dB asked on the tokens of each scale, 44 to 45 on an L4 and a T4. If they are refused, the portable kernels
   play.
-  For an image, the graphs are the IFNet and the GridNet, and our kernels splat (`nets/gmfss/splats.h`): an index of
-  each motion gives the sources that reach a pixel and their weights, then the sums are made from it, in float, where
-  the GridNet reads them. Before, atomics on integers added each source to four pixels of tensors that the graph then
-  read. The IFNet takes no kernel with float16 sums: they leave 43 dB of its image, 57 without them.
+  For an image, the graphs are the four blocks of the IFNet and the GridNet. Our kernels join the blocks as they join
+  RIFE's (`nets/gmfss/ifnet.h`): their inputs sampled from textures, what they find in one launch, and their first and
+  last layers with the weights in registers: 6.25 → 2.45 ms on the L4 with matrices. The blocks take no kernel with
+  float16 sums: they left 43 dB of the image, 57 without them.
+  They splat too (`nets/gmfss/splats.h`): an index of each motion gives the sources that reach a pixel and their
+  weights, then the sums are made from it, in float, where the GridNet reads them. Before, atomics on integers added
+  each source to four pixels of tensors that the graph then read.
   Three things come from there and serve every network: InstanceNormalization by lines of 16 bytes, in one dispatch with
   the residual and the activations that follow it (`net/instance_norm.h`; in the encoder, on the T4: 111.5 → 5.3 ms),
   the convolution of an image stored in planes (`net/conv_planes.h`: 49.9 → 3.2 ms), and the LeakyRelu that the

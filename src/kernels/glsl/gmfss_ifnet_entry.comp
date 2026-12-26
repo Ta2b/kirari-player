@@ -1,0 +1,60 @@
+#version 450
+// The IFNet of GMFSS Fortuna Union: the input X of a block, in memory (kernels/spec/gmfss.h).
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_TENSOR_F16
+#include "tensor.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+// 1: X by pixel, sixteen channels, the last ones zero (Nhwc16, read without a copy by the block's first Conv); 0: in
+// planes.
+layout(constant_id = 0) const uint XHWC = 0;
+
+layout(std430, binding = 0) readonly buffer Time { KIRARI_TENSOR v[]; } time;
+layout(std430, binding = 1) writeonly buffer X { KIRARI_TENSOR v[]; } x;
+layout(std430, binding = 1) writeonly buffer XPacked { uvec4 v[]; } x_packed;  // the same, eight halves at a time
+#define KIRARI_SAMPLED_AT 2
+#include "gmfss_ifnet.glsl"
+#include "fused_points.glsl"
+
+layout(push_constant) uniform Push {
+  uint out_height;
+  uint out_width;
+} pc;
+
+void main() {
+  const uvec2 o = gl_GlobalInvocationID.xy;
+  if (o.x >= pc.out_width || o.y >= pc.out_height) return;
+  const vec2 centre = x_centre(o);
+  // All the flows first, which the warps wait for once.
+  vec4 flows[4];
+  [[unroll]] for (uint t = 0u; t < POINTS; ++t) flows[t] = flow_at(x_point(centre, t));
+  vec3 a = vec3(0.0), b = vec3(0.0);
+  vec4 flow = vec4(0.0);
+  [[unroll]] for (uint t = 0u; t < POINTS; ++t) {
+    a += textureLod(image_a, x_point(centre, t) + flows[t].xy, 0.0).rgb;
+    b += textureLod(image_b, x_point(centre, t) + flows[t].zw, 0.0).rgb;
+    flow += flows[t];
+  }
+  const float mean = 1.0 / float(POINTS);
+  a *= mean;
+  b *= mean;
+  flow *= mean / float(REDUCE);
+  // The four points fall between the same texels of the masks, all coarser than X: one sample at their middle is their
+  // mean.
+  const vec2 rest = vec2(float(time.v[0]), mask_at(centre));
+  const uvec4 low = uvec4(packHalf2x16(a.rg), packHalf2x16(vec2(a.b, b.r)), packHalf2x16(b.gb), packHalf2x16(rest));
+  const uvec4 high = uvec4(packHalf2x16(flow.xy), packHalf2x16(flow.zw), 0u, 0u);
+  const uint i = o.y * pc.out_width + o.x;
+  if (XHWC == 1u) {
+    x_packed.v[2u * i] = low;
+    x_packed.v[2u * i + 1u] = high;
+    return;
+  }
+  const uint plane = pc.out_height * pc.out_width, channels = TABLES > 0u ? 12u : 7u;
+  [[unroll]] for (uint c = 0u; c < channels; ++c) {
+    const uint word = c < 8u ? low[c / 2u] : high[(c - 8u) / 2u];
+    x.v[c * plane + i] = KIRARI_TENSOR(unpackHalf2x16(word)[c % 2u]);
+  }
+}
