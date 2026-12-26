@@ -10,6 +10,8 @@ rife/rife_v4.22_lite.onnx
 rife/distil_drba_v2_lite.onnx
 rife/gmfss_fortuna_union_pair.onnx
 rife/gmfss_fortuna_union_fusion.onnx
+rife/gmfss_animerun_pair.onnx
+rife/gmfss_animerun_fusion.onnx
 temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx
 temporalfix/temporalfix_s2_v1_op18_fp16.onnx
 temporalfix/temporalfix_s3_v1_op18_fp16.onnx

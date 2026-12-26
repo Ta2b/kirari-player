@@ -11,9 +11,10 @@
 #                  DistilDRBA v2 lite in fp16 (full flow), exported by the workflow
 #                  export-interpolation-models.yml (tools/drba/export_distil_drba.py, from
 #                  routineLife1/DistilDRBA db51bde, weights/v2_lite.pkl), from the release
-#                  models-interp-1 of the releases repository; DistilDRBA is under the MIT licence
-#                  GMFSS Fortuna Union in fp16 (pair and fusion), exported
-#                  from vsgmfss_fortuna 1.0.0 and taken from models-interp-1; licences next to it
+#                  models-interp-2 of the releases repository; DistilDRBA is under the MIT licence
+#                  GMFSS Fortuna Union in fp16 (pair and fusion), exported from vsgmfss_fortuna 1.0.0,
+#                  and its AnimeRun version, from the author's weights; both taken from models-interp-2,
+#                  licences next to them
 #   <dest>/temporalfix/  TemporalFix s1, s2 and s3 in fp16 (temporal stabilisation: light, normal,
 #                  strong), from pifroggi/vs_temporalfix at a pinned commit; Apache 2.0 licence, its text
 #                  next to it
@@ -54,13 +55,15 @@ RIFE=(
 # The releases repository, configurable; versions.env checked out with CRLF must not leave a \r in the URL.
 RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$(dirname "$0")/versions.env" | tr -d '\r')}"
 # DistilDRBA: the grid of its warps is in FP32 since a later export. Both SHAs are pinned here: a
-# republication of models-interp-1 only changes the packages with a change to this file, hence with a
+# republication of models-interp-2 only changes the packages with a change to this file, hence with a
 # measurement on the quality bench (whose model cache is keyed on this file).
-INTERP_URL="${KIRARI_INTERP_MODELS_URL:-https://github.com/$RELEASE_REPO/releases/download/models-interp-1}"
+INTERP_URL="${KIRARI_INTERP_MODELS_URL:-https://github.com/$RELEASE_REPO/releases/download/models-interp-2}"
 INTERP=(
   "40bda3486348dd1ad33f728eeb669f5178e73051bd64ea10c767e0ab8cd17a50 distil_drba_v2_lite.onnx"
   "8a156ed4745a0bab614bb98eb7e9a55d0ab8b3cd745be9d996ec0f06f0bd7272 gmfss_fortuna_union_pair.onnx"
   "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3 gmfss_fortuna_union_fusion.onnx"
+  "1e16b9b886bcf4f7faae6cd4060724ffd75ec277ea59742e270a3594510c8bec gmfss_animerun_pair.onnx"
+  "84c53d3a6bebc1619b1f6049614f5ab6b4d24fb61cb3ddc9afb5c19721715722 gmfss_animerun_fusion.onnx"
 )
 
 check() {  # sha256 file: a file with a wrong sum is deleted, so that no rerun takes it as good
@@ -150,7 +153,7 @@ rife/  RIFE 4.25 and 4.22 lite (Practical-RIFE, hzwer), vs-mlrt ONNX conversions
        https://github.com/hzwer/Practical-RIFE
        DistilDRBA v2 lite (routineLife1, "neko"), converted to fp16 ONNX by kirari: MIT license.
        https://github.com/routineLife1/DistilDRBA
-       GMFSS Fortuna Union (98mxr, VapourSynth port by HolyWu, GMFlow by Haofei Xu),
+       GMFSS Fortuna Union and AnimeRun (98mxr, VapourSynth port by HolyWu, GMFlow by Haofei Xu),
        converted to fp16 ONNX by kirari. MIT and Apache 2.0 licenses, full texts in rife/.
        https://github.com/98mxr/GMFSS_Fortuna
        https://github.com/HolyWu/vs-gmfss_fortuna

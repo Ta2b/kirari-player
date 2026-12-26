@@ -11,7 +11,7 @@ Source of each file: `tools/release/fetch-models.sh` (SHA-256 checked).
 | RIFE 4.25 and 4.22 lite, folder `rife/` | hzwer (Practical-RIFE) | MIT, © 2021 hzwer | fp16 ONNX conversions by vs-mlrt, taken from the `models-rife-fp16-1` release of `the-database/animejanai-inference`. |
 | DistilDRBA v2 lite, folder `rife/` | neko (routineLife1) | MIT, © 2025 neko | Converted to fp16 ONNX by `tools/drba/export_distil_drba.py`. The original DRBA repository is MIT too. |
 | TemporalFix s1, s2 and s3, folder `temporalfix/` | pifroggi (vs_temporalfix) | Apache 2.0 | The published fp16 ONNX files, as is (commit `bc3d5d8`); at playback the player derives from them a variant at the working size with seven inputs (`src/app/play/engines/temporal_fix_model.h`). License text in `temporalfix/LICENSE.txt`. |
-| GMFSS Fortuna Union, folder `rife/` | 98mxr, HolyWu, Haofei Xu (GMFlow), Megvii (IFNet) | MIT and Apache 2.0 | Converted to fp16 ONNX by `tools/gmfss/export_gmfss.py` from vsgmfss_fortuna 1.0.0; licenses and origins next to the files (`rife/ORIGINES.txt`). |
+| GMFSS Fortuna Union and AnimeRun, folder `rife/` | 98mxr, HolyWu, Haofei Xu (GMFlow), Megvii (IFNet) | MIT and Apache 2.0 | Converted to fp16 ONNX by `tools/gmfss/export_gmfss.py` from vsgmfss_fortuna 1.0.0 and the author's AnimeRun weights; licenses and origins next to the files (`rife/ORIGINES.txt`). |
 
 Note: the vs-mlrt conversion tool (AmusementClub) is GPL-3.0 for its code; it is not shipped, only the converted weight files are. The `animejanai-inference` repository, where the RIFE archive comes from, publishes no license file: RIFE's license remains its authors' (MIT).
 
