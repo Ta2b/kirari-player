@@ -11,45 +11,38 @@
 #include "lower/graph.h"
 
 namespace kirari::gpu::vk {
-namespace {
-
-using onnx::GmfssFusionPiece;
-
-std::size_t index_of(GmfssFusionPiece piece) {
-  return static_cast<std::size_t>(piece);
-}
-
-}  // namespace
 
 // --- Creation ---
 
 std::expected<std::unique_ptr<GmfssFusionEngine>, Refusal> GmfssFusionEngine::create(
-    VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const GmfssPiecesKey& key,
-    const onnx::GmfssFusionTensors& names, std::vector<std::unique_ptr<VulkanEngine>> pieces) {
-  if (pieces.size() != onnx::kGmfssFusionPieces)
-    return refuse(RefusalCode::ShapeInvalid, "GMFSS fusion in pieces: number of pieces");
-  for (const GmfssFusionPiece piece : {GmfssFusionPiece::Middle, GmfssFusionPiece::Grid}) {
-    if (auto ok = check_gmfss_piece(pieces[index_of(piece)]->net().graph(),
-                                    onnx::gmfss_piece(piece, names, key.height, key.width));
-        !ok)
-      return std::unexpected(std::move(ok.error()));
-  }
-  const lower::Graph& grid = pieces[index_of(GmfssFusionPiece::Grid)]->net().graph();
+    VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const net::Target& target,
+    const GmfssPiecesKey& key, Networks networks) {
+  const lower::Graph& grid = networks.grid->net().graph();
+  if (auto ok = check_gmfss_piece(
+          grid, onnx::gmfss_piece(onnx::GmfssFusionPiece::Grid, networks.names, key.height, key.width));
+      !ok)
+    return std::unexpected(std::move(ok.error()));
   const auto by_pixel = [&](lower::TensorId id) { return gmfss_by_pixel(grid, id); };
   if (!std::ranges::all_of(std::span(grid.inputs).subspan(1), by_pixel))
     return refuse(RefusalCode::InputMismatch, "GMFSS fusion in pieces: features read in planes");
   auto splats = GmfssSplats::create(context, memory, key.height, key.width, by_pixel(grid.inputs[0]));
   if (!splats) return std::unexpected(std::move(splats.error()));
+  auto ifnet = GmfssIfnet::create(context, memory, pipelines, target, key.height, key.width,
+                                  std::move(networks.ifnet), (*splats)->time(), (*splats)->middle());
+  if (!ifnet) return std::unexpected(std::move(ifnet.error()));
   std::unique_ptr<GmfssFusionEngine> engine(new GmfssFusionEngine(context, memory, pipelines));
-  engine->pieces_ = std::move(pieces);
   engine->splats_ = std::move(*splats);
+  engine->ifnet_ = std::move(*ifnet);
+  engine->grid_ = std::move(networks.grid);
   engine->name_tensors(key.height, key.width);
   // The first image would ask the driver for the pipelines one after the other.
   pipelines.rehearse([&] {
     std::ignore = engine->instant();
+    std::ignore = engine->ifnet_->record();
     std::ignore = engine->make_steps(std::array<BufferView, kInputs>{});
   });
   engine->instants_.clear();
+  if (auto ok = engine->ifnet_->record(); !ok) return std::unexpected(ok.error());
   return engine;
 }
 
@@ -84,6 +77,11 @@ std::expected<std::unique_ptr<GmfssFusionEngine::Steps>, Refusal> GmfssFusionEng
     std::ranges::copy(own.subspan(kFeatures, GmfssSplats::kLevels), sides[side].features.begin());
     std::ranges::copy(own.subspan(kMotions, GmfssSplats::kLevels), sides[side].motions.begin());
   }
+  auto texels = gmfss_recording(context_, memory_, [&](Recorder& r) {
+    return ifnet_->record_images(r, sides[0].image, sides[1].image);
+  });
+  if (!texels) return std::unexpected(std::move(texels.error()));
+  made->texels = std::move(*texels);
   auto splats =
       gmfss_recording(context_, memory_, [&](Recorder& r) { return splats_->record(r, pipelines_, sides); });
   if (!splats) return std::unexpected(std::move(splats.error()));
@@ -115,13 +113,6 @@ std::expected<Recording*, Refusal> GmfssFusionEngine::instant() {
   return instants_.back().get();
 }
 
-Done GmfssFusionEngine::submit(BackendQueue& queue, GmfssFusionPiece piece,
-                               std::span<const BufferView> inputs, const BufferView& output) {
-  auto recording = pieces_[index_of(piece)]->net().recording(inputs, std::span(&output, 1));
-  if (!recording) return std::unexpected(recording.error());
-  return queue.submit(**recording);
-}
-
 std::expected<void, Refusal> GmfssFusionEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                                         std::span<const Tensor> outputs) {
   steps_.forget_destroyed(retired_);
@@ -145,10 +136,12 @@ std::expected<void, Refusal> GmfssFusionEngine::enqueue(BackendQueue& queue, std
   const auto time = instant();
   if (!time) return std::unexpected(time.error());
   if (auto ok = queue.submit(**time); !ok) return ok;
-  const std::array halves{io[kHalf], io[kSide + kHalf], splats_->time()};
-  if (auto ok = submit(queue, GmfssFusionPiece::Middle, halves, splats_->middle()); !ok) return ok;
+  if (auto ok = queue.submit(*steps->texels); !ok) return ok;
+  if (auto ok = ifnet_->submit(queue); !ok) return ok;
   if (auto ok = queue.submit(*steps->splats); !ok) return ok;
-  return submit(queue, GmfssFusionPiece::Grid, splats_->grid(), *image);
+  auto grid = grid_->net().recording(splats_->grid(), std::span(&*image, 1));
+  if (!grid) return std::unexpected(grid.error());
+  return queue.submit(**grid);
 }
 
 }  // namespace kirari::gpu::vk

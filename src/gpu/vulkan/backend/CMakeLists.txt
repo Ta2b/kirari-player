@@ -108,6 +108,8 @@ kirari_add_module(vk_backend
     nets/gmfss/flow_weights.cpp
     nets/gmfss/fusion_engine.cpp
     nets/gmfss/gmflow_net.cpp
+    nets/gmfss/ifnet.cpp
+    nets/gmfss/ifnet_kernels.cpp
     nets/gmfss/matching.cpp
     nets/gmfss/pair_engine.cpp
     nets/gmfss/pieces.cpp
@@ -167,6 +169,9 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/drba_fused_encode_rows.comp"
     "${shaders}/drba_fused_found_matrix.comp"
     "${shaders}/drba_fused_glue_teams.comp"
+    "${shaders}/gmfss_ifnet_entry_matrix.comp"
+    "${shaders}/gmfss_ifnet_tables_held.comp"
+    "${shaders}/gmfss_ifnet_tables_matrix.comp"
     "${shaders}/rife_fused_encode_matrix.comp"
     "${shaders}/rife_fused_encode_rows.comp"
     "${shaders}/rife_fused_encoding_held.comp"
@@ -202,6 +207,8 @@ kirari_add_spirv(kirari_vk_backend
     "drba_fused_encode_rows_by8|${shaders}/drba_fused_encode_rows.comp|KIRARI_MATRIX_EIGHT"
     "drba_fused_found_matrix_by8|${shaders}/drba_fused_found_matrix.comp|KIRARI_MATRIX_EIGHT"
     "drba_fused_glue_teams_by8|${shaders}/drba_fused_glue_teams.comp|KIRARI_MATRIX_EIGHT"
+    "gmfss_ifnet_entry_matrix_by8|${shaders}/gmfss_ifnet_entry_matrix.comp|KIRARI_MATRIX_EIGHT"
+    "gmfss_ifnet_tables_matrix_by8|${shaders}/gmfss_ifnet_tables_matrix.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_encode_matrix_by8|${shaders}/rife_fused_encode_matrix.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_encode_rows_by8|${shaders}/rife_fused_encode_rows.comp|KIRARI_MATRIX_EIGHT"
     "rife_fused_glue_matrix_by8|${shaders}/rife_fused_glue_matrix.comp|KIRARI_MATRIX_EIGHT"

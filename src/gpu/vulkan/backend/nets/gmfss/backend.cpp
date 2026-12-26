@@ -6,6 +6,7 @@
 #include "gpu/vulkan/backend/backend.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -22,11 +23,14 @@
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/gmfss/fusion_engine.h"
+#include "gpu/vulkan/backend/nets/gmfss/ifnet.h"
 #include "gpu/vulkan/backend/nets/gmfss/pair_engine.h"
 #include "gpu/vulkan/backend/nets/gmfss/pieces.h"
+#include "gpu/vulkan/backend/nets/rife/held.h"
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "kernels/spec/gmfss.h"
+#include "lower/import.h"
 #include "lower/onnx_model.h"
 #include "onnx/derived_files.h"
 #include "onnx/gmflow_onnx_view.h"
@@ -43,9 +47,9 @@ struct GmfssNetwork {
   onnx::SplitPiece piece;
   bool input_by_pixel = false;
   bool output_by_pixel = false;
-  // BuildRequest::float_sums: float16 sums in the first blocks of the middle image's network leave 43 dB of
-  // it, below the 57 of its reference kernels.
-  bool float_sums = false;
+  // A block of the IFNet: the layers that our kernels take from it, and BuildRequest::float_sums, for float16
+  // sums in its first blocks leave 43 dB of its image, below the 57 of its reference kernels.
+  std::optional<IfnetLayers> ours = std::nullopt;
 };
 
 // An engine to build, from the manifest of its cut.
@@ -84,24 +88,30 @@ std::expected<onnx::GmfssFusionTensors, Refusal> fusion_names(const std::filesys
                                                               const onnx::GmfssPiecesManifest& manifest) {
   auto bytes = whole_graph(path, manifest);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  return onnx::gmfss_fusion_tensors(*bytes);
+  return onnx::gmfss_fusion_tensors(*bytes, manifest.height, manifest.width);
 }
 
-std::expected<GmfssPlan, Refusal> fusion_plan(const std::filesystem::path& path) {
-  using onnx::GmfssFusionPiece;
+// The blocks of the IFNet, in the order of the cut.
+constexpr std::array kIfnetPieces{onnx::GmfssFusionPiece::Block0, onnx::GmfssFusionPiece::Block1,
+                                  onnx::GmfssFusionPiece::Block2, onnx::GmfssFusionPiece::Block3};
+
+std::expected<GmfssPlan, Refusal> fusion_plan(const std::filesystem::path& path, IfnetLayers ours) {
   auto manifest = onnx::load_gmfss_pieces(onnx::kGmfssFusionCut, path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const auto names = fusion_names(path, *manifest);
   if (!names) return std::unexpected(names.error());
   const int h = manifest->height, w = manifest->width;
-  return GmfssPlan{
-      .kind = kGmfssFusionKind,
-      .name = "GMFSS fusion",
-      .asked = {.dims = {1, kernels::kGmfssImagePlanes, h, w}},
-      .manifest = std::move(*manifest),
-      .networks = {
-          {.piece = onnx::gmfss_piece(GmfssFusionPiece::Middle, *names, h, w), .float_sums = true},
-          {.piece = onnx::gmfss_piece(GmfssFusionPiece::Grid, *names, h, w), .input_by_pixel = true}}};
+  std::vector<GmfssNetwork> networks;
+  networks.reserve(kIfnetPieces.size() + 1);
+  for (const onnx::GmfssFusionPiece block : kIfnetPieces)
+    networks.push_back({.piece = onnx::gmfss_piece(block, *names, h, w), .ours = ours});
+  networks.push_back(
+      {.piece = onnx::gmfss_piece(onnx::GmfssFusionPiece::Grid, *names, h, w), .input_by_pixel = true});
+  return GmfssPlan{.kind = kGmfssFusionKind,
+                   .name = "GMFSS fusion",
+                   .asked = {.dims = {1, kernels::kGmfssImagePlanes, h, w}},
+                   .manifest = std::move(*manifest),
+                   .networks = std::move(networks)};
 }
 
 }  // namespace
@@ -111,7 +121,10 @@ std::expected<GmfssPlan, Refusal> fusion_plan(const std::filesystem::path& path)
 std::expected<Artifact, Refusal> VulkanBackend::build_gmfss(const ModelSpec& model, const ShapeSet& shapes,
                                                             Progress& progress) {
   const bool pair = onnx::is_manifest_of(onnx::kGmfssPairCut, model.onnx_path);
-  const auto plan = pair ? pair_plan(model.onnx_path) : fusion_plan(model.onnx_path);
+  const auto plan =
+      pair ? pair_plan(model.onnx_path)
+           : fusion_plan(model.onnx_path,
+                         ifnet_layers(rife_held_target(profile_.target, options_.strict_precision)));
   if (!plan) return std::unexpected(plan.error());
   if (!(shapes.min == plan->asked) || !(shapes.opt == plan->asked) || !(shapes.max == plan->asked))
     return refuse(RefusalCode::ShapeInvalid,
@@ -143,9 +156,13 @@ std::expected<Artifact, Refusal> VulkanBackend::build_gmfss(const ModelSpec& mod
                   .stop = progress.stop};
     auto request = request_for(network, ShapeSet{.min = input, .opt = input, .max = input});
     if (!request) return std::unexpected(std::move(request.error()));
-    request->float_sums = plan->networks[i].float_sums;
-    request->nhwc_input = plan->networks[i].input_by_pixel;
-    request->nhwc_output = plan->networks[i].output_by_pixel;
+    const GmfssNetwork& how = plan->networks[i];
+    request->nhwc_input = how.input_by_pixel;
+    request->nhwc_output = how.output_by_pixel;
+    if (how.ours) {
+      request->float_sums = true;
+      ask_ifnet_block(*request, *how.ours);
+    }
     auto built = build_request(network, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.artifacts.push_back(core::to_utf8(built->path));
@@ -206,11 +223,23 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_gmfss_fusion
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   if (key.height != manifest->height || key.width != manifest->width)
     return refuse(RefusalCode::ShapeInvalid, "GMFSS fusion in pieces: artifact of another size");
-  const auto names = fusion_names(artifact.path, *manifest);
-  if (!names) return std::unexpected(names.error());
+  auto names = fusion_names(artifact.path, *manifest);
+  if (!names) return std::unexpected(std::move(names.error()));
   auto pieces = load_pieces(key.artifacts);
   if (!pieces) return std::unexpected(std::move(pieces.error()));
-  auto engine = GmfssFusionEngine::create(*context_, *memory_, *pipelines_, key, *names, std::move(*pieces));
+  const net::Target target = rife_held_target(profile_.target, options_.strict_precision);
+  GmfssFusionEngine::Networks networks{
+      .ifnet = {}, .grid = std::move(pieces->back()), .names = std::move(*names)};
+  for (std::size_t i = 0; i < networks.ifnet.size(); ++i) {
+    // The whole graph is the manifest's first file.
+    const auto graph =
+        lower::load_onnx_file(artifact.path.parent_path() / core::path_from_utf8(manifest->pieces[1 + i]));
+    if (!graph) return std::unexpected(graph.error());
+    auto block = GmfssIfnet::read_block(std::move((*pieces)[i]), *graph, ifnet_layers(target));
+    if (!block) return std::unexpected(std::move(block.error()));
+    networks.ifnet[i] = std::move(*block);
+  }
+  auto engine = GmfssFusionEngine::create(*context_, *memory_, *pipelines_, target, key, std::move(networks));
   if (!engine) return std::unexpected(std::move(engine.error()));
   return std::unique_ptr<Engine>(std::move(*engine));
 }

@@ -1,0 +1,26 @@
+#version 450
+// The IFNet of GMFSS Fortuna Union: what a block found, from its Y stored by phase by its network (net/head_split.h,
+// output_by_phase), into its tables (gmfss_ifnet_tables.glsl).
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+// For each pixel of the features, its four of Y, then the four phases of the PixelShuffle: the flows, the mask, zeros.
+layout(std430, binding = 0) readonly buffer Y { uvec4 v[]; } y;
+#define KIRARI_TABLES_AT 1
+#include "gmfss_ifnet_tables.glsl"
+
+layout(push_constant) uniform Push {
+  uint height;  // of the tables
+  uint width;
+} pc;
+
+void main() {
+  const uvec2 z = gl_GlobalInvocationID.xy;
+  if (z.x >= pc.width || z.y >= pc.height) return;
+  const uint feature = (z.y >> 2u) * (pc.width >> 2u) + (z.x >> 2u);
+  const uint of_y = 2u * ((z.y >> 1u) & 1u) + ((z.x >> 1u) & 1u);
+  const uvec4 values = y.v[(feature * 4u + of_y) * 4u + 2u * (z.y & 1u) + (z.x & 1u)];
+  imageStore(flow_table, ivec2(z), vec4(unpackHalf2x16(values.x), unpackHalf2x16(values.y)));
+  store_mask(ivec2(z), values.z & 0xFFFFu);
+}

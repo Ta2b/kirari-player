@@ -73,6 +73,25 @@ inline constexpr float kGmfssNormalizeEpsilon = 1e-7F;
 // The metric comes out of tanh × 10: e^z' stays in [e^-10, e^10], without overflow in FP32.
 inline constexpr float kGmfssMetricLimit = 10.0F;
 
+// The IFNet of the fusion (tools/gmfss/export_gmfss.py): four blocks of convolutions, which read the half
+// images reduced by 8, 4, 2 then 1. Each adds what it finds to what those before found: the flows from the
+// instant to both images, in pixels, and the mask that chooses between them, before its sigmoid.
+//   X of block k, 1 × gmfss_ifnet_inputs(k) × H / r × W / r, r its reduction, the average of the four pixels
+//   around the centre of each square of r × r: images a and b, moved by the flows past the first block, the
+//   instant, then the mask and the four flows over r, past the first block too;
+//   Y, 1 × 24 × H / 2r × W / 2r: six values for each pixel of X, in the order of a PixelShuffle: the four
+//   flows, in pixels of X, the mask, and one that nothing reads.
+// The image: a · s + b · (1 - s), both moved by the flows, s the sigmoid of the mask.
+inline constexpr int kGmfssIfnetBlocks = 4;
+inline constexpr int kGmfssIfnetOutputs = 24;
+inline constexpr int kGmfssIfnetRead = 20;  // the first ones, of the flows and of the mask
+constexpr int gmfss_ifnet_reduce(int block) {
+  return 8 >> block;
+}
+constexpr int gmfss_ifnet_inputs(int block) {
+  return block == 0 ? 7 : 12;
+}
+
 // The splats of the Vulkan fusion go through an index of each motion (kernels/glsl/gmfss_index.glsl): how
 // many contributions to a pixel have a place of their own in it, then how many its sums count. A pixel that
 // takes more, at least 256 sources, keeps the first ones to come: following them all could hold up the card

@@ -9,11 +9,11 @@
 #include <vector>
 
 #include "gpu/vulkan/backend/net/conv_held_stride.h"
+#include "gpu/vulkan/backend/nets/launch.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "kernels/ref/half.h"
-#include "kirari_vk_backend_spirv.h"
 
 namespace kirari::gpu::vk {
 namespace {
@@ -33,33 +33,6 @@ HeldStrideShape shape_of(int inputs, int outputs, std::uint32_t rounds) {
   return {.cin = u32(inputs), .cout = u32(outputs), .owners = u32(outputs) / 8, .rounds = rounds};
 }
 
-// The images of a launch, of the set key: those that it writes, or those that it samples between their
-// texels.
-struct Images {
-  std::uintptr_t key = 0;
-  std::span<const VkImageView> stored;
-  std::span<const VkImageView> sampled;
-};
-
-Done launch(PipelineCache& pipelines, Recorder& recorder, std::string_view shader,
-            std::span<const std::uint32_t> constants, std::span<const BufferView> buffers,
-            const Images& images, std::span<const std::byte> push, std::uint32_t groups,
-            DispatchOrder order = DispatchOrder::AfterPrevious) {
-  const PipelineDesc desc{.shader = shader,
-                          .constants = constants,
-                          .buffers = static_cast<std::uint32_t>(buffers.size()),
-                          .images = static_cast<std::uint32_t>(images.stored.size()),
-                          .sampled = static_cast<std::uint32_t>(images.sampled.size()),
-                          .linear = !images.sampled.empty(),
-                          .push_bytes = static_cast<std::uint32_t>(push.size()),
-                          .spirv = net::spirv::words(shader)};
-  if (pipelines.rehearses(desc)) return {};
-  auto pipeline = pipelines.get(desc);
-  if (!pipeline) return std::unexpected(pipeline.error());
-  return recorder.dispatch(**pipeline, buffers, images.stored.empty() ? images.sampled : images.stored, push,
-                           {groups, 1, 1}, order, images.key);
-}
-
 // Of the ends (shaders/held_corners.glsl): a team of 32 invocations for each 32 channels of F.
 constexpr std::size_t kTeam = 32;
 constexpr std::size_t kEach = 8;  // channels of an invocation
@@ -72,6 +45,12 @@ constexpr std::array<std::size_t, 3> kValues{4, 4, 5};  // of the others, by gro
 
 bool rife_holds_weights(const net::Target& target) {
   return target.resident && target.nvidia_tiles;
+}
+
+net::Target rife_held_target(const net::Target& device, bool strict) {
+  net::Target target = device;
+  target.resident = target.resident && !strict;
+  return target;
 }
 
 // --- The glue ---
@@ -116,9 +95,13 @@ Done record_rife_fused_glue_held(PipelineCache& pipelines, Recorder& recorder,
   auto at = std::ranges::copy(textures.images(first), sampled.begin()).out;
   at = std::ranges::copy(textures.flows(), at).out;
   std::ranges::copy(textures.found(static_cast<int>(tables) - 1), at);
-  return launch(pipelines, recorder, "rife_fused_glue_held", constants, buffers,
-                {.key = textures.key(), .stored = {}, .sampled = sampled}, detail::bytes_of(push),
-                cut.groups);
+  return record_launch(pipelines, recorder,
+                       {.shader = "rife_fused_glue_held",
+                        .constants = constants,
+                        .buffers = buffers,
+                        .images = {.key = textures.key(), .stored = {}, .sampled = sampled},
+                        .push = detail::bytes_of(push),
+                        .groups = {cut.groups, 1, 1}});
 }
 
 // --- The end of the encoder ---
@@ -159,8 +142,13 @@ Done record_rife_fused_encoding_held(PipelineCache& pipelines, Recorder& recorde
   const std::array push{u32(textures.height()), u32(textures.width())};
   const std::array buffers{image, feature, weights.weights(), weights.bias()};
   const auto stored = textures.stored_image(slot);
-  return launch(pipelines, recorder, "rife_fused_encoding_held", {}, buffers,
-                {.key = textures.key(), .stored = stored, .sampled = {}}, detail::bytes_of(push), groups);
+  return record_launch(pipelines, recorder,
+                       {.shader = "rife_fused_encoding_held",
+                        .constants = {},
+                        .buffers = buffers,
+                        .images = {.key = textures.key(), .stored = stored, .sampled = {}},
+                        .push = detail::bytes_of(push),
+                        .groups = {groups, 1, 1}});
 }
 
 // --- The ends ---
@@ -233,11 +221,16 @@ Done record_rife_fused_tables_held(PipelineCache& pipelines, Recorder& recorder,
   const std::uint32_t lanes = u32(weights.channels);
   const std::array push{u32(table.height / 4), u32(table.width / 4)};
   const std::array buffers{feature, weights.weights(), weights.bias()};
-  const Images images{.key = table.key, .stored = table.stored, .sampled = {}};
   const auto run = [&](std::uint32_t values, std::uint32_t groups, DispatchOrder order) {
     const std::array constants{table.add && values == 4 ? 1U : 0U, values, lanes / 32, lanes};
-    return launch(pipelines, recorder, "rife_fused_tables_held", constants, buffers, images,
-                  detail::bytes_of(push), groups, order);
+    return record_launch(pipelines, recorder,
+                         {.shader = "rife_fused_tables_held",
+                          .constants = constants,
+                          .buffers = buffers,
+                          .images = {.key = table.key, .stored = table.stored, .sampled = {}},
+                          .push = detail::bytes_of(push),
+                          .groups = {groups, 1, 1},
+                          .order = order});
   };
   if (auto ok = run(4, cut.fours, DispatchOrder::AfterPrevious); !ok) return ok;
   // Its images are not those of the first launch.
@@ -256,9 +249,13 @@ Done record_rife_fused_finish_held(PipelineCache& pipelines, Recorder& recorder,
   const std::array buffers{
       input, feature, end.first, end.motion ? end.mask : end.first, weights.weights(), weights.bias()};
   const auto sampled = textures.flows();
-  return launch(pipelines, recorder, "rife_fused_finish_held", constants, buffers,
-                {.key = textures.key(), .stored = {}, .sampled = sampled}, detail::bytes_of(push),
-                end.motion ? cut.motion : cut.fives);
+  return record_launch(pipelines, recorder,
+                       {.shader = "rife_fused_finish_held",
+                        .constants = constants,
+                        .buffers = buffers,
+                        .images = {.key = textures.key(), .stored = {}, .sampled = sampled},
+                        .push = detail::bytes_of(push),
+                        .groups = {end.motion ? cut.motion : cut.fives, 1, 1}});
 }
 
 }  // namespace kirari::gpu::vk

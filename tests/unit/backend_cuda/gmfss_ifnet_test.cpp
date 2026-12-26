@@ -1,7 +1,9 @@
 // GMFSS's IFNet on the card (nets/gmfss/net.h, GmfssIfnetNative), without a model: a network of its layers at
-// random weights, against the same steps in double, the layers by conv_reference.h, the warps and the resizes
-// as the exported graph does them (kernels/ref/graph_ops.h). The kernels of its blocks are also those of
+// random weights, against the same steps in double, the layers by conv_reference.h, what comes between them
+// as the exported graph does it (kernels/ref/gmfss_ifnet.h). The kernels of its blocks are also those of
 // RIFE, which rife_fused_test.cpp judges one by one.
+#include "kernels/ref/gmfss_ifnet.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -19,121 +21,69 @@
 #include "gpu/nvidia/kernels/conv/layer.h"
 #include "gpu/nvidia/nets/gmfss/net.h"
 #include "interpolation_rig.h"
-#include "kernels/ref/graph_ops.h"
+#include "kernels/spec/gmfss.h"
 
 namespace kirari::test {
 namespace {
 
 using gpu::cuda::GmfssIfnetNative;
 using gpu::cuda::RifeNativePiece;
-using kernels::ref::graph::Plane;
-namespace graph = kernels::ref::graph;
+namespace ref = kernels::ref;
 
+// Of a block: the outputs of its first convolution, then those of the second and of its residual layers.
 struct Shape {
-  int reduce, first, body;
+  int first, body;
 };
-constexpr std::array<Shape, 4> kShapes{{{8, 96, 192}, {4, 64, 128}, {2, 48, 96}, {1, 32, 64}}};
-constexpr int kLayers = 8, kOutputs = 24;  // residual layers of a block; outputs, by four phases
+constexpr std::array<Shape, 4> kShapes{{{96, 192}, {64, 128}, {48, 96}, {32, 64}}};
+constexpr int kLayers = 8;  // residual, of a block
 constexpr double kTime = .3125;
 
 // The least PSNR of the image, whose motion has gone through forty-four layers of random weights.
 constexpr double kImageDb = 55.;
 
-using Planes = std::vector<Plane>;
-
-// Three planes of waves, as halves.
-Planes waves(int height, int width, int seed) {
-  Planes planes;
-  for (int c = 0; c < 3; ++c) {
-    Plane& plane = planes.emplace_back();
+// An image of waves, as halves.
+std::vector<double> waves(int height, int width, int seed) {
+  std::vector<double> planes;
+  for (int c = 0; c < 3; ++c)
     for (int y = 0; y < height; ++y)
       for (int x = 0; x < width; ++x)
-        plane.push_back(as_half(.5 + .25 * std::sin(.31 * (x + 7 * seed) + .17 * y + c) +
-                                .2 * std::cos(.11 * x - .23 * (y + 3 * seed) + 2 * c)));
-  }
+        planes.push_back(as_half(.5 + .25 * std::sin(.31 * (x + 7 * seed) + .17 * y + c) +
+                                 .2 * std::cos(.11 * x - .23 * (y + 3 * seed) + 2 * c)));
   return planes;
-}
-std::vector<double> joined(const Planes& planes) {
-  std::vector<double> out;
-  for (const Plane& plane : planes) out.insert(out.end(), plane.begin(), plane.end());
-  return out;
 }
 
 // A pass of the network in double, which draws its weights on the way.
 class Reference {
  public:
   Reference(int height, int width, std::uint32_t seed)
-      : height_(height),
-        width_(width),
-        draw_(seed),
-        a_(waves(height, width, 1)),
-        b_(waves(height, width, 2)),
-        motion_(5, Plane(area(), 0.)) {
-    for (std::size_t k = 0; k < kShapes.size(); ++k) pieces_[k] = block(kShapes[k], k == 0);
+      : draw_(seed),
+        state_(ref::gmfss_ifnet_start(height, width, {waves(height, width, 1), waves(height, width, 2)},
+                                      kTime)) {
+    for (int k = 0; k < kernels::kGmfssIfnetBlocks; ++k) pieces_[static_cast<std::size_t>(k)] = block(k);
   }
 
   const std::array<RifeNativePiece, 4>& pieces() const { return pieces_; }
-  std::vector<double> image(int n) const { return joined(n == 0 ? a_ : b_); }
-  std::vector<double> middle() const {
-    const Planes a = moved(a_, 0), b = moved(b_, 2);
-    std::vector<double> out;
-    for (std::size_t c = 0; c < 3; ++c)
-      for (std::size_t i = 0; i < area(); ++i) {
-        const double alpha = 1. / (1. + std::exp(-motion_[4][i]));
-        out.push_back(a[c][i] * alpha + b[c][i] * (1. - alpha));
-      }
-    return out;
-  }
+  const std::vector<double>& image(std::size_t n) const { return state_.images[n]; }
+  std::vector<double> middle() const { return ref::gmfss_ifnet_image(state_); }
 
  private:
-  std::size_t area() const { return static_cast<std::size_t>(height_) * static_cast<std::size_t>(width_); }
-  // The image, moved by the flow whose first plane is `flow`.
-  Planes moved(const Planes& image, std::size_t flow) const {
-    Planes out;
-    for (const Plane& plane : image)
-      out.push_back(graph::warp(plane.data(), height_, width_, motion_[flow], motion_[flow + 1]));
-    return out;
-  }
-
-  // The two images, the instant, the mask and the flow, those of the first block having no motion.
-  Values input(int reduce, bool first) const {
-    Planes planes = moved(a_, 0);
-    for (Plane& plane : moved(b_, 2)) planes.push_back(std::move(plane));
-    planes.emplace_back(area(), kTime);
-    if (!first) {
-      planes.push_back(motion_[4]);
-      for (std::size_t c = 0; c < 4; ++c) {
-        Plane& flow = planes.emplace_back(motion_[c]);
-        for (double& v : flow) v /= reduce;
-      }
-    }
-    const int h = height_ / reduce, w = width_ / reduce;
-    for (Plane& plane : planes) plane = graph::resize(plane.data(), height_, width_, h, w);
-    return by_pixels(joined(planes), h, w, static_cast<int>(planes.size()));
-  }
-
-  RifeNativePiece block(const Shape& shape, bool first) {
-    const Values in = input(shape.reduce, first);
+  RifeNativePiece block(int k) {
+    const Shape& shape = kShapes[static_cast<std::size_t>(k)];
+    const int reduce = kernels::gmfss_ifnet_reduce(k);
+    const Values in = by_pixels(ref::gmfss_ifnet_input(state_, k), state_.height / reduce,
+                                state_.width / reduce, kernels::gmfss_ifnet_inputs(k));
     RifeNativePiece piece{native(first_conv(draw_, in, shape.first)),
                           native(draw_.conv(shape.first, shape.body, 2, false, 1.F, kSlope))};
     for (int i = 0; i < kLayers; ++i) piece.push_back(residual_layer(draw_, shape.body));
-    piece.push_back(native(draw_.conv(shape.body, kOutputs, 2, true)));
+    piece.push_back(native(draw_.conv(shape.body, kernels::kGmfssIfnetOutputs, 2, true)));
     Values x = in;
     for (const auto& layer : piece) x = replayed(layer, x);
-    const std::vector<double> y = by_planes(x);
-    for (std::size_t c = 0; c < motion_.size(); ++c) {
-      const Plane fine = graph::depth_to_space(y, x.height, x.width, static_cast<int>(c));
-      const Plane whole = graph::resize(fine.data(), 2 * x.height, 2 * x.width, height_, width_);
-      const double length = c == 4 ? 1. : shape.reduce;
-      for (std::size_t i = 0; i < area(); ++i) motion_[c][i] += length * whole[i];
-    }
+    ref::gmfss_ifnet_find(state_, k, by_planes(x));
     return piece;
   }
 
-  int height_, width_;
   Draw draw_;
-  Planes a_, b_;
-  Planes motion_;  // the flow to each image, then the mask
+  ref::GmfssIfnetState state_;
   std::array<RifeNativePiece, 4> pieces_;
 };
 

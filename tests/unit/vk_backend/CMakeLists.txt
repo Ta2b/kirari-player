@@ -84,6 +84,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     drba_fused_test.cpp
     gmfss_flow_test.cpp
     gmfss_flow_tiles_test.cpp
+    gmfss_ifnet_test.cpp
     gmfss_ops_test.cpp
     gmfss_bench_test.cpp
     gmfss_pair_chain_test.cpp
@@ -146,6 +147,8 @@ kirari_add_spirv(kirari_vk_backend_tests
     "drba_fused_encode_rows_emulated|${shaders}/drba_fused_encode_rows.comp|KIRARI_MATRIX_EMULATED"
     "drba_fused_found_matrix_emulated|${shaders}/drba_fused_found_matrix.comp|KIRARI_MATRIX_EMULATED"
     "drba_fused_glue_teams_emulated|${shaders}/drba_fused_glue_teams.comp|KIRARI_MATRIX_EMULATED"
+    "gmfss_ifnet_entry_matrix_emulated|${shaders}/gmfss_ifnet_entry_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "gmfss_ifnet_tables_matrix_emulated|${shaders}/gmfss_ifnet_tables_matrix.comp|KIRARI_MATRIX_EMULATED"
     "rife_fused_encode_matrix_emulated|${shaders}/rife_fused_encode_matrix.comp|KIRARI_MATRIX_EMULATED"
     "rife_fused_encode_rows_emulated|${shaders}/rife_fused_encode_rows.comp|KIRARI_MATRIX_EMULATED"
     "rife_fused_glue_matrix_emulated|${shaders}/rife_fused_glue_matrix.comp|KIRARI_MATRIX_EMULATED"

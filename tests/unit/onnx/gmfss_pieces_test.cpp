@@ -163,7 +163,7 @@ TEST_CASE("GMFSS in pieces: the exported fusion is cut", "[onnx][gmfss]") {
   if (fusion.empty()) SKIP("GMFSS fusion missing from KIRARI_RIFE_MODEL_DIR");
   const auto bytes = read_onnx_bytes(fusion);
   REQUIRE(bytes);
-  const auto names = gmfss_fusion_tensors(*bytes);
+  const auto names = gmfss_fusion_tensors(*bytes, kHeight, kWidth);
   REQUIRE(names);
   const auto derived = derive_gmfss_fusion_pieces(fusion, kHeight, kWidth);
   INFO((derived ? "" : derived.error().detail));
@@ -174,8 +174,10 @@ TEST_CASE("GMFSS in pieces: the exported fusion is cut", "[onnx][gmfss]") {
   CHECK(is_manifest_of(kGmfssFusionCut, *derived));
   CHECK_FALSE(is_manifest_of(kGmfssPairCut, *derived));
   CHECK_FALSE(load_gmfss_pieces(kGmfssPairCut, *derived));
-  const std::array pieces{gmfss_piece(GmfssFusionPiece::Middle, *names, kHeight, kWidth),
-                          gmfss_piece(GmfssFusionPiece::Grid, *names, kHeight, kWidth)};
+  std::vector<SplitPiece> pieces;
+  for (const auto piece : {GmfssFusionPiece::Block0, GmfssFusionPiece::Block1, GmfssFusionPiece::Block2,
+                           GmfssFusionPiece::Block3, GmfssFusionPiece::Grid})
+    pieces.push_back(gmfss_piece(piece, *names, kHeight, kWidth));
   check_pieces(*cut, dir.path(), pieces);
 
   const fs::path other = exported(other_dir, "gmfss_fortuna_union_pair.onnx");

@@ -14,7 +14,9 @@
 #include <vector>
 
 #include "core/types.h"
+#include "kernels/spec/gmfss.h"
 #include "onnx/gmfss_grid.h"
+#include "onnx/onnx_split.h"
 #include "onnx/rife_native.h"
 
 namespace kirari::onnx {
@@ -65,10 +67,17 @@ std::expected<std::array<std::string, kGmfssGridInputs>, Refusal> gmfss_grid_inp
 std::expected<std::vector<std::byte>, Refusal> gmfss_ifnet(std::span<const std::byte> fusion, int height,
                                                            int width);
 
-// The convolutions of Fortuna Union's original IFNet, blocks 0 to 3 (reductions 8, 4, 2, 1). Dimensions of
-// the IFNet derived by gmfss_ifnet: those of the fusion's half images. Each block goes from its first Conv to
-// its ConvTranspose, before the 6-channel PixelShuffle.
-using GmfssIfnetBlocks = std::array<std::vector<RifeNativeLayer>, 4>;
+// The four blocks of convolutions of Fortuna Union's original IFNet (kernels/spec/gmfss.h), each from its
+// first Conv to its ConvTranspose, before the PixelShuffle: their boundaries in a graph that holds it, the
+// whole fusion or the IFNet derived by gmfss_ifnet, for half images of height × width. What the blocks read
+// and what follows them are recognized too. Refused: ShapeInvalid (not multiples of 32), ModelMismatch
+// (another IFNet), those of read_onnx.
+std::expected<std::array<SplitPiece, kernels::kGmfssIfnetBlocks>, Refusal> gmfss_ifnet_pieces(
+    std::span<const std::byte> graph, int height, int width);
+
+// The layers of these blocks in the IFNet derived by gmfss_ifnet. Refused besides: ModelMismatch (another
+// input or output, other layers).
+using GmfssIfnetBlocks = std::array<std::vector<RifeNativeLayer>, kernels::kGmfssIfnetBlocks>;
 std::expected<GmfssIfnetBlocks, Refusal> gmfss_ifnet_blocks(std::span<const std::byte> ifnet, int height,
                                                             int width);
 
