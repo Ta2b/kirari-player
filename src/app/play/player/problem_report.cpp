@@ -25,7 +25,7 @@
 
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/options.h"
-#include "app/play/screen/windows_hdr.h"
+#include "app/play/screen/playback_hdr.h"
 #include "app/play/system/updater.h"
 #include "core/dynamic_library.h"
 #include "core/log.h"
@@ -592,10 +592,8 @@ void start_diagnostics(const std::filesystem::path& settings_dir, const std::fil
     log_channel("app")->warn("the previous session stopped on an error: its log is kirari.log.1");
   if (const std::string step = previous_session_step(); !step.empty())
     log_channel("app")->warn("the previous session's last step: {}", step);
-#if defined(_WIN32)
-  // Windows HDR turned on for a playback and never restored (crash) comes back as it was.
+  // The system's HDR turned on for a playback and never restored (crash) comes back as it was.
   if (!scripted && !settings_dir.empty()) restore_left_hdr(settings_dir);
-#endif
   if (relaunched != RelaunchedFor::None) {
     note_previous_session_relaunched(relaunched_name(relaunched));
     log_channel("app")->info("player restarted ({}): the session before is in kirari.log.1",

@@ -87,7 +87,7 @@ void DisplayFollow::poll() {
                                                                 state_.known_hz != session_hz_seen_);
   known_display_ = display_id;
   session_hz_seen_ = state_.known_hz;
-  follow_windows_hdr(display_changed);
+  follow_playback_hdr(display_changed);
   session_.set_display(state_.known_period_us, state_.known_hz);
   hooks_.apply_auto();
   follow_window(sdl, display_changed);
@@ -138,14 +138,14 @@ void DisplayFollow::follow_peak(std::optional<double> peak_now) {
   p_.ui.set_display_output(p_.screen.hdr_output(), chain_.auto_peak);
 }
 
-void DisplayFollow::follow_windows_hdr(bool display_changed) {
+void DisplayFollow::follow_playback_hdr(bool display_changed) {
   // Turned on, HDR is seen by the next sample (at most kPeakPollUs): follow_peak then moves the chain to
   // HDR10, as for a toggle made by hand.
   const bool wanted = chain_.running.system_hdr && chain_.running.hdr_mode != HdrMode::Off &&
                       !p_.options.sdr && !p_.options.bench_out;
-  if (!display_changed && windows_hdr_asked_ == wanted) return;
-  windows_hdr_asked_ = wanted;
-  p_.windows_hdr.follow(p_.screen.window(), wanted, p_.settings_path.parent_path());
+  if (!display_changed && playback_hdr_asked_ == wanted) return;
+  playback_hdr_asked_ = wanted;
+  p_.playback_hdr.follow(p_.screen.window(), wanted, p_.settings_path.parent_path());
 }
 
 void DisplayFollow::follow_vrr(std::optional<bool> reading) {

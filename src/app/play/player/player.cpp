@@ -630,10 +630,10 @@ struct AcrossVideos {
   // The interface outlives the guard: with its own hold on the lists, their thread was joined without one.
   ~AcrossVideos() { ui.set_lists(nullptr); }
 
-  // Back to the home screen, from a next file that did not open too: Windows HDR turned on for playback is
+  // Back to the home screen, from a next file that did not open too: system HDR turned on for playback is
   // restored, the activity of the last episode goes, and the shortcuts end; the next episode keeps all three.
   void back_home(SDL_Window* window, const std::filesystem::path& dir) {
-    windows_hdr.follow(window, false, dir);
+    playback_hdr.follow(window, false, dir);
     discord.show(std::nullopt);
     shortcuts = {};
   }
@@ -643,7 +643,7 @@ struct AcrossVideos {
   DiscordPresence discord;             // Player::discord; its end clears the activity
   std::shared_ptr<ListTracker> lists;  // Player::lists
   ShortcutChoices shortcuts;           // of the video before, for the next one
-  WindowsHdr windows_hdr;              // its thread joined, then the screen restored
+  PlaybackHdr playback_hdr;            // its thread joined, then the screen restored
   CloseWatchOnExit guard = guarded_end(stuck, "the system does not answer about the screen");
 };
 
@@ -936,7 +936,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .display = window_display((*screen)->window()),
                   .discord = across.discord,
                   .lists = across.lists,
-                  .windows_hdr = across.windows_hdr};
+                  .playback_hdr = across.playback_hdr};
     player.cuda_set_aside = cuda_set_aside;
     player.kept = std::move(kept);
     settings = with_shortcuts(player.kept, across.shortcuts, std::move(settings));
