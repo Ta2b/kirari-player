@@ -26,32 +26,21 @@ constexpr std::array kMenuTexts{
     Entry{"RIFE only", "RIFE seulement"},
     Entry{"Auto mode only", "en mode Auto seulement"},
     Entry{"GMFSS version", "Version de GMFSS"},
-    Entry{"The original version, tested the longest, and the safest choice. Plays at every size, with CUDA "
-          "and with Vulkan.",
-          "La version d'origine, la plus éprouvée et le choix le plus sûr. Joue à toutes les tailles, avec "
-          "CUDA comme avec Vulkan."},
-    Entry{"The same network with newer training: as heavy as Fortuna Union, other in-between frames. A green "
-          "veil may show on some flashes, more than with Fortuna Union. On trial.",
-          "Le même réseau avec un entraînement plus récent : aussi lourd que Fortuna Union, d'autres images "
-          "intermédiaires. Un voile vert peut apparaître sur certains flashs, plus qu'avec Fortuna Union. À "
-          "l'essai."},
-    Entry{
-        "The lightest: another network finds the motion, in less than half the time. At 1080p, GMFSS costs "
-        "about 35 % less at ×2 and 12 % less at ×7, since drawing each frame costs the same. Needs CUDA and "
-        "a working picture up to 2560 × 1080; otherwise Fortuna Union plays and a message says so. On trial.",
-        "La plus légère : un autre réseau trouve le mouvement, en moins de la moitié du temps. En 1080p, "
-        "GMFSS coûte environ 35 % de moins en ×2 et 12 % de moins en ×7, car dessiner chaque image coûte "
-        "autant. Demande CUDA et une image de travail d'au plus 2560 × 1080 ; sinon Fortuna Union joue et un "
-        "message le dit. À l'essai."},
-    Entry{
-        "Which networks GMFSS uses to follow the motion and draw the in-between frames. The difference shows "
-        "on large motion and flashes: playback resumes at the same spot, to compare on one scene. "
-        "Recommended: Fortuna Union; NeuFlow v2 if the card falls short.",
-        "Les réseaux avec lesquels GMFSS suit le mouvement et dessine les images intermédiaires. La "
-        "différence se voit sur les grands mouvements et les flashs : la lecture reprend au même endroit, "
-        "pour comparer sur une même scène. Recommandé : Fortuna Union ; NeuFlow v2 si la carte ne suit pas."},
-    Entry{"Several versions, chosen just below once GMFSS is on.",
-          "Plusieurs versions, à choisir juste en dessous une fois GMFSS activé."},
+    Entry{"The original, tested the longest. Every size, with CUDA or Vulkan.",
+          "L'original, le plus éprouvé. Toutes les tailles, avec CUDA ou Vulkan."},
+    Entry{"Newer training, same cost. More green tint on some flashes. On trial.",
+          "Entraînement plus récent, même coût. Plus de voile vert sur certains flashs. À l'essai."},
+    Entry{"The lightest: about 35 % less work at ×2, 12 % at ×7 (NVIDIA L4, 1080p). CUDA only, up to 2560 × "
+          "1080. On trial.",
+          "Le plus léger : environ 35 % de calcul en moins en ×2, 12 % en ×7 (NVIDIA L4, 1080p). CUDA "
+          "seulement, jusqu'à 2560 × 1080. À l'essai."},
+    Entry{"The networks that follow the motion and draw the in-between frames. Playback resumes at the same "
+          "spot, to compare them on one scene. Recommended: Fortuna Union, or NeuFlow v2 if the card can't "
+          "keep up.",
+          "Les réseaux qui suivent le mouvement et dessinent les images intermédiaires. La lecture reprend "
+          "au même endroit, pour les comparer sur une scène. Recommandé : Fortuna Union, ou NeuFlow v2 si la "
+          "carte ne suit pas."},
+    Entry{"Its version is chosen below.", "Sa version se choisit en dessous."},
     Entry{"Held drawings", "Dessins tenus"},
     Entry{"Keep poses", "Garder les poses"},
     Entry{"Smooth", "Lisser"},
