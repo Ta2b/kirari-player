@@ -472,6 +472,24 @@ query: k · e is taken off beforehand (`global_tokens.cuh`), which costs nothing
 enlarged flow without leaving the registers, sixteen cells per warp: what the flow gives to that layer, its ReLU, the
 nine logits of a pixel, their softmax in f32. What the features give to it comes from the resident Winograd.
 
+**NeuFlow v2** (`nets/neuflow`) takes GMFlow's place where the pair's graph holds it: the engine knows it by the names
+of its weights (`onnx/neuflow_native.h`). One pass gives the motion both ways. It compares the images at a sixteenth,
+refines the flow once there, then eight times at an eighth:
+
+- its encoders read a square of pixels at a time by strided convolutions of 4 × 4 to 16 × 16: these are 3 × 3 or 1 × 1
+  over cells of pixels (`onnx/neuflow.h`), like the others, and take the kernels of FeatureNet;
+- a refinement does the same for both directions. From the RTX 30 on, they are one image above the other in the resident
+  Winograd, each with its zeros around it (`Conv::split`), and its 96 channels are two blocks of 48 rather than 128;
+- the 81 correlations around where the flow leads are made from the features of both images at each iteration
+  (`look_up.cu`): the graph writes those of every pixel with every other, 266 MB at 1080p in f16;
+- its cross attention keeps the queries in registers, in blocks of eight warps where those of four would take a second
+  round of the SMs (`attend.cu`).
+
+At 1080p on an L4 at 900 MHz, a pair that follows takes GMFSS 16.4 ms instead of 39.9 with GMFlow, a first pair 20.4
+instead of 45.0; on a T4, 48.9 instead of 234 and 63.9 instead of 257. Against ONNX Runtime in FP32, four pairs of
+real 720p pictures at two instants: 65.0 to 72.1 dB. Beyond 2560 × 1080, on the scene of the verdict, the network
+itself, in FP32, finds motions wrong by over a hundred pixels.
+
 A pair that follows takes back the features of the image they share: the usual case in playback. A GeForce sums f32 at
 half the rate of a data-centre card: at that rate the pair took 9 % longer on an L4, the fusion 6 %, when GMFlow's
 backbone still summed in f32.

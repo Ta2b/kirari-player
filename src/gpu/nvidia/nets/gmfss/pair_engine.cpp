@@ -13,8 +13,10 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmflow/pair_flow_net.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
+#include "gpu/nvidia/nets/neuflow/pair_flow.h"
 #include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/tensor_access.h"
+#include "onnx/neuflow_native.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -51,7 +53,8 @@ GmfssPairEngine::~GmfssPairEngine() {
 
 std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_direct(
     const onnx::OnnxView& pair, const onnx::GmfssPairNets& nets, int h, int w, cudaStream_t stream) {
-  auto flow = GmflowPairFlowNet::create(pair, h, w);
+  auto flow =
+      onnx::has_neuflow(pair) ? neuflow_pair_flow(pair, h, w, stream) : GmflowPairFlowNet::create(pair, h, w);
   if (!flow) return std::unexpected(std::move(flow.error()));
   std::string error;
   auto net = GmfssPairNativeNet::create(nets, h, w, stream, error);

@@ -275,7 +275,8 @@ class ResidentNetwork final : public Network {
                                 .more = step.skip >= 0,
                                 .ih = from.height,
                                 .iw = from.width,
-                                .ow = to.width},
+                                .ow = to.width,
+                                .split = io.two ? from.height / 2 : 0},
                                card, stream, error);
   }
 

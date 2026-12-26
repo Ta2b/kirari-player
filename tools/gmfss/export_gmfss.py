@@ -10,6 +10,9 @@ wheel, which is extracted without installing it (its __init__ imports TensorRT a
 
 (the player looks for both graphs in the "gmfss" neighbour of its RIFE folders, or in --gmfss-dir).
 
+With --neuflow, NeuFlow v2 (neuflow_graph.py) takes GMFlow's place, with the fusion network trained for it:
+the file holds the two states, "neuflow" and "fusionnet_union".
+
 Softmax splatting (softsplat.py, a CuPy kernel) has no ONNX export: the network is cut around it.
 The "pair" graph runs once per pair (FeatureNet, GMFlow in both directions, MetricNet); the
 player does the six splats at each instant, then the "fusion" graph (GridNet). At level 1, the
@@ -53,6 +56,17 @@ from gmfss_graph import (  # noqa: E402
     splat_all,
     split_window_attention,
 )
+
+
+def with_neuflow(gmfss, weights):
+    """NeuFlow v2 in GMFlow's place, and the fusion network that goes with it."""
+    if weights is not None:
+        from neuflow_graph import load_neuflow
+
+        state = torch.load(weights, map_location="cpu", weights_only=True)
+        gmfss.flownet = load_neuflow(state["neuflow"])
+        gmfss.fusionnet.load_state_dict(state["fusionnet_union"])
+    return gmfss
 
 
 @contextlib.contextmanager
@@ -265,7 +279,10 @@ def main():
     parser.add_argument("--precision", choices=("fp16", "flownet32", "fp32"), default="fp16",
                         help="fp16: all in FP16; flownet32: FP16, GMFlow in FP32; fp32: all in FP32; "
                              "the graph's inputs and outputs stay in FP16")
+    parser.add_argument("--neuflow", type=Path, help="weights of NeuFlow v2 and of its fusion (union only)")
     args = parser.parse_args()
+    if args.neuflow and (args.model != "union" or args.scale != 1.0):
+        parser.error("--neuflow: with --model union, at full scale")
     if args.precision == "flownet32" and args.scale != 0.5:
         parser.error("--precision flownet32: the quality mode only exists at half-scale flow (--scale 0.5)")
     align = 64 if args.scale == 1.0 else 128
@@ -274,11 +291,11 @@ def main():
 
     GMFSS = load_gmfss(args.package.resolve())
     models = str(args.package / "models")
-    reference = GMFSS(models, args.model, args.scale, False).eval()
+    reference = with_neuflow(GMFSS(models, args.model, args.scale, False).eval(), args.neuflow)
     args.out.mkdir(parents=True, exist_ok=True)
     # _s05q: the quality mode's pair (GMFlow in FP32); its fusion is the performance mode's (_s05), it is not
     # written twice.
-    stem = f"gmfss_fortuna_{args.model}" + ("" if args.scale == 1.0 else "_s05q" if args.precision == "flownet32" else "_s05")
+    stem = "gmfss_neuflow" if args.neuflow else f"gmfss_fortuna_{args.model}" + ("" if args.scale == 1.0 else "_s05q" if args.precision == "flownet32" else "_s05")
     sizes = ((args.width, args.height, 0.5), (args.width + align, args.height + 2 * align, 0.25))
 
     # FP32 first, checked strictly at two sizes: the cut and the variable sizes hold.
@@ -295,7 +312,7 @@ def main():
                  "the split or the export does not hold")
 
     # Then the FP16 TensorRT builds (sampling grids in FP32), the same traced code.
-    half = prepare(GMFSS(models, args.model, args.scale, False).eval(), args.precision)
+    half = prepare(with_neuflow(GMFSS(models, args.model, args.scale, False).eval(), args.neuflow), args.precision)
     pair_path, fusion_path = export_pair(half, args.model, args.out, stem, args.width, args.height)
     print(pair_path if args.precision == "flownet32" else f"{pair_path}\n{fusion_path}")
     gaps = [check(reference, half, pair_path, fusion_path, *size) for size in sizes]
