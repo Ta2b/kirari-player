@@ -39,7 +39,9 @@ layout(local_size_x = 256) in;
 
 layout(constant_id = 0) const uint ACTIVATION = 0;  // a sum: 1, Relu of the outputs; 2 and 4, leaky, of the inputs and of them
 layout(constant_id = 1) const uint MORE = 0;        // added to the outputs: 1, what is in their place; 2, the image more
+layout(constant_id = 2) const uint SHAPE = 0;       // a sum: 1, the tiles go past the right edge; 2, several slices
 const bool RELU = (ACTIVATION & 1u) != 0u, LEAKY_IN = (ACTIVATION & 2u) != 0u, LEAKY_OUT = (ACTIVATION & 4u) != 0u;
+const bool PAST = (SHAPE & 1u) != 0u, SLICED = (SHAPE & 2u) != 0u;
 const uint C = KIRARI_RELAY_CHANNELS;           // inputs: 64 or 48
 #ifdef KIRARI_RELAY_PLANES
 const bool PLANES = true;
@@ -58,8 +60,14 @@ layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;  // 
 layout(std430, binding = 2) readonly buffer Bias { Out4 v[]; } bias;
 layout(std430, binding = 3) buffer Dst { uvec2 v[]; } dst;
 layout(std430, binding = 4) readonly buffer More { uvec2 v[]; } more;
-#ifdef KIRARI_RELAY_PLANES
-layout(std430, binding = 3) writeonly buffer Dst4 { uvec4 v[]; } dst4;
+#if defined(KIRARI_RELAY_PLANES) || defined(KIRARI_RELAY_GATE)
+layout(std430, binding = 3) buffer Dst4 { uvec4 v[]; } dst4;
+layout(std430, binding = 4) readonly buffer More4 { uvec4 v[]; } more4;
+#endif
+#ifdef KIRARI_RELAY_GATE
+const bool GATE = true;
+#else
+const bool GATE = false;
 #endif
 
 #include "net_band.glsl"
@@ -110,11 +118,16 @@ f16vec2 leaky(f16vec2 x, uint k) { return fma(abs(x), unpackFloat2x16(k), x); }
 uint slice;  // of the outputs
 uint dst_channels, more_channels;  // the words before its first value, in the outputs and in what is added to them
 void take_slice() {
-  slice = ((gl_WorkGroupID.x + 1u) * band.slices - 1u) / gl_NumWorkGroups.x;
-  const uint pixel = slice / band.side_by_side, channels = slice % band.side_by_side * (C / 2u);
-  // A pixel of the dispatch is two of the outputs on each side, where the slices go to four of them.
-  dst_channels = band.dst.first + channels + pixel % 2u * (band.dst.pixel / 2u) + pixel / 2u * (band.dst.row / 2u);
-  more_channels = band.src[1].first + channels;
+  slice = 0u;
+  dst_channels = band.dst.first;
+  more_channels = band.src[1].first;
+  if (SLICED) {
+    slice = ((gl_WorkGroupID.x + 1u) * band.slices - 1u) / gl_NumWorkGroups.x;
+    const uint pixel = slice / band.side_by_side, channels = slice % band.side_by_side * (C / 2u);
+    // A pixel of the dispatch is two of the outputs on each side, where the slices go to four of them.
+    dst_channels += channels + pixel % 2u * (band.dst.pixel / 2u) + pixel / 2u * (band.dst.row / 2u);
+    more_channels += channels;
+  }
 }
 
 // --- The tiles of a group ---
@@ -226,23 +239,27 @@ void tile_in(const uint SHARES, uint flip) {
 
 // --- A tile out ---
 
+// How the sums of a tile and its pixels are shared out: with 64 outputs, or 48 before the gate, a subgroup of the back
+// has a side of four cells; with 48 outputs otherwise, three of them have the tile (own_out).
+const bool BY_SIDES = OUTPUTS == 64u || GATE;
 // A lane turns back four neighbouring channels of one side of two cells, or with planes both sides of a cell, in two
 // halves whose sums are TWO apart.
-const uint TWO = OUTPUTS == 64u ? 64u : 32u;
+const uint TWO = BY_SIDES ? 64u : 32u;
 uint out_column, out_four;      // the first of its two columns in the tile; its channels
+uint kept_first, kept_pair, kept_column;  // GATE: where the subgroup keeps its pixels, and their first column
 uint near_at, far_at, last_at;  // its sums of the row points 0 and 1, of the others, and those of the point ∞
 uint last_mask, last_shift;     // which a left output does not take
 Out4 base;
 void own_out(uint n) {  // n: the rank of the subgroup in the back
-  // 64 channels: a side of four cells for a subgroup, 32 lanes by 16 fours.
-  uint second = n / 2u, cell = 2u * (n % 2u * 2u + LANE / 16u), at = 4u * (LANE % 16u) + (cell / 2u ^ LANE % 16u / 4u);
-  out_four = LANE % 16u;
+  // A side of four cells for a subgroup, 32 lanes by 16 fours; of 48 channels, the last lanes do as others.
+  out_four = LANE % 16u - (LANE % 16u < OUTPUTS / 4u ? 0u : 4u);
+  uint second = n / 2u, cell = 2u * (n % 2u * 2u + LANE / 16u), at = 4u * out_four + (cell / 2u ^ out_four / 4u);
   if (PLANES) {  // a plane for a subgroup: the four rows of a pixel, eight cells each
     cell = LANE % 8u;
     second = cell % 2u;
     out_four = 4u * n + LANE / 8u;
     at = 4u * out_four + (n < 2u ? 0u : 32u) + cell / 2u;
-  } else if (OUTPUTS == 48u) {  // a side of eight cells for the first 32 channels, or both for the last sixteen
+  } else if (!BY_SIDES) {  // a side of eight cells for the first 32 channels, or both for the last sixteen
     second = n < 2u ? n : LANE / 16u;
     cell = 2u * (LANE % 4u);
     at = n < 2u ? LANE : 64u + LANE % 16u;
@@ -256,6 +273,9 @@ void own_out(uint n) {  // n: the rank of the subgroup in the back
   last_mask = PLANES ? 0xffff0000u : second == 0u ? 0u : 0xffffffffu;
   last_shift = PLANES && second == 0u ? 16u : 0u;
   base = bias.v[slice * (OUTPUTS / 4u) + out_four];
+  kept_first = GROUP_AT + (second == 0u ? LEFT : RIGHT) + 2u * SUMS;
+  kept_pair = n % 2u * 2u;
+  kept_column = second + 4u * kept_pair;
 }
 
 // The four channels of the lane, from first on, of a tensor whose row this one is, before it goes round.
@@ -333,22 +353,24 @@ void store_row(const Tile t, const uint y, bool there) {
 #else
   const uint at = place_of(band.dst, dst_channels, dst_first + t.y + y, x);
   if (there && t.y + y < band.to - band.from) {
-    if (x < W) dst.v[at] = z[0];
-    if (x + 2u < W) dst.v[at + band.dst.pixel] = z[1];
+    if (!PAST || x < W) dst.v[at] = z[0];
+    if (!PAST || x + 2u < W) dst.v[at + band.dst.pixel] = z[1];
   }
 #endif
 }
-// The three steps of each channel, then the four rows. What is added to these comes two rows at a time: the registers
-// have no room for four beside the sums.
-const uint STEPS_OUT = 16u;
+// The three steps of each channel, then the four rows, unless they stay for the gate. What is added to these comes two
+// rows at a time: the registers have no room for four beside the sums.
+const uint STEPS_OUT = GATE ? 12u : 16u;
 void out_step(const Tile t, const uint i, bool there) {
-  if (MORE != 0u && i % 6u == 0u && i < 12u) {
+  if (!GATE && MORE != 0u && i % 6u == 0u && i < 12u) {
     ask_others(t, i / 3u);
     ask_others(t, i / 3u + 1u);
   }
   if (i < 12u) turn_out(i / 3u, i % 3u);
   if (i >= 12u) store_row(t, i - 12u, there);
 }
+
+#include "net_relay_gate.glsl"
 
 // --- Products ---
 
@@ -425,10 +447,14 @@ void product(const bool EDGE, const uint n) {
 uint sums_to[2];  // the place of a lane in the sums of the matrices o, by the half of its four channels that o has
 void own_sums(uint r) {
   const uint at = GROUP_AT + r * SUMS;
-  sums_to[0] = at + (OUTPUTS == 64u ? LANE ^ LANE / 16u : LANE);
+  sums_to[0] = at + (BY_SIDES ? LANE ^ LANE / 16u : LANE);
   sums_to[1] = at + (OUTPUTS == 64u ? LANE ^ 2u ^ LANE / 16u : LANE + (LANE & 16u));
+  if (BY_SIDES && OUTPUTS == 48u) sums_to[1] = at + LANE / 16u * TWO + 32u + (LANE % 16u ^ 2u);
 }
-uint sum_to(const uint o) { return sums_to[OUTPUTS == 64u ? o % 2u : o / 2u] + o * 32u; }
+uint sum_to(const uint o) {
+  if (BY_SIDES && OUTPUTS == 48u) return sums_to[o / 2u] + o % 2u * TWO;
+  return sums_to[OUTPUTS == 64u ? o % 2u : o / 2u] + o * 32u;
+}
 uvec2 two_outputs(f16vec2 a, f16vec2 b) { return uvec2(packFloat2x16(a), packFloat2x16(b)); }
 void put_last() {
   [[unroll]] for (uint p = 0u; p < 3u; ++p)
@@ -470,10 +496,10 @@ uint step_behind(const uint n, const uint steps) { return (n * steps + FROM_E - 
 bool has_step(const uint n, const uint steps) { return step_behind(n, steps) * FROM_E / steps == n; }
 
 void fore(const bool EDGE, uint team, Tile now, uint tiles) {
-  const uint SHARES = C == 48u ? 1u : (EDGE && !PLANES ? 3u : 2u);
+  const uint SHARES = C == 48u ? (GATE ? 2u : 1u) : (EDGE && !PLANES ? 3u : 2u);
   const uint r = EDGE ? 3u * team : team - 2u;
   [[unroll]] for (uint i = 0u; i < SHARES; ++i)
-    shares[i] = share_of(C == 48u ? team : (i < 2u ? 2u * team + i : 8u + team));
+    shares[i] = share_of(C == 48u ? (GATE ? min(2u * team + i, 6u) : team) : (i < 2u ? 2u * team + i : 8u + team));
   own_sums(r);
   ask_tile(SHARES, now);
   hold_weights(team);
@@ -488,7 +514,10 @@ void fore(const bool EDGE, uint team, Tile now, uint tiles) {
     ask_tile(SHARES, now);
     [[unroll]] for (uint n = 0u; n < PRODUCTS; ++n) {
       prepare(EDGE, n);
-      if (n == UNTIL_S) meet();        // S
+      if (n == UNTIL_S) {
+        meet();  // S
+        meet_kept(false);
+      }
       if (n == PRODUCTS - 1u) meet();  // M
       product(EDGE, n);
     }
@@ -501,6 +530,7 @@ void fore(const bool EDGE, uint team, Tile now, uint tiles) {
     meet();  // E
   }
   meet();  // S, of the last tile
+  meet_kept(false);
 }
 
 // The products of the back that come after E, and their sums.
@@ -523,14 +553,24 @@ void back(uint team, Tile now, uint tiles) {
   meet();  // S
   [[dont_unroll]] for (uint m = 0u; m < tiles; ++m) {
     // With 64 channels, the products of the fore last as long as the turn back; with 48, half of it.
-    const bool AT_ONCE = C == 64u;
+    const bool AT_ONCE = C == 64u || GATE;
     ask_sums(0u);
     if (AT_ONCE) [[unroll]] for (uint i = 0u; i < 2u; ++i) out_step(before, i, m > 0u);
     ask_sums(1u);
     if (AT_ONCE) [[unroll]] for (uint i = 2u; i < STEPS_OUT; ++i) out_step(before, i, m > 0u);
     own_inputs(r, m % 2u * OTHER_TILE);
-    ask_first(false);
+    if (GATE) {
+      keep_pixels();
+      meet_kept(true);
+      take_pixels();
+    } else {
+      ask_first(false);
+    }
     meet();  // M
+    if (GATE) {
+      close_tile(before, m > 0u);
+      ask_first(false);
+    }
     [[unroll]] for (uint n = 0u; n < FROM_E; ++n) {
       prepare(false, n);
       product(false, n);
@@ -545,6 +585,12 @@ void back(uint team, Tile now, uint tiles) {
   ask_sums(0u);
   ask_sums(1u);
   [[unroll]] for (uint i = 0u; i < STEPS_OUT; ++i) out_step(before, i, true);
+  if (GATE) {
+    keep_pixels();
+    meet_kept(true);
+    take_pixels();
+    close_tile(before, true);
+  }
 }
 
 // The last subgroup of the back with 48 outputs: the row point 5, and shares of the pixels of the next tile.
@@ -580,8 +626,12 @@ void bring_in(Tile now, uint tiles) {
 
 void main() {
   take_slice();
-  const uint before = slice * gl_NumWorkGroups.x / band.slices, rank = gl_WorkGroupID.x - before;
-  const uint groups = (slice + 1u) * gl_NumWorkGroups.x / band.slices - before;  // of the slice
+  uint rank = gl_WorkGroupID.x, groups = gl_NumWorkGroups.x;  // in the slice
+  if (SLICED) {
+    const uint before = slice * gl_NumWorkGroups.x / band.slices;
+    rank -= before;
+    groups = (slice + 1u) * gl_NumWorkGroups.x / band.slices - before;
+  }
   const uint down = (band.to - band.from + 3u) / 4u, all = down * ((W + 15u) / 16u);
   const uint first = rank * all / groups, tiles = (rank + 1u) * all / groups - first;
   if (tiles == 0u) return;
@@ -592,7 +642,7 @@ void main() {
     fore(true, team, start, tiles);
   else if (team < 4u)
     fore(false, team, start, tiles);
-  else if (OUTPUTS == 48u && team == 7u)
+  else if (!BY_SIDES && team == 7u)
     bring_in(start, tiles);
   else
     back(team, start, tiles);
