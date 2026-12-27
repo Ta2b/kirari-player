@@ -81,6 +81,7 @@ kirari_add_unit_tests(app
     late_fate_stage_test.cpp
     latest_writer_test.cpp
     launch_data_test.cpp
+    linux_hdr_test.cpp
     list_login_test.cpp
     list_sync_test.cpp
     list_queue_store_test.cpp
@@ -116,6 +117,7 @@ kirari_add_unit_tests(app
     placebo_peak_test.cpp
     placebo_ring_test.cpp
     placebo_screen_test.cpp
+    playback_hdr_test.cpp
     played_time_test.cpp
     player_ui_test.cpp
     present_level_test.cpp
@@ -210,7 +212,6 @@ kirari_add_unit_tests(app
     wayland_stamp_test.cpp
     web_query_test.cpp
     window_size_test.cpp
-    windows_hdr_test.cpp
     wiring_test.cpp
     wizard_screens_test.cpp
     wizard_test.cpp

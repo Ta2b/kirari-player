@@ -58,6 +58,8 @@ std::string kwin_edid_key(std::string_view manufacturer, std::uint16_t product);
 // Is KDE among the desktops of this session ($XDG_CURRENT_DESKTOP, a list separated by ":")? Only there is a
 // PQ picture brightened by the desktop's SDR brightness.
 bool kde_session();
+// The same for GNOME ("ubuntu:GNOME").
+bool gnome_session();
 // The output of this DRM connector ("card1-DP-1") read from ~/.config/kwinoutputconfig.json; nothing outside
 // Linux, outside a KDE session ($XDG_CURRENT_DESKTOP), without the file or without the output. Another
 // screen's entry (just replaced on the port, KWin has not written its own yet) only keeps `hdr`: its peak and

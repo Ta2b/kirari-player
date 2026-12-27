@@ -129,9 +129,9 @@ struct PlaySettings : ChainSettings {
   // big screen that Linux leaves at 100 %. Taken live.
   int ui_scale = 0;
   AccentColor accent = AccentColor::Cyan;  // live
-  bool system_hdr = false;     // the system's HDR turned on for the duration of playback (Windows only:
-                               // windows_hdr.h)
-  bool reduce_motion = false;  // "Reduce animations": instant fades and slides (motion.h)
+  bool system_hdr = false;                 // the system's HDR turned on for the duration of playback
+                                           // (playback_hdr.h)
+  bool reduce_motion = false;              // "Reduce animations": instant fades and slides (motion.h)
   // The graphics card for playback (laptops with two cards): its Vulkan name; empty, libplacebo's choice (the
   // dedicated card first). Changing it restarts the player.
   std::string gpu;

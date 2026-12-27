@@ -222,11 +222,23 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
 
 // --- KWin's file ---
 
-bool kde_session() {
+namespace {
+
+bool session_of(std::string_view name) {
   const char* desktops = std::getenv("XDG_CURRENT_DESKTOP");  // env: system
   return desktops != nullptr &&
          std::ranges::any_of(std::views::split(std::string_view(desktops), ':'),
-                             [](const auto& desktop) { return std::string_view(desktop) == "KDE"; });
+                             [&](const auto& desktop) { return std::string_view(desktop) == name; });
+}
+
+}  // namespace
+
+bool kde_session() {
+  return session_of("KDE");
+}
+
+bool gnome_session() {
+  return session_of("GNOME");
 }
 
 namespace {
