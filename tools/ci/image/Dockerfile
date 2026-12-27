@@ -11,7 +11,7 @@
 FROM ubuntu:24.04
 ARG DEBIAN_FRONTEND=noninteractive
 COPY tools/release/versions.env tools/ci/requirements/meson.txt tools/ci/requirements/cmake.txt /kirari/
-# What the runner image provides (gcc-13, git, curl, sudo, pip, CMake 3.31) then the workflow's lists.
+# What the runner image provides (gcc-13, git, curl, sudo, pip, a CMake) then the workflow's lists.
 RUN . /kirari/versions.env && apt-get update -qq && apt-get install -y -qq --no-install-recommends \
       ca-certificates curl gpg git file xz-utils zstd unzip sudo make jq python-is-python3 \
       gcc g++ gcc-13 g++-13 python3 python3-pip python3-venv ccache \
