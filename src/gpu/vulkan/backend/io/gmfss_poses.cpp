@@ -46,10 +46,12 @@ std::expected<void, Refusal> VulkanKernelOps::gmfss_pose_ratios(const Tensor& be
 std::expected<void, Refusal> VulkanKernelOps::gmfss_pose_motions(const Tensor& ratios,
                                                                  std::span<const PosedMotion> motions,
                                                                  float t) {
-  if (motions.empty() || motions.size() > kMaxPosedMotions)
-    return std::unexpected(Refusal{.code = RefusalCode::FieldOutOfRange,
-                                   .detail = std::format("gmfss_pose_motions: {} motions, from 1 to {}",
-                                                         motions.size(), kMaxPosedMotions)});
+  // Here too, not only in the runner: a recording kept from another instant does not go through it again.
+  if (motions.empty() || motions.size() > kMaxPosedMotions || !(t > 0.0F && t < 1.0F))
+    return std::unexpected(
+        Refusal{.code = RefusalCode::FieldOutOfRange,
+                .detail = std::format("gmfss_pose_motions: {} motions (1 to {}), instant {} (in ]0, 1[)",
+                                      motions.size(), kMaxPosedMotions, t)});
   auto vr = tensor_view(ratios, kernels::kGmfssRatioPlanes, "gmfss_pose_motions: ratios");
   if (!vr) return std::unexpected(vr.error());
   struct Views {

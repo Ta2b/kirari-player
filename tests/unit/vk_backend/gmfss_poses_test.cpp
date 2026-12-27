@@ -29,17 +29,18 @@ namespace {
 constexpr int kW = 72;
 constexpr int kH = 40;
 
-struct Motion {
+struct DrawnMotion {
   k::ref::SplatMotion planes;
   std::unique_ptr<TensorBuffer> tensor;
 };
 
 // Flow of ±reach pixels, metric of ±12: the ±10 bound serves.
-Motion motion(vk::VulkanBackend& backend, TensorType type, int w, int h, std::uint32_t seed, float reach) {
+DrawnMotion motion(vk::VulkanBackend& backend, TensorType type, int w, int h, std::uint32_t seed,
+                   float reach) {
   const k::RgbImage flow = stored(synthetic_rgb(w, h, seed, -reach, reach), type);
   const k::RgbImage metric = stored(synthetic_rgb(w, h, seed + 7, -12.0F, 12.0F), type);
-  Motion made{.planes = {.planes = {flow.planes[0], flow.planes[1], metric.planes[0]}},
-              .tensor = rgb_tensor(backend, w, h, type, k::kGmfssMotionChannels)};
+  DrawnMotion made{.planes = {.planes = {flow.planes[0], flow.planes[1], metric.planes[0]}},
+                   .tensor = rgb_tensor(backend, w, h, type, k::kGmfssMotionChannels)};
   write_tensor(backend, made.tensor->tensor(), planes_bytes(made.planes.planes, type));
   return made;
 }
@@ -71,8 +72,8 @@ TEST_CASE("KernelOps: the poses of GMFSS against kernels/ref", "[vk_backend][ker
   if (backend->profile().target.f16_storage) types.push_back(TensorType::F16);
   for (const TensorType type : types) {
     CAPTURE(static_cast<int>(type));
-    const Motion before = motion(*backend, type, kW, kH, 300, 5.0F);
-    std::array<std::array<Motion, k::kGmfssLevels>, 2> pair;
+    const DrawnMotion before = motion(*backend, type, kW, kH, 300, 5.0F);
+    std::array<std::array<DrawnMotion, k::kGmfssLevels>, 2> pair;
     for (std::size_t side = 0; side < 2; ++side)
       for (std::size_t level = 0; level < pair[side].size(); ++level)
         pair[side][level] = motion(*backend, type, kW >> level, kH >> level,
@@ -81,7 +82,7 @@ TEST_CASE("KernelOps: the poses of GMFSS against kernels/ref", "[vk_backend][ker
     std::vector<std::unique_ptr<TensorBuffer>> outs;
     std::vector<KernelOps::PosedMotion> jobs;
     for (int side = 0; side < 2; ++side) {
-      for (const Motion& m : pair[static_cast<std::size_t>(side)]) {
+      for (const DrawnMotion& m : pair[static_cast<std::size_t>(side)]) {
         const k::PlaneF& like = m.planes.planes[0];
         outs.push_back(rgb_tensor(*backend, like.width, like.height, type, k::kGmfssMotionChannels));
         jobs.push_back({.side = side, .motion = m.tensor->tensor(), .out = outs.back()->tensor()});
@@ -102,7 +103,7 @@ TEST_CASE("KernelOps: the poses of GMFSS against kernels/ref", "[vk_backend][ker
         REQUIRE(ops.gmfss_pose_motions(ratios->tensor(), jobs, t));
         for (std::size_t i = 0; i < jobs.size(); ++i) {
           CAPTURE(i);
-          const Motion& m = pair[i / k::kGmfssLevels][i % k::kGmfssLevels];
+          const DrawnMotion& m = pair[i / k::kGmfssLevels][i % k::kGmfssLevels];
           const auto posed = k::ref::gmfss_pose_motion(*want, m.planes, jobs[i].side, t);
           REQUIRE(posed);
           // Values up to 24, of steps of 2^-6 in halves, times a ratio rounded once.
