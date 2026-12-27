@@ -238,6 +238,8 @@ std::expected<std::unique_ptr<PlayerUi>, Refusal> PlayerUi::create(SDL_Window* w
   io.IniFilename = nullptr;
   io.LogFilename = nullptr;
   io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+  // Otherwise a drag that misses a slider or a box of the settings menu moves the whole menu.
+  io.ConfigWindowsMoveFromTitleBarOnly = true;
   io.BackendPlatformName = "kirari_play_sdl3";
   ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
   platform.Platform_SetClipboardTextFn = set_clipboard;
