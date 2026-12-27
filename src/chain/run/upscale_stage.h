@@ -137,7 +137,7 @@ class UpscaleStage final : public RingStage {
   RifePasses passes_{shared_, smooth_};
   RifeMotion motion_{shared_, passes_, span_, plan_};
   DrbaStage drba_{shared_, temporal_, pairs_, span_, plan_, scores_waits_};
-  GmfssStage gmfss_{shared_, ahead_, grid_};
+  GmfssStage gmfss_{shared_, ahead_, smooth_, grid_};
 
   // Fixed for the stage's life: main reads it too, through idle().
   std::size_t frames_ahead_ = 0;

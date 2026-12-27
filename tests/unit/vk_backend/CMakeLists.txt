@@ -86,6 +86,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     gmfss_flow_tiles_test.cpp
     gmfss_ifnet_test.cpp
     gmfss_ops_test.cpp
+    gmfss_poses_test.cpp
     gmfss_bench_test.cpp
     gmfss_pair_chain_test.cpp
     gmfss_pair_image_test.cpp

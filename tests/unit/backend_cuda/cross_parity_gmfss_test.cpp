@@ -260,9 +260,13 @@ void gmfss_parity(Size size) {
   const std::vector<app::play::TensorImage> cuda = gmfss_side(Side::Cuda, *files, size);
   REQUIRE(cuda.size() == reference.size());
   const std::string at = size.width == kWidth ? std::string() : std::format(".{}p", size.height);
-  for (std::size_t i = 0; i < kInstants.size(); ++i)
-    judge(std::format("gmfss_union{}.t{:.2f}", at, kInstants[i]), reference[i], cuda[i],
+  // After the instants of the first pair, the second one's, its poses kept.
+  REQUIRE(cuda.size() == kInstants.size() + 1);
+  for (std::size_t i = 0; i < cuda.size(); ++i) {
+    const std::string shot = i < kInstants.size() ? std::format("t{:.2f}", kInstants[i]) : "poses";
+    judge(std::format("gmfss_union{}.{}", at, shot), reference[i], cuda[i],
           app::play::gmfss_verdict_floors(size.width, size.height));
+  }
 }
 
 // The second pair of a shot, its A's features taken over from the first pair's B (the default reuse: the

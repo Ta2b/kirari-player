@@ -179,8 +179,8 @@ struct ChainSettings {
   bool steady_pacing = false;
   // "Smooth held drawings" (upscale_smooth.cpp): a drawing held for two to six frames, followed by a new
   // drawing, blends into a single motion instead of staying frozen and then jumping; a longer hold keeps the
-  // copy, a cut stays a cut. RIFE only; takes precedence over keep_poses (poses_kept), of which it is the
-  // opposite. Off by default; reloads the chain (the stage reads five frames ahead).
+  // copy, a cut stays a cut. RIFE and GMFSS only; takes precedence over keep_poses (poses_kept), of which it
+  // is the opposite. Off by default; reloads the chain (the stage reads five frames ahead).
   bool smooth_drawings = false;
   // Fewer RIFE passes on pairs that move a lot (rife_plan.h, middle_reaches): instants near the middle are
   // derived from it as on a calm pair, and RIFE only runs again at the instants that the extended middle no
@@ -220,9 +220,14 @@ struct ChainSettings {
 
 // --- Derived readings ---
 
+// The engines that leave the choice of how to treat held drawings: DistilDRBA always keeps the poses.
+constexpr bool treats_held_drawings(MotionEngine engine) {
+  return engine == MotionEngine::Rife || engine == MotionEngine::Gmfss;
+}
+
 // The choice stays recorded when another engine is selected.
 inline bool smooth_drawings_requested(const ChainSettings& s) {
-  return s.motion_engine == MotionEngine::Rife && s.smooth_drawings;
+  return treats_held_drawings(s.motion_engine) && s.smooth_drawings;
 }
 
 inline bool poses_kept(const ChainSettings& s) {

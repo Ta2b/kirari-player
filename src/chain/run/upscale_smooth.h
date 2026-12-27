@@ -38,6 +38,8 @@ class SmoothHold {
 
   // A leading pair goes from the held copy toward b, read ahead.
   bool leading() const { return leading_; }
+  // The hold that the current pair belongs to, its last pair included: a number of its own; 0: none.
+  std::uint64_t blended() const { return leading_ || closing_ ? hold_number_ : 0; }
   // The position of the pair's instant t in the motion of the hold; t itself outside a hold.
   double instant(double t) const { return leading_ || closing_ ? smooth_hold_u(t, rank_, hold_) : t; }
   // What the pair's motion goes toward: b on a leading pair, the current frame otherwise.
@@ -66,6 +68,7 @@ class SmoothHold {
   bool closing_ = false;    // the last pair: the pair itself, its instants taken at rank_
   std::uint32_t rank_ = 0;  // the current pair in the hold: 0 to hold_ - 1
   std::uint32_t hold_ = 0;  // the sources of the blended hold; 0: none
+  std::uint64_t hold_number_ = 0;
   SourceAt b_;
   bool far_ = false;  // b in far_frame_ (hold of three sources or more)
   WorkFrame far_frame_;

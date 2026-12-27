@@ -7,6 +7,7 @@ kirari_add_unit_tests(kernels
     distil_drba_test.cpp
     glsl_test.cpp
     gmfss_test.cpp
+    gmfss_poses_test.cpp
     drba_fused_test.cpp
     half_test.cpp
     parity_test.cpp

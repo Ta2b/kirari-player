@@ -39,6 +39,12 @@ constexpr float pose_time(float t, float r) {
   return t < 0.5F ? 2.0F * t * r : 1.0F - 2.0F * (1.0F - t) * r;
 }
 
+// The ratio of a point that moved by before in the previous pair and moves by now in this one, in grid
+// pixels.
+constexpr float pose_ratio(float before, float now) {
+  return (before + kPoseEpsilon) / (before + now + 2.0F * kPoseEpsilon);
+}
+
 }  // namespace kirari::kernels
 
 #include "kernels/spec/fp_off_end.h"  // IWYU pragma: keep

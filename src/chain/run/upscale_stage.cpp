@@ -95,12 +95,14 @@ void UpscaleStage::record_pair_flags(const DecodedFrame& frame, const PairFacts&
                                      bool runs, std::int64_t lead_us) {
   // After a held drawing, b appears at 1/2 without a pass or warp (poses_copy): a single frame written.
   // DistilDRBA judges its own sides (drba_fate), unless no instant reaches the side of b.
-  const bool poses = engines_.by_motion() && setup_.live && setup_.live->keep_poses();
+  const bool poses =
+      (engines_.by_motion() || engines_.gmfss_only()) && setup_.live && setup_.live->keep_poses();
   const bool before_b = engines_.drba() && !kernels::drba_call(plan_.at(plan_.outputs - 1).t).on_b;
   copy_pair_ =
       runs && setup_.skip_held && (poses || before_b) && motion_.before_held() && plan_.intermediates > 0;
   copy_written_ = false;
   b_shown_ = false;
+  gmfss_.new_pair(runs, motion_.before_held());
   late_fate_now_ = setup_.late_fate && free_mode && !copy_pair_ && setup_.clock != nullptr;
   // Held drawing that takes over the previous frame's upscale, whose frame is on screen: the source is bit
   // for bit the one displayed, neither written nor presented.
