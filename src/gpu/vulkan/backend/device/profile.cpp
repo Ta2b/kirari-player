@@ -62,6 +62,18 @@ bool lanes_offered(const DeviceProfile& profile, const DeviceCaps& caps, const M
          caps.max_shared_memory >= 48U * 1024U && caps.max_workgroup_invocations >= 512;
 }
 
+// Eight subgroups to a group, tiles and half columns in up to 42 KB of shared memory.
+MatrixColumns columns_offered(const DeviceProfile& profile, const DeviceCaps& caps) {
+  const Features& f = caps.enabled;
+  if (!profile.matrix_hardware || !profile.matrix_allowed || profile.matrix_lanes ||
+      !f.buffer_device_address || !f.subgroup_size_control || !f.compute_full_subgroups ||
+      !caps.subgroup_shuffle || caps.min_subgroup_size > 32 || caps.max_subgroup_size < 32 ||
+      caps.max_shared_memory < 48U * 1024U || caps.max_workgroup_invocations < 256)
+    return MatrixColumns::None;
+  return profile.driver == DriverKind::Radv && profile.family == GpuFamily::AmdRdna4 ? MatrixColumns::Held
+                                                                                     : MatrixColumns::Stored;
+}
+
 MatrixTiles query_matrix_tiles(const VkContext& context) {
   const auto query = reinterpret_cast<PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR>(
       context.get_instance_proc_addr()(context.instance(),
@@ -119,6 +131,7 @@ DeviceProfile profile_device(const VkContext& context) {
   profile.matrix_unlisted = matrix_units_unlisted(profile.family, profile.driver);
   const bool offered = profile.matrix_hardware && profile.matrix_allowed;
   profile.matrix_lanes = lanes_offered(profile, caps, tiles);
+  profile.matrix_columns = columns_offered(profile, caps);
   const bool sized = f.subgroup_size_control && f.compute_full_subgroups;
   if (!tiles.f32_sums && profile.matrix_allowed && sized && caps.min_subgroup_size <= tiles.m8_columns &&
       tiles.m8_columns <= caps.max_subgroup_size)
@@ -160,6 +173,7 @@ DeviceProfile profile_device(const VkContext& context) {
 void drop_matrices(DeviceProfile& profile) {
   profile.matrix_hardware = false;
   profile.matrix_lanes = false;
+  profile.matrix_columns = MatrixColumns::None;
   profile.matrix_shapes.clear();
   net::Target& t = profile.target;
   t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_f16_sums_wide = t.matrix_by_eight = false;

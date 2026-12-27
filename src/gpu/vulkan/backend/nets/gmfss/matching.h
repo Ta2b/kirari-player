@@ -1,7 +1,8 @@
 // GMFlow's global matching and its propagation of the flow (arXiv 2111.13680) as GmfssFlow plays them, at an
 // eighth of the image: each token against all those of the other image, whose places averaged give a
 // displacement; then against all those of its own image, whose displacements are averaged. By the kernel that
-// every card runs (kernels/glsl/gmflow_global.comp), or by that on matrix units (gmflow_global_matrix.comp).
+// every card runs (kernels/glsl/gmflow_global.comp), or by those on matrix units (gmflow_global_matrix.comp,
+// gmflow_global_columns.comp).
 #pragma once
 
 #include <cstdint>
@@ -24,9 +25,9 @@ namespace kirari::gpu::vk {
 
 class GmflowMatching {
  public:
-  // On the matrix units of `matrices`, a card that has them (DeviceProfile::matrix_lanes); null for the
-  // kernel of every card. Refused: FeatureUnavailable (a card or a driver without them), those of the
-  // allocation.
+  // On the matrix units of `matrices`, a card that has them (DeviceProfile::matrix_lanes, matrix_columns);
+  // null for the kernel of every card. Refused: FeatureUnavailable (a card or a driver without them), those
+  // of the allocation.
   static std::expected<GmflowMatching, Refusal> create(VkContext& context, MemoryAllocator& memory,
                                                        const onnx::GmflowPropagation& propagation,
                                                        const GmflowScale& scale,
@@ -38,10 +39,12 @@ class GmflowMatching {
               const BufferView& matched, const BufferView& averaged) const;
 
  private:
-  // The kernel on matrix units, and the queries that one of its groups takes.
+  // The kernel on matrix units, and the queries that one of its groups takes. columns: for that of
+  // gmflow_columns.glsl, its kColumns.
   struct Units {
     std::string_view shader;
     std::uint32_t queries;
+    std::optional<std::uint32_t> columns = std::nullopt;
   };
 
   GmflowMatching(const VkContext& context, const GmflowScale& scale, std::optional<Units> units,
