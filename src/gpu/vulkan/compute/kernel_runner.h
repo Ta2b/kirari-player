@@ -82,6 +82,12 @@ class KernelRunner {
                   const TensorView& out, const BufferView& sums);
   // The "time" input of the fusion: each element of time at t in [0, 1], a parameter word.
   Done gmfss_time(Recorder& recorder, const TensorView& time, float t);
+  // Keep poses on GMFSS (kernels_gmfss_poses.cpp, kernels/spec/gmfss_poses.h): the ratios of a pair, before
+  // null after a held one; then a motion of side scaled for instant t in ]0, 1[, two parameter words.
+  Done gmfss_pose_ratios(Recorder& recorder, const TensorView* before, const TensorView& from_a,
+                         const TensorView& from_b, const TensorView& ratios);
+  Done gmfss_pose_motion(Recorder& recorder, const TensorView& ratios, const TensorView& motion, int side,
+                         float t, const TensorView& out);
   // Bytes of the soft_splat sums for a source of planes planes w × h: its planes and the weights, in float.
   static VkDeviceSize splat_sums_bytes(std::uint32_t width, std::uint32_t height, std::uint32_t planes);
   // Differences of the luma taken from the RGB with the source's coefficients k, per 16 × 16 block

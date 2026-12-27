@@ -60,6 +60,30 @@ Retired for a loss without a measured gain (audit 5, G04):
   ×6, the sign was up to 6.15 pixels away from the picture; it is now under 0.1. Eight blurred signs that zoom and turn
   at once cost 3.3 ms per output frame in 1080p on a server CPU, 11.8 ms in 4K.
 
+## Held drawings: three rhythms
+
+A character drawn on twos moves over a background that moves at every image. RIFE and GMFSS offer three choices
+("Held drawings" in the menu); DistilDRBA keeps poses by itself.
+
+- **Keep poses** (the default): the method of DRBA, the ratio of each point's motion to the previous image to the sum
+  of that and its motion to the next one. A point that was held in the previous pair keeps its drawing until the middle
+  of this one, then takes the next; a point that moves regularly slides. RIFE reads the ratio when it warps
+  (`kernels/spec/poses.h`). GMFSS scales the six motions of the pair by it before its fusion splats them
+  (`kernels/spec/gmfss_poses.h`), the ratios computed once per pair from the motions at half size; its IFNet keeps the
+  instant of the image. After a cut or a seek, the pair is warped plainly.
+- **Plain warp**: every point at the instant of the image.
+- **Smooth**: a whole image that repeats is one pair, from the held drawing to the next one, and its motion lasts the
+  whole hold. Over a background that moves, no image repeats and it plays like the plain warp.
+
+GMFSS on Re:Zero's drawings, a character on twos over a pan built with known images in between, exact network on the
+processor, plain warp → poses kept: the character 15.2–18.8 → 23.9–30.5 dB, the background 1 to 5 dB more. The judgment
+by eye, in motion, is still to come. Cost at 1080p on an L4 at 900 MHz: 0.058 ms per pair and 0.053 per created image
+under CUDA, 0.066 and 0.045 under Vulkan.
+
+The image after the next one does not help DRBA: on 32 pairs where the drawing is held, the result is the same. It
+only changes the points whose speed changes (43 % of those that move), by 2 px in the median and 7 px at the 90th
+percentile at 1080p, for an image of delay more (42 ms). Decision: not used.
+
 ## Auto mode
 
 Fast (the default) has neither a multiplier nor a target rate: each frame goes out as soon as the GPU can deliver it at

@@ -211,7 +211,7 @@ struct ChainEngines {
   // "DistilDRBA", "GMFSS" or "RIFE", for the counters.
   std::string_view motion_name() const;
   HeldExtras held_extras() const {
-    return {.smooth_drawings = smooth_drawings && rife_motion != nullptr && gmfss_use != GmfssUse::Only,
+    return {.smooth_drawings = smooth_drawings && (rife_motion != nullptr || gmfss_use == GmfssUse::Only),
             .temporal_fix = temporal_fix != nullptr};
   }
   // "RIFE ×2 · rife_v4.25 · ", or nothing without interpolation.

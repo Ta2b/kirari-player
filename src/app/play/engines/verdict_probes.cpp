@@ -20,6 +20,7 @@
 #include "kernels/ref/half.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/gmfss.h"
+#include "kernels/spec/gmfss_poses.h"
 #include "kernels/spec/span_tiles.h"
 #include "kernels/spec/tfix_fused.h"
 
@@ -914,7 +915,10 @@ struct NamedTensors {
   }
 };
 
-// pushed: with those of the splats that the fusion reads.
+// The motion1_1 of the second pair: its poses also read the first one's.
+constexpr const char* kNextMotion = "motion1_1#1";
+
+// pushed: with those of the splats that the fusion reads. posed{k}_{l}: the motions that keep the poses.
 std::expected<NamedTensors, Refusal> gmfss_tensors(gpu::Backend& backend, const kernels::RifeGeometry& g,
                                                    bool pushed) {
   NamedTensors named;
@@ -935,9 +939,12 @@ std::expected<NamedTensors, Refusal> gmfss_tensors(gpu::Backend& backend, const 
       const int channels = kernels::gmfss_warped_channels(level);
       if (level > 1) add(std::format("source{}_{}", side, level), channels, 1 << level);
       add(std::format("motion{}_{}", side, level), kernels::kGmfssMotionChannels, 1 << level);
+      add(std::format("posed{}_{}", side, level), kernels::kGmfssMotionChannels, 1 << level);
       if (pushed) add(std::format("warped{}_{}", side, level), channels, 1 << level);
     }
   }
+  add(kNextMotion, kernels::kGmfssMotionChannels, 2);
+  add("ratios", kernels::kGmfssRatioPlanes, 2);
   if (!refused && pushed) {
     auto time = verdict_tensor(backend, 1, 1, 1);
     if (time)
@@ -949,13 +956,15 @@ std::expected<NamedTensors, Refusal> gmfss_tensors(gpu::Backend& backend, const 
   return named;
 }
 
-// The eight splats of an instant: per side, the image and the level-1 features, then levels 2 and 3.
-std::vector<gpu::KernelOps::SplatJob> splat_jobs(const NamedTensors& named, float t) {
+// The eight splats of an instant: per side, the image and the level-1 features, then levels 2 and 3. motions:
+// what their tensors are called, "motion" or "posed".
+std::vector<gpu::KernelOps::SplatJob> splat_jobs(const NamedTensors& named, float t,
+                                                 std::string_view motions) {
   std::vector<gpu::KernelOps::SplatJob> jobs;
   for (int side = 0; side < 2; ++side) {
     const float s = kernels::gmfss_side_time(side, t);
     for (int level = 1; level <= kernels::kGmfssLevels; ++level) {
-      const gpu::Tensor motion = *named.at(std::format("motion{}_{}", side, level));
+      const gpu::Tensor motion = *named.at(std::format("{}{}_{}", motions, side, level));
       const gpu::Tensor warped = *named.at(std::format("warped{}_{}", side, level));
       if (level > 1) {
         jobs.push_back({.source = *named.at(std::format("source{}_{}", side, level)),
@@ -978,6 +987,75 @@ std::vector<gpu::KernelOps::SplatJob> splat_jobs(const NamedTensors& named, floa
   return jobs;
 }
 
+// The motions of the second pair at instant t, its poses kept from the first one (upscale_gmfss.cpp).
+std::expected<void, Refusal> keep_poses(gpu::KernelOps& ops, const NamedTensors& named, float t) {
+  const gpu::Tensor& ratios = *named.at("ratios");
+  if (auto ok = ops.gmfss_pose_ratios(*named.at("motion1_1"), *named.at("motion0_1"), *named.at(kNextMotion),
+                                      ratios);
+      !ok)
+    return ok;
+  std::vector<gpu::KernelOps::PosedMotion> motions;
+  for (int side = 0; side < 2; ++side) {
+    for (int level = 1; level <= kernels::kGmfssLevels; ++level) {
+      const std::string name = std::format("{}_{}", side, level);
+      motions.push_back({.side = side,
+                         .motion = *named.at(name == "1_1" ? kNextMotion : "motion" + name),
+                         .out = *named.at("posed" + name)});
+    }
+  }
+  return ops.gmfss_pose_motions(ratios, motions, t);
+}
+
+// What a pair writes and what its fusion reads.
+struct GmfssWires {
+  std::vector<gpu::Tensor> pair_outputs;
+  std::vector<gpu::Tensor> fusion_inputs;
+};
+
+// posed: the second pair, which keeps its poses as playback does by default. It writes its motion beside the
+// first one's, which its ratios read, and its fusion reads the posed motions.
+std::expected<GmfssWires, Refusal> gmfss_wires(const NamedTensors& named, const gpu::Engine& pair,
+                                               const gpu::Engine& fusion, bool posed) {
+  std::vector<std::string> written(pair.output_names().begin(), pair.output_names().end());
+  std::vector<std::string> read(fusion.input_names().begin(), fusion.input_names().end());
+  if (posed) {
+    std::ranges::replace(written, std::string("motion1_1"), std::string(kNextMotion));
+    for (std::string& name : read)
+      if (name.starts_with("motion")) name.replace(0, std::string_view("motion").size(), "posed");
+  }
+  auto outputs = named.ordered(written);
+  if (!outputs) return std::unexpected(std::move(outputs.error()));
+  auto inputs = named.ordered(read);
+  if (!inputs) return std::unexpected(std::move(inputs.error()));
+  return GmfssWires{.pair_outputs = std::move(*outputs), .fusion_inputs = std::move(*inputs)};
+}
+
+// Where a created image goes: whole, then without its padding.
+struct GmfssImage {
+  gpu::Tensor padded;
+  gpu::Tensor cropped;
+};
+
+// The image at instant t of the pair whose outputs are in named.
+std::expected<TensorImage, Refusal> gmfss_image(gpu::Backend& backend, gpu::Engine& fusion,
+                                                const NamedTensors& named, const GmfssWires& wires,
+                                                const GmfssImage& to, float t, bool posed) {
+  gpu::KernelOps& ops = *backend.kernels();
+  if (posed) {
+    if (auto ok = keep_poses(ops, named, t); !ok) return std::unexpected(std::move(ok.error()));
+  }
+  if (!fusion.next_instant(t)) {
+    if (auto ok = ops.soft_splat_fill(splat_jobs(named, t, posed ? "posed" : "motion"), *named.at("time"), t);
+        !ok)
+      return std::unexpected(std::move(ok.error()));
+  }
+  std::array results{to.padded};
+  if (auto ok = backend.enqueue(fusion, wires.fusion_inputs, results); !ok)
+    return std::unexpected(std::move(ok.error()));
+  if (auto ok = ops.rife_crop(to.padded, to.cropped); !ok) return std::unexpected(std::move(ok.error()));
+  return take_verdict_image(backend, to.cropped);
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -993,10 +1071,10 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
   const bool pushed = std::ranges::contains(fusion.input_names(), "time");
   auto named = gmfss_tensors(backend, g, pushed);
   if (!named) return std::unexpected(std::move(named.error()));
-  auto pair_outputs = named->ordered(pair.output_names());
-  if (!pair_outputs) return std::unexpected(std::move(pair_outputs.error()));
-  auto fusion_inputs = named->ordered(fusion.input_names());
-  if (!fusion_inputs) return std::unexpected(std::move(fusion_inputs.error()));
+  const auto first = gmfss_wires(*named, pair, fusion, false);
+  if (!first) return std::unexpected(first.error());
+  const auto second = gmfss_wires(*named, pair, fusion, true);
+  if (!second) return std::unexpected(second.error());
   auto images = scene_tensors(backend, 3, probe.width, probe.height, VerdictCells::kApart);
   if (!images) return std::unexpected(std::move(images.error()));
   auto frames = verdict_tensor(backend, kernels::kGmfssFramePlanes, g.padded_width, g.padded_height);
@@ -1017,20 +1095,15 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
       return std::unexpected(std::move(ok.error()));
     static_cast<void>(pair.next_gmfss_pair(pair_index > 0));
     const std::array pair_in{(*frames)->tensor()};
-    if (auto paired = backend.enqueue(pair, pair_in, *pair_outputs); !paired)
+    const bool posed = pair_index > 0;
+    GmfssWires wires = posed ? *second : *first;
+    if (auto paired = backend.enqueue(pair, pair_in, wires.pair_outputs); !paired)
       return std::unexpected(std::move(paired.error()));
     backend.use_lane(probe.fusion_lane);
     for (const float t : kPairInstants[pair_index]) {
       if (t <= 0.0F) continue;
-      std::array results{(*padded)->tensor()};
-      if (!fusion.next_instant(t))
-        if (auto ok = ops.soft_splat_fill(splat_jobs(*named, t), *named->at("time"), t); !ok)
-          return std::unexpected(std::move(ok.error()));
-      if (auto ok = backend.enqueue(fusion, *fusion_inputs, results); !ok)
-        return std::unexpected(std::move(ok.error()));
-      if (auto ok = ops.rife_crop((*padded)->tensor(), (*cropped)->tensor()); !ok)
-        return std::unexpected(std::move(ok.error()));
-      auto image = take_verdict_image(backend, (*cropped)->tensor());
+      auto image = gmfss_image(backend, fusion, *named, wires,
+                               {.padded = (*padded)->tensor(), .cropped = (*cropped)->tensor()}, t, posed);
       if (!image) return std::unexpected(std::move(image.error()));
       // The first pair's shots keep their names ("t 0.25"), the cross parity's rows.
       shots.push_back({.what = pair_index == 0 ? std::format("t {:.2f}", t)

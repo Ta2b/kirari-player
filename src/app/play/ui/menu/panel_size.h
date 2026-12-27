@@ -20,6 +20,14 @@ struct PanelRect {
   bool operator==(const PanelRect&) const = default;
 };
 
+// The rectangle brought back inside the place, its size unchanged; one larger than the place starts at its
+// top left corner, which holds the title.
+PanelRect kept_inside(PanelRect rect, PanelArea area);
+
+// The largest size a dragged edge may give the menu: up to the edge of the place on the side of the pointer
+// (`x` and `y`, from the place's top left corner), the opposite edge staying where it is.
+PanelArea room_to_resize(PanelRect rect, PanelArea area, float x, float y);
+
 // The menu without a video behind it (home screen, engine build): stuck to the right over the whole height,
 // with a fixed width that leaves `keep_left` on the left for the screen's card (bounded to `narrowest` and
 // `widest`). It neither moves nor resizes: nothing to reveal behind it, and the card stays visible.
@@ -27,8 +35,9 @@ PanelRect fixed_panel(PanelArea area, float widest, float narrowest, float keep_
 
 class PanelSize {
  public:
-  // The wanted rectangle for this place, kept inside it; the first time, `first` (in pixels).
-  PanelRect target(PanelArea area, PanelRect first);
+  // The wanted rectangle for this place, at least as large as `least` and kept inside it; the first time,
+  // `first` (in pixels).
+  PanelRect target(PanelArea area, PanelRect first, PanelArea least = {});
   // True when the place has changed since the previous frame: the wanted rectangle is then imposed on the
   // panel.
   bool area_changed() const { return area_changed_; }

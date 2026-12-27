@@ -82,7 +82,14 @@ std::expected<void, Refusal> GmfssFusedEngine::enqueue(cudaStream_t stream, std:
   }
   if (auto ok = cuda_check(native_->inputs().index(stream, sides, instant_), "native GMFSS: splats"); !ok)
     return ok;
-  const FusedGraphs::Key key{fused_key(inputs), fused_key(outputs)};
+  // Not the motions: only the index above reads them, outside the graph. The poses put others in their place
+  // (nets/gmfss/poses.h), pair by pair.
+  std::array<Tensor, kInputs> seen;
+  std::ranges::copy(inputs, seen.begin());
+  for (std::size_t side = 0; side < sides.size(); ++side)
+    std::ranges::fill_n(seen.begin() + static_cast<std::ptrdiff_t>(side * kSide + kMotions), splat::kLevels,
+                        Tensor{});
+  const FusedGraphs::Key key{fused_key(seen), fused_key(outputs)};
   return graphs_.launch(stream, key, [&] { return enqueue_native(stream, sides, out); });
 }
 

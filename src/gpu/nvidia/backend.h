@@ -108,6 +108,11 @@ class CudaBackend final : public Backend, public KernelOps {
   // GMFSS Fortuna Union (nets/gmfss/backend_pair.cpp): input of the "pair" graph. Its fusion pushes the
   // images and the features itself (Engine::next_instant).
   std::expected<void, Refusal> gmfss_frames(const Tensor& a, const Tensor& b, const Tensor& frames) override;
+  // Keep poses on GMFSS (nets/gmfss/backend_poses.cpp): the ratios of a pair, then its motions at an instant.
+  std::expected<void, Refusal> gmfss_pose_ratios(const Tensor& before, const Tensor& from_a,
+                                                 const Tensor& from_b, const Tensor& ratios) override;
+  std::expected<void, Refusal> gmfss_pose_motions(const Tensor& ratios, std::span<const PosedMotion> motions,
+                                                  float t) override;
   // The analysis of a frame for the grade (io/stats.cpp), read back without waiting.
   std::expected<std::uint64_t, Refusal> frame_stats_start(const Tensor& rgb,
                                                           kernels::FrameTransfer transfer) override;

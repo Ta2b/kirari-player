@@ -15,6 +15,7 @@ kirari_add_module(vk_backend
     device/family.cpp
     io/frames.cpp
     io/gmfss.cpp
+    io/gmfss_poses.cpp
     io/image.cpp
     io/kernel_ops.cpp
     io/tensor_copy.cpp

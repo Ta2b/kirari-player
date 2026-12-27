@@ -148,11 +148,12 @@ KWin (Windows: none); there is no measurement yet. Measurement plan: HDR10 captu
 Windows 11, on a 1,000-nit display; deleted at its date unless a capture shows the grade's compression losing to
 KWin's.
 
-On Windows, "System HDR during playback" (`video.system_hdr`, off by default,
-`src/app/play/screen/windows_hdr.h`) turns on HDR for the window's display only at the start of a video, on a separate
+"System HDR during playback" (`video.system_hdr`, off by default, `src/app/play/screen/playback_hdr.h`) turns on HDR for the window's display only at the start of a video, on a separate
 thread, then restores it as it was: at the end of the video, when the display changes, when the option or the HDR output
-is turned off, and at the next launch after a crash (`windows-hdr.txt`). The output switches to HDR10 at the next
-reading, as for a manual switch.
+is turned off, and at the next launch after a crash (`windows-hdr.txt`, or `system-hdr.txt` on Linux). The output switches to HDR10 at the next
+reading, as for a manual switch. Three systems have a switch: Windows; KDE Plasma 6, through `kscreen-doctor`, which
+turns the wide color gamut on with HDR (`kwin_hdr.h`); GNOME 48 and later, through Mutter's
+`org.gnome.Mutter.DisplayConfig` (`mutter_hdr.h`). Elsewhere the box is grayed out.
 
 ## Levels on screen (HDR10, 1,000-nit display)
 

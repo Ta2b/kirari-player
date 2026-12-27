@@ -16,6 +16,7 @@ kirari_add_module(kernels
     ref/drba_fused.cpp
     ref/frame_stats.cpp
     ref/gmfss.cpp
+    ref/gmfss_poses.cpp
     ref/gmfss_ifnet.cpp
     ref/graph_ops.cpp
     ref/half.cpp

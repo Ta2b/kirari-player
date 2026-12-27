@@ -128,7 +128,7 @@ std::string trial_usage() {
          "                         (fallback; by default it is neither computed nor written)\n"
          "  --no-anime-shots       fixed lift on SDR output too (default: the grade decided per shot;\n"
          "                         on HDR output the lift is always fixed)\n"
-         "  --smooth-drawings      a drawing held 2 to 6 frames blends into motion (motion RIFE; the\n"
+         "  --smooth-drawings      a drawing held 2 to 6 frames blends into motion (RIFE, GMFSS; the\n"
          "                         Video menu option \"Held drawings\" > \"Smooth\" for this playback)\n"
          "  --export-vulkan-frames export: rendered straight into the Vulkan Video encoder's images\n"
          "                         (AMD, Intel; default: host buffers the encoder uploads)\n"

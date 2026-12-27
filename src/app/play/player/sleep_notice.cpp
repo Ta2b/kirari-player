@@ -8,10 +8,10 @@
 #include <cstring>
 #include <stop_token>
 #include <thread>
-#include <type_traits>
 #include <utility>
 
 #include "app/play/player/pumped_task.h"
+#include "app/play/system/sd_bus.h"
 #include "core/log.h"
 #include "core/thread.h"
 
@@ -19,7 +19,6 @@
 #include <windows.h>
 #elif defined(__linux__)
 #include <array>
-#include <dlfcn.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/eventfd.h>
@@ -89,50 +88,6 @@ constexpr std::chrono::milliseconds kPauseLimit{1500};
 #if defined(__linux__)
 
 namespace {
-
-// What the player takes from sd-bus (libsystemd.so.0), loaded at run time: a system without systemd keeps
-// SleepWatch alone.
-struct SdBus {
-  using Bus = void;
-  using Message = void;
-  using Slot = void;
-  struct Error {
-    const char* name = nullptr;
-    const char* message = nullptr;
-    int need_free = 0;
-  };
-  using Handler = int (*)(Message*, void*, Error*);
-  int (*open_system)(Bus**) = nullptr;
-  Bus* (*flush_close_unref)(Bus*) = nullptr;
-  int (*match_signal)(Bus*, Slot**, const char*, const char*, const char*, const char*, Handler,
-                      void*) = nullptr;
-  int (*call_method)(Bus*, const char*, const char*, const char*, const char*, Error*, Message**, const char*,
-                     ...) = nullptr;
-  int (*message_read)(Message*, const char*, ...) = nullptr;
-  Message* (*message_unref)(Message*) = nullptr;
-  int (*process)(Bus*, Message**) = nullptr;
-  int (*get_fd)(Bus*) = nullptr;
-  int (*get_events)(Bus*) = nullptr;
-  void (*error_free)(Error*) = nullptr;
-  void* library = nullptr;
-
-  bool load() {
-    library = dlopen("libsystemd.so.0", RTLD_NOW | RTLD_LOCAL);
-    if (library == nullptr) return false;
-    const auto get = [&](auto& into, const char* name) {
-      into = reinterpret_cast<std::remove_reference_t<decltype(into)>>(dlsym(library, name));
-      return into != nullptr;
-    };
-    return get(open_system, "sd_bus_open_system") && get(flush_close_unref, "sd_bus_flush_close_unref") &&
-           get(match_signal, "sd_bus_match_signal") && get(call_method, "sd_bus_call_method") &&
-           get(message_read, "sd_bus_message_read") && get(message_unref, "sd_bus_message_unref") &&
-           get(process, "sd_bus_process") && get(get_fd, "sd_bus_get_fd") &&
-           get(get_events, "sd_bus_get_events") && get(error_free, "sd_bus_error_free");
-  }
-  ~SdBus() {
-    if (library != nullptr) dlclose(library);
-  }
-};
 
 constexpr const char* kLogin = "org.freedesktop.login1";
 constexpr const char* kLoginPath = "/org/freedesktop/login1";

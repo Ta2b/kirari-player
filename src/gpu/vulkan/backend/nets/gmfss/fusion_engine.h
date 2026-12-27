@@ -36,8 +36,8 @@ namespace kirari::gpu::vk {
 class GmfssFusionEngine final : public Engine {
  public:
   // The sets of tensors whose recordings are kept: those of the stage's two pairs, with the features that a
-  // pair takes from the one before it.
-  static constexpr std::size_t kMaxSteps = 8;
+  // pair takes from the one before it, six in turn; as many with the motions that keep the poses.
+  static constexpr std::size_t kMaxSteps = 16;
   // The instants that may wait on the queue, each in a recording of its own.
   static constexpr std::size_t kMaxInstants = 8;
 

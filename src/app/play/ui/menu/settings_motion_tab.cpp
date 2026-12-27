@@ -317,8 +317,8 @@ void gmfss_version_combo(PlaySettings& d, const SettingsChoices& choices) {
 
 // --- Held drawings ---
 
-// Held drawings (two, three frames per drawing) with RIFE: one list for two checkboxes that excluded each
-// other, "Keep poses" (keep_poses) and "Smooth held drawings" (smooth_drawings, which wins).
+// Held drawings (two, three frames per drawing) with RIFE and GMFSS: one list for two checkboxes that
+// excluded each other, "Keep poses" (keep_poses) and "Smooth held drawings" (smooth_drawings, which wins).
 enum class HeldDrawings : std::uint8_t { Keep, Smooth, Plain };
 
 HeldDrawings held_of(const PlaySettings& d) {
@@ -346,8 +346,8 @@ const char* held_label(HeldDrawings held) {
 void held_drawings_combo(PlaySettings& d) {
   const HeldDrawings now = held_of(d);
   const HeldDrawings reference = held_of(panel::defaults());
-  const bool rife = d.motion_engine == MotionEngine::Rife;
-  ImGui::BeginDisabled(!rife);
+  const bool chosen_here = treats_held_drawings(d.motion_engine);
+  ImGui::BeginDisabled(!chosen_here);
   bool open = false;
   {
     const panel::BoldIf bold(now != reference);
@@ -360,7 +360,7 @@ void held_drawings_combo(PlaySettings& d) {
   }
   ImGui::EndDisabled();
   HeldDrawings chosen = now;
-  if (rife && panel::reset_on_right_click(chosen, reference)) set_held(d, chosen);
+  if (chosen_here && panel::reset_on_right_click(chosen, reference)) set_held(d, chosen);
   const std::array<panel::ChoiceLine, 3> lines{{
       {held_label(HeldDrawings::Keep),
        i18n::tr("Characters animated on twos keep their rhythm while the background moves. Speed: slightly "
@@ -371,8 +371,9 @@ void held_drawings_combo(PlaySettings& d) {
       {held_label(HeldDrawings::Plain), i18n::tr("Every frame is interpolated the same way.")},
   }};
   panel::tip(i18n::tr("Held drawings"),
-             i18n::tr("How RIFE treats drawings held for several frames. Recommended: Keep poses."),
-             panel::Apply::Reload, panel::unless(rife, i18n::tr("RIFE only")), lines);
+             i18n::tr("How RIFE and GMFSS treat drawings held for several frames. Recommended: Keep "
+                      "poses."),
+             panel::Apply::Reload, panel::unless(chosen_here, i18n::tr("RIFE and GMFSS only")), lines);
 }
 
 // --- Limit, VRR and cadence ---
