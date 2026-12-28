@@ -121,8 +121,8 @@ namespace matrices {
 
 constexpr std::uint32_t kSubgroup = 32;
 constexpr std::uint32_t kLanes = 4 * kSubgroup;
-constexpr std::uint32_t kGroups = 2;  // of a compute unit
-constexpr std::uint32_t kSharedBytes = 47'872;
+constexpr std::uint32_t kGroups = 4;  // of a compute unit
+constexpr std::uint32_t kSharedBytes = 23'680;
 // The tiles of a subgroup, of the first two layers, then the last layer's and the biases.
 constexpr std::size_t kHeld = kPoints2 * kPoints2 * kSides;
 constexpr std::size_t kLast = 2 * kSides * kHeld;
