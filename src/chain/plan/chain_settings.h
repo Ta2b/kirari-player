@@ -38,7 +38,7 @@ constexpr bool offered(MotionEngine engine) {
 }
 
 // What GMFSS plays with. Fortuna Union, or AnimeRun, the "new union model" its author trained afterwards: one
-// network, one cost. NeuFlow: NeuFlow v2 estimates the motion instead of GMFlow, on its CUDA kernels alone
+// network, one cost. NeuFlow: NeuFlow v2 estimates the motion instead of GMFlow, up to a size
 // (neuflow_fits). Each has its two graphs (engines/gmfss_model.h); a version whose graphs are missing gives
 // way to Fortuna Union or to AnimeRun. As for MotionEngine, play.toml carries the name.
 enum class GmfssVersion : std::uint8_t { FortunaUnion, AnimeRun, NeuFlow };

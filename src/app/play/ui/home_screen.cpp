@@ -167,10 +167,10 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   const std::optional<core::EngineId> engine =
       engine_to_open(gpu_facts(h.screen), engines_here(h.paths), st.engines);
   // Every engine of the player runs GMFSS: offered as soon as its graphs are there, the open engine confirms
-  // it (BackendCaps::gmfss). CUDA alone runs NeuFlow's version.
-  const GmfssSupport support{.any = true, .neuflow = engine == core::EngineId::Cuda};
+  // it (BackendCaps::gmfss).
+  constexpr bool kPlaysGmfss = true;
   GmfssMenuProbe probe;
-  std::vector<GmfssVersion> gmfss = offered_gmfss(probe, places, support);
+  std::vector<GmfssVersion> gmfss = offered_gmfss(probe, places, kPlaysGmfss);
   const std::optional<DisplayFacts> display = window_display(h.screen.window());
   SettingsChoices choices{
       .models = model ? model->available : std::vector<std::string>{},
@@ -191,7 +191,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .default_rife_model = rife ? rife->default_name : std::string(),
       .rife_folder = places.empty() ? std::string() : core::to_utf8(places.front()),
       .refresh_motion_models =
-          motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), support, std::move(probe)),
+          motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), kPlaysGmfss, std::move(probe)),
       .engine_in_use = engine,
       // Without the module, the box only has Vulkan: no card to blame.
       .engine_note = on_cuda ? fallback_note(st.engines, engine, gpu_facts(h.screen)) : std::string(),

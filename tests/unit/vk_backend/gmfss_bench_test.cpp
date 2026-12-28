@@ -3,9 +3,9 @@
 // state, where a pair follows the last one and shares an image with it. Both graphs in pieces
 // (onnx/gmfss_pieces.h), with the dispatch profile of their networks, then without the matrix units; and the
 // whole graphs, which the pieces replace.
-//   kirari_vk_backend_tests "[.gmfss_pair_bench]" -c "1080 lines" -c "as the card chooses"
+//   kirari_vk_backend_tests "[.gmfss_pair_bench]" -c "NeuFlow v2" -c "1080 lines" -c "as the card chooses"
 //   kirari_vk_backend_tests "[.gmfss_pair_bench_whole]"
-//   kirari_vk_backend_tests "[.gmfss_fusion_bench]" -c "540 lines" -c "no matrix unit"
+//   kirari_vk_backend_tests "[.gmfss_fusion_bench]" -c "AnimeRun" -c "540 lines" -c "no matrix unit"
 //   kirari_vk_backend_tests "[.gmfss_fusion_bench_whole]"
 #include <algorithm>
 #include <array>
@@ -25,6 +25,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
 
 #include "backend_rig.h"
 #include "core/file_sync.h"
@@ -260,42 +261,51 @@ class DrawnFeatures {
 }  // namespace
 
 TEST_CASE("GMFSS: time of the pair in pieces", "[.gmfss_pair_bench]") {
-  if (!fs::exists(pair_model())) SKIP("no GMFSS pair: " << pair_model().string());
-  for (const Film& film : kFilms) {
-    DYNAMIC_SECTION(film.name) {
-      const TempDir dir("kirari-gmfss-pieces");
-      const fs::path pair = dir.path() / "pair.onnx";
-      fs::copy_file(pair_model(), pair);
-      const fs::path manifest = require_value(onnx::derive_gmfss_pair_pieces(pair, film.h, film.w));
-      const fs::path cache = dir.path() / "cache";
-      SECTION("as the card chooses") {
-        // The first one also writes what it builds.
-        bench_pair(cache, manifest, film, "pair in pieces", true, 10);
-        bench_pair(cache, manifest, film, "pair in pieces", false, 20);
-      }
-      SECTION("no matrix unit") {
-        bench_pair(cache, manifest, film, "pair in pieces, no matrix unit", false, 8, kTrialVkNoMatrix);
+  const GmfssGraphs graphs = GENERATE(from_range(kGmfssGraphs));
+  if (!fs::exists(graphs.pair())) SKIP("no GMFSS pair: " << graphs.pair().string());
+  DYNAMIC_SECTION(graphs.name) {
+    for (const Film& film : kFilms) {
+      DYNAMIC_SECTION(film.name) {
+        const TempDir dir("kirari-gmfss-pieces");
+        const fs::path pair = dir.path() / "pair.onnx";
+        fs::copy_file(graphs.pair(), pair);
+        const fs::path manifest = require_value(graphs.cut_pair(pair, film.h, film.w));
+        const fs::path cache = dir.path() / "cache";
+        const std::string what = std::format("pair in pieces, {}", graphs.name);
+        SECTION("as the card chooses") {
+          // The first one also writes what it builds.
+          bench_pair(cache, manifest, film, what.c_str(), true, 10);
+          bench_pair(cache, manifest, film, what.c_str(), false, 20);
+        }
+        SECTION("no matrix unit") {
+          bench_pair(cache, manifest, film, (what + ", no matrix unit").c_str(), false, 8, kTrialVkNoMatrix);
+        }
       }
     }
   }
 }
 
 TEST_CASE("GMFSS: time of a created image in pieces", "[.gmfss_fusion_bench]") {
-  if (!fs::exists(fusion_model())) SKIP("no GMFSS fusion: " << fusion_model().string());
-  for (const Film& film : kFilms) {
-    DYNAMIC_SECTION(film.name) {
-      const TempDir dir("kirari-gmfss-pieces");
-      const fs::path fusion = dir.path() / "fusion.onnx";
-      fs::copy_file(fusion_model(), fusion);
-      const fs::path manifest = require_value(onnx::derive_gmfss_fusion_pieces(fusion, film.h, film.w));
-      const fs::path cache = dir.path() / "cache";
-      SECTION("as the card chooses") {
-        // The first one also writes what it builds.
-        bench_fusion(cache, manifest, film, "image in pieces", true, 20);
-        bench_fusion(cache, manifest, film, "image in pieces", false, 40);
-      }
-      SECTION("no matrix unit") {
-        bench_fusion(cache, manifest, film, "image in pieces, no matrix unit", false, 8, kTrialVkNoMatrix);
+  const GmfssGraphs graphs = GENERATE(from_range(kGmfssGraphs));
+  if (!fs::exists(graphs.fusion())) SKIP("no GMFSS fusion: " << graphs.fusion().string());
+  DYNAMIC_SECTION(graphs.name) {
+    for (const Film& film : kFilms) {
+      DYNAMIC_SECTION(film.name) {
+        const TempDir dir("kirari-gmfss-pieces");
+        const fs::path fusion = dir.path() / "fusion.onnx";
+        fs::copy_file(graphs.fusion(), fusion);
+        const fs::path manifest = require_value(onnx::derive_gmfss_fusion_pieces(fusion, film.h, film.w));
+        const fs::path cache = dir.path() / "cache";
+        const std::string what = std::format("image in pieces, {}", graphs.name);
+        SECTION("as the card chooses") {
+          // The first one also writes what it builds.
+          bench_fusion(cache, manifest, film, what.c_str(), true, 20);
+          bench_fusion(cache, manifest, film, what.c_str(), false, 40);
+        }
+        SECTION("no matrix unit") {
+          bench_fusion(cache, manifest, film, (what + ", no matrix unit").c_str(), false, 8,
+                       kTrialVkNoMatrix);
+        }
       }
     }
   }

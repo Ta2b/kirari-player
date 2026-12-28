@@ -110,11 +110,14 @@ kirari_add_module(vk_backend
     nets/gmfss/flow_tiles.cpp
     nets/gmfss/flow_weights.cpp
     nets/gmfss/fusion_engine.cpp
+    nets/gmfss/gmflow_motion.cpp
     nets/gmfss/gmflow_net.cpp
     nets/gmfss/ifnet.cpp
     nets/gmfss/ifnet_kernels.cpp
     nets/gmfss/matching.cpp
+    nets/gmfss/neuflow_motion.cpp
     nets/gmfss/pair_engine.cpp
+    nets/gmfss/pair_steps.cpp
     nets/gmfss/pieces.cpp
     nets/gmfss/splats.cpp
     nets/gmfss/tiled_scales.cpp

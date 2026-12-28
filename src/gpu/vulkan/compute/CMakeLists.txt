@@ -102,6 +102,8 @@ kirari_add_spirv(kirari_vk_compute
     "${glsl}/gmfss_index.comp"
     "${glsl}/gmfss_instant.comp"
     "${glsl}/gmfss_pair_flow.comp"
+    "${glsl}/neuflow_look_up.comp"
+    "${glsl}/neuflow_mask_input.comp"
     "${glsl}/gmfss_pair_metric.comp"
     "${glsl}/gmfss_pair_metric_input.comp"
     "${glsl}/gmfss_sum_features.comp"

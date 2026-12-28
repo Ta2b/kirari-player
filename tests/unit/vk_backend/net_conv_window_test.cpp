@@ -286,7 +286,7 @@ TEST_CASE("Conv by windows: a challenger of the known kernels, for the shapes th
   const kirari::lower::Graph wide = windowed({.cin = 384, .cout = 192, .stride = 1});
   const auto all = offered(wide, 1, target);
   REQUIRE_FALSE(all.empty());
-  const vk::net::KernelChoice first{.variant = "window_acc16", .tuning = {8, 32, 1}};
+  const vk::net::KernelChoice first{.variant = "window_acc16", .tuning = {4, 32, 1}};
   CHECK(all[0] == first);
   const auto known = require_value(vk::net::candidates(wide, 1, target));
   CHECK_FALSE(vk::net::recipe_choice(target, known.front(), known).variant.starts_with("window"));
@@ -294,7 +294,7 @@ TEST_CASE("Conv by windows: a challenger of the known kernels, for the shapes th
     return vk::net::challengers(target, known, std::uint64_t{1} << 30, strict);
   };
   CHECK(std::ranges::contains(tried(false), first));
-  CHECK(std::ranges::contains(tried(true), vk::net::KernelChoice{.variant = "window", .tuning = {8, 32, 1}}));
+  CHECK(std::ranges::contains(tried(true), vk::net::KernelChoice{.variant = "window", .tuning = {4, 32, 1}}));
   CHECK_FALSE(offered(windowed({.stride = 2, .kernel = 5}), 1, target).empty());
   CHECK(offered(windowed({.cout = 24}), 1, target).empty());
   CHECK(offered(windowed({.stride = 3}), 1, target).empty());

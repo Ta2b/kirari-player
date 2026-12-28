@@ -113,7 +113,7 @@ bool try_join(Graph& graph, std::size_t n, GraphIndex& index, bool round_half) {
                      outputs = last->weights->dims[0];
   // The products of a pixel of the input; and an image, whose colours the kernel of the rim takes together.
   const std::int64_t before = (4 * middle * inputs + 4 * outputs * middle) * 9;
-  if (outputs > 4 || 2 * 4 * outputs * inputs * kTaps > before) return false;
+  if (outputs > 4 || 8 * outputs * inputs * kTaps > before) return false;
 
   const DataType type = first->weights->type;
   const std::int64_t line = inputs * kTaps + 1;

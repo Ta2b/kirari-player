@@ -1,8 +1,9 @@
 // GMFSS in the chain (upscale_gmfss.cpp): its two graphs found next to RIFE, fixed to
 // playback's padded planes, built then loaded at the work size, on an engine that runs them
 // (BackendCaps::gmfss). CUDA and Vulkan have kernels for both graphs; under Vulkan, a graph cut in pieces
-// that is refused sends both back to the whole graphs, whose features are stored otherwise. A refusal of
-// those leaves RIFE alone, the reason in the log, remembered for the session.
+// that is refused sends both back to the whole graphs, whose features are stored otherwise, but for NeuFlow's
+// version, whose whole graph holds hundreds of megabytes of correlations. A refusal of what is left leaves
+// RIFE alone, the reason in the log, remembered for the session.
 #include <expected>
 #include <filesystem>
 #include <memory>
@@ -25,6 +26,7 @@
 #include "onnx/gmfss_fusion_pieces.h"
 #include "onnx/gmfss_pair_pieces.h"
 #include "onnx/gmfss_pair_split.h"
+#include "onnx/neuflow_pieces.h"
 
 namespace kirari::app::play {
 namespace {
@@ -49,6 +51,8 @@ constexpr GmfssForm kWhole{};
 constexpr GmfssForm kCuda{.pair = onnx::derive_gmfss_pair, .fusion = onnx::derive_gmfss_fused};
 constexpr GmfssForm kPieces{.pair = onnx::derive_gmfss_pair_pieces,
                             .fusion = onnx::derive_gmfss_fusion_pieces};
+constexpr GmfssForm kNeuflowPieces{.pair = onnx::derive_neuflow_pair_pieces,
+                                   .fusion = onnx::derive_gmfss_fusion_pieces};
 
 // The engines of GMFSS on a chain's backend.
 struct GmfssLoad {
@@ -108,12 +112,11 @@ GmfssLoad::Loaded GmfssLoad::engines(const GmfssForm& form) const {
 }
 
 // The version to look for: Fortuna Union where NeuFlow does not play, with a notice.
-GmfssVersion playable_version(Player& p, GmfssVersion asked, bool on_cuda, WorkSize size) {
-  if (asked != GmfssVersion::NeuFlow || (on_cuda && neuflow_fits(size.width, size.height))) return asked;
-  log_channel("app")->info("GMFSS {}: not on this engine or at {}x{}, {} instead", label(asked), size.width,
-                           size.height, label(GmfssVersion::FortunaUnion));
-  p.add_notice(on_cuda ? i18n::ui_tr("GMFSS NeuFlow v2 stops at 2560 × 1080: Fortuna Union plays instead")
-                       : i18n::ui_tr("GMFSS NeuFlow v2 needs CUDA: Fortuna Union plays instead"));
+GmfssVersion playable_version(Player& p, GmfssVersion asked, WorkSize size) {
+  if (asked != GmfssVersion::NeuFlow || neuflow_fits(size.width, size.height)) return asked;
+  log_channel("app")->info("GMFSS {}: not at {}x{}, {} instead", label(asked), size.width, size.height,
+                           label(GmfssVersion::FortunaUnion));
+  p.add_notice(i18n::ui_tr("GMFSS NeuFlow v2 stops at 2560 × 1080: Fortuna Union plays instead"));
   return GmfssVersion::FortunaUnion;
 }
 
@@ -158,7 +161,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const bool on_cuda = caps.name == "cuda";
   // An old export can remain in a personal folder ahead of the package's new models.
   std::string dropped;
-  const GmfssVersion asked = playable_version(p, settings.gmfss_version, on_cuda, c.work);
+  const GmfssVersion asked = playable_version(p, settings.gmfss_version, c.work);
   const auto usable = find_any_gmfss(c.model_places, asked, dropped);
   if (!usable) {
     log->warn("GMFSS union refused ({}): {}", usable.error().detail, without);
@@ -195,9 +198,10 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   c.one_lane = !p.options.gmfss_lanes;
   const GmfssLoad load{.p = p, .init = init, .c = c, .g = g, .graphs = fixed->graphs, .on_cuda = on_cuda};
   const std::string pieces_key = key_of("gmfss-pieces");
-  const bool in_pieces = !on_cuda && inner.refused(ChainStage::Motion, pieces_key) == nullptr;
-  auto engines = load.engines(on_cuda ? kCuda : in_pieces ? kPieces : kWhole);
-  if (!engines && in_pieces && engine_may_retry(engines.error())) {
+  const bool neuflow = chosen.version == GmfssVersion::NeuFlow;
+  const bool in_pieces = !on_cuda && (neuflow || inner.refused(ChainStage::Motion, pieces_key) == nullptr);
+  auto engines = load.engines(on_cuda ? kCuda : !in_pieces ? kWhole : neuflow ? kNeuflowPieces : kPieces);
+  if (!engines && in_pieces && !neuflow && engine_may_retry(engines.error())) {
     log->warn("GMFSS in pieces refused ({}): the whole graphs", engines.error().detail);
     inner.failed(ChainStage::Motion, pieces_key, engines.error());
     engines = load.engines(kWhole);

@@ -141,8 +141,6 @@ constexpr std::array kMessages{
     Entry{"Temporal stabilization: model not found, playing without it",
           "Stabilisation temporelle : modèle introuvable, lecture sans elle"},
     Entry{"GMFSS unavailable: RIFE plays instead", "GMFSS indisponible : RIFE joue à sa place"},
-    Entry{"GMFSS NeuFlow v2 needs CUDA: Fortuna Union plays instead",
-          "GMFSS NeuFlow v2 demande CUDA : Fortuna Union joue à sa place"},
     Entry{"GMFSS NeuFlow v2 stops at 2560 × 1080: Fortuna Union plays instead",
           "GMFSS NeuFlow v2 s'arrête à 2560 × 1080 : Fortuna Union joue à sa place"},
     Entry{"GMFSS {}: model not found, {} plays instead", "GMFSS {} : modèle introuvable, {} joue à sa place"},

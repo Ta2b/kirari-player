@@ -39,6 +39,7 @@
 #include "onnx/drba_split.h"
 #include "onnx/gmfss_fusion_pieces.h"
 #include "onnx/gmfss_pair_pieces.h"
+#include "onnx/neuflow_pieces.h"
 #include "onnx/rife_split.h"
 #include "onnx/tfix_split.h"
 
@@ -635,6 +636,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
   if (onnx::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
   if (onnx::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
   if (onnx::is_manifest_of(onnx::kGmfssPairCut, model.onnx_path) ||
+      onnx::is_manifest_of(onnx::kNeuflowPairCut, model.onnx_path) ||
       onnx::is_manifest_of(onnx::kGmfssFusionCut, model.onnx_path))
     return build_gmfss(model, shapes, progress);
   // The reference of a verdict is the graph.

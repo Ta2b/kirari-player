@@ -27,19 +27,16 @@
 namespace kirari::app::play {
 
 std::vector<GmfssVersion> offered_gmfss(GmfssMenuProbe& probe, std::span<const std::filesystem::path> dirs,
-                                        GmfssSupport support) {
-  if (!support.any) return {};
-  std::vector<GmfssVersion> versions = probe.read(dirs);
-  if (!support.neuflow) std::erase(versions, GmfssVersion::NeuFlow);
-  return versions;
+                                        bool plays) {
+  return plays ? probe.read(dirs) : std::vector<GmfssVersion>{};
 }
 
 std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh(const PlayOptions& options,
                                                                                  const PlayerPaths& paths,
                                                                                  const GpuFacts& gpu,
-                                                                                 GmfssSupport support,
+                                                                                 bool plays_gmfss,
                                                                                  GmfssMenuProbe probe) {
-  return [options, paths, preference = rife_preference(gpu), support, probe = std::move(probe)](
+  return [options, paths, preference = rife_preference(gpu), plays_gmfss, probe = std::move(probe)](
              SettingsChoices& choices, const PlaySettings& running) mutable {
     auto found = choose_rife_model(options, paths.home, running, preference, paths.models);
     std::optional<ModelChoice> rife;
@@ -48,7 +45,7 @@ std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh
     const auto drba = find_distil_drba(dirs);
     choices.rife_available = rife || drba;
     choices.distil_drba_available = drba.has_value();
-    choices.gmfss_versions = offered_gmfss(probe, dirs, support);
+    choices.gmfss_versions = offered_gmfss(probe, dirs, plays_gmfss);
     choices.default_rife_model = rife ? std::move(rife->default_name) : std::string();
     choices.rife_models = rife ? std::move(rife->available) : std::vector<std::string>{};
     choices.rife_folder = dirs.empty() ? std::string() : core::to_utf8(dirs.front());
@@ -78,13 +75,9 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
   const double source_fps = fps_of(video.frame_rate);
   const bool rife_loaded = c.interpolates();
   const std::optional<DrbaModel> drba_file = find_distil_drba(c.model_places);
-  GmfssSupport support;
-  if (c.backend) {
-    const gpu::BackendCaps caps = c.backend->capabilities();
-    support = {.any = caps.gmfss, .neuflow = caps.name == "cuda"};
-  }
+  const bool plays_gmfss = c.backend && c.backend->capabilities().gmfss;
   GmfssMenuProbe probe;
-  std::vector<GmfssVersion> gmfss = offered_gmfss(probe, c.model_places, support);
+  std::vector<GmfssVersion> gmfss = offered_gmfss(probe, c.model_places, plays_gmfss);
   // The machine's models, whether SPAN runs or not: a disabled upscaling does not empty the menu.
   const std::optional<ModelChoice>& span = c.model ? c.model : c.span_list;
   const std::optional<core::EngineId> in_use = engine_of_library(p.library->path());
@@ -109,7 +102,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
       .default_rife_model = c.rife_choice ? c.rife_choice->default_name : std::string(),
       .rife_folder = c.model_places.empty() ? std::string() : core::to_utf8(c.model_places.front()),
       .refresh_motion_models =
-          motion_models_refresh(p.options, p.paths, gpu_facts(p.screen), support, std::move(probe)),
+          motion_models_refresh(p.options, p.paths, gpu_facts(p.screen), plays_gmfss, std::move(probe)),
       .hdr_output = p.screen.hdr_output(),
       .auto_peak = auto_peak,
       .engine_in_use = in_use,

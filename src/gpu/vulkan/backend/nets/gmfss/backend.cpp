@@ -23,7 +23,9 @@
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/gmfss/fusion_engine.h"
+#include "gpu/vulkan/backend/nets/gmfss/gmflow_motion.h"
 #include "gpu/vulkan/backend/nets/gmfss/ifnet.h"
+#include "gpu/vulkan/backend/nets/gmfss/neuflow_motion.h"
 #include "gpu/vulkan/backend/nets/gmfss/pair_engine.h"
 #include "gpu/vulkan/backend/nets/gmfss/pieces.h"
 #include "gpu/vulkan/backend/nets/rife/held.h"
@@ -37,6 +39,7 @@
 #include "onnx/gmfss_fused.h"
 #include "onnx/gmfss_fusion_pieces.h"
 #include "onnx/gmfss_pair_pieces.h"
+#include "onnx/neuflow_pieces.h"
 
 namespace kirari::gpu::vk {
 namespace {
@@ -67,21 +70,36 @@ std::expected<std::vector<std::byte>, Refusal> whole_graph(const std::filesystem
   return onnx::read_gmfss_piece(manifest_path.parent_path(), manifest.pieces[0], manifest.digests[0]);
 }
 
+// The networks of a cut of the pair, in its order.
+std::vector<GmfssNetwork> pair_networks(bool neuflow, int h, int w) {
+  if (neuflow) {
+    using enum onnx::NeuflowPiece;
+    return {{.piece = onnx::neuflow_piece(Encode, h, w), .output_by_pixel = true},
+            {.piece = onnx::neuflow_piece(Backbone, h, w)},
+            {.piece = onnx::neuflow_piece(Coarse, h, w), .output_by_pixel = true},
+            {.piece = onnx::neuflow_piece(Refine, h, w), .input_by_pixel = true, .output_by_pixel = true},
+            {.piece = onnx::neuflow_piece(Mask, h, w), .input_by_pixel = true},
+            {.piece = onnx::neuflow_piece(Metric, h, w), .input_by_pixel = true}};
+  }
+  using enum onnx::GmfssPiece;
+  return {{.piece = onnx::gmfss_piece(Encode, h, w), .output_by_pixel = true},
+          {.piece = onnx::gmfss_piece(Backbone, h, w), .output_by_pixel = true},
+          {.piece = onnx::gmfss_piece(Mask, h, w), .input_by_pixel = true},
+          {.piece = onnx::gmfss_piece(Metric, h, w), .input_by_pixel = true}};
+}
+
 std::expected<GmfssPlan, Refusal> pair_plan(const std::filesystem::path& path) {
-  using onnx::GmfssPiece;
-  auto manifest = onnx::load_gmfss_pieces(onnx::kGmfssPairCut, path);
+  const bool neuflow = onnx::is_manifest_of(onnx::kNeuflowPairCut, path);
+  auto manifest = onnx::load_gmfss_pieces(neuflow ? onnx::kNeuflowPairCut : onnx::kGmfssPairCut, path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height, w = manifest->width;
   // The two images are at twice the fusion's size.
   return GmfssPlan{
-      .kind = kGmfssPairKind,
+      .kind = neuflow ? kNeuflowPairKind : kGmfssPairKind,
       .name = "GMFSS pair",
       .asked = {.dims = {1, kernels::kGmfssFramePlanes, 2 * std::int64_t{h}, 2 * std::int64_t{w}}},
       .manifest = std::move(*manifest),
-      .networks = {{.piece = onnx::gmfss_piece(GmfssPiece::Encode, h, w), .output_by_pixel = true},
-                   {.piece = onnx::gmfss_piece(GmfssPiece::Backbone, h, w), .output_by_pixel = true},
-                   {.piece = onnx::gmfss_piece(GmfssPiece::Mask, h, w), .input_by_pixel = true},
-                   {.piece = onnx::gmfss_piece(GmfssPiece::Metric, h, w), .input_by_pixel = true}}};
+      .networks = pair_networks(neuflow, h, w)};
 }
 
 std::expected<onnx::GmfssFusionTensors, Refusal> fusion_names(const std::filesystem::path& path,
@@ -120,7 +138,7 @@ std::expected<GmfssPlan, Refusal> fusion_plan(const std::filesystem::path& path,
 
 std::expected<Artifact, Refusal> VulkanBackend::build_gmfss(const ModelSpec& model, const ShapeSet& shapes,
                                                             Progress& progress) {
-  const bool pair = onnx::is_manifest_of(onnx::kGmfssPairCut, model.onnx_path);
+  const bool pair = !onnx::is_manifest_of(onnx::kGmfssFusionCut, model.onnx_path);
   const auto plan =
       pair ? pair_plan(model.onnx_path)
            : fusion_plan(model.onnx_path,
@@ -164,7 +182,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_gmfss(const ModelSpec& mod
       ask_ifnet_block(*request, *how.ours);
     }
     auto built = build_request(network, *request, part);
-    if (!built) return std::unexpected(std::move(built.error()));
+    if (!built)
+      return refuse(built.error().code,
+                    std::format("{}, {}: {}", plan->name, how.piece.name, built.error().detail));
     key.artifacts.push_back(core::to_utf8(built->path));
     // The engine announces what its pieces announce, and comes from the cache only if they all do.
     reduced = net::merge_notices(reduced, built->reduced);
@@ -180,7 +200,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_gmfss(const ModelSpec& mod
 
 std::optional<std::expected<std::unique_ptr<Engine>, Refusal>> VulkanBackend::load_gmfss(
     const Artifact& artifact) {
-  const auto pair = gmfss_pieces_key_parse(kGmfssPairKind, onnx::kGmfssPieces, artifact.cache_key);
+  auto pair = gmfss_pieces_key_parse(kGmfssPairKind, onnx::kGmfssPieces, artifact.cache_key);
+  if (!pair) pair = gmfss_pieces_key_parse(kNeuflowPairKind, onnx::kNeuflowPieces, artifact.cache_key);
   const auto fusion = gmfss_pieces_key_parse(kGmfssFusionKind, onnx::kGmfssFusionPieces, artifact.cache_key);
   if (!pair && !fusion) return std::nullopt;
   const std::string_view name = pair ? "GMFSS pair" : "GMFSS fusion";
@@ -196,24 +217,51 @@ std::optional<std::expected<std::unique_ptr<Engine>, Refusal>> VulkanBackend::lo
   return engine;
 }
 
-std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_gmfss_pair(const Artifact& artifact,
-                                                                               const GmfssPiecesKey& key) {
-  auto manifest = onnx::load_gmfss_pieces(onnx::kGmfssPairCut, artifact.path);
-  if (!manifest) return std::unexpected(std::move(manifest.error()));
-  if (key.height != manifest->height || key.width != manifest->width)
-    return refuse(RefusalCode::ShapeInvalid, "GMFSS pair in pieces: artifact of another size");
-  auto bytes = whole_graph(artifact.path, *manifest);
+std::expected<std::unique_ptr<GmfssMotion>, Refusal> VulkanBackend::load_gmflow(
+    const std::filesystem::path& manifest_path, const onnx::GmfssPiecesManifest& manifest,
+    std::vector<std::unique_ptr<VulkanEngine>>& pieces, bool metric_by_pixel) {
+  auto bytes = whole_graph(manifest_path, manifest);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   const auto model = lower::onnx::read_onnx(*bytes);
   if (!model) return refuse(RefusalCode::ModelUnreadable, model.error().detail);
   const auto net = read_gmflow(onnx::OnnxView(*model));
   if (!net) return std::unexpected(net.error());
+  return GmflowMotion::create(*context_, *memory_, *pipelines_, profile_,
+                              {.backbone = std::move(pieces[1]), .mask = std::move(pieces[2])}, *net,
+                              manifest.height, manifest.width, metric_by_pixel);
+}
+
+std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_gmfss_pair(const Artifact& artifact,
+                                                                               const GmfssPiecesKey& key) {
+  const auto plan = pair_plan(artifact.path);
+  if (!plan) return std::unexpected(plan.error());
+  if (key.height != plan->manifest.height || key.width != plan->manifest.width ||
+      key.artifacts.size() != plan->networks.size())
+    return refuse(RefusalCode::ShapeInvalid, "GMFSS pair in pieces: artifact of another pair");
   auto pieces = load_pieces(key.artifacts);
   if (!pieces) return std::unexpected(std::move(pieces.error()));
-  auto engine =
-      GmfssPairEngine::create(*context_, *memory_, *pipelines_, profile_, key, std::move(*pieces), *net);
+  for (std::size_t i = 0; i < pieces->size(); ++i)
+    if (auto ok = check_gmfss_piece((*pieces)[i]->net().graph(), plan->networks[i].piece); !ok)
+      return std::unexpected(std::move(ok.error()));
+  // The first and the last network are those of every pair (onnx::GmfssPiece, onnx::NeuflowPiece).
+  GmfssPairEngine::Networks around{.encode = std::move(pieces->front()), .metric = std::move(pieces->back())};
+  const lower::Graph& metric = around.metric->net().graph();
+  const bool metric_by_pixel = gmfss_by_pixel(metric, metric.inputs[0]);
+  auto motion = [&]() -> std::expected<std::unique_ptr<GmfssMotion>, Refusal> {
+    if (plan->kind == kGmfssPairKind)
+      return load_gmflow(artifact.path, plan->manifest, *pieces, metric_by_pixel);
+    return NeuflowMotion::create(*context_, *memory_, *pipelines_,
+                                 {.backbone = std::move((*pieces)[1]),
+                                  .coarse = std::move((*pieces)[2]),
+                                  .refine = std::move((*pieces)[3]),
+                                  .mask = std::move((*pieces)[4])},
+                                 key.height, key.width, metric_by_pixel);
+  }();
+  if (!motion) return std::unexpected(std::move(motion.error()));
+  auto engine = GmfssPairEngine::create(*context_, *memory_, *pipelines_, key.height, key.width,
+                                        std::move(around), std::move(*motion));
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info, std::format("GMFSS pair in pieces: GMFlow {}", (*engine)->flow_kernels()));
+  log(BackendLogLevel::Info, std::format("GMFSS pair in pieces: {}", (*engine)->motion().kernels()));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
