@@ -79,6 +79,7 @@ class FreeRate {
   static constexpr std::int64_t kMaxSampleUs = 300'000;
   static constexpr std::int64_t kBucketUs = 250'000;
   static constexpr double kHeavyGuess = 2.0;  // heavy pair never measured: cost of a calm one × 2
+  static constexpr double kScatter = 1.15;    // pair_cost: a measurement that far above says a heavier load
   // Share of interpolated images: slow, the grid alternates pairs of n and n + 1 of them.
   static constexpr double kShareFollow = 0.05;
 

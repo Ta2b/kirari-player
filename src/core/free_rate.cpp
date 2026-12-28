@@ -73,17 +73,24 @@ void FreeRate::pair_cost(int images, int created, std::int64_t busy_us, std::int
   pair_measured_ = true;
   created_share_ +=
       kShareFollow * (static_cast<double>(created) / std::max(images, created) - created_share_);
-  // At startup, a warming pass counts no more than half a pair, for the step as for an image.
+  // At startup, a warming pass counts no more than half a pair for an image, and a whole one for the step.
   const auto cap = static_cast<double>(starting ? kStartCapUs : kMaxSampleUs);
+  const auto step_cap = static_cast<double>(starting ? 2 * kStartCapUs : kMaxSampleUs);
   const auto first = static_cast<double>(std::clamp<std::int64_t>(first_us, 0, busy_us));
+  // Rises at once only beyond the scatter of the measurements, which would otherwise carry the estimate to
+  // their greatest: what a pair costs GMFSS does not depend on its motion.
   const auto follow = [&](double& estimate, double sample) {
+    if (!starting && sample > estimate && sample < kScatter * estimate) {
+      estimate += kFall * (sample - estimate);
+      return;
+    }
     follow_cost(estimate, starting ? sample : std::min(sample, rise * estimate), starting);
   };
   if (pair_us_ <= 0.0) {
     // Never measured: a pair of one image is taken as two equal halves, which the next ones tell apart.
     service_us_ =
         std::min(created > 1 ? (static_cast<double>(busy_us) - first) / (created - 1) : first / 2, cap);
-    pair_us_ = std::clamp(first - service_us_, 1.0, cap);
+    pair_us_ = std::clamp(first - service_us_, 1.0, step_cap);
     return;
   }
   // The images after the first say what one costs; alone, the first one shares its time as the estimates do.
@@ -91,11 +98,11 @@ void FreeRate::pair_cost(int images, int created, std::int64_t busy_us, std::int
   // images of the pair before inflates them, and the sum alone says how much time is left.
   if (created > 1) {
     follow(service_us_, std::min((static_cast<double>(busy_us) - first) / (created - 1), cap));
-    follow(pair_us_, std::clamp(static_cast<double>(busy_us) - created * service_us_, 1.0, cap));
+    follow(pair_us_, std::clamp(static_cast<double>(busy_us) - created * service_us_, 1.0, step_cap));
   } else {
     const double share = service_us_ / (service_us_ + pair_us_);
     follow(service_us_, std::min(first * share, cap));
-    follow(pair_us_, std::clamp(first * (1.0 - share), 1.0, cap));
+    follow(pair_us_, std::clamp(first * (1.0 - share), 1.0, step_cap));
   }
 }
 
