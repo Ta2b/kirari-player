@@ -206,13 +206,18 @@ TEST_CASE("Matrix Winograd: the layers it takes, within the limits of the card",
     return out;
   };
   using Tiles = std::vector<std::array<std::uint32_t, 2>>;
-  // 32 KB of shared memory (AMD under Windows): 24 KB for four columns at 64 channels, 36 at 96.
+  // 32 KB of shared memory (AMD under Windows): 18 KB for four columns at 96 channels, one row point at a
+  // time, and 36 at 192. Beyond 32 KB, a tile of two columns goes first. A layer with twice as many inputs as
+  // outputs needs no more than one with as many.
   vk::net::Target target = matrix_target();
   target.max_shared_memory = 32768;
   CHECK(tiles({.cin = 64, .cout = 64}, target) == Tiles{{4, 1}, {2, 2}, {2, 1}});
-  CHECK(tiles({.cin = 96, .cout = 96}, target) == Tiles{{2, 1}});
-  CHECK(tiles({.cin = 192, .cout = 192}, target).empty());
-  CHECK(tiles({.cin = 192, .cout = 192}, matrix_target()) == Tiles{{2, 1}});
+  CHECK(tiles({.cin = 96, .cout = 96}, target) == Tiles{{4, 1}, {2, 1}});
+  CHECK(tiles({.cin = 192, .cout = 192}, target) == Tiles{{2, 1}});
+  CHECK(tiles({.cin = 192, .cout = 192}, matrix_target()) == Tiles{{2, 1}, {4, 1}});
+  CHECK(tiles({.cin = 384, .cout = 192}, matrix_target()) == Tiles{{2, 1}, {4, 1}});
+  // Two row points at a time where the lanes do not hold whole columns: 72 KB.
+  CHECK(tiles({.cin = 192, .cout = 192}, matrix_target(false)) == Tiles{{2, 1}});
   target.max_workgroup_invocations = 96;
   CHECK(tiles({.cin = 48, .cout = 48}, target) == Tiles{{4, 1}, {2, 2}, {2, 1}});
   CHECK(tiles({.cin = 64, .cout = 64}, target).empty());
@@ -239,10 +244,10 @@ TEST_CASE("Matrix Winograd: constants, grid, module and subgroup of the dispatch
   CHECK(d.shader == "net_conv_matrix_wino_f16");
   CHECK(d.subgroup == 32U);
   // 30 TILE_W, 31 the invocations (three tiles of 16 outputs), 32 BATCH, 33 and 34 DepthToSpace (2, CRD), 35
-  // COLUMNS_HELD, 36 to 40 no gate, 41 SPLIT.
-  REQUIRE(d.constants.size() == 42U);
+  // COLUMNS_HELD, 36 to 40 no gate, 41 SPLIT, 42 PARTS.
+  REQUIRE(d.constants.size() == 43U);
   CHECK(std::vector<std::uint32_t>(d.constants.begin() + 30, d.constants.end()) ==
-        std::vector<std::uint32_t>{2, 96, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0});
+        std::vector<std::uint32_t>{2, 96, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 1});
   // 17 columns in groups of 32, 11 rows in groups of 8, two images.
   CHECK(d.groups == std::array<std::uint32_t, 3>{1, 2, 2});
   target.subgroup_size = 32;
@@ -283,14 +288,26 @@ TEST_CASE("Matrix Winograd: SPAN's end of block in the same dispatch, where its 
 
 TEST_CASE("Matrix Winograd: the layers whose transformed input goes through shared memory in two halves",
           "[vk_backend][net][conv][matrix_wino][no_device]") {
-  using Shape = vk::net::detail::MatrixWinoShape;
-  CHECK(Shape{.cin = 64, .cout = 64}.splits(false));
-  CHECK(Shape{.cin = 64, .cout = 64}.splits(true));
-  CHECK(Shape{.cin = 48, .cout = 48}.splits(true));
-  CHECK_FALSE(Shape{.cin = 48, .cout = 48}.splits(false));
-  // An invocation has one pack to transform, no more and no less.
-  CHECK_FALSE(Shape{.cin = 64, .cout = 48}.splits(true));
-  CHECK_FALSE(Shape{.cin = 64, .cout = 64, .columns = 2, .batch = 2}.splits(true));
+  const auto shape = [](std::uint32_t cin, std::uint32_t cout, std::uint32_t batch = 1, bool held = true) {
+    return vk::net::detail::MatrixWinoShape{.cin = cin, .cout = cout, .batch = batch, .held = held};
+  };
+  CHECK(shape(64, 64).splits(false));
+  CHECK(shape(64, 64).splits(true));
+  CHECK(shape(48, 48).splits(true));
+  CHECK_FALSE(shape(48, 48).splits(false));
+  CHECK_FALSE(shape(64, 64, 2).splits(true));
+  CHECK_FALSE(shape(64, 64, 1, false).splits(true));
+  // An invocation has one pack to transform at most: more inputs than outputs come in parts, if they are
+  // whole.
+  CHECK(shape(64, 256).splits(false));
+  CHECK_FALSE(shape(64, 48).splits(true));
+  CHECK(shape(64, 64).parts(false) == 1);
+  CHECK(shape(64, 256).parts(false) == 1);
+  CHECK(shape(128, 64).parts(false) == 2);
+  CHECK(shape(100, 32).parts(false) == 1);
+  CHECK(shape(96, 32).parts(false) == 3);
+  CHECK(shape(128, 64).shared_bytes() == shape(64, 64).shared_bytes());
+  CHECK(shape(64, 64).shared_bytes() == 12288);
 }
 
 TEST_CASE("Matrix Winograd: precision announced", "[vk_backend][net][conv][matrix_wino][no_device]") {
@@ -323,13 +340,27 @@ TEST_CASE("Matrix Winograd: outputs stored by packs", "[vk_backend][net][conv][m
                 {.cin = 32, .cout = 32, .end = End::Relu, .n = 2, .h = 6, .w = 66},
                 {.cin = 12, .cout = 64, .end = End::Plain, .h = 10, .w = 130},
                 {.cin = 64, .cout = 16, .end = End::Relu, .h = 5, .w = 67},
+                {.cin = 64, .cout = 32, .end = End::Residual, .h = 10, .w = 130},
+                {.cin = 64, .cout = 64, .end = End::Residual, .n = 2},
+                {.cin = 64, .cout = 128, .end = End::SpaceDcr, .n = 2, .h = 6, .w = 67},
                 {.cin = 64, .cout = 64, .end = End::Leaky, .h = 10, .w = 66, .leaky_input = true}});
+}
+
+TEST_CASE("Matrix Winograd: more inputs than outputs, a part of them after the other",
+          "[vk_backend][net][conv][matrix_wino]") {
+  WinoRig w = wino_rig();
+  const std::array<vk::net::KernelChoice, 3> settings{
+      {{.variant = "matrix_wino", .tuning = {4, 1, w.held}},
+       {.variant = "matrix_wino_acc16", .tuning = {4, 1, w.held}},
+       {.variant = "matrix_wino", .tuning = {2, 1, w.held}}}};
+  check_layer(w, {.cin = 96, .cout = 32, .end = End::Leaky, .h = 9, .w = 66, .leaky_input = true}, settings);
+  check_layer(w, {.cin = 90, .cout = 48, .end = End::Relu, .h = 9, .w = 66}, settings);
 }
 
 TEST_CASE("Matrix Winograd: outputs stored value by value", "[vk_backend][net][conv][matrix_wino]") {
   check_layers({{.cin = 16, .cout = 16, .end = End::Output, .h = 11, .w = 70},
                 {.cin = 33, .cout = 21, .end = End::Relu, .h = 5, .w = 67},
-                {.cin = 64, .cout = 64, .end = End::Residual},
+                {.cin = 40, .cout = 40, .end = End::Residual},
                 {.cin = 48, .cout = 48, .end = End::PRelu},
                 {.cin = 64, .cout = 48, .end = End::SpaceCrd, .h = 12, .w = 67},
                 {.cin = 20, .cout = 24, .end = End::SpaceDcr, .n = 2}});

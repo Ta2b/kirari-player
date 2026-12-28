@@ -38,6 +38,9 @@ layout(constant_id = 35) const uint COLUMNS_HELD = 0;  // 1: net_matrix_columns.
 // 1: every invocation has one pack, and shared memory holds one row point at a time. Half as much of it lets a
 // Radeon compute unit run twice as many groups.
 layout(constant_id = 41) const uint SPLIT = 0;
+// Under SPLIT, the parts of the input channels, that take the three stages in turn: a layer that reads more channels
+// than it writes has the shared memory and the lanes of one that reads as many.
+layout(constant_id = 42) const uint PARTS = 1;
 #include "net_conv_gate.glsl"
 #include "net_band.glsl"
 // The first row that the group reads, and its place in the input.
@@ -56,12 +59,13 @@ uint source_row(uint n, uint row) {
 const uint TILES = 16u;                    // tiles of a matrix, side by side
 const uint WIDTH = TILES * TILE_W;         // output columns of a group
 const uint KT = (CIN + 15u) / 16u;         // tiles of 16 input channels
-const uint CQ = 2u * KT;                   // packs of eight input channels
+const uint PART_KT = KT / PARTS;           // of a part
+const uint CQ = 2u * PART_KT;              // packs of eight input channels of a part
 const uint NT = (COUT + 15u) / 16u;        // tiles of 16 output channels: subgroups of the group
 const uint UNITS = BATCH * TILES * CQ;     // packs to transform per stage
 const uint TURNS = (UNITS + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
 const uint MATRIX_Q = 32u;                 // uvec4 of a float16 matrix
-const uint STAGE_Q = BATCH * KT * POINTS / (1u + SPLIT) * MATRIX_Q;
+const uint STAGE_Q = BATCH * PART_KT * POINTS / (1u + SPLIT) * MATRIX_Q;
 const uint GATE_ROWS = 2u;                 // output rows of v in shared memory at a time
 const uint OUTPUT_Q = (GATE == 1u ? GATE_ROWS * TILE_W : 1u) * NT * MATRIX_Q;
 const uint BIAS_ROW = (1u + GATE) * NT * 16u;
@@ -118,20 +122,21 @@ void store_split(uint u) {
   [[unroll]] for (uint p = 0u; p < COLUMN_POINTS; ++p)
     scratch[((q / 2u) * COLUMN_POINTS + p) * MATRIX_Q + t * 2u + q % 2u] = transformed[u][p];
 }
-void transform_split(const bool ends, uint stage, uint n, const bool inside) {
+void transform_split(const bool ends, uint stage, uint n, uint part, const bool inside) {
   const uint i = gl_LocalInvocationIndex;
   transform_tile(ends, stage, n, min(gl_WorkGroupID.x, WOUT) * WIDTH + i / CQ % TILES * TILE_W - PL, first_row() - PT,
-                 i % CQ, inside);
+                 part * CQ + i % CQ, inside);
 }
 
 // --- Products ---
 
-// The products of a point (row point u of the stage, column point p), over every input channel.
-void point_products(uint stage, uint u, uint p, out MatrixSums s[BATCH]) {
+// The products of a point (row point u of the stage, column point p), over the input channels of a part.
+void point_products(uint stage, uint u, uint p, uint part, out MatrixSums s[BATCH]) {
   const uint point = u * COLUMN_POINTS + p;
   [[unroll]] for (uint b = 0u; b < BATCH; ++b) s[b] = matrix_sums(0.0);
-  KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < KT; ++k) {
-    const MatrixWeights w = matrix_weights(((stage * POINTS + point) * KT + k) * NT + MATRIX_GROUP);
+  KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < PART_KT; ++k) {
+    const MatrixWeights w =
+        matrix_weights(((stage * POINTS + point) * KT + part * PART_KT + k) * NT + MATRIX_GROUP);
     [[unroll]] for (uint b = 0u; b < BATCH; ++b) {
       const MatrixValues x = matrix_values((SPLIT == 1u ? k * COLUMN_POINTS + p : (b * KT + k) * POINTS + point) * MATRIX_Q);
       s[b] = matrix_multiply_add(w, x, s[b]);
@@ -160,10 +165,10 @@ void rebuild_pair(const bool ends, uint pair, MatrixSums first, MatrixSums secon
 }
 
 // The output columns of row point u.
-void row_columns(uint stage, uint u, out MatrixSums z[MAX_W][BATCH]) {
+void row_columns(uint stage, uint u, uint part, out MatrixSums z[MAX_W][BATCH]) {
   [[unroll]] for (uint pair = 0u; pair < COLUMN_POINTS / 2u; ++pair) {
     MatrixSums m[2][BATCH];
-    [[unroll]] for (uint i = 0u; i < 2u; ++i) point_products(stage, u, 2u * pair + i, m[i]);
+    [[unroll]] for (uint i = 0u; i < 2u; ++i) point_products(stage, u, 2u * pair + i, part, m[i]);
     [[unroll]] for (uint b = 0u; b < BATCH; ++b) {
       if (TILE_W == 4u) {
         rebuild_pair(pair == 0u, pair, m[0][b], m[1][b], z[0][b], z[1][b], z[2][b], z[3][b]);
@@ -180,9 +185,18 @@ void row_columns(uint stage, uint u, out MatrixSums z[MAX_W][BATCH]) {
 
 // --- Epilogue ---
 
-// Are the outputs of a lane a pack of the tensor: sixteen defined channels, without anything that depends on the
-// channel or on another tensor.
-const bool PACKED = TY == 1u && LY == 1u && SPACE <= 1u && RESIDUAL == 0u && ACT != kActPrelu && COUT % 16u == 0u;
+// The channels of the tensor: those of a phase, where a DepthToSpace of 2 in DCR order takes them for a pixel.
+const uint PHASES = SPACE == 2u && SPACE_CRD == 0u ? 4u : 1u;
+const uint PHASE_PACKS = COUT / PHASES / 8u;
+
+// Are the outputs of a lane a pack of the tensor: sixteen defined channels that follow each other in it, without
+// anything that depends on the channel, and with those of the residual, if there is one, side by side as well.
+// Each condition is a constant of its own: glslang takes a longer one for a branch, which no constant may hold.
+const uint SPACE_LEFT = PHASES > 1u ? 1u : SPACE;
+const uint CHANNELS_LEFT = COUT % (16u * PHASES);
+const uint RESIDUAL_PACKED = RESIDUAL == 0u ? 1u : (PHASES == 1u ? TR * LR : 0u);
+const bool PACKED = TY == 1u && LY == 1u && SPACE_LEFT <= 1u && ACT != kActPrelu && CHANNELS_LEFT == 0u &&
+                    RESIDUAL_PACKED == 1u;
 
 // Are the outputs the 4 × 4 values of each pixel in the three planes of an image: a subgroup has a plane, and a lane
 // two of its rows.
@@ -223,6 +237,22 @@ uint output_row(uint n, uint row, const Rows tensor, uint group_place) {
   return n * HOUT + min(band_place(group_place + row - first_row(), tensor.rows), HOUT - 1u);
 }
 
+// The pack v of the lane, for the pixel (row, x) of the image n; line: the place of its row in the output.
+void store_pack(f16vec2 v[4], uint n, uint row, uint x, uint line) {
+  const uint pack = MATRIX_GROUP * 2u + MATRIX_HALF;
+  if (PHASES > 1u) {
+    const uint phase = pack / PHASE_PACKS;
+    const uint pixel = ((n * HOUT + row) * 2u + phase / 2u) * 2u * WOUT + 2u * x + phase % 2u;
+    dst4.v[pixel * (CYP / 8u) + pack % PHASE_PACKS] = activated(v);
+    return;
+  }
+  if (RESIDUAL == 1u) {
+    const uvec4 other = res4.v[((n * HOUT + row) * WOUT + x) * (CRP / 8u) + pack];
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) v[k] += unpackFloat2x16(other[k]);
+  }
+  dst4.v[(line + x) * (CYP / 8u) + pack] = activated(v);
+}
+
 void store_outputs(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
   vec2 own_bias[4];
   lane_bias(0u, own_bias);
@@ -237,7 +267,7 @@ void store_outputs(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
       const uint x = x0 + MATRIX_PIXEL * TILE_W + c;
       if (x < WOUT) {
         if (PACKED) {
-          dst4.v[(line + x) * (CYP / 8u) + MATRIX_GROUP * 2u + MATRIX_HALF] = activated(v);
+          store_pack(v, n, row, x, line);
         } else if (PLANES) {
           const uint first = (MATRIX_GROUP * HOUT + row) * 4u + MATRIX_HALF * 2u;
           const uvec4 two = activated(v);
@@ -316,12 +346,13 @@ void store_block(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
 
 // --- Stages ---
 
-// A stage: its transform, its products, their part of the output pixels y[row][column][tile row]. ends: stage 0.
-void run_stage(const bool ends, uint stage, uint n, bool inside, inout MatrixSums y[TILE_H][MAX_W][BATCH]) {
+// A stage of a part of the input channels: its transform, its products, their share of the output pixels
+// y[row][column][tile row]. ends: stage 0.
+void run_stage(const bool ends, uint stage, uint n, uint part, bool inside, inout MatrixSums y[TILE_H][MAX_W][BATCH]) {
   // Each case with its own transform: values that both would hand over cost a register move each.
   if (SPLIT == 1u) {
-    if (inside) transform_split(ends, stage, n, true);
-    else transform_split(ends, stage, n, false);
+    if (inside) transform_split(ends, stage, n, part, true);
+    else transform_split(ends, stage, n, part, false);
     store_split(0u);
   } else if (inside) {
     transform_all(ends, stage, n, true);
@@ -331,18 +362,33 @@ void run_stage(const bool ends, uint stage, uint n, bool inside, inout MatrixSum
   barrier();
   MatrixSums z[2][MAX_W][BATCH];
   if (SPLIT == 1u) {
-    row_columns(stage, 0u, z[0]);
+    row_columns(stage, 0u, part, z[0]);
     barrier();
     store_split(1u);
     barrier();
-    row_columns(stage, 1u, z[1]);
+    row_columns(stage, 1u, part, z[1]);
   } else [[dont_unroll]] for (uint u = 0u; u < 2u; ++u) {
     z[0] = z[1];
-    row_columns(stage, u, z[1]);
+    row_columns(stage, u, part, z[1]);
   }
   [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
-    [[unroll]] for (uint b = 0u; b < BATCH; ++b)
-      rebuild_pair(ends, stage, z[0][c][b], z[1][c][b], y[0][c][b], y[1][c][b], y[2][c][b], y[3][c][b]);
+    [[unroll]] for (uint b = 0u; b < BATCH; ++b) {
+      if (ends && PARTS > 1u) {
+        // On top of the parts before.
+        y[0][c][b] = matrix_plus(y[0][c][b], z[0][c][b]);
+        y[3][c][b] = matrix_plus(y[3][c][b], z[1][c][b]);
+      } else {
+        rebuild_pair(ends, stage, z[0][c][b], z[1][c][b], y[0][c][b], y[1][c][b], y[2][c][b], y[3][c][b]);
+      }
+    }
+  }
+}
+
+void run_part(uint n, uint part, bool inside, inout MatrixSums y[TILE_H][MAX_W][BATCH]) {
+  run_stage(true, 0u, n, part, inside, y);
+  [[dont_unroll]] for (uint stage = 1u; stage < 3u; ++stage) {
+    barrier();
+    run_stage(false, stage, n, part, inside, y);
   }
 }
 
@@ -355,10 +401,16 @@ void main() {
   const bool inside =
       x0 >= PL && x0 + WIDTH + 2u - PL <= WIN && y0 >= PT && y0 + BATCH * TILE_H + 2u - PT <= KIRARI_SOURCE_END;
   MatrixSums y[TILE_H][MAX_W][BATCH];
-  run_stage(true, 0u, n, inside, y);
-  [[dont_unroll]] for (uint stage = 1u; stage < 3u; ++stage) {
-    barrier();
-    run_stage(false, stage, n, inside, y);
+  if (PARTS == 1u) {
+    run_part(n, 0u, inside, y);
+  } else {
+    [[unroll]] for (uint r = 0u; r < TILE_H; ++r)
+      [[unroll]] for (uint c = 0u; c < TILE_W; ++c)
+        [[unroll]] for (uint b = 0u; b < BATCH; ++b) y[r][c][b] = matrix_sums(0.0);
+    [[dont_unroll]] for (uint part = 0u; part < PARTS; ++part) {
+      if (part > 0u) barrier();
+      run_part(n, part, inside, y);
+    }
   }
   // Every subgroup has read the last stage: scratch serves again.
   if (GATE == 1u || COLUMNS_HELD == 0u) barrier();

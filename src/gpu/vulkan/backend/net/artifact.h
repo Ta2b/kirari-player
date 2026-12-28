@@ -81,8 +81,9 @@ namespace kirari::gpu::vk::net {
 // on RADV's matrices a ConvTranspose is one Conv with its DepthToSpace (net/conv_window.h); 70: the Convs
 // of a wide value kept in planes read an Nhwc16 copy (lower::conv_inputs_as_nhwc), Erf goes through Nhwc16,
 // held_sums takes any number of input channels, and the MatMuls of float16 factors have a kernel on matrices
-// (net/mat_mul_matrix.h)
-inline constexpr std::uint32_t kArtifactVersion = 70;
+// (net/mat_mul_matrix.h); 71: the Winograd on matrices of layers with more inputs than outputs, by parts
+// (net/conv_matrix_wino.h), whose duels are run again
+inline constexpr std::uint32_t kArtifactVersion = 71;
 
 struct ShaderHash {
   std::string shader;

@@ -46,6 +46,10 @@ struct Together {
   std::vector<TensorId> elsewhere;
 };
 
+// The Convs that follow each other in the graph and do not read one another: a card runs them at the same
+// time, if their tensors have places of their own.
+std::vector<Together> convs_side_by_side(const Graph& graph);
+
 struct MemoryPlan {
   std::vector<Allocation> allocations;  // internal activations, by tensor identifier
   std::uint64_t arena_bytes = 0;        // arena size with reuse

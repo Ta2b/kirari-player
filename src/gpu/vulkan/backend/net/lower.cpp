@@ -595,9 +595,12 @@ std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     if (auto ok = lowerer.node(k, choices[k]); !ok) return std::unexpected(ok.error());
   }
-  if (waves == 1) return lowerer.take();
   const std::vector<BandDispatch> bands(lowerer.bands().begin(), lowerer.bands().end());
   Program program = lowerer.take();
+  // Without a buffer in common, no barrier separates them (compute/recording.h).
+  for (lower::Together& group : lower::convs_side_by_side(graph))
+    add_together(program.together, std::move(group));
+  if (waves == 1) return program;
   if (!run_in_waves(graph, bands, waves, program))
     return std::unexpected(
         Refusal{RefusalCode::InputMismatch, std::format("program without {} waves", waves)});
