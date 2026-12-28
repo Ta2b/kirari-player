@@ -37,10 +37,14 @@ struct EndsLayer {
       ranks{};  // "joined": among the inputs of the Concat, the opening then the others
 };
 
-// The node as such a layer, nothing if it is not one: Target::relay, constant weights, everything in float16,
-// no other reader of what the node before it prepares. nodes: the index of the graph.
+// The node as such a layer, nothing if it is not one: Target::relay or ends_by_columns, constant weights,
+// everything in float16, no other reader of what the node before it prepares. nodes: the index of the graph.
 std::optional<EndsLayer> ends_layer(const lower::Graph& graph, lower::GraphIndex& nodes, std::size_t node,
                                     const Target& target);
+
+// Whether the target computes these layers by columns (net_conv_ends_columns.comp): a card whose lanes hold
+// half a column of a matrix, without Target::relay.
+bool ends_by_columns(const Target& target);
 
 // Its kernel.
 KernelChoice ends_choice(const EndsLayer& layer, std::size_t node);
@@ -54,5 +58,7 @@ struct EndsWeights {
   std::vector<std::byte> bias;
 };
 EndsWeights ends_weights(const lower::Graph& graph, std::size_t node, const EndsLayer& layer);
+// The same for net_conv_ends_columns.comp: tiles of 16 × 16 by rows of outputs, [sixteen of outputs][step].
+EndsWeights ends_columns_weights(const lower::Graph& graph, std::size_t node, const EndsLayer& layer);
 
 }  // namespace kirari::gpu::vk::net::detail

@@ -21,9 +21,11 @@
 
 #include "conv_layer.h"
 #include "gpu/vulkan/backend/device/profile.h"
+#include "gpu/vulkan/backend/net/conv_ends.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/conv_matrix_wino.h"
 #include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/net/two_nodes.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/backend/tune/query.h"
@@ -90,10 +92,12 @@ WinoRig wino_rig() {
 // module loaded under a name.
 void emulate(NetRig& rig, vk::net::Program& program) {
   for (vk::net::Dispatch& d : program.dispatches) {
-    if (!d.shader.starts_with("net_conv_matrix_wino")) continue;
+    const bool ends = d.shader.starts_with("net_conv_ends_columns");
+    if (!ends && !d.shader.starts_with("net_conv_matrix_wino")) continue;
     d.subgroup = 0;
-    const std::string_view twin =
-        d.shader.ends_with("_acc16") ? "matrix_wino_acc16_emulated" : "matrix_wino_emulated";
+    const std::string twin = ends                           ? d.shader + "_emulated"
+                             : d.shader.ends_with("_acc16") ? "matrix_wino_acc16_emulated"
+                                                            : "matrix_wino_emulated";
     (void)require_value(rig.pipelines->get({.shader = d.shader,
                                             .constants = d.constants,
                                             .buffers = static_cast<std::uint32_t>(d.bindings.size()),
@@ -119,6 +123,9 @@ std::vector<vk::net::KernelChoice> wave_choices(const kirari::lower::Graph& grap
   for (std::size_t n = 0; n < choices.size(); ++n)
     if (auto wino = vk::net::detail::matrix_wino_in_waves(graph, graph.nodes[n], target))
       choices[n] = std::move(*wino);
+  kirari::lower::GraphIndex nodes(graph);
+  for (std::size_t n = 0; n < choices.size(); ++n)
+    if (auto two = vk::net::detail::two_nodes(graph, nodes, n, target)) choices[n] = std::move(two->choice);
   return choices;
 }
 
@@ -232,10 +239,10 @@ TEST_CASE("Matrix Winograd: constants, grid, module and subgroup of the dispatch
   CHECK(d.shader == "net_conv_matrix_wino_f16");
   CHECK(d.subgroup == 32U);
   // 30 TILE_W, 31 the invocations (three tiles of 16 outputs), 32 BATCH, 33 and 34 DepthToSpace (2, CRD), 35
-  // COLUMNS_HELD, 36 to 40 no gate.
-  REQUIRE(d.constants.size() == 41U);
+  // COLUMNS_HELD, 36 to 40 no gate, 41 SPLIT.
+  REQUIRE(d.constants.size() == 42U);
   CHECK(std::vector<std::uint32_t>(d.constants.begin() + 30, d.constants.end()) ==
-        std::vector<std::uint32_t>{2, 96, 2, 2, 1, 1, 0, 0, 0, 0, 0});
+        std::vector<std::uint32_t>{2, 96, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0});
   // 17 columns in groups of 32, 11 rows in groups of 8, two images.
   CHECK(d.groups == std::array<std::uint32_t, 3>{1, 2, 2});
   target.subgroup_size = 32;
@@ -261,15 +268,29 @@ TEST_CASE("Matrix Winograd: SPAN's end of block in the same dispatch, where its 
     return fused_gates(program);
   };
   const Layer block{.cin = 64, .cout = 64, .end = End::Block};
-  // 16 pixels of 64 outputs in float16 for each of the 16 tiles: 32 KB, what AMD offers under Windows.
+  // Two rows of 4 pixels of 80 outputs in float16 for each of the 16 tiles: 20 KB, and 18 for 48 inputs.
   vk::net::Target target = matrix_target();
   target.max_shared_memory = 32768;
   CHECK(dispatches(block, target, {4, 1, 1}) == 1);
   CHECK(dispatches(block, target, {2, 2, 0}) == 1);
-  CHECK(dispatches({.cin = 64, .cout = 80, .end = End::Block}, target, {4, 1, 1}) == 0);
-  CHECK(dispatches({.cin = 64, .cout = 80, .end = End::Block}, matrix_target(), {4, 1, 1}) == 1);
+  CHECK(dispatches({.cin = 48, .cout = 80, .end = End::Block}, target, {4, 1, 1}) == 1);
+  vk::net::Target small = target;
+  small.max_shared_memory = 20000;
+  CHECK(dispatches({.cin = 48, .cout = 80, .end = End::Block}, small, {4, 1, 1}) == 0);
   // Nothing to fuse after another layer.
   CHECK(dispatches({.cin = 64, .cout = 64, .end = End::Relu}, target, {4, 1, 1}) == 0);
+}
+
+TEST_CASE("Matrix Winograd: the layers whose transformed input goes through shared memory in two halves",
+          "[vk_backend][net][conv][matrix_wino][no_device]") {
+  using Shape = vk::net::detail::MatrixWinoShape;
+  CHECK(Shape{.cin = 64, .cout = 64}.splits(false));
+  CHECK(Shape{.cin = 64, .cout = 64}.splits(true));
+  CHECK(Shape{.cin = 48, .cout = 48}.splits(true));
+  CHECK_FALSE(Shape{.cin = 48, .cout = 48}.splits(false));
+  // An invocation has one pack to transform, no more and no less.
+  CHECK_FALSE(Shape{.cin = 64, .cout = 48}.splits(true));
+  CHECK_FALSE(Shape{.cin = 64, .cout = 64, .columns = 2, .batch = 2}.splits(true));
 }
 
 TEST_CASE("Matrix Winograd: precision announced", "[vk_backend][net][conv][matrix_wino][no_device]") {
@@ -374,6 +395,29 @@ TEST_CASE("Matrix Winograd: the rings of the waves change nothing to the output"
     if (!w.as_shipped) emulate(w.rig, program);
     const auto got = run_program(w.rig, graph, std::move(program), inputs, std::chrono::seconds(120));
     require_close(got[0], want[0], kReducedSums, "waves");
+  }
+  release_pipelines(w.rig);
+}
+
+TEST_CASE("Matrix Winograd: a whole SPAN by columns against the interpreter",
+          "[vk_backend][net][conv][matrix_wino][waves][ends]") {
+  const std::int64_t channels = GENERATE(64, 48);
+  WinoRig w = wino_rig();
+  if (w.held == 0) SKIP("no half columns in the lanes");
+  w.rig.target.compute_units = 3;
+  const kirari::lower::Graph graph = small_span(channels, 1, 43, 37, kirari::lower::BlockMode::Crd);
+  const std::vector<vk::net::KernelChoice> choices = wave_choices(graph, w.rig.target);
+  CHECK(std::ranges::count_if(choices, vk::net::detail::ends_kernel) == 2);
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F16, {1, 3, 86, 74}, 73)}};
+  const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
+  for (const std::uint32_t waves : {1U, 2U, 3U}) {
+    INFO(channels << " channels, " << waves << " waves");
+    vk::net::Program program = require_value(vk::net::lower(graph, choices, w.rig.target, waves));
+    if (waves > 1) CHECK(program.together.size() == 1U);  // from the image to the image
+    if (!w.as_shipped) emulate(w.rig, program);
+    const auto got = run_program(w.rig, graph, std::move(program), inputs, std::chrono::seconds(120));
+    require_close(got[0], want[0], kReducedSums, "network");
   }
   release_pipelines(w.rig);
 }

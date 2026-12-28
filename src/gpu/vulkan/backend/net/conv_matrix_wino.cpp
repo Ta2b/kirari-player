@@ -24,6 +24,7 @@ namespace {
 constexpr std::uint32_t kLanes = 32;       // of a subgroup
 constexpr std::uint32_t kSide = 16;        // of a matrix: tiles, input or output channels
 constexpr std::uint32_t kStagePoints = 2;  // row points of a stage
+constexpr std::uint32_t kGateRows = 2;     // GATE_ROWS of the shader
 
 }  // namespace
 
@@ -36,9 +37,14 @@ std::uint32_t MatrixWinoShape::invocations() const {
 std::uint32_t MatrixWinoShape::shared_bytes(bool gate) const {
   constexpr std::uint32_t kMatrixHalves = kSide * kSide * 2;  // bytes of a float16 matrix
   const std::uint32_t inputs = batch * div_up(cin, kSide) * kStagePoints * (columns + 2) * kMatrixHalves;
-  const std::uint32_t outputs =
-      div_up(cout, kSide) * kMatrixHalves * (gate ? batch * kWinoRows * columns : 1);
+  const std::uint32_t outputs = div_up(cout, kSide) * kMatrixHalves * (gate ? kGateRows * columns : 1);
   return std::max(inputs, outputs);
+}
+
+bool MatrixWinoShape::splits(bool gate) const {
+  // Below 64 channels without a gate, the barrier that it adds costs more than it saves (R9700).
+  constexpr std::uint32_t kWide = 64;
+  return batch == 1 && invocations() == 2 * kSide * div_up(cin, kSide) && (gate || cin >= kWide);
 }
 
 std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, const lower::Node& node,
@@ -67,6 +73,17 @@ bool stores_packs(const lower::Graph& graph, const lower::Node& node) {
          e.space <= 1 && !e.residual && e.act != lower::Activation::PRelu;
 }
 
+// Does it write the 4 × 4 values that each pixel has in the three planes of an image (PLANES of the shader)?
+bool stores_planes(const lower::Graph& graph, const lower::Node& node) {
+  constexpr std::uint32_t kCells = 4;
+  constexpr std::int64_t kPlanes = 3;
+  const lower::Epilogue& e = std::get<lower::ConvAttrs>(node.attrs).epilogue;
+  const lower::Tensor& y = graph.tensors[node.outputs[0]];
+  return y.type == lower::DataType::F16 && y.layout == lower::Layout::Nchw && y.dims[1] == kPlanes &&
+         e.space == kCells && e.space_mode == lower::BlockMode::Crd && !e.residual && !e.gate &&
+         e.act == lower::Activation::None;
+}
+
 }  // namespace
 
 void add_matrix_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
@@ -88,8 +105,11 @@ std::optional<KernelChoice> matrix_wino_in_waves(const lower::Graph& graph, cons
   constexpr std::uint32_t kColumns = 4;
   constexpr std::uint32_t kBatch = 1;
   if (!target.matrix_wino || !matrix_wino_shape(graph, node, target, kColumns, kBatch)) return std::nullopt;
-  if (graph.tensors[node.outputs[0]].dims[0] != 1 || !stores_packs(graph, node)) return std::nullopt;
-  const bool halves = target.matrix_f16_acc && !target.matrix_float_pace;
+  const bool planes = stores_planes(graph, node);
+  if (graph.tensors[node.outputs[0]].dims[0] != 1 || (!planes && !stores_packs(graph, node)))
+    return std::nullopt;
+  // The image itself in float sums: float16 ones would round it.
+  const bool halves = target.matrix_f16_acc && !target.matrix_float_pace && !planes;
   return KernelChoice{.variant = std::string(halves ? kMatrixWinoAcc16 : kMatrixWino),
                       .tuning = {kColumns, kBatch, target.matrix_columns_held ? 1U : 0U}};
 }
@@ -154,6 +174,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const 
   auto conv = wino_conv(index, shape->shared_bytes(true) <= target_.max_shared_memory,
                         {columns, shape->invocations(), batch, choice.tuning[2]});
   if (!conv) return std::unexpected(conv.error());
+  conv->constants.push_back(choice.tuning[2] == 1 && shape->splits(conv->gate.has_value()) ? 1U : 0U);
   // The gate's weights behind those of the Conv, its bias beside the other.
   std::vector<std::byte> weights = detail::matrix_wino_weights(*conv->w, columns);
   const std::uint32_t c = detail::div_up(shape->cout, detail::kSide) * detail::kSide;
@@ -188,7 +209,14 @@ std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const 
       std::move(weights), std::move(biases), band.push.words(),
       {detail::div_up(outputs.w, detail::kSide * columns), detail::div_up(outputs.h, group_rows), outputs.n});
   if (target_.subgroup_size != detail::kLanes) program_.dispatches.back().subgroup = detail::kLanes;
-  if (outputs.n == 1 && detail::stores_packs(graph_, last)) bands_.push_back(band);
+  if (outputs.n == 1 && detail::stores_planes(graph_, last)) {
+    band.push.output = {.rows = outputs.h};
+    band.row_bytes = 0;
+    program_.dispatches.back().push = band.push.words();
+    bands_.push_back(band);
+  } else if (outputs.n == 1 && detail::stores_packs(graph_, last)) {
+    bands_.push_back(band);
+  }
   return {};
 }
 
