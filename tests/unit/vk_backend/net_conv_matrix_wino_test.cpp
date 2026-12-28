@@ -239,10 +239,10 @@ TEST_CASE("Matrix Winograd: constants, grid, module and subgroup of the dispatch
   CHECK(d.shader == "net_conv_matrix_wino_f16");
   CHECK(d.subgroup == 32U);
   // 30 TILE_W, 31 the invocations (three tiles of 16 outputs), 32 BATCH, 33 and 34 DepthToSpace (2, CRD), 35
-  // COLUMNS_HELD, 36 to 40 no gate, 41 SPLIT.
-  REQUIRE(d.constants.size() == 42U);
+  // COLUMNS_HELD, 36 to 40 no gate, 41 SPLIT, 42 TEAMS.
+  REQUIRE(d.constants.size() == 43U);
   CHECK(std::vector<std::uint32_t>(d.constants.begin() + 30, d.constants.end()) ==
-        std::vector<std::uint32_t>{2, 96, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0});
+        std::vector<std::uint32_t>{2, 96, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 1});
   // 17 columns in groups of 32, 11 rows in groups of 8, two images.
   CHECK(d.groups == std::array<std::uint32_t, 3>{1, 2, 2});
   target.subgroup_size = 32;
@@ -291,6 +291,31 @@ TEST_CASE("Matrix Winograd: the layers whose transformed input goes through shar
   // An invocation has one pack to transform, no more and no less.
   CHECK_FALSE(Shape{.cin = 64, .cout = 48}.splits(true));
   CHECK_FALSE(Shape{.cin = 64, .cout = 64, .columns = 2, .batch = 2}.splits(true));
+}
+
+TEST_CASE("Matrix Winograd: as many teams as a compute unit runs",
+          "[vk_backend][net][conv][matrix_wino][no_device]") {
+  using Shape = vk::net::detail::MatrixWinoShape;
+  vk::net::Target radeon{
+      .matrix_columns_held = true, .max_shared_memory = 65536, .max_workgroup_invocations = 1024};
+  CHECK(Shape{.cin = 64, .cout = 64}.teams(radeon) == 3U);
+  CHECK(Shape{.cin = 48, .cout = 48}.teams(radeon) == 4U);
+  CHECK(Shape{.cin = 64, .cout = 48}.teams(radeon) == 1U);
+  radeon.max_shared_memory = 32768;
+  CHECK(Shape{.cin = 64, .cout = 64}.teams(radeon) == 2U);
+  radeon.matrix_columns_held = false;
+  CHECK(Shape{.cin = 64, .cout = 64}.teams(radeon) == 1U);
+}
+
+TEST_CASE("Matrix Winograd: the teams of a group", "[vk_backend][net][conv][matrix_wino][teams]") {
+  WinoRig w = wino_rig();
+  if (w.held == 0) SKIP("the lanes do not hold the columns of a matrix");
+  // The last group has a team without rows.
+  for (const Layer& layer : {Layer{.cin = 32, .cout = 32, .end = End::Plain, .h = 18, .w = 134},
+                             Layer{.cin = 32, .cout = 32, .end = End::Block, .h = 26, .w = 134}}) {
+    const std::array<vk::net::KernelChoice, 1> teams{{{.variant = "matrix_wino", .tuning = {4, 1, 1, 2}}}};
+    check_layer(w, layer, teams);
+  }
 }
 
 TEST_CASE("Matrix Winograd: precision announced", "[vk_backend][net][conv][matrix_wino][no_device]") {
@@ -384,13 +409,14 @@ TEST_CASE("Matrix Winograd: the rings of the waves change nothing to the output"
           "[vk_backend][net][conv][matrix_wino][waves]") {
   const std::int64_t channels = GENERATE(64, 48);
   WinoRig w = wino_rig();
+  w.rig.target.matrix_teams = GENERATE(false, true);
   const kirari::lower::Graph graph = span_trunk(channels, 2, 43, 70);
   const std::vector<vk::net::KernelChoice> choices = wave_choices(graph, w.rig.target);
   const std::vector<kirari::lower::NamedValue> inputs{
       {"x", test_values(kirari::lower::DataType::F16, {1, kLayerInputs, 43, 70}, 71)}};
   const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
   for (const std::uint32_t waves : {1U, 2U, 4U}) {
-    INFO(channels << " channels, " << waves << " waves");
+    INFO(channels << " channels, " << waves << " waves, teams " << w.rig.target.matrix_teams);
     vk::net::Program program = require_value(vk::net::lower(graph, choices, w.rig.target, waves));
     if (!w.as_shipped) emulate(w.rig, program);
     const auto got = run_program(w.rig, graph, std::move(program), inputs, std::chrono::seconds(120));
@@ -412,7 +438,7 @@ TEST_CASE("Matrix Winograd: a whole SPAN by columns against the interpreter",
       {"x", test_values(kirari::lower::DataType::F16, {1, 3, 86, 74}, 73)}};
   const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
   for (const std::uint32_t waves : {1U, 2U, 3U}) {
-    INFO(channels << " channels, " << waves << " waves");
+    INFO(channels << " channels, " << waves << " waves, teams " << w.rig.target.matrix_teams);
     vk::net::Program program = require_value(vk::net::lower(graph, choices, w.rig.target, waves));
     if (waves > 1) CHECK(program.together.size() == 1U);  // from the image to the image
     if (!w.as_shipped) emulate(w.rig, program);

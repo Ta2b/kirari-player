@@ -144,6 +144,7 @@ struct Target {
   bool matrix_wino = false;
   bool matrix_float_pace = false;
   bool matrix_columns_held = false;
+  bool matrix_teams = false;  // several rows of tiles per group of matrix_wino, on the same weights
   // The other Convs on the same matrices, a window of the input per group (net/conv_window.h), taken with
   // matrix_wino.
   bool matrix_window = false;

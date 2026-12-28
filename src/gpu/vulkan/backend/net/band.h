@@ -63,7 +63,11 @@ struct BandDispatch {
   std::uint32_t height = 0;
   std::uint32_t row_bytes = 0;   // of its output stored alone; 0: it is always stored whole
   std::uint32_t group_rows = 0;  // rows of the output for each group in y; 0: as many groups for any rows
-  std::uint32_t last_node = 0;   // that it computes; the first is that of the dispatch
+  // Of a kernel whose groups are several teams numbered along the rows (TEAMS of net_conv_matrix_wino.glsl):
+  // how many, and those of a row; group_rows is then the height of a team, and the groups are all in x.
+  std::uint32_t teams = 1;
+  std::uint32_t across = 1;
+  std::uint32_t last_node = 0;  // that it computes; the first is that of the dispatch
 };
 
 }  // namespace kirari::gpu::vk::net

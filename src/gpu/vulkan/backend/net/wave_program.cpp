@@ -105,8 +105,13 @@ Dispatch in_wave(const WavePlan& plan, std::span<const BandDispatch> chain, std:
       dispatch.constants[*band.in_place_constant] = 1;
   }
   dispatch.push = push.words();
-  if (band.group_rows > 0)
-    dispatch.groups[1] = std::max(detail::div_up(rows.to - rows.from, band.group_rows), 1U);
+  if (band.group_rows > 0) {
+    const std::uint32_t down = std::max(detail::div_up(rows.to - rows.from, band.group_rows), 1U);
+    if (band.teams > 1)
+      dispatch.groups[0] = detail::div_up(down * band.across, band.teams);
+    else
+      dispatch.groups[1] = down;
+  }
   return dispatch;
 }
 

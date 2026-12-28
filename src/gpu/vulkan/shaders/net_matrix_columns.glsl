@@ -26,7 +26,9 @@ const uint MATRIX_LANES = 32u;
 
 #ifndef KIRARI_MATRIX_EMULATED
 
+#ifndef MATRIX_GROUP
 #define MATRIX_GROUP gl_SubgroupID
+#endif
 #define MATRIX_LANE gl_SubgroupInvocationID
 // The loop over the matrices of a sum of products.
 #define KIRARI_PRODUCTS_LOOP [[unroll]]
@@ -56,7 +58,9 @@ MatrixValues matrix_values(uint at) {
 
 #else
 
+#ifndef MATRIX_GROUP
 #define MATRIX_GROUP (gl_LocalInvocationIndex / MATRIX_LANES)
+#endif
 #define MATRIX_LANE (gl_LocalInvocationIndex % MATRIX_LANES)
 // Unrolled, a CPU driver takes minutes to compile the products.
 #define KIRARI_PRODUCTS_LOOP [[dont_unroll]]

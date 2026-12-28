@@ -27,13 +27,16 @@ struct MatrixWinoShape {
   std::uint32_t columns = 4;  // output columns of a tile, 2 or 4
   std::uint32_t batch = 1;
 
-  std::uint32_t invocations() const;
+  std::uint32_t invocations() const;  // of a team
   // The transformed input of a third of the points, or a matrix of outputs per subgroup; with the gate, or
   // two rows of outputs. In float16.
   std::uint32_t shared_bytes(bool gate = false) const;
   // Lanes that hold whole columns: is the transformed input better in shared memory one row point at a time
   // (SPLIT of the shader)?
   bool splits(bool gate) const;
+  // As many teams (TEAMS of the shader) as a compute unit of RDNA runs waves of these kernels, whose
+  // registers let it have twelve, within the limits of the device; one where the input is not split.
+  std::uint32_t teams(const Target& target) const;
 };
 
 // The shape of the node with these settings, nothing if the variant does not suit it: matrices of 16 × 16 ×
@@ -44,7 +47,7 @@ std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, cons
                                                  std::uint32_t batch);
 
 // The candidates, added to out, the usually best one first: tuning {output columns of a tile, rows of 16
-// tiles per group, Target::matrix_columns_held}.
+// tiles per group, Target::matrix_columns_held}, then the teams of a group if it has several.
 void add_matrix_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                                 std::vector<KernelChoice>& out);
 

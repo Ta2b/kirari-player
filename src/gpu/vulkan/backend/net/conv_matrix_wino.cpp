@@ -47,6 +47,17 @@ bool MatrixWinoShape::splits(bool gate) const {
   return batch == 1 && invocations() == 2 * kSide * div_up(cin, kSide) && (gate || cin >= kWide);
 }
 
+std::uint32_t MatrixWinoShape::teams(const Target& target) const {
+  constexpr std::uint32_t kWaves = 12;  // 240 of the 1,536 registers of each of two SIMDs
+  if (!target.matrix_columns_held || !splits(true)) return 1;
+  constexpr std::uint32_t kMatrixHalves = kSide * kSide * 2;
+  const std::uint32_t inputs = div_up(cin, kSide) * (columns + 2) * kMatrixHalves;
+  const std::uint32_t outputs = div_up(cout, kSide) * kGateRows * columns * kMatrixHalves;
+  return std::max(1U,
+                  std::min({kWaves * kLanes / invocations(), target.max_workgroup_invocations / invocations(),
+                            target.max_shared_memory / std::max(inputs, outputs)}));
+}
+
 std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, const lower::Node& node,
                                                  const Target& target, std::uint32_t columns,
                                                  std::uint32_t batch) {
@@ -105,13 +116,17 @@ std::optional<KernelChoice> matrix_wino_in_waves(const lower::Graph& graph, cons
   constexpr std::uint32_t kColumns = 4;
   constexpr std::uint32_t kBatch = 1;
   if (!target.matrix_wino || !matrix_wino_shape(graph, node, target, kColumns, kBatch)) return std::nullopt;
+  const auto shape = matrix_wino_shape(graph, node, target, kColumns, kBatch);
+  const std::uint32_t teams = target.matrix_teams ? shape->teams(target) : 1;
   const bool planes = stores_planes(graph, node);
   if (graph.tensors[node.outputs[0]].dims[0] != 1 || (!planes && !stores_packs(graph, node)))
     return std::nullopt;
   // The image itself in float sums: float16 ones would round it.
   const bool halves = target.matrix_f16_acc && !target.matrix_float_pace && !planes;
-  return KernelChoice{.variant = std::string(halves ? kMatrixWinoAcc16 : kMatrixWino),
+  KernelChoice choice{.variant = std::string(halves ? kMatrixWinoAcc16 : kMatrixWino),
                       .tuning = {kColumns, kBatch, target.matrix_columns_held ? 1U : 0U}};
+  if (teams > 1) choice.tuning.push_back(teams);
+  return choice;
 }
 
 // --- Weights ---
@@ -162,19 +177,24 @@ std::vector<std::byte> bias_matrix(std::span<const lower::Tensor* const> biases,
 std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   const bool acc16 = choice.variant == detail::kMatrixWinoAcc16;
-  if (choice.tuning.size() != 3 || (choice.tuning[0] != 2 && choice.tuning[0] != 4) ||
-      choice.tuning[1] == 0 || choice.tuning[2] > 1)
+  if (choice.tuning.size() < 3 || choice.tuning.size() > 4 ||
+      (choice.tuning[0] != 2 && choice.tuning[0] != 4) || choice.tuning[1] == 0 || choice.tuning[2] > 1)
     return detail::refuse_node(RefusalCode::InputMismatch, n, "incomplete matrix_wino tuning");
   const std::uint32_t columns = choice.tuning[0];
   const std::uint32_t batch = choice.tuning[1];
+  const std::uint32_t wanted = choice.tuning.size() == 4 ? choice.tuning[3] : 1;
   const auto shape = detail::matrix_wino_shape(graph_, n, target_, columns, batch);
-  if (!shape || (acc16 && !target_.matrix_f16_acc))
+  if (!shape || wanted == 0 || wanted > std::max(1U, shape->teams(target_)) ||
+      (acc16 && !target_.matrix_f16_acc))
     return detail::refuse_node(RefusalCode::FeatureUnavailable, n,
                                "matrix Winograd unavailable for this node");
   auto conv = wino_conv(index, shape->shared_bytes(true) <= target_.max_shared_memory,
-                        {columns, shape->invocations(), batch, choice.tuning[2]});
+                        {columns, shape->invocations() * wanted, batch, choice.tuning[2]});
   if (!conv) return std::unexpected(conv.error());
-  conv->constants.push_back(choice.tuning[2] == 1 && shape->splits(conv->gate.has_value()) ? 1U : 0U);
+  // Teams share weights, not the row points of a stage: they come with the split.
+  const bool split = choice.tuning[2] == 1 && (wanted > 1 || shape->splits(conv->gate.has_value()));
+  conv->constants.push_back(split ? 1U : 0U);
+  conv->constants.push_back(wanted);
   // The gate's weights behind those of the Conv, its bias beside the other.
   std::vector<std::byte> weights = detail::matrix_wino_weights(*conv->w, columns);
   const std::uint32_t c = detail::div_up(shape->cout, detail::kSide) * detail::kSide;
@@ -190,6 +210,8 @@ std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const 
   if (!y) return std::unexpected(y.error());
   const Desc4 outputs = conv->outputs;
   const std::uint32_t group_rows = detail::kWinoRows * batch;
+  const std::uint32_t across = detail::div_up(outputs.w, detail::kSide * columns);
+  const std::uint32_t down = detail::div_up(outputs.h, group_rows);
   BandDispatch band{.dispatch = program_.dispatches.size(),
                     .push = {.to = outputs.h,
                              .output = detail::whole_rows(outputs),
@@ -199,15 +221,16 @@ std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const 
                     .height = outputs.h,
                     .row_bytes = outputs.w * c * 2,
                     .group_rows = group_rows,
+                    .teams = wanted,
+                    .across = across,
                     .last_node = static_cast<std::uint32_t>(conv->gate.value_or(index))};
   if (conv->gate) {
     band.sources[1] = {.tensor = last.inputs[lower::kConvResidual], .binding = 4, .in_place = true};
     band.unwritten = n.outputs[0];
   }
-  emit_wino(
-      index, std::move(*conv), acc16 ? "net_conv_matrix_wino_acc16" : "net_conv_matrix_wino_f16",
-      std::move(weights), std::move(biases), band.push.words(),
-      {detail::div_up(outputs.w, detail::kSide * columns), detail::div_up(outputs.h, group_rows), outputs.n});
+  emit_wino(index, std::move(*conv), acc16 ? "net_conv_matrix_wino_acc16" : "net_conv_matrix_wino_f16",
+            std::move(weights), std::move(biases), band.push.words(),
+            {detail::div_up(across * (wanted > 1 ? down : 1), wanted), wanted > 1 ? 1 : down, outputs.n});
   if (target_.subgroup_size != detail::kLanes) program_.dispatches.back().subgroup = detail::kLanes;
   if (outputs.n == 1 && detail::stores_planes(graph_, last)) {
     band.push.output = {.rows = outputs.h};

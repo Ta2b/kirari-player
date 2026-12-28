@@ -38,6 +38,11 @@ layout(constant_id = 35) const uint COLUMNS_HELD = 0;  // 1: net_matrix_columns.
 // 1: every invocation has one pack, and shared memory holds one row point at a time. Half as much of it lets a
 // Radeon compute unit run twice as many groups.
 layout(constant_id = 41) const uint SPLIT = 0;
+// Teams of the group, each with its own row of 16 tiles and its own part of shared memory (SPLIT). Their barriers are
+// the same, so that they ask for the same weights at the same moment: the cache of a compute unit reads them once for
+// all. A layer of 64 × 64 channels has 295 KB of them, which each 16 tiles read whole. The teams follow each other
+// along the rows of the output, whose groups are then numbered in x alone.
+layout(constant_id = 42) const uint TEAMS = 1;
 #include "net_conv_gate.glsl"
 #include "net_band.glsl"
 // The first row that the group reads, and its place in the input.
@@ -59,7 +64,8 @@ const uint KT = (CIN + 15u) / 16u;         // tiles of 16 input channels
 const uint CQ = 2u * KT;                   // packs of eight input channels
 const uint NT = (COUT + 15u) / 16u;        // tiles of 16 output channels: subgroups of the group
 const uint UNITS = BATCH * TILES * CQ;     // packs to transform per stage
-const uint TURNS = (UNITS + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
+const uint TEAM_LANES = gl_WorkGroupSize.x / TEAMS;
+const uint TURNS = (UNITS + TEAM_LANES - 1u) / TEAM_LANES;
 const uint MATRIX_Q = 32u;                 // uvec4 of a float16 matrix
 const uint STAGE_Q = BATCH * KT * POINTS / (1u + SPLIT) * MATRIX_Q;
 const uint GATE_ROWS = 2u;                 // output rows of v in shared memory at a time
@@ -80,47 +86,65 @@ layout(std430, binding = 5) writeonly buffer Dst4 { uvec4 v[]; } dst4;
 layout(std430, binding = 5) writeonly buffer Dst2 { uvec2 v[]; } dst2;
 
 // The transformed input of a stage, then v (GATE) or the outputs on their way to the lanes.
-shared uvec4 scratch[STAGE_Q > OUTPUT_Q ? STAGE_Q : OUTPUT_Q];
+const uint TEAM_Q = STAGE_Q > OUTPUT_Q ? STAGE_Q : OUTPUT_Q;
+shared uvec4 scratch[TEAMS * TEAM_Q];
 
+#ifdef KIRARI_MATRIX_EMULATED
+#define KIRARI_SUBGROUP (gl_LocalInvocationIndex / 32u)
+#else
+#define KIRARI_SUBGROUP gl_SubgroupID
+#endif
+#define MATRIX_GROUP (KIRARI_SUBGROUP % NT)
 #include "net_matrix_columns.glsl"
 
-// The first output row of the group.
-uint first_row() { return band.from + min(gl_WorkGroupID.y, HOUT) * BATCH * TILE_H; }
+// The team of the invocation, the place of its scratch, and the invocation's number in it: by subgroups, whose numbers
+// the matrices follow.
+#define TEAM (KIRARI_SUBGROUP / NT)
+#define TEAM_AT (TEAM * TEAM_Q)
+#define TEAM_LANE (TEAMS == 1u ? gl_LocalInvocationIndex : MATRIX_GROUP * MATRIX_LANES + MATRIX_LANE)
+
+// The first output row and the first output column of the team.
+const uint ACROSS = (WOUT + WIDTH - 1u) / WIDTH;
+uint team_place() { return min(gl_WorkGroupID.x, WOUT * HOUT) * TEAMS + TEAM; }
+uint first_row() {
+  return band.from + (TEAMS == 1u ? min(gl_WorkGroupID.y, HOUT) : team_place() / ACROSS) * BATCH * TILE_H;
+}
+uint first_column() { return (TEAMS == 1u ? min(gl_WorkGroupID.x, WOUT) : team_place() % ACROSS) * WIDTH; }
 
 // --- Input ---
 
 // One turn of a stage: eight channels q of tile t of the tile row b, its points written to scratch.
 void transform(const bool ends, uint stage, uint n, uint b, uint t, uint q, const bool inside) {
-  const uint x0 = min(gl_WorkGroupID.x, WOUT) * WIDTH + t * TILE_W - PL;
+  const uint x0 = first_column() + t * TILE_W - PL;
   const uint y0 = first_row() + b * TILE_H - PT;
   transform_tile(ends, stage, n, x0, y0, q, inside);
   [[unroll]] for (uint u = 0u; u < 2u; ++u) {
     [[unroll]] for (uint p = 0u; p < COLUMN_POINTS; ++p) {
       const uint matrix = (b * KT + q / 2u) * POINTS + u * COLUMN_POINTS + p;
-      scratch[matrix * MATRIX_Q + t * 2u + q % 2u] = transformed[u][p];
+      scratch[TEAM_AT + matrix * MATRIX_Q + t * 2u + q % 2u] = transformed[u][p];
     }
   }
 }
 
 void transform_all(const bool ends, uint stage, uint n, const bool inside) {
   [[unroll]] for (uint turn = 0u; turn < TURNS; ++turn) {
-    const uint i = turn * gl_WorkGroupSize.x + gl_LocalInvocationIndex;
+    const uint i = turn * TEAM_LANES + TEAM_LANE;
     // As many units as invocations in a tile row: b is then the turn, the same for all.
-    const uint b = gl_WorkGroupSize.x == TILES * CQ ? turn : i / (TILES * CQ);
+    const uint b = TEAM_LANES == TILES * CQ ? turn : i / (TILES * CQ);
     if (i < UNITS) transform(ends, stage, n, b, i / CQ % TILES, i % CQ, inside);
   }
 }
 
 // SPLIT: the row point u of the stage, from transformed to scratch.
 void store_split(uint u) {
-  const uint i = gl_LocalInvocationIndex, t = i / CQ % TILES, q = i % CQ;
+  const uint i = TEAM_LANE, t = i / CQ % TILES, q = i % CQ;
   if (i >= UNITS) return;
   [[unroll]] for (uint p = 0u; p < COLUMN_POINTS; ++p)
-    scratch[((q / 2u) * COLUMN_POINTS + p) * MATRIX_Q + t * 2u + q % 2u] = transformed[u][p];
+    scratch[TEAM_AT + ((q / 2u) * COLUMN_POINTS + p) * MATRIX_Q + t * 2u + q % 2u] = transformed[u][p];
 }
 void transform_split(const bool ends, uint stage, uint n, const bool inside) {
-  const uint i = gl_LocalInvocationIndex;
-  transform_tile(ends, stage, n, min(gl_WorkGroupID.x, WOUT) * WIDTH + i / CQ % TILES * TILE_W - PL, first_row() - PT,
+  const uint i = TEAM_LANE;
+  transform_tile(ends, stage, n, first_column() + i / CQ % TILES * TILE_W - PL, first_row() - PT,
                  i % CQ, inside);
 }
 
@@ -133,7 +157,8 @@ void point_products(uint stage, uint u, uint p, out MatrixSums s[BATCH]) {
   KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < KT; ++k) {
     const MatrixWeights w = matrix_weights(((stage * POINTS + point) * KT + k) * NT + MATRIX_GROUP);
     [[unroll]] for (uint b = 0u; b < BATCH; ++b) {
-      const MatrixValues x = matrix_values((SPLIT == 1u ? k * COLUMN_POINTS + p : (b * KT + k) * POINTS + point) * MATRIX_Q);
+      const uint matrix = SPLIT == 1u ? k * COLUMN_POINTS + p : (b * KT + k) * POINTS + point;
+      const MatrixValues x = matrix_values(TEAM_AT + matrix * MATRIX_Q);
       s[b] = matrix_multiply_add(w, x, s[b]);
     }
   }
@@ -190,7 +215,7 @@ const bool PLANES = TY == 1u && LY == 0u && SPACE == 4u && SPACE_CRD == 1u && RE
                     COUT == 48u && N == 1u;
 
 // The matrix of 16 output channels g for a pixel of the tiles: its place in scratch, where v stays (GATE).
-uint gate_values(uint pixel, uint g) { return (pixel * NT + g) * MATRIX_Q; }
+uint gate_values(uint pixel, uint g) { return TEAM_AT + (pixel * NT + g) * MATRIX_Q; }
 
 // Activated and saturated; ReLU is a lower bound.
 uint activated(f16vec2 v) {
@@ -233,7 +258,7 @@ void store_outputs(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
     const uint line = output_row(n, row, band.dst, place) * WOUT;
     [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
       f16vec2 v[4];
-      lane_outputs(y[r % TILE_H][c][r / TILE_H], own_bias, 0u, BIAS_ROW, MATRIX_GROUP * MATRIX_Q, v);
+      lane_outputs(y[r % TILE_H][c][r / TILE_H], own_bias, 0u, BIAS_ROW, TEAM_AT + MATRIX_GROUP * MATRIX_Q, v);
       const uint x = x0 + MATRIX_PIXEL * TILE_W + c;
       if (x < WOUT) {
         if (PACKED) {
@@ -348,7 +373,7 @@ void run_stage(const bool ends, uint stage, uint n, bool inside, inout MatrixSum
 
 void main() {
   const uint n = min(gl_WorkGroupID.z, N - 1u);
-  const uint x0 = min(gl_WorkGroupID.x, WOUT) * WIDTH;
+  const uint x0 = first_column();
   const uint y0 = first_row();
   first_read = max(y0, PT) - PT;
   first_place = band_row(first_read, band.src[0]);
