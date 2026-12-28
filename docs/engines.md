@@ -296,6 +296,11 @@ where they pay off:
   and keys are compared in 8 bits there too, 128 values of each scaled on their own; float16 follows when the comparison
   refuses it. On the network's weights, the same bytes multiplied on an L4 leave the tokens at 47.6 and 44.8 dB, against
   47.3 and 44.4 for NVIDIA's kernels and 56.0 and 54.9 in float16; their time on a Radeon is not measured.
+  The dense network stays in float16: its first matrix in 8 bits, on five passages of an anime at 576 lines, moves the
+  flow away from the exact one by 0.009 to 0.49 pixel on average, against 0.007 to 0.23 with the keys alone, for at most
+  a tenth of the pair (computed). Two tiles of tokens to a subgroup, to read its weights half as often, need float16 sums
+  to fit in 256 registers and leave four subgroups to a processor instead of eight: not tried on a card, the same exchange
+  made SPAN's layers 7 to 40 % slower.
   With NeuFlow v2 in GMFlow's place (`nets/gmfss/neuflow_motion.h`), the graphs are the encoder, NeuFlow's backbone, its
   estimate at a sixteenth, one of its eight iterations at an eighth, the upsampling mask and the metric network. Our
   kernels make what an iteration reads: the 81 correlations around the place that the motion points to, computed from
