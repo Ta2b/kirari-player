@@ -87,7 +87,8 @@ std::vector<double> looked_up(const std::vector<double>& features, const std::ve
 }
 
 Buffer upload_float(NetRig& rig, const std::vector<double>& values) {
-  const std::vector<float> floats(values.begin(), values.end());
+  std::vector<float> floats(values.size());
+  std::ranges::transform(values, floats.begin(), [](double v) { return static_cast<float>(v); });
   Buffer buffer =
       require_value(Buffer::create(*rig.context, *rig.memory, floats.size() * 4, MemoryUse::Device));
   require_ok(upload(*rig.context, *rig.memory, buffer, 0, std::as_bytes(std::span(floats))));
