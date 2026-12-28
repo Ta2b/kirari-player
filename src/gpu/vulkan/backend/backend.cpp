@@ -186,7 +186,7 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
   if (rife != nullptr) {
     const StageClock::Scope role(clock, kInterpolationRole);
     const StageClock::Scope timed(clock, fused_stage("RIFE", inputs));
-    return rife->enqueue(*queue, inputs, outputs);
+    return rife->enqueue(*queue, clock, inputs, outputs);
   }
   if (tfix != nullptr) {
     const StageClock::Scope role(clock, kTemporalFixRole);
@@ -209,7 +209,7 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
     return fusion->enqueue(*queue, clock, inputs, outputs);
   }
   const StageClock::Scope timed(clock, fused_stage("DistilDRBA", inputs));
-  return drba->enqueue(*queue, inputs, outputs);
+  return drba->enqueue(*queue, clock, inputs, outputs);
 }
 
 // The trial of the packed fp16 flush (KIRARI_AB_VK_F16P_FLUSH=16|32|64, trial registry): a bench variable

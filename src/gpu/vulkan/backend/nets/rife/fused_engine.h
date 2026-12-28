@@ -38,6 +38,7 @@
 #include "gpu/vulkan/backend/nets/rife/textures.h"
 #include "gpu/vulkan/backend/nets/step.h"
 #include "gpu/vulkan/backend/sched/queue.h"
+#include "gpu/vulkan/backend/sched/stage_clock.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
@@ -218,8 +219,9 @@ class RifeFusedEngine final : public Engine {
 
   // Submits the chain on queue, in order: encoder, input of block 0, block 0, glue, block 1… then the end.
   // Its recordings are made when a call first wants them, then replayed. Refusal: InputMismatch (tensor of
-  // unexpected type or shape), those of the recordings and of the queue.
-  std::expected<void, Refusal> enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+  // unexpected type or shape), those of the recordings and of the queue. Its steps go to the clock, which may
+  // be null.
+  std::expected<void, Refusal> enqueue(BackendQueue& queue, StageClock* clock, std::span<const Tensor> inputs,
                                        std::span<const Tensor> outputs);
 
  private:
@@ -268,11 +270,12 @@ class RifeFusedEngine final : public Engine {
   // The work buffer.
   Done allocate();
   // The chain on these tensors: input, then the image, or the flow and the mask.
-  Done submit_chain(BackendQueue& queue, const BufferView& input, std::span<const BufferView> outputs);
+  Done submit_chain(BackendQueue& queue, StageClock* clock, const BufferView& input,
+                    std::span<const BufferView> outputs);
   // The images that the pass encodes, each into its slot.
-  Done submit_images(BackendQueue& queue, Start& start, const Ring::Pass& pass);
+  Done submit_images(BackendQueue& queue, StageClock* clock, Start& start, const Ring::Pass& pass);
   // The blocks, each after its glue, image A in slot first; what each found, into the tables.
-  Done submit_blocks(BackendQueue& queue, Start& start, unsigned first);
+  Done submit_blocks(BackendQueue& queue, StageClock* clock, Start& start, unsigned first);
   // An image into its slot, with its encoding, or its features, that the encoder's piece left in the work
   // buffer if there is one.
   Done record_image(Recorder& recorder, unsigned slot, const BufferView& planes);

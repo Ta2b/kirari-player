@@ -687,9 +687,11 @@ Done RifeFusedEngine::submit_net(BackendQueue& queue, VulkanEngine& piece, const
   return queue.submit(**recording);
 }
 
-Done RifeFusedEngine::submit_images(BackendQueue& queue, Start& start, const Ring::Pass& pass) {
+Done RifeFusedEngine::submit_images(BackendQueue& queue, StageClock* clock, Start& start,
+                                    const Ring::Pass& pass) {
   for (unsigned image = 0; image < kernels::kFusedImages; ++image) {
     if (!ring_.encodes(pass, image)) continue;
+    const StageClock::Scope timed(clock, "RIFE, image");
     const BufferView planes = image_view(start.io[0], image);
     if (first_block_ != 0) {
       if (auto ok = submit_net(queue, *pieces_[0], planes, area(outputs_at_, encode_elements())); !ok)
@@ -704,24 +706,31 @@ Done RifeFusedEngine::submit_images(BackendQueue& queue, Start& start, const Rin
   return {};
 }
 
-Done RifeFusedEngine::submit_blocks(BackendQueue& queue, Start& start, unsigned first) {
+Done RifeFusedEngine::submit_blocks(BackendQueue& queue, StageClock* clock, Start& start, unsigned first) {
   for (int k = 0; k < plan_.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
-    if (auto ok = submit_step(queue, start.blocks[first][i], context_, memory_,
-                              [&](Recorder& r) { return record_block_input(r, start.io[0], first, k); });
-        !ok)
-      return ok;
-    if (auto ok = submit_net(queue, *pieces_[first_block_ + i], area(0, input_elements(k)),
-                             area(outputs_at_, output_elements(k)));
-        !ok)
-      return ok;
+    {
+      const StageClock::Scope timed(clock, std::format("RIFE, block {}, input", k + 1));
+      if (auto ok = submit_step(queue, start.blocks[first][i], context_, memory_,
+                                [&](Recorder& r) { return record_block_input(r, start.io[0], first, k); });
+          !ok)
+        return ok;
+    }
+    {
+      const StageClock::Scope timed(clock, std::format("RIFE, block {}, layers", k + 1));
+      if (auto ok = submit_net(queue, *pieces_[first_block_ + i], area(0, input_elements(k)),
+                               area(outputs_at_, output_elements(k)));
+          !ok)
+        return ok;
+    }
     if (!found_[i]) continue;  // the last block: the end reads what it left
+    const StageClock::Scope timed(clock, std::format("RIFE, block {}, end", k + 1));
     if (auto ok = queue.submit(*found_[i]); !ok) return ok;
   }
   return {};
 }
 
-Done RifeFusedEngine::submit_chain(BackendQueue& queue, const BufferView& input,
+Done RifeFusedEngine::submit_chain(BackendQueue& queue, StageClock* clock, const BufferView& input,
                                    std::span<const BufferView> outputs) {
   starts_.forget_destroyed(retired_);
   ends_.forget_destroyed(retired_);
@@ -730,14 +739,16 @@ Done RifeFusedEngine::submit_chain(BackendQueue& queue, const BufferView& input,
   if (const BufferView* last = ring_.last(); last != nullptr && starts_.gone(*last)) ring_.forget();
   const Ring::Pass pass = ring_.next(input);
   Start& start = starts_.of({input}, retired_);
-  if (auto ok = submit_images(queue, start, pass); !ok) return ok;
-  if (auto ok = submit_blocks(queue, start, pass.first); !ok) return ok;
+  if (auto ok = submit_images(queue, clock, start, pass); !ok) return ok;
+  if (auto ok = submit_blocks(queue, clock, start, pass.first); !ok) return ok;
   End& end = ends_.of({input, outputs[0], outputs.size() > 1 ? outputs[1] : BufferView{}}, retired_);
+  const StageClock::Scope timed(clock, "RIFE, end");
   return submit_step(queue, end.step, context_, memory_,
                      [&](Recorder& r) { return record_finish(r, input, outputs); });
 }
 
-std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, StageClock* clock,
+                                                      std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
   const auto view_of = [&](const Tensor& t, int planes,
                            std::string_view what) -> std::expected<BufferView, Refusal> {
@@ -764,7 +775,7 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::
       if (!mask) return std::unexpected(mask.error());
       outs[1] = *mask;
     }
-    return submit_chain(queue, *input, std::span<const BufferView>(outs).first(outputs_.size()));
+    return submit_chain(queue, clock, *input, std::span<const BufferView>(outs).first(outputs_.size()));
   };
   auto done = call();
   // Refused, before or within the chain: its announcement was for this call, and the slots may hold half of

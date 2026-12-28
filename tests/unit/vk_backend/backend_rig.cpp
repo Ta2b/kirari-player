@@ -274,4 +274,16 @@ ModelSpec write_model(const std::filesystem::path& dir, std::string_view name,
       .id = std::string(name), .onnx_path = path, .sha256 = std::string(64, '0'), .precision = precision};
 }
 
+void check_steps_timed(VulkanBackend& backend, std::string_view step, std::string_view whole) {
+  double steps = 0.0;
+  double whole_ms = 0.0;
+  for (const GpuStageSummary& s : backend.kernels()->gpu_profile()) {
+    if (s.name.starts_with(step)) steps += s.total_ms;
+    if (s.name.starts_with(whole)) whole_ms += s.total_ms;
+  }
+  if (whole_ms == 0.0) return;
+  CHECK(steps > 0.5 * whole_ms);
+  CHECK(steps < 1.5 * whole_ms);
+}
+
 }  // namespace kirari::gpu::vk::test

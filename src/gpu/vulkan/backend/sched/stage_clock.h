@@ -35,8 +35,8 @@ namespace kirari::gpu::vk {
 
 class StageClock {
  public:
-  // Timestamp pairs in flight at most; beyond that, a stage is not measured.
-  static constexpr std::size_t kPairs = 64;
+  // Timestamp pairs in flight at most; beyond that, a stage is not measured. An image of RIFE takes twenty.
+  static constexpr std::size_t kPairs = 256;
   // Measurements kept per stage for the percentiles; all count in the number and the total.
   static constexpr std::size_t kMaxSamples = std::size_t{1} << 16U;
   static constexpr std::size_t kNone = ~std::size_t{0};
