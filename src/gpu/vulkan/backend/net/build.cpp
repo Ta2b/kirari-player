@@ -293,6 +293,7 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
       !ok)
     return std::unexpected(ok.error());
   if (split && !request.head_fixed) fixed_part_as_nhwc(graph);
+  if (request.paired_branches) (void)lower::pair_branches(graph);
   return graph;
 }
 
@@ -430,7 +431,7 @@ std::expected<void, Refusal> check_artifact(const ArtifactData& data, const Devi
 
 std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& profile) {
   const std::string text = std::format(
-      "{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}{}{}{}{}{}", request.model_id, request.model_sha256,
+      "{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}{}{}{}{}{}{}", request.model_id, request.model_sha256,
       lower::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion, kArtifactVersion,
       request.strict ? "|strict" : "", request.float_sums ? "|float_sums" : "",
       request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "",
@@ -441,7 +442,7 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
       request.output_channels > 0 ? std::format("|outputs{}", request.output_channels) : std::string(),
       request.tail_dropped ? "|notail" : "",
       request.output_phase_group > 0 ? std::format("|phases{}", request.output_phase_group) : std::string(),
-      request.nhwc_output ? "|nhwc_out" : "");
+      request.nhwc_output ? "|nhwc_out" : "", request.paired_branches ? "|paired" : "");
   return core::fnv1a(std::as_bytes(std::span(text)));
 }
 

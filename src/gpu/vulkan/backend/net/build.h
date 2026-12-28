@@ -54,6 +54,8 @@ struct BuildRequest {
   // The output declared Nhwc16 when the Conv that writes it allows it (lower::outputs_as_nhwc_external): F of
   // the last block of fused RIFE, which the matrix end reads by packs of eight channels.
   bool nhwc_output = false;
+  // The layers of its branches two by two (lower::pair_branches): GMFSS's GridNet.
+  bool paired_branches = false;
 };
 
 using BuildReport = std::function<void(float fraction, const std::string& stage)>;

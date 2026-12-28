@@ -26,14 +26,22 @@ struct MatrixWinoShape {
   std::uint32_t cout = 0;     // before a fused DepthToSpace
   std::uint32_t columns = 4;  // output columns of a tile, 2 or 4
   std::uint32_t batch = 1;
+  bool held = false;  // Target::matrix_columns_held
 
   std::uint32_t invocations() const;
-  // The transformed input of a third of the points, or a matrix of outputs per subgroup; with the gate, or
-  // two rows of outputs. In float16.
+  // The transformed input that waits there, or a matrix of outputs per subgroup; with the gate, or two rows
+  // of outputs. In float16.
   std::uint32_t shared_bytes(bool gate = false) const;
-  // Lanes that hold whole columns: is the transformed input better in shared memory one row point at a time
-  // (SPLIT of the shader)?
+  // Is the transformed input better in shared memory one row point at a time (SPLIT of the shader), rather
+  // than two? Only where the lanes hold whole columns of a matrix.
   bool splits(bool gate) const;
+  // Then, how many parts of the input channels take turns there, so that each has a lane per pack (PARTS of
+  // the shader); 1 otherwise.
+  std::uint32_t parts(bool gate) const;
+
+ private:
+  // No more input channels than outputs, or a multiple of them.
+  bool in_step() const;
 };
 
 // The shape of the node with these settings, nothing if the variant does not suit it: matrices of 16 × 16 ×

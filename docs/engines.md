@@ -478,6 +478,10 @@ in shared memory, as `cN_wino` does; the network then reads and writes a fifth l
   time (`SPLIT`) and the outputs that go to the gate two rows at a time, a group of 64 channels takes 12 KB, 16 with the
   gate, instead of 24 and 32: 108 rows in 32.4 µs instead of 35.8 on an R9700, 43.9 instead of 49.7 with the gate. At
   48 channels without a gate the added barrier costs 2 to 7 % more than it saves: that layer keeps both row points.
+- A layer with more inputs than outputs also takes them a part at a time (`PARTS`), as many as it has outputs: GMFSS's
+  128 → 64 needs 12 KB instead of 49 and 192 registers instead of 256, hence eight groups at once instead of two, and
+  its 256 → 128 and 384 → 192 enter the list. A group that would still take more than 32 KB leaves the first place to
+  the tiles of 4 × 2.
 - It runs by bands of rows ("In waves", below), its gate included, and so do the first layer of SPAN and its closing
   1 × 1 (`net_conv_ends_columns.comp`, `net/conv_ends.h`), without shared memory or barrier: a subgroup for sixteen
   outputs, sixteen pixels at a time. The image goes straight to its three planes.
@@ -514,7 +518,12 @@ The last two Convs of the GridNet, a DepthToSpace between them, are linear toget
 12 channels on the small grid (`lower/pass_join.cpp`), with weights of their own for the outermost pixels. An eighth of
 the products, and no tensor in between: 3.93 → 0.49 ms on the same card.
 
-With the three, a created image of Fortuna Union goes from 21.5 to 14.1 ms at 1080p on that card, and a pair from 26.2
+The GridNet has parallel branches. Its layers are recorded two by two (`lower::pair_branches`), and Convs that follow
+each other without reading one another keep tensors apart (`lower::convs_side_by_side`): the recorder then puts no
+barrier between them, 23 fewer for its 44 layers, for 24 MB more at 720p. Not timed on a card yet, like the parts of
+the inputs above.
+
+With the first three, a created image of Fortuna Union goes from 21.5 to 14.1 ms at 1080p on that card, and a pair from 26.2
 to 24.4 ms with GMFlow's local matching (`[.gmfss_fusion_bench]`, `[.gmfss_pair_bench]`).
 
 ### Products of eight rows (Intel)

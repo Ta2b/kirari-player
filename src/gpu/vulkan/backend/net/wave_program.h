@@ -21,6 +21,9 @@ namespace kirari::gpu::vk::net {
 std::optional<WavePlan> wave_plan(const lower::Graph& graph, const Program& program,
                                   std::span<const BandDispatch> bands, std::uint32_t waves);
 
+// Adds a group to those of a program, in one with those that it crosses.
+void add_together(std::vector<lower::Together>& groups, lower::Together group);
+
 // Puts that chain in waves: its dispatches repeated wave after wave, the rings and the nodes that run
 // together (Program::rings, Program::together). False, and the program unchanged, where there is no plan.
 bool run_in_waves(const lower::Graph& graph, std::span<const BandDispatch> bands, std::uint32_t waves,

@@ -51,6 +51,12 @@ int merge_constants(Graph& graph);
 // runs them once (graph.h, constant_prefix). Returns their number.
 int constant_nodes_first(Graph& graph);
 
+// The nodes of a network with branches two by two, whenever two of them can run whatever the order: the one
+// with the longest chain behind it first. The constant ones keep their place at the head. Returns how many
+// have a neighbour that does not wait for them. The tensors of a branch live longer: for a network whose
+// layers are short beside the wait between two of them.
+int pair_branches(Graph& graph);
+
 // Removes the nodes none of whose outputs reaches a graph output, then the orphan tensors.
 int eliminate_dead_code(Graph& graph);
 

@@ -36,7 +36,9 @@ std::uint32_t MatrixWinoShape::invocations() const {
 
 std::uint32_t MatrixWinoShape::shared_bytes(bool gate) const {
   constexpr std::uint32_t kMatrixHalves = kSide * kSide * 2;  // bytes of a float16 matrix
-  const std::uint32_t inputs = batch * div_up(cin, kSide) * kStagePoints * (columns + 2) * kMatrixHalves;
+  const std::uint32_t row_points = splits(gate) ? 1 : kStagePoints;
+  const std::uint32_t inputs =
+      batch * div_up(cin, kSide) / parts(gate) * row_points * (columns + 2) * kMatrixHalves;
   const std::uint32_t outputs = div_up(cout, kSide) * kMatrixHalves * (gate ? kGateRows * columns : 1);
   return std::max(inputs, outputs);
 }
@@ -44,7 +46,16 @@ std::uint32_t MatrixWinoShape::shared_bytes(bool gate) const {
 bool MatrixWinoShape::splits(bool gate) const {
   // Below 64 channels without a gate, the barrier that it adds costs more than it saves (R9700).
   constexpr std::uint32_t kWide = 64;
-  return batch == 1 && invocations() == 2 * kSide * div_up(cin, kSide) && (gate || cin >= kWide);
+  return held && batch == 1 && in_step() && (gate || cin >= kWide);
+}
+
+bool MatrixWinoShape::in_step() const {
+  const std::uint32_t in = div_up(cin, kSide), out = div_up(cout, kSide);
+  return in <= out || in % out == 0;
+}
+
+std::uint32_t MatrixWinoShape::parts(bool gate) const {
+  return splits(gate) ? div_up(div_up(cin, kSide), div_up(cout, kSide)) : 1;
 }
 
 std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, const lower::Node& node,
@@ -53,7 +64,11 @@ std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, cons
   if (!target.matrix_units || matrix_subgroup(target) != kLanes) return std::nullopt;
   const std::optional<WinoLayer> layer = wino_layer(graph, node);
   if (!layer || !layer->covered_by(kWinoRows * batch, kSide * columns)) return std::nullopt;
-  const MatrixWinoShape shape{.cin = layer->cin, .cout = layer->cout, .columns = columns, .batch = batch};
+  const MatrixWinoShape shape{.cin = layer->cin,
+                              .cout = layer->cout,
+                              .columns = columns,
+                              .batch = batch,
+                              .held = target.matrix_columns_held};
   if (shape.invocations() > target.max_workgroup_invocations ||
       shape.shared_bytes() > target.max_shared_memory)
     return std::nullopt;
@@ -93,7 +108,13 @@ void add_matrix_wino_candidates(const lower::Graph& graph, const lower::Node& no
   if (target.matrix_f16_acc)
     forms.insert(target.matrix_float_pace ? forms.end() : forms.begin(), kMatrixWinoAcc16);
   const std::uint32_t held = target.matrix_columns_held ? 1 : 0;
-  for (const auto& [columns, batch] : {std::array{4U, 1U}, std::array{2U, 2U}, std::array{2U, 1U}}) {
+  std::array tiles{std::array{4U, 1U}, std::array{2U, 2U}, std::array{2U, 1U}};
+  // Beyond half of the shared memory of a Radeon's compute unit, a group has the unit for itself: twice as
+  // many groups of half the width fill the card better.
+  constexpr std::uint32_t kHalfUnit = 32768;
+  const auto wide = matrix_wino_shape(graph, node, target, 4, 1);
+  if (wide && wide->shared_bytes() > kHalfUnit) std::ranges::reverse(tiles);
+  for (const auto& [columns, batch] : tiles) {
     if (!matrix_wino_shape(graph, node, target, columns, batch)) continue;
     for (const std::string_view form : forms)
       out.push_back({.variant = std::string(form), .tuning = {columns, batch, held}});
@@ -167,14 +188,16 @@ std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const 
     return detail::refuse_node(RefusalCode::InputMismatch, n, "incomplete matrix_wino tuning");
   const std::uint32_t columns = choice.tuning[0];
   const std::uint32_t batch = choice.tuning[1];
-  const auto shape = detail::matrix_wino_shape(graph_, n, target_, columns, batch);
-  if (!shape || (acc16 && !target_.matrix_f16_acc))
+  auto shape = detail::matrix_wino_shape(graph_, n, target_, columns, batch);
+  if (shape) shape->held = choice.tuning[2] == 1;
+  if (!shape || shape->shared_bytes() > target_.max_shared_memory || (acc16 && !target_.matrix_f16_acc))
     return detail::refuse_node(RefusalCode::FeatureUnavailable, n,
                                "matrix Winograd unavailable for this node");
   auto conv = wino_conv(index, shape->shared_bytes(true) <= target_.max_shared_memory,
                         {columns, shape->invocations(), batch, choice.tuning[2]});
   if (!conv) return std::unexpected(conv.error());
-  conv->constants.push_back(choice.tuning[2] == 1 && shape->splits(conv->gate.has_value()) ? 1U : 0U);
+  conv->constants.push_back(shape->splits(conv->gate.has_value()) ? 1U : 0U);
+  conv->constants.push_back(shape->parts(conv->gate.has_value()));
   // The gate's weights behind those of the Conv, its bias beside the other.
   std::vector<std::byte> weights = detail::matrix_wino_weights(*conv->w, columns);
   const std::uint32_t c = detail::div_up(shape->cout, detail::kSide) * detail::kSide;

@@ -50,6 +50,7 @@ struct GmfssNetwork {
   onnx::SplitPiece piece;
   bool input_by_pixel = false;
   bool output_by_pixel = false;
+  bool paired_branches = false;  // BuildRequest::paired_branches
   // A block of the IFNet: the layers that our kernels take from it, and BuildRequest::float_sums, for float16
   // sums in its first blocks leave 43 dB of its image, below the 57 of its reference kernels.
   std::optional<IfnetLayers> ours = std::nullopt;
@@ -123,8 +124,9 @@ std::expected<GmfssPlan, Refusal> fusion_plan(const std::filesystem::path& path,
   networks.reserve(kIfnetPieces.size() + 1);
   for (const onnx::GmfssFusionPiece block : kIfnetPieces)
     networks.push_back({.piece = onnx::gmfss_piece(block, *names, h, w), .ours = ours});
-  networks.push_back(
-      {.piece = onnx::gmfss_piece(onnx::GmfssFusionPiece::Grid, *names, h, w), .input_by_pixel = true});
+  networks.push_back({.piece = onnx::gmfss_piece(onnx::GmfssFusionPiece::Grid, *names, h, w),
+                      .input_by_pixel = true,
+                      .paired_branches = true});
   return GmfssPlan{.kind = kGmfssFusionKind,
                    .name = "GMFSS fusion",
                    .asked = {.dims = {1, kernels::kGmfssImagePlanes, h, w}},
@@ -177,6 +179,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_gmfss(const ModelSpec& mod
     const GmfssNetwork& how = plan->networks[i];
     request->nhwc_input = how.input_by_pixel;
     request->nhwc_output = how.output_by_pixel;
+    request->paired_branches = how.paired_branches;
     if (how.ours) {
       request->float_sums = true;
       ask_ifnet_block(*request, *how.ours);

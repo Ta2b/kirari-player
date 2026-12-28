@@ -110,7 +110,8 @@ Dispatch in_wave(const WavePlan& plan, std::span<const BandDispatch> chain, std:
   return dispatch;
 }
 
-// Adds a group to those of a program, in one with those that it crosses.
+}  // namespace
+
 void add_together(std::vector<lower::Together>& groups, lower::Together group) {
   const auto taken = [&](const lower::Together& other) {
     if (other.last < group.first || group.last < other.first) return false;
@@ -123,8 +124,6 @@ void add_together(std::vector<lower::Together>& groups, lower::Together group) {
   }
   groups.push_back(std::move(group));
 }
-
-}  // namespace
 
 std::optional<WavePlan> wave_plan(const lower::Graph& graph, const Program& program,
                                   std::span<const BandDispatch> bands, std::uint32_t waves) {
