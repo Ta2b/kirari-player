@@ -325,31 +325,13 @@ std::int64_t input_pixels(const Graph& graph, std::size_t index) {
   return d.size() == 4 ? d[2] * d[3] : 0;
 }
 
-// The ConvTranspose that one kernel computes as a single Conv with its DepthToSpace (transposes_as_convs,
-// whole).
-bool enlarges_whole(const Graph& graph, const Node& node) {
-  const auto* a = std::get_if<ConvTransposeAttrs>(&node.attrs);
-  if (node.op != OpKind::ConvTranspose || a == nullptr || node.inputs.size() < 2) return false;
-  const Dims& w = graph.tensors[node.inputs[1]].dims;
-  if (w.size() != 4 || w[0] % 16 != 0 || w[1] % 16 != 0 || w[2] != 4 || w[3] != 4 ||
-      a->strides != Pair{2, 2} || a->pads != Quad{1, 1, 1, 1})
-    return false;
-  return std::ranges::none_of(consumers(graph)[node.outputs[0]], [&](std::size_t reader) {
-    const OpKind op = graph.nodes[reader].op;
-    return op == OpKind::DepthToSpace || op == OpKind::SpaceToDepth;
-  });
-}
-
 }  // namespace
 
-int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases, std::int64_t phases_min_pixels,
-                        bool whole) {
+int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases,
+                        std::int64_t phases_min_pixels) {
   int rewritten = 0;
   for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
-    const bool single = whole && enlarges_whole(graph, graph.nodes[n]);
-    const std::int64_t channels = single ? std::numeric_limits<std::int64_t>::max() : max_channels;
-    if (rewrite(graph, n, channels, phases && !single && input_pixels(graph, n) >= phases_min_pixels))
-      ++rewritten;
+    if (rewrite(graph, n, max_channels, phases && input_pixels(graph, n) >= phases_min_pixels)) ++rewritten;
   }
   return rewritten;
 }

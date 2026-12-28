@@ -131,18 +131,6 @@ std::size_t constant_prefix(const Graph& graph) {
   return count;
 }
 
-TensorId add_constant(Graph& graph, const std::string& base, Value value) {
-  std::string name = base;
-  while (find_tensor(graph, name)) name += '_';
-  Tensor tensor{.name = std::move(name),
-                .kind = TensorKind::Constant,
-                .type = value.type,
-                .dims = value.dims,
-                .known = true,
-                .value = std::move(value)};
-  return add_tensor(graph, std::move(tensor));
-}
-
 const Value* constant_operand(const Graph& graph, const Node& node, std::size_t index) {
   if (index >= node.inputs.size() || node.inputs[index] == kNoTensor) return nullptr;
   const Tensor& tensor = graph.tensors[node.inputs[index]];

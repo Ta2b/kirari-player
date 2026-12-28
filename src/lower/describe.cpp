@@ -57,7 +57,6 @@ std::string node_params(const Graph& graph, const Node& node) {
       out += std::format(" +DepthToSpace {} b{}", conv->epilogue.space_mode == BlockMode::Crd ? "CRD" : "DCR",
                          conv->epilogue.space);
     }
-    if (node.inputs.size() > kConvRim) out += " +rim";
     return out;
   }
   if (const auto* block = std::get_if<BlockAttrs>(&node.attrs)) {

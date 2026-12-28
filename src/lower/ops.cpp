@@ -16,7 +16,7 @@ constexpr std::size_t kMany = 4096;  // Concat, Split: bound of the variable ari
 
 // One line per OpKind, in enumeration order (checked by op_info).
 constexpr std::array<OpInfo, 57> kOps{{
-    {OpKind::Conv, "Conv", 2, 3, 6, 1, 1, infer_conv, eval_conv},
+    {OpKind::Conv, "Conv", 2, 3, 5, 1, 1, infer_conv, eval_conv},
     {OpKind::ConvTranspose, "ConvTranspose", 2, 3, 3, 1, 1, infer_conv_transpose, eval_conv_transpose},
     {OpKind::Add, "Add", 2, 2, 2, 1, 1, infer_binary, eval_binary},
     {OpKind::Sub, "Sub", 2, 2, 2, 1, 1, infer_binary, eval_binary},

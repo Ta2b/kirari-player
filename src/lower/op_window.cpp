@@ -180,47 +180,6 @@ void add_per_channel(Value& out, const Value& bias) {
   for (std::size_t k = 0; k < out.f.size(); ++k) out.f[k] += bias.f[(k / plane_size) % channels];
 }
 
-// The weights of the outermost pixels, when the Conv has some: out is its image, already enlarged.
-std::expected<void, Refusal> check_rim(const Node& node, std::span<const Operand> in, const ConvAttrs& attrs,
-                                       const Window& win, const Dims& out) {
-  if (!present(in, kConvRim)) return {};
-  const Epilogue& e = attrs.epilogue;
-  const Pair one{1, 1};
-  if (e.space != 2 || e.residual || e.gate || e.act == Activation::PRelu || attrs.group != 1 ||
-      win.strides != one || win.dilations != one)
-    return graph_error(node, "weights of the outermost pixels: a plain Conv through a DepthToSpace of 2");
-  const Dims& w = *in[kConvW].dims;
-  const Dims want{kRimPlaces * kRimPlaces, out[1], w[1] * w[2] * w[3] + 1};
-  if (*in[kConvRim].dims != want)
-    return shape_error(node, std::format("weights of the outermost pixels: {}, {} expected",
-                                         format_dims(*in[kConvRim].dims), format_dims(want)));
-  return {};
-}
-
-// The outermost pixels of out, an image that a Conv enlarged twice, by the weights of kConvRim.
-void eval_rim(const Value& x, const Value& rim, const Window& win, const ConvAttrs& attrs, Value& out) {
-  const Dims& xd = x.dims;
-  const Dims& od = out.dims;
-  const std::int64_t taps = win.kernel[0] * win.kernel[1];
-  for_each_index(od, [&](std::span<const std::int64_t> o, std::size_t pos) {
-    const std::int64_t row = rim_place(o[2], od[2]), column = rim_place(o[3], od[3]);
-    if (row < kRimFirst && column < kRimFirst) return;
-    const std::size_t line = static_cast<std::size_t>(rim.dims[2]) *
-                             static_cast<std::size_t>((row * kRimPlaces + column) * od[1] + o[1]);
-    float sum = rim.f[line + static_cast<std::size_t>(xd[1] * taps)];
-    for (std::int64_t c = 0; c < xd[1]; ++c) {
-      for (std::int64_t tap = 0; tap < taps; ++tap) {
-        const std::int64_t ih = o[2] / 2 - win.pads[0] + tap / win.kernel[1];
-        const std::int64_t iw = o[3] / 2 - win.pads[1] + tap % win.kernel[1];
-        if (ih < 0 || ih >= xd[2] || iw < 0 || iw >= xd[3]) continue;
-        const float v = x.f[at4(xd, o[0], c, ih, iw)];
-        sum += rim.f[line + static_cast<std::size_t>(c * taps + tap)] * (v < 0.0F ? v * attrs.in_slope : v);
-      }
-    }
-    out.f[pos] = epilogue(attrs.epilogue, sum, 0.0F);
-  });
-}
-
 }  // namespace
 
 Inferred infer_conv(const Node& node, std::span<const Operand> in) {
@@ -261,7 +220,6 @@ Inferred infer_conv(const Node& node, std::span<const Operand> in) {
       return shape_error(node, std::format("fused DepthToSpace: blocks of {} over {} channels", b, m));
     out = {out[0], m / (b * b), out[2] * b, out[3] * b};
   }
-  if (auto ok = check_rim(node, in, **attrs, *win, out); !ok) return std::unexpected(ok.error());
   return std::vector<OutputInfo>{{.type = in[kConvX].type, .dims = std::move(out)}};
 }
 
@@ -316,10 +274,8 @@ Evaluated eval_conv(const Node& node, std::span<const Value* const> in, std::spa
     if (e.gate) out.f[k] *= x.f[k] + in[kConvResidual]->f[k];
   }
   if (e.space != 0) {
-    Value image =
-        gather_elements(out, outs[0], depth_to_space_source(od, outs[0].dims, e.space, e.space_mode));
-    if (in.size() > kConvRim && in[kConvRim] != nullptr) eval_rim(x, *in[kConvRim], *win, **attrs, image);
-    return std::vector<Value>{std::move(image)};
+    return std::vector<Value>{
+        gather_elements(out, outs[0], depth_to_space_source(od, outs[0].dims, e.space, e.space_mode))};
   }
   return std::vector<Value>{std::move(out)};
 }

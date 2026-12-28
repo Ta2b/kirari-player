@@ -27,6 +27,18 @@ std::optional<std::vector<float>> per_channel(const Value& value, std::int64_t c
   return value.f;
 }
 
+TensorId add_constant(Graph& graph, const std::string& base, Value value) {
+  std::string name = base;
+  while (find_tensor(graph, name)) name += '_';
+  Tensor tensor{.name = std::move(name),
+                .kind = TensorKind::Constant,
+                .type = value.type,
+                .dims = value.dims,
+                .known = true,
+                .value = std::move(value)};
+  return add_tensor(graph, std::move(tensor));
+}
+
 // Conv without a fused activation; plain also requires it to be without a residual. The epilogue applies
 // bias, residual then activation: an activation can still fuse after a residual, never the reverse.
 ConvAttrs* open_conv(Node& node, bool plain) {
