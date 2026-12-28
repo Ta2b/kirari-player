@@ -109,7 +109,10 @@ class Played {
       for (int i = 0; i < count; ++i) turn();
       require_ok(backend_->context().wait_on_host(backend_->queue().last(), std::chrono::minutes(5)));
     };
-    run(6);  // every set of tensors of a pair
+    // Every set of tensors of a pair, and the second that a Radeon card takes to reach its clock.
+    const auto warm = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    do run(6);
+    while (std::chrono::steady_clock::now() < warm);
     const auto start = std::chrono::steady_clock::now();
     run(turns);
     const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - start;
