@@ -154,15 +154,13 @@ TEST_CASE("Fused TemporalFix: the head refuses layers that its kernels do not kn
   net::ConvConfidence steep = head;
   steep[0].alpha = 2.F;
   CHECK_FALSE(tfix_head_cut(target, steep));
-  // Too few invocations for the teams, too little shared memory for the matrices, then for any of them.
+  // Too few invocations for the teams, and the shared memory of AMD's Windows driver; then too little for
+  // any.
   target.max_workgroup_invocations = 256;
-  cut = tfix_head_cut(target, head);
-  REQUIRE(cut);
-  CHECK(cut->kernel == TfixHeadKernel::Matrices);
   target.max_shared_memory = 32768;
   cut = tfix_head_cut(target, head);
   REQUIRE(cut);
-  CHECK(cut->kernel == TfixHeadKernel::Halves);
+  CHECK(cut->kernel == TfixHeadKernel::Matrices);
   target.max_shared_memory = 16384;
   CHECK_FALSE(tfix_head_cut(target, head));
 }

@@ -8,8 +8,10 @@
 // stay in its registers. The rows of their matrices are sixteen cells of two columns.
 //
 // A group goes down strips of 28 columns, two rows per step (a unit), then to the next strip, then to the next
-// support. All of it works at once, each stage on what the one before left a step earlier: two buffers of
-// each, one barrier per step. For the unit q of a strip:
+// support. All of it works at once, each stage on what the one before left a step earlier. A step has two parts,
+// a barrier after each: every stage reads, then every stage writes where the next one has read. Two buffers of each
+// would save a barrier, but take 47 KB for a group where 24 do, and a Radeon compute unit then runs one group at a
+// time instead of two. For the unit q of a strip:
 // - invocations take the rows 2q - 1 to 2q + 2 of the input to the four points of the columns;
 // - the first layer gives its rows 2q and 2q + 1; with the two before, that they keep, its subgroups take them to
 //   these points for the second layer. The points of the rows are for the subgroup that multiplies;
@@ -50,10 +52,9 @@ const uint PITCH = 2u * kPacks + 1u;
 const uint PLANE = kPairs * PITCH;
 const uint COLUMNS_Q = 4u * PLANE;
 const uint TILE_Q = 32u;
-const uint TAPS_AT = 4u * COLUMNS_Q;
-const uint TAPS_Q = 8u * TILE_Q;
-const uint CELLS_AT = TAPS_AT + 2u * TAPS_Q;
-const uint SCRATCH_Q = CELLS_AT + TILE_Q;
+const uint TAPS_AT = 2u * COLUMNS_Q;
+const uint CELLS_AT = TAPS_AT;  // at the start only
+const uint SCRATCH_Q = TAPS_AT + 8u * TILE_Q;
 #ifdef KIRARI_MATRIX_EMULATED
 // More than a CPU driver shares: in a buffer. After it, the matrix of a product, for each subgroup.
 #define KIRARI_MATRIX_BUFFERED
@@ -69,8 +70,8 @@ shared uvec4 scratch[SCRATCH_Q];
 #define MATRIX_PRODUCT_STRIDE 2u
 #include "net_matrix.glsl"
 
-uint columns_at(uint layer, uint n) { return BASE + (2u * layer + (n & 1u)) * COLUMNS_Q; }
-uint taps_at(uint n) { return BASE + TAPS_AT + (n & 1u) * TAPS_Q; }
+uint columns_at(uint layer) { return BASE + layer * COLUMNS_Q; }
+uint taps_at() { return BASE + TAPS_AT; }
 
 // --- The list of units ---
 
@@ -116,7 +117,7 @@ void keep_rows() {
   [[unroll]] for (uint r = 0u; r < 2u; ++r) before[r] = asked_row(r);
 }
 // The columns of the unit p at the four points. The rows after a strip are empty, those asked start the next one.
-void store_columns(Place p, uint n) {
+void store_columns(Place p) {
   const uint i = gl_LocalInvocationIndex, column = i / 3u;
   if (i >= kTaken) return;
   const bool last = p.unit + 1 == units;
@@ -131,7 +132,7 @@ void store_columns(Place p, uint n) {
     d[2][w] = packFloat2x16(e[2] - e[1]);
     d[3][w] = packFloat2x16(e[1] - e[3]);
   }
-  const uint to = columns_at(0u, n) + column / 2u * PITCH + column % 2u * kPacks;
+  const uint to = columns_at(0u) + column / 2u * PITCH + column % 2u * kPacks;
   [[unroll]] for (uint v = 0u; v < 4u; ++v) scratch[to + v * PLANE + i % 3u] = d[v];
   if (i % 3u != 0u) return;
   float time[4];
@@ -203,14 +204,14 @@ MatrixSums ended(MatrixSums m, int x0, int y) {
 
 // The last invocations of a group give it, one for a column of the strip.
 float open[2];  // the sums that lack rows of the second layer: those of the rows 2q - 2 and 2q - 1
-void give_rows(Place p, uint n, bool mine) {
+void give_rows(Place p, bool mine) {
   const uint i = gl_LocalInvocationIndex + uint(kUseful) - gl_WorkGroupSize.x;
   if (i >= uint(kUseful)) return;
   vec3 sums[2] = vec3[2](vec3(0.0), vec3(0.0));  // of each row, by rows of taps
   [[unroll]] for (uint part = 0u; part < 4u; ++part) {
     [[unroll]] for (uint dx = 0u; dx < 3u; ++dx) {
       const uint column = i + dx;
-      const uvec4 v = scratch[taps_at(n) + (2u * part + column % 2u) * TILE_Q + column / 2u * 2u + dx / 2u];
+      const uvec4 v = scratch[taps_at() + (2u * part + column % 2u) * TILE_Q + column / 2u * 2u + dx / 2u];
       sums[part % 2u] += vec3(unpackHalf2x16(v[dx % 2u * 2u]), unpackHalf2x16(v[dx % 2u * 2u + 1u]).x);
     }
   }
@@ -279,22 +280,21 @@ void main() {
   keep_rows();
 
   [[dont_unroll]] for (int t = 0; t < count + 5; ++t) {
-    const uint now = uint(t), last = now + 1u;  // the buffers that this step fills, those of the step before
     ask_rows(next_of(at[0]));
-    if (t > 3) give_rows(at[3], last, t > 4);
+    if (t > 3) give_rows(at[3], t > 4);
 #ifdef KIRARI_MATRIX_EMULATED
     const bool busy = true;  // the group takes its barriers together
 #else
     const bool busy = second ? t > 2 && t < count + 4 : t > 0 && t < count + 3;
 #endif
+    MatrixSums pixels[4];
     if (busy) {
-      const uint columns = columns_at(layer, last);
+      const uint columns = columns_at(layer);
       // The points 1 and 2 give both rows, the others one each.
       MatrixSums l1 = base;
       MatrixSums r1 = base;
       MatrixSums l2 = matrix_sums(0.0);
       MatrixSums r2 = matrix_sums(0.0);
-      MatrixSums pixels[4];
       KIRARI_POINT(columns, 1u, l1, r1)
       KIRARI_POINT(columns, 2u, l2, r2)
       pixels[0] = matrix_plus(l1, l2);
@@ -305,9 +305,12 @@ void main() {
       KIRARI_POINT(columns, 3u, pixels[2], pixels[3])
       const int x0 = at[1u + layer].strip * kUseful - 2 + int(layer), y0 = 2 * at[1u + layer].unit - int(layer);
       [[unroll]] for (int i = 0; i < 4; ++i) pixels[i] = ended(pixels[i], x0 + i % 2, y0 + i / 2);
+    }
+    group_barrier();
+    if (busy) {
       if (!second) {
         [[unroll]] for (uint side = 0u; side < 2u; ++side) {
-          const uint to = columns_at(1u, now) + side * kPacks + 2u * tile;
+          const uint to = columns_at(1u) + side * kPacks + 2u * tile;
           matrix_sums_to_scratch(matrix_minus(kept[side], pixels[side]), to, PITCH);
           matrix_sums_to_scratch(matrix_plus(kept[2u + side], pixels[side]), to + PLANE, PITCH);
           matrix_sums_to_scratch(matrix_minus(pixels[side], kept[2u + side]), to + 2u * PLANE, PITCH);
@@ -316,7 +319,7 @@ void main() {
         [[unroll]] for (uint i = 0u; i < 4u; ++i) kept[i] = pixels[i];
       }
       // The pixels of the second layer become matrices of a product through the place of what they give.
-      const uint to = taps_at(now) + tile * 4u * TILE_Q;
+      const uint to = taps_at() + tile * 4u * TILE_Q;
       if (second)
         [[unroll]] for (uint i = 0u; i < 4u; ++i) matrix_sums_to_scratch(pixels[i], to + i * TILE_Q, 2u);
       matrix_barrier();
@@ -327,7 +330,7 @@ void main() {
       if (second)
         [[unroll]] for (uint i = 0u; i < 4u; ++i) matrix_sums_to_scratch(pixels[i], to + i * TILE_Q, 2u);
     }
-    store_columns(at[0], now);
+    store_columns(at[0]);
     keep_rows();
     [[unroll]] for (int i = 3; i > 0; --i) at[i] = at[i - 1];
     at[0] = next_of(at[0]);
