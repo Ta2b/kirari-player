@@ -17,6 +17,7 @@
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/gate.h"
+#include "lower/graph.h"
 #include "lower/import.h"
 #include "lower/passes.h"
 #include "lower/shape.h"
@@ -284,6 +285,34 @@ TEST_CASE("End-to-end gate: an Nhwc16 input is judged on the same drawing", "[vk
   (void)require_value(kirari::lower::optimize(
       graph, {.input_nhwc = true, .input_nhwc_min_channels = 64, .input_nhwc_external = true}));
   REQUIRE(graph.tensors[graph.inputs[0]].layout == kirari::lower::Layout::Nhwc16);
+  const auto reference = require_value(vk::net::reference_choices(graph, rig.target));
+  const std::vector<std::vector<vk::net::KernelChoice>> sets{reference};
+  const auto fidelity = require_value(
+      vk::net::network_fidelity(*rig.context, *rig.memory, *rig.pipelines, graph, sets, rig.target));
+  INFO("reference " << fidelity.db[0] << " dB");
+  CHECK(fidelity.db[0] > 55.0);
+}
+
+// GMFSS's encoder gives three levels of features, each computed from the output before it. Here the first
+// output holds an odd number of halves, that the gate's fill rounds up to whole words.
+TEST_CASE("End-to-end gate: a network that reads its own outputs again", "[vk_backend][net][gate]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  kirari::lower::test::ModelBuilder m;
+  m.input("x", {1, 3, 17, 19}, kirari::lower::onnx::kFloat16);
+  add_weight(m, "w1", {3, 3, 3, 3}, true, 11, 0.2F);
+  add_weight(m, "w2", {16, 3, 3, 3}, true, 12, 0.2F);
+  m.node("Conv", {"x", "w1"}, {"first"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})});
+  m.node("Conv", {"first", "w2"}, {"second"},
+         {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1}),
+          kirari::lower::test::attr_ints("strides", {2, 2})});
+  m.output("first", kirari::lower::onnx::kFloat16);
+  m.output("second", kirari::lower::onnx::kFloat16);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  REQUIRE(graph.outputs.size() == 2);
+  REQUIRE(kirari::lower::storage_bytes(graph.tensors[graph.outputs[0]]) % 4 == 2);
   const auto reference = require_value(vk::net::reference_choices(graph, rig.target));
   const std::vector<std::vector<vk::net::KernelChoice>> sets{reference};
   const auto fidelity = require_value(

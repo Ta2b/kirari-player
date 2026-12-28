@@ -158,22 +158,37 @@ std::expected<Outputs, Refusal> run_once(VkContext& context, MemoryAllocator& me
                                          std::span<const Buffer> inputs) {
   auto engine = NetEngine::create(context, memory, pipelines, graph, std::move(program));
   if (!engine) return std::unexpected(engine.error());
-  Outputs out;
   std::vector<BufferView> in_views;
-  std::vector<BufferView> out_views;
   for (const Buffer& b : inputs) in_views.push_back(b.view());
+  // The outputs in the card's memory, like the network's other tensors, and brought to the host after the
+  // run: a network may read its own outputs again (GMFSS's encoder does), each time over the bus from host
+  // memory.
+  std::vector<Buffer> written;
+  std::vector<BufferView> out_views;
   for (std::size_t k = 0; k < graph.outputs.size(); ++k) {
-    auto buffer = Buffer::create(context, memory, std::max<std::uint64_t>((*engine)->output_bytes(k), 4),
-                                 MemoryUse::Readback);
+    const VkDeviceSize words = ((*engine)->output_bytes(k) + 3) / 4;  // whole ones, for the fill below
+    auto buffer = Buffer::create(context, memory, 4 * std::max<VkDeviceSize>(words, 1), MemoryUse::Device);
     if (!buffer) return std::unexpected(buffer.error());
-    // NaN: what the program does not write is seen, instead of the output of the run before, which had the
-    // same memory.
-    if (buffer->mapped() != nullptr) std::memset(buffer->mapped(), 0xFF, buffer->size());
     out_views.push_back(buffer->view());
-    out.buffers.push_back(std::move(*buffer));
+    written.push_back(std::move(*buffer));
+  }
+  // NaN: what the program does not write is seen, instead of the output of the run before, which had the
+  // same memory.
+  if (auto ok = context.run_once([&](VkCommandBuffer cb) {
+        for (const BufferView& view : out_views)
+          context.fn().vkCmdFillBuffer(cb, view.buffer, view.offset, view.size, 0xFFFFFFFFU);
+      });
+      !ok) {
+    return std::unexpected(ok.error());
   }
   // By slices: the float twin of a large network lasts several seconds on a small card.
   if (auto ok = (*engine)->run_stepwise(in_views, out_views); !ok) return std::unexpected(ok.error());
+  Outputs out;
+  for (const Buffer& buffer : written) {
+    auto read = read_back(context, memory, buffer, 0, buffer.size());
+    if (!read) return std::unexpected(read.error());
+    out.buffers.push_back(std::move(*read));
+  }
   return out;
 }
 
@@ -484,8 +499,11 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
   };
   const std::vector<std::vector<KernelChoice>> sets{*reference, std::move(tuned)};
   auto fidelity = network_fidelity(context, memory, pipelines, graph, sets, target, watch, next);
-  // A stop is not an unplayable twin: it goes through the gate.
-  if (!fidelity && fidelity.error().code == RefusalCode::Cancelled) return std::unexpected(fidelity.error());
+  // Neither a stop nor a lost device is an unplayable twin: both go through the gate, the earlier one would
+  // only say that the device had been lost before it.
+  if (!fidelity &&
+      (fidelity.error().code == RefusalCode::Cancelled || fidelity.error().code == RefusalCode::DeviceLost))
+    return std::unexpected(fidelity.error());
   // The float twin does not play (memory, operator without a float kernel): the earlier gate.
   if (!fidelity) {
     auto gated =
