@@ -7,7 +7,8 @@
 // then each subgroup reads its tiles of weights in the order of use, each for ROWS matrices of 16 input channels
 // by 16 pixels. The sums stay in registers; at the end each lane has eight channels of a pixel
 // (net_matrix_columns.glsl), which it writes at once. The last group of a row covers the last 16 columns: it
-// writes the values of its neighbour again where they overlap.
+// writes the values of its neighbour again where they overlap. On a small image, PARTS groups share the output
+// channels of these rows, so that all the units of the card have some.
 //
 // With SPACE, the Conv that a 4 × 4 ConvTranspose with stride 2 became, with its DepthToSpace: each of the four
 // output pixels of an input pixel, a phase, has sixteen output channels per tile and reads its own 2 × 2 of the
@@ -35,6 +36,7 @@ layout(constant_id = 30) const uint ROWS = 4;    // rows of 16 pixels of a group
 layout(constant_id = 32) const uint COLUMNS_HELD = 0;  // 1: net_matrix_columns.glsl
 layout(constant_id = 33) const uint KC = 16;     // input channels of a window
 layout(constant_id = 34) const uint SPACE = 0;   // 2: phases
+layout(constant_id = 35) const uint PARTS = 1;   // groups that share the output channels
 
 const uint UP = SPACE == 2u ? 2u : 1u;     // output pixels of a computed pixel, in each direction
 const uint PHASES = UP * UP;
@@ -42,7 +44,8 @@ const uint TAPS_Y = SPACE == 2u ? 2u : KH;  // of a phase
 const uint TAPS_X = SPACE == 2u ? 2u : KW;
 const uint TAPS = TAPS_Y * TAPS_X;
 const uint SIDE = 16u;
-const uint NT = COUT / PHASES / SIDE;      // tiles of 16 output channels: subgroups of the group
+const uint TILES = COUT / PHASES / SIDE;   // tiles of 16 output channels
+const uint NT = TILES / PARTS;             // subgroups of the group: each has a tile
 const uint PACKS = KC / 8u;                // uvec4 of a pixel of the window
 // From a pixel of the window to the next: an odd number of 16 or 32 bytes, against conflicts between banks.
 const uint PITCH = PACKS + (PACKS / 4u + 1u) / 2u;
@@ -65,6 +68,10 @@ shared uvec4 scratch[WINDOW_Q > SUMS_Q ? WINDOW_Q : SUMS_Q];
 #define MATRIX_VALUES_STRIDE (SW * PITCH)
 #include "net_matrix_columns.glsl"
 
+// The tile of outputs of the subgroup, and the first one of the group.
+uint first_tile() { return gl_WorkGroupID.z % PARTS * NT; }
+uint own_tile() { return first_tile() + MATRIX_GROUP; }
+
 // Channels c0… of the window of the group, whose first output pixel is (y0, x0); zeros outside the frame.
 void copy_window(uint n, uint y0, uint x0, uint c0) {
   for (uint i = gl_LocalInvocationIndex; i < WINDOW * PACKS; i += gl_WorkGroupSize.x) {
@@ -83,7 +90,7 @@ void add_products(uint k0, inout MatrixSums sums[SUMS]) {
   KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < KC / SIDE; ++k) {
     [[unroll]] for (uint phase = 0u; phase < PHASES; ++phase) {
       [[unroll]] for (uint tap = 0u; tap < TAPS; ++tap) {
-        const MatrixWeights w = matrix_weights((((k0 + k) * PHASES + phase) * TAPS + tap) * NT + MATRIX_GROUP);
+        const MatrixWeights w = matrix_weights((((k0 + k) * PHASES + phase) * TAPS + tap) * TILES + own_tile());
         // An odd output row or column of an enlarged image reads one input pixel further.
         const uint down = phase / 2u + tap / TAPS_X;
         const uint right = phase % 2u + tap % TAPS_X;
@@ -112,13 +119,13 @@ uvec4 activated(f16vec2 sums[4], uint pixel, uint pack) {
 // The outputs of the group, whose first pixel is (y0, x0).
 void store_outputs(uint n, uint y0, uint x0, MatrixSums sums[SUMS]) {
   vec2 own_bias[4];
-  lane_bias(0u, own_bias);
-  const uint pack = MATRIX_GROUP * 2u + MATRIX_HALF;
+  lane_bias(first_tile() * SIDE, own_bias);
+  const uint pack = own_tile() * 2u + MATRIX_HALF;
   [[unroll]] for (uint i = 0u; i < SUMS; ++i) {
     const uint row = y0 + i / PHASES;
     if (row >= HOUT) continue;
     f16vec2 v[4];
-    lane_outputs(sums[i], own_bias, 0u, NT * SIDE, MATRIX_GROUP * MATRIX_Q, v);
+    lane_outputs(sums[i], own_bias, first_tile() * SIDE, TILES * SIDE, MATRIX_GROUP * MATRIX_Q, v);
     const uint line = UP * (n * HOUT + row) + i % PHASES / 2u;
     const uint pixel = line * UP * WOUT + UP * (x0 + MATRIX_PIXEL) + i % PHASES % 2u;
     dst.v[pixel * (CYP / 8u) + pack] = activated(v, pixel, pack);
@@ -130,7 +137,7 @@ void store_outputs(uint n, uint y0, uint x0, MatrixSums sums[SUMS]) {
 }
 
 void main() {
-  const uint n = min(gl_WorkGroupID.z, N - 1u);
+  const uint n = min(gl_WorkGroupID.z / PARTS, N - 1u);
   const uint y0 = min(gl_WorkGroupID.y, HOUT) * ROWS;
   const uint x0 = min(gl_WorkGroupID.x * SIDE, WOUT - SIDE);
   MatrixSums sums[SUMS];

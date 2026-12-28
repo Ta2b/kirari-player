@@ -87,6 +87,14 @@ std::uint32_t WindowShape::shared_bytes(std::uint32_t rows, std::uint32_t channe
   return std::max(window, cout * kSide * 2);
 }
 
+std::uint32_t WindowShape::parts(std::uint32_t rows, std::uint32_t units) const {
+  const std::uint32_t tiles = cout / kSide;
+  const std::uint32_t groups = div_up(height, rows) * div_up(width, kSide);
+  std::uint32_t parts = 1;
+  while (parts < tiles && (tiles % parts != 0 || groups * parts < 2 * units)) ++parts;
+  return parts;
+}
+
 std::optional<WindowShape> window_shape(const lower::Graph& graph, const lower::Node& node,
                                         const Target& target) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
@@ -110,6 +118,7 @@ std::optional<WindowShape> window_shape(const lower::Graph& graph, const lower::
   return WindowShape{.cin = static_cast<std::uint32_t>(x.dims[1]),
                      .cout = cout,
                      .height = static_cast<std::uint32_t>(y.dims[2] / up),
+                     .width = static_cast<std::uint32_t>(y.dims[3] / up),
                      .kh = win->kh,
                      .kw = win->kw,
                      .stride = win->sh,
@@ -142,7 +151,8 @@ void add_window_candidates(const lower::Graph& graph, const lower::Node& node, c
     for (const std::uint32_t channels : {32U, 64U, 16U, 128U}) {
       if (!window_fits(*shape, target, rows, channels)) continue;
       for (const std::string& form : forms)
-        out.push_back({.variant = form, .tuning = {rows, channels, held}});
+        out.push_back(
+            {.variant = form, .tuning = {rows, channels, held, shape->parts(rows, target.compute_units)}});
     }
   }
 }
@@ -178,13 +188,15 @@ std::vector<std::byte> window_weights(const lower::Tensor& w, bool enlarges) {
 std::expected<void, Refusal> Lowerer::conv_window_matrix(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   const bool acc16 = choice.variant.ends_with(detail::kAcc16);
-  if (choice.tuning.size() != 3 || choice.tuning[2] > 1)
+  if (choice.tuning.size() != 4 || choice.tuning[2] > 1)
     return detail::refuse_node(RefusalCode::InputMismatch, n, "incomplete window tuning");
-  const std::uint32_t rows = choice.tuning[0], channels = choice.tuning[1], held = choice.tuning[2];
+  const std::uint32_t rows = choice.tuning[0], channels = choice.tuning[1], held = choice.tuning[2],
+                      parts = choice.tuning[3];
   const auto shape = detail::window_shape(graph_, n, target_);
   if (!shape || (acc16 && !target_.matrix_f16_acc))
     return detail::refuse_node(RefusalCode::FeatureUnavailable, n, "window unavailable for this node");
-  if (!detail::window_fits(*shape, target_, rows, channels))
+  if (!detail::window_fits(*shape, target_, rows, channels) || parts == 0 ||
+      shape->cout / detail::kSide % parts != 0)
     return detail::refuse_node(RefusalCode::InputMismatch, n, "window tuning out of bounds");
   auto x = bind(n.inputs[lower::kConvX]);
   if (!x) return std::unexpected(x.error());
@@ -199,10 +211,10 @@ std::expected<void, Refusal> Lowerer::conv_window_matrix(std::size_t index, cons
   const Desc4 computed = detail::result_desc(y->desc, epilogue);
   std::vector<std::uint32_t> constants =
       detail::conv_constants(x->desc, x->type, computed, y->type, *win, 1, e);
-  // Constants 30 to 34: the rows, the invocations of a group, Target::matrix_columns_held, the channels of a
-  // window, the DepthToSpace.
-  for (const std::uint32_t c :
-       {rows, shape->cout / detail::kSide * detail::kLanes, held, channels, shape->enlarges ? 2U : 0U})
+  // Constants 30 to 35: the rows, the invocations of a group, Target::matrix_columns_held, the channels of a
+  // window, the DepthToSpace, the groups that share the output channels.
+  for (const std::uint32_t c : {rows, shape->cout / detail::kSide / parts * detail::kLanes, held, channels,
+                                shape->enlarges ? 2U : 0U, parts})
     constants.push_back(c);
   const Binding w{
       .kind = BindingKind::Blob,
@@ -214,7 +226,7 @@ std::expected<void, Refusal> Lowerer::conv_window_matrix(std::size_t index, cons
   const Binding b{.kind = BindingKind::Blob, .index = add_blob(std::move(bias))};
   emit(index, acc16 ? "net_conv_window_acc16" : "net_conv_window_f16", std::move(constants),
        {x->binding, w, b, Binding{}, *residual, y->binding}, {},
-       {detail::div_up(computed.w, detail::kSide), detail::div_up(computed.h, rows), computed.n});
+       {detail::div_up(computed.w, detail::kSide), detail::div_up(computed.h, rows), computed.n * parts});
   if (target_.subgroup_size != detail::kLanes) program_.dispatches.back().subgroup = detail::kLanes;
   return {};
 }

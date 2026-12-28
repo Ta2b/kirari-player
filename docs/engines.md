@@ -517,6 +517,8 @@ What `matrix_wino` leaves goes to the `window` kernel (`net/conv_window.h`, `net
 matrices and by the same columns of pixels: strides of 2, and inputs too wide for its shared memory. A group copies the
 window that 4 or 8 rows of 16 pixels read, some of its channels at a time, and multiplies it by the weights of every
 output channel. It joins the duel of each large layer.
+A small image makes fewer groups than the card has units, and the others would wait: several groups then share the output
+channels, enough of them for two to each unit (`WindowShape::parts`).
 
 NVIDIA's cards take these windows too, without `matrix_wino`, which never won there: on an L4 at 900 MHz they keep 27 of
 the GridNet's 44 Convs at 1080p, its Convs with stride 2 and the wide ones first (384 → 192: 3.10 → 1.07 ms). The
