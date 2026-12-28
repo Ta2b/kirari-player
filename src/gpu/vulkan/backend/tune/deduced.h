@@ -59,7 +59,8 @@ const KernelChoice* strided_halo(const Target& target, std::span<const KernelCho
 // which a Winograd rounded in float16 would make fail on the whole piece (lowering_recipe_target).
 // Target::lane_wino: Winograd with one tile per lane (net/conv_lane_wino.h); Target::resident: the weights
 // kept in registers (net/conv_resident.h), both in float sums if they are offered; Target::matrix_wino:
-// Winograd on cooperative matrices (net/conv_matrix_wino.h); Target::matrix_resident: weights kept in
+// Winograd on cooperative matrices (net/conv_matrix_wino.h); Target::matrix_window: a window of the input per
+// group on them (net/conv_window.h); Target::matrix_resident: weights kept in
 // registers on matrices, by Winograd and directly (net/conv_resident_matrix.h); Target::matrix_m8: products
 // of eight rows (net/conv_m8.h); Target::relay: the 3 × 3 and the end of SPAN's blocks with their weights in
 // registers (net/conv_relay.h), in float16 sums.
@@ -70,7 +71,8 @@ std::vector<KernelChoice> challengers(const Target& target, std::span<const Kern
 bool cn_wino_choice(const KernelChoice& choice);
 
 // What a lowering recipe takes in place of chosen, among the candidates; chosen without a recipe or without a
-// replacement. An input in planes: its kernel (net/conv_planes.h). Target::wino_cn: the first cN_wino of the
+// replacement. An input in planes: its kernel (net/conv_planes.h). An enlarged image: its own too
+// (net/conv_window.h). Target::wino_cn: the first cN_wino of the
 // layer (its usually fastest settings first; on a large grid, one row pair and four channel parts). The
 // float16-sum forms are taken on every grid; the float-sum forms on a large grid (more than
 // detail::kMatrixSplitMaxPixels output pixels) only when the deduced choice is not a halo tile and the layer

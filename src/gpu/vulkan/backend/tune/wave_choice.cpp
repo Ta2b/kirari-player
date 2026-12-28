@@ -10,6 +10,7 @@
 #include <numeric>
 #include <utility>
 
+#include "gpu/vulkan/backend/net/conv_matrix_wino.h"
 #include "gpu/vulkan/backend/net/conv_relay.h"
 #include "gpu/vulkan/backend/net/engine.h"
 #include "gpu/vulkan/backend/net/lower.h"
@@ -37,6 +38,8 @@ ByBands by_bands(const lower::Graph& graph, std::span<const KernelChoice> choice
   for (std::size_t node = 0; node < choices.size(); ++node) {
     std::vector<KernelChoice> bands;
     detail::add_relay_candidates(graph, graph.nodes[node], target, bands);
+    if (auto wino = detail::matrix_wino_in_waves(graph, graph.nodes[node], target))
+      bands.push_back(std::move(*wino));
     if (auto taken = detail::two_nodes(graph, nodes, node, target)) {
       bands.push_back(std::move(taken->choice));
       out.two[node] = bands.back();

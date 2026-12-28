@@ -57,4 +57,23 @@ class GmflowMatching {
   Buffer weights_;  // of the propagation
 };
 
+// The matching near each token at a quarter of the image: against the tokens within 4 of its place in the
+// other image, which the flow has already brought there, and whose displacements averaged correct it.
+class GmflowNearMatching {
+ public:
+  // On the matrix units of `matrices` where their lanes hold columns (gmflow_local_columns.comp); null, or
+  // another card: the kernel of every card (gmflow_local.comp).
+  GmflowNearMatching(const VkContext& context, const GmflowScale& scale, const DeviceProfile* matrices);
+
+  // tokens: of both images, then of each brought onto the other. weights: gmflow::local_weights, whose
+  // propagation the kernel of every card shares.
+  Done record(Recorder& recorder, PipelineCache& pipelines, const BufferView& tokens, const BufferView& flow,
+              const BufferView& corrected, const BufferView& weights) const;
+
+ private:
+  const VkContext* context_;
+  GmflowScale scale_;
+  std::optional<std::uint32_t> columns_;  // kColumns of gmflow_columns.glsl
+};
+
 }  // namespace kirari::gpu::vk

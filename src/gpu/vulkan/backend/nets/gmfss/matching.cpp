@@ -27,6 +27,17 @@ struct GlobalMatrixPush {
   std::uint32_t width;
   std::uint32_t plane;
 };
+struct NearPush {
+  std::uint32_t width;
+  std::uint32_t height;
+};
+struct NearColumnsPush {
+  VkDeviceAddress tokens;
+  VkDeviceAddress flow;
+  VkDeviceAddress result;
+  std::uint32_t width;
+  std::uint32_t height;
+};
 
 }  // namespace
 
@@ -86,6 +97,41 @@ Done GmflowMatching::record(Recorder& recorder, PipelineCache& pipelines, const 
                                  .plane = plane},
                 {detail::groups_for(plane, units_->queries), 2, 1});
   }
+  return chain.done();
+}
+
+// --- Near each token ---
+
+GmflowNearMatching::GmflowNearMatching(const VkContext& context, const GmflowScale& scale,
+                                       const DeviceProfile* matrices)
+    : context_(&context), scale_(scale) {
+  constexpr int kKeys = 16;  // side by side in a factor
+  if (matrices != nullptr && !matrices->matrix_lanes && matrices->matrix_columns != MatrixColumns::None &&
+      scale.width >= kKeys)
+    columns_ = matrices->matrix_columns == MatrixColumns::Held ? 1U : 0U;
+}
+
+Done GmflowNearMatching::record(Recorder& recorder, PipelineCache& pipelines, const BufferView& tokens,
+                                const BufferView& flow, const BufferView& corrected,
+                                const BufferView& weights) const {
+  const auto width = static_cast<std::uint32_t>(scale_.width);
+  const auto height = static_cast<std::uint32_t>(scale_.height);
+  const auto groups = [&](std::uint32_t side) -> Chain::Groups {
+    return {detail::groups_for(width, side), detail::groups_for(height, side), 2};
+  };
+  Chain chain(recorder, pipelines);
+  if (columns_)
+    chain.reach("gmflow_local_columns", std::array{*columns_},
+                Reached{.reads = std::array{tokens, flow}, .writes = std::array{corrected}},
+                NearColumnsPush{.tokens = address_of(*context_, tokens),
+                                .flow = address_of(*context_, flow),
+                                .result = address_of(*context_, corrected),
+                                .width = width,
+                                .height = height},
+                groups(16));
+  else
+    chain.run("gmflow_local", flag(false), std::array{tokens, corrected, flow, weights},
+              NearPush{.width = width, .height = height}, groups(8));
   return chain.done();
 }
 

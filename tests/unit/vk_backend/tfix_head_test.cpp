@@ -86,7 +86,8 @@ void check_head(NetRig& rig, int height, int width, TfixHeadCut cut, std::uint32
   const double score = psnr_of(got, want, worst);
   constexpr std::array<std::string_view, 3> kKernels{"halves", "matrices", "teams"};
   INFO(std::format("{}x{}, {} groups, {}, {}: PSNR {:.1f} dB, maximal deviation {:.5f}", dims.width,
-                   dims.height, cut.groups, kKernels.at(static_cast<std::size_t>(cut.kernel)),
+                   dims.height, cut.groups,
+                   cut.cells_in_columns ? "columns" : kKernels.at(static_cast<std::size_t>(cut.kernel)),
                    cut.kernel == TfixHeadKernel::Halves ? "packed" : form_name(cut.form), score, worst));
   // The sums stay in halves, the first two layers' through a Winograd: 56 to 60 dB here on packed halves, 66
   // to 70 on matrices.
@@ -108,7 +109,8 @@ TEST_CASE("Fused TemporalFix: the head in one launch follows its three Convs in 
   const std::array sizes{Size{64, 96, 4},  Size{134, 202, 64}, Size{16, 16, 1},  Size{18, 104, 7},
                          Size{18, 112, 7}, Size{20, 54, 500},  Size{22, 114, 90}};
   const std::vector<net::MatrixForm> forms = matrix_forms(rig);
-  const bool lanes = profile_device(*rig.context).matrix_lanes;
+  const vk::DeviceProfile profile = profile_device(*rig.context);
+  const bool lanes = profile.matrix_lanes, held = profile.matrix_columns == MatrixColumns::Held;
   std::uint32_t seed = 0;
   for (const Size& size : sizes) {
     check_head(rig, size.height, size.width, {.groups = size.groups}, ++seed);
@@ -119,6 +121,14 @@ TEST_CASE("Fused TemporalFix: the head in one launch follows its three Convs in 
                   .groups = size.groups,
                   .form = form},
                  seed);
+      if (form == net::MatrixForm::Emulated || (form == net::MatrixForm::Whole && held))
+        check_head(rig, size.height, size.width,
+                   {.kernel = TfixHeadKernel::Matrices,
+                    .weights_columns = true,
+                    .cells_in_columns = true,
+                    .groups = size.groups,
+                    .form = form},
+                   seed);
       // A card that multiplies by eight does so because its whole products can go wrong
       // (net/matrix_form.h).
       const bool trusted = form != net::MatrixForm::Whole || !rig.target.matrix_by_eight;
@@ -154,15 +164,13 @@ TEST_CASE("Fused TemporalFix: the head refuses layers that its kernels do not kn
   net::ConvConfidence steep = head;
   steep[0].alpha = 2.F;
   CHECK_FALSE(tfix_head_cut(target, steep));
-  // Too few invocations for the teams, too little shared memory for the matrices, then for any of them.
+  // Too few invocations for the teams, and the shared memory of AMD's Windows driver; then too little for
+  // any.
   target.max_workgroup_invocations = 256;
-  cut = tfix_head_cut(target, head);
-  REQUIRE(cut);
-  CHECK(cut->kernel == TfixHeadKernel::Matrices);
   target.max_shared_memory = 32768;
   cut = tfix_head_cut(target, head);
   REQUIRE(cut);
-  CHECK(cut->kernel == TfixHeadKernel::Halves);
+  CHECK(cut->kernel == TfixHeadKernel::Matrices);
   target.max_shared_memory = 16384;
   CHECK_FALSE(tfix_head_cut(target, head));
 }

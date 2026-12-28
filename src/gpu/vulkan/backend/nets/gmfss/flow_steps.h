@@ -91,13 +91,15 @@ class GmfssFlow {
   };
 
   GmfssFlow(int height, int width, const GmflowScales& scales, ByPixel by_pixel,
-            std::unique_ptr<GmflowTransformer> transformer, GmflowMatching matching)
+            std::unique_ptr<GmflowTransformer> transformer, GmflowMatching matching,
+            GmflowNearMatching near_matching)
       : height_(height),
         width_(width),
         scales_(scales),
         by_pixel_(by_pixel),
         transformer_(std::move(transformer)),
-        matching_(std::move(matching)) {}
+        matching_(std::move(matching)),
+        near_matching_(near_matching) {}
   // The work buffer, its zones laid over one another where they are not alive together; its size.
   VkDeviceSize lay_out(VkBuffer buffer);
   Done take_weights(VkContext& context, MemoryAllocator& memory, const GmflowNet& net);
@@ -111,6 +113,7 @@ class GmfssFlow {
   ByPixel by_pixel_;
   std::unique_ptr<GmflowTransformer> transformer_;
   GmflowMatching matching_;
+  GmflowNearMatching near_matching_;
   Zones zones_;
   std::array<BufferView, 2> positions_;  // of a token in its window, at each scale
   BufferView local_;

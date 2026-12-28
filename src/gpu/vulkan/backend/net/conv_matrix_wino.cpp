@@ -24,6 +24,7 @@ namespace {
 constexpr std::uint32_t kLanes = 32;       // of a subgroup
 constexpr std::uint32_t kSide = 16;        // of a matrix: tiles, input or output channels
 constexpr std::uint32_t kStagePoints = 2;  // row points of a stage
+constexpr std::uint32_t kGateRows = 2;     // GATE_ROWS of the shader
 
 }  // namespace
 
@@ -36,9 +37,14 @@ std::uint32_t MatrixWinoShape::invocations() const {
 std::uint32_t MatrixWinoShape::shared_bytes(bool gate) const {
   constexpr std::uint32_t kMatrixHalves = kSide * kSide * 2;  // bytes of a float16 matrix
   const std::uint32_t inputs = batch * div_up(cin, kSide) * kStagePoints * (columns + 2) * kMatrixHalves;
-  const std::uint32_t outputs =
-      div_up(cout, kSide) * kMatrixHalves * (gate ? batch * kWinoRows * columns : 2);
+  const std::uint32_t outputs = div_up(cout, kSide) * kMatrixHalves * (gate ? kGateRows * columns : 1);
   return std::max(inputs, outputs);
+}
+
+bool MatrixWinoShape::splits(bool gate) const {
+  // Below 64 channels without a gate, the barrier that it adds costs more than it saves (R9700).
+  constexpr std::uint32_t kWide = 64;
+  return batch == 1 && invocations() == 2 * kSide * div_up(cin, kSide) && (gate || cin >= kWide);
 }
 
 std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, const lower::Node& node,
@@ -56,24 +62,61 @@ std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, cons
 
 // --- Candidates ---
 
+namespace {
+
+// Does the kernel write the outputs of the node, or of the gate that it computes, by packs of eight channels
+// (PACKED and store_gated of the shader)?
+bool stores_packs(const lower::Graph& graph, const lower::Node& node) {
+  const lower::Epilogue& e = std::get<lower::ConvAttrs>(node.attrs).epilogue;
+  const lower::Tensor& y = graph.tensors[node.outputs[0]];
+  return y.type == lower::DataType::F16 && y.layout == lower::Layout::Nhwc16 && y.dims[1] % kSide == 0 &&
+         e.space <= 1 && !e.residual && e.act != lower::Activation::PRelu;
+}
+
+// Does it write the 4 × 4 values that each pixel has in the three planes of an image (PLANES of the shader)?
+bool stores_planes(const lower::Graph& graph, const lower::Node& node) {
+  constexpr std::uint32_t kCells = 4;
+  constexpr std::int64_t kPlanes = 3;
+  const lower::Epilogue& e = std::get<lower::ConvAttrs>(node.attrs).epilogue;
+  const lower::Tensor& y = graph.tensors[node.outputs[0]];
+  return y.type == lower::DataType::F16 && y.layout == lower::Layout::Nchw && y.dims[1] == kPlanes &&
+         e.space == kCells && e.space_mode == lower::BlockMode::Crd && !e.residual && !e.gate &&
+         e.act == lower::Activation::None;
+}
+
+}  // namespace
+
 void add_matrix_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                                 std::vector<KernelChoice>& out) {
   if (!target.matrix_wino) return;
   std::vector<std::string_view> forms{kMatrixWino};
-  // AMD's units sum in float at the pace of float16, NVIDIA's at half of it.
   if (target.matrix_f16_acc)
-    forms.insert(target.matrix_b_columns ? forms.end() : forms.begin(), kMatrixWinoAcc16);
-  const std::uint32_t by_column = target.matrix_b_columns ? 1 : 0;
+    forms.insert(target.matrix_float_pace ? forms.end() : forms.begin(), kMatrixWinoAcc16);
+  const std::uint32_t held = target.matrix_columns_held ? 1 : 0;
   for (const auto& [columns, batch] : {std::array{4U, 1U}, std::array{2U, 2U}, std::array{2U, 1U}}) {
     if (!matrix_wino_shape(graph, node, target, columns, batch)) continue;
     for (const std::string_view form : forms)
-      out.push_back({.variant = std::string(form), .tuning = {columns, batch, by_column}});
+      out.push_back({.variant = std::string(form), .tuning = {columns, batch, held}});
   }
+}
+
+std::optional<KernelChoice> matrix_wino_in_waves(const lower::Graph& graph, const lower::Node& node,
+                                                 const Target& target) {
+  constexpr std::uint32_t kColumns = 4;
+  constexpr std::uint32_t kBatch = 1;
+  if (!target.matrix_wino || !matrix_wino_shape(graph, node, target, kColumns, kBatch)) return std::nullopt;
+  const bool planes = stores_planes(graph, node);
+  if (graph.tensors[node.outputs[0]].dims[0] != 1 || (!planes && !stores_packs(graph, node)))
+    return std::nullopt;
+  // The image itself in float sums: float16 ones would round it.
+  const bool halves = target.matrix_f16_acc && !target.matrix_float_pace && !planes;
+  return KernelChoice{.variant = std::string(halves ? kMatrixWinoAcc16 : kMatrixWino),
+                      .tuning = {kColumns, kBatch, target.matrix_columns_held ? 1U : 0U}};
 }
 
 // --- Weights ---
 
-std::vector<std::byte> matrix_wino_weights(const lower::Tensor& w, std::uint32_t columns, bool by_column) {
+std::vector<std::byte> matrix_wino_weights(const lower::Tensor& w, std::uint32_t columns) {
   const auto cout = static_cast<std::uint32_t>(w.dims[0]);
   const auto cin = static_cast<std::uint32_t>(w.dims[1]);
   const std::uint32_t out_tiles = div_up(cout, kSide);
@@ -85,8 +128,7 @@ std::vector<std::byte> matrix_wino_weights(const lower::Tensor& w, std::uint32_t
   for (std::uint32_t o = 0; o < cout; ++o) {
     for (std::uint32_t i = 0; i < cin; ++i) {
       const WinoPoints points = wino_points(w, o, i, columns);
-      const std::size_t place = by_column ? (std::size_t{o % kSide} * kSide) + (i % kSide)
-                                          : (std::size_t{i % kSide} * kSide) + (o % kSide);
+      const std::size_t place = (std::size_t{o % kSide} * kSide) + (i % kSide);
       for (std::uint32_t r = 0; r < kWinoRowPoints; ++r) {
         for (std::uint32_t p = 0; p < column_points; ++p) {
           const std::size_t tile =
@@ -125,7 +167,6 @@ std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const 
     return detail::refuse_node(RefusalCode::InputMismatch, n, "incomplete matrix_wino tuning");
   const std::uint32_t columns = choice.tuning[0];
   const std::uint32_t batch = choice.tuning[1];
-  const bool by_column = choice.tuning[2] == 1;
   const auto shape = detail::matrix_wino_shape(graph_, n, target_, columns, batch);
   if (!shape || (acc16 && !target_.matrix_f16_acc))
     return detail::refuse_node(RefusalCode::FeatureUnavailable, n,
@@ -133,20 +174,49 @@ std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const 
   auto conv = wino_conv(index, shape->shared_bytes(true) <= target_.max_shared_memory,
                         {columns, shape->invocations(), batch, choice.tuning[2]});
   if (!conv) return std::unexpected(conv.error());
+  conv->constants.push_back(choice.tuning[2] == 1 && shape->splits(conv->gate.has_value()) ? 1U : 0U);
   // The gate's weights behind those of the Conv, its bias beside the other.
-  std::vector<std::byte> weights = detail::matrix_wino_weights(*conv->w, columns, by_column);
+  std::vector<std::byte> weights = detail::matrix_wino_weights(*conv->w, columns);
   const std::uint32_t c = detail::div_up(shape->cout, detail::kSide) * detail::kSide;
   if (conv->w1 != nullptr)
-    std::ranges::copy(
-        by_column ? matrix_weights_columns(*conv->w1, c, c) : matrix_weights_tiled(*conv->w1, c, c),
-        std::back_inserter(weights));
+    std::ranges::copy(matrix_weights_columns(*conv->w1, c, c), std::back_inserter(weights));
   std::vector<std::byte> biases = detail::bias_matrix(conv->biases, c);
-  const Desc4 y = conv->outputs;
+  // Any rows of one image, stored by packs, may run in waves; the block that absorbs a gate is read and
+  // written like the gate.
+  const lower::Node& last = conv->gate ? graph_.nodes[*conv->gate] : n;
+  auto x = bind(n.inputs[lower::kConvX]);
+  if (!x) return std::unexpected(x.error());
+  auto y = bind(last.outputs[0]);
+  if (!y) return std::unexpected(y.error());
+  const Desc4 outputs = conv->outputs;
+  const std::uint32_t group_rows = detail::kWinoRows * batch;
+  BandDispatch band{.dispatch = program_.dispatches.size(),
+                    .push = {.to = outputs.h,
+                             .output = detail::whole_rows(outputs),
+                             .sources = {detail::whole_rows(x->desc), detail::whole_rows(outputs)}},
+                    .sources = {{{.tensor = n.inputs[lower::kConvX], .binding = 0, .radius = 1}}},
+                    .output = {.tensor = last.outputs[0], .binding = 5},
+                    .height = outputs.h,
+                    .row_bytes = outputs.w * c * 2,
+                    .group_rows = group_rows,
+                    .last_node = static_cast<std::uint32_t>(conv->gate.value_or(index))};
+  if (conv->gate) {
+    band.sources[1] = {.tensor = last.inputs[lower::kConvResidual], .binding = 4, .in_place = true};
+    band.unwritten = n.outputs[0];
+  }
   emit_wino(
       index, std::move(*conv), acc16 ? "net_conv_matrix_wino_acc16" : "net_conv_matrix_wino_f16",
-      std::move(weights), std::move(biases),
-      {detail::div_up(y.w, detail::kSide * columns), detail::div_up(y.h, detail::kWinoRows * batch), y.n});
+      std::move(weights), std::move(biases), band.push.words(),
+      {detail::div_up(outputs.w, detail::kSide * columns), detail::div_up(outputs.h, group_rows), outputs.n});
   if (target_.subgroup_size != detail::kLanes) program_.dispatches.back().subgroup = detail::kLanes;
+  if (outputs.n == 1 && detail::stores_planes(graph_, last)) {
+    band.push.output = {.rows = outputs.h};
+    band.row_bytes = 0;
+    program_.dispatches.back().push = band.push.words();
+    bands_.push_back(band);
+  } else if (outputs.n == 1 && detail::stores_packs(graph_, last)) {
+    bands_.push_back(band);
+  }
   return {};
 }
 

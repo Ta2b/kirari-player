@@ -35,6 +35,7 @@ std::expected<ChosenFlow, Refusal> choose_flow(VkContext& context, MemoryAllocat
 struct Agreement {
   std::array<double, std::tuple_size_v<GmflowScales>> tokens{};  // that the blocks of each scale leave
   double flow = 0.0;                                             // of the matching at an eighth
+  double near = 0.0;                                             // of the one near each token
 };
 std::expected<Agreement, Refusal> matrix_units_agree(VkContext& context, MemoryAllocator& memory,
                                                      PipelineCache& pipelines, const DeviceProfile& profile,

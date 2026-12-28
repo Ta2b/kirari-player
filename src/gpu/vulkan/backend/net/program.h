@@ -138,10 +138,15 @@ struct Target {
   // take_lane_wino).
   bool lane_wino = false;
   // The 3 × 3 Convs with stride 1 through Winograd F(4×4) on 16 × 16 × 16 matrices offered
-  // (net/conv_matrix_wino.h), their weights in columns where each lane of a product reads one column of B
-  // (device/family.h, matrix_b_columns_suited).
+  // (net/conv_matrix_wino.h). matrix_float_pace: float sums cost no more than float16 ones, as on RDNA 3
+  // by its compiler; on an R9700 (RDNA 4) they take 8 to 18 % longer. matrix_columns_held: each lane has a
+  // half column of the sums in its registers (net_matrix_columns.glsl).
   bool matrix_wino = false;
-  bool matrix_b_columns = false;
+  bool matrix_float_pace = false;
+  bool matrix_columns_held = false;
+  // The other Convs on the same matrices, a window of the input per group (net/conv_window.h), taken with
+  // matrix_wino.
+  bool matrix_window = false;
   // The Convs whose weights stay in the registers of the subgroups offered, on 16 × 16 × 16 matrices
   // (net/conv_resident_matrix.h) and by Winograd F(2×2) (net/conv_resident_wino.h), by driver
   // (device/profile.h, take_matrix_resident).

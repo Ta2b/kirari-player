@@ -121,8 +121,10 @@ namespace matrices {
 
 constexpr std::uint32_t kSubgroup = 32;
 constexpr std::uint32_t kLanes = 4 * kSubgroup;
-constexpr std::uint32_t kGroups = 2;  // of a compute unit
-constexpr std::uint32_t kSharedBytes = 47'872;
+// Of a compute unit: twice as many as it runs at once, by the shared memory that a group takes.
+constexpr std::uint32_t kGroups = 4;
+constexpr std::uint32_t kGroupsByColumns = 6;
+constexpr std::uint32_t kSharedBytes = 23'680;  // 21'504 by columns
 // The tiles of a subgroup, of the first two layers, then the last layer's and the biases.
 constexpr std::size_t kHeld = kPoints2 * kPoints2 * kSides;
 constexpr std::size_t kLast = 2 * kSides * kHeld;
@@ -276,10 +278,12 @@ std::optional<TfixHeadCut> tfix_head_cut(const net::Target& target, const net::C
     const net::MatrixForm form = net::matrix_form(target);
     if (target.matrix_lanes && holds(teams::kSharedBytes, teams::kLanes))
       return TfixHeadCut{.kernel = TfixHeadKernel::Teams, .groups = units, .form = form};
+    const bool by_columns = target.matrix_columns_held && form == net::MatrixForm::Whole;
     if (holds(matrices::kSharedBytes, matrices::kLanes))
       return TfixHeadCut{.kernel = TfixHeadKernel::Matrices,
-                         .weights_columns = target.weights_columns,
-                         .groups = matrices::kGroups * units,
+                         .weights_columns = target.weights_columns || by_columns,
+                         .cells_in_columns = by_columns,
+                         .groups = (by_columns ? matrices::kGroupsByColumns : matrices::kGroups) * units,
                          .form = form};
   }
   if (!target.few_registers && holds(halves::kSharedBytes, halves::kLanes))
@@ -303,6 +307,7 @@ Done record_tfix_fused_head(PipelineCache& pipelines, Recorder& recorder, const 
   const std::string shader =
       !on_matrices ? "tfix_fused_head"
                    : net::matrix_shader(cut.kernel == TfixHeadKernel::Teams ? "tfix_fused_head_teams"
+                                        : cut.cells_in_columns              ? "tfix_fused_head_columns"
                                                                             : "tfix_fused_head_matrix",
                                         cut.form);
   const TfixShape push = tfix_shape(window, first, 2);

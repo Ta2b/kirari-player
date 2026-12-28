@@ -235,7 +235,7 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.grid_transposes = fold_grid_transposes(graph);
   if (options.transpose_conv_channels > 0)
     stats.transposes = transposes_as_convs(graph, options.transpose_conv_channels, options.transpose_phases,
-                                           options.transpose_phases_min_pixels);
+                                           options.transpose_phases_min_pixels, options.transpose_whole);
   stats.space_pairs = cancel_space_pairs(graph);
   stats.bias = fuse_conv_bias(graph, options.float16);
   stats.leaky_relus = fuse_leaky_relus(graph);
@@ -244,6 +244,7 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.activations = fuse_activations(graph);
   stats.gates = fuse_gates(graph);
   stats.spaces = fuse_spaces(graph);
+  stats.joined = join_last_convs(graph, options.float16);
   stats.input_activations = fuse_input_activations(graph, options);
   stats.luma_chroma = fuse_luma_chroma(graph);
   stats.dead += eliminate_dead_code(graph);
@@ -257,12 +258,13 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());
   make_logger()->debug(
       "passes: {} folded, {} dead, {} no-op, {} rearrangements, {} biases, {} LeakyRelus of five nodes, {} "
-      "residuals, {} activations, {} gates, {} DepthToSpace fused, {} activations of inputs, {} luma and "
-      "colour ends, {} grids folded, {} ConvTranspose as Conv, {} DepthToSpace and SpaceToDepth pairs "
+      "residuals, {} activations, {} gates, {} DepthToSpace fused, {} last Convs joined, {} activations of "
+      "inputs, {} luma and colour ends, {} grids folded, {} ConvTranspose as Conv, {} DepthToSpace and "
+      "SpaceToDepth pairs "
       "cancelled, {} Gathers as Slices, {} rank-5 tensors brought down, {} Tiles as Expands, {} repeated "
       "constants, {} inputs copied to NHWC16, {} NHWC16 tensors; {} nodes left",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.leaky_relus,
-      stats.residuals, stats.activations, stats.gates, stats.spaces, stats.input_activations,
+      stats.residuals, stats.activations, stats.gates, stats.spaces, stats.joined, stats.input_activations,
       stats.luma_chroma, stats.grid_transposes, stats.transposes, stats.space_pairs, stats.gathers,
       stats.ranks, stats.tiles, stats.constants, stats.input_copies, stats.nhwc, graph.nodes.size());
   return stats;

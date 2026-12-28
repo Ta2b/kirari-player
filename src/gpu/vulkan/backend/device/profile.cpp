@@ -244,8 +244,10 @@ bool take_matrix_wino(DeviceProfile& profile, bool forced) {
   net::Target& t = profile.target;
   if (profile.driver != DriverKind::Radv && !forced) return false;
   if (!t.matrix_units || !t.f16_math || net::detail::matrix_subgroup(t) != 32) return false;
-  t.matrix_b_columns = matrix_b_columns_suited(profile.family);
-  set_lowering_recipe(profile, &net::Target::matrix_wino, "wino-matrices");
+  t.matrix_float_pace = profile.family == GpuFamily::AmdRdna3;
+  t.matrix_columns_held = profile.matrix_columns == MatrixColumns::Held;
+  t.matrix_window = true;
+  set_lowering_recipe(profile, &net::Target::matrix_wino, "wino-columns-windows");
   return true;
 }
 

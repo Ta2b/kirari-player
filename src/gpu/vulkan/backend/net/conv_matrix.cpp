@@ -175,6 +175,18 @@ void add_matrix_candidates(const Target& target, const MatrixShape& shape, std::
   out.insert(out.end(), matrix.begin(), matrix.end());
 }
 
+void keep_float_sums(std::vector<KernelChoice>& matrix) {
+  std::erase_if(matrix, [](const KernelChoice& c) { return c.variant == kMatrixAcc16; });
+  // The tiles that float16 sums take on a large grid (tune/deduced.cpp, matrix_choice).
+  for (const std::uint32_t subgroups : {8U, 4U}) {
+    const std::vector<std::uint32_t> tile{4, subgroups, 0, 0, 1, 0, 1, 1};
+    const auto halo = std::ranges::find(matrix, tile, &KernelChoice::tuning);
+    if (halo == matrix.end()) continue;
+    std::rotate(matrix.begin(), halo, std::next(halo));
+    return;
+  }
+}
+
 std::uint64_t matrix_subgroups_launched(const MatrixShape& shape, const MatrixTuning& t) {
   const std::uint32_t tiles = tiles_of(shape);
   const std::uint64_t block = static_cast<std::uint64_t>(std::max(1U, t.subgroups)) * std::max(1U, t.tm) * 16;

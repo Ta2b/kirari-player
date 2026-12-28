@@ -381,8 +381,8 @@ TEST_CASE("GMFSS: GMFlow gives the same bits each time at 1080p", "[.gmfss_flow_
       require_value(matrix_units_agree(context, backend->memory(), *pipelines, backend->profile(), weights));
   std::cout << std::format(
       "  against the kernels of every card: tokens {:.1f} dB at an eighth, {:.1f} dB at a quarter, "
-      "flow {:.1f} dB\n",
-      agreement.tokens[kEighth], agreement.tokens[kQuarter], agreement.flow);
+      "flow {:.1f} dB, near each token {:.1f} dB\n",
+      agreement.tokens[kEighth], agreement.tokens[kQuarter], agreement.flow, agreement.near);
   const std::unique_ptr<GmfssFlow> flow = require_value(
       GmfssFlow::create(context, backend->memory(), weights, kFull.h, kFull.w, {}, &backend->profile()));
   const DrawnFeatures features(context, backend->memory(), *flow);

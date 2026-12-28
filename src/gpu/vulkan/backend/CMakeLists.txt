@@ -39,7 +39,9 @@ kirari_add_module(vk_backend
     net/instance_norm.cpp
     net/lower.cpp
     net/conv_m8.cpp
+    net/conv_window.cpp
     net/conv_planes.cpp
+    net/conv_rim.cpp
     net/conv_matrix.cpp
     net/conv_matrix_wino.cpp
     net/conv_cn_wino.cpp
@@ -130,6 +132,7 @@ set(net_shaders
   "${shaders}/net_binary.comp"
   "${shaders}/net_conv.comp"
   "${shaders}/net_conv_reduce.comp"
+  "${shaders}/net_conv_rim.comp"
   "${shaders}/net_conv_transpose.comp"
   "${shaders}/net_concat.comp"
   "${shaders}/net_copy.comp"
@@ -156,6 +159,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_coopmat_acc16.comp"
     "${shaders}/net_conv_m8_f16.comp"
     "${shaders}/net_conv_matrix_wino_f16.comp"
+    "${shaders}/net_conv_window_f16.comp"
     "${shaders}/net_conv_wino_f16.comp"
     "${shaders}/net_conv_wino_f16p.comp"
     "${shaders}/net_conv_tiled_f16.comp"
@@ -219,6 +223,7 @@ kirari_add_spirv(kirari_vk_backend
     "rife_fused_tables_matrix_by8|${shaders}/rife_fused_tables_matrix.comp|KIRARI_MATRIX_EIGHT"
     "tfix_fused_encode_rows_by8|${shaders}/tfix_fused_encode_rows.comp|KIRARI_MATRIX_EIGHT"
     "tfix_fused_entry_matrix_by8|${shaders}/tfix_fused_entry_matrix.comp|KIRARI_MATRIX_EIGHT"
+    "tfix_fused_head_columns|${shaders}/tfix_fused_head_matrix.comp|KIRARI_HEAD_COLUMNS"
     "tfix_fused_head_matrix_by8|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EIGHT"
     "tfix_fused_head_teams_by8|${shaders}/tfix_fused_head_teams.comp|KIRARI_MATRIX_EIGHT"
     "net_conv_coopmat_tb_acc16|${shaders}/net_conv_coopmat_acc16.comp|KIRARI_COOPMAT_TILED_B"
@@ -226,6 +231,7 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_c32_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=32"
     "net_conv_c48_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=48"
     "net_conv_c64_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=64"
+    "net_conv_window_acc16|${shaders}/net_conv_window_f16.comp|KIRARI_MATRIX_ACC16"
     "net_conv_matrix_wino_acc16|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_ACC16"
     # Target::relay: SPAN's blocks with their weights in registers, one module per width (net/conv_relay.h,
     # kRelayChannels) and per form of net/matrix_form.h.
@@ -251,6 +257,11 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_ends_c48_s3_by8|${shaders}/net_conv_ends.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_ENDS_SOURCES=3,KIRARI_MATRIX_EIGHT"
     "net_conv_ends_c64_s0_by8|${shaders}/net_conv_ends.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_ENDS_SOURCES=0,KIRARI_MATRIX_EIGHT"
     "net_conv_ends_c64_s3_by8|${shaders}/net_conv_ends.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_ENDS_SOURCES=3,KIRARI_MATRIX_EIGHT"
+    # The same by columns (Target::matrix_columns_held).
+    "net_conv_ends_columns_c48_s0|${shaders}/net_conv_ends_columns.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_ENDS_SOURCES=0"
+    "net_conv_ends_columns_c48_s3|${shaders}/net_conv_ends_columns.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_ENDS_SOURCES=3"
+    "net_conv_ends_columns_c64_s0|${shaders}/net_conv_ends_columns.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_ENDS_SOURCES=0"
+    "net_conv_ends_columns_c64_s3|${shaders}/net_conv_ends_columns.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_ENDS_SOURCES=3"
     # Target::wino_cn (NVIDIA): 96 channels (DistilDRBA's tail), and float sums at each width
     # (kWinoRecipeChannels, kWinoFloatChannels).
     "net_conv_c96_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=96"

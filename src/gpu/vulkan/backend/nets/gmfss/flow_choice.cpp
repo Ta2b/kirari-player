@@ -144,6 +144,26 @@ std::expected<Buffer, Refusal> flow_left(VkContext& context, MemoryAllocator& me
   });
 }
 
+// The flow corrected by the tokens near each one, which have no pattern either.
+std::expected<Buffer, Refusal> near_left(VkContext& context, MemoryAllocator& memory,
+                                         PipelineCache& pipelines, const GmflowNearMatching& matching,
+                                         const GmflowNet& net, const GmflowScale& scale) {
+  const auto plane = static_cast<std::size_t>(scale.plane());
+  auto tokens = filled(context, memory, drawn(4 * plane * onnx::kGmflowModel, kMatched));
+  if (!tokens) return tokens;
+  auto flow = filled(context, memory, std::vector<std::uint16_t>(2 * plane * 2 * 2, 0));
+  if (!flow) return flow;
+  auto weights = filled(context, memory, gmflow::local_weights(net.propagation));
+  if (!weights) return weights;
+  const auto work =
+      work_of(context, memory, std::array{static_cast<VkDeviceSize>(2 * plane * 2 * sizeof(float))});
+  if (!work) return std::unexpected(work.error());
+  return left_in(context, memory, work->zones[0], [&](Recorder& recorder) {
+    return matching.record(recorder, pipelines, tokens->view(), flow->view(), work->zones[0],
+                           weights->view());
+  });
+}
+
 double gap_db(const Buffer& result, const Buffer& reference, lower::DataType type) {
   const auto bytes = [type](const Buffer& buffer) {
     return net::OutputBytes{.bytes = {buffer.mapped(), buffer.size()}, .type = type};
@@ -182,6 +202,15 @@ std::expected<Agreement, Refusal> matrix_units_agree(VkContext& context, MemoryA
   const auto reference = flow(nullptr);
   if (!reference) return std::unexpected(reference.error());
   agreement.flow = gap_db(*result, *reference, lower::DataType::F32);
+  const auto near = [&](const DeviceProfile* card) {
+    const GmflowScale& scale = (*scales)[kQuarter];
+    return near_left(context, memory, pipelines, GmflowNearMatching(context, scale, card), net, scale);
+  };
+  const auto corrected = near(&profile);
+  if (!corrected) return std::unexpected(corrected.error());
+  const auto expected = near(nullptr);
+  if (!expected) return std::unexpected(expected.error());
+  agreement.near = gap_db(*corrected, *expected, lower::DataType::F32);
   return agreement;
 }
 
@@ -192,7 +221,8 @@ std::expected<ChosenFlow, Refusal> choose_flow(VkContext& context, MemoryAllocat
   std::string why = "this card and this driver do not have them";
   if (profile.matrix_lanes || profile.matrix_columns != MatrixColumns::None) {
     const auto agreement = matrix_units_agree(context, memory, pipelines, profile, net);
-    const double least = agreement ? std::min(std::ranges::min(agreement->tokens), agreement->flow) : 0.0;
+    const double least =
+        agreement ? std::min({std::ranges::min(agreement->tokens), agreement->flow, agreement->near}) : 0.0;
     if (!agreement) {
       why = agreement.error().detail;
     } else if (least < kAgreementDb) {

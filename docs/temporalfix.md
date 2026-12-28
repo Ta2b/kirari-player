@@ -100,8 +100,9 @@ are lowered by the shared import (`src/lower`); kernels of our own do the rest:
 - **the confidence** (`head.h`): the three convolutions of the head in one kernel that goes down strips, and nothing
   between them leaves the shared memory. The first two go by Winograd. On NVIDIA's matrices, F(4, 3) on the rows and
   F(2, 3) on the columns, as under CUDA: twelve subgroups keep the weights and multiply, four move the pixels from a
-  layer to the next one (`tfix_fused_head_teams.comp`). On another card's matrices, F(2, 3) both ways; without them,
-  F(4, 3) on the rows, in packed halves;
+  layer to the next one (`tfix_fused_head_teams.comp`). On another card's matrices, F(2, 3) both ways, in 24 KB of
+  shared memory, or in 21 where a lane holds half a column of a matrix (RADV on RDNA 4): a Radeon compute unit, which
+  has 64, then runs three groups at once. Without matrices, F(4, 3) on the rows, in packed halves;
 - **the blend** (`tfix_fused_blend.comp`): the network's change is taken on the ten-bit colours and added to the frame
   itself, at half size once enlarged (`tfix_fused_carry.comp`).
 
@@ -118,6 +119,8 @@ a GTX 1660:
 | T4 without matrices, half size | 20.7 → 8.81 | 1.56 → 1.03 | |
 
 Now, with matrices, on the player's queue ([`engines.md`](engines.md), "Scheduling"); the others on a compute-only one.
+
+On an R9700 (RADV, Mesa 26.3.3, nothing held back), the window takes 4.54 ms at full size and 1.71 at half size.
 
 What remains against CUDA: the input of block 2, the head's and the blend. Against the whole graph, the image moves by
 0.0002 at most on average, 0.013 for the farthest value (L4 and T4, real scenes): the colours on ten bits and the

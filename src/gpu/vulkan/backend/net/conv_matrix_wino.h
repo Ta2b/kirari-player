@@ -28,9 +28,12 @@ struct MatrixWinoShape {
   std::uint32_t batch = 1;
 
   std::uint32_t invocations() const;
-  // The transformed input of a third of the points, or a matrix of float outputs per subgroup; with the gate,
-  // or every output in float16.
+  // The transformed input of a third of the points, or a matrix of outputs per subgroup; with the gate, or
+  // two rows of outputs. In float16.
   std::uint32_t shared_bytes(bool gate = false) const;
+  // Lanes that hold whole columns: is the transformed input better in shared memory one row point at a time
+  // (SPLIT of the shader)?
+  bool splits(bool gate) const;
 };
 
 // The shape of the node with these settings, nothing if the variant does not suit it: matrices of 16 × 16 ×
@@ -41,13 +44,18 @@ std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, cons
                                                  std::uint32_t batch);
 
 // The candidates, added to out, the usually best one first: tuning {output columns of a tile, rows of 16
-// tiles per group, weights in columns}.
+// tiles per group, Target::matrix_columns_held}.
 void add_matrix_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                                 std::vector<KernelChoice>& out);
 
+// The variant that takes the node in waves (tune/wave_choice.h), nothing if none does: the outputs of one
+// image, or of the gate that the kernel computes, written by packs of eight channels.
+std::optional<KernelChoice> matrix_wino_in_waves(const lower::Graph& graph, const lower::Node& node,
+                                                 const Target& target);
+
 // ONNX weights [cout][cin][3][3] transformed, rounded once to float16, in the kernel's order of use: row
-// point, column point, 16 input channels, 16 output channels, then the 16 × 16 tile, in rows (input, output)
-// or in columns (output, input). The points: 0, ∞, ±√½, ±√2, or 0, ∞, ±1 for two columns.
-std::vector<std::byte> matrix_wino_weights(const lower::Tensor& w, std::uint32_t columns, bool by_column);
+// point, column point, 16 input channels, 16 output channels, then the 16 × 16 tile (output, input). The
+// points: 0, ∞, ±√½, ±√2, or 0, ∞, ±1 for two columns.
+std::vector<std::byte> matrix_wino_weights(const lower::Tensor& w, std::uint32_t columns);
 
 }  // namespace kirari::gpu::vk::net::detail

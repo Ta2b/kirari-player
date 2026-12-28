@@ -32,7 +32,9 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_coopmat_test.cpp
     net_conv_m8_test.cpp
     net_conv_entry_test.cpp
+    net_conv_window_test.cpp
     net_conv_planes_test.cpp
+    net_conv_rim_test.cpp
     net_conv_resident_matrix_test.cpp
     net_conv_resident_wino_test.cpp
     net_conv_held_sums_test.cpp
@@ -76,6 +78,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_tune_duel_test.cpp
     net_tune_memory_test.cpp
     net_tune_submit_test.cpp
+    span_waves_bench_test.cpp
     net_tune_waves_test.cpp
     net_waves_test.cpp
     net_weights_columns_test.cpp
@@ -136,6 +139,12 @@ kirari_add_spirv(kirari_vk_backend_tests
     "resident_f16p_emulated|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_EMULATED,KIRARI_RESIDENT_PACKED"
     "matrix_wino_emulated|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_EMULATED"
     "matrix_wino_acc16_emulated|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
+    "window_emulated|${shaders}/net_conv_window_f16.comp|KIRARI_MATRIX_EMULATED"
+    "window_acc16_emulated|${shaders}/net_conv_window_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
+    "net_conv_ends_columns_c48_s0_emulated|${shaders}/net_conv_ends_columns.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_ENDS_SOURCES=0,KIRARI_MATRIX_EMULATED"
+    "net_conv_ends_columns_c48_s3_emulated|${shaders}/net_conv_ends_columns.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_ENDS_SOURCES=3,KIRARI_MATRIX_EMULATED"
+    "net_conv_ends_columns_c64_s0_emulated|${shaders}/net_conv_ends_columns.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_ENDS_SOURCES=0,KIRARI_MATRIX_EMULATED"
+    "net_conv_ends_columns_c64_s3_emulated|${shaders}/net_conv_ends_columns.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_ENDS_SOURCES=3,KIRARI_MATRIX_EMULATED"
     "m8_emulated|${shaders}/net_conv_m8_f16.comp|KIRARI_M8_EMULATED"
     "lane_wino_emulated|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_EMULATED,KIRARI_LANE_DOT2,KIRARI_DOT2_GLSL"
     "lane_wino_f16p_emulated|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_EMULATED,KIRARI_LANE_PACKED"
@@ -157,6 +166,7 @@ kirari_add_spirv(kirari_vk_backend_tests
     "rife_fused_tables_matrix_emulated|${shaders}/rife_fused_tables_matrix.comp|KIRARI_MATRIX_EMULATED"
     "tfix_fused_encode_rows_emulated|${shaders}/tfix_fused_encode_rows.comp|KIRARI_MATRIX_EMULATED"
     "tfix_fused_entry_matrix_emulated|${shaders}/tfix_fused_entry_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "tfix_fused_head_columns_emulated|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EMULATED,KIRARI_HEAD_COLUMNS"
     "tfix_fused_head_matrix_emulated|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EMULATED"
     "tfix_fused_head_teams_emulated|${shaders}/tfix_fused_head_teams.comp|KIRARI_MATRIX_EMULATED"
     "net_conv_relay_c64_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=64"

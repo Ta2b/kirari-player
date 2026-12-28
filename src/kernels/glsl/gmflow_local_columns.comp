@@ -1,0 +1,105 @@
+#version 450
+// GMFlow's matching near each token (gmflow_local.comp, without its propagation) on matrix units
+// (gmflow_columns.glsl): the softmax of the products of a token with those within 4 of its place in the image that
+// the flow has brought there, whose displacements it averages.
+//
+// A subgroup takes 8 × 4 queries, two factors of sixteen, and the twelve rows of sixteen keys that they need between
+// them: a row is a factor as it lies in the buffer. Half of the products are of no use, the keys beyond 4 having no
+// weight, but a key is read once for four queries or so instead of once for each.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow_columns.glsl"
+
+layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Vectors { vec2 v[]; };
+layout(buffer_reference, std430, buffer_reference_align = 8) writeonly buffer VectorsOut { vec2 v[]; };
+
+layout(push_constant) uniform Push {
+  Lines tokens;  // a, b, b onto a, a onto b: [image][token][16 lines]
+  Vectors flow;
+  VectorsOut result;
+  uint width;  // sixteen at least
+  uint height;
+} pc;
+
+const int kRadius = 4;
+const uint kHalves = 2u, kRows = 2u * kHalves + 2u * uint(kRadius);  // of queries, of keys
+
+const float kScale = 1.4426950408889634 / 11.313708498984761;  // log2(e) / √128: the weights are powers of two
+
+void main() {
+  const ivec2 size = ivec2(pc.width, pc.height);
+  const uint sub = gl_SubgroupID, plane = pc.width * pc.height, own = gl_WorkGroupID.z * plane;
+  // A group: 16 × 16 queries.
+  const ivec2 corner = ivec2(gl_WorkGroupID.xy) * 16 + ivec2((sub & 1u) * 8u, (sub >> 1u) * 4u);
+  if (any(greaterThanEqual(corner, size))) return;
+  const int left = clamp(corner.x - kRadius, 0, size.x - 16);
+
+  ivec2 place[kHalves];
+  FACTOR_B query[kHalves][8];
+  EACH(h, kHalves) {
+    place[h] = corner + ivec2(column() & 7u, 2u * h + (column() >> 3u));
+    const ivec2 at = min(place[h], size - 1);
+    const uint token = own + uint(at.y * size.x + at.x);
+    EACH(k, 8u) {
+      float values[8];
+      line_values(pc.tokens.v[token * 16u + 2u * k + lower_half()], values);
+      query[h][k] = factor_of(values);
+    }
+  }
+
+  // The weight of a displacement is 2^(score - top), top being the largest score so far, which the sums follow.
+  float top[kHalves], total[kHalves];
+  vec2 sum[kHalves];
+  EACH(h, kHalves) {
+    top[h] = -1e9;
+    total[h] = 0.0;
+    sum[h] = vec2(0.0);
+  }
+  FACTOR_A next[8];
+#define ASK(row)                                                                                        \
+  {                                                                                                     \
+    const int y_ = clamp(corner.y - kRadius + int(row), 0, size.y - 1);                                 \
+    const uint at_ = (own + 2u * plane + uint(y_ * size.x + left)) * 16u;                               \
+    EACH(k, 8u) coopMatLoad(next[k], pc.tokens.v, at_ + 2u * k, 16, BY_ROWS);                           \
+  }
+  ASK(0u)
+  [[dont_unroll]] for (uint row = 0u; row < kRows; ++row) {
+    const FACTOR_A key[8] = next;
+    ASK(row + 1u)
+    const int y = corner.y - kRadius + int(row);
+    if (y < 0 || y >= size.y) continue;
+    EACH(h, kHalves) {
+      if (row < 2u * h || row > 2u * h + 1u + 2u * uint(kRadius)) continue;
+      SUMS scores = SUMS(0.0);
+      EACH(k, 8u) scores = coopMatMulAdd(key[k], query[h][k], scores);
+      float score[8];
+      halves_out(scores, score);
+      const ivec2 first = ivec2(left + int(8u * lower_half()), y) - place[h];
+      const float before = top[h];
+      EACH(e, 8u) {
+        const bool near = abs(first.x + int(e)) <= kRadius && abs(first.y) <= kRadius;
+        score[e] = near ? score[e] * kScale : -1e30;
+        top[h] = max(top[h], score[e]);
+      }
+      const float by = exp2(before - top[h]);
+      total[h] *= by;
+      sum[h] *= by;
+      EACH(e, 8u) {
+        const float weight = exp2(score[e] - top[h]);
+        total[h] += weight;
+        sum[h] = fma(vec2(weight), vec2(first + ivec2(e, 0)), sum[h]);
+      }
+    }
+  }
+
+  // --- The two lanes that share a query ---
+  EACH(h, kHalves) {
+    const float by = exp2(top[h] - max(top[h], other_half(top[h])));
+    float all = total[h] * by;
+    vec2 mean = sum[h] * by;
+    all += other_half(all);
+    mean += subgroupShuffleXor(mean, 16u);
+    if (lower_half() == 1u || any(greaterThanEqual(place[h], size))) continue;
+    const uint to = own + uint(place[h].y * size.x + place[h].x);
+    pc.result.v[to] = pc.flow.v[to] + mean / all;
+  }
+}

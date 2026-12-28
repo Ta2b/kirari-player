@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "gpu/vulkan/backend/net/params.h"
@@ -48,7 +49,7 @@ struct BandDispatch {
     lower::TensorId tensor = lower::kNoTensor;  // kNoTensor: it has none
     std::uint32_t binding = 0;
     // Of a source: the rows read above and below a row of the output, and whether the output may take the
-    // place of this tensor, which the constant in_place_constant then says.
+    // place of this tensor, which the constant in_place_constant then says, if the shader has to know.
     std::uint32_t radius = 0;
     bool in_place = false;
   };
@@ -56,9 +57,13 @@ struct BandDispatch {
   BandPush push;
   std::array<Side, kBandSources> sources;
   Side output;
-  std::uint32_t in_place_constant = 0;
+  // What it computes between two nodes and writes nowhere, stored in name with the output (Lowerer::absorb).
+  lower::TensorId unwritten = lower::kNoTensor;
+  std::optional<std::uint32_t> in_place_constant;
   std::uint32_t height = 0;
-  std::uint32_t row_bytes = 0;  // of its output stored alone; 0: it is always stored whole
+  std::uint32_t row_bytes = 0;   // of its output stored alone; 0: it is always stored whole
+  std::uint32_t group_rows = 0;  // rows of the output for each group in y; 0: as many groups for any rows
+  std::uint32_t last_node = 0;   // that it computes; the first is that of the dispatch
 };
 
 }  // namespace kirari::gpu::vk::net

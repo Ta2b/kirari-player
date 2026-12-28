@@ -52,8 +52,9 @@ std::expected<std::unique_ptr<GmfssFlow>, Refusal> GmfssFlow::create(VkContext& 
   if (!transformer) return std::unexpected(std::move(transformer.error()));
   auto matching = GmflowMatching::create(context, memory, net.propagation, (*scales)[kEighth], matrices);
   if (!matching) return std::unexpected(std::move(matching.error()));
-  std::unique_ptr<GmfssFlow> flow(
-      new GmfssFlow(height, width, *scales, by_pixel, std::move(*transformer), std::move(*matching)));
+  std::unique_ptr<GmfssFlow> flow(new GmfssFlow(height, width, *scales, by_pixel, std::move(*transformer),
+                                                std::move(*matching),
+                                                GmflowNearMatching(context, (*scales)[kQuarter], matrices)));
   if (auto ok = flow->take_weights(context, memory, net); !ok) return std::unexpected(ok.error());
   auto work = Buffer::create(context, memory, flow->lay_out(VK_NULL_HANDLE), MemoryUse::Device);
   if (!work) return std::unexpected(std::move(work.error()));
@@ -188,10 +189,12 @@ Done GmfssFlow::record_refinement(Recorder& recorder, PipelineCache& pipelines) 
   const BufferView& tokens = z.tokens[kQuarter].tokens;
   const SizePush size = size_of(scales_[kQuarter]);
   const std::uint32_t plane = plane_of(scales_[kQuarter]);
+  if (auto ok =
+          near_matching_.record(recorder, pipelines, tokens, z.flow_quarter[0], z.flow_quarter[1], local_);
+      !ok)
+    return ok;
   Chain chain(recorder, pipelines);
   chain
-      .run("gmflow_local", flag(false), std::array{tokens, z.flow_quarter[1], z.flow_quarter[0], local_},
-           size, by_pixels(size))
       .run("gmflow_local", flag(true), std::array{tokens, z.flow_quarter[0], z.flow_quarter[1], local_}, size,
            by_pixels(size))
       .run("gmflow_mask_input", flag(by_pixel_.mask), std::array{tokens, z.flow_quarter[0], z.mask_input},
