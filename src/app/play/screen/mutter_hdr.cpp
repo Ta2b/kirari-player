@@ -323,7 +323,7 @@ std::optional<MutterState> mutter_with_hdr(MutterState state, const HdrScreen& s
 
 // --- The switch ---
 
-HdrSystem mutter_hdr_system(MutterDisplays displays) {
+HdrSystem mutter_hdr_system(const MutterDisplays& displays) {
   if (!displays.read || !displays.apply) return {};
   return {
       .screen = [displays](SDL_Window*, const std::string& connector) -> std::optional<HdrScreen> {

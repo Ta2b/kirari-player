@@ -30,7 +30,7 @@ std::vector<std::string> kwin_hdr_args(const HdrScreen& screen, bool on);
 using KscreenDoctor = std::function<std::optional<std::string>(const std::vector<std::string>& args)>;
 
 // The switch through this command; empty (no function) without it.
-HdrSystem kwin_hdr_system(KscreenDoctor doctor);
+HdrSystem kwin_hdr_system(const KscreenDoctor& doctor);
 HdrSystem kwin_hdr_system();
 
 }  // namespace kirari::app::play

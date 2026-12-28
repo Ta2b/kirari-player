@@ -73,7 +73,7 @@ std::vector<std::string> kwin_hdr_args(const HdrScreen& screen, bool on) {
   return args;
 }
 
-HdrSystem kwin_hdr_system(KscreenDoctor doctor) {
+HdrSystem kwin_hdr_system(const KscreenDoctor& doctor) {
   if (!doctor) return {};
   const auto read = [doctor](std::string_view connector) -> std::optional<HdrScreen> {
     if (connector.empty()) return std::nullopt;
