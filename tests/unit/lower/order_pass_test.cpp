@@ -21,7 +21,7 @@ namespace {
 Graph two_branches() {
   ModelBuilder m;
   m.input("x", {1, 4, 6, 6});
-  int seed = 1;
+  std::size_t seed = 1;
   const auto conv = [&](const std::string& in, const std::string& out) {
     m.weight("w" + out, {4, 4, 1, 1}, sequence(16, -1, 1, seed++)).node("Conv", {in, "w" + out}, {out});
   };
