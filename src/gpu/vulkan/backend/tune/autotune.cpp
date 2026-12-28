@@ -518,7 +518,7 @@ std::vector<KernelChoice> Autotuner::rivals(const lower::Graph& graph, std::size
                                             std::span<const KernelChoice> candidates) const {
   if (!options_.duels || !options_.verify) return {};
   std::vector<KernelChoice> untried =
-      challengers(profile_.target, candidates, conv_products(graph, node), options_.strict);
+      challengers(profile_.target, candidates, layer_products(graph, node), options_.strict);
   if (options_.guard != nullptr)
     std::erase_if(untried, [&](const KernelChoice& c) { return options_.guard->barred(c.variant); });
   return untried;

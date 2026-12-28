@@ -27,6 +27,7 @@
 #include "gpu/vulkan/backend/net/conv_window.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
+#include "gpu/vulkan/backend/net/mat_mul_matrix.h"
 #include "gpu/vulkan/backend/net/params.h"
 #include "gpu/vulkan/backend/net/relay_end.h"
 #include "gpu/vulkan/backend/net/wave_program.h"
@@ -299,7 +300,8 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
     default:
       break;
   }
-  if (!plain)
+  if (n.op == lower::OpKind::MatMul && choice.variant == detail::kMatrixProduct) return mat_mul_matrix(index);
+  if (!plain && (n.op != lower::OpKind::MatMul || choice.variant != "direct"))
     return refuse_node(RefusalCode::InputMismatch, n, std::format("unknown variant {}", choice.variant));
   return plain_node(index);
 }

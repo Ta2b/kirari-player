@@ -167,8 +167,11 @@ std::uint32_t Autotuner::conv_stride(const lower::Graph& graph, std::size_t node
   return static_cast<std::uint32_t>(std::max<std::int64_t>(1, std::ranges::max(conv->strides)));
 }
 
-std::uint64_t Autotuner::conv_products(const lower::Graph& graph, std::size_t node) {
+std::uint64_t Autotuner::layer_products(const lower::Graph& graph, std::size_t node) {
   const lower::Node& n = graph.nodes[node];
+  if (n.op == lower::OpKind::MatMul)
+    return static_cast<std::uint64_t>(lower::element_count(graph.tensors[n.outputs[0]].dims)) *
+           static_cast<std::uint64_t>(std::max<std::int64_t>(0, graph.tensors[n.inputs[0]].dims.back()));
   const lower::Tensor* w = n.op == lower::OpKind::Conv ? constant_input(graph, n, lower::kConvW) : nullptr;
   const auto* attrs = std::get_if<lower::ConvAttrs>(&n.attrs);
   if (w == nullptr || attrs == nullptr) return 0;

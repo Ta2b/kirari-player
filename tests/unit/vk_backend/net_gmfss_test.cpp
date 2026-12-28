@@ -22,6 +22,7 @@
 #include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/net/mat_mul_matrix.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
@@ -132,6 +133,38 @@ TEST_CASE("GMFSS: MatMul by rows of four, two or one values, in order or by tile
       check_graph(rig, graph, values, half ? kFp16 : kFp32);
     }
   }
+}
+
+TEST_CASE("MatMul on cooperative matrices: factors that fill no tile, broadcast batches",
+          "[vk_backend][net][gmfss][matrix_product]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  struct Product {
+    std::int64_t rows, terms, columns;
+  };
+  for (const Product& p :
+       {Product{64, 32, 64}, {112, 192, 112}, {16, 16, 16}, {135, 140, 132}, {70, 36, 20}, {17, 100, 192}}) {
+    INFO(p.rows << " x " << p.terms << " x " << p.columns);
+    const auto type = kirari::lower::DataType::F16;
+    const Dims a{2, 1, p.rows, p.terms}, b{1, 3, p.terms, p.columns};
+    ModelBuilder m;
+    m.input("x", a, kirari::lower::onnx::kFloat16).input("z", b, kirari::lower::onnx::kFloat16);
+    m.node("MatMul", {"x", "z"}, {"y"}).output("y", kirari::lower::onnx::kFloat16);
+    kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+    require_ok(kirari::lower::infer_shapes(graph));
+    const std::vector<vk::net::KernelChoice> options =
+        require_value(vk::net::candidates(graph, 0, rig.target));
+    if (options.size() < 2) SKIP("no float16 matrices on " << rig.context->caps().device_name);
+    CHECK(options[1].variant == vk::net::detail::kMatrixProduct);
+    const std::vector<kirari::lower::NamedValue> inputs{{"x", test_values(type, a, 51)},
+                                                        {"z", test_values(type, b, 52)}};
+    const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
+    vk::net::Program program = require_value(vk::net::lower(graph, std::vector{options[1]}, rig.target));
+    const auto got = run_program(rig, graph, std::move(program), inputs, std::chrono::seconds(60));
+    REQUIRE(got.size() == want.size());
+    require_close(got[0], want[0], kFp16, "product");
+  }
+  release_pipelines(rig);
 }
 
 TEST_CASE("GMFSS: Softmax, LayerNormalization, InstanceNormalization", "[vk_backend][net][gmfss]") {

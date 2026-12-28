@@ -28,6 +28,7 @@
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
+#include "gpu/vulkan/backend/net/mat_mul_matrix.h"
 #include "gpu/vulkan/backend/net/params.h"
 #include "gpu/vulkan/backend/net/weights.h"
 #include "lower/graph.h"
@@ -470,21 +471,28 @@ void add_direct_candidates(const lower::Graph& graph, const lower::Node& node, c
   if (conv) add_subgroup_candidates(target, width, quads, packed, out);
 }
 
+// The candidates of a node that is no convolution.
+std::expected<std::vector<KernelChoice>, Refusal> other_candidates(const lower::Graph& graph,
+                                                                   const lower::Node& node,
+                                                                   const Target& target) {
+  switch (node.op) {
+    case lower::OpKind::Shape:
+    case lower::OpKind::Gather:
+      return index_candidates(graph, node);
+    case lower::OpKind::MatMul:
+      return detail::mat_mul_candidates(graph, node, target);
+    default:
+      return std::vector<KernelChoice>{{.variant = "default"}};
+  }
+}
+
 }  // namespace
 
 std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph& graph, std::size_t index,
                                                              const Target& target) {
   const lower::Node& node = graph.nodes[index];
-  switch (node.op) {
-    case lower::OpKind::Shape:
-    case lower::OpKind::Gather:
-      return index_candidates(graph, node);
-    case lower::OpKind::Conv:
-    case lower::OpKind::ConvTranspose:
-      break;
-    default:
-      return std::vector<KernelChoice>{{.variant = "default"}};
-  }
+  if (node.op != lower::OpKind::Conv && node.op != lower::OpKind::ConvTranspose)
+    return other_candidates(graph, node, target);
   // Depthwise Conv: the per-channel variant alone. The direct kernel, one channel per workgroup, reads 2
   // bytes per pixel there and computes a quad for one channel: TemporalFix at 1080p, RTX 4070 Ti, 64 channels
   // at 6 × 120 × 68 at 257 µs, 48 at 6 × 240 × 135 at 578.

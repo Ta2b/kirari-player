@@ -80,7 +80,8 @@ namespace kirari::gpu::vk::net {
 // blocks; 69: the last two Convs of an enlarged image are one (lower/pass_join.cpp), and
 // on RADV's matrices a ConvTranspose is one Conv with its DepthToSpace (net/conv_window.h); 70: the Convs
 // of a wide value kept in planes read an Nhwc16 copy (lower::conv_inputs_as_nhwc), Erf goes through Nhwc16,
-// and held_sums takes any number of input channels
+// held_sums takes any number of input channels, and the MatMuls of float16 factors have a kernel on matrices
+// (net/mat_mul_matrix.h)
 inline constexpr std::uint32_t kArtifactVersion = 70;
 
 struct ShaderHash {
