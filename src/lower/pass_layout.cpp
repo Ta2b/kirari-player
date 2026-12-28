@@ -34,6 +34,7 @@ bool layout_free(OpKind op) {
     case OpKind::Tanh:
     case OpKind::Clip:
     case OpKind::Reciprocal:
+    case OpKind::Erf:
     case OpKind::Cast:
     case OpKind::Identity:
     case OpKind::Concat:
@@ -98,6 +99,10 @@ std::vector<TensorId> coupled(const Graph& graph, const Node& node) {
 // element-by-element copy (0.39 ms at block 2) lost beyond 4 MiB.
 constexpr std::uint64_t kNhwcCopyMaxBytes = std::uint64_t{64} << 20U;
 
+// Channels from which the copy of a value that the network computes pays off on every card, as for its inputs
+// without matrices (net/build.cpp).
+constexpr std::int64_t kNhwcCopyMinChannels = 64;
+
 // A graph input that only Convs read, and only as an image (kConvX), small enough for its Nhwc16 copy, which
 // opens the fast variants to them, to pay off.
 bool conv_only_input(const Graph& graph, std::span<const std::size_t> readers, TensorId id,
@@ -135,6 +140,37 @@ int inputs_as_nhwc(Graph& graph, std::int64_t min_channels) {
     const TensorId inner = add_tensor(graph, std::move(copy));
     replace_uses(graph, id, inner);
     // Just before the first reader: the copy does not live longer than needed.
+    graph.nodes.insert(
+        graph.nodes.begin() + static_cast<std::ptrdiff_t>(first),
+        Node{.name = graph.tensors[inner].name, .op = OpKind::Identity, .inputs = {id}, .outputs = {inner}});
+  }
+  return static_cast<int>(copies.size());
+}
+
+int conv_inputs_as_nhwc(Graph& graph) {
+  const std::vector<std::size_t> producer = producers(graph);
+  const auto reads = [](const Node& node, TensorId id) {
+    return node.op == OpKind::Conv && node.inputs[kConvX] == id;
+  };
+  std::vector<std::pair<std::size_t, TensorId>> copies;
+  for (TensorId id = 0; id < graph.tensors.size(); ++id) {
+    const Tensor& t = graph.tensors[id];
+    if (producer[id] == kNoNode || t.layout != Layout::Nchw || !t.known || t.dims.size() != 4 ||
+        t.type == DataType::I64 || t.dims[1] < kNhwcCopyMinChannels || storage_bytes(t) > kNhwcCopyMaxBytes)
+      continue;
+    const auto first = std::ranges::find_if(graph.nodes, [&](const Node& node) { return reads(node, id); });
+    if (first != graph.nodes.end())
+      copies.emplace_back(static_cast<std::size_t>(first - graph.nodes.begin()), id);
+  }
+  std::ranges::sort(copies, std::greater{});
+  for (const auto& [first, id] : copies) {
+    Tensor copy = graph.tensors[id];
+    copy.name += "/nhwc16";
+    copy.kind = TensorKind::Activation;
+    copy.layout = Layout::Nhwc16;
+    const TensorId inner = add_tensor(graph, std::move(copy));
+    for (Node& node : graph.nodes)
+      if (reads(node, id)) node.inputs[kConvX] = inner;
     graph.nodes.insert(
         graph.nodes.begin() + static_cast<std::ptrdiff_t>(first),
         Node{.name = graph.tensors[inner].name, .op = OpKind::Identity, .inputs = {id}, .outputs = {inner}});
@@ -255,6 +291,11 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   if (options.input_nhwc_external)
     stats.nhwc += inputs_as_nhwc_external(graph, options.input_nhwc_min_channels);
   if (options.output_nhwc_external) stats.nhwc += outputs_as_nhwc_external(graph);
+  if (options.input_nhwc) {
+    const int copies = conv_inputs_as_nhwc(graph);
+    stats.input_copies += copies;
+    stats.nhwc += copies;
+  }
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());
   make_logger()->debug(
       "passes: {} folded, {} dead, {} no-op, {} rearrangements, {} biases, {} LeakyRelus of five nodes, {} "

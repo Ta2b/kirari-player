@@ -98,3 +98,39 @@ TEST_CASE("Input declared Nhwc16 by the caller: one narrower than the threshold 
   REQUIRE(optimize(wide, {.input_nhwc_min_channels = 24, .input_nhwc_external = true}).has_value());
   CHECK(wide.tensors[wide.inputs.front()].layout == Layout::Nhwc16);
 }
+
+TEST_CASE("Value kept in planes by its other readers: the Convs read an Nhwc16 copy", "[lower][passes]") {
+  // x → Conv → GELU's Erf → a, which a Transpose keeps in planes → Conv → y.
+  const auto model = [](std::int64_t channels) {
+    ModelBuilder m(17);
+    const auto weights = static_cast<std::size_t>(channels * channels * 9);
+    m.input("x", {1, channels, 6, 8})
+        .weight("w1", {channels, channels, 3, 3}, sequence(weights, -0.02F, 0.02F, 54))
+        .weight("w2", {channels, channels, 3, 3}, sequence(weights, -0.02F, 0.02F, 55));
+    m.node("Conv", {"x", "w1"}, {"c"}, {attr_ints("pads", {1, 1, 1, 1})});
+    m.node("Erf", {"c"}, {"a"});
+    m.node("Transpose", {"a"}, {"t"}, {attr_ints("perm", {0, 2, 3, 1})});
+    m.node("Conv", {"a", "w2"}, {"y"}, {attr_ints("pads", {1, 1, 1, 1})});
+    m.output("t").output("y");
+    return build(m);
+  };
+  const Graph before = model(64);
+  Graph after = before;
+  const auto stats = optimize(after, {.input_nhwc = true});
+  REQUIRE(stats.has_value());
+  CHECK(stats->input_copies == 2);  // x and a
+  for (const Node& node : after.nodes) {
+    if (node.op == OpKind::Conv) CHECK(after.tensors[node.inputs[kConvX]].layout == Layout::Nhwc16);
+    if (node.op == OpKind::Transpose) CHECK(after.tensors[node.inputs[0]].layout == Layout::Nchw);
+  }
+  const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({1, 64, 6, 8}, 56)}};
+  const std::vector<NamedValue> expected = execute(before, inputs), got = execute(after, inputs);
+  REQUIRE(got.size() == expected.size());
+  for (std::size_t k = 0; k < got.size(); ++k)
+    CHECK(max_abs_diff(got[k].value.f, expected[k].value.f) < 1e-5F);
+  // A narrower value is read where it is.
+  Graph narrow = model(48);
+  const auto fewer = optimize(narrow, {.input_nhwc = true});
+  REQUIRE(fewer.has_value());
+  CHECK(fewer->input_copies == 1);
+}
