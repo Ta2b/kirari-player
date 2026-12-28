@@ -128,11 +128,11 @@ std::expected<detail::WinoConv, Refusal> Lowerer::wino_conv(std::size_t index, b
 
 void Lowerer::emit_wino(std::size_t index, detail::WinoConv conv, std::string_view shader,
                         std::vector<std::byte> weights, std::vector<std::byte> biases,
-                        const std::array<std::uint32_t, 3>& groups) {
+                        std::vector<std::uint32_t> push, const std::array<std::uint32_t, 3>& groups) {
   const Binding w{.kind = BindingKind::Blob, .index = add_blob(std::move(weights))};
   const Binding b{.kind = BindingKind::Blob, .index = add_blob(std::move(biases))};
   emit(index, std::string(shader), std::move(conv.constants),
-       {conv.x, w, b, conv.slope, conv.residual, conv.y}, {}, groups);
+       {conv.x, w, b, conv.slope, conv.residual, conv.y}, std::move(push), groups);
   if (conv.gate) absorb(index, std::array{*conv.gate});
 }
 

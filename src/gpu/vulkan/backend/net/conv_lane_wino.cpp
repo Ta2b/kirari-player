@@ -176,7 +176,7 @@ std::expected<void, Refusal> Lowerer::conv_lane_wino(std::size_t index, const Ke
     std::ranges::copy(channel_floats(bias, shape->out_packs() * detail::kPack), std::back_inserter(biases));
   const Desc4 y = conv->outputs;
   emit_wino(index, std::move(*conv), detail::lane_wino_shader(packed, target_.f16_dot2_glsl),
-            std::move(weights), std::move(biases),
+            std::move(weights), std::move(biases), {},
             {detail::div_up(y.w, detail::kAcross * shape->columns),
              detail::div_up(y.h, detail::kWinoRows * shape->lanes / detail::kAcross), y.n});
   // Each lane has its tile, each subgroup its outputs: always required, even where it is the driver's size.

@@ -11,6 +11,7 @@
 #include <ranges>
 
 #include "core/parallel.h"
+#include "gpu/vulkan/backend/net/conv_matrix_wino.h"
 #include "gpu/vulkan/backend/net/engine.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/tune/agreement.h"
@@ -502,20 +503,37 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
   return settle_gate(std::move(order), std::move(*reference), fidelity->db, strict);
 }
 
+namespace {
+
+// The same kernels, the matrix Winograd with float sums instead of float16 ones: 3 to 4 dB more on SPAN, 8 to
+// 15 % slower on RDNA 4.
+std::vector<KernelChoice> float_wino_sums(std::span<const KernelChoice> choices) {
+  std::vector<KernelChoice> out(choices.begin(), choices.end());
+  for (KernelChoice& choice : out)
+    if (choice.variant == detail::kMatrixWinoAcc16) choice.variant = detail::kMatrixWino;
+  return out;
+}
+
+}  // namespace
+
 std::vector<GateSet> gate_order(std::span<const KernelChoice> tuned, std::span<const KernelChoice> known,
                                 std::span<const KernelChoice> reference) {
   std::vector<GateSet> order{{.choices = {tuned.begin(), tuned.end()}}};
-  std::vector<std::size_t> won;  // the layers to give back, in the order of the network
-  for (std::size_t k = 0; k < known.size(); ++k)
-    if (tuned[k] != known[k]) won.push_back(k);
-  constexpr std::size_t kSteps = 4;
-  std::size_t back = 0;
-  for (std::size_t step = 1; step <= kSteps && back < won.size(); ++step) {
-    GateSet next{.choices = order.back().choices, .verdict = GateVerdict::GivenBack};
-    for (; back < won.size() && back * kSteps < won.size() * step; ++back)
-      next.choices[won[back]] = known[won[back]];
-    order.push_back(std::move(next));
-  }
+  // Each layer where the choice given differs goes back to it, in the order of the network, in so many sets.
+  const auto give_back = [&](std::span<const KernelChoice> given, std::size_t steps) {
+    std::vector<std::size_t> won;
+    for (std::size_t k = 0; k < given.size(); ++k)
+      if (tuned[k] != given[k]) won.push_back(k);
+    std::size_t back = 0;
+    for (std::size_t step = 1; step <= steps && back < won.size(); ++step) {
+      GateSet next{.choices = order.back().choices, .verdict = GateVerdict::GivenBack};
+      for (; back < won.size() && back * steps < won.size() * step; ++back)
+        next.choices[won[back]] = given[won[back]];
+      order.push_back(std::move(next));
+    }
+  };
+  give_back(float_wino_sums(tuned), 2);
+  give_back(known, 4);
   if (std::ranges::any_of(order.back().choices, low_precision))
     order.push_back(
         {.choices = full_precision(order.back().choices, reference), .verdict = GateVerdict::FullPrecision});

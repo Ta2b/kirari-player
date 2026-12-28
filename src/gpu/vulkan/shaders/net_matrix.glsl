@@ -1,4 +1,4 @@
-// Matrices of 16 × 16 spread over a subgroup of 32 (net_conv_matrix_wino.glsl, net_conv_resident_matrix_f16.comp,
+// Matrices of 16 × 16 spread over a subgroup of 32 (net_conv_resident_matrix_f16.comp, net_conv_held_sums_f16.comp,
 // the fused networks): VK_KHR_cooperative_matrix or, under KIRARI_MATRIX_EMULATED, the same operations on any
 // device, for the parity tests on a CPU driver. A product takes float16 matrices; the sums are in float, or in
 // float16 under KIRARI_MATRIX_ACC16. Under KIRARI_MATRIX_EIGHT, a matrix is two of 16 × 8 side by side, and a

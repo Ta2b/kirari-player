@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <ranges>
 #include <utility>
 
+#include "gpu/vulkan/backend/net/lower_detail.h"
 #include "lower/graph.h"
 
 namespace kirari::gpu::vk::net {
@@ -29,14 +31,21 @@ std::span<const BandDispatch> longest_chain(std::span<const BandDispatch> bands)
   return best;
 }
 
-// Whether something else than the nodes from first to last reads a tensor, or it shares its place with
-// another one.
-bool read_outside(const lower::Graph& graph, const Program& program, lower::TensorId id, std::uint32_t first,
-                  std::uint32_t last) {
+// Whether something else than the nodes of the chain reads a tensor, or it shares its place with another one
+// that is written.
+bool read_outside(const lower::Graph& graph, const Program& program, std::span<const BandDispatch> chain,
+                  lower::TensorId id) {
+  const std::uint32_t first = program.dispatches[chain.front().dispatch].node;
+  const std::uint32_t last = chain.back().last_node;
+  const auto shares = [&](lower::TensorId other) {
+    return program.aliases[other].parent == id &&
+           !std::ranges::contains(chain, other, &BandDispatch::unwritten);
+  };
   if (lower::is_graph_output(graph, id)) return true;
   if (!program.aliases.empty() &&
       (program.aliases[id].parent != lower::kNoTensor ||
-       std::ranges::any_of(program.aliases, [id](const lower::Alias& a) { return a.parent == id; })))
+       std::ranges::any_of(std::views::iota(std::size_t{0}, program.aliases.size()),
+                           [&](std::size_t other) { return shares(static_cast<lower::TensorId>(other)); })))
     return true;
   for (std::size_t n = 0; n < graph.nodes.size(); ++n)
     if ((n < first || n > last) && std::ranges::contains(graph.nodes[n].inputs, id)) return true;
@@ -45,13 +54,10 @@ bool read_outside(const lower::Graph& graph, const Program& program, lower::Tens
 
 std::vector<WaveLayer> layers_of(const lower::Graph& graph, const Program& program,
                                  std::span<const BandDispatch> chain) {
-  const std::uint32_t first = program.dispatches[chain.front().dispatch].node;
-  const std::uint32_t last = program.dispatches[chain.back().dispatch].node;
   std::vector<WaveLayer> layers;
   for (const BandDispatch& band : chain) {
-    WaveLayer layer{
-        .writes = band.output.tensor,
-        .whole = band.row_bytes == 0 || read_outside(graph, program, band.output.tensor, first, last)};
+    WaveLayer layer{.writes = band.output.tensor,
+                    .whole = band.row_bytes == 0 || read_outside(graph, program, chain, band.output.tensor)};
     for (const BandDispatch::Side& source : band.sources)
       if (source.tensor != lower::kNoTensor)
         layer.reads.push_back(
@@ -95,10 +101,12 @@ Dispatch in_wave(const WavePlan& plan, std::span<const BandDispatch> chain, std:
   for (std::size_t k = 0; k < band.sources.size(); ++k) {
     if (band.sources[k].tensor == lower::kNoTensor) continue;
     const std::uint32_t source = take(band.sources[k], push.sources[k]);
-    if (band.sources[k].in_place && source == output && output != WavePlace::kWhole)
-      dispatch.constants[band.in_place_constant] = 1;
+    if (band.in_place_constant && band.sources[k].in_place && source == output && output != WavePlace::kWhole)
+      dispatch.constants[*band.in_place_constant] = 1;
   }
   dispatch.push = push.words();
+  if (band.group_rows > 0)
+    dispatch.groups[1] = std::max(detail::div_up(rows.to - rows.from, band.group_rows), 1U);
   return dispatch;
 }
 
@@ -138,7 +146,7 @@ bool run_in_waves(const lower::Graph& graph, std::span<const BandDispatch> bands
     for (std::size_t i = 0; i < chain.size(); ++i)
       turns.push_back(in_wave(*plan, chain, i, w, program.dispatches[chain[i].dispatch]));
   lower::Together together{.first = program.dispatches[chain.front().dispatch].node,
-                           .last = program.dispatches[chain.back().dispatch].node};
+                           .last = chain.back().last_node};
   for (std::size_t i = 0; i < chain.size(); ++i)
     if (plan->places[i].ring != WavePlace::kWhole) together.elsewhere.push_back(chain[i].output.tensor);
 

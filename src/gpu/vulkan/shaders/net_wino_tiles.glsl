@@ -33,6 +33,13 @@ uvec4 known_channels(uvec4 v, uint q) {
   return v;
 }
 
+// The place of a row of the image n in the input, for a row beyond the last one that of any other, and the end of
+// the rows that count, the others being zeros. The includer that finds them elsewhere defines both.
+#ifndef KIRARI_SOURCE_ROW
+#define KIRARI_SOURCE_ROW(n, row) ((n) * HIN + min(row, HIN - 1u))
+#define KIRARI_SOURCE_END HIN
+#endif
+
 f16vec2 taps[6];           // six values in a row, for transform_pair
 uvec4 transformed[2][6];  // [row point of the stage][column point], by transform_tile
 
@@ -67,11 +74,11 @@ void transform_tile(const bool ends, uint stage, uint n, uint x0, uint y0, uint 
   [[unroll]] for (uint c = 0u; c < COLUMN_POINTS; ++c) {
     uvec4 window[6];
     [[unroll]] for (uint r = first_row; r <= last_row; ++r) {
-      const uint row = (n * HIN + min(y0 + r, HIN - 1u)) * WIN * (CXP / 8u) + q;
+      const uint row = KIRARI_SOURCE_ROW(n, y0 + r) * WIN * (CXP / 8u) + q;
       if (inside) {
         window[r] = src4.v[row + column + c * (CXP / 8u)];
       } else {
-        const uint known = (y0 + r < HIN ? 0xFFFFFFFFu : 0u) & (x0 + c < WIN ? 0xFFFFFFFFu : 0u);
+        const uint known = (y0 + r < KIRARI_SOURCE_END ? 0xFFFFFFFFu : 0u) & (x0 + c < WIN ? 0xFFFFFFFFu : 0u);
         window[r] = src4.v[row + min(x0 + c, WIN - 1u) * (CXP / 8u)] & known;
       }
       if (CIN % 16u != 0u) window[r] = known_channels(window[r], q);

@@ -171,10 +171,12 @@ struct Gated {
 };
 
 // The sets that the gate judges in turn, up to the first that passes: the autotuner's choices; the same with
-// the layers where `known` (one choice per node, or none) differs given back to it, a quarter of them more
-// from one set to the next; the last of these without reduced precision, if it has any. From the input on:
-// what the first layers lose, the others amplify. SPAN b5f48 Sharp1 on the drawing at 512 × 256: 53.9 dB with
-// Winograd F(4×4) in float sums on its seventeen layers, 56.7 with the first five given back, 64.0 with nine.
+// float sums where the matrix Winograd has float16 ones, for the first half of these layers, then for all;
+// then with the layers where `known` (one choice per node, or none) differs given back to it, a quarter of
+// them more from one set to the next; the last of these without reduced precision, if it has any. From the
+// input on: what the first layers lose, the others amplify. SPAN b5f48 Sharp1 on the drawing at 512 ×
+// 256: 53.9 dB with Winograd F(4×4) in float sums on its seventeen layers, 56.7 with the first five given
+// back, 64.0 with nine.
 std::vector<GateSet> gate_order(std::span<const KernelChoice> tuned, std::span<const KernelChoice> known,
                                 std::span<const KernelChoice> reference);
 

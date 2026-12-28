@@ -3,12 +3,12 @@
 // that cache, which Vulkan does not give the size of. Each build therefore times the whole network, layer
 // after layer then in a few numbers of waves, and keeps the fastest.
 //
-// Only some kernels run by bands of rows (net/conv_relay.h, net/two_nodes.h), and what they gain by it is not
-// in one layer: a duel (tune/autotune.h), which times each of them on whole images, may have refused them,
-// and has no way to time those that take two nodes in. In waves, every layer that has such a kernel takes it,
-// and the network is compared with the one that the duels and the gate (tune/gate.h) have settled, and with
-// that one once the layers of two nodes have theirs. It is judged by the rule of the gate, against it; if it
-// fails, layers are given back from the input on, as the gate does.
+// Only some kernels run by bands of rows (net/conv_relay.h, net/two_nodes.h, net/conv_matrix_wino.h), and
+// what they gain by it is not in one layer: a duel (tune/autotune.h), which times each of them on whole
+// images, may have refused them, and has no way to time those that take two nodes in. In waves, every layer
+// that has such a kernel takes it, and the network is compared with the one that the duels and the gate
+// (tune/gate.h) have settled, and with that one once the layers of two nodes have theirs. It is judged by the
+// rule of the gate, against it; if it fails, layers are given back from the input on, as the gate does.
 #pragma once
 
 #include <cstddef>

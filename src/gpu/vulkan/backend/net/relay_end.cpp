@@ -111,6 +111,7 @@ std::expected<void, Refusal> Lowerer::conv_relay_end(std::size_t index) {
                     .sources = {{{.tensor = from, .binding = 0, .radius = 1},
                                  {.tensor = residual, .binding = 3, .in_place = true}}},
                     .output = {.tensor = end.outputs[0], .binding = 4},
+                    .unwritten = square.outputs[0],
                     .in_place_constant = 4,
                     .height = size.height,
                     .row_bytes = size.width * size.channels * 2};
