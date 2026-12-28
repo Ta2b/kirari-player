@@ -9,9 +9,9 @@
 // channels of a tile (net_matrix_columns.glsl), which it writes to the tensor at once; on a layout without packs,
 // after a DepthToSpace or with something else of its own for each channel, value by value.
 //
-// With GATE, the outputs v of the Conv stay in shared memory, rounded to float16 like the tensor they replace,
-// and the group goes on with the 1 × 1 Conv that ends a block of SPAN: output = activation(W1·v + b1) × (v +
-// r), one output row of the tiles at a time. Reference: lower/op_window.cpp (eval_conv).
+// With GATE, the outputs v of the Conv go through shared memory by two rows, rounded to float16 like the tensor
+// they replace, and the group goes on with the 1 × 1 Conv that ends a block of SPAN: output =
+// activation(W1·v + b1) × (v + r), one output row of the tiles at a time. Reference: lower/op_window.cpp (eval_conv).
 //
 // A dispatch computes the rows of net_band.glsl, from the first of which its tiles start: those of an image, or
 // those of a wave (net/waves.h), whose tensors may keep their rows in rings.
@@ -35,6 +35,9 @@ layout(constant_id = 32) const uint BATCH = 1;      // rows of 16 tiles per grou
 layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
 layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1: CRD order, 0: DCR
 layout(constant_id = 35) const uint COLUMNS_HELD = 0;  // 1: net_matrix_columns.glsl
+// 1: every invocation has one pack, and shared memory holds one row point at a time. Half as much of it lets a
+// Radeon compute unit run twice as many groups.
+layout(constant_id = 41) const uint SPLIT = 0;
 #include "net_conv_gate.glsl"
 #include "net_band.glsl"
 // The first row that the group reads, and its place in the input.
@@ -58,8 +61,9 @@ const uint NT = (COUT + 15u) / 16u;        // tiles of 16 output channels: subgr
 const uint UNITS = BATCH * TILES * CQ;     // packs to transform per stage
 const uint TURNS = (UNITS + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
 const uint MATRIX_Q = 32u;                 // uvec4 of a float16 matrix
-const uint STAGE_Q = BATCH * KT * POINTS * MATRIX_Q;
-const uint OUTPUT_Q = (GATE == 1u ? BATCH * TILE_H * TILE_W : 1u) * NT * MATRIX_Q;
+const uint STAGE_Q = BATCH * KT * POINTS / (1u + SPLIT) * MATRIX_Q;
+const uint GATE_ROWS = 2u;                 // output rows of v in shared memory at a time
+const uint OUTPUT_Q = (GATE == 1u ? GATE_ROWS * TILE_W : 1u) * NT * MATRIX_Q;
 const uint BIAS_ROW = (1u + GATE) * NT * 16u;
 
 // The transformed weights, then the tiles of W1: [input channels / 16][output channels / 16].
@@ -72,6 +76,8 @@ KIRARI_NET_BUFFER(5, dst, writeonly)
 // The same by eight channels (GATE).
 layout(std430, binding = 4) readonly buffer Res4 { uvec4 v[]; } res4;
 layout(std430, binding = 5) writeonly buffer Dst4 { uvec4 v[]; } dst4;
+// And by four neighbours of a row of a plane (PLANES).
+layout(std430, binding = 5) writeonly buffer Dst2 { uvec2 v[]; } dst2;
 
 // The transformed input of a stage, then v (GATE) or the outputs on their way to the lanes.
 shared uvec4 scratch[STAGE_Q > OUTPUT_Q ? STAGE_Q : OUTPUT_Q];
@@ -105,6 +111,19 @@ void transform_all(const bool ends, uint stage, uint n, const bool inside) {
   }
 }
 
+// SPLIT: the row point u of the stage, from transformed to scratch.
+void store_split(uint u) {
+  const uint i = gl_LocalInvocationIndex, t = i / CQ % TILES, q = i % CQ;
+  if (i >= UNITS) return;
+  [[unroll]] for (uint p = 0u; p < COLUMN_POINTS; ++p)
+    scratch[((q / 2u) * COLUMN_POINTS + p) * MATRIX_Q + t * 2u + q % 2u] = transformed[u][p];
+}
+void transform_split(const bool ends, uint stage, uint n, const bool inside) {
+  const uint i = gl_LocalInvocationIndex;
+  transform_tile(ends, stage, n, min(gl_WorkGroupID.x, WOUT) * WIDTH + i / CQ % TILES * TILE_W - PL, first_row() - PT,
+                 i % CQ, inside);
+}
+
 // --- Products ---
 
 // The products of a point (row point u of the stage, column point p), over every input channel.
@@ -114,7 +133,7 @@ void point_products(uint stage, uint u, uint p, out MatrixSums s[BATCH]) {
   KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < KT; ++k) {
     const MatrixWeights w = matrix_weights(((stage * POINTS + point) * KT + k) * NT + MATRIX_GROUP);
     [[unroll]] for (uint b = 0u; b < BATCH; ++b) {
-      const MatrixValues x = matrix_values(((b * KT + k) * POINTS + point) * MATRIX_Q);
+      const MatrixValues x = matrix_values((SPLIT == 1u ? k * COLUMN_POINTS + p : (b * KT + k) * POINTS + point) * MATRIX_Q);
       s[b] = matrix_multiply_add(w, x, s[b]);
     }
   }
@@ -165,6 +184,11 @@ void row_columns(uint stage, uint u, out MatrixSums z[MAX_W][BATCH]) {
 // channel or on another tensor.
 const bool PACKED = TY == 1u && LY == 1u && SPACE <= 1u && RESIDUAL == 0u && ACT != kActPrelu && COUT % 16u == 0u;
 
+// Are the outputs the 4 × 4 values of each pixel in the three planes of an image: a subgroup has a plane, and a lane
+// two of its rows.
+const bool PLANES = TY == 1u && LY == 0u && SPACE == 4u && SPACE_CRD == 1u && RESIDUAL == 0u && ACT == kActNone &&
+                    COUT == 48u && N == 1u;
+
 // The matrix of 16 output channels g for a pixel of the tiles: its place in scratch, where v stays (GATE).
 uint gate_values(uint pixel, uint g) { return (pixel * NT + g) * MATRIX_Q; }
 
@@ -214,6 +238,11 @@ void store_outputs(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
       if (x < WOUT) {
         if (PACKED) {
           dst4.v[(line + x) * (CYP / 8u) + MATRIX_GROUP * 2u + MATRIX_HALF] = activated(v);
+        } else if (PLANES) {
+          const uint first = (MATRIX_GROUP * HOUT + row) * 4u + MATRIX_HALF * 2u;
+          const uvec4 two = activated(v);
+          dst2.v[first * WOUT + x] = two.xy;
+          dst2.v[(first + 1u) * WOUT + x] = two.zw;
         } else {
           store_values(v, n, row, x);
         }
@@ -234,7 +263,7 @@ void store_gated(uint n, uint r, uint x0, uint res_place, uint dst_place, vec2 o
   MatrixSums s[MAX_W];
   uvec4 v[MAX_W];
   [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
-    const uint pixel = r * TILE_W + c;
+    const uint pixel = r % GATE_ROWS * TILE_W + c;
     s[c] = matrix_sums(0.0);
     KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < NT; ++k)
       s[c] = matrix_multiply_add(w[k], matrix_values(gate_values(pixel, k)), s[c]);
@@ -245,7 +274,7 @@ void store_gated(uint n, uint r, uint x0, uint res_place, uint dst_place, vec2 o
   const uint row = first_row() + r;
   [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
     f16vec2 sums[4];
-    lane_outputs(s[c], own_bias, NT * 16u, BIAS_ROW, gate_values(r * TILE_W + c, MATRIX_GROUP), sums);
+    lane_outputs(s[c], own_bias, NT * 16u, BIAS_ROW, gate_values(r % GATE_ROWS * TILE_W + c, MATRIX_GROUP), sums);
     const uint x = x0 + MATRIX_PIXEL * TILE_W + c;
     if (row >= band.to || x >= WOUT) continue;
     // A tensor written in place in a channel Concat has the pixel stride of the Concat.
@@ -261,27 +290,28 @@ void store_gated(uint n, uint r, uint x0, uint res_place, uint dst_place, vec2 o
 }
 
 void store_block(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
-  vec2 own_bias[4];
+  vec2 own_bias[4], gate_bias[4];
   lane_bias(0u, own_bias);
-  [[unroll]] for (uint r = 0u; r < BATCH * TILE_H; ++r) {
-    [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
-      const uint at = gate_values(r * TILE_W + c, MATRIX_GROUP);
-      f16vec2 v[4];
-      lane_outputs(y[r % TILE_H][c][r / TILE_H], own_bias, 0u, BIAS_ROW, at, v);
-#ifndef KIRARI_MATRIX_EMULATED
-      if (COLUMNS_HELD == 0u) subgroupBarrier();
-#endif
-      scratch[at + MATRIX_LINE] = activated(v);
-    }
-  }
-  barrier();
-  lane_bias(NT * 16u, own_bias);
+  lane_bias(NT * 16u, gate_bias);
   MatrixWeights w[NT];
   [[unroll]] for (uint k = 0u; k < NT; ++k) w[k] = matrix_weights((3u * POINTS * KT + k) * NT + MATRIX_GROUP);
   const uint res_place = band_row(first_row(), band.src[1]);
   const uint dst_place = band_row(first_row(), band.dst);
-  [[dont_unroll]] for (uint r = 0u; r < BATCH * TILE_H; ++r)
-    store_gated(n, r, x0, res_place, dst_place, own_bias, w);
+  [[unroll]] for (uint part = 0u; part < BATCH * TILE_H / GATE_ROWS; ++part) {
+    if (part > 0u) barrier();
+    [[unroll]] for (uint i = 0u; i < GATE_ROWS; ++i) {
+      const uint r = part * GATE_ROWS + i;
+      [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
+        const uint at = gate_values(r % GATE_ROWS * TILE_W + c, MATRIX_GROUP);
+        f16vec2 v[4];
+        lane_outputs(y[r % TILE_H][c][r / TILE_H], own_bias, 0u, BIAS_ROW, at, v);
+        scratch[at + MATRIX_LINE] = activated(v);
+      }
+    }
+    barrier();
+    [[dont_unroll]] for (uint i = 0u; i < GATE_ROWS; ++i)
+      store_gated(n, part * GATE_ROWS + i, x0, res_place, dst_place, gate_bias, w);
+  }
 }
 
 // --- Stages ---
@@ -289,14 +319,24 @@ void store_block(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
 // A stage: its transform, its products, their part of the output pixels y[row][column][tile row]. ends: stage 0.
 void run_stage(const bool ends, uint stage, uint n, bool inside, inout MatrixSums y[TILE_H][MAX_W][BATCH]) {
   // Each case with its own transform: values that both would hand over cost a register move each.
-  if (inside) {
+  if (SPLIT == 1u) {
+    if (inside) transform_split(ends, stage, n, true);
+    else transform_split(ends, stage, n, false);
+    store_split(0u);
+  } else if (inside) {
     transform_all(ends, stage, n, true);
   } else {
     transform_all(ends, stage, n, false);
   }
   barrier();
   MatrixSums z[2][MAX_W][BATCH];
-  [[dont_unroll]] for (uint u = 0u; u < 2u; ++u) {
+  if (SPLIT == 1u) {
+    row_columns(stage, 0u, z[0]);
+    barrier();
+    store_split(1u);
+    barrier();
+    row_columns(stage, 1u, z[1]);
+  } else [[dont_unroll]] for (uint u = 0u; u < 2u; ++u) {
     z[0] = z[1];
     row_columns(stage, u, z[1]);
   }

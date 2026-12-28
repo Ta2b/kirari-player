@@ -108,10 +108,15 @@ std::optional<EndsLayer> closing_layer(const lower::Graph& graph, lower::GraphIn
 
 }  // namespace
 
+bool ends_by_columns(const Target& target) {
+  return !target.relay && target.matrix_wino && target.matrix_columns_held;
+}
+
 std::optional<EndsLayer> ends_layer(const lower::Graph& graph, lower::GraphIndex& nodes, std::size_t node,
                                     const Target& target) {
   const lower::Node& n = graph.nodes[node];
-  if (!target.relay || n.op != lower::OpKind::Conv || nodes.sole_reader(n.inputs[lower::kConvX]) != node)
+  if ((!target.relay && !ends_by_columns(target)) || n.op != lower::OpKind::Conv ||
+      nodes.sole_reader(n.inputs[lower::kConvX]) != node)
     return std::nullopt;
   const auto opening = opening_layer(graph, nodes, node);
   return opening ? opening : closing_layer(graph, nodes, node);
@@ -187,14 +192,68 @@ std::uint32_t ends_channel(std::uint32_t channels, std::uint32_t parts, std::uin
   return block_end_channel(channels, o, row);
 }
 
-}  // namespace
-
-EndsWeights ends_weights(const lower::Graph& graph, std::size_t node, const EndsLayer& layer) {
+// Both linear parts of a node: that of the image, then the weights of a 1 × 1 of the other tensors.
+struct EndsParts {
+  ImageTaps image;
+  const lower::Tensor& w;
+  bool joined;
+};
+EndsParts parts_of(const lower::Graph& graph, std::size_t node, const EndsLayer& layer) {
   const lower::Node& n = graph.nodes[node];
   const lower::Tensor& w = *constant_input(graph, n, lower::kConvW);
   const bool joined = layer.opening != node;
   ImageTaps image = opening_taps(graph, layer);
   if (joined) image = through_closing(image, w, constant_input(graph, n, lower::kConvB), layer);
+  return {.image = std::move(image), .w = w, .joined = joined};
+}
+
+// The weight of the image that a step of net_conv_ends_columns.comp gives to an output: input 0 to 15 of the
+// step.
+double column_image_weight(const ImageTaps& image, lower::BlockMode mode, std::uint32_t output,
+                           std::uint32_t step, std::uint32_t input) {
+  const std::uint32_t read = (step * 4) + (input % 8 / 2);  // [plane][row][column]
+  if (read >= kPlanes * kTaps * kTaps) return 0.0;
+  const std::uint32_t cell = (input / 8 * kCell) + (input % 2);
+  const std::uint32_t plane = read / (kTaps * kTaps);
+  const std::uint32_t channel =
+      mode == lower::BlockMode::Dcr ? (cell * kPlanes) + plane : (plane * kCell * kCell) + cell;
+  return image
+      .taps[(((std::size_t{output} * kImageChannels) + channel) * kTaps * kTaps) + (read % (kTaps * kTaps))];
+}
+
+}  // namespace
+
+EndsWeights ends_columns_weights(const lower::Graph& graph, std::size_t node, const EndsLayer& layer) {
+  const EndsParts parts = parts_of(graph, node, layer);
+  const std::uint32_t channels = layer.size.channels;
+  const std::uint32_t tiles = channels / kMatrixSide;
+  const std::uint32_t steps = kImageSteps + (parts.joined ? 3 * tiles : 0);
+  std::vector<float> weights;
+  weights.reserve(std::size_t{channels} * steps * kMatrixSide);
+  for (std::uint32_t o = 0; o < tiles; ++o)
+    for (std::uint32_t step = 0; step < steps; ++step)
+      for (std::uint32_t row = 0; row < kMatrixSide; ++row)
+        for (std::uint32_t input = 0; input < kMatrixSide; ++input) {
+          const std::uint32_t output = (o * kMatrixSide) + row;
+          if (step < kImageSteps) {
+            weights.push_back(
+                static_cast<float>(column_image_weight(parts.image, layer.mode, output, step, input)));
+            continue;
+          }
+          const std::uint32_t t = step - kImageSteps;
+          const std::uint32_t from =
+              (layer.ranks[1 + (t / tiles)] * channels) + (t % tiles * kMatrixSide) + input;
+          weights.push_back(parts.w.value.f[(std::size_t{output} * 4 * channels) + from]);
+        }
+  std::vector<float> bias;
+  bias.reserve(parts.image.bias.size());
+  for (const double b : parts.image.bias) bias.push_back(static_cast<float>(b));
+  return {.weights = half_floats(weights), .bias = whole_floats(bias)};
+}
+
+EndsWeights ends_weights(const lower::Graph& graph, std::size_t node, const EndsLayer& layer) {
+  const EndsParts parts_taken = parts_of(graph, node, layer);
+  const auto& [image, w, joined] = parts_taken;
   const std::uint32_t channels = layer.size.channels;
   const std::uint32_t tiles = channels / kMatrixSide;
   const std::uint32_t steps = kImageSteps + (joined ? 3 * tiles : 0);
@@ -236,7 +295,9 @@ std::expected<void, Refusal> Lowerer::conv_ends(std::size_t index) {
   if (!image) return std::unexpected(image.error());
   const auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
-  detail::EndsWeights blobs = detail::ends_weights(graph_, index, layer);
+  const bool by_columns = detail::ends_by_columns(target_);
+  detail::EndsWeights blobs = by_columns ? detail::ends_columns_weights(graph_, index, layer)
+                                         : detail::ends_weights(graph_, index, layer);
   std::vector<Binding> bindings{image->binding,
                                 {.kind = BindingKind::Blob, .index = add_blob(std::move(blobs.weights))},
                                 {.kind = BindingKind::Blob, .index = add_blob(std::move(blobs.bias))},
@@ -253,6 +314,15 @@ std::expected<void, Refusal> Lowerer::conv_ends(std::size_t index) {
     band.push.sources[k] = detail::whole_rows(x->desc);
     band.sources[k] = {.tensor = id, .binding = static_cast<std::uint32_t>(bindings.size())};
     bindings.push_back(x->binding);
+  }
+  if (by_columns) {
+    // Several groups for each unit: none waits for another one.
+    const std::uint32_t groups = 4 * std::max(target_.compute_units, 1U);
+    emit_band(index, std::format("net_conv_ends_columns_c{}_s{}", layer.size.channels, sources),
+              {layer.size.width, layer.size.height, groups}, std::move(bindings), band, groups);
+    constexpr std::uint32_t kLanes = 32;
+    if (target_.subgroup_size != kLanes) program_.dispatches.back().subgroup = kLanes;
+    return {};
   }
   emit_band(index,
             matrix_shader(std::format("net_conv_ends_c{}_s{}", layer.size.channels, sources),

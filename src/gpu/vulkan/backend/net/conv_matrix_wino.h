@@ -29,8 +29,11 @@ struct MatrixWinoShape {
 
   std::uint32_t invocations() const;
   // The transformed input of a third of the points, or a matrix of outputs per subgroup; with the gate, or
-  // every output. In float16.
+  // two rows of outputs. In float16.
   std::uint32_t shared_bytes(bool gate = false) const;
+  // Lanes that hold whole columns: is the transformed input better in shared memory one row point at a time
+  // (SPLIT of the shader)?
+  bool splits(bool gate) const;
 };
 
 // The shape of the node with these settings, nothing if the variant does not suit it: matrices of 16 × 16 ×

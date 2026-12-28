@@ -462,9 +462,15 @@ in shared memory, as `cN_wino` does; the network then reads and writes a fifth l
 - The sums are matrices of outputs by pixels: each lane then takes eight channels of one pixel, what the tensor stores
   side by side. On RDNA 4 under RADV it finds them in its registers (`COLUMNS_HELD`); elsewhere a store by columns
   hands them over through shared memory.
-- Forms: float sums (`matrix_wino`) or float16 sums (`matrix_wino_acc16`), tiles of 4 × 4 outputs or 4 × 2. 32 KB of
-  shared memory hold 64 channels, gate included. On an R9700 the float16 sums take 8 to 15 % less, and go first there.
-- It runs by bands of rows ("In waves", below), its gate included.
+- Forms: float sums (`matrix_wino`) or float16 sums (`matrix_wino_acc16`), tiles of 4 × 4 outputs or 4 × 2. On an R9700
+  the float16 sums take 8 to 15 % less, and go first there.
+- Shared memory decides how many groups a compute unit runs at once. Holding the transformed input one row point at a
+  time (`SPLIT`) and the outputs that go to the gate two rows at a time, a group of 64 channels takes 12 KB, 16 with the
+  gate, instead of 24 and 32: 108 rows in 32.4 µs instead of 35.8 on an R9700, 43.9 instead of 49.7 with the gate. At
+  48 channels without a gate the added barrier costs 2 to 7 % more than it saves: that layer keeps both row points.
+- It runs by bands of rows ("In waves", below), its gate included, and so do the first layer of SPAN and its closing
+  1 × 1 (`net_conv_ends_columns.comp`, `net/conv_ends.h`), without shared memory or barrier: a subgroup for sixteen
+  outputs, sixteen pixels at a time. The image goes straight to its three planes.
 - Points 0, ∞, ±√½ and ±√2, whose squares are powers of two: most sums of the input transform are then exact in
   float16. In SPAN b5f48, others lose more: ±1 and ±2, 3.0 dB; ±½ and ±1, 1.8; ±⅝ and ±1¼, 2.0; ±¾ and ±1⅜, 3.5.
 - Parity: every form, tile, epilogue and frame that no group fills against the interpreter; on lavapipe, the products
@@ -477,9 +483,9 @@ in shared memory, as `cN_wino` does; the network then reads and writes a fifth l
 - **On NVIDIA cards it loses to `cN_wino`**, at 900 MHz and 540 × 960: 64 → 64 in 2.64 ms against 2.96 here on a T4, 1.05
   against 1.14 on an L4; 48 → 48 in 1.69 against 1.93, and 0.56 against 0.74. Each group reads its weights again, 0.8 to
   1.2 KB per pixel. Only SPAN's first layer gains (12 → 64 on an L4: 0.54 ms, 0.39 here), and the whole network does not.
-- On the same R9700, SPAN at 1080p as the player builds it: Sharp1 Performance 7.5 → 4.8 ms, Sharp1 Balanced
-  9.1 → 8.3, against the earlier form of this kernel, which took whole images. Sharp1 Performance in five waves of
-  float16 sums keeps 51.9 dB on the harsh drawing: the gate turns the first half of the layers to float sums, 56.4 dB.
+- On the same R9700, SPAN at 1080p as the player builds it: Sharp1 Performance 7.5 → 3.6 ms, Sharp1 Balanced
+  9.1 → 7.6, against the earlier form of this kernel, which took whole images. Sharp1 Performance in waves of float16
+  sums keeps 52.4 dB on the harsh drawing: the gate turns the first half of the layers to float sums, 57.1 dB.
 - Offered by default under RADV, where the duel decides; elsewhere only with `KIRARI_AB_VK_MATRIX_WINO=1`, until a Radeon
   860M shows what AMD's Windows compiler makes of it. `=0` turns it off.
 

@@ -99,7 +99,7 @@ class Lowerer {
             std::array<std::uint32_t, 3> groups);
   // A dispatch of one group per unit of the card, by rows of its output; band.dispatch is filled in here.
   void emit_band(std::size_t node, std::string shader, std::vector<std::uint32_t> constants,
-                 std::vector<Binding> bindings, BandDispatch band);
+                 std::vector<Binding> bindings, BandDispatch band, std::uint32_t groups = 0);
   void emit_linear(std::size_t node, std::string shader, std::vector<std::uint32_t> constants,
                    std::vector<Binding> bindings, std::vector<std::uint32_t> push, std::uint64_t count);
 

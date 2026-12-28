@@ -1,0 +1,143 @@
+#version 450
+// The linear layers at both ends of SPAN's blocks (net_conv_ends.comp), for the cards whose lanes hold half a column of
+// a matrix (net_matrix_columns.glsl): from the image that the network reads and from SOURCES tensors of C channels, to
+// C channels. SOURCES 0: the 3 × 3 that opens the network. SOURCES 3: the 1 × 1 that closes it, where the share of the
+// former is again a 3 × 3 of the image (net/conv_ends.h).
+//
+// The subgroups of a group go through segments of sixteen pixels of a row, each one for sixteen outputs whose weights
+// stay in its registers, without shared memory or barrier: a lane reads eight inputs of its pixel, which are its part
+// of the matrix. A step is sixteen inputs, those of the image first. The rows are those of net_band.glsl.
+//
+// A pixel is 2 × 2 values of each of the three planes of the image. Sums in float32: most of the noise of the image
+// that the network gives came from these layers when they had float16 ones.
+//
+// Reference: lower/op_window.cpp (eval_conv).
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+const uint C = KIRARI_RELAY_CHANNELS;      // 64 or 48
+const uint SOURCES = KIRARI_ENDS_SOURCES;  // 0 or 3
+#if KIRARI_RELAY_CHANNELS == 64
+layout(local_size_x = 128) in;
+#else
+layout(local_size_x = 96) in;
+#endif
+
+layout(constant_id = 0) const uint W = 960;  // of the output
+layout(constant_id = 1) const uint H = 540;
+layout(constant_id = 2) const uint GROUPS = 1;  // of the dispatch
+
+const uint KT = C / 16u;     // sixteens of channels: subgroups of the group
+const uint IMAGE_STEPS = 7u;  // 2 × 2 values of three planes at nine places
+const uint READS = 27u;       // of a lane: two of these values each
+const uint STEPS = IMAGE_STEPS + SOURCES * KT;
+
+layout(std430, binding = 0) readonly buffer Image { uint v[]; } image;  // two values of a row of a plane
+// Tiles of 16 × 16 by rows of outputs, [sixteen of outputs][step].
+layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 3) writeonly buffer Dst4 { uvec4 v[]; } dst4;
+#if KIRARI_ENDS_SOURCES == 3
+layout(std430, binding = 4) readonly buffer First4 { uvec4 v[]; } first4;
+layout(std430, binding = 5) readonly buffer Second4 { uvec4 v[]; } second4;
+layout(std430, binding = 6) readonly buffer Third4 { uvec4 v[]; } third4;
+uvec4 source4(const uint k, uint at) { return k == 0u ? first4.v[at] : k == 1u ? second4.v[at] : third4.v[at]; }
+#else
+uvec4 source4(const uint k, uint at) { return uvec4(0u); }
+#endif
+
+const uint COLUMNS_HELD = 1u;
+shared uvec4 scratch[KT * 32u];  // of the products written out: the matrix that a subgroup multiplies
+#include "net_band.glsl"
+#include "net_matrix_columns.glsl"
+
+const uint SEGMENTS = (W + 15u) / 16u;  // of a row
+const uint PLANE = 2u * H * W;          // words of a plane of the image, whose rows have W
+
+// The eight inputs that the lane has of a step: two values each, all of the first or of the second row of the pixels.
+// inside: the image has everything that the segment reads; at then is the place of the value itself, at the centre of
+// the first plane.
+uvec4 image_inputs(const uint step_, const bool inside, uint at, uint x, uint y) {
+  uvec4 v;
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    const uint read = min(step_ * 4u + k, READS - 1u);  // [plane][row of the 3 × 3][its column]
+    const uint plane = read / 9u, row = read / 3u % 3u, column = read % 3u;
+    if (inside) {
+      v[k] = image.v[at + plane * PLANE + row * 2u * W + column];
+    } else {
+      const uint line = 2u * min(y + row - 1u, H - 1u) + MATRIX_HALF;
+      const uint value = image.v[plane * PLANE + line * W + min(x + column - 1u, W - 1u)];
+      v[k] = x + column - 1u < W && y + row - 1u < H ? value : 0u;
+    }
+  }
+  return v;
+}
+
+#ifdef KIRARI_MATRIX_EMULATED
+#define ENDS_MULTIPLY(tile, given, sums)            \
+  scratch[MATRIX_GROUP * 32u + MATRIX_LINE] = given; \
+  barrier();                                        \
+  sums = matrix_multiply_add(held[tile], MATRIX_GROUP * 32u, sums); \
+  barrier();
+#else
+MatrixValues lane_values(uvec4 given) {
+  MatrixValues x = MatrixValues(0.0hf);
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    const f16vec2 two = unpackFloat2x16(given[k]);
+    x[2u * k] = two.x;
+    x[2u * k + 1u] = two.y;
+  }
+  return x;
+}
+#define ENDS_MULTIPLY(tile, given, sums) sums = matrix_multiply_add(held[tile], lane_values(given), sums);
+#endif
+
+void main() {
+  const uint rows = band.to - band.from, all = rows * SEGMENTS;
+  const uint first = gl_WorkGroupID.x * all / GROUPS, last = (gl_WorkGroupID.x + 1u) * all / GROUPS;
+  if (first == last) return;
+  MatrixWeights held[STEPS];
+  [[unroll]] for (uint n = 0u; n < STEPS; ++n) held[n] = matrix_weights(MATRIX_GROUP * STEPS + n);
+  vec2 own_bias[4];
+  lane_bias(0u, own_bias);
+  const uint dst_first = band_row(band.from, band.dst);
+  uint src_first[3];
+  [[unroll]] for (uint k = 0u; k < SOURCES; ++k) src_first[k] = band_row(band.from, band.src[k]);
+
+  [[dont_unroll]] for (uint i = first; i < last; ++i) {
+    const uint y = i / SEGMENTS, x = i % SEGMENTS * 16u + MATRIX_PIXEL, near = min(x, W - 1u);
+    MatrixSums sums = matrix_sums(0.0);
+    const uint row = band.from + y, x0 = i % SEGMENTS * 16u;
+    if (x0 > 0u && x0 + 17u <= W && row > 0u && row + 1u < H) {
+      const uint at = (2u * row - 2u + MATRIX_HALF) * W + near - 1u;
+      [[unroll]] for (uint n = 0u; n < IMAGE_STEPS; ++n) {
+        const uvec4 given = image_inputs(n, true, at, near, row);
+        ENDS_MULTIPLY(n, given, sums)
+      }
+    } else {
+      [[unroll]] for (uint n = 0u; n < IMAGE_STEPS; ++n) {
+        const uvec4 given = image_inputs(n, false, 0u, near, row);
+        ENDS_MULTIPLY(n, given, sums)
+      }
+    }
+    [[unroll]] for (uint k = 0u; k < SOURCES; ++k) {
+      const uint at =
+          (band_place(src_first[k] + y, band.src[k].rows) * W + near) * (band.src[k].pixel / 4u) + MATRIX_HALF;
+      [[unroll]] for (uint t = 0u; t < KT; ++t) {
+        const uvec4 given = source4(k, at + 2u * t);
+        ENDS_MULTIPLY(IMAGE_STEPS + k * KT + t, given, sums)
+      }
+    }
+    f16vec2 out_[4];
+    lane_outputs(sums, own_bias, 0u, 0u, 0u, out_);
+    if (x < W)
+      dst4.v[(band_place(dst_first + y, band.dst.rows) * W + x) * (band.dst.pixel / 4u) + MATRIX_GROUP * 2u + MATRIX_HALF] =
+          uvec4(packFloat2x16(out_[0]), packFloat2x16(out_[1]), packFloat2x16(out_[2]), packFloat2x16(out_[3]));
+  }
+}
