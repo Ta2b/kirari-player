@@ -20,6 +20,10 @@
 //   instead of the middle and the poses). Its service time is measured apart, and the player, which knows one
 //   pair ahead that it will be heavy, plans its spacing on that time, before the chain falls behind. Without
 //   a heavy measurement yet, the spacing is that of a calm pair × kHeavyGuess.
+// - A step of the pair's own (GMFSS: its motion, before its first image) is measured apart from an image, and
+//   the spacing comes from both and from the gap between sources. Shared out over the images, it held the
+//   plan down: a pair of one image is worth the whole step, so the next pairs get one image too. On an R9700
+//   at 165 Hz, 17.2 ms per pair and 9.2 per image: 1.27 images per pair and 34 fps, the card at half load.
 #pragma once
 
 #include <array>
@@ -75,6 +79,8 @@ class FreeRate {
   static constexpr std::int64_t kMaxSampleUs = 300'000;
   static constexpr std::int64_t kBucketUs = 250'000;
   static constexpr double kHeavyGuess = 2.0;  // heavy pair never measured: cost of a calm one × 2
+  // Share of interpolated images: slow, the grid alternates pairs of n and n + 1 of them.
+  static constexpr double kShareFollow = 0.05;
 
   // The minimum spacing between two frames (period of the display or of the cap), in µs of real time.
   void set_min_gap(std::int64_t us) { min_gap_us_ = us; }
@@ -87,6 +93,14 @@ class FreeRate {
   // interpolated: a lone source (cut, held drawing) says nothing about the cost of an interpolated frame, and
   // the caller must not pass it. `heavy`: a pair in strong motion, measured apart.
   void cost(int images, std::int64_t busy_us, std::int64_t now_us, bool heavy = false);
+  // The same for a pair with a step of its own: `created` of its `images` are interpolated and kept the GPU
+  // busy for `busy_us`, of which `first_us` until the end of the first one, that step included.
+  void pair_cost(int images, int created, std::int64_t busy_us, std::int64_t first_us, std::int64_t now_us);
+  // How many interpolated images the card makes per pair on average, margin and pressure included; 0: the
+  // pair has no step of its own, or never measured.
+  double created_per_pair(std::int64_t now_us) const;
+  // The gap between the sources of the pair being planned, in µs of real time; 0: unknown.
+  void set_source_gap(std::int64_t us) { source_gap_us_ = us; }
   // An interpolated pair where the spacing only left the source: nothing is measured, so nothing confirms the
   // estimate. It goes down by kStarvedDecay, until a pair carries an interpolated frame again and measures
   // it. `heavy`: the pair was planned on the strong-motion time.
@@ -115,11 +129,23 @@ class FreeRate {
     int produced = 0;
   };
   Bucket& bucket(std::int64_t now_us);
+  // Notes a measured pair: false if its measurement does not count. rise: at most how many times the estimate
+  // the measurement is worth.
+  bool measures(std::int64_t busy_us, std::int64_t now_us, double& rise);
+  // The spacing at which a pair with a step of its own fits between two sources, margin and pressure
+  // included.
+  double paired_need(double margin) const;
   int produced_in(std::int64_t now_us, std::int64_t span_us) const;  // the frames of the slices of the
                                                                      // duration
 
   std::int64_t min_gap_us_ = 0;
   double service_us_ = 0.0;
+  double pair_us_ = 0.0;  // the pair's own step; 0: none, or never measured
+  // Share of the images of a measured pair that are interpolated: a source shown as is costs nothing, and
+  // leaves its time to the others.
+  double created_share_ = 1.0;
+  bool pair_measured_ = false;  // since the last starved pair
+  std::int64_t source_gap_us_ = 0;
   double heavy_us_ = 0.0;  // service time of a frame in strong motion; 0: never measured
   double pressure_ = 1.0;
   std::int64_t last_loss_us_ = 0;

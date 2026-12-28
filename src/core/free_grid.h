@@ -35,6 +35,10 @@ struct FreeInputs {
   // The same before the minimum spacing bounds it: what a frame takes the card. 0: unknown. On a fixed-rate
   // display, it says whether the card keeps up (FreeGrid::source_reach).
   std::int64_t need_us = 0;
+  // How many interpolated images the card makes per pair on average, for an engine whose pair has a step of
+  // its own (FreeRate::created_per_pair). 0: the step alone plans. While the display takes more, every source
+  // is shown as is, it costs nothing, and the images are spread between two sources.
+  double created = 0.0;
   // The maximum number of instants in the pair that the engine accepts (1 to kMaxInstantsPerPair).
   std::size_t max_instants = kMaxInstantsPerPair;
   // Fixed-rate display (without VRR): the instants fall on the vsync grid, vsync_origin_us + k ×
@@ -89,6 +93,19 @@ class FreeGrid {
   bool keeps_up() const { return keeps_up_; }
 
  private:
+  // Two sources that follow each other.
+  struct Pair {
+    SourceId left;
+    std::int64_t g = 0;  // pts of the left source
+    std::int64_t d = 0;  // pts of the right source
+  };
+  // How many interpolated images the pair gets of FreeInputs::created, whose fraction carries over from one
+  // pair to the next; nothing: the step plans it.
+  std::optional<std::size_t> counted(std::int64_t gap, const FreeInputs& inputs, std::int64_t vsync,
+                                     std::int64_t min_gap);
+  // The pair on `count` images spread before its source, itself shown as is (FreeInputs::created).
+  CadenceStep push_counted(const Pair& pair, const SourceStamp& source, std::size_t count,
+                           const FreeInputs& inputs, std::int64_t vsync, std::int64_t after_last);
   // The step of a pair: the service time, the instant limit and the minimum spacing; rounded with Steady
   // pacing.
   std::int64_t pair_step(std::int64_t gap, const FreeInputs& inputs, std::int64_t vsync,
@@ -102,11 +119,6 @@ class FreeGrid {
   CadenceStep origin(const SourceStamp& source, GridEvent event, const FreeInputs& inputs);
   // The (left_, source) pair; without a pair (stale or new epoch, missing or decreasing pts), the step to
   // return.
-  struct Pair {
-    SourceId left;
-    std::int64_t g = 0;  // pts of the left source
-    std::int64_t d = 0;  // pts of the right source
-  };
   std::expected<Pair, CadenceStep> pair_with(const SourceStamp& source, const FreeInputs& inputs);
 
   std::optional<SourceStamp> left_;
@@ -120,6 +132,7 @@ class FreeGrid {
   bool starved_ = false;
   int periods_ = 1;
   bool keeps_up_ = false;
+  double credit_ = 0.0;  // FreeInputs::created: the fraction of an image the pairs before left
 };
 
 }  // namespace kirari::core
