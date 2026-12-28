@@ -254,6 +254,14 @@ bool take_matrix_wino(DeviceProfile& profile, bool forced) {
   return true;
 }
 
+bool take_matrix_window(DeviceProfile& profile) {
+  const net::Target& t = profile.target;
+  if (profile.driver != DriverKind::NvidiaProprietary || t.matrix_window) return false;
+  if (!t.matrix_units || !t.f16_math || net::detail::matrix_subgroup(t) != 32) return false;
+  set_lowering_recipe(profile, &net::Target::matrix_window, "windows");
+  return true;
+}
+
 bool take_matrix_resident(DeviceProfile& profile, bool forced) {
   const net::Target& t = profile.target;
   if (profile.driver != DriverKind::NvidiaProprietary && !forced) return false;

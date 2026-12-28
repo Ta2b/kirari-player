@@ -247,6 +247,13 @@ TEST_CASE("Duel: with cooperative matrices, their Winograd, in the sums that sui
   CHECK(offered(geforce).variant.empty());
   CHECK(offered(geforce, kLarge, false, true) ==
         net::KernelChoice{.variant = "matrix_wino_acc16", .tuning = {4, 1, 0}});
+  // A GeForce takes the windows without the Winograd, under their own keys; no other driver does.
+  CHECK(take_matrix_window(geforce));
+  CHECK(geforce.target.matrix_window);
+  CHECK_FALSE(geforce.target.matrix_wino);
+  CHECK(geforce.key == "k:windows");
+  CHECK_FALSE(take_matrix_window(geforce));
+  CHECK_FALSE(take_matrix_window(radeon));
   // A Winograd rounded in float16 does not go before the strict gate; a small layer has no duel.
   CHECK(offered(radeon, kLarge, true).variant.empty());
   CHECK(offered(radeon, kLarge / 16).variant.empty());
