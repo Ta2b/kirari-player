@@ -260,8 +260,9 @@ class Autotuner {
   static std::uint32_t pointwise_channels(const lower::Graph& graph, std::size_t node);
   // The largest stride of a Conv (1: another layer).
   static std::uint32_t conv_stride(const lower::Graph& graph, std::size_t node);
-  // The products of a pass of a Conv: its output pixels, batch included, × its weights (0: another layer).
-  static std::uint64_t conv_products(const lower::Graph& graph, std::size_t node);
+  // The products of a pass of a Conv, its output pixels, batch included, × its weights, or of a MatMul (0:
+  // another layer).
+  static std::uint64_t layer_products(const lower::Graph& graph, std::size_t node);
   // The output pixels of a layer, batch included (0: not an image).
   static std::uint64_t output_pixels(const lower::Graph& graph, std::size_t node);
   // The halo tiles of the deduced choice that go ahead of the tables, recorded without them: ahead of the

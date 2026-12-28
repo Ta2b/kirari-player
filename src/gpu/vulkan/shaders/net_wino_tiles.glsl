@@ -18,20 +18,13 @@ const uint MAX_W = 4u;   // output columns at most
 const uint COLUMN_POINTS = TILE_W + 2u;
 const uint POINTS = 2u * COLUMN_POINTS;  // points of a stage
 
+#include "net_conv_padding.glsl"
+
 layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } src4;  // packs of eight float16 channels
 
 // The point of pair 1 or 2, and its square: of the pair of a loop, a scalar of the compiler.
 float pair_point(uint pair) { return pair == 1u ? 0.70710678 : 1.41421356; }
 float pair_square(uint pair) { return pair == 1u ? 0.5 : 2.0; }
-
-// The channels beyond CIN set to zero: the padding of a tensor is not defined.
-uvec4 known_channels(uvec4 v, uint q) {
-  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
-    const uint c = q * 8u + 2u * k;
-    v[k] = c >= CIN ? 0u : (c + 1u >= CIN ? v[k] & 0xFFFFu : v[k]);
-  }
-  return v;
-}
 
 // The place of a row of the image n in the input, for a row beyond the last one that of any other, and the end of
 // the rows that count, the others being zeros. The includer that finds them elsewhere defines both.

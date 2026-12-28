@@ -27,6 +27,7 @@
 // Subgroups of 32 invocations required by the host.
 layout(local_size_x_id = 31) in;
 #include "net_conv_shape.glsl"
+#include "net_conv_padding.glsl"
 layout(constant_id = 30) const uint SHARES = 1;  // tiles of sixteen output channels of a group
 layout(constant_id = 32) const uint ROWS = 1;    // of the output, of a group, at most
 layout(constant_id = 33) const uint SLOTS = 2;   // of a step of x, in shared memory
@@ -43,7 +44,7 @@ const uint TILES = (ROWS + BLOCKS - 1u) / BLOCKS;  // of sums of a multiplier: o
 // The products that add up in float16: those of a row of taps for a single tile, where the matrix units wait anyway;
 // for more, those of a step (128 channels, L4: 23.6 µs, 26.6 by rows of taps).
 const uint RUN = TILES == 1u ? 3u : 9u;
-const uint KT = CIN / 16u, STEPS = KT / DEPTH;
+const uint KT = (CIN + 15u) / 16u, STEPS = KT / DEPTH;
 const uint STRIPS = (WOUT + 15u) / 16u;
 
 // The rows of x of a strip, with that above the first (and below the last, at stride 1), follow each other in a list;
@@ -164,8 +165,12 @@ void ask(uint step) {
 }
 void store(uint step) {
   const uint slot = step % SLOTS * DEPTH * 2u;
-  [[unroll]] for (uint q = 0u; q < ROUNDS; ++q)
-    if (to[q] != NONE) scratch[to[q] + slot] = brings[q] ? ahead[q] : uvec4(0u);
+  [[unroll]] for (uint q = 0u; q < ROUNDS; ++q) {
+    if (to[q] == NONE) continue;
+    uvec4 pack = brings[q] ? ahead[q] : uvec4(0u);
+    if (CIN % 16u != 0u) pack = known_channels(pack, to[q] % PITCH + 2u * DEPTH * step);
+    scratch[to[q] + slot] = pack;
+  }
 }
 
 // --- The multipliers ---

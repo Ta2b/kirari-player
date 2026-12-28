@@ -28,6 +28,7 @@
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
+#include "net_conv_padding.glsl"
 #define KIRARI_ENTRY_HALVES
 #include "net_conv_entry.glsl"
 layout(constant_id = 30) const uint TM = 1;         // tiles of 16 output columns of a subgroup
@@ -97,15 +98,6 @@ shared uvec4 scratch[OWN_AT + OWN_Q * (gl_WorkGroupSize.x / LANES)];
 
 // The place, among the pixels of a row in shared memory, of the column w of the window.
 uint place(uint w) { return SW == 2u ? (w & 1u) * EVEN + (w >> 1u) : w; }
-
-// Channels beyond CIN set to zero: the padding of a tensor is not defined.
-uvec4 known_channels(uvec4 v, uint q) {
-  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
-    const uint c = q * 8u + 2u * k;
-    v[k] = c >= CIN ? 0u : (c + 1u >= CIN ? v[k] & 0xFFFFu : v[k]);
-  }
-  return v;
-}
 
 // --- Outputs ---
 

@@ -78,8 +78,11 @@ namespace kirari::gpu::vk::net {
 // 67: the 3 × 3 that keep their sums in registers (net/conv_held_sums.h), smaller layers in the duels of the
 // cards with matrix lanes, and DistilDRBA's glues and ends out of its blocks; 68: GMFSS's IFNet in four
 // blocks; 69: the last two Convs of an enlarged image are one (lower/pass_join.cpp), and
-// on RADV's matrices a ConvTranspose is one Conv with its DepthToSpace (net/conv_window.h)
-inline constexpr std::uint32_t kArtifactVersion = 69;
+// on RADV's matrices a ConvTranspose is one Conv with its DepthToSpace (net/conv_window.h); 70: the Convs
+// of a wide value kept in planes read an Nhwc16 copy (lower::conv_inputs_as_nhwc), Erf goes through Nhwc16,
+// held_sums takes any number of input channels, and the MatMuls of float16 factors have a kernel on matrices
+// (net/mat_mul_matrix.h)
+inline constexpr std::uint32_t kArtifactVersion = 70;
 
 struct ShaderHash {
   std::string shader;

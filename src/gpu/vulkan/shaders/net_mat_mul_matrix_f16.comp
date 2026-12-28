@@ -1,0 +1,125 @@
+#version 450
+// MatMul of two float16 factors on cooperative matrices of 16 × 16 × 16 (net/mat_mul_matrix.h), the same product as
+// net_mat_mul.comp: the attention and the token layers of NeuFlow v2.
+//
+// A group makes a tile of 64 rows by 64 columns, sixteen rows to a subgroup, by steps of 32 terms. The step after the
+// next one is asked for while the current one multiplies, and goes through shared memory, where zeros take the places
+// beyond the factors. Float sums. Reference: lower/op_matrix.cpp (eval_mat_mul).
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_control_flow_attributes : require
+#include "net_tensor.glsl"
+
+// Four subgroups of 32 invocations, required by the host.
+layout(local_size_x = 128) in;
+const uint LANES = 128u;
+
+layout(constant_id = 0) const uint ROWS = 64;     // of the product
+layout(constant_id = 1) const uint TERMS = 32;    // of its sums
+layout(constant_id = 2) const uint COLUMNS = 64;  // both multiples of four
+
+layout(std430, binding = 0) readonly buffer Lhs { uvec2 v[]; } lhs;  // four values
+layout(std430, binding = 1) readonly buffer Rhs { uvec2 v[]; } rhs;
+layout(std430, binding = 2) writeonly buffer Product { uvec2 v[]; } dst;
+
+layout(push_constant) uniform Push {
+  TDesc a;
+  TDesc b;
+  TDesc y;
+} pc;
+
+const uint SIDE = 64u, STEP = 32u;  // rows and columns of a tile, terms of a step
+const uint STEPS = (TERMS + STEP - 1u) / STEP;
+// In uvec4, eight values: a line more than a row holds, for the rows that a load reads together to be in different
+// banks.
+const uint A_ROW = STEP / 8u + 1u, B_ROW = SIDE / 8u + 1u;
+const uint B_AT = SIDE * A_ROW, PLACE = B_AT + STEP * B_ROW;
+shared uvec4 scratch[2u * PLACE];
+
+#define HALVES(use) coopmat<float16_t, gl_ScopeSubgroup, 16, 16, use>
+#define Sums coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+#define LOAD(m, at, stride) coopMatLoad(m, scratch, at, stride, gl_CooperativeMatrixLayoutRowMajor)
+
+uvec2 corner;             // first row and first column of the tile
+uint left_at, right_at;   // of the batch in each factor, in fours of values
+uvec4 left[2], right[2];  // the packs of the invocation, asked for
+
+void ask(uint step) {
+  [[unroll]] for (uint i = 0u; i < 2u; ++i) {
+    const uint q = gl_LocalInvocationIndex + LANES * i;
+    const uint row = corner.x + q / 4u, term = step * STEP + q % 4u * 8u;
+    const uint own = step * STEP + q / 8u, column = corner.y + q % 8u * 8u;
+    [[unroll]] for (uint h = 0u; h < 2u; ++h) {
+      const bool in_left = row < ROWS && term + 4u * h < TERMS, in_right = own < TERMS && column + 4u * h < COLUMNS;
+      const uvec2 l = in_left ? lhs.v[left_at + (row * TERMS + term) / 4u + h] : uvec2(0u);
+      const uvec2 r = in_right ? rhs.v[right_at + (own * COLUMNS + column) / 4u + h] : uvec2(0u);
+      if (h == 0u) {
+        left[i].xy = l;
+        right[i].xy = r;
+      } else {
+        left[i].zw = l;
+        right[i].zw = r;
+      }
+    }
+  }
+}
+void store(uint step) {
+  const uint place = step % 2u * PLACE;
+  [[unroll]] for (uint i = 0u; i < 2u; ++i) {
+    const uint q = gl_LocalInvocationIndex + LANES * i;
+    scratch[place + q / 4u * A_ROW + q % 4u] = left[i];
+    scratch[place + B_AT + q / 8u * B_ROW + q % 8u] = right[i];
+  }
+}
+
+Sums sums[4];  // of sixteen columns each
+
+void multiply(uint step) {
+  const uint place = step % 2u * PLACE;
+  [[unroll]] for (uint k = 0u; k < 2u; ++k) {
+    HALVES(gl_MatrixUseA) a;
+    LOAD(a, place + gl_SubgroupID * 16u * A_ROW + 2u * k, A_ROW);
+    [[unroll]] for (uint j = 0u; j < 4u; ++j) {
+      HALVES(gl_MatrixUseB) b;
+      LOAD(b, place + B_AT + 16u * k * B_ROW + 2u * j, B_ROW);
+      sums[j] = coopMatMulAdd(a, b, sums[j]);
+    }
+  }
+}
+
+void finish(uint product_at) {
+  [[unroll]] for (uint j = 0u; j < 4u; ++j)
+    coopMatStore(HALVES(gl_MatrixUseAccumulator)(sums[j]), scratch, gl_SubgroupID * 16u * B_ROW + 2u * j, B_ROW,
+                 gl_CooperativeMatrixLayoutRowMajor);
+  barrier();
+  [[unroll]] for (uint i = 0u; i < 4u; ++i) {
+    const uint q = gl_LocalInvocationIndex + LANES * i, row = corner.x + q / 8u, column = corner.y + q % 8u * 8u;
+    if (row >= ROWS || column >= COLUMNS) continue;
+    const uvec4 pack = scratch[q / 8u * B_ROW + q % 8u];
+    const uint to = product_at + (row * COLUMNS + column) / 4u;
+    dst.v[to] = pack.xy;
+    if (column + 4u < COLUMNS) dst.v[to + 1u] = pack.zw;
+  }
+}
+
+void main() {
+  const uint n = gl_WorkGroupID.z / pc.y.c, c = gl_WorkGroupID.z % pc.y.c;
+  corner = gl_WorkGroupID.yx * SIDE;
+  left_at = t_index(pc.a, pc.a.n == 1u ? 0u : n, pc.a.c == 1u ? 0u : c, 0u, 0u) / 4u;
+  right_at = t_index(pc.b, pc.b.n == 1u ? 0u : n, pc.b.c == 1u ? 0u : c, 0u, 0u) / 4u;
+  [[unroll]] for (uint j = 0u; j < 4u; ++j) sums[j] = Sums(0.0);
+  ask(0u);
+  store(0u);
+  if (STEPS > 1u) ask(1u);
+  barrier();
+  [[dont_unroll]] for (uint step = 0u; step < STEPS; ++step) {
+    if (step + 1u < STEPS) store(step + 1u);
+    if (step + 2u < STEPS) ask(step + 2u);
+    multiply(step);
+    barrier();
+  }
+  finish(t_index(pc.y, n, c, 0u, 0u) / 4u);
+}

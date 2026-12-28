@@ -66,6 +66,7 @@ kirari_add_module(vk_backend
     net/lower_copy.cpp
     net/lower_reduce.cpp
     net/lower_matrix.cpp
+    net/mat_mul_matrix.cpp
     net/lower_strided.cpp
     tune/measure.cpp
     net/params.cpp
@@ -169,6 +170,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_resident_matrix_f16.comp"
     "${shaders}/net_conv_resident_wino_f16.comp"
     "${shaders}/net_conv_held_sums_f16.comp"
+    "${shaders}/net_mat_mul_matrix_f16.comp"
     "${shaders}/net_conv_held_wino_f16p.comp"
     "${shaders}/net_conv_held_stride_f16p.comp"
     "${shaders}/net_conv_dw_f16.comp"

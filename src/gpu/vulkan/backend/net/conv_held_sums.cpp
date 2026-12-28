@@ -40,15 +40,16 @@ std::optional<HeldSumsShape> held_sums_layer(const lower::Graph& graph, const lo
   const lower::Tensor& y = graph.tensors[node.outputs[0]];
   const auto suits = [](const lower::Tensor& t) {
     return t.known && t.dims.size() == 4 && t.type == lower::DataType::F16 &&
-           t.layout == lower::Layout::Nhwc16 && t.dims[1] % kMatrixSide == 0;
+           t.layout == lower::Layout::Nhwc16;
   };
-  if (!suits(x) || !suits(y) || (e.residual && x.dims != y.dims)) return std::nullopt;
+  if (!suits(x) || !suits(y) || y.dims[1] % kMatrixSide != 0 || (e.residual && x.dims != y.dims))
+    return std::nullopt;
   const auto win = conv_window(graph, node);
   if (!win || !suits_kernel(*win)) return std::nullopt;
   const auto images = static_cast<std::uint32_t>(y.dims[0]);
   const auto height = static_cast<std::uint32_t>(y.dims[2]);
   const auto width = static_cast<std::uint32_t>(y.dims[3]);
-  return HeldSumsShape{.cin = static_cast<std::uint32_t>(x.dims[1]),
+  return HeldSumsShape{.cin = div_up(static_cast<std::uint32_t>(x.dims[1]), kMatrixSide) * kMatrixSide,
                        .cout = static_cast<std::uint32_t>(y.dims[1]),
                        .stride = win->sh,
                        .height = height,
@@ -121,8 +122,9 @@ std::vector<std::byte> held_sums_weights(const lower::Tensor& weights) {
     for (std::size_t lane = 0; lane < kMatrixLanes; ++lane)
       for (std::size_t e = 0; e < kLaneHalves; ++e) {
         const MatrixPlace at = place_in_b(lane, e);
-        const std::size_t pair = ((output + channel_in_row(at.column)) * inputs) + input + at.row;
-        out.push_back(weights.value.f[(pair * kTaps) + tap]);
+        const std::size_t from = input + at.row;
+        const std::size_t pair = ((output + channel_in_row(at.column)) * inputs) + from;
+        out.push_back(from < inputs ? weights.value.f[(pair * kTaps) + tap] : 0.0F);
       }
   };
   for (std::size_t output = 0; output < outputs; output += kMatrixSide)

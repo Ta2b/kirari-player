@@ -8,6 +8,7 @@
 #include <array>
 #include <format>
 #include <optional>
+#include <span>
 #include <variant>
 
 #include "gpu/vulkan/backend/net/lower.h"
@@ -108,7 +109,7 @@ std::expected<void, Refusal> Lowerer::transformer(std::size_t index) {
   }
 }
 
-std::expected<void, Refusal> Lowerer::mat_mul(std::size_t index) {
+std::expected<std::array<Lowerer::Bound, 3>, Refusal> Lowerer::product(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   auto a = bind(n.inputs[0]);
   if (!a) return std::unexpected(a.error());
@@ -123,7 +124,14 @@ std::expected<void, Refusal> Lowerer::mat_mul(std::size_t index) {
       !lot(b->desc.c, y->desc.c)) {
     return refuse_node(RefusalCode::ShapeInvalid, n, "factors and product incompatible");
   }
-  const std::array tensors{*a, *b, *y};
+  return std::array{*a, *b, *y};
+}
+
+std::expected<void, Refusal> Lowerer::mat_mul(std::size_t index) {
+  const auto factors = product(index);
+  if (!factors) return std::unexpected(factors.error());
+  const std::span<const Bound> tensors = *factors;
+  const Bound *a = tensors.data(), *b = a + 1, *y = a + 2;
   auto name = shader("net_mat_mul", tensors);
   if (!name) return std::unexpected(name.error());
   std::vector<std::uint32_t> push;

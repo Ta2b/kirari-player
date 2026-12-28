@@ -130,6 +130,9 @@ class Lowerer {
   std::expected<void, Refusal> transformer(std::size_t index);
   // GMFlow's transformer (net/lower_matrix.cpp): MatMul, then Softmax and the normalizations.
   std::expected<void, Refusal> mat_mul(std::size_t index);
+  std::expected<void, Refusal> mat_mul_matrix(std::size_t index);  // net/mat_mul_matrix.h
+  // The two factors of a MatMul and their product, whose shapes agree.
+  std::expected<std::array<Bound, 3>, Refusal> product(std::size_t index);
   std::expected<void, Refusal> normalize(std::size_t index);
   // InstanceNormalization by lines of eight float16 channels, with the nodes that follow it
   // (net/instance_norm.h); false, nothing being emitted, where x or y does not allow it.

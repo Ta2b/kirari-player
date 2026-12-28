@@ -296,8 +296,10 @@ where they pay off:
   With NeuFlow v2 in GMFlow's place (`nets/gmfss/neuflow_motion.h`), the graphs are the encoder, NeuFlow's backbone, its
   estimate at a sixteenth, one of its eight iterations at an eighth, the upsampling mask and the metric network. Our
   kernels make what an iteration reads: the 81 correlations around the place that the motion points to, computed from
-  the features instead of a table of every pair (`kernels/glsl/neuflow_look_up.comp`). If the pieces are refused, RIFE
-  plays: the whole graph is not offered.
+  the features instead of a table of every pair (`kernels/glsl/neuflow_look_up.comp`). The products of its attention
+  take the matrix units too (`net/mat_mul_matrix.h`): on an L4 at 1280 × 768, 1.8 → 0.4 ms for its seventeen, and 17.9
+  → 12.0 ms for a pair, with its wide convolutions out of the direct kernel (`lower::conv_inputs_as_nhwc`). If the
+  pieces are refused, RIFE plays: the whole graph is not offered.
   For an image, the graphs are the four blocks of the IFNet and the GridNet. Our kernels join the blocks as they join
   RIFE's (`nets/gmfss/ifnet.h`): their inputs sampled from textures, what they find in one launch, and their first and
   last layers with the weights in registers: 6.25 → 2.45 ms on the L4 with matrices. The blocks take no kernel with

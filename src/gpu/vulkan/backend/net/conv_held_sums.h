@@ -24,7 +24,7 @@ inline constexpr std::string_view kHeldSums = "held_sums";
 
 // The Conv, then how a group shares it between its subgroups of 32.
 struct HeldSumsShape {
-  std::uint32_t cin = 0;
+  std::uint32_t cin = 0;  // filled up to a multiple of 16
   std::uint32_t cout = 0;
   std::uint32_t stride = 1;
   std::uint32_t height = 0;  // of the output

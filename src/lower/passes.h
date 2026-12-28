@@ -16,7 +16,8 @@ struct OptimizeOptions {
   bool transpose_phases = false;                 // and one Conv without zeros per phase when it pays off,
   std::int64_t transpose_phases_min_pixels = 0;  // on an input of at least this many pixels
   bool transpose_whole = false;                  // but a single Conv where one kernel skips its zeros
-  bool input_nhwc = false;                       // inputs_as_nhwc, just before assign_layout
+  bool input_nhwc = false;                       // inputs_as_nhwc, just before assign_layout, and
+                                                 // conv_inputs_as_nhwc after it
   std::int64_t input_nhwc_min_channels = 0;      // for an input of at least this many channels (both)
   bool input_nhwc_external = false;              // inputs_as_nhwc_external instead, after assign_layout
   bool output_nhwc_external = false;             // outputs_as_nhwc_external, after assign_layout
@@ -190,8 +191,12 @@ int squeeze_unit_batch(Graph& graph);
 // direct kernel on planes, like the X_2 packing of DistilDRBA's CUDA engine. One more copy of the input per
 // pass. Returns the number of inputs copied.
 int inputs_as_nhwc(Graph& graph, std::int64_t min_channels = 0);
-// The same inputs (whatever their size in bytes) declared as Nhwc16, without a copy: the caller writes them
-// that way. After assign_layout; the number of inputs declared.
+// A value of the network that stays in Nchw, because of its other readers or of what writes it, from 64
+// channels on: the Convs that read it as an image read an Nhwc16 copy instead. After assign_layout; the
+// number of values copied.
+int conv_inputs_as_nhwc(Graph& graph);
+// The inputs of inputs_as_nhwc (whatever their size in bytes) declared as Nhwc16, without a copy: the caller
+// writes them that way. After assign_layout; the number of inputs declared.
 int inputs_as_nhwc_external(Graph& graph, std::int64_t min_channels = 0);
 // Float rank-4 graph output with at least kNhwcMinChannels channels, written by a Conv or
 // by a Concat whose inputs are in Nhwc16: declared as Nhwc16, which the caller reads that way. The Concat's

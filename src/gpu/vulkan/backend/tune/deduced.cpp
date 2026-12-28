@@ -21,6 +21,7 @@
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
 #include "gpu/vulkan/backend/net/conv_resident_wino.h"
 #include "gpu/vulkan/backend/net/conv_window.h"
+#include "gpu/vulkan/backend/net/mat_mul_matrix.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/presets.h"
 
@@ -324,7 +325,10 @@ std::vector<KernelChoice> challengers(const Target& target, std::span<const Kern
   std::vector<KernelChoice> out;
   const bool holds =
       (target.resident && target.nvidia_tiles) || (target.matrix_resident && target.matrix_lanes);
-  if (products < (holds ? kMinHeldProducts : kMinProducts)) return out;
+  // A MatMul has one other kernel, which takes at most a quarter of the time of the direct one (960 × 192 ×
+  // 192 twice, 71 M products: 45 µs, then 11 on an L4).
+  const bool factors = std::ranges::contains(candidates, detail::kMatrixProduct, &KernelChoice::variant);
+  if (products < (holds || factors ? kMinHeldProducts : kMinProducts)) return out;
   for (const auto& [offered, untried] :
        {std::pair{target.lane_wino, detail::kLaneWino}, std::pair{target.resident, detail::kResident},
         std::pair{target.resident, detail::kHeldWino}, std::pair{target.matrix_wino, detail::kMatrixWino},
@@ -333,7 +337,8 @@ std::vector<KernelChoice> challengers(const Target& target, std::span<const Kern
         std::pair{target.matrix_resident, detail::kMatrixResident},
         std::pair{target.matrix_resident && target.matrix_lanes, detail::kHeldSums},
         std::pair{target.matrix_m8 != 0, detail::kMatrixM8}, std::pair{target.resident, detail::kHeldStride},
-        std::pair{target.relay, detail::kRelay}, std::pair{target.relay, detail::kBlockEnd}}) {
+        std::pair{target.matrix_units, detail::kMatrixProduct}, std::pair{target.relay, detail::kRelay},
+        std::pair{target.relay, detail::kBlockEnd}}) {
     if (!offered) continue;
     const auto it = std::ranges::find_if(candidates, [&](const KernelChoice& c) {
       return c.variant.starts_with(untried) && (!strict || !announced_precision(c));

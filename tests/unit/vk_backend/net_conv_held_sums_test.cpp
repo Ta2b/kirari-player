@@ -61,7 +61,10 @@ void check_all(std::span<const Case> cases) {
 
 TEST_CASE("Held sums: the residual layers of the interpolation networks",
           "[vk_backend][net][conv][held_sums]") {
-  const std::array<Case, 7> cases{{
+  const std::array<Case, 8> cases{{
+      // Inputs that do not fill their last sixteen.
+      {.layer = {.cin = 100, .cout = 96, .end = End::Leaky, .n = 2, .h = 9, .w = 28},
+       .tuning = {3, 2, 2, 2, 1, 5}},
       {.layer = {.cin = 192, .cout = 192, .end = End::Same, .h = 5, .w = 30}, .tuning = {2, 2, 1, 2, 2, 2}},
       {.layer = {.cin = 128, .cout = 128, .end = End::Same, .h = 9, .w = 28}, .tuning = {2, 2, 2, 2, 2, 7}},
       {.layer = {.cin = 96, .cout = 96, .end = End::Same, .h = 17, .w = 50}, .tuning = {3, 2, 2, 4, 1, 5}},
