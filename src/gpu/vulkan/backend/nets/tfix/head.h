@@ -29,6 +29,7 @@ enum class TfixHeadKernel : std::uint8_t {
 struct TfixHeadCut {
   TfixHeadKernel kernel = TfixHeadKernel::Halves;
   bool weights_columns = false;                   // the tiles of Matrices stored in columns
+  bool cells_in_columns = false;                  // Matrices, under KIRARI_HEAD_COLUMNS: weights_columns too
   std::uint32_t groups = 64;                      // that share the rows of a launch
   net::MatrixForm form = net::MatrixForm::Whole;  // on matrices
   BufferView scratch;  // what the emulated form shares, too much for a CPU driver: kTfixHeadScratch per group

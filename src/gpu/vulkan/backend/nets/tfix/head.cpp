@@ -276,9 +276,11 @@ std::optional<TfixHeadCut> tfix_head_cut(const net::Target& target, const net::C
     const net::MatrixForm form = net::matrix_form(target);
     if (target.matrix_lanes && holds(teams::kSharedBytes, teams::kLanes))
       return TfixHeadCut{.kernel = TfixHeadKernel::Teams, .groups = units, .form = form};
+    const bool by_columns = target.matrix_columns_held && form == net::MatrixForm::Whole;
     if (holds(matrices::kSharedBytes, matrices::kLanes))
       return TfixHeadCut{.kernel = TfixHeadKernel::Matrices,
-                         .weights_columns = target.weights_columns,
+                         .weights_columns = target.weights_columns || by_columns,
+                         .cells_in_columns = by_columns,
                          .groups = matrices::kGroups * units,
                          .form = form};
   }
@@ -303,6 +305,7 @@ Done record_tfix_fused_head(PipelineCache& pipelines, Recorder& recorder, const 
   const std::string shader =
       !on_matrices ? "tfix_fused_head"
                    : net::matrix_shader(cut.kernel == TfixHeadKernel::Teams ? "tfix_fused_head_teams"
+                                        : cut.cells_in_columns              ? "tfix_fused_head_columns"
                                                                             : "tfix_fused_head_matrix",
                                         cut.form);
   const TfixShape push = tfix_shape(window, first, 2);

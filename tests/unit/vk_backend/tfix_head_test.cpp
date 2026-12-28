@@ -86,7 +86,8 @@ void check_head(NetRig& rig, int height, int width, TfixHeadCut cut, std::uint32
   const double score = psnr_of(got, want, worst);
   constexpr std::array<std::string_view, 3> kKernels{"halves", "matrices", "teams"};
   INFO(std::format("{}x{}, {} groups, {}, {}: PSNR {:.1f} dB, maximal deviation {:.5f}", dims.width,
-                   dims.height, cut.groups, kKernels.at(static_cast<std::size_t>(cut.kernel)),
+                   dims.height, cut.groups,
+                   cut.cells_in_columns ? "columns" : kKernels.at(static_cast<std::size_t>(cut.kernel)),
                    cut.kernel == TfixHeadKernel::Halves ? "packed" : form_name(cut.form), score, worst));
   // The sums stay in halves, the first two layers' through a Winograd: 56 to 60 dB here on packed halves, 66
   // to 70 on matrices.
@@ -119,6 +120,15 @@ TEST_CASE("Fused TemporalFix: the head in one launch follows its three Convs in 
                   .groups = size.groups,
                   .form = form},
                  seed);
+      if (form == net::MatrixForm::Emulated ||
+          (form == net::MatrixForm::Whole && rig.target.matrix_columns_held))
+        check_head(rig, size.height, size.width,
+                   {.kernel = TfixHeadKernel::Matrices,
+                    .weights_columns = true,
+                    .cells_in_columns = true,
+                    .groups = size.groups,
+                    .form = form},
+                   seed);
       // A card that multiplies by eight does so because its whole products can go wrong
       // (net/matrix_form.h).
       const bool trusted = form != net::MatrixForm::Whole || !rig.target.matrix_by_eight;
