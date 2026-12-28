@@ -231,6 +231,7 @@ bool take_matrix_wino(DeviceProfile& profile, bool forced) {
   if (profile.driver != DriverKind::Radv && !forced) return false;
   if (!t.matrix_units || !t.f16_math || net::detail::matrix_subgroup(t) != 32) return false;
   t.matrix_b_columns = matrix_b_columns_suited(profile.family);
+  t.matrix_enlarge = true;
   set_lowering_recipe(profile, &net::Target::matrix_wino, "wino-matrices");
   return true;
 }

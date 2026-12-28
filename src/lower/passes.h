@@ -15,6 +15,7 @@ struct OptimizeOptions {
   std::int64_t transpose_conv_channels = 0;      // > 0: transposes_as_convs, before the fusions
   bool transpose_phases = false;                 // and one Conv without zeros per phase when it pays off,
   std::int64_t transpose_phases_min_pixels = 0;  // on an input of at least this many pixels
+  bool transpose_whole = false;                  // but a single Conv where one kernel skips its zeros
   bool input_nhwc = false;                       // inputs_as_nhwc, just before assign_layout
   std::int64_t input_nhwc_min_channels = 0;      // for an input of at least this many channels (both)
   bool input_nhwc_external = false;              // inputs_as_nhwc_external instead, after assign_layout
@@ -157,9 +158,12 @@ int promote_position_sums(Graph& graph);
 // (OptimizeOptions). Returns the number of ConvTranspose rewritten. phases: when the zero taps of the phases
 // exceed 40% of the single Conv (4 × 4 kernel of stride 2: 4 useful taps out of 9 per phase), s² Convs
 // without zeros, one per phase, of cout channels each (at most max_channels), concatenated in DCR order then
-// a DepthToSpace of block s; the DepthToSpace that is the output's single reader then stays in place.
+// a DepthToSpace of block s; the DepthToSpace that is the output's single reader then stays in place. whole:
+// a 4 × 4 of stride 2 and pads 1 between whole sixteens of channels stays a single Conv, whatever
+// max_channels, for a backend that skips its zeros and writes the enlarged image (net/conv_enlarge.h);
+// except where a DepthToSpace or a SpaceToDepth reads its output.
 int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases = false,
-                        std::int64_t phases_min_pixels = 0);
+                        std::int64_t phases_min_pixels = 0, bool whole = false);
 
 // DepthToSpace followed by the SpaceToDepth of the same block and order that alone reads it: the two cancel
 // out, the producer of the DepthToSpace's input writes the SpaceToDepth's output (its shape). A ConvTranspose

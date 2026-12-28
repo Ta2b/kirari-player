@@ -217,6 +217,8 @@ class Lowerer {
                  const std::array<std::uint32_t, 3>& groups);
   // matrix_wino variants, Winograd F(4×4, 3×3) on cooperative matrices (net/conv_matrix_wino.cpp).
   std::expected<void, Refusal> conv_matrix_wino(std::size_t index, const KernelChoice& choice);
+  // enlarge variants, a Conv with its DepthToSpace in one dispatch (net/conv_enlarge.cpp).
+  std::expected<void, Refusal> conv_enlarge(std::size_t index, const KernelChoice& choice);
   // lane_wino variants, the same Winograd with one tile per lane (net/conv_lane_wino.cpp).
   std::expected<void, Refusal> conv_lane_wino(std::size_t index, const KernelChoice& choice);
   // The kernels of SPAN's blocks with their weights in registers (net/conv_relay.cpp).

@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/vulkan/backend/net/conv_enlarge.h"
 #include "gpu/vulkan/backend/net/conv_held_stride.h"
 #include "gpu/vulkan/backend/net/conv_held_sums.h"
 #include "gpu/vulkan/backend/net/conv_held_wino.h"
@@ -355,6 +356,11 @@ const KernelChoice& recipe_choice(const Target& target, const KernelChoice& chos
   if (const auto planes = std::ranges::find(candidates, detail::kPlanes, &KernelChoice::variant);
       planes != candidates.end())
     return *planes;
+  // The Conv of an enlarged image: every other kernel multiplies its zeros, more than half of its weights.
+  if (const auto enlarge = std::ranges::find_if(
+          candidates, [](const KernelChoice& c) { return c.variant.starts_with(detail::kEnlarge); });
+      enlarge != candidates.end())
+    return *enlarge;
   // On a large grid, cN_wino in float16 sums (fused SPAN gate) goes ahead of everything: SPAN b8f64, RTX 4070
   // Ti, in playback, verification checked: 15.5 ms with c64_wino against 19.4 with coopmat_acc16 halo tiles
   // at 1080p, 3.65 against 4.51 ms at 540p. In float sums, at 64 channels, the choice stays. On a small grid,

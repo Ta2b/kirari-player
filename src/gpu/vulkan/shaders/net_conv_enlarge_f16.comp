@@ -1,0 +1,113 @@
+#version 450
+// The Conv that a 4 × 4 ConvTranspose with stride 2 became, with its DepthToSpace, on cooperative matrices: one
+// dispatch that writes the enlarged image. Each of the four output pixels of an input pixel, a phase, has
+// sixteen output channels per tile and reads its own 2 × 2 of the 3 × 3 window: the other weights of the Conv
+// are zeros, and are neither stored nor multiplied.
+//
+// A group covers ROWS rows of 16 input pixels and every output channel: one subgroup of 32 per 16 of them. The
+// invocations copy the window of these pixels into shared memory, once for all the products; then each subgroup
+// reads its tiles of weights in the order of use, each for ROWS matrices of 16 pixels by 16 input channels. The
+// sums stay in registers and are written a matrix at a time, on every other column of the output. The last group
+// of a row covers the last 16 columns: it writes the values of its neighbour again where they overlap.
+// Reference: lower/op_window.cpp (eval_conv).
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#include "net_tensor.glsl"
+#include "net_activation.glsl"
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+layout(local_size_x_id = 31) in;
+
+#include "net_conv_shape.glsl"
+#define KIRARI_ENTRY_HALVES
+#include "net_conv_entry.glsl"
+#include "net_conv_gate.glsl"
+layout(constant_id = 30) const uint ROWS = 4;    // rows of 16 input pixels of a group
+layout(constant_id = 32) const uint B_COLS = 0;  // 1: weight tiles stored in columns
+
+const uint PHASES = 4u;                    // output pixels of an input pixel, 2 × 2
+const uint TAPS = 4u;                      // of a phase, 2 × 2
+const uint SIDE = 16u;
+const uint KT = CIN / SIDE;                // tiles of 16 input channels
+const uint NT = COUT / PHASES / SIDE;      // tiles of 16 output channels: subgroups of the group
+const uint PACKS = CIN / 8u;               // uvec4 of a pixel
+// From a row of the window to the next: an odd number of 32 bytes, against conflicts between banks.
+const uint PITCH = PACKS + (PACKS / 4u + 1u) / 2u;
+const uint ACROSS = SIDE + 2u;             // columns of the window
+const uint WINDOW = (ROWS + 2u) * ACROSS;  // its pixels
+
+// [input channels / 16][phase][tap][output channels / 16], tiles of 16 × 16
+layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+// 16 identical rows: the bias of the output channels.
+layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } source;
+KIRARI_NET_BUFFER(5, dst, writeonly)
+
+shared uvec4 scratch[WINDOW * PITCH];
+#define MATRIX_INPUT_STRIDE PITCH
+#include "net_matrix.glsl"
+
+// The window of the group, whose first pixel is (y0, x0) without its rim; zeros outside the frame.
+void copy_window(uint n, uint y0, uint x0) {
+  for (uint i = gl_LocalInvocationIndex; i < WINDOW * PACKS; i += gl_WorkGroupSize.x) {
+    const uint pixel = i / PACKS;
+    const uint y = y0 + pixel / ACROSS - 1u;  // above the first row: beyond the last one
+    const uint x = x0 + pixel % ACROSS - 1u;
+    const bool inside = y < HIN && x < WIN;
+    const uvec4 pack = source.v[inside ? ((n * HIN + y) * WIN + x) * (CXP / 8u) + i % PACKS : 0u];
+    scratch[pixel * PITCH + i % PACKS] = inside ? entry_halves(pack) : uvec4(0u);
+  }
+}
+
+// The matrix of outputs of these sums, bias added.
+MatrixHalves outputs_of(MatrixSums sums) {
+  const MatrixFloats f = matrix_floats(sums);
+  MatrixFloats base;
+  MATRIX_LOAD(base, bias.v, MATRIX_GROUP * SIDE, NT * SIDE)
+  MatrixHalves h;
+  [[unroll]] for (uint e = 0u; e < MATRIX_VALUES(h); e += 2u) {
+    const f16vec2 pair = saturated_pair(
+        vec2(MATRIX_VALUE(f, e) + MATRIX_VALUE(base, e), MATRIX_VALUE(f, e + 1u) + MATRIX_VALUE(base, e + 1u)),
+        -65504.0);
+    MATRIX_VALUE(h, e) = pair.x;
+    MATRIX_VALUE(h, e + 1u) = pair.y;
+  }
+  return h;
+}
+
+void main() {
+  const uint n = min(gl_WorkGroupID.z, N - 1u);
+  const uint y0 = min(gl_WorkGroupID.y, HOUT) * ROWS;
+  const uint x0 = min(gl_WorkGroupID.x * SIDE, WOUT - SIDE);
+  copy_window(n, y0, x0);
+  barrier();
+  MatrixSums sums[ROWS * PHASES];
+  [[unroll]] for (uint i = 0u; i < ROWS * PHASES; ++i) sums[i] = matrix_sums(0.0);
+  KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < KT; ++k) {
+    [[unroll]] for (uint phase = 0u; phase < PHASES; ++phase) {
+      [[unroll]] for (uint tap = 0u; tap < TAPS; ++tap) {
+        const MatrixWeights w = matrix_weights(((k * PHASES + phase) * TAPS + tap) * NT + MATRIX_GROUP);
+        // An odd output row or column reads one input pixel further.
+        const uint down = phase / 2u + tap / 2u;
+        const uint right = phase % 2u + tap % 2u;
+        [[unroll]] for (uint row = 0u; row < ROWS; ++row) {
+          const MatrixInput a = matrix_input(((row + down) * ACROSS + right) * PITCH + k * 2u);
+          sums[row * PHASES + phase] = matrix_multiply_add(a, w, sums[row * PHASES + phase]);
+        }
+      }
+    }
+  }
+  [[unroll]] for (uint i = 0u; i < ROWS * PHASES; ++i) {
+    const uint row = y0 + i / PHASES;
+    if (row >= HOUT) continue;
+    const MatrixHalves h = outputs_of(sums[i]);
+    const uint line = 2u * (n * HOUT + row) + i % PHASES / 2u;
+    MATRIX_STORE(h, dst_h.v, (line * 2u * WOUT + 2u * x0 + i % 2u) * CYP + MATRIX_GROUP * SIDE, 2u * CYP)
+  }
+}

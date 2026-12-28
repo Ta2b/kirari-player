@@ -32,6 +32,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_conv_coopmat_test.cpp
     net_conv_m8_test.cpp
     net_conv_entry_test.cpp
+    net_conv_enlarge_test.cpp
     net_conv_planes_test.cpp
     net_conv_rim_test.cpp
     net_conv_resident_matrix_test.cpp
@@ -137,6 +138,8 @@ kirari_add_spirv(kirari_vk_backend_tests
     "resident_f16p_emulated|${shaders}/net_conv_resident_f16.comp|KIRARI_RESIDENT_EMULATED,KIRARI_RESIDENT_PACKED"
     "matrix_wino_emulated|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_EMULATED"
     "matrix_wino_acc16_emulated|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
+    "enlarge_emulated|${shaders}/net_conv_enlarge_f16.comp|KIRARI_MATRIX_EMULATED"
+    "enlarge_acc16_emulated|${shaders}/net_conv_enlarge_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
     "m8_emulated|${shaders}/net_conv_m8_f16.comp|KIRARI_M8_EMULATED"
     "lane_wino_emulated|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_EMULATED,KIRARI_LANE_DOT2,KIRARI_DOT2_GLSL"
     "lane_wino_f16p_emulated|${shaders}/net_conv_lane_wino_f16.comp|KIRARI_LANE_EMULATED,KIRARI_LANE_PACKED"

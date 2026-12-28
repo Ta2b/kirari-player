@@ -13,6 +13,7 @@
 #include "gpu/vulkan/backend/net/conv_cn_wino.h"
 #include "gpu/vulkan/backend/net/conv_depthwise.h"
 #include "gpu/vulkan/backend/net/conv_ends.h"
+#include "gpu/vulkan/backend/net/conv_enlarge.h"
 #include "gpu/vulkan/backend/net/conv_held_stride.h"
 #include "gpu/vulkan/backend/net/conv_held_sums.h"
 #include "gpu/vulkan/backend/net/conv_held_wino.h"
@@ -274,6 +275,7 @@ std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const Kern
   if (choice.variant == detail::kHeldStride) return conv_held_stride(index, choice);
   if (choice.variant == detail::kDepthwiseRun) return conv_depthwise(index, choice);
   if (choice.variant.starts_with(detail::kMatrixWino)) return conv_matrix_wino(index, choice);
+  if (choice.variant.starts_with(detail::kEnlarge)) return conv_enlarge(index, choice);
   if (choice.variant.starts_with(detail::kLaneWino)) return conv_lane_wino(index, choice);
   if (choice.variant == detail::kRelay) return conv_relay(index);
   if (choice.variant == detail::kBlockEnd) return conv_block_end(index);
