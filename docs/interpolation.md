@@ -16,9 +16,10 @@ player, each with its own two graphs beside RIFE's (`gmfss_fortuna_union_*.onnx`
 - **AnimeRun**: the same network with other weights, the same cost and the same fidelity to the exact calculation. Known
   defect of both, stronger with AnimeRun: a green veil on some flashes.
 - **NeuFlow v2** estimates the motion in GMFlow's place, with a fusion trained again for it: a pair that follows takes
-  16.4 ms instead of 39.9 at 1080p on an L4 at 900 MHz, a created image as long. The network fails on larger pictures
-  (`neuflow_fits`): there Fortuna Union plays, and a notice says it. Its wiring in GMFSS (one iteration at a sixteenth,
-  eight at an eighth, half of the picture's size) is our reading of a closed one.
+  16.4 ms instead of 39.9 at 1080p on an L4 at 900 MHz under CUDA, 12.8 instead of 24.4 on an R9700 under Vulkan, a
+  created image as long. The network fails on larger pictures (`neuflow_fits`): there Fortuna Union plays, and a
+  notice says it. Its wiring in GMFSS (one iteration at a sixteenth, eight at an eighth, half of the picture's size)
+  is our reading of a closed one.
 
 The decision is made by eye, in motion.
 
