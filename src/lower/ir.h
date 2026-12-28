@@ -161,6 +161,14 @@ inline constexpr std::size_t kConvW = 1;
 inline constexpr std::size_t kConvB = 2;
 inline constexpr std::size_t kConvResidual = 3;
 inline constexpr std::size_t kConvSlope = 4;  // PRelu slope, one per output channel
+// A Conv that stands for two (join_last_convs): the weights of the outermost pixels of its output, a constant
+// [kRimPlaces²][channels][CIN × kH × kW + 1], the last value of each line its bias. The place of an output
+// pixel: rim_place of its row × kRimPlaces + rim_place of its column.
+inline constexpr std::size_t kConvRim = 5;
+inline constexpr std::int64_t kRimFirst = 2, kRimLast = 3, kRimPlaces = 4;
+constexpr std::int64_t rim_place(std::int64_t at, std::int64_t count) {
+  return at == 0 ? kRimFirst : at + 1 == count ? kRimLast : at % 2;
+}
 
 using Pair = std::array<std::int64_t, 2>;  // (height, width)
 using Quad = std::array<std::int64_t, 4>;  // (top, left, bottom, right)

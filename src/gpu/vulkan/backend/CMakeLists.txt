@@ -40,6 +40,7 @@ kirari_add_module(vk_backend
     net/lower.cpp
     net/conv_m8.cpp
     net/conv_planes.cpp
+    net/conv_rim.cpp
     net/conv_matrix.cpp
     net/conv_matrix_wino.cpp
     net/conv_cn_wino.cpp
@@ -128,6 +129,7 @@ set(net_shaders
   "${shaders}/net_binary.comp"
   "${shaders}/net_conv.comp"
   "${shaders}/net_conv_reduce.comp"
+  "${shaders}/net_conv_rim.comp"
   "${shaders}/net_conv_transpose.comp"
   "${shaders}/net_concat.comp"
   "${shaders}/net_copy.comp"
