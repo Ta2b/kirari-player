@@ -153,6 +153,20 @@ struct Outputs {
   std::vector<Buffer> buffers;
 };
 
+// Zero in the channels that only fill an Nhwc16 output up to sixteen: no kernel has to write them, and none
+// reads them.
+void clear_filling(const lower::Tensor& tensor, std::byte* bytes) {
+  if (tensor.layout != lower::Layout::Nhwc16 || tensor.dims.size() != 4 || bytes == nullptr) return;
+  const auto channels = static_cast<std::size_t>(tensor.dims[1]);
+  const auto stored = static_cast<std::size_t>(lower::align_up(tensor.dims[1], 16));
+  if (channels == stored) return;
+  const std::size_t total = lower::storage_bytes(tensor);
+  const auto pixels = static_cast<std::size_t>(tensor.dims[0] * tensor.dims[2] * tensor.dims[3]);
+  const std::size_t pixel = total / pixels, value = pixel / stored;
+  for (std::size_t at = 0; at < total; at += pixel)
+    std::memset(bytes + at + (channels * value), 0, (stored - channels) * value);
+}
+
 // The program of a network, once, on the inputs: its outputs, readable by the host.
 std::expected<Outputs, Refusal> run_once(VkContext& context, MemoryAllocator& memory,
                                          PipelineCache& pipelines, const lower::Graph& graph, Program program,
@@ -185,9 +199,10 @@ std::expected<Outputs, Refusal> run_once(VkContext& context, MemoryAllocator& me
   // By slices: the float twin of a large network lasts several seconds on a small card.
   if (auto ok = (*engine)->run_stepwise(in_views, out_views); !ok) return std::unexpected(ok.error());
   Outputs out;
-  for (const Buffer& buffer : written) {
-    auto read = read_back(context, memory, buffer, 0, buffer.size());
+  for (std::size_t k = 0; k < written.size(); ++k) {
+    auto read = read_back(context, memory, written[k], 0, written[k].size());
     if (!read) return std::unexpected(read.error());
+    clear_filling(graph.tensors[graph.outputs[k]], read->mapped());
     out.buffers.push_back(std::move(*read));
   }
   return out;

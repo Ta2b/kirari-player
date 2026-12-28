@@ -15,6 +15,7 @@
 #include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/nets/gmfss/gmflow_net.h"
 #include "gpu/vulkan/backend/nets/gmfss/matching.h"
+#include "gpu/vulkan/backend/nets/gmfss/pair_steps.h"
 #include "gpu/vulkan/backend/nets/gmfss/transformer.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
@@ -58,11 +59,7 @@ class GmfssFlow {
   const BufferView& metric_input() const { return zones_.metric_input; }
   const BufferView& metric() const { return zones_.metric; }
 
-  // The pair's own tensors: the halved images, and the motion of each side at each level.
-  struct Tensors {
-    std::array<BufferView, 2> halves;
-    std::array<std::array<BufferView, kernels::kGmfssLevels>, 2> motions;
-  };
+  using Tensors = GmfssPairTensors;
 
   // The features of the second image take the place of the first one's: the first of the pair that follows.
   Done record_handover(Recorder& recorder) const;
@@ -103,6 +100,7 @@ class GmfssFlow {
   // The work buffer, its zones laid over one another where they are not alive together; its size.
   VkDeviceSize lay_out(VkBuffer buffer);
   Done take_weights(VkContext& context, MemoryAllocator& memory, const GmflowNet& net);
+  GmfssPairSteps pair_steps() const;
   Done record_eighth(Recorder& recorder, PipelineCache& pipelines) const;
   Done record_matching(Recorder& recorder, PipelineCache& pipelines) const;
   Done record_refinement(Recorder& recorder, PipelineCache& pipelines) const;

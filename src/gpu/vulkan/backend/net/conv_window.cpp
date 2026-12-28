@@ -137,7 +137,8 @@ void add_window_candidates(const lower::Graph& graph, const lower::Node& node, c
   // The order of matrix_wino (net/conv_matrix_wino.cpp).
   if (target.matrix_f16_acc)
     forms.insert(target.matrix_float_pace ? forms.end() : forms.begin(), floats + std::string(kAcc16));
-  for (const std::uint32_t rows : shape->enlarges ? std::array{4U, 2U} : std::array{8U, 4U}) {
+  // Four rows first: ahead of eight on the five shapes of [.window_bench], on an R9700.
+  for (const std::uint32_t rows : shape->enlarges ? std::array{4U, 2U} : std::array{4U, 8U}) {
     for (const std::uint32_t channels : {32U, 64U, 16U, 128U}) {
       if (!window_fits(*shape, target, rows, channels)) continue;
       for (const std::string& form : forms)

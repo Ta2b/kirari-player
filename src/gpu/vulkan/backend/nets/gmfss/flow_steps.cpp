@@ -8,9 +8,9 @@
 #include "gpu/vulkan/backend/nets/gmfss/flow_weights.h"
 #include "gpu/vulkan/backend/nets/gmfss/pieces.h"
 #include "gpu/vulkan/backend/nets/gmfss/transformer_matrix.h"
+#include "gpu/vulkan/backend/nets/gmfss/zones.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "kernels/spec/gmfss.h"
-#include "kernels/spec/rife_fused.h"
 #include "onnx/gmflow_attention.h"
 
 namespace kirari::gpu::vk {
@@ -19,19 +19,13 @@ namespace {
 using gmflow::Chain;
 using gmflow::flag;
 using gmflow::kTokenBytes;
-using kernels::fused_align;
 
 constexpr VkDeviceSize kVectorBytes = 2 * sizeof(float);  // of a flow
+constexpr std::array<std::uint32_t, 1> kConvexFactor{4};  // from a quarter to the fusion's size
 
 struct SizePush {
   std::uint32_t width;
   std::uint32_t height;
-};
-struct LevelPush {
-  std::uint32_t width;
-  std::uint32_t height;
-  std::uint32_t side;
-  std::uint32_t reduced;
 };
 
 }  // namespace
@@ -64,59 +58,47 @@ std::expected<std::unique_ptr<GmfssFlow>, Refusal> GmfssFlow::create(VkContext& 
 }
 
 VkDeviceSize GmfssFlow::lay_out(VkBuffer buffer) {
-  const auto view = [buffer](VkDeviceSize& at, VkDeviceSize bytes) {
-    const BufferView zone{.buffer = buffer, .offset = at, .size = bytes};
-    at = fused_align(at + bytes);
-    return zone;
-  };
   const auto eighth = static_cast<VkDeviceSize>(scales_[kEighth].plane());
   const auto quarter = static_cast<VkDeviceSize>(scales_[kQuarter].plane());
   const VkDeviceSize fusion = 16 * quarter;
   const std::array rooms{transformer_->room(kEighth), transformer_->room(kQuarter)};
   auto& [tokens_eighth, tokens_quarter] = zones_.tokens;
-  VkDeviceSize end = 0;
-  const auto region = [&](auto&&... fill) {
-    // Zones that are not alive together start at the same place.
-    const VkDeviceSize start = end;
-    const auto one = [&](const auto& f) {
-      VkDeviceSize at = start;
-      f(at);
-      end = std::max(end, at);
-    };
-    (one(fill), ...);
-  };
-  region([&](VkDeviceSize& at) {  // from one pair to the next
-    zones_.features_quarter = view(at, 2 * quarter * kTokenBytes);
-    zones_.features_eighth = view(at, 2 * eighth * kTokenBytes);
+  ZoneLayout zones(buffer);
+  zones.region([&](ZoneLayout::Next& zone) {  // from one pair to the next
+    zones_.features_quarter = zone(2 * quarter * kTokenBytes);
+    zones_.features_eighth = zone(2 * eighth * kTokenBytes);
   });
-  region(
-      [&](VkDeviceSize& at) { zones_.normalized = view(at, fusion * kernels::kGmfssImagePlanes * 2); },
-      [&](VkDeviceSize& at) {  // until the tokens at a quarter are there
-        tokens_eighth = {.tokens = view(at, rooms[kEighth].tokens),
-                         .turned = view(at, rooms[kEighth].tokens),
-                         .message = view(at, rooms[kEighth].tokens),
-                         .keys = view(at, rooms[kEighth].keys)};
+  zones.region(
+      [&](ZoneLayout::Next& zone) { zones_.normalized = zone(fusion * kernels::kGmfssImagePlanes * 2); },
+      [&](ZoneLayout::Next& zone) {  // until the tokens at a quarter are there
+        tokens_eighth = {.tokens = zone(rooms[kEighth].tokens),
+                         .turned = zone(rooms[kEighth].tokens),
+                         .message = zone(rooms[kEighth].tokens),
+                         .keys = zone(rooms[kEighth].keys)};
       },
-      [&](VkDeviceSize& at) { tokens_quarter.tokens = view(at, rooms[kQuarter].tokens); },  // until the mask
-      [&](VkDeviceSize& at) { zones_.fine = view(at, 2 * fusion * kVectorBytes); });
-  region(
-      [&](VkDeviceSize& at) { tokens_quarter.turned = view(at, rooms[kQuarter].tokens); },
-      [&](VkDeviceSize& at) {
-        zones_.mask_input = view(at, 2 * quarter * (by_pixel_.mask ? 144U : 130U) * 2);
+      [&](ZoneLayout::Next& zone) {
+        tokens_quarter.tokens = zone(rooms[kQuarter].tokens);
+      },  // until the mask
+      [&](ZoneLayout::Next& zone) { zones_.fine = zone(2 * fusion * kVectorBytes); });
+  zones.region([&](ZoneLayout::Next& zone) { tokens_quarter.turned = zone(rooms[kQuarter].tokens); },
+               [&](ZoneLayout::Next& zone) {
+                 zones_.mask_input = zone(2 * quarter * (by_pixel_.mask ? 144U : 130U) * 2);
+               },
+               [&](ZoneLayout::Next& zone) {
+                 zones_.metric_input = zone(fusion * (by_pixel_.metric ? 16U : 14U) * 2);
+               });
+  zones.region(
+      [&](ZoneLayout::Next& zone) {
+        tokens_quarter.message = zone(rooms[kQuarter].tokens);
+        tokens_quarter.keys = zone(rooms[kQuarter].keys);
       },
-      [&](VkDeviceSize& at) { zones_.metric_input = view(at, fusion * (by_pixel_.metric ? 16U : 14U) * 2); });
-  region(
-      [&](VkDeviceSize& at) {
-        tokens_quarter.message = view(at, rooms[kQuarter].tokens);
-        tokens_quarter.keys = view(at, rooms[kQuarter].keys);
-      },
-      [&](VkDeviceSize& at) { zones_.mask = view(at, 2 * quarter * 144 * 2); },
-      [&](VkDeviceSize& at) { zones_.metric = view(at, 2 * fusion * 2); });
-  region([&](VkDeviceSize& at) {
-    for (BufferView& flow : zones_.flow_eighth) flow = view(at, 2 * eighth * kVectorBytes);
-    for (BufferView& flow : zones_.flow_quarter) flow = view(at, 2 * quarter * kVectorBytes);
+      [&](ZoneLayout::Next& zone) { zones_.mask = zone(2 * quarter * 144 * 2); },
+      [&](ZoneLayout::Next& zone) { zones_.metric = zone(2 * fusion * 2); });
+  zones.region([&](ZoneLayout::Next& zone) {
+    for (BufferView& flow : zones_.flow_eighth) flow = zone(2 * eighth * kVectorBytes);
+    for (BufferView& flow : zones_.flow_quarter) flow = zone(2 * quarter * kVectorBytes);
   });
-  return end;
+  return zones.bytes();
 }
 
 Done GmfssFlow::take_weights(VkContext& context, MemoryAllocator& memory, const GmflowNet& net) {
@@ -218,39 +200,26 @@ Done GmfssFlow::record_flow(Recorder& recorder, PipelineCache& pipelines, std::s
   return part + 1 == kFlowParts ? record_refinement(recorder, pipelines) : Done{};
 }
 
+GmfssPairSteps GmfssFlow::pair_steps() const {
+  return {.height = height_,
+          .width = width_,
+          .fine = zones_.fine,
+          .metric_input = zones_.metric_input,
+          .metric_by_pixel = by_pixel_.metric,
+          .metric = zones_.metric};
+}
+
 Done GmfssFlow::record_motion(Recorder& recorder, PipelineCache& pipelines, const Tensors& tensors) const {
-  const auto w = static_cast<std::uint32_t>(width_);
-  const auto h = static_cast<std::uint32_t>(height_);
   Chain chain(recorder, pipelines);
   const SizePush quarter = size_of(scales_[kQuarter]);
-  chain.run("gmflow_convex", std::array{zones_.mask, zones_.flow_quarter[0], zones_.fine}, quarter,
-            by_pixels(quarter));
-  for (std::uint32_t side = 0; side < 2; ++side) {
-    for (std::uint32_t level = 0; level < 3; ++level) {
-      const LevelPush push{.width = w >> level, .height = h >> level, .side = side, .reduced = 1U << level};
-      chain.run("gmfss_pair_flow", std::array{zones_.fine, tensors.motions[side][level]}, push,
-                {detail::groups_for(push.width), detail::groups_for(push.height), 1});
-    }
-  }
-  chain.run("gmfss_pair_metric_input", flag(by_pixel_.metric),
-            std::array{tensors.halves[0], tensors.halves[1], zones_.fine, zones_.metric_input},
-            SizePush{.width = w, .height = h}, {detail::groups_for(w), detail::groups_for(h), 1});
-  return chain.done();
+  chain.run("gmflow_convex", kConvexFactor, std::array{zones_.mask, zones_.flow_quarter[0], zones_.fine},
+            quarter, by_pixels(quarter));
+  if (!chain.done()) return chain.done();
+  return pair_steps().record_motions(recorder, pipelines, tensors);
 }
 
 Done GmfssFlow::record_metric(Recorder& recorder, PipelineCache& pipelines, const Tensors& tensors) const {
-  Chain chain(recorder, pipelines);
-  for (std::uint32_t side = 0; side < 2; ++side) {
-    for (std::uint32_t level = 0; level < 3; ++level) {
-      const LevelPush push{.width = static_cast<std::uint32_t>(width_) >> level,
-                           .height = static_cast<std::uint32_t>(height_) >> level,
-                           .side = side,
-                           .reduced = 1U << level};
-      chain.run("gmfss_pair_metric", std::array{zones_.metric, tensors.motions[side][level]}, push,
-                {detail::groups_for(push.width), detail::groups_for(push.height), 1});
-    }
-  }
-  return chain.done();
+  return pair_steps().record_metric(recorder, pipelines, tensors);
 }
 
 }  // namespace kirari::gpu::vk

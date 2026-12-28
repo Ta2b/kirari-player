@@ -1,11 +1,15 @@
 #version 450
-// GMFlow's convex upsampling (arXiv 2111.13680, after RAFT, arXiv 2003.12039): each fine vector of the flow
-// is a mean of the nine vectors around its token, zero outside the image, four times as long; the softmax of
-// its nine weights in float. The weights come in planes: neighbour after neighbour, 4 × 4 fine places each.
+// The convex upsampling of GMFlow (arXiv 2111.13680, after RAFT, arXiv 2003.12039) and of NeuFlow v2 (arXiv
+// 2408.10161): each fine vector of the flow is a mean of the nine vectors around its token, zero outside the
+// image, kFactor times as long; the softmax of its nine weights in float. The weights come in planes:
+// neighbour after neighbour, kFactor × kFactor fine places each.
 #extension GL_GOOGLE_include_directive : require
 #include "gmflow.glsl"
 
 layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(constant_id = 0) const int kFactor = 4;
+const int kPlaces = kFactor * kFactor;
 
 layout(std430, binding = 0) readonly buffer Mask { float16_t v[]; } mask;
 layout(std430, binding = 1) readonly buffer Flow { vec2 v[]; } flow;
@@ -24,12 +28,12 @@ void main() {
   [[unroll]] for (int tap = 0; tap < 9; ++tap) {
     const ivec2 to = at + ivec2(tap % 3, tap / 3) - 1;
     const bool inside = all(greaterThanEqual(to, ivec2(0))) && all(lessThan(to, size));
-    around[tap] = inside ? 4.0 * flow.v[side * plane + to.y * size.x + to.x] : vec2(0.0);
+    around[tap] = inside ? float(kFactor) * flow.v[side * plane + to.y * size.x + to.x] : vec2(0.0);
   }
-  [[dont_unroll]] for (int sub = 0; sub < 16; ++sub) {
+  [[dont_unroll]] for (int sub = 0; sub < kPlaces; ++sub) {
     float share[9], peak = -1e30;
     [[unroll]] for (int tap = 0; tap < 9; ++tap) {
-      share[tap] = float(mask.v[(side * 144 + tap * 16 + sub) * plane + place]);
+      share[tap] = float(mask.v[((side * 9 + tap) * kPlaces + sub) * plane + place]);
       peak = max(peak, share[tap]);
     }
     float total = 0.0;
@@ -39,6 +43,7 @@ void main() {
       total += by;
       sum += by * around[tap];
     }
-    fine.v[side * 16 * plane + (4 * at.y + sub / 4) * 4 * size.x + 4 * at.x + sub % 4] = sum / total;
+    const ivec2 to = kFactor * at + ivec2(sub % kFactor, sub / kFactor);
+    fine.v[side * kPlaces * plane + to.y * kFactor * size.x + to.x] = sum / total;
   }
 }

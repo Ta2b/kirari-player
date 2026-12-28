@@ -15,19 +15,14 @@
 
 namespace kirari::app::play {
 
-// What an engine plays of GMFSS: nothing, or its versions, NeuFlow's being under CUDA alone.
-struct GmfssSupport {
-  bool any = false;
-  bool neuflow = false;
-};
-// The installed versions that it plays.
+// The installed versions of GMFSS, for an engine that plays it (BackendCaps::gmfss).
 std::vector<GmfssVersion> offered_gmfss(GmfssMenuProbe& probe, std::span<const std::filesystem::path> dirs,
-                                        GmfssSupport support);
+                                        bool plays);
 
 std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh(const PlayOptions& options,
                                                                                  const PlayerPaths& paths,
                                                                                  const GpuFacts& gpu,
-                                                                                 GmfssSupport support,
+                                                                                 bool plays_gmfss,
                                                                                  GmfssMenuProbe probe);
 
 SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, bool source_hdr = false);

@@ -37,6 +37,7 @@
 
 namespace kirari::onnx {
 struct ArtcnnNative;
+struct GmfssPiecesManifest;
 }  // namespace kirari::onnx
 
 namespace kirari::gpu::vk {
@@ -48,6 +49,7 @@ class TfixFrames;
 struct ArtcnnKey;
 struct ArtcnnRunner;
 struct ArtcnnTimes;
+class GmfssMotion;
 struct GmfssPiecesKey;
 
 // What plays ArtCNN (nets/artcnn/backend.cpp).
@@ -217,7 +219,8 @@ class VulkanBackend final : public Backend {
   std::expected<Artifact, Refusal> build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_fused(const Artifact& artifact);
-  // GMFSS in pieces (nets/gmfss/backend.cpp): the manifest of its pair (".gmfsspieces") or of its fusion
+  // GMFSS in pieces (nets/gmfss/backend.cpp): the manifest of its pair (".gmfsspieces", ".neuflowpieces" for
+  // the one with NeuFlow) or of its fusion
   // (".gmfssgrid") builds the networks that it names; load joins them through the kernels of the pair
   // (nets/gmfss/pair_engine.h) or of the fusion (fusion_engine.h). load_gmfss: nothing for another engine.
   std::expected<Artifact, Refusal> build_gmfss(const ModelSpec& model, const ShapeSet& shapes,
@@ -225,6 +228,10 @@ class VulkanBackend final : public Backend {
   std::optional<std::expected<std::unique_ptr<Engine>, Refusal>> load_gmfss(const Artifact& artifact);
   std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_pair(const Artifact& artifact,
                                                                   const GmfssPiecesKey& key);
+  // The motion of a pair with GMFlow, from the networks of its cut.
+  std::expected<std::unique_ptr<GmfssMotion>, Refusal> load_gmflow(
+      const std::filesystem::path& manifest_path, const onnx::GmfssPiecesManifest& manifest,
+      std::vector<std::unique_ptr<VulkanEngine>>& pieces, bool metric_by_pixel);
   std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_fusion(const Artifact& artifact,
                                                                     const GmfssPiecesKey& key);
   // A network by the graph: everything that has no engine of its own.

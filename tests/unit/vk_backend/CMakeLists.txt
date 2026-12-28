@@ -61,6 +61,8 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_lowering_recipes_test.cpp
     net_gate_test.cpp
     net_gmfss_test.cpp
+    neuflow_kernels_test.cpp
+    neuflow_pieces_test.cpp
     net_hoist_test.cpp
     net_head_split_test.cpp
     net_output_trim_test.cpp

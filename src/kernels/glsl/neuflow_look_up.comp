@@ -1,0 +1,101 @@
+#version 450
+// What an iteration of NeuFlow v2 (arXiv 2408.10161) reads for a cell, by pixel: its correlations with the
+// cells of the other image around the place where its flow leads, its context, its state, its flow and the
+// radius. The correlations are computed when they are read: the volume of all the pairs of cells, with which
+// the network is written, holds 2 × 8160² values at 1080p for the 10² that a cell reads.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_control_flow_attributes : require
+
+layout(local_size_x = 8, local_size_y = 4) in;
+
+// The first iteration starts from the flow of the coarser scale and from a state of zero, each other one from
+// what the last one leaves.
+layout(constant_id = 0) const bool kFirst = false;
+
+const int kRadius = 4, kSide = 2 * kRadius + 1, kAcross = kSide + 1;
+const uint kLines = 16u;       // of the 128 channels to correlate
+const float kScale = 0.08838834764831845;  // 1 / √128
+const uint kContext = 64u, kLast = 80u, kMoving = 224u;  // channels of a cell, padding included
+const float kStateLimit = 4.0;
+
+layout(std430, binding = 0) readonly buffer Features { uvec4 v[]; } features;
+layout(std430, binding = 1) readonly buffer Context { float16_t v[]; } context;
+layout(std430, binding = 2) readonly buffer Start { float v[]; } start;     // in planes
+layout(std430, binding = 3) readonly buffer Last { float16_t v[]; } last;  // the flow's correction, the state
+layout(std430, binding = 4) buffer Flow { vec2 v[]; } flow;
+layout(std430, binding = 5) writeonly buffer Out { float16_t v[]; } moving;
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+} pc;
+
+f16vec2 halves(uint v) {
+  return unpackFloat2x16(v);
+}
+
+// The product of a cell's channels by those of cell k: float16 along a line, float from line to line.
+float product(uvec4 own[kLines], uint k) {
+  float sum = 0.0;
+  [[unroll]] for (uint i = 0u; i < kLines; ++i) {
+    const uvec4 other = features.v[k * kLines + i];
+    f16vec2 run = halves(own[i].x) * halves(other.x);
+    run = fma(halves(own[i].y), halves(other.y), run);
+    run = fma(halves(own[i].z), halves(other.z), run);
+    run = fma(halves(own[i].w), halves(other.w), run);
+    sum += float(run.x) + float(run.y);
+  }
+  return sum;
+}
+
+void main() {
+  const ivec2 size = ivec2(pc.width, pc.height), at = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(at, size))) return;
+  const uint plane = pc.width * pc.height, side = gl_WorkGroupID.z;
+  const uint cell = uint(at.y * size.x + at.x), here = side * plane + cell;
+  const vec2 led = kFirst ? vec2(start.v[2u * side * plane + cell], start.v[(2u * side + 1u) * plane + cell])
+                          : flow.v[here] + vec2(last.v[here * kLast], last.v[here * kLast + 1u]);
+  flow.v[here] = led;
+
+  // Beyond the image nothing is read, however far the flow leads.
+  const vec2 to = clamp(vec2(at) + led, vec2(-2 * kAcross), vec2(size + 2 * kAcross));
+  const vec2 low = floor(to), part = to - low;
+  const ivec2 corner = ivec2(low) - kRadius;
+  uvec4 own[kLines];
+  [[unroll]] for (uint i = 0u; i < kLines; ++i) own[i] = features.v[here * kLines + i];
+
+  const uint out_at = here * kMoving, others = (1u - side) * plane;
+  float above[kSide];
+  [[dont_unroll]] for (int r = 0; r < kAcross; ++r) {
+    const int y = corner.y + r;
+    float row[kAcross];
+    [[unroll]] for (int c = 0; c < kAcross; ++c) row[c] = 0.0;
+    if (y >= 0 && y < size.y) {
+      [[unroll]] for (int c = 0; c < kAcross; ++c) {
+        const int x = corner.x + c;
+        if (x >= 0 && x < size.x) row[c] = kScale * product(own, others + uint(y * size.x + x));
+      }
+    }
+    [[unroll]] for (int i = 0; i < kSide; ++i) {
+      const float across = mix(row[i], row[i + 1], part.x);
+      // Column by column, as the network orders the places around.
+      if (r > 0) moving.v[out_at + uint(i * kSide + r - 1)] = float16_t(mix(above[i], across, part.y));
+      above[i] = across;
+    }
+  }
+
+  uint next = out_at + uint(kSide * kSide);
+  [[unroll]] for (uint c = 0u; c < kContext; ++c) moving.v[next + c] = context.v[here * kContext + c];
+  next += kContext;
+  [[unroll]] for (uint c = 0u; c < kContext; ++c)
+    moving.v[next + c] =
+        kFirst ? float16_t(0.0)
+               : float16_t(clamp(float(last.v[here * kLast + 2u + c]), -kStateLimit, kStateLimit));
+  next += kContext;
+  moving.v[next] = float16_t(led.x);
+  moving.v[next + 1u] = float16_t(led.y);
+  moving.v[next + 2u] = float16_t(kRadius);
+  [[unroll]] for (uint c = next + 3u - out_at; c < kMoving; ++c) moving.v[out_at + c] = float16_t(0.0);
+}

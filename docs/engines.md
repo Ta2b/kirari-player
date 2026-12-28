@@ -293,6 +293,11 @@ where they pay off:
   nothing spilled: 192 to 216 vector registers on RDNA 4, 240 to 256 on RDNA 3. The matching near each token reads its
   keys as rows of sixteen there (`kernels/glsl/gmflow_local_columns.comp`): 1.3 ms less, 18.3 ms for all of GMFlow
   once the card has reached 3.1 GHz.
+  With NeuFlow v2 in GMFlow's place (`nets/gmfss/neuflow_motion.h`), the graphs are the encoder, NeuFlow's backbone, its
+  estimate at a sixteenth, one of its eight iterations at an eighth, the upsampling mask and the metric network. Our
+  kernels make what an iteration reads: the 81 correlations around the place that the motion points to, computed from
+  the features instead of a table of every pair (`kernels/glsl/neuflow_look_up.comp`). If the pieces are refused, RIFE
+  plays: the whole graph is not offered.
   For an image, the graphs are the four blocks of the IFNet and the GridNet. Our kernels join the blocks as they join
   RIFE's (`nets/gmfss/ifnet.h`): their inputs sampled from textures, what they find in one launch, and their first and
   last layers with the weights in registers: 6.25 → 2.45 ms on the L4 with matrices. The blocks take no kernel with
@@ -506,6 +511,9 @@ writes the enlarged image in place, without a duel: 0.30 to 0.45 ms each at 1080
 The last two Convs of the GridNet, a DepthToSpace between them, are linear together: they become one 5 × 5 from 64 to
 12 channels on the small grid (`lower/pass_join.cpp`), with weights of their own for the outermost pixels. An eighth of
 the products, and no tensor in between: 3.93 → 0.49 ms on the same card.
+
+With the three, a created image of Fortuna Union goes from 21.5 to 14.1 ms at 1080p on that card, and a pair from 26.2
+to 24.4 ms with GMFlow's local matching (`[.gmfss_fusion_bench]`, `[.gmfss_pair_bench]`).
 
 ### Products of eight rows (Intel)
 

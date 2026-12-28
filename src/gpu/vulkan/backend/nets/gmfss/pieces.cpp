@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
+#include "kernels/spec/gmfss.h"
 #include "onnx/gmfss_fused.h"
 
 namespace kirari::gpu::vk {
@@ -50,13 +51,27 @@ Done check_gmfss_piece(const lower::Graph& graph, const onnx::SplitPiece& want) 
   const auto same = [&](const std::vector<lower::TensorId>& got, const std::vector<onnx::SplitTensor>& list) {
     return std::ranges::equal(got, list, [&](lower::TensorId id, const onnx::SplitTensor& t) {
       const lower::Tensor& tensor = graph.tensors[id];
-      return tensor.name == t.name && tensor.type == lower::DataType::F16 &&
+      return tensor.name == t.name &&
+             tensor.type == (t.elem_type == 1 ? lower::DataType::F32 : lower::DataType::F16) &&
              std::ranges::equal(tensor.dims, t.dims);
     });
   };
   if (same(graph.inputs, want.inputs) && same(graph.outputs, want.outputs)) return {};
   return refuse(RefusalCode::InputMismatch,
                 std::format("GMFSS in pieces: \"{}\" has other tensors than expected", want.name));
+}
+
+bool gmfss_all_by_pixel(const lower::Graph& graph) {
+  return std::ranges::all_of(graph.outputs, [&](lower::TensorId id) {
+    return graph.tensors[id].dims[1] == kernels::kGmfssImagePlanes || gmfss_by_pixel(graph, id);
+  });
+}
+
+Done gmfss_submit(BackendQueue& queue, VulkanEngine& network, std::span<const BufferView> inputs,
+                  std::span<const BufferView> outputs) {
+  auto recording = network.net().recording(inputs, outputs);
+  if (!recording) return std::unexpected(recording.error());
+  return queue.submit(**recording);
 }
 
 std::expected<std::unique_ptr<Recording>, Refusal> gmfss_recording(

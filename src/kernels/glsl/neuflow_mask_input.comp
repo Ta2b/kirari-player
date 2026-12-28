@@ -1,0 +1,33 @@
+#version 450
+// What the convolutions of NeuFlow v2's upsampling read, by pixel: the flow, once the correction of the last
+// iteration is added to it, then the 128 channels of the image, which come in planes; fourteen channels of
+// zero fill the last sixteen.
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_control_flow_attributes : require
+
+layout(local_size_x = 64) in;
+
+const uint kFeatures = 128u, kLast = 80u, kOut = 144u;  // channels of a cell
+
+layout(std430, binding = 0) readonly buffer Last { float16_t v[]; } last;
+layout(std430, binding = 1) readonly buffer Features { float16_t v[]; } features;
+layout(std430, binding = 2) buffer Flow { vec2 v[]; } flow;
+layout(std430, binding = 3) writeonly buffer Out { float16_t v[]; } result;
+
+layout(push_constant) uniform Push {
+  uint plane;
+} pc;
+
+void main() {
+  const uint cell = gl_GlobalInvocationID.x, side = gl_WorkGroupID.y;
+  if (cell >= pc.plane) return;
+  const uint here = side * pc.plane + cell, to = here * kOut;
+  const vec2 whole = flow.v[here] + vec2(last.v[here * kLast], last.v[here * kLast + 1u]);
+  flow.v[here] = whole;
+  result.v[to] = float16_t(whole.x);
+  result.v[to + 1u] = float16_t(whole.y);
+  [[unroll]] for (uint c = 0u; c < kFeatures; ++c)
+    result.v[to + 2u + c] = features.v[(side * kFeatures + c) * pc.plane + cell];
+  [[unroll]] for (uint c = kFeatures + 2u; c < kOut; ++c) result.v[to + c] = float16_t(0.0);
+}

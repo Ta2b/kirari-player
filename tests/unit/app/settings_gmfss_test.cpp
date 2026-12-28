@@ -250,10 +250,8 @@ TEST_CASE("GMFSS: NeuFlow's version is offered where it plays, never in place of
   write_graph(dir / kGmfssPairFile, {"half0", "half1", "feature0_1", "feature1_1"});
   write_graph(dir / kGmfssFusionFile, {"out"});
   GmfssMenuProbe menu;
-  CHECK(offered_gmfss(menu, places, {.any = true, .neuflow = true}) ==
-        std::vector{GmfssVersion::FortunaUnion, GmfssVersion::NeuFlow});
-  CHECK(offered_gmfss(menu, places, {.any = true}) == std::vector{GmfssVersion::FortunaUnion});
-  CHECK(offered_gmfss(menu, places, {}).empty());
+  CHECK(offered_gmfss(menu, places, true) == std::vector{GmfssVersion::FortunaUnion, GmfssVersion::NeuFlow});
+  CHECK(offered_gmfss(menu, places, false).empty());
   CHECK(neuflow_fits(1920, 1080));
   CHECK_FALSE(neuflow_fits(2560, 1440));
   std::filesystem::remove_all(dir);

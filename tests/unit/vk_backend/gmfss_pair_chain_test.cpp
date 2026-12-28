@@ -1,8 +1,8 @@
 // GMFSS's pair in pieces end to end on the Vulkan backend, as a hidden test (a real model read in place): the
-// manifest derived (onnx/gmfss_pair_pieces.h), built and loaded, against the whole pair played in float by
-// lower's interpreter, output by output, on two moving synthetic images. The gaps of the whole pair in
-// float16 on the same backend are printed next to its own: they say what the images allow. Then a pair that
-// takes over what the one before made of the image that they share.
+// manifest derived (onnx/gmfss_pair_pieces.h, onnx/neuflow_pieces.h), built and loaded, against the whole
+// pair played in float by lower's interpreter, output by output, on two moving synthetic images. The gaps of
+// the whole pair in float16 on the same backend are printed next to its own: they say what the images allow.
+// Then a pair that takes over what the one before made of the image that they share.
 //   kirari_vk_backend_tests "[.gmfss_pair]"
 #include <algorithm>
 #include <array>
@@ -21,6 +21,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
 
 #include "backend_rig.h"
 #include "core/sha256.h"
@@ -37,7 +38,7 @@
 #include "lower/passes.h"
 #include "lower/shape.h"
 #include "net_rig.h"
-#include "onnx/gmfss_pair_pieces.h"
+#include "onnx/neuflow_pieces.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -191,25 +192,28 @@ Gap gap_of(const std::vector<float>& got, const std::vector<float>& want) {
 }  // namespace
 
 TEST_CASE("GMFSS: the pair in pieces against the interpreter", "[vk_backend][gmfss][.gmfss_pair]") {
-  const fs::path model = fs::path(KIRARI_GMFSS_MODEL_DIR) / "gmfss_fortuna_union_pair.onnx";
+  const GmfssGraphs graphs = GENERATE(from_range(kGmfssGraphs));
+  const fs::path model = graphs.pair();
   if (!fs::exists(model)) SKIP("no GMFSS pair: " << model.string());
   const TempDir dir("kirari-gmfss-pieces");
   // The pieces are written next to the pair they come from.
   const fs::path pair = dir.path() / "pair.onnx";
   fs::copy_file(model, pair);
-  const fs::path manifest = require_value(onnx::derive_gmfss_pair_pieces(pair, kH, kW));
+  const fs::path manifest = require_value(graphs.cut_pair(pair, kH, kW));
   const auto backend = make_backend(dir.path() / "cache");
   const std::vector<float> frames = moving_frames(0);
   const Outputs want = interpreted(pair, frames);
   const Outputs pieces = played(*backend, manifest, frames, true);
   const Outputs whole = played(*backend, pair, frames, false);
   // Measured on an L4 and a T4: 77.8 dB on the halved images, 87 on the features (the whole pair 71.9 on the
-  // T4); on the motions 39.4 for the whole pair, 39.7 for the pieces, 30.8 by the matrix units, which compare
-  // queries and keys in 8 bits.
-  constexpr double kImageDb = 75.0, kMotionDb = 28.0;
-  std::string report;
+  // T4). The motions with GMFlow, 39.4 for the whole pair, 39.7 for the pieces, 30.8 by the matrix units,
+  // which compare queries and keys in 8 bits; with NeuFlow, on the processor, 55 for the whole pair and the
+  // pieces.
+  constexpr double kImageDb = 75.0;
+  const double motion_db = graphs.cut_pair == onnx::derive_neuflow_pair_pieces ? 45.0 : 28.0;
+  std::string report = std::format("{}\n", graphs.name);
   for (const auto& [name, values] : want) {
-    const double least = name.starts_with("motion") ? kMotionDb : kImageDb;
+    const double least = name.starts_with("motion") ? motion_db : kImageDb;
     const Gap ours = gap_of(pieces.at(name), values);
     const Gap before = gap_of(whole.at(name), values);
     report += std::format("{:12} {:6.1f} dB, largest gap {:.3g} (whole pair: {:.1f} dB, {:.3g})\n", name,
@@ -222,13 +226,14 @@ TEST_CASE("GMFSS: the pair in pieces against the interpreter", "[vk_backend][gmf
 
 TEST_CASE("GMFSS: a pair that follows the last one gives what it gives on its own",
           "[vk_backend][gmfss][.gmfss_pair]") {
-  const fs::path model = fs::path(KIRARI_GMFSS_MODEL_DIR) / "gmfss_fortuna_union_pair.onnx";
+  const GmfssGraphs graphs = GENERATE(from_range(kGmfssGraphs));
+  const fs::path model = graphs.pair();
   if (!fs::exists(model)) SKIP("no GMFSS pair: " << model.string());
   const TempDir dir("kirari-gmfss-follows");
   const fs::path whole = dir.path() / "pair.onnx";
   fs::copy_file(model, whole);
   const auto backend = make_backend(dir.path() / "cache");
-  PlayedPair pair(*backend, require_value(onnx::derive_gmfss_pair_pieces(whole, kH, kW)));
+  PlayedPair pair(*backend, require_value(graphs.cut_pair(whole, kH, kW)));
   CHECK_FALSE(pair.engine().next_gmfss_pair(true));
   std::vector<float> next = moving_frames(1);
   std::vector<Tensor> alone = pair.outputs();
