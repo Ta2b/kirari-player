@@ -144,6 +144,9 @@ struct Target {
   bool matrix_wino = false;
   bool matrix_float_pace = false;
   bool matrix_columns_held = false;
+  // The other Convs on the same matrices, a window of the input per group (net/conv_window.h), taken with
+  // matrix_wino.
+  bool matrix_window = false;
   // The Convs whose weights stay in the registers of the subgroups offered, on 16 × 16 × 16 matrices
   // (net/conv_resident_matrix.h) and by Winograd F(2×2) (net/conv_resident_wino.h), by driver
   // (device/profile.h, take_matrix_resident).

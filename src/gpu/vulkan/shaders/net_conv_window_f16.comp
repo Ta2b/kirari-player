@@ -1,0 +1,148 @@
+#version 450
+// A Conv on cooperative matrices whose group multiplies one window of the input by the weights of every output
+// channel: strides of 1 and 2, any number of input channels.
+//
+// A group covers ROWS rows of 16 output pixels and every output channel: one subgroup of 32 per 16 of them. Its
+// invocations copy the window that these pixels read, KC input channels of it at a time, into shared memory;
+// then each subgroup reads its tiles of weights in the order of use, each for ROWS matrices of 16 input channels
+// by 16 pixels. The sums stay in registers; at the end each lane has eight channels of a pixel
+// (net_matrix_columns.glsl), which it writes at once. The last group of a row covers the last 16 columns: it
+// writes the values of its neighbour again where they overlap.
+//
+// With SPACE, the Conv that a 4 × 4 ConvTranspose with stride 2 became, with its DepthToSpace: each of the four
+// output pixels of an input pixel, a phase, has sixteen output channels per tile and reads its own 2 × 2 of the
+// 3 × 3. The other weights are zeros, neither stored nor multiplied, and the enlarged image is written in place.
+// Reference: lower/op_window.cpp (eval_conv).
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#include "net_tensor.glsl"
+#include "net_activation.glsl"
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+layout(local_size_x_id = 31) in;
+
+#include "net_conv_shape.glsl"
+#define KIRARI_ENTRY_HALVES
+#include "net_conv_entry.glsl"
+#include "net_conv_gate.glsl"
+layout(constant_id = 30) const uint ROWS = 4;    // rows of 16 pixels of a group, before a DepthToSpace
+layout(constant_id = 32) const uint COLUMNS_HELD = 0;  // 1: net_matrix_columns.glsl
+layout(constant_id = 33) const uint KC = 16;     // input channels of a window
+layout(constant_id = 34) const uint SPACE = 0;   // 2: phases
+
+const uint UP = SPACE == 2u ? 2u : 1u;     // output pixels of a computed pixel, in each direction
+const uint PHASES = UP * UP;
+const uint TAPS_Y = SPACE == 2u ? 2u : KH;  // of a phase
+const uint TAPS_X = SPACE == 2u ? 2u : KW;
+const uint TAPS = TAPS_Y * TAPS_X;
+const uint SIDE = 16u;
+const uint NT = COUT / PHASES / SIDE;      // tiles of 16 output channels: subgroups of the group
+const uint PACKS = KC / 8u;                // uvec4 of a pixel of the window
+// From a pixel of the window to the next: an odd number of 16 or 32 bytes, against conflicts between banks.
+const uint PITCH = PACKS + (PACKS / 4u + 1u) / 2u;
+const uint ACROSS = (SIDE - 1u) * SW + KW;                // columns of the window
+const uint WINDOW = ((ROWS - 1u) * SH + KH) * ACROSS;  // its pixels
+const uint SUMS = ROWS * PHASES;
+
+// [input channels / 16][phase][tap][output channels / 16], tiles of 16 outputs × 16 inputs
+layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+// 16 identical rows: the bias of the output channels.
+layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } source;
+// The tensors, by eight channels.
+layout(std430, binding = 4) readonly buffer Res { uvec4 v[]; } res;
+layout(std430, binding = 5) writeonly buffer Dst { uvec4 v[]; } dst;
+
+const uint MATRIX_Q = 32u;  // uvec4 of the sums of a subgroup, where they go through shared memory
+const uint WINDOW_Q = WINDOW * PITCH, SUMS_Q = COLUMNS_HELD == 1u ? 0u : NT * MATRIX_Q;
+shared uvec4 scratch[WINDOW_Q > SUMS_Q ? WINDOW_Q : SUMS_Q];
+#define MATRIX_VALUES_STRIDE (SW * PITCH)
+#include "net_matrix_columns.glsl"
+
+// Channels c0… of the window of the group, whose first output pixel is (y0, x0); zeros outside the frame.
+void copy_window(uint n, uint y0, uint x0, uint c0) {
+  for (uint i = gl_LocalInvocationIndex; i < WINDOW * PACKS; i += gl_WorkGroupSize.x) {
+    const uint pixel = i / PACKS;
+    const uint y = y0 * SH + pixel / ACROSS - PT;  // above the first row: beyond the last one
+    const uint x = x0 * SW + pixel % ACROSS - PL;
+    const bool inside = y < HIN && x < WIN;
+    const uvec4 pack =
+        source.v[inside ? (((n * HIN + y) * WIN + x) * CXP + c0) / 8u + i % PACKS : 0u];
+    scratch[pixel * PITCH + i % PACKS] = inside ? entry_halves(pack) : uvec4(0u);
+  }
+}
+
+// The products of the window in scratch, whose first sixteen channels are tile k0 of the input.
+void add_products(uint k0, inout MatrixSums sums[SUMS]) {
+  KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < KC / SIDE; ++k) {
+    [[unroll]] for (uint phase = 0u; phase < PHASES; ++phase) {
+      [[unroll]] for (uint tap = 0u; tap < TAPS; ++tap) {
+        const MatrixWeights w = matrix_weights((((k0 + k) * PHASES + phase) * TAPS + tap) * NT + MATRIX_GROUP);
+        // An odd output row or column of an enlarged image reads one input pixel further.
+        const uint down = phase / 2u + tap / TAPS_X;
+        const uint right = phase % 2u + tap % TAPS_X;
+        [[unroll]] for (uint row = 0u; row < ROWS; ++row) {
+          const MatrixValues x = matrix_values(((row * SH + down) * ACROSS + right) * PITCH + k * 2u);
+          sums[row * PHASES + phase] = matrix_multiply_add(w, x, sums[row * PHASES + phase]);
+        }
+      }
+    }
+  }
+}
+
+// The eight outputs of the lane, residual added, activated; pack: their place among those of a pixel.
+uvec4 activated(f16vec2 sums[4], uint pixel, uint pack) {
+  const uvec4 other = RESIDUAL == 1u ? res.v[pixel * (CRP / 8u) + pack] : uvec4(0u);
+  uvec4 line;
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    vec2 v = vec2(sums[k]);
+    if (RESIDUAL == 1u) v += vec2(unpackFloat2x16(other[k]));
+    if (ACT != kActNone) v = vec2(net_activate(ACT, v.x, ALPHA, LO, HI, 0.0), net_activate(ACT, v.y, ALPHA, LO, HI, 0.0));
+    line[k] = packFloat2x16(saturated_pair(v, -65504.0));
+  }
+  return line;
+}
+
+// The outputs of the group, whose first pixel is (y0, x0).
+void store_outputs(uint n, uint y0, uint x0, MatrixSums sums[SUMS]) {
+  vec2 own_bias[4];
+  lane_bias(0u, own_bias);
+  const uint pack = MATRIX_GROUP * 2u + MATRIX_HALF;
+  [[unroll]] for (uint i = 0u; i < SUMS; ++i) {
+    const uint row = y0 + i / PHASES;
+    if (row >= HOUT) continue;
+    f16vec2 v[4];
+    lane_outputs(sums[i], own_bias, 0u, NT * SIDE, MATRIX_GROUP * MATRIX_Q, v);
+    const uint line = UP * (n * HOUT + row) + i % PHASES / 2u;
+    const uint pixel = line * UP * WOUT + UP * (x0 + MATRIX_PIXEL) + i % PHASES % 2u;
+    dst.v[pixel * (CYP / 8u) + pack] = activated(v, pixel, pack);
+#ifndef KIRARI_MATRIX_EMULATED
+    // Every lane has read its own: the next matrix takes their place.
+    if (COLUMNS_HELD == 0u) subgroupBarrier();
+#endif
+  }
+}
+
+void main() {
+  const uint n = min(gl_WorkGroupID.z, N - 1u);
+  const uint y0 = min(gl_WorkGroupID.y, HOUT) * ROWS;
+  const uint x0 = min(gl_WorkGroupID.x * SIDE, WOUT - SIDE);
+  MatrixSums sums[SUMS];
+  [[unroll]] for (uint i = 0u; i < SUMS; ++i) sums[i] = matrix_sums(0.0);
+  [[dont_unroll]] for (uint c0 = 0u; c0 < CIN; c0 += KC) {
+    // Every subgroup has read the window before.
+    if (c0 != 0u) barrier();
+    copy_window(n, y0, x0, c0);
+    barrier();
+    add_products(c0 / SIDE, sums);
+  }
+  // Every subgroup has read the last window: the sums take its place.
+  if (COLUMNS_HELD == 0u) barrier();
+  store_outputs(n, y0, x0, sums);
+}

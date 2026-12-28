@@ -15,6 +15,7 @@ struct OptimizeOptions {
   std::int64_t transpose_conv_channels = 0;      // > 0: transposes_as_convs, before the fusions
   bool transpose_phases = false;                 // and one Conv without zeros per phase when it pays off,
   std::int64_t transpose_phases_min_pixels = 0;  // on an input of at least this many pixels
+  bool transpose_whole = false;                  // but a single Conv where one kernel skips its zeros
   bool input_nhwc = false;                       // inputs_as_nhwc, just before assign_layout
   std::int64_t input_nhwc_min_channels = 0;      // for an input of at least this many channels (both)
   bool input_nhwc_external = false;              // inputs_as_nhwc_external instead, after assign_layout
@@ -92,6 +93,12 @@ int fuse_gates(Graph& graph);
 // write of the largest image fewer.
 int fuse_spaces(Graph& graph);
 
+// 3 × 3 Conv without an activation whose fused DepthToSpace of two by two goes to a last 3 × 3 Conv alone, up
+// to four channels: one 5 × 5 Conv that writes the enlarged image, when it at least halves the products
+// (pass_join.cpp; the outermost pixels have weights of their own, kConvRim). round_half: a graph that stays
+// in float16 holds the joined weights rounded, like the GPU. Returns the number of pairs joined.
+int join_last_convs(Graph& graph, bool round_half);
+
 // LeakyRelu that only Convs read, as their image, and that no Conv took in its epilogue: its source has other
 // readers, like that of a residual block that activates before it convolves (GMFSS's GridNet, feature and
 // metric networks). Each reader applies it as it reads the source (ConvAttrs::in_slope): one pass over the
@@ -151,9 +158,12 @@ int promote_position_sums(Graph& graph);
 // (OptimizeOptions). Returns the number of ConvTranspose rewritten. phases: when the zero taps of the phases
 // exceed 40% of the single Conv (4 × 4 kernel of stride 2: 4 useful taps out of 9 per phase), s² Convs
 // without zeros, one per phase, of cout channels each (at most max_channels), concatenated in DCR order then
-// a DepthToSpace of block s; the DepthToSpace that is the output's single reader then stays in place.
+// a DepthToSpace of block s; the DepthToSpace that is the output's single reader then stays in place. whole:
+// a 4 × 4 of stride 2 and pads 1 between whole sixteens of channels stays a single Conv, whatever
+// max_channels, for a backend that skips its zeros and writes the enlarged image (net/conv_window.h);
+// except where a DepthToSpace or a SpaceToDepth reads its output.
 int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases = false,
-                        std::int64_t phases_min_pixels = 0);
+                        std::int64_t phases_min_pixels = 0, bool whole = false);
 
 // DepthToSpace followed by the SpaceToDepth of the same block and order that alone reads it: the two cancel
 // out, the producer of the DepthToSpace's input writes the SpaceToDepth's output (its shape). A ConvTranspose
@@ -200,6 +210,7 @@ struct PassStats {
   int activations = 0;
   int gates = 0;
   int spaces = 0;
+  int joined = 0;
   int input_activations = 0;
   int luma_chroma = 0;
   int grid_transposes = 0;

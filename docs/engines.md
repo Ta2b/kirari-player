@@ -288,8 +288,11 @@ where they pay off:
   in and out by rows or by columns, as Vulkan defines them, and only the softmaxes and the norms need the values of a
   query side by side. RADV on RDNA 4 gives each lane half a column of the sums, which is that; elsewhere those values
   cross shared memory. The same comparison decides. On an L4, 1080p, 900 MHz, crossing memory, the slower of the two:
-  GMFlow in 77 ms, against 389 for the portable kernels and 39 for NVIDIA's own. **Never timed on a Radeon.** Compiled by
-  ACO (Mesa 26.3.3), nothing spilled: 192 to 216 vector registers on RDNA 4, 240 to 256 on RDNA 3.
+  GMFlow in 77 ms, against 389 for the portable kernels and 39 for NVIDIA's own. On an R9700 (RADV, Mesa 26.3.3, 300 W),
+  they take a pair that follows from 78.7 to 33.6 ms at 1080p, and from 35.2 to 13.1 at 540 lines. Compiled by ACO,
+  nothing spilled: 192 to 216 vector registers on RDNA 4, 240 to 256 on RDNA 3. The matching near each token reads its
+  keys as rows of sixteen there (`kernels/glsl/gmflow_local_columns.comp`): 1.3 ms less, 18.3 ms for all of GMFlow
+  once the card has reached 3.1 GHz.
   For an image, the graphs are the four blocks of the IFNet and the GridNet. Our kernels join the blocks as they join
   RIFE's (`nets/gmfss/ifnet.h`): their inputs sampled from textures, what they find in one launch, and their first and
   last layers with the weights in registers: 6.25 → 2.45 ms on the L4 with matrices. The blocks take no kernel with
@@ -488,6 +491,21 @@ in shared memory, as `cN_wino` does; the network then reads and writes a fifth l
   sums keeps 52.4 dB on the harsh drawing: the gate turns the first half of the layers to float sums, 57.1 dB.
 - Offered by default under RADV, where the duel decides; elsewhere only with `KIRARI_AB_VK_MATRIX_WINO=1`, until a Radeon
   860M shows what AMD's Windows compiler makes of it. `=0` turns it off.
+
+### Windows of the input on matrices
+
+What `matrix_wino` leaves goes to the `window` kernel (`net/conv_window.h`, `net_conv_window_f16.comp`), on the same
+matrices and by the same columns of pixels: strides of 2, and inputs too wide for its shared memory. A group copies the
+window that 4 or 8 rows of 16 pixels read, some of its channels at a time, and multiplies it by the weights of every
+output channel. It joins the duel of each large layer.
+
+The 4 × 4 ConvTransposes with stride 2 that enlarge GMFSS's image become Convs with their DepthToSpace
+(`lower::transposes_as_convs`), of which more than half the weights are zeros. The variant `enlarge` leaves them out and
+writes the enlarged image in place, without a duel: 0.30 to 0.45 ms each at 1080p on an R9700.
+
+The last two Convs of the GridNet, a DepthToSpace between them, are linear together: they become one 5 × 5 from 64 to
+12 channels on the small grid (`lower/pass_join.cpp`), with weights of their own for the outermost pixels. An eighth of
+the products, and no tensor in between: 3.93 → 0.49 ms on the same card.
 
 ### Products of eight rows (Intel)
 

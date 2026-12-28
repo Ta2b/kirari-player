@@ -20,6 +20,7 @@
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
 #include "gpu/vulkan/backend/net/conv_resident_wino.h"
+#include "gpu/vulkan/backend/net/conv_window.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/presets.h"
 
@@ -327,6 +328,7 @@ std::vector<KernelChoice> challengers(const Target& target, std::span<const Kern
   for (const auto& [offered, untried] :
        {std::pair{target.lane_wino, detail::kLaneWino}, std::pair{target.resident, detail::kResident},
         std::pair{target.resident, detail::kHeldWino}, std::pair{target.matrix_wino, detail::kMatrixWino},
+        std::pair{target.matrix_window, detail::kWindow},
         std::pair{target.matrix_resident, detail::kResidentWino},
         std::pair{target.matrix_resident, detail::kMatrixResident},
         std::pair{target.matrix_resident && target.matrix_lanes, detail::kHeldSums},
@@ -355,6 +357,11 @@ const KernelChoice& recipe_choice(const Target& target, const KernelChoice& chos
   if (const auto planes = std::ranges::find(candidates, detail::kPlanes, &KernelChoice::variant);
       planes != candidates.end())
     return *planes;
+  // The Conv of an enlarged image: every other kernel multiplies its zeros, more than half of its weights.
+  if (const auto enlarge = std::ranges::find_if(
+          candidates, [](const KernelChoice& c) { return c.variant.starts_with(detail::kEnlarge); });
+      enlarge != candidates.end())
+    return *enlarge;
   // On a large grid, cN_wino in float16 sums (fused SPAN gate) goes ahead of everything: SPAN b8f64, RTX 4070
   // Ti, in playback, verification checked: 15.5 ms with c64_wino against 19.4 with coopmat_acc16 halo tiles
   // at 1080p, 3.65 against 4.51 ms at 540p. In float sums, at 64 channels, the choice stays. On a small grid,

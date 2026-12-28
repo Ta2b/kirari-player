@@ -39,7 +39,9 @@ kirari_add_module(vk_backend
     net/instance_norm.cpp
     net/lower.cpp
     net/conv_m8.cpp
+    net/conv_window.cpp
     net/conv_planes.cpp
+    net/conv_rim.cpp
     net/conv_matrix.cpp
     net/conv_matrix_wino.cpp
     net/conv_cn_wino.cpp
@@ -130,6 +132,7 @@ set(net_shaders
   "${shaders}/net_binary.comp"
   "${shaders}/net_conv.comp"
   "${shaders}/net_conv_reduce.comp"
+  "${shaders}/net_conv_rim.comp"
   "${shaders}/net_conv_transpose.comp"
   "${shaders}/net_concat.comp"
   "${shaders}/net_copy.comp"
@@ -156,6 +159,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_coopmat_acc16.comp"
     "${shaders}/net_conv_m8_f16.comp"
     "${shaders}/net_conv_matrix_wino_f16.comp"
+    "${shaders}/net_conv_window_f16.comp"
     "${shaders}/net_conv_wino_f16.comp"
     "${shaders}/net_conv_wino_f16p.comp"
     "${shaders}/net_conv_tiled_f16.comp"
@@ -227,6 +231,7 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_c32_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=32"
     "net_conv_c48_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=48"
     "net_conv_c64_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=64"
+    "net_conv_window_acc16|${shaders}/net_conv_window_f16.comp|KIRARI_MATRIX_ACC16"
     "net_conv_matrix_wino_acc16|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_ACC16"
     # Target::relay: SPAN's blocks with their weights in registers, one module per width (net/conv_relay.h,
     # kRelayChannels) and per form of net/matrix_form.h.

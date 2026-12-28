@@ -24,6 +24,7 @@
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
 #include "gpu/vulkan/backend/net/conv_resident_wino.h"
+#include "gpu/vulkan/backend/net/conv_window.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/params.h"
@@ -275,6 +276,8 @@ std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const Kern
   if (choice.variant == detail::kHeldStride) return conv_held_stride(index, choice);
   if (choice.variant == detail::kDepthwiseRun) return conv_depthwise(index, choice);
   if (choice.variant.starts_with(detail::kMatrixWino)) return conv_matrix_wino(index, choice);
+  if (choice.variant.starts_with(detail::kWindow) || choice.variant.starts_with(detail::kEnlarge))
+    return conv_window_matrix(index, choice);
   if (choice.variant.starts_with(detail::kLaneWino)) return conv_lane_wino(index, choice);
   if (choice.variant == detail::kRelay) return conv_relay(index);
   if (choice.variant == detail::kBlockEnd) return conv_block_end(index);
@@ -289,7 +292,8 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
   const bool plain = choice.variant == "default";
   switch (n.op) {
     case lower::OpKind::Conv:
-      return conv_variant(index, choice);
+      if (auto done = conv_variant(index, choice); !done) return done;
+      return conv_rim(index);
     case lower::OpKind::ConvTranspose:
       return conv_transpose(index, choice);
     default:

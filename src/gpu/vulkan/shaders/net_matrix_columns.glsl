@@ -8,11 +8,15 @@
 // Under KIRARI_MATRIX_EMULATED, the same products written out, on any device, for the parity tests on a CPU driver.
 //
 // The includer declares scratch (shared, uvec4), weights (float16_t v[], tiles of 256 by rows of outputs), bias (float
-// v[], sixteen identical rows) and COLUMNS_HELD before it. A matrix takes 32 uvec4 of scratch, a pixel after the other.
+// v[], sixteen identical rows) and COLUMNS_HELD before it. A matrix takes 32 uvec4 of scratch, a pixel after the other;
+// MATRIX_VALUES_STRIDE says how many lie from a pixel of the values to the next, where they are not alone there.
 #ifndef KIRARI_NET_MATRIX_COLUMNS_GLSL
 #define KIRARI_NET_MATRIX_COLUMNS_GLSL
 
 const uint MATRIX_LANES = 32u;
+#ifndef MATRIX_VALUES_STRIDE
+#define MATRIX_VALUES_STRIDE 2u
+#endif
 
 #ifdef KIRARI_MATRIX_ACC16
 #define KIRARI_SUM float16_t
@@ -40,7 +44,7 @@ MatrixWeights matrix_weights(uint tile) {
 }
 MatrixValues matrix_values(uint at) {
   MatrixValues x;
-  coopMatLoad(x, scratch, at, 2u, gl_CooperativeMatrixLayoutColumnMajor);
+  coopMatLoad(x, scratch, at, MATRIX_VALUES_STRIDE, gl_CooperativeMatrixLayoutColumnMajor);
   return x;
 }
 #define matrix_multiply_add(w, x, s) coopMatMulAdd(w, x, s)
@@ -68,7 +72,8 @@ MatrixSums matrix_multiply_add(uint w, uint x, MatrixSums s) {
   float sums[8];
   [[unroll]] for (uint e = 0u; e < 8u; ++e) sums[e] = float(s.v[e]);
   KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < 16u; ++k) {
-    const float value = unpackHalf2x16(scratch[x + MATRIX_LANE % 16u * 2u + k / 8u][k % 8u / 2u])[k % 2u];
+    const uvec4 pack = scratch[x + MATRIX_LANE % 16u * MATRIX_VALUES_STRIDE + k / 8u];
+    const float value = unpackHalf2x16(pack[k % 8u / 2u])[k % 2u];
     [[unroll]] for (uint e = 0u; e < 8u; ++e)
       sums[e] += value * float(weights.v[w * 256u + (MATRIX_LANE / 16u * 8u + e) * 16u + k]);
   }

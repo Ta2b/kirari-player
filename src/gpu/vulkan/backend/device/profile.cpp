@@ -246,7 +246,8 @@ bool take_matrix_wino(DeviceProfile& profile, bool forced) {
   if (!t.matrix_units || !t.f16_math || net::detail::matrix_subgroup(t) != 32) return false;
   t.matrix_float_pace = profile.family == GpuFamily::AmdRdna3;
   t.matrix_columns_held = profile.matrix_columns == MatrixColumns::Held;
-  set_lowering_recipe(profile, &net::Target::matrix_wino, "wino-colonnes");
+  t.matrix_window = true;
+  set_lowering_recipe(profile, &net::Target::matrix_wino, "wino-columns-windows");
   return true;
 }
 

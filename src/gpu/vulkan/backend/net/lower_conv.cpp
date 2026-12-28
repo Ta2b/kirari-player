@@ -24,6 +24,7 @@
 #include "gpu/vulkan/backend/net/conv_relay.h"
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
+#include "gpu/vulkan/backend/net/conv_window.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
@@ -327,10 +328,11 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
 }
 
 // The variants behind the direct kernel, which stays their reference. First that of an input stored in planes
-// (net/conv_planes.h), alone for such an input and taken before any other (tune/deduced.h, recipe_choice).
-// Then those that only the autotuner picks: tiles in shared memory (KIRARI_CONV_TILED; tune/deduced.cpp takes
-// them on small grids), products of eight rows (net/conv_m8.h), Winograd of the 3 × 3 from 16 to 64 channels
-// (net/conv_cn_wino.h), Winograd with several tiles per invocation (net/conv_wino_tiles.h), float-sum twins
+// (net/conv_planes.h), alone for such an input and taken before any other (tune/deduced.h, recipe_choice),
+// like the one that enlarges an image in one dispatch (net/conv_window.h). Then those that only the
+// autotuner picks: tiles in shared memory (KIRARI_CONV_TILED; tune/deduced.cpp takes them on small grids),
+// products of eight rows (net/conv_m8.h), Winograd of the 3 × 3 from 16 to 64 channels (net/conv_cn_wino.h),
+// Winograd with several tiles per invocation (net/conv_wino_tiles.h), float-sum twins
 // (net/conv_float_twins.h), weights kept in the registers of a subgroup (net/conv_resident.h; on matrices,
 // net/conv_resident_matrix.h, net/conv_held_sums.h) or of a group (net/conv_held_wino.h), Winograd F(4×4),
 // one tile per lane (net/conv_lane_wino.h) or on matrices (net/conv_matrix_wino.h), and the kernels of SPAN's
@@ -339,6 +341,7 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
 void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
   detail::add_planes_candidates(graph, node, target, out);
+  detail::add_window_candidates(graph, node, target, out);
   add_tiled_candidates(graph, node, target, out);  // just behind the direct kernel and Winograd
   detail::add_wino_tiles_candidates(out);          // just behind the winograd ones, before any matrix variant
   detail::add_float_twins(target, out);            // behind them: the earlier candidates keep their order
@@ -512,6 +515,7 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
          .window = win ? std::optional<Window>(*win) : std::nullopt,
          .direct_epilogue = direct_epilogue_eligible(graph, node)},
         matrix);
+    if (node.inputs.size() > lower::kConvRim) detail::keep_float_sums(matrix);
   }
   // Fewer than 4 output channels: a tile of 16 only keeps one in 16 at 4, and the direct kernel, which reads
   // the input once, goes first (TemporalFix, last Conv 32 → 1 at 540 × 960 × 6: 2.30 ms in coopmat_tb,

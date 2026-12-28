@@ -225,11 +225,12 @@ TEST_CASE("Duel: with cooperative matrices, their Winograd, in the sums that sui
                            bool forced = false) {
     const bool done = take_matrix_wino(profile, forced);
     CHECK(done == profile.target.matrix_wino);
-    CHECK((profile.key == (done ? "k:wino-colonnes" : "k")));
-    CHECK((profile.stable_key == (done ? "s:wino-colonnes" : "s")));
+    CHECK((profile.key == (done ? "k:wino-columns-windows" : "k")));
+    CHECK((profile.stable_key == (done ? "s:wino-columns-windows" : "s")));
     const std::vector<net::KernelChoice> options = require_value(net::candidates(graph, 1, profile.target));
-    const std::vector<net::KernelChoice> untried =
-        net::challengers(profile.target, options, products, strict);
+    std::vector<net::KernelChoice> untried = net::challengers(profile.target, options, products, strict);
+    // The windows on the same matrices, another challenger (net_conv_window_test.cpp).
+    std::erase_if(untried, [](const net::KernelChoice& c) { return c.variant.starts_with("window"); });
     REQUIRE(untried.size() <= 1U);
     return untried.empty() ? net::KernelChoice{} : untried.front();
   };

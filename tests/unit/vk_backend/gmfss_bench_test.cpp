@@ -109,7 +109,10 @@ class Played {
       for (int i = 0; i < count; ++i) turn();
       require_ok(backend_->context().wait_on_host(backend_->queue().last(), std::chrono::minutes(5)));
     };
-    run(6);  // every set of tensors of a pair
+    // Every set of tensors of a pair, and the second that a Radeon card takes to reach its clock.
+    const auto warm = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    do run(6);
+    while (std::chrono::steady_clock::now() < warm);
     const auto start = std::chrono::steady_clock::now();
     run(turns);
     const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - start;
@@ -381,8 +384,8 @@ TEST_CASE("GMFSS: GMFlow gives the same bits each time at 1080p", "[.gmfss_flow_
       require_value(matrix_units_agree(context, backend->memory(), *pipelines, backend->profile(), weights));
   std::cout << std::format(
       "  against the kernels of every card: tokens {:.1f} dB at an eighth, {:.1f} dB at a quarter, "
-      "flow {:.1f} dB\n",
-      agreement.tokens[kEighth], agreement.tokens[kQuarter], agreement.flow);
+      "flow {:.1f} dB, near each token {:.1f} dB\n",
+      agreement.tokens[kEighth], agreement.tokens[kQuarter], agreement.flow, agreement.near);
   const std::unique_ptr<GmfssFlow> flow = require_value(
       GmfssFlow::create(context, backend->memory(), weights, kFull.h, kFull.w, {}, &backend->profile()));
   const DrawnFeatures features(context, backend->memory(), *flow);

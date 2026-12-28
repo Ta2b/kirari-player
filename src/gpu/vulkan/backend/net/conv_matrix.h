@@ -56,6 +56,11 @@ struct MatrixShape {
 // (matrix_fill_first).
 void add_matrix_candidates(const Target& target, const MatrixShape& shape, std::vector<KernelChoice>& out);
 
+// Two layers joined in one (lower::kConvRim) are the last of their network: the float16 sums, which cost its
+// image more than the rest of its layers together, leave the list, and the float sums of the same halo tiles
+// go first.
+void keep_float_sums(std::vector<KernelChoice>& matrix);
+
 // Subgroup size of the cooperative matrices: 32 required when the device allows it (the WMMA of RDNA in
 // wave32, like llama.cpp; the AMD driver advertises 64 by default), otherwise the driver's.
 std::uint32_t matrix_subgroup(const Target& target);

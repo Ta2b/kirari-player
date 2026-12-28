@@ -84,6 +84,7 @@ kirari_add_spirv(kirari_vk_compute
     "${glsl}/gmflow_convex.comp"
     "${glsl}/gmflow_global.comp"
     "${glsl}/gmflow_global_columns.comp"
+    "${glsl}/gmflow_local_columns.comp"
     "${glsl}/gmflow_global_matrix.comp"
     "${glsl}/gmflow_keys_matrix.comp"
     "${glsl}/gmflow_local.comp"

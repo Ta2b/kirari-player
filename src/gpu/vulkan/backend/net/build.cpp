@@ -209,12 +209,13 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
   }
   // The ConvTransposes become Convs (at most 16 tiles of 16 channels, net/lower_conv.cpp): one per phase when
   // it pays off, without matrices only on a large input (kPhasesMinPixelsWithoutMatrices); otherwise a single
-  // 3 × 3, which Winograd takes. An input that only Convs read is copied into Nhwc16, the layout they require
-  // (the first Conv of a DistilDRBA block).
+  // 3 × 3, which Winograd takes, or the kernel of net/conv_window.h (Target::matrix_window). An input that
+  // only Convs read is copied into Nhwc16, the layout they require (the first Conv of a DistilDRBA block).
   const lower::OptimizeOptions options{
       .transpose_conv_channels = 256,
       .transpose_phases = true,
       .transpose_phases_min_pixels = target.matrix_units ? 0 : kPhasesMinPixelsWithoutMatrices,
+      .transpose_whole = target.matrix_window,
       // Without matrices, the copy only for 64 channels or more, where the Conv by tiles pays for it
       // (DistilDRBA at 1080p, RTX 4070 Ti with --vk-no-matrix: heads of blocks 1 and 2, 0.174 → 0.022 + 0.084
       // ms and 0.459 → 0.128 + 0.253 ms); the inputs of TemporalFix and RIFE, narrower, lost with it (0.3 ms

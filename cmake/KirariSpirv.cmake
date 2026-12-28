@@ -60,7 +60,8 @@ if(NOT KIRARI_SPIRV_OPT)
   endif()
   message(STATUS "spirv-opt not found: the Winograd convolution shaders stay unoptimised")
 endif()
-set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_c48_wino_f16 net_conv_c64_wino_f16
+set(KIRARI_SPIRV_OPT_APART net_conv_window_f16 net_conv_window_acc16
+    net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_c48_wino_f16 net_conv_c64_wino_f16
     net_conv_c96_wino_f16 net_conv_c16_wino_f32 net_conv_c32_wino_f32 net_conv_c48_wino_f32 net_conv_c64_wino_f32
     net_conv_c96_wino_f32 net_conv_matrix_wino_f16 net_conv_matrix_wino_acc16 net_conv_resident_wino_f16
     net_conv_resident_wino_f16_by8 net_conv_resident_wino_acc16 net_conv_resident_wino_acc16_by8
