@@ -243,6 +243,9 @@ where they pay off:
   written nowhere (`fused_entry_rows.glsl`), one for a block's last layer and what it gives (`rife_fused_corners.glsl`).
   With the convolutions of "Weights kept in registers, on cooperative matrices" between them, a new image takes
   9.8 → 5.8 ms on the L4 and 15.9 → 8.6 on the T4 (RIFE 4.22 lite: 10.0 → 5.4 on the L4).
+  The glue of a small block waits for the memory of the card rather than for its products: it reads a few pixels in each
+  square of sixteen, all over four images. That of the first block takes 0.28 ms on the L4, and 0.04 if every read falls
+  on the same pixels. More groups or fewer, from 15 to 240, change nothing to it.
   The encoder has two kernels. On NVIDIA's cards, `rife_fused_encode_rows.comp` follows CUDA's order: a group goes down
   a strip of the image, a row of each layer per step, and only a few rows of a layer exist at once, in shared memory
   (`fused_encode_rows.glsl`, which TemporalFix's encoder shares); 0.53 → 0.28 ms per image on the L4, 1.11 → 0.55 on
