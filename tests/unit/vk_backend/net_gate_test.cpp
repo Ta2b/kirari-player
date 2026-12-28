@@ -179,6 +179,25 @@ TEST_CASE("End-to-end gate: the layers of untried kernels are given back a quart
   CHECK(GateVerdict::FullPrecision < GateVerdict::Reference);
 }
 
+TEST_CASE("End-to-end gate: the matrix Winograd turns to float sums before any layer is given back",
+          "[vk_backend][net][gate][no_device]") {
+  using vk::net::GateVerdict;
+  using vk::net::KernelChoice;
+  const KernelChoice halves{.variant = "matrix_wino_acc16", .tuning = {4, 1, 1}};
+  const KernelChoice floats{.variant = "matrix_wino", .tuning = {4, 1, 1}};
+  const KernelChoice known{.variant = "coopmat"};
+  const std::vector<KernelChoice> tuned(4, halves);
+  const std::vector<vk::net::GateSet> order =
+      vk::net::gate_order(tuned, std::vector(4, known), std::vector(4, KernelChoice{.variant = "direct"}));
+  REQUIRE(order.size() == 7U);
+  CHECK(order[0].choices == tuned);
+  CHECK(order[1].choices == std::vector{floats, floats, halves, halves});
+  CHECK(order[1].verdict == GateVerdict::GivenBack);
+  CHECK(order[2].choices == std::vector(4, floats));
+  CHECK(order[3].choices == std::vector{known, floats, floats, floats});
+  CHECK(order[6].choices == std::vector(4, known));
+}
+
 // The same with a network: the strict gate takes back what float16 sums lose, up to the known choices, and no
 // further.
 TEST_CASE("End-to-end gate: refused choices end on the known ones, not on the reference kernels",

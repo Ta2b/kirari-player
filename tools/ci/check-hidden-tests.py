@@ -27,6 +27,7 @@ MANUAL = {
     ("vk_backend", "coopmat_grids_bench"): "coopmat on small grids bench, times to read",
     ("vk_backend", "drba_fused_bench"): "fused DistilDRBA bench, times to read",
     ("vk_backend", "queues_bench"): "compute queues bench, the same network on each queue, times to read",
+    ("vk_backend", "span_waves_bench"): "SPAN in each number of waves bench, times to read",
     ("vk_backend", "tfix_fused_bench"): "fused TemporalFix bench, times and profile to read",
     ("vk_backend", "artcnn_bench"): "ArtCNN bench, its kernel against the graph, times to read",
     ("vk_backend", "drba_heads_bench"): "DistilDRBA block heads bench, times to read",

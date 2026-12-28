@@ -225,16 +225,21 @@ TEST_CASE("Duel: with cooperative matrices, their Winograd, in the sums that sui
                            bool forced = false) {
     const bool done = take_matrix_wino(profile, forced);
     CHECK(done == profile.target.matrix_wino);
-    CHECK((profile.key == (done ? "k:wino-matrices" : "k")));
-    CHECK((profile.stable_key == (done ? "s:wino-matrices" : "s")));
+    CHECK((profile.key == (done ? "k:wino-colonnes" : "k")));
+    CHECK((profile.stable_key == (done ? "s:wino-colonnes" : "s")));
     const std::vector<net::KernelChoice> options = require_value(net::candidates(graph, 1, profile.target));
     const std::vector<net::KernelChoice> untried =
         net::challengers(profile.target, options, products, strict);
     REQUIRE(untried.size() <= 1U);
     return untried.empty() ? net::KernelChoice{} : untried.front();
   };
-  // Float sums and weights in columns on RDNA 3; float16 sums and weights in rows on a GeForce, when forced.
-  CHECK(offered(radeon) == net::KernelChoice{.variant = "matrix_wino", .tuning = {4, 1, 1}});
+  // Float sums on RDNA 3, float16 ones on RDNA 4; the sums read in the registers where
+  // a lane is known to hold a half column; float16 sums on a GeForce, when forced.
+  CHECK(offered(radeon) == net::KernelChoice{.variant = "matrix_wino", .tuning = {4, 1, 0}});
+  DeviceProfile rdna4 = radeon;
+  rdna4.family = GpuFamily::AmdRdna4;
+  rdna4.matrix_columns = MatrixColumns::Held;
+  CHECK(offered(rdna4) == net::KernelChoice{.variant = "matrix_wino_acc16", .tuning = {4, 1, 1}});
   DeviceProfile geforce = radeon;
   geforce.family = GpuFamily::NvidiaAda;
   geforce.driver = DriverKind::NvidiaProprietary;

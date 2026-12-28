@@ -459,21 +459,29 @@ transformed input is shared through shared memory and written nowhere else. It a
 (`net/conv_gate.h`): the 1 × 1, its tanh and the product with the residual run in the same dispatch, on outputs that stay
 in shared memory, as `cN_wino` does; the network then reads and writes a fifth less.
 
-- Forms: float sums (`matrix_wino`) or float16 sums (`matrix_wino_acc16`), tiles of 4 × 4 outputs or 4 × 2, weights in
-  columns on AMD, whose lanes each read one column of B. 32 KB of shared memory hold 64 channels, gate included.
+- The sums are matrices of outputs by pixels: each lane then takes eight channels of one pixel, what the tensor stores
+  side by side. On RDNA 4 under RADV it finds them in its registers (`COLUMNS_HELD`); elsewhere a store by columns
+  hands them over through shared memory.
+- Forms: float sums (`matrix_wino`) or float16 sums (`matrix_wino_acc16`), tiles of 4 × 4 outputs or 4 × 2. 32 KB of
+  shared memory hold 64 channels, gate included. On an R9700 the float16 sums take 8 to 15 % less, and go first there.
+- It runs by bands of rows ("In waves", below), its gate included.
 - Points 0, ∞, ±√½ and ±√2, whose squares are powers of two: most sums of the input transform are then exact in
   float16. In SPAN b5f48, others lose more: ±1 and ±2, 3.0 dB; ±½ and ±1, 1.8; ±⅝ and ±1¼, 2.0; ±¾ and ±1⅜, 3.5.
 - Parity: every form, tile, epilogue and frame that no group fills against the interpreter; on lavapipe, the products
   are written out. The strict gate never sees it.
-- Compiled by ACO (Mesa 26.3.3), 64 → 64, nothing spilled, in vector cycles for 16 pixels: 1,602 on RDNA 3.5 and 983 on
-  RDNA 4, against 5,023 and 2,690 for the best plain matrix kernel; 2,387 and 1,526 with SPAN's gate. 44 to 45 KB of
-  code, 24 to 25 with the gate, of which a group inside the image runs 1,800 to 2,400 instructions: the rest is for the
-  edges.
+- On an R9700 (RADV, Mesa 26.3.3), 64 → 64 at 540 × 960 takes 233 µs with float16 sums, 300 with float ones. Of those
+  300, the input transform takes about 80, the products 75 to 95, the values that they read from shared memory 50, the
+  weights 15, and the outputs the rest; a tensor that stays in the cache saves 15. ACO's cycles announce 125 µs: they
+  leave out the width of the loads. A subgroup that keeps two tiles of 16 outputs, to read the values half as often,
+  loses 7 to 40 %.
 - **On NVIDIA cards it loses to `cN_wino`**, at 900 MHz and 540 × 960: 64 → 64 in 2.64 ms against 2.96 here on a T4, 1.05
   against 1.14 on an L4; 48 → 48 in 1.69 against 1.93, and 0.56 against 0.74. Each group reads its weights again, 0.8 to
   1.2 KB per pixel. Only SPAN's first layer gains (12 → 64 on an L4: 0.54 ms, 0.39 here), and the whole network does not.
-- **Never timed on an AMD card.** Offered by default under RADV, where the duel decides; elsewhere only with
-  `KIRARI_AB_VK_MATRIX_WINO=1`, until a Radeon 860M shows what AMD's Windows compiler makes of it. `=0` turns it off.
+- On the same R9700, SPAN at 1080p as the player builds it: Sharp1 Performance 7.5 → 4.8 ms, Sharp1 Balanced
+  9.1 → 8.3, against the earlier form of this kernel, which took whole images. Sharp1 Performance in five waves of
+  float16 sums keeps 51.9 dB on the harsh drawing: the gate turns the first half of the layers to float sums, 56.4 dB.
+- Offered by default under RADV, where the duel decides; elsewhere only with `KIRARI_AB_VK_MATRIX_WINO=1`, until a Radeon
+  860M shows what AMD's Windows compiler makes of it. `=0` turns it off.
 
 ### Products of eight rows (Intel)
 
@@ -608,7 +616,8 @@ that has a kernel by bands takes it, whatever its duel said. A duel has no way t
 Vulkan does not give the size of the cache: when a network is built, the backend times it whole, whole again with
 `from_image` and `joined`, then in 3 to 12 waves, and keeps the simplest within a hundredth of the fastest
 (`tune/wave_choice.h`). The end-to-end gate judges it against the first; if it refuses it, layers go back to the
-kernels of the first, a quarter of them more each time, from the input on. The log gives each time.
+kernels of the first, a quarter of them more each time, from the input on, once float sums where they had float16 ones
+are not enough. The log gives each time.
 
 - Forms: float16 sums, reduced precision; the strict gate never sees them. What whole networks lose: "Fidelity of the
   Winograd and resident kernels".

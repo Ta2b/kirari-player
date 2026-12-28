@@ -212,7 +212,7 @@ class Lowerer {
                                                      const std::array<std::uint32_t, 4>& settings);
   void emit_wino(std::size_t index, detail::WinoConv conv, std::string_view shader,
                  std::vector<std::byte> weights, std::vector<std::byte> biases,
-                 const std::array<std::uint32_t, 3>& groups);
+                 std::vector<std::uint32_t> push, const std::array<std::uint32_t, 3>& groups);
   // matrix_wino variants, Winograd F(4×4, 3×3) on cooperative matrices (net/conv_matrix_wino.cpp).
   std::expected<void, Refusal> conv_matrix_wino(std::size_t index, const KernelChoice& choice);
   // lane_wino variants, the same Winograd with one tile per lane (net/conv_lane_wino.cpp).
