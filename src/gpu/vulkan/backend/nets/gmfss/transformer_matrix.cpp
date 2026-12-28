@@ -14,6 +14,7 @@
 #include "gpu/vulkan/backend/device/family.h"
 #include "gpu/vulkan/backend/nets/gmfss/chain.h"
 #include "gpu/vulkan/backend/nets/gmfss/flow_tiles.h"
+#include "gpu/vulkan/backend/nets/gmfss/key_bytes.h"
 #include "gpu/vulkan/backend/nets/gmfss/tiled_scales.h"
 #include "gpu/vulkan/backend/nets/gmfss/transformer_columns.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
@@ -26,9 +27,6 @@ using gmflow::Chain;
 using gmflow::flag;
 using gmflow::kPassRows;
 using kernels::gmflow::kTile;
-
-constexpr std::uint32_t kKeyTiles = 16;                     // of a group of gmflow_keys_matrix.comp
-constexpr VkDeviceSize kKeyBytes = VkDeviceSize{272} * 16;  // of a tile: gmflow_matrix.glsl, kKeyLines
 
 // What a family of cards takes. The groups of the attention fill a processor, whose shared memory holds the
 // tiles of two of them or, on Turing, of one: that one then takes all its subgroups.
@@ -48,16 +46,6 @@ Kernels kernels_of(GpuFamily family) {
       .attention = "gmflow_attention_matrix", .mlp = "gmflow_mlp_matrix", .queries = 4, .by_processor = 2};
 }
 
-struct KeysPush {
-  VkDeviceAddress tokens;
-  VkDeviceAddress padding;
-  VkDeviceAddress values;
-  VkDeviceAddress scales;
-  VkDeviceAddress centre;
-  VkDeviceAddress order;
-  std::uint32_t tiles;
-  std::uint32_t images;
-};
 struct AttentionPush {
   VkDeviceAddress queries;
   VkDeviceAddress values;
@@ -93,7 +81,7 @@ class MatrixTransformer final : public GmflowTransformer {
 
   Room room(std::size_t scale) const override {
     const gmflow::TiledScale& s = scales_[scale];
-    return {.tokens = s.rows * gmflow::kTokenBytes, .keys = s.rows / kTile * kKeyBytes};
+    return {.tokens = s.rows * gmflow::kTokenBytes, .keys = gmflow::key_bytes(s)};
   }
 
   Entry entry(std::size_t scale) const override {
@@ -163,18 +151,8 @@ Done MatrixTransformer::record(Recorder& recorder, PipelineCache& pipelines, std
   for (std::size_t block = first; block < last; ++block) {
     const gmflow::TiledWindows& w = s.of(shifted_, block);
     const std::uint32_t tiles = w.tiles * s.images;
-    chain.reach("gmflow_keys_matrix", {},
-                Reached{.reads = std::array{zones.tokens, centres_[block], w.order},
-                        .writes = std::array{zones.tokens, zones.keys}},
-                KeysPush{.tokens = at(zones.tokens),
-                         .padding = at(zones.tokens),
-                         .values = at(zones.keys),
-                         .scales = at(zones.keys),
-                         .centre = at(centres_[block]),
-                         .order = at(w.order),
-                         .tiles = w.tiles,
-                         .images = s.images},
-                {std::min(processors_, divided_up(tiles, kKeyTiles)), 1, 1});
+    gmflow::write_key_bytes(chain, context_, w, s.images, zones.tokens, centres_[block], zones.keys,
+                            processors_);
     const auto attention = [&](std::size_t layer, const BufferView& queries, const BufferView& to,
                                bool cross) {
       const BufferView& jobs = w.jobs[cross ? 1 : 0];

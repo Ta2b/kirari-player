@@ -3,7 +3,8 @@
 //
 // Tokens are compared by tiles of 32, those of a window side by side (tiled_scales.h). The matrices are
 // loaded and stored by rows or by columns, as Vulkan defines them: the kernels run on any card with products
-// of 16 × 16 × 16 float16 by subgroups of 32 (MatrixColumns).
+// of 16 × 16 × 16 float16 by subgroups of 32 (MatrixColumns). With DeviceProfile::matrix_bytes, queries and
+// keys are compared in 8 bits (key_bytes.h).
 #pragma once
 
 #include <expected>

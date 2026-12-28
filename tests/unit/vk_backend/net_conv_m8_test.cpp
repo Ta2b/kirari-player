@@ -171,6 +171,8 @@ TEST_CASE("Profile: tiles of eight rows read in the driver's properties",
   const vk::MatrixTiles r = vk::matrix_tiles(rdna3);
   CHECK(r.f32_sums);
   CHECK(r.f16_sums);
+  CHECK(r.s8_columns);
+  CHECK_FALSE(r.s8_s32_sums);
   CHECK(r.m8_columns == 0U);
 }
 
@@ -213,7 +215,9 @@ TEST_CASE("Profile: matrices of eight rows offered by driver, under keys of thei
   CHECK(vk::take_matrix_m8(windows, true));
   CHECK(windows.target.matrix_m8 == 16U);
   vk::DeviceProfile none = card;
+  none.matrix_bytes = true;
   vk::drop_matrices(none);
+  CHECK_FALSE(none.matrix_bytes);
   CHECK_FALSE(vk::take_matrix_m8(none, true));
 }
 

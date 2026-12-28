@@ -332,6 +332,8 @@ TEST_CASE("GMFSS: time of GMFlow's kernels at 1080p", "[.gmfss_flow_bench]") {
   DeviceProfile columns = backend->profile();
   if (columns.matrix_lanes) columns.matrix_columns = MatrixColumns::Stored;
   columns.matrix_lanes = false;
+  if (columns.matrix_bytes) add("flow by columns, keys in 8 bits", &columns);
+  columns.matrix_bytes = false;
   if (columns.matrix_columns == MatrixColumns::Held) add("flow by columns", &columns);
   if (columns.matrix_columns != MatrixColumns::None) {
     columns.matrix_columns = MatrixColumns::Stored;

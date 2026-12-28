@@ -292,7 +292,10 @@ where they pay off:
   they take a pair that follows from 78.7 to 33.6 ms at 1080p, and from 35.2 to 13.1 at 540 lines. Compiled by ACO,
   nothing spilled: 192 to 216 vector registers on RDNA 4, 240 to 256 on RDNA 3. The matching near each token reads its
   keys as rows of sixteen there (`kernels/glsl/gmflow_local_columns.comp`): 1.3 ms less, 18.3 ms for all of GMFlow
-  once the card has reached 3.1 GHz.
+  once the card has reached 3.1 GHz. On RDNA 4, where a product of 8-bit integers costs half of one of float16, queries
+  and keys are compared in 8 bits there too, 128 values of each scaled on their own; float16 follows when the comparison
+  refuses it. On the network's weights, the same bytes multiplied on an L4 leave the tokens at 47.6 and 44.8 dB, against
+  47.3 and 44.4 for NVIDIA's kernels and 56.0 and 54.9 in float16; their time on a Radeon is not measured.
   With NeuFlow v2 in GMFlow's place (`nets/gmfss/neuflow_motion.h`), the graphs are the encoder, NeuFlow's backbone, its
   estimate at a sixteenth, one of its eight iterations at an eighth, the upsampling mask and the metric network. Our
   kernels make what an iteration reads: the 81 correlations around the place that the motion points to, computed from

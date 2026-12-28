@@ -220,19 +220,25 @@ std::expected<ChosenFlow, Refusal> choose_flow(VkContext& context, MemoryAllocat
                                                GmfssFlow::ByPixel by_pixel) {
   std::string why = "this card and this driver do not have them";
   if (profile.matrix_lanes || profile.matrix_columns != MatrixColumns::None) {
-    const auto agreement = matrix_units_agree(context, memory, pipelines, profile, net);
-    const double least =
-        agreement ? std::min({std::ranges::min(agreement->tokens), agreement->flow, agreement->near}) : 0.0;
-    if (!agreement) {
-      why = agreement.error().detail;
-    } else if (least < kAgreementDb) {
-      why = std::format("{:.1f} dB from the kernels of every card, {:.0f} expected", least, kAgreementDb);
-    } else {
-      auto flow = GmfssFlow::create(context, memory, net, height, width, by_pixel, &profile);
-      if (flow)
-        return ChosenFlow{.flow = std::move(*flow),
-                          .kernels = std::format("on matrix units ({:.1f} dB from the others)", least)};
-      why = flow.error().detail;
+    // Those in 8 bits first: refused, they leave the place to those of float16.
+    std::vector<DeviceProfile> tries{profile};
+    if (profile.matrix_bytes) tries.emplace_back(profile).matrix_bytes = false;
+    for (const DeviceProfile& tried : tries) {
+      const auto agreement = matrix_units_agree(context, memory, pipelines, tried, net);
+      const double least =
+          agreement ? std::min({std::ranges::min(agreement->tokens), agreement->flow, agreement->near}) : 0.0;
+      if (!agreement) {
+        why = agreement.error().detail;
+      } else if (least < kAgreementDb) {
+        why = std::format("{:.1f} dB from the kernels of every card, {:.0f} expected", least, kAgreementDb);
+      } else {
+        auto flow = GmfssFlow::create(context, memory, net, height, width, by_pixel, &tried);
+        if (flow)
+          return ChosenFlow{.flow = std::move(*flow),
+                            .kernels = std::format("on matrix units{} ({:.1f} dB from the others)",
+                                                   tried.matrix_bytes ? ", keys in 8 bits" : "", least)};
+        why = flow.error().detail;
+      }
     }
   }
   auto flow = GmfssFlow::create(context, memory, net, height, width, by_pixel, nullptr);
