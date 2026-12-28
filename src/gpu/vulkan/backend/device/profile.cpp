@@ -107,6 +107,7 @@ MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> prope
           .f16_sums = tile(kHalf, 16, 16),
           .s8_s32_sums =
               offers_tile(properties, VK_COMPONENT_TYPE_SINT8_KHR, VK_COMPONENT_TYPE_SINT32_KHR, 16, 16, 32),
+          .s8_columns = offers_tile(properties, VK_COMPONENT_TYPE_SINT8_KHR, VK_COMPONENT_TYPE_SINT32_KHR),
           .f8_e4m3 = offers_tile(properties, kComponentFloat8E4M3, kFloat),
           .m8_columns = tile(kFloat, 8, 16) ? 16U : (tile(kFloat, 8, 8) ? 8U : 0U),
           .f16_thin = tile(kHalf, 16, 8) && tile(kHalf, 16, 8, 8),
@@ -132,6 +133,7 @@ DeviceProfile profile_device(const VkContext& context) {
   const bool offered = profile.matrix_hardware && profile.matrix_allowed;
   profile.matrix_lanes = lanes_offered(profile, caps, tiles);
   profile.matrix_columns = columns_offered(profile, caps);
+  profile.matrix_bytes = profile.matrix_columns == MatrixColumns::Held && tiles.s8_columns && f.shader_int8;
   const bool sized = f.subgroup_size_control && f.compute_full_subgroups;
   if (!tiles.f32_sums && profile.matrix_allowed && sized && caps.min_subgroup_size <= tiles.m8_columns &&
       tiles.m8_columns <= caps.max_subgroup_size)
@@ -174,6 +176,7 @@ void drop_matrices(DeviceProfile& profile) {
   profile.matrix_hardware = false;
   profile.matrix_lanes = false;
   profile.matrix_columns = MatrixColumns::None;
+  profile.matrix_bytes = false;
   profile.matrix_shapes.clear();
   net::Target& t = profile.target;
   t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_f16_sums_wide = t.matrix_by_eight = false;

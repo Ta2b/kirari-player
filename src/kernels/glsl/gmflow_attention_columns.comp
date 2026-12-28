@@ -9,14 +9,21 @@
 //
 // The weights are powers of two of a score's distance to the reference of its query, which a score that comes too
 // high raises, the sums being scaled accordingly: a weight is at most 1, whatever the scores.
+//
+// Under KIRARI_KEY_BYTES the queries and the keys are compared in 8 bits, whose products take RDNA 4 half the time of
+// those of float16; the keys come from gmflow_keys_matrix.comp. It is written for lanes that hold half a column.
 #extension GL_GOOGLE_include_directive : require
 #include "gmflow_columns.glsl"
+#ifdef KIRARI_KEY_BYTES
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#endif
 
 layout(constant_id = 1) const bool kSelf = true;
 
 layout(push_constant) uniform Push {
   Lines queries;  // [tile][32][16 lines], the padding included
   Lines values;   // the same: the keys, and the values
+  Lines keys;     // under KIRARI_KEY_BYTES, them in 8 bits: [tile][kKeyLines]
   LinesOut result;
   Lines weights;  // of the queries, then of the merge: [8 outputs][8 inputs] blocks; gamma, then beta
   Lines jobs;     // the first tile of queries, how many, the first tile of keys, how many keys
@@ -25,9 +32,18 @@ layout(push_constant) uniform Push {
 
 // A tile takes a place: its keys, [8 parts of the channels][half] blocks, a key to a row; then its values, the
 // same blocks, a key to a column. The weights take both.
+#ifdef KIRARI_KEY_BYTES
+// Its keys in 8 bits: [8 parts of the channels][32 keys] lines, then what brings a score back to float.
+const uint kKeyLines = 272u, kScalesAt = 256u, kValuesAt = kKeyLines, kPlace = kValuesAt + 16u * kBlock;
+#define KEY coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
+#define QUERY coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
+#define SCORES coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+#else
 const uint kValuesAt = 16u * kBlock, kPlace = 32u * kBlock;
+#define QUERY FACTOR_B
+#endif
 const uint kLinesEach = 512u / kLanes, kWeightLines = 64u * kBlock, kWeightsEach = kWeightLines / kLanes;
-shared uvec4 places[2u * kPlace];
+shared uvec4 places[max(2u * kPlace, kWeightLines)];
 
 #define ASK_WEIGHTS(from) \
   EACH(i, kWeightsEach) places[id + kLanes * i] = pc.weights.v[(from) + id + kLanes * i];
@@ -49,37 +65,65 @@ void main() {
   const uint row = (job.x + min(sub >> 1u, job.y - 1u)) * 32u + (sub & 1u) * 16u, tiles = (job.w + 31u) / 32u;
 
   // The part of a tile that an invocation brings: lines of keys, and the values that its subgroup turns.
-  uvec4 next_keys[kLinesEach];
   FACTOR_A next_values[2];
+#ifdef KIRARI_KEY_BYTES
+  uvec4 next_keys, next_scales;
+#define ASK_KEYS(tile)                                                            \
+  {                                                                               \
+    next_keys = pc.keys.v[(tile) * kKeyLines + id];                               \
+    next_scales = pc.keys.v[(tile) * kKeyLines + kScalesAt + (id & 15u)];         \
+  }
+#define PUT_KEYS(place)                                                           \
+  {                                                                               \
+    places[(place) * kPlace + id] = next_keys;                                    \
+    if (id < 16u) places[(place) * kPlace + kScalesAt + id] = next_scales;        \
+  }
+#else
+  uvec4 next_keys[kLinesEach];
+#define ASK_KEYS(tile) EACH(i, kLinesEach) next_keys[i] = pc.values.v[(tile) * 512u + id + kLanes * i];
+#define PUT_KEYS(place)                                                                              \
+  EACH(i, kLinesEach) {                                                                              \
+    const uint l_ = id + kLanes * i, key_ = l_ >> 4u, line_ = l_ & 15u;                              \
+    places[(place) * kPlace + ((line_ >> 1u) * 2u + (key_ >> 4u)) * kBlock + (key_ & 15u) * 2u +     \
+           (line_ & 1u)] = next_keys[i];                                                             \
+  }
+#endif
 #define ASK(tile)                                                                                       \
   {                                                                                                     \
     const uint at_ = (job.z + (tile)) * 512u;                                                           \
-    EACH(i, kLinesEach) next_keys[i] = pc.values.v[at_ + id + kLanes * i];                              \
+    ASK_KEYS(job.z + (tile))                                                                            \
     EACH(h, 2u) coopMatLoad(next_values[h], pc.values.v, at_ + 256u * h + 2u * sub, 16, BY_COLUMNS);    \
   }
 #define PUT(place)                                                                                      \
   {                                                                                                     \
-    EACH(i, kLinesEach) {                                                                               \
-      const uint l_ = id + kLanes * i, key_ = l_ >> 4u, line_ = l_ & 15u;                               \
-      places[(place) * kPlace + ((line_ >> 1u) * 2u + (key_ >> 4u)) * kBlock + (key_ & 15u) * 2u +      \
-             (line_ & 1u)] = next_keys[i];                                                              \
-    }                                                                                                   \
+    PUT_KEYS(place)                                                                                     \
     EACH(h, 2u)                                                                                         \
       coopMatStore(next_values[h], places, (place) * kPlace + kValuesAt + (2u * sub + h) * kBlock, 2, BY_ROWS); \
   }
 
   // --- The queries ---
   ASK_WEIGHTS(0u)
-  FACTOR_B query[8];
+  QUERY query[8];
+  float by_query = 1.0;  // what brings its scores to those of float16
   {
     FACTOR_B tokens[8];
     EACH(k, 8u) coopMatLoad(tokens[k], pc.queries.v, row * 16u + 2u * k, 16, BY_COLUMNS);
     barrier();
+    float values[8][8];
+    EACH(n, 8u) halves_out(project(tokens, n), values[n]);
+#ifdef KIRARI_KEY_BYTES
+    float largest = 1.0 / 256.0;
+    EACH(n, 8u) EACH(e, 8u) largest = max(largest, abs(values[n][e]));
+    largest = max(largest, other_half(largest));
+    by_query = largest / 127.0;
+    const float to_byte = 127.0 / largest;
     EACH(n, 8u) {
-      float values[8];
-      halves_out(project(tokens, n), values);
-      query[n] = factor_of(values);
+      query[n] = QUERY(int8_t(0));
+      EACH(e, 8u) query[n][e] = int8_t(int(roundEven(values[n][e] * to_byte)));
     }
+#else
+    EACH(n, 8u) query[n] = factor_of(values[n]);
+#endif
   }
   ASK(0u)
   barrier();
@@ -97,6 +141,22 @@ void main() {
     const uint place = (tile & 1u) * kPlace;
     float score[2][8], top = -1e9;
     EACH(h, 2u) {
+#ifdef KIRARI_KEY_BYTES
+      // On top of 1.5 · 2^23, the bits of the sums are those of a float. A key of the padding has a scale of zero
+      // and scores -1e30.
+      SCORES scores = SCORES(0x4B400000);
+      EACH(k, 8u) {
+        KEY key;
+        coopMatLoad(key, places, place + 32u * k + 16u * h, 1, BY_ROWS);
+        scores = coopMatMulAdd(key, query[k], scores);
+      }
+      EACH(j, 4u) {
+        const vec4 by = uintBitsToFloat(places[place + kScalesAt + 4u * j + 2u * h + lower_half()]);
+        score[h][2u * j] = fma(intBitsToFloat(scores[2u * j]), by.x, by.z);
+        score[h][2u * j + 1u] = fma(intBitsToFloat(scores[2u * j + 1u]), by.y, by.w);
+      }
+      EACH(e, 8u) top = max(top, score[h][e]);
+#else
       SUMS scores = SUMS(0.0);
       EACH(k, 8u) {
         FACTOR_A key;
@@ -108,8 +168,9 @@ void main() {
         if (tile * 32u + 16u * h + 8u * lower_half() + e >= job.w) score[h][e] = -1e30;  // the padding
         top = max(top, score[h][e]);
       }
+#endif
     }
-    top = max(top, other_half(top));
+    top = max(top, other_half(top)) * by_query;
     const float rise = top > reference ? ceil(top + 6.0 - reference) : 0.0;
     if (subgroupAny(rise > 0.0)) {
       const float by = exp2(-rise);
@@ -124,7 +185,7 @@ void main() {
     }
     EACH(h, 2u) {
       EACH(e, 8u) {
-        score[h][e] = exp2(score[h][e] - reference);
+        score[h][e] = exp2(score[h][e] * by_query - reference);
         total += score[h][e];
       }
       const FACTOR_B weight = factor_of(score[h]);

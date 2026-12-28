@@ -400,11 +400,17 @@ TEST_CASE("GMFSS: the flow of the pair by the columns of matrix units against th
   if (profile.matrix_lanes) profile.matrix_columns = MatrixColumns::Stored;
   profile.matrix_lanes = false;
   if (profile.matrix_columns == MatrixColumns::None) SKIP("no matrix kernels for this card and this driver");
-  for (const MatrixColumns columns : {MatrixColumns::Stored, profile.matrix_columns}) {
+  const DeviceProfile offered = profile;
+  const auto check = [&](MatrixColumns columns, bool bytes, const Bounds& bounds) {
     profile.matrix_columns = columns;
+    profile.matrix_bytes = bytes;
     for (const exact::Size fusion : {exact::Size{64, 96}, exact::Size{96, 160}, exact::Size{192, 128}})
-      check_flow(rig, fusion, {.tokens = 55., .flow = 45.}, &profile);
-  }
+      check_flow(rig, fusion, bounds, &profile);
+  };
+  check(MatrixColumns::Stored, false, {.tokens = 55., .flow = 45.});
+  check(offered.matrix_columns, false, {.tokens = 55., .flow = 45.});
+  // Queries and keys in 8 bits: the floors of the lanes, which compare them so.
+  if (offered.matrix_bytes) check(offered.matrix_columns, true, {.tokens = 40., .flow = 30.});
 }
 
 }  // namespace kirari::gpu::vk::test

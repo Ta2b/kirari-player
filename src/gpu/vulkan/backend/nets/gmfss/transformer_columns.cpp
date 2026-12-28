@@ -3,11 +3,13 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <utility>
 
 #include "gpu/vulkan/backend/nets/gmfss/chain.h"
 #include "gpu/vulkan/backend/nets/gmfss/flow_tiles.h"
+#include "gpu/vulkan/backend/nets/gmfss/key_bytes.h"
 #include "gpu/vulkan/backend/nets/gmfss/tiled_scales.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 
@@ -21,6 +23,7 @@ constexpr int kQueryTiles = 4;  // of a group of gmflow_attention_columns.comp
 struct AttentionPush {
   VkDeviceAddress queries;
   VkDeviceAddress values;
+  VkDeviceAddress keys;
   VkDeviceAddress result;
   VkDeviceAddress weights;
   VkDeviceAddress jobs;
@@ -40,13 +43,16 @@ struct PaddingPush {
 
 class ColumnTransformer final : public GmflowTransformer {
  public:
-  ColumnTransformer(const VkContext& context, MatrixColumns columns)
-      : context_(context), held_(columns == MatrixColumns::Held ? 1 : 0) {}
+  ColumnTransformer(const VkContext& context, const DeviceProfile& profile)
+      : context_(context),
+        held_(profile.matrix_columns == MatrixColumns::Held ? 1 : 0),
+        bytes_(profile.matrix_bytes) {}
 
   Done take(VkContext& context, MemoryAllocator& memory, const GmflowNet& net, const GmflowScales& sizes);
 
   Room room(std::size_t scale) const override {
-    return {.tokens = scales_[scale].rows * gmflow::kTokenBytes};
+    const gmflow::TiledScale& s = scales_[scale];
+    return {.tokens = s.rows * gmflow::kTokenBytes, .keys = bytes_ ? gmflow::key_bytes(s) : 0};
   }
   Entry entry(std::size_t scale) const override {
     return {.places = scales_[scale].entry, .stride = scales_[scale].stride};
@@ -60,8 +66,10 @@ class ColumnTransformer final : public GmflowTransformer {
 
   const VkContext& context_;
   std::uint32_t held_;  // the lanes hold what the kernels suppose (kColumns)
+  bool bytes_;          // queries and keys compared in 8 bits
   gmflow::TiledScales scales_;
   gmflow::Shifted shifted_{};
+  std::array<BufferView, onnx::kGmflowBlocks> centres_;  // of the keys, in 8 bits
   std::array<BufferView, onnx::kGmflowLayers> attention_;
   std::array<BufferView, onnx::kGmflowBlocks> mlp_;
   float attention_epsilon_ = 0.F;
@@ -82,6 +90,7 @@ Done ColumnTransformer::take(VkContext& context, MemoryAllocator& memory, const 
     shifted_[block] = attention.layers[2 * block].shifted;
     if (attention.layers[2 * block + 1].shifted != shifted_[block])
       return refuse(RefusalCode::ModelMismatch, "GMFlow on matrix units: two cuts in a block");
+    if (bytes_) all.add(centres_[block], gmflow::halves_of(attention.centres[block]));
     all.add(mlp_[block], gmflow::mlp_blocks(mlp.layers[block]));
     mlp_epsilon_[block] = mlp.layers[block].epsilon;
   }
@@ -98,17 +107,24 @@ Done ColumnTransformer::record(Recorder& recorder, PipelineCache& pipelines, std
   Chain chain(recorder, pipelines);
   for (std::size_t block = first; block < last; ++block) {
     const gmflow::TiledWindows& w = s.of(shifted_, block);
-    if (w.padded > 0)
+    if (bytes_)
+      gmflow::write_key_bytes(chain, context_, w, s.images, zones.tokens, centres_[block], zones.keys,
+                              std::numeric_limits<std::uint32_t>::max());
+    else if (w.padded > 0)
       chain.run("gmflow_padding", std::array{zones.tokens, w.padding}, PaddingPush{.count = w.padded},
                 {detail::groups_for(w.padded, 64), 1, 1});
     const auto attention = [&](std::size_t layer, const BufferView& queries, const BufferView& to,
                                bool cross) {
       const BufferView& jobs = w.jobs[cross ? 1 : 0];
-      chain.reach("gmflow_attention_columns", std::array<std::uint32_t, 2>{held_, cross ? 0U : 1U},
-                  Reached{.reads = std::array{queries, zones.tokens, attention_[layer], jobs},
+      // Without keys in 8 bits, the kernel reads them in the tokens.
+      const BufferView& keys = bytes_ ? zones.keys : zones.tokens;
+      chain.reach(bytes_ ? "gmflow_attention_columns_bytes" : "gmflow_attention_columns",
+                  std::array<std::uint32_t, 2>{held_, cross ? 0U : 1U},
+                  Reached{.reads = std::array{queries, zones.tokens, keys, attention_[layer], jobs},
                           .writes = std::array{to}},
                   AttentionPush{.queries = at(queries),
                                 .values = at(zones.tokens),
+                                .keys = at(keys),
                                 .result = at(to),
                                 .weights = at(attention_[layer]),
                                 .jobs = at(jobs),
@@ -141,7 +157,7 @@ std::expected<std::unique_ptr<GmflowTransformer>, Refusal> column_transformer(Vk
                                                                               const GmflowScales& scales) {
   if (profile.matrix_columns == MatrixColumns::None)
     return refuse(RefusalCode::FeatureUnavailable, "GMFlow on matrix units: not on this card or driver");
-  auto made = std::make_unique<ColumnTransformer>(context, profile.matrix_columns);
+  auto made = std::make_unique<ColumnTransformer>(context, profile);
   if (auto ok = made->take(context, memory, net, scales); !ok) return std::unexpected(ok.error());
   return made;
 }

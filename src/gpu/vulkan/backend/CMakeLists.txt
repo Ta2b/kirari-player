@@ -122,6 +122,7 @@ kirari_add_module(vk_backend
     nets/gmfss/pieces.cpp
     nets/gmfss/splats.cpp
     nets/gmfss/tiled_scales.cpp
+    nets/gmfss/key_bytes.cpp
     nets/gmfss/transformer.cpp
     nets/gmfss/transformer_columns.cpp
     nets/gmfss/transformer_matrix.cpp

@@ -33,6 +33,9 @@ struct DeviceProfile {
   // matrices lane by lane (device/matrix_lanes.h, nets/gmfss/transformer_matrix.h).
   bool matrix_lanes = false;
   MatrixColumns matrix_columns = MatrixColumns::None;
+  // Under MatrixColumns::Held, the products of 16 × 16 × 16 in 8-bit integers, twice as fast as those of
+  // float16 on RDNA 4: GMFlow compares its queries and its keys with them (nets/gmfss/transformer_columns.h).
+  bool matrix_bytes = false;
   // Lanes of the products of eight rows that the driver advertises and a subgroup can hold, 16 or 8; 0: none,
   // or a card with the 16 × 16 × 16 tile (take_matrix_m8).
   std::uint32_t matrix_m8_lanes = 0;
@@ -120,7 +123,8 @@ struct MatrixTiles {
   bool f32_sums = false;
   bool f16_sums = false;
   bool s8_s32_sums = false;
-  bool f8_e4m3 = false;  // FP8 E4M3 × E4M3 → float32 (VK_EXT_shader_float8) : RDNA 4, Blackwell
+  bool s8_columns = false;  // the same in 16 × 16 × 16: RADV
+  bool f8_e4m3 = false;     // FP8 E4M3 × E4M3 → float32 (VK_EXT_shader_float8) : RDNA 4, Blackwell
   // float16 × float16 → float32 in 8 × N × 16, Intel's XMX under ANV: N, 16 on Xe2 and 8 on Arc A (DG2); 0
   // without it.
   std::uint32_t m8_columns = 0;
