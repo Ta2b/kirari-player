@@ -121,8 +121,10 @@ namespace matrices {
 
 constexpr std::uint32_t kSubgroup = 32;
 constexpr std::uint32_t kLanes = 4 * kSubgroup;
-constexpr std::uint32_t kGroups = 4;  // of a compute unit
-constexpr std::uint32_t kSharedBytes = 23'680;
+// Of a compute unit: twice as many as it runs at once, by the shared memory that a group takes.
+constexpr std::uint32_t kGroups = 4;
+constexpr std::uint32_t kGroupsByColumns = 6;
+constexpr std::uint32_t kSharedBytes = 23'680;  // 21'504 by columns
 // The tiles of a subgroup, of the first two layers, then the last layer's and the biases.
 constexpr std::size_t kHeld = kPoints2 * kPoints2 * kSides;
 constexpr std::size_t kLast = 2 * kSides * kHeld;
@@ -281,7 +283,7 @@ std::optional<TfixHeadCut> tfix_head_cut(const net::Target& target, const net::C
       return TfixHeadCut{.kernel = TfixHeadKernel::Matrices,
                          .weights_columns = target.weights_columns || by_columns,
                          .cells_in_columns = by_columns,
-                         .groups = matrices::kGroups * units,
+                         .groups = (by_columns ? matrices::kGroupsByColumns : matrices::kGroups) * units,
                          .form = form};
   }
   if (!target.few_registers && holds(halves::kSharedBytes, halves::kLanes))

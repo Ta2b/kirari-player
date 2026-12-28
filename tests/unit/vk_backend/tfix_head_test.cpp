@@ -109,7 +109,8 @@ TEST_CASE("Fused TemporalFix: the head in one launch follows its three Convs in 
   const std::array sizes{Size{64, 96, 4},  Size{134, 202, 64}, Size{16, 16, 1},  Size{18, 104, 7},
                          Size{18, 112, 7}, Size{20, 54, 500},  Size{22, 114, 90}};
   const std::vector<net::MatrixForm> forms = matrix_forms(rig);
-  const bool lanes = profile_device(*rig.context).matrix_lanes;
+  const vk::DeviceProfile profile = profile_device(*rig.context);
+  const bool lanes = profile.matrix_lanes, held = profile.matrix_columns == MatrixColumns::Held;
   std::uint32_t seed = 0;
   for (const Size& size : sizes) {
     check_head(rig, size.height, size.width, {.groups = size.groups}, ++seed);
@@ -120,8 +121,7 @@ TEST_CASE("Fused TemporalFix: the head in one launch follows its three Convs in 
                   .groups = size.groups,
                   .form = form},
                  seed);
-      if (form == net::MatrixForm::Emulated ||
-          (form == net::MatrixForm::Whole && rig.target.matrix_columns_held))
+      if (form == net::MatrixForm::Emulated || (form == net::MatrixForm::Whole && held))
         check_head(rig, size.height, size.width,
                    {.kernel = TfixHeadKernel::Matrices,
                     .weights_columns = true,
