@@ -9,6 +9,7 @@
 
 #include "gpu/vulkan/backend/nets/gmfss/pair_steps.h"
 #include "gpu/vulkan/backend/sched/queue.h"
+#include "gpu/vulkan/backend/sched/stage_clock.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
@@ -31,8 +32,9 @@ class GmfssMotion {
   virtual Done encode(BackendQueue& queue, const BufferView& half, std::size_t side) = 0;
   // The features of the second image take the place of the first one's: the first of the pair that follows.
   virtual Done record_handover(Recorder& recorder) const = 0;
-  // From the features of both images to what record_motion reads.
-  virtual Done estimate(BackendQueue& queue) = 0;
+  // From the features of both images to what record_motion reads; its steps go to the clock, which may be
+  // null.
+  virtual Done estimate(BackendQueue& queue, StageClock* clock) = 0;
   // Up to the flow of the motions and the input of the MetricNet, then from the MetricNet to their metric.
   virtual Done record_motion(Recorder& recorder, PipelineCache& pipelines,
                              const GmfssPairTensors& tensors) const = 0;

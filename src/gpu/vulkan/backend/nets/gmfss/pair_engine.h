@@ -22,6 +22,7 @@
 #include "gpu/vulkan/backend/backend.h"
 #include "gpu/vulkan/backend/nets/gmfss/motion.h"
 #include "gpu/vulkan/backend/sched/queue.h"
+#include "gpu/vulkan/backend/sched/stage_clock.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
@@ -68,8 +69,9 @@ class GmfssPairEngine final : public Engine {
   };
 
   // frames (1 × 6 × 2h × 2w) and the fourteen outputs. Refused: InputMismatch (a tensor of another type or
-  // shape), those of the recordings and of the queue.
-  std::expected<void, Refusal> enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+  // shape), those of the recordings and of the queue. Its steps go to the
+  // clock, which may be null.
+  std::expected<void, Refusal> enqueue(BackendQueue& queue, StageClock* clock, std::span<const Tensor> inputs,
                                        std::span<const Tensor> outputs);
 
  private:

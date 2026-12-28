@@ -202,11 +202,11 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
   const StageClock::Scope role(clock, kInterpolationRole);
   if (pair != nullptr) {
     const StageClock::Scope timed(clock, fused_stage("GMFSS pair", inputs));
-    return pair->enqueue(*queue, inputs, outputs);
+    return pair->enqueue(*queue, clock, inputs, outputs);
   }
   if (fusion != nullptr) {
     const StageClock::Scope timed(clock, fused_stage("GMFSS fusion", inputs));
-    return fusion->enqueue(*queue, inputs, outputs);
+    return fusion->enqueue(*queue, clock, inputs, outputs);
   }
   const StageClock::Scope timed(clock, fused_stage("DistilDRBA", inputs));
   return drba->enqueue(*queue, inputs, outputs);

@@ -38,7 +38,7 @@ class GmflowMotion final : public GmfssMotion {
   std::optional<BufferView> normalized() const override { return chosen_.flow->normalized(); }
   Done encode(BackendQueue& queue, const BufferView& half, std::size_t side) override;
   Done record_handover(Recorder& recorder) const override { return chosen_.flow->record_handover(recorder); }
-  Done estimate(BackendQueue& queue) override;
+  Done estimate(BackendQueue& queue, StageClock* clock) override;
   Done record_motion(Recorder& recorder, PipelineCache& pipelines,
                      const GmfssPairTensors& tensors) const override {
     return chosen_.flow->record_motion(recorder, pipelines, tensors);
