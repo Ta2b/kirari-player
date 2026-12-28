@@ -518,6 +518,10 @@ matrices and by the same columns of pixels: strides of 2, and inputs too wide fo
 window that 4 or 8 rows of 16 pixels read, some of its channels at a time, and multiplies it by the weights of every
 output channel. It joins the duel of each large layer.
 
+NVIDIA's cards take these windows too, without `matrix_wino`, which never won there: on an L4 at 900 MHz they keep 27 of
+the GridNet's 44 Convs at 1080p, its Convs with stride 2 and the wide ones first (384 → 192: 3.10 → 1.07 ms). The
+GridNet goes from 46.3 to 36.3 ms, the created image of Fortuna Union from 52.0 to 42.2 ms.
+
 The 4 × 4 ConvTransposes with stride 2 that enlarge GMFSS's image become Convs with their DepthToSpace
 (`lower::transposes_as_convs`), of which more than half the weights are zeros. The variant `enlarge` leaves them out and
 writes the enlarged image in place, without a duel: 0.30 to 0.45 ms each at 1080p on an R9700.

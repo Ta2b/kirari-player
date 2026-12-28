@@ -525,7 +525,8 @@ void VulkanBackend::take_lane_wino(std::optional<bool> bench) {
 // The 3 × 3 convs through Winograd on cooperative matrices (device/profile.h), timed likewise.
 void VulkanBackend::take_matrix_wino(std::optional<bool> bench) {
   if (bench == false) {
-    log(BackendLogLevel::Info, "KIRARI_AB_VK_MATRIX_WINO=0: Winograd on cooperative matrices off");
+    log(BackendLogLevel::Info,
+        "KIRARI_AB_VK_MATRIX_WINO=0: Winograd and windows on cooperative matrices off");
     return;
   }
   if (vk::take_matrix_wino(profile_, bench == true))
@@ -534,6 +535,9 @@ void VulkanBackend::take_matrix_wino(std::optional<bool> bench) {
   else if (bench == true)
     log(BackendLogLevel::Warn,
         "KIRARI_AB_VK_MATRIX_WINO=1: no effect, matrices of 16 × 16 × 16, fp16 or subgroups of 32 missing");
+  else if (vk::take_matrix_window(profile_))
+    log(BackendLogLevel::Info,
+        "Conv by windows of the input on cooperative matrices, timed against the known kernels");
 }
 
 // The convs whose weights stay in the registers of the subgroups, on cooperative matrices (device/profile.h),

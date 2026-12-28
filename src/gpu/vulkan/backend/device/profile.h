@@ -91,6 +91,10 @@ bool take_lane_wino(DeviceProfile& profile, bool forced = false);
 // large layer times it against its known kernel; elsewhere only when forced (KIRARI_AB_VK_MATRIX_WINO=1):
 // a T4 and an L4 keep their own kernels. False and nothing set otherwise.
 bool take_matrix_wino(DeviceProfile& profile, bool forced = false);
+// Without that Winograd, the other Convs on the same matrices (Target::matrix_window, net/conv_window.h),
+// under NVIDIA's driver: each large layer times them against its known kernel, and the ConvTransposes that
+// they take write their enlarged image in place. False and nothing set otherwise.
+bool take_matrix_window(DeviceProfile& profile);
 // The Convs whose weights stay in the registers of the subgroups, on tiles of 16 × 16 × 16 in subgroups of 32
 // (Target::matrix_resident, net/conv_resident_matrix.h). By default under NVIDIA's driver, where each large
 // layer times them against its known kernel; elsewhere only when forced (KIRARI_AB_VK_MATRIX_RESIDENT=1):
