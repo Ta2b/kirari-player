@@ -28,11 +28,16 @@ struct WindowShape {
   std::uint32_t cin = 0;
   std::uint32_t cout = 0;    // of the output: per phase where it enlarges
   std::uint32_t height = 0;  // computed, before a DepthToSpace
+  std::uint32_t width = 0;   // likewise
   std::uint32_t kh = 0, kw = 0, stride = 1;
   bool enlarges = false;  // a fused DepthToSpace of 2 in DCR order, the weights zeros outside each phase
 
   // The window of a group of so many rows, for so many input channels at a time.
   std::uint32_t shared_bytes(std::uint32_t rows, std::uint32_t channels) const;
+  // How many groups of so many rows share the output channels: the fewest that give two groups to each unit
+  // of the card, or as many as there are tiles of sixteen channels. A small image has fewer groups than the
+  // card has units, whose others would wait. 1 where the units are not known.
+  std::uint32_t parts(std::uint32_t rows, std::uint32_t units) const;
 };
 
 // The node as such a layer, nothing if it is not one: Target::matrix_window, constant weights, an epilogue of
@@ -41,7 +46,7 @@ std::optional<WindowShape> window_shape(const lower::Graph& graph, const lower::
                                         const Target& target);
 
 // The candidates, added to out, the one to take first in front: tuning {rows of 16 pixels per group, input
-// channels of a window, Target::matrix_columns_held}.
+// channels of a window, Target::matrix_columns_held, groups that share the output channels}.
 void add_window_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                            std::vector<KernelChoice>& out);
 

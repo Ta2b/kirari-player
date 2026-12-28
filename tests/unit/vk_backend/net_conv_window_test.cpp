@@ -259,8 +259,8 @@ TEST_CASE("Enlarging Conv: offered where it fits, and taken before the known ker
   const kirari::lower::Graph graph = enlarged({.cin = 128, .cout = 64});
   const auto all = offered(graph, enlarging(graph), target);
   REQUIRE(all.size() == 16);
-  CHECK(all[0] == vk::net::KernelChoice{.variant = "enlarge_acc16", .tuning = {4, 32, 1}});
-  CHECK(all[1] == vk::net::KernelChoice{.variant = "enlarge", .tuning = {4, 32, 1}});
+  CHECK(all[0] == vk::net::KernelChoice{.variant = "enlarge_acc16", .tuning = {4, 32, 1, 1}});
+  CHECK(all[1] == vk::net::KernelChoice{.variant = "enlarge", .tuning = {4, 32, 1, 1}});
   const auto known = require_value(vk::net::candidates(graph, enlarging(graph), target));
   CHECK(vk::net::recipe_choice(target, known.front(), known) == all[0]);
   // The window of 128 channels takes 31 KiB in groups of four rows, 21 in those of two.
@@ -286,7 +286,7 @@ TEST_CASE("Conv by windows: a challenger of the known kernels, for the shapes th
   const kirari::lower::Graph wide = windowed({.cin = 384, .cout = 192, .stride = 1});
   const auto all = offered(wide, 1, target);
   REQUIRE_FALSE(all.empty());
-  const vk::net::KernelChoice first{.variant = "window_acc16", .tuning = {4, 32, 1}};
+  const vk::net::KernelChoice first{.variant = "window_acc16", .tuning = {4, 32, 1, 1}};
   CHECK(all[0] == first);
   const auto known = require_value(vk::net::candidates(wide, 1, target));
   CHECK_FALSE(vk::net::recipe_choice(target, known.front(), known).variant.starts_with("window"));
@@ -294,7 +294,16 @@ TEST_CASE("Conv by windows: a challenger of the known kernels, for the shapes th
     return vk::net::challengers(target, known, std::uint64_t{1} << 30, strict);
   };
   CHECK(std::ranges::contains(tried(false), first));
-  CHECK(std::ranges::contains(tried(true), vk::net::KernelChoice{.variant = "window", .tuning = {4, 32, 1}}));
+  CHECK(std::ranges::contains(tried(true),
+                              vk::net::KernelChoice{.variant = "window", .tuning = {4, 32, 1, 1}}));
+  // The first blocks of RIFE 4.25 at 1080p, on a card of 64 units: 36 groups, or 144 of a quarter of the
+  // channels; a wider image fills the card with whole groups.
+  vk::net::Target card = target;
+  card.compute_units = 64;
+  CHECK(offered(windowed({.cin = 192, .cout = 192, .h = 34, .w = 60}), 1, card)[0].tuning ==
+        std::vector<std::uint32_t>{4, 32, 1, 4});
+  CHECK(offered(windowed({.cin = 96, .cout = 96, .h = 68, .w = 120}), 1, card)[0].tuning ==
+        std::vector<std::uint32_t>{4, 32, 1, 1});
   CHECK_FALSE(offered(windowed({.stride = 2, .kernel = 5}), 1, target).empty());
   CHECK(offered(windowed({.cout = 24}), 1, target).empty());
   CHECK(offered(windowed({.stride = 3}), 1, target).empty());
@@ -303,21 +312,24 @@ TEST_CASE("Conv by windows: a challenger of the known kernels, for the shapes th
 
 TEST_CASE("Enlarging Conv: each setting follows the interpreter", "[vk_backend][net][conv][window]") {
   WindowRig r = window_rig();
-  check_layer(r, {}, {.variant = "enlarge", .tuning = {4, 32, r.held}});
+  check_layer(r, {}, {.variant = "enlarge", .tuning = {4, 32, r.held, 1}});
   check_layer(r, {.cin = 16, .cout = 32, .n = 2, .h = 4, .w = 16, .leaky = true},
-              {.variant = "enlarge", .tuning = {2, 16, 0}});
-  check_layer(r, {.cout = 32, .h = 7, .w = 33}, {.variant = "enlarge_acc16", .tuning = {4, 16, r.held}});
+              {.variant = "enlarge", .tuning = {2, 16, 0, 1}});
+  check_layer(r, {.cout = 32, .h = 7, .w = 33}, {.variant = "enlarge_acc16", .tuning = {4, 16, r.held, 1}});
 }
 
 TEST_CASE("Conv by windows: each setting follows the interpreter", "[vk_backend][net][conv][window]") {
   WindowRig r = window_rig();
-  check_window(r, {}, {.variant = "window", .tuning = {8, 32, r.held}});
+  check_window(r, {}, {.variant = "window", .tuning = {8, 32, r.held, 1}});
   check_window(r, {.cin = 48, .n = 2, .h = 10, .w = 33, .stride = 2, .act = "LeakyRelu"},
-               {.variant = "window", .tuning = {4, 16, 0}});
+               {.variant = "window", .tuning = {4, 16, 0, 1}});
   check_window(r, {.cin = 64, .cout = 16, .h = 8, .w = 16, .act = "Relu"},
-               {.variant = "window_acc16", .tuning = {4, 32, r.held}});
+               {.variant = "window_acc16", .tuning = {4, 32, r.held, 1}});
+  // Groups that share the output channels, over two images.
+  check_window(r, {.n = 2, .h = 5, .w = 20, .act = "LeakyRelu", .residual = true},
+               {.variant = "window", .tuning = {4, 32, r.held, 2}});
   check_window(r, {.w = 20, .kernel = 5, .act = "LeakyRelu", .residual = true},
-               {.variant = "window", .tuning = {4, 32, r.held}});
+               {.variant = "window", .tuning = {4, 32, r.held, 1}});
 }
 
 // On request only: the kernels of each shape of GridNet's layers that a window suits, at the sizes of a 1080p
