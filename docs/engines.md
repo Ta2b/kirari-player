@@ -520,8 +520,8 @@ the products, and no tensor in between: 3.93 → 0.49 ms on the same card.
 
 The GridNet has parallel branches. Its layers are recorded two by two (`lower::pair_branches`), and Convs that follow
 each other without reading one another keep tensors apart (`lower::convs_side_by_side`): the recorder then puts no
-barrier between them, 23 fewer for its 44 layers, for 24 MB more at 720p. Not timed on a card yet, like the parts of
-the inputs above.
+barrier between them, 23 fewer for its 44 layers, for 24 MB more at 720p. On a T4 at 900 MHz a created image goes from
+44.9 to 44.5 ms: its layers are long beside a barrier. Not timed on a Radeon, like the parts of the inputs above.
 
 With the first three, a created image of Fortuna Union goes from 21.5 to 14.1 ms at 1080p on that card, and a pair from 26.2
 to 24.4 ms with GMFlow's local matching (`[.gmfss_fusion_bench]`, `[.gmfss_pair_bench]`).
