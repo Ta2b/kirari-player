@@ -162,6 +162,7 @@ kirari_add_spirv(kirari_vk_backend_tests
     "rife_fused_tables_matrix_emulated|${shaders}/rife_fused_tables_matrix.comp|KIRARI_MATRIX_EMULATED"
     "tfix_fused_encode_rows_emulated|${shaders}/tfix_fused_encode_rows.comp|KIRARI_MATRIX_EMULATED"
     "tfix_fused_entry_matrix_emulated|${shaders}/tfix_fused_entry_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "tfix_fused_head_columns_emulated|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EMULATED,KIRARI_HEAD_COLUMNS"
     "tfix_fused_head_matrix_emulated|${shaders}/tfix_fused_head_matrix.comp|KIRARI_MATRIX_EMULATED"
     "tfix_fused_head_teams_emulated|${shaders}/tfix_fused_head_teams.comp|KIRARI_MATRIX_EMULATED"
     "net_conv_relay_c64_emulated|${shaders}/net_conv_relay.comp|KIRARI_MATRIX_EMULATED,KIRARI_RELAY_CHANNELS=64"

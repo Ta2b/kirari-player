@@ -17,6 +17,10 @@
 //   these points for the second layer. The points of the rows are for the subgroup that multiplies;
 // - the second layer gives its rows 2q - 1 and 2q, and the products of their pixels by the nine taps of the last one;
 // - invocations add these up into the rows 2q - 2 and 2q - 1 of the output.
+//
+// With KIRARI_HEAD_COLUMNS, for a card whose lanes hold half a column of a matrix (net_matrix_columns.glsl), the
+// cells are its columns: a lane then has eight channels of a cell, which it writes to shared memory at once and
+// not one by one, and the pixels of the second layer go to the taps without leaving the registers.
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
@@ -52,7 +56,17 @@ const uint PITCH = 2u * kPacks + 1u;
 const uint PLANE = kPairs * PITCH;
 const uint COLUMNS_Q = 4u * PLANE;
 const uint TILE_Q = 32u;
-const uint TAPS_AT = 2u * COLUMNS_Q;
+#ifdef KIRARI_HEAD_COLUMNS
+// The first layer keeps three packs a side, and the time of both sides in place of the empty one: 21 KB in all, for
+// a Radeon compute unit three groups at once.
+const uint PACKS_IN = 3u;
+#else
+const uint PACKS_IN = kPacks;
+#endif
+const uint PITCH_IN = 2u * PACKS_IN + 1u;
+const uint PLANE_IN = kPairs * PITCH_IN;
+const uint SECOND_AT = 4u * PLANE_IN;
+const uint TAPS_AT = SECOND_AT + COLUMNS_Q;
 const uint CELLS_AT = TAPS_AT;  // at the start only
 const uint SCRATCH_Q = TAPS_AT + 8u * TILE_Q;
 #ifdef KIRARI_MATRIX_EMULATED
@@ -66,11 +80,17 @@ shared uvec4 scratch[SCRATCH_Q];
 #define BASE 0u
 #endif
 #define KIRARI_MATRIX_ACC16
+#ifdef KIRARI_HEAD_COLUMNS
+const uint COLUMNS_HELD = 1u;
+layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;  // of the helpers that nothing calls here
+#include "net_matrix_columns.glsl"
+#else
 #define MATRIX_INPUT_STRIDE PITCH
 #define MATRIX_PRODUCT_STRIDE 2u
 #include "net_matrix.glsl"
+#endif
 
-uint columns_at(uint layer) { return BASE + layer * COLUMNS_Q; }
+uint columns_at(uint layer) { return BASE + layer * SECOND_AT; }
 uint taps_at() { return BASE + TAPS_AT; }
 
 // --- The list of units ---
@@ -132,19 +152,86 @@ void store_columns(Place p) {
     d[2][w] = packFloat2x16(e[2] - e[1]);
     d[3][w] = packFloat2x16(e[1] - e[3]);
   }
-  const uint to = columns_at(0u) + column / 2u * PITCH + column % 2u * kPacks;
-  [[unroll]] for (uint v = 0u; v < 4u; ++v) scratch[to + v * PLANE + i % 3u] = d[v];
+  const uint to = columns_at(0u) + column / 2u * PITCH_IN + column % 2u * PACKS_IN;
+  [[unroll]] for (uint v = 0u; v < 4u; ++v) scratch[to + v * PLANE_IN + i % 3u] = d[v];
   if (i % 3u != 0u) return;
   float time[4];
   [[unroll]] for (uint r = 0u; r < 4u; ++r)
     time[r] = inside(p.strip * kUseful - 3 + int(column), width) && inside(2 * p.unit - 1 + int(r), height)
                   ? kTime[s.support + min(p.support, BATCH - 1)] : 0.0;
   const float at[4] = float[4](time[0] - time[2], time[1] + time[2], time[2] - time[1], time[1] - time[3]);
+#ifdef KIRARI_HEAD_COLUMNS
+  const uint empty = columns_at(0u) + column / 2u * PITCH_IN + 2u * PACKS_IN;
   [[unroll]] for (uint v = 0u; v < 4u; ++v)
-    scratch[to + v * PLANE + 3u] = uvec4(packHalf2x16(vec2(at[v], 0.0)), 0u, 0u, 0u);
+    scratch[empty + v * PLANE_IN][column % 2u] = packHalf2x16(vec2(at[v], 0.0));
+#else
+  [[unroll]] for (uint v = 0u; v < 4u; ++v)
+    scratch[to + v * PLANE_IN + 3u] = uvec4(packHalf2x16(vec2(at[v], 0.0)), 0u, 0u, 0u);
+#endif
 }
 
 // --- The two layers ---
+
+#ifdef KIRARI_HEAD_COLUMNS
+
+#define MATRIX_VALUE(m, e) MATRIX_SUM(m, e)
+#define KIRARI_PRODUCT(values, w, sums) matrix_multiply_add(w, values, sums)
+
+// The eight channels that a lane has of a cell.
+#define Eight uvec4
+Eight eight_of(MatrixSums m) {
+  Eight v;
+  [[unroll]] for (uint k = 0u; k < 4u; ++k)
+    v[k] = packFloat2x16(f16vec2(MATRIX_VALUE(m, 2u * k), MATRIX_VALUE(m, 2u * k + 1u)));
+  return v;
+}
+void matrix_sums_to_scratch(MatrixSums m, uint at, uint stride) {
+  scratch[at + MATRIX_PIXEL * stride + MATRIX_HALF] = eight_of(m);
+}
+// Those of the inputs 16 k to 16 k + 15 in the column `side` of the cell, at the point v.
+Eight column_at(uint columns, uint v, uint k, uint side) {
+  const bool second = MATRIX_GROUP >= 2u, time = !second && k == 1u && MATRIX_HALF == 1u;
+  const uint pair = columns + (v * kPairs + side / 2u + MATRIX_PIXEL) * (second ? PITCH : PITCH_IN);
+  const uint pack = side % 2u * (second ? kPacks : PACKS_IN) + 2u * k + MATRIX_HALF;
+  const uvec4 x = scratch[pair + (time ? 2u * PACKS_IN : pack)];
+  return time ? uvec4(x[side % 2u], 0u, 0u, 0u) : x;
+}
+
+#ifdef KIRARI_MATRIX_EMULATED
+void matrix_barrier() {
+  memoryBarrierBuffer();
+  barrier();
+}
+#endif
+// The matrix of a product.
+MatrixValues values_of(Eight v) {
+#ifdef KIRARI_MATRIX_EMULATED
+  const uint slot = BASE + SCRATCH_Q + TILE_Q * MATRIX_GROUP;
+  matrix_barrier();  // the product before has read its own
+  scratch[slot + MATRIX_LINE] = v;
+  matrix_barrier();
+  return slot;
+#else
+  MatrixValues x;
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) x[e] = unpackFloat2x16(v[e / 2u])[e % 2u];
+  return x;
+#endif
+}
+MatrixValues combined(Eight a, Eight b, float16_t sign) {
+  Eight v;
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) v[k] = packFloat2x16(unpackFloat2x16(a[k]) + sign * unpackFloat2x16(b[k]));
+  return values_of(v);
+}
+#define KIRARI_PLUS(a, b) combined(a, b, float16_t(1.0))
+#define KIRARI_MINUS(a, b) combined(a, b, float16_t(-1.0))
+#define MatrixInput Eight
+
+#else
+
+#define KIRARI_PRODUCT(values, w, sums) matrix_multiply_add(values, w, sums)
+MatrixInput column_at(uint columns, uint v, uint k, uint side) {
+  return matrix_input(columns + v * PLANE + 2u * k + side / 2u * PITCH + side % 2u * kPacks);
+}
 
 // Two columns, taken to a point.
 #ifdef KIRARI_MATRIX_EMULATED
@@ -165,6 +252,8 @@ MatrixInput combined(MatrixInput a, MatrixInput b, float16_t sign) {
 #define KIRARI_MINUS(a, b) matrix_input_minus(a, b)
 #endif
 
+#endif
+
 // The products of a layer at the point v of the columns, taken back to the two columns of a cell: added to left and
 // right. The weights of the last point of each side carry its sign.
 #define KIRARI_POINT(columns, v, left, right)                                                     \
@@ -172,21 +261,26 @@ MatrixInput combined(MatrixInput a, MatrixInput b, float16_t sign) {
     MatrixSums one = matrix_sums(0.0);                                                            \
     MatrixSums two = matrix_sums(0.0);                                                            \
     KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < 2u; ++k) {                                         \
-      const uint at = (columns) + (v) * PLANE + 2u * k, w = 8u * (v) + k;                         \
-      const MatrixInput x0 = matrix_input(at);                                                    \
-      const MatrixInput x1 = matrix_input(at + kPacks);                                           \
-      const MatrixInput x2 = matrix_input(at + PITCH);                                            \
-      const MatrixInput x3 = matrix_input(at + PITCH + kPacks);                                   \
-      left = matrix_multiply_add(KIRARI_MINUS(x0, x2), held[w], left);                            \
-      one = matrix_multiply_add(KIRARI_PLUS(x1, x2), held[w + 2u], one);                          \
-      two = matrix_multiply_add(KIRARI_MINUS(x2, x1), held[w + 4u], two);                         \
-      right = matrix_multiply_add(KIRARI_MINUS(x1, x3), held[w + 6u], right);                     \
+      const uint w = 8u * (v) + k;                                                                \
+      const MatrixInput x0 = column_at(columns, v, k, 0u);                                        \
+      const MatrixInput x1 = column_at(columns, v, k, 1u);                                        \
+      const MatrixInput x2 = column_at(columns, v, k, 2u);                                        \
+      const MatrixInput x3 = column_at(columns, v, k, 3u);                                        \
+      left = KIRARI_PRODUCT(KIRARI_MINUS(x0, x2), held[w], left);                                 \
+      one = KIRARI_PRODUCT(KIRARI_PLUS(x1, x2), held[w + 2u], one);                               \
+      two = KIRARI_PRODUCT(KIRARI_MINUS(x2, x1), held[w + 4u], two);                              \
+      right = KIRARI_PRODUCT(KIRARI_MINUS(x1, x3), held[w + 6u], right);                          \
     }                                                                                             \
     left = matrix_plus(left, matrix_plus(one, two));                                              \
     right = matrix_plus(right, matrix_minus(one, two));                                           \
   }
 
+#ifdef KIRARI_HEAD_COLUMNS
+int cell_of(uint e) { return int(MATRIX_PIXEL); }
+#else
 uvec2 cells;  // of each value of a matrix that the invocation holds: a byte
+int cell_of(uint e) { return int(bitfieldExtract(cells[e / 4u], int(8u * (e % 4u)), 8)); }
+#endif
 
 // The pixels of a side of the cells, x0 being the first one: LeakyRelu, zeros outside the image.
 MatrixSums ended(MatrixSums m, int x0, int y) {
@@ -194,7 +288,7 @@ MatrixSums ended(MatrixSums m, int x0, int y) {
   [[unroll]] for (uint e = 0u; e < 8u; ++e) MATRIX_VALUE(m, e) = max(MATRIX_VALUE(m, e), MATRIX_VALUE(m, e) * slope);
   [[dont_flatten]] if (!inside(y, height) || x0 < 0 || x0 + 30 >= width) {
     [[unroll]] for (uint e = 0u; e < 8u; ++e)
-      if (!inside(y, height) || !inside(x0 + 2 * int(bitfieldExtract(cells[e / 4u], int(8u * (e % 4u)), 8)), width))
+      if (!inside(y, height) || !inside(x0 + 2 * cell_of(e), width))
         MATRIX_VALUE(m, e) = float16_t(0.0);
   }
   return m;
@@ -250,16 +344,23 @@ void main() {
 
   const uint layer = MATRIX_GROUP / 2u, tile = MATRIX_GROUP % 2u;
   const bool second = layer == 1u;
+#ifndef KIRARI_HEAD_COLUMNS
   // A matrix of the numbers of its rows tells an invocation which ones it holds.
   if (MATRIX_GROUP == 0u) {
     const uint two = packHalf2x16(vec2(float(MATRIX_LANE / 2u)));
     scratch[BASE + CELLS_AT + MATRIX_LANE] = uvec4(two);
   }
+#endif
   MatrixWeights held[kHeld];
   [[unroll]] for (uint i = 0u; i < kHeld; ++i) held[i] = matrix_weights((2u * layer + tile) * kHeld + i);
   const MatrixWeights taps = matrix_weights(kLast + tile);
   MatrixSums base;
+#ifdef KIRARI_HEAD_COLUMNS
+  [[unroll]] for (uint e = 0u; e < 8u; ++e)
+    MATRIX_VALUE(base, e) = weights.v[(kBiases + 2u * layer + tile) * 256u + MATRIX_HALF * 8u + e];
+#else
   MATRIX_LOAD(base, weights.v, (kBiases + 2u * layer + tile) * 256u, 16u)
+#endif
   MatrixSums kept[4];  // the first layer's last two rows: [row][side]
   [[unroll]] for (uint i = 0u; i < 4u; ++i) kept[i] = matrix_sums(0.0);
   open = float[2](0.0, 0.0);
@@ -274,9 +375,11 @@ void main() {
   at[3] = at[2] = at[1];
   ask_rows(at[0]);
   group_barrier();
+#ifndef KIRARI_HEAD_COLUMNS
   const MatrixHalves numbered = matrix_from_scratch(BASE + CELLS_AT);
   cells = uvec2(0u);
   [[unroll]] for (uint e = 0u; e < 8u; ++e) cells[e / 4u] |= uint(MATRIX_VALUE(numbered, e)) << (8u * (e % 4u));
+#endif
   keep_rows();
 
   [[dont_unroll]] for (int t = 0; t < count + 5; ++t) {
@@ -320,6 +423,12 @@ void main() {
       }
       // The pixels of the second layer become matrices of a product through the place of what they give.
       const uint to = taps_at() + tile * 4u * TILE_Q;
+#ifdef KIRARI_HEAD_COLUMNS
+      [[unroll]] for (uint i = 0u; i < 4u; ++i) {
+        const MatrixValues x = values_of(eight_of(pixels[i]));
+        if (second) pixels[i] = matrix_multiply_add(taps, x, matrix_sums(0.0));
+      }
+#else
       if (second)
         [[unroll]] for (uint i = 0u; i < 4u; ++i) matrix_sums_to_scratch(pixels[i], to + i * TILE_Q, 2u);
       matrix_barrier();
@@ -327,6 +436,7 @@ void main() {
         [[unroll]] for (uint i = 0u; i < 4u; ++i)
           pixels[i] = matrix_multiply_add(matrix_input_packed(to + i * TILE_Q), taps, matrix_sums(0.0));
       matrix_barrier();
+#endif
       if (second)
         [[unroll]] for (uint i = 0u; i < 4u; ++i) matrix_sums_to_scratch(pixels[i], to + i * TILE_Q, 2u);
     }
