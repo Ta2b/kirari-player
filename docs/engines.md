@@ -499,10 +499,13 @@ matrices and by the same columns of pixels: strides of 2, and inputs too wide fo
 window that 4 or 8 rows of 16 pixels read, some of its channels at a time, and multiplies it by the weights of every
 output channel. It joins the duel of each large layer.
 
-The 4 × 4 ConvTranspose with stride 2 that enlarges GMFSS's image becomes a Conv four times as wide with its
-DepthToSpace (`lower::transposes_as_convs`), of which more than half the weights are zeros. Its variant `enlarge` leaves
-them out and writes the enlarged image in place: the two last layers of the GridNet together, 3.93 → 0.49 ms at 1080p on
-an R9700. It is taken there without a duel.
+The 4 × 4 ConvTransposes with stride 2 that enlarge GMFSS's image become Convs with their DepthToSpace
+(`lower::transposes_as_convs`), of which more than half the weights are zeros. The variant `enlarge` leaves them out and
+writes the enlarged image in place, without a duel: 0.30 to 0.45 ms each at 1080p on an R9700.
+
+The last two Convs of the GridNet, a DepthToSpace between them, are linear together: they become one 5 × 5 from 64 to
+12 channels on the small grid (`lower/pass_join.cpp`), with weights of their own for the outermost pixels. An eighth of
+the products, and no tensor in between: 3.93 → 0.49 ms on the same card.
 
 ### Products of eight rows (Intel)
 
