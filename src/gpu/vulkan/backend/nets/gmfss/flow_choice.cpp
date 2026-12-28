@@ -190,7 +190,7 @@ std::expected<ChosenFlow, Refusal> choose_flow(VkContext& context, MemoryAllocat
                                                const GmflowNet& net, int height, int width,
                                                GmfssFlow::ByPixel by_pixel) {
   std::string why = "this card and this driver do not have them";
-  if (profile.matrix_lanes) {
+  if (profile.matrix_lanes || profile.matrix_columns != MatrixColumns::None) {
     const auto agreement = matrix_units_agree(context, memory, pipelines, profile, net);
     const double least = agreement ? std::min(std::ranges::min(agreement->tokens), agreement->flow) : 0.0;
     if (!agreement) {

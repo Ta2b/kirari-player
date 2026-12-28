@@ -18,9 +18,9 @@
 
 namespace kirari::gpu::vk {
 
-// Refused: FeatureUnavailable (a card or a driver without DeviceProfile::matrix_lanes), ModelMismatch
-// (another hidden layer, or a block whose two attentions do not have the same windows), those of the
-// allocation.
+// Without DeviceProfile::matrix_lanes, that of transformer_columns.h. Refused: FeatureUnavailable (a card or
+// a driver without products for either), ModelMismatch (another hidden layer, or a block whose two attentions
+// do not have the same windows), those of the allocation.
 std::expected<std::unique_ptr<GmflowTransformer>, Refusal> matrix_transformer(VkContext& context,
                                                                               MemoryAllocator& memory,
                                                                               const DeviceProfile& profile,

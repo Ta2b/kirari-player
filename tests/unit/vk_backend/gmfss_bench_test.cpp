@@ -308,13 +308,23 @@ TEST_CASE("GMFSS: time of GMFlow's kernels at 1080p", "[.gmfss_flow_bench]") {
   StageClock* clock = static_cast<VulkanKernelOps&>(*backend->kernels()).clock();
   if (clock == nullptr) SKIP("no timestamps on the compute queue");
   const std::unique_ptr<PipelineCache> pipelines = require_value(PipelineCache::create(backend->context()));
-  std::vector<std::unique_ptr<GmfssFlow>> flows;
-  for (const bool matrices : {false, true}) {
-    if (matrices && !backend->profile().matrix_lanes) continue;
-    flows.push_back(require_value(GmfssFlow::create(backend->context(), backend->memory(), weights, kFull.h,
-                                                    kFull.w, {.mask = true, .metric = true},
-                                                    matrices ? &backend->profile() : nullptr)));
+  // The kernels of every card, those by columns, then those by lanes.
+  std::vector<std::pair<std::string, std::unique_ptr<GmfssFlow>>> flows;
+  const auto add = [&](const std::string& name, const DeviceProfile* profile) {
+    flows.emplace_back(
+        name, require_value(GmfssFlow::create(backend->context(), backend->memory(), weights, kFull.h,
+                                              kFull.w, {.mask = true, .metric = true}, profile)));
+  };
+  add("flow", nullptr);
+  DeviceProfile columns = backend->profile();
+  if (columns.matrix_lanes) columns.matrix_columns = MatrixColumns::Stored;
+  columns.matrix_lanes = false;
+  if (columns.matrix_columns == MatrixColumns::Held) add("flow by columns", &columns);
+  if (columns.matrix_columns != MatrixColumns::None) {
+    columns.matrix_columns = MatrixColumns::Stored;
+    add("flow by stored columns", &columns);
   }
+  if (backend->profile().matrix_lanes) add("flow by lanes", &backend->profile());
   std::vector<std::unique_ptr<TensorBuffer>> buffers;
   const auto view = [&](const std::string& name) {
     const Shape shape = shape_of(name, kFull);
@@ -335,12 +345,12 @@ TEST_CASE("GMFSS: time of GMFlow's kernels at 1080p", "[.gmfss_flow_bench]") {
     require_ok(write(recorder));
     steps.emplace_back(name, require_value(recorder.finish()));
   };
-  for (std::size_t f = 0; f < flows.size(); ++f) {
+  for (const auto& [name, made] : flows) {
     for (std::size_t part = 0; part < GmfssFlow::kFlowParts; ++part)
-      record(std::format("flow{}, part {}", f == 0 ? "" : " on matrix units", part),
-             [&](Recorder& r) { return flows[f]->record_flow(r, *pipelines, part); });
+      record(std::format("{}, part {}", name, part),
+             [&](Recorder& r) { return made->record_flow(r, *pipelines, part); });
   }
-  const GmfssFlow& flow = *flows.front();
+  const GmfssFlow& flow = *flows.front().second;
   record("motion", [&](Recorder& r) { return flow.record_motion(r, *pipelines, tensors); });
   record("metric", [&](Recorder& r) { return flow.record_metric(r, *pipelines, tensors); });
   for (int pass = 0; pass < 12; ++pass) {
@@ -365,7 +375,8 @@ TEST_CASE("GMFSS: GMFlow gives the same bits each time at 1080p", "[.gmfss_flow_
   const auto backend = make_backend(dir.path() / "cache");
   VkContext& context = backend->context();
   const std::unique_ptr<PipelineCache> pipelines = require_value(PipelineCache::create(context));
-  if (!backend->profile().matrix_lanes) SKIP("no matrix kernels on this card");
+  if (!backend->profile().matrix_lanes && backend->profile().matrix_columns == MatrixColumns::None)
+    SKIP("no matrix kernels on this card");
   const Agreement agreement =
       require_value(matrix_units_agree(context, backend->memory(), *pipelines, backend->profile(), weights));
   std::cout << std::format(

@@ -37,8 +37,8 @@ class GmfssFlow {
 
   // The weights of net, packed and uploaded, and the work buffer of a height × width fusion. The transformer
   // and the matching at an eighth are those of every card or, `matrices` being the profile of a card that has
-  // them (DeviceProfile::matrix_lanes), those on matrix units. Refused: FeatureUnavailable (without float16
-  // compute), those of gmflow_scales, of both parts and of the allocation.
+  // them (DeviceProfile::matrix_lanes, matrix_columns), those on matrix units. Refused: FeatureUnavailable
+  // (without float16 compute), those of gmflow_scales, of both parts and of the allocation.
   static std::expected<std::unique_ptr<GmfssFlow>, Refusal> create(VkContext& context,
                                                                    MemoryAllocator& memory,
                                                                    const GmflowNet& net, int height,

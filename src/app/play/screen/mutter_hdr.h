@@ -61,7 +61,7 @@ struct MutterDisplays {
   std::function<std::optional<MutterState>()> read;
   std::function<bool(const MutterState&)> apply;
 };
-HdrSystem mutter_hdr_system(MutterDisplays displays);
+HdrSystem mutter_hdr_system(const MutterDisplays& displays);
 HdrSystem mutter_hdr_system();
 
 }  // namespace kirari::app::play

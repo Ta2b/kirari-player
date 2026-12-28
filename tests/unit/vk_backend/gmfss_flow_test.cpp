@@ -390,4 +390,21 @@ TEST_CASE("GMFSS: the flow of the pair on matrix units against the same one in d
     check_flow(rig, fusion, {.tokens = 40., .flow = 30.}, &profile);
 }
 
+TEST_CASE("GMFSS: the flow of the pair by the columns of matrix units against the same one in double",
+          "[vk_backend][gmfss][.coopmat]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  DeviceProfile profile = profile_device(*rig.context);
+  // The kernels run on any card with the products: on NVIDIA's, whose lanes hold no column, through shared
+  // memory.
+  if (profile.matrix_lanes) profile.matrix_columns = MatrixColumns::Stored;
+  profile.matrix_lanes = false;
+  if (profile.matrix_columns == MatrixColumns::None) SKIP("no matrix kernels for this card and this driver");
+  for (const MatrixColumns columns : {MatrixColumns::Stored, profile.matrix_columns}) {
+    profile.matrix_columns = columns;
+    for (const exact::Size fusion : {exact::Size{64, 96}, exact::Size{96, 160}, exact::Size{192, 128}})
+      check_flow(rig, fusion, {.tokens = 55., .flow = 45.}, &profile);
+  }
+}
+
 }  // namespace kirari::gpu::vk::test

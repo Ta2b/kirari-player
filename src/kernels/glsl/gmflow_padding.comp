@@ -1,0 +1,15 @@
+#version 450
+// Sets to zero the tokens that pad the regions of a cut (kernels/spec/gmflow_windows.h): the attentions multiply
+// them by null weights, which what an unwritten buffer holds may not stand.
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) writeonly buffer Tokens { uvec4 v[]; } tokens;  // sixteen lines each
+layout(std430, binding = 1) readonly buffer Places { uint v[]; } places;    // of the padding
+
+layout(push_constant) uniform Push { uint count; } pc;
+
+void main() {
+  if (gl_GlobalInvocationID.x >= pc.count) return;
+  const uint at = places.v[gl_GlobalInvocationID.x] * 16u;
+  for (uint i = 0u; i < 16u; ++i) tokens.v[at + i] = uvec4(0u);
+}

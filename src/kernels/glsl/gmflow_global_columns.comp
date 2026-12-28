@@ -1,0 +1,126 @@
+#version 450
+// GMFlow's global matching and its propagation of the flow (gmflow_global.comp) on matrix units
+// (gmflow_columns.glsl); NVIDIA's cards have gmflow_global_matrix.comp. A subgroup keeps sixteen queries in its
+// registers; the keys go by 64 through one of two places of shared memory while the products read the other.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow_columns.glsl"
+
+layout(constant_id = 1) const bool kPropagation = false;
+
+layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Vectors { vec2 v[]; };
+layout(buffer_reference, std430, buffer_reference_align = 8) writeonly buffer VectorsOut { vec2 v[]; };
+
+layout(push_constant) uniform Push {
+  Lines tokens;       // of both images: [image][token][16 lines]
+  Vectors flow;       // by token: what the propagation averages
+  VectorsOut result;  // the same
+  Lines weights;      // of the propagation's queries: [8 outputs][8 inputs] blocks, then their bias
+  uint width;
+  uint plane;  // tokens of an image
+} pc;
+
+const uint kKeys = 64u, kHalfTiles = kKeys / 16u, kPlace = kKeys * 16u;
+const uint kLinesEach = kPlace / kLanes, kWeightsEach = 64u * kBlock / kLanes;
+shared uvec4 places[2u * kPlace];  // [8 parts of the channels][16 keys] blocks, a key to a row; or the weights
+shared vec2 vectors[2u * kKeys];   // what a key brings: its place, or its flow
+
+const float kScale = 1.4426950408889634 / 11.313708498984761;  // log2(e) / √128: the weights are powers of two
+
+void main() {
+  const uint id = gl_LocalInvocationID.x, side = gl_WorkGroupID.y, groups = (pc.plane + kKeys - 1u) / kKeys;
+  const uint own = side * pc.plane, others = (kPropagation ? side : 1u - side) * pc.plane;
+  const uint token = (gl_WorkGroupID.x * kSubgroups + gl_SubgroupID) * 16u + column();
+  const uint from = own + min(token, pc.plane - 1u);
+
+  uvec4 next[kLinesEach];
+  vec2 next_vector;
+#define ASK(group)                                                                                   \
+  {                                                                                                  \
+    EACH(i, kLinesEach) next[i] =                                                                    \
+        pc.tokens.v[(others + min((group) * kKeys + (id >> 4u) + 16u * i, pc.plane - 1u)) * 16u + (id & 15u)]; \
+    const uint key_ = min((group) * kKeys + id, pc.plane - 1u);                                      \
+    next_vector = kPropagation ? pc.flow.v[others + key_] : vec2(key_ % pc.width, key_ / pc.width);  \
+  }
+#define PUT(place)                                                                                   \
+  {                                                                                                  \
+    EACH(i, kLinesEach) places[(place) * kPlace + (((id & 15u) >> 1u) * kHalfTiles + i) * kBlock +   \
+                               (id >> 4u) * 2u + (id & 1u)] = next[i];                               \
+    if (id < kKeys) vectors[(place) * kKeys + id] = next_vector;                                     \
+  }
+
+  // --- The queries ---
+  FACTOR_B query[8];
+  EACH(k, 8u) {
+    float values[8];
+    line_values(pc.tokens.v[from * 16u + 2u * k + lower_half()], values);
+    query[k] = factor_of(values);
+  }
+  if (kPropagation) {
+    EACH(i, kWeightsEach) places[id + kLanes * i] = pc.weights.v[id + kLanes * i];
+    barrier();
+    const FACTOR_B tokens[8] = query;
+    EACH(n, 8u) {
+      SUMS sums = SUMS(0.0);
+      EACH(k, 8u) {
+        FACTOR_A w;
+        coopMatLoad(w, places, (8u * n + k) * kBlock, 2, BY_ROWS);
+        sums = coopMatMulAdd(w, tokens[k], sums);
+      }
+      float values[8], bias[8];
+      halves_out(sums, values);
+      line_values(pc.weights.v[64u * kBlock + 2u * n + lower_half()], bias);
+      EACH(e, 8u) values[e] += bias[e];
+      query[n] = factor_of(values);
+    }
+    barrier();
+  }
+  ASK(0u)
+  PUT(0u)
+  ASK(min(1u, groups - 1u))
+  barrier();
+
+  // --- The keys ---
+  // The weight of a value is 2^(score - top), top being the largest score so far, which the sums follow.
+  float top = -1e9, total = 0.0;
+  vec2 sum = vec2(0.0);
+  [[dont_unroll]] for (uint group = 0u; group < groups; ++group) {
+    if (group + 1u < groups) PUT((group + 1u) & 1u)
+    ASK(min(group + 2u, groups - 1u))
+    const uint place = group & 1u;
+    float score[kHalfTiles][8];
+    const float before = top;
+    EACH(h, kHalfTiles) {
+      SUMS scores = SUMS(0.0);
+      EACH(k, 8u) {
+        FACTOR_A key;
+        coopMatLoad(key, places, place * kPlace + (k * kHalfTiles + h) * kBlock, 2, BY_ROWS);
+        scores = coopMatMulAdd(key, query[k], scores);
+      }
+      halves_out(scores, score[h]);
+      EACH(e, 8u) {
+        const bool there = group * kKeys + 16u * h + 8u * lower_half() + e < pc.plane;
+        score[h][e] = there ? score[h][e] * kScale : -1e30;
+        top = max(top, score[h][e]);
+      }
+    }
+    const float by = exp2(before - top);
+    total *= by;
+    sum *= by;
+    EACH(h, kHalfTiles) EACH(e, 8u) {
+      const float weight = exp2(score[h][e] - top);
+      total += weight;
+      sum = fma(vec2(weight), vectors[place * kKeys + 16u * h + 8u * lower_half() + e], sum);
+    }
+    barrier();
+  }
+
+  // --- The two lanes that share a query ---
+  const float highest = max(top, other_half(top)), by = exp2(top - highest);
+  total *= by;
+  sum *= by;
+  total += other_half(total);
+  sum += subgroupShuffleXor(sum, 16u);
+  if (lower_half() == 1u || token >= pc.plane) return;
+  const vec2 mean = sum / total;
+  pc.result.v[own + token] = kPropagation ? mean : mean - vec2(token % pc.width, token / pc.width);
+}
