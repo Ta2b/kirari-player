@@ -148,7 +148,7 @@ void add_window_candidates(const lower::Graph& graph, const lower::Node& node, c
 }
 
 std::vector<std::byte> window_weights(const lower::Tensor& w, bool enlarges) {
-  const auto phases = static_cast<std::uint32_t>(enlarges ? kPhases : 1);
+  const std::uint32_t phases = enlarges ? kPhases : 1;
   const auto cout = static_cast<std::uint32_t>(w.dims[0]) / phases;
   const auto cin = static_cast<std::uint32_t>(w.dims[1]);
   const auto kh = static_cast<std::uint32_t>(w.dims[2]), kw = static_cast<std::uint32_t>(w.dims[3]);

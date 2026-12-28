@@ -107,6 +107,7 @@ std::expected<std::filesystem::path, Refusal> derive_neuflow_pair_pieces(const s
       [&](std::span<const std::byte> bytes) -> std::expected<std::vector<SplitPiece>, Refusal> {
         if (auto ok = recognized(bytes); !ok) return std::unexpected(std::move(ok.error()));
         std::vector<SplitPiece> pieces;
+        pieces.reserve(kAll.size());
         for (const NeuflowPiece piece : kAll) pieces.push_back(neuflow_piece(piece, height, width));
         return pieces;
       });
