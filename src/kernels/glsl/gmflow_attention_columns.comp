@@ -1,0 +1,161 @@
+#version 450
+// A window attention of GMFlow's transformer on matrix units (gmflow_columns.glsl): softmax(q kᵀ / √128) v over the
+// tokens of a region, the merge, the LayerNorm and, for a self-attention, the residual. Reference:
+// onnx/gmflow_attention.h; NVIDIA's cards have gmflow_attention_matrix.comp.
+//
+// The projections of the keys and of the values are folded into those of the queries and into the merge: keys and
+// values are the tokens themselves. A subgroup keeps sixteen queries and their sums in its registers; the tiles of
+// the region go through one of two places of shared memory while the products read the other.
+//
+// The weights are powers of two of a score's distance to the reference of its query, which a score that comes too
+// high raises, the sums being scaled accordingly: a weight is at most 1, whatever the scores.
+#extension GL_GOOGLE_include_directive : require
+#include "gmflow_columns.glsl"
+
+layout(constant_id = 1) const bool kSelf = true;
+
+layout(push_constant) uniform Push {
+  Lines queries;  // [tile][32][16 lines], the padding included
+  Lines values;   // the same: the keys, and the values
+  LinesOut result;
+  Lines weights;  // of the queries, then of the merge: [8 outputs][8 inputs] blocks; gamma, then beta
+  Lines jobs;     // the first tile of queries, how many, the first tile of keys, how many keys
+  float epsilon;
+} pc;
+
+// A tile takes a place: its keys, [8 parts of the channels][half] blocks, a key to a row; then its values, the
+// same blocks, a key to a column. The weights take both.
+const uint kValuesAt = 16u * kBlock, kPlace = 32u * kBlock;
+const uint kLinesEach = 512u / kLanes, kWeightLines = 64u * kBlock, kWeightsEach = kWeightLines / kLanes;
+shared uvec4 places[2u * kPlace];
+
+#define ASK_WEIGHTS(from) \
+  EACH(i, kWeightsEach) places[id + kLanes * i] = pc.weights.v[(from) + id + kLanes * i];
+
+// The 128 channels of the sixteen tokens of `from` by the matrix that is in shared memory: a part of the outputs.
+SUMS project(FACTOR_B from[8], uint part) {
+  SUMS sums = SUMS(0.0);
+  EACH(k, 8u) {
+    FACTOR_A w;
+    coopMatLoad(w, places, (8u * part + k) * kBlock, 2, BY_ROWS);
+    sums = coopMatMulAdd(w, from[k], sums);
+  }
+  return sums;
+}
+
+void main() {
+  const uint id = gl_LocalInvocationID.x, sub = gl_SubgroupID;
+  const uvec4 job = pc.jobs.v[gl_WorkGroupID.x];
+  const uint row = (job.x + min(sub >> 1u, job.y - 1u)) * 32u + (sub & 1u) * 16u, tiles = (job.w + 31u) / 32u;
+
+  // The part of a tile that an invocation brings: lines of keys, and the values that its subgroup turns.
+  uvec4 next_keys[kLinesEach];
+  FACTOR_A next_values[2];
+#define ASK(tile)                                                                                       \
+  {                                                                                                     \
+    const uint at_ = (job.z + (tile)) * 512u;                                                           \
+    EACH(i, kLinesEach) next_keys[i] = pc.values.v[at_ + id + kLanes * i];                              \
+    EACH(h, 2u) coopMatLoad(next_values[h], pc.values.v, at_ + 256u * h + 2u * sub, 16, BY_COLUMNS);    \
+  }
+#define PUT(place)                                                                                      \
+  {                                                                                                     \
+    EACH(i, kLinesEach) {                                                                               \
+      const uint l_ = id + kLanes * i, key_ = l_ >> 4u, line_ = l_ & 15u;                               \
+      places[(place) * kPlace + ((line_ >> 1u) * 2u + (key_ >> 4u)) * kBlock + (key_ & 15u) * 2u +      \
+             (line_ & 1u)] = next_keys[i];                                                              \
+    }                                                                                                   \
+    EACH(h, 2u)                                                                                         \
+      coopMatStore(next_values[h], places, (place) * kPlace + kValuesAt + (2u * sub + h) * kBlock, 2, BY_ROWS); \
+  }
+
+  // --- The queries ---
+  ASK_WEIGHTS(0u)
+  FACTOR_B query[8];
+  {
+    FACTOR_B tokens[8];
+    EACH(k, 8u) coopMatLoad(tokens[k], pc.queries.v, row * 16u + 2u * k, 16, BY_COLUMNS);
+    barrier();
+    EACH(n, 8u) {
+      float values[8];
+      halves_out(project(tokens, n), values);
+      query[n] = factor_of(values);
+    }
+  }
+  ASK(0u)
+  barrier();
+  PUT(0u)
+  ASK(min(1u, tiles - 1u))
+  barrier();
+
+  // --- The tiles of keys ---
+  SUMS sums[8];
+  EACH(n, 8u) sums[n] = SUMS(0.0);
+  float reference = -1024.0, total = 0.0;
+  [[dont_unroll]] for (uint tile = 0u; tile < tiles; ++tile) {
+    if (tile + 1u < tiles) PUT((tile + 1u) & 1u)
+    ASK(min(tile + 2u, tiles - 1u))
+    const uint place = (tile & 1u) * kPlace;
+    float score[2][8], top = -1e9;
+    EACH(h, 2u) {
+      SUMS scores = SUMS(0.0);
+      EACH(k, 8u) {
+        FACTOR_A key;
+        coopMatLoad(key, places, place + (2u * k + h) * kBlock, 2, BY_ROWS);
+        scores = coopMatMulAdd(key, query[k], scores);
+      }
+      halves_out(scores, score[h]);
+      EACH(e, 8u) {
+        if (tile * 32u + 16u * h + 8u * lower_half() + e >= job.w) score[h][e] = -1e30;  // the padding
+        top = max(top, score[h][e]);
+      }
+    }
+    top = max(top, other_half(top));
+    const float rise = top > reference ? ceil(top + 6.0 - reference) : 0.0;
+    if (subgroupAny(rise > 0.0)) {
+      const float by = exp2(-rise);
+      reference += rise;
+      total *= by;
+      EACH(n, 8u) {
+        float values[8];
+        halves_out(sums[n], values);
+        EACH(e, 8u) values[e] *= by;
+        sums[n] = sums_of(values);
+      }
+    }
+    EACH(h, 2u) {
+      EACH(e, 8u) {
+        score[h][e] = exp2(score[h][e] - reference);
+        total += score[h][e];
+      }
+      const FACTOR_B weight = factor_of(score[h]);
+      EACH(n, 8u) {
+        FACTOR_A value;
+        coopMatLoad(value, places, place + kValuesAt + (2u * n + h) * kBlock, 2, BY_ROWS);
+        sums[n] = coopMatMulAdd(value, weight, sums[n]);
+      }
+    }
+    barrier();
+  }
+  total += other_half(total);
+
+  // --- The merge, the norm, the residual ---
+  ASK_WEIGHTS(kWeightLines)
+  FACTOR_B mean[8];
+  EACH(n, 8u) {
+    float values[8];
+    halves_out(sums[n], values);
+    EACH(e, 8u) values[e] /= total;
+    mean[n] = factor_of(values);
+  }
+  barrier();
+  float merged[8][8];
+  EACH(n, 8u) halves_out(project(mean, n), merged[n]);
+  const vec2 norm = norm_of(merged, pc.epsilon);
+  if ((sub >> 1u) >= job.y) return;
+  EACH(n, 8u) {
+    const uint line = 2u * n + lower_half(), to = (row + column()) * 16u + line;
+    pc.result.v[to] = normed(merged[n], norm, pc.weights.v[2u * kWeightLines + line],
+                             pc.weights.v[2u * kWeightLines + 16u + line],
+                             kSelf ? pc.queries.v[to] : uvec4(0u));
+  }
+}

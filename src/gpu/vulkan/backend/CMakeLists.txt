@@ -115,7 +115,9 @@ kirari_add_module(vk_backend
     nets/gmfss/pair_engine.cpp
     nets/gmfss/pieces.cpp
     nets/gmfss/splats.cpp
+    nets/gmfss/tiled_scales.cpp
     nets/gmfss/transformer.cpp
+    nets/gmfss/transformer_columns.cpp
     nets/gmfss/transformer_matrix.cpp
     nets/rife/backend.cpp
   DEPS kirari::vk_compute kirari::gpu kirari::lower kirari::core_types

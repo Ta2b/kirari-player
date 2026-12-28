@@ -283,6 +283,13 @@ where they pay off:
   reads it, one read of 16 bytes for eight of 2. When the network loads, they are compared with the portable kernels on
   noise: 40 dB asked on the tokens of each scale, 44 to 45 on an L4 and a T4. If they are refused, the portable kernels
   play.
+  Any other card with products of 16 × 16 × 16 in subgroups of 32 (Radeon RDNA 3 and 4) has kernels of its own for them
+  (`kernels/glsl/gmflow_columns.glsl`, `nets/gmfss/transformer_columns.h`), all in float16 with float sums: operands go
+  in and out by rows or by columns, as Vulkan defines them, and only the softmaxes and the norms need the values of a
+  query side by side. RADV on RDNA 4 gives each lane half a column of the sums, which is that; elsewhere those values
+  cross shared memory. The same comparison decides. On an L4, 1080p, 900 MHz, crossing memory, the slower of the two:
+  GMFlow in 77 ms, against 389 for the portable kernels and 39 for NVIDIA's own. **Never timed on a Radeon.** Compiled by
+  ACO (Mesa 26.3.3), nothing spilled: 192 to 216 vector registers on RDNA 4, 240 to 256 on RDNA 3.
   For an image, the graphs are the four blocks of the IFNet and the GridNet. Our kernels join the blocks as they join
   RIFE's (`nets/gmfss/ifnet.h`): their inputs sampled from textures, what they find in one launch, and their first and
   last layers with the weights in registers: 6.25 → 2.45 ms on the L4 with matrices. The blocks take no kernel with

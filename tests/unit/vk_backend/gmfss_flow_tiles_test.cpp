@@ -105,6 +105,33 @@ TEST_CASE("GMFlow on matrix units: each weight has one place in the tiles",
   check_tiles(dense(true), dense(false), 3 * kHidden * kModel);
 }
 
+TEST_CASE("GMFlow on matrix units: each weight has one place in the blocks by rows",
+          "[vk_backend][gmfss][no_device]") {
+  constexpr std::size_t kHidden = gmflow::kTiledHidden, kNorm = 2 * kModel;
+  const auto dense = [&](bool output) {
+    onnx::GmflowMlpLayer layer;
+    layer.w1 = naming(kHidden, 2 * kModel, output);
+    layer.w2 = naming(kModel, kHidden, output);
+    layer.gamma.assign(kModel, 1.F);
+    layer.beta.assign(kModel, 2.F);
+    return gmflow::mlp_blocks(layer);
+  };
+  const gmflow::Halves outputs = dense(true), inputs = dense(false);
+  REQUIRE(outputs.size() == 3 * kHidden * kModel + kNorm);
+  const auto value = [](std::uint16_t h) { return static_cast<std::size_t>(kernels::ref::half_to_float(h)); };
+  std::size_t wrong = 0;
+  for (std::size_t at = 0; at < 3 * kHidden * kModel; ++at) {
+    const std::size_t block = at / 256, row = at % 256 / 16, column = at % 16;
+    const std::size_t slice = block / 24, part = block % 24, unit = slice * 16;
+    const std::size_t output = part < 16 ? unit + row : (part - 16) * 16 + row;
+    const std::size_t input = part < 16 ? part * 16 + column : unit + column;
+    if (value(outputs[at]) != output || value(inputs[at]) != input) ++wrong;
+  }
+  CHECK(wrong == 0);
+  CHECK(value(outputs[3 * kHidden * kModel]) == 1);
+  CHECK(value(outputs.back()) == 2);
+}
+
 TEST_CASE("GMFlow on matrix units: the jobs of an attention and the moves of its tokens",
           "[vk_backend][gmfss][no_device]") {
   // Windows of 17 × 30 tokens, those of 1080p at a quarter, then of an odd width.

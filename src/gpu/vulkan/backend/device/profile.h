@@ -13,6 +13,14 @@
 
 namespace kirari::gpu::vk {
 
+// What a lane holds of a 16 × 16 factor B and of the sums, for the kernels that go through them by half
+// columns (kernels/glsl/gmflow_columns.glsl).
+enum class MatrixColumns : std::uint8_t {
+  None,    // no product of 16 × 16 × 16 in subgroups of 32, or a card with matrix_lanes
+  Stored,  // unknown: the half columns go through shared memory
+  Held,    // a half column: RADV on RDNA 4
+};
+
 struct DeviceProfile {
   GpuFamily family = GpuFamily::Unknown;
   DriverKind driver = DriverKind::Other;
@@ -24,6 +32,7 @@ struct DeviceProfile {
   // NVIDIA's RTX cards under their driver, with what the kernels take that keep to a processor and load their
   // matrices lane by lane (device/matrix_lanes.h, nets/gmfss/transformer_matrix.h).
   bool matrix_lanes = false;
+  MatrixColumns matrix_columns = MatrixColumns::None;
   // Lanes of the products of eight rows that the driver advertises and a subgroup can hold, 16 or 8; 0: none,
   // or a card with the 16 × 16 × 16 tile (take_matrix_m8).
   std::uint32_t matrix_m8_lanes = 0;

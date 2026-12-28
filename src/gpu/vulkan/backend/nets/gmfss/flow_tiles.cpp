@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <span>
 
 #include "gpu/vulkan/backend/device/matrix_lanes.h"
 #include "kernels/ref/half.h"
@@ -124,16 +125,81 @@ Halves global_tiles(const onnx::GmflowPropagation& projections) {
   return out;
 }
 
+// --- By rows ---
+
+namespace {
+
+// A block of weights: weight(output, input).
+template <class Weight>
+void put_block(Halves& to, const Weight& weight) {
+  for (std::size_t o = 0; o < kSide; ++o)
+    for (std::size_t i = 0; i < kSide; ++i) to.push_back(float_to_half(weight(o, i)));
+}
+// A matrix of 128 × 128, [8 outputs][8 inputs] blocks.
+void put_blocks(Halves& to, std::span<const float> matrix) {
+  for (std::size_t o = 0; o < kChannels; o += kSide)
+    for (std::size_t i = 0; i < kChannels; i += kSide)
+      put_block(to, [&](std::size_t row, std::size_t column) {
+        return matrix[(o + row) * kChannels + i + column];
+      });
+}
+void put_values(Halves& to, std::span<const float> values) {
+  for (const float v : values) to.push_back(float_to_half(v));
+}
+
+}  // namespace
+
+Halves attention_blocks(const onnx::GmflowAttentionLayer& layer, float scale) {
+  const Folded matrices = folded(layer, scale);
+  Halves out;
+  out.reserve((2 * kChannels + 2) * kChannels);
+  put_blocks(out, matrices.queries);
+  put_blocks(out, matrices.merge);
+  put_values(out, layer.gamma);
+  put_values(out, layer.beta);
+  return out;
+}
+
+Halves mlp_blocks(const onnx::GmflowMlpLayer& layer) {
+  constexpr std::size_t kHidden = kTiledHidden;
+  Halves out;
+  out.reserve((3 * kHidden + 2) * kChannels);
+  for (std::size_t unit = 0; unit < kHidden; unit += kSide) {
+    for (std::size_t i = 0; i < 2 * kChannels; i += kSide)
+      put_block(out, [&](std::size_t row, std::size_t column) {
+        return layer.w1[(unit + row) * 2 * kChannels + i + column];
+      });
+    for (std::size_t o = 0; o < kChannels; o += kSide)
+      put_block(out, [&](std::size_t row, std::size_t column) {
+        return layer.w2[(o + row) * kHidden + unit + column];
+      });
+  }
+  put_values(out, layer.gamma);
+  put_values(out, layer.beta);
+  return out;
+}
+
+Halves global_blocks(const onnx::GmflowPropagation& projections) {
+  const onnx::GmflowProjection queries = folded(projections);
+  Halves out;
+  out.reserve((kChannels + 1) * kChannels);
+  put_blocks(out, queries.weights);
+  put_values(out, queries.bias);
+  return out;
+}
+
+// --- The tables of a cut ---
+
 std::vector<std::uint32_t> attention_tile_jobs(const kernels::gmflow::Cut& cut, int images, int queries,
-                                               bool cross) {
+                                               bool cross, KeysBy keys_by) {
   const int tiles = cut.tiles();
   std::vector<std::uint32_t> jobs;
   for (const kernels::gmflow::Region& region : cut.regions) {
     for (int image = 0; image < images; ++image) {
       const int keys = (image + (cross ? images / 2 : 0)) % images * tiles + region.first;
       for (int q = 0; q < region.tiles(); q += queries) {
-        for (const int word :
-             {image * tiles + region.first + q, std::min(queries, region.tiles() - q), keys, region.tiles()})
+        for (const int word : {image * tiles + region.first + q, std::min(queries, region.tiles() - q), keys,
+                               keys_by == KeysBy::Tiles ? region.tiles() : region.tokens})
           jobs.push_back(static_cast<std::uint32_t>(word));
       }
     }

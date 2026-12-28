@@ -1,7 +1,7 @@
 // The kernels that GmfssFlow plays on a card. Those on matrix units count on what Vulkan does not promise:
-// how the driver spreads a matrix over the lanes (device/matrix_lanes.h), and that the subgroups of a group
-// advance side by side. They are kept if the card has just made with them, on small images, what the kernels
-// of every card make.
+// how the driver spreads a matrix over the lanes (device/matrix_lanes.h, MatrixColumns), and that the
+// subgroups of a group advance side by side. They are kept if the card has just made with them, on small
+// images, what the kernels of every card make.
 #pragma once
 
 #include <array>

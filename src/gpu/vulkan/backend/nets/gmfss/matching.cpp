@@ -36,15 +36,22 @@ std::expected<GmflowMatching, Refusal> GmflowMatching::create(VkContext& context
                                                               const DeviceProfile* matrices) {
   std::optional<Units> units;
   if (matrices != nullptr) {
-    if (!matrices->matrix_lanes)
+    const MatrixColumns columns = matrices->matrix_columns;
+    if (!matrices->matrix_lanes && columns == MatrixColumns::None)
       return refuse(RefusalCode::FeatureUnavailable, "GMFlow on matrix units: not on this card or driver");
     // The subgroups of a group share the keys that it brings.
-    units = matrices->family == GpuFamily::NvidiaTuring
-                ? Units{.shader = "gmflow_global_matrix_by8", .queries = 8 * kernels::gmflow::kTile}
-                : Units{.shader = "gmflow_global_matrix", .queries = 4 * kernels::gmflow::kTile};
+    if (!matrices->matrix_lanes)
+      units = Units{.shader = "gmflow_global_columns",
+                    .queries = 4 * kernels::gmflow::kTile,
+                    .columns = columns == MatrixColumns::Held ? 1U : 0U};
+    else
+      units = matrices->family == GpuFamily::NvidiaTuring
+                  ? Units{.shader = "gmflow_global_matrix_by8", .queries = 8 * kernels::gmflow::kTile}
+                  : Units{.shader = "gmflow_global_matrix", .queries = 4 * kernels::gmflow::kTile};
   }
-  const gmflow::Halves halves =
-      units ? gmflow::global_tiles(propagation) : gmflow::global_weights(propagation);
+  const gmflow::Halves halves = !units           ? gmflow::global_weights(propagation)
+                                : units->columns ? gmflow::global_blocks(propagation)
+                                                 : gmflow::global_tiles(propagation);
   auto weights = Buffer::create(context, memory, halves.size() * sizeof(halves[0]), MemoryUse::Device);
   if (!weights) return std::unexpected(std::move(weights.error()));
   if (auto ok = upload(context, memory, *weights, 0, std::as_bytes(std::span(halves))); !ok)
@@ -67,7 +74,9 @@ Done GmflowMatching::record(Recorder& recorder, PipelineCache& pipelines, const 
                 GlobalPush{.width = width, .plane = plane}, {detail::groups_for(plane, 64), 2, 1});
       continue;
     }
-    chain.reach(units_->shader, flag(propagation),
+    const std::array<std::uint32_t, 2> constants{units_->columns.value_or(0), propagation ? 1U : 0U};
+    chain.reach(units_->shader,
+                units_->columns ? std::span<const std::uint32_t>(constants) : flag(propagation),
                 Reached{.reads = std::array{tokens, matched, weights}, .writes = std::array{result}},
                 GlobalMatrixPush{.tokens = address_of(*context_, tokens),
                                  .flow = address_of(*context_, flow),
