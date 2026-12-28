@@ -1,12 +1,22 @@
 #include "gpu/vulkan/backend/nets/gmfss/gmflow_motion.h"
 
 #include <algorithm>
+#include <array>
+#include <string_view>
 #include <tuple>
 
 #include "gpu/vulkan/backend/nets/gmfss/pieces.h"
 #include "gpu/vulkan/compute/refuse.h"
 
 namespace kirari::gpu::vk {
+namespace {
+
+// The parts of GmfssFlow::record_flow in the GPU profile.
+constexpr std::array<std::string_view, GmfssFlow::kFlowParts> kPartStages{
+    "GMFSS pair, GMFlow at an eighth", "GMFSS pair, GMFlow at a quarter 1",
+    "GMFSS pair, GMFlow at a quarter 2", "GMFSS pair, GMFlow at a quarter 3"};
+
+}  // namespace
 
 std::expected<std::unique_ptr<GmflowMotion>, Refusal> GmflowMotion::create(
     VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const DeviceProfile& profile,
@@ -41,9 +51,12 @@ Done GmflowMotion::encode(BackendQueue& queue, const BufferView& /*half*/, std::
                                  gmfss_image_of(flow.features_eighth(), side)});
 }
 
-Done GmflowMotion::estimate(BackendQueue& queue) {
-  for (const std::unique_ptr<Recording>& part : parts_)
-    if (auto ok = queue.submit(*part); !ok) return ok;
+Done GmflowMotion::estimate(BackendQueue& queue, StageClock* clock) {
+  for (std::size_t part = 0; part < parts_.size(); ++part) {
+    const StageClock::Scope timed(clock, kPartStages[part]);
+    if (auto ok = queue.submit(*parts_[part]); !ok) return ok;
+  }
+  const StageClock::Scope timed(clock, "GMFSS pair, mask");
   return gmfss_submit(queue, *networks_.mask, std::array{chosen_.flow->mask_input()},
                       std::array{chosen_.flow->mask()});
 }

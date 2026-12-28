@@ -257,6 +257,20 @@ TEST_CASE("GMFSS: a pair that follows the last one gives what it gives on its ow
       CHECK(pair.read(tensors[i]) == pair.read(alone[i]));
     }
   }
+
+  // Its steps in the GPU profile, the last pair perhaps still open: within the time of the whole.
+  double steps = 0.0;
+  double whole_ms = 0.0;
+  std::size_t handed_over = 0;
+  for (const GpuStageSummary& s : backend->kernels()->gpu_profile()) {
+    if (s.name.starts_with("GMFSS pair, ")) steps += s.total_ms;
+    if (s.name.starts_with("fused GMFSS pair engine")) whole_ms += s.total_ms;
+    if (s.name == "GMFSS pair, handover") handed_over = s.count;
+  }
+  if (whole_ms == 0.0) return;  // no timestamps on this queue
+  CHECK(handed_over >= 1);
+  CHECK(steps > 0.5 * whole_ms);
+  CHECK(steps < 1.5 * whole_ms);
 }
 
 }  // namespace kirari::gpu::vk::test

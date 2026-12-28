@@ -43,7 +43,7 @@ class NeuflowMotion final : public GmfssMotion {
   std::optional<BufferView> normalized() const override { return std::nullopt; }
   Done encode(BackendQueue& queue, const BufferView& half, std::size_t side) override;
   Done record_handover(Recorder& recorder) const override;
-  Done estimate(BackendQueue& queue) override;
+  Done estimate(BackendQueue& queue, StageClock* clock) override;
   Done record_motion(Recorder& recorder, PipelineCache& pipelines,
                      const GmfssPairTensors& tensors) const override;
   Done record_metric(Recorder& recorder, PipelineCache& pipelines,

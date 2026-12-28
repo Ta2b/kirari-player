@@ -98,7 +98,8 @@ Done GmfssPairEngine::hand_over(BackendQueue& queue, const Image& from, const Im
   return queue.submit(*set.copies);
 }
 
-std::expected<void, Refusal> GmfssPairEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+std::expected<void, Refusal> GmfssPairEngine::enqueue(BackendQueue& queue, StageClock* clock,
+                                                      std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
   steps_.forget_destroyed(retired_);
   handovers_.forget_destroyed(retired_);
@@ -137,10 +138,17 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue(BackendQueue& queue, std::
     return of;
   };
   // The first image before the second, whose tensors may still hold what the first one takes over.
-  if (auto ok = last ? hand_over(queue, *last, image(0)) : encode(queue, *frames, 0, image(0)); !ok)
-    return ok;
-  if (auto ok = encode(queue, *frames, 1, image(1)); !ok) return ok;
-  if (auto ok = motion_->estimate(queue); !ok) return ok;
+  {
+    const StageClock::Scope timed(clock, last ? "GMFSS pair, handover" : "GMFSS pair, first image");
+    if (auto ok = last ? hand_over(queue, *last, image(0)) : encode(queue, *frames, 0, image(0)); !ok)
+      return ok;
+  }
+  {
+    const StageClock::Scope timed(clock, "GMFSS pair, image");
+    if (auto ok = encode(queue, *frames, 1, image(1)); !ok) return ok;
+  }
+  if (auto ok = motion_->estimate(queue, clock); !ok) return ok;
+  const StageClock::Scope timed(clock, "GMFSS pair, metric");
   if (auto ok = queue.submit(*steps->motion); !ok) return ok;
   if (auto ok = gmfss_submit(queue, *networks_.metric, std::array{motion_->metric_input()},
                              std::array{motion_->metric()});

@@ -23,6 +23,7 @@
 #include "gpu/vulkan/backend/nets/gmfss/pieces.h"
 #include "gpu/vulkan/backend/nets/gmfss/splats.h"
 #include "gpu/vulkan/backend/sched/queue.h"
+#include "gpu/vulkan/backend/sched/stage_clock.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
@@ -75,8 +76,9 @@ class GmfssFusionEngine final : public Engine {
   };
 
   // The inputs in the order of input_names(), then the image, 1 × 3 × 2h × 2w. Refused: InputMismatch (a
-  // tensor of another type or shape), those of the recordings and of the queue.
-  std::expected<void, Refusal> enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+  // tensor of another type or shape), those of the recordings and of the queue. Its steps go to the
+  // clock, which may be null.
+  std::expected<void, Refusal> enqueue(BackendQueue& queue, StageClock* clock, std::span<const Tensor> inputs,
                                        std::span<const Tensor> outputs);
 
  private:

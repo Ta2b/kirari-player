@@ -113,7 +113,8 @@ std::expected<Recording*, Refusal> GmfssFusionEngine::instant() {
   return instants_.back().get();
 }
 
-std::expected<void, Refusal> GmfssFusionEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+std::expected<void, Refusal> GmfssFusionEngine::enqueue(BackendQueue& queue, StageClock* clock,
+                                                        std::span<const Tensor> inputs,
                                                         std::span<const Tensor> outputs) {
   steps_.forget_destroyed(retired_);
   if (inputs.size() != kInputs || outputs.size() != 1)
@@ -137,10 +138,17 @@ std::expected<void, Refusal> GmfssFusionEngine::enqueue(BackendQueue& queue, std
   if (!time) return std::unexpected(time.error());
   if (auto ok = queue.submit(**time); !ok) return ok;
   if (auto ok = queue.submit(*steps->texels); !ok) return ok;
-  if (auto ok = ifnet_->submit(queue); !ok) return ok;
-  if (auto ok = queue.submit(*steps->splats); !ok) return ok;
+  {
+    const StageClock::Scope timed(clock, "GMFSS fusion, IFNet");
+    if (auto ok = ifnet_->submit(queue); !ok) return ok;
+  }
+  {
+    const StageClock::Scope timed(clock, "GMFSS fusion, splats");
+    if (auto ok = queue.submit(*steps->splats); !ok) return ok;
+  }
   auto grid = grid_->net().recording(splats_->grid(), std::span(&*image, 1));
   if (!grid) return std::unexpected(grid.error());
+  const StageClock::Scope timed(clock, "GMFSS fusion, grid");
   return queue.submit(**grid);
 }
 

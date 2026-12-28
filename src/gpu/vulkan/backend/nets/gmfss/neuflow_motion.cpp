@@ -155,7 +155,8 @@ Done NeuflowMotion::encode(BackendQueue& queue, const BufferView& half, std::siz
                                  gmfss_image_of(upsampling, side)});
 }
 
-Done NeuflowMotion::estimate(BackendQueue& queue) {
+Done NeuflowMotion::estimate(BackendQueue& queue, StageClock* clock) {
+  const StageClock::Scope timed(clock, "GMFSS pair, NeuFlow");
   if (auto ok = gmfss_submit(queue, *networks_.coarse, std::array{zones_.images[0], zones_.images[1]},
                              std::array{zones_.start, zones_.features, zones_.context});
       !ok)
