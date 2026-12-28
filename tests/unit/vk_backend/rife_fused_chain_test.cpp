@@ -139,6 +139,7 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
   const auto want = run(**whole, 3);
   const auto got = run(**fused, 3);
   CHECK(backend->pipelines().size() == ready);
+  check_steps_timed(*backend, "RIFE, ", "fused RIFE engine");
   double square = 0.0;
   double worst = 0.0;
   std::size_t count = 0;

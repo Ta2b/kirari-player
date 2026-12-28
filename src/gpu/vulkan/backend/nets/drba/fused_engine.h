@@ -44,6 +44,7 @@
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/backend/nets/step.h"
 #include "gpu/vulkan/backend/sched/queue.h"
+#include "gpu/vulkan/backend/sched/stage_clock.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
@@ -171,8 +172,8 @@ class DrbaFusedEngine final : public Engine {
   // Submits the chain on queue: each new image reduced and encoded, then each block after its glue, the fixed
   // part of its head first, then the end. One output: the image; two: the flow and the mask. Its recordings
   // are made when a call first wants them, then replayed. Refusal: InputMismatch, those of the recordings and
-  // of the queue.
-  std::expected<void, Refusal> enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+  // of the queue. Its steps go to the clock, which may be null.
+  std::expected<void, Refusal> enqueue(BackendQueue& queue, StageClock* clock, std::span<const Tensor> inputs,
                                        std::span<const Tensor> outputs);
 
  private:
@@ -216,12 +217,14 @@ class DrbaFusedEngine final : public Engine {
   // The work buffer, and what a trio keeps: heads, the outputs of the fixed parts.
   Done allocate(std::span<const lower::Dims, kernels::kDrbaFusedBlocks> heads);
   // The chain on these tensors: pair01, pair12, output (or flow), mask.
-  Done submit_chain(BackendQueue& queue, std::span<const BufferView, 4> io, bool motion);
+  Done submit_chain(BackendQueue& queue, StageClock* clock, std::span<const BufferView, 4> io, bool motion);
   // The images that the pass encodes, each into its slot.
-  Done submit_images(BackendQueue& queue, Start& start, const Ring::Pass& pass);
+  Done submit_images(BackendQueue& queue, StageClock* clock, Start& start, const Ring::Pass& pass);
   // Block k: its glue, the fixed part of its head for new images, its remainder, then what makes of its
   // output what the next kernel reads.
-  Done submit_block(BackendQueue& queue, Start& start, const Ring::Pass& pass, int k);
+  Done submit_block(BackendQueue& queue, StageClock* clock, Start& start, const Ring::Pass& pass, int k);
+  // Its layers alone; cold: the fixed part of its head too, where the glue leaves it.
+  Done submit_layers(BackendQueue& queue, StageClock* clock, bool cold, int k);
   // The input of block k, image 0 in slot first, or the output of its head when the glue computes it.
   Done record_block_input(Recorder& recorder, const BufferView& pair01, unsigned first, bool cold,
                           int k) const;

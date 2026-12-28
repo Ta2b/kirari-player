@@ -106,6 +106,9 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
       "{:.3f} ms without encoder ==\n",
       name, width, height, motion ? ", motion" : "", matrices ? "" : ", without matrices",
       profile ? ", dispatch profile" : "", with_encoder, without_encoder);
+  for (const GpuStageSummary& step : backend->kernels()->gpu_profile())
+    if (step.name.starts_with("RIFE, "))
+      std::cout << std::format("{:<24} {:>7.3f} ms\n", step.name, step.median_ms);
   loaded->reset();  // the networks' profile is written to the log when they unload
 }
 

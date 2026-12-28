@@ -569,10 +569,12 @@ Done submit_net(BackendQueue& queue, VulkanEngine& piece, std::span<const Buffer
 
 }  // namespace
 
-Done DrbaFusedEngine::submit_images(BackendQueue& queue, Start& start, const Ring::Pass& pass) {
+Done DrbaFusedEngine::submit_images(BackendQueue& queue, StageClock* clock, Start& start,
+                                    const Ring::Pass& pass) {
   const BufferView reduced = area(0, image_elements());
   const VkDeviceSize bytes = static_cast<VkDeviceSize>(3 * points(1)) * kHalf;
   for (unsigned image = ring_.from(pass); image < kDrbaFusedImages; ++image) {
+    const StageClock::Scope timed(clock, "DistilDRBA, image");
     const unsigned slot = ring_.slot(pass, image);
     // pair01 holds images 0 and 1, pair12 images 1 and 2.
     BufferView planes = start.io[image / 2];
@@ -596,14 +598,27 @@ Done DrbaFusedEngine::submit_images(BackendQueue& queue, Start& start, const Rin
   return {};
 }
 
-Done DrbaFusedEngine::submit_block(BackendQueue& queue, Start& start, const Ring::Pass& pass, int k) {
+Done DrbaFusedEngine::submit_block(BackendQueue& queue, StageClock* clock, Start& start,
+                                   const Ring::Pass& pass, int k) {
   const auto i = static_cast<std::size_t>(k);
   const bool cold = !glues_ && pass.encode != Ring::Encode::kNone;  // glues_: made for all the blocks at once
-  if (auto ok =
-          submit_step(queue, start.blocks[cold ? 1 : 0][pass.first][i], context_, memory_,
-                      [&](Recorder& r) { return record_block_input(r, start.io[0], pass.first, cold, k); });
-      !ok)
-    return ok;
+  {
+    const StageClock::Scope timed(clock, std::format("DistilDRBA, block {}, input", k + 1));
+    if (auto ok =
+            submit_step(queue, start.blocks[cold ? 1 : 0][pass.first][i], context_, memory_,
+                        [&](Recorder& r) { return record_block_input(r, start.io[0], pass.first, cold, k); });
+        !ok)
+      return ok;
+  }
+  if (auto ok = submit_layers(queue, clock, cold, k); !ok) return ok;
+  if (!after_[i]) return {};  // the end reads what the last block left
+  const StageClock::Scope timed(clock, std::format("DistilDRBA, block {}, end", k + 1));
+  return queue.submit(*after_[i]);
+}
+
+Done DrbaFusedEngine::submit_layers(BackendQueue& queue, StageClock* clock, bool cold, int k) {
+  const auto i = static_cast<std::size_t>(k);
+  const StageClock::Scope timed(clock, std::format("DistilDRBA, block {}, layers", k + 1));
   if (head_in_glue(k)) {
     if (auto ok = submit_net(queue, block(k), std::array{head_view(k)}, output_view(k)); !ok) return ok;
   } else {
@@ -616,11 +631,11 @@ Done DrbaFusedEngine::submit_block(BackendQueue& queue, Start& start, const Ring
     }
     if (auto ok = submit_net(queue, block(k), std::array{x.moving, fixed}, output_view(k)); !ok) return ok;
   }
-  if (!after_[i]) return {};  // the end reads what the last block left
-  return queue.submit(*after_[i]);
+  return {};
 }
 
-Done DrbaFusedEngine::submit_chain(BackendQueue& queue, std::span<const BufferView, 4> io, bool motion) {
+Done DrbaFusedEngine::submit_chain(BackendQueue& queue, StageClock* clock, std::span<const BufferView, 4> io,
+                                   bool motion) {
   starts_.forget_destroyed(retired_);
   ends_.forget_destroyed(retired_);
   // An input of the last call destroyed since: its handle may designate other images, everything is encoded
@@ -631,19 +646,21 @@ Done DrbaFusedEngine::submit_chain(BackendQueue& queue, std::span<const BufferVi
   const std::array inputs{io[0], io[1]};
   const Ring::Pass pass = ring_.next(inputs);
   Start& start = starts_.of(inputs, retired_);
-  if (auto ok = submit_images(queue, start, pass); !ok) return ok;
+  if (auto ok = submit_images(queue, clock, start, pass); !ok) return ok;
   if (glues_ && pass.encode != Ring::Encode::kNone) {
     if (auto ok = queue.submit(*kept_[pass.first]); !ok) return ok;
   }
   for (int k = 0; k < kDrbaFusedBlocks; ++k) {
-    if (auto ok = submit_block(queue, start, pass, k); !ok) return ok;
+    if (auto ok = submit_block(queue, clock, start, pass, k); !ok) return ok;
   }
   End& end = ends_.of({io[0], io[1], io[2], io[3]}, retired_);
+  const StageClock::Scope timed(clock, "DistilDRBA, end");
   return submit_step(queue, end.step, context_, memory_,
                      [&](Recorder& r) { return record_finish(r, end.io, motion); });
 }
 
-std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, StageClock* clock,
+                                                      std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
   const auto view_of = [&](const Tensor& t, int planes,
                            std::string_view what) -> std::expected<BufferView, Refusal> {
@@ -669,7 +686,7 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::
       if (!views[i]) return std::unexpected(views[i].error());
       io[i] = *views[i];
     }
-    return submit_chain(queue, io, motion);
+    return submit_chain(queue, clock, io, motion);
   };
   auto done = call();
   // Refused, before or within the chain: its announcement was for this call, and the slots may hold half of

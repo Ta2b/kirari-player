@@ -214,6 +214,7 @@ TEST_CASE("Fused DistilDRBA: the Vulkan chain against the whole DistilDRBA", "[v
   const double psnr = planes_psnr(replayed, run(**whole, 3));
   WARN("motion: PSNR " << psnr << " dB, the reference warp against the whole DistilDRBA");
   CHECK(psnr >= 55.0);  // 76.7 dB measured under lavapipe
+  check_steps_timed(*backend, "DistilDRBA, ", "fused DistilDRBA engine");
 }
 
 // What a call keeps from the one before (next_times_only, next_pair_follows) gives the exact bytes of an
