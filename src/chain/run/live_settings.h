@@ -101,13 +101,14 @@ class LiveSettings {
   // gpu: the pair of frame `id` creates `images` frames; `lead_us`: the wait for its measurements before
   // submission. main finds it through auto_written to derive the service cost from it. `heavy`: a pair in
   // strong motion (Fast mode: its cost is measured apart, core/free_rate.h). `lone`: what the pair is worth
-  // if it only has one frame, or if only one is left (Fast mode).
+  // if it only has one frame, or if only one is left (Fast mode). `created`: with a step of the pair's own
+  // before its first image (GMFSS), how many of the frames are interpolated; -1 without one.
   void auto_expect(std::uint32_t id, int images, std::int64_t lead_us, bool heavy = false,
-                   LonePair lone = LonePair::Source) {
+                   LonePair lone = LonePair::Source, int created = -1) {
     const std::scoped_lock lock(mutex_);
     if (!free_on_) return;
-    ledger_[ledger_next_++ % ledger_.size()] =
-        Expected{.id = id, .images = images, .lead_us = lead_us, .heavy = heavy, .lone = lone};
+    ledger_[ledger_next_++ % ledger_.size()] = Expected{
+        .id = id, .images = images, .created = created, .lead_us = lead_us, .heavy = heavy, .lone = lone};
   }
   // gpu: `count` frames of the pair of frame `id` will not be written (already on screen, or late). If the
   // others are all seen, the pair closes here. `source`: its source is one of them; what is left is then
@@ -119,7 +120,11 @@ class LiveSettings {
     for (Expected& e : ledger_) {
       if (e.id != id || e.images == 0) continue;
       e.images = std::max(e.images - count, 0);
-      if (source) e.lone = LonePair::Interpolated;
+      if (source) {
+        e.lone = LonePair::Interpolated;
+      } else if (e.created > 0) {
+        e.created = std::max(e.created - count, 0);
+      }
       if (e.images == 0) {
         e = Expected{};
       } else if (e.seen >= e.images) {
@@ -145,6 +150,7 @@ class LiveSettings {
       if (repeated) {
         ++e.repeats;
       } else {
+        if (e.busy_us == 0) e.first_us = service;
         e.busy_us += service;
       }
       // The last frame of the pair closes it, which is not necessarily the source.
@@ -177,6 +183,11 @@ class LiveSettings {
     const std::scoped_lock lock(mutex_);
     if (free_on_) free_.missed(now_us, lost);
   }
+  // gpu: the gap between the sources of the next pair, in real time (0: unknown), before its spacing is read.
+  void free_source_gap(std::int64_t gap_us) {
+    const std::scoped_lock lock(mutex_);
+    free_.set_source_gap(gap_us);
+  }
   // gpu: the service spacing of the next pair, in real time (0: no measurement), and the minimum spacing.
   // `heavy`: the pair is announced in strong motion.
   std::pair<std::int64_t, std::int64_t> free_step(std::int64_t now_us, bool heavy = false) const {
@@ -187,6 +198,11 @@ class LiveSettings {
   std::int64_t free_need(std::int64_t now_us, bool heavy = false) const {
     const std::scoped_lock lock(mutex_);
     return free_.need_us(now_us, heavy);
+  }
+  // gpu: how many interpolated images per pair, for an engine whose pair has a step of its own (0: none).
+  double free_created(std::int64_t now_us) const {
+    const std::scoped_lock lock(mutex_);
+    return free_.created_per_pair(now_us);
   }
   // Fast mode without VRR: the instants fall on the vsyncs (core/free_grid.h). `period_us`: the display
   // period (0: VRR, no grid); main gives each new presentation (vsync_note) and the delay between the
@@ -357,7 +373,9 @@ class LiveSettings {
   std::int64_t frame_done_us_ = 0;
   struct Expected {
     std::uint32_t id = 0;
-    int images = 0;  // 0: free slot
+    int images = 0;             // 0: free slot
+    int created = -1;           // of which interpolated, when the pair has a step of its own; -1 without one
+    std::int64_t first_us = 0;  // the first frame's own time, that step included
     std::int64_t lead_us = 0;
     int seen = 0;              // frames seen written (Fast mode)
     int repeats = 0;           // of which copies, without computation
@@ -371,7 +389,10 @@ class LiveSettings {
       // A lone frame is only measured if it is interpolated; a pair starved by the spacing brings the
       // estimate down, which nothing would measure any more.
       const int made = e.images - e.repeats;
-      if (made >= 2 || (made == 1 && e.lone == LonePair::Interpolated)) {
+      if (e.created >= 0 && e.lone != LonePair::Starved) {
+        if (e.created > 0 && e.repeats == 0)
+          free_.pair_cost(made, e.created, e.busy_us + e.lead_us, e.first_us + e.lead_us, done_us);
+      } else if (made >= 2 || (made == 1 && e.lone == LonePair::Interpolated)) {
         free_.cost(made, e.busy_us + e.lead_us, done_us, e.heavy);
       } else if (e.lone == LonePair::Starved) {
         free_.starved(done_us, e.heavy);

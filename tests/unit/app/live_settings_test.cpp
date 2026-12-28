@@ -147,6 +147,37 @@ TEST_CASE("Fast mode: what is left of a pair is measured if it is interpolated",
   CHECK(live.free_info(now).service_us == 44'000);
 }
 
+TEST_CASE("Fast mode: a pair with a step of its own is measured apart from its images", "[app][free]") {
+  LiveSettings live;
+  live.set_free(true, 1000, 0);
+  live.free_source_gap(41'708);
+  std::int64_t now = 20'000'000;
+  const auto written = [&](std::uint32_t pair, std::int64_t cost_us) {
+    const std::int64_t submitted = std::exchange(now, now + cost_us);
+    live.auto_written(pair, submitted, now);
+  };
+  CHECK(live.free_created(now) == 0.0);
+  // 17 ms for the pair, 9 ms per image, the source at the end; now and then a pair that loses an image.
+  for (std::uint32_t pair = 1; pair <= 60; ++pair) {
+    live.auto_expect(pair, 3, 0, false, LonePair::Source, 2);
+    written(pair, 26'000);
+    if (pair % 5 == 0) {
+      live.auto_unexpect(pair, 1);
+    } else {
+      written(pair, 9'000);
+    }
+    written(pair, 100);
+  }
+  const double fits = (41'708 / core::FreeRate::kMargin - 17'000) / 9'000;
+  CHECK(std::abs(live.free_created(now) - fits) < 0.1);
+  // A pair without an interpolated image, a cut or a held drawing: it says nothing.
+  for (std::uint32_t pair = 61; pair <= 80; ++pair) {
+    live.auto_expect(pair, 1, 0, false, LonePair::Source, 0);
+    written(pair, 2'000);
+  }
+  CHECK(std::abs(live.free_created(now) - fits) < 0.1);
+}
+
 TEST_CASE("Fast mode: a pair's service time counts the wait for measurements, not the copies",
           "[app][free]") {
   LiveSettings live;

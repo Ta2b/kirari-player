@@ -100,6 +100,14 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   const std::int64_t after_last = last_emitted_.value_or(INT64_MIN) + spacing;
   const std::int64_t alone = shown_alone(d, after_last, inputs);
   alone_ = alone;
+  // The first instant without the carried deadline: what the pair would have if the step did not push it
+  // back.
+  const std::int64_t unheld =
+      up_to_vsync(std::max({inputs.ready_us, g + 1, after_last}), vsync, inputs.vsync_origin_us);
+  first_ = unheld;
+  spacing_ = spacing;
+  if (const std::optional<std::size_t> count = counted(gap, inputs, vsync, min_gap))
+    return push_counted(*pair, source, *count, inputs, vsync, after_last);
   // Without vsync (VRR), the instant as is: it is never before earliest.
   const auto on_vsync = [&](std::int64_t x, std::int64_t earliest) {
     return up_to_vsync(std::max(x, earliest), vsync, inputs.vsync_origin_us);
@@ -112,11 +120,6 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   const std::int64_t ready = inputs.ready_us;
   std::int64_t base = std::max({next_due_.value_or(INT64_MIN), phase ? INT64_MIN : after_last, ready, g + 1});
   std::int64_t t = on_vsync(base, last_emitted_.value_or(INT64_MIN) + held);
-  // The same first instant without the carried deadline: what the pair would have had if the step had not
-  // pushed it back.
-  const std::int64_t unheld = on_vsync(std::max(ready, g + 1), after_last);
-  first_ = unheld;
-  spacing_ = spacing;
   CadenceStep out(GridEvent::Pair, pair->left, source.id);
   std::size_t emitted = 0;
   std::size_t interpolated = 0;
@@ -131,13 +134,13 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
     out.add({.t = on_source ? Ratio{1, 1} : Ratio{at - g, gap}, .pts_us = at});
     last_emitted_ = at;
     ++emitted;
-    if (!on_source) ++interpolated;
     base = vsync > 0 ? base + step : at + step;
     t = on_vsync(base, at + held);  // VRR: base, which at + spacing never exceeds
     if (on_source) {
       source_shown = true;
       break;
     }
+    ++interpolated;
   }
   if (!source_shown && emitted > 0 && emitted < limit && t > d) {
     if (const std::optional<std::int64_t> at =
@@ -159,6 +162,47 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   // Starved by the step: the source alone, while an instant fit at a minimum spacing before it.
   starved_ = interpolated == 0 && inputs.step_us > 0 && unheld <= d - min_gap;
   next_due_ = base;
+  left_ = source;
+  return out;
+}
+
+std::optional<std::size_t> FreeGrid::counted(std::int64_t gap, const FreeInputs& inputs, std::int64_t vsync,
+                                             std::int64_t min_gap) {
+  const bool display_takes_more =
+      (inputs.created + 1.0) * static_cast<double>(min_gap) < static_cast<double>(gap);
+  if (inputs.created <= 0.0 || (inputs.steady && vsync > 0) || !display_takes_more) {
+    credit_ = 0.0;
+    return std::nullopt;
+  }
+  const std::size_t limit = std::clamp<std::size_t>(inputs.max_instants, 1, kMaxInstantsPerPair);
+  credit_ = std::min(credit_ + inputs.created, static_cast<double>(limit - 1));
+  const auto count = static_cast<std::size_t>(credit_);
+  credit_ -= static_cast<double>(count);
+  return count;
+}
+
+CadenceStep FreeGrid::push_counted(const Pair& pair, const SourceStamp& source, std::size_t count,
+                                   const FreeInputs& inputs, std::int64_t vsync, std::int64_t after_last) {
+  const std::int64_t gap = pair.d - pair.g;
+  CadenceStep out(GridEvent::Pair, pair.left, source.id);
+  starved_ = count == 0 && first_ <= pair.d - std::max(inputs.min_gap_us, vsync);
+  std::int64_t earliest = after_last;
+  const std::int64_t spacing = spacing_;
+  for (std::size_t i = 1; i <= count; ++i) {
+    // The vsync nearest to the ideal instant, as the source's own (shown_alone).
+    const std::int64_t ideal =
+        pair.g + gap * static_cast<std::int64_t>(i) / static_cast<std::int64_t>(count + 1);
+    const std::int64_t t = up_to_vsync(ideal - vsync / 2, vsync, inputs.vsync_origin_us);
+    // Late, too close to the image before it, or to the source: left to the others.
+    if (t < std::max({inputs.ready_us, earliest, pair.g + 1}) || t + spacing > shown_alone(pair.d, t, inputs))
+      continue;
+    out.add({.t = Ratio{t - pair.g, gap}, .pts_us = t});
+    earliest = t + spacing;
+  }
+  const std::int64_t at = shown_alone(pair.d, earliest, inputs);
+  out.add({.t = {1, 1}, .pts_us = at});
+  last_emitted_ = at;
+  next_due_.reset();
   left_ = source;
   return out;
 }

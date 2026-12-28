@@ -115,17 +115,22 @@ void OutputGrid::skip_late(const DecodedFrame& frame, const Factor& factor, Step
 core::FreeInputs OutputGrid::free_inputs(const DecodedFrame& frame) const {
   core::FreeInputs inputs;
   const std::int64_t at = host_now_us();
-  const auto [step_real, gap_real] = setup_.live->free_step(at, heavy_);
   double rate = 1.0;
   const ClockSnapshot now = setup_.clock != nullptr ? setup_.clock->snapshot() : ClockSnapshot{};
   const bool running = now.valid && now.epoch == frame.epoch && now.rate > 0.0;
   if (running) rate = now.rate;
+  const std::optional<SourceAt>& previous = frames_.previous;
+  const std::int64_t gap =
+      previous && previous->epoch == frame.epoch ? pts_gap_us(previous->pts_us, frame.pts_us) : 0;
+  setup_.live->free_source_gap(std::llround(static_cast<double>(std::max<std::int64_t>(gap, 0)) / rate));
+  const auto [step_real, gap_real] = setup_.live->free_step(at, heavy_);
   const auto media = [rate](std::int64_t real_us) {
     return static_cast<std::int64_t>(std::llround(static_cast<double>(real_us) * rate));
   };
   inputs.min_gap_us = std::max<std::int64_t>(media(gap_real), 1);
   inputs.step_us = media(step_real);
   inputs.need_us = media(setup_.live->free_need(at, heavy_));
+  inputs.created = setup_.live->free_created(at);
   inputs.source_reach_us = media(core::kSourceReachUs);
   inputs.max_instants = free_instants_limit(shared_.engines.kind());
   inputs.steady = setup_.live->steady_pacing();
@@ -243,7 +248,9 @@ void OutputGrid::account(const DecodedFrame& frame, const PairFacts& facts, int 
   }
   // The source before the pair is not one of its frames: it counts as shown, not in what the pair costs.
   const int own = written - (plan_.at(0).left ? 1 : 0);
-  setup_.live->auto_expect(frame.id.value, own, lead_us, heavy_, lone);
+  // GMFSS estimates the pair's motion before its first image, whatever their number.
+  const int created = !shared_.engines.gmfss_only() ? -1 : copied ? 0 : static_cast<int>(plan_.intermediates);
+  setup_.live->auto_expect(frame.id.value, own, lead_us, heavy_, lone, created);
   if (written > 0) setup_.live->free_produced(written, host_now_us());
   // A moving pair owes at least one interpolated frame. A cut or a held drawing owes none; a pair reduced to
   // its source because the card is late (the Fast mode spacing, or the clock) owes one without carrying it.

@@ -95,6 +95,12 @@ checkbox). On a fixed refresh rate display, "Frame pacing" picks Highest rate (t
 irregular intervals) or Steady (a whole number of refreshes between two frames); no effect with VRR. On an RX 6500 and a
 60 Hz display: 50 fps with Highest rate against 30 with Steady (measured).
 
+GMFSS estimates a pair's motion once, before its first image. That step is measured apart from an image
+(`FreeRate::pair_cost`), and the plan is a number of images per pair: what fits between two sources, spread before the
+source, which is shown as is (`FreeInputs::created`). Shared out over the images, the step held the plan at one image
+per pair. Simulated on `free_rate.cpp` and `free_grid.cpp` with the times of an R9700 at 1280×768 (17.2 ms per pair, 9.2
+per image), 23.976 fps at 165 Hz, one pair in seven held: 34 → 68 frames per second.
+
 Only the display, the user's FPS limit and the card bound it: a pair holds up to 48 instants (`kMaxInstantsPerPair`,
 `src/core/cadence.h`), more than a 1,000 Hz display asks for at 23.976 fps, with every engine, GMFSS included. Whole
 player on an L4, 1080p source, displays simulated at a fixed refresh rate (`--display-hz`), frames per second in motion,
