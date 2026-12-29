@@ -66,7 +66,8 @@ TEST_CASE("Relay kernels: no loop to unroll and no unknown place left to the dri
        {"net_conv_relay_c64", "net_conv_relay_c48", "net_conv_relay_c64_by8", "net_conv_relay_c48_by8",
         "net_conv_relay_c64_planes", "net_conv_relay_c48_planes", "net_conv_relay_c64_planes_by8",
         "net_conv_relay_c48_planes_by8", "net_conv_block_end_c64", "net_conv_block_end_c48",
-        "net_conv_block_end_c64_by8", "net_conv_block_end_c48_by8", "net_conv_relay_end_c48"}) {
+        "net_conv_block_end_c64_by8", "net_conv_block_end_c48_by8", "net_conv_relay_end_c48",
+        "net_conv_relay_end_c48_by8"}) {
     INFO(name);
     const auto left = spirv_left_to_driver(vk::net::spirv::words(name));
     REQUIRE(left);
@@ -186,7 +187,8 @@ TEST_CASE("Relay kernels: one group per unit of the card, any rows of the output
 
   vk::net::Target rtx20 = target;
   rtx20.matrix_by_eight = true;
-  const vk::net::Program by_eight = require_value(vk::net::lower(graph, relay_choices(graph, rtx20), rtx20));
+  const vk::net::Program by_eight =
+      require_value(vk::net::lower(graph, relay_choices(graph, rtx20, false), rtx20));
   std::vector<std::string> shaders;
   for (const vk::net::Dispatch& d : by_eight.dispatches) shaders.push_back(d.shader);
   CHECK(std::ranges::contains(shaders, "net_conv_relay_c48_by8"));

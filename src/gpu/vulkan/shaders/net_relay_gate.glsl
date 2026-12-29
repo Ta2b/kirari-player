@@ -60,15 +60,30 @@ void keep_pixels() {
 #ifndef KIRARI_MATRIX_EMULATED
 const uint GATE_VIEWS = 1u;
 #define GATE_LANE(view_) (LANE % 4u)
+#ifdef KIRARI_MATRIX_EIGHT  // the first eight inputs, then the others
+#define GatePixels coopmat<float16_t, gl_ScopeSubgroup, 16, 8, gl_MatrixUseA>
+#define GateWeights coopmat<float16_t, gl_ScopeSubgroup, 8, 16, gl_MatrixUseB>
+GatePixels pixels[2u * KI];  // by sixteen of channels
+#define GATE_PIXEL(k, view_, e) pixels[2u * (k) + (e) / 2u % 2u][(e) / 4u * 2u + (e) % 2u]
+#else
 #define GatePixels coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
 #define GateWeights coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
+GatePixels pixels[KI];
+#define GATE_PIXEL(k, view_, e) pixels[k][e]
+#endif
 #define GateSums coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
-#define GATE_PIXEL(m, view_, e) (m)[e]
 #define GATE_SUM(m, e) (m)[e]
-GateSums gate_multiply_add(const GatePixels x, const uint matrix, const uvec4 words, const GateSums sums_) {
+GateSums gate_multiply_add(const uint k, const uint matrix, const uvec4 words, const GateSums sums_) {
+#ifdef KIRARI_MATRIX_EIGHT
+  GateWeights w[2];
+  [[unroll]] for (uint e = 0u; e < 8u; ++e)
+    w[e / 2u % 2u][e / 4u * 2u + e % 2u] = unpackFloat2x16(words[e / 2u])[e % 2u];
+  return coopMatMulAdd(pixels[2u * k + 1u], w[1], coopMatMulAdd(pixels[2u * k], w[0], sums_));
+#else
   GateWeights w;
   [[unroll]] for (uint e = 0u; e < 8u; ++e) w[e] = unpackFloat2x16(words[e / 2u])[e % 2u];
-  return coopMatMulAdd(x, w, sums_);
+  return coopMatMulAdd(pixels[k], w, sums_);
+#endif
 }
 #else
 // The four lanes of a pixel have its sixteen inputs: a lane reads what they all hold, and the weights of its outputs.
@@ -76,16 +91,17 @@ const uint GATE_VIEWS = 4u;
 #define GATE_LANE(view_) (view_)
 struct GatePixels { f16vec2 v[4][4]; };
 struct GateSums { f16vec2 v[4]; };
-#define GATE_PIXEL(m, view_, e) (m).v[view_][(e) / 2u][(e) % 2u]
+GatePixels pixels[KI];
+#define GATE_PIXEL(k, view_, e) pixels[k].v[view_][(e) / 2u][(e) % 2u]
 #define GATE_SUM(m, e) (m).v[(e) / 2u][(e) % 2u]
-GateSums gate_multiply_add(const GatePixels x, const uint matrix, const uvec4 words, GateSums sums_) {
+GateSums gate_multiply_add(const uint k, const uint matrix, const uvec4 words, GateSums sums_) {
   [[unroll]] for (uint e = 0u; e < 8u; ++e) {
     const uint output_ = 2u * (LANE % 4u) + e % 2u + e / 2u % 2u * 8u;
     float sum = float(GATE_SUM(sums_, e));
     [[unroll]] for (uint c = 0u; c < 4u; ++c) {
       const uvec4 share = weights.v[matrix * 32u + output_ % 8u * 4u + c];
       [[unroll]] for (uint i = 0u; i < 4u; ++i)
-        sum += float(GATE_PIXEL(x, c, e / 4u * 4u + i)) * unpackHalf2x16(share[output_ / 8u * 2u + i / 2u])[i % 2u];
+        sum += float(GATE_PIXEL(k, c, e / 4u * 4u + i)) * unpackHalf2x16(share[output_ / 8u * 2u + i / 2u])[i % 2u];
     }
     GATE_SUM(sums_, e) = float16_t(sum);
   }
@@ -93,7 +109,6 @@ GateSums gate_multiply_add(const GatePixels x, const uint matrix, const uvec4 wo
 }
 #endif
 
-GatePixels pixels[KI];  // by sixteen of channels
 void take_pixels() {
   [[unroll]] for (uint view_ = 0u; view_ < GATE_VIEWS; ++view_)
     [[unroll]] for (uint k = 0u; k < KI; ++k)
@@ -101,7 +116,7 @@ void take_pixels() {
         const uvec2 both = scratch[kept_at(LANE / 4u, KI * GATE_LANE(view_) + k, h)];
         [[unroll]] for (uint z = 0u; z < 2u; ++z)
           [[unroll]] for (uint e = 0u; e < 2u; ++e)
-            GATE_PIXEL(pixels[k], view_, 4u * z + 2u * h + e) = unpackFloat2x16(both[z])[e];
+            GATE_PIXEL(k, view_, 4u * z + 2u * h + e) = unpackFloat2x16(both[z])[e];
       }
 }
 
@@ -156,7 +171,7 @@ void close_pixel(const uint group_, const uint z) {
     uvec2 done;
     [[unroll]] for (uint h = 0u; h < 2u; ++h) {
       const uint e = 4u * z + 2u * h;
-      const f16vec2 v = f16vec2(GATE_PIXEL(pixels[o], own, e), GATE_PIXEL(pixels[o], own, e + 1u));
+      const f16vec2 v = f16vec2(GATE_PIXEL(o, own, e), GATE_PIXEL(o, own, e + 1u));
       const f16vec2 sum = f16vec2(GATE_SUM(gate_sums[o], e), GATE_SUM(gate_sums[o], e + 1u));
       done[h] = packFloat2x16((v + unpackFloat2x16(rest[o][z][h])) * tanh(sum));
     }
@@ -174,7 +189,7 @@ void gate_step(const uint step_) {
   if (k == 0u) begin_sums(group_);
   if (step_ == 2u) ask_rest(1u);
   EACH_OF(group_, o)
-    gate_sums[o] = gate_multiply_add(pixels[k], GATE_MATRICES + k * KO + o, gate_held[k * KO + o], gate_sums[o]);
+    gate_sums[o] = gate_multiply_add(k, GATE_MATRICES + k * KO + o, gate_held[k * KO + o], gate_sums[o]);
   if (step_ == KI) close_pixel(0u, 0u);
   if (step_ == KI + 1u) close_pixel(0u, 1u);
 }
