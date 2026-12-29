@@ -107,7 +107,8 @@ are lowered by the shared import (`src/lower`); kernels of our own do the rest:
   itself, at half size once enlarged (`tfix_fused_carry.comp`).
 
 At 1080p, two cards at 900 MHz, in ms, before these kernels and now, next to CUDA. A T4 without its matrices stands for
-a GTX 1660:
+a GTX 1660, where every piece takes the kernels that keep their weights in registers and add up in float16, unless the
+setting asks for precision (68.2 dB at full size against the whole graph, 68.4 with matrices):
 
 | Card, network | window | encoder | CUDA, both |
 |---|---|---|---|
@@ -115,8 +116,8 @@ a GTX 1660:
 | L4, half size | 5.08 → 1.92 | 0.60 → 0.20 | 1.27, 0.11 |
 | T4, full size | 21.42 (last version) → 11.55 | 0.88 | 9.17 for the window |
 | T4, half size | 11.94 → 3.53 | 1.16 → 0.31 | 2.73 for the window |
-| T4 without matrices, full size | 87.9 → 31.9 | 5.38 → 3.47 | |
-| T4 without matrices, half size | 20.7 → 8.81 | 1.56 → 1.03 | |
+| T4 without matrices, full size | 87.9 → 27.7 | 5.38 → 1.79 | |
+| T4 without matrices, half size | 20.7 → 7.73 | 1.56 → 0.61 | |
 
 Now, with matrices, on the player's queue ([`engines.md`](engines.md), "Scheduling"); the others on a compute-only one.
 
