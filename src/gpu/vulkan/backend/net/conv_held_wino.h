@@ -32,10 +32,13 @@ struct HeldWinoShape {
   std::uint32_t pairs = 1;   // of output channels of an invocation
   std::uint32_t run = 1;     // packs of eight input channels summed in float16 before they are added up
   bool floats = false;       // the points, the weights and the sums, instead of halves
+  std::uint32_t slots = 2;   // units in shared memory; 1: twice the cells across, for one more barrier
 
   std::uint32_t packs() const { return cin / 8 / parts; }     // of eight input channels of an invocation
   std::uint32_t held() const { return 8 * packs() * pairs; }  // pairs of weights of an invocation
   std::uint32_t registers() const { return held() * (floats ? 2 : 1); }  // that they take
+  // Registers of the sums that wait in an invocation for the middle of a step.
+  std::uint32_t waiting() const { return slots == 1 ? across * pairs * (floats ? 2 : 1) : 0; }
   std::uint32_t side() const { return outs == 0 ? 2 : 4 * outs; }  // pairs of output channels of a group
   std::uint32_t lanes() const { return kPoints * parts * side() / pairs; }
   std::uint32_t shared_bytes() const;
@@ -54,7 +57,7 @@ std::uint32_t held_wino_groups(const HeldWinoShape& shape);
 
 // The candidate, added to out where the node suits it (resident_wino_suits, net/conv_resident_wino.h; or a
 // last layer whose four channels are the phases of an image twice as large) and the device holds it: tuning
-// {outs, parts, across, pairs, run, groups}.
+// {outs, parts, across, pairs, run, groups}, then slots where it is not 2.
 void add_held_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                               std::vector<KernelChoice>& out);
 
