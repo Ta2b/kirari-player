@@ -155,10 +155,13 @@ if ! done_marker nanobench "$(ref_of nanobench)"; then
   mark nanobench "$(ref_of nanobench)"
 fi
 
-if ! done_marker imgui "$(ref_of imgui)"; then
-  mkdir -p "$PREFIX/share/imgui"
+# With its FreeType loader, as on Linux: without it, the interface refuses CFF2 and variable fonts (Japanese).
+if ! done_marker imgui "$(ref_of imgui) freetype"; then
+  rm -rf "$PREFIX/share/imgui"
+  mkdir -p "$PREFIX/share/imgui/misc/freetype"
   cp "$WORK/imgui/"*.h "$WORK/imgui/"*.cpp "$PREFIX/share/imgui/"
-  mark imgui "$(ref_of imgui)"
+  cp "$WORK/imgui/misc/freetype/"imgui_freetype.* "$PREFIX/share/imgui/misc/freetype/"
+  mark imgui "$(ref_of imgui) freetype"
 fi
 
 # FFmpeg as shared LGPL; VideoToolbox for hardware decoding and the export, Vulkan for libplacebo, SVT-AV1 for the
