@@ -51,7 +51,7 @@ void put_weight(KernelWeights& to, std::size_t tile, std::size_t input, std::siz
 
 // What an encoder stores: the colours of the image, then what the last layer gives.
 struct EncoderTexels {
-  std::array<VkImageView, 2> stored{};
+  std::span<const VkImageView> stored;
   std::uintptr_t key = 0;  // of their set (ImageSet::key)
 };
 // A launch of a kernel of an encoder, on an image of which the network reads height × width pixels.

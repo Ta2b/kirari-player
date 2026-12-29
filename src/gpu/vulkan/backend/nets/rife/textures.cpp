@@ -2,6 +2,8 @@
 
 #include <vector>
 
+#include "gpu/vulkan/backend/device/family.h"
+
 namespace kirari::gpu::vk {
 namespace {
 
@@ -13,6 +15,19 @@ constexpr std::size_t image_at(unsigned slot) {
 }
 constexpr std::size_t table_at(int table) {
   return kernels::kFusedImages * kPerImage + static_cast<std::size_t>(table) * kPerTable;
+}
+// After all the others, what the first block reads of the images.
+constexpr std::size_t first_at(unsigned slot) {
+  return table_at(kRifeTables) + image_at(slot);
+}
+
+// Laid row after row, the images of a pair cost half less where the first blocks read them, one point in each
+// square of 8 × 8 or 4 × 4, and as much elsewhere: the inputs of RIFE 4.25 at 1080p, 2.30 -> 1.86 ms on a T4.
+// Only for the cards where it was timed.
+bool rows_win(const VkContext& context) {
+  const DeviceCaps& caps = context.caps();
+  return driver_kind(caps.driver_name) == DriverKind::NvidiaProprietary &&
+         detect_family(caps.vendor_id, caps.device_id, false, caps.device_name) == GpuFamily::NvidiaTuring;
 }
 
 }  // namespace
@@ -39,14 +54,23 @@ std::expected<RifeTextures, Refusal> RifeTextures::create(VkContext& context, Me
                      .sampled = VK_FORMAT_R16G16_SFLOAT,
                      .stored = VK_FORMAT_R32_UINT});
   }
+  for (std::size_t i = 0; i < image_at(kernels::kFusedImages); ++i) {
+    ImageSpec some = specs[i];
+    some.width /= kRifeFirstSquare;
+    some.height /= kRifeFirstSquare;
+    specs.push_back(some);
+    specs[i].in_rows = rows_win(context);
+  }
   auto set = ImageSet::create(context, memory, specs);
   if (!set) return std::unexpected(set.error());
   return RifeTextures(std::move(*set), height, width);
 }
 
-std::array<VkImageView, 2> RifeTextures::stored_image(unsigned slot) const {
+std::array<VkImageView, 4> RifeTextures::stored_image(unsigned slot) const {
   const std::size_t at = image_at(slot);
-  return {set_.views(at).stored, set_.views(at + 1).stored};
+  const std::size_t some = first_at(slot);
+  return {set_.views(at).stored, set_.views(at + 1).stored, set_.views(some).stored,
+          set_.views(some + 1).stored};
 }
 
 BlockTable RifeTextures::stored_table(const kernels::RifeFusedPlan& plan, int k) const {
@@ -60,9 +84,9 @@ BlockTable RifeTextures::stored_table(const kernels::RifeFusedPlan& plan, int k)
           .add = rife_table_shared(plan, k)};
 }
 
-std::array<VkImageView, 4> RifeTextures::images(unsigned first) const {
-  const std::size_t a = image_at(first);
-  const std::size_t b = image_at(1U - first);
+std::array<VkImageView, 4> RifeTextures::images(unsigned first, int k) const {
+  const std::size_t a = k == 0 ? first_at(first) : image_at(first);
+  const std::size_t b = k == 0 ? first_at(1U - first) : image_at(1U - first);
   return {set_.views(a).sampled, set_.views(a + 1).sampled, set_.views(b).sampled, set_.views(b + 1).sampled};
 }
 

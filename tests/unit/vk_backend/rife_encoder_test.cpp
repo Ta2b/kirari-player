@@ -67,6 +67,31 @@ struct Slot {
   std::vector<std::uint32_t> colors;
   std::vector<double> encoding;  // four planes
 };
+// What the first block reads: the four pixels at the centre of each square of 8 × 8, side by side.
+void check_first(NetRig& rig, const RifeTextures& textures, std::size_t slot,
+                 const std::vector<std::byte>& colors, const std::vector<std::byte>& halves) {
+  const auto width = static_cast<std::size_t>(textures.width());
+  const std::size_t some_width = width / kRifeFirstSquare;
+  const std::size_t some_height = static_cast<std::size_t>(textures.height()) / kRifeFirstSquare;
+  const std::size_t first = textures.set().size() - 4 + (2 * slot);
+  for (std::size_t kind = 0; kind < 2; ++kind) {
+    const std::vector<std::byte>& whole = kind == 0 ? colors : halves;
+    const std::size_t bytes = kind == 0 ? 4 : 8;
+    const std::vector<std::byte> some = require_value(
+        read_image(*rig.context, *rig.memory, textures.set().image(first + kind),
+                   static_cast<std::uint32_t>(some_width), static_cast<std::uint32_t>(some_height), bytes));
+    std::size_t wrong = 0;
+    for (std::size_t y = 0; y < some_height; ++y) {
+      for (std::size_t x = 0; x < some_width; ++x) {
+        const std::size_t from = (((8 * (y / 2)) + 3 + (y % 2)) * width) + (8 * (x / 2)) + 3 + (x % 2);
+        if (std::memcmp(some.data() + (((y * some_width) + x) * bytes), whole.data() + (from * bytes),
+                        bytes) != 0)
+          ++wrong;
+      }
+    }
+    CHECK(wrong == 0);
+  }
+}
 Slot read_slot(NetRig& rig, const RifeTextures& textures, std::size_t slot) {
   const auto width = static_cast<std::uint32_t>(textures.width());
   const auto height = static_cast<std::uint32_t>(textures.height());
@@ -87,6 +112,7 @@ Slot read_slot(NetRig& rig, const RifeTextures& textures, std::size_t slot) {
       out.encoding[(c * pixels) + p] = static_cast<double>(kernels::ref::half_to_float(half));
     }
   }
+  check_first(rig, textures, slot, colors, halves);
   return out;
 }
 

@@ -25,6 +25,7 @@
   X(vkGetPhysicalDeviceMemoryProperties)        \
   X(vkGetPhysicalDeviceMemoryProperties2)       \
   X(vkGetPhysicalDeviceFormatProperties)        \
+  X(vkGetPhysicalDeviceImageFormatProperties)   \
   X(vkEnumerateDeviceExtensionProperties)       \
   X(vkCreateDevice)                             \
   X(vkGetDeviceProcAddr)
