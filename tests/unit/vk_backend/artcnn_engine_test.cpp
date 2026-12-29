@@ -168,7 +168,7 @@ NetRig make_rig() {
   DeviceProfile profile;
   profile.target = rig.target;
   if (artcnn::forms(32, {64, 64}, profile, true).empty())
-    SKIP("no float16 computation, no required subgroup size or too little shared memory");
+    std::cout << "== lanes' kernel not possible: shared " << rig.target.max_shared_memory << " subgroups " << rig.target.subgroup_min << " " << rig.target.subgroup_max << "\n";
   return rig;
 }
 
@@ -257,6 +257,7 @@ TEST_CASE("ArtCNN: time of each kernel at 1920 × 1080", "[.artcnn_forms]") {
   NetRig rig = make_net_rig();
   DeviceProfile profile = profile_device(*rig.context);
   if (std::getenv("KIRARI_AB_M") == nullptr) profile.matrix_thin = false;
+  profile.target.resident = true;
   constexpr Frame kFrame{1080, 1920};
   for (const std::uint32_t channels : {16U, 32U}) {
     const onnx::ArtcnnNative net = read_net(channels);

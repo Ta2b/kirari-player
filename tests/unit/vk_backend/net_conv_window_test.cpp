@@ -377,6 +377,8 @@ TEST_CASE("Lab: settings of a file", "[.lab_file]") {
   vk::DeviceProfile profile = vk::profile_device(*rig.context);
   if (std::getenv("KIRARI_AB_M") == nullptr)
     profile.target.matrix_units = profile.target.matrix_first = profile.target.matrix_f16_acc = false;
+  const bool kept_only = std::getenv("KIRARI_AB_HELD_ONLY") != nullptr;
+  if (kept_only) profile.target.resident = profile.target.lane_wino = true;
   vk::net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
                            {.warmup = 24, .passes = 7, .repeats = 1}, {});
   std::ifstream file(std::getenv("KIRARI_AB_L"));
@@ -395,6 +397,11 @@ TEST_CASE("Lab: settings of a file", "[.lab_file]") {
       std::cout << "# " << line << "\n";
       for (const vk::net::KernelChoice& k : require_value(vk::net::candidates(graph, 1, profile.target)))
       {
+        const std::string text = vk::net::tuning_text(k);
+        const bool kept = k.variant.starts_with("held") || k.variant.starts_with("resident") ||
+                          k.variant.starts_with("lane") || k.variant.starts_with("wino_");
+        const bool known = (k.variant == "tiled" && text == "8,64,1,0,1") || (k.variant == "direct_f16p" && text == "4,64");
+        if (kept_only && !kept && !known) continue;
         const auto m = tuner.measure(graph, 1, k);
         std::cout << std::format("  {:<28} {:<22} {}\n", k.variant, vk::net::tuning_text(k),
                                  m ? std::format("{:9.1f} ± {:.1f}", m->median_us, m->spread_us) : "refused")
