@@ -64,13 +64,24 @@ layout(std430, binding = 5) writeonly buffer Dst { uvec4 v[]; } dst;
 
 const uint MATRIX_Q = 32u;  // uvec4 of the sums of a subgroup, where they go through shared memory
 const uint WINDOW_Q = WINDOW * PITCH, SUMS_Q = COLUMNS_HELD == 1u ? 0u : NT * MATRIX_Q;
-shared uvec4 scratch[WINDOW_Q > SUMS_Q ? WINDOW_Q : SUMS_Q];
-#define MATRIX_VALUES_STRIDE (SW * PITCH)
+shared uvec2 scratch[2u * (WINDOW_Q > SUMS_Q ? WINDOW_Q : SUMS_Q)];
+// Under COLUMNS_HELD, the sixteens of channels one after the other, the halves of their lines apart, and in a row the
+// even columns before the odd ones: a product reads pixels that follow each other, whatever the stride.
+#define MATRIX_APART (2u * WINDOW)
+#define MATRIX_PITCH (2u * SW * PITCH)
+#define MATRIX_SCRATCH
 #include "net_matrix_columns.glsl"
 
 // The tile of outputs of the subgroup, and the first one of the group.
 uint first_tile() { return gl_WorkGroupID.z % PARTS * NT; }
 uint own_tile() { return first_tile() + MATRIX_GROUP; }
+
+// The place of a pixel of the window and of a sixteen of its channels, for a product that starts there.
+uint window_place(uint row, uint column, uint sixteen) {
+  if (COLUMNS_HELD == 0u) return ((row * ACROSS + column) * PITCH + sixteen * 2u) * 2u;
+  const uint place = SW == 2u ? column / 2u + column % 2u * ((ACROSS + 1u) / 2u) : column;
+  return sixteen * 4u * WINDOW + 2u * (row * ACROSS + place);
+}
 
 // Channels c0… of the window of the group, whose first output pixel is (y0, x0); zeros outside the frame.
 void copy_window(uint n, uint y0, uint x0, uint c0) {
@@ -81,7 +92,8 @@ void copy_window(uint n, uint y0, uint x0, uint c0) {
     const bool inside = y < HIN && x < WIN;
     const uvec4 pack =
         source.v[inside ? (((n * HIN + y) * WIN + x) * CXP + c0) / 8u + i % PACKS : 0u];
-    scratch[pixel * PITCH + i % PACKS] = inside ? entry_halves(pack) : uvec4(0u);
+    put_line(window_place(pixel / ACROSS, pixel % ACROSS, i % PACKS / 2u), i % 2u,
+             inside ? entry_halves(pack) : uvec4(0u));
   }
 }
 
@@ -95,7 +107,7 @@ void add_products(uint k0, inout MatrixSums sums[SUMS]) {
         const uint down = phase / 2u + tap / TAPS_X;
         const uint right = phase % 2u + tap % TAPS_X;
         [[unroll]] for (uint row = 0u; row < ROWS; ++row) {
-          const MatrixValues x = matrix_values(((row * SH + down) * ACROSS + right) * PITCH + k * 2u);
+          const MatrixValues x = matrix_values(window_place(row * SH + down, right, k));
           sums[row * PHASES + phase] = matrix_multiply_add(w, x, sums[row * PHASES + phase]);
         }
       }
@@ -125,7 +137,7 @@ void store_outputs(uint n, uint y0, uint x0, MatrixSums sums[SUMS]) {
     const uint row = y0 + i / PHASES;
     if (row >= HOUT) continue;
     f16vec2 v[4];
-    lane_outputs(sums[i], own_bias, first_tile() * SIDE, TILES * SIDE, MATRIX_GROUP * MATRIX_Q, v);
+    lane_outputs(sums[i], own_bias, first_tile() * SIDE, TILES * SIDE, MATRIX_GROUP * MATRIX_Q * 2u, v);
     const uint line = UP * (n * HOUT + row) + i % PHASES / 2u;
     const uint pixel = line * UP * WOUT + UP * (x0 + MATRIX_PIXEL) + i % PHASES % 2u;
     dst.v[pixel * (CYP / 8u) + pack] = activated(v, pixel, pack);

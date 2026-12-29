@@ -86,15 +86,6 @@ uvec4 image_inputs(const uint step_, const bool inside, uint at, uint x, uint y)
   sums = matrix_multiply_add(held[tile], MATRIX_GROUP * 32u, sums); \
   barrier();
 #else
-MatrixValues lane_values(uvec4 given) {
-  MatrixValues x = MatrixValues(0.0hf);
-  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
-    const f16vec2 two = unpackFloat2x16(given[k]);
-    x[2u * k] = two.x;
-    x[2u * k + 1u] = two.y;
-  }
-  return x;
-}
 #define ENDS_MULTIPLY(tile, given, sums) sums = matrix_multiply_add(held[tile], lane_values(given), sums);
 #endif
 

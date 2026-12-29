@@ -13,6 +13,7 @@
 // Under KIRARI_KEY_BYTES the queries and the keys are compared in 8 bits, whose products take RDNA 4 half the time of
 // those of float16; the keys come from gmflow_keys_matrix.comp. It is written for lanes that hold half a column.
 #extension GL_GOOGLE_include_directive : require
+#define KIRARI_SHARED_LINES 2048  // the weights of a projection, or two places
 #include "gmflow_columns.glsl"
 #ifdef KIRARI_KEY_BYTES
 #extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
@@ -36,6 +37,14 @@ layout(push_constant) uniform Push {
 // Its keys in 8 bits: [8 parts of the channels][32 keys] lines, then what brings a score back to float.
 const uint kKeyLines = 272u, kScalesAt = 256u, kValuesAt = kKeyLines, kPlace = kValuesAt + 16u * kBlock;
 #define KEY coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
+// A line of them: rows of sixteen bytes, already in the order of the banks.
+void put_words(uint line, uvec4 v) {
+  places[2u * line] = v.xy;
+  places[2u * line + 1u] = v.zw;
+}
+uvec4 words(uint line) {
+  return uvec4(places[2u * line], places[2u * line + 1u]);
+}
 #define QUERY coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
 #define SCORES coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
 #else
@@ -43,18 +52,15 @@ const uint kValuesAt = 16u * kBlock, kPlace = 32u * kBlock;
 #define QUERY FACTOR_B
 #endif
 const uint kLinesEach = 512u / kLanes, kWeightLines = 64u * kBlock, kWeightsEach = kWeightLines / kLanes;
-shared uvec4 places[max(2u * kPlace, kWeightLines)];
 
 #define ASK_WEIGHTS(from) \
-  EACH(i, kWeightsEach) places[id + kLanes * i] = pc.weights.v[(from) + id + kLanes * i];
+  EACH(i, kWeightsEach) put_line(kLanes * i + (id & ~31u), id & 31u, pc.weights.v[(from) + id + kLanes * i]);
 
 // The 128 channels of the sixteen tokens of `from` by the matrix that is in shared memory: a part of the outputs.
 SUMS project(FACTOR_B from[8], uint part) {
   SUMS sums = SUMS(0.0);
   EACH(k, 8u) {
-    FACTOR_A w;
-    coopMatLoad(w, places, (8u * part + k) * kBlock, 2, BY_ROWS);
-    sums = coopMatMulAdd(w, from[k], sums);
+    sums = coopMatMulAdd(block_factor((8u * part + k) * kBlock), from[k], sums);
   }
   return sums;
 }
@@ -75,8 +81,8 @@ void main() {
   }
 #define PUT_KEYS(place)                                                           \
   {                                                                               \
-    places[(place) * kPlace + id] = next_keys;                                    \
-    if (id < 16u) places[(place) * kPlace + kScalesAt + id] = next_scales;        \
+    put_words((place) * kPlace + id, next_keys);                                  \
+    if (id < 16u) put_words((place) * kPlace + kScalesAt + id, next_scales);      \
   }
 #else
   uvec4 next_keys[kLinesEach];
@@ -84,8 +90,8 @@ void main() {
 #define PUT_KEYS(place)                                                                              \
   EACH(i, kLinesEach) {                                                                              \
     const uint l_ = id + kLanes * i, key_ = l_ >> 4u, line_ = l_ & 15u;                              \
-    places[(place) * kPlace + ((line_ >> 1u) * 2u + (key_ >> 4u)) * kBlock + (key_ & 15u) * 2u +     \
-           (line_ & 1u)] = next_keys[i];                                                             \
+    put_line((place) * kPlace + ((line_ >> 1u) * 2u + (key_ >> 4u)) * kBlock,                        \
+             (key_ & 15u) * 2u + (line_ & 1u), next_keys[i]);                                        \
   }
 #endif
 #define ASK(tile)                                                                                       \
@@ -97,8 +103,7 @@ void main() {
 #define PUT(place)                                                                                      \
   {                                                                                                     \
     PUT_KEYS(place)                                                                                     \
-    EACH(h, 2u)                                                                                         \
-      coopMatStore(next_values[h], places, (place) * kPlace + kValuesAt + (2u * sub + h) * kBlock, 2, BY_ROWS); \
+    EACH(h, 2u) put_factor((place) * kPlace + kValuesAt + (2u * sub + h) * kBlock, next_values[h]);     \
   }
 
   // --- The queries ---
@@ -147,11 +152,11 @@ void main() {
       SCORES scores = SCORES(0x4B400000);
       EACH(k, 8u) {
         KEY key;
-        coopMatLoad(key, places, place + 32u * k + 16u * h, 1, BY_ROWS);
+        coopMatLoad(key, places, 2u * (place + 32u * k + 16u * h), 2, BY_ROWS);
         scores = coopMatMulAdd(key, query[k], scores);
       }
       EACH(j, 4u) {
-        const vec4 by = uintBitsToFloat(places[place + kScalesAt + 4u * j + 2u * h + lower_half()]);
+        const vec4 by = uintBitsToFloat(words(place + kScalesAt + 4u * j + 2u * h + lower_half()));
         score[h][2u * j] = fma(intBitsToFloat(scores[2u * j]), by.x, by.z);
         score[h][2u * j + 1u] = fma(intBitsToFloat(scores[2u * j + 1u]), by.y, by.w);
       }
@@ -159,9 +164,7 @@ void main() {
 #else
       SUMS scores = SUMS(0.0);
       EACH(k, 8u) {
-        FACTOR_A key;
-        coopMatLoad(key, places, place + (2u * k + h) * kBlock, 2, BY_ROWS);
-        scores = coopMatMulAdd(key, query[k], scores);
+        scores = coopMatMulAdd(block_factor(place + (2u * k + h) * kBlock), query[k], scores);
       }
       halves_out(scores, score[h]);
       EACH(e, 8u) {
@@ -190,9 +193,7 @@ void main() {
       }
       const FACTOR_B weight = factor_of(score[h]);
       EACH(n, 8u) {
-        FACTOR_A value;
-        coopMatLoad(value, places, place + kValuesAt + (2u * n + h) * kBlock, 2, BY_ROWS);
-        sums[n] = coopMatMulAdd(value, weight, sums[n]);
+        sums[n] = coopMatMulAdd(block_factor(place + kValuesAt + (2u * n + h) * kBlock), weight, sums[n]);
       }
     }
     barrier();

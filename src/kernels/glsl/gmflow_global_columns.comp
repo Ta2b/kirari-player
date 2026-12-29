@@ -3,6 +3,7 @@
 // (gmflow_columns.glsl); NVIDIA's cards have gmflow_global_matrix.comp. A subgroup keeps sixteen queries in its
 // registers; the keys go by 64 through one of two places of shared memory while the products read the other.
 #extension GL_GOOGLE_include_directive : require
+#define KIRARI_SHARED_LINES 2048  // [8 parts of the channels][16 keys] blocks, a key to a row; or the weights
 #include "gmflow_columns.glsl"
 
 layout(constant_id = 1) const bool kPropagation = false;
@@ -21,7 +22,6 @@ layout(push_constant) uniform Push {
 
 const uint kKeys = 64u, kHalfTiles = kKeys / 16u, kPlace = kKeys * 16u;
 const uint kLinesEach = kPlace / kLanes, kWeightsEach = 64u * kBlock / kLanes;
-shared uvec4 places[2u * kPlace];  // [8 parts of the channels][16 keys] blocks, a key to a row; or the weights
 shared vec2 vectors[2u * kKeys];   // what a key brings: its place, or its flow
 
 const float kScale = 1.4426950408889634 / 11.313708498984761;  // log2(e) / √128: the weights are powers of two
@@ -43,8 +43,8 @@ void main() {
   }
 #define PUT(place)                                                                                   \
   {                                                                                                  \
-    EACH(i, kLinesEach) places[(place) * kPlace + (((id & 15u) >> 1u) * kHalfTiles + i) * kBlock +   \
-                               (id >> 4u) * 2u + (id & 1u)] = next[i];                               \
+    EACH(i, kLinesEach) put_line((place) * kPlace + (((id & 15u) >> 1u) * kHalfTiles + i) * kBlock,  \
+                                 (id >> 4u) * 2u + (id & 1u), next[i]);                              \
     if (id < kKeys) vectors[(place) * kKeys + id] = next_vector;                                     \
   }
 
@@ -56,15 +56,13 @@ void main() {
     query[k] = factor_of(values);
   }
   if (kPropagation) {
-    EACH(i, kWeightsEach) places[id + kLanes * i] = pc.weights.v[id + kLanes * i];
+    EACH(i, kWeightsEach) put_line(kLanes * i + (id & ~31u), id & 31u, pc.weights.v[id + kLanes * i]);
     barrier();
     const FACTOR_B tokens[8] = query;
     EACH(n, 8u) {
       SUMS sums = SUMS(0.0);
       EACH(k, 8u) {
-        FACTOR_A w;
-        coopMatLoad(w, places, (8u * n + k) * kBlock, 2, BY_ROWS);
-        sums = coopMatMulAdd(w, tokens[k], sums);
+        sums = coopMatMulAdd(block_factor((8u * n + k) * kBlock), tokens[k], sums);
       }
       float values[8], bias[8];
       halves_out(sums, values);
@@ -92,9 +90,7 @@ void main() {
     EACH(h, kHalfTiles) {
       SUMS scores = SUMS(0.0);
       EACH(k, 8u) {
-        FACTOR_A key;
-        coopMatLoad(key, places, place * kPlace + (k * kHalfTiles + h) * kBlock, 2, BY_ROWS);
-        scores = coopMatMulAdd(key, query[k], scores);
+        scores = coopMatMulAdd(block_factor(place * kPlace + (k * kHalfTiles + h) * kBlock), query[k], scores);
       }
       halves_out(scores, score[h]);
       EACH(e, 8u) {
