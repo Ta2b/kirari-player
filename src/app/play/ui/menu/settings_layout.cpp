@@ -17,12 +17,16 @@
 #include "app/play/ui/menu/page_list.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_panel.h"
+#include "app/play/ui/menu/strip_parts.h"
 #include "app/play/ui/motion.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/theme_icons.h"
 
 namespace kirari::app::play {
 namespace {
+
+using panel::drag_strip;
+using panel::TitleFont;
 
 // --- Pages ---
 
@@ -88,7 +92,8 @@ const SettingsPage& page_at(int index) {
 // A page's name out of its category: "General" says nothing alone.
 const char* flat_name(int index) {
   const SettingsPage& page = page_at(index);
-  return i18n::tr(page.id == Page::VideoGeneral ? page.category : page.name);
+  const bool video = page.id == Page::VideoGeneral && !theme::look().block_names;
+  return i18n::tr(video ? page.category : page.name);
 }
 
 // The pages after which the column takes a breath: around the categories with several of them, and before the
@@ -101,44 +106,11 @@ bool starts_block(int index) {
          (page_count(category) > 1 || page_count(before) > 1 || category == category_count() - 1);
 }
 
-// --- Buttons of the strips ---
-
-// A button with only an icon; its text comes under the pointer. The last item is the button.
-bool icon_button(const char* id, Icon icon, ImVec2 centre, float side, const char* text) {
-  const ImRect box{{centre.x - side * 0.5F, centre.y - side * 0.5F},
-                   {centre.x + side * 0.5F, centre.y + side * 0.5F}};
-  ImGui::SetCursorScreenPos(box.Min);
-  const bool pressed = ImGui::InvisibleButton(id, box.GetSize());
-  const bool hovered = ImGui::IsItemHovered();
-  const float round = std::min(theme::look().frame_round * theme::unit(), side * 0.5F);
-  if (hovered)
-    ImGui::GetWindowDrawList()->AddRectFilled(box.Min, box.Max,
-                                              ImGui::GetColorU32(theme::colors().item_hover), round);
-  draw_icon(ImGui::GetWindowDrawList(), icon, box.GetCenter(), 18.0F * theme::unit(),
-            ImGui::GetColorU32(hovered ? theme::colors().on_item_hover : theme::colors().text));
-  if (text != nullptr && *text != '\0' && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-    ImGui::SetTooltip("%s", text);
-  return pressed;
-}
-
-// The font of a title, `size` times the interface's.
-class TitleFont {
- public:
-  explicit TitleFont(float size) {
-    ImFont* bold = panel::state().bold;
-    ImGui::PushFont(bold != nullptr ? bold : ImGui::GetFont(), ImGui::GetStyle().FontSizeBase * size);
-  }
-  ~TitleFont() { ImGui::PopFont(); }
-  TitleFont(const TitleFont&) = delete;
-  TitleFont& operator=(const TitleFont&) = delete;
-};
-
-// An empty strip that moves the window, in place of ImGui's title bar.
-void drag_strip(const char* id, ImVec2 min, ImVec2 max) {
-  ImGui::SetCursorScreenPos(min);
-  ImGui::SetNextItemAllowOverlap();
-  ImGui::InvisibleButton(id, {std::max(max.x - min.x, 1.0F), std::max(max.y - min.y, 1.0F)});
-  if (ImGui::IsItemActivated()) ImGui::StartMouseMovingWindow(ImGui::GetCurrentWindow()->RootWindow);
+// The name of the block a page starts (theme::Look::block_names).
+const char* block_name(int index) {
+  const int category = category_of(index);
+  const bool alone = page_count(category) == 1 && category != category_count() - 1;
+  return i18n::tr(alone ? "Sound and text" : page_at(index).category);
 }
 
 struct Ends {
@@ -163,17 +135,31 @@ SettingsPanel::Layout SettingsPanel::lay_out(float scale) const {
   out.top = pos.y;
   out.right = pos.x + size.x;
   out.bottom = pos.y + size.y;
+  out.bar = look.title_bar * scale;
   out.header = look.header * scale;
+  out.edge = look.screen_edge * scale;
   // Too narrow for the names beside a page: the icons alone, or a tighter column without icons.
   out.compact = look.nav == theme::Nav::List && size.x < 640.0F * scale;
   float side = look.side_width * scale;
-  if (out.compact) side = (theme::has_icon(Icon::Apps) ? 56.0F : 130.0F) * scale;
+  if (out.compact) side = (theme::has_icon(Icon::Apps) ? 56.0F : 130.0F) * scale + out.edge;
   out.page_left = out.left + side + (look.blocks ? 4.0F * scale : 0.0F);
   out.side_right = out.left + side;
   // What a setting does, in a pane of its own, when the page keeps enough room beside it.
   const float pane = size.x * 0.26F;
   if (look.tips_beside && size.x - side - pane > 520.0F * scale) out.pane = pane;
   out.page_right = out.right - out.pane;
+  // The column alone says which page is open; without its names, the page does.
+  out.titled = look.page_titled || out.compact;
+  out.page_top = out.top + out.bar + (out.titled ? out.header : std::max(out.edge, 24.0F * scale));
+  out.foot = look.undo == theme::UndoAt::Foot ? 52.0F * scale : 0.0F;
+  out.undo = look.undo;
+  if (out.undo == theme::UndoAt::Side) {
+    const float rail =
+        32.0F * scale + static_cast<float>(category_count()) * (look.side_item + 14.0F) * scale;
+    const bool room = look.nav == theme::Nav::Rail ? size.y - rail > 84.0F * scale : !out.compact;
+    if (!room) out.undo = theme::UndoAt::Header;
+  }
+  if (out.undo == theme::UndoAt::Side) out.side_foot = (out.edge > 0.0F ? 76.0F : 46.0F) * scale;
   return out;
 }
 
@@ -183,6 +169,7 @@ void SettingsPanel::draw_backdrop(const Layout& at, float scale) const {
   ImDrawList* list = ImGui::GetWindowDrawList();
   const float round = ImGui::GetStyle().WindowRounding;
   const ImU32 line = ImGui::GetColorU32(c.line);
+  const float body = at.top + at.bar;
   if (look.blocks) {
     rounded_side(list, {{at.left, at.top}, {at.side_right, at.bottom}}, c.side, round,
                  ImDrawFlags_RoundCornersAll);
@@ -196,15 +183,20 @@ void SettingsPanel::draw_backdrop(const Layout& at, float scale) const {
     // A pane laid on the window, its rim lit from above.
     const float in = look.side_inset * scale;
     const float inner = std::max(round - in, 0.0F);
-    const Ends box{{at.left + in, at.top + in}, {at.side_right - in * 0.5F, at.bottom - in}};
+    const Ends box{{at.left + in, at.top + in}, {at.side_right - in, at.bottom - in}};
+    // Over glass, only what navigates is glass: the settings are read on a plain ground.
+    if (look.panel.on())
+      rounded_side(list, {{at.page_left, at.top}, {at.right, at.bottom}}, c.page, round,
+                   ImDrawFlags_RoundCornersRight);
     list->AddRectFilled(box.min, box.max, ImGui::GetColorU32(c.side), inner);
     list->AddRect(box.min, box.max, line, inner);
   } else if (std::abs(c.side.x - c.page.x) > 0.001F) {
-    rounded_side(list, {{at.left, at.top}, {at.side_right, at.bottom}}, c.side, round,
-                 ImDrawFlags_RoundCornersLeft);
-    rounded_side(list, {{at.page_left, at.top}, {at.right, at.bottom}}, c.page, round,
-                 ImDrawFlags_RoundCornersRight);
-    list->AddLine({at.side_right, at.top}, {at.side_right, at.bottom}, line);
+    const bool bar = at.bar > 0.0F;
+    rounded_side(list, {{at.left, body}, {at.side_right, at.bottom}}, c.side, round,
+                 bar ? ImDrawFlags_RoundCornersBottomLeft : ImDrawFlags_RoundCornersLeft);
+    rounded_side(list, {{at.page_left, body}, {at.right, at.bottom}}, c.page, round,
+                 bar ? ImDrawFlags_RoundCornersBottomRight : ImDrawFlags_RoundCornersRight);
+    list->AddLine({at.side_right, body}, {at.side_right, at.bottom}, line);
   } else if (look.nav == theme::Nav::List) {
     list->AddLine({at.side_right, at.top}, {at.side_right, at.bottom}, line);
   }
@@ -259,26 +251,42 @@ void SettingsPanel::draw_list_item(int index, float width, float scale, bool com
   list->AddText({x, std::round(middle - ImGui::GetFontSize() * 0.5F)}, ImGui::GetColorU32(ink), name.c_str());
 }
 
-void SettingsPanel::draw_list_nav(const Layout& at, float scale) {
+const char* SettingsPanel::page_title() const {
+  const SettingsPage& page = page_at(page_);
+  const bool category = theme::look().nav == theme::Nav::Rail || page.id == Page::VideoGeneral;
+  return i18n::tr(category ? page.category : page.name);
+}
+
+// "Settings" over the column, where nothing else names the window.
+void SettingsPanel::draw_side_title(const Layout& at, float scale) const {
+  const theme::Look& look = theme::look();
+  if (at.compact || at.bar > 0.0F || look.close == theme::Close::Lights) return;
+  const float room = at.side_right - at.left;
+  const TitleFont font(look.side_title);
+  const char* title = i18n::tr("Settings");
+  float left = 20.0F * scale;
+  if (look.title_centred) left = (room - ImGui::CalcTextSize(title).x) * 0.5F;
+  if (look.close == theme::Close::Back) left = at.edge + 54.0F * scale;
+  ImGui::GetWindowDrawList()->AddText(
+      {std::round(at.left + left), std::round(at.top + (at.header - ImGui::GetFontSize()) * 0.5F)},
+      ImGui::GetColorU32(theme::colors().text), title);
+}
+
+bool SettingsPanel::draw_list_nav(const Layout& at, float scale) {
   const theme::Look& look = theme::look();
   const theme::Palette& c = theme::colors();
   const float in = look.side_inset * scale;
-  drag_strip("##side_strip", {at.left + in, at.top + in}, {at.side_right, at.top + at.header});
-  if (!at.compact) {
-    const TitleFont font(look.place == theme::Place::Full ? look.title : 1.0F);
-    const char* title = i18n::tr("Settings");
-    const float room = at.side_right - at.left;
-    const float left = look.title_centred ? (room - ImGui::CalcTextSize(title).x) * 0.5F : 20.0F * scale + in;
-    ImGui::GetWindowDrawList()->AddText(
-        {std::round(at.left + left),
-         std::round(at.top + in * 0.5F + (at.header - ImGui::GetFontSize()) * 0.5F)},
-        ImGui::GetColorU32(c.text), title);
-  }
+  // Under a title bar, the pages start at once.
+  const float list_top = at.bar > 0.0F ? at.top + at.bar + 4.0F * scale : at.top + at.header;
+  if (at.bar <= 0.0F) drag_strip("##side_strip", {at.left + in, at.top + in}, {at.side_right, list_top});
+  draw_side_title(at, scale);
+  const bool closed = draw_side_close(at, scale);
+  draw_side_undo(at, scale);
   const float pad = 8.0F * scale;
-  ImGui::SetCursorScreenPos({at.left + in, at.top + at.header});
+  ImGui::SetCursorScreenPos({at.left + in + at.edge, list_top});
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, 4.0F * scale));
   ImGui::BeginChild("##categories",
-                    {at.side_right - at.left - in * 1.5F, at.bottom - at.top - at.header - in},
+                    {at.side_right - at.left - 2.0F * in - at.edge, at.bottom - list_top - in - at.side_foot},
                     ImGuiChildFlags_AlwaysUseWindowPadding);
   ImGui::PopStyleVar();
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 2.0F * scale));
@@ -287,9 +295,10 @@ void SettingsPanel::draw_list_nav(const Layout& at, float scale) {
   std::array<float, kPages.size()> tops{};
   const float origin = ImGui::GetCursorScreenPos().y;
   float y = 0.0F;
-  const float block = (look.list_rules ? 13.0F : 0.0F) * scale;
+  const bool named = look.block_names && !at.compact;
+  const float block = (named ? 26.0F : look.list_rules ? 13.0F : look.block_gap) * scale;
   for (int i = 0; i < kPageCount; ++i) {
-    if (starts_block(i)) y += block;
+    if (starts_block(i) || (named && i == 0)) y += block;
     tops[static_cast<std::size_t>(i)] = y;
     y += (look.side_item + 2.0F) * scale;
   }
@@ -309,7 +318,11 @@ void SettingsPanel::draw_list_nav(const Layout& at, float scale) {
   }
   for (int i = 0; i < kPageCount; ++i) {
     const float top = origin + tops[static_cast<std::size_t>(i)];
-    if (block > 0.0F && starts_block(i)) {
+    if (named && (i == 0 || starts_block(i))) {
+      const TitleFont font(1.0F);
+      list->AddText({min.x + 12.0F * scale, std::round(top - 4.0F * scale - ImGui::GetFontSize())},
+                    ImGui::GetColorU32(c.text), block_name(i));
+    } else if (look.list_rules && starts_block(i)) {
       const float rule = std::round(top - block * 0.5F - 1.0F * scale);
       list->AddLine({min.x + 4.0F * scale, rule}, {max.x - 4.0F * scale, rule}, ImGui::GetColorU32(c.line));
     }
@@ -318,13 +331,15 @@ void SettingsPanel::draw_list_nav(const Layout& at, float scale) {
   }
   ImGui::PopStyleVar();
   ImGui::EndChild();
+  return closed;
 }
 
 // --- The rail of categories ---
 
 void SettingsPanel::draw_rail_nav(const Layout& at, float scale) {
   const theme::Palette& c = theme::colors();
-  drag_strip("##side_strip", {at.left, at.top}, {at.side_right, at.top + at.header * 0.5F});
+  drag_strip("##side_strip", {at.left, at.top}, {at.side_right, at.top + 16.0F * scale});
+  draw_side_undo(at, scale);
   ImDrawList* list = ImGui::GetWindowDrawList();
   const float width = at.side_right - at.left;
   const float height = std::min(theme::look().side_item * scale + 14.0F * scale,
@@ -355,7 +370,7 @@ void SettingsPanel::draw_rail_nav(const Layout& at, float scale) {
     if (hover_[index] > 0.0F)
       pill((16.0F + 12.0F * hover_[index]) * scale, theme::with_alpha(c.chosen, hover_[index]));
     // The video's own is not that of its first page, a set of sliders.
-    draw_icon(list, category == category_of(3) ? Icon::Motion : icon_of(page_at(first).id), centre,
+    draw_icon(list, category == category_of(3) ? Icon::Screen : icon_of(page_at(first).id), centre,
               22.0F * scale, ImGui::GetColorU32(theme::mix(c.text_secondary, c.on_chosen, hover_[index])));
     const std::string name = i18n::tr(page_at(first).category);
     if (!named) {
@@ -369,59 +384,6 @@ void SettingsPanel::draw_rail_nav(const Layout& at, float scale) {
   }
 }
 
-// --- The strip over the page ---
-
-bool SettingsPanel::draw_header(const Layout& at, float scale) {
-  const theme::Look& look = theme::look();
-  const bool rail = look.nav == theme::Nav::Rail;
-  drag_strip("##page_strip", {at.page_left, at.top}, {at.page_right, at.top + at.header});
-  const float middle = at.top + at.header * 0.5F;
-  const float side = std::min(34.0F * scale, at.header - 6.0F * scale);
-  const float margin = std::max(look.page_pad, 12.0F) * scale;
-  float right = at.right - 10.0F * scale - side * 0.5F;
-  const bool closed = icon_button("#CLOSE", Icon::Close, {right, middle}, side, i18n::tr("Close"));
-  // The pane at the right has no buttons of its own: undo and redo stay over the settings.
-  if (at.pane > 0.0F) right = at.page_right - 10.0F * scale + side * 0.5F;
-  // Undo and redo, which say in their tooltip the setting they take back.
-  const auto undo_button = [&](const char* id, Icon icon, bool possible, const std::string& text) {
-    right -= side + 2.0F * scale;
-    ImGui::BeginDisabled(!possible);
-    const bool pressed = icon_button(id, icon, {right, middle}, side, text.c_str());
-    ImGui::EndDisabled();
-    return pressed;
-  };
-  const std::string& redo = history_.redo_label();
-  if (undo_button("##redo", Icon::Redo, history_.can_redo(),
-                  redo.empty() ? i18n::tr("Redo") : i18n::tr_format("Redo: {}", redo)))
-    draft_ = history_.redo(draft_);
-  const std::string& undo = history_.undo_label();
-  if (undo_button("##undo", Icon::Undo, history_.can_undo(),
-                  undo.empty() ? i18n::tr("Undo") : i18n::tr_format("Undo: {}", undo)))
-    draft_ = history_.undo(draft_);
-  const float buttons = right - side * 0.5F - 8.0F * scale;
-
-  const TitleFont font(look.title);
-  const std::string name =
-      ellipsize(rail ? i18n::tr(page_at(page_).category) : flat_name(page_), buttons - at.page_left - margin);
-  const float wide = ImGui::CalcTextSize(name.c_str()).x;
-  float left = at.page_left + margin;
-  if (look.title_centred) left = std::max(left, (at.page_left + at.page_right - wide) * 0.5F);
-  left = std::min(left, std::max(buttons - wide, at.page_left + margin));
-  ImGui::GetWindowDrawList()->AddText({std::round(left), std::round(middle - ImGui::GetFontSize() * 0.5F)},
-                                      ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
-  // Short messages go beside the title, on the wider side when it is centred.
-  const float gap = 16.0F * scale;
-  toast_slot_ = {.left = left + wide + gap,
-                 .top = middle - side * 0.5F,
-                 .right = buttons,
-                 .bottom = middle + side * 0.5F};
-  if (const float before = left - gap; before - (at.page_left + gap) > toast_slot_.right - toast_slot_.left) {
-    toast_slot_.left = at.page_left + gap;
-    toast_slot_.right = before;
-  }
-  return closed;
-}
-
 // The pages of the category, as connected buttons (Nav::Rail). Returns the height they take.
 float SettingsPanel::draw_page_parts(const Layout& at, float scale) {
   const int category = category_of(page_);
@@ -433,11 +395,16 @@ float SettingsPanel::draw_page_parts(const Layout& at, float scale) {
   for (int i = 0; i < count; ++i) names[static_cast<std::size_t>(i)] = i18n::tr(page_at(first + i).name);
   int chosen = page_ - first;
   const float margin = theme::look().page_pad * scale;
-  ImGui::SetCursorScreenPos({at.page_left + margin, at.top + at.header});
-  ImGui::PushItemWidth(at.page_right - at.page_left - 2.0F * margin);
-  if (panel::parts("##pages", chosen, {names.data(), static_cast<std::size_t>(count)})) go_to(first + chosen);
-  ImGui::PopItemWidth();
-  return ImGui::GetFrameHeight() + 10.0F * scale;
+  ImGui::SetCursorScreenPos({at.page_left + margin, at.page_top});
+  // As wide as the page: a child gives the row its room.
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 11.0F * scale));
+  const float height = ImGui::GetFrameHeight();
+  ImGui::BeginChild("##pages", {at.page_right - at.page_left - 2.0F * margin - 8.0F * scale, height});
+  if (panel::parts("##parts", chosen, {names.data(), static_cast<std::size_t>(count)}, true))
+    go_to(first + chosen);
+  ImGui::EndChild();
+  ImGui::PopStyleVar();
+  return height + 10.0F * scale;
 }
 
 // What the last setting pointed at does and costs (theme::Look::tips_beside).
@@ -447,9 +414,10 @@ void SettingsPanel::draw_explained(const Layout& at, float scale) {
   if (shown_page_ != explained_page_) state.explained = {};
   explained_page_ = shown_page_;
   const float margin = 26.0F * scale;
-  ImGui::SetCursorScreenPos({at.page_right, at.top + at.header});
+  const float top = at.top + std::max(at.edge, at.header * 0.5F) + 14.0F * scale;
+  ImGui::SetCursorScreenPos({at.page_right, top});
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(margin, 6.0F * scale));
-  ImGui::BeginChild("##explained", {at.pane, at.bottom - at.top - at.header},
+  ImGui::BeginChild("##explained", {at.pane - at.edge * 0.5F, at.bottom - top},
                     ImGuiChildFlags_AlwaysUseWindowPadding);
   ImGui::PopStyleVar();
   if (state.explained.title.empty()) {

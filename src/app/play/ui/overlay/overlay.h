@@ -53,8 +53,9 @@ void draw_material(Overlay& o);
 void draw_minimal(Overlay& o);
 void draw_adwaita(Overlay& o);
 void draw_salon(Overlay& o);
-void draw_glass(Overlay& o);
 void draw_breeze(Overlay& o);
+void draw_macos(Overlay& o);
+void draw_glass(Overlay& o);
 // The one of the theme in use.
 void draw(Overlay& o);
 

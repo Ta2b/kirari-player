@@ -13,11 +13,13 @@
 #include <vector>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/controls_draw.h"
 #include "app/play/ui/ellipsis.h"
 #include "app/play/ui/first_run.h"
+#include "app/play/ui/glass_windows.h"
 #include "app/play/ui/menu/close_button.h"
 #include "app/play/ui/menu/font_field.h"
 #include "app/play/ui/menu/page_list.h"
@@ -533,27 +535,47 @@ void SettingsPanel::scroll_categories() {
   }
 }
 
+namespace {
+
+constexpr float kBesideSheet = 520.0F;  // the least width of the bar beside a sheet, in points
+
+}  // namespace
+
+// The part of the window that a sheet leaves the bar; none while it does not reach down to it.
+std::optional<float> SettingsPanel::beside_sheet(float scale) const {
+  if (!open_ || window_ == nullptr || theme::look().place != theme::Place::Edge) return std::nullopt;
+  const ImVec2 screen = ImGui::GetIO().DisplaySize;
+  const float bottom = window_->Pos.y + window_->Size.y;
+  const bool reaches = bottom > screen.y - controls_height(screen, scale);
+  const bool docked = window_->Pos.x + window_->Size.x > screen.x - 60.0F * scale;
+  if (!reaches || !docked || window_->Pos.x < kBesideSheet * scale) return std::nullopt;
+  return window_->Pos.x;
+}
+
 int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
   // During a video, the panel moves by its title and resizes by all its edges, within the window minus a
   // margin. Its place, as shares of the window (panel_size.h), comes back at each opening and follows the
   // window when it changes size. The first time: on the right, under the title, above the playback bar.
-  // Without a video: a fixed place on the right, which leaves on the left that of the screen's card
+  // Classic, without a video: a fixed place on the right, which leaves on the left that of the screen's card
   // (home_view.cpp: 420 points at least), and the place chosen during a video stays intact.
   const ImGuiIO& io = ImGui::GetIO();
-  const bool fixed = backdrop == PanelBackdrop::Screen;
+  const bool fixed = backdrop == PanelBackdrop::Screen && theme::current() == UiTheme::Classic;
   const float pad = 18.0F * scale;
   const PanelArea area{std::max(320.0F * scale, io.DisplaySize.x - 2.0F * pad),
                        std::max(240.0F * scale, io.DisplaySize.y - 2.0F * pad)};
   const theme::Look& look = theme::look();
   if (std::exchange(placed_, theme::current()) != theme::current()) size_ = {};  // each theme has its place
   const float first_width = std::min(look.panel_width * scale, area.width);
-  const float first_top = 40.0F * scale;
+  // A sheet over the whole height leaves the bar enough room beside it, or stays over it.
+  const bool sheet = look.place == theme::Place::Edge && area.width - first_width > kBesideSheet * scale;
+  const float first_top = sheet ? 0.0F : 40.0F * scale;
   PanelRect first{
       .x = area.width - first_width,
       .y = first_top,
       .width = first_width,
       .height = std::max(240.0F * scale,
                          area.height - first_top - controls_height(io.DisplaySize, scale) - 2.0F * scale)};
+  if (sheet) first.height = area.height;
   if (look.place == theme::Place::Centre) {
     first.height = std::min(look.panel_height * scale, area.height);
     first.x = (area.width - first.width) * 0.5F;
@@ -602,7 +624,8 @@ void SettingsPanel::grow(bool fixed, float appeared) const {
   if (window_ == nullptr || appeared >= 1.0F) return;
   const ImVec2 pos = window_->Pos;
   const ImVec2 size = window_->Size;
-  const bool centred = fixed || theme::look().place != theme::Place::Side;
+  const bool centred =
+      fixed || (theme::look().place != theme::Place::Side && theme::look().place != theme::Place::Edge);
   const ImVec2 pivot =
       centred ? ImVec2(pos.x + size.x * 0.5F, pos.y + size.y * 0.5F) : ImVec2(pos.x + size.x, pos.y + size.y);
   transform_window(window_, pivot, 0.92F + 0.08F * appeared, {});
@@ -683,7 +706,7 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
   const ImGuiIO& io = ImGui::GetIO();
   // A live slider held in the previous frame: the panel fades out to let the video be seen, then comes back
   // on release. Without a video behind it (home screen, engine build), it stays opaque.
-  const bool fixed = backdrop == PanelBackdrop::Screen;
+  const bool fixed = backdrop == PanelBackdrop::Screen && theme::current() == UiTheme::Classic;
   const bool dim = std::exchange(panel::state().dim, false) && !fixed;
   const float target = dim ? 0.18F : 1.0F;
   alpha_ += (target - alpha_) * std::min(1.0F, io.DeltaTime * 14.0F);
@@ -703,9 +726,9 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
   }
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha_ * appeared);
   // Without p_open: the close button is ours (close_button.h), with a round hover like the bar's.
-  const std::string title = std::string(i18n::tr("Settings")) + "###settings";
-  const bool shown =
-      ImGui::Begin(title.c_str(), nullptr, classic ? flags : flags | ImGuiWindowFlags_NoTitleBar);
+  // Its title is drawn here too, in the font of the titles.
+  constexpr const char* title = "###settings";
+  const bool shown = ImGui::Begin(title, nullptr, classic ? flags : flags | ImGuiWindowFlags_NoTitleBar);
   if (shown) {
     span_ = {.left = ImGui::GetWindowPos().x, .right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth()};
     window_ = ImGui::GetCurrentWindow();
@@ -730,6 +753,7 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     keep = classic ? draw_columns(running, choices, actions, result, scale, now)
                    : draw_layout(running, choices, actions, result, scale, now);
     ImGui::PopStyleVar(2);
+    back_window(alpha_ * appeared);
   }
   ImGui::End();
   ImGui::PopStyleVar(classic ? 1 : 3);
@@ -755,11 +779,23 @@ float SettingsPanel::banner_height(float width, float scale) const {
   return banner;
 }
 
+void SettingsPanel::draw_window_title() const {
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const ImRect bar = window_->TitleBarRect();
+  ImFont* bold = panel::state().bold;
+  ImGui::PushClipRect(bar.Min, bar.Max, false);
+  ImGui::GetWindowDrawList()->AddText(bold != nullptr ? bold : ImGui::GetFont(), ImGui::GetFontSize(),
+                                      {bar.Min.x + style.WindowPadding.x, bar.Min.y + style.FramePadding.y},
+                                      ImGui::GetColorU32(ImGuiCol_Text), i18n::tr("Settings"));
+  ImGui::PopClipRect();
+}
+
 // Classic: the categories in a column, the tabs and their page, then undo and redo (and the "Apply" banner
 // when it is there) under both. False when the cross was clicked.
 bool SettingsPanel::draw_columns(const PlaySettings& running, const SettingsChoices& choices,
                                  std::vector<Input>& actions, Result& result, float scale, std::int64_t now) {
   const bool keep = !panel::close_button();
+  draw_window_title();
   const ImGuiStyle& style = ImGui::GetStyle();
   ImGui::PushItemWidth(-ImGui::GetWindowWidth() * 0.42F);
   page_margins_ = {};
@@ -794,10 +830,11 @@ bool SettingsPanel::draw_layout(const PlaySettings& running, const SettingsChoic
   const theme::Look& look = theme::look();
   const Layout at = lay_out(scale);
   draw_backdrop(at, scale);
+  bool closed = at.bar > 0.0F && draw_title_bar(at, scale);
   if (look.nav == theme::Nav::Rail) {
     draw_rail_nav(at, scale);
   } else {
-    draw_list_nav(at, scale);
+    closed = draw_list_nav(at, scale) || closed;
   }
   const float parts = draw_page_parts(at, scale);
   const float width = at.page_right - at.page_left;
@@ -813,13 +850,14 @@ bool SettingsPanel::draw_layout(const PlaySettings& running, const SettingsChoic
   if (footer > 0.0F) footer += 10.0F * scale;
   bool delay_held = false;
   bool sub_delay_held = false;
-  ImGui::SetCursorScreenPos({at.page_left, at.top + at.header + parts});
-  draw_sliding_page(running, choices, actions, result, delay_held, sub_delay_held, std::max(footer, scale),
-                    scale, now);
-  const bool closed = draw_header(at, scale);
-  ImGui::SetCursorScreenPos({at.page_left + look.page_pad * scale, at.bottom - std::max(footer, scale)});
+  footer = std::max(footer, scale) + at.foot;
+  ImGui::SetCursorScreenPos({at.page_left, at.page_top + parts});
+  draw_sliding_page(running, choices, actions, result, delay_held, sub_delay_held, footer, scale, now);
+  closed = draw_header(at, scale) || closed;
+  if (at.foot > 0.0F) draw_foot(at, scale);
+  ImGui::SetCursorScreenPos({at.page_left + look.page_pad * scale, at.bottom - footer});
   // A child of the page's width: the banner wraps in it rather than in the window.
-  ImGui::BeginChild("##footer", {std::max(inner, 1.0F), std::max(footer, scale)}, ImGuiChildFlags_None,
+  ImGui::BeginChild("##footer", {std::max(inner, 1.0F), footer - at.foot}, ImGuiChildFlags_None,
                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
   draw_footer(running, choices, before_, delay_held, sub_delay_held, actions, result);
   ImGui::EndChild();

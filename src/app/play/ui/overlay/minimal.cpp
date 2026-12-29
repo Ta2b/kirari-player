@@ -17,19 +17,29 @@ namespace {
 constexpr float kBlock = 40.0F;  // the timeline, a row of buttons, the title
 constexpr float kIcon = 24.0F;
 constexpr float kColumn = 300.0F;  // the volume's height at most
-constexpr float kInTrack = 14.0F;
+constexpr float kInTrack = 26.0F;
 constexpr ImVec4 kFill = theme::rgb(0x000000, 0.88F);
 constexpr ImVec4 kWhite = theme::rgb(0xFFFFFF);
 
-constexpr std::initializer_list<Act> kLeft{Act::Play, Act::Settings, Act::Subtitles, Act::Audio};
-constexpr std::initializer_list<Act> kRight{Act::EpisodeBack, Act::ChapterBack, Act::Back,      Act::Forward,
-                                            Act::ChapterNext, Act::EpisodeNext, Act::Fullscreen};
+constexpr std::initializer_list<Act> kLeft{Act::Play, Act::Settings, Act::Subtitles, Act::Audio,
+                                           Act::Chapters};
+constexpr std::initializer_list<Act> kRight{Act::EpisodeBack, Act::Back, Act::Forward, Act::EpisodeNext,
+                                            Act::Fullscreen};
+constexpr PictureLook kPicture{.whole = true, .pad = 10.0F, .gap = 9.0F, .text = 1.03F};
+constexpr Face kFace{.size = kBlock,
+                     .icon = kIcon,
+                     .round = 0.0F,
+                     .lit = kWhite,
+                     .ink_lit = theme::rgb(0x000000),
+                     .grown = 0.0F,
+                     .counts = true,
+                     .strong = true};
 
 float needed(const Overlay& o, const Acts& acts) {
   const int buttons =
       acts.count(kLeft) + acts.count(kRight) + (acts.has(Act::Mute) && !acts.has(Act::VolumeSlider) ? 1 : 0);
   return o.px(kBlock) * static_cast<float>(buttons) +
-         (acts.has(Act::Chapter) ? chapter_width(o, o.px(12.0F), 0.94F) : 0.0F) + o.px(24.0F);
+         (acts.has(Act::Picture) ? picture_width(o, kFace, kPicture) : 0.0F) + o.px(24.0F);
 }
 
 void block(const Overlay& o, ImVec2 min, ImVec2 max) {
@@ -39,18 +49,18 @@ void block(const Overlay& o, ImVec2 min, ImVec2 max) {
 // The video's name, then its chapter in grey, in the top left corner.
 void draw_title_block(Overlay& o) {
   o.pen.list = ImGui::GetBackgroundDrawList();
-  const TextLook title{.size = 0.94F, .strong = true};
-  const TextLook chapter{.size = 0.94F};
+  const TextLook title{.size = 1.03F, .strong = true};
+  const TextLook chapter{.size = 1.03F};
   const std::string name = title_in(o, o.screen.x * 0.7F, title);
   const std::string part = chapter_title(o);
   const float pad = o.px(14.0F);
   float width = pad * 2.0F + text_width(name, title);
-  if (!part.empty()) width += o.px(18.0F) + text_width(part, chapter);
+  if (!part.empty()) width += o.px(28.0F) + text_width(part, chapter);
   if (name.empty()) return;
   block(o, {0.0F, 0.0F}, {width, o.px(kBlock)});
   const float x = pad + draw_text(o, {pad, o.px(kBlock * 0.5F)}, name, title);
   if (!part.empty())
-    draw_text(o, {x + o.px(18.0F), o.px(kBlock * 0.5F)}, part, chapter, theme::rgb(0xFFFFFF, 0.72F));
+    draw_text(o, {x + o.px(28.0F), o.px(kBlock * 0.5F)}, part, chapter, theme::rgb(0xFFFFFF, 0.72F));
 }
 
 // The volume in a column: its value, a tube, the button that mutes.
@@ -81,10 +91,6 @@ void draw_volume_column(Overlay& o, const Acts& shown) {
   const float level = to - (to - from) * volume_level(o.controls);
   o.pen.list->AddRectFilled({centre - half, from}, {centre + half, to}, icons::white(0.22F * o.pen.opacity));
   o.pen.list->AddRectFilled({centre - half, level}, {centre + half, to}, icons::white(o.pen.opacity));
-  const float unity = to - (to - from) / kMaxVolume;  // 100 %
-  o.pen.list->AddRectFilled({centre + half + o.px(2.0F), unity - o.px(0.75F)},
-                            {centre + half + o.px(6.0F), unity + o.px(0.75F)},
-                            icons::white(0.7F * o.pen.opacity));
   act_button(o, shown, Act::Mute, {centre, top + height - o.px(kBlock * 0.5F)},
              {.size = kBlock,
               .width = 44.0F,
@@ -110,9 +116,8 @@ void draw_timeline(Overlay& o, float top) {
                                 {std::round(seek.x_of(from)) + s, top + 9.0F * s},
                                 icons::white(0.75F * o.pen.opacity));
     if (kind == ChapterKind::Other) return;
-    const ImVec4 hue = chapter_color(kind);
     o.pen.list->AddRectFilled({seek.x_of(from), bottom - 3.0F * s}, {seek.x_of(to), bottom},
-                              ImGui::ColorConvertFloat4ToU32(theme::with_alpha(hue, 0.9F * o.pen.opacity)));
+                              icons::white(0.66F * o.pen.opacity));
   });
   if (seek.lit) {
     const float x = std::round(seek.x_of(seek.pointer));
@@ -123,7 +128,7 @@ void draw_timeline(Overlay& o, float top) {
   o.pen.list->AddRectFilled({played - 1.5F * s, top}, {played + 1.5F * s, bottom},
                             ImGui::ColorConvertFloat4ToU32(theme::with_alpha(line, o.pen.opacity)));
   const ClockText clock = clock_text(o.view, o.look.remaining_time);
-  const TextLook look{.size = 0.9F, .strong = true, .shadow = true};
+  const TextLook look{.size = 1.03F, .strong = true, .shadow = true};
   const float pad = o.px(12.0F);
   draw_text(o, {pad, cy}, clock.position, look);
   draw_text(o, {o.screen.x - pad - text_width(clock.total, look), cy}, clock.total, look);
@@ -143,37 +148,25 @@ void draw_minimal(Overlay& o) {
   const float row = timeline - o.px(kBlock);
   const float cy = row + o.px(kBlock) * 0.5F;
   const float step = o.px(kBlock);
-  const Face face{.size = kBlock,
-                  .icon = kIcon,
-                  .round = 0.0F,
-                  .lit = kWhite,
-                  .ink_lit = theme::rgb(0x000000),
-                  .grown = 0.0F,
-                  .counts = true};
   const float menu = row - o.px(4.0F);
 
+  // A window too low for the column keeps the button in the row.
   const int left_count = shown.count(kLeft) + static_cast<int>(!column && shown.has(Act::Mute));
   const float left_end = static_cast<float>(left_count) * step;
   const float right_start = o.screen.x - static_cast<float>(shown.count(kRight)) * step;
-  // A window too low for the column keeps the button in the row.
-  const float chapter_room = shown.has(Act::Chapter) ? right_start - left_end - o.px(24.0F) : 0.0F;
-  const float left_zone =
-      left_end + std::max(chapter_room > 0.0F ? chapter_width(o, o.px(12.0F), 0.94F) : 0.0F, 0.0F);
-  begin_zone(o, "##controls_left", {0.0F, row}, {std::min(left_zone, right_start), timeline});
-  block(o, {0.0F, row}, {left_end, timeline});
+  const float picture = shown.has(Act::Picture) ? picture_width(o, kFace, kPicture) : 0.0F;
+  const float left_zone = std::min(left_end + picture, right_start);
+  begin_zone(o, "##controls_left", {0.0F, row}, {left_zone, timeline});
+  block(o, {0.0F, row}, {left_zone, timeline});
   float x = step * 0.5F;
   const auto place = [&](Act act) {
     if (!shown.has(act)) return;
-    act_button(o, shown, act, {x, cy}, face, menu);
+    act_button(o, shown, act, {x, cy}, kFace, menu);
     x += step;
   };
   for (const Act act : kLeft) place(act);
   if (!column) place(Act::Mute);
-  if (chapter_room > 0.0F)
-    chapter_button(
-        o, {left_end, cy}, chapter_room,
-        {.size = kBlock, .round = 0.0F, .rest = kFill, .lit = kWhite, .ink_lit = theme::rgb(0x000000)},
-        o.px(12.0F), 0.94F, menu);
+  picture_button(o, shown, {left_end, cy}, kFace, kPicture, menu);
   end_zone(o);
 
   begin_zone(o, "##controls_right", {right_start, row}, {o.screen.x, timeline});

@@ -231,10 +231,12 @@ std::string_view name(UiTheme theme) {
       return "adwaita";
     case UiTheme::Salon:
       return "salon";
-    case UiTheme::Glass:
-      return "glass";
     case UiTheme::Breeze:
       return "breeze";
+    case UiTheme::MacOS:
+      return "macos";
+    case UiTheme::Glass:
+      return "glass";
   }
   return "classic";
 }
@@ -253,10 +255,12 @@ std::string_view label(UiTheme theme) {
       return "Adwaita";
     case UiTheme::Salon:
       return i18n::tr("Living room");
-    case UiTheme::Glass:
-      return "Liquid Glass";
     case UiTheme::Breeze:
       return "Breeze";
+    case UiTheme::MacOS:
+      return "macOS";
+    case UiTheme::Glass:
+      return "Liquid Glass";
   }
   return {};
 }

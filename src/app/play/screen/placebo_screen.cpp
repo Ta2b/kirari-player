@@ -27,6 +27,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/loop_watch.h"
+#include "app/play/screen/glass_plan.h"
 #include "app/play/screen/placebo_impl.h"
 #include "app/play/screen/placebo_peak.h"
 #include "app/play/screen/placebo_present.h"
@@ -160,10 +161,11 @@ void PlaceboScreen::release_ui(ImGuiPlatformIO& platform) {
 
 // --- Composition ---
 
-void PlaceboScreen::Impl::draw_ui(const ImDrawData* data, const pl_frame& target, std::uint64_t serial) {
+void PlaceboScreen::Impl::draw_ui(const ImDrawData* data, const pl_frame& target, pl_tex picture,
+                                  std::uint64_t serial) {
   if (data == nullptr && ui) ui->drop_cache();  // interface hidden: its kept texture is returned
   if (data == nullptr || ui_failed) return;
-  if (auto drawn = ui->draw(*data, target, kUiWhiteNits, serial); !drawn) {
+  if (auto drawn = ui->draw(*data, target, kUiWhiteNits, serial, picture); !drawn) {
     // An isolated failure (texture or buffer of a resize) does not remove the interface: it is only given up
     // after consecutive failures.
     ++ui_failures;
@@ -448,6 +450,22 @@ std::optional<core::VblankGrid> PlaceboScreen::vblank_grid() const {
 
 // --- Kept composition and layers ---
 
+// What the composition depends on besides the frame: a change draws it again.
+ComposeState PlaceboScreen::Impl::compose_state(const pl_frame& target) const {
+  return ComposeState{.crop = {target.crop.x0, target.crop.y0, target.crop.x1, target.crop.y1},
+                      .grade_serial = grade_serial,
+                      .final_scaler = final_scaler,
+                      .deband = deband,
+                      .sharpness = sharpness,
+                      .anime4k = anime4k_key(),
+                      .sar = sample_aspect,
+                      .transfer = static_cast<int>(target.color.transfer),
+                      .primaries = static_cast<int>(target.color.primaries),
+                      .max_luma = target.color.hdr.max_luma,
+                      .grain = frame_grain && film_grain ? film_grain->strength() : 0.0,
+                      .flash = flash_gain()};
+}
+
 std::expected<bool, Refusal> PlaceboScreen::Impl::compose_kept(const pl_frame* image, const pl_frame& target,
                                                                const ComposeKey& key,
                                                                std::span<const pl_overlay> subtitles) {
@@ -470,6 +488,7 @@ std::expected<bool, Refusal> PlaceboScreen::Impl::compose_kept(const pl_frame* i
     params.format = format;
     params.renderable = true;
     params.blit_src = true;
+    params.sampleable = (format->caps & PL_FMT_CAP_SAMPLEABLE) != 0;  // for the panes of glass
     params.blit_dst = true;  // the black background of a presentation without an image is written by a clear
     if (!pl_tex_recreate(gpu, &composed, &params)) return false;  // direct composition stays
     pl_frame into = target;
@@ -731,23 +750,13 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   target.num_overlays = static_cast<int>(overlays->all.size());
 
   const pl_frame* shown = frame != nullptr ? &image : nullptr;  // nothing on screen without a decoded frame
-  // The kept composition: only if other presentations of the same frame follow.
+  // The kept composition: if other presentations of the same frame follow, or if the interface has panes of
+  // glass, which read the picture behind them: the swapchain's own image cannot be read.
   bool kept = false;
-  if (request.redraws_expected) {
-    const ComposeState state{.crop = {target.crop.x0, target.crop.y0, target.crop.x1, target.crop.y1},
-                             .grade_serial = s.grade_serial,
-                             .final_scaler = s.final_scaler,
-                             .deband = s.deband,
-                             .sharpness = s.sharpness,
-                             .anime4k = s.anime4k_key(),
-                             .sar = s.sample_aspect,
-                             .transfer = static_cast<int>(target.color.transfer),
-                             .primaries = static_cast<int>(target.color.primaries),
-                             .max_luma = target.color.hdr.max_luma,
-                             .grain = s.frame_grain && s.film_grain ? s.film_grain->strength() : 0.0,
-                             .flash = s.flash_gain()};
-    const ComposeKey key = compose_key(frame, request.subtitles, out.width, out.height,
-                                       request.ui != nullptr ? request.ui_bottom : 0, state);
+  if (request.redraws_expected || has_glass(request.ui)) {
+    const ComposeKey key =
+        compose_key(frame, request.subtitles, out.width, out.height,
+                    request.ui != nullptr ? request.ui_bottom : 0, s.compose_state(target));
     auto done = s.compose_kept(shown, target, key, overlays->subtitles);
     if (!done) return std::unexpected(std::move(done.error()));
     kept = *done;
@@ -761,7 +770,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   if (!kept) {
     if (auto drawn = s.compose(shown, target); !drawn) return std::unexpected(std::move(drawn.error()));
   }
-  s.draw_ui(request.ui, target, request.ui_serial);
+  s.draw_ui(request.ui, target, kept ? s.composed : nullptr, request.ui_serial);
   s.take_snapshot(shown, target, out, request.ui);
   s.take_capture(shown, target, out, overlays->subtitles);
   s.follow_render_faults(start);

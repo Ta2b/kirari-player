@@ -63,7 +63,7 @@ void draw_row(ImVec2 min, ImVec2 max, bool first, bool last) {
   const ImU32 fill = color(theme::colors().surface);
   if ((fill & IM_COL32_A_MASK) != 0) {
     const float middle = std::floor((min.y + max.y) * 0.5F);
-    list->AddRectFilled(min, {max.x, middle + 1.0F}, fill, (first ? look.group_round : look.row_round) * u,
+    list->AddRectFilled(min, {max.x, middle}, fill, (first ? look.group_round : look.row_round) * u,
                         ImDrawFlags_RoundCornersTop);
     list->AddRectFilled({min.x, middle}, max, fill, (last ? look.group_round : look.row_round) * u,
                         ImDrawFlags_RoundCornersBottom);

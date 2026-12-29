@@ -26,6 +26,8 @@ enum class Act : std::uint8_t {
   Audio,
   Settings,
   Fullscreen,
+  Chapters,  // the list of the chapters, as an icon
+  Picture,   // the menu of the picture enhancements
   // Pieces that are not buttons, for fit().
   VolumeSlider,
   Chapter,  // the current chapter's title, which opens the list of the chapters
@@ -88,16 +90,30 @@ struct Face {
   bool underline = false;  // an accent mark under the subtitles when they are on
   bool disc = false;       // the background grows from the centre under the pointer, and lights up on press
   bool counts = false;     // the number of tracks beside the icon
+  bool chevron = false;    // after the text of a chapter
+  bool strong = false;     // the weight of a text
 };
 // The button, centred; its menu opens above menu_bottom. Nothing when the act is not in `shown`.
 void act_button(Overlay& o, const Acts& shown, Act act, ImVec2 centre, const Face& face,
                 float menu_bottom = 0.0F);
+
+// "4K · 144 fps" beside the icon of the picture enhancements, as a button that opens their menu.
+struct PictureLook {
+  bool whole = false;  // the video's own size before what the chain makes of it
+  float pad = 12.0F;   // on both sides
+  float gap = 8.0F;    // from the icon to the text
+  float text = 1.0F;   // × the font
+  ImVec4 icon{1.0F, 1.0F, 1.0F, 1.0F};
+};
+float picture_width(const Overlay& o, const Face& face, const PictureLook& look);
+void picture_button(Overlay& o, const Acts& shown, ImVec2 left_middle, const Face& face,
+                    const PictureLook& look, float menu_edge);
 
 // The current chapter's title as a button that opens the list of the chapters. Its text starts at left +
 // `pad`; draws its background as the face says. Returns the width it took, 0 when there is no title.
 float chapter_button(Overlay& o, ImVec2 left_middle, float room, const Face& face, float pad, float text_size,
                      float menu_bottom);
 // The width it would take at most.
-float chapter_width(const Overlay& o, float pad, float text_size);
+float chapter_width(const Overlay& o, const Face& face, float pad, float text_size);
 
 }  // namespace kirari::app::play::overlay

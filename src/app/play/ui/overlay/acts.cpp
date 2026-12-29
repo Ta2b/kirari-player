@@ -16,6 +16,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/ellipsis.h"
 #include "app/play/ui/overlay/parts.h"
+#include "app/play/ui/overlay/picture_menu.h"
 #include "app/play/ui/overlay/track_menu.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/theme_icons.h"
@@ -57,6 +58,10 @@ const char* id_of(Act act) {
       return "##settings";
     case Act::Fullscreen:
       return "##fullscreen";
+    case Act::Chapters:
+      return "##chapters";
+    case Act::Picture:
+      return "##picture";
     case Act::VolumeSlider:
     case Act::Chapter:
     case Act::Total:
@@ -104,6 +109,12 @@ void do_act(Overlay& o, Act act) {
     case Act::Fullscreen:
       o.actions.emplace_back(ToggleFullscreen{});
       return;
+    case Act::Chapters:
+      ImGui::OpenPopup(kChapterMenu);
+      return;
+    case Act::Picture:
+      ImGui::OpenPopup(kPictureMenu);
+      return;
     case Act::VolumeSlider:
     case Act::Chapter:
     case Act::Total:
@@ -136,6 +147,10 @@ std::string tip_of(const Overlay& o, Act act) {
       return i18n::tr("Audio track (a)");
     case Act::Fullscreen:
       return o.view.fullscreen ? i18n::tr("Exit fullscreen (f, Esc)") : i18n::tr("Fullscreen (f)");
+    case Act::Chapters:
+      return i18n::tr("Chapters");
+    case Act::Picture:
+      return i18n::tr("Picture enhancements");
     case Act::Settings:
     case Act::VolumeSlider:
     case Act::Chapter:
@@ -184,6 +199,8 @@ void draw_line_icon(const Overlay& o, Act act, ImVec2 centre, float size, Button
       // The corners spread on hover, like YouTube's, and close in on press.
       return icons::icon_fullscreen(o.pen, centre, size, o.view.fullscreen,
                                     1.8F * m.hover.value - 2.6F * m.press.value);
+    case Act::Chapters:
+    case Act::Picture:  // Classic has neither
     case Act::VolumeSlider:
     case Act::Chapter:
     case Act::Total:
@@ -216,6 +233,10 @@ Icon icon_of(const Overlay& o, Act act) {
       return o.view.fullscreen ? Icon::LeaveFullscreen : Icon::Fullscreen;
     case Act::Settings:
       return Icon::Gear;
+    case Act::Chapters:
+      return Icon::List;
+    case Act::Picture:
+      return Icon::Enhance;
     case Act::Play:
     case Act::VolumeSlider:
     case Act::Chapter:
@@ -317,7 +338,9 @@ Acts available(const ControlsView& view, const UiLook& look) {
     acts.add(Act::ChapterBack);
     acts.add(Act::ChapterNext);
     acts.add(Act::Chapter);
+    acts.add(Act::Chapters);
   }
+  if (look.settings != nullptr && look.choices != nullptr) acts.add(Act::Picture);
   if (!look.tracks.audio.empty()) acts.add(Act::Audio);
   if (!look.tracks.subtitles.empty()) acts.add(Act::Subtitles);
   return acts;
@@ -325,15 +348,16 @@ Acts available(const ControlsView& view, const UiLook& look) {
 
 Acts fit(Acts wanted, float room, const std::function<float(const Acts&)>& width) {
   // Two that go together, or one alone.
-  constexpr std::array<Acts, 9> kFirstHidden{{{Act::Chapter},
-                                              {Act::VolumeSlider},
-                                              {Act::Back, Act::Forward},
-                                              {Act::ChapterBack, Act::ChapterNext},
-                                              {Act::Total},
-                                              {Act::EpisodeBack, Act::EpisodeNext},
-                                              {Act::Mute},
-                                              {Act::Audio},
-                                              {Act::Subtitles}}};
+  constexpr std::array<Acts, 10> kFirstHidden{{{Act::Chapter},
+                                               {Act::Picture},
+                                               {Act::VolumeSlider},
+                                               {Act::Back, Act::Forward},
+                                               {Act::ChapterBack, Act::ChapterNext, Act::Chapters},
+                                               {Act::Total},
+                                               {Act::EpisodeBack, Act::EpisodeNext},
+                                               {Act::Mute},
+                                               {Act::Audio},
+                                               {Act::Subtitles}}};
   for (const Acts& group : kFirstHidden) {
     if (width(wanted) <= room) break;
     wanted.remove(group);
@@ -383,26 +407,64 @@ void act_button(Overlay& o, const Acts& shown, Act act, ImVec2 centre, const Fac
     if (face.counts) draw_count(o, {centre.x + icon * 0.5F, centre.y - icon * 0.38F}, tracks.audio.size());
     audio_menu(o, max.x, menu_bottom);
   }
+  if (act == Act::Chapters) chapter_menu(o, min.x, menu_bottom);
+  if (act == Act::Picture) picture_menu(o, max.x, menu_bottom);
   if (act == Act::Settings && !o.view.chain_note.empty())
     warn_dot(o, {centre.x + icon * 0.42F, centre.y - icon * 0.42F});
 }
 
-float chapter_width(const Overlay& o, float pad, float text_size) {
+float picture_width(const Overlay& o, const Face& face, const PictureLook& look) {
+  return o.px(2.0F * look.pad + face.icon + look.gap) +
+         text_width(picture_text(o, look.whole), {.size = look.text, .strong = face.strong});
+}
+
+void picture_button(Overlay& o, const Acts& shown, ImVec2 left_middle, const Face& face,
+                    const PictureLook& look, float menu_edge) {
+  if (!shown.has(Act::Picture)) return;
+  const float width = picture_width(o, face, look);
+  const float height = o.px(face.size);
+  const ImVec2 min{left_middle.x, left_middle.y - height * 0.5F};
+  const ImVec2 max{min.x + width, min.y + height};
+  ImGui::SetCursorScreenPos(min);
+  const bool pressed = ImGui::InvisibleButton("##picture", {width, height});
+  const ButtonMotion& m =
+      o.controls.buttons().follow(ImGui::GetItemID(), ImGui::IsItemHovered(), ImGui::IsItemActive(), pressed,
+                                  ImGui::GetIO().DeltaTime, o.now_us);
+  if (m.clicked) ImGui::OpenPopup(kPictureMenu);
+  tooltip(i18n::tr("Picture enhancements"));
+  const float lit = ImGui::IsPopupOpen(kPictureMenu) ? 1.0F : std::clamp(m.hover.value, 0.0F, 1.0F);
+  draw_face(o, min, max, face, lit);
+  const ImVec4 ink = theme::mix(face.ink, face.ink_lit, lit);
+  const float icon = o.px(face.icon);
+  // An icon in the ink of the text follows it under the pointer.
+  const bool own = look.icon.x != face.ink.x || look.icon.y != face.ink.y || look.icon.z != face.ink.z;
+  draw_icon(o.pen.list, Icon::Enhance, {min.x + o.px(look.pad) + icon * 0.5F, left_middle.y}, icon,
+            tint(o, own ? look.icon : ink), 1.0F + face.grown * m.hover.value);
+  draw_text(o, {min.x + o.px(look.pad + look.gap) + icon, left_middle.y}, picture_text(o, look.whole),
+            {.size = look.text, .strong = face.strong}, ink);
+  picture_menu(o, max.x, menu_edge);
+}
+
+float chapter_width(const Overlay& o, const Face& face, float pad, float text_size) {
   const std::string title = chapter_title(o);
   if (title.empty()) return 0.0F;
-  return std::min(text_width(title, {.size = text_size}), o.px(200.0F)) + 2.0F * pad + o.px(22.0F);
+  return std::min(text_width(title, {.size = text_size, .strong = face.strong}), o.px(200.0F)) + 2.0F * pad +
+         (face.chevron ? o.px(18.0F) : 0.0F);
 }
 
 float chapter_button(Overlay& o, ImVec2 left_middle, float room, const Face& face, float pad, float text_size,
                      float menu_bottom) {
   const std::string title = chapter_title(o);
-  const float sign = theme::has_icon(Icon::Right) ? o.px(22.0F) : 0.0F;
-  const float text_room = std::min(room - 2.0F * pad - sign, o.px(200.0F));
-  const TextLook look{.size = text_size};
+  const float sign = face.chevron ? o.px(18.0F) : 0.0F;
+  // The cut measures with the interface's font at its size, to a few percent of what is drawn.
+  const float text_room =
+      std::min(room - 2.0F * pad - sign, o.px(200.0F)) + (face.strong ? o.px(8.0F) : 0.0F);
+  const TextLook look{.size = text_size, .strong = face.strong};
   // A letter or two and "…" would say nothing.
   if (title.empty() || text_room < std::min(o.px(36.0F), text_width(title, look))) return 0.0F;
   // A pixel more: the room given is often the exact width of the text.
-  const std::string text = ellipsize(title, (text_room + 1.0F) / text_size);
+  const std::string text =
+      ellipsize(title, (text_room * 1.05F + 1.0F) / (text_size * (face.strong ? 1.08F : 1.0F)));
   const float width = text_width(text, look) + 2.0F * pad + sign;
   const float height = o.px(face.size);
   const ImVec2 min{left_middle.x, left_middle.y - height * 0.5F};
@@ -418,7 +480,7 @@ float chapter_button(Overlay& o, ImVec2 left_middle, float room, const Face& fac
   const ImVec4 ink = theme::mix(face.ink, face.ink_lit, lit);
   draw_text(o, {min.x + pad, left_middle.y}, text, look, ink);
   if (sign > 0.0F)
-    draw_icon(o.pen.list, Icon::Right, {min.x + width - pad - sign * 0.36F, left_middle.y}, o.px(14.0F),
+    draw_icon(o.pen.list, Icon::Right, {min.x + width - pad - sign * 0.30F, left_middle.y}, o.px(14.0F),
               tint(o, ink, 0.8F));
   chapter_menu(o, min.x, menu_bottom);
   return width;

@@ -6,7 +6,7 @@
   - Adwaita: `adwaita-icon-theme` 46.0. LGPL 3, or CC BY-SA 3.0, at the user's choice: taken under the LGPL. Four
     drawings (`=` in `icons.json`) come from GNOME's Showtime, whose files state CC0 1.0.
   - Salon: Phosphor Icons, npm `@phosphor-icons/core` 2.1.1. MIT.
-  - Liquid Glass: Framework7 Icons 5.0.5, npm `@iconify-json/f7` 1.2.2. MIT.
+  - macOS and Liquid Glass: Framework7 Icons 5.0.5, npm `@iconify-json/f7` 1.2.2. MIT.
   - Breeze: `breeze-icons` 5.115.0. LGPL 3 or later.
 - Classic's icons are drawn in the code (`src/app/play/ui/overlay/acts.cpp`).
 - Use: `tools/ui/theme_icons.py` turns `icons.json` into one font per theme, embedded in the player
@@ -14,12 +14,12 @@
   alone, enlarged.
 - License texts: `LICENSES.txt`, shipped with the player as `licenses/theme-icons.txt`.
 - SHA-256:
-  - `icons.json`: `5afb350509190844a2a09e71c91b4624442220f17317817e1ad1c3326f935479`
-  - `fluent.ttf`: `273be9e9d493d411e1a716dbde80f9810cac21ee82f0c508dbeaef7f55186dc0`
-  - `material.ttf`: `1df7dcc2d82ea6edc718260b2585f2aa16fd5b2b8e33d71afb1f0d1e011e9ff2`
-  - `minimal.ttf`: `7d70aa640c779415ffc5c16bc3a8f828e7626ffc07464dc28e95f04c91edaa51`
-  - `adwaita.ttf`: `eb5332d190feacfe65cc44c3970f2a5dd41fc35b2b119e24d8572643d9b58447`
-  - `salon.ttf`: `2966fcaf8f132074ca57851874e242d3864e14f8c79c369b7c3af5e4499849ff`
-  - `glass.ttf`: `d84ef2af06b48ad462be8407a45475e2a63de7c87f0ebc885b78462b45922791`
-  - `breeze.ttf`: `eff7205b104668e21db08ee7c74cec74118139077bf29ac2e510bb021d59e82e`
+  - `icons.json`: `2a3755e969d320cc2b1312e8e315b1486903029b9f514787cb19646151274e2b`
+  - `fluent.ttf`: `cb9abb8f28accb135899e9e097ae3844853d6472cc2f9167ab427f74c0465745`
+  - `material.ttf`: `d83214f8383ca4d843b8c1a344f8cc000ad805ddf04eb48923895862ad65c8e8`
+  - `minimal.ttf`: `875f3b20e1c9eeee38dc13be9c3adce478d5d6b46096c1f3db1ba9e3b61074f0`
+  - `adwaita.ttf`: `f8546adcc74b36c0d443e055500606d4394c27a97f27074281a7c2efde5343d8`
+  - `salon.ttf`: `68906d1174b5dd0eb91b03646f152855ee0c2fed485292b61cf0e7d3139674b1`
+  - `glass.ttf`: `4c4e07b6391231c4470f1c14ef22af7d1adcbb227f1c4933ac06b43f2bfd8cdd`
+  - `breeze.ttf`: `76d249d3d32ae56a22c97e345a4ca70e864cf4a3ef566fbc9f5f39006de618c3`
   - `LICENSES.txt`: `c20b0880482b24452df54e48ebf7f4707eaf68b6c772fb52b295d390e8c65d2e`

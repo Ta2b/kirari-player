@@ -1,4 +1,4 @@
-// The eight themes, one function each (theme.h): colours from each design system's published values, shapes
+// The nine themes, one function each (theme.h): colours from each design system's published values, shapes
 // in points. The interface is dark in all of them.
 #include <array>
 #include <cstddef>
@@ -120,6 +120,7 @@ Design classic(AccentColor color) {
   d.look.segments.on_lit = d.palette.text;
   d.look.item_round = 5.0F;
   d.look.chevron = false;
+  d.look.panel_width = 980.0F;
   d.look.skip = {.fill = with_alpha(d.palette.window, 0.92F),
                  .edge = with_alpha(d.palette.text, 0.9F),
                  .ink = d.palette.text,
@@ -167,13 +168,16 @@ Design fluent(AccentColor color) {
                     .row_round = 4.0F,
                     .frame_edge = 1.0F,
                     .window_edge = 1.0F,
-                    .title = 1.9F,
+                    .side_item = 34.0F,
+                    .header = 54.0F,
+                    .title = 2.0F,
+                    .undo = UndoAt::Side,
                     .row_least = 64.0F,
                     .row_gap = 4.0F,
-                    .panel_width = 940.0F,
+                    .panel_width = 900.0F,
                     .describes = true}};
   d.look.list_least = 120.0F;
-  d.look.list_rules = true;
+  d.look.block_names = true;
   d.look.knob = {.width = 40.0F,
                  .height = 20.0F,
                  .border = 1.0F,
@@ -207,6 +211,14 @@ Design fluent(AccentColor color) {
                  .text_size = 1.05F,
                  .pad = {18.0F, 11.0F},
                  .message_round = 6.0F};
+  // Acrylic: a wide blur, a tint and a fine noise.
+  d.look.bar = {.spread = 30.0F,
+                .shadow = 14.0F,
+                .tint = rgb(0x202020, 0.80F),
+                .saturation = 1.3F,
+                .grain = 0.02F,
+                .plain = rgb(0x202020, 0.92F),
+                .edge = white(0.10F)};
   return d;
 }
 
@@ -274,6 +286,7 @@ Design material(AccentColor color) {
                       .on = rgb(t.on_primary)},
            .look = {.nav = Nav::Rail,
                     .rows = Rows::Cards,
+                    .place = Place::Edge,
                     .toggle = Toggle::Switch,
                     .window_round = 28.0F,
                     .popup_round = 16.0F,
@@ -284,11 +297,14 @@ Design material(AccentColor color) {
                     .frame_pad = {14.0F, 7.0F},
                     .side_width = 100.0F,
                     .side_item = 56.0F,
-                    .title = 1.7F,
+                    .header = 68.0F,
+                    .title = 2.0F,
+                    .title_strong = false,
+                    .undo = UndoAt::Side,
                     .page_pad = 16.0F,
                     .row_least = 64.0F,
                     .row_gap = 2.0F,
-                    .panel_width = 680.0F,
+                    .panel_width = 600.0F,
                     .describes = true,
                     .strong_headings = false}};
   d.look.knob = {.width = 52.0F,
@@ -319,6 +335,8 @@ Design material(AccentColor color) {
                  .text_size = 1.05F,
                  .pad = {22.0F, 14.0F},
                  .message_round = 8.0F};
+  // The capsules of the bar, as on YouTube.
+  d.look.bar = {.spread = 14.0F, .tint = rgb(0x121214, 0.58F), .plain = rgb(0x121214, 0.64F)};
   return d;
 }
 
@@ -437,13 +455,15 @@ Design adwaita(AccentColor color) {
                     .item_round = 9.0F,
                     .group_round = 12.0F,
                     .frame_pad = {12.0F, 7.0F},
-                    .side_width = 236.0F,
+                    .side_width = 248.0F,
                     .title_centred = true,
+                    .close = Close::Disc,
+                    .undo = UndoAt::Start,
                     .row_least = 54.0F,
                     .row_pad = 14.0F,
                     .content_widest = 640.0F,
-                    .panel_width = 960.0F,
-                    .panel_height = 680.0F,
+                    .panel_width = 940.0F,
+                    .panel_height = 660.0F,
                     .describes = true}};
   d.look.flat_lists = true;
   d.look.list_rules = true;
@@ -515,10 +535,15 @@ Design salon(AccentColor color) {
                     .group_round = 12.0F,
                     .row_round = 12.0F,
                     .frame_pad = {14.0F, 7.0F},
-                    .side_width = 270.0F,
-                    .side_item = 46.0F,
-                    .header = 72.0F,
+                    .side_width = 300.0F,
+                    .side_item = 50.0F,
+                    .header = 104.0F,
                     .title = 1.5F,
+                    .side_title = 2.0F,
+                    .page_titled = false,
+                    .screen_edge = 36.0F,
+                    .close = Close::Back,
+                    .undo = UndoAt::Side,
                     .row_least = 58.0F,
                     .row_gap = 2.0F,
                     .tips_beside = true}};
@@ -554,11 +579,9 @@ Design salon(AccentColor color) {
   return d;
 }
 
-// --- Glass ---
+// --- macOS ---
 
-// The interface is drawn over the picture without reading it: the glass is a tint and its lit rim, without
-// the blur macOS puts behind.
-Design glass(AccentColor color) {
+Design macos(AccentColor color) {
   Accent accent = accent_from(Hues{.own = rgb(0x0091FF)}.of(color));
   accent.on = color == AccentColor::Theme ? kWhite : accent.on;
   Design d{.palette = {.window = rgb(0x1D1D20),
@@ -597,15 +620,17 @@ Design glass(AccentColor color) {
                     .side_width = 236.0F,
                     .side_item = 34.0F,
                     .header = 52.0F,
-                    .title = 1.5F,
+                    .title = 1.6F,
+                    .close = Close::Lights,
                     .row_least = 50.0F,
                     .row_pad = 14.0F,
-                    .panel_width = 920.0F,
-                    .panel_height = 680.0F,
+                    .panel_width = 900.0F,
+                    .panel_height = 660.0F,
                     .describes = true}};
   d.look.updown = true;
   d.look.tiles = true;
   d.look.side_inset = 8.0F;
+  d.look.block_gap = 10.0F;
   d.look.knob = {.width = 52.0F,
                  .height = 26.0F,
                  .knob_off = 20.0F,
@@ -632,6 +657,47 @@ Design glass(AccentColor color) {
                  .round = 24.0F,
                  .text_size = 1.1F,
                  .pad = {22.0F, 13.0F}};
+  return d;
+}
+
+// --- Glass ---
+
+// macOS's shapes, cut in glass: what floats over the video bends and blurs it. The text stays white, so the
+// glass never lets through more light than white text can stand on (WCAG contrast of 4.5).
+Design glass(AccentColor color) {
+  Design d = macos(color);
+  constexpr ImVec4 kInk = rgb(0x141418);
+  d.look.bar = {.spread = 9.0F,
+                .lens = 20.0F,
+                .shadow = 22.0F,
+                .tint = with_alpha(kInk, 0.16F),
+                .saturation = 1.45F,
+                .brightest = 0.21F,
+                .rim = 1.0F,
+                .plain = rgb(0x101014, 0.60F)};
+  d.look.menus = d.look.bar;
+  d.look.menus.spread = 16.0F;
+  d.look.menus.lens = 16.0F;
+  d.look.menus.tint = with_alpha(kInk, 0.42F);
+  d.look.menus.plain = rgb(0x26262A, 0.98F);
+  d.look.panel = d.look.menus;
+  d.look.panel.spread = 30.0F;
+  d.look.panel.lens = 24.0F;
+  d.look.panel.shadow = 44.0F;
+  d.look.panel.tint = with_alpha(kInk, 0.55F);
+  d.look.panel.plain = rgb(0x1D1D20);
+  // Over a blurred picture, the steps are veils of white and not greys.
+  d.palette.window = rgb(0x1D1D20, 0.0F);
+  d.palette.side = white(0.07F);
+  d.palette.popup = rgb(0x26262A, 0.0F);
+  d.palette.surface = white(0.08F);
+  d.palette.raised = white(0.14F);
+  d.palette.raised_hover = white(0.22F);
+  d.palette.raised_active = white(0.30F);
+  d.palette.rail = white(0.24F);
+  d.palette.line = white(0.16F);
+  d.look.segments.track = white(0.12F);
+  d.look.segments.lit = white(0.28F);
   return d;
 }
 
@@ -674,13 +740,19 @@ Design breeze(AccentColor color) {
                     .group_round = 5.0F,
                     .frame_edge = 1.0F,
                     .window_edge = 1.0F,
-                    .header = 44.0F,
-                    .title = 1.25F,
+                    .header = 50.0F,
+                    .title = 1.42F,
+                    .title_strong = false,
+                    .title_rule = true,
+                    .title_bar = 38.0F,
+                    .close = Close::Window,
+                    .undo = UndoAt::Foot,
                     .row_pad = 14.0F,
-                    .panel_width = 1000.0F,
-                    .panel_height = 720.0F,
+                    .panel_width = 980.0F,
+                    .panel_height = 710.0F,
                     .describes = true}};
-  d.look.list_least = 140.0F;
+  d.look.list_least = 160.0F;
+  d.look.scrim = 0.30F;
   d.look.group_edge = 1.0F;
   d.look.list_rules = true;
   d.look.knob = {.width = 42.0F,
@@ -716,6 +788,13 @@ Design breeze(AccentColor color) {
                  .text_size = 1.05F,
                  .pad = {18.0F, 12.0F},
                  .message_round = 5.0F};
+  // KWin's blur behind a translucent panel.
+  d.look.bar = {.spread = 24.0F,
+                .shadow = 16.0F,
+                .tint = rgb(0x202326, 0.80F),
+                .saturation = 1.4F,
+                .plain = rgb(0x202326, 0.92F),
+                .edge = rgb(0xFCFCFC, 0.20F)};
   return d;
 }
 
@@ -735,10 +814,12 @@ Design design_of(UiTheme theme, AccentColor accent) {
       return adwaita(accent);
     case UiTheme::Salon:
       return salon(accent);
-    case UiTheme::Glass:
-      return glass(accent);
     case UiTheme::Breeze:
       return breeze(accent);
+    case UiTheme::MacOS:
+      return macos(accent);
+    case UiTheme::Glass:
+      return glass(accent);
   }
   return classic(accent);
 }

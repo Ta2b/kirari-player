@@ -77,7 +77,7 @@ float parts_width(std::span<const char* const> names) {
   return width;
 }
 
-bool parts(const std::string& id, int& chosen, std::span<const char* const> names) {
+bool parts(const std::string& id, int& chosen, std::span<const char* const> names, bool whole) {
   const theme::SegmentShape& shape = theme::look().segments;
   const float u = theme::unit();
   ImDrawList* list = ImGui::GetWindowDrawList();
@@ -85,9 +85,9 @@ bool parts(const std::string& id, int& chosen, std::span<const char* const> name
   const float room = ImGui::GetContentRegionAvail().x;
   // Each part takes a share of what is left when the names are too long for their margins.
   const float natural = parts_width(names);
-  const float extra = natural > room ? (room - natural) / static_cast<float>(names.size()) : 0.0F;
+  const float extra = natural > room || whole ? (room - natural) / static_cast<float>(names.size()) : 0.0F;
   ImVec2 at = ImGui::GetCursorScreenPos();
-  const float width = std::min(natural, room);
+  const float width = whole ? room : std::min(natural, room);
   if (rows_open()) at.x += room - width;
   const bool off = greyed();
   const ImVec4 lit = off ? theme::colors().raised_active : shape.lit;

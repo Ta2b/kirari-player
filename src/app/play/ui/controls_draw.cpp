@@ -18,6 +18,7 @@
 #include "app/play/ui/bar_layout.h"
 #include "app/play/ui/controls_icons.h"
 #include "app/play/ui/ellipsis.h"
+#include "app/play/ui/glass_windows.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/overlay/overlay.h"
 #include "app/play/ui/theme.h"
@@ -92,7 +93,11 @@ void draw_toast(Controls& controls, float width, float height, float bar_opacity
   const theme::FloatShape& shape = theme::look().skip;
   const ImVec2 p1{p0.x + size.x + 2.0F * pad.x, p0.y + size.y + 2.0F * pad.y};
   const float round = std::min(shape.message_round * scale, (font_size + 2.0F * pad.y) * 0.5F);
-  list->AddRectFilled(p0, p1, black(0.76F * opacity), round);
+  if (theme::look().bar.on()) {
+    draw_pane(list, theme::look().menus, p0, p1, round, opacity);
+  } else {
+    list->AddRectFilled(p0, p1, black(0.76F * opacity), round);
+  }
   list->AddText(font, font_size, {p0.x + pad.x, p0.y + pad.y}, white(opacity), text.data(),
                 text.data() + text.size(), wrap);
 }
@@ -118,6 +123,13 @@ bool pill_button(const char* id, const std::string& label, float right, float to
                                       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
   ImGui::Begin(id, nullptr, kFlags);
   const bool hovered = ImGui::IsWindowHovered();
+  if (theme::look().bar.on() && shape.fill.w < 0.5F) {
+    const ImVec2 at = ImGui::GetWindowPos();
+    ImGui::GetWindowDrawList()->PushClipRectFullScreen();
+    draw_pane(ImGui::GetWindowDrawList(), theme::look().bar, at, {at.x + size.x, at.y + size.y}, round,
+              opacity);
+    ImGui::GetWindowDrawList()->PopClipRect();
+  }
   ImGui::SetWindowFontScale(shape.text_size);
   ImGui::PushStyleColor(ImGuiCol_Button, hovered ? shape.lit : shape.fill);
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, shape.lit);
@@ -309,9 +321,8 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
     const ImVec2 frame{button.x + (ImGui::GetStyle().FramePadding.x * 2.0F),
                        button.y + (ImGui::GetStyle().FramePadding.y * 2.0F)};
     ImGui::SetNextWindowPos({x1 - frame.x, cy - (frame.y * 0.5F)});
-    ImGui::SetNextWindowBgAlpha(0.0F);
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-                                        ImGuiWindowFlags_NoSavedSettings |
+                                        ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoFocusOnAppearing;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
     if (ImGui::Begin("##watch_now", nullptr, kFlags) && ImGui::Button(watch)) *view.watch_now = true;
@@ -321,9 +332,8 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   // "Settings": change engine, model or resolution without waiting for the end.
   if (view.open_settings != nullptr) {
     ImGui::SetNextWindowPos({x1, pad}, ImGuiCond_Always, {1.0F, 0.0F});
-    ImGui::SetNextWindowBgAlpha(0.0F);
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-                                        ImGuiWindowFlags_NoSavedSettings |
+                                        ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoFocusOnAppearing;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
     if (ImGui::Begin("##settings_button", nullptr, kFlags) && ImGui::Button(settings))

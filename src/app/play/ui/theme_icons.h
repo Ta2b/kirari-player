@@ -45,6 +45,13 @@ enum class Icon : std::uint8_t {
   Globe,
   Export,
   Translate,
+  Enhance,
+  Stabilize,
+  Hdr,
+  Palette,
+  Moon,
+  List,
+  Menu,
 };
 
 // The icon's character, for a text.

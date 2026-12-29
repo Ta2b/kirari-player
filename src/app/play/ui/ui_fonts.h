@@ -34,7 +34,8 @@ struct ThemeFont {
   std::string_view family;  // its name, for the menu
   std::string_view ttf;
   unsigned regular = 0;  // the named instance of a variable font for the text; 0: the file as it is
-  unsigned strong = 0;   // and for the titles; 0: the text's, emboldened by FreeType
+  std::string_view strong_ttf = {};  // the titles' file; empty: the text's
+  unsigned strong = 0;               // and its instance; 0: the text's, emboldened by FreeType
   // ImGui counts a font's ascent and descent: the same letters need another size from one font to the next.
   float size = kUiFontSize;
   std::string_view icons;  // theme_icons.h; empty: Classic draws its own

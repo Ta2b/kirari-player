@@ -22,7 +22,8 @@ EM = 2048
 FIRST = 0xE000
 NAMES = (
     "play pause prev next back fwd speaker mute cc lang full unfull gear close right left down up updown check "
-    "warning folder undo redo preset upscale motion image apps screen globe export translate"
+    "warning folder undo redo preset upscale motion image apps screen globe export translate "
+    "enhance stabilize hdr palette moon list menu"
 ).split()
 
 

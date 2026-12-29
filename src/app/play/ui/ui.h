@@ -24,6 +24,7 @@
 #include "app/play/ui/controls.h"
 #include "app/play/ui/controls_draw.h"
 #include "app/play/ui/first_run.h"
+#include "app/play/ui/home/home_stills.h"
 #include "app/play/ui/home_view.h"
 #include "app/play/ui/logo.h"
 #include "app/play/ui/menu/panel_state.h"
@@ -133,7 +134,7 @@ class PlayerUi {
   void toggle_settings();
   void toggle_settings(const ToggleSettings& asked);
   void open_settings();
-  // The same with the home screen, if the window is wide enough to show its card next to the menu.
+  // The same with the home screen, if its theme shows a card and the window is wide enough for both.
   void open_beside_home();
   // The video's name, at the top of the image during playback.
   void set_title(std::string title);
@@ -203,6 +204,7 @@ class PlayerUi {
   ImGuiContext* context_ = nullptr;
   std::unique_ptr<LogoTexture> logo_;  // registered with the context: destroyed before it
   SeekPreviews previews_;              // its texture too
+  HomeStills home_stills_;             // the images of the home screen
   NextPreview next_preview_;           // the image of the "Next episode" card
   bool next_goes_on_ = false;          // set_episodes
   panel::State panel_state_;           // the context's io.UserData (panel_style.h)

@@ -26,25 +26,26 @@ Reserve reserve(UiTheme theme, ImVec2 window) {
               .top = kBarPad * 1.5F + kUiFontSize * 1.1F,
               .right = kBarPad};
     case UiTheme::Fluent:
-      return {.bottom = 116.0F, .corner = 116.0F, .top = 44.0F, .right = 12.0F};
+      return {.bottom = 118.0F, .corner = 118.0F, .top = 44.0F, .right = 12.0F};
     case UiTheme::Material:
       return {.bottom = 100.0F, .corner = 100.0F, .top = 48.0F, .right = 16.0F};
     case UiTheme::Minimal:
       return {.bottom = 84.0F, .corner = 84.0F, .top = 44.0F, .right = 0.0F};
     case UiTheme::Adwaita:
-      return {.bottom = 100.0F, .corner = 100.0F, .top = 0.0F, .right = 24.0F};
+      return {.bottom = 112.0F, .corner = 112.0F, .top = 46.0F, .right = 24.0F};
     case UiTheme::Salon:
       // The series' name stands over the bar, at the left: the subtitles clear it, the buttons do not.
-      return {.bottom = salon_names_series(window.y) ? 236.0F : 146.0F,
-              .corner = 146.0F,
+      return {.bottom = salon_names_series(window.y) ? 330.0F : 180.0F,
+              .corner = 180.0F,
               .top = 0.0F,
               .right = salon_margin(window.x)};
+    case UiTheme::MacOS:
     case UiTheme::Glass:
       return {.bottom = 122.0F, .corner = 122.0F, .top = 60.0F, .right = 20.0F};
     case UiTheme::Breeze:
       return {.bottom = 92.0F,
               .corner = 92.0F,
-              .top = 38.0F,
+              .top = 42.0F,
               .right = std::max(18.0F, (window.x - 1120.0F) * 0.5F)};
   }
   return {};
@@ -65,10 +66,12 @@ void draw(Overlay& o) {
       return draw_adwaita(o);
     case UiTheme::Salon:
       return draw_salon(o);
-    case UiTheme::Glass:
-      return draw_glass(o);
     case UiTheme::Breeze:
       return draw_breeze(o);
+    case UiTheme::MacOS:
+      return draw_macos(o);
+    case UiTheme::Glass:
+      return draw_glass(o);
   }
 }
 

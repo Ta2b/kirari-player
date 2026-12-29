@@ -9,6 +9,7 @@
 #include <vector>
 
 struct ImFont;
+struct ImTextureData;
 
 namespace kirari::app::play::panel {
 
@@ -51,6 +52,7 @@ struct State {
   // The bold font of the tooltip titles (ui_fonts.cpp: load_fonts); null without FreeType: the title is then
   // drawn twice, shifted by a pixel.
   ImFont* bold = nullptr;
+  ImTextureData* logo = nullptr;  // Kirari's, for a title bar; null if it did not decode
   // The label of the last changed setting, for "Undo: …" (note_row): row_changed, set by the panel around its
   // page, says whether the draft changed since the previous row.
   std::function<bool()> row_changed;

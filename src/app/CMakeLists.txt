@@ -43,6 +43,7 @@ kirari_add_module(app
     play/screen/display_gpu.cpp play/screen/display_probe.cpp play/screen/look_catalog.cpp
     play/screen/graded_outputs.cpp play/screen/output_announcement.cpp play/screen/placebo_cache.cpp play/screen/placebo_feedback.cpp
     play/screen/placebo_color.cpp play/screen/placebo_grade.cpp play/screen/placebo_peak.cpp
+    play/screen/dirty_rects.cpp play/screen/glass_pass.cpp play/screen/glass_plan.cpp
     play/screen/placebo_imgui.cpp play/screen/placebo_offscreen.cpp play/screen/placebo_open.cpp
     play/screen/placebo_overlays.cpp play/screen/placebo_present.cpp play/screen/placebo_ring.cpp
     play/screen/placebo_screen.cpp play/screen/placebo_snapshot.cpp play/screen/placebo_source_grade.cpp
@@ -51,26 +52,31 @@ kirari_add_module(app
     # ui/: what is drawn (controls, home screen, wizard, visible errors)
     play/ui/build_progress.cpp play/ui/build_history.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/bar_layout.cpp play/ui/ellipsis.cpp play/ui/field_room.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp play/ui/theme.cpp play/ui/motion.cpp play/ui/window_motion.cpp play/ui/window_tip.cpp play/ui/hover_ink.cpp play/ui/button_motion.cpp
     play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/wizard_screens.cpp play/ui/calibration_run.cpp play/ui/calibration_screen.cpp play/ui/home_screen.cpp play/ui/update_screen.cpp
-    play/ui/home_display.cpp play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/card_button.cpp play/ui/next_card.cpp play/ui/series_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/calibration_view.cpp play/ui/ui.cpp play/ui/font_loader.cpp play/ui/ui_fonts.cpp
+    play/ui/home_display.cpp play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/series_heading.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/card_button.cpp play/ui/next_card.cpp play/ui/series_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/calibration_view.cpp play/ui/ui.cpp play/ui/font_loader.cpp play/ui/ui_fonts.cpp
     play/ui/wizard.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
-    play/ui/theme_designs.cpp play/ui/theme_icons.cpp
-    "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Roboto.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Geist.cpp"
+    play/ui/theme_designs.cpp play/ui/theme_icons.cpp play/ui/glass_shape.cpp play/ui/glass_windows.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Inter.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Roboto.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Geist.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Figtree.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_NotoSans.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_fluent.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_material.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_minimal.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_adwaita.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_salon.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_glass.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_breeze.cpp"
+    # ui/home/: the home page of each theme
+    play/ui/home/home_page.cpp play/ui/home/home_stills.cpp play/ui/home/home_fluent.cpp play/ui/home/home_material.cpp
+    play/ui/home/home_minimal.cpp play/ui/home/home_adwaita.cpp play/ui/home/home_salon.cpp play/ui/home/home_glass.cpp
+    play/ui/home/home_breeze.cpp
     # ui/overlay/: the playback bar of each theme
-    play/ui/overlay/acts.cpp play/ui/overlay/overlay.cpp play/ui/overlay/parts.cpp play/ui/overlay/track_menu.cpp
+    play/ui/overlay/acts.cpp play/ui/overlay/overlay.cpp play/ui/overlay/parts.cpp
+    play/ui/overlay/picture_menu.cpp play/ui/overlay/track_menu.cpp
     play/ui/overlay/classic.cpp play/ui/overlay/fluent.cpp play/ui/overlay/material.cpp play/ui/overlay/minimal.cpp
-    play/ui/overlay/adwaita.cpp play/ui/overlay/salon.cpp play/ui/overlay/glass.cpp play/ui/overlay/breeze.cpp
+    play/ui/overlay/adwaita.cpp play/ui/overlay/salon.cpp play/ui/overlay/breeze.cpp play/ui/overlay/macos.cpp play/ui/overlay/glass.cpp
     # ui/menu/: the settings menu
     play/ui/menu/close_button.cpp play/ui/menu/color_field.cpp play/ui/menu/font_field.cpp play/ui/menu/panel_size.cpp
     play/ui/menu/panel_fields.cpp play/ui/menu/panel_rows.cpp play/ui/menu/panel_tip.cpp play/ui/menu/panel_toggle.cpp
     play/ui/menu/settings_calibration.cpp
     play/ui/menu/settings_chain_tabs.cpp play/ui/menu/settings_color_tabs.cpp play/ui/menu/settings_engines.cpp
     play/ui/menu/settings_export.cpp play/ui/menu/settings_history.cpp play/ui/menu/settings_languages.cpp
-    play/ui/menu/settings_layout.cpp play/ui/menu/settings_subtitles.cpp play/ui/menu/settings_online.cpp
+    play/ui/menu/settings_layout.cpp play/ui/menu/settings_strips.cpp play/ui/menu/strip_parts.cpp play/ui/menu/settings_subtitles.cpp play/ui/menu/settings_online.cpp
     play/ui/menu/settings_motion_tab.cpp play/ui/menu/settings_pages.cpp play/ui/menu/settings_panel.cpp
     play/ui/menu/settings_sound.cpp play/ui/menu/settings_system.cpp play/ui/menu/settings_upscale_engine.cpp
     # i18n/: the translations
@@ -116,7 +122,7 @@ add_custom_command(
   COMMENT "Embeds third_party/inter/Inter-Regular.ttf"
   VERBATIM)
 # The fonts and the icons of the themes (theme_fonts.h), embedded byte for byte.
-foreach(kirari_font IN ITEMS "fonts;Roboto;kFontRoboto" "fonts;Geist;kFontGeist" "fonts;Figtree;kFontFigtree"
+foreach(kirari_font IN ITEMS "fonts;Inter;kFontInterTitles" "fonts;Roboto;kFontRoboto" "fonts;Geist;kFontGeist" "fonts;Figtree;kFontFigtree"
                              "fonts;NotoSans;kFontNotoSans" "icons;fluent;kIconsFluent" "icons;material;kIconsMaterial"
                              "icons;minimal;kIconsMinimal" "icons;adwaita;kIconsAdwaita" "icons;salon;kIconsSalon"
                              "icons;glass;kIconsGlass" "icons;breeze;kIconsBreeze")

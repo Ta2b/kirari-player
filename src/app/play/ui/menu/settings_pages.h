@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -42,6 +43,10 @@ PlaySettings chosen_preset(PlaySettings d, Preset preset, const SettingsChoices&
 // The chain d's preset gives on this machine, this screen and this video (auto_config.h: apply_preset), the
 // one a video opening would build.
 PlaySettings with_preset_chain(PlaySettings d, const SettingsChoices& choices);
+// A preset's name in the lists; Auto says what it follows: the calibration, or the machine's level.
+std::string preset_text(const PlaySettings& d, Preset preset, const SettingsChoices& choices);
+// The presets as the lines of an open list. True if one was chosen, its chain then in d.
+bool preset_options(PlaySettings& d, const SettingsChoices& choices);
 // The chain of this display's calibration, when Auto follows it with these settings: the comparison playback
 // makes when a video opens (machine_playing), "Check the kernels" and the precision included.
 std::optional<CalibratedChain> auto_follows(const SettingsChoices& choices, const PlaySettings& d);

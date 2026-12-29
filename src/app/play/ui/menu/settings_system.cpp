@@ -169,11 +169,13 @@ void theme_combo(UiTheme& theme) {
     ImGui::EndCombo();
   }
   panel::reset_on_right_click(theme, kDefault);
-  panel::tip(i18n::tr("Theme"),
-             i18n::tr("Look of the menus and of the playback bar. Classic is Kirari's own. The others follow "
-                      "Windows 11 (Fluent), Android and YouTube (Material), mpv's uosc (Minimal), GNOME "
-                      "(Adwaita), a television (Living room), macOS (Liquid Glass) and KDE Plasma (Breeze). "
-                      "The change shows at once."));
+  panel::tip(
+      i18n::tr("Theme"),
+      i18n::tr("Look of the home screen, of the playback bar and of the menus. Classic is Kirari's own. The "
+               "others follow Windows 11 (Fluent), Android and YouTube (Material), mpv's uosc (Minimal), "
+               "GNOME (Adwaita), a television (Living room), Apple before and after its glass (macOS, "
+               "Liquid Glass) and KDE Plasma (Breeze). Liquid Glass bends and blurs the video behind it at "
+               "each frame: it asks a little more of the graphics card. The change shows at once."));
 }
 
 // The accent colour: that of the theme, or one of four hues of the same lightness (theme_designs.cpp), taken

@@ -106,6 +106,10 @@ ImFont* strong_font() {
   return strong_in_use() != nullptr ? strong_in_use() : ImGui::GetFont();
 }
 
+ImVec4 card_fill() {
+  return with_alpha(colors().window, look().panel.on() ? 0.0F : 0.96F);
+}
+
 float unit() {
   return ImGui::GetStyle().FontScaleDpi;
 }

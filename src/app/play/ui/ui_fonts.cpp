@@ -246,6 +246,9 @@ ThemeFont theme_font(UiTheme theme) {
   constexpr unsigned kRegular = instance(1);
   constexpr unsigned kSemiBold = instance(3);
   constexpr unsigned kBold = instance(4);
+  // Those of the titles' Inter: 1 SemiBold, 2 Bold.
+  constexpr unsigned kInterSemiBold = instance(1);
+  constexpr unsigned kInterBold = instance(2);
   switch (theme) {
     case UiTheme::Classic:
       break;
@@ -257,7 +260,12 @@ ThemeFont theme_font(UiTheme theme) {
               .icons = kIconsFluent,
               .system = "Segoe UI"};
 #else
-      return {.family = kUiFontFamily, .ttf = kUiFontTtf, .size = 17.0F, .icons = kIconsFluent};
+      return {.family = kUiFontFamily,
+              .ttf = kUiFontTtf,
+              .strong_ttf = kFontInterTitles,
+              .strong = kInterSemiBold,
+              .size = 17.0F,
+              .icons = kIconsFluent};
 #endif
     case UiTheme::Material:
       return {.family = "Roboto",
@@ -274,7 +282,12 @@ ThemeFont theme_font(UiTheme theme) {
               .size = 18.0F,
               .icons = kIconsMinimal};
     case UiTheme::Adwaita:
-      return {.family = kUiFontFamily, .ttf = kUiFontTtf, .size = 17.0F, .icons = kIconsAdwaita};
+      return {.family = kUiFontFamily,
+              .ttf = kUiFontTtf,
+              .strong_ttf = kFontInterTitles,
+              .strong = kInterBold,
+              .size = 17.0F,
+              .icons = kIconsAdwaita};
     case UiTheme::Salon:
       return {.family = "Figtree",
               .ttf = kFontFigtree,
@@ -282,8 +295,14 @@ ThemeFont theme_font(UiTheme theme) {
               .strong = kBold,
               .size = 20.0F,
               .icons = kIconsSalon};
+    case UiTheme::MacOS:
     case UiTheme::Glass:
-      return {.family = kUiFontFamily, .ttf = kUiFontTtf, .size = 17.0F, .icons = kIconsGlass};
+      return {.family = kUiFontFamily,
+              .ttf = kUiFontTtf,
+              .strong_ttf = kFontInterTitles,
+              .strong = kInterSemiBold,
+              .size = 17.0F,
+              .icons = kIconsGlass};
     case UiTheme::Breeze:
       return {.family = "Noto Sans",
               .ttf = kFontNotoSans,
@@ -292,7 +311,12 @@ ThemeFont theme_font(UiTheme theme) {
               .size = 18.0F,
               .icons = kIconsBreeze};
   }
-  return {.family = kUiFontFamily, .ttf = kUiFontTtf, .size = kUiFontSize, .icons = {}};
+  return {.family = kUiFontFamily,
+          .ttf = kUiFontTtf,
+          .strong_ttf = kFontInterTitles,
+          .strong = kInterSemiBold,
+          .size = kUiFontSize,
+          .icons = {}};
 }
 
 std::vector<FontFile> search_fonts() {
@@ -338,9 +362,9 @@ LoadedFonts load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, con
   if (fonts.chosen)
     fonts.bold = add_memory(atlas, bytes_of(*chosen), face_of(*chosen), ImGuiFreeTypeLoaderFlags_Bold, false);
   const bool own_weight = theme.strong != 0;
-  ImFont* strong =
-      add_memory(atlas, theme.ttf, own_weight ? theme.strong : regular,
-                 own_weight ? 0U : unsigned{ImGuiFreeTypeLoaderFlags_Bold}, fonts.bold != nullptr);
+  ImFont* strong = add_memory(
+      atlas, theme.strong_ttf.empty() ? theme.ttf : theme.strong_ttf, own_weight ? theme.strong : regular,
+      own_weight ? 0U : unsigned{ImGuiFreeTypeLoaderFlags_Bold}, fonts.bold != nullptr);
   if (fonts.bold == nullptr) fonts.bold = strong;
 #endif
   if (!theme.icons.empty()) {

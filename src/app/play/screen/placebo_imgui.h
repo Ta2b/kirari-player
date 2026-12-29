@@ -14,18 +14,18 @@
 #include <libplacebo/dispatch.h>
 #include <libplacebo/renderer.h>
 
+#include "app/play/screen/glass_pass.h"
+#include "app/play/screen/glass_plan.h"
 #include "core/types.h"
 
+struct ImDrawCmd;
 struct ImDrawData;
+struct ImDrawList;
 struct ImGuiIO;
 struct ImGuiPlatformIO;
 struct ImTextureData;
 
 namespace kirari::app::play {
-
-// Dirty rectangles of the kept interface: at most kMaxDirtyRects bands, those that touch merged.
-inline constexpr std::size_t kMaxDirtyRects = 8;
-void add_dirty_rect(std::vector<pl_rect2d>& rects, pl_rect2d added);
 
 class ImGuiLayer {
  public:
@@ -46,9 +46,13 @@ class ImGuiLayer {
   // neither it nor the target (size, colours) changes, it blends in a single pass, over the rectangle it
   // covers, instead of one pass per ImGui command. The "over" blend being associative, the result is that of
   // direct drawing (16-bit texture per component). 0: direct drawing.
+  //
+  // picture: the target's content again, in a texture that can be read, for the panes of glass
+  // (glass_pass.h), drawn at each presentation between the kept textures; null: the panes are plain.
   std::expected<void, Refusal> draw(const ImDrawData& data, const pl_frame& target, float white_nits,
-                                    std::uint64_t serial = 0);
-  // Returns the kept texture (hidden interface): up to 66 MB of video memory in 4K.
+                                    std::uint64_t serial = 0, pl_tex picture = nullptr);
+  // Returns the kept textures (hidden interface): up to 66 MB of video memory in 4K, as much again for what
+  // lies under panes of glass.
   void drop_cache();
 
   // Destroys the textures this layer created for ImGui's textures and marks them destroyed: before destroying
@@ -62,12 +66,27 @@ class ImGuiLayer {
   std::uint64_t adopt(pl_tex tex);
   void destroy(ImTextureData& texture);
 
-  // Draws data's lists into `into` (the target, or the kept texture, of the same size); bounds receives the
-  // disjoint clip rectangles, in texture coordinates.
-  std::expected<void, Refusal> draw_lists(const ImDrawData& data, const pl_frame& target, pl_tex into,
-                                          float white_nits, std::vector<pl_rect2d>* bounds);
-  std::expected<void, Refusal> blend_cache(pl_tex target_tex);
-  bool cache_matches(std::uint64_t serial, const pl_frame& target, float white_nits) const;
+  // Some of the commands, counted over all the lists, and the panes among them drawn plain.
+  struct Part {
+    std::size_t from = 0;
+    std::size_t to = SIZE_MAX;
+    const std::vector<std::size_t>* plain = nullptr;
+  };
+  // Draws a part of data's lists into `into` (the target, or a kept texture, of the same size); bounds
+  // receives the disjoint clip rectangles, in texture coordinates.
+  std::expected<void, Refusal> draw_lists(const ImDrawData& data, const Part& part, const pl_frame& target,
+                                          pl_tex into, float white_nits, std::vector<pl_rect2d>* bounds);
+  std::expected<void, Refusal> draw_command(const ImDrawList& list, const ImDrawCmd& cmd,
+                                            const pl_frame& target, pl_tex into, float white_nits,
+                                            std::vector<pl_rect2d>* bounds);
+  // A texture that keeps a part of the interface, empty; false: refused.
+  bool make_kept(pl_tex& kept, pl_tex like);
+  // The kept textures, drawn again from data. False: no texture, the interface is drawn directly.
+  std::expected<bool, Refusal> keep(const ImDrawData& data, const pl_frame& target, float white_nits,
+                                    std::uint64_t serial, bool readable);
+  std::expected<void, Refusal> blend_kept(pl_tex kept, const std::vector<pl_rect2d>& bounds,
+                                          pl_tex target_tex);
+  bool cache_matches(std::uint64_t serial, const pl_frame& target, float white_nits, bool readable) const;
 
   pl_gpu gpu_;
   pl_dispatch dispatch_ = nullptr;
@@ -80,6 +99,12 @@ class ImGuiLayer {
   pl_color_space cache_color_{};
   pl_color_repr cache_repr_{};
   std::vector<pl_rect2d> cache_bounds_;  // the covered bands, one per disjoint rectangle
+  // The panes of glass of the kept interface, and what it draws under them.
+  GlassPass glass_;
+  GlassPlan plan_;
+  bool readable_ = false;  // the plan was made for a picture that can be read
+  pl_tex under_ = nullptr;
+  std::vector<pl_rect2d> under_bounds_;
 };
 
 }  // namespace kirari::app::play

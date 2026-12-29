@@ -12,6 +12,7 @@
 #include "app/play/session/chapters.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/overlay/overlay.h"
+#include "app/play/ui/theme.h"
 
 namespace kirari::app::play::overlay {
 
@@ -40,8 +41,9 @@ struct Panel {
   ImVec4 fill;
   ImVec4 edge;
   float round = 8.0F;
-  float shadow = 0.0F;  // how far the shadow goes, in points
-  bool lit = false;     // the rim catches the light at the top and at the bottom
+  float shadow = 0.0F;                // how far the shadow goes, in points
+  bool lit = false;                   // the rim catches the light at the top and at the bottom
+  const theme::Pane* pane = nullptr;  // the picture behind it, in place of the background and the rim
 };
 void draw_panel(const Overlay& o, ImDrawList* list, ImVec2 min, ImVec2 max, const Panel& panel);
 
@@ -58,6 +60,9 @@ float text_height(const TextLook& look = {});
 // The text from its left edge, centred on y; its width.
 float draw_text(const Overlay& o, ImVec2 left_middle, std::string_view text, const TextLook& look = {},
                 std::optional<ImVec4> color = std::nullopt);
+
+// Kirari's logo in a square of `side` points, its top left corner at `at`; nothing if it did not decode.
+void draw_logo(const Overlay& o, ImVec2 at, float side, float round);
 
 // The title of the video, cut to the room.
 std::string title_in(const Overlay& o, float room, const TextLook& look);
@@ -105,13 +110,14 @@ struct Seek {
 Seek take_seek(Overlay& o, ImVec2 span, float y, float tall);
 
 struct RailLook {
-  float thick = 4.0F;      // in points
-  float thick_lit = 6.0F;  // hovered
-  float gap = 3.0F;        // between two chapters; 0: a single rail
-  bool round = true;       // the two ends of the rail
-  bool kinds = false;      // the opening, the ending and the preview in their colour
-  ImVec4 rest;             // still to come
-  ImVec4 ghost;            // up to the pointer
+  float thick = 4.0F;        // in points
+  float thick_lit = 6.0F;    // hovered
+  float gap = 3.0F;          // between two chapters; 0: a single rail
+  bool round = true;         // the two ends of the rail
+  bool round_parts = false;  // those of each chapter too
+  bool kinds = false;        // the opening, the ending and the preview in their colour
+  ImVec4 rest;               // still to come
+  ImVec4 ghost;              // up to the pointer
   ImVec4 played;
   ImVec4 cut;  // over the chapters when gap is 0: a notch of this colour; transparent: none
   // The knob, by its diameters: at rest and hovered.
@@ -157,13 +163,19 @@ struct VolumeLook {
   ImVec4 knob_color;
   float knob_edge = 0.0F;
   ImVec4 edge_color;
-  float inner = 0.0F;  // a disc of the filled colour in the middle of the knob
-  bool unity = true;   // a mark at 100 %, the slider going to 150 %
+  float inner = 0.0F;       // a disc of the filled colour in the middle of the knob
+  bool unity = true;        // a mark at 100 %, the slider going to 150 %
+  float knob_width = 0.0F;  // a knob wider than tall; 0: a disc
 };
 // The slider from left to right, `tall` pixels of it taking the mouse. shown, from 0 to 1: how far it is
 // open.
 void volume_slider(Overlay& o, ImVec2 left_middle, float width, float tall, const VolumeLook& look,
                    float shown = 1.0F);
+// A volume slider that stays closed until the pointer comes to its button: how far it is open, from 0 to 1,
+// as of the last frame.
+float sound_open();
+// Follows the pointer for the next one: over min to max, button and slider included, or dragging.
+void follow_sound(Overlay& o, ImVec2 min, ImVec2 max);
 // The volume from 0 to 1, muted included.
 float volume_level(const Controls& controls);
 

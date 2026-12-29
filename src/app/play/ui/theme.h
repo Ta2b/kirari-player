@@ -6,8 +6,8 @@
 // References: Classic is Kirari's own, drawn from its logo (navy steps, a cyan accent); Fluent, Windows 11's
 // Media Player and Settings (WinUI 3 brushes); Material, Material 3 expressive, its tonal palettes computed
 // from each accent; Minimal, mpv's uosc; Adwaita, GNOME's Showtime and preferences (libadwaita named
-// colours); Salon, a television interface read from three metres; Glass, macOS's Liquid Glass; Breeze, KDE's
-// Breeze Dark.
+// colours); Salon, a television interface read from three metres; MacOS, Apple's QuickTime Player
+// before its glass; Glass, Apple's Liquid Glass; Breeze, KDE's Breeze Dark.
 //
 // Saturated colours and opaque backgrounds everywhere: a player is watched in the dark, next to a bright
 // image.
@@ -74,9 +74,15 @@ enum class Rows : std::uint8_t {
   Columns,  // labels in a column, fields after them, titled boxes two by two
   Cards,    // one setting per row, its control at the right edge
 };
-enum class Place : std::uint8_t { Side, Centre, Full };  // of the menu over a video
-enum class Mark : std::uint8_t { Fill, Bar, Outline };   // of the current item, besides its background
+// Of the menu over a video. Edge: a sheet over the whole height at the right, the bar beside it.
+enum class Place : std::uint8_t { Side, Edge, Centre, Full };
+enum class Mark : std::uint8_t { Fill, Bar, Outline };  // of the current item, besides its background
 enum class Toggle : std::uint8_t { Box, Switch, Dot };
+// What closes the menu: a cross at the right of its strip, bare or on a disc, macOS's lights over the column,
+// an arrow before its title, or the cross of a window's title bar.
+enum class Close : std::uint8_t { Cross, Disc, Lights, Back, Window };
+// Where undo and redo stand: at either end of the page's strip, under the column, or under the page.
+enum class UndoAt : std::uint8_t { Header, Start, Side, Foot };
 
 // A switch, in points. knob_width 0: a disc.
 struct SwitchShape {
@@ -134,6 +140,23 @@ struct FloatShape {
   float message_round = 99.0F;
 };
 
+// A pane whose background is the picture behind it, blurred (glass_shape.h); spread 0: a flat colour.
+// Lengths in points.
+struct Pane {
+  float spread = 0.0F;  // of the blur
+  float lens = 0.0F;    // the width of the rim that bends the picture
+  float shadow = 0.0F;
+  ImVec4 tint;
+  float saturation = 1.0F;
+  float brightest = 1.0F;
+  float rim = 0.0F;
+  float grain = 0.0F;
+  ImVec4 plain;  // where the picture cannot be read
+  ImVec4 edge;   // a line around it, when the rim is not lit
+
+  bool on() const { return spread > 0.0F; }
+};
+
 struct Look {
   Nav nav = Nav::Tabs;
   Rows rows = Rows::Columns;
@@ -162,7 +185,15 @@ struct Look {
   float side_item = 36.0F;  // the height of a page's line
   float header = 48.0F;     // the title's strip
   float title = 1.0F;       // the page's title, × the font
+  float side_title = 1.0F;  // "Settings" over the column
+  bool title_strong = true;
   bool title_centred = false;
+  bool title_rule = false;   // a rule under the title
+  bool page_titled = true;   // false: the column alone tells the page
+  float title_bar = 0.0F;    // the height of the window's own title bar; 0: none
+  float screen_edge = 0.0F;  // kept free at the edges of the screen (Place::Full)
+  Close close = Close::Cross;
+  UndoAt undo = UndoAt::Header;
   float page_pad = 24.0F;
   float row_least = 52.0F;      // the least height of a row
   float row_pad = 16.0F;        // on its sides
@@ -174,15 +205,21 @@ struct Look {
   bool tips_beside = false;   // the tooltip's text in a pane at the right (Full)
   bool blocks = false;        // the column and the page are two blocks, nothing between them
   bool strong_headings = true;
-  bool chevron = true;      // of the lists: a chevron from the icon font, not ImGui's arrow
-  bool updown = false;      // the chevron points both ways
-  bool flat_lists = false;  // a list shows its frame under the pointer only
-  float list_least = 0.0F;  // the least width of a list in a row
-  float group_edge = 0.0F;  // the outline of a group of rows
-  bool tiles = false;       // the pages' icons on coloured tiles
-  float side_inset = 0.0F;  // the column is a pane laid in the window, this far from its edges
-  bool list_rules = false;  // rules between the blocks of pages
-  float scrim = 0.0F;       // how much the video darkens behind the menu
+  bool chevron = true;       // of the lists: a chevron from the icon font, not ImGui's arrow
+  bool updown = false;       // the chevron points both ways
+  bool flat_lists = false;   // a list shows its frame under the pointer only
+  float list_least = 0.0F;   // the least width of a list in a row
+  float group_edge = 0.0F;   // the outline of a group of rows
+  bool tiles = false;        // the pages' icons on coloured tiles
+  float side_inset = 0.0F;   // the column is a pane laid in the window, this far from its edges
+  bool list_rules = false;   // rules between the blocks of pages
+  bool block_names = false;  // or their names
+  float block_gap = 0.0F;    // or a blank
+  float scrim = 0.0F;        // how much the video darkens behind the menu
+  // What the picture shows through: the playback bar's panels, the lists and menus, the settings window.
+  Pane bar;
+  Pane menus;
+  Pane panel;
 };
 
 // A whole theme with one accent: its colours, its shapes.
@@ -217,6 +254,9 @@ ImVec4 deepened(ImVec4 accent);
 // The font of the titles (ui_fonts.h: LoadedFonts), given when the fonts load; the text's when there is none.
 void set_strong_font(ImFont* font);
 ImFont* strong_font();
+
+// The background of a card over the video; transparent when a pane is behind it (glass_windows.h).
+ImVec4 card_fill();
 
 // The interface's scale: a point in pixels. ImGui's font size does not tell it, each theme having its own.
 float unit();

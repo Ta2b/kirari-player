@@ -722,10 +722,10 @@ TEST_CASE("The subtitle list of the bar leads to the subtitles' page", "[app][ui
   (*ui)->toggle_settings(ToggleSettings{});
   CHECK_FALSE(shows_page());
   // The menu already open: it changes page, it does not close.
-  (*ui)->toggle_settings(ToggleSettings{.subtitles = true});
+  (*ui)->toggle_settings(ToggleSettings{.at = SettingsSpot::Subtitles});
   CHECK(shows_page());
   (*ui)->toggle_settings(ToggleSettings{});
-  (*ui)->toggle_settings(ToggleSettings{.subtitles = true});
+  (*ui)->toggle_settings(ToggleSettings{.at = SettingsSpot::Subtitles});
   CHECK(shows_page());
 }
 
@@ -1185,8 +1185,8 @@ TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui]
   for (const WindowCase& at : kAssistantWindows) {
     INFO(at.width << " x " << at.height << " at " << at.scale << " %");
     AssistantFrames assistant(at, WizardStep::Watching);
-    // The arrows that move a choice, and those of the lists, told apart by a colour of their own on a square
-    // frame: neither covers a text, a name on the right of its field or a value in it.
+    // The arrows that move a choice, told apart by a colour of their own on a square frame: none covers a
+    // text, a name on the right of its field or a value in it.
     ImGuiStyle& style = ImGui::GetStyle();
     style.Colors[ImGuiCol_Button] = ImVec4(1.0F, 0.0F, 1.0F, 1.0F);
     style.FrameRounding = 0.0F;
@@ -1212,7 +1212,7 @@ TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui]
       for (const ImRect& frame : frames)
         CHECK(std::ranges::none_of(glyphs, [&](ImVec2 glyph) { return frame.Contains(glyph); }));
     });
-    CHECK(arrows >= 20);
+    CHECK(arrows >= 12);
   }
   i18n::set_language(i18n::Language::English);
 }

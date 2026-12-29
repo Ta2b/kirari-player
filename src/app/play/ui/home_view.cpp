@@ -9,7 +9,9 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/settings/settings.h"
 #include "app/play/ui/ellipsis.h"
+#include "app/play/ui/home/home_page.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/window_tip.h"
@@ -30,14 +32,31 @@ void follow_pointer(HomeView& view, std::string_view tip) {
   if (!view.chosen_recent && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip(tip);
 }
 
-// A "Resume" line: the title on the left, the remaining time on the right, a thin progress bar at the bottom;
-// the × on the right removes it from the list.
-void draw_recent_row(HomeView& view, std::size_t index, float scale) {
+// The image of a video at the head of its line, or a plain ground until it is read.
+void draw_recent_image(HomeStills& stills, const RecentRow& row, ImVec2 min, ImVec2 max, float round) {
+  ImDrawList* draw = ImGui::GetWindowDrawList();
+  const HomeStills::Still still = stills.of(row.file);
+  if (still.image == nullptr) {
+    draw->AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_FrameBg), round);
+    return;
+  }
+  // The place is 16:9: what an image of another shape has more of is cut.
+  const float share = std::min(still.aspect * 9.0F / 16.0F, 1.0F / (still.aspect * 9.0F / 16.0F));
+  const float cut = (1.0F - share) * 0.5F;
+  const bool wide = still.aspect > 16.0F / 9.0F;
+  draw->AddImageRounded(still.image->GetTexRef(), min, max, {wide ? cut : 0.0F, wide ? 0.0F : cut},
+                        {wide ? 1.0F - cut : 1.0F, wide ? 1.0F : 1.0F - cut},
+                        ImGui::GetColorU32(ImVec4(1, 1, 1, 1)), round);
+}
+
+// A "Resume" line: the image of the video and its title on the left, the remaining time on the right, a thin
+// progress bar at the bottom; the × on the right removes it from the list.
+void draw_recent_row(HomeView& view, HomeStills& stills, std::size_t index, float scale) {
   const RecentRow& row = view.recent[index];
   ImGui::PushID(static_cast<int>(index));
   const ImGuiStyle& style = ImGui::GetStyle();
   const float cross = ImGui::GetFrameHeight();
-  const float height = ImGui::GetFrameHeight() * 1.3F;
+  const float height = ImGui::GetFrameHeight() * 1.45F;
   const float width = ImGui::GetContentRegionAvail().x - cross - style.ItemSpacing.x;
   const ImVec2 at = ImGui::GetCursorScreenPos();
   const bool chosen = view.chosen_recent == index;
@@ -52,15 +71,20 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
   const float text_y = at.y + ((height - ImGui::GetTextLineHeight()) * 0.5F) - (1.5F * scale);
   const float left_w = ImGui::CalcTextSize(row.remaining.c_str()).x;
+  const float edge = 3.0F * scale;
+  const float image = (height - 2.0F * edge) * 16.0F / 9.0F;
+  draw_recent_image(stills, row, {at.x + edge, at.y + edge}, {at.x + edge + image, at.y + height - edge},
+                    4.0F * scale);
   const float pad = style.FramePadding.x;
-  const std::string title = ellipsize_title(row.title, width - left_w - (3.0F * pad));
-  draw->AddText({at.x + pad, text_y}, ImGui::GetColorU32(ImGuiCol_Text), title.c_str());
+  const float text_x = at.x + edge + image + 1.5F * pad;
+  const std::string title = ellipsize_title(row.title, at.x + width - text_x - left_w - (2.0F * pad));
+  draw->AddText({text_x, text_y}, ImGui::GetColorU32(ImGuiCol_Text), title.c_str());
   draw->AddText({at.x + width - left_w - pad, text_y},
                 ImGui::GetColorU32(chosen ? ImGuiCol_Text : ImGuiCol_TextDisabled), row.remaining.c_str());
   if (row.progress >= 0.0F) {
     const float bar = std::max(2.0F * scale, 1.0F);
-    const ImVec2 from{at.x + pad, at.y + height - bar - (2.0F * scale)};
-    const float span = width - (2.0F * pad);
+    const ImVec2 from{text_x, at.y + height - bar - edge};
+    const float span = at.x + width - pad - text_x;
     draw->AddRectFilled(from, {from.x + span, from.y + bar}, ImGui::GetColorU32(ImGuiCol_FrameBg));
     draw->AddRectFilled(from, {from.x + (span * row.progress), from.y + bar},
                         ImGui::GetColorU32(theme::accent()));
@@ -72,13 +96,13 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   ImGui::PopID();
 }
 
-void draw_recent(HomeView& view, float scale) {
+void draw_recent(HomeView& view, HomeStills& stills, float scale) {
   if (view.recent.empty()) return;
   ImGui::Spacing();
   ImGui::Separator();
   ImGui::Spacing();
   ImGui::TextUnformatted(i18n::tr("Continue watching"));
-  for (std::size_t i = 0; i < view.recent.size(); ++i) draw_recent_row(view, i, scale);
+  for (std::size_t i = 0; i < view.recent.size(); ++i) draw_recent_row(view, stills, i, scale);
   ImGui::Spacing();
   // Clearing everything is confirmed with a second click; a single line is removed without confirmation.
   if (!view.confirm_forget_all) {
@@ -97,7 +121,11 @@ void draw_recent(HomeView& view, float scale) {
 
 }  // namespace
 
-void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, ImTextureData* logo) {
+void draw_home(HomeView& view, HomeStills& stills, float scale, std::optional<PanelSpan> settings,
+               ImTextureData* logo) {
+  if (theme::current() != UiTheme::Classic)
+    return home::draw_home_page(view, stills, scale, settings.has_value(), logo);
+  stills.follow(view.recent);
   const ImGuiIO& io = ImGui::GetIO();
   const ImGuiStyle& style = ImGui::GetStyle();
   const float pad = 18.0F * scale;
@@ -161,7 +189,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
       panel::wrapped(view.problem.c_str());
       ImGui::PopStyleColor();
     }
-    draw_recent(view, scale);
+    draw_recent(view, stills, scale);
     ImGui::Spacing();
     if (!settings && ImGui::Button(i18n::tr("Settings (p)"))) view.show_settings = true;
     if (!settings) ImGui::SameLine();

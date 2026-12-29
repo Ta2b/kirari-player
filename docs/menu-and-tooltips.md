@@ -8,21 +8,28 @@ writing rule for ours. The code: `src/app/play/ui/menu` (`panel_tip.*`, `kPages`
 ## The themes
 
 General > Theme sets the whole interface: Classic (Kirari's own, the default), Fluent, Material, Minimal, Adwaita,
-Living room, Liquid Glass and Breeze. It applies live, like the accent and the font. What the menu says does not depend
-on it: one list of pages (`kPages`), one text per setting, eight ways to draw them.
+Living room, macOS, Liquid Glass and Breeze. It applies live, like the accent and the font. What the menu says does not
+depend on it: one list of pages (`kPages`), one text per setting, nine ways to draw them.
 
-- `ui/theme.h` describes a theme: `Palette`, `Accent` and `Look` (where the panel opens, the shape of a row, a switch, a
-  slider, a list of pages). `theme_designs.cpp` holds the eight, one function each.
-- `ui/menu/panel_rows`, `panel_toggle` and `panel_fields` draw the rows, switches and fields from the `Look`; no page
-  asks which theme is in use.
+- `ui/theme.h` describes a theme: `Palette`, `Accent` and `Look` (where the panel opens and closes, where undo stands,
+  the shape of a row, a switch, a slider, a list of pages). `theme_designs.cpp` holds the nine, one function each.
+- `ui/menu/panel_rows`, `panel_toggle` and `panel_fields` draw the rows, switches and fields from the `Look`,
+  `settings_layout` and `settings_strips` what surrounds them; no page asks which theme is in use.
 - `ui/overlay` holds the bar over the video: one file per theme for its layout, and what they share in `parts` (zones,
-  panels, progress bar), `acts` (buttons, and which ones to give up in a narrow window) and `track_menu`.
+  panels, progress bar), `acts` (buttons, and which ones to give up in a narrow window), `track_menu` and
+  `picture_menu` (upscaling, stabilization, interpolation, HDR and saturation without opening the settings).
+- `ui/home` holds the home page: one file per theme, on `home_page` (texts, buttons, progress, keys) and `home_stills`
+  (the image where each video was left, read in the background). Classic keeps its card (`home_view.cpp`).
 - The icons and the text fonts are in `third_party/theme-icons` and `third_party/theme-fonts`, made by `tools/ui`.
-- ImGui does not blur what is under a panel: Liquid Glass keeps its tint and its lit rim.
+- Glass: ImGui does not blur what is under a panel, the renderer does. A pane (`theme::Pane`) travels in the draw list
+  as a command (`ui/glass_shape.h`); `screen/glass_plan` says which ones read the picture, `screen/glass_pass` blurs it,
+  bends it at the rim and lights the edge at each presentation. Fluent's acrylic, Material's capsules and Breeze's bar
+  are the same pane, flat. `Pane::brightest` caps the light it lets through: white text stays at 4.5:1 on any picture.
+  Where the picture cannot be read, a pane is a plain colour.
 
-To add one: a `UiTheme` value and its key (`settings.cpp`), a design, an overlay file, its line in the tooltip of the
-setting. `tests/unit/app/ui_theme_test.cpp` then checks its contrasts, its bar at five window sizes and every page of
-the menu, in both languages.
+To add one: a `UiTheme` value and its key (`settings.cpp`), a design, an overlay file, a home page, its line in the
+tooltip of the setting. `tests/unit/app/ui_theme_test.cpp` then checks its contrasts, its bar and its home page at five
+window sizes and every page of the menu, in both languages.
 
 ## What Dolphin does
 

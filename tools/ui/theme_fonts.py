@@ -5,7 +5,8 @@
 
 Each source is taken at a pinned commit of github.com/google/fonts and checked by its SHA-256, then reduced to
 the Latin, Greek and Cyrillic letters and the signs of the interface, on the weight axis alone (400 to 700):
-Noto Sans weighs 2 MB with everything. The rest (Japanese, symbols) comes from the system's fonts, as for
+Noto Sans weighs 2 MB with everything. Of Inter, whose Regular comes from its own release (third_party/inter),
+only the weights of the titles stay, drawn for their size. The rest (Japanese, symbols) comes from the system's fonts, as for
 Inter. Needs fontTools; the output does not depend on the clock.
 """
 import hashlib
@@ -16,10 +17,12 @@ import urllib.request
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables._f_v_a_r import NamedInstance
 from fontTools.varLib import instancer
 
 COMMIT = "d50d12f162efc7bde4ce60f64b03949c56c9f317"
 SOURCES = {
+    "Inter": ("ofl/inter/Inter%5Bopsz,wght%5D.ttf", "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"),
     "Geist": ("ofl/geist/Geist%5Bwght%5D.ttf", "73894e0448cae90a92b6c2f8732b7bb9acb7b94c418bff559dad4a18e1de9659"),
     "Figtree": ("ofl/figtree/Figtree%5Bwght%5D.ttf", "26ad3db9b31ff7dde67a91ff515d022d2f495cd506590699cf264f0bfe6fb714"),
     "Roboto": ("ofl/roboto/Roboto%5Bwdth,wght%5D.ttf", "d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134"),
@@ -32,7 +35,12 @@ LETTERS = [
 ]
 
 
-def reduced(data):
+# The weights kept, and the other axes set elsewhere than at their default.
+WEIGHTS = {"Inter": (600, 600, 700)}
+FIXED = {"Inter": {"opsz": 20}}
+
+
+def reduced(name, data):
     font = TTFont(io.BytesIO(data), recalcTimestamp=False)
     options = subset.Options(layout_features=["kern", "mark", "mkmk", "ccmp", "locl"], hinting=False,
                              name_IDs=["*"], notdef_outline=True, drop_tables=["DSIG", "MVAR", "meta"])
@@ -41,7 +49,13 @@ def reduced(data):
     cut.populate(unicodes=LETTERS)
     cut.subset(font)
     limits = {axis.axisTag: None for axis in font["fvar"].axes if axis.axisTag != "wght"}
-    font = instancer.instantiateVariableFont(font, {**limits, "wght": (400, 400, 700)})
+    font = instancer.instantiateVariableFont(font, {**limits, **FIXED.get(name, {}), "wght": WEIGHTS.get(name, (400, 400, 700))})
+    if not font["fvar"].instances:  # Inter names none at this drawing size: the player asks for them by number
+        for weight in sorted(set(WEIGHTS[name])):
+            instance = NamedInstance()
+            instance.subfamilyNameID = 2
+            instance.coordinates = {"wght": weight}
+            font["fvar"].instances.append(instance)
     out = io.BytesIO()
     font.save(out)
     return out.getvalue()
@@ -56,7 +70,7 @@ def main():
         got = hashlib.sha256(data).hexdigest()
         if got != sha:
             sys.exit(f"{name}: SHA-256 {got}, expected {sha}")
-        (folder / f"{name}.ttf").write_bytes(reduced(data))
+        (folder / f"{name}.ttf").write_bytes(reduced(name, data))
         print(name, len(data), "->", (folder / f"{name}.ttf").stat().st_size)
 
 

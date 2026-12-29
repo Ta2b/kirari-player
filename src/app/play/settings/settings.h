@@ -62,8 +62,18 @@ std::string_view name(HdrMode mode);  // "auto", the play.toml key
 
 // The interface's theme (theme.h): the colours, the shapes, the font and the layout of the playback bar, of
 // the menu and of the screens around them.
-enum class UiTheme : std::uint8_t { Classic, Fluent, Material, Minimal, Adwaita, Salon, Glass, Breeze };
-inline constexpr int kUiThemeCount = 8;
+enum class UiTheme : std::uint8_t {
+  Classic,
+  Fluent,
+  Material,
+  Minimal,
+  Adwaita,
+  Salon,
+  Breeze,
+  MacOS,
+  Glass
+};
+inline constexpr int kUiThemeCount = 9;
 std::string_view name(UiTheme theme);   // "classic", the play.toml key
 std::string_view label(UiTheme theme);  // "Classic", for the menu
 

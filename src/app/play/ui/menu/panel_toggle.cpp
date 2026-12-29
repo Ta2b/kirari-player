@@ -31,21 +31,44 @@ void draw_dot(ImDrawList* list, ImVec2 at, bool on, ImU32 color) {
   if (on) list->AddCircleFilled(middle, 3.0F * u, color);
 }
 
+// Classic's: a square with the tick in the accent, which draws itself from its short arm.
+void draw_box(ImDrawList* list, ImVec2 at, float t, bool greyed, bool hovered) {
+  const float u = theme::unit();
+  const float side = toggle_size().x;
+  const theme::Palette& c = theme::colors();
+  list->AddRectFilled(at, {at.x + side, at.y + side},
+                      ImGui::GetColorU32(hovered && !greyed ? c.raised_active : c.raised), 6.0F * u);
+  if (t <= 0.02F) return;
+  const auto point = [&](float x, float y) { return ImVec2(at.x + side * x, at.y + side * y); };
+  const ImVec2 start = point(0.24F, 0.53F);
+  const ImVec2 bend = point(0.42F, 0.71F);
+  const ImVec2 tip = point(0.77F, 0.31F);
+  const auto between = [](ImVec2 a, ImVec2 b, float s) {
+    return ImVec2(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s);
+  };
+  list->PathLineTo(start);
+  list->PathLineTo(between(start, bend, std::min(t * 3.0F, 1.0F)));
+  if (t > 1.0F / 3.0F) list->PathLineTo(between(bend, tip, (t * 3.0F - 1.0F) * 0.5F));
+  list->PathStroke(ImGui::GetColorU32(greyed ? c.text_disabled : theme::accent()), 2.6F * u);
+}
+
 }  // namespace
 
 ImVec2 toggle_size() {
   const float u = theme::unit();
+  if (theme::look().toggle == theme::Toggle::Box) return {22.0F * u, 22.0F * u};
   if (theme::look().toggle != theme::Toggle::Switch) return {14.0F * u, 14.0F * u};
   return {theme::look().knob.width * u, theme::look().knob.height * u};
 }
 
 void draw_toggle(ImDrawList* list, ImVec2 at, ImGuiID id, bool on, bool hovered) {
   const theme::Look& look = theme::look();
+  const bool greyed = (ImGui::GetCurrentContext()->LastItemData.ItemFlags & ImGuiItemFlags_Disabled) != 0;
+  if (look.toggle == theme::Toggle::Box) return draw_box(list, at, slid(id, on), greyed, hovered);
   if (look.toggle != theme::Toggle::Switch) return draw_dot(list, at, on, ImGui::GetColorU32(ImGuiCol_Text));
   const theme::SwitchShape& shape = look.knob;
   const float u = theme::unit();
   const float t = slid(id, on);
-  const bool greyed = (ImGui::GetCurrentContext()->LastItemData.ItemFlags & ImGuiItemFlags_Disabled) != 0;
   const ImVec4 lit = greyed          ? theme::colors().text_disabled
                      : shape.neutral ? theme::colors().text
                                      : theme::accent();
@@ -77,7 +100,8 @@ void draw_toggle(ImDrawList* list, ImVec2 at, ImGuiID id, bool on, bool hovered)
 bool toggle(const char* label, bool& value) {
   const ImVec2 at = ImGui::GetCursorScreenPos();
   const ImVec2 size = toggle_size();
-  const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
+  const float gap = ImGui::GetStyle().ItemInnerSpacing.x +
+                    (theme::look().toggle == theme::Toggle::Box ? 2.0F * theme::unit() : 0.0F);
   const char* end = ImGui::FindRenderedTextEnd(label);
   const ImVec2 text = ImGui::CalcTextSize(label, end);
   const float tall = std::max(text.y, ImGui::GetFrameHeight());

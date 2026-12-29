@@ -18,6 +18,8 @@ struct ImTextureData;
 
 namespace kirari::app::play {
 
+struct SettingsChoices;  // ui/menu/settings_panel.h
+
 // A thumbnail ready to draw: its texture, the part of it it occupies (u1, v1) and its size in pixels.
 struct PreviewTile {
   ImTextureData* texture = nullptr;
@@ -54,9 +56,14 @@ struct UiLook {
   std::optional<std::int64_t> skips_in_us;  // the same countdown, for the next episode card
   TrackMenu tracks;                         // audio and subtitle track menus
   bool keep_visible = false;                // the settings menu is open: the bar stays
+  std::optional<float> bar_right;           // a sheet of settings ends the bar there, in pixels
   bool covered = false;             // the menu covers the bar, or takes the middle of the image: no bar
   BarPreviews* previews = nullptr;  // thumbnails on hover; null: setting off or video without thumbnails
   std::optional<PreviewTile> next_image;  // the image of the next episode card (next_preview.h)
+  // What the menu of the picture enhancements shows and changes (overlay/picture_menu.h); null: no button.
+  const PlaySettings* settings = nullptr;
+  const SettingsChoices* choices = nullptr;
+  ImTextureData* logo = nullptr;  // Kirari's, beside the title in some themes; null: not decoded
 };
 
 // Height of the bar at the bottom of the screen, in pixels: subtitles go above it when it is visible.

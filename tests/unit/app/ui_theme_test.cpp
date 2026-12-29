@@ -18,6 +18,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/home_view.h"
 #include "app/play/ui/menu/page_list.h"
 #include "app/play/ui/overlay/acts.h"
 #include "app/play/ui/overlay/overlay.h"
@@ -49,6 +50,13 @@ double contrast(ImVec4 a, ImVec4 b) {
 // A colour laid over an opaque one.
 ImVec4 over(ImVec4 top, ImVec4 under) {
   return theme::with_alpha(theme::mix(under, theme::with_alpha(top, 1.0F), top.w), 1.0F);
+}
+
+// The lightest ground a pane gives, whatever the picture behind it.
+ImVec4 lightest(const theme::Pane& pane) {
+  const float linear = std::min(pane.brightest, 1.0F);
+  const float grey = linear <= 0.0031308F ? linear * 12.92F : 1.055F * std::pow(linear, 1.0F / 2.4F) - 0.055F;
+  return over(pane.tint, {grey, grey, grey, 1.0F});
 }
 
 // The interface in a hidden window, over a video with chapters, tracks and neighbours.
@@ -89,17 +97,27 @@ class ThemedPlayer {
   void play(int frames = 20) {
     for (int i = 0; i < frames; ++i) last_ = ui_->frame(now_ += kUiFrameUs, view_, actions_);
   }
-  // Presses the item of this name wherever it is.
+  // Presses the item of this name wherever it is, the pointer away from it: a bar at rest is not drawn again.
   void press(const char* name) {
     std::vector<ImGuiID> seeds;
     for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
       if (window->WasActive) seeds.push_back(window->ID);
     for (const ImGuiID seed : seeds) {
+      SDL_Event moved{};
+      moved.type = SDL_EVENT_MOUSE_MOTION;
+      moved.motion.x = 1.0F;
+      moved.motion.y = 1.0F;
+      ui_->handle(moved, now_, actions_);
       ImGui::ActivateItemByID(ImHashStr(name, 0, seed));
       play(1);
     }
     play(12);
   }
+  // The home screen instead of the video, a few frames.
+  void rest(HomeView& home, int frames = 6) {
+    for (int i = 0; i < frames; ++i) static_cast<void>(ui_->home(now_ += kUiFrameUs, home, actions_));
+  }
+  std::vector<Input>& actions() { return actions_; }
   PlayerUi& ui() { return *ui_; }
   const UiFrame& last() const { return last_; }
 
@@ -132,21 +150,39 @@ TEST_CASE("Theme: every text reads on its background, with each accent", "[app][
   CAPTURE(label(theme), label(accent));
   const theme::Design design = theme::design_of(theme, accent);
   const theme::Palette& c = design.palette;
-  for (const ImVec4 window : {c.window, c.side, c.page, c.popup}) {
+  for (const ImVec4 window : {c.window, c.page, c.popup}) {
     const ImVec4 back = theme::with_alpha(window, 1.0F);
     CHECK(contrast(over(c.text, back), back) >= 7.0);
     CHECK(contrast(over(c.text_secondary, back), back) >= 4.5);
     CHECK(contrast(c.warn, back) >= 4.5);
     CHECK(contrast(c.good, back) >= 4.5);
   }
+  // The column of the settings, which only holds names, is a veil where the window is glass.
+  const ImVec4 side =
+      design.look.panel.on() ? over(c.side, lightest(design.look.panel)) : theme::with_alpha(c.side, 1.0F);
+  CHECK(contrast(over(c.text, side), side) >= 7.0);
+  CHECK(contrast(over(c.text_secondary, side), side) >= 4.5);
   const ImVec4 page = theme::with_alpha(c.page, 1.0F);
-  const ImVec4 chosen = over(c.chosen, theme::with_alpha(c.side, 1.0F));
+  const ImVec4 chosen = over(c.chosen, side);
   CHECK(contrast(over(c.on_chosen, chosen), chosen) >= 4.5);
   CHECK(contrast(over(design.accent.text, page), page) >= 4.5);
   CHECK(contrast(design.accent.on, design.accent.accent) >= 3.0);  // icons and short labels, in large
   const ImVec4 skip = theme::with_alpha(design.look.skip.fill, 1.0F);
   CHECK(contrast(design.look.skip.ink, skip) >= 7.0);
   CHECK(contrast(design.look.skip.ink_lit, theme::with_alpha(design.look.skip.lit, 1.0F)) >= 4.5);
+}
+
+TEST_CASE("Theme: white text reads on every pane, over a white picture too", "[app][theme][glass]") {
+  const UiTheme theme = any_theme();
+  const theme::Look look = theme::design_of(theme, AccentColor::Theme).look;
+  for (const theme::Pane& pane : {look.bar, look.menus, look.panel}) {
+    if (!pane.on()) continue;
+    CAPTURE(label(theme), pane.spread);
+    const ImVec4 back = lightest(pane);
+    CHECK(contrast({1.0F, 1.0F, 1.0F, 1.0F}, back) >= 4.5);
+    // Where the picture cannot be read, over white.
+    CHECK(contrast({1.0F, 1.0F, 1.0F, 1.0F}, over(pane.plain, {1.0F, 1.0F, 1.0F, 1.0F})) >= 4.5);
+  }
 }
 
 TEST_CASE("Theme: a bar without room gives up what a key replaces, never play nor settings", "[app][theme]") {
@@ -219,6 +255,74 @@ TEST_CASE("Theme: the settings show every page whole, in each theme and language
     if (tabs && theme::look().nav == theme::Nav::Rail) player.press(page.category);
     player.press(page.name);
     CHECK(test::cut_text() <= test::kWholeText);
+  }
+  i18n::set_language(i18n::Language::English);
+}
+
+TEST_CASE("Theme: the settings close by their button, wherever the theme puts it", "[app][ui][theme]") {
+  const UiTheme theme = any_theme();
+  for (const int width : {1440, 640}) {
+    CAPTURE(label(theme), width);
+    ThemedPlayer player(width, width * 9 / 16, 100, theme);
+    player.ui().open_settings();
+    player.play();
+    REQUIRE(player.ui().settings_open());
+    player.press("#CLOSE");
+    CHECK_FALSE(player.ui().settings_open());
+  }
+}
+
+TEST_CASE("Theme: Material's bar ends beside its settings and comes back after them", "[app][ui][theme]") {
+  ThemedPlayer player(1440, 810, 100, UiTheme::Material);
+  const float whole = shown_window("##controls")->Size.x;
+  player.ui().open_settings();
+  player.play();
+  const ImGuiWindow* menu = shown_window("###settings");
+  REQUIRE(menu != nullptr);
+  CHECK(shown_window("##controls")->Rect().Max.x <= menu->Pos.x + 1.0F);
+  player.press("#CLOSE");
+  CHECK(shown_window("##controls")->Size.x == whole);
+}
+
+TEST_CASE("Theme: the menu of the picture enhancements is whole, and leads to its page", "[app][ui][theme]") {
+  const auto theme = static_cast<UiTheme>(GENERATE(range(1, kUiThemeCount)));  // Classic has none
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  CAPTURE(label(theme));
+  ThemedPlayer player(1440, 810, 100, theme);
+  test::draw_plain_lines();
+  player.press("##picture");
+  const bool open = !ImGui::GetCurrentContext()->OpenPopupStack.empty();
+  const float cut = test::cut_text();
+  i18n::set_language(i18n::Language::English);
+  CHECK(open);
+  CHECK(cut <= test::kWholeText);
+}
+
+TEST_CASE("Theme: the home screen cuts no text, with and without videos to resume", "[app][ui][theme]") {
+  struct Size {
+    int width, height, scale;
+  };
+  const UiTheme theme = any_theme();
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  for (const Size size : {Size{1280, 720, 100}, Size{640, 360, 100}, Size{480, 270, 100}, Size{960, 540, 200},
+                          Size{2560, 1440, 150}}) {
+    for (const int count : {0, 1, 3, 8}) {
+      CAPTURE(label(theme), size.width, size.height, size.scale, count);
+      ThemedPlayer player(size.width, size.height, size.scale, theme);
+      test::draw_plain_lines();
+      HomeView home;
+      for (int i = 0; i < count; ++i)
+        home.recent.push_back({.file = "/videos/" + std::to_string(i % 2) + "/" + std::to_string(i) + ".mkv",
+                               .title = "A Rather Long Name of a Series - 0" + std::to_string(i),
+                               .remaining = i18n::tr_format("{} min left", 12),
+                               .progress = 0.5F});
+      player.rest(home);
+      CHECK(test::cut_text() <= test::kWholeText);
+      CHECK_FALSE(home.open_file);
+      CHECK_FALSE(home.open_recent.has_value());
+    }
   }
   i18n::set_language(i18n::Language::English);
 }

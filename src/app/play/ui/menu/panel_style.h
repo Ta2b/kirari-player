@@ -112,11 +112,10 @@ inline bool button(const char* label) {
   return ImGui::Button(label_width(label) <= room + kPixel ? label : broken_label(label, room).c_str());
 }
 inline bool checkbox(const char* label, bool* value) {
-  const bool box = theme::look().toggle == theme::Toggle::Box;
-  const float room = ImGui::GetContentRegionAvail().x - (box ? ImGui::GetFrameHeight() : toggle_size().x) -
-                     ImGui::GetStyle().ItemInnerSpacing.x;
+  const float room = ImGui::GetContentRegionAvail().x - toggle_size().x -
+                     ImGui::GetStyle().ItemInnerSpacing.x - 2.0F * theme::unit();
   const std::string shown = label_width(label) <= room + kPixel ? label : broken_label(label, room);
-  return box ? ImGui::Checkbox(shown.c_str(), value) : toggle(shown.c_str(), *value);
+  return toggle(shown.c_str(), *value);
 }
 
 // Places the button `label` (to come) on the last item's line if it fits, otherwise on the next line: a row
@@ -132,8 +131,20 @@ inline void same_line_if_fits(const char* label) {
 inline bool begin_combo(const char* id, const char* preview, ImGuiComboFlags flags = 0) {
   const std::string shown(preview, ImGui::FindRenderedTextEnd(preview));
   if (theme::look().chevron) return themed_combo(id, shown, flags);
-  const float room = ImGui::CalcItemWidth() - ImGui::GetFrameHeight() - ImGui::GetStyle().FramePadding.x;
-  return ImGui::BeginCombo(id, ellipsize(shown, room).c_str(), flags);
+  // A small triangle instead of ImGui's button.
+  const float u = theme::unit();
+  const float width = ImGui::CalcItemWidth();
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  const float room = width - 2.0F * ImGui::GetStyle().FramePadding.x - 18.0F * u;
+  ImDrawList* list = ImGui::GetWindowDrawList();
+  const bool open =
+      ImGui::BeginCombo(id, ellipsize(shown, room).c_str(), flags | ImGuiComboFlags_NoArrowButton);
+  const ImVec2 middle{at.x + width - ImGui::GetStyle().FramePadding.x - 5.0F * u,
+                      at.y + ImGui::GetFrameHeight() * 0.5F};
+  list->AddTriangleFilled({middle.x - 5.0F * u, middle.y - 2.7F * u},
+                          {middle.x + 5.0F * u, middle.y - 2.7F * u}, {middle.x, middle.y + 3.3F * u},
+                          ImGui::GetColorU32(ImGuiCol_Text));
+  return open;
 }
 
 // --- Pages and boxes ---

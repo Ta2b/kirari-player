@@ -18,6 +18,7 @@
 #include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/ellipsis.h"
+#include "app/play/ui/glass_windows.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/window_motion.h"
 #include "app/play/ui/window_tip.h"
@@ -139,6 +140,8 @@ void round_shade(const Overlay& o, ImVec2 centre, ImVec2 radius, float dark) {
 
 void draw_panel(const Overlay& o, ImDrawList* list, ImVec2 min, ImVec2 max, const Panel& panel) {
   const float round = std::min(o.px(panel.round), (max.y - min.y) * 0.5F);
+  if (panel.pane != nullptr && panel.pane->on())
+    return play::draw_pane(list, *panel.pane, min, max, round, o.pen.opacity);
   if (panel.shadow > 0.0F) panel_shadow(o, list, min, max, round, o.px(panel.shadow));
   list->AddRectFilled(min, max, tint(o, panel.fill), round);
   if (panel.edge.w <= 0.0F) return;
@@ -188,6 +191,14 @@ float draw_text(const Overlay& o, ImVec2 left_middle, std::string_view text, con
   o.pen.list->AddText(font, size, at, tint(o, color.value_or(ImVec4(1.0F, 1.0F, 1.0F, 1.0F)), look.alpha),
                       begin, end);
   return text_width(text, look);
+}
+
+void draw_logo(const Overlay& o, ImVec2 at, float side, float round) {
+  if (o.look.logo == nullptr) return;
+  const float size = o.px(side);
+  const ImVec2 min{std::round(at.x), std::round(at.y)};
+  o.pen.list->AddImageRounded(o.look.logo->GetTexRef(), min, {min.x + size, min.y + size}, {0.0F, 0.0F},
+                              {1.0F, 1.0F}, icons::white(o.pen.opacity), o.px(round));
 }
 
 std::string title_in(const Overlay& o, float room, const TextLook& look) {
@@ -391,6 +402,28 @@ ImVec4 chapter_color(ChapterKind kind) {
   return {};
 }
 
+namespace {
+
+void draw_knob(const Overlay& o, const Seek& seek, const RailLook& rail) {
+  ImDrawList* list = o.pen.list;
+  const float size = o.px(rail.knob + (rail.knob_lit - rail.knob) * std::min(seek.hover, 1.15F) +
+                          2.0F * std::max(seek.press, 0.0F));
+  if (size < 1.0F) return;
+  const ImVec2 middle{seek.x_of(seek.played), seek.y};
+  if (rail.knob_edge > 0.0F || rail.inner > 0.0F)
+    list->AddCircleFilled({middle.x, middle.y + o.px(1.0F)}, size * 0.5F + o.px(0.5F),
+                          icons::black(0.35F * o.pen.opacity));
+  list->AddCircleFilled(middle, size * 0.5F, tint(o, rail.knob_color));
+  if (rail.knob_edge > 0.0F)
+    list->AddCircle(middle, size * 0.5F - o.px(rail.knob_edge) * 0.5F, tint(o, rail.edge_color), 0,
+                    o.px(rail.knob_edge));
+  if (rail.inner > 0.0F)
+    list->AddCircleFilled(middle, o.px(rail.inner) * 0.5F * (1.0F + 0.16F * seek.hover - 0.2F * seek.press),
+                          tint(o, rail.played));
+}
+
+}  // namespace
+
 void draw_rail(const Overlay& o, const Seek& seek, const RailLook& rail) {
   ImDrawList* list = o.pen.list;
   const float thick = o.px(rail.thick + (rail.thick_lit - rail.thick) * std::min(seek.hover, 1.2F));
@@ -409,8 +442,9 @@ void draw_rail(const Overlay& o, const Seek& seek, const RailLook& rail) {
     const float cut = std::min(gap, (right - left) * 0.3F);
     if (!first) left += cut;
     if (!last) right -= cut;
-    const ImDrawFlags corners = (first ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_None) |
-                                (last ? ImDrawFlags_RoundCornersRight : ImDrawFlags_None);
+    const ImDrawFlags corners =
+        (first || rail.round_parts ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_None) |
+        (last || rail.round_parts ? ImDrawFlags_RoundCornersRight : ImDrawFlags_None);
     const auto part = [&](float a, float b, ImVec4 color, ImDrawFlags flags) {
       a = std::max(a, left);
       b = std::min(b, right);
@@ -431,20 +465,7 @@ void draw_rail(const Overlay& o, const Seek& seek, const RailLook& rail) {
     if (rail.gap <= 0.0F && rail.cut.w > 0.0F && !first)
       list->AddRectFilled({left - o.px(1.0F), top}, {left + o.px(1.0F), bottom}, tint(o, rail.cut));
   });
-  const float size = o.px(rail.knob + (rail.knob_lit - rail.knob) * std::min(seek.hover, 1.15F) +
-                          2.0F * std::max(seek.press, 0.0F));
-  if (size < 1.0F) return;
-  const ImVec2 middle{played, seek.y};
-  if (rail.knob_edge > 0.0F || rail.inner > 0.0F)
-    list->AddCircleFilled({middle.x, middle.y + o.px(1.0F)}, size * 0.5F + o.px(0.5F),
-                          icons::black(0.35F * o.pen.opacity));
-  list->AddCircleFilled(middle, size * 0.5F, tint(o, rail.knob_color));
-  if (rail.knob_edge > 0.0F)
-    list->AddCircle(middle, size * 0.5F - o.px(rail.knob_edge) * 0.5F, tint(o, rail.edge_color), 0,
-                    o.px(rail.knob_edge));
-  if (rail.inner > 0.0F)
-    list->AddCircleFilled(middle, o.px(rail.inner) * 0.5F * (1.0F + 0.16F * seek.hover - 0.2F * seek.press),
-                          tint(o, rail.played));
+  draw_knob(o, seek, rail);
 }
 
 void draw_seek_hint(const Overlay& o, const Seek& seek, float bottom) {
@@ -463,6 +484,18 @@ void draw_seek_hint(const Overlay& o, const Seek& seek, float bottom) {
 
 // --- Volume ---
 
+float sound_open() {
+  return std::clamp(ImGui::GetStateStorage()->GetFloat(ImGui::GetID("##sound_open")), 0.0F, 1.0F);
+}
+
+void follow_sound(Overlay& o, ImVec2 min, ImVec2 max) {
+  const ImGuiID opened = ImGui::GetID("##sound_open");
+  const bool over = ImGui::IsMouseHoveringRect(min, max) || ImGui::GetActiveID() == ImGui::GetID("##volume");
+  const ButtonMotion& feel =
+      o.controls.buttons().follow(opened, over, false, false, ImGui::GetIO().DeltaTime, o.now_us);
+  ImGui::GetStateStorage()->SetFloat(opened, feel.hover.value);
+}
+
 float volume_level(const Controls& controls) {
   return controls.muted() ? 0.0F : controls.volume() / kMaxVolume;
 }
@@ -475,7 +508,7 @@ void volume_slider(Overlay& o, ImVec2 left_middle, float width, float tall, cons
   const float x0 = left_middle.x;
   const float y = left_middle.y;
   // The knob stays inside the slider's width, whatever its size.
-  const float half = o.px(look.knob) * 0.5F;
+  const float half = o.px(std::max(look.knob, look.knob_width)) * 0.5F;
   const float from = x0 + half;
   const float reach = std::max(width * open - 2.0F * half, 1.0F);
   ImGui::SetCursorScreenPos({x0, y - tall * 0.5F});
@@ -502,8 +535,14 @@ void volume_slider(Overlay& o, ImVec2 left_middle, float width, float tall, cons
     list->AddLine({unity, y - mark}, {unity, y + mark}, tint(o, ImVec4(1.0F, 1.0F, 1.0F, 0.45F), open),
                   std::max(1.0F, o.pen.scale));
   }
-  const float radius = half * (1.0F + 0.12F * feel.hover.value + 0.10F * feel.press.value);
-  list->AddCircleFilled({x, y}, radius, tint(o, look.knob_color, open));
+  const float radius = o.px(look.knob) * 0.5F * (1.0F + 0.12F * feel.hover.value + 0.10F * feel.press.value);
+  if (look.knob_width > look.knob) {
+    const float wide = radius * look.knob_width / look.knob;
+    list->AddRectFilled({x - wide, y - radius}, {x + wide, y + radius}, tint(o, look.knob_color, open),
+                        radius);
+  } else {
+    list->AddCircleFilled({x, y}, radius, tint(o, look.knob_color, open));
+  }
   if (look.knob_edge > 0.0F)
     list->AddCircle({x, y}, radius - o.px(look.knob_edge) * 0.5F, tint(o, look.edge_color, open), 0,
                     o.px(look.knob_edge));

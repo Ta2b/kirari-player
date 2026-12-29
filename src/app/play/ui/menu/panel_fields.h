@@ -13,7 +13,7 @@ namespace kirari::app::play::panel {
 float parts_width(std::span<const char* const> names);
 
 // Two or three choices in one control, against the right edge of the field. True if the choice changed.
-bool parts(const std::string& id, int& chosen, std::span<const char* const> names);
+bool parts(const std::string& id, int& chosen, std::span<const char* const> names, bool whole = false);
 
 // The rail of a slider and its knob, over the last item. ratio: the value, from 0 to 1; grab: the width of
 // ImGui's own grab, half of which the knob keeps from each end.

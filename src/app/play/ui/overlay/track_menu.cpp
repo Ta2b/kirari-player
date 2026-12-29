@@ -16,11 +16,7 @@
 #include "app/play/ui/theme.h"
 
 namespace kirari::app::play::overlay {
-namespace {
 
-// Places the next menu above the bar, its right edge (corner 1) or its left one (corner 0) on x: inside the
-// window whatever its size, a longer list scrolls. A long label pushes it the other way rather than out. A
-// button at the top of the window has its menu under it: `edge` is then its top.
 void place_menu(const Overlay& o, float widest_label, float x, float edge, float corner) {
   const ImGuiStyle& style = ImGui::GetStyle();
   const float margin = o.px(8.0F);
@@ -35,6 +31,8 @@ void place_menu(const Overlay& o, float widest_label, float x, float edge, float
   ImGui::SetNextWindowPos({x, edge}, ImGuiCond_Always, {corner, below ? 0.0F : 1.0F});
   ImGui::SetNextWindowSizeConstraints({narrowest, 0.0F}, {width, tallest});
 }
+
+namespace {
 
 // The lines of a design system's menu are taller than ImGui's, which touch.
 void push_line_gap() {
@@ -124,7 +122,8 @@ void subtitle_menu(Overlay& o, float right, float bottom) {
   // The style, the size and the position: looked for here first, where the track is chosen.
   ImGui::Separator();
   ImGui::PushID("settings");
-  if (line(i18n::tr("Subtitle settings…"), false)) o.actions.emplace_back(ToggleSettings{.subtitles = true});
+  if (line(i18n::tr("Subtitle settings…"), false))
+    o.actions.emplace_back(ToggleSettings{.at = SettingsSpot::Subtitles});
   ImGui::PopID();
   ImGui::PopStyleVar();
   ImGui::EndPopup();

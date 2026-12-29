@@ -132,10 +132,6 @@ bool gmfss_available(const SettingsChoices& choices) {
   return !choices.gmfss_versions.empty();
 }
 
-bool interpolation_available(const SettingsChoices& choices) {
-  return choices.rife_available || gmfss_available(choices) || choices.rife_loaded;
-}
-
 void gmfss_state_note(const PlaySettings& d, const SettingsChoices& choices) {
   const auto* chain = choices.chain();
   if (chain == nullptr || !chain->loaded || choices.gmfss_loaded || !choices.rife_loaded) return;
@@ -232,7 +228,7 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   for (const InterpChoice& choice : kInterpLevels) {
     if (level_now == choice.level) shown = level_text(choice);
   }
-  const bool available = interpolation_available(choices) && (!exporting || anime_rate(choices.source_fps));
+  const bool available = choices.interpolates() && (!exporting || anime_rate(choices.source_fps));
   if (!on || !available ||
       (!choices.rife_available && !choices.rife_loaded && d.motion_engine != MotionEngine::Gmfss))
     shown = off_text;
@@ -580,7 +576,7 @@ void auto_limit_note(const PlaySettings& d, const SettingsChoices& choices) {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
-  const bool on = now.num > now.den && interpolation_available(choices);
+  const bool on = now.num > now.den && choices.interpolates();
   // Two boxes, as in Dolphin: what interpolation makes (model, held drawings, motion), then the cadence and
   // what happens if the card does not keep up. Off, everything else is greyed.
   if (panel::begin_boxes()) {
@@ -617,7 +613,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
         i18n::tr("Above ×4 a pair that moves fast needs a RIFE pass per created frame; a fast GPU is needed "
                  "or frames are skipped."));
   }
-  if (!interpolation_available(choices))
+  if (!choices.interpolates())
     note(i18n::tr("No interpolation model found: put a RIFE model in the models folder."));
   if (d.motion_engine == MotionEngine::DistilDrba && !choices.distil_drba_available) {
     note(i18n::tr_format("DistilDRBA model not found in {} ({}); RIFE is used instead.", choices.rife_folder,
@@ -635,7 +631,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
 // everywhere, and play.toml no longer keeps the fused engines or the warp order.
 void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
-  const bool on = now.num > now.den && interpolation_available(choices);
+  const bool on = now.num > now.den && choices.interpolates();
   ImGui::BeginDisabled(!on);
   section(i18n::tr("Trials"));
   strong_middle_checkbox(d);
