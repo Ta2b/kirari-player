@@ -134,13 +134,14 @@ if ! done_marker mesa "$signature"; then
   "$WORK/mesa-venv/bin/pip" install --quiet mako packaging pyyaml
   rm -rf "$WORK/mesa/_build"
   (
-    export PATH="$WORK/mesa-venv/bin:$(brew --prefix llvm)/bin:$(brew --prefix bison)/bin:$PATH"
+    PATH="$WORK/mesa-venv/bin:$(brew --prefix llvm)/bin:$(brew --prefix bison)/bin:$PATH"  # exported above
     # Apple's compiler builds the driver; Homebrew's LLVM only serves its precompiled shaders.
     export CC=/usr/bin/clang CXX=/usr/bin/clang++ OBJC=/usr/bin/clang
     meson setup "$WORK/mesa/_build" "$WORK/mesa" "${MESA_OPTS[@]}"
     meson compile -C "$WORK/mesa/_build"
     meson install -C "$WORK/mesa/_build"
   )
+  install -d "$PREFIX/bin"
   install -m 755 "$WORK/mesa/_build/src/kosmickrisp/kosmicomp" "$PREFIX/bin/"
   mark mesa "$signature"
 fi
