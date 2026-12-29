@@ -1,8 +1,8 @@
 // 3 × 3 Conv with stride 1 through Winograd F(4×W, 3×3) and cooperative matrices: the tiles and their points
 // are those of net_wino_tiles.glsl.
 //
-// A group covers BATCH rows of 16 tiles and every output channel: one subgroup of 32 per 16 of them. It works
-// in three stages, one pair of row points each. The invocations transform the input of these two row points by
+// A group covers BATCH rows of 16 tiles and every output channel, or its share of them where TEAMS groups cover the
+// same tiles: one subgroup of 32 per 16 of them. It works in three stages, one pair of row points each. The invocations transform the input of these two row points by
 // every column point, in float16, into shared memory: matrices of 16 input channels by 16 tiles, tile after
 // tile. Then each subgroup multiplies its 16 × 16 tiles of weights by them, read in the order of use, and adds
 // the result to its output pixels, which stay in registers until the activation. Each lane then has eight
@@ -41,6 +41,7 @@ layout(constant_id = 41) const uint SPLIT = 0;
 // Under SPLIT, the parts of the input channels, that take the three stages in turn: a layer that reads more channels
 // than it writes has the shared memory and the lanes of one that reads as many.
 layout(constant_id = 42) const uint PARTS = 1;
+layout(constant_id = 43) const uint TEAMS = 1;  // groups that share the output channels of the same tiles
 #include "net_conv_gate.glsl"
 #include "net_band.glsl"
 // The first row that the group reads, and its place in the input.
@@ -61,13 +62,14 @@ const uint WIDTH = TILES * TILE_W;         // output columns of a group
 const uint KT = (CIN + 15u) / 16u;         // tiles of 16 input channels
 const uint PART_KT = KT / PARTS;           // of a part
 const uint CQ = 2u * PART_KT;              // packs of eight input channels of a part
-const uint NT = (COUT + 15u) / 16u;        // tiles of 16 output channels: subgroups of the group
+const uint NT = (COUT + 15u) / 16u;        // tiles of 16 output channels
+const uint GROUP_NT = NT / TEAMS;          // of the group, one for each of its subgroups
 const uint UNITS = BATCH * TILES * CQ;     // packs to transform per stage
 const uint TURNS = (UNITS + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
 const uint MATRIX_Q = 32u;                 // uvec4 of a float16 matrix
 const uint STAGE_Q = BATCH * PART_KT * POINTS / (1u + SPLIT) * MATRIX_Q;
 const uint GATE_ROWS = 2u;                 // output rows of v in shared memory at a time
-const uint OUTPUT_Q = (GATE == 1u ? GATE_ROWS * TILE_W : 1u) * NT * MATRIX_Q;
+const uint OUTPUT_Q = (GATE == 1u ? GATE_ROWS * TILE_W : 1u) * GROUP_NT * MATRIX_Q;
 const uint BIAS_ROW = (1u + GATE) * NT * 16u;
 
 // The transformed weights, then the tiles of W1: [input channels / 16][output channels / 16].
@@ -88,6 +90,9 @@ shared uvec4 scratch[STAGE_Q > OUTPUT_Q ? STAGE_Q : OUTPUT_Q];
 
 #include "net_matrix_columns.glsl"
 
+// The first tile of output channels of the group, and that of the subgroup.
+uint first_tile() { return gl_WorkGroupID.z % TEAMS * GROUP_NT; }
+uint own_tile() { return first_tile() + MATRIX_GROUP; }
 // The first output row of the group.
 uint first_row() { return band.from + min(gl_WorkGroupID.y, HOUT) * BATCH * TILE_H; }
 
@@ -136,7 +141,7 @@ void point_products(uint stage, uint u, uint p, uint part, out MatrixSums s[BATC
   [[unroll]] for (uint b = 0u; b < BATCH; ++b) s[b] = matrix_sums(0.0);
   KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < PART_KT; ++k) {
     const MatrixWeights w =
-        matrix_weights(((stage * POINTS + point) * KT + part * PART_KT + k) * NT + MATRIX_GROUP);
+        matrix_weights(((stage * POINTS + point) * KT + part * PART_KT + k) * NT + own_tile());
     [[unroll]] for (uint b = 0u; b < BATCH; ++b) {
       const MatrixValues x = matrix_values((SPLIT == 1u ? k * COLUMN_POINTS + p : (b * KT + k) * POINTS + point) * MATRIX_Q);
       s[b] = matrix_multiply_add(w, x, s[b]);
@@ -223,7 +228,7 @@ void store_values(f16vec2 v[4], uint n, uint y, uint x) {
   const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
   const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
   for (uint e = 0u; e < 8u; ++e) {
-    const uint co = (MATRIX_GROUP * 2u + MATRIX_HALF) * 8u + e;
+    const uint co = (own_tile() * 2u + MATRIX_HALF) * 8u + e;
     if (co >= COUT) return;
     float value = float(v[e / 2u][e % 2u]);
     if (RESIDUAL == 1u) value += KIRARI_LOAD(res, TR, t_index(rd, n, co, y, x));
@@ -239,7 +244,7 @@ uint output_row(uint n, uint row, const Rows tensor, uint group_place) {
 
 // The pack v of the lane, for the pixel (row, x) of the image n; line: the place of its row in the output.
 void store_pack(f16vec2 v[4], uint n, uint row, uint x, uint line) {
-  const uint pack = MATRIX_GROUP * 2u + MATRIX_HALF;
+  const uint pack = own_tile() * 2u + MATRIX_HALF;
   if (PHASES > 1u) {
     const uint phase = pack / PHASE_PACKS;
     const uint pixel = ((n * HOUT + row) * 2u + phase / 2u) * 2u * WOUT + 2u * x + phase % 2u;
@@ -254,8 +259,9 @@ void store_pack(f16vec2 v[4], uint n, uint row, uint x, uint line) {
 }
 
 void store_outputs(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
+  const uint own_first = first_tile() * 16u;
   vec2 own_bias[4];
-  lane_bias(0u, own_bias);
+  lane_bias(own_first, own_bias);
   const uint place = band_row(first_row(), band.dst);
   [[unroll]] for (uint r = 0u; r < BATCH * TILE_H; ++r) {
     const uint row = first_row() + r;
@@ -263,13 +269,13 @@ void store_outputs(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
     const uint line = output_row(n, row, band.dst, place) * WOUT;
     [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
       f16vec2 v[4];
-      lane_outputs(y[r % TILE_H][c][r / TILE_H], own_bias, 0u, BIAS_ROW, MATRIX_GROUP * MATRIX_Q, v);
+      lane_outputs(y[r % TILE_H][c][r / TILE_H], own_bias, own_first, BIAS_ROW, MATRIX_GROUP * MATRIX_Q, v);
       const uint x = x0 + MATRIX_PIXEL * TILE_W + c;
       if (x < WOUT) {
         if (PACKED) {
           store_pack(v, n, row, x, line);
         } else if (PLANES) {
-          const uint first = (MATRIX_GROUP * HOUT + row) * 4u + MATRIX_HALF * 2u;
+          const uint first = (own_tile() * HOUT + row) * 4u + MATRIX_HALF * 2u;
           const uvec4 two = activated(v);
           dst2.v[first * WOUT + x] = two.xy;
           dst2.v[(first + 1u) * WOUT + x] = two.zw;
@@ -393,7 +399,7 @@ void run_part(uint n, uint part, bool inside, inout MatrixSums y[TILE_H][MAX_W][
 }
 
 void main() {
-  const uint n = min(gl_WorkGroupID.z, N - 1u);
+  const uint n = min(gl_WorkGroupID.z / TEAMS, N - 1u);
   const uint x0 = min(gl_WorkGroupID.x, WOUT) * WIDTH;
   const uint y0 = first_row();
   first_read = max(y0, PT) - PT;

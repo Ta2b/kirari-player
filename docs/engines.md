@@ -497,6 +497,12 @@ in shared memory, as `cN_wino` does; the network then reads and writes a fifth l
   128 → 64 needs 12 KB instead of 49 and 192 registers instead of 256, hence eight groups at once instead of two, and
   its 256 → 128 and 384 → 192 enter the list. A group that would still take more than 32 KB leaves the first place to
   the tiles of 4 × 2.
+- On a small image, several groups share the output channels of the same tiles (`TEAMS`, `matrix_wino_teams`): with
+  192 channels at 34 × 60, 18 groups of 12 subgroups left most of the card idle. Each group transforms the whole input
+  again, so more of them soon cost more than they save. On an L4 at 900 MHz, in microseconds, by 1, 2, 3, 4 and 6
+  groups: 137, 84, 95, 106 and 117 for that layer; 106, 77 and 88 by 1, 2 and 4 for 128 channels; at 136 × 240, 64
+  channels only lose, 142 to 161. The estimate of `matrix_wino_teams` finds the best of the last two, and three groups
+  instead of two for the first. Not yet timed on a Radeon, where the duel of the first opening still compares the layer with the direct kernels.
 - It runs by bands of rows ("In waves", below), its gate included, and so do the first layer of SPAN and its closing
   1 × 1 (`net_conv_ends_columns.comp`, `net/conv_ends.h`), without shared memory or barrier: a subgroup for sixteen
   outputs, sixteen pixels at a time. The image goes straight to its three planes.
