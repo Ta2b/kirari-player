@@ -302,7 +302,8 @@ where they pay off:
   once the card has reached 3.1 GHz. On RDNA 4, where a product of 8-bit integers costs half of one of float16, queries
   and keys are compared in 8 bits there too, 128 values of each scaled on their own; float16 follows when the comparison
   refuses it. On the network's weights, the same bytes multiplied on an L4 leave the tokens at 47.6 and 44.8 dB, against
-  47.3 and 44.4 for NVIDIA's kernels and 56.0 and 54.9 in float16; their time on a Radeon is not measured.
+  47.3 and 44.4 for NVIDIA's kernels and 56.0 and 54.9 in float16. On an R9700 they take GMFlow at 1080p from 15.6 to
+  14.1 ms, the blocks in shared memory being in the order of the lanes ("Matrices in shared memory", below).
   The dense network stays in float16: its first matrix in 8 bits, on five passages of an anime at 576 lines, moves the
   flow away from the exact one by 0.009 to 0.49 pixel on average, against 0.007 to 0.23 with the keys alone, for at most
   a tenth of the pair (computed). Two tiles of tokens to a subgroup, to read its weights half as often, need float16 sums
@@ -515,6 +516,14 @@ in shared memory, as `cN_wino` does; the network then reads and writes a fifth l
   weights 15, and the outputs the rest; a tensor that stays in the cache saves 15. ACO's cycles announce 125 µs: they
   leave out the width of the loads. A subgroup that keeps two tiles of 16 outputs, to read the values half as often,
   loses 7 to 40 %.
+- **Matrices in shared memory.** RADV reads shared memory eight bytes to a lane at a time (its 128-bit loads are slow).
+  Two such reads of a pixel's sixteen bytes make the 32 lanes meet in half of the banks: a compute unit of an R9700 takes
+  15 cycles for a matrix, 4 when the first halves of the 32 lines come before the last ones. A product takes 16 cycles of
+  each of its two vector units. Under `COLUMNS_HELD` the lanes read their own lines in that order
+  (`net_matrix_columns.glsl`, `kernels/glsl/gmflow_columns.glsl`). Isolated kernels at 3.1 GHz, in microseconds: 64 → 64
+  at 384 × 640, 97 → 83; 128 → 128 at 192 × 320, 82 → 68; 192 → 192 at 96 × 160, 71 → 55; GMFlow's dense network, 295 →
+  225; its attention, 63 → 52. A pair of GMFSS Fortuna Union at 720p goes from 10.3 to 9.2 ms, a created image from 8.7
+  to 7.9. Two or four groups in one, to share the reads of the weights, lose 24 and 40 %.
 - **On NVIDIA cards it loses to `cN_wino`**, at 900 MHz and 540 × 960: 64 → 64 in 2.64 ms against 2.96 here on a T4, 1.05
   against 1.14 on an L4; 48 → 48 in 1.69 against 1.93, and 0.56 against 0.74. Each group reads its weights again, 0.8 to
   1.2 KB per pixel. Only SPAN's first layer gains (12 → 64 on an L4: 0.54 ms, 0.39 here), and the whole network does not.
@@ -767,6 +776,14 @@ the grade's, stay on its graphics queue: on the compute family they slowed the n
 playback with the grade went from about 35 to 104 fps once they moved (RTX 4070 Ti, ABBA). Compute families
 remain in use for the engines when the graphics family has a single queue (AMD, Intel), where the effect is
 still to be measured.
+
+A card's governor sees a video's load as light: an R9700 under RADV goes down from 2.8 to 1.7 GHz ten seconds into
+GMFSS AnimeRun at 720p, whether the card or the processor decodes. While interpolation in motion runs short of it, the
+player asks amdgpu for the card's steady clock (`core/clock_hold.h`, `player/card_clock.h`: 2.2 GHz there), and gives it
+back on still shots. Over the same minute, one run of each, nothing presented: 95.5 then 105.2 frames per second in
+motion, a pair at p95 in 19.5 then 12.0 ms, 123 then 193 W on average, 46 then 48 W on held drawings. Held all along, it
+takes 149 W on them. "Raise the card's clock in motion" (Video > General > Advanced) turns it off. Discrete Radeons under
+Linux only.
 
 ## SPAN reuse on held drawings
 

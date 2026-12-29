@@ -327,6 +327,18 @@ constexpr std::array kSettingsPages{
     Entry{"the kernels are checked", "les noyaux sont vérifiés"},
     Entry{"the kernels serve without their check", "les noyaux servent sans vérification"},
     Entry{"Check the kernels", "Vérifier les noyaux"},
+    Entry{"Raise the card's clock in motion", "Accélérer la carte pendant le mouvement"},
+    Entry{"Left alone, a Radeon lowers its clock during a video, and interpolation then makes fewer frames. "
+          "Kirari "
+          "asks the card for a steady high clock while the picture moves and the card falls behind, and "
+          "gives it back "
+          "on still shots. The card uses more power during motion. Recommended: on.",
+          "Laissée seule, une Radeon baisse sa fréquence pendant une vidéo, et l'interpolation crée alors "
+          "moins "
+          "d'images. Kirari demande à la carte une fréquence haute et stable tant que l'image bouge et que "
+          "la carte "
+          "ne suit pas, et la lui rend sur les plans fixes. La carte consomme plus pendant le mouvement. "
+          "Recommandé : activé."},
     Entry{
         "The first time a model opens at a given size, each layer is compared with the plain kernel and "
         "the network's precision is judged; a wrong or too lossy layer falls back. Off: nothing is checked, "

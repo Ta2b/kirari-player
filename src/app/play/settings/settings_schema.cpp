@@ -350,6 +350,7 @@ std::vector<Entry> make_schema() {
       value("video", "speed_before_precision", A::Restart, field(&P::fast_precision)),
       value("video", "kernel_check", A::Reload, field(&P::kernel_check)),
       value("video", "gpu", A::Restart, field(&P::gpu)),
+      value("video", "raise_card_clock", A::Live, field(&P::card_clock)),
       named("video", "scaler", A::Live, field(&P::final_scaler), kFinalScalerCount),
       value("video", "deband", A::Live, field(&P::deband)),
       named("video", "true_black", A::Live, field(&P::oled_black), kOledBlackCount),

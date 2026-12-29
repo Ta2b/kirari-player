@@ -10,7 +10,10 @@
 // any driver allows.
 //
 // A tile is 32 tokens side by side; a token, sixteen lines of eight float16 channels. A block is a matrix of
-// 16 × 16 float16 by rows in shared memory, 32 lines in a row: no two lanes meet in a bank.
+// 16 × 16 float16 by rows in shared memory, 32 lines in a row. Under kColumns a lane reads its own line of a block,
+// and the first halves of the 32 lines come before the second ones: a Radeon reads eight bytes to a lane at a time,
+// which then follow each other, 4 cycles for a block on RDNA 4. Side by side, the lanes would meet in half of the
+// banks: 15 cycles, more than the product that takes it.
 #ifndef KIRARI_GMFLOW_COLUMNS_GLSL
 #define KIRARI_GMFLOW_COLUMNS_GLSL
 
@@ -114,6 +117,44 @@ FACTOR_B factor_of(float values[8]) {
   coopMatLoad(factor, crossing, gl_SubgroupID * 64u, 2, BY_COLUMNS);
   return factor;
 }
+// --- Blocks in shared memory ---
+
+// The kernel says how many lines it keeps there before it includes this file.
+#ifdef KIRARI_SHARED_LINES
+shared uvec2 places[2u * (KIRARI_SHARED_LINES)];
+
+// The line of a block that a lane holds in a factor.
+uint own_line() {
+  return column() * 2u + lower_half();
+}
+void put_line(uint block, uint line, uvec4 v) {
+  const uint first = 2u * block + (kColumns ? line : 2u * line);
+  places[first] = v.xy;
+  places[first + (kColumns ? kBlock : 1u)] = v.zw;
+}
+FACTOR_A block_factor(uint block) {
+  FACTOR_A factor;
+  if (kColumns) {
+    const uint first = 2u * block + own_line();
+    const uvec4 line = uvec4(places[first], places[first + kBlock]);
+    factor = FACTOR_A(0.0hf);
+    EACH(e, 8u) factor[e] = halves(line[e >> 1u])[e & 1u];
+  } else {
+    coopMatLoad(factor, places, 2u * block, 4, BY_ROWS);
+  }
+  return factor;
+}
+void put_factor(uint block, FACTOR_A factor) {
+  if (kColumns) {
+    uvec4 line;
+    EACH(j, 4u) line[j] = packFloat2x16(f16vec2(factor[2u * j], factor[2u * j + 1u]));
+    put_line(block, own_line(), line);
+  } else {
+    coopMatStore(factor, places, 2u * block, 4, BY_ROWS);
+  }
+}
+#endif
+
 void line_values(uvec4 line, out float values[8]) {
   EACH(j, 4u) {
     const vec2 pair = unpackHalf2x16(line[j]);

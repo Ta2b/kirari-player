@@ -83,11 +83,12 @@ struct SettingsChoices {
   // takes ArtCNN C4F16 (auto_config.h: Machine::matrices) and the menu flags them. False at export, outside
   // real time.
   bool slow_networks = false;
-  bool hdr_output = true;                       // the screen receives PQ (otherwise neither native HDR nor
-                                                // grade)
-  int auto_peak = 0;                            // the screen's automatic peak, in nits
-  bool kde_session = false;                     // KDE brightens a PQ picture (system_peak.h)
-  bool hdr_switch = false;                      // "System HDR during playback" works here (playback_hdr.h)
+  bool card_clock_offered = false;  // this card can be asked for its steady clock (player/card_clock.h)
+  bool hdr_output = true;           // the screen receives PQ (otherwise neither native HDR nor
+                                    // grade)
+  int auto_peak = 0;                // the screen's automatic peak, in nits
+  bool kde_session = false;         // KDE brightens a PQ picture (system_peak.h)
+  bool hdr_switch = false;          // "System HDR during playback" works here (playback_hdr.h)
   std::vector<core::EngineId> switchable;       // installed SPAN and RIFE engines (engine_switch.h)
   std::optional<core::EngineId> engine_in_use;  // the loaded library's; without a video, the next one's
   std::string engine_note;                      // the preferred engine does not run on this GPU: why

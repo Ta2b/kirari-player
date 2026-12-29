@@ -197,7 +197,7 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
   gpu_choice(gpu, choices.gpus);
 }
 
-void engines_advanced(const SettingsChoices& choices, bool& kernel_check) {
+void engines_advanced(const SettingsChoices& choices, bool& kernel_check, bool& card_clock) {
   if (!choices.engine_in_use) return;
   section(i18n::tr("Engines"));
   const bool cuda = choices.engine_in_use == core::EngineId::Cuda;
@@ -214,6 +214,13 @@ void engines_advanced(const SettingsChoices& choices, bool& kernel_check) {
                                "and stabilization keep full-precision sums, and the upscaler can take "
                                "a quarter more time. Recommended: on."),
        .apply = panel::Apply::Reload});
+  if (!choices.card_clock_offered) return;
+  panel::check(
+      i18n::tr("Raise the card's clock in motion"), card_clock, panel::defaults().card_clock,
+      {.body = i18n::tr("Left alone, a Radeon lowers its clock during a video, and interpolation then makes "
+                        "fewer frames. Kirari asks the card for a steady high clock while the picture moves "
+                        "and the card falls behind, and gives it back on still shots. The card uses more "
+                        "power during motion. Recommended: on.")});
 }
 
 void stages_note(const SettingsChoices& choices, std::vector<Input>& actions) {

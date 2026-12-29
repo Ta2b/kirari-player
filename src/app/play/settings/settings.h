@@ -148,6 +148,9 @@ struct PlaySettings : ChainSettings {
   // (gpu::BackendInit::kernel_check). Unticked (Video > General > Advanced), like --no-kernel-check, the
   // kernels serve without being judged, and Vulkan keeps float sums for interpolation and TemporalFix.
   bool kernel_check = true;
+  // "Raise the card's clock in motion" (Video > General > Advanced): a Radeon under Linux is asked for its
+  // steady high clock while interpolation runs short of it (player/card_clock.h). Applies live.
+  bool card_clock = true;
   // At the end of the video, play the next one in the folder (natural order of names) while it goes on with
   // the series (EpisodesBeside), whether the video was opened from the home screen or not; applies live, with
   // the end card.

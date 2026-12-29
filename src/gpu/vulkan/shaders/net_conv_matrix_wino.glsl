@@ -66,7 +66,7 @@ const uint NT = (COUT + 15u) / 16u;        // tiles of 16 output channels
 const uint GROUP_NT = NT / TEAMS;          // of the group, one for each of its subgroups
 const uint UNITS = BATCH * TILES * CQ;     // packs to transform per stage
 const uint TURNS = (UNITS + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
-const uint MATRIX_Q = 32u;                 // uvec4 of a float16 matrix
+const uint MATRIX_Q = 64u;                 // uvec2 of a float16 matrix
 const uint STAGE_Q = BATCH * PART_KT * POINTS / (1u + SPLIT) * MATRIX_Q;
 const uint GATE_ROWS = 2u;                 // output rows of v in shared memory at a time
 const uint OUTPUT_Q = (GATE == 1u ? GATE_ROWS * TILE_W : 1u) * GROUP_NT * MATRIX_Q;
@@ -86,8 +86,9 @@ layout(std430, binding = 5) writeonly buffer Dst4 { uvec4 v[]; } dst4;
 layout(std430, binding = 5) writeonly buffer Dst2 { uvec2 v[]; } dst2;
 
 // The transformed input of a stage, then v (GATE) or the outputs on their way to the lanes.
-shared uvec4 scratch[STAGE_Q > OUTPUT_Q ? STAGE_Q : OUTPUT_Q];
+shared uvec2 scratch[STAGE_Q > OUTPUT_Q ? STAGE_Q : OUTPUT_Q];
 
+#define MATRIX_SCRATCH
 #include "net_matrix_columns.glsl"
 
 // The first tile of output channels of the group, and that of the subgroup.
@@ -106,7 +107,7 @@ void transform(const bool ends, uint stage, uint n, uint b, uint t, uint q, cons
   [[unroll]] for (uint u = 0u; u < 2u; ++u) {
     [[unroll]] for (uint p = 0u; p < COLUMN_POINTS; ++p) {
       const uint matrix = (b * KT + q / 2u) * POINTS + u * COLUMN_POINTS + p;
-      scratch[matrix * MATRIX_Q + t * 2u + q % 2u] = transformed[u][p];
+      put_line(matrix * MATRIX_Q, t * 2u + q % 2u, transformed[u][p]);
     }
   }
 }
@@ -125,7 +126,7 @@ void store_split(uint u) {
   const uint i = gl_LocalInvocationIndex, t = i / CQ % TILES, q = i % CQ;
   if (i >= UNITS) return;
   [[unroll]] for (uint p = 0u; p < COLUMN_POINTS; ++p)
-    scratch[((q / 2u) * COLUMN_POINTS + p) * MATRIX_Q + t * 2u + q % 2u] = transformed[u][p];
+    put_line(((q / 2u) * COLUMN_POINTS + p) * MATRIX_Q, t * 2u + q % 2u, transformed[u][p]);
 }
 void transform_split(const bool ends, uint stage, uint n, uint part, const bool inside) {
   const uint i = gl_LocalInvocationIndex;
@@ -303,7 +304,7 @@ void store_gated(uint n, uint r, uint x0, uint res_place, uint dst_place, vec2 o
     s[c] = matrix_sums(0.0);
     KIRARI_PRODUCTS_LOOP for (uint k = 0u; k < NT; ++k)
       s[c] = matrix_multiply_add(w[k], matrix_values(gate_values(pixel, k)), s[c]);
-    v[c] = scratch[gate_values(pixel, MATRIX_GROUP) + MATRIX_LINE];
+    v[c] = get_line(gate_values(pixel, MATRIX_GROUP), MATRIX_LINE);
   }
   // Every subgroup has read the v of this row: the sums take their place.
   if (COLUMNS_HELD == 0u) barrier();
@@ -341,7 +342,7 @@ void store_block(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
         const uint at = gate_values(r % GATE_ROWS * TILE_W + c, MATRIX_GROUP);
         f16vec2 v[4];
         lane_outputs(y[r % TILE_H][c][r / TILE_H], own_bias, 0u, BIAS_ROW, at, v);
-        scratch[at + MATRIX_LINE] = activated(v);
+        put_line(at, MATRIX_LINE, activated(v));
       }
     }
     barrier();
