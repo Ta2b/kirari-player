@@ -12,7 +12,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#elifdef __linux__
+#elif defined(__linux__)
 #include <linux/capability.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -67,7 +67,7 @@ class Unreadable {
   fs::path file_;
 #ifdef _WIN32
   HANDLE held_ = INVALID_HANDLE_VALUE;
-#elifdef __linux__
+#elif defined(__linux__)
   __user_cap_header_struct header_{.version = _LINUX_CAPABILITY_VERSION_3, .pid = 0};
   __user_cap_data_struct saved_[2]{};
   bool lowered_ = false;
