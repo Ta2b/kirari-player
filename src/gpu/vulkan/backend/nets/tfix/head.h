@@ -32,6 +32,7 @@ struct TfixHeadCut {
   bool cells_in_columns = false;                  // Matrices, under KIRARI_HEAD_COLUMNS: weights_columns too
   std::uint32_t groups = 64;                      // that share the rows of a launch
   net::MatrixForm form = net::MatrixForm::Whole;  // on matrices
+  std::uint32_t cells = 4;                        // of Halves, across a strip: 4, or 7 in 48 KB
   BufferView scratch;  // what the emulated form shares, too much for a CPU driver: kTfixHeadScratch per group
 };
 inline constexpr VkDeviceSize kTfixHeadScratch = 49'920;

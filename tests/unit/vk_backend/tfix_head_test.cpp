@@ -114,6 +114,8 @@ TEST_CASE("Fused TemporalFix: the head in one launch follows its three Convs in 
   std::uint32_t seed = 0;
   for (const Size& size : sizes) {
     check_head(rig, size.height, size.width, {.groups = size.groups}, ++seed);
+    if (rig.target.max_shared_memory >= 49'152)
+      check_head(rig, size.height, size.width, {.groups = size.groups, .cells = 7}, seed);
     for (const net::MatrixForm form : forms) {
       check_head(rig, size.height, size.width,
                  {.kernel = TfixHeadKernel::Matrices,
@@ -149,6 +151,12 @@ TEST_CASE("Fused TemporalFix: the head refuses layers that its kernels do not kn
   auto cut = tfix_head_cut(target, head);
   REQUIRE(cut);
   CHECK(cut->kernel == TfixHeadKernel::Halves);
+  CHECK(cut->cells == 7);
+  target.max_shared_memory = 32768;
+  cut = tfix_head_cut(target, head);
+  REQUIRE(cut);
+  CHECK(cut->cells == 4);
+  target.max_shared_memory = 49152;
   target.matrix_units = target.matrix_first = target.matrix_f16_acc = true;
   cut = tfix_head_cut(target, head);
   REQUIRE(cut);

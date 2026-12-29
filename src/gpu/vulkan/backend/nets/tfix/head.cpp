@@ -64,52 +64,51 @@ double weight4(std::size_t k, std::size_t tap) {
 
 namespace halves {
 
-// A lane per layer, point of the rows of a cell and pair of outputs.
+// An invocation per point of a cell, F(4, 3) on the rows and F(2, 3) on the columns, and pair of outputs.
 constexpr std::size_t kPairs = kFeatures / 2;
-constexpr std::size_t kLayer = kPoints4 * kPairs;
-constexpr std::size_t kLanes = 2 * kLayer;
-constexpr std::uint32_t kGroups = 2;  // of a compute unit, which share its registers
-constexpr std::uint32_t kSharedBytes = 25'408;
-// What a lane holds, in pairs of halves: by inputs then by rows of taps, its weights. In the first layer, the
-// biases of the layer whose pixels it computes, from this place on.
-constexpr std::size_t kHeld = kFeatures * kTaps;
-constexpr std::size_t kBias = static_cast<std::size_t>(kernels::kTfixConf) * kTaps;
-constexpr std::size_t kPack = 4;  // pairs of channels that a lane carries
-// The lanes before carry the first layer's pixels, the others the second's.
-constexpr std::size_t kFirstRelay = 32;
+constexpr std::size_t kLanes = kPoints2 * kPoints4 * kPairs;
+constexpr std::uint32_t kGroups = 1;  // of a compute unit, whose registers one fills
+// The cells across a strip; what they share: the points of theirs and of one more, then the sums of the last
+// layer.
+constexpr std::uint32_t kFewCells = 4;
+constexpr std::uint32_t kManyCells = 7;
+constexpr std::uint32_t shared_bytes(std::uint32_t cells) {
+  return (((2 * cells) + 1) * 3072) + (cells * 384);
+}
+// What it holds, in pairs of halves: by inputs, its weights of the first two layers, by whole vectors.
+constexpr std::size_t kSeen = kernels::kTfixConf;
+constexpr std::size_t kHeld = (kSeen + kFeatures + 3) / 4 * 4;
+// After them, for each pair of channels, the biases of the first two layers and the last one's taps.
+constexpr std::size_t kNumbers = 12;
 
-// What each lane holds, then the last layer's weights.
+// What each invocation holds, then the numbers of the pairs.
 std::vector<std::uint16_t> weights_of(const net::ConvConfidence& head) {
-  std::vector<std::uint16_t> out;
-  out.reserve((kLanes * kHeld * 2) + (kTaps * kTaps * kFeatures));
-  out.assign(kLanes * kHeld * 2, 0);
-  const auto place = [](std::size_t lane, std::size_t word, std::size_t of_two) {
-    return (((lane * kHeld) + word) * 2) + of_two;
-  };
-  for (std::size_t lane = 0; lane < kLanes; ++lane) {
-    const net::ConvHead& conv = head[lane / kLayer];
-    const std::size_t point = lane % kLayer / kPairs;
-    for (std::size_t of_two = 0; of_two < 2; ++of_two) {
-      const std::size_t output = (2 * (lane % kPairs)) + of_two;
-      for (std::size_t c = 0; c < static_cast<std::size_t>(conv.in_channels); ++c) {
-        for (std::size_t row = 0; row < kTaps; ++row) {
-          const float* const taps = taps_of(conv, output, c) + (row * kTaps);
-          double w = 0.;
-          for (std::size_t tap = 0; tap < kTaps; ++tap)
-            w += weight4(point, tap) * static_cast<double>(taps[tap]);
-          out[place(lane, (c * kTaps) + row, of_two)] = half(w);
+  std::vector<std::uint16_t> out(((kLanes * kHeld) + (kPairs * kNumbers)) * 2, 0);
+  for (std::size_t l = 0; l < 2; ++l) {
+    for (std::size_t o = 0; o < kFeatures; ++o) {
+      for (std::size_t c = 0; c < static_cast<std::size_t>(head[l].in_channels); ++c) {
+        const float* const taps = taps_of(head[l], o, c);
+        for (std::size_t x = 0; x < kPoints4; ++x) {
+          std::array<double, kTaps> column{};
+          for (std::size_t tap = 0; tap < kTaps * kTaps; ++tap)
+            column[tap / kTaps] += weight4(x, tap % kTaps) * static_cast<double>(taps[tap]);
+          const std::array<double, kPoints2> both = points2(column[0], column[1], column[2]);
+          for (std::size_t y = 0; y < kPoints2; ++y) {
+            const std::size_t lane = (((y * kPoints4) + x) * kPairs) + (o / 2);
+            out[(((lane * kHeld) + (l * kSeen) + c) * 2) + (o % 2)] = half(both[y]);
+          }
         }
       }
     }
-    if (lane >= kLayer) continue;
-    const std::vector<float>& bias = head[lane < kFirstRelay ? 0 : 1].bias;
-    for (std::size_t i = 0; i < 2 * kPack; ++i)
-      out[place(lane, kBias + (i / 2), i % 2)] =
-          half(static_cast<double>(bias[(lane % kPack * 2 * kPack) + i]));
   }
-  for (std::size_t tap = 0; tap < kTaps * kTaps; ++tap)
-    for (std::size_t c = 0; c < kFeatures; ++c)
-      out.push_back(half(static_cast<double>(taps_of(head[2], 0, c)[tap])));
+  for (std::size_t c = 0; c < kFeatures; ++c) {
+    const auto put = [&](std::size_t number, double v) {
+      out[(((kLanes * kHeld) + (c / 2 * kNumbers) + number) * 2) + (c % 2)] = half(v);
+    };
+    for (std::size_t l = 0; l < 2; ++l) put(l, static_cast<double>(head[l].bias[c]));
+    for (std::size_t tap = 0; tap < kTaps * kTaps; ++tap)
+      put(2 + tap, static_cast<double>(taps_of(head[2], 0, c)[tap]));
+  }
   return out;
 }
 
@@ -286,8 +285,11 @@ std::optional<TfixHeadCut> tfix_head_cut(const net::Target& target, const net::C
                          .groups = (by_columns ? matrices::kGroupsByColumns : matrices::kGroups) * units,
                          .form = form};
   }
-  if (!target.few_registers && holds(halves::kSharedBytes, halves::kLanes))
-    return TfixHeadCut{.kernel = TfixHeadKernel::Halves, .groups = halves::kGroups * units};
+  if (!target.few_registers)
+    for (const std::uint32_t cells : {halves::kManyCells, halves::kFewCells})
+      if (holds(halves::shared_bytes(cells), halves::kLanes))
+        return TfixHeadCut{
+            .kernel = TfixHeadKernel::Halves, .groups = halves::kGroups * units, .cells = cells};
   return std::nullopt;
 }
 
@@ -314,18 +316,17 @@ Done record_tfix_fused_head(PipelineCache& pipelines, Recorder& recorder, const 
   const std::array constants{window.hwc,
                              static_cast<std::uint32_t>(kernels::tfix_head_supports(
                                  window.size.height, window.size.width, window.hwc)),
-                             cut.weights_columns ? 1U : 0U};
+                             on_matrices ? std::uint32_t{cut.weights_columns} : cut.cells};
   const std::array views{window.zone, weights.weights(), weights.bias(), cut.scratch};
   const auto buffers = std::span(views).first(cut.form == net::MatrixForm::Emulated ? 4 : 3);
-  return record_launch(
-      pipelines, recorder,
-      {.shader = shader,
-       .constants = std::span(constants).first(cut.kernel == TfixHeadKernel::Matrices ? 3 : 2),
-       .buffers = buffers,
-       .images = {},
-       .push = detail::bytes_of(push),
-       .groups = {cut.groups, 1, 1},
-       .subgroup_size = on_matrices ? net::matrix_form_subgroup(cut.form) : 0});
+  return record_launch(pipelines, recorder,
+                       {.shader = shader,
+                        .constants = std::span(constants).first(cut.kernel == TfixHeadKernel::Teams ? 2 : 3),
+                        .buffers = buffers,
+                        .images = {},
+                        .push = detail::bytes_of(push),
+                        .groups = {cut.groups, 1, 1},
+                        .subgroup_size = on_matrices ? net::matrix_form_subgroup(cut.form) : 0});
 }
 
 }  // namespace kirari::gpu::vk
