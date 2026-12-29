@@ -1,5 +1,6 @@
 #include "gpu/vulkan/backend/device/profile.h"
 
+#include <cstdlib>
 #include <algorithm>
 #include <format>
 #include <span>
@@ -143,7 +144,7 @@ DeviceProfile profile_device(const VkContext& context) {
   profile.target = net::Target{
       .f16_storage = f.storage_buffer_16bit,
       // Pascal runs float16 at 1/64 of the speed of float, where its driver lists it.
-      .f16_math = f.storage_buffer_16bit && f.shader_float16 && profile.family != GpuFamily::NvidiaPascal,
+      .f16_math = f.storage_buffer_16bit && f.shader_float16 && profile.family != GpuFamily::NvidiaPascal && std::getenv("KIRARI_AB_NO_F16") == nullptr,
       .matrix_units = offered,
       .matrix_first = offered && !profile.matrix_unlisted,
       .matrix_f16_acc = offered && tiles.f16_sums,

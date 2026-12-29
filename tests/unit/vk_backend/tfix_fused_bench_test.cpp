@@ -5,6 +5,7 @@
 //   kirari_vk_backend_tests "[.tfix_fused_bench]"
 #include <array>
 #include <chrono>
+#include <cstdlib>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -66,7 +67,7 @@ double timed(VulkanBackend& backend, Engine& engine, std::span<const Tensor> inp
 TEST_CASE("Fused TemporalFix: time of the window at 1920 × 1080", "[.tfix_fused_bench]") {
   const fs::path model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
   if (!fs::is_regular_file(model)) SKIP("TemporalFix model missing: " << model.string());
-  const bool matrices = GENERATE(true, false);
+  const bool matrices = std::getenv("KIRARI_AB_M") != nullptr;
   const bool half = GENERATE(true, false);
   const bool profile = GENERATE(false, true);  // its timestamps take time: the pass is timed without them
   TempDir dir("kirari-tfix-fused-bench");

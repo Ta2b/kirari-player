@@ -1,6 +1,7 @@
 // A separable layer in one launch; the contract is in conv_separable.h.
 #include "gpu/vulkan/backend/net/conv_separable.h"
 
+#include <cstdlib>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -103,7 +104,7 @@ std::vector<std::byte> registers_of(const lower::Tensor& w, std::size_t channels
 bool held_separable(const Target& target) {
   constexpr std::uint32_t kLanes = 128;  // four teams of 64 channels
   constexpr std::uint32_t kShared = 2 * 16 * 9 * 16;
-  return !target.matrix_units && target.resident && target.nvidia_tiles &&
+  return !target.matrix_units && target.resident && (target.nvidia_tiles || std::getenv("KIRARI_AB_HELD") != nullptr) &&
          target.max_workgroup_invocations >= kLanes && target.max_shared_memory >= kShared;
 }
 

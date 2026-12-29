@@ -8,6 +8,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <format>
 #include <iostream>
 #include <string>
@@ -364,5 +365,40 @@ TEST_CASE("Bench: windows against the other matrix kernels on GridNet's layers",
                             Enlarged{.cin = 128, .cout = 64, .h = 272, .w = 480}}) {
     const kirari::lower::Graph graph = enlarged(s);
     bench(graph, enlarging(graph), std::format("{} → {}, enlarged, {} × {}", s.cin, s.cout, s.h, s.w));
+  }
+}
+
+#include <fstream>
+#include <sstream>
+// Lab: the settings of a file, "cin cout h w stride variant a,b,c".
+TEST_CASE("Lab: settings of a file", "[.lab_file]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  vk::DeviceProfile profile = vk::profile_device(*rig.context);
+  if (std::getenv("KIRARI_AB_M") == nullptr)
+    profile.target.matrix_units = profile.target.matrix_first = profile.target.matrix_f16_acc = false;
+  vk::net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                           {.warmup = 24, .passes = 7, .repeats = 1}, {});
+  std::ifstream file(std::getenv("KIRARI_AB_L"));
+  std::string line;
+  while (std::getline(file, line)) {
+    std::istringstream in(line);
+    Windowed w{.act = "LeakyRelu", .residual = false};
+    vk::net::KernelChoice c;
+    std::string list;
+    if (!(in >> w.cin >> w.cout >> w.h >> w.w >> w.stride >> c.variant >> list)) continue;
+    std::istringstream values(list);
+    for (std::string v; std::getline(values, v, ',');)
+      c.tuning.push_back(static_cast<std::uint32_t>(std::stoul(v)));
+    const auto graph = windowed(w);
+    if (c.tuning.size() == 1) {
+      for (const vk::net::KernelChoice& k : require_value(vk::net::candidates(graph, 1, profile.target)))
+        std::cout << "  " << k.variant << " " << vk::net::tuning_text(k) << "\n";
+      continue;
+    }
+    const auto m = tuner.measure(graph, 1, c);
+    std::cout << std::format("{:<60} {}\n", line,
+                             m ? std::format("{:9.1f} ± {:.1f}", m->median_us, m->spread_us) : "refused")
+              << std::flush;
   }
 }

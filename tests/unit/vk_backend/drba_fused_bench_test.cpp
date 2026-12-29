@@ -5,6 +5,7 @@
 //   kirari_vk_backend_tests "[.drba_fused_bench]"
 #include <array>
 #include <chrono>
+#include <cstdlib>
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -39,12 +40,12 @@ TEST_CASE("Fused DistilDRBA: time of a pass at 1920 × 1088", "[.drba_fused_benc
   // log. With and without cooperative matrices (--vk-no-matrix); with matrices, the playback recipe or block
   // 2 outside the strict gate (float16 sums allowed, like the tail of the native CUDA kernel); the image, or
   // the motion variant (the flow and the mask, the playback one when SPAN follows).
-  const bool matrices = GENERATE(true, false);
-  const bool sums16 = GENERATE(false, true);
-  const bool motion = GENERATE(false, true);
+  const bool matrices = std::getenv("KIRARI_AB_M") != nullptr;
+  const bool sums16 = false;
+  const bool motion = GENERATE(true);
   if (!matrices && sums16) SKIP("float16 sums of block 2: with matrices only");
   const std::uint32_t trials = matrices ? 0U : kTrialVkNoMatrix;
-  const bool profile = GENERATE(false, true);  // its timestamps take time: the pass is timed without them
+  const bool profile = GENERATE(true);  // its timestamps take time: the pass is timed without them
   // The backend's log on the output: the dispatch profile goes there at unload.
   auto created = VulkanBackend::create(
       BackendInit{.cache_dir = dir.path() / "cache",
@@ -52,7 +53,7 @@ TEST_CASE("Fused DistilDRBA: time of a pass at 1920 × 1088", "[.drba_fused_benc
                   .trials = trials},
       {.autotune = true,
        .profile_dispatches = profile,
-       .strict_precision = true,
+       .strict_precision = false,
        .drba_tail_strict = !sums16});
   if (!created) SKIP("no Vulkan: " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);

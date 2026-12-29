@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdlib>
 #include <format>
 #include <span>
 #include <string_view>
@@ -44,7 +45,7 @@ constexpr std::array<std::size_t, 3> kValues{4, 4, 5};  // of the others, by gro
 }  // namespace
 
 bool rife_holds_weights(const net::Target& target) {
-  return target.resident && target.nvidia_tiles;
+  return target.resident && (target.nvidia_tiles || std::getenv("KIRARI_AB_HELD") != nullptr);
 }
 
 net::Target rife_held_target(const net::Target& device, bool strict) {

@@ -1,5 +1,6 @@
 #include "gpu/vulkan/backend/nets/tfix/head.h"
 
+#include <cstdlib>
 #include <array>
 #include <cstddef>
 #include <span>
@@ -269,6 +270,7 @@ KernelWeights weights_of(const net::ConvConfidence& head) {
 
 std::optional<TfixHeadCut> tfix_head_cut(const net::Target& target, const net::ConvConfidence& head) {
   if (!target.f16_storage || !target.f16_math || !fits(head)) return std::nullopt;
+  if (std::getenv("KIRARI_AB_TFIX_HEAD_PIECE") != nullptr) return std::nullopt;
   constexpr std::uint32_t kUnits = 32;  // of a card that does not say
   const std::uint32_t units = target.compute_units == 0 ? kUnits : target.compute_units;
   const auto holds = [&](std::uint32_t shared_bytes, std::size_t lanes) {
