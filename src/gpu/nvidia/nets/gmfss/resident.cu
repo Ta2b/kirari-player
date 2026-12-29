@@ -1,4 +1,4 @@
-// GMFSS's native networks from the RTX 30 on (nets/gmfss/network.cuh): their convolutions handed to the
+// GMFSS's native networks (nets/gmfss/network.cuh): their convolutions handed to the
 // resident kernels (kernels/conv/net.h), and the two layers that end the GridNet made one
 // (nets/gmfss/grid_tail.cuh).
 #include <algorithm>
@@ -287,7 +287,7 @@ class ResidentNetwork final : public Network {
 
 }  // namespace
 
-std::unique_ptr<Network> make_resident_network(int height, int width) {
+std::unique_ptr<Network> make_network(int height, int width) {
   return std::make_unique<ResidentNetwork>(height, width);
 }
 

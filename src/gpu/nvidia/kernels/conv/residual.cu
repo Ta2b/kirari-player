@@ -167,7 +167,7 @@ class Loaded final : public Chain {
  private:
   // The scale of the residual folded into the weights and the biases.
   conv_native::Dense together(const RifeNativeConv& layer, std::vector<float>& biases) const {
-    conv_native::Dense dense = conv_native::dense_weights(layer, conv_native::Kind::kSame, make_.channels);
+    conv_native::Dense dense = conv_native::dense_weights(layer, make_.channels);
     biases.insert(biases.end(), dense.bias.begin(), dense.bias.end());
     return dense;
   }
@@ -175,7 +175,7 @@ class Loaded final : public Chain {
   conv_native::Dense apart(const RifeNativeConv& layer, std::vector<float>& biases) const {
     RifeNativeConv plain = layer;
     plain.scale.clear();
-    conv_native::Dense dense = conv_native::dense_weights(plain, conv_native::Kind::kSame, make_.channels);
+    conv_native::Dense dense = conv_native::dense_weights(plain, make_.channels);
     std::ranges::transform(dense.bias, layer.scale, std::back_inserter(biases), std::multiplies{});
     biases.insert(biases.end(), layer.scale.begin(), layer.scale.end());
     return dense;

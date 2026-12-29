@@ -14,16 +14,19 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <vector>
 
+#include "gpu/nvidia/kernels/conv/across.cuh"
 #include "gpu/nvidia/kernels/conv/resident.cuh"
+#include "gpu/nvidia/kernels/conv/strips.h"
 #include "gpu/nvidia/nets/span/lines.h"
-#include "gpu/nvidia/nets/span/shares.h"
 
 namespace kirari::gpu::cuda::span_native::turing {
 
+using namespace conv_across;
 using cuda::resident::as_half2;
 using cuda::resident::as_word;
 using span_lines::kCells;
@@ -32,10 +35,7 @@ using span_lines::kSpan;
 
 // --- Geometry ---
 
-inline constexpr int kRows = 3;    // of a tile, and of taps
-inline constexpr int kPoints = 6;  // of a cell of four pixels: 0, ±kA, ±kB and infinity
-inline constexpr int kUnits = 2;   // of sixteen outputs in a warp that multiplies
-inline constexpr float kA = .75F, kB = 1.5F, kA2 = kA * kA, kB2 = kB * kB;
+inline constexpr int kUnits = 2;  // of sixteen outputs in a warp that multiplies
 
 template <int C>
 struct Shape {
@@ -85,7 +85,7 @@ struct Params {
   const uint4* fixed = nullptr;  // pack_fixed
   int fh = 0, fw = 0;
   unsigned row = 0;  // bytes of a row of a tensor
-  span_lines::Shares shares;
+  strips::Shares shares;
   // From the last tile to the first one, with the taps in that order (pack): a layer that goes back over the
   // way of the one before finds what it wrote last in the L2.
   bool back = false;
@@ -99,11 +99,11 @@ struct Params {
 // The rows y0 to y1 of a strip take the rows y0 - 1 to y1 in, three at a time; a tile completes the rows from
 // the one above it to the one before its last. A launch that goes back up does the same from below.
 struct Work {
-  span_lines::Run run;
+  strips::Run run;
   int tiles;
 };
 __device__ __forceinline__ Work work(const Params& p) {
-  const span_lines::Run run = run_of(p.shares, static_cast<int>(blockIdx.x));
+  const strips::Run run = run_of(p.shares, static_cast<int>(blockIdx.x));
   return {run, tiles_of(p.shares, run, kRows)};
 }
 
@@ -181,22 +181,6 @@ __device__ __forceinline__ void turn(std::uint32_t& at) {
   at = at >= 2 * kBuffer ? at - 2 * kBuffer : at + kBuffer;
 }
 
-// --- Barriers ---
-
-// What one kind of warps waits for: the tile to multiply, the sums to take out, the room that they leave. The
-// others say when it is there and go on, without waiting at that barrier: the producer and the consumer of
-// the PTX ISA (barrier.arrive, barrier.sync). __syncthreads() is for a block that waits as a whole, at one
-// place of the code.
-enum class Need : int { kTile = 1, kSums = 2, kRoom = 3 };
-template <Need N, int Warps>
-__device__ __forceinline__ void ready() {
-  asm volatile("bar.arrive %0, %1;" ::"n"(static_cast<int>(N)), "n"(Warps * 32) : "memory");
-}
-template <Need N, int Warps>
-__device__ __forceinline__ void wait_for() {
-  asm volatile("bar.sync %0, %1;" ::"n"(static_cast<int>(N)), "n"(Warps * 32) : "memory");
-}
-
 // --- Products ---
 
 template <int C, bool Gate>
@@ -269,32 +253,6 @@ __device__ __forceinline__ void multiply(const Params& p, int warp, int lane, in
 }
 
 // --- Transforms ---
-
-__device__ __forceinline__ __half2 fma2(float k, __half2 x, __half2 y) {
-  return __hfma2(__float2half2_rn(k), x, y);
-}
-
-// The six points of a cell from its pixels, the first one on its left and the last one on its right: twelve
-// operations.
-__device__ __forceinline__ void to_points(__half2 (&e)[kPoints]) {
-  const __half2 v0 = fma2(-kB2, e[2], e[4]), v1 = fma2(-kB2, e[1], e[3]);
-  const __half2 v2 = fma2(-kA2, e[2], e[4]), v3 = fma2(-kA2, e[1], e[3]);
-  e[0] = fma2(kA2 * kB2, e[0], fma2(-kA2, e[2], v0));
-  e[5] = fma2(kA2 * kB2, e[1], fma2(-kA2 - kB2, e[3], e[5]));
-  e[1] = fma2(kA, v1, v0);
-  e[2] = fma2(-kA, v1, v0);
-  e[3] = fma2(kB, v3, v2);
-  e[4] = fma2(-kB, v3, v2);
-}
-// The four pixels of a cell from its sums, with the bias: fourteen operations.
-__device__ __forceinline__ void to_pixels(const __half2 (&m)[kPoints], __half2 bias, __half2 (&v)[4]) {
-  const __half2 s0 = __hadd2(m[1], m[2]), s1 = __hsub2(m[1], m[2]);
-  const __half2 s2 = __hadd2(m[3], m[4]), s3 = __hsub2(m[3], m[4]);
-  v[0] = __hadd2(__hadd2(__hadd2(m[0], bias), s0), s2);
-  v[1] = fma2(kB, s3, fma2(kA, s1, bias));
-  v[2] = fma2(kB2, s2, fma2(kA2, s0, bias));
-  v[3] = fma2(kB * kB2, s3, fma2(kA * kA2, s1, __hadd2(m[5], bias)));
-}
 
 __device__ __forceinline__ __half2 tanh2(__half2 v) {
   std::uint32_t r;
@@ -534,7 +492,6 @@ __global__ void __launch_bounds__(Team<C, Gate>::kThreads, 1) convolution(const 
 template <int C>
 std::vector<std::uint32_t> pack(const std::uint16_t* weights, bool back) {
   using S = Shape<C>;
-  constexpr float a = 1.F / (2.F * kA2 * (kA2 - kB2)), b = 1.F / (2.F * kB2 * (kB2 - kA2));
   constexpr std::size_t kInputs = C, kOutputs = C;
   std::vector<std::uint16_t> points(kPoints * kRows * kOutputs * kInputs);
   const auto at = [&](int point, int row, int output) {
@@ -550,10 +507,9 @@ std::vector<std::uint32_t> pack(const std::uint16_t* weights, bool back) {
         for (int c = 0; c < 3; ++c)
           w[c] = __half2float(__ushort_as_half(
               weights[static_cast<std::size_t>(o * 9 + 3 * (back ? kRows - 1 - t : t) + c) * C + i]));
-        const float even_a = (kA2 * w[2] + w[0]) * a, even_b = (kB2 * w[2] + w[0]) * b;
-        const float to[kPoints] = {w[0] / (kA2 * kB2),     kA * a * w[1] + even_a,  -kA * a * w[1] + even_a,
-                                   kB * b * w[1] + even_b, -kB * b * w[1] + even_b, w[2]};
-        for (int q = 0; q < kPoints; ++q) at(q, t, o)[i] = __half_as_ushort(__float2half_rn(to[q]));
+        const std::array<float, kPoints> to = weights_at(w[0], w[1], w[2]);
+        for (int q = 0; q < kPoints; ++q)
+          at(q, t, o)[i] = __half_as_ushort(__float2half_rn(to[static_cast<std::size_t>(q)]));
       }
   constexpr int kLanes = S::kMultipliers * 32;
   std::vector<std::uint32_t> packed(static_cast<std::size_t>(S::kWords) * kLanes);

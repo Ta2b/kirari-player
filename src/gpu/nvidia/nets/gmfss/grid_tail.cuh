@@ -170,7 +170,6 @@ struct Worker {
 };
 
 __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
-#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
   extern __shared__ __align__(128) unsigned char raw[];
   auto* const table = reinterpret_cast<std::uint32_t*>(raw + kSlots * kSlot);
   const int tid = static_cast<int>(threadIdx.x), lane = tid & 31, odd = tid >> 7;
@@ -217,7 +216,6 @@ __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
     slot = slot == kSlots - 1 ? 0 : slot + 1;
   }
   worker.border();
-#endif
 }
 
 // --- Weights ---

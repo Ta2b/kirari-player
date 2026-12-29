@@ -95,8 +95,7 @@ class Loaded final : public Down {
     shared_ = make_.shared(card.turing);
     if (const cudaError_t error = allow_shared(kernel_, shared_); error != cudaSuccess) return error;
     params_.slope = layer.slope.front();
-    const std::vector<std::uint32_t> packed =
-        make_.packed(conv_native::dense_weights(layer, conv_native::Kind::kHalf, make_.inputs));
+    const std::vector<std::uint32_t> packed = make_.packed(conv_native::dense_weights(layer, make_.inputs));
     const cudaError_t error = weights_.upload(packed.data(), packed.size() * sizeof(std::uint32_t), stream);
     params_.w = weights_.as<const uint4>();
     return error;
