@@ -162,7 +162,7 @@ std::expected<HeldKernels, Refusal> HeldKernels::create(VkContext& context, Memo
                                   {.act = static_cast<std::uint32_t>(lower::Activation::Relu)});
   const net::detail::HeldWinoShape& s = held.wide;
   layer.insert(layer.end(),
-               {s.outs, s.lanes(), s.parts, s.across, 0U, s.pairs, s.run, held.signs ? 1U : 0U, 0U});
+               {s.outs, s.lanes(), s.parts, s.across, 0U, s.pairs, s.run, held.signs ? 1U : 0U, 0U, s.slots});
   made.layer_ = pipeline(kHeldLayer, layer, 5 * kAddress);
   made.last_ = pipeline(kHeldTail, held.tail_constants(form.channels), (5 * kAddress) + kNumbers);
   if (!ok) return std::unexpected(std::move(ok.error()));

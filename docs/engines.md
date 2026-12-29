@@ -513,12 +513,17 @@ layers of DistilDRBA's blocks need.
 - **On floats** (`held_wino_float`), for the GeForce GTX 9 and 10, which store float16 without computing it, or at 1/64
   of the speed: the points, the weights and the sums, twice the registers and twice the shared memory, hence half the
   weights in each invocation. The layers stay as close to the reference as the direct kernels. On a T4 without its
-  matrices nor its float16, at 900 MHz, against the kernels in tiles: 607 → 400 µs at 192 channels (34 × 60), 309 → 215
-  at 128, 592 → 330 at 96, 774 → 447 at 64, 1,788 → 940 at 48 and 836 → 390 at 32 (272 × 480); an image of RIFE 4.25 at
-  1080p, 38.1 → 29.0 ms, of RIFE 4.22 lite, 37.4 → 30.5, a new pair of DistilDRBA, 14.8 → 12.4, a window of TemporalFix
-  at half size, 17.4 → 15.0. Not timed on a card of that age. Tried and dropped: a cell more across without the place
-  that keeps the packs in banks of their own (11 to 23 % slower), and twice the invocations to bring the pixels in (10 %
-  less at 96 and 192 channels, more elsewhere).
+  matrices nor its float16, at 900 MHz, against the kernels in tiles: 607 → 390 µs at 192 channels (34 × 60), 309 → 160
+  at 128, 592 → 285 at 96, 774 → 432 at 64, 1,788 → 940 at 48 and 836 → 377 at 32 (272 × 480); an image of RIFE 4.25 at
+  1080p, 38.1 → 27.2 ms, of RIFE 4.22 lite, 37.4 → 27.5, a new pair of DistilDRBA, 14.8 → 10.9, a window of TemporalFix
+  at half size, 17.4 → 14.9. Not timed on a card of that age. Tried and dropped: a cell more across without the place
+  that keeps the packs in banks of their own (11 to 23 % slower), twice the invocations to bring the pixels in (10 %
+  less at 96 and 192 channels, more elsewhere) or to take them out (no gain).
+- **One unit in shared memory** instead of two, where two would leave strips a single cell wide: 96 channels and more on
+  floats, or 32 KB. The products read it, then a barrier in the middle of the step lets the next pixels in and the sums
+  out of the registers. At 96 channels, half of a step went to the pixels, whatever the cells across: 330 → 285 µs with
+  two cells, 794 → 541 at 128 channels with three (68 × 120), 406 → 390 at 192. Where two units already hold two cells,
+  the second barrier costs as much as the wider strip saves.
 - Offered with `resident`, under RADV and NVIDIA's driver, where the duel decides. Counted for RDNA 2 (ACO, Mesa
   25.2.8): nothing spilled in any cut. Intel's compiler spills the Winograd.
 
