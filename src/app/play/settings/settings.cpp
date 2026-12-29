@@ -554,6 +554,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.strong_middle = wanted.strong_middle;
   s.oled_care = wanted.oled_care;
   s.steady_cadence = wanted.steady_cadence;
+  s.card_clock = wanted.card_clock;
   s.stats = wanted.stats;
   // The card and the precision of the engines: set at launch, they wait for "Apply", which
   // restarts the player (change_between: Restart). What requires another ring or another warp order waits
