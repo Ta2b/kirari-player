@@ -7,6 +7,7 @@
 // slices of sixteen units, whose weights go through one of two places of shared memory while the products read the
 // other: it is never stored.
 #extension GL_GOOGLE_include_directive : require
+#define KIRARI_SHARED_LINES 1536  // two slices of weights
 #include "gmflow_columns.glsl"
 
 layout(push_constant) uniform Push {
@@ -20,7 +21,6 @@ layout(push_constant) uniform Push {
 
 const uint kNowhere = ~0u, kSlices = 64u;
 const uint kPlace = 24u * kBlock, kLinesEach = kPlace / kLanes;
-shared uvec4 slices[2u * kPlace];
 
 // max(v, 0) - |v| 2^P(|v|): 9e-6 at most from the GELU.
 float gelu(float v) {
@@ -34,7 +34,7 @@ void main() {
   const uint row = (gl_WorkGroupID.x * kSubgroups + gl_SubgroupID) * 16u;
   uvec4 next[kLinesEach];
 #define ASK(slice) EACH(i, kLinesEach) next[i] = pc.weights.v[(slice) * kPlace + id + kLanes * i];
-#define PUT(place) EACH(i, kLinesEach) slices[(place) * kPlace + id + kLanes * i] = next[i];
+#define PUT(place) EACH(i, kLinesEach) put_line((place) * kPlace + kLanes * i + (id & ~31u), id & 31u, next[i]);
   ASK(0u)
   PUT(0u)
   ASK(1u)
@@ -52,18 +52,14 @@ void main() {
     const uint place = (slice & 1u) * kPlace;
     SUMS hidden = SUMS(0.0);
     EACH(k, 16u) {
-      FACTOR_A w;
-      coopMatLoad(w, slices, place + k * kBlock, 2, BY_ROWS);
-      hidden = coopMatMulAdd(w, inputs[k], hidden);
+      hidden = coopMatMulAdd(block_factor(place + k * kBlock), inputs[k], hidden);
     }
     float units[8];
     halves_out(hidden, units);
     EACH(e, 8u) units[e] = gelu(units[e]);
     const FACTOR_B active_ = factor_of(units);
     EACH(n, 8u) {
-      FACTOR_A w;
-      coopMatLoad(w, slices, place + (16u + n) * kBlock, 2, BY_ROWS);
-      outputs[n] = coopMatMulAdd(w, active_, outputs[n]);
+      outputs[n] = coopMatMulAdd(block_factor(place + (16u + n) * kBlock), active_, outputs[n]);
     }
     barrier();
   }

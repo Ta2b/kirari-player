@@ -83,8 +83,10 @@ namespace kirari::gpu::vk::net {
 // held_sums takes any number of input channels, and the MatMuls of float16 factors have a kernel on matrices
 // (net/mat_mul_matrix.h); 71: the Winograd on matrices of layers with more inputs than outputs, by parts
 // (net/conv_matrix_wino.h), whose duels are run again; 72: the windows of a small image share their output
-// channels between groups (net/conv_window.h); 73: the Winograd on matrices likewise (net/conv_matrix_wino.h)
-inline constexpr std::uint32_t kArtifactVersion = 73;
+// channels between groups (net/conv_window.h); 73: the Winograd on matrices likewise
+// (net/conv_matrix_wino.h); 74: the matrices of shared memory in the order of the lanes
+// (net_matrix_columns.glsl), whose duels are run again
+inline constexpr std::uint32_t kArtifactVersion = 74;
 
 struct ShaderHash {
   std::string shader;
