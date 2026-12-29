@@ -2,10 +2,11 @@
 // realignment on waking).
 //
 // The host clock (steady_clock) does not see a sleep the same way everywhere: under Linux it stops
-// (CLOCK_MONOTONIC), under Windows it goes on (QPC). A second clock that counts sleep time (CLOCK_BOOTTIME,
-// GetTickCount64, mach_continuous_time) shows the gap in both cases: two loop rounds more than kSleepGapUs
-// apart on either one is a sleep or a freeze (SIGSTOP, debugger, virtual machine). Playback then pauses on
-// the frame before the gap and realigns its clocks by an exact seek; the device is checked before resuming.
+// (CLOCK_MONOTONIC), under Windows and macOS it goes on (QPC, CLOCK_MONOTONIC_RAW). A second clock that
+// counts sleep time (CLOCK_BOOTTIME, GetTickCount64, CLOCK_MONOTONIC_RAW) shows the gap in both cases: two
+// loop rounds more than kSleepGapUs apart on either one is a sleep or a freeze (SIGSTOP, debugger, virtual
+// machine). Playback then pauses on the frame before the gap and realigns its clocks by an exact seek; the
+// device is checked before resuming.
 //
 // And the screensaver: SDL turns it off for the whole life of the process; here, it is only turned off while
 // a video advances.
@@ -37,10 +38,10 @@ constexpr GapKind gap_kind(std::int64_t steady_gap_us, std::int64_t aware_gap_us
 
 // Microseconds of a clock that also advances during the system's sleep.
 std::int64_t suspend_aware_now_us();
-// Microseconds of a clock that stops during sleep: host_now_us under Linux and macOS; under Windows, where
-// the performance counter counts sleep, QueryUnbiasedInterruptTime (without it, a freeze of more than 5 s
-// without a window event, title bar held still or driver stuck, would pass for a sleep, with a pause and a
-// realignment).
+// Microseconds of a clock that stops during sleep: host_now_us under Linux; under Windows and macOS, whose
+// steady_clock counts sleep, QueryUnbiasedInterruptTime and CLOCK_UPTIME_RAW (without them, a freeze of more
+// than 5 s without a window event, title bar held still or driver stuck, would pass for a sleep, with a pause
+// and a realignment).
 std::int64_t sleep_unaware_now_us();
 
 class SleepWatch {

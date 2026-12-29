@@ -4,8 +4,7 @@ name: Release
 #   1. the guard (commit, tag version, green ci.yml);
 # 2. Linux and Windows in parallel, the native CUDA module in each archive; each attaches its files to the
 #      tag's
-#      release, which stays a prerelease. macOS is no longer built: its support is set aside for now;
-#      release-macos.yml can still be run by hand;
+#      release, which stays a prerelease. macOS is not released yet: release-macos.yml builds it by hand;
 # 3. "publish", once Linux and Windows have succeeded: checks that the release has everything it must have and
 #      that
 #      its archives are the ones the build jobs produced, signs the update manifest with the Ed25519 key of the
@@ -80,7 +79,7 @@ jobs:
       # The AppImage and the installer, what users download in practice: in the signed manifest.
       BUILT_APPIMAGE: ${{ needs.linux.outputs.appimage-sha256 }}
       BUILT_SETUP: ${{ needs.windows.outputs.setup-sha256 }}
-      # macOS is no longer built: empty, its archive stays out of the manifest.
+      # macOS is not released yet: empty, its archive stays out of the manifest.
       BUILT_MACOS: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

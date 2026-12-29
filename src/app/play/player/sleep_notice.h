@@ -11,7 +11,10 @@
 //   system thread, which waits for the pause for a bounded time. Laptops in modern standby (Modern Standby,
 //   S0) do not receive PBT_APMSUSPEND: the display turning off (GUID_CONSOLE_DISPLAY_STATE, lid closed
 //   included) also announces the sleep, and it turning back on says it is over.
-// - macOS: nothing (out of scope); SleepWatch stays the safety net everywhere.
+// - macOS: IORegisterForSystemPower (IOKit), kIOMessageSystemWillSleep. The callback comes on a queue of its
+//   own, and the sleep waits for its answer (30 s at most).
+//
+// SleepWatch stays the safety net everywhere.
 //
 // The announcement passes to the main thread through SleepGate: the system thread calls announce, which wakes
 // the loop and waits (bounded) for the loop to have paused and called ready.

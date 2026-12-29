@@ -9,7 +9,7 @@ again: Vulkan plays, the menu and the report say so (`engine_to_open`), and CUDA
 | Backend | Cards | Code |
 |---|---|---|
 | **CUDA** | NVIDIA RTX (Turing and later, with Tensor cores) | `src/gpu/nvidia`, module `kirari_backend_cuda` |
-| **Vulkan** | all; the only one for AMD, Intel and the GTX 16 series | `src/gpu/vulkan`, module `kirari_backend_vulkan` |
+| **Vulkan** | all; the only one for AMD, Intel, Apple and the GTX 16 series | `src/gpu/vulkan`, module `kirari_backend_vulkan` |
 
 An NVIDIA RTX card takes CUDA, any other card Vulkan. Vulkan is also the fallback: when the CUDA module does not
 load, and when the verdict refuses its kernels. A native kernel that fails on a card is a bug to fix, not a
@@ -580,6 +580,34 @@ product to the activation, with no shared memory and no barrier.
   interpreter, for 8 and 16 lanes; on lavapipe, the products are written out.
 - **Never run nor timed on an Intel card.** Offered by default under Mesa's driver, where each large layer compares its
   output with the direct kernel's, then times both; elsewhere only with `KIRARI_AB_VK_MATRIX_M8=1`. `=0` turns it off.
+
+### Apple Silicon, through KosmicKrisp
+
+The Mac package ships Mesa's KosmicKrisp, a Vulkan 1.4 driver above Metal 4: M1 and later, macOS 26 at least, no MoltenVK
+and no Intel Mac. The engine is the Vulkan one, without cooperative matrices (KosmicKrisp has none) and on a single queue,
+which the player shares with libplacebo under its lock. **No Mac has run it yet**: the hosted CI machines have no Metal 4,
+so everything below is compiled, not timed.
+
+- **Patches of the driver** (`tools/deps/mesa`), applied to the pinned Mesa:
+  - `0001-unroll-loops`: KosmicKrisp unrolled nothing, and Metal received the loops of our kernels with their sums in an
+    array read by a computed index, which lives in memory. 109 of the 119 pipelines of playback were in that case; 4 of
+    128 are left, each over a table of 4 to 16 values;
+  - `0002-hdr10-layers`: the layer only asked for extended range on float formats, so an HDR10 swapchain in 10 bits stayed
+    SDR, and its metadata had the scale of float pictures;
+  - `0003-read-only-buffers`: weights and inputs, read-only, are no longer read as `coherent`.
+- **Kernels**: Apple's registers are those of a Radeon halved (128 of 32 bits per lane), its float16 and float32
+  multiply-adds go at the same rate and its subgroups are always 32 wide. The duel therefore gets the weights kept in
+  registers with a ceiling of 72 words per lane, the Winograd in the registers of a group with 48 and the Winograd by
+  lanes, and the paired products take their sums in float32. Deduced from Mesa's description of the chip; the duel
+  measures them against each other on the Mac itself, per chip (`stable_key` includes its name: every chip has the same
+  device identifier).
+- **Decoding** goes through VideoToolbox, copied to host memory.
+- **HDR**: the headroom macOS gives follows the brightness slider; the peak of the grade follows it by eighths of a stop
+  (`headroom_step`).
+
+`tools/vk/kosmickrisp_null.sh` builds this same driver on a null device, on Linux too: it takes every pipeline as an "Apple
+M4 Pro" would and writes its Metal source; nothing runs. `tools/ci/check-msl.sh` compiles these sources with Apple's
+compiler in `release-macos.yml`.
 
 ### Fidelity of the Winograd and resident kernels
 
