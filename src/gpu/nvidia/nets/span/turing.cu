@@ -14,10 +14,10 @@
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/card.h"
+#include "gpu/nvidia/kernels/conv/strips.h"
 #include "gpu/nvidia/nets/span/joined.h"
 #include "gpu/nvidia/nets/span/lines.h"
 #include "gpu/nvidia/nets/span/net.h"
-#include "gpu/nvidia/nets/span/shares.h"
 #include "gpu/nvidia/nets/span/turing_block.cuh"
 #include "gpu/nvidia/nets/span/turing_linear.cuh"
 
@@ -159,8 +159,8 @@ class TuringBody final : public SpanFp8Body {
     Card card;
     cudaError_t result = read_card(card);
     sms_ = static_cast<unsigned>(card.sms);
-    shares_ = span_lines::share_out(image_.blocks(), image_.height, card.sms, st::kRows);
-    tiles_ = span_lines::share_out(image_.blocks(), (image_.height + st::kHigh - 1) / st::kHigh, card.sms, 1);
+    shares_ = strips::share_out(image_.blocks(), image_.height, card.sms, st::kRows);
+    tiles_ = strips::share_out(image_.blocks(), (image_.height + st::kHigh - 1) / st::kHigh, card.sms, 1);
     const auto allow = [&](auto* kernel, int shared) {
       if (result == cudaSuccess) result = allow_shared(kernel, shared);
     };
@@ -209,7 +209,7 @@ class TuringBody final : public SpanFp8Body {
   Layout image_;
   int used_ = kBlocks;
   unsigned sms_ = 1;
-  span_lines::Shares shares_, tiles_;  // rows for the blocks, tiles for the linear layers
+  strips::Shares shares_, tiles_;  // rows for the blocks, tiles for the linear layers
   DeviceBuffer first_, concat_, pixel_;
   std::array<std::array<Conv, 3>, kBlocks> conv_;
   char* tensors_ = nullptr;

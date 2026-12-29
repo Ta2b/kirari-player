@@ -4,11 +4,13 @@
 add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/end.cu nets/drba/frames.cpp nets/drba/glue.cu io/export_kernels.cu
   nets/gmflow/backbone_down.cu nets/gmflow/backbone_net.cu nets/gmflow/backbone_units.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
   nets/neuflow/attend.cu nets/neuflow/glue.cu nets/neuflow/look_up.cu nets/neuflow/net.cu nets/neuflow/pointwise.cu
-  nets/gmflow/propagation_net.cu nets/gmflow/resident_convex.cu nets/gmflow/resident_global.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/splat.cu
+  nets/gmflow/propagation_net.cu nets/gmflow/resident_convex.cu nets/gmflow/resident_global.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/splat.cu
   nets/gmfss/ifnet_image.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/poses.cu nets/gmfss/resident.cu nets/rife/encoder.cu nets/rife/head.cu
-  kernels/conv/down.cu kernels/conv/net.cu kernels/conv/plain.cu kernels/conv/residual.cu kernels/conv/separable.cu kernels/conv/units.cu kernels/texel.cu nets/rife/frames.cpp nets/rife/glue.cu nets/rife/image.cu nets/rife/v1_kernels.cu kernels/conv/pick.cu
+  kernels/conv/down.cu kernels/conv/net.cu kernels/conv/plain.cu kernels/conv/residual.cu kernels/conv/separable.cu kernels/conv/units.cu kernels/texel.cu nets/rife/frames.cpp nets/rife/glue.cu nets/rife/image.cu nets/rife/v1_kernels.cu
   kernels/conv/weights.cu nets/artcnn/net.cu nets/artcnn/pack.cpp nets/artcnn/plan.cpp io/slice_kernels.cu io/stats_kernels.cu
   nets/tfix/assembly.cu nets/tfix/blend.cu nets/tfix/blocks.cpp nets/tfix/confidence.cu nets/tfix/encoder.cu nets/tfix/frame.cu nets/tfix/window.cu kernels/warp/pan.cu kernels/warp/warp.cu)
+# Its device code calls the constexpr functions of kernels/conv/strips.h.
+set_source_files_properties(kernels/conv/units.cu PROPERTIES COMPILE_OPTIONS --expt-relaxed-constexpr)
 target_include_directories(kirari_backend_cuda_kernels PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_cuda_kernels PRIVATE kirari::dep::cudart)
 # -lineinfo for ncu; ptxas gives the registers of each kernel in the build log, and a register spill to local

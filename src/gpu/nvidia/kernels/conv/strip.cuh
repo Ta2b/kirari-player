@@ -309,7 +309,6 @@ struct Worker {
 
 template <Reach R, int Cin, int Cout, bool In, bool Out>
 __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
-#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor the registers to spare
   using S = Shape<R, Cin, Cout>;
   using W = Worker<R, Cin, Cout, In, Out>;
   extern __shared__ __align__(128) unsigned char raw[];
@@ -368,7 +367,6 @@ __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
     __syncthreads();
     slot = next;
   }
-#endif
 }
 
 using Kernel = void (*)(Params);

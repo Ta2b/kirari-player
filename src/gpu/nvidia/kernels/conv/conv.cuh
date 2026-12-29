@@ -1,17 +1,11 @@
-// Kernels of the native convolutions (first written for the native RIFE, docs/cuda-kernels.md): a family of
-// FP16 mma.sync convolutions, built like the native SPAN's (nets/span/native.cuh) but for RIFE's shapes:
-// input channels taken in slices of Kc (the input tile and its halo fit under 48 KB), output channels in
-// tiles of CT (blockIdx.z), stride 1 or 2, and the 4 × 4 stride-2 transpose seen as four 2 × 2 convolutions,
-// one per output phase (blockIdx.z). Sums (Acc) in f16 (the full Tensor Core rate of GeForce cards), in f32
-// (half the rate on GeForce), or mixed: each tap summed in f16, the taps between them in f32. sm_80 and
-// later: mma m16n8k16; sm_75 (Turing): two m16n8k8, same fragments.
+// The products of the native convolutions (first written for the native RIFE, docs/cuda-kernels.md): FP16
+// mma.sync over a tile of the input in shared memory, by slices of Kc channels. Sums (Acc) in f16 (the full
+// Tensor Core rate of GeForce cards), in f32 (half the rate on GeForce), or mixed: each tap summed in f16,
+// the taps between them in f32. sm_80 and later: mma m16n8k16; sm_75 (Turing): two m16n8k8, same fragments.
 //
-// A block of 4 warps computes Rows rows per warp over 32 columns. The end goes through shared memory: bias
-// added, FP16 rounding, then, when writing whole rows, the residual addition and the activation (negative
-// slope per channel: LeakyRelu, PRelu, Relu). At stride 2, the input tile is stored even columns then odd
-// ones: the 16 rows of an A fragment stay neighbouring pixels in shared memory, without bank conflicts.
-// GMFSS's GridNet (docs/cuda-kernels.md) adds a PReLU at read time (in_slope), on the tile in shared memory.
-
+// A block of 4 warps computes Rows rows per warp over 32 columns, stage() leaves them in shared memory, bias
+// added, in FP16. At stride 2, the input tile is stored even columns then odd ones: the 16 rows of an A
+// fragment stay neighbouring pixels in shared memory, without bank conflicts.
 #pragma once
 
 #include <cstdint>
@@ -27,33 +21,7 @@ inline constexpr int kWarps = 4;
 inline constexpr int kThreads = kWarps * 32;
 inline constexpr int kTW = 32;
 
-// Input: FP16 NHWC at stride in_ld, or (kImage) three FP16 planes of an image, padded to 16 with zero
-// channels.
-enum class In : int { kNhwc, kImage, kBlocked8 };
-// Output: NHWC at stride out_ld (kNhwc); the phase (py, px) of a transpose, NHWC twice as large (kPhase).
-enum class Out : int { kNhwc, kPhase };
-
-struct Params {
-  const __half* in = nullptr;  // NHWC, or planes (kImage)
-  int in_ld = 0;               // channels per pixel of in
-  long in_plane = 0;           // kImage: elements of a plane
-  int ih = 0, iw = 0;          // size of the input
-  __half* out = nullptr;
-  int out_ld = 0;                // channels per pixel
-  int out_ch = 0;                // channels written: the padding channels beyond are not
-  int oh = 0, ow = 0;            // grid of the convolution (before a transpose's doubling)
-  const uint4* w = nullptr;      // packed weights (pack), one pack per blockIdx.z
-  const float* bias = nullptr;   // all the channels of the z grid (tile · CT + n)
-  const float* slope = nullptr;  // null: no activation
-  const __half* skip = nullptr;  // residual: NHWC at stride skip_ld, same grid as the output
-  int skip_ld = 0;
-  int cin = 0;           // multiple of Kc
-  int tiles = 1;         // output tiles per phase
-  float in_slope = 1.F;  // PReLU of the input, applied to the loaded tile (1: none); the image too
-  int in_gap = 0;        // kNhwc: the pixels of the input from the end of a row to the start of the next
-};
-
-// Height and width of the input tile (halo included), and bytes of shared memory.
+// Height and width of the input tile (halo included).
 template <int KH, int S, int Rows>
 struct Geometry {
   static constexpr int kTH = kWarps * Rows;
@@ -70,13 +38,6 @@ __device__ __forceinline__ int smem_col(int c) {
   } else {
     return (c & 1) != 0 ? (IC + 1) / 2 + (c >> 1) : c >> 1;
   }
-}
-
-constexpr int smem_bytes(int kc, int ct, int kh, int s, int rows) {
-  const int th = kWarps * rows;
-  const int in = ((th - 1) * s + kh) * ((kTW - 1) * s + kh) * (kc + 8) * 2;
-  const int out = th * kTW * (ct + 8) * 2;
-  return in > out ? in : out;
 }
 
 using ptx::cp_async16;
@@ -138,64 +99,6 @@ struct Frag<Acc::kF32> {
   __device__ __forceinline__ void promote() {}
   __device__ __forceinline__ float2 pair(int h) const { return make_float2(r[2 * h], r[2 * h + 1]); }
 };
-
-// The slice [c0, c0 + Kc) of the input tile in shared memory, at stride Kc + 8: kIR × kIC pixels whose origin
-// is (y0, x0); zeros outside the image.
-template <int Kc, int S, int IR, int IC, bool Blocked8 = false>
-__device__ __forceinline__ void load_nhwc(__half* s, const Params& p, int c0, int y0, int x0) {
-  constexpr int kChunks = Kc / 8, kLds = Kc + 8;
-  const std::uint32_t base = smem_u32(s);
-  for (int i = static_cast<int>(threadIdx.x); i < IR * IC * kChunks; i += kThreads) {
-    const int q = i / kChunks, c = i - q * kChunks;
-    const int r = q / IC, col = q - r * IC;
-    const int y = y0 + r, x = x0 + col;
-    const bool ok = y >= 0 && y < p.ih && x >= 0 && x < p.iw;
-    const long pixel = static_cast<long>(y) * (p.iw + p.in_gap) + x;
-    const long src = Blocked8 ? ((c0 / 8 + c) * p.in_plane + pixel) * 8 : pixel * p.in_ld + c0 + c * 8;
-    const __half* from = ok ? p.in + src : p.in;
-    const int at = r * IC + smem_col<S, IC>(col);
-    cp_async16(base + static_cast<std::uint32_t>((at * kLds + c * 8) * 2), from, ok);
-  }
-}
-
-// PReLU of slope a over the kPixels pixels of the loaded slice (stride Kc + 8), in place: GMFSS's GridNet
-// reads the same sum under two slopes (nets/gmfss/native_net.cu). The halo outside the image stays zero.
-template <int Kc, int kPixels>
-__device__ __forceinline__ void prelu_tile(__half* s, float a) {
-  constexpr int kChunks = Kc / 8, kLds = Kc + 8;
-  for (int i = static_cast<int>(threadIdx.x); i < kPixels * kChunks; i += kThreads) {
-    const int q = i / kChunks, c = i - q * kChunks;
-    auto* v = reinterpret_cast<__half2*>(s + q * kLds + c * 8);
-#pragma unroll
-    for (int j = 0; j < 4; ++j) {
-      const float2 f = __half22float2(v[j]);
-      v[j] = __floats2half2_rn(f.x < 0.F ? f.x * a : f.x, f.y < 0.F ? f.y * a : f.y);
-    }
-  }
-}
-
-// The three planes of an image in 16 channels (3 read, 13 zero), at stride 24.
-template <int S, int IR, int IC>
-__device__ __forceinline__ void load_image(__half* s, const Params& p, int y0, int x0) {
-  constexpr int kLds = 16 + 8;
-  const __half zero = __float2half(0.F);
-  for (int q = static_cast<int>(threadIdx.x); q < IR * IC; q += kThreads) {
-    const int r = q / IC, col = q - r * IC;
-    const int y = y0 + r, x = x0 + col;
-    __half v[3] = {zero, zero, zero};
-    if (y >= 0 && y < p.ih && x >= 0 && x < p.iw) {
-      const long at = static_cast<long>(y) * p.iw + x;
-#pragma unroll
-      for (int c = 0; c < 3; ++c) v[c] = p.in[c * p.in_plane + at];
-    }
-    __half2 lo = __halves2half2(v[0], v[1]);
-    __half2 hi = __halves2half2(v[2], zero);
-    uint4* to = reinterpret_cast<uint4*>(s + (r * IC + smem_col<S, IC>(col)) * kLds);
-    to[0] =
-        make_uint4(*reinterpret_cast<std::uint32_t*>(&lo), *reinterpret_cast<std::uint32_t*>(&hi), 0U, 0U);
-    to[1] = make_uint4(0U, 0U, 0U, 0U);
-  }
-}
 
 // The sums of the taps of a slice: (Kc / 16) k steps per tap, starting from slice q of the packed weights.
 // The B fragments of the next step load during the mma of the current step. In mixed sums, each tap ends with
@@ -282,116 +185,6 @@ __device__ __forceinline__ void stage(const Frag<A> (&acc)[Rows * 2][CT / 8], __
       }
     }
   }
-}
-
-__device__ __forceinline__ float2 add_residual_pair(__half2 biased, __half2 skip) {
-  const float2 a = __half22float2(biased), b = __half22float2(skip);
-  return make_float2(a.x + b.x, a.y + b.y);
-}
-
-__device__ __forceinline__ float2 activate_pair(float2 v, float2 slope) {
-  return make_float2(v.x < 0.F ? v.x * slope.x : v.x, v.y < 0.F ? v.y * slope.y : v.y);
-}
-
-// Eight channels of a pixel: + residual, then activation; n: first channel in the layer's grid.
-__device__ __forceinline__ uint4 finish8(uint4 v, const Params& p, long pixel, int n) {
-  std::uint32_t w[4] = {v.x, v.y, v.z, v.w};
-  if (p.skip == nullptr && p.slope == nullptr) return v;
-  const uint4 sk = p.skip != nullptr ? __ldg(reinterpret_cast<const uint4*>(p.skip + pixel * p.skip_ld + n))
-                                     : make_uint4(0U, 0U, 0U, 0U);
-  const std::uint32_t s[4] = {sk.x, sk.y, sk.z, sk.w};
-#pragma unroll
-  for (int j = 0; j < 4; ++j) {
-    __half2 h, k;
-    *reinterpret_cast<std::uint32_t*>(&h) = w[j];
-    *reinterpret_cast<std::uint32_t*>(&k) = s[j];
-    float2 f = add_residual_pair(h, k);
-    if (p.slope != nullptr) f = activate_pair(f, __ldg(reinterpret_cast<const float2*>(p.slope + n + 2 * j)));
-    h = to_half2(f.x, f.y);
-    w[j] = *reinterpret_cast<std::uint32_t*>(&h);
-  }
-  return make_uint4(w[0], w[1], w[2], w[3]);
-}
-
-// The output tile, from shared memory (stride CT + 8), in whole rows.
-template <int CT, int Rows, Out O>
-__device__ __forceinline__ void store(const __half* o, const Params& p, int ty0, int tx0, int phase, int n0) {
-  constexpr int kTH = kWarps * Rows, kLdo = CT + 8;
-  constexpr int kChunks = CT / 8;
-  const int py = phase >> 1, px = phase & 1;
-  for (int i = static_cast<int>(threadIdx.x); i < kTH * kTW * kChunks; i += kThreads) {
-    const int q = i / kChunks, c = i - q * kChunks;
-    const int y = ty0 + q / kTW, x = tx0 + q % kTW;
-    const int n = n0 + c * 8;
-    if (y >= p.oh || x >= p.ow || n >= p.out_ch) continue;
-    uint4 v = *reinterpret_cast<const uint4*>(o + q * kLdo + c * 8);
-    long pixel;
-    if constexpr (O == Out::kPhase) {
-      pixel = static_cast<long>(2 * y + py) * (2 * p.ow) + 2 * x + px;
-    } else {
-      pixel = static_cast<long>(y) * p.ow + x;
-      v = finish8(v, p, pixel, n);
-    }
-    *reinterpret_cast<uint4*>(p.out + pixel * p.out_ld + n) = v;
-  }
-}
-
-// The sums of a conv_kernel block (or of a kernel that finishes otherwise) in acc: the output tile of origin
-// (ty0, tx0), the weight pack z (phase · tiles + tile); s, the shared memory of the input tile. KH = 3: 3 × 3
-// with border 1, stride S. KH = 2 (S = 1): phase z / tiles of a 4 × 4 stride-2 transpose, whose two taps per
-// axis are at offsets py - 1 and py.
-template <int Kc, int CT, int KH, int S, int Rows, In I, Acc A>
-__device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __half* s, const Params& p,
-                                          int ty0, int tx0, int z, int warp, int lane) {
-  using G = Geometry<KH, S, Rows>;
-  const int phase = z / p.tiles;
-  const int origin_y = KH == 2 ? (phase >> 1) - 1 : -1;
-  const int origin_x = KH == 2 ? (phase & 1) - 1 : -1;
-  const int kcs = p.cin / 16;
-  const uint4* w = p.w + static_cast<long>(z) * KH * KH * kcs * (CT / 16) * 32;
-
-#pragma unroll
-  for (int f = 0; f < Rows * 2; ++f)
-#pragma unroll
-    for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].clear();
-
-#pragma unroll 1
-  for (int q = 0; q * Kc < p.cin; ++q) {
-    if (q > 0) __syncthreads();  // the previous slice is no longer read
-    if constexpr (I == In::kImage) {
-      load_image<S, G::kIR, G::kIC>(s, p, ty0 * S + origin_y, tx0 * S + origin_x);
-    } else {
-      load_nhwc<Kc, S, G::kIR, G::kIC, I == In::kBlocked8>(s, p, q * Kc, ty0 * S + origin_y,
-                                                           tx0 * S + origin_x);
-      cp_async_wait_all();
-    }
-    __syncthreads();
-    if (p.in_slope != 1.F) {
-      prelu_tile<Kc, G::kIR * G::kIC>(s, p.in_slope);
-      __syncthreads();
-    }
-    accumulate<Kc, CT, KH, S, Rows, A>(acc, s, w, q, kcs, warp, lane);
-  }
-}
-
-// A convolution (conv_sums), finished in shared memory (stage) then written (store).
-template <int Kc, int CT, int KH, int S, int Rows, In I, Out O, Acc A>
-__global__ void __launch_bounds__(kThreads, 2) conv_kernel(const Params p) {
-  static_assert(Kc % 16 == 0 && CT % 16 == 0, "channels by 16");
-  static_assert(I != In::kImage || Kc == 16, "the frame fits in one slice of 16 channels");
-  extern __shared__ __align__(16) unsigned char smem_raw[];
-  auto* s = reinterpret_cast<__half*>(smem_raw);
-  const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
-  const int ty0 = static_cast<int>(blockIdx.y) * kWarps * Rows, tx0 = static_cast<int>(blockIdx.x) * kTW;
-  const int z = static_cast<int>(blockIdx.z), phase = z / p.tiles, tile = z - phase * p.tiles;
-
-  Frag<A> acc[Rows * 2][CT / 8];
-  conv_sums<Kc, CT, KH, S, Rows, I, A>(acc, s, p, ty0, tx0, z, warp, lane);
-  __syncthreads();  // the input tile is no longer read: shared memory receives the output
-  const int n0 = tile * CT;
-  stage<CT, Rows, A>(acc, s, p.bias + static_cast<long>(phase) * p.tiles * CT + n0, warp, lane);
-  __syncthreads();
-  store<CT, Rows, O>(s, p, ty0, tx0, phase, n0);
 }
 
 }  // namespace kirari::gpu::cuda::conv_native

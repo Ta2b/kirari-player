@@ -259,8 +259,7 @@ class Loaded final : public Encoder {
     using Of = Net<Channels>;
     std::array<Dense, kLayers> dense;
     for (std::size_t i = 0; i < kLayers; ++i)
-      dense[i] =
-          dense_weights(i + 1 == kLayers ? by_fours(convs[i]) : convs[i], Kind::kSame, encoder::kChannels);
+      dense[i] = dense_weights(i + 1 == kLayers ? by_fours(convs[i]) : convs[i], encoder::kChannels);
     const Dense& last = dense.back();
     std::vector<std::uint32_t> packed =
         encoder::pack<Of>(dense, [&](int at, int lane) { return Of::word(last, at / 4, at % 4, lane); });

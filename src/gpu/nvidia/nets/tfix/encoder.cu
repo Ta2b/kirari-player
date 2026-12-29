@@ -139,7 +139,7 @@ class OneLaunch final : public Encoder {
   cudaError_t load(const RifeNativePiece& layers, cudaStream_t stream) {
     std::array<conv_native::Dense, kLayers> dense;
     for (std::size_t i = 0; i < kLayers; ++i)
-      dense[i] = conv_native::dense_weights(layers[i], conv_native::Kind::kSame, encoder::kChannels);
+      dense[i] = conv_native::dense_weights(layers[i], encoder::kChannels);
     const std::vector<std::uint32_t> packed =
         encoder::pack<Full>(dense, [&](int at, int lane) { return Full::word(dense[3], at, lane); });
     if (const cudaError_t error =

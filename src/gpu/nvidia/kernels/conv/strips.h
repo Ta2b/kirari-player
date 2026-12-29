@@ -1,6 +1,6 @@
-// Which rows of a tensor each SM of an RTX 20 computes (nets/span/turing.cu): one block of threads per SM, in
-// strips of 32 pixels (nets/span/lines.h), from the top to the bottom. For the layers around SPAN's blocks, a
-// row here is one of tiles.
+// Which rows of a tensor each SM of an RTX 20 computes (kernels/conv/across_layer.cuh, nets/span/turing.cu):
+// one block of threads per SM, in strips of 32 pixels, from the top to the bottom. For the layers around
+// SPAN's blocks, a row here is one of tiles.
 //
 // Two neighbouring strips read each other's border. When the SMs that compute them go down side by side, the
 // L2 still holds these lines; otherwise the memory, which is what limits these cards, sends them twice. So
@@ -11,7 +11,7 @@
 
 #include <algorithm>
 
-namespace kirari::gpu::cuda::span_lines {
+namespace kirari::gpu::cuda::strips {
 
 struct Shares {
   int strips = 0, rows = 0, sms = 1;
@@ -48,31 +48,31 @@ constexpr Place place_of(const Shares& s, const Run& run, int i) {
   return {run.strip + (1 + below / each) * s.step, s.top + below % each};
 }
 
-// The tiles of a run, `high` rows each: a piece of a strip takes a row more above it and below it.
-constexpr int tiles_of(const Shares& s, const Run& run, int high) {
-  const auto of = [high](int rows) { return rows == 0 ? 0 : (rows + 2 + high - 1) / high; };
+// The tiles of a run, `high` rows each: a piece of a strip takes `around` rows more, above it and below it.
+constexpr int tiles_of(const Shares& s, const Run& run, int high, int around = 2) {
+  const auto of = [=](int rows) { return rows == 0 ? 0 : (rows + around + high - 1) / high; };
   const int head = std::min(s.rows - run.first, run.left), rest = run.left - head;
   if (rest == 0) return of(head);
   const int each = s.rows - s.top;
   return of(head) + rest / each * of(each) + of(rest % each);
 }
-constexpr int longest(const Shares& s, int high) {
+constexpr int longest(const Shares& s, int high, int around) {
   int most = 0;
-  for (int sm = 0; sm < s.sms; ++sm) most = std::max(most, tiles_of(s, run_of(s, sm), high));
+  for (int sm = 0; sm < s.sms; ++sm) most = std::max(most, tiles_of(s, run_of(s, sm), high, around));
   return most;
 }
 
 // Side by side, unless one strip after the other takes 2 % fewer tiles.
-constexpr Shares share_out(int strips, int rows, int sms, int high) {
+constexpr Shares share_out(int strips, int rows, int sms, int high, int around = 2) {
   const Shares after{.strips = strips, .rows = rows, .sms = sms};
   Shares best = after;
-  int least = longest(after, high) * 51 / 50 + 1;
+  int least = longest(after, high, around) * 51 / 50 + 1;
   for (int parts = sms / strips; parts > 0 && parts >= sms / strips - 1; --parts) {
     Shares s = after;
     s.parts = parts;
     s.top = parts * strips == sms ? rows : parts * strips * rows / sms;
     if (const int others = sms - parts * strips; others > 0 && strips % others == 0) s.step = others;
-    if (const int most = longest(s, high); most < least) {
+    if (const int most = longest(s, high, around); most < least) {
       least = most;
       best = s;
     }
@@ -80,4 +80,4 @@ constexpr Shares share_out(int strips, int rows, int sms, int high) {
   return best;
 }
 
-}  // namespace kirari::gpu::cuda::span_lines
+}  // namespace kirari::gpu::cuda::strips

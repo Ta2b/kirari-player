@@ -1,6 +1,6 @@
 // The resident convolutions (kernels/conv/net.h) on the card, without a model: each kernel alone against the
 // same convolution in double (conv_reference.h), at sizes that are not whole tiles; then a network that goes
-// down the image by bands against itself layer by layer, to the bit. From the RTX 30 on.
+// down the image by bands against itself layer by layer, to the bit, from the RTX 30 on.
 #include <cstddef>
 #include <cstdint>
 #include <cuda_runtime_api.h>
@@ -219,7 +219,6 @@ void check_layer(const bands::Card& card, const Layer& layer, int height, int wi
 TEST_CASE("Resident convolutions: each kernel against the convolution in double",
           "[backend_cuda][cuda][resident][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  if (!resident::supported()) SKIP("before the RTX 30: other kernels");
   bands::Card card;
   std::string error;
   REQUIRE(resident::read_card(card, error));
@@ -234,7 +233,6 @@ TEST_CASE("Resident convolutions: each kernel against the convolution in double"
 TEST_CASE("Resident convolutions: a network by bands gives what its layers give one by one",
           "[backend_cuda][cuda][resident][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  if (!resident::supported()) SKIP("before the RTX 30: other kernels");
   // Two scales, every kind of layer, residuals from near and far.
   constexpr int kHeight = 104, kWidth = 160;
   Draw draw(7);
@@ -269,6 +267,7 @@ TEST_CASE("Resident convolutions: a network by bands gives what its layers give 
   CHECK(alone.chains == steps.size());
   CHECK(alone.waves == steps.size());
   for (const std::int64_t cache : {std::int64_t{1} << 20, std::int64_t{2} << 20}) {
+    if (!resident::supported()) break;  // an RTX 20 has no bands
     CAPTURE(cache);
     const Ran ran = run({.cache = cache, .sms = 4, .memory = 2.}, tensors, steps, inputs);
     CAPTURE(ran.chains, ran.waves);
