@@ -140,7 +140,7 @@ HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, bool floats
       HeldWinoShape larger = wide;
       larger.across = across;
       if (larger.whole() && larger.shared_bytes() <= target.max_shared_memory &&
-          larger.registers() + larger.waiting() <= kMostHeld + kMostWaiting)
+          larger.registers() + larger.waiting() <= most_held(target) + kMostWaiting)
         wide.across = across;
     }
     return wide;
