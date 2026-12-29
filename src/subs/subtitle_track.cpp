@@ -110,9 +110,8 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_header(const AssLibrar
   return create(library, TrackKind::Ass, header);
 }
 
-std::expected<SubtitleTrack, Refusal> SubtitleTrack::text(const AssLibrary& library, TextLook look,
-                                                          TextMarkup markup) {
-  auto track = create(library, TrackKind::Text, text_track_header(look));
+std::expected<SubtitleTrack, Refusal> SubtitleTrack::text(const AssLibrary& library, TextMarkup markup) {
+  auto track = create(library, TrackKind::Text, text_track_header());
   if (track) track->markup_ = markup;
   return track;
 }
@@ -130,15 +129,14 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_ass(const AssLibrary& 
 }
 
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_cues(const AssLibrary& library,
-                                                               std::string_view file, TextLook look,
-                                                               TextMarkup markup) {
+                                                               std::string_view file, TextMarkup markup) {
   if (file.size() > kMaxScriptBytes) {
     return refuse(RefusalCode::SubtitleUnreadable, std::format("text subtitles of {} bytes", file.size()));
   }
   std::vector<std::string> skipped;
   auto cues = markup == TextMarkup::WebVtt ? parse_webvtt(file, &skipped) : parse_srt(file, &skipped);
   if (!cues) return std::unexpected(std::move(cues.error()));
-  auto track = text(library, look, markup);
+  auto track = text(library, markup);
   if (!track) return track;
   // A badly converted file loses its cues by the thousand.
   const auto log = make_logger();
@@ -163,7 +161,7 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_cues(const AssLibrary&
 }
 
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::load(const AssLibrary& library,
-                                                          const std::filesystem::path& path, TextLook look,
+                                                          const std::filesystem::path& path,
                                                           std::optional<std::string_view> tags) {
   if (!external_script(path)) {
     return refuse(RefusalCode::SubtitleFormat,
@@ -173,10 +171,9 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::load(const AssLibrary& libr
   if (!script) return std::unexpected(std::move(script.error()));
   const std::string extension = lowercase_extension(path);
   if (extension == ".srt") {  // or a WebVTT under that name
-    return from_cues(library, *script, look,
-                     script->starts_with("WEBVTT") ? TextMarkup::WebVtt : TextMarkup::Srt);
+    return from_cues(library, *script, script->starts_with("WEBVTT") ? TextMarkup::WebVtt : TextMarkup::Srt);
   }
-  if (extension == ".vtt") return from_cues(library, *script, look, TextMarkup::WebVtt);
+  if (extension == ".vtt") return from_cues(library, *script, TextMarkup::WebVtt);
   return from_ass(library, *script);
 }
 

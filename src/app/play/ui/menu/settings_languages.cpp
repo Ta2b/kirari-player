@@ -2,13 +2,8 @@
 #include "app/play/ui/menu/settings_languages.h"
 
 #include <algorithm>
-#include <array>
-#include <cmath>
-#include <format>
-#include <span>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 
 #include <imgui.h>
@@ -83,50 +78,7 @@ const char* rank_title(std::size_t rank) {
   }
 }
 
-// Aligning on the audio, under the delay it sets (take_sync).
-void subtitle_sync(const std::filesystem::path& video, const std::filesystem::path& subtitles,
-                   SubtitleSyncNote& sync) {
-  const bool running = sync.job.running();
-  ImGui::BeginDisabled(subtitles.empty() || video.empty() || running);
-  if (panel::button(running ? i18n::tr("Syncing to the audio…") : i18n::tr("Sync to the audio"))) {
-    sync.file = subtitles;
-    sync.text.clear();
-    sync.job.start(video, subtitles);
-  }
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Sync to the audio"),
-             i18n::tr("Listens to the whole episode and sets the delay where the subtitle lines meet the "
-                      "speech, like ffsubsync. For a subtitle file next to the video or dropped on it. Takes "
-                      "up to a minute, the disk left to the video; closing the menu stops it. A constant "
-                      "shift only: subtitles made for "
-                      "another frame rate stay off."));
-  if (subtitles.empty())
-    note(i18n::tr("Sync to the audio: pick a subtitle file next to the video, or drop one on it."));
-  else if (!sync.text.empty())
-    note(sync.text);
-}
-
 }  // namespace
-
-void take_sync(PlaySettings& d, const std::filesystem::path& subtitles, SubtitleSyncNote& sync) {
-  if (sync.file != subtitles) {
-    sync.job.cancel();
-    std::ignore = sync.job.finished();  // found for the previous ones, not taken yet
-    sync.file = subtitles;
-    sync.text.clear();
-  }
-  const auto done = sync.job.finished();
-  if (!done) return;
-  if (*done) {
-    d.subtitle_delay_ms = std::clamp(static_cast<int>((*done)->offset_us / 1000), limits::kSubtitleDelayMs.lo,
-                                     limits::kSubtitleDelayMs.hi);
-    sync.text = i18n::tr_format("Delay set to {} ms from the speech. Undo puts the previous one back.",
-                                d.subtitle_delay_ms);
-    panel::state().changed_label = french_spaces(i18n::tr("Delay"));
-  } else {
-    sync.text = i18n::tr("These subtitles and the speech don't match clearly: the delay is unchanged.");
-  }
-}
 
 void simple_languages(std::string& own, LanguageVersion& version,
                       std::vector<media::LanguagePreset>& presets) {
@@ -245,62 +197,14 @@ std::vector<media::LanguagePreset> without_padding(std::vector<media::LanguagePr
   return presets;
 }
 
-bool languages_page(PlaySettings& d, const std::filesystem::path& video,
-                    const std::filesystem::path& subtitles, SubtitleSyncNote& sync) {
-  // Languages and subtitles side by side.
-  if (!panel::begin_boxes()) return false;
+void languages_page(PlaySettings& d) {
+  if (!panel::begin_boxes()) return;
   panel::next_box();
   section(i18n::tr("Languages"));
   simple_languages(d.own_language, d.language_version, d.language_presets);
-  panel::next_box();
-  section(i18n::tr("Subtitles"));
-  int percent = static_cast<int>(std::lround(d.subtitle_scale * 100.0F));
-  const std::string size_id = panel::left(i18n::tr("Size"));
-  {
-    const panel::BoldIf bold(d.subtitle_scale != panel::defaults().subtitle_scale);
-    if (panel::slider_int(size_id.c_str(), &percent, static_cast<int>(limits::kSubtitleScale.lo * 100.0F),
-                          static_cast<int>(limits::kSubtitleScale.hi * 100.0F), std::format("{} %", percent)))
-      d.subtitle_scale = static_cast<float>(percent) / 100.0F;
-  }
-  panel::live_preview();
-  panel::reset_on_right_click(d.subtitle_scale, panel::defaults().subtitle_scale);
-  panel::tip(i18n::tr("Size"), i18n::tr("Scales all subtitle text. Recommended: 100 %."));
-  const std::string delay_id = panel::left(i18n::tr("Delay"));
-  {
-    const panel::BoldIf bold(d.subtitle_delay_ms != 0);
-    panel::slider_int(delay_id.c_str(), &d.subtitle_delay_ms, limits::kSubtitleDelaySlider.lo,
-                      limits::kSubtitleDelaySlider.hi, std::format("{} ms", d.subtitle_delay_ms),
-                      ImGuiSliderFlags_None);
-  }
-  const bool held = ImGui::IsItemActive();
-  panel::live_preview();
-  panel::reset_on_right_click(d.subtitle_delay_ms, 0);
-  d.subtitle_delay_ms =
-      std::clamp(d.subtitle_delay_ms, limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi);
-  static_assert(limits::kSubtitleDelayMs.hi == 30'000, "the tooltip text says ±30,000 ms");
-  panel::tip(
-      i18n::tr("Delay"),
-      i18n::tr("Shifts the subtitles in time when they come too early or too late. Positive: subtitles "
-               "later. Keys z and x: 100 ms. Ctrl+click to type a value (up to ±30,000 ms). This session "
-               "only. Recommended: 0 ms."));
-  subtitle_sync(video, subtitles, sync);
-  const std::array<panel::Option<bool>, 2> looks{{
-      {false, i18n::tr("Outline"), i18n::tr("White text with a black outline, as on streaming sites.")},
-      {true, i18n::tr("Box"),
-       i18n::tr("White text on a dark band: easier to read on bright, busy pictures.")},
-  }};
-  panel::choice(i18n::tr("Text style"), d.subtitle_box, false, std::span(looks),
-                {.body = i18n::tr("For SRT files and plain text tracks; styled (ASS) subtitles keep their "
-                                  "own look. Recommended: outline."),
-                 .apply = panel::Apply::Reload});
-  if (panel::button(i18n::tr("Reset size and delay"))) {
-    d.subtitle_scale = 1.0F;
-    d.subtitle_delay_ms = 0;
-  }
   panel::end_boxes();
   panel::advanced_header();
   track_choices(d.language_presets, d.language_version);
-  return held;
 }
 
 }  // namespace kirari::app::play

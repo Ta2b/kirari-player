@@ -131,6 +131,7 @@ class PlayerUi {
   void set_display_output(bool hdr_output, int auto_peak);
   void set_black_status(std::string status);  // true black line, Video > General (Display)
   void toggle_settings();
+  void toggle_settings(const ToggleSettings& asked);
   void open_settings();
   // The same with the home screen, if the window is wide enough to show its card next to the menu.
   void open_beside_home();
@@ -190,6 +191,12 @@ class PlayerUi {
 
   SDL_Window* window_;
   std::vector<FontFile> fonts_;  // read by ImGui's atlas while the context lives
+  // The interface font of the settings: its family in the atlas (empty: the embedded one) and its file.
+  std::string font_family_;
+  std::optional<FamilyFile> font_file_;
+  // Puts the font of running_ in the atlas. Between two ImGui frames, the next one about to be composed: the
+  // drawing of the previous one still names the atlas's textures.
+  void follow_font();
   ImGuiContext* context_ = nullptr;
   std::unique_ptr<LogoTexture> logo_;  // registered with the context: destroyed before it
   SeekPreviews previews_;              // its texture too

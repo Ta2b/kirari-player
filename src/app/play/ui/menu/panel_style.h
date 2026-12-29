@@ -130,10 +130,10 @@ inline void same_line_if_fits(const char* label) {
 
 // A combo box as ImGui draws it, its current choice cut with "…" when the field is narrower: the open list
 // gives the whole names.
-inline bool begin_combo(const char* id, const char* preview) {
+inline bool begin_combo(const char* id, const char* preview, ImGuiComboFlags flags = 0) {
   const float room = ImGui::CalcItemWidth() - ImGui::GetFrameHeight() - ImGui::GetStyle().FramePadding.x;
   const std::string shown(preview, ImGui::FindRenderedTextEnd(preview));
-  return ImGui::BeginCombo(id, ellipsize(shown, room).c_str());
+  return ImGui::BeginCombo(id, ellipsize(shown, room).c_str(), flags);
 }
 
 // --- Pages and boxes ---

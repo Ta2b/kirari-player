@@ -4,10 +4,12 @@
 #include "app/play/settings/settings_schema.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
@@ -255,7 +257,53 @@ Entry presets_entry() {
   return with_value_ops(key, field(&PlaySettings::language_presets), read, write);
 }
 
+// A color written "#RRGGBB", as pages and pickers write it.
+template <class At>
+Entry color_entry(std::string_view section, std::string_view name, SettingApply apply, At at) {
+  const SettingKey key{.section = section, .name = name, .apply = apply};
+  Read read = [at, key](const toml::node& node, PlaySettings& s) -> std::expected<void, Refusal> {
+    const auto text = node.value_exact<std::string>();
+    if (!text) return refuse_key(RefusalCode::FieldType, path_of(key));
+    std::uint32_t rgb = 0;
+    const char* const first = text->data() + 1;
+    const char* const last = text->data() + text->size();
+    if (text->size() != 7 || text->front() != '#' || std::from_chars(first, last, rgb, 16).ptr != last)
+      return refuse_key(RefusalCode::FieldOutOfRange, path_of(key),
+                        std::format(": \"{}\" is not \"#RRGGBB\"", *text));
+    at(s) = rgb;
+    return {};
+  };
+  Write write = [at, name](const PlaySettings& s, toml::table& out) {
+    out.insert(name, std::format("#{:06X}", at_const(at, s)));
+  };
+  return with_value_ops(key, at, read, write);
+}
+
 // --- The table ---
+
+// [languages]: the preferred languages and tracks, then the subtitles.
+std::vector<Entry> language_entries() {
+  using A = SettingApply;
+  using P = PlaySettings;
+  using SS = subs::SubtitleStyle;
+  return {
+      value("languages", "own", A::Reload, field(&P::own_language)),
+      choice("languages", "version", A::Reload, field(&P::language_version), 3,
+             [](LanguageVersion v) { return version_name(v); }),
+      presets_entry(),
+      value("languages", "subtitle_size", A::Live, field(&P::subtitle_scale), 2),
+      value("languages", "subtitle_position", A::Live, field(&P::subtitle_position)),
+      value("languages", "subtitle_font", A::Live, field(&P::subtitle_style, &SS::font)),
+      value("languages", "subtitle_bold", A::Live, field(&P::subtitle_style, &SS::bold)),
+      color_entry("languages", "subtitle_color", A::Live, field(&P::subtitle_style, &SS::text_color)),
+      value("languages", "subtitle_box", A::Live, field(&P::subtitle_style, &SS::box)),
+      color_entry("languages", "subtitle_outline_color", A::Live,
+                  field(&P::subtitle_style, &SS::outline_color)),
+      value("languages", "subtitle_outline", A::Live, field(&P::subtitle_style, &SS::outline)),
+      value("languages", "subtitle_shadow", A::Live, field(&P::subtitle_style, &SS::shadow)),
+      value("languages", "subtitle_style_on_ass", A::Live, field(&P::subtitle_style, &SS::on_styled)),
+  };
+}
 
 // NOLINTNEXTLINE(readability-function-size): one line per setting, in menu order
 std::vector<Entry> make_schema() {
@@ -265,10 +313,11 @@ std::vector<Entry> make_schema() {
   using X = ExperimentalSettings;
   using G = render::GradeSettings;
   using St = StatsSettings;
-  return {
+  std::vector<Entry> table{
       // General > Application (general.theme_search, removed, is ignored)
       value("general", "interface_language", A::Live, field(&P::language)),
       value("general", "interface_size", A::Live, field(&P::ui_scale)),
+      value("general", "interface_font", A::Live, field(&P::ui_font)),
       named("general", "accent_color", A::Live, field(&P::accent), kAccentColorCount),
       value("general", "reduce_animations", A::Live, field(&P::reduce_motion)),
       value("general", "next_episode", A::Live, field(&P::autoplay_next)),
@@ -366,16 +415,12 @@ std::vector<Entry> make_schema() {
       delays_entry(),
       value("audio", "sync_to_display", A::Live, field(&P::display_sync)),
       value("audio", "display_latency_ms", A::Live, field(&P::video_latency_ms)),
-      // Languages
-      value("languages", "own", A::Reload, field(&P::own_language)),
-      choice("languages", "version", A::Reload, field(&P::language_version), 3,
-             [](LanguageVersion v) { return version_name(v); }),
-      presets_entry(),
-      value("languages", "subtitle_size", A::Live, field(&P::subtitle_scale), 2),
-      value("languages", "subtitle_box", A::Reload, field(&P::subtitle_box)),
-      // Trials and fallbacks (player/trial_options.h)
-      value("experimental", "sharp1_winograd", A::Reload, field(&C::experimental, &X::sharp1_winograd)),
   };
+  std::ranges::move(language_entries(), std::back_inserter(table));
+  // Trials and fallbacks (player/trial_options.h)
+  table.push_back(
+      value("experimental", "sharp1_winograd", A::Reload, field(&C::experimental, &X::sharp1_winograd)));
+  return table;
 }
 
 const std::vector<Entry>& schema() {

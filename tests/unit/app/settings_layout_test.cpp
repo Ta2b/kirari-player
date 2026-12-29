@@ -137,7 +137,7 @@ TEST_CASE("Menu: nothing goes past the edge of its box", "[app][settings][layout
     choices.card_clock_offered = true;
   }
   PanelRig menu(settings, choices, window);
-  constexpr std::array<std::pair<int, const char*>, 10> kPages{{{0, "Application"},
+  constexpr std::array<std::pair<int, const char*>, 11> kPages{{{0, "Application"},
                                                                 {0, "On screen"},
                                                                 {0, "Online"},
                                                                 {1, "General"},
@@ -146,7 +146,8 @@ TEST_CASE("Menu: nothing goes past the edge of its box", "[app][settings][layout
                                                                 {1, "Image"},
                                                                 {2, nullptr},
                                                                 {3, nullptr},
-                                                                {4, nullptr}}};
+                                                                {4, nullptr},
+                                                                {5, nullptr}}};
   for (const auto& [category, tab] : kPages) {
     CAPTURE(window.size.x, window.scale, category, tab == nullptr ? "" : tab, changed);
     menu.page(category, tab);

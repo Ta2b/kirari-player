@@ -590,7 +590,7 @@ TEST_CASE("Subtitles: a line announced by every frame ahead is requested once", 
   }
   CHECK(requested() == 1);
   // At another size, the answer for that instant is out of date with the others.
-  rig.session.set_subtitle_scale(1.5F);
+  rig.session.set_viewer_subtitles({.scale = 1.5F});
   rig.session.handle(subs::SubtitleFrame{.pts_us = rig.session.view().position_us, .next_change_us = kLine});
   rig.tick();
   CHECK(requested() == 2);
@@ -773,7 +773,7 @@ TEST_CASE("The subtitle size goes into the requests, the frame on screen is requ
   REQUIRE_FALSE(rig.stages.requests.empty());
   CHECK(rig.stages.requests.back().target.font_scale == 1.0F);
   const std::size_t before = rig.stages.requests.size();
-  rig.session.set_subtitle_scale(1.5F);
+  rig.session.set_viewer_subtitles({.scale = 1.5F});
   REQUIRE(rig.stages.requests.size() == before + 1);
   CHECK(rig.stages.requests.back().pts_us == 0);
   CHECK(rig.stages.requests.back().target.font_scale == 1.5F);

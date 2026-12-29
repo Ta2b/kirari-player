@@ -309,9 +309,9 @@ TEST_CASE("Advice: the Export page recommends without the limits of playback", "
   playing.upscale = true;
   playing.rife_factor = 2;
   test::PanelRig menu(playing, choices);
-  menu.page(4, nullptr);
-  menu.fold("Upscaling", 9);
-  menu.fold("Interpolation", 9);
+  menu.page(5, nullptr);
+  menu.fold("Upscaling", 10);
+  menu.fold("Interpolation", 10);
   CHECK(menu.text().contains("AnimeJaNai (recommended)"));
   CHECK_FALSE(menu.text().contains("Off (recommended)"));
 }

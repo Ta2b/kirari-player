@@ -54,9 +54,9 @@ kirari_add_module(app
     play/ui/home_display.cpp play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/card_button.cpp play/ui/next_card.cpp play/ui/series_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/calibration_view.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp
     play/ui/wizard.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
     # ui/menu/: the settings menu
-    play/ui/menu/close_button.cpp play/ui/menu/panel_size.cpp play/ui/menu/panel_tip.cpp play/ui/menu/settings_calibration.cpp
+    play/ui/menu/close_button.cpp play/ui/menu/color_field.cpp play/ui/menu/font_field.cpp play/ui/menu/panel_size.cpp play/ui/menu/panel_tip.cpp play/ui/menu/settings_calibration.cpp
     play/ui/menu/settings_chain_tabs.cpp play/ui/menu/settings_color_tabs.cpp play/ui/menu/settings_engines.cpp
-    play/ui/menu/settings_export.cpp play/ui/menu/settings_history.cpp play/ui/menu/settings_languages.cpp play/ui/menu/settings_online.cpp
+    play/ui/menu/settings_export.cpp play/ui/menu/settings_history.cpp play/ui/menu/settings_languages.cpp play/ui/menu/settings_subtitles.cpp play/ui/menu/settings_online.cpp
     play/ui/menu/settings_motion_tab.cpp play/ui/menu/settings_pages.cpp play/ui/menu/settings_panel.cpp
     play/ui/menu/settings_sound.cpp play/ui/menu/settings_system.cpp play/ui/menu/settings_upscale_engine.cpp
     # i18n/: the translations
@@ -83,8 +83,8 @@ kirari_add_module(app
     # export/: the export
     play/export/export_checks.cpp play/export/export_events.cpp play/export/export_grade.cpp play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp play/export/screenshot_files.cpp play/export/screenshot_saver.cpp
     play/export/placebo_export.cpp play/export/placebo_export_vulkan.cpp
-    # system/: default player and updates
-    play/system/config_home.cpp play/system/sd_bus.cpp play/system/console.cpp play/system/default_player.cpp play/system/mime_names.cpp play/system/mimeapps.cpp play/system/player_registry.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
+    # system/: default player, installed fonts and updates
+    play/system/config_home.cpp play/system/font_families.cpp play/system/sd_bus.cpp play/system/console.cpp play/system/default_player.cpp play/system/mime_names.cpp play/system/mimeapps.cpp play/system/player_registry.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp play/system/update_install.cpp play/system/update_swap.cpp
     play/system/update_selftest.cpp play/system/update_trial.cpp
     play/system/update_record.cpp play/system/update_outcome.cpp
@@ -127,9 +127,10 @@ foreach(kirari_style IN ITEMS "regular;Regular" "italic;Italic" "bold;Bold" "bol
 endforeach()
 # The displays' EDID under Windows (display_edid.cpp): SetupAPI. The registry and SHChangeNotify of the
 # registration as default player (player_registry.cpp): advapi32 and shell32. The crash minidumps
-# (crash_dump.cpp): dbghelp. The MyAnimeList sign-in return on 127.0.0.1 (loopback_http.cpp): ws2_32.
+# (crash_dump.cpp): dbghelp. The MyAnimeList sign-in return on 127.0.0.1 (loopback_http.cpp): ws2_32. The
+# list of installed fonts (font_families.cpp): gdi32.
 if(WIN32)
-  target_link_libraries(kirari_app PRIVATE setupapi dxgi pdh advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32 ws2_32)
+  target_link_libraries(kirari_app PRIVATE setupapi dxgi pdh advapi32 gdi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32 ws2_32)
 endif()
 # wp_presentation (placebo_wayland.cpp) and xdg_activation_v1 (wayland_activation.cpp): the protocols' client
 # code, produced by wayland-scanner from third_party/wayland-protocols/.

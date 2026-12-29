@@ -275,7 +275,20 @@ bool PlayerUi::over_ui() const {
   return controls_.drawn() && ImGui::GetIO().WantCaptureMouse;
 }
 
+void PlayerUi::follow_font() {
+  if (font_family_ == running_.ui_font) return;
+  font_family_ = running_.ui_font;
+  ImFontAtlas& atlas = *ImGui::GetIO().Fonts;
+  atlas.ClearFonts();
+  font_file_ = family_file(font_family_);
+  const bool taken = load_fonts(atlas, fonts_, panel_state_.bold, font_file_ ? &*font_file_ : nullptr);
+  if (!taken) font_file_.reset();
+  if (!font_family_.empty())
+    log_channel("app")->info("interface: font {} {}", font_family_, taken ? "loaded" : "not found");
+}
+
 void PlayerUi::begin_frame(std::int64_t now_us) {
+  follow_font();
   set_reduced_motion(running_.reduce_motion);
   begin_motion_frame();
   ImGuiIO& io = ImGui::GetIO();
@@ -660,6 +673,10 @@ void PlayerUi::draw_panel_over_video(std::int64_t now_us, const ControlsView& vi
   choices_.subtitle_file = look_.tracks.subtitle_file;
   choices_.subtitle_in_video =
       look_.tracks.subtitle_selected.value_or(kExternalSubtitleBase) < kExternalSubtitleBase;
+  const auto subtitles =
+      std::ranges::find(look_.tracks.subtitles, look_.tracks.subtitle_selected,
+                        [](const TrackEntry& entry) { return std::optional(entry.index); });
+  choices_.subtitle_styled = subtitles != look_.tracks.subtitles.end() && subtitles->styled;
   const SettingsPanel::Result result =
       panel_.draw(running_, choices_, look_.scale, actions, PanelBackdrop::Video);
   if (result.live) actions.emplace_back(ApplySettings{.settings = *result.live});
@@ -855,6 +872,16 @@ void PlayerUi::toggle_settings() {
   // Opened from the keyboard, bar hidden: otherwise no frame is drawn before the mouse moves, and the menu
   // does not appear.
   controls_.set_held(look_.keep_visible);
+  input_pending_ = true;
+}
+
+void PlayerUi::toggle_settings(const ToggleSettings& asked) {
+  if (!asked.subtitles) {
+    toggle_settings();
+    return;
+  }
+  open_settings();
+  panel_.show(Page::Subtitles);
   input_pending_ = true;
 }
 

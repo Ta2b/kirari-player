@@ -102,6 +102,12 @@ void track_popup(const char* id, const char* heading, const std::vector<TrackEnt
     }
     ImGui::PopID();
   }
+  // The style, the size and the position: looked for here first, where the track is chosen.
+  if (subtitles) {
+    ImGui::Separator();
+    if (ImGui::Selectable(i18n::tr("Subtitle settings…")))
+      actions.emplace_back(ToggleSettings{.subtitles = true});
+  }
   ImGui::EndPopup();
 }
 

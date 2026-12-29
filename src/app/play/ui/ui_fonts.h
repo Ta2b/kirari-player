@@ -1,7 +1,7 @@
 // The interface fonts. The main one is embedded in the player (Inter, third_party/inter): the menu, the bar
 // and the FPS counter look the same on Linux, Windows and macOS, whatever the desktop font (Noto Sans on
 // Fedora, wider than Segoe UI). System fonts only serve the glyphs Inter lacks: Japanese, Chinese, Korean,
-// symbols.
+// symbols. A family chosen in the menu goes in front of Inter, which completes it.
 #pragma once
 
 #include <array>
@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "app/play/player/mapped_file.h"
+#include "app/play/system/font_families.h"
 
 struct ImFont;
 struct ImFontAtlas;
@@ -37,8 +38,11 @@ struct FontFile {
 std::vector<FontFile> search_fonts();
 
 // The embedded font, then fallbacks merged behind it; bold: the same, emboldened by FreeType (tooltip titles,
-// panel_tip.cpp), nullptr without FreeType. fallbacks must live as long as the atlas.
-void load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& bold);
+// panel_tip.cpp), nullptr without FreeType. chosen: the family of the settings, in front of the embedded
+// font; null: none. False when it does not read, the interface then keeps the embedded one. The atlas must be
+// empty; chosen and fallbacks must live as long as it.
+bool load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& bold,
+                const FamilyFile* chosen = nullptr);
 
 struct WindowsFontGroup {
   std::string_view role;                  // for the log

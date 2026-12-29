@@ -385,8 +385,8 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
     to.session.set_subtitle_delay(std::int64_t{wanted.subtitle_delay_ms} * 1000);
     controls.notify(i18n::ui_tr_format("Subtitle delay: {} ms", wanted.subtitle_delay_ms), now_us);
   }
+  to.session.set_viewer_subtitles(viewer_subtitles(wanted));
   if (wanted.subtitle_scale != r.subtitle_scale) {
-    to.session.set_subtitle_scale(wanted.subtitle_scale);
     controls.notify(i18n::ui_tr_format("Subtitle size: {} %", std::lround(wanted.subtitle_scale * 100.0F)),
                     now_us);
   }
@@ -701,7 +701,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             wanted.remaining_time = !wanted.remaining_time;
             apply_live(to, wanted, now_us);
           },
-          [&](const ToggleSettings&) { to.ui.toggle_settings(); },
+          [&](const ToggleSettings& menu) { to.ui.toggle_settings(menu); },
           [&](const ApplySettings& apply) {
             follow_menu(to.kept, to.running, apply.settings);
             if (must_reopen(to, apply)) {

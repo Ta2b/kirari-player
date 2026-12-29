@@ -16,6 +16,14 @@ int atlas_side(int texture_side) {
 
 }  // namespace
 
+ViewerSubtitles viewer_subtitles(const PlaySettings& settings) {
+  static_assert(static_cast<float>(limits::kSubtitlePosition.lo) / 100.0F >= subs::kMinLinePosition &&
+                static_cast<float>(limits::kSubtitlePosition.hi) / 100.0F <= subs::kMaxLineLift);
+  return {.scale = settings.subtitle_scale,
+          .position = static_cast<float>(settings.subtitle_position) / 100.0F,
+          .style = settings.subtitle_style};
+}
+
 subs::RenderTarget Session::subtitle_target(OutputSize size) {
   placed_size_ = size;
   placed_aspect_ = shape_.shown();
@@ -25,8 +33,10 @@ subs::RenderTarget Session::subtitle_target(OutputSize size) {
           .video_height = config_.video_height,
           .sample_aspect = placed_aspect_,
           .video_matrix = config_.video_matrix,
-          .font_scale = config_.subtitle_scale,
+          .font_scale = config_.viewer_subtitles.scale,
           .line_lift = line_lift_,
+          .line_position = config_.viewer_subtitles.position,
+          .style = config_.viewer_subtitles.style,
           .atlas_side = atlas_side(screen_.max_texture_side())};
 }
 

@@ -120,12 +120,12 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
 
 // --- General ---
 
-void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNote& updates,
+void application_page(PlaySettings& d, const SettingsChoices& choices, FontPicker& fonts, UpdateNote& updates,
                       SystemNote& system, std::vector<Input>& actions) {
   // Boxes two by two, like Dolphin's tabs: each section opens the next cell.
   if (!panel::begin_boxes()) return;
   panel::next_box();
-  language_section(d);
+  language_section(d, fonts);
   panel::next_box();
   section(i18n::tr("Playback"));
   panel::check(i18n::tr("Autoplay next episode"), d.autoplay_next, panel::defaults().autoplay_next,
