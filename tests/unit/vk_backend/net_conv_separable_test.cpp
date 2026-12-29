@@ -152,6 +152,39 @@ TEST_CASE("Separable layer: one launch gives back the interpreter", "[vk_backend
   }
 }
 
+TEST_CASE("Separable layer without matrices: one launch gives back the interpreter",
+          "[vk_backend][net][conv][separable]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  if (!rig.target.f16_math || !rig.context->caps().enabled.buffer_device_address)
+    SKIP("no float16 compute or buffer addresses on " << rig.context->caps().device_name);
+  vk::net::Target target = rig.target;
+  target.matrix_units = target.matrix_lanes = false;
+  target.resident = target.nvidia_tiles = true;
+  if (!vk::net::detail::held_separable(target))
+    SKIP("groups too small on " << rig.context->caps().device_name);
+  for (const Maps shape :
+       {Maps{.n = 2, .channels = 16, .h = 9, .w = 37}, Maps{.n = 1, .channels = 32, .h = 23, .w = 16},
+        Maps{.n = 3, .channels = 48, .h = 5, .w = 50}, Maps{.n = 1, .channels = 64, .h = 14, .w = 33},
+        Maps{.n = 2, .channels = 48, .h = 1, .w = 1}}) {
+    const kirari::lower::Graph graph = separable_graph(shape);
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F16, {shape.n, kInputs, shape.h, shape.w}, 97)}};
+    const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
+    for (const std::uint32_t units : {1U, 3U, 40U}) {
+      target.compute_units = units;
+      INFO(shape.n << " × " << shape.channels << " × " << shape.h << " × " << shape.w << ", " << units
+                   << " units");
+      vk::net::Program program =
+          require_value(vk::net::lower(graph, choices_of(graph, target, "resident_f16p"), target));
+      CHECK(launches_by_address(program) == 2);
+      const auto got = run_program(rig, graph, std::move(program), inputs, std::chrono::seconds(120));
+      REQUIRE(got.size() == want.size());
+      require_close(got[0], want[0], kReducedSums, "output");
+    }
+  }
+}
+
 TEST_CASE("Separable layer: what is not one keeps its two launches",
           "[vk_backend][net][conv][separable][no_device]") {
   const vk::net::Target target{.f16_storage = true, .f16_math = true, .matrix_lanes = true};
@@ -172,6 +205,13 @@ TEST_CASE("Separable layer: what is not one keeps its two launches",
   // A card whose matrices are spread otherwise; more channels than the registers hold.
   vk::net::Target elsewhere = target;
   elsewhere.matrix_lanes = false;
+  CHECK(found(graph, elsewhere) == 0);
+  // Without matrices, NVIDIA's cards whose groups are large enough.
+  elsewhere.resident = elsewhere.nvidia_tiles = true;
+  elsewhere.max_shared_memory = 32'768;
+  elsewhere.max_workgroup_invocations = 1024;
+  CHECK(found(graph, elsewhere) == 2);
+  elsewhere.matrix_units = true;
   CHECK(found(graph, elsewhere) == 0);
   CHECK(found(separable_graph({.n = 1, .channels = 80, .h = 6, .w = 6}), target) == 0);
 }

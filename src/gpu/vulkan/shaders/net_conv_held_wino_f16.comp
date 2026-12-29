@@ -1,0 +1,5 @@
+#version 450
+// The Conv of net_conv_held_wino.glsl on floats, its tensors in float16.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_HELD_FLOATS
+#include "net_conv_held_wino.glsl"

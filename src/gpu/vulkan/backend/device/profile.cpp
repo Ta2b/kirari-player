@@ -142,7 +142,8 @@ DeviceProfile profile_device(const VkContext& context) {
       offered && tiles.f16_thin && caps.subgroup_shuffle && profile.driver == DriverKind::NvidiaProprietary;
   profile.target = net::Target{
       .f16_storage = f.storage_buffer_16bit,
-      .f16_math = f.storage_buffer_16bit && f.shader_float16,
+      // Pascal runs float16 at 1/64 of the speed of float, where its driver lists it.
+      .f16_math = f.storage_buffer_16bit && f.shader_float16 && profile.family != GpuFamily::NvidiaPascal,
       .matrix_units = offered,
       .matrix_first = offered && !profile.matrix_unlisted,
       .matrix_f16_acc = offered && tiles.f16_sums,
@@ -232,6 +233,14 @@ bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced) {
   if (!seen && !forced) return false;
   if (!subgroup_shuffle || t.matrix_units || !t.f16_math || net::detail::resident_lanes(t) == 0) return false;
   set_lowering_recipe(profile, &net::Target::resident, "resident");
+  return true;
+}
+
+bool take_resident_floats(DeviceProfile& profile, bool forced) {
+  const net::Target& t = profile.target;
+  if (profile.driver != DriverKind::NvidiaProprietary && !forced) return false;
+  if (t.matrix_units || t.f16_math || !t.f16_storage) return false;
+  set_lowering_recipe(profile, &net::Target::resident_floats, "resident-floats");
   return true;
 }
 

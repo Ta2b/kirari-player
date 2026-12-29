@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "backend_rig.h"
 #include "core/sha256.h"
@@ -93,9 +94,9 @@ double psnr(const std::vector<std::byte>& got, const std::vector<std::byte>& wan
   return square == 0.0 ? 200.0 : 10.0 * std::log10(static_cast<double>(n) / square);
 }
 
-void run(const fs::path& model, bool half) {
+void run(const fs::path& model, bool half, std::uint32_t trials) {
   TempDir dir("kirari-tfix-fused");
-  auto backend = make_backend(dir.path() / "cache");
+  auto backend = make_backend(dir.path() / "cache", {}, trials);
   const int h = half ? 2 * kH : kH;
   const int w = half ? 2 * kW : kW;
   const Shape image_shape{.dims = {1, kernels::kTfixImage, h, w}};
@@ -155,7 +156,8 @@ void run(const fs::path& model, bool half) {
 
   const double score = psnr(read_tensor(*backend, (*got_out)->tensor(), image_bytes),
                             read_tensor(*backend, (*want_out)->tensor(), image_bytes));
-  WARN((half ? "half size" : "full size") << ": PSNR " << score << " dB against the whole graph");
+  WARN((half ? "half size" : "full size")
+       << (trials == 0 ? "" : ", without matrices") << ": PSNR " << score << " dB against the whole graph");
   CHECK(score >= 52.0);
 }
 
@@ -164,10 +166,10 @@ void run(const fs::path& model, bool half) {
 TEST_CASE("Vulkan fused TemporalFix: against the whole graph", "[vk_backend][.tfix_fused]") {
   const fs::path model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
   if (!fs::is_regular_file(model)) SKIP("TemporalFix model missing: " << model.string());
-  for (const bool half : {true, false}) {
-    INFO("half size: " << half);
-    run(model, half);
-  }
+  const std::uint32_t trials = GENERATE(0U, kTrialVkNoMatrix);
+  const bool half = GENERATE(true, false);
+  CAPTURE(trials, half);
+  run(model, half, trials);
 }
 
 }  // namespace kirari::gpu::vk::test

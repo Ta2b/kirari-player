@@ -100,7 +100,9 @@ are lowered by the shared import (`src/lower`); kernels of our own do the rest:
   first convolution (`entry.h`): for block 2 at 1080p and full size, 200 MB less to write and to read back. On NVIDIA's
   matrices, their separable layers take one launch each, as under CUDA (`net/conv_separable.h`): a subgroup goes down a
   strip with all the weights in its registers, and hands the sums of the 3 × 3 to the 1 × 1 without shared memory.
-  Elsewhere they take two, the first of which reads each point once (`depthwise_run`, `net/conv_depthwise.h`);
+  On NVIDIA's cards without matrices, a group of 96 or 128 invocations does the same, an output pair each
+  (`net_conv_held_separable_f16p.comp`): 210 → 73 µs for a layer of 48 channels at half size on the T4. Elsewhere they
+  take two, the first of which reads each point once (`depthwise_run`, `net/conv_depthwise.h`);
 - **the confidence** (`head.h`): the three convolutions of the head in one kernel that goes down strips, and nothing
   between them leaves the shared memory. The first two go by Winograd. On NVIDIA's matrices, F(4, 3) on the rows and
   F(2, 3) on the columns, as under CUDA: twelve subgroups keep the weights and multiply, four move the pixels from a
@@ -111,7 +113,8 @@ are lowered by the shared import (`src/lower`); kernels of our own do the rest:
   itself, at half size once enlarged (`tfix_fused_carry.comp`).
 
 At 1080p, two cards at 900 MHz, in ms, before these kernels and now, next to CUDA. A T4 without its matrices stands for
-a GTX 1660:
+a GTX 1660, where every piece takes the kernels that keep their weights in registers and add up in float16, unless the
+setting asks for precision (68.8 dB at full size against the whole graph, 68.4 with matrices):
 
 | Card, network | window | encoder | CUDA, both |
 |---|---|---|---|
@@ -119,8 +122,8 @@ a GTX 1660:
 | L4, half size | 5.08 → 1.92 | 0.60 → 0.20 | 1.27, 0.11 |
 | T4, full size | 21.42 (last version) → 11.55 | 0.88 | 9.17 for the window |
 | T4, half size | 11.94 → 3.53 | 1.16 → 0.31 | 2.73 for the window |
-| T4 without matrices, full size | 87.9 → 31.9 | 5.38 → 3.47 | |
-| T4 without matrices, half size | 20.7 → 8.81 | 1.56 → 1.03 | |
+| T4 without matrices, full size | 87.9 → 24.4 | 5.38 → 1.79 | |
+| T4 without matrices, half size | 20.7 → 6.84 | 1.56 → 0.61 | |
 
 Now, with matrices, on the player's queue ([`engines.md`](engines.md), "Scheduling"); the others on a compute-only one.
 

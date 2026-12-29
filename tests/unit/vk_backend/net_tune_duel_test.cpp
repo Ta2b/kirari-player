@@ -171,6 +171,31 @@ TEST_CASE("Duel: the cards that offer the kernel kept in registers",
   CHECK(taken(other, true, true));
 }
 
+TEST_CASE("Duel: the cards that offer the Winograd on floats", "[vk_backend][autotune][duel][no_device]") {
+  const DeviceProfile pascal{.family = GpuFamily::NvidiaPascal,
+                             .driver = DriverKind::NvidiaProprietary,
+                             .target = {.f16_storage = true},
+                             .key = "k",
+                             .stable_key = "s"};
+  const auto taken = [](DeviceProfile profile, bool forced = false) {
+    const bool done = take_resident_floats(profile, forced);
+    CHECK(done == profile.target.resident_floats);
+    CHECK((profile.key == (done ? "k:resident-floats" : "k")));
+    return done;
+  };
+  CHECK(taken(pascal));
+  DeviceProfile other = pascal;
+  other.target.f16_math = true;
+  CHECK_FALSE(taken(other, true));
+  other = pascal;
+  other.target.f16_storage = false;
+  CHECK_FALSE(taken(other, true));
+  other = pascal;
+  other.driver = DriverKind::Radv;
+  CHECK_FALSE(taken(other));
+  CHECK(taken(other, true));
+}
+
 TEST_CASE("Duel: the cards that offer Winograd by lanes", "[vk_backend][autotune][duel][no_device]") {
   const DeviceProfile radv{.family = GpuFamily::AmdBeforeRdna3,
                            .driver = DriverKind::Radv,

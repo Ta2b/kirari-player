@@ -9,7 +9,7 @@ again: Vulkan plays, the menu and the report say so (`engine_to_open`), and CUDA
 | Backend | Cards | Code |
 |---|---|---|
 | **CUDA** | NVIDIA RTX (Turing and later, with Tensor cores) | `src/gpu/nvidia`, module `kirari_backend_cuda` |
-| **Vulkan** | all; the only one for AMD, Intel and the GTX 16 series | `src/gpu/vulkan`, module `kirari_backend_vulkan` |
+| **Vulkan** | all; the only one for AMD, Intel and the GeForce GTX | `src/gpu/vulkan`, module `kirari_backend_vulkan` |
 
 An NVIDIA RTX card takes CUDA, any other card Vulkan. Vulkan is also the fallback: when the CUDA module does not
 load, and when the verdict refuses its kernels. A native kernel that fails on a card is a bug to fix, not a
@@ -277,7 +277,7 @@ where they pay off:
   on sixteen instants of real pictures, instead of 74.3.
 - **TemporalFix**: fused by pieces and kernels of its own (`nets/tfix/fused_engine.h`;
   [`temporalfix.md`](temporalfix.md), "Under Vulkan"), with the cached encoder graph as fallback. At 1080p and half
-  size, 5.1 → 1.9 ms per window on the L4 and 11.9 → 3.5 on the T4, 20.7 → 8.8 there without matrices.
+  size, 5.1 → 1.9 ms per window on the L4 and 11.9 → 3.5 on the T4, 20.7 → 6.8 there without matrices.
 - **GMFSS**: its pair and its created images run in pieces (`onnx/gmfss_pieces.h`, `nets/gmfss`): small graphs go
   through the engine above, and our kernels do the rest, with the recipes of the CUDA ones. If the pieces are refused,
   the whole graph plays.
@@ -363,8 +363,9 @@ where they pay off:
     cut at several heights; the lanes make the products, paired with float sums under RADV, packed in float16
     elsewhere, in float with "Quality · FP32". On the same crops: 76 to 81 dB with float sums, 70 to 73 dB in float16,
     about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, on NVIDIA's cards without cooperative
-    matrices, the graph is ahead since its Winograd is held in registers (below): 8.9 ms against 13.2 on the T4 with 16
-    channels and 21.6 against 43.3 with 32, 5.5 against 6.5 and 14.4 against 21.7 on the L4.
+    matrices, the graph is ahead since its Winograd is held in registers (below), its last layer included: 8.6 ms against
+    13.4 on the T4 with 16 channels and 19.3 against 43.6 with 32. On the L4, before the last layer: 5.5 against 6.5 and
+    14.4 against 21.7.
   - The graph also stays for the GTX 10, whose float16 is slow, for Intel, where the kernel would spill its registers,
     and as the reference of the verdict: there, the color difference, its ×2 bilinear resize, the clips and the final
     add run in one pass (`fuse_luma_chroma`, `net_luma_chroma.comp`), 9 dispatches in all.
@@ -418,7 +419,7 @@ the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the r
 
 ### Winograd and strides kept in the registers of a group
 
-For the same cards, the `held_wino_f16p` kernel (`net/conv_held_wino.h`, `net_conv_held_wino_f16p.comp`) computes a
+For the same cards, the `held_wino_f16p` kernel (`net/conv_held_wino.h`, `net_conv_held_wino.glsl`) computes a
 stride-1 3 × 3 by cells of 4 × 2 outputs, 24 products where the plain convolution takes 72, on packed halves. A group of
 384 invocations keeps the transformed weights of a share of the layer from its first cell to its last, one point of the
 cell to each invocation, and goes down strips two to four cells wide. In each step a row of cells enters shared memory,
@@ -442,10 +443,24 @@ layers of DistilDRBA's blocks need.
   channels, 313 → 68 at 128, 550 → 118 at 96, 440 → 190 at 64, 775 → 194 at 32; the strides of a new image, 2.30 → 1.32
   ms. SPAN at 1080p, once the duel has chosen, on the player's queue: b8f64 299 → 99 ms, b5f48 84.6 → 48.7 with the
   first form of the Winograd; this one takes 6 and 18 % less. TemporalFix, under the strict gate, keeps its kernels.
+- **What a step of the Winograd costs**, 96 channels at 68 × 120 on the T4: of 119 µs, 73 for the products, 27 for the
+  pixels that come in, 9 for those that go out and 10 to load the weights. Bringing the pixels in after all the products
+  rather than between two parts of them takes 1 to 6 % less. Tried and dropped: invocations of their own for the
+  pixels (8 % less at 64 channels, more at the other widths, whose registers spill), and half the inputs for twice the
+  outputs in each, which halves the reads of shared memory (no gain).
 - Precision: reduced, 78 to 87 dB on a layer of RIFE 4.25. What whole networks lose: "Fidelity of the Winograd and
   resident kernels". A kernel of this kind for the first layer of the encoders was not kept: 0.06 ms less on the T4, for
   1 to 2 dB on RIFE's images.
 - Parity: every cut and epilogue, odd frames and several images against the interpreter, on lavapipe too.
+- **On floats** (`held_wino_float`), for the GeForce GTX 9 and 10, which store float16 without computing it, or at 1/64
+  of the speed: the points, the weights and the sums, twice the registers and twice the shared memory, hence half the
+  weights in each invocation. The layers stay as close to the reference as the direct kernels. On a T4 without its
+  matrices nor its float16, at 900 MHz, against the kernels in tiles: 607 → 400 µs at 192 channels (34 × 60), 309 → 215
+  at 128, 592 → 330 at 96, 774 → 447 at 64, 1,788 → 940 at 48 and 836 → 390 at 32 (272 × 480); an image of RIFE 4.25 at
+  1080p, 38.1 → 29.0 ms, of RIFE 4.22 lite, 37.4 → 30.5, a new pair of DistilDRBA, 14.8 → 12.4, a window of TemporalFix
+  at half size, 17.4 → 15.0. Not timed on a card of that age. Tried and dropped: a cell more across without the place
+  that keeps the packs in banks of their own (11 to 23 % slower), and twice the invocations to bring the pixels in (10 %
+  less at 96 and 192 channels, more elsewhere).
 - Offered with `resident`, under RADV and NVIDIA's driver, where the duel decides. Counted for RDNA 2 (ACO, Mesa
   25.2.8): nothing spilled in any cut. Intel's compiler spills the Winograd.
 
