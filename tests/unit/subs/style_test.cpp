@@ -28,7 +28,7 @@ constexpr Rgba8 kBlack{0, 0, 0, 255};
 
 // Two families the system has: libass draws a missing one with its default font, and both would look the
 // same.
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
 constexpr const char* kSansFamily = "Arial";
 constexpr const char* kMonoFamily = "Courier New";
 #else

@@ -261,6 +261,15 @@ std::optional<double> uncalibrated_peak_nits(const PeakFacts& facts) {
       .content_peak_nits();
 }
 
+double headroom_step(double headroom) {
+  constexpr double kStepsPerStop = 8.0;
+  if (!(headroom > 1.0)) return headroom;
+  // A set value (2, 4, 16) falls on a step: the margin keeps it there after the logarithm's rounding. The
+  // first step above SDR white stays above it, HDR does not go off on the way.
+  const double step = std::floor((std::log2(headroom) * kStepsPerStop) + 1e-6);
+  return step < 1.0 ? headroom : std::exp2(step / kStepsPerStop);
+}
+
 std::optional<bool> kwin_hdr(const std::optional<KwinOutput>& kwin, bool sdl_hdr) {
   if (!kwin) return std::nullopt;
   if (kwin->this_screen) return kwin->hdr;
@@ -303,7 +312,7 @@ std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sd
   const float headroom = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 0.0F);
   PeakFacts facts{
       .sdl_hdr = SDL_GetBooleanProperty(props, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false) && headroom > 1.0F,
-      .headroom = static_cast<double>(headroom)};
+      .headroom = kSlidingHeadroom ? headroom_step(headroom) : static_cast<double>(headroom)};
 #if defined(_WIN32)
   facts.windows = true;
   const std::optional<WindowMonitor> monitor = window_monitor(window);

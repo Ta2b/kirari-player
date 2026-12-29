@@ -1,0 +1,22 @@
+KosmicKrisp: the buffers that a shader only reads, without the workaround of macOS 26.
+
+KK_WORKAROUND_6 marks every access "coherent device", against loads that miss a store of the same shader. A
+readonly buffer has no such store: weights and inputs keep the cache of the core.
+
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.c b/src/kosmickrisp/compiler/nir_to_msl.c
+index 7f7b826..db6078b 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.c
++++ b/src/kosmickrisp/compiler/nir_to_msl.c
+@@ -1066,7 +1066,11 @@ static const char *
+ global_access_qualifier(struct nir_to_msl_ctx *ctx,
+                         enum gl_access_qualifier access)
+ {
+-   if (!(ctx->disabled_workarounds & BITFIELD64_BIT(6)))
++   /* The miscompilation is that of a load after a store of the same shader: a
++    * buffer it only reads keeps the cache of its core. */
++   if (!(ctx->disabled_workarounds & BITFIELD64_BIT(6)) &&
++       ((access & (ACCESS_COHERENT | ACCESS_VOLATILE)) ||
++        !(access & ACCESS_NON_WRITEABLE)))
+       return "coherent device";
+    if (access & ACCESS_VOLATILE) {
+       /* KK_WORKAROUND_15 */

@@ -1,5 +1,5 @@
 // The sleep announcement: the contract and the sources per system are in sleep_notice.h; here, the SleepGate
-// gate, then listening to logind (Linux) or powrprof (Windows).
+// gate, then listening to logind (Linux), powrprof (Windows) or IOKit (macOS).
 #include "app/play/player/sleep_notice.h"
 
 #include <algorithm>
@@ -17,6 +17,10 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <IOKit/IOMessage.h>
+#include <IOKit/pwr_mgt/IOPMLib.h>
+#include <dispatch/dispatch.h>
 #elif defined(__linux__)
 #include <array>
 #include <fcntl.h>
@@ -73,15 +77,13 @@ void SleepGate::close() {
   changed_.notify_all();
 }
 
-#if defined(__linux__) || defined(_WIN32)
 namespace {
 
 // The time left to the loop to pause: logind holds the sleep until InhibitDelayMaxSec (5 s by default),
-// Windows waits for the callback about 2 s. Nothing on macOS, which is set aside.
+// Windows waits for the callback about 2 s, macOS up to 30 s.
 constexpr std::chrono::milliseconds kPauseLimit{1500};
 
 }  // namespace
-#endif
 
 // --- Linux: logind ---
 
@@ -375,10 +377,65 @@ struct SleepNotice::Listener {
   }
 };
 
-#else
+#elif defined(__APPLE__)
+
+// --- macOS: IOKit ---
 
 struct SleepNotice::Listener {
-  explicit Listener(const std::shared_ptr<SleepGate>&) {}
+  SleepGate& gate;
+  // The announcements come one after the other on this queue, not on the main thread, which must pause
+  // meanwhile.
+  dispatch_queue_t queue = dispatch_queue_create("kirari.sleep", DISPATCH_QUEUE_SERIAL);
+  IONotificationPortRef port = nullptr;
+  io_object_t notifier = IO_OBJECT_NULL;
+  io_connect_t root = IO_OBJECT_NULL;
+
+  explicit Listener(const std::shared_ptr<SleepGate>& shared) : gate(*shared) {
+    root = IORegisterForSystemPower(this, &port, &Listener::on_power, &notifier);
+    if (root == IO_OBJECT_NULL) {
+      log_channel("app")->info("sleep: macOS announcement refused, the pause will happen on wake-up");
+      return;
+    }
+    IONotificationPortSetDispatchQueue(port, queue);
+  }
+
+  // The gate is closed by now: a callback in progress returns at once, and is waited for before the port
+  // goes.
+  ~Listener() {
+    if (root != IO_OBJECT_NULL) {
+      IODeregisterForSystemPower(&notifier);
+      dispatch_sync_f(queue, nullptr, [](void*) {});
+      IONotificationPortDestroy(port);
+      IOServiceClose(root);
+    }
+    dispatch_release(queue);
+  }
+
+  Listener(const Listener&) = delete;
+  Listener& operator=(const Listener&) = delete;
+
+  static void on_power(void* context, io_service_t, natural_t message, void* argument) {
+    auto& self = *static_cast<Listener*>(context);
+    switch (message) {
+      case kIOMessageSystemWillSleep:
+        log_channel("app")->info("sleep announced by macOS: pausing playback");
+        if (!self.gate.announce(kPauseLimit))
+          log_channel("app")->warn("sleep: playback did not pause in time");
+        IOAllowPowerChange(self.root, reinterpret_cast<intptr_t>(argument));
+        break;
+      // Idle sleep asks first: unanswered, it waits 30 s. A video that advances already holds it off
+      // (ScreenSaverHold).
+      case kIOMessageCanSystemSleep:
+        IOAllowPowerChange(self.root, reinterpret_cast<intptr_t>(argument));
+        break;
+      case kIOMessageSystemWillNotSleep:
+      case kIOMessageSystemHasPoweredOn:
+        self.gate.resumed();
+        break;
+      default:
+        break;
+    }
+  }
 };
 
 #endif

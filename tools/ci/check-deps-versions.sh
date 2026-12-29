@@ -13,8 +13,8 @@ deps_of() { sed -n 's/^  "\([a-z0-9+-]* https[^"]*\)"$/\1/p' "$1"; }
 while read -r name url ref commit; do
   other="$(deps_of tools/deps/macos-from-source.sh | awk -v n="$name" '$1 == n {print $3, $4}')"
   [[ -z "$other" || "$other" == "$ref $commit" ]] && continue
-  # macOS is set aside (no longer built by CI or releases): a drift is reported without blocking.
-  echo "::warning::$name: $ref $commit on Linux, $other on macOS (macOS set aside: not blocking)" >&2
+  # macOS is not released yet: a drift is reported without blocking.
+  echo "::warning::$name: $ref $commit on Linux, $other on macOS (macOS not released yet: not blocking)" >&2
 done < <(deps_of tools/deps/linux-from-source.sh)
 for port in libplacebo libass; do
   commit="$(deps_of tools/deps/linux-from-source.sh | awk -v n="$port" '$1 == n {print $4}')"

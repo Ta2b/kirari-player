@@ -30,6 +30,12 @@ On Windows, run it from Git Bash (Git for Windows ships `bash` and `openssl`).
 The Windows installer and executables are not code-signed yet: SmartScreen warns on first launch. The signed
 manifest above still covers `kirari-windows-x64.zip` and `kirari-windows-x64-setup.exe`.
 
+## macOS
+
+The Mac files are a beta, signed without an Apple developer account: macOS refuses the first opening, which
+**System Settings > Privacy & Security > Open Anyway** allows. The signed manifest covers
+`kirari-macos-arm64-beta.dmg` and `kirari-macos-arm64-beta.zip`.
+
 ## Installing updates
 
 Nothing is downloaded or installed without the user seeing it. At launch, the player checks for a new version
@@ -45,11 +51,11 @@ it, then "Restart to install" installs it; a download made during a video is unp
 
 The signed manifest names one file per kind of copy, with its SHA-256 and size: `linux-appimage`, `linux-x64` (the
 archive), `windows-x64` (the zip, which also updates a copy installed by the setup) and `windows-setup` (the
-installer, for a download checked by hand). The player downloads the one
+installer), `macos-arm64` (the zip) and `macos-dmg`, these last three for a download checked by hand. The player downloads the one
 that matches its copy, checks it against the manifest and prepares it, then restarts: on that restart only, the
 closing puts it in place (the AppImage is renamed over the old one, the archive's files over the installed ones, and
 files the new `kirari-files.txt` no longer lists are set aside), and the new version opens on the same video. The
 new player must then answer `--version`; otherwise, or if two of its launches end before a video plays, the
 previous files come back and that version is skipped until a newer one. Only a copy marked by its archive
-(`kirari-package.txt`), in a folder the user can write, updates itself; a distribution package or a build tree gets no
+(`kirari-package.txt`), in a folder the user can write, updates itself; a distribution package, a Mac app or a build tree gets no
 screen, only a notice during playback.

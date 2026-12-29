@@ -9,7 +9,7 @@ again: Vulkan plays, the menu and the report say so (`engine_to_open`), and CUDA
 | Backend | Cards | Code |
 |---|---|---|
 | **CUDA** | NVIDIA RTX (Turing and later, with Tensor cores) | `src/gpu/nvidia`, module `kirari_backend_cuda` |
-| **Vulkan** | all; the only one for AMD, Intel and the GeForce GTX | `src/gpu/vulkan`, module `kirari_backend_vulkan` |
+| **Vulkan** | all; the only one for AMD, Intel, Apple and the GeForce GTX | `src/gpu/vulkan`, module `kirari_backend_vulkan` |
 
 An NVIDIA RTX card takes CUDA, any other card Vulkan. Vulkan is also the fallback: when the CUDA module does not
 load, and when the verdict refuses its kernels. A native kernel that fails on a card is a bug to fix, not a
@@ -667,6 +667,42 @@ product to the activation, with no shared memory and no barrier.
   interpreter, for 8 and 16 lanes; on lavapipe, the products are written out.
 - **Never run nor timed on an Intel card.** Offered by default under Mesa's driver, where each large layer compares its
   output with the direct kernel's, then times both; elsewhere only with `KIRARI_AB_VK_MATRIX_M8=1`. `=0` turns it off.
+
+### Apple Silicon, through KosmicKrisp
+
+The Mac package ships Mesa's KosmicKrisp, a Vulkan 1.4 driver above Metal 4: M1 and later, macOS 26 at least, no MoltenVK
+and no Intel Mac. The engine is the Vulkan one, without cooperative matrices (KosmicKrisp has none) and on a single queue,
+which the player shares with libplacebo under its lock. **No Mac has run it yet**: the hosted CI machines have no Metal 4,
+so everything below is compiled, not timed.
+
+- **Patches of the driver** (`tools/deps/mesa`), applied to the pinned Mesa:
+  - `0001-unroll-loops`: KosmicKrisp unrolled nothing, and Metal received the loops of our kernels with their sums in an
+    array read by a computed index, which lives in memory. 109 of the 119 pipelines of playback were in that case; four
+    are left, each over a table of 4 to 16 values;
+  - `0002-hdr10-layers`: the layer only asked for extended range on float formats, so an HDR10 swapchain in 10 bits stayed
+    SDR, and its metadata had the scale of float pictures;
+  - `0003-read-only-buffers`: weights and inputs, read-only, are no longer read as `coherent`.
+- **Kernels**: float16 and float32 multiply-adds go at the same rate, so the paired products take their sums in float32;
+  subgroups are always 32 wide. The duel gets the weights kept in registers, with a ceiling of 48 words per lane, and the
+  Winograd in the registers of a group, with 32; it times them on the Mac itself, per chip (`stable_key` includes its
+  name: every chip has the same device identifier). These ceilings come from Apple's own compiler, which produces the
+  code of an M1 or an M4 Pro without having either (`tools/vk/metal_registers.py`): **128 registers of 32 bits per lane on
+  an M1, 96 on an M4**. 48 resident words spill at most 16 bytes on the first and 160 to 320 on the second, 64 and 72
+  spill up to 370 and 620; the Winograd by lanes spilled 530 to 1,100 on both and took up to ten seconds to compile: it is
+  not offered there. What a spill costs on an M4, whose registers and memory share one cache, only the duel will tell.
+- **Decoding** goes through VideoToolbox, copied to host memory.
+- **HDR**: the headroom macOS gives follows the brightness slider; the peak of the grade follows it by eighths of a stop
+  (`headroom_step`).
+
+`tools/vk/kosmickrisp_null.sh` builds this same driver on a null device, on Linux too: it takes every pipeline as an "Apple
+M4 Pro" would and writes its Metal source; nothing runs. `tools/ci/check-msl.sh`, in `release-macos.yml`, compiles these
+sources with Apple's compiler down to the machine code of an M1 and of an M4 Pro, and leaves the registers and spills of
+each in the `metal-registers` artifact.
+
+`release.yml` builds the Mac package beside the two others and publishes it as a beta (`kirari-macos-arm64-beta.dmg` and
+`.zip`, both in the signed manifest); its failure does not hold back Linux and Windows. The quick release skips the
+shader check and the tests; on both paths, `tools/release/smoke-macos.sh` checks the app's files, signature and
+libraries, then starts it for `--version` and `--help`.
 
 ### Fidelity of the Winograd and resident kernels
 

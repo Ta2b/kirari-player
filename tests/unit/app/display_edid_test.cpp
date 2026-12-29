@@ -465,6 +465,21 @@ TEST_CASE("Display contract: under Windows the peak follows the system's SDR whi
   CHECK(kde.panel_peak_nits == 300.0);
 }
 
+TEST_CASE("HDR headroom: a slide goes by eighths of a stop", "[display_edid]") {
+  CHECK(headroom_step(1.0) == 1.0);
+  for (const double set : {2.0, 4.0, 16.0}) CHECK(headroom_step(set) == Catch::Approx(set));
+  // Just above SDR white: still above it, otherwise HDR would go off and on during the slide.
+  CHECK(headroom_step(1.02) > 1.0);
+  std::vector<double> seen;
+  for (double headroom = 1.1; headroom < 3.2; headroom += 0.005) {
+    const double step = headroom_step(headroom);
+    CHECK(step <= headroom + 1e-6);
+    CHECK(step > headroom * 0.916);
+    if (seen.empty() || seen.back() != step) seen.push_back(step);
+  }
+  CHECK(seen.size() == 13);
+}
+
 TEST_CASE("Content peak without a calibrated peak: each system's rule (A11-12)", "[app][edid]") {
   using kirari::app::play::PeakFacts;
   using kirari::app::play::uncalibrated_peak_nits;

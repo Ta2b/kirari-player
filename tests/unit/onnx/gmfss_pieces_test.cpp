@@ -142,7 +142,7 @@ TEST_CASE("GMFSS in pieces: the exported pair is cut", "[onnx][gmfss]") {
   const fs::path mask = dir.path() / core::path_from_utf8(cut->pieces[3]);
   const auto written = fs::last_write_time(mask);
   CHECK(derive_gmfss_pair_pieces(pair, kHeight, kWidth) == *derived);
-  CHECK(fs::last_write_time(mask) == written);
+  CHECK((fs::last_write_time(mask) == written));  // libc++'s instants do not print
   std::ofstream(mask, std::ios::binary) << "bytes";
   CHECK(derive_gmfss_pair_pieces(pair, kHeight, kWidth) == *derived);
   CHECK(fs::file_size(mask) == cut->sizes[3]);

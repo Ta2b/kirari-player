@@ -72,6 +72,9 @@ namespace {
 // Weights of an invocation, at most: with the pixels of a step and its sums, 170 registers, those that a T4
 // has for each of 384 invocations.
 constexpr std::uint32_t kMostHeld = 96;
+// Under Target::few_registers: 104 to 108 registers of 128 on M1, and 128 to 208 bytes spilled on M4, which
+// has 96; with 48 weights, 336 (metal-tt, tools/vk/metal_registers.py).
+constexpr std::uint32_t kMostHeldFew = 32;
 // Up to there, an invocation takes two pairs of output channels: twice as many products between two barriers
 // (T4, 32 channels: 200 µs instead of 232). Above, the T4 gains nothing.
 constexpr std::uint32_t kMostPaired = 64;
@@ -79,6 +82,10 @@ constexpr std::uint32_t kLanes = 384;  // that a unit runs well at once
 constexpr std::uint32_t kMostAcross = 4;
 // Registers of sums that wait, beside kMostHeld of weights: with six, the pixels go to memory (T4).
 constexpr std::uint32_t kMostWaiting = 4;
+
+std::uint32_t most_held(const Target& target) {
+  return target.few_registers ? kMostHeldFew : kMostHeld;
+}
 
 constexpr std::uint32_t kPhases = 4;  // the channels of a last layer
 
@@ -112,17 +119,17 @@ HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, bool floats
     // So few products that the pixels rule: enough invocations to bring in those of four cells.
     s.outs = 0, s.parts = std::max(2U, cin / 16);
   }
-  while (s.registers() > kMostHeld) s.parts *= 2;
+  while (s.registers() > most_held(target)) s.parts *= 2;
   if (cout != kPhases) {
     s.outs = std::max(1U, 4 / s.parts);
     while (cout / 8 % s.outs != 0) --s.outs;
   }
-  if (cout != kPhases && 2 * s.registers() <= kMostPaired) s.pairs = 2;
+  if (cout != kPhases && 2 * s.registers() <= std::min(kMostPaired, most_held(target))) s.pairs = 2;
   // Six packs of outputs, which four do not divide: all of them in a group of kLanes invocations, so that
   // each pixel comes in once (T4, 48 channels: 0.40 ms instead of 0.55 by three packs).
   HeldWinoShape six = s;
   six.outs = 6, six.parts = 2, six.pairs = 3, six.run = 4;
-  if (cout == 48 && six.whole() && six.registers() <= kMostHeld &&
+  if (cout == 48 && six.whole() && six.registers() <= most_held(target) &&
       six.shared_bytes() <= target.max_shared_memory && six.lanes() <= target.max_workgroup_invocations)
     s = six;
   s.run = s.packs() % 6 == 0 ? 6 : 4;
@@ -133,7 +140,7 @@ HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, bool floats
       HeldWinoShape larger = wide;
       larger.across = across;
       if (larger.whole() && larger.shared_bytes() <= target.max_shared_memory &&
-          larger.registers() + larger.waiting() <= kMostHeld + kMostWaiting)
+          larger.registers() + larger.waiting() <= most_held(target) + kMostWaiting)
         wide.across = across;
     }
     return wide;
@@ -158,7 +165,7 @@ void add_held_wino_candidates(const lower::Graph& graph, const lower::Node& node
       static_cast<std::uint32_t>(graph.tensors[node.inputs[lower::kConvX]].dims[1]),
       static_cast<std::uint32_t>(lower::conv_result_dims(graph.tensors[node.outputs[0]].dims, end)[1]),
       !target.resident, target);
-  if (!s.whole() || s.registers() > kMostHeld || s.shared_bytes() > target.max_shared_memory ||
+  if (!s.whole() || s.registers() > most_held(target) || s.shared_bytes() > target.max_shared_memory ||
       s.lanes() > target.max_workgroup_invocations)
     return;
   constexpr std::uint32_t kUnits = 32;  // of a card that does not say

@@ -220,7 +220,8 @@ TEST_CASE("Machine code audit of the playback networks", "[.isa_audit]") {
                                  rig.context->caps().device_name, matrices ? "matrices" : "without",
                                  checked ? "checked" : "unchecked", label, data.model_id, d.shader, spec,
                                  d.subgroup, found->second.first, found->second.second,
-                                 statistics(*rig.context, pipeline->handle()));
+                                 statistics(*rig.context, pipeline->handle()))
+                  << std::flush;  // after the driver's own output (tools/vk/split_msl.py)
         seen.erase(found);
       }
     }

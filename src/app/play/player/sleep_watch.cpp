@@ -15,8 +15,6 @@
 
 #if defined(_WIN32)
 #include <windows.h>
-#elif defined(__APPLE__)
-#include <mach/mach_time.h>
 #else
 #include <ctime>
 #endif
@@ -27,10 +25,7 @@ std::int64_t suspend_aware_now_us() {
 #if defined(_WIN32)
   return static_cast<std::int64_t>(GetTickCount64()) * 1000;  // counts the sleep, to the ms
 #elif defined(__APPLE__)
-  mach_timebase_info_data_t base{};
-  mach_timebase_info(&base);
-  const std::uint64_t ticks = mach_continuous_time();
-  return static_cast<std::int64_t>(ticks * base.numer / base.denom / 1000);
+  return static_cast<std::int64_t>(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000);
 #else
   timespec now{};
   if (clock_gettime(CLOCK_BOOTTIME, &now) != 0) return host_now_us();
@@ -42,8 +37,12 @@ std::int64_t sleep_unaware_now_us() {
 #if defined(_WIN32)
   ULONGLONG ticks = 0;  // in 100 ns
   if (QueryUnbiasedInterruptTime(&ticks) != FALSE) return static_cast<std::int64_t>(ticks / 10);
-#endif
   return host_now_us();
+#elif defined(__APPLE__)
+  return static_cast<std::int64_t>(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000);
+#else
+  return host_now_us();
+#endif
 }
 
 std::optional<std::int64_t> SleepWatch::turn(std::int64_t steady_us, std::int64_t aware_us) {
