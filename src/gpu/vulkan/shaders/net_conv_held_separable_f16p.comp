@@ -1,0 +1,185 @@
+#version 450
+// The separable residual layer of TemporalFix's blocks in one launch without cooperative matrices
+// (net/conv_separable.h; net_conv_separable_f16.comp does it on them): y = LeakyRelu(x + P(D(x)) + b), where D is a
+// 3 × 3 per channel and P a 1 × 1, on packed halves.
+//
+// A group goes down a strip, a row per step. A team of invocations takes four of its columns: each owns a pair of
+// channels, computes D of it, keeps x for the residual and, from the first step to the last, the weights of P from
+// every input channel to its own. Only the rows of D(x) go through shared memory: one enters while the one before is
+// multiplied, so that a step has a single barrier.
+//
+// To be compiled without spirv-opt, as net_conv_held_wino_f16p.comp.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_buffer_reference2 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+layout(local_size_x_id = 2) in;                 // whole teams
+layout(constant_id = 0) const uint C = 64u;     // channels, by sixteens up to 64
+layout(constant_id = 1) const uint SIGNS = 0u;  // 1: no maximum of packed halves (net_activated_pair.glsl)
+
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words { uint v; };
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer WordsOut { uint v; };
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Fours { uvec4 v; };
+layout(push_constant) uniform Push {
+  Words x;        // Nhwc16
+  Fours weights;  // P: [four registers][invocation of a team]
+  Words taps;     // [tap of D, then b][pair of channels]
+  WordsOut y;
+  uint images;
+  uint height;
+  uint width;
+  float slope;
+} pc;
+
+const uint COLS = 4u;                                  // of an invocation
+const uint TEAM = C / 2u;                              // invocations, one for each pair of channels
+const uint ACROSS = gl_WorkGroupSize.x / TEAM * COLS;  // columns of a strip
+const uint PACKS = C / 8u;
+
+// Two rows of D(x): by columns, eight channels at a time. With one place more than they need, two teams of a subgroup
+// read different banks.
+const uint PITCH = PACKS + 1u;
+shared uvec4 taken[2u * ACROSS * PITCH];
+
+uint member, team;
+
+// --- The strips ---
+
+// The strips of all the images follow each other in one list, each of the rows of its image and one more, where the last
+// one is completed.
+int strip, y, strips;
+int column[COLS + 2u];  // the words of the columns seen, in the image's row 0
+uint seen_mask[COLS + 2u];
+bool inside[COLS];
+
+void enter_strip() {
+  const int s = max(strip, 0), image = s / strips, width = int(pc.width);
+  const int from = (s - image * strips) * int(ACROSS) + int(team * COLS) - 1;
+  const int first = image * int(pc.height) * width;
+  [[unroll]] for (int k = 0; k < int(COLS) + 2; ++k) {
+    const int at = from + k;
+    column[k] = (first + clamp(at, 0, width - 1)) * int(TEAM) + int(member);
+    seen_mask[k] = at >= 0 && at < width ? ~0u : 0u;
+    if (k > 0 && k <= int(COLS)) inside[k - 1] = at < width;
+  }
+}
+void next_row() {
+  if (++y == int(pc.height) + 1) {
+    y = 0;
+    ++strip;
+    enter_strip();
+  }
+}
+
+// --- A row ---
+
+uint seen[COLS + 2u];
+f16vec2 tap[9], bias;
+f16vec2 middle[COLS], last[COLS];  // the sums of the rows y and y - 1 of D(x), without what is below them
+uint centre[COLS], above[COLS];    // x in the rows y and y - 1
+
+void ask_row() {
+  const int row = clamp(y, 0, int(pc.height) - 1) * int(pc.width * TEAM);
+  [[unroll]] for (uint k = 0u; k < COLS + 2u; ++k) seen[k] = (pc.x + (column[k] + row)).v;
+}
+
+// The row y of x goes into the sums of three rows of D(x), and the row that it completes into shared memory.
+void take_row(uint slot) {
+  const uint there = strip >= 0 && y < int(pc.height) ? ~0u : 0u;
+  f16vec2 v[COLS + 2u];
+  [[unroll]] for (uint k = 0u; k < COLS + 2u; ++k) v[k] = unpackFloat2x16(seen[k] & seen_mask[k] & there);
+  [[unroll]] for (uint k = 0u; k < COLS; ++k) {
+    f16vec2 a = last[k], b = middle[k], c = f16vec2(0.0);
+    [[unroll]] for (uint dx = 0u; dx < 3u; ++dx) {
+      a = fma(tap[6u + dx], v[k + dx], a);
+      b = fma(tap[3u + dx], v[k + dx], b);
+      c = fma(tap[dx], v[k + dx], c);
+    }
+    taken[(slot * ACROSS + team * COLS + k) * PITCH + member / 4u][member % 4u] = packFloat2x16(a);
+    last[k] = b;
+    middle[k] = c;
+    above[k] = centre[k];
+    centre[k] = seen[k + 1u];
+  }
+}
+
+// --- The products ---
+
+f16vec2 held[C];
+f16vec2 even, odd;
+
+// A pack per call and no loop over them, as in net_conv_held_wino_f16p.comp.
+void add_pack(uint k, uint at) {
+  if (k >= PACKS) return;
+  const uvec4 v = taken[at + k];
+  [[unroll]] for (uint e = 0u; e < 4u; ++e) {
+    const f16vec2 d = unpackFloat2x16(v[e]);
+    const uint w = k * 8u + e * 2u;
+    even = w == 0u ? d.xx * held[w] : fma(d.xx, held[w], even);
+    odd = w == 0u ? d.yy * held[w + 1u] : fma(d.yy, held[w + 1u], odd);
+  }
+}
+
+// A column of the row in a slot through P.
+f16vec2 through_p(uint slot, uint col) {
+  const uint at = (slot * ACROSS + team * COLS + col) * PITCH;
+  add_pack(0u, at), add_pack(1u, at), add_pack(2u, at), add_pack(3u, at);
+  add_pack(4u, at), add_pack(5u, at), add_pack(6u, at), add_pack(7u, at);
+  return even + odd;
+}
+
+f16vec2 leaky(f16vec2 v) {
+  if (SIGNS == 0u) return max(v, v * float16_t(pc.slope));
+  const uint one = 0x3c00u, below = packFloat2x16(v) >> 15u & 0x10001u;
+  return v * unpackFloat2x16(one * 0x10001u - below * (one - packHalf2x16(vec2(pc.slope, 0.0))));
+}
+
+void main() {
+  member = gl_LocalInvocationIndex % TEAM;
+  team = gl_LocalInvocationIndex / TEAM;
+  const int rows = int(pc.height) + 1;
+  strips = int((pc.width + ACROSS - 1u) / ACROSS);
+  // The rows of the list shared out between the groups; a group first takes the two rows before its own.
+  const int all = rows * strips * int(pc.images), groups = int(gl_NumWorkGroups.x), group = int(gl_WorkGroupID.x);
+  const int start = group * (all / groups) + min(group, all % groups);
+  const int count = all / groups + (group < all % groups ? 1 : 0);
+  if (count == 0) return;
+  [[unroll]] for (uint t = 0u; t < 9u; ++t) tap[t] = unpackFloat2x16((pc.taps + int(t * TEAM + member)).v);
+  bias = unpackFloat2x16((pc.taps + int(9u * TEAM + member)).v);
+  [[unroll]] for (uint k = 0u; k < C / 4u; ++k) {
+    const uvec4 v = (pc.weights + int(k * TEAM + member)).v;
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) held[4u * k + e] = unpackFloat2x16(v[e]);
+  }
+  [[unroll]] for (uint k = 0u; k < COLS; ++k) {
+    middle[k] = last[k] = f16vec2(0.0);
+    centre[k] = above[k] = 0u;
+  }
+  strip = (start - 2 + rows) / rows - 1;
+  y = start - 2 - strip * rows;
+  enter_strip();
+
+  // The row n of the list enters in step n, where it completes the one before; that one is multiplied and leaves in
+  // the next step. The two rows before the group's own complete none of its rows, nor does the first one of a strip.
+  bool leaves = false;
+  int to[COLS];
+  bool writes[COLS];
+  [[dont_unroll]] for (int n = 0; n < count + 3; ++n) {
+    const uint slot = uint(n) & 1u;
+    const bool enters = n < count + 2;
+    if (enters) ask_row();
+    if (leaves)
+      [[unroll]] for (uint k = 0u; k < COLS; ++k) {
+        const f16vec2 v = through_p(slot ^ 1u, k) + bias + unpackFloat2x16(above[k]);
+        if (writes[k]) (pc.y + to[k]).v = packFloat2x16(leaky(v));
+      }
+    if (enters) take_row(slot);
+    leaves = enters && n >= 2 && y > 0;
+    [[unroll]] for (uint k = 0u; k < COLS; ++k) {
+      to[k] = column[k + 1u] + (y - 1) * int(pc.width * TEAM);
+      writes[k] = inside[k];
+    }
+    next_row();
+    barrier();
+  }
+}
