@@ -56,6 +56,10 @@ const uint WIDE = OWN / 2u;                 // chunks of two packs: one pair of 
 const uint CHUNKS = WIDE + OWN % 2u + ODD;  // then chunks of one pack: eight pairs, held twice, 8 turns
 const uint RAWS = KH + 1u;                  // input rows of two output rows
 const uint SUMS = WINO == 1u ? 4u : 2u;     // sums of an output column: the points, or the two rows
+// Bounds of the loops of products, no larger than need be: past some number of turns, NVIDIA's compiler no longer
+// unrolls them and leaves the weights in memory (48 channels on a T4: eight times slower).
+const uint TURNS = WIDE == 0u ? 8u : 16u;
+const uint SERVED = WINO == 1u ? 1u : 2u;  // output rows of an input row, or of a point
 const uint ROWS_W = WINO == 1u ? 4u : KH;   // weights of an output and an input channel, per kernel column
 const uint ROWS_ODD = WINO == 1u ? 2u : KH;
 const uint OWN_WORDS = ROWS_W * KW * 8u * OWN;
@@ -239,14 +243,14 @@ void main() {
         const uint turns = c < WIDE ? 16u : 8u;
         const uint base = odd ? OWN_WORDS : c * ROWS_W * KW * 16u;
         const uint rows = WINO == 1u ? (odd ? 2u : 4u) : (odd ? KH : RAWS);
-        [[unroll]] for (uint turn = 0u; turn < 16u; ++turn) {
+        [[unroll]] for (uint turn = 0u; turn < TURNS; ++turn) {
           [[unroll]] for (uint r = 0u; r < RAWS; ++r) {
             if (turn >= turns || r >= rows) continue;
             const uint pair = turned(a[c * RAWS + r], turn);
             // Direct: input row r serves output row h through kernel row r - h. WINO: point r, its own sum.
-            [[unroll]] for (uint h = 0u; h < SUMS; ++h) {
-              if (WINO == 1u ? h != r : r < h || r - h >= KH || (odd && h != 0u)) continue;
-              const uint k = WINO == 1u ? r : r - h;
+            [[unroll]] for (uint e = 0u; e < SERVED; ++e) {
+              const uint h = WINO == 1u ? r : e, k = WINO == 1u ? r : r - e;
+              if (WINO == 0u && (r < e || k >= KH || (odd && e != 0u))) continue;
               [[unroll]] for (uint o = 0u; o < OUTS; ++o) {
                 [[unroll]] for (uint kx = 0u; kx < KW; ++kx) {
                   const uint i = (o * SUMS + h) * KW + (t + KW - kx) % KW;

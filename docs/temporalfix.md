@@ -118,8 +118,8 @@ setting asks for precision (68.8 dB at full size against the whole graph, 68.4 w
 | L4, half size | 5.08 → 1.92 | 0.60 → 0.20 | 1.27, 0.11 |
 | T4, full size | 21.42 (last version) → 11.55 | 0.88 | 9.17 for the window |
 | T4, half size | 11.94 → 3.53 | 1.16 → 0.31 | 2.73 for the window |
-| T4 without matrices, full size | 87.9 → 24.9 | 5.38 → 1.79 | |
-| T4 without matrices, half size | 20.7 → 6.99 | 1.56 → 0.61 | |
+| T4 without matrices, full size | 87.9 → 24.4 | 5.38 → 1.79 | |
+| T4 without matrices, half size | 20.7 → 6.84 | 1.56 → 0.61 | |
 
 Now, with matrices, on the player's queue ([`engines.md`](engines.md), "Scheduling"); the others on a compute-only one.
 
