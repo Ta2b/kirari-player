@@ -57,5 +57,7 @@ class HeldKernels {
 // The weights in the order of the two ends.
 std::vector<std::uint32_t> pack_held_head(const onnx::ArtcnnNative& net);
 std::vector<std::uint32_t> pack_held_tail(const onnx::ArtcnnNative& net);
+// Those of the single kernel (shaders/artcnn_held_whole.comp).
+std::vector<std::uint32_t> pack_held_whole(const onnx::ArtcnnNative& net);
 
 }  // namespace kirari::gpu::vk::artcnn

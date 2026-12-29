@@ -31,6 +31,7 @@ MANUAL = {
     ("vk_backend", "queues_bench"): "compute queues bench, the same network on each queue, times to read",
     ("vk_backend", "span_waves_bench"): "SPAN in each number of waves bench, times to read",
     ("vk_backend", "tfix_fused_bench"): "fused TemporalFix bench, times and profile to read",
+    ("vk_backend", "artcnn_forms"): "ArtCNN bench, each kernel without matrix units at each cut, times to read",
     ("vk_backend", "artcnn_bench"): "ArtCNN bench, its kernel against the graph, times to read",
     ("vk_backend", "drba_heads_bench"): "DistilDRBA block heads bench, times to read",
     ("vk_backend", "gmfss_pair_bench"): "GMFSS pair bench, in pieces, times to read",
