@@ -9,6 +9,7 @@
 //   kirari_vk_backend_tests "[.rife_fused_bench_sizes]"
 #include <array>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <iostream>
@@ -116,7 +117,7 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
 
 TEST_CASE("Fused RIFE: time of a frame at 1920 × 1088", "[.rife_fused_bench]") {
   const std::string name = GENERATE(as<std::string>{}, "rife_v4.25", "rife_v4.22_lite");
-  const bool matrices = GENERATE(false);
+  const bool matrices = std::getenv("KIRARI_AB_M") != nullptr;
   const bool profile = GENERATE(true);
   const auto output = onnx::RifeFusedOutput::Image;
   if (!matrices && output == onnx::RifeFusedOutput::Motion) SKIP("motion: with matrices only");

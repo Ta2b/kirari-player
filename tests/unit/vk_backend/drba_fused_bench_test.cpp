@@ -5,6 +5,7 @@
 //   kirari_vk_backend_tests "[.drba_fused_bench]"
 #include <array>
 #include <chrono>
+#include <cstdlib>
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -39,7 +40,7 @@ TEST_CASE("Fused DistilDRBA: time of a pass at 1920 × 1088", "[.drba_fused_benc
   // log. With and without cooperative matrices (--vk-no-matrix); with matrices, the playback recipe or block
   // 2 outside the strict gate (float16 sums allowed, like the tail of the native CUDA kernel); the image, or
   // the motion variant (the flow and the mask, the playback one when SPAN follows).
-  const bool matrices = false;
+  const bool matrices = std::getenv("KIRARI_AB_M") != nullptr;
   const bool sums16 = false;
   const bool motion = GENERATE(true);
   if (!matrices && sums16) SKIP("float16 sums of block 2: with matrices only");

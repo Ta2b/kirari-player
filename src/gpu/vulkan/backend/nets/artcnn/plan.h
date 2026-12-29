@@ -40,6 +40,18 @@ struct Groups {
 // The five kernels on held weights: their constants and how they share a frame.
 inline constexpr std::string_view kHeldHead = "artcnn_held_head", kHeldTail = "artcnn_held_tail",
                                   kHeldLayer = "net_conv_held_wino_f16p";
+// The whole network on held weights in one kernel, with 16 channels.
+inline constexpr std::string_view kHeldWhole = "artcnn_held_whole";
+struct Whole {
+  std::uint32_t wide = 38;  // columns of the first layer in a group
+  static constexpr std::uint32_t kLayers = 5, kLanes = 192;
+  std::uint32_t leaving() const { return wide - (2 * kLayers); }  // columns that a group gives
+  std::uint32_t shared_bytes() const;
+  std::vector<std::uint32_t> constants(std::uint32_t channels) const { return {kLanes, channels, wide}; }
+  // cut: the rows of a group.
+  Groups groups(const Frame& frame, std::uint32_t cut) const;
+  friend bool operator==(const Whole&, const Whole&) = default;
+};
 struct Held {
   std::uint32_t across = 8;  // pairs of columns of a group of the first one
   std::uint32_t band = 14,
@@ -71,6 +83,7 @@ struct Form {
   std::uint32_t strip = 0;     // columns of a group, those that it loses at its edges included
   std::uint32_t subgroup = 0;  // required size; that of the lanes divides half a strip
   std::optional<Held> held;    // set for the kernels on held weights, which only have channels besides
+  std::optional<Whole> whole;  // the same for the single one
 
   std::uint32_t lanes() const;
   // The shared memory of a group, in bytes, as the shaders declare it (artcnn_group.glsl; artcnn_matrix.glsl

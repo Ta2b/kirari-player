@@ -1,6 +1,7 @@
 // A separable layer in one launch; the contract is in conv_separable.h.
 #include "gpu/vulkan/backend/net/conv_separable.h"
 
+#include <cstdlib>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -33,6 +34,18 @@ std::vector<std::byte> halves(std::span<const float> values) {
   std::vector<std::byte> bytes(out.size() * sizeof(std::uint16_t));
   std::memcpy(bytes.data(), out.data(), bytes.size());
   return bytes;
+}
+
+// For the columns of RADV: [sixteen outputs][sixteen inputs], tiles by rows.
+std::vector<std::byte> tiles_by_rows(const lower::Tensor& w, std::size_t channels) {
+  std::vector<float> out(channels * channels);
+  std::size_t to = 0;
+  for (std::size_t of = 0; of < channels; of += kSide)
+    for (std::size_t in = 0; in < channels; in += kSide)
+      for (std::size_t row = 0; row < kSide; ++row)
+        for (std::size_t column = 0; column < kSide; ++column)
+          out[to++] = w.value.f[((of + row) * channels) + in + column];
+  return halves(out);
 }
 
 // The weights of the 1 × 1: [sixteen inputs][sixteen outputs], tiles in the order of the lanes.
@@ -91,8 +104,12 @@ std::vector<std::byte> registers_of(const lower::Tensor& w, std::size_t channels
 bool held_separable(const Target& target) {
   constexpr std::uint32_t kLanes = 128;  // four teams of 64 channels
   constexpr std::uint32_t kShared = 2 * 16 * 9 * 16;
-  return !target.matrix_units && target.resident && target.nvidia_tiles &&
+  return !target.matrix_units && target.resident && (target.nvidia_tiles || std::getenv("KIRARI_AB_HELD") != nullptr) &&
          target.max_workgroup_invocations >= kLanes && target.max_shared_memory >= kShared;
+}
+
+bool separable_layers(const Target& target) {
+  return target.matrix_lanes || (target.matrix_wino && target.matrix_columns_held) || held_separable(target);
 }
 
 std::optional<std::size_t> separable_end(const lower::Graph& graph, std::size_t node, const Target& target,
@@ -105,9 +122,9 @@ std::optional<std::size_t> separable_end(const lower::Graph& graph, std::size_t 
   const std::int64_t channels = dims[1];
   const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
   const lower::Epilogue& e = attrs.epilogue;
-  if (!(target.matrix_lanes || held_separable(target)) || attrs.in_slope != 1.0F || e.residual ||
-      e.act != lower::Activation::None || channels % kSide != 0 || channels > kMostChannels ||
-      graph.tensors[v].dims != dims || !unseen(graph, v, aliases))
+  if (!separable_layers(target) || attrs.in_slope != 1.0F || e.residual || e.act != lower::Activation::None ||
+      channels % kSide != 0 || channels > kMostChannels || graph.tensors[v].dims != dims ||
+      !unseen(graph, v, aliases))
     return std::nullopt;
   const std::optional<std::size_t> end = sole_reader(graph, node, v);
   if (!end || !ends_layer(graph.nodes[*end], v, x)) return std::nullopt;
@@ -150,8 +167,11 @@ std::expected<void, Refusal> Lowerer::conv_separable(std::size_t index, std::siz
   const Desc4& d = x->desc;
   const lower::Tensor& w1 = *constant_input(graph_, last, lower::kConvW);
   const bool held = detail::held_separable(target_);
+  const bool columns = !held && !target_.matrix_lanes;
   const Binding tiles{.kind = BindingKind::Blob,
-                      .index = add_blob(held ? detail::registers_of(w1, d.c) : detail::tiles_of(w1, d.c))};
+                      .index = add_blob(held      ? detail::registers_of(w1, d.c)
+                                        : columns ? detail::tiles_by_rows(w1, d.c)
+                                                  : detail::tiles_of(w1, d.c))};
   const Binding taps{.kind = BindingKind::Blob,
                      .index = add_blob(detail::taps_of(*constant_input(graph_, n, lower::kConvW),
                                                        constant_input(graph_, n, lower::kConvB), w1,
@@ -170,10 +190,11 @@ std::expected<void, Refusal> Lowerer::conv_separable(std::size_t index, std::siz
     return {};
   }
   const MatrixForm form = target_.matrix_units ? matrix_form(target_) : MatrixForm::Emulated;
-  emit(index, matrix_shader("net_conv_separable_f16", form), {d.c}, {x->binding, tiles, taps, y->binding},
-       {d.n, d.h, d.w, std::bit_cast<std::uint32_t>(slope)}, {groups, 1, 1});
+  emit(index, matrix_shader(columns ? "net_conv_separable_columns" : "net_conv_separable_f16", form), {d.c},
+       {x->binding, tiles, taps, y->binding}, {d.n, d.h, d.w, std::bit_cast<std::uint32_t>(slope)},
+       {groups, 1, 1});
   program_.dispatches.back().subgroup = matrix_form_subgroup(form);
-  program_.dispatches.back().by_address = true;
+  program_.dispatches.back().by_address = !columns;
   absorb(index, std::array{end});
   return {};
 }

@@ -1,0 +1,408 @@
+#version 450
+// The whole of ArtCNN with 16 channels in one dispatch, on held weights, for the cards without matrix units: nothing
+// but the frame comes in and the enlarged one goes out (nets/artcnn/held.h). In kernels of their own, the layers pass
+// 480 MB through the card's memory for a frame of 1080 rows, which is what they then wait for.
+//
+// Every invocation keeps a share of the weights of every layer in its registers. A group goes down a strip of WIDE
+// columns, four rows a step. In a step the layers follow one another, each a row and a column behind the one before:
+//
+//   the luma of the frame            rows y + 6 to y + 9, for the next step
+//   the first two layers, folded     rows y to y + 3         columns left to left + WIDE − 1
+//   the layer k, 1 to 5              rows y − k to y − k + 3 columns left + k to left + WIDE − 1 − k
+//   the skip, the enlarged frame     rows y − 5 to y − 2     the columns of layer 5
+//
+// The first two layers and the skip are 5 × 5 of the luma (onnx/artcnn_fold.h). The others are 3 × 3 by Winograd,
+// F(4, 3) down the columns and F(2, 3) along the rows, as in net_conv_held_wino.glsl: 24 products for eight pixels. The
+// fifth gives the four phases of the enlarged luma. A strip loses five columns on each side.
+//
+// To be compiled without spirv-opt, as net_conv_held_wino.glsl.
+#extension GL_GOOGLE_include_directive : require
+#include "artcnn_held.glsl"
+
+layout(constant_id = 2) const uint WIDE = 38;  // columns of the first layer, an even number
+
+layout(push_constant) uniform Push {
+  Halves source;      // [3][height][width]
+  Fours weights;      // see kWideAt and the next ones
+  PairsOut enlarged;  // [3][2 height][width]
+  KIRARI_ARTCNN_FRAME
+} pc;
+
+const uint kPairs = 8u;       // of channels
+const uint kLayers = 5u;      // by Winograd
+const uint kLanes = 192u;     // 24 points, 8 pairs of outputs
+const uint kLastLanes = 96u;  // 24 points, 2 halves of the inputs, 2 pairs of outputs: the fifth layer
+const uint kOut = WIDE - 2u * kLayers;  // columns that leave
+
+// In sixteen bytes: the 5 × 5 and what the borders take away (artcnn_held_head.comp), the layers 1 to 4, the fifth, the
+// biases of the layers 1 to 4.
+const uint kLumaPairs = kPairs + 2u;
+const uint kWideAt = kLumaPairs * (7u + 2u * kBorders), kLastAt = kWideAt + 4u * 4u * kLanes,
+           kBiasAt = kLastAt + 2u * kLastLanes;
+
+uint cells(uint k) { return WIDE / 2u - k; }  // of two columns, that the layer k makes
+
+// --- Shared memory ---
+
+// The input of a layer at the points, by cells, packs of eight channels, points; with a place more than the points need,
+// the packs fall in different banks. Then the sums, by cells, points and pairs of outputs, in the same place.
+const uint kSpots = 24u, kPitch = kSpots + 1u, kCell = 2u * kPitch;
+shared uvec4 pool[(WIDE / 2u - 1u) * kCell];
+// The four rows that a layer has just made, pixel after pixel; and the last two of those before, of the input of each.
+shared uint fresh[4u * WIDE * kPairs];
+shared uint before[2u * kPairs * (kLayers * WIDE - kLayers * (kLayers - 1u))];
+uint fresh_at(uint row, uint column, uint pair_) { return (row * WIDE + column) * kPairs + pair_; }
+uint before_at(uint k, uint row, uint column, uint pair_) {
+  const uint wide = WIDE - 2u * (k - 1u);
+  return (2u * ((k - 1u) * WIDE - (k - 1u) * (k - 2u)) + row * wide + column) * kPairs + pair_;
+}
+// The luma less 0.5, by two columns from left − 2 on, in a ring of sixteen rows.
+const uint kLumaWords = WIDE / 2u + 2u;
+shared uint lumas[16u * kLumaWords];
+const uint kBlack = 0xB800B800u;  // −0.5 twice
+// R' − luma and B' − luma, from the row and the column before those that leave.
+const uint kTintWide = kOut + 2u;
+shared uint tints[6u * kTintWide];
+
+int left;
+
+// --- The frame that comes in ---
+
+f16vec3 asked[2];
+bool inside[2];
+void ask_luma(uint i, int row) {
+  const int x = left - 2 + int(i % kLumaWords) * 2, y = row + int(i / kLumaWords), plane = pc.height * pc.width;
+  [[unroll]] for (int e = 0; e < 2; ++e) {
+    inside[e] = x + e >= 0 && x + e < pc.width && y >= 0 && y < pc.height;
+    if (inside[e]) {
+      Halves from = pc.source + (y * pc.width + x + e);
+      asked[e] = f16vec3(from.v, (from + plane).v, (from + 2 * plane).v);
+    }
+  }
+}
+void give_luma(uint i, int row) {
+  f16vec2 v;
+  [[unroll]] for (uint e = 0u; e < 2u; ++e)
+    v[e] = float16_t((inside[e] ? dot(vec3(asked[e]), vec3(pc.luma_r, pc.luma_g, pc.luma_b)) : 0.0) - 0.5);
+  lumas[uint((row + int(i / kLumaWords)) & 15) * kLumaWords + i % kLumaWords] =
+      inside[0] || inside[1] ? packFloat2x16(v) : kBlack;
+}
+
+f16vec3 colour;
+void ask_colour(uint i, int row) {
+  const int x = clamp(left + int(kLayers) - 1 + int(i % kTintWide), 0, pc.width - 1);
+  const int y = clamp(row - 1 + int(i / kTintWide), 0, pc.height - 1), plane = pc.height * pc.width;
+  Halves from = pc.source + (y * pc.width + x);
+  colour = f16vec3(from.v, (from + plane).v, (from + 2 * plane).v);
+}
+void give_colour(uint i) {
+  const vec3 rgb = vec3(colour);
+  tints[i] = packFloat2x16(f16vec2(rgb.xz - dot(rgb, vec3(pc.luma_r, pc.luma_g, pc.luma_b))));
+}
+
+// --- The 5 × 5 of the luma ---
+
+// The first invocations make the channels, the next ones the skip, which they keep until the enlarged frame: a cell of
+// two columns and a pair of outputs each.
+const uint kHeads = kPairs * (WIDE / 2u), kDrawers = 2u * (WIDE / 2u - kLayers);
+f16vec2 taps[28];       // 25 by rows, then the bias
+f16vec2 window[8][3];   // of lumas, by two columns: those that four rows of two pixels read
+f16vec2 v[4][2];        // a pair of outputs at the eight pixels
+f16vec2 skip[4][2];
+
+float16_t luma(uint row, uint column) { return window[row][column / 2u][column % 2u]; }
+
+// What the borders have too much, by the pixel (r, e) of the eight.
+f16vec2 too_much(uint pair_, uint r, uint e, int y, int x) {
+  f16vec2 less = f16vec2(0.0);
+  // Read before the choice between them: a choice of the place would keep all the window in memory.
+  float16_t across[5], down[5];
+  [[unroll]] for (uint t = 0u; t < 5u; ++t) across[t] = luma(r + 2u, e + t), down[t] = luma(r + t, e + 2u);
+  for (uint i = 0u; i < kBorders; ++i) {
+    const Border b = border(i);
+    const bool on_row = b.row == 0 || y == (b.row == 1 ? 0 : pc.height - 1);
+    const bool on_column = b.column == 0 || x == (b.column == 1 ? 0 : pc.width - 1);
+    if (!on_row || !on_column) continue;
+    Fours from = pc.weights + int(kLumaPairs * 7u + (i * kLumaPairs + pair_) * 2u);
+    const uvec4 w[2] = {from.v, (from + 1).v};
+    [[unroll]] for (uint t = 0u; t < 5u; ++t) {
+      const float16_t l = b.column == 0 ? across[t] : down[t];
+      less = fma(unpackFloat2x16(w[t / 4u][t % 4u]), l.xx, less);
+    }
+    less += unpackFloat2x16(w[1][1]);
+  }
+  return less;
+}
+
+// The five taps of a row. A call for each and no loop over them (net_conv_held_wino.glsl, add_pack).
+void add_taps(uint row) {
+  [[unroll]] for (uint c = 0u; c < 5u; ++c)
+    [[unroll]] for (uint r = 0u; r < 4u; ++r)
+      [[unroll]] for (uint e = 0u; e < 2u; ++e)
+        v[r][e] = fma(taps[row * 5u + c], luma(r + row, e + c).xx, v[r][e]);
+}
+
+void from_luma(uint i, int y) {
+  const bool skips = i >= kHeads;
+  const uint of = skips ? i - kHeads : i, side = skips ? 2u : kPairs;
+  const uint pair_ = of % side, word = of / side + (skips ? 2u : 0u);
+  const int first = skips ? y - int(kLayers) : y;
+  const int x = left + int(of / side) * 2 + (skips ? int(kLayers) : 0);
+  [[unroll]] for (uint r = 0u; r < 8u; ++r) {
+    const uint at = uint((first - 2 + int(r)) & 15) * kLumaWords + word;
+    f16vec2 w[4];
+    [[unroll]] for (uint c = 0u; c < 3u; ++c) w[c] = unpackFloat2x16(lumas[at + c]);
+    w[3] = skips ? unpackFloat2x16(lumas[at + 3u]) : f16vec2(0.0);
+    // The skip starts at an odd column.
+    [[unroll]] for (uint c = 0u; c < 3u; ++c) window[r][c] = skips ? f16vec2(w[c].y, w[c + 1u].x) : w[c];
+  }
+  [[unroll]] for (uint r = 0u; r < 4u; ++r) v[r][0] = v[r][1] = taps[25];
+  add_taps(0u), add_taps(1u), add_taps(2u), add_taps(3u), add_taps(4u);
+  const bool rim = x <= 0 || first <= 0 || x + 2 >= pc.width || first + 4 >= pc.height;
+  [[unroll]] for (uint r = 0u; r < 4u; ++r)
+    [[unroll]] for (uint e = 0u; e < 2u; ++e) {
+      if (rim) {
+        const int row = first + int(r), column = x + int(e);
+        const bool out_ = row < 0 || column < 0 || row >= pc.height || column >= pc.width;
+        if (out_) v[r][e] = f16vec2(0.0);
+        else v[r][e] += too_much(skips ? kPairs + pair_ : pair_, r, e, row, column);
+      }
+      if (!skips) fresh[fresh_at(r, of / side * 2u + e, pair_)] = packFloat2x16(max(v[r][e], f16vec2(0.0)));
+    }
+  if (skips) skip = v;
+}
+
+// --- The layers ---
+
+const float A = 0.75, B = 1.5, A2 = A * A, B2 = B * B;
+
+f16vec2 wide[64];  // the weights of the layers 1 to 4, sixteen inputs each
+f16vec2 last[8];   // of the fifth
+f16vec2 bias[4];
+f16vec2 done[WIDE / 2u - 1u];
+
+// The input of the layer k at the points: a cell and a pair of channels each.
+void take(uint k, uint i) {
+  if (i >= cells(k) * kPairs) return;
+  const uint pair_ = i % kPairs, cell = i / kPairs;
+  const f16vec2 a = f16vec2(A), b = f16vec2(B), a2 = f16vec2(A2), b2 = f16vec2(B2), both = f16vec2(A2 * B2);
+  f16vec2 at[4][6];
+  [[unroll]] for (uint c = 0u; c < 4u; ++c) {
+    f16vec2 d[6];
+    [[unroll]] for (uint r = 0u; r < 2u; ++r) d[r] = unpackFloat2x16(before[before_at(k, r, 2u * cell + c, pair_)]);
+    [[unroll]] for (uint r = 0u; r < 4u; ++r) d[2u + r] = unpackFloat2x16(fresh[fresh_at(r, 2u * cell + c, pair_)]);
+    const f16vec2 t0 = fma(-b2, d[2], d[4]), t1 = fma(-b2, d[1], d[3]);
+    const f16vec2 t2 = fma(-a2, d[2], d[4]), t3 = fma(-a2, d[1], d[3]);
+    at[c][0] = fma(both, d[0], fma(-a2, d[2], t0));
+    at[c][1] = fma(a, t1, t0);
+    at[c][2] = fma(-a, t1, t0);
+    at[c][3] = fma(b, t3, t2);
+    at[c][4] = fma(-b, t3, t2);
+    at[c][5] = fma(both, d[1], fma(-a2 - b2, d[3], d[5]));
+  }
+  const uint to = cell * kCell + pair_ / 4u * kPitch, e = pair_ % 4u;
+  [[unroll]] for (uint p = 0u; p < 6u; ++p) {
+    pool[to + p][e] = packFloat2x16(at[0][p] - at[2][p]);
+    pool[to + 6u + p][e] = packFloat2x16(at[1][p] + at[2][p]);
+    pool[to + 12u + p][e] = packFloat2x16(at[2][p] - at[1][p]);
+    pool[to + 18u + p][e] = packFloat2x16(at[1][p] - at[3][p]);
+  }
+}
+
+// The last two of the four rows, for the next step.
+void keep_rows(uint k, uint i) {
+  const uint words = 2u * (WIDE - 2u * (k - 1u)) * kPairs;
+  [[unroll]] for (uint n = 0u; n < (2u * WIDE * kPairs + kLanes - 1u) / kLanes; ++n) {
+    const uint w = i + n * kLanes;
+    if (w >= words) continue;
+    const uint row = w / (words / 2u), rest = w % (words / 2u);
+    before[before_at(k, row, 0u, 0u) + rest] = fresh[fresh_at(2u + row, 0u, 0u) + rest];
+  }
+}
+
+f16vec2 even, odd;
+void multiply(uint k, uint i) {
+  [[unroll]] for (uint c = 0u; c < WIDE / 2u - 1u; ++c) {
+    if (c >= cells(k)) continue;
+    const uint at = c * kCell + i / kPairs;
+    [[unroll]] for (uint pack = 0u; pack < 2u; ++pack) {
+      const uvec4 d = pool[at + pack * kPitch];
+      [[unroll]] for (uint e = 0u; e < 4u; ++e) {
+        const f16vec2 x = unpackFloat2x16(d[e]);
+        const uint w = (k - 1u) * 16u + pack * 8u + e * 2u;
+        even = pack + e == 0u ? x.xx * wide[w] : fma(x.xx, wide[w], even);
+        odd = pack + e == 0u ? x.yy * wide[w + 1u] : fma(x.yy, wide[w + 1u], odd);
+      }
+    }
+    done[c] = even + odd;
+  }
+}
+void put_sums(uint k, uint i) {
+  [[unroll]] for (uint c = 0u; c < WIDE / 2u - 1u; ++c)
+    if (c < cells(k)) pool[c * kCell + i / 4u][i % 4u] = packFloat2x16(done[c]);
+}
+
+// The fifth layer: half as many invocations hold it, each half of the group takes half of the cells.
+const uint kHalf = (WIDE / 2u - kLayers + 1u) / 2u;
+void multiply_last(uint i) {
+  const uint lane = i % kLastLanes, from = i / kLastLanes * kHalf;
+  [[unroll]] for (uint c = 0u; c < kHalf; ++c) {
+    if (from + c >= cells(kLayers)) continue;
+    const uvec4 d = pool[(from + c) * kCell + lane / 2u % 2u * kPitch + lane / 4u];
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) {
+      const f16vec2 x = unpackFloat2x16(d[e]);
+      even = e == 0u ? x.xx * last[e * 2u] : fma(x.xx, last[e * 2u], even);
+      odd = e == 0u ? x.yy * last[e * 2u + 1u] : fma(x.yy, last[e * 2u + 1u], odd);
+    }
+    done[c] = even + odd;
+  }
+}
+void put_last(uint i) {
+  const uint lane = i % kLastLanes, from = i / kLastLanes * kHalf;
+  [[unroll]] for (uint c = 0u; c < kHalf; ++c)
+    if (from + c < cells(kLayers)) pool[(from + c) * kCell + lane / 4u][lane % 4u] = packFloat2x16(done[c]);
+}
+
+f16vec2 sum_at(uint word) { return unpackFloat2x16(pool[word / 4u][word % 4u]); }
+
+// The four rows of two pixels of a cell, from its sums at the points: m by the points of the rows then of the columns.
+void leave(f16vec2 m[4][6], f16vec2 base) {
+  [[unroll]] for (uint e = 0u; e < 2u; ++e) {
+    f16vec2 s[6];
+    [[unroll]] for (uint p = 0u; p < 6u; ++p) s[p] = e == 0u ? m[1][p] + m[2][p] + m[0][p] : m[1][p] - m[2][p] - m[3][p];
+    const f16vec2 s1 = s[1] + s[2], d1 = s[1] - s[2], s2 = s[3] + s[4], d2 = s[3] - s[4];
+    v[0][e] = s[0] + s1 + s2 + base;
+    v[1][e] = fma(d1, f16vec2(A), fma(d2, f16vec2(B), base));
+    v[2][e] = fma(s1, f16vec2(A2), fma(s2, f16vec2(B2), base));
+    v[3][e] = fma(d1, f16vec2(A * A2), fma(d2, f16vec2(B * B2), s[5] + base));
+  }
+}
+
+// What the layer k gives to the next one, zero outside the frame.
+void give(uint k, uint i, int y, bool rim) {
+  if (i >= cells(k) * kPairs) return;
+  const uint pair_ = i % kPairs, cell = i / kPairs;
+  f16vec2 m[4][6];
+  [[unroll]] for (uint q = 0u; q < 4u; ++q)
+    [[unroll]] for (uint p = 0u; p < 6u; ++p) m[q][p] = sum_at((cell * kCell * 4u + pair_) + (q * 6u + p) * kPairs);
+  leave(m, bias[k - 1u]);
+  [[unroll]] for (uint r = 0u; r < 4u; ++r)
+    [[unroll]] for (uint e = 0u; e < 2u; ++e) {
+      f16vec2 o = k < 4u ? max(v[r][e], f16vec2(0.0)) : v[r][e];
+      if (rim) {
+        const int row = y - int(k) + int(r), column = left + int(k + 2u * cell + e);
+        if (row < 0 || column < 0 || row >= pc.height || column >= pc.width) o = f16vec2(0.0);
+      }
+      fresh[fresh_at(r, 2u * cell + e, pair_)] = packFloat2x16(o);
+    }
+}
+
+// --- The enlarged frame ---
+
+// Two phases, those of a row, at the four rows of two pixels.
+void draw(uint i, int first, int end) {
+  const uint half_ = i % 2u, cell = i / 2u;
+  f16vec2 m[4][6];
+  [[unroll]] for (uint q = 0u; q < 4u; ++q)
+    [[unroll]] for (uint p = 0u; p < 6u; ++p) {
+      const uint at = cell * kCell * 4u + (q * 6u + p) * 4u + half_;
+      m[q][p] = sum_at(at) + sum_at(at + 2u);
+    }
+  leave(m, f16vec2(0.0));
+  f16vec2 c[6][4];
+  [[unroll]] for (uint r = 0u; r < 6u; ++r)
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) c[r][e] = unpackFloat2x16(tints[r * kTintWide + 2u * cell + e]);
+  const float16_t near_ = float16_t(0.75), far_ = float16_t(0.25);
+  const int left_out = left + int(kLayers + 2u * cell);
+  [[unroll]] for (uint r = 0u; r < 4u; ++r) {
+    f16vec2 t[4];
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) t[e] = near_ * c[r + 1u][e] + far_ * (half_ == 0u ? c[r][e] : c[r + 2u][e]);
+    [[unroll]] for (uint e = 0u; e < 2u; ++e) {
+      const int row = first + int(r), x = left_out + int(e);
+      if (row >= end || x >= pc.width) continue;
+      const f16vec2 l = clamp(v[r][e] + skip[r][e], f16vec2(pc.low), f16vec2(pc.high));
+      vec3 rgb[2];
+      [[unroll]] for (uint d = 0u; d < 2u; ++d) {
+        const vec2 rb = vec2(far_ * t[e + 2u * d] + near_ * t[e + 1u]);
+        const float o = float(l[d]);
+        rgb[d] = clamp(vec3(o + rb.x, o + pc.red * rb.x + pc.blue * rb.y, o + rb.y), 0.0, 1.0);
+      }
+      PairsOut to = pc.enlarged + ((2 * row + int(half_)) * pc.width + x);
+      [[unroll]] for (int k = 0; k < 3; ++k) (to + 2 * k * pc.height * pc.width).v = f16vec2(rgb[0][k], rgb[1][k]);
+    }
+  }
+}
+
+// --- The steps ---
+
+void hold(uint i) {
+  [[unroll]] for (uint k = 0u; k < 16u; ++k) {
+    const uvec4 w = (pc.weights + int(kWideAt + k * kLanes + i)).v;
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) wide[4u * k + e] = unpackFloat2x16(w[e]);
+  }
+  [[unroll]] for (uint k = 0u; k < 2u; ++k) {
+    const uvec4 w = (pc.weights + int(kLastAt + k * kLastLanes + i % kLastLanes)).v;
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) last[4u * k + e] = unpackFloat2x16(w[e]);
+  }
+  const uint pair_ = i >= kHeads ? kPairs + (i - kHeads) % 2u : i % kPairs;
+  [[unroll]] for (uint k = 0u; k < 7u; ++k) {
+    const uvec4 w = (pc.weights + int(pair_ * 7u + k)).v;
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) taps[4u * k + e] = unpackFloat2x16(w[e]);
+  }
+  const uint mine = i % kPairs;
+  [[unroll]] for (uint k = 0u; k < 4u; ++k)
+    bias[k] = unpackFloat2x16((pc.weights + int(kBiasAt + k * 2u + mine / 4u)).v[mine % 4u]);
+}
+
+void layer(uint k, uint i, int y, bool rim) {
+  take(k, i);
+  barrier();
+  keep_rows(k, i);
+  multiply(k, i);
+  barrier();
+  put_sums(k, i);
+  barrier();
+  give(k, i, y, rim);
+  barrier();
+}
+
+void main() {
+  const uint i = gl_LocalInvocationIndex;
+  const int top = int(gl_WorkGroupID.y) * pc.cut, end = min(top + pc.cut, pc.height);
+  left = int(gl_WorkGroupID.x * kOut) - int(kLayers);
+  hold(i);
+  [[unroll]] for (uint n = 0u; n < (2u * kPairs * (kLayers * WIDE - kLayers * (kLayers - 1u)) + kLanes - 1u) / kLanes; ++n)
+    if (i + n * kLanes < 2u * kPairs * (kLayers * WIDE - kLayers * (kLayers - 1u))) before[i + n * kLanes] = 0u;
+  const bool lights = i < 4u * kLumaWords, colours = i < 6u * kTintWide, draws = i >= kHeads && i < kHeads + kDrawers;
+  // The rows above a piece have to be made for its first ones, but not above the frame, where every layer is zero.
+  int y = top - 7 + (top == 0 ? 4 : 0);
+  if (lights) {
+    ask_luma(i, y - 2);
+    give_luma(i, y - 2);
+    ask_luma(i, y + 2);
+    give_luma(i, y + 2);
+  }
+  barrier();
+  [[dont_unroll]] for (; y - 5 < end; y += 4) {
+    const bool rim = left < 0 || left + int(WIDE) > pc.width || y < 5 || y + 4 > pc.height;
+    if (lights) ask_luma(i, y + 6);
+    if (colours) ask_colour(i, y - 5);
+    if (i < kHeads + kDrawers) from_luma(i, y);
+    barrier();
+    if (lights) give_luma(i, y + 6);
+    if (colours) give_colour(i);
+    layer(1u, i, y, rim);
+    layer(2u, i, y, rim);
+    layer(3u, i, y, rim);
+    layer(4u, i, y, rim);
+    take(5u, i);
+    barrier();
+    keep_rows(5u, i);
+    multiply_last(i);
+    barrier();
+    put_last(i);
+    barrier();
+    if (draws && y - 5 >= top) draw(i - kHeads, y - 5, end);
+    barrier();
+  }
+}

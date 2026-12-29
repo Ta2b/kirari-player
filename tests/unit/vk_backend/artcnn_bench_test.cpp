@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdlib>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -82,7 +83,7 @@ Contender contender(const fs::path& cache, const std::string& id, ArtcnnBy by, b
 
 TEST_CASE("ArtCNN: time of a frame at 1920 × 1080, by its kernel and by the graph", "[.artcnn_bench]") {
   const int channels = GENERATE(16, 32);
-  const bool matrices = false;
+  const bool matrices = std::getenv("KIRARI_AB_M") != nullptr;
   const TempDir dir("artcnn-bench");
   const std::string id = std::format("2x_ArtCNN_C4F{}_rgb_fp16", channels);
   Contender kernel = contender(dir.path() / "kernel", id, ArtcnnBy::Kernel, matrices);

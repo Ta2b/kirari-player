@@ -24,6 +24,7 @@ namespace kirari::gpu::vk {
 namespace {
 
 constexpr std::string_view kKeyPrefix = "artcnn-vk:";
+constexpr std::uint32_t kAddress = sizeof(VkDeviceAddress);
 
 // The planes of a height × width frame in float16, rounded to the words that the backend allocates.
 VkDeviceSize frame_bytes(std::int64_t height, std::int64_t width) {
@@ -112,7 +113,8 @@ std::expected<void, Refusal> ArtcnnEngine::prepare(PipelineCache& pipelines, con
     held_ = std::move(*held);
     return {};
   }
-  const std::vector<std::uint32_t> words = artcnn::pack(net, form_);
+  const std::vector<std::uint32_t> words =
+      form_.whole ? artcnn::pack_held_whole(net) : artcnn::pack(net, form_);
   const auto bytes = std::as_bytes(std::span(words));
   auto weights = Buffer::create(context_, memory_, bytes.size(), MemoryUse::Device);
   if (!weights) return std::unexpected(std::move(weights.error()));
@@ -120,12 +122,13 @@ std::expected<void, Refusal> ArtcnnEngine::prepare(PipelineCache& pipelines, con
   weights_ = std::move(*weights);
   const std::string_view shader = form_.shader();
   const std::vector<std::uint32_t> constants = form_.constants();
-  auto pipeline = pipelines.get({.shader = shader,
-                                 .constants = constants,
-                                 .buffers = 3,
-                                 .push_bytes = sizeof(Push),
-                                 .spirv = net::spirv::words(shader),
-                                 .subgroup_size = form_.subgroup});
+  auto pipeline =
+      pipelines.get({.shader = shader,
+                     .constants = constants,
+                     .buffers = form_.whole ? 0U : 3U,
+                     .push_bytes = (form_.whole ? 3 * kAddress : 0U) + std::uint32_t{sizeof(Push)},
+                     .spirv = net::spirv::words(shader),
+                     .subgroup_size = form_.subgroup});
   if (!pipeline) return std::unexpected(std::move(pipeline.error()));
   pipeline_ = *pipeline;
   return {};
@@ -157,6 +160,19 @@ std::expected<std::unique_ptr<Recording>, Refusal> ArtcnnEngine::record(const Bu
   if (!weights_) return refuse(RefusalCode::InputMismatch, "the network is not prepared");
   const std::array views{source, enlarged, weights_->view()};
   const artcnn::Groups groups = artcnn::groups_of(form_, frame_, static_cast<std::uint32_t>(push_.cut));
+  if (form_.whole) {
+    std::array<std::byte, (3 * kAddress) + sizeof(Push)> push{};
+    const std::array reached{address_of(context_, source), address_of(context_, weights_->view()),
+                             address_of(context_, enlarged)};
+    std::memcpy(push.data(), reached.data(), sizeof(reached));
+    std::memcpy(push.data() + sizeof(reached), &push_, sizeof(push_));
+    const std::array reads{source, weights_->view()};
+    if (auto ok = recorder->dispatch_reaching(*pipeline_, {.reads = reads, .writes = std::span(&enlarged, 1)},
+                                              push, {groups.strips, groups.pieces, 1});
+        !ok)
+      return std::unexpected(ok.error());
+    return recorder->finish();
+  }
   if (auto ok = recorder->dispatch(*pipeline_, views, {}, std::as_bytes(std::span(&push_, 1)),
                                    {groups.strips, groups.pieces, 1});
       !ok)
