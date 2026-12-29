@@ -1,10 +1,10 @@
 // The held_wino variant of a float16 Conv: 3 × 3 of stride 1 by Winograd, F(4, 3) on the rows and F(2, 3) on
 // the columns (Lavin and Gray, arXiv:1509.09308), whose transformed weights stay in the registers of a whole
-// group (net_conv_held_wino_f16p.comp), on packed float16 products: 24 of them for eight pixels instead
-// of 72. For the cards without cooperative matrices whose groups hold a few hundred invocations
-// (Target::resident). The points round in float16 before the products and the sums stay in it:
-// "held_wino_f16p", reduced precision (tune/autotune.h, low_precision). Internal to the lowering
-// (net/lower_conv.cpp, net/lower.cpp).
+// group (net_conv_held_wino.glsl): 24 products for eight pixels instead of 72. For the cards without
+// cooperative matrices whose groups hold a few hundred invocations (Target::resident). On packed halves, the
+// points round in float16 before the products and the sums stay in it: "held_wino_f16p", reduced precision
+// (tune/autotune.h, low_precision). On floats, "held_wino_float", for the cards that compute no halves
+// (Target::resident_floats). Internal to the lowering (net/lower_conv.cpp, net/lower.cpp).
 #pragma once
 
 #include <cstddef>
@@ -18,6 +18,7 @@
 namespace kirari::gpu::vk::net::detail {
 
 inline constexpr std::string_view kHeldWino = "held_wino_f16p";
+inline constexpr std::string_view kHeldWinoFloats = "held_wino_float";
 
 // How a group shares the products of a cell, 4 × 2 pixels at 24 points: each invocation keeps the weights of
 // one point, from a part of the input channels to a few pairs of output channels. The settings carry the
@@ -30,9 +31,11 @@ struct HeldWinoShape {
   std::uint32_t across = 1;  // cells of a step, side by side
   std::uint32_t pairs = 1;   // of output channels of an invocation
   std::uint32_t run = 1;     // packs of eight input channels summed in float16 before they are added up
+  bool floats = false;       // the points, the weights and the sums, instead of halves
 
-  std::uint32_t packs() const { return cin / 8 / parts; }          // of eight input channels of an invocation
-  std::uint32_t held() const { return 8 * packs() * pairs; }       // registers of weights of an invocation
+  std::uint32_t packs() const { return cin / 8 / parts; }     // of eight input channels of an invocation
+  std::uint32_t held() const { return 8 * packs() * pairs; }  // pairs of weights of an invocation
+  std::uint32_t registers() const { return held() * (floats ? 2 : 1); }  // that they take
   std::uint32_t side() const { return outs == 0 ? 2 : 4 * outs; }  // pairs of output channels of a group
   std::uint32_t lanes() const { return kPoints * parts * side() / pairs; }
   std::uint32_t shared_bytes() const;
@@ -52,7 +55,7 @@ void add_held_wino_candidates(const lower::Graph& graph, const lower::Node& node
                               std::vector<KernelChoice>& out);
 
 // ONNX weights [cout][cin][3][3] at the points, in the order of the kernel: share of the output channels,
-// four consecutive registers, invocation.
+// sixteen bytes of consecutive registers, invocation.
 std::vector<std::byte> held_wino_weights(const lower::Tensor& w, const HeldWinoShape& shape);
 
 }  // namespace kirari::gpu::vk::net::detail

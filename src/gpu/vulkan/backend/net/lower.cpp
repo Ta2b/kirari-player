@@ -274,7 +274,8 @@ std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const Kern
   if (detail::cn_wino_channels(choice.variant)) return conv_cn_wino(index, choice);
   if (detail::wino_tiles_base(choice.variant)) return conv_wino_tiles(index, choice);
   if (choice.variant.starts_with(detail::kResident)) return conv_resident(index, choice);
-  if (choice.variant == detail::kHeldWino) return conv_held_wino(index, choice);
+  if (choice.variant == detail::kHeldWino || choice.variant == detail::kHeldWinoFloats)
+    return conv_held_wino(index, choice);
   if (choice.variant == detail::kHeldStride) return conv_held_stride(index, choice);
   if (choice.variant == detail::kDepthwiseRun) return conv_depthwise(index, choice);
   if (choice.variant.starts_with(detail::kMatrixWino)) return conv_matrix_wino(index, choice);
