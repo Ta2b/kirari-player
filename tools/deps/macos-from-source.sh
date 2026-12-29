@@ -24,8 +24,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # the repository: po
 # the SPIR-V translator, which the driver does not need once built.
 BREW_TOOLS=(ninja meson pkgconf nasm autoconf automake libtool cmake bison llvm libclc spirv-llvm-translator)
 BREW_LOCK=(
-  "shaderc 2026.4" "glslang 16.6.0" "spirv-tools 1.4.363.0" "dav1d 1.5.4" "little-cms2 2.19.1"
-  "freetype 2.15.0" "fribidi 1.0.18" "harfbuzz 15.1.0" "fontconfig 2.18.3"
+  "shaderc 2026.5" "glslang 16.7.0" "spirv-tools 1.4.370.0" "dav1d 1.6.0" "little-cms2 2.20"
+  "freetype 2.15.0" "fribidi 1.0.18" "harfbuzz 15.2.0" "fontconfig 2.19.0"
 )
 brew_libs=()
 for entry in "${BREW_LOCK[@]}"; do brew_libs+=("${entry%% *}"); done
