@@ -6,7 +6,7 @@ decides releases.
 
 ## The product
 
-`kirari`, a C++23 video player for anime, on Linux and Windows (macOS 26 on Apple Silicon: ported, not released):
+`kirari`, a C++23 video player for anime, on Linux and Windows (macOS 26 on Apple Silicon: beta):
 SPAN ×2 (AnimeJaNai) or Anime4K upscaling, TemporalFix before SPAN, frame interpolation (DistilDRBA v2 lite, RIFE
 4.22 lite, RIFE 4.25, GMFSS Fortuna Union), an anime HDR grade, and an export that replays the same chain.
 

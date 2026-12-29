@@ -98,6 +98,57 @@ class ProductionTests(unittest.TestCase):
                     result = self.check("--archive", self.pack(root, platform), platform)
                     self.assertEqual(result.returncode, 0, result.stderr)
 
+    def mac_app(self, root):
+        """Kirari.app as package-macos.sh lays it out."""
+        texts = ("ffmpeg/COPYING.LGPLv2.1", "libplacebo/LICENSE", "libass/COPYING", "sdl3/LICENSE.txt", "theme-icons.txt",
+                 "mesa/MIT", "vulkan-loader/LICENSE.txt", "LICENSE", "THIRD_PARTY_NOTICES.md")
+        names = ["MacOS/kirari", "PlugIns/kirari_backend_vulkan.so", "Info.plist", "_CodeSignature/CodeResources",
+                 "Resources/luts/Anime.cube", "Resources/vulkan/icd.d/kosmickrisp_icd.json",
+                 "Frameworks/libvulkan.1.dylib", "Frameworks/libvulkan_kosmickrisp.dylib"]
+        names += [f"Resources/licenses/{name}" for name in texts] + [f"Resources/models/{name}" for name in PUBLIC]
+        for name in names:
+            path = root / "Contents" / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b"fixture")
+        (root / "Contents/Frameworks/libavcodec.63.24.100.dylib").write_bytes(
+            b"\0hevc_videotoolbox\0h264_videotoolbox\0libsvtav1\0")
+
+    def test_mac_app(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "Kirari.app"
+            self.mac_app(root)
+
+            def both():
+                return [self.check("--stage", root, "macos"), self.check("--archive", self.pack(root, "macos"), "macos")]
+            for result in both():
+                self.assertEqual(result.returncode, 0, result.stderr)
+            for missing in ("MacOS/kirari", "Frameworks/libvulkan_kosmickrisp.dylib", "Resources/licenses/ffmpeg/COPYING.LGPLv2.1",
+                            "Resources/licenses/mesa/MIT", "Resources/models/rife/rife_v4.25.onnx",
+                            "PlugIns/kirari_backend_vulkan.so", "Frameworks/libavcodec.63.24.100.dylib"):
+                path = root / "Contents" / missing
+                content = path.read_bytes()
+                path.unlink()
+                for result in both():
+                    with self.subTest(missing=missing):
+                        self.assertEqual(result.returncode, 1, result.stdout)
+                        self.assertIn("licenses/" if "licenses" in missing else path.name.split(".")[0], result.stderr)
+                path.write_bytes(content)
+            for extra in ("PlugIns/kirari_backend_cuda.so", "Resources/models/rife/obsolete.onnx", "Extra/file",
+                          "MacOS/._kirari", "Frameworks/libcuda.dylib"):
+                path = root / "Contents" / extra
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(b"unused")
+                for result in both():
+                    with self.subTest(extra=extra):
+                        self.assertEqual(result.returncode, 1, result.stdout)
+                path.unlink()
+                if extra.startswith("Extra"):
+                    path.parent.rmdir()
+            (root / "Contents/Frameworks/libavcodec.63.24.100.dylib").write_bytes(b"\0hevc_videotoolbox\0h264_videotoolbox\0")
+            for result in both():
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("libavcodec built without libsvtav1", result.stderr)
+
     def test_refuses_an_ffmpeg_without_nvenc(self):
         with tempfile.TemporaryDirectory() as tmp:
             for platform, top in [("linux", "kirari-linux-x64"), ("windows", "kirari")]:

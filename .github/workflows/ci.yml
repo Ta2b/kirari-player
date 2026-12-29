@@ -20,8 +20,8 @@ name: CI
 # partial run is accepted neither for a prerelease nor for a final release by release.yml's guard
 # ("all_parts" witness); the quick release (quick-release.yml) asks for no CI. Caches: ccache (Linux)
 # and sccache (Windows) are restored everywhere and only saved on main: branch runs filled the repository's 10
-# GB quota and evicted everything from it. macOS no longer has a job: its support is set aside for now;
-# release-macos.yml can still be run by hand. Versions and packages: tools/release/versions.env. The run's
+# GB quota and evicted everything from it. macOS has no job here: release-macos.yml builds
+# and tests it, for a release or by hand. Versions and packages: tools/release/versions.env. The run's
 # title gives the scope to whoever reads the list of runs; the release guard does not read it, it reads the
 # all_parts field of the witness (release-guard.yml).
 run-name: CI${{ inputs.complete && ' (complete)' || '' }}${{ (!inputs.core || !inputs.linux_player || !inputs.windows || !inputs.cuda) && ' (partial)' || '' }}

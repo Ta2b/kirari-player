@@ -629,6 +629,11 @@ M4 Pro" would and writes its Metal source; nothing runs. `tools/ci/check-msl.sh`
 sources with Apple's compiler down to the machine code of an M1 and of an M4 Pro, and leaves the registers and spills of
 each in the `metal-registers` artifact.
 
+`release.yml` builds the Mac package beside the two others and publishes it as a beta (`kirari-macos-arm64-beta.dmg` and
+`.zip`, both in the signed manifest); its failure does not hold back Linux and Windows. The quick release skips the
+shader check and the tests; on both paths, `tools/release/smoke-macos.sh` checks the app's files, signature and
+libraries, then starts it for `--version` and `--help`.
+
 ### Fidelity of the Winograd and resident kernels
 
 Whole SPAN against its float twin, in dB, with the kernel on every layer that can take it, on the gate's drawing at

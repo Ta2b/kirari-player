@@ -2,10 +2,10 @@ name: Release
 
 # The only entry for a player release: a pushed v* tag (or one given by hand). In order:
 #   1. the guard (commit, tag version, green ci.yml);
-# 2. Linux and Windows in parallel, the native CUDA module in each archive; each attaches its files to the
-#      tag's
-#      release, which stays a prerelease. macOS is not released yet: release-macos.yml builds it by hand;
-# 3. "publish", once Linux and Windows have succeeded: checks that the release has everything it must have and
+#   2. Linux, Windows (the native CUDA module in each archive) and macOS (a beta, its files named so) in parallel;
+#      each attaches its files to the tag's release, which stays a prerelease;
+#   3. "publish", once the three have finished, Linux and Windows having succeeded (a macOS failure is a warning:
+#      the release goes out without it, and "Re-run failed jobs" adds it afterwards): checks that the release has everything it must have and
 #      that
 #      its archives are the ones the build jobs produced, signs the update manifest with the Ed25519 key of the
 #      AJP_UPDATE_KEY secret (protected "release" environment) and attaches it, then, for a final release, makes it
@@ -60,9 +60,16 @@ jobs:
       skip_tests: ${{ inputs.skip_tests == true }}
     secrets: inherit
 
+  macos:
+    uses: ./.github/workflows/release-macos.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
+      skip_tests: ${{ inputs.skip_tests == true }}
+    secrets: inherit
+
   publish:
     name: Publish
-    needs: [linux, windows]
+    needs: [linux, windows, macos]
     if: ${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -79,8 +86,9 @@ jobs:
       # The AppImage and the installer, what users download in practice: in the signed manifest.
       BUILT_APPIMAGE: ${{ needs.linux.outputs.appimage-sha256 }}
       BUILT_SETUP: ${{ needs.windows.outputs.setup-sha256 }}
-      # macOS is not released yet: empty, its archive stays out of the manifest.
-      BUILT_MACOS: ""
+      # Empty when the macOS job failed, even after its archive was built: it is not signed.
+      BUILT_MACOS: ${{ needs.macos.result == 'success' && needs.macos.outputs.archive-sha256 || '' }}
+      BUILT_DMG: ${{ needs.macos.result == 'success' && needs.macos.outputs.dmg-sha256 || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,14 +106,15 @@ jobs:
           dir="$RUNNER_TEMP/release"
           mkdir -p "$dir"
           gh release download "$TAG" -R "$KIRARI_RELEASE_REPO" -D "$dir" \
-            -p kirari-linux-x64.tar.gz -p kirari-windows-x64.zip -p kirari-macos-arm64.zip \
-            -p kirari-linux-x86_64.AppImage -p kirari-windows-x64-setup.exe
-          # macOS not built (failure, out of target): an archive left from a previous attempt is not signed.
-          [ -n "$BUILT_MACOS" ] || rm -f "$dir/kirari-macos-arm64.zip"
+            -p kirari-linux-x64.tar.gz -p kirari-windows-x64.zip -p kirari-macos-arm64-beta.zip \
+            -p kirari-linux-x86_64.AppImage -p kirari-windows-x64-setup.exe -p kirari-macos-arm64-beta.dmg
+          # macOS not built: files left from a previous attempt are not signed.
+          [ -n "$BUILT_MACOS" ] || rm -f "$dir"/kirari-macos-arm64-beta.*
           # What is signed is what the build produced, not what the release contains now.
           tools/release/check-built-sums.sh "$dir" "kirari-linux-x64.tar.gz=$BUILT_LINUX" \
-            "kirari-windows-x64.zip=$BUILT_WINDOWS" "kirari-macos-arm64.zip=$BUILT_MACOS" \
-            "kirari-linux-x86_64.AppImage=$BUILT_APPIMAGE" "kirari-windows-x64-setup.exe=$BUILT_SETUP"
+            "kirari-windows-x64.zip=$BUILT_WINDOWS" "kirari-macos-arm64-beta.zip=$BUILT_MACOS" \
+            "kirari-linux-x86_64.AppImage=$BUILT_APPIMAGE" "kirari-windows-x64-setup.exe=$BUILT_SETUP" \
+            "kirari-macos-arm64-beta.dmg=$BUILT_DMG"
           tools/release/check-release.sh "$TAG" "$dir"
       - name: Signed manifest
         if: ${{ !contains(env.TAG, '-') }}
@@ -123,8 +132,8 @@ jobs:
             "https://github.com/$KIRARI_RELEASE_REPO/releases/tag/$TAG"
           # The signature is checked with the public key compiled into the player, archive by archive.
           pub="$(sed -n 's/^set(KIRARI_UPDATE_PUBKEY "\([0-9a-f]*\)".*/\1/p' src/app/CMakeLists.txt)"
-          for archive in kirari-linux-x64.tar.gz kirari-windows-x64.zip kirari-macos-arm64.zip \
-            kirari-linux-x86_64.AppImage kirari-windows-x64-setup.exe; do
+          for archive in kirari-linux-x64.tar.gz kirari-windows-x64.zip kirari-macos-arm64-beta.zip \
+            kirari-linux-x86_64.AppImage kirari-windows-x64-setup.exe kirari-macos-arm64-beta.dmg; do
             [ -f "$dir/$archive" ] || continue
             KIRARI_UPDATE_PUBKEY="$pub" tools/release/verify-download.sh "$dir/manifest.toml" "$dir/manifest.toml.sig" "$dir/$archive"
           done

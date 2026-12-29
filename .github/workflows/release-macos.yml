@@ -10,15 +10,26 @@ on:
       tag:
         description: "Tag of the release to attach the package to (empty: artifact only)"
         required: false
+      skip_tests:
+        description: "Build and check the package only, as the quick release does"
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       tag:
         type: string
         required: true
+      # Quick release (release.yml): light guard, no tests, no shader check; the package check stays.
+      skip_tests:
+        type: boolean
+        default: false
     outputs:
       archive-sha256:
-        description: "SHA-256 of kirari-macos-arm64.zip as this build produced it"
+        description: "SHA-256 of kirari-macos-arm64-beta.zip as this build produced it"
         value: ${{ jobs.package.outputs.archive-sha256 }}
+      dmg-sha256:
+        description: "SHA-256 of kirari-macos-arm64-beta.dmg as this build produced it"
+        value: ${{ jobs.package.outputs.dmg-sha256 }}
   push:
     branches: ["release/macos"]
 
@@ -36,26 +47,48 @@ env:
   # Next to the workspace, as an absolute path: actions/cache refuses paths that contain "..", and the
   # dependency cache was never saved.
   KIRARI_DEPS_PREFIX: ${{ github.workspace }}-deps
+  # ccache, like the two other platforms: the player alone took 20 to 26 min to compile.
+  CCACHE_DIR: ${{ github.workspace }}-ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_MAXSIZE: 1G
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
 
 jobs:
   guard:
     uses: ./.github/workflows/release-guard.yml
     with:
       tag: ${{ inputs.tag || '' }}
+      light: ${{ inputs.skip_tests == true }}
 
   package:
     name: Kirari.app (Apple Silicon)
     outputs:
       archive-sha256: ${{ steps.sums.outputs.archive }}
+      dmg-sha256: ${{ steps.sums.outputs.dmg }}
     needs: [guard]
     runs-on: macos-26
     timeout-minutes: 120
     steps:
+      # The write token is missing: fail here, not after the build.
+      - name: Publishing token
+        if: inputs.tag != ''
+        env:
+          RELEASE_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
+        run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN missing: nothing published"; exit 1; }'
       # The repository token does not stay in .git/config, where any third-party code built afterwards would
       # read it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: ccache
+        run: command -v ccache >/dev/null || brew install --quiet ccache
+      - id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-release-macos-${{ github.sha }}
+          restore-keys: ccache-release-macos-
       # Restore and save separate: the dependencies already built (marked .built-*) stay cached even when the
       # build fails further on.
       - id: deps-cache
@@ -92,6 +125,8 @@ jobs:
           NOTARY_KEY_P8: ${{ secrets.AJP_NOTARY_KEY_P8 }}
           AJP_NOTARY_KEY_ID: ${{ secrets.AJP_NOTARY_KEY_ID }}
           AJP_NOTARY_ISSUER: ${{ secrets.AJP_NOTARY_ISSUER }}
+          # Quick release: the tests are not compiled.
+          KIRARI_BUILD_TESTS: ${{ inputs.skip_tests && 'OFF' || '' }}
         run: |
           if [ -n "$MACOS_CERT_P12" ] && [ -n "$MACOS_IDENTITY" ]; then
             keychain="$RUNNER_TEMP/kirari-signature.keychain-db"
@@ -115,16 +150,32 @@ jobs:
           [ -z "$KIRARI_TAG" ] || export KIRARI_RELEASE_TAG="$KIRARI_TAG"
           tools/release/package-macos.sh "$RUNNER_TEMP/package"
           rm -f "$RUNNER_TEMP/notary.p8"
-      # What "publish" finds again in the release before signing: the SHA-256 of the zip as built here.
+          ccache -s
+      - name: Save ccache
+        if: always() && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      # What "publish" finds again in the release before signing: the SHA-256 of the files as built here.
       - name: Archive checksum
         id: sums
-        run: echo "archive=$(shasum -a 256 "$RUNNER_TEMP/package/kirari-macos-arm64.zip" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+        run: |
+          for kind in archive:zip dmg:dmg; do
+            echo "${kind%%:*}=$(shasum -a 256 "$RUNNER_TEMP/package/kirari-macos-arm64-beta.${kind#*:}" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+          done
+      # The app as the user receives it, on both paths: a few seconds.
+      - name: Package check
+        run: |
+          tools/release/smoke-macos.sh "$RUNNER_TEMP/package/kirari-macos-arm64-beta.zip" \
+            "$RUNNER_TEMP/package/kirari-macos-arm64-beta.dmg"
       # spirv-val does not see what only Metal refuses: the pipelines of the networks go through KosmicKrisp on a
       # null device, then through the Metal compiler. The hosted machines have no Metal 4: nothing runs here.
       - name: Shaders in Metal
+        if: ${{ !cancelled() && steps.sums.outcome == 'success' && !inputs.skip_tests }}
         run: tools/ci/check-msl.sh build/macos-release "$RUNNER_TEMP/kosmickrisp-null"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.skip_tests }}
         continue-on-error: true
         with:
           retention-days: 7
@@ -133,7 +184,7 @@ jobs:
       # The GPU-less tests of the package's own build (macos-release test preset): a failure stops everything
       # before the artifact and the release.
       - name: Tests without a GPU
-        if: ${{ !cancelled() && steps.sums.outcome == 'success' }}  # a shader refused above does not hide them
+        if: ${{ !cancelled() && steps.sums.outcome == 'success' && !inputs.skip_tests }}  # a shader refused above does not hide them
         # Prereleases included. A test that hangs stops at 5 minutes instead of ctest's 25.
         run: ctest --preset macos-release -j 3 --timeout 300
       # The account's artifact storage quota may be full: the package is built anyway.
@@ -144,10 +195,10 @@ jobs:
           retention-days: 3
           name: kirari-macos-arm64
           path: |
-            ${{ runner.temp }}/package/kirari-macos-arm64.zip
-            ${{ runner.temp }}/package/kirari-macos-arm64.zip.sha256
-            ${{ runner.temp }}/package/kirari-macos-arm64.dmg
-            ${{ runner.temp }}/package/kirari-macos-arm64.dmg.sha256
+            ${{ runner.temp }}/package/kirari-macos-arm64-beta.zip
+            ${{ runner.temp }}/package/kirari-macos-arm64-beta.zip.sha256
+            ${{ runner.temp }}/package/kirari-macos-arm64-beta.dmg
+            ${{ runner.temp }}/package/kirari-macos-arm64-beta.dmg.sha256
       # Attached to the tag's release, which stays a prerelease: only release.yml's "publish" job makes it
       # final and "latest". The only step to carry the write token, after any build.
       - name: Attach to the release
@@ -155,6 +206,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
         run: |
-          tools/release/attach-assets.sh "$KIRARI_TAG" "$RUNNER_TEMP/package/kirari-macos-arm64.zip" \
-            "$RUNNER_TEMP/package/kirari-macos-arm64.zip.sha256" "$RUNNER_TEMP/package/kirari-macos-arm64.dmg" \
-            "$RUNNER_TEMP/package/kirari-macos-arm64.dmg.sha256"
+          tools/release/attach-assets.sh "$KIRARI_TAG" "$RUNNER_TEMP/package/kirari-macos-arm64-beta.zip" \
+            "$RUNNER_TEMP/package/kirari-macos-arm64-beta.zip.sha256" "$RUNNER_TEMP/package/kirari-macos-arm64-beta.dmg" \
+            "$RUNNER_TEMP/package/kirari-macos-arm64-beta.dmg.sha256"

@@ -24,7 +24,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # the repository: po
 # the SPIR-V translator, which the driver does not need once built.
 BREW_TOOLS=(ninja meson pkgconf nasm autoconf automake libtool cmake bison llvm libclc spirv-llvm-translator)
 BREW_LOCK=(
-  "shaderc 2026.5" "glslang 16.7.0" "spirv-tools 1.4.370.0" "dav1d 1.6.0" "little-cms2 2.20"
+  "shaderc 2026.5" "glslang 16.7.0" "spirv-tools 1.4.370.0" "dav1d 1.6.0" "svt-av1 4.3.0" "little-cms2 2.20"
   "freetype 2.15.0" "fribidi 1.0.18" "harfbuzz 15.2.0" "fontconfig 2.19.0"
 )
 brew_libs=()
@@ -161,10 +161,12 @@ if ! done_marker imgui "$(ref_of imgui)"; then
   mark imgui "$(ref_of imgui)"
 fi
 
-# FFmpeg as shared LGPL; VideoToolbox for hardware decoding, Vulkan for libplacebo.
+# FFmpeg as shared LGPL; VideoToolbox for hardware decoding and the export, Vulkan for libplacebo, SVT-AV1 for the
+# AV1 export, which no Mac encodes in hardware. Without autodetection, as on Linux: it linked what the runner
+# image has installed (libX11, libxcb, libcurl), and dylibbundler put it in the app.
 FFMPEG_OPTS=(--prefix="$PREFIX" --enable-shared --disable-static
-  --disable-programs --disable-doc --disable-debug
-  --enable-videotoolbox --enable-vulkan --enable-libdav1d
+  --disable-programs --disable-doc --disable-debug --disable-autodetect --disable-bzlib --enable-zlib
+  --enable-videotoolbox --enable-vulkan --enable-libdav1d --enable-libsvtav1
   --extra-cflags="-I$PREFIX/include -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
   --extra-ldflags="-L$PREFIX/lib -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
   --install-name-dir="$PREFIX/lib")
@@ -217,5 +219,26 @@ if ! done_marker libass "$signature"; then
     --enable-asm --enable-libunibreak --enable-threads && make -j "$JOBS" && make install)
   mark libass "$signature"
 fi
+
+# The licence texts of what the package ships or links statically, in share/licenses/<name>: package-macos.sh copies
+# them into the app. The sources are all there, cached prefix or not. The Homebrew libraries carry their own.
+LICENCES=(
+  "ffmpeg LICENSE.md COPYING.LGPLv2.1"
+  "libplacebo LICENSE"
+  "libass COPYING"
+  "libunibreak LICENCE"
+  "sdl3 LICENSE.txt"
+  "spdlog LICENSE"
+  "tomlplusplus LICENSE"
+  "imgui LICENSE.txt"
+  "vulkan-loader LICENSE.txt"
+  "mesa docs/license.rst licenses/MIT"
+)
+rm -rf "$PREFIX/share/licenses"
+for entry in "${LICENCES[@]}"; do
+  read -r name files <<<"$entry"
+  mkdir -p "$PREFIX/share/licenses/$name"
+  for file in $files; do cp "$WORK/$name/$file" "$PREFIX/share/licenses/$name/"; done
+done
 
 echo "Dependencies ready in $PREFIX"
