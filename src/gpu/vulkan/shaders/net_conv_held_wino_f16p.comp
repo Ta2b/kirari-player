@@ -7,8 +7,8 @@
 // A group goes down strips of ACROSS cells of 4 × 2 pixels. In each step the pixels of one unit, a cell of the strip,
 // enter shared memory at the 24 points, the unit before is multiplied, and the one before that leaves. Every
 // invocation multiplies, at one point; the first ones also bring the pixels in, the next ones also take them out. They
-// do so between two parts of the products: the pixels that they ask for as a step begins come during the first one, and
-// nothing that waits for memory stays from a step to the next.
+// do so after the products: the pixels that they ask for as a step begins come meanwhile, and nothing that waits for
+// memory stays from a step to the next.
 //
 // The buffers are reached by address: NVIDIA's compiler tests each access through a binding against its size.
 //
@@ -24,13 +24,14 @@
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
-layout(constant_id = 30) const uint OUTS = 1;    // packs of eight output channels of a group
+layout(constant_id = 30) const uint OUTS = 1;    // packs of eight output channels of a group; 0: four channels
 layout(constant_id = 32) const uint PARTS = 1;   // of the input channels, each to invocations of its own
 layout(constant_id = 33) const uint ACROSS = 1;  // cells of a strip
 layout(constant_id = 34) const uint SAME = 0;    // 1: the residual is x
 layout(constant_id = 35) const uint PAIRS = 1;   // of output channels of an invocation
 layout(constant_id = 36) const uint RUN = 4;     // packs of eight input channels of a sum of halves
 layout(constant_id = 37) const uint SIGNS = 0;   // 1: see net_activated_pair.glsl
+layout(constant_id = 38) const uint SPACE = 0;   // 2: the four channels are the phases of an image twice as large
 #include "net_activated_pair.glsl"
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words { uint v; };
@@ -48,7 +49,7 @@ layout(push_constant) uniform Push {
 const uint ALONG = 6u, POINTS = 4u * ALONG;  // the points of the rows; of a cell
 const uint MINE = CIN / 8u / PARTS;          // packs of eight input channels of an invocation
 const uint HELD = 8u * MINE * PAIRS;         // its weights, for the two channels of a pair
-const uint SIDE = 4u * OUTS;                 // pairs of output channels of a group
+const uint SIDE = OUTS == 0u ? 2u : 4u * OUTS;  // pairs of output channels of a group
 const uint OWNERS = SIDE / PAIRS;            // invocations of a point and of a part
 const uint SPOTS = POINTS * PARTS;
 const uint BROAD = 4u * ACROSS;              // pixels of a strip
@@ -184,9 +185,9 @@ void add_pack(uint k, uint at) {
       total[q] = k < RUN ? even[q] + odd[q] : total[q] + (even[q] + odd[q]);
 }
 
-void multiply(uint from, uint to, uint first_cell, uint end_cell) {
+void multiply(uint from, uint to) {
   const uint lane = gl_LocalInvocationIndex;
-  [[unroll]] for (uint c = first_cell; c < end_cell; ++c) {
+  [[unroll]] for (uint c = 0u; c < ACROSS; ++c) {
     const uint at = (from * ACROSS + c) * MINE * PITCH + lane / OWNERS;
     add_pack(0u, at), add_pack(1u, at), add_pack(2u, at), add_pack(3u, at);
     add_pack(4u, at), add_pack(5u, at), add_pack(6u, at), add_pack(7u, at);
@@ -216,6 +217,13 @@ bool cells_inside(Spot at) { return (at.strip + 1u) * BROAD <= WOUT && 2 * at.ro
 int first_pixel(Spot at, uint i) {
   return (int(at.image * HOUT) + 2 * at.row + int(i / SIDE % 2u)) * int(WOUT) +
          int(at.strip * BROAD + i / (2u * SIDE) * 4u);
+}
+// The first of the four words that it writes, and the step from one to the next.
+int first_word(Spot at, uint share, uint i) {
+  const int pixel = first_pixel(at, i);
+  // A row of pixels makes two of the image, a pair of phases each, a word for two values.
+  if (SPACE == 2u) return 2 * pixel - pixel % int(WOUT) + int(i % SIDE * WOUT);
+  return pixel * int(CYP / 2u) + int(share * SIDE + i % SIDE);
 }
 bool in_image(Spot at, uint i, uint k) {
   return at.strip * BROAD + i / (2u * SIDE) * 4u + k < WOUT && uint(2 * at.row) + i / SIDE % 2u < HOUT;
@@ -259,8 +267,8 @@ void write_pixels(Spot at, uint share, uint slot, uint i) {
     if (RESIDUAL == 1u) v[k] += unpackFloat2x16(residual[k]);
     bits[k] = packFloat2x16(activated(v[k]));
   }
-  const int words = int(CYP / 2u);
-  WordsOut to = pc.y + (first_pixel(at, i) * words + int(share * SIDE + o));
+  const int words = SPACE == 2u ? 1 : int(CYP / 2u);
+  WordsOut to = pc.y + first_word(at, share, i);
   if (cells_inside(at)) {
     [[unroll]] for (int k = 0; k < 4; ++k) (to + k * words).v = bits[k];
   } else {
@@ -272,7 +280,7 @@ void write_pixels(Spot at, uint share, uint slot, uint i) {
 // --- The steps ---
 
 void main() {
-  const uint shares = COUT / (8u * OUTS), all = shares * LIST, groups = gl_NumWorkGroups.x, g = gl_WorkGroupID.x;
+  const uint shares = COUT / (2u * SIDE), all = shares * LIST, groups = gl_NumWorkGroups.x, g = gl_WorkGroupID.x;
   uint unit = g * (all / groups) + min(g, all % groups);
   const uint end = unit + all / groups + (g < all % groups ? 1u : 0u);
   const uint i = writer();
@@ -296,10 +304,9 @@ void main() {
       const uint slot = t & 1u;
       if (takes) ask_rows(enters);
       else if (writes && RESIDUAL == 1u && t >= 2u && leaves.row >= 0) ask_residual(leaves, share, i);
-      if (products) multiply(slot ^ 1u, slot, 0u, 1u);
+      if (products) multiply(slot ^ 1u, slot);
       if (takes) take_rows(enters, slot);
       else if (writes && t >= 2u && leaves.row >= 0) write_pixels(leaves, share, slot ^ 1u, i);
-      if (products) multiply(slot ^ 1u, slot, 1u, ACROSS);
       products = t < count && enters.row >= 0;
       enters = after(enters);
       if (t >= 2u) leaves = after(leaves);

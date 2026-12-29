@@ -25,15 +25,16 @@ inline constexpr std::string_view kHeldWino = "held_wino_f16p";
 struct HeldWinoShape {
   std::uint32_t cin = 0;
   std::uint32_t cout = 0;
-  std::uint32_t outs = 1;    // packs of eight output channels of a group
+  std::uint32_t outs = 1;    // packs of eight output channels of a group; 0: four channels, all there are
   std::uint32_t parts = 1;   // of the input channels, each to invocations of its own
   std::uint32_t across = 1;  // cells of a step, side by side
   std::uint32_t pairs = 1;   // of output channels of an invocation
   std::uint32_t run = 1;     // packs of eight input channels summed in float16 before they are added up
 
-  std::uint32_t packs() const { return cin / 8 / parts; }     // of eight input channels of an invocation
-  std::uint32_t held() const { return 8 * packs() * pairs; }  // registers of weights of an invocation
-  std::uint32_t lanes() const { return kPoints * parts * 4 * outs / pairs; }
+  std::uint32_t packs() const { return cin / 8 / parts; }          // of eight input channels of an invocation
+  std::uint32_t held() const { return 8 * packs() * pairs; }       // registers of weights of an invocation
+  std::uint32_t side() const { return outs == 0 ? 2 : 4 * outs; }  // pairs of output channels of a group
+  std::uint32_t lanes() const { return kPoints * parts * side() / pairs; }
   std::uint32_t shared_bytes() const;
   // Whether the channels divide, whether the shader adds up as many packs, and whether the invocations are
   // enough for the pairs of input channels of a step, by whole subgroups of 32, then for its rows of output
@@ -44,8 +45,9 @@ struct HeldWinoShape {
   static constexpr std::uint32_t kMostPacks = 12;  // the calls of add_pack
 };
 
-// The candidate, added to out where the node suits it (resident_wino_suits, net/conv_resident_wino.h) and the
-// device holds it: tuning {outs, parts, across, pairs, run, groups}.
+// The candidate, added to out where the node suits it (resident_wino_suits, net/conv_resident_wino.h; or a
+// last layer whose four channels are the phases of an image twice as large) and the device holds it: tuning
+// {outs, parts, across, pairs, run, groups}.
 void add_held_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                               std::vector<KernelChoice>& out);
 

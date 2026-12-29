@@ -363,8 +363,9 @@ where they pay off:
     cut at several heights; the lanes make the products, paired with float sums under RADV, packed in float16
     elsewhere, in float with "Quality · FP32". On the same crops: 76 to 81 dB with float sums, 70 to 73 dB in float16,
     about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, on NVIDIA's cards without cooperative
-    matrices, the graph is ahead since its Winograd is held in registers (below): 8.9 ms against 13.2 on the T4 with 16
-    channels and 21.6 against 43.3 with 32, 5.5 against 6.5 and 14.4 against 21.7 on the L4.
+    matrices, the graph is ahead since its Winograd is held in registers (below), its last layer included: 8.6 ms against
+    13.4 on the T4 with 16 channels and 19.3 against 43.6 with 32. On the L4, before the last layer: 5.5 against 6.5 and
+    14.4 against 21.7.
   - The graph also stays for the GTX 10, whose float16 is slow, for Intel, where the kernel would spill its registers,
     and as the reference of the verdict: there, the color difference, its ×2 bilinear resize, the clips and the final
     add run in one pass (`fuse_luma_chroma`, `net_luma_chroma.comp`), 9 dispatches in all.
@@ -442,6 +443,11 @@ layers of DistilDRBA's blocks need.
   channels, 313 → 68 at 128, 550 → 118 at 96, 440 → 190 at 64, 775 → 194 at 32; the strides of a new image, 2.30 → 1.32
   ms. SPAN at 1080p, once the duel has chosen, on the player's queue: b8f64 299 → 99 ms, b5f48 84.6 → 48.7 with the
   first form of the Winograd; this one takes 6 and 18 % less. TemporalFix, under the strict gate, keeps its kernels.
+- **What a step of the Winograd costs**, 96 channels at 68 × 120 on the T4: of 119 µs, 73 for the products, 27 for the
+  pixels that come in, 9 for those that go out and 10 to load the weights. Bringing the pixels in after all the products
+  rather than between two parts of them takes 1 to 6 % less. Tried and dropped: invocations of their own for the
+  pixels (8 % less at 64 channels, more at the other widths, whose registers spill), and half the inputs for twice the
+  outputs in each, which halves the reads of shared memory (no gain).
 - Precision: reduced, 78 to 87 dB on a layer of RIFE 4.25. What whole networks lose: "Fidelity of the Winograd and
   resident kernels". A kernel of this kind for the first layer of the encoders was not kept: 0.06 ms less on the T4, for
   1 to 2 dB on RIFE's images.
