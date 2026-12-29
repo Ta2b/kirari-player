@@ -115,6 +115,23 @@ MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> prope
           .shapes = std::move(shapes)};
 }
 
+namespace {
+
+// What names the card from one driver build to the next: its timings and its recipes are kept under it.
+std::string stable_key_of(const DeviceCaps& caps, DriverKind driver) {
+  std::string key = std::format("{:04x}:{:04x}:{}", caps.vendor_id, caps.device_id, caps.driver_name);
+  // KosmicKrisp gives the same device to every chip: a home folder moved to another Mac brings its timings.
+  if (driver == DriverKind::KosmicKrisp) key += std::format(":{}", caps.device_name);
+  return key;
+}
+
+bool few_registers(DriverKind driver) {
+  return driver == DriverKind::IntelMesa || driver == DriverKind::IntelWindows ||
+         driver == DriverKind::KosmicKrisp;
+}
+
+}  // namespace
+
 DeviceProfile profile_device(const VkContext& context) {
   const DeviceCaps& caps = context.caps();
   DeviceProfile profile;
@@ -152,9 +169,7 @@ DeviceProfile profile_device(const VkContext& context) {
       .direct_two_pixels = profile.family == GpuFamily::IntelXeLp ||
                            profile.family == GpuFamily::IntelXeLpg ||
                            profile.family == GpuFamily::IntelAlchemist,
-      .few_registers = profile.driver == DriverKind::IntelMesa ||
-                       profile.driver == DriverKind::IntelWindows ||
-                       profile.driver == DriverKind::KosmicKrisp,
+      .few_registers = few_registers(profile.driver),
       .nvidia_tiles = profile.driver == DriverKind::NvidiaProprietary,
       .subgroup_size = caps.subgroup_size,
       // Size required only with full subgroups guaranteed.
@@ -168,9 +183,7 @@ DeviceProfile profile_device(const VkContext& context) {
       .storage_alignment =
           static_cast<std::uint32_t>(std::max<VkDeviceSize>(caps.min_storage_buffer_alignment, 4))};
   // driverVersion is encoded differently by each vendor: it goes in raw, with a readable driverInfo.
-  profile.stable_key = std::format("{:04x}:{:04x}:{}", caps.vendor_id, caps.device_id, caps.driver_name);
-  // KosmicKrisp gives the same device to every chip: a home folder moved to another Mac brings its timings.
-  if (profile.driver == DriverKind::KosmicKrisp) profile.stable_key += std::format(":{}", caps.device_name);
+  profile.stable_key = stable_key_of(caps, profile.driver);
   profile.driver_build = std::format("{}:{:08x}", caps.driver_info, caps.driver_version);
   profile.key = std::format("{}:{}", profile.stable_key, profile.driver_build);
   return profile;

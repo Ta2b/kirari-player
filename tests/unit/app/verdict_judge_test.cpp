@@ -154,7 +154,7 @@ TEST_CASE("Chain verdict: the chain that is opened again outlives those that are
   // The verdict is among the latest: reading it again writes nothing.
   const auto before = written();
   REQUIRE(judge_networks(bench.file, bench.networks, true, runs).networks[0].cached);
-  CHECK(written() == before);
+  CHECK((written() == before));  // libc++'s instants do not print
   other.width = 100;
   CHECK_FALSE(cached_verdict(bench.file, other));
 }
@@ -375,7 +375,6 @@ class HostBackend final : public gpu::Backend, public gpu::KernelOps {
   };
   class Span final : public gpu::Engine {
    public:
-    explicit Span(HostBackend& owner) : owner_(owner) {}
     std::span<const std::string> input_names() const override { return names_in_; }
     std::span<const std::string> output_names() const override { return names_out_; }
     kernels::SpanTileGrid span_tile_grid() const override {
@@ -395,13 +394,12 @@ class HostBackend final : public gpu::Backend, public gpu::KernelOps {
     bool take_tiles() { return std::exchange(tiles_, false); }
 
    private:
-    HostBackend& owner_;
     bool tiles_ = false;
     std::vector<std::string> names_in_{"input"};
     std::vector<std::string> names_out_{"output"};
   };
 
-  std::unique_ptr<Span> span() { return std::make_unique<Span>(*this); }
+  std::unique_ptr<Span> span() { return std::make_unique<Span>(); }
 
   gpu::BackendCaps capabilities() const override { return {.name = "cuda", .ring_targets = true}; }
   std::expected<gpu::Artifact, Refusal> build(const gpu::ModelSpec&, const gpu::ShapeSet&,
