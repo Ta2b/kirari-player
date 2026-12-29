@@ -281,11 +281,16 @@ Entry color_entry(std::string_view section, std::string_view name, SettingApply 
 
 // --- The table ---
 
-std::vector<Entry> subtitle_entries() {
+// [languages]: the preferred languages and tracks, then the subtitles.
+std::vector<Entry> language_entries() {
   using A = SettingApply;
   using P = PlaySettings;
   using SS = subs::SubtitleStyle;
   return {
+      value("languages", "own", A::Reload, field(&P::own_language)),
+      choice("languages", "version", A::Reload, field(&P::language_version), 3,
+             [](LanguageVersion v) { return version_name(v); }),
+      presets_entry(),
       value("languages", "subtitle_size", A::Live, field(&P::subtitle_scale), 2),
       value("languages", "subtitle_position", A::Live, field(&P::subtitle_position)),
       value("languages", "subtitle_font", A::Live, field(&P::subtitle_style, &SS::font)),
@@ -410,13 +415,8 @@ std::vector<Entry> make_schema() {
       delays_entry(),
       value("audio", "sync_to_display", A::Live, field(&P::display_sync)),
       value("audio", "display_latency_ms", A::Live, field(&P::video_latency_ms)),
-      // Languages
-      value("languages", "own", A::Reload, field(&P::own_language)),
-      choice("languages", "version", A::Reload, field(&P::language_version), 3,
-             [](LanguageVersion v) { return version_name(v); }),
-      presets_entry(),
   };
-  std::ranges::move(subtitle_entries(), std::back_inserter(table));
+  std::ranges::move(language_entries(), std::back_inserter(table));
   // Trials and fallbacks (player/trial_options.h)
   table.push_back(
       value("experimental", "sharp1_winograd", A::Reload, field(&C::experimental, &X::sharp1_winograd)));
