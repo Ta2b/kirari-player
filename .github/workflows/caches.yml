@@ -6,8 +6,8 @@ name: Caches
 
 on:
   workflow_run:
-    # Release: a pushed tag starts release.yml, which calls Release Linux and Release Windows under its name.
-    workflows: [CI, Release, Release Linux, Release Windows]
+    # Release: a pushed tag starts release.yml, which calls the three platforms under its name.
+    workflows: [CI, Release, Release Linux, Release Windows, Release macOS]
     types: [completed]
   workflow_dispatch:
 

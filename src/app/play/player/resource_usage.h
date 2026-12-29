@@ -19,7 +19,7 @@ struct ProcessResources {
   // what the kernel swapped out.
   std::optional<std::uint64_t> resident_bytes;
   std::optional<int> threads;
-  std::optional<int> handles;  // open descriptors (Linux), handles (Windows)
+  std::optional<int> handles;  // open descriptors, handles (Windows)
   // The card's memory that is taken, all programs together: neither CUDA nor every driver gives the process's
   // own part. Set by the caller: only an open chain or the screen can read it.
   std::optional<std::uint64_t> video_bytes;

@@ -99,6 +99,7 @@ std::vector<std::string> gettext_locales(std::string_view language, std::string_
   return out;
 }
 
+#if !defined(_WIN32) && !defined(__APPLE__)
 namespace {
 
 std::string_view env_or_empty(const char* value) {
@@ -106,6 +107,7 @@ std::string_view env_or_empty(const char* value) {
 }
 
 }  // namespace
+#endif
 
 std::vector<std::string> system_locales(const std::filesystem::path& config) {
   std::vector<std::string> out;

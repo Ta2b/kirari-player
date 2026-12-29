@@ -159,14 +159,7 @@ void unlock_placebo_queue(void* context, std::uint32_t family, std::uint32_t ind
 // (RIFE 4.25, 3.252 → 4.846 ms) more than on the first or on the second of the graphics family. Elsewhere
 // (RADV, ANV, AMD and Intel drivers) the graphics family has only one queue: the backend takes the compute
 // family, which libplacebo must then count among its pools to share its images with it (engine_queue.h,
-// create_device). Under MoltenVK, one queue per family, each a Metal command queue, all general: libplacebo
-// creates them all (extra_queues) and the backend takes another family; a ring slot passes from one to the
-// other without an ownership transfer, without effect under MoltenVK.
-#ifdef __APPLE__
-constexpr VkQueueFlags kBackendQueueFlags = VK_QUEUE_COMPUTE_BIT;
-#else
-constexpr VkQueueFlags kBackendQueueFlags = 0;
-#endif
+// create_device). KosmicKrisp has a single queue: the backend shares libplacebo's, under its lock.
 
 // The queues requested from libplacebo: one queue per family for it, the video families for FFmpeg, and all
 // the compute ones for the engines. Without async compute, its compute passes stay on its graphics queue. On
@@ -176,7 +169,7 @@ constexpr VkQueueFlags kBackendQueueFlags = 0;
 // a grade). The compute families stay created: the engines run there when the graphics family has only one
 // queue (AMD and Intel drivers), and async compute is then turned on (create_device).
 void set_placebo_queues(pl_vulkan_params& params) {
-  params.extra_queues = kVideoQueueFlags | kBackendQueueFlags | VK_QUEUE_COMPUTE_BIT;
+  params.extra_queues = kVideoQueueFlags | VK_QUEUE_COMPUTE_BIT;
   params.queue_count = static_cast<int>(kPlaceboQueues);  // the next queue stays with the engines
   params.async_compute = false;
 }
@@ -218,8 +211,7 @@ EngineQueueChoice engine_queue(pl_vulkan vk) {
   const auto graphics = static_cast<std::uint32_t>(vk->queue_graphics.index);
   const std::vector<VkQueueFamilyProperties> families = queue_families(vk);
   if (families.empty()) return EngineQueueChoice{.family = graphics, .index = 0};
-  return choose_engine_queue(families, graphics, static_cast<std::uint32_t>(vk->queue_transfer.index),
-                             kBackendQueueFlags);
+  return choose_engine_queue(families, graphics);
 }
 
 // Engines on the compute family write images that libplacebo only shares with its pools (engine_queue.h):

@@ -26,7 +26,7 @@ enum class GpuFamily : std::uint8_t {
   IntelXeLpg,  // Meteor Lake and Arrow Lake (integrated Arc of the Core Ultra 100 and 200)
   IntelAlchemist,
   IntelXe2,
-  Apple,  // Apple M chips under MoltenVK
+  Apple,  // Apple M chips, under KosmicKrisp
 };
 
 std::string_view name(GpuFamily family);
@@ -51,7 +51,8 @@ enum class DriverKind : std::uint8_t {
   Radv,
   AmdProprietary,
   IntelMesa,
-  IntelWindows
+  IntelWindows,
+  KosmicKrisp
 };
 DriverKind driver_kind(std::string_view driver_name);
 

@@ -9,7 +9,7 @@ name: Quick release (no tests)
 #      a tag that already exists must name this same commit);
 # 2. starts Release for the tag with "skip_tests", from this branch (its caches stay there): light guard
 #      (commit
-#      and version of the tag), player packages (CUDA module included) compiled without their tests, then
+#      and version of the tag), player packages of the three systems (CUDA module included) compiled without their tests, then
 #      publication (for a final tag, the signed manifest and "latest").
 #
 # Do not push the tag yourself beforehand: the push would start the full path.

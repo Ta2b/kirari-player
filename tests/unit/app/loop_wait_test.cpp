@@ -72,26 +72,36 @@ TEST_CASE("loop wake: a message that comes while the queue is emptied leaves the
 
 TEST_CASE("precise wait: a wake-up during the precise part returns at once (E53-01)", "[app][present]") {
   // The watcher's wake-up 2.5 ms into a 4 ms wait (kIdleUs: the head not yet written): past the coarse SDL
-  // wait (2 ms under Linux, 1 ms under Windows), inside the precise one, which used to run to its end.
+  // wait (2 ms under Linux, 1 ms under Windows, none under macOS), inside the precise one, which used to run
+  // to its end. Counted from the wake-up itself, which a loaded machine sends late: past the deadline, it
+  // says nothing.
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
   LoopWake wake{.event = loop_wake_event()};
   REQUIRE(wake.event != 0);
   std::int64_t best = std::numeric_limits<std::int64_t>::max();
-  for (int attempt = 0; attempt < 5; ++attempt) {
+  int counted = 0;
+  for (int attempt = 0; attempt < 100 && counted < 5; ++attempt) {
     SDL_FlushEvent(wake.event);
     wake.pending.store(false);
     const std::int64_t start = host_now_us();
+    std::int64_t sent = 0;
     std::jthread waker([&] {
-      std::this_thread::sleep_until(
-          std::chrono::steady_clock::time_point(std::chrono::microseconds(start + 2'500)));
+      while (host_now_us() < start + 2'500) std::this_thread::yield();  // a sleep may be late too
+      sent = host_now_us();
       LoopWake::push(&wake);
     });
     wait_loop(4'000);
-    best = std::min(best, host_now_us() - start);
+    const std::int64_t back = host_now_us();
+    waker.join();
+    if (sent - start > 2'800) continue;
+    ++counted;
+    best = std::min(best, back - sent);
   }
   SDL_FlushEvent(wake.event);
-  // The best of five: a preemption on a loaded machine says nothing about the wait.
-  CHECK(best < 3'500);
+  REQUIRE(counted > 0);
+  // The best of five: a preemption on a loaded machine says nothing about the wait. To its end, 1.2 ms or
+  // more.
+  CHECK(best < 1'000);
   SDL_Quit();
 }
 

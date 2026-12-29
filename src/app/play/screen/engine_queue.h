@@ -38,11 +38,9 @@ constexpr std::uint32_t compute_family(std::span<const VkQueueFamilyProperties> 
 }
 
 // The second queue of the graphics family, otherwise of the compute family; otherwise queue 0 of the compute
-// family, shared under libplacebo's lock. extra_flags (MoltenVK only): a family outside libplacebo's that
-// has them, before the shared queue.
+// family, shared under libplacebo's lock (KosmicKrisp: one family of one queue).
 constexpr EngineQueueChoice choose_engine_queue(std::span<const VkQueueFamilyProperties> families,
-                                                std::uint32_t graphics, std::uint32_t transfer,
-                                                VkQueueFlags extra_flags = 0) {
+                                                std::uint32_t graphics) {
   const auto count = static_cast<std::uint32_t>(families.size());
   const std::uint32_t compute = compute_family(families, graphics);
   const auto computes = [&](std::uint32_t family) {
@@ -54,14 +52,6 @@ constexpr EngineQueueChoice choose_engine_queue(std::span<const VkQueueFamilyPro
                                .index = kPlaceboQueues,
                                .shared = false,
                                .family_queues = families[family].queueCount};
-  }
-  if (extra_flags != 0) {
-    for (std::uint32_t family = 0; family < count; ++family) {
-      const bool placebo = family == graphics || family == compute || family == transfer;
-      if (!placebo && families[family].queueCount > 0 &&
-          (families[family].queueFlags & extra_flags) == extra_flags)
-        return EngineQueueChoice{.family = family, .index = 0, .shared = false};
-    }
   }
   return EngineQueueChoice{.family = compute, .index = 0};
 }

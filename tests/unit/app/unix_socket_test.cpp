@@ -39,6 +39,14 @@ TEST_CASE("Local socket: a write to a mute peer gives up in time (D33-06)", "[ap
   CHECK(got == "hello");
 }
 
+#ifdef __APPLE__
+constexpr int kBacklog = 1;  // 0 stands for the system's own limit
+constexpr int kFull = ECONNREFUSED;
+#else
+constexpr int kBacklog = 0;
+constexpr int kFull = EAGAIN;
+#endif
+
 TEST_CASE("Local socket: a connection to a listener whose backlog is full gives up in time (E33-04)",
           "[app][socket]") {
   const kirari::test::ScratchDir dir("socket-backlog");
@@ -49,7 +57,7 @@ TEST_CASE("Local socket: a connection to a listener whose backlog is full gives 
   Fd listener = unix_socket();
   REQUIRE(listener);
   REQUIRE(::bind(listener.get(), as_sockaddr(*address), sizeof(sockaddr_un)) == 0);
-  REQUIRE(::listen(listener.get(), 0) == 0);
+  REQUIRE(::listen(listener.get(), kBacklog) == 0);
   std::vector<Fd> pending;
   for (int i = 0; i < 64; ++i) {
     Fd client = unix_socket();
@@ -58,7 +66,7 @@ TEST_CASE("Local socket: a connection to a listener whose backlog is full gives 
     if (::connect(client.get(), as_sockaddr(*address), sizeof(sockaddr_un)) != 0) break;
     pending.push_back(std::move(client));
   }
-  REQUIRE(errno == EAGAIN);
+  REQUIRE(errno == kFull);
   auto connecting = std::async(std::launch::async, [&] { return connect_to(path); });
   const bool answered = connecting.wait_for(std::chrono::seconds(4)) == std::future_status::ready;
   if (!answered) listener = Fd();  // releases a connect that would block for good
