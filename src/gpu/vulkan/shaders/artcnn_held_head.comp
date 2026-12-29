@@ -1,0 +1,124 @@
+#version 450
+// The first kernel of ArtCNN on held weights (nets/artcnn/held.h): the luma of the frame, then the two 5 × 5 that read
+// it, folded from two layers each (onnx/artcnn_fold.h): the one that gives the channels, with its Relu, and the skip,
+// that gives the four phases of the enlarged luma. A single pass over the frame.
+//
+// An invocation keeps the weights of a pair of outputs in its registers, and goes down two columns of pixels, two rows
+// a step. The luma of the rows to come is made meanwhile, and read in the next step.
+//
+// To be compiled without spirv-opt, as net_conv_held_wino.glsl.
+#extension GL_GOOGLE_include_directive : require
+#include "artcnn_held.glsl"
+
+layout(constant_id = 2) const uint ACROSS = 8;  // pairs of columns of a group
+
+layout(push_constant) uniform Push {
+  Halves source;   // [3][height][width]
+  Fours weights;   // [pair of outputs][7], then [border][pair of outputs][2]
+  PairsOut acts;   // [height][width][CHANNELS / 2]
+  PairsOut skip;   // [height][width][2]
+  KIRARI_ARTCNN_FRAME
+} pc;
+
+const uint kPairs = CHANNELS / 2u + 2u;  // of outputs, the last two being the skip's
+const uint kWide = ACROSS + 2u;          // words of two lumas of a row, two columns more than the group on each side
+shared uint lumas[2u * 2u * kWide];      // two steps of two rows
+const uint kBlack = 0xB800B800u;         // −0.5 twice: the luma comes with 0.5 less, for the precision
+
+int left;  // the first column of the group
+
+// --- The luma ---
+
+f16vec3 asked[2];  // the pixels of a word
+bool inside[2];
+void ask_luma(uint i, int row) {
+  const int x = left - 2 + int(i % kWide) * 2, y = row + int(i / kWide), plane = pc.height * pc.width;
+  [[unroll]] for (int e = 0; e < 2; ++e) {
+    inside[e] = x + e >= 0 && x + e < pc.width && y >= 0 && y < pc.height;
+    if (inside[e]) {
+      Halves from = pc.source + (y * pc.width + x + e);
+      asked[e] = f16vec3(from.v, (from + plane).v, (from + 2 * plane).v);
+    }
+  }
+}
+void give_luma(uint i, uint slot) {
+  f16vec2 v;
+  [[unroll]] for (uint e = 0u; e < 2u; ++e)
+    v[e] = float16_t((inside[e] ? dot(vec3(asked[e]), vec3(pc.luma_r, pc.luma_g, pc.luma_b)) : 0.0) - 0.5);
+  lumas[slot * 2u * kWide + i] = inside[0] || inside[1] ? packFloat2x16(v) : kBlack;
+}
+
+// --- The products ---
+
+f16vec2 held[28];         // 25 taps by rows, then the bias
+f16vec2 rows[6][3];       // of lumas, by two columns: those that two rows of two pixels read
+
+float16_t luma(uint row, uint column) { return rows[row][column / 2u][column % 2u]; }
+
+// What the borders have too much, by the pixel (r, e) of the four.
+f16vec2 too_much(uint pair, uint r, uint e, int y, int x) {
+  const int row = y == 0 ? 1 : (y == pc.height - 1 ? 2 : 0), column = x == 0 ? 1 : (x == pc.width - 1 ? 2 : 0);
+  f16vec2 less = f16vec2(0.0);
+  for (uint i = 0u; i < kBorders; ++i) {
+    const Border b = border(i);
+    // A pixel of a frame one row high is on both its borders.
+    const bool on_row = b.row == 0 || y == (b.row == 1 ? 0 : pc.height - 1);
+    const bool on_column = b.column == 0 || x == (b.column == 1 ? 0 : pc.width - 1);
+    if (!on_row || !on_column) continue;
+    Fours from = pc.weights + int(kPairs * 7u + (i * kPairs + pair) * 2u);
+    const uvec4 w[2] = {from.v, (from + 1).v};
+    [[unroll]] for (uint t = 0u; t < 5u; ++t) {
+      const float16_t l = b.column == 0 ? luma(r + 2u, e + t) : luma(r + t, e + 2u);
+      less = fma(unpackFloat2x16(w[t / 4u][t % 4u]), l.xx, less);
+    }
+    less += unpackFloat2x16(w[1][1]);
+  }
+  return less;
+}
+
+void make_rows(uint pair, int x, int y) {
+  f16vec2 v[2][2];
+  [[unroll]] for (uint r = 0u; r < 2u; ++r)
+    [[unroll]] for (uint e = 0u; e < 2u; ++e) v[r][e] = held[25];
+  [[unroll]] for (uint t = 0u; t < 25u; ++t)
+    [[unroll]] for (uint r = 0u; r < 2u; ++r)
+      [[unroll]] for (uint e = 0u; e < 2u; ++e) v[r][e] = fma(held[t], luma(r + t / 5u, e + t % 5u).xx, v[r][e]);
+  const bool rim = x == 0 || y == 0 || x + 2 >= pc.width || y + 2 >= pc.height;
+  [[unroll]] for (uint r = 0u; r < 2u; ++r)
+    [[unroll]] for (uint e = 0u; e < 2u; ++e) {
+      const int row = y + int(r), column = x + int(e);
+      if (row >= pc.height || column >= pc.width) continue;
+      if (rim) v[r][e] += too_much(pair, r, e, row, column);
+      const int pixel = row * pc.width + column;
+      if (pair < CHANNELS / 2u)
+        (pc.acts + (pixel * int(CHANNELS / 2u) + int(pair))).v = max(v[r][e], f16vec2(0.0));
+      else
+        (pc.skip + (pixel * 2 + int(pair - CHANNELS / 2u))).v = v[r][e];
+    }
+}
+
+void main() {
+  const uint i = gl_LocalInvocationIndex, pair = i % kPairs, word = i / kPairs;
+  const int top = int(gl_WorkGroupID.y) * pc.cut, end = min(top + pc.cut, pc.height);
+  left = int(gl_WorkGroupID.x * ACROSS * 2u);
+  [[unroll]] for (uint k = 0u; k < 7u; ++k) {
+    const uvec4 w = (pc.weights + int(pair * 7u + k)).v;
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) held[4u * k + e] = unpackFloat2x16(w[e]);
+  }
+  const bool gives = i < 2u * kWide;
+  const int steps = (end - top + 1) / 2 + 3;
+  // The rows top − 2 + 2t come in during the step t; those of the output top + 2t − 6 leave.
+  [[dont_unroll]] for (int t = 0; t < steps; ++t) {
+    if (gives) ask_luma(i, top - 2 + 2 * t);
+    if (t > 0) {
+      const uint from = (uint(t - 1) % 2u) * 2u * kWide + word;
+      [[unroll]] for (uint c = 0u; c < 3u; ++c) {
+        [[unroll]] for (uint r = 0u; r < 4u; ++r) rows[r][c] = rows[r + 2u][c];
+        [[unroll]] for (uint r = 0u; r < 2u; ++r) rows[4u + r][c] = unpackFloat2x16(lumas[from + r * kWide + c]);
+      }
+      if (t > 2) make_rows(pair, left + int(word) * 2, top + 2 * t - 6);
+    }
+    if (gives) give_luma(i, uint(t) % 2u);
+    barrier();
+  }
+}

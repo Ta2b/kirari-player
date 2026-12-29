@@ -16,6 +16,7 @@
 #include "core/types.h"
 #include "gpu/backend.h"
 #include "gpu/tensor.h"
+#include "gpu/vulkan/backend/nets/artcnn/held.h"
 #include "gpu/vulkan/backend/nets/artcnn/plan.h"
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/compute/buffer.h"
@@ -61,7 +62,7 @@ class ArtcnnEngine final : public Engine {
   // Refusal: InputMismatch (tensor of another type or shape), those of the recording and of the queue.
   std::expected<void, Refusal> enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                        std::span<const Tensor> outputs);
-  // The dispatch alone.
+  // The dispatches alone.
   std::expected<std::unique_ptr<Recording>, Refusal> record(const BufferView& source,
                                                             const BufferView& enlarged) const;
 
@@ -71,26 +72,21 @@ class ArtcnnEngine final : public Engine {
     std::unique_ptr<Recording> recording;
     void retire(RetiredRecordings& retired) { retired.retire(std::move(recording)); }
   };
-  // The push constants of the kernels (Frame in artcnn_group.glsl and in artcnn_matrix.glsl).
-  struct Push {
-    std::int32_t height = 0;
-    std::int32_t width = 0;
-    std::int32_t cut = 0;  // which the matrix units read in the number of groups instead
-    float luma_r = 0.F, luma_g = 0.F, luma_b = 0.F;
-    float red = 0.F, blue = 0.F;
-    float low = 0.F, high = 1.F;
-  };
-  static_assert(sizeof(Push) == 40);
-  ArtcnnEngine(VkContext& context, MemoryAllocator& memory, Buffer weights, const artcnn::Form& form,
+  // The push constants of the kernels (Frame in artcnn_group.glsl and in artcnn_matrix.glsl), whose cut the
+  // matrix units read in the number of groups instead.
+  using Push = artcnn::HeldKernels::Numbers;
+  ArtcnnEngine(VkContext& context, MemoryAllocator& memory, const artcnn::Form& form,
                const artcnn::Frame& frame);
+  std::expected<void, Refusal> prepare(PipelineCache& pipelines, const onnx::ArtcnnNative& net);
 
   VkContext& context_;
   MemoryAllocator& memory_;
-  Buffer weights_;
+  std::optional<Buffer> weights_;            // of the single dispatch,
+  const Pipeline* pipeline_ = nullptr;       // and its pipeline;
+  std::optional<artcnn::HeldKernels> held_;  // or the kernels on held weights
   artcnn::Form form_;
   artcnn::Frame frame_;
   Shape input_, output_;
-  const Pipeline* pipeline_ = nullptr;
   Push push_;
   std::vector<std::string> inputs_, outputs_;
   RecordingSets<Run> runs_;

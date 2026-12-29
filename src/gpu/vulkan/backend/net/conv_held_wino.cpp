@@ -101,6 +101,8 @@ bool held_wino_suits(const lower::Graph& graph, const lower::Node& node) {
   return resident_wino_suits(graph, node) || ends_larger(graph, node);
 }
 
+}  // namespace
+
 HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, bool floats, const Target& target) {
   HeldWinoShape s{.cin = cin, .cout = cout, .floats = floats};
   if (cout == kPhases) {
@@ -129,7 +131,9 @@ HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, bool floats
   return s;
 }
 
-}  // namespace
+std::uint32_t held_wino_groups(const HeldWinoShape& shape) {
+  return std::max(1U, kLanes / shape.lanes());
+}
 
 void add_held_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                               std::vector<KernelChoice>& out) {
@@ -144,7 +148,7 @@ void add_held_wino_candidates(const lower::Graph& graph, const lower::Node& node
     return;
   constexpr std::uint32_t kUnits = 32;  // of a card that does not say
   const std::uint32_t units = target.compute_units == 0 ? kUnits : target.compute_units;
-  const std::uint32_t groups = units * std::max(1U, kLanes / s.lanes());
+  const std::uint32_t groups = units * held_wino_groups(s);
   out.push_back({.variant = std::string(s.floats ? kHeldWinoFloats : kHeldWino),
                  .tuning = {s.outs, s.parts, s.across, s.pairs, s.run, groups}});
 }

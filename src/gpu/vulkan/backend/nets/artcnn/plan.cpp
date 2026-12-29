@@ -1,4 +1,4 @@
-// Sections: Strips and pieces; Forms.
+// Sections: Strips and pieces; Held weights; Forms.
 #include "gpu/vulkan/backend/nets/artcnn/plan.h"
 
 #include <algorithm>
@@ -43,6 +43,23 @@ std::uint32_t rows_of(std::uint32_t height, std::uint32_t strips, std::uint32_t 
   return best;
 }
 
+// --- Held weights ---
+
+bool fits(const Form& form, const net::Target& target) {
+  return form.lanes() <= target.max_workgroup_invocations && form.shared_bytes() <= target.max_shared_memory;
+}
+
+constexpr std::uint32_t kUnits = 32;  // of a card that does not say
+
+std::optional<Form> on_held_weights(std::uint32_t channels, const net::Target& target) {
+  if (!target.resident) return std::nullopt;
+  Form form{.channels = channels,
+            .held = Held{.wide = net::detail::held_wino_shape(channels, channels, false, target),
+                         .signs = target.nvidia_tiles,
+                         .units = target.compute_units == 0 ? kUnits : target.compute_units}};
+  return fits(form, target) ? std::optional(form) : std::nullopt;
+}
+
 // --- Forms ---
 
 Sums sums_for(const net::Target& target, bool strict) {
@@ -71,10 +88,6 @@ std::uint32_t subgroup_of(const Form& form, const net::Target& target) {
   for (std::uint32_t size = target.subgroup_max; size != 0 && size >= target.subgroup_min; size /= 2)
     if (pairs % size == 0) return size;
   return 0;
-}
-
-bool fits(const Form& form, const net::Target& target) {
-  return form.lanes() <= target.max_workgroup_invocations && form.shared_bytes() <= target.max_shared_memory;
 }
 
 // The strip of a form that leaves the fewest columns to compute, lost ones included; at equal numbers, the
@@ -112,12 +125,45 @@ std::optional<Form> on_matrices(std::uint32_t channels, const Frame& frame, cons
 
 }  // namespace
 
+std::vector<std::uint32_t> Held::head_constants(std::uint32_t channels) const {
+  return {head_lanes(channels), channels, across};
+}
+
+std::vector<std::uint32_t> Held::tail_constants(std::uint32_t channels) const {
+  return {tail_lanes(channels), channels, band, step};
+}
+
+// Four groups at once on each unit; a piece starts with three steps of two rows that give nothing.
+std::uint32_t Held::head_rows(const Frame& frame) const {
+  constexpr std::uint32_t kFewestRows = 32;
+  const std::uint32_t strips = div_up(frame.width, 2 * across);
+  return std::max(kFewestRows, 2 * div_up(frame.height, 2 * div_up(4 * units, strips)));
+}
+
+Groups Held::head_groups(const Frame& frame) const {
+  return {.strips = div_up(frame.width, 2 * across), .pieces = div_up(frame.height, head_rows(frame))};
+}
+
+std::uint32_t Held::wide_groups() const {
+  return units * net::detail::held_wino_groups(wide);
+}
+
+Groups Held::tail_groups(const Frame& frame, std::uint32_t cut) const {
+  return {.strips = div_up(frame.width, cut), .pieces = div_up(frame.height, 2 * band)};
+}
+
 std::uint32_t Form::lanes() const {
+  if (held) return std::max({held->head_lanes(channels), held->wide.lanes(), held->tail_lanes(channels)});
   if (inputs != 0) return channels == 32 ? 256 : 384;
   return strip * (channels / 16);
 }
 
 std::uint32_t Form::shared_bytes() const {
+  if (held) {
+    const std::uint32_t gifts = 2 * held->step * held->tail_lanes(channels) * 3 * 4;
+    const std::uint32_t tints = (2 * held->band + 2) * 16 * 4, lumas = 4 * (held->across + 2) * 4;
+    return std::max({lumas, held->wide.shared_bytes(), gifts + tints});
+  }
   if (inputs != 0) {
     // The activations, by pairs of columns; the luma, then the colours, by turns of two rows, of which the
     // luma has two again, in multiples of 16 bytes.
@@ -138,9 +184,15 @@ std::string_view Form::shader() const {
       {"artcnn_c16_dot2", "artcnn_c16_f32", "artcnn_c16_f16"},
       {"artcnn_c32_dot2", "artcnn_c32_f32", "artcnn_c32_f16"},
   }};
+  if (held) return kHeldHead;
   if (inputs == 16) return channels == 32 ? "artcnn_c32_matrix16" : "artcnn_c16_matrix16";
   if (inputs != 0) return channels == 32 ? "artcnn_c32_matrix8" : "artcnn_c16_matrix8";
   return kModules[channels == 32 ? 1U : 0U][static_cast<std::size_t>(sums)];
+}
+
+std::vector<std::string_view> Form::modules() const {
+  if (held) return {kHeldHead, kHeldLayer, kHeldTail};
+  return {shader()};
 }
 
 std::vector<std::uint32_t> Form::constants() const {
@@ -149,6 +201,11 @@ std::vector<std::uint32_t> Form::constants() const {
 }
 
 std::string Form::key() const {
+  if (held) {
+    const net::detail::HeldWinoShape& s = held->wide;
+    return std::format("artcnn_held_c{}:{}:{}.{}:{}.{}.{}.{}.{}:{}", channels, held->across, held->band,
+                       held->step, s.outs, s.parts, s.across, s.pairs, s.run, held->units);
+  }
   return std::format("{}:{}:{}:{}", shader(), ahead, strip, subgroup);
 }
 
@@ -175,11 +232,15 @@ std::vector<Form> forms(std::uint32_t channels, const Frame& frame, const Device
   const auto form =
       in_strips({.sums = sums_for(target, strict), .ahead = ahead_for(profile.family), .channels = channels},
                 frame, target);
-  return form ? std::vector{*form} : std::vector<Form>{};
+  std::vector<Form> out;
+  if (form) out.push_back(*form);
+  if (const auto held = strict ? std::nullopt : on_held_weights(channels, target)) out.push_back(*held);
+  return out;
 }
 
 Groups groups_of(const Form& form, const Frame& frame, std::uint32_t cut) {
   if (form.inputs != 0) return {.strips = cut, .pieces = 1};
+  if (form.held) return form.held->tail_groups(frame, cut);
   return {.strips = strips_of(frame.width, form.strip), .pieces = div_up(frame.height, cut)};
 }
 
@@ -189,6 +250,13 @@ std::vector<std::uint32_t> cuts(const Form& form, const Frame& frame, std::uint3
   const auto add = [&out](std::uint32_t rows) {
     if (!std::ranges::contains(out, rows)) out.push_back(rows);
   };
+  if (form.held) {
+    // Each unit has as many groups in all; the last ones leave most of the card idle if they are few.
+    const std::uint32_t bands = form.held->tail_groups(frame, frame.width).pieces;
+    for (const std::uint32_t each : {2U, 4U, 8U})
+      add(4 * div_up(frame.width, 4 * div_up(each * form.held->units, bands)));
+    return out;
+  }
   // Without the number of units, one of these is on average 10 % slower than the best height, from 4 to 300
   // groups at once (computed).
   if (compute_units == 0) {
@@ -207,6 +275,9 @@ std::vector<std::uint32_t> cuts(const Form& form, const Frame& frame, std::uint3
 
 Sample sample_of(const Form& form, const Frame& frame) {
   const std::uint32_t height = 24 - frame.height % 2;
+  // Three pieces in two bands.
+  if (form.held)
+    return {.frame = {.height = 40 - frame.height % 2, .width = 70 - frame.width % 2}, .cut = 28};
   // Three strips of matrix units between five groups; or two strips of lanes in two pieces.
   if (form.inputs != 0) return {.frame = {.height = height, .width = 130}, .cut = 5};
   return {.frame = {.height = height, .width = form.strip + 2 - frame.width % 2}, .cut = 12};

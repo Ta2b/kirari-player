@@ -186,6 +186,29 @@ TEST_CASE("ArtCNN's kernel: paired products against the processor", "[vk_backend
   check_lanes(rig, Sums::Paired, kFloatSums);
 }
 
+// One group of the last kernel to several, which start in the middle of a row and of a column; frames smaller than
+// a group, where a pixel is on several borders at once.
+TEST_CASE("ArtCNN's kernels: held weights against the processor", "[vk_backend][artcnn][parity]") {
+  NetRig rig = make_rig();
+  if (!rig.context->caps().enabled.buffer_device_address) SKIP("no buffer reached by address");
+  DeviceProfile profile;
+  profile.target = rig.target;
+  profile.target.resident = true;
+  struct Cut {
+    Frame frame;
+    std::uint32_t columns;
+  };
+  for (const std::uint32_t channels : {16U, 32U}) {
+    const std::vector<Form> offered = artcnn::forms(channels, {1080, 1920}, profile, false);
+    const auto held = std::ranges::find_if(offered, [](const Form& form) { return form.held.has_value(); });
+    if (held == offered.end()) SKIP("groups or shared memory too small");
+    for (const auto& [frame, columns] :
+         {Cut{{40, 70}, 28}, Cut{{57, 131}, 60}, Cut{{29, 64}, 64}, Cut{{56, 33}, 12}, Cut{{1, 1}, 4},
+          Cut{{2, 3}, 4}, Cut{{5, 7}, 8}, Cut{{3, 2}, 4}})
+      check(rig, *held, frame, columns, kHalfSums);
+  }
+}
+
 // One group to several, that start at the top of a strip or within one, and more groups than there are rows
 // for; strips that all have a side of the frame, or none; as few rows as the kernel takes, where a row is on
 // both borders.

@@ -46,7 +46,11 @@ struct HeldWinoShape {
 
   static constexpr std::uint32_t kPoints = 24;
   static constexpr std::uint32_t kMostPacks = 12;  // the calls of add_pack
+  friend bool operator==(const HeldWinoShape&, const HeldWinoShape&) = default;
 };
+// The cut of a layer on a device, and the groups that a unit runs well at once.
+HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, bool floats, const Target& target);
+std::uint32_t held_wino_groups(const HeldWinoShape& shape);
 
 // The candidate, added to out where the node suits it (resident_wino_suits, net/conv_resident_wino.h; or a
 // last layer whose four channels are the phases of an image twice as large) and the device holds it: tuning
