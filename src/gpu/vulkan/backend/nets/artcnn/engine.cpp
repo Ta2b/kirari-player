@@ -67,11 +67,10 @@ std::optional<ArtcnnKey> artcnn_artifact_key_parse(std::string_view text) {
 
 // --- Creation ---
 
-ArtcnnEngine::ArtcnnEngine(VkContext& context, MemoryAllocator& memory, Buffer weights,
-                           const artcnn::Form& form, const artcnn::Frame& frame)
+ArtcnnEngine::ArtcnnEngine(VkContext& context, MemoryAllocator& memory, const artcnn::Form& form,
+                           const artcnn::Frame& frame)
     : context_(context),
       memory_(memory),
-      weights_(std::move(weights)),
       form_(form),
       frame_(frame),
       input_{.dims = {1, 3, frame.height, frame.width}},
@@ -88,23 +87,8 @@ std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::create(
   // The kernel of the matrix units has the bounds of the shipped models written in it.
   if (form.inputs != 0 && (net.low != 0.F || net.high != 1.F))
     return refuse(RefusalCode::FormatUnsupported, "ArtCNN: bounds of the enlarged luma other than 0 and 1");
-  const std::vector<std::uint32_t> words = artcnn::pack(net, form);
-  const auto bytes = std::as_bytes(std::span(words));
-  auto weights = Buffer::create(context, memory, bytes.size(), MemoryUse::Device);
-  if (!weights) return std::unexpected(std::move(weights.error()));
-  if (auto ok = upload(context, memory, *weights, 0, bytes); !ok) return std::unexpected(ok.error());
-  std::unique_ptr<ArtcnnEngine> engine(new ArtcnnEngine(context, memory, std::move(*weights), form, frame));
-
-  const std::string_view shader = form.shader();
-  const std::vector<std::uint32_t> constants = form.constants();
-  auto pipeline = pipelines.get({.shader = shader,
-                                 .constants = constants,
-                                 .buffers = 3,
-                                 .push_bytes = sizeof(Push),
-                                 .spirv = net::spirv::words(shader),
-                                 .subgroup_size = form.subgroup});
-  if (!pipeline) return std::unexpected(std::move(pipeline.error()));
-  engine->pipeline_ = *pipeline;
+  std::unique_ptr<ArtcnnEngine> engine(new ArtcnnEngine(context, memory, form, frame));
+  if (auto ok = engine->prepare(pipelines, net); !ok) return std::unexpected(std::move(ok.error()));
   engine->push_ = {.height = static_cast<std::int32_t>(frame.height),
                    .width = static_cast<std::int32_t>(frame.width),
                    .cut = static_cast<std::int32_t>(cut),
@@ -118,6 +102,33 @@ std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::create(
   engine->inputs_ = {net.input};
   engine->outputs_ = {net.output};
   return engine;
+}
+
+// The weights on the card, and the pipelines.
+std::expected<void, Refusal> ArtcnnEngine::prepare(PipelineCache& pipelines, const onnx::ArtcnnNative& net) {
+  if (form_.held) {
+    auto held = artcnn::HeldKernels::create(context_, memory_, pipelines, net, form_, frame_);
+    if (!held) return std::unexpected(std::move(held.error()));
+    held_ = std::move(*held);
+    return {};
+  }
+  const std::vector<std::uint32_t> words = artcnn::pack(net, form_);
+  const auto bytes = std::as_bytes(std::span(words));
+  auto weights = Buffer::create(context_, memory_, bytes.size(), MemoryUse::Device);
+  if (!weights) return std::unexpected(std::move(weights.error()));
+  if (auto ok = upload(context_, memory_, *weights, 0, bytes); !ok) return ok;
+  weights_ = std::move(*weights);
+  const std::string_view shader = form_.shader();
+  const std::vector<std::uint32_t> constants = form_.constants();
+  auto pipeline = pipelines.get({.shader = shader,
+                                 .constants = constants,
+                                 .buffers = 3,
+                                 .push_bytes = sizeof(Push),
+                                 .spirv = net::spirv::words(shader),
+                                 .subgroup_size = form_.subgroup});
+  if (!pipeline) return std::unexpected(std::move(pipeline.error()));
+  pipeline_ = *pipeline;
+  return {};
 }
 
 void ArtcnnEngine::set_cut(std::uint32_t cut) {
@@ -138,7 +149,12 @@ std::expected<std::unique_ptr<Recording>, Refusal> ArtcnnEngine::record(const Bu
                                                                         const BufferView& enlarged) const {
   auto recorder = Recorder::begin(context_, memory_);
   if (!recorder) return std::unexpected(std::move(recorder.error()));
-  const std::array views{source, enlarged, weights_.view()};
+  if (held_) {
+    if (auto ok = held_->record(*recorder, context_, source, enlarged, push_); !ok)
+      return std::unexpected(std::move(ok.error()));
+    return recorder->finish();
+  }
+  const std::array views{source, enlarged, weights_->view()};
   const artcnn::Groups groups = artcnn::groups_of(form_, frame_, static_cast<std::uint32_t>(push_.cut));
   if (auto ok = recorder->dispatch(*pipeline_, views, {}, std::as_bytes(std::span(&push_, 1)),
                                    {groups.strips, groups.pieces, 1});
