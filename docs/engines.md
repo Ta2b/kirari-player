@@ -392,6 +392,22 @@ spirv-val (`KIRARI_SPIRV_UNCHECKED`); parity runs on lavapipe through the GLSL v
 `KIRARI_AB_VK_F16_DOT2=0` turns them off, `1` forces the GLSL variant under the AMD proprietary driver (to be
 measured on a Radeon 860M under Windows).
 
+### The warp of a created image
+
+Every created image ends with a warp and blend of the two upscaled frames (`warp_blend.glsl`). In Catmull-Rom, the
+default, a pixel read 96 halves of the frames and 20 of the motion, one by one. Under a card with float16:
+
+- four halves of a row come in two words of eight bytes, wherever they start; the weights of the row, shifted once onto
+  the eight halves of the words, spare the alignment of twelve rows, as in the CUDA warp;
+- the points of the motion under a group of 32 × 8 pixels come in once, to shared memory, but with kept poses, whose
+  steps along the motion amplify its last bit.
+
+Cards without float16 read by words and compute on floats, bit for bit what they gave. On a T4 at 900 MHz, a 3840 × 2160
+ring slot and a motion of 1920 × 1088: 4.80 → 2.94 ms with the motion of the instant (DistilDRBA), 5.26 → 3.41 from the
+middle (RIFE), 2.01 → 1.63 and 2.49 → 2.12 in bilinear. Against the reference on noise, 73 dB. For RDNA 4, ACO (Mesa
+25.2.8) loads 36 times for a pixel instead of 126; not timed there. Of the 2.9 ms, about 2 read the frames. Tried and
+dropped: the frames read by address (no gain), groups of 8 × 8 (4.4 ms) and rows of 128 (3.1 ms).
+
 ### Weights kept in registers
 
 For a card without cooperative matrices, the `resident` kernel (`net/conv_resident.h`, `net_conv_resident.glsl`) loads
@@ -451,6 +467,8 @@ layers of DistilDRBA's blocks need.
 - Precision: reduced, 78 to 87 dB on a layer of RIFE 4.25. What whole networks lose: "Fidelity of the Winograd and
   resident kernels". A kernel of this kind for the first layer of the encoders was not kept: 0.06 ms less on the T4, for
   1 to 2 dB on RIFE's images.
+- Tried and dropped: tiles of 4 × 4 pixels, 36 products for 16 pixels instead of 24 for 8. A quarter fewer products, but
+  each of the invocations that bring pixels in has twice as many: 18 to 113 % slower on the T4 in RIFE's layers.
 - Parity: every cut and epilogue, odd frames and several images against the interpreter, on lavapipe too.
 - **On floats** (`held_wino_float`), for the GeForce GTX 9 and 10, which store float16 without computing it, or at 1/64
   of the speed: the points, the weights and the sums, twice the registers and twice the shared memory, hence half the

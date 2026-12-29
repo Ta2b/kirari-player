@@ -25,8 +25,9 @@ namespace kirari::gpu::vk {
 
 class KernelRunner {
  public:
-  KernelRunner(const VkContext& context, PipelineCache& pipelines)
-      : context_(&context), pipelines_(&pipelines) {}
+  // f16_math: float16 computed at full speed, which the device's features alone do not say (GeForce GTX 10).
+  KernelRunner(const VkContext& context, PipelineCache& pipelines, bool f16_math = true)
+      : context_(&context), pipelines_(&pipelines), f16_math_(f16_math) {}
 
   // YUV → 3-plane RGB tensor of the same dimensions (ref yuv_to_rgb): 4:2:0 chroma resampled by chroma, from
   // the siting of color.
@@ -119,6 +120,7 @@ class KernelRunner {
 
   const VkContext* context_;
   PipelineCache* pipelines_;
+  bool f16_math_;
 };
 
 }  // namespace kirari::gpu::vk

@@ -90,12 +90,12 @@ std::string_view resample_stage(kernels::Filter filter) {
 // --- Object lifetime and submission ---
 
 VulkanKernelOps::VulkanKernelOps(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines,
-                                 BackendQueue& queue)
+                                 BackendQueue& queue, bool f16_math)
     : context_(context),
       memory_(memory),
       pipelines_(pipelines),
       queue_(queue),
-      runner_(context, pipelines),
+      runner_(context, pipelines, f16_math),
       clock_(StageClock::create(context, memory, queue)),
       destroyed_(context.destroyed()) {
   context_.before_flush([this] { return uploads_wait(); });

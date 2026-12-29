@@ -121,6 +121,8 @@ kirari_add_spirv(kirari_vk_compute
     "${glsl}/ingest_chroma_h.comp"
   NAMED
     "tfix_fused_blend_half|${glsl}/tfix_fused_blend.comp|KIRARI_HALF_SIZE"
+    "warp_blend_halves|${glsl}/warp_blend.comp|KIRARI_TENSOR_F16,KIRARI_HALVES"
+    "warp_blend_ring_halves|${glsl}/warp_blend_ring.comp|KIRARI_TENSOR_F16,KIRARI_HALVES"
   # Direct read of the planes of a decoded frame (planes.glsl): same source as the read of a buffer.
     "ingest_chroma_h_planes|${glsl}/ingest_chroma_h.comp|KIRARI_FROM_PLANES"
     "ingest_combine_planes|${glsl}/ingest_combine.comp|KIRARI_FROM_PLANES"
