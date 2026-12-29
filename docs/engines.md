@@ -524,6 +524,10 @@ in shared memory, as `cN_wino` does; the network then reads and writes a fifth l
   at 384 × 640, 97 → 83; 128 → 128 at 192 × 320, 82 → 68; 192 → 192 at 96 × 160, 71 → 55; GMFlow's dense network, 295 →
   225; its attention, 63 → 52. A pair of GMFSS Fortuna Union at 720p goes from 10.3 to 9.2 ms, a created image from 8.7
   to 7.9. Two or four groups in one, to share the reads of the weights, lose 24 and 40 %.
+- **Tried on GMFSS's grid at 720p on the R9700, and dropped**, one pass each at 1.73 GHz: the output of a residual layer
+  written in the place of the residual, 124 → 96 µs a layer alone, 6.36 → 6.38 ms for a created image; two groups for the
+  output channels of 128 → 128 at 192 × 320, 92 → 80 µs alone, but slower on each of the grid's eight such layers in
+  the duel.
 - **On NVIDIA cards it loses to `cN_wino`**, at 900 MHz and 540 × 960: 64 → 64 in 2.64 ms against 2.96 here on a T4, 1.05
   against 1.14 on an L4; 48 → 48 in 1.69 against 1.93, and 0.56 against 0.74. Each group reads its weights again, 0.8 to
   1.2 KB per pixel. Only SPAN's first layer gains (12 → 64 on an L4: 0.54 ms, 0.39 here), and the whole network does not.
