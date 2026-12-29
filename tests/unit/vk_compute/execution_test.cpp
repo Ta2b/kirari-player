@@ -558,10 +558,10 @@ TEST_CASE("pipelines: a rehearsal creates those of a recording, and dispatches n
   std::unique_ptr<Recording> rehearsed;
   rig.pipelines->rehearse([&] { rehearsed = resized(rig); });
   CHECK(rehearsed->dispatches() == 0);
-  CHECK(rig.pipelines->size() == 2);  // the rows, then the columns
+  CHECK(rig.pipelines->size() == 1);
   const std::unique_ptr<Recording> recording = resized(rig);
-  CHECK(recording->dispatches() == 2);
-  CHECK(rig.pipelines->size() == 2);
+  CHECK(recording->dispatches() == 1);
+  CHECK(rig.pipelines->size() == 1);
 }
 
 TEST_CASE("pipelines: a stop leaves those not begun, the progress is said by the caller",

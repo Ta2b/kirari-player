@@ -55,8 +55,10 @@ Done KernelRunner::rife_frames(Recorder& recorder, const TensorView& a, const Te
                                     black,
                                     replicate ? 1U : 0U};
   const std::array buffers{a.buffer, b.buffer, input.buffer};
-  return detail::run(*pipelines_, recorder, "rife_frames", input.precision, {}, buffers, {}, bytes_of(push),
-                     {groups_for(input.width), groups_for(input.height), 1});
+  const bool fours = detail::by_fours(a) && detail::by_fours(b) && detail::by_fours(input) && g.left % 4 == 0;
+  const std::array constants{fours ? 1U : 0U};
+  return detail::run(*pipelines_, recorder, "rife_frames", input.precision, constants, buffers, {},
+                     bytes_of(push), {groups_for(input.width, 32), groups_for(input.height), 1});
 }
 
 Done KernelRunner::rgb_pair_diff(Recorder& recorder, const TensorView& a, const TensorView& b,
@@ -82,8 +84,10 @@ Done KernelRunner::rgb_pair_diff(Recorder& recorder, const TensorView& a, const 
   }
   const detail::RgbPairPush push{a.width, a.height, levels, k.kr, k.kb};
   const std::array buffers{a.buffer, b.buffer, sums, worst};
-  return detail::run(*pipelines_, recorder, "rgb_pair_diff", a.precision, {}, buffers, {}, bytes_of(push),
-                     {groups_for(a.width, kHeldBlock), groups_for(a.height, kHeldBlock), 1});
+  const std::array constants{detail::by_fours(a) && detail::by_fours(b) ? 1U : 0U};
+  return detail::run(*pipelines_, recorder, "rgb_pair_diff", a.precision, constants, buffers, {},
+                     bytes_of(push),
+                     {groups_for(a.width, 4 * kHeldBlock), groups_for(a.height, kHeldBlock), 1});
 }
 
 Done KernelRunner::flow_max(Recorder& recorder, const MotionView& motion, const BufferView& result) {
@@ -138,10 +142,7 @@ Done KernelRunner::deband(Recorder& recorder, const TensorView& rgb) {
   TensorView debanded = rgb;
   debanded.buffer = *work;
   if (auto ok = deband_into(recorder, rgb, debanded); !ok) return ok;
-  const std::array<std::uint32_t, 2> push{rgb.width, rgb.height};
-  const std::array back{*work, rgb.buffer};
-  return detail::run(*pipelines_, recorder, "deband", rgb.precision, std::array{1U}, back, {},
-                     std::as_bytes(std::span(push)), {groups_for(rgb.width), groups_for(rgb.height), 1});
+  return recorder.copy(*work, rgb.buffer);
 }
 
 Done KernelRunner::deband_into(Recorder& recorder, const TensorView& in, const TensorView& out) {
@@ -155,7 +156,7 @@ Done KernelRunner::deband_into(Recorder& recorder, const TensorView& in, const T
   }
   const std::array<std::uint32_t, 2> push{in.width, in.height};
   const std::array buffers{in.buffer, out.buffer};
-  return detail::run(*pipelines_, recorder, "deband", in.precision, std::array{0U}, buffers, {},
+  return detail::run(*pipelines_, recorder, "deband", in.precision, {}, buffers, {},
                      std::as_bytes(std::span(push)), {groups_for(in.width), groups_for(in.height), 1});
 }
 

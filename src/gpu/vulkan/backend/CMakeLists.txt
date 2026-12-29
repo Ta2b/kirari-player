@@ -154,9 +154,7 @@ set(net_shaders
   "${shaders}/net_reduce.comp"
   "${shaders}/net_resize.comp"
   "${shaders}/net_strided.comp"
-  "${shaders}/net_unary.comp"
-  "${shaders}/ring_load.comp"
-  "${shaders}/ring_store.comp")
+  "${shaders}/net_unary.comp")
 kirari_add_spirv(kirari_vk_backend
   NAMESPACE kirari::gpu::vk::net::spirv
   SHADERS

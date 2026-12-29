@@ -183,9 +183,14 @@ std::expected<void, Refusal> VulkanKernelOps::resample(const Tensor& in, kernels
   add_view(key, *src);
   add_view(key, *dst);
   key.add(static_cast<std::uint64_t>(filter));
-  auto rec = recording(key, [&](Recorder& r) { return runner_.resize(r, *src, *dst, filter); });
+  // At equal size a resampling is the identity: the held side of DistilDRBA, SPAN's anchor.
+  const bool same =
+      src->width == dst->width && src->height == dst->height && src->precision == dst->precision;
+  auto rec = recording(key, [&](Recorder& r) {
+    return same ? r.copy(src->buffer, dst->buffer) : runner_.resize(r, *src, *dst, filter);
+  });
   if (!rec) return std::unexpected(rec.error());
-  return submit(resample_stage(filter), **rec);
+  return submit(same ? "copy" : resample_stage(filter), **rec);
 }
 
 std::expected<void, Refusal> VulkanKernelOps::rife_crop(const Tensor& padded, const Tensor& out) {

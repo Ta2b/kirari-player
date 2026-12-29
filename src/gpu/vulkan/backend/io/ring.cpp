@@ -103,26 +103,11 @@ std::expected<void, Refusal> VulkanKernelOps::write_ring(const Tensor& rgb, cons
   if (!src) return std::unexpected(src.error());
   auto view = ring_slot(slot, sync, src->width, src->height);
   if (!view) return std::unexpected(view.error());
-  const std::string_view shader = src->precision == Precision::F16 ? "ring_store_f16" : "ring_store";
-  const std::array<std::uint32_t, 1> constants{src->precision == Precision::F16 ? 1U : 0U};
-  auto pipeline = pipelines_.get({.shader = shader,
-                                  .constants = constants,
-                                  .buffers = 1,
-                                  .images = 1,
-                                  .push_bytes = 8,
-                                  .spirv = net::spirv::words(shader)});
-  if (!pipeline) return std::unexpected(pipeline.error());
   OpKey key;
   key.add(OpCode::WriteRing);
   detail::add_view(key, *src);
   key.add(detail::to_bits(*view));
-  auto rec = recording(key, [&](Recorder& r) -> Done {
-    const std::array buffers{src->buffer};
-    const std::array images{*view};
-    const std::array<std::uint32_t, 2> push{src->width, src->height};
-    return r.dispatch(**pipeline, buffers, images, std::as_bytes(std::span(push)),
-                      {(src->width + 15) / 16, (src->height + 15) / 16, 1});
-  });
+  auto rec = recording(key, [&](Recorder& r) { return runner_.ring_store(r, *src, *view); });
   if (!rec) return std::unexpected(rec.error());
   return submit_ring("ring write", **rec, *view, slot, sync);
 }
@@ -148,26 +133,11 @@ std::expected<void, Refusal> VulkanKernelOps::read_ring(const RingSlotDesc& slot
   }
   auto view = ring_view(slot);
   if (!view) return std::unexpected(view.error());
-  const std::string_view shader = dst->precision == Precision::F16 ? "ring_load_f16" : "ring_load";
-  const std::array<std::uint32_t, 1> constants{dst->precision == Precision::F16 ? 1U : 0U};
-  auto pipeline = pipelines_.get({.shader = shader,
-                                  .constants = constants,
-                                  .buffers = 1,
-                                  .images = 1,
-                                  .push_bytes = 8,
-                                  .spirv = net::spirv::words(shader)});
-  if (!pipeline) return std::unexpected(pipeline.error());
   OpKey key;
   key.add(OpCode::ReadRing);
   detail::add_view(key, *dst);
   key.add(detail::to_bits(*view));
-  auto rec = recording(key, [&](Recorder& r) -> Done {
-    const std::array buffers{dst->buffer};
-    const std::array images{*view};
-    const std::array<std::uint32_t, 2> push{dst->width, dst->height};
-    return r.dispatch(**pipeline, buffers, images, std::as_bytes(std::span(push)),
-                      {(dst->width + 15) / 16, (dst->height + 15) / 16, 1});
-  });
+  auto rec = recording(key, [&](Recorder& r) { return runner_.ring_load(r, *view, *dst); });
   if (!rec) return std::unexpected(rec.error());
   const VkSemaphore semaphore = detail::to_semaphore(static_cast<std::uintptr_t>(slot.semaphore));
   const std::array<TimelinePoint, 1> wait{TimelinePoint{.semaphore = semaphore, .value = sync.wait_value}};

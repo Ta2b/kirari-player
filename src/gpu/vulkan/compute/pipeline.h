@@ -26,7 +26,7 @@
 namespace kirari::gpu::vk {
 
 struct PipelineDesc {
-  std::string_view shader;                   // embedded name, variant included ("resample_h_f16")
+  std::string_view shader;                   // embedded name, variant included ("resample_f16")
   std::span<const std::uint32_t> constants;  // specialization constants 0..n−1, 32 bits each
   std::uint32_t buffers = 0;                 // storage buffers, bindings 0..buffers−1
   std::uint32_t images = 0;                  // storage images, bindings buffers..buffers+images−1

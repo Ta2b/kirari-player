@@ -31,7 +31,7 @@ TEST_CASE("gpu stage: DistilDRBA waits for the next frame, the last one is not s
 
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3"});
   CHECK(rig.backend.count("engine drba") == 2);
-  CHECK(rig.backend.count("rife_input") == 4);  // two inputs per pass
+  CHECK(rig.backend.count("rife_input") == 3);  // (2, 3), read by both passes, written once
   CHECK(rig.backend.count("ingest 4") == 1);    // ingested ahead, behind source 3
   CHECK(rig.credits.load() == 3);
 }
@@ -57,12 +57,14 @@ TEST_CASE("gpu stage: DistilDRBA ×3 reuses the trio already ingested from the p
 
       CHECK(shape_of(rig.sink.frames()) ==
             std::vector<std::string>{"1", "1-2", "1-2", "2", "2-3", "2-3", "3", "3-4", "3-4", "4"});
-      CHECK(rig.backend.rife_pairs() == std::vector<std::pair<std::uint32_t, std::uint32_t>>{
-                                            {1, 1}, {1, 2}, {1, 2}, {2, 3}, {2, 3}, {3, 4}, {3, 4}, {4, 5}});
+      // Each pair once: the next pass finds again what it shares with the previous one.
+      CHECK(rig.backend.rife_pairs() ==
+            std::vector<std::pair<std::uint32_t, std::uint32_t>>{{1, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}});
       // An image is made from the frames of the input.
-      CHECK(rig.backend.count(fused && motion ? "rife_frames" : "rife_input") == 8);
-      // At the first instants of (2,3) and (3,4), only the whole model also reads pair12's time.
-      CHECK(rig.backend.count("rife_time") == (fused ? 2 : 4));
+      CHECK(rig.backend.count(fused && motion ? "rife_frames" : "rife_input") == 5);
+      // The instant of pair01 at each pass but the first; at the first instants of (2,3) and (3,4), only the
+      // whole model also reads pair12's.
+      CHECK(rig.backend.count("rife_time") == (fused ? 5 : 7));
       // Trios (1,1,2), (1,2,3) twice, (2,3,4) twice, (3,4,5): the same again, or one frame further.
       const auto& engine = motion ? rig.drba_motion : rig.drba;
       CHECK(engine.times_only() == 2);
