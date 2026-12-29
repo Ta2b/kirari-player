@@ -41,6 +41,7 @@
 #include "app/play/live/chain_verdict.h"
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/after_gap.h"
+#include "app/play/player/card_clock.h"
 #include "app/play/player/chain_end.h"
 #include "app/play/player/chain_teardown.h"
 #include "app/play/player/close_watch.h"
@@ -592,6 +593,8 @@ struct LoopRunner {
   MotionGuard motion_guard{p.motion};
   CadenceWatch cadence{{p.options.swap_mode, p.options.vrr_margin_pct}};
   FreeLog free_log;
+  bool card_clock_on = false;  // PlaySettings::card_clock, as last applied
+  std::unique_ptr<CardClock> card_clock;
   SleepWatch sleep_watch;
   SleepNotice sleep_notice{&LoopWake::push, &wake};  // the sleep announced before
   bool sleep_announced = false;
@@ -722,6 +725,16 @@ struct LoopRunner {
     free_log.show(chain.live, session.stats().shown_fps);
   }
 
+  // The card's clock (card_clock.h), by the setting, then by what Fast mode lacks.
+  void card_clock_tick() {
+    if (std::exchange(card_clock_on, chain.running.card_clock) != chain.running.card_clock)
+      card_clock =
+          card_clock_on ? CardClock::open(p.screen.device(), p.screen.device_facts().integrated) : nullptr;
+    if (card_clock == nullptr) return;
+    const auto [step_us, min_gap_us] = chain.live.free_step(host_now_us());
+    card_clock->note(session.stats().moving_frames, chain.live.free_active() && step_us > min_gap_us);
+  }
+
   void persist_periodic() {
     if (settings_save_due(writer, p.ui, chain.dirty, saved_at, host_now_us())) {
       writer.post("play.toml", save_job(p.settings_path, saved_settings()));
@@ -754,6 +767,7 @@ struct LoopRunner {
     follow.take();  // the screen reading finished on its thread, if there is one
     grade_tick(chain, host_now_us());
     yield_tick(interaction, chain, p.ui.settings_open(), session.stats().missing);
+    card_clock_tick();
     cadence.follow_pause(session.view().paused, chain.live, host_now_us());  // the resume: not a loss
     pipeline.pump();
     while (auto message = try_take(pipeline.inbox())) session.handle(std::move(*message));

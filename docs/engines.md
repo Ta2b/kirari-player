@@ -777,6 +777,14 @@ playback with the grade went from about 35 to 104 fps once they moved (RTX 4070 
 remain in use for the engines when the graphics family has a single queue (AMD, Intel), where the effect is
 still to be measured.
 
+A card's governor sees a video's load as light: an R9700 under RADV goes down from 2.8 to 1.7 GHz ten seconds into
+GMFSS AnimeRun at 720p, whether the card or the processor decodes. While interpolation in motion runs short of it, the
+player asks amdgpu for the card's steady clock (`core/clock_hold.h`, `player/card_clock.h`: 2.2 GHz there), and gives it
+back on still shots. Over the same minute, one run of each, nothing presented: 95.5 then 105.2 frames per second in
+motion, a pair at p95 in 19.5 then 12.0 ms, 123 then 193 W on average, 46 then 48 W on held drawings. Held all along, it
+takes 149 W on them. "Raise the card's clock in motion" (Video > General > Advanced) turns it off. Discrete Radeons under
+Linux only.
+
 ## SPAN reuse on held drawings
 
 Always on, on both backends (`src/chain/run/upscale_reuse.h`): a frame whose input is identical to the anchor's,

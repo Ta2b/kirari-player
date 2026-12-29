@@ -29,8 +29,9 @@ void take_folder(std::string& value, FolderField& folder);
 void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu);
 // Video > General > Advanced: "Check kernels" (kernel_check): under CUDA, the verdict against Vulkan; under
 // Vulkan, the layer check and the end-to-end gate (gpu::BackendInit::kernel_check). The precision under
-// Vulkan is in Upscaling > Advanced (vulkan_precision).
-void engines_advanced(const SettingsChoices& choices, bool& kernel_check);
+// Vulkan is in Upscaling > Advanced (vulkan_precision). Then "Raise the card's clock in motion", on a card
+// that can be asked for it.
+void engines_advanced(const SettingsChoices& choices, bool& kernel_check, bool& card_clock);
 
 // At the top of Video > General: the stages the chain plays without (SPAN, interpolation refused or
 // cancelled, notch brought back to Balanced), interpolation cut for lack of card power (motion_cut.h) and

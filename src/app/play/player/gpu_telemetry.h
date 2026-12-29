@@ -11,6 +11,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -69,6 +70,14 @@ struct DpmClocks {
   unsigned max_mhz = 0;
 };
 DpmClocks parse_amdgpu_dpm(std::string_view text);
+
+#if defined(__linux__)
+// The sysfs folder of the AMD card of this deviceID ("/sys/class/drm/card1/device"); empty if not found.
+// Several identical cards: the first (the Vulkan UUID cannot be found in sysfs).
+std::filesystem::path amd_card_folder(std::uint32_t pci_device);
+// A sysfs file; empty if it does not read.
+std::string sysfs_text(const std::filesystem::path& path);
+#endif
 
 // The PCIe generation of a sysfs current_link_speed ("16.0 GT/s PCIe": 4); 0 if the text does not read.
 unsigned parse_pcie_generation(std::string_view text);

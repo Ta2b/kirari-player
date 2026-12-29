@@ -318,7 +318,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
       if (display_section(draft_, choices, [&] { return calibration_trials(draft_, choices); }) &&
           draft_ != running)
         confirm(running, draft_, choices, result);
-      engines_advanced(choices, draft_.kernel_check);
+      engines_advanced(choices, draft_.kernel_check, draft_.card_clock);
       break;
     }
     case Page::Upscaling: {

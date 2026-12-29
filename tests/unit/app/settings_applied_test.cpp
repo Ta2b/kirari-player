@@ -472,6 +472,18 @@ TEST_CASE("play.toml: the CUDA kernels verdict, on by default, is kept off", "[a
   CHECK_FALSE(again->kernel_check);
 }
 
+TEST_CASE("play.toml: the card's clock in motion, on by default, is kept off", "[app][settings]") {
+  const auto fresh = parse_settings("version = 2\n");
+  REQUIRE(fresh);
+  CHECK(fresh->card_clock);
+  const auto off = parse_settings("version = 2\n[video]\nraise_card_clock = false\n");
+  REQUIRE(off);
+  CHECK_FALSE(off->card_clock);
+  const auto again = parse_settings(format_settings(*off));
+  REQUIRE(again);
+  CHECK_FALSE(again->card_clock);
+}
+
 TEST_CASE("Without an open video, upscaling and interpolation pass without reloading or relaunching",
           "[app][settings]") {
   PlaySettings running;
