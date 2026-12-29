@@ -14,6 +14,7 @@
 #include <array>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -220,9 +221,11 @@ class RifeFusedEngine final : public Engine {
   // Submits the chain on queue, in order: encoder, input of block 0, block 0, glue, block 1… then the end.
   // Its recordings are made when a call first wants them, then replayed. Refusal: InputMismatch (tensor of
   // unexpected type or shape), those of the recordings and of the queue. Its steps go to the clock, which may
-  // be null.
+  // be null. write_image: puts an image of the input, about to be encoded, into its planes, which lack it
+  // (KernelOps::rife_frames); without it, they have both.
+  using WriteImage = std::function<Done(unsigned image)>;
   std::expected<void, Refusal> enqueue(BackendQueue& queue, StageClock* clock, std::span<const Tensor> inputs,
-                                       std::span<const Tensor> outputs);
+                                       std::span<const Tensor> outputs, const WriteImage& write_image = {});
 
  private:
   RifeFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines,
@@ -271,9 +274,10 @@ class RifeFusedEngine final : public Engine {
   Done allocate();
   // The chain on these tensors: input, then the image, or the flow and the mask.
   Done submit_chain(BackendQueue& queue, StageClock* clock, const BufferView& input,
-                    std::span<const BufferView> outputs);
+                    std::span<const BufferView> outputs, const WriteImage& write_image);
   // The images that the pass encodes, each into its slot.
-  Done submit_images(BackendQueue& queue, StageClock* clock, Start& start, const Ring::Pass& pass);
+  Done submit_images(BackendQueue& queue, StageClock* clock, Start& start, const Ring::Pass& pass,
+                     const WriteImage& write_image);
   // The blocks, each after its glue, image A in slot first; what each found, into the tables.
   Done submit_blocks(BackendQueue& queue, StageClock* clock, Start& start, unsigned first);
   // An image into its slot, with its encoding, or its features, that the encoder's piece left in the work

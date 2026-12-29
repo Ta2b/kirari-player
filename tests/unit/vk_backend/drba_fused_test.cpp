@@ -86,7 +86,8 @@ DrbaTextures textures_of(NetRig& rig, const kernels::ref::DrbaFusedState& state,
     const Buffer got = half_buffer(rig, reduced);
     run_recorded(rig, [&](Recorder& r) {
       return record_drba_fused_reduce(*rig.pipelines, r, textures, slot,
-                                      require_value(images.view(2 * n * image, 2 * image)), got.view());
+                                      require_value(images.view(2 * n * image, 2 * image)),
+                                      {.width = state.width, .height = state.height}, got.view());
     });
     const auto from = want.begin() + static_cast<std::ptrdiff_t>(n * reduced);
     double worst = 0.0;

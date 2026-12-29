@@ -10,7 +10,7 @@
 // A point of the eighth, from eight pixels of eight rows, and the four of the quarter that it covers.
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// Three planes of halves, eight pixels of a row to a vector.
+// The frame, three planes of halves, eight pixels of a row to a vector: a window of the image, black around it.
 layout(std430, binding = 0) readonly buffer Image { uvec4 v[]; } image_rows;
 layout(std430, binding = 1) writeonly buffer Reduced { uint v[]; } reduced;  // the same, two to a word
 // Read back as A2B10G10R10.
@@ -21,7 +21,18 @@ layout(r32ui, binding = 4) writeonly uniform uimage2D colors_sixteenth;
 layout(push_constant) uniform Push {
   uint height;  // of the image
   uint width;
+  uint frame_height;
+  uint frame_width;  // a multiple of 8, like left
+  uint top;
+  uint left;
 } pc;
+
+// Eight pixels of the image, from the column 8 x on.
+uvec4 eight(uint c, uint x, uint y) {
+  const uint row = y - pc.top, column = x - pc.left / 8u, width = pc.frame_width / 8u;
+  if (row >= pc.frame_height || column >= width) return uvec4(0u);
+  return image_rows.v[(c * pc.frame_height + row) * width + column];
+}
 
 // The mean of the two pixels in the middle of four, in two rows.
 float mean(uvec2 a, uvec2 b) {
@@ -36,20 +47,19 @@ void main() {
   vec3 quarter[4];
   vec3 eighth, sixteenth;
   [[unroll]] for (uint c = 0u; c < 3u; ++c) {
-    const uint at = (c * pc.height + 8u * o.y) * width + o.x;
+    const uint top = 8u * o.y;
     [[unroll]] for (uint y = 0u; y < 2u; ++y) {
-      const uvec4 a = image_rows.v[at + (4u * y + 1u) * width], b = image_rows.v[at + (4u * y + 2u) * width];
+      const uvec4 a = eight(c, o.x, top + 4u * y + 1u), b = eight(c, o.x, top + 4u * y + 2u);
       const vec2 two = vec2(mean(a.xy, b.xy), mean(a.zw, b.zw));
       reduced.v[(c * (pc.height / 4u) + 2u * o.y + y) * width + o.x] =
           packHalf2x16(vec2(half_rounded(two.x), half_rounded(two.y)));
       quarter[2u * y][c] = two.x;
       quarter[2u * y + 1u][c] = two.y;
     }
-    eighth[c] = mean(image_rows.v[at + 3u * width].yz, image_rows.v[at + 4u * width].yz);
+    eighth[c] = mean(eight(c, o.x, top + 3u).yz, eight(c, o.x, top + 4u).yz);
     if (even) {
-      const uint last = at + 7u * width, next = last + width;
-      sixteenth[c] = mean(uvec2(image_rows.v[last].w, image_rows.v[last + 1u].x),
-                          uvec2(image_rows.v[next].w, image_rows.v[next + 1u].x));
+      sixteenth[c] = mean(uvec2(eight(c, o.x, top + 7u).w, eight(c, o.x + 1u, top + 7u).x),
+                          uvec2(eight(c, o.x, top + 8u).w, eight(c, o.x + 1u, top + 8u).x));
     }
   }
   [[unroll]] for (uint i = 0u; i < 4u; ++i)

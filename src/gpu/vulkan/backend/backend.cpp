@@ -168,9 +168,10 @@ std::string fused_stage(std::string_view model, std::span<const Tensor> inputs) 
 // the GPU profile; nothing if engine is not one of them. steps: the clock of the steps inside a network, null
 // in ordinary playback, where their timestamps take an image of DistilDRBA from 1.4 to 2.4 ms on an R9700.
 std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, BackendQueue* queue,
-                                                          StageClock* clock, StageClock* steps,
+                                                          VulkanKernelOps* ops, StageClock* steps,
                                                           std::span<const Tensor> inputs,
                                                           std::span<Tensor> outputs) {
+  StageClock* clock = ops != nullptr ? ops->clock() : nullptr;
   auto* rife = dynamic_cast<RifeFusedEngine*>(&engine);
   auto* tfix = dynamic_cast<TfixFusedEngine*>(&engine);
   auto* drba = dynamic_cast<DrbaFusedEngine*>(&engine);
@@ -188,7 +189,9 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
   if (rife != nullptr) {
     const StageClock::Scope role(clock, kInterpolationRole);
     const StageClock::Scope timed(clock, fused_stage("RIFE", inputs));
-    return rife->enqueue(*queue, steps, inputs, outputs);
+    if (ops == nullptr || inputs.empty()) return rife->enqueue(*queue, steps, inputs, outputs);
+    return rife->enqueue(*queue, steps, inputs, outputs,
+                         [&](unsigned image) { return ops->write_image(inputs[0], image); });
   }
   if (tfix != nullptr) {
     const StageClock::Scope role(clock, kTemporalFixRole);
@@ -211,7 +214,22 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
     return fusion->enqueue(*queue, steps, inputs, outputs);
   }
   const StageClock::Scope timed(clock, fused_stage("DistilDRBA", inputs));
-  return drba->enqueue(*queue, steps, inputs, outputs);
+  std::array<const PlacedInput*, 2> placed{};
+  for (std::size_t i = 0; ops != nullptr && i < std::min(placed.size(), inputs.size()); ++i)
+    placed[i] = ops->placed(inputs[i]);
+  return drba->enqueue(*queue, steps, inputs, outputs, placed);
+}
+
+// The engines that warp the images themselves, and the networks of ONNX, read them in the planes of their
+// inputs: those that rife_frames left where they are are written there first.
+std::expected<void, Refusal> write_images(const Engine& engine, VulkanKernelOps& ops,
+                                          std::span<const Tensor> inputs, std::span<const Tensor> outputs) {
+  const bool fused = dynamic_cast<const RifeFusedEngine*>(&engine) != nullptr ||
+                     dynamic_cast<const DrbaFusedEngine*>(&engine) != nullptr;
+  if (fused && outputs.size() == 2) return {};  // a motion
+  for (const Tensor& input : inputs)
+    if (auto ok = ops.write_whole(input); !ok) return ok;
+  return {};
 }
 
 // The trial of the packed fp16 flush (KIRARI_AB_VK_F16P_FLUSH=16|32|64, trial registry): a bench variable
@@ -1091,7 +1109,10 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
   // The GPU profile (sched/stage_clock.h): the engine, and its role.
   StageClock* clock = kernels_ ? kernels_->clock() : nullptr;
   StageClock* steps = options_.profile_dispatches ? clock : nullptr;
-  if (auto fused = enqueue_fused(engine, queue_ ? &*queue_ : nullptr, clock, steps, inputs, outputs))
+  if (kernels_) {
+    if (auto ok = write_images(engine, *kernels_, inputs, outputs); !ok) return ok;
+  }
+  if (auto fused = enqueue_fused(engine, queue_ ? &*queue_ : nullptr, kernels_.get(), steps, inputs, outputs))
     return *fused;
   auto* vulkan = dynamic_cast<VulkanEngine*>(&engine);
   if (vulkan == nullptr) return refuse_backend(RefusalCode::InputMismatch, "engine from another backend");

@@ -267,6 +267,41 @@ TEST_CASE("KernelOps: RIFE input from two RGB frames, then the next pair, agains
   }
 }
 
+TEST_CASE("KernelOps: RIFE input whose frames stay where they are, then written for an engine that reads it",
+          "[vk_backend][kernels]") {
+  TempDir dir("rife_frames");
+  auto backend = make_backend(dir.path());
+  if (types_of(*backend).size() < 2) SKIP("device without 16-bit storage");
+  auto& ops = dynamic_cast<vk::VulkanKernelOps&>(*backend->kernels());
+  const auto frame = [&](int width, unsigned seed) {
+    auto made = rgb_tensor(*backend, width, 38, TensorType::F16);
+    write_tensor(*backend, made->tensor(),
+                 rgb_bytes(stored(synthetic_rgb(width, 38, seed), TensorType::F16), TensorType::F16));
+    return made;
+  };
+  const auto a = frame(48, 21), b = frame(48, 22), narrow = frame(46, 23);
+  const auto want = rgb_tensor(*backend, 64, 64, TensorType::F16, k::kRifeInputChannels);
+  const auto got = rgb_tensor(*backend, 64, 64, TensorType::F16, k::kRifeInputChannels);
+  const auto bytes = [&](const Tensor& input) {
+    return read_tensor(*backend, input, std::size_t{2} * 64 * 64 * k::kRifeInputChannels);
+  };
+  REQUIRE(ops.rife_frames(a->tensor(), b->tensor(), 0.25F, got->tensor()));
+  REQUIRE(ops.placed(got->tensor()) != nullptr);
+  REQUIRE(ops.rife_time(got->tensor(), 0.75F));
+  REQUIRE(ops.write_whole(got->tensor()));
+  CHECK(ops.placed(got->tensor()) == nullptr);
+  REQUIRE(ops.rife_input(a->tensor(), b->tensor(), 0.75F, want->tensor()));
+  CHECK(bytes(got->tensor()) == bytes(want->tensor()));
+  // Once written, its instant is too, whole.
+  REQUIRE(ops.rife_time(got->tensor(), 0.5F));
+  REQUIRE(ops.rife_time(want->tensor(), 0.5F));
+  CHECK(bytes(got->tensor()) == bytes(want->tensor()));
+  // Columns that no engine reads by eight.
+  const auto refused = ops.rife_frames(narrow->tensor(), narrow->tensor(), 0.5F, got->tensor());
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().code == RefusalCode::FormatUnsupported);
+}
+
 // A factor of 11011/3200 at 165 Hz gives a new instant at each frame: the instant is a parameter word of the
 // recording, not a word of its key, and kParameterSlots recordings are enough.
 TEST_CASE("KernelOps: a thousand instants, a handful of recordings", "[vk_backend][kernels]") {

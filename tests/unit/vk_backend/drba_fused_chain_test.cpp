@@ -247,14 +247,29 @@ TEST_CASE("Fused DistilDRBA: the encodings reused from one call to the next rend
   auto flow = rgb_tensor(*backend, w, h, TensorType::F16, 4);
   auto mask = rgb_tensor(*backend, w, h, TensorType::F16, 1);
   std::array outputs{flow->tensor(), mask->tensor()};
+  // Smaller than the inputs: black around them.
+  constexpr int frame_h = 50;
+  constexpr int frame_w = 112;
+  std::array<std::unique_ptr<TensorBuffer>, 6> images;
+  for (std::size_t i = 0; i < images.size(); ++i) {
+    images[i] = rgb_tensor(*backend, frame_w, frame_h, TensorType::F16);
+    write_tensor(*backend, images[i]->tensor(),
+                 planes_bytes(drawing(frame_h, frame_w, 3 * static_cast<int>(i)), TensorType::F16));
+  }
   enum class Say { Nothing, TimesOnly, Follows };
+  bool placed = false;  // the frames left where they are
   // The trio that starts at image first, at the instant tau.
   const auto call = [&](int first, float tau, Say say) {
-    const auto image = [&](int n) { return drawing(h, w, 3 * (first + n)); };
-    write_tensor(*backend, in01->tensor(),
-                 planes_bytes(pair_of(image(0), image(1), h, w, tau), TensorType::F16));
-    write_tensor(*backend, in12->tensor(),
-                 planes_bytes(pair_of(image(1), image(2), h, w, tau), TensorType::F16));
+    KernelOps& ops = *backend->kernels();
+    for (std::size_t pair = 0; pair < 2; ++pair) {
+      const std::size_t at = static_cast<std::size_t>(first) + pair;
+      const Tensor &a = images[at]->tensor(), &b = images[at + 1]->tensor();
+      if (say == Say::TimesOnly)
+        REQUIRE(ops.rife_time(inputs[pair], tau / 2.0F));
+      else
+        REQUIRE((placed ? ops.rife_frames(a, b, tau / 2.0F, inputs[pair])
+                        : ops.rife_input(a, b, tau / 2.0F, inputs[pair])));
+    }
     if (say == Say::TimesOnly) fused->next_times_only();
     if (say == Say::Follows) fused->next_pair_follows();
     REQUIRE(backend->enqueue(*fused, inputs, outputs));
@@ -278,15 +293,30 @@ TEST_CASE("Fused DistilDRBA: the encodings reused from one call to the next rend
   std::vector<std::vector<std::byte>> want;
   for (const Call& c : kCalls) want.push_back(call(c.first, c.tau, Say::Nothing));
   CHECK(want[0] != want[1]);  // the instant does change the output
-  const DrbaFusedEngine::Ring::Counts before = fused->encode_counts();
-  for (std::size_t i = 0; i < kCalls.size(); ++i) {
-    INFO("call " << i);
-    CHECK(call(kCalls[i].first, kCalls[i].tau, kCalls[i].say) == want[i]);
+  for (const bool in_place : {false, true}) {
+    placed = in_place;
+    const DrbaFusedEngine::Ring::Counts before = fused->encode_counts();
+    for (std::size_t i = 0; i < kCalls.size(); ++i) {
+      INFO("call " << i << (in_place ? ", frames in place" : ""));
+      CHECK(call(kCalls[i].first, kCalls[i].tau, kCalls[i].say) == want[i]);
+    }
+    const DrbaFusedEngine::Ring::Counts after = fused->encode_counts();
+    CHECK(after.all - before.all == 1);
+    CHECK(after.last - before.last == 3);
+    CHECK(after.none - before.none == 3);
   }
+  // The variant that gives the image reads the frames in the planes of its inputs.
+  const auto image_of = [&](bool in_place) {
+    placed = in_place;
+    (void)call(0, 0.5F, Say::Nothing);
+    auto out = rgb_tensor(*backend, w, h, TensorType::F16, 3);
+    std::array all{out->tensor()};
+    REQUIRE(backend->enqueue(*fused, inputs, all));
+    return read_tensor(*backend, out->tensor(), static_cast<std::size_t>(3 * h * w * 2));
+  };
+  CHECK(image_of(true) == image_of(false));
+  placed = true;
   const DrbaFusedEngine::Ring::Counts after = fused->encode_counts();
-  CHECK(after.all - before.all == 1);
-  CHECK(after.last - before.last == 3);
-  CHECK(after.none - before.none == 3);
   // After a refused call, everything is encoded, whatever is announced.
   std::array wrong{mask->tensor(), flow->tensor()};
   CHECK_FALSE(backend->enqueue(*fused, inputs, wrong));

@@ -109,17 +109,18 @@ Done KernelRunner::rife_constants(Recorder& recorder, const TensorView& input, f
 }
 
 Done KernelRunner::rife_constant_planes(Recorder& recorder, const TensorView& input, float t,
-                                        std::uint32_t planes) {
+                                        std::uint32_t planes, bool whole) {
   auto time = recorder.parameter(std::bit_cast<std::uint32_t>(t));
   if (!time) return std::unexpected(time.error());
   const detail::RifeConstantsPush push{input.width, input.height, planes};
   const std::array buffers{input.buffer, *time};
   const std::array constants{detail::by_fours(input) ? 1U : 0U};
   return detail::run(*pipelines_, recorder, "rife_constants", input.precision, constants, buffers, {},
-                     bytes_of(push), {groups_for(input.width, 32), groups_for(input.height), 1});
+                     bytes_of(push),
+                     {whole ? groups_for(input.width, 32) : 1, whole ? groups_for(input.height) : 1, 1});
 }
 
-Done KernelRunner::rife_time(Recorder& recorder, const TensorView& input, float t) {
+Done KernelRunner::rife_time(Recorder& recorder, const TensorView& input, float t, bool whole) {
   if (!kernels::is_rife_input_planes(input.planes)) {
     return refuse(RefusalCode::InputMismatch,
                   std::format("RIFE instant: {} planes, 11 or 7 expected", input.planes));
@@ -133,7 +134,8 @@ Done KernelRunner::rife_time(Recorder& recorder, const TensorView& input, float 
     return refuse(RefusalCode::FieldOutOfRange, std::format("RIFE instant {} outside ]0, 1[", t));
   }
   // The instant plane alone; a buffer fill would keep t in the recording.
-  return rife_constant_planes(recorder, input, t, static_cast<std::uint32_t>(kernels::kRifeV2InputChannels));
+  return rife_constant_planes(recorder, input, t, static_cast<std::uint32_t>(kernels::kRifeV2InputChannels),
+                              whole);
 }
 
 Done KernelRunner::warp_blend(Recorder& recorder, const TensorView& a, const TensorView& b,

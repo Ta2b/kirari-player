@@ -188,11 +188,14 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   auto* fused = dynamic_cast<RifeFusedEngine*>(loaded->get());
   REQUIRE(fused != nullptr);
 
+  // Smaller than the input: black around them.
+  constexpr int frame_h = 50;
+  constexpr int frame_w = 112;
   std::array<std::unique_ptr<TensorBuffer>, 3> images;
   for (std::size_t i = 0; i < images.size(); ++i) {
-    images[i] = rgb_tensor(*backend, w, h, TensorType::F16);
+    images[i] = rgb_tensor(*backend, frame_w, frame_h, TensorType::F16);
     write_tensor(*backend, images[i]->tensor(),
-                 rgb_bytes(drawing(h, w, 4 * static_cast<int>(i)), TensorType::F16));
+                 rgb_bytes(drawing(frame_h, frame_w, 4 * static_cast<int>(i)), TensorType::F16));
   }
   std::array<std::unique_ptr<TensorBuffer>, 2> inputs;
   for (auto& input : inputs) {
@@ -215,14 +218,16 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
     }
     return bytes;
   };
-  // One call: the pair (first, the next one) in buffer buffer at instant t; whole rewrites everything,
-  // otherwise rife_time only writes the instant.
+  // One call: the pair (first, the next one) in buffer buffer at instant t; whole rewrites everything, or if
+  // placed leaves the frames where they are, otherwise rife_time only writes the instant.
   enum class Say { Nothing, TimesOnly, Follows };
+  bool placed = false;
   const auto call = [&](std::size_t first, std::size_t buffer, float t, bool whole, Say say) {
     const Tensor& input = inputs[buffer]->tensor();
     if (whole) {
-      REQUIRE(backend->kernels()->rife_input(images[first]->tensor(),
-                                             images[(first + 1) % images.size()]->tensor(), t, input));
+      const Tensor &a = images[first]->tensor(), &b = images[(first + 1) % images.size()]->tensor();
+      REQUIRE((placed ? backend->kernels()->rife_frames(a, b, t, input)
+                      : backend->kernels()->rife_input(a, b, t, input)));
     } else {
       REQUIRE(backend->kernels()->rife_time(input, t));
     }
@@ -241,21 +246,21 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   const auto want_e = call(2, 0, 0.5F, true, Say::Nothing);
   // The same path keeping the encoding: the pair when cold, the instant alone, the following pair, the
   // instant alone, the following pair.
-  const RifeFusedEngine::Ring::Counts before = fused->encode_counts();
-  const auto got_a = call(0, 0, 0.25F, true, Say::Nothing);
-  const auto got_b = call(0, 0, 0.75F, false, Say::TimesOnly);
-  const auto got_c = call(1, 1, 0.5F, true, Say::Follows);
-  const auto got_d = call(1, 1, 0.25F, false, Say::TimesOnly);
-  const auto got_e = call(2, 0, 0.5F, true, Say::Follows);
-  RifeFusedEngine::Ring::Counts after = fused->encode_counts();
-  CHECK(after.all - before.all == 1);
-  CHECK(after.last - before.last == 2);
-  CHECK(after.none - before.none == 2);
-  CHECK(got_a == want_a);
-  CHECK(got_b == want_b);
-  CHECK(got_c == want_c);
-  CHECK(got_d == want_d);
-  CHECK(got_e == want_e);
+  for (const bool in_place : {false, true}) {
+    CAPTURE(in_place);
+    placed = in_place;
+    const RifeFusedEngine::Ring::Counts before = fused->encode_counts();
+    CHECK(call(0, 0, 0.25F, true, Say::Nothing) == want_a);
+    CHECK(call(0, 0, 0.75F, false, Say::TimesOnly) == want_b);
+    CHECK(call(1, 1, 0.5F, true, Say::Follows) == want_c);
+    CHECK(call(1, 1, 0.25F, false, Say::TimesOnly) == want_d);
+    CHECK(call(2, 0, 0.5F, true, Say::Follows) == want_e);
+    const RifeFusedEngine::Ring::Counts after = fused->encode_counts();
+    CHECK(after.all - before.all == 1);
+    CHECK(after.last - before.last == 2);
+    CHECK(after.none - before.none == 2);
+  }
+  const RifeFusedEngine::Ring::Counts after = fused->encode_counts();
   CHECK(want_a != want_b);  // the instant does change the output
 
   // An instant announced on an input other than the last call's, then a pair that follows a refused call:

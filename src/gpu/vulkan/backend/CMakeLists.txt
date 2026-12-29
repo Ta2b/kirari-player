@@ -20,6 +20,7 @@ kirari_add_module(vk_backend
     io/image.cpp
     io/kernel_ops.cpp
     io/tensor_copy.cpp
+    io/rife_input.cpp
     io/ring.cpp
     io/slice.cpp
     io/stats.cpp
