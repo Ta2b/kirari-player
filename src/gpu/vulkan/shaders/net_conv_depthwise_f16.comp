@@ -1,9 +1,10 @@
 #version 450
 // Depthwise Conv of 3 × 3 with stride 1, float16 input and output in Nhwc16, float sums. An invocation makes
 // four channels of RUN columns by two rows, with their weights in its registers. Each point read goes at once
-// into the sums of the three columns of outputs that want it: nothing is read twice, nothing is kept but the
-// sums, and none moves from one register to another. net_conv.glsl (KIRARI_CONV_DW) reads nine points and
-// thirty-six weights for each four outputs. Reference: lower/op_window.cpp (eval_conv).
+// into the sums of the three columns of outputs that want it, and an output leaves with its last point: nothing
+// is read twice, nothing is kept but the sums of two columns, and none moves from one register to another.
+// net_conv.glsl (KIRARI_CONV_DW) reads nine points and thirty-six weights for each four outputs. Reference:
+// lower/op_window.cpp (eval_conv).
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_control_flow_attributes : require
 #define KIRARI_NET_F16
@@ -27,6 +28,14 @@ const uint READ = ROWS + 2u;  // input rows
 
 vec4 floats(uvec2 raw) { return vec4(unpackHalf2x16(raw.x), unpackHalf2x16(raw.y)); }
 
+void put(uint n, uint x, uint y, uint q, vec4 s) {
+  if (x >= WOUT || y >= HOUT) return;
+  const uint at = (n * HOUT + y) * WOUT + x;
+  if (RESIDUAL == 1u) s += floats(res.v[at * (CRP / 4u) + q]);
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) s[k] = net_activate(ACT, s[k], ALPHA, LO, HI, 0.0);
+  dst.v[at * (CYP / 4u) + q] = to_half4(s);
+}
+
 void main() {
   const uint i = gl_GlobalInvocationID.x;
   const uint n = gl_WorkGroupID.z;
@@ -48,7 +57,6 @@ void main() {
     line[r] = (n * HIN + uint(y)) * WIN * (CXP / 4u) + q;
   }
 
-  vec4 made[RUN * ROWS];
   vec4 one[ROWS];  // sums that want one more column of input
   vec4 two[ROWS];  // two more
   [[unroll]] for (uint c = 0u; c < RUN + 2u; ++c) {
@@ -62,22 +70,9 @@ void main() {
     }
     [[unroll]] for (uint r = 0u; r < ROWS; ++r) {
       if (c >= 2u)
-        made[(c - 2u) * ROWS + r] = fma(v[r + 2u], w[8], fma(v[r + 1u], w[5], fma(v[r], w[2], one[r])));
+        put(n, x0 + c - 2u, y0 + r, q, fma(v[r + 2u], w[8], fma(v[r + 1u], w[5], fma(v[r], w[2], one[r]))) + bias);
       one[r] = fma(v[r + 2u], w[7], fma(v[r + 1u], w[4], fma(v[r], w[1], c >= 1u ? two[r] : vec4(0.0))));
       two[r] = fma(v[r + 2u], w[6], fma(v[r + 1u], w[3], v[r] * w[0]));
-    }
-  }
-
-  [[unroll]] for (uint c = 0u; c < RUN; ++c) {
-    [[unroll]] for (uint r = 0u; r < ROWS; ++r) {
-      const uint x = x0 + c;
-      const uint y = y0 + r;
-      if (x >= WOUT || y >= HOUT) continue;
-      const uint at = (n * HOUT + y) * WOUT + x;
-      vec4 s = made[c * ROWS + r] + bias;
-      if (RESIDUAL == 1u) s += floats(res.v[at * (CRP / 4u) + q]);
-      [[unroll]] for (uint k = 0u; k < 4u; ++k) s[k] = net_activate(ACT, s[k], ALPHA, LO, HI, 0.0);
-      dst.v[at * (CYP / 4u) + q] = to_half4(s);
     }
   }
 }
