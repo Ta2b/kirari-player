@@ -4,31 +4,59 @@ on:
     branches: ["claude/project-thread-2qy9xk-mac-lab"]
 permissions:
   contents: read
+concurrency:
+  group: mac-lab
+  cancel-in-progress: true
+env:
+  KIRARI_DEPS_PREFIX: ${{ github.workspace }}-deps
+  CCACHE_DIR: ${{ github.workspace }}-ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
 jobs:
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-14, macos-15, macos-26]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+  lab:
+    runs-on: macos-26
+    timeout-minutes: 110
     steps:
-      - name: Metal device
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: command -v ccache >/dev/null || brew install --quiet ccache
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-mac-lab-${{ github.sha }}
+          restore-keys: ccache-mac-lab-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.KIRARI_DEPS_PREFIX }}
+          key: deps-mac-lab-${{ github.sha }}
+          restore-keys: deps-mac-lab-
+      - run: tools/deps/macos-lab.sh "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src" > "$RUNNER_TEMP/deps.log" 2>&1 || { tail -40 "$RUNNER_TEMP/deps.log"; exit 1; }
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always()
+        with:
+          path: ${{ env.KIRARI_DEPS_PREFIX }}
+          key: deps-mac-lab-${{ github.sha }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/kirari-release-models
+          key: modeles-${{ hashFiles('tools/release/fetch-models.sh') }}
+      - name: Models
         run: |
-          sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu
-          cat > /tmp/p.swift <<'S'
-          import Metal
-          for d in MTLCopyAllDevices() {
-            print(d.name, "sharedMem", d.maxThreadgroupMemoryLength, "threads", d.maxThreadsPerThreadgroup.width, "work", d.recommendedMaxWorkingSetSize)
-            for (n, r) in [("apple1", 1001), ("apple4", 1004), ("apple5", 1005), ("apple6", 1006), ("apple7", 1007), ("apple8", 1008), ("apple9", 1009), ("mac2", 2002), ("common3", 3003), ("metal3", 5001), ("metal4", 5002)] {
-              if let f = MTLGPUFamily(rawValue: r) { print(n, d.supportsFamily(f)) }
-            }
-          }
-          S
-          swift /tmp/p.swift || true
-      - name: Vulkan through MoltenVK
+          command -v 7zz >/dev/null || brew install --quiet sevenzip
+          tools/release/fetch-models.sh "$HOME/kirari/models" | tail -3
+      - name: Build
         run: |
-          brew install --quiet molten-vk vulkan-loader vulkan-tools >/dev/null 2>&1 || true
-          export VK_ICD_FILENAMES=$(find -L /opt/homebrew -name "MoltenVK_icd.json" 2>/dev/null | head -1); echo "$VK_ICD_FILENAMES"
-          vulkaninfo > /tmp/v.txt 2>/tmp/e.txt || true; head -5 /tmp/e.txt
-          grep -E "deviceName|driverInfo|apiVersion|subgroupSize|subgroupSupportedOperations|shaderFloat16|storageBuffer16|maxComputeWorkGroupInvocations|maxComputeSharedMemorySize|timestampPeriod|bufferDeviceAddress |shaderInt16|SUBGROUP_FEATURE|robust" /tmp/v.txt | sort -u | head -50
+          cmake --preset macos-release -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF -DKIRARI_WARNINGS_AS_ERRORS=OFF -DCMAKE_BUILD_TYPE=Release > "$RUNNER_TEMP/c.log" 2>&1 || { tail -40 "$RUNNER_TEMP/c.log"; exit 1; }
+          cmake --build build/macos-release --target kirari_vk_backend_tests > "$RUNNER_TEMP/b.log" 2>&1 || { grep -E "error:|undefined|FAILED" -A4 "$RUNNER_TEMP/b.log" | head -80; exit 1; }
+          ccache -s | head -5
+      - if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-mac-lab-${{ github.sha }}
+      - name: Lab
+        run: |
+          export VK_ICD_FILENAMES="$KIRARI_DEPS_PREFIX/share/vulkan/icd.d/MoltenVK_icd.json" DYLD_FALLBACK_LIBRARY_PATH="$KIRARI_DEPS_PREFIX/lib:/opt/homebrew/lib"
+          lab/run.sh "$(find build/macos-release -name kirari_vk_backend_tests -type f | head -1)" 2>&1 | tee "$RUNNER_TEMP/lab.log"

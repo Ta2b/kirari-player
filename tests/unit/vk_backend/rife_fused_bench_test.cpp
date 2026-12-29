@@ -116,9 +116,9 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
 
 TEST_CASE("Fused RIFE: time of a frame at 1920 × 1088", "[.rife_fused_bench]") {
   const std::string name = GENERATE(as<std::string>{}, "rife_v4.25", "rife_v4.22_lite");
-  const bool matrices = GENERATE(true, false);
-  const bool profile = GENERATE(false, true);
-  const auto output = GENERATE(onnx::RifeFusedOutput::Image, onnx::RifeFusedOutput::Motion);
+  const bool matrices = GENERATE(false);
+  const bool profile = GENERATE(true);
+  const auto output = onnx::RifeFusedOutput::Image;
   if (!matrices && output == onnx::RifeFusedOutput::Motion) SKIP("motion: with matrices only");
   bench(name, 1920, 1088, matrices, profile, output);
 }

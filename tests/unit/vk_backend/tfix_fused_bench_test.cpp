@@ -66,8 +66,8 @@ double timed(VulkanBackend& backend, Engine& engine, std::span<const Tensor> inp
 TEST_CASE("Fused TemporalFix: time of the window at 1920 × 1080", "[.tfix_fused_bench]") {
   const fs::path model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
   if (!fs::is_regular_file(model)) SKIP("TemporalFix model missing: " << model.string());
-  const bool matrices = GENERATE(true, false);
-  const bool half = GENERATE(true, false);
+  const bool matrices = false;
+  const bool half = true;
   TempDir dir("kirari-tfix-fused-bench");
   // Like playback: the tables' choice or the deduced choice, without measurement; the backend's log on the
   // output, where the dispatch profile goes when the networks unload.

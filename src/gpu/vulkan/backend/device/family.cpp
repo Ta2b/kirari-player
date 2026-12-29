@@ -160,7 +160,7 @@ DriverKind driver_kind(std::string_view driver_name) {
   }
   if (driver_name.starts_with("Intel open-source Mesa")) return DriverKind::IntelMesa;
   if (driver_name.starts_with("Intel Corporation")) return DriverKind::IntelWindows;
-  if (driver_name == "KosmicKrisp") return DriverKind::KosmicKrisp;
+  if (driver_name == "KosmicKrisp" || driver_name == "MoltenVK") return DriverKind::KosmicKrisp;
   return DriverKind::Other;
 }
 
