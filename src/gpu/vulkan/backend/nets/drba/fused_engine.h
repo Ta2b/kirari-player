@@ -60,13 +60,11 @@ enum class DrbaEnds : std::uint8_t {
   Pieces,    // the pieces
   Matrices,  // kernels on cooperative matrices, but the encoder and the first Conv of blocks 0 and 1
   Teams,     // the same for them all (nets/drba/encoder.h, nets/drba/glue.h)
-  Columns,   // the same, but the encoder, a piece
 };
 DrbaEnds drba_ends(const net::Target& target);
 // The glue of block k computes its first Conv.
 constexpr bool drba_head_in_glue(DrbaEnds ends, int k) {
-  return ends == DrbaEnds::Teams || ends == DrbaEnds::Columns ||
-         (ends == DrbaEnds::Matrices && k == kernels::kDrbaFusedBlocks - 1);
+  return ends == DrbaEnds::Teams || (ends == DrbaEnds::Matrices && k == kernels::kDrbaFusedBlocks - 1);
 }
 
 // The pieces that these ends leave to networks, in this order: the encoder (piece 0 of the split), blocks 0
@@ -79,7 +77,7 @@ struct DrbaPiece {
 std::vector<DrbaPiece> drba_pieces(DrbaEnds ends);
 
 // The key of an Artifact of this engine: "drba-fused-vk:<h>x<w>:<ends>:<artifact0>|<artifact1>…", the
-// artifacts (full paths) of drba_pieces; <ends> is "pieces", "matrices", "teams" or "columns".
+// artifacts (full paths) of drba_pieces; <ends> is "pieces", "matrices" or "teams".
 struct DrbaFusedKey {
   int height = 0;
   int width = 0;

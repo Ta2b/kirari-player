@@ -87,7 +87,7 @@ namespace kirari::gpu::vk::net {
 // (net/conv_matrix_wino.h); 74: the matrices of shared memory in the order of the lanes
 // (net_matrix_columns.glsl), whose duels are run again; 75: outputs written in the place of
 // their residual (net/in_place.h)
-inline constexpr std::uint32_t kArtifactVersion = 75;
+inline constexpr std::uint32_t kArtifactVersion = 76;
 
 struct ShaderHash {
   std::string shader;

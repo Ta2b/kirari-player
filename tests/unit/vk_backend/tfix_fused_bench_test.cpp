@@ -67,13 +67,14 @@ TEST_CASE("Fused TemporalFix: time of the window at 1920 × 1080", "[.tfix_fused
   const fs::path model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
   if (!fs::is_regular_file(model)) SKIP("TemporalFix model missing: " << model.string());
   const bool half = GENERATE(true, false);
+  const bool profile = GENERATE(false, true);  // its timestamps take time: the pass is timed without them
   TempDir dir("kirari-tfix-fused-bench");
   // Like playback: the tables' choice or the deduced choice, without measurement; the backend's log on the
   // output, where the dispatch profile goes when the networks unload.
   auto created = VulkanBackend::create(
       BackendInit{.cache_dir = dir.path() / "cache",
                   .log = [](BackendLogLevel, std::string_view line) { std::cout << line << '\n'; }},
-      {.autotune = true, .profile_dispatches = true});
+      {.autotune = true, .profile_dispatches = profile});
   if (!created) SKIP("no Vulkan: " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
   const int net_height = half ? kHeight / 2 : kHeight;
@@ -111,8 +112,12 @@ TEST_CASE("Fused TemporalFix: time of the window at 1920 × 1080", "[.tfix_fused
   auto out = rgb_tensor(*backend, kWidth, kHeight, TensorType::F16);
   std::array outputs{out->tensor()};
   const double full = timed(*backend, *window, inputs, outputs);
-  std::cout << std::format("\n== Fused TemporalFix {}×{}, {}: window {:.3f} ms, encoder {:.3f} ms ==\n",
-                           kWidth, kHeight, half ? "half size" : "full size", full, encode);
+  std::cout << std::format("\n== Fused TemporalFix {}×{}, {}{}: window {:.3f} ms, encoder {:.3f} ms ==\n",
+                           kWidth, kHeight, half ? "half size" : "full size",
+                           profile ? ", dispatch profile" : "", full, encode);
+  for (const GpuStageSummary& step : backend->kernels()->gpu_profile())
+    if (step.name.starts_with("TemporalFix, "))
+      std::cout << std::format("{:<28} {:>7.3f} ms\n", step.name, step.median_ms);
   window.reset();  // the networks' profile is written to the log when they unload
   encoder.reset();
 }

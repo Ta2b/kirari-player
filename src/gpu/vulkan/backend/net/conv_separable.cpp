@@ -34,6 +34,18 @@ std::vector<std::byte> halves(std::span<const float> values) {
   return bytes;
 }
 
+// For the columns of RADV: [sixteen outputs][sixteen inputs], tiles by rows.
+std::vector<std::byte> tiles_by_rows(const lower::Tensor& w, std::size_t channels) {
+  std::vector<float> out(channels * channels);
+  std::size_t to = 0;
+  for (std::size_t of = 0; of < channels; of += kSide)
+    for (std::size_t in = 0; in < channels; in += kSide)
+      for (std::size_t row = 0; row < kSide; ++row)
+        for (std::size_t column = 0; column < kSide; ++column)
+          out[to++] = w.value.f[((of + row) * channels) + in + column];
+  return halves(out);
+}
+
 // The weights of the 1 × 1: [sixteen inputs][sixteen outputs], tiles in the order of the lanes.
 std::vector<std::byte> tiles_of(const lower::Tensor& w, std::size_t channels) {
   std::vector<float> out(channels * channels);
@@ -76,6 +88,10 @@ bool ends_layer(const lower::Node& end, lower::TensorId v, lower::TensorId x) {
 
 }  // namespace
 
+bool separable_layers(const Target& target) {
+  return target.matrix_lanes || (target.matrix_wino && target.matrix_columns_held);
+}
+
 std::optional<std::size_t> separable_end(const lower::Graph& graph, std::size_t node, const Target& target,
                                          std::span<const lower::Alias> aliases) {
   const lower::Node& n = graph.nodes[node];
@@ -86,7 +102,7 @@ std::optional<std::size_t> separable_end(const lower::Graph& graph, std::size_t 
   const std::int64_t channels = dims[1];
   const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
   const lower::Epilogue& e = attrs.epilogue;
-  if (!target.matrix_lanes || attrs.in_slope != 1.0F || e.residual || e.act != lower::Activation::None ||
+  if (!separable_layers(target) || attrs.in_slope != 1.0F || e.residual || e.act != lower::Activation::None ||
       channels % kSide != 0 || channels > kMostChannels || graph.tensors[v].dims != dims ||
       !unseen(graph, v, aliases))
     return std::nullopt;
@@ -129,7 +145,10 @@ std::expected<void, Refusal> Lowerer::conv_separable(std::size_t index, std::siz
   if (!y) return std::unexpected(y.error());
   const Desc4& d = x->desc;
   const lower::Tensor& w1 = *constant_input(graph_, last, lower::kConvW);
-  const Binding tiles{.kind = BindingKind::Blob, .index = add_blob(detail::tiles_of(w1, d.c))};
+  const bool columns = !target_.matrix_lanes;
+  const Binding tiles{
+      .kind = BindingKind::Blob,
+      .index = add_blob(columns ? detail::tiles_by_rows(w1, d.c) : detail::tiles_of(w1, d.c))};
   const Binding taps{.kind = BindingKind::Blob,
                      .index = add_blob(detail::taps_of(*constant_input(graph_, n, lower::kConvW),
                                                        constant_input(graph_, n, lower::kConvB), w1,
@@ -141,10 +160,11 @@ std::expected<void, Refusal> Lowerer::conv_separable(std::size_t index, std::siz
   const std::uint32_t groups = std::min(units * kGroups, target_.max_workgroup_count_x);
   const float slope = std::get<lower::ConvAttrs>(last.attrs).epilogue.alpha;
   const MatrixForm form = target_.matrix_units ? matrix_form(target_) : MatrixForm::Emulated;
-  emit(index, matrix_shader("net_conv_separable_f16", form), {d.c}, {x->binding, tiles, taps, y->binding},
-       {d.n, d.h, d.w, std::bit_cast<std::uint32_t>(slope)}, {groups, 1, 1});
+  emit(index, matrix_shader(columns ? "net_conv_separable_columns" : "net_conv_separable_f16", form), {d.c},
+       {x->binding, tiles, taps, y->binding}, {d.n, d.h, d.w, std::bit_cast<std::uint32_t>(slope)},
+       {groups, 1, 1});
   program_.dispatches.back().subgroup = matrix_form_subgroup(form);
-  program_.dispatches.back().by_address = true;
+  program_.dispatches.back().by_address = !columns;
   absorb(index, std::array{end});
   return {};
 }

@@ -24,9 +24,12 @@ float weight_of(const net::ConvHead& conv, std::size_t output, std::size_t input
 }  // namespace
 
 std::optional<EncoderCut> encoder_cut(const net::Target& target, std::uint32_t last_size) {
+  // On RDNA 4 (ACO, Mesa 26.3), 202 to 218 vector registers, nothing spilled: the eight subgroups fill a
+  // unit.
+  const bool radeon = target.matrix_wino && target.matrix_columns_held;
   EncoderCut cut{.weights_columns = target.weights_columns, .form = net::matrix_form(target)};
-  if (!target.nvidia_tiles || !target.matrix_units || !target.matrix_first || !target.matrix_f16_acc ||
-      target.max_shared_memory < encoder_shared_bytes(cut.teams, last_size) ||
+  if (!(target.nvidia_tiles || radeon) || !target.matrix_units || !target.matrix_first ||
+      !target.matrix_f16_acc || target.max_shared_memory < encoder_shared_bytes(cut.teams, last_size) ||
       target.max_workgroup_invocations < cut.lanes())
     return std::nullopt;
   if (target.compute_units != 0) cut.groups = target.compute_units;

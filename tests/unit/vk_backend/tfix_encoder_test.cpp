@@ -155,7 +155,7 @@ TEST_CASE("Fused TemporalFix: the encoder in one launch follows its four Convs i
   }
 }
 
-TEST_CASE("Fused TemporalFix: the encoder's kernel serves NVIDIA's matrices alone",
+TEST_CASE("Fused TemporalFix: the encoder's kernel serves the matrices of RTX cards and of RDNA 4",
           "[vk_backend][nets][tfix_encoder][no_device]") {
   std::mt19937 rng(1);
   const net::ConvTraits encoder = random_encoder(rng);
@@ -171,6 +171,8 @@ TEST_CASE("Fused TemporalFix: the encoder's kernel serves NVIDIA's matrices alon
   net::Target other = target;
   other.nvidia_tiles = false;
   CHECK_FALSE(tfix_encoder_cut(other, encoder));
+  other.matrix_wino = other.matrix_columns_held = true;
+  CHECK(tfix_encoder_cut(other, encoder));
   other = target;
   other.max_shared_memory = 32768;
   CHECK_FALSE(tfix_encoder_cut(other, encoder));

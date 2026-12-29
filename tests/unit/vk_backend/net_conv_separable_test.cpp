@@ -105,14 +105,18 @@ std::vector<vk::net::KernelChoice> choices_of(const kirari::lower::Graph& graph,
   return choices;
 }
 
-std::ptrdiff_t launches_by_address(const vk::net::Program& program) {
-  return std::ranges::count(program.dispatches, true, &vk::net::Dispatch::by_address);
+std::ptrdiff_t separable_launches(const vk::net::Program& program) {
+  return std::ranges::count_if(program.dispatches, [](const vk::net::Dispatch& d) {
+    return d.shader.starts_with("net_conv_separable");
+  });
 }
 
 // Without cooperative matrices, for the other layers; the separable ones run in the form.
-vk::net::Target target_of(const NetRig& rig, vk::net::MatrixForm form) {
+// columns: the kernel of RADV's lanes instead of that of NVIDIA's.
+vk::net::Target target_of(const NetRig& rig, vk::net::MatrixForm form, bool columns) {
   vk::net::Target target = target_in(rig, form);
-  target.matrix_lanes = true;
+  target.matrix_lanes = !columns;
+  target.matrix_wino = target.matrix_columns_held = columns;
   return target;
 }
 
@@ -131,20 +135,28 @@ TEST_CASE("Separable layer: one launch gives back the interpreter", "[vk_backend
       {{.n = 2, .channels = 16, .h = 9, .w = 37}, 1}, {{.n = 1, .channels = 32, .h = 23, .w = 16}, 3},
       {{.n = 3, .channels = 48, .h = 5, .w = 50}, 2}, {{.n = 1, .channels = 64, .h = 14, .w = 33}, 1},
       {{.n = 2, .channels = 48, .h = 1, .w = 1}, 5},  {{.n = 1, .channels = 64, .h = 3, .w = 15}, 40}};
-  const bool lanes = vk::profile_device(*rig.context).matrix_lanes;
+  const vk::net::Target device = vk::profile_device(*rig.context).target;
+  std::vector<std::pair<vk::net::MatrixForm, bool>> spreads;
+  for (const vk::net::MatrixForm form : matrix_forms(rig)) {
+    spreads.emplace_back(form, false);
+    if (form != vk::net::MatrixForm::ByEight) spreads.emplace_back(form, true);
+  }
   for (const Case& c : cases) {
     const kirari::lower::Graph graph = separable_graph(c.shape);
     const std::vector<kirari::lower::NamedValue> inputs{
         {"x", test_values(kirari::lower::DataType::F16, {c.shape.n, kInputs, c.shape.h, c.shape.w}, 97)}};
     const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
-    for (const vk::net::MatrixForm form : matrix_forms(rig)) {
-      if (form != vk::net::MatrixForm::Emulated && !lanes) continue;
-      vk::net::Target target = target_of(rig, form);
+    for (const auto& [form, columns] : spreads) {
+      if (form != vk::net::MatrixForm::Emulated &&
+          !(columns ? device.matrix_columns_held : device.matrix_lanes))
+        continue;
+      vk::net::Target target = target_of(rig, form, columns);
       target.compute_units = c.units;
       INFO(c.shape.n << " × " << c.shape.channels << " × " << c.shape.h << " × " << c.shape.w << ", "
-                     << c.units << " units, " << form_name(form));
+                     << c.units << " units, " << form_name(form)
+                     << (columns ? ", by columns" : ", by lanes"));
       vk::net::Program program = require_value(vk::net::lower(graph, choices_of(graph, target), target));
-      CHECK(launches_by_address(program) == 2);
+      CHECK(separable_launches(program) == 2);
       const auto got = run_program(rig, graph, std::move(program), inputs, std::chrono::seconds(120));
       REQUIRE(got.size() == want.size());
       require_close(got[0], want[0], kReducedSums, "output");
@@ -173,6 +185,8 @@ TEST_CASE("Separable layer: what is not one keeps its two launches",
   vk::net::Target elsewhere = target;
   elsewhere.matrix_lanes = false;
   CHECK(found(graph, elsewhere) == 0);
+  elsewhere.matrix_wino = elsewhere.matrix_columns_held = true;
+  CHECK(found(graph, elsewhere) == 2);
   CHECK(found(separable_graph({.n = 1, .channels = 80, .h = 6, .w = 6}), target) == 0);
 }
 

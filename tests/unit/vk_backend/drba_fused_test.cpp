@@ -436,7 +436,7 @@ TEST_CASE("Fused DistilDRBA: what a device makes of the ends of the blocks",
   CHECK_FALSE(drba_glue_weights(random_conv(109, 48, 1.5F, rng), DrbaGluePart::Images, false));
   // The key names it, with as many pieces as it leaves.
   const std::array pieces{std::pair{DrbaEnds::Pieces, 7U}, std::pair{DrbaEnds::Matrices, 6U},
-                          std::pair{DrbaEnds::Teams, 3U}, std::pair{DrbaEnds::Columns, 4U}};
+                          std::pair{DrbaEnds::Teams, 3U}};
   for (const auto& [ends, count] : pieces) {
     DrbaFusedKey key{
         .height = 1088, .width = 1920, .artifacts = std::vector<std::string>(count, "C:/a"), .ends = ends};
