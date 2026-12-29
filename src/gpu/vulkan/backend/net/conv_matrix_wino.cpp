@@ -197,7 +197,7 @@ namespace {
 // As add_matrix_wino_candidates makes it.
 bool complete_tuning(std::span<const std::uint32_t> tuning) {
   return (tuning.size() == 3 || tuning.size() == 4) && (tuning[0] == 2 || tuning[0] == 4) && tuning[1] != 0 &&
-         tuning[2] <= 1;
+         tuning[2] <= 2;
 }
 
 // The biases as matrices: 16 identical rows, that of each Conv in turn, of so many outputs.
@@ -225,16 +225,18 @@ std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const 
   const std::uint32_t batch = choice.tuning[1];
   const std::uint32_t teams = choice.tuning.size() == 4 ? choice.tuning[3] : 1;
   auto shape = detail::matrix_wino_shape(graph_, n, target_, columns, batch, teams);
-  if (shape) shape->held = choice.tuning[2] == 1;
+  if (shape) shape->held = choice.tuning[2] != 0;
   if (!shape || shape->shared_bytes() > target_.max_shared_memory || (acc16 && !target_.matrix_f16_acc))
     return detail::refuse_node(RefusalCode::FeatureUnavailable, n,
                                "matrix Winograd unavailable for this node");
   auto conv = wino_conv(index, teams == 1 && shape->shared_bytes(true) <= target_.max_shared_memory,
-                        {columns, shape->invocations(), batch, choice.tuning[2]});
+                        {columns, shape->invocations(), batch, shape->held ? 1U : 0U});
   if (!conv) return std::unexpected(conv.error());
-  conv->constants.push_back(shape->splits(conv->gate.has_value()) ? 1U : 0U);
+  const bool split = shape->splits(conv->gate.has_value());
+  conv->constants.push_back(split ? 1U : 0U);
   conv->constants.push_back(shape->parts(conv->gate.has_value()));
   conv->constants.push_back(teams);
+  conv->constants.push_back(split && choice.tuning[2] == 2 ? 1U : 0U);
   // The gate's weights behind those of the Conv, its bias beside the other.
   std::vector<std::byte> weights = detail::matrix_wino_weights(*conv->w, columns);
   const std::uint32_t c = detail::div_up(shape->cout * teams, detail::kSide) * detail::kSide;

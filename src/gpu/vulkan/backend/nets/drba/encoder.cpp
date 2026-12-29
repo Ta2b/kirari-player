@@ -19,6 +19,8 @@ constexpr std::uint32_t kLastSize = 32;  // LAST_SIZE of the kernel, by the eigh
 }  // namespace
 
 std::optional<EncoderCut> drba_encoder_cut(const net::Target& target) {
+  // The kernel takes the sums as NVIDIA's lanes hold them.
+  if (!target.nvidia_tiles) return std::nullopt;
   return encoder_cut(target, kLastSize);
 }
 

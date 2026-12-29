@@ -34,6 +34,11 @@ float pair_square(uint pair) { return pair == 1u ? 0.5 : 2.0; }
 #endif
 
 f16vec2 taps[6];           // six values in a row, for transform_pair
+// The rows that the second and third stages read, from the first one on, where the includer keeps them in registers.
+#ifndef KIRARI_KEEPS_WINDOW
+#define KIRARI_KEEPS_WINDOW false
+#endif
+uvec4 kept[6][4];         // [window column][window row 1 to 4]
 uvec4 transformed[2][6];  // [row point of the stage][column point], by transform_tile
 
 // The two points of a pair for the six taps. ends: 0 and ∞, pair 0; otherwise the point and its opposite, which
@@ -67,6 +72,10 @@ void transform_tile(const bool ends, uint stage, uint n, uint x0, uint y0, uint 
   [[unroll]] for (uint c = 0u; c < COLUMN_POINTS; ++c) {
     uvec4 window[6];
     [[unroll]] for (uint r = first_row; r <= last_row; ++r) {
+      if (KIRARI_KEEPS_WINDOW && !ends) {
+        window[r] = kept[c][r - 1u];
+        continue;
+      }
       const uint row = KIRARI_SOURCE_ROW(n, y0 + r) * WIN * (CXP / 8u) + q;
       if (inside) {
         window[r] = src4.v[row + column + c * (CXP / 8u)];
@@ -75,6 +84,7 @@ void transform_tile(const bool ends, uint stage, uint n, uint x0, uint y0, uint 
         window[r] = src4.v[row + min(x0 + c, WIN - 1u) * (CXP / 8u)] & known;
       }
       if (CIN % 16u != 0u) window[r] = known_channels(window[r], q);
+      if (KIRARI_KEEPS_WINDOW && r >= 1u && r <= 4u) kept[c][r - 1u] = window[r];
     }
     [[unroll]] for (uint k = 0u; k < 4u; ++k) {
       [[unroll]] for (uint r = first_row; r <= last_row; ++r) taps[r] = entry(unpackFloat2x16(window[r][k]));

@@ -76,8 +76,25 @@ layout(std430, binding = 3) coherent buffer Scratch { uvec4 v[]; } scratch_memor
 #define scratch scratch_memory.v
 #define BASE (gl_WorkGroupID.x * (SCRATCH_Q + 4u * TILE_Q))
 #else
-shared uvec4 scratch[SCRATCH_Q];
 #define BASE 0u
+#ifdef KIRARI_HEAD_COLUMNS
+// The first eight bytes of all the vectors, then their last ones: thirty-two lanes that read a matrix, whose cells are
+// an odd number of vectors apart, then meet in no bank (docs/engines.md, "Matrices in shared memory").
+#define KIRARI_HALVES_APART
+shared uvec2 scratch[2u * SCRATCH_Q];
+#else
+shared uvec4 scratch[SCRATCH_Q];
+#endif
+#endif
+#ifdef KIRARI_HALVES_APART
+uvec4 taken(uint at) { return uvec4(scratch[at], scratch[at + SCRATCH_Q]); }
+void put(uint at, uvec4 v) {
+  scratch[at] = v.xy;
+  scratch[at + SCRATCH_Q] = v.zw;
+}
+#else
+#define taken(at) scratch[at]
+#define put(at, v) scratch[at] = v
 #endif
 #define KIRARI_MATRIX_ACC16
 #ifdef KIRARI_HEAD_COLUMNS
@@ -153,7 +170,7 @@ void store_columns(Place p) {
     d[3][w] = packFloat2x16(e[1] - e[3]);
   }
   const uint to = columns_at(0u) + column / 2u * PITCH_IN + column % 2u * PACKS_IN;
-  [[unroll]] for (uint v = 0u; v < 4u; ++v) scratch[to + v * PLANE_IN + i % 3u] = d[v];
+  [[unroll]] for (uint v = 0u; v < 4u; ++v) put(to + v * PLANE_IN + i % 3u, d[v]);
   if (i % 3u != 0u) return;
   float time[4];
   [[unroll]] for (uint r = 0u; r < 4u; ++r)
@@ -186,14 +203,14 @@ Eight eight_of(MatrixSums m) {
   return v;
 }
 void matrix_sums_to_scratch(MatrixSums m, uint at, uint stride) {
-  scratch[at + MATRIX_PIXEL * stride + MATRIX_HALF] = eight_of(m);
+  put(at + MATRIX_PIXEL * stride + MATRIX_HALF, eight_of(m));
 }
 // Those of the inputs 16 k to 16 k + 15 in the column `side` of the cell, at the point v.
 Eight column_at(uint columns, uint v, uint k, uint side) {
   const bool second = MATRIX_GROUP >= 2u, time = !second && k == 1u && MATRIX_HALF == 1u;
   const uint pair = columns + (v * kPairs + side / 2u + MATRIX_PIXEL) * (second ? PITCH : PITCH_IN);
   const uint pack = side % 2u * (second ? kPacks : PACKS_IN) + 2u * k + MATRIX_HALF;
-  const uvec4 x = scratch[pair + (time ? 2u * PACKS_IN : pack)];
+  const uvec4 x = taken(pair + (time ? 2u * PACKS_IN : pack));
   return time ? uvec4(x[side % 2u], 0u, 0u, 0u) : x;
 }
 
@@ -305,7 +322,7 @@ void give_rows(Place p, bool mine) {
   [[unroll]] for (uint part = 0u; part < 4u; ++part) {
     [[unroll]] for (uint dx = 0u; dx < 3u; ++dx) {
       const uint column = i + dx;
-      const uvec4 v = scratch[taps_at() + (2u * part + column % 2u) * TILE_Q + column / 2u * 2u + dx / 2u];
+      const uvec4 v = taken(taps_at() + (2u * part + column % 2u) * TILE_Q + column / 2u * 2u + dx / 2u);
       sums[part % 2u] += vec3(unpackHalf2x16(v[dx % 2u * 2u]), unpackHalf2x16(v[dx % 2u * 2u + 1u]).x);
     }
   }
