@@ -133,7 +133,7 @@ TEST_CASE("Backend: ArtCNN by the faster of its kernel and the graph, raced once
   CHECK(again.reused);
   CHECK(again.cache_key == first.cache_key);
   CHECK(again.reduced == first.reduced);
-  CHECK(std::filesystem::last_write_time(races) == written);
+  CHECK((std::filesystem::last_write_time(races) == written));
 }
 
 TEST_CASE("Backend: ArtCNN's kernel follows the precision settings", "[vk_backend][backend][artcnn]") {

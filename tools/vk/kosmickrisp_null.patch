@@ -1,0 +1,747 @@
+diff --git a/src/kosmickrisp/bridge/meson.build b/src/kosmickrisp/bridge/meson.build
+index 03ba43b..b1f532b 100644
+--- a/src/kosmickrisp/bridge/meson.build
++++ b/src/kosmickrisp/bridge/meson.build
+@@ -8,7 +8,7 @@ mtl_bridge_files = files(
+   'mtl_format.h',
+ )
+ 
+-if host_machine.system() == 'darwin'
++if false # the null device, on macOS too
+   mtl_bridge_files += files(
+     'mtl_argument_table.m',
+     'mtl_bridge.m',
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_argument_table.c b/src/kosmickrisp/bridge/stubs/mtl_argument_table.c
+index 3239260..48f1c34 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_argument_table.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_argument_table.c
+@@ -6,10 +6,12 @@
+ 
+ #include "mtl_argument_table.h"
+ 
++#include "null_object.h"
++
+ mtl_argument_table_descriptor *
+ mtl_new_argument_table_descriptor(void)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+@@ -23,7 +25,7 @@ mtl_argument_table *
+ mtl_new_argument_table(mtl_device *dev,
+                        mtl_argument_table_descriptor *descriptor)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_bridge.c b/src/kosmickrisp/bridge/stubs/mtl_bridge.c
+index 10628fc..c830a89 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_bridge.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_bridge.c
+@@ -6,16 +6,18 @@
+ 
+ #include "mtl_bridge.h"
+ 
++#include "null_object.h"
++
+ mtl_texture *
+ mtl_drawable_get_texture(void *drawable_ptr)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void *
+ mtl_retain(void *handle)
+ {
+-   return NULL;
++   return handle;
+ }
+ 
+ void
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_buffer.c b/src/kosmickrisp/bridge/stubs/mtl_buffer.c
+index ee98a5c..ed7206a 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_buffer.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_buffer.c
+@@ -6,22 +6,24 @@
+ 
+ #include "mtl_buffer.h"
+ 
++#include "null_object.h"
++
+ uint64_t
+ mtl_buffer_get_length(mtl_buffer *buffer)
+ {
+-   return 0u;
++   return ((struct null_object *)buffer)->size;
+ }
+ 
+ uint64_t
+ mtl_buffer_get_gpu_address(mtl_buffer *buffer)
+ {
+-   return 0u;
++   return (uintptr_t)((struct null_object *)buffer)->data;
+ }
+ 
+ void *
+ mtl_get_contents(mtl_buffer *buffer)
+ {
+-   return NULL;
++   return ((struct null_object *)buffer)->data;
+ }
+ 
+ mtl_texture *
+@@ -29,5 +31,5 @@ mtl_new_texture_with_descriptor_linear(mtl_buffer *buffer,
+                                        const struct kk_image_layout *layout,
+                                        uint64_t offset)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_command_buffer.c b/src/kosmickrisp/bridge/stubs/mtl_command_buffer.c
+index 2fe1e3b..cc10e23 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_command_buffer.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_command_buffer.c
+@@ -6,6 +6,8 @@
+ 
+ #include "mtl_command_buffer.h"
+ 
++#include "null_object.h"
++
+ void
+ mtl_command_allocator_reset(mtl_command_allocator *allocator)
+ {
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_command_queue.c b/src/kosmickrisp/bridge/stubs/mtl_command_queue.c
+index e5687e5..69fe5bc 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_command_queue.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_command_queue.c
+@@ -6,11 +6,32 @@
+ 
+ #include "mtl_command_queue.h"
+ 
++#include "null_object.h"
++
++#include <pthread.h>
++
++/* The feedback of a commit comes from another thread, as Metal's does: the
++ * driver holds its lock while it commits. */
++struct feedback {
++   mtl_feedback_handler_callback callback;
++   struct mtl_feedback_data data;
++};
++static __thread struct feedback pending;
++
++static void *
++send_feedback(void *arg)
++{
++   struct feedback *feedback = arg;
++   feedback->callback(&feedback->data);
++   free(feedback);
++   return NULL;
++}
++
+ /* MTL4CommitOptions */
+ mtl_commit_options *
+ mtl_new_commit_options(void)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+@@ -18,13 +39,14 @@ mtl_commit_options_add_feedback_handler(mtl_commit_options *options,
+                                         mtl_feedback_handler_callback callback,
+                                         void *data)
+ {
++   pending = (struct feedback){callback, {.user_data = data}};
+ }
+ 
+ /* MTL4CommandQueue */
+ mtl_command_queue *
+ mtl_new_command_queue(mtl_device *device)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+@@ -54,6 +76,14 @@ mtl_command_queue_commit(mtl_command_queue *queue,
+                          mtl_command_buffer **command_buffers, uint32_t count,
+                          mtl_commit_options *options)
+ {
++   if (options && pending.callback) {
++      struct feedback *feedback = malloc(sizeof(*feedback));
++      *feedback = pending;
++      pending.callback = NULL;
++      pthread_t thread;
++      pthread_create(&thread, NULL, send_feedback, feedback);
++      pthread_detach(thread);
++   }
+ }
+ 
+ void
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_compiler.c b/src/kosmickrisp/bridge/stubs/mtl_compiler.c
+index 11af4e7..85c933b 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_compiler.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_compiler.c
+@@ -8,11 +8,13 @@
+ 
+ #include "mtl_format.h"
+ 
++#include "null_object.h"
++
+ /* Compiler */
+ mtl_compiler *
+ mtl_new_compiler(mtl_device *device)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ /* Library */
+@@ -22,14 +24,14 @@ mtl_new_library(mtl_compiler *compiler, const char *src,
+                 enum mtl_math_mode math_mode,
+                 enum mtl_math_floating_point_functions math_fp_fns)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ mtl_function_descriptor *
+ mtl_new_library_function_descriptor(mtl_library *library,
+                                     const char *entry_point)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ /* Compute pipeline */
+@@ -38,14 +40,14 @@ mtl_new_compute_pipeline_state(mtl_compiler *compiler,
+                                mtl_function_descriptor *function,
+                                uint64_t max_total_threads_per_threadgroup)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ /* Render pipeline descriptor */
+ mtl_render_pipeline_descriptor *
+ mtl_new_render_pipeline_descriptor(void)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+@@ -97,5 +99,5 @@ mtl_render_pipeline_state *
+ mtl_new_render_pipeline(mtl_compiler *compiler,
+                         mtl_render_pass_descriptor *descriptor)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_device.c b/src/kosmickrisp/bridge/stubs/mtl_device.c
+index 68faa46..26b5f28 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_device.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_device.c
+@@ -6,11 +6,13 @@
+ 
+ #include "mtl_device.h"
+ 
++#include "null_object.h"
++
+ /* Device creation */
+ mtl_device *
+ mtl_device_create(void)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ /* Device operations */
+@@ -28,53 +30,55 @@ mtl_stop_gpu_capture(void)
+ void
+ mtl_device_get_name(mtl_device *dev, char buffer[256])
+ {
++   strcpy(buffer, "Apple M4 Pro");
+ }
+ 
+ void
+ mtl_device_get_architecture_name(mtl_device *dev, char buffer[256])
+ {
++   strcpy(buffer, "applegpu_g16s");
+ }
+ 
+ uint32_t
+ mtl_device_get_gpu_apple_family(mtl_device *dev)
+ {
+-   return 0u;
++   return 9;
+ }
+ 
+ uint64_t
+ mtl_device_get_registry_id(mtl_device *dev)
+ {
+-   return 0u;
++   return 0x1234;
+ }
+ 
+ bool
+ mtl_device_supports_sample_count(mtl_device *dev, uint32_t sample_count)
+ {
+-   return false;
++   return sample_count <= 4;
+ }
+ 
+ struct mtl_size
+ mtl_device_max_threads_per_threadgroup(mtl_device *dev)
+ {
+-   return (struct mtl_size){};
++   return (struct mtl_size){1024, 1024, 1024};
+ }
+ 
+ uint32_t
+ mtl_device_max_threadgroup_memory_length(mtl_device *dev)
+ {
+-   return 0u;
++   return 32768;
+ }
+ 
+ uint64_t
+ mtl_device_max_buffer_length(mtl_device *dev)
+ {
+-   return 0u;
++   return 14ull << 30;
+ }
+ 
+ uint64_t
+ mtl_device_recommended_max_working_set_size(mtl_device *dev)
+ {
+-   return 0u;
++   return 18ull << 30;
+ }
+ 
+ uint64_t
+@@ -86,7 +90,7 @@ mtl_device_current_allocated_size(mtl_device *dev)
+ uint32_t
+ mtl_device_max_argument_buffer_sampler_count(mtl_device *dev)
+ {
+-   return 0u;
++   return 500000;
+ }
+ 
+ /* Timestamp query */
+@@ -99,13 +103,13 @@ mtl_device_get_gpu_timestamp(mtl_device *dev)
+ uint64_t
+ mtl_device_timestamp_frequency(mtl_device *dev)
+ {
+-   return 0u;
++   return 1000000000;
+ }
+ 
+ mtl_counter_heap *
+ mtl_new_timestamp_counter_heap(mtl_device *dev, uint32_t count)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ /* Resource queries */
+@@ -113,13 +117,14 @@ void
+ mtl_heap_buffer_size_and_align_with_length(mtl_device *device, uint64_t *size_B,
+                                            uint64_t *align_B)
+ {
++   *align_B = 256; *size_B = (*size_B + 255) & ~255ull;
+ }
+ 
+ uint64_t
+ mtl_minimum_linear_texture_alignment_for_pixel_format(
+    mtl_device *device, enum mtl_pixel_format format)
+ {
+-   return 0u;
++   return 256;
+ }
+ 
+ void
+@@ -128,12 +133,13 @@ mtl_heap_texture_size_and_align_with_descriptor(mtl_device *device,
+                                                 uint64_t *size_B,
+                                                 uint64_t *align_B)
+ {
++   *align_B = 16384; *size_B = 64 << 20;
+ }
+ 
+ uint32_t
+ mtl_sparse_tile_size_in_bytes(mtl_device *device)
+ {
+-   return 0u;
++   return 16384;
+ }
+ 
+ struct mtl_size
+@@ -154,17 +160,17 @@ mtl_buffer *
+ mtl_new_buffer_with_bytes_no_copy(mtl_device *device, void *ptr,
+                                   uint64_t size_B)
+ {
+-   return NULL;
++   struct null_object *b = null_object(size_B); b->data = ptr; return b;
+ }
+ 
+ mtl_command_allocator *
+ mtl_new_command_allocator(mtl_device *device)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ mtl_command_buffer *
+ mtl_new_command_buffer(mtl_device *device)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_encoder.c b/src/kosmickrisp/bridge/stubs/mtl_encoder.c
+index 57810ab..af8e061 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_encoder.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_encoder.c
+@@ -6,6 +6,8 @@
+ 
+ #include "mtl_encoder.h"
+ 
++#include "null_object.h"
++
+ /* Common encoder utils */
+ void
+ mtl_end_encoding(void *encoder)
+@@ -46,7 +48,7 @@ mtl_wait_for_fence(void *encoder, mtl_fence *fence,
+ mtl_compute_encoder *
+ mtl_new_compute_command_encoder(mtl_command_buffer *cmd_buffer)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+@@ -129,7 +131,7 @@ mtl_render_encoder *
+ mtl_new_render_command_encoder_with_descriptor(
+    mtl_command_buffer *command_buffer, mtl_render_pass_descriptor *descriptor)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_heap.c b/src/kosmickrisp/bridge/stubs/mtl_heap.c
+index c43ae2e..71e2730 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_heap.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_heap.c
+@@ -6,26 +6,28 @@
+ 
+ #include "mtl_heap.h"
+ 
++#include "null_object.h"
++
+ /* Creation */
+ mtl_heap *
+ mtl_new_heap(mtl_device *device, uint64_t size,
+              enum mtl_resource_options resource_options)
+ {
+-   return NULL;
++   return null_object(size);
+ }
+ 
+ /* Utils */
+ uint64_t
+ mtl_heap_get_size(mtl_heap *heap)
+ {
+-   return 0u;
++   return ((struct null_object *)heap)->size;
+ }
+ 
+ /* Allocation from heap */
+ mtl_buffer *
+ mtl_new_buffer_with_length(mtl_heap *heap, uint64_t size_B, uint64_t offset_B)
+ {
+-   return NULL;
++   struct null_object *b = null_object(size_B); b->data = aligned_alloc(16384, (size_B + 16383) & ~16383ull); return b;
+ }
+ 
+ mtl_texture *
+@@ -33,7 +35,7 @@ mtl_new_texture_with_descriptor(mtl_heap *heap,
+                                 const struct kk_image_layout *layout,
+                                 uint64_t offset)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_render_state.c b/src/kosmickrisp/bridge/stubs/mtl_render_state.c
+index 054608a..4b17db5 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_render_state.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_render_state.c
+@@ -11,32 +11,34 @@
+ /* TODO_KOSMICKRISP Remove */
+ #include "vulkan/vulkan.h"
+ 
++#include "null_object.h"
++
+ /* Render pass descriptor */
+ mtl_render_pass_descriptor *
+ mtl_new_render_pass_descriptor(void)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ mtl_render_pass_attachment_descriptor *
+ mtl_render_pass_descriptor_get_color_attachment(
+    mtl_render_pass_descriptor *descriptor, uint32_t index)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ mtl_render_pass_attachment_descriptor *
+ mtl_render_pass_descriptor_get_depth_attachment(
+    mtl_render_pass_descriptor *descriptor)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ mtl_render_pass_attachment_descriptor *
+ mtl_render_pass_descriptor_get_stencil_attachment(
+    mtl_render_pass_descriptor *descriptor)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+@@ -171,7 +173,7 @@ mtl_render_pass_descriptor_set_visibility_buffer(
+ mtl_stencil_descriptor *
+ mtl_new_stencil_descriptor(void)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+@@ -214,7 +216,7 @@ mtl_stencil_descriptor_set_write_mask(mtl_stencil_descriptor *descriptor,
+ mtl_depth_stencil_descriptor *
+ mtl_new_depth_stencil_descriptor(void)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+@@ -248,5 +250,5 @@ mtl_depth_stencil_state *
+ mtl_new_depth_stencil_state(mtl_device *device,
+                             mtl_depth_stencil_descriptor *descriptor)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_residency_set.c b/src/kosmickrisp/bridge/stubs/mtl_residency_set.c
+index f860727..87db5b8 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_residency_set.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_residency_set.c
+@@ -6,10 +6,12 @@
+ 
+ #include "mtl_residency_set.h"
+ 
++#include "null_object.h"
++
+ mtl_residency_set *
+ mtl_new_residency_set(mtl_device *device)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_sampler.c b/src/kosmickrisp/bridge/stubs/mtl_sampler.c
+index 15be2a4..60b05ce 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_sampler.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_sampler.c
+@@ -6,11 +6,13 @@
+ 
+ #include "mtl_sampler.h"
+ 
++#include "null_object.h"
++
+ /* Sampler descriptor */
+ mtl_sampler_descriptor *
+ mtl_new_sampler_descriptor(void)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ /* Sampler descriptor utils */
+@@ -69,7 +71,7 @@ mtl_sampler_descriptor_set_reduction_mode(mtl_sampler_descriptor *descriptor,
+ mtl_sampler *
+ mtl_new_sampler(mtl_device *device, mtl_sampler_descriptor *descriptor)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ /* Sampler utils */
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_sync.c b/src/kosmickrisp/bridge/stubs/mtl_sync.c
+index 0d4e1a8..59b3dc4 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_sync.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_sync.c
+@@ -6,38 +6,40 @@
+ 
+ #include "mtl_sync.h"
+ 
++#include "null_object.h"
++
+ /* MTLFence */
+ mtl_fence *
+ mtl_new_fence(mtl_device *device)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ /* MTLEvent */
+ mtl_event *
+ mtl_new_event(mtl_device *device)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ /* MTLSharedEvent */
+ mtl_shared_event *
+ mtl_new_shared_event(mtl_device *device)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ int
+ mtl_shared_event_wait_until_signaled_value(mtl_shared_event *event_handle,
+                                            uint64_t value, uint64_t timeout_ms)
+ {
+-   return 0;
++   return 1;
+ }
+ 
+ uint64_t
+ mtl_shared_event_get_signaled_value(mtl_shared_event *event_handle)
+ {
+-   return 0u;
++   return UINT64_MAX - 1;
+ }
+ 
+ void
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_texture.c b/src/kosmickrisp/bridge/stubs/mtl_texture.c
+index 5f31df8..3eeadad 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_texture.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_texture.c
+@@ -6,6 +6,8 @@
+ 
+ #include "mtl_texture.h"
+ 
++#include "null_object.h"
++
+ /* Utils*/
+ uint64_t
+ mtl_texture_get_gpu_resource_id(mtl_texture *texture)
+@@ -24,14 +26,14 @@ mtl_texture *
+ mtl_new_texture_view_with(mtl_texture *texture,
+                           const struct kk_view_layout *layout)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ mtl_texture *
+ mtl_new_texture_view_with_no_swizzle(mtl_texture *texture,
+                                      const struct kk_view_layout *layout)
+ {
+-   return NULL;
++   return null_object(0);
+ }
+ 
+ void
+diff --git a/src/kosmickrisp/bridge/stubs/ns_process_info.c b/src/kosmickrisp/bridge/stubs/ns_process_info.c
+index c01b534..5381419 100644
+--- a/src/kosmickrisp/bridge/stubs/ns_process_info.c
++++ b/src/kosmickrisp/bridge/stubs/ns_process_info.c
+@@ -6,6 +6,8 @@
+ 
+ #include "ns_process_info.h"
+ 
++#include "null_object.h"
++
+ bool
+ ns_is_os_version_at_least(uint32_t major, uint32_t minor, uint32_t patch)
+ {
+diff --git a/src/kosmickrisp/bridge/stubs/null_object.h b/src/kosmickrisp/bridge/stubs/null_object.h
+new file mode 100644
+index 0000000..9f27d05
+--- /dev/null
++++ b/src/kosmickrisp/bridge/stubs/null_object.h
+@@ -0,0 +1,27 @@
++/*
++ * SPDX-License-Identifier: MIT
++ */
++
++#ifndef NULL_OBJECT_H
++#define NULL_OBJECT_H 1
++
++#include <stdint.h>
++#include <stdlib.h>
++#include <string.h>
++
++/* Any Metal object of the null device: the memory of a buffer, nothing for
++ * the others. Never freed. */
++struct null_object {
++   uint64_t size;
++   void *data;
++};
++
++static inline void *
++null_object(uint64_t size)
++{
++   struct null_object *object = calloc(1, sizeof(*object));
++   object->size = size;
++   return object;
++}
++
++#endif
+diff --git a/src/kosmickrisp/vulkan/kk_bo.c b/src/kosmickrisp/vulkan/kk_bo.c
+index 5562b61..de4ad32 100644
+--- a/src/kosmickrisp/vulkan/kk_bo.c
++++ b/src/kosmickrisp/vulkan/kk_bo.c
+@@ -122,6 +122,8 @@ kk_bo_map_placed(struct kk_device *dev, struct kk_bo *bo, void **addr)
+                        "mach_vm_remap failed: %d", ret);
+ 
+    *addr = (void *)dst_addr;
++#else
++   if (!*addr) *addr = bo->cpu;
+ #endif /* DETECT_OS_APPLE */
+ 
+    return VK_SUCCESS;
+diff --git a/src/kosmickrisp/vulkan/kk_instance.c b/src/kosmickrisp/vulkan/kk_instance.c
+index 90abd52..92fb81d 100644
+--- a/src/kosmickrisp/vulkan/kk_instance.c
++++ b/src/kosmickrisp/vulkan/kk_instance.c
+@@ -124,7 +124,7 @@ kk_CreateInstance(const VkInstanceCreateInfo *pCreateInfo,
+    }
+ 
+    unsigned build_id_len = build_id_length(note);
+-   if (build_id_len != VK_UUID_SIZE) {
++   if (build_id_len < VK_UUID_SIZE) {
+       result = vk_errorf(
+          NULL, VK_ERROR_INITIALIZATION_FAILED,
+          "build-id size does not match expected size (VK_UUID_SIZE which is 16 bytes)");

@@ -44,6 +44,10 @@
 #include <elf.h>
 #include <link.h>
 #endif
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#include <sys/time.h>
+#endif
 
 namespace kirari::app::play {
 namespace {
@@ -491,8 +495,8 @@ bool process_alive(std::uint64_t pid) {
 }
 
 // When the process started, in the system's own unit (Linux: clock ticks since boot, /proc/<pid>/stat;
-// Windows: its creation time): a PID taken again by another process after a reboot has another one. Nothing
-// when it cannot be read.
+// Windows: its creation time; macOS: its date in microseconds): a PID taken again by another process after a
+// reboot has another one. Nothing when it cannot be read.
 std::optional<std::uint64_t> process_start(std::uint64_t pid) {
 #ifdef _WIN32
   const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
@@ -521,6 +525,13 @@ std::optional<std::uint64_t> process_start(std::uint64_t pid) {
       if (error == std::errc() && end == field.data() + field.size()) return start;
     }
   return std::nullopt;
+#elif defined(__APPLE__)
+  int name[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, static_cast<int>(pid)};
+  kinfo_proc process{};
+  std::size_t size = sizeof(process);
+  if (sysctl(static_cast<int*>(name), 4, &process, &size, nullptr, 0) != 0 || size == 0) return std::nullopt;
+  const timeval& start = process.kp_proc.p_starttime;
+  return static_cast<std::uint64_t>(start.tv_sec) * 1'000'000 + static_cast<std::uint64_t>(start.tv_usec);
 #else
   static_cast<void>(pid);
   return std::nullopt;

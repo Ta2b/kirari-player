@@ -906,8 +906,8 @@ std::expected<Autotuner::PassTimes, Refusal> Autotuner::stamped_passes(const Des
     if (auto ok = context_.submit(**recording); !ok) return std::unexpected(ok.error());
     if (auto ok = context_.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
   }
-  // With WAIT: the submission is finished, but MoltenVK only stores the timestamps a little later, in the
-  // command buffer's completion callback; without it, it answers VK_NOT_READY.
+  // With WAIT: the submission is finished, but a driver above Metal may only store the timestamps a little
+  // later, in the command buffer's completion callback; without it, it answers VK_NOT_READY.
   std::vector<std::uint64_t> ticks(queries.count());
   if (auto ok = check(
           queries.fn().results(context_.device(), queries.handle(), 0, queries.count(),

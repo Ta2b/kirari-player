@@ -209,7 +209,8 @@ Done VkContext::create_instance(const CreateOptions& options) {
                      VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
       .pfnUserCallback = on_validation,
       .pUserData = validation_.get()};
-  // MoltenVK is only enumerated with the portability extension; elsewhere it has no effect.
+  // A driver that is not conformant (MoltenVK installed on the system) is only enumerated with the
+  // portability extension; elsewhere it has no effect.
   VkInstanceCreateFlags flags = 0;
   if (has_instance_extension(*global, kPortabilityEnumeration)) {
     extensions.push_back(kPortabilityEnumeration);

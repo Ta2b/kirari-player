@@ -6,9 +6,9 @@ decides releases.
 
 ## The product
 
-`kirari`, a C++23 video player for anime, on Linux and Windows (macOS is set aside): SPAN ×2 (AnimeJaNai) or
-Anime4K upscaling, TemporalFix before SPAN, frame interpolation (DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25,
-GMFSS Fortuna Union), an anime HDR grade, and an export that replays the same chain.
+`kirari`, a C++23 video player for anime, on Linux and Windows (macOS 26 on Apple Silicon: beta):
+SPAN ×2 (AnimeJaNai) or Anime4K upscaling, TemporalFix before SPAN, frame interpolation (DistilDRBA v2 lite, RIFE
+4.22 lite, RIFE 4.25, GMFSS Fortuna Union), an anime HDR grade, and an export that replays the same chain.
 
 Principles:
 
@@ -18,7 +18,7 @@ Principles:
 - **no profiles**: `play.toml` keeps the last chain, `user.toml` only keeps `[keys]`;
 - **a Dolphin-style menu** (`kPages`, `src/app/play/ui/menu/settings_panel.cpp`): a setting applies live, by
   reloading the video or by restarting, never "at next launch";
-- **engines**: Vulkan for every GPU; on NVIDIA RTX, the CUDA backend, our own native kernels only (no TensorRT),
+- **engines**: Vulkan for every GPU (on a Mac, through KosmicKrisp); on NVIDIA RTX, the CUDA backend, our own native kernels only (no TensorRT),
   shipped in the player archive. When a video opens, a verdict compares the CUDA output with the Vulkan reference
   (`chain_verdict.h`); a refusal sends the chain to Vulkan. A native kernel that fails on a card is a bug to fix.
   TensorRT, MIGraphX, OpenVINO and the RIFE/GMFSS blends are retired ([`docs/engines.md`](docs/engines.md),

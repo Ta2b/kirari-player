@@ -193,7 +193,9 @@ std::string shot_cache_key(const std::filesystem::path& video) {
   std::error_code ec;
   const std::uintmax_t size = std::filesystem::file_size(video, ec);
   if (ec) return {};
-  const auto modified = std::filesystem::last_write_time(video, ec).time_since_epoch().count();
+  // Eight bytes in every library: libc++ counts in sixteen.
+  const auto modified =
+      static_cast<std::int64_t>(std::filesystem::last_write_time(video, ec).time_since_epoch().count());
   if (ec) return {};
   std::ifstream in(video, std::ios::binary);
   if (!in) return {};

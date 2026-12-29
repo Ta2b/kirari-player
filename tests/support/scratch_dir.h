@@ -17,7 +17,7 @@ class ScratchDir {
   explicit ScratchDir(std::string_view name = "test") {
     std::random_device random;
     const std::uint64_t tag = (std::uint64_t{random()} << 32U) ^ random();
-    path_ = std::filesystem::temp_directory_path() / std::format("kirari-{}-{:016x}", name, tag);
+    path_ = base() / std::format("kirari-{}-{:016x}", name, tag);
     std::filesystem::create_directories(path_);
   }
   ScratchDir(const ScratchDir&) = delete;
@@ -33,6 +33,16 @@ class ScratchDir {
   std::filesystem::path operator/(const std::filesystem::path& name) const { return path_ / name; }
 
  private:
+  // macOS: a session's own temporary folder (/var/folders/…/T) takes half of the 104 bytes of a socket's
+  // path.
+  static std::filesystem::path base() {
+#ifdef __APPLE__
+    return "/tmp";
+#else
+    return std::filesystem::temp_directory_path();
+#endif
+  }
+
   std::filesystem::path path_;
 };
 

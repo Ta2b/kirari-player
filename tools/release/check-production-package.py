@@ -30,8 +30,16 @@ NVIDIA_PREFIXES = (
 PLAYER_FILES = {
     "linux": {"kirari", "kirari-package.txt", "kirari-files.txt", "LICENSE", "THIRD_PARTY_NOTICES.md"},
     "windows": {"kirari.exe", "kirari-package.txt", "kirari-files.txt", "LICENSE", "THIRD_PARTY_NOTICES.md"},
+    # In the names of MACOS_FOLDERS. No package kind nor file list: a Mac copy does not replace itself.
+    "macos": {"kirari", "Info.plist", "licenses/LICENSE", "licenses/THIRD_PARTY_NOTICES.md", "lib/libvulkan.1.dylib",
+              "lib/libvulkan_kosmickrisp.dylib", "vulkan/icd.d/kosmickrisp_icd.json"},
 }
-PLAYER_DIRS = {"linux": {"luts", "lib", "fonts", "licenses"}, "windows": {"luts", "licenses"}}
+PLAYER_DIRS = {"linux": {"luts", "lib", "fonts", "licenses"}, "windows": {"luts", "licenses"},
+               "macos": {"luts", "lib", "licenses"}}
+# The folders of Kirari.app, by the place their files have in the two other packages.
+MACOS_FOLDERS = {"Contents/MacOS/": "", "Contents/PlugIns/": "", "Contents/Resources/": "",
+                 "Contents/Frameworks/": "lib/", "Contents/_CodeSignature/": "_CodeSignature/"}
+MACOS_FILES = {"Contents/Info.plist": "Info.plist", "Contents/CodeResources": "CodeResources"}
 # The licence texts the shipped libraries require beside them (LGPL, copyright notices), by component:
 # licenses/<name>/… under Linux (linux-from-source.sh), licenses/<port>.txt under Windows (vcpkg's copyright).
 # The icons of the interface themes are embedded; their texts are in licenses/theme-icons.txt on both.
@@ -39,8 +47,23 @@ REQUIRED_LICENCES = {"ffmpeg", "libplacebo", "libass", "sdl3", "theme-icons"}
 # The encoders an export tries first on an NVIDIA card (src/export/encoder_choice.cpp), by the name FFmpeg
 # registers in libavcodec. A build whose configure was not asked for NVENC lacks them without an error, and the
 # export then falls back to another encoder without its settings.
-REQUIRED_ENCODERS = ("hevc_nvenc", "av1_nvenc", "h264_nvenc")
-LIBAVCODEC = {"linux": re.compile(r"lib/libavcodec\.so\.\d+"), "windows": re.compile(r"avcodec-\d+\.dll")}
+# On a Mac, VideoToolbox, and SVT-AV1 for the AV1 no Mac encodes.
+NVENC = ("hevc_nvenc", "av1_nvenc", "h264_nvenc")
+REQUIRED_ENCODERS = {"linux": NVENC, "windows": NVENC, "macos": ("hevc_videotoolbox", "h264_videotoolbox", "libsvtav1")}
+LIBAVCODEC = {"linux": re.compile(r"lib/libavcodec\.so\.\d+"), "windows": re.compile(r"avcodec-\d+\.dll"),
+              "macos": re.compile(r"lib/libavcodec\.[\d.]+\.dylib")}
+
+
+def flat_macos(name):
+    """A path of Kirari.app by its place in the other packages; empty for the bundle's own folders."""
+    if name in MACOS_FILES:
+        return MACOS_FILES[name]
+    for folder, place in MACOS_FOLDERS.items():
+        if (name + "/").startswith(folder):
+            return (place + name[len(folder):]).rstrip("/")
+    if name in ("", "Contents"):
+        return ""
+    raise ValueError(f"unexpected place in Kirari.app: {name}")
 
 
 class Contents:
@@ -56,7 +79,7 @@ class Contents:
             self.file_list = read().decode("utf-8")
         elif LIBAVCODEC[self.platform].fullmatch(name):
             library = read()
-            self.encoders = {encoder for encoder in REQUIRED_ENCODERS if encoder.encode() + b"\0" in library}
+            self.encoders = {encoder for encoder in REQUIRED_ENCODERS[self.platform] if encoder.encode() + b"\0" in library}
 
 
 def manifest():
@@ -73,13 +96,15 @@ def stage_entries(root, contents):
         raise ValueError(f"package folder missing: {root}")
     for path in root.rglob("*"):
         name = path.relative_to(root).as_posix()
+        if contents.platform == "macos":
+            name = flat_macos(name)
         if path.is_file():
             contents.take(name, path.read_bytes)
         yield name, kind(path)
 
 
 def archive_entries(archive, platform, contents):
-    top = "kirari-linux-x64" if platform == "linux" else "kirari"
+    top = {"linux": "kirari-linux-x64", "windows": "kirari", "macos": "Kirari.app"}[platform]
 
     def relative(name):
         if platform == "windows":
@@ -89,7 +114,8 @@ def archive_entries(archive, platform, contents):
             return ""
         if not name.startswith(top + "/"):
             raise ValueError(f"entry outside the player folder: {name}")
-        return name[len(top) + 1:]
+        name = name[len(top) + 1:]
+        return flat_macos(name) if platform == "macos" else name
 
     if platform == "linux":
         with tarfile.open(archive, "r|gz") as tar:
@@ -113,11 +139,12 @@ def check(entries, platform, without_models, without_cuda=False):
     required = set() if without_models else manifest()
     shared_dlls = {"spdlog.dll"} if platform == "windows" else set()
     model_dirs = {parent.as_posix() for name in required for parent in PurePosixPath(name).parents if parent.name}
-    suffix = "so" if platform == "linux" else "dll"
+    suffix = "dll" if platform == "windows" else "so"
     # Vulkan everywhere, and the native CUDA module shipped in the archive: it only links cudart statically
     # and the driver's libcuda, no NVIDIA file.
-    modules = {"kirari_backend_vulkan." + suffix, "kirari_backend_cuda." + suffix}
-    wanted_modules = {"kirari_backend_vulkan." + suffix} if without_cuda else modules
+    vulkan = {"kirari_backend_vulkan." + suffix}
+    modules = vulkan if platform == "macos" else vulkan | {"kirari_backend_cuda." + suffix}
+    wanted_modules = vulkan if without_cuda else modules
     seen = set()
     actual = set()
     for name, entry_kind in entries:
@@ -145,6 +172,8 @@ def check(entries, platform, without_models, without_cuda=False):
             actual.add(name)
             continue
         basename = path.name.casefold()
+        if basename.startswith("._"):  # the attributes of a Mac file, which break the app's signature once extracted
+            raise ValueError(f"AppleDouble file not allowed: {name}")
         if any(part.casefold() in ("zml", "triton", "slang") for part in path.parts) or basename.startswith(
                 ("libzml_", "zml_", "libtriton", "triton_", "libslang", "slang-", "slang_", "libonnxruntime", "onnxruntime")):
             raise ValueError(f"research runtime not allowed: {name}")
@@ -163,6 +192,8 @@ def check(entries, platform, without_models, without_cuda=False):
                 actual.add("licenses/" + path.parts[1].split(".")[0].casefold())
     wanted_player = PLAYER_FILES[platform] | {d + "/" for d in PLAYER_DIRS[platform]}
     wanted_player |= {"licenses/" + name for name in REQUIRED_LICENCES}
+    if platform == "macos":
+        wanted_player |= {"licenses/mesa", "licenses/vulkan-loader"}
     missing = (required | wanted_modules | shared_dlls | wanted_player) - actual
     if missing:
         raise ValueError("missing production files: " + ", ".join(sorted(missing)))
@@ -183,10 +214,10 @@ def check_file_list(listed, files, platform):
         raise ValueError("kirari-files.txt names absent files: " + ", ".join(absent))
 
 
-def check_encoders(found):
+def check_encoders(found, platform):
     if found is None:
         raise ValueError("libavcodec missing from the package")
-    if missing := [name for name in REQUIRED_ENCODERS if name not in found]:
+    if missing := [name for name in REQUIRED_ENCODERS[platform] if name not in found]:
         raise ValueError("libavcodec built without " + ", ".join(missing))
 
 
@@ -195,7 +226,7 @@ def main():
     choice = parser.add_mutually_exclusive_group(required=True)
     choice.add_argument("--stage", type=Path)
     choice.add_argument("--archive", type=Path)
-    parser.add_argument("platform", choices=("linux", "windows"))
+    parser.add_argument("platform", choices=("linux", "windows", "macos"))
     parser.add_argument("--without-models", action="store_true", help="local/CI package without models, never public")
     parser.add_argument("--without-cuda", action="store_true", help="local/CI package without the CUDA module, never public")
     args = parser.parse_args()
@@ -204,9 +235,10 @@ def main():
         entries = list(stage_entries(args.stage, contents) if args.stage else
                        archive_entries(args.archive, args.platform, contents))
         check(entries, args.platform, args.without_models, args.without_cuda)
-        check_encoders(contents.encoders)
-        check_file_list(contents.file_list or "", [name for name, entry_kind in entries if entry_kind in ("file", "link")],
-                        args.platform)
+        check_encoders(contents.encoders, args.platform)
+        if args.platform != "macos":
+            check_file_list(contents.file_list or "",
+                            [name for name, entry_kind in entries if entry_kind in ("file", "link")], args.platform)
     except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as error:
         print(error, file=sys.stderr)
         return 1

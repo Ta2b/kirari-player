@@ -69,6 +69,17 @@ struct PeakFacts {
   std::optional<double> system_peak;        // the system's calibrated peak (system_peak_nits)
   std::optional<double> system_full_frame;  // Windows: its full field (DXGI)
 };
+// macOS: the headroom follows the brightness slider and slides over a second or two when the picture first
+// asks for more than SDR white (NSScreen's maximumExtendedDynamicRangeColorComponentValue); each new peak
+// computes the grade again and measures its true black. Rounded down to an eighth of a stop, 8 % at most
+// under the real one: a slide costs a few of them, not one per value. The other systems announce a set value,
+// kept as is. Pure.
+double headroom_step(double headroom);
+#if defined(__APPLE__)
+inline constexpr bool kSlidingHeadroom = true;
+#else
+inline constexpr bool kSlidingHeadroom = false;
+#endif
 // The calibrated peak first, as soon as HDR is active according to SDL or Windows (otherwise, when SDL does
 // not see HDR, Windows's "HDR Calibration" would be ignored); otherwise uncalibrated_peak_nits's estimate.
 std::optional<ContentPeak> peak_of(const PeakFacts& facts);

@@ -238,8 +238,8 @@ TEST_CASE("System HDR: after a crash, each marked screen is tried on its own", "
   restore_left_hdr(dir, displays.system());
   CHECK_FALSE(displays.hdr.at("desk"));
   CHECK(marked(dir) == std::vector<std::string>{"tv"});
-  CHECK(std::chrono::abs(std::filesystem::last_write_time(hdr_marker(dir)) - written) <
-        std::chrono::hours(1));
+  CHECK((std::chrono::abs(std::filesystem::last_write_time(hdr_marker(dir)) - written) <
+         std::chrono::hours(1)));
   std::filesystem::last_write_time(hdr_marker(dir), written - std::chrono::days(11));
   restore_left_hdr(dir, displays.system());
   CHECK_FALSE(std::filesystem::exists(hdr_marker(dir)));

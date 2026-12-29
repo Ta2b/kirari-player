@@ -67,7 +67,7 @@ TEST_CASE("Families: known PCI identifiers", "[vk_backend][family][no_device]") 
   CHECK(detect_family(pci::kAmd, 0x1999, false, "AMD Radeon 740M Graphics (RADV PHOENIX2)") ==
         GpuFamily::AmdRdna3);
   CHECK(detect_family(pci::kNvidia, 0x2782, true) == GpuFamily::Software);
-  CHECK(detect_family(pci::kApple, 0x1B0002, false) == GpuFamily::Apple);  // M4 Pro under MoltenVK
+  CHECK(detect_family(pci::kApple, 0x1B0002, false) == GpuFamily::Apple);  // M4 Pro
   CHECK(detect_family(0x10005, 0, false) == GpuFamily::Unknown);
 }
 
@@ -105,6 +105,7 @@ TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_bac
 TEST_CASE("Families: allow list of the matrix units", "[vk_backend][family][no_device]") {
   CHECK(driver_kind("NVIDIA") == DriverKind::NvidiaProprietary);
   CHECK(driver_kind("radv") == DriverKind::Radv);
+  CHECK(driver_kind("KosmicKrisp") == DriverKind::KosmicKrisp);
   CHECK(driver_kind("llvmpipe") == DriverKind::Other);
   CHECK(matrix_units_allowed(GpuFamily::NvidiaAda, DriverKind::NvidiaProprietary));
   CHECK(matrix_units_allowed(GpuFamily::NvidiaTuring, DriverKind::NvidiaProprietary));
