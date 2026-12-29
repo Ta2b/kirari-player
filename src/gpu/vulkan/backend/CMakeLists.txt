@@ -83,6 +83,7 @@ kirari_add_module(vk_backend
     io/reduce_weights.cpp
     nets/artcnn/backend.cpp
     nets/artcnn/engine.cpp
+    nets/artcnn/held.cpp
     nets/artcnn/pack.cpp
     nets/artcnn/pack_matrix.cpp
     nets/artcnn/plan.cpp
@@ -172,6 +173,8 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_resident_wino_f16.comp"
     "${shaders}/net_conv_held_sums_f16.comp"
     "${shaders}/net_mat_mul_matrix_f16.comp"
+    "${shaders}/artcnn_held_head.comp"
+    "${shaders}/artcnn_held_tail.comp"
     "${shaders}/net_conv_held_wino_f16.comp"
     "${shaders}/net_conv_held_wino_f16p.comp"
     "${shaders}/net_conv_held_stride_f16p.comp"

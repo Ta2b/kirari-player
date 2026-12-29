@@ -364,10 +364,18 @@ where they pay off:
   - `shaders/artcnn.comp`, for the other cards. A group goes down a strip of 64 to 256 columns, and the frame is timed
     cut at several heights; the lanes make the products, paired with float sums under RADV, packed in float16
     elsewhere, in float with "Quality · FP32". On the same crops: 76 to 81 dB with float sums, 70 to 73 dB in float16,
-    about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, on NVIDIA's cards without cooperative
-    matrices, the graph is ahead since its Winograd is held in registers (below), its last layer included: 8.6 ms against
-    13.4 on the T4 with 16 channels and 19.3 against 43.6 with 32. On the L4, before the last layer: 5.5 against 6.5 and
-    14.4 against 21.7.
+    about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, on a T4 without its cooperative
+    matrices, the graph is ahead of it since its Winograd is held in registers (below): 7.64 ms against 13.4 with 16
+    channels and 15.5 against 43.6 with 32.
+  - The kernels on held weights (`held.h`), raced with the lanes where the driver keeps weights in registers
+    (`Target::resident`): the luma and the first two layers in one, `shaders/artcnn_held_head.comp`, the three wide layers
+    by the graph's Winograd, then the last two with the enlarged frame, `shaders/artcnn_held_tail.comp`. Five dispatches
+    for the graph's nine. Same T4, against the graph: 7.64 → 6.60 ms with 16
+    channels, of which 0.8 for the first kernel, 3.4 for the layers and 2.4 for the last one; 15.5 → 13.0 with 32 (1.5, 7.6
+    and 4.2). Their sums are in float16.
+    Tried on the T4 and dropped: the cells of a wide layer shared between teams of lanes that hold the same weights (3 %
+    of the layer), the lanes' kernel with its weights in a uniform buffer (13.7 ms), the first kernel without shared
+    memory, each product reading its weight there (the same time with 16 channels, 3.5 ms with 32).
   - The graph also stays for the GTX 10, whose float16 is slow, for Intel, where the kernel would spill its registers,
     and as the reference of the verdict: there, the color difference, its ×2 bilinear resize, the clips and the final
     add run in one pass (`fuse_luma_chroma`, `net_luma_chroma.comp`), 9 dispatches in all.
