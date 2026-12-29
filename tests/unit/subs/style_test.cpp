@@ -26,6 +26,16 @@ namespace {
 constexpr Rgba8 kWhite{255, 255, 255, 255};
 constexpr Rgba8 kBlack{0, 0, 0, 255};
 
+// Two families the system has: libass draws a missing one with its default font, and both would look the
+// same.
+#ifdef _WIN32
+constexpr const char* kSansFamily = "Arial";
+constexpr const char* kMonoFamily = "Courier New";
+#else
+constexpr const char* kSansFamily = "DejaVu Sans";
+constexpr const char* kMonoFamily = "DejaVu Sans Mono";
+#endif
+
 struct Scene {
   AssLibrary library = AssLibrary::create().value();
   std::vector<std::unique_ptr<SubtitleAtlas>> returned;
@@ -121,9 +131,9 @@ TEST_CASE("Style: a text track takes the colors, the outline and the shadow, and
 
 TEST_CASE("Style: a text track takes the font and the weight", "[render][style]") {
   Scene scene = Scene::srt("Wait for me");
-  const SubtitleStyle flat{.font = "DejaVu Sans Mono", .bold = false, .outline = 0, .shadow = 0};
+  const SubtitleStyle flat{.font = kMonoFamily, .bold = false, .outline = 0, .shadow = 0};
   SubtitleStyle sans = flat;
-  sans.font = "DejaVu Sans";
+  sans.font = kSansFamily;
   SubtitleStyle heavy = sans;
   heavy.bold = true;
   const SubtitleFrame mono = scene.styled(0.5, flat);
