@@ -11,6 +11,7 @@
 #include "gpu/vulkan/backend/net/conv_held_wino.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/nets/artcnn/taps.h"
+#include "gpu/vulkan/compute/refuse.h"
 #include "kirari_vk_backend_spirv.h"
 #include "lower/graph.h"
 #include "onnx/artcnn_fold.h"
@@ -111,6 +112,7 @@ std::expected<HeldKernels, Refusal> HeldKernels::create(VkContext& context, Memo
                                                         const Frame& frame) {
   HeldKernels made;
   made.form_ = form;
+  if (!form.held) return refuse(RefusalCode::InputMismatch, "ArtCNN: no kernels on held weights");
   const Held& held = *form.held;
   std::expected<void, Refusal> ok;
   // Nothing once a step has been refused.
@@ -151,7 +153,8 @@ std::expected<HeldKernels, Refusal> HeldKernels::create(VkContext& context, Memo
     return nullptr;
   };
   constexpr std::uint32_t kAddress = sizeof(VkDeviceAddress);
-  made.first_ = pipeline(kHeldHead, held.head_constants(form.channels), 4 * kAddress + sizeof(Numbers));
+  constexpr std::uint32_t kNumbers = sizeof(Numbers);
+  made.first_ = pipeline(kHeldHead, held.head_constants(form.channels), (4 * kAddress) + kNumbers);
   const net::Desc4 acts = activations(form.channels, frame);
   constexpr std::uint32_t kF16 = 1;
   std::vector<std::uint32_t> layer =
@@ -161,7 +164,7 @@ std::expected<HeldKernels, Refusal> HeldKernels::create(VkContext& context, Memo
   layer.insert(layer.end(),
                {s.outs, s.lanes(), s.parts, s.across, 0U, s.pairs, s.run, held.signs ? 1U : 0U, 0U});
   made.layer_ = pipeline(kHeldLayer, layer, 5 * kAddress);
-  made.last_ = pipeline(kHeldTail, held.tail_constants(form.channels), 5 * kAddress + sizeof(Numbers));
+  made.last_ = pipeline(kHeldTail, held.tail_constants(form.channels), (5 * kAddress) + kNumbers);
   if (!ok) return std::unexpected(std::move(ok.error()));
   return made;
 }
@@ -185,6 +188,7 @@ std::expected<void, Refusal> HeldKernels::record(Recorder& recorder, const VkCon
     const auto bytes = std::bit_cast<std::array<std::byte, sizeof(Numbers)>>(numbers);
     push.insert(push.end(), bytes.begin(), bytes.end());
   };
+  if (!form_.held) return refuse(RefusalCode::InputMismatch, "ArtCNN: no kernels on held weights");
   const Held& held = *form_.held;
   const Frame frame{.height = static_cast<std::uint32_t>(numbers.height),
                     .width = static_cast<std::uint32_t>(numbers.width)};
