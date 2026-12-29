@@ -3,8 +3,14 @@
 // warp_blend's tensor, to the bit, without the tensor or its readback; the slot waited for then signalled as
 // by write_ring.
 #include <array>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <format>
+#include <iostream>
 #include <memory>
+#include <span>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -173,4 +179,75 @@ TEST_CASE("KernelOps: named refusals of the warp into the slot", "[vk_backend][k
   require_refusal(ops.warp_blend_poses_ring(ta->tensor(), tb->tensor(), m, &shifted, 0.25F,
                                             {.slot = &slot, .sync = {.wait_value = 0, .signal_value = 1}}),
                   RefusalCode::ShapeInvalid);
+}
+
+// The warp to 4K of a created image, from a motion of 1080p, as playback does with an upscaler: into the
+// slot, on the card's own timestamps.
+//   kirari_vk_backend_tests "[.ring_warp_bench]"
+TEST_CASE("KernelOps: time of the warp into a 4K slot", "[.ring_warp_bench]") {
+  constexpr int kWide = 3840, kHigh = 2160, kFlowWide = 1920, kFlowHigh = 1088, kPasses = 60;
+  TempDir dir("ring-warp-bench");
+  auto backend = make_backend(dir.path());
+  KernelOps& ops = *backend->kernels();
+  auto image = require_value(vk::StorageImage::create(backend->context(), backend->memory(), kWide, kHigh));
+  auto semaphore = require_value(vk::TimelineSemaphore::create(backend->context(), 0));
+  const auto bits = [](auto handle) { return vk::detail::to_bits(handle); };
+  Slot slot{.image = std::move(image),
+            .semaphore = std::move(semaphore),
+            .desc = {.index = 0, .generation = 1, .width = kWide, .height = kHigh}};
+  slot.desc.image = bits(slot.image.image());
+  slot.desc.semaphore = bits(slot.semaphore.handle());
+  const auto filled = [&](int w, int h, int planes, auto value) {
+    std::vector<k::PlaneF> v;
+    for (int c = 0; c < planes; ++c) {
+      v.emplace_back(w, h, 0.0F);
+      for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) v.back().at(x, y) = value(c, x, y);
+    }
+    auto tensor = rgb_tensor(*backend, w, h, TensorType::F16, planes);
+    write_tensor(*backend, tensor->tensor(), planes_bytes(v, TensorType::F16));
+    return tensor;
+  };
+  const auto picture = [](int c, int x, int y) {
+    return static_cast<float>(((x + (40 * c)) ^ y) & 255) / 255.0F;
+  };
+  const auto a = filled(kWide, kHigh, 3, picture), b = filled(kWide, kHigh, 3, picture);
+  // Up to twelve pixels, slowly varying, the other way towards b.
+  const auto flow = filled(kFlowWide, kFlowHigh, 4, [](int c, int x, int y) {
+    const float v =
+        12.0F * std::sin((static_cast<float>(x) * 0.004F) + (static_cast<float>(y * (c % 2)) * 0.007F));
+    return c < 2 ? -v : v;
+  });
+  const auto mask =
+      filled(kFlowWide, kFlowHigh, 1, [](int, int x, int) { return static_cast<float>(x % 7) / 7.0F; });
+  for (const k::RifeWarp warp : {k::RifeWarp::CatmullRom, k::RifeWarp::Bilinear}) {
+    for (const bool at_instant : {true, false}) {
+      const Motion m{.flow = flow->tensor(),
+                     .mask = mask->tensor(),
+                     .area = {0, 4, kFlowWide, kFlowHigh - 8},
+                     .warp = warp,
+                     .at_instant = at_instant};
+      const auto passes = [&](int n) {
+        RingWrite sync;
+        for (int i = 0; i < n; ++i) {
+          sync = slot.next();
+          require_ok(
+              ops.warp_blend_ring(a->tensor(), b->tensor(), m, 0.25F, {.slot = &slot.desc, .sync = sync}));
+          require_ok(backend->context().wait_on_host(slot.semaphore.at(sync.signal_value)));
+          require_ok(slot.semaphore.signal(slot.value));
+        }
+      };
+      passes(20);
+      const auto start = std::chrono::steady_clock::now();
+      passes(kPasses);
+      const double each =
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() /
+          kPasses;
+      std::cout << std::format("== warp to 4K, {}, {}: {:.3f} ms\n",
+                               warp == k::RifeWarp::CatmullRom ? "Catmull-Rom" : "bilinear",
+                               at_instant ? "motion of the instant" : "from the middle", each);
+      for (const GpuStageSummary& step : ops.gpu_profile())
+        std::cout << std::format("   {}: {:.3f} ms\n", step.name, step.median_ms);
+    }
+  }
 }

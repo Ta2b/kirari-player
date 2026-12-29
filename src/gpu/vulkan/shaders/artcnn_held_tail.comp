@@ -1,0 +1,220 @@
+#version 450
+// The last kernel of ArtCNN on held weights (nets/artcnn/held.h): the last two layers, folded into a 5 × 5 of all the
+// channels to the four phases of the enlarged luma (onnx/artcnn_fold.h), then the enlarged frame, whose colours are
+// those of the source by bilinear interpolation.
+//
+// Down the rows, two rows of activations and the five taps of a column are the coefficients of two polynomials, whose
+// product has six: what these rows add to each of the six rows around them. It takes six products instead of ten, at
+// the points 0, 1, −1, ½, −½ and ∞. An invocation keeps the weights of eight channels to a phase in its registers, and
+// goes along two rows of activations: at each column it adds to the sums of the five columns that read it, of which one
+// is then complete. The six rows of this one go through shared memory, where three pairs of rows meet. A group makes
+// 2 · BAND rows, and multiplies those of a pair more on each side.
+//
+// To be compiled without spirv-opt, as net_conv_held_wino.glsl.
+#extension GL_GOOGLE_include_directive : require
+#include "artcnn_held.glsl"
+
+layout(constant_id = 2) const uint BAND = 14;  // pairs of rows of a group
+layout(constant_id = 3) const uint STEP = 4;   // columns between two barriers, 2 or 4
+
+layout(push_constant) uniform Push {
+  Fours acts;     // [height][width][CHANNELS / 2 pairs of halves]
+  Pairs skip;     // [height][width][2]
+  Halves source;  // [3][height][width]
+  Fours weights;  // [phase][part][30], then [border][phase][part][6]
+  PairsOut enlarged;  // [3][2 height][width]
+  KIRARI_ARTCNN_FRAME
+} pc;
+
+const uint kWords = 4u;  // of activations of an invocation
+const uint kPoints = 6u, kColumns = 5u;
+const uint kParts = CHANNELS / 8u;
+const uint kLanes = (BAND + 2u) * 4u * kParts;  // of the group
+const int kBefore = 4;                          // columns that a piece starts before its own
+
+// The six rows that an invocation gives to a column, two by two, in one step then in the other.
+shared uint gifts[2u * STEP * kLanes * 3u];
+uint gift_at(uint slot, uint column, uint lane) { return ((slot * STEP + column) * kLanes + lane) * 3u; }
+
+// R' − luma and B' − luma, sixteen columns of the rows of the group and of one more on each side.
+const uint kTintRows = 2u * BAND + 2u;
+shared uint tints[kTintRows * 16u];
+uint tint_at(uint row, int column) { return row * 16u + uint(column & 15); }
+
+int top, from_column, to_column;  // the first row of the group, its columns
+
+// --- The products ---
+
+f16vec2 held[kPoints][kColumns][kWords];  // by the column that reads, from the one two to the left on
+f16vec2 sums[kPoints][kColumns];          // of these columns, the even channels and the odd ones
+f16vec2 rims[kColumns];                   // what the first or the last row of the frame has too much, for both rows
+uvec4 asked[STEP][2];
+
+int row_of(uint lane) { return top + 2 * int(lane / (4u * kParts)) - 2; }
+
+void ask_acts(uint lane, int x) {
+  const int y = row_of(lane);
+  [[unroll]] for (int c = 0; c < int(STEP); ++c)
+    [[unroll]] for (int r = 0; r < 2; ++r) {
+      const bool inside = x + c >= 0 && x + c < pc.width && y + r >= 0 && y + r < pc.height;
+      asked[c][r] = inside ? (pc.acts + (((y + r) * pc.width + x + c) * int(kParts) + int(lane % kParts))).v : uvec4(0u);
+    }
+}
+
+// What the borders take away: of a column, at the six points; of a row, by the five columns around the pixel, that
+// both its rows can need in a small frame.
+void take_borders(uint lane, int x, int y, f16vec2 n[2][kWords], f16vec2 v[kPoints][kWords]) {
+  for (uint i = 0u; i < kBorders; ++i) {
+    const Border b = border(i);
+    const bool on_column = b.column != 0 && x == (b.column == 1 ? 0 : pc.width - 1);
+    if (b.column != 0 && !on_column) continue;
+    Fours from = pc.weights + int(4u * kParts * 30u + (i * 4u * kParts + lane % (4u * kParts)) * 6u);
+    if (b.row == 0) {
+      [[unroll]] for (uint p = 0u; p < kPoints; ++p) {
+        const uvec4 w = (from + int(p)).v;
+        [[unroll]] for (uint k = 0u; k < kWords; ++k) sums[p][2] = fma(unpackFloat2x16(w[k]), v[p][k], sums[p][2]);
+      }
+      continue;
+    }
+    [[unroll]] for (uint r = 0u; r < 2u; ++r) {
+      if (y + int(r) != (b.row == 1 ? 0 : pc.height - 1)) continue;
+      [[unroll]] for (uint j = 0u; j < kColumns; ++j) {
+        const uvec4 w = (from + int(4u - j)).v;
+        f16vec2 s = f16vec2(0.0);
+        [[unroll]] for (uint k = 0u; k < kWords; ++k) s = fma(unpackFloat2x16(w[k]), n[r][k], s);
+        rims[j][r] += s.x + s.y;
+      }
+    }
+  }
+}
+
+// The column x of the activations: the column x − 2 of the output is then complete.
+void multiply(uint lane, uint slot, uint c, int x) {
+  f16vec2 n[2][kWords], v[kPoints][kWords];
+  [[unroll]] for (uint k = 0u; k < kWords; ++k) {
+    [[unroll]] for (uint r = 0u; r < 2u; ++r) n[r][k] = unpackFloat2x16(asked[c][r][k]);
+    v[0][k] = n[0][k];
+    v[1][k] = n[0][k] + n[1][k];
+    v[2][k] = n[0][k] - n[1][k];
+    v[3][k] = fma(n[1][k], f16vec2(0.5), n[0][k]);
+    v[4][k] = fma(n[1][k], f16vec2(-0.5), n[0][k]);
+    v[5][k] = n[1][k];
+  }
+  // A sum takes the place of the one on its left as its first product is added.
+  [[unroll]] for (uint p = 0u; p < kPoints; ++p)
+    [[unroll]] for (uint j = 0u; j < kColumns; ++j) {
+      sums[p][j] = j + 1u < kColumns ? fma(held[p][j][0], v[p][0], sums[p][j + 1u]) : held[p][j][0] * v[p][0];
+      [[unroll]] for (uint k = 1u; k < kWords; ++k) sums[p][j] = fma(held[p][j][k], v[p][k], sums[p][j]);
+    }
+  const int y = row_of(lane);
+  const bool rim = y <= 0 || y + 2 >= pc.height;
+  if (rim) [[unroll]] for (uint j = 0u; j < kColumns; ++j) rims[j] = j + 1u < kColumns ? rims[j + 1u] : f16vec2(0.0);
+  if (rim || x == 0 || x == pc.width - 1) take_borders(lane, x, y, n, v);
+
+  float16_t s[kPoints];
+  [[unroll]] for (uint p = 0u; p < kPoints; ++p) s[p] = sums[p][0].x + sums[p][0].y;
+  const float16_t sum1 = s[1] + s[2], odd1 = s[1] - s[2], sum2 = s[3] + s[4], odd2 = s[3] - s[4];
+  const float16_t quarter = float16_t(0.25), half_ = float16_t(0.5);
+  f16vec2 to[3];
+  to[0] = f16vec2(s[0], fma(odd2, half_, fma(odd1, -quarter, quarter * s[5])));
+  to[1] = f16vec2(fma(s[0], float16_t(-5.0), fma(sum1, -quarter, sum2)),
+                  fma(s[5], float16_t(-1.25), fma(odd2, -half_, odd1)));
+  to[2] = f16vec2(fma(s[0], float16_t(4.0), sum1 - sum2), s[5]);
+  to[1] += rims[0];
+  const uint at = gift_at(slot, c, lane);
+  [[unroll]] for (uint i = 0u; i < 3u; ++i) gifts[at + i] = packFloat2x16(to[i]);
+}
+
+// --- The enlarged frame ---
+
+f16vec3 colour;
+void ask_colour(uint i, int first) {
+  const int x = clamp(first + int(i % STEP), 0, pc.width - 1), y = clamp(top - 1 + int(i / STEP), 0, pc.height - 1);
+  const int plane = pc.height * pc.width;
+  Halves from = pc.source + (y * pc.width + x);
+  colour = f16vec3(from.v, (from + plane).v, (from + 2 * plane).v);
+}
+void give_colour(uint i, int first) {
+  const vec3 rgb = vec3(colour);
+  tints[tint_at(i / STEP, first + int(i % STEP))] =
+      packFloat2x16(f16vec2(rgb.xz - dot(rgb, vec3(pc.luma_r, pc.luma_g, pc.luma_b))));
+}
+
+f16vec2 skipped[2][2];
+bool drawn(uint i, int x) {
+  return x >= from_column && x < to_column && i < BAND * STEP;
+}
+void ask_skip(uint i, int x) {
+  [[unroll]] for (int r = 0; r < 2; ++r) {
+    const int y = min(top + 2 * int(i / STEP) + r, pc.height - 1);
+    [[unroll]] for (int k = 0; k < 2; ++k) skipped[r][k] = (pc.skip + ((y * pc.width + x) * 2 + k)).v;
+  }
+}
+
+// Two rows of the column x, from what the step before has given.
+void draw(uint i, uint slot, int x) {
+  const uint pair = i / STEP;
+  f16vec2 ends[4];  // of the two rows, by phase
+  [[unroll]] for (uint f = 0u; f < 4u; ++f) {
+    ends[f] = f16vec2(skipped[0][f / 2u][f % 2u], skipped[1][f / 2u][f % 2u]);
+    [[unroll]] for (uint k = 0u; k < 3u; ++k)
+      [[unroll]] for (uint part = 0u; part < kParts; ++part)
+        // The rows on their way: those of the pair below, of the pair itself, of the one above.
+        ends[f] += unpackFloat2x16(
+            gifts[gift_at(slot, i % STEP, ((pair + 2u - k) * 4u + f) * kParts + part) + k]);
+  }
+  f16vec2 c[4][3];
+  [[unroll]] for (uint r = 0u; r < 4u; ++r)
+    [[unroll]] for (int e = 0; e < 3; ++e) c[r][e] = unpackFloat2x16(tints[tint_at(2u * pair + r, x - 1 + e)]);
+  const float16_t near = float16_t(0.75), far = float16_t(0.25);
+  [[unroll]] for (uint r = 0u; r < 2u; ++r) {
+    const int row = top + 2 * int(pair) + int(r);
+    if (row >= pc.height) continue;
+    [[unroll]] for (uint d = 0u; d < 2u; ++d) {
+      f16vec2 v[3];
+      [[unroll]] for (uint k = 0u; k < 3u; ++k) v[k] = far * c[r + 2u * d][k] + near * c[r + 1u][k];
+      vec3 rgb[2];
+      [[unroll]] for (uint e = 0u; e < 2u; ++e) {
+        const vec2 rb = vec2(far * v[2u * e] + near * v[1]);
+        const float l = clamp(float(ends[2u * d + e][r]), pc.low, pc.high);
+        rgb[e] = clamp(vec3(l + rb.x, l + pc.red * rb.x + pc.blue * rb.y, l + rb.y), 0.0, 1.0);
+      }
+      PairsOut to = pc.enlarged + ((2 * row + int(d)) * pc.width + x);
+      [[unroll]] for (int k = 0; k < 3; ++k)
+        (to + 2 * k * pc.height * pc.width).v = f16vec2(rgb[0][k], rgb[1][k]);
+    }
+  }
+}
+
+void main() {
+  const uint i = gl_LocalInvocationIndex;
+  top = int(gl_WorkGroupID.y * BAND * 2u);
+  from_column = int(gl_WorkGroupID.x) * pc.cut, to_column = min(from_column + pc.cut, pc.width);
+  Fours mine = pc.weights + int(i % (4u * kParts) * 30u);
+  [[unroll]] for (uint p = 0u; p < kPoints; ++p)
+    [[unroll]] for (uint j = 0u; j < kColumns; ++j) {
+      const uvec4 w = (mine + int(p * kColumns + j)).v;
+      [[unroll]] for (uint k = 0u; k < kWords; ++k) held[p][j][k] = unpackFloat2x16(w[k]);
+    }
+  [[unroll]] for (uint p = 0u; p < kPoints; ++p)
+    [[unroll]] for (uint j = 0u; j < kColumns; ++j) sums[p][j] = f16vec2(0.0);
+  [[unroll]] for (uint j = 0u; j < kColumns; ++j) rims[j] = f16vec2(0.0);
+
+  const bool colours = i < kTintRows * STEP;
+  const int steps = (to_column - from_column + kBefore + int(STEP) - 1) / int(STEP) + 1;
+  // The step t multiplies what completes the columns `first` and the next ones, brings in the colours of the ones on
+  // their right and draws the columns before.
+  [[dont_unroll]] for (int t = 0; t < steps; ++t) {
+    const int first = from_column - kBefore + t * int(STEP), x = first - int(STEP) + int(i % STEP);
+    const uint slot = uint(t) % 2u;
+    ask_acts(i, first + 2);
+    if (colours) ask_colour(i, first + 1);
+    if (t > 0 && drawn(i, x)) {
+      ask_skip(i, x);
+      draw(i, slot ^ 1u, x);
+    }
+    [[unroll]] for (uint c = 0u; c < STEP; ++c) multiply(i, slot, c, first + 2 + int(c));
+    if (colours) give_colour(i, first + 1);
+    barrier();
+  }
+}

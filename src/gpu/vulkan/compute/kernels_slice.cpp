@@ -42,6 +42,21 @@ Done KernelRunner::rife_frames(Recorder& recorder, const TensorView& a, const Te
                   std::format("RIFE input {}x{}: multiples of {} at least {}x{} expected", input.width,
                               input.height, kernels::kRifeAlign, a.width, a.height));
   }
+  return rife_images(recorder, a, &b, input, black, replicate);
+}
+
+Done KernelRunner::rife_frame(Recorder& recorder, const TensorView& frame, const TensorView& planes,
+                              float black) {
+  const Features& enabled = context_->caps().enabled;
+  if (auto ok = check_tensor(frame, 3, enabled, "RIFE input: frame"); !ok) return ok;
+  if (auto ok = check_tensor(planes, 3, enabled, "RIFE input: image"); !ok) return ok;
+  if (frame.precision != planes.precision || planes.width < frame.width || planes.height < frame.height)
+    return refuse(RefusalCode::InputMismatch, "RIFE input: a frame that its image does not hold");
+  return rife_images(recorder, frame, nullptr, planes, black, false);
+}
+
+Done KernelRunner::rife_images(Recorder& recorder, const TensorView& a, const TensorView* b,
+                               const TensorView& input, float black, bool replicate) {
   // The window is read on the tensor: the padding multiple depends on the model (spec/rife.h).
   const kernels::RifeGeometry g =
       kernels::rife_window(static_cast<int>(a.width), static_cast<int>(a.height),
@@ -54,9 +69,12 @@ Done KernelRunner::rife_frames(Recorder& recorder, const TensorView& a, const Te
                                     static_cast<std::uint32_t>(g.top),
                                     black,
                                     replicate ? 1U : 0U};
-  const std::array buffers{a.buffer, b.buffer, input.buffer};
-  return detail::run(*pipelines_, recorder, "rife_frames", input.precision, {}, buffers, {}, bytes_of(push),
-                     {groups_for(input.width), groups_for(input.height), 1});
+  const std::array buffers{a.buffer, b != nullptr ? b->buffer : a.buffer, input.buffer};
+  const bool fours = detail::by_fours(a) && (b == nullptr || detail::by_fours(*b)) &&
+                     detail::by_fours(input) && g.left % 4 == 0;
+  const std::array constants{fours ? 1U : 0U, b != nullptr ? 2U : 1U};
+  return detail::run(*pipelines_, recorder, "rife_frames", input.precision, constants, buffers, {},
+                     bytes_of(push), {groups_for(input.width, 32), groups_for(input.height), 1});
 }
 
 Done KernelRunner::rgb_pair_diff(Recorder& recorder, const TensorView& a, const TensorView& b,
@@ -82,8 +100,10 @@ Done KernelRunner::rgb_pair_diff(Recorder& recorder, const TensorView& a, const 
   }
   const detail::RgbPairPush push{a.width, a.height, levels, k.kr, k.kb};
   const std::array buffers{a.buffer, b.buffer, sums, worst};
-  return detail::run(*pipelines_, recorder, "rgb_pair_diff", a.precision, {}, buffers, {}, bytes_of(push),
-                     {groups_for(a.width, kHeldBlock), groups_for(a.height, kHeldBlock), 1});
+  const std::array constants{detail::by_fours(a) && detail::by_fours(b) ? 1U : 0U};
+  return detail::run(*pipelines_, recorder, "rgb_pair_diff", a.precision, constants, buffers, {},
+                     bytes_of(push),
+                     {groups_for(a.width, 4 * kHeldBlock), groups_for(a.height, kHeldBlock), 1});
 }
 
 Done KernelRunner::flow_max(Recorder& recorder, const MotionView& motion, const BufferView& result) {
@@ -138,10 +158,7 @@ Done KernelRunner::deband(Recorder& recorder, const TensorView& rgb) {
   TensorView debanded = rgb;
   debanded.buffer = *work;
   if (auto ok = deband_into(recorder, rgb, debanded); !ok) return ok;
-  const std::array<std::uint32_t, 2> push{rgb.width, rgb.height};
-  const std::array back{*work, rgb.buffer};
-  return detail::run(*pipelines_, recorder, "deband", rgb.precision, std::array{1U}, back, {},
-                     std::as_bytes(std::span(push)), {groups_for(rgb.width), groups_for(rgb.height), 1});
+  return recorder.copy(*work, rgb.buffer);
 }
 
 Done KernelRunner::deband_into(Recorder& recorder, const TensorView& in, const TensorView& out) {
@@ -155,7 +172,7 @@ Done KernelRunner::deband_into(Recorder& recorder, const TensorView& in, const T
   }
   const std::array<std::uint32_t, 2> push{in.width, in.height};
   const std::array buffers{in.buffer, out.buffer};
-  return detail::run(*pipelines_, recorder, "deband", in.precision, std::array{0U}, buffers, {},
+  return detail::run(*pipelines_, recorder, "deband", in.precision, {}, buffers, {},
                      std::as_bytes(std::span(push)), {groups_for(in.width), groups_for(in.height), 1});
 }
 

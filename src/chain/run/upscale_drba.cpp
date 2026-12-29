@@ -1,5 +1,6 @@
 #include "chain/run/upscale_drba.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <string>
@@ -23,8 +24,8 @@ std::expected<void, Refusal> DrbaStage::allocate() {
   for (WorkFrame* frame : {&before_, &after_}) {
     if (auto ok = alloc_planes(backend, frame->rgb, 3, setup_.work_width, setup_.work_height); !ok) return ok;
   }
-  for (auto* input : {&pair01_, &pair12_}) {
-    if (auto ok = alloc_planes(backend, input->planes, kernels::kDistilDrbaInputPlanes, g.padded_width,
+  for (Input& input : inputs_) {
+    if (auto ok = alloc_planes(backend, input.planes, kernels::kDistilDrbaInputPlanes, g.padded_width,
                                g.padded_height);
         !ok)
       return ok;
@@ -183,6 +184,17 @@ std::expected<void, Refusal> DrbaStage::forget_next() {
 
 // --- Network passes ---
 
+DrbaStage::Input& DrbaStage::input_of(const std::array<std::uint64_t, 2>& wanted,
+                                      const std::array<std::uint64_t, 2>& other) {
+  if (const auto held = std::ranges::find(inputs_, wanted, &Input::images); held != inputs_.end())
+    return *held;
+  Input* oldest = nullptr;
+  for (Input& input : inputs_) {
+    if (input.images != other && (oldest == nullptr || input.used < oldest->used)) oldest = &input;
+  }
+  return *oldest;
+}
+
 std::expected<void, Refusal> DrbaStage::fill(Input& input, const WorkFrame& first, const WorkFrame& second,
                                              float u, bool reads_time) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
@@ -213,11 +225,15 @@ std::expected<void, Refusal> DrbaStage::run(const kernels::DrbaCall& call, std::
   const WorkFrame& img0 = call.on_b || !whole ? a : before_;
   const WorkFrame& img1 = call.on_b ? b : a;
   const WorkFrame& img2 = call.on_b && whole ? after_ : b;
-  if (auto ok = fill(pair01_, img0, img1, call.u, true); !ok) return ok;
+  const std::array first{img0.serial, img1.serial}, second{img1.serial, img2.serial};
+  Input& pair01 = input_of(first, second);
+  if (auto ok = fill(pair01, img0, img1, call.u, true); !ok) return ok;
   // The fused network does not read the time plane of pair12.
-  if (auto ok = fill(pair12_, img1, img2, call.u, !setup_.drba_fused); !ok) return ok;
+  Input& pair12 = input_of(second, first);
+  if (auto ok = fill(pair12, img1, img2, call.u, !setup_.drba_fused); !ok) return ok;
+  pair01.used = pair12.used = runs_ + 1;
   encoded_.announce(*setup_.distil_drba, {img0.serial, img1.serial, img2.serial});
-  const std::array inputs{pair01_.planes->tensor(), pair12_.planes->tensor()};
+  const std::array inputs{pair01.planes->tensor(), pair12.planes->tensor()};
   if (auto ok = setup_.backend->enqueue(*setup_.distil_drba, inputs, results); !ok) {
     encoded_.forget();
     return blame_stage(std::move(ok), kMotionRefusalKey);

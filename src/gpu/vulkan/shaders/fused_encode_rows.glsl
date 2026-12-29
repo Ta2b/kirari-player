@@ -139,8 +139,14 @@ void write_colours(Asked a, Spot at) {
   const int c = column(at, feature());
   if (at.y < 0 || c < 0 || c >= columns || feature() - EDGE >= USEFUL) return;
   const vec2 r = pixels_from(a.of[0]), g = pixels_from(a.of[1]), b = pixels_from(a.of[2]);
-  [[unroll]] for (int k = 0; k < 2; ++k)
-    imageStore(colours, ivec2(2 * c + k, 2 * at.y + int(MATRIX_LANE / 16u)), uvec4(ten_bits(vec3(r[k], g[k], b[k]))));
+  [[unroll]] for (int k = 0; k < 2; ++k) {
+    const ivec2 p = ivec2(2 * c + k, 2 * at.y + int(MATRIX_LANE / 16u));
+    const uvec4 code = uvec4(ten_bits(vec3(r[k], g[k], b[k])));
+    imageStore(colours, p, code);
+#ifdef KIRARI_FIRST_AT
+    if (in_first(p)) imageStore(first_colours, first_place(p), code);
+#endif
+  }
 }
 #endif
 

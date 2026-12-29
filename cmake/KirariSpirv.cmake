@@ -88,7 +88,8 @@ set(KIRARI_SPIRV_TABLES_PASSES
 # slower). Each spirv-opt -O unrolls the innermost loops alone, and they are nested three deep; then each matrix
 # of the array of weights becomes a variable of its own.
 set(KIRARI_SPIRV_UNROLLED net_conv_relay_c48 net_conv_relay_c64 net_conv_relay_c48_by8 net_conv_relay_c64_by8
-    net_conv_relay_c48_emulated net_conv_relay_c64_emulated net_conv_relay_end_c48 net_conv_relay_end_c48_emulated
+    net_conv_relay_c48_emulated net_conv_relay_c64_emulated net_conv_relay_end_c48 net_conv_relay_end_c48_by8
+    net_conv_relay_end_c48_emulated
     net_conv_relay_c48_planes net_conv_relay_c64_planes net_conv_relay_c48_planes_by8
     net_conv_relay_c64_planes_by8 net_conv_relay_c48_planes_emulated net_conv_relay_c64_planes_emulated
     net_conv_block_end_c48 net_conv_block_end_c64 net_conv_block_end_c48_by8 net_conv_block_end_c64_by8
@@ -111,8 +112,9 @@ set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16 net_conv_re
 # The same compiler takes seconds rather than tens of them over gmflow_attention_matrix as glslc writes it, for
 # code as fast; and under Windows, where a program has a stack of 1 MB, the optimiser overflows it on the
 # variant by eight.
-set(KIRARI_SPIRV_PLAIN net_conv_held_wino_f16p net_conv_held_wino_f16 net_conv_held_stride_f16p
-    net_conv_held_separable_f16p gmfss_ifnet_tables_held
+set(KIRARI_SPIRV_PLAIN artcnn_held_head artcnn_held_tail
+    net_conv_held_wino_f16p net_conv_held_wino_f16 net_conv_held_stride_f16p
+    net_conv_held_separable_f16p gmfss_ifnet_tables_held drba_fused_glue_held
     rife_fused_encode_rows rife_fused_encoding_held rife_fused_finish_held rife_fused_glue_held rife_fused_tables_held
     net_conv_held_sums_f16 net_conv_held_sums_f16_by8 drba_fused_glue_teams drba_fused_glue_teams_by8 tfix_fused_head_teams
     tfix_fused_head_teams_by8

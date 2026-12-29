@@ -8,9 +8,12 @@
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
 
-layout(local_size_x = 16, local_size_y = 16) in;
+layout(local_size_x = 8, local_size_y = 16) in;  // four elements of a row per invocation
+
+layout(constant_id = 0) const bool FOURS = false;  // rows of the tensor by four elements
 
 layout(std430, binding = 0) writeonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
+layout(std430, binding = 0) writeonly buffer InputFours { KIRARI_TENSOR4 v[]; } input_fours;
 layout(std430, binding = 1) readonly buffer Params { float t; } params;
 
 layout(push_constant) uniform Push {
@@ -25,19 +28,27 @@ float rife_mesh(uint i, uint n) {
   return m;
 }
 
-void store(int channel, uint i, float value) {
-  input_planes.v[uint(channel) * pc.width * pc.height + i] = KIRARI_TENSOR(value);
+// The four elements from i of a plane, whose width is a multiple of RIFE's padding.
+void store(int channel, uint i, vec4 value) {
+  uint first = uint(channel) * pc.width * pc.height + i;
+  if (FOURS) {
+    input_fours.v[first >> 2] = KIRARI_TENSOR4(value);
+    return;
+  }
+  for (uint k = 0u; k < 4u; ++k) input_planes.v[first + k] = KIRARI_TENSOR(value[k]);
 }
 
 void main() {
-  uint x = gl_GlobalInvocationID.x;
+  uint x = 4u * gl_GlobalInvocationID.x;
   uint y = gl_GlobalInvocationID.y;
   if (x >= pc.width || y >= pc.height) return;
   uint i = y * pc.width + x;
-  store(KIRARI_RIFE_CHANNEL_TIME, i, params.t);
+  store(KIRARI_RIFE_CHANNEL_TIME, i, vec4(params.t));
   if (pc.planes < uint(KIRARI_RIFE_INPUT_CHANNELS)) return;
-  store(KIRARI_RIFE_CHANNEL_MESH_X, i, rife_mesh(x, pc.width));
-  store(KIRARI_RIFE_CHANNEL_MESH_Y, i, rife_mesh(y, pc.height));
-  store(KIRARI_RIFE_CHANNEL_STEP_X, i, 2.0 / float(pc.width - 1u));
-  store(KIRARI_RIFE_CHANNEL_STEP_Y, i, 2.0 / float(pc.height - 1u));
+  store(KIRARI_RIFE_CHANNEL_MESH_X, i,
+        vec4(rife_mesh(x, pc.width), rife_mesh(x + 1u, pc.width), rife_mesh(x + 2u, pc.width),
+             rife_mesh(x + 3u, pc.width)));
+  store(KIRARI_RIFE_CHANNEL_MESH_Y, i, vec4(rife_mesh(y, pc.height)));
+  store(KIRARI_RIFE_CHANNEL_STEP_X, i, vec4(2.0 / float(pc.width - 1u)));
+  store(KIRARI_RIFE_CHANNEL_STEP_Y, i, vec4(2.0 / float(pc.height - 1u)));
 }

@@ -97,8 +97,8 @@ f16vec2 gathered(uint column, uint word) {
   f16vec2 total;
   [[unroll]] for (uint first = 0u; first < GATHERED; first += run) {
     f16vec2 some = unpackFloat2x16(sums[first * SUMS + at][e]);
-    [[unroll]] for (uint k = first + 1u; k < min(first + run, GATHERED); ++k)
-      some += unpackFloat2x16(sums[k * SUMS + at][e]);
+    [[unroll]] for (uint k = 1u; k < run; ++k)
+      if (first + k < GATHERED) some += unpackFloat2x16(sums[(first + k) * SUMS + at][e]);
     total = first == 0u ? some : total + some;
   }
   return total;

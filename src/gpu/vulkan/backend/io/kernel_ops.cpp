@@ -90,14 +90,15 @@ std::string_view resample_stage(kernels::Filter filter) {
 // --- Object lifetime and submission ---
 
 VulkanKernelOps::VulkanKernelOps(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines,
-                                 BackendQueue& queue)
+                                 BackendQueue& queue, bool f16_math)
     : context_(context),
       memory_(memory),
       pipelines_(pipelines),
       queue_(queue),
-      runner_(context, pipelines),
+      runner_(context, pipelines, f16_math),
       clock_(StageClock::create(context, memory, queue)),
-      destroyed_(context.destroyed()) {
+      destroyed_(context.destroyed()),
+      placed_gone_(context.destroyed()) {
   context_.before_flush([this] { return uploads_wait(); });
 }
 
@@ -183,9 +184,14 @@ std::expected<void, Refusal> VulkanKernelOps::resample(const Tensor& in, kernels
   add_view(key, *src);
   add_view(key, *dst);
   key.add(static_cast<std::uint64_t>(filter));
-  auto rec = recording(key, [&](Recorder& r) { return runner_.resize(r, *src, *dst, filter); });
+  // At equal size a resampling is the identity: the held side of DistilDRBA, SPAN's anchor.
+  const bool same =
+      src->width == dst->width && src->height == dst->height && src->precision == dst->precision;
+  auto rec = recording(key, [&](Recorder& r) {
+    return same ? r.copy(src->buffer, dst->buffer) : runner_.resize(r, *src, *dst, filter);
+  });
   if (!rec) return std::unexpected(rec.error());
-  return submit(resample_stage(filter), **rec);
+  return submit(same ? "copy" : resample_stage(filter), **rec);
 }
 
 std::expected<void, Refusal> VulkanKernelOps::rife_crop(const Tensor& padded, const Tensor& out) {

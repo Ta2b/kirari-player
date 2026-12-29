@@ -51,15 +51,14 @@ Done record_rife_fused_glue_matrix(PipelineCache& pipelines, Recorder& recorder,
     return refuse(RefusalCode::InputMismatch, std::format("fused RIFE: fused glue of block {} refused", k));
   const std::string shader = net::matrix_shader("rife_fused_glue_matrix", cut.form);
   const std::uint32_t tables = tables_before(plan, k);
-  const std::array constants{cut.lanes(), u32(plan.reduce[static_cast<std::size_t>(k)]),
-                             tables,      u32(weights.channels),
+  const std::array constants{cut.lanes(), u32(rife_sampled_reduce(plan, k)), tables, u32(weights.channels),
                              cut.shares,  cut.weights_columns ? 1U : 0U};
   const kernels::FusedDims x = kernels::rife_fused_x(plan, k, textures.height(), textures.width());
   const std::array push{u32(textures.height()), u32(textures.width()), u32(x.height), u32(x.width)};
   const std::array buffers{input, head, weights.weights(), weights.bias()};
   // Block 0 reads no table: any view holds their place.
   std::array<VkImageView, 10> sampled{};
-  auto at = std::ranges::copy(textures.images(first), sampled.begin()).out;
+  auto at = std::ranges::copy(textures.images(first, k), sampled.begin()).out;
   at = std::ranges::copy(textures.flows(), at).out;
   std::ranges::copy(textures.found(static_cast<int>(std::max(tables, 1U)) - 1), at);
   return record_launch(pipelines, recorder,

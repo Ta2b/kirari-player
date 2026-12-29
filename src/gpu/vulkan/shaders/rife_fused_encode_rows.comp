@@ -23,6 +23,8 @@ const uint CORNERS = 1u;
 const uint LAST_TILES = 4u;  // by features around the corner
 const uint LAST_SIZE = 32u;
 const int LAST_STEPS = 7;
+#define KIRARI_FIRST_AT 5
+#include "rife_fused_first.glsl"
 #include "fused_encode_rows.glsl"
 
 layout(rgba16f, binding = 4) writeonly uniform image2D encoding;
@@ -55,6 +57,10 @@ void write_last(uint n, Spot at) {
   const ivec2 texel = ivec2(2 * column(at, x) + 1, 2 * at.y + 1 + int(MATRIX_LANE % 2u));
   const bool given = x - EDGE < USEFUL && texel.y >= 0 && texel.y < pc.height;
   [[unroll]] for (int k = 0; k < 2; ++k)
-    if (given && texel.x + k >= 0 && texel.x + k < pc.width)
-      imageStore(encoding, texel + ivec2(k, 0), vec4(unpackHalf2x16(pair[2 * k]), unpackHalf2x16(pair[2 * k + 1])));
+    if (given && texel.x + k >= 0 && texel.x + k < pc.width) {
+      const ivec2 p = texel + ivec2(k, 0);
+      const vec4 encoded = vec4(unpackHalf2x16(pair[2 * k]), unpackHalf2x16(pair[2 * k + 1]));
+      imageStore(encoding, p, encoded);
+      if (in_first(p)) imageStore(first_encoding, first_place(p), encoded);
+    }
 }

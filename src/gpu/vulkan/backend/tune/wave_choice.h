@@ -48,7 +48,9 @@ std::expected<std::vector<WaveTrial>, Refusal> partial_trials(const lower::Graph
 
 struct WaveTime {
   std::uint32_t waves = 1;
-  double ms = 0.0;  // of the network: the mean of two measurements, in the order a, b, c, c, b, a
+  // Of the network: the mean of two measurements, in the order a, b, c, c, b, a, or the lesser one if they
+  // are far apart.
+  double ms = 0.0;
 };
 
 // The rank of the trial to keep: the first of those as fast as the fastest, within a hundredth, the simplest

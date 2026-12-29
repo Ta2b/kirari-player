@@ -77,6 +77,19 @@ std::expected<BufferView, Refusal> pan_buffer(PipelineCache& pipelines, Recorder
   return pan;
 }
 
+// Whether the rows of an image are halves that start on eight bytes.
+bool in_words(const TensorView& image) {
+  return image.precision == Precision::F16 && image.width % 4 == 0 && image.buffer.offset % 8 == 0;
+}
+
+// Whether a group of the warp reads the points of the motion under it once: they are no more than its pixels.
+// The poses go back and forth along the motion, which amplifies the last bit of what they start from: they
+// read it as they read the rest.
+bool shares_motion(const TensorView& image, const kernels::Window& area, const PoseView& poses) {
+  return !poses.keep && area.width <= static_cast<int>(image.width) &&
+         area.height <= static_cast<int>(image.height);
+}
+
 }  // namespace
 
 Done KernelRunner::rife_constants(Recorder& recorder, const TensorView& input, float t) {
@@ -96,16 +109,18 @@ Done KernelRunner::rife_constants(Recorder& recorder, const TensorView& input, f
 }
 
 Done KernelRunner::rife_constant_planes(Recorder& recorder, const TensorView& input, float t,
-                                        std::uint32_t planes) {
+                                        std::uint32_t planes, bool whole) {
   auto time = recorder.parameter(std::bit_cast<std::uint32_t>(t));
   if (!time) return std::unexpected(time.error());
   const detail::RifeConstantsPush push{input.width, input.height, planes};
   const std::array buffers{input.buffer, *time};
-  return detail::run(*pipelines_, recorder, "rife_constants", input.precision, {}, buffers, {},
-                     bytes_of(push), {groups_for(input.width), groups_for(input.height), 1});
+  const std::array constants{detail::by_fours(input) ? 1U : 0U};
+  return detail::run(*pipelines_, recorder, "rife_constants", input.precision, constants, buffers, {},
+                     bytes_of(push),
+                     {whole ? groups_for(input.width, 32) : 1, whole ? groups_for(input.height) : 1, 1});
 }
 
-Done KernelRunner::rife_time(Recorder& recorder, const TensorView& input, float t) {
+Done KernelRunner::rife_time(Recorder& recorder, const TensorView& input, float t, bool whole) {
   if (!kernels::is_rife_input_planes(input.planes)) {
     return refuse(RefusalCode::InputMismatch,
                   std::format("RIFE instant: {} planes, 11 or 7 expected", input.planes));
@@ -119,7 +134,8 @@ Done KernelRunner::rife_time(Recorder& recorder, const TensorView& input, float 
     return refuse(RefusalCode::FieldOutOfRange, std::format("RIFE instant {} outside ]0, 1[", t));
   }
   // The instant plane alone; a buffer fill would keep t in the recording.
-  return rife_constant_planes(recorder, input, t, static_cast<std::uint32_t>(kernels::kRifeV2InputChannels));
+  return rife_constant_planes(recorder, input, t, static_cast<std::uint32_t>(kernels::kRifeV2InputChannels),
+                              whole);
 }
 
 Done KernelRunner::warp_blend(Recorder& recorder, const TensorView& a, const TensorView& b,
@@ -164,19 +180,25 @@ Done KernelRunner::warp(Recorder& recorder, const TensorView& a, const TensorVie
   auto pan_view = pan_buffer(*pipelines_, recorder, a, b, *time, push.pan_lock != 0U);
   if (!pan_view) return std::unexpected(pan_view.error());
   const BufferView pan = *pan_view;
-  const std::array constants{motion.warp == kernels::RifeWarp::CatmullRom ? 1U : 0U};
-  const std::array<std::uint32_t, 3> groups{groups_for(a.width), groups_for(a.height), 1};
+  const bool cubic = motion.warp == kernels::RifeWarp::CatmullRom;
+  // Catmull-Rom in halves, where the card computes them at full speed.
+  const bool halves =
+      cubic && f16_math_ && context_->caps().enabled.shader_float16 && in_words(a) && in_words(b);
+  const bool shared = shares_motion(a, area, poses);
+  const std::array constants{cubic ? 1U : 0U, halves ? 1U : 0U, shared ? 1U : 0U};
+  const Precision variant = halves ? Precision::F32 : a.precision;  // whose name is whole
+  const std::array<std::uint32_t, 3> groups{groups_for(a.width, 32), groups_for(a.height, 8), 1};
   if (dst == nullptr) {  // warp_blend_ring.comp: the slot bound after the buffers
     const std::array buffers{a.buffer, b.buffer, motion.flow.buffer, motion.mask.buffer, previous,
                              *time,    pan};
     const std::array images{slot};
-    return detail::run(*pipelines_, recorder, "warp_blend_ring", a.precision, constants, buffers, images,
-                       bytes_of(push), groups);
+    return detail::run(*pipelines_, recorder, halves ? "warp_blend_ring_halves" : "warp_blend_ring", variant,
+                       constants, buffers, images, bytes_of(push), groups);
   }
   const std::array buffers{a.buffer, b.buffer, motion.flow.buffer, motion.mask.buffer, dst->buffer, previous,
                            *time,    pan};
-  return detail::run(*pipelines_, recorder, "warp_blend", a.precision, constants, buffers, {}, bytes_of(push),
-                     groups);
+  return detail::run(*pipelines_, recorder, halves ? "warp_blend_halves" : "warp_blend", variant, constants,
+                     buffers, {}, bytes_of(push), groups);
 }
 
 }  // namespace kirari::gpu::vk

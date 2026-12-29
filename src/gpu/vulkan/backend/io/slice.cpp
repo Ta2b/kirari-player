@@ -1,6 +1,6 @@
-// Extensions of the vertical slice (gpu/kernel_ops.h) on RGB tensors already ingested: RIFE's input from two
-// images, then the two measurements read back by the host (pair measurements, largest displacement), queued
-// without waiting then waited for alone, like the CUDA backend.
+// Extensions of the vertical slice (gpu/kernel_ops.h) on RGB tensors already ingested: the two measurements
+// read back by the host (pair measurements, largest displacement), queued without waiting then waited for
+// alone, like the CUDA backend.
 #include <bit>
 #include <chrono>
 #include <cstdint>
@@ -22,10 +22,6 @@ namespace {
 using detail::add_view;
 using detail::tensor_view;
 
-// The border of the filled image is the black of the ingested RGB, 0. The 8-bit luma steps between black and
-// white come from the source's range (kernels::pair_levels), kept at ingestion.
-constexpr float kStudioBlack = 0.0F;
-
 std::unexpected<Refusal> refuse_slice(RefusalCode code, std::string text) {
   return std::unexpected(Refusal{.code = code, .detail = std::move(text)});
 }
@@ -44,99 +40,6 @@ std::expected<Buffer*, Refusal> VulkanKernelOps::readback(std::optional<Buffer>&
   auto made = Buffer::create(context_, memory_, bytes, MemoryUse::Readback);
   if (!made) return std::unexpected(made.error());
   return &buffer.emplace(std::move(*made));
-}
-
-// --- RIFE input ---
-
-namespace {
-
-// The views of rife_input and rife_pair, checked: a, b and the input.
-struct RifeViews {
-  TensorView a;
-  TensorView b;
-  TensorView input;
-};
-
-std::expected<RifeViews, Refusal> rife_views(const Tensor& a, const Tensor& b, float t, const Tensor& input,
-                                             std::string_view op) {
-  if (!(t > 0.0F && t < 1.0F)) {
-    return refuse_slice(RefusalCode::FieldOutOfRange, std::format("{}: instant {} outside ]0, 1[", op, t));
-  }
-  auto va = tensor_view(a, 3, std::format("{}: frame a", op));
-  if (!va) return std::unexpected(va.error());
-  auto vb = tensor_view(b, 3, std::format("{}: frame b", op));
-  if (!vb) return std::unexpected(vb.error());
-  auto vi = tensor_view(input, 0, std::format("{}: input", op));
-  if (!vi) return std::unexpected(vi.error());
-  if (!kernels::is_rife_input_planes(vi->planes)) {
-    return refuse_slice(RefusalCode::ShapeInvalid,
-                        std::format("{}: {} planes, 11 (v1) or 7 (v2) expected", op, vi->planes));
-  }
-  if (va->width != vb->width || va->height != vb->height) {
-    return refuse_slice(RefusalCode::ShapeInvalid,
-                        std::format("{}: two RGB frames of the same size expected", op));
-  }
-  if (!kernels::rife_fits(static_cast<int>(va->width), static_cast<int>(va->height),
-                          static_cast<int>(vi->width), static_cast<int>(vi->height))) {
-    return refuse_slice(RefusalCode::ShapeInvalid,
-                        std::format("{}: 1×{}×H×W tensor expected, multiples of {} at least {}x{}", op,
-                                    vi->planes, kernels::kRifeAlign, va->width, va->height));
-  }
-  return RifeViews{.a = *va, .b = *vb, .input = *vi};
-}
-
-}  // namespace
-
-std::expected<void, Refusal> VulkanKernelOps::rife_input(const Tensor& a, const Tensor& b, float t,
-                                                         const Tensor& input) {
-  auto v = rife_views(a, b, t, input, "rife_input");
-  if (!v) return std::unexpected(v.error());
-  OpKey key;
-  key.add(OpCode::RifeInput);
-  for (const TensorView* view : {&v->a, &v->b, &v->input}) add_view(key, *view);
-  const std::array time{std::bit_cast<std::uint32_t>(t)};
-  auto rec = recording_with(key, time, [&](Recorder& r) -> Done {
-    if (auto ok = runner_.rife_frames(r, v->a, v->b, v->input, kStudioBlack, v->input.planes); !ok) return ok;
-    return runner_.rife_constants(r, v->input, t);
-  });
-  if (!rec) return std::unexpected(rec.error());
-  return submit("RIFE input", **rec);
-}
-
-std::expected<void, Refusal> VulkanKernelOps::rife_pair(const Tensor& a, const Tensor& b, float t,
-                                                        const Tensor& input) {
-  auto v = rife_views(a, b, t, input, "rife_pair");
-  if (!v) return std::unexpected(v.error());
-  OpKey key;
-  key.add(OpCode::RifePair);
-  for (const TensorView* view : {&v->a, &v->b, &v->input}) add_view(key, *view);
-  const std::array time{std::bit_cast<std::uint32_t>(t)};
-  // The images, then the plane of the instant; the mesh written by rife_input stays.
-  auto rec = recording_with(key, time, [&](Recorder& r) -> Done {
-    if (auto ok = runner_.rife_frames(r, v->a, v->b, v->input, kStudioBlack, v->input.planes); !ok) return ok;
-    return runner_.rife_time(r, v->input, t);
-  });
-  if (!rec) return std::unexpected(rec.error());
-  return submit("RIFE input", **rec);
-}
-
-std::expected<void, Refusal> VulkanKernelOps::rife_time(const Tensor& input, float t) {
-  if (!(t > 0.0F && t < 1.0F)) {
-    return refuse_slice(RefusalCode::FieldOutOfRange, std::format("rife_time: instant {} outside ]0, 1[", t));
-  }
-  auto vi = tensor_view(input, 0, "rife_time: input");
-  if (!vi) return std::unexpected(vi.error());
-  if (!kernels::is_rife_input_planes(vi->planes)) {
-    return refuse_slice(RefusalCode::ShapeInvalid,
-                        std::format("rife_time: {} planes, 11 (v1) or 7 (v2) expected", vi->planes));
-  }
-  OpKey key;
-  key.add(OpCode::RifeTime);
-  add_view(key, *vi);
-  const std::array time{std::bit_cast<std::uint32_t>(t)};
-  auto rec = recording_with(key, time, [&](Recorder& r) { return runner_.rife_time(r, *vi, t); });
-  if (!rec) return std::unexpected(rec.error());
-  return submit("RIFE input", **rec);
 }
 
 // --- Pair scores ---

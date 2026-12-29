@@ -33,7 +33,7 @@ using vk::net::detail::HeldWinoShape;
 
 struct Case {
   Layer layer;
-  std::vector<std::uint32_t> tuning;  // outs, parts, across, pairs, run, groups
+  std::vector<std::uint32_t> tuning;  // outs, parts, across, pairs, run, groups, slots
 };
 
 HeldWinoShape shape_of(const Case& c, bool floats = false) {
@@ -44,7 +44,8 @@ HeldWinoShape shape_of(const Case& c, bool floats = false) {
           .across = c.tuning[2],
           .pairs = c.tuning[3],
           .run = c.tuning[4],
-          .floats = floats};
+          .floats = floats,
+          .slots = c.tuning.size() == 7 ? c.tuning[6] : 2};
 }
 
 void check(NetRig& rig, const Case& c, bool signs, bool floats) {
@@ -68,8 +69,9 @@ void check(NetRig& rig, const Case& c, bool signs, bool floats) {
 }
 
 // One strip or several, whole or not, an odd number of rows, more groups than units, a share of the output
-// channels or several, their inputs in one part or in several, an activation read with the image.
-const std::array<Case, 18> kCases{
+// channels or several, their inputs in one part or in several, an activation read with the image; two units
+// in shared memory, or one.
+const std::array<Case, 23> kCases{
     {{{.cin = 32, .cout = 32, .end = End::Same, .h = 9, .w = 70}, {4, 1, 3, 2, 4, 3}},
      {{.cin = 32, .cout = 32, .end = End::Same, .h = 8, .w = 60}, {2, 1, 2, 1, 4, 5}},
      {{.cin = 64, .cout = 64, .end = End::Same, .h = 11, .w = 31}, {4, 2, 2, 2, 4, 2}},
@@ -87,7 +89,12 @@ const std::array<Case, 18> kCases{
      {{.cin = 48, .cout = 48, .end = End::Leaky, .h = 7, .w = 29, .leaky_input = true}, {3, 1, 2, 1, 6, 9}},
      {{.cin = 16, .cout = 4, .end = End::SpaceDcr, .h = 9, .w = 37}, {0, 2, 4, 1, 4, 3}},
      {{.cin = 16, .cout = 4, .end = End::SpaceCrd, .n = 2, .h = 6, .w = 34}, {0, 1, 2, 1, 4, 5}},
-     {{.cin = 32, .cout = 4, .end = End::SpaceDcr, .h = 8, .w = 48}, {0, 2, 3, 1, 4, 2}}}};
+     {{.cin = 32, .cout = 4, .end = End::SpaceDcr, .h = 8, .w = 48}, {0, 2, 3, 1, 4, 2}},
+     {{.cin = 32, .cout = 32, .end = End::Same, .h = 9, .w = 70}, {4, 1, 3, 2, 4, 3, 1}},
+     {{.cin = 96, .cout = 96, .end = End::Same, .h = 5, .w = 40}, {2, 2, 2, 1, 6, 2, 1}},
+     {{.cin = 48, .cout = 48, .end = End::Leaky, .n = 2, .h = 7, .w = 29}, {3, 1, 2, 1, 6, 9, 1}},
+     {{.cin = 128, .cout = 128, .end = End::Residual, .h = 6, .w = 31}, {1, 4, 3, 1, 4, 1, 1}},
+     {{.cin = 192, .cout = 192, .end = End::Same, .h = 3, .w = 9}, {1, 4, 1, 1, 6, 5, 1}}}};
 
 }  // namespace
 
@@ -118,10 +125,13 @@ TEST_CASE("Held Winograd: the shared memory counted is the one declared",
     const HeldWinoShape s = shape_of(c, floats);
     INFO(s.cin << " → " << s.cout << ": " << s.outs << " " << s.parts << " " << s.across << " " << s.pairs);
     CHECK(s.whole());
-    CHECK(
-        spirv_shared_bytes(
-            words, {{10, s.cin}, {13, s.cout}, {30, s.outs}, {32, s.parts}, {33, s.across}, {35, s.pairs}}) ==
-        s.shared_bytes());
+    CHECK(spirv_shared_bytes(words, {{10, s.cin},
+                                     {13, s.cout},
+                                     {30, s.outs},
+                                     {32, s.parts},
+                                     {33, s.across},
+                                     {35, s.pairs},
+                                     {39, s.slots}}) == s.shared_bytes());
   }
 }
 
@@ -160,7 +170,7 @@ TEST_CASE("Held Winograd: the cut of each width", "[vk_backend][net][conv][held_
   // them.
   target.max_shared_memory = 32768;
   target.compute_units = 0;
-  CHECK(cut(192) == Cut{2, 2, 1, 1, 6, 32});
+  CHECK(cut(192) == Cut{2, 2, 2, 1, 6, 32, 1});
   CHECK(cut(128) == Cut{2, 2, 2, 1, 4, 32});
   // Not in small groups, nor on a card that is not offered the weights kept in registers.
   target.max_workgroup_invocations = 256;
@@ -171,8 +181,13 @@ TEST_CASE("Held Winograd: the cut of each width", "[vk_backend][net][conv][held_
   // On floats, twice the registers and twice the shared memory.
   target.resident_floats = true;
   target.max_shared_memory = 49152;
-  CHECK(cut(192) == Cut{1, 4, 1, 1, 6, 32});
-  CHECK(cut(96) == Cut{2, 2, 1, 1, 6, 32});
+  CHECK(cut(192) == Cut{1, 4, 2, 1, 6, 32, 1});
+  CHECK(cut(128) == Cut{1, 4, 3, 1, 4, 32, 1});
+  CHECK(cut(96) == Cut{2, 2, 2, 1, 6, 32, 1});
   CHECK(cut(64) == Cut{2, 2, 2, 1, 4, 32});
   CHECK(cut(32) == Cut{4, 1, 3, 1, 4, 32});
+  target.max_shared_memory = 32768;
+  CHECK(cut(192) == Cut{1, 4, 1, 1, 6, 32, 1});
+  CHECK(cut(96) == Cut{2, 2, 2, 1, 6, 32, 1});
+  CHECK(cut(64) == Cut{2, 2, 3, 1, 4, 32, 1});
 }

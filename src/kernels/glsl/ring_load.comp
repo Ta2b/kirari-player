@@ -1,0 +1,37 @@
+#version 450
+// Read of an RGBA16 UNORM image (core/ring.h) into a planar RGB tensor: the inverse of ring_store, for the
+// source image that the grade rendered off screen (chain/run/source_grade.h). Each code c returns c / 65535,
+// alpha ignored. Four pixels of a row per invocation.
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+
+layout(local_size_x = 8, local_size_y = 16) in;
+
+layout(constant_id = 0) const bool FOURS = false;  // rows of the tensor by four elements
+
+layout(std430, binding = 0) writeonly buffer Rgb { KIRARI_TENSOR v[]; } rgb;
+layout(std430, binding = 0) writeonly buffer RgbFours { KIRARI_TENSOR4 v[]; } rgb_fours;
+layout(binding = 1, rgba16) uniform readonly image2D slot;
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+} pc;
+
+void main() {
+  uvec2 p = uvec2(4u * gl_GlobalInvocationID.x, gl_GlobalInvocationID.y);
+  if (p.x >= pc.width || p.y >= pc.height) return;
+  uint plane = pc.width * pc.height;
+  uint i = p.y * pc.width + p.x;
+  uint count = min(4u, pc.width - p.x);
+  vec4 texels[4] = vec4[4](vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0));
+  for (uint k = 0u; k < count; ++k) texels[k] = imageLoad(slot, ivec2(p.x + k, p.y));
+  for (uint c = 0u; c < 3u; ++c) {
+    if (FOURS) {
+      rgb_fours.v[(c * plane + i) >> 2] =
+          KIRARI_TENSOR4(vec4(texels[0][c], texels[1][c], texels[2][c], texels[3][c]));
+      continue;
+    }
+    for (uint k = 0u; k < count; ++k) rgb.v[c * plane + i + k] = KIRARI_TENSOR(texels[k][c]);
+  }
+}

@@ -41,6 +41,8 @@ layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
 layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
 layout(r32ui, binding = 3) writeonly uniform uimage2D colors;  // read back as A2B10G10R10
 layout(rgba16f, binding = 4) writeonly uniform image2D encoding;
+#define KIRARI_FIRST_AT 5
+#include "rife_fused_first.glsl"
 
 layout(push_constant) uniform Push {
   uint height;  // of the image, even
@@ -193,8 +195,14 @@ void write_texels(uvec4 pair) {
     const vec3 v = vec3(float(colour[k]), float(colour[2 + k]), float(colour[4 + k]));
     const uvec3 code = uvec3(roundEven(clamp(v, 0.0, 1.0) * 1023.0));
     const ivec2 at = texel + ivec2(k, 0);
-    imageStore(colors, at, uvec4(code.r | (code.g << 10u) | (code.b << 20u), 0u, 0u, 0u));
-    imageStore(encoding, at, vec4(unpackHalf2x16(pair[2 * k]), unpackHalf2x16(pair[2 * k + 1])));
+    const uvec4 texel_code = uvec4(code.r | (code.g << 10u) | (code.b << 20u), 0u, 0u, 0u);
+    const vec4 encoded = vec4(unpackHalf2x16(pair[2 * k]), unpackHalf2x16(pair[2 * k + 1]));
+    imageStore(colors, at, texel_code);
+    imageStore(encoding, at, encoded);
+    if (in_first(at)) {
+      imageStore(first_colours, first_place(at), texel_code);
+      imageStore(first_encoding, first_place(at), encoded);
+    }
   }
 }
 

@@ -1,0 +1,187 @@
+#version 450
+// Fused DistilDRBA, the input X_2 of the last block and its first Conv in one launch, for the cards without cooperative
+// matrices whose registers hold the weights of the layer: 109 channels to 48, stride 2, on packed halves
+// (held_stride.glsl). In two parts, as the glues by teams (drba_fused_glue_teams.comp): the 57 channels of the images,
+// whose sums are kept from one instant to the next, then the 52 that depend on the instant, added to them. The points
+// of X_2 that a row of the output brings are sampled a step ahead, behind the products, and only go through shared
+// memory.
+//
+// To be compiled without spirv-opt, as net_conv_held_wino_f16p.comp.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_TENSOR_F16
+#include "tensor.glsl"
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+
+layout(local_size_x_id = 1) in;
+layout(constant_id = 1) const uint LANES = 192;  // 32 for eight output channels
+layout(constant_id = 3) const uint ROUNDS = 1;
+
+layout(std430, binding = 1) buffer Kept { uint v[]; } kept;  // the sums of the images, biases included, as the output
+layout(std430, binding = 2) writeonly buffer Head { uint v[]; } head;        // Nhwc16, two channels per word
+layout(std430, binding = 3) readonly buffer Weights { uvec4 v[]; } weights;  // [four registers][invocation]
+layout(std430, binding = 4) readonly buffer Bias { float v[]; } bias;        // then the slope of the LeakyRelu
+#define KIRARI_SAMPLED_AT 5
+#include "drba_fused_glue.glsl"  // COLD: the part of the images
+
+const uint PAIRS = COLD == 1u ? 29u : 26u, SEATS = 32u, OWNERS = LANES / SEATS;
+#include "held_stride.glsl"
+
+// The list of rows: a strip of the output after the other.
+int rows, columns;  // of the output
+struct Spot {
+  int strip, row;
+};
+Spot spot(int p) { return Spot(p / rows, p % rows); }
+Spot after(Spot s) { return s.row + 1 < rows ? Spot(s.strip, s.row + 1) : Spot(s.strip + 1, 0); }
+
+// --- X_2 ---
+//
+// A run of 32 invocations takes some of the channels of the points of a step, so that a subgroup samples alike.
+const uint RUN = 32u, POINTS = 2u * SEEN;
+bool there;
+vec2 centre;
+vec4 flow;
+float half_tau;
+uint side;
+uint made[8];
+
+void ask_flows(Spot s, bool listed) {
+  const uint point = gl_LocalInvocationIndex % RUN;
+  const int x = s.strip * int(2u * COLS) - 1 + int(point % SEEN);
+  const uint y = uint(s.row) * 2u + point / SEEN;
+  there = listed && point < POINTS && x >= 0 && x < int(pc.width);
+  if (!there) return;
+  centre = vec2(x, y) + 0.5;
+  if (COLD == 0u) flow = x_flow(centre);
+}
+
+void four(uint at, vec4 v) {
+  made[at] = packHalf2x16(v.xy);
+  made[at + 1u] = packHalf2x16(v.zw);
+}
+
+// The words of a run, and how many.
+void ask_point() {
+  [[unroll]] for (uint k = 0u; k < 8u; ++k) made[k] = 0u;
+  if (!there) return;
+  const uint run = gl_LocalInvocationIndex / RUN;
+  if (COLD == 1u) {
+    if (run < 3u) {
+      [[unroll]] for (uint q = 0u; q < 4u; ++q) four(2u * q, encoding_at(run, q, centre));
+    } else if (run == 3u) {
+      const vec3 a = color_at(0u, centre), b = color_at(1u, centre), c = color_at(2u, centre);
+      four(0u, vec4(a, b.r));
+      four(2u, vec4(b.gb, c.rg));
+      made[4] = packHalf2x16(vec2(c.b, 0.0));
+    }
+    return;
+  }
+  const vec2 middle = centre + flow.xy, other = centre + flow.zw;
+  if (run == 0u) {
+    four(0u, encoding_at(1u, 0u, middle));
+    four(2u, encoding_at(1u, 1u, middle));
+  } else if (run == 1u) {
+    four(0u, encoding_at(1u, 2u, middle));
+    four(2u, encoding_at(1u, 3u, middle));
+  } else if (run == 2u) {
+    four(0u, encoding_at(side, 0u, other));
+    four(2u, encoding_at(side, 1u, other));
+  } else if (run == 3u) {
+    four(0u, encoding_at(side, 2u, other));
+    four(2u, encoding_at(side, 3u, other));
+  } else if (run == 4u) {
+    const vec3 a = color_at(1u, middle), b = color_at(side, other);
+    four(0u, vec4(a, b.r));
+    made[2] = packHalf2x16(b.gb);
+    four(3u, flow);
+  } else if (run == 5u) {
+    const float f[9] = x_found(centre);
+    four(0u, vec4(2.0 * half_tau, f[0], f[1], f[2]));
+    four(2u, vec4(f[3], f[4], f[5], f[6]));
+    made[4] = packHalf2x16(vec2(f[7], f[8]));
+  }
+}
+
+void put_point() {
+  const uint point = gl_LocalInvocationIndex % RUN, run = gl_LocalInvocationIndex / RUN;
+  if (point >= POINTS) return;
+  const uint column = point % SEEN, word = point / SEEN * 2u + column % 2u;
+  const uint first = COLD == 1u ? 8u * run : (run < 5u ? 4u * run : 21u);
+  const uint count = COLD == 1u ? (run < 3u ? 8u : (run == 3u ? 5u : 0u)) : (run < 4u ? 4u : (run < 6u ? 5u : 0u));
+  [[unroll]] for (uint k = 0u; k < 8u; ++k)
+    if (k < count) inputs[(first + k) * QUADS + column / 2u][word] = made[k];
+}
+
+// --- The output ---
+
+f16vec2 base;     // the biases of the invocation's two outputs
+float16_t slope;  // of the LeakyRelu
+
+f16vec2 above() {
+  if (gl_LocalInvocationIndex >= COLS * WORDS) return f16vec2(0.0);
+  return gathered(gl_LocalInvocationIndex / WORDS, gl_LocalInvocationIndex % WORDS);
+}
+
+void finish(Spot s, f16vec2 v) {
+  const uint x = uint(s.strip) * COLS + gl_LocalInvocationIndex / WORDS;
+  if (gl_LocalInvocationIndex >= COLS * WORDS || x >= uint(columns)) return;
+  const uint at = (uint(s.row) * uint(columns) + x) * WORDS + gl_LocalInvocationIndex % WORDS;
+  if (COLD == 1u) {
+    kept.v[at] = packFloat2x16(v + base);
+    return;
+  }
+  v += unpackFloat2x16(kept.v[at]);
+  head.v[at] = packFloat2x16(f16vec2(v.x < float16_t(0.0) ? v.x * slope : v.x, v.y < float16_t(0.0) ? v.y * slope : v.y));
+}
+
+void main() {
+  rows = int(pc.height / 2u);
+  columns = int(pc.width / 2u);
+  const int list = (columns + int(COLS) - 1) / int(COLS) * rows;
+  const int group = int(gl_WorkGroupID.x), groups = int(gl_NumWorkGroups.x);
+  const int from = group * (list / groups) + min(group, list % groups);
+  const int end = from + list / groups + (group < list % groups ? 1 : 0);
+  if (from == end) return;
+
+  [[unroll]] for (uint k = 0u; k < HELD / 4u; ++k) {
+    const uvec4 v = weights.v[k * LANES + gl_LocalInvocationIndex];
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) held[4u * k + e] = unpackFloat2x16(v[e]);
+  }
+  const uint channel = gl_LocalInvocationIndex % WORDS * 2u;
+  base = f16vec2(bias.v[channel], bias.v[channel + 1u]);
+  slope = float16_t(bias.v[2u * WORDS]);
+  if (COLD == 0u) {
+    half_tau = x_half_tau();
+    side = drba_side(half_tau);
+  }
+
+  // The step before the first one only makes the sums that it leaves to it.
+  Spot leaves, here = spot(max(from - 1, 0)), enters = spot(from);  // of the steps p - 1, p and p + 1
+  ask_flows(here, from > 0);
+  ask_point();
+  put_point();
+  barrier();
+  begin_strip();
+  [[dont_unroll]] for (int p = from - 1; p < end; ++p) {
+    read_inputs();
+    const f16vec2 sums_above = above();
+    ask_flows(enters, p + 1 < end);
+    barrier();
+    if (here.row == 0) begin_strip();
+    multiply(0u);
+    if (p > from) finish(leaves, sums_above);
+    multiply(1u);
+    ask_point();
+    multiply(2u);
+    multiply(3u);
+    leave_sums();
+    put_point();
+    barrier();
+    leaves = here;
+    here = enters;
+    enters = after(enters);
+  }
+  finish(leaves, above());
+}

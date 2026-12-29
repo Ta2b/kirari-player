@@ -1,0 +1,79 @@
+#version 450
+// Separable resampling (Spline36, bilinear, Area or the ingestion's reductions) of a planar image, a plane per
+// gl_WorkGroupID.z: a group renders SIDE × TALL pixels, first along the rows of the source under them, kept in
+// shared memory, then along the columns. The tables (start, weights) come from the host (zimg's compute_filter,
+// spec/resample.h); the source index goes through mirror_index. Sums from j = 0 to taps − 1, from 0, without
+// FMA. Reference: kernels/ref/resample.cpp. KIRARI_TO_F16, KIRARI_FROM_F16: float on the other side.
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+#include "kirari_kernels_spec.glsl"
+#include "common.glsl"
+
+#if defined(KIRARI_TO_F16) || defined(KIRARI_FROM_F16)
+#extension GL_EXT_shader_16bit_storage : require
+#endif
+#ifdef KIRARI_FROM_F16
+#define KIRARI_SOURCE float16_t
+#else
+#define KIRARI_SOURCE KIRARI_TENSOR
+#endif
+#ifdef KIRARI_TO_F16
+#define KIRARI_TARGET float16_t
+#else
+#define KIRARI_TARGET KIRARI_TENSOR
+#endif
+
+layout(local_size_x = 32, local_size_y = 8) in;
+
+layout(constant_id = 0) const uint TAPS_X = 1u;
+layout(constant_id = 1) const uint TAPS_Y = 1u;
+layout(constant_id = 2) const uint TALL = 8u;  // rows a group renders
+layout(constant_id = 3) const uint ROWS = 8u;  // rows of the source that it reads at most
+const uint SIDE = gl_WorkGroupSize.x;
+
+layout(std430, binding = 0) readonly buffer Source { KIRARI_SOURCE v[]; } src;
+layout(std430, binding = 1) readonly buffer StartX { int start[]; } x_starts;
+layout(std430, binding = 2) readonly buffer WeightsX { float w[]; } x_weights;
+layout(std430, binding = 3) readonly buffer StartY { int start[]; } y_starts;
+layout(std430, binding = 4) readonly buffer WeightsY { float w[]; } y_weights;
+layout(std430, binding = 5) writeonly buffer Target { KIRARI_TARGET v[]; } dst;
+
+layout(push_constant) uniform Push {
+  uint src_width;
+  uint src_height;
+  uint width;
+  uint height;
+} pc;
+
+shared float rows[ROWS * SIDE];
+
+void main() {
+  uint x = gl_GlobalInvocationID.x;
+  uint column = gl_LocalInvocationID.x;
+  uint plane = gl_WorkGroupID.z;
+  uint top = gl_WorkGroupID.y * TALL;
+  uint bottom = min(top + TALL, pc.height);  // past the last row rendered
+  int first = y_starts.start[top];
+  uint count = uint(y_starts.start[bottom - 1u] - first) + TAPS_Y;
+  if (x < pc.width) {
+    int left = x_starts.start[x];
+    for (uint row = gl_LocalInvocationID.y; row < count; row += gl_WorkGroupSize.y) {
+      uint y = uint(mirror_index(first + int(row), int(pc.src_height)));
+      uint at = (plane * pc.src_height + y) * pc.src_width;
+      precise float a = 0.0;
+      for (uint j = 0u; j < TAPS_X; ++j) {
+        uint sx = uint(mirror_index(left + int(j), int(pc.src_width)));
+        a += x_weights.w[x * TAPS_X + j] * float(src.v[at + sx]);
+      }
+      rows[row * SIDE + column] = a;
+    }
+  }
+  barrier();
+  if (x >= pc.width) return;
+  for (uint y = top + gl_LocalInvocationID.y; y < bottom; y += gl_WorkGroupSize.y) {
+    uint row = uint(y_starts.start[y] - first);
+    precise float a = 0.0;
+    for (uint j = 0u; j < TAPS_Y; ++j) a += y_weights.w[y * TAPS_Y + j] * rows[(row + j) * SIDE + column];
+    dst.v[(plane * pc.height + y) * pc.width + x] = KIRARI_TARGET(a);
+  }
+}

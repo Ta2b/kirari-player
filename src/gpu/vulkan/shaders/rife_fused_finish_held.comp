@@ -13,7 +13,9 @@
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_KHR_shader_subgroup_shuffle : require
 
-layout(local_size_x = 32) in;
+// Four strips side by side: their rows of 64 pixels cost less to write than those of 16 (a T4: 1.01 -> 0.83 ms).
+layout(local_size_x = 128) in;
+const uint SIDE = 4u;
 layout(constant_id = 0) const uint MOTION = 0;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
@@ -87,7 +89,7 @@ void main() {
   const int end = from + list / groups + (group < list % groups ? 1 : 0);
   if (from == end) return;
 
-  [[unroll]] for (uint k = 0u; k < SHARE / 4u; ++k) hold(k, weights.v[k * LANES + gl_LocalInvocationIndex]);
+  [[unroll]] for (uint k = 0u; k < SHARE / 4u; ++k) hold(k, weights.v[k * LANES + lane]);
   f16vec2 base[MOST], own[MOST];
   [[unroll]] for (uint v = 0u; v < VALUES; ++v) {
     base[v] = f16vec2(bias.v[pair * VALUES + v]);

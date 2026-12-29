@@ -3,6 +3,7 @@
 #include "kernels/ref/warp.h"
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <vector>
@@ -155,6 +156,44 @@ TEST_CASE("warp: frames read in Catmull-Rom (warp_blend, CUBIC), in float16", "[
   Pair half = synthetic_pair(80, 60, 64, 64, {.x = 4, .y = 6, .width = 40, .height = 30}, Precision::F16);
   half.motion.warp = k::RifeWarp::CatmullRom;
   check_warp(rig, half, 0.5F, Precision::F16);
+}
+
+TEST_CASE("warp: Catmull-Rom in halves keeps the picture of the reference", "[vk_compute][warp]") {
+  Rig rig = make_rig();
+  require_f16(rig);
+  // The motion at half the picture's size, whose reach brings pixels in from outside; every start in the
+  // words.
+  constexpr int kW = 640, kH = 360;
+  Pair pair =
+      synthetic_pair(kW, kH, 384, 192, {.x = 32, .y = 6, .width = 320, .height = 180}, Precision::F16);
+  pair.motion.warp = k::RifeWarp::CatmullRom;
+  for (const float t : {0.5F, 0.3F}) {
+    const auto want = t == 0.5F ? k::ref::warp_blend(pair.a, pair.b, pair.motion)
+                                : k::ref::warp_blend_at(pair.a, pair.b, pair.motion, t);
+    REQUIRE(want);
+    TensorBuffer a = upload_rgb(rig, pair.a, Precision::F16);
+    TensorBuffer b = upload_rgb(rig, pair.b, Precision::F16);
+    TensorBuffer flow = upload_planes(rig, pair.motion.flow, Precision::F16);
+    const std::array mask_plane{pair.motion.mask};
+    TensorBuffer mask = upload_planes(rig, mask_plane, Precision::F16);
+    TensorBuffer dst = tensor_target(rig, kW, kH, 3, Precision::F16);
+    const MotionView motion{
+        .flow = flow.view, .mask = mask.view, .area = pair.motion.area, .warp = pair.motion.warp};
+    record_and_run(
+        rig, [&](Recorder& r) { return rig.kernels().warp_blend(r, a.view, b.view, motion, t, dst.view); });
+    const k::RgbImage got = download_rgb(rig, dst);
+    double squares = 0.0;
+    for (std::size_t c = 0; c < got.planes.size(); ++c) {
+      for (std::size_t i = 0; i < got.planes[c].data.size(); ++i) {
+        const double e = got.planes[c].data[i] - want->planes[c].data[i];
+        squares += e * e;
+      }
+    }
+    const double psnr = -10.0 * std::log10(squares / (3.0 * kW * kH));
+    CAPTURE(t, psnr, max_abs_diff(got, *want));
+    CHECK(psnr >= 70.0);
+    CHECK(max_abs_diff(got, *want) <= k::tolerance::kWarp);
+  }
 }
 
 TEST_CASE("warp: float16 tensors", "[vk_compute][warp]") {

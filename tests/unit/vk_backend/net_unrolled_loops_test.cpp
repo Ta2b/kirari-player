@@ -18,12 +18,10 @@ namespace {
 using namespace kirari::gpu::vk;
 
 // The modules that keep such a loop.
-constexpr std::array<std::string_view, 10> kApart = {
+constexpr std::array<std::string_view, 8> kApart = {
     // To rewrite: the cells of a group, or the steps of a row.
     "net_conv_held_wino_f16p",
     "net_conv_held_wino_f16",
-    "net_conv_held_stride_f16p",
-    "rife_fused_glue_held",
     // A loop in every version: the packs of a slice of the input channels.
     "net_conv_f16p",
     // Without spirv-opt, which would replace the variables that hold their constants: Valve's products, which

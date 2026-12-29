@@ -26,6 +26,7 @@
 #include "gpu/vulkan/backend/nets/drba/end.h"
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
 #include "gpu/vulkan/backend/nets/drba/glue.h"
+#include "gpu/vulkan/backend/nets/drba/held.h"
 #include "gpu/vulkan/backend/nets/drba/textures.h"
 #include "gpu/vulkan/backend/nets/rife/ends.h"
 #include "gpu/vulkan/compute/buffer.h"
@@ -85,7 +86,8 @@ DrbaTextures textures_of(NetRig& rig, const kernels::ref::DrbaFusedState& state,
     const Buffer got = half_buffer(rig, reduced);
     run_recorded(rig, [&](Recorder& r) {
       return record_drba_fused_reduce(*rig.pipelines, r, textures, slot,
-                                      require_value(images.view(2 * n * image, 2 * image)), got.view());
+                                      require_value(images.view(2 * n * image, 2 * image)),
+                                      {.width = state.width, .height = state.height}, got.view());
     });
     const auto from = want.begin() + static_cast<std::ptrdiff_t>(n * reduced);
     double worst = 0.0;
@@ -334,26 +336,28 @@ TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the refer
 
 namespace {
 
-// The glue of block k by teams on a trio whose image 0 is in slot first, against the reference followed by
+// A glue in two parts of block k, on a trio whose image 0 is in slot first, against the reference followed by
 // the Conv in double: the sums of the images once, then two instants, one on each side of the middle image.
-void check_teams(NetRig& rig, kernels::ref::DrbaFusedState& state, const DrbaTextures& textures,
-                 unsigned first, int k, const DrbaGlueCut& cut) {
+// make: the weights of a part of a head; sums: the bytes that are kept for so many outputs; record(recorder,
+// part, buffers, weights).
+template <class Make, class Sums, class Record>
+void check_glue(NetRig& rig, kernels::ref::DrbaFusedState& state, int k, const Make& make, const Sums& bytes,
+                const Record& record) {
   const kernels::DrbaFusedDims x = kernels::drba_fused_x(k, state.height, state.width);
   const int channels = std::array{96, 64, 48}.at(static_cast<std::size_t>(k));  // those of the model
   std::mt19937 rng(20261225U + static_cast<std::uint32_t>(k));
   const net::ConvHead head = random_conv(x.channels, channels, 0.2F, rng);
-  const TakenWeights images = uploaded(rig, drba_glue_weights(head, DrbaGluePart::Images), channels);
-  const TakenWeights instant = uploaded(rig, drba_glue_weights(head, DrbaGluePart::Instant), channels);
+  const TakenWeights images = uploaded(rig, make(head, DrbaGluePart::Images), channels);
+  const TakenWeights instant = uploaded(rig, make(head, DrbaGluePart::Instant), channels);
   const auto points = static_cast<std::size_t>(x.height / 2 * (x.width / 2) * channels);
-  const std::int64_t sums = drba_glue_kept_bytes(k, state.height, state.width, channels);
+  const std::int64_t sums = bytes(channels);
   const Buffer kept = half_buffer(rig, static_cast<std::size_t>(sums) / 2);
   // What follows the output is left as it was.
   const Buffer out = upload_half(rig, std::vector<double>(points + 64, 7.0));
   const auto run = [&](DrbaGluePart part, const BufferView& pair01) {
     run_recorded(rig, [&](Recorder& r) {
-      return record_drba_fused_glue_teams(*rig.pipelines, r, textures, k, part, first,
-                                          {.kept = kept.view(), .pair01 = pair01, .head = out.view()},
-                                          part == DrbaGluePart::Images ? images : instant, cut);
+      return record(r, part, DrbaGlueBuffers{.kept = kept.view(), .pair01 = pair01, .head = out.view()},
+                    part == DrbaGluePart::Images ? images : instant);
     });
   };
   run(DrbaGluePart::Images, {});
@@ -368,15 +372,58 @@ void check_teams(NetRig& rig, kernels::ref::DrbaFusedState& state, const DrbaTex
     double worst = 0.0;
     const double score = psnr_of(
         got, head_conv_of(head, kernels::ref::drba_fused_block_input(state, k), x.height, x.width), worst);
-    INFO("block " << k << " of " << state.width << "x" << state.height << ", tau " << tau << ", slot "
-                  << first << ", " << cut.feeders << " feeders, " << cut.groups << " groups, "
-                  << std::string(form_name(cut.form)) << ": PSNR " << score << " dB, maximal deviation "
-                  << worst);
+    INFO("block " << k << " of " << state.width << "x" << state.height << ", tau " << tau << ": PSNR "
+                  << score << " dB, maximal deviation " << worst);
     CHECK(score >= 55.0);
   }
 }
 
+void check_teams(NetRig& rig, kernels::ref::DrbaFusedState& state, const DrbaTextures& textures,
+                 unsigned first, int k, const DrbaGlueCut& cut) {
+  INFO("slot " << first << ", " << cut.feeders << " feeders, " << cut.groups << " groups, "
+               << std::string(form_name(cut.form)));
+  check_glue(
+      rig, state, k,
+      [](const net::ConvHead& head, DrbaGluePart part) { return drba_glue_weights(head, part); },
+      [&](int channels) { return drba_glue_kept_bytes(k, state.height, state.width, channels); },
+      [&](Recorder& r, DrbaGluePart part, const DrbaGlueBuffers& buffers, const TakenWeights& weights) {
+        return record_drba_fused_glue_teams(*rig.pipelines, r, textures, k, part, first, buffers, weights,
+                                            cut);
+      });
+}
+
 }  // namespace
+
+TEST_CASE("Fused DistilDRBA: the glue that holds its weights follows the reference and the Conv in double",
+          "[vk_backend][drba_fused][drba_held][parity]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  if (!rig.context->caps().subgroup_shuffle) SKIP("device without subgroup shuffles");
+  constexpr int k = kernels::kDrbaFusedBlocks - 1;
+  struct Size {
+    int height, width;
+    std::uint32_t groups;
+  };
+  // Outputs narrower than a strip, or whose last strip is not whole, or more groups than rows.
+  const std::array sizes{Size{64, 128, 1}, Size{192, 320, 7}, Size{128, 512, 300}};
+  for (unsigned first = 0; const Size& size : sizes) {
+    kernels::ref::DrbaFusedState state = random_state(size.height, size.width, 20261229U + first);
+    const DrbaTextures textures = textures_of(rig, state, first);
+    const DrbaHeldGlueCut cut{.groups = size.groups};
+    INFO("slot " << first << ", " << cut.groups << " groups");
+    check_glue(
+        rig, state, k,
+        [&](const net::ConvHead& head, DrbaGluePart part) { return drba_held_glue_weights(head, part, cut); },
+        [&](int channels) {
+          const kernels::DrbaFusedDims x = kernels::drba_fused_x(k, state.height, state.width);
+          return std::int64_t{2} * channels * (x.height / 2) * (x.width / 2);
+        },
+        [&](Recorder& r, DrbaGluePart part, const DrbaGlueBuffers& buffers, const TakenWeights& weights) {
+          return record_drba_fused_glue_held(*rig.pipelines, r, textures, part, first, buffers, weights, cut);
+        });
+    ++first;
+  }
+}
 
 TEST_CASE("Fused DistilDRBA: the glues by teams follow the reference and the Conv in double",
           "[vk_backend][drba_fused][drba_teams][parity]") {
@@ -423,7 +470,7 @@ TEST_CASE("Fused DistilDRBA: what a device makes of the ends of the blocks",
   CHECK_FALSE(drba_glue_weights(random_conv(109, 48, 1.5F, rng), DrbaGluePart::Images));
   // The key names it, with as many pieces as it leaves.
   const std::array pieces{std::pair{DrbaEnds::Pieces, 7U}, std::pair{DrbaEnds::Matrices, 6U},
-                          std::pair{DrbaEnds::Teams, 3U}};
+                          std::pair{DrbaEnds::Teams, 3U}, std::pair{DrbaEnds::Held, 6U}};
   for (const auto& [ends, count] : pieces) {
     DrbaFusedKey key{
         .height = 1088, .width = 1920, .artifacts = std::vector<std::string>(count, "C:/a"), .ends = ends};

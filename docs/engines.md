@@ -244,8 +244,20 @@ where they pay off:
   With the convolutions of "Weights kept in registers, on cooperative matrices" between them, a new image takes
   9.8 → 5.8 ms on the L4 and 15.9 → 8.6 on the T4 (RIFE 4.22 lite: 10.0 → 5.4 on the L4).
   The glue of a small block waits for the memory of the card rather than for its products: it reads a few pixels in each
-  square of sixteen, all over four images. That of the first block takes 0.28 ms on the L4, and 0.04 if every read falls
-  on the same pixels. More groups or fewer, from 15 to 240, change nothing to it.
+  square of 8 × 8 of four images, and brings nearly all of them (T4: about 500 bytes for a point; block 1 takes 0.29 ms,
+  and 0.05 if its reads touch each other). More groups or fewer, from 15 to 240, change nothing to it. Hence:
+  - the first block, which reads before any flow the same pixels of every image, has them side by side in images of a
+    sixteenth, which the encoder writes with the others (`rife_fused_first.glsl`): same samples, same bits;
+  - on Turing, the images of the pair are laid row after row (`ImageSpec::in_rows`), which halves what a point brings.
+    The other cards keep the driver's order until they are timed. An image that another program could open, or that the
+    host could copy, costs what the driver's order costs.
+  Inputs of the five blocks of RIFE 4.25 at 1080p on the T4: 2.30 → 1.81 ms.
+  Without matrices, what the encoder's last layer and the end of the network cost is their writes, by rows of 16
+  pixels that the groups leave apart from each other: by rows of 64, 1.53 → 1.30 ms for an image and 1.01 → 0.83 for
+  the end (0.47 where it gives the motion), same T4. That end then beats the one through matrices on this card (1.01
+  ms), which takes it too where it makes the image (`rife_target`). Two or four strips side by side in a group slow
+  down every other kernel on held weights: strided layers by 5 to 40 %, the last block's glue by 13 to 40 %, a block's
+  end up to three times.
   An image leaves in a dozen command buffers. With the blocks of RIFE 4.25 and DistilDRBA in a single one, an R9700 gains
   1 to 3 % (3.11 → 3.02 ms and 1.37 → 1.35 at 1080p, one pass each): not kept.
   On that card a created image takes 2.6 to 2.7 ms without the encoder: 1.3 for the layers of the blocks, 0.85 for their
@@ -275,6 +287,8 @@ where they pay off:
   Without matrices, on the cards whose registers hold the weights of a layer, all its pieces sum in float16, unless the
   Precision list is on "Quality · FP32": 14.1 → 5.2 ms per new image on the T4, and 73.8 dB against the exact network
   on sixteen instants of real pictures, instead of 74.3.
+  On NVIDIA's, the head of block 2 runs inside its glue (`nets/drba/held.h`), and the sums of its fixed channels are kept:
+  6.04 → 5.77 ms per new image and 3.84 → 3.62 for another instant of the same ones. Block 1 gains nothing by it.
 - **TemporalFix**: fused by pieces and kernels of its own (`nets/tfix/fused_engine.h`;
   [`temporalfix.md`](temporalfix.md), "Under Vulkan"), with the cached encoder graph as fallback. At 1080p and half
   size, 5.1 → 1.9 ms per window on the L4 and 11.9 → 3.5 on the T4, 20.7 → 6.8 there without matrices.
@@ -362,10 +376,18 @@ where they pay off:
   - `shaders/artcnn.comp`, for the other cards. A group goes down a strip of 64 to 256 columns, and the frame is timed
     cut at several heights; the lanes make the products, paired with float sums under RADV, packed in float16
     elsewhere, in float with "Quality · FP32". On the same crops: 76 to 81 dB with float sums, 70 to 73 dB in float16,
-    about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, on NVIDIA's cards without cooperative
-    matrices, the graph is ahead since its Winograd is held in registers (below), its last layer included: 8.6 ms against
-    13.4 on the T4 with 16 channels and 19.3 against 43.6 with 32. On the L4, before the last layer: 5.5 against 6.5 and
-    14.4 against 21.7.
+    about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, on a T4 without its cooperative
+    matrices, the graph is ahead of it since its Winograd is held in registers (below): 7.64 ms against 13.4 with 16
+    channels and 15.5 against 43.6 with 32.
+  - The kernels on held weights (`held.h`), raced with the lanes where the driver keeps weights in registers
+    (`Target::resident`): the luma and the first two layers in one, `shaders/artcnn_held_head.comp`, the three wide layers
+    by the graph's Winograd, then the last two with the enlarged frame, `shaders/artcnn_held_tail.comp`. Five dispatches
+    for the graph's nine. Same T4, against the graph: 7.64 → 6.60 ms with 16
+    channels, of which 0.8 for the first kernel, 3.4 for the layers and 2.4 for the last one; 15.5 → 13.0 with 32 (1.5, 7.6
+    and 4.2). Their sums are in float16.
+    Tried on the T4 and dropped: the cells of a wide layer shared between teams of lanes that hold the same weights (3 %
+    of the layer), the lanes' kernel with its weights in a uniform buffer (13.7 ms), the first kernel without shared
+    memory, each product reading its weight there (the same time with 16 channels, 3.5 ms with 32).
   - The graph also stays for the GTX 10, whose float16 is slow, for Intel, where the kernel would spill its registers,
     and as the reference of the verdict: there, the color difference, its ×2 bilinear resize, the clips and the final
     add run in one pass (`fuse_luma_chroma`, `net_luma_chroma.comp`), 9 dispatches in all.
@@ -391,6 +413,44 @@ Measured on an RX 6500 (Mesa 26.2.8, ABBA): DistilDRBA 1080p −13 % alone, −2
 spirv-val (`KIRARI_SPIRV_UNCHECKED`); parity runs on lavapipe through the GLSL variant (`…_dot2g_f16`).
 `KIRARI_AB_VK_F16_DOT2=0` turns them off, `1` forces the GLSL variant under the AMD proprietary driver (to be
 measured on a Radeon 860M under Windows).
+
+### The stages around the networks
+
+Per source frame, on a T4 in 1080p with DistilDRBA ×3, the player spent 3.3 ms outside the networks and the warp, far
+more than the bytes read and written cost. What brought it to 1.95 ms:
+
+- the ingestion in one pass (`ingest.comp`): the chroma under 32 × 32 pixels read once, resampled each way in shared
+  memory, where it went through two float images of 8 and 16 MB; 0.71 → 0.31 ms, the same sums in the same order;
+- the reduction likewise (`resample.comp`), a group rendering up to 32 rows from the source rows it keeps:
+  the ingestion to 720p 1.00 → 0.38 ms;
+- a copy at equal size, as under CUDA, where a resampling ran: 0.69 → 0.17 ms;
+- rows read and written by four elements (`by_fours`), one invocation for four pixels: the pair measurements 0.34 →
+  0.15 ms, the instant of RIFE's input 0.11 → 0.07 ms;
+- DistilDRBA's pairs kept from one source frame to the next (`DrbaStage::input_of`): one written instead of four;
+- the frames left where they are for a motion (`KernelOps::rife_frames`, `io/rife_input.cpp`), as under CUDA. The two
+  that made a pair were copied into its input each time, although only the new one is encoded: DistilDRBA's reduction
+  reads it in place, 0.28 → 0.03 ms; RIFE's encoders want it in the planes, alone, 0.28 → 0.17 ms. An instant writes the
+  one value that the engines read instead of a plane, 0.06 → 0.03 ms.
+
+The clock of the card drops as it works less: these figures understate the gain. Tried and dropped: the ring slot
+written by four pixels per invocation (0.18 → 0.28 ms on Turing), the totals of the frame analysis reduced together
+(0.29 → 0.38 ms).
+
+### The warp of a created image
+
+Every created image ends with a warp and blend of the two upscaled frames (`warp_blend.glsl`). In Catmull-Rom, the
+default, a pixel read 96 halves of the frames and 20 of the motion, one by one. Under a card with float16:
+
+- four halves of a row come in two words of eight bytes, wherever they start; the weights of the row, shifted once onto
+  the eight halves of the words, spare the alignment of twelve rows, as in the CUDA warp;
+- the points of the motion under a group of 32 × 8 pixels come in once, to shared memory, but with kept poses, whose
+  steps along the motion amplify its last bit.
+
+Cards without float16 read by words and compute on floats, bit for bit what they gave. On a T4 at 900 MHz, a 3840 × 2160
+ring slot and a motion of 1920 × 1088: 4.80 → 2.94 ms with the motion of the instant (DistilDRBA), 5.26 → 3.41 from the
+middle (RIFE), 2.01 → 1.63 and 2.49 → 2.12 in bilinear. Against the reference on noise, 73 dB. For RDNA 4, ACO (Mesa
+25.2.8) loads 36 times for a pixel instead of 126; not timed there. Of the 2.9 ms, about 2 read the frames. Tried and
+dropped: the frames read by address (no gain), groups of 8 × 8 (4.4 ms) and rows of 128 (3.1 ms).
 
 ### Weights kept in registers
 
@@ -451,16 +511,26 @@ layers of DistilDRBA's blocks need.
 - Precision: reduced, 78 to 87 dB on a layer of RIFE 4.25. What whole networks lose: "Fidelity of the Winograd and
   resident kernels". A kernel of this kind for the first layer of the encoders was not kept: 0.06 ms less on the T4, for
   1 to 2 dB on RIFE's images.
+- Tried and dropped: tiles of 4 × 4 pixels, 36 products for 16 pixels instead of 24 for 8. A quarter fewer products, but
+  each of the invocations that bring pixels in has twice as many: 18 to 113 % slower on the T4 in RIFE's layers.
 - Parity: every cut and epilogue, odd frames and several images against the interpreter, on lavapipe too.
 - **On floats** (`held_wino_float`), for the GeForce GTX 9 and 10, which store float16 without computing it, or at 1/64
   of the speed: the points, the weights and the sums, twice the registers and twice the shared memory, hence half the
   weights in each invocation. The layers stay as close to the reference as the direct kernels. On a T4 without its
-  matrices nor its float16, at 900 MHz, against the kernels in tiles: 607 → 400 µs at 192 channels (34 × 60), 309 → 215
-  at 128, 592 → 330 at 96, 774 → 447 at 64, 1,788 → 940 at 48 and 836 → 390 at 32 (272 × 480); an image of RIFE 4.25 at
-  1080p, 38.1 → 29.0 ms, of RIFE 4.22 lite, 37.4 → 30.5, a new pair of DistilDRBA, 14.8 → 12.4, a window of TemporalFix
-  at half size, 17.4 → 15.0. Not timed on a card of that age. Tried and dropped: a cell more across without the place
-  that keeps the packs in banks of their own (11 to 23 % slower), and twice the invocations to bring the pixels in (10 %
-  less at 96 and 192 channels, more elsewhere).
+  matrices nor its float16, at 900 MHz, against the kernels in tiles: 607 → 390 µs at 192 channels (34 × 60), 309 → 160
+  at 128, 592 → 285 at 96, 774 → 432 at 64, 1,788 → 940 at 48 and 836 → 377 at 32 (272 × 480); an image of RIFE 4.25 at
+  1080p, 38.1 → 27.2 ms, of RIFE 4.22 lite, 37.4 → 27.5, a new pair of DistilDRBA, 14.8 → 10.9, a window of TemporalFix
+  at half size, 17.4 → 14.9. Not timed on a card of that age. Tried and dropped: a cell more across without the place
+  that keeps the packs in banks of their own (11 to 23 % slower), twice the invocations to bring the pixels in (10 %
+  less at 96 and 192 channels, more elsewhere) or to take them out (no gain). Neither did these forms help elsewhere: a
+  kernel of this kind for the 3 × 3 of stride 2 spills (299 against 270 µs for 48 → 96 channels in tiles, 456 against 306
+  for 96 → 192), and weights read as floats for RIFE's first layer and end only add to what the memory must give (2.40 →
+  2.47 ms and 2.5 → 4.6): the conversions of halves cost little there.
+- **One unit in shared memory** instead of two, where two would leave strips a single cell wide: 96 channels and more on
+  floats, or 32 KB. The products read it, then a barrier in the middle of the step lets the next pixels in and the sums
+  out of the registers. At 96 channels, half of a step went to the pixels, whatever the cells across: 330 → 285 µs with
+  two cells, 794 → 541 at 128 channels with three (68 × 120), 406 → 390 at 192. Where two units already hold two cells,
+  the second barrier costs as much as the wider strip saves.
 - Offered with `resident`, under RADV and NVIDIA's driver, where the duel decides. Counted for RDNA 2 (ACO, Mesa
   25.2.8): nothing spilled in any cut. Intel's compiler spills the Winograd.
 
@@ -763,8 +833,12 @@ are not enough. The log gives each time.
   image, to the bit; on lavapipe, the products are written out (`net/matrix_form.h`).
 - Measured at 900 MHz, a whole network at 1080p, each time twice in opposite orders. On an L4 (AD104, driver 580.82.07):
   6.8 ms in four waves for V3.1 and Sharp1 Performance, where the kernels known before take 16.6 and CUDA's 6.9;
-  14.8 ms in five for b8f64, against 26.6 and 14.1. On a T4, without `relay_end` and in three waves, 30.1 ms for b8f64
-  and 14.9 for b5f48, against 59.5 and 31.6, and 24.7 and 10.7 for CUDA.
+  14.8 ms in five for b8f64, against 26.6 and 14.1. On a T4, layer after layer, 27.4 ms for b8f64 and 12.4 for b5f48,
+  against 59.5 and 31.6, and 24.7 and 10.7 for CUDA. There the memory sets the pace (as fast at 1,200 MHz as at 900):
+  `relay_end` takes 14.9 to 12.6 ms, and groups that go down neighbouring columns side by side
+  (`net_relay_tiles.glsl`) 2 % more. Tried there without gain: the groups of every other layer going back up, and other
+  turns between the two teams. `relay_end` at 64 channels, its last weights read again for each tile, spills its registers
+  and takes 19 % more.
 - Offered by default on every GeForce RTX under NVIDIA's driver, where the duel decides, `KIRARI_AB_VK_RELAY=0` turns
   them off. On an RTX 20, in products of eight inputs: those of sixteen give wrong values there.
 

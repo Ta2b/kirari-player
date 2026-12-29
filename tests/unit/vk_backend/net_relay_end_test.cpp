@@ -43,13 +43,9 @@ TEST_CASE("Relay end: the blocks that it takes", "[vk_backend][net][conv][relay]
   const vk::net::Target target = relay_target();
   const Graph graph = small_span(48, 3, 48, 40);
   CHECK(taken(graph, target) == 3);
-  // Its registers do not hold the weights of both layers of 64 channels; an RTX 20 multiplies by eight
-  // inputs.
+  // Its registers do not hold the weights of both layers of 64 channels.
   CHECK(taken(small_span(64, 3, 48, 40), target) == 0);
   vk::net::Target other = target;
-  other.matrix_by_eight = true;
-  CHECK(taken(graph, other) == 0);
-  other = target;
   other.relay = false;
   CHECK(taken(graph, other) == 0);
   // Another reader of what passes between the two layers: the output of the network, here.
@@ -102,7 +98,6 @@ TEST_CASE("Relay end: against the interpreter", "[vk_backend][net][conv][relay][
         {"x", test_values(kirari::lower::DataType::F16, {1, kLayerInputs, height, width}, 91)}};
     const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
     for (const auto& [form, target] : relay_forms(rig, 3)) {
-      if (target.matrix_by_eight) continue;
       for (const std::uint32_t waves : {1U, 2U}) {
         INFO(height << " × " << width << ", " << form_name(form) << ", " << waves << " waves");
         const std::vector<KernelChoice> choices = relay_choices(graph, target);

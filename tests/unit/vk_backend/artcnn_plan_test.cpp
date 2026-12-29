@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -67,7 +68,7 @@ TEST_CASE("ArtCNN's kernel: the shared memory that the host counts is the module
           "[vk_backend][artcnn][no_device]") {
   int modules = 0;
   for (const auto& shader : net::spirv::shaders()) {
-    if (!shader.name.starts_with("artcnn_")) continue;
+    if (!shader.name.starts_with("artcnn_") || shader.name.starts_with("artcnn_held_")) continue;
     ++modules;
     const bool matrices = shader.name.contains("matrix");
     for (const std::uint32_t strip : {64U, 128U, 256U}) {
@@ -196,6 +197,45 @@ TEST_CASE("ArtCNN's kernel: the matrix units where they are offered, the lanes e
 
 // However many groups a unit takes at once, one of the heights must not leave most of the card idle at the
 // end.
+TEST_CASE("ArtCNN's kernels: held weights where the driver keeps them in registers",
+          "[vk_backend][artcnn][no_device]") {
+  const Frame frame{1080, 1920};
+  DeviceProfile card = geforce(GpuFamily::NvidiaTuring);
+  card.matrix_thin = false;
+  for (const std::uint32_t channels : {16U, 32U}) {
+    card.target.resident = false;
+    CHECK(std::ranges::none_of(artcnn::forms(channels, frame, card, false),
+                               [](const Form& form) { return form.held.has_value(); }));
+    card.target.resident = true;
+    // Their sums are in float16.
+    CHECK(std::ranges::none_of(artcnn::forms(channels, frame, card, true),
+                               [](const Form& form) { return form.held.has_value(); }));
+    const std::vector<Form> offered = artcnn::forms(channels, frame, card, false);
+    REQUIRE(offered.size() == 2);
+    CHECK_FALSE(offered.front().held);
+    const Form& form = offered.back();
+    REQUIRE(form.held);
+    std::uint32_t declared = form.held->wide.shared_bytes();
+    for (const auto& [module, constants] :
+         {std::pair{artcnn::kHeldHead, form.held->head_constants(channels)},
+          std::pair{artcnn::kHeldTail, form.held->tail_constants(channels)}}) {
+      const auto bytes = spirv_shared_bytes(net::spirv::words(module), spec_constants(constants));
+      REQUIRE(bytes);
+      declared = std::max(declared, static_cast<std::uint32_t>(*bytes));
+    }
+    CHECK(form.shared_bytes() == declared);
+    // As many lanes as the pixels and the colours that they share.
+    CHECK(form.held->tail_lanes(channels) >= (2 * form.held->band + 2) * form.held->step);
+    for (const std::uint32_t cut : artcnn::cuts(form, frame, 40)) {
+      const Groups groups = artcnn::groups_of(form, frame, cut);
+      CHECK(cut % form.held->step == 0);
+      CHECK(groups.strips * cut >= frame.width);
+      CHECK((groups.strips - 1) * cut < frame.width);
+      CHECK(groups.pieces * 2 * form.held->band >= frame.height);
+    }
+  }
+}
+
 TEST_CASE("ArtCNN's kernel: the pieces fill the card", "[vk_backend][artcnn][no_device]") {
   for (const Frame frame : {Frame{720, 1280}, Frame{1080, 1920}, Frame{2160, 3840}})
     for (std::uint32_t units = 4; units <= 96; ++units) {

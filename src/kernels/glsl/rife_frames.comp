@@ -6,11 +6,18 @@
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 
-layout(local_size_x = 16, local_size_y = 16) in;
+layout(local_size_x = 8, local_size_y = 16) in;  // four elements of a row per invocation
+
+// The rows of the images, those of the input and the window's left edge go by four elements.
+layout(constant_id = 0) const bool FOURS = false;
+layout(constant_id = 1) const uint kImages = 2u;  // 1: image a alone, into the three planes given
 
 layout(std430, binding = 0) readonly buffer ImageA { KIRARI_TENSOR v[]; } a;
+layout(std430, binding = 0) readonly buffer FoursA { KIRARI_TENSOR4 v[]; } a_fours;
 layout(std430, binding = 1) readonly buffer ImageB { KIRARI_TENSOR v[]; } b;
+layout(std430, binding = 1) readonly buffer FoursB { KIRARI_TENSOR4 v[]; } b_fours;
 layout(std430, binding = 2) writeonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
+layout(std430, binding = 2) writeonly buffer InputFours { KIRARI_TENSOR4 v[]; } input_fours;
 
 layout(push_constant) uniform Push {
   uint width;  // window of the image
@@ -24,22 +31,32 @@ layout(push_constant) uniform Push {
 } pc;
 
 void main() {
-  uint x = gl_GlobalInvocationID.x;
+  uint x = 4u * gl_GlobalInvocationID.x;
   uint y = gl_GlobalInvocationID.y;
   if (x >= pc.padded_width || y >= pc.padded_height) return;
   uint plane = pc.padded_width * pc.padded_height;
-  uint i = y * pc.padded_width + x;
-  bool inside = x >= pc.left && y >= pc.top && x - pc.left < pc.width && y - pc.top < pc.height;
   uint source_plane = pc.width * pc.height;
-  uint j = inside ? (y - pc.top) * pc.width + (x - pc.left) : 0u;
-  if (pc.replicate != 0u) {
-    uint sx = uint(clamp(int(x) - int(pc.left), 0, int(pc.width) - 1));
-    uint sy = uint(clamp(int(y) - int(pc.top), 0, int(pc.height) - 1));
-    j = sy * pc.width + sx;
-    inside = true;
+  uint i = y * pc.padded_width + x;
+  if (FOURS && x >= pc.left && y >= pc.top && x - pc.left < pc.width && y - pc.top < pc.height) {
+    uint j = (y - pc.top) * pc.width + (x - pc.left);
+    for (uint c = 0u; c < 3u; ++c) {
+      input_fours.v[(c * plane + i) >> 2] = a_fours.v[(c * source_plane + j) >> 2];
+      if (kImages == 2u) input_fours.v[((3u + c) * plane + i) >> 2] = b_fours.v[(c * source_plane + j) >> 2];
+    }
+    return;
   }
-  for (uint c = 0u; c < 3u; ++c) {
-    input_planes.v[c * plane + i] = inside ? a.v[c * source_plane + j] : KIRARI_TENSOR(pc.black);
-    input_planes.v[(3u + c) * plane + i] = inside ? b.v[c * source_plane + j] : KIRARI_TENSOR(pc.black);
+  // Around the window, or a row that does not go by four.
+  int sy = int(y) - int(pc.top);
+  int row = clamp(sy, 0, int(pc.height) - 1);
+  for (uint k = 0u; k < 4u; ++k) {
+    int sx = int(x + k) - int(pc.left);
+    int column = clamp(sx, 0, int(pc.width) - 1);
+    bool taken = pc.replicate != 0u || (row == sy && column == sx);
+    uint j = uint(row) * pc.width + uint(column);
+    for (uint c = 0u; c < 3u; ++c) {
+      input_planes.v[c * plane + i + k] = taken ? a.v[c * source_plane + j] : KIRARI_TENSOR(pc.black);
+      if (kImages == 2u)
+        input_planes.v[(3u + c) * plane + i + k] = taken ? b.v[c * source_plane + j] : KIRARI_TENSOR(pc.black);
+    }
   }
 }

@@ -32,6 +32,7 @@
 #include "core/types.h"
 #include "gpu/kernel_ops.h"
 #include "gpu/tensor.h"
+#include "gpu/vulkan/backend/io/placed_input.h"
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/backend/sched/stage_clock.h"
 #include "gpu/vulkan/compute/buffer.h"
@@ -58,6 +59,7 @@ enum class OpCode : std::uint64_t {
   FlowMaxStart = 42,
   RifeTime = 46,
   RifePair = 47,
+  RifeImage = 48,
   WriteRing = 50,
   FrameStats = 51,
   ReadRing = 52,
@@ -71,7 +73,7 @@ constexpr std::array kOpCodes{
     OpCode::Resample,    OpCode::RifeCrop,     OpCode::Warp,     OpCode::Ingest,      OpCode::RifeInput,
     OpCode::ScoresStart, OpCode::FlowMaxStart, OpCode::RifeTime, OpCode::RifePair,    OpCode::WriteRing,
     OpCode::FrameStats,  OpCode::ReadRing,     OpCode::Deband,   OpCode::GmfssFrames, OpCode::GmfssSplats,
-    OpCode::GmfssRatios, OpCode::GmfssPoses};
+    OpCode::GmfssRatios, OpCode::GmfssPoses,   OpCode::RifeImage};
 static_assert(
     [] {
       for (std::size_t i = 0; i < kOpCodes.size(); ++i)
@@ -116,7 +118,8 @@ class VulkanKernelOps final : public KernelOps {
   // Host image uploads queued for the upload thread; beyond that, the GPU thread waits for its own.
   static constexpr std::size_t kUploadBound = 8;
 
-  VulkanKernelOps(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, BackendQueue& queue);
+  VulkanKernelOps(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, BackendQueue& queue,
+                  bool f16_math);
   VulkanKernelOps(const VulkanKernelOps&) = delete;
   VulkanKernelOps& operator=(const VulkanKernelOps&) = delete;
   VulkanKernelOps(VulkanKernelOps&&) = delete;
@@ -145,6 +148,15 @@ class VulkanKernelOps final : public KernelOps {
   std::expected<void, Refusal> rife_time(const Tensor& input, float t) override;
   std::expected<void, Refusal> rife_pair(const Tensor& a, const Tensor& b, float t,
                                          const Tensor& input) override;
+  // Refusal FormatUnsupported: frames in float, or whose rows PlacedInput::kColumns does not divide.
+  std::expected<void, Refusal> rife_frames(const Tensor& a, const Tensor& b, float t,
+                                           const Tensor& input) override;
+  // The input if its images stayed where they are, null if its planes hold them (rife_input, rife_pair).
+  const PlacedInput* placed(const Tensor& input);
+  // An image of such an input into its planes, unless they have it already; write_whole, both, and the other
+  // planes, for an engine that reads them all. Nothing to do for another input.
+  std::expected<void, Refusal> write_image(const Tensor& input, unsigned image);
+  std::expected<void, Refusal> write_whole(const Tensor& input);
   std::expected<PairScores, Refusal> scores_now(const Tensor& a, const Tensor& b) override;
   std::expected<std::uint64_t, Refusal> scores_start(const Tensor& a, const Tensor& b) override;
   std::expected<PairScores, Refusal> scores_take(std::uint64_t ticket) override;
@@ -342,6 +354,12 @@ class VulkanKernelOps final : public KernelOps {
   RetiredRecordings retired_;  // out of the cache, freed when idle (after recordings_)
   std::uint64_t uses_ = 0;
   DestroyedWatch destroyed_;
+  // The inputs of rife_frames, the last one filled at the end.
+  static constexpr std::size_t kMaxPlaced = 16;
+  std::vector<PlacedInput> placed_;
+  DestroyedWatch placed_gone_;
+  PlacedInput* find_placed(const Tensor& input);
+  void forget_placed(const Tensor& input);
   // The decoder's current image pool, kept alive: its handles cannot move to another pool as long as we hold
   // it. A new pool changes pool_generation_, which enters the keys of the recordings that copy from an image:
   // those of the old pool are no longer replayed.

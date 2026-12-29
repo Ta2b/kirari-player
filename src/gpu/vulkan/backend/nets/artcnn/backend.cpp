@@ -15,6 +15,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -42,7 +43,9 @@ std::uint64_t race_key(std::uint64_t graph, std::span<const artcnn::Form> forms,
                        std::uint32_t compute_units) {
   std::string rivals = std::format("{:016x}", graph);
   for (const artcnn::Form& form : forms) {
-    rivals += std::format("|{}|{:016x}", form.key(), net::spirv_hash(net::spirv::words(form.shader())));
+    rivals += std::format("|{}", form.key());
+    for (const std::string_view module : form.modules())
+      rivals += std::format("|{:016x}", net::spirv_hash(net::spirv::words(module)));
     for (const std::uint32_t cut : artcnn::cuts(form, frame, compute_units))
       rivals += std::format(":{}", cut);
   }

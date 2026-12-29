@@ -94,6 +94,11 @@ TEST_CASE("ingestion: edges and small sizes", "[vk_compute][color]") {
                Precision::F32, 21, 13);
   check_ingest(rig, {.format = k::Format::P010, .color = {}, .filter = k::Filter::Bilinear}, Precision::F32,
                66, 34);
+  // Rows that go by four elements, over several groups.
+  check_ingest(rig, {.format = k::Format::Nv12, .color = {}, .filter = k::Filter::Spline36}, Precision::F32,
+               136, 70);
+  check_ingest(rig, {.format = k::Format::Yuv420p10, .color = {}, .filter = k::Filter::Spline36},
+               Precision::F32, 100, 66);
 }
 
 TEST_CASE("color: sizes, formats and layouts outside the contract refused", "[vk_compute][color]") {

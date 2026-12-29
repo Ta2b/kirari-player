@@ -1,0 +1,162 @@
+#version 450
+// Ingestion of a decoded frame into the networks' planar RGB tensor, never clamped: the chroma of 4:2:0 raised
+// to the luma's size, then the matrix pixel by pixel. A group takes 32 × 32 pixels and the 16 × 16 chroma
+// samples under them, with those its filter reaches around: read once, resampled along the rows, then along
+// the columns, in shared memory. Each invocation renders four pixels of a row, written together when the
+// tensor allows it (FOURS). 4:4:4: the chroma read as is.
+// Two inputs: the frame in a buffer (yuv.glsl layout), or, with KIRARI_FROM_PLANES (ingest_planes), the planes
+// of a decoded image (planes.glsl). Contract: kernels/spec/color.h and resample.h; reference:
+// kernels/ref/color.cpp (yuv_to_rgb), whose order of sums is kept.
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+#include "kirari_kernels_spec.glsl"
+#include "common.glsl"
+#include "yuv.glsl"
+#ifdef KIRARI_FROM_PLANES
+#include "planes.glsl"
+#endif
+
+layout(local_size_x = 8, local_size_y = 32) in;
+
+layout(constant_id = 6) const uint TAPS_X = 6u;  // at most MAX_TAPS
+layout(constant_id = 7) const uint TAPS_Y = 6u;
+layout(constant_id = 8) const bool FOURS = false;  // rows of the tensor by four elements
+
+#ifdef KIRARI_FROM_PLANES
+#define KIRARI_FIRST_TABLE 0
+layout(binding = 5) uniform sampler2D luma_plane;
+layout(binding = 6) uniform sampler2D chroma_plane;
+#else
+#define KIRARI_FIRST_TABLE 1
+layout(std430, binding = 0) readonly buffer Frame { uint words[]; } frame;
+#endif
+// The tables of the chroma's two passes: 4:4:4 binds them without reading them.
+layout(std430, binding = KIRARI_FIRST_TABLE) readonly buffer StartX { int start[]; } x_starts;
+layout(std430, binding = KIRARI_FIRST_TABLE + 1) readonly buffer WeightsX { float w[]; } x_weights;
+layout(std430, binding = KIRARI_FIRST_TABLE + 2) readonly buffer StartY { int start[]; } y_starts;
+layout(std430, binding = KIRARI_FIRST_TABLE + 3) readonly buffer WeightsY { float w[]; } y_weights;
+layout(std430, binding = KIRARI_FIRST_TABLE + 4) writeonly buffer Rgb { KIRARI_TENSOR v[]; } rgb;
+layout(std430, binding = KIRARI_FIRST_TABLE + 4) writeonly buffer RgbFours { KIRARI_TENSOR4 v[]; } rgb_fours;
+
+layout(push_constant) uniform Push {
+  uint y_offset;  // buffer layouts, irrelevant with KIRARI_FROM_PLANES
+  uint y_pitch;
+  uint cb_offset;  // plane of Cb, or of interleaved CbCr, in bytes from the start of the view
+  uint cb_pitch;
+  uint cr_offset;  // plane of Cr; ignored when chroma is interleaved
+  uint cr_pitch;
+  uint width;
+  uint height;
+  uint chroma_width;
+  uint chroma_height;
+} pc;
+
+const uint SIDE = 32u;  // pixels of a group, each way
+const uint MAX_TAPS = 6u;
+const uint REACH = SIDE / 2u + MAX_TAPS;  // chroma samples a group reads, each way
+
+shared uint samples[REACH * REACH];  // Cb in the low half, Cr in the high one
+shared vec2 rows[REACH * SIDE];      // at the luma's columns, the chroma's rows
+
+#ifndef KIRARI_FROM_PLANES
+uint code_at(uint offset, uint pitch, uint i, uint y) {
+  uint byte = sample_byte(offset, pitch, i, y);
+  return sample_in_word(frame.words[byte >> 2], byte);
+}
+#endif
+
+// Codes of the luma at (x .. x + 3, y), x a multiple of four.
+vec4 luma_codes(uint x, uint y) {
+#ifdef KIRARI_FROM_PLANES
+  return vec4(luma_code(luma_plane, x, y), luma_code(luma_plane, x + 1u, y), luma_code(luma_plane, x + 2u, y),
+              luma_code(luma_plane, x + 3u, y));
+#else
+  uint word = sample_byte(pc.y_offset, pc.y_pitch, x, y) >> 2;
+  uint low = frame.words[word];
+  if (KIRARI_SAMPLE_BYTES == 1u) return vec4((uvec4(low) >> uvec4(0u, 8u, 16u, 24u)) & 0xFFu);
+  uint high = frame.words[word + 1u];
+  return vec4(low & 0xFFFFu, low >> 16, high & 0xFFFFu, high >> 16);
+#endif
+}
+
+// Codes of the chroma sample (x, y): Cb in the low half, Cr in the high one.
+uint chroma_codes(uint x, uint y) {
+#ifdef KIRARI_FROM_PLANES
+  vec4 t = texelFetch(chroma_plane, ivec2(int(x), int(y)), 0);
+  return plane_code(t.r) | plane_code(t.g) << 16;
+#else
+  if (KIRARI_INTERLEAVED) {  // both in one word
+    uint byte = sample_byte(pc.cb_offset, pc.cb_pitch, 2u * x, y);
+    uint word = frame.words[byte >> 2];
+    return sample_in_word(word, byte) | sample_in_word(word, byte + KIRARI_SAMPLE_BYTES) << 16;
+  }
+  return code_at(pc.cb_offset, pc.cb_pitch, x, y) | code_at(pc.cr_offset, pc.cr_pitch, x, y) << 16;
+#endif
+}
+
+// The chroma under the group, at the luma's columns, in rows. The pixel past the image takes the last one's
+// weights: nothing reads it.
+void resample_rows(uvec2 at) {
+  int left = x_starts.start[at.x];
+  int top = y_starts.start[at.y];
+  for (uint n = gl_LocalInvocationIndex; n < REACH * REACH; n += gl_WorkGroupSize.x * gl_WorkGroupSize.y) {
+    uint x = uint(mirror_index(left + int(n % REACH), int(pc.chroma_width)));
+    uint y = uint(mirror_index(top + int(n / REACH), int(pc.chroma_height)));
+    samples[n] = chroma_codes(x, y);
+  }
+  barrier();
+  uint column = gl_LocalInvocationIndex % SIDE;
+  uint x = min(at.x + column, pc.width - 1u);
+  uint first = uint(x_starts.start[x] - left);
+  float w[MAX_TAPS];
+  for (uint j = 0u; j < TAPS_X; ++j) w[j] = x_weights.w[x * TAPS_X + j];
+  for (uint row = gl_LocalInvocationIndex / SIDE; row < REACH; row += gl_WorkGroupSize.x) {
+    precise vec2 sum = vec2(0.0);
+    for (uint j = 0u; j < TAPS_X; ++j) {
+      uint codes = samples[row * REACH + first + j];
+      sum += w[j] * vec2(codes & 0xFFFFu, codes >> 16);
+    }
+    rows[row * SIDE + column] = sum;
+  }
+  barrier();
+}
+
+void main() {
+  uvec2 at = gl_WorkGroupID.xy * SIDE;
+  if (KIRARI_SUBSAMPLED) resample_rows(at);
+  uint x = at.x + 4u * gl_LocalInvocationID.x;
+  uint y = at.y + gl_LocalInvocationID.y;
+  if (x >= pc.width || y >= pc.height) return;
+
+  vec2 chroma[4];
+  if (KIRARI_SUBSAMPLED) {
+    precise vec2 sums[4] = vec2[4](vec2(0.0), vec2(0.0), vec2(0.0), vec2(0.0));
+    uint first = uint(y_starts.start[y] - y_starts.start[at.y]);
+    for (uint j = 0u; j < TAPS_Y; ++j) {
+      float w = y_weights.w[y * TAPS_Y + j];
+      uint row = (first + j) * SIDE + 4u * gl_LocalInvocationID.x;
+      for (uint k = 0u; k < 4u; ++k) sums[k] += w * rows[row + k];
+    }
+    chroma = sums;
+  } else {
+    for (uint k = 0u; k < 4u; ++k) {
+      uint codes = x + k < pc.width ? chroma_codes(x + k, y) : 0u;
+      chroma[k] = vec2(codes & 0xFFFFu, codes >> 16);
+    }
+  }
+
+  vec4 luma = luma_codes(x, y);
+  vec3 p[4];
+  for (uint k = 0u; k < 4u; ++k) p[k] = yuv_to_rgb(luma[k], chroma[k].x, chroma[k].y);
+  uint plane = pc.width * pc.height;
+  uint i = y * pc.width + x;
+  for (uint c = 0u; c < 3u; ++c) {
+    if (FOURS) {
+      rgb_fours.v[(c * plane + i) >> 2] = KIRARI_TENSOR4(vec4(p[0][c], p[1][c], p[2][c], p[3][c]));
+      continue;
+    }
+    for (uint k = 0u; k < 4u; ++k) {
+      if (x + k < pc.width) rgb.v[c * plane + i + k] = KIRARI_TENSOR(p[k][c]);
+    }
+  }
+}

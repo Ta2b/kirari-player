@@ -10,6 +10,7 @@ kirari_add_module(vk_backend
     nets/drba/end.cpp
     nets/drba/fused_engine.cpp
     nets/drba/glue.cpp
+    nets/drba/held.cpp
     nets/drba/textures.cpp
     device/profile.cpp
     device/family.cpp
@@ -19,6 +20,7 @@ kirari_add_module(vk_backend
     io/image.cpp
     io/kernel_ops.cpp
     io/tensor_copy.cpp
+    io/rife_input.cpp
     io/ring.cpp
     io/slice.cpp
     io/stats.cpp
@@ -82,6 +84,7 @@ kirari_add_module(vk_backend
     io/reduce_weights.cpp
     nets/artcnn/backend.cpp
     nets/artcnn/engine.cpp
+    nets/artcnn/held.cpp
     nets/artcnn/pack.cpp
     nets/artcnn/pack_matrix.cpp
     nets/artcnn/plan.cpp
@@ -153,9 +156,7 @@ set(net_shaders
   "${shaders}/net_reduce.comp"
   "${shaders}/net_resize.comp"
   "${shaders}/net_strided.comp"
-  "${shaders}/net_unary.comp"
-  "${shaders}/ring_load.comp"
-  "${shaders}/ring_store.comp")
+  "${shaders}/net_unary.comp")
 kirari_add_spirv(kirari_vk_backend
   NAMESPACE kirari::gpu::vk::net::spirv
   SHADERS
@@ -173,6 +174,8 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_resident_wino_f16.comp"
     "${shaders}/net_conv_held_sums_f16.comp"
     "${shaders}/net_mat_mul_matrix_f16.comp"
+    "${shaders}/artcnn_held_head.comp"
+    "${shaders}/artcnn_held_tail.comp"
     "${shaders}/net_conv_held_wino_f16.comp"
     "${shaders}/net_conv_held_wino_f16p.comp"
     "${shaders}/net_conv_held_stride_f16p.comp"
@@ -184,6 +187,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_instance_norm_f16.comp"
     "${shaders}/drba_fused_encode_rows.comp"
     "${shaders}/drba_fused_found_matrix.comp"
+    "${shaders}/drba_fused_glue_held.comp"
     "${shaders}/drba_fused_glue_teams.comp"
     "${shaders}/gmfss_ifnet_entry_matrix.comp"
     "${shaders}/gmfss_ifnet_tables_held.comp"
@@ -249,6 +253,7 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_relay_c48_by8|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_MATRIX_EIGHT"
     "net_conv_relay_c64_by8|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_MATRIX_EIGHT"
     "net_conv_relay_end_c48|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_RELAY_GATE"
+    "net_conv_relay_end_c48_by8|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_RELAY_GATE,KIRARI_MATRIX_EIGHT"
     "net_conv_relay_c48_planes|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_RELAY_PLANES"
     "net_conv_relay_c64_planes|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_RELAY_PLANES"
     "net_conv_relay_c48_planes_by8|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_RELAY_PLANES,KIRARI_MATRIX_EIGHT"

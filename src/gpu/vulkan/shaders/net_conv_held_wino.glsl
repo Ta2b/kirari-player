@@ -10,6 +10,9 @@
 // do so after the products: the pixels that they ask for as a step begins come meanwhile, and nothing that waits for
 // memory stays from a step to the next.
 //
+// Shared memory holds two units, one that the products read while the other is written; or a single one, for twice the
+// cells across: a barrier in the middle of the step, and the sums wait for it in the registers.
+//
 // The buffers are reached by address: NVIDIA's compiler tests each access through a binding against its size.
 //
 // To be compiled without spirv-opt: it merges the weights into the loop, and NVIDIA's compiler then keeps them in
@@ -42,6 +45,7 @@ layout(constant_id = 35) const uint PAIRS = 1;   // of output channels of an inv
 layout(constant_id = 36) const uint RUN = 4;     // packs of eight input channels of a sum of halves
 layout(constant_id = 37) const uint SIGNS = 0;   // 1: see net_activated_pair.glsl
 layout(constant_id = 38) const uint SPACE = 0;   // 2: the four channels are the phases of an image twice as large
+layout(constant_id = 39) const uint SLOTS = 2;   // units that shared memory holds, 1 or 2
 #include "net_activated_pair.glsl"
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words { uint v; };
@@ -64,21 +68,21 @@ const uint OWNERS = SIDE / PAIRS;            // invocations of a point and of a 
 const uint SPOTS = POINTS * PARTS;
 const uint BROAD = 4u * ACROSS;              // pixels of a strip
 
-// The input of two units at the points: by cells, packs of an invocation, points and parts. With one place more than
+// The input of the units at the points: by cells, packs of an invocation, points and parts. With one place more than
 // the points and the parts need, the packs fall in different banks.
 const uint PITCH = SPOTS + 1u;
 #ifdef KIRARI_HELD_FLOATS
-const uint TAKEN = 2u * ACROSS * MINE * PITCH;
+const uint TAKEN = SLOTS * ACROSS * MINE * PITCH;
 shared vec4 taken[2u * TAKEN];  // the first four channels of every pack, then the others
 #else
-shared uvec4 taken[2u * ACROSS * MINE * PITCH];
+shared uvec4 taken[SLOTS * ACROSS * MINE * PITCH];
 #endif
-// The sums of two units: by cells, points, parts and pairs of output channels.
+// Their sums: by cells, points, parts and pairs of output channels.
 const uint SPREAD = SPOTS * SIDE + SIDE;
 #ifdef KIRARI_HELD_FLOATS
-shared vec2 sums[2u * ACROSS * SPREAD];
+shared vec2 sums[SLOTS * ACROSS * SPREAD];
 #else
-shared uint sums[2u * ACROSS * SPREAD];
+shared uint sums[SLOTS * ACROSS * SPREAD];
 #endif
 
 // The pair e of channels of the pack at `at`; the sums at `at`.
@@ -239,6 +243,14 @@ void add_pack(uint k, uint at) {
       total[q] = k < RUN ? even[q] + odd[q] : total[q] + (even[q] + odd[q]);
 }
 
+VALUES done[ACROSS * PAIRS];  // the sums of a unit; with a single one in shared memory, until the one before has left it
+
+void put_sums(uint to) {
+  [[unroll]] for (uint c = 0u; c < ACROSS; ++c)
+    [[unroll]] for (uint q = 0u; q < PAIRS; ++q)
+      add_up((to * ACROSS + c) * SPREAD + gl_LocalInvocationIndex * PAIRS + q, done[c * PAIRS + q]);
+}
+
 void multiply(uint from, uint to) {
   const uint lane = gl_LocalInvocationIndex;
   [[unroll]] for (uint c = 0u; c < ACROSS; ++c) {
@@ -246,9 +258,9 @@ void multiply(uint from, uint to) {
     add_pack(0u, at), add_pack(1u, at), add_pack(2u, at), add_pack(3u, at);
     add_pack(4u, at), add_pack(5u, at), add_pack(6u, at), add_pack(7u, at);
     add_pack(8u, at), add_pack(9u, at), add_pack(10u, at), add_pack(11u, at);
-    [[unroll]] for (uint q = 0u; q < PAIRS; ++q)
-      add_up((to * ACROSS + c) * SPREAD + lane * PAIRS + q, total[q]);
+    [[unroll]] for (uint q = 0u; q < PAIRS; ++q) done[c * PAIRS + q] = total[q];
   }
+  if (SLOTS == 2u) put_sums(to);
 }
 
 // --- The output ---
@@ -347,19 +359,27 @@ void main() {
       // The two rows that the first unit has in common with the one before it, in the same strip.
       const Spot above = Spot(enters.image, enters.strip, enters.row - 1);
       ask_rows(above);
-      take_rows(above, 1u);
+      take_rows(above, SLOTS - 1u);
     }
     const int channel = int((share * SIDE + i % SIDE) * 2u);
     base = VALUES((pc.bias + channel).v, (pc.bias + (channel + 1)).v);
     // The unit t enters in step t, is multiplied in the next one and leaves in the one after.
     bool products = false;
     [[dont_unroll]] for (uint t = 0u; t < count + 2u; ++t) {
-      const uint slot = t & 1u;
+      const uint slot = SLOTS == 2u ? t & 1u : 0u, other = SLOTS == 2u ? slot ^ 1u : 0u;
       if (takes) ask_rows(enters);
       else if (writes && RESIDUAL == 1u && t >= 2u && leaves.row >= 0) ask_residual(leaves, share, i);
-      if (products) multiply(slot ^ 1u, slot);
-      if (takes) take_rows(enters, slot);
-      else if (writes && t >= 2u && leaves.row >= 0) write_pixels(leaves, share, slot ^ 1u, i);
+      if (products) multiply(other, slot);
+      if (SLOTS == 1u) {
+        if (!takes && writes && t >= 2u && leaves.row >= 0) write_pixels(leaves, share, 0u, i);
+        barrier();
+        if (products) put_sums(0u);
+        if (takes) take_rows(enters, 0u);
+      } else if (takes) {
+        take_rows(enters, slot);
+      } else if (writes && t >= 2u && leaves.row >= 0) {
+        write_pixels(leaves, share, other, i);
+      }
       products = t < count && enters.row >= 0;
       enters = after(enters);
       if (t >= 2u) leaves = after(leaves);
