@@ -7,8 +7,8 @@
 // A group goes down strips of ACROSS cells of 4 × 2 pixels. In each step the pixels of one unit, a cell of the strip,
 // enter shared memory at the 24 points, the unit before is multiplied, and the one before that leaves. Every
 // invocation multiplies, at one point; the first ones also bring the pixels in, the next ones also take them out. They
-// do so between two parts of the products: the pixels that they ask for as a step begins come during the first one, and
-// nothing that waits for memory stays from a step to the next.
+// do so after the products: the pixels that they ask for as a step begins come meanwhile, and nothing that waits for
+// memory stays from a step to the next.
 //
 // The buffers are reached by address: NVIDIA's compiler tests each access through a binding against its size.
 //
@@ -185,9 +185,9 @@ void add_pack(uint k, uint at) {
       total[q] = k < RUN ? even[q] + odd[q] : total[q] + (even[q] + odd[q]);
 }
 
-void multiply(uint from, uint to, uint first_cell, uint end_cell) {
+void multiply(uint from, uint to) {
   const uint lane = gl_LocalInvocationIndex;
-  [[unroll]] for (uint c = first_cell; c < end_cell; ++c) {
+  [[unroll]] for (uint c = 0u; c < ACROSS; ++c) {
     const uint at = (from * ACROSS + c) * MINE * PITCH + lane / OWNERS;
     add_pack(0u, at), add_pack(1u, at), add_pack(2u, at), add_pack(3u, at);
     add_pack(4u, at), add_pack(5u, at), add_pack(6u, at), add_pack(7u, at);
@@ -304,10 +304,9 @@ void main() {
       const uint slot = t & 1u;
       if (takes) ask_rows(enters);
       else if (writes && RESIDUAL == 1u && t >= 2u && leaves.row >= 0) ask_residual(leaves, share, i);
-      if (products) multiply(slot ^ 1u, slot, 0u, 1u);
+      if (products) multiply(slot ^ 1u, slot);
       if (takes) take_rows(enters, slot);
       else if (writes && t >= 2u && leaves.row >= 0) write_pixels(leaves, share, slot ^ 1u, i);
-      if (products) multiply(slot ^ 1u, slot, 1u, ACROSS);
       products = t < count && enters.row >= 0;
       enters = after(enters);
       if (t >= 2u) leaves = after(leaves);
