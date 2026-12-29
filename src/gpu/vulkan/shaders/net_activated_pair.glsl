@@ -1,4 +1,4 @@
-// The activations of net_activation.glsl on two halves at once, of the outputs of a Conv and of its input
+// The activations of net_activation.glsl on two halves at once (or two floats, with KIRARI_PAIRS_OF_FLOATS), of the outputs of a Conv and of its input
 // (net_conv_entry.glsl): what the kernels on packed halves share. Included after net_conv_shape.glsl (ACT, ALPHA, LO,
 // HI) and net_tensor.glsl, where SIGNS, a constant of the kernel, says that a LeakyRelu goes by the signs: NVIDIA's
 // cards have no maximum of packed halves.
@@ -6,6 +6,16 @@
 #define KIRARI_NET_ACTIVATED_PAIR_GLSL
 
 #include "net_activation.glsl"
+#ifdef KIRARI_PAIRS_OF_FLOATS  // the includer computes in float
+#include "net_conv_entry.glsl"
+
+vec2 entry_pair(vec2 v) { return entry(v); }
+
+vec2 activated(vec2 v) {
+  if (ACT == kActNone) return v;
+  return vec2(net_activate(ACT, v.x, ALPHA, LO, HI, 0.0), net_activate(ACT, v.y, ALPHA, LO, HI, 0.0));
+}
+#else
 #define KIRARI_ENTRY_HALVES
 #include "net_conv_entry.glsl"
 
@@ -28,5 +38,6 @@ f16vec2 activated(f16vec2 v) {
   return f16vec2(to_half(net_activate(ACT, float(v.x), ALPHA, LO, HI, 0.0)),
                  to_half(net_activate(ACT, float(v.y), ALPHA, LO, HI, 0.0)));
 }
+#endif
 
 #endif  // KIRARI_NET_ACTIVATED_PAIR_GLSL

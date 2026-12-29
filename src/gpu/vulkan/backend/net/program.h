@@ -133,6 +133,9 @@ struct Target {
   // group (net/conv_held_wino.h) offered: cards without cooperative matrices, by driver (device/profile.h,
   // take_resident).
   bool resident = false;
+  // The same on floats, the 3 × 3 only, for the cards that store halves without computing them (GeForce GTX 9
+  // and 10; device/profile.h, take_resident_floats).
+  bool resident_floats = false;
   // The 3 × 3 Convs with stride 1 through Winograd F(4×4), one tile per lane, offered (net/conv_lane_wino.h):
   // cards without cooperative matrices whose lanes share registers, by driver (device/profile.h,
   // take_lane_wino).
