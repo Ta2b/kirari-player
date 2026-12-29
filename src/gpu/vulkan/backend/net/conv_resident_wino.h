@@ -10,6 +10,7 @@
 #include <optional>
 #include <string_view>
 
+#include "gpu/vulkan/backend/net/params.h"
 #include "gpu/vulkan/backend/net/program.h"
 #include "lower/graph.h"
 
@@ -45,6 +46,8 @@ struct ResidentWinoShape {
 // Whether the variant can compute the node: 3 × 3 of stride 1 and border 1 without groups nor dilation,
 // constant weights, whole tiles of channels in and out, float16 in Nhwc16, an activation without a parameter
 // per channel, and no fused gate nor DepthToSpace.
+// A window of 3 × 3, stride and dilation 1, border 1.
+bool centred_3x3(const Window& win);
 bool resident_wino_suits(const lower::Graph& graph, const lower::Node& node);
 
 // The settings of the variant for a node that it suits: {outs, parts, chunk, groups, weights in columns};

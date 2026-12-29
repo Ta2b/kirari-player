@@ -81,12 +81,12 @@ bool whole_tiles(const lower::Tensor& t) {
          t.layout == lower::Layout::Nhwc16 && t.dims[1] % kSide == 0;
 }
 
+}  // namespace
+
 bool centred_3x3(const Window& win) {
   return win.kh == 3 && win.kw == 3 && win.sh == 1 && win.sw == 1 && win.dh == 1 && win.dw == 1 &&
          win.pt == 1 && win.pl == 1;
 }
-
-}  // namespace
 
 bool resident_wino_suits(const lower::Graph& graph, const lower::Node& node) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);

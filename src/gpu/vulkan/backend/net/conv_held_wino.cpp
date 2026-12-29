@@ -52,16 +52,15 @@ std::array<double, kColumnPoints> along_columns(double a, double b, double c) {
 
 std::uint32_t HeldWinoShape::shared_bytes() const {
   const std::uint32_t spots = kPoints * parts;
-  const std::uint32_t taken = packs() * (spots + 1) * 16;            // a uvec4 for eight channels
-  const std::uint32_t sums = ((spots * 4 * outs) + (4 * outs)) * 4;  // a word for two
+  const std::uint32_t taken = packs() * (spots + 1) * 16;      // a uvec4 for eight channels
+  const std::uint32_t sums = ((spots * side()) + side()) * 4;  // a word for two
   return 2 * across * (taken + sums);
 }
 
 bool HeldWinoShape::whole() const {
   const std::uint32_t takers = (across * cin / 2 + 31) / 32 * 32;
-  return outs > 0 && parts > 0 && across > 0 && pairs > 0 && run > 0 && cin % (8 * parts) == 0 &&
-         packs() <= kMostPacks && cout % (8 * outs) == 0 && 4 * outs % pairs == 0 &&
-         takers + (across * 8 * outs) <= lanes();
+  return parts > 0 && across > 0 && pairs > 0 && run > 0 && cin % (8 * parts) == 0 && packs() <= kMostPacks &&
+         cout % (2 * side()) == 0 && side() % pairs == 0 && takers + (across * 2 * side()) <= lanes();
 }
 
 // --- Candidates ---
@@ -77,12 +76,42 @@ constexpr std::uint32_t kMostPaired = 64;
 constexpr std::uint32_t kLanes = 384;  // that a unit runs well at once
 constexpr std::uint32_t kMostAcross = 4;
 
+constexpr std::uint32_t kPhases = 4;  // the channels of a last layer
+
+// A last layer whose four channels are the phases of an image twice as large.
+bool ends_larger(const lower::Graph& graph, const lower::Node& node) {
+  const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
+  if (node.op != lower::OpKind::Conv || attrs == nullptr || attrs->group != 1 ||
+      constant_input(graph, node, lower::kConvW) == nullptr)
+    return false;
+  const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
+  const lower::Tensor& y = graph.tensors[node.outputs[0]];
+  const auto halves = [](const lower::Tensor& t, lower::Layout layout) {
+    return t.known && t.dims.size() == 4 && t.type == lower::DataType::F16 && t.layout == layout;
+  };
+  const lower::Epilogue& end = attrs->epilogue;
+  if (end.space != 2 || end.act == lower::Activation::PRelu || end.gate || end.residual ||
+      !halves(x, lower::Layout::Nhwc16) || x.dims[1] % 16 != 0 || !halves(y, lower::Layout::Nchw))
+    return false;
+  const auto win = conv_window(graph, node);
+  return lower::conv_result_dims(y.dims, end)[1] == kPhases && win && centred_3x3(*win);
+}
+bool held_wino_suits(const lower::Graph& graph, const lower::Node& node) {
+  return resident_wino_suits(graph, node) || ends_larger(graph, node);
+}
+
 HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, const Target& target) {
   HeldWinoShape s{.cin = cin, .cout = cout};
+  if (cout == kPhases) {
+    // So few products that the pixels rule: enough invocations to bring in those of four cells.
+    s.outs = 0, s.parts = std::max(2U, cin / 16);
+  }
   while (cin / s.parts > kMostHeld) s.parts *= 2;
-  s.outs = std::max(1U, 4 / s.parts);
-  while (cout / 8 % s.outs != 0) --s.outs;
-  if (2 * s.held() <= kMostPaired) s.pairs = 2;
+  if (cout != kPhases) {
+    s.outs = std::max(1U, 4 / s.parts);
+    while (cout / 8 % s.outs != 0) --s.outs;
+  }
+  if (cout != kPhases && 2 * s.held() <= kMostPaired) s.pairs = 2;
   // Six packs of outputs, which four do not divide: all of them in a group of kLanes invocations, so that
   // each pixel comes in once (T4, 48 channels: 0.40 ms instead of 0.55 by three packs).
   HeldWinoShape six = s;
@@ -103,10 +132,12 @@ HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, const Targe
 
 void add_held_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                               std::vector<KernelChoice>& out) {
-  if (!target.resident || !resident_wino_suits(graph, node)) return;
-  const HeldWinoShape s =
-      held_wino_shape(static_cast<std::uint32_t>(graph.tensors[node.inputs[lower::kConvX]].dims[1]),
-                      static_cast<std::uint32_t>(graph.tensors[node.outputs[0]].dims[1]), target);
+  if (!target.resident || !held_wino_suits(graph, node)) return;
+  const lower::Epilogue& end = std::get<lower::ConvAttrs>(node.attrs).epilogue;
+  const HeldWinoShape s = held_wino_shape(
+      static_cast<std::uint32_t>(graph.tensors[node.inputs[lower::kConvX]].dims[1]),
+      static_cast<std::uint32_t>(lower::conv_result_dims(graph.tensors[node.outputs[0]].dims, end)[1]),
+      target);
   if (!s.whole() || s.held() > kMostHeld || s.shared_bytes() > target.max_shared_memory ||
       s.lanes() > target.max_workgroup_invocations)
     return;
@@ -120,10 +151,10 @@ void add_held_wino_candidates(const lower::Graph& graph, const lower::Node& node
 // --- Weights ---
 
 std::vector<std::byte> held_wino_weights(const lower::Tensor& w, const HeldWinoShape& s) {
-  const std::size_t shares = s.cout / (8 * s.outs);
+  const std::size_t side = s.side();  // pairs of output channels of a group
+  const std::size_t shares = s.cout / (2 * side);
   const std::size_t part_inputs = s.cin / s.parts;
-  const std::size_t side = std::size_t{4} * s.outs;  // pairs of output channels of a group
-  const std::size_t owners = side / s.pairs;         // invocations of a point and of a part
+  const std::size_t owners = side / s.pairs;  // invocations of a point and of a part
   std::vector<std::uint16_t> halves(shares * std::size_t{s.held()} * s.lanes() * 2);
   const auto tap = [&](std::size_t o, std::size_t i, std::size_t y, std::size_t x) {
     return static_cast<double>(w.value.f[(((o * s.cin) + i) * 9) + (y * 3) + x]);
@@ -158,17 +189,18 @@ std::vector<std::byte> held_wino_weights(const lower::Tensor& w, const HeldWinoS
 
 std::expected<void, Refusal> Lowerer::conv_held_wino(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
-  if (choice.tuning.size() != 6 || !detail::resident_wino_suits(graph_, n))
+  if (choice.tuning.size() != 6 || !detail::held_wino_suits(graph_, n))
     return detail::refuse_node(RefusalCode::InputMismatch, n, "held_wino does not suit it");
   const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
   auto x = bind(n.inputs[lower::kConvX]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
+  const Desc4 yc = detail::result_desc(y->desc, attrs.epilogue);
   const auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
   const detail::HeldWinoShape s{.cin = x->desc.c,
-                                .cout = y->desc.c,
+                                .cout = yc.c,
                                 .outs = choice.tuning[0],
                                 .parts = choice.tuning[1],
                                 .across = choice.tuning[2],
@@ -184,10 +216,10 @@ std::expected<void, Refusal> Lowerer::conv_held_wino(std::size_t index, const Ke
       e.residual == 1 && n.inputs[lower::kConvResidual] == n.inputs[lower::kConvX] && s.cin == s.cout;
   if (e.residual > 1 || (e.residual == 1 && !same && (e.tr != 1 || e.lr != 1)))
     return detail::refuse_node(RefusalCode::InputMismatch, n, "held_wino: residual");
-  std::vector<std::uint32_t> constants =
-      detail::conv_constants(x->desc, x->type, y->desc, y->type, *win, 1, e);
-  constants.insert(constants.end(), {s.outs, s.lanes(), s.parts, s.across, same ? 1U : 0U, s.pairs, s.run,
-                                     target_.nvidia_tiles ? 1U : 0U});
+  std::vector<std::uint32_t> constants = detail::conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
+  constants.insert(constants.end(),
+                   {s.outs, s.lanes(), s.parts, s.across, same ? 1U : 0U, s.pairs, s.run,
+                    target_.nvidia_tiles ? 1U : 0U, static_cast<std::uint32_t>(attrs.epilogue.space)});
   const Binding w{.kind = BindingKind::Blob,
                   .index = add_blob(detail::held_wino_weights(*constant_input(graph_, n, lower::kConvW), s))};
   const Binding b{.kind = BindingKind::Blob,
