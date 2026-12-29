@@ -75,6 +75,7 @@ kirari_add_module(vk_backend
     tune/trial_guard.cpp
     tune/wave_choice.cpp
     net/wave_program.cpp
+    net/in_place.cpp
     net/waves.cpp
     net/weights.cpp
     sched/queue.cpp
