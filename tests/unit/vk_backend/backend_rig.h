@@ -58,8 +58,8 @@ float max_abs_diff(const kernels::RgbImage& a, const kernels::RgbImage& b);
 ModelSpec write_model(const std::filesystem::path& dir, std::string_view name,
                       std::span<const std::byte> bytes, TensorType precision);
 
-// The steps of an engine in the GPU profile, those whose name starts with step, against its whole: about the
-// same time, the last call perhaps still open. No check without timestamps on this queue.
+// The steps of an engine in the GPU profile, those whose name starts with step, against its whole, the last
+// call perhaps still open. The backend has profile_dispatches. No check without timestamps on this queue.
 void check_steps_timed(VulkanBackend& backend, std::string_view step, std::string_view whole);
 
 }  // namespace kirari::gpu::vk::test

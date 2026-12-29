@@ -59,7 +59,8 @@ enum class ArtcnnBy : std::uint8_t { Fastest, Kernel, Graph };
 struct BackendOptions {
   bool autotune = true;  // false: the first candidate of each node, without measurement
   // Dispatch profile of the networks (tune/profile.h): also through BackendInit::profile_dispatches. One
-  // table per shader in the log when the network is unloaded.
+  // table per shader in the log when the network is unloaded, and the steps of the fused networks in the GPU
+  // profile (sched/stage_clock.h).
   bool profile_dispatches = false;
   // The strict gate (kStrictPrecision): also through BackendInit::trials. Enters the key of the artifacts.
   bool strict_precision = false;

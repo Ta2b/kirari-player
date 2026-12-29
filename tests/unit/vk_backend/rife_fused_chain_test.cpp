@@ -67,7 +67,7 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   TempDir dir("kirari-rife-fused-vk");
-  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache");
+  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache", {.profile_dispatches = true});
   if (!backend->capabilities().rife_fused) SKIP("device without 16-bit storage");
   const Shape input_shape{.dims = {1, 11, h, w}};
   Progress progress;

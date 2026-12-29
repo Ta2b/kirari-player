@@ -282,7 +282,9 @@ void check_steps_timed(VulkanBackend& backend, std::string_view step, std::strin
     if (s.name.starts_with(whole)) whole_ms += s.total_ms;
   }
   if (whole_ms == 0.0) return;
-  CHECK(steps > 0.5 * whole_ms);
+  // Between two steps the queue changes command buffers: up to two thirds of the time of a small image on an
+  // R9700.
+  CHECK(steps > 0.25 * whole_ms);
   CHECK(steps < 1.5 * whole_ms);
 }
 
