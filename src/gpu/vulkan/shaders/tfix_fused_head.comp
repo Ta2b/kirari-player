@@ -258,9 +258,9 @@ void main() {
 
   // The rows of all the strips of all the supports, one after the other, shared out between the groups.
   const int strips = (s.lw[2] + kUseful - 1) / kUseful, rows = s.lh[2] + 1;
-  const int all = BATCH * strips * rows, groups = int(gl_NumWorkGroups.x), group = int(gl_WorkGroupID.x);
-  const int first = group * (all / groups) + min(group, all % groups);
-  const int count = all / groups + (group < all % groups ? 1 : 0);
+  const int all_of_them = BATCH * strips * rows, groups = int(gl_NumWorkGroups.x), group = int(gl_WorkGroupID.x);
+  const int first = group * (all_of_them / groups) + min(group, all_of_them % groups);
+  const int count = all_of_them / groups + (group < all_of_them % groups ? 1 : 0);
   if (count == 0) return;
   const int late = second ? (lane < kLayer + 32 ? kInput : kOutput) : (lane < 32 ? kRelay : kFinish);
   // Two strips before the first one: the first group begins there, and nothing comes out of them.

@@ -124,8 +124,8 @@ void store(uint i, const uint side, uvec4 z) {
 }
 
 void main() {
-  const uint all = (band.to - band.from) * SEGMENTS;
-  const uint first = gl_WorkGroupID.x * all / GROUPS, last = (gl_WorkGroupID.x + 1u) * all / GROUPS;
+  const uint all_of_them = (band.to - band.from) * SEGMENTS;
+  const uint first = gl_WorkGroupID.x * all_of_them / GROUPS, last = (gl_WorkGroupID.x + 1u) * all_of_them / GROUPS;
   if (first == last) return;
   find_rows();
   ask_inputs(min(first + LANE_TEAM, last - 1u));

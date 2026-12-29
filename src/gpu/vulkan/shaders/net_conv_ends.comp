@@ -163,8 +163,8 @@ void store(const Segment s, const uint side, uvec4 z, uint part) {
 }
 
 void main() {
-  const uint all = (band.to - band.from) * SEGMENTS;
-  const uint first = gl_WorkGroupID.x * all / GROUPS, last = (gl_WorkGroupID.x + 1u) * all / GROUPS;
+  const uint all_of_them = (band.to - band.from) * SEGMENTS;
+  const uint first = gl_WorkGroupID.x * all_of_them / GROUPS, last = (gl_WorkGroupID.x + 1u) * all_of_them / GROUPS;
   if (first == last) return;
   find_rows();
   const uint part = LANE_TEAM % PARTS, turn = LANE_TEAM / PARTS;

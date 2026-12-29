@@ -141,9 +141,9 @@ void main() {
   const int rows = int(pc.height) + 1;
   strips = int((pc.width + ACROSS - 1u) / ACROSS);
   // The rows of the list shared out between the groups; a group first takes the two rows before its own.
-  const int all = rows * strips * int(pc.images), groups = int(gl_NumWorkGroups.x), group = int(gl_WorkGroupID.x);
-  const int start = group * (all / groups) + min(group, all % groups);
-  const int count = all / groups + (group < all % groups ? 1 : 0);
+  const int all_of_them = rows * strips * int(pc.images), groups = int(gl_NumWorkGroups.x), group = int(gl_WorkGroupID.x);
+  const int start = group * (all_of_them / groups) + min(group, all_of_them % groups);
+  const int count = all_of_them / groups + (group < all_of_them % groups ? 1 : 0);
   if (count == 0) return;
   [[unroll]] for (uint t = 0u; t < 9u; ++t) tap[t] = unpackFloat2x16((pc.taps + int(t * TEAM + member)).v);
   bias = unpackFloat2x16((pc.taps + int(9u * TEAM + member)).v);
