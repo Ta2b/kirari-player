@@ -44,7 +44,7 @@ TEST_CASE("Fused DistilDRBA: time of a pass at 1920 × 1088", "[.drba_fused_benc
   const bool motion = GENERATE(false, true);
   if (!matrices && sums16) SKIP("float16 sums of block 2: with matrices only");
   const std::uint32_t trials = matrices ? 0U : kTrialVkNoMatrix;
-  const bool profile = true;
+  const bool profile = GENERATE(false, true);  // its timestamps take time: the pass is timed without them
   // The backend's log on the output: the dispatch profile goes there at unload.
   auto created = VulkanBackend::create(
       BackendInit{.cache_dir = dir.path() / "cache",
@@ -108,10 +108,13 @@ TEST_CASE("Fused DistilDRBA: time of a pass at 1920 × 1088", "[.drba_fused_benc
   const double full = timed(false);
   const double times_only = timed(true);
   std::cout << std::format(
-      "\n== Fused DistilDRBA v2 lite {}×{}, {}, {}, {}: {:.3f} ms per pass (new pair), {:.3f} ms at "
+      "\n== Fused DistilDRBA v2 lite {}×{}, {}, {}, {}{}: {:.3f} ms per pass (new pair), {:.3f} ms at "
       "a single instant ==\n",
       kWidth, kHeight, matrices ? "matrices" : "without matrices", sums16 ? "block 2 in fp16 sums" : "read",
-      motion ? "motion" : "frame", full, times_only);
+      motion ? "motion" : "frame", profile ? ", dispatch profile" : "", full, times_only);
+  for (const GpuStageSummary& step : backend->kernels()->gpu_profile())
+    if (step.name.starts_with("DistilDRBA, "))
+      std::cout << std::format("{:<28} {:>7.3f} ms\n", step.name, step.median_ms);
   loaded->reset();  // the networks' profile is written to the log when they unload
 }
 

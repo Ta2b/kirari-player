@@ -91,7 +91,7 @@ TEST_CASE("Fused DistilDRBA: the Vulkan chain against the whole DistilDRBA", "[v
   CAPTURE(trials, sums16);
   TempDir dir("kirari-drba-fused-vk");
   std::unique_ptr<VulkanBackend> backend =
-      make_backend(dir.path() / "cache", {.drba_tail_strict = !sums16}, trials);
+      make_backend(dir.path() / "cache", {.profile_dispatches = true, .drba_tail_strict = !sums16}, trials);
   if (!backend->capabilities().drba_fused) SKIP("device without 16-bit storage");
   constexpr int h = 64;
   constexpr int w = 128;
@@ -290,6 +290,10 @@ TEST_CASE("Fused DistilDRBA: the encodings reused from one call to the next rend
   CHECK_FALSE(backend->enqueue(*fused, inputs, wrong));
   CHECK(call(1, 0.75F, Say::Follows) == want[2]);
   CHECK(fused->encode_counts().all - after.all == 1);
+  // Ordinary playback does not time the steps inside the network.
+  CHECK(std::ranges::none_of(backend->kernels()->gpu_profile(), [](const GpuStageSummary& stage) {
+    return stage.name.starts_with("DistilDRBA, ");
+  }));
 }
 
 }  // namespace kirari::gpu::vk::test

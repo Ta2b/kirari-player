@@ -720,7 +720,9 @@ float input to the fused engine, to measure on the card first.
 
 ### Diagnostics
 
-- `--profile-dispatches`: time per dispatch in the log.
+- `--profile-dispatches`: time per dispatch in the log, and the steps of RIFE, DistilDRBA and GMFSS in the GPU profile.
+  Not in ordinary playback: on an R9700 the timestamps of the steps take a new image of DistilDRBA from 1.4 to 2.4 ms
+  at 1080p, and one of RIFE 4.25 from 3.1 to 3.7.
 - `--vk-no-matrix`: runs without cooperative matrices, to compare with cards that lack them.
 - `--vk-autotune`: measures every layer on this card, ignoring the tables. Vulkan engine only: under CUDA, the default
   on an RTX card, the log and the screen say that it has no effect.

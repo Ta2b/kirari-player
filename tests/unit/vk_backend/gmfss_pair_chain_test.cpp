@@ -232,7 +232,7 @@ TEST_CASE("GMFSS: a pair that follows the last one gives what it gives on its ow
   const TempDir dir("kirari-gmfss-follows");
   const fs::path whole = dir.path() / "pair.onnx";
   fs::copy_file(model, whole);
-  const auto backend = make_backend(dir.path() / "cache");
+  const auto backend = make_backend(dir.path() / "cache", {.profile_dispatches = true});
   PlayedPair pair(*backend, require_value(graphs.cut_pair(whole, kH, kW)));
   CHECK_FALSE(pair.engine().next_gmfss_pair(true));
   std::vector<float> next = moving_frames(1);
