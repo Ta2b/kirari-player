@@ -148,6 +148,8 @@ enum class DispatchOrder : std::uint8_t { AfterPrevious, BesidePrevious };
 struct Reached {
   std::span<const BufferView> reads;
   std::span<const BufferView> writes;
+  // Bound, not reached: the uniform buffers of the pipeline (PipelineDesc::uniform), which no command writes.
+  std::span<const BufferView> uniforms;
 };
 
 class Recorder {

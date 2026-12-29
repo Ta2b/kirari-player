@@ -1,0 +1,172 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+#extension GL_EXT_shader_subgroup_extended_types_float16 : require
+#include "artcnn_held.glsl"
+
+const uint kPoints = 6u, kColumns = 5u, kTwos = 2u;  // pairs of phases
+const uint kWords = CHANNELS / 2u;
+// [point][column][pair of phases][channel], then [border][run][pair of phases][channel].
+layout(std140, binding = 0) uniform Weights { uvec4 w[(60u + 96u) * 32u / 4u]; } weights;
+
+layout(push_constant) uniform Push {
+  Fours acts;     // [height][width][CHANNELS / 2 pairs of halves]
+  Twos skip;      // [height][width]
+  Halves source;  // [3][height][width]
+  PairsOut enlarged;  // [3][2 height][width]
+  KIRARI_ARTCNN_FRAME
+} pc;
+
+f16vec2 weight(uint at) { return unpackFloat2x16(weights.w[at / 4u][at % 4u]); }
+
+f16vec2 sums[kPoints][kColumns][kTwos];
+f16vec2 rims[kColumns][kTwos];
+f16vec2 tints[4][3];
+uvec4 asked[2][CHANNELS / 8u];
+f16vec3 colour[2];
+uvec2 skipped[2];
+int y;  // the first of the two rows of the invocation
+
+void ask(int x) {
+  [[unroll]] for (int r = 0; r < 2; ++r) {
+    const bool inside = x >= 0 && x < pc.width && y + r >= 0 && y + r < pc.height;
+    const int pixel = clamp(y + r, 0, pc.height - 1) * pc.width;
+    [[unroll]] for (int k = 0; k < int(CHANNELS / 8u); ++k)
+      asked[r][k] = inside ? (pc.acts + ((pixel + x) * int(CHANNELS / 8u) + k)).v : uvec4(0u);
+    skipped[r] = (pc.skip + (pixel + clamp(x - 2, 0, pc.width - 1))).v;
+    Halves from = pc.source + (pixel + clamp(x - 1, 0, pc.width - 1));
+    const int plane = pc.height * pc.width;
+    colour[r] = f16vec3(from.v, (from + plane).v, (from + 2 * plane).v);
+  }
+}
+
+void take_borders(int x, f16vec2 n[2][kWords]) {
+  const bool first = y == 0;
+  const int r = first ? 0 : pc.height - 1 - y;  // the row on a border, if 0 or 1
+  for (uint i = 0u; i < kBorders; ++i) {
+    const Border b = border(i);
+    if (b.column != 0 && x != (b.column == 1 ? 0 : pc.width - 1)) continue;
+    const uint from = 60u * CHANNELS + i * 12u * CHANNELS;
+    if (b.row == 0) {
+      for (uint p = 0u; p < kPoints; ++p)
+        [[unroll]] for (uint q = 0u; q < kTwos; ++q) {
+          f16vec2 s = f16vec2(0.0);
+          [[unroll]] for (uint k = 0u; k < kWords; ++k) {
+            const f16vec2 c = p == 1u || p == 2u ? f16vec2(1.0) : p == 5u || p == 0u ? f16vec2(0.0) : f16vec2(0.5);
+            const f16vec2 d = p == 5u ? n[1][k] : fma(p == 2u || p == 4u ? -c : c, n[1][k], n[0][k]);
+            const uint at = from + (p * 2u + q) * CHANNELS + 2u * k;
+            s = fma(weight(at + 1u), d.yy, fma(weight(at), d.xx, s));
+          }
+          if (p == 0u) sums[0][2][q] += s;
+          if (p == 1u) sums[1][2][q] += s;
+          if (p == 2u) sums[2][2][q] += s;
+          if (p == 3u) sums[3][2][q] += s;
+          if (p == 4u) sums[4][2][q] += s;
+          if (p == 5u) sums[5][2][q] += s;
+        }
+    } else if ((r == 0 || r == 1) && y + r == (b.row == 1 ? 0 : pc.height - 1)) {
+      [[unroll]] for (uint j = 0u; j < kColumns; ++j)
+        [[unroll]] for (uint q = 0u; q < kTwos; ++q)
+          [[unroll]] for (uint k = 0u; k < kWords; ++k) {
+            const f16vec2 d = r == 0 ? n[0][k] : n[1][k];
+            const uint at = from + ((4u - j) * 2u + q) * CHANNELS + 2u * k;
+            rims[j][q] = fma(weight(at + 1u), d.yy, fma(weight(at), d.xx, rims[j][q]));
+          }
+    }
+  }
+}
+
+void main() {
+  const uint me = gl_SubgroupInvocationID, last = gl_SubgroupSize - 1u, rows = gl_SubgroupSize - 2u;
+  const uint band = gl_WorkGroupID.y * gl_NumSubgroups + gl_SubgroupID;
+  y = int(band * rows + me) * 2 - 2;
+  if (int(band * rows) * 2 >= pc.height) return;
+  const uint above = me == 0u ? 0u : me - 1u, below = min(me + 1u, last);
+  const int from = int(gl_WorkGroupID.x) * pc.cut, to = min(from + pc.cut, pc.width);
+  const bool rim = y <= 0 || y + 2 >= pc.height, mine = me > 0u && me < last && y < pc.height;
+  [[unroll]] for (uint q = 0u; q < kTwos; ++q)
+    [[unroll]] for (uint j = 0u; j < kColumns; ++j) {
+      rims[j][q] = f16vec2(0.0);
+      [[unroll]] for (uint p = 0u; p < kPoints; ++p) sums[p][j][q] = f16vec2(0.0);
+    }
+  ask(from - 2);
+  [[dont_unroll]] for (int x = from - 2; x < to + 2; ++x) {
+    f16vec2 n[2][kWords];
+    [[unroll]] for (uint r = 0u; r < 2u; ++r)
+      [[unroll]] for (uint k = 0u; k < kWords; ++k) n[r][k] = unpackFloat2x16(asked[r][k / 4u][k % 4u]);
+    const uvec2 passed[2] = skipped;
+    f16vec2 t[2];
+    [[unroll]] for (uint r = 0u; r < 2u; ++r) {
+      const vec3 rgb = vec3(colour[r]);
+      t[r] = f16vec2(rgb.xz - dot(rgb, vec3(pc.luma_r, pc.luma_g, pc.luma_b)));
+    }
+    ask(x + 1);
+
+    [[unroll]] for (uint p = 0u; p < kPoints; ++p) {
+      f16vec2 d[kWords];
+      [[unroll]] for (uint k = 0u; k < kWords; ++k)
+        d[k] = p == 0u   ? n[0][k]
+               : p == 1u ? n[0][k] + n[1][k]
+               : p == 2u ? n[0][k] - n[1][k]
+               : p == 3u ? fma(n[1][k], f16vec2(0.5), n[0][k])
+               : p == 4u ? fma(n[1][k], f16vec2(-0.5), n[0][k])
+                         : n[1][k];
+      // A sum takes the place of the one on its left as its first product is added.
+      [[unroll]] for (uint j = 0u; j < kColumns; ++j)
+        [[unroll]] for (uint q = 0u; q < kTwos; ++q) {
+          f16vec2 s = j + 1u < kColumns ? sums[p][j + 1u][q] : f16vec2(0.0);
+          [[unroll]] for (uint k = 0u; k < kWords; ++k) {
+            const uint at = ((p * kColumns + j) * 2u + q) * CHANNELS + 2u * k;
+            s = fma(weight(at + 1u), d[k].yy, fma(weight(at), d[k].xx, s));
+          }
+          sums[p][j][q] = s;
+        }
+    }
+    if (rim)
+      [[unroll]] for (uint q = 0u; q < kTwos; ++q)
+        [[unroll]] for (uint j = 0u; j < kColumns; ++j) rims[j][q] = j + 1u < kColumns ? rims[j + 1u][q] : f16vec2(0.0);
+    if (rim || x == 0 || x == pc.width - 1) take_borders(x, n);
+
+    // The six rows of the column x - 2: two are the invocation's, the others those of its neighbours.
+    f16vec2 ends[2][kTwos];
+    const f16vec2 quarter = f16vec2(0.25), half_ = f16vec2(0.5);
+    [[unroll]] for (uint q = 0u; q < kTwos; ++q) {
+      const f16vec2 s0 = sums[0][0][q], s5 = sums[5][0][q];
+      const f16vec2 sum1 = sums[1][0][q] + sums[2][0][q], odd1 = sums[1][0][q] - sums[2][0][q];
+      const f16vec2 sum2 = sums[3][0][q] + sums[4][0][q], odd2 = sums[3][0][q] - sums[4][0][q];
+      const f16vec2 one = fma(odd2, half_, fma(odd1, -quarter, quarter * s5));
+      const f16vec2 four = fma(s0, f16vec2(4.0), sum1 - sum2);
+      ends[0][q] = fma(s0, f16vec2(-5.0), fma(sum1, -quarter, sum2)) + subgroupShuffle(four, above) +
+                   subgroupShuffle(s0, below) + unpackFloat2x16(passed[0][q]);
+      ends[1][q] = fma(s5, f16vec2(-1.25), fma(odd2, -half_, odd1)) + subgroupShuffle(s5, above) +
+                   subgroupShuffle(one, below) + unpackFloat2x16(passed[1][q]);
+      if (y == 0) ends[0][q] += rims[0][q];
+      else if (rim) ends[1][q] += y + 2 == pc.height ? rims[0][q] : f16vec2(0.0), ends[0][q] += y + 1 == pc.height ? rims[0][q] : f16vec2(0.0);
+    }
+    [[unroll]] for (uint r = 0u; r < 4u; ++r) tints[r][0] = tints[r][1], tints[r][1] = tints[r][2];
+    tints[0][2] = subgroupShuffle(t[1], above);
+    tints[1][2] = t[0], tints[2][2] = t[1];
+    tints[3][2] = subgroupShuffle(t[0], below);
+
+    const int column = x - 2;
+    if (!mine || column < from) continue;
+    const float16_t near = float16_t(0.75), far = float16_t(0.25);
+    [[unroll]] for (uint r = 0u; r < 2u; ++r) {
+      if (y + int(r) >= pc.height) continue;
+      [[unroll]] for (uint d = 0u; d < 2u; ++d) {
+        f16vec2 v[3];
+        [[unroll]] for (uint k = 0u; k < 3u; ++k) v[k] = far * tints[r + 2u * d][k] + near * tints[r + 1u][k];
+        vec3 rgb[2];
+        [[unroll]] for (uint e = 0u; e < 2u; ++e) {
+          const vec2 rb = vec2(far * v[2u * e] + near * v[1]);
+          const float l = clamp(float(ends[r][d][e]), pc.low, pc.high);
+          rgb[e] = clamp(vec3(l + rb.x, l + pc.red * rb.x + pc.blue * rb.y, l + rb.y), 0.0, 1.0);
+        }
+        PairsOut out_ = pc.enlarged + ((2 * (y + int(r)) + int(d)) * pc.width + column);
+        [[unroll]] for (int k = 0; k < 3; ++k)
+          (out_ + 2 * k * pc.height * pc.width).v = f16vec2(rgb[0][k], rgb[1][k]);
+      }
+    }
+  }
+}

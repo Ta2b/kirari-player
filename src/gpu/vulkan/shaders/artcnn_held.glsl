@@ -14,6 +14,8 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Pai
 layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer PairsOut { f16vec2 v; };
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Fours { uvec4 v; };
 layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Twos { uvec2 v; };
+layout(buffer_reference, std430, buffer_reference_align = 16) writeonly buffer FoursOut { uvec4 v; };
+layout(buffer_reference, std430, buffer_reference_align = 8) writeonly buffer TwosOut { uvec2 v; };
 
 #define KIRARI_ARTCNN_FRAME                            \
   int height, width;                                   \

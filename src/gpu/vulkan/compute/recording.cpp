@@ -291,12 +291,12 @@ Done Recorder::dispatch_reaching(const Pipeline& pipeline, const Reached& reache
   if (auto ok = open(); !ok) return ok;
   if (!context_->caps().enabled.buffer_device_address)
     return refuse(RefusalCode::FeatureUnavailable, std::format("{}: no buffer addresses", pipeline.name()));
-  if (pipeline.buffers() != 0 || pipeline.images() + pipeline.sampled() != 0 ||
-      push.size() != pipeline.push_bytes()) {
+  if (pipeline.buffers() != reached.uniforms.size() || (pipeline.buffers() != 0 && !pipeline.uniform()) ||
+      pipeline.images() + pipeline.sampled() != 0 || push.size() != pipeline.push_bytes()) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{}: {} buffers, {} images and {} B of push, none, none and {} expected",
+                  std::format("{}: {} buffers, {} images and {} B of push, {}, none and {} expected",
                               pipeline.name(), pipeline.buffers(), pipeline.images() + pipeline.sampled(),
-                              push.size(), pipeline.push_bytes()));
+                              push.size(), reached.uniforms.size(), pipeline.push_bytes()));
   }
   std::vector<BufferView> views(reached.reads.begin(), reached.reads.end());
   views.insert(views.end(), reached.writes.begin(), reached.writes.end());
@@ -310,7 +310,7 @@ Done Recorder::dispatch_reaching(const Pipeline& pipeline, const Reached& reache
   std::uint64_t writes = 0;
   for (std::size_t i = reached.reads.size(); i < views.size(); ++i) writes |= std::uint64_t{1} << i;
   if (depends(views, false, writes)) barrier();
-  if (auto ok = launch(pipeline, {}, {}, push, groups); !ok) return ok;
+  if (auto ok = launch(pipeline, reached.uniforms, {}, push, groups); !ok) return ok;
   touch(views, 0, writes);
   return {};
 }

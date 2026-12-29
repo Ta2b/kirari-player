@@ -29,6 +29,9 @@ struct PipelineDesc {
   std::string_view shader;                   // embedded name, variant included ("resample_f16")
   std::span<const std::uint32_t> constants;  // specialization constants 0..n−1, 32 bits each
   std::uint32_t buffers = 0;                 // storage buffers, bindings 0..buffers−1
+  // They are uniform buffers instead: weights that each instruction reads where they are, at a place that the
+  // compiler knows. The kernel then reaches the rest by address (Recorder::dispatch_reaching).
+  bool uniform = false;
   std::uint32_t images = 0;                  // storage images, bindings buffers..buffers+images−1
   // Sampled images (sampler2D), bindings buffers+images..buffers+images+sampled−1: the planes of a decoded
   // frame, read by texelFetch, or what a glue interpolates (linear).
@@ -59,6 +62,7 @@ class Pipeline {
   VkDescriptorSetLayout set_layout() const { return set_layout_; }
   const std::string& name() const { return name_; }
   std::uint32_t buffers() const { return buffers_; }
+  bool uniform() const { return uniform_; }  // PipelineDesc::uniform
   std::uint32_t images() const { return images_; }
   std::uint32_t sampled() const { return sampled_; }
   std::uint32_t push_bytes() const { return push_bytes_; }
@@ -72,6 +76,7 @@ class Pipeline {
   const VkContext& context_;
   std::string name_;
   std::uint32_t buffers_ = 0;
+  bool uniform_ = false;
   std::uint32_t images_ = 0;
   std::uint32_t sampled_ = 0;
   std::uint32_t push_bytes_ = 0;

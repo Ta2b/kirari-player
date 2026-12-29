@@ -29,6 +29,7 @@ Done DescriptorArena::open_pool(std::uint32_t buffers, std::uint32_t images) {
                                 .images = std::max(limits_.images, images)};
   const std::array sizes{
       VkDescriptorPoolSize{.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = limits.buffers},
+      VkDescriptorPoolSize{.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = limits.buffers},
       VkDescriptorPoolSize{.type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, .descriptorCount = limits.images},
       VkDescriptorPoolSize{.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                            .descriptorCount = limits.images}};
@@ -137,7 +138,7 @@ std::expected<VkDescriptorSet, Refusal> DescriptorArena::bind(const Pipeline& pi
                       .dstSet = set,
                       .dstBinding = i,
                       .descriptorCount = 1,
-                      .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                      .descriptorType = pipeline.uniform() ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                       .pBufferInfo = &buffer_infos[i]});
   }
   for (std::uint32_t i = 0; i < image_count; ++i) {

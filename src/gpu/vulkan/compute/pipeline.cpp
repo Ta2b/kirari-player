@@ -234,6 +234,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
   std::unique_ptr<Pipeline> pipeline(new Pipeline(context_));
   pipeline->name_ = std::string(desc.shader);
   pipeline->buffers_ = desc.buffers;
+  pipeline->uniform_ = desc.uniform;
   pipeline->images_ = desc.images;
   pipeline->sampled_ = desc.sampled;
   pipeline->push_bytes_ = desc.push_bytes;
@@ -245,7 +246,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
   for (std::uint32_t i = 0; i < desc.buffers + desc.images + desc.sampled; ++i) {
     const bool sampled = i >= desc.buffers + desc.images;
     bindings.push_back({.binding = i,
-                        .descriptorType = i < desc.buffers ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
+                        .descriptorType = i < desc.buffers ? (desc.uniform ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
                                           : sampled        ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
                                                            : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                         .descriptorCount = 1,

@@ -173,6 +173,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_resident_wino_f16.comp"
     "${shaders}/net_conv_held_sums_f16.comp"
     "${shaders}/net_mat_mul_matrix_f16.comp"
+    "${shaders}/artcnn_fixed_head.comp"
     "${shaders}/artcnn_held_head.comp"
     "${shaders}/artcnn_held_tail.comp"
     "${shaders}/net_conv_held_wino_f16.comp"

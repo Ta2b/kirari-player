@@ -1,0 +1,81 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "artcnn_held.glsl"
+
+layout(constant_id = 2) const uint EVEN = 1;  // the width: two columns are then a word
+
+const uint kPairs = CHANNELS / 2u + 2u;  // of outputs, the last two being the skip's
+// [pair of outputs][7]: 25 taps by rows then the bias; then [border][pair of outputs][2].
+layout(std140, binding = 0) uniform Weights { uvec4 w[(16u + 2u) * (7u + 8u * 2u)]; } weights;
+
+layout(push_constant) uniform Push {
+  Halves source;     // [3][height][width]
+  FoursOut acts;     // [height][width][CHANNELS / 8]
+  TwosOut skip;      // [height][width]
+  KIRARI_ARTCNN_FRAME
+} pc;
+
+f16vec2 rows[6][3];  // of lumas, by two columns: those that two rows of two pixels read
+f16vec2 asked[2][3][3];
+int left;
+
+float16_t luma(uint row, uint column) { return rows[row][column / 2u][column % 2u]; }
+
+void ask(int y) {
+  const int plane = pc.height * pc.width;
+  [[unroll]] for (int r = 0; r < 2; ++r) {
+    const int row = clamp(y + r, 0, pc.height - 1);
+    [[unroll]] for (int c = 0; c < 3; ++c) {
+      const int x = left - 2 + 2 * c;
+      Halves from = pc.source + (row * pc.width + x);
+      [[unroll]] for (int k = 0; k < 3; ++k)
+        asked[r][c][k] = EVEN == 1u ? Pairs(from + k * plane).v : f16vec2((from + k * plane).v, (from + (k * plane + 1)).v);
+    }
+  }
+}
+void take(int y) {
+  [[unroll]] for (int c = 0; c < 3; ++c) {
+    [[unroll]] for (int r = 0; r < 4; ++r) rows[r][c] = rows[r + 2][c];
+    [[unroll]] for (int r = 0; r < 2; ++r) {
+      f16vec2 v;
+      [[unroll]] for (int e = 0; e < 2; ++e) {
+        const int x = left - 2 + 2 * c + e;
+        const bool inside = x >= 0 && x < pc.width && y + r >= 0 && y + r < pc.height;
+        const float l = float(asked[r][c][0][e]) * pc.luma_r + float(asked[r][c][1][e]) * pc.luma_g +
+                        float(asked[r][c][2][e]) * pc.luma_b;
+        v[e] = float16_t((inside ? l : 0.0) - 0.5);
+      }
+      rows[4 + r][c] = v;
+    }
+  }
+}
+
+f16vec2 weight(uint pair, uint t) { return unpackFloat2x16(weights.w[pair * 7u + t / 4u][t % 4u]); }
+
+void make(uint r, uint e, int y, int x) {
+  uint words[CHANNELS / 2u + 2u];
+  [[unroll]] for (uint o = 0u; o < kPairs; ++o) {
+    f16vec2 v = weight(o, 25u);
+    [[unroll]] for (uint a = 0u; a < 5u; ++a)
+      [[unroll]] for (uint b = 0u; b < 5u; ++b) v = fma(weight(o, a * 5u + b), luma(r + a, e + b).xx, v);
+    words[o] = packFloat2x16(o < CHANNELS / 2u ? max(v, f16vec2(0.0)) : v);
+  }
+  if (y >= pc.height || x >= pc.width) return;
+  const int pixel = y * pc.width + x;
+  [[unroll]] for (uint k = 0u; k < CHANNELS / 8u; ++k)
+    (pc.acts + (pixel * int(CHANNELS / 8u) + int(k))).v = uvec4(words[4u * k], words[4u * k + 1u], words[4u * k + 2u], words[4u * k + 3u]);
+  (pc.skip + pixel).v = uvec2(words[CHANNELS / 2u], words[CHANNELS / 2u + 1u]);
+}
+
+void main() {
+  left = int(gl_GlobalInvocationID.x) * 2;
+  if (left >= pc.width) return;
+  const int top = int(gl_WorkGroupID.y) * pc.cut, end = min(top + pc.cut, pc.height);
+  ask(top - 2);
+  [[dont_unroll]] for (int y = top - 6; y < end; y += 2) {
+    take(y + 4);
+    ask(y + 6);
+    if (y < top) continue;
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) make(k / 2u, k % 2u, y + int(k / 2u), left + int(k % 2u));
+  }
+}

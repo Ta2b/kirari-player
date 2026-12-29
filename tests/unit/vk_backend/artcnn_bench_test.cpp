@@ -126,6 +126,7 @@ TEST_CASE("lab held", "[.lab_held]") {
         const auto times = vk::race(*rig.context, all, {});
         std::cout << std::format("C{} mask {} across {} rows {} band {} step {} words {} cut {}: {:.3f}\n", channels, m, form.held->across, form.held->kb_rows, form.held->band, form.held->step, form.held->words, cut, (*times)[0]);
       };
+      for (const char* rows : {"72", "136", "270"}) { setenv("KB_FIXED", "1", 1); setenv("KB_ROWS", rows, 1); std::cout << "fixed " << rows << " "; run(f, "1", 216); unsetenv("KB_FIXED"); }
       for (const std::uint32_t across : {8U, 16U, 24U})
         for (const std::uint32_t rows : {72U, 136U, 270U}) {
           artcnn::Form form = f; form.held->across = across; form.held->kb_rows = rows;

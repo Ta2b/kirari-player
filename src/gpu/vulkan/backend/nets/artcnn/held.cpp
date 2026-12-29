@@ -153,6 +153,13 @@ std::expected<HeldKernels, Refusal> HeldKernels::create(VkContext& context, Memo
   };
   constexpr std::uint32_t kAddress = sizeof(VkDeviceAddress);
   made.first_ = pipeline(kHeldHead, held.head_constants(form.channels), 4 * kAddress + sizeof(Numbers));
+  if (std::getenv("KB_FIXED")) {
+    const std::array<std::uint32_t, 3> c{64, form.channels, frame.width % 2 == 0 ? 1U : 0U};
+    auto got = pipelines.get({.shader = "artcnn_fixed_head", .constants = c, .buffers = 1, .uniform = true,
+                              .push_bytes = 3 * kAddress + sizeof(Numbers), .spirv = net::spirv::words("artcnn_fixed_head"), .subgroup_size = 32});
+    if (!got) return std::unexpected(got.error());
+    made.fixed_ = *got;
+  }
   const net::Desc4 acts = activations(form.channels, frame);
   constexpr std::uint32_t kF16 = 1;
   std::vector<std::uint32_t> layer =
@@ -199,7 +206,14 @@ std::expected<void, Refusal> HeldKernels::record(Recorder& recorder, const VkCon
   const char* lab = std::getenv("KB_MASK");
   const int mask = lab ? std::atoi(lab) : 7;
   std::expected<void, Refusal> ok;
-  if (mask & 1) ok = recorder.dispatch_reaching(*first_,
+  if ((mask & 1) && fixed_) {
+    const std::array h{source, buffers_[kActs].view(), buffers_[kSkip].view()};
+    const std::array u{buffers_[kHead].view()};
+    start(h);
+    const std::int32_t rows2 = std::getenv("KB_ROWS") ? std::atoi(std::getenv("KB_ROWS")) : 136;
+    finish(rows2);
+    ok = recorder.dispatch_reaching(*fixed_, {.reads = std::span(h).first(1), .writes = std::span(h).last(2), .uniforms = u}, push, {(frame.width / 2 + 64) / 64, (frame.height + rows2 - 1) / rows2, 1});
+  } else if (mask & 1) ok = recorder.dispatch_reaching(*first_,
                                        {.reads = std::span(head).first(2), .writes = std::span(head).last(2)},
                                        push, {first.strips, first.pieces, 1});
   for (std::size_t k = 0; k < kWide && ok; ++k) {

@@ -50,6 +50,7 @@ class HeldKernels {
   Form form_;
   std::vector<Buffer> buffers_;
   const Pipeline* first_ = nullptr;
+  const Pipeline* fixed_ = nullptr;
   const Pipeline* layer_ = nullptr;
   const Pipeline* last_ = nullptr;
 };
