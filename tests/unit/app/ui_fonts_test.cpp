@@ -1,12 +1,17 @@
-// The interface font table on Windows (ui_fonts.h) and the interface size (ui_scale.h).
+// The interface font table on Windows and the glyphs of the atlas (ui_fonts.h), the interface size
+// (ui_scale.h).
 #include "app/play/ui/ui_fonts.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <string_view>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <imgui.h>
+#include <imgui_internal.h>  // the sizes of the atlas
 
+#include "app/play/settings/settings.h"
 #include "app/play/ui/ui_scale.h"
 
 namespace kirari::app::play {
@@ -20,7 +25,44 @@ std::size_t group_of(std::wstring_view file) {
   return static_cast<std::size_t>(at - kWindowsFonts.begin());
 }
 
+#ifdef KIRARI_WITH_FREETYPE
+// The width of P at 20 px in Living room's bold. moved: that size has just taken, in ImGui's pool, the place
+// of a larger one it dropped.
+float width_of_p(bool moved) {
+  ImGuiContext* context = ImGui::CreateContext();
+  ImGuiIO& io = ImGui::GetIO();
+  io.IniFilename = nullptr;
+  io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+  io.DisplaySize = {640.0F, 360.0F};
+  std::vector<FontFile> none;
+  ImFont* bold = load_fonts(*io.Fonts, none, theme_font(UiTheme::Salon)).bold;
+  ImGui::NewFrame();
+  if (moved) {
+    ImFontBaked* large = bold->GetFontBaked(48.0F);
+    bold->GetFontBaked(20.0F)->FindGlyph('e');
+    large->FindGlyph('e');  // the last one the loader served
+    ImFontAtlasBakedDiscard(io.Fonts, bold, large);
+  }
+  ImGui::EndFrame();
+  ImGui::NewFrame();
+  const float width = bold->GetFontBaked(20.0F)->FindGlyph('P')->AdvanceX;
+  ImGui::EndFrame();
+  for (ImTextureData* texture : io.Fonts->TexList) texture->SetStatus(ImTextureStatus_Destroyed);
+  io.BackendFlags &= ~ImGuiBackendFlags_RendererHasTextures;
+  ImGui::DestroyContext(context);
+  return width;
+}
+#endif
+
 }  // namespace
+
+#ifdef KIRARI_WITH_FREETYPE
+TEST_CASE("Fonts: a size moved in ImGui's pool keeps drawing its glyphs at its size", "[app][ui]") {
+  const float expected = width_of_p(false);
+  CHECK(expected > 8.0F);
+  CHECK(width_of_p(true) == expected);
+}
+#endif
 
 TEST_CASE("Windows fonts: Korean and Chinese have their fallback font (A24-23)", "[app][ui]") {
   // The desktop font first, and the only one without which the search gives up.

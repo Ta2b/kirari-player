@@ -191,6 +191,7 @@ kirari_add_unit_tests(app
     tracks_test.cpp
     tsv_store_test.cpp
     ui_fonts_test.cpp
+    ui_theme_test.cpp
     unix_socket_test.cpp
     update_install_test.cpp
     update_outcome_test.cpp

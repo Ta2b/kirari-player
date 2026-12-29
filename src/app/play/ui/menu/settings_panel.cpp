@@ -15,10 +15,12 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/controls_draw.h"
 #include "app/play/ui/ellipsis.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/close_button.h"
 #include "app/play/ui/menu/font_field.h"
+#include "app/play/ui/menu/page_list.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_calibration.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
@@ -38,54 +40,6 @@
 #include "core/engines.h"
 
 namespace kirari::app::play {
-namespace {
-
-using panel::kWarn;
-
-// --- Tabs and categories ---
-
-// The tabs, in screen order; the categories follow from the change of `category` (in the manner of Dolphin):
-// General, Video, Audio, Subtitles, Languages, Export.
-constexpr std::array<SettingsPage, 11> kPages{{
-    {Page::Application, "General", "Application"},  // language, next episode, updates, default player
-    {Page::Statistics, "General", "On screen"},     // FPS, statistics
-    {Page::Online, "General", "Online"},            // anime lists, online themes, Discord
-    {Page::VideoGeneral, "Video", "General"},       // preset, HDR output, engine and card
-    {Page::Upscaling, "Video", "Upscaling"},
-    {Page::Interpolation, "Video", "Interpolation"},
-    {Page::Image, "Video", "Image"},  // brightness, grade and colours; LUTs in Advanced
-    {Page::Audio, "Audio", "Audio"},
-    {Page::Subtitles, "Subtitles", "Subtitles"},  // size, position, delay, style
-    {Page::Languages, "Languages", "Languages"},  // preferred languages and tracks
-    {Page::Export, "Export", "Export"},
-}};
-static_assert(kPages[3].id == Page::VideoGeneral);  // the tab opened first (settings_panel.h: page_)
-
-// A tab's category, counted from 0 in the column's order.
-constexpr int category_of(int page) {
-  int category = 0;
-  for (int i = 1; i <= page; ++i) {
-    if (std::string_view(kPages[static_cast<std::size_t>(i)].category) !=
-        kPages[static_cast<std::size_t>(i - 1)].category)
-      ++category;
-  }
-  return category;
-}
-
-// The first tab of a category.
-constexpr int first_page(int category) {
-  for (int i = 0; i < static_cast<int>(kPages.size()); ++i) {
-    if (category_of(i) == category) return i;
-  }
-  return 0;
-}
-
-constexpr int category_count() {
-  return category_of(static_cast<int>(kPages.size()) - 1) + 1;
-}
-
-}  // namespace
-
 std::span<const SettingsPage> settings_pages() {
   return kPages;
 }
@@ -224,7 +178,8 @@ void SettingsPanel::draw_categories(float scale) {
         approach(hover_[index], ImGui::IsItemHovered() && category != current ? 1.0F : 0.0F, dt, 20.0F);
     if (hover_[index] > 0.0F)
       draw->AddRectFilled(rows[index], {rows[index].x + row_width, rows[index].y + row_height},
-                          ImGui::GetColorU32(theme::with_alpha(theme::kRaised, hover_[index])), 4.0F * scale);
+                          ImGui::GetColorU32(theme::with_alpha(theme::colors().raised, hover_[index])),
+                          4.0F * scale);
   }
   const ImVec2 lit{origin.x, origin.y + lit_row * row_step};
   draw->AddRectFilled(lit, {lit.x + row_width, lit.y + row_height}, accent, 4.0F * scale);
@@ -280,7 +235,7 @@ void SettingsPanel::draw_tabs() {
   const bool rightward = lit_min.x > tab_left_.value;
   const float left = tab_left_.step(lit_min.x, dt, rightward ? 170.0F : 420.0F, 0.9F);
   const float right = tab_right_.step(lit_max.x, dt, rightward ? 420.0F : 170.0F, 0.9F);
-  const float unit = ImGui::GetFontSize() / 16.0F;
+  const float unit = theme::unit();
   const float inset = 6.0F * unit;
   ImGui::GetWindowDrawList()->AddRectFilled({left + inset, lit_max.y - 3.0F * unit},
                                             {std::max(right - inset, left + inset), lit_max.y},
@@ -436,6 +391,20 @@ const char* apply_label(ChangeCost cost) {
 
 }  // namespace
 
+bool SettingsPanel::exports_from(int page) const {
+  return kPages[static_cast<std::size_t>(page)].id == Page::Export && export_->ready;
+}
+
+// Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), outside a text field, which keeps its own.
+void SettingsPanel::take_undo_keys() {
+  if (ImGui::GetIO().WantTextInput) return;
+  const bool undo = ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z);
+  const bool redo = ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y) ||
+                    ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z);
+  if (undo && history_.can_undo()) draft_ = history_.undo(draft_);
+  if (redo && history_.can_redo()) draft_ = history_.redo(draft_);
+}
+
 void SettingsPanel::draw_undo_redo(float width) {
   const std::string& undo = history_.undo_label();
   const ImGuiStyle& style = ImGui::GetStyle();
@@ -445,13 +414,6 @@ void SettingsPanel::draw_undo_redo(float width) {
       ellipsize(undo.empty() ? std::string(i18n::tr("Undo"))
                              : i18n::tr_format("Undo: {}", short_label(undo, kUndoLabelChars)),
                 room);
-  // Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), outside a text field, which keeps its own.
-  const bool typing = ImGui::GetIO().WantTextInput;
-  const bool undo_key = !typing && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z);
-  const bool redo_key = !typing && (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y) ||
-                                    ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z));
-  if (undo_key && history_.can_undo()) draft_ = history_.undo(draft_);
-  if (redo_key && history_.can_redo()) draft_ = history_.redo(draft_);
   ImGui::BeginDisabled(!history_.can_undo());
   if (panel::button((shown + "###annuler").c_str())) draft_ = history_.undo(draft_);
   if (!undo.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
@@ -474,12 +436,13 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   draft_.preset = preset_after_edit(before, draft_);
   // Undo and redo: a state is only kept when no slider is held any more (a drag counts as a single change).
   if (!ImGui::IsAnyItemActive()) history_.settle(draft_, std::exchange(panel::state().changed_label, {}));
-  {
+  take_undo_keys();
+  if (theme::look().nav == theme::Nav::Tabs) {
     const float gap = ImGui::GetStyle().ItemSpacing.x * 3.0F;
     float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
     // The Export button, set to the right of the footer: visible without scrolling the page. Its room is
     // taken off that of "Undo", which names a setting.
-    const bool exports = kPages[static_cast<std::size_t>(page_)].id == Page::Export && export_->ready;
+    const bool exports = exports_from(page_);
     const float export_left = right - (exports ? panel::button_width(export_button_label(*export_)) : 0.0F);
     if (exports) right = export_left - gap;
     draw_undo_redo(right - ImGui::GetCursorScreenPos().x);
@@ -493,8 +456,13 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
       ImGui::EndDisabled();
     }
     toast_slot_ = {.left = hi.x + gap, .top = lo.y, .right = right, .bottom = hi.y};
+  } else if (exports_from(page_)) {
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x -
+                         panel::button_width(export_button_label(*export_)));
+    ImGui::BeginDisabled(choices.preparing);
+    export_button(*export_, actions);
+    ImGui::EndDisabled();
   }
-  ImGui::PopItemWidth();
 
   // The direct part applies at once; the rest waits for "Apply".
   PlaySettings live = applied_now(running, choices);
@@ -516,7 +484,7 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   if (pending_text_.empty()) return;
   ImGui::Spacing();
   ImGui::Separator();
-  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
   panel::wrapped(pending_text_);
   ImGui::PopStyleColor();
   const bool restart = pending_cost_ == ChangeCost::Restart;
@@ -576,15 +544,31 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
   const float pad = 18.0F * scale;
   const PanelArea area{std::max(320.0F * scale, io.DisplaySize.x - 2.0F * pad),
                        std::max(240.0F * scale, io.DisplaySize.y - 2.0F * pad)};
-  const float first_width = std::min(1100.0F * scale, area.width);
+  const theme::Look& look = theme::look();
+  if (std::exchange(placed_, theme::current()) != theme::current()) size_ = {};  // each theme has its place
+  const float first_width = std::min(look.panel_width * scale, area.width);
   const float first_top = 40.0F * scale;
-  const PanelRect first{.x = area.width - first_width,
-                        .y = first_top,
-                        .width = first_width,
-                        .height = std::max(240.0F * scale, area.height - first_top - 102.0F * scale)};
+  PanelRect first{
+      .x = area.width - first_width,
+      .y = first_top,
+      .width = first_width,
+      .height = std::max(240.0F * scale,
+                         area.height - first_top - controls_height(io.DisplaySize, scale) - 2.0F * scale)};
+  if (look.place == theme::Place::Centre) {
+    first.height = std::min(look.panel_height * scale, area.height);
+    first.x = (area.width - first.width) * 0.5F;
+    first.y = (area.height - first.height) * 0.5F;
+  }
   const PanelArea least{.width = std::min(520.0F * scale, area.width),
                         .height = std::min(260.0F * scale, area.height)};
   const bool switched = std::exchange(backdrop_, backdrop) != backdrop;
+  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+  if (!fixed && look.place == theme::Place::Full) {
+    ImGui::SetNextWindowPos({0.0F, 0.0F}, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
+    return kFlags | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
+  }
   const PanelRect wanted = fixed ? fixed_panel(area, first_width, 520.0F * scale, 600.0F * scale - pad)
                                  : size_.target(area, first, least);
   const ImGuiCond imposed =
@@ -607,8 +591,6 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
     ImGui::SetNextWindowSizeConstraints({least.width, least.height}, {std::max(least.width, most.width),
                                                                       std::max(least.height, most.height)});
   }
-  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
   return fixed ? kFlags | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize : kFlags;
 }
 
@@ -620,8 +602,9 @@ void SettingsPanel::grow(bool fixed, float appeared) const {
   if (window_ == nullptr || appeared >= 1.0F) return;
   const ImVec2 pos = window_->Pos;
   const ImVec2 size = window_->Size;
+  const bool centred = fixed || theme::look().place != theme::Place::Side;
   const ImVec2 pivot =
-      fixed ? ImVec2(pos.x + size.x * 0.5F, pos.y + size.y * 0.5F) : ImVec2(pos.x + size.x, pos.y + size.y);
+      centred ? ImVec2(pos.x + size.x * 0.5F, pos.y + size.y * 0.5F) : ImVec2(pos.x + size.x, pos.y + size.y);
   transform_window(window_, pivot, 0.92F + 0.08F * appeared, {});
 }
 
@@ -635,7 +618,8 @@ void SettingsPanel::draw_sliding_page(const PlaySettings& running, const Setting
   // then: with the flag, ImGui keeps the page as wide as it was before its vertical scrollbar appeared.
   const float two_columns = 680.0F * scale;
   const float one_column = two_columns * 0.5F;
-  const float room = ImGui::GetContentRegionAvail().x;
+  const float room =
+      page_width_ > 0.0F ? page_width_ - 2.0F * page_margins_[0] : ImGui::GetContentRegionAvail().x;
   const bool scrolls_across = room < one_column;
   panel::state().columns = room < two_columns ? 1 : 2;
   if (scrolls_across) ImGui::SetNextWindowContentSize(ImVec2(one_column, 0.0F));
@@ -651,8 +635,11 @@ void SettingsPanel::draw_sliding_page(const PlaySettings& running, const Setting
   }
   const float page_in = page_motion_.amount(now);
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * page_in);
-  ImGui::BeginChild("##page", ImVec2(0, -footer), ImGuiChildFlags_None,
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(page_margins_[0], page_margins_[1]));
+  ImGui::BeginChild("##page", ImVec2(page_width_, -footer),
+                    page_width_ > 0.0F ? ImGuiChildFlags_AlwaysUseWindowPadding : ImGuiChildFlags_None,
                     scrolls_across ? ImGuiWindowFlags_HorizontalScrollbar : ImGuiWindowFlags_None);
+  ImGui::PopStyleVar();
   const ImGuiWindow* page_window = ImGui::GetCurrentWindow();
   panel::begin_page();
   ImGui::PushID(page_);
@@ -706,20 +693,27 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
   const int flags =
       place(scale, backdrop) | (closing ? ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav : 0);
   bool keep = true;
+  const bool classic = theme::look().nav == theme::Nav::Tabs;
+  draw_scrim(alpha_ * appeared, backdrop);
+  if (!classic) {
+    const bool whole = !fixed && theme::look().place == theme::Place::Full;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, whole ? 0.0F : ImGui::GetStyle().WindowRounding);
+    if (theme::look().blocks) ImGui::SetNextWindowBgAlpha(0.0F);
+  }
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha_ * appeared);
   // Without p_open: the close button is ours (close_button.h), with a round hover like the bar's.
-  if (ImGui::Begin((std::string(i18n::tr("Settings")) + "###settings").c_str(), nullptr, flags)) {
-    if (panel::close_button()) keep = false;
+  const std::string title = std::string(i18n::tr("Settings")) + "###settings";
+  const bool shown =
+      ImGui::Begin(title.c_str(), nullptr, classic ? flags : flags | ImGuiWindowFlags_NoTitleBar);
+  if (shown) {
     span_ = {.left = ImGui::GetWindowPos().x, .right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth()};
     window_ = ImGui::GetCurrentWindow();
-    if (!fixed)
+    if (!fixed && theme::look().place != theme::Place::Full)
       size_.observe({.x = ImGui::GetWindowPos().x - pad,
                      .y = ImGui::GetWindowPos().y - pad,
                      .width = ImGui::GetWindowWidth(),
                      .height = ImGui::GetWindowHeight()});
-    ImGui::PushItemWidth(-ImGui::GetWindowWidth() * 0.42F);
-    bool delay_held = false;
-    bool sub_delay_held = false;
     // The state from before the frame's widgets: copied only when it has changed, not at each frame.
     if (before_ != draft_) before_ = draft_;
     task_drawn_ = task_running();
@@ -729,51 +723,118 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     if (!closing && sync_) take_sync(draft_, choices.subtitle_file, *sync_);
     take_finished(system_);
     take_finished(updates_);
-    const PlaySettings& before = before_;
-    const SettingsChoices& shown = choices;
-    // This frame's "Apply" banner, measured before drawing the columns: its height follows its text, whatever
-    // the language or the number of reasons.
-    const ImGuiStyle& style = ImGui::GetStyle();
-    measure_pending(running, shown);
-    float banner = 0.0F;
-    if (!pending_text_.empty()) {
-      const std::string measured = french_spaces(pending_text_);
-      const float text_height =
-          ImGui::CalcTextSize(measured.c_str(), nullptr, false, ImGui::GetContentRegionAvail().x).y;
-      // Space, rule, text, row of buttons: the spacing between each. "Discard" goes under "Apply" on a
-      // narrow panel (same_line_if_fits).
-      banner = text_height + ImGui::GetFrameHeight() + 4.0F * style.ItemSpacing.y + 2.0F * scale;
-      if (panel::button_width(apply_label(pending_cost_)) + style.ItemSpacing.x +
-              panel::button_width(i18n::tr("Discard changes")) >
-          ImGui::GetContentRegionAvail().x)
-        banner += ImGui::GetFrameHeightWithSpacing();
-    }
-    // Under the two columns: undo and redo (and the "Apply" banner when it is there).
-    const float footer = banner + ImGui::GetFrameHeightWithSpacing() + 2.0F * style.ItemSpacing.y;
-    const float column = category_column(scale);
-    // Thin scrollbar, stuck to the outer edge of the two areas.
+    measure_pending(running, choices);
+    // Thin scrollbar, stuck to the outer edge of the areas.
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 8.0F * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, 4.0F * scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-                        ImVec2(kCategoryPadding * scale, kCategoryPadding * scale));
-    ImGui::BeginChild("##categories", ImVec2(column, -footer), ImGuiChildFlags_Borders);
-    ImGui::PopStyleVar();
-    scroll_categories();
-    draw_categories(scale);
-    ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginGroup();
-    draw_tabs();
-    draw_sliding_page(running, shown, actions, result, delay_held, sub_delay_held, footer, scale, now);
-    ImGui::EndGroup();
+    keep = classic ? draw_columns(running, choices, actions, result, scale, now)
+                   : draw_layout(running, choices, actions, result, scale, now);
     ImGui::PopStyleVar(2);
-    draw_footer(running, shown, before, delay_held, sub_delay_held, actions, result);
   }
   ImGui::End();
-  ImGui::PopStyleVar();
+  ImGui::PopStyleVar(classic ? 1 : 3);
   grow(fixed, appeared);
   if (!keep) close();
   return closing ? Result{} : result;
+}
+
+// The height of the "Apply" banner, measured before drawing the columns: it follows its text, whatever the
+// language or the number of reasons.
+float SettingsPanel::banner_height(float width, float scale) const {
+  if (pending_text_.empty()) return 0.0F;
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const std::string measured = french_spaces(pending_text_);
+  const float text = ImGui::CalcTextSize(measured.c_str(), nullptr, false, width).y;
+  // Space, rule, text, row of buttons: the spacing between each. "Discard" goes under "Apply" on a narrow
+  // panel (same_line_if_fits).
+  float banner = text + ImGui::GetFrameHeight() + 4.0F * style.ItemSpacing.y + 2.0F * scale;
+  if (panel::button_width(apply_label(pending_cost_)) + style.ItemSpacing.x +
+          panel::button_width(i18n::tr("Discard changes")) >
+      width)
+    banner += ImGui::GetFrameHeightWithSpacing();
+  return banner;
+}
+
+// Classic: the categories in a column, the tabs and their page, then undo and redo (and the "Apply" banner
+// when it is there) under both. False when the cross was clicked.
+bool SettingsPanel::draw_columns(const PlaySettings& running, const SettingsChoices& choices,
+                                 std::vector<Input>& actions, Result& result, float scale, std::int64_t now) {
+  const bool keep = !panel::close_button();
+  const ImGuiStyle& style = ImGui::GetStyle();
+  ImGui::PushItemWidth(-ImGui::GetWindowWidth() * 0.42F);
+  page_margins_ = {};
+  page_width_ = 0.0F;
+  panel::state().beside = false;
+  bool delay_held = false;
+  bool sub_delay_held = false;
+  const float footer = banner_height(ImGui::GetContentRegionAvail().x, scale) +
+                       ImGui::GetFrameHeightWithSpacing() + 2.0F * style.ItemSpacing.y;
+  const float column = category_column(scale);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                      ImVec2(kCategoryPadding * scale, kCategoryPadding * scale));
+  ImGui::BeginChild("##categories", ImVec2(column, -footer), ImGuiChildFlags_Borders);
+  ImGui::PopStyleVar();
+  scroll_categories();
+  draw_categories(scale);
+  ImGui::EndChild();
+  ImGui::SameLine();
+  ImGui::BeginGroup();
+  draw_tabs();
+  draw_sliding_page(running, choices, actions, result, delay_held, sub_delay_held, footer, scale, now);
+  ImGui::EndGroup();
+  ImGui::PopItemWidth();
+  draw_footer(running, choices, before_, delay_held, sub_delay_held, actions, result);
+  return keep;
+}
+
+// The other themes (settings_layout.cpp): the pages in a column or a rail, a strip over the page. False when
+// the cross was clicked.
+bool SettingsPanel::draw_layout(const PlaySettings& running, const SettingsChoices& choices,
+                                std::vector<Input>& actions, Result& result, float scale, std::int64_t now) {
+  const theme::Look& look = theme::look();
+  const Layout at = lay_out(scale);
+  draw_backdrop(at, scale);
+  if (look.nav == theme::Nav::Rail) {
+    draw_rail_nav(at, scale);
+  } else {
+    draw_list_nav(at, scale);
+  }
+  const float parts = draw_page_parts(at, scale);
+  const float width = at.page_right - at.page_left;
+  const float widest = look.content_widest > 0.0F ? look.content_widest * scale : width;
+  const float margin = std::max(look.page_pad * scale, (width - widest) * 0.5F);
+  page_margins_ = {margin, 6.0F * scale};
+  page_width_ = width - (look.window_edge > 0.0F ? 2.0F * scale : 0.0F);
+  panel::state().beside = at.pane > 0.0F;
+  const float inner = width - 2.0F * look.page_pad * scale;
+  const bool exports = exports_from(page_);
+  float footer = banner_height(inner, scale);
+  if (exports) footer += ImGui::GetFrameHeightWithSpacing();
+  if (footer > 0.0F) footer += 10.0F * scale;
+  bool delay_held = false;
+  bool sub_delay_held = false;
+  ImGui::SetCursorScreenPos({at.page_left, at.top + at.header + parts});
+  draw_sliding_page(running, choices, actions, result, delay_held, sub_delay_held, std::max(footer, scale),
+                    scale, now);
+  const bool closed = draw_header(at, scale);
+  ImGui::SetCursorScreenPos({at.page_left + look.page_pad * scale, at.bottom - std::max(footer, scale)});
+  // A child of the page's width: the banner wraps in it rather than in the window.
+  ImGui::BeginChild("##footer", {std::max(inner, 1.0F), std::max(footer, scale)}, ImGuiChildFlags_None,
+                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+  draw_footer(running, choices, before_, delay_held, sub_delay_held, actions, result);
+  ImGui::EndChild();
+  draw_explained(at, scale);
+  return !closed;
+}
+
+// The video darkened behind a menu laid in its middle; not while a live slider is held, which shows it.
+void SettingsPanel::draw_scrim(float shown, PanelBackdrop backdrop) const {
+  const float dark = theme::look().scrim;
+  if (backdrop == PanelBackdrop::Screen || dark <= 0.0F) return;
+  const float lit = std::clamp((shown - 0.18F) / 0.82F, 0.0F, 1.0F);
+  ImGui::GetBackgroundDrawList()->AddRectFilled(
+      {0.0F, 0.0F}, ImGui::GetIO().DisplaySize,
+      ImGui::ColorConvertFloat4ToU32({0.0F, 0.0F, 0.0F, dark * lit}));
 }
 
 }  // namespace kirari::app::play

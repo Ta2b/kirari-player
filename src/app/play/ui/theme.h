@@ -1,9 +1,16 @@
-// The interface's palette, drawn from the logo (tools/release/logo/kirari-comete.png): a navy background, a
-// single accent, the beam's cyan blue, for what is clicked or chosen; amber for warnings. The halo's red
-// stays for the brand (home screen), never on a control, where it would read as an error. The whole screen
-// takes its colours from here (four different blues before). The accent can be chosen (General >
-// Application); the rest of the palette does not move. Saturated colours and opaque backgrounds: a player is
-// watched in the dark, next to a bright image.
+// The interface's themes (General > Application). A theme is a palette, a set of shapes and the layout
+// choices that the menu's shared pieces read (menu/panel_style.h); its playback bar has a file of its own
+// (overlay/). Every screen takes its colours from here, so that a theme never leaves a corner of another one
+// behind.
+//
+// References: Classic is Kirari's own, drawn from its logo (navy steps, a cyan accent); Fluent, Windows 11's
+// Media Player and Settings (WinUI 3 brushes); Material, Material 3 expressive, its tonal palettes computed
+// from each accent; Minimal, mpv's uosc; Adwaita, GNOME's Showtime and preferences (libadwaita named
+// colours); Salon, a television interface read from three metres; Glass, macOS's Liquid Glass; Breeze, KDE's
+// Breeze Dark.
+//
+// Saturated colours and opaque backgrounds everywhere: a player is watched in the dark, next to a bright
+// image.
 #pragma once
 
 #include <cstdint>
@@ -12,38 +19,209 @@
 
 namespace kirari::app::play {
 enum class AccentColor : std::uint8_t;  // settings.h
-}
+enum class UiTheme : std::uint8_t;      // settings.h
+}  // namespace kirari::app::play
 
 namespace kirari::app::play::theme {
 
-// The accent: what is clicked or chosen. active: handle held; deep: background of a selection, white text on
-// it.
+// --- Accent ---
+
+// What is clicked or chosen. active: handle held; deep: background of a selection, white text on it; text: an
+// accent-coloured text on the window; on: the ink of a control filled with accent.
 struct Accent {
   ImVec4 accent;
   ImVec4 active;
   ImVec4 deep;
+  ImVec4 text;
+  ImVec4 on;
 };
 
-Accent accent_of(AccentColor color);
-void set_accent(AccentColor color);  // before apply_theme: ImGui's style takes a copy of it
+// --- Palette ---
+
+// The backgrounds go up in steps: window, group, control, hover, press.
+struct Palette {
+  ImVec4 window;
+  ImVec4 side;     // the navigation column
+  ImVec4 page;     // behind the settings, beside the column
+  ImVec4 popup;    // lists, menus and tooltips
+  ImVec4 surface;  // a group of settings, or one row where each has its own card
+  ImVec4 raised;   // fields, buttons, tabs
+  ImVec4 raised_hover;
+  ImVec4 raised_active;
+  ImVec4 rail;  // the part of a slider still to come
+  ImVec4 line;  // borders, rules, separators
+  ImVec4 text;
+  ImVec4 text_secondary;  // states and units, under the settings
+  ImVec4 text_disabled;
+  ImVec4 heading;       // section titles: a title, not a link
+  ImVec4 chosen;        // the current item of a list or of the navigation
+  ImVec4 chosen_hover;  // the same under the pointer
+  ImVec4 on_chosen;
+  ImVec4 item_hover;  // another item of the list under the pointer
+  ImVec4 on_item_hover;
+  ImVec4 good;  // recommended, everywhere
+  ImVec4 warn;  // to read, not an error
+};
+
+// --- Shapes and layout ---
+
+enum class Nav : std::uint8_t {
+  Tabs,  // a column of categories, a row of tabs beside it
+  List,  // every page in a column, with its icon
+  Rail,  // the categories as icons over their names, connected buttons for the pages
+};
+enum class Rows : std::uint8_t {
+  Columns,  // labels in a column, fields after them, titled boxes two by two
+  Cards,    // one setting per row, its control at the right edge
+};
+enum class Place : std::uint8_t { Side, Centre, Full };  // of the menu over a video
+enum class Mark : std::uint8_t { Fill, Bar, Outline };   // of the current item, besides its background
+enum class Toggle : std::uint8_t { Box, Switch, Dot };
+
+// A switch, in points. knob_width 0: a disc.
+struct SwitchShape {
+  float width = 40.0F;
+  float height = 20.0F;
+  float border = 0.0F;
+  float knob_off = 12.0F;
+  float knob_on = 12.0F;
+  float knob_width = 0.0F;
+  bool check = false;    // a tick in the knob once on
+  bool neutral = false;  // on in the text's colour, not in the accent
+  ImVec4 track;          // off
+  ImVec4 edge;           // off
+  ImVec4 knob;           // off
+  ImVec4 knob_lit;       // on
+  ImVec4 ring;           // around the knob, on or off
+};
+
+struct SliderShape {
+  float rail = 3.0F;
+  float knob = 10.0F;
+  float inner = 0.0F;    // the accent disc in the middle of the knob
+  bool filled = false;   // the rail takes the accent up to the knob
+  bool accented = true;  // the knob takes the accent
+  float edge = 0.0F;     // the knob's outline
+  ImVec4 knob_color;     // when it does not take the accent
+  ImVec4 knob_edge;
+};
+
+// Two or three choices side by side. gap 0 and a track: one control cut in parts.
+struct SegmentShape {
+  bool fill = false;  // the parts share the whole width; otherwise each has its text's
+  float gap = 8.0F;
+  float pad = 0.0F;        // between the track's edge and the parts
+  float round = 6.0F;      // of the track
+  float part = 6.0F;       // of a part
+  bool underline = false;  // an accent mark under the current one
+  ImVec4 track;
+  ImVec4 rest;
+  ImVec4 lit;
+  ImVec4 on_lit;
+};
+
+// What floats over the video: "Skip opening", and the corners of the short messages.
+struct FloatShape {
+  ImVec4 fill;
+  ImVec4 edge;
+  ImVec4 ink;
+  ImVec4 lit;  // the background under the pointer
+  ImVec4 ink_lit;
+  float edge_width = 1.0F;
+  float round = 6.0F;
+  float text_size = 1.35F;  // × the font
+  ImVec2 pad{24.0F, 13.0F};
+  float message_round = 99.0F;
+};
+
+struct Look {
+  Nav nav = Nav::Tabs;
+  Rows rows = Rows::Columns;
+  Place place = Place::Side;
+  Mark mark = Mark::Fill;
+  Toggle toggle = Toggle::Box;
+  SwitchShape knob;
+  SliderShape slider;
+  SegmentShape segments;
+  FloatShape skip;
+  // Radii, in points.
+  float window_round = 12.0F;
+  float popup_round = 10.0F;
+  float frame_round = 6.0F;
+  float item_round = 0.0F;
+  float group_round = 6.0F;
+  float row_round = 0.0F;
+  // Spacing, in points.
+  ImVec2 window_pad{14.0F, 12.0F};
+  ImVec2 frame_pad{10.0F, 6.0F};
+  ImVec2 item_gap{10.0F, 8.0F};
+  float frame_edge = 0.0F;  // the outline of fields and buttons
+  float window_edge = 0.0F;
+  // The menu, when it does not follow Classic's layout.
+  float side_width = 224.0F;
+  float side_item = 36.0F;  // the height of a page's line
+  float header = 48.0F;     // the title's strip
+  float title = 1.0F;       // the page's title, × the font
+  bool title_centred = false;
+  float page_pad = 24.0F;
+  float row_least = 52.0F;      // the least height of a row
+  float row_pad = 16.0F;        // on its sides
+  float row_gap = 0.0F;         // 0: the rows touch, a rule between them
+  float content_widest = 0.0F;  // 0: the settings take the page's width
+  float panel_width = 1100.0F;
+  float panel_height = 0.0F;  // 0: down to the bar
+  bool describes = false;     // a line about the setting under its name
+  bool tips_beside = false;   // the tooltip's text in a pane at the right (Full)
+  bool blocks = false;        // the column and the page are two blocks, nothing between them
+  bool strong_headings = true;
+  bool chevron = true;      // of the lists: a chevron from the icon font, not ImGui's arrow
+  bool updown = false;      // the chevron points both ways
+  bool flat_lists = false;  // a list shows its frame under the pointer only
+  float list_least = 0.0F;  // the least width of a list in a row
+  float group_edge = 0.0F;  // the outline of a group of rows
+  bool tiles = false;       // the pages' icons on coloured tiles
+  float side_inset = 0.0F;  // the column is a pane laid in the window, this far from its edges
+  bool list_rules = false;  // rules between the blocks of pages
+  float scrim = 0.0F;       // how much the video darkens behind the menu
+};
+
+// A whole theme with one accent: its colours, its shapes.
+struct Design {
+  Palette palette;
+  Accent accent;
+  Look look;
+};
+Design design_of(UiTheme theme, AccentColor accent);  // theme_designs.cpp
+
+// --- The theme in use ---
+
+// Before apply_style: ImGui's style takes a copy of the colours.
+void set_theme(UiTheme theme, AccentColor accent);
+UiTheme current();
+const Palette& colors();
+const Look& look();
 const ImVec4& accent();
 const ImVec4& accent_active();
 const ImVec4& accent_deep();
+const ImVec4& accent_text();
+const ImVec4& on_accent();
 
-// The backgrounds are opaque and tinted navy, in steps: window, box, control, hover, press. Translucent
-// whites laid on the navy greyed it: a white veil, dull colours.
-inline constexpr ImVec4 kWindow{0.039F, 0.059F, 0.125F, 1.0F};   // #0A0F20
-inline constexpr ImVec4 kPopup{0.055F, 0.078F, 0.165F, 1.0F};    // #0E142A
-inline constexpr ImVec4 kSurface{0.071F, 0.102F, 0.200F, 1.0F};  // boxes, category column
-inline constexpr ImVec4 kRaised{0.110F, 0.153F, 0.278F, 1.0F};   // fields, buttons, tabs
-inline constexpr ImVec4 kRaisedHover{0.153F, 0.208F, 0.376F, 1.0F};
-inline constexpr ImVec4 kRaisedActive{0.192F, 0.263F, 0.478F, 1.0F};
-inline constexpr ImVec4 kLine{0.173F, 0.227F, 0.388F, 1.0F};  // borders, rules, separators
-inline constexpr ImVec4 kText{0.97F, 0.98F, 1.0F, 1.0F};
-inline constexpr ImVec4 kTextSecondary{0.72F, 0.77F, 0.88F, 1.0F};  // states and units, under the settings
-inline constexpr ImVec4 kTextDisabled{0.50F, 0.55F, 0.66F, 1.0F};
-inline constexpr ImVec4 kHeading{0.80F, 0.85F, 0.97F, 1.0F};  // section titles: a title, not a link
-inline constexpr ImVec4 kGood{0.30F, 0.88F, 0.48F, 1.0F};     // recommended, everywhere
+// ImGui's style for the theme in use, at scale 1.
+void apply_style(ImGuiStyle& style);
+
+// Black or white, whichever reads better on this background.
+ImVec4 ink_on(ImVec4 background);
+// The accent darkened just enough to carry white text (WCAG contrast of 4.6).
+ImVec4 deepened(ImVec4 accent);
+
+// The font of the titles (ui_fonts.h: LoadedFonts), given when the fonts load; the text's when there is none.
+void set_strong_font(ImFont* font);
+ImFont* strong_font();
+
+// The interface's scale: a point in pixels. ImGui's font size does not tell it, each theme having its own.
+float unit();
+
+// --- Colour helpers ---
 
 // The mix from a to b, t from 0 (a) to 1 (b), opacity included.
 constexpr ImVec4 mix(ImVec4 a, ImVec4 b, float t) {
@@ -53,6 +231,12 @@ constexpr ImVec4 mix(ImVec4 a, ImVec4 b, float t) {
 // The same colour, opacity changed.
 constexpr ImVec4 with_alpha(ImVec4 c, float a) {
   return {c.x, c.y, c.z, a};
+}
+
+// 0xRRGGBB.
+constexpr ImVec4 rgb(unsigned code, float a = 1.0F) {
+  return {static_cast<float>((code >> 16U) & 0xFFU) / 255.0F,
+          static_cast<float>((code >> 8U) & 0xFFU) / 255.0F, static_cast<float>(code & 0xFFU) / 255.0F, a};
 }
 
 }  // namespace kirari::app::play::theme

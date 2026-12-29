@@ -65,7 +65,8 @@ void language_section(PlaySettings& d, FontPicker& fonts);
 // "fr"); empty shows as System. modified: written in bold, like the menu's settings away from their default.
 // True when another one is chosen.
 bool interface_language_combo(const char* label, std::string& code, bool modified = false);
-// The accent colour, taken live (the menu and the assistant).
+// The theme and the accent colour, taken live (the menu and the assistant).
+void theme_combo(UiTheme& theme);
 void accent_combo(AccentColor& color);
 // playing: a video is open behind the menu; a download then goes slowly, and the unpacking waits for the
 // closing.

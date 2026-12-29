@@ -17,7 +17,6 @@
 
 namespace kirari::app::play {
 
-using panel::kWarn;
 using panel::note;
 
 namespace {
@@ -86,7 +85,7 @@ void draw_recent(HomeView& view, float scale) {
     if (ImGui::SmallButton(i18n::tr("Clear history"))) view.confirm_forget_all = true;
     return;
   }
-  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
   if (ImGui::SmallButton(i18n::tr("Clear all positions?"))) {
     view.forget_all = true;
     view.confirm_forget_all = false;
@@ -150,7 +149,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
                           inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::on_accent());
     if (ImGui::Button(i18n::tr("Open a video"), {-1.0F, tall})) view.open_file = true;
     ImGui::PopStyleColor(4);
     ImGui::EndDisabled();
@@ -158,7 +157,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
                           : i18n::tr("or drop a file on this window."));
     if (!view.problem.empty()) {
       ImGui::Spacing();
-      ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
       panel::wrapped(view.problem.c_str());
       ImGui::PopStyleColor();
     }

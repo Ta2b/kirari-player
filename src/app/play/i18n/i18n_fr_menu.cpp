@@ -424,9 +424,9 @@ constexpr std::array kMenuTexts{
           "Distance de l'ombre aux lettres. 0 % : aucune ombre. Recommandé : 100 %."},
     Entry{"Interface font", "Police de l'interface"},
     Entry{"Font of the menus and the playback bar, among those installed on this computer. A wide one cuts "
-          "more names. Recommended: Inter, shipped with the player.",
+          "more names. Recommended: the theme's, shipped with the player.",
           "Police des menus et de la barre de lecture, parmi celles installées sur cet ordinateur. Une "
-          "police large coupe plus de noms. Recommandé : Inter, livrée avec le lecteur."},
+          "police large coupe plus de noms. Recommandé : celle du thème, livrée avec le lecteur."},
     Entry{"Search a font", "Chercher une police"},
     Entry{"Reading the installed fonts…", "Lecture des polices installées…"},
     Entry{"No font with this name", "Aucune police de ce nom"},

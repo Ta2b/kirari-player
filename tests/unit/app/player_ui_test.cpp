@@ -487,7 +487,8 @@ TEST_CASE("The next episode card leaves two lines of subtitles in view, the bar 
     const auto height = static_cast<float>(size.height);
     // A text track (subs/srt.cpp): two lines of 22 above a margin of 25, on 360, raised above the bar.
     const float lines = height * (2.0F * 22.0F + 25.0F) / 360.0F;
-    const float bar = controls_height(static_cast<float>(size.scale) / 100.0F);
+    const float bar =
+        controls_height({static_cast<float>(size.width), height}, static_cast<float>(size.scale) / 100.0F);
     float still = 0.0F;
     for (const bool bar_shown : {false, true}) {
       PlayedEpisode episode(size.width, size.height, size.scale, 2);

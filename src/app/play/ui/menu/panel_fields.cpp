@@ -1,0 +1,212 @@
+// The fields of the menu in the shapes of the theme (panel_fields.h).
+#include "app/play/ui/menu/panel_fields.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <span>
+#include <string>
+#include <unordered_map>
+
+#include <imgui.h>
+#include <imgui_internal.h>
+
+#include "app/play/ui/ellipsis.h"
+#include "app/play/ui/menu/panel_rows.h"
+#include "app/play/ui/motion.h"
+#include "app/play/ui/theme.h"
+#include "app/play/ui/theme_icons.h"
+
+namespace kirari::app::play::panel {
+namespace {
+
+bool greyed() {
+  return (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
+}
+
+float part_pad() {
+  return ImGui::GetStyle().FramePadding.x;
+}
+
+ImDrawFlags corners(bool first, bool last) {
+  return (first ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_None) |
+         (last ? ImDrawFlags_RoundCornersRight : ImDrawFlags_None);
+}
+
+// The background of a part that stands alone (Material's connected buttons): the ends of the row are round,
+// the current choice is round on all its sides.
+void draw_lone_part(ImDrawList* list, const ImRect& box, bool on, bool first, bool last, ImU32 fill) {
+  const theme::SegmentShape& shape = theme::look().segments;
+  const float u = theme::unit();
+  const float round = std::min(shape.round * u, box.GetHeight() * 0.5F);
+  if (on || (first && last)) {
+    list->AddRectFilled(box.Min, box.Max, fill, round);
+    return;
+  }
+  const float middle = std::floor(box.GetCenter().x);
+  list->AddRectFilled(box.Min, {middle, box.Max.y}, fill, first ? round : shape.part * u,
+                      corners(true, false));
+  list->AddRectFilled({middle, box.Min.y}, box.Max, fill, last ? round : shape.part * u,
+                      corners(false, true));
+}
+
+// Where the background of the current choice is: it slides from one part to the next.
+struct Lit {
+  float left = 0.0F;
+  float right = 0.0F;
+};
+Lit slide(ImGuiID id, Lit target) {
+  static std::unordered_map<ImGuiID, Lit> known;
+  const auto [at, fresh] = known.try_emplace(id, target);
+  if (!fresh) {
+    const float dt = ImGui::GetIO().DeltaTime;
+    at->second.left = approach(at->second.left, target.left, dt, 26.0F);
+    at->second.right = approach(at->second.right, target.right, dt, 26.0F);
+  }
+  return at->second;
+}
+
+}  // namespace
+
+float parts_width(std::span<const char* const> names) {
+  const theme::SegmentShape& shape = theme::look().segments;
+  const float u = theme::unit();
+  float width = 2.0F * shape.pad * u + shape.gap * u * static_cast<float>(names.size() - 1);
+  for (const char* name : names) width += ImGui::CalcTextSize(name, nullptr, true).x + 2.0F * part_pad();
+  return width;
+}
+
+bool parts(const std::string& id, int& chosen, std::span<const char* const> names) {
+  const theme::SegmentShape& shape = theme::look().segments;
+  const float u = theme::unit();
+  ImDrawList* list = ImGui::GetWindowDrawList();
+  const float height = ImGui::GetFrameHeight();
+  const float room = ImGui::GetContentRegionAvail().x;
+  // Each part takes a share of what is left when the names are too long for their margins.
+  const float natural = parts_width(names);
+  const float extra = natural > room ? (room - natural) / static_cast<float>(names.size()) : 0.0F;
+  ImVec2 at = ImGui::GetCursorScreenPos();
+  const float width = std::min(natural, room);
+  if (rows_open()) at.x += room - width;
+  const bool off = greyed();
+  const ImVec4 lit = off ? theme::colors().raised_active : shape.lit;
+  const bool track = shape.track.w > 0.0F;
+  if (track) {
+    list->AddRectFilled(at, {at.x + width, at.y + height}, ImGui::GetColorU32(shape.track), shape.round * u);
+    if (theme::look().frame_edge > 0.0F)
+      list->AddRect(at, {at.x + width, at.y + height}, ImGui::GetColorU32(theme::colors().line),
+                    shape.round * u);
+  }
+  ImGui::PushID(id.c_str());
+  const ImGuiID group = ImGui::GetID("##lit");
+  bool changed = false;
+  struct Part {
+    ImRect box;
+    bool hovered = false;
+  };
+  std::array<Part, 4> placed{};
+  const std::size_t count = std::min(names.size(), placed.size());
+  ImGui::SetCursorScreenPos(at);
+  ImGui::BeginGroup();
+  float x = at.x + shape.pad * u;
+  for (std::size_t i = 0; i < count; ++i) {
+    const float wide = ImGui::CalcTextSize(names[i], nullptr, true).x + 2.0F * part_pad() + extra;
+    ImGui::SetCursorScreenPos({x, at.y});
+    if (ImGui::InvisibleButton(names[i], {std::max(wide, 1.0F), height}) && static_cast<int>(i) != chosen) {
+      chosen = static_cast<int>(i);
+      changed = true;
+    }
+    placed[i] = {.box = {{x, at.y + shape.pad * u}, {x + wide, at.y + height - shape.pad * u}},
+                 .hovered = ImGui::IsItemHovered()};
+    x += wide + shape.gap * u;
+  }
+  const ImRect current =
+      placed[static_cast<std::size_t>(std::clamp(chosen, 0, static_cast<int>(count) - 1))].box;
+  if (track) {
+    // Relative to the control: a page that scrolls or slides does not set it moving.
+    const Lit where = slide(group, {.left = current.Min.x - at.x, .right = current.Max.x - at.x});
+    list->AddRectFilled({at.x + where.left, current.Min.y}, {at.x + where.right, current.Max.y},
+                        ImGui::GetColorU32(lit), shape.part * u);
+    if (shape.underline) {
+      const float middle = at.x + (where.left + where.right) * 0.5F;
+      list->AddRectFilled({middle - 8.0F * u, current.Max.y - 3.0F * u}, {middle + 8.0F * u, current.Max.y},
+                          ImGui::GetColorU32(off ? theme::colors().text_disabled : theme::accent()),
+                          1.5F * u);
+    }
+  }
+  for (std::size_t i = 0; i < count; ++i) {
+    const bool on = static_cast<int>(i) == chosen;
+    const ImRect& box = placed[i].box;
+    if (!track)
+      draw_lone_part(list, box, on, i == 0, i + 1 == count, ImGui::GetColorU32(on ? lit : shape.rest));
+    if (placed[i].hovered && !on)
+      list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.07F)),
+                          shape.part * u);
+    const ImVec2 text = ImGui::CalcTextSize(names[i], nullptr, true);
+    const ImVec4 ink = on && !off ? shape.on_lit : theme::colors().text;
+    list->AddText(
+        {std::round(box.GetCenter().x - text.x * 0.5F), std::round(box.GetCenter().y - text.y * 0.5F)},
+        ImGui::GetColorU32(ink), names[i], ImGui::FindRenderedTextEnd(names[i]));
+  }
+  ImGui::EndGroup();
+  ImGui::PopID();
+  return changed;
+}
+
+void draw_slider(ImVec2 rail_min, ImVec2 rail_max, float ratio, float grab, bool hovered, bool held) {
+  const theme::SliderShape& shape = theme::look().slider;
+  const float u = theme::unit();
+  const bool off = greyed();
+  const ImVec4 accent = off ? theme::colors().text_disabled : theme::accent();
+  ImDrawList* list = ImGui::GetWindowDrawList();
+  const float middle = std::round((rail_min.y + rail_max.y) * 0.5F);
+  const float half = shape.rail * u * 0.5F;
+  const float x = rail_min.x + grab * 0.5F + (rail_max.x - rail_min.x - grab) * std::clamp(ratio, 0.0F, 1.0F);
+  list->AddRectFilled({rail_min.x, middle - half}, {rail_max.x, middle + half},
+                      ImGui::GetColorU32(theme::colors().rail), half);
+  if (shape.filled && x > rail_min.x + half * 2.0F)
+    list->AddRectFilled({rail_min.x, middle - half}, {x, middle + half}, ImGui::GetColorU32(accent), half);
+  const float grown = held ? 0.96F : hovered ? 1.08F : 1.0F;
+  const float radius = shape.knob * u * 0.5F * (shape.inner > 0.0F ? 1.0F : grown);
+  if (!shape.accented)
+    list->AddCircleFilled({x, middle + 0.5F * u}, radius + 0.5F * u, ImGui::GetColorU32({0, 0, 0, 0.30F}));
+  list->AddCircleFilled({x, middle}, radius, ImGui::GetColorU32(shape.accented ? accent : shape.knob_color));
+  if (shape.edge > 0.0F)
+    list->AddCircle({x, middle}, radius - shape.edge * u * 0.5F,
+                    ImGui::GetColorU32(hovered || held ? accent : shape.knob_edge), 0, shape.edge * u);
+  if (shape.inner > 0.0F) {
+    const float dot = held ? 0.84F : hovered ? 1.18F : 1.0F;
+    list->AddCircleFilled({x, middle}, shape.inner * u * 0.5F * dot, ImGui::GetColorU32(accent));
+  }
+}
+
+bool themed_combo(const char* id, const std::string& preview, ImGuiComboFlags flags) {
+  const theme::Look& look = theme::look();
+  const float u = theme::unit();
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float sign = look.updown ? 12.0F * u : 16.0F * u;
+  const float around = 2.0F * style.FramePadding.x + sign + 6.0F * u;
+  ImGuiWindow* window = ImGui::GetCurrentWindow();
+  float width = ImGui::CalcItemWidth();
+  if (rows_open()) {
+    const float room = std::max(ImGui::GetContentRegionAvail().x, 1.0F);
+    width = std::min(std::max(ImGui::CalcTextSize(preview.c_str()).x + around, look.list_least * u), room);
+    ImGui::SetCursorScreenPos({window->DC.CursorPos.x + room - width, window->DC.CursorPos.y});
+  }
+  const std::string shown = ellipsize(preview, width - around);
+  const ImVec2 at = window->DC.CursorPos;
+  ImGui::SetNextItemWidth(width);
+  if (look.flat_lists) {
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::with_alpha(theme::colors().raised, 0.0F));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, theme::colors().raised);
+  }
+  const bool open = ImGui::BeginCombo(id, shown.c_str(), flags | ImGuiComboFlags_NoArrowButton);
+  if (look.flat_lists) ImGui::PopStyleColor(2);
+  draw_icon(window->DrawList, look.updown ? Icon::UpDown : Icon::Down,
+            {at.x + width - style.FramePadding.x - sign * 0.5F, at.y + ImGui::GetFrameHeight() * 0.5F}, sign,
+            ImGui::GetColorU32(theme::colors().text_secondary));
+  return open;
+}
+
+}  // namespace kirari::app::play::panel

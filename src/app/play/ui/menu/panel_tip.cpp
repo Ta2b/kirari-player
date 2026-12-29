@@ -6,12 +6,15 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <imgui.h>
 
 #include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/menu/panel_rows.h"
 #include "app/play/ui/menu/panel_state.h"
+#include "app/play/ui/theme.h"
 #include "core/text.h"
 
 namespace kirari::app::play::panel {
@@ -54,14 +57,7 @@ std::pair<std::size_t, const Marker*> next_marker(std::string_view text, std::si
   return {best, found};
 }
 
-ImVec4 with_alpha(ImVec4 c, float a) {
-  c.w = a;
-  return c;
-}
-
-constexpr ImVec4 kTipKey{0.62F, 0.64F, 0.70F, 1.0F};
-constexpr ImVec4 kTipBlue{0.45F, 0.70F, 1.0F, 1.0F};
-constexpr ImVec4 kTipAmber{1.0F, 0.76F, 0.40F, 1.0F};
+using theme::with_alpha;
 
 // A bold text: the bold font if the atlas has it, otherwise the text drawn twice one pixel apart.
 void bold(const std::string& text, ImVec4 color) {
@@ -84,7 +80,7 @@ void bold(const std::string& text, ImVec4 color) {
 // "Speed: about −3 %": the field's name in grey, its value in bright.
 void field_line(const char* key, const std::string& value) {
   if (value.empty()) return;
-  ImGui::PushStyleColor(ImGuiCol_Text, kTipKey);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_secondary);
   ImGui::TextUnformatted(french_spaces(key).c_str());
   ImGui::PopStyleColor();
   ImGui::SameLine(0.0F, ImGui::GetStyle().ItemInnerSpacing.x);
@@ -195,26 +191,21 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
   tip(title, body, apply, unavailable, {});
 }
 
-void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable,
-         std::span<const ChoiceLine> choices) {
-  // A combo box or a context menu open: the tooltip, placed under the setting, would cover them. The tooltip
-  // closes as soon as the mouse leaves the setting: a tooltip held open let clicks through to the settings it
-  // covers.
-  if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return;
-  if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) return;
-  const TipParts parts = split_tip(body);
-  const ImGuiID item = ImGui::GetItemID();
-  const Anchor anchor = place_below_item();
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, kTipPadding);
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0F, 4.0F));
-  ImGui::BeginTooltip();
-  ImGui::PushTextWrapPos(ImGui::GetFontSize() * kTipWrapEm);
+namespace {
+
+// The setting's name without the ImGui identifier ("Cancel##engine").
+std::string plain_name(const char* title) {
+  if (title == nullptr) return {};
+  const std::string_view whole(title);
+  return std::string(whole.substr(0, whole.find("##")));
+}
+
+// The text of a tooltip, from its title to what applying takes.
+void write_tip(const std::string& name, const TipParts& parts, Apply apply, std::string_view unavailable,
+               std::span<const ChoiceLine> choices) {
   const auto gap = [] { ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.35F)); };
   bool first = true;
-  if (title != nullptr && *title != '\0') {
-    // The setting's name without the ImGui identifier ("Cancel##engine").
-    std::string name(title);
-    if (const std::size_t hash = name.find("##"); hash != std::string::npos) name.resize(hash);
+  if (!name.empty()) {
     bold(name, ImGui::GetStyleColorVec4(ImGuiCol_Text));
     first = false;
   }
@@ -257,19 +248,70 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
   }
   if (!parts.recommended.empty()) {
     if (!first) gap();
-    bold(french_spaces(i18n::tr_format("Recommended: {}", parts.recommended)), kTipBlue);
+    bold(french_spaces(i18n::tr_format("Recommended: {}", parts.recommended)), theme::accent_text());
     first = false;
   }
   const auto* layout = static_cast<const State*>(ImGui::GetIO().UserData);
   if (apply != Apply::Live && (layout == nullptr || !layout->exporting)) {
     if (!first) gap();
-    ImGui::PushStyleColor(ImGuiCol_Text, kTipAmber);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
     ImGui::TextWrapped("%s",
                        french_spaces(apply == Apply::Reload ? i18n::tr("Applies by reloading the video.")
                                                             : i18n::tr("Applies by restarting the player."))
                            .c_str());
     ImGui::PopStyleColor();
   }
+}
+
+// The pane beside the settings keeps the last setting pointed at.
+void explain(const std::string& name, std::string_view body, Apply apply, std::string_view unavailable,
+             std::span<const ChoiceLine> choices) {
+  Explained& kept = static_cast<State*>(ImGui::GetIO().UserData)->explained;
+  if (kept.title == name && kept.unavailable == unavailable) return;
+  kept = {.title = name, .body = std::string(body), .unavailable = std::string(unavailable)};
+  kept.apply = static_cast<int>(apply);
+  for (const ChoiceLine& choice : choices)
+    kept.choices.emplace_back(std::string(choice.name), std::string(choice.text));
+}
+
+}  // namespace
+
+void write_explained(const Explained& kept) {
+  std::vector<ChoiceLine> choices;
+  choices.reserve(kept.choices.size());
+  for (const auto& [name, text] : kept.choices) choices.push_back({.name = name, .text = text});
+  write_tip(kept.title, split_tip(kept.body), static_cast<Apply>(kept.apply), kept.unavailable, choices);
+}
+
+void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable,
+         std::span<const ChoiceLine> choices) {
+  // A theme with a row per setting writes the first sentence under its name.
+  bool described = false;
+  if (rows_open()) described = describe_row(split_tip(body).text, !unavailable.empty());
+  // A combo box or a context menu open: the tooltip, placed under the setting, would cover them. The tooltip
+  // closes as soon as the mouse leaves the setting: a tooltip held open let clicks through to the settings it
+  // covers.
+  if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return;
+  const auto* layout = static_cast<const State*>(ImGui::GetIO().UserData);
+  if (layout != nullptr && layout->beside && rows_open()) {
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      explain(plain_name(title), body, apply, unavailable, choices);
+    return;
+  }
+  if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) return;
+  const TipParts parts = split_tip(body);
+  // Nothing more than what the row already says.
+  if (described && first_sentence(parts.text).size() + 1 >= parts.text.size() && choices.empty() &&
+      unavailable.empty() && apply == Apply::Live && parts.speed.empty() && parts.quality.empty() &&
+      parts.recommended.empty())
+    return;
+  const ImGuiID item = ImGui::GetItemID();
+  const Anchor anchor = place_below_item();
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, kTipPadding);
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0F, 4.0F));
+  ImGui::BeginTooltip();
+  ImGui::PushTextWrapPos(ImGui::GetFontSize() * kTipWrapEm);
+  write_tip(plain_name(title), parts, apply, unavailable, choices);
   ImGui::PopTextWrapPos();
   shown_tip() = {.item = item, .height = ImGui::GetWindowHeight()};
   ImGui::EndTooltip();

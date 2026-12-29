@@ -12,8 +12,8 @@
 namespace kirari::app::play {
 
 bool card_button(const char* label, float width, bool primary) {
-  const ImVec4 fill = primary ? ImVec4(0.95F, 0.95F, 0.96F, 1.0F) : theme::kRaised;
-  const ImVec4 hover = inked(primary ? ImVec4(1.0F, 1.0F, 1.0F, 1.0F) : theme::kRaisedHover);
+  const ImVec4 fill = primary ? ImVec4(0.95F, 0.95F, 0.96F, 1.0F) : theme::colors().raised;
+  const ImVec4 hover = inked(primary ? ImVec4(1.0F, 1.0F, 1.0F, 1.0F) : theme::colors().raised_hover);
   ImGui::PushStyleColor(ImGuiCol_Button, fill);
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, hover);

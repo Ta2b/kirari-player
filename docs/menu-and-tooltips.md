@@ -5,6 +5,25 @@ tooltips that explain, then state the impact. This document says what we take fr
 (`Source/Core/DolphinQt/Config/Graphics/*Widget.cpp`, `Config/ToolTipControls`, `Config/ConfigControls`), and the
 writing rule for ours. The code: `src/app/play/ui/menu` (`panel_tip.*`, `kPages` in `settings_panel.cpp`).
 
+## The themes
+
+General > Theme sets the whole interface: Classic (Kirari's own, the default), Fluent, Material, Minimal, Adwaita,
+Living room, Liquid Glass and Breeze. It applies live, like the accent and the font. What the menu says does not depend
+on it: one list of pages (`kPages`), one text per setting, eight ways to draw them.
+
+- `ui/theme.h` describes a theme: `Palette`, `Accent` and `Look` (where the panel opens, the shape of a row, a switch, a
+  slider, a list of pages). `theme_designs.cpp` holds the eight, one function each.
+- `ui/menu/panel_rows`, `panel_toggle` and `panel_fields` draw the rows, switches and fields from the `Look`; no page
+  asks which theme is in use.
+- `ui/overlay` holds the bar over the video: one file per theme for its layout, and what they share in `parts` (zones,
+  panels, progress bar), `acts` (buttons, and which ones to give up in a narrow window) and `track_menu`.
+- The icons and the text fonts are in `third_party/theme-icons` and `third_party/theme-fonts`, made by `tools/ui`.
+- ImGui does not blur what is under a panel: Liquid Glass keeps its tint and its lit rim.
+
+To add one: a `UiTheme` value and its key (`settings.cpp`), a design, an overlay file, its line in the tooltip of the
+setting. `tests/unit/app/ui_theme_test.cpp` then checks its contrasts, its bar at five window sizes and every page of
+the menu, in both languages.
+
 ## What Dolphin does
 
 **Layout.** Graphics settings fit in four tabs: General, Enhancements, Hacks, Advanced. Each tab is made of titled

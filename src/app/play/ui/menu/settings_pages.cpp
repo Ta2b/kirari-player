@@ -30,7 +30,6 @@
 
 namespace kirari::app::play {
 
-using panel::kWarn;
 using panel::note;
 using panel::section;
 
@@ -240,7 +239,7 @@ bool reset_section(PlaySettings& draft, const SettingsChoices& choices) {
                         "anime list accounts stay connected."),
                panel::Apply::Reload);
   } else {
-    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
     panel::wrapped(
         i18n::tr("Every setting except the interface language goes back to its default; your anime list "
                  "accounts stay connected. Undo brings the settings back until the panel closes."));

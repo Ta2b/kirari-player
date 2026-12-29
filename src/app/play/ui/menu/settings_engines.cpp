@@ -20,7 +20,6 @@
 
 namespace kirari::app::play {
 
-using panel::kWarn;
 using panel::note;
 using panel::section;
 
@@ -138,7 +137,7 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
     folder.text[0] = '\0';
   }
   if (!folder.problem.empty()) {
-    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
     panel::wrapped(folder.problem.c_str());
     ImGui::PopStyleColor();
   } else if (!folder.asked.empty() && folder.disk.slow()) {
@@ -225,7 +224,7 @@ void engines_advanced(const SettingsChoices& choices, bool& kernel_check, bool& 
 
 void stages_note(const SettingsChoices& choices, std::vector<Input>& actions) {
   if (choices.stage_note.empty() && choices.motion_note.empty()) return;
-  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
   if (!choices.stage_note.empty()) panel::wrapped(choices.stage_note);
   if (!choices.motion_note.empty()) panel::wrapped(choices.motion_note);
   ImGui::PopStyleColor();

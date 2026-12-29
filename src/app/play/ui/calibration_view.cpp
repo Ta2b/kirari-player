@@ -243,7 +243,7 @@ void trial_line(const CandidateTrial& trial) {
     verdict = i18n::tr("Did not play");
   else if (!part.empty())
     verdict = i18n::tr("Incomplete");
-  ImGui::TextColored(trial.holds ? panel::kGood : panel::kWarn, "%s", verdict);
+  ImGui::TextColored(trial.holds ? theme::colors().good : theme::colors().warn, "%s", verdict);
   ImGui::SameLine();
   std::string reached = chain_words(trial.chain);
   if (!part.empty())
@@ -277,12 +277,12 @@ void draw_running(CalibrationView& view, float tall) {
 }
 
 void draw_done(CalibrationView& view, float tall) {
-  ImGui::PushStyleColor(ImGuiCol_Text, view.failed ? panel::kWarn : panel::kGood);
+  ImGui::PushStyleColor(ImGuiCol_Text, view.failed ? theme::colors().warn : theme::colors().good);
   panel::wrapped(view.headline);
   ImGui::PopStyleColor();
   ImGui::Spacing();
   for (const StageVerdict& stage : view.verdicts) {
-    ImGui::TextColored(stage.kept ? panel::kGood : panel::kWarn, "%s",
+    ImGui::TextColored(stage.kept ? theme::colors().good : theme::colors().warn, "%s",
                        stage.kept ? i18n::tr("Kept") : i18n::tr("Removed"));
     ImGui::SameLine();
     ImGui::TextUnformatted(stage.name.c_str());

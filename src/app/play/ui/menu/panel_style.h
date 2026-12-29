@@ -2,6 +2,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <string_view>
 
@@ -12,21 +13,18 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/ellipsis.h"
+#include "app/play/ui/menu/panel_fields.h"
+#include "app/play/ui/menu/panel_rows.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/panel_tip.h"
+#include "app/play/ui/menu/panel_toggle.h"
 #include "app/play/ui/theme.h"
 
 namespace kirari::app::play::panel {
 
 using play::french_spaces;
 
-// --- Colours and text ---
-
-inline constexpr ImVec4 kNote = theme::kTextSecondary;  // a state, not a setting
-inline constexpr ImVec4 kWarn{1.0F, 0.76F, 0.40F, 1.0F};
-inline constexpr ImVec4 kTitle{0.86F, 0.90F, 1.0F, 1.0F};  // box titles
-inline constexpr ImVec4 kGood = theme::kGood;              // Recommended badge
-inline constexpr ImVec4 kExperimental = kWarn;             // Experimental badge: amber, not error
+// --- Text ---
 
 // The default settings, against which a setting is written in bold and reset by a right click. Built at first
 // use: a static PlaySettings built while the program loaded froze the language defaults before the system's
@@ -71,7 +69,7 @@ inline void wrapped(const char* text) {
 
 inline void note(const char* text) {
   const std::string shown = french_spaces(text);
-  ImGui::PushStyleColor(ImGuiCol_Text, kNote);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_secondary);
   ImGui::TextWrapped("%s", shown.c_str());
   ImGui::PopStyleColor();
 }
@@ -114,10 +112,11 @@ inline bool button(const char* label) {
   return ImGui::Button(label_width(label) <= room + kPixel ? label : broken_label(label, room).c_str());
 }
 inline bool checkbox(const char* label, bool* value) {
-  const float room =
-      ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemInnerSpacing.x;
-  return ImGui::Checkbox(label_width(label) <= room + kPixel ? label : broken_label(label, room).c_str(),
-                         value);
+  const bool box = theme::look().toggle == theme::Toggle::Box;
+  const float room = ImGui::GetContentRegionAvail().x - (box ? ImGui::GetFrameHeight() : toggle_size().x) -
+                     ImGui::GetStyle().ItemInnerSpacing.x;
+  const std::string shown = label_width(label) <= room + kPixel ? label : broken_label(label, room);
+  return box ? ImGui::Checkbox(shown.c_str(), value) : toggle(shown.c_str(), *value);
 }
 
 // Places the button `label` (to come) on the last item's line if it fits, otherwise on the next line: a row
@@ -131,8 +130,9 @@ inline void same_line_if_fits(const char* label) {
 // A combo box as ImGui draws it, its current choice cut with "…" when the field is narrower: the open list
 // gives the whole names.
 inline bool begin_combo(const char* id, const char* preview, ImGuiComboFlags flags = 0) {
-  const float room = ImGui::CalcItemWidth() - ImGui::GetFrameHeight() - ImGui::GetStyle().FramePadding.x;
   const std::string shown(preview, ImGui::FindRenderedTextEnd(preview));
+  if (theme::look().chevron) return themed_combo(id, shown, flags);
+  const float room = ImGui::CalcItemWidth() - ImGui::GetFrameHeight() - ImGui::GetStyle().FramePadding.x;
   return ImGui::BeginCombo(id, ellipsize(shown, room).c_str(), flags);
 }
 
@@ -149,9 +149,9 @@ inline bool& group_open() {
 // corners, like the rest of the interface, interrupted by the bold title.
 inline void frame_group(const char* title, ImVec2 min, ImVec2 max) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
-  const ImU32 line = ImGui::GetColorU32(theme::kLine);
+  const ImU32 line = ImGui::GetColorU32(theme::colors().line);
   max.x -= 1.0F;  // the right rule stays in the child window, outside the scrollbar
-  const float unit = ImGui::GetFontSize() / 16.0F;
+  const float unit = theme::unit();
   if (state().bold != nullptr) ImGui::PushFont(state().bold, 0.0F);
   const ImVec2 text = ImGui::CalcTextSize(title);
   const float start = min.x + 10.0F * unit;
@@ -166,7 +166,7 @@ inline void frame_group(const char* title, ImVec2 min, ImVec2 max) {
   draw->PathArcToFast(ImVec2(min.x + r, min.y + r), r, 6, 9);
   draw->PathLineTo(ImVec2(start - gap, min.y));
   draw->PathStroke(line, ImDrawFlags_None, 1.0F);
-  draw->AddText(ImVec2(start, min.y - text.y * 0.5F), ImGui::GetColorU32(kTitle),
+  draw->AddText(ImVec2(start, min.y - text.y * 0.5F), ImGui::GetColorU32(theme::colors().heading),
                 title);  // greyed with the box
   if (state().bold != nullptr) ImGui::PopFont();
 }
@@ -210,7 +210,9 @@ inline void note_box_bottom(float bottom) {
 }
 
 inline void end_group() {
-  if (group_open()) {
+  if (rows_open()) {
+    end_rows();
+  } else if (group_open()) {
     ImGui::PopItemWidth();
     ImGuiWindow* box = ImGui::GetCurrentWindow();
     const float bottom = box->DC.CursorMaxPos.y + box->WindowPadding.y;
@@ -275,6 +277,12 @@ inline std::string left(const char* label) {
   if (ImGui::GetIO().UserData == nullptr || !group_open()) return label;
   const std::string_view whole(label);
   const std::string shown = french_spaces(std::string(whole.substr(0, whole.find("##"))));
+  if (rows_open()) {
+    next_row();
+    row_name(shown);
+    ImGui::SetNextItemWidth(-1.0F);
+    return "##" + std::string(whole);
+  }
   const ImGuiStyle& style = ImGui::GetStyle();
   const float start = ImGui::GetCursorScreenPos().x;
   const float column = label_column(ImGui::CalcTextSize(shown.c_str()).x) + style.ItemSpacing.x * 2.0F;
@@ -300,25 +308,43 @@ inline bool combo(const char* label, const char* preview) {
 inline bool option(const char* label, bool selected, ImGuiSelectableFlags flags = 0, ImVec2 size = {}) {
   if ((ImGui::GetCurrentWindow()->RootWindow->Flags & ImGuiWindowFlags_Popup) == 0)
     return ImGui::Selectable(label, selected, flags, size);
-  const ImVec4 hover =
-      selected ? theme::mix(theme::accent_deep(), theme::accent(), 0.5F) : theme::kRaisedHover;
-  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, hover);
-  ImGui::PushStyleColor(ImGuiCol_HeaderActive, selected ? theme::accent_active() : theme::kRaisedActive);
+  // Hovered in the previous frame: a theme whose hover is white writes the line in black.
+  const theme::Palette& c = theme::colors();
+  const bool hovered = ImGui::GetCurrentContext()->HoveredIdPreviousFrame == ImGui::GetID(label);
+  ImGui::PushStyleColor(ImGuiCol_Text, hovered && !selected ? c.on_item_hover
+                                       : hovered && c.chosen_hover.x > 0.99F && c.chosen_hover.w > 0.99F
+                                           ? c.on_item_hover
+                                       : selected ? c.on_chosen
+                                                  : c.text);
+  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, selected ? c.chosen_hover : c.item_hover);
+  ImGui::PushStyleColor(ImGuiCol_HeaderActive, selected ? c.chosen_hover : c.raised_active);
   const bool chosen = ImGui::Selectable(label, selected, flags, size);
-  ImGui::PopStyleColor(2);
+  ImGui::PopStyleColor(3);
+  if (selected && theme::look().mark == theme::Mark::Bar) {
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const float middle = (lo.y + ImGui::GetItemRectMax().y) * 0.5F;
+    const float u = theme::unit();
+    ImGui::GetWindowDrawList()->AddRectFilled({lo.x, middle - 8.0F * u}, {lo.x + 3.0F * u, middle + 8.0F * u},
+                                              ImGui::GetColorU32(theme::accent()), 1.5F * u);
+  }
   return chosen;
 }
 
 inline void section(const char* title) {
   if (page_open()) {
     end_group();
+    if (wants_rows()) {
+      begin_rows(title);
+      group_open() = true;
+      return;
+    }
     // The title is placed in the top border at closing (frame_group): here, the room for its half-height.
     ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.5F));
     state().group_title = title;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
                         ImVec2(ImGui::GetStyle().WindowPadding.x + 2.0F, ImGui::GetFontSize() * 0.7F));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0F * ImGui::GetFontSize() / 16.0F);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::kSurface);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0F * theme::unit());
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::colors().surface);
     if (in_boxes())
       ImGui::SetNextWindowSizeConstraints(ImVec2(0.0F, box_min_height()), ImVec2(FLT_MAX, FLT_MAX));
     // A box follows its content and never scrolls: it is the page that scrolls.
@@ -334,7 +360,7 @@ inline void section(const char* title) {
     return;
   }
   ImGui::Spacing();
-  ImGui::PushStyleColor(ImGuiCol_Text, theme::kHeading);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().heading);
   ImGui::TextUnformatted(title);
   ImGui::PopStyleColor();
   ImGui::Separator();
@@ -345,6 +371,7 @@ inline void section(const char* title) {
 // its cell. Two equal columns separated by a fixed gap; the fields fill their cell, as in Dolphin, and two
 // neighbouring settings are only separated by this gap.
 inline bool begin_grid(const char* id = "##grille") {
+  if (rows_open()) return true;  // a row per setting: nothing side by side
   ImGui::PushStyleVar(ImGuiStyleVar_CellPadding,
                       ImVec2(ImGui::GetFontSize() * 1.25F, ImGui::GetStyle().CellPadding.y));
   const bool open = ImGui::BeginTable(
@@ -354,16 +381,18 @@ inline bool begin_grid(const char* id = "##grille") {
   return open;
 }
 inline void cell() {
+  if (rows_open()) return next_row();
   ImGui::TableNextColumn();
 }
 inline void end_grid() {
-  ImGui::EndTable();
+  if (!rows_open()) ImGui::EndTable();
 }
 
 // Boxes side by side, two per row or one in a narrow page (State::columns): next_box() before each section,
 // end_boxes() at the end.
 inline bool begin_boxes() {
   end_group();
+  if (wants_rows()) return true;  // the groups follow each other
   const float gap = ImGui::GetStyle().ItemSpacing.x;
   ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(gap * 0.5F, 0.0F));
   const bool open = ImGui::BeginTable(
@@ -375,6 +404,7 @@ inline bool begin_boxes() {
 }
 inline void next_box() {
   end_group();
+  if (wants_rows()) return;
   ImGui::TableNextColumn();
   state().cell_top = ImGui::GetCursorScreenPos().y;
   state().cell_box = 0;
@@ -382,6 +412,7 @@ inline void next_box() {
 }
 inline void end_boxes() {
   end_group();
+  if (wants_rows()) return;
   state().boxes_open = false;
   ImGui::EndTable();
 }
@@ -410,14 +441,17 @@ class GreyIfDisabled {
 };
 
 // A slider in the manner of Dolphin: a thin rail over the whole width, a handle, and the value written at the
-// end, outside the rail. `value` is the text of the current value ("144 fps"); its room is reserved for at
-// least three characters, and for `longest`, the widest text the slider can show, so that the rail does not
-// move with the value, under the pointer that drags its handle. `draw` draws the ImGui slider (without text)
-// at the set width.
-template <class Draw>
-bool dolphin_slider(const char* id, const std::string& value, const std::string& longest, Draw draw) {
+// end, outside the rail, or before it in a row. `value` is the text of the current value ("144 fps"); its
+// room is reserved for at least three characters, and for `longest`, the widest text the slider can show, so
+// that the rail does not move with the value, under the pointer that drags its handle. `draw` draws the ImGui
+// slider (without text) at the set width; `ratio` gives the value from 0 to 1.
+template <class Draw, class Ratio>
+bool dolphin_slider(const char* id, const std::string& value, const std::string& longest, Draw draw,
+                    Ratio ratio) {
   const ImGuiStyle& style = ImGui::GetStyle();
-  const float unit = ImGui::GetFontSize() / 16.0F;
+  const bool classic = theme::current() == UiTheme::Classic;
+  const bool before = rows_open();
+  const float unit = theme::unit();
   float text = std::max(ImGui::CalcTextSize(value.c_str()).x, ImGui::GetFontSize() * 2.5F);
   if (!longest.empty()) {
     const BoldIf bold(true);  // wider, and any value but the default is written in it
@@ -425,17 +459,25 @@ bool dolphin_slider(const char* id, const std::string& value, const std::string&
   }
   const float width =
       std::max(ImGui::GetFontSize() * 4.0F, ImGui::GetContentRegionAvail().x - text - style.ItemSpacing.x);
-  const ImVec2 at = ImGui::GetCursorScreenPos();
+  ImVec2 at = ImGui::GetCursorScreenPos();
+  const float left = at.x;
+  if (before) {
+    at.x += text + style.ItemSpacing.x;
+    ImGui::SetCursorScreenPos(at);
+  }
   const float mid = at.y + ImGui::GetFrameHeight() * 0.5F;
   // The rail, under the handle: drawn before the slider, whose background is transparent.
-  ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, mid - 1.5F * unit),
-                                            ImVec2(at.x + width, mid + 1.5F * unit),
-                                            ImGui::GetColorU32(ImGuiCol_FrameBgActive), 2.0F * unit);
+  if (classic)
+    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, mid - 1.5F * unit),
+                                              ImVec2(at.x + width, mid + 1.5F * unit),
+                                              ImGui::GetColorU32(ImGuiCol_FrameBgActive), 2.0F * unit);
+  const float grab = (classic ? 10.0F : theme::look().slider.knob) * unit;
   ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
   ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0, 0, 0, 0));
   ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0, 0, 0, 0));
-  ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 10.0F * unit);
+  ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, grab);
   ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 5.0F * unit);
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0F);
   // The slider's text is hidden (the value is written at the end), except during keyboard input (Ctrl +
   // click), which shows it in the field.
   const bool typing = ImGui::GetCurrentContext()->TempInputId == ImGui::GetID(id);
@@ -444,16 +486,24 @@ bool dolphin_slider(const char* id, const std::string& value, const std::string&
   bool changed = false;
   {
     const GreyIfDisabled grey;
+    if (!classic) {
+      ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(0, 0, 0, 0));
+      ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(0, 0, 0, 0));
+    }
     changed = draw();
+    if (!classic) ImGui::PopStyleColor(2);
   }
-  ImGui::PopStyleVar(2);
+  ImGui::PopStyleVar(3);
   ImGui::PopStyleColor(4);
+  if (!classic && !typing)
+    draw_slider(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ratio(), grab,
+                ImGui::IsItemHovered() || ImGui::IsItemActive(), ImGui::IsItemActive());
   // The value is drawn without being an item: the last item stays the slider, for live_preview, tip and
   // IsItemActive.
   const ImVec2 end = ImGui::GetItemRectMax();
   const float y = at.y + (ImGui::GetFrameHeight() - ImGui::GetFontSize()) * 0.5F;
-  ImGui::GetWindowDrawList()->AddText(ImVec2(end.x + style.ItemSpacing.x, y),
-                                      ImGui::GetColorU32(ImGuiCol_Text), value.c_str());
+  const float x = before ? left + text - ImGui::CalcTextSize(value.c_str()).x : end.x + style.ItemSpacing.x;
+  ImGui::GetWindowDrawList()->AddText(ImVec2(x, y), ImGui::GetColorU32(ImGuiCol_Text), value.c_str());
   return changed;
 }
 
@@ -462,11 +512,14 @@ bool dolphin_slider(const char* id, const std::string& value, const std::string&
 inline bool slider_int(const char* id, int* v, int lo, int hi, const std::string& value,
                        ImGuiSliderFlags flags = ImGuiSliderFlags_AlwaysClamp,
                        const std::string& longest = {}) {
-  return dolphin_slider(id, value, longest, [&] { return ImGui::SliderInt(id, v, lo, hi, "%d", flags); });
+  return dolphin_slider(
+      id, value, longest, [&] { return ImGui::SliderInt(id, v, lo, hi, "%d", flags); },
+      [&] { return static_cast<float>(*v - lo) / static_cast<float>(std::max(hi - lo, 1)); });
 }
 inline bool slider_float(const char* id, float* v, float lo, float hi, const std::string& value) {
   return dolphin_slider(
-      id, value, {}, [&] { return ImGui::SliderFloat(id, v, lo, hi, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+      id, value, {}, [&] { return ImGui::SliderFloat(id, v, lo, hi, "%.2f", ImGuiSliderFlags_AlwaysClamp); },
+      [&] { return (*v - lo) / (hi - lo); });
 }
 
 // After a slider that applies live: held, it fades out the panel, to see the image change underneath.
@@ -482,12 +535,14 @@ inline void live_preview() {
 inline void advanced_header() {
   end_group();
   ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.8F));
-  ImGui::PushStyleColor(ImGuiCol_Text, theme::kHeading);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_secondary);
   ImGui::TextUnformatted(i18n::tr("Advanced"));
   ImGui::PopStyleColor();
-  ImGui::PushStyleColor(ImGuiCol_Separator, theme::kLine);
-  ImGui::Separator();
-  ImGui::PopStyleColor();
+  // The rule goes on from the title, on its line.
+  const float middle = std::round((ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5F);
+  const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+  ImGui::GetWindowDrawList()->AddLine({ImGui::GetItemRectMax().x + 10.0F * theme::unit(), middle},
+                                      {right, middle}, ImGui::GetColorU32(theme::colors().line));
 }
 
 // A badge: the text on a tinted rounded rectangle, on the last item's line. Green recommended, blue fast,
@@ -496,7 +551,7 @@ inline void advanced_header() {
 // the panel's edge ("Recommen…").
 inline void badge(const char* text, ImVec4 color) {
   const ImVec2 size = ImGui::CalcTextSize(text);
-  const float unit = ImGui::GetFontSize() / 16.0F;
+  const float unit = theme::unit();
   const float pad = 5.0F * unit;
   const float rim = 1.0F * unit;
   const ImVec2 box{size.x + 2.0F * pad, size.y + 2.0F * rim};

@@ -30,6 +30,7 @@
 #include "app/play/ui/menu/settings_pages.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/theme.h"
+#include "app/play/ui/theme_icons.h"
 #include "app/play/ui/ui_fonts.h"
 #include "core/log.h"
 #include "core/thread.h"
@@ -43,74 +44,9 @@ namespace {
 // A panel task (the optimisation) moves its bar forward: one frame every 100 ms, even while paused.
 constexpr std::int64_t kBusyFrameUs = 100'000;
 
-// Dark, contrasted and saturated theme: theme.h's palette.
-void apply_theme(ImGuiStyle& style) {
-  ImGui::StyleColorsDark(&style);
-  style.WindowRounding = 12.0F;
-  // A greyed setting must read as greyed at a glance, text included: 0.6 (the default) left it almost as
-  // bright as an active setting on the navy background.
-  style.DisabledAlpha = 0.4F;
-  style.PopupRounding = 10.0F;
-  style.ChildRounding = 8.0F;
-  style.FrameRounding = 6.0F;
-  style.GrabRounding = 6.0F;
-  style.TabRounding = 6.0F;
-  style.ScrollbarRounding = 8.0F;
-  style.WindowBorderSize = 0.0F;
-  style.PopupBorderSize = 1.0F;
-  style.WindowPadding = {14.0F, 12.0F};
-  style.FramePadding = {10.0F, 6.0F};
-  style.ItemSpacing = {10.0F, 8.0F};
-  style.ItemInnerSpacing = {8.0F, 6.0F};
-  const ImVec4 accent = theme::accent();
-  const ImVec4 deep = theme::accent_deep();
-  const auto with = [](ImVec4 c, float a) { return ImVec4(c.x, c.y, c.z, a); };
-  // Opaque backgrounds in steps (theme.h); the full accent, not a veil, on what is chosen.
-  ImVec4* colors = style.Colors;
-  colors[ImGuiCol_Text] = theme::kText;
-  colors[ImGuiCol_TextDisabled] = theme::kTextDisabled;
-  colors[ImGuiCol_WindowBg] = theme::kWindow;
-  colors[ImGuiCol_ChildBg] = with(theme::kWindow, 0.0F);
-  colors[ImGuiCol_PopupBg] = theme::kPopup;
-  colors[ImGuiCol_Border] = theme::kLine;
-  colors[ImGuiCol_FrameBg] = theme::kRaised;
-  colors[ImGuiCol_FrameBgHovered] = theme::mix(theme::kRaisedHover, accent, 0.14F);
-  colors[ImGuiCol_FrameBgActive] = theme::kRaisedActive;
-  colors[ImGuiCol_Button] = theme::kRaised;
-  colors[ImGuiCol_ButtonHovered] = theme::mix(theme::kRaisedHover, accent, 0.14F);
-  colors[ImGuiCol_ButtonActive] = deep;
-  colors[ImGuiCol_Header] = deep;
-  colors[ImGuiCol_HeaderHovered] = theme::mix(deep, accent, 0.25F);
-  colors[ImGuiCol_HeaderActive] = theme::mix(deep, accent, 0.45F);
-  colors[ImGuiCol_CheckMark] = accent;
-  colors[ImGuiCol_SliderGrab] = accent;
-  colors[ImGuiCol_SliderGrabActive] = theme::accent_active();
-  colors[ImGuiCol_Separator] = theme::kLine;
-  colors[ImGuiCol_SeparatorHovered] = accent;
-  colors[ImGuiCol_SeparatorActive] = theme::accent_active();
-  colors[ImGuiCol_Tab] = theme::kRaised;
-  colors[ImGuiCol_TabHovered] = theme::mix(deep, accent, 0.25F);
-  colors[ImGuiCol_TabSelected] = deep;
-  colors[ImGuiCol_TabSelectedOverline] = with(accent, 0.0F);  // the line under the tab replaces it
-  colors[ImGuiCol_TabDimmed] = theme::kRaised;
-  colors[ImGuiCol_TabDimmedSelected] = deep;
-  colors[ImGuiCol_TitleBg] = colors[ImGuiCol_WindowBg];
-  colors[ImGuiCol_TitleBgActive] = colors[ImGuiCol_WindowBg];
-  colors[ImGuiCol_ScrollbarBg] = with(theme::kWindow, 0.0F);
-  colors[ImGuiCol_ScrollbarGrab] = theme::kRaisedHover;
-  colors[ImGuiCol_ScrollbarGrabHovered] = theme::kRaisedActive;
-  colors[ImGuiCol_ScrollbarGrabActive] = deep;
-  colors[ImGuiCol_ResizeGrip] = with(accent, 0.25F);
-  colors[ImGuiCol_ResizeGripHovered] = with(accent, 0.6F);
-  colors[ImGuiCol_ResizeGripActive] = accent;
-  colors[ImGuiCol_TextSelectedBg] = with(deep, 0.85F);
-  colors[ImGuiCol_NavCursor] = accent;
-  mark_hover_colors(style);
-}
-
-// The size or the accent changed: ImGui's style has to be redone (apply_scale).
+// The size, the theme or the accent changed: ImGui's style has to be redone (apply_scale).
 bool restyle(const PlaySettings& wanted, const PlaySettings& shown) {
-  return wanted.ui_scale != shown.ui_scale || wanted.accent != shown.accent;
+  return wanted.ui_scale != shown.ui_scale || wanted.theme != shown.theme || wanted.accent != shown.accent;
 }
 
 int mouse_button(Uint8 button) {
@@ -223,6 +159,9 @@ PlayerUi::~PlayerUi() {
   io.BackendRendererName = nullptr;
   io.BackendPlatformName = nullptr;
   io.BackendFlags = ImGuiBackendFlags_None;
+  // The theme outlives the atlas its fonts are in.
+  theme::set_strong_font(nullptr);
+  theme::set_icon_font(nullptr);
   ImGui::DestroyContext(context_);
 }
 
@@ -246,7 +185,7 @@ std::expected<std::unique_ptr<PlayerUi>, Refusal> PlayerUi::create(SDL_Window* w
   platform.Platform_GetClipboardTextFn = get_clipboard;
   ImGuiLayer::configure(io);
   ui->fonts_ = fonts.take();
-  load_fonts(*io.Fonts, ui->fonts_, ui->panel_state_.bold);
+  ui->load_theme_fonts();
   ui->logo_ = std::make_unique<LogoTexture>();
   ui->apply_scale();
   return ui;
@@ -254,15 +193,15 @@ std::expected<std::unique_ptr<PlayerUi>, Refusal> PlayerUi::create(SDL_Window* w
 
 void PlayerUi::apply_scale() {
   const float scale = interface_scale(window_, running_.ui_scale);
-  if (scale == look_.scale && applied_ui_scale_ && applied_accent_ == running_.accent) return;
-  applied_ui_scale_ = true;
-  applied_accent_ = running_.accent;
-  theme::set_accent(running_.accent);
+  const StyledFor wanted{.scale = scale, .theme = running_.theme, .accent = running_.accent};
+  if (styled_ == wanted) return;
+  styled_ = wanted;
+  theme::set_theme(running_.theme, running_.accent);
   ImGuiStyle& style = ImGui::GetStyle();
   style = ImGuiStyle();
-  apply_theme(style);
+  theme::apply_style(style);
   style.ScaleAllSizes(scale);
-  style.FontSizeBase = kUiFontSize;
+  style.FontSizeBase = theme_font(running_.theme).size;
   style.FontScaleDpi = scale;
   look_.scale = scale;
   previews_.set_scale(scale);
@@ -276,15 +215,25 @@ bool PlayerUi::over_ui() const {
 }
 
 void PlayerUi::follow_font() {
-  if (font_family_ == running_.ui_font) return;
+  if (font_family_ == running_.ui_font && font_theme_ == running_.theme) return;
   font_family_ = running_.ui_font;
-  ImFontAtlas& atlas = *ImGui::GetIO().Fonts;
-  atlas.ClearFonts();
-  font_file_ = family_file(font_family_);
-  const bool taken = load_fonts(atlas, fonts_, panel_state_.bold, font_file_ ? &*font_file_ : nullptr);
-  if (!taken) font_file_.reset();
-  if (!font_family_.empty())
-    log_channel("app")->info("interface: font {} {}", font_family_, taken ? "loaded" : "not found");
+  font_theme_ = running_.theme;
+  ImGui::GetIO().Fonts->ClearFonts();
+  load_theme_fonts();
+}
+
+void PlayerUi::load_theme_fonts() {
+  const ThemeFont theme = theme_font(font_theme_);
+  const std::string family = font_family_.empty() ? std::string(theme.system) : font_family_;
+  font_file_ = family.empty() ? std::nullopt : family_file(family);
+  const LoadedFonts loaded =
+      load_fonts(*ImGui::GetIO().Fonts, fonts_, theme, font_file_ ? &*font_file_ : nullptr);
+  if (!loaded.chosen) font_file_.reset();
+  if (!family.empty())
+    log_channel("app")->info("interface: font {} {}", family, loaded.chosen ? "loaded" : "not found");
+  panel_state_.bold = loaded.bold;
+  theme::set_strong_font(loaded.bold);
+  theme::set_icon_font(loaded.icons);
 }
 
 void PlayerUi::begin_frame(std::int64_t now_us) {
@@ -579,16 +528,18 @@ bool PlayerUi::redraw_asked(std::int64_t now_us) const {
          panel_gone || motion_noted();
 }
 
-UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions) {
-  const bool hide_cursor = controls_.cursor_hidden(now_us, view.paused);
-  if (hide_cursor != cursor_hidden_) {
-    if (hide_cursor) {
-      SDL_HideCursor();
-    } else {
-      SDL_ShowCursor();
-    }
-    cursor_hidden_ = hide_cursor;
+void PlayerUi::hide_cursor(bool hide) {
+  if (hide == cursor_hidden_) return;
+  if (hide) {
+    SDL_HideCursor();
+  } else {
+    SDL_ShowCursor();
   }
+  cursor_hidden_ = hide;
+}
+
+UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions) {
+  hide_cursor(controls_.cursor_hidden(now_us, view.paused));
   take_folder_answer(actions);
   // ImGui places some elements (tabs, a window opening) one frame after receiving them: after an input, two
   // more frames, even when paused with no other event.
@@ -634,6 +585,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   ControlsView shown = view;
   shown.toast_slot = panel_.toast_slot();
   shown.chain_note = choices_.stage_note;
+  look_.covered = panel_.is_open() && theme::look().place != theme::Place::Side;
   bool drawn = draw_controls(controls_, shown, look_, now_us, actions);
   if (card_shown) drawn = draw_series_card(now_us) || drawn;
   panel_drawn_ = panel_.wants_draw();
@@ -649,8 +601,8 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   series_card_.composed(now_us);
   follow_text_input();
   draw_ = drawn ? ImGui::GetDrawData() : nullptr;
-  const float bar = controls_.opacity(now_us, view.paused);
-  bottom_ = std::max(bar_reserve(controls_height(look_.scale), bar),
+  const float bar = look_.covered ? 0.0F : controls_.opacity(now_us, view.paused);
+  bottom_ = std::max(bar_reserve(controls_height(ImGui::GetIO().DisplaySize, look_.scale), bar),
                      bar_reserve(controls_.toast_reserve(), controls_.toast_opacity(now_us)));
   top_ = bar_reserve(title_height(look_.scale), bar);
   return UiFrame{.draw = draw_,

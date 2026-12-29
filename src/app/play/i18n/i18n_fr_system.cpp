@@ -8,6 +8,20 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kSystemPages{
+    Entry{"The theme's", "Celle du thème"},
+    Entry{"Theme", "Thème"},
+    Entry{"Look of the menus and of the playback bar. Classic is Kirari's own. The others follow Windows 11 "
+          "(Fluent), Android and YouTube (Material), mpv's uosc (Minimal), GNOME (Adwaita), a television "
+          "(Living room), macOS (Liquid Glass) and KDE Plasma (Breeze). The change shows at once.",
+          "Aspect des menus et de la barre de lecture. Classique est celui de Kirari. Les autres suivent "
+          "Windows 11 (Fluent), Android et YouTube (Material), l'uosc de mpv (Minimal), GNOME (Adwaita), une "
+          "télévision (Salon), macOS (Liquid Glass) et KDE Plasma (Breeze). Le changement se voit tout de "
+          "suite."},
+    Entry{"Classic", "Classique"},
+    Entry{"Minimal", "Minimal"},
+    Entry{"Living room", "Salon"},
+    Entry{"Point at a setting to read what it does.", "Pointez un réglage pour lire ce qu'il fait."},
+    Entry{"Close", "Fermer"},
     Entry{"The last update attempt failed: {}", "La dernière tentative de mise à jour a échoué : {}"},
     Entry{"Install automatically", "Installer d'office"},
     Entry{"Ask before installing", "Demander d'abord"},

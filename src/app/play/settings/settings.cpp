@@ -217,8 +217,54 @@ std::string_view name(HdrMode mode) {
   return "auto";
 }
 
+std::string_view name(UiTheme theme) {
+  switch (theme) {
+    case UiTheme::Classic:
+      return "classic";
+    case UiTheme::Fluent:
+      return "fluent";
+    case UiTheme::Material:
+      return "material";
+    case UiTheme::Minimal:
+      return "minimal";
+    case UiTheme::Adwaita:
+      return "adwaita";
+    case UiTheme::Salon:
+      return "salon";
+    case UiTheme::Glass:
+      return "glass";
+    case UiTheme::Breeze:
+      return "breeze";
+  }
+  return "classic";
+}
+
+std::string_view label(UiTheme theme) {
+  switch (theme) {
+    case UiTheme::Classic:
+      return i18n::tr("Classic");
+    case UiTheme::Fluent:
+      return "Fluent";
+    case UiTheme::Material:
+      return "Material";
+    case UiTheme::Minimal:
+      return i18n::tr("Minimal");
+    case UiTheme::Adwaita:
+      return "Adwaita";
+    case UiTheme::Salon:
+      return i18n::tr("Living room");
+    case UiTheme::Glass:
+      return "Liquid Glass";
+    case UiTheme::Breeze:
+      return "Breeze";
+  }
+  return {};
+}
+
 std::string_view name(AccentColor color) {
   switch (color) {
+    case AccentColor::Theme:
+      return "theme";
     case AccentColor::Cyan:
       return "cyan";
     case AccentColor::Blue:
@@ -228,11 +274,13 @@ std::string_view name(AccentColor color) {
     case AccentColor::Sakura:
       return "sakura";
   }
-  return "cyan";
+  return "theme";
 }
 
 std::string_view label(AccentColor color) {
   switch (color) {
+    case AccentColor::Theme:
+      return i18n::tr("The theme's");
     case AccentColor::Cyan:
       return i18n::tr("Cyan");
     case AccentColor::Blue:
@@ -470,6 +518,14 @@ std::vector<std::string> engine_reasons(const PlaySettings& running, const PlayS
 
 namespace {
 
+void take_interface(PlaySettings& s, const PlaySettings& wanted) {
+  s.ui_scale = wanted.ui_scale;
+  s.ui_font = wanted.ui_font;
+  s.theme = wanted.theme;
+  s.accent = wanted.accent;
+  s.reduce_motion = wanted.reduce_motion;
+}
+
 void take_subtitles(PlaySettings& s, const PlaySettings& wanted) {
   s.subtitle_scale = wanted.subtitle_scale;
   s.subtitle_position = wanted.subtitle_position;
@@ -547,10 +603,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.own_language = wanted.own_language;
     s.language_version = wanted.language_version;
   }
-  s.ui_scale = wanted.ui_scale;
-  s.ui_font = wanted.ui_font;
-  s.accent = wanted.accent;
-  s.reduce_motion = wanted.reduce_motion;
+  take_interface(s, wanted);
   s.system_hdr = wanted.system_hdr;
   // Another device's delay only holds at reopening: live, the current device's sound is not shifted, and this
   // delay is not saved for it.

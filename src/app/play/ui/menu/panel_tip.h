@@ -10,6 +10,8 @@
 
 namespace kirari::app::play::panel {
 
+struct Explained;  // panel_state.h
+
 // What a setting requires to apply: nothing (live), reopen the video at the same place, or restart the player
 // (settings.h: ChangeCost). The panel's footer says it the same way for all of them.
 enum class Apply : std::uint8_t { Live, Reload, Restart };
@@ -40,6 +42,8 @@ struct ChoiceLine {
 // A list's tooltip: like tip, with each choice on its lines, after the description.
 void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable,
          std::span<const ChoiceLine> choices);
+// What the pane beside the settings says of the last one pointed at, where the theme has one (panel_state.h).
+void write_explained(const Explained& kept);
 // Without a title or a marker: a single sentence (notes, choice of a list).
 void tip(const char* body);
 inline void tip(const std::string& body) {

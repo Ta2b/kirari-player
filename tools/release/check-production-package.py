@@ -34,7 +34,8 @@ PLAYER_FILES = {
 PLAYER_DIRS = {"linux": {"luts", "lib", "fonts", "licenses"}, "windows": {"luts", "licenses"}}
 # The licence texts the shipped libraries require beside them (LGPL, copyright notices), by component:
 # licenses/<name>/… under Linux (linux-from-source.sh), licenses/<port>.txt under Windows (vcpkg's copyright).
-REQUIRED_LICENCES = {"ffmpeg", "libplacebo", "libass", "sdl3"}
+# The icons of the interface themes are embedded; their texts are in licenses/theme-icons.txt on both.
+REQUIRED_LICENCES = {"ffmpeg", "libplacebo", "libass", "sdl3", "theme-icons"}
 # The encoders an export tries first on an NVIDIA card (src/export/encoder_choice.cpp), by the name FFmpeg
 # registers in libavcodec. A build whose configure was not asked for NVENC lacks them without an error, and the
 # export then falls back to another encoder without its settings.

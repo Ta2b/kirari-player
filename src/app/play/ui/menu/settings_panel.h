@@ -256,8 +256,39 @@ class SettingsPanel {
                          std::vector<Input>& actions, Result& result, bool& delay_held, bool& sub_delay_held,
                          float footer, float scale, std::int64_t now);
   void grow(bool fixed, float appeared) const;
+  void draw_scrim(float shown, PanelBackdrop backdrop) const;
+  float banner_height(float width, float scale) const;
+  bool draw_columns(const PlaySettings& running, const SettingsChoices& choices, std::vector<Input>& actions,
+                    Result& result, float scale, std::int64_t now);
+
+  // The menu of the other themes (settings_layout.cpp), in pixels on screen.
+  struct Layout {
+    float left = 0.0F;
+    float top = 0.0F;
+    float right = 0.0F;
+    float bottom = 0.0F;
+    float header = 0.0F;  // the height of the strip that holds the title
+    float side_right = 0.0F;
+    float page_left = 0.0F;
+    float page_right = 0.0F;
+    float pane = 0.0F;     // the width of what explains a setting, at the right; 0: none
+    bool compact = false;  // the column without its names
+  };
+  Layout lay_out(float scale) const;
+  bool draw_layout(const PlaySettings& running, const SettingsChoices& choices, std::vector<Input>& actions,
+                   Result& result, float scale, std::int64_t now);
+  void draw_backdrop(const Layout& at, float scale) const;
+  void draw_list_nav(const Layout& at, float scale);
+  void draw_list_item(int index, float width, float scale, bool compact);
+  void draw_rail_nav(const Layout& at, float scale);
+  bool draw_header(const Layout& at, float scale);  // true when its cross was clicked
+  float draw_page_parts(const Layout& at, float scale);
+  void draw_explained(const Layout& at, float scale);
+  void go_to(int page);
   // "Undo: Model" and "Redo", which state the setting they take back (settings_history.h), within width.
   void draw_undo_redo(float width);
+  void take_undo_keys();
+  bool exports_from(int page) const;  // the page is Export, and it has something to export
   void draw_footer(const PlaySettings& running, const SettingsChoices& choices, const PlaySettings& before,
                    bool delay_held, bool sub_delay_held, std::vector<Input>& actions, Result& result);
   // What goes through without "Apply" (without a video: almost everything).
@@ -295,6 +326,10 @@ class SettingsPanel {
   float alpha_ = 1.0F;  // the panel's opacity: it fades out while a live slider is held
   PanelSize size_;      // the place chosen during a video; the home screen does not change it
   PanelBackdrop backdrop_ = PanelBackdrop::Video;  // that of the previous frame
+  UiTheme placed_ = UiTheme::Classic;              // the theme size_ is for
+  std::array<float, 2> page_margins_{};            // of the page of the themes that have their own layout
+  float page_width_ = 0.0F;                        // 0: what is left in the window (Classic)
+  int explained_page_ = -1;                        // the page of what is explained beside the settings
   ToastSlot toast_slot_;                           // the footer to the right of Undo and Redo
   PanelSpan span_;                                 // the panel's edges in the previous frame
   std::array<int, 8> category_page_{-1, -1, -1, -1, -1, -1, -1, -1};  // the last tab of each category

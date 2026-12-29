@@ -57,6 +57,7 @@ TEST_CASE("play.toml reads back identically what it wrote", "[app][settings]") {
   s.grade_values.shadows = 0.55;
   s.oled_black = OledBlack::On;
   s.accent = AccentColor::Sakura;
+  s.theme = UiTheme::Breeze;
   s.final_scaler = FinalScaler::EwaLanczosSharp;
   s.deband = true;
   s.oled_black_steps = 3.5;
@@ -229,11 +230,34 @@ TEST_CASE("Grade: no more presets, the removed keys are ignored", "[app][setting
   CHECK_FALSE(parse_settings("[video]\ntrue_black = \"maybe\"\n"));
   CHECK_FALSE(parse_settings("[video]\ntrue_black_threshold = 20.0\n"));
   CHECK(defaults.oled_black == OledBlack::Auto);
-  CHECK(defaults.accent == AccentColor::Cyan);
+  CHECK(defaults.accent == AccentColor::Theme);
   CHECK_FALSE(parse_settings("[general]\naccent_color = \"rouge\"\n"));
   CHECK(parse_settings("[grade]\npreset = \"perso\"\n[colors]\ndeep_blacks = 2.0\n")
             .error()
             .detail.find("shadows") != std::string::npos);
+}
+
+TEST_CASE("Theme: a file from the single interface keeps its hue, its default cyan becomes the theme's own",
+          "[app][settings]") {
+  CHECK(PlaySettings{}.theme == UiTheme::Classic);
+  const auto accent = [](const char* text) {
+    const auto read = parse_settings(text);
+    REQUIRE(read);
+    CHECK(read->theme == UiTheme::Classic);
+    return read->accent;
+  };
+  CHECK(accent("version = 2\n") == AccentColor::Theme);
+  CHECK(accent("version = 2\n[general]\naccent_color = \"cyan\"\n") == AccentColor::Theme);
+  CHECK(accent("version = 2\n[general]\naccent_color = \"sakura\"\n") == AccentColor::Sakura);
+  // Written since: cyan was chosen.
+  CHECK(accent("version = 2\n[general]\ntheme = \"classic\"\naccent_color = \"cyan\"\n") ==
+        AccentColor::Cyan);
+  for (int i = 0; i < kUiThemeCount; ++i) {
+    PlaySettings s;
+    s.theme = static_cast<UiTheme>(i);
+    CHECK(*parse_settings(format_settings(s)) == s);
+  }
+  CHECK_FALSE(parse_settings("version = 2\n[general]\ntheme = \"aero\"\n"));
 }
 
 TEST_CASE("A missing key keeps its default, an unknown key is ignored", "[app][settings]") {

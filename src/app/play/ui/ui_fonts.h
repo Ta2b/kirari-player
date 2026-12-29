@@ -1,10 +1,11 @@
-// The interface fonts. The main one is embedded in the player (Inter, third_party/inter): the menu, the bar
-// and the FPS counter look the same on Linux, Windows and macOS, whatever the desktop font (Noto Sans on
-// Fedora, wider than Segoe UI). System fonts only serve the glyphs Inter lacks: Japanese, Chinese, Korean,
-// symbols. A family chosen in the menu goes in front of Inter, which completes it.
+// The interface fonts. Those of the themes are embedded in the player (third_party/inter, theme-fonts): the
+// menu, the bar and the FPS counter look the same on Linux, Windows and macOS, whatever the desktop font.
+// System fonts only serve the glyphs they lack: Japanese, Chinese, Korean, symbols. A family chosen in the
+// menu goes in front of the theme's, which completes it.
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -18,6 +19,8 @@ struct ImFontAtlas;
 
 namespace kirari::app::play {
 
+enum class UiTheme : std::uint8_t;  // settings.h
+
 // Inter 4.1, Regular (third_party/inter, SIL OFL 1.1), byte for byte.
 extern const std::string_view kUiFontTtf;
 // Its family name, for libass (osd_text.cpp).
@@ -25,6 +28,20 @@ inline constexpr std::string_view kUiFontFamily = "Inter";
 // Pixels at scale 1, multiplied by the screen scale. Inter has a larger x-height than Segoe UI (0.546 em
 // against 0.500): 16 px of Inter are the size of 17 px of Segoe UI.
 inline constexpr float kUiFontSize = 16.0F;
+
+// The font of a theme (theme.h), and its icons.
+struct ThemeFont {
+  std::string_view family;  // its name, for the menu
+  std::string_view ttf;
+  unsigned regular = 0;  // the named instance of a variable font for the text; 0: the file as it is
+  unsigned strong = 0;   // and for the titles; 0: the text's, emboldened by FreeType
+  // ImGui counts a font's ascent and descent: the same letters need another size from one font to the next.
+  float size = kUiFontSize;
+  std::string_view icons;  // theme_icons.h; empty: Classic draws its own
+  std::string_view system =
+      {};  // the system's font this theme takes before the embedded one, where it exists
+};
+ThemeFont theme_font(UiTheme theme);
 
 // A system font, read into memory: its file and its number in a collection (.ttc).
 struct FontFile {
@@ -37,12 +54,19 @@ struct FontFile {
 // when cold: called on a thread (FontSearch, ui.h).
 std::vector<FontFile> search_fonts();
 
-// The embedded font, then fallbacks merged behind it; bold: the same, emboldened by FreeType (tooltip titles,
-// panel_tip.cpp), nullptr without FreeType. chosen: the family of the settings, in front of the embedded
-// font; null: none. False when it does not read, the interface then keeps the embedded one. The atlas must be
-// empty; chosen and fallbacks must live as long as it.
-bool load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& bold,
-                const FamilyFile* chosen = nullptr);
+// The fonts of the atlas: the text's, the titles' (null without FreeType, which reads a variable font's
+// weight and emboldens the others) and the theme's icons (null in Classic).
+struct LoadedFonts {
+  ImFont* bold = nullptr;
+  ImFont* icons = nullptr;
+  bool chosen = false;  // the family of the settings was read
+};
+
+// The theme's font, then fallbacks merged behind it. chosen: the family of the settings, in front of the
+// theme's; null: none. When it does not read, the interface keeps the theme's. The atlas must be empty;
+// chosen and fallbacks must live as long as it.
+LoadedFonts load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, const ThemeFont& theme,
+                       const FamilyFile* chosen = nullptr);
 
 struct WindowsFontGroup {
   std::string_view role;                  // for the log

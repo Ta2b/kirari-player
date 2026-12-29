@@ -71,10 +71,10 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
   ImGui::SetNextWindowSizeConstraints({width, 0.0F}, {width, 10000.0F});
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, shown);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {pad, pad});
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0F * s);
-  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0F * s);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::look().popup_round * s);
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme::look().frame_round * s);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.0F * s, 4.0F * s});
-  ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::with_alpha(theme::kWindow, 0.96F));
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::with_alpha(theme::colors().window, 0.96F));
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                       ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize;

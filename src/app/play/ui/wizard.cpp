@@ -245,6 +245,7 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
     settings.natural_lines = wizard.natural_lines;
   }
   if (!skipped(wizard, WizardStep::Comfort)) {
+    settings.theme = wizard.theme;
     settings.accent = wizard.accent;
     settings.reduce_motion = wizard.reduce_motion;
     settings.update_mode = wizard.update_mode;
@@ -300,6 +301,7 @@ void resume_choices(Wizard& wizard, const PlaySettings& saved) {
   wizard.hdr = saved.grade;
   wizard.natural_lines = saved.natural_lines;
   wizard.in_place = tastes(wizard);
+  wizard.theme = saved.theme;
   wizard.accent = saved.accent;
   wizard.reduce_motion = saved.reduce_motion;
 }

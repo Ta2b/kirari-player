@@ -49,8 +49,9 @@ class ProductionTests(unittest.TestCase):
         if platform == "linux":
             player += ["fonts/NotoSansCJKjp-Regular.otf"]
             player += [f"licenses/{name}/LICENSE" for name in ("ffmpeg", "libplacebo", "libass", "sdl3")]
+            player += ["licenses/theme-icons.txt"]
         else:
-            player += [f"licenses/{name}.txt" for name in ("ffmpeg", "libplacebo", "libass", "sdl3")]
+            player += [f"licenses/{name}.txt" for name in ("ffmpeg", "libplacebo", "libass", "sdl3", "theme-icons")]
         for name in player:
             path = root / name
             path.parent.mkdir(exist_ok=True, parents=True)
