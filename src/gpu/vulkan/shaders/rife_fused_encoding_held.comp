@@ -5,8 +5,8 @@
 // The layer is a 4 × 4 ConvTranspose of stride 2 from sixteen channels to the four of the encoding: a 2 × 2
 // convolution of the corners between the features, whose four pixels around read the same four features, each with its
 // own weights. An invocation keeps the weights of one of these pixels from the first step to the last. A group goes
-// down a strip of eight corners, a row per step: the row of features that enters ends the sums of the corners above it
-// and begins those of the corners below.
+// down a strip of thirty-two corners, a row per step: the row of features that enters ends the sums of the corners
+// above it and begins those of the corners below. The products cost next to nothing; the writes do, less by long rows.
 //
 // To be compiled without spirv-opt, as net_conv_held_wino_f16p.comp.
 #extension GL_GOOGLE_include_directive : require
@@ -15,7 +15,7 @@
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #include "ten_bits.glsl"
 
-layout(local_size_x = 32) in;
+layout(local_size_x = 128) in;
 
 layout(std430, binding = 0) readonly buffer Image { float16_t v[]; } image_planes;
 layout(std430, binding = 1) readonly buffer Feature { uvec4 v[]; } feature;  // in Nhwc16
@@ -32,7 +32,7 @@ layout(push_constant) uniform Push {
   int width;
 } pc;
 
-const uint CORNERS = 8u, SEEN = CORNERS + 1u;  // of a strip, and the features that they read
+const uint CORNERS = 32u, SEEN = CORNERS + 1u;  // of a strip, and the features that they read
 const uint PACKS = 2u;                         // of eight channels
 // The rows of features of two steps, [row][pack][feature]: the invocations that read together do not share a bank.
 shared uvec4 rows[2u * PACKS * SEEN];

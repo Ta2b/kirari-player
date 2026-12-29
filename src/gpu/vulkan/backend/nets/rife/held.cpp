@@ -53,6 +53,14 @@ net::Target rife_held_target(const net::Target& device, bool strict) {
   return target;
 }
 
+net::Target rife_target(const DeviceProfile& device, bool subgroup_shuffle, bool strict) {
+  net::Target target = rife_held_target(device.target, strict);
+  if (device.driver == DriverKind::NvidiaProprietary && device.family == GpuFamily::NvidiaTuring &&
+      fused_glue_matrix_subgroup(target) != 0)
+    target.resident = !strict && subgroup_shuffle && target.f16_math;
+  return target;
+}
+
 // --- The glue ---
 
 std::optional<RifeHeldGlueCut> rife_held_glue_cut(const net::Target& target, int channels) {
@@ -107,7 +115,8 @@ Done record_rife_fused_glue_held(PipelineCache& pipelines, Recorder& recorder,
 // --- The end of the encoder ---
 
 std::uint32_t rife_held_encoding_groups(const net::Target& target) {
-  constexpr std::uint32_t kAtOnce = 12;  // groups of a unit, of a subgroup each
+  constexpr std::uint32_t kAtOnce =
+      6;  // groups of a unit; as many or twice fewer or more cost the same on a T4
   return units_of(target) * kAtOnce;
 }
 
@@ -162,13 +171,10 @@ std::optional<RifeHeldEndCut> rife_held_end_cut(const net::Target& target, int c
       lanes > target.max_workgroup_invocations || shared > target.max_shared_memory)
     return std::nullopt;
   constexpr std::uint32_t kAtOnce = 256;  // invocations of a unit
-  // Without the images to warp, the end of the network runs faster by more groups, and slower with them (T4,
-  // by 256 invocations then by 384: 0.70 and 0.53 ms; 1.34 and 1.67).
-  constexpr std::uint32_t kMotionAtOnce = 384;
+  // Groups of a unit, of 128 invocations: the best of 2, 3 and 4 on a T4.
+  constexpr std::uint32_t kEndAtOnce = 4;
   const std::uint32_t groups = units_of(target) * std::max(1U, kAtOnce / lanes);
-  return RifeHeldEndCut{.fours = groups / 2 * 2,
-                        .fives = groups,
-                        .motion = units_of(target) * std::max(1U, kMotionAtOnce / lanes)};
+  return RifeHeldEndCut{.fours = groups / 2 * 2, .fives = groups, .end = units_of(target) * kEndAtOnce};
 }
 
 std::expected<KernelWeights, Refusal> rife_held_end_weights(const net::ConvTail& tail) {
@@ -255,7 +261,7 @@ Done record_rife_fused_finish_held(PipelineCache& pipelines, Recorder& recorder,
                         .buffers = buffers,
                         .images = {.key = textures.key(), .stored = {}, .sampled = sampled},
                         .push = detail::bytes_of(push),
-                        .groups = {end.motion ? cut.motion : cut.fives, 1, 1}});
+                        .groups = {cut.end, 1, 1}});
 }
 
 }  // namespace kirari::gpu::vk

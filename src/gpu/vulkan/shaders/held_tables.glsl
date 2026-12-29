@@ -8,6 +8,7 @@
 // that have a bias; first_of(share), the first value of a group; then, for a pixel, ask_table(share, at), before the
 // products, and store_values(share, at, values), behind some of them.
 uvec4 feature_at(uint point, uint pack) { return feature.v[point * 4u * TEAMS + pack]; }
+const uint SIDE = 1u;  // two or four cost up to three times more on a T4
 #include "held_corners.glsl"
 
 void ask_table(uint share, ivec2 at);

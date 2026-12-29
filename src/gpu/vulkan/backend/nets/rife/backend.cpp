@@ -152,8 +152,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
         layers.block_tails.push_back(std::move(*read));
     }
   }
-  auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), layers,
-                                        rife_held_target(profile_.target, options_.strict_precision));
+  auto engine = RifeFusedEngine::create(
+      *context_, *memory_, *pipelines_, *key, std::move(pieces), layers,
+      rife_target(profile_, context_->caps().subgroup_shuffle, options_.strict_precision));
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("fused RIFE loaded: {}×{}, {} blocks, output {}", key->width, key->height, key->plan.blocks,

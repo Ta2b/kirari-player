@@ -252,6 +252,12 @@ where they pay off:
     The other cards keep the driver's order until they are timed. An image that another program could open, or that the
     host could copy, costs what the driver's order costs.
   Inputs of the five blocks of RIFE 4.25 at 1080p on the T4: 2.30 → 1.81 ms.
+  Without matrices, what the encoder's last layer and the end of the network cost is their writes, by rows of 16
+  pixels that the groups leave apart from each other: by rows of 64, 1.53 → 1.30 ms for an image and 1.01 → 0.83 for
+  the end (0.47 where it gives the motion), same T4. That end then beats the one through matrices on this card (1.01
+  ms), which takes it too where it makes the image (`rife_target`). Two or four strips side by side in a group slow
+  down every other kernel on held weights: strided layers by 5 to 40 %, the last block's glue by 13 to 40 %, a block's
+  end up to three times.
   An image leaves in a dozen command buffers. With the blocks of RIFE 4.25 and DistilDRBA in a single one, an R9700 gains
   1 to 3 % (3.11 → 3.02 ms and 1.37 → 1.35 at 1080p, one pass each): not kept.
   On that card a created image takes 2.6 to 2.7 ms without the encoder: 1.3 for the layers of the blocks, 0.85 for their

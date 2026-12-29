@@ -305,16 +305,20 @@ Done RifeFusedEngine::take_head(int k, const net::ConvHead& head, const net::Tar
 Done RifeFusedEngine::take_tail(int k, const net::ConvTail& tail, const net::Target& target) {
   const auto i = static_cast<std::size_t>(k);
   const bool last = k == plan_.blocks - 1;
+  const bool held_finish =
+      tail.in_channels == kRifeHeldFinishChannels && (motion_ || warp_ == kernels::RifeWarp::Bilinear);
   if (matrix_subgroup_ == 0) {
-    if (!last ||
-        (tail.in_channels == kRifeHeldFinishChannels && (motion_ || warp_ == kernels::RifeWarp::Bilinear)))
-      held_ends_[i] = rife_held_end_cut(target, tail.in_channels);
+    if (!last || held_finish) held_ends_[i] = rife_held_end_cut(target, tail.in_channels);
     if (!last && !held_ends_[i])
       return refuse(RefusalCode::InputMismatch, std::format("fused RIFE: end of block {} refused", k));
     return take(tails_[i], held_ends_[i] ? rife_held_end_weights(tail) : rife_fused_tail_params(tail),
                 tail.in_channels);
   }
-  if (last && !motion_) return take(tails_[i], rife_fused_tail_matrix(tail), tail.in_channels);
+  if (last && !motion_) {
+    if (held_finish) held_ends_[i] = rife_held_end_cut(target, tail.in_channels);
+    return take(tails_[i], held_ends_[i] ? rife_held_end_weights(tail) : rife_fused_tail_matrix(tail),
+                tail.in_channels);
+  }
   end_cuts_[i] = rife_end_cut(target, tail.in_channels, last);
   return take(tails_[i], rife_end_weights(tail, last, end_cuts_[i].weights_columns), tail.in_channels);
 }

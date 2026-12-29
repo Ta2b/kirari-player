@@ -177,10 +177,10 @@ void compare_held_end(NetRig& rig, const Buffer& input, const RifeTextures& text
   const Buffer first = half_buffer(rig, wanted.size());
   const Buffer mask = half_buffer(rig, wanted_mask.size());
   const RifeEnd end{.motion = motion, .first = first.view(), .mask = mask.view()};
-  for (const std::uint32_t groups : {1U, 7U, 2000U, own->fives}) {
+  for (const std::uint32_t groups : {1U, 7U, 2000U, own->end}) {
     run_recorded(rig, [&](Recorder& r) {
       return record_rife_fused_finish_held(*rig.pipelines, r, input.view(), textures, feature.view(), weights,
-                                           end, {.fours = 0, .fives = groups});
+                                           end, {.fours = 0, .fives = 0, .end = groups});
     });
     double worst = 0.0;
     double score = psnr_of(download_half(rig, first, wanted.size()), wanted, worst);
