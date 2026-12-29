@@ -211,9 +211,9 @@ TEST_CASE("ArtCNN's kernels: held weights where the driver keeps them in registe
     CHECK(std::ranges::none_of(artcnn::forms(channels, frame, card, true),
                                [](const Form& form) { return form.held.has_value(); }));
     const std::vector<Form> offered = artcnn::forms(channels, frame, card, false);
-    REQUIRE(offered.size() == 2);
+    REQUIRE(offered.size() == (channels == 16 ? 3 : 2));
     CHECK_FALSE(offered.front().held);
-    const Form& form = offered.back();
+    const Form& form = offered[1];
     REQUIRE(form.held);
     std::uint32_t declared = form.held->wide.shared_bytes();
     for (const auto& [module, constants] :
@@ -234,6 +234,25 @@ TEST_CASE("ArtCNN's kernels: held weights where the driver keeps them in registe
       CHECK(groups.pieces * 2 * form.held->band >= frame.height);
     }
   }
+}
+
+TEST_CASE("ArtCNN's single kernel on held weights: its shared memory, its strips and its pieces",
+          "[vk_backend][artcnn][no_device]") {
+  const Form form{.channels = 16, .whole = artcnn::Whole{}};
+  const auto bytes =
+      spirv_shared_bytes(net::spirv::words(artcnn::kHeldWhole), spec_constants(form.constants()));
+  REQUIRE(bytes);
+  CHECK(form.shared_bytes() == *bytes);
+  CHECK(form.shared_bytes() <= 32768);  // of a Radeon and of Apple's chips
+  for (const Frame frame : {Frame{1080, 1920}, Frame{719, 1277}, Frame{3, 2}})
+    for (const std::uint32_t cut : artcnn::cuts(form, frame, 40)) {
+      const Groups groups = artcnn::groups_of(form, frame, cut);
+      CHECK(cut % 4 == 0);
+      CHECK(groups.strips * form.whole->leaving() >= frame.width);
+      CHECK((groups.strips - 1) * form.whole->leaving() < frame.width);
+      CHECK(groups.pieces * cut >= frame.height);
+      CHECK((groups.pieces - 1) * cut < frame.height);
+    }
 }
 
 TEST_CASE("ArtCNN's kernel: the pieces fill the card", "[vk_backend][artcnn][no_device]") {

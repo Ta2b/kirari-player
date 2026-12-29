@@ -263,7 +263,8 @@ void put_last(uint i) {
     if (from + c < cells(kLayers)) pool[(from + c) * kCell + lane / 4u][lane % 4u] = packFloat2x16(done[c]);
 }
 
-f16vec2 sum_at(uint word) { return unpackFloat2x16(pool[word / 4u][word % 4u]); }
+// The word e of the four at `at`: the caller adds constants to a place that it computes once.
+f16vec2 sum_at(uint at, uint e) { return unpackFloat2x16(pool[at][e]); }
 
 // The four rows of two pixels of a cell, from its sums at the points: m by the points of the rows then of the columns.
 void leave(f16vec2 m[4][6], f16vec2 base) {
@@ -284,7 +285,7 @@ void give(uint k, uint i, int y, bool rim) {
   const uint pair_ = i % kPairs, cell = i / kPairs;
   f16vec2 m[4][6];
   [[unroll]] for (uint q = 0u; q < 4u; ++q)
-    [[unroll]] for (uint p = 0u; p < 6u; ++p) m[q][p] = sum_at((cell * kCell * 4u + pair_) + (q * 6u + p) * kPairs);
+    [[unroll]] for (uint p = 0u; p < 6u; ++p) m[q][p] = sum_at((cell * kCell + pair_ / 4u) + (q * 6u + p) * 2u, pair_ % 4u);
   leave(m, bias[k - 1u]);
   [[unroll]] for (uint r = 0u; r < 4u; ++r)
     [[unroll]] for (uint e = 0u; e < 2u; ++e) {
@@ -304,10 +305,8 @@ void draw(uint i, int first, int end) {
   const uint half_ = i % 2u, cell = i / 2u;
   f16vec2 m[4][6];
   [[unroll]] for (uint q = 0u; q < 4u; ++q)
-    [[unroll]] for (uint p = 0u; p < 6u; ++p) {
-      const uint at = cell * kCell * 4u + (q * 6u + p) * 4u + half_;
-      m[q][p] = sum_at(at) + sum_at(at + 2u);
-    }
+    [[unroll]] for (uint p = 0u; p < 6u; ++p)
+      m[q][p] = sum_at(cell * kCell + q * 6u + p, half_) + sum_at(cell * kCell + q * 6u + p, half_ + 2u);
   leave(m, f16vec2(0.0));
   f16vec2 c[6][4];
   [[unroll]] for (uint r = 0u; r < 6u; ++r)
