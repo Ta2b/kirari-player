@@ -8,18 +8,27 @@
 #ifndef KIRARI_WARP_BLEND_GLSL
 #define KIRARI_WARP_BLEND_GLSL
 
+#extension GL_EXT_control_flow_attributes : require
+#ifdef KIRARI_HALVES
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#endif
 #include "kirari_kernels_spec.glsl"
 #include "common.glsl"
 #include "half.glsl"
 #include "bilinear.glsl"
 
-layout(local_size_x = 16, local_size_y = 16) in;
+layout(local_size_x = 32, local_size_y = 8) in;
 
 // 1: images a and b read with Catmull-Rom (spec/warp.h: RifeWarp), the flow and the mask staying bilinear.
 layout(constant_id = 0) const uint CUBIC = 0;
 
-layout(std430, binding = 0) restrict readonly buffer ImageA { KIRARI_TENSOR v[]; } a;
-layout(std430, binding = 1) restrict readonly buffer ImageB { KIRARI_TENSOR v[]; } b;
+layout(std430, binding = 0) readonly buffer ImageA { KIRARI_TENSOR v[]; } a;
+layout(std430, binding = 1) readonly buffer ImageB { KIRARI_TENSOR v[]; } b;
+#ifdef KIRARI_TENSOR_F16
+// The same, by four halves.
+layout(std430, binding = 0) readonly buffer FoursA { uvec2 v[]; } a_fours;
+layout(std430, binding = 1) readonly buffer FoursB { uvec2 v[]; } b_fours;
+#endif
 layout(std430, binding = 2) restrict readonly buffer Flow { KIRARI_TENSOR v[]; } flow;  // f0x, f0y, f1x, f1y
 layout(std430, binding = 3) restrict readonly buffer Mask { KIRARI_TENSOR v[]; } mask;  // weight of a
 #ifdef KIRARI_WARP_RING
@@ -122,41 +131,119 @@ vec4 catmull_rom(float t) {
               0.5 * t3 - 0.5 * t2);
 }
 
-float image_cubic(bool from_a, uint c, float x, float y) {
-  x = bounded(x, 0.0, float(pc.width - 1u));
-  y = bounded(y, 0.0, float(pc.height - 1u));
-  int x0 = int(x);
-  int y0 = int(y);
-  vec4 wx = catmull_rom(x - float(x0));
-  vec4 wy = catmull_rom(y - float(y0));
-  uint base = c * pc.width * pc.height;
-  precise float sum = 0.0;
-  float lo = 3.4e38;
-  float hi = -3.4e38;
-  for (int j = 0; j < 4; ++j) {
-    uint row_at = base + uint(clamp(y0 - 1 + j, 0, int(pc.height) - 1)) * pc.width;
-    precise float row = 0.0;
-    for (int i = 0; i < 4; ++i) {
-      float v = image_texel(from_a, row_at + uint(clamp(x0 - 1 + i, 0, int(pc.width) - 1)));
-      row += v * wx[i];
-      if ((i == 1 || i == 2) && (j == 1 || j == 2)) {
-        lo = min(lo, v);
-        hi = max(hi, v);
-      }
-    }
-    sum += row * wy[j];
-  }
-  return min(max(sum, lo), hi);
+// Four points of a row, from `at` on.
+vec4 four_texels(bool from_a, uint at) {
+#ifdef KIRARI_TENSOR_F16
+  // Eight halves that hold them, then those that start at `at`.
+  const uint first = at >> 2u, odd = at & 1u;
+  const uvec2 l = from_a ? a_fours.v[first] : b_fours.v[first];
+  const uvec2 h = from_a ? a_fours.v[(at + 3u) >> 2u] : b_fours.v[(at + 3u) >> 2u];
+  uvec3 w = (at & 2u) == 0u ? uvec3(l, h.x) : uvec3(l.y, h);
+  if (odd == 1u) w.xy = w.xy >> 16u | w.yz << 16u;
+  return vec4(unpackHalf2x16(w.x), unpackHalf2x16(w.y));
+#else
+  return vec4(image_texel(from_a, at), image_texel(from_a, at + 1u), image_texel(from_a, at + 2u),
+              image_texel(from_a, at + 3u));
+#endif
 }
 
-float image_at(bool from_a, uint c, float x, float y) {
-  if (CUBIC == 1u) return image_cubic(from_a, c, x, y);
-  Taps t = taps_in(pc.width, 0u, 0u, pc.width, pc.height, x, y);
-  uint base = c * pc.width * pc.height;
-  if (from_a) return bilinear(float(a.v[base + t.i00]), float(a.v[base + t.i10]), float(a.v[base + t.i01]),
-                              float(a.v[base + t.i11]), t);
-  return bilinear(float(b.v[base + t.i00]), float(b.v[base + t.i10]), float(b.v[base + t.i01]),
-                  float(b.v[base + t.i11]), t);
+vec3 image_cubic(bool from_a, float x, float y) {
+  x = bounded(x, 0.0, float(pc.width - 1u));
+  y = bounded(y, 0.0, float(pc.height - 1u));
+  const int x0 = int(x), y0 = int(y);
+  const vec4 wx = catmull_rom(x - float(x0)), wy = catmull_rom(y - float(y0));
+  const uint plane = pc.width * pc.height;
+  const bool inside = x0 >= 1 && x0 + 2 < int(pc.width);
+  uint rows[4];
+  [[unroll]] for (int j = 0; j < 4; ++j) rows[j] = uint(clamp(y0 - 1 + j, 0, int(pc.height) - 1)) * pc.width;
+  vec3 rgb;
+  [[unroll]] for (uint c = 0u; c < 3u; ++c) {
+    vec4 v[4];
+    if (inside) {
+      [[unroll]] for (int j = 0; j < 4; ++j) v[j] = four_texels(from_a, c * plane + rows[j] + uint(x0 - 1));
+    } else {
+      [[unroll]] for (int j = 0; j < 4; ++j)
+        [[unroll]] for (int i = 0; i < 4; ++i)
+          v[j][i] = image_texel(from_a, c * plane + rows[j] + uint(clamp(x0 - 1 + i, 0, int(pc.width) - 1)));
+    }
+    precise float sum = 0.0;
+    [[unroll]] for (int j = 0; j < 4; ++j) {
+      precise float row = 0.0;
+      [[unroll]] for (int i = 0; i < 4; ++i) row += v[j][i] * wx[i];
+      sum += row * wy[j];
+    }
+    const float lo = min(min(v[1].y, v[1].z), min(v[2].y, v[2].z));
+    const float hi = max(max(v[1].y, v[1].z), max(v[2].y, v[2].z));
+    rgb[c] = min(max(sum, lo), hi);
+  }
+  return rgb;
+}
+
+#ifdef KIRARI_HALVES
+// --- Catmull-Rom in halves, by words ---
+//
+// Two words of eight bytes hold four halves of a row wherever they start. The weights of the row, shifted once
+// onto the eight halves of the words, spare the alignment of the data of the twelve rows (as warp/image.cuh
+// under CUDA). The rows of an image must start on eight bytes.
+layout(constant_id = 1) const uint WORDS = 0;
+
+// Where the two words of every row stay in the image.
+bool in_words(float x, float y) {
+  return WORDS == 1u && x >= 1.0 && y >= 1.0 && x < float(int(pc.width) - 6) && y < float(int(pc.height) - 2);
+}
+
+vec3 image_words(bool from_a, float x, float y) {
+  const uint left = uint(x) - 1u, at = left & 3u, wide = pc.width / 4u, plane = wide * pc.height;
+  const uint start = (uint(y) - 1u) * wide + (left >> 2u);
+  const vec4 wx = catmull_rom(fract(x)), wy = catmull_rom(fract(y));
+  const uvec2 w = uvec2(packHalf2x16(wx.xy), packHalf2x16(wx.zw));
+  const uvec3 moved = (at & 1u) == 0u ? uvec3(w, 0u) : uvec3(w.x << 16u, w.x >> 16u | w.y << 16u, w.y >> 16u);
+  const uvec4 across = at < 2u ? uvec4(moved, 0u) : uvec4(0u, moved);
+  const f16vec2 across_[4] = f16vec2[4](unpackFloat2x16(across.x), unpackFloat2x16(across.y),
+                                        unpackFloat2x16(across.z), unpackFloat2x16(across.w));
+  const f16vec4 down = f16vec4(wy);
+  vec3 rgb;
+  [[unroll]] for (uint c = 0u; c < 3u; ++c) {
+    f16vec2 sum, middle[2];
+    // The rows at the ends first, of small weights: a sum in halves loses less.
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+      const uint j = k < 2u ? 3u * k : k - 1u;
+      const uint i = c * plane + start + j * wide;
+      const uvec2 l = from_a ? a_fours.v[i] : b_fours.v[i], h = from_a ? a_fours.v[i + 1u] : b_fours.v[i + 1u];
+      f16vec2 row = unpackFloat2x16(l.x) * across_[0];
+      row = fma(unpackFloat2x16(l.y), across_[1], row);
+      row = fma(unpackFloat2x16(h.x), across_[2], row);
+      row = fma(unpackFloat2x16(h.y), across_[3], row);
+      sum = k == 0u ? row * down[j] : fma(row, f16vec2(down[j]), sum);
+      if (k >= 2u) {
+        const uvec2 near_ = at < 2u ? l : uvec2(l.y, h.x);
+        middle[k - 2u] = unpackFloat2x16((at & 1u) == 1u ? near_.y : near_.x >> 16u | near_.y << 16u);
+      }
+    }
+    const vec2 m0 = vec2(middle[0]), m1 = vec2(middle[1]);
+    rgb[c] = min(max(float(sum.x) + float(sum.y), min(min(m0.x, m0.y), min(m1.x, m1.y))),
+                 max(max(m0.x, m0.y), max(m1.x, m1.y)));
+  }
+  return rgb;
+}
+#endif
+
+vec3 image_bilinear(bool from_a, float x, float y) {
+  const Taps t = taps_in(pc.width, 0u, 0u, pc.width, pc.height, x, y);
+  vec3 rgb;
+  [[unroll]] for (uint c = 0u; c < 3u; ++c) {
+    const uint base = c * pc.width * pc.height;
+    rgb[c] = bilinear(image_texel(from_a, base + t.i00), image_texel(from_a, base + t.i10),
+                      image_texel(from_a, base + t.i01), image_texel(from_a, base + t.i11), t);
+  }
+  return rgb;
+}
+
+vec3 image_at(bool from_a, float x, float y) {
+#ifdef KIRARI_HALVES
+  [[dont_flatten]] if (CUBIC == 1u && in_words(x, y)) return image_words(from_a, x, y);
+#endif
+  return CUBIC == 1u ? image_cubic(from_a, x, y) : image_bilinear(from_a, x, y);
 }
 
 // Planes first to first + count − 1 (count ≤ 4) of the previous pair's motion at point (u, v), read like
@@ -241,8 +328,7 @@ float slow_fade(float d) {
   return smoothstep(KIRARI_SLOW_FADE_LO, KIRARI_SLOW_FADE_HI, d);
 }
 
-Displacement estimated(vec4 at_uv, Taps uv, float t) {
-  float weight = mask_at(uv);
+Displacement estimated(vec4 at_uv, float weight, float t) {
   if (pan_on()) {  // under half a pixel, the mask slides toward the cross-fade (ln((1 − t) / t), zero at t =
                    // 1/2)
     float mm = bounded(weight, KIRARI_MASK_EPSILON, 1.0 - KIRARI_MASK_EPSILON);
@@ -275,25 +361,79 @@ Displacement from_middle(float u, float v, float t, vec4 at_uv) {
   return Displacement(vec4(-t * tx, -t * ty, (1.0 - t) * tx, (1.0 - t) * ty), weight);
 }
 
+// --- The motion under a group ---
+//
+// The pixels of a group read few points of the motion, each of them several times: they come in once, to shared
+// memory, where the motion has no more points than the image has pixels.
+layout(constant_id = 2) const uint SHARED = 0;
+// The points under a group, at most.
+const uint SIDE = gl_WorkGroupSize.x + 2u, POINTS = SIDE * (gl_WorkGroupSize.y + 2u);
+shared vec4 flows[SHARED == 1u ? POINTS : 1u];
+shared float masks[SHARED == 1u ? POINTS : 1u];
+
+// Where a pixel falls in the motion grid, centers aligned.
+vec2 in_motion(uvec2 pixel) {
+  precise float sx = float(pc.width) / float(pc.area_width);
+  precise float sy = float(pc.height) / float(pc.area_height);
+  precise float u = (float(pixel.x) + 0.5) / sx - 0.5;
+  precise float v = (float(pixel.y) + 0.5) / sy - 0.5;
+  return vec2(u, v);
+}
+// The point before it, clamped like taps_in.
+uvec2 point_before(vec2 at) {
+  return uvec2(uint(bounded(at.x, 0.0, float(pc.area_width - 1u))),
+               uint(bounded(at.y, 0.0, float(pc.area_height - 1u))));
+}
+
+void share_motion(uvec2 first) {
+  const uvec2 last = min(point_before(in_motion((gl_WorkGroupID.xy + 1u) * gl_WorkGroupSize.xy - 1u)) + 1u,
+                         uvec2(pc.area_width, pc.area_height) - 1u);
+  const uint plane = pc.flow_width * pc.flow_height;
+  [[unroll]] for (uint k = 0u; k < 2u; ++k) {
+    const uint i = k * gl_WorkGroupSize.x * gl_WorkGroupSize.y + gl_LocalInvocationIndex;
+    const uvec2 at = first + uvec2(i % SIDE, i / SIDE);
+    if (i >= POINTS || at.x > last.x || at.y > last.y) continue;
+    const uint from = (pc.area_y + at.y) * pc.flow_width + pc.area_x + at.x;
+    flows[i] = vec4(flow.v[from], flow.v[plane + from], flow.v[2u * plane + from], flow.v[3u * plane + from]);
+    masks[i] = float(mask.v[from]);
+  }
+  barrier();
+}
 
 void main() {
+  uvec2 first;
+  if (SHARED == 1u) {
+    first = point_before(in_motion(gl_WorkGroupID.xy * gl_WorkGroupSize.xy));
+    share_motion(first);
+  }
   uint x = gl_GlobalInvocationID.x;
   uint y = gl_GlobalInvocationID.y;
   if (x >= pc.width || y >= pc.height) return;
-  // Where the pixel falls in the motion grid, centers aligned.
   precise float sx = float(pc.width) / float(pc.area_width);
   precise float sy = float(pc.height) / float(pc.area_height);
-  precise float u = (float(x) + 0.5) / sx - 0.5;
-  precise float v = (float(y) + 0.5) / sy - 0.5;
+  const vec2 at = in_motion(uvec2(x, y));
+  const float u = at.x, v = at.y;
   // The motion at (u, v), read once for the poses, the blend and the middle instant.
   Taps uv = motion_taps(u, v);
-  vec4 at_uv = flow_at(uv);
+  vec4 at_uv;
+  float mask_uv;
+  if (SHARED == 1u) {
+    const uvec2 near_ = point_before(at), far_ = min(near_ + 1u, uvec2(pc.area_width, pc.area_height) - 1u);
+    const uvec2 a = near_ - first, b = far_ - first;
+    const uint i00 = a.y * SIDE + a.x, i10 = a.y * SIDE + b.x, i01 = b.y * SIDE + a.x, i11 = b.y * SIDE + b.x;
+    const vec4 p00 = flows[i00], p10 = flows[i10], p01 = flows[i01], p11 = flows[i11];
+    [[unroll]] for (uint c = 0u; c < 4u; ++c) at_uv[c] = bilinear(p00[c], p10[c], p01[c], p11[c], uv);
+    mask_uv = bilinear(masks[i00], masks[i10], masks[i01], masks[i11], uv);
+  } else {
+    at_uv = flow_at(uv);
+    mask_uv = mask_at(uv);
+  }
   Displacement d;
   if (pc.keep_poses != 0u) {
     d = from_middle(u, v, pose_time_at(u, v, params.t, at_uv), at_uv);
   } else {
     if (pan_on()) at_uv = pan_flow(at_uv);
-    d = params.t == 0.5 || pc.at_instant != 0u ? estimated(at_uv, uv, params.t)
+    d = params.t == 0.5 || pc.at_instant != 0u ? estimated(at_uv, mask_uv, params.t)
                                                : from_middle(u, v, params.t, at_uv);
   }
   precise float ax = float(x) + sx * d.to.x;
@@ -301,10 +441,9 @@ void main() {
   precise float bx = float(x) + sx * d.to.z;
   precise float by = float(y) + sy * d.to.w;
   vec3 rgb;
+  const vec3 from_a = image_at(true, ax, ay), from_b = image_at(false, bx, by);
   for (uint c = 0u; c < 3u; ++c) {
-    float va = image_at(true, c, ax, ay);
-    float vb = image_at(false, c, bx, by);
-    precise float mixed = va * d.weight + vb * (1.0 - d.weight);
+    precise float mixed = from_a[c] * d.weight + from_b[c] * (1.0 - d.weight);
     rgb[c] = mixed;
   }
 #ifdef KIRARI_WARP_RING

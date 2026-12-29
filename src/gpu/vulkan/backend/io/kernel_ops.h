@@ -116,7 +116,8 @@ class VulkanKernelOps final : public KernelOps {
   // Host image uploads queued for the upload thread; beyond that, the GPU thread waits for its own.
   static constexpr std::size_t kUploadBound = 8;
 
-  VulkanKernelOps(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, BackendQueue& queue);
+  VulkanKernelOps(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, BackendQueue& queue,
+                  bool f16_math);
   VulkanKernelOps(const VulkanKernelOps&) = delete;
   VulkanKernelOps& operator=(const VulkanKernelOps&) = delete;
   VulkanKernelOps(VulkanKernelOps&&) = delete;

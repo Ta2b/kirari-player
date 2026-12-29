@@ -400,7 +400,8 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
           std::format("Vulkan cache: {} artifacts no longer served removed ({:.1f} MB)", unused.files,
                       static_cast<double>(unused.bytes) / 1e6));
   }
-  kernels_ = std::make_unique<VulkanKernelOps>(*context_, *memory_, *pipelines_, made);
+  kernels_ =
+      std::make_unique<VulkanKernelOps>(*context_, *memory_, *pipelines_, made, profile_.target.f16_math);
   log(BackendLogLevel::Info,
       std::format(
           "Vulkan backend: {}, family {}, matrix units {}{}{}", context_->caps().device_name,
