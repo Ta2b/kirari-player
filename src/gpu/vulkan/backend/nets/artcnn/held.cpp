@@ -15,6 +15,7 @@
 #include "lower/graph.h"
 #include "onnx/artcnn_fold.h"
 
+#include <cstdlib>
 namespace kirari::gpu::vk::artcnn {
 namespace {
 
@@ -195,10 +196,14 @@ std::expected<void, Refusal> HeldKernels::record(Recorder& recorder, const VkCon
   const std::uint32_t rows = held.head_rows(frame);
   finish(static_cast<std::int32_t>(rows));
   const Groups first = held.head_groups(frame);
-  auto ok = recorder.dispatch_reaching(*first_,
+  const char* lab = std::getenv("KB_MASK");
+  const int mask = lab ? std::atoi(lab) : 7;
+  std::expected<void, Refusal> ok;
+  if (mask & 1) ok = recorder.dispatch_reaching(*first_,
                                        {.reads = std::span(head).first(2), .writes = std::span(head).last(2)},
                                        push, {first.strips, first.pieces, 1});
   for (std::size_t k = 0; k < kWide && ok; ++k) {
+    if (!(mask & 2)) break;
     const BufferView from = buffers_[kActs + (k % 2)].view(), to = buffers_[kActs + ((k + 1) % 2)].view();
     // Its residual, which it has not, takes the place of another view.
     const std::array layer{from, buffers_[kLayers + (2 * k)].view(), buffers_[kLayers + (2 * k) + 1].view(),
@@ -208,7 +213,7 @@ std::expected<void, Refusal> HeldKernels::record(Recorder& recorder, const VkCon
                                     {.reads = std::span(layer).first(4), .writes = std::span(layer).last(1)},
                                     push, {held.wide_groups(), 1, 1});
   }
-  if (!ok) return ok;
+  if (!ok || !(mask & 4)) return ok;
   const std::array tail{buffers_[kActs + (kWide % 2)].view(), buffers_[kSkip].view(), source,
                         buffers_[kTail].view(), enlarged};
   start(tail);

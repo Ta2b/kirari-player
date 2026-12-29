@@ -100,3 +100,43 @@ TEST_CASE("ArtCNN: time of a frame at 1920 × 1080, by its kernel and by the gra
 }
 
 }  // namespace kirari::gpu::vk::test
+
+#include <cstdlib>
+#include "gpu/vulkan/compute/recording.h"
+#include "gpu/vulkan/backend/nets/artcnn/race.h"
+#include "core/binary_file.h"
+namespace kirari::gpu::vk::test {
+TEST_CASE("lab held", "[.lab_held]") {
+  NetRig rig = make_net_rig();
+  DeviceProfile profile; profile.target = rig.target; profile.target.resident = true; profile.target.nvidia_tiles = true;
+  profile.target.compute_units = 40;
+  for (const std::uint32_t channels : {16U, 32U}) {
+    const auto bytes = core::read_binary_file(fs::path(KIRARI_ARTCNN_MODEL_DIR) / std::format("2x_ArtCNN_C4F{}_rgb_fp16.onnx", channels), std::uintmax_t{1} << 20U);
+    const onnx::ArtcnnNative net = require_value(onnx::artcnn_native(*bytes));
+    for (auto& f : artcnn::forms(channels, {1080, 1920}, profile, false)) {
+      if (!f.held) continue;
+      const auto run = [&](const artcnn::Form& form, const char* m, std::uint32_t cut) {
+        setenv("KB_MASK", m, 1);
+        const auto engine = require_value(ArtcnnEngine::create(*rig.context, *rig.memory, *rig.pipelines, net, form, {1080, 1920}, cut));
+        const Buffer in = require_value(Buffer::create(*rig.context, *rig.memory, 1080 * 1920 * 6, MemoryUse::Device));
+        const Buffer out = require_value(Buffer::create(*rig.context, *rig.memory, 1080 * 1920 * 24, MemoryUse::Device));
+        const auto rec = require_value(engine->record(in.view(), out.view()));
+        std::array<Recording*, 1> all{rec.get()};
+        (void)vk::race(*rig.context, all, {});
+        const auto times = vk::race(*rig.context, all, {});
+        std::cout << std::format("C{} mask {} across {} rows {} band {} step {} words {} cut {}: {:.3f}\n", channels, m, form.held->across, form.held->kb_rows, form.held->band, form.held->step, form.held->words, cut, (*times)[0]);
+      };
+      for (const std::uint32_t across : {8U, 16U, 24U})
+        for (const std::uint32_t rows : {72U, 136U, 270U}) {
+          artcnn::Form form = f; form.held->across = across; form.held->kb_rows = rows;
+          run(form, "1", 216);
+        }
+      for (const auto& [band, step, words] : std::vector<std::array<std::uint32_t, 3>>{{14, 4, 4}, {14, 2, 4}, {14, 4, 2}, {14, 2, 2}, {30, 2, 2}, {22, 4, 4}}) {
+        artcnn::Form form = f; form.held->band = band; form.held->step = step; form.held->words = words;
+        if (form.lanes() > 1024 || form.shared_bytes() > 48000) continue;
+        for (const std::uint32_t cut : {216U, 128U, 84U}) run(form, "4", cut);
+      }
+    }
+  }
+}
+}

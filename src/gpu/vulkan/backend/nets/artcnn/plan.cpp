@@ -130,11 +130,12 @@ std::vector<std::uint32_t> Held::head_constants(std::uint32_t channels) const {
 }
 
 std::vector<std::uint32_t> Held::tail_constants(std::uint32_t channels) const {
-  return {tail_lanes(channels), channels, band, step};
+  return {tail_lanes(channels), channels, band, step, words};
 }
 
 // Four groups at once on each unit; a piece starts with three steps of two rows that give nothing.
 std::uint32_t Held::head_rows(const Frame& frame) const {
+  if (kb_rows) return kb_rows;
   constexpr std::uint32_t kFewestRows = 32;
   const std::uint32_t strips = div_up(frame.width, 2 * across);
   return std::max(kFewestRows, 2 * div_up(frame.height, 2 * div_up(4 * units, strips)));
@@ -203,8 +204,8 @@ std::vector<std::uint32_t> Form::constants() const {
 std::string Form::key() const {
   if (held) {
     const net::detail::HeldWinoShape& s = held->wide;
-    return std::format("artcnn_held_c{}:{}:{}.{}:{}.{}.{}.{}.{}:{}", channels, held->across, held->band,
-                       held->step, s.outs, s.parts, s.across, s.pairs, s.run, held->units);
+    return std::format("artcnn_held_c{}:{}:{}.{}.{}:{}.{}.{}.{}.{}:{}", channels, held->across, held->band,
+                       held->step, held->words, s.outs, s.parts, s.across, s.pairs, s.run, held->units);
   }
   return std::format("{}:{}:{}:{}", shader(), ahead, strip, subgroup);
 }

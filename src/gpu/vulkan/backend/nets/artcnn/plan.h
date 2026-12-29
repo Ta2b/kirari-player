@@ -44,12 +44,14 @@ struct Held {
   std::uint32_t across = 8;  // pairs of columns of a group of the first one
   std::uint32_t band = 14,
                 step = 4;           // pairs of rows of a group of the last one; columns between two barriers
+  std::uint32_t words = 4;            // pairs of channels of an invocation of the last one, 2 or 4
+  std::uint32_t kb_rows = 0;
   net::detail::HeldWinoShape wide;  // the three layers between them
   bool signs = false;               // net::Target::nvidia_tiles
   std::uint32_t units = 0;          // compute units, supposed where the card does not count them
 
   std::uint32_t head_lanes(std::uint32_t channels) const { return (channels / 2 + 2) * across; }
-  std::uint32_t tail_lanes(std::uint32_t channels) const { return (band + 2) * 4 * (channels / 8); }
+  std::uint32_t tail_lanes(std::uint32_t channels) const { return (band + 2) * 4 * (channels / 2 / words); }
   std::vector<std::uint32_t> head_constants(std::uint32_t channels) const;
   std::vector<std::uint32_t> tail_constants(std::uint32_t channels) const;
   std::uint32_t head_rows(const Frame& frame) const;  // of a group

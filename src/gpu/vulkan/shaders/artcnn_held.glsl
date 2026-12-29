@@ -13,6 +13,7 @@ layout(buffer_reference, std430, buffer_reference_align = 2) readonly buffer Hal
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Pairs { f16vec2 v; };
 layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer PairsOut { f16vec2 v; };
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Fours { uvec4 v; };
+layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Twos { uvec2 v; };
 
 #define KIRARI_ARTCNN_FRAME                            \
   int height, width;                                   \
@@ -26,4 +27,3 @@ struct Border {
   int row, column;  // 1 the first one, 2 the last one, 0 none
 };
 Border border(uint i) { return Border(int(i + 1u) / 3, int(i + 1u) % 3); }
-uint border_number(int row, int column) { return uint(3 * row + column - 1); }

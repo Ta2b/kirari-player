@@ -16,6 +16,7 @@
 
 layout(constant_id = 2) const uint BAND = 14;  // pairs of rows of a group
 layout(constant_id = 3) const uint STEP = 4;   // columns between two barriers, 2 or 4
+layout(constant_id = 4) const uint WORDS = 4;  // pairs of channels of an invocation, 2 or 4
 
 layout(push_constant) uniform Push {
   Fours acts;     // [height][width][CHANNELS / 2 pairs of halves]
@@ -26,9 +27,8 @@ layout(push_constant) uniform Push {
   KIRARI_ARTCNN_FRAME
 } pc;
 
-const uint kWords = 4u;  // of activations of an invocation
 const uint kPoints = 6u, kColumns = 5u;
-const uint kParts = CHANNELS / 8u;
+const uint kParts = CHANNELS / (2u * WORDS);
 const uint kLanes = (BAND + 2u) * 4u * kParts;  // of the group
 const int kBefore = 4;                          // columns that a piece starts before its own
 
@@ -45,34 +45,43 @@ int top, from_column, to_column;  // the first row of the group, its columns
 
 // --- The products ---
 
-f16vec2 held[kPoints][kColumns][kWords];  // by the column that reads, from the one two to the left on
+f16vec2 held[kPoints][kColumns][WORDS];  // by the column that reads, from the one two to the left on
 f16vec2 sums[kPoints][kColumns];          // of these columns, the even channels and the odd ones
 f16vec2 rims[kColumns];                   // what the first or the last row of the frame has too much, for both rows
-uvec4 asked[STEP][2];
+uint asked[2][WORDS];                      // of the column to come, asked for a column ahead
 
 int row_of(uint lane) { return top + 2 * int(lane / (4u * kParts)) - 2; }
 
+// The words of an invocation among the four that hold those of its eight channels.
+uint word_of(uvec4 four, uint lane, uint k) { return four[lane % (4u / WORDS) * WORDS + k]; }
+
 void ask_acts(uint lane, int x) {
   const int y = row_of(lane);
-  [[unroll]] for (int c = 0; c < int(STEP); ++c)
-    [[unroll]] for (int r = 0; r < 2; ++r) {
-      const bool inside = x + c >= 0 && x + c < pc.width && y + r >= 0 && y + r < pc.height;
-      asked[c][r] = inside ? (pc.acts + (((y + r) * pc.width + x + c) * int(kParts) + int(lane % kParts))).v : uvec4(0u);
+  const uint part = lane % kParts;
+  [[unroll]] for (int r = 0; r < 2; ++r) {
+    uvec4 four = uvec4(0u);
+    if (x >= 0 && x < pc.width && y + r >= 0 && y + r < pc.height) {
+      Fours from = pc.acts + (((y + r) * pc.width + x) * int(CHANNELS / 8u) + int(part * WORDS / 4u));
+      if (WORDS == 4u) four = from.v;
+      if (WORDS == 2u) four.xy = (Twos(from) + int(part % 2u)).v;
     }
+    [[unroll]] for (uint k = 0u; k < WORDS; ++k) asked[r][k] = four[k];
+  }
 }
 
 // What the borders take away: of a column, at the six points; of a row, by the five columns around the pixel, that
 // both its rows can need in a small frame.
-void take_borders(uint lane, int x, int y, f16vec2 n[2][kWords], f16vec2 v[kPoints][kWords]) {
+void take_borders(uint lane, int x, int y, f16vec2 n[2][WORDS], f16vec2 v[kPoints][WORDS]) {
   for (uint i = 0u; i < kBorders; ++i) {
     const Border b = border(i);
     const bool on_column = b.column != 0 && x == (b.column == 1 ? 0 : pc.width - 1);
     if (b.column != 0 && !on_column) continue;
-    Fours from = pc.weights + int(4u * kParts * 30u + (i * 4u * kParts + lane % (4u * kParts)) * 6u);
+    const uint eight = lane % (4u * kParts) * WORDS / 4u;
+    Fours from = pc.weights + int(CHANNELS / 2u * 30u + (i * CHANNELS / 2u + eight) * 6u);
     if (b.row == 0) {
       [[unroll]] for (uint p = 0u; p < kPoints; ++p) {
         const uvec4 w = (from + int(p)).v;
-        [[unroll]] for (uint k = 0u; k < kWords; ++k) sums[p][2] = fma(unpackFloat2x16(w[k]), v[p][k], sums[p][2]);
+        [[unroll]] for (uint k = 0u; k < WORDS; ++k) sums[p][2] = fma(unpackFloat2x16(word_of(w, lane, k)), v[p][k], sums[p][2]);
       }
       continue;
     }
@@ -81,7 +90,7 @@ void take_borders(uint lane, int x, int y, f16vec2 n[2][kWords], f16vec2 v[kPoin
       [[unroll]] for (uint j = 0u; j < kColumns; ++j) {
         const uvec4 w = (from + int(4u - j)).v;
         f16vec2 s = f16vec2(0.0);
-        [[unroll]] for (uint k = 0u; k < kWords; ++k) s = fma(unpackFloat2x16(w[k]), n[r][k], s);
+        [[unroll]] for (uint k = 0u; k < WORDS; ++k) s = fma(unpackFloat2x16(word_of(w, lane, k)), n[r][k], s);
         rims[j][r] += s.x + s.y;
       }
     }
@@ -90,9 +99,9 @@ void take_borders(uint lane, int x, int y, f16vec2 n[2][kWords], f16vec2 v[kPoin
 
 // The column x of the activations: the column x − 2 of the output is then complete.
 void multiply(uint lane, uint slot, uint c, int x) {
-  f16vec2 n[2][kWords], v[kPoints][kWords];
-  [[unroll]] for (uint k = 0u; k < kWords; ++k) {
-    [[unroll]] for (uint r = 0u; r < 2u; ++r) n[r][k] = unpackFloat2x16(asked[c][r][k]);
+  f16vec2 n[2][WORDS], v[kPoints][WORDS];
+  [[unroll]] for (uint k = 0u; k < WORDS; ++k) {
+    [[unroll]] for (uint r = 0u; r < 2u; ++r) n[r][k] = unpackFloat2x16(asked[r][k]);
     v[0][k] = n[0][k];
     v[1][k] = n[0][k] + n[1][k];
     v[2][k] = n[0][k] - n[1][k];
@@ -100,15 +109,17 @@ void multiply(uint lane, uint slot, uint c, int x) {
     v[4][k] = fma(n[1][k], f16vec2(-0.5), n[0][k]);
     v[5][k] = n[1][k];
   }
+  ask_acts(lane, x + 1);
   // A sum takes the place of the one on its left as its first product is added.
   [[unroll]] for (uint p = 0u; p < kPoints; ++p)
     [[unroll]] for (uint j = 0u; j < kColumns; ++j) {
       sums[p][j] = j + 1u < kColumns ? fma(held[p][j][0], v[p][0], sums[p][j + 1u]) : held[p][j][0] * v[p][0];
-      [[unroll]] for (uint k = 1u; k < kWords; ++k) sums[p][j] = fma(held[p][j][k], v[p][k], sums[p][j]);
+      [[unroll]] for (uint k = 1u; k < WORDS; ++k) sums[p][j] = fma(held[p][j][k], v[p][k], sums[p][j]);
     }
-  [[unroll]] for (uint j = 0u; j < kColumns; ++j) rims[j] = j + 1u < kColumns ? rims[j + 1u] : f16vec2(0.0);
   const int y = row_of(lane);
-  if (x == 0 || x == pc.width - 1 || y <= 0 || y + 2 >= pc.height) take_borders(lane, x, y, n, v);
+  const bool rim = y <= 0 || y + 2 >= pc.height;
+  if (rim) [[unroll]] for (uint j = 0u; j < kColumns; ++j) rims[j] = j + 1u < kColumns ? rims[j + 1u] : f16vec2(0.0);
+  if (rim || x == 0 || x == pc.width - 1) take_borders(lane, x, y, n, v);
 
   float16_t s[kPoints];
   [[unroll]] for (uint p = 0u; p < kPoints; ++p) s[p] = sums[p][0].x + sums[p][0].y;
@@ -189,11 +200,11 @@ void main() {
   const uint i = gl_LocalInvocationIndex;
   top = int(gl_WorkGroupID.y * BAND * 2u);
   from_column = int(gl_WorkGroupID.x) * pc.cut, to_column = min(from_column + pc.cut, pc.width);
-  Fours mine = pc.weights + int(i % (4u * kParts) * 30u);
+  Fours mine = pc.weights + int(i % (4u * kParts) * WORDS / 4u * 30u);
   [[unroll]] for (uint p = 0u; p < kPoints; ++p)
     [[unroll]] for (uint j = 0u; j < kColumns; ++j) {
       const uvec4 w = (mine + int(p * kColumns + j)).v;
-      [[unroll]] for (uint k = 0u; k < kWords; ++k) held[p][j][k] = unpackFloat2x16(w[k]);
+      [[unroll]] for (uint k = 0u; k < WORDS; ++k) held[p][j][k] = unpackFloat2x16(word_of(w, i, k));
     }
   [[unroll]] for (uint p = 0u; p < kPoints; ++p)
     [[unroll]] for (uint j = 0u; j < kColumns; ++j) sums[p][j] = f16vec2(0.0);
@@ -201,18 +212,19 @@ void main() {
 
   const bool colours = i < kTintRows * STEP;
   const int steps = (to_column - from_column + kBefore + int(STEP) - 1) / int(STEP) + 1;
+  ask_acts(i, from_column - kBefore + 2);
   // The step t multiplies what completes the columns `first` and the next ones, brings in the colours of the ones on
   // their right and draws the columns before.
   [[dont_unroll]] for (int t = 0; t < steps; ++t) {
     const int first = from_column - kBefore + t * int(STEP), x = first - int(STEP) + int(i % STEP);
     const uint slot = uint(t) % 2u;
-    ask_acts(i, first + 2);
     if (colours) ask_colour(i, first + 1);
     if (t > 0 && drawn(i, x)) {
       ask_skip(i, x);
       draw(i, slot ^ 1u, x);
     }
-    [[unroll]] for (uint c = 0u; c < STEP; ++c) multiply(i, slot, c, first + 2 + int(c));
+    // Not unrolled: with the borders in each copy, an RTX 20 waits for its instructions.
+    [[dont_unroll]] for (uint c = 0u; c < STEP; ++c) multiply(i, slot, c, first + 2 + int(c));
     if (colours) give_colour(i, first + 1);
     barrier();
   }

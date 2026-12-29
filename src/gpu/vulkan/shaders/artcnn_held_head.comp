@@ -57,8 +57,10 @@ float16_t luma(uint row, uint column) { return rows[row][column / 2u][column % 2
 
 // What the borders have too much, by the pixel (r, e) of the four.
 f16vec2 too_much(uint pair, uint r, uint e, int y, int x) {
-  const int row = y == 0 ? 1 : (y == pc.height - 1 ? 2 : 0), column = x == 0 ? 1 : (x == pc.width - 1 ? 2 : 0);
   f16vec2 less = f16vec2(0.0);
+  // Read before the choice between them: a choice of the place would keep all the window in memory.
+  float16_t across[5], down[5];
+  [[unroll]] for (uint t = 0u; t < 5u; ++t) across[t] = luma(r + 2u, e + t), down[t] = luma(r + t, e + 2u);
   for (uint i = 0u; i < kBorders; ++i) {
     const Border b = border(i);
     // A pixel of a frame one row high is on both its borders.
@@ -68,7 +70,7 @@ f16vec2 too_much(uint pair, uint r, uint e, int y, int x) {
     Fours from = pc.weights + int(kPairs * 7u + (i * kPairs + pair) * 2u);
     const uvec4 w[2] = {from.v, (from + 1).v};
     [[unroll]] for (uint t = 0u; t < 5u; ++t) {
-      const float16_t l = b.column == 0 ? luma(r + 2u, e + t) : luma(r + t, e + 2u);
+      const float16_t l = b.column == 0 ? across[t] : down[t];
       less = fma(unpackFloat2x16(w[t / 4u][t % 4u]), l.xx, less);
     }
     less += unpackFloat2x16(w[1][1]);
@@ -76,13 +78,19 @@ f16vec2 too_much(uint pair, uint r, uint e, int y, int x) {
   return less;
 }
 
-void make_rows(uint pair, int x, int y) {
-  f16vec2 v[2][2];
-  [[unroll]] for (uint r = 0u; r < 2u; ++r)
-    [[unroll]] for (uint e = 0u; e < 2u; ++e) v[r][e] = held[25];
-  [[unroll]] for (uint t = 0u; t < 25u; ++t)
+f16vec2 v[2][2];  // the pair of outputs at the four pixels
+// The five taps of a row. A call for each and no loop over them: NVIDIA's compiler leaves it in place, with the weights
+// in memory (net_conv_held_wino.glsl, add_pack).
+void add_taps(uint row) {
+  [[unroll]] for (uint c = 0u; c < 5u; ++c)
     [[unroll]] for (uint r = 0u; r < 2u; ++r)
-      [[unroll]] for (uint e = 0u; e < 2u; ++e) v[r][e] = fma(held[t], luma(r + t / 5u, e + t % 5u).xx, v[r][e]);
+      [[unroll]] for (uint e = 0u; e < 2u; ++e)
+        v[r][e] = fma(held[row * 5u + c], luma(r + row, e + c).xx, v[r][e]);
+}
+
+void make_rows(uint pair, int x, int y) {
+  v[0][0] = v[0][1] = v[1][0] = v[1][1] = held[25];
+  add_taps(0u), add_taps(1u), add_taps(2u), add_taps(3u), add_taps(4u);
   const bool rim = x == 0 || y == 0 || x + 2 >= pc.width || y + 2 >= pc.height;
   [[unroll]] for (uint r = 0u; r < 2u; ++r)
     [[unroll]] for (uint e = 0u; e < 2u; ++e) {
