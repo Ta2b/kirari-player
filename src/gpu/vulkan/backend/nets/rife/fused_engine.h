@@ -240,12 +240,14 @@ class RifeFusedEngine final : public Engine {
     std::array<BufferView, 1> io{};
     std::array<std::array<Step, kernels::kFusedImages>, kernels::kFusedImages> images;  // [image][slot]
     std::array<std::array<Step, kernels::kFusedMaxBlocks>, kernels::kFusedImages>
-        blocks;  // [slot of A][block]
+        blocks;                                     // [slot of A][block]
+    std::array<Step, kernels::kFusedImages> chain;  // the blocks with their layers, by slot of A
     void retire(RetiredRecordings& retired) {
       for (auto& slots : images)
         for (Step& step : slots) retired.retire(std::move(step));
       for (auto& steps : blocks)
         for (Step& step : steps) retired.retire(std::move(step));
+      for (Step& step : chain) retired.retire(std::move(step));
     }
   };
   // The end, for an input and the outputs: the image, or the flow and the mask.
@@ -276,6 +278,8 @@ class RifeFusedEngine final : public Engine {
   Done submit_images(BackendQueue& queue, StageClock* clock, Start& start, const Ring::Pass& pass);
   // The blocks, each after its glue, image A in slot first; what each found, into the tables.
   Done submit_blocks(BackendQueue& queue, StageClock* clock, Start& start, unsigned first);
+  // The same in a single recording: a card empties itself between two of them.
+  Done record_blocks(Recorder& recorder, const BufferView& input, unsigned first);
   // An image into its slot, with its encoding, or its features, that the encoder's piece left in the work
   // buffer if there is one.
   Done record_image(Recorder& recorder, unsigned slot, const BufferView& planes);

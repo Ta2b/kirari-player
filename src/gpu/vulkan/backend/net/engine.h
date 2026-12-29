@@ -105,6 +105,11 @@ class NetEngine {
                                                std::span<const BufferView> outputs);
   std::size_t recordings() const { return recordings_.size(); }  // recorded tensor sets
 
+  // The dispatches of recording() on these tensors, queued in a recording of the caller, without the dispatch
+  // profile. The engine must outlive it. Refusal: those of recording().
+  std::expected<void, Refusal> append(Recorder& recorder, std::span<const BufferView> inputs,
+                                      std::span<const BufferView> outputs) const;
+
   // The network once on these tensors, by slices of dispatches submitted and waited for one after the other,
   // without a kept recording: for a single pass (the end-to-end gate) that, in a single submission, would
   // exceed the time a driver allows a submission. amdgpu brings it down to 2 s for all queues ("reduce queue
@@ -168,6 +173,10 @@ class NetEngine {
   // The place of a tensor that is stored in no other.
   std::expected<BufferView, Refusal> root_view(lower::TensorId id, std::span<const BufferView> inputs,
                                                std::span<const BufferView> outputs) const;
+  // The dispatches on these tensors; stamp(2 k) before dispatch k and stamp(2 k + 1) after it.
+  template <class Stamp>
+  std::expected<void, Refusal> record_run(Recorder& recorder, std::span<const BufferView> inputs,
+                                          std::span<const BufferView> outputs, const Stamp& stamp) const;
   std::expected<std::unique_ptr<Recording>, Refusal> record(std::span<const BufferView> inputs,
                                                             std::span<const BufferView> outputs,
                                                             QueryPool*& stamps);

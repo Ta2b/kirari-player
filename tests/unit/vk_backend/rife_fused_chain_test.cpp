@@ -16,6 +16,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "backend_rig.h"
 #include "core/sha256.h"
@@ -66,8 +67,11 @@ ModelSpec spec_of(const fs::path& file) {
 void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
+  // The blocks in a single recording as in playback, then step by step with their times.
+  const bool steps = GENERATE(false, true);
+  CAPTURE(steps);
   TempDir dir("kirari-rife-fused-vk");
-  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache", {.profile_dispatches = true});
+  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache", {.profile_dispatches = steps});
   if (!backend->capabilities().rife_fused) SKIP("device without 16-bit storage");
   const Shape input_shape{.dims = {1, 11, h, w}};
   Progress progress;
@@ -139,7 +143,7 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
   const auto want = run(**whole, 3);
   const auto got = run(**fused, 3);
   CHECK(backend->pipelines().size() == ready);
-  check_steps_timed(*backend, "RIFE, ", "fused RIFE engine");
+  if (steps) check_steps_timed(*backend, "RIFE, ", "fused RIFE engine");
   double square = 0.0;
   double worst = 0.0;
   std::size_t count = 0;

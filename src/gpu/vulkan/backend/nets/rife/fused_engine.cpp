@@ -706,7 +706,23 @@ Done RifeFusedEngine::submit_images(BackendQueue& queue, StageClock* clock, Star
   return {};
 }
 
+Done RifeFusedEngine::record_blocks(Recorder& recorder, const BufferView& input, unsigned first) {
+  for (int k = 0; k < plan_.blocks; ++k) {
+    const auto i = static_cast<std::size_t>(k);
+    if (auto ok = record_block_input(recorder, input, first, k); !ok) return ok;
+    const std::array ins{area(0, input_elements(k))};
+    const std::array outs{area(outputs_at_, output_elements(k))};
+    if (auto ok = pieces_[first_block_ + i]->net().append(recorder, ins, outs); !ok) return ok;
+    if (!found_[i]) continue;
+    if (auto ok = record_found(recorder, k); !ok) return ok;
+  }
+  return {};
+}
+
 Done RifeFusedEngine::submit_blocks(BackendQueue& queue, StageClock* clock, Start& start, unsigned first) {
+  if (clock == nullptr)
+    return submit_step(queue, start.chain[first], context_, memory_,
+                       [&](Recorder& r) { return record_blocks(r, start.io[0], first); });
   for (int k = 0; k < plan_.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     {

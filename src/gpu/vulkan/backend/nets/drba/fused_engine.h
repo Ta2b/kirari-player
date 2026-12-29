@@ -197,12 +197,15 @@ class DrbaFusedEngine final : public Engine {
     std::array<BufferView, 2> io{};                                // pair01, pair12
     std::array<PerSlot<Step>, kernels::kDrbaFusedImages> reduces;  // [image][slot]
     std::array<PerSlot<PerBlock<Step>>, 2> blocks;                 // [cold][slot of image 0][block]
+    std::array<PerSlot<Step>, 2> chain;  // the blocks with their layers, [cold][slot of image 0]
     void retire(RetiredRecordings& retired) {
       for (auto& slots : reduces)
         for (Step& step : slots) retired.retire(std::move(step));
       for (auto& slots : blocks)
         for (auto& steps : slots)
           for (Step& step : steps) retired.retire(std::move(step));
+      for (auto& slots : chain)
+        for (Step& step : slots) retired.retire(std::move(step));
     }
   };
   // The end, for the inputs and the outputs.
@@ -223,6 +226,8 @@ class DrbaFusedEngine final : public Engine {
   // Block k: its glue, the fixed part of its head for new images, its remainder, then what makes of its
   // output what the next kernel reads.
   Done submit_block(BackendQueue& queue, StageClock* clock, Start& start, const Ring::Pass& pass, int k);
+  // The three blocks in a single recording: a card empties itself between two of them.
+  Done record_blocks(Recorder& recorder, const BufferView& pair01, unsigned first, bool cold) const;
   // Its layers alone; cold: the fixed part of its head too, where the glue leaves it.
   Done submit_layers(BackendQueue& queue, StageClock* clock, bool cold, int k);
   // The input of block k, image 0 in slot first, or the output of its head when the glue computes it.

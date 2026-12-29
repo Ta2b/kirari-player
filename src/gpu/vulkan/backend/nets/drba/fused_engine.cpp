@@ -616,6 +616,28 @@ Done DrbaFusedEngine::submit_block(BackendQueue& queue, StageClock* clock, Start
   return queue.submit(*after_[i]);
 }
 
+Done DrbaFusedEngine::record_blocks(Recorder& recorder, const BufferView& pair01, unsigned first,
+                                    bool cold) const {
+  for (int k = 0; k < kDrbaFusedBlocks; ++k) {
+    if (auto ok = record_block_input(recorder, pair01, first, cold, k); !ok) return ok;
+    const std::array outs{output_view(k)};
+    if (head_in_glue(k)) {
+      if (auto ok = block(k).net().append(recorder, std::array{head_view(k)}, outs); !ok) return ok;
+    } else {
+      const std::optional<Buffer>& kept = fixed_[static_cast<std::size_t>(k)];
+      const std::array fixed{kept ? kept->view() : BufferView{}};
+      const DrbaInput x = input_views(k);
+      if (cold) {
+        if (auto ok = fixed_part(k).net().append(recorder, std::array{x.fixed}, fixed); !ok) return ok;
+      }
+      if (auto ok = block(k).net().append(recorder, std::array{x.moving, fixed[0]}, outs); !ok) return ok;
+    }
+    if (!has_after(k)) continue;
+    if (auto ok = record_after(recorder, k); !ok) return ok;
+  }
+  return {};
+}
+
 Done DrbaFusedEngine::submit_layers(BackendQueue& queue, StageClock* clock, bool cold, int k) {
   const auto i = static_cast<std::size_t>(k);
   const StageClock::Scope timed(clock, std::format("DistilDRBA, block {}, layers", k + 1));
@@ -650,8 +672,16 @@ Done DrbaFusedEngine::submit_chain(BackendQueue& queue, StageClock* clock, std::
   if (glues_ && pass.encode != Ring::Encode::kNone) {
     if (auto ok = queue.submit(*kept_[pass.first]); !ok) return ok;
   }
-  for (int k = 0; k < kDrbaFusedBlocks; ++k) {
-    if (auto ok = submit_block(queue, clock, start, pass, k); !ok) return ok;
+  if (clock == nullptr) {
+    const bool cold = !glues_ && pass.encode != Ring::Encode::kNone;
+    if (auto ok = submit_step(queue, start.chain[cold ? 1 : 0][pass.first], context_, memory_,
+                              [&](Recorder& r) { return record_blocks(r, start.io[0], pass.first, cold); });
+        !ok)
+      return ok;
+  } else {
+    for (int k = 0; k < kDrbaFusedBlocks; ++k) {
+      if (auto ok = submit_block(queue, clock, start, pass, k); !ok) return ok;
+    }
   }
   End& end = ends_.of({io[0], io[1], io[2], io[3]}, retired_);
   const StageClock::Scope timed(clock, "DistilDRBA, end");

@@ -88,10 +88,12 @@ TEST_CASE("Fused DistilDRBA: the Vulkan chain against the whole DistilDRBA", "[v
       {0U, true},
       {kTrialVkNoMatrix, false},
   }));
-  CAPTURE(trials, sums16);
+  // The blocks in a single recording as in playback, then step by step with their times.
+  const bool steps = GENERATE(false, true);
+  CAPTURE(trials, sums16, steps);
   TempDir dir("kirari-drba-fused-vk");
   std::unique_ptr<VulkanBackend> backend =
-      make_backend(dir.path() / "cache", {.profile_dispatches = true, .drba_tail_strict = !sums16}, trials);
+      make_backend(dir.path() / "cache", {.profile_dispatches = steps, .drba_tail_strict = !sums16}, trials);
   if (!backend->capabilities().drba_fused) SKIP("device without 16-bit storage");
   constexpr int h = 64;
   constexpr int w = 128;
@@ -214,7 +216,7 @@ TEST_CASE("Fused DistilDRBA: the Vulkan chain against the whole DistilDRBA", "[v
   const double psnr = planes_psnr(replayed, run(**whole, 3));
   WARN("motion: PSNR " << psnr << " dB, the reference warp against the whole DistilDRBA");
   CHECK(psnr >= 55.0);  // 76.7 dB measured under lavapipe
-  check_steps_timed(*backend, "DistilDRBA, ", "fused DistilDRBA engine");
+  if (steps) check_steps_timed(*backend, "DistilDRBA, ", "fused DistilDRBA engine");
 }
 
 // What a call keeps from the one before (next_times_only, next_pair_follows) gives the exact bytes of an

@@ -311,6 +311,34 @@ std::expected<BufferView, Refusal> NetEngine::root_view(lower::TensorId id,
 
 // --- Recording and profile ---
 
+template <class Stamp>
+std::expected<void, Refusal> NetEngine::record_run(Recorder& recorder, std::span<const BufferView> inputs,
+                                                   std::span<const BufferView> outputs,
+                                                   const Stamp& stamp) const {
+  const std::span<const Dispatch> dispatches = run_dispatches();
+  std::vector<BufferView> views;
+  for (std::size_t k = 0; k < dispatches.size(); ++k) {
+    const Dispatch& d = dispatches[k];
+    views.clear();
+    for (const Binding& b : d.bindings) {
+      auto view = resolve(b, inputs, outputs);
+      if (!view) return std::unexpected(view.error());
+      views.push_back(*view);
+    }
+    if (auto ok = stamp(static_cast<std::uint32_t>(2 * k)); !ok) return ok;
+    if (auto ok = record_dispatch(recorder, context_, *pipelines_[constant_dispatches_ + k], d, views); !ok)
+      return ok;
+    if (auto ok = stamp(static_cast<std::uint32_t>((2 * k) + 1)); !ok) return ok;
+  }
+  return {};
+}
+
+std::expected<void, Refusal> NetEngine::append(Recorder& recorder, std::span<const BufferView> inputs,
+                                               std::span<const BufferView> outputs) const {
+  if (auto ok = check_views(inputs, outputs); !ok) return ok;
+  return record_run(recorder, inputs, outputs, [](std::uint32_t) -> Done { return {}; });
+}
+
 std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<const BufferView> inputs,
                                                                      std::span<const BufferView> outputs,
                                                                      QueryPool*& stamps) {
@@ -329,29 +357,13 @@ std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<c
   }
   // An end-of-pipeline timestamp at the given index; the pool reset, before the first.
   const auto stamp = [&](std::uint32_t index) -> Done {
+    if (stamps == nullptr) return {};
     return recorder->commands([&](VkCommandBuffer cb) {
       if (index == 0) stamps->fn().reset(cb, stamps->handle(), 0, stamps->count());
       stamps->fn().write(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stamps->handle(), index);
     });
   };
-  std::vector<BufferView> views;
-  for (std::size_t k = 0; k < dispatches.size(); ++k) {
-    const Dispatch& d = dispatches[k];
-    views.clear();
-    for (const Binding& b : d.bindings) {
-      auto view = resolve(b, inputs, outputs);
-      if (!view) return std::unexpected(view.error());
-      views.push_back(*view);
-    }
-    if (stamps != nullptr) {
-      if (auto ok = stamp(static_cast<std::uint32_t>(2 * k)); !ok) return std::unexpected(ok.error());
-    }
-    if (auto ok = record_dispatch(*recorder, context_, *pipelines_[constant_dispatches_ + k], d, views); !ok)
-      return std::unexpected(ok.error());
-    if (stamps != nullptr) {
-      if (auto ok = stamp(static_cast<std::uint32_t>((2 * k) + 1)); !ok) return std::unexpected(ok.error());
-    }
-  }
+  if (auto ok = record_run(*recorder, inputs, outputs, stamp); !ok) return std::unexpected(ok.error());
   return recorder->finish();
 }
 
