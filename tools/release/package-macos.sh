@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# macOS package of the player: Kirari.app (the player, its Vulkan backend, its libraries, MoltenVK and the
+# macOS package of the player: Kirari.app (the player, its Vulkan backend, its libraries, KosmicKrisp and the
 # models), signed ad hoc, in kirari-macos-arm64.zip and kirari-macos-arm64.dmg (disk image), each with its
 # SHA-256 sum.
 #
@@ -41,17 +41,17 @@ if [ -z "${KIRARI_WITHOUT_MODELS:-}" ]; then
   "$ROOT/tools/release/fetch-models.sh" --production "$APP/Contents/Resources/models"
 fi
 
-# The Vulkan loader and MoltenVK, opened at run time: copied by hand from the prefix, at the versions of
+# The Vulkan loader and KosmicKrisp, opened at run time: copied by hand from the prefix, at the versions of
 # macos-from-source.sh. The loader reads the drivers of Contents/Resources/vulkan/icd.d.
 cp -L "$KIRARI_DEPS_PREFIX/lib/libvulkan.1.dylib" "$APP/Contents/Frameworks/"
-cp "$KIRARI_DEPS_PREFIX/lib/libMoltenVK.dylib" "$APP/Contents/Frameworks/"
-cat > "$APP/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json" <<'JSON'
+cp "$KIRARI_DEPS_PREFIX/lib/libvulkan_kosmickrisp.dylib" "$APP/Contents/Frameworks/"
+cat > "$APP/Contents/Resources/vulkan/icd.d/kosmickrisp_icd.json" <<'JSON'
 {
-  "file_format_version": "1.0.0",
+  "file_format_version": "1.0.1",
   "ICD": {
-    "library_path": "../../../Frameworks/libMoltenVK.dylib",
-    "api_version": "1.4.0",
-    "is_portability_driver": true
+    "library_path": "../../../Frameworks/libvulkan_kosmickrisp.dylib",
+    "library_arch": "64",
+    "api_version": "1.4.0"
   }
 }
 JSON
@@ -59,7 +59,7 @@ JSON
 dylibbundler -of -b -cd -d "$APP/Contents/Frameworks" -p @executable_path/../Frameworks/ \
   -s "$KIRARI_DEPS_PREFIX/lib" -s "$BREW/lib" \
   -x "$APP/Contents/MacOS/kirari" -x "$APP/Contents/PlugIns/kirari_backend_vulkan.so" \
-  -x "$APP/Contents/Frameworks/libvulkan.1.dylib" -x "$APP/Contents/Frameworks/libMoltenVK.dylib"
+  -x "$APP/Contents/Frameworks/libvulkan.1.dylib" -x "$APP/Contents/Frameworks/libvulkan_kosmickrisp.dylib"
 # The backend module lives in PlugIns: its dependencies resolve from the executable.
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/kirari" 2>/dev/null || true
 
@@ -78,7 +78,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION:-0.2.0}</string>
   <key>CFBundleVersion</key><string>${VERSION:-0.2.0}</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleDocumentTypes</key>
   <array>

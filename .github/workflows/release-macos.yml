@@ -48,7 +48,7 @@ jobs:
     outputs:
       archive-sha256: ${{ steps.sums.outputs.archive }}
     needs: [guard]
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     steps:
       # The repository token does not stay in .git/config, where any third-party code built afterwards would
@@ -109,8 +109,8 @@ jobs:
       - name: Archive checksum
         id: sums
         run: echo "archive=$(shasum -a 256 "$RUNNER_TEMP/package/kirari-macos-arm64.zip" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
-      # spirv-val does not see what only Metal refuses: each shader goes through SPIRV-Cross and the Metal
-      # compiler, as MoltenVK will do when the pipeline is created.
+      # spirv-val does not see what only Metal refuses: each shader goes through KosmicKrisp's compiler, then the
+      # Metal compiler. The hosted machines have no Metal 4: nothing creates a pipeline here.
       - name: Shaders in Metal
         run: tools/ci/check-msl.sh build/macos-release
       # The GPU-less tests of the package's own build (macos-release test preset): a failure stops everything

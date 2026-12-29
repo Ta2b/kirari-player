@@ -190,7 +190,7 @@ constexpr std::array kMatrixExclusions{
     MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::NvidiaPascal; },
                     "NVIDIA Pascal: no tensor cores"},
     MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::Apple; },
-                    "MoltenVK: cooperative matrices not qualified"},
+                    "Apple: cooperative matrices not qualified"},
     MatrixExclusion{[](GpuFamily f, DriverKind d) { return nvidia(f) && d != DriverKind::NvidiaProprietary; },
                     "NVIDIA outside the proprietary driver (nouveau, NVK): to qualify"},
     MatrixExclusion{[](GpuFamily f, DriverKind d) { return amd(f) && d == DriverKind::Other; },

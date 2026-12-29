@@ -184,7 +184,7 @@
     },
     {
       "name": "macos-release",
-      "displayName": "macOS (Apple Silicon), Vulkan through MoltenVK, KIRARI_DEPS_PREFIX prefix and Homebrew",
+      "displayName": "macOS (Apple Silicon), Vulkan through KosmicKrisp, KIRARI_DEPS_PREFIX prefix and Homebrew",
       "inherits": "prefix",
       "condition": {
         "type": "equals",
@@ -195,7 +195,7 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "ON",
         "KIRARI_WARNINGS_AS_ERRORS": "ON",
-        "CMAKE_OSX_DEPLOYMENT_TARGET": "14.0",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "26.0",
         "CMAKE_OSX_ARCHITECTURES": "arm64",
         "CMAKE_PREFIX_PATH": "$env{KIRARI_DEPS_PREFIX};/opt/homebrew"
       },

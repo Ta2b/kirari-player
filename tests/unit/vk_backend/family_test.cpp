@@ -67,7 +67,7 @@ TEST_CASE("Families: known PCI identifiers", "[vk_backend][family][no_device]") 
   CHECK(detect_family(pci::kAmd, 0x1999, false, "AMD Radeon 740M Graphics (RADV PHOENIX2)") ==
         GpuFamily::AmdRdna3);
   CHECK(detect_family(pci::kNvidia, 0x2782, true) == GpuFamily::Software);
-  CHECK(detect_family(pci::kApple, 0x1B0002, false) == GpuFamily::Apple);  // M4 Pro under MoltenVK
+  CHECK(detect_family(pci::kApple, 0x1B0002, false) == GpuFamily::Apple);  // M4 Pro
   CHECK(detect_family(0x10005, 0, false) == GpuFamily::Unknown);
 }
 
