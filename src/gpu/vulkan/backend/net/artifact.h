@@ -86,7 +86,8 @@ namespace kirari::gpu::vk::net {
 // channels between groups (net/conv_window.h); 73: the Winograd on matrices likewise
 // (net/conv_matrix_wino.h); 74: the matrices of shared memory in the order of the lanes
 // (net_matrix_columns.glsl), whose duels are run again; 75: outputs written in the place of
-// their residual (net/in_place.h)
+// their residual (net/in_place.h); 76: a separable layer in one launch without matrices
+// and on those of RADV (net/conv_separable.h), and the duels of the weights kept in registers run again
 inline constexpr std::uint32_t kArtifactVersion = 76;
 
 struct ShaderHash {

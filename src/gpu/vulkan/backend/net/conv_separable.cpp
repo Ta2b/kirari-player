@@ -11,6 +11,7 @@
 
 #include "gpu/vulkan/backend/device/matrix_lanes.h"
 #include "gpu/vulkan/backend/net/conv_depthwise.h"
+#include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/matrix_form.h"
@@ -86,10 +87,28 @@ bool ends_layer(const lower::Node& end, lower::TensorId v, lower::TensorId x) {
          end.inputs[lower::kConvX] == v && end.inputs[lower::kConvResidual] == x;
 }
 
+// For the kernel without matrices: [four registers][invocation of a team], an input for two outputs in each
+// register.
+std::vector<std::byte> registers_of(const lower::Tensor& w, std::size_t channels) {
+  const std::size_t team = channels / 2;
+  std::vector<float> out(channels * channels);
+  for (std::size_t o = 0; o < channels; ++o)
+    for (std::size_t in = 0; in < channels; ++in)
+      out[((((in / 4 * team) + (o / 2)) * 4 + (in % 4)) * 2) + (o % 2)] = w.value.f[(o * channels) + in];
+  return halves(out);
+}
+
 }  // namespace
 
+bool held_separable(const Target& target) {
+  constexpr std::uint32_t kLanes = 128;  // four teams of 64 channels
+  constexpr std::uint32_t kShared = 2 * 16 * 9 * 16;
+  return !target.matrix_units && target.resident && target.nvidia_tiles &&
+         target.max_workgroup_invocations >= kLanes && target.max_shared_memory >= kShared;
+}
+
 bool separable_layers(const Target& target) {
-  return target.matrix_lanes || (target.matrix_wino && target.matrix_columns_held);
+  return target.matrix_lanes || (target.matrix_wino && target.matrix_columns_held) || held_separable(target);
 }
 
 std::optional<std::size_t> separable_end(const lower::Graph& graph, std::size_t node, const Target& target,
@@ -119,8 +138,9 @@ std::optional<std::size_t> separable_end(const lower::Graph& graph, std::size_t 
 }
 
 bool separable_sums(const KernelChoice& end) {
-  return (end.variant.starts_with("coopmat") || end.variant.starts_with("matrix")) &&
-         end.variant.ends_with("_acc16");
+  return end.variant == kResidentPacked ||
+         ((end.variant.starts_with("coopmat") || end.variant.starts_with("matrix")) &&
+          end.variant.ends_with("_acc16"));
 }
 
 void end_separable_layers(const lower::Graph& graph, const Target& target,
@@ -145,20 +165,29 @@ std::expected<void, Refusal> Lowerer::conv_separable(std::size_t index, std::siz
   if (!y) return std::unexpected(y.error());
   const Desc4& d = x->desc;
   const lower::Tensor& w1 = *constant_input(graph_, last, lower::kConvW);
-  const bool columns = !target_.matrix_lanes;
-  const Binding tiles{
-      .kind = BindingKind::Blob,
-      .index = add_blob(columns ? detail::tiles_by_rows(w1, d.c) : detail::tiles_of(w1, d.c))};
+  const bool held = detail::held_separable(target_);
+  const bool columns = !held && !target_.matrix_lanes;
+  const Binding tiles{.kind = BindingKind::Blob,
+                      .index = add_blob(held      ? detail::registers_of(w1, d.c)
+                                        : columns ? detail::tiles_by_rows(w1, d.c)
+                                                  : detail::tiles_of(w1, d.c))};
   const Binding taps{.kind = BindingKind::Blob,
                      .index = add_blob(detail::taps_of(*constant_input(graph_, n, lower::kConvW),
                                                        constant_input(graph_, n, lower::kConvB), w1,
                                                        constant_input(graph_, last, lower::kConvB), d.c))};
-  // A subgroup by group, eight for each compute unit, which each take a share of the strips.
+  // Each group takes a share of the strips: eight of a subgroup for each compute unit, or four of several.
   constexpr std::uint32_t kUnits = 32;  // of a card that does not say
-  constexpr std::uint32_t kGroups = 8;
   const std::uint32_t units = target_.compute_units == 0 ? kUnits : target_.compute_units;
-  const std::uint32_t groups = std::min(units * kGroups, target_.max_workgroup_count_x);
+  const std::uint32_t groups = std::min(units * (held ? 4 : 8), target_.max_workgroup_count_x);
   const float slope = std::get<lower::ConvAttrs>(last.attrs).epilogue.alpha;
+  if (held) {
+    emit(index, "net_conv_held_separable_f16p", {d.c, target_.nvidia_tiles ? 1U : 0U, 2 * d.c},
+         {x->binding, tiles, taps, y->binding}, {d.n, d.h, d.w, std::bit_cast<std::uint32_t>(slope)},
+         {groups, 1, 1});
+    program_.dispatches.back().by_address = true;
+    absorb(index, std::array{end});
+    return {};
+  }
   const MatrixForm form = target_.matrix_units ? matrix_form(target_) : MatrixForm::Emulated;
   emit(index, matrix_shader(columns ? "net_conv_separable_columns" : "net_conv_separable_f16", form), {d.c},
        {x->binding, tiles, taps, y->binding}, {d.n, d.h, d.w, std::bit_cast<std::uint32_t>(slope)},
