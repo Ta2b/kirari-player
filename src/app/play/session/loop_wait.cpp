@@ -55,9 +55,9 @@ void tighten_timer_slack() {
 // --- Wake-up of the precise part ---
 
 // LoopWake::push also wakes the precise part of the wait, which SDL's event does not reach: a frame written
-// during the last 1.5 ms (2.5 ms under Windows and macOS) of a 4 ms wait would otherwise wait for its end, a
-// third to half a period at 165 Hz. Latched: a push between the check of SDL's queue and the precise wait is
-// not lost. One waiter, the display loop's thread.
+// during the last 1.5 ms (2.5 ms under Windows, the whole of it under macOS) of a 4 ms wait would otherwise
+// wait for its end, a third to half a period at 165 Hz. Latched: a push between the check of SDL's queue and
+// the precise wait is not lost. One waiter, the display loop's thread.
 class PreciseWake {
  public:
   static PreciseWake& get() {
@@ -254,8 +254,10 @@ std::uint32_t loop_wake_event() {
 void wait_loop(std::int64_t wait_us) {
   tighten_timer_slack();
   const std::int64_t now = host_now_us();
-#if defined(_WIN32) || defined(__APPLE__)
+#ifdef _WIN32
   constexpr std::int64_t kMarginUs = core::kWaitMarginWideUs;
+#elif defined(__APPLE__)
+  constexpr std::int64_t kMarginUs = core::kWaitMarginMacUs;
 #else
   constexpr std::int64_t kMarginUs = core::kWaitMarginUs;
 #endif

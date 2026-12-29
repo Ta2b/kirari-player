@@ -72,9 +72,9 @@ TEST_CASE("loop wake: a message that comes while the queue is emptied leaves the
 
 TEST_CASE("precise wait: a wake-up during the precise part returns at once (E53-01)", "[app][present]") {
   // The watcher's wake-up 2.5 ms into a 4 ms wait (kIdleUs: the head not yet written): past the coarse SDL
-  // wait (2 ms under Linux, 1 ms under Windows and macOS), inside the precise one, which used to run to its
-  // end. Counted from the wake-up itself, which a loaded machine sends late: past the deadline, it says
-  // nothing.
+  // wait (2 ms under Linux, 1 ms under Windows, none under macOS), inside the precise one, which used to run
+  // to its end. Counted from the wake-up itself, which a loaded machine sends late: past the deadline, it
+  // says nothing.
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
   LoopWake wake{.event = loop_wake_event()};
   REQUIRE(wake.event != 0);
