@@ -392,8 +392,14 @@ TEST_CASE("Lab: settings of a file", "[.lab_file]") {
       c.tuning.push_back(static_cast<std::uint32_t>(std::stoul(v)));
     const auto graph = windowed(w);
     if (c.tuning.size() == 1) {
+      std::cout << "# " << line << "\n";
       for (const vk::net::KernelChoice& k : require_value(vk::net::candidates(graph, 1, profile.target)))
-        std::cout << "  " << k.variant << " " << vk::net::tuning_text(k) << "\n";
+      {
+        const auto m = tuner.measure(graph, 1, k);
+        std::cout << std::format("  {:<28} {:<22} {}\n", k.variant, vk::net::tuning_text(k),
+                                 m ? std::format("{:9.1f} ± {:.1f}", m->median_us, m->spread_us) : "refused")
+                  << std::flush;
+      }
       continue;
     }
     const auto m = tuner.measure(graph, 1, c);
