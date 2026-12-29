@@ -277,7 +277,7 @@ where they pay off:
   on sixteen instants of real pictures, instead of 74.3.
 - **TemporalFix**: fused by pieces and kernels of its own (`nets/tfix/fused_engine.h`;
   [`temporalfix.md`](temporalfix.md), "Under Vulkan"), with the cached encoder graph as fallback. At 1080p and half
-  size, 5.1 → 1.9 ms per window on the L4 and 11.9 → 3.5 on the T4, 20.7 → 8.8 there without matrices.
+  size, 5.1 → 1.9 ms per window on the L4 and 11.9 → 3.5 on the T4, 20.7 → 6.8 there without matrices.
 - **GMFSS**: its pair and its created images run in pieces (`onnx/gmfss_pieces.h`, `nets/gmfss`): small graphs go
   through the engine above, and our kernels do the rest, with the recipes of the CUDA ones. If the pieces are refused,
   the whole graph plays.
@@ -524,10 +524,8 @@ in shared memory, as `cN_wino` does; the network then reads and writes a fifth l
   at 384 × 640, 97 → 83; 128 → 128 at 192 × 320, 82 → 68; 192 → 192 at 96 × 160, 71 → 55; GMFlow's dense network, 295 →
   225; its attention, 63 → 52. A pair of GMFSS Fortuna Union at 720p goes from 10.3 to 9.2 ms, a created image from 8.7
   to 7.9. Two or four groups in one, to share the reads of the weights, lose 24 and 40 %.
-- **Tried on GMFSS's grid at 720p on the R9700, and dropped**, one pass each at 1.73 GHz: the output of a residual layer
-  written in the place of the residual, 124 → 96 µs a layer alone, 6.36 → 6.38 ms for a created image; two groups for the
-  output channels of 128 → 128 at 192 × 320, 92 → 80 µs alone, but slower on each of the grid's eight such layers in
-  the duel.
+- **Tried and dropped**: two groups for the output channels of 128 → 128 at 192 × 320, 92 → 80 µs alone on the R9700,
+  but slower on each of the eight such layers of GMFSS's grid when both are timed in turn at 1.73 GHz.
 - **On NVIDIA cards it loses to `cN_wino`**, at 900 MHz and 540 × 960: 64 → 64 in 2.64 ms against 2.96 here on a T4, 1.05
   against 1.14 on an L4; 48 → 48 in 1.69 against 1.93, and 0.56 against 0.74. Each group reads its weights again, 0.8 to
   1.2 KB per pixel. Only SPAN's first layer gains (12 → 64 on an L4: 0.54 ms, 0.39 here), and the whole network does not.
@@ -722,6 +720,12 @@ permutation of the lanes give: 2 to 5 % on the blocks.
 a loop around the products when its body is long: every weight then leaves the registers, and the layer takes six times
 as long. `spirv-opt` therefore unrolls all of it first (`KIRARI_SPIRV_UNROLLED`, `cmake/KirariSpirv.cmake`), and
 `net_conv_relay_test.cpp` refuses a module where a loop or such a read remains.
+
+**In place.** A layer that adds a residual writes its output where that residual was, when nothing reads it afterwards
+(`net/in_place.h`): a residual block holds two tensors, not three, and writes lines that are already in the cache. On an
+R9700 (last cache of 64 MB), eight layers of 64 channels at 384 × 640 in residual blocks, alone: 124 → 96 µs a layer.
+In GMFSS at 720p, at 1.73 GHz, much less: the grid's dispatches 5.62 → 5.37 ms, a created image 6.17 → 6.07, one pass
+each, and a first pair of passes beside a playing video gave 5.81 → 5.65 and 6.36 → 6.38.
 
 **In waves.** Layer after layer, a whole image has left the cache of the card by the time the next layer reads it. A band
 of rows may instead go through all the blocks before the next one does (`net/waves.h`, `net/wave_program.h`), the

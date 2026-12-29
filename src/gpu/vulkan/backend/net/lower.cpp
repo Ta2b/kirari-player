@@ -26,6 +26,7 @@
 #include "gpu/vulkan/backend/net/conv_resident_wino.h"
 #include "gpu/vulkan/backend/net/conv_window.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
+#include "gpu/vulkan/backend/net/in_place.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/mat_mul_matrix.h"
 #include "gpu/vulkan/backend/net/params.h"
@@ -600,7 +601,10 @@ std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const
   // Without a buffer in common, no barrier separates them (compute/recording.h).
   for (lower::Together& group : lower::convs_side_by_side(graph))
     add_together(program.together, std::move(group));
-  if (waves == 1) return program;
+  if (waves == 1) {
+    write_in_place(graph, program);
+    return program;
+  }
   if (!run_in_waves(graph, bands, waves, program))
     return std::unexpected(
         Refusal{RefusalCode::InputMismatch, std::format("program without {} waves", waves)});
