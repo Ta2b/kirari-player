@@ -60,8 +60,11 @@ msl() {
   # Both outputs in one file: the AUDIT line of a pipeline follows its Metal source, and names it in index.txt.
   "$tests" '[.isa_audit]' >"$out/audit.log" 2>&1 &
   pids+=($!)
+  # One order for the four parts, without which they overlap and leave tests out. The duration line of a test
+  # follows its sources, and names them in index.txt.
   for part in 0 1 2 3; do
-    "$tests" "$fused" --shard-count 4 --shard-index "$part" >"$out/fused$part.txt" 2>"$out/fused$part.log" &
+    "$tests" "$fused" --order lex --shard-count 4 --shard-index "$part" --durations yes --out %stderr \
+      >"$out/fused$part.txt" 2>"$out/fused$part.log" &
     pids+=($!)
   done
   local pid status
