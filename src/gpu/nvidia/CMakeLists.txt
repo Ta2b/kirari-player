@@ -2,9 +2,9 @@
 # TensorRT: the module loads on any machine that has the NVIDIA driver. It carries onnx (manifests of the
 # fused networks) and its own copy of spdlog; its symbols stay hidden, except the entry points (entry.cpp).
 add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/end.cu nets/drba/frames.cpp nets/drba/glue.cu io/export_kernels.cu
-  nets/gmflow/attention_net.cu nets/gmflow/backbone_down.cu nets/gmflow/backbone_net.cu nets/gmflow/backbone_units.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
+  nets/gmflow/backbone_down.cu nets/gmflow/backbone_net.cu nets/gmflow/backbone_units.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
   nets/neuflow/attend.cu nets/neuflow/glue.cu nets/neuflow/look_up.cu nets/neuflow/net.cu nets/neuflow/pointwise.cu
-  nets/gmflow/mlp_net.cu nets/gmflow/resident_convex.cu nets/gmflow/resident_global.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/splat.cu
+  nets/gmflow/propagation_net.cu nets/gmflow/resident_convex.cu nets/gmflow/resident_global.cu nets/gmflow/resident_transformer.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/splat.cu
   nets/gmfss/ifnet_image.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/gmfss/poses.cu nets/gmfss/resident.cu nets/rife/encoder.cu nets/rife/head.cu
   kernels/conv/down.cu kernels/conv/net.cu kernels/conv/plain.cu kernels/conv/residual.cu kernels/conv/separable.cu kernels/conv/units.cu kernels/texel.cu nets/rife/frames.cpp nets/rife/glue.cu nets/rife/image.cu nets/rife/v1_kernels.cu kernels/conv/pick.cu
   kernels/conv/weights.cu nets/artcnn/net.cu nets/artcnn/pack.cpp nets/artcnn/plan.cpp io/slice_kernels.cu io/stats_kernels.cu

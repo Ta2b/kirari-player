@@ -19,6 +19,14 @@ namespace kirari::gpu::cuda::gmflow {
 
 inline constexpr unsigned kThreads = kWarps * 32;
 
+// The cards from the RTX 30 on, whose copies to shared memory go on by themselves (cp.async). An RTX 20 has
+// 64 KB of it for a block, where they have about 100, and carries the copies in its registers.
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800
+inline constexpr bool kAsync = false;
+#else
+inline constexpr bool kAsync = true;
+#endif
+
 __device__ __forceinline__ void barrier() {
   asm volatile("bar.sync 0;" ::: "memory");
 }
@@ -40,12 +48,24 @@ __device__ __forceinline__ __half2 other(__half2 v, int lane) {
   return resident::as_half2(__shfl_xor_sync(0xffffffffU, resident::as_word(v), lane));
 }
 
+// An RTX 20 multiplies by eight inputs at a time: the halves of several products are done in turn, for the
+// second one of a sum not to wait for the first.
+inline constexpr int kHalves = kAsync ? 1 : 2;
+__device__ __forceinline__ void multiply(std::uint32_t (&to)[2], const std::uint32_t (&a)[4],
+                                         std::uint32_t b0, std::uint32_t b1, int half) {
+  if constexpr (kAsync) {
+    ptx::mma_f16(to, a, b0, b1);
+  } else {
+    const std::uint32_t of[2] = {a[2 * half], a[2 * half + 1]};
+    ptx::mma_f16(to, of, half == 0 ? b0 : b1);
+  }
+}
 // The A fragment k of what earlier products left: 16 rows × 16 channels, out of two n8 tiles.
 template <typename Tiles>
 __device__ __forceinline__ void multiply(std::uint32_t (&to)[2], const Tiles& a, int k, std::uint32_t b0,
-                                         std::uint32_t b1) {
+                                         std::uint32_t b1, int half) {
   const std::uint32_t fragment[4] = {a[2 * k][0], a[2 * k][1], a[2 * k + 1][0], a[2 * k + 1][1]};
-  ptx::mma_f16(to, fragment, b0, b1);
+  multiply(to, fragment, b0, b1, half);
 }
 
 // --- Eight bits ---

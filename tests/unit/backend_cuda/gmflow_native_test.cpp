@@ -1,7 +1,6 @@
 // GMFlow's transformer on the card (nets/gmflow/net.h), without a model: its six blocks at random weights,
-// against the same ones in double (gmflow_reference.h), token by token. The version of the RTX 30 and later
-// is also cut for other cards than the one that runs the test: fewer SMs, and an L2 so small that the regions
-// go by waves.
+// against the same ones in double (gmflow_reference.h), token by token. The launches are also cut for other
+// cards than the one that runs the test: fewer SMs, and an L2 so small that the regions go by waves.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -53,8 +52,8 @@ std::vector<double> run(const GmflowTransformerNet& net, const Tokens& x) {
 TEST_CASE("Native GMFlow: six blocks at random weights against the same ones in double",
           "[backend_cuda][cuda][gmfss][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  // The resident form compares the queries and the keys in 8 bits.
-  constexpr double kNmse = 2e-5, kResidentNmse = 2e-4;
+  // They compare the queries and the keys in 8 bits.
+  constexpr double kNmse = 2e-4;
   Network network = gmflow::random_network({1, 4});
   // At the eighth, the whole image, or its quarters once shifted; at the quarter, windows of twelve tokens;
   // then windows of an odd height, those of 1080p at the quarter.
@@ -71,26 +70,38 @@ TEST_CASE("Native GMFlow: six blocks at random weights against the same ones in 
         GmflowTransformerNet::create(network.attention, network.mlp, scale, g.height, g.width, error);
     INFO(error);
     REQUIRE(net != nullptr);
-    const bool resident = gpu::cuda::resident::supported();
-    check_node(name, run(*net, x), want.v, resident ? kResidentNmse : kNmse);
-    if (!resident) continue;
-    const auto layers =
-        gpu::cuda::make_layer_transformer(network.attention, network.mlp, scale, g.height, g.width, error);
-    REQUIRE(layers != nullptr);
-    check_node(name + ".layers", run(*layers, x), want.v, kNmse);
+    check_node(name, run(*net, x), want.v, kNmse);
     gpu::cuda::bands::Card card;
     REQUIRE(gpu::cuda::resident::read_card(card, error));
     card.sms = std::min(card.sms, 5);
     const auto fewer = gpu::cuda::make_resident_transformer(network.attention, network.mlp, scale, g.height,
                                                             g.width, card, error);
     REQUIRE(fewer != nullptr);
-    check_node(name + ".fewer", run(*fewer, x), want.v, kResidentNmse);
+    check_node(name + ".fewer", run(*fewer, x), want.v, kNmse);
     card.cache = 2 << 20;
     const auto waves = gpu::cuda::make_resident_transformer(network.attention, network.mlp, scale, g.height,
                                                             g.width, card, error);
     REQUIRE(waves != nullptr);
-    check_node(name + ".waves", run(*waves, x), want.v, kResidentNmse);
+    check_node(name + ".waves", run(*waves, x), want.v, kNmse);
   }
+}
+
+TEST_CASE("Native GMFlow: six blocks give the same bits twice when every SM has work",
+          "[backend_cuda][cuda][gmfss][parity]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
+  // The memory of the card then holds the warps up unevenly: a synchronization that lets one read too early
+  // shows here, and not on the few tokens above.
+  Network network = gmflow::random_network({1, 4});
+  const Grid g{4, 48, 80, 8};
+  network.attention.splits[1] = g.splits;
+  Tokens x(static_cast<std::size_t>(g.images * g.height * g.width), kModel);
+  x.v = Draw(33).values(1, 1, static_cast<int>(x.v.size()), 1.5F).v;
+  std::string error;
+  const auto net = GmflowTransformerNet::create(network.attention, network.mlp, 1, g.height, g.width, error);
+  INFO(error);
+  REQUIRE(net != nullptr);
+  const std::vector<double> once = run(*net, x);
+  for (int i = 0; i < 3; ++i) CHECK(run(*net, x) == once);
 }
 
 }  // namespace kirari::test

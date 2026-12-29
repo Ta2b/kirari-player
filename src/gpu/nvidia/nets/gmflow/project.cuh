@@ -1,5 +1,5 @@
-// The projections of GMFlow's transformer, from the RTX 30 on (docs/cuda-kernels.md): what the two attentions
-// of a block (nets/gmflow/window_attention.cuh) read of the tokens of a wave, in the order of the regions of
+// The projections of GMFlow's transformer (docs/cuda-kernels.md): what the two attentions of a block
+// (nets/gmflow/window_attention.cuh) read of the tokens of a wave, in the order of the regions of
 // nets/gmflow/windows.h. The queries of the second one are missing: the first one leaves them.
 //
 // The keys are the tokens themselves, the same for both: q · Wk t is Wkᵀ q · t, and the weights of the
@@ -67,15 +67,19 @@ class TokenRing {
     const Rows r0 = next_rows(0), r1 = next_rows(1), r2 = next_rows(2), r3 = next_rows(3);
     ahead_ = next_rows(4);
     ask(0, r0);
+    bring(0);
     ask(1, r1);
+    bring(1);
     meanwhile();
     ask(2, r2);
+    bring(2);
     ask(3, r3);
     ptx::cp_async_wait<2>();
   }
   // A turn, while the tile i is read: the one that comes two later is there, then another is asked for.
   __device__ __forceinline__ void refill(unsigned i, Turns<kThreads>& turns) {
     turns.wait();
+    bring(i + 3);
     ptx::cp_async_wait<1>();
     turns.done();
     ask(i + 4, ahead_);
@@ -128,20 +132,26 @@ class TokenRing {
     if (i + 1 < mine_.count) coming_.advance(p_);
     return out;
   }
-  __device__ __forceinline__ void ask(unsigned i, const Rows& from) const {
+  __device__ __forceinline__ void ask(unsigned i, const Rows& from) {
     if (i < mine_.count) {
 #pragma unroll
       for (unsigned half = 0; half < 2; ++half) {
         const int token = from.token[half] < 0 ? ~from.token[half] : from.token[half];
         const std::int64_t at =
             (static_cast<std::int64_t>(from.image) * p_.tokens + token) * 16 + threadIdx.x % 16;
-        const unsigned row = threadIdx.x / 16 + 16 * half;
-        const std::uint32_t to =
-            swizzled(shared_ + i % kTiles * kTileBytes + row * 256, row, threadIdx.x % 16);
-        ptx::cp_async16(to, p_.x + at, true);
+        coming_rows_[half].ask(place_of(i, half), p_.x + at);
       }
     }
     ptx::cp_async_commit();
+  }
+  // The end of the copy (ptx::Copy16).
+  __device__ __forceinline__ void bring(unsigned i) const {
+#pragma unroll
+    for (unsigned half = 0; half < 2; ++half) coming_rows_[half].bring(place_of(i, half));
+  }
+  __device__ __forceinline__ std::uint32_t place_of(unsigned i, unsigned half) const {
+    const unsigned row = threadIdx.x / 16 + 16 * half;
+    return swizzled(shared_ + i % kTiles * kTileBytes + row * 256, row, threadIdx.x % 16);
   }
 
   const ProjectParams& p_;
@@ -149,6 +159,7 @@ class TokenRing {
   std::uint32_t shared_, place_;  // of the ring, of the tile that is read
   Tile read_, coming_;            // the one that is read, the next one whose rows are looked up
   Rows ahead_;                    // the next ones to ask for
+  ptx::Copy16 coming_rows_[2];    // the last ones asked for
 };
 
 // --- Results ---
@@ -278,7 +289,6 @@ struct Projected {
 inline constexpr std::uint32_t kProjectBytes = TokenRing::kBytes + 2 * kLargestBytes + 16;
 
 static __global__ void __launch_bounds__(kThreads, 1) project(ProjectParams p) {
-#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800  // sm_75 has neither cp.async nor the shared memory
   extern __shared__ unsigned char memory[];
   const std::uint32_t shared = ptx::smem_u32(memory), largest = shared + TokenRing::kBytes,
                       count = largest + 2 * kLargestBytes;
@@ -334,10 +344,12 @@ static __global__ void __launch_bounds__(kThreads, 1) project(ProjectParams p) {
         if (c == 6) before.write_keys(p, tile, key < 0);
       }
 #pragma unroll
-      for (int n = 0; n < 6; ++n)
+      for (int half = 0; half < kHalves; ++half)
 #pragma unroll
-        for (int m = 0; m < 2; ++m)
-          ptx::mma_f16(to.of[n < 2 ? n : n + 2][m], now.of[m], w[n][c][0], w[n][c][1]);
+        for (int n = 0; n < 6; ++n)
+#pragma unroll
+          for (int m = 0; m < 2; ++m)
+            multiply(to.of[n < 2 ? n : n + 2][m], now.of[m], w[n][c][0], w[n][c][1], half);
     }
     before = to;
     key = next_key;
@@ -351,7 +363,6 @@ static __global__ void __launch_bounds__(kThreads, 1) project(ProjectParams p) {
   before.hear(told);
   before.write_queries(p, tile);
   before.write_keys(p, tile, key < 0);
-#endif
 }
 
 }  // namespace kirari::gpu::cuda::gmflow

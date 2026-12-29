@@ -1,8 +1,8 @@
 // The cross attention of the native NeuFlow (nets/neuflow/kernels.h): one head of 192 channels, each token of
 // an image over all those of the other, in the manner of FlashAttention-2 as GMFlow's windows
-// (nets/gmflow/attention.cuh). A block takes 16 queries per warp, kept in registers; the keys and the values
-// come by tiles of 32 through shared memory, one tile ahead. It has four warps, or eight where the blocks of
-// four would be more than the SMs and take a second round. The scores and the sums are in FP32, the
+// (nets/gmflow/window_attention.cuh). A block takes 16 queries per warp, kept in registers; the keys and the
+// values come by tiles of 32 through shared memory, one tile ahead. It has four warps, or eight where the
+// blocks of four would be more than the SMs and take a second round. The scores and the sums are in FP32, the
 // shares in FP16.
 #include <cstdint>
 #include <cuda_fp16.h>
