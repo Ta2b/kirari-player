@@ -246,6 +246,10 @@ where they pay off:
   The glue of a small block waits for the memory of the card rather than for its products: it reads a few pixels in each
   square of sixteen, all over four images. That of the first block takes 0.28 ms on the L4, and 0.04 if every read falls
   on the same pixels. More groups or fewer, from 15 to 240, change nothing to it.
+  An image leaves in a dozen command buffers. With the blocks of RIFE 4.25 and DistilDRBA in a single one, an R9700 gains
+  1 to 3 % (3.11 → 3.02 ms and 1.37 → 1.35 at 1080p, one pass each): not kept.
+  On that card a created image takes 2.6 to 2.7 ms without the encoder: 1.3 for the layers of the blocks, 0.85 for their
+  inputs, 0.3 for their ends and 0.3 for the end of the network (rc.11, whose timers are in these figures).
   The encoder has two kernels. On NVIDIA's cards, `rife_fused_encode_rows.comp` follows CUDA's order: a group goes down
   a strip of the image, a row of each layer per step, and only a few rows of a layer exist at once, in shared memory
   (`fused_encode_rows.glsl`, which TemporalFix's encoder shares); 0.53 → 0.28 ms per image on the L4, 1.11 → 0.55 on
