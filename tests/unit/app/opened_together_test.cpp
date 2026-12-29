@@ -199,7 +199,7 @@ TEST_CASE("Opened together: a season passed to the player asks the disk once, fo
           "[app][drop]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
   // The question leaves 150 ms after the last video that takes the place: a machine that takes longer between
-  // two arrivals (138 ms for a sleep of 20, on a loaded Mac) is not the gesture tested here, which starts
+  // two arrivals is not the gesture tested here, which starts
   // again.
   bool in_time = false;
   for (int attempt = 0; attempt < 50 && !in_time; ++attempt) {
@@ -220,7 +220,9 @@ TEST_CASE("Opened together: a season passed to the player asks the disk once, fo
       while (SDL_PollEvent(&event))
         if (auto drop = dropped(event)) check.start(drop->path, "/films/current.mkv");
       if (!answer) answer = check.take();
-      std::this_thread::sleep_for(20ms);
+      // Not a sleep: a loaded Mac makes one of 20 ms last 40 to 140, at every attempt.
+      const auto next = std::chrono::steady_clock::now() + 5ms;
+      while (std::chrono::steady_clock::now() < next) std::this_thread::yield();
     }
     if (std::chrono::steady_clock::now() - start >= 150ms) continue;
     in_time = true;
