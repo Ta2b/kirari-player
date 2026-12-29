@@ -69,7 +69,8 @@ std::expected<KernelWeights, Refusal> drba_held_glue_weights(const net::ConvHead
       const auto first =
           head.weights.begin() +
           static_cast<std::ptrdiff_t>(((output * ci) + static_cast<std::size_t>(run.from)) * kTaps);
-      taken.insert(taken.end(), first, first + static_cast<std::ptrdiff_t>(run.count * kTaps));
+      taken.insert(taken.end(), first,
+                   first + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(run.count) * kTaps));
     }
   };
   for (std::size_t o = 0; o < co; ++o) {

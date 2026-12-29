@@ -116,11 +116,11 @@ std::expected<HeldKernels, Refusal> HeldKernels::create(VkContext& context, Memo
   // Nothing once a step has been refused.
   const auto buffer = [&](VkDeviceSize bytes) {
     if (!ok) return;
-    auto buffer = Buffer::create(context, memory, bytes, MemoryUse::Device);
-    if (buffer)
-      made.buffers_.push_back(std::move(*buffer));
+    auto created = Buffer::create(context, memory, bytes, MemoryUse::Device);
+    if (created)
+      made.buffers_.push_back(std::move(*created));
     else
-      ok = std::unexpected(std::move(buffer.error()));
+      ok = std::unexpected(std::move(created.error()));
   };
   const auto filled = [&](std::span<const std::byte> bytes) {
     buffer(bytes.size());
