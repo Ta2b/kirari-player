@@ -29,7 +29,7 @@ TEST_CASE("DynamicLibrary: relative path refused, missing file refused, missing 
   CHECK(absent.error().code == kirari::RefusalCode::LibraryUnavailable);
 #ifndef _WIN32
 #ifdef __APPLE__
-  constexpr const char* kLibc = "/usr/lib/libSystem.B.dylib";
+  constexpr const char* kLibc = "libSystem.B.dylib";  // dlopen finds it in /usr/lib
 #else
   constexpr const char* kLibc = "libc.so.6";
 #endif
