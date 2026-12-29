@@ -343,7 +343,15 @@ std::vector<KernelChoice> challengers(const Target& target, std::span<const Kern
     const auto it = std::ranges::find_if(candidates, [&](const KernelChoice& c) {
       return c.variant.starts_with(untried) && (!strict || !announced_precision(c));
     });
-    if (it != candidates.end()) out.push_back(*it);
+    if (it == candidates.end()) continue;
+    out.push_back(*it);
+    if (untried != detail::kMatrixWino) continue;
+    // The same tiles, whose output channels go to another number of groups.
+    const auto other = std::ranges::find_if(it + 1, candidates.end(), [&](const KernelChoice& c) {
+      return c.variant == it->variant &&
+             std::ranges::equal(std::span(c.tuning).first(2), std::span(it->tuning).first(2));
+    });
+    if (other != candidates.end()) out.push_back(*other);
   }
   return out;
 }

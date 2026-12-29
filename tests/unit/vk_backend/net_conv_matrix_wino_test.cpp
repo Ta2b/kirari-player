@@ -28,6 +28,7 @@
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/two_nodes.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
+#include "gpu/vulkan/backend/tune/deduced.h"
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/backend/tune/query.h"
 #include "kirari_vk_backend_tests_spirv.h"
@@ -248,6 +249,25 @@ TEST_CASE("Matrix Winograd: the groups of a small image share the output channel
   // A card that does not say its units; SPAN's gate, which needs every output of the Conv.
   CHECK(first({.cin = 192, .cout = 192, .h = 34, .w = 60}, 0) == Tuning{2, 1, 1});
   CHECK(first({.cin = 64, .cout = 64, .end = End::Block, .h = 34, .w = 60}, 64) == Tuning{4, 1, 1});
+}
+
+TEST_CASE("Matrix Winograd: another number of groups is timed where the estimate is close",
+          "[vk_backend][net][conv][matrix_wino][no_device]") {
+  const auto tried = [](const Layer& layer) {
+    vk::net::Target target = matrix_target();
+    target.compute_units = 64;
+    const kirari::lower::Graph graph = conv_layer(layer);
+    const auto known = require_value(vk::net::candidates(graph, tested_node(graph), target));
+    std::vector<std::vector<std::uint32_t>> tunings;
+    for (const vk::net::KernelChoice& c : vk::net::challengers(target, known, std::uint64_t{1} << 30, false))
+      if (c.variant == "matrix_wino") tunings.push_back(c.tuning);
+    return tunings;
+  };
+  using Tunings = std::vector<std::vector<std::uint32_t>>;
+  // The layers of GMFSS's grid at 720p.
+  CHECK(tried({.cin = 128, .cout = 128, .end = End::Residual, .h = 192, .w = 320}) ==
+        Tunings{{4, 1, 1}, {4, 1, 1, 2}});
+  CHECK(tried({.cin = 64, .cout = 64, .end = End::Residual, .h = 384, .w = 640}) == Tunings{{4, 1, 1}});
 }
 
 TEST_CASE("Matrix Winograd: constants, grid, module and subgroup of the dispatch",

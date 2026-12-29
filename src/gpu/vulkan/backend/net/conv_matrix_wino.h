@@ -60,8 +60,15 @@ std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, cons
 std::uint32_t matrix_wino_teams(const WinoLayer& layer, std::uint32_t columns, std::uint32_t batch,
                                 std::uint32_t units);
 
-// The candidates, added to out, the usually best one first: tuning {output columns of a tile, rows of 16
-// tiles per group, Target::matrix_columns_held}, then the teams where there are several.
+// The other number of groups whose estimate is the closest, 0 if none is within a quarter: the estimate errs
+// by as much (128 channels at 192 × 320 on an R9700: 12 % more expected of two groups, 13 % less measured),
+// and a measurement decides between both (challengers in tune/deduced.h).
+std::uint32_t matrix_wino_other_teams(const WinoLayer& layer, std::uint32_t columns, std::uint32_t batch,
+                                      std::uint32_t units);
+
+// The candidates, added to out, the usually best one first, that of matrix_wino_other_teams last: tuning
+// {output columns of a tile, rows of 16 tiles per group, Target::matrix_columns_held}, then the teams where
+// there are several.
 void add_matrix_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                                 std::vector<KernelChoice>& out);
 

@@ -76,24 +76,47 @@ std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, cons
   return shape;
 }
 
-std::uint32_t matrix_wino_teams(const WinoLayer& layer, std::uint32_t columns, std::uint32_t batch,
-                                std::uint32_t units) {
+namespace {
+
+// The estimated time of a layer whose output channels go to so many groups per tile: the subgroups of the
+// busiest unit, longer the fewer they are to transform the input of a group.
+double teams_cost(const WinoLayer& layer, std::uint32_t columns, std::uint32_t batch, std::uint32_t units,
+                  std::uint32_t teams) {
   constexpr std::uint32_t kVectorUnits = 4;    // of a unit, that each run a subgroup at a time
   constexpr std::uint32_t kTransformCost = 2;  // of the input of the group, in subgroups of products
-  const std::uint32_t tiles = layer.cout / kSide;
-  if (units == 0 || layer.cout % kSide != 0) return 1;
   const std::uint32_t groups =
       layer.images * div_up(layer.height, kWinoRows * batch) * div_up(layer.width, kSide * columns);
-  // The time of the busiest unit: its subgroups, longer the fewer they are to transform the input of a group.
-  const auto cost = [&](std::uint32_t teams) {
-    const std::uint32_t members = tiles / teams;
-    const std::uint32_t subgroups = std::max(kVectorUnits, div_up(groups * teams, units) * members);
-    return static_cast<double>(subgroups * (members + kTransformCost)) / members;
-  };
+  const std::uint32_t members = layer.cout / kSide / teams;
+  const std::uint32_t subgroups = std::max(kVectorUnits, div_up(groups * teams, units) * members);
+  return static_cast<double>(subgroups * (members + kTransformCost)) / members;
+}
+
+}  // namespace
+
+std::uint32_t matrix_wino_teams(const WinoLayer& layer, std::uint32_t columns, std::uint32_t batch,
+                                std::uint32_t units) {
+  const std::uint32_t tiles = layer.cout / kSide;
+  if (units == 0 || layer.cout % kSide != 0) return 1;
+  const auto cost = [&](std::uint32_t teams) { return teams_cost(layer, columns, batch, units, teams); };
   std::uint32_t best = 1;
   for (std::uint32_t teams = 2; teams <= tiles; ++teams)
     if (tiles % teams == 0 && cost(teams) < 0.9 * cost(best)) best = teams;
   return best;
+}
+
+std::uint32_t matrix_wino_other_teams(const WinoLayer& layer, std::uint32_t columns, std::uint32_t batch,
+                                      std::uint32_t units) {
+  constexpr double kNear = 1.25;
+  const std::uint32_t tiles = layer.cout / kSide;
+  if (units == 0 || layer.cout % kSide != 0) return 0;
+  const auto cost = [&](std::uint32_t teams) { return teams_cost(layer, columns, batch, units, teams); };
+  const std::uint32_t chosen = matrix_wino_teams(layer, columns, batch, units);
+  std::uint32_t other = 0;
+  for (std::uint32_t teams = 1; teams <= tiles; ++teams) {
+    if (teams == chosen || tiles % teams != 0 || cost(teams) > kNear * cost(chosen)) continue;
+    if (other == 0 || cost(teams) < cost(other)) other = teams;
+  }
+  return other;
 }
 
 // --- Candidates ---
@@ -142,13 +165,20 @@ void add_matrix_wino_candidates(const lower::Graph& graph, const lower::Node& no
   };
   const auto wide = matrix_wino_shape(graph, node, target, 4, 1, teams_of(4, 1));
   if (wide && wide->shared_bytes() > kHalfUnit) std::ranges::reverse(tiles);
-  for (const auto& [columns, batch] : tiles) {
-    const std::uint32_t teams = teams_of(columns, batch);
-    if (!matrix_wino_shape(graph, node, target, columns, batch, teams)) continue;
+  const auto add = [&](std::uint32_t columns, std::uint32_t batch, std::uint32_t teams) {
+    if (!matrix_wino_shape(graph, node, target, columns, batch, teams)) return false;
     std::vector<std::uint32_t> tuning{columns, batch, held};
     if (teams > 1) tuning.push_back(teams);
     for (const std::string_view form : forms) out.push_back({.variant = std::string(form), .tuning = tuning});
-  }
+    return true;
+  };
+  std::optional<std::array<std::uint32_t, 2>> usual;
+  for (const auto& [columns, batch] : tiles)
+    if (add(columns, batch, teams_of(columns, batch)) && !usual) usual = {columns, batch};
+  if (!usual || !shares) return;
+  const auto [columns, batch] = *usual;
+  if (const std::uint32_t other = matrix_wino_other_teams(*layer, columns, batch, target.compute_units / 2))
+    add(columns, batch, other);
 }
 
 std::optional<KernelChoice> matrix_wino_in_waves(const lower::Graph& graph, const lower::Node& node,
