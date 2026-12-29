@@ -98,9 +98,8 @@ void check_encoder(NetRig& rig, const Size& size, const std::vector<EncoderCut>&
   const std::vector<double> want = encoding_of(encoder, image, size.height, size.width);
   const Buffer reduced = upload_half(rig, image);
   for (unsigned slot = 0; const EncoderCut& cut : cuts) {
-    INFO(std::format("{}x{}, {}, {} teams, {} groups, weights in {}{}", size.width, size.height,
-                     form_name(cut.form), cut.teams, cut.groups, cut.weights_columns ? "columns" : "rows",
-                     cut.by_pixels ? ", sums by pixels" : ""));
+    INFO(std::format("{}x{}, {}, {} teams, {} groups, weights in {}", size.width, size.height,
+                     form_name(cut.form), cut.teams, cut.groups, cut.weights_columns ? "columns" : "rows"));
     // Its own, so that nothing is left of the cut before.
     const DrbaTextures textures =
         require_value(DrbaTextures::create(*rig.context, *rig.memory, 4 * size.height, 4 * size.width));
@@ -134,7 +133,6 @@ TEST_CASE("Fused DistilDRBA: the encoder in one launch follows its four layers i
     check_encoder(rig, size,
                   {{.teams = 4, .groups = 1, .form = form},
                    {.teams = 4, .groups = 7, .weights_columns = true, .form = form},
-                   {.teams = 4, .groups = 5, .by_pixels = true, .form = form},
                    {.teams = 2, .groups = 300, .form = form}},
                   ++seed);
 }
@@ -150,10 +148,9 @@ TEST_CASE("Fused DistilDRBA: the encoder on the device's matrices follows its fo
     if (!own) continue;
     cuts.push_back(*own);
     for (const std::uint32_t groups : {1U, 13U, 200U})
-      cuts.push_back(
-          {.groups = groups, .weights_columns = groups == 13U, .by_pixels = own->by_pixels, .form = form});
+      cuts.push_back({.groups = groups, .weights_columns = groups == 13U, .form = form});
   }
-  if (cuts.empty()) SKIP("no 16 × 16 × 16 cooperative matrices with subgroups of 32 that the kernel knows");
+  if (cuts.empty()) SKIP("no 16 × 16 × 16 cooperative matrices with subgroups of 32 of NVIDIA");
   check_encoder(rig, {32, 64}, cuts, 11);
   check_encoder(rig, {272, 480}, cuts, 12);
 }

@@ -1,8 +1,6 @@
 // The input of each block of fused DistilDRBA and its first Conv in one launch, on the cooperative matrices
-// that a driver spreads over the lanes, as the glues of the CUDA engine do: NVIDIA's
-// (shaders/drba_fused_glue_teams.comp, device/matrix_lanes.h), or Mesa's on RDNA 4
-// (shaders/drba_fused_glue_columns.comp, net::Target::matrix_columns_held). On the other devices, the glues
-// of nets/drba/fused_engine.h.
+// that NVIDIA's driver spreads over the lanes (shaders/drba_fused_glue_teams.comp, device/matrix_lanes.h), as
+// the glues of the CUDA engine do. On the other devices, the glues of nets/drba/fused_engine.h.
 #pragma once
 
 #include <array>
@@ -26,14 +24,11 @@
 
 namespace kirari::gpu::vk {
 
-// The device has these matrices, and room for the largest of these launches: those of NVIDIA's driver, or by
-// half columns.
+// The device has these matrices, and room for the largest of these launches.
 bool drba_glue_teams(const net::Target& target);
-bool drba_glue_columns(const net::Target& target);
 
 // How the kernel is cut on a device.
 struct DrbaGlueCut {
-  bool columns = false;       // drba_fused_glue_columns.comp
   std::uint32_t feeders = 1;  // subgroups that sample the input, beside one for sixteen outputs
   std::uint32_t groups = 32;  // that share the rows of the output
   net::MatrixForm form = net::MatrixForm::Whole;
@@ -46,10 +41,8 @@ enum class DrbaGluePart : std::uint8_t {
   Images,   // the three images and their encodings: sums kept from one instant to the next
   Instant,  // those that depend on the instant, added to the kept sums: the output
 };
-// The weights of a part in the order of the kernel, by columns or by teams, then the biases and the slope.
-// Refusal: ShapeInvalid.
-std::expected<KernelWeights, Refusal> drba_glue_weights(const net::ConvHead& head, DrbaGluePart part,
-                                                        bool columns);
+// The weights of a part in the order of the kernel, then the biases and the slope. Refusal: ShapeInvalid.
+std::expected<KernelWeights, Refusal> drba_glue_weights(const net::ConvHead& head, DrbaGluePart part);
 // The bytes of the sums kept for block k and `channels` outputs; height and width: of the images.
 std::int64_t drba_glue_kept_bytes(int k, int height, int width, int channels);
 

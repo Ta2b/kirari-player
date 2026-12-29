@@ -342,10 +342,8 @@ void check_teams(NetRig& rig, kernels::ref::DrbaFusedState& state, const DrbaTex
   const int channels = std::array{96, 64, 48}.at(static_cast<std::size_t>(k));  // those of the model
   std::mt19937 rng(20261225U + static_cast<std::uint32_t>(k));
   const net::ConvHead head = random_conv(x.channels, channels, 0.2F, rng);
-  const TakenWeights images =
-      uploaded(rig, drba_glue_weights(head, DrbaGluePart::Images, cut.columns), channels);
-  const TakenWeights instant =
-      uploaded(rig, drba_glue_weights(head, DrbaGluePart::Instant, cut.columns), channels);
+  const TakenWeights images = uploaded(rig, drba_glue_weights(head, DrbaGluePart::Images), channels);
+  const TakenWeights instant = uploaded(rig, drba_glue_weights(head, DrbaGluePart::Instant), channels);
   const auto points = static_cast<std::size_t>(x.height / 2 * (x.width / 2) * channels);
   const std::int64_t sums = drba_glue_kept_bytes(k, state.height, state.width, channels);
   const Buffer kept = half_buffer(rig, static_cast<std::size_t>(sums) / 2);
@@ -371,9 +369,9 @@ void check_teams(NetRig& rig, kernels::ref::DrbaFusedState& state, const DrbaTex
     const double score = psnr_of(
         got, head_conv_of(head, kernels::ref::drba_fused_block_input(state, k), x.height, x.width), worst);
     INFO("block " << k << " of " << state.width << "x" << state.height << ", tau " << tau << ", slot "
-                  << first << ", " << cut.feeders << " feeders, " << (cut.columns ? "by columns, " : "")
-                  << cut.groups << " groups, " << std::string(form_name(cut.form)) << ": PSNR " << score
-                  << " dB, maximal deviation " << worst);
+                  << first << ", " << cut.feeders << " feeders, " << cut.groups << " groups, "
+                  << std::string(form_name(cut.form)) << ": PSNR " << score << " dB, maximal deviation "
+                  << worst);
     CHECK(score >= 55.0);
   }
 }
@@ -384,9 +382,7 @@ TEST_CASE("Fused DistilDRBA: the glues by teams follow the reference and the Con
           "[vk_backend][drba_fused][drba_teams][parity]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  const DeviceProfile profile = profile_device(*rig.context);
-  const bool lanes = profile.matrix_lanes;
-  const bool columns = profile.matrix_columns == MatrixColumns::Held;
+  const bool lanes = profile_device(*rig.context).matrix_lanes;
   struct Size {
     int height, width;
     std::uint32_t groups;
@@ -399,14 +395,11 @@ TEST_CASE("Fused DistilDRBA: the glues by teams follow the reference and the Con
     for (const net::MatrixForm form : matrix_forms(rig)) {
       // A card that multiplies by eight does so because its whole products can go wrong (net/matrix_form.h).
       const bool trusted = form != net::MatrixForm::Whole || !rig.target.matrix_by_eight;
-      for (const bool by_columns : {false, true}) {
-        if (by_columns && form == net::MatrixForm::ByEight) continue;
-        if (form != net::MatrixForm::Emulated && !(by_columns ? columns : lanes && trusted)) continue;
-        for (int k = 0; k < kernels::kDrbaFusedBlocks; ++k)
-          for (const std::uint32_t feeders : {1U, 2U})
-            check_teams(rig, state, textures, first, k,
-                        {.columns = by_columns, .feeders = feeders, .groups = size.groups, .form = form});
-      }
+      if (form != net::MatrixForm::Emulated && !(lanes && trusted)) continue;
+      for (int k = 0; k < kernels::kDrbaFusedBlocks; ++k)
+        for (const std::uint32_t feeders : {1U, 2U})
+          check_teams(rig, state, textures, first, k,
+                      {.feeders = feeders, .groups = size.groups, .form = form});
     }
     ++first;
   }
@@ -421,19 +414,13 @@ TEST_CASE("Fused DistilDRBA: what a device makes of the ends of the blocks",
   CHECK(drba_glue_teams(target));
   target.max_shared_memory = 16384;
   CHECK_FALSE(drba_glue_teams(target));
-  // Mesa's driver on RDNA 4: half a column of a matrix to a lane.
-  target.matrix_lanes = false;
-  CHECK_FALSE(drba_glue_columns(target));
-  target.matrix_wino = target.matrix_columns_held = true;
-  CHECK(drba_glue_columns(target));
-  CHECK(drba_glue_cut(target, 48).columns);
   // The layers that the kernel does not know.
   std::mt19937 rng(1);
   for (const int inputs : {kernels::kDrbaFusedFirstChannels, kernels::kDrbaFusedNextChannels})
-    CHECK(drba_glue_weights(random_conv(inputs, 48, 0.2F, rng), DrbaGluePart::Instant, false));
-  CHECK_FALSE(drba_glue_weights(random_conv(57, 48, 0.2F, rng), DrbaGluePart::Images, false));
-  CHECK_FALSE(drba_glue_weights(random_conv(109, 40, 0.2F, rng), DrbaGluePart::Images, false));
-  CHECK_FALSE(drba_glue_weights(random_conv(109, 48, 1.5F, rng), DrbaGluePart::Images, false));
+    CHECK(drba_glue_weights(random_conv(inputs, 48, 0.2F, rng), DrbaGluePart::Instant));
+  CHECK_FALSE(drba_glue_weights(random_conv(57, 48, 0.2F, rng), DrbaGluePart::Images));
+  CHECK_FALSE(drba_glue_weights(random_conv(109, 40, 0.2F, rng), DrbaGluePart::Images));
+  CHECK_FALSE(drba_glue_weights(random_conv(109, 48, 1.5F, rng), DrbaGluePart::Images));
   // The key names it, with as many pieces as it leaves.
   const std::array pieces{std::pair{DrbaEnds::Pieces, 7U}, std::pair{DrbaEnds::Matrices, 6U},
                           std::pair{DrbaEnds::Teams, 3U}};

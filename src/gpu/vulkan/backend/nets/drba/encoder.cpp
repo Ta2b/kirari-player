@@ -13,17 +13,15 @@ namespace {
 constexpr std::size_t kTile = 16;
 constexpr std::size_t kChannels = kernels::kDrbaFusedEncodeChannels;
 static_assert(kChannels == kTile);
-constexpr std::size_t kLastTiles = 16;    // four pixels, by four features each
-constexpr std::uint32_t kLastSize = 32;   // LAST_SIZE of the kernel, by the eight teams of encoder_cut
-constexpr std::uint32_t kGivenSize = 16;  // and GIVEN_SIZE
+constexpr std::size_t kLastTiles = 16;   // four pixels, by four features each
+constexpr std::uint32_t kLastSize = 32;  // LAST_SIZE of the kernel, by the eight teams of encoder_cut
 
 }  // namespace
 
 std::optional<EncoderCut> drba_encoder_cut(const net::Target& target) {
-  const bool by_pixels = !target.nvidia_tiles;
-  auto cut = encoder_cut(target, by_pixels ? kLastSize + kGivenSize : kLastSize);
-  if (cut) cut->by_pixels = by_pixels;
-  return cut;
+  // The kernel takes the sums as NVIDIA's lanes hold them.
+  if (!target.nvidia_tiles) return std::nullopt;
+  return encoder_cut(target, kLastSize);
 }
 
 std::expected<KernelWeights, Refusal> drba_encoder_weights(const net::ConvEncoder& encoder,
@@ -35,7 +33,7 @@ std::expected<KernelWeights, Refusal> drba_encoder_weights(const net::ConvEncode
     return refuse(RefusalCode::ShapeInvalid, "fused DistilDRBA: encoder outside the kernel by matrices");
   // The channel in a column of the sums: an invocation of the kernel has four of them in a row.
   const auto channel = [&](std::size_t column) {
-    return cut.by_pixels || cut.form == net::MatrixForm::Emulated ? column : channel_in_row(column);
+    return cut.form == net::MatrixForm::Emulated ? column : channel_in_row(column);
   };
   KernelWeights out = encoder_weights(encoder.convs, kLastTiles, cut.weights_columns);
   // The pixel (2y + py, 2x + px) takes the features (y - 1 + py + ty, x - 1 + px + tx), and the ConvTranspose
@@ -58,9 +56,8 @@ std::expected<KernelWeights, Refusal> drba_encoder_weights(const net::ConvEncode
 Done record_drba_fused_encode(PipelineCache& pipelines, Recorder& recorder, int height, int width,
                               const BufferView& reduced, const TakenWeights& weights,
                               const EncoderTexels& texels, const EncoderCut& cut) {
-  return record_encoder(pipelines, recorder,
-                        cut.by_pixels ? "drba_fused_encode_pixels" : "drba_fused_encode_rows",
-                        encode_rows_constants(cut, false), height, width, reduced, weights, texels, cut);
+  return record_encoder(pipelines, recorder, "drba_fused_encode_rows", encode_rows_constants(cut, false),
+                        height, width, reduced, weights, texels, cut);
 }
 
 }  // namespace kirari::gpu::vk

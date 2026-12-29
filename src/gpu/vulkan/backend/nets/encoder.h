@@ -27,9 +27,6 @@ struct EncoderCut {
   std::uint32_t teams = 8;       // subgroups of 32 of a group: strips 16 · teams features wide
   std::uint32_t groups = 32;     // that share the image: each makes a few rows more than its own
   bool weights_columns = false;  // the tiles of the weights stored in columns
-  // DistilDRBA's: the last sums reach the invocations that write them by pixels, through shared memory; on
-  // NVIDIA's cards, they hold them that way.
-  bool by_pixels = false;
   net::MatrixForm form = net::MatrixForm::Whole;
   constexpr std::uint32_t lanes() const { return teams * 32; }
 };

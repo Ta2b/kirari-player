@@ -94,8 +94,7 @@ constexpr std::array<std::string_view, 3> kEnds{"pieces", "matrices", "teams"}; 
 
 DrbaEnds drba_ends(const net::Target& target) {
   if (fused_glue_matrix_subgroup(target) == 0) return DrbaEnds::Pieces;
-  const bool glues = drba_glue_teams(target) || drba_glue_columns(target);
-  return glues && drba_encoder_cut(target) ? DrbaEnds::Teams : DrbaEnds::Matrices;
+  return drba_glue_teams(target) && drba_encoder_cut(target) ? DrbaEnds::Teams : DrbaEnds::Matrices;
 }
 
 std::vector<DrbaPiece> drba_pieces(DrbaEnds ends) {
