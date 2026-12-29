@@ -277,7 +277,7 @@ where they pay off:
   on sixteen instants of real pictures, instead of 74.3.
 - **TemporalFix**: fused by pieces and kernels of its own (`nets/tfix/fused_engine.h`;
   [`temporalfix.md`](temporalfix.md), "Under Vulkan"), with the cached encoder graph as fallback. At 1080p and half
-  size, 5.1 → 1.9 ms per window on the L4 and 11.9 → 3.5 on the T4, 20.7 → 7.0 there without matrices.
+  size, 5.1 → 1.9 ms per window on the L4 and 11.9 → 3.5 on the T4, 20.7 → 6.8 there without matrices.
 - **GMFSS**: its pair and its created images run in pieces (`onnx/gmfss_pieces.h`, `nets/gmfss`): small graphs go
   through the engine above, and our kernels do the rest, with the recipes of the CUDA ones. If the pieces are refused,
   the whole graph plays.
