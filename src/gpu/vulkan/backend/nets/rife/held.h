@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "core/types.h"
+#include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/program.h"
 #include "gpu/vulkan/backend/nets/kernel_weights.h"
@@ -25,6 +26,9 @@ namespace kirari::gpu::vk {
 bool rife_holds_weights(const net::Target& target);
 // The device as an engine that has them sees it: their float16 sums are not for the strict setting.
 net::Target rife_held_target(const net::Target& device, bool strict);
+// The same for RIFE, whose last kernel wins on Turing even beside matrices where it makes the image: 0.83 ms
+// on a T4, RIFE 4.25 at 1080p, and 1.01 through them.
+net::Target rife_target(const DeviceProfile& device, bool subgroup_shuffle, bool strict);
 
 // How the glue is cut on a device.
 struct RifeHeldGlueCut {
@@ -60,12 +64,12 @@ Done record_rife_fused_encoding_held(PipelineCache& pipelines, Recorder& recorde
                                      std::uint32_t groups);
 
 // The groups of an end, which share the rows of F: those that make four values of each pixel, half of them
-// the flow, the others the next four, and those that make five. motion: those of the end of the network,
-// where it writes the flow and the mask.
+// the flow, the others the next four, and those that make five. end: those of the end of the network, of four
+// strips each.
 struct RifeHeldEndCut {
   std::uint32_t fours = 32;
   std::uint32_t fives = 32;
-  std::uint32_t motion = 32;
+  std::uint32_t end = 32;
 };
 // For F of `channels`. Nothing: the device plays the other kernels.
 std::optional<RifeHeldEndCut> rife_held_end_cut(const net::Target& target, int channels);
