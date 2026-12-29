@@ -7,8 +7,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <format>
+#include <iostream>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -209,6 +213,25 @@ TEST_CASE("ArtCNN's kernels: held weights against the processor", "[vk_backend][
   }
 }
 
+// Pieces and strips that start within the frame, or all have a side of it; frames smaller than a group.
+TEST_CASE("ArtCNN's single kernel on held weights against the processor",
+          "[vk_backend][artcnn][held_whole][parity]") {
+  NetRig rig = make_rig();
+  if (!rig.context->caps().enabled.buffer_device_address) SKIP("no buffer reached by address");
+  const Form form{.channels = 16, .whole = artcnn::Whole{}};
+  if (form.shared_bytes() > rig.target.max_shared_memory ||
+      form.lanes() > rig.target.max_workgroup_invocations)
+    SKIP("groups or shared memory too small");
+  struct Cut {
+    Frame frame;
+    std::uint32_t rows;
+  };
+  for (const auto& [frame, rows] :
+       {Cut{{40, 70}, 24}, Cut{{57, 131}, 60}, Cut{{29, 64}, 12}, Cut{{56, 28}, 8}, Cut{{1, 1}, 4},
+        Cut{{2, 3}, 4}, Cut{{5, 7}, 8}, Cut{{3, 2}, 4}})
+    check(rig, form, frame, rows, kHalfSums);
+}
+
 // One group to several, that start at the top of a strip or within one, and more groups than there are rows
 // for; strips that all have a side of the frame, or none; as few rows as the kernel takes, where a row is on
 // both borders.
@@ -226,6 +249,48 @@ TEST_CASE("ArtCNN's kernels: matrix units against the processor", "[vk_backend][
          {Cut{{24, 130}, 5}, Cut{{23, 130}, 5}, Cut{{41, 64}, 1}, Cut{{2, 66}, 3}, Cut{{7, 118}, 40},
           Cut{{100, 200}, 7}, Cut{{181, 254}, profile.target.compute_units}})
       check(rig, offered.front(), frame, groups, kHalfSums);
+  }
+}
+
+// Every form that the card holds at each of its cuts, whatever its family, a frame of 1920 × 1080 at a time.
+TEST_CASE("ArtCNN: time of each kernel at 1920 × 1080", "[.artcnn_forms]") {
+  NetRig rig = make_net_rig();
+  DeviceProfile profile = profile_device(*rig.context);
+  if (std::getenv("KIRARI_AB_M") == nullptr) profile.matrix_thin = false;
+  constexpr Frame kFrame{1080, 1920};
+  for (const std::uint32_t channels : {16U, 32U}) {
+    const onnx::ArtcnnNative net = read_net(channels);
+    const VkDeviceSize bytes = VkDeviceSize{3} * kFrame.height * kFrame.width * 2;
+    const std::vector<std::uint16_t> halves = frame_of(kFrame, Content::Noise);
+    const Buffer source = require_value(Buffer::create(*rig.context, *rig.memory, bytes, MemoryUse::Device));
+    require_ok(upload(*rig.context, *rig.memory, source, 0, std::as_bytes(std::span(halves))));
+    const Buffer enlarged =
+        require_value(Buffer::create(*rig.context, *rig.memory, bytes * 4, MemoryUse::Device));
+    for (const Form& form : artcnn::forms(channels, kFrame, profile, false)) {
+      const auto check = check_artcnn(*rig.context, *rig.memory, *rig.pipelines, net, form, kFrame);
+      std::cout << std::format(
+          "== {}: {}\n", form.key(),
+          check ? std::format("{:.1f} dB, {:.4f} at worst", check->db, check->worst) : check.error().detail);
+      if (!check) continue;
+      for (const std::uint32_t cut : artcnn::cuts(form, kFrame, profile.target.compute_units)) {
+        const auto engine = require_value(
+            ArtcnnEngine::create(*rig.context, *rig.memory, *rig.pipelines, net, form, kFrame, cut));
+        std::vector<std::unique_ptr<Recording>> runs;
+        for (int k = 0; k < 8; ++k)
+          runs.push_back(require_value(engine->record(source.view(), enlarged.view())));
+        double best = 1e9;
+        for (int round = 0; round < 6; ++round) {
+          const auto start = std::chrono::steady_clock::now();
+          for (const auto& run : runs) require_ok(rig.context->submit(*run));
+          require_ok(rig.context->wait_on_host(runs.back()->last_run(), std::chrono::minutes(1)));
+          best = std::min(
+              best,
+              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() /
+                  8);
+        }
+        std::cout << std::format("   cut {:>5}: {:7.3f} ms\n", cut, best) << std::flush;
+      }
+    }
   }
 }
 

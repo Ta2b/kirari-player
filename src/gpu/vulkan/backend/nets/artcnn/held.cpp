@@ -4,6 +4,7 @@
 #include <array>
 #include <bit>
 #include <cstddef>
+#include <cstring>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -33,19 +34,20 @@ net::Desc4 activations(std::uint32_t channels, const Frame& frame) {
   return {.n = 1, .c = channels, .h = frame.height, .w = frame.width, .order = 1, .cp = channels};
 }
 
-lower::Tensor onnx_order(const onnx::RifeNativeLayer& layer) {
+// turned: the rows for the columns.
+lower::Tensor onnx_order(const onnx::RifeNativeLayer& layer, bool turned = false) {
   lower::Tensor w;
   w.value.f.resize(at(layer.cout * layer.cin * 9));
   for (int o = 0; o < layer.cout; ++o)
     for (int t = 0; t < 9; ++t)
       for (int i = 0; i < layer.cin; ++i)
-        w.value.f[at((o * layer.cin + i) * 9 + t)] = layer.weights[at((o * 9 + t) * layer.cin + i)];
+        w.value.f[at((o * layer.cin + i) * 9 + (turned ? t % 3 * 3 + t / 3 : t))] =
+            layer.weights[at((o * 9 + t) * layer.cin + i)];
   return w;
 }
 
-}  // namespace
-
-std::vector<std::uint32_t> pack_held_head(const onnx::ArtcnnNative& net) {
+// The 5 × 5 of the luma. apart: the layers behind the skip are not folded, and count their own biases.
+std::vector<std::uint32_t> pack_luma(const onnx::ArtcnnNative& net, bool apart) {
   std::vector<std::uint32_t> to;
   const Borders borders(net);
   const int pairs = net.channels / 2 + 2;
@@ -53,8 +55,10 @@ std::vector<std::uint32_t> pack_held_head(const onnx::ArtcnnNative& net) {
   const auto each = [&](const Ends& ends, const auto& give) {
     for (int pair = 0; pair < pairs; ++pair) {
       const bool skip = pair >= net.channels / 2;
-      give(skip ? ends.skip : ends.first, skip ? ends.skip_bias : ends.first_bias,
-           2 * (skip ? pair - net.channels / 2 : pair));
+      std::vector<double> bias = skip ? ends.skip_bias : ends.first_bias;
+      if (skip && apart)
+        for (std::size_t o = 0; o < bias.size(); ++o) bias[o] -= ends.last.bias[o];
+      give(skip ? ends.skip : ends.first, bias, 2 * (skip ? pair - net.channels / 2 : pair));
     }
   };
   each(borders.of({}), [&](const onnx::ArtcnnFold& fold, const std::vector<double>& bias, int o) {
@@ -71,6 +75,29 @@ std::vector<std::uint32_t> pack_held_head(const onnx::ArtcnnNative& net) {
       to.insert(to.end(), 2, 0U);
     });
   }
+  return to;
+}
+
+}  // namespace
+
+std::vector<std::uint32_t> pack_held_head(const onnx::ArtcnnNative& net) {
+  return pack_luma(net, false);
+}
+
+std::vector<std::uint32_t> pack_held_whole(const onnx::ArtcnnNative& net) {
+  std::vector<std::uint32_t> to = pack_luma(net, true);
+  const auto points = [&](const onnx::RifeNativeLayer& layer, const net::detail::HeldWinoShape& shape) {
+    const std::vector<std::byte> bytes = net::detail::held_wino_weights(onnx_order(layer, true), shape);
+    std::vector<std::uint32_t> words(bytes.size() / sizeof(std::uint32_t));
+    std::memcpy(words.data(), bytes.data(), bytes.size());
+    to.insert(to.end(), words.begin(), words.end());
+  };
+  for (std::size_t k = 2; k < 6; ++k)
+    points(net.layers[k], {.cin = 16, .cout = 16, .outs = 2, .parts = 1, .pairs = 1, .run = 2});
+  points(net.layers[6], {.cin = 16, .cout = 4, .outs = 0, .parts = 2, .pairs = 1, .run = 1});
+  for (std::size_t k = 2; k < 6; ++k)
+    for (std::size_t o = 0; o < 16; o += 2)
+      to.push_back(halves(double{net.layers[k].bias[o]}, double{net.layers[k].bias[o + 1]}));
   return to;
 }
 
