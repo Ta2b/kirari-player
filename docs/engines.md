@@ -9,7 +9,7 @@ again: Vulkan plays, the menu and the report say so (`engine_to_open`), and CUDA
 | Backend | Cards | Code |
 |---|---|---|
 | **CUDA** | NVIDIA RTX (Turing and later, with Tensor cores) | `src/gpu/nvidia`, module `kirari_backend_cuda` |
-| **Vulkan** | all; the only one for AMD, Intel, Apple and the GTX 16 series | `src/gpu/vulkan`, module `kirari_backend_vulkan` |
+| **Vulkan** | all; the only one for AMD, Intel, Apple and the GeForce GTX | `src/gpu/vulkan`, module `kirari_backend_vulkan` |
 
 An NVIDIA RTX card takes CUDA, any other card Vulkan. Vulkan is also the fallback: when the CUDA module does not
 load, and when the verdict refuses its kernels. A native kernel that fails on a card is a bug to fix, not a
@@ -419,7 +419,7 @@ the other lane within the product itself (DPP). 3 × 3 (Winograd F(2,3) on the r
 
 ### Winograd and strides kept in the registers of a group
 
-For the same cards, the `held_wino_f16p` kernel (`net/conv_held_wino.h`, `net_conv_held_wino_f16p.comp`) computes a
+For the same cards, the `held_wino_f16p` kernel (`net/conv_held_wino.h`, `net_conv_held_wino.glsl`) computes a
 stride-1 3 × 3 by cells of 4 × 2 outputs, 24 products where the plain convolution takes 72, on packed halves. A group of
 384 invocations keeps the transformed weights of a share of the layer from its first cell to its last, one point of the
 cell to each invocation, and goes down strips two to four cells wide. In each step a row of cells enters shared memory,
@@ -452,6 +452,15 @@ layers of DistilDRBA's blocks need.
   resident kernels". A kernel of this kind for the first layer of the encoders was not kept: 0.06 ms less on the T4, for
   1 to 2 dB on RIFE's images.
 - Parity: every cut and epilogue, odd frames and several images against the interpreter, on lavapipe too.
+- **On floats** (`held_wino_float`), for the GeForce GTX 9 and 10, which store float16 without computing it, or at 1/64
+  of the speed: the points, the weights and the sums, twice the registers and twice the shared memory, hence half the
+  weights in each invocation. The layers stay as close to the reference as the direct kernels. On a T4 without its
+  matrices nor its float16, at 900 MHz, against the kernels in tiles: 607 → 400 µs at 192 channels (34 × 60), 309 → 215
+  at 128, 592 → 330 at 96, 774 → 447 at 64, 1,788 → 940 at 48 and 836 → 390 at 32 (272 × 480); an image of RIFE 4.25 at
+  1080p, 38.1 → 29.0 ms, of RIFE 4.22 lite, 37.4 → 30.5, a new pair of DistilDRBA, 14.8 → 12.4, a window of TemporalFix
+  at half size, 17.4 → 15.0. Not timed on a card of that age. Tried and dropped: a cell more across without the place
+  that keeps the packs in banks of their own (11 to 23 % slower), and twice the invocations to bring the pixels in (10 %
+  less at 96 and 192 channels, more elsewhere).
 - Offered with `resident`, under RADV and NVIDIA's driver, where the duel decides. Counted for RDNA 2 (ACO, Mesa
   25.2.8): nothing spilled in any cut. Intel's compiler spills the Winograd.
 

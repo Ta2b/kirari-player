@@ -504,7 +504,8 @@ void VulkanBackend::take_resident(std::optional<bool> bench) {
     log(BackendLogLevel::Info, "KIRARI_AB_VK_RESIDENT=0: weights kept in registers off");
     return;
   }
-  if (vk::take_resident(profile_, context_->caps().subgroup_shuffle, bench == true))
+  if (vk::take_resident(profile_, context_->caps().subgroup_shuffle, bench == true) ||
+      vk::take_resident_floats(profile_, bench == true))
     log(BackendLogLevel::Info, "Conv with weights kept in registers, timed against the known kernels");
   else if (bench == true)
     log(BackendLogLevel::Warn,

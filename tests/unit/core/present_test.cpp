@@ -129,8 +129,8 @@ TEST_CASE("wait: coarse until 1.5 ms before the deadline, then precise", "[core]
   CHECK(wait_plan(0, 1'000).coarse_ms == 0);
   CHECK(wait_plan(5'000, 1'000).coarse_ms == 0);
   // Windows: 2.5 ms of margin, Sleep slipping by 1 to 2 ms.
-  CHECK(wait_plan(0, 10'000, kWaitMarginWindowsUs).coarse_ms == 7);
-  CHECK(wait_plan(0, 3'600, kWaitMarginWindowsUs).coarse_ms == 1);
+  CHECK(wait_plan(0, 10'000, kWaitMarginWideUs).coarse_ms == 7);
+  CHECK(wait_plan(0, 3'600, kWaitMarginWideUs).coarse_ms == 1);
 }
 
 namespace {

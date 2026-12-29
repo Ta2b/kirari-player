@@ -82,6 +82,10 @@ bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl = false);
 // of their subgroup; elsewhere only when forced (KIRARI_AB_VK_RESIDENT=1), until a card has shown what its
 // compiler makes of the shuffles. False and nothing set otherwise.
 bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced = false);
+
+// The Winograd of net/conv_held_wino.h on floats (Target::resident_floats): cards without cooperative
+// matrices that store halves and compute none, under NVIDIA's driver by default (GeForce GTX 9 and 10).
+bool take_resident_floats(DeviceProfile& profile, bool forced = false);
 // The 3 × 3 convs through Winograd F(4×4) with one tile per lane (Target::lane_wino, net/conv_lane_wino.h):
 // without cooperative matrices, with float16 compute and subgroups of 32 or 64 that a dispatch can require.
 // By default under RADV, which reads a weight that all lanes need once, into their shared registers;

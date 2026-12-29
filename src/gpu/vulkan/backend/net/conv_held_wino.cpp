@@ -3,7 +3,8 @@
 
 #include <algorithm>
 #include <array>
-#include <cstring>
+#include <iterator>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -54,7 +55,7 @@ std::uint32_t HeldWinoShape::shared_bytes() const {
   const std::uint32_t spots = kPoints * parts;
   const std::uint32_t taken = packs() * (spots + 1) * 16;      // a uvec4 for eight channels
   const std::uint32_t sums = ((spots * side()) + side()) * 4;  // a word for two
-  return 2 * across * (taken + sums);
+  return 2 * across * (taken + sums) * (floats ? 2 : 1);
 }
 
 bool HeldWinoShape::whole() const {
@@ -107,23 +108,23 @@ bool held_wino_suits(const lower::Graph& graph, const lower::Node& node) {
   return resident_wino_suits(graph, node) || ends_larger(graph, node);
 }
 
-HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, const Target& target) {
-  HeldWinoShape s{.cin = cin, .cout = cout};
+HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, bool floats, const Target& target) {
+  HeldWinoShape s{.cin = cin, .cout = cout, .floats = floats};
   if (cout == kPhases) {
     // So few products that the pixels rule: enough invocations to bring in those of four cells.
     s.outs = 0, s.parts = std::max(2U, cin / 16);
   }
-  while (cin / s.parts > most_held(target)) s.parts *= 2;
+  while (s.registers() > most_held(target)) s.parts *= 2;
   if (cout != kPhases) {
     s.outs = std::max(1U, 4 / s.parts);
     while (cout / 8 % s.outs != 0) --s.outs;
   }
-  if (cout != kPhases && 2 * s.held() <= std::min(kMostPaired, most_held(target))) s.pairs = 2;
+  if (cout != kPhases && 2 * s.registers() <= std::min(kMostPaired, most_held(target))) s.pairs = 2;
   // Six packs of outputs, which four do not divide: all of them in a group of kLanes invocations, so that
   // each pixel comes in once (T4, 48 channels: 0.40 ms instead of 0.55 by three packs).
   HeldWinoShape six = s;
   six.outs = 6, six.parts = 2, six.pairs = 3, six.run = 4;
-  if (cout == 48 && six.whole() && six.held() <= most_held(target) &&
+  if (cout == 48 && six.whole() && six.registers() <= most_held(target) &&
       six.shared_bytes() <= target.max_shared_memory && six.lanes() <= target.max_workgroup_invocations)
     s = six;
   s.run = s.packs() % 6 == 0 ? 6 : 4;
@@ -139,20 +140,20 @@ HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, const Targe
 
 void add_held_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                               std::vector<KernelChoice>& out) {
-  if (!target.resident || !held_wino_suits(graph, node)) return;
+  if (!(target.resident || target.resident_floats) || !held_wino_suits(graph, node)) return;
   const lower::Epilogue& end = std::get<lower::ConvAttrs>(node.attrs).epilogue;
   const HeldWinoShape s = held_wino_shape(
       static_cast<std::uint32_t>(graph.tensors[node.inputs[lower::kConvX]].dims[1]),
       static_cast<std::uint32_t>(lower::conv_result_dims(graph.tensors[node.outputs[0]].dims, end)[1]),
-      target);
-  if (!s.whole() || s.held() > most_held(target) || s.shared_bytes() > target.max_shared_memory ||
+      !target.resident, target);
+  if (!s.whole() || s.registers() > most_held(target) || s.shared_bytes() > target.max_shared_memory ||
       s.lanes() > target.max_workgroup_invocations)
     return;
   constexpr std::uint32_t kUnits = 32;  // of a card that does not say
   const std::uint32_t units = target.compute_units == 0 ? kUnits : target.compute_units;
   const std::uint32_t groups = units * std::max(1U, kLanes / s.lanes());
-  out.push_back(
-      {.variant = std::string(kHeldWino), .tuning = {s.outs, s.parts, s.across, s.pairs, s.run, groups}});
+  out.push_back({.variant = std::string(s.floats ? kHeldWinoFloats : kHeldWino),
+                 .tuning = {s.outs, s.parts, s.across, s.pairs, s.run, groups}});
 }
 
 // --- Weights ---
@@ -162,7 +163,8 @@ std::vector<std::byte> held_wino_weights(const lower::Tensor& w, const HeldWinoS
   const std::size_t shares = s.cout / (2 * side);
   const std::size_t part_inputs = s.cin / s.parts;
   const std::size_t owners = side / s.pairs;  // invocations of a point and of a part
-  std::vector<std::uint16_t> halves(shares * std::size_t{s.held()} * s.lanes() * 2);
+  const std::size_t each = s.floats ? 2 : 4;  // pairs of values in sixteen bytes
+  std::vector<float> values(shares * std::size_t{s.held()} * s.lanes() * 2);
   const auto tap = [&](std::size_t o, std::size_t i, std::size_t y, std::size_t x) {
     return static_cast<double>(w.value.f[(((o * s.cin) + i) * 9) + (y * 3) + x]);
   };
@@ -178,16 +180,17 @@ std::vector<std::byte> held_wino_weights(const lower::Tensor& w, const HeldWinoS
         for (std::size_t y = 0; y < kColumnPoints; ++y) {
           const std::size_t spot = (((y * kRowPoints) + x) * s.parts) + (i / part_inputs);
           const std::size_t lane = (spot * owners) + (pair / s.pairs);
-          const std::size_t four = (((o / (2 * side) * (s.held() / 4)) + (held / 4)) * s.lanes()) + lane;
-          halves[(((four * 4) + (held % 4)) * 2) + (o % 2)] =
-              kernels::ref::float_to_half(static_cast<float>(both[y]));
+          const std::size_t four =
+              (((o / (2 * side) * (s.held() / each)) + (held / each)) * s.lanes()) + lane;
+          values[(((four * each) + (held % each)) * 2) + (o % 2)] = static_cast<float>(both[y]);
         }
       }
     }
   }
-  std::vector<std::byte> out(halves.size() * sizeof(std::uint16_t));
-  std::memcpy(out.data(), halves.data(), out.size());
-  return out;
+  std::vector<std::uint16_t> halves;
+  if (!s.floats) std::ranges::transform(values, std::back_inserter(halves), kernels::ref::float_to_half);
+  const auto bytes = s.floats ? std::as_bytes(std::span(values)) : std::as_bytes(std::span(halves));
+  return {bytes.begin(), bytes.end()};
 }
 
 }  // namespace detail
@@ -212,7 +215,8 @@ std::expected<void, Refusal> Lowerer::conv_held_wino(std::size_t index, const Ke
                                 .parts = choice.tuning[1],
                                 .across = choice.tuning[2],
                                 .pairs = choice.tuning[3],
-                                .run = choice.tuning[4]};
+                                .run = choice.tuning[4],
+                                .floats = choice.variant == detail::kHeldWinoFloats};
   const std::uint32_t groups = choice.tuning[5];
   if (!s.whole() || groups == 0)
     return detail::refuse_node(RefusalCode::InputMismatch, n, "held_wino tuning");
@@ -231,8 +235,8 @@ std::expected<void, Refusal> Lowerer::conv_held_wino(std::size_t index, const Ke
                   .index = add_blob(detail::held_wino_weights(*constant_input(graph_, n, lower::kConvW), s))};
   const Binding b{.kind = BindingKind::Blob,
                   .index = add_blob(channel_floats(constant_input(graph_, n, lower::kConvB), s.cout))};
-  emit(index, "net_conv_held_wino_f16p", std::move(constants), {x->binding, w, b, *residual, y->binding}, {},
-       {groups, 1, 1});
+  emit(index, s.floats ? "net_conv_held_wino_f16" : "net_conv_held_wino_f16p", std::move(constants),
+       {x->binding, w, b, *residual, y->binding}, {}, {groups, 1, 1});
   program_.dispatches.back().by_address = true;
   return {};
 }

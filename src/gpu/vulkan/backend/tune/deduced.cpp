@@ -323,16 +323,17 @@ std::vector<KernelChoice> challengers(const Target& target, std::span<const Kern
   // matrices, held_sums takes 16 µs instead of 28 for the 85 M on an L4.
   constexpr std::uint64_t kMinHeldProducts = std::uint64_t{1} << 24;
   std::vector<KernelChoice> out;
-  const bool holds =
-      (target.resident && target.nvidia_tiles) || (target.matrix_resident && target.matrix_lanes);
+  const bool holds = (target.resident && target.nvidia_tiles) || target.resident_floats ||
+                     (target.matrix_resident && target.matrix_lanes);
   // A MatMul has one other kernel, which takes at most a quarter of the time of the direct one (960 × 192 ×
   // 192 twice, 71 M products: 45 µs, then 11 on an L4).
   const bool factors = std::ranges::contains(candidates, detail::kMatrixProduct, &KernelChoice::variant);
   if (products < (holds || factors ? kMinHeldProducts : kMinProducts)) return out;
   for (const auto& [offered, untried] :
        {std::pair{target.lane_wino, detail::kLaneWino}, std::pair{target.resident, detail::kResident},
-        std::pair{target.resident, detail::kHeldWino}, std::pair{target.matrix_wino, detail::kMatrixWino},
-        std::pair{target.matrix_window, detail::kWindow},
+        std::pair{target.resident, detail::kHeldWino},
+        std::pair{target.resident_floats, detail::kHeldWinoFloats},
+        std::pair{target.matrix_wino, detail::kMatrixWino}, std::pair{target.matrix_window, detail::kWindow},
         std::pair{target.matrix_resident, detail::kResidentWino},
         std::pair{target.matrix_resident, detail::kMatrixResident},
         std::pair{target.matrix_resident && target.matrix_lanes, detail::kHeldSums},
