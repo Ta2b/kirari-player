@@ -70,15 +70,17 @@ void set_lowering_recipe(DeviceProfile& profile, bool net::Target::* flag, std::
 void take_lowering_recipes(DeviceProfile& profile);
 // Convs with paired float16 products (Target::f16_dot2), with float16 compute: where the device has enabled
 // VK_VALVE_shader_mixed_float_dot_product (extension), or in ordinary GLSL (glsl, under the AMD driver,
-// forced by KIRARI_AB_VK_F16_DOT2=1). False and nothing set without float16 compute or either of them. The
-// player's default (glsl false) also holds for a bench.
+// forced by KIRARI_AB_VK_F16_DOT2=1; always under KosmicKrisp, where a product costs the same in float16 and
+// in float: the float sums of the kernels below come free). False and nothing set without float16 compute or
+// either of them. The player's default (glsl false) also holds for a bench.
 bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl = false);
 // The convs whose weights stay in the registers of a subgroup or of a group (Target::resident,
 // net/conv_resident.h, net/conv_held_wino.h), on a card without cooperative matrices, with float16 compute,
 // subgroups of 32 or 64 that can be required and shuffles between their lanes. By default under RADV, whose
 // compiler reads the other lane within the product, and under NVIDIA's driver (GTX 16; a T4 without its
-// matrices, SPAN at 1080p in half the time); elsewhere only when forced (KIRARI_AB_VK_RESIDENT=1), until a
-// card has shown what its compiler makes of the shuffles. False and nothing set otherwise.
+// matrices, SPAN at 1080p in half the time), and under KosmicKrisp, whose lanes pass a register to any other
+// of their subgroup; elsewhere only when forced (KIRARI_AB_VK_RESIDENT=1), until a card has shown what its
+// compiler makes of the shuffles. False and nothing set otherwise.
 bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced = false);
 
 // The Winograd of net/conv_held_wino.h on floats (Target::resident_floats): cards without cooperative
@@ -87,8 +89,9 @@ bool take_resident_floats(DeviceProfile& profile, bool forced = false);
 // The 3 × 3 convs through Winograd F(4×4) with one tile per lane (Target::lane_wino, net/conv_lane_wino.h):
 // without cooperative matrices, with float16 compute and subgroups of 32 or 64 that a dispatch can require.
 // By default under RADV, which reads a weight that all lanes need once, into their shared registers;
-// elsewhere only when forced (KIRARI_AB_VK_LANE_WINO=1): NVIDIA's lanes read it one by one, and AMD's own
-// compiler has to be seen on a card. False and nothing set otherwise.
+// elsewhere only when forced (KIRARI_AB_VK_LANE_WINO=1): NVIDIA's lanes read it one by one, Apple's compiler
+// spills 530 to 1,100 bytes per lane on M1 and M4 (tools/vk/metal_registers.py) and takes up to ten seconds
+// on each, and AMD's own compiler has to be seen on a card. False and nothing set otherwise.
 bool take_lane_wino(DeviceProfile& profile, bool forced = false);
 // The 3 × 3 convs through Winograd F(4×4) on cooperative matrices (Target::matrix_wino,
 // net/conv_matrix_wino.h), on tiles of 16 × 16 × 16 in subgroups of 32. By default under RADV, where each

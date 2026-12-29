@@ -45,7 +45,7 @@ expect 0 "AppImage: the video types of the player" "" diff \
 # The downloaded archives are those of the build.
 mkdir rel && echo archive > rel/kirari-linux-x64.tar.gz
 sum="$(sha256sum rel/kirari-linux-x64.tar.gz | cut -d' ' -f1)"
-expect 0 "archive identical to the build" "" "$R/check-built-sums.sh" rel "kirari-linux-x64.tar.gz=$sum" "kirari-macos-arm64.zip="
+expect 0 "archive identical to the build" "" "$R/check-built-sums.sh" rel "kirari-linux-x64.tar.gz=$sum" "kirari-macos-arm64-beta.zip="
 expect 1 "archive replaced in the release" "is not the one the build job produced" "$R/check-built-sums.sh" rel "kirari-linux-x64.tar.gz=$(printf 'x%.0s' {1..64})"
 expect 1 "archive not built but present" "no build job gave its checksum" "$R/check-built-sums.sh" rel "kirari-linux-x64.tar.gz="
 
@@ -95,6 +95,12 @@ CURL
 chmod +x fake-curl/curl
 expect 1 "AppImage: its folder passes the inventory" "Kirari.AppDir/usr/lib/kirari: production inventory conforms" \
   env PATH="$work/fake-curl:$PATH" "$R/appimage.sh" good_rel/kirari-linux-x64.tar.gz "$work/kirari.AppImage"
+# The Mac app, a beta, may be missing; there, it passes the inventory too.
+expect 0 "release without the Mac app: a warning" "published without it" "$R/check-release.sh" v1.0.0 good_rel
+mkdir bad_mac_rel && cp good_rel/kirari-* bad_mac_rel/
+mkdir -p Kirari.app/Contents/MacOS && touch Kirari.app/Contents/MacOS/kirari
+zip_stage Kirari.app bad_mac_rel/kirari-macos-arm64-beta.zip
+expect 1 "release with an incomplete Mac app refused" "missing production files" "$R/check-release.sh" v1.0.0 bad_mac_rel
 release_dir stale_model_rel
 touch stale_model_rel.stage/kirari-linux-x64/models/rife/obsolete.onnx
 tar -C stale_model_rel.stage -czf stale_model_rel/kirari-linux-x64.tar.gz kirari-linux-x64

@@ -117,7 +117,7 @@ printf 'archive' > "$work/r1/kirari-linux-x64.tar.gz"
 AJP_UPDATE_KEY="$work/active.pem" "$here/sign-manifest.sh" --revoke "$(printf '1%.0s' {1..64})" 9.9.9 stable "$work/r1" \
   https://example.invalid/v9.9.9 >/dev/null
 cp -r "$work/r1" "$work/r2" && cp -r "$work/r1" "$work/r3"
-printf 'macos' > "$work/r1/kirari-macos-arm64.zip"   # leftover of a trial, missing from the old manifest
+printf 'macos' > "$work/r1/kirari-macos-arm64-beta.zip"   # leftover of a trial, missing from the old manifest
 resign "$work/r1" >/dev/null || fail "re-signing conforming archives fails"
 grep -q 'macos' "$work/r1/manifest.toml" && fail "re-signing took in an archive the old manifest does not name"
 grep -q "^revoked_keys = \[.*\"$(printf '1%.0s' {1..64})\"" "$work/r1/manifest.toml" || fail "revoked_keys lost when re-signing"

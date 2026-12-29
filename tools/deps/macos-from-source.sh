@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The player's dependencies on macOS (Apple Silicon), in a local prefix: Homebrew's system libraries
-# (MoltenVK, Vulkan loader, shaderc, dav1d, freetype…), then those whose version the player pins (FFmpeg,
-# SDL3, libplacebo, libass…), built from their repositories at the same references as linux-from-source.sh.
+# (shaderc, dav1d, freetype…), then those whose version the player pins (FFmpeg,
+# SDL3, libplacebo, libass, KosmicKrisp…), built from their repositories at the same references as linux-from-source.sh.
 #
 #   tools/deps/macos-from-source.sh [--locked] <prefix> [work-folder]
 #   KIRARI_DEPS_PREFIX=<prefix> cmake --preset macos-release
@@ -19,12 +19,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # the repository: po
 # Build tools, then the libraries the package copies (dylibbundler). Homebrew only serves one version of each
 # formula: the package's are recorded in BREW_LOCK and compared after installation. --locked
 # (release-macos.yml) refuses a drift; without it, a drift is only shown, CI stays green until the record is
-# updated. Homebrew checks each bottle's hash itself. MoltenVK and the Vulkan loader no longer come from
-# Homebrew: version and hash pinned below.
-BREW_TOOLS=(ninja meson pkgconf nasm autoconf automake libtool cmake)
+# updated. Homebrew checks each bottle's hash itself. The
+# Vulkan driver and loader do not come from Homebrew: pinned below. KosmicKrisp's build takes LLVM, libclc and
+# the SPIR-V translator, which the driver does not need once built.
+BREW_TOOLS=(ninja meson pkgconf nasm autoconf automake libtool cmake bison llvm libclc spirv-llvm-translator)
 BREW_LOCK=(
-  "shaderc 2026.4" "glslang 16.6.0" "spirv-tools 1.4.363.0" "dav1d 1.5.4" "little-cms2 2.19.1"
-  "freetype 2.15.0" "fribidi 1.0.18" "harfbuzz 15.1.0" "fontconfig 2.18.3"
+  "shaderc 2026.5" "glslang 16.7.0" "spirv-tools 1.4.370.0" "dav1d 1.6.0" "svt-av1 4.3.0" "little-cms2 2.20"
+  "freetype 2.15.0" "fribidi 1.0.18" "harfbuzz 15.2.0" "fontconfig 2.19.0"
 )
 brew_libs=()
 for entry in "${BREW_LOCK[@]}"; do brew_libs+=("${entry%% *}"); done
@@ -51,7 +52,7 @@ if (( drift && LOCKED )); then exit 1; fi
 
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig:$BREW/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 export PATH="$PREFIX/bin:$PATH"
-export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-26.0}"  # Metal 4, which KosmicKrisp needs
 
 # name url reference commit: those of linux-from-source.sh, without nv-codec-headers (no NVDEC).
 DEPS=(
@@ -67,12 +68,13 @@ DEPS=(
   "libplacebo https://github.com/haasn/libplacebo v7.387.0 275f7dea27924cdd34ab2e6c20e448b6bc4fab65"
   "libunibreak https://github.com/adah1972/libunibreak libunibreak_8_0_1 ff24f284a567a006c183b3507b6c650d6ec68b94"
   "libass https://github.com/libass/libass 0.17.5 4a05d8127f525943ebf45fdc6497c9e665947f0d"
+  "mesa https://gitlab.freedesktop.org/mesa/mesa.git mesa-26.3.3 fdf425f62482414d8de33b623f2519819b5cb6a0"
 )
 
 fetch() {  # nom url ref commit
   local dir="$WORK/$1"
   # Already at this commit: nothing to do. Otherwise (version changed), cloned again. The full commit, not the
-  # tag, which a repository can move; GitHub serves a commit by its SHA.
+  # tag, which a repository can move; GitHub and GitLab serve a commit by its SHA.
   [[ -d "$dir/.git" && "$(git -C "$dir" rev-parse HEAD)" == "$4" ]] && return
   rm -rf "${dir:?}"
   git init -q "$dir"
@@ -97,7 +99,7 @@ mark() { printf '%s\n' "$2" >"$PREFIX/.built-$1"; }
 cmake_dep() {  # nom [options...]
   local name="$1"; shift
   local signature
-  signature="$(ref_of "$name") $*"
+  signature="$(ref_of "$name") $* macos $MACOSX_DEPLOYMENT_TARGET"
   done_marker "$name" "$signature" && return
   cmake -S "$WORK/$name" -B "$WORK/$name/_build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_PREFIX_PATH="$PREFIX" \
@@ -121,21 +123,29 @@ cmake_dep spdlog -DSPDLOG_USE_STD_FORMAT=ON -DSPDLOG_BUILD_SHARED=OFF -DCMAKE_PO
 cmake_dep vulkan-headers
 cmake_dep vulkan-loader -DBUILD_TESTS=OFF
 
-# MoltenVK: the archive published by Khronos, checked. Its ICD manifest goes into share/vulkan/icd.d, where
-# the prefix's loader finds it; the package writes its own.
-MOLTENVK_VERSION=1.4.2
-MOLTENVK_SHA256=f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
-if ! done_marker moltenvk "$MOLTENVK_VERSION $MOLTENVK_SHA256"; then
-  curl -fsSL -o "$WORK/MoltenVK-macos.tar" \
-    "https://github.com/KhronosGroup/MoltenVK/releases/download/v$MOLTENVK_VERSION/MoltenVK-macos.tar"
-  echo "$MOLTENVK_SHA256  $WORK/MoltenVK-macos.tar" | shasum -a 256 -c -
-  rm -rf "$WORK/MoltenVK"
-  tar -xf "$WORK/MoltenVK-macos.tar" -C "$WORK"
-  install -d "$PREFIX/lib" "$PREFIX/share/vulkan/icd.d"
-  install -m 755 "$WORK/MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib" "$PREFIX/lib/"
-  sed 's|"library_path": *"[^"]*"|"library_path": "../../../lib/libMoltenVK.dylib"|' \
-    "$WORK/MoltenVK/MoltenVK/dynamic/dylib/macOS/MoltenVK_icd.json" >"$PREFIX/share/vulkan/icd.d/MoltenVK_icd.json"
-  mark moltenvk "$MOLTENVK_VERSION $MOLTENVK_SHA256"
+# KosmicKrisp, Mesa's Vulkan driver above Metal 4 (https://docs.mesa3d.org/drivers/kosmickrisp.html): the driver
+# alone, without OpenGL. Its ICD manifest goes into share/vulkan/icd.d, where the prefix's loader finds it; the
+# package writes its own. The patches of tools/deps/mesa say what each one fixes; tools/vk/kosmickrisp_null.sh
+# checks them against our shaders without a Mac.
+MESA_OPTS=(--prefix="$PREFIX" --libdir=lib --buildtype=release -Db_ndebug=true --prefer-static
+  -Dplatforms=macos -Dvulkan-drivers=kosmickrisp -Dgallium-drivers= -Dopengl=false -Dzstd=disabled)
+mesa_patches=("$ROOT"/tools/deps/mesa/0*.patch)
+signature="$(ref_of mesa) ${MESA_OPTS[*]} macos $MACOSX_DEPLOYMENT_TARGET $(cat "${mesa_patches[@]}" | shasum -a 256 | cut -c1-16)"
+if ! done_marker mesa "$signature"; then
+  git -C "$WORK/mesa" checkout -q .
+  git -C "$WORK/mesa" apply "${mesa_patches[@]}"
+  python3 -m venv "$WORK/mesa-venv"
+  "$WORK/mesa-venv/bin/pip" install --quiet mako packaging pyyaml
+  rm -rf "$WORK/mesa/_build"
+  (
+    PATH="$WORK/mesa-venv/bin:$(brew --prefix llvm)/bin:$(brew --prefix bison)/bin:$PATH"  # exported above
+    # Apple's compiler builds the driver; Homebrew's LLVM only serves its precompiled shaders.
+    export CC=/usr/bin/clang CXX=/usr/bin/clang++ OBJC=/usr/bin/clang
+    meson setup "$WORK/mesa/_build" "$WORK/mesa" "${MESA_OPTS[@]}"
+    meson compile -C "$WORK/mesa/_build"
+    meson install -C "$WORK/mesa/_build"
+  )
+  mark mesa "$signature"
 fi
 cmake_dep sdl3 -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
 
@@ -145,16 +155,21 @@ if ! done_marker nanobench "$(ref_of nanobench)"; then
   mark nanobench "$(ref_of nanobench)"
 fi
 
-if ! done_marker imgui "$(ref_of imgui)"; then
-  mkdir -p "$PREFIX/share/imgui"
+# With its FreeType loader, as on Linux: without it, the interface refuses CFF2 and variable fonts (Japanese).
+if ! done_marker imgui "$(ref_of imgui) freetype"; then
+  rm -rf "$PREFIX/share/imgui"
+  mkdir -p "$PREFIX/share/imgui/misc/freetype"
   cp "$WORK/imgui/"*.h "$WORK/imgui/"*.cpp "$PREFIX/share/imgui/"
-  mark imgui "$(ref_of imgui)"
+  cp "$WORK/imgui/misc/freetype/"imgui_freetype.* "$PREFIX/share/imgui/misc/freetype/"
+  mark imgui "$(ref_of imgui) freetype"
 fi
 
-# FFmpeg as shared LGPL; VideoToolbox for hardware decoding, Vulkan for libplacebo.
+# FFmpeg as shared LGPL; VideoToolbox for hardware decoding and the export, Vulkan for libplacebo, SVT-AV1 for the
+# AV1 export, which no Mac encodes in hardware. Without autodetection, as on Linux: it linked what the runner
+# image has installed (libX11, libxcb, libcurl), and dylibbundler put it in the app.
 FFMPEG_OPTS=(--prefix="$PREFIX" --enable-shared --disable-static
-  --disable-programs --disable-doc --disable-debug
-  --enable-videotoolbox --enable-vulkan --enable-libdav1d
+  --disable-programs --disable-doc --disable-debug --disable-autodetect --disable-bzlib --enable-zlib
+  --enable-videotoolbox --enable-vulkan --enable-libdav1d --enable-libsvtav1
   --extra-cflags="-I$PREFIX/include -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
   --extra-ldflags="-L$PREFIX/lib -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
   --install-name-dir="$PREFIX/lib")
@@ -207,5 +222,26 @@ if ! done_marker libass "$signature"; then
     --enable-asm --enable-libunibreak --enable-threads && make -j "$JOBS" && make install)
   mark libass "$signature"
 fi
+
+# The licence texts of what the package ships or links statically, in share/licenses/<name>: package-macos.sh copies
+# them into the app. The sources are all there, cached prefix or not. The Homebrew libraries carry their own.
+LICENCES=(
+  "ffmpeg LICENSE.md COPYING.LGPLv2.1"
+  "libplacebo LICENSE"
+  "libass COPYING"
+  "libunibreak LICENCE"
+  "sdl3 LICENSE.txt"
+  "spdlog LICENSE"
+  "tomlplusplus LICENSE"
+  "imgui LICENSE.txt"
+  "vulkan-loader LICENSE.txt"
+  "mesa docs/license.rst licenses/MIT"
+)
+rm -rf "$PREFIX/share/licenses"
+for entry in "${LICENCES[@]}"; do
+  read -r name files <<<"$entry"
+  mkdir -p "$PREFIX/share/licenses/$name"
+  for file in $files; do cp "$WORK/$name/$file" "$PREFIX/share/licenses/$name/"; done
+done
 
 echo "Dependencies ready in $PREFIX"

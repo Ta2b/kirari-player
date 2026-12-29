@@ -168,6 +168,9 @@ endforeach()
 # registration as default player (player_registry.cpp): advapi32 and shell32. The crash minidumps
 # (crash_dump.cpp): dbghelp. The MyAnimeList sign-in return on 127.0.0.1 (loopback_http.cpp): ws2_32. The
 # list of installed fonts (font_families.cpp): gdi32.
+if(APPLE)
+  target_link_libraries(kirari_app PRIVATE "-framework IOKit")  # the announcement of sleep (sleep_notice.cpp)
+endif()
 if(WIN32)
   target_link_libraries(kirari_app PRIVATE setupapi dxgi pdh advapi32 gdi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32 ws2_32)
 endif()

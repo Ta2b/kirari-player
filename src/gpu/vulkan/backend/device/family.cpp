@@ -160,6 +160,7 @@ DriverKind driver_kind(std::string_view driver_name) {
   }
   if (driver_name.starts_with("Intel open-source Mesa")) return DriverKind::IntelMesa;
   if (driver_name.starts_with("Intel Corporation")) return DriverKind::IntelWindows;
+  if (driver_name == "KosmicKrisp") return DriverKind::KosmicKrisp;
   return DriverKind::Other;
 }
 
@@ -190,7 +191,7 @@ constexpr std::array kMatrixExclusions{
     MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::NvidiaPascal; },
                     "NVIDIA Pascal: no tensor cores"},
     MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::Apple; },
-                    "MoltenVK: cooperative matrices not qualified"},
+                    "Apple: cooperative matrices not qualified"},
     MatrixExclusion{[](GpuFamily f, DriverKind d) { return nvidia(f) && d != DriverKind::NvidiaProprietary; },
                     "NVIDIA outside the proprietary driver (nouveau, NVK): to qualify"},
     MatrixExclusion{[](GpuFamily f, DriverKind d) { return amd(f) && d == DriverKind::Other; },

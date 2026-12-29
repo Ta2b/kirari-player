@@ -11,6 +11,8 @@
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_video.h>
 
+#include "app/play/screen/host_facts.h"
+
 namespace kirari::app::play {
 namespace {
 
@@ -157,7 +159,8 @@ render::DisplayContract ContractWatch::read() const {
       kWindows ? system_peak_
       : kwin   ? std::nullopt
                : pq_ceiling_peak(headroom, static_cast<double>(white) * kNitsPerSdlWhite, facts.peak_nits);
-  return contract_of(facts, kwin, headroom, sdr_white_nits_of(white, kWindows), peak);
+  return contract_of(facts, kwin, kSlidingHeadroom ? headroom_step(headroom) : headroom,
+                     sdr_white_nits_of(white, kWindows), peak);
 }
 
 void ContractWatch::set_system_peak(std::optional<ContentPeak> peak) {

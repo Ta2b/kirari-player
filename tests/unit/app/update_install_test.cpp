@@ -12,7 +12,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#else
+#elifdef __linux__
 #include <linux/capability.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -31,8 +31,8 @@ namespace fs = std::filesystem;
 namespace {
 
 // A file this thread cannot read while the object lives: held without sharing under Windows (an antivirus or
-// an indexer), without permissions under Linux. Root reads past permissions, so its file access override
-// capabilities leave this thread's effective set for the time.
+// an indexer), without permissions elsewhere. Root reads past permissions, so under Linux its file access
+// override capabilities leave this thread's effective set for the time.
 class Unreadable {
  public:
   explicit Unreadable(const fs::path& file) : file_(file) {
@@ -41,18 +41,22 @@ class Unreadable {
         CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 #else
     fs::permissions(file, fs::perms::none);
+#ifdef __linux__
     if (geteuid() == 0 && syscall(SYS_capget, &header_, saved_) == 0) {
       __user_cap_data_struct lowered[2] = {saved_[0], saved_[1]};
       lowered[0].effective &= ~((1U << CAP_DAC_OVERRIDE) | (1U << CAP_DAC_READ_SEARCH));
       lowered_ = syscall(SYS_capset, &header_, lowered) == 0;
     }
 #endif
+#endif
   }
   ~Unreadable() {
 #ifdef _WIN32
     if (held_ != INVALID_HANDLE_VALUE) CloseHandle(held_);
 #else
+#ifdef __linux__
     if (lowered_) syscall(SYS_capset, &header_, saved_);
+#endif
     fs::permissions(file_, fs::perms::owner_read | fs::perms::owner_write);
 #endif
   }
@@ -63,7 +67,7 @@ class Unreadable {
   fs::path file_;
 #ifdef _WIN32
   HANDLE held_ = INVALID_HANDLE_VALUE;
-#else
+#elifdef __linux__
   __user_cap_header_struct header_{.version = _LINUX_CAPABILITY_VERSION_3, .pid = 0};
   __user_cap_data_struct saved_[2]{};
   bool lowered_ = false;

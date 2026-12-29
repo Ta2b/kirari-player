@@ -10,7 +10,7 @@
 #             list, for the tests).
 #   VERSION   0.5.0 (or 0.5.0-rc.1)             CHANNEL stable (the pre-release channel is removed: only the value
 #                                               "stable" is written, the player no longer reads this field)
-#   FOLDER    contains kirari-linux-x64.tar.gz, kirari-windows-x64.zip, kirari-macos-arm64.zip, and the files users
+#   FOLDER    contains kirari-linux-x64.tar.gz, kirari-windows-x64.zip, kirari-macos-arm64-beta.zip, and the files users
 #             take in practice, kirari-linux-x86_64.AppImage and kirari-windows-x64-setup.exe (those that
 #             exist); the player installs the one that matches its copy (update_install.h), the setup's
 #             copy from the zip
@@ -66,8 +66,9 @@ out="$dir/manifest.toml"
     for hex in "${revoke[@]}"; do printf '%s"%s"' "$sep" "$hex"; sep=", "; done
     printf ']\n'
   fi
-  for entry in "linux-x64:kirari-linux-x64.tar.gz" "windows-x64:kirari-windows-x64.zip" "macos-arm64:kirari-macos-arm64.zip" \
-  "linux-appimage:kirari-linux-x86_64.AppImage" "windows-setup:kirari-windows-x64-setup.exe"; do
+  for entry in "linux-x64:kirari-linux-x64.tar.gz" "windows-x64:kirari-windows-x64.zip" "macos-arm64:kirari-macos-arm64-beta.zip" \
+  "linux-appimage:kirari-linux-x86_64.AppImage" "windows-setup:kirari-windows-x64-setup.exe" \
+  "macos-dmg:kirari-macos-arm64-beta.dmg"; do
     section=${entry%%:*} file=${entry#*:}
     [ -f "$dir/$file" ] || continue
     echo "[$section]"

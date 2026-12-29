@@ -90,6 +90,14 @@ bool wait_readable(int fd, std::chrono::milliseconds timeout) {
 bool write_all(int fd, std::string_view text) {
   // Without blocking, each part awaited by poll: the whole write is bounded by kWriteTimeout.
   const auto deadline = std::chrono::steady_clock::now() + kWriteTimeout;
+#ifdef __APPLE__
+  // macOS ignores MSG_DONTWAIT when sending: a peer that no longer reads would hold the caller for good. The
+  // socket stays non-blocking, every read of it waits in poll. One given by accept has no SO_NOSIGPIPE yet.
+  const int on = 1;
+  ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+  if (const int flags = ::fcntl(fd, F_GETFL); flags < 0 || ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) != 0)
+    return false;
+#endif
   while (!text.empty()) {
     const ssize_t sent = ::send(fd, text.data(), text.size(), kNoSignal | MSG_DONTWAIT);
     if (sent > 0) {
