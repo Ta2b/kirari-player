@@ -134,8 +134,8 @@ jobs:
       # before the artifact and the release.
       - name: Tests without a GPU
         if: ${{ !cancelled() && steps.sums.outcome == 'success' }}  # a shader refused above does not hide them
-        # Prereleases included.
-        run: ctest --preset macos-release
+        # Prereleases included. A test that hangs stops at 5 minutes instead of ctest's 25.
+        run: ctest --preset macos-release -j 3 --timeout 300
       # The account's artifact storage quota may be full: the package is built anyway.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: true
