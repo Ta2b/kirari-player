@@ -28,13 +28,18 @@ TEST_CASE("DynamicLibrary: relative path refused, missing file refused, missing 
   REQUIRE_FALSE(absent);
   CHECK(absent.error().code == kirari::RefusalCode::LibraryUnavailable);
 #ifndef _WIN32
-  auto libc = kirari::DynamicLibrary::open_system("libc.so.6");
+#ifdef __APPLE__
+  constexpr const char* kLibc = "/usr/lib/libSystem.B.dylib";
+#else
+  constexpr const char* kLibc = "libc.so.6";
+#endif
+  auto libc = kirari::DynamicLibrary::open_system(kLibc);
   REQUIRE(libc);
   CHECK(libc->symbol<int(const char*)>("puts"));
   const auto missing = libc->symbol<void()>("kirari_symbole_absent");
   REQUIRE_FALSE(missing);
   CHECK(missing.error().detail.find("kirari_symbole_absent") != std::string::npos);
-  CHECK(missing.error().detail.find("libc.so.6") != std::string::npos);
+  CHECK(missing.error().detail.find(kLibc) != std::string::npos);
   // Moving keeps the library open.
   kirari::DynamicLibrary moved = std::move(*libc);
   CHECK(moved.symbol<int(const char*)>("puts"));

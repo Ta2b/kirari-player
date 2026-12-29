@@ -18,6 +18,13 @@
 #include <sys/timerfd.h>
 #include <unistd.h>
 #endif
+#ifdef __APPLE__
+#include <cerrno>
+#include <ctime>
+#include <fcntl.h>
+#include <sys/event.h>
+#include <unistd.h>
+#endif
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -69,6 +76,10 @@ class PreciseWake {
       const std::uint64_t one = 1;
       (void)!write(event_, &one, sizeof(one));
     }
+#elif defined(__APPLE__)
+    struct kevent wake{};
+    EV_SET(&wake, kWakeId, EVFILT_USER, 0, NOTE_TRIGGER, 0, nullptr);
+    (void)kevent(queue_, &wake, 1, nullptr, 0, nullptr);
 #endif
   }
 
@@ -80,6 +91,10 @@ class PreciseWake {
 #elif defined(__linux__)
     std::uint64_t count = 0;
     if (event_ >= 0) (void)!read(event_, &count, sizeof(count));
+#elif defined(__APPLE__)
+    struct kevent past[2] = {};
+    const timespec none{};
+    (void)kevent(queue_, nullptr, 0, static_cast<struct kevent*>(past), 2, &none);
 #endif
   }
 
@@ -97,6 +112,10 @@ class PreciseWake {
 #elif defined(__linux__)
   int event_ = -1;
   int timer_ = -1;
+#elif defined(__APPLE__)
+  static constexpr uintptr_t kWakeId = 1;
+  static constexpr uintptr_t kTimerId = 2;
+  int queue_ = -1;
 #endif
 };
 
@@ -171,6 +190,37 @@ void PreciseWake::sleep_until(std::int64_t until_us) {
     return;
   }
   while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &at, nullptr) == EINTR) {
+  }
+}
+
+#elif defined(__APPLE__)
+
+PreciseWake::PreciseWake() : queue_(kqueue()) {
+  (void)fcntl(queue_, F_SETFD, FD_CLOEXEC);
+  struct kevent wake{};
+  EV_SET(&wake, kWakeId, EVFILT_USER, EV_ADD | EV_CLEAR, 0, 0, nullptr);
+  (void)kevent(queue_, &wake, 1, nullptr, 0, nullptr);
+}
+
+PreciseWake::~PreciseWake() {
+  if (queue_ >= 0) close(queue_);
+}
+
+// A plain sleep is deaf to the wake-up, and macOS groups the timers of the machine by delaying them
+// (coalescing), unless they are critical. The deadline is checked again on host_now_us: a timer left by the
+// wait before may fire in this one.
+void PreciseWake::sleep_until(std::int64_t until_us) {
+  while (!woken_.load(std::memory_order_acquire)) {
+    const std::int64_t left_us = until_us - host_now_us();
+    if (left_us <= 0) return;
+    struct kevent due{};
+    EV_SET(&due, kTimerId, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_USECONDS | NOTE_CRITICAL, left_us,
+           nullptr);
+    struct kevent got{};
+    if (kevent(queue_, &due, 1, &got, 1, nullptr) < 0 && errno != EINTR) {
+      std::this_thread::sleep_for(std::chrono::microseconds(left_us));
+      return;
+    }
   }
 }
 

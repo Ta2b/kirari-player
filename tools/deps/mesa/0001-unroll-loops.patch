@@ -4,14 +4,57 @@ KosmicKrisp never unrolls a loop, and sends the arrays indexed by a variable to 
 sums of our convolutions are such arrays: 109 of the 119 pipelines of the playback networks kept them there.
 With this, two do. 32 iterations at most, as in Mesa's own driver for the same GPUs (asahi, agx_compile.h).
 
+A long loop that indexes no array stays a loop: unrolled, it costs registers (tools/vk/metal_registers.py).
+
 diff --git a/src/kosmickrisp/compiler/nir_to_msl.c b/src/kosmickrisp/compiler/nir_to_msl.c
-index 7f7b826..db6078b 100644
+index 278690e..11c4375 100644
 --- a/src/kosmickrisp/compiler/nir_to_msl.c
 +++ b/src/kosmickrisp/compiler/nir_to_msl.c
-@@ -2196,6 +2200,32 @@ kk_scalarize_filter(const nir_instr *instr, const void *data)
+@@ -2200,6 +2200,78 @@ kk_scalarize_filter(const nir_instr *instr, const void *data)
     return true;
  }
  
++static bool
++msl_loop_indexes_array(nir_loop *loop)
++{
++   nir_foreach_block_in_cf_node(block, &loop->cf_node) {
++      nir_foreach_instr(instr, block) {
++         if (instr->type != nir_instr_type_deref)
++            continue;
++         nir_deref_instr *deref = nir_instr_as_deref(instr);
++         if (deref->deref_type == nir_deref_type_array &&
++             nir_deref_mode_must_be(deref, nir_var_function_temp) &&
++             !nir_src_is_const(deref->arr.index))
++            return true;
++      }
++   }
++   return false;
++}
++
++/* A loop without a hint from the shader, where no array of the thread is read
++ * or written by a variable, gains nothing from being unrolled; a long one
++ * loses registers, since its reads all go ahead of its sums. The first layer
++ * of RIFE 4.25's last block, unrolled, left 5,536 bytes a lane out of the
++ * registers of an M4 Pro. */
++static void
++msl_keep_long_loops(struct exec_list *list)
++{
++   const unsigned long_cost = 400;
++   foreach_list_typed(nir_cf_node, node, node, list) {
++      if (node->type == nir_cf_node_if) {
++         msl_keep_long_loops(&nir_cf_node_as_if(node)->then_list);
++         msl_keep_long_loops(&nir_cf_node_as_if(node)->else_list);
++      } else if (node->type == nir_cf_node_loop) {
++         nir_loop *loop = nir_cf_node_as_loop(node);
++         msl_keep_long_loops(&loop->body);
++         if (loop->control == nir_loop_control_none &&
++             loop->info->instr_cost * loop->info->max_trip_count > long_cost &&
++             !msl_loop_indexes_array(loop))
++            loop->control = nir_loop_control_dont_unroll;
++      }
++   }
++}
++
 +/* Unrolls the loops whose trip count is known, specialization constants
 + * included, while arrays are still variables: an array indexed by the loop's
 + * counter becomes values. Past nir_lower_vars_to_scratch it would stay in
@@ -34,6 +77,11 @@ index 7f7b826..db6078b 100644
 +      NIR_PASS(progress, nir, nir_opt_constant_folding);
 +      NIR_PASS(progress, nir, nir_opt_undef);
 +      NIR_PASS(progress, nir, nir_opt_loop);
++      nir_foreach_function_impl(impl, nir) {
++         nir_metadata_require(impl, nir_metadata_loop_analysis,
++                              (nir_variable_mode)0, false);
++         msl_keep_long_loops(&impl->body);
++      }
 +      NIR_PASS(progress, nir, nir_opt_loop_unroll);
 +   } while (progress);
 +}
@@ -41,7 +89,7 @@ index 7f7b826..db6078b 100644
  void
  msl_preprocess_nir(struct nir_shader *nir)
  {
-@@ -2261,6 +2291,8 @@ msl_preprocess_nir(struct nir_shader *nir)
+@@ -2265,6 +2337,8 @@ msl_preprocess_nir(struct nir_shader *nir)
              nir_var_function_temp | nir_var_shader_in | nir_var_shader_out);
     NIR_PASS(_, nir, nir_lower_alu_to_scalar, kk_scalarize_filter, NULL);
  
