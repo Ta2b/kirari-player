@@ -688,6 +688,11 @@ a loop around the products when its body is long: every weight then leaves the r
 as long. `spirv-opt` therefore unrolls all of it first (`KIRARI_SPIRV_UNROLLED`, `cmake/KirariSpirv.cmake`), and
 `net_conv_relay_test.cpp` refuses a module where a loop or such a read remains.
 
+**In place.** A layer that adds a residual writes its output where that residual was, when nothing reads it afterwards
+(`net/in_place.h`): a residual block holds two tensors, not three, and writes lines that are already in the cache. On an
+R9700 (last cache of 64 MB), eight layers of 64 channels at 384 × 640 in residual blocks, alone: 124 → 96 µs a layer,
+the time of layers without a residual.
+
 **In waves.** Layer after layer, a whole image has left the cache of the card by the time the next layer reads it. A band
 of rows may instead go through all the blocks before the next one does (`net/waves.h`, `net/wave_program.h`), the
 tensors between them in rings of a few rows. What a kernel gains by it does not show on one layer: in waves, every layer
