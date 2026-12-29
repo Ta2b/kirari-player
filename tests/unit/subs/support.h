@@ -118,7 +118,6 @@ class TempFile {
 };
 
 // The track of an .srt file with these contents, read as the player reads it.
-std::expected<SubtitleTrack, Refusal> srt_track(const AssLibrary& library, std::string_view contents,
-                                                TextLook look = TextLook::Outline);
+std::expected<SubtitleTrack, Refusal> srt_track(const AssLibrary& library, std::string_view contents);
 
 }  // namespace kirari::subs::test

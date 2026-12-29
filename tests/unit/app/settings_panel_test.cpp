@@ -38,6 +38,7 @@
 #include "app/play/ui/menu/settings_calibration.h"
 #include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_pages.h"
+#include "app/play/ui/menu/settings_subtitles.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/model_choice.h"
@@ -214,7 +215,7 @@ TEST_CASE("Menu: the Export tab proposes a name and starts once the disk has ans
   choices.source_file = dir / "episode.mkv";
   const PlaySettings settings = with_preset_chain(PlaySettings{}, choices);
   PanelRig menu(settings, playing(choices, settings));
-  menu.category(4);
+  menu.category(5);
   std::filesystem::path output;
   for (int i = 0; i < 500 && output.empty(); ++i) {
     menu.press("Start export");
@@ -548,6 +549,39 @@ TEST_CASE("Menu: paused, the answer of a task that ends between two frames is dr
   CHECK_FALSE(drawn.contains("Syncing to the audio"));
 }
 #endif
+
+TEST_CASE("Menu: the subtitles' style applies at once and goes back whole", "[app][settings][panel]") {
+  SettingsChoices choices = episode();
+  choices.subtitle_styled = true;
+  const PlaySettings settings = with_preset_chain(PlaySettings{}, choices);
+  PanelRig menu(settings, playing(choices, settings));
+  menu.panel.show(Page::Subtitles);
+  for (int i = 0; i < 4; ++i) menu.round();
+  const auto style = [&]() -> const subs::SubtitleStyle& { return menu.running.subtitle_style; };
+  // A styled track: the page says why the rest of the box changes nothing yet.
+  CHECK(menu.text().contains("This track is styled (ASS)"));
+  menu.press("All dialogue", "##Apply to");
+  CHECK(style().on_styled);
+  CHECK_FALSE(menu.text().contains("This track is styled (ASS)"));
+  menu.press("Bold");
+  CHECK_FALSE(style().bold);
+  CHECK(menu.text().contains("Undo: Bold"));
+  CHECK_FALSE(menu.reopen);
+  menu.press("Reset the style");
+  CHECK(style() == subs::SubtitleStyle{});
+  CHECK(menu.text().contains("Undo: Reset the style"));
+}
+
+TEST_CASE("Menu: a font the system no longer has stays chosen and says so", "[app][settings][panel]") {
+  PlaySettings settings = with_preset_chain(PlaySettings{}, episode());
+  settings.subtitle_style.font = "No Such Family 7F3A";
+  PanelRig menu(settings, playing(episode(), settings));
+  menu.panel.show(Page::Subtitles);
+  REQUIRE(kirari::test::eventually([&] { return menu.text().contains("(not found)"); }));
+  CHECK(menu.running.subtitle_style.font == "No Such Family 7F3A");
+  menu.press("Reset the style");
+  CHECK(menu.running.subtitle_style.font.empty());
+}
 
 // The panel takes it each time it draws, whatever the page.
 TEST_CASE("Menu: the delay the subtitle sync finds goes into the settings once", "[app][settings][panel]") {

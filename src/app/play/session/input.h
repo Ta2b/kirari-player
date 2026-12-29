@@ -49,7 +49,11 @@ struct SubtitleDelayStep {
   int delta_ms = 0;
   bool audio = false;
 };
-struct ToggleSettings {};
+// The settings menu; at a page: opened on it from a menu of the bar, without closing it.
+enum class SettingsSpot : std::uint8_t { Anywhere, Subtitles, Video, Upscaling, Interpolation, Image, Audio };
+struct ToggleSettings {
+  SettingsSpot at = SettingsSpot::Anywhere;
+};
 // Next (+1) or previous (−1) episode of the folder (episodes.h): "n" and Shift + "n".
 struct StepEpisode {
   int direction = 1;

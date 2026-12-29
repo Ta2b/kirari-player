@@ -31,6 +31,7 @@ cp "$BUILD/src/app/kirari" "$APP/Contents/MacOS/kirari"
 cp "$BUILD/src/gpu/vulkan/backend/kirari_backend_vulkan.so" "$APP/Contents/PlugIns/"
 mkdir -p "$APP/Contents/Resources/licenses"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/licenses/"
+cp "$ROOT/third_party/theme-icons/LICENSES.txt" "$APP/Contents/Resources/licenses/theme-icons.txt"
 # The HDR LUTs (data/luts), read in luts/ next to SDL_GetBasePath, Contents/Resources here.
 cp -R "$ROOT/data/luts" "$APP/Contents/Resources/luts"
 # The models, as on Linux and Windows: the player looks for them in models/ next to SDL_GetBasePath,

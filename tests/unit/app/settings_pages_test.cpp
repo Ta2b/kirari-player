@@ -30,9 +30,9 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("the settings menu fits in five categories, General first", "[settings][pages]") {
+TEST_CASE("the settings menu fits in six categories, General first", "[settings][pages]") {
   const auto pages = settings_pages();
-  CHECK(pages.size() <= 10);
+  CHECK(pages.size() <= 11);
   std::vector<std::string_view> categories;
   std::set<std::pair<std::string_view, std::string_view>> names;
   std::string_view previous;
@@ -46,7 +46,8 @@ TEST_CASE("the settings menu fits in five categories, General first", "[settings
     }
     previous = page.category;
   }
-  CHECK(categories == std::vector<std::string_view>{"General", "Video", "Audio", "Languages", "Export"});
+  CHECK(categories ==
+        std::vector<std::string_view>{"General", "Video", "Audio", "Subtitles", "Languages", "Export"});
   // The panel opens on Video > General (settings_panel.h: page_ = 3).
   CHECK(pages[3].id == Page::VideoGeneral);
 }
@@ -65,6 +66,7 @@ TEST_CASE("the settings menu keeps the tabs the other screens quote", "[settings
   CHECK(has("Video", "Interpolation"));
   CHECK(has("Video", "Image"));  // colours and HDR
   CHECK(has("Languages", "Languages"));
+  CHECK(has("Subtitles", "Subtitles"));
   CHECK(has("Video", "General"));        // the engines' messages point to it (Settings > Video > General)
   CHECK(has("General", "Online"));       // everything that goes through the Internet, in one tab
   CHECK_FALSE(has("Video", "Engines"));  // the engine and the card are a box of Video > General

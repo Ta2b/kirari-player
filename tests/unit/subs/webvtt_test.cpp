@@ -64,8 +64,7 @@ TEST_CASE("SubtitleTrack: the packets of a WebVTT track are read as cues", "[tra
   REQUIRE(library);
   const kirari::subs::SubtitlePacket cue{
       .start_us = 0, .duration_us = 1'000'000, .data = "<v Frieren>Hello &amp; welcome</v>"};
-  auto webvtt = kirari::subs::SubtitleTrack::text(*library, kirari::subs::TextLook::Outline,
-                                                  kirari::subs::TextMarkup::WebVtt);
+  auto webvtt = kirari::subs::SubtitleTrack::text(*library, kirari::subs::TextMarkup::WebVtt);
   REQUIRE(webvtt);
   REQUIRE(webvtt->add_packet(cue));
   REQUIRE(webvtt->event_count() == 1);

@@ -29,6 +29,7 @@
 #include "core/types.h"
 #include "media/selection.h"
 #include "render/grade_params.h"
+#include "subs/subtitle_style.h"
 
 namespace kirari::app::play {
 
@@ -59,10 +60,27 @@ std::string_view name(SpanOrder order);  // "auto", the play.toml key
 inline constexpr int kHdrModeCount = 3;
 std::string_view name(HdrMode mode);  // "auto", the play.toml key
 
-// The interface's accent colour (theme.h): the logo's cyan by default, or another hue of the same lightness.
-// Neither green (the recommended), nor amber (warnings), nor red (the brand, an error).
-enum class AccentColor : std::uint8_t { Cyan, Blue, Violet, Sakura };
-inline constexpr int kAccentColorCount = 4;
+// The interface's theme (theme.h): the colours, the shapes, the font and the layout of the playback bar, of
+// the menu and of the screens around them.
+enum class UiTheme : std::uint8_t {
+  Classic,
+  Fluent,
+  Material,
+  Minimal,
+  Adwaita,
+  Salon,
+  Breeze,
+  MacOS,
+  Glass
+};
+inline constexpr int kUiThemeCount = 9;
+std::string_view name(UiTheme theme);   // "classic", the play.toml key
+std::string_view label(UiTheme theme);  // "Classic", for the menu
+
+// The interface's accent colour (theme.h): the theme's own by default, or a hue every theme has. Neither
+// green (the recommended), nor amber (warnings), nor red (an error).
+enum class AccentColor : std::uint8_t { Theme, Cyan, Blue, Violet, Sakura };
+inline constexpr int kAccentColorCount = 5;
 std::string_view name(AccentColor color);   // "cyan", the play.toml key
 std::string_view label(AccentColor color);  // "Cyan", for the menu
 
@@ -128,10 +146,13 @@ struct PlaySettings : ChainSettings {
   // Interface size in percent (kUiScalePercent, ui_scale.h); 0: automatic, the desktop's scale, larger on a
   // big screen that Linux leaves at 100 %. Taken live.
   int ui_scale = 0;
-  AccentColor accent = AccentColor::Cyan;  // live
-  bool system_hdr = false;                 // the system's HDR turned on for the duration of playback
-                                           // (playback_hdr.h)
-  bool reduce_motion = false;              // "Reduce animations": instant fades and slides (motion.h)
+  // The interface font, a family of the system; empty: the theme's, embedded (ui_fonts.h). Taken live.
+  std::string ui_font;
+  UiTheme theme = UiTheme::Classic;         // live
+  AccentColor accent = AccentColor::Theme;  // live
+  bool system_hdr = false;                  // the system's HDR turned on for the duration of playback
+                                            // (playback_hdr.h)
+  bool reduce_motion = false;               // "Reduce animations": instant fades and slides (motion.h)
   // The graphics card for playback (laptops with two cards): its Vulkan name; empty, libplacebo's choice (the
   // dedicated card first). Changing it restarts the player.
   std::string gpu;
@@ -181,7 +202,10 @@ struct PlaySettings : ChainSettings {
   int video_latency_ms = 0;
   float volume = 1.0F;
   float subtitle_scale = 1.0F;  // subtitle size
-  bool subtitle_box = false;    // text subtitles on a banner rather than outlined (subs/srt.h)
+  // The bottom dialogue above (> 0) or under (< 0) its place, in percent of the height
+  // (limits::kSubtitlePosition, subs::RenderTarget::line_position).
+  int subtitle_position = 0;
+  subs::SubtitleStyle subtitle_style;  // font, colors, outline, shadow, box (subs/subtitle_style.h); live
   // Languages wanted when opening a file, from the most wanted to the least wanted (ISO 639 tags: "jpn",
   // "fre"); empty: the file's flags. A track without a tag follows its title ("VOSTFR", "Japanese"). A change
   // reopens the video with them; the bar changes the current track. Audio and subtitles wanted together, from
@@ -254,7 +278,9 @@ inline constexpr core::Range<int> kSubtitleDelaySlider{-5000, 5000};
 inline constexpr core::Range<int> kVideoLatencyMs{0, 250};
 inline constexpr core::Range<float> kVolume{0.0F, 1.5F};
 inline constexpr core::Range<float> kSubtitleScale{0.5F, 2.0F};
-inline constexpr std::size_t kLanguagePresets = 5;  // language presets
+inline constexpr core::Range<int> kSubtitlePosition{-10, 50};
+inline constexpr core::Range<int> kSubtitleEdge{0, 300};  // outline and shadow, percent of the default
+inline constexpr std::size_t kLanguagePresets = 5;        // language presets
 inline constexpr core::Range<int> kSubtitleDelayMs{-30'000, 30'000};
 inline constexpr core::Range<int> kSharpness{0, 100};
 inline constexpr core::Range<int> kGrain{0, 100};

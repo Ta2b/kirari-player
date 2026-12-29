@@ -1,11 +1,12 @@
 // The content of the General > Application, General > On screen and Video > General tabs of the settings
 // menu (settings_panel.cpp places them). The chain's tabs are in settings_chain_tabs.h, the HDR ones in
-// settings_color_tabs.h, audio in settings_sound.h, languages in settings_languages.h, export in
-// settings_export.h.
+// settings_color_tabs.h, audio in settings_sound.h, subtitles in settings_subtitles.h, languages in
+// settings_languages.h, export in settings_export.h.
 #pragma once
 
 #include <functional>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -21,7 +22,7 @@ namespace kirari::app::play {
 
 // General > Application: the interface language, the next episode, updates, the default player, the machine,
 // the assistant and "Report a problem".
-void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNote& updates,
+void application_page(PlaySettings& d, const SettingsChoices& choices, FontPicker& fonts, UpdateNote& updates,
                       SystemNote& system, std::vector<Input>& actions);
 // General > Application > Advanced: the screenshot folder (screenshots, its input field). What goes through
 // the Internet is in General > Online (settings_online.h).
@@ -42,6 +43,10 @@ PlaySettings chosen_preset(PlaySettings d, Preset preset, const SettingsChoices&
 // The chain d's preset gives on this machine, this screen and this video (auto_config.h: apply_preset), the
 // one a video opening would build.
 PlaySettings with_preset_chain(PlaySettings d, const SettingsChoices& choices);
+// A preset's name in the lists; Auto says what it follows: the calibration, or the machine's level.
+std::string preset_text(const PlaySettings& d, Preset preset, const SettingsChoices& choices);
+// The presets as the lines of an open list. True if one was chosen, its chain then in d.
+bool preset_options(PlaySettings& d, const SettingsChoices& choices);
 // The chain of this display's calibration, when Auto follows it with these settings: the comparison playback
 // makes when a video opens (machine_playing), "Check the kernels" and the precision included.
 std::optional<CalibratedChain> auto_follows(const SettingsChoices& choices, const PlaySettings& d);

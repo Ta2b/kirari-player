@@ -217,8 +217,58 @@ std::string_view name(HdrMode mode) {
   return "auto";
 }
 
+std::string_view name(UiTheme theme) {
+  switch (theme) {
+    case UiTheme::Classic:
+      return "classic";
+    case UiTheme::Fluent:
+      return "fluent";
+    case UiTheme::Material:
+      return "material";
+    case UiTheme::Minimal:
+      return "minimal";
+    case UiTheme::Adwaita:
+      return "adwaita";
+    case UiTheme::Salon:
+      return "salon";
+    case UiTheme::Breeze:
+      return "breeze";
+    case UiTheme::MacOS:
+      return "macos";
+    case UiTheme::Glass:
+      return "glass";
+  }
+  return "classic";
+}
+
+std::string_view label(UiTheme theme) {
+  switch (theme) {
+    case UiTheme::Classic:
+      return i18n::tr("Classic");
+    case UiTheme::Fluent:
+      return "Fluent";
+    case UiTheme::Material:
+      return "Material";
+    case UiTheme::Minimal:
+      return i18n::tr("Minimal");
+    case UiTheme::Adwaita:
+      return "Adwaita";
+    case UiTheme::Salon:
+      return i18n::tr("Living room");
+    case UiTheme::Breeze:
+      return "Breeze";
+    case UiTheme::MacOS:
+      return "macOS";
+    case UiTheme::Glass:
+      return "Liquid Glass";
+  }
+  return {};
+}
+
 std::string_view name(AccentColor color) {
   switch (color) {
+    case AccentColor::Theme:
+      return "theme";
     case AccentColor::Cyan:
       return "cyan";
     case AccentColor::Blue:
@@ -228,11 +278,13 @@ std::string_view name(AccentColor color) {
     case AccentColor::Sakura:
       return "sakura";
   }
-  return "cyan";
+  return "theme";
 }
 
 std::string_view label(AccentColor color) {
   switch (color) {
+    case AccentColor::Theme:
+      return i18n::tr("The theme's");
     case AccentColor::Cyan:
       return i18n::tr("Cyan");
     case AccentColor::Blue:
@@ -380,13 +432,16 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
                       std::format(": {}/{} outside 0 to {} (integer or half)", s.rife_factor,
                                   s.rife_factor_den, limits::kRifeFactor.hi));
   }
-  const std::array<std::expected<void, Refusal>, 10> checks{
+  const std::array<std::expected<void, Refusal>, 13> checks{
       check("upscaling.work_height", s.work_height, limits::kWorkHeight),
       check("upscaling.work_height_off", s.work_height_off, limits::kWorkHeight),
       check("audio.delay_ms", s.audio_delay_ms, limits::kAudioDelayMs),
       check("audio.display_latency_ms", s.video_latency_ms, limits::kVideoLatencyMs),
       check("audio.volume", s.volume, limits::kVolume),
       check("languages.subtitle_size", s.subtitle_scale, limits::kSubtitleScale),
+      check("languages.subtitle_position", s.subtitle_position, limits::kSubtitlePosition),
+      check("languages.subtitle_outline", s.subtitle_style.outline, limits::kSubtitleEdge),
+      check("languages.subtitle_shadow", s.subtitle_style.shadow, limits::kSubtitleEdge),
       check("upscaling.sharpness", s.sharpness, limits::kSharpness),
       check("upscaling.film_grain", s.grain, limits::kGrain),
       check_ui_scale(s.ui_scale),
@@ -412,9 +467,13 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
       has_control(s.model))
     return refuse_key(RefusalCode::FieldOutOfRange, "upscaling.model",
                       std::format(": \"{}\" is not a file name", s.model));
-  // Names given by the system (cards, audio devices): a name's length, without control characters.
+  // Names given by the system (cards, fonts, audio devices): a name's length, without control characters.
   if (!device_name(s.gpu))
     return refuse_key(RefusalCode::FieldOutOfRange, "video.gpu", ": not a graphics card name");
+  if (!device_name(s.ui_font))
+    return refuse_key(RefusalCode::FieldOutOfRange, "general.interface_font", ": not a font name");
+  if (!device_name(s.subtitle_style.font))
+    return refuse_key(RefusalCode::FieldOutOfRange, "languages.subtitle_font", ": not a font name");
   if (!device_name(s.audio_device))
     return refuse_key(RefusalCode::FieldOutOfRange, "audio.device", ": not an audio device name");
   for (const auto& [device, ms] : s.audio_device_delays_ms)
@@ -458,6 +517,25 @@ namespace {
 // back is the one the panel announces.
 std::vector<std::string> engine_reasons(const PlaySettings& running, const PlaySettings& wanted,
                                         bool rife_loaded, const OpenedChain* opened);
+
+}  // namespace
+
+namespace {
+
+void take_interface(PlaySettings& s, const PlaySettings& wanted) {
+  s.ui_scale = wanted.ui_scale;
+  s.ui_font = wanted.ui_font;
+  s.theme = wanted.theme;
+  s.accent = wanted.accent;
+  s.reduce_motion = wanted.reduce_motion;
+}
+
+void take_subtitles(PlaySettings& s, const PlaySettings& wanted) {
+  s.subtitle_scale = wanted.subtitle_scale;
+  s.subtitle_position = wanted.subtitle_position;
+  s.subtitle_style = wanted.subtitle_style;
+  s.subtitle_delay_ms = wanted.subtitle_delay_ms;
+}
 
 }  // namespace
 
@@ -529,9 +607,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.own_language = wanted.own_language;
     s.language_version = wanted.language_version;
   }
-  s.ui_scale = wanted.ui_scale;
-  s.accent = wanted.accent;
-  s.reduce_motion = wanted.reduce_motion;
+  take_interface(s, wanted);
   s.system_hdr = wanted.system_hdr;
   // Another device's delay only holds at reopening: live, the current device's sound is not shifted, and this
   // delay is not saved for it.
@@ -539,8 +615,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.display_sync = wanted.display_sync;
   s.video_latency_ms = wanted.video_latency_ms;
   s.volume = wanted.volume;
-  s.subtitle_scale = wanted.subtitle_scale;
-  s.subtitle_delay_ms = wanted.subtitle_delay_ms;
+  take_subtitles(s, wanted);
   s.grade = wanted.grade;
   s.grade_values = wanted.grade_values;
   s.look_contrast = wanted.look_contrast;
@@ -673,14 +748,12 @@ Change reopen_for(const std::vector<std::string>& reasons) {
                 .reason = reason + i18n::tr(" ; playback resumes at the same spot")};
 }
 
-// Sound and subtitles: the device, night mode, the subtitle style, and the languages, which choose the
-// tracks again when the video opens (player/pipeline.cpp).
+// Sound and subtitles: the device, night mode, and the languages, which choose the tracks again when the
+// video opens (player/pipeline.cpp).
 void add_track_reasons(std::vector<std::string>& reopen, const PlaySettings& running,
                        const PlaySettings& wanted) {
   if (running.audio_device != wanted.audio_device) reopen.emplace_back(i18n::tr("the output device changes"));
   if (running.audio_night != wanted.audio_night) reopen.emplace_back(i18n::tr("night mode changes"));
-  if (running.subtitle_box != wanted.subtitle_box)
-    reopen.emplace_back(i18n::tr("the subtitle style changes"));
   if (languages_changed(running, wanted))
     reopen.emplace_back(i18n::tr("the audio and subtitle tracks are chosen again"));
 }

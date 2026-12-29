@@ -21,13 +21,9 @@ struct SrtCue {
 // Hours at most in an SRT timestamp.
 inline constexpr int kSrtMaxHours = 99;
 
-// The look of text subtitles (SRT, text tracks): black outline, or a dark box behind the text, more readable
-// on a bright, busy image. ASS tracks keep their styles.
-enum class TextLook : std::uint8_t { Outline, Box };
-
 // ASS header of text tracks: a "Default" style on 640×360, in bold Gandhi Sans outlined in black (fansub
-// anime subtitles), instead of FFmpeg's thin "sans-serif"; or the same text on a box (TextLook::Box).
-std::string_view text_track_header(TextLook look = TextLook::Outline);
+// anime subtitles), instead of FFmpeg's thin "sans-serif". The viewer's style replaces it (subtitle_style.h).
+std::string_view text_track_header();
 
 // Splits an SRT file in UTF-8 (BOM and CRLF line endings accepted). The timestamps delimit the cues, as in
 // FFmpeg: a number stuck to the previous text still opens the next cue, a blank line in a text is discarded.

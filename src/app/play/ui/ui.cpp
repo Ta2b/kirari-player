@@ -25,11 +25,13 @@
 #include "app/play/screen/placebo_imgui.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/session/external_subtitles.h"
+#include "app/play/ui/glass_windows.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/theme.h"
+#include "app/play/ui/theme_icons.h"
 #include "app/play/ui/ui_fonts.h"
 #include "core/log.h"
 #include "core/thread.h"
@@ -43,74 +45,9 @@ namespace {
 // A panel task (the optimisation) moves its bar forward: one frame every 100 ms, even while paused.
 constexpr std::int64_t kBusyFrameUs = 100'000;
 
-// Dark, contrasted and saturated theme: theme.h's palette.
-void apply_theme(ImGuiStyle& style) {
-  ImGui::StyleColorsDark(&style);
-  style.WindowRounding = 12.0F;
-  // A greyed setting must read as greyed at a glance, text included: 0.6 (the default) left it almost as
-  // bright as an active setting on the navy background.
-  style.DisabledAlpha = 0.4F;
-  style.PopupRounding = 10.0F;
-  style.ChildRounding = 8.0F;
-  style.FrameRounding = 6.0F;
-  style.GrabRounding = 6.0F;
-  style.TabRounding = 6.0F;
-  style.ScrollbarRounding = 8.0F;
-  style.WindowBorderSize = 0.0F;
-  style.PopupBorderSize = 1.0F;
-  style.WindowPadding = {14.0F, 12.0F};
-  style.FramePadding = {10.0F, 6.0F};
-  style.ItemSpacing = {10.0F, 8.0F};
-  style.ItemInnerSpacing = {8.0F, 6.0F};
-  const ImVec4 accent = theme::accent();
-  const ImVec4 deep = theme::accent_deep();
-  const auto with = [](ImVec4 c, float a) { return ImVec4(c.x, c.y, c.z, a); };
-  // Opaque backgrounds in steps (theme.h); the full accent, not a veil, on what is chosen.
-  ImVec4* colors = style.Colors;
-  colors[ImGuiCol_Text] = theme::kText;
-  colors[ImGuiCol_TextDisabled] = theme::kTextDisabled;
-  colors[ImGuiCol_WindowBg] = theme::kWindow;
-  colors[ImGuiCol_ChildBg] = with(theme::kWindow, 0.0F);
-  colors[ImGuiCol_PopupBg] = theme::kPopup;
-  colors[ImGuiCol_Border] = theme::kLine;
-  colors[ImGuiCol_FrameBg] = theme::kRaised;
-  colors[ImGuiCol_FrameBgHovered] = theme::mix(theme::kRaisedHover, accent, 0.14F);
-  colors[ImGuiCol_FrameBgActive] = theme::kRaisedActive;
-  colors[ImGuiCol_Button] = theme::kRaised;
-  colors[ImGuiCol_ButtonHovered] = theme::mix(theme::kRaisedHover, accent, 0.14F);
-  colors[ImGuiCol_ButtonActive] = deep;
-  colors[ImGuiCol_Header] = deep;
-  colors[ImGuiCol_HeaderHovered] = theme::mix(deep, accent, 0.25F);
-  colors[ImGuiCol_HeaderActive] = theme::mix(deep, accent, 0.45F);
-  colors[ImGuiCol_CheckMark] = accent;
-  colors[ImGuiCol_SliderGrab] = accent;
-  colors[ImGuiCol_SliderGrabActive] = theme::accent_active();
-  colors[ImGuiCol_Separator] = theme::kLine;
-  colors[ImGuiCol_SeparatorHovered] = accent;
-  colors[ImGuiCol_SeparatorActive] = theme::accent_active();
-  colors[ImGuiCol_Tab] = theme::kRaised;
-  colors[ImGuiCol_TabHovered] = theme::mix(deep, accent, 0.25F);
-  colors[ImGuiCol_TabSelected] = deep;
-  colors[ImGuiCol_TabSelectedOverline] = with(accent, 0.0F);  // the line under the tab replaces it
-  colors[ImGuiCol_TabDimmed] = theme::kRaised;
-  colors[ImGuiCol_TabDimmedSelected] = deep;
-  colors[ImGuiCol_TitleBg] = colors[ImGuiCol_WindowBg];
-  colors[ImGuiCol_TitleBgActive] = colors[ImGuiCol_WindowBg];
-  colors[ImGuiCol_ScrollbarBg] = with(theme::kWindow, 0.0F);
-  colors[ImGuiCol_ScrollbarGrab] = theme::kRaisedHover;
-  colors[ImGuiCol_ScrollbarGrabHovered] = theme::kRaisedActive;
-  colors[ImGuiCol_ScrollbarGrabActive] = deep;
-  colors[ImGuiCol_ResizeGrip] = with(accent, 0.25F);
-  colors[ImGuiCol_ResizeGripHovered] = with(accent, 0.6F);
-  colors[ImGuiCol_ResizeGripActive] = accent;
-  colors[ImGuiCol_TextSelectedBg] = with(deep, 0.85F);
-  colors[ImGuiCol_NavCursor] = accent;
-  mark_hover_colors(style);
-}
-
-// The size or the accent changed: ImGui's style has to be redone (apply_scale).
+// The size, the theme or the accent changed: ImGui's style has to be redone (apply_scale).
 bool restyle(const PlaySettings& wanted, const PlaySettings& shown) {
-  return wanted.ui_scale != shown.ui_scale || wanted.accent != shown.accent;
+  return wanted.ui_scale != shown.ui_scale || wanted.theme != shown.theme || wanted.accent != shown.accent;
 }
 
 int mouse_button(Uint8 button) {
@@ -219,10 +156,14 @@ PlayerUi::~PlayerUi() {
   logo_.reset();
   previews_.release_texture();
   next_preview_.release_texture();
+  home_stills_.close();
   ImGuiIO& io = ImGui::GetIO();
   io.BackendRendererName = nullptr;
   io.BackendPlatformName = nullptr;
   io.BackendFlags = ImGuiBackendFlags_None;
+  // The theme outlives the atlas its fonts are in.
+  theme::set_strong_font(nullptr);
+  theme::set_icon_font(nullptr);
   ImGui::DestroyContext(context_);
 }
 
@@ -246,23 +187,24 @@ std::expected<std::unique_ptr<PlayerUi>, Refusal> PlayerUi::create(SDL_Window* w
   platform.Platform_GetClipboardTextFn = get_clipboard;
   ImGuiLayer::configure(io);
   ui->fonts_ = fonts.take();
-  load_fonts(*io.Fonts, ui->fonts_, ui->panel_state_.bold);
+  ui->load_theme_fonts();
   ui->logo_ = std::make_unique<LogoTexture>();
+  ui->panel_state_.logo = ui->logo_->texture();
   ui->apply_scale();
   return ui;
 }
 
 void PlayerUi::apply_scale() {
   const float scale = interface_scale(window_, running_.ui_scale);
-  if (scale == look_.scale && applied_ui_scale_ && applied_accent_ == running_.accent) return;
-  applied_ui_scale_ = true;
-  applied_accent_ = running_.accent;
-  theme::set_accent(running_.accent);
+  const StyledFor wanted{.scale = scale, .theme = running_.theme, .accent = running_.accent};
+  if (styled_ == wanted) return;
+  styled_ = wanted;
+  theme::set_theme(running_.theme, running_.accent);
   ImGuiStyle& style = ImGui::GetStyle();
   style = ImGuiStyle();
-  apply_theme(style);
+  theme::apply_style(style);
   style.ScaleAllSizes(scale);
-  style.FontSizeBase = kUiFontSize;
+  style.FontSizeBase = theme_font(running_.theme).size;
   style.FontScaleDpi = scale;
   look_.scale = scale;
   previews_.set_scale(scale);
@@ -275,7 +217,30 @@ bool PlayerUi::over_ui() const {
   return controls_.drawn() && ImGui::GetIO().WantCaptureMouse;
 }
 
+void PlayerUi::follow_font() {
+  if (font_family_ == running_.ui_font && font_theme_ == running_.theme) return;
+  font_family_ = running_.ui_font;
+  font_theme_ = running_.theme;
+  ImGui::GetIO().Fonts->ClearFonts();
+  load_theme_fonts();
+}
+
+void PlayerUi::load_theme_fonts() {
+  const ThemeFont theme = theme_font(font_theme_);
+  const std::string family = font_family_.empty() ? std::string(theme.system) : font_family_;
+  font_file_ = family.empty() ? std::nullopt : family_file(family);
+  const LoadedFonts loaded =
+      load_fonts(*ImGui::GetIO().Fonts, fonts_, theme, font_file_ ? &*font_file_ : nullptr);
+  if (!loaded.chosen) font_file_.reset();
+  if (!family.empty())
+    log_channel("app")->info("interface: font {} {}", family, loaded.chosen ? "loaded" : "not found");
+  panel_state_.bold = loaded.bold;
+  theme::set_strong_font(loaded.bold);
+  theme::set_icon_font(loaded.icons);
+}
+
 void PlayerUi::begin_frame(std::int64_t now_us) {
+  follow_font();
   set_reduced_motion(running_.reduce_motion);
   begin_motion_frame();
   ImGuiIO& io = ImGui::GetIO();
@@ -553,6 +518,13 @@ std::string themes_note(std::span<const ChapterMark> chapters, std::int64_t dura
   return i18n::tr_format("This video: opening {}, ending {}.", opening, ending);
 }
 
+// What is added to a whole frame once it is laid out, then its draw lists.
+void end_frame(std::int64_t now_us) {
+  spread_hover_ink(now_us);
+  back_windows();
+  ImGui::Render();
+}
+
 }  // namespace
 
 bool PlayerUi::redraw_asked(std::int64_t now_us) const {
@@ -566,16 +538,19 @@ bool PlayerUi::redraw_asked(std::int64_t now_us) const {
          panel_gone || motion_noted();
 }
 
-UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions) {
-  const bool hide_cursor = controls_.cursor_hidden(now_us, view.paused);
-  if (hide_cursor != cursor_hidden_) {
-    if (hide_cursor) {
-      SDL_HideCursor();
-    } else {
-      SDL_ShowCursor();
-    }
-    cursor_hidden_ = hide_cursor;
+void PlayerUi::hide_cursor(bool hide) {
+  if (hide == cursor_hidden_) return;
+  if (hide) {
+    SDL_HideCursor();
+  } else {
+    SDL_ShowCursor();
   }
+  cursor_hidden_ = hide;
+}
+
+UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions) {
+  home_stills_.close();
+  hide_cursor(controls_.cursor_hidden(now_us, view.paused));
   take_folder_answer(actions);
   // ImGui places some elements (tabs, a window opening) one frame after receiving them: after an input, two
   // more frames, even when paused with no other event.
@@ -618,9 +593,15 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   look_.skips_in_us = skip_.skips_in_us();
   look_.previews = running_.seek_previews && previews_.usable() ? &previews_ : nullptr;
   look_.next_image = next_preview_.tile();
+  look_.settings = &running_;
+  look_.choices = &choices_;
+  look_.logo = logo_->texture();
   ControlsView shown = view;
   shown.toast_slot = panel_.toast_slot();
   shown.chain_note = choices_.stage_note;
+  look_.covered = panel_.is_open() && theme::look().place != theme::Place::Side &&
+                  theme::look().place != theme::Place::Edge;
+  look_.bar_right = panel_.beside_sheet(look_.scale);
   bool drawn = draw_controls(controls_, shown, look_, now_us, actions);
   if (card_shown) drawn = draw_series_card(now_us) || drawn;
   panel_drawn_ = panel_.wants_draw();
@@ -629,15 +610,14 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     drawn = true;
   }
   hover_waiting_ = ImGui::IsAnyItemHovered();
-  spread_hover_ink(now_us);
-  ImGui::Render();
+  end_frame(now_us);
   ++serial_;
   controls_.framed(now_us, view, drawn);
   series_card_.composed(now_us);
   follow_text_input();
   draw_ = drawn ? ImGui::GetDrawData() : nullptr;
-  const float bar = controls_.opacity(now_us, view.paused);
-  bottom_ = std::max(bar_reserve(controls_height(look_.scale), bar),
+  const float bar = look_.covered ? 0.0F : controls_.opacity(now_us, view.paused);
+  bottom_ = std::max(bar_reserve(controls_height(ImGui::GetIO().DisplaySize, look_.scale), bar),
                      bar_reserve(controls_.toast_reserve(), controls_.toast_opacity(now_us)));
   top_ = bar_reserve(title_height(look_.scale), bar);
   return UiFrame{.draw = draw_,
@@ -660,6 +640,10 @@ void PlayerUi::draw_panel_over_video(std::int64_t now_us, const ControlsView& vi
   choices_.subtitle_file = look_.tracks.subtitle_file;
   choices_.subtitle_in_video =
       look_.tracks.subtitle_selected.value_or(kExternalSubtitleBase) < kExternalSubtitleBase;
+  const auto subtitles =
+      std::ranges::find(look_.tracks.subtitles, look_.tracks.subtitle_selected,
+                        [](const TrackEntry& entry) { return std::optional(entry.index); });
+  choices_.subtitle_styled = subtitles != look_.tracks.subtitles.end() && subtitles->styled;
   const SettingsPanel::Result result =
       panel_.draw(running_, choices_, look_.scale, actions, PanelBackdrop::Video);
   if (result.live) actions.emplace_back(ApplySettings{.settings = *result.live});
@@ -696,8 +680,7 @@ const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& 
     if (result.reopen) actions->emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions->emplace_back(RestartPlayer{.settings = *result.restart});
   }
-  spread_hover_ink(now_us);
-  ImGui::Render();
+  end_frame(now_us);
   follow_text_input();  // a menu field open during preparation receives the letters, not the
                         // shortcuts
   draw_ = nullptr;      // the playback bar recomposes on its first pass
@@ -711,8 +694,7 @@ const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
   begin_frame(now_us);
   clicks_.clear();
   draw_wizard(view, look_.scale);
-  spread_hover_ink(now_us);
-  ImGui::Render();
+  end_frame(now_us);
   draw_ = nullptr;
   controls_.framed(now_us, ControlsView{}, false);
   return ImGui::GetDrawData();
@@ -724,8 +706,7 @@ const ImDrawData* PlayerUi::calibration(std::int64_t now_us, CalibrationView& vi
   begin_frame(now_us);
   clicks_.clear();
   draw_calibration(view, look_.scale);
-  spread_hover_ink(now_us);
-  ImGui::Render();
+  end_frame(now_us);
   draw_ = nullptr;
   controls_.framed(now_us, ControlsView{}, false);
   return ImGui::GetDrawData();
@@ -737,8 +718,7 @@ const ImDrawData* PlayerUi::dialog(std::int64_t now_us, const std::function<void
   begin_frame(now_us);
   clicks_.clear();
   draw(look_.scale);
-  spread_hover_ink(now_us);
-  ImGui::Render();
+  end_frame(now_us);
   draw_ = nullptr;
   controls_.framed(now_us, ControlsView{}, false);
   return ImGui::GetDrawData();
@@ -764,7 +744,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
   input_pending_ = false;
   begin_frame(now_us);
   clicks_.clear();
-  draw_home(view, look_.scale, panel_.span(), logo_->texture());
+  draw_home(view, home_stills_, look_.scale, panel_.span(), logo_->texture());
   take_folder_answer(actions);
   if (panel_.wants_draw()) {
     refresh_choices(now_us);
@@ -776,8 +756,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
   }
   view.behind = view.behind || popup_open();
   draw_message(controls_, look_.scale, now_us, panel_.toast_slot());
-  spread_hover_ink(now_us);
-  ImGui::Render();
+  end_frame(now_us);
   follow_text_input();
   draw_ = nullptr;  // the playback bar recomposes on its first pass
   controls_.framed(now_us, ControlsView{}, false);
@@ -858,11 +837,45 @@ void PlayerUi::toggle_settings() {
   input_pending_ = true;
 }
 
+namespace {
+
+Page page_of(SettingsSpot spot) {
+  switch (spot) {
+    case SettingsSpot::Subtitles:
+      return Page::Subtitles;
+    case SettingsSpot::Upscaling:
+      return Page::Upscaling;
+    case SettingsSpot::Interpolation:
+      return Page::Interpolation;
+    case SettingsSpot::Image:
+      return Page::Image;
+    case SettingsSpot::Audio:
+      return Page::Audio;
+    case SettingsSpot::Anywhere:
+    case SettingsSpot::Video:
+      break;
+  }
+  return Page::VideoGeneral;
+}
+
+}  // namespace
+
+void PlayerUi::toggle_settings(const ToggleSettings& asked) {
+  if (asked.at == SettingsSpot::Anywhere) {
+    toggle_settings();
+    return;
+  }
+  open_settings();
+  panel_.show(page_of(asked.at));
+  input_pending_ = true;
+}
+
 void PlayerUi::open_settings() {
   if (!panel_.is_open()) toggle_settings();
 }
 
 void PlayerUi::open_beside_home() {
+  if (running_.theme != UiTheme::Classic) return;  // a page over the whole window: nothing beside it
   // At start-up the window may still be on its way to the size asked for its scale.
   SDL_SyncWindow(window_);
   int width = 0;

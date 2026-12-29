@@ -212,7 +212,7 @@ class PanelRig {
     io.DisplaySize = window.size;
     scale_ = window.scale;
     io.Fonts->Clear();
-    load_fonts(*io.Fonts, fallbacks_, state_.bold);
+    state_.bold = load_fonts(*io.Fonts, fallbacks_, theme_font(UiTheme::Classic)).bold;
     ImGuiStyle& style = ImGui::GetStyle();
     style.WindowPadding = {14.0F, 12.0F};
     style.FramePadding = {10.0F, 6.0F};

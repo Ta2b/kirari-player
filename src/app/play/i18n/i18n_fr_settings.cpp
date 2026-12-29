@@ -83,10 +83,9 @@ constexpr std::array kSettingsPages{
           "Recommandé : désactivé, sauf si le mouvement à l'écran vous gêne."},
     Entry{"Accent colour", "Couleur d'accent"},
     Entry{"Colour of the progress bar, of checked boxes and of chosen items. Green, amber and red stay for "
-          "recommended choices, warnings and errors. Recommended: Cyan, the colour of the logo.",
+          "recommended choices, warnings and errors. Recommended: the theme's.",
           "Couleur de la barre de progression, des cases cochées et des choix faits. Le vert, l'ambre et le "
-          "rouge restent au recommandé, aux avertissements et aux erreurs. Recommandé : Cyan, la couleur du "
-          "logo."},
+          "rouge restent au recommandé, aux avertissements et aux erreurs. Recommandé : celle du thème."},
     Entry{"Cyan", "Cyan"},
     Entry{"Blue", "Bleu"},
     Entry{"Violet", "Violet"},
@@ -402,7 +401,6 @@ constexpr std::array kSettingsPages{
     Entry{"night mode changes", "le mode nuit change"},
     Entry{"the audio and subtitle tracks are chosen again",
           "les pistes audio et de sous-titres sont choisies à nouveau"},
-    Entry{"the subtitle style changes", "l'allure des sous-titres change"},
     Entry{"the working resolution changes", "la résolution de travail change"},
     Entry{"warp order follows the output", "l'ordre du warp suit la sortie"},
     Entry{"warp runs after SPAN", "le warp passe après SPAN"},

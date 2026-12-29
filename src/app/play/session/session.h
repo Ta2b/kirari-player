@@ -91,6 +91,15 @@ class StatsSource {
 
 // --- Configuration ---
 
+// The viewer's subtitles, as subs::RenderTarget takes them.
+struct ViewerSubtitles {
+  float scale = 1.0F;     // font_scale
+  float position = 0.0F;  // line_position
+  subs::SubtitleStyle style;
+  friend bool operator==(const ViewerSubtitles&, const ViewerSubtitles&) = default;
+};
+ViewerSubtitles viewer_subtitles(const PlaySettings& settings);
+
 struct SessionConfig {
   // An output frame seen written by the GPU (host_now): auto mode derives the pair's cost from it.
   std::function<void(const RingFrame&, std::int64_t)> on_written;
@@ -111,7 +120,7 @@ struct SessionConfig {
   double video_sar = 0.0;   // pixel aspect of the track (width / height); 0: unknown, the frames say it
   double stream_sar = 0.0;  // the one its stream says, without the container (PixelShape); 0: unknown
   std::optional<subs::VideoMatrix> video_matrix;  // VSFilter colors
-  float subtitle_scale = 1.0F;                    // subtitle size (subs::RenderTarget::font_scale)
+  ViewerSubtitles viewer_subtitles;               // the size, place and style of the subtitles
   std::int64_t subtitle_delay_us = 0;             // > 0: subtitles later
   std::vector<std::string> header;                // the chain: models, sizes, engine
   std::vector<std::string> tracks;                // video, audio and subtitle tracks
@@ -190,8 +199,9 @@ class Session {
   void toggle_fullscreen();
   // Subtitles shown or not (track chosen or none): requests and answers stop.
   void set_subtitles(bool on);
-  // Subtitle size: the next requests carry it, and the frame on screen is requested again.
-  void set_subtitle_scale(float scale);
+  // Subtitle size, position and style: the next requests carry it, and the frame on screen is requested
+  // again.
+  void set_viewer_subtitles(const ViewerSubtitles& wanted);
   void set_subtitle_delay(std::int64_t delay_us);
   // Displayed measurements, read again at the next round.
   void set_stats(const StatsSettings& stats);

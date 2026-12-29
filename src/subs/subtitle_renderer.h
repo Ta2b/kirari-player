@@ -18,6 +18,7 @@
 #include "subs/ass_library.h"
 #include "subs/atlas_pool.h"
 #include "subs/subtitle_frame.h"
+#include "subs/subtitle_style.h"
 #include "subs/subtitle_track.h"
 #include "subs/vsfilter_color.h"
 
@@ -62,7 +63,6 @@ struct RendererOptions {
   int render_threads = 1;                   // libass threads: 1 none, 0 automatic, at most 64
   std::vector<BundledFont> bundled;         // attached at creation (SubsWorker::create)
   std::vector<FontSubstitute> substitutes;  // applied to each chosen ASS track (SubsWorker)
-  TextLook text_look = TextLook::Outline;   // the look of text tracks and .srt files (srt.h)
 };
 
 // --- Target and request ---
@@ -82,6 +82,12 @@ struct RenderTarget {
   // (ass_set_line_position, like mpv's sub-pos): libass only moves events without an explicit position, each
   // one whole. A \pos or \move sign stays on its signboard.
   float line_lift = 0.0F;
+  // Where the viewer wants the bottom dialogue, as a share of the height: above the script's place, or under
+  // it when negative (kMinLinePosition to kMaxLineLift), never past the bottom of the picture (the signs
+  // stay, as for line_lift). The higher of the two counts: a line already above the bar does not rise again
+  // for it.
+  float line_position = 0.0F;
+  SubtitleStyle style;
   // Largest side of an atlas: what the textures of the card that draws it allow, kMaxAtlasSide at most.
   int atlas_side = kGuaranteedAtlasSide;
   friend bool operator==(const RenderTarget&, const RenderTarget&) = default;
@@ -90,6 +96,7 @@ struct RenderTarget {
 inline constexpr float kMinFontScale = 0.25F;
 inline constexpr float kMaxFontScale = 4.0F;
 inline constexpr float kMaxLineLift = 0.5F;
+inline constexpr float kMinLinePosition = -0.2F;
 
 struct RenderRequest {
   std::int64_t pts_us = 0;
@@ -118,7 +125,8 @@ class SubtitleRenderer {
   std::expected<RenderOutcome, Refusal> render(const SubtitleTrack& track, const RenderRequest& request,
                                                AtlasPool& pool);
 
-  // Forgets the last content, on a track change: the current atlas is released.
+  // On a track change, before its first render: the current atlas is released, and the style and the units of
+  // the next track are given to libass again.
   void forget();
 
   // A font was just attached. libass caches each family already looked up, not found or replaced included: if
@@ -138,19 +146,24 @@ class SubtitleRenderer {
   static std::expected<Handle, Refusal> make(ass_library* library, const RendererOptions& options);
   SubtitleRenderer(Handle renderer, ass_library* library, RendererOptions options);
   std::expected<void, Refusal> refresh_fonts();
-  void configure(const RenderTarget& target, bool use_margins);
+  void configure(const SubtitleTrack& track, const RenderTarget& target, bool use_margins);
+  // The dialogue's place at now_ms: line_lift and line_position.
+  void place_lines(const ass_track& track, const RenderTarget& target, bool use_margins, long long now_ms);
+  // The last content is released: what libass renders next is new.
+  void release();
   std::expected<RenderOutcome, Refusal> render_at(const SubtitleTrack& track, const RenderRequest& request,
                                                   AtlasPool& pool, bool use_margins, bool may_grow);
   // The pieces of the last reduced render, enlarged by shrink_, would fit in an atlas.
   bool fits_unshrunk(int atlas_side) const;
-  // The color of a piece on screen, converted like VSFilter if the track asks for it.
+  // The color of a piece on screen, converted like VSFilter if the track asks for it, except the viewer's
+  // own.
   Rgba8 shown_color(const ass_image& image) const;
   // The pieces are those of current_ and rects_, wherever they are on screen.
   bool same_content() const;
   // Renders into pieces_ and says what changed. 0: same images; 1: same coverages, moved; 2: new content.
   int render_pieces(const SubtitleTrack& track, long long now_ms);
   // Nothing on screen: back to full size (`full`) and a quiet window until the next event.
-  void clear_screen(const RenderTarget& full, bool use_margins, const ass_track& events, long long now_ms);
+  void clear_screen(const RenderTarget& full, bool use_margins, const SubtitleTrack& track, long long now_ms);
   static RenderTarget shrunk(RenderTarget target, int shrink);
   static constexpr int kMaxShrink = 4;
   std::expected<RenderOutcome, Refusal> build(SubtitleFrame frame, AtlasPool& pool, int atlas_side);
@@ -174,7 +187,8 @@ class SubtitleRenderer {
   std::vector<SubtitleRect> rects_;
   bool in_sync_ = false;
   bool refused_ = false;
-  bool vsfilter_ = false;  // colors converted like VSFilter, for the current track and target
+  std::vector<std::uint32_t> own_colors_;  // 0xRRGGBB, those of the viewer's style on a styled track
+  bool vsfilter_ = false;                  // colors converted like VSFilter, for the current track and target
   // After an empty render, no event before quiet_until_ms_ (track of quiet_events_ events): the instants of
   // [quiet_from_ms_, quiet_until_ms_) are empty without calling libass.
   long long quiet_from_ms_ = 0;

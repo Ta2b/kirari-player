@@ -487,7 +487,8 @@ TEST_CASE("The next episode card leaves two lines of subtitles in view, the bar 
     const auto height = static_cast<float>(size.height);
     // A text track (subs/srt.cpp): two lines of 22 above a margin of 25, on 360, raised above the bar.
     const float lines = height * (2.0F * 22.0F + 25.0F) / 360.0F;
-    const float bar = controls_height(static_cast<float>(size.scale) / 100.0F);
+    const float bar =
+        controls_height({static_cast<float>(size.width), height}, static_cast<float>(size.scale) / 100.0F);
     float still = 0.0F;
     for (const bool bar_shown : {false, true}) {
       PlayedEpisode episode(size.width, size.height, size.scale, 2);
@@ -678,6 +679,54 @@ TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]")
     CHECK(open_popup() != nullptr);
     CHECK(episode.actions.empty());  // neither the volume nor another button under it
   }
+}
+
+// The drawing kept from the previous frame names the textures of the font it was made with.
+TEST_CASE("The interface font changes between two frames, a menu open, and comes back", "[app][ui]") {
+  HiddenWindow hidden(1280, 720);
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  const std::vector<std::string> families = installed_families();
+  std::vector<std::string> tried{"", "No Such Family 7F3A", ""};
+  if (!families.empty()) tried.insert(tried.begin(), {families.front(), families.back()});
+  (*ui)->open_settings();
+  std::vector<Input> actions;
+  std::int64_t now = 0;
+  const ControlsView view{.duration_us = 60'000'000};
+  for (const std::string& family : tried) {
+    INFO(family);
+    PlaySettings settings;
+    settings.ui_font = family;
+    (*ui)->set_running(settings);
+    for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->frame(now += kUiFrameUs, view, actions));
+    CHECK(ImGui::GetIO().Fonts->Fonts.Size >= 1);
+    CHECK(ImGui::GetFont() != nullptr);
+  }
+}
+
+TEST_CASE("The subtitle list of the bar leads to the subtitles' page", "[app][ui]") {
+  HiddenWindow hidden(1280, 720);
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  std::vector<Input> actions;
+  std::int64_t now = 0;
+  const ControlsView view{.duration_us = 60'000'000};
+  const auto shows_page = [&] {
+    for (int i = 0; i < 4; ++i) static_cast<void>((*ui)->frame(now += kUiFrameUs, view, actions));
+    return std::ranges::any_of(ImGui::GetCurrentContext()->Windows, [](const ImGuiWindow* window) {
+      return window->WasActive && std::string_view(window->Name).contains("/Placement_");
+    });
+  };
+  (*ui)->toggle_settings(ToggleSettings{});
+  CHECK_FALSE(shows_page());
+  // The menu already open: it changes page, it does not close.
+  (*ui)->toggle_settings(ToggleSettings{.at = SettingsSpot::Subtitles});
+  CHECK(shows_page());
+  (*ui)->toggle_settings(ToggleSettings{});
+  (*ui)->toggle_settings(ToggleSettings{.at = SettingsSpot::Subtitles});
+  CHECK(shows_page());
 }
 
 TEST_CASE("The track menu stays inside the window and opens on the chosen track", "[app][ui]") {
@@ -1136,8 +1185,8 @@ TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui]
   for (const WindowCase& at : kAssistantWindows) {
     INFO(at.width << " x " << at.height << " at " << at.scale << " %");
     AssistantFrames assistant(at, WizardStep::Watching);
-    // The arrows that move a choice, and those of the lists, told apart by a colour of their own on a square
-    // frame: neither covers a text, a name on the right of its field or a value in it.
+    // The arrows that move a choice, told apart by a colour of their own on a square frame: none covers a
+    // text, a name on the right of its field or a value in it.
     ImGuiStyle& style = ImGui::GetStyle();
     style.Colors[ImGuiCol_Button] = ImVec4(1.0F, 0.0F, 1.0F, 1.0F);
     style.FrameRounding = 0.0F;
@@ -1163,7 +1212,7 @@ TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui]
       for (const ImRect& frame : frames)
         CHECK(std::ranges::none_of(glyphs, [&](ImVec2 glyph) { return frame.Contains(glyph); }));
     });
-    CHECK(arrows >= 20);
+    CHECK(arrows >= 12);
   }
   i18n::set_language(i18n::Language::English);
 }

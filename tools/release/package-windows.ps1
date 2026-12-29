@@ -101,6 +101,7 @@ $copyrights = @(Get-ChildItem (Join-Path $installed "$triplet/share") -Directory
   Where-Object { Test-Path (Join-Path $_.FullName "copyright") -PathType Leaf })
 if (-not $copyrights) { throw "no licence under $installed/$triplet/share/*/copyright" }
 foreach ($port in $copyrights) { Copy-Item (Join-Path $port.FullName "copyright") (Join-Path $licences "$($port.Name).txt") }
+Copy-Item "$Root/third_party/theme-icons/LICENSES.txt" (Join-Path $licences "theme-icons.txt")
 
 # --- The native CUDA module, next to kirari.exe (main.cpp looks for it there). Signed with the rest below. ---
 $CudaCheck = @("--without-cuda")

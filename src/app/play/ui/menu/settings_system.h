@@ -22,6 +22,8 @@
 
 namespace kirari::app::play {
 
+struct FontPicker;  // font_field.h
+
 // What the tab's last action gave, shown under its buttons until the next one.
 struct SystemNote {
   std::string text;
@@ -57,13 +59,14 @@ struct UpdateNote {
 // whatever the page shown.
 void take_finished(SystemNote& last);
 void take_finished(UpdateNote& note);
-// The interface language: English or French, taken live.
-void language_section(PlaySettings& d);
+// The Interface box: language, size, font, accent, animations, taken live.
+void language_section(PlaySettings& d, FontPicker& fonts);
 // The interface language list: System (the computer's), English, Français. code: the setting ("system", "en",
 // "fr"); empty shows as System. modified: written in bold, like the menu's settings away from their default.
 // True when another one is chosen.
 bool interface_language_combo(const char* label, std::string& code, bool modified = false);
-// The accent colour, taken live (the menu and the assistant).
+// The theme and the accent colour, taken live (the menu and the assistant).
+void theme_combo(UiTheme& theme);
 void accent_combo(AccentColor& color);
 // playing: a video is open behind the menu; a download then goes slowly, and the unpacking waits for the
 // closing.

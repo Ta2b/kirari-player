@@ -16,8 +16,9 @@ namespace kirari::app::play {
 // A line of the list, ready to draw.
 struct RecentRow {
   std::filesystem::path file;
-  std::string title;       // the name without group or format tags (recent_title)
-  std::string remaining;   // "12 min left", or the position when the duration is unknown
+  std::string title;      // the name without group or format tags (recent_title)
+  std::string remaining;  // "12 min left", or the position when the duration is unknown
+  std::int64_t position_us = 0;
   float progress = -1.0F;  // 0 to 1; negative: unknown duration, no bar
 };
 

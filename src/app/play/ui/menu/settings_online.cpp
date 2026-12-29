@@ -14,12 +14,11 @@
 namespace kirari::app::play {
 namespace {
 
-using panel::kWarn;
 using panel::note;
 using panel::section;
 
 void warn(const std::string& text) {
-  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
   panel::wrapped(text.c_str());
   ImGui::PopStyleColor();
 }

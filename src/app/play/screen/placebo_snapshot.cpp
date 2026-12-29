@@ -26,6 +26,7 @@ std::expected<std::vector<std::uint8_t>, Refusal> PlaceboScreen::Impl::render_of
   params.h = out.height;
   params.format = pl_find_named_fmt(gpu, pq ? "rgba16" : "rgba8");
   params.renderable = true;
+  params.sampleable = true;  // the panes of glass read it
   params.blit_dst = true;
   params.host_readable = true;
   pl_tex tex = pl_tex_create(gpu, &params);
@@ -52,7 +53,7 @@ std::expected<std::vector<std::uint8_t>, Refusal> PlaceboScreen::Impl::render_of
                                    static_cast<std::size_t>(out.height) * 4 * bytes);
   auto rendered = compose(image, sdr, false);
   // Without an interface to draw (a capture), draw_ui is not called: with nullptr it frees the kept one.
-  if (rendered && ui_data != nullptr) draw_ui(ui_data, sdr);
+  if (rendered && ui_data != nullptr) draw_ui(ui_data, sdr, tex);
   pl_tex_transfer_params download{};
   download.tex = tex;
   download.ptr = pixels.data();

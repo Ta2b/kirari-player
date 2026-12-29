@@ -86,7 +86,7 @@ PlaySettings written_settings() {
   s.video_latency_ms = 24;
   s.volume = 0.85F;
   s.subtitle_scale = 1.25F;
-  s.subtitle_box = true;
+  s.subtitle_style.box = true;
   s.language_presets = {{"jpn", "fre"}, {"fre", ""}};
   s.own_language = "fr";
   s.language_version = LanguageVersion::Custom;

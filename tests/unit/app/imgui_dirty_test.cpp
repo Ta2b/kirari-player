@@ -1,7 +1,7 @@
 // Dirty rectangles of the kept interface: a title at the top and a bar at the bottom stay two bands.
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/screen/placebo_imgui.h"
+#include "app/play/screen/dirty_rects.h"
 
 namespace kirari::app::play {
 namespace {

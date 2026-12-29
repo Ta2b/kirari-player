@@ -45,14 +45,18 @@ bool reset_on_right_click(T& value, const T& reference, const char* popup = null
     }
     ImGui::EndPopup();
   }
+  if (reset_arrow()) {  // the same, in plain view, in a theme that has the room for it
+    value = reference;
+    reset = true;
+  }
   return reset;
 }
 
 // A combo box, its label on the left, in bold when the setting is no longer at its default value: for the
 // lists choice does not cover (computed choices, extra entries). Followed by reset_on_right_click.
-inline bool combo(const char* label, const char* preview, bool modified) {
+inline bool combo(const char* label, const char* preview, bool modified, ImGuiComboFlags flags = 0) {
   const BoldIf bold(modified);
-  return begin_combo(left(label).c_str(), preview);
+  return begin_combo(left(label).c_str(), preview, flags);
 }
 
 // The reason for greying when ok is false, otherwise nothing: Tip::unavailable.
@@ -70,7 +74,7 @@ inline bool check(const char* label, bool& value, bool reference, const Tip& tip
   {
     const BoldIf bold(value != reference);
     const GreyIfDisabled grey;
-    changed = checkbox(label, &value);
+    changed = rows_open() ? switch_row(label, value) : checkbox(label, &value);
   }
   ImGui::EndDisabled();
   if (!disabled) changed = reset_on_right_click(value, reference) || changed;
@@ -110,13 +114,15 @@ inline float segment_width(std::size_t count) {
 
 // The buttons of segmented, after their label; id: what left() returned.
 inline bool segments(const std::string& id, int& chosen, std::span<const char* const> names) {
+  if (!theme::look().segments.fill) return parts(id, chosen, names);
   const float each = segment_width(names.size());
   bool changed = false;
   ImGui::PushID(id.c_str());
   const GreyIfDisabled grey;
   // The current choice can be seen even when greyed, without an accent (GreyIfDisabled).
   const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
-  const ImVec4 lit = disabled ? theme::kRaisedActive : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
+  const ImVec4 lit =
+      disabled ? theme::colors().raised_active : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
   ImGui::BeginGroup();
   for (std::size_t i = 0; i < names.size(); ++i) {
     if (i > 0) ImGui::SameLine(0.0F, ImGui::GetStyle().ItemInnerSpacing.x);
@@ -162,6 +168,11 @@ template <class T>
 bool names_fit(std::span<const Option<T>> options) {
   if (options.empty() || options.size() > kMostSegments) return false;
   const BoldIf bold(true);
+  if (!theme::look().segments.fill) {
+    std::array<const char*, kMostSegments> names{};
+    for (std::size_t i = 0; i < options.size(); ++i) names[i] = options[i].name;
+    return parts_width({names.data(), options.size()}) <= ImGui::GetContentRegionAvail().x;
+  }
   const float room = segment_width(options.size()) - 4.0F * ImGui::GetStyle().FramePadding.x;
   return std::ranges::all_of(options, [&](const Option<T>& o) { return label_width(o.name) <= room; });
 }

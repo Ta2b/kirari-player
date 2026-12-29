@@ -30,20 +30,19 @@ namespace kirari::app::play {
 
 namespace {
 
-constexpr ImVec4 kNote{0.66F, 0.68F, 0.74F, 1.0F};
 constexpr std::uint64_t kGiB = std::uint64_t{1} << 30U;
 
 }  // namespace
 
 void note(const std::string& text) {
-  ImGui::PushStyleColor(ImGuiCol_Text, kNote);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_secondary);
   panel::wrapped(text.c_str());
   ImGui::PopStyleColor();
 }
 
 void section(const char* title) {
   ImGui::Spacing();
-  ImGui::PushStyleColor(ImGuiCol_Text, theme::kHeading);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().heading);
   ImGui::TextUnformatted(title);
   ImGui::PopStyleColor();
   ImGui::Separator();
@@ -54,7 +53,7 @@ bool accent_button(const char* label, float tall) {
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
                         inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
-  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::on_accent());
   const bool pressed = ImGui::Button(label, {0.0F, tall});
   ImGui::PopStyleColor(4);
   return pressed;

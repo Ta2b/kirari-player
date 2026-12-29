@@ -45,7 +45,7 @@ class SubsWorker {
 
  private:
   SubsWorker(AssLibrary library, SubtitleRenderer renderer, SubtitleSink& sink, AtlasReturn route,
-             std::vector<FontSubstitute> substitutes, TextLook text_look);
+             std::vector<FontSubstitute> substitutes);
 
   // The replacements of substitutes_ on the ASS track just chosen.
   void substitute_fonts(SubtitleTrack& track);
@@ -83,7 +83,6 @@ class SubsWorker {
   SubtitleRenderer renderer_;
   std::optional<SubtitleTrack> track_;
   std::vector<FontSubstitute> substitutes_;
-  TextLook text_look_ = TextLook::Outline;
   std::vector<std::string> attachments_;  // names of the attached fonts, lowercase
   std::uint32_t track_id_ = 0;
   std::deque<RenderRequest> pending_;  // at most kMaxPendingRequests

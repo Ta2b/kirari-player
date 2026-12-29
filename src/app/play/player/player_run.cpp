@@ -500,7 +500,7 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
   config.swapchain_depth = out.swapchain_depth();
   config.video_latency_us = std::int64_t{settings.video_latency_ms} * 1000;
   config.stats = settings.stats;
-  config.subtitle_scale = settings.subtitle_scale;
+  config.viewer_subtitles = viewer_subtitles(settings);
   config.subtitle_delay_us = std::int64_t{settings.subtitle_delay_ms} * 1000;
   config.extra = &chain_stats;
   config.latency = &color.live->latency();

@@ -14,8 +14,9 @@
 namespace kirari::app::play {
 
 struct TrackEntry {
-  int index = -1;     // stream index in the container
-  std::string label;  // "French · CR_French"
+  int index = -1;       // stream index in the container
+  std::string label;    // "French · CR_French"
+  bool styled = false;  // ASS or SSA subtitles, which carry their own look
 };
 
 struct TrackMenu {

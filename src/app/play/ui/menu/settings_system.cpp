@@ -23,9 +23,11 @@
 #include "app/play/system/update_outcome.h"
 #include "app/play/system/update_thread.h"
 #include "app/play/system/updater.h"
+#include "app/play/ui/menu/font_field.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/theme.h"
+#include "app/play/ui/ui_fonts.h"
 #include "app/play/ui/ui_scale.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/auto_config.h"
@@ -35,7 +37,6 @@
 
 namespace kirari::app::play {
 
-using panel::kWarn;
 using panel::note;
 using panel::section;
 
@@ -76,7 +77,7 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
   if (busy) {
     note(i18n::tr("Working…"));
   } else if (last.refused) {
-    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
     panel::wrapped(last.text.c_str());
     ImGui::PopStyleColor();
   } else if (!last.text.empty()) {
@@ -117,13 +118,13 @@ bool interface_language_combo(const char* label, std::string& code, bool modifie
 
 namespace {
 
-// Interface size: automatic, or from 100 to 200 % in steps of 25.
+// Interface size: automatic, or from 100 to 200 % in steps of 5.
 void ui_scale_combo(int& percent) {
   const std::string automatic = i18n::tr("Automatic");
   const std::string shown = percent == 0 ? automatic : std::format("{} %", percent);
   if (panel::combo(i18n::tr("Interface size"), shown.c_str(), percent != 0)) {
     if (panel::option(automatic.c_str(), percent == 0)) percent = 0;
-    for (int value = kUiScalePercent.lo; value <= kUiScalePercent.hi; value += 25) {
+    for (int value = kUiScalePercent.lo; value <= kUiScalePercent.hi; value += 5) {
       if (panel::option(std::format("{} %", value).c_str(), percent == value)) percent = value;
     }
     ImGui::EndCombo();
@@ -141,21 +142,46 @@ bool accent_item(AccentColor color, bool selected) {
   const ImVec2 at = ImGui::GetCursorScreenPos();
   const std::string text = std::format("##accent{}", static_cast<int>(color));
   const bool picked = panel::option(text.c_str(), selected);
+  const bool hovered = ImGui::IsItemHovered();
   ImDrawList* draw = ImGui::GetWindowDrawList();
-  const float pad = ImGui::GetStyle().FramePadding.y * 0.5F;
-  draw->AddCircleFilled({at.x + side * 0.5F, at.y + side * 0.5F + pad}, side * 0.4F,
-                        ImGui::GetColorU32(theme::accent_of(color).accent));
+  const float inset = side * 0.2F;
+  draw->AddCircleFilled({at.x + inset + side * 0.5F, at.y + side * 0.5F}, side * 0.4F,
+                        ImGui::GetColorU32(theme::design_of(theme::current(), color).accent.accent));
   const std::string_view name = label(color);
-  draw->AddText({at.x + side * 1.4F, at.y + pad}, ImGui::GetColorU32(ImGuiCol_Text), name.data(),
-                name.data() + name.size());
+  draw->AddText({at.x + inset + side * 1.4F, at.y},
+                ImGui::GetColorU32(hovered ? theme::colors().on_item_hover : theme::colors().text),
+                name.data(), name.data() + name.size());
   return picked;
 }
 
 }  // namespace
 
-// The accent colour: four hues of the same lightness (theme.cpp), taken live.
+// The look of the whole interface (theme.h), taken live.
+void theme_combo(UiTheme& theme) {
+  constexpr UiTheme kDefault = UiTheme::Classic;  // PlaySettings::theme
+  // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): label returns a literal
+  if (panel::combo(i18n::tr("Theme"), label(theme).data(), theme != kDefault)) {
+    for (int i = 0; i < kUiThemeCount; ++i) {
+      const auto each = static_cast<UiTheme>(i);
+      // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): label returns a literal
+      if (panel::option(label(each).data(), theme == each)) theme = each;
+    }
+    ImGui::EndCombo();
+  }
+  panel::reset_on_right_click(theme, kDefault);
+  panel::tip(
+      i18n::tr("Theme"),
+      i18n::tr("Look of the home screen, of the playback bar and of the menus. Classic is Kirari's own. The "
+               "others follow Windows 11 (Fluent), Android and YouTube (Material), mpv's uosc (Minimal), "
+               "GNOME (Adwaita), a television (Living room), Apple before and after its glass (macOS, "
+               "Liquid Glass) and KDE Plasma (Breeze). Liquid Glass bends and blurs the video behind it at "
+               "each frame: it asks a little more of the graphics card. The change shows at once."));
+}
+
+// The accent colour: that of the theme, or one of four hues of the same lightness (theme_designs.cpp), taken
+// live.
 void accent_combo(AccentColor& color) {
-  constexpr AccentColor kDefault = AccentColor::Cyan;  // PlaySettings::accent
+  constexpr AccentColor kDefault = AccentColor::Theme;  // PlaySettings::accent
   // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): label returns a literal
   if (panel::combo(i18n::tr("Accent colour"), label(color).data(), color != kDefault)) {
     for (int i = 0; i < kAccentColorCount; ++i) {
@@ -168,11 +194,10 @@ void accent_combo(AccentColor& color) {
   panel::tip(
       i18n::tr("Accent colour"),
       i18n::tr("Colour of the progress bar, of checked boxes and of chosen items. Green, amber and red "
-               "stay for recommended choices, warnings and errors. Recommended: Cyan, the colour of "
-               "the logo."));
+               "stay for recommended choices, warnings and errors. Recommended: the theme's."));
 }
 
-void language_section(PlaySettings& d) {
+void language_section(PlaySettings& d, FontPicker& fonts) {
   section(i18n::tr("Interface"));
   const std::string& system_language = panel::defaults().language;
   const bool chosen = !d.language.empty() && d.language != system_language;
@@ -188,6 +213,13 @@ void language_section(PlaySettings& d) {
       i18n::tr("System follows the language of the computer when the player has it, English otherwise. The "
                "change shows at once. Recommended: System."));
   ui_scale_combo(d.ui_scale);
+  theme_combo(d.theme);
+  const ThemeFont own = theme_font(d.theme);
+  font_field(i18n::tr("Interface font"), d.ui_font, own.family, fonts);
+  panel::tip(
+      i18n::tr("Interface font"),
+      i18n::tr("Font of the menus and the playback bar, among those installed on this computer. A wide "
+               "one cuts more names. Recommended: the theme's, shipped with the player."));
   accent_combo(d.accent);
   panel::check(i18n::tr("Reduce animations"), d.reduce_motion, panel::defaults().reduce_motion,
                {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
@@ -411,7 +443,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   if (busy) {
     note(i18n::tr("Working…"));
   } else if (result.refused) {
-    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
     panel::wrapped(result.text.c_str());
     ImGui::PopStyleColor();
   } else if (!result.text.empty() && !ready_here) {
