@@ -443,6 +443,11 @@ layers of DistilDRBA's blocks need.
   channels, 313 → 68 at 128, 550 → 118 at 96, 440 → 190 at 64, 775 → 194 at 32; the strides of a new image, 2.30 → 1.32
   ms. SPAN at 1080p, once the duel has chosen, on the player's queue: b8f64 299 → 99 ms, b5f48 84.6 → 48.7 with the
   first form of the Winograd; this one takes 6 and 18 % less. TemporalFix, under the strict gate, keeps its kernels.
+- **What a step of the Winograd costs**, 96 channels at 68 × 120 on the T4: of 119 µs, 73 for the products, 27 for the
+  pixels that come in, 9 for those that go out and 10 to load the weights. Bringing the pixels in after all the products
+  rather than between two parts of them takes 1 to 6 % less. Tried and dropped: invocations of their own for the
+  pixels (8 % less at 64 channels, more at the other widths, whose registers spill), and half the inputs for twice the
+  outputs in each, which halves the reads of shared memory (no gain).
 - Precision: reduced, 78 to 87 dB on a layer of RIFE 4.25. What whole networks lose: "Fidelity of the Winograd and
   resident kernels". A kernel of this kind for the first layer of the encoders was not kept: 0.06 ms less on the T4, for
   1 to 2 dB on RIFE's images.
