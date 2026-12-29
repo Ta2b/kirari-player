@@ -33,6 +33,7 @@
 #include "gpu/image_ring.h"
 #include "gpu/tensor.h"
 #include "gpu/vulkan/backend/backend.h"
+#include "gpu/vulkan/backend/io/placed_input.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/program.h"
 #include "gpu/vulkan/backend/nets/drba/encoder.h"
@@ -53,6 +54,7 @@
 #include "gpu/vulkan/compute/recording.h"
 #include "gpu/vulkan/compute/recording_sets.h"
 #include "kernels/spec/drba_fused.h"
+#include "kernels/spec/warp.h"
 
 namespace kirari::gpu::vk {
 
@@ -110,9 +112,11 @@ constexpr int drba_moving_channels(int k) {
 }
 
 // An image (3 planes) reduced: the colours that the glues sample, into slot, and what the encoder reads, 3
-// planes at a quarter of its size.
+// planes at a quarter of its size. frame: the pixels of its window, black around it, by
+// PlacedInput::kColumns.
 Done record_drba_fused_reduce(PipelineCache& pipelines, Recorder& recorder, const DrbaTextures& textures,
-                              unsigned slot, const BufferView& image, const BufferView& reduced);
+                              unsigned slot, const BufferView& frame, const kernels::Window& window,
+                              const BufferView& reduced);
 // The encoding of an image, as the encoder writes it, into slot.
 Done record_drba_fused_pack(PipelineCache& pipelines, Recorder& recorder, const DrbaTextures& textures,
                             unsigned slot, const BufferView& encoding);
@@ -178,9 +182,10 @@ class DrbaFusedEngine final : public Engine {
   // Submits the chain on queue: each new image reduced and encoded, then each block after its glue, the fixed
   // part of its head first, then the end. One output: the image; two: the flow and the mask. Its recordings
   // are made when a call first wants them, then replayed. Refusal: InputMismatch, those of the recordings and
-  // of the queue. Its steps go to the clock, which may be null.
+  // of the queue. Its steps go to the clock, which may be null. placed: the inputs whose images are to be
+  // read where they are, for the motion alone; none if empty.
   std::expected<void, Refusal> enqueue(BackendQueue& queue, StageClock* clock, std::span<const Tensor> inputs,
-                                       std::span<const Tensor> outputs);
+                                       std::span<const Tensor> outputs, PlacedInputs placed = {});
 
  private:
   DrbaFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines,
@@ -191,21 +196,26 @@ class DrbaFusedEngine final : public Engine {
         textures_(std::move(textures)),
         by_kernels_(ends),
         ring_(kernels::kDrbaFusedImages),
+        reduces_(context.destroyed(), kMaxSets),
         starts_(context.destroyed(), kMaxSets),
         ends_(context.destroyed(), kMaxSets) {}
   template <class T>
   using PerBlock = std::array<T, kernels::kDrbaFusedBlocks>;
   template <class T>
   using PerSlot = std::array<T, kernels::kDrbaFusedImages>;
-  // What the calls on a pair of inputs replay: its images reduced into the slots, then the input of each
-  // block.
-  struct Start {
-    std::array<BufferView, 2> io{};                                // pair01, pair12
-    std::array<PerSlot<Step>, kernels::kDrbaFusedImages> reduces;  // [image][slot]
-    std::array<PerSlot<PerBlock<Step>>, 2> blocks;                 // [cold][slot of image 0][block]
+  // What the calls that encode an image replay: it is reduced into a slot.
+  struct Reduce {
+    std::array<BufferView, 1> io{};
+    PerSlot<Step> steps;
     void retire(RetiredRecordings& retired) {
-      for (auto& slots : reduces)
-        for (Step& step : slots) retired.retire(std::move(step));
+      for (Step& step : steps) retired.retire(std::move(step));
+    }
+  };
+  // What the calls on a pair of inputs replay: the input of each block.
+  struct Start {
+    std::array<BufferView, 2> io{};                 // pair01, pair12
+    std::array<PerSlot<PerBlock<Step>>, 2> blocks;  // [cold][slot of image 0][block]
+    void retire(RetiredRecordings& retired) {
       for (auto& slots : blocks)
         for (auto& steps : slots)
           for (Step& step : steps) retired.retire(std::move(step));
@@ -224,9 +234,11 @@ class DrbaFusedEngine final : public Engine {
   // The work buffer, and what a trio keeps: heads, the outputs of the fixed parts.
   Done allocate(std::span<const lower::Dims, kernels::kDrbaFusedBlocks> heads);
   // The chain on these tensors: pair01, pair12, output (or flow), mask.
-  Done submit_chain(BackendQueue& queue, StageClock* clock, std::span<const BufferView, 4> io, bool motion);
+  Done submit_chain(BackendQueue& queue, StageClock* clock, std::span<const BufferView, 4> io, bool motion,
+                    PlacedInputs placed);
   // The images that the pass encodes, each into its slot.
-  Done submit_images(BackendQueue& queue, StageClock* clock, Start& start, const Ring::Pass& pass);
+  Done submit_images(BackendQueue& queue, StageClock* clock, const Start& start, const Ring::Pass& pass,
+                     PlacedInputs placed);
   // Block k: its glue, the fixed part of its head for new images, its remainder, then what makes of its
   // output what the next kernel reads.
   Done submit_block(BackendQueue& queue, StageClock* clock, Start& start, const Ring::Pass& pass, int k);
@@ -297,6 +309,7 @@ class DrbaFusedEngine final : public Engine {
   std::vector<std::string> outputs_{"out"};
   static constexpr std::size_t kMaxSets = RifeFusedEngine::kMaxSets;
   Ring ring_;  // of the slots of textures_
+  RecordingSets<Reduce> reduces_;
   RecordingSets<Start> starts_;
   RecordingSets<End> ends_;
   RetiredRecordings retired_;

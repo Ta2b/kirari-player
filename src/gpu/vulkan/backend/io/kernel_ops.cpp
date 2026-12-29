@@ -97,7 +97,8 @@ VulkanKernelOps::VulkanKernelOps(VkContext& context, MemoryAllocator& memory, Pi
       queue_(queue),
       runner_(context, pipelines, f16_math),
       clock_(StageClock::create(context, memory, queue)),
-      destroyed_(context.destroyed()) {
+      destroyed_(context.destroyed()),
+      placed_gone_(context.destroyed()) {
   context_.before_flush([this] { return uploads_wait(); });
 }
 

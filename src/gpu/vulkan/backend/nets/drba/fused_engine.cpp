@@ -35,6 +35,9 @@ constexpr std::size_t kGlueImages = 19;
 struct SizePush {
   std::uint32_t height, width;
 };
+struct ReducePush {
+  std::uint32_t height, width, frame_height, frame_width, top, left;
+};
 struct GluePush {
   std::uint32_t height, width, instant;
 };
@@ -149,9 +152,11 @@ std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text)
 // --- The glue kernels ---
 
 Done record_drba_fused_reduce(PipelineCache& pipelines, Recorder& recorder, const DrbaTextures& textures,
-                              unsigned slot, const BufferView& image, const BufferView& reduced) {
-  const SizePush push{u32(textures.height()), u32(textures.width())};
-  const std::array buffers{image, reduced};
+                              unsigned slot, const BufferView& frame, const kernels::Window& window,
+                              const BufferView& reduced) {
+  const ReducePush push{u32(textures.height()), u32(textures.width()), u32(window.height),
+                        u32(window.width),      u32(window.y),         u32(window.x)};
+  const std::array buffers{frame, reduced};
   const auto stored = textures.stored_colors(slot);
   // One invocation per point of the eighth.
   return detail::run_textured(pipelines, recorder, "drba_fused_reduce", Precision::F32, {}, buffers,
@@ -549,7 +554,7 @@ Done DrbaFusedEngine::record_encoding(Recorder& recorder, unsigned slot) const {
 
 Done DrbaFusedEngine::record_all(Recorder& recorder) const {
   const std::array<BufferView, 4> io{};
-  if (auto ok = record_drba_fused_reduce(pipelines_, recorder, textures_, 0, {}, {}); !ok) return ok;
+  if (auto ok = record_drba_fused_reduce(pipelines_, recorder, textures_, 0, {}, {}, {}); !ok) return ok;
   if (auto ok = record_encoding(recorder, 0); !ok) return ok;
   if (glues_) {
     if (auto ok = glues_->record_images(pipelines_, recorder, textures_, 0); !ok) return ok;
@@ -605,20 +610,26 @@ Done submit_net(BackendQueue& queue, VulkanEngine& piece, std::span<const Buffer
 
 }  // namespace
 
-Done DrbaFusedEngine::submit_images(BackendQueue& queue, StageClock* clock, Start& start,
-                                    const Ring::Pass& pass) {
+Done DrbaFusedEngine::submit_images(BackendQueue& queue, StageClock* clock, const Start& start,
+                                    const Ring::Pass& pass, PlacedInputs placed) {
   const BufferView reduced = area(0, image_elements());
   const VkDeviceSize bytes = static_cast<VkDeviceSize>(3 * points(1)) * kHalf;
   for (unsigned image = ring_.from(pass); image < kDrbaFusedImages; ++image) {
     const StageClock::Scope timed(clock, "DistilDRBA, image");
     const unsigned slot = ring_.slot(pass, image);
     // pair01 holds images 0 and 1, pair12 images 1 and 2.
-    BufferView planes = start.io[image / 2];
-    planes.offset += (image == 0 ? 0 : 1) * bytes;
-    planes.size = bytes;
-    if (auto ok = submit_step(queue, start.reduces[image][slot], context_, memory_,
+    const std::size_t pair = image / 2, side = image == 0 ? 0 : 1;
+    BufferView frame = start.io[pair];
+    frame.offset += side * bytes;
+    frame.size = bytes;
+    kernels::Window window{.width = width(), .height = height()};
+    if (pair < placed.size() && placed[pair] != nullptr) {
+      frame = placed[pair]->frames[side].buffer;
+      window = placed[pair]->window;
+    }
+    if (auto ok = submit_step(queue, reduces_.of({frame}, retired_).steps[slot], context_, memory_,
                               [&](Recorder& r) {
-                                return record_drba_fused_reduce(pipelines_, r, textures_, slot, planes,
+                                return record_drba_fused_reduce(pipelines_, r, textures_, slot, frame, window,
                                                                 reduced);
                               });
         !ok)
@@ -671,7 +682,8 @@ Done DrbaFusedEngine::submit_layers(BackendQueue& queue, StageClock* clock, bool
 }
 
 Done DrbaFusedEngine::submit_chain(BackendQueue& queue, StageClock* clock, std::span<const BufferView, 4> io,
-                                   bool motion) {
+                                   bool motion, PlacedInputs placed) {
+  reduces_.forget_destroyed(retired_);
   starts_.forget_destroyed(retired_);
   ends_.forget_destroyed(retired_);
   // An input of the last call destroyed since: its handle may designate other images, everything is encoded
@@ -682,7 +694,7 @@ Done DrbaFusedEngine::submit_chain(BackendQueue& queue, StageClock* clock, std::
   const std::array inputs{io[0], io[1]};
   const Ring::Pass pass = ring_.next(inputs);
   Start& start = starts_.of(inputs, retired_);
-  if (auto ok = submit_images(queue, clock, start, pass); !ok) return ok;
+  if (auto ok = submit_images(queue, clock, start, pass, placed); !ok) return ok;
   if (glues_ && pass.encode != Ring::Encode::kNone) {
     if (auto ok = queue.submit(*kept_[pass.first]); !ok) return ok;
   }
@@ -697,7 +709,7 @@ Done DrbaFusedEngine::submit_chain(BackendQueue& queue, StageClock* clock, std::
 
 std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, StageClock* clock,
                                                       std::span<const Tensor> inputs,
-                                                      std::span<const Tensor> outputs) {
+                                                      std::span<const Tensor> outputs, PlacedInputs placed) {
   const auto view_of = [&](const Tensor& t, int planes,
                            std::string_view what) -> std::expected<BufferView, Refusal> {
     const Shape want{.dims = {1, planes, height(), width()}};
@@ -722,7 +734,7 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, Stage
       if (!views[i]) return std::unexpected(views[i].error());
       io[i] = *views[i];
     }
-    return submit_chain(queue, clock, io, motion);
+    return submit_chain(queue, clock, io, motion, placed);
   };
   auto done = call();
   // Refused, before or within the chain: its announcement was for this call, and the slots may hold half of

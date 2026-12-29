@@ -426,7 +426,11 @@ more than the bytes read and written cost. What brought it to 1.95 ms:
 - a copy at equal size, as under CUDA, where a resampling ran: 0.69 → 0.17 ms;
 - rows read and written by four elements (`by_fours`), one invocation for four pixels: the pair measurements 0.34 →
   0.15 ms, the instant of RIFE's input 0.11 → 0.07 ms;
-- DistilDRBA's pairs kept from one source frame to the next (`DrbaStage::input_of`): one written instead of four.
+- DistilDRBA's pairs kept from one source frame to the next (`DrbaStage::input_of`): one written instead of four;
+- the frames left where they are for a motion (`KernelOps::rife_frames`, `io/rife_input.cpp`), as under CUDA. The two
+  that made a pair were copied into its input each time, although only the new one is encoded: DistilDRBA's reduction
+  reads it in place, 0.28 → 0.03 ms; RIFE's encoders want it in the planes, alone, 0.28 → 0.17 ms. An instant writes the
+  one value that the engines read instead of a plane, 0.06 → 0.03 ms.
 
 The clock of the card drops as it works less: these figures understate the gain. Tried and dropped: the ring slot
 written by four pixels per invocation (0.18 → 0.28 ms on Turing), the totals of the frame analysis reduced together
@@ -518,7 +522,10 @@ layers of DistilDRBA's blocks need.
   1080p, 38.1 → 27.2 ms, of RIFE 4.22 lite, 37.4 → 27.5, a new pair of DistilDRBA, 14.8 → 10.9, a window of TemporalFix
   at half size, 17.4 → 14.9. Not timed on a card of that age. Tried and dropped: a cell more across without the place
   that keeps the packs in banks of their own (11 to 23 % slower), twice the invocations to bring the pixels in (10 %
-  less at 96 and 192 channels, more elsewhere) or to take them out (no gain).
+  less at 96 and 192 channels, more elsewhere) or to take them out (no gain). Neither did these forms help elsewhere: a
+  kernel of this kind for the 3 × 3 of stride 2 spills (299 against 270 µs for 48 → 96 channels in tiles, 456 against 306
+  for 96 → 192), and weights read as floats for RIFE's first layer and end only add to what the memory must give (2.40 →
+  2.47 ms and 2.5 → 4.6): the conversions of halves cost little there.
 - **One unit in shared memory** instead of two, where two would leave strips a single cell wide: 96 channels and more on
   floats, or 32 KB. The products read it, then a barrier in the middle of the step lets the next pixels in and the sums
   out of the registers. At 96 channels, half of a step went to the pixels, whatever the cells across: 330 → 285 µs with

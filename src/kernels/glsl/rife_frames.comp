@@ -10,6 +10,7 @@ layout(local_size_x = 8, local_size_y = 16) in;  // four elements of a row per i
 
 // The rows of the images, those of the input and the window's left edge go by four elements.
 layout(constant_id = 0) const bool FOURS = false;
+layout(constant_id = 1) const uint kImages = 2u;  // 1: image a alone, into the three planes given
 
 layout(std430, binding = 0) readonly buffer ImageA { KIRARI_TENSOR v[]; } a;
 layout(std430, binding = 0) readonly buffer FoursA { KIRARI_TENSOR4 v[]; } a_fours;
@@ -40,7 +41,7 @@ void main() {
     uint j = (y - pc.top) * pc.width + (x - pc.left);
     for (uint c = 0u; c < 3u; ++c) {
       input_fours.v[(c * plane + i) >> 2] = a_fours.v[(c * source_plane + j) >> 2];
-      input_fours.v[((3u + c) * plane + i) >> 2] = b_fours.v[(c * source_plane + j) >> 2];
+      if (kImages == 2u) input_fours.v[((3u + c) * plane + i) >> 2] = b_fours.v[(c * source_plane + j) >> 2];
     }
     return;
   }
@@ -54,7 +55,8 @@ void main() {
     uint j = uint(row) * pc.width + uint(column);
     for (uint c = 0u; c < 3u; ++c) {
       input_planes.v[c * plane + i + k] = taken ? a.v[c * source_plane + j] : KIRARI_TENSOR(pc.black);
-      input_planes.v[(3u + c) * plane + i + k] = taken ? b.v[c * source_plane + j] : KIRARI_TENSOR(pc.black);
+      if (kImages == 2u)
+        input_planes.v[(3u + c) * plane + i + k] = taken ? b.v[c * source_plane + j] : KIRARI_TENSOR(pc.black);
     }
   }
 }

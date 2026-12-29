@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_rig.h"
+#include "gpu/vulkan/backend/io/kernel_ops.h"
 #include "net_rig.h"
 
 using namespace kirari;
@@ -53,4 +54,12 @@ TEST_CASE("KernelOps: times of the stages around the networks", "[.stages_bench]
   spent("frame analysis", [&](int) { REQUIRE(ops.frame_stats_start(a->tensor(), k::FrameTransfer::Sdr)); });
   spent("RIFE input",
         [&](int) { require_ok(ops.rife_input(a->tensor(), b->tensor(), 0.5F, input->tensor())); });
+  spent("RIFE input, instant", [&](int) { require_ok(ops.rife_time(input->tensor(), 0.5F)); });
+  auto& own = dynamic_cast<vk::VulkanKernelOps&>(ops);
+  const auto place = [&] { require_ok(ops.rife_frames(a->tensor(), b->tensor(), 0.5F, input->tensor())); };
+  spent("RIFE input, frames in place", [&](int) { place(); });
+  spent("RIFE input, frames in place, then one written", [&](int) {
+    place();
+    require_ok(own.write_image(input->tensor(), 1));
+  });
 }

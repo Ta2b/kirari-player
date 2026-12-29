@@ -50,12 +50,12 @@ class KernelRunner {
   // Constant planes 6 to 10 of RIFE's input tensor (11 planes pw × ph), t in [0, 1].
   Done rife_constants(Recorder& recorder, const TensorView& input, float t);
   // Plane 6 alone, at instant t in ]0, 1[: the next instant of an input already filled, the frames and the
-  // grid left as they are.
+  // grid left as they are. whole false: its first values alone, for the engines that read no other.
   //
   // The instant of these kernels and of warp_blend is a parameter word of the recording
   // (Recorder::parameter), in the order of their calls: the backend rewrites it to replay the recording at
   // another instant.
-  Done rife_time(Recorder& recorder, const TensorView& input, float t);
+  Done rife_time(Recorder& recorder, const TensorView& input, float t, bool whole = true);
 
   // a and b warped by the motion and blended at instant t in ]0, 1[ (ref warp_blend_at; t = 1/2: warp_blend).
   // All tensors of the same precision. poses.keep: the instant of each pixel set from poses.previous (ref
@@ -79,6 +79,8 @@ class KernelRunner {
   // pixel of the frame if replicate (the input of the GMFSS pair).
   Done rife_frames(Recorder& recorder, const TensorView& a, const TensorView& b, const TensorView& input,
                    float black, std::uint32_t planes = kernels::kRifeInputChannels, bool replicate = false);
+  // One of these images alone, into planes (3 of them).
+  Done rife_frame(Recorder& recorder, const TensorView& frame, const TensorView& planes, float black);
   // GMFSS Fortuna Union (kernels_gmfss.cpp, kernels/spec/gmfss.h). The softmax splatting of source by motion
   // (3 planes fx, fy, z of the same size, for t = 1) at instant s in [0, 1], into out (the planes of source,
   // possibly a slice of a larger tensor): sums (at least splat_sums_bytes) reset, the atomic sums, then the
@@ -116,8 +118,12 @@ class KernelRunner {
   static std::uint32_t block_count(std::uint32_t width, std::uint32_t height);
 
  private:
-  // rife_constants on its first planes planes: 11, or 7 for the instant alone.
-  Done rife_constant_planes(Recorder& recorder, const TensorView& input, float t, std::uint32_t planes);
+  // rife_constants on its first planes planes: 11, or 7 for the instant alone; whole: every row and column.
+  Done rife_constant_planes(Recorder& recorder, const TensorView& input, float t, std::uint32_t planes,
+                            bool whole = true);
+  // rife_frames, or rife_frame if b is null, once checked.
+  Done rife_images(Recorder& recorder, const TensorView& a, const TensorView* b, const TensorView& input,
+                   float black, bool replicate);
   // warp_blend to dst, or to the slot when dst is null.
   Done warp(Recorder& recorder, const TensorView& a, const TensorView& b, const MotionView& motion, float t,
             const TensorView* dst, VkImageView slot, const PoseView& poses);
