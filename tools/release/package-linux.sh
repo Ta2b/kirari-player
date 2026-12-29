@@ -202,6 +202,7 @@ check_sound "$STAGE/lib/libSDL3.so.0"
 check_portable "$STAGE" "$STAGE/lib"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/"
 copy_licences "$STAGE"
+cp "$ROOT/third_party/theme-icons/LICENSES.txt" "$STAGE/licenses/theme-icons.txt"
 # Which commit this package comes from: the tag alone does not guarantee it.
 printf 'version %s\ncommit %s\n' "$TAG" "$COMMIT" > "$STAGE/BUILD_INFO.txt"
 # The manifest section that updates this copy: the player replaces it itself (update_install.h). The AppImage,

@@ -159,6 +159,31 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
+## Geist, Figtree, Roboto, Noto Sans and the titles of Inter (embedded fonts of the interface themes)
+SIL Open Font License 1.1, the text given above for Inter. Reduced to the letters and the weights the interface uses
+(`third_party/theme-fonts/`). https://github.com/google/fonts
+
+```
+Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
+Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
+Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
+```
+
+## Icons of the interface themes (embedded)
+| Set | License | Theme |
+|---|---|---|
+| Fluent UI System Icons, © Microsoft Corporation. https://github.com/microsoft/fluentui-system-icons | MIT | Fluent |
+| Material Symbols, Google. https://github.com/google/material-design-icons | Apache 2.0 | Material, Minimal |
+| Adwaita icon theme, GNOME Project. https://www.gnome.org | LGPL-3.0; four icons by Jakub Steiner: CC0-1.0 | Adwaita |
+| Phosphor Icons, © Phosphor Icons. https://phosphoricons.com | MIT | Salon |
+| Framework7 Icons, © Vladimir Kharlampidi. https://framework7.io/icons/ | MIT | macOS, Liquid Glass |
+| Breeze icons, © Uri Herrera and others, KDE. https://invent.kde.org/frameworks/breeze-icons | LGPL-3.0 or later | Breeze |
+
+The license texts are in `licenses/theme-icons.txt`. The drawings and the program that makes the fonts from them are in
+the sources (`third_party/theme-icons/`, `tools/ui/theme_icons.py`): you can replace them there and rebuild.
+
 ## Gandhi Sans (embedded subtitle font)
 Gandhi Sans, © Librerías Gandhi S.A. de C.V., its own license (text below): free distribution, no modification, no
 sale. The four styles (`third_party/gandhi-sans/`), embedded as is: the default font of text subtitles and of ASS

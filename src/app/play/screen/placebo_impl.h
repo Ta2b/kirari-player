@@ -188,6 +188,7 @@ struct PlaceboScreen::Impl {
   void note_pass(const pl_dispatch_info& pass) const;
   // The times of the last composition of a video frame, kept for the end-of-session profile.
   void keep_pass_times(bool graded_now) const;
+  ComposeState compose_state(const pl_frame& target) const;
   // The kept composition (ShowRequest::redraws_expected): video and subtitles composed into `composed` when
   // the key changes, then copied to the target. false: the target does not lend itself to copying, nothing is
   // drawn and direct composition is required.
@@ -205,7 +206,8 @@ struct PlaceboScreen::Impl {
   std::uint64_t reuses = 0;
   // The interface on top of the composition; a refusal is written to the log once, playback goes on without
   // it.
-  void draw_ui(const ImDrawData* ui, const pl_frame& target, std::uint64_t serial = 0);
+  // picture: the composition in a texture that can be read, for the panes of glass; null: none.
+  void draw_ui(const ImDrawData* ui, const pl_frame& target, pl_tex picture, std::uint64_t serial = 0);
   // The composition rendered once more into an offscreen texture (rgba8, or rgba16 in PQ), read back.
   std::expected<std::vector<std::uint8_t>, Refusal> render_offscreen(const pl_frame* image,
                                                                      const pl_frame& target, OutputSize out,

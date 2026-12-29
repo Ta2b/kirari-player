@@ -24,6 +24,7 @@
 #include "app/play/ui/controls.h"
 #include "app/play/ui/controls_draw.h"
 #include "app/play/ui/first_run.h"
+#include "app/play/ui/home/home_stills.h"
 #include "app/play/ui/home_view.h"
 #include "app/play/ui/logo.h"
 #include "app/play/ui/menu/panel_state.h"
@@ -133,7 +134,7 @@ class PlayerUi {
   void toggle_settings();
   void toggle_settings(const ToggleSettings& asked);
   void open_settings();
-  // The same with the home screen, if the window is wide enough to show its card next to the menu.
+  // The same with the home screen, if its theme shows a card and the window is wide enough for both.
   void open_beside_home();
   // The video's name, at the top of the image during playback.
   void set_title(std::string title);
@@ -185,6 +186,7 @@ class PlayerUi {
   // The series card, if it is due; true if it is on screen.
   bool draw_series_card(std::int64_t now_us);
   // The folder typed in the menu before it closed, once its disk has answered (SettingsPanel::folder_answer).
+  void hide_cursor(bool hide);
   void take_folder_answer(std::vector<Input>& actions);
   // The settings menu over the video; its requests go into actions.
   void draw_panel_over_video(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions);
@@ -194,19 +196,28 @@ class PlayerUi {
   // The interface font of the settings: its family in the atlas (empty: the embedded one) and its file.
   std::string font_family_;
   std::optional<FamilyFile> font_file_;
-  // Puts the font of running_ in the atlas. Between two ImGui frames, the next one about to be composed: the
-  // drawing of the previous one still names the atlas's textures.
+  UiTheme font_theme_ = UiTheme::Classic;
+  // Puts the font of running_ in the atlas, with its theme's icons. Between two ImGui frames, the next one
+  // about to be composed: the drawing of the previous one still names the atlas's textures.
   void follow_font();
+  void load_theme_fonts();  // the atlas is empty
   ImGuiContext* context_ = nullptr;
   std::unique_ptr<LogoTexture> logo_;  // registered with the context: destroyed before it
   SeekPreviews previews_;              // its texture too
+  HomeStills home_stills_;             // the images of the home screen
   NextPreview next_preview_;           // the image of the "Next episode" card
   bool next_goes_on_ = false;          // set_episodes
   panel::State panel_state_;           // the context's io.UserData (panel_style.h)
   Controls controls_;
   UiLook look_;
-  bool applied_ui_scale_ = false;  // apply_scale has set the style once
-  AccentColor applied_accent_ = AccentColor::Cyan;
+  // What apply_scale last made ImGui's style for; scale 0: never.
+  struct StyledFor {
+    float scale = 0.0F;
+    UiTheme theme = UiTheme::Classic;
+    AccentColor accent = AccentColor::Theme;
+    bool operator==(const StyledFor&) const = default;
+  };
+  StyledFor styled_;
   SettingsPanel panel_;
   bool panel_drawn_ = false;  // the panel was in the last composed frame
   PlaySettings running_;

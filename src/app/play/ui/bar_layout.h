@@ -7,6 +7,9 @@ namespace kirari::app::play {
 inline constexpr float kBarPad = 18.0F;  // on each side of the bar
 // The row under the bar: buttons, icons, volume and time by the same factor.
 inline constexpr float kBarRow = 52.0F;
+inline constexpr float kBarZone = 22.0F;  // the height that takes the mouse around the progress bar
+// The whole bar, the room for its hover included.
+inline constexpr float kBarHeight = kBarPad + kBarRow + kBarZone + 8.0F;
 inline constexpr float kVolumeGap = 2.0F;  // between the sound button and its slider
 inline constexpr float kVolumeWidth = 112.0F;
 inline constexpr float kClockGap = 18.0F;     // between the slider and the time

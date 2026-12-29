@@ -69,7 +69,7 @@ bool main_button(const std::string& label, float tall) {
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
                         inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
-  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::on_accent());
   const bool pressed = ImGui::Button(label.c_str(), {0.0F, tall});
   ImGui::PopStyleColor(4);
   return pressed;

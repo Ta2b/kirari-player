@@ -317,6 +317,7 @@ std::vector<Entry> make_schema() {
       // General > Application (general.theme_search, removed, is ignored)
       value("general", "interface_language", A::Live, field(&P::language)),
       value("general", "interface_size", A::Live, field(&P::ui_scale)),
+      named("general", "theme", A::Live, field(&P::theme), kUiThemeCount),
       value("general", "interface_font", A::Live, field(&P::ui_font)),
       named("general", "accent_color", A::Live, field(&P::accent), kAccentColorCount),
       value("general", "reduce_animations", A::Live, field(&P::reduce_motion)),
@@ -478,6 +479,11 @@ std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root
   if (!known_interface_language(s.language))
     return refuse_key(RefusalCode::FieldOutOfRange, "general.interface_language",
                       std::format(": \"{}\"", s.language));
+  // A file without the theme's key dates from the single interface, whose cyan was the default: it becomes
+  // the theme's own accent, which is that cyan in Classic. A hue chosen by hand stays.
+  if (const toml::table* general = root["general"].as_table();
+      (general == nullptr || !general->contains("theme")) && s.accent == AccentColor::Cyan)
+    s.accent = AccentColor::Theme;
   finish_languages(s);
   retire_interpolation(s);  // a choice removed from the menu falls back to the closest one
   return validate(s);

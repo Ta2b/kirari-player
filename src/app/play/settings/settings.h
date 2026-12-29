@@ -60,10 +60,27 @@ std::string_view name(SpanOrder order);  // "auto", the play.toml key
 inline constexpr int kHdrModeCount = 3;
 std::string_view name(HdrMode mode);  // "auto", the play.toml key
 
-// The interface's accent colour (theme.h): the logo's cyan by default, or another hue of the same lightness.
-// Neither green (the recommended), nor amber (warnings), nor red (the brand, an error).
-enum class AccentColor : std::uint8_t { Cyan, Blue, Violet, Sakura };
-inline constexpr int kAccentColorCount = 4;
+// The interface's theme (theme.h): the colours, the shapes, the font and the layout of the playback bar, of
+// the menu and of the screens around them.
+enum class UiTheme : std::uint8_t {
+  Classic,
+  Fluent,
+  Material,
+  Minimal,
+  Adwaita,
+  Salon,
+  Breeze,
+  MacOS,
+  Glass
+};
+inline constexpr int kUiThemeCount = 9;
+std::string_view name(UiTheme theme);   // "classic", the play.toml key
+std::string_view label(UiTheme theme);  // "Classic", for the menu
+
+// The interface's accent colour (theme.h): the theme's own by default, or a hue every theme has. Neither
+// green (the recommended), nor amber (warnings), nor red (an error).
+enum class AccentColor : std::uint8_t { Theme, Cyan, Blue, Violet, Sakura };
+inline constexpr int kAccentColorCount = 5;
 std::string_view name(AccentColor color);   // "cyan", the play.toml key
 std::string_view label(AccentColor color);  // "Cyan", for the menu
 
@@ -129,12 +146,13 @@ struct PlaySettings : ChainSettings {
   // Interface size in percent (kUiScalePercent, ui_scale.h); 0: automatic, the desktop's scale, larger on a
   // big screen that Linux leaves at 100 %. Taken live.
   int ui_scale = 0;
-  // The interface font, a family of the system; empty: the embedded one (ui_fonts.h). Taken live.
+  // The interface font, a family of the system; empty: the theme's, embedded (ui_fonts.h). Taken live.
   std::string ui_font;
-  AccentColor accent = AccentColor::Cyan;  // live
-  bool system_hdr = false;                 // the system's HDR turned on for the duration of playback
-                                           // (playback_hdr.h)
-  bool reduce_motion = false;              // "Reduce animations": instant fades and slides (motion.h)
+  UiTheme theme = UiTheme::Classic;         // live
+  AccentColor accent = AccentColor::Theme;  // live
+  bool system_hdr = false;                  // the system's HDR turned on for the duration of playback
+                                            // (playback_hdr.h)
+  bool reduce_motion = false;               // "Reduce animations": instant fades and slides (motion.h)
   // The graphics card for playback (laptops with two cards): its Vulkan name; empty, libplacebo's choice (the
   // dedicated card first). Changing it restarts the player.
   std::string gpu;

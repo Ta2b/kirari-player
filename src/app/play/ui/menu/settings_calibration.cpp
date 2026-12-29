@@ -42,11 +42,11 @@ namespace {
 ImVec4 color_of(TrialRating rating) {
   switch (rating) {
     case TrialRating::Good:
-      return panel::kGood;
+      return theme::colors().good;
     case TrialRating::Fair:
       return ImVec4{1.0F, 0.62F, 0.25F, 1.0F};
     case TrialRating::Incomplete:
-      return panel::kNote;
+      return theme::colors().text_secondary;
     case TrialRating::Poor:
       break;
   }
@@ -78,7 +78,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
   } else {
     panel::wrapped(profile_line(*profile));
     if (state == ProfileState::Fresh)
-      ImGui::TextColored(panel::kGood, "%s", i18n::tr("Up to date"));
+      ImGui::TextColored(theme::colors().good, "%s", i18n::tr("Up to date"));
     else
       note(profile_reason(state, profile, choices.calibration_host, wanted));
     if (d.preset == Preset::Auto && !auto_follows(choices, d))
@@ -177,7 +177,7 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
         d = candidate_settings(trial.chain, std::move(d), trial_models(trial.chain, r, choices));
         applied = true;
       }
-      if (recommended) panel::badge(i18n::tr("Recommended"), panel::kGood);
+      if (recommended) panel::badge(i18n::tr("Recommended"), theme::colors().good);
       ImGui::PopID();
     }
     ImGui::EndTable();

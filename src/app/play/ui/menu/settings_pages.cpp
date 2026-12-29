@@ -30,7 +30,6 @@
 
 namespace kirari::app::play {
 
-using panel::kWarn;
 using panel::note;
 using panel::section;
 
@@ -57,6 +56,31 @@ PlaySettings chosen_preset(PlaySettings d, Preset preset, const SettingsChoices&
   return d;
 }
 
+std::string preset_text(const PlaySettings& d, Preset preset, const SettingsChoices& choices) {
+  // The preset that carries the machine's level: the name Auto shows in parentheses.
+  constexpr std::array<Preset, kTierCount> kByTier{Preset::Economy, Preset::Fast, Preset::Normal,
+                                                   Preset::Quality, Preset::Ultra};
+  if (preset != Preset::Auto) return std::string(label(preset));
+  if (auto_follows(choices, d.preset == Preset::Auto ? d : chosen_preset(d, Preset::Auto, choices)))
+    return std::string(i18n::tr("Auto (calibrated)"));
+  const auto detected = static_cast<std::size_t>(std::clamp(choices.machine_tier, 0, kTierCount - 1));
+  return i18n::tr_format("Auto ({})", label(kByTier[detected]));
+}
+
+bool preset_options(PlaySettings& d, const SettingsChoices& choices) {
+  bool changed = false;
+  for (int i = 0; i < kPresetCount; ++i) {
+    const auto preset = static_cast<Preset>(i);
+    if (preset == Preset::Custom && d.preset != Preset::Custom) continue;
+    if (!panel::option(preset_text(d, preset, choices).c_str(), preset == d.preset) || preset == d.preset ||
+        preset == Preset::Custom)
+      continue;
+    d = with_preset_chain(chosen_preset(d, preset, choices), choices);
+    changed = true;
+  }
+  return changed;
+}
+
 namespace {
 
 // Video > General: the level, from Economy to Ultra, rebuilds the chain (reduction, SPAN, interpolation) for
@@ -64,25 +88,9 @@ namespace {
 // setting made by hand elsewhere switches to Custom, shown only when it is current.
 void preset_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Preset"));
-  const auto detected = static_cast<Tier>(std::clamp(choices.machine_tier, 0, kTierCount - 1));
-  // The preset that carries the machine's level: the name Auto shows in parentheses.
-  constexpr std::array<Preset, kTierCount> kByTier{Preset::Economy, Preset::Fast, Preset::Normal,
-                                                   Preset::Quality, Preset::Ultra};
-  const auto text = [&](Preset preset) {
-    if (preset != Preset::Auto) return std::string(label(preset));
-    if (auto_follows(choices, d.preset == Preset::Auto ? d : chosen_preset(d, Preset::Auto, choices)))
-      return std::string(i18n::tr("Auto (calibrated)"));
-    return i18n::tr_format("Auto ({})", label(kByTier[static_cast<std::size_t>(detected)]));
-  };
-  if (panel::combo(i18n::tr("Quality preset"), text(d.preset).c_str(),
+  if (panel::combo(i18n::tr("Quality preset"), preset_text(d, d.preset, choices).c_str(),
                    d.preset != panel::defaults().preset)) {
-    for (int i = 0; i < kPresetCount; ++i) {
-      const auto preset = static_cast<Preset>(i);
-      if (preset == Preset::Custom && d.preset != Preset::Custom) continue;
-      if (panel::option(text(preset).c_str(), preset == d.preset) && preset != d.preset &&
-          preset != Preset::Custom)
-        d = with_preset_chain(chosen_preset(d, preset, choices), choices);
-    }
+    preset_options(d, choices);
     ImGui::EndCombo();
   }
   panel::tip(
@@ -240,7 +248,7 @@ bool reset_section(PlaySettings& draft, const SettingsChoices& choices) {
                         "anime list accounts stay connected."),
                panel::Apply::Reload);
   } else {
-    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
     panel::wrapped(
         i18n::tr("Every setting except the interface language goes back to its default; your anime list "
                  "accounts stay connected. Undo brings the settings back until the panel closes."));

@@ -71,6 +71,7 @@ kirari_add_unit_tests(app
     gpu_tier_test.cpp
     graded_outputs_test.cpp
     home_display_test.cpp
+    glass_plan_test.cpp
     home_idle_test.cpp
     hover_ink_test.cpp
     i18n_test.cpp
@@ -191,6 +192,7 @@ kirari_add_unit_tests(app
     tracks_test.cpp
     tsv_store_test.cpp
     ui_fonts_test.cpp
+    ui_theme_test.cpp
     unix_socket_test.cpp
     update_install_test.cpp
     update_outcome_test.cpp

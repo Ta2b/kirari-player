@@ -20,6 +20,9 @@
 #endif
 
 #include "app/play/session/subtitle_fonts.h"
+#include "app/play/settings/settings.h"
+#include "app/play/ui/font_loader.h"
+#include "app/play/ui/theme_fonts.h"
 #include "core/log.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
@@ -209,52 +212,144 @@ bool add_fallback(ImFontAtlas& atlas, FontFile& file) {
                                     &config) != nullptr;
 }
 
-// The font chosen in the settings; flags as add_embedded.
-ImFont* add_chosen(ImFontAtlas& atlas, const FamilyFile& file, int flags) {
-  ImFontConfig config;
-  config.FontNo = static_cast<ImU32>(std::max(file.index, 0)) & 0xFFFFU;  // as add_fallback
-  config.FontDataOwnedByAtlas = false;                                    // file.owner lives in PlayerUi
-  config.FontLoaderFlags = static_cast<unsigned int>(flags);
-  return atlas.AddFontFromMemoryTTF(file.bytes.data(), static_cast<int>(file.bytes.size()), kUiFontSize,
-                                    &config);
-}
-
-// The embedded font; flags: the FreeType loader's (bold), 0 otherwise; merge: behind the chosen one.
-ImFont* add_embedded(ImFontAtlas& atlas, int flags, bool merge) {
+// A font read from memory that outlives the atlas. face: its number in a collection, a variable font's named
+// instance in the high half; flags: the FreeType loader's; merge: behind the font before it.
+ImFont* add_memory(ImFontAtlas& atlas, std::string_view bytes, unsigned face, unsigned flags, bool merge) {
   ImFontConfig config;
   config.MergeMode = merge;
-  config.FontDataOwnedByAtlas = false;  // kUiFontTtf lives as long as the program, ImGui does not write to it
-  config.FontLoaderFlags = static_cast<unsigned int>(flags);
+  config.FontNo = face;
+  config.FontDataOwnedByAtlas = false;
+  config.FontLoaderFlags = flags;
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): ImGui takes a void*, without writing into it
-  void* data = const_cast<char*>(kUiFontTtf.data());
-  return atlas.AddFontFromMemoryTTF(data, static_cast<int>(kUiFontTtf.size()), kUiFontSize, &config);
+  void* data = const_cast<char*>(bytes.data());
+  return atlas.AddFontFromMemoryTTF(data, static_cast<int>(bytes.size()), kUiFontSize, &config);
+}
+
+std::string_view bytes_of(const FamilyFile& file) {
+  return {reinterpret_cast<const char*>(file.bytes.data()), file.bytes.size()};
+}
+
+// The face of the settings' font; as add_fallback, without its named instance.
+unsigned face_of(const FamilyFile& file) {
+  return static_cast<unsigned>(std::max(file.index, 0)) & 0xFFFFU;
+}
+
+// FreeType's face index of a variable font's named instance.
+constexpr unsigned instance(unsigned number) {
+  return number << 16U;
 }
 
 }  // namespace
+
+ThemeFont theme_font(UiTheme theme) {
+  // The instances of theme-fonts: 1 Regular, 2 Medium, 3 SemiBold, 4 Bold.
+  constexpr unsigned kRegular = instance(1);
+  constexpr unsigned kSemiBold = instance(3);
+  constexpr unsigned kBold = instance(4);
+  // Those of the titles' Inter: 1 SemiBold, 2 Bold.
+  constexpr unsigned kInterSemiBold = instance(1);
+  constexpr unsigned kInterBold = instance(2);
+  switch (theme) {
+    case UiTheme::Classic:
+      break;
+    case UiTheme::Fluent:
+#ifdef _WIN32
+      return {.family = "Segoe UI",
+              .ttf = kUiFontTtf,
+              .size = 18.0F,
+              .icons = kIconsFluent,
+              .system = "Segoe UI"};
+#else
+      return {.family = kUiFontFamily,
+              .ttf = kUiFontTtf,
+              .strong_ttf = kFontInterTitles,
+              .strong = kInterSemiBold,
+              .size = 17.0F,
+              .icons = kIconsFluent};
+#endif
+    case UiTheme::Material:
+      return {.family = "Roboto",
+              .ttf = kFontRoboto,
+              .regular = kRegular,
+              .strong = instance(2),
+              .size = 17.0F,
+              .icons = kIconsMaterial};
+    case UiTheme::Minimal:
+      return {.family = "Geist",
+              .ttf = kFontGeist,
+              .regular = kRegular,
+              .strong = kSemiBold,
+              .size = 18.0F,
+              .icons = kIconsMinimal};
+    case UiTheme::Adwaita:
+      return {.family = kUiFontFamily,
+              .ttf = kUiFontTtf,
+              .strong_ttf = kFontInterTitles,
+              .strong = kInterBold,
+              .size = 17.0F,
+              .icons = kIconsAdwaita};
+    case UiTheme::Salon:
+      return {.family = "Figtree",
+              .ttf = kFontFigtree,
+              .regular = instance(2),
+              .strong = kBold,
+              .size = 20.0F,
+              .icons = kIconsSalon};
+    case UiTheme::MacOS:
+    case UiTheme::Glass:
+      return {.family = kUiFontFamily,
+              .ttf = kUiFontTtf,
+              .strong_ttf = kFontInterTitles,
+              .strong = kInterSemiBold,
+              .size = 17.0F,
+              .icons = kIconsGlass};
+    case UiTheme::Breeze:
+      return {.family = "Noto Sans",
+              .ttf = kFontNotoSans,
+              .regular = kRegular,
+              .strong = kSemiBold,
+              .size = 18.0F,
+              .icons = kIconsBreeze};
+  }
+  return {.family = kUiFontFamily,
+          .ttf = kUiFontTtf,
+          .strong_ttf = kFontInterTitles,
+          .strong = kInterSemiBold,
+          .size = kUiFontSize,
+          .icons = {}};
+}
 
 std::vector<FontFile> search_fonts() {
   return find_fonts();
 }
 
-// The embedded font, then FontSearch's fallback fonts. ImGui 1.92 rasterizes at the requested size.
-bool load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& bold,
-                const FamilyFile* chosen) {
-  bold = nullptr;
+// The theme's font, then FontSearch's fallback fonts. ImGui rasterizes at the requested size.
+LoadedFonts load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, const ThemeFont& theme,
+                       const FamilyFile* chosen) {
+  LoadedFonts fonts;
   const auto log = log_channel("app");
   // One byte per pixel instead of four: the atlas only holds coverage, the drawing (placebo_imgui.cpp) reads
   // an r8 texture as the alpha of a white, and every new glyph sends the atlas again.
   atlas.TexDesiredFormat = ImTextureFormat_Alpha8;
 #ifdef KIRARI_WITH_FREETYPE
   // FreeType reads the fonts stb_truetype cannot: OpenType CFF2 and variable fonts (Fedora's Noto Sans CJK).
-  atlas.SetFontLoader(ImGuiFreeType::GetFontLoader());
+  atlas.SetFontLoader(font_loader());
+  constexpr unsigned kIconFlags = ImGuiFreeTypeLoaderFlags_NoHinting;
+  const unsigned regular = theme.regular;
+#else
+  constexpr unsigned kIconFlags = 0;
+  constexpr unsigned regular = 0;  // stb_truetype reads the file's default instance, its Regular
 #endif
-  const bool taken = chosen != nullptr && add_chosen(atlas, *chosen, 0) != nullptr;
-  if (add_embedded(atlas, 0, taken) == nullptr) {
-    if (!taken) atlas.AddFontDefaultVector();
+  fonts.chosen =
+      chosen != nullptr && add_memory(atlas, bytes_of(*chosen), face_of(*chosen), 0, false) != nullptr;
+  if (add_memory(atlas, theme.ttf, regular, 0, fonts.chosen) == nullptr) {
+    if (!fonts.chosen) atlas.AddFontDefaultVector();
     log->error("interface: embedded font unreadable, ImGui vector font");
-    return taken;
+    return fonts;
   }
-  log->info("interface: embedded font {}", kUiFontFamily);
+  log->info("interface: embedded font {}", theme.family);
+  // Inter completes the other themes' fonts: arrows, mathematical signs.
+  if (theme.ttf.data() != kUiFontTtf.data()) add_memory(atlas, kUiFontTtf, 0, 0, true);
   for (FontFile& file : fallbacks) {
     if (add_fallback(atlas, file)) {
       log->info("interface: fallback font {} loaded", file.path);
@@ -263,13 +358,20 @@ bool load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& b
     }
   }
 #ifdef KIRARI_WITH_FREETYPE
-  // The menu tooltip titles: the same font, emboldened by FreeType (panel_tip.cpp).
-  const bool bold_taken =
-      taken && (bold = add_chosen(atlas, *chosen, ImGuiFreeTypeLoaderFlags_Bold)) != nullptr;
-  if (ImFont* embedded = add_embedded(atlas, ImGuiFreeTypeLoaderFlags_Bold, bold_taken); !bold_taken)
-    bold = embedded;
+  // The titles: the theme's own weight, or the same font emboldened by FreeType.
+  if (fonts.chosen)
+    fonts.bold = add_memory(atlas, bytes_of(*chosen), face_of(*chosen), ImGuiFreeTypeLoaderFlags_Bold, false);
+  const bool own_weight = theme.strong != 0;
+  ImFont* strong = add_memory(
+      atlas, theme.strong_ttf.empty() ? theme.ttf : theme.strong_ttf, own_weight ? theme.strong : regular,
+      own_weight ? 0U : unsigned{ImGuiFreeTypeLoaderFlags_Bold}, fonts.bold != nullptr);
+  if (fonts.bold == nullptr) fonts.bold = strong;
 #endif
-  return taken;
+  if (!theme.icons.empty()) {
+    fonts.icons = add_memory(atlas, theme.icons, 0, kIconFlags, false);
+    if (fonts.icons == nullptr) log->error("interface: icon font of the theme unreadable");
+  }
+  return fonts;
 }
 
 }  // namespace kirari::app::play

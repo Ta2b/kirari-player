@@ -24,7 +24,6 @@
 
 namespace kirari::app::play {
 
-using panel::kWarn;
 using panel::note;
 using panel::section;
 
@@ -47,7 +46,7 @@ std::string height_label(int height, ExportSize chain, ExportSize source) {
 
 // What will be missing or wrong in the file, in the menu's warning colour.
 void warning(const std::string& text) {
-  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
   panel::wrapped(text.c_str());
   ImGui::PopStyleColor();
 }
@@ -158,9 +157,9 @@ bool propose_name(ExportDraft& draft, const NameQuestion& asked) {
 
 // A neutral collapsing header: the full accent made it more striking than the Export button.
 bool neutral_header(const char* label) {
-  ImGui::PushStyleColor(ImGuiCol_Header, theme::kRaised);
-  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme::kRaisedHover);
-  ImGui::PushStyleColor(ImGuiCol_HeaderActive, theme::kRaisedActive);
+  ImGui::PushStyleColor(ImGuiCol_Header, theme::colors().raised);
+  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme::colors().raised_hover);
+  ImGui::PushStyleColor(ImGuiCol_HeaderActive, theme::colors().raised_active);
   const bool open = ImGui::CollapsingHeader(label);
   ImGui::PopStyleColor(3);
   return open;
@@ -342,7 +341,7 @@ OutputState output_state(const OutputQuestion& asked) {
 
 void export_experimental_note() {
   note(i18n::tr("The export is not finished yet: a file can come out wrong or the export can stop."));
-  panel::badge(i18n::tr("Experimental"), panel::kExperimental);
+  panel::badge(i18n::tr("Experimental"), theme::colors().warn);
 }
 
 namespace {

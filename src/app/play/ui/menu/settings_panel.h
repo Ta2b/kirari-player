@@ -26,6 +26,7 @@
 #include "app/play/ui/menu/panel_size.h"
 #include "app/play/ui/menu/settings_history.h"
 #include "app/play/ui/menu/settings_system.h"
+#include "app/play/ui/theme.h"
 #include "chain/plan/calibrated_chain.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/precision.h"
@@ -75,6 +76,8 @@ struct SettingsChoices {
   // calibration is not: the preparation stops for it (loading_settings.h).
   bool preparing = false;
   const OpenedChain* chain() const { return opened ? &*opened : nullptr; }
+  // One of the interpolation engines can run.
+  bool interpolates() const { return rife_available || rife_loaded || !gmfss_versions.empty(); }
   std::vector<std::string> rife_models;  // RIFE files of the default model's folder
   std::string default_rife_model;        // the one an empty name designates
   std::string rife_folder;               // the folder of the RIFE (and DistilDRBA) models
@@ -209,6 +212,8 @@ class SettingsPanel {
   std::optional<PanelSpan> span() const {
     return open_ && span_.right > 0.0F ? std::optional(span_) : std::nullopt;
   }
+  // Open over the whole height: where the bar ends beside it, in the previous frame.
+  std::optional<float> beside_sheet(float scale) const;
   // Open: the place of short messages in its footer, in the previous frame.
   std::optional<ToastSlot> toast_slot() const {
     return open_ && toast_slot_.right > toast_slot_.left ? std::optional(toast_slot_) : std::nullopt;
@@ -256,8 +261,55 @@ class SettingsPanel {
                          std::vector<Input>& actions, Result& result, bool& delay_held, bool& sub_delay_held,
                          float footer, float scale, std::int64_t now);
   void grow(bool fixed, float appeared) const;
+  void draw_scrim(float shown, PanelBackdrop backdrop) const;
+  float banner_height(float width, float scale) const;
+  void draw_window_title() const;
+  bool draw_columns(const PlaySettings& running, const SettingsChoices& choices, std::vector<Input>& actions,
+                    Result& result, float scale, std::int64_t now);
+
+  // The menu of the other themes (settings_layout.cpp), in pixels on screen.
+  struct Layout {
+    float left = 0.0F;
+    float top = 0.0F;
+    float right = 0.0F;
+    float bottom = 0.0F;
+    float bar = 0.0F;     // the height of the window's title bar; 0: none
+    float header = 0.0F;  // the height of the strip that holds the title
+    float edge = 0.0F;    // kept free at the edges of the screen
+    float side_right = 0.0F;
+    float page_left = 0.0F;
+    float page_right = 0.0F;
+    float page_top = 0.0F;   // under the strip of its title
+    float foot = 0.0F;       // the height of the row of buttons under the page; 0: none
+    float side_foot = 0.0F;  // the same under the column
+    float pane = 0.0F;       // the width of what explains a setting, at the right; 0: none
+    bool compact = false;    // the column without its names
+    bool titled = true;      // the page's name over it
+    theme::UndoAt undo{};    // where there is room for undo and redo
+  };
+  Layout lay_out(float scale) const;
+  bool draw_layout(const PlaySettings& running, const SettingsChoices& choices, std::vector<Input>& actions,
+                   Result& result, float scale, std::int64_t now);
+  void draw_backdrop(const Layout& at, float scale) const;
+  const char* page_title() const;
+  void draw_side_title(const Layout& at, float scale) const;
+  bool draw_list_nav(const Layout& at, float scale);  // true when what closes there was clicked
+  void draw_list_item(int index, float width, float scale, bool compact);
+  void draw_rail_nav(const Layout& at, float scale);
+  // The strips (settings_strips.cpp); true when what closes there was clicked.
+  bool draw_title_bar(const Layout& at, float scale) const;
+  bool draw_side_close(const Layout& at, float scale) const;
+  bool draw_header(const Layout& at, float scale);
+  void draw_undo_pair(ImVec2 undo_at, ImVec2 redo_at, float side, ImU32 rest = 0);
+  void draw_side_undo(const Layout& at, float scale);
+  void draw_foot(const Layout& at, float scale);
+  float draw_page_parts(const Layout& at, float scale);
+  void draw_explained(const Layout& at, float scale);
+  void go_to(int page);
   // "Undo: Model" and "Redo", which state the setting they take back (settings_history.h), within width.
   void draw_undo_redo(float width);
+  void take_undo_keys();
+  bool exports_from(int page) const;  // the page is Export, and it has something to export
   void draw_footer(const PlaySettings& running, const SettingsChoices& choices, const PlaySettings& before,
                    bool delay_held, bool sub_delay_held, std::vector<Input>& actions, Result& result);
   // What goes through without "Apply" (without a video: almost everything).
@@ -295,6 +347,10 @@ class SettingsPanel {
   float alpha_ = 1.0F;  // the panel's opacity: it fades out while a live slider is held
   PanelSize size_;      // the place chosen during a video; the home screen does not change it
   PanelBackdrop backdrop_ = PanelBackdrop::Video;  // that of the previous frame
+  UiTheme placed_ = UiTheme::Classic;              // the theme size_ is for
+  std::array<float, 2> page_margins_{};            // of the page of the themes that have their own layout
+  float page_width_ = 0.0F;                        // 0: what is left in the window (Classic)
+  int explained_page_ = -1;                        // the page of what is explained beside the settings
   ToastSlot toast_slot_;                           // the footer to the right of Undo and Redo
   PanelSpan span_;                                 // the panel's edges in the previous frame
   std::array<int, 8> category_page_{-1, -1, -1, -1, -1, -1, -1, -1};  // the last tab of each category

@@ -3,6 +3,8 @@
 
 #include <imgui_internal.h>
 
+#include "app/play/ui/glass_shape.h"
+
 namespace kirari::app::play {
 namespace {
 
@@ -28,6 +30,11 @@ void transform_window(const ImGuiWindow* root, ImVec2 pivot, float scale, ImVec2
       const ImVec2 min = moved(command.ClipRect.x, command.ClipRect.y);
       const ImVec2 max = moved(command.ClipRect.z, command.ClipRect.w);
       command.ClipRect = ImVec4(min.x, min.y, max.x, max.y);
+      if (GlassShape* glass = glass_of(*list, command)) {
+        glass->min = moved(glass->min.x, glass->min.y);
+        glass->max = moved(glass->max.x, glass->max.y);
+        glass->round *= scale;
+      }
     }
   }
 }

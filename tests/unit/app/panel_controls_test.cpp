@@ -47,7 +47,7 @@ class MenuFrame {
   MenuFrame() {
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();  // the interface font takes the place of ImGui's
-    load_fonts(*io.Fonts, fallbacks_, state_.bold);
+    state_.bold = load_fonts(*io.Fonts, fallbacks_, theme_font(UiTheme::Classic)).bold;
     unsigned char* pixels = nullptr;
     int side = 0;
     io.Fonts->GetTexDataAsRGBA32(&pixels, &side, &side);
@@ -202,7 +202,7 @@ TEST_CASE("A text wider than its box is broken into lines", "[app][panel]") {
 
 TEST_CASE("A greyed button choice still shows which one is chosen", "[app][panel]") {
   const Frame frame;
-  ImGui::GetStyle().Colors[ImGuiCol_Button] = theme::kRaised;
+  ImGui::GetStyle().Colors[ImGuiCol_Button] = theme::colors().raised;
   constexpr std::array<const char*, 2> kNames{"Steady", "Highest rate"};
   const auto colors = [&](int chosen) {
     std::vector<ImU32> seen;

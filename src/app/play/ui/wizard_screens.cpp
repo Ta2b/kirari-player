@@ -143,7 +143,8 @@ void draw_picture(Wizard& wizard) {
 void draw_comfort(Wizard& wizard) {
   section(i18n::tr("Look"));
   {
-    const FieldRoom room({i18n::tr("Accent colour")});
+    const FieldRoom room({i18n::tr("Theme"), i18n::tr("Accent colour")});
+    theme_combo(wizard.theme);
     accent_combo(wizard.accent);
   }
   panel::check(i18n::tr("Reduce animations"), wizard.reduce_motion, false,
@@ -376,7 +377,7 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
     const MachineCalibration& calibration = **result;
     for (const StageVerdict& stage : stage_verdicts(calibration, view.bench->wish(), view.bench->steady(),
                                                     view.facts.hdr_display && view.bench->grade_played())) {
-      ImGui::TextColored(stage.kept ? panel::kGood : panel::kWarn, "%s",
+      ImGui::TextColored(stage.kept ? theme::colors().good : theme::colors().warn, "%s",
                          stage.kept ? i18n::tr("Kept") : i18n::tr("Removed"));
       ImGui::SameLine();
       ImGui::TextUnformatted(stage.name.c_str());
@@ -426,7 +427,7 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
   // What keeps the engine recommended for this card away (an old driver, a missing module): said here, not
   // only in the log. The first line, the engines kept, says nothing new.
   const std::vector<std::string> engines = engines_summary(view.engines);
-  ImGui::PushStyleColor(ImGuiCol_Text, panel::kWarn);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
   for (std::size_t i = 1; i < engines.size(); ++i) panel::wrapped(engines[i]);
   ImGui::PopStyleColor();
   note(

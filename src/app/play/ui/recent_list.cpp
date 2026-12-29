@@ -119,7 +119,7 @@ std::vector<RecentRow> recent_rows(const std::vector<RecentVideo>& videos) {
   std::vector<RecentRow> rows;
   rows.reserve(videos.size());
   for (const RecentVideo& video : videos) {
-    RecentRow row{.file = video.file, .title = recent_title(video.file)};
+    RecentRow row{.file = video.file, .title = recent_title(video.file), .position_us = video.position_us};
     if (video.duration_us > 0) {
       const std::int64_t left = std::max<std::int64_t>(video.duration_us - video.position_us, 0);
       row.progress = std::clamp(static_cast<float>(video.position_us) / static_cast<float>(video.duration_us),

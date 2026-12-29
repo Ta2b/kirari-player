@@ -54,7 +54,7 @@ TEST_CASE("The subtitles rise with the bar's fade, by steps, not by its whole he
           "[app][controls]") {
   Controls controls;
   controls.activity(10 * kS);
-  const float bar = controls_height(1.0F);
+  const float bar = controls_height({1920.0F, 1080.0F}, 1.0F);
   CHECK(bar_reserve(bar, controls.opacity(10 * kS, false)) == 0);  // the fade starts: nothing reserved yet
   const int half = bar_reserve(bar, controls.opacity(10 * kS + kFadeUs / 2, false));
   CHECK(half > 0);

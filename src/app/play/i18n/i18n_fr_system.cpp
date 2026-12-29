@@ -8,6 +8,30 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kSystemPages{
+    Entry{"The theme's", "Celle du thème"},
+    Entry{"Theme", "Thème"},
+    Entry{"Look of the home screen, of the playback bar and of the menus. Classic is Kirari's own. The "
+          "others follow "
+          "Windows 11 (Fluent), Android and YouTube (Material), mpv's uosc (Minimal), GNOME (Adwaita), a "
+          "television "
+          "(Living room), Apple before and after its glass (macOS, Liquid Glass) and KDE Plasma (Breeze). "
+          "Liquid Glass "
+          "bends and blurs the video behind it at each frame: it asks a little more of the graphics card. "
+          "The change "
+          "shows at once.",
+          "Aspect de l'accueil, de la barre de lecture et des menus. Classique est celui de Kirari. Les "
+          "autres suivent "
+          "Windows 11 (Fluent), Android et YouTube (Material), l'uosc de mpv (Minimal), GNOME (Adwaita), une "
+          "télévision (Salon), Apple avant et après son verre (macOS, Liquid Glass) et KDE Plasma (Breeze). "
+          "Liquid "
+          "Glass déforme et floute la vidéo derrière lui à chaque image : il demande un peu plus à la carte "
+          "graphique. "
+          "Le changement se voit tout de suite."},
+    Entry{"Classic", "Classique"},
+    Entry{"Minimal", "Minimal"},
+    Entry{"Living room", "Salon"},
+    Entry{"Point at a setting to read what it does.", "Pointez un réglage pour lire ce qu'il fait."},
+    Entry{"Close", "Fermer"},
     Entry{"The last update attempt failed: {}", "La dernière tentative de mise à jour a échoué : {}"},
     Entry{"Install automatically", "Installer d'office"},
     Entry{"Ask before installing", "Demander d'abord"},
@@ -260,6 +284,25 @@ constexpr std::array kSystemPages{
     Entry{"Back to Kirari. You can close this tab.", "Retour à Kirari. Vous pouvez fermer cet onglet."},
     Entry{"Weekly", "Chaque semaine"},
     Entry{"Working…", "En cours…"},
+    // The playback bars and the menu of the picture enhancements.
+    Entry{"Picture enhancements", "Améliorations de l'image"},
+    Entry{"Stabilization", "Stabilisation"},
+    Entry{"SERIES", "SÉRIE"},
+    // The home pages.
+    Entry{"Earlier", "Plus tôt"},
+    Entry{"Sound and text", "Son et texte"},
+    Entry{"Up next", "À suivre"},
+    Entry{"Resume", "Reprendre"},
+    Entry{"Start over", "Depuis le début"},
+    Entry{"Places", "Emplacements"},
+    Entry{"All videos", "Toutes les vidéos"},
+    Entry{"Watch videos", "Regarder des vidéos"},
+    Entry{"Drag and drop videos here", "Glissez vos vidéos ici"},
+    Entry{"Open a video, or drop a file on this window.",
+          "Ouvrez une vidéo, ou glissez un fichier sur cette fenêtre."},
+    Entry{"You can also drop a file on this window.",
+          "Vous pouvez aussi glisser un fichier sur cette fenêtre."},
+    Entry{"Drop a file on this window to open it.", "Glissez un fichier sur cette fenêtre pour l'ouvrir."},
 };
 
 }  // namespace

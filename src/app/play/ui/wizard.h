@@ -82,7 +82,8 @@ struct Wizard : PictureTastes {
   // Auto, calibrated or estimated.
   bool by_hand = false;
   // Comfort.
-  AccentColor accent = AccentColor::Cyan;
+  UiTheme theme = UiTheme::Classic;
+  AccentColor accent = AccentColor::Theme;
   bool reduce_motion = false;
   UpdateMode update_mode = UpdateMode::Ask;
   bool make_default = false;  // default video player, asked at the end
