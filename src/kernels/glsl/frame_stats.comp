@@ -181,11 +181,6 @@ void main() {
   float kb = sdr ? KIRARI_KB_BT709 : KIRARI_KB_BT2020;
   float sums[SUMS];
   for (uint s = 0u; s < SUMS; ++s) sums[s] = 0.0;
-  // Each thread counts its own points, added up once: an atomic per point on the same few words makes the
-  // threads wait for one another.
-  uint in_zone[ZONES];
-  for (uint z = 0u; z < ZONES; ++z) in_zone[z] = 0u;
-  uvec4 seen = uvec4(0u);
   for (uint p = tid; p < fw * fh; p += 256u) {
     uint gx = x0 + p % fw, gy = y0 + p / fw;
     vec3 e = encoded(gx, gy);
@@ -198,11 +193,11 @@ void main() {
     atomicAdd(hist_maxrgb[bin_of(code, LINEAR_BINS)], 1u);
     atomicAdd(hist_i[bin_of(ictcp_i(n2020), LINEAR_BINS)], 1u);
     uint zone = ((gy - y0) * uint(KIRARI_FS_ZONES) / fh) * uint(KIRARI_FS_ZONES) + (gx - x0) * uint(KIRARI_FS_ZONES) / fw;
-    ++in_zone[zone];
+    atomicAdd(zone_count[zone], 1u);
     sums[5u + zone] += luma;
-    ++seen.x;
+    atomicAdd(tallies[0], 1u);
     if (maxrgb > KIRARI_FS_BRIGHT_NITS) {
-      ++seen.y;
+      atomicAdd(tallies[1], 1u);
       float around = 0.0;
       for (int dy = -1; dy <= 1; ++dy) {
         for (int dx = -1; dx <= 1; ++dx) {
@@ -212,19 +207,15 @@ void main() {
           around += maxrgb_of(nx, ny);
         }
       }
-      if (maxrgb >= KIRARI_FS_ISOLATED_RATIO * (around / 8.0)) ++seen.z;
+      if (maxrgb >= KIRARI_FS_ISOLATED_RATIO * (around / 8.0)) atomicAdd(tallies[2], 1u);
     }
-    if (is_skin(e)) ++seen.w;
+    if (is_skin(e)) atomicAdd(tallies[3], 1u);
     sums[0] += luma;
     sums[1] += max(0.0, e.b - max(e.r, e.g));
     sums[2] += max(max(e.r, e.g), e.b) - min(min(e.r, e.g), e.b);
     sums[3] += kr * n.r + (1.0 - kr - kb) * n.g + kb * n.b;
     sums[4] += maxrgb;
   }
-  for (uint z = 0u; z < ZONES; ++z)
-    if (in_zone[z] > 0u) atomicAdd(zone_count[z], in_zone[z]);
-  for (uint t = 0u; t < 4u; ++t)
-    if (seen[t] > 0u) atomicAdd(tallies[t], seen[t]);
   float totals[SUMS];
   for (uint s = 0u; s < SUMS; ++s) totals[s] = total(sums[s]);
   barrier();
