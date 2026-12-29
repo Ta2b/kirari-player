@@ -54,6 +54,30 @@ __device__ __forceinline__ uint4 ldg128(const uint4* at) {
   return v;
 }
 
+// 16 bytes on their way to shared memory while the warp goes on: ask() starts the copy, bring() ends it. From
+// sm_80 on, cp.async does it alone, and the waits above tell when it is over. On sm_75 they stop by the
+// registers; there without a source, bring() may write anything.
+class Copy16 {
+ public:
+  __device__ __forceinline__ void ask(std::uint32_t to, const void* from) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
+    cp_async16(to, from, true);
+#else
+    v_ = ldg128(static_cast<const uint4*>(from));
+#endif
+  }
+  __device__ __forceinline__ void bring(std::uint32_t to) const {
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ < 800
+    sts128(to, v_);
+#endif
+  }
+
+ private:
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ < 800
+  uint4 v_;
+#endif
+};
+
 // The 32 bytes around at come to the L2 in the background, if ok.
 __device__ __forceinline__ void prefetch_l2(const void* at, bool ok) {
   asm volatile("{ .reg .pred p;\n setp.ne.u32 p, %0, 0;\n @p prefetch.global.L2 [%1]; }" ::"r"(ok ? 1U : 0U),
@@ -127,6 +151,25 @@ __device__ __forceinline__ void mma_s8(std::uint32_t (&d)[4], const std::uint32_
       "{%0,%1,%2,%3};\n"
       : "+r"(d[0]), "+r"(d[1]), "+r"(d[2]), "+r"(d[3])
       : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
+}
+
+// Two of these tiles side by side, b: b0 and b1 of the first, then of the second. sm_75 only has wmma for
+// them, 16 × 16 outputs by sixteen inputs, whose registers hold what those of mma do.
+__device__ __forceinline__ void mma_s8(std::uint32_t (&d)[2][4], const std::uint32_t (&a)[4],
+                                       const std::uint32_t (&b)[4]) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
+  mma_s8(d[0], a, b[0], b[1]);
+  mma_s8(d[1], a, b[2], b[3]);
+#else
+#pragma unroll
+  for (int k = 0; k < 2; ++k)
+    asm("wmma.mma.sync.aligned.m16n16k16.row.col.s32.s8.s8.s32 {%0,%1,%2,%3,%4,%5,%6,%7}, {%8,%9}, "
+        "{%10,%11}, "
+        "{%0,%1,%2,%3,%4,%5,%6,%7};\n"
+        : "+r"(d[0][0]), "+r"(d[0][1]), "+r"(d[0][2]), "+r"(d[0][3]), "+r"(d[1][0]), "+r"(d[1][1]),
+          "+r"(d[1][2]), "+r"(d[1][3])
+        : "r"(a[2 * k]), "r"(a[2 * k + 1]), "r"(b[k]), "r"(b[2 + k]));
+#endif
 }
 
 // The same over eight inputs, k 0-7: half of the time.

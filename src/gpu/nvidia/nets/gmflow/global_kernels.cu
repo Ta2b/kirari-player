@@ -4,13 +4,13 @@
 #include <cstdint>
 #include <limits>
 
-#include "gpu/nvidia/nets/gmflow/attention.cuh"
 #include "gpu/nvidia/nets/gmflow/kernels.h"
+#include "gpu/nvidia/nets/gmflow/propagation.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace ga = gmflow_attention;
+namespace gp = gmflow_propagation;
 namespace cn = conv_native;
 
 struct Params {
@@ -22,18 +22,18 @@ struct Params {
   int tokens;
 };
 
-constexpr float kScale = ga::kLog2e / 11.313708498984761F;  // 1/√128, in base 2.
+constexpr float kScale = gp::kLog2e / 11.313708498984761F;  // 1/√128, in base 2.
 
-// Loads a tile of tokens, zeros beyond the grid. Same shared stride as the attention's scores.
+// Loads a tile of tokens, zeros beyond the grid. The stride is that of score().
 __device__ __forceinline__ void issue_tile(__half* shared, const __half* input, int begin, int tokens) {
   const int chunk = static_cast<int>(threadIdx.x) & 15;
-  for (int row = static_cast<int>(threadIdx.x) >> 4; row < ga::kRows; row += ga::kThreads / 16) {
+  for (int row = static_cast<int>(threadIdx.x) >> 4; row < gp::kRows; row += gp::kThreads / 16) {
     const bool valid = begin + row < tokens;
     const auto token = static_cast<std::int64_t>(valid ? begin + row : 0);
-    cn::cp_async16(cn::smem_u32(shared + row * ga::kLds + chunk * 8), input + token * ga::kD + chunk * 8,
+    cn::cp_async16(cn::smem_u32(shared + row * gp::kLds + chunk * 8), input + token * gp::kD + chunk * 8,
                    valid);
   }
-  ga::cp_async_commit();
+  gp::cp_async_commit();
 }
 
 struct Row {
@@ -43,8 +43,30 @@ struct Row {
   float y = 0.F;
 };
 
+// S = Q Kᵀ of a tile for the warp's 16 queries: q the A fragments of Q (8 steps over the channels), sk the K
+// tile.
+template <int Groups>
+__device__ __forceinline__ void score(cn::Frag<cn::Acc::kF32> (&s)[Groups],
+                                      const std::uint32_t (&q)[gp::kSteps][4], const __half* sk, int lane) {
+#pragma unroll
+  for (int nt = 0; nt < Groups; ++nt) s[nt].clear();
+  // ldmatrix.x4: keys 16 · np + (lane / 16) · 8 + lane mod 8, channels 16 · ks + ((lane / 8) mod 2) · 8.
+  const std::uint32_t base =
+      cn::smem_u32(sk) +
+      static_cast<std::uint32_t>((((lane >> 4) * 8 + (lane & 7)) * gp::kLds + ((lane >> 3) & 1) * 8) * 2);
+#pragma unroll
+  for (int ks = 0; ks < gp::kSteps; ++ks)
+#pragma unroll
+    for (int np = 0; np < Groups / 2; ++np) {
+      std::uint32_t b[4];
+      cn::ldmatrix4(b, base + static_cast<std::uint32_t>((np * 16 * gp::kLds + ks * 16) * 2));
+      s[2 * np].mma(q[ks], b[0], b[1]);
+      s[2 * np + 1].mma(q[ks], b[2], b[3]);
+    }
+}
+
 // Four threads of a row keep their FP32 shares of the denominator and the two numerators.
-__device__ __forceinline__ void accumulate(Row& row, const cn::Frag<ga::Acc::kF32> (&scores)[8],
+__device__ __forceinline__ void accumulate(Row& row, const cn::Frag<cn::Acc::kF32> (&scores)[8],
                                            const float2* values, int left, int h, int lane) {
   const int t = lane & 3;
   float s[16];
@@ -79,32 +101,32 @@ __device__ __forceinline__ float2 coords(int token, int width) {
 }
 
 template <bool kPropagation>
-__global__ void __launch_bounds__(ga::kThreads) global_kernel(Params p) {
-  __shared__ __align__(16) __half shared[ga::kRows * ga::kLds];
-  __shared__ float2 values[ga::kRows];
+__global__ void __launch_bounds__(gp::kThreads) global_kernel(Params p) {
+  __shared__ __align__(16) __half shared[gp::kRows * gp::kLds];
+  __shared__ float2 values[gp::kRows];
   const int tid = static_cast<int>(threadIdx.x);
   const int warp = tid >> 5, lane = tid & 31;
   const int direction = static_cast<int>(blockIdx.y);
-  const int first = static_cast<int>(blockIdx.x) * ga::kRows;
-  const auto plane = static_cast<std::int64_t>(p.tokens) * ga::kD;
+  const int first = static_cast<int>(blockIdx.x) * gp::kRows;
+  const auto plane = static_cast<std::int64_t>(p.tokens) * gp::kD;
   const __half* q = p.query + direction * plane;
   const __half* k = p.keys + (kPropagation ? direction : direction ^ 1) * plane;
   issue_tile(shared, q, first, p.tokens);
-  ga::cp_async_wait<0>();
+  gp::cp_async_wait<0>();
   __syncthreads();
-  std::uint32_t query[ga::kSteps][4];
+  std::uint32_t query[gp::kSteps][4];
   const auto base = cn::smem_u32(shared) +
-                    static_cast<std::uint32_t>(((warp * 16 + (lane & 15)) * ga::kLds + (lane >> 4) * 8) * 2);
+                    static_cast<std::uint32_t>(((warp * 16 + (lane & 15)) * gp::kLds + (lane >> 4) * 8) * 2);
 #pragma unroll
-  for (int step = 0; step < ga::kSteps; ++step)
+  for (int step = 0; step < gp::kSteps; ++step)
     cn::ldmatrix4(query[step], base + static_cast<std::uint32_t>(step * 32));
   __syncthreads();
 
   Row row[2];
-  for (int from = 0; from < p.tokens; from += ga::kRows) {
+  for (int from = 0; from < p.tokens; from += gp::kRows) {
     issue_tile(shared, k, from, p.tokens);
-    ga::cp_async_wait<0>();
-    if (tid < ga::kRows) {
+    gp::cp_async_wait<0>();
+    if (tid < gp::kRows) {
       const int key = from + tid;
       float2 v = make_float2(0.F, 0.F);
       if (key < p.tokens) {
@@ -116,8 +138,8 @@ __global__ void __launch_bounds__(ga::kThreads) global_kernel(Params p) {
       values[tid] = v;
     }
     __syncthreads();
-    cn::Frag<ga::Acc::kF32> scores[8];
-    ga::scores(scores, query, shared, lane);
+    cn::Frag<cn::Acc::kF32> scores[8];
+    score(scores, query, shared, lane);
     const int left = p.tokens - from;
     accumulate(row[0], scores, values, left, 0, lane);
     accumulate(row[1], scores, values, left, 1, lane);
@@ -148,7 +170,7 @@ template <bool kPropagation>
 cudaError_t launch(cudaStream_t stream, const void* query, const void* keys, const void* flow, int height,
                    int width, void* out) {
   const auto tokens = static_cast<std::int64_t>(height) * width;
-  if (height < 1 || width < 1 || tokens > std::numeric_limits<int>::max() - ga::kRows ||
+  if (height < 1 || width < 1 || tokens > std::numeric_limits<int>::max() - gp::kRows ||
       !aligned(query, 16) || !aligned(keys, 16) || !aligned(out, alignof(float2)) ||
       (kPropagation && (!aligned(flow, alignof(float2)) || flow == out)) || query == out || keys == out)
     return cudaErrorInvalidValue;
@@ -158,8 +180,8 @@ cudaError_t launch(cudaStream_t stream, const void* query, const void* keys, con
                       .out = static_cast<float2*>(out),
                       .width = width,
                       .tokens = static_cast<int>(tokens)};
-  const auto blocks = static_cast<unsigned>((params.tokens + ga::kRows - 1) / ga::kRows);
-  global_kernel<kPropagation><<<dim3(blocks, 2), ga::kThreads, 0, stream>>>(params);
+  const auto blocks = static_cast<unsigned>((params.tokens + gp::kRows - 1) / gp::kRows);
+  global_kernel<kPropagation><<<dim3(blocks, 2), gp::kThreads, 0, stream>>>(params);
   return cudaGetLastError();
 }
 

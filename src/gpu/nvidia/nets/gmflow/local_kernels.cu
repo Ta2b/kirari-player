@@ -12,23 +12,23 @@
 #include <cuda_fp16.h>
 #include <limits>
 
-#include "gpu/nvidia/nets/gmflow/attention.cuh"
 #include "gpu/nvidia/nets/gmflow/kernels.h"
+#include "gpu/nvidia/nets/gmflow/propagation.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace ga = gmflow_attention;
+namespace gp = gmflow_propagation;
 namespace cn = conv_native;
 
 constexpr int kThreads = 128, kWarps = kThreads / 32;
 constexpr int kSide = 16;    // tokens of a warp
 constexpr int kAcross = 24;  // neighbours of a row that a warp needs, three n8 tiles
 constexpr int kStageRows = 2;
-constexpr int kStageBytes = kStageRows * kAcross * ga::kLds * 2;
+constexpr int kStageBytes = kStageRows * kAcross * gp::kLds * 2;
 constexpr int kBuffers = 3;  // the last one first holds the tokens of the block
-constexpr int kSharedBytes = (kBuffers - 1) * kStageBytes + kWarps * kSide * ga::kLds * 2;
-constexpr float kScale = ga::kLog2e / 11.313708498984761F;  // 1/√128, in base 2.
+constexpr int kSharedBytes = (kBuffers - 1) * kStageBytes + kWarps * kSide * gp::kLds * 2;
+constexpr float kScale = gp::kLog2e / 11.313708498984761F;  // 1/√128, in base 2.
 static_assert(kWarps * kSide >= kStageRows * kAcross);
 
 struct Params {
@@ -59,14 +59,14 @@ __device__ __forceinline__ void call(std::uint32_t to, const __half* tokens, con
     const int x = x0 + i % Columns, y = y0 + i / Columns;
     const bool ok = p.has(x, y);
     const auto at = ok ? static_cast<std::int64_t>(y) * p.width + x : 0;
-    cn::cp_async16(to + static_cast<std::uint32_t>((i * ga::kLds + chunk * 8) * 2),
-                   tokens + at * ga::kD + chunk * 8, ok);
+    cn::cp_async16(to + static_cast<std::uint32_t>((i * gp::kLds + chunk * 8) * 2),
+                   tokens + at * gp::kD + chunk * 8, ok);
   }
 }
 
 // Adds to the token of half h of the products the neighbours of a row, `down` rows below it.
 template <bool kPropagation>
-__device__ __forceinline__ void add(Share& share, const cn::Frag<ga::Acc::kF32> (&scores)[kAcross / 8], int h,
+__device__ __forceinline__ void add(Share& share, const cn::Frag<cn::Acc::kF32> (&scores)[kAcross / 8], int h,
                                     const Params& p, const float2* flow, int x0, int y, int down) {
   constexpr int kRadius = kPropagation ? 1 : 4;
   const int lane = static_cast<int>(threadIdx.x) & 31, t = lane & 3;
@@ -117,27 +117,27 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
   const int x0 = static_cast<int>(blockIdx.x) * kSide, y0 = static_cast<int>(blockIdx.y) * kWarps;
   const auto base = static_cast<std::int64_t>(blockIdx.z) * p.width * p.height;
-  const __half* const keys = p.keys + base * ga::kD;
+  const __half* const keys = p.keys + base * gp::kD;
   const float2* const flow = p.flow + base;
   const auto stage = [&](int s) {
     if (s < kStages)
       call<kAcross, kStageRows>(shared + static_cast<std::uint32_t>(s % kBuffers * kStageBytes), keys, p,
                                 x0 - kRadius, y0 - kRadius + s * kStageRows);
-    ga::cp_async_commit();
+    gp::cp_async_commit();
   };
 
   const std::uint32_t own = shared + static_cast<std::uint32_t>((kBuffers - 1) * kStageBytes);
-  call<kSide, kWarps>(own, p.query + base * ga::kD, p, x0, y0);
+  call<kSide, kWarps>(own, p.query + base * gp::kD, p, x0, y0);
   stage(0);
   stage(1);
-  ga::cp_async_wait<1>();
+  gp::cp_async_wait<1>();
   __syncthreads();
-  std::uint32_t query[ga::kSteps][4];
+  std::uint32_t query[gp::kSteps][4];
 #pragma unroll
-  for (int k = 0; k < ga::kSteps; ++k)
+  for (int k = 0; k < gp::kSteps; ++k)
     cn::ldmatrix4(query[k],
                   own + static_cast<std::uint32_t>(
-                            ((warp * kSide + (lane & 15)) * ga::kLds + (lane >> 4) * 8 + k * 16) * 2));
+                            ((warp * kSide + (lane & 15)) * gp::kLds + (lane >> 4) * 8 + k * 16) * 2));
   __syncthreads();
   stage(2);
 
@@ -152,16 +152,16 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
       // ldmatrix.x4: the eight keys of an n8 tile, by the channels of two k steps.
       const std::uint32_t tile =
           shared + static_cast<std::uint32_t>(s % kBuffers * kStageBytes +
-                                              ((r * kAcross + (lane & 7)) * ga::kLds + (lane >> 3) * 8) * 2);
-      cn::Frag<ga::Acc::kF32> scores[kAcross / 8];
+                                              ((r * kAcross + (lane & 7)) * gp::kLds + (lane >> 3) * 8) * 2);
+      cn::Frag<cn::Acc::kF32> scores[kAcross / 8];
 #pragma unroll
       for (auto& one : scores) one.clear();
 #pragma unroll
-      for (int k = 0; k < ga::kSteps; k += 2)
+      for (int k = 0; k < gp::kSteps; k += 2)
 #pragma unroll
         for (int nt = 0; nt < kAcross / 8; ++nt) {
           std::uint32_t b[4];
-          cn::ldmatrix4(b, tile + static_cast<std::uint32_t>((nt * 8 * ga::kLds + k * 16) * 2));
+          cn::ldmatrix4(b, tile + static_cast<std::uint32_t>((nt * 8 * gp::kLds + k * 16) * 2));
           scores[nt].mma(query[k], b[0], b[1]);
           scores[nt].mma(query[k + 1], b[2], b[3]);
         }
@@ -169,7 +169,7 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
       for (int h = 0; h < 2; ++h) add<kPropagation>(share[h], scores, h, p, flow, x0, y, down);
     }
     if (s + 1 == kStages) break;
-    ga::cp_async_wait<1>();
+    gp::cp_async_wait<1>();
     __syncthreads();
     stage(s + kBuffers);
   }
@@ -202,7 +202,7 @@ cudaError_t launch(cudaStream_t stream, const void* query, const void* keys, con
       query == out || keys == out || (kPropagation && flow == out))
     return cudaErrorInvalidValue;
   const auto* q = static_cast<const __half*>(query);
-  const auto* k = kPropagation ? static_cast<const __half*>(keys) : q + 2 * area * ga::kD;
+  const auto* k = kPropagation ? static_cast<const __half*>(keys) : q + 2 * area * gp::kD;
   const Params p{q, k, static_cast<const float2*>(flow), static_cast<float2*>(out), height, width};
   const dim3 grid(static_cast<unsigned>((width + kSide - 1) / kSide),
                   static_cast<unsigned>((height + kWarps - 1) / kWarps), 2);

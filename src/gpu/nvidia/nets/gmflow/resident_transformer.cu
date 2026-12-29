@@ -1,4 +1,4 @@
-// GMFlow's transformer through the kernels that keep one block per SM, from the RTX 30 on
+// GMFlow's transformer through the kernels that keep one block per SM
 // (docs/cuda-kernels.md): the projections (nets/gmflow/project.cuh), the attention on whole regions
 // (nets/gmflow/window_attention.cuh) and the MLP (nets/gmflow/dense.cuh), at one scale.
 //
@@ -86,9 +86,15 @@ Words projection(const onnx::GmflowAttentionLayer& self, const onnx::GmflowAtten
   return out;
 }
 // What the self-attention multiplies its results by, in the order that its norm has left them.
-Words next_queries(const onnx::GmflowAttentionLayer& cross) {
+Words next_queries(const onnx::GmflowAttentionLayer& cross, bool async) {
   const std::vector<float> of = queries(cross);
   Words out;
+  if (!async) {
+    for (int n = 0; n < kModel / 16; ++n)
+      for (int k = 0; k < kModel / 16; ++k)
+        put(out, n, k, [&](int to, int in) { return of[at(to * kModel + channel(in))]; });
+    return out;
+  }
   for (int to = 0; to < kModel; ++to)
     for (int n = 0; n < kModel; n += 2)
       out.push_back(halves(of[at(to * kModel + channel(n))], of[at(to * kModel + channel(n + 1))]));
@@ -106,14 +112,15 @@ Words half_norm(const onnx::GmflowAttentionLayer& a) {
 }
 
 // A stage of the MLP: 16 inputs by 64 outputs for a tick of W1, 16 by 128 for two ticks of W2.
-void put_stage(Words& out, const Stage& s, const onnx::GmflowMlpLayer& from) {
+void put_stage(Words& out, const Stage& s, const onnx::GmflowMlpLayer& from, bool async) {
   if (s.slice < 0 || s.slice == kHidden / kSlice) {
     out.resize(out.size() + kStageBytes / 4);  // no such slice
   } else if (!s.second) {
     for (int k = 4 * s.index; k < 4 * s.index + 4; ++k)
       for (int n = 0; n < kSlice / 16; ++n)
-        put(out, n, k,
-            [&](int to, int in) { return from.w1[at((s.slice * kSlice + to) * 2 * kModel + in)]; });
+        put(out, n, k, [&](int to, int in) {
+          return from.w1[at((s.slice * kSlice + to) * 2 * kModel + (async ? in : loaded_channel(in)))];
+        });
   } else {
     for (int k = 2 * s.index; k < 2 * s.index + 2; ++k)
       for (int n = 0; n < kModel / 16; ++n)
@@ -165,8 +172,8 @@ constexpr Costs kDenseCosts{.finish = .5, .cut = .1, .least = 1};
 
 class ResidentTransformer final : public GmflowTransformerNet {
  public:
-  ResidentTransformer(int images, int tokens, std::size_t bytes)
-      : GmflowTransformerNet(bytes, bytes), images_(images), tokens_(tokens) {}
+  ResidentTransformer(int images, int tokens, std::size_t bytes, bool async)
+      : GmflowTransformerNet(bytes, bytes), images_(images), tokens_(tokens), async_(async) {}
 
   bool build(const onnx::GmflowAttention& attention, const onnx::GmflowMlp& mlp, int splits, int height,
              int width, const bands::Card& card, std::string& error) {
@@ -181,14 +188,14 @@ class ResidentTransformer final : public GmflowTransformerNet {
 
  private:
   // Beyond the 48 KB that a launch may ask for by default.
-  static cudaError_t shared_memory() {
+  cudaError_t shared_memory() const {
     const auto allow = [](auto* kernel, std::uint32_t bytes) {
       return cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize,
                                   static_cast<int>(bytes));
     };
     for (const cudaError_t e :
-         {allow(project, kProjectBytes), allow(gmflow::attend<false>, kAttentionBytes<false>),
-          allow(gmflow::attend<true>, kAttentionBytes<true>), allow(dense, kDenseBytes)})
+         {allow(project, kProjectBytes), allow(gmflow::attend<false>, attention_bytes(false, async_)),
+          allow(gmflow::attend<true>, attention_bytes(true, async_)), allow(dense, dense_bytes(async_))})
       if (e != cudaSuccess) return e;
     return cudaSuccess;
   }
@@ -204,7 +211,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
       const onnx::GmflowAttentionLayer &self = attention.layers[2 * i], &cross = attention.layers[2 * i + 1];
       Attention& to = attention_[i];
       for (const cudaError_t e : {send(to.projection, projection(self, cross, attention.centres[i])),
-                                  send(to.next_queries, next_queries(cross)),
+                                  send(to.next_queries, next_queries(cross, async_)),
                                   send(to.norm[0], half_norm(self)), send(to.norm[1], half_norm(cross))})
         if (e != cudaSuccess) return e;
     }
@@ -213,7 +220,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
       const onnx::GmflowMlpLayer& from = mlp.layers[i];
       Words stages, norm;
       for (int place = 0; place < (kHidden / kSlice + 1) * kStages; ++place)
-        put_stage(stages, stored_at(place), from);
+        put_stage(stages, stored_at(place), from, async_);
       put_norm(norm, from.gamma, from.beta);
       if (const auto e = send(dense_[i].weights, stages); e != cudaSuccess) return e;
       if (const auto e = send(dense_[i].norm, norm); e != cudaSuccess) return e;
@@ -299,9 +306,11 @@ class ResidentTransformer final : public GmflowTransformerNet {
                              .epsilon = epsilon_,
                              .zero = 0};
     };
-    gmflow::attend<true><<<wave.attention[0].blocks, kThreads, kAttentionBytes<true>, stream>>>(on(0));
+    gmflow::attend<true>
+        <<<wave.attention[0].blocks, kThreads, attention_bytes(true, async_), stream>>>(on(0));
     // Its residual comes with the MLP.
-    gmflow::attend<false><<<wave.attention[1].blocks, kThreads, kAttentionBytes<false>, stream>>>(on(1));
+    gmflow::attend<false>
+        <<<wave.attention[1].blocks, kThreads, attention_bytes(false, async_), stream>>>(on(1));
   }
 
   // scratch: what the cross-attentions of a block leave.
@@ -312,21 +321,23 @@ class ResidentTransformer final : public GmflowTransformerNet {
       const Grid& grid = grids_[at(block % 2)];
       for (const WaveTables& wave : grid.waves) attend(stream, block, grid, wave, current, x, message);
       const Dense& d = dense_[at(block)];
-      dense<<<parts_.blocks, kThreads, kDenseBytes, stream>>>({.x = x,
-                                                               .message = message,
-                                                               .blocks = table<Block>(parts_.at[0]),
-                                                               .parts = table<Part>(parts_.at[1]),
-                                                               .weights = d.weights.as<const uint4>(),
-                                                               .norm = d.norm.as<const uint4>(),
-                                                               .left = left(),
-                                                               .tokens = images_ * tokens_,
-                                                               .epsilon = d.epsilon});
+      dense<<<parts_.blocks, kThreads, dense_bytes(async_), stream>>>({.x = x,
+                                                                       .message = message,
+                                                                       .blocks = table<Block>(parts_.at[0]),
+                                                                       .parts = table<Part>(parts_.at[1]),
+                                                                       .weights = d.weights.as<const uint4>(),
+                                                                       .norm = d.norm.as<const uint4>(),
+                                                                       .left = left(),
+                                                                       .tokens = images_ * tokens_,
+                                                                       .epsilon = d.epsilon,
+                                                                       .zero = 0});
       current = x;
     }
     return cudaGetLastError();
   }
 
   int images_, tokens_, sms_ = 0;
+  bool async_;                         // kAsync of the card
   float epsilon_ = 0.F, score_ = 0.F;  // log2(e) / √128, by which the products of q and k are multiplied
   std::vector<Attention> attention_;
   std::vector<Dense> dense_;
@@ -352,7 +363,15 @@ std::unique_ptr<GmflowTransformerNet> make_resident_transformer(const onnx::Gmfl
     error = "GMFlow transformer: tokens, windows, shifts or hidden layer";
     return nullptr;
   }
-  auto net = std::make_unique<ResidentTransformer>(images, tokens, at(images) * at(tokens) * kModel * 2);
+  int device = 0, major = 0;
+  if (cudaGetDevice(&device) != cudaSuccess ||
+      cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) != cudaSuccess) {
+    static_cast<void>(cudaGetLastError());
+    error = "GMFlow transformer: the card does not say its generation";
+    return nullptr;
+  }
+  auto net =
+      std::make_unique<ResidentTransformer>(images, tokens, at(images) * at(tokens) * kModel * 2, major >= 8);
   if (!net->build(attention, mlp, splits, height, width, card, error)) return nullptr;
   return net;
 }

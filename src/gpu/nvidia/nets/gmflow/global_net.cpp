@@ -1,6 +1,6 @@
 // GMFlow's global matching and the propagation of its flow under CUDA (net.h): the weights checked, then the
 // version of the card, that of resident_global.cu or, on an RTX 20, the launches of global_kernels.cu and the
-// projections of the transformer's GEMM (attention_net.cu). Reference: GMFlow (arXiv 2111.13680).
+// projections of propagation_net.cu. Reference: GMFlow (arXiv 2111.13680).
 #include <cstdint>
 #include <limits>
 #include <utility>

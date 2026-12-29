@@ -27,8 +27,8 @@ clock that its 70 W allow. *Before*: the kernels that the cards other than the R
 | one more image | 6.72 | 2.86 | 1.41 | 5.10 | 1.92 | 12.1 | 5.76 | 2.85 |
 | DistilDRBA, next trio |  | 1.23 | 0.77 | 1.92 | 0.76 |  | 1.99 | 1.28 |
 | one more image | 3.18 | 0.96 | 0.61 | 1.50 | 0.59 | 2.67 | 1.62 | 1.05 |
-| GMFSS, first pair | 120 | 45.2 | 20.3 | 93.5 | 32.8 | 277 | 258.3 | 98.8 |
-| a pair that follows |  | 40.1 | 17.57 | 84.7 | 28.7 |  | 235.6 | 89.8 |
+| GMFSS, first pair | 120 | 45.2 | 20.3 | 93.5 | 32.8 | 277 | 124.4 | 54.3 |
+| a pair that follows |  | 40.1 | 17.57 | 84.7 | 28.7 |  | 101.2 | 43.7 |
 | a created image | 108 | 27.0 | 13.38 | 48.1 | 19.04 | 147 | 112.4 | 51.4 |
 
 *First pair*, or *first image of a pair*: with the encoding of an image that the pair before did not leave. *Next trio*,
@@ -423,8 +423,8 @@ the blocks before had given. At 1080p (images of 960 × 544), by created image: 
 pictures at two instants (L4), its image has 71.2 to 81.3 dB, 74.2 on average, against 71.5 to 81.3, and 74.4, before.
 f16 sums in the assembly of the last two blocks, as RIFE's, would leave 73.2 on average, for no time (L4).
 
-**GMFlow's transformer**, 833 of the pair's 1,042 GMAC at 1080p, has kernels of its own from the RTX 30 on, one block
-of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
+**GMFlow's transformer**, 833 of the pair's 1,042 GMAC at 1080p, has kernels of its own, one block of eight warps
+per SM (`nets/gmflow/resident_transformer.cu`):
 
 - the attention goes by regions rather than by masked windows (`windows.h`): the mask hid 44 % of the products of the
   shifted layers at the eighth, 12 % at the quarter. A warp keeps 32 queries and their sums in its registers, the keys
@@ -445,8 +445,13 @@ of eight warps per SM (`nets/gmflow/resident_transformer.cu`):
 - the work of a launch is cut so that the SMs finish together (`shares.h`): a pass begun by one is finished by a later
   one, which adds up what the others left. The warps of a block take turns without stopping (`kernels/turns.cuh`).
 
-`gmflow_windows_test.cpp` replays these orders on the host. An RTX 20 keeps the layers of `attention_net.cu` and
-`mlp_net.cu`.
+`gmflow_windows_test.cpp` replays these orders on the host.
+
+An RTX 20 runs the same kernels, with less shared memory and no copy in the background: a thread asks for its bytes into
+registers and writes them to shared memory a few products later (`ptx::Copy16`). Its products take 8 inputs in FP16 and
+16 in 8 bits. The tokens of the MLP stay in registers and its weights come by a ring of seven stages, read in halves:
+reading eight inputs from shared memory takes as long as their product. The weights of the next queries come from the
+card's memory. On a T4 at 900 MHz, at 1080p, the six blocks take 10.1 ms at the eighth and 51.7 at the quarter.
 
 **GMFlow's backbone**, from the RTX 30 on, makes its 3 × 3 by the same resident Winograd, an image at a time
 (`nets/gmflow/backbone_units.cu`). A layer normalizes and rectifies its input as it enters, and adds up what it writes
@@ -486,7 +491,7 @@ refines the flow once there, then eight times at an eighth:
   round of the SMs (`attend.cu`).
 
 At 1080p on an L4 at 900 MHz, a pair that follows takes GMFSS 16.4 ms instead of 39.9 with GMFlow, a first pair 20.4
-instead of 45.0; on a T4, 48.9 instead of 234 and 63.9 instead of 257. Against ONNX Runtime in FP32, four pairs of
+instead of 45.0; on a T4, 48.9 instead of 101 and 63.9 instead of 124. Against ONNX Runtime in FP32, four pairs of
 real 720p pictures at two instants: 65.0 to 72.1 dB. Beyond 2560 × 1080, on the scene of the verdict, the network
 itself, in FP32, finds motions wrong by over a hundred pixels.
 
@@ -552,7 +557,7 @@ f16 elsewhere.
 | RIFE's assembly of the blocks that read the image at full and half size (`nets/rife/glue.cuh`) | f16; f32 at the quarter and the eighth | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.5 to 80.7 dB, against 69.5 to 81.5 with f32 sums everywhere; 4.22 lite 74.6 to 80.5, against 74.7 to 81.1. The worst square of 64 pixels: 64.3 and 61.6 dB, against 66.0 and 66.9 | above; f32 sums here and in the residual layers, an instant at 1080p +22 % for 4.25, +18 % for 4.22 lite (L4), +50 and +37 % at the f32 rate of a GeForce. Here alone, +0.7 % for 4.25 at that rate, for 0.1 dB on average over six real 720p pairs: not kept | the same |
 | Second convolutions of 16 and 32 inputs (`kernels/conv/down.cuh`), heads of RIFE's last two blocks (`nets/rife/head.cuh`) | f16; f32 for the layers of the blocks before | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.4 to 80.5 dB, against 69.5 to 80.7 with f32 sums everywhere; 4.22 lite 74.5 to 80.3, against 74.5 to 78.6. The worst square of 64 pixels: 64.9 and 64.0 dB, against 60.5 and 64.0 | above; f32 sums there, +2 % on an instant of 4.25 at 1080p at the f32 rate of a GeForce. f16 before them too would take 3 % off it, and leave 49.7 dB on the hardest image of the verdict at twelve sizes, against 51.8: not kept | the same |
 | GMFlow from the RTX 30 on (`nets/gmflow`) | f16, input transform and transformed weights in f16, the MLP's second layer over 128 hidden channels at most, then f32; the queries and the keys of the attentions, the tokens of the global matching in 8 bits, each with its own scale; f32 in the softmaxes, the norms and the local matching | against ONNX Runtime in FP32, the whole pair, four pairs of real 720p pictures that move (L4): created frame 65.7 to 72.3 dB, the flow wrong by 0.007 to 0.018 pixel on average; 70.0 to 73.3 dB with f32 sums everywhere. Not kept, simulated on the same pairs: the MLP or the values of the attentions in 8 bits, three times that error in the flow | above; the former layers of the transformer in f32 sums, +47 % on the pair at 1080p (L4) | the same |
-| GMFlow's transformer on an RTX 20, the quarter (`nets/gmflow/attention_net.cu`, `mlp_net.cu`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | the same |
+| GMFlow's transformer on an RTX 20 (`nets/gmflow/dense.cuh`) | as above, but f16 for all the sums of the MLP's second layer | against the Vulkan reference, 1080p (T4): created frame 56.6 to 60.2 dB | not measured: the registers do not hold these sums in f32 | the same |
 | The final warp (`kernels/warp`) | f16 over the points of a Catmull-Rom read, whose rows were added in f32; the motion between its points by the texture units, whose weights have 8 bits | against the CPU reference, in the 16-bit ring, a drawn scene from 1080p to 4K (L4): 71.5 dB at the instant and 72.0 from the middle, against 75.4 and 75.3 before; 0.3 dB less with the poses kept | −16 to −23 % of the warp to 4K at 900 MHz, −6 to −14 % at 1,620 MHz (L4) | the same |
 
 Decision (audit 5, G04), without a new measurement: SPAN's vertical Winograd is kept; it only runs on the

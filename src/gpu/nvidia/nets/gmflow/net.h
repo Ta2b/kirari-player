@@ -1,9 +1,7 @@
-// Sections: Attention; Backbone; Convex upsampling; Global matching; MLP; Propagation; Transformer.
+// The parts of native GMFlow (docs/cuda-kernels.md), chained for the pair's flow by pair_flow_net.h. Without
+// std::expected, because nvcc reads this header in C++20.
 //
-// The attention layers of native GMFlow's transformer (docs/cuda-kernels.md): a layer of the plan of
-// onnx/gmflow_attention.h run by the kernels of nets/gmflow/attention.cuh (the QKV GEMM, then the attention
-// fused with the merge, the LayerNorm and the residual). GmflowTransformerNet chains it with the MLP for the
-// pair's flow (pair_flow_net.h). Without std::expected, because nvcc reads this header in C++20.
+// Sections: Backbone; Convex upsampling; Global matching; Propagation; Transformer.
 
 #pragma once
 
@@ -19,32 +17,6 @@
 #include "onnx/gmflow_mlp_plan.h"
 #include "onnx/gmflow_propagation_plan.h"
 #include "onnx/gmflow_upsampler.h"
-
-// --- Attention ---
-
-namespace kirari::gpu::cuda {
-
-class GmflowAttentionNet {
- public:
-  virtual ~GmflowAttentionNet() = default;
-  // One scale of the transformer: scale 0 (the eighth) or 1 (the quarter), batch frames of height × width
-  // tokens (GMFlow's batch: 2 at the eighth, 4 at the quarter), cut into windows of splits[scale] per side.
-  // Sums of the GEMMs (QKV, merge) and of the attention in f32 at the eighth; at the quarter, whose flow only
-  // corrects the eighth's, QKV and the attention sum in f16. Nothing, and error filled, if the grid does not
-  // cut into equal windows, if the batch is odd or if memory runs out.
-  static std::unique_ptr<GmflowAttentionNet> create(const onnx::GmflowAttention& attention, int scale,
-                                                    int batch, int height, int width, std::string& error);
-  // The buffer of q, k, v: [batch][height · width][384] FP16.
-  virtual std::int64_t workspace_bytes() const = 0;
-  // The layer layer (0 to 11): query and keys [batch][height · width][128] FP16, out likewise (distinct from
-  // both), aligned on 16 bytes (otherwise cudaErrorInvalidValue). Self: keys = query, out = query + LN.
-  // Cross: keys is the block's input (k and v read from the other half of the batch), out = LN, the MLP's
-  // message. Capturable in a CUDA graph.
-  virtual cudaError_t run_layer(cudaStream_t stream, int layer, const void* query, const void* keys,
-                                void* out) const = 0;
-};
-
-}  // namespace kirari::gpu::cuda
 
 // --- Backbone ---
 
@@ -150,36 +122,9 @@ std::unique_ptr<GmflowGlobalNet> make_layer_global(const onnx::GmflowPropagation
 
 }  // namespace kirari::gpu::cuda
 
-// --- MLP ---
-
-// The fused MLP of the cross-attention layers of native GMFlow's transformer (docs/cuda-kernels.md): the
-// layers of onnx/gmflow_mlp_plan.h run by the kernel of nets/gmflow/mlp.cuh, chained by GmflowTransformerNet;
-// tools/gmfss/gmflow_mlp/gmflow_mlp_bench.cpp times it. Without std::expected, because nvcc reads this header
-// in C++20.
-
-namespace kirari::gpu::cuda {
-
-class GmflowMlpNet {
- public:
-  virtual ~GmflowMlpNet() = default;
-  // max_tokens: the most tokens of a launch (batch × height × width of the scale). Sums in f32; with halves
-  // (the quarter), in f16 except for the last layer. Nothing, and error filled, if the MLP goes beyond what
-  // the kernel does, if the card lacks the block's shared memory, or if memory runs out.
-  static std::unique_ptr<GmflowMlpNet> create(const onnx::GmflowMlp& mlp, long max_tokens, std::string& error,
-                                              bool halves = false);
-  virtual std::int64_t workspace_bytes() const = 0;
-  // The layer layer over tokens tokens, x, message and out as [tokens][128] FP16 aligned on 16 bytes
-  // (otherwise cudaErrorInvalidValue): out = x + LayerNorm(W2 · GELU(W1 · [x, message])). out can be x.
-  // Capturable in a CUDA graph.
-  virtual cudaError_t run(cudaStream_t stream, int layer, const void* x, const void* message, void* out,
-                          long tokens) const = 0;
-};
-
-}  // namespace kirari::gpu::cuda
-
 // --- Propagation ---
 
-// The projections of GMFlow's propagation, run by the transformer's GEMM.
+// The projections of GMFlow's propagation: of the local one, and of the global one on an RTX 20.
 
 namespace kirari::gpu::cuda {
 
@@ -206,14 +151,12 @@ namespace kirari::gpu::cuda {
 class GmflowTransformerNet {
  public:
   virtual ~GmflowTransformerNet() = default;
-  // 0: eighth (batch 2), 1: quarter (batch 4). Both plans come from the same ONNX pair. From the RTX 30 on,
-  // the kernels that keep one block per SM (resident_transformer.cu); on an RTX 20, the attention and the MLP
-  // above.
+  // 0: eighth (batch 2), 1: quarter (batch 4). Both plans come from the same ONNX pair.
   static std::unique_ptr<GmflowTransformerNet> create(const onnx::GmflowAttention& attention,
                                                       const onnx::GmflowMlp& mlp, int scale, int height,
                                                       int width, std::string& error);
 
-  // In addition to what each version allocates.
+  // In addition to what the instance allocates.
   std::size_t scratch_bytes() const { return scratch_bytes_; }
 
   // in and out: [batch][height][width][128] FP16. The input already holds the positions and, at the quarter,
@@ -232,14 +175,9 @@ class GmflowTransformerNet {
   std::size_t token_bytes_, scratch_bytes_;
 };
 
-// The version of resident_transformer.cu, for a plan already checked, its launches cut for a card.
+// Of resident_transformer.cu, for a plan already checked, its launches cut for a card.
 std::unique_ptr<GmflowTransformerNet> make_resident_transformer(const onnx::GmflowAttention& attention,
                                                                 const onnx::GmflowMlp& mlp, int scale,
                                                                 int height, int width,
                                                                 const bands::Card& card, std::string& error);
-// The version of an RTX 20, for a plan already checked.
-std::unique_ptr<GmflowTransformerNet> make_layer_transformer(const onnx::GmflowAttention& attention,
-                                                             const onnx::GmflowMlp& mlp, int scale,
-                                                             int height, int width, std::string& error);
-
 }  // namespace kirari::gpu::cuda
