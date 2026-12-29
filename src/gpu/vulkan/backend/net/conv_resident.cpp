@@ -46,7 +46,7 @@ std::uint32_t ResidentShape::groups() const {
 }
 
 std::uint32_t resident_max_words(std::uint32_t lanes, bool few) {
-  if (few) return 72;
+  if (few) return 48;
   return lanes == 32 ? 192 : 96;
 }
 

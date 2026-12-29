@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The Metal sources KosmicKrisp writes with MESA_KK_DEBUG=msl, one file per distinct source.
 
-split_msl.py <folder> <log>...   writes <folder>/<sha1>.metal, then one line of totals: the loops left, and the
+split_msl.py <folder> <log>...   writes <folder>/<sha1>.metal and <folder>/index.txt (the AUDIT or CAND line of
+tests/unit/vk_backend/net_isa_audit_test.cpp that follows a source), then one line of totals: the loops left, and the
 sources that read an array of the thread by a computed index (sums in slow memory, which the unrolling of
 tools/deps/mesa/0001-unroll-loops.patch is there to avoid).
 """
@@ -17,12 +18,17 @@ FIXED_INDEX = re.compile(r"scratch\[uint\(\d+u\)\]")
 
 
 def sources(log: pathlib.Path):
-    """The Metal sources of a log. The driver's messages come before the first one or between two of them."""
+    """The Metal sources of a log and the lines of the audit. The driver's messages come between them."""
     current: list[str] = []
     with log.open(errors="replace") as lines:
         for raw in lines:
             line = raw.removeprefix("MESA: info: ")
-            if line.startswith(STARTS):
+            if line.startswith(("AUDIT|", "CAND|")):
+                if current:
+                    yield "".join(current)
+                    current = []
+                yield line
+            elif line.startswith(STARTS):
                 if current:
                     yield "".join(current)
                 current = [line]
@@ -46,13 +52,23 @@ def main() -> int:
     out = pathlib.Path(sys.argv[1])
     seen: dict[str, tuple[int, bool]] = {}
     total = 0
+    index: dict[str, str] = {}
     for name in sys.argv[2:]:
+        sha = ""
         for text in sources(pathlib.Path(name)):
+            if " main_entrypoint(" not in text and not text.startswith(("AUDIT|", "CAND|")):
+                continue  # a message of the driver
+            if text.startswith(("AUDIT|", "CAND|")):
+                if sha:
+                    index.setdefault(sha, text)
+                sha = ""  # a pipeline already compiled has no source of its own
+                continue
             total += 1
             sha = hashlib.sha1(text.encode()).hexdigest()[:16]
             if sha not in seen:
                 (out / f"{sha}.metal").write_text(text)
                 seen[sha] = (text.count(LOOP), indexed_scratch(text))
+    (out / "index.txt").write_text("".join(f"{sha} {line}" for sha, line in index.items()))
     print(f"{total} Metal sources, {len(seen)} distinct, {sum(l for l, _ in seen.values())} loops, "
           f"{sum(s for _, s in seen.values())} with an indexed array in thread memory")
     return 0 if seen else 1

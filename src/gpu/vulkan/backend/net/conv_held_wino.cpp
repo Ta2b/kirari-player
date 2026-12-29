@@ -71,8 +71,9 @@ namespace {
 // Weights of an invocation, at most: with the pixels of a step and its sums, 170 registers, those that a T4
 // has for each of 384 invocations.
 constexpr std::uint32_t kMostHeld = 96;
-// Under Target::few_registers: with those 74 others, 122 registers of 128.
-constexpr std::uint32_t kMostHeldFew = 48;
+// Under Target::few_registers: 104 to 108 registers of 128 on M1, and 128 to 208 bytes spilled on M4, which
+// has 96; with 48 weights, 336 (metal-tt, tools/vk/metal_registers.py).
+constexpr std::uint32_t kMostHeldFew = 32;
 // Up to there, an invocation takes two pairs of output channels: twice as many products between two barriers
 // (T4, 32 channels: 200 µs instead of 232). Above, the T4 gains nothing.
 constexpr std::uint32_t kMostPaired = 64;

@@ -243,8 +243,7 @@ bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced) {
 
 bool take_lane_wino(DeviceProfile& profile, bool forced) {
   const net::Target& t = profile.target;
-  const bool seen = profile.driver == DriverKind::Radv || profile.driver == DriverKind::KosmicKrisp;
-  if (!seen && !forced) return false;
+  if (profile.driver != DriverKind::Radv && !forced) return false;
   if (t.matrix_units || !t.f16_math || net::detail::resident_lanes(t) == 0) return false;
   set_lowering_recipe(profile, &net::Target::lane_wino, "wino-voies");
   return true;

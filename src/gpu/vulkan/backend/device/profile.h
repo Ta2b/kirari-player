@@ -84,10 +84,10 @@ bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl = false);
 bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced = false);
 // The 3 × 3 convs through Winograd F(4×4) with one tile per lane (Target::lane_wino, net/conv_lane_wino.h):
 // without cooperative matrices, with float16 compute and subgroups of 32 or 64 that a dispatch can require.
-// By default under RADV, which reads a weight that all lanes need once, into their shared registers, and
-// under KosmicKrisp, on chips where the products are the limit without matrix units; elsewhere only when
-// forced (KIRARI_AB_VK_LANE_WINO=1): NVIDIA's lanes read it one by one, and AMD's own compiler has to be seen
-// on a card. False and nothing set otherwise.
+// By default under RADV, which reads a weight that all lanes need once, into their shared registers;
+// elsewhere only when forced (KIRARI_AB_VK_LANE_WINO=1): NVIDIA's lanes read it one by one, Apple's compiler
+// spills 530 to 1,100 bytes per lane on M1 and M4 (tools/vk/metal_registers.py) and takes up to ten seconds
+// on each, and AMD's own compiler has to be seen on a card. False and nothing set otherwise.
 bool take_lane_wino(DeviceProfile& profile, bool forced = false);
 // The 3 × 3 convs through Winograd F(4×4) on cooperative matrices (Target::matrix_wino,
 // net/conv_matrix_wino.h), on tiles of 16 × 16 × 16 in subgroups of 32. By default under RADV, where each

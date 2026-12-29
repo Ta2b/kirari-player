@@ -38,31 +38,6 @@ env:
   KIRARI_DEPS_PREFIX: ${{ github.workspace }}-deps
 
 jobs:
-  explore:
-    runs-on: macos-26
-    steps:
-      - run: |
-          set -x
-          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
-          cat >a.metal <<'M'
-          #include <metal_stdlib>
-          using namespace metal;
-          kernel void main_entrypoint(device float* a [[buffer(0)]], uint3 g [[thread_position_in_grid]]) { a[g.x] *= 2.0f; }
-          M
-          xcrun -sdk macosx metal -std=metal4.0 -c a.metal -o a.air
-          xcrun -sdk macosx metallib a.air -o a.metallib
-          echo '{"libraries":{"paths":[{"label":"L","path":"a.metallib"}]},"pipelines":{"compute_pipelines":[{"compute_function":"alias:L#main_entrypoint"}]}}' >a.mtlp-json
-          xcrun -sdk macosx metal-tt --help || true
-          time xcrun -sdk macosx metal-tt a.metallib a.mtlp-json -o all.metallib || true
-          xcrun metal-lipo -archs all.metallib || true
-          time xcrun -sdk macosx metal-tt -arch applegpu_g16s a.metallib a.mtlp-json -o one.metallib || true
-          xcrun metal-lipo -archs one.metallib || true
-          ls -la; ls "$(dirname "$(xcrun -f metal-tt)")" || true
-          man metal-tt | col -b | head -300 || true
-          man metal-pipelines-script | col -b | head -500 || true
-          xcrun metal-objdump --help | head -80 || true
-          xcrun metal-objdump -d one.metallib | head -80 || true
-          sysctl -n hw.ncpu
   guard:
     uses: ./.github/workflows/release-guard.yml
     with:
@@ -148,6 +123,13 @@ jobs:
       # null device, then through the Metal compiler. The hosted machines have no Metal 4: nothing runs here.
       - name: Shaders in Metal
         run: tools/ci/check-msl.sh build/macos-release "$RUNNER_TEMP/kosmickrisp-null"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        with:
+          retention-days: 7
+          name: metal-registers
+          path: ${{ runner.temp }}/kosmickrisp-null/registers.txt
       # The GPU-less tests of the package's own build (macos-release test preset): a failure stops everything
       # before the artifact and the release.
       - name: Tests without a GPU

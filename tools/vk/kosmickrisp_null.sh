@@ -57,7 +57,8 @@ msl() {
   # The generic kernels as the networks take them; then the tests that open the fused engines, in four parts.
   # These compare results, which are zeros here: only their pipelines count, not their verdict.
   local fused='~[no_device]~[conv]~[net]~[.]' part pids=()
-  "$tests" '[.isa_audit]' >"$out/audit.txt" 2>"$out/audit.log" &
+  # Both outputs in one file: the AUDIT line of a pipeline follows its Metal source, and names it in index.txt.
+  "$tests" '[.isa_audit]' >"$out/audit.log" 2>&1 &
   pids+=($!)
   for part in 0 1 2 3; do
     "$tests" "$fused" --shard-count 4 --shard-index "$part" >"$out/fused$part.txt" 2>"$out/fused$part.log" &
@@ -73,9 +74,9 @@ msl() {
       return 1
     fi
   done
-  if ! grep -q '^AUDIT|' "$out/audit.txt"; then
+  if ! grep -q '^AUDIT|' "$out/audit.log"; then
     echo "the audit of the playback networks compiled nothing (models?):" >&2
-    tail -20 "$out/audit.txt" >&2
+    tail -20 "$out/audit.log" >&2
     return 1
   fi
   python3 "$ROOT/tools/vk/split_msl.py" "$out" "$out"/*.log

@@ -45,7 +45,9 @@ struct ResidentShape {
 
 // Weight registers of a lane at most: with the sums, the inputs and the addresses, 256 registers in wave32
 // and half in wave64 (three 3 × 3 shapes compiled by ACO, Mesa 26.3: 224 registers with 192 weights, 192 with
-// 144, no spill). few: Target::few_registers, 72, which with the 48 others make 120 of 128.
+// 144, no spill). few: Target::few_registers, 48. Apple's compiler has 128 registers on M1 and 96 on M4: with
+// 48 weights it spills at most 16 bytes on the first, with 64 or 72 it spills 176 to 370 (metal-tt,
+// tools/vk/metal_registers.py).
 std::uint32_t resident_max_words(std::uint32_t lanes, bool few = false);
 
 // The subgroup size of the variant: 32 where the device lets it be required, otherwise 64; 0 if neither.

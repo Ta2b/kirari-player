@@ -590,24 +590,27 @@ so everything below is compiled, not timed.
 
 - **Patches of the driver** (`tools/deps/mesa`), applied to the pinned Mesa:
   - `0001-unroll-loops`: KosmicKrisp unrolled nothing, and Metal received the loops of our kernels with their sums in an
-    array read by a computed index, which lives in memory. 109 of the 119 pipelines of playback were in that case; 4 of
-    128 are left, each over a table of 4 to 16 values;
+    array read by a computed index, which lives in memory. 109 of the 119 pipelines of playback were in that case; four
+    are left, each over a table of 4 to 16 values;
   - `0002-hdr10-layers`: the layer only asked for extended range on float formats, so an HDR10 swapchain in 10 bits stayed
     SDR, and its metadata had the scale of float pictures;
   - `0003-read-only-buffers`: weights and inputs, read-only, are no longer read as `coherent`.
-- **Kernels**: Apple's registers are those of a Radeon halved (128 of 32 bits per lane), its float16 and float32
-  multiply-adds go at the same rate and its subgroups are always 32 wide. The duel therefore gets the weights kept in
-  registers with a ceiling of 72 words per lane, the Winograd in the registers of a group with 48 and the Winograd by
-  lanes, and the paired products take their sums in float32. Deduced from Mesa's description of the chip; the duel
-  measures them against each other on the Mac itself, per chip (`stable_key` includes its name: every chip has the same
-  device identifier).
+- **Kernels**: float16 and float32 multiply-adds go at the same rate, so the paired products take their sums in float32;
+  subgroups are always 32 wide. The duel gets the weights kept in registers, with a ceiling of 48 words per lane, and the
+  Winograd in the registers of a group, with 32; it times them on the Mac itself, per chip (`stable_key` includes its
+  name: every chip has the same device identifier). These ceilings come from Apple's own compiler, which produces the
+  code of an M1 or an M4 Pro without having either (`tools/vk/metal_registers.py`): **128 registers of 32 bits per lane on
+  an M1, 96 on an M4**. 48 resident words spill at most 16 bytes on the first and 160 to 320 on the second, 64 and 72
+  spill up to 370 and 620; the Winograd by lanes spilled 530 to 1,100 on both and took up to ten seconds to compile: it is
+  not offered there. What a spill costs on an M4, whose registers and memory share one cache, only the duel will tell.
 - **Decoding** goes through VideoToolbox, copied to host memory.
 - **HDR**: the headroom macOS gives follows the brightness slider; the peak of the grade follows it by eighths of a stop
   (`headroom_step`).
 
 `tools/vk/kosmickrisp_null.sh` builds this same driver on a null device, on Linux too: it takes every pipeline as an "Apple
-M4 Pro" would and writes its Metal source; nothing runs. `tools/ci/check-msl.sh` compiles these sources with Apple's
-compiler in `release-macos.yml`.
+M4 Pro" would and writes its Metal source; nothing runs. `tools/ci/check-msl.sh`, in `release-macos.yml`, compiles these
+sources with Apple's compiler down to the machine code of an M1 and of an M4 Pro, and leaves the registers and spills of
+each in the `metal-registers` artifact.
 
 ### Fidelity of the Winograd and resident kernels
 
