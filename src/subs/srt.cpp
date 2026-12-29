@@ -186,7 +186,11 @@ bool starts_cue(std::span<const std::string_view> lines, std::size_t i, std::str
 
 namespace {
 
-constexpr std::string_view kHeaderTop =
+// The style of Crunchyroll's French subtitles (cr_fr script: Trebuchet MS 22 on 360 lines, bold, black
+// outline and shadow of 1, bottom margin of 25), with Gandhi Sans widened by 5% in place of the proprietary
+// Trebuchet MS. The player attaches the font (app/play/session/subtitle_fonts.h); without it, libass takes
+// its default font.
+constexpr std::string_view kHeader =
     "[Script Info]\n"
     "ScriptType: v4.00+\n"
     "PlayResX: 640\n"
@@ -197,33 +201,17 @@ constexpr std::string_view kHeaderTop =
     "[V4+ Styles]\n"
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
     "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
-    "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n";
-constexpr std::string_view kEvents =
+    "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+    "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
+    "-1,0,0,0,105,100,0,0,1,1,1,2,2,2,25,1\n"
     "\n"
     "[Events]\n"
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
 
-// The style of Crunchyroll's French subtitles (cr_fr script: Trebuchet MS 22 on 360 lines, bold, black
-// outline and shadow of 1, bottom margin of 25), with Gandhi Sans widened by 5% in place of the proprietary
-// Trebuchet MS. The player attaches the font (app/play/session/subtitle_fonts.h); without it, libass takes
-// its default font.
-constexpr std::string_view kOutline =
-    "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
-    "-1,0,0,0,105,100,0,0,1,1,1,2,2,2,25,1\n";
-// The box: libass's BorderStyle 4, a single box behind the whole cue, in the shadow's color (black at 38%
-// transparency). BorderStyle 3 draws one per line and per change of style, which overlap: the picture shows
-// through less there, as darker bars. Its margin is an outline nobody sees, which libass counts in the height
-// of a cue: that of Shadow would lie over the box of the next cue.
-constexpr std::string_view kBox =
-    "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&HFF000000,&H60000000,"
-    "-1,0,0,0,105,100,0,0,4,3,0,2,2,2,25,1\n";
-
 }  // namespace
 
-std::string_view text_track_header(TextLook look) {
-  static const std::string outline = std::format("{}{}{}", kHeaderTop, kOutline, kEvents);
-  static const std::string box = std::format("{}{}{}", kHeaderTop, kBox, kEvents);
-  return look == TextLook::Box ? box : outline;
+std::string_view text_track_header() {
+  return kHeader;
 }
 
 // --- Splitting the file ---

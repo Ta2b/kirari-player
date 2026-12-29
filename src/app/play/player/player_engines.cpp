@@ -502,7 +502,6 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
                         .resized = p.resized,
                         .probed = p.video,
                         .manual = p.manual_tracks != nullptr ? *p.manual_tracks : ManualTracks{}};
-  config.subs.text_look = settings.subtitle_box ? subs::TextLook::Box : subs::TextLook::Outline;
   return config;
 }
 

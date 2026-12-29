@@ -43,13 +43,15 @@ struct Bench {
   AtlasPool pool{[this](std::unique_ptr<SubtitleAtlas> atlas) { returned.push_back(std::move(atlas)); }};
   SubtitleRenderer renderer = SubtitleRenderer::create(library, {}).value();
   kirari::subs::SubtitleTrack track;
+  kirari::subs::SubtitleStyle style;  // the one render() asks for
 
   enum class Format : std::uint8_t { Ass, Srt };
 
   explicit Bench(std::string_view script, Format format = Format::Ass,
-                 kirari::subs::TextLook look = kirari::subs::TextLook::Outline)
+                 kirari::subs::SubtitleStyle wanted = {})
       : track(format == Format::Ass ? kirari::subs::SubtitleTrack::from_ass(library, script).value()
-                                    : kirari::subs::test::srt_track(library, script, look).value()) {}
+                                    : kirari::subs::test::srt_track(library, script).value()),
+        style(std::move(wanted)) {}
 
   void recycle() {
     for (auto& atlas : returned) pool.give_back(std::move(atlas));
@@ -58,7 +60,7 @@ struct Bench {
 
   SubtitleFrame render(double seconds, int width = kScriptWidth, int height = kScriptHeight,
                        float scale = 1.0F) {
-    return render_on(seconds, {.width = width, .height = height, .font_scale = scale});
+    return render_on(seconds, {.width = width, .height = height, .font_scale = scale, .style = style});
   }
 
   SubtitleFrame render_on(double seconds, const kirari::subs::RenderTarget& target) {
@@ -410,7 +412,7 @@ TEST_CASE("Rendering: the box of a text track never darkens itself", "[render][s
   const auto layers = [&](std::initializer_list<std::string_view> cues, int width, int height) {
     std::string srt;
     for (const std::string_view cue : cues) srt += std::format("1\n{}{}\n\n", kOver, cue);
-    Bench bench(srt, Bench::Format::Srt, kirari::subs::TextLook::Box);
+    Bench bench(srt, Bench::Format::Srt, {.box = true});
     const SubtitleFrame frame = bench.render(0.5, width, height);
     REQUIRE(frame.atlas != nullptr);
     return box_layers(frame);
@@ -429,7 +431,7 @@ TEST_CASE("Rendering: a line on a box keeps its atlas while it stays on screen",
   Bench bench(
       "1\n00:00:00,000 --> 00:00:01,000\n- Are you coming?\n- Yes, <i>right</i> now!\n\n"
       "2\n00:00:01,000 --> 00:00:02,000\nAnother line\n",
-      Bench::Format::Srt, kirari::subs::TextLook::Box);
+      Bench::Format::Srt, {.box = true});
   const SubtitleFrame first = bench.render(0.2);
   const SubtitleFrame second = bench.render(0.6);
   REQUIRE(first.atlas != nullptr);

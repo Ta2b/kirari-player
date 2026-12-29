@@ -344,7 +344,6 @@ constexpr std::array kMenuTexts{
           "Décale les sous-titres quand ils arrivent trop tôt ou trop tard. Positif : sous-titres plus "
           "tard. Touches z et x : 100 ms. Ctrl+clic pour saisir une valeur (jusqu'à ±30 000 ms). Pour "
           "cette séance seulement. Recommandé : 0 ms."},
-    Entry{"Reset size and delay", "Remettre la taille et le décalage"},
     Entry{"Sync to the audio", "Caler sur l'audio"},
     Entry{"Syncing to the audio…", "Calage sur l'audio…"},
     Entry{"Listens to the whole episode and sets the delay where the subtitle lines meet the speech, like "
@@ -363,6 +362,75 @@ constexpr std::array kMenuTexts{
           "Décalage posé à {} ms d'après la parole. Annuler remet le précédent."},
     Entry{"These subtitles and the speech don't match clearly: the delay is unchanged.",
           "Ces sous-titres et la parole ne s'accordent pas nettement : le décalage ne change pas."},
+    Entry{"Subtitle settings…", "Réglages des sous-titres…"},
+    Entry{"Placement", "Placement"},
+    Entry{"Position", "Position"},
+    Entry{"Lower", "Plus bas"},
+    Entry{"Higher", "Plus haut"},
+    Entry{"Moves the dialogue at the bottom of the picture, in percent of its height. Lower stops at the "
+          "edge of the picture. Lines the file places elsewhere, like signs, do not move. Recommended: 0 %, "
+          "the place the file gives.",
+          "Déplace les répliques du bas de l'image, en pourcentage de sa hauteur. Vers le bas, elles "
+          "s'arrêtent au bord de l'image. Les lignes que le fichier place ailleurs, comme les panneaux, ne "
+          "bougent pas. Recommandé : 0 %, la place que donne le fichier."},
+    Entry{"Reset the placement", "Remettre le placement"},
+    Entry{"Style", "Style"},
+    Entry{"Reset the style", "Remettre le style"},
+    Entry{"Apply to", "Appliquer à"},
+    Entry{"Plain text", "Texte simple"},
+    Entry{"All dialogue", "Tous les dialogues"},
+    Entry{"SRT, WebVTT and other tracks that come without a look of their own.",
+          "Les pistes SRT, WebVTT et autres, qui arrivent sans allure à elles."},
+    Entry{"The dialogue of styled (ASS) tracks too: font, colours, outline and shadow. Their sizes, italics "
+          "and signs stay as their author made them.",
+          "Les dialogues des pistes stylées (ASS) aussi : police, couleurs, contour et ombre. Leurs tailles, "
+          "italiques et panneaux restent comme leur auteur les a faits."},
+    Entry{"The subtitles that take the style below. Recommended: plain text, which keeps the work of fansub "
+          "authors.",
+          "Les sous-titres qui prennent le style ci-dessous. Recommandé : texte simple, qui garde le travail "
+          "des équipes de fansub."},
+    Entry{
+        "This track is styled (ASS) and keeps its own look. Choose \"All dialogue\" to change it.",
+        "Cette piste est stylée (ASS) et garde son allure. Choisir « Tous les dialogues » pour la changer."},
+    Entry{"Font", "Police"},
+    Entry{"Any font installed on this computer. Letters it lacks come from another one. Recommended: Gandhi "
+          "Sans, easy to read in subtitles and shipped with the player.",
+          "N'importe quelle police installée sur cet ordinateur. Les lettres qui lui manquent viennent d'une "
+          "autre. Recommandé : Gandhi Sans, lisible en sous-titres et livrée avec le lecteur."},
+    Entry{"Bold", "Gras"},
+    Entry{"Heavier letters, easier to read on a moving picture. Styled (ASS) lines keep their own weight. "
+          "Recommended: on.",
+          "Des lettres plus épaisses, plus lisibles sur une image qui bouge. Les lignes stylées (ASS) "
+          "gardent leur graisse. Recommandé : activé."},
+    Entry{"Text colour", "Couleur du texte"},
+    Entry{"Colour of the letters. Words the file colours itself keep their colour. Recommended: white.",
+          "Couleur des lettres. Les mots que le fichier colore lui-même gardent leur couleur. Recommandé : "
+          "blanc."},
+    Entry{"Outlined letters with a shadow, as on streaming sites.",
+          "Lettres contournées, avec une ombre, comme sur les plateformes de streaming."},
+    Entry{"Letters on a dark band: easier to read on bright, busy pictures.",
+          "Lettres sur un bandeau sombre : plus lisibles sur une image claire et chargée."},
+    Entry{"What sets the letters apart from the picture. Recommended: outline.",
+          "Ce qui détache les lettres de l'image. Recommandé : contour."},
+    Entry{"The box replaces the outline and the shadow.", "Le bandeau remplace le contour et l'ombre."},
+    Entry{"Outline colour", "Couleur du contour"},
+    Entry{"Colour of the line around the letters. Recommended: black.",
+          "Couleur du trait autour des lettres. Recommandé : noir."},
+    Entry{"Outline width", "Épaisseur du contour"},
+    Entry{"Width of the line around the letters. 0 %: no outline. Recommended: 100 %.",
+          "Épaisseur du trait autour des lettres. 0 % : aucun contour. Recommandé : 100 %."},
+    Entry{"Shadow", "Ombre"},
+    Entry{"How far the shadow falls from the letters. 0 %: no shadow. Recommended: 100 %.",
+          "Distance de l'ombre aux lettres. 0 % : aucune ombre. Recommandé : 100 %."},
+    Entry{"Interface font", "Police de l'interface"},
+    Entry{"Font of the menus and the playback bar, among those installed on this computer. A wide one cuts "
+          "more names. Recommended: Inter, shipped with the player.",
+          "Police des menus et de la barre de lecture, parmi celles installées sur cet ordinateur. Une "
+          "police large coupe plus de noms. Recommandé : Inter, livrée avec le lecteur."},
+    Entry{"Search a font", "Chercher une police"},
+    Entry{"Reading the installed fonts…", "Lecture des polices installées…"},
+    Entry{"No font with this name", "Aucune police de ce nom"},
+    Entry{"{} (not found)", "{} (introuvable)"},
     Entry{"Outline", "Contour"},
     Entry{"Move up", "Monter"},
     Entry{"Move down", "Descendre"},
@@ -370,14 +438,6 @@ constexpr std::array kMenuTexts{
     Entry{"Tries this choice after the one below it.", "Essaie ce choix après celui du dessous."},
     Entry{"Box", "Bandeau"},
     Entry{"Text style", "Allure du texte"},
-    Entry{"White text with a black outline, as on streaming sites.",
-          "Texte blanc contourné de noir, comme sur les plateformes de streaming."},
-    Entry{"White text on a dark band: easier to read on bright, busy pictures.",
-          "Texte blanc sur un bandeau sombre : plus lisible sur une image claire et chargée."},
-    Entry{"For SRT files and plain text tracks; styled (ASS) subtitles keep their own look. Recommended: "
-          "outline.",
-          "Pour les fichiers SRT et les pistes texte ; les sous-titres stylés (ASS) gardent leur allure. "
-          "Recommandé : contour."},
     Entry{"the engine changes to {} (prepared the first time for each model and size)",
           "le moteur passe à {} (préparé la première fois pour chaque modèle et chaque taille)"},
     Entry{"Apply (restarts the player)", "Appliquer (relance le lecteur)"},

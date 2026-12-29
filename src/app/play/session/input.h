@@ -49,7 +49,10 @@ struct SubtitleDelayStep {
   int delta_ms = 0;
   bool audio = false;
 };
-struct ToggleSettings {};
+// The settings menu; subtitles: open on their page (the end of the bar's subtitle list), without closing it.
+struct ToggleSettings {
+  bool subtitles = false;
+};
 // Next (+1) or previous (−1) episode of the folder (episodes.h): "n" and Shift + "n".
 struct StepEpisode {
   int direction = 1;

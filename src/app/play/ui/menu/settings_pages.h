@@ -1,7 +1,7 @@
 // The content of the General > Application, General > On screen and Video > General tabs of the settings
 // menu (settings_panel.cpp places them). The chain's tabs are in settings_chain_tabs.h, the HDR ones in
-// settings_color_tabs.h, audio in settings_sound.h, languages in settings_languages.h, export in
-// settings_export.h.
+// settings_color_tabs.h, audio in settings_sound.h, subtitles in settings_subtitles.h, languages in
+// settings_languages.h, export in settings_export.h.
 #pragma once
 
 #include <functional>
@@ -21,7 +21,7 @@ namespace kirari::app::play {
 
 // General > Application: the interface language, the next episode, updates, the default player, the machine,
 // the assistant and "Report a problem".
-void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNote& updates,
+void application_page(PlaySettings& d, const SettingsChoices& choices, FontPicker& fonts, UpdateNote& updates,
                       SystemNote& system, std::vector<Input>& actions);
 // General > Application > Advanced: the screenshot folder (screenshots, its input field). What goes through
 // the Internet is in General > Online (settings_online.h).

@@ -29,6 +29,7 @@
 #include "core/types.h"
 #include "media/selection.h"
 #include "render/grade_params.h"
+#include "subs/subtitle_style.h"
 
 namespace kirari::app::play {
 
@@ -128,6 +129,8 @@ struct PlaySettings : ChainSettings {
   // Interface size in percent (kUiScalePercent, ui_scale.h); 0: automatic, the desktop's scale, larger on a
   // big screen that Linux leaves at 100 %. Taken live.
   int ui_scale = 0;
+  // The interface font, a family of the system; empty: the embedded one (ui_fonts.h). Taken live.
+  std::string ui_font;
   AccentColor accent = AccentColor::Cyan;  // live
   bool system_hdr = false;                 // the system's HDR turned on for the duration of playback
                                            // (playback_hdr.h)
@@ -178,7 +181,10 @@ struct PlaySettings : ChainSettings {
   int video_latency_ms = 0;
   float volume = 1.0F;
   float subtitle_scale = 1.0F;  // subtitle size
-  bool subtitle_box = false;    // text subtitles on a banner rather than outlined (subs/srt.h)
+  // The bottom dialogue above (> 0) or under (< 0) its place, in percent of the height
+  // (limits::kSubtitlePosition, subs::RenderTarget::line_position).
+  int subtitle_position = 0;
+  subs::SubtitleStyle subtitle_style;  // font, colors, outline, shadow, box (subs/subtitle_style.h); live
   // Languages wanted when opening a file, from the most wanted to the least wanted (ISO 639 tags: "jpn",
   // "fre"); empty: the file's flags. A track without a tag follows its title ("VOSTFR", "Japanese"). A change
   // reopens the video with them; the bar changes the current track. Audio and subtitles wanted together, from
@@ -251,7 +257,9 @@ inline constexpr core::Range<int> kSubtitleDelaySlider{-5000, 5000};
 inline constexpr core::Range<int> kVideoLatencyMs{0, 250};
 inline constexpr core::Range<float> kVolume{0.0F, 1.5F};
 inline constexpr core::Range<float> kSubtitleScale{0.5F, 2.0F};
-inline constexpr std::size_t kLanguagePresets = 5;  // language presets
+inline constexpr core::Range<int> kSubtitlePosition{-10, 50};
+inline constexpr core::Range<int> kSubtitleEdge{0, 300};  // outline and shadow, percent of the default
+inline constexpr std::size_t kLanguagePresets = 5;        // language presets
 inline constexpr core::Range<int> kSubtitleDelayMs{-30'000, 30'000};
 inline constexpr core::Range<int> kSharpness{0, 100};
 inline constexpr core::Range<int> kGrain{0, 100};

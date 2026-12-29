@@ -50,9 +50,9 @@ bool reset_on_right_click(T& value, const T& reference, const char* popup = null
 
 // A combo box, its label on the left, in bold when the setting is no longer at its default value: for the
 // lists choice does not cover (computed choices, extra entries). Followed by reset_on_right_click.
-inline bool combo(const char* label, const char* preview, bool modified) {
+inline bool combo(const char* label, const char* preview, bool modified, ImGuiComboFlags flags = 0) {
   const BoldIf bold(modified);
-  return begin_combo(left(label).c_str(), preview);
+  return begin_combo(left(label).c_str(), preview, flags);
 }
 
 // The reason for greying when ok is false, otherwise nothing: Tip::unavailable.

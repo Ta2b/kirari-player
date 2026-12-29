@@ -46,7 +46,7 @@ void take_loading_inputs(PlayerUi& ui, std::vector<Input>& actions, LoadingChang
     const bool taken = std::visit(
         [&]<typename T>(T& value) {
           if constexpr (std::is_same_v<T, ToggleSettings>) {
-            ui.toggle_settings();
+            ui.toggle_settings(value);
           } else if constexpr (std::is_same_v<T, ApplySettings>) {
             if (value.reopen) {
               change.reopen = value.settings;

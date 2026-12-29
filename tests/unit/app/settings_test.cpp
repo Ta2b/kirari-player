@@ -42,6 +42,16 @@ TEST_CASE("play.toml reads back identically what it wrote", "[app][settings]") {
   s.video_latency_ms = 40;
   s.volume = 0.85F;
   s.subtitle_scale = 1.25F;
+  s.ui_font = "Noto Sans";
+  s.subtitle_position = -5;
+  s.subtitle_style = {.font = "Noto \"Serif\"",
+                      .bold = false,
+                      .text_color = 0xFFE100,
+                      .box = true,
+                      .outline_color = 0x00010A,
+                      .outline = 150,
+                      .shadow = 0,
+                      .on_styled = true};
   s.stats.frames = true;
   s.stats.memory = true;
   s.grade_values.shadows = 0.55;

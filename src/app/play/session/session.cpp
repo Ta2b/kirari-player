@@ -158,9 +158,9 @@ void Session::set_subtitle_delay(std::int64_t delay_us) {
   redo_subtitles();
 }
 
-void Session::set_subtitle_scale(float scale) {
-  if (scale == config_.subtitle_scale) return;
-  config_.subtitle_scale = scale;
+void Session::set_viewer_subtitles(const ViewerSubtitles& wanted) {
+  if (wanted == config_.viewer_subtitles) return;
+  config_.viewer_subtitles = wanted;
   redo_subtitles();
 }
 

@@ -3,11 +3,9 @@
 #pragma once
 
 #include <cstddef>
-#include <filesystem>
 #include <string>
 #include <vector>
 
-#include "app/play/session/subtitle_sync.h"
 #include "app/play/settings/settings.h"
 
 namespace kirari::app::play {
@@ -26,23 +24,7 @@ std::vector<media::LanguagePreset> without_padding(std::vector<media::LanguagePr
 // choices it passed.
 bool can_move_choice(std::size_t rank, int step, std::size_t filled);
 
-// "Align to audio" (Languages > Subtitles): the alignment in progress or its result. Closing the menu stops
-// it (SettingsPanel::close): a delay does not change out of sight of whoever requested it.
-struct SubtitleSyncNote {
-  SubtitleSyncJob job;
-  std::filesystem::path file;  // the subtitles aligned or being aligned; others chosen: the note fades out
-  std::string text;            // the result stated under the button; empty: nothing to say
-};
-
-// The end of the alignment: it puts the delay found into the draft, like the slider, so that the footer's
-// "Undo" takes it back. SettingsPanel::draw takes it whatever the page shown. subtitles: those now chosen;
-// others than the ones being aligned stop it.
-void take_sync(PlaySettings& d, const std::filesystem::path& subtitles, SubtitleSyncNote& sync);
-
-// Languages: the simple choice, the size, the delay and the alignment of subtitles, then Advanced. video: the
-// file being played; subtitles: the chosen external subtitles (empty: none, or a container track). True as
-// long as the delay slider is held: the delay applies on release.
-bool languages_page(PlaySettings& d, const std::filesystem::path& video,
-                    const std::filesystem::path& subtitles, SubtitleSyncNote& sync);
+// Languages: the simple choice, then the track choices in Advanced.
+void languages_page(PlaySettings& d);
 
 }  // namespace kirari::app::play

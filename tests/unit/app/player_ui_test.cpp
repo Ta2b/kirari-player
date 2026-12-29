@@ -680,6 +680,54 @@ TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]")
   }
 }
 
+// The drawing kept from the previous frame names the textures of the font it was made with.
+TEST_CASE("The interface font changes between two frames, a menu open, and comes back", "[app][ui]") {
+  HiddenWindow hidden(1280, 720);
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  const std::vector<std::string> families = installed_families();
+  std::vector<std::string> tried{"", "No Such Family 7F3A", ""};
+  if (!families.empty()) tried.insert(tried.begin(), {families.front(), families.back()});
+  (*ui)->open_settings();
+  std::vector<Input> actions;
+  std::int64_t now = 0;
+  const ControlsView view{.duration_us = 60'000'000};
+  for (const std::string& family : tried) {
+    INFO(family);
+    PlaySettings settings;
+    settings.ui_font = family;
+    (*ui)->set_running(settings);
+    for (int i = 0; i < 3; ++i) static_cast<void>((*ui)->frame(now += kUiFrameUs, view, actions));
+    CHECK(ImGui::GetIO().Fonts->Fonts.Size >= 1);
+    CHECK(ImGui::GetFont() != nullptr);
+  }
+}
+
+TEST_CASE("The subtitle list of the bar leads to the subtitles' page", "[app][ui]") {
+  HiddenWindow hidden(1280, 720);
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  std::vector<Input> actions;
+  std::int64_t now = 0;
+  const ControlsView view{.duration_us = 60'000'000};
+  const auto shows_page = [&] {
+    for (int i = 0; i < 4; ++i) static_cast<void>((*ui)->frame(now += kUiFrameUs, view, actions));
+    return std::ranges::any_of(ImGui::GetCurrentContext()->Windows, [](const ImGuiWindow* window) {
+      return window->WasActive && std::string_view(window->Name).contains("/Placement_");
+    });
+  };
+  (*ui)->toggle_settings(ToggleSettings{});
+  CHECK_FALSE(shows_page());
+  // The menu already open: it changes page, it does not close.
+  (*ui)->toggle_settings(ToggleSettings{.subtitles = true});
+  CHECK(shows_page());
+  (*ui)->toggle_settings(ToggleSettings{});
+  (*ui)->toggle_settings(ToggleSettings{.subtitles = true});
+  CHECK(shows_page());
+}
+
 TEST_CASE("The track menu stays inside the window and opens on the chosen track", "[app][ui]") {
   for (const WindowCase& size :
        {WindowCase{1280, 720, 125}, WindowCase{960, 540, 100}, WindowCase{640, 360, 100},

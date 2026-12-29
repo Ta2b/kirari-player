@@ -18,6 +18,7 @@
 #include "app/play/ui/ellipsis.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/close_button.h"
+#include "app/play/ui/menu/font_field.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_calibration.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
@@ -28,6 +29,7 @@
 #include "app/play/ui/menu/settings_online.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "app/play/ui/menu/settings_sound.h"
+#include "app/play/ui/menu/settings_subtitles.h"
 #include "app/play/ui/menu/settings_upscale_engine.h"
 #include "app/play/ui/text_fit.h"
 #include "app/play/ui/theme.h"
@@ -43,8 +45,8 @@ using panel::kWarn;
 // --- Tabs and categories ---
 
 // The tabs, in screen order; the categories follow from the change of `category` (in the manner of Dolphin):
-// General, Video, Audio, Languages, Export.
-constexpr std::array<SettingsPage, 10> kPages{{
+// General, Video, Audio, Subtitles, Languages, Export.
+constexpr std::array<SettingsPage, 11> kPages{{
     {Page::Application, "General", "Application"},  // language, next episode, updates, default player
     {Page::Statistics, "General", "On screen"},     // FPS, statistics
     {Page::Online, "General", "Online"},            // anime lists, online themes, Discord
@@ -53,7 +55,8 @@ constexpr std::array<SettingsPage, 10> kPages{{
     {Page::Interpolation, "Video", "Interpolation"},
     {Page::Image, "Video", "Image"},  // brightness, grade and colours; LUTs in Advanced
     {Page::Audio, "Audio", "Audio"},
-    {Page::Languages, "Languages", "Languages"},  // preferred languages, subtitles
+    {Page::Subtitles, "Subtitles", "Subtitles"},  // size, position, delay, style
+    {Page::Languages, "Languages", "Languages"},  // preferred languages and tracks
     {Page::Export, "Export", "Export"},
 }};
 static_assert(kPages[3].id == Page::VideoGeneral);  // the tab opened first (settings_panel.h: page_)
@@ -89,7 +92,8 @@ std::span<const SettingsPage> settings_pages() {
 
 // --- Column, tabs and page ---
 
-SettingsPanel::SettingsPanel() : export_(std::make_unique<ExportDraft>()) {
+SettingsPanel::SettingsPanel()
+    : export_(std::make_unique<ExportDraft>()), fonts_(std::make_unique<FontPicker>()) {
   // One remembered tab per category: a ninth category needs a larger array.
   static_assert(category_count() <= static_cast<int>(std::tuple_size_v<decltype(category_page_)>));
 }
@@ -103,6 +107,13 @@ void SettingsPanel::open(const PlaySettings& running) {
   engine_draft_.reset();
   if (calibration_) calibration_->copied.clear();
 }
+
+void SettingsPanel::show(Page page) {
+  const auto at = std::ranges::find(kPages, page, &SettingsPage::id);
+  page_ = static_cast<int>(at - kPages.begin());
+  select_tab_ = page_;
+}
+
 // A connection to a list in progress: its state changes without user input.
 bool SettingsPanel::lists_busy() const {
   return lists_ && lists_->job && lists_->job->state().busy.has_value();
@@ -110,7 +121,7 @@ bool SettingsPanel::lists_busy() const {
 
 bool SettingsPanel::task_running() const {
   return (sync_ && sync_->job.running()) || lists_busy() || screenshots_folder_.disk.waiting() ||
-         system_.pending || updates_.pending || export_->waiting() ||
+         system_.pending || updates_.pending || fonts_->families.pending() || export_->waiting() ||
          (calibration_ && calibration_->battery.waiting());
 }
 
@@ -281,7 +292,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
                               bool& sub_delay_held) {
   switch (kPages[static_cast<std::size_t>(page_)].id) {
     case Page::Application: {
-      application_page(draft_, choices, updates_, system_, actions);
+      application_page(draft_, choices, *fonts_, updates_, system_, actions);
       panel::advanced_header();
       // Screenshots and "Reset all" side by side: two short boxes.
       if (panel::begin_boxes()) {
@@ -341,9 +352,17 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
       delay_held = sound_tab(draft_, choices);
       break;
     }
-    case Page::Languages: {
+    case Page::Subtitles: {
       if (!sync_) sync_ = std::make_unique<SubtitleSyncNote>();
-      sub_delay_held = languages_page(draft_, choices.source_file, choices.subtitle_file, *sync_);
+      sub_delay_held = subtitles_page(draft_,
+                                      {.video = choices.source_file,
+                                       .subtitles = choices.subtitle_file,
+                                       .styled = choices.subtitle_styled},
+                                      *sync_, *fonts_);
+      break;
+    }
+    case Page::Languages: {
+      languages_page(draft_);
       break;
     }
     case Page::Export: {

@@ -48,6 +48,10 @@ std::expected<void, Refusal> validate(const RenderRequest& request) {
   if (!(t.line_lift >= 0.0F && t.line_lift <= kMaxLineLift)) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("subtitles: dialogue lift {}", t.line_lift));
   }
+  if (!(t.line_position >= kMinLinePosition && t.line_position <= kMaxLineLift)) {
+    return refuse(RefusalCode::FieldOutOfRange,
+                  std::format("subtitles: dialogue position {}", t.line_position));
+  }
   if (t.atlas_side < 1 || t.atlas_side > kMaxAtlasSide) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("subtitles: atlas side {}", t.atlas_side));
   }
@@ -169,7 +173,6 @@ std::expected<void, Refusal> SubtitleRenderer::refresh_fonts() {
   if (!fresh) return std::unexpected(std::move(fresh.error()));
   forget();
   renderer_ = std::move(*fresh);
-  target_.reset();
   rendered_ = false;
   stale_fonts_ = false;
   return {};
@@ -177,11 +180,11 @@ std::expected<void, Refusal> SubtitleRenderer::refresh_fonts() {
 
 // --- Configuration and reduction ---
 
-void SubtitleRenderer::configure(const RenderTarget& target, bool use_margins) {
+void SubtitleRenderer::configure(const SubtitleTrack& track, const RenderTarget& target, bool use_margins) {
   ass_set_frame_size(renderer_.get(), target.width, target.height);
   const bool video_known = target.video_width != 0;
-  ass_set_storage_size(renderer_.get(), video_known ? target.video_width : target.width,
-                       video_known ? target.video_height : target.height);
+  const int storage_height = video_known ? target.video_height : target.height;
+  ass_set_storage_size(renderer_.get(), video_known ? target.video_width : target.width, storage_height);
   // The screen shows the video centered, at its aspect, with black bars if the window does not have its
   // shape: libass aligns the script on it. Without these margins, it spreads the script over the whole output
   // and deduces non-square pixels (output aspect / video aspect, 0.9 in 16:10 for 16:9): letters stretch and
@@ -198,13 +201,37 @@ void SubtitleRenderer::configure(const RenderTarget& target, bool use_margins) {
   // use_margins tracks) is not written for the storage: its letters stay square.
   ass_set_pixel_aspect(renderer_.get(), use_margins ? 1.0 : pixel_aspect(target));
   ass_set_font_scale(renderer_.get(), static_cast<double>(target.font_scale));
-  ass_set_line_position(renderer_.get(), static_cast<double>(target.line_lift) * 100.0);
+  own_colors_.clear();
+  if (track.kind() == TrackKind::Text) {
+    style_text_track(*track.get(), target.style);
+  } else {
+    style_dialogue(*renderer_, *track.get(), target.style, storage_height);
+    if (target.style.on_styled) own_colors_ = {target.style.text_color, target.style.outline_color};
+  }
   target_ = target;
   use_margins_ = use_margins;
   in_sync_ = false;
 }
 
+void SubtitleRenderer::place_lines(const ass_track& track, const RenderTarget& target, bool use_margins,
+                                   long long now_ms) {
+  double position = static_cast<double>(target.line_position) * 100.0;
+  if (target.line_lift > 0.0F) {
+    position = std::max(position, static_cast<double>(target.line_lift) * 100.0);
+  } else if (position < 0.0) {
+    const double shown = target.video_width != 0 ? fit(target).height : target.height;
+    position =
+        -std::min(-position, lowest_line_position(track, now_ms, shown, use_margins ? target.height : shown));
+  }
+  ass_set_line_position(renderer_.get(), position);
+}
+
 void SubtitleRenderer::forget() {
+  release();
+  target_.reset();
+}
+
+void SubtitleRenderer::release() {
   current_.reset();
   rects_.clear();
   in_sync_ = false;
@@ -228,6 +255,8 @@ bool SubtitleRenderer::fits_unshrunk(int atlas_side) const {
 
 Rgba8 SubtitleRenderer::shown_color(const ass_image& image) const {
   const Rgba8 color = color_of(image.color);
+  // The viewer chose it on this screen: VSFilter never had it to convert.
+  if (std::ranges::find(own_colors_, image.color >> 8U) != own_colors_.end()) return color;
   return vsfilter_ ? vsfilter_bt601_on_bt709(color) : color;
 }
 
@@ -315,7 +344,7 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render_at(const Subtitle
                                                                   AtlasPool& pool, bool use_margins,
                                                                   bool may_grow) {
   const RenderTarget target = shrunk(request.target, shrink_);
-  if (target_ != target || use_margins != use_margins_) configure(target, use_margins);
+  if (target_ != target || use_margins != use_margins_) configure(track, target, use_margins);
   if (const bool vsfilter = vsfilter_converts(track.script_matrix(), request.target.video_matrix);
       vsfilter != vsfilter_) {
     vsfilter_ = vsfilter;
@@ -329,12 +358,13 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render_at(const Subtitle
   quiet_until_ms_ = -1;
   rendered_ = true;
   ++libass_calls_;
+  place_lines(*events, target, use_margins, now_ms);
 
   const int change = render_pieces(track, now_ms);
   // The rectangles are placed for the rendered size: the display stretches them to its own.
   SubtitleFrame frame = placed(request, target);
   if (pieces_.empty()) {
-    clear_screen(request.target, use_margins, *events, now_ms);
+    clear_screen(request.target, use_margins, track, now_ms);
     return frame;
   }
   // New content rendered reduced (the heavy drawing over, the line remains) goes back to full size if its
@@ -359,17 +389,18 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render_at(const Subtitle
   return frame;
 }
 
-void SubtitleRenderer::clear_screen(const RenderTarget& full, bool use_margins, const ass_track& events,
+void SubtitleRenderer::clear_screen(const RenderTarget& full, bool use_margins, const SubtitleTrack& track,
                                     long long now_ms) {
-  forget();
+  release();
   if (shrink_ != 1) {  // the heavy moment has passed: the next subtitle at full size
     shrink_ = 1;
-    configure(full, use_margins);
+    configure(track, full, use_margins);
   }
   in_sync_ = true;  // libass compares the next image with an empty list, and so do we
   // The quiet lasts until the start of the next event, if none is running (a still transparent fade is).
   long long next = std::numeric_limits<long long>::max();
   bool active = false;
+  const ass_track& events = *track.get();
   for (int i = 0; i < events.n_events && !active; ++i) {
     const ASS_Event& e = events.events[i];
     if (e.Start <= now_ms && now_ms < e.Start + e.Duration) active = true;
@@ -386,7 +417,7 @@ void SubtitleRenderer::clear_screen(const RenderTarget& full, bool use_margins, 
 
 std::expected<RenderOutcome, Refusal> SubtitleRenderer::build(SubtitleFrame frame, AtlasPool& pool,
                                                               int atlas_side) {
-  forget();  // release the current atlas first: it may be the last free one
+  release();  // the current atlas first: it may be the last free one
   if (pieces_.size() > kMaxRectsPerFrame) {
     return refuse_content({RefusalCode::SubtitleAtlasFull,
                            std::format("subtitles at {} µs: {} images", frame.pts_us, pieces_.size())});

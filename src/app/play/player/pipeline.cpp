@@ -62,6 +62,12 @@ bool subtitle_exists(std::optional<int> wanted, const media::Demuxer& demuxer, s
 }
 
 // The reason a chosen track does not read, for the OSD; an external index has no track.
+// An external file that carries its own look, by its extension like external_subtitles.cpp.
+bool styled_file(const std::filesystem::path& file) {
+  const std::string extension = core::ascii_lower(core::to_utf8(file.extension()));
+  return extension == ".ass" || extension == ".ssa";
+}
+
 void report_unreadable(const media::Demuxer& demuxer, int index, MainMail& mail) {
   const media::TrackInfo* track = demuxer.track(index);
   if (track == nullptr) return;
@@ -410,14 +416,17 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
   for (const media::TrackInfo& track : demuxer.tracks()) {
     if (track.kind != media::TrackKind::Subtitle || !subtitle_track(track, subs_track_id(track.index)))
       continue;
-    menu_.subtitles.push_back({.index = track.index, .label = track_label(track)});
+    menu_.subtitles.push_back({.index = track.index,
+                               .label = track_label(track),
+                               .styled = track.codec == "ass" || track.codec == "ssa"});
   }
   // The files next to the video: after the container's tracks, chosen automatically only when the container
   // has none and no choice has been made.
   external_ = std::move(externals);
   for (std::size_t k = 0; k < external_.size(); ++k) {
     const int index = kExternalSubtitleBase + static_cast<int>(k);
-    menu_.subtitles.push_back({.index = index, .label = external_[k].label});
+    menu_.subtitles.push_back(
+        {.index = index, .label = external_[k].label, .styled = styled_file(external_[k].path)});
     tracks_.push_back({.index = index,
                        .kind = media::TrackKind::Subtitle,
                        .codec = "external",
@@ -602,7 +611,7 @@ std::expected<int, Refusal> Pipeline::add_subtitle_file(const std::filesystem::p
   external_.push_back({.path = file,
                        .label = i18n::tr_format("External · {}", core::to_utf8(file.filename())),
                        .tags = tags_after_video(file, file_)});
-  menu_.subtitles.push_back({.index = index, .label = external_.back().label});
+  menu_.subtitles.push_back({.index = index, .label = external_.back().label, .styled = styled_file(file)});
   tracks_.push_back({.index = index,
                      .kind = media::TrackKind::Subtitle,
                      .codec = "external",

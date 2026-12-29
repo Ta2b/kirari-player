@@ -209,9 +209,20 @@ bool add_fallback(ImFontAtlas& atlas, FontFile& file) {
                                     &config) != nullptr;
 }
 
-// The embedded font; flags: the FreeType loader's (bold), 0 otherwise.
-ImFont* add_embedded(ImFontAtlas& atlas, int flags) {
+// The font chosen in the settings; flags as add_embedded.
+ImFont* add_chosen(ImFontAtlas& atlas, const FamilyFile& file, int flags) {
   ImFontConfig config;
+  config.FontNo = static_cast<ImU32>(std::max(file.index, 0)) & 0xFFFFU;  // as add_fallback
+  config.FontDataOwnedByAtlas = false;                                    // file.owner lives in PlayerUi
+  config.FontLoaderFlags = static_cast<unsigned int>(flags);
+  return atlas.AddFontFromMemoryTTF(file.bytes.data(), static_cast<int>(file.bytes.size()), kUiFontSize,
+                                    &config);
+}
+
+// The embedded font; flags: the FreeType loader's (bold), 0 otherwise; merge: behind the chosen one.
+ImFont* add_embedded(ImFontAtlas& atlas, int flags, bool merge) {
+  ImFontConfig config;
+  config.MergeMode = merge;
   config.FontDataOwnedByAtlas = false;  // kUiFontTtf lives as long as the program, ImGui does not write to it
   config.FontLoaderFlags = static_cast<unsigned int>(flags);
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): ImGui takes a void*, without writing into it
@@ -226,7 +237,9 @@ std::vector<FontFile> search_fonts() {
 }
 
 // The embedded font, then FontSearch's fallback fonts. ImGui 1.92 rasterizes at the requested size.
-void load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& bold) {
+bool load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& bold,
+                const FamilyFile* chosen) {
+  bold = nullptr;
   const auto log = log_channel("app");
   // One byte per pixel instead of four: the atlas only holds coverage, the drawing (placebo_imgui.cpp) reads
   // an r8 texture as the alpha of a white, and every new glyph sends the atlas again.
@@ -235,10 +248,11 @@ void load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& b
   // FreeType reads the fonts stb_truetype cannot: OpenType CFF2 and variable fonts (Fedora's Noto Sans CJK).
   atlas.SetFontLoader(ImGuiFreeType::GetFontLoader());
 #endif
-  if (add_embedded(atlas, 0) == nullptr) {
-    atlas.AddFontDefaultVector();
+  const bool taken = chosen != nullptr && add_chosen(atlas, *chosen, 0) != nullptr;
+  if (add_embedded(atlas, 0, taken) == nullptr) {
+    if (!taken) atlas.AddFontDefaultVector();
     log->error("interface: embedded font unreadable, ImGui vector font");
-    return;
+    return taken;
   }
   log->info("interface: embedded font {}", kUiFontFamily);
   for (FontFile& file : fallbacks) {
@@ -250,10 +264,12 @@ void load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& b
   }
 #ifdef KIRARI_WITH_FREETYPE
   // The menu tooltip titles: the same font, emboldened by FreeType (panel_tip.cpp).
-  bold = add_embedded(atlas, ImGuiFreeTypeLoaderFlags_Bold);
-#else
-  static_cast<void>(bold);
+  const bool bold_taken =
+      taken && (bold = add_chosen(atlas, *chosen, ImGuiFreeTypeLoaderFlags_Bold)) != nullptr;
+  if (ImFont* embedded = add_embedded(atlas, ImGuiFreeTypeLoaderFlags_Bold, bold_taken); !bold_taken)
+    bold = embedded;
 #endif
+  return taken;
 }
 
 }  // namespace kirari::app::play

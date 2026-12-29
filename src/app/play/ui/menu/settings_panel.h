@@ -1,5 +1,5 @@
 // The settings menu, in the manner of Dolphin: a panel on the right of the screen, resizable by its edges, a
-// column of five categories (General, Video, Audio, Languages, Export) and, in each one, tabs
+// column of six categories (General, Video, Audio, Subtitles, Languages, Export) and, in each one, tabs
 // (settings_pages). Each tab arranges its settings in titled boxes, the rare settings under "Advanced", at
 // the bottom, always visible. Live settings apply while they are being changed (the panel fades out while a
 // slider is held); those that require reloading the video or restarting the player wait for "Apply", under a
@@ -39,8 +39,9 @@ struct ImGuiWindow;
 namespace kirari::app::play {
 
 struct ExportDraft;       // settings_export.h
+struct FontPicker;        // font_field.h
 struct CalibrationNote;   // settings_calibration.h
-struct SubtitleSyncNote;  // settings_languages.h
+struct SubtitleSyncNote;  // settings_subtitles.h
 struct ListsNote;         // settings_online.h
 class ListTracker;        // list_tracker.h
 
@@ -94,7 +95,8 @@ struct SettingsChoices {
   std::filesystem::path source_file;            // the file being played: the export is offered next to it
   // By exporter::Container, the tracks of this file an export leaves out (export_left_out).
   std::array<std::string, exporter::kContainerCount> export_left_out;
-  std::filesystem::path subtitle_file;  // the chosen external subtitles: "Align to audio"
+  std::filesystem::path subtitle_file;  // the chosen external subtitles: "Sync to the audio"
+  bool subtitle_styled = false;         // the chosen subtitles carry their own look (ASS)
   bool subtitle_in_video = false;  // the chosen subtitles are a track of the video, which an export copies
   std::shared_ptr<ListTracker> lists;  // anime list tracking; null: never turned on
   std::string black_status;            // current true black thresholds
@@ -151,6 +153,7 @@ enum class Page : std::uint8_t {
   Interpolation,
   Image,
   Audio,
+  Subtitles,
   Languages,
   Export
 };
@@ -194,7 +197,9 @@ class SettingsPanel {
   SettingsPanel& operator=(const SettingsPanel&) = delete;
 
   void open(const PlaySettings& running);
-  // Closes, and stops a subtitle alignment in progress (settings_languages.h).
+  // Goes to a page, the menu open.
+  void show(Page page);
+  // Closes, and stops a subtitle alignment in progress (settings_subtitles.h).
   void close();
   bool is_open() const { return open_; }
   // A video is playing, panel open or not: an update download started earlier goes slowly while it does.
@@ -300,7 +305,8 @@ class SettingsPanel {
   SystemNote system_;                           // the default player: its last action
   UpdateNote updates_;                          // General > Application: the check in progress or its result
   std::unique_ptr<CalibrationNote> calibration_;  // Video > General: the battery, the results copied
-  std::unique_ptr<SubtitleSyncNote> sync_;        // Languages > Subtitles: "Align to audio"
+  std::unique_ptr<SubtitleSyncNote> sync_;        // Subtitles: "Sync to the audio"
+  std::unique_ptr<FontPicker> fonts_;             // the installed fonts: Subtitles, General > Application
   bool lists_busy() const;
   std::unique_ptr<ListsNote> lists_;  // General > Application > Advanced: the connections to the lists
 };

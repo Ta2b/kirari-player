@@ -53,9 +53,8 @@ class SubtitleTrack {
   // recognized ASS section.
   static std::expected<SubtitleTrack, Refusal> from_header(const AssLibrary& library,
                                                            std::string_view header);
-  // A container's text track, on the header text_track_header(look).
+  // A container's text track, on the header text_track_header().
   static std::expected<SubtitleTrack, Refusal> text(const AssLibrary& library,
-                                                    TextLook look = TextLook::Outline,
                                                     TextMarkup markup = TextMarkup::Srt);
   // Complete ASS or SSA script, in memory.
   static std::expected<SubtitleTrack, Refusal> from_ass(const AssLibrary& library, std::string_view script);
@@ -63,7 +62,6 @@ class SubtitleTrack {
   // name adds to the video's (".fr.forced"), where the encoding is read first (text_encoding.h: name_hint).
   static std::expected<SubtitleTrack, Refusal> load(const AssLibrary& library,
                                                     const std::filesystem::path& path,
-                                                    TextLook look = TextLook::Outline,
                                                     std::optional<std::string_view> tags = std::nullopt);
 
   // Adds a packet; a duplicate, seen again after a seek, is ignored. Refused: timestamp, duration or size out
@@ -104,7 +102,7 @@ class SubtitleTrack {
                                                       std::string_view header);
   // Complete SRT or WebVTT file.
   static std::expected<SubtitleTrack, Refusal> from_cues(const AssLibrary& library, std::string_view file,
-                                                         TextLook look, TextMarkup markup);
+                                                         TextMarkup markup);
 
   std::unique_ptr<ass_track, Free> track_;
   TrackKind kind_;

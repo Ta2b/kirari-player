@@ -61,6 +61,7 @@ kirari_add_unit_tests(app
     export_sink_test.cpp
     external_subtitles_test.cpp
     first_run_test.cpp
+    font_families_test.cpp
     frame_area_test.cpp
     frame_latency_test.cpp
     frame_queue_test.cpp

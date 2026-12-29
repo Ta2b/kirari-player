@@ -150,12 +150,12 @@ TEST_CASE("SubtitleTrack::load: the suffixes after the video's name say the enco
   REQUIRE(library);
   const std::string cue = "1\n00:00:01,000 --> 00:00:02,000\n";
   const kirari::subs::test::TempFile polish(".Show.01.pl.Group.srt", cue + "za\xBF\xF3\xB3\xE6\n");
-  auto track = SubtitleTrack::load(*library, polish.path(), {}, ".pl.group");
+  auto track = SubtitleTrack::load(*library, polish.path(), ".pl.group");
   REQUIRE(track);
   CHECK(first_line(*track) == "zażółć");
   // The video is itself called "Oshi.no.Ko": the name of the file ends with a word of the title.
   const kirari::subs::test::TempFile french(".Oshi.no.El.srt", cue + "Tr\xE8s bien\n");
-  track = SubtitleTrack::load(*library, french.path(), {}, "");
+  track = SubtitleTrack::load(*library, french.path(), "");
   REQUIRE(track);
   CHECK(first_line(*track) == "Très bien");
 }
@@ -168,7 +168,7 @@ TEST_CASE("SubtitleTrack::load: the language after the episode or the year", "[t
   const auto load = [&](std::string_view name, std::string_view line, std::optional<std::string_view> tags) {
     const kirari::subs::test::TempFile file(name,
                                             "1\n00:00:01,000 --> 00:00:02,000\n" + std::string(line) + "\n");
-    auto track = SubtitleTrack::load(*library, file.path(), {}, tags);
+    auto track = SubtitleTrack::load(*library, file.path(), tags);
     return track ? first_line(*track) : track.error().detail;
   };
   constexpr std::string_view kPolish = "Za\xBF\xF3\xB3\xE6 g\xEA\x9Cl\xB9 ja\x9F\xF1";

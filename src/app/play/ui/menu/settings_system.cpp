@@ -23,9 +23,11 @@
 #include "app/play/system/update_outcome.h"
 #include "app/play/system/update_thread.h"
 #include "app/play/system/updater.h"
+#include "app/play/ui/menu/font_field.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/theme.h"
+#include "app/play/ui/ui_fonts.h"
 #include "app/play/ui/ui_scale.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/auto_config.h"
@@ -117,13 +119,13 @@ bool interface_language_combo(const char* label, std::string& code, bool modifie
 
 namespace {
 
-// Interface size: automatic, or from 100 to 200 % in steps of 25.
+// Interface size: automatic, or from 100 to 200 % in steps of 5.
 void ui_scale_combo(int& percent) {
   const std::string automatic = i18n::tr("Automatic");
   const std::string shown = percent == 0 ? automatic : std::format("{} %", percent);
   if (panel::combo(i18n::tr("Interface size"), shown.c_str(), percent != 0)) {
     if (panel::option(automatic.c_str(), percent == 0)) percent = 0;
-    for (int value = kUiScalePercent.lo; value <= kUiScalePercent.hi; value += 25) {
+    for (int value = kUiScalePercent.lo; value <= kUiScalePercent.hi; value += 5) {
       if (panel::option(std::format("{} %", value).c_str(), percent == value)) percent = value;
     }
     ImGui::EndCombo();
@@ -172,7 +174,7 @@ void accent_combo(AccentColor& color) {
                "the logo."));
 }
 
-void language_section(PlaySettings& d) {
+void language_section(PlaySettings& d, FontPicker& fonts) {
   section(i18n::tr("Interface"));
   const std::string& system_language = panel::defaults().language;
   const bool chosen = !d.language.empty() && d.language != system_language;
@@ -188,6 +190,11 @@ void language_section(PlaySettings& d) {
       i18n::tr("System follows the language of the computer when the player has it, English otherwise. The "
                "change shows at once. Recommended: System."));
   ui_scale_combo(d.ui_scale);
+  font_field(i18n::tr("Interface font"), d.ui_font, kUiFontFamily, fonts);
+  panel::tip(
+      i18n::tr("Interface font"),
+      i18n::tr("Font of the menus and the playback bar, among those installed on this computer. A wide "
+               "one cuts more names. Recommended: Inter, shipped with the player."));
   accent_combo(d.accent);
   panel::check(i18n::tr("Reduce animations"), d.reduce_motion, panel::defaults().reduce_motion,
                {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
