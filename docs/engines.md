@@ -785,8 +785,12 @@ are not enough. The log gives each time.
   image, to the bit; on lavapipe, the products are written out (`net/matrix_form.h`).
 - Measured at 900 MHz, a whole network at 1080p, each time twice in opposite orders. On an L4 (AD104, driver 580.82.07):
   6.8 ms in four waves for V3.1 and Sharp1 Performance, where the kernels known before take 16.6 and CUDA's 6.9;
-  14.8 ms in five for b8f64, against 26.6 and 14.1. On a T4, without `relay_end` and in three waves, 30.1 ms for b8f64
-  and 14.9 for b5f48, against 59.5 and 31.6, and 24.7 and 10.7 for CUDA.
+  14.8 ms in five for b8f64, against 26.6 and 14.1. On a T4, layer after layer, 27.4 ms for b8f64 and 12.4 for b5f48,
+  against 59.5 and 31.6, and 24.7 and 10.7 for CUDA. There the memory sets the pace (as fast at 1,200 MHz as at 900):
+  `relay_end` takes 14.9 to 12.6 ms, and groups that go down neighbouring columns side by side
+  (`net_relay_tiles.glsl`) 2 % more. Tried there without gain: the groups of every other layer going back up, and other
+  turns between the two teams. `relay_end` at 64 channels, its last weights read again for each tile, spills its registers
+  and takes 19 % more.
 - Offered by default on every GeForce RTX under NVIDIA's driver, where the duel decides, `KIRARI_AB_VK_RELAY=0` turns
   them off. On an RTX 20, in products of eight inputs: those of sixteen give wrong values there.
 

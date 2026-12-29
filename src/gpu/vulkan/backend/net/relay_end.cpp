@@ -30,8 +30,6 @@ std::uint32_t gate_channel(std::uint32_t channels, std::uint32_t sixteen, std::u
 
 std::optional<RelayEnd> relay_end_layer(const lower::Graph& graph, lower::GraphIndex& nodes, std::size_t node,
                                         const Target& target) {
-  // By eight inputs, a product of 16 × 16 pixels and channels would be two, and the weights as many matrices.
-  if (target.matrix_by_eight) return std::nullopt;
   const lower::Node& end = graph.nodes[node];
   const auto size = block_end_layer(graph, end, target);
   if (!size || size->channels != kGateChannels || nodes.sole_reader(end.inputs[lower::kConvX]) != node)

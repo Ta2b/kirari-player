@@ -83,6 +83,13 @@ std::expected<double, Refusal> shortest_run(VkContext& context, Recording& recor
   return least;
 }
 
+// A drift of the clock spreads over both. Now and then, an engine takes up to a half longer on a T4, in all
+// its runs, and the next one of the same network does not: such a measurement says nothing of the kernels.
+double two_measurements(double a, double b) {
+  constexpr double kApart = 1.1;
+  return std::max(a, b) > kApart * std::min(a, b) ? std::min(a, b) : (a + b) / 2.0;
+}
+
 std::expected<std::vector<WaveTime>, Refusal> time_waves(const Bench& bench,
                                                          std::span<const WaveTrial> trials) {
   const auto& [context, memory, pipelines, graph, target, stop] = bench;
@@ -115,7 +122,7 @@ std::expected<std::vector<WaveTime>, Refusal> time_waves(const Bench& bench,
     if (!recording) return std::unexpected(recording.error());
     const auto ms = shortest_run(context, **recording);
     if (!ms) return std::unexpected(ms.error());
-    times[k].ms += *ms / 2.0;
+    times[k].ms = turn < trials.size() ? *ms : two_measurements(times[k].ms, *ms);
   }
   return times;
 }

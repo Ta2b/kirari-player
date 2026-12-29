@@ -2,8 +2,9 @@
 // 3 × 3 Conv with stride 1 from C to C channels, on cooperative matrices, with every weight in the registers of the
 // lanes: Winograd F(4,3) down the columns, at the points 0, ±3/4, ±3/2 and ∞, and F(2,3) along the rows, at 0, ±1 and
 // ∞: 24 products of channels for eight pixels instead of 72. A group of eight subgroups has a unit of the card to
-// itself (net/conv_relay.h) and goes down columns of tiles of 16 × 4 pixels, eight cells of 2 × 4: the cells of a
-// product (net_matrix_lanes.glsl). It computes the rows that the dispatch asks for (net_band.glsl).
+// itself (net/conv_relay.h) and goes down columns of tiles of 16 × 4 pixels (net_relay_tiles.glsl), eight cells of
+// 2 × 4: the cells of a product (net_matrix_lanes.glsl). It computes the rows that the dispatch asks for
+// (net_band.glsl).
 //
 // Two teams take turns. A core of the unit runs a subgroup of each and has one matrix unit: while one multiplies, the
 // other moves pixels, then they change over. A subgroup waits for its data while the matrix unit works for the other.
@@ -92,10 +93,10 @@ layout(std430, binding = 3) writeonly buffer Dst4 { uvec4 v[]; } target4;
 
 #include "net_band.glsl"
 #include "net_matrix_lanes.glsl"
+#include "net_relay_tiles.glsl"
 
 const float A = 0.75, B = 1.5, A2 = A * A, B2 = B * B;  // the row points
 const uint KI = C / 16u, KO = OUTPUTS / 16u;            // sixteens of inputs, of outputs
-const uint TX = (W + 15u) / 16u;                        // tiles of a row
 
 // --- Shared memory ---
 
@@ -128,13 +129,7 @@ void meet() {
 }
 #endif
 
-// --- The tiles of a group ---
-
-struct Tile { uint x, y; };  // its first column; its first row, from the first of the dispatch
-Tile tile_after(const Tile t) {
-  const bool down = t.y + 4u < band.to - band.from;
-  return Tile(down ? t.x : t.x + 16u, down ? t.y + 4u : 0u);
-}
+// --- The rows of the tensors ---
 
 // Places of the first row that the dispatch reads, of the first that it writes, and of the first of r.
 uint src_first, dst_first, rest_first;
@@ -614,11 +609,10 @@ void bring_in(Tile now, uint tiles) {
 }
 
 void main() {
-  const uint down = (band.to - band.from + 3u) / 4u, all = down * TX;
-  const uint first = gl_WorkGroupID.x * all / GROUPS, tiles = (gl_WorkGroupID.x + 1u) * all / GROUPS - first;
+  uint tiles;
+  const Tile start = first_tile(tiles);
   if (tiles == 0u) return;
   find_rows();
-  const Tile start = Tile(first / down * 16u, first % down * 4u);
   const uint team = LANE_TEAM;
   if (team < 2u)
     fore(true, team, start, tiles);
