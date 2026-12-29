@@ -78,11 +78,12 @@ Done record_rife_fused_encode(PipelineCache& pipelines, Recorder& recorder, cons
                               unsigned slot, const BufferView& image, const TakenWeights& weights,
                               const RifeEncoderCut& cut) {
   const EncoderCut& strips = cut.strips;
+  const auto stored = textures.stored_image(slot);
   const std::array rows = encode_rows_constants(strips, false);
   const std::array older{strips.lanes() * cut.split, cut.split, strips.weights_columns ? 1U : 0U};
   return record_encoder(pipelines, recorder, cut.rows ? "rife_fused_encode_rows" : "rife_fused_encode_matrix",
                         cut.rows ? rows : older, textures.height(), textures.width(), image, weights,
-                        {.stored = textures.stored_image(slot), .key = textures.key()}, strips);
+                        {.stored = stored, .key = textures.key()}, strips);
 }
 
 }  // namespace kirari::gpu::vk

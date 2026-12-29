@@ -244,8 +244,14 @@ where they pay off:
   With the convolutions of "Weights kept in registers, on cooperative matrices" between them, a new image takes
   9.8 → 5.8 ms on the L4 and 15.9 → 8.6 on the T4 (RIFE 4.22 lite: 10.0 → 5.4 on the L4).
   The glue of a small block waits for the memory of the card rather than for its products: it reads a few pixels in each
-  square of sixteen, all over four images. That of the first block takes 0.28 ms on the L4, and 0.04 if every read falls
-  on the same pixels. More groups or fewer, from 15 to 240, change nothing to it.
+  square of 8 × 8 of four images, and brings nearly all of them (T4: about 500 bytes for a point; block 1 takes 0.29 ms,
+  and 0.05 if its reads touch each other). More groups or fewer, from 15 to 240, change nothing to it. Hence:
+  - the first block, which reads before any flow the same pixels of every image, has them side by side in images of a
+    sixteenth, which the encoder writes with the others (`rife_fused_first.glsl`): same samples, same bits;
+  - on Turing, the images of the pair are laid row after row (`ImageSpec::in_rows`), which halves what a point brings.
+    The other cards keep the driver's order until they are timed. An image that another program could open, or that the
+    host could copy, costs what the driver's order costs.
+  Inputs of the five blocks of RIFE 4.25 at 1080p on the T4: 2.30 → 1.81 ms.
   An image leaves in a dozen command buffers. With the blocks of RIFE 4.25 and DistilDRBA in a single one, an R9700 gains
   1 to 3 % (3.11 → 3.02 ms and 1.37 → 1.35 at 1080p, one pass each): not kept.
   On that card a created image takes 2.6 to 2.7 ms without the encoder: 1.3 for the layers of the blocks, 0.85 for their

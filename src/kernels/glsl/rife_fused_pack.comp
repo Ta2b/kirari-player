@@ -11,6 +11,8 @@ layout(std430, binding = 0) readonly buffer Image { KIRARI_TENSOR v[]; } image_p
 layout(std430, binding = 1) readonly buffer Encode { KIRARI_TENSOR v[]; } encode;
 layout(r32ui, binding = 2) writeonly uniform uimage2D colors;  // read back as A2B10G10R10
 layout(rgba16f, binding = 3) writeonly uniform image2D encoding;
+#define KIRARI_FIRST_AT 4
+#include "rife_fused_first.glsl"
 
 layout(push_constant) uniform Push {
   uint height;
@@ -25,7 +27,13 @@ void main() {
   const uint i = y * pc.width + x;
   const vec3 color = vec3(image_planes.v[i], image_planes.v[plane + i], image_planes.v[2u * plane + i]);
   const uvec3 code = uvec3(roundEven(clamp(color, 0.0, 1.0) * 1023.0));
-  imageStore(colors, ivec2(x, y), uvec4(code.r | (code.g << 10u) | (code.b << 20u), 0u, 0u, 0u));
-  imageStore(encoding, ivec2(x, y),
-             vec4(encode.v[i], encode.v[plane + i], encode.v[2u * plane + i], encode.v[3u * plane + i]));
+  const ivec2 at = ivec2(x, y);
+  const uvec4 colour = uvec4(code.r | (code.g << 10u) | (code.b << 20u), 0u, 0u, 0u);
+  const vec4 encoded = vec4(encode.v[i], encode.v[plane + i], encode.v[2u * plane + i], encode.v[3u * plane + i]);
+  imageStore(colors, at, colour);
+  imageStore(encoding, at, encoded);
+  if (in_first(at)) {
+    imageStore(first_colours, first_place(at), colour);
+    imageStore(first_encoding, first_place(at), encoded);
+  }
 }

@@ -1,11 +1,12 @@
 // Images that the kernels write texel by texel and sample through the texture units, made together: one
-// portion of memory for all, and one transition to VK_IMAGE_LAYOUT_GENERAL, where they stay. Each has a view
-// for the writes and one for the samples, in formats of their own: every device writes R32_UINT, few write
-// the ten-bit colours that all of them filter. An image of several layers is written through one view, for a
-// kernel to choose the layer of each texel, and sampled layer by layer: coordinates in texels take no array.
-// Like a buffer, the set must outlive any recording that binds it.
+// portion of memory for all of a tiling, and one transition to VK_IMAGE_LAYOUT_GENERAL, where they stay. Each
+// has a view for the writes and one for the samples, in formats of their own: every device writes R32_UINT,
+// few write the ten-bit colours that all of them filter. An image of several layers is written through one
+// view, for a kernel to choose the layer of each texel, and sampled layer by layer: coordinates in texels
+// take no array. Like a buffer, the set must outlive any recording that binds it.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -25,6 +26,10 @@ struct ImageSpec {
   VkFormat sampled = VK_FORMAT_UNDEFINED;
   VkFormat stored = VK_FORMAT_UNDEFINED;  // as many bytes per texel
   std::uint32_t layers = 1;
+  // Its texels row after row in memory instead of the device's own order, if the device writes and filters
+  // them so; one layer only. Few points read far from each other then bring less memory with them on some
+  // cards.
+  bool in_rows = false;
 };
 
 struct ImageViews {
@@ -63,14 +68,15 @@ class ImageSet {
     VkImage image = VK_NULL_HANDLE;
     ImageViews views;
     std::vector<VkImageView> others;  // sampled, of the layers after the first one
+    Tiling tiling = Tiling::Optimal;
   };
 
   explicit ImageSet(const VkContext* context) : context_(context) {}
-  Done bind_memory(MemoryAllocator& memory);
+  Done bind_memory(MemoryAllocator& memory, Tiling tiling);
   void destroy();
 
   const VkContext* context_ = nullptr;
-  Allocation allocation_;
+  std::array<Allocation, 2> allocations_;  // by Tiling
   std::vector<Made> images_;
 };
 

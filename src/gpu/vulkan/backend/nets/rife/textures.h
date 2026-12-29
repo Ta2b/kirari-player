@@ -4,7 +4,8 @@
 //
 //   - the two images of the pair with their encodings, each in its slot (gpu/image_ring.h): the colours on
 //   ten
-//     bits, the encoding in float16. The end warps the image itself from its planes, in full precision;
+//     bits, the encoding in float16, and once more the texels that the first block reads. The end warps the
+//     image itself from its planes, in full precision;
 //   - what the blocks find, at the size where they find it, in three tables at 1/8, 1/4 and 1/2 of the image:
 //     the flow, the sum of those of the blocks of this reduction, then the mask and the eight attributes of
 //     the last of them, for the next glue. Three flow fetches at most give the flow so far, whatever the
@@ -27,6 +28,15 @@
 namespace kirari::gpu::vk {
 
 inline constexpr int kRifeTables = 3;
+
+// The first block reads four pixels in each square of 8 × 8, stored next to each other
+// (kernels/glsl/rife_fused_first.glsl): a side of its images holds this many times fewer, and they reduce by
+// a quarter of the reduction (rife_sampled_reduce).
+inline constexpr std::uint32_t kRifeFirstSquare = 4;
+constexpr int rife_sampled_reduce(const kernels::RifeFusedPlan& plan, int k) {
+  return k == 0 ? plan.reduce[0] / static_cast<int>(kRifeFirstSquare)
+                : plan.reduce[static_cast<std::size_t>(k)];
+}
 
 // The table of the blocks of an input reduction 8, 4 or 2.
 constexpr int rife_table(int reduce) {
@@ -70,16 +80,16 @@ class RifeTextures {
   int height() const { return height_; }
   int width() const { return width_; }
   std::uintptr_t key() const { return set_.key(); }
-  // The colours and the encoding of each slot, then the four images of each table, in the order below
-  // (tests).
+  // The colours and the encoding of each slot, the four images of each table, in the order below, then what
+  // the first block reads of each slot (tests).
   const ImageSet& set() const { return set_; }
 
-  // To write: the colours then the encoding of a slot; what block k finds.
-  std::array<VkImageView, 2> stored_image(unsigned slot) const;
+  // To write: the colours then the encoding of a slot, and the same for the first block; what block k finds.
+  std::array<VkImageView, 4> stored_image(unsigned slot) const;
   BlockTable stored_table(const kernels::RifeFusedPlan& plan, int k) const;
-  // To sample: the colours and the encoding of A, in slot first, then of B; the flows; what the last block
-  // found, in table.
-  std::array<VkImageView, 4> images(unsigned first) const;
+  // To sample: what block k reads of the colours and the encoding of A, in slot first, then of B; the flows;
+  // what the last block found, in table.
+  std::array<VkImageView, 4> images(unsigned first, int k) const;
   std::array<VkImageView, kRifeTables> flows() const;
   std::array<VkImageView, 3> found(int table) const;
 

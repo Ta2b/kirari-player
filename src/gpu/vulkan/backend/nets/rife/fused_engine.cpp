@@ -63,7 +63,7 @@ std::array<std::uint32_t, 2> glue_constants(const kernels::RifeFusedPlan& plan, 
 std::array<VkImageView, 10> glue_images(const kernels::RifeFusedPlan& plan, const RifeTextures& textures,
                                         unsigned first, int k) {
   std::array<VkImageView, 10> views{};
-  auto at = std::ranges::copy(textures.images(first), views.begin()).out;
+  auto at = std::ranges::copy(textures.images(first, k), views.begin()).out;
   at = std::ranges::copy(textures.flows(), at).out;
   std::ranges::copy(textures.found(rife_tables_before(plan, k) - 1), at);
   return views;
@@ -383,11 +383,11 @@ Done record_rife_fused_entry(PipelineCache& pipelines, Recorder& recorder, const
                              const BufferView& input, const RifeTextures& textures, unsigned first,
                              const BufferView& x0, bool hwc) {
   const kernels::FusedDims x = kernels::rife_fused_x(plan, 0, textures.height(), textures.width());
-  const EntryPush push{u32(textures.height()), u32(textures.width()), u32(plan.reduce[0]), u32(x.height),
-                       u32(x.width)};
+  const EntryPush push{u32(textures.height()), u32(textures.width()), u32(rife_sampled_reduce(plan, 0)),
+                       u32(x.height), u32(x.width)};
   const std::array buffers{input, x0};
   const std::array constants{hwc ? 1U : 0U};
-  const auto sampled = textures.images(first);
+  const auto sampled = textures.images(first, 0);
   return detail::run_textured(pipelines, recorder, "rife_fused_entry", Precision::F16, constants, buffers,
                               {.key = textures.key(), .stored = {}, .sampled = sampled},
                               detail::bytes_of(push),

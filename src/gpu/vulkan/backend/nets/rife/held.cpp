@@ -92,7 +92,7 @@ Done record_rife_fused_glue_held(PipelineCache& pipelines, Recorder& recorder,
   const std::array push{u32(textures.height()), u32(textures.width()), u32(x.height), u32(x.width)};
   const std::array buffers{input, head, weights.weights(), weights.bias()};
   std::array<VkImageView, 10> sampled{};
-  auto at = std::ranges::copy(textures.images(first), sampled.begin()).out;
+  auto at = std::ranges::copy(textures.images(first, k), sampled.begin()).out;
   at = std::ranges::copy(textures.flows(), at).out;
   std::ranges::copy(textures.found(static_cast<int>(tables) - 1), at);
   return record_launch(pipelines, recorder,

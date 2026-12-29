@@ -45,7 +45,28 @@ Done check_spec(const VkContext& context, const ImageSpec& spec) {
                       "filtered");
 }
 
-std::expected<VkImage, Refusal> make_image(const VkContext& context, const ImageSpec& spec) {
+// Whether the device writes and filters an image of this spec row after row.
+bool takes_rows(const VkContext& context, const ImageSpec& spec) {
+  const InstanceFunctions& fn = context.instance_functions();
+  const auto offered = [&](VkFormat format, VkFormatFeatureFlags needed, VkImageUsageFlags usage) {
+    VkFormatProperties properties{};
+    fn.vkGetPhysicalDeviceFormatProperties(context.physical_device(), format, &properties);
+    if ((properties.linearTilingFeatures & needed) != needed) return false;
+    VkImageFormatProperties most{};
+    return fn.vkGetPhysicalDeviceImageFormatProperties(context.physical_device(), format, VK_IMAGE_TYPE_2D,
+                                                       VK_IMAGE_TILING_LINEAR, usage, 0,
+                                                       &most) == VK_SUCCESS &&
+           spec.width <= most.maxExtent.width && spec.height <= most.maxExtent.height;
+  };
+  return spec.in_rows && spec.layers == 1 &&
+         offered(spec.stored, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT,
+                 VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT) &&
+         offered(spec.sampled,
+                 VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT,
+                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+}
+
+std::expected<VkImage, Refusal> make_image(const VkContext& context, const ImageSpec& spec, Tiling tiling) {
   // The usage that one of the two formats alone has goes to its view (EXTENDED_USAGE).
   const std::array formats{spec.sampled, spec.stored};
   const VkImageFormatListCreateInfo list{.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO,
@@ -64,7 +85,7 @@ std::expected<VkImage, Refusal> make_image(const VkContext& context, const Image
       .mipLevels = 1,
       .arrayLayers = spec.layers,
       .samples = VK_SAMPLE_COUNT_1_BIT,
-      .tiling = VK_IMAGE_TILING_OPTIMAL,
+      .tiling = tiling == Tiling::Linear ? VK_IMAGE_TILING_LINEAR : VK_IMAGE_TILING_OPTIMAL,
       .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
       .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
       .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
@@ -104,11 +125,13 @@ std::expected<ImageSet, Refusal> ImageSet::create(VkContext& context, MemoryAllo
   set.images_.reserve(specs.size());
   for (const ImageSpec& spec : specs) {
     if (auto ok = check_spec(context, spec); !ok) return std::unexpected(ok.error());
-    auto image = make_image(context, spec);
+    const Tiling tiling = takes_rows(context, spec) ? Tiling::Linear : Tiling::Optimal;
+    auto image = make_image(context, spec, tiling);
     if (!image) return std::unexpected(image.error());
-    set.images_.push_back({.image = *image, .views = {}, .others = {}});
+    set.images_.push_back({.image = *image, .views = {}, .others = {}, .tiling = tiling});
   }
-  if (auto ok = set.bind_memory(memory); !ok) return std::unexpected(ok.error());
+  for (const Tiling tiling : {Tiling::Linear, Tiling::Optimal})
+    if (auto ok = set.bind_memory(memory, tiling); !ok) return std::unexpected(ok.error());
   for (std::size_t i = 0; i < specs.size(); ++i) {
     Made& made = set.images_[i];
     auto stored = make_view(context, made.image, specs[i].stored, VK_IMAGE_USAGE_STORAGE_BIT,
@@ -146,14 +169,15 @@ std::expected<ImageSet, Refusal> ImageSet::create(VkContext& context, MemoryAllo
   return set;
 }
 
-// One portion for all: their requirements name the same memory types, as the specification has it for images
-// of one tiling.
-Done ImageSet::bind_memory(MemoryAllocator& memory) {
+// One portion for all the images of a tiling: their requirements name the same memory types, as the
+// specification has it for images of one tiling.
+Done ImageSet::bind_memory(MemoryAllocator& memory, Tiling tiling) {
   const DeviceFunctions& fn = context_->fn();
   VkMemoryRequirements all{.size = 0, .alignment = 1, .memoryTypeBits = ~0U};
   std::vector<VkDeviceSize> offsets;
   offsets.reserve(images_.size());
   for (const Made& made : images_) {
+    if (made.tiling != tiling) continue;
     VkMemoryRequirements one{};
     fn.vkGetImageMemoryRequirements(context_->device(), made.image, &one);
     offsets.push_back((all.size + one.alignment - 1) / one.alignment * one.alignment);
@@ -161,13 +185,17 @@ Done ImageSet::bind_memory(MemoryAllocator& memory) {
     all.alignment = std::max(all.alignment, one.alignment);
     all.memoryTypeBits &= one.memoryTypeBits;
   }
-  auto allocation = memory.allocate(all, MemoryUse::Device, Tiling::Optimal);
+  if (offsets.empty()) return {};
+  auto allocation = memory.allocate(all, MemoryUse::Device, tiling);
   if (!allocation) return std::unexpected(allocation.error());
-  allocation_ = std::move(*allocation);
-  for (std::size_t i = 0; i < images_.size(); ++i) {
-    if (auto ok = check(fn.vkBindImageMemory(context_->device(), images_[i].image, allocation_.memory(),
-                                             allocation_.offset() + offsets[i]),
-                        "vkBindImageMemory");
+  Allocation& taken = allocations_[static_cast<std::size_t>(tiling)];
+  taken = std::move(*allocation);
+  auto offset = offsets.begin();
+  for (const Made& made : images_) {
+    if (made.tiling != tiling) continue;
+    if (auto ok = check(
+            fn.vkBindImageMemory(context_->device(), made.image, taken.memory(), taken.offset() + *offset++),
+            "vkBindImageMemory");
         !ok)
       return ok;
   }
@@ -176,14 +204,14 @@ Done ImageSet::bind_memory(MemoryAllocator& memory) {
 
 ImageSet::ImageSet(ImageSet&& other) noexcept
     : context_(other.context_),
-      allocation_(std::move(other.allocation_)),
+      allocations_(std::move(other.allocations_)),
       images_(std::exchange(other.images_, {})) {}
 
 ImageSet& ImageSet::operator=(ImageSet&& other) noexcept {
   if (this != &other) {
     destroy();
     context_ = other.context_;
-    allocation_ = std::move(other.allocation_);
+    allocations_ = std::move(other.allocations_);
     images_ = std::exchange(other.images_, {});
   }
   return *this;
@@ -206,7 +234,7 @@ void ImageSet::destroy() {
     }
   }
   images_.clear();
-  allocation_ = Allocation();
+  allocations_ = {};
 }
 
 }  // namespace kirari::gpu::vk

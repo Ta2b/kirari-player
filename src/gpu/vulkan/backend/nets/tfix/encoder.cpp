@@ -56,9 +56,9 @@ Done record_tfix_fused_encode(PipelineCache& pipelines, Recorder& recorder, cons
                               const BufferView& rgb, const ImageViews& features, const TfixFrame& frame,
                               const TakenWeights& weights, const EncoderCut& cut) {
   recorder.hold(frame.images);
+  const std::array stored{frame.stored(TfixPart::Image), features.stored};
   return record_encoder(pipelines, recorder, "tfix_fused_encode_rows", encode_rows_constants(cut, size.half),
-                        size.height, size.width, rgb, weights,
-                        {.stored = {frame.stored(TfixPart::Image), features.stored}, .key = frame.key}, cut);
+                        size.height, size.width, rgb, weights, {.stored = stored, .key = frame.key}, cut);
 }
 
 }  // namespace kirari::gpu::vk
