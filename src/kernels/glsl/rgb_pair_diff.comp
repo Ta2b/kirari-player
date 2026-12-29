@@ -51,8 +51,10 @@ vec4 four_b(uint i, uint count) {
   return four;
 }
 
+// precise: two equal images must give zero, which a product fused into the subtraction breaks (Metal).
 vec4 luma(vec4 red, vec4 green, vec4 blue) {
-  return pc.kr * red + (1.0 - pc.kr - pc.kb) * green + pc.kb * blue;
+  precise vec4 y = pc.kr * red + (1.0 - pc.kr - pc.kb) * green + pc.kb * blue;
+  return y;
 }
 
 // Sum of |Ya − Yb| over the four pixels from (x, y) that are in the image.
