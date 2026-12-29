@@ -19,6 +19,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../lower/onnx_builder.h"
 #include "conv_layer.h"
 #include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/net/conv_ends.h"
@@ -31,8 +32,12 @@
 #include "gpu/vulkan/backend/tune/query.h"
 #include "kirari_vk_backend_tests_spirv.h"
 #include "lower/graph.h"
+#include "lower/import.h"
+#include "lower/passes.h"
+#include "lower/shape.h"
 #include "net_rig.h"
 #include "relay_rig.h"
+#include "test_models.h"
 
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
@@ -409,6 +414,100 @@ TEST_CASE("Matrix Winograd: SPAN's end of block", "[vk_backend][net][conv][matri
                 {.cin = 48, .cout = 48, .end = End::Block, .n = 2, .h = 7, .w = 67},
                 {.cin = 16, .cout = 24, .end = End::Block, .h = 5, .w = 3},
                 {.cin = 48, .cout = 48, .end = End::BlockCat, .h = 8, .w = 66}});
+}
+
+// --- Outputs in the place of their residual (net/in_place.h) ---
+
+namespace {
+
+// x → 1 × 1 + Relu → blocks of two 3 × 3 with a residual → 1 × 1; read_again: the residual of the first block
+// is also read at the end.
+kirari::lower::Graph residual_blocks(int blocks, std::int64_t height, std::int64_t width, bool read_again) {
+  using namespace kirari::lower::test;
+  constexpr std::int64_t kChannels = 64;
+  ModelBuilder m;
+  std::size_t seed = 40;
+  const auto conv = [&](const std::string& in, const std::string& out, std::int64_t cin, std::int64_t cout,
+                        std::int64_t side) {
+    add_weight(m, "w_" + out, {cout, cin, side, side}, true, ++seed, side == 3 ? 0.1F : 0.2F);
+    add_weight(m, "b_" + out, {cout}, true, ++seed, 0.5F);
+    m.node("Conv", {in, "w_" + out, "b_" + out}, {out},
+           {attr_ints("pads", {side / 2, side / 2, side / 2, side / 2})});
+  };
+  m.input("x", {1, kLayerInputs, height, width}, kirari::lower::onnx::kFloat16);
+  conv("x", "c", kLayerInputs, kChannels, 1);
+  m.node("Relu", {"c"}, {"start"});
+  std::string last = "start";
+  for (int b = 0; b < blocks; ++b) {
+    const std::string at = std::to_string(b);
+    conv(last, "f" + at, kChannels, kChannels, 3);
+    m.node("Relu", {"f" + at}, {"r" + at});
+    conv("r" + at, "g" + at, kChannels, kChannels, 3);
+    m.node("Add", {"g" + at, last}, {"e" + at});
+    last = "e" + at;
+  }
+  if (read_again) {
+    m.node("Concat", {last, "start"}, {"joined"}, {attr_int("axis", 1)});
+    last = "joined";
+  }
+  conv(last, "y", read_again ? 2 * kChannels : kChannels, 12, 1);
+  m.output("y", kirari::lower::onnx::kFloat16);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  return graph;
+}
+
+// Matrix Winograd for every layer that it takes; the direct kernels elsewhere.
+std::vector<vk::net::KernelChoice> wino_choices(const kirari::lower::Graph& graph,
+                                                const vk::net::Target& target) {
+  std::vector<vk::net::KernelChoice> choices = wave_choices(graph, target);
+  for (std::size_t n = 0; n < choices.size(); ++n)
+    for (const vk::net::KernelChoice& c : require_value(vk::net::candidates(graph, n, target)))
+      if (c.variant == "matrix_wino") choices[n] = c;
+  return choices;
+}
+
+// The dispatches of these layers that write where their residual was.
+std::ptrdiff_t in_place(const vk::net::Program& program) {
+  return std::ranges::count_if(program.dispatches, [&](const vk::net::Dispatch& d) {
+    return d.shader.starts_with("net_conv_matrix_wino") &&
+           d.bindings[4].kind == vk::net::BindingKind::Tensor &&
+           program.aliases[d.bindings[5].index].parent == d.bindings[4].index;
+  });
+}
+
+}  // namespace
+
+TEST_CASE("Matrix Winograd: an output takes the place of its residual when nothing reads it afterwards",
+          "[vk_backend][net][conv][matrix_wino][in_place][no_device]") {
+  const vk::net::Target target = matrix_target();
+  const auto lowered = [&](bool read_again) {
+    const kirari::lower::Graph graph = residual_blocks(3, 32, 64, read_again);
+    return require_value(vk::net::lower(graph, wino_choices(graph, target), target));
+  };
+  CHECK(in_place(lowered(false)) == 3);
+  // The Concat of the end reads the first residual, and is written in place by the last block: both keep a
+  // third tensor.
+  CHECK(in_place(lowered(true)) == 1);
+}
+
+TEST_CASE("Matrix Winograd: residual blocks in place against the interpreter",
+          "[vk_backend][net][conv][matrix_wino][in_place]") {
+  const bool read_again = GENERATE(false, true);
+  WinoRig w = wino_rig();
+  const kirari::lower::Graph graph = residual_blocks(3, 43, 70, read_again);
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F16, {1, kLayerInputs, 43, 70}, 79)}};
+  const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
+  INFO("first residual read again: " << read_again);
+  vk::net::Program program =
+      require_value(vk::net::lower(graph, wino_choices(graph, w.rig.target), w.rig.target));
+  CHECK(in_place(program) == (read_again ? 1 : 3));
+  if (!w.as_shipped) emulate(w.rig, program);
+  const auto got = run_program(w.rig, graph, std::move(program), inputs, std::chrono::seconds(120));
+  require_close(got[0], want[0], kReducedSums, "residual blocks");
+  release_pipelines(w.rig);
 }
 
 // --- In waves ---
