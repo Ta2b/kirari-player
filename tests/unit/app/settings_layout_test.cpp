@@ -103,6 +103,7 @@ PlaySettings all_changed() {
   s.animethemes = !s.animethemes;
   s.discord = !s.discord;
   s.kernel_check = !s.kernel_check;
+  s.card_clock = !s.card_clock;
   s.deband = !s.deband;
   s.oled_care = !s.oled_care;
   s.steady_cadence = !s.steady_cadence;
@@ -133,6 +134,7 @@ TEST_CASE("Menu: nothing goes past the edge of its box", "[app][settings][layout
   if (changed) {
     choices.source_file = "/videos/Series/episode.mkv";
     choices.engine_in_use = core::EngineId::Vulkan;
+    choices.card_clock_offered = true;
   }
   PanelRig menu(settings, choices, window);
   constexpr std::array<std::pair<int, const char*>, 10> kPages{{{0, "Application"},

@@ -9,6 +9,7 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/card_clock.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/screen/playback_hdr.h"
@@ -48,6 +49,7 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen,
   choices.gpu_name = machine.name;
   choices.gpus = screen.device_names();
   choices.slow_networks = !matrix_units(machine);
+  choices.card_clock_offered = card_clock_here(machine.vendor, machine.integrated);
   choices.switchable = offered_engines(installed_switchable(paths), machine.tensor_cores, choices.gpus);
   choices.place = place_of(paths);
   choices.settings_dir = settings_dir;

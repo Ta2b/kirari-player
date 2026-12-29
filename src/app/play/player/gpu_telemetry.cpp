@@ -215,16 +215,9 @@ constexpr int kClockMem = 2;
 constexpr std::int64_t kRefreshUs = 500'000;
 
 #if defined(__linux__)
-std::string read_text(const std::filesystem::path& path) {
-  std::ifstream in(path);
-  std::ostringstream text;
-  text << in.rdbuf();
-  return text.str();
-}
-
 // A sysfs integer, 0 if it is missing or does not read.
 std::uint64_t read_number(const std::filesystem::path& path, int base = 10) {
-  const std::string text = read_text(path);
+  const std::string text = sysfs_text(path);
   std::string_view digits = text;
   while (!digits.empty() && (digits.front() == ' ' || digits.front() == '\n')) digits.remove_prefix(1);
   if (base == 16 && digits.starts_with("0x")) digits.remove_prefix(2);  // sysfs writes "0x1002"
@@ -233,9 +226,20 @@ std::uint64_t read_number(const std::filesystem::path& path, int base = 10) {
   return error == std::errc{} ? value : 0;
 }
 
-// The sysfs folder of the AMD card (vendor 0x1002, this deviceID); empty if not found. Several identical
-// cards: the first (the Vulkan UUID cannot be found in sysfs).
-std::filesystem::path find_amd_card(std::uint32_t pci_device) {
+#endif
+
+}  // namespace
+
+#if defined(__linux__)
+
+std::string sysfs_text(const std::filesystem::path& path) {
+  std::ifstream in(path);
+  std::ostringstream text;
+  text << in.rdbuf();
+  return text.str();
+}
+
+std::filesystem::path amd_card_folder(std::uint32_t pci_device) {
   std::error_code error;
   for (const auto& entry : core::dir_entries("/sys/class/drm", error)) {
     const std::string name = entry.path().filename().string();
@@ -248,8 +252,6 @@ std::filesystem::path find_amd_card(std::uint32_t pci_device) {
 }
 
 #endif
-
-}  // namespace
 
 struct GpuTelemetry::Impl {
   std::optional<DynamicLibrary> library;
@@ -287,7 +289,7 @@ GpuTelemetry::~GpuTelemetry() = default;
 std::unique_ptr<GpuTelemetry> GpuTelemetry::open(const GpuDevice& device) {
 #if defined(__linux__)
   if (device.vendor() == GpuVendor::Amd) {
-    const std::filesystem::path card = find_amd_card(device.pci_device);
+    const std::filesystem::path card = amd_card_folder(device.pci_device);
     if (card.empty()) return nullptr;
     auto impl = std::make_unique<Impl>();
     impl->amd_card = card;
@@ -372,10 +374,10 @@ std::optional<GpuSample> GpuTelemetry::sample(std::int64_t host_us, bool fresh) 
   GpuSample s;
 #if defined(__linux__)
   if (!i.amd_card.empty()) {
-    const DpmClocks core = parse_amdgpu_dpm(read_text(i.amd_card / "pp_dpm_sclk"));
+    const DpmClocks core = parse_amdgpu_dpm(sysfs_text(i.amd_card / "pp_dpm_sclk"));
     s.sm_mhz = core.current_mhz;
     s.sm_max_mhz = core.max_mhz;
-    s.mem_mhz = parse_amdgpu_dpm(read_text(i.amd_card / "pp_dpm_mclk")).current_mhz;
+    s.mem_mhz = parse_amdgpu_dpm(sysfs_text(i.amd_card / "pp_dpm_mclk")).current_mhz;
     s.gpu_percent = static_cast<unsigned>(read_number(i.amd_card / "gpu_busy_percent"));
     if (!i.amd_hwmon.empty()) {
       // In microwatts and millidegrees.
@@ -388,7 +390,7 @@ std::optional<GpuSample> GpuTelemetry::sample(std::int64_t host_us, bool fresh) 
     }
     s.vram_total_mib = static_cast<unsigned>(read_number(i.amd_card / "mem_info_vram_total") / kMiB);
     s.vram_used_mib = static_cast<unsigned>(read_number(i.amd_card / "mem_info_vram_used") / kMiB);
-    s.pcie_generation = parse_pcie_generation(read_text(i.amd_card / "current_link_speed"));
+    s.pcie_generation = parse_pcie_generation(sysfs_text(i.amd_card / "current_link_speed"));
     if (s.pcie_generation > 0)
       s.pcie_width = static_cast<unsigned>(read_number(i.amd_card / "current_link_width"));
     i.last = s;
