@@ -8,6 +8,10 @@ from one frame to the next (grain, compression noise, lines that move for no rea
 three before and three after, aligns the neighbors with a flow and outputs the stabilized middle frame. Strengths: s1
 (light), s2 (normal), s3 (strong).
 
+Strong costs some sharpness, in places. On four 1080p drawings (models alone, ONNX Runtime), Sharp1 Balanced after s3 at
+full size leaves 5 to 52 % of the outlines over 5 % softer than V3.1 Balanced without stabilization; after s2, 0 to
+11 %; without stabilization, none. A tester saw it on an RTX 3080.
+
 ## In the chain
 
 Before everything else, at the working size: SPAN, interpolation and the grade read the stabilized frame. At half
