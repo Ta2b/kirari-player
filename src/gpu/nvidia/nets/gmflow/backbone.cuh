@@ -77,7 +77,7 @@ __device__ __forceinline__ uint4 normalize8(uint4 v, const float (&m)[8], const 
 }
 
 // The slice [c0, c0 + Kc) of the input tile in shared memory (stride Kc + 8), IR × IC pixels read Step by
-// Step from (y0, x0), stored like cn::load_nhwc (even then odd columns at stride 2, GS = 2); zeros outside
+// Step from (y0, x0), even then odd columns at stride 2 (cn::smem_col, GS = 2); zeros outside
 // the image. kNorm: normalized and Relu.
 template <int Kc, int GS, int Step, int IR, int IC, In I>
 __device__ __forceinline__ void load_tile(__half* s, const Params& p, int c0, int y0, int x0) {

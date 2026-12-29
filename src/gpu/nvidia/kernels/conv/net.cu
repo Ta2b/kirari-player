@@ -66,6 +66,7 @@ bool read_card(bands::Card& card, std::string& error) {
     error = std::string("properties of the card: ") + cudaGetErrorString(result);
     return false;
   }
+  if (!supported()) l2 = 0;
   sms = std::max(sms, 1);
   card = {.cache = l2, .sms = sms, .memory = bands::memory_rate(memory, width, clock, sms)};
   return true;

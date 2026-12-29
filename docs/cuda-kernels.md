@@ -27,9 +27,9 @@ clock that its 70 W allow. *Before*: the kernels that the cards other than the R
 | one more image | 6.72 | 2.86 | 1.41 | 5.10 | 1.92 | 12.1 | 5.76 | 2.85 |
 | DistilDRBA, next trio |  | 1.23 | 0.77 | 1.92 | 0.76 |  | 1.99 | 1.28 |
 | one more image | 3.18 | 0.96 | 0.61 | 1.50 | 0.59 | 2.67 | 1.62 | 1.05 |
-| GMFSS, first pair | 120 | 45.2 | 20.3 | 93.5 | 32.8 | 277 | 124.4 | 54.3 |
-| a pair that follows |  | 40.1 | 17.57 | 84.7 | 28.7 |  | 101.2 | 43.7 |
-| a created image | 108 | 27.0 | 13.38 | 48.1 | 19.04 | 147 | 112.4 | 51.4 |
+| GMFSS, first pair | 120 | 45.2 | 20.3 | 93.5 | 32.8 | 277 | 102.7 | 45.6 |
+| a pair that follows |  | 40.1 | 17.57 | 84.7 | 28.7 |  | 86.5 | 37.9 |
+| a created image | 108 | 27.0 | 13.38 | 48.1 | 19.04 | 147 | 45.5 | 21.7 |
 
 *First pair*, or *first image of a pair*: with the encoding of an image that the pair before did not leave. *Next trio*,
 *a pair that follows*: what playback asks for at ×2. Each image of the source then takes, with GMFSS, a pair that
@@ -124,7 +124,7 @@ the L2 (3 to 6 MB) cannot hold the rings of the waves.
   +0.4 %, b5f48 −0.9 %, for 1.5 to 2.3 dB).
 - Each layer goes through the whole image, and the memory sets the pace: 5.1 GB for a 1080p picture at 64 channels, at
   237 GB/s (T4, `ncu`). Two things keep more of it in the L2: the SMs go down neighbouring strips side by side
-  (`nets/span/shares.h`), so that the border that they share is still there, 11 % fewer bytes read at 1080p; and every
+  (`kernels/conv/strips.h`), so that the border that they share is still there, 11 % fewer bytes read at 1080p; and every
   other layer goes back up, so that it starts on what the one before wrote last, 2.3 % less time on the whole network.
 
 The direct kernels took about four times as long: 92.1 ms at 1080p with 64 channels and 40.0 with 48, on a T4 at 900
@@ -405,8 +405,11 @@ memory:
 - GridNet's end, 64 to 256 channels, PixelShuffle, 64 to 3 colours, is linear: one convolution at load time, 26 times
   fewer products (`nets/gmfss/grid_tail.cuh`).
 
-On an RTX 20, without the shared memory for it, the convolutions of `kernels/conv` in f32 sums, by the widest tile of
-outputs (64, 32, then 16) that divides the layer's (`nets/gmfss/plan.cuh`), and GridNet's end by bands.
+An RTX 20 has the shared memory for neither of the two Winograd: there, F(4, 3) and F(5, 2) across only, half and three
+fifths of the products (`across_layer.cuh`), built as SPAN's blocks on this card. Twelve warps keep the weights in their
+registers, two bring the pixels to their points, two take the sums back. The bytes of a line of shared memory are
+swizzled: a warp that writes eight lines on the same bank takes 32 cycles instead of 5 (T4). The layers go over the
+whole image one after the other; the strips and GridNet's end are those of the other cards.
 
 **The splats** (`nets/gmfss/splat.cu`), on every card: both sides push their image and their features by their motions,
 225 MB of features at 1080p. For each created frame, an index of the six motions gives the sources that reach a pixel,
@@ -491,7 +494,7 @@ refines the flow once there, then eight times at an eighth:
   round of the SMs (`attend.cu`).
 
 At 1080p on an L4 at 900 MHz, a pair that follows takes GMFSS 16.4 ms instead of 39.9 with GMFlow, a first pair 20.4
-instead of 45.0; on a T4, 48.9 instead of 101 and 63.9 instead of 124. Against ONNX Runtime in FP32, four pairs of
+instead of 45.0; on a T4, 33.0 instead of 86.5 and 40.8 instead of 102.7. Against ONNX Runtime in FP32, four pairs of
 real 720p pictures at two instants: 65.0 to 72.1 dB. Beyond 2560 × 1080, on the scene of the verdict, the network
 itself, in FP32, finds motions wrong by over a hundred pixels.
 
@@ -558,6 +561,7 @@ f16 elsewhere.
 | Second convolutions of 16 and 32 inputs (`kernels/conv/down.cuh`), heads of RIFE's last two blocks (`nets/rife/head.cuh`) | f16; f32 for the layers of the blocks before | against ONNX Runtime in FP32, the four scenes above (L4), created image: RIFE 4.25 69.4 to 80.5 dB, against 69.5 to 80.7 with f32 sums everywhere; 4.22 lite 74.5 to 80.3, against 74.5 to 78.6. The worst square of 64 pixels: 64.9 and 64.0 dB, against 60.5 and 64.0 | above; f32 sums there, +2 % on an instant of 4.25 at 1080p at the f32 rate of a GeForce. f16 before them too would take 3 % off it, and leave 49.7 dB on the hardest image of the verdict at twelve sizes, against 51.8: not kept | the same |
 | GMFlow from the RTX 30 on (`nets/gmflow`) | f16, input transform and transformed weights in f16, the MLP's second layer over 128 hidden channels at most, then f32; the queries and the keys of the attentions, the tokens of the global matching in 8 bits, each with its own scale; f32 in the softmaxes, the norms and the local matching | against ONNX Runtime in FP32, the whole pair, four pairs of real 720p pictures that move (L4): created frame 65.7 to 72.3 dB, the flow wrong by 0.007 to 0.018 pixel on average; 70.0 to 73.3 dB with f32 sums everywhere. Not kept, simulated on the same pairs: the MLP or the values of the attentions in 8 bits, three times that error in the flow | above; the former layers of the transformer in f32 sums, +47 % on the pair at 1080p (L4) | the same |
 | GMFlow's transformer on an RTX 20 (`nets/gmflow/dense.cuh`) | as above, but f16 for all the sums of the MLP's second layer | against the Vulkan reference, 1080p (T4): created frame 56.6 to 60.2 dB | not measured: the registers do not hold these sums in f32 | the same |
+| GMFSS, FeatureNet, MetricNet and GridNet on an RTX 20 (`kernels/conv/across_layer.cuh`, `strip.cuh`) | f16, input transform and transformed weights in f16; f32 in GridNet's end | against the Vulkan reference, a drawn scene, the worst of its three images (T4): 48.5 dB at 640 × 360, 56.4 at 1080p, 54.1 at 1440p, those of the f32 sums before to 0.2 dB | above | the same |
 | The final warp (`kernels/warp`) | f16 over the points of a Catmull-Rom read, whose rows were added in f32; the motion between its points by the texture units, whose weights have 8 bits | against the CPU reference, in the 16-bit ring, a drawn scene from 1080p to 4K (L4): 71.5 dB at the instant and 72.0 from the middle, against 75.4 and 75.3 before; 0.3 dB less with the poses kept | −16 to −23 % of the warp to 4K at 900 MHz, −6 to −14 % at 1,620 MHz (L4) | the same |
 
 Decision (audit 5, G04), without a new measurement: SPAN's vertical Winograd is kept; it only runs on the

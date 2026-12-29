@@ -28,10 +28,9 @@ using onnx::GmfssGridConv, onnx::kNeuflowContext, onnx::kNeuflowFeatures, onnx::
 
 constexpr std::int64_t kHalf = sizeof(__half);
 
-// The channels of a tensor written by a convolution: whole products of the kernels of the card. The resident
+// The channels of a tensor written by a convolution: whole products of its kernel. The resident
 // ones have blocks of 48 for two images (kernels/conv/net.h).
 int written(const GmfssGridConv& conv, bool two) {
-  if (!resident::supported()) return (conv.cout + 15) / 16 * 16;
   const auto of_48 = [](int channels) { return channels > 64 && channels <= 96; };
   return two && of_48(conv.cin) && of_48(conv.cout) ? 96 : resident::padded(conv.cout);
 }
@@ -54,9 +53,8 @@ class Draft {
   int conv(const GmfssGridConv& conv, int from, int skip = -1, int first = 0) {
     const int to = tensor(written(conv, io_.two));
     onnx::GmfssGridStep& step = grid_.steps.emplace_back();
-    const int channels = grid_.tensors[static_cast<std::size_t>(from)].channels;
-    // The resident kernels read a part of a tensor, of more than sixteen channels; the others all of it.
-    step.conv = widened(conv, resident::supported() ? std::max(first + conv.cin, 17) : channels, first);
+    // The kernels read a part of a tensor, of more than sixteen channels.
+    step.conv = widened(conv, std::max(first + conv.cin, 17), first);
     step.from = from;
     step.skip = skip;
     step.to = to;

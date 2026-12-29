@@ -1,8 +1,8 @@
 // A network of convolutions through the resident kernels (docs/cuda-kernels.md): its layers are cut into
 // chains that go down the image by bands (kernels/conv/bands.h), its tensors are placed in one area by
 // lifetime. A layer is a Unit, the launches of a kernel with its weights: kernels/conv/units.cu makes those
-// of a convolution, and a network may bring its own (the end of the GridNet, nets/gmfss/grid_tail.cuh). From
-// sm_80 on, with the shared memory of a resident Winograd. C++20: read by nvcc too.
+// of a convolution, and a network may bring its own (the end of the GridNet, nets/gmfss/grid_tail.cuh).
+// C++20: read by nvcc too.
 #pragma once
 
 #include <cstdint>
@@ -19,9 +19,10 @@ namespace kirari::gpu::cuda::resident {
 
 // --- Card ---
 
-// Whether the current device runs these kernels.
+// Whether the current device runs the Winograd of these networks: from sm_80 on, with its shared memory. An
+// RTX 20 runs other kernels, on a single image, and each layer over all its rows.
 bool supported();
-// What the chains are cut for; false, and error filled, on a CUDA error.
+// What the chains are cut for, no L2 on an RTX 20; false, and error filled, on a CUDA error.
 bool read_card(bands::Card& card, std::string& error);
 
 // --- Layers ---

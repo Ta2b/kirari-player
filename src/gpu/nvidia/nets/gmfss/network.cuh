@@ -1,9 +1,7 @@
 // GMFSS's small native networks (docs/cuda-kernels.md), lists of onnx/gmfss_grid.h convolutions: the GridNet
 // of the fusion (nets/gmfss/native_net.cu), the FeatureNet and the MetricNet of the pair
-// (nets/gmfss/pair_native_net.cu). Two versions plan and launch them. From the RTX 30 on, the resident
-// kernels (nets/gmfss/resident.cu), whose layers go down the image by bands. On the RTX 20, which have
-// neither their instructions nor their shared memory, the convolutions of kernels/conv/conv.cuh
-// (nets/gmfss/plan.cuh). Read by nvcc only (C++20).
+// (nets/gmfss/pair_native_net.cu). The resident kernels run them (nets/gmfss/resident.cu), by bands from the
+// RTX 30 on. Read by nvcc only (C++20).
 #pragma once
 
 #include <cstdint>
@@ -44,8 +42,8 @@ struct Io {
   std::vector<int> written;
   std::vector<int> kept;
   int rgb = -1;  // optional final image, in kept
-  // The network works on two images, one above the other, each with zeros around it: height counts both. Only
-  // the resident kernels do that, for convolutions of stride 1 (kernels/conv/net.h).
+  // The network works on two images, one above the other, each with zeros around it: height counts both. For
+  // convolutions of stride 1, from the RTX 30 on (kernels/conv/net.h).
   bool two = false;
   // What fills the first tensors of the GridNet: it asks for their rows when its convolutions read them.
   const splat::GridInputs* inputs = nullptr;
@@ -76,7 +74,7 @@ class Network {
     return reinterpret_cast<__half*>(static_cast<std::uint8_t*>(zone) + t.offset);
   }
 
-  // The last two convolutions run as one, or by bands.
+  // The last two convolutions run as one.
   virtual bool tail() const = 0;
 
   // The convolutions on stream; bound: the memory given at launch, in the order of Io. With rgb, tries to
@@ -85,8 +83,6 @@ class Network {
                    __half* rgb = nullptr) const = 0;
 };
 
-// By the kernels the current card runs.
 std::unique_ptr<Network> make_network(int height, int width);
-std::unique_ptr<Network> make_resident_network(int height, int width);
 
 }  // namespace kirari::gpu::cuda::gmfss_plan

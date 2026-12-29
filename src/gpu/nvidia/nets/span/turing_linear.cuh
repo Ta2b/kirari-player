@@ -64,10 +64,10 @@ struct LinearParams {
   char* out = nullptr;            // by lines; to_pixel: halves, 3 planes of 4·fh rows of 4·fw, or null
   const uint4* w = nullptr;       // pack_linear
   int fh = 0, fw = 0;
-  unsigned row = 0;             // bytes of a row of a tensor
-  span_lines::Shares shares{};  // of the tiles
-  bool back = false;            // from the last tile to the first one
-  RingSurface surface{};        // to_pixel: ring slot, object 0: none
+  unsigned row = 0;         // bytes of a row of a tensor
+  strips::Shares shares{};  // of the tiles
+  bool back = false;        // from the last tile to the first one
+  RingSurface surface{};    // to_pixel: ring slot, object 0: none
   int surf_w = 0, surf_h = 0;
 };
 
@@ -355,10 +355,10 @@ __global__ void __launch_bounds__(kLinearThreads, 1) linear(const LinearParams p
     reinterpret_cast<uint4*>(raw)[i] = __ldg(p.w + i);
   __syncthreads();
   const LinearWarp<C, L> warp(p, thread & 31);
-  const span_lines::Run run = run_of(p.shares, static_cast<int>(blockIdx.x));
+  const strips::Run run = run_of(p.shares, static_cast<int>(blockIdx.x));
 #pragma unroll 1
   for (int n = rank; n < run.left; n += kLinearWarps) {
-    const span_lines::Place at = place_of(p.shares, run, p.back ? run.left - 1 - n : n);
+    const strips::Place at = place_of(p.shares, run, p.back ? run.left - 1 - n : n);
     warp.tile(at.strip, at.row * kHigh);
   }
 #endif

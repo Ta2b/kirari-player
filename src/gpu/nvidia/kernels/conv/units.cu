@@ -1,6 +1,7 @@
 // The layers of the resident networks (kernels/conv/net.h): for each convolution, the kernel that does it,
 // its weights packed for it, its launches. A 3×3 of 64·n inputs and outputs goes to the Winograd
-// (kernels/conv/winograd_layer.cuh), the others to the strips (kernels/conv/strip.cuh), an image to its own
+// (kernels/conv/winograd_layer.cuh), or, on an RTX 20, to the one that goes across only
+// (kernels/conv/across_layer.cuh); the others to the strips (kernels/conv/strip.cuh), an image to its own
 // kernel (kernels/conv/image.cuh). The costs, in cycles of an SM, were measured on an L4 at 900 MHz.
 #include <algorithm>
 #include <cstddef>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/conv/across_layer.cuh"
 #include "gpu/nvidia/kernels/conv/image.cuh"
 #include "gpu/nvidia/kernels/conv/net.h"
 #include "gpu/nvidia/kernels/conv/strip.cuh"
@@ -21,14 +23,17 @@ namespace {
 
 using bands::Reach;
 
-// The weight (output, tap, input) of a convolution as a half; zero in the padding of the channels.
-std::uint32_t weight(const Conv& c, int o, int tap, int i) {
-  if (o >= c.cout || i >= c.cin) return 0U;
+// The weight (output, tap, input) of a convolution; zero in the padding of the channels.
+float value(const Conv& c, int o, int tap, int i) {
+  if (o >= c.cout || i >= c.cin) return 0.F;
   const auto taps = static_cast<std::size_t>(c.kind == Kind::kDouble ? 16 : 9);
   const std::size_t at =
       (static_cast<std::size_t>(o) * taps + static_cast<std::size_t>(tap)) * static_cast<std::size_t>(c.cin) +
       static_cast<std::size_t>(i);
-  return __half_as_ushort(__float2half_rn((*c.weights)[at]));
+  return (*c.weights)[at];
+}
+std::uint32_t weight(const Conv& c, int o, int tap, int i) {
+  return __half_as_ushort(__float2half_rn(value(c, o, tap, i)));
 }
 
 // What the units share: their buffers, uploaded on a stream, and the shared memory of their kernels.
@@ -168,6 +173,97 @@ class Winograd final : public Loaded {
   DeviceBuffer zeros_;
 };
 
+// --- Across ---
+
+// The same layers on an RTX 20, over the whole image at once: its networks are not cut into bands
+// (read_card).
+template <Kind K>
+class Across final : public Loaded {
+ public:
+  static constexpr bool kDoubles = K == Kind::kDouble;
+  static constexpr int kC = conv_across::kChannels, kTaps = kDoubles ? 2 : 3;
+  using Form = conv_across::Form<kTaps>;
+  static bool takes(const Conv& c) {
+    return c.kind == K && c.cin > 16 && c.cout > 8 && c.split == 0 && !(kDoubles && c.more);
+  }
+
+  Across(const Conv& c, int sms)
+      : groups_((c.cin + kC - 1) / kC),
+        pieces_(Form::kPhases * ((c.cout + kC - 1) / kC)),
+        sms_(share_of(sms, pieces_)),
+        more_(c.more),
+        in_slope_(c.in_slope),
+        out_slope_(c.out_slope) {
+    p_.height = c.ih;
+    p_.width = c.iw;
+    p_.in_slope = __float2half2_rn(c.in_slope);
+    p_.out_slope = __float2half2_rn(c.out_slope);
+    p_.shares = strips::share_out((c.iw + Form::kSpan - 1) / Form::kSpan, c.ih, sms_, conv_across::kRows,
+                                  Form::kAround);
+  }
+
+  bool load(const Conv& c, cudaStream_t stream, std::string& error) {
+    std::vector<std::uint32_t> packed;
+    for (int g = 0; g < groups_; ++g)
+      for (int piece = 0; piece < pieces_; ++piece)
+        conv_across::pack_across<kTaps>(packed, [&](int o, int y, int x, int i) {
+          const int tap = kDoubles ? winograd::phase_tap(piece % Form::kPhases, y, x) : y * kTaps + x;
+          return value(c, piece / Form::kPhases * kC + o, tap, g * kC + i);
+        });
+    // Then none, for the launches after the first one.
+    const auto outputs = static_cast<std::size_t>(pieces_ / Form::kPhases * kC);
+    std::vector<__half> bias(2 * outputs, __float2half_rn(0.F));
+    std::ranges::transform(*c.bias, bias.begin(), [](float v) { return __float2half_rn(v); });
+    if (!Loaded::load(weights_, packed, stream, error) || !Loaded::load(bias_, bias, stream, error))
+      return false;
+    for (int g = 0; g < groups_; ++g)
+      if (!allow(kernel(g), conv_across::kLayerBytes, error)) return false;
+    return true;
+  }
+
+  Reach reach() const override { return kDoubles ? Reach::kDouble : Reach::kSame; }
+  bands::Cost cost() const override { return {.launches = groups_, .pieces = pieces_}; }
+  void launch(cudaStream_t stream, const Place& from, const Place* more, const Place& to,
+              bands::Rows /*rows*/) const override {
+    conv_across::LayerParams p = p_;
+    p.out = lattice<char>(to);
+    for (int g = 0; g < groups_; ++g) {
+      p.in = lattice<const char>(from);
+      p.in.at += std::int64_t{g} * (kC / 8) * from.at.piece;
+      if (const Place* const before = g > 0 ? &to : more; before != nullptr)
+        p.more = lattice<const char>(*before);
+      p.w = weights_.as<const uint4>() + static_cast<std::size_t>(g * pieces_) * (Form::kWords / 4);
+      p.bias = bias_.as<const uint4>() + (g == 0 ? 0 : pieces_ / Form::kPhases * (kC / 8));
+      kernel(g)<<<dim3(static_cast<unsigned>(sms_), static_cast<unsigned>(pieces_)),
+                  conv_across::kLayerThreads, conv_across::kLayerBytes, stream>>>(p);
+    }
+  }
+
+ private:
+  using Kernel = void (*)(conv_across::LayerParams);
+  // As for the Winograd: the bias first, the activation last, the sums of the launch before in between.
+  Kernel kernel(int g) const {
+    using conv_across::across_layer;
+    static constexpr Kernel kernels[2][2][2]{
+        {{across_layer<kTaps, false, false, false>, across_layer<kTaps, false, false, true>},
+         {across_layer<kTaps, false, true, false>, across_layer<kTaps, false, true, true>}},
+        {{across_layer<kTaps, true, false, false>, across_layer<kTaps, true, false, true>},
+         {across_layer<kTaps, true, true, false>, across_layer<kTaps, true, true, true>}}};
+    return kernels[in_slope_ != 1.F][more_ || g > 0][g + 1 == groups_ && out_slope_ != 1.F];
+  }
+  template <typename Byte>
+  static conv_across::Lattice<Byte> lattice(const Place& place) {
+    return {place.data, static_cast<unsigned>(place.at.row), static_cast<unsigned>(place.at.pixel),
+            static_cast<unsigned>(place.at.piece)};
+  }
+
+  int groups_, pieces_, sms_;
+  bool more_;
+  float in_slope_, out_slope_;
+  conv_across::LayerParams p_{};
+  DeviceBuffer weights_;
+};
+
 // --- Strips ---
 
 template <Reach R, int Cin, int Cout>
@@ -302,6 +398,20 @@ std::unique_ptr<Unit> made(const Conv& c, int sms, cudaStream_t stream, std::str
   return unit;
 }
 
+// By a Winograd, that of the card, or null for the layers that none takes; error is filled if the load fails.
+std::unique_ptr<Unit> by_winograd(const Conv& c, int sms, cudaStream_t stream, std::string& error) {
+  if (!supported()) {
+    if (Across<Kind::kSame>::takes(c)) return made<Across<Kind::kSame>>(c, sms, stream, error);
+    if (Across<Kind::kDouble>::takes(c)) return made<Across<Kind::kDouble>>(c, sms, stream, error);
+    return nullptr;
+  }
+  if (c.split != 0 && of_48(c) && Winograd<Kind::kSame, 48>::takes(c))
+    return made<Winograd<Kind::kSame, 48>>(c, sms, stream, error);
+  if (Winograd<Kind::kSame>::takes(c)) return made<Winograd<Kind::kSame>>(c, sms, stream, error);
+  if (Winograd<Kind::kDouble>::takes(c)) return made<Winograd<Kind::kDouble>>(c, sms, stream, error);
+  return nullptr;
+}
+
 }  // namespace
 
 std::unique_ptr<Unit> make_unit(const Conv& c, const bands::Card& card, cudaStream_t stream,
@@ -313,11 +423,8 @@ std::unique_ptr<Unit> make_unit(const Conv& c, const bands::Card& card, cudaStre
     error = "PReLU of a slope above 1";
     return nullptr;
   }
-  if (c.split != 0 && of_48(c)) {
-    if (Winograd<Kind::kSame, 48>::takes(c)) return made<Winograd<Kind::kSame, 48>>(c, sms, stream, error);
-  }
-  if (Winograd<Kind::kSame>::takes(c)) return made<Winograd<Kind::kSame>>(c, sms, stream, error);
-  if (Winograd<Kind::kDouble>::takes(c)) return made<Winograd<Kind::kDouble>>(c, sms, stream, error);
+  error.clear();
+  if (auto unit = by_winograd(c, sms, stream, error); unit != nullptr || !error.empty()) return unit;
   if (!c.more && c.split == 0) {
     if (c.kind == Kind::kImage && c.cin == 3 && cout == 64 && c.iw % 2 == 0)
       return made<Image<64>>(c, sms, stream, error);
