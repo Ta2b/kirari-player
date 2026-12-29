@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 #define CHECK(x) do { VkResult r_ = (x); if (r_ != VK_SUCCESS) { std::fprintf(stderr, "%s: %d\n", #x, r_); std::exit(1); } } while (0)
-struct Shot { std::string name; VkPipeline p; VkPipelineLayout layout; VkDescriptorSet sets[3]; std::vector<unsigned> pushed; unsigned gx, gy, count; bool barrier; std::vector<double> us, cycles; };
+struct Shot { std::string name; VkPipeline p; VkPipelineLayout layout; VkDescriptorSet sets[3]; std::vector<unsigned> pushed; unsigned gx, gy, count; bool barrier; unsigned bands, height, ring; std::vector<double> us, cycles; };
 int main(int argc, char** argv) {
   VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO}; app.apiVersion = VK_API_VERSION_1_3;
   VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO}; ici.pApplicationInfo = &app;
@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
   while (std::getline(list, row)) {
     std::istringstream words(row); std::vector<std::string> args; for (std::string w; words >> w;) args.push_back(w);
     if (args.empty() || args[0][0] == '#') continue;
-    std::string file, name; unsigned sg = 0; bool full = false, ir = false; unsigned bindings = 10; unsigned gx = 1, gy = 1, count = 8, runs = 15; bool barrier = true; std::vector<unsigned> pushed; std::vector<std::pair<unsigned, unsigned>> addr; unsigned wt = 8;
+    std::string file, name; unsigned sg = 0; bool full = false, ir = false; unsigned bindings = 10; unsigned gx = 1, gy = 1, count = 8, runs = 15; bool barrier = true; unsigned bands = 0, height = 0, ring = 0; std::vector<unsigned> pushed; std::vector<std::pair<unsigned, unsigned>> addr; unsigned wt = 8;
     std::vector<VkSpecializationMapEntry> entries; std::vector<unsigned> values;
     for (size_t i = 0; i < args.size(); ++i) { std::string a = args[i];
     if (a == "--sg") sg = std::atoi(args[++i].c_str());
@@ -62,6 +62,7 @@ int main(int argc, char** argv) {
     else if (a == "--runs") runs = std::atoi(args[++i].c_str());
     else if (a == "--window") wt = std::atoi(args[++i].c_str());
     else if (a == "--free") barrier = false;
+    else if (a == "--bands") { bands = std::atoi(args[++i].c_str()); height = std::atoi(args[++i].c_str()); ring = std::atoi(args[++i].c_str()); }
     else if (a == "--name") name = args[++i];
     else if (a == "--spec") { std::string s = args[++i].c_str(); auto e = s.find('='); entries.push_back({(unsigned)std::atoi(s.c_str()), (unsigned)(values.size() * 4), 4});
       std::string v = s.substr(e + 1); if (v.find('.') != std::string::npos) { float f = std::strtof(v.c_str(), nullptr); unsigned u; std::memcpy(&u, &f, 4); values.push_back(u); } else values.push_back((unsigned)std::strtoul(v.c_str(), nullptr, 0)); }
@@ -88,7 +89,7 @@ int main(int argc, char** argv) {
   VkDescriptorSet sets[3]; for (unsigned k = 0; k < 3; ++k) { VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO}; da.descriptorPool = pool; da.descriptorSetCount = 1; da.pSetLayouts = &sl; CHECK(vkAllocateDescriptorSets(dev, &da, &sets[k]));
     for (unsigned b = 0; b < bindings; ++b) { VkDescriptorBufferInfo bi{b == 0 ? t3[k] : b == 5 ? t3[(k + 1) % 3] : b == 4 ? t3[(k + 2) % 3] : sm4, 0, VK_WHOLE_SIZE}; VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}; w.dstSet = sets[k]; w.dstBinding = b; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w.pBufferInfo = &bi; vkUpdateDescriptorSets(dev, 1, &w, 0, nullptr); } }
 
-    shots.push_back({name.empty() ? file : name, p, layout, {sets[0], sets[1], sets[2]}, pushed, gx, gy, count, barrier, {}, {}});
+    shots.push_back({name.empty() ? file : name, p, layout, {sets[0], sets[1], sets[2]}, pushed, gx, gy, count, barrier, bands, height, ring, {}, {}});
   }
   const unsigned n_ = shots.size();
   VkCommandPoolCreateInfo cp{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO}; cp.queueFamilyIndex = q.queueFamilyIndex; VkCommandPool cpool; CHECK(vkCreateCommandPool(dev, &cp, nullptr, &cpool));
@@ -105,7 +106,12 @@ int main(int argc, char** argv) {
     CHECK(vkBeginCommandBuffer(cb[f], &cbi)); vkCmdResetQueryPool(cb[f], qp[f], 0, 2 * n_);
     for (unsigned s = 0; s < n_; ++s) { Shot& x = shots[s]; vkCmdBindPipeline(cb[f], VK_PIPELINE_BIND_POINT_COMPUTE, x.p); if (!x.pushed.empty()) vkCmdPushConstants(cb[f], x.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, x.pushed.size() * 4, x.pushed.data());
       wait(cb[f]); vkCmdWriteTimestamp(cb[f], VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qp[f], 2 * s);
-      for (unsigned k = 0; k < x.count; ++k) { if (k && x.barrier) wait(cb[f]); vkCmdBindDescriptorSets(cb[f], VK_PIPELINE_BIND_POINT_COMPUTE, x.layout, 0, 1, &x.sets[k % 3], 0, nullptr); vkCmdDispatch(cb[f], x.gx, x.gy, 1); }
+      // In waves (net/waves.h): each band of rows through every layer, four rows behind the one before it.
+      if (x.bands) { const unsigned band = (x.height + 4 * x.count + x.bands - 1) / x.bands / 4 * 4 + 4; bool first = true;
+        for (unsigned b = 0; b < x.bands; ++b) for (unsigned k = 0; k < x.count; ++k) { auto in = [&](long v) { return (unsigned)std::clamp(v - 4l * k, 0l, (long)x.height); }; std::vector<unsigned> p = x.pushed; p[0] = in(long(b) * band); p[1] = b + 1 == x.bands ? x.height : in(long(b + 1) * band);
+          if (p[0] >= p[1]) continue; for (unsigned t : {3u, 6u, 9u, 12u}) p[t] = x.ring; if (!first) wait(cb[f]); first = false; vkCmdPushConstants(cb[f], x.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, p.size() * 4, p.data());
+          vkCmdBindDescriptorSets(cb[f], VK_PIPELINE_BIND_POINT_COMPUTE, x.layout, 0, 1, &x.sets[k % 3], 0, nullptr); vkCmdDispatch(cb[f], x.gx, (p[1] - p[0] + 3) / 4, 1); } }
+      else for (unsigned k = 0; k < x.count; ++k) { if (k && x.barrier) wait(cb[f]); vkCmdBindDescriptorSets(cb[f], VK_PIPELINE_BIND_POINT_COMPUTE, x.layout, 0, 1, &x.sets[k % 3], 0, nullptr); vkCmdDispatch(cb[f], x.gx, x.gy, 1); }
       wait(cb[f]); vkCmdWriteTimestamp(cb[f], VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qp[f], 2 * s + 1); }
     CHECK(vkEndCommandBuffer(cb[f])); }
   const double seconds = argc > 2 ? std::atof(argv[2]) : 8.0; const auto start = std::chrono::steady_clock::now(); unsigned rounds = 0;
