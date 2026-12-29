@@ -275,6 +275,8 @@ where they pay off:
   Without matrices, on the cards whose registers hold the weights of a layer, all its pieces sum in float16, unless the
   Precision list is on "Quality · FP32": 14.1 → 5.2 ms per new image on the T4, and 73.8 dB against the exact network
   on sixteen instants of real pictures, instead of 74.3.
+  On NVIDIA's, the head of block 2 runs inside its glue (`nets/drba/held.h`), and the sums of its fixed channels are kept:
+  6.04 → 5.77 ms per new image and 3.84 → 3.62 for another instant of the same ones. Block 1 gains nothing by it.
 - **TemporalFix**: fused by pieces and kernels of its own (`nets/tfix/fused_engine.h`;
   [`temporalfix.md`](temporalfix.md), "Under Vulkan"), with the cached encoder graph as fallback. At 1080p and half
   size, 5.1 → 1.9 ms per window on the L4 and 11.9 → 3.5 on the T4, 20.7 → 6.8 there without matrices.

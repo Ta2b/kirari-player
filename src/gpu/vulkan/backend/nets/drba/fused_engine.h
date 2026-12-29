@@ -38,6 +38,7 @@
 #include "gpu/vulkan/backend/nets/drba/encoder.h"
 #include "gpu/vulkan/backend/nets/drba/end.h"
 #include "gpu/vulkan/backend/nets/drba/glue.h"
+#include "gpu/vulkan/backend/nets/drba/held.h"
 #include "gpu/vulkan/backend/nets/drba/textures.h"
 #include "gpu/vulkan/backend/nets/encoder.h"
 #include "gpu/vulkan/backend/nets/rife/ends.h"
@@ -60,11 +61,16 @@ enum class DrbaEnds : std::uint8_t {
   Pieces,    // the pieces
   Matrices,  // kernels on cooperative matrices, but the encoder and the first Conv of blocks 0 and 1
   Teams,     // the same for them all (nets/drba/encoder.h, nets/drba/glue.h)
+  Held,      // without matrices, the pieces but the first Conv of block 2 (nets/drba/held.h)
 };
 DrbaEnds drba_ends(const net::Target& target);
+// Kernels on matrices take the final ConvTranspose of the blocks.
+constexpr bool drba_tails_by_kernels(DrbaEnds ends) {
+  return ends == DrbaEnds::Matrices || ends == DrbaEnds::Teams;
+}
 // The glue of block k computes its first Conv.
 constexpr bool drba_head_in_glue(DrbaEnds ends, int k) {
-  return ends == DrbaEnds::Teams || (ends == DrbaEnds::Matrices && k == kernels::kDrbaFusedBlocks - 1);
+  return ends == DrbaEnds::Teams || (ends != DrbaEnds::Pieces && k == kernels::kDrbaFusedBlocks - 1);
 }
 
 // The pieces that these ends leave to networks, in this order: the encoder (piece 0 of the split), blocks 0
@@ -214,6 +220,7 @@ class DrbaFusedEngine final : public Engine {
 
   // The weights that the pieces left to the engine.
   Done take_layers(const DrbaFusedLayers& layers, const net::Target& target);
+  Done take_held_glue(const net::Target& target, const net::ConvHead& head);
   // The work buffer, and what a trio keeps: heads, the outputs of the fixed parts.
   Done allocate(std::span<const lower::Dims, kernels::kDrbaFusedBlocks> heads);
   // The chain on these tensors: pair01, pair12, output (or flow), mask.
@@ -258,6 +265,14 @@ class DrbaFusedEngine final : public Engine {
   EncoderCut encoder_cut_;
   std::optional<DrbaGlues> glues_;
   TakenWeights head_;
+  // With DrbaEnds::Held, the glue of block 2, and the sums that it keeps.
+  struct HeldGlue {
+    DrbaHeldGlueCut cut;
+    TakenWeights images;
+    TakenWeights instant;
+    Buffer kept;
+  };
+  std::optional<HeldGlue> held_;
   PerBlock<TakenWeights> tails_;
   PerBlock<RifeEndCut> end_cuts_{};
   std::uint32_t subgroup_ = 0;
