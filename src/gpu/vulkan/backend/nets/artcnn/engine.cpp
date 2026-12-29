@@ -154,6 +154,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> ArtcnnEngine::record(const Bu
       return std::unexpected(std::move(ok.error()));
     return recorder->finish();
   }
+  if (!weights_) return refuse(RefusalCode::InputMismatch, "the network is not prepared");
   const std::array views{source, enlarged, weights_->view()};
   const artcnn::Groups groups = artcnn::groups_of(form_, frame_, static_cast<std::uint32_t>(push_.cut));
   if (auto ok = recorder->dispatch(*pipeline_, views, {}, std::as_bytes(std::span(&push_, 1)),

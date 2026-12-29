@@ -57,8 +57,8 @@ std::expected<WeightViews, Refusal> record_weights(Recorder& recorder, const Wei
 }
 
 bool by_fours(const TensorView& tensor) {
-  const VkDeviceSize four = 4 * (tensor.precision == Precision::F16 ? 2 : 4);
-  return tensor.width % 4 == 0 && tensor.buffer.offset % four == 0;
+  const VkDeviceSize value = tensor.precision == Precision::F16 ? 2 : 4;
+  return tensor.width % 4 == 0 && tensor.buffer.offset % (4 * value) == 0;
 }
 
 std::expected<IngestPlan, Refusal> plan_ingest(Recorder& recorder, kernels::Format format,
