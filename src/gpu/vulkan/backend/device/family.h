@@ -51,7 +51,8 @@ enum class DriverKind : std::uint8_t {
   Radv,
   AmdProprietary,
   IntelMesa,
-  IntelWindows
+  IntelWindows,
+  KosmicKrisp
 };
 DriverKind driver_kind(std::string_view driver_name);
 

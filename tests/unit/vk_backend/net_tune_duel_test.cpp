@@ -164,6 +164,11 @@ TEST_CASE("Duel: the cards that offer the kernel kept in registers",
   CHECK(taken(other));
   other.target.matrix_units = true;
   CHECK_FALSE(taken(other));
+  // A Mac.
+  other.family = GpuFamily::Apple;
+  other.driver = DriverKind::KosmicKrisp;
+  other.target.matrix_units = false;
+  CHECK(taken(other));
   // Another driver: only when forced.
   other = radv;
   other.driver = DriverKind::AmdProprietary;
@@ -195,6 +200,11 @@ TEST_CASE("Duel: the cards that offer Winograd by lanes", "[vk_backend][autotune
   other = radv;
   other.target.subgroup_min = other.target.subgroup_max = 16;
   CHECK_FALSE(taken(other, true));
+  // A Mac.
+  other = radv;
+  other.driver = DriverKind::KosmicKrisp;
+  other.target.subgroup_max = 32;
+  CHECK(taken(other));
   // Another driver: only when forced.
   for (const DriverKind driver : {DriverKind::AmdProprietary, DriverKind::NvidiaProprietary}) {
     other = radv;

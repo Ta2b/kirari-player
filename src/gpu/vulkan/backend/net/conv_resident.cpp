@@ -45,7 +45,8 @@ std::uint32_t ResidentShape::groups() const {
   return div_up(cout, outs * 16);
 }
 
-std::uint32_t resident_max_words(std::uint32_t lanes) {
+std::uint32_t resident_max_words(std::uint32_t lanes, bool few) {
+  if (few) return 72;
   return lanes == 32 ? 192 : 96;
 }
 
@@ -90,7 +91,8 @@ std::optional<ResidentShape> resident_shape(const lower::Graph& graph, const low
       .wino = wino,
       .lanes = lanes,
       .outs = outs};
-  if (outs == 0 || outs > div_up(shape.cout, 16U) || shape.words() > resident_max_words(lanes))
+  if (outs == 0 || outs > div_up(shape.cout, 16U) ||
+      shape.words() > resident_max_words(lanes, target.few_registers))
     return std::nullopt;
   return shape;
 }

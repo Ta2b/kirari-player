@@ -152,7 +152,9 @@ DeviceProfile profile_device(const VkContext& context) {
       .direct_two_pixels = profile.family == GpuFamily::IntelXeLp ||
                            profile.family == GpuFamily::IntelXeLpg ||
                            profile.family == GpuFamily::IntelAlchemist,
-      .few_registers = profile.driver == DriverKind::IntelMesa || profile.driver == DriverKind::IntelWindows,
+      .few_registers = profile.driver == DriverKind::IntelMesa ||
+                       profile.driver == DriverKind::IntelWindows ||
+                       profile.driver == DriverKind::KosmicKrisp,
       .nvidia_tiles = profile.driver == DriverKind::NvidiaProprietary,
       .subgroup_size = caps.subgroup_size,
       // Size required only with full subgroups guaranteed.
@@ -167,6 +169,8 @@ DeviceProfile profile_device(const VkContext& context) {
           static_cast<std::uint32_t>(std::max<VkDeviceSize>(caps.min_storage_buffer_alignment, 4))};
   // driverVersion is encoded differently by each vendor: it goes in raw, with a readable driverInfo.
   profile.stable_key = std::format("{:04x}:{:04x}:{}", caps.vendor_id, caps.device_id, caps.driver_name);
+  // KosmicKrisp gives the same device to every chip: a home folder moved to another Mac brings its timings.
+  if (profile.driver == DriverKind::KosmicKrisp) profile.stable_key += std::format(":{}", caps.device_name);
   profile.driver_build = std::format("{}:{:08x}", caps.driver_info, caps.driver_version);
   profile.key = std::format("{}:{}", profile.stable_key, profile.driver_build);
   return profile;
@@ -220,6 +224,7 @@ void take_lowering_recipes(DeviceProfile& profile) {
 }
 
 bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl) {
+  glsl = glsl || (!extension && profile.driver == DriverKind::KosmicKrisp);
   if (!profile.target.f16_math || (!extension && !glsl)) return false;
   set_lowering_recipe(profile, &net::Target::f16_dot2, "dot2-f16");
   if (glsl) set_lowering_recipe(profile, &net::Target::f16_dot2_glsl, "glsl");
@@ -228,7 +233,8 @@ bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl) {
 
 bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced) {
   const net::Target& t = profile.target;
-  const bool seen = profile.driver == DriverKind::Radv || profile.driver == DriverKind::NvidiaProprietary;
+  const bool seen = profile.driver == DriverKind::Radv || profile.driver == DriverKind::NvidiaProprietary ||
+                    profile.driver == DriverKind::KosmicKrisp;
   if (!seen && !forced) return false;
   if (!subgroup_shuffle || t.matrix_units || !t.f16_math || net::detail::resident_lanes(t) == 0) return false;
   set_lowering_recipe(profile, &net::Target::resident, "resident");
@@ -237,7 +243,8 @@ bool take_resident(DeviceProfile& profile, bool subgroup_shuffle, bool forced) {
 
 bool take_lane_wino(DeviceProfile& profile, bool forced) {
   const net::Target& t = profile.target;
-  if (profile.driver != DriverKind::Radv && !forced) return false;
+  const bool seen = profile.driver == DriverKind::Radv || profile.driver == DriverKind::KosmicKrisp;
+  if (!seen && !forced) return false;
   if (t.matrix_units || !t.f16_math || net::detail::resident_lanes(t) == 0) return false;
   set_lowering_recipe(profile, &net::Target::lane_wino, "wino-voies");
   return true;

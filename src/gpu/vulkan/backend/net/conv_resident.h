@@ -45,8 +45,8 @@ struct ResidentShape {
 
 // Weight registers of a lane at most: with the sums, the inputs and the addresses, 256 registers in wave32
 // and half in wave64 (three 3 × 3 shapes compiled by ACO, Mesa 26.3: 224 registers with 192 weights, 192 with
-// 144, no spill).
-std::uint32_t resident_max_words(std::uint32_t lanes);
+// 144, no spill). few: Target::few_registers, 72, which with the 48 others make 120 of 128.
+std::uint32_t resident_max_words(std::uint32_t lanes, bool few = false);
 
 // The subgroup size of the variant: 32 where the device lets it be required, otherwise 64; 0 if neither.
 std::uint32_t resident_lanes(const Target& target);

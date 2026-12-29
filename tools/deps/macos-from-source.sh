@@ -125,11 +125,15 @@ cmake_dep vulkan-loader -DBUILD_TESTS=OFF
 
 # KosmicKrisp, Mesa's Vulkan driver above Metal 4 (https://docs.mesa3d.org/drivers/kosmickrisp.html): the driver
 # alone, without OpenGL. Its ICD manifest goes into share/vulkan/icd.d, where the prefix's loader finds it; the
-# package writes its own. kosmicomp, its SPIR-V to Metal compiler, serves tools/ci/check-msl.sh.
+# package writes its own. The patches of tools/deps/mesa say what each one fixes; tools/vk/kosmickrisp_null.sh
+# checks them against our shaders without a Mac.
 MESA_OPTS=(--prefix="$PREFIX" --libdir=lib --buildtype=release -Db_ndebug=true --prefer-static
   -Dplatforms=macos -Dvulkan-drivers=kosmickrisp -Dgallium-drivers= -Dopengl=false -Dzstd=disabled)
-signature="$(ref_of mesa) ${MESA_OPTS[*]} macos $MACOSX_DEPLOYMENT_TARGET"
+mesa_patches=("$ROOT"/tools/deps/mesa/0*.patch)
+signature="$(ref_of mesa) ${MESA_OPTS[*]} macos $MACOSX_DEPLOYMENT_TARGET $(cat "${mesa_patches[@]}" | shasum -a 256 | cut -c1-16)"
 if ! done_marker mesa "$signature"; then
+  git -C "$WORK/mesa" checkout -q .
+  git -C "$WORK/mesa" apply "${mesa_patches[@]}"
   python3 -m venv "$WORK/mesa-venv"
   "$WORK/mesa-venv/bin/pip" install --quiet mako packaging pyyaml
   rm -rf "$WORK/mesa/_build"
@@ -141,8 +145,6 @@ if ! done_marker mesa "$signature"; then
     meson compile -C "$WORK/mesa/_build"
     meson install -C "$WORK/mesa/_build"
   )
-  install -d "$PREFIX/bin"
-  install -m 755 "$WORK/mesa/_build/src/kosmickrisp/kosmicomp" "$PREFIX/bin/"
   mark mesa "$signature"
 fi
 cmake_dep sdl3 -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF

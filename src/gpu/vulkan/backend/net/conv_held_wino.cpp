@@ -71,23 +71,29 @@ namespace {
 // Weights of an invocation, at most: with the pixels of a step and its sums, 170 registers, those that a T4
 // has for each of 384 invocations.
 constexpr std::uint32_t kMostHeld = 96;
+// Under Target::few_registers: with those 74 others, 122 registers of 128.
+constexpr std::uint32_t kMostHeldFew = 48;
 // Up to there, an invocation takes two pairs of output channels: twice as many products between two barriers
 // (T4, 32 channels: 200 µs instead of 232). Above, the T4 gains nothing.
 constexpr std::uint32_t kMostPaired = 64;
 constexpr std::uint32_t kLanes = 384;  // that a unit runs well at once
 constexpr std::uint32_t kMostAcross = 4;
 
+std::uint32_t most_held(const Target& target) {
+  return target.few_registers ? kMostHeldFew : kMostHeld;
+}
+
 HeldWinoShape held_wino_shape(std::uint32_t cin, std::uint32_t cout, const Target& target) {
   HeldWinoShape s{.cin = cin, .cout = cout};
-  while (cin / s.parts > kMostHeld) s.parts *= 2;
+  while (cin / s.parts > most_held(target)) s.parts *= 2;
   s.outs = std::max(1U, 4 / s.parts);
   while (cout / 8 % s.outs != 0) --s.outs;
-  if (2 * s.held() <= kMostPaired) s.pairs = 2;
+  if (2 * s.held() <= std::min(kMostPaired, most_held(target))) s.pairs = 2;
   // Six packs of outputs, which four do not divide: all of them in a group of kLanes invocations, so that
   // each pixel comes in once (T4, 48 channels: 0.40 ms instead of 0.55 by three packs).
   HeldWinoShape six = s;
   six.outs = 6, six.parts = 2, six.pairs = 3, six.run = 4;
-  if (cout == 48 && six.whole() && six.held() <= kMostHeld &&
+  if (cout == 48 && six.whole() && six.held() <= most_held(target) &&
       six.shared_bytes() <= target.max_shared_memory && six.lanes() <= target.max_workgroup_invocations)
     s = six;
   s.run = s.packs() % 6 == 0 ? 6 : 4;
@@ -107,7 +113,7 @@ void add_held_wino_candidates(const lower::Graph& graph, const lower::Node& node
   const HeldWinoShape s =
       held_wino_shape(static_cast<std::uint32_t>(graph.tensors[node.inputs[lower::kConvX]].dims[1]),
                       static_cast<std::uint32_t>(graph.tensors[node.outputs[0]].dims[1]), target);
-  if (!s.whole() || s.held() > kMostHeld || s.shared_bytes() > target.max_shared_memory ||
+  if (!s.whole() || s.held() > most_held(target) || s.shared_bytes() > target.max_shared_memory ||
       s.lanes() > target.max_workgroup_invocations)
     return;
   constexpr std::uint32_t kUnits = 32;  // of a card that does not say

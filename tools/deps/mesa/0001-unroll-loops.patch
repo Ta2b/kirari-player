@@ -1,0 +1,63 @@
+KosmicKrisp: unroll the loops before the arrays go to memory.
+
+KosmicKrisp never unrolls a loop, and sends the arrays indexed by a variable to thread memory first. The
+sums of our convolutions are such arrays: 109 of the 119 pipelines of the playback networks kept them there.
+With this, two do. 32 iterations at most, as in Mesa's own driver for the same GPUs (asahi, agx_compile.h).
+
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.c b/src/kosmickrisp/compiler/nir_to_msl.c
+index 7f7b826..db6078b 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.c
++++ b/src/kosmickrisp/compiler/nir_to_msl.c
+@@ -2196,6 +2200,32 @@ kk_scalarize_filter(const nir_instr *instr, const void *data)
+    return true;
+ }
+ 
++/* Unrolls the loops whose trip count is known, specialization constants
++ * included, while arrays are still variables: an array indexed by the loop's
++ * counter becomes values. Past nir_lower_vars_to_scratch it would stay in
++ * memory for the whole shader. */
++static void
++msl_unroll_loops(struct nir_shader *nir)
++{
++   bool progress;
++   do {
++      progress = false;
++      NIR_PASS(progress, nir, nir_split_array_vars, nir_var_function_temp);
++      NIR_PASS(progress, nir, nir_lower_vars_to_ssa);
++      NIR_PASS(progress, nir, nir_opt_copy_prop);
++      NIR_PASS(progress, nir, nir_opt_remove_phis);
++      NIR_PASS(progress, nir, nir_opt_dce);
++      NIR_PASS(progress, nir, nir_opt_if, 0);
++      NIR_PASS(progress, nir, nir_opt_dead_cf);
++      NIR_PASS(progress, nir, nir_opt_cse);
++      NIR_PASS(progress, nir, nir_opt_algebraic);
++      NIR_PASS(progress, nir, nir_opt_constant_folding);
++      NIR_PASS(progress, nir, nir_opt_undef);
++      NIR_PASS(progress, nir, nir_opt_loop);
++      NIR_PASS(progress, nir, nir_opt_loop_unroll);
++   } while (progress);
++}
++
+ void
+ msl_preprocess_nir(struct nir_shader *nir)
+ {
+@@ -2261,6 +2291,8 @@ msl_preprocess_nir(struct nir_shader *nir)
+             nir_var_function_temp | nir_var_shader_in | nir_var_shader_out);
+    NIR_PASS(_, nir, nir_lower_alu_to_scalar, kk_scalarize_filter, NULL);
+ 
++   msl_unroll_loops(nir);
++
+    NIR_PASS(_, nir, nir_opt_large_constants, glsl_get_natural_size_align_bytes,
+             32);
+ 
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.h b/src/kosmickrisp/compiler/nir_to_msl.h
+index 423df8a..9b98b07 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.h
++++ b/src/kosmickrisp/compiler/nir_to_msl.h
+@@ -132,5 +132,6 @@ static const nir_shader_compiler_options kk_nir_options = {
+    /* Metal does not support double. */
+    .lower_doubles_options = (nir_lower_doubles_options)(~0),
+    .lower_int64_options = nir_lower_ufind_msb64 | nir_lower_subgroup_shuffle64,
++   .max_unroll_iterations = 32,
+    .io_options = nir_io_mediump_is_32bit | nir_io_non_interpolated_as_uint,
+ };
