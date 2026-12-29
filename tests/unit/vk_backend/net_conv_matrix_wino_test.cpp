@@ -226,6 +226,25 @@ TEST_CASE("Matrix Winograd: the layers it takes, within the limits of the card",
   CHECK(tiles({.cin = 64, .cout = 64, .end = End::Gate}, matrix_target()).empty());
 }
 
+TEST_CASE("Matrix Winograd: the groups of a small image share the output channels",
+          "[vk_backend][net][conv][matrix_wino][no_device]") {
+  const auto first = [](const Layer& layer, std::uint32_t units) {
+    vk::net::Target target = matrix_target();
+    target.compute_units = units;
+    return wino_candidates(layer, target).front().tuning;
+  };
+  using Tuning = std::vector<std::uint32_t>;
+  // The blocks of RIFE 4.25 at 1080p on the 64 units of an R9700: 9, 9, 34 then 136 groups of every channel.
+  CHECK(first({.cin = 192, .cout = 192, .end = End::Residual, .h = 34, .w = 60}, 64) == Tuning{4, 1, 1, 3});
+  CHECK(first({.cin = 128, .cout = 128, .end = End::Residual, .h = 34, .w = 60}, 64) == Tuning{4, 1, 1, 2});
+  CHECK(first({.cin = 96, .cout = 96, .end = End::Residual, .h = 68, .w = 120}, 64) == Tuning{4, 1, 1});
+  CHECK(first({.cin = 64, .cout = 64, .end = End::Residual, .h = 136, .w = 240}, 64) == Tuning{4, 1, 1});
+  CHECK(first({.cin = 64, .cout = 64, .h = 540, .w = 960}, 64) == Tuning{4, 1, 1});
+  // A card that does not say its units; SPAN's gate, which needs every output of the Conv.
+  CHECK(first({.cin = 192, .cout = 192, .h = 34, .w = 60}, 0) == Tuning{2, 1, 1});
+  CHECK(first({.cin = 64, .cout = 64, .end = End::Block, .h = 34, .w = 60}, 64) == Tuning{4, 1, 1});
+}
+
 TEST_CASE("Matrix Winograd: constants, grid, module and subgroup of the dispatch",
           "[vk_backend][net][conv][matrix_wino][no_device]") {
   const kirari::lower::Graph graph = conv_layer({.cin = 48, .cout = 40, .end = End::SpaceCrd, .n = 2});
@@ -244,10 +263,10 @@ TEST_CASE("Matrix Winograd: constants, grid, module and subgroup of the dispatch
   CHECK(d.shader == "net_conv_matrix_wino_f16");
   CHECK(d.subgroup == 32U);
   // 30 TILE_W, 31 the invocations (three tiles of 16 outputs), 32 BATCH, 33 and 34 DepthToSpace (2, CRD), 35
-  // COLUMNS_HELD, 36 to 40 no gate, 41 SPLIT, 42 PARTS.
-  REQUIRE(d.constants.size() == 43U);
+  // COLUMNS_HELD, 36 to 40 no gate, 41 SPLIT, 42 PARTS, 43 TEAMS.
+  REQUIRE(d.constants.size() == 44U);
   CHECK(std::vector<std::uint32_t>(d.constants.begin() + 30, d.constants.end()) ==
-        std::vector<std::uint32_t>{2, 96, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 1});
+        std::vector<std::uint32_t>{2, 96, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1});
   // 17 columns in groups of 32, 11 rows in groups of 8, two images.
   CHECK(d.groups == std::array<std::uint32_t, 3>{1, 2, 2});
   target.subgroup_size = 32;
@@ -259,6 +278,9 @@ TEST_CASE("Matrix Winograd: constants, grid, module and subgroup of the dispatch
   choices[node] = {.variant = "matrix_wino", .tuning = {3, 1, 0}};
   require_refusal(vk::net::lower(graph, choices, target), RefusalCode::InputMismatch);
   choices[node] = {.variant = "matrix_wino", .tuning = {4, 8, 0}};
+  require_refusal(vk::net::lower(graph, choices, target), RefusalCode::FeatureUnavailable);
+  // Teams that would not share three tiles of outputs evenly.
+  choices[node] = {.variant = "matrix_wino", .tuning = {4, 1, 1, 2}};
   require_refusal(vk::net::lower(graph, choices, target), RefusalCode::FeatureUnavailable);
 }
 
@@ -344,6 +366,22 @@ TEST_CASE("Matrix Winograd: outputs stored by packs", "[vk_backend][net][conv][m
                 {.cin = 64, .cout = 64, .end = End::Residual, .n = 2},
                 {.cin = 64, .cout = 128, .end = End::SpaceDcr, .n = 2, .h = 6, .w = 67},
                 {.cin = 64, .cout = 64, .end = End::Leaky, .h = 10, .w = 66, .leaky_input = true}});
+}
+
+TEST_CASE("Matrix Winograd: groups that share the output channels", "[vk_backend][net][conv][matrix_wino]") {
+  WinoRig w = wino_rig();
+  const std::array<vk::net::KernelChoice, 3> settings{
+      {{.variant = "matrix_wino", .tuning = {4, 1, w.held, 3}},
+       {.variant = "matrix_wino_acc16", .tuning = {4, 1, w.held, 6}},
+       {.variant = "matrix_wino", .tuning = {2, 1, 0, 2}}}};
+  check_layer(w, {.cin = 96, .cout = 96, .end = End::Residual, .n = 2, .h = 9, .w = 66}, settings);
+  check_layer(w, {.cin = 64, .cout = 96, .end = End::Leaky, .h = 9, .w = 66}, std::span(settings).first(1));
+  const std::array<vk::net::KernelChoice, 1> two{{{.variant = "matrix_wino", .tuning = {4, 1, w.held, 2}}}};
+  check_layer(w, {.cin = 64, .cout = 64, .end = End::Output, .h = 6, .w = 67}, two);
+  check_layer(w, {.cin = 64, .cout = 128, .end = End::SpaceDcr, .n = 2, .h = 6, .w = 67}, two);
+  // Two rows of tiles.
+  const std::array<vk::net::KernelChoice, 1> rows{{{.variant = "matrix_wino", .tuning = {2, 2, 0, 2}}}};
+  check_layer(w, {.cin = 32, .cout = 64, .end = End::Residual, .h = 9, .w = 66}, rows);
 }
 
 TEST_CASE("Matrix Winograd: more inputs than outputs, a part of them after the other",

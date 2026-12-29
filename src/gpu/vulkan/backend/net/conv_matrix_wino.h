@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "gpu/vulkan/backend/net/program.h"
+#include "gpu/vulkan/backend/net/wino_conv.h"
 #include "lower/graph.h"
 
 namespace kirari::gpu::vk::net::detail {
@@ -20,10 +21,10 @@ inline constexpr std::string_view kMatrixWino = "matrix_wino";
 inline constexpr std::string_view kMatrixWinoAcc16 = "matrix_wino_acc16";
 
 // What a group computes: batch rows of 16 tiles, each of 4 rows by columns outputs, for every output channel,
-// 16 per subgroup.
+// or its share of them (matrix_wino_teams), 16 per subgroup.
 struct MatrixWinoShape {
   std::uint32_t cin = 0;
-  std::uint32_t cout = 0;     // before a fused DepthToSpace
+  std::uint32_t cout = 0;     // of the group, before a fused DepthToSpace
   std::uint32_t columns = 4;  // output columns of a tile, 2 or 4
   std::uint32_t batch = 1;
   bool held = false;  // Target::matrix_columns_held
@@ -49,10 +50,18 @@ struct MatrixWinoShape {
 // input in Nhwc16, constant weights, a group within the limits of the device.
 std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, const lower::Node& node,
                                                  const Target& target, std::uint32_t columns,
-                                                 std::uint32_t batch);
+                                                 std::uint32_t batch, std::uint32_t teams = 1);
+
+// How many groups share the output channels of the same tiles. A small image makes fewer groups than the card
+// has units: the subgroups of each wait for each other there while the other units have nothing to do. But
+// each group transforms the whole input again: more of them only where the estimate drops by a tenth. It
+// follows the timings of layers of 64 to 192 channels on an RTX. units: those that run a group each; 1 team
+// if unknown.
+std::uint32_t matrix_wino_teams(const WinoLayer& layer, std::uint32_t columns, std::uint32_t batch,
+                                std::uint32_t units);
 
 // The candidates, added to out, the usually best one first: tuning {output columns of a tile, rows of 16
-// tiles per group, Target::matrix_columns_held}.
+// tiles per group, Target::matrix_columns_held}, then the teams where there are several.
 void add_matrix_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                                 std::vector<KernelChoice>& out);
 

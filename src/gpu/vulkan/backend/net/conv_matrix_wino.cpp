@@ -9,12 +9,12 @@
 #include <string>
 #include <utility>
 
+#include "gpu/vulkan/backend/net/conv_gate.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/params.h"
 #include "gpu/vulkan/backend/net/weights.h"
-#include "gpu/vulkan/backend/net/wino_conv.h"
 #include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
@@ -60,12 +60,13 @@ std::uint32_t MatrixWinoShape::parts(bool gate) const {
 
 std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, const lower::Node& node,
                                                  const Target& target, std::uint32_t columns,
-                                                 std::uint32_t batch) {
+                                                 std::uint32_t batch, std::uint32_t teams) {
   if (!target.matrix_units || matrix_subgroup(target) != kLanes) return std::nullopt;
   const std::optional<WinoLayer> layer = wino_layer(graph, node);
   if (!layer || !layer->covered_by(kWinoRows * batch, kSide * columns)) return std::nullopt;
+  if (teams == 0 || (teams > 1 && layer->cout % (kSide * teams) != 0)) return std::nullopt;
   const MatrixWinoShape shape{.cin = layer->cin,
-                              .cout = layer->cout,
+                              .cout = layer->cout / teams,
                               .columns = columns,
                               .batch = batch,
                               .held = target.matrix_columns_held};
@@ -73,6 +74,26 @@ std::optional<MatrixWinoShape> matrix_wino_shape(const lower::Graph& graph, cons
       shape.shared_bytes() > target.max_shared_memory)
     return std::nullopt;
   return shape;
+}
+
+std::uint32_t matrix_wino_teams(const WinoLayer& layer, std::uint32_t columns, std::uint32_t batch,
+                                std::uint32_t units) {
+  constexpr std::uint32_t kVectorUnits = 4;    // of a unit, that each run a subgroup at a time
+  constexpr std::uint32_t kTransformCost = 2;  // of the input of the group, in subgroups of products
+  const std::uint32_t tiles = layer.cout / kSide;
+  if (units == 0 || layer.cout % kSide != 0) return 1;
+  const std::uint32_t groups =
+      layer.images * div_up(layer.height, kWinoRows * batch) * div_up(layer.width, kSide * columns);
+  // The time of the busiest unit: its subgroups, longer the fewer they are to transform the input of a group.
+  const auto cost = [&](std::uint32_t teams) {
+    const std::uint32_t members = tiles / teams;
+    const std::uint32_t subgroups = std::max(kVectorUnits, div_up(groups * teams, units) * members);
+    return static_cast<double>(subgroups * (members + kTransformCost)) / members;
+  };
+  std::uint32_t best = 1;
+  for (std::uint32_t teams = 2; teams <= tiles; ++teams)
+    if (tiles % teams == 0 && cost(teams) < 0.9 * cost(best)) best = teams;
+  return best;
 }
 
 // --- Candidates ---
@@ -112,12 +133,21 @@ void add_matrix_wino_candidates(const lower::Graph& graph, const lower::Node& no
   // Beyond half of the shared memory of a Radeon's compute unit, a group has the unit for itself: twice as
   // many groups of half the width fill the card better.
   constexpr std::uint32_t kHalfUnit = 32768;
-  const auto wide = matrix_wino_shape(graph, node, target, 4, 1);
+  // The gate that ends a block of SPAN needs every output of the Conv in one group.
+  // The compute units of a Radeon go by two, which run the groups together (WGP).
+  const std::optional<WinoLayer> layer = wino_layer(graph, node);
+  const bool shares = layer && !fused_gate(graph, static_cast<std::size_t>(&node - graph.nodes.data()), {});
+  const auto teams_of = [&](std::uint32_t columns, std::uint32_t batch) {
+    return shares ? matrix_wino_teams(*layer, columns, batch, target.compute_units / 2) : 1U;
+  };
+  const auto wide = matrix_wino_shape(graph, node, target, 4, 1, teams_of(4, 1));
   if (wide && wide->shared_bytes() > kHalfUnit) std::ranges::reverse(tiles);
   for (const auto& [columns, batch] : tiles) {
-    if (!matrix_wino_shape(graph, node, target, columns, batch)) continue;
-    for (const std::string_view form : forms)
-      out.push_back({.variant = std::string(form), .tuning = {columns, batch, held}});
+    const std::uint32_t teams = teams_of(columns, batch);
+    if (!matrix_wino_shape(graph, node, target, columns, batch, teams)) continue;
+    std::vector<std::uint32_t> tuning{columns, batch, held};
+    if (teams > 1) tuning.push_back(teams);
+    for (const std::string_view form : forms) out.push_back({.variant = std::string(form), .tuning = tuning});
   }
 }
 
@@ -164,6 +194,12 @@ std::vector<std::byte> matrix_wino_weights(const lower::Tensor& w, std::uint32_t
 
 namespace {
 
+// As add_matrix_wino_candidates makes it.
+bool complete_tuning(std::span<const std::uint32_t> tuning) {
+  return (tuning.size() == 3 || tuning.size() == 4) && (tuning[0] == 2 || tuning[0] == 4) && tuning[1] != 0 &&
+         tuning[2] <= 1;
+}
+
 // The biases as matrices: 16 identical rows, that of each Conv in turn, of so many outputs.
 std::vector<std::byte> bias_matrix(std::span<const lower::Tensor* const> biases, std::uint32_t outputs) {
   std::vector<std::byte> row;
@@ -183,24 +219,25 @@ std::vector<std::byte> bias_matrix(std::span<const lower::Tensor* const> biases,
 std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   const bool acc16 = choice.variant == detail::kMatrixWinoAcc16;
-  if (choice.tuning.size() != 3 || (choice.tuning[0] != 2 && choice.tuning[0] != 4) ||
-      choice.tuning[1] == 0 || choice.tuning[2] > 1)
+  if (!detail::complete_tuning(choice.tuning))
     return detail::refuse_node(RefusalCode::InputMismatch, n, "incomplete matrix_wino tuning");
   const std::uint32_t columns = choice.tuning[0];
   const std::uint32_t batch = choice.tuning[1];
-  auto shape = detail::matrix_wino_shape(graph_, n, target_, columns, batch);
+  const std::uint32_t teams = choice.tuning.size() == 4 ? choice.tuning[3] : 1;
+  auto shape = detail::matrix_wino_shape(graph_, n, target_, columns, batch, teams);
   if (shape) shape->held = choice.tuning[2] == 1;
   if (!shape || shape->shared_bytes() > target_.max_shared_memory || (acc16 && !target_.matrix_f16_acc))
     return detail::refuse_node(RefusalCode::FeatureUnavailable, n,
                                "matrix Winograd unavailable for this node");
-  auto conv = wino_conv(index, shape->shared_bytes(true) <= target_.max_shared_memory,
+  auto conv = wino_conv(index, teams == 1 && shape->shared_bytes(true) <= target_.max_shared_memory,
                         {columns, shape->invocations(), batch, choice.tuning[2]});
   if (!conv) return std::unexpected(conv.error());
   conv->constants.push_back(shape->splits(conv->gate.has_value()) ? 1U : 0U);
   conv->constants.push_back(shape->parts(conv->gate.has_value()));
+  conv->constants.push_back(teams);
   // The gate's weights behind those of the Conv, its bias beside the other.
   std::vector<std::byte> weights = detail::matrix_wino_weights(*conv->w, columns);
-  const std::uint32_t c = detail::div_up(shape->cout, detail::kSide) * detail::kSide;
+  const std::uint32_t c = detail::div_up(shape->cout * teams, detail::kSide) * detail::kSide;
   if (conv->w1 != nullptr)
     std::ranges::copy(matrix_weights_columns(*conv->w1, c, c), std::back_inserter(weights));
   std::vector<std::byte> biases = detail::bias_matrix(conv->biases, c);
@@ -227,11 +264,12 @@ std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const 
     band.sources[1] = {.tensor = last.inputs[lower::kConvResidual], .binding = 4, .in_place = true};
     band.unwritten = n.outputs[0];
   }
-  emit_wino(
-      index, std::move(*conv), acc16 ? "net_conv_matrix_wino_acc16" : "net_conv_matrix_wino_f16",
-      std::move(weights), std::move(biases), band.push.words(),
-      {detail::div_up(outputs.w, detail::kSide * columns), detail::div_up(outputs.h, group_rows), outputs.n});
+  emit_wino(index, std::move(*conv), acc16 ? "net_conv_matrix_wino_acc16" : "net_conv_matrix_wino_f16",
+            std::move(weights), std::move(biases), band.push.words(),
+            {detail::div_up(outputs.w, detail::kSide * columns), detail::div_up(outputs.h, group_rows),
+             outputs.n * teams});
   if (target_.subgroup_size != detail::kLanes) program_.dispatches.back().subgroup = detail::kLanes;
+  if (teams > 1) return {};
   if (outputs.n == 1 && detail::stores_planes(graph_, last)) {
     band.push.output = {.rows = outputs.h};
     band.row_bytes = 0;
