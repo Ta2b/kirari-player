@@ -394,6 +394,24 @@ spirv-val (`KIRARI_SPIRV_UNCHECKED`); parity runs on lavapipe through the GLSL v
 `KIRARI_AB_VK_F16_DOT2=0` turns them off, `1` forces the GLSL variant under the AMD proprietary driver (to be
 measured on a Radeon 860M under Windows).
 
+### The stages around the networks
+
+Per source frame, on a T4 in 1080p with DistilDRBA ×3, the player spent 3.3 ms outside the networks and the warp, far
+more than the bytes read and written cost. What brought it to 1.95 ms:
+
+- the ingestion in one pass (`ingest.comp`): the chroma under 32 × 32 pixels read once, resampled each way in shared
+  memory, where it went through two float images of 8 and 16 MB; 0.71 → 0.31 ms, the same sums in the same order;
+- the reduction likewise (`resample.comp`), a group rendering up to 32 rows from the source rows it keeps:
+  the ingestion to 720p 1.00 → 0.38 ms;
+- a copy at equal size, as under CUDA, where a resampling ran: 0.69 → 0.17 ms;
+- rows read and written by four elements (`by_fours`), one invocation for four pixels: the pair measurements 0.34 →
+  0.15 ms, the instant of RIFE's input 0.11 → 0.07 ms;
+- DistilDRBA's pairs kept from one source frame to the next (`DrbaStage::input_of`): one written instead of four.
+
+The clock of the card drops as it works less: these figures understate the gain. Tried and dropped: the ring slot
+written by four pixels per invocation (0.18 → 0.28 ms on Turing), the totals of the frame analysis reduced together
+(0.29 → 0.38 ms).
+
 ### The warp of a created image
 
 Every created image ends with a warp and blend of the two upscaled frames (`warp_blend.glsl`). In Catmull-Rom, the

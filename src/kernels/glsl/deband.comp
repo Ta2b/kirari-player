@@ -3,15 +3,12 @@
 // iteration, without grain) on a fixed cross of points rather than its per-frame rectangle (ref/deband.h),
 // like the CUDA kernel (gpu/nvidia/io/deband_kernels.cuh). Reference:
 // kernels/ref/deband.cpp; the offset goes through sin and cos, which a driver does not fix bit for bit
-// (ref/deband.h, kDebandSpread). In place in two passes: COPY = 0 debands src into dst (the work buffer),
-// COPY = 1 copies dst back into the image.
+// (ref/deband.h, kDebandSpread).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
-
-layout(constant_id = 0) const uint COPY = 0;
 
 layout(std430, binding = 0) readonly buffer Src { KIRARI_TENSOR v[]; } src;
 layout(std430, binding = 1) writeonly buffer Dst { KIRARI_TENSOR v[]; } dst;
@@ -42,10 +39,6 @@ void main() {
   if (x >= pc.width || y >= pc.height) return;
   uint plane = pc.width * pc.height;
   uint i = y * pc.width + x;
-  if (COPY == 1u) {
-    for (uint c = 0u; c < 3u; ++c) dst.v[c * plane + i] = src.v[c * plane + i];
-    return;
-  }
   precise float distance = KIRARI_DEBAND_RADIUS * deband_uniform(x, y, 1u);
   precise float angle = 6.2831853 * deband_uniform(x, y, 2u);
   precise float ox = distance * cos(angle);

@@ -1,22 +1,28 @@
 #version 450
-// Measurements of an RGB pair (gpu/kernel_ops.h, scores_now): one group per 16 × 16 block, truncated at the
-// edges. Y = kr R + (1 − kr − kb) G + kb B with the source's coefficients, s = Σ |Ya − Yb| reduced in shared
-// memory; sums[block] receives s, and the worst block truncate(s / n × levels × 256) goes through an atomicMax
-// on worst[0], reset to zero by the recording before each run. Same computation as pair_diff on the CUDA side
-// (kernels/spec/detect.h).
+// Measurements of an RGB pair (gpu/kernel_ops.h, scores_now): four 16 × 16 blocks side by side per group,
+// truncated at the edges, each invocation taking four pixels of a row. Y = kr R + (1 − kr − kb) G + kb B with
+// the source's coefficients, s = Σ |Ya − Yb| reduced in shared memory; sums[block] receives s, and the worst
+// block truncate(s / n × levels × 256) goes through an atomicMax on worst[0], reset to zero by the recording
+// before each run. Same computation as pair_diff on the CUDA side (kernels/spec/detect.h).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
 
-const uint KIRARI_GROUP_X = 32u;
-const uint KIRARI_GROUP_Y = 8u;
-const uint KIRARI_GROUP_SIZE = KIRARI_GROUP_X * KIRARI_GROUP_Y;
-const uint KIRARI_BLOCK = uint(KIRARI_HELD_BLOCK);
+const uint BLOCK = uint(KIRARI_HELD_BLOCK);
+const uint BLOCKS = 4u;         // blocks of a group
+const uint WIDE = 4u;           // pixels of an invocation
+const uint QUARTER = BLOCK / WIDE;
+const uint PART = QUARTER * BLOCK;  // invocations of a block
+const uint TEAM = 8u;           // sums that one invocation adds up at a time: PART = TEAM × TEAM
 
-layout(local_size_x = KIRARI_GROUP_X, local_size_y = KIRARI_GROUP_Y) in;
+layout(local_size_x = 16, local_size_y = 16) in;  // BLOCKS × QUARTER by BLOCK
+
+layout(constant_id = 0) const bool FOURS = false;  // rows of the images by four elements
 
 layout(std430, binding = 0) readonly buffer ImageA { KIRARI_TENSOR v[]; } a;
+layout(std430, binding = 0) readonly buffer FoursA { KIRARI_TENSOR4 v[]; } a_fours;
 layout(std430, binding = 1) readonly buffer ImageB { KIRARI_TENSOR v[]; } b;
+layout(std430, binding = 1) readonly buffer FoursB { KIRARI_TENSOR4 v[]; } b_fours;
 layout(std430, binding = 2) writeonly buffer Sums { float v[]; } sums;
 layout(std430, binding = 3) buffer Worst { uint v[]; } worst;
 
@@ -28,38 +34,58 @@ layout(push_constant) uniform Push {
   float kb;
 } pc;
 
-shared float partial[KIRARI_GROUP_SIZE];
+shared float partial[BLOCKS * PART];
 
-float luma_a(uint plane, uint i) {
-  return pc.kr * float(a.v[i]) + (1.0 - pc.kr - pc.kb) * float(a.v[plane + i]) + pc.kb * float(a.v[2u * plane + i]);
+// Element i of an image and the three after it, zero past the row's end.
+vec4 four_a(uint i, uint count) {
+  if (FOURS) return vec4(a_fours.v[i >> 2]);
+  vec4 four = vec4(0.0);
+  for (uint k = 0u; k < count; ++k) four[k] = float(a.v[i + k]);
+  return four;
 }
 
-float luma_b(uint plane, uint i) {
-  return pc.kr * float(b.v[i]) + (1.0 - pc.kr - pc.kb) * float(b.v[plane + i]) + pc.kb * float(b.v[2u * plane + i]);
+vec4 four_b(uint i, uint count) {
+  if (FOURS) return vec4(b_fours.v[i >> 2]);
+  vec4 four = vec4(0.0);
+  for (uint k = 0u; k < count; ++k) four[k] = float(b.v[i + k]);
+  return four;
+}
+
+vec4 luma(vec4 red, vec4 green, vec4 blue) {
+  return pc.kr * red + (1.0 - pc.kr - pc.kb) * green + pc.kb * blue;
+}
+
+// Sum of |Ya − Yb| over the four pixels from (x, y) that are in the image.
+float difference(uint x, uint y) {
+  if (x >= pc.width || y >= pc.height) return 0.0;
+  uint plane = pc.width * pc.height;
+  uint i = y * pc.width + x;
+  uint n = min(WIDE, pc.width - x);
+  vec4 gap = abs(luma(four_a(i, n), four_a(plane + i, n), four_a(2u * plane + i, n)) -
+                 luma(four_b(i, n), four_b(plane + i, n), four_b(2u * plane + i, n)));
+  return gap.x + gap.y + gap.z + gap.w;
 }
 
 void main() {
-  uint x0 = gl_WorkGroupID.x * KIRARI_BLOCK;
-  uint y0 = gl_WorkGroupID.y * KIRARI_BLOCK;
-  uint x1 = min(x0 + KIRARI_BLOCK, pc.width);
-  uint y1 = min(y0 + KIRARI_BLOCK, pc.height);
-  uint plane = pc.width * pc.height;
-  float sum = 0.0;
-  for (uint y = y0 + gl_LocalInvocationID.y; y < y1; y += KIRARI_GROUP_Y) {
-    for (uint x = x0 + gl_LocalInvocationID.x; x < x1; x += KIRARI_GROUP_X) {
-      uint i = y * pc.width + x;
-      sum += abs(luma_a(plane, i) - luma_b(plane, i));
-    }
-  }
-  uint tid = gl_LocalInvocationIndex;
-  partial[tid] = sum;
+  uvec2 blocks = gl_WorkGroupID.xy * uvec2(BLOCKS, 1u) + uvec2(gl_LocalInvocationID.x / QUARTER, 0u);
+  uvec2 at = gl_WorkGroupID.xy * uvec2(BLOCKS * BLOCK, BLOCK);
+  uint first = gl_LocalInvocationID.x / QUARTER * PART;
+  uint tid = gl_LocalInvocationID.y * QUARTER + gl_LocalInvocationID.x % QUARTER;  // in the block
+  partial[first + tid] = difference(at.x + WIDE * gl_LocalInvocationID.x, at.y + gl_LocalInvocationID.y);
   barrier();
-  for (uint n = KIRARI_GROUP_SIZE / 2u; n > 0u; n >>= 1u) {
-    if (tid < n) partial[tid] += partial[tid + n];
-    barrier();
+  float sum = 0.0;
+  if (tid < TEAM) {
+    for (uint k = 0u; k < TEAM; ++k) sum += partial[first + TEAM * tid + k];
   }
-  if (tid != 0u) return;
-  sums.v[gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x] = partial[0];
-  float mean = partial[0] / float((x1 - x0) * (y1 - y0));
+  barrier();
+  if (tid < TEAM) partial[first + tid] = sum;
+  barrier();
+  uint x0 = blocks.x * BLOCK;
+  uint y0 = blocks.y * BLOCK;
+  if (tid != 0u || x0 >= pc.width) return;
+  sum = 0.0;
+  for (uint k = 0u; k < TEAM; ++k) sum += partial[first + k];
+  sums.v[blocks.y * ((pc.width + BLOCK - 1u) / BLOCK) + blocks.x] = sum;
+  float mean = sum / float((min(x0 + BLOCK, pc.width) - x0) * (min(y0 + BLOCK, pc.height) - y0));
   atomicMax(worst.v[0], uint(mean * pc.levels * 256.0));
 }

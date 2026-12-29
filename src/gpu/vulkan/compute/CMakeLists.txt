@@ -20,6 +20,7 @@ kirari_add_module(vk_compute
     kernels_gmfss.cpp
     kernels_gmfss_poses.cpp
     kernels_planes.cpp
+  kernels_ring.cpp
     kernels_slice.cpp
     kernels_window.cpp
     library.cpp
@@ -55,9 +56,8 @@ set(tensor_shaders
   "${glsl}/gmfss_pose_ratios.comp"
   "${glsl}/gmfss_splat.comp"
   "${glsl}/gmfss_time.comp"
-  "${glsl}/ingest_combine.comp"
-  "${glsl}/resample_h.comp"
-  "${glsl}/resample_v.comp"
+  "${glsl}/ingest.comp"
+  "${glsl}/resample.comp"
   "${glsl}/rgb_pair_diff.comp"
   "${glsl}/rgb_window.comp"
   "${glsl}/rife_constants.comp"
@@ -70,6 +70,8 @@ set(tensor_shaders
   "${glsl}/rife_fused_pack.comp"
   "${glsl}/rife_frames.comp"
   "${glsl}/pan_global.comp"
+  "${glsl}/ring_load.comp"
+  "${glsl}/ring_store.comp"
   "${glsl}/warp_blend.comp"
   "${glsl}/warp_blend_ring.comp")
 kirari_add_spirv(kirari_vk_compute
@@ -118,15 +120,15 @@ kirari_add_spirv(kirari_vk_compute
     "${glsl}/tfix_fused_glue.comp"
     "${glsl}/tfix_fused_image.comp"
     "${glsl}/tfix_fused_levels.comp"
-    "${glsl}/ingest_chroma_h.comp"
   NAMED
     "tfix_fused_blend_half|${glsl}/tfix_fused_blend.comp|KIRARI_HALF_SIZE"
     "warp_blend_halves|${glsl}/warp_blend.comp|KIRARI_TENSOR_F16,KIRARI_HALVES"
     "warp_blend_ring_halves|${glsl}/warp_blend_ring.comp|KIRARI_TENSOR_F16,KIRARI_HALVES"
+    "resample_to_f16|${glsl}/resample.comp|KIRARI_TO_F16"
+    "resample_from_f16|${glsl}/resample.comp|KIRARI_FROM_F16"
   # Direct read of the planes of a decoded frame (planes.glsl): same source as the read of a buffer.
-    "ingest_chroma_h_planes|${glsl}/ingest_chroma_h.comp|KIRARI_FROM_PLANES"
-    "ingest_combine_planes|${glsl}/ingest_combine.comp|KIRARI_FROM_PLANES"
-    "ingest_combine_planes_f16|${glsl}/ingest_combine.comp|KIRARI_FROM_PLANES,KIRARI_TENSOR_F16"
+    "ingest_planes|${glsl}/ingest.comp|KIRARI_FROM_PLANES"
+    "ingest_planes_f16|${glsl}/ingest.comp|KIRARI_FROM_PLANES,KIRARI_TENSOR_F16"
   # On Turing: products by eight channels, and eight subgroups to a group rather than four, a processor holding
   # a single group of them.
     "gmflow_attention_matrix_by8|${glsl}/gmflow_attention_matrix.comp|KIRARI_MATRIX_EIGHT,SUBGROUPS=8"

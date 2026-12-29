@@ -21,6 +21,8 @@ namespace kirari::gpu::vk::detail {
 
 // 16 × 16 groups for all shaders, except rgb_pair_diff (one group per block).
 inline constexpr std::uint32_t kGroup = 16;
+// Pixels of a group of ingest, each way.
+inline constexpr std::uint32_t kIngestSide = 32;
 
 constexpr std::uint32_t groups_for(std::uint32_t n, std::uint32_t group = kGroup) {
   return (n + group - 1U) / group;
@@ -31,19 +33,7 @@ std::span<const std::byte> bytes_of(const T& value) {
   return std::as_bytes(std::span<const T, 1>(&value, 1));
 }
 
-// ingest_chroma_h.
-struct ChromaPush {
-  std::uint32_t cb_offset;
-  std::uint32_t cb_pitch;
-  std::uint32_t cr_offset;
-  std::uint32_t cr_pitch;
-  std::uint32_t width;
-  std::uint32_t rows;
-  std::uint32_t out;  // output columns
-  std::uint32_t taps;
-};
-
-// ingest_combine.
+// ingest.
 struct PlanesPush {
   std::uint32_t y_offset;
   std::uint32_t y_pitch;
@@ -53,14 +43,16 @@ struct PlanesPush {
   std::uint32_t cr_pitch;
   std::uint32_t width;
   std::uint32_t height;
+  std::uint32_t chroma_width;
+  std::uint32_t chroma_height;
 };
 
-// resample_h (src_width, dst_width, rows, taps) and resample_v (width, src_rows, dst_rows, taps).
+// resample.
 struct ResamplePush {
-  std::uint32_t a;
-  std::uint32_t b;
-  std::uint32_t c;
-  std::uint32_t taps;
+  std::uint32_t src_width;
+  std::uint32_t src_height;
+  std::uint32_t width;
+  std::uint32_t height;
 };
 
 struct RgbWindowPush {
@@ -160,7 +152,6 @@ struct FrameStatsPush {
   std::uint32_t transfer;  // kernels::FrameTransfer
 };
 
-static_assert(sizeof(ChromaPush) == 32 && sizeof(PlanesPush) == 32 && sizeof(ResamplePush) == 16);
 static_assert(sizeof(RgbWindowPush) == 28 && sizeof(RifeConstantsPush) == 12);
 static_assert(sizeof(RifeFramesPush) == 32 && sizeof(RgbPairPush) == 20 && sizeof(FlowMaxPush) == 24);
 static_assert(sizeof(WarpPush) == 48);
@@ -184,19 +175,20 @@ struct WeightViews {
 };
 std::expected<WeightViews, Refusal> record_weights(Recorder& recorder, const WeightTable& table);
 
-// The chroma of a subsampled frame raised to the luma's size, for both ingestions: the tables and the images
-// of its two passes. The first one reads the frame, each ingestion its own way; the second is upsample_rows.
-struct ChromaUpsampling {
-  std::uint32_t width;  // of the chroma planes
-  std::uint32_t height;
+// What ingest needs beyond the frame, for both ingestions: the tables of the chroma's two passes, the
+// constants and the chroma's size. 4:4:4 has no table: the views are left empty.
+struct IngestPlan {
   WeightViews x;
   WeightViews y;
-  BufferView rows;  // after the horizontal pass: the luma's width, the chroma's height
-  BufferView full;
+  std::array<std::uint32_t, 9> constants;
+  std::uint32_t chroma_width;
+  std::uint32_t chroma_height;
 };
-std::expected<ChromaUpsampling, Refusal> prepare_chroma(Recorder& recorder, kernels::Format format,
-                                                        kernels::Siting siting, kernels::Filter filter,
-                                                        std::uint32_t width, std::uint32_t height);
+std::expected<IngestPlan, Refusal> plan_ingest(Recorder& recorder, kernels::Format format,
+                                               const ColorSpec& color, kernels::Filter filter,
+                                               const TensorView& dst);
+// Whether the rows of a tensor go by four elements: its width, and where it starts in its buffer.
+bool by_fours(const TensorView& tensor);
 // Launches the named shader, in its "_f16" variant if variant is F16. subgroup_size: the required subgroup
 // size (PipelineDesc), 0 for the driver's.
 Done run(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,
@@ -229,8 +221,5 @@ Done run_planes(PipelineCache& pipelines, Recorder& recorder, std::string_view s
                 std::span<const std::uint32_t> constants, std::span<const BufferView> buffers,
                 std::span<const VkImageView> sampled, std::span<const std::byte> push,
                 std::array<std::uint32_t, 3> groups);
-// The vertical pass of the chroma (ChromaUpsampling), from rows to full, for a luma of this size.
-Done upsample_rows(PipelineCache& pipelines, Recorder& recorder, const ChromaUpsampling& chroma,
-                   std::uint32_t width, std::uint32_t height);
 
 }  // namespace kirari::gpu::vk::detail

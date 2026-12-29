@@ -114,8 +114,9 @@ Done KernelRunner::rife_constant_planes(Recorder& recorder, const TensorView& in
   if (!time) return std::unexpected(time.error());
   const detail::RifeConstantsPush push{input.width, input.height, planes};
   const std::array buffers{input.buffer, *time};
-  return detail::run(*pipelines_, recorder, "rife_constants", input.precision, {}, buffers, {},
-                     bytes_of(push), {groups_for(input.width), groups_for(input.height), 1});
+  const std::array constants{detail::by_fours(input) ? 1U : 0U};
+  return detail::run(*pipelines_, recorder, "rife_constants", input.precision, constants, buffers, {},
+                     bytes_of(push), {groups_for(input.width, 32), groups_for(input.height), 1});
 }
 
 Done KernelRunner::rife_time(Recorder& recorder, const TensorView& input, float t) {

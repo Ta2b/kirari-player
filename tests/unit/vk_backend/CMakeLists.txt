@@ -108,6 +108,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     rife_encoder_test.cpp
     rife_fused_test.cpp
     ring_warp_test.cpp
+    stages_bench_test.cpp
     ../backend_cuda/conv_reference.cpp
     ../backend_cuda/gmflow_reference.cpp
     ../vk_compute/storage_image.cpp

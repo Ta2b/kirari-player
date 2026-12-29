@@ -85,6 +85,12 @@ TEST_CASE("resampling: Spline36, bilinear and Area against the reference, in flo
   check_resize(rig, 44, 28, 22, 14, k::Filter::Area, Precision::F32, Precision::F32);
   check_resize(rig, 64, 36, 22, 14, k::Filter::Area, Precision::F32, Precision::F32);
   check_resize(rig, 30, 18, 30, 18, k::Filter::Spline36, Precision::F32, Precision::F32);
+  // Several groups each way, whose rows of the source overlap.
+  check_resize(rig, 200, 130, 134, 86, k::Filter::Area, Precision::F32, Precision::F32);
+  check_resize(rig, 200, 130, 134, 86, k::Filter::Spline36, Precision::F32, Precision::F32);
+  check_resize(rig, 70, 74, 140, 148, k::Filter::Spline36, Precision::F32, Precision::F32);
+  // Four source rows for one: the shorter groups that shared memory imposes.
+  check_resize(rig, 64, 800, 32, 100, k::Filter::Spline36, Precision::F32, Precision::F32);
 }
 
 TEST_CASE("resampling: mirrored edges on small frames", "[vk_compute][resample]") {

@@ -67,6 +67,10 @@ class KernelRunner {
   // bit for bit.
   Done warp_blend_ring(Recorder& recorder, const TensorView& a, const TensorView& b, const MotionView& motion,
                        float t, VkImageView slot, const PoseView& poses = {});
+  // An RGB tensor into a slot of its size through the same view (ref to_rgba16), and back, alpha ignored
+  // (kernels_ring.cpp).
+  Done ring_store(Recorder& recorder, const TensorView& rgb, VkImageView slot);
+  Done ring_load(Recorder& recorder, VkImageView slot, const TensorView& rgb);
 
   // Extensions of the vertical slice (gpu/kernel_ops.h), on RGB tensors already ingested.
   //

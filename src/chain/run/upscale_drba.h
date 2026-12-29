@@ -78,10 +78,14 @@ class DrbaStage {
   struct Input {
     std::unique_ptr<gpu::TensorBuffer> planes;  // 1 × 7 × ph × pw
     std::array<std::uint64_t, 2> images{};
+    std::uint64_t used = 0;  // the last pass that read it
   };
   // The measurement of (b, after) read back. timed: the host wait goes to the final profile.
   std::expected<void, Refusal> settle(bool timed);
   void keep_scores(const gpu::PairScores& scores);
+  // The input of a pass that holds these two frames, otherwise the one unused for longest: never the one that
+  // holds other, which the same pass reads.
+  Input& input_of(const std::array<std::uint64_t, 2>& wanted, const std::array<std::uint64_t, 2>& other);
   std::expected<void, Refusal> fill(Input& input, const WorkFrame& first, const WorkFrame& second, float u,
                                     bool reads_time);
   std::expected<void, Refusal> run(const kernels::DrbaCall& call, std::span<gpu::Tensor> results);
@@ -124,8 +128,9 @@ class DrbaStage {
   std::int64_t bridge_left_us_ = kNoPts;  // the instants of the two among the shots (shot_us)
   std::int64_t bridge_right_us_ = kNoPts;
 
-  Input pair01_;
-  Input pair12_;
+  // The pairs (before, a), (a, b) and (b, after): the outputs before ½ read the first two, the others the
+  // last two, which the next source frame finds again. A single pair is thus written per source frame.
+  std::array<Input, 3> inputs_;
   bool time_op_ = true;                      // false if the backend refuses rife_time
   bool frames_op_ = true;                    // the same for rife_frames
   KeptEncodings<3> encoded_;                 // by the last pass carried through
