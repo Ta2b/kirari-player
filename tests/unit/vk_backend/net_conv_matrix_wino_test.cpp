@@ -400,6 +400,15 @@ TEST_CASE("Matrix Winograd: more inputs than outputs, a part of them after the o
   check_layer(w, {.cin = 90, .cout = 48, .end = End::Relu, .h = 9, .w = 66}, settings);
 }
 
+TEST_CASE("Matrix Winograd: windows that an invocation reads once", "[vk_backend][net][conv][matrix_wino]") {
+  WinoRig w = wino_rig();
+  const std::array<vk::net::KernelChoice, 2> settings{
+      {{.variant = "matrix_wino_acc16", .tuning = {4, 1, 2 * w.held}},
+       {.variant = "matrix_wino_acc16", .tuning = {2, 1, 2 * w.held}}}};
+  check_layer(w, {.cin = 64, .cout = 64, .end = End::Leaky, .h = 9, .w = 130, .leaky_input = true}, settings);
+  check_layer(w, {.cin = 90, .cout = 48, .end = End::Relu, .h = 9, .w = 66}, settings);
+}
+
 TEST_CASE("Matrix Winograd: outputs stored value by value", "[vk_backend][net][conv][matrix_wino]") {
   check_layers({{.cin = 16, .cout = 16, .end = End::Output, .h = 11, .w = 70},
                 {.cin = 33, .cout = 21, .end = End::Relu, .h = 5, .w = 67},
