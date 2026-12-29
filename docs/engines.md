@@ -363,8 +363,9 @@ where they pay off:
     cut at several heights; the lanes make the products, paired with float sums under RADV, packed in float16
     elsewhere, in float with "Quality · FP32". On the same crops: 76 to 81 dB with float sums, 70 to 73 dB in float16,
     about one level out of 255 at worst (lavapipe). At 1920 × 1080 and 900 MHz, on NVIDIA's cards without cooperative
-    matrices, the graph is ahead since its Winograd is held in registers (below): 8.9 ms against 13.2 on the T4 with 16
-    channels and 21.6 against 43.3 with 32, 5.5 against 6.5 and 14.4 against 21.7 on the L4.
+    matrices, the graph is ahead since its Winograd is held in registers (below), its last layer included: 8.6 ms against
+    13.4 on the T4 with 16 channels and 19.3 against 43.6 with 32. On the L4, before the last layer: 5.5 against 6.5 and
+    14.4 against 21.7.
   - The graph also stays for the GTX 10, whose float16 is slow, for Intel, where the kernel would spill its registers,
     and as the reference of the verdict: there, the color difference, its ×2 bilinear resize, the clips and the final
     add run in one pass (`fuse_luma_chroma`, `net_luma_chroma.comp`), 9 dispatches in all.
