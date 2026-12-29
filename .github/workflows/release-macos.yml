@@ -151,6 +151,7 @@ jobs:
       # The GPU-less tests of the package's own build (macos-release test preset): a failure stops everything
       # before the artifact and the release.
       - name: Tests without a GPU
+        if: ${{ !cancelled() && steps.sums.outcome == 'success' }}  # a shader refused above does not hide them
         # Prereleases included.
         run: ctest --preset macos-release
       # The account's artifact storage quota may be full: the package is built anyway.
