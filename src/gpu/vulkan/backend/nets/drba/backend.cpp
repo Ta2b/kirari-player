@@ -13,6 +13,7 @@
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
+#include "gpu/vulkan/backend/nets/rife/held.h"
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "lower/import.h"
@@ -40,8 +41,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
   const std::filesystem::path folder = model.onnx_path.parent_path();
   // On a card with matrices, kernels compute the ends of the blocks: the pieces stop before the final
   // ConvTranspose, and start after the first Conv where the glue computes it, without its fixed part.
-  const DrbaEnds ends = drba_ends(profile_.target);
-  const bool matrices = ends != DrbaEnds::Pieces;
+  const DrbaEnds ends = drba_ends(rife_held_target(profile_.target, options_.strict_precision));
+  const bool matrices = drba_tails_by_kernels(ends);
   DrbaFusedKey key{.height = h, .width = w, .artifacts = {}, .ends = ends};
   const std::vector<DrbaPiece> jobs = drba_pieces(ends);
   PrecisionNotice reduced;
@@ -165,7 +166,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_drba_fused(c
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("fused DistilDRBA loaded: {}×{}{}", key->width, key->height,
-                  key->ends != DrbaEnds::Pieces ? ", ends of the blocks by matrices" : ""));
+                  drba_tails_by_kernels(key->ends) ? ", ends of the blocks by matrices"
+                  : key->ends == DrbaEnds::Held    ? ", first layer of the last block by its glue"
+                                                   : ""));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

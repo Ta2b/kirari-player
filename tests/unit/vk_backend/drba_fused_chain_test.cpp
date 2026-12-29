@@ -224,8 +224,10 @@ TEST_CASE("Fused DistilDRBA: the encodings reused from one call to the next rend
           "[vk_backend][.drba_fused]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
+  const std::uint32_t trials = GENERATE(0U, kTrialVkNoMatrix);
+  CAPTURE(trials);
   TempDir dir("kirari-drba-fused-encode-vk");
-  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache");
+  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache", {}, trials);
   if (!backend->capabilities().drba_fused) SKIP("device without 16-bit storage");
   constexpr int h = 64;
   constexpr int w = 128;
