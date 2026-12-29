@@ -27,6 +27,8 @@ constexpr std::size_t kWide = 4;  // tiles of sixteen channels that hold a part,
 constexpr std::uint32_t kSharedBytes = 27'680;
 constexpr std::uint32_t kAtOnce = 8;  // subgroups that the registers of a unit hold
 constexpr int kMostChannels = 96;     // six subgroups, and two that feed them
+constexpr std::uint32_t kColumnsSharedBytes = 16'384;
+constexpr std::uint32_t kColumnsAtOnce = 7;  // subgroups of the largest group by columns
 
 constexpr std::uint32_t u32(int v) {
   return static_cast<std::uint32_t>(v);
@@ -57,7 +59,20 @@ bool drba_glue_teams(const net::Target& target) {
          target.max_workgroup_invocations >= kAtOnce * kSubgroup;
 }
 
+bool drba_glue_columns(const net::Target& target) {
+  return target.matrix_wino && target.matrix_columns_held &&
+         target.max_shared_memory >= kColumnsSharedBytes &&
+         target.max_workgroup_invocations >= kColumnsAtOnce * kSubgroup;
+}
+
 DrbaGlueCut drba_glue_cut(const net::Target& target, int channels) {
+  if (drba_glue_columns(target)) {
+    // One subgroup samples the two rows of a step: 253 registers of 256 on RDNA 4, and nothing spilled.
+    DrbaGlueCut cut{.columns = true};
+    if (target.compute_units != 0)
+      cut.groups = target.compute_units * std::max(1U, kAtOnce / (multipliers(channels) + cut.feeders));
+    return cut;
+  }
   // The points of a step are sampled by one subgroup, or by two for more than three that multiply.
   DrbaGlueCut cut{.feeders = multipliers(channels) <= 3 ? 1U : 2U, .form = net::matrix_form(target)};
   const std::uint32_t subgroups = multipliers(channels) + cut.feeders;
@@ -65,7 +80,8 @@ DrbaGlueCut drba_glue_cut(const net::Target& target, int channels) {
   return cut;
 }
 
-std::expected<KernelWeights, Refusal> drba_glue_weights(const net::ConvHead& head, DrbaGluePart part) {
+std::expected<KernelWeights, Refusal> drba_glue_weights(const net::ConvHead& head, DrbaGluePart part,
+                                                        bool columns) {
   const auto ci = static_cast<std::size_t>(head.in_channels);
   const auto co = static_cast<std::size_t>(head.out_channels);
   const bool first = head.in_channels == kernels::kDrbaFusedFirstChannels;
@@ -92,6 +108,10 @@ std::expected<KernelWeights, Refusal> drba_glue_weights(const net::ConvHead& hea
     for (std::size_t tap = 0; tap < kTaps; ++tap)
       for (std::size_t k = 0; k < tiles; ++k)
         for (std::size_t i = 0; i < kMatrixLanes * kLaneHalves; ++i) {
+          if (columns) {
+            out.weights.push_back(weight(o + (i / kTile), channel[(k * kTile) + (i % kTile)], tap));
+            continue;
+          }
           const MatrixPlace place = place_in_b(i / kLaneHalves, i % kLaneHalves);
           out.weights.push_back(
               weight(o + channel_in_row(place.column), channel[(k * kTile) + place.row], tap));
@@ -127,7 +147,8 @@ Done record_drba_fused_glue_teams(PipelineCache& pipelines, Recorder& recorder, 
   std::array<VkImageView, 19> sampled{};
   const auto at = std::ranges::copy(textures.images(k, first), sampled.begin()).out;
   std::ranges::copy(textures.found(std::max(k, 1) - 1), at);
-  const std::string shader = net::matrix_shader("drba_fused_glue_teams", cut.form);
+  const std::string shader =
+      net::matrix_shader(cut.columns ? "drba_fused_glue_columns" : "drba_fused_glue_teams", cut.form);
   return record_launch(pipelines, recorder,
                        {.shader = shader,
                         .constants = constants,
@@ -145,17 +166,19 @@ std::expected<DrbaGlues, Refusal> DrbaGlues::create(VkContext& context, MemoryAl
                                                     const net::Target& target,
                                                     std::span<const net::ConvHead> heads, int height,
                                                     int width) {
-  if (heads.size() != kernels::kDrbaFusedBlocks || !drba_glue_teams(target))
+  if (heads.size() != kernels::kDrbaFusedBlocks || (!drba_glue_teams(target) && !drba_glue_columns(target)))
     return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: the glues by teams do not fit the device");
   DrbaGlues glues;
   glues.blocks_.reserve(heads.size());
   for (int k = 0; const net::ConvHead& head : heads) {
     const int channels = head.out_channels;
-    auto images = take_weights(context, memory, drba_glue_weights(head, DrbaGluePart::Images), channels);
-    if (!images) return std::unexpected(std::move(images.error()));
-    auto instant = take_weights(context, memory, drba_glue_weights(head, DrbaGluePart::Instant), channels);
-    if (!instant) return std::unexpected(std::move(instant.error()));
     const DrbaGlueCut cut = drba_glue_cut(target, channels);
+    auto images =
+        take_weights(context, memory, drba_glue_weights(head, DrbaGluePart::Images, cut.columns), channels);
+    if (!images) return std::unexpected(std::move(images.error()));
+    auto instant =
+        take_weights(context, memory, drba_glue_weights(head, DrbaGluePart::Instant, cut.columns), channels);
+    if (!instant) return std::unexpected(std::move(instant.error()));
     DrbaGlueCut beside = cut;
     if (target.compute_units != 0)
       beside.groups =

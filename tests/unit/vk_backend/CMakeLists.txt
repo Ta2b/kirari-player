@@ -158,6 +158,7 @@ kirari_add_spirv(kirari_vk_backend_tests
     "net_conv_separable_f16_emulated|${shaders}/net_conv_separable_f16.comp|KIRARI_MATRIX_EMULATED"
     "drba_fused_encode_rows_emulated|${shaders}/drba_fused_encode_rows.comp|KIRARI_MATRIX_EMULATED"
     "drba_fused_found_matrix_emulated|${shaders}/drba_fused_found_matrix.comp|KIRARI_MATRIX_EMULATED"
+    "drba_fused_glue_columns_emulated|${shaders}/drba_fused_glue_columns.comp|KIRARI_MATRIX_EMULATED"
     "drba_fused_glue_teams_emulated|${shaders}/drba_fused_glue_teams.comp|KIRARI_MATRIX_EMULATED"
     "gmfss_ifnet_entry_matrix_emulated|${shaders}/gmfss_ifnet_entry_matrix.comp|KIRARI_MATRIX_EMULATED"
     "gmfss_ifnet_tables_matrix_emulated|${shaders}/gmfss_ifnet_tables_matrix.comp|KIRARI_MATRIX_EMULATED"

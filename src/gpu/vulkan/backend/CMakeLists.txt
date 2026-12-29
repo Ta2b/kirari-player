@@ -182,6 +182,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_instance_norm_f16.comp"
     "${shaders}/drba_fused_encode_rows.comp"
     "${shaders}/drba_fused_found_matrix.comp"
+    "${shaders}/drba_fused_glue_columns.comp"
     "${shaders}/drba_fused_glue_teams.comp"
     "${shaders}/gmfss_ifnet_entry_matrix.comp"
     "${shaders}/gmfss_ifnet_tables_held.comp"

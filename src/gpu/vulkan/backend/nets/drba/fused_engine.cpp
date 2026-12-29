@@ -88,13 +88,14 @@ Done expect(VulkanEngine& piece, std::string_view what, std::span<const lower::D
 
 namespace {
 
-constexpr std::array<std::string_view, 3> kEnds{"pieces", "matrices", "teams"};  // DrbaEnds
+constexpr std::array<std::string_view, 4> kEnds{"pieces", "matrices", "teams", "columns"};  // DrbaEnds
 
 }  // namespace
 
 DrbaEnds drba_ends(const net::Target& target) {
   if (fused_glue_matrix_subgroup(target) == 0) return DrbaEnds::Pieces;
-  return drba_glue_teams(target) && drba_encoder_cut(target) ? DrbaEnds::Teams : DrbaEnds::Matrices;
+  if (drba_glue_teams(target) && drba_encoder_cut(target)) return DrbaEnds::Teams;
+  return drba_glue_columns(target) ? DrbaEnds::Columns : DrbaEnds::Matrices;
 }
 
 std::vector<DrbaPiece> drba_pieces(DrbaEnds ends) {
@@ -370,6 +371,8 @@ Done DrbaFusedEngine::take_layers(const DrbaFusedLayers& layers, const net::Targ
     encoder_cut_ = *cut;
     if (auto ok = take(encoder_, drba_encoder_weights(*layers.encoder, *cut), kDrbaFusedEncodeChannels); !ok)
       return ok;
+  }
+  if (by_kernels_ == DrbaEnds::Teams || by_kernels_ == DrbaEnds::Columns) {
     auto glues = DrbaGlues::create(context_, memory_, target, layers.heads, height(), width());
     if (!glues) return std::unexpected(std::move(glues.error()));
     glues_ = std::move(*glues);
