@@ -72,6 +72,14 @@ const uint GATE_ROWS = 2u;                 // output rows of v in shared memory 
 const uint OUTPUT_Q = (GATE == 1u ? GATE_ROWS * TILE_W : 1u) * GROUP_NT * MATRIX_Q;
 const uint BIAS_ROW = (1u + GATE) * NT * 16u;
 
+// Under SPLIT, the last two stages read the same rows of the input once: the first one keeps in registers what the other
+// takes from them. Sums in float, or more channels, leave no room for it.
+#ifdef KIRARI_MATRIX_ACC16
+const bool ONCE = SPLIT == 1u && PARTS == 1u && CIN <= 128u;
+#else
+const bool ONCE = false;
+#endif
+
 // The transformed weights, then the tiles of W1: [input channels / 16][output channels / 16].
 layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
 // 16 identical rows: the bias of the Conv, padded to NT × 16, then b1.
@@ -130,8 +138,8 @@ void store_split(uint u) {
 }
 void transform_split(const bool ends, uint stage, uint n, uint part, const bool inside) {
   const uint i = gl_LocalInvocationIndex;
-  transform_tile(ends, stage, n, min(gl_WorkGroupID.x, WOUT) * WIDTH + i / CQ % TILES * TILE_W - PL, first_row() - PT,
-                 part * CQ + i % CQ, inside);
+  transform_rows(ends, stage, n, min(gl_WorkGroupID.x, WOUT) * WIDTH + i / CQ % TILES * TILE_W - PL, first_row() - PT,
+                 part * CQ + i % CQ, inside, ONCE && !ends);
 }
 
 // --- Products ---
@@ -358,8 +366,10 @@ void store_block(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
 void run_stage(const bool ends, uint stage, uint n, uint part, bool inside, inout MatrixSums y[TILE_H][MAX_W][BATCH]) {
   // Each case with its own transform: values that both would hand over cost a register move each.
   if (SPLIT == 1u) {
-    if (inside) transform_split(ends, stage, n, part, true);
+    if (ONCE && stage == 2u) risen = later;
+    else if (inside) transform_split(ends, stage, n, part, true);
     else transform_split(ends, stage, n, part, false);
+    transform_columns();
     store_split(0u);
   } else if (inside) {
     transform_all(ends, stage, n, true);
@@ -393,6 +403,13 @@ void run_stage(const bool ends, uint stage, uint n, uint part, bool inside, inou
 
 void run_part(uint n, uint part, bool inside, inout MatrixSums y[TILE_H][MAX_W][BATCH]) {
   run_stage(true, 0u, n, part, inside, y);
+  if (ONCE) {
+    barrier();
+    run_stage(false, 1u, n, part, inside, y);
+    barrier();
+    run_stage(false, 2u, n, part, inside, y);
+    return;
+  }
   [[dont_unroll]] for (uint stage = 1u; stage < 3u; ++stage) {
     barrier();
     run_stage(false, stage, n, part, inside, y);

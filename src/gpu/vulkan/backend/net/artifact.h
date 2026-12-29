@@ -85,8 +85,9 @@ namespace kirari::gpu::vk::net {
 // (net/conv_matrix_wino.h), whose duels are run again; 72: the windows of a small image share their output
 // channels between groups (net/conv_window.h); 73: the Winograd on matrices likewise
 // (net/conv_matrix_wino.h); 74: the matrices of shared memory in the order of the lanes
-// (net_matrix_columns.glsl), whose duels are run again
-inline constexpr std::uint32_t kArtifactVersion = 74;
+// (net_matrix_columns.glsl), whose duels are run again; 75: the Winograd on matrices reads the rows of its
+// last two stages once (net_conv_matrix_wino.glsl)
+inline constexpr std::uint32_t kArtifactVersion = 75;
 
 struct ShaderHash {
   std::string shader;

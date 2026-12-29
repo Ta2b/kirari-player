@@ -34,7 +34,9 @@ float pair_square(uint pair) { return pair == 1u ? 0.5 : 2.0; }
 #endif
 
 f16vec2 taps[6];           // six values in a row, for transform_pair
-uvec4 transformed[2][6];  // [row point of the stage][column point], by transform_tile
+f16vec2 risen[2][6][4];    // [row point of the stage][window column][pair of channels], by transform_rows
+f16vec2 later[2][6][4];    // the same, of the last stage
+uvec4 transformed[2][6];  // [row point of the stage][column point], by transform_columns
 
 // The two points of a pair for the six taps. ends: 0 and ∞, pair 0; otherwise the point and its opposite, which
 // leave the first and the last value aside.
@@ -54,16 +56,15 @@ void transform_pair(const bool ends, uint pair, out f16vec2 first, out f16vec2 s
 }
 
 // The pack q of eight input channels of the tile whose window starts at (x0, y0), at the two row points of the
-// stage and at every column point. ends: the stage of 0 and ∞, stage 0. Before the first row or column, x0 and
-// y0 wrap above every size. inside: the window lies in the image. Column by column: a window read whole would
-// hold three times the registers.
-void transform_tile(const bool ends, uint stage, uint n, uint x0, uint y0, uint q, const bool inside) {
+// stage; with both, at those of the last stage as well, which reads the same rows. ends: the stage of 0 and ∞,
+// stage 0. Before the first row or column, x0 and y0 wrap above every size. inside: the window lies in the image.
+// Column by column: a window read whole would hold three times the registers.
+void transform_rows(const bool ends, uint stage, uint n, uint x0, uint y0, uint q, const bool inside, const bool both) {
   const uint first_row = ends ? 0u : 1u;
   const uint last_row = ends ? 5u : 4u;
   // Inside, the bounds change nothing: they let the compiler prove that an address does not overflow, and
   // fold the columns into the reads.
   const uint column = min(x0, WIN - 1u) * (CXP / 8u);
-  f16vec2 rows[2][6][4];  // [row point][window column][pair of channels]
   [[unroll]] for (uint c = 0u; c < COLUMN_POINTS; ++c) {
     uvec4 window[6];
     [[unroll]] for (uint r = first_row; r <= last_row; ++r) {
@@ -78,12 +79,17 @@ void transform_tile(const bool ends, uint stage, uint n, uint x0, uint y0, uint 
     }
     [[unroll]] for (uint k = 0u; k < 4u; ++k) {
       [[unroll]] for (uint r = first_row; r <= last_row; ++r) taps[r] = entry(unpackFloat2x16(window[r][k]));
-      transform_pair(ends, stage, rows[0][c][k], rows[1][c][k]);
+      transform_pair(ends, stage, risen[0][c][k], risen[1][c][k]);
+      if (both) transform_pair(false, 2u, later[0][c][k], later[1][c][k]);
     }
   }
+}
+
+// Then at every column point.
+void transform_columns() {
   [[unroll]] for (uint u = 0u; u < 2u; ++u) {
     [[unroll]] for (uint k = 0u; k < 4u; ++k) {
-      [[unroll]] for (uint c = 0u; c < COLUMN_POINTS; ++c) taps[c] = rows[u][c][k];
+      [[unroll]] for (uint c = 0u; c < COLUMN_POINTS; ++c) taps[c] = risen[u][c][k];
       if (TILE_W == 2u) {
         transformed[u][0][k] = packFloat2x16(taps[0] - taps[2]);
         transformed[u][1][k] = packFloat2x16(taps[3] - taps[1]);
@@ -99,5 +105,9 @@ void transform_tile(const bool ends, uint stage, uint n, uint x0, uint y0, uint 
       }
     }
   }
+}
+void transform_tile(const bool ends, uint stage, uint n, uint x0, uint y0, uint q, const bool inside) {
+  transform_rows(ends, stage, n, x0, y0, q, inside, false);
+  transform_columns();
 }
 #endif  // KIRARI_NET_WINO_TILES_GLSL
