@@ -17,6 +17,7 @@
 #include <imgui_internal.h>  // the windows, and ActivateItemByID
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/screen/glass_plan.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/home_view.h"
 #include "app/play/ui/menu/page_list.h"
@@ -294,9 +295,16 @@ TEST_CASE("Theme: the menu of the picture enhancements is whole, and leads to it
   player.press("##picture");
   const bool open = !ImGui::GetCurrentContext()->OpenPopupStack.empty();
   const float cut = test::cut_text();
+  const float name = ImGui::CalcTextSize(i18n::tr("Quality preset")).x;
   i18n::set_language(i18n::Language::English);
-  CHECK(open);
+  REQUIRE(open);
   CHECK(cut <= test::kWholeText);
+  // The preset's name stays clear of its list, which takes 168 points at least.
+  const ImGuiWindow* menu = ImGui::GetCurrentContext()->OpenPopupStack.front().Window;
+  REQUIRE(menu != nullptr);
+  CHECK(menu->Size.x - 2.0F * std::max(menu->WindowPadding.x, 18.0F) >= name + 168.0F + 8.0F);
+  // A name that runs over the next tile takes its glass away.
+  CHECK(plan_glass(*ImGui::GetDrawData(), true).plain.empty());
 }
 
 TEST_CASE("Theme: the home screen cuts no text, with and without videos to resume", "[app][ui][theme]") {

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <format>
@@ -287,6 +288,11 @@ void preset_list(const Drawn& d, float width) {
   ImGui::PopStyleVar();
 }
 
+// The width of the list of presets, in points, in each of the three layouts.
+constexpr float kLinesList = 172.0F;
+constexpr float kQuickList = 180.0F;
+constexpr float kControlList = 168.0F;
+
 void preset_line(const Drawn& d, float height, float width) {
   const float u = theme::unit();
   const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -332,13 +338,15 @@ void draw_lines(const Drawn& d) {
   for (const Stage& stage : stages(d.wanted, d.choices)) stage_line(d, stage);
   saturation_line(d, line_height());
   rule(d, 0.0F);
-  preset_line(d, line_height(), 172.0F);
+  preset_line(d, line_height(), kLinesList);
   settings_line(d.o, d.width, line_height() * 0.86F);
 }
 
 // --- Tiles, as in Windows 11's quick settings ---
 
 constexpr float kQuickPad = 24.0F;
+constexpr float kTileGap = 12.0F;
+constexpr float kQuickName = 0.86F;  // of the text's size
 
 void quick_tile(const Drawn& d, const Stage& stage, ImVec2 at, ImVec2 size) {
   const float u = theme::unit();
@@ -375,8 +383,8 @@ void quick_tile(const Drawn& d, const Stage& stage, ImVec2 at, ImVec2 size) {
   draw_icon(list, Icon::Right, {(split + end.x) * 0.5F, cy}, 14.0F * u, ImGui::GetColorU32(ink));
   const float middle = (at.x + end.x) * 0.5F;
   const auto under = [&](std::string_view text, float y, ImVec4 color) {
-    const float wide = ImGui::CalcTextSize(text.data(), text.data() + text.size()).x * 0.86F;
-    text_at({middle - wide * 0.5F, y}, text, 0.86F, color);
+    const float wide = ImGui::CalcTextSize(text.data(), text.data() + text.size()).x * kQuickName;
+    text_at({middle - wide * 0.5F, y}, text, kQuickName, color);
   };
   under(stage.name, end.y + 14.0F * u, c.text);
   under(stage.state, end.y + 30.0F * u, c.text_secondary);
@@ -386,7 +394,7 @@ void quick_tile(const Drawn& d, const Stage& stage, ImVec2 at, ImVec2 size) {
 
 void draw_quick_settings(const Drawn& d) {
   const float u = theme::unit();
-  const float gap = 12.0F * u;
+  const float gap = kTileGap * u;
   const ImVec2 from = ImGui::GetCursorScreenPos();
   const ImVec2 tile{(d.width - 2.0F * gap) / 3.0F, 48.0F * u};
   int index = 0;
@@ -398,7 +406,7 @@ void draw_quick_settings(const Drawn& d) {
     ++index;
   }
   ImGui::SetCursorScreenPos({from.x, from.y + 202.0F * u});
-  preset_line(d, 40.0F, 180.0F);
+  preset_line(d, 40.0F, kQuickList);
   saturation_line(d, 40.0F);
   // The foot, a step darker: what the chain does, and the settings.
   const ImVec2 window = ImGui::GetWindowPos();
@@ -432,6 +440,11 @@ void draw_quick_settings(const Drawn& d) {
 
 // --- Tiles, as in macOS's Control Centre ---
 
+constexpr float kControlTile = 58.0F;
+constexpr float kControlText = kControlTile + 7.0F;  // after the disc
+constexpr float kControlName = 0.93F;                // of the text's size
+constexpr float kControlPad = 18.0F;
+
 void control_back(const Drawn& d, ImVec2 min, ImVec2 max, float round) {
   Panel panel{.fill = theme::rgb(0x1C1C20, 0.92F), .edge = theme::rgb(0xFFFFFF, 0.20F), .round = round};
   panel.shadow = 12.0F;
@@ -454,8 +467,8 @@ void control_tile(const Drawn& d, const Stage& stage, ImVec2 at, ImVec2 size) {
   list->AddCircleFilled(disc, 22.0F * u,
                         ImGui::GetColorU32(stage.on ? theme::accent() : ImVec4(1.0F, 1.0F, 1.0F, 0.18F)));
   draw_icon(list, stage.icon, disc, 24.0F * u, ImGui::GetColorU32(stage.on ? theme::on_accent() : c.text));
-  const float x = at.x + size.y + 7.0F * u;
-  text_at({x, disc.y - 8.0F * u}, stage.name, 0.93F, c.text, true);
+  const float x = at.x + kControlText * u;
+  text_at({x, disc.y - 8.0F * u}, stage.name, kControlName, c.text, true);
   text_at({x, disc.y + 9.0F * u}, stage.state, 0.84F, c.text);
   ImGui::EndDisabled();
   ImGui::PopID();
@@ -499,9 +512,9 @@ void control_slider(const Drawn& d, ImVec2 at, ImVec2 size) {
 
 void draw_control_centre(const Drawn& d) {
   const float u = theme::unit();
-  const float gap = 12.0F * u;
+  const float gap = kTileGap * u;
   const ImVec2 from = ImGui::GetCursorScreenPos();
-  const ImVec2 tile{(d.width - gap) * 0.5F, 58.0F * u};
+  const ImVec2 tile{(d.width - gap) * 0.5F, kControlTile * u};
   int index = 0;
   for (const Stage& stage : stages(d.wanted, d.choices)) {
     const auto column = static_cast<float>(index % 2);
@@ -516,10 +529,11 @@ void draw_control_centre(const Drawn& d) {
   y += 82.0F * u + gap;
   const float foot = 82.0F * u;
   control_back(d, {from.x, y}, {from.x + d.width, y + foot}, 22.0F);
-  const Drawn inside{.o = d.o, .wanted = d.wanted, .choices = d.choices, .width = d.width - 36.0F * u};
-  ImGui::SetCursorScreenPos({from.x + 18.0F * u, y + 6.0F * u});
-  preset_line(inside, 36.0F, 168.0F);
-  ImGui::SetCursorScreenPos({from.x + 18.0F * u, y + 42.0F * u});
+  const Drawn inside{
+      .o = d.o, .wanted = d.wanted, .choices = d.choices, .width = d.width - 2.0F * kControlPad * u};
+  ImGui::SetCursorScreenPos({from.x + kControlPad * u, y + 6.0F * u});
+  preset_line(inside, 36.0F, kControlList);
+  ImGui::SetCursorScreenPos({from.x + kControlPad * u, y + 42.0F * u});
   settings_line(d.o, inside.width, 34.0F);
   ImGui::SetCursorScreenPos({from.x, y + foot});
   ImGui::Dummy({0.0F, 0.0F});
@@ -527,21 +541,43 @@ void draw_control_centre(const Drawn& d) {
 
 // The width of the content and the margins around it, in points.
 struct Frame {
-  float width = 304.0F;
+  float width = 0.0F;
   ImVec2 pad{20.0F, 14.0F};
   void (*draw)(const Drawn&) = draw_lines;
   bool bare = false;  // the tiles float, nothing behind them
 };
 
+// What the preset's name and its list take side by side, in points.
+float preset_room(float list) {
+  return ImGui::CalcTextSize(i18n::tr("Quality preset")).x / theme::unit() + 14.0F + list;
+}
+
+// The longest name of an enhancement, in points: a translation can be half as long again as the English.
+float longest_name(ImFont* font, float size) {
+  float widest = 0.0F;
+  for (const Stage& stage : stages({}, {}))
+    widest = std::max(widest, font->CalcTextSizeA(ImGui::GetFontSize() * size, FLT_MAX, 0.0F, stage.name).x);
+  return widest / theme::unit();
+}
+
 Frame frame_of(UiTheme theme) {
   switch (theme) {
     case UiTheme::Fluent:
-      return {.width = 310.0F, .pad = {kQuickPad, kQuickPad}, .draw = draw_quick_settings};
+      return {.width = std::max({310.0F, preset_room(kQuickList),
+                                 3.0F * longest_name(ImGui::GetFont(), kQuickName) + 2.0F * kTileGap}),
+              .pad = {kQuickPad, kQuickPad},
+              .draw = draw_quick_settings};
     case UiTheme::MacOS:
     case UiTheme::Glass:
-      return {.width = 338.0F, .pad = {0.0F, 0.0F}, .draw = draw_control_centre, .bare = true};
+      return {.width = std::max(
+                  {338.0F, preset_room(kControlList) + 2.0F * kControlPad,
+                   2.0F * (kControlText + longest_name(theme::strong_font(), kControlName) + kControlPad) +
+                       kTileGap}),
+              .pad = {0.0F, 0.0F},
+              .draw = draw_control_centre,
+              .bare = true};
     case UiTheme::Salon:
-      return {.width = 380.0F, .pad = {24.0F, 18.0F}};
+      return {.width = std::max(380.0F, preset_room(kLinesList)), .pad = {24.0F, 18.0F}};
     case UiTheme::Classic:
     case UiTheme::Material:
     case UiTheme::Minimal:
@@ -549,7 +585,7 @@ Frame frame_of(UiTheme theme) {
     case UiTheme::Breeze:
       break;
   }
-  return {};
+  return {.width = std::max(304.0F, preset_room(kLinesList))};
 }
 
 }  // namespace
