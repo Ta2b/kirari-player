@@ -211,11 +211,12 @@ void language_section(PlaySettings& d, FontPicker& fonts) {
 namespace {
 
 // update.toml read again when the page opens, after a check, then every two seconds (the updates thread may
-// write it), not at each frame.
-const UpdateState& page_state(UpdateNote& note, const std::filesystem::path& file) {
+// write it), not at each frame. A check of that thread begun before a return to Stable shows nothing here.
+const UpdateState& page_state(UpdateNote& note, const std::filesystem::path& file, UpdateChannel channel) {
   const auto now = std::chrono::steady_clock::now();
   if (!note.state || now - note.read_at > std::chrono::seconds(2)) {
     note.state = load_update_state(file);
+    forget_other_channel(*note.state, channel);
     note.read_at = now;
   }
   return *note.state;
@@ -366,16 +367,20 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   // updater.h finds the version, update_install.h downloads it and the closing installs it.
   if (!result.install) result.install = launch_install_place(place.executable);
   result.playing->store(playing);
-  const UpdateChannel before = d.update_channel;
   update_choices(d, result.pending != nullptr);
-  if (d.update_channel != before) {
-    // What the other channel left is not offered here; the answer of this one comes at once.
+  // Changed here or by a reset of the settings. What the other channel left is not offered any more, and this
+  // one answers at once; a check or a download still running for the other one ends first.
+  if (result.pending == nullptr && result.channel != d.update_channel) {
     std::ignore = change_update_state(
         state_file, [channel = d.update_channel](UpdateState& s) { forget_other_channel(s, channel); });
     result.read_at = {};
-    if (d.update_mode != UpdateMode::Never) start_check(state_file, d.update_channel, result);
+    result.text.clear();
+    result.refused = false;
+    const bool opened = !result.channel;
+    result.channel = d.update_channel;
+    if (!opened && d.update_mode != UpdateMode::Never) start_check(state_file, d.update_channel, result);
   }
-  const UpdateState& state = page_state(result, state_file);
+  const UpdateState& state = page_state(result, state_file, d.update_channel);
   const bool self_updating = result.install->kind != InstallKind::Elsewhere;
   if (!self_updating)
     note(i18n::tr(

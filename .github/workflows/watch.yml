@@ -229,8 +229,14 @@ jobs:
         if: env.SKIP != '1'
         env:
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
+          CHANNEL: ${{ matrix.channel }}
         run: |
           dir="$RUNNER_TEMP/release"
+          # A release published meanwhile has already moved the test channel forward: it is not taken back.
+          if [ "$CHANNEL" = test ]; then
+            tools/release/test-channel.sh "$KIRARI_RELEASE_REPO" "${TAG#v}" "$dir"
+            exit 0
+          fi
           # Uploaded under provisional names first, then swapped by renaming: --clobber deleted each asset
           # before uploading its replacement, and a player checking for updates meanwhile got a 404 or a
           # signature of the other manifest. What is left is the instant between the two renames, which the
