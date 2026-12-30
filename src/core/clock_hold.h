@@ -25,6 +25,8 @@ struct ClockReading {
 
 class ClockHold {
  public:
+  // let_go_us > 0: a hold ends after that long, and comes back if the clock falls again.
+  explicit ClockHold(std::int64_t let_go_us = 0) : let_go_us_(let_go_us) {}
   static constexpr std::int64_t kConfirmUs = 200'000;
   // The first time: a card that has just been loaded takes about a second to raise its clock, then goes above
   // the one held (the same R9700: 2.5 GHz over the first ten seconds, against 2.2 when held from the start).
@@ -37,7 +39,7 @@ class ClockHold {
     if (r.moving) moved_us_ = now_us;
     const bool calm = moved_us_ == kNever || now_us - moved_us_ >= kCalmUs;
     if (held_) {
-      if (calm) held_ = false;
+      if (calm || (let_go_us_ > 0 && now_us - held_since_us_ >= let_go_us_)) held_ = false;
       low_since_us_ = kNever;
       return held_;
     }
@@ -49,11 +51,14 @@ class ClockHold {
     if (now_us - low_since_us_ < (was_held_ ? kConfirmUs : kFirstConfirmUs)) return false;
     low_since_us_ = kNever;
     held_ = was_held_ = true;
+    held_since_us_ = now_us;
     return true;
   }
 
  private:
   static constexpr std::int64_t kNever = INT64_MIN;
+  std::int64_t let_go_us_ = 0;
+  std::int64_t held_since_us_ = 0;
   std::int64_t moved_us_ = kNever;
   std::int64_t low_since_us_ = kNever;
   bool held_ = false;
