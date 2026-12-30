@@ -35,6 +35,14 @@ constexpr std::array kWizardTexts{
     Entry{"Apply and start", "Appliquer et commencer"},
     Entry{"What you watch", "Ce que vous regardez"},
     Entry{"Your picture", "Votre image"},
+    Entry{"Firm lines and less blur on a big screen.",
+          "Des traits fermes et moins de flou sur un grand écran."},
+    Entry{"Frames added in between: pans and movement flow.",
+          "Des images ajoutées entre les autres : les travellings et les gestes coulent."},
+    Entry{"Lines and colours stop trembling from one frame to the next.",
+          "Les traits et les couleurs ne tremblent plus d'une image à l'autre."},
+    Entry{"Brighter highlights and deeper colours.",
+          "Des lumières plus vives et des couleurs plus profondes."},
     Entry{"Finishing touches", "Finitions"},
     Entry{"Your settings", "Vos réglages"},
     Entry{"Opening and ending: offered, found online too (General > Online)",
@@ -83,7 +91,6 @@ constexpr std::array kWizardTexts{
     Entry{"Look them up online too", "Les chercher aussi en ligne"},
     Entry{"Nothing to measure: neither a sharper picture nor smoother motion is ticked.",
           "Rien à mesurer : ni l'image plus nette ni le mouvement plus fluide ne sont cochés."},
-    Entry{"Offer to skip them", "Proposer de les passer"},
     Entry{"When the video does not mark the opening and ending, the series title goes to AniList, then its "
           "MyAnimeList number goes to AniSkip and AnimeThemes; the episode number and the video length go to "
           "AniSkip only. Recommended: off, nothing leaves the computer.",
@@ -157,9 +164,9 @@ constexpr std::array kWizardTexts{
     Entry{"{} needs a newer graphics driver: update it. {} replaces it until then.",
           "{} demande un pilote graphique plus récent : mettez-le à jour. {} le remplace d'ici là."},
     Entry{"Original (marked by the file)", "Originale (indiquée par le fichier)"},
-    Entry{"Original version, subtitled", "VO sous-titrée"},
-    Entry{"Dubbed in my language", "Doublée dans ma langue"},
-    Entry{"Custom (Advanced)", "Personnalisé (Avancé)"},
+    Entry{"Original, subtitled", "VO sous-titrée"},
+    Entry{"Dubbed", "Doublée"},
+    Entry{"Tracks, in order of preference", "Pistes, par ordre de préférence"},
     Entry{"1st choice", "1er choix"},
     Entry{"2nd choice", "2e choix"},
     Entry{"3rd choice", "3e choix"},
@@ -171,14 +178,15 @@ constexpr std::array kWizardTexts{
           "La langue de vos sous-titres, ou du doublage. Recommandé : le choix par défaut, qui est la "
           "langue du système si la liste l'a, sinon l'anglais."},
     Entry{"I prefer", "Je préfère"},
-    Entry{"Original version: the audio the file marks as original, else Japanese, else Chinese, with "
-          "subtitles in your language, else Japanese with English subtitles, else your dub.\n"
-          "Dubbed: your language without subtitles, else the original version.\n"
-          "Recommended: original version.",
-          "VO : l'audio que le fichier indique comme original, sinon le japonais, sinon le chinois, avec des "
-          "sous-titres dans votre langue, sinon le japonais sous-titré en anglais, sinon votre doublage.\n"
-          "Doublée : votre langue sans sous-titres, sinon la VO.\n"
-          "Recommandé : VO."},
+    Entry{"The audio the file marks as original, else Japanese, else Chinese, with subtitles in your "
+          "language, else Japanese with English subtitles, else your dub.",
+          "L'audio que le fichier indique comme original, sinon le japonais, sinon le chinois, avec des "
+          "sous-titres dans votre langue, sinon le japonais avec des sous-titres anglais, sinon votre "
+          "doublage."},
+    Entry{"The audio in your language without subtitles, else the original version.",
+          "L'audio dans votre langue sans sous-titres, sinon la VO."},
+    Entry{"Which tracks play when a file opens. Recommended: original version.",
+          "Les pistes jouées à l'ouverture d'un fichier. Recommandé : la VO."},
     Entry{"Tracks chosen one by one in Advanced. Pick a version to go back to the automatic choice.",
           "Pistes choisies une à une dans Avancé. Choisissez une version pour revenir au choix automatique."},
     Entry{"Picked when a file opens: the first choice whose audio and subtitles are both in the file. Change "

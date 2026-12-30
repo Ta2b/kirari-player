@@ -19,7 +19,6 @@ namespace {
 
 constexpr float kWidth = 340.0F;
 constexpr float kPad = 12.0F;
-const ImVec4 kDim(1.0F, 1.0F, 1.0F, 0.6F);
 
 // "2023 · 28 episodes"; what is unknown is left out.
 std::string details(const AniListSeries& series) {
@@ -79,11 +78,14 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                       ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize;
   ImGui::Begin("##folder-series", nullptr, motion_.wanted() ? kFlags : kFlags | ImGuiWindowFlags_NoInputs);
+  const ImVec4 quiet = theme::colors().text_secondary;
   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
-  ImGui::TextColored(kDim, "%s", i18n::tr("Update my lists with this series?"));
+  ImGui::TextColored(quiet, "%s", i18n::tr("Update my lists with this series?"));
+  ImGui::PushFont(theme::strong_font(), 0.0F);
   ImGui::TextUnformatted(series.title.c_str());
+  ImGui::PopFont();
   ImGui::PopTextWrapPos();
-  if (const std::string more = details(series); !more.empty()) ImGui::TextColored(kDim, "%s", more.c_str());
+  if (const std::string more = details(series); !more.empty()) ImGui::TextColored(quiet, "%s", more.c_str());
   ImGui::Dummy({0.0F, pad * 0.5F - ImGui::GetStyle().ItemSpacing.y});
 
   std::optional<SeriesAnswer> answer;
@@ -126,7 +128,8 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
       const ImVec2 text_at(at.x + 4.0F * s, at.y + 3.0F * s);
       list->AddText(text_at, ImGui::GetColorU32(ImGuiCol_Text), ellipsize_title(one.title, room).c_str());
       if (const std::string more = details(one); !more.empty())
-        list->AddText({text_at.x, text_at.y + line}, ImGui::GetColorU32(kDim), ellipsize(more, room).c_str());
+        list->AddText({text_at.x, text_at.y + line}, ImGui::GetColorU32(quiet),
+                      ellipsize(more, room).c_str());
     }
   }
   hovered_ = motion_.wanted() && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);

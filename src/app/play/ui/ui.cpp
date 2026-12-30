@@ -26,6 +26,7 @@
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/session/external_subtitles.h"
 #include "app/play/ui/glass_windows.h"
+#include "app/play/ui/home/home_page.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/settings_pages.h"
@@ -693,7 +694,7 @@ const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
   screen_ = true;  // the wheel scrolls the language list or the screen frame, not the volume
   begin_frame(now_us);
   clicks_.clear();
-  draw_wizard(view, look_.scale);
+  draw_wizard(view, look_.scale, logo_->texture());
   end_frame(now_us);
   draw_ = nullptr;
   controls_.framed(now_us, ControlsView{}, false);
@@ -744,7 +745,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
   input_pending_ = false;
   begin_frame(now_us);
   clicks_.clear();
-  draw_home(view, home_stills_, look_.scale, panel_.span(), logo_->texture());
+  home::draw_home_page(view, home_stills_, look_.scale, panel_.span(), logo_->texture());
   take_folder_answer(actions);
   if (panel_.wants_draw()) {
     refresh_choices(now_us);

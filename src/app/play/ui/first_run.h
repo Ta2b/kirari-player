@@ -143,6 +143,6 @@ std::string_view engine_label(core::EngineId id);
 
 // Draws the assistant's screens (wizard.h), centred in the current ImGui frame; view.done becomes true on
 // "Finish", view.cancelled on "Cancel".
-void draw_wizard(FirstRunView& view, float scale);
+void draw_wizard(FirstRunView& view, float scale, ImTextureData* logo);
 
 }  // namespace kirari::app::play

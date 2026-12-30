@@ -142,6 +142,7 @@ float glass_line = (glass_d + 0.75 * glass_form.w) / (0.75 * glass_form.w);
 float glass_lit = exp(-glass_line * glass_line) *
                   (0.22 + 0.62 * pow(max(glass_facing, 0.0), 1.6) + 0.42 * pow(max(-glass_facing, 0.0), 2.4));
 glass_lit += 0.13 * pow(glass_rim, 3.0) * max(glass_facing, 0.0);
+glass_c *= 1.0 - 0.16 * glass_rim * glass_rim * clamp(glass_tone.z, 0.0, 1.0);
 glass_c += (1.0 - glass_c) * clamp(glass_lit * glass_tone.z, 0.0, 1.0);
 float glass_cover = clamp(0.5 - glass_d, 0.0, 1.0);
 float glass_dark = 0.0;

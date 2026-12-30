@@ -26,13 +26,14 @@ using panel::TitleFont;
 constexpr float kButton = 34.0F;  // a button of a strip, in points
 
 // macOS's three lights, of which only the first one does something here; a narrow column only has that one.
-bool draw_lights(ImVec2 first, float scale, bool alone) {
-  const float side = 24.0F * scale;
+// They grew with macOS 26.
+bool draw_lights(ImVec2 first, float scale, bool alone, bool large) {
+  const float side = (large ? 23.0F : 20.0F) * scale;
   ImDrawList* list = ImGui::GetWindowDrawList();
   ImGui::SetCursorScreenPos({first.x - side * 0.5F, first.y - side * 0.5F});
   const bool pressed = ImGui::InvisibleButton("#CLOSE", {side, side});
   const bool hovered = ImGui::IsItemHovered();
-  const float radius = 6.5F * scale;
+  const float radius = (large ? 7.0F : 6.0F) * scale;
   for (int i = 1; i < 3 && !alone; ++i)
     list->AddCircleFilled({first.x + side * static_cast<float>(i), first.y}, radius,
                           ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.20F)));
@@ -45,6 +46,31 @@ bool draw_lights(ImVec2 first, float scale, bool alone) {
   }
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", i18n::tr("Close"));
   return pressed;
+}
+
+// Windows' caption button: a thin cross over the whole height of the title bar, red under the pointer.
+bool draw_caption_cross(ImVec2 corner, float height, float round, float scale) {
+  const ImVec2 min{corner.x - 46.0F * scale, corner.y};
+  ImGui::SetCursorScreenPos(min);
+  const bool pressed = ImGui::InvisibleButton("#CLOSE", {corner.x - min.x, height});
+  ImDrawList* list = ImGui::GetWindowDrawList();
+  if (ImGui::IsItemHovered())
+    list->AddRectFilled(min, {corner.x, corner.y + height}, ImGui::GetColorU32(theme::rgb(0xC42B1C)), round,
+                        ImDrawFlags_RoundCornersTopRight);
+  const ImVec2 centre{(min.x + corner.x) * 0.5F, corner.y + height * 0.5F};
+  const float arm = 5.0F * scale;
+  const ImU32 ink = ImGui::GetColorU32(theme::colors().text);
+  list->AddLine({centre.x - arm, centre.y - arm}, {centre.x + arm, centre.y + arm}, ink, scale);
+  list->AddLine({centre.x - arm, centre.y + arm}, {centre.x + arm, centre.y - arm}, ink, scale);
+  return pressed;
+}
+
+// macOS gathers the buttons of a toolbar in a capsule since its version 26.
+void draw_capsule(ImVec2 min, ImVec2 max) {
+  ImDrawList* list = ImGui::GetWindowDrawList();
+  const float round = (max.y - min.y) * 0.5F;
+  list->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.09F)), round);
+  list->AddRect(min, max, ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.17F)), round);
 }
 
 // KWin's close button in Breeze: a plain cross, a red disc under the pointer.
@@ -71,6 +97,23 @@ bool SettingsPanel::draw_title_bar(const Layout& at, float scale) const {
   const float bottom = at.top + at.bar;
   drag_strip("##title_bar", {at.left, at.top}, {at.right, bottom});
   ImDrawList* list = ImGui::GetWindowDrawList();
+  const bool caption = theme::look().close == theme::Close::Caption;
+  const auto draw_logo = [&](float left, float side) {
+    ImTextureData* logo = panel::state().logo;
+    if (logo == nullptr) return;
+    const ImVec2 min{std::round(at.left + left), std::round(at.top + (at.bar - side) * 0.5F)};
+    list->AddImageRounded(logo->GetTexRef(), min, {min.x + side, min.y + side}, {0.0F, 0.0F}, {1.0F, 1.0F},
+                          ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 1.0F)), side * 0.2F);
+  };
+  if (caption) {
+    draw_logo(16.0F * scale, 16.0F * scale);
+    const TitleFont font(0.86F, false);
+    list->AddText(
+        {std::round(at.left + 44.0F * scale), std::round(at.top + (at.bar - ImGui::GetFontSize()) * 0.5F)},
+        ImGui::GetColorU32(c.text), i18n::tr("Settings"));
+    return draw_caption_cross({at.right, at.top}, std::min(at.bar, 32.0F * scale),
+                              ImGui::GetStyle().WindowRounding, scale);
+  }
   list->AddRectFilled({at.left, at.top}, {at.right, bottom}, ImGui::GetColorU32(c.raised),
                       ImGui::GetStyle().WindowRounding, ImDrawFlags_RoundCornersTop);
   list->AddLine({at.left, bottom - scale}, {at.right, bottom - scale}, ImGui::GetColorU32(c.line), scale);
@@ -79,12 +122,7 @@ bool SettingsPanel::draw_title_bar(const Layout& at, float scale) const {
   list->AddText(
       {std::round((at.left + at.right - size.x) * 0.5F), std::round(at.top + (at.bar - size.y) * 0.5F)},
       ImGui::GetColorU32(c.text), title.c_str());
-  if (ImTextureData* logo = panel::state().logo; logo != nullptr) {
-    const float side = 20.0F * scale;
-    const ImVec2 min{std::round(at.left + 9.0F * scale), std::round(at.top + (at.bar - side) * 0.5F)};
-    list->AddImageRounded(logo->GetTexRef(), min, {min.x + side, min.y + side}, {0.0F, 0.0F}, {1.0F, 1.0F},
-                          ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 1.0F)), 4.0F * scale);
-  }
+  draw_logo(9.0F * scale, 20.0F * scale);
   return draw_window_cross({at.right - 20.0F * scale, at.top + at.bar * 0.5F}, scale);
 }
 
@@ -93,10 +131,9 @@ bool SettingsPanel::draw_title_bar(const Layout& at, float scale) const {
 // Where the theme closes from the column: what it draws there. False too when it closes from elsewhere.
 bool SettingsPanel::draw_side_close(const Layout& at, float scale) const {
   const theme::Look& look = theme::look();
-  const float in = look.side_inset * scale;
   if (look.close == theme::Close::Lights)
-    return draw_lights({at.left + in + (at.compact ? 20.0F : 21.0F) * scale, at.top + in + 21.0F * scale},
-                       scale, at.compact);
+    return draw_lights({at.left + (look.capsules ? 26.0F : 20.0F) * scale, at.top + at.header * 0.5F}, scale,
+                       at.compact, look.capsules);
   if (look.close == theme::Close::Back) {
     const float side = 44.0F * scale;
     const float x = at.compact ? (at.left + at.edge + at.side_right) * 0.5F : at.left + at.edge + side * 0.5F;
@@ -123,6 +160,39 @@ void SettingsPanel::draw_undo_pair(ImVec2 undo_at, ImVec2 redo_at, float side, I
   if (button("##redo", Icon::Redo, redo_at, history_.can_redo(),
              redo.empty() ? i18n::tr("Redo") : i18n::tr_format("Redo: {}", redo)))
     draft_ = history_.redo(draft_);
+}
+
+// Back and forth through the pages seen, before the title, as in macOS's System Settings; their right end.
+float SettingsPanel::draw_trail(float left, float middle, float scale) {
+  if (trail_.empty() || trail_[trail_at_] != page_) {
+    if (!trail_.empty()) trail_.resize(trail_at_ + 1);
+    trail_.push_back(page_);
+    trail_at_ = trail_.size() - 1;
+  }
+  const bool capsule = theme::look().capsules;
+  const float side = (capsule ? 32.0F : 28.0F) * scale;
+  if (capsule) {
+    draw_capsule({left, middle - 17.0F * scale}, {left + 2.0F * side + 4.0F * scale, middle + 17.0F * scale});
+    const float rule = std::round(left + side + 2.0F * scale);
+    ImGui::GetWindowDrawList()->AddLine({rule, middle - 8.0F * scale}, {rule, middle + 8.0F * scale},
+                                        ImGui::GetColorU32(theme::colors().line), scale);
+  }
+  const auto button = [&](const char* id, Icon icon, float x, bool possible, const char* text) {
+    ImGui::BeginDisabled(!possible);
+    const bool pressed = icon_button(id, icon, {x, middle}, side, text);
+    ImGui::EndDisabled();
+    return pressed;
+  };
+  const float x = left + side * 0.5F;
+  const float step = side + (capsule ? 4.0F * scale : 0.0F);
+  std::size_t to = trail_at_;
+  if (button("##back", Icon::Left, x, trail_at_ > 0, i18n::tr("Previous page"))) --to;
+  if (button("##forth", Icon::Right, x + step, trail_at_ + 1 < trail_.size(), i18n::tr("Next page"))) ++to;
+  if (to != trail_at_) {
+    trail_at_ = to;
+    go_to(trail_[to]);
+  }
+  return left + side + step;
 }
 
 void SettingsPanel::draw_side_undo(const Layout& at, float scale) {
@@ -193,10 +263,11 @@ bool SettingsPanel::draw_header(const Layout& at, float scale) {
   // The room of the title, which the buttons take from both ends.
   float begin = at.page_left + margin;
   float end = at.page_right - 10.0F * scale;
+  if (look.page_trail) begin = draw_trail(at.page_left + 12.0F * scale, middle, scale) + 12.0F * scale;
   bool closed = false;
   if (look.close == theme::Close::Cross || look.close == theme::Close::Disc) {
     const bool disc = look.close == theme::Close::Disc;
-    const float size = disc ? 24.0F * scale : side;
+    const float size = !disc ? side : look.nav == theme::Nav::Rail ? 36.0F * scale : 24.0F * scale;
     closed = icon_button("#CLOSE", Icon::Close, {at.right - 10.0F * scale - side * 0.5F, middle}, size,
                          i18n::tr("Close"), disc ? ImGui::GetColorU32(theme::colors().raised) : 0);
     end = std::min(end, at.right - 12.0F * scale - side);
@@ -206,15 +277,9 @@ bool SettingsPanel::draw_header(const Layout& at, float scale) {
     draw_undo_pair({x, middle}, {x + side + 2.0F * scale, middle}, side);
     begin = std::max(begin, x + side * 1.5F + 8.0F * scale);
   } else if (at.undo == theme::UndoAt::Header) {
-    if (look.close == theme::Close::Lights) {
-      // Tahoe gathers the buttons of a toolbar in a capsule.
-      end -= 10.0F * scale;
-      const float tall = side * 0.5F + scale;
-      const ImVec2 min{end - 2.0F * side - 6.0F * scale, middle - tall};
-      const ImVec2 max{end, middle + tall};
-      ImDrawList* list = ImGui::GetWindowDrawList();
-      list->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.09F)), tall);
-      list->AddRect(min, max, ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.17F)), tall);
+    if (look.capsules) {
+      end -= 6.0F * scale;
+      draw_capsule({end - 2.0F * side - 6.0F * scale, middle - 17.0F * scale}, {end, middle + 17.0F * scale});
       end -= 2.0F * scale;
     }
     const float x = end - side * 0.5F;

@@ -123,6 +123,7 @@ struct RailLook {
   // The knob, by its diameters: at rest and hovered.
   float knob = 0.0F;
   float knob_lit = 15.0F;
+  float knob_width = 0.0F;  // a knob wider than tall, at rest; 0: a disc
   ImVec4 knob_color;
   float knob_edge = 0.0F;  // an outline, inside
   ImVec4 edge_color;

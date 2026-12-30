@@ -1,4 +1,5 @@
-// Fluent's home page, after Windows 11's apps: a title, the last videos as cards, the others in a list.
+// Fluent's home page, after Windows 11's Media Player: the column of the app with its settings at the foot, a
+// sheet with the title and the button to open, the last videos as cards, the others in a list.
 #include <algorithm>
 
 #include "app/play/i18n/i18n.h"
@@ -51,6 +52,45 @@ void line(Page& p, std::size_t index, const Rect& r) {
   cross(p, index, r.right() - 24.0F, r.middle(), hit, false);
 }
 
+// Segoe's "Home", which the theme's icons do not have.
+void house(Page& p, float x, float y, ImVec4 color) {
+  const auto to = [&](float dx, float dy) { p.list->PathLineTo(p.at(x + dx, y + dy)); };
+  to(-6.0F, -0.5F);
+  to(0.0F, -6.5F);
+  to(6.0F, -0.5F);
+  to(6.0F, 6.5F);
+  to(2.0F, 6.5F);
+  to(2.0F, 1.5F);
+  to(-2.0F, 1.5F);
+  to(-2.0F, 6.5F);
+  to(-6.0F, 6.5F);
+  p.list->PathStroke(ImGui::GetColorU32(color), ImDrawFlags_Closed, 1.2F * p.unit);
+}
+
+// The column: the app's name in the strip of the title bar, the page that is open, the settings at the foot.
+void column(Page& p, float width) {
+  const theme::Palette& c = theme::colors();
+  draw_logo(p, 16.0F, 12.0F, 16.0F, 3.0F);
+  write(p, 44.0F, 20.0F, "Kirari", {.size = 12.0F});
+  const Rect home{4.0F, 48.0F, width - 8.0F, 36.0F};
+  fill(p, home, c.chosen, 4.0F);
+  fill(p, {home.x, home.middle() - 8.0F, 3.0F, 16.0F}, theme::accent(), 1.5F);
+  house(p, home.x + 20.0F, home.middle(), c.text);
+  write(p, home.x + 40.0F, home.middle(), i18n::tr("Home"), {});
+  Push gear{.height = 36.0F, .pad = 12.0F, .round = 4.0F, .gap = 12.0F, .icon = 16.0F, .text = 14.0F};
+  gear.lit = c.item_hover;
+  gear.ink = c.text;
+  settings_button(p, 4.0F, p.height - 44.0F, gear, i18n::tr("Settings"));
+}
+
+// The sheet of the content runs off the window at the right and at the foot: one round corner.
+void sheet(Page& p, float x, float y, ImVec4 color) {
+  constexpr float kPiece = 16.0F;  // the one with the corner
+  fill(p, {x, y, kPiece, kPiece}, color, kPiece * 0.5F, ImDrawFlags_RoundCornersTopLeft);
+  fill(p, {x + kPiece, y, p.width - x - kPiece, kPiece}, color);
+  fill(p, {x, y + kPiece, p.width - x, std::max(p.height, 4000.0F)}, color);
+}
+
 }  // namespace
 
 void fluent(Page& p) {
@@ -58,22 +98,30 @@ void fluent(Page& p) {
   fill(p, {0.0F, 0.0F, p.width, std::max(p.height, 4000.0F)}, c.window);
   if (p.videos().empty()) return welcome(p, accented(), standard());
 
-  const float width = std::min(1120.0F, p.width - 48.0F);
-  const float left = (p.width - width) * 0.5F;
-  float y = std::clamp((p.height - 620.0F) * 0.42F, 24.0F, 72.0F);
-  draw_logo(p, left, y, 56.0F, 12.0F);
-  write(p, left + 68.0F, y + 28.0F, "Kirari", {.size = 40.0F, .strong = true});
+  // In a narrow window the column gives its place back, and its settings go beside the other button.
+  const float side = p.width < 860.0F ? 0.0F : 216.0F;
+  if (side > 0.0F) {
+    column(p, side);
+    sheet(p, side, 40.0F, c.line);
+    sheet(p, side + 1.0F, 41.0F, c.page);
+  }
+  const float margin = side > 0.0F ? 36.0F : 24.0F;
+  const float width = std::min(1240.0F, p.width - side - 2.0F * margin);
+  const float left = side + margin;
+  float y = side > 0.0F ? 58.0F : 20.0F;
+  write(p, left, y + 26.0F, i18n::tr("Home"), {.size = 28.0F, .strong = true});
   const std::string_view open = i18n::tr("Open a video");
   const std::string_view settings = i18n::tr("Settings");
   const float right = left + width - push_width(accented(), open);
-  open_button(p, right, y + 12.0F, accented(), open);
-  settings_button(p, right - 12.0F - push_width(standard(), settings), y + 12.0F, standard(), settings);
+  open_button(p, right, y + 10.0F, accented(), open);
+  if (side <= 0.0F)
+    settings_button(p, right - 12.0F - push_width(standard(), settings), y + 10.0F, standard(), settings);
 
   const Type heading{.size = 20.0F, .strong = true};
-  write(p, left, y + 101.0F, i18n::tr("Continue watching"), heading);
-  y += 129.0F;
+  write(p, left, y + 86.0F, i18n::tr("Continue watching"), heading);
+  y += 112.0F;
   constexpr float kGap = 18.0F;
-  const std::size_t columns = p.width < 720.0F ? 2 : 3;
+  const std::size_t columns = width < 660.0F ? 2 : width < 1000.0F ? 3 : 4;
   const std::size_t cards = std::min(columns, p.videos().size());
   const float each = (width - kGap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
   const float tall = each * 9.0F / 16.0F + 61.0F;

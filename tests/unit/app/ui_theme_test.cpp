@@ -103,16 +103,45 @@ class ThemedPlayer {
     std::vector<ImGuiID> seeds;
     for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
       if (window->WasActive) seeds.push_back(window->ID);
-    for (const ImGuiID seed : seeds) {
-      SDL_Event moved{};
-      moved.type = SDL_EVENT_MOUSE_MOTION;
-      moved.motion.x = 1.0F;
-      moved.motion.y = 1.0F;
-      ui_->handle(moved, now_, actions_);
-      ImGui::ActivateItemByID(ImHashStr(name, 0, seed));
-      play(1);
-    }
+    for (const ImGuiID seed : seeds) activate(ImHashStr(name, 0, seed));
     play(12);
+  }
+  // Goes to this page of the settings the way the theme gives: a list of them all, or the categories first,
+  // then tabs (Classic) or connected buttons (Material).
+  void go(const SettingsPage& page) {
+    if (theme::look().nav == theme::Nav::List) return press(page.name);
+    const bool classic = theme::look().nav == theme::Nav::Tabs;
+    if (classic) {
+      int category = -1;
+      const char* shown = "";
+      for (const SettingsPage& each : settings_pages()) {
+        if (std::string_view(each.category) != std::exchange(shown, each.category)) ++category;
+        if (each.id == page.id) break;
+      }
+      activate(ImHashStr("##category", 0,
+                         ImHashData(&category, sizeof(category), settings_window("/##categories_").ID)));
+      play(12);
+    } else {
+      press(page.category);
+    }
+    if (std::ranges::count_if(settings_pages(), [&](const SettingsPage& each) {
+          return std::string_view(each.category) == page.category;
+        }) < 2)
+      return;
+    const ImGuiID pages = classic ? ImHashStr("##tabs", 0, ImGui::FindWindowByName("###settings")->ID)
+                                  : ImHashStr("##parts", 0, settings_window("/##pages_").ID);
+    activate(ImHashStr(i18n::tr(page.name), 0, pages));
+    play(12);
+  }
+  // The child window of the settings whose own name starts so.
+  static ImGuiWindow& settings_window(std::string_view name) {
+    ImGuiWindow* found = nullptr;
+    for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+      const std::string_view path(window->Name);
+      if (window->WasActive && path.contains(name) && path.rfind('/') == path.find(name)) found = window;
+    }
+    REQUIRE(found != nullptr);
+    return *found;
   }
   // The home screen instead of the video, a few frames.
   void rest(HomeView& home, int frames = 6) {
@@ -123,6 +152,16 @@ class ThemedPlayer {
   const UiFrame& last() const { return last_; }
 
  private:
+  void activate(ImGuiID item) {
+    SDL_Event moved{};
+    moved.type = SDL_EVENT_MOUSE_MOTION;
+    moved.motion.x = 1.0F;
+    moved.motion.y = 1.0F;
+    ui_->handle(moved, now_, actions_);
+    ImGui::ActivateItemByID(item);
+    play(1);
+  }
+
   SDL_Window* window_ = nullptr;
   FontSearch fonts_ = FontSearch::start();
   std::unique_ptr<PlayerUi> ui_;
@@ -250,14 +289,38 @@ TEST_CASE("Theme: the settings show every page whole, in each theme and language
   test::draw_plain_lines();
   player.ui().open_settings();
   player.play();
-  const bool tabs = theme::look().nav != theme::Nav::List;
+  std::vector<std::string> before;
   for (const SettingsPage& page : kPages) {
     CAPTURE(label(theme), page.category, page.name);
-    if (tabs && theme::look().nav == theme::Nav::Rail) player.press(page.category);
-    player.press(page.name);
+    player.go(page);
+    // Its groups are windows of its own: the page did change.
+    std::vector<std::string> groups;
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+      if (window->WasActive && std::string_view(window->Name).contains("/##page_"))
+        groups.emplace_back(window->Name);
+    std::ranges::sort(groups);
+    CHECK(groups != before);
+    before = std::move(groups);
     CHECK(test::cut_text() <= test::kWholeText);
   }
   i18n::set_language(i18n::Language::English);
+}
+
+TEST_CASE("Theme: a page of the settings opens at its top, whatever the last one scrolled",
+          "[app][ui][theme]") {
+  const UiTheme theme = any_theme();
+  CAPTURE(label(theme));
+  ThemedPlayer player(960, 540, 100, theme);
+  player.ui().open_settings();
+  player.play();
+  for (const SettingsPage& page : kPages) {
+    CAPTURE(page.category, page.name);
+    player.go(page);
+    ImGuiWindow& shown = ThemedPlayer::settings_window("/##page_");
+    CHECK(shown.Scroll.y == 0.0F);
+    ImGui::SetScrollY(&shown, shown.ScrollMax.y);
+    player.play(2);
+  }
 }
 
 TEST_CASE("Theme: the settings close by their button, wherever the theme puts it", "[app][ui][theme]") {
@@ -271,6 +334,37 @@ TEST_CASE("Theme: the settings close by their button, wherever the theme puts it
     player.press("#CLOSE");
     CHECK_FALSE(player.ui().settings_open());
   }
+}
+
+TEST_CASE("Theme: Apple's two go back and forth through the pages seen", "[app][ui][theme]") {
+  const UiTheme theme = GENERATE(UiTheme::MacOS, UiTheme::Glass);
+  CAPTURE(label(theme));
+  ThemedPlayer player(1440, 810, 100, theme);
+  player.ui().open_settings();
+  player.play();
+  // A page is told by one of its groups, each a window of its own.
+  const auto shows = [](std::string_view group) {
+    return std::ranges::any_of(ImGui::GetCurrentContext()->Windows, [&](const ImGuiWindow* window) {
+      return window->WasActive && std::string_view(window->Name).contains(group);
+    });
+  };
+  player.press("Image");
+  REQUIRE(shows("/Colors"));
+  player.press("Subtitles");
+  REQUIRE(shows("/Placement"));
+  player.press("##back");
+  CHECK(shows("/Colors"));
+  player.press("##back");
+  CHECK_FALSE(shows("/Colors"));  // Video, where the menu opened
+  player.press("##back");         // nothing before it
+  player.press("##forth");
+  CHECK(shows("/Colors"));
+  // A page picked from the list starts a new way forth.
+  player.press("Export");
+  player.press("##forth");
+  CHECK_FALSE(shows("/Placement"));
+  player.press("##back");
+  CHECK(shows("/Colors"));
 }
 
 TEST_CASE("Theme: Material's bar ends beside its settings and comes back after them", "[app][ui][theme]") {
@@ -303,7 +397,7 @@ TEST_CASE("Theme: the menu of the picture enhancements is whole, and leads to it
   const ImGuiWindow* menu = ImGui::GetCurrentContext()->OpenPopupStack.front().Window;
   REQUIRE(menu != nullptr);
   CHECK(menu->Size.x - 2.0F * std::max(menu->WindowPadding.x, 18.0F) >= name + 168.0F + 8.0F);
-  // A name that runs over the next tile takes its glass away.
+  // A name that runs over the next tile takes its glass away; so do the lenses in the middle of the picture.
   CHECK(plan_glass(*ImGui::GetDrawData(), true).plain.empty());
 }
 

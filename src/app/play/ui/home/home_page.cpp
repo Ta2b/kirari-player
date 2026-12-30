@@ -10,6 +10,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/controls_icons.h"
 #include "app/play/ui/ellipsis.h"
 #include "app/play/ui/window_tip.h"
 #include "core/utf8_path.h"
@@ -83,11 +84,11 @@ void forget_menu(Page& p, std::size_t index) {
 void draw_problem(const Page& p) {
   if (p.view.problem.empty()) return;
   const float pad = 16.0F * p.unit;
-  const float room = std::min((p.width - 32.0F) * p.unit - 2.0F * pad - 28.0F * p.unit, 640.0F * p.unit);
+  const float room = std::min((p.room.w - 32.0F) * p.unit - 2.0F * pad - 28.0F * p.unit, 640.0F * p.unit);
   const ImVec2 text = ImGui::CalcTextSize(p.view.problem.c_str(), nullptr, false, room);
   const ImVec2 size{text.x + 2.0F * pad + 28.0F * p.unit, text.y + 1.5F * pad};
-  const ImVec2 screen{p.width * p.unit, p.height * p.unit};
-  const ImVec2 min{std::round((screen.x - size.x) * 0.5F), std::round(screen.y - size.y - 20.0F * p.unit)};
+  const ImVec2 min{std::round((p.room.x + p.room.w * 0.5F) * p.unit - size.x * 0.5F),
+                   std::round(p.height * p.unit - size.y - 20.0F * p.unit)};
   const ImVec2 max{min.x + size.x, min.y + size.y};
   const float round = std::min(theme::look().popup_round * p.unit, size.y * 0.5F);
   const theme::Palette& c = theme::colors();
@@ -104,7 +105,7 @@ void draw_problem(const Page& p) {
 void draw_page(Page& p) {
   switch (theme::current()) {
     case UiTheme::Classic:
-      return;  // home_view.cpp
+      return classic(p);
     case UiTheme::Fluent:
       return fluent(p);
     case UiTheme::Material:
@@ -121,6 +122,32 @@ void draw_page(Page& p) {
     case UiTheme::Breeze:
       return breeze(p);
   }
+}
+
+// Classic has no icon font: the two signs its page needs, as lines.
+void line_icon(const Page& p, Icon which, ImVec2 centre, float size, ImVec4 color) {
+  if (which == Icon::Close) {
+    const float arm = size * 0.32F;
+    const float thick = std::max(1.5F * p.unit, 1.0F);
+    p.list->AddLine({centre.x - arm, centre.y - arm}, {centre.x + arm, centre.y + arm}, paint(color), thick);
+    p.list->AddLine({centre.x - arm, centre.y + arm}, {centre.x + arm, centre.y - arm}, paint(color), thick);
+  } else if (which == Icon::Play) {
+    icons::icon_play({.list = p.list, .scale = p.unit, .opacity = color.w}, centre, size);
+  }
+}
+
+// Where the menu leaves the page: beside it when the larger of the two places is wide enough, otherwise the
+// whole window, the menu over it.
+Rect room_beside(ImVec2 screen, float scale, const std::optional<PanelSpan>& settings, bool& behind) {
+  behind = settings.has_value();
+  const Rect whole{0.0F, 0.0F, screen.x / scale, screen.y / scale};
+  if (!settings || theme::current() != UiTheme::Classic) return whole;
+  const float left = settings->left;
+  const float right = screen.x - settings->right;
+  if (std::max(left, right) < kHomeCardRoom * scale) return whole;
+  behind = false;
+  return left >= right ? Rect{0.0F, 0.0F, left / scale, whole.h}
+                       : Rect{settings->right / scale, 0.0F, right / scale, whole.h};
 }
 
 }  // namespace
@@ -161,6 +188,7 @@ void draw_logo(Page& p, float x, float y, float side, float round) {
 }
 
 void icon(Page& p, Icon which, float x, float y, float size, ImVec4 color) {
+  if (theme::icon_font() == nullptr) return line_icon(p, which, p.at(x, y), size * p.unit, color);
   draw_icon(p.list, which, p.at(x, y), size * p.unit, paint(color));
 }
 
@@ -278,7 +306,8 @@ void still(Page& p, std::size_t index, const Rect& r, float round, ImDrawFlags c
   const HomeStills::Still found = p.stills.of(p.videos()[index].file);
   if (found.image != nullptr) return cover(p, found.image, found.aspect, r, round, corners);
   const theme::Palette& c = theme::colors();
-  fill(p, r, theme::mix(theme::rgb(0x101014), theme::with_alpha(c.text, 1.0F), 0.12F), round, corners);
+  fill(p, r, theme::mix(theme::with_alpha(c.window, 1.0F), theme::with_alpha(c.text, 1.0F), 0.12F), round,
+       corners);
   const float size = std::clamp(std::min(r.w, r.h) * 0.36F, 16.0F, 64.0F);
   icon(p, Icon::Play, r.x + r.w * 0.5F, r.middle(), size, theme::with_alpha(c.text, 0.22F));
 }
@@ -299,7 +328,7 @@ void progress(Page& p, std::size_t index, const Rect& r, ImVec4 rest, ImVec4 wat
 
 void welcome(Page& p, const Push& look, const Push& quiet) {
   const theme::Palette& c = theme::colors();
-  const float x = p.width * 0.5F;
+  const float x = p.room.x + p.room.w * 0.5F;
   const float side = std::clamp(p.height * 0.17F, 56.0F, 128.0F);
   float y = std::max((p.height - side - 210.0F) * 0.5F, 16.0F);
   draw_logo(p, x - side * 0.5F, y, side, side * 0.2F);
@@ -313,6 +342,10 @@ void welcome(Page& p, const Push& look, const Push& quiet) {
   y += 34.0F;
   const std::string_view open = i18n::tr("Open a video");
   const std::string_view settings = i18n::tr("Settings");
+  if (p.settings_beside) {
+    open_button(p, x - push_width(look, open) * 0.5F, y, look, open);
+    return;
+  }
   const float total = push_width(look, open) + 12.0F + push_width(quiet, settings);
   const float left = x - total * 0.5F;
   open_button(p, left, y, look, open);
@@ -320,9 +353,10 @@ void welcome(Page& p, const Push& look, const Push& quiet) {
                   settings);
 }
 
-void draw_home_page(HomeView& view, HomeStills& stills, float scale, bool settings, ImTextureData* logo) {
+void draw_home_page(HomeView& view, HomeStills& stills, float scale, const std::optional<PanelSpan>& settings,
+                    ImTextureData* logo) {
   const ImVec2 screen = ImGui::GetIO().DisplaySize;
-  view.behind = settings;
+  const Rect room = room_beside(screen, scale, settings, view.behind);
   stills.follow(view.recent);
   ImGui::SetNextWindowPos({0.0F, 0.0F});
   ImGui::SetNextWindowSize(screen);
@@ -335,14 +369,19 @@ void draw_home_page(HomeView& view, HomeStills& stills, float scale, bool settin
                                       ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground;
   const bool open = ImGui::Begin("##home", nullptr, kFlags);
   ImGui::PopStyleVar(3);
+  // Under the scrollbar too, which the page stops at.
+  ImGui::GetBackgroundDrawList()->AddRectFilled({0.0F, 0.0F}, screen,
+                                                paint(theme::with_alpha(theme::colors().window, 1.0F)));
   if (open) {
     Page p{.view = view,
            .stills = stills,
            .logo = logo,
-           .covered = settings,
+           .covered = view.behind,
+           .settings_beside = settings && !view.behind,
            .unit = scale,
            .width = screen.x / scale,
            .height = screen.y / scale,
+           .room = room,
            .list = ImGui::GetWindowDrawList(),
            .origin = ImGui::GetCursorScreenPos()};
     draw_page(p);
@@ -350,7 +389,7 @@ void draw_home_page(HomeView& view, HomeStills& stills, float scale, bool settin
     // A page that fits does not scroll for its last margin.
     ImGui::Dummy({1.0F, (p.bottom <= p.height ? 1.0F : p.bottom + 16.0F) * scale});
     draw_problem(p);
-    if (settings) p.list->AddRectFilled({0.0F, 0.0F}, screen, paint(theme::rgb(0x000000, 0.38F)));
+    if (view.behind) p.list->AddRectFilled({0.0F, 0.0F}, screen, paint(theme::rgb(0x000000, 0.38F)));
   }
   ImGui::End();
 }

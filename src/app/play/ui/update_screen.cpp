@@ -29,9 +29,8 @@
 #include "app/play/system/update_install.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/home_screen.h"
-#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_style.h"
-#include "app/play/ui/theme.h"
+#include "app/play/ui/screen_frame.h"
 #include "app/play/ui/visible_error.h"
 #include "core/clock.h"
 #include "core/log.h"
@@ -63,66 +62,27 @@ constexpr int kClosed = -2;  // the window closed
 constexpr int kBroken = -3;  // the screen no longer shows anything (GPU lost): the launch goes on without it
 constexpr int kLink = -4;    // the text link
 
-// The first button in the accent colour, as the assistant's main button.
-bool main_button(const std::string& label, float tall) {
-  ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
-                        inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
-  ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
-  ImGui::PushStyleColor(ImGuiCol_Text, theme::on_accent());
-  const bool pressed = ImGui::Button(label.c_str(), {0.0F, tall});
-  ImGui::PopStyleColor(4);
-  return pressed;
-}
-
 // Draws d in the middle of the window, nothing without a heading. The index of the button pressed, by a click
 // or by Enter and Escape (Dialog::enter, Dialog::escape).
 int draw_dialog(const Dialog& d, float scale) {
   if (d.heading.empty()) return kNothing;  // nothing to show yet
-  const ImGuiIO& io = ImGui::GetIO();
-  const float pad = 24.0F * scale;
-  const float width = std::min(560.0F * scale, io.DisplaySize.x - (2.0F * pad));
-  ImGui::SetNextWindowPos({io.DisplaySize.x * 0.5F, io.DisplaySize.y * 0.5F}, ImGuiCond_Always, {0.5F, 0.5F});
-  // At most the window's height: a low window (800 × 400) keeps the buttons at the bottom of the box visible.
-  ImGui::SetNextWindowSizeConstraints({width, 0.0F},
-                                      {width, std::max(120.0F * scale, io.DisplaySize.y - (2.0F * pad))});
-  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
-                                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
-                                      ImGuiWindowFlags_AlwaysAutoResize;
   int pressed = kNothing;
-  const std::string title = std::format("{}###kirari-update", i18n::tr("Kirari update"));
-  if (ImGui::Begin(title.c_str(), nullptr, kFlags)) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.5F);
-    ImGui::TextUnformatted(d.heading.c_str());
-    ImGui::PopFont();
-    ImGui::Separator();
-    for (const std::string& line : d.lines) panel::wrapped(line);
-    if (!d.link.empty() && ImGui::TextLink(d.link.c_str())) pressed = kLink;
-    if (d.bar) {
-      ImGui::PushStyleColor(ImGuiCol_PlotHistogram, theme::accent());
-      // A negative fraction is ImGui's bar without a percentage.
-      ImGui::ProgressBar(d.fraction.value_or(static_cast<float>(-ImGui::GetTime())), {-1.0F, 8.0F * scale},
-                         "");
-      ImGui::PopStyleColor();
+  if (begin_screen("###kirari-update", {.width = 560.0F}, scale)) {
+    screen_title(d.heading, i18n::tr("Kirari update"));
+    {
+      const GroupCard card("##lines");
+      for (const std::string& line : d.lines) panel::wrapped(line);
+      if (!d.link.empty() && ImGui::TextLink(d.link.c_str())) pressed = kLink;
+      if (d.bar) screen_bar(d.fraction.value_or(static_cast<float>(-ImGui::GetTime())));
     }
-    ImGui::Spacing();
-    const float tall = ImGui::GetFrameHeight() * 1.4F;
-    // The buttons on one line, the next one below when it no longer fits (longer French labels).
-    const float right = ImGui::GetWindowContentRegionMax().x;
-    const ImGuiStyle& style = ImGui::GetStyle();
-    for (std::size_t i = 0; i < d.buttons.size(); ++i) {
-      const float wide = ImGui::CalcTextSize(d.buttons[i].c_str()).x + (style.FramePadding.x * 2.0F);
-      if (i > 0) {
-        ImGui::SameLine();
-        if (ImGui::GetCursorPosX() + wide > right) ImGui::NewLine();
-      }
-      const bool clicked = d.primary == static_cast<int>(i)
-                               ? main_button(d.buttons[i], tall)
-                               : ImGui::Button(d.buttons[i].c_str(), {0.0F, tall});
-      if (clicked) pressed = static_cast<int>(i);
-    }
+    // The main one comes last: at the right, where what goes on is on every screen.
+    std::vector<ScreenButton> buttons;
+    for (std::size_t i = d.buttons.size(); i-- > 0;)
+      buttons.push_back({.label = d.buttons[i], .primary = d.primary == static_cast<int>(i)});
+    if (const int at = screen_buttons(buttons); at >= 0)
+      pressed = static_cast<int>(d.buttons.size()) - 1 - at;
   }
-  ImGui::End();
+  end_screen();
   if (pressed != kNothing || d.buttons.empty()) return pressed;
   if (d.enter &&
       (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))

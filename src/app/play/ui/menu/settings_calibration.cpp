@@ -65,9 +65,8 @@ std::string downscale_text(const ChainCandidate& chain) {
 
 // --- The section ---
 
-bool calibration_section(PlaySettings& d, const SettingsChoices& choices, CalibrationNote& calibration,
-                         std::vector<Input>& actions) {
-  section(i18n::tr("Calibration"));
+bool calibration_rows(PlaySettings& d, const SettingsChoices& choices, CalibrationNote& calibration,
+                      std::vector<Input>& actions) {
   const bool unplugged = calibration.battery.on_battery();
   const std::optional<MachineCalibration>& profile = choices.profile;
   const WantedMeasure wanted = wanted_of(d);

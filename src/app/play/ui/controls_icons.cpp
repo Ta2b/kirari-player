@@ -53,6 +53,21 @@ void fill_rounded(const Pen& pen, std::span<const ImVec2> points, float radius, 
   pen.list->PathFillConcave(color);
 }
 
+// A convex one, points clockwise or not: ImGui softens the edge on the side the winding tells, a shape
+// mirrored by its direction had its soft edge inside; and the concave fill leaves a notch on a tip.
+void fill_convex(const Pen& pen, std::span<const ImVec2> points, float radius, ImU32 color) {
+  rounded_path(pen.list, points, radius);
+  ImVector<ImVec2>& path = pen.list->_Path;
+  float turn = 0.0F;
+  for (int i = 0; i < path.Size; ++i) {
+    const ImVec2 a = path[i];
+    const ImVec2 b = path[(i + 1) % path.Size];
+    turn += a.x * b.y - b.x * a.y;
+  }
+  if (turn < 0.0F) std::reverse(path.begin(), path.end());
+  pen.list->PathFillConvex(color);
+}
+
 // A round line end: the half-disc beyond end, in the continuation of from → end. Placed outside the line, it
 // does not cover it: no more opaque spot during a fade.
 void round_cap(const Pen& pen, ImVec2 from, ImVec2 end, float stroke, ImU32 color) {
@@ -129,7 +144,7 @@ void icon_play(const Pen& pen, ImVec2 c, float size) {
   // A triangle's centre of gravity is at a third of its base: shifted by one unit, it looks centred.
   const std::array<ImVec2, 3> triangle{at(c, -5.0F * u, -7.5F * u), at(c, 8.0F * u, 0.0F),
                                        at(c, -5.0F * u, 7.5F * u)};
-  fill_rounded(pen, triangle, 3.0F * u, white(pen.opacity));
+  fill_convex(pen, triangle, 3.0F * u, white(pen.opacity));
 }
 
 void icon_pause(const Pen& pen, ImVec2 c, float size) {
@@ -154,8 +169,8 @@ void icon_play_pause(const Pen& pen, ImVec2 c, float size, float shape) {
                                    mix({kCut, kCutY}, {-2.0F, 7.0F}), mix({-5.0F, 7.5F}, {-6.0F, 7.0F})};
   const std::array<ImVec2, 4> right{mix({kCut, -kCutY}, {2.0F, -7.0F}), mix({8.0F, 0.0F}, {6.0F, -7.0F}),
                                     mix({8.0F, 0.0F}, {6.0F, 7.0F}), mix({kCut, kCutY}, {2.0F, 7.0F})};
-  fill_rounded(pen, left, 1.5F * u, white(pen.opacity));
-  fill_rounded(pen, right, 1.5F * u, white(pen.opacity));
+  fill_convex(pen, left, 1.5F * u, white(pen.opacity));
+  fill_convex(pen, right, 1.5F * u, white(pen.opacity));
 }
 
 void icon_volume(const Pen& pen, ImVec2 c, float size, float volume, float muted, float reach) {
@@ -306,7 +321,7 @@ void icon_episode(const Pen& pen, ImVec2 c, float size, int direction) {
   const ImU32 color = white(pen.opacity);
   const std::array<ImVec2, 3> triangle{at(c, -d * 6.0F * u, -6.5F * u), at(c, d * 4.0F * u, 0.0F),
                                        at(c, -d * 6.0F * u, 6.5F * u)};
-  fill_rounded(pen, triangle, 2.5F * u, color);
+  fill_convex(pen, triangle, 2.5F * u, color);
   const float x0 = d * 4.0F * u;
   const float x1 = d * 7.0F * u;
   pen.list->AddRectFilled(at(c, std::min(x0, x1), -6.5F * u), at(c, std::max(x0, x1), 6.5F * u), color,

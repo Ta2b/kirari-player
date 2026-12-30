@@ -171,27 +171,36 @@ void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
 // --- Boxes ---
 
 void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu) {
-  section(i18n::tr("Engine"));
+  section(i18n::tr("Engine and calibration"));
   const std::optional<core::EngineId> in_use = choices.engine_in_use;
   // Without a video, the engine shown may stand in for the preferred one (engine_note): picking it is a
   // choice.
   const bool plays = !choices.no_video;
   const core::EngineId shown = draft.value_or(in_use.value_or(core::EngineId::Vulkan));
-  ImGui::BeginDisabled(choices.switchable.size() < 2);
-  if (panel::begin_combo(panel::left(i18n::tr("Backend")).c_str(),
-                         std::string(engine_label(shown)).c_str())) {
+  const char* const what = i18n::tr(
+      "What runs upscaling and interpolation. CUDA runs our own kernels on NVIDIA RTX cards, "
+      "the fastest there, with nothing to build. Vulkan works on every graphics card. "
+      "Recommended: CUDA on NVIDIA RTX, Vulkan elsewhere.");
+  if (choices.switchable.size() < 2) {
+    panel::stated(i18n::tr("Backend"), engine_label(shown));
+    panel::tip(i18n::tr("Backend"), what);
+  } else {
+    std::vector<std::string> names;
+    std::vector<panel::Option<std::optional<core::EngineId>>> engines;
+    names.reserve(choices.switchable.size());  // the options keep views of them
     for (const core::EngineId id : choices.switchable) {
-      if (panel::option(std::string(engine_label(id)).c_str(), shown == id))
-        draft = plays && id == in_use ? std::nullopt : std::optional(id);
+      names.emplace_back(engine_label(id));
+      engines.push_back({.value = id, .name = names.back().c_str()});
     }
-    ImGui::EndCombo();
+    // Standing in for the preferred engine, the one that plays is not the one chosen: no button is lit, and
+    // each can be taken.
+    const bool stands_in = !plays && !draft && !choices.engine_note.empty();
+    std::optional<core::EngineId> picked = stands_in ? std::nullopt : std::optional(shown);
+    if (panel::choice(i18n::tr("Backend"), picked, picked,
+                      std::span<const panel::Option<std::optional<core::EngineId>>>(engines),
+                      {.body = what, .apply = panel::Apply::Reload}))
+      draft = plays && picked == in_use ? std::nullopt : picked;
   }
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Backend"),
-             i18n::tr("What runs upscaling and interpolation. CUDA runs our own kernels on NVIDIA RTX cards, "
-                      "the fastest there, with nothing to build. Vulkan works on every graphics card. "
-                      "Recommended: CUDA on NVIDIA RTX, Vulkan elsewhere."),
-             panel::Apply::Reload);
   if (!choices.engine_note.empty()) note(choices.engine_note);
   gpu_choice(gpu, choices.gpus);
 }

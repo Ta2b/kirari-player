@@ -140,61 +140,73 @@ std::string upscale_variant_text(UpscaleEngine engine, int variant, const Settin
   return text;
 }
 
+namespace {
+
+// The engine the tooltip advises; nullopt: Off.
+bool upscale_advised(std::optional<UpscaleEngine> engine, const SettingsChoices& choices,
+                     const CardAdvice& card) {
+  if (!engine) return !card.upscales;
+  return card.upscales && engine == upscale_engine(card.model.empty() ? choices.default_model : card.model);
+}
+
+}  // namespace
+
 std::string upscale_engine_text(std::optional<UpscaleEngine> engine, const SettingsChoices& choices,
                                 const CardAdvice& card) {
   std::string shown = engine ? entry_of(*engine).name : i18n::tr("Off");
-  const bool advised =
-      engine
-          ? card.upscales && engine == upscale_engine(card.model.empty() ? choices.default_model : card.model)
-          : !card.upscales;
-  if (advised) shown += i18n::tr(" (recommended)");
+  if (upscale_advised(engine, choices, card)) shown += i18n::tr(" (recommended)");
   return shown;
 }
 
-void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
+void upscale_choice(PlaySettings& d, const SettingsChoices& choices) {
   const std::string current = current_model(d, choices);
   const std::optional<UpscaleEngine> now = upscale_engine(current);
   const CardAdvice card = card_advice(d, choices, panel::state().exporting);
-  const auto text = [&](std::optional<UpscaleEngine> engine) {
-    return upscale_engine_text(engine, choices, card);
-  };
-  // Without matrix units, SPAN does not keep up with playback (auto_config.h: Machine::matrices): the list
-  // says so, without recommending it, and it stays available for whoever wants to try it or export.
+  // Without matrix units, SPAN does not keep up with playback (auto_config.h: Machine::matrices): it stays
+  // available for whoever wants to try it or export, and its text says so.
   const auto slow = [&](UpscaleEngine engine) {
     return engine == UpscaleEngine::AnimeJaNai && choices.slow_networks;
   };
-  const auto item = [&](const EngineEntry& entry) {
-    return slow(entry.engine) ? std::string(entry.name) + i18n::tr(" (too slow here)") : text(entry.engine);
+  constexpr int kOff = -1;
+  constexpr int kOther = static_cast<int>(kEngines.size());  // a model outside the catalogue
+  std::array<std::string, kEngines.size() + 2> texts;
+  std::array<panel::Option<int>, kEngines.size() + 2> engines{};
+  std::size_t count = 0;
+  const auto add = [&](int value, const char* name, std::string text, bool advised) {
+    texts[count] = std::move(text);
+    engines[count] = {.value = value, .name = name, .text = texts[count], .advised = advised};
+    ++count;
   };
-  std::string shown = now ? text(now) : model_label(current);
-  if (now && slow(*now)) shown = entry_of(*now).name;
-  // Without a model (nothing installed), upscaling does not run: Off, until an engine is there.
-  if (!d.upscale || current.empty()) shown = text(std::nullopt);
-  if (panel::combo(i18n::tr("Upscaling"), shown.c_str(), false)) {
-    if (panel::option(text(std::nullopt).c_str(), !d.upscale)) d.upscale = false;
-    // The other engines have no line style: their model says nothing of it, the setting does.
-    const bool sharp = now == UpscaleEngine::AnimeJaNai ? is_sharp(current) : !d.natural_lines;
-    for (const EngineEntry& entry : kEngines) {
-      const std::string_view model = pick(entry, choices, sharp);
-      if (model.empty()) continue;
-      if (panel::option(item(entry).c_str(), d.upscale && now == entry.engine) &&
-          !(d.upscale && now == entry.engine)) {
-        d.upscale = true;
-        set_model(d, choices, model);
-      }
-    }
-    ImGui::EndCombo();
+  add(kOff, i18n::tr("Off##engine"), "", upscale_advised(std::nullopt, choices, card));
+  // The other engines have no line style: their model says nothing of it, the setting does.
+  const bool sharp = now == UpscaleEngine::AnimeJaNai ? is_sharp(current) : !d.natural_lines;
+  for (const EngineEntry& entry : kEngines) {
+    // The one that applies is shown even when its file is missing.
+    if (pick(entry, choices, sharp).empty() && !(d.upscale && now == entry.engine)) continue;
+    std::string text = i18n::tr(entry.description);
+    if (slow(entry.engine)) text += std::string(" ") + i18n::tr("Too slow for playback on this card.");
+    add(static_cast<int>(entry.engine), entry.name, std::move(text),
+        !slow(entry.engine) && upscale_advised(entry.engine, choices, card));
   }
-  std::array<panel::ChoiceLine, kEngines.size()> lines{};
-  for (std::size_t i = 0; i < kEngines.size(); ++i)
-    lines[i] = {.name = kEngines[i].name, .text = i18n::tr(kEngines[i].description)};
-  panel::tip(i18n::tr("Upscaling"),
-             std::string(i18n::tr(
-                 "Redraws the video at twice its size: sharper lines and less blur on a big screen. Listed "
-                 "from lightest to finest; it is the heaviest step, choose a lighter engine or variant first "
-                 "if the video stutters.")) +
-                 " " + advice_line(card, Advised::Model),
-             panel::Apply::Reload, {}, lines);
+  // Without a model (nothing installed), upscaling does not run: Off, until an engine is there.
+  const std::string other = model_label(current);
+  int chosen = kOff;
+  if (d.upscale && !current.empty()) chosen = now ? static_cast<int>(*now) : kOther;
+  if (chosen == kOther) add(kOther, other.c_str(), "", false);
+  const int before = chosen;
+  if (panel::choice(
+          i18n::tr("Engine"), chosen, before, std::span<const panel::Option<int>>(engines.data(), count),
+          {.title = i18n::tr("Upscaling"),
+           .body = std::string(i18n::tr(
+                       "Redraws the video at twice its size: sharper lines and less blur on a big screen. "
+                       "From lightest to finest; it is the heaviest step, choose a lighter engine or variant "
+                       "first if the video stutters.")) +
+                   " " + advice_line(card, Advised::Model),
+           .apply = panel::Apply::Reload})) {
+    d.upscale = chosen != kOff;
+    if (chosen >= 0 && chosen < kOther)
+      set_model(d, choices, pick(kEngines.at(static_cast<std::size_t>(chosen)), choices, sharp));
+  }
   if (d.upscale && now && slow(*now))
     panel::note(
         i18n::tr("AnimeJaNai is too slow for playback on this card, which has no matrix units; it remains "

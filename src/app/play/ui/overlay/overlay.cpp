@@ -26,11 +26,11 @@ Reserve reserve(UiTheme theme, ImVec2 window) {
               .top = kBarPad * 1.5F + kUiFontSize * 1.1F,
               .right = kBarPad};
     case UiTheme::Fluent:
-      return {.bottom = 118.0F, .corner = 118.0F, .top = 44.0F, .right = 12.0F};
+      return {.bottom = 122.0F, .corner = 122.0F, .top = 0.0F, .right = 16.0F};
     case UiTheme::Material:
       return {.bottom = 100.0F, .corner = 100.0F, .top = 48.0F, .right = 16.0F};
     case UiTheme::Minimal:
-      return {.bottom = 84.0F, .corner = 84.0F, .top = 44.0F, .right = 0.0F};
+      return {.bottom = 94.0F, .corner = 94.0F, .top = 44.0F, .right = 6.0F};
     case UiTheme::Adwaita:
       return {.bottom = 112.0F, .corner = 112.0F, .top = 46.0F, .right = 24.0F};
     case UiTheme::Salon:
@@ -40,8 +40,9 @@ Reserve reserve(UiTheme theme, ImVec2 window) {
               .top = 0.0F,
               .right = salon_margin(window.x)};
     case UiTheme::MacOS:
-    case UiTheme::Glass:
       return {.bottom = 122.0F, .corner = 122.0F, .top = 60.0F, .right = 20.0F};
+    case UiTheme::Glass:
+      return {.bottom = 106.0F, .corner = 106.0F, .top = 76.0F, .right = 28.0F};
     case UiTheme::Breeze:
       return {.bottom = 92.0F,
               .corner = 92.0F,

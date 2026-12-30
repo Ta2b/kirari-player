@@ -86,34 +86,28 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
 #endif
 }
 
-bool interface_language_combo(const char* label, std::string& code, bool modified) {
-  // The languages' names stay in their own language; "System" states the one it gives here.
-  const auto name = [](i18n::Language language) {
-    return language == i18n::Language::French ? "Français" : "English";  // i18n-ok: language names
-  };
+bool interface_language_choice(const char* label, std::string& code, const std::string& reference) {
+  // The languages' names stay in their own language; the system's says which one it gives here.
+  const bool french = interface_language(kSystemInterfaceLanguage) == i18n::Language::French;
   const std::string system =
-      i18n::tr_format("System ({})", name(interface_language(kSystemInterfaceLanguage)));
-  const bool follows = code.empty() || code == kSystemInterfaceLanguage;
-  const std::string shown = follows ? system : name(i18n::language_from_code(code));
-  bool picked = false;
-  bool open = false;
-  {
-    const panel::BoldIf bold(modified);
-    open = panel::begin_combo(label, shown.c_str());
-  }
-  if (open) {
-    const auto entry = [&](const char* text, std::string_view value, bool selected) {
-      if (panel::option(text, selected) && !selected) {
-        code = std::string(value);
-        picked = true;
-      }
-    };
-    entry(system.c_str(), kSystemInterfaceLanguage, follows);
-    entry("English", "en", code == "en");   // i18n-ok
-    entry("Français", "fr", code == "fr");  // i18n-ok
-    ImGui::EndCombo();
-  }
-  return picked;
+      i18n::tr_format("The language of this computer: {}.", french ? "Français" : "English");  // i18n-ok
+  const std::array<panel::Option<std::string_view>, 3> languages{{
+      {.value = kSystemInterfaceLanguage, .name = i18n::tr("System"), .text = system},
+      {.value = "en", .name = "English"},   // i18n-ok
+      {.value = "fr", .name = "Français"},  // i18n-ok
+  }};
+  const auto shown = [](const std::string& value) {
+    return value.empty() ? std::string_view(kSystemInterfaceLanguage) : std::string_view(value);
+  };
+  std::string_view chosen = shown(code);
+  if (!panel::choice(label, chosen, shown(reference),
+                     std::span<const panel::Option<std::string_view>>(languages),
+                     {.title = i18n::tr("Interface language"),
+                      .body = i18n::tr("System follows the language of the computer when the player has it, "
+                                       "English otherwise. The change shows at once. Recommended: System.")}))
+    return false;
+  code = std::string(chosen);
+  return true;
 }
 
 namespace {
@@ -122,36 +116,19 @@ namespace {
 void ui_scale_combo(int& percent) {
   const std::string automatic = i18n::tr("Automatic");
   const std::string shown = percent == 0 ? automatic : std::format("{} %", percent);
-  if (panel::combo(i18n::tr("Interface size"), shown.c_str(), percent != 0)) {
+  if (panel::combo(i18n::tr("Size"), shown.c_str(), percent != 0)) {
     if (panel::option(automatic.c_str(), percent == 0)) percent = 0;
     for (int value = kUiScalePercent.lo; value <= kUiScalePercent.hi; value += 5) {
       if (panel::option(std::format("{} %", value).c_str(), percent == value)) percent = value;
     }
     ImGui::EndCombo();
   }
+  panel::rename_row(i18n::tr("Interface size"));
   panel::reset_on_right_click(percent, 0);
   panel::tip(i18n::tr("Interface size"),
              i18n::tr("Size of the menus and the playback bar. Automatic follows the scale of the desktop, "
                       "and enlarges a large screen left at 100 % (1440p and up) on Linux. Recommended: "
                       "Automatic."));
-}
-
-// A badge of the hue before its name: the colour can be seen before it is chosen.
-bool accent_item(AccentColor color, bool selected) {
-  const float side = ImGui::GetTextLineHeight();
-  const ImVec2 at = ImGui::GetCursorScreenPos();
-  const std::string text = std::format("##accent{}", static_cast<int>(color));
-  const bool picked = panel::option(text.c_str(), selected);
-  const bool hovered = ImGui::IsItemHovered();
-  ImDrawList* draw = ImGui::GetWindowDrawList();
-  const float inset = side * 0.2F;
-  draw->AddCircleFilled({at.x + inset + side * 0.5F, at.y + side * 0.5F}, side * 0.4F,
-                        ImGui::GetColorU32(theme::design_of(theme::current(), color).accent.accent));
-  const std::string_view name = label(color);
-  draw->AddText({at.x + inset + side * 1.4F, at.y},
-                ImGui::GetColorU32(hovered ? theme::colors().on_item_hover : theme::colors().text),
-                name.data(), name.data() + name.size());
-  return picked;
 }
 
 }  // namespace
@@ -179,48 +156,49 @@ void theme_combo(UiTheme& theme) {
 }
 
 // The accent colour: that of the theme, or one of four hues of the same lightness (theme_designs.cpp), taken
-// live.
-void accent_combo(AccentColor& color) {
+// live. Swatches: a colour is chosen by eye.
+void accent_choice(AccentColor& color) {
   constexpr AccentColor kDefault = AccentColor::Theme;  // PlaySettings::accent
-  // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): label returns a literal
-  if (panel::combo(i18n::tr("Accent colour"), label(color).data(), color != kDefault)) {
-    for (int i = 0; i < kAccentColorCount; ++i) {
-      const auto each = static_cast<AccentColor>(i);
-      if (accent_item(each, color == each)) color = each;
-    }
-    ImGui::EndCombo();
+  std::array<ImVec4, kAccentColorCount> hues{};
+  std::array<AccentColor, kAccentColorCount> colors{};
+  std::size_t count = 0;
+  int chosen = -1;
+  for (int i = 0; i < kAccentColorCount; ++i) {
+    const auto each = static_cast<AccentColor>(i);
+    const ImVec4 hue = theme::design_of(theme::current(), each).accent.accent;
+    // The theme's own colour again, under another name: two swatches nobody could tell apart.
+    if (each != color && i > 0 && ImGui::GetColorU32(hue) == ImGui::GetColorU32(hues[0])) continue;
+    if (each == color) chosen = static_cast<int>(count);
+    hues[count] = hue;
+    colors[count++] = each;
   }
-  panel::reset_on_right_click(color, kDefault);
+  // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): label returns a literal
+  const char* const said = label(color).data();
+  const int pressed = panel::swatches(i18n::tr("Accent"), std::span<const ImVec4>(hues.data(), count), chosen,
+                                      false, said, color != kDefault);
+  if (pressed >= 0) color = colors[static_cast<std::size_t>(pressed)];
+  panel::rename_row(i18n::tr("Accent colour"));
+  panel::reset_on_right_click(color, kDefault, "accent##reset");
   panel::tip(
       i18n::tr("Accent colour"),
-      i18n::tr("Colour of the progress bar, of checked boxes and of chosen items. Green, amber and red "
-               "stay for recommended choices, warnings and errors. Recommended: the theme's."));
+      i18n::tr(
+          "Colour of the progress bar, of checked boxes and of chosen items. Green, amber and red "
+          "stay for recommended choices, warnings and errors. Recommended: the theme's, the first one."));
 }
 
 void language_section(PlaySettings& d, FontPicker& fonts) {
   section(i18n::tr("Interface"));
-  const std::string& system_language = panel::defaults().language;
-  const bool chosen = !d.language.empty() && d.language != system_language;
-  std::string label;
-  {
-    const panel::BoldIf bold(chosen);
-    label = panel::left(i18n::tr("Interface language"));
-  }
-  interface_language_combo(label.c_str(), d.language, chosen);
-  if (chosen) panel::reset_on_right_click(d.language, system_language);
-  panel::tip(
-      i18n::tr("Interface language"),
-      i18n::tr("System follows the language of the computer when the player has it, English otherwise. The "
-               "change shows at once. Recommended: System."));
+  interface_language_choice(i18n::tr("Language"), d.language, panel::defaults().language);
   ui_scale_combo(d.ui_scale);
   theme_combo(d.theme);
+  accent_choice(d.accent);
   const ThemeFont own = theme_font(d.theme);
-  font_field(i18n::tr("Interface font"), d.ui_font, own.family, fonts);
+  font_field(i18n::tr("Font"), d.ui_font, own.family, fonts);
+  panel::rename_row(i18n::tr("Interface font"));
   panel::tip(
       i18n::tr("Interface font"),
       i18n::tr("Font of the menus and the playback bar, among those installed on this computer. A wide "
                "one cuts more names. Recommended: the theme's, shipped with the player."));
-  accent_combo(d.accent);
   panel::check(i18n::tr("Reduce animations"), d.reduce_motion, panel::defaults().reduce_motion,
                {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
                                  "sliding. Recommended: off, unless motion on screen bothers you.")});
@@ -246,65 +224,36 @@ const UpdateState& page_state(UpdateNote& note, const std::filesystem::path& fil
 // The mode, then the frequency of the checks; the frequency means nothing in "Never".
 void update_choices(PlaySettings& d) {
   section(i18n::tr("Updates"));
-  struct ModeChoice {
-    UpdateMode mode;
-    const char* label;
-  };
-  constexpr std::array<ModeChoice, 3> kModes{{
-      {UpdateMode::Ask, "Ask before installing"},
-      {UpdateMode::Auto, "Install automatically"},
-      {UpdateMode::Never, "Never"},
-  }};
-  const auto mode = std::ranges::find(kModes, d.update_mode, &ModeChoice::mode);
-  if (panel::combo(i18n::tr("New version"),
-                   i18n::tr(mode != kModes.end() ? mode->label : "Ask before installing"),
-                   d.update_mode != panel::defaults().update_mode)) {
-    for (const ModeChoice& choice : kModes)
-      if (panel::option(i18n::tr(choice.label), choice.mode == d.update_mode)) d.update_mode = choice.mode;
-    ImGui::EndCombo();
-  }
-  panel::reset_on_right_click(d.update_mode, panel::defaults().update_mode);
-  const std::array<panel::ChoiceLine, 3> mode_lines{{
-      {.name = i18n::tr("Ask before installing"),
+  const std::array<panel::Option<UpdateMode>, 3> modes{{
+      {.value = UpdateMode::Ask,
+       .name = i18n::tr("Ask##update"),
        .text = i18n::tr("Kirari checks for a new version in the background, then offers it on a screen at "
                         "the next launch: Install now, Skip this version or Remind me later.")},
-      {.name = i18n::tr("Install automatically"),
+      {.value = UpdateMode::Auto,
+       .name = i18n::tr("Install##update"),
        .text =
            i18n::tr("Kirari checks for a new version in the background. At the next launch, it downloads "
                     "and installs it with its progress on screen, then restarts on it. If it does not start "
                     "properly, the previous version comes back.")},
-      {.name = i18n::tr("Never"), .text = i18n::tr("No check, no notification.")},
+      {.value = UpdateMode::Never, .name = i18n::tr("Never"), .text = i18n::tr("No check, no notification.")},
   }};
-  panel::tip(i18n::tr("New version"),
-             i18n::tr("Kirari checks for a new version and verifies its signature before installing it. "
-                      "Nothing is downloaded or installed without it being shown. Recommended: Ask before "
-                      "installing."),
-             panel::Apply::Live, {}, mode_lines);
-  struct FrequencyChoice {
-    UpdateFrequency frequency;
-    const char* label;
-  };
-  constexpr std::array<FrequencyChoice, 3> kFrequencies{{
-      {UpdateFrequency::Launch, "At every launch"},
-      {UpdateFrequency::Daily, "Daily"},
-      {UpdateFrequency::Weekly, "Weekly"},
+  panel::choice(i18n::tr("New version"), d.update_mode, panel::defaults().update_mode, std::span(modes),
+                {.body = i18n::tr("Kirari checks for a new version and verifies its signature before "
+                                  "installing it. Nothing is downloaded or installed without it being shown. "
+                                  "Recommended: Ask.")});
+  const std::array<panel::Option<UpdateFrequency>, 3> frequencies{{
+      {.value = UpdateFrequency::Launch, .name = i18n::tr("Launch##check")},
+      {.value = UpdateFrequency::Daily, .name = i18n::tr("Day##check")},
+      {.value = UpdateFrequency::Weekly, .name = i18n::tr("Week##check")},
   }};
-  const auto frequency = std::ranges::find(kFrequencies, d.update_frequency, &FrequencyChoice::frequency);
-  ImGui::BeginDisabled(d.update_mode == UpdateMode::Never);
-  if (panel::combo(i18n::tr("Check for updates"),
-                   i18n::tr(frequency != kFrequencies.end() ? frequency->label : "At every launch"),
-                   d.update_frequency != panel::defaults().update_frequency)) {
-    for (const FrequencyChoice& choice : kFrequencies)
-      if (panel::option(i18n::tr(choice.label), choice.frequency == d.update_frequency))
-        d.update_frequency = choice.frequency;
-    ImGui::EndCombo();
-  }
-  panel::reset_on_right_click(d.update_frequency, panel::defaults().update_frequency);
-  ImGui::EndDisabled();
-  panel::tip(
-      i18n::tr("Check for updates"),
-      i18n::tr("How often Kirari asks for a new version, at launch. A version found during the session "
-               "is only announced. Recommended: At every launch."));
+  panel::choice(
+      i18n::tr("Check every"), d.update_frequency, panel::defaults().update_frequency, std::span(frequencies),
+      {.title = i18n::tr("Check for updates"),
+       .body =
+           i18n::tr("How often Kirari asks for a new version, at launch. A version found during the session "
+                    "is only announced. Recommended: at every launch."),
+       .unavailable = panel::unless(d.update_mode != UpdateMode::Never,
+                                    i18n::tr("Kirari never looks for a new version"))});
 }
 
 // The installed version, the one available or ready, the last check. ready_here: "Restart to install"

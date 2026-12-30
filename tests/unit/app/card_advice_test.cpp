@@ -312,8 +312,8 @@ TEST_CASE("Advice: the Export page recommends without the limits of playback", "
   menu.page(5, nullptr);
   menu.fold("Upscaling", 10);
   menu.fold("Interpolation", 10);
-  CHECK(menu.text().contains("AnimeJaNai (recommended)"));
-  CHECK_FALSE(menu.text().contains("Off (recommended)"));
+  CHECK(menu.text().contains("[ AnimeJaNai ] (recommended)"));
+  CHECK_FALSE(menu.text().contains("[ Off ] (recommended)"));
 }
 
 // The list marked the default file, RIFE 4.22 lite, where its tooltip advised RIFE 4.25, or nothing at all.
@@ -328,14 +328,14 @@ TEST_CASE("Advice: the interpolation list marks what its tooltip advises", "[app
     menu.page(1, "Interpolation");
     return menu.text();
   };
-  CHECK(shown().contains("RIFE 4.25 (recommended)"));
+  CHECK(shown().contains("[ 4.25 ] (recommended)"));
   choices.machine_tier = static_cast<int>(Tier::Economy);
-  CHECK_FALSE(shown().contains("RIFE 4.25 (recommended)"));
+  CHECK_FALSE(shown().contains("[ 4.25 ] (recommended)"));
   playing.rife_factor = 0;
   playing.rife_auto = false;
-  CHECK(shown().contains("Off (recommended)"));
+  CHECK(shown().contains("[ Off ] (recommended)"));
   choices.profile = measured({kBoth});  // RIFE holds, whatever the level says
-  CHECK_FALSE(shown().contains("Off (recommended)"));
+  CHECK_FALSE(shown().contains("[ Off ] (recommended)"));
 }
 
 }  // namespace kirari::app::play

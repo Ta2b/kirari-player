@@ -26,7 +26,7 @@ constexpr std::array kMenuTexts{
     Entry{"RIFE only", "RIFE seulement"},
     Entry{"RIFE and GMFSS only", "RIFE et GMFSS seulement"},
     Entry{"Auto mode only", "en mode Auto seulement"},
-    Entry{"GMFSS version", "Version de GMFSS"},
+    Entry{"Version", "Version"},
     Entry{"The original, tested the longest. Every size, with CUDA or Vulkan.",
           "L'original, le plus éprouvé. Toutes les tailles, avec CUDA ou Vulkan."},
     Entry{"Newer training, same cost. More green tint on some flashes. On trial.",
@@ -41,9 +41,8 @@ constexpr std::array kMenuTexts{
           "Les réseaux qui suivent le mouvement et dessinent les images intermédiaires. La lecture reprend "
           "au même endroit, pour les comparer sur une scène. Recommandé : Fortuna Union, ou NeuFlow v2 si la "
           "carte ne suit pas."},
-    Entry{"Its version is chosen below.", "Sa version se choisit en dessous."},
     Entry{"Held drawings", "Dessins tenus"},
-    Entry{"Keep poses", "Garder les poses"},
+    Entry{"Keep poses", "Poses fixes"},
     Entry{"Smooth", "Lisser"},
     Entry{"Plain warp", "Warp simple"},
     Entry{"Characters animated on twos keep their rhythm while the background moves. Speed: slightly faster "
@@ -56,16 +55,21 @@ constexpr std::array kMenuTexts{
         "Un dessin tenu 2 à 6 images glisse vers le suivant. Change le rythme de l'animation et lit plus "
         "d'images à l'avance."},
     Entry{"Every frame is interpolated the same way.", "Chaque image est interpolée de la même façon."},
-    Entry{
-        "How RIFE and GMFSS treat drawings held for several frames. Recommended: Keep poses.",
-        "Comment RIFE et GMFSS traitent les dessins tenus plusieurs images. Recommandé : Garder les poses."},
-    Entry{"Light and clean. Speed: no cost.", "Léger et propre. Vitesse : sans coût."},
-    Entry{"Sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.",
-          "Bords plus nets quand l'image est agrandie. Vitesse : quelques % du temps de la carte en 4K."},
-    Entry{"Sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.",
-          "Plus net encore, avec un léger risque de halos. Vitesse : quelques % du temps de la carte en 4K."},
-    Entry{"How the picture is stretched to the window. Recommended: the default.",
-          "Comment l'image est étirée à la fenêtre. Recommandé : le défaut."},
+    Entry{"How RIFE and GMFSS treat drawings held for several frames. Recommended: Keep poses.",
+          "Comment RIFE et GMFSS traitent les dessins tenus plusieurs images. Recommandé : Poses fixes."},
+    Entry{"libplacebo's own filter: light and clean. Speed: no cost.",
+          "Le filtre de libplacebo : léger et propre. Vitesse : sans coût."},
+    Entry{"EWA Lanczos: sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.",
+          "EWA Lanczos : des bords plus nets quand l'image est agrandie. Vitesse : quelques % du temps de la "
+          "carte en 4K."},
+    Entry{"EWA Lanczos sharp: sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.",
+          "EWA Lanczos net : plus net encore, avec un léger risque de halos. Vitesse : quelques % du temps "
+          "de la carte en 4K."},
+    Entry{"How the picture is stretched to the window. Recommended: the standard one.",
+          "Comment l'image est étirée à la fenêtre. Recommandé : le standard."},
+    Entry{"Standard##scaler", "Standard##scaler"},
+    Entry{"Sharp##scaler", "Net##scaler"},
+    Entry{"Sharpest##scaler", "Très net##scaler"},
     Entry{"On when the display says it is an OLED, off otherwise.",
           "Activé quand l'écran se dit OLED, désactivé sinon."},
     Entry{"Always on, for an OLED the player does not recognize.",
@@ -80,7 +84,7 @@ constexpr std::array kMenuTexts{
     Entry{"the video is not shrunk", "la vidéo n'est pas réduite"},
     Entry{"the display is not an OLED", "l'écran n'est pas un OLED"},
     Entry{"the display has no VRR", "l'écran n'a pas de VRR"},
-    Entry{"RIFE with Keep poses only", "RIFE avec « Garder les poses » seulement"},
+    Entry{"RIFE with Keep poses only", "RIFE avec « Poses fixes » seulement"},
     Entry{"Bright", "Lumineux"},
     Entry{"the graphics card changes", "la carte graphique change"},
     Entry{"Vulkan engines are built again with the new precision",
@@ -88,23 +92,10 @@ constexpr std::array kMenuTexts{
     Entry{"experimental settings change", "les réglages expérimentaux changent"},
     Entry{" ; the player restarts on this video, at the same spot",
           " ; le lecteur se relance sur cette vidéo, au même endroit"},
-    Entry{"Calibration", "Calibration"},
+    Entry{"Engine and calibration", "Moteur et calibration"},
     Entry{"Anime4K: SDR sources only; an HDR source is upscaled by the display.",
           "Anime4K : sources SDR seulement ; une source HDR est agrandie par l'affichage."},
-    Entry{"Output: {} (SPAN ×2).", "Sortie : {} (SPAN ×2)."},
-    Entry{
-        "On a held drawing, the upscaled frame is reused (up to 24 in a row) only while its input is "
-        "identical to "
-        "the last one upscaled (no 16 × 16 block differs by 1/256 of a level): each reuse skips a SPAN pass "
-        "without changing the picture. A frame is never reused in part, tile "
-        "by "
-        "tile.",
-        "Sur un dessin tenu, l'image agrandie est reprise (jusqu'à 24 de suite) seulement tant que son "
-        "entrée est "
-        "identique à la dernière agrandie (aucun bloc de 16 × 16 ne diffère de 1/256 de niveau) : chaque "
-        "reprise "
-        "évite une passe de SPAN sans changer l'image. Une image n'est "
-        "jamais reprise en partie, tuile par tuile."},
+    Entry{"Output: {} (×2).", "Sortie : {} (×2)."},
     Entry{"Output: {} (no upscaling).", "Sortie : {} (sans agrandissement)."},
     Entry{"Quality sums in full precision (FP32) instead of FP16, with the same weights. Against the "
           "exact model, AnimeJaNai then gives 78 to 82 dB, instead of 74 to 78: no difference shows, "
@@ -203,9 +194,10 @@ constexpr std::array kMenuTexts{
           "davantage ; plus bas, ils restent proches de la source. 0 : le rendu de référence ; −100 : "
           "aucun ; 100 : doublés. Recommandé : 0."},
     Entry{"Defaults##couleurs", "Par défaut##couleurs"},
-    Entry{"The output is SDR: the HDR settings below apply when it is HDR (Video > General).",
-          "La sortie est en SDR : les réglages HDR ci-dessous s'appliquent quand elle est en HDR (Vidéo > "
-          "Général)."},
+    Entry{"Reset the colors", "Remettre les couleurs"},
+    Entry{"Reset the brightness", "Remettre la luminosité"},
+    Entry{"Reset the LUTs", "Remettre les LUT"},
+    Entry{"For an HDR output (Video > General).", "Pour une sortie HDR (Vidéo > Général)."},
     Entry{"Image", "Image"},
     Entry{"LUT", "LUT"},
     Entry{"Defaults##lut", "Par défaut##lut"},
@@ -287,6 +279,7 @@ constexpr std::array kMenuTexts{
           ": ×3 (72 FPS depuis 24)."},
     Entry{"Trials", "Essais"},
     Entry{"Quality preset", "Préréglage de qualité"},
+    Entry{"Level", "Niveau"},
     Entry{"Auto: sharper picture", "Auto : image plus nette"},
     Entry{"Auto: smoother motion", "Auto : mouvement plus fluide"},
     Entry{
@@ -374,6 +367,10 @@ constexpr std::array kMenuTexts{
           "s'arrêtent au bord de l'image. Les lignes que le fichier place ailleurs, comme les panneaux, ne "
           "bougent pas. Recommandé : 0 %, la place que donne le fichier."},
     Entry{"Reset the placement", "Remettre le placement"},
+    Entry{"Defaults##placement", "Par défaut##placement"},
+    Entry{"Defaults##style", "Par défaut##style"},
+    Entry{"Original", "Originale"},
+    Entry{"Picture chain", "Chaîne d'image"},
     Entry{"Style", "Style"},
     Entry{"Reset the style", "Remettre le style"},
     Entry{"Apply to", "Appliquer à"},
@@ -402,7 +399,7 @@ constexpr std::array kMenuTexts{
           "Recommended: on.",
           "Des lettres plus épaisses, plus lisibles sur une image qui bouge. Les lignes stylées (ASS) "
           "gardent leur graisse. Recommandé : activé."},
-    Entry{"Text colour", "Couleur du texte"},
+    Entry{"Text colour", "Couleur"},
     Entry{"Colour of the letters. Words the file colours itself keep their colour. Recommended: white.",
           "Couleur des lettres. Les mots que le fichier colore lui-même gardent leur couleur. Recommandé : "
           "blanc."},
@@ -413,10 +410,10 @@ constexpr std::array kMenuTexts{
     Entry{"What sets the letters apart from the picture. Recommended: outline.",
           "Ce qui détache les lettres de l'image. Recommandé : contour."},
     Entry{"The box replaces the outline and the shadow.", "Le bandeau remplace le contour et l'ombre."},
-    Entry{"Outline colour", "Couleur du contour"},
+    Entry{"Outline colour", "Contour"},
     Entry{"Colour of the line around the letters. Recommended: black.",
           "Couleur du trait autour des lettres. Recommandé : noir."},
-    Entry{"Outline width", "Épaisseur du contour"},
+    Entry{"Outline width", "Épaisseur"},
     Entry{"Width of the line around the letters. 0 %: no outline. Recommended: 100 %.",
           "Épaisseur du trait autour des lettres. 0 % : aucun contour. Recommandé : 100 %."},
     Entry{"Shadow", "Ombre"},
@@ -437,7 +434,7 @@ constexpr std::array kMenuTexts{
     Entry{"Tries this choice before the one above it.", "Essaie ce choix avant celui du dessus."},
     Entry{"Tries this choice after the one below it.", "Essaie ce choix après celui du dessous."},
     Entry{"Box", "Bandeau"},
-    Entry{"Text style", "Allure du texte"},
+    Entry{"Text style", "Allure"},
     Entry{"the engine changes to {} (prepared the first time for each model and size)",
           "le moteur passe à {} (préparé la première fois pour chaque modèle et chaque taille)"},
     Entry{"Apply (restarts the player)", "Appliquer (relance le lecteur)"},

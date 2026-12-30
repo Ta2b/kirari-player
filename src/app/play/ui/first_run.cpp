@@ -11,13 +11,8 @@
 #include <utility>
 #include <vector>
 
-#include <imgui.h>
-
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/engine_switch.h"
-#include "app/play/ui/first_run_draw.h"
-#include "app/play/ui/hover_ink.h"
-#include "app/play/ui/menu/panel_style.h"
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/hdr_output.h"
@@ -26,38 +21,11 @@
 
 namespace kirari::app::play {
 
-// --- Shared drawing ---
-
 namespace {
 
 constexpr std::uint64_t kGiB = std::uint64_t{1} << 30U;
 
 }  // namespace
-
-void note(const std::string& text) {
-  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_secondary);
-  panel::wrapped(text.c_str());
-  ImGui::PopStyleColor();
-}
-
-void section(const char* title) {
-  ImGui::Spacing();
-  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().heading);
-  ImGui::TextUnformatted(title);
-  ImGui::PopStyleColor();
-  ImGui::Separator();
-}
-
-bool accent_button(const char* label, float tall) {
-  ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
-                        inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
-  ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
-  ImGui::PushStyleColor(ImGuiCol_Text, theme::on_accent());
-  const bool pressed = ImGui::Button(label, {0.0F, tall});
-  ImGui::PopStyleColor(4);
-  return pressed;
-}
 
 // --- Engines offered and chosen ---
 

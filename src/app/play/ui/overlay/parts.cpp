@@ -410,6 +410,13 @@ void draw_knob(const Overlay& o, const Seek& seek, const RailLook& rail) {
                           2.0F * std::max(seek.press, 0.0F));
   if (size < 1.0F) return;
   const ImVec2 middle{seek.x_of(seek.played), seek.y};
+  if (rail.knob_width > rail.knob) {
+    const float wide = size * rail.knob_width / std::max(rail.knob, 1.0F);
+    const float x = std::clamp(middle.x, seek.span.x + wide * 0.5F, seek.span.y - wide * 0.5F);
+    list->AddRectFilled({x - wide * 0.5F, seek.y - size * 0.5F}, {x + wide * 0.5F, seek.y + size * 0.5F},
+                        tint(o, rail.knob_color), size * 0.5F);
+    return;
+  }
   if (rail.knob_edge > 0.0F || rail.inner > 0.0F)
     list->AddCircleFilled({middle.x, middle.y + o.px(1.0F)}, size * 0.5F + o.px(0.5F),
                           icons::black(0.35F * o.pen.opacity));

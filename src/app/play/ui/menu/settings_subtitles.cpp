@@ -190,7 +190,8 @@ bool subtitles_page(PlaySettings& d, const SubtitlesPlaying& playing, SubtitleSy
   const bool held = delay_slider(d);
   subtitle_sync(playing.video, playing.subtitles, sync);
   panel::note_row(i18n::tr("Reset the placement"));
-  if (panel::button(i18n::tr("Reset the placement"))) {
+  if (panel::group_reset(i18n::tr("Reset the placement"),
+                         i18n::tr(panel::rows_open() ? "Defaults##placement" : "Reset the placement"))) {
     d.subtitle_scale = panel::defaults().subtitle_scale;
     d.subtitle_position = 0;
     d.subtitle_delay_ms = 0;
@@ -202,7 +203,9 @@ bool subtitles_page(PlaySettings& d, const SubtitlesPlaying& playing, SubtitleSy
   text_look(d.subtitle_style, usual, fonts);
   edge_look(d.subtitle_style, usual);
   panel::note_row(i18n::tr("Reset the style"));
-  if (panel::button(i18n::tr("Reset the style"))) d.subtitle_style = usual;
+  if (panel::group_reset(i18n::tr("Reset the style"),
+                         i18n::tr(panel::rows_open() ? "Defaults##style" : "Reset the style")))
+    d.subtitle_style = usual;
   panel::end_boxes();
   return held;
 }

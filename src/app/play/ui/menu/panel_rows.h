@@ -22,10 +22,14 @@ void end_rows();
 // Another row starts, unless the current one is still empty.
 void next_row();
 
-// The name of a setting, on the left; the cursor is then where its control starts, `field_width` pixels
-// before the right edge.
-void row_name(const std::string& name);
+// The name of a setting, on the left; the cursor is then where its control starts, `width` pixels before the
+// right edge: field_width, or what a wider one needs.
+void row_name(const std::string& name, float width);
 float field_width();
+float row_width();  // without the margins
+
+// The name and its description over the control, which takes the width of the row.
+void row_name_above(const std::string& name);
 
 // A switch over the whole row, name included. True if it was toggled.
 bool switch_row(const char* label, bool& value);

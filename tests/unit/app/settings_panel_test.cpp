@@ -120,11 +120,11 @@ TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video
   settings.rife_model.clear();  // the default: RIFE 4.25
   PanelRig menu(settings, playing(episode(), settings));
   menu.press("Interpolation", "##tabs");
-  menu.choose("Interpolation", "RIFE 4.22 lite");
-  menu.choose("Interpolation", "Off##interpolation");
+  menu.choose("Version", "4.22 lite");
+  menu.choose("Engine", "Off##engine");
   CHECK(menu.running.rife_factor == 0);
   SECTION("the level waiting before: \"Apply\" reloads the video with it") {
-    menu.choose("Interpolation", "RIFE 4.22 lite");
+    menu.choose("Engine", "RIFE");
     CHECK(menu.running.rife_factor == 0);  // the engine loaded is another one: it does not play in its place
     CHECK(menu.text().contains("the RIFE model loads"));
     menu.press(kApply);
@@ -133,7 +133,8 @@ TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video
     CHECK(menu.reopen->rife_factor >= 2);
   }
   SECTION("the level loaded: it plays at once, and play.toml keeps it") {
-    menu.choose("Interpolation", "RIFE 4.25 (recommended)");
+    menu.choose("Engine", "RIFE");
+    menu.choose("Version", "4.25");
     CHECK(menu.running.rife_factor >= 2);
     CHECK(menu.running.rife_model.empty());
     CHECK_FALSE(menu.text().contains("To apply:"));
@@ -148,7 +149,7 @@ TEST_CASE("Menu: the GMFSS version, under GMFSS alone and when there is a choice
   SECTION("another version reloads the video with it") {
     PanelRig menu(settings, choices);
     menu.press("Interpolation", "##tabs");
-    menu.choose("GMFSS version", "AnimeRun");
+    menu.choose("Version", "AnimeRun");
     CHECK(menu.running.gmfss_version == GmfssVersion::FortunaUnion);
     CHECK(menu.text().contains("the GMFSS version changes"));
     menu.press(kApply);
@@ -233,7 +234,7 @@ TEST_CASE("Menu: \"Discard changes\" takes an Auto stage box back with the chain
   REQUIRE(settings.preset == Preset::Auto);
   REQUIRE(settings.upscale);
   PanelRig menu(settings, playing(episode(), settings));
-  menu.press("Auto: sharper picture");
+  menu.press("Auto: sharper picture", "##auto");
   REQUIRE(menu.text().contains("To apply:"));
   CHECK(menu.running == settings);  // nothing of it before "Apply": the next video keeps SPAN
   SECTION("Discard changes") {
@@ -264,7 +265,7 @@ TEST_CASE("Menu: the working resolution is that of the chain shown, with upscali
   choices.default_model = kDefaultModelFile;
   PanelRig menu(playing, choices);
   menu.page(1, "Upscaling");
-  menu.choose("Working resolution", "480p");
+  menu.choose("Resolution", "480p");
   menu.press(kApply);
   REQUIRE(menu.reopen);
   CHECK(menu.reopen->upscale == playing.upscale);
@@ -286,12 +287,12 @@ TEST_CASE("Menu: a right click takes back CUDA's precision and the interface's l
   // Tall enough for the box of the precision, at the bottom of its page, to be on screen.
   PanelRig menu(playing, choices, test::RigWindow{.size = {1912.0F, 3000.0F}});
   menu.page(1, "Upscaling");
-  menu.reset("Precision");
+  menu.reset("Precision", "##filter");
   menu.press(kApply);
   REQUIRE(menu.reopen);
   CHECK(menu.reopen->span_precision == PrecisionTier::Balanced);
   menu.page(0, "Application");
-  menu.reset("Interface language");
+  menu.reset("Language");
   CHECK(menu.running.language == PlaySettings{}.language);
 }
 
@@ -312,7 +313,7 @@ TEST_CASE("Menu: the anime grade has its box, and greys its settings when it is 
   const auto move_all = [&menu] {
     menu.press("Defaults##couleurs");
     menu.press("Defaults##lut");
-    menu.press("Bright lights (experimental)", "##luminosite");
+    menu.press("Bright lights (experimental)");
   };
   move_all();
   CHECK(menu.running == settings);
@@ -390,9 +391,9 @@ TEST_CASE("Menu: back from another upscaler, AnimeJaNai is the model it recommen
   CAPTURE(settings.natural_lines, other);
   PanelRig menu(settings, playing(offered, settings));
   menu.press("Upscaling", "##tabs");
-  menu.choose("Upscaling", other);
+  menu.choose("Engine", other);
   REQUIRE(menu.text().contains("To apply:"));
-  menu.choose("Upscaling", "AnimeJaNai (recommended)");
+  menu.choose("Engine", "AnimeJaNai");
   // The model that plays, neither softer nor crisper: nothing to reload.
   CHECK_FALSE(menu.text().contains("To apply:"));
   CHECK(menu.running == settings);
@@ -466,7 +467,7 @@ TEST_CASE("Menu: a battery slow to answer does not hold the window's thread", "[
   const auto draw = [&] {
     ImGui::NewFrame();
     ImGui::Begin("Calibration box");
-    calibration_section(draft, SettingsChoices{}, note, actions);
+    calibration_rows(draft, SettingsChoices{}, note, actions);
     ImGui::End();
     ImGui::EndFrame();
   };
@@ -630,7 +631,7 @@ TEST_CASE("Menu: \"Undo\" names the setting that was changed", "[app][settings][
   const PlaySettings settings = with_preset_chain(PlaySettings{}, episode());
   PanelRig menu(settings, playing(episode(), settings));
   SECTION("an Auto stage box, which rebuilds the chain") {
-    menu.press("Auto: sharper picture");
+    menu.press("Auto: sharper picture", "##auto");
     CHECK(menu.text().contains("Undo: Auto: sharper picture"));
   }
   SECTION("\"Reset all settings\"") {
@@ -648,15 +649,12 @@ TEST_CASE("Menu: \"Undo\" names the setting that was changed", "[app][settings][
 TEST_CASE("Menu: the strengths of the stabilization agree with it in French", "[app][settings][panel]") {
   const FrenchUi french;
   PlaySettings settings;
-  for (const auto& [level, name] :
-       {std::pair{TemporalFix::Off, "Désactivée"}, std::pair{TemporalFix::Light, "Légère"},
-        std::pair{TemporalFix::Normal, "Normale"}, std::pair{TemporalFix::Strong, "Forte"}}) {
-    settings.temporal_fix = level;
-    PanelRig menu(settings, playing(episode(), settings));
-    menu.category(1);
-    menu.press(i18n::tr("Upscaling"), "##tabs");
-    CHECK(menu.text().contains(std::format("Stabilisation temporelle {{ {} }}", name)));
-  }
+  PanelRig menu(settings, playing(episode(), settings));
+  menu.category(1);
+  menu.press(i18n::tr("Upscaling"), "##tabs");
+  const std::string shown = menu.text();
+  for (const char* name : {"Aucune", "Légère", "Normale", "Forte"})
+    CHECK(shown.contains(std::format("[ {} ]", name)));
 }
 
 TEST_CASE("Menu: the statistics name the key [keys] binds to them", "[app][settings][panel]") {
@@ -729,6 +727,63 @@ TEST_CASE("Menu: a folder refused after the menu closed says why when it opens a
   menu.category(0);
   CHECK(menu.text().contains("This is a file, not a folder."));
   CHECK(menu.running.screenshot_dir.empty());
+}
+
+TEST_CASE("Menu: a few short choices stay side by side as buttons, in both languages",
+          "[app][settings][panel]") {
+  const bool in_french = GENERATE(false, true);
+  std::optional<FrenchUi> french;
+  if (in_french) french.emplace();
+  const float width = GENERATE(700.0F, 1100.0F, 1440.0F, 1920.0F);
+  CAPTURE(in_french, width);
+  PlaySettings playing;
+  playing.preset = Preset::Custom;
+  playing.model = std::string(kSpanCatalogue[3]);
+  playing.rife_factor = 2;
+  SettingsChoices choices = episode();
+  choices.models.assign(kSpanCatalogue.begin(), kSpanCatalogue.end());
+  choices.default_model = kDefaultModelFile;
+  choices.rife_models = {std::string(kRife422LiteFile), std::string(kRife425File)};
+  choices.rife_available = true;
+  PanelRig menu(playing, choices, test::RigWindow{.size = {width, 810.0F}});
+  const auto buttons = [&](std::initializer_list<const char*> names) {
+    std::string row;
+    for (const char* name : names) row += std::format("{}[ {} ]", row.empty() ? "" : " ", i18n::tr(name));
+    INFO(row);
+    CHECK(menu.text().contains(row));
+  };
+  menu.page(1, i18n::tr("General"));
+  buttons({"Auto", "On", "Off"});
+  menu.page(1, i18n::tr("Upscaling"));
+  buttons({"Performance", "Balanced"});
+  buttons({"Standard", "Sharper"});
+  menu.page(1, i18n::tr("Interpolation"));
+  buttons({"Steady", "Highest rate"});
+}
+
+TEST_CASE("Menu: a press on a button of AnimeJaNai changes its variant, not its lines",
+          "[app][settings][panel]") {
+  PlaySettings playing;
+  playing.preset = Preset::Custom;
+  playing.model = std::string(kSpanCatalogue[3]);
+  SettingsChoices choices = episode();
+  choices.models.assign(kSpanCatalogue.begin(), kSpanCatalogue.end());
+  choices.default_model = kDefaultModelFile;
+  PanelRig menu(playing, choices);
+  menu.page(1, "Upscaling");
+  menu.press("Balanced", "##Variant");
+  menu.press(kApply);
+  REQUIRE(menu.reopen);
+  CHECK(menu.reopen->model == kSpanCatalogue[2]);
+}
+
+TEST_CASE("Menu: a press on a swatch takes its accent", "[app][settings][panel]") {
+  PanelRig menu(PlaySettings{}, SettingsChoices{});
+  menu.page(0, "Application");
+  // The theme's own colour, blue and violet: cyan is the theme's, shown once.
+  menu.press_swatch("Accent", 2);
+  CHECK(menu.running.accent == AccentColor::Violet);
+  CHECK(menu.text().contains("Violet"));
 }
 
 }  // namespace kirari::app::play

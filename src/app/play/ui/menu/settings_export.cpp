@@ -14,8 +14,10 @@
 
 #include <imgui.h>
 
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
+#include "app/play/ui/screen_frame.h"
 #include "app/play/ui/text_fit.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/source_fit.h"
@@ -155,13 +157,39 @@ bool propose_name(ExportDraft& draft, const NameQuestion& asked) {
 
 // --- Chain and encoding ---
 
-// A neutral collapsing header: the full accent made it more striking than the Export button.
-bool neutral_header(const char* label) {
-  ImGui::PushStyleColor(ImGuiCol_Header, theme::colors().raised);
-  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme::colors().raised_hover);
-  ImGui::PushStyleColor(ImGuiCol_HeaderActive, theme::colors().raised_active);
-  const bool open = ImGui::CollapsingHeader(label);
-  ImGui::PopStyleColor(3);
+// A folded part of the page, as wide as its boxes: ImGui's own header goes past them on both sides. Neutral:
+// in the accent, it was more striking than the Export button.
+bool fold(const char* label) {
+  const float u = theme::unit();
+  const bool rows = panel::wants_rows();
+  const ImGuiID id = ImGui::GetID(label);
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  const ImVec2 size{std::max(ImGui::GetContentRegionAvail().x, 1.0F),
+                    std::max((rows ? theme::look().row_least : 32.0F) * u, ImGui::GetFrameHeight())};
+  bool open = ImGui::TreeNodeGetOpen(id);
+  if (ImGui::InvisibleButton(label, size, ImGuiButtonFlags_EnableNav)) {
+    open = !open;
+    ImGui::TreeNodeSetOpen(id, open);
+  }
+  const theme::Palette& c = theme::colors();
+  const float round = (rows ? theme::look().group_round : 6.0F) * u;
+  const ImVec2 end{at.x + size.x, at.y + size.y};
+  // The ground of a group, where the theme gives them one.
+  const ImVec4 rest = rows && c.surface.w > 0.02F ? c.surface : c.raised;
+  ImDrawList* list = ImGui::GetWindowDrawList();
+  list->AddRectFilled(at, end, ImGui::GetColorU32(ImGui::IsItemHovered() ? c.raised_hover : rest), round);
+  if (theme::look().group_edge > 0.0F)
+    list->AddRect(at, end, ImGui::GetColorU32(c.line), round, ImDrawFlags_None, theme::look().group_edge * u);
+  // The arrow points down once open.
+  const ImVec2 middle{at.x + 18.0F * u, at.y + size.y * 0.5F};
+  const float half = 4.5F * u;
+  const ImVec2 from = open ? ImVec2(-half, -half * 0.5F) : ImVec2(-half * 0.5F, -half);
+  const ImVec2 tip = open ? ImVec2(0.0F, half * 0.5F) : ImVec2(half * 0.5F, 0.0F);
+  const ImVec2 to = open ? ImVec2(half, -half * 0.5F) : ImVec2(-half * 0.5F, half);
+  for (const ImVec2 point : {from, tip, to}) list->PathLineTo({middle.x + point.x, middle.y + point.y});
+  list->PathStroke(ImGui::GetColorU32(ImGuiCol_Text), 1.6F * u);
+  list->AddText({at.x + 34.0F * u, at.y + std::floor((size.y - ImGui::GetFontSize()) * 0.5F)},
+                ImGui::GetColorU32(ImGuiCol_Text), label);
   return open;
 }
 
@@ -178,14 +206,14 @@ void chain_headers(ExportJob& job, const SettingsChoices& choices) {
     return *chain_choices;
   };
   panel::state().exporting = true;
-  if (neutral_header(i18n::tr("Upscaling"))) {
+  if (fold(i18n::tr("Upscaling"))) {
     ImGui::PushID("export-image");
     image_tab(job.chain, unbound());
     upscale_advanced(job.chain, unbound());
     panel::end_group();  // the open box is a child window: it closes before PopID
     ImGui::PopID();
   }
-  if (neutral_header(i18n::tr("Interpolation"))) {
+  if (fold(i18n::tr("Interpolation"))) {
     ImGui::PushID("export-fluidity");
     fluidity_tab(job.chain, unbound(), true);
     motion_advanced(job.chain, unbound(), true);
@@ -193,18 +221,6 @@ void chain_headers(ExportJob& job, const SettingsChoices& choices) {
     ImGui::PopID();
   }
   panel::state().exporting = false;
-}
-
-const char* range_label(ExportRange range) {
-  switch (range) {
-    case ExportRange::Auto:
-      return i18n::tr("Auto");
-    case ExportRange::Hdr10:
-      return i18n::tr("HDR10");
-    case ExportRange::Sdr:
-      return i18n::tr("SDR");
-  }
-  return "";
 }
 
 // Playback grades each source frame before the warp; the export grades each output frame, interpolated ones
@@ -223,15 +239,15 @@ void grade_section(ExportJob& job, bool source_hdr) {
   ImGui::BeginDisabled(source_hdr);
   panel::checkbox(i18n::tr("Grade the export"), &job.chain.grade);
   ImGui::BeginDisabled(!job.chain.grade);
-  if (panel::combo(i18n::tr("Dynamic range"), range_label(job.range))) {
-    for (int i = 0; i < kExportRangeCount; ++i) {
-      const auto range = static_cast<ExportRange>(i);
-      ImGui::BeginDisabled(!export_range_allowed(range, job.codec));
-      if (panel::option(range_label(range), range == job.range)) job.range = range;
-      ImGui::EndDisabled();
-    }
-    ImGui::EndCombo();
-  }
+  // H.264 only has 8 bits: HDR10 cannot be taken with it.
+  std::array<panel::Option<ExportRange>, kExportRangeCount> ranges{{
+      {.value = ExportRange::Auto, .name = i18n::tr("Auto")},
+      {.value = ExportRange::Hdr10, .name = i18n::tr("HDR10")},
+      {.value = ExportRange::Sdr, .name = i18n::tr("SDR")},
+  }};
+  for (auto& range : ranges) range.offered = export_range_allowed(range.value, job.codec);
+  panel::choice(i18n::tr("Dynamic range"), job.range, ExportRange(job.range),
+                std::span<const panel::Option<ExportRange>>(ranges), {});
   ImGui::EndDisabled();
   ImGui::EndDisabled();
   if (source_hdr) {
@@ -291,23 +307,22 @@ void left_out_note(const std::string& tracks) {
 // The codec, the quality and the fixed frame rate of the exported file.
 void encoding_section(ExportJob& job, double source_fps) {
   section(i18n::tr("Encoding"));
-  if (panel::combo(i18n::tr("Codec"), codec_label(job.codec))) {
-    for (int i = 0; i < exporter::kCodecCount; ++i) {
-      const auto codec = static_cast<exporter::Codec>(i);
-      if (panel::option(codec_label(codec), codec == job.codec)) job.codec = codec;
-    }
-    ImGui::EndCombo();
-  }
+  const std::array<panel::Option<exporter::Codec>, exporter::kCodecCount> codecs{{
+      {exporter::Codec::Hevc, "HEVC", codec_note(exporter::Codec::Hevc)},
+      {exporter::Codec::Av1, "AV1", codec_note(exporter::Codec::Av1)},
+      {exporter::Codec::H264, "H.264", codec_note(exporter::Codec::H264)},
+      {exporter::Codec::Lossless, "FFV1", codec_note(exporter::Codec::Lossless)},
+  }};
+  panel::choice(i18n::tr("Codec"), job.codec, exporter::Codec(job.codec), std::span(codecs), {});
   note(codec_note(job.codec));
-  ImGui::BeginDisabled(job.codec == exporter::Codec::Lossless);
-  if (panel::combo(i18n::tr("Quality"), quality_label(job.quality))) {
-    for (int i = 0; i < exporter::kQualityCount; ++i) {
-      const auto quality = static_cast<exporter::Quality>(i);
-      if (panel::option(quality_label(quality), quality == job.quality)) job.quality = quality;
-    }
-    ImGui::EndCombo();
-  }
-  ImGui::EndDisabled();
+  const std::array<panel::Option<exporter::Quality>, exporter::kQualityCount> qualities{{
+      {exporter::Quality::VeryHigh, i18n::tr("Very high##quality")},
+      {exporter::Quality::High, i18n::tr("High##quality")},
+      {exporter::Quality::Standard, i18n::tr("Standard")},
+  }};
+  panel::choice(i18n::tr("Quality"), job.quality, exporter::Quality(job.quality), std::span(qualities),
+                {.unavailable = panel::unless(job.codec != exporter::Codec::Lossless,
+                                              i18n::tr("this codec loses nothing"))});
   if (job.codec != exporter::Codec::Lossless)
     note(i18n::tr(
         "Very high aims for a picture identical to playback; High and Standard make smaller files."));
@@ -340,6 +355,7 @@ OutputState output_state(const OutputQuestion& asked) {
 // --- The tab ---
 
 void export_experimental_note() {
+  if (!panel::wants_rows()) ImGui::Dummy({0.0F, ImGui::GetFontSize() * 0.3F});  // no row of tabs above it
   note(i18n::tr("The export is not finished yet: a file can come out wrong or the export can stop."));
   panel::badge(i18n::tr("Experimental"), theme::colors().warn);
 }
@@ -364,7 +380,8 @@ void export_button(ExportDraft& draft, std::vector<Input>& actions) {
   if (!draft.ready) return;
   const ExportDraft::Ready& ready = *draft.ready;
   ImGui::BeginDisabled(ready.blocked);
-  if (panel::button(export_button_label(draft))) actions.emplace_back(StartExport{.job = ready.job});
+  if (accent_button(export_button_label(draft), {0.0F, 0.0F}))
+    actions.emplace_back(StartExport{.job = ready.job});
   ImGui::EndDisabled();
 }
 
@@ -472,9 +489,11 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
                                    .blocked = !checked || !draft.problem.empty() || size_problem.has_value()};
 
   panel::advanced_header();
+  section(i18n::tr("Picture chain"));
   if (panel::button(i18n::tr("Use the playback settings"))) draft.taken = job.chain = running;
   note(job.chain == running ? i18n::tr("Same engines and settings as playback, with no skipped frame.")
                             : i18n::tr("The export's own settings below differ from playback's."));
+  panel::end_group();
   chain_headers(job, choices);
 }
 

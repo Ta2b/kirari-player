@@ -112,6 +112,7 @@ inline bool button(const char* label) {
   return ImGui::Button(label_width(label) <= room + kPixel ? label : broken_label(label, room).c_str());
 }
 inline bool checkbox(const char* label, bool* value) {
+  if (rows_open()) return switch_row(label, *value);
   const float room = ImGui::GetContentRegionAvail().x - toggle_size().x -
                      ImGui::GetStyle().ItemInnerSpacing.x - 2.0F * theme::unit();
   const std::string shown = label_width(label) <= room + kPixel ? label : broken_label(label, room);
@@ -270,6 +271,14 @@ inline float label_column(float text) {
   return std::max(storage->GetFloat(used), text);
 }
 
+// Where a field would start after this label, from the left of its box or its cell: its label column, which a
+// label that finds no place in it does not widen.
+inline float label_end(const std::string& shown) {
+  const int column = ImGui::GetCurrentTable() != nullptr ? ImGui::TableGetColumnIndex() : -1;
+  const float used = ImGui::GetStateStorage()->GetFloat(ImGui::GetID(column) + 1U);
+  return std::max(used, ImGui::CalcTextSize(shown.c_str()).x) + ImGui::GetStyle().ItemSpacing.x * 2.0F;
+}
+
 // A setting row starts: if the draft changed since the previous one, it is the one that changed it
 // (State::changed_label). Called by left() and check(); empty label to close the page.
 inline void note_row(const char* label) {
@@ -280,17 +289,23 @@ inline void note_row(const char* label) {
   st.row_label = french_spaces(std::string(whole.substr(0, whole.find("##"))));
 }
 
+// The row's name where its label alone would not tell it: "Engine", in two boxes.
+inline void rename_row(const char* name) {
+  if (ImGui::GetIO().UserData != nullptr) state().row_label = french_spaces(name);
+}
+
 // A field's label on the left, in a column as in Dolphin, and the field right after: returns the hidden
-// identifier to pass to the widget, `panel::begin_combo(panel::left(label).c_str(), …)`. Outside a box (the
-// assistant), the label stays to the right of the field, as ImGui draws it.
-inline std::string left(const char* label) {
+// identifier to pass to the widget, `panel::begin_combo(panel::left(label).c_str(), …)`. The same in a box
+// and in the assistant. preview: the choice a list will show, for a row to give it more room when it is long.
+inline std::string left(const char* label, const char* preview = nullptr) {
   note_row(label);
-  if (ImGui::GetIO().UserData == nullptr || !group_open()) return label;
+  if (ImGui::GetIO().UserData == nullptr) return label;
   const std::string_view whole(label);
   const std::string shown = french_spaces(std::string(whole.substr(0, whole.find("##"))));
   if (rows_open()) {
     next_row();
-    row_name(shown);
+    const float wanted = preview != nullptr ? list_width(preview) : 0.0F;
+    row_name(shown, std::max(field_width(), std::min(wanted, row_width() * 0.68F)));
     ImGui::SetNextItemWidth(-1.0F);
     return "##" + std::string(whole);
   }
@@ -309,7 +324,17 @@ inline std::string left(const std::string& label) {
 }
 // A combo box, its label on the left (left).
 inline bool combo(const char* label, const char* preview) {
-  return begin_combo(left(label).c_str(), preview);
+  return begin_combo(left(label, preview).c_str(), preview);
+}
+
+// The button that brings a whole group back to its defaults. In rows, a row of its own that says so: under
+// the last setting, it looked like that setting's.
+inline bool group_reset(const char* name, const char* button_label) {
+  if (rows_open()) {
+    next_row();
+    row_name(french_spaces(name), button_width(button_label));
+  }
+  return button(button_label);
 }
 
 // A line of a combo box (ImGui::Selectable). ImGui's hover took the accent tint of the selected line, barely
@@ -353,7 +378,7 @@ inline void section(const char* title) {
     ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.5F));
     state().group_title = title;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-                        ImVec2(ImGui::GetStyle().WindowPadding.x + 2.0F, ImGui::GetFontSize() * 0.7F));
+                        ImVec2(ImGui::GetStyle().WindowPadding.x + 2.0F, ImGui::GetFontSize()));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0F * theme::unit());
     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::colors().surface);
     if (in_boxes())
@@ -401,7 +426,8 @@ inline void end_grid() {
 
 // Boxes side by side, two per row or one in a narrow page (State::columns): next_box() before each section,
 // end_boxes() at the end.
-inline bool begin_boxes() {
+// first: the width of the first column, against 1 for the second, where its choices need more room.
+inline bool begin_boxes(float first = 1.0F) {
   end_group();
   if (wants_rows()) return true;  // the groups follow each other
   const float gap = ImGui::GetStyle().ItemSpacing.x;
@@ -410,6 +436,10 @@ inline bool begin_boxes() {
       "##encadres", state().columns,
       ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX);
   ImGui::PopStyleVar();
+  if (open && first != 1.0F && state().columns == 2) {
+    ImGui::TableSetupColumn("##first", ImGuiTableColumnFlags_WidthStretch, first);
+    ImGui::TableSetupColumn("##second", ImGuiTableColumnFlags_WidthStretch, 1.0F);
+  }
   state().boxes_open = open;
   return open;
 }
@@ -482,7 +512,7 @@ bool dolphin_slider(const char* id, const std::string& value, const std::string&
     ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, mid - 1.5F * unit),
                                               ImVec2(at.x + width, mid + 1.5F * unit),
                                               ImGui::GetColorU32(ImGuiCol_FrameBgActive), 2.0F * unit);
-  const float grab = (classic ? 10.0F : theme::look().slider.knob) * unit;
+  const float grab = (classic ? 10.0F : theme::look().slider.grab()) * unit;
   ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
   ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0, 0, 0, 0));
   ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0, 0, 0, 0));
