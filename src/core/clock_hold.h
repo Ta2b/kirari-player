@@ -7,13 +7,11 @@
 // gives 97 in motion against 68 over the same minute. Held all the time, that clock takes 149 W on held
 // drawings instead of 52.
 //
-// So it is asked for only when three things last: frames are in motion, the rate is bounded by the card (not
-// by the screen), and the clock is below the one that would be held. And it is given back after a moment: a
-// governor set free often goes at once above the clock held, to 2.7 GHz, for seconds. When it falls again
-// within kSteadyUs, the next hold is twice as long.
+// So it is asked for only when three things last: frames are in motion, the rate is bounded by the
+// card (not by the screen), and the clock is below the one that would be held. Once held, it stays until the
+// motion stops for kCalmUs: letting it go because the rate is now good would lose that rate again.
 #pragma once
 
-#include <algorithm>
 #include <cstdint>
 
 namespace kirari::core {
@@ -28,32 +26,29 @@ struct ClockReading {
 class ClockHold {
  public:
   static constexpr std::int64_t kConfirmUs = 200'000;
-  static constexpr std::int64_t kHoldUs = 300'000;  // the first one, up to kLongestUs
-  static constexpr std::int64_t kLongestUs = 8 * kHoldUs;
-  static constexpr std::int64_t kSteadyUs = 1'000'000;
+  // The first time: a card that has just been loaded takes about a second to raise its clock, then goes above
+  // the one held (the same R9700: 2.5 GHz over the first ten seconds, against 2.2 when held from the start).
+  static constexpr std::int64_t kFirstConfirmUs = 1'500'000;
   static constexpr std::int64_t kCalmUs = 700'000;
   static constexpr unsigned kLowPct = 95;  // of held_mhz: under it, the hold would raise the clock
 
   // Whether the clock is to be held after this reading.
   bool read(std::int64_t now_us, const ClockReading& r) {
     if (r.moving) moved_us_ = now_us;
-    if (held_since_us_ != kNever) {
-      if (now_us - held_since_us_ < hold_us_) return true;
-      held_since_us_ = kNever;
-      freed_us_ = now_us;
-      return false;
-    }
     const bool calm = moved_us_ == kNever || now_us - moved_us_ >= kCalmUs;
+    if (held_) {
+      if (calm) held_ = false;
+      low_since_us_ = kNever;
+      return held_;
+    }
     if (calm || !r.short_of || r.clock_mhz * 100U >= r.held_mhz * kLowPct) {
       low_since_us_ = kNever;
       return false;
     }
     if (low_since_us_ == kNever) low_since_us_ = now_us;
-    if (now_us - low_since_us_ < kConfirmUs) return false;
-    const bool fell_again = freed_us_ != kNever && low_since_us_ - freed_us_ < kSteadyUs;
-    hold_us_ = fell_again ? std::min(2 * hold_us_, kLongestUs) : kHoldUs;
+    if (now_us - low_since_us_ < (was_held_ ? kConfirmUs : kFirstConfirmUs)) return false;
     low_since_us_ = kNever;
-    held_since_us_ = now_us;
+    held_ = was_held_ = true;
     return true;
   }
 
@@ -61,9 +56,8 @@ class ClockHold {
   static constexpr std::int64_t kNever = INT64_MIN;
   std::int64_t moved_us_ = kNever;
   std::int64_t low_since_us_ = kNever;
-  std::int64_t held_since_us_ = kNever;  // kNever: not held
-  std::int64_t freed_us_ = kNever;       // the end of the last hold
-  std::int64_t hold_us_ = kHoldUs;
+  bool held_ = false;
+  bool was_held_ = false;
 };
 
 }  // namespace kirari::core

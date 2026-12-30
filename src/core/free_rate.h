@@ -28,6 +28,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 
 namespace kirari::core {
 
@@ -42,7 +43,9 @@ struct FreeInfo {
 
 class FreeRate {
  public:
-  static constexpr double kMargin = 1.10;
+  // LAB
+  static inline const double kMargin =
+      std::getenv("KIRARI_AB_MARGIN") != nullptr ? std::atof(std::getenv("KIRARI_AB_MARGIN")) : 1.10;
   static constexpr double kPressureStep = 1.12;
   static constexpr double kPressureMax = 2.0;
   static constexpr std::int64_t kCalmUs = 1'000'000;     // without loss before the pressure relaxes
