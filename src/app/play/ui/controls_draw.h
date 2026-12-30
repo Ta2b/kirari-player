@@ -57,6 +57,7 @@ struct UiLook {
   TrackMenu tracks;                         // audio and subtitle track menus
   bool keep_visible = false;                // the settings menu is open: the bar stays
   std::optional<float> bar_right;           // a sheet of settings ends the bar there, in pixels
+  bool console = false;             // it covers the top of the image: a title in a box leaves it the place
   bool covered = false;             // the menu covers the bar, or takes the middle of the image: no bar
   BarPreviews* previews = nullptr;  // thumbnails on hover; null: setting off or video without thumbnails
   std::optional<PreviewTile> next_image;  // the image of the next episode card (next_preview.h)
@@ -68,6 +69,8 @@ struct UiLook {
 
 // Height of the bar at the bottom of the screen, in pixels: subtitles go above it when it is visible.
 float controls_height(ImVec2 window, float scale);
+// Width of what the bar holds along the right edge, in pixels.
+float controls_side(float scale);
 // Height of the title at the top of the screen, in pixels: the measurement lines go below it.
 float title_height(float scale);
 

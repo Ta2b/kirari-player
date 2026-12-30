@@ -7,6 +7,8 @@
 #include <deque>
 #include <string>
 
+#include <imgui.h>
+
 #include "core/log_history.h"
 
 namespace kirari::app::play {
@@ -20,8 +22,9 @@ class LogConsole {
   bool is_open() const { return open_; }
   // It has something to show that its last frame did not have.
   bool due() const { return open_ && (!drawn_ || grown_ || copied_s_ > 0.0F || source_.received() != read_); }
-  // Its window, at the top of the screen, in an ImGui frame.
-  void draw(float scale);
+  // Its window, at the top of the screen, in an ImGui frame. bar: the pixels the playback bar takes on
+  // the right and at the bottom, which it leaves in view while it keeps a few lines.
+  void draw(float scale, ImVec2 bar = {});
 
   // Warnings and errors alone, or every line.
   void show_problems_only(bool only);
@@ -54,6 +57,7 @@ class LogConsole {
   float view_ = 0.0F;     // the height the lines are seen through
   bool follows_ = true;   // the last frame ended on the last line
   float dropped_ = 0.0F;  // the height of the lines dropped since the last frame
+  bool scrolls_ = false;  // the lines go past the window
   bool to_end_ = true;    // the next frame shows the last line
 };
 

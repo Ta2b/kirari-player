@@ -148,7 +148,7 @@ void draw_timeline(Overlay& o, float top) {
 }  // namespace
 
 void draw_minimal(Overlay& o) {
-  draw_title_block(o);
+  if (!o.look.console) draw_title_block(o);
   Acts shown = fit(available(o.view, o.look), o.screen.x, [&](const Acts& acts) { return needed(o, acts); });
   // The column has its own place, whatever the width of the rows; a window too low for it keeps the button.
   const bool column = std::min(o.px(kColumn), o.screen.y - o.px(4.0F * kBlock)) >= o.px(140.0F);

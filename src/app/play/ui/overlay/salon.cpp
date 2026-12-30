@@ -99,10 +99,11 @@ void draw_salon(Overlay& o) {
   const float row = bar_y - o.px(55.0F);
   const float zone_top = row - o.px(kButton * 0.5F);
   if (salon_names_series(o.screen.y / o.pen.scale)) {
-    // The menus open over the name: it leaves them the place instead of showing half its letters.
+    // The menus and the console open over the name: it leaves them the place instead of showing half its
+    // letters.
     static float named = 1.0F;
-    const bool menu_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
-    named = approach(named, menu_open ? 0.0F : 1.0F, ImGui::GetIO().DeltaTime);
+    const bool under = o.look.console || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+    named = approach(named, under ? 0.0F : 1.0F, ImGui::GetIO().DeltaTime);
     const float whole = o.pen.opacity;
     o.pen.opacity *= named;
     if (named > 0.0F) draw_heading(o, margin, right, zone_top - o.px(20.0F));

@@ -77,7 +77,7 @@ void chapter_ticks(const Overlay& o, const Seek& seek, float bar_y) {
 }  // namespace
 
 void draw_breeze(Overlay& o) {
-  title_bar(o);
+  if (!o.look.console) title_bar(o);
 
   const float wide = std::min(o.px(kWidest), o.screen.x - o.px(2.0F * kFoot));
   const ImVec2 min{std::round((o.screen.x - wide) * 0.5F), o.screen.y - o.px(kFoot + kHeight)};

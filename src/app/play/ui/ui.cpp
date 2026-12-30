@@ -626,6 +626,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   shown.chain_note = choices_.stage_note;
   look_.covered = panel_.is_open() && theme::look().place != theme::Place::Side &&
                   theme::look().place != theme::Place::Edge;
+  look_.console = console_.is_open();
   look_.bar_right = panel_.beside_sheet(look_.scale);
   bool drawn = draw_controls(controls_, shown, look_, now_us, actions);
   if (card_shown) drawn = draw_series_card(now_us) || drawn;
@@ -634,7 +635,8 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     draw_panel_over_video(now_us, view, actions);
     drawn = true;
   }
-  drawn |= draw_console();
+  drawn |=
+      draw_console({controls_side(look_.scale), controls_height(ImGui::GetIO().DisplaySize, look_.scale)});
   hover_waiting_ = ImGui::IsAnyItemHovered();
   end_frame(now_us);
   ++serial_;
@@ -678,9 +680,9 @@ void PlayerUi::draw_panel_over_video(std::int64_t now_us, const ControlsView& vi
   look_.keep_visible = panel_.is_open();  // closed by its cross
 }
 
-bool PlayerUi::draw_console() {
+bool PlayerUi::draw_console(ImVec2 bar) {
   if (!console_.is_open()) return false;
-  console_.draw(look_.scale);
+  console_.draw(look_.scale, bar);
   console_drawn_ = true;
   return true;
 }

@@ -222,8 +222,8 @@ class PlayerUi {
   };
   StyledFor styled_;
   LogConsole console_;
-  bool console_drawn_ = false;  // in the last composed frame: a screen of its own leaves it out
-  bool draw_console();          // true if it is on screen
+  bool console_drawn_ = false;         // in the last composed frame: a screen of its own leaves it out
+  bool draw_console(ImVec2 bar = {});  // true if it is on screen; bar: LogConsole::draw
   SettingsPanel panel_;
   bool panel_drawn_ = false;  // the panel was in the last composed frame
   PlaySettings running_;

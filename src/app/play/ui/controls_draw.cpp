@@ -226,6 +226,10 @@ float controls_height(ImVec2 window, float scale) {
   return reserve(window, scale).bottom * scale;
 }
 
+float controls_side(float scale) {
+  return reserve({}, scale).side * scale;
+}
+
 float title_height(float scale) {
   return reserve({}, scale).top * scale;
 }

@@ -22,9 +22,10 @@ namespace {
 constexpr float kMargin = 12.0F;
 constexpr float kPad = 12.0F;
 constexpr float kLeastHeight = 220.0F;
+constexpr float kLeastOverBar = 150.0F;
 constexpr float kHeightShare = 0.55F;
 constexpr float kRowGap = 2.0F;
-constexpr float kPaneFill = 0.85F;
+constexpr float kPaneFill = 0.97F;
 constexpr float kCopiedS = 2.0F;
 // The palettes have no colour for an error: this red reads on all their backgrounds, which are dark.
 constexpr ImVec4 kErrorInk = theme::rgb(0xFF8A80);
@@ -105,13 +106,14 @@ std::string LogConsole::text() const {
 
 // --- Window ---
 
-void LogConsole::draw(float scale) {
+void LogConsole::draw(float scale, ImVec2 bar) {
   const float s = scale;
   const ImVec2 screen = ImGui::GetIO().DisplaySize;
-  const float room = screen.y - 2.0F * kMargin * s;
+  const float whole = screen.y - 2.0F * kMargin * s;
+  const float room = whole - bar.y >= kLeastOverBar * s ? whole - bar.y : whole;
   ImGui::SetNextWindowPos({kMargin * s, kMargin * s});
   ImGui::SetNextWindowSize(
-      {std::max(screen.x - 2.0F * kMargin * s, 1.0F),
+      {std::max(screen.x - bar.x - 2.0F * kMargin * s, 1.0F),
        std::max(std::min(std::max(screen.y * kHeightShare, kLeastHeight * s), room), 1.0F)});
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {kPad * s, kPad * s});
   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::look().popup_round * s);
@@ -163,6 +165,7 @@ void LogConsole::draw_buttons() {
                           "videos, they only give the file names. For a bug, \"Report a problem\" "
                           "(General > Application) also gives your card and your settings."));
   }
+  if (ImGui::GetWindowHeight() >= kLeastHeight * theme::unit()) ImGui::Spacing();
   if (pressed == 0 || pressed == 1) show_problems_only(pressed == 1);
   if (pressed == 2) {
     ImGui::SetClipboardText(text().c_str());
@@ -173,8 +176,13 @@ void LogConsole::draw_buttons() {
 
 void LogConsole::draw_rows() {
   const float gap = kRowGap * theme::unit();
+  // The bar keeps its place, for the lines to keep their breaks, and shows once there is something to scroll.
+  for (const ImGuiCol slot :
+       {ImGuiCol_ScrollbarGrab, ImGuiCol_ScrollbarGrabHovered, ImGuiCol_ScrollbarGrabActive})
+    ImGui::PushStyleColor(slot, scrolls_ ? ImGui::GetStyleColorVec4(slot) : ImVec4{});
   ImGui::BeginChild("##lines", {0.0F, 0.0F}, ImGuiChildFlags_None,
                     ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysVerticalScrollbar);
+  scrolls_ = ImGui::GetScrollMaxY() > 0.0F;
   const float times = ImGui::CalcTextSize("00:00:00").x + ImGui::GetFontSize();
   const float wrap = std::max(ImGui::GetContentRegionAvail().x - times, ImGui::GetFontSize());
   const float view = ImGui::GetWindowHeight();
@@ -216,6 +224,7 @@ void LogConsole::draw_rows() {
     if (at_end) ImGui::SetScrollHereY(1.0F);
   }
   ImGui::EndChild();
+  ImGui::PopStyleColor(3);
 }
 
 }  // namespace kirari::app::play
