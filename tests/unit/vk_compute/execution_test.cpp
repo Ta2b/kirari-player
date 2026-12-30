@@ -194,8 +194,8 @@ TEST_CASE("execution: pieces go beside the commands that wait", "[vk_compute][ex
   };
   // Three dispatches in a row, and two pieces of which the second one reads what the first one writes: the
   // two barriers of the row are enough.
-  const auto row = [&](std::vector<Recorder::Piece> pieces) {
-    return record(rig, [&, pieces](Recorder& r) -> Done {
+  const auto row = [&](const std::vector<Recorder::Piece>& pieces) {
+    return record(rig, [&](Recorder& r) -> Done {
       r.beside(pieces);
       if (auto ok = transfer(rig, r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
       if (auto ok = transfer(rig, r, TransferOp::PqEotf, middle.view, dst.view); !ok) return ok;
