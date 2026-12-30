@@ -152,6 +152,7 @@ void Recorder::barrier() {
   context_->fn().vkCmdPipelineBarrier(recording_->command_buffer_, kWorkStages, kWorkStages, 0, 1, &memory, 0,
                                       nullptr, 0, nullptr);
   ++recording_->barriers_;
+  alone_ = true;
   touched_.clear();
   touched_images_ = false;
   touched_all_ = false;
@@ -283,7 +284,7 @@ Done Recorder::dispatch(const Pipeline& pipeline, std::span<const BufferView> bu
   if (order == DispatchOrder::AfterPrevious && depends(buffers, !images.empty(), writes)) barrier();
   if (auto ok = launch(pipeline, buffers, images, push, groups); !ok) return ok;
   touch(buffers, images.empty() ? 0 : images_key, writes);
-  return {};
+  return accompany();
 }
 
 Done Recorder::dispatch_reaching(const Pipeline& pipeline, const Reached& reached,
@@ -312,6 +313,31 @@ Done Recorder::dispatch_reaching(const Pipeline& pipeline, const Reached& reache
   if (depends(views, false, writes)) barrier();
   if (auto ok = launch(pipeline, {}, {}, push, groups); !ok) return ok;
   touch(views, 0, writes);
+  return accompany();
+}
+
+void Recorder::beside(std::vector<Piece> pieces) {
+  std::ranges::reverse(pieces);
+  pieces_ = std::move(pieces);
+}
+
+Done Recorder::accompany() {
+  if (!alone_ || pieces_.empty()) return {};
+  alone_ = false;
+  const Piece piece = std::move(pieces_.back());
+  pieces_.pop_back();
+  // What the piece records has no company of its own.
+  std::vector<Piece> others = std::exchange(pieces_, {});
+  Done done = piece(*this);
+  pieces_ = std::move(others);
+  return done;
+}
+
+Done Recorder::settle() {
+  while (!pieces_.empty()) {
+    alone_ = true;
+    if (auto ok = accompany(); !ok) return ok;
+  }
   return {};
 }
 

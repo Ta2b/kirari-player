@@ -188,29 +188,17 @@ Done GmfssIfnet::record_found(Recorder& recorder, int k) const {
   return record_ifnet_found_matrix(pipelines_, recorder, textures_, k, layer.out, layer.last, layer.last_cut);
 }
 
-Done GmfssIfnet::record() {
-  for (std::size_t i = 0; i <= kBlocks; ++i) {
-    const int k = static_cast<int>(i);
-    auto made = gmfss_recording(context_, memory_, [&](Recorder& r) -> Done {
-      if (k > 0)
-        if (auto ok = record_found(r, k - 1); !ok) return ok;
-      return i < kBlocks ? record_entry(r, k) : record_ifnet_image(pipelines_, r, textures_, image_);
-    });
-    if (!made) return std::unexpected(std::move(made.error()));
-    between_[i] = std::move(*made);
-  }
-  return {};
-}
-
-Done GmfssIfnet::submit(BackendQueue& queue) {
+Done GmfssIfnet::record(Recorder& recorder) const {
   for (std::size_t i = 0; i < kBlocks; ++i) {
-    if (auto ok = queue.submit(*between_[i]); !ok) return ok;
-    Layer& layer = layers_[i];
-    auto network = layer.network->net().recording(std::span(&layer.in, 1), std::span(&layer.out, 1));
-    if (!network) return std::unexpected(network.error());
-    if (auto ok = queue.submit(**network); !ok) return ok;
+    const int k = static_cast<int>(i);
+    const Layer& layer = layers_[i];
+    if (auto ok = record_entry(recorder, k); !ok) return ok;
+    if (auto ok = layer.network->net().record_in(recorder, std::span(&layer.in, 1), std::span(&layer.out, 1));
+        !ok)
+      return ok;
+    if (auto ok = record_found(recorder, k); !ok) return ok;
   }
-  return queue.submit(*between_[kBlocks]);
+  return record_ifnet_image(pipelines_, recorder, textures_, image_);
 }
 
 }  // namespace kirari::gpu::vk

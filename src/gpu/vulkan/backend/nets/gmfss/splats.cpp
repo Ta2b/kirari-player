@@ -19,7 +19,8 @@ constexpr VkDeviceSize kEntry = 2 * kWord;  // of the index: a source and its we
 constexpr std::uint32_t kWordChannels = 8;  // of the features, read by words of sixteen bytes
 
 // The groups of the shaders.
-constexpr std::uint32_t kSources = 256, kAcross = 32, kDown = 4, kPass = 32;
+constexpr std::uint32_t kSources = 256, kAcross = 32, kFeaturesAcross = 8, kDown = 4, kPass = 64;
+constexpr std::uint32_t kBands = 4;  // of the features of the first level, half as many at the next one
 
 struct IndexPush {
   std::uint32_t width;
@@ -31,6 +32,7 @@ struct FeaturesPush {
   std::uint32_t height;
   std::uint32_t words;
   std::uint32_t side;
+  std::uint32_t first;
 };
 
 int feature_channels(std::size_t level) {
@@ -57,17 +59,6 @@ class Laid {
  private:
   VkDeviceSize size_ = 0;
   std::vector<BufferView*> views_;
-};
-
-// Kernels that write apart: only the first one waits for what precedes them.
-class Apart {
- public:
-  DispatchOrder next() {
-    return std::exchange(first_, false) ? DispatchOrder::AfterPrevious : DispatchOrder::BesidePrevious;
-  }
-
- private:
-  bool first_ = true;
 };
 
 }  // namespace
@@ -128,44 +119,60 @@ Done GmfssSplats::record_instant(Recorder& recorder, PipelineCache& pipelines, c
                      {}, {}, {1, 1, 1});
 }
 
-Done GmfssSplats::record(Recorder& recorder, PipelineCache& pipelines,
-                         const std::array<Side, 2>& sides) const {
-  if (auto ok = recorder.fill(counts_, 0); !ok) return ok;
-  const auto size = [&](std::size_t level) {
-    return std::array{static_cast<std::uint32_t>(width_ >> level),
-                      static_cast<std::uint32_t>(height_ >> level)};
-  };
-  gmflow::Chain chain(recorder, pipelines);
-  Apart indices;
+std::vector<Recorder::Piece> GmfssSplats::pieces(PipelineCache& pipelines,
+                                                 const std::array<Side, 2>& sides) const {
+  std::vector<Recorder::Piece> pieces{[this](Recorder& r) { return r.fill(counts_, 0); }};
   for (std::uint32_t side = 0; side < 2; ++side) {
     for (std::size_t level = 0; level < kLevels; ++level) {
-      const auto [w, h] = size(level);
-      const Index& to = index_[side][level];
-      chain.run("gmfss_index", {},
-                std::array{sides[side].motions[level], sides_, to.counts, to.listed, to.heads, to.chained},
-                IndexPush{.width = w, .height = h, .side = side}, {groups_for(w * h, kSources), 1, 1},
-                indices.next());
+      pieces.push_back([=, this, &pipelines, motion = sides[side].motions[level]](Recorder& r) {
+        const auto [w, h] = size(level);
+        const Index& to = index_[side][level];
+        return gmflow::Chain(r, pipelines)
+            .run("gmfss_index", {}, std::array{motion, sides_, to.counts, to.listed, to.heads, to.chained},
+                 IndexPush{.width = w, .height = h, .side = side}, {groups_for(w * h, kSources), 1, 1})
+            .done();
+      });
     }
   }
-  Apart sums;
   for (std::uint32_t side = 0; side < 2; ++side) {
     for (std::size_t level = 0; level < kLevels; ++level) {
-      const auto [w, h] = size(level);
-      const auto channels = static_cast<std::uint32_t>(feature_channels(level));
-      const Index& from = index_[side][level];
-      chain.run("gmfss_sum_features", {},
-                std::array{from.counts, from.listed, from.heads, from.chained, sides[side].features[level],
-                           grid_[1 + level]},
-                FeaturesPush{.width = w, .height = h, .words = channels / kWordChannels, .side = side},
-                {groups_for(w, kAcross), groups_for(h, kDown), groups_for(channels, kPass)}, sums.next());
+      const std::uint32_t rows = groups_for(size(level)[1], kDown), band = groups_for(rows, kBands >> level);
+      for (std::uint32_t first = 0; first < rows; first += band) {
+        pieces.push_back([=, this, &pipelines, features = sides[side].features[level]](Recorder& r) {
+          const auto [w, h] = size(level);
+          const auto channels = static_cast<std::uint32_t>(feature_channels(level));
+          const Index& from = index_[side][level];
+          // The bands and the sides write apart.
+          return gmflow::Chain(r, pipelines)
+              .run(
+                  "gmfss_sum_features", {},
+                  std::array{from.counts, from.listed, from.heads, from.chained, features, grid_[1 + level]},
+                  FeaturesPush{.width = w,
+                               .height = h,
+                               .words = channels / kWordChannels,
+                               .side = side,
+                               .first = first * kDown},
+                  {groups_for(w, kFeaturesAcross), std::min(band, rows - first), groups_for(channels, kPass)})
+              .done();
+        });
+      }
     }
-    const auto [w, h] = size(0);
+  }
+  return pieces;
+}
+
+Done GmfssSplats::record_images(Recorder& recorder, PipelineCache& pipelines,
+                                const std::array<Side, 2>& sides) const {
+  gmflow::Chain chain(recorder, pipelines);
+  const auto [w, h] = size(0);
+  for (std::uint32_t side = 0; side < 2; ++side) {
     const Index& from = index_[side][0];
+    // The two sides write apart.
     chain.run(
         "gmfss_sum_images", gmflow::flag(images_by_pixel_),
         std::array{from.counts, from.listed, from.heads, from.chained, sides[side].image, middle_, grid_[0]},
         IndexPush{.width = w, .height = h, .side = side}, {groups_for(w, kAcross), groups_for(h, kDown), 1},
-        sums.next());
+        side == 0 ? DispatchOrder::AfterPrevious : DispatchOrder::BesidePrevious);
   }
   return chain.done();
 }

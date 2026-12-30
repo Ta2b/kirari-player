@@ -194,6 +194,14 @@ class Recorder {
   Done dispatch_reaching(const Pipeline& pipeline, const Reached& reached, std::span<const std::byte> push,
                          std::array<std::uint32_t, 3> groups);
 
+  // Work that nothing recorded next waits for, before settle(): one piece goes beside the first command after
+  // each barrier, to occupy what small dispatches leave of the card until the next barrier. A piece waits for
+  // what it reads, like any command: those that follow each other find the barrier between them.
+  using Piece = std::function<Done(Recorder&)>;
+  void beside(std::vector<Piece> pieces);
+  // Records the pieces that remain.
+  Done settle();
+
   // Fills the view with value at each execution (offset and size multiples of 4), after a barrier if a
   // command since the last one has touched the range.
   Done fill(const BufferView& view, std::uint32_t value);
@@ -240,6 +248,8 @@ class Recorder {
              std::uint64_t writes = ~std::uint64_t{0});
   // Memory barrier on everything before, if something touched remains.
   void barrier();
+  // The next piece of beside(), if a barrier has just been placed.
+  Done accompany();
   Done check_view(const BufferView& view, std::string_view what) const;
 
   VkContext* context_;
@@ -248,7 +258,9 @@ class Recorder {
   // What the commands have touched since the last barrier: the next one only places one if it depends on it.
   std::vector<Touched> touched_;
   bool touched_images_ = false;
-  bool touched_all_ = false;  // commands(): unknown accesses
+  bool touched_all_ = false;   // commands(): unknown accesses
+  std::vector<Piece> pieces_;  // of beside(), the next one last
+  bool alone_ = false;         // no piece since the last barrier
   ScratchShare* share_ = nullptr;
   std::size_t shared_rank_ = 0;  // rank of the next shared buffer
 };

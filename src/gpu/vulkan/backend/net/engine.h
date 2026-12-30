@@ -104,6 +104,9 @@ class NetEngine {
   std::expected<Recording*, Refusal> recording(std::span<const BufferView> inputs,
                                                std::span<const BufferView> outputs);
   std::size_t recordings() const { return recordings_.size(); }  // recorded tensor sets
+  // The same dispatches in a recording of the caller's, without a profile. The engine must outlive it.
+  std::expected<void, Refusal> record_in(Recorder& recorder, std::span<const BufferView> inputs,
+                                         std::span<const BufferView> outputs) const;
 
   // The network once on these tensors, by slices of dispatches submitted and waited for one after the other,
   // without a kept recording: for a single pass (the end-to-end gate) that, in a single submission, would
@@ -156,6 +159,10 @@ class NetEngine {
   std::span<const Dispatch> run_dispatches() const {
     return std::span(program_.dispatches).subspan(constant_dispatches_);
   }
+  // The run dispatch k, on these tensors.
+  std::expected<void, Refusal> record_one(Recorder& recorder, std::size_t k,
+                                          std::span<const BufferView> inputs,
+                                          std::span<const BufferView> outputs) const;
   // The dispatches [first, end[, by slices, on these tensors (run_stepwise).
   std::expected<void, Refusal> run_slices(std::size_t first, std::size_t end,
                                           std::span<const BufferView> inputs,
