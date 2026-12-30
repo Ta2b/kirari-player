@@ -474,6 +474,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                             [&](const ToggleFullscreen&) { h.screen.set_fullscreen(!h.screen.fullscreen()); },
                             [&](const LeaveFullscreen&) { step_back(h); },
                             [&](const ToggleSettings& menu) { h.ui.toggle_settings(menu); },
+                            [&](const ToggleConsole&) { h.ui.toggle_console(); },
                             // The next video plays with it: said here too.
                             [&](const ToggleMute& mute) {
                               change_volume(h.ui.controls(), mute, host_now_us());

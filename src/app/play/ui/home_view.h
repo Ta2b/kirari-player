@@ -21,7 +21,7 @@ struct HomeView {
   std::vector<RecentRow> recent;             // "Resume", empty if the resume memory is off
   std::optional<std::size_t> chosen_recent;  // the "Resume" line the arrows are on (recent_key)
   bool reveal_chosen = false;                // it has just moved: the page scrolls to it
-  bool behind = false;                       // the menu covers the page, or a list is open: no arrows
+  bool behind = false;  // the menu or the console covers the page, or a list is open: no arrows
   std::optional<std::size_t> open_recent;    // returned: a "Resume" line clicked
   bool from_start = false;                   // returned with it: from its beginning
   std::filesystem::path place;               // the folder Breeze's page shows; empty: all of them

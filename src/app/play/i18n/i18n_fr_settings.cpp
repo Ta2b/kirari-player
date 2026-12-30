@@ -313,6 +313,26 @@ constexpr std::array kSettingsPages{
           "Rapport copié. Collez-le dans la page qui s'est ouverte."},
     Entry{"Report copied. Open {} and paste it there.", "Rapport copié. Ouvrez {} et collez-le."},
     Entry{"Open the log folder", "Ouvrir le dossier du journal"},
+    Entry{"Open the console", "Ouvrir la console"},
+    Entry{
+        "Shows the messages and the errors of the player as they come, to read or copy them. The key under "
+        "Escape opens and closes it too.",
+        "Affiche les messages et les erreurs du lecteur au fur et à mesure, pour les lire ou les copier. La "
+        "touche sous Échap l'ouvre et la ferme aussi."},
+    Entry{"Console", "Console"},
+    Entry{"Everything", "Tout"},
+    Entry{"Warnings and errors ({})", "Avertissements et erreurs ({})"},
+    Entry{"Copy", "Copier"},
+    Entry{"Copies the lines shown, to paste them where you ask for help. Of your videos, they only give the "
+          "file names. For a bug, \"Report a problem\" (General > Application) also gives your card and your "
+          "settings.",
+          "Copie les lignes affichées, à coller là où vous demandez de l'aide. De vos vidéos, elles ne "
+          "donnent que le nom des fichiers. Pour un bug, « Signaler un problème » (Général > Application) "
+          "donne aussi votre carte et vos réglages."},
+    Entry{"No warning and no error among the last messages.",
+          "Aucun avertissement ni erreur parmi les derniers messages."},
+    Entry{"No message yet.", "Aucun message pour l'instant."},
+    Entry{"Copied", "Copié"},
     Entry{"This folder could not be opened: {}", "Ce dossier n'a pas pu être ouvert : {}"},
     Entry{"SDR", "SDR"},
     Entry{"SPAN reloads (prepared the first time for this size)",

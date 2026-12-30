@@ -192,7 +192,7 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, FontPicke
   if (panel::button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenWizard{});
   panel::tip(i18n::tr("Run the wizard again"), i18n::tr("Nothing changes until \"Apply and start\"."));
   panel::next_box();
-  report_problem_section(choices.place, choices.gpu_name, system.report);
+  report_problem_section(choices.place, choices.gpu_name, system.report, actions);
   panel::end_boxes();
 }
 
