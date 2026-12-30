@@ -8,8 +8,9 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kImageTabs{
+    Entry{"Strength", "Niveau"},
     Entry{" (recommended)", " (recommandé)"},
-    Entry{" (too slow here)", " (trop lent ici)"},
+    Entry{"Too slow for playback on this card.", "Trop lent pour la lecture sur cette carte."},
     Entry{"AnimeJaNai is too slow for playback on this card, which has no matrix units; it remains "
           "useful for export.",
           "AnimeJaNai est trop lent pour la lecture sur cette carte, sans unités matricielles ; il reste "
@@ -67,9 +68,8 @@ constexpr std::array kImageTabs{
     Entry{"a model chosen on the command line", "un modèle choisi en ligne de commande"},
     Entry{"only one variant is installed", "une seule variante est installée"},
     Entry{
-        "Redraws the video at twice its size: sharper lines and less blur on a big screen. Listed from "
-        "lightest to finest; it is the heaviest step, choose a lighter engine or variant first if the video "
-        "stutters.",
+        "Redraws the video at twice its size: sharper lines and less blur on a big screen. From lightest to "
+        "finest; it is the heaviest step, choose a lighter engine or variant first if the video stutters.",
         "Redessine la vidéo au double de sa taille : des traits plus nets et moins de flou sur un grand "
         "écran. Du plus léger au plus fin ; c'est l'étape la plus lourde, choisissez d'abord un moteur ou "
         "une variante plus légère si la vidéo saccade."},
@@ -154,14 +154,18 @@ constexpr std::array kImageTabs{
     Entry{"The lightest RIFE, with fine lines.", "Le RIFE le plus léger, aux traits fins."},
     Entry{"The most precise RIFE, slightly heavier than RIFE 4.22 lite.",
           "Le RIFE le plus précis, un peu plus lourd que RIFE 4.22 lite."},
-    Entry{
-        "Adds frames between the video's own frames for smoother motion, as many as the display and the "
-        "graphics card allow. Listed roughly from lightest to heaviest; each model has its strengths, the "
-        "heaviest "
-        "is not best everywhere.",
-        "Ajoute des images entre celles de la vidéo pour un mouvement plus fluide, autant que l'écran et la "
-        "carte graphique le permettent. Rangés à peu près du plus léger au plus lourd ; chaque modèle a ses "
-        "forces, le plus lourd n'est pas le meilleur partout."},
+    Entry{"Adds frames between the video's own frames for smoother motion, as many as the display and the "
+          "graphics card allow. From lightest to heaviest; each engine has its strengths, the heaviest is "
+          "not best everywhere.",
+          "Ajoute des images entre celles de la vidéo pour un mouvement plus fluide, autant que l'écran et "
+          "la carte graphique le permettent. Du plus léger au plus lourd ; chaque moteur a ses points forts, "
+          "le plus lourd n'est pas le meilleur partout."},
+    Entry{"Follows the motion from one frame to the next, with fine lines: the all-rounder.",
+          "Suit le mouvement d'une image à l'autre, avec des traits fins : le plus polyvalent."},
+    Entry{"The RIFE network that draws the in-between frames.",
+          "Le réseau RIFE qui dessine les images intermédiaires."},
+    Entry{"no interpolation model found", "aucun modèle d'interpolation trouvé"},
+    Entry{"not an anime frame rate", "pas une cadence d'anime"},
     Entry{"GMFSS (pair)", "GMFSS (paire)"},
     Entry{"GMFSS (fusion)", "GMFSS (fusion)"},
     Entry{"Multiplier", "Multiplicateur"},
@@ -203,7 +207,6 @@ constexpr std::array kImageTabs{
     Entry{"RIFE model", "Modèle RIFE"},
     Entry{"Resolution", "Résolution"},
     Entry{"Precision", "Précision"},
-    Entry{"FP16 where invisible", "FP16 là où rien ne se voit"},
     Entry{"Reduced precision where the player finds no visible difference (60 dB or more against the full "
           "computation), full precision elsewhere. The gain depends on the card and the network; the log "
           "gives the loss and the gain of what was reduced. ArtCNN is the exception: its intermediate values "

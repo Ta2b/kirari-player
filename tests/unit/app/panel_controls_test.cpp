@@ -203,7 +203,7 @@ TEST_CASE("A text wider than its box is broken into lines", "[app][panel]") {
 TEST_CASE("A greyed button choice still shows which one is chosen", "[app][panel]") {
   const Frame frame;
   ImGui::GetStyle().Colors[ImGuiCol_Button] = theme::colors().raised;
-  constexpr std::array<const char*, 2> kNames{"Steady", "Highest rate"};
+  constexpr std::array<panel::Choice, 2> kNames{{{.name = "Steady"}, {.name = "Highest rate"}}};
   const auto colors = [&](int chosen) {
     std::vector<ImU32> seen;
     for (int i = 0; i < 2; ++i) {  // the first frame lays the window out
@@ -211,7 +211,7 @@ TEST_CASE("A greyed button choice still shows which one is chosen", "[app][panel
       ImGui::SetNextWindowSize(ImVec2(700.0F, 400.0F));
       ImGui::Begin("menu");
       ImGui::BeginDisabled();
-      panel::segments("##pacing", chosen, kNames);
+      panel::segments("##pacing", chosen, kNames, 400.0F, false);
       ImGui::EndDisabled();
       seen.clear();
       for (const ImDrawVert& vertex : ImGui::GetWindowDrawList()->VtxBuffer) seen.push_back(vertex.col);

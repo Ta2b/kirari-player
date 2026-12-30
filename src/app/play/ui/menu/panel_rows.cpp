@@ -42,6 +42,7 @@ void open_row() {
   rows.top = window->DC.CursorPos.y;
   rows.content = rows.top + pad_y();
   rows.named = false;
+  rows.above = false;
   rows.text_bottom = 0.0F;
   window->DC.CursorPos = {window->ContentRegionRect.Min.x, rows.content};
 }
@@ -100,6 +101,7 @@ void close_row(bool last) {
 struct NamePlace {
   float text = 0.0F;  // the top of the name
   float height = 0.0F;
+  float text_height = 0.0F;  // of the name and its description
 };
 NamePlace place_name(const std::string& name, float width) {
   RowState& rows = layout().rows;
@@ -114,7 +116,7 @@ NamePlace place_name(const std::string& name, float width) {
   rows.text_width = width;
   rows.text_bottom = top + std::floor((height - text) * 0.5F) + line;
   ImGui::GetStateStorage()->SetFloat(rows.key, line);  // describe_row makes it taller
-  return {.text = top + std::floor((height - text) * 0.5F), .height = height};
+  return {.text = top + std::floor((height - text) * 0.5F), .height = height, .text_height = text};
 }
 
 std::string shown_name(const char* label) {
@@ -173,14 +175,17 @@ void next_row() {
   open_row();
 }
 
+float row_width() {
+  return content_right() - ImGui::GetCurrentWindow()->ContentRegionRect.Min.x;
+}
+
 float field_width() {
   const float u = theme::unit();
-  const float whole = content_right() - ImGui::GetCurrentWindow()->ContentRegionRect.Min.x;
+  const float whole = row_width();
   return std::min(std::clamp(whole * 0.46F, 150.0F * u, 260.0F * u), whole * 0.55F);
 }
 
-void row_name(const std::string& name) {
-  const float width = field_width();
+void row_name(const std::string& name, float width) {
   const ImGuiWindow* window = ImGui::GetCurrentWindow();
   const float text =
       std::max(content_right() - width - kResetRoom * theme::unit() - window->DC.CursorPos.x, 1.0F);
@@ -192,6 +197,21 @@ void row_name(const std::string& name) {
   ImGui::PopTextWrapPos();
   ImGui::SetCursorScreenPos(
       {content_right() - width, top + std::floor((place.height - ImGui::GetFrameHeight()) * 0.5F)});
+}
+
+void row_name_above(const std::string& name) {
+  const float text = std::max(row_width() - kResetRoom * theme::unit(), 1.0F);
+  const ImVec2 at = ImGui::GetCurrentWindow()->DC.CursorPos;
+  RowState& rows = layout().rows;
+  const NamePlace place = place_name(name, text);
+  // As tall as its text, not as a control, which is under it.
+  const float shift = place.text - at.y;
+  const float line = rows.text_bottom - place.text;
+  rows.text_bottom -= shift;
+  rows.above = true;
+  ImGui::RenderTextWrapped(at, name.c_str(), nullptr, text);
+  const float written = place.text_height > 0.0F ? place.text_height : line;
+  ImGui::SetCursorScreenPos({at.x, at.y + written + 8.0F * theme::unit()});
 }
 
 // A switch and, as in Windows' settings, its state in words before it.
@@ -269,7 +289,11 @@ bool reset_arrow() {
   // A switch answers on its whole row: the arrow stands before the switch, and over the row.
   const bool whole = item.Rect.Min.x <= window->ContentRegionRect.Min.x + 1.0F;
   const float control = whole ? item.Rect.Max.x - switch_width() : item.Rect.Min.x;
-  const ImVec2 at{control - side - 4.0F * u, (item.Rect.Min.y + item.Rect.Max.y - side) * 0.5F};
+  const RowState& rows = layout().rows;
+  // Under its name, a control leaves the place at the end of the name's line.
+  const ImVec2 at =
+      rows.above ? ImVec2{content_right() - side, rows.content - 4.0F * u}
+                 : ImVec2{control - side - 4.0F * u, (item.Rect.Min.y + item.Rect.Max.y - side) * 0.5F};
   const ImRect box{at, {at.x + side, at.y + side}};
   constexpr const char* kReset = "##reset";
   const ImGuiID id = ImHashStr(kReset, 0, item.ID != 0 ? item.ID : layout().rows.key);

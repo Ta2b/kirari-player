@@ -288,30 +288,4 @@ std::optional<Refusal> destination_problem(const std::filesystem::path& output,
 
 // --- Labels ---
 
-const char* codec_label(exporter::Codec codec) {
-  switch (codec) {
-    case exporter::Codec::Hevc:
-      return i18n::tr("HEVC 10-bit");
-    case exporter::Codec::Av1:
-      return i18n::tr("AV1 10-bit");
-    case exporter::Codec::H264:
-      return i18n::tr("H.264 8-bit");
-    case exporter::Codec::Lossless:
-      return i18n::tr("FFV1 4:2:0 10-bit, lossless codec");
-  }
-  return "?";
-}
-
-const char* quality_label(exporter::Quality quality) {
-  switch (quality) {
-    case exporter::Quality::VeryHigh:
-      return i18n::tr("Very high quality");
-    case exporter::Quality::High:
-      return i18n::tr("High quality");
-    case exporter::Quality::Standard:
-      return i18n::tr("Standard quality");
-  }
-  return "?";
-}
-
 }  // namespace kirari::app::play

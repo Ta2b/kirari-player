@@ -46,7 +46,8 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
   if (!view.display_line.empty()) note(view.display_line);
   // The interface language: the system's by default, confirmed here; applied live.
   const FieldRoom room({i18n::tr("Interface language")});
-  if (interface_language_combo(i18n::tr("Interface language"), wizard.interface_language)) {
+  if (interface_language_choice(i18n::tr("Interface language"), wizard.interface_language,
+                                wizard.interface_language)) {
     const i18n::Language wanted = interface_language(wizard.interface_language);
     if (wanted != i18n::language()) {
       i18n::set_language(wanted);
@@ -76,8 +77,6 @@ void draw_watching(Wizard& wizard) {
   section(i18n::tr("Languages"));
   simple_languages(wizard.own_language, wizard.language_version, wizard.language_presets);
   ImGui::Checkbox(i18n::tr("Show the exact track choices"), &wizard.advanced_languages);
-  // One choice per row: half of this screen does not hold a field and its name.
-  panel::state().columns = 1;
   if (wizard.advanced_languages) track_choices(wizard.language_presets, wizard.language_version);
   section(i18n::tr("Openings and endings"));
   wish(i18n::tr("Offer to skip them"), wizard.skip_offer,
@@ -104,23 +103,17 @@ void draw_picture(Wizard& wizard) {
                 "Recommended: on."));
   if (wizard.sharper) {
     ImGui::Indent();
-    const std::array<const char*, 2> names{i18n::tr("Natural"), i18n::tr("Sharper")};
-    int chosen = wizard.natural_lines ? 0 : 1;
-    {
-      // Without a box, the buttons do not write their name (panel::left).
-      const panel::BoldIf bold(chosen != 1);
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(i18n::tr("Lines"));
-    }
-    ImGui::SameLine();
-    if (panel::segmented(i18n::tr("Lines"), chosen, 1, names)) wizard.natural_lines = chosen == 0;
-    const std::array<panel::ChoiceLine, 2> lines{{
-        {.name = i18n::tr("Natural"), .text = i18n::tr("AnimeJaNai as trained: natural lines.")},
-        {.name = i18n::tr("Sharper"),
+    const std::array<panel::Option<bool>, 2> styles{{
+        {.value = true,
+         .name = i18n::tr("Natural"),
+         .text = i18n::tr("AnimeJaNai as trained: natural lines.")},
+        {.value = false,
+         .name = i18n::tr("Sharper"),
          .text = i18n::tr("Crisper lines, a little harsher; a matter of taste. Recommended.")},
     }};
-    panel::tip(i18n::tr("Lines"), i18n::tr("How the sharper picture draws lines. Both cost the same."),
-               panel::Apply::Live, {}, lines);
+    panel::choice(i18n::tr("Lines"), wizard.natural_lines, false,
+                  std::span<const panel::Option<bool>>(styles),
+                  {.body = i18n::tr("How the sharper picture draws lines. Both cost the same.")});
     ImGui::Unindent();
   }
   wish(i18n::tr("Smoother motion"), wizard.smoother,
@@ -145,7 +138,7 @@ void draw_comfort(Wizard& wizard) {
   {
     const FieldRoom room({i18n::tr("Theme"), i18n::tr("Accent colour")});
     theme_combo(wizard.theme);
-    accent_combo(wizard.accent);
+    accent_choice(wizard.accent);
   }
   panel::check(i18n::tr("Reduce animations"), wizard.reduce_motion, false,
                {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "

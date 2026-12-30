@@ -132,9 +132,4 @@ std::optional<Refusal> destination_problem(
 std::filesystem::path default_export_path(const std::filesystem::path& source, ExportSize size,
                                           media::Rational rate, std::optional<std::size_t> max_path = {});
 
-// The codec and the quality in the interface's language ("HEVC 10-bit", "Very high quality"); exporter::label
-// keeps the logs' wording.
-const char* codec_label(exporter::Codec codec);
-const char* quality_label(exporter::Quality quality);
-
 }  // namespace kirari::app::play

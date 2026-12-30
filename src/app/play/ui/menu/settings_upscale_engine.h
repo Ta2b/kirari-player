@@ -22,16 +22,16 @@ std::optional<UpscaleEngine> upscale_engine(std::string_view model);
 // The model of an engine and a variant (0: the lightest), with or without Sharp1 when it has one.
 std::string_view upscale_engine_model(UpscaleEngine engine, int variant, bool sharp);
 
-// An engine's name in the list, or "Off" (nullopt), marked when it is the one the tooltip advises.
+// An engine's name, or "Off" (nullopt), marked when it is the one the tooltip advises.
 std::string upscale_engine_text(std::optional<UpscaleEngine> engine, const SettingsChoices& choices,
                                 const CardAdvice& card);
-// The model the engine list sets when this engine is chosen (empty: none of its variants is installed).
+// The model the menu sets when this engine is chosen (empty: none of its variants is installed).
 std::string_view upscale_engine_pick(UpscaleEngine engine, const SettingsChoices& choices, bool sharp);
 // A variant's line in the tooltip.
 std::string upscale_variant_text(UpscaleEngine engine, int variant, const SettingsChoices& choices);
 
-// The engine list and its tooltip; it turns upscaling on or off and sets the model.
-void upscale_combo(PlaySettings& d, const SettingsChoices& choices);
+// The engines and their tooltip; it turns upscaling on or off and sets the model.
+void upscale_choice(PlaySettings& d, const SettingsChoices& choices);
 // The current engine's variant: Fast or HQ, Light or Standard, Performance or Balanced.
 void upscale_variant(PlaySettings& d, const SettingsChoices& choices);
 // AnimeJaNai's lines (Sharp1); greyed for the other engines.

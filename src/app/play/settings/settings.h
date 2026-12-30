@@ -86,8 +86,7 @@ std::string_view label(AccentColor color);  // "Cyan", for the menu
 
 enum class OledBlack : std::uint8_t { Auto, On, Off };
 inline constexpr int kOledBlackCount = 3;
-std::string_view name(OledBlack mode);   // "auto", the play.toml key
-std::string_view label(OledBlack mode);  // "Auto", for the menu
+std::string_view name(OledBlack mode);  // "auto", the play.toml key
 
 // On-screen statistics: all (Tab), or measurement by measurement.
 struct StatsSettings {

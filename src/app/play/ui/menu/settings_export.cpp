@@ -14,6 +14,7 @@
 
 #include <imgui.h>
 
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
 #include "app/play/ui/text_fit.h"
@@ -195,18 +196,6 @@ void chain_headers(ExportJob& job, const SettingsChoices& choices) {
   panel::state().exporting = false;
 }
 
-const char* range_label(ExportRange range) {
-  switch (range) {
-    case ExportRange::Auto:
-      return i18n::tr("Auto");
-    case ExportRange::Hdr10:
-      return i18n::tr("HDR10");
-    case ExportRange::Sdr:
-      return i18n::tr("SDR");
-  }
-  return "";
-}
-
 // Playback grades each source frame before the warp; the export grades each output frame, interpolated ones
 // included (Grade::Target::Yuv, docs/anime-hdr.md). The gap on interpolated frames is not measured.
 void grade_order_note(const ExportJob& job) {
@@ -223,15 +212,15 @@ void grade_section(ExportJob& job, bool source_hdr) {
   ImGui::BeginDisabled(source_hdr);
   panel::checkbox(i18n::tr("Grade the export"), &job.chain.grade);
   ImGui::BeginDisabled(!job.chain.grade);
-  if (panel::combo(i18n::tr("Dynamic range"), range_label(job.range))) {
-    for (int i = 0; i < kExportRangeCount; ++i) {
-      const auto range = static_cast<ExportRange>(i);
-      ImGui::BeginDisabled(!export_range_allowed(range, job.codec));
-      if (panel::option(range_label(range), range == job.range)) job.range = range;
-      ImGui::EndDisabled();
-    }
-    ImGui::EndCombo();
-  }
+  // H.264 only has 8 bits: HDR10 cannot be taken with it.
+  std::array<panel::Option<ExportRange>, kExportRangeCount> ranges{{
+      {.value = ExportRange::Auto, .name = i18n::tr("Auto")},
+      {.value = ExportRange::Hdr10, .name = i18n::tr("HDR10")},
+      {.value = ExportRange::Sdr, .name = i18n::tr("SDR")},
+  }};
+  for (auto& range : ranges) range.offered = export_range_allowed(range.value, job.codec);
+  panel::choice(i18n::tr("Dynamic range"), job.range, ExportRange(job.range),
+                std::span<const panel::Option<ExportRange>>(ranges), {});
   ImGui::EndDisabled();
   ImGui::EndDisabled();
   if (source_hdr) {
@@ -291,23 +280,22 @@ void left_out_note(const std::string& tracks) {
 // The codec, the quality and the fixed frame rate of the exported file.
 void encoding_section(ExportJob& job, double source_fps) {
   section(i18n::tr("Encoding"));
-  if (panel::combo(i18n::tr("Codec"), codec_label(job.codec))) {
-    for (int i = 0; i < exporter::kCodecCount; ++i) {
-      const auto codec = static_cast<exporter::Codec>(i);
-      if (panel::option(codec_label(codec), codec == job.codec)) job.codec = codec;
-    }
-    ImGui::EndCombo();
-  }
+  const std::array<panel::Option<exporter::Codec>, exporter::kCodecCount> codecs{{
+      {exporter::Codec::Hevc, "HEVC", codec_note(exporter::Codec::Hevc)},
+      {exporter::Codec::Av1, "AV1", codec_note(exporter::Codec::Av1)},
+      {exporter::Codec::H264, "H.264", codec_note(exporter::Codec::H264)},
+      {exporter::Codec::Lossless, "FFV1", codec_note(exporter::Codec::Lossless)},
+  }};
+  panel::choice(i18n::tr("Codec"), job.codec, exporter::Codec(job.codec), std::span(codecs), {});
   note(codec_note(job.codec));
-  ImGui::BeginDisabled(job.codec == exporter::Codec::Lossless);
-  if (panel::combo(i18n::tr("Quality"), quality_label(job.quality))) {
-    for (int i = 0; i < exporter::kQualityCount; ++i) {
-      const auto quality = static_cast<exporter::Quality>(i);
-      if (panel::option(quality_label(quality), quality == job.quality)) job.quality = quality;
-    }
-    ImGui::EndCombo();
-  }
-  ImGui::EndDisabled();
+  const std::array<panel::Option<exporter::Quality>, exporter::kQualityCount> qualities{{
+      {exporter::Quality::VeryHigh, i18n::tr("Very high##quality")},
+      {exporter::Quality::High, i18n::tr("High##quality")},
+      {exporter::Quality::Standard, i18n::tr("Standard")},
+  }};
+  panel::choice(i18n::tr("Quality"), job.quality, exporter::Quality(job.quality), std::span(qualities),
+                {.unavailable = panel::unless(job.codec != exporter::Codec::Lossless,
+                                              i18n::tr("this codec loses nothing"))});
   if (job.codec != exporter::Codec::Lossless)
     note(i18n::tr(
         "Very high aims for a picture identical to playback; High and Standard make smaller files."));

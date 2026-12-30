@@ -300,6 +300,8 @@ TEST_CASE("Home: the arrows leave the videos to resume alone behind an open list
   compose();
   CHECK(view.behind == !beside);
   if (!beside) return;
+  (*ui)->toggle_settings({.at = SettingsSpot::Subtitles});
+  compose();
   // Down the menu's right column, under its tabs, the first of its lists that a click opens.
   const float x = 0.854F * static_cast<float>(width);
   for (float y = 108.0F; y < 600.0F && open_popup() == nullptr; y += 12.0F) {
@@ -1185,7 +1187,7 @@ TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui]
   for (const WindowCase& at : kAssistantWindows) {
     INFO(at.width << " x " << at.height << " at " << at.scale << " %");
     AssistantFrames assistant(at, WizardStep::Watching);
-    // The arrows that move a choice, told apart by a colour of their own on a square frame: none covers a
+    // The arrows that move a choice, told apart from the other buttons by their square frame: none covers a
     // text, a name on the right of its field or a value in it.
     ImGuiStyle& style = ImGui::GetStyle();
     style.Colors[ImGuiCol_Button] = ImVec4(1.0F, 0.0F, 1.0F, 1.0F);
@@ -1205,7 +1207,7 @@ TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui]
           ImRect frame(drawn[i].pos, drawn[i].pos);
           for (int k = 1; k < 4; ++k) frame.Add(drawn[i + k].pos);
           i += 3;
-          frames.push_back(frame);
+          if (std::abs(frame.GetWidth() - frame.GetHeight()) < 1.5F) frames.push_back(frame);
         }
       }
       arrows += frames.size();

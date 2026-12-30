@@ -35,6 +35,26 @@ To add one: a `UiTheme` value and its key (`settings.cpp`), a design, an overlay
 tooltip of the setting. `tests/unit/app/ui_theme_test.cpp` then checks its contrasts, its bar and its home page at five
 window sizes and every page of the menu, in both languages.
 
+## The shape of a setting
+
+A setting shows what there is to choose without a click whenever the choices are few. Before adding one, take the
+first line that fits:
+
+| The value | Its control |
+|---|---|
+| on or off | a checkbox, `panel::checkbox` |
+| one of two to nine short names | adjacent buttons, `panel::choice` |
+| an amount | a slider with its value; its ends are named when the number says little |
+| a colour | swatches of the usual ones, then "+" for any other (`color_field`) |
+| a long or open set (fonts, languages, devices, resolutions, the themes) | a list, `panel::choice` with `Form::List` |
+| a single value possible here | plain text, `panel::stated` |
+
+`panel::choice` puts the buttons beside the label, under it over the whole width when the names are too long, and
+turns them into a list only when they fit nowhere: a translation or a narrow window must not hide the choices. The
+star after a name is the recommended choice. Two settings that depend on each other stay in the same box, the main one
+first (engine, then its version), and a name never repeats the title of its box. The code: `panel_choice.*`,
+`panel_controls.h`.
+
 ## What Dolphin does
 
 **Layout.** Graphics settings fit in four tabs: General, Enhancements, Hacks, Advanced. Each tab is made of titled

@@ -282,7 +282,7 @@ TEST_CASE("i18n: every name kept in a table of the interface has its French", "[
   for (const i18n::Entry& entry : i18n::french_entries()) known.insert(entry.english);
   // The products keep their name; tr() does not receive them.
   const std::set<std::string_view> products{"Anime4K", "ArtCNN", "AnimeJaNai"};
-  std::set<std::string_view> tables{"kPages", "kLanguages", "kHeights", "kModes", "kFrequencies", "kEngines"};
+  std::set<std::string_view> tables{"kPages", "kLanguages", "kHeights", "kEngines"};
   for (const auto& file : interface_sources()) {
     const std::string code = without_comments(read_file(file));
     const std::string path = file.generic_string();

@@ -14,18 +14,15 @@ constexpr std::array kSettingsPages{
     Entry{"Display peak", "Pic de l'écran"},
     Entry{"SPAN off", "SPAN coupé"},
     Entry{"Apply", "Appliquer"},
-    Entry{"System ({})", "Système ({})"},
+    Entry{"System", "Système"},
+    Entry{"The language of this computer: {}.", "La langue de cet ordinateur : {}."},
     Entry{"System follows the language of the computer when the player has it, English otherwise. The "
           "change shows at once. Recommended: System.",
           "Système suit la langue de l'ordinateur quand le lecteur l'a, l'anglais sinon. Le changement "
           "se voit tout de suite. Recommandé : Système."},
-    Entry{"HEVC 10-bit", "HEVC 10 bits"},
-    Entry{"AV1 10-bit", "AV1 10 bits"},
-    Entry{"H.264 8-bit", "H.264 8 bits"},
-    Entry{"FFV1 4:2:0 10-bit, lossless codec", "FFV1 4:2:0 10 bits, sans perte du codec"},
-    Entry{"Very high quality", "Très haute qualité"},
-    Entry{"High quality", "Haute qualité"},
-    Entry{"Standard quality", "Qualité standard"},
+    Entry{"Very high##quality", "Très haute##quality"},
+    Entry{"High##quality", "Haute##quality"},
+    Entry{"this codec loses nothing", "ce codec ne perd rien"},
     Entry{"Calibration done: no setting held the target, the lightest is kept ({}).",
           "Calibration terminée : aucun réglage ne tient la cadence visée, le plus léger est gardé ({})."},
     Entry{"working resolution {}p instead of {}p", "résolution de travail {}p au lieu de {}p"},
@@ -75,7 +72,6 @@ constexpr std::array kSettingsPages{
     Entry{"All statistics ({})", "Toutes les statistiques ({})"},
     Entry{"Application", "Application"},
     Entry{"Audio language", "Langue audio"},
-    Entry{"Auto (from the display)", "Auto (selon l'écran)"},
     Entry{"Reduce animations", "Réduire les animations"},
     Entry{"Menus, the bar and the cards appear and go at once, without fading or sliding. Recommended: off, "
           "unless motion on screen bothers you.",
@@ -83,9 +79,10 @@ constexpr std::array kSettingsPages{
           "Recommandé : désactivé, sauf si le mouvement à l'écran vous gêne."},
     Entry{"Accent colour", "Couleur d'accent"},
     Entry{"Colour of the progress bar, of checked boxes and of chosen items. Green, amber and red stay for "
-          "recommended choices, warnings and errors. Recommended: the theme's.",
-          "Couleur de la barre de progression, des cases cochées et des choix faits. Le vert, l'ambre et le "
-          "rouge restent au recommandé, aux avertissements et aux erreurs. Recommandé : celle du thème."},
+          "recommended choices, warnings and errors. Recommended: the theme's, the first one.",
+          "Couleur de la barre de lecture, des cases cochées et des éléments choisis. Le vert, l'ambre et le "
+          "rouge restent aux choix recommandés, aux avertissements et aux erreurs. Recommandé : celle du "
+          "thème, la première."},
     Entry{"Cyan", "Cyan"},
     Entry{"Blue", "Bleu"},
     Entry{"Violet", "Violet"},

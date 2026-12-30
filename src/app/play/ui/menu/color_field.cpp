@@ -14,8 +14,6 @@ namespace kirari::app::play {
 namespace {
 
 // NoOptions: ImGui's own right-click menu would open with "Reset to default".
-constexpr ImGuiColorEditFlags kSample = ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoOptions |
-                                        ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop;
 constexpr ImGuiColorEditFlags kPicker = ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoOptions |
                                         ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoDragDrop |
                                         ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_NoTooltip |
@@ -33,19 +31,9 @@ std::uint32_t to_rgb(const std::array<float, 3>& color) {
   return (part(color[0]) << 16U) | (part(color[1]) << 8U) | part(color[2]);
 }
 
-// The open popup: the usual colours in a row, then the picker with its hexadecimal field.
-bool pick(std::uint32_t& color, std::span<const std::uint32_t> usual) {
+// The open popup: the picker with its hexadecimal field.
+bool pick(std::uint32_t& color) {
   bool changed = false;
-  const float side = ImGui::GetFrameHeight();
-  for (std::size_t i = 0; i < usual.size(); ++i) {
-    if (i > 0) ImGui::SameLine();
-    ImGui::PushID(static_cast<int>(i));
-    if (ImGui::ColorButton("##usual", to_imgui(usual[i]), kSample, {side, side}) && usual[i] != color) {
-      color = usual[i];
-      changed = true;
-    }
-    ImGui::PopID();
-  }
   const ImVec4 now = to_imgui(color);
   std::array<float, 3> edited{now.x, now.y, now.z};
   ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0F);
@@ -62,21 +50,35 @@ bool pick(std::uint32_t& color, std::span<const std::uint32_t> usual) {
 bool color_field(const char* label, std::uint32_t& color, std::uint32_t reference,
                  std::span<const std::uint32_t> usual, const panel::Tip& tip) {
   const bool disabled = !tip.unavailable.empty();
-  bool changed = false;
-  std::string id;
-  ImGui::BeginDisabled(disabled);
-  {
-    const panel::BoldIf bold(color != reference);
-    id = panel::left(label);
+  // The usual colours in view, then the one mixed by hand, if any, and the way to mix it.
+  std::array<ImVec4, 12> shown{};
+  std::size_t count = 0;
+  int chosen = -1;
+  for (const std::uint32_t each : usual.first(std::min(usual.size(), shown.size() - 1))) {
+    if (each == color) chosen = static_cast<int>(count);
+    shown[count++] = to_imgui(each);
   }
-  const std::string popup = id + "##pick";
-  const ImVec2 size{ImGui::GetFrameHeight() * 2.5F, ImGui::GetFrameHeight()};
-  if (ImGui::ColorButton(id.c_str(), to_imgui(color), kSample, size)) ImGui::OpenPopup(popup.c_str());
+  if (chosen < 0) {
+    chosen = static_cast<int>(count);
+    shown[count++] = to_imgui(color);
+  }
+  const std::string popup = std::string("##pick") + label;
+  bool changed = false;
+  ImGui::BeginDisabled(disabled);
+  const int pressed = panel::swatches(label, std::span<const ImVec4>(shown.data(), count), chosen, true,
+                                      nullptr, color != reference);
   ImGui::EndDisabled();
-  if (!disabled) changed = panel::reset_on_right_click(color, reference);
+  if (pressed == static_cast<int>(count)) ImGui::OpenPopup(popup.c_str());
+  if (pressed >= 0 && pressed < static_cast<int>(usual.size()) && pressed != chosen) {
+    color = usual[static_cast<std::size_t>(pressed)];
+    changed = true;
+  }
+  if (!disabled)
+    changed =
+        panel::reset_on_right_click(color, reference, (std::string(label) + "##reset").c_str()) || changed;
   panel::tip(tip.title != nullptr ? tip.title : label, tip.body, tip.apply, tip.unavailable);
   if (ImGui::BeginPopup(popup.c_str())) {
-    changed = pick(color, usual) || changed;
+    changed = pick(color) || changed;
     ImGui::EndPopup();
   }
   return changed;

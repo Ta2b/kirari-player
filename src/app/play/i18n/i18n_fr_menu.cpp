@@ -26,7 +26,7 @@ constexpr std::array kMenuTexts{
     Entry{"RIFE only", "RIFE seulement"},
     Entry{"RIFE and GMFSS only", "RIFE et GMFSS seulement"},
     Entry{"Auto mode only", "en mode Auto seulement"},
-    Entry{"GMFSS version", "Version de GMFSS"},
+    Entry{"Version", "Version"},
     Entry{"The original, tested the longest. Every size, with CUDA or Vulkan.",
           "L'original, le plus éprouvé. Toutes les tailles, avec CUDA ou Vulkan."},
     Entry{"Newer training, same cost. More green tint on some flashes. On trial.",
@@ -41,7 +41,6 @@ constexpr std::array kMenuTexts{
           "Les réseaux qui suivent le mouvement et dessinent les images intermédiaires. La lecture reprend "
           "au même endroit, pour les comparer sur une scène. Recommandé : Fortuna Union, ou NeuFlow v2 si la "
           "carte ne suit pas."},
-    Entry{"Its version is chosen below.", "Sa version se choisit en dessous."},
     Entry{"Held drawings", "Dessins tenus"},
     Entry{"Keep poses", "Garder les poses"},
     Entry{"Smooth", "Lisser"},
@@ -59,13 +58,19 @@ constexpr std::array kMenuTexts{
     Entry{
         "How RIFE and GMFSS treat drawings held for several frames. Recommended: Keep poses.",
         "Comment RIFE et GMFSS traitent les dessins tenus plusieurs images. Recommandé : Garder les poses."},
-    Entry{"Light and clean. Speed: no cost.", "Léger et propre. Vitesse : sans coût."},
-    Entry{"Sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.",
-          "Bords plus nets quand l'image est agrandie. Vitesse : quelques % du temps de la carte en 4K."},
-    Entry{"Sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.",
-          "Plus net encore, avec un léger risque de halos. Vitesse : quelques % du temps de la carte en 4K."},
-    Entry{"How the picture is stretched to the window. Recommended: the default.",
-          "Comment l'image est étirée à la fenêtre. Recommandé : le défaut."},
+    Entry{"libplacebo's own filter: light and clean. Speed: no cost.",
+          "Le filtre de libplacebo : léger et propre. Vitesse : sans coût."},
+    Entry{"EWA Lanczos: sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.",
+          "EWA Lanczos : des bords plus nets quand l'image est agrandie. Vitesse : quelques % du temps de la "
+          "carte en 4K."},
+    Entry{"EWA Lanczos sharp: sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.",
+          "EWA Lanczos net : plus net encore, avec un léger risque de halos. Vitesse : quelques % du temps "
+          "de la carte en 4K."},
+    Entry{"How the picture is stretched to the window. Recommended: the standard one.",
+          "Comment l'image est étirée à la fenêtre. Recommandé : le standard."},
+    Entry{"Standard##scaler", "Standard##scaler"},
+    Entry{"Sharp##scaler", "Net##scaler"},
+    Entry{"Sharpest##scaler", "Très net##scaler"},
     Entry{"On when the display says it is an OLED, off otherwise.",
           "Activé quand l'écran se dit OLED, désactivé sinon."},
     Entry{"Always on, for an OLED the player does not recognize.",
@@ -92,19 +97,6 @@ constexpr std::array kMenuTexts{
     Entry{"Anime4K: SDR sources only; an HDR source is upscaled by the display.",
           "Anime4K : sources SDR seulement ; une source HDR est agrandie par l'affichage."},
     Entry{"Output: {} (SPAN ×2).", "Sortie : {} (SPAN ×2)."},
-    Entry{
-        "On a held drawing, the upscaled frame is reused (up to 24 in a row) only while its input is "
-        "identical to "
-        "the last one upscaled (no 16 × 16 block differs by 1/256 of a level): each reuse skips a SPAN pass "
-        "without changing the picture. A frame is never reused in part, tile "
-        "by "
-        "tile.",
-        "Sur un dessin tenu, l'image agrandie est reprise (jusqu'à 24 de suite) seulement tant que son "
-        "entrée est "
-        "identique à la dernière agrandie (aucun bloc de 16 × 16 ne diffère de 1/256 de niveau) : chaque "
-        "reprise "
-        "évite une passe de SPAN sans changer l'image. Une image n'est "
-        "jamais reprise en partie, tuile par tuile."},
     Entry{"Output: {} (no upscaling).", "Sortie : {} (sans agrandissement)."},
     Entry{"Quality sums in full precision (FP32) instead of FP16, with the same weights. Against the "
           "exact model, AnimeJaNai then gives 78 to 82 dB, instead of 74 to 78: no difference shows, "

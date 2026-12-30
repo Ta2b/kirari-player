@@ -72,7 +72,7 @@ kirari_add_module(app
     play/ui/overlay/adwaita.cpp play/ui/overlay/salon.cpp play/ui/overlay/breeze.cpp play/ui/overlay/macos.cpp play/ui/overlay/glass.cpp
     # ui/menu/: the settings menu
     play/ui/menu/close_button.cpp play/ui/menu/color_field.cpp play/ui/menu/font_field.cpp play/ui/menu/panel_size.cpp
-    play/ui/menu/panel_fields.cpp play/ui/menu/panel_rows.cpp play/ui/menu/panel_tip.cpp play/ui/menu/panel_toggle.cpp
+    play/ui/menu/panel_choice.cpp play/ui/menu/panel_fields.cpp play/ui/menu/panel_rows.cpp play/ui/menu/panel_tip.cpp play/ui/menu/panel_toggle.cpp
     play/ui/menu/settings_calibration.cpp
     play/ui/menu/settings_chain_tabs.cpp play/ui/menu/settings_color_tabs.cpp play/ui/menu/settings_engines.cpp
     play/ui/menu/settings_export.cpp play/ui/menu/settings_history.cpp play/ui/menu/settings_languages.cpp

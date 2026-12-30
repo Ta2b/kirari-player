@@ -25,10 +25,6 @@ bool greyed() {
   return (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
 }
 
-float part_pad() {
-  return ImGui::GetStyle().FramePadding.x;
-}
-
 ImDrawFlags corners(bool first, bool last) {
   return (first ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_None) |
          (last ? ImDrawFlags_RoundCornersRight : ImDrawFlags_None);
@@ -69,23 +65,18 @@ Lit slide(ImGuiID id, Lit target) {
 
 }  // namespace
 
-float parts_width(std::span<const char* const> names) {
-  const theme::SegmentShape& shape = theme::look().segments;
-  const float u = theme::unit();
-  float width = 2.0F * shape.pad * u + shape.gap * u * static_cast<float>(names.size() - 1);
-  for (const char* name : names) width += ImGui::CalcTextSize(name, nullptr, true).x + 2.0F * part_pad();
-  return width;
-}
-
-bool parts(const std::string& id, int& chosen, std::span<const char* const> names, bool whole) {
+bool parts(const std::string& id, int& chosen, std::span<const Choice> choices, float room, bool whole) {
   const theme::SegmentShape& shape = theme::look().segments;
   const float u = theme::unit();
   ImDrawList* list = ImGui::GetWindowDrawList();
   const float height = ImGui::GetFrameHeight();
-  const float room = ImGui::GetContentRegionAvail().x;
-  // Each part takes a share of what is left when the names are too long for their margins.
-  const float natural = parts_width(names);
-  const float extra = natural > room || whole ? (room - natural) / static_cast<float>(names.size()) : 0.0F;
+  const auto wide_of = [](const Choice& choice) {
+    return name_width(choice) + 2.0F * ImGui::GetStyle().FramePadding.x;
+  };
+  float natural = 2.0F * shape.pad * u + shape.gap * u * static_cast<float>(choices.size() - 1);
+  for (const Choice& choice : choices) natural += wide_of(choice);
+  // Each part gives a share of what is missing when the names are too long for their margins.
+  const float extra = natural > room || whole ? (room - natural) / static_cast<float>(choices.size()) : 0.0F;
   ImVec2 at = ImGui::GetCursorScreenPos();
   const float width = whole ? room : std::min(natural, room);
   if (rows_open()) at.x += room - width;
@@ -105,18 +96,21 @@ bool parts(const std::string& id, int& chosen, std::span<const char* const> name
     ImRect box;
     bool hovered = false;
   };
-  std::array<Part, 4> placed{};
-  const std::size_t count = std::min(names.size(), placed.size());
+  std::array<Part, kMostSegments> placed{};
+  const std::size_t count = std::min(choices.size(), placed.size());
   ImGui::SetCursorScreenPos(at);
   ImGui::BeginGroup();
   float x = at.x + shape.pad * u;
   for (std::size_t i = 0; i < count; ++i) {
-    const float wide = ImGui::CalcTextSize(names[i], nullptr, true).x + 2.0F * part_pad() + extra;
+    const float wide = wide_of(choices[i]) + extra;
     ImGui::SetCursorScreenPos({x, at.y});
-    if (ImGui::InvisibleButton(names[i], {std::max(wide, 1.0F), height}) && static_cast<int>(i) != chosen) {
+    ImGui::BeginDisabled(!choices[i].offered);
+    if (ImGui::InvisibleButton(choices[i].name, {std::max(wide, 1.0F), height}) &&
+        static_cast<int>(i) != chosen) {
       chosen = static_cast<int>(i);
       changed = true;
     }
+    ImGui::EndDisabled();
     placed[i] = {.box = {{x, at.y + shape.pad * u}, {x + wide, at.y + height - shape.pad * u}},
                  .hovered = ImGui::IsItemHovered()};
     x += wide + shape.gap * u;
@@ -143,11 +137,18 @@ bool parts(const std::string& id, int& chosen, std::span<const char* const> name
     if (placed[i].hovered && !on)
       list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.07F)),
                           shape.part * u);
-    const ImVec2 text = ImGui::CalcTextSize(names[i], nullptr, true);
-    const ImVec4 ink = on && !off ? shape.on_lit : theme::colors().text;
+    const char* const name = choices[i].name;
+    const ImVec2 text = ImGui::CalcTextSize(name, nullptr, true);
+    const float whole_name = name_width(choices[i]);
+    const ImVec4 ink = !choices[i].offered ? theme::colors().text_disabled
+                       : on && !off        ? shape.on_lit
+                                           : theme::colors().text;
     list->AddText(
-        {std::round(box.GetCenter().x - text.x * 0.5F), std::round(box.GetCenter().y - text.y * 0.5F)},
-        ImGui::GetColorU32(ink), names[i], ImGui::FindRenderedTextEnd(names[i]));
+        {std::round(box.GetCenter().x - whole_name * 0.5F), std::round(box.GetCenter().y - text.y * 0.5F)},
+        ImGui::GetColorU32(ink), name, ImGui::FindRenderedTextEnd(name));
+    ImGui::LogText(" %.*s", static_cast<int>(ImGui::FindRenderedTextEnd(name) - name), name);
+    if (choices[i].advised)
+      advised_star(box.GetCenter().x + whole_name * 0.5F, box.GetCenter().y, on ? ink : theme::colors().good);
   }
   ImGui::EndGroup();
   ImGui::PopID();
@@ -232,7 +233,7 @@ bool themed_combo(const char* id, const std::string& preview, ImGuiComboFlags fl
   const float around = 2.0F * style.FramePadding.x + sign + 6.0F * u;
   ImGuiWindow* window = ImGui::GetCurrentWindow();
   float width = ImGui::CalcItemWidth();
-  if (rows_open()) {
+  if (rows_open() && ImGui::GetCurrentTable() == nullptr) {  // in a table, it fills its cell
     const float room = std::max(ImGui::GetContentRegionAvail().x, 1.0F);
     width = std::min(std::max(ImGui::CalcTextSize(preview.c_str()).x + around, look.list_least * u), room);
     ImGui::SetCursorScreenPos({window->DC.CursorPos.x + room - width, window->DC.CursorPos.y});

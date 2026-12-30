@@ -396,10 +396,10 @@ float SettingsPanel::draw_page_parts(const Layout& at, float scale) {
   const int category = category_of(page_);
   const int count = page_count(category);
   if (theme::look().nav != theme::Nav::Rail || count < 2) return 0.0F;
-  std::array<const char*, 4> names{};
+  std::array<panel::Choice, 4> names{};
   static_assert(page_count(category_of(3)) <= 4);
   const int first = first_page(category);
-  for (int i = 0; i < count; ++i) names[static_cast<std::size_t>(i)] = i18n::tr(page_at(first + i).name);
+  for (int i = 0; i < count; ++i) names[static_cast<std::size_t>(i)].name = i18n::tr(page_at(first + i).name);
   int chosen = page_ - first;
   const float margin = theme::look().page_pad * scale;
   ImGui::SetCursorScreenPos({at.page_left + margin, at.page_top});
@@ -407,7 +407,8 @@ float SettingsPanel::draw_page_parts(const Layout& at, float scale) {
   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 11.0F * scale));
   const float height = ImGui::GetFrameHeight();
   ImGui::BeginChild("##pages", {at.page_right - at.page_left - 2.0F * margin - 8.0F * scale, height});
-  if (panel::parts("##parts", chosen, {names.data(), static_cast<std::size_t>(count)}, true))
+  if (panel::parts("##parts", chosen, {names.data(), static_cast<std::size_t>(count)},
+                   ImGui::GetContentRegionAvail().x, true))
     go_to(first + chosen);
   ImGui::EndChild();
   ImGui::PopStyleVar();

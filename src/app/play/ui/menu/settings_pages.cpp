@@ -88,22 +88,34 @@ namespace {
 // setting made by hand elsewhere switches to Custom, shown only when it is current.
 void preset_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Preset"));
-  if (panel::combo(i18n::tr("Quality preset"), preset_text(d, d.preset, choices).c_str(),
-                   d.preset != panel::defaults().preset)) {
-    preset_options(d, choices);
-    ImGui::EndCombo();
+  std::array<std::string, kPresetCount> names;
+  std::array<panel::Option<Preset>, kPresetCount> presets{};
+  std::size_t count = 0;
+  for (int i = 0; i < kPresetCount; ++i) {
+    const auto preset = static_cast<Preset>(i);
+    if (preset == Preset::Custom && d.preset != Preset::Custom) continue;
+    names[count] = preset_text(d, preset, choices);
+    presets[count] = {.value = preset, .name = names[count].c_str()};
+    ++count;
   }
-  panel::tip(
-      i18n::tr("Quality preset"),
-      i18n::tr("Sets upscaling and interpolation together, from Economy (light) to Quality. Ultra is like "
-               "Quality for anime, with a higher budget for faster videos. Auto picks the level of this "
-               "machine. Changing a setting by hand switches to Custom. Recommended: Auto."),
-      panel::Apply::Reload);
+  Preset chosen = d.preset;
+  if (panel::choice(i18n::tr("Quality preset"), chosen, panel::defaults().preset,
+                    std::span<const panel::Option<Preset>>(presets.data(), count),
+                    {.body = i18n::tr(
+                         "Sets upscaling and interpolation together, from Economy (light) to Quality. Ultra "
+                         "is like Quality for anime, with a higher budget for faster videos. Auto picks the "
+                         "level of this machine. Changing a setting by hand switches to Custom. "
+                         "Recommended: Auto."),
+                     .apply = panel::Apply::Reload}) &&
+      chosen != Preset::Custom)
+    d = with_preset_chain(chosen_preset(d, chosen, choices), choices);
   if (d.preset != Preset::Auto) return;
   // The stages Auto plays, chosen in the assistant: a change rebuilds the chain at once (the estimate for a
   // stage the profile did not measure), and the Calibration box says the profile was measured otherwise.
   // At a level that plays neither, both are greyed: a ticked box would promise what the video does not show.
   const std::string_view unavailable = auto_stages_unavailable(choices, d);
+  if (!panel::begin_grid("##auto")) return;
+  panel::cell();
   // The chain is rebuilt before the next row, which would otherwise pass for the setting changed (note_row).
   if (panel::check(
           i18n::tr("Auto: sharper picture"), d.auto_sharper, panel::defaults().auto_sharper,
@@ -113,6 +125,7 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
            .apply = panel::Apply::Reload,
            .unavailable = unavailable}))
     d = with_preset_chain(std::move(d), choices);
+  panel::cell();
   if (panel::check(i18n::tr("Auto: smoother motion"), d.auto_smoother, panel::defaults().auto_smoother,
                    {.title = i18n::tr("Auto: smoother motion"),
                     .body = i18n::tr(
@@ -122,6 +135,7 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
                     .apply = panel::Apply::Reload,
                     .unavailable = unavailable}))
     d = with_preset_chain(std::move(d), choices);
+  panel::end_grid();
 }
 
 }  // namespace
@@ -341,19 +355,16 @@ bool video_general_page(PlaySettings& d, const SettingsChoices& choices, std::ve
                         std::optional<core::EngineId>& engine_draft,
                         const std::function<bool()>& calibration) {
   stages_note(choices, actions);
-  // The preset and the output side by side, the calibration under the preset, the engine and the card next to
-  // it: a separate tab stayed empty outside RTX cards (a greyed list). The colours are in Image, the FPS in
-  // General > On screen.
+  // The preset over the whole width, its levels in view, then the output next to the calibration and the
+  // engine. The colours are in Image, the FPS in General > On screen.
   bool applied = false;
+  preset_section(d, choices);
   if (panel::begin_boxes()) {
     panel::next_box();
-    preset_section(d, choices);
-    panel::next_box();
     output_section(d, choices);
+    engine_section(choices, engine_draft, d.gpu);
     panel::next_box();
     applied = calibration();
-    panel::next_box();
-    engine_section(choices, engine_draft, d.gpu);
     panel::end_boxes();
   }
   return applied;
@@ -368,18 +379,20 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
   if (!panel::begin_boxes()) return false;
   panel::next_box();
   section(i18n::tr("Display"));
-  // NOLINTBEGIN(bugprone-suspicious-stringview-data-usage): the labels are null-terminated literals
   const std::array<panel::Option<FinalScaler>, 3> scalers{{
-      {FinalScaler::Default, label(FinalScaler::Default).data(),
-       i18n::tr("Light and clean. Speed: no cost.")},
-      {FinalScaler::EwaLanczos, label(FinalScaler::EwaLanczos).data(),
-       i18n::tr("Sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.")},
-      {FinalScaler::EwaLanczosSharp, label(FinalScaler::EwaLanczosSharp).data(),
-       i18n::tr("Sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.")},
+      {FinalScaler::Default, i18n::tr("Standard##scaler"),
+       i18n::tr("libplacebo's own filter: light and clean. Speed: no cost.")},
+      {FinalScaler::EwaLanczos, i18n::tr("Sharp##scaler"),
+       i18n::tr(
+           "EWA Lanczos: sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.")},
+      {FinalScaler::EwaLanczosSharp, i18n::tr("Sharpest##scaler"),
+       i18n::tr(
+           "EWA Lanczos sharp: sharper still, with a slight risk of halos. Speed: a few % of card time in "
+           "4K.")},
   }};
-  // NOLINTEND(bugprone-suspicious-stringview-data-usage)
-  panel::choice(i18n::tr("Scaler"), d.final_scaler, panel::defaults().final_scaler, std::span(scalers),
-                {.body = i18n::tr("How the picture is stretched to the window. Recommended: the default.")});
+  panel::choice(
+      i18n::tr("Scaler"), d.final_scaler, panel::defaults().final_scaler, std::span(scalers),
+      {.body = i18n::tr("How the picture is stretched to the window. Recommended: the standard one.")});
   panel::check(
       i18n::tr("Debanding"), d.deband, panel::defaults().deband,
       {.body = i18n::tr("Smooths visible steps in skies and dark gradients. Speed: minor cost. Quality "
@@ -393,15 +406,11 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
 
 static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("OLED screen"));
-  // NOLINTBEGIN(bugprone-suspicious-stringview-data-usage): the labels are null-terminated literals
   const std::array<panel::Option<OledBlack>, 3> blacks{{
-      {OledBlack::Auto, label(OledBlack::Auto).data(),
-       i18n::tr("On when the display says it is an OLED, off otherwise.")},
-      {OledBlack::On, label(OledBlack::On).data(),
-       i18n::tr("Always on, for an OLED the player does not recognize.")},
-      {OledBlack::Off, label(OledBlack::Off).data(), i18n::tr("Blacks as in the video.")},
+      {OledBlack::Auto, i18n::tr("Auto"), i18n::tr("On when the display says it is an OLED, off otherwise.")},
+      {OledBlack::On, i18n::tr("On"), i18n::tr("Always on, for an OLED the player does not recognize.")},
+      {OledBlack::Off, i18n::tr("Off"), i18n::tr("Blacks as in the video.")},
   }};
-  // NOLINTEND(bugprone-suspicious-stringview-data-usage)
   panel::choice(i18n::tr("True black"), d.oled_black, panel::defaults().oled_black, std::span(blacks),
                 {.body = i18n::tr(
                      "On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very "

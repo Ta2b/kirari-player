@@ -157,9 +157,9 @@ constexpr std::array kWizardTexts{
     Entry{"{} needs a newer graphics driver: update it. {} replaces it until then.",
           "{} demande un pilote graphique plus récent : mettez-le à jour. {} le remplace d'ici là."},
     Entry{"Original (marked by the file)", "Originale (indiquée par le fichier)"},
-    Entry{"Original version, subtitled", "VO sous-titrée"},
-    Entry{"Dubbed in my language", "Doublée dans ma langue"},
-    Entry{"Custom (Advanced)", "Personnalisé (Avancé)"},
+    Entry{"Original, subtitled", "VO sous-titrée"},
+    Entry{"Dubbed", "Doublée"},
+    Entry{"Tracks, in order of preference", "Pistes, par ordre de préférence"},
     Entry{"1st choice", "1er choix"},
     Entry{"2nd choice", "2e choix"},
     Entry{"3rd choice", "3e choix"},
@@ -171,14 +171,15 @@ constexpr std::array kWizardTexts{
           "La langue de vos sous-titres, ou du doublage. Recommandé : le choix par défaut, qui est la "
           "langue du système si la liste l'a, sinon l'anglais."},
     Entry{"I prefer", "Je préfère"},
-    Entry{"Original version: the audio the file marks as original, else Japanese, else Chinese, with "
-          "subtitles in your language, else Japanese with English subtitles, else your dub.\n"
-          "Dubbed: your language without subtitles, else the original version.\n"
-          "Recommended: original version.",
-          "VO : l'audio que le fichier indique comme original, sinon le japonais, sinon le chinois, avec des "
-          "sous-titres dans votre langue, sinon le japonais sous-titré en anglais, sinon votre doublage.\n"
-          "Doublée : votre langue sans sous-titres, sinon la VO.\n"
-          "Recommandé : VO."},
+    Entry{"The audio the file marks as original, else Japanese, else Chinese, with subtitles in your "
+          "language, else Japanese with English subtitles, else your dub.",
+          "L'audio que le fichier indique comme original, sinon le japonais, sinon le chinois, avec des "
+          "sous-titres dans votre langue, sinon le japonais avec des sous-titres anglais, sinon votre "
+          "doublage."},
+    Entry{"The audio in your language without subtitles, else the original version.",
+          "L'audio dans votre langue sans sous-titres, sinon la VO."},
+    Entry{"Which tracks play when a file opens. Recommended: original version.",
+          "Les pistes jouées à l'ouverture d'un fichier. Recommandé : la VO."},
     Entry{"Tracks chosen one by one in Advanced. Pick a version to go back to the automatic choice.",
           "Pistes choisies une à une dans Avancé. Choisissez une version pour revenir au choix automatique."},
     Entry{"Picked when a file opens: the first choice whose audio and subtitles are both in the file. Change "

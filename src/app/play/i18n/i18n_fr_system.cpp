@@ -33,8 +33,8 @@ constexpr std::array kSystemPages{
     Entry{"Point at a setting to read what it does.", "Pointez un réglage pour lire ce qu'il fait."},
     Entry{"Close", "Fermer"},
     Entry{"The last update attempt failed: {}", "La dernière tentative de mise à jour a échoué : {}"},
-    Entry{"Install automatically", "Installer d'office"},
-    Entry{"Ask before installing", "Demander d'abord"},
+    Entry{"Install##update", "Installer##update"},
+    Entry{"Ask##update", "Demander##update"},
     Entry{"Skip this version", "Ignorer cette version"},
     Entry{"Remind me later", "Me le rappeler plus tard"},
     Entry{
@@ -50,9 +50,10 @@ constexpr std::array kSystemPages{
           "correctement, la version précédente revient."},
     Entry{"No check, no notification.", "Aucune vérification, aucune notification."},
     Entry{"How often Kirari asks for a new version, at launch. A version found during the session is only "
-          "announced. Recommended: At every launch.",
-          "À quelle fréquence Kirari cherche une nouvelle version, au démarrage. Une version trouvée pendant "
-          "la session est seulement annoncée. Recommandé : À chaque lancement."},
+          "announced. Recommended: Every launch.",
+          "À quelle fréquence Kirari cherche une nouvelle version, au lancement. Une version trouvée pendant "
+          "la session est seulement annoncée. Recommandé : Au lancement."},
+    Entry{"Kirari never looks for a new version", "Kirari ne cherche jamais de nouvelle version"},
     Entry{"Install now", "Installer maintenant"},
     Entry{"Kirari {} is downloaded: Restart to install puts it in place",
           "Kirari {} est téléchargé : Redémarrer pour installer le met en place"},
@@ -60,9 +61,9 @@ constexpr std::array kSystemPages{
           "Kirari {} est prêt : Paramètres > Général > Application > Redémarrer pour installer"},
     Entry{"New version", "Nouvelle version"},
     Entry{"Kirari checks for a new version and verifies its signature before installing it. Nothing is "
-          "downloaded or installed without it being shown. Recommended: Ask before installing.",
+          "downloaded or installed without it being shown. Recommended: Ask.",
           "Kirari cherche une nouvelle version et vérifie sa signature avant de l'installer. Rien n'est "
-          "téléchargé ni installé sans que ce soit affiché. Recommandé : Demander d'abord."},
+          "téléchargé ni installé sans que ce soit affiché. Recommandé : Demander."},
     Entry{"Available: {} (skipped)", "Disponible : {} (version ignorée)"},
     Entry{"Kirari checks for a new version in the background, then offers it on a screen at the next "
           "launch: Install now, Skip this version or Remind me later.",
@@ -154,7 +155,7 @@ constexpr std::array kSystemPages{
         "Au-dessus de la sortie de la lecture, libplacebo agrandit encore (EWA Lanczos) : fichier plus "
         "lourd, pas plus de détail."},
     Entry{"Add to \"Open with\"", "Ajouter à « Ouvrir avec »"},
-    Entry{"At every launch", "À chaque lancement"},
+    Entry{"Every launch", "Au lancement"},
     Entry{"At scene cuts and held drawings the previous frame repeats, so the file keeps a constant frame "
           "rate any editor reads.",
           "Aux coupes de scène et dessins tenus, l'image précédente est répétée : le fichier garde une "

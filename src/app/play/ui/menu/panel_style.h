@@ -270,6 +270,14 @@ inline float label_column(float text) {
   return std::max(storage->GetFloat(used), text);
 }
 
+// Where a field would start after this label, from the left of its box or its cell: its label column, which a
+// label that finds no place in it does not widen.
+inline float label_end(const std::string& shown) {
+  const int column = ImGui::GetCurrentTable() != nullptr ? ImGui::TableGetColumnIndex() : -1;
+  const float used = ImGui::GetStateStorage()->GetFloat(ImGui::GetID(column) + 1U);
+  return std::max(used, ImGui::CalcTextSize(shown.c_str()).x) + ImGui::GetStyle().ItemSpacing.x * 2.0F;
+}
+
 // A setting row starts: if the draft changed since the previous one, it is the one that changed it
 // (State::changed_label). Called by left() and check(); empty label to close the page.
 inline void note_row(const char* label) {
@@ -278,6 +286,11 @@ inline void note_row(const char* label) {
   if (st.row_changed && st.row_changed() && !st.row_label.empty()) st.changed_label = st.row_label;
   const std::string_view whole(label);
   st.row_label = french_spaces(std::string(whole.substr(0, whole.find("##"))));
+}
+
+// The row's name where its label alone would not tell it: "Engine", in two boxes.
+inline void rename_row(const char* name) {
+  if (ImGui::GetIO().UserData != nullptr) state().row_label = french_spaces(name);
 }
 
 // A field's label on the left, in a column as in Dolphin, and the field right after: returns the hidden
@@ -290,7 +303,7 @@ inline std::string left(const char* label) {
   const std::string shown = french_spaces(std::string(whole.substr(0, whole.find("##"))));
   if (rows_open()) {
     next_row();
-    row_name(shown);
+    row_name(shown, field_width());
     ImGui::SetNextItemWidth(-1.0F);
     return "##" + std::string(whole);
   }
