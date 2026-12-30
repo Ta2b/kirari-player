@@ -1,0 +1,83 @@
+#version 450
+// The dense network of GMFlow's transformer on matrix units (gmflow_columns.glsl):
+// x + LayerNorm(W2 · GELU(W1 · [x, message])), 256 → 1024 → 128 channels. Reference: onnx/gmflow_mlp.h; NVIDIA's
+// cards have gmflow_mlp_matrix.comp.
+//
+// A group takes 256 tokens, sixteen to a subgroup, in the registers from end to end. The hidden layer goes by
+// slices of sixteen units, two to a turn, one to each half of the group; their weights go through one half of the
+// shared memory while the products read the other: it is never stored.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_SHARED_LINES 3072  // four slices of weights
+#define KIRARI_LANES 512
+#include "gmflow_columns.glsl"
+
+layout(push_constant) uniform Push {
+  Lines tokens;   // x, by rows of sixteen lines
+  Lines message;  // the same
+  LinesOut result;
+  Lines weights;  // [64 slices][16 blocks of W1, then 8 of W2]; then gamma and beta
+  Words places;   // by row: where its token goes in the result, or kNowhere
+  float epsilon;
+} pc;
+
+const uint kNowhere = ~0u, kSlices = 64u;
+const uint kPlace = 24u * kBlock, kLinesEach = 2u * kPlace / kLanes;
+
+// max(v, 0) - |v| 2^P(|v|): 9e-6 at most from the GELU.
+float gelu(float v) {
+  const float a = min(abs(v), 7.0);
+  const float power = fma(fma(fma(fma(4.160934e-3, a, -4.5732595e-2), a, -0.46493378), a, -1.1495658), a, -1.0);
+  return max(v, 0.0) - a * exp2(power);
+}
+
+void main() {
+  const uint half_ = gl_SubgroupID >> 3u;  // of the group: which slice of a turn it brings
+  const uint id = (gl_SubgroupID & 7u) * 32u + gl_SubgroupInvocationID;
+  const uint row = (gl_WorkGroupID.x * kSubgroups + gl_SubgroupID) * 16u;
+  uvec4 next[kLinesEach];
+#define ASK(slice) EACH(i, kLinesEach) next[i] = pc.weights.v[(slice) * kPlace + id + 256u * i];
+#define PUT(place) EACH(i, kLinesEach) put_line((place) * kPlace + 256u * i + (id & ~31u), id & 31u, next[i]);
+  ASK(half_)
+  PUT(half_)
+  ASK(2u + half_)
+  FACTOR_B inputs[16];
+  EACH(k, 8u) {
+    coopMatLoad(inputs[k], pc.tokens.v, row * 16u + 2u * k, 16, BY_COLUMNS);
+    coopMatLoad(inputs[8u + k], pc.message.v, row * 16u + 2u * k, 16, BY_COLUMNS);
+  }
+  SUMS outputs[8];
+  EACH(n, 8u) outputs[n] = SUMS(0.0);
+  barrier();
+  [[dont_unroll]] for (uint slice = 0u; slice < kSlices; slice += 2u) {
+    const uint turn = slice & 2u;
+    if (slice + 2u < kSlices) PUT((turn ^ 2u) + half_)
+    ASK(min(slice + 4u, kSlices - 2u) + half_)
+    EACH(s, 2u) {
+      const uint place = (turn + s) * kPlace;
+      SUMS hidden = SUMS(0.0);
+      EACH(k, 16u) {
+        hidden = coopMatMulAdd(block_factor(place + k * kBlock), inputs[k], hidden);
+      }
+      float units[8];
+      halves_out(hidden, units);
+      EACH(e, 8u) units[e] = gelu(units[e]);
+      const FACTOR_B active_ = factor_of(units);
+      EACH(n, 8u) {
+        outputs[n] = coopMatMulAdd(block_factor(place + (16u + n) * kBlock), active_, outputs[n]);
+      }
+    }
+    barrier();
+  }
+
+  float mixed[8][8];
+  EACH(n, 8u) halves_out(outputs[n], mixed[n]);
+  const vec2 norm = norm_of(mixed, pc.epsilon);
+  const uint to = pc.places.v[row + column()];
+  if (to == kNowhere) return;
+  EACH(n, 8u) {
+    const uint line = 2u * n + lower_half();
+    pc.result.v[to * 16u + line] =
+        normed(mixed[n], norm, pc.weights.v[kSlices * kPlace + line], pc.weights.v[kSlices * kPlace + 16u + line],
+               pc.tokens.v[(row + column()) * 16u + line]);
+  }
+}

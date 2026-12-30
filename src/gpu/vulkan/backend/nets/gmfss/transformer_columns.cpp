@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <utility>
@@ -134,7 +135,8 @@ Done ColumnTransformer::record(Recorder& recorder, PipelineCache& pipelines, std
     attention(2 * block, zones.tokens, zones.turned, false);
     attention(2 * block + 1, zones.turned, zones.message, true);
     const BufferView& places = s.moves(shifted_, block);
-    chain.reach("gmflow_mlp_columns", std::array<std::uint32_t, 1>{held_},
+    static const bool wide = std::getenv("KIRARI_AB_MLP") != nullptr;  // LAB
+    chain.reach(wide ? "gmflow_mlp_wide" : "gmflow_mlp_columns", std::array<std::uint32_t, 1>{held_},
                 Reached{.reads = std::array{zones.turned, zones.message, mlp_[block], places},
                         .writes = std::array{zones.tokens}},
                 MlpPush{.tokens = at(zones.turned),
@@ -143,7 +145,7 @@ Done ColumnTransformer::record(Recorder& recorder, PipelineCache& pipelines, std
                         .weights = at(mlp_[block]),
                         .places = at(places),
                         .epsilon = mlp_epsilon_[block]},
-                {detail::groups_for(w.tiles * s.images * kernels::gmflow::kTile, gmflow::kPassRows), 1, 1});
+                {detail::groups_for(w.tiles * s.images * kernels::gmflow::kTile, wide ? 256 : gmflow::kPassRows), 1, 1});
   }
   return chain.done();
 }

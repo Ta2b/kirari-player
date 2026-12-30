@@ -27,8 +27,11 @@
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_EXT_buffer_reference2 : require
 
-const uint kSubgroups = 8u, kLanes = 32u * kSubgroups;
-layout(local_size_x = 256) in;
+#ifndef KIRARI_LANES
+#define KIRARI_LANES 256
+#endif
+const uint kLanes = KIRARI_LANES, kSubgroups = kLanes / 32u;
+layout(local_size_x = KIRARI_LANES) in;
 
 layout(constant_id = 0) const bool kColumns = true;
 

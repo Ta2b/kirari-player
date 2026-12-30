@@ -49,7 +49,7 @@ void add_tables(Gathered& all, TiledScales& to, const GmflowScales& sizes, const
     places[kInImage].resize(strides[kInImage]);
     std::iota(places[kInImage].begin(), places[kInImage].end(), 0U);
     const auto rows = static_cast<std::uint32_t>(std::max(strides[0], strides[1]) * scale.images);
-    scale.rows = std::size_t{detail::groups_for(rows, kPassRows)} * kPassRows;
+    scale.rows = std::size_t{detail::groups_for(rows, 256)} * 256;
     const std::size_t first = shifted[0] ? 1 : 0;
     all.add(scale.entry, places[first]);
     scale.stride = static_cast<std::uint32_t>(strides[first]);

@@ -93,6 +93,7 @@ kirari_add_spirv(kirari_vk_compute
     "${glsl}/gmflow_mask_input.comp"
     "${glsl}/gmflow_mlp.comp"
     "${glsl}/gmflow_mlp_columns.comp"
+    "${glsl}/gmflow_mlp_wide.comp"
     "${glsl}/gmflow_mlp_matrix.comp"
     "${glsl}/gmflow_padding.comp"
     "${glsl}/gmflow_quarter.comp"
