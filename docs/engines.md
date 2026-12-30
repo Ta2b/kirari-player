@@ -830,6 +830,12 @@ Vulkan does not give the size of the cache: when a network is built, the backend
 kernels of the first, a quarter of them more each time, from the input on, once float sums where they had float16 ones
 are not enough. The log gives each time.
 
+GMFSS's GridNet has nothing to gain by them on an R9700 (RADV, Mesa 26.3.3). Its layers put in runs of the same size,
+every run in waves and its residuals in the rings: at 720 lines, 5.79 ms in one wave, 6.73 in three, against 5.70 in the
+order of its branches; at 1080 lines, 9.94 and 9.73 against 10.34, one pass each. Without any barrier between the
+layers, a wrong image but the least time that an order may reach, the grid takes 4.88 ms at 720 lines, whatever the
+waves: memory is not what bounds it. Dropped.
+
 - Forms: float16 sums, reduced precision; the strict gate never sees them. What whole networks lose: "Fidelity of the
   Winograd and resident kernels".
 - Parity: every width, edge, epilogue and band against the interpreter, the rows of a ring against those of a whole
@@ -920,6 +926,9 @@ back on still shots. Over the same minute, one run of each, nothing presented: 9
 motion, a pair at p95 in 19.5 then 12.0 ms, 123 then 193 W on average, 46 then 48 W on held drawings. Held all along, it
 takes 149 W on them. "Raise the card's clock in motion" (Video > General > Advanced) turns it off. Discrete Radeons under
 Linux only.
+Tried and dropped: the clock held for 0.3 to 2.4 s at a time, then given back, for the governor often goes to 2.7 GHz
+once free. Over the same 20 s of the whole chain, GMFSS at 720p, SPAN and TemporalFix: 5 % more clock on average, 74.0
+new images per second against 74.9; a first pass of another form had given 77.9 against 75.1.
 
 ## SPAN reuse on held drawings
 
