@@ -123,7 +123,7 @@ TipParts split_tip(std::string_view text) {
 namespace {
 
 constexpr float kTipWrapEm = 28.0F;          // width of the tooltip's text, in font sizes
-constexpr ImVec2 kTipPadding{14.0F, 12.0F};  // inner margins of the tooltip
+constexpr ImVec2 kTipPadding{14.0F, 12.0F};  // inner margins of the tooltip, in points
 
 // The height the last tooltip took, and the item it was for: known from the second frame a tooltip shows.
 struct ShownTip {
@@ -166,7 +166,7 @@ Anchor place_below_item() {
   const float x = std::min(lo.x + arrow * 3.0F, (lo.x + hi.x) * 0.5F);
   // The tooltip stays in the window: a setting of the right column pushed it off the screen. Its width is at
   // most that of the wrap (kTipWrapEm) and its margins; the arrow keeps its place.
-  const float width = ImGui::GetFontSize() * kTipWrapEm + 2.0F * kTipPadding.x;
+  const float width = ImGui::GetFontSize() * kTipWrapEm + 2.0F * kTipPadding.x * theme::unit();
   const float margin = arrow;
   const float right = view->WorkPos.x + view->WorkSize.x - margin;
   const float left = std::max(view->WorkPos.x + margin, std::min(lo.x, right - width));
@@ -307,8 +307,9 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
     return;
   const ImGuiID item = ImGui::GetItemID();
   const Anchor anchor = place_below_item();
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, kTipPadding);
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0F, 4.0F));
+  const float u = theme::unit();
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(kTipPadding.x * u, kTipPadding.y * u));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0F * u, 4.0F * u));
   ImGui::BeginTooltip();
   ImGui::PushTextWrapPos(ImGui::GetFontSize() * kTipWrapEm);
   write_tip(plain_name(title), parts, apply, unavailable, choices);

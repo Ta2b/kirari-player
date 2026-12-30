@@ -222,8 +222,12 @@ void PlayerUi::follow_font() {
   if (font_family_ == running_.ui_font && font_theme_ == running_.theme) return;
   font_family_ = running_.ui_font;
   font_theme_ = running_.theme;
-  ImGui::GetIO().Fonts->ClearFonts();
+  // With its textures: ClearFonts alone packs the new glyphs over the pixels of the old ones, whose remains
+  // show around every letter.
+  ImGui::GetIO().Fonts->Clear();
   load_theme_fonts();
+  // Taking the current font away puts back the base size of the last frame, that of the theme before.
+  ImGui::GetStyle().FontSizeBase = theme_font(font_theme_).size;
 }
 
 void PlayerUi::load_theme_fonts() {

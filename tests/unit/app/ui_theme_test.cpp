@@ -29,6 +29,7 @@
 #include "app/play/ui/theme.h"
 #include "app/play/ui/theme_icons.h"
 #include "app/play/ui/ui.h"
+#include "app/play/ui/ui_fonts.h"
 #include "cut_text.h"
 
 namespace kirari::app::play {
@@ -207,6 +208,25 @@ const ImGuiWindow* shown_window(std::string_view name) {
   for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
     if (window->WasActive && !window->Hidden && std::string_view(window->Name) == name) return window;
   return nullptr;
+}
+
+// The texels beside a glyph belong to nobody: the drawing blends them with its edge.
+int inked_beside_glyphs(ImFontAtlas& atlas) {
+  const ImTextureData& tex = *atlas.TexData;
+  const auto inked = [&](int x, int y) {
+    return x < tex.Width && y < tex.Height && tex.Pixels[(y * tex.GetPitch()) + (x * tex.BytesPerPixel)] != 0;
+  };
+  int found = 0;
+  for (int i = 0; i < atlas.Builder->BakedPool.Size; ++i) {
+    const ImFontBaked& baked = atlas.Builder->BakedPool[i];
+    for (const ImFontGlyph& glyph : baked.Glyphs) {
+      if (baked.WantDestroy || glyph.PackId == ImFontAtlasRectId_Invalid) continue;
+      const ImTextureRect r = *ImFontAtlasPackGetRect(&atlas, glyph.PackId);
+      for (int y = r.y; y < r.y + r.h; ++y) found += inked(r.x + r.w, y) ? 1 : 0;
+      for (int x = r.x; x < r.x + r.w; ++x) found += inked(x, r.y + r.h) ? 1 : 0;
+    }
+  }
+  return found;
 }
 
 }  // namespace
@@ -594,6 +614,8 @@ TEST_CASE("Theme: changed during playback, it brings its font and its icons at o
     CHECK(theme::has_icon(Icon::Subtitles) == (theme != UiTheme::Classic));
     CHECK(theme::strong_font() != nullptr);
     CHECK(shown_window("##controls") != nullptr);
+    CHECK(ImGui::GetStyle().FontSizeBase == theme_font(theme).size);
+    CHECK(inked_beside_glyphs(*ImGui::GetIO().Fonts) == 0);
   }
   player.wear(UiTheme::Classic);
   CHECK_FALSE(theme::has_icon(Icon::Play));

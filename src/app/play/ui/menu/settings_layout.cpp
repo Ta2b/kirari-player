@@ -127,6 +127,41 @@ void rounded_side(ImDrawList* list, Ends box, ImVec4 color, float round, ImDrawF
 
 // --- Places ---
 
+namespace {
+
+constexpr float kRailName = 0.76F;    // of a category under its icon, in the text's size
+constexpr float kNameBefore = 12.0F;  // around the icon and the name of a page in the column, in points
+constexpr float kNameAfter = 6.0F;
+constexpr float kColumnPad = 8.0F;
+
+float icon_room() {
+  const theme::Look& look = theme::look();
+  if (!theme::has_icon(Icon::Apps)) return 0.0F;
+  return (look.tiles ? 22.0F : std::min(look.side_item * 0.55F, 24.0F)) + 11.0F;
+}
+
+// The column that shows its longest name whole: the font is the user's choice, some are much wider than the
+// theme's.
+float names_width(float scale) {
+  const theme::Look& look = theme::look();
+  const bool rail = look.nav == theme::Nav::Rail;
+  float widest = 0.0F;
+  const auto measure = [&] {
+    for (int i = 0; i < kPageCount; ++i)
+      widest = std::max(widest, ImGui::CalcTextSize(rail ? i18n::tr(page_at(i).category) : flat_name(i)).x);
+  };
+  measure();
+  if (rail) return widest * kRailName + 12.0F * scale;
+  if (look.chosen_strong) {
+    const TitleFont font(1.0F);
+    measure();
+  }
+  return widest + (kNameBefore + icon_room() + kNameAfter + 2.0F * kColumnPad + look.screen_edge) * scale +
+         ImGui::GetStyle().ScrollbarSize + 1.0F;
+}
+
+}  // namespace
+
 SettingsPanel::Layout SettingsPanel::lay_out(float scale) const {
   const theme::Look& look = theme::look();
   const ImVec2 pos = ImGui::GetWindowPos();
@@ -141,7 +176,7 @@ SettingsPanel::Layout SettingsPanel::lay_out(float scale) const {
   out.edge = look.screen_edge * scale;
   // Too narrow for the names beside a page: the icons alone, or a tighter column without icons.
   out.compact = look.nav == theme::Nav::List && size.x < 640.0F * scale;
-  float side = look.side_width * scale;
+  float side = std::max(look.side_width * scale, std::min(names_width(scale), size.x * 0.36F));
   if (out.compact) side = (theme::has_icon(Icon::Apps) ? 56.0F : 130.0F) * scale + out.edge;
   out.page_left = out.left + side + (look.blocks ? 4.0F * scale : 0.0F);
   out.side_right = out.left + side;
@@ -239,7 +274,7 @@ void SettingsPanel::draw_list_item(int index, float width, float scale, bool com
   const ImVec4 ink = on ? c.on_chosen : hovered ? c.on_item_hover : c.text;
   // All the pages have their icon, or none: Minimal's are words.
   const bool icon = theme::has_icon(Icon::Apps);
-  float x = at.x + 12.0F * scale;
+  float x = at.x + kNameBefore * scale;
   const float middle = at.y + height * 0.5F;
   if (icon) {
     const float size = (look.tiles ? 13.0F : std::min(look.side_item * 0.55F, 24.0F)) * scale;
@@ -257,7 +292,7 @@ void SettingsPanel::draw_list_item(int index, float width, float scale, bool com
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", flat_name(index));
     return;
   }
-  const std::string name = ellipsize(flat_name(index), at.x + width - x - 6.0F * scale);
+  const std::string name = ellipsize(flat_name(index), at.x + width - x - kNameAfter * scale);
   const TitleFont font(1.0F, on && look.chosen_strong);
   list->AddText({x, std::round(middle - ImGui::GetFontSize() * 0.5F)}, ImGui::GetColorU32(ink), name.c_str());
 }
@@ -292,7 +327,7 @@ bool SettingsPanel::draw_list_nav(const Layout& at, float scale) {
   draw_side_title(at, scale);
   const bool closed = draw_side_close(at, scale);
   draw_side_undo(at, scale);
-  const float pad = 8.0F * scale;
+  const float pad = kColumnPad * scale;
   ImGui::SetCursorScreenPos({at.left + at.edge, list_top});
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, 4.0F * scale));
   ImGui::BeginChild("##categories", {at.side_right - at.left - at.edge, at.bottom - list_top - at.side_foot},
@@ -385,7 +420,7 @@ void SettingsPanel::draw_rail_nav(const Layout& at, float scale) {
       ImGui::SetItemTooltip("%s", name.c_str());
       continue;
     }
-    const float size = ImGui::GetFontSize() * 0.76F;
+    const float size = ImGui::GetFontSize() * kRailName;
     const float wide = ImGui::GetFont()->CalcTextSizeA(size, 1e6F, 0.0F, name.c_str()).x;
     list->AddText(ImGui::GetFont(), size, {std::round(centre.x - wide * 0.5F), centre.y + 20.0F * scale},
                   ImGui::GetColorU32(on ? c.text : c.text_secondary), name.c_str());

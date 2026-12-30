@@ -124,7 +124,10 @@ bool themed_combo(const char* id, const std::string& preview, ImGuiComboFlags fl
     ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::with_alpha(theme::colors().raised, 0.0F));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, theme::colors().raised);
   }
+  // The settings' window has no margins of its own in these themes: the list would take none either.
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(style.WindowPadding.x, 6.0F * u));
   const bool open = ImGui::BeginCombo(id, shown.c_str(), flags | ImGuiComboFlags_NoArrowButton);
+  ImGui::PopStyleVar();
   if (look.flat_lists) ImGui::PopStyleColor(2);
   draw_icon(window->DrawList, look.updown ? Icon::UpDown : Icon::Down,
             {at.x + width - style.FramePadding.x - sign * 0.5F, at.y + ImGui::GetFrameHeight() * 0.5F}, sign,

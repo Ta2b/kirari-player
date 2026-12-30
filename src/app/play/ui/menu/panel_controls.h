@@ -137,7 +137,7 @@ inline bool choice_list(const std::string& id, int& chosen, std::span<const Choi
   };
   const std::string shown =
       chosen >= 0 && !choices.empty() ? text(choices[static_cast<std::size_t>(chosen)]) : "";
-  if (!begin_combo(id.c_str(), shown.c_str())) return false;
+  if (!begin_combo(id.c_str(), shown.c_str(), ImGuiComboFlags_HeightLarge)) return false;
   bool changed = false;
   for (std::size_t i = 0; i < choices.size(); ++i) {
     const bool on = static_cast<int>(i) == chosen;
