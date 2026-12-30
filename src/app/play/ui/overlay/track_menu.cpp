@@ -145,7 +145,7 @@ void link_field(Overlay& o) {
   ImGui::EndDisabled();
   if (entered || clicked) {
     if (auto url = subtitle_link(field.text.data())) {
-      o.actions.emplace_back(AddSubtitles{.link = std::move(*url)});
+      o.actions.emplace_back(AddSubtitles{.link = std::move(url)});
       ImGui::CloseCurrentPopup();
     } else {  // to be corrected, and Enter took the keyboard away from the field
       field.refused = field.focus = true;
