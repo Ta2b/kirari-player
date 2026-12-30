@@ -46,7 +46,7 @@ void output_notes(const PlaySettings& draft, const SettingsChoices& choices) {
   const PlaySettings d = fit_upscaling(draft, choices.source_hdr);
   const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
   const bool doubles = span_runs(d, choices.source_height);
-  note(doubles ? i18n::tr_format("Output: {} (SPAN ×2).", resolution_text(work * 2))
+  note(doubles ? i18n::tr_format("Output: {} (×2).", resolution_text(work * 2))
                : i18n::tr_format("Output: {} (no upscaling).", resolution_text(work)));
   const int asked =
       d.work_height > 0 ? std::min(d.work_height, choices.source_height) : choices.source_height;
@@ -201,7 +201,7 @@ void working_resolution(PlaySettings& d, const SettingsChoices& choices) {
 
 void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   // What enlarges the picture on one side; on the other what steadies it before and finishes it after.
-  if (!panel::begin_boxes()) return;
+  if (!panel::begin_boxes(1.3F)) return;  // four engines side by side
   panel::next_box();
   section(i18n::tr("Upscaling"));
   // Disabled greys out what only applies to upscaling.

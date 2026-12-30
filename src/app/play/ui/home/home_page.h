@@ -1,6 +1,5 @@
 // The home screen as each design system lays it out: a whole page for the window, with the videos to resume
-// by their image. home_view.h draws Classic's card, and calls draw_home_page for the others. This header
-// holds the pieces the pages share, one file per theme places them.
+// by their image. This header holds the pieces the pages share, one file per theme places them.
 //
 // Places are in points from the top left corner of the page; text sizes in CSS pixels, where the text of the
 // interface has 14, whatever the theme's font.
@@ -38,9 +37,11 @@ struct Page {
   HomeStills& stills;
   ImTextureData* logo;
   bool covered = false;  // the settings are open over it: no pane, which would keep theirs from the picture
-  float unit = 1.0F;     // a point in pixels
-  float width = 0.0F;    // the window, in points
+  bool settings_beside = false;  // they are open next to it: no button for them
+  float unit = 1.0F;             // a point in pixels
+  float width = 0.0F;            // the window, in points
   float height = 0.0F;
+  Rect room;  // the part of it to lay out: what the menu leaves beside it in Classic
   ImDrawList* list = nullptr;
   ImVec2 origin;        // of the page, scrolled
   float bottom = 0.0F;  // the lowest thing placed: the page scrolls to it
@@ -81,7 +82,7 @@ struct Push {
   float pad = 12.0F;
   float round = 4.0F;
   float gap = 8.0F;
-  float icon = 16.0F;
+  float icon = 16.0F;  // 0: the label alone
   float text = 14.0F;
   bool strong = false;
   ImVec4 rest;
@@ -118,8 +119,9 @@ void progress(Page& p, std::size_t index, const Rect& r, ImVec4 rest, ImVec4 wat
 
 // --- The page of each theme ---
 
-// Without a video to resume: the logo, what to do, the button to open one.
+// Without a video to resume: the logo, what to do, the button to open one; in the middle of the room.
 void welcome(Page& p, const Push& look, const Push& quiet);
+void classic(Page& p);
 void fluent(Page& p);
 void material(Page& p);
 void minimal(Page& p);
@@ -127,7 +129,9 @@ void adwaita(Page& p);
 void salon(Page& p);
 void glass(Page& p);
 void breeze(Page& p);
-// The one of the theme in use, over the whole window. settings: the menu is open over it.
-void draw_home_page(HomeView& view, HomeStills& stills, float scale, bool settings, ImTextureData* logo);
+// The one of the theme in use, over the whole window. settings: the menu open over it; Classic stands in the
+// larger of the two places it leaves, if one is wide enough.
+void draw_home_page(HomeView& view, HomeStills& stills, float scale, const std::optional<PanelSpan>& settings,
+                    ImTextureData* logo);
 
 }  // namespace kirari::app::play::home

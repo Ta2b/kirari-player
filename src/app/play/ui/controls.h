@@ -271,6 +271,7 @@ class Controls {
   std::string framed_toast_;
   float toast_reserve_ = 0.0F;
   bool framed_rest_ = false;
+  bool framed_fading_ = false;
   std::uint64_t framed_chapters_ = 0;   // fingerprint of the last frame's chapters
   std::int64_t paused_changed_us_ = 0;  // the last pause change seen by framed, for the transformation
   bool drawn_ = false;

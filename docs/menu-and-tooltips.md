@@ -23,7 +23,9 @@ Glass is 27.
   panels, progress bar), `acts` (buttons, and which ones to give up in a narrow window), `track_menu` and
   `picture_menu` (upscaling, stabilization, interpolation, HDR and saturation without opening the settings).
 - `ui/home` holds the home page: one file per theme, on `home_page` (texts, buttons, progress, keys) and `home_stills`
-  (the image where each video was left, read in the background). Classic keeps its card (`home_view.cpp`).
+  (the image where each video was left, read in the background). Classic's page stands beside the open menu.
+- `ui/screen_frame` is the frame of the screens that own the window (first-launch wizard, calibration, update): a
+  centred column on the theme's colour, a title, titled cards, the way back at the left and the main button at the right.
 - The icons and the text fonts are in `third_party/theme-icons` and `third_party/theme-fonts`, made by `tools/ui`.
 - Glass: ImGui does not blur what is under a panel, the renderer does. A pane (`theme::Pane`) travels in the draw list
   as a command (`ui/glass_shape.h`); `screen/glass_plan` says which ones read the picture, `screen/glass_pass` blurs it,

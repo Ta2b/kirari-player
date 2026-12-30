@@ -238,9 +238,8 @@ TEST_CASE("The wheel beside the home screen's cards does not touch the volume", 
     for (int i = 0; i < 2; ++i) static_cast<void>((*ui)->home(host_now_us(), view, actions));
   };
   compose();
-  point_at(**ui, 100.0F, 40.0F, host_now_us(), actions);  // the black above the card
+  point_at(**ui, 100.0F, 40.0F, host_now_us(), actions);  // the ground above the videos
   compose();
-  REQUIRE_FALSE(ImGui::GetIO().WantCaptureMouse);
   turn_wheel(**ui, -1.0F, host_now_us(), actions);
   compose();
   CHECK(std::ranges::none_of(actions, changes_volume));
@@ -812,7 +811,10 @@ TEST_CASE("The menu that opens with the home screen leaves its card in view", "[
     const ImGuiWindow* menu = ImGui::FindWindowByName("###settings");
     CHECK(home.ui().settings_open() == room_beside_card(at));
     if (home.ui().settings_open()) CHECK(menu != nullptr);
-    if (menu != nullptr) CHECK_FALSE(card.Rect().Overlaps(menu->Rect()));
+    // The page covers the window: what it draws stays beside the menu.
+    if (menu != nullptr)
+      CHECK(std::ranges::none_of(card.DrawList->VtxBuffer,
+                                 [&](const ImDrawVert& drawn) { return menu->Rect().Contains(drawn.pos); }));
   }
 }
 
@@ -830,8 +832,13 @@ std::vector<const ImGuiWindow*> drawn_inside(std::string_view parent) {
 // The window of the menu whose name holds `name`.
 ImGuiWindow& menu_window(std::string_view name) {
   ImGuiWindow* found = nullptr;
-  for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
-    if (window->WasActive && std::string_view(window->Name).contains(name)) found = window;
+  // The outermost one: the windows it holds carry its name too.
+  for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+    const std::string_view whole(window->Name);
+    if (window->WasActive && whole.contains(name) &&
+        (found == nullptr || whole.size() <= std::string_view(found->Name).size()))
+      found = window;
+  }
   INFO(name);
   REQUIRE(found != nullptr);
   return *found;
@@ -1196,10 +1203,10 @@ TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui]
     const ImU32 button = ImGui::GetColorU32(ImGuiCol_Button);
     const ImVec2 white = ImGui::GetFontTexUvWhitePixel();
     std::size_t arrows = 0;
-    assistant.scroll_through([&](const ImGuiWindow& page) {
+    const auto check = [&](const ImGuiWindow& card) {
       std::vector<ImRect> frames;
       std::vector<ImVec2> glyphs;
-      const ImVector<ImDrawVert>& drawn = page.DrawList->VtxBuffer;
+      const ImVector<ImDrawVert>& drawn = card.DrawList->VtxBuffer;
       for (int i = 0; i < drawn.Size; ++i) {
         if (drawn[i].uv.x != white.x || drawn[i].uv.y != white.y) {
           glyphs.push_back(drawn[i].pos);
@@ -1213,6 +1220,10 @@ TEST_CASE("The assistant's track choices: the arrows cover no label", "[app][ui]
       arrows += frames.size();
       for (const ImRect& frame : frames)
         CHECK(std::ranges::none_of(glyphs, [&](ImVec2 glyph) { return frame.Contains(glyph); }));
+    };
+    // The choices stand in the cards of the screen, windows of their own.
+    assistant.scroll_through([&](const ImGuiWindow&) {
+      for (const ImGuiWindow* card : drawn_inside("/##step_")) check(*card);
     });
     CHECK(arrows >= 12);
   }

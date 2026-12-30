@@ -557,8 +557,8 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
   // During a video, the panel moves by its title and resizes by all its edges, within the window minus a
   // margin. Its place, as shares of the window (panel_size.h), comes back at each opening and follows the
   // window when it changes size. The first time: on the right, under the title, above the playback bar.
-  // Classic, without a video: a fixed place on the right, which leaves on the left that of the screen's card
-  // (home_view.cpp: 420 points at least), and the place chosen during a video stays intact.
+  // Classic, without a video: a fixed place on the right, which leaves on the left that of the home page
+  // (home_view.h: 420 points at least), and the place chosen during a video stays intact.
   const ImGuiIO& io = ImGui::GetIO();
   const bool fixed = backdrop == PanelBackdrop::Screen && theme::current() == UiTheme::Classic;
   const float pad = 18.0F * scale;

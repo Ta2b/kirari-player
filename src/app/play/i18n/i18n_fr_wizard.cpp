@@ -35,6 +35,14 @@ constexpr std::array kWizardTexts{
     Entry{"Apply and start", "Appliquer et commencer"},
     Entry{"What you watch", "Ce que vous regardez"},
     Entry{"Your picture", "Votre image"},
+    Entry{"Firm lines and less blur on a big screen.",
+          "Des traits fermes et moins de flou sur un grand écran."},
+    Entry{"Frames added in between: pans and movement flow.",
+          "Des images ajoutées entre les autres : les travellings et les gestes coulent."},
+    Entry{"Lines and colours stop trembling from one frame to the next.",
+          "Les traits et les couleurs ne tremblent plus d'une image à l'autre."},
+    Entry{"Brighter highlights and deeper colours.",
+          "Des lumières plus vives et des couleurs plus profondes."},
     Entry{"Finishing touches", "Finitions"},
     Entry{"Your settings", "Vos réglages"},
     Entry{"Opening and ending: offered, found online too (General > Online)",
@@ -83,7 +91,6 @@ constexpr std::array kWizardTexts{
     Entry{"Look them up online too", "Les chercher aussi en ligne"},
     Entry{"Nothing to measure: neither a sharper picture nor smoother motion is ticked.",
           "Rien à mesurer : ni l'image plus nette ni le mouvement plus fluide ne sont cochés."},
-    Entry{"Offer to skip them", "Proposer de les passer"},
     Entry{"When the video does not mark the opening and ending, the series title goes to AniList, then its "
           "MyAnimeList number goes to AniSkip and AnimeThemes; the episode number and the video length go to "
           "AniSkip only. Recommended: off, nothing leaves the computer.",

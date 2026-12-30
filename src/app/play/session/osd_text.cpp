@@ -45,9 +45,9 @@ std::string osd_script(std::span<const std::string> lines, OutputSize size) {
     if (i > 0) text += "\\N";
     text += escaped(lines[i]);
   }
-  // A translucent navy box behind the lines, the colour of the menu: on a bright scene, an outline alone left
-  // the digits unreadable. libass's BorderStyle 4, one box in the shadow's colour for the whole text, as for
-  // the text subtitles (subs/srt.cpp): BorderStyle 3 draws one per line, darker where two overlap. Its
+  // A translucent dark box behind the lines, the same in every theme: on a bright scene, an outline alone
+  // left the digits unreadable. libass's BorderStyle 4, one box in the shadow's colour for the whole text, as
+  // for the text subtitles (subs/srt.cpp): BorderStyle 3 draws one per line, darker where two overlap. Its
   // margin, an outline nobody sees, follows the font.
   return std::format(
       "[Script Info]\nScriptType: v4.00+\nPlayResX: {}\nPlayResY: {}\nWrapStyle: 0\nScaledBorderAndShadow: "
@@ -56,11 +56,11 @@ std::string osd_script(std::span<const std::string> lines, OutputSize size) {
       "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
       "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
       "Style: "
-      "Osd,{},{},&H00FFFFFF,&H00FFFFFF,&HFF000000,&H40211310,0,0,0,0,100,100,0,0,4,{},0,7,{},{},{},"
+      "Osd,{},{},&H00FFFFFF,&H00FFFFFF,&HFF000000,&H38100C0C,0,0,0,0,100,100,0,0,4,{},0,7,{},{},{},"
       "1\n\n"
       "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
       "Dialogue: 0,0:00:00.00,9:59:59.99,Osd,,0,0,0,,{}\n",
-      size.width, size.height, kUiFontFamily, font, std::max(2, font / 4), font, font, font, text);
+      size.width, size.height, kUiFontFamily, font, std::max(2, font / 2), font, font, font, text);
 }
 
 OsdText::OsdText(subs::AssLibrary library, subs::SubtitleRenderer renderer)

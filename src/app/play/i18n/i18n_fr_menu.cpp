@@ -95,7 +95,7 @@ constexpr std::array kMenuTexts{
     Entry{"Engine and calibration", "Moteur et calibration"},
     Entry{"Anime4K: SDR sources only; an HDR source is upscaled by the display.",
           "Anime4K : sources SDR seulement ; une source HDR est agrandie par l'affichage."},
-    Entry{"Output: {} (SPAN ×2).", "Sortie : {} (SPAN ×2)."},
+    Entry{"Output: {} (×2).", "Sortie : {} (×2)."},
     Entry{"Output: {} (no upscaling).", "Sortie : {} (sans agrandissement)."},
     Entry{"Quality sums in full precision (FP32) instead of FP16, with the same weights. Against the "
           "exact model, AnimeJaNai then gives 78 to 82 dB, instead of 74 to 78: no difference shows, "

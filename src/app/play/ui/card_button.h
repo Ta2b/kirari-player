@@ -1,5 +1,5 @@
-// The button of the cards put over the video ("Next episode", a folder's series): filled and bright for the
-// main action, dark for the other.
+// The button of the cards put over the video ("Next episode", a folder's series): in the accent colour
+// for the main action, in that of the fields for the others.
 #pragma once
 
 #include <span>

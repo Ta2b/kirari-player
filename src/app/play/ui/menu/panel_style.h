@@ -414,7 +414,8 @@ inline void end_grid() {
 
 // Boxes side by side, two per row or one in a narrow page (State::columns): next_box() before each section,
 // end_boxes() at the end.
-inline bool begin_boxes() {
+// first: the width of the first column, against 1 for the second, where its choices need more room.
+inline bool begin_boxes(float first = 1.0F) {
   end_group();
   if (wants_rows()) return true;  // the groups follow each other
   const float gap = ImGui::GetStyle().ItemSpacing.x;
@@ -423,6 +424,10 @@ inline bool begin_boxes() {
       "##encadres", state().columns,
       ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX);
   ImGui::PopStyleVar();
+  if (open && first != 1.0F && state().columns == 2) {
+    ImGui::TableSetupColumn("##first", ImGuiTableColumnFlags_WidthStretch, first);
+    ImGui::TableSetupColumn("##second", ImGuiTableColumnFlags_WidthStretch, 1.0F);
+  }
   state().boxes_open = open;
   return open;
 }

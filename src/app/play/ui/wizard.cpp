@@ -147,7 +147,7 @@ void measure_without_steady(Wizard& wizard) {
 }
 
 std::string progress_text(const Wizard& wizard) {
-  return i18n::tr_format("Step {} of {}: {}", wizard.at + 1, wizard.steps.size(), title(current(wizard)));
+  return i18n::tr_format("Step {} of {}", wizard.at + 1, wizard.steps.size());
 }
 
 CalibrationWish calibration_wish(const Wizard& wizard) {

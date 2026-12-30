@@ -13,25 +13,38 @@
 #include "app/play/screen/host_facts.h"
 #include "app/play/ui/calibration_run.h"
 #include "app/play/ui/calibration_view.h"
-#include "app/play/ui/first_run_draw.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_system.h"
+#include "app/play/ui/screen_frame.h"
 #include "core/clock.h"
 
 namespace kirari::app::play {
 
+using panel::note;
+
 namespace {
 
-void wish(const char* label, bool& value, const char* body) {
-  panel::check(label, value, true, {.body = body});
+// From the left of a box to its text.
+float label_start() {
+  return panel::toggle_size().x + ImGui::GetStyle().ItemInnerSpacing.x;
 }
 
-// A line of the result, wrapped: ImGui's own bulleted text stops at the window's edge.
-void bullet(const std::string& text) {
-  ImGui::Bullet();
-  panel::wrapped(text);
+// A taste: the box, and under it what it changes on screen, in a few words. Never in bold, which tells a
+// setting changed in the menu: here nothing has been set yet.
+void wish(const char* label, bool& value, const char* effect, const char* body) {
+  const bool now = value;
+  const ImVec2 gap = ImGui::GetStyle().ItemSpacing;
+  if (effect != nullptr) ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap.x, 1.0F});  // one block
+  panel::check(label, value, now, {.body = body});
+  if (effect == nullptr) return;
+  const float under = label_start();
+  ImGui::Indent(under);
+  note(effect);
+  ImGui::Unindent(under);
+  ImGui::PopStyleVar();
+  ImGui::Dummy({0.0F, gap.y * 0.5F});
 }
 
 }  // namespace
@@ -39,11 +52,17 @@ void bullet(const std::string& text) {
 // --- Welcome ---
 
 void draw_welcome(FirstRunView& view, Wizard& wizard) {
-  section(i18n::tr("Welcome"));
-  panel::wrapped(view.gpu.c_str());
-  note(view.tier_line);
-  if (!view.display_line.empty()) note(view.display_line);
+  note(i18n::tr(
+      "Kirari can then measure what this card plays smoothly, in one to two minutes, and keep the finest. "
+      "Say what you like first, or keep the recommended settings."));
+  {
+    const GroupCard card("##machine", i18n::tr("This machine"));
+    panel::wrapped(view.gpu.c_str());
+    note(view.tier_line);
+    if (!view.display_line.empty()) note(view.display_line);
+  }
   // The interface language: the system's by default, confirmed here; applied live.
+  const GroupCard card("##language");
   if (interface_language_choice(i18n::tr("Interface language"), wizard.interface_language,
                                 wizard.interface_language)) {
     const i18n::Language wanted = interface_language(wizard.interface_language);
@@ -52,55 +71,42 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
       if (view.retranslate) view.retranslate(view);
     }
   }
-  ImGui::Spacing();
-  note(i18n::tr(
-      "Kirari can then measure what this card plays smoothly, in one to two minutes, and keep the finest. "
-      "Say what you like first, or keep the recommended settings."));
-  const float tall = ImGui::GetFrameHeight() * 1.4F;
-  if (ImGui::Button(i18n::tr("Customize"), {0.0F, tall})) next(wizard);
-  panel::tip(i18n::tr("Customize"),
-             i18n::tr("Three short screens of tastes, then how to fit this PC: calibrate it, take the "
-                      "estimate for this card, or set it yourself. Recommended: if you know what you like."));
-  panel::same_line_if_fits(i18n::tr("Keep the recommended settings"));
-  if (ImGui::Button(i18n::tr("Keep the recommended settings"), {0.0F, tall})) keep_recommended(wizard);
-  panel::tip(i18n::tr("Keep the recommended settings"),
-             i18n::tr("The picture stages recommended for this card, then how to fit this PC: calibrate it, "
-                      "take the estimate for this card, or set it yourself. Recommended. Settings (p) can "
-                      "change everything later."));
 }
 
 // --- What you watch ---
 
 void draw_watching(Wizard& wizard) {
-  section(i18n::tr("Languages"));
-  simple_languages(wizard.own_language, wizard.language_version, wizard.language_presets);
-  panel::checkbox(i18n::tr("Show the exact track choices"), &wizard.advanced_languages);
-  if (wizard.advanced_languages) track_choices(wizard.language_presets, wizard.language_version);
-  section(i18n::tr("Openings and endings"));
-  wish(i18n::tr("Offer to skip them"), wizard.skip_offer,
+  {
+    const GroupCard card("##languages", i18n::tr("Languages"));
+    simple_languages(wizard.own_language, wizard.language_version, wizard.language_presets);
+    panel::checkbox(i18n::tr("Show the exact track choices"), &wizard.advanced_languages);
+    if (wizard.advanced_languages) track_choices(wizard.language_presets, wizard.language_version);
+  }
+  const GroupCard card("##episodes", i18n::tr("Episodes"));
+  wish(i18n::tr("Play the next episode"), wizard.autoplay_next, nullptr,
+       i18n::tr("At the end of an episode, the next one in the folder starts after a short countdown. "
+                "Recommended: on."));
+  wish(i18n::tr("Offer to skip the opening and ending"), wizard.skip_offer, nullptr,
        i18n::tr("A Skip button while the opening or the ending plays. Recommended: on."));
-  panel::check(i18n::tr("Look them up online too"), wizard.online_themes, false,
+  panel::check(i18n::tr("Look them up online too"), wizard.online_themes, wizard.online_themes,
                {.body = i18n::tr("When the video does not mark the opening and ending, the series title goes "
                                  "to AniList, then its MyAnimeList number goes to AniSkip and AnimeThemes; "
                                  "the episode number and the video length go to AniSkip only. Recommended: "
                                  "off, nothing leaves the computer."),
                 .unavailable = panel::unless(wizard.skip_offer, i18n::tr("skipping is off"))});
-  section(i18n::tr("Episodes"));
-  wish(i18n::tr("Play the next episode"), wizard.autoplay_next,
-       i18n::tr("At the end of an episode, the next one in the folder starts after a short countdown. "
-                "Recommended: on."));
 }
 
 // --- Your picture ---
 
 void draw_picture(Wizard& wizard) {
-  section(i18n::tr("Your picture"));
   note(i18n::tr("Tick what you like: Kirari then fits it to this PC, by a measure or by an estimate."));
-  wish(i18n::tr("Sharper picture"), wizard.sharper,
+  const GroupCard card("##tastes");
+  wish(i18n::tr("Sharper picture"), wizard.sharper, i18n::tr("Firm lines and less blur on a big screen."),
        i18n::tr("Redraws the video at twice its size: firm lines and less blur on a big screen. "
                 "Recommended: on."));
   if (wizard.sharper) {
-    ImGui::Indent();
+    const float under = label_start();
+    ImGui::Indent(under);
     const std::array<panel::Option<bool>, 2> styles{{
         {.value = true,
          .name = i18n::tr("Natural"),
@@ -109,22 +115,24 @@ void draw_picture(Wizard& wizard) {
          .name = i18n::tr("Sharper"),
          .text = i18n::tr("Crisper lines, a little harsher; a matter of taste. Recommended.")},
     }};
-    panel::choice(i18n::tr("Lines"), wizard.natural_lines, false,
+    panel::choice(i18n::tr("Lines"), wizard.natural_lines, wizard.natural_lines,
                   std::span<const panel::Option<bool>>(styles),
                   {.body = i18n::tr("How the sharper picture draws lines. Both cost the same.")});
-    ImGui::Unindent();
+    ImGui::Unindent(under);
   }
   wish(i18n::tr("Smoother motion"), wizard.smoother,
+       i18n::tr("Frames added in between: pans and movement flow."),
        i18n::tr("Adds frames in between, up to the rate of the display: pans and movement flow. Some "
                 "prefer anime at its own rhythm. Recommended: on."));
   wish(i18n::tr("Steadier picture"), wizard.steadier,
+       i18n::tr("Lines and colours stop trembling from one frame to the next."),
        wizard.steady_recommended
            ? i18n::tr("Temporal stabilization: steadies lines and colours that tremble from one frame to the "
                       "next. Recommended on this card: on.")
            : i18n::tr("Temporal stabilization: steadies lines and colours that tremble from one frame to the "
                       "next. Without CUDA it costs this card much more: recommended off."));
   if (wizard.hdr_display)
-    wish(i18n::tr("HDR colours"), wizard.hdr,
+    wish(i18n::tr("HDR colours"), wizard.hdr, i18n::tr("Brighter highlights and deeper colours."),
          i18n::tr("Brighter highlights and deeper colours on this HDR display, the same from one scene to "
                   "the next. Recommended: on."));
 }
@@ -132,22 +140,23 @@ void draw_picture(Wizard& wizard) {
 // --- Comfort ---
 
 void draw_comfort(Wizard& wizard) {
-  section(i18n::tr("Look"));
-  theme_combo(wizard.theme);
-  accent_choice(wizard.accent);
-  panel::check(i18n::tr("Reduce animations"), wizard.reduce_motion, false,
-               {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
-                                 "sliding. Recommended: off, unless motion on screen bothers you.")});
-  section(i18n::tr("Updates"));
+  {
+    const GroupCard card("##look", i18n::tr("Look"));
+    theme_combo(wizard.theme);
+    accent_choice(wizard.accent);
+    wish(i18n::tr("Reduce animations"), wizard.reduce_motion, nullptr,
+         i18n::tr("Menus, the bar and the cards appear and go at once, without fading or sliding. "
+                  "Recommended: off, unless motion on screen bothers you."));
+  }
+  const GroupCard card("##application", i18n::tr("Application"));
   // "Install automatically", chosen in the menu, stays as long as the box is not touched.
   bool wanted = wizard.update_mode != UpdateMode::Never;
   if (panel::check(
-          i18n::tr("Keep Kirari up to date"), wanted, true,
+          i18n::tr("Keep Kirari up to date"), wanted, wanted,
           {.body = i18n::tr("Kirari checks for a new version in the background and offers it at the next "
                             "launch: Install now, Skip this version or Remind me later. Settings > General > "
                             "Application can also install updates without asking. Recommended: on.")}))
     wizard.update_mode = wanted ? UpdateMode::Ask : UpdateMode::Never;
-  section(i18n::tr("Default player"));
 #if defined(_WIN32)
   // No program can choose itself there (default_player.h).
   const char* const what = i18n::tr(
@@ -159,7 +168,7 @@ void draw_comfort(Wizard& wizard) {
       "Videos open in Kirari on a double click. Kirari is added to \"Open with\" in any case. "
       "Recommended: your choice.");
 #endif
-  panel::check(i18n::tr("Make it the default video player"), wizard.make_default, false, {.body = what});
+  wish(i18n::tr("Make it the default video player"), wizard.make_default, nullptr, what);
 }
 
 // --- Fitting this PC ---
@@ -207,10 +216,11 @@ void read_battery(FirstRunView& view) {
 
 // The measure, the primary way, or a second one when a profile measured for these choices is kept.
 void draw_calibrate(FirstRunView& view, Wizard& wizard, bool primary, float tall) {
+  const GroupCard card("##calibrate");
   ImGui::BeginDisabled(view.bench_on_battery);
   if (view.focus_way && primary && !view.bench_on_battery) ImGui::SetKeyboardFocusHere();
   const char* label = i18n::tr("Calibrate this PC");
-  if (primary ? accent_button(label, tall) : ImGui::Button(label, {0.0F, tall})) {
+  if (primary ? accent_button(label, {0.0F, tall}) : ImGui::Button(label, {0.0F, tall})) {
     wizard.by_hand = false;
     view.bench_asked = true;
   }
@@ -233,9 +243,11 @@ void draw_calibrate(FirstRunView& view, Wizard& wizard, bool primary, float tall
 
 // The way without a measure, named after what Auto then plays: the profile it already follows on this display
 // (measured for these choices or not), otherwise the estimate.
-void draw_no_measure(const FirstRunView& view, Wizard& wizard, float tall) {
+void draw_no_measure(const FirstRunView& view, Wizard& wizard, float tall, bool focus = false) {
+  const GroupCard card("##no-measure");
+  if (focus) ImGui::SetKeyboardFocusHere();
   if (view.profile_kept) {
-    if (accent_button(i18n::tr("Keep the calibrated profile"), tall)) take_estimate(wizard);
+    if (accent_button(i18n::tr("Keep the calibrated profile"), {0.0F, tall})) take_estimate(wizard);
     note(i18n::tr(
         "Recommended. No measure: Auto keeps following the profile already measured on this display, "
         "at once. Calibrate now, in Video > General, measures whenever you like."));
@@ -254,6 +266,7 @@ void draw_no_measure(const FirstRunView& view, Wizard& wizard, float tall) {
 }
 
 void draw_by_hand(Wizard& wizard, float tall) {
+  const GroupCard card("##by-hand");
   if (ImGui::Button(i18n::tr("I'll set it myself"), {0.0F, tall})) set_by_hand(wizard);
   note(i18n::tr(
       "Kirari starts from the estimate for this card, as Custom settings it never changes by itself. "
@@ -274,20 +287,15 @@ void draw_ways(FirstRunView& view, Wizard& wizard) {
                         "once.")
              : i18n::tr("Your video starts when the wizard ends: Use the estimated settings gets there at "
                         "once."));
-  const float tall = ImGui::GetFrameHeight() * 1.4F;
-  ImGui::Spacing();
+  const float tall = screen_button_height();
   draw_calibrate(view, wizard, !keep, tall);
-  ImGui::Spacing();
-  if (view.focus_way && (keep || view.bench_on_battery)) ImGui::SetKeyboardFocusHere();
-  draw_no_measure(view, wizard, tall);
-  ImGui::Spacing();
+  draw_no_measure(view, wizard, tall, view.focus_way && (keep || view.bench_on_battery));
   draw_by_hand(wizard, tall);
 }
 
 }  // namespace
 
 void draw_bench(FirstRunView& view, Wizard& wizard) {
-  section(i18n::tr("Settings for this PC"));
   if (!bench_wanted(wizard)) {
     note(i18n::tr("Nothing to measure: neither a sharper picture nor smoother motion is ticked."));
     return;
@@ -343,22 +351,21 @@ void draw_measured(FirstRunView& view, Wizard& wizard) {
   if (ImGui::Button(i18n::tr("Measure again"))) view.bench_asked = true;
   ImGui::EndDisabled();
   // Seen again with "Back", its result may not please: the ways that leave this measure out stay in reach.
-  const float tall = ImGui::GetFrameHeight() * 1.4F;
-  ImGui::Spacing();
+  const float tall = screen_button_height();
   if (view.profile_followed) {
+    const GroupCard card("##previous");
     if (ImGui::Button(i18n::tr("Keep the previous profile"), {0.0F, tall})) take_estimate(wizard);
     note(i18n::tr("Auto keeps following the profile this display already had, not this measure."));
   } else {
     draw_no_measure(view, wizard, tall);
   }
-  ImGui::Spacing();
   draw_by_hand(wizard, tall);
 }
 
 // --- The result ---
 
 void draw_result(FirstRunView& view, Wizard& wizard) {
-  section(i18n::tr("Your settings"));
+  const GroupCard card("##result");
   read_battery(view);  // plugged in on this screen: "Measure without stabilization" wakes up
   const auto result = view.bench && !skipped(wizard, WizardStep::Bench) ? view.bench->result() : std::nullopt;
   if (result && *result) {
@@ -389,19 +396,19 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
     draw_copy_results(calibration_report(calibration), view.report_copied);
   } else if (wizard.by_hand) {
     // The chain written depends on this display, not only on the level: Video shows it stage by stage.
-    bullet(
+    panel::wrapped(
         i18n::tr("Custom settings, from the estimate for this card: Kirari never changes them by itself "
                  "(Video > General)"));
-    bullet(view.tier_line);
+    panel::wrapped(view.tier_line);
   } else if (view.profile_followed && bench_wanted(wizard)) {
-    bullet(
+    panel::wrapped(
         i18n::tr("Auto, calibrated: the profile measured on this display stays followed (Video > General)"));
     if (!view.profile_kept)
       note(
           i18n::tr("It was measured with a different stabilization setting. Calibrate now, in Video > "
                    "General, measures again with yours."));
   } else {
-    bullet(view.tier_line);
+    panel::wrapped(view.tier_line);
     if (!view.tier_detail.empty()) note(view.tier_detail);
     if (bench_wanted(wizard))
       note(
@@ -409,9 +416,9 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
                    "Video > General, measures whenever you like."));
   }
   const CalibrationWish wished = calibration_wish(wizard);
-  if (!wished.span) bullet(i18n::tr("Sharper picture: off, as you chose"));
-  if (!wished.rife) bullet(i18n::tr("Smoother motion: off, as you chose"));
-  for (const std::string& line : wizard_summary(wizard)) bullet(line);
+  if (!wished.span) panel::wrapped(i18n::tr("Sharper picture: off, as you chose"));
+  if (!wished.rife) panel::wrapped(i18n::tr("Smoother motion: off, as you chose"));
+  for (const std::string& line : wizard_summary(wizard)) panel::wrapped(line);
   // What keeps the engine recommended for this card away (an old driver, a missing module): said here, not
   // only in the log. The first line, the engines kept, says nothing new.
   const std::vector<std::string> engines = engines_summary(view.engines);

@@ -93,12 +93,18 @@ void draw_toast(Controls& controls, float width, float height, float bar_opacity
   const theme::FloatShape& shape = theme::look().skip;
   const ImVec2 p1{p0.x + size.x + 2.0F * pad.x, p0.y + size.y + 2.0F * pad.y};
   const float round = std::min(shape.message_round * scale, (font_size + 2.0F * pad.y) * 0.5F);
-  if (theme::look().bar.on()) {
+  // The ground of the theme's lists: its glass, or their colour with its outline.
+  const theme::Palette& c = theme::colors();
+  const auto faded = [&](ImVec4 color, float share) {
+    return ImGui::ColorConvertFloat4ToU32(theme::with_alpha(color, share * opacity));
+  };
+  if (theme::look().menus.on()) {
     draw_pane(list, theme::look().menus, p0, p1, round, opacity);
   } else {
-    list->AddRectFilled(p0, p1, black(0.76F * opacity), round);
+    list->AddRectFilled(p0, p1, faded(c.popup, 0.96F), round);
+    list->AddRect(p0, p1, faded(c.line, c.line.w), round, ImDrawFlags_None, std::max(1.0F, scale));
   }
-  list->AddText(font, font_size, {p0.x + pad.x, p0.y + pad.y}, white(opacity), text.data(),
+  list->AddText(font, font_size, {p0.x + pad.x, p0.y + pad.y}, faded(c.text, 1.0F), text.data(),
                 text.data() + text.size(), wrap);
 }
 

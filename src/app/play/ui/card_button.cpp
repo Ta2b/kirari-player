@@ -6,18 +6,23 @@
 
 #include <imgui.h>
 
+#include "app/play/settings/settings.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/theme.h"
 
 namespace kirari::app::play {
 
 bool card_button(const char* label, float width, bool primary) {
-  const ImVec4 fill = primary ? ImVec4(0.95F, 0.95F, 0.96F, 1.0F) : theme::colors().raised;
-  const ImVec4 hover = inked(primary ? ImVec4(1.0F, 1.0F, 1.0F, 1.0F) : theme::colors().raised_hover);
+  // White in the living room, as on the streaming services, whose accent is for the progress alone.
+  const bool white = theme::current() == UiTheme::Salon;
+  const ImVec4 main = white ? ImVec4(0.95F, 0.95F, 0.96F, 1.0F) : theme::accent();
+  const ImVec4 fill = primary ? main : theme::colors().raised;
+  const ImVec4 hover =
+      inked(primary ? theme::mix(main, ImVec4(1, 1, 1, 1), 0.25F) : theme::colors().raised_hover);
   ImGui::PushStyleColor(ImGuiCol_Button, fill);
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, hover);
-  ImGui::PushStyleColor(ImGuiCol_Text, primary ? ImVec4(0.05F, 0.06F, 0.08F, 1.0F) : ImVec4(1, 1, 1, 0.95F));
+  ImGui::PushStyleColor(ImGuiCol_Text, primary ? theme::ink_on(main) : theme::colors().text);
   const bool pressed = ImGui::Button(label, {width, 0.0F});
   ImGui::PopStyleColor(4);
   return pressed;

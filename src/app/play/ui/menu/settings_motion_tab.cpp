@@ -534,7 +534,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
   const bool on = now.num > now.den && choices.interpolates();
   // Two boxes, as in Dolphin: what interpolation makes (model, held drawings, motion), then the cadence and
   // what happens if the card does not keep up. Off, everything else is greyed.
-  if (panel::begin_boxes()) {
+  if (panel::begin_boxes(1.3F)) {  // the models side by side
     panel::next_box();
     section(i18n::tr("Interpolation"));
     // The chain only turns it on at an anime frame rate (source_fit.h): the choice stays, for the next video.

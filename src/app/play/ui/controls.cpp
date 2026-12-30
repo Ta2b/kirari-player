@@ -369,6 +369,9 @@ bool Controls::needs_frame(std::int64_t now_us, const ControlsView& view, bool i
   const bool visible = shown(now_us, view.paused) || toast_opacity(now_us) > 0.0F || fading_in(now_us);
   if (!visible && !drawn_) return false;
   if (!visible && framed_visible_) return true;  // one last time, to take the bar off the screen
+  // One more once a fade or the icon's transformation is over: while paused, nothing else would replace the
+  // frame that caught it halfway.
+  if (framed_fading_) return true;
   if (input_pending || !drawn_ || fading(now_us, view.paused) || view.paused != framed_paused_ ||
       toast(now_us).value_or(std::string_view{}) != framed_toast_ ||
       chapters_print(view.chapters) != framed_chapters_ || oled_rest(now_us, view.paused) != framed_rest_)
@@ -386,6 +389,7 @@ void Controls::framed(std::int64_t now_us, const ControlsView& view, bool drawn)
   framed_visible_ = shown(now_us, view.paused) || toast_opacity(now_us) > 0.0F || fading_in(now_us);
   framed_toast_ = toast(now_us).value_or(std::string_view{});
   framed_rest_ = oled_rest(now_us, view.paused);
+  framed_fading_ = fading(now_us, view.paused);
   next_card_.composed(now_us);
   skip_pill_.composed(now_us);
   drawn_ = drawn;

@@ -32,7 +32,7 @@ TEST_CASE("the wizard moves forward, back, skips and resumes midway", "[wizard]"
   next(wizard);
   skip(wizard);  // what you watch: skipped
   CHECK(current(wizard) == WizardStep::Picture);
-  CHECK(progress_text(wizard) == "Étape 3 sur 6 : Votre image");
+  CHECK(progress_text(wizard) == "Étape 3 sur 6");
   CHECK(wizard.skipped == std::vector<WizardStep>{WizardStep::Watching});
   previous(wizard);  // back then "Next": it is no longer skipped
   next(wizard);

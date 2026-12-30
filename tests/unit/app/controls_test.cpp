@@ -446,6 +446,10 @@ TEST_CASE("The interface is recomposed only when it changes", "[app][controls]")
   controls.framed(steady + 2 * kUiFrameUs, view, true);
   // While paused, once the icon has settled, the opening found in the background appears on the bar without
   // waiting for the position to move.
+  // The frame that caught the icon halfway is replaced, however late it came.
+  const std::int64_t halfway = steady + 3 * kUiFrameUs;
+  controls.framed(halfway, view, true);
+  CHECK(controls.needs_frame(halfway + kMorphUs, view, false));
   const std::int64_t still = steady + 2 * kUiFrameUs + kMorphUs;
   controls.framed(still, view, true);
   CHECK_FALSE(controls.needs_frame(still + kUiFrameUs, view, false));
