@@ -1,6 +1,6 @@
 // The check for new player versions; update_install.h downloads and installs them.
 //
-//   Check: manifest.toml and manifest.toml.sig of the latest release (https, the system's curl), the
+//   Check: manifest.toml and manifest.toml.sig of the chosen channel (https, the system's curl), the
 //   Ed25519 signature checked with the public keys compiled into the player. The only data sent: the
 //   HTTPS request. A more recent version is offered at launch (update_screen.h) and announced on the General
 //   > Application page; update_install.h fetches the file the signed manifest vouches for when the user
@@ -29,8 +29,10 @@ namespace kirari::app::play {
 std::string_view release_repo();
 std::string_view installed_version();
 
-// Where to look for the manifest: that of the latest release ("latest"), the only published channel.
-std::string manifest_url(std::string_view repo);
+// Where to look for the manifest: that of the latest final release ("latest"), or the one the release
+// kTestChannelTag holds, replaced at each publication, pre-release or final (tools/release/test-channel.sh).
+inline constexpr std::string_view kTestChannelTag = "test-channel";
+std::string manifest_url(std::string_view repo, UpdateChannel channel = UpdateChannel::Stable);
 // The releases page, where the user takes the new version.
 std::string releases_page(std::string_view repo);
 
@@ -99,6 +101,9 @@ void skip_version(UpdateState& state, const std::string& version);
 // manifest still announces (or the installed version when it announces nothing newer): a release the
 // maintainer withdrew is not installed at the next closing.
 void forget_withdrawn(UpdateState& state, std::string_view latest);
+// Back to Stable: a pre-release found, downloaded or prepared under Test is no longer offered nor installed.
+// The installed version stays, until a newer final one.
+void forget_other_channel(UpdateState& state, UpdateChannel channel);
 // Missing: the empty state. Unreadable: the empty state, but with the revoked keys that can still be read in
 // it; save_update_state then keeps a copy of the file in <file>.bak. The announcement of a version that is no
 // longer new is forgotten.
@@ -118,19 +123,22 @@ std::expected<void, Refusal> change_update_state(const std::filesystem::path& fi
 // The updates thread: a check if may_check (first round, or nothing is playing) and if it is due, kept in
 // file and logged.
 void check_updates_if_due(const std::filesystem::path& file, UpdateMode mode, UpdateFrequency frequency,
-                          bool may_check, std::int64_t now_unix, const std::stop_token& stop);
+                          UpdateChannel channel, bool may_check, std::int64_t now_unix,
+                          const std::stop_token& stop);
 // "Check now": a check at once, kept in file; the write refusal counts after a successful check.
 std::expected<std::string, Refusal> check_updates_now(const std::filesystem::path& file,
-                                                      const std::stop_token& stop);
+                                                      UpdateChannel channel, const std::stop_token& stop);
 // The same, with this download (trials). The state lock is only held to read then rewrite the file, never
 // during the download: what another task changes there in the meantime stays, the check only carries over its
 // own fields.
 void check_updates_if_due(const std::filesystem::path& file, UpdateMode mode, UpdateFrequency frequency,
                           bool may_check, std::int64_t now_unix, const std::stop_token& stop,
-                          const UpdateFetch& fetch, const UpdateFetchPair& both = {});
+                          const UpdateFetch& fetch, const UpdateFetchPair& both = {},
+                          UpdateChannel channel = UpdateChannel::Stable);
 std::expected<std::string, Refusal> check_updates_now(const std::filesystem::path& file,
                                                       const std::stop_token& stop, const UpdateFetch& fetch,
-                                                      const UpdateFetchPair& both = {});
+                                                      const UpdateFetchPair& both = {},
+                                                      UpdateChannel channel = UpdateChannel::Stable);
 
 // After an attempt without an answer from the server (no network), the next one waits at least this delay,
 // not the whole chosen period.
@@ -206,7 +214,8 @@ std::vector<std::string> update_public_keys(const std::vector<std::string>& revo
 std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop, const UpdateFetch& fetch,
                                                      const std::vector<std::string>& keys,
                                                      std::string_view installed,
-                                                     const UpdateFetchPair& both = {});
+                                                     const UpdateFetchPair& both = {},
+                                                     UpdateChannel channel = UpdateChannel::Stable);
 
 // The keys a verified manifest revokes, added to kept without duplicates and up to 16 in all: an oversized
 // manifest does not make update.toml grow without end.
@@ -216,6 +225,7 @@ void keep_revoked_keys(std::vector<std::string>& kept, std::vector<std::string> 
 // message. To be run outside playback.
 std::expected<std::string, Refusal> run_update_check(UpdateState& state, const std::stop_token& stop,
                                                      const UpdateFetch& fetch, std::int64_t now_unix,
-                                                     const UpdateFetchPair& both = {});
+                                                     const UpdateFetchPair& both = {},
+                                                     UpdateChannel channel = UpdateChannel::Stable);
 
 }  // namespace kirari::app::play

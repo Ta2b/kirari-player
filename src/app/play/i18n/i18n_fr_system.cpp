@@ -97,6 +97,18 @@ constexpr std::array kSystemPages{
     Entry{"Kirari {} is ready", "Kirari {} est prêt"},
     Entry{"Check for updates", "Recherche de mises à jour"},
     Entry{"Check every", "Vérifier chaque"},
+    Entry{"Versions offered", "Versions proposées"},
+    Entry{"Stable##channel", "Stables##channel"},
+    Entry{"Test##channel", "Test##channel"},
+    Entry{"The finished versions only.", "Seulement les versions terminées."},
+    Entry{"The test versions (rc) too, published more often and before they are finished: they may have more "
+          "defects.",
+          "Aussi les versions de test (rc), publiées plus souvent et avant d'être terminées : elles peuvent "
+          "avoir plus de défauts."},
+    Entry{"The versions Kirari looks for. Back on Stable, the test version installed stays until a newer "
+          "stable one comes out. Recommended: Stable.",
+          "Les versions que Kirari cherche. De retour sur Stables, la version de test installée reste "
+          "jusqu'à la sortie d'une version stable plus récente. Recommandé : Stables."},
     Entry{"The update is downloading", "La mise à jour se télécharge"},
     Entry{"cannot read", "lecture impossible"},
     Entry{"cannot replace", "remplacement impossible"},

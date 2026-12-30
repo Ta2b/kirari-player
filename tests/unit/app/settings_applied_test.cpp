@@ -229,6 +229,7 @@ TEST_CASE("Each menu setting is applied or announced", "[app][settings]") {
       {"anilist_list", [](PlaySettings& s) { s.anilist_list = !s.anilist_list; }},
       {"mal_list", [](PlaySettings& s) { s.mal_list = !s.mal_list; }},
       {"update_mode", [](PlaySettings& s) { s.update_mode = UpdateMode::Never; }},
+      {"update_channel", [](PlaySettings& s) { s.update_channel = UpdateChannel::Test; }},
   };
   for (const auto& [name, change] : changes) {
     CAPTURE(name);

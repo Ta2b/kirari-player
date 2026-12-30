@@ -325,6 +325,7 @@ std::vector<Entry> make_schema() {
       value("general", "skip_button", A::Live, field(&P::skip_button)),
       named("general", "update_mode", A::Live, field(&P::update_mode), 3),
       named("general", "update_frequency", A::Live, field(&P::update_frequency), 3),
+      named("general", "update_channel", A::Live, field(&P::update_channel), 2),
       // General > Application > Advanced
       value("general", "auto_skip", A::Live, field(&P::auto_skip)),
       value("general", "auto_skip_delay", A::Live, field(&P::auto_skip_delay_s)),

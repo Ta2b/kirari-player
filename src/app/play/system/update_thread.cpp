@@ -149,7 +149,8 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
           const UpdateState before = load_update_state(update_file);
           // The launch's check runs here, beside the opening of the video: a few KB, so the first round does
           // not wait for the end of the video.
-          check_updates_if_due(update_file, mode, frequency, may_check, now_unix, stop);
+          check_updates_if_due(update_file, mode, frequency, saved->update_channel, may_check, now_unix,
+                               stop);
           const UpdateState state = load_update_state(update_file);
           news.ready_here.store(installs_at_close(state, install));
           if (!news.shown.load() && news.worth_telling(state, mode)) news.fresh.store(true);

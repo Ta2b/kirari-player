@@ -189,7 +189,10 @@ bool choice(const char* label, T& value, const std::type_identity_t<T>& referenc
   std::array<ChoiceLine, kMostSegments> lines{};
   std::size_t count = 0;
   for (const Option<T>& option : options)
-    if (!option.text.empty()) lines[count++] = {.name = option.name, .text = option.text};
+    if (!option.text.empty()) {
+      const std::string_view name(option.name);
+      lines[count++] = {.name = name.substr(0, name.find("##")), .text = option.text};
+    }
   panel::tip(tip.title != nullptr ? tip.title : label, tip.body, tip.apply, tip.unavailable,
              std::span<const ChoiceLine>(lines.data(), count));
   return changed;

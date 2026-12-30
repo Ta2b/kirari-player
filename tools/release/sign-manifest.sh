@@ -8,8 +8,8 @@
 #             or lost key that players must no longer trust. It must be listed in revoked-keys.txt, whose
 #             keys every manifest carries, with or without --revoke (KIRARI_REVOKED_KEYS names another
 #             list, for the tests).
-#   VERSION   0.5.0 (or 0.5.0-rc.1)             CHANNEL stable (the pre-release channel is removed: only the value
-#                                               "stable" is written, the player no longer reads this field)
+#   VERSION   0.5.0 (or 0.5.0-rc.1)             CHANNEL stable, or test for a pre-release (for the reader: the player
+#                                               tells the channels apart by their address, test-channel.sh)
 #   FOLDER    contains kirari-linux-x64.tar.gz, kirari-windows-x64.zip, kirari-macos-arm64-beta.zip, and the files users
 #             take in practice, kirari-linux-x86_64.AppImage and kirari-windows-x64-setup.exe (those that
 #             exist); the player installs the one that matches its copy (update_install.h), the setup's

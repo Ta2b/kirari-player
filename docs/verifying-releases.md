@@ -1,7 +1,7 @@
 # Verifying a release
 
-Every final release carries a signed manifest, `manifest.toml`, and its signature, `manifest.toml.sig`; a
-prerelease (`-rc.N`) has none and cannot be checked this way. The manifest gives the SHA-256 and the size of each
+Every release carries a signed manifest, `manifest.toml`, and its signature, `manifest.toml.sig`; the prereleases
+(`-rc.N`) up to 0.13.2-rc.15 have none and cannot be checked this way. The manifest gives the SHA-256 and the size of each
 archive, so a valid signature vouches for the archives too. The player's
 updater trusts a manifest only if it carries a valid Ed25519 signature for the public key compiled into the player
 (`KIRARI_UPDATE_PUBKEY` in `src/app/CMakeLists.txt`):
@@ -48,6 +48,13 @@ same screen and its progress bar; without network, the video starts all the same
 launch after a check that got an answer. *Never* checks nothing. "Install now" in General > Application downloads
 it, then "Restart to install" installs it; a download made during a video is unpacked once the video ends, or by
 "Restart to install", behind the same progress bar.
+
+*Versions offered* chooses the channel. *Stable*, the default, reads the manifest of GitHub's latest release, always a
+final one. *Test* reads the one of the release `test-channel`, which holds nothing else: each publication, prerelease
+or final, puts its own there (`tools/release/test-channel.sh`), so a player on this channel gets the prereleases, then
+the final version that ends them. Back on *Stable*, a prerelease found or downloaded is forgotten, and the installed
+one stays until a newer final version. Both manifests are signed by the same key, and signed again before they expire
+(`watch.yml`).
 
 The signed manifest names one file per kind of copy, with its SHA-256 and size: `linux-appimage`, `linux-x64` (the
 archive), `windows-x64` (the zip, which also updates a copy installed by the setup) and `windows-setup` (the

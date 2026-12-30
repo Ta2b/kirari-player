@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Re-signs the "latest" manifest without whitewashing anything. The folder contains the current manifest
+# Re-signs the manifest of a channel ("latest", or test-channel.sh) without whitewashing anything. The folder contains the current manifest
 # (manifest.toml and manifest.toml.sig) and the release's downloaded archives. Before signing:
 # - each archive the current manifest names is checked against IT (the old manifest's signature included, with
 #     the player's active or backup key): an archive replaced since its signature makes the re-signing fail
@@ -60,4 +60,5 @@ done <<<"$named"
 revoke=()
 while read -r k; do [ -z "$k" ] || revoke+=(--revoke "$k"); done < <(sed -n 's/^revoked_keys *= *\[\(.*\)\].*/\1/p' "$old" | grep -oE '[0-9a-fA-F]{64}')
 
-"$here/sign-manifest.sh" "${revoke[@]}" "$version" stable "$dir" "$base" ${notes:+"$notes"}
+channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$old")"
+"$here/sign-manifest.sh" "${revoke[@]}" "$version" "${channel:-stable}" "$dir" "$base" ${notes:+"$notes"}

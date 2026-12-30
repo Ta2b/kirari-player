@@ -137,9 +137,11 @@ struct PlaySettings : ChainSettings {
   // 100: the encoder's, the default. [upscaling] film_grain in play.toml, live.
   int grain = 100;
   // Player updates (update_choice.h, update_screen.h): "notify" (Ask me, the default), "auto" or "never"; the
-  // frequency of the check "launch" (the default), "daily", "weekly".
+  // frequency of the check "launch" (the default), "daily", "weekly"; the versions offered "stable" (the
+  // default) or "test" (the pre-releases too).
   UpdateMode update_mode = UpdateMode::Ask;
   UpdateFrequency update_frequency = UpdateFrequency::Launch;
+  UpdateChannel update_channel = UpdateChannel::Stable;
   // Interface language: "system" (the default, the system's if the interface has it, English otherwise:
   // interface_language), "en" or "fr"; taken live, on the home screen as during playback
   // (app/play/i18n/i18n.h).

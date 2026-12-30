@@ -9,8 +9,8 @@ name: Release
 #      that
 #      its archives are the ones the build jobs produced, signs the update manifest with the Ed25519 key of the
 #      AJP_UPDATE_KEY secret (protected "release" environment) and attaches it, then, for a final release, makes it
-#      final and "latest" if it is newer than the current one. A prerelease has no manifest: the Prereleases
-#      channel is removed.
+#      final and "latest" if it is newer than the current one. The test channel then takes this manifest
+#      (test-channel.sh): it offers the prereleases, and the final version that ends them.
 #
 # Two paths:
 #   - full (a pushed tag, or run by hand without ticking "skip_tests"): everything above;
@@ -117,7 +117,6 @@ jobs:
             "kirari-macos-arm64-beta.dmg=$BUILT_DMG"
           tools/release/check-release.sh "$TAG" "$dir"
       - name: Signed manifest
-        if: ${{ !contains(env.TAG, '-') }}
         env:
           UPDATE_KEY: ${{ secrets.AJP_UPDATE_KEY }}
         run: |
@@ -127,7 +126,9 @@ jobs:
           trap 'rm -f "$key"' EXIT
           # PEM normalised and checked against the player's public key (damaged paste, base64: update-key.sh).
           tools/release/update-key.sh "$key"
-          AJP_UPDATE_KEY="$key" tools/release/sign-manifest.sh "${TAG#v}" stable "$dir" \
+          channel=stable
+          if [[ "$TAG" == *-* ]]; then channel=test; fi
+          AJP_UPDATE_KEY="$key" tools/release/sign-manifest.sh "${TAG#v}" "$channel" "$dir" \
             "https://github.com/$KIRARI_RELEASE_REPO/releases/download/$TAG" \
             "https://github.com/$KIRARI_RELEASE_REPO/releases/tag/$TAG"
           # The signature is checked with the public key compiled into the player, archive by archive.
@@ -143,13 +144,13 @@ jobs:
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
         run: |
           dir="$RUNNER_TEMP/release"
-          if [[ "$TAG" == *-* ]]; then
-            gh release edit "$TAG" -R "$KIRARI_RELEASE_REPO" --prerelease=true --latest=false
-            echo "prerelease $TAG published (without a manifest)" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           # The manifest first: "latest" never designates a release without it.
           gh release upload "$TAG" -R "$KIRARI_RELEASE_REPO" --clobber "$dir/manifest.toml" "$dir/manifest.toml.sig"
+          if [[ "$TAG" == *-* ]]; then
+            gh release edit "$TAG" -R "$KIRARI_RELEASE_REPO" --prerelease=true --latest=false
+            echo "prerelease $TAG published" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           # A rerun on an older tag does not bring "latest" back.
           current="$(gh release view -R "$KIRARI_RELEASE_REPO" --json tagName -q .tagName 2>/dev/null || true)"
           latest=--latest
@@ -160,3 +161,9 @@ jobs:
           fi
           gh release edit "$TAG" -R "$KIRARI_RELEASE_REPO" --prerelease=false "$latest"
           echo "release $TAG published ($latest)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Test channel
+        env:
+          GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
+        run: |
+          said="$(tools/release/test-channel.sh "$KIRARI_RELEASE_REPO" "${TAG#v}" "$RUNNER_TEMP/release")"
+          echo "$said" | tee -a "$GITHUB_STEP_SUMMARY"
