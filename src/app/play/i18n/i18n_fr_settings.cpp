@@ -329,10 +329,10 @@ constexpr std::array kSettingsPages{
           "Copie les lignes affichées, à coller là où vous demandez de l'aide. De vos vidéos, elles ne "
           "donnent que le nom des fichiers. Pour un bug, « Signaler un problème » (Général > Application) "
           "donne aussi votre carte et vos réglages."},
-    Entry{"No warning and no error since the player started.",
-          "Aucun avertissement ni erreur depuis le lancement du lecteur."},
+    Entry{"No warning and no error among the last messages.",
+          "Aucun avertissement ni erreur parmi les derniers messages."},
     Entry{"No message yet.", "Aucun message pour l'instant."},
-    Entry{"Lines copied", "Lignes copiées"},
+    Entry{"Copied", "Copié"},
     Entry{"This folder could not be opened: {}", "Ce dossier n'a pas pu être ouvert : {}"},
     Entry{"SDR", "SDR"},
     Entry{"SPAN reloads (prepared the first time for this size)",

@@ -2,6 +2,8 @@
 // copied and closed.
 #include "app/play/ui/log_console.h"
 
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -27,6 +29,13 @@ LogLine line_of(std::string text, spdlog::level::level_enum level = spdlog::leve
 // The interface in a hidden window, over a video that plays with its bar hidden.
 class ConsoleRig {
  public:
+  void resize(int width, int height) {
+    REQUIRE(SDL_SetWindowSize(window_, width, height));
+    REQUIRE(SDL_SyncWindow(window_));
+    SDL_Event event{};
+    event.type = SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
+    ui->handle(event, now, actions);
+  }
   explicit ConsoleRig(int width = 1280, int height = 720, int scale_percent = 100) {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     REQUIRE(SDL_InitSubSystem(SDL_INIT_VIDEO));
@@ -102,6 +111,10 @@ TEST_CASE("Console: it follows the last line, and leaves a reader where they scr
   CHECK(lines->ScrollMax.y > before);
   CHECK(lines->Scroll.y == lines->ScrollMax.y);
 
+  rig.resize(700, 420);  // lines wrapped again, in a lower window
+  rig.play();
+  CHECK(lines->Scroll.y == lines->ScrollMax.y);
+
   SDL_Event event{};
   event.type = SDL_EVENT_MOUSE_MOTION;
   event.motion.x = lines->Pos.x + 50.0F;
@@ -122,6 +135,31 @@ TEST_CASE("Console: it follows the last line, and leaves a reader where they scr
   CHECK(lines->Scroll.y == read_at);
 }
 
+TEST_CASE("Console: a full history drops its oldest lines without moving the reader", "[app][console]") {
+  ConsoleRig rig;  // the ImGui context
+  ImGui::GetIO().DisplaySize = {1280.0F, 720.0F};
+  LogHistory history;
+  for (std::size_t i = 0; i < LogHistory::kKept; ++i) history.add(line_of("a line"));
+  LogConsole console(history);
+  console.toggle();
+  const auto draw = [&] {
+    for (int i = 0; i < 3; ++i) {
+      ImGui::NewFrame();
+      console.draw(1.0F);
+      ImGui::EndFrame();
+    }
+  };
+  draw();
+  ImGuiWindow* lines = ImGui::FindWindowByID(ConsoleRig::lines()->ID);
+  ImGui::SetScrollY(lines, 5000.0F);
+  draw();
+  REQUIRE(lines->Scroll.y == 5000.0F);
+  for (int i = 0; i < 100; ++i) history.add(line_of("a line"));
+  draw();
+  const float row = lines->ContentSize.y / static_cast<float>(LogHistory::kKept);
+  CHECK(std::abs(5000.0F - 100.0F * row - lines->Scroll.y) <= 2.0F);
+}
+
 TEST_CASE("Console: it stays inside a small window at a large scale", "[app][console]") {
   ConsoleRig rig(640, 360, 200);
   rig.ui->toggle_console();
@@ -132,12 +170,51 @@ TEST_CASE("Console: it stays inside a small window at a large scale", "[app][con
   CHECK(console->Pos.y + console->Size.y <= 360.0F);
 }
 
-TEST_CASE("Console: the home screen shows it too", "[app][console]") {
+TEST_CASE("Console: the home screen and a preparation show it too", "[app][console]") {
   ConsoleRig rig;
   rig.ui->toggle_console();
   HomeView home;
   for (int i = 0; i < 4; ++i) static_cast<void>(rig.ui->home(rig.now += kUiFrameUs, home, rig.actions));
   CHECK(ConsoleRig::shown() != nullptr);
+  CHECK(home.behind);  // the arrows do not go through the videos under it
+  // The next video prepares its engine: the console stays, and Escape still closes it.
+  static_cast<void>(rig.ui->preparation(rig.now += kUiFrameUs, PrepareView{}, &rig.actions));
+  CHECK(ConsoleRig::shown() != nullptr);
+  CHECK(rig.press(SDLK_ESCAPE));
+  static_cast<void>(rig.ui->preparation(rig.now += kUiFrameUs, PrepareView{}, &rig.actions));
+  CHECK(ConsoleRig::shown() == nullptr);
+}
+
+TEST_CASE("Console: a click on \"Copy\" fills the clipboard and says so on the button", "[app][console]") {
+  ConsoleRig rig;
+  log_history().add(line_of("GPU lost", spdlog::level::err));
+  rig.ui->toggle_console();
+  rig.play();
+  const ImGuiWindow* console = ConsoleRig::shown();
+  REQUIRE(console != nullptr);
+  // The third of four equal buttons, above the lines.
+  const float x = console->Pos.x + console->Size.x * 0.625F;
+  const float y = ConsoleRig::lines()->Pos.y - 20.0F;
+  for (const SDL_EventType type :
+       {SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+    SDL_Event event{};
+    event.type = type;
+    event.common.timestamp = SDL_GetTicksNS();
+    if (type == SDL_EVENT_MOUSE_MOTION) {
+      event.motion.x = x;
+      event.motion.y = y;
+    } else {
+      event.button.button = SDL_BUTTON_LEFT;
+      event.button.clicks = 1;
+      event.button.x = x;
+      event.button.y = y;
+    }
+    rig.ui->handle(event, rig.now, rig.actions);
+    rig.play();
+  }
+  CHECK(std::string_view(ImGui::GetClipboardText()).ends_with("[error] app: GPU lost\n"));
+  rig.play(60);
+  CHECK(rig.actions.empty());  // no pause under the console
 }
 
 TEST_CASE("Console: \"Copy\" gives the lines shown", "[app][console]") {

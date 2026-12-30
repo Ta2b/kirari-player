@@ -623,7 +623,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     draw_panel_over_video(now_us, view, actions);
     drawn = true;
   }
-  drawn |= draw_console(now_us);
+  drawn |= draw_console();
   hover_waiting_ = ImGui::IsAnyItemHovered();
   end_frame(now_us);
   ++serial_;
@@ -667,9 +667,9 @@ void PlayerUi::draw_panel_over_video(std::int64_t now_us, const ControlsView& vi
   look_.keep_visible = panel_.is_open();  // closed by its cross
 }
 
-bool PlayerUi::draw_console(std::int64_t now_us) {
+bool PlayerUi::draw_console() {
   if (!console_.is_open()) return false;
-  if (console_.draw(look_.scale)) controls_.notify(i18n::ui_tr("Lines copied"), now_us);
+  console_.draw(look_.scale);
   console_drawn_ = true;
   return true;
 }
@@ -702,7 +702,7 @@ const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& 
     if (result.reopen) actions->emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions->emplace_back(RestartPlayer{.settings = *result.restart});
   }
-  static_cast<void>(draw_console(now_us));
+  static_cast<void>(draw_console());
   end_frame(now_us);
   follow_text_input();  // a menu field open during preparation receives the letters, not the
                         // shortcuts
@@ -777,8 +777,8 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
     if (result.reopen) actions.emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions.emplace_back(RestartPlayer{.settings = *result.restart});
   }
-  static_cast<void>(draw_console(now_us));
-  view.behind = view.behind || popup_open();
+  static_cast<void>(draw_console());
+  view.behind = view.behind || popup_open() || console_.is_open();
   draw_message(controls_, look_.scale, now_us, panel_.toast_slot());
   end_frame(now_us);
   follow_text_input();
