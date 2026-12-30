@@ -19,6 +19,7 @@
 #include "app/play/ui/controls_icons.h"
 #include "app/play/ui/ellipsis.h"
 #include "app/play/ui/glass_windows.h"
+#include "app/play/ui/motion.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/overlay/overlay.h"
 #include "app/play/ui/theme.h"
@@ -187,14 +188,15 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
     const NextCardView card{.title = look.next_episode,
                             .image = look.next_image,
                             .clock = next_card_clock(view, look.next_starts, look.skips_in_us)};
-    const NextCardResult result = draw_next_card(card,
-                                                 {.right = right + (1.0F - card_shown) * 24.0F * s,
-                                                  .bottom = top - screen.y * kSubtitleRoom,
-                                                  .top = title_height(s),
-                                                  .scale = s,
-                                                  .alpha = card_shown,
-                                                  .inputs = due},
-                                                 actions);
+    const NextCardResult result =
+        draw_next_card(card,
+                       {.right = right - taken.side * s + (1.0F - card_shown) * 24.0F * s,
+                        .bottom = top - screen.y * kSubtitleRoom,
+                        .top = title_height(s),
+                        .scale = s,
+                        .alpha = card_shown,
+                        .inputs = due},
+                       actions);
     if (result.dismissed) controls.dismiss_next(look.next_episode);
     return {.hovered = result.hovered, .shown = true};
   }
@@ -225,6 +227,10 @@ float controls_height(ImVec2 window, float scale) {
   return reserve(window, scale).bottom * scale;
 }
 
+float controls_side(float scale) {
+  return reserve({}, scale).side * scale;
+}
+
 float title_height(float scale) {
   return reserve({}, scale).top * scale;
 }
@@ -251,7 +257,10 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
   const Pills pills = draw_pills(controls, view, look, screen, s, opacity, now_us, actions);
   held |= pills.hovered;
   controls.set_held(held);
+  const float reserved = controls.toast_reserve();
   draw_toast(controls, screen.x, screen.y, opacity, s, now_us, view.toast_slot);
+  // The bar drawn before it leaves it the place at the next frame (Overlay::message_over), paused or not.
+  if (controls.toast_reserve() != reserved) note_motion();
   return std::max({opacity, static_cast<float>(pills.shown), controls.toast_opacity(now_us)}) > 0.0F;
 }
 

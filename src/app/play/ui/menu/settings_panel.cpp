@@ -38,6 +38,7 @@
 #include "app/play/ui/text_fit.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/window_motion.h"
+#include "app/play/ui/window_tip.h"
 #include "chain/plan/auto_config.h"
 #include "core/engines.h"
 
@@ -419,15 +420,14 @@ void SettingsPanel::draw_undo_redo(float width) {
                 room);
   ImGui::BeginDisabled(!history_.can_undo());
   if (panel::button((shown + "###annuler").c_str())) draft_ = history_.undo(draft_);
-  if (!undo.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-    ImGui::SetTooltip("%s", undo.c_str());
+  if (!undo.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip_beside(undo);
   ImGui::EndDisabled();
   ImGui::SameLine();
   ImGui::BeginDisabled(!history_.can_redo());
   if (panel::button(i18n::tr("Redo"))) draft_ = history_.redo(draft_);
   if (const std::string& redo = history_.redo_label();
       !redo.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-    ImGui::SetTooltip("%s", i18n::tr_format("Redo: {}", redo).c_str());
+    draw_tip_beside(i18n::tr_format("Redo: {}", redo));
   ImGui::EndDisabled();
 }
 
@@ -577,6 +577,9 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
       .width = first_width,
       .height = std::max(240.0F * scale,
                          area.height - first_top - controls_height(io.DisplaySize, scale) - 2.0F * scale)};
+  // In a low window, the bar leaves its place: over it, a page shows more than two settings.
+  if (!sheet && first.height < 340.0F * scale)
+    first = {.x = first.x, .width = first.width, .height = area.height};
   if (sheet) first.height = area.height;
   if (look.place == theme::Place::Centre) {
     first.height = std::min(look.panel_height * scale, area.height);
@@ -721,17 +724,19 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
   bool keep = true;
   const bool classic = theme::look().nav == theme::Nav::Tabs;
   draw_scrim(alpha_ * appeared, backdrop);
+  ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha_ * appeared);
   if (!classic) {
     const bool whole = !fixed && theme::look().place == theme::Place::Full;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, whole ? 0.0F : ImGui::GetStyle().WindowRounding);
     if (theme::look().blocks) ImGui::SetNextWindowBgAlpha(0.0F);
   }
-  ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha_ * appeared);
   // Without p_open: the close button is ours (close_button.h), with a round hover like the bar's.
   // Its title is drawn here too, in the font of the titles.
   constexpr const char* title = "###settings";
   const bool shown = ImGui::Begin(title, nullptr, classic ? flags : flags | ImGuiWindowFlags_NoTitleBar);
+  // For the window alone: its popups and its tooltips keep their own margins.
+  if (!classic) ImGui::PopStyleVar(2);
   if (shown) {
     span_ = {.left = ImGui::GetWindowPos().x, .right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth()};
     window_ = ImGui::GetCurrentWindow();
@@ -759,7 +764,7 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     back_window(alpha_ * appeared);
   }
   ImGui::End();
-  ImGui::PopStyleVar(classic ? 1 : 3);
+  ImGui::PopStyleVar();
   grow(fixed, appeared);
   if (!keep) close();
   return closing ? Result{} : result;

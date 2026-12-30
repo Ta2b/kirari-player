@@ -15,6 +15,8 @@ namespace kirari::app::play {
 struct FontPicker {
   FontFamilies families;
   std::array<char, 128> search{};
+  float widest = 0.0F;  // of the names in the open list, measured when it opens and when they arrive
+  std::size_t measured = 0;
 };
 
 // The families that contain what is typed, without regard to ASCII case.

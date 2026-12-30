@@ -245,28 +245,6 @@ void clock_button(Overlay& o, ImVec2 min, ImVec2 max) {
 
 namespace {
 
-// The bar's tooltips sit above their button, centred, as on YouTube: under the pointer, where ImGui puts
-// them, the bottom of the screen pushed them back onto the icon, which they half covered. Near an edge, the
-// tooltip aligns with the button; a long one (the next episode's title) then stays inside the window, which
-// ImGui does not see to when the place is given. A button at the top of the window has it below.
-void beside_item(ImVec2 text) {
-  const ImVec2 min = ImGui::GetItemRectMin();
-  const ImVec2 max = ImGui::GetItemRectMax();
-  const float width = ImGui::GetIO().DisplaySize.x;
-  const float middle = (min.x + max.x) * 0.5F;
-  const float tip = text.x + 2.0F * ImGui::GetStyle().WindowPadding.x;
-  const float tall = text.y + 2.0F * ImGui::GetStyle().WindowPadding.y;
-  float left = middle - tip * 0.5F;
-  if (middle > width * 0.8F)
-    left = max.x - tip;
-  else if (middle < width * 0.2F)
-    left = min.x;
-  left = std::clamp(left, tip_margin(), std::max(tip_margin(), width - tip_margin() - tip));
-  const float gap = ImGui::GetFontSize() * 0.25F;
-  const bool above = min.y > ImGui::GetIO().DisplaySize.y * 0.25F;
-  ImGui::SetNextWindowPos({left, above ? std::max(min.y - gap - tall, 0.0F) : max.y + gap});
-}
-
 ImVec2 wrapped_size(const std::string& text, float wrap) {
   return ImGui::CalcTextSize(text.data(), text.data() + text.size(), false, wrap);
 }
@@ -275,9 +253,7 @@ ImVec2 wrapped_size(const std::string& text, float wrap) {
 
 void tooltip(std::string_view text) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
-  const std::string shown = localized_spaces(text);  // ":", "%" do not go alone at the start of a line
-  beside_item(wrapped_size(shown, tip_room()));
-  draw_tip(shown);
+  draw_tip_beside(localized_spaces(text));  // ":", "%" do not go alone at the start of a line
 }
 
 void settings_tooltip(std::string_view chain_note, float scale) {
@@ -293,8 +269,8 @@ void settings_tooltip(std::string_view chain_note, float scale) {
   const float wrap = std::min(360.0F * scale, tip_room());
   const ImVec2 first = wrapped_size(note, wrap);
   const ImVec2 second = wrapped_size(retry, wrap);
-  beside_item({std::max(first.x, second.x),
-               ImGui::GetTextLineHeight() + first.y + second.y + 2.0F * ImGui::GetStyle().ItemSpacing.y});
+  place_tip_beside({std::max(first.x, second.x), ImGui::GetTextLineHeight() + first.y + second.y +
+                                                     2.0F * ImGui::GetStyle().ItemSpacing.y});
   ImGui::BeginTooltip();
   ImGui::TextUnformatted(i18n::tr("Settings (p)"));
   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);

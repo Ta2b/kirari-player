@@ -116,7 +116,7 @@ namespace {
 void ui_scale_combo(int& percent) {
   const std::string automatic = i18n::tr("Automatic");
   const std::string shown = percent == 0 ? automatic : std::format("{} %", percent);
-  if (panel::combo(i18n::tr("Size"), shown.c_str(), percent != 0)) {
+  if (panel::combo(i18n::tr("Size"), shown.c_str(), percent != 0, ImGuiComboFlags_HeightRegular)) {
     if (panel::option(automatic.c_str(), percent == 0)) percent = 0;
     for (int value = kUiScalePercent.lo; value <= kUiScalePercent.hi; value += 5) {
       if (panel::option(std::format("{} %", value).c_str(), percent == value)) percent = value;
@@ -127,8 +127,8 @@ void ui_scale_combo(int& percent) {
   panel::reset_on_right_click(percent, 0);
   panel::tip(i18n::tr("Interface size"),
              i18n::tr("Size of the menus and the playback bar. Automatic follows the scale of the desktop, "
-                      "and enlarges a large screen left at 100 % (1440p and up) on Linux. Recommended: "
-                      "Automatic."));
+                      "and enlarges a large screen left at 100 % (1440p and up) on Linux. A small window "
+                      "keeps it smaller. Recommended: Automatic."));
 }
 
 }  // namespace
@@ -195,10 +195,9 @@ void language_section(PlaySettings& d, FontPicker& fonts) {
   const ThemeFont own = theme_font(d.theme);
   font_field(i18n::tr("Font"), d.ui_font, own.family, fonts);
   panel::rename_row(i18n::tr("Interface font"));
-  panel::tip(
-      i18n::tr("Interface font"),
-      i18n::tr("Font of the menus and the playback bar, among those installed on this computer. A wide "
-               "one cuts more names. Recommended: the theme's, shipped with the player."));
+  panel::tip(i18n::tr("Interface font"),
+             i18n::tr("Font of the menus and the playback bar, among those installed on this computer. "
+                      "Recommended: the theme's, shipped with the player."));
   panel::check(i18n::tr("Reduce animations"), d.reduce_motion, panel::defaults().reduce_motion,
                {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
                                  "sliding. Recommended: off, unless motion on screen bothers you.")});

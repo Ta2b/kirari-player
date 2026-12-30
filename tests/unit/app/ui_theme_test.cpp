@@ -29,6 +29,7 @@
 #include "app/play/ui/theme.h"
 #include "app/play/ui/theme_icons.h"
 #include "app/play/ui/ui.h"
+#include "app/play/ui/ui_fonts.h"
 #include "cut_text.h"
 
 namespace kirari::app::play {
@@ -175,6 +176,7 @@ class ThemedPlayer {
   }
   std::vector<Input>& actions() { return actions_; }
   PlayerUi& ui() { return *ui_; }
+  std::int64_t now() const { return now_; }
   const UiFrame& last() const { return last_; }
 
  private:
@@ -207,6 +209,25 @@ const ImGuiWindow* shown_window(std::string_view name) {
   for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
     if (window->WasActive && !window->Hidden && std::string_view(window->Name) == name) return window;
   return nullptr;
+}
+
+// The texels beside a glyph belong to nobody: the drawing blends them with its edge.
+int inked_beside_glyphs(ImFontAtlas& atlas) {
+  const ImTextureData& tex = *atlas.TexData;
+  const auto inked = [&](int x, int y) {
+    return x < tex.Width && y < tex.Height && tex.Pixels[(y * tex.GetPitch()) + (x * tex.BytesPerPixel)] != 0;
+  };
+  int found = 0;
+  for (int i = 0; i < atlas.Builder->BakedPool.Size; ++i) {
+    const ImFontBaked& baked = atlas.Builder->BakedPool[i];
+    for (const ImFontGlyph& glyph : baked.Glyphs) {
+      if (baked.WantDestroy || glyph.PackId == ImFontAtlasRectId_Invalid) continue;
+      const ImTextureRect r = *ImFontAtlasPackGetRect(&atlas, glyph.PackId);
+      for (int y = r.y; y < r.y + r.h; ++y) found += inked(r.x + r.w, y) ? 1 : 0;
+      for (int x = r.x; x < r.x + r.w; ++x) found += inked(x, r.y + r.h) ? 1 : 0;
+    }
+  }
+  return found;
 }
 
 }  // namespace
@@ -348,6 +369,73 @@ TEST_CASE("Theme: a page of the settings opens at its top, whatever the last one
     ImGui::SetScrollY(&shown, shown.ScrollMax.y);
     player.play(2);
   }
+}
+
+// The popup on top; none: a test that opened nothing.
+ImGuiWindow& open_popup() {
+  const ImGuiContext& g = *ImGui::GetCurrentContext();
+  REQUIRE_FALSE(g.OpenPopupStack.empty());
+  ImGuiWindow* popup = g.OpenPopupStack.back().Window;
+  REQUIRE(popup != nullptr);
+  return *popup;
+}
+
+TEST_CASE("Theme: the list of themes shows them all, with the theme's margins", "[app][ui][theme]") {
+  const UiTheme theme = any_theme();
+  CAPTURE(label(theme));
+  ThemedPlayer player(1280, 720, 100, theme);
+  player.ui().open_settings();
+  player.play();
+  player.go(kPages.front());
+  player.press("##Theme");
+  const ImGuiWindow& list = open_popup();
+  CHECK(list.ScrollMax.y == 0.0F);
+  CHECK(list.WindowPadding.y > 0.0F);
+  // A menu or a tooltip opened from the settings has them too: their window has none in most themes.
+  CHECK(ImGui::GetStyle().WindowPadding.x > 0.0F);
+}
+
+TEST_CASE("Theme: in a low window, the settings take its height and show the current page's name",
+          "[app][ui][theme]") {
+  const UiTheme theme = any_theme();
+  CAPTURE(label(theme));
+  ThemedPlayer player(853, 480, 100, theme);
+  player.ui().open_settings();
+  player.play();
+  CHECK(ImGui::FindWindowByName("###settings")->Size.y >= 440.0F);
+  if (theme::look().nav != theme::Nav::List) return;
+  player.go(kPages.back());
+  player.play(4);
+  const ImGuiWindow& column = ThemedPlayer::settings_window("/##categories_");
+  CHECK(column.Scroll.y == column.ScrollMax.y);
+}
+
+TEST_CASE("Theme: the track menus are as wide as their longest name", "[app][ui][theme]") {
+  const UiTheme theme = any_theme();
+  CAPTURE(label(theme));
+  ThemedPlayer player(1280, 720, 100, theme);
+  const std::string name = "Japanese · FLAC 5.1 · Director's commentary with the whole cast";
+  player.ui().set_tracks(
+      {.audio = {{.index = 1, .label = name}, {.index = 2, .label = "English"}}, .audio_selected = 1});
+  player.play();
+  player.press("##audio");
+  CHECK(open_popup().Size.x > ImGui::CalcTextSize(name.c_str()).x);
+}
+
+TEST_CASE("Theme: a long message in a low window is not read over the buttons of the middle",
+          "[app][ui][theme]") {
+  const UiTheme theme = GENERATE(UiTheme::Adwaita, UiTheme::Glass);
+  CAPTURE(label(theme));
+  ThemedPlayer player(640, 360, 100, theme);
+  player.play();
+  const ImGuiWindow* transport = ImGui::FindWindowByName("##transport");
+  REQUIRE(transport != nullptr);
+  CHECK(transport->Active);
+  std::string message = "No subtitles added:";
+  for (int i = 0; i < 24; ++i) message += " to be read";
+  player.ui().controls().warn(i18n::Translated::data(message), player.now());
+  player.play();
+  CHECK_FALSE(transport->Active);
 }
 
 TEST_CASE("Theme: the settings close by their button, wherever the theme puts it", "[app][ui][theme]") {
@@ -594,6 +682,8 @@ TEST_CASE("Theme: changed during playback, it brings its font and its icons at o
     CHECK(theme::has_icon(Icon::Subtitles) == (theme != UiTheme::Classic));
     CHECK(theme::strong_font() != nullptr);
     CHECK(shown_window("##controls") != nullptr);
+    CHECK(ImGui::GetStyle().FontSizeBase == theme_font(theme).size);
+    CHECK(inked_beside_glyphs(*ImGui::GetIO().Fonts) == 0);
   }
   player.wear(UiTheme::Classic);
   CHECK_FALSE(theme::has_icon(Icon::Play));

@@ -347,7 +347,7 @@ void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
   const std::string at_most = i18n::tr_format("Max ({} fps)", screen);
   const std::string value = shown >= top ? at_most : i18n::tr_format("{} fps", shown);
   // The value is written at the end of the rail: the panel holds the label column (left), without a field.
-  const std::string id = panel::left(i18n::tr("FPS limit"));
+  const std::string id = panel::left_of_slider(i18n::tr("FPS limit"), at_most);
   ImGui::SetNextItemWidth(-1.0F);
   {
     const panel::BoldIf bold(d.auto_cap != panel::defaults().auto_cap);

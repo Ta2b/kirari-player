@@ -115,7 +115,9 @@ bool themed_combo(const char* id, const std::string& preview, ImGuiComboFlags fl
   if (rows_open() && ImGui::GetCurrentTable() == nullptr) {  // in a table, it fills its cell
     const float room = std::max(ImGui::GetContentRegionAvail().x, 1.0F);
     width = std::min(std::max(list_width(preview.c_str()), look.list_least * u), room);
-    ImGui::SetCursorScreenPos({window->DC.CursorPos.x + room - width, window->DC.CursorPos.y});
+    // Without a frame at rest, it is its sign that ends where the other controls do.
+    const float past = look.flat_lists ? std::min(style.FramePadding.x, (look.row_pad - 2.0F) * u) : 0.0F;
+    ImGui::SetCursorScreenPos({window->DC.CursorPos.x + room - width + past, window->DC.CursorPos.y});
   }
   const std::string shown = ellipsize(preview, width - around);
   const ImVec2 at = window->DC.CursorPos;
@@ -124,7 +126,11 @@ bool themed_combo(const char* id, const std::string& preview, ImGuiComboFlags fl
     ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::with_alpha(theme::colors().raised, 0.0F));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, theme::colors().raised);
   }
+  // The entries bring most of their own space.
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(style.WindowPadding.x, 6.0F * u));
+  flags = whole_list(flags);
   const bool open = ImGui::BeginCombo(id, shown.c_str(), flags | ImGuiComboFlags_NoArrowButton);
+  ImGui::PopStyleVar();
   if (look.flat_lists) ImGui::PopStyleColor(2);
   draw_icon(window->DrawList, look.updown ? Icon::UpDown : Icon::Down,
             {at.x + width - style.FramePadding.x - sign * 0.5F, at.y + ImGui::GetFrameHeight() * 0.5F}, sign,

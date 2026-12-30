@@ -15,6 +15,7 @@
 #include "app/play/ui/menu/strip_parts.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/theme_icons.h"
+#include "app/play/ui/window_tip.h"
 
 namespace kirari::app::play {
 namespace {
@@ -44,7 +45,7 @@ bool draw_lights(ImVec2 first, float scale, bool alone, bool large) {
     list->AddLine({first.x - arm, first.y - arm}, {first.x + arm, first.y + arm}, ink, 1.3F * scale);
     list->AddLine({first.x - arm, first.y + arm}, {first.x + arm, first.y - arm}, ink, 1.3F * scale);
   }
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", i18n::tr("Close"));
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip_beside(i18n::tr("Close"));
   return pressed;
 }
 
@@ -208,7 +209,7 @@ void SettingsPanel::draw_side_undo(const Layout& at, float scale) {
   const bool discs = at.edge > 0.0F;
   const float wide = discs ? 48.0F * scale : side;
   const float x = at.left + at.edge + 8.0F * scale + wide * 0.5F;
-  const float y = at.bottom - at.side_foot + 25.0F * scale;
+  const float y = at.bottom - at.side_foot + (discs ? 31.0F : 25.0F) * scale;
   draw_undo_pair({x, y}, {x + wide + (discs ? 10.0F : 4.0F) * scale, y}, wide,
                  discs ? ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.08F)) : 0);
 }
@@ -231,8 +232,7 @@ void SettingsPanel::draw_foot(const Layout& at, float scale) {
     ImGui::BeginDisabled(!possible);
     ImGui::SetCursorScreenPos(min);
     const bool pressed = ImGui::Button(id, {width, height});
-    if (!setting.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-      ImGui::SetTooltip("%s", setting.c_str());
+    if (!setting.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) draw_tip_beside(setting);
     const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
     ImDrawList* list = ImGui::GetWindowDrawList();
     draw_icon(list, glyph, {min.x + style.FramePadding.x + icon * 0.5F, y + height * 0.5F}, icon, ink);

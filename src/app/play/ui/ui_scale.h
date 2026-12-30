@@ -36,4 +36,20 @@ constexpr float ui_scale(int percent, float system, int display_height, bool tru
   return auto_ui_scale(system, display_height, trust_system);
 }
 
+// The least a window holds, in points: under it, the settings and the playback bar no longer have the place
+// of their texts.
+inline constexpr float kLeastPointsWide = 640.0F;
+inline constexpr float kLeastPointsHigh = 360.0F;
+
+// The scale in a window of width × height pixels: it gives way in a window too small for it, down to 100 %,
+// by steps: each size is a new set of glyphs, and a window being resized would make one per pixel.
+constexpr float scale_in_window(float scale, int width, int height) {
+  if (width <= 0 || height <= 0) return scale;
+  const float fits =
+      std::min(static_cast<float>(width) / kLeastPointsWide, static_cast<float>(height) / kLeastPointsHigh);
+  constexpr float kSteps = 20.0F;
+  const float stepped = static_cast<float>(static_cast<int>(fits * kSteps + 0.01F)) / kSteps;
+  return std::min(scale, std::max(stepped, 1.0F));
+}
+
 }  // namespace kirari::app::play

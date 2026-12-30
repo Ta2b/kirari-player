@@ -170,6 +170,20 @@ TEST_CASE("Console: it stays inside a small window at a large scale", "[app][con
   CHECK(console->Pos.y + console->Size.y <= 360.0F);
 }
 
+TEST_CASE("Console: it leaves the playback bar in view", "[app][console]") {
+  ConsoleRig rig(1280, 720, 200);
+  PlaySettings settings;
+  settings.ui_scale = 200;
+  settings.theme = UiTheme::Minimal;  // its volume stands along the right edge
+  rig.ui->set_running(settings);
+  rig.ui->toggle_console();
+  rig.play();
+  const ImGuiWindow* console = ConsoleRig::shown();
+  REQUIRE(console != nullptr);
+  CHECK(console->Pos.x + console->Size.x <= 1280.0F - controls_side(2.0F));
+  CHECK(console->Pos.y + console->Size.y <= 720.0F - controls_height({1280.0F, 720.0F}, 2.0F));
+}
+
 TEST_CASE("Console: the home screen and a preparation show it too", "[app][console]") {
   ConsoleRig rig;
   rig.ui->toggle_console();

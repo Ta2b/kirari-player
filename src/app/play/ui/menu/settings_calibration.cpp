@@ -16,6 +16,7 @@
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_pages.h"
+#include "app/play/ui/window_tip.h"
 #include "media/bench_clip.h"
 
 namespace kirari::app::play {
@@ -169,8 +170,7 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
                     : std::string(incomplete ? i18n::tr("Incomplete") : "-"));
       cell(rendered ? std::format("{:.1f}", i18n::LocalDecimal{shown_low_fps(trial)}) : std::string("-"));
       if (ImGui::IsItemHovered() && rendered)
-        ImGui::SetTooltip("%s",
-                          french_spaces(i18n::tr_format("{:.1f} % lost", shown_loss_percent(trial))).c_str());
+        draw_tip_beside(french_spaces(i18n::tr_format("{:.1f} % lost", shown_loss_percent(trial))));
       ImGui::TableNextColumn();
       if (ImGui::SmallButton(i18n::tr("Apply"))) {
         d = candidate_settings(trial.chain, std::move(d), trial_models(trial.chain, r, choices));

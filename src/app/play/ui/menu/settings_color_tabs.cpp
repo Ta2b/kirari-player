@@ -204,10 +204,10 @@ static void brightness_section(PlaySettings& d, const SettingsChoices& choices) 
   // announces.
   constexpr int kAutoNotch = limits::kTrueHdrPeak.lo - 100;
   int peak = d.true_hdr_peak == 0 ? kAutoNotch : d.true_hdr_peak;
-  const std::string peak_id = panel::left(i18n::tr("Display peak"));
+  const std::string automatic = i18n::tr_format("Auto ({} nits)", choices.auto_peak);
+  const std::string peak_id = panel::left_of_slider(i18n::tr("Display peak"), automatic);
   {
     const panel::BoldIf bold(d.true_hdr_peak != 0);
-    const std::string automatic = i18n::tr_format("Auto ({} nits)", choices.auto_peak);
     if (panel::slider_int(peak_id.c_str(), &peak, kAutoNotch, limits::kTrueHdrPeak.hi,
                           d.true_hdr_peak == 0 ? automatic : i18n::tr_format("{} nits", d.true_hdr_peak),
                           ImGuiSliderFlags_AlwaysClamp, automatic))

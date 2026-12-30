@@ -30,7 +30,7 @@ Reserve reserve(UiTheme theme, ImVec2 window) {
     case UiTheme::Material:
       return {.bottom = 100.0F, .corner = 100.0F, .top = 48.0F, .right = 16.0F};
     case UiTheme::Minimal:
-      return {.bottom = 94.0F, .corner = 94.0F, .top = 44.0F, .right = 6.0F};
+      return {.bottom = 94.0F, .corner = 94.0F, .top = 44.0F, .right = 6.0F, .side = 46.0F};
     case UiTheme::Adwaita:
       return {.bottom = 112.0F, .corner = 112.0F, .top = 46.0F, .right = 24.0F};
     case UiTheme::Salon:

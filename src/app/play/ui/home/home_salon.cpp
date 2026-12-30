@@ -144,10 +144,12 @@ void salon(Page& p) {
       heading.episode.empty() ? video_now.remaining : heading.episode + " \u2022 " + video_now.remaining;
   y -= 32.0F;
   write(p, left, y, under, {.size = 18.0F, .color = theme::rgb(0xF2F2F2), .strong = true});
-  const float letters = std::clamp(p.height / 810.0F * 66.0F, 36.0F, 90.0F);
-  const Type title{.size = letters, .color = kWhite, .strong = true};
-  y -= letters * 0.5F + 22.0F;
-  write(p, left - 3.0F, y, cut(heading.series, large.w * 0.7F, title), title);
+  Type title{.size = std::clamp(p.height / 810.0F * 66.0F, 36.0F, 90.0F), .color = kWhite, .strong = true};
+  // A long name takes the width of the card, then smaller letters, before it loses any.
+  const float room = large.w - 2.0F * in;
+  title.size *= std::clamp(room / std::max(wide(heading.series, title), 1.0F), 0.55F, 1.0F);
+  y -= title.size * 0.5F + 22.0F;
+  write(p, left - 3.0F, y, cut(heading.series, room, title), title);
 
   write(p, margin, row - 26.0F, i18n::tr("Continue watching"),
         {.size = 20.0F, .color = kWhite, .strong = true});

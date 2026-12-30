@@ -16,6 +16,7 @@
 #include "app/play/ui/menu/panel_toggle.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/theme_icons.h"
+#include "app/play/ui/window_tip.h"
 
 namespace kirari::app::play::panel {
 namespace {
@@ -133,6 +134,10 @@ bool rows_open() {
   return ImGui::GetIO().UserData != nullptr && layout().rows.open;
 }
 
+float page_inset() {
+  return (theme::look().blocks ? theme::look().row_pad : 2.0F) * theme::unit();
+}
+
 void begin_rows(const char* title) {
   const float u = theme::unit();
   const theme::Look& look = theme::look();
@@ -142,7 +147,7 @@ void begin_rows(const char* title) {
                            ? 8.0F
                            : 0.0F) *
                           u});
-  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (look.blocks ? look.row_pad : 2.0F) * u);
+  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + page_inset());
   const bool strong = look.strong_headings && state.bold != nullptr;
   if (strong) ImGui::PushFont(state.bold, 0.0F);
   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().heading);
@@ -305,7 +310,7 @@ bool reset_arrow() {
     if (hovered) {
       window->DrawList->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(theme::colors().item_hover),
                                       theme::look().frame_round * u);
-      ImGui::SetTooltip("%s", i18n::tr("Reset to default"));
+      draw_tip_beside(i18n::tr("Reset to default"));
     }
     draw_icon(window->DrawList, Icon::Undo, box.GetCenter(), 16.0F * u,
               ImGui::GetColorU32(hovered ? theme::colors().on_item_hover : theme::colors().text_secondary));

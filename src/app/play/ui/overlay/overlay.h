@@ -31,6 +31,9 @@ struct Overlay {
   bool held = false;  // the pointer is on a piece of the bar, or a menu of it is open: it stays
 
   float px(float points) const { return points * pen.scale; }
+  // A long message, in a low window, comes up to what stands in the middle of the picture down to bottom: the
+  // buttons leave it the place, or its lines would be read over them.
+  bool message_over(float bottom) const { return controls.toast_reserve() > screen.y - bottom; }
 };
 
 // What the bar takes: its height at the bottom, and its title at the top, in points: the subtitles and the
@@ -40,6 +43,7 @@ struct Reserve {
   float corner = 0.0F;  // at the bottom right, under "Skip opening" and the next episode's card
   float top = 0.0F;
   float right = 0.0F;  // from the window's right edge to what stands in that corner
+  float side = 0.0F;   // what the bar holds along that edge, higher up: the card stands beside it
 };
 // window: its size, in points.
 Reserve reserve(UiTheme theme, ImVec2 window);

@@ -99,6 +99,17 @@ TEST_CASE("ui_scale: a large display left at 100% outside Windows is enlarged, a
   CHECK(ui_scale(400, 1.0F, 1080, true) == 2.0F);
 }
 
+TEST_CASE("ui_scale: the interface gives way in a window too small for its texts", "[app][ui]") {
+  CHECK(scale_in_window(2.0F, 1920, 1080) == 2.0F);
+  CHECK(scale_in_window(2.0F, 1280, 720) == 2.0F);
+  CHECK(scale_in_window(2.0F, 960, 540) == 1.5F);
+  CHECK(scale_in_window(2.0F, 1920, 432) == 1.2F);  // as low as it is wide
+  CHECK(scale_in_window(1.5F, 640, 360) == 1.0F);
+  CHECK(scale_in_window(1.5F, 320, 180) == 1.0F);  // never under 100 %
+  CHECK(scale_in_window(1.0F, 1920, 1080) == 1.0F);
+  CHECK(scale_in_window(1.5F, 0, 0) == 1.5F);  // unknown size
+}
+
 // Under Windows, reading the height queries the display configuration: never during the resizing of a window,
 // where every step asks for the scale.
 TEST_CASE("interface size: the screen height is only read where the scale depends on it", "[app]") {

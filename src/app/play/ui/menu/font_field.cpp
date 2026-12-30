@@ -11,19 +11,41 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/theme.h"
 #include "core/text.h"
 
 namespace kirari::app::play {
 namespace {
 
 constexpr float kShownRows = 10.0F;
+constexpr float kBeforeName = 8.0F;  // inside the background of the chosen one, in points
+constexpr float kWidestEm = 30.0F;   // of the open list, in font sizes
+
+// The width that shows every name whole: families often differ by their last words only ("… ExtraBold",
+// "… ExtraLight"), and the field is as wide as the chosen one.
+float rows_width(FontPicker& picker, const std::string& own, const std::vector<std::string>* installed) {
+  const std::size_t count = installed != nullptr ? installed->size() + 1 : 1;
+  if (ImGui::IsWindowAppearing() || picker.measured != count) {
+    picker.measured = count;
+    picker.widest = ImGui::CalcTextSize(own.c_str()).x;
+    if (installed != nullptr)
+      for (const std::string& name : *installed)
+        picker.widest =
+            std::max(picker.widest, ImGui::CalcTextSize(name.data(), name.data() + name.size()).x);
+  }
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float most = std::min(ImGui::GetFontSize() * kWidestEm, ImGui::GetMainViewport()->WorkSize.x * 0.8F);
+  return std::max(ImGui::GetContentRegionAvail().x,
+                  std::min(picker.widest + 2.0F * kBeforeName * theme::unit() + style.ScrollbarSize, most));
+}
 
 // The family under a search or in the whole list. Its own identifier: a name may hold "##".
 bool family_row(const std::string& name, bool selected) {
   ImGui::PushID(name.c_str());
   const ImVec2 at = ImGui::GetCursorScreenPos();
   const bool picked = panel::option("##family", selected);
-  ImGui::GetWindowDrawList()->AddText(at, ImGui::GetColorU32(ImGuiCol_Text), name.data(),
+  ImGui::GetWindowDrawList()->AddText({at.x + kBeforeName * theme::unit(), at.y},
+                                      ImGui::GetColorU32(ImGuiCol_Text), name.data(),
                                       name.data() + name.size());
   ImGui::PopID();
   return picked;
@@ -31,7 +53,7 @@ bool family_row(const std::string& name, bool selected) {
 
 // The rows of the open list. Null while the system answers.
 bool family_rows(std::string& family, const std::string& own, const std::vector<std::string>* installed,
-                 std::string_view typed, bool enter) {
+                 std::string_view typed, bool enter, float width) {
   std::vector<const std::string*> shown;
   if (family_matches(own, typed)) shown.push_back(&own);
   if (installed != nullptr)
@@ -50,7 +72,7 @@ bool family_rows(std::string& family, const std::string& own, const std::vector<
   };
   const float row = ImGui::GetTextLineHeightWithSpacing();
   bool changed = false;
-  if (ImGui::BeginChild("##families", {0.0F, row * kShownRows})) {
+  if (ImGui::BeginChild("##families", {width, row * kShownRows})) {
     const auto at = std::ranges::find_if(shown, chosen);
     if (ImGui::IsWindowAppearing() && at != shown.end())
       ImGui::SetScrollY(std::max(0.0F, (static_cast<float>(at - shown.begin()) - kShownRows * 0.5F) * row));
@@ -92,10 +114,12 @@ bool font_field(const char* label, std::string& family, std::string_view own, Fo
       picker.search.front() = '\0';
       ImGui::SetKeyboardFocusHere();
     }
-    ImGui::SetNextItemWidth(-1.0F);
+    const auto* installed = picker.families.request();
+    const float width = rows_width(picker, own_name, installed);
+    ImGui::SetNextItemWidth(width);
     const bool enter = ImGui::InputTextWithHint("##search", i18n::tr("Search a font"), picker.search.data(),
                                                 picker.search.size(), ImGuiInputTextFlags_EnterReturnsTrue);
-    changed = family_rows(family, own_name, picker.families.request(), picker.search.data(), enter);
+    changed = family_rows(family, own_name, installed, picker.search.data(), enter, width);
     ImGui::EndCombo();
   }
   return panel::reset_on_right_click(family, std::string()) || changed;

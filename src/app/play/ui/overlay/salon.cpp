@@ -64,7 +64,11 @@ void draw_heading(Overlay& o, float margin, float right, float bottom) {
   const SeriesHeading& heading = series_heading(o.look.title);
   // A low window gives the picture back: the letters shrink with it.
   const float large = std::clamp(o.screen.y / o.pen.scale / 810.0F, 0.6F, 1.15F);
-  const TextLook series{.size = 3.9F * large, .strong = true, .shadow = true};
+  TextLook series{.size = 3.9F * large, .strong = true, .shadow = true};
+  // A long name takes the whole width, then smaller letters, before it loses any.
+  const float room = right - margin;
+  const float written = std::max(text_width(heading.series, series), 1.0F);
+  series.size *= std::clamp(room / written, 0.55F, 1.0F);
   const TextLook episode{.size = 1.4F, .shadow = true};
   float y = bottom;
   if (!heading.episode.empty()) {
@@ -75,8 +79,10 @@ void draw_heading(Overlay& o, float margin, float right, float bottom) {
   y -= text_height(series) * 0.5F;
   // The strong letters are wider than those the cut is measured with.
   draw_text(o, {margin - o.px(2.0F), y},
-            ellipsize_title(heading.series, (right - margin) * 0.8F / (series.size * 1.08F)), series);
-  if (!heading.episode.empty()) draw_eyebrow(o, {margin, y - text_height(series) * 0.5F - o.px(6.0F)});
+            written * 0.55F <= room ? heading.series
+                                    : ellipsize_title(heading.series, room / (series.size * 1.08F)),
+            series);
+  if (!heading.episode.empty()) draw_eyebrow(o, {margin, y - text_height(series) * 0.5F - o.px(14.0F)});
 }
 
 }  // namespace
@@ -93,10 +99,11 @@ void draw_salon(Overlay& o) {
   const float row = bar_y - o.px(55.0F);
   const float zone_top = row - o.px(kButton * 0.5F);
   if (salon_names_series(o.screen.y / o.pen.scale)) {
-    // The menus open over the name: it leaves them the place instead of showing half its letters.
+    // The menus and the console open over the name: it leaves them the place instead of showing half its
+    // letters.
     static float named = 1.0F;
-    const bool menu_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
-    named = approach(named, menu_open ? 0.0F : 1.0F, ImGui::GetIO().DeltaTime);
+    const bool under = o.look.console || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+    named = approach(named, under ? 0.0F : 1.0F, ImGui::GetIO().DeltaTime);
     const float whole = o.pen.opacity;
     o.pen.opacity *= named;
     if (named > 0.0F) draw_heading(o, margin, right, zone_top - o.px(20.0F));

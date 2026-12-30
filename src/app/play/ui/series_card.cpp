@@ -8,6 +8,7 @@
 
 #include <imgui.h>
 
+#include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/card_button.h"
 #include "app/play/ui/ellipsis.h"
@@ -80,7 +81,7 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
   ImGui::Begin("##folder-series", nullptr, motion_.wanted() ? kFlags : kFlags | ImGuiWindowFlags_NoInputs);
   const ImVec4 quiet = theme::colors().text_secondary;
   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
-  ImGui::TextColored(quiet, "%s", i18n::tr("Update my lists with this series?"));
+  ImGui::TextColored(quiet, "%s", localized_spaces(i18n::tr("Update my lists with this series?")).c_str());
   ImGui::PushFont(theme::strong_font(), 0.0F);
   ImGui::TextUnformatted(series.title.c_str());
   ImGui::PopFont();
@@ -116,20 +117,26 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
     // episodes in a paler tone.
     const float line = ImGui::GetFontSize();
     const float row = 2.0F * line + 6.0F * s;
+    const std::size_t marked = picked_;
     for (std::size_t i = 0; i < question_->candidates.size(); ++i) {
       const AniListSeries& one = question_->candidates[i];
       const ImVec2 at = ImGui::GetCursorScreenPos();
-      if (ImGui::Selectable(std::format("##season{}", i).c_str(), i == picked_, 0, {inner, row})) {
+      if (ImGui::Selectable(std::format("##season{}", i).c_str(), i == marked, 0, {inner, row})) {
         picked_ = i;
         choosing_ = false;
       }
+      // On the background of the chosen line, or of the one under the pointer, both in its own ink.
+      const bool pointed = ImGui::IsItemHovered();
+      const ImVec4 ink = pointed       ? theme::colors().on_item_hover
+                         : i == marked ? theme::colors().on_chosen
+                                       : theme::colors().text;
+      const ImVec4 pale = pointed || i == marked ? theme::with_alpha(ink, 0.86F) : quiet;
       ImDrawList* list = ImGui::GetWindowDrawList();
       const float room = inner - 8.0F * s;
       const ImVec2 text_at(at.x + 4.0F * s, at.y + 3.0F * s);
-      list->AddText(text_at, ImGui::GetColorU32(ImGuiCol_Text), ellipsize_title(one.title, room).c_str());
+      list->AddText(text_at, ImGui::GetColorU32(ink), ellipsize_title(one.title, room).c_str());
       if (const std::string more = details(one); !more.empty())
-        list->AddText({text_at.x, text_at.y + line}, ImGui::GetColorU32(quiet),
-                      ellipsize(more, room).c_str());
+        list->AddText({text_at.x, text_at.y + line}, ImGui::GetColorU32(pale), ellipsize(more, room).c_str());
     }
   }
   hovered_ = motion_.wanted() && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);

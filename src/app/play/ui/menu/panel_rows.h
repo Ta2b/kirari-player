@@ -19,6 +19,9 @@ bool rows_open();
 void begin_rows(const char* title);
 void end_rows();
 
+// How far the texts between the groups stand from the sides of the page: like the titles above the groups.
+float page_inset();
+
 // Another row starts, unless the current one is still empty.
 void next_row();
 

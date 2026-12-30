@@ -32,6 +32,7 @@
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/ui.h"
+#include "app/play/ui/ui_scale.h"
 #include "app/play/ui/wizard.h"
 #include "core/clock.h"
 #include "cut_text.h"
@@ -100,7 +101,7 @@ class PlayedEpisode {
       : hidden_(width, height),
         width_(width),
         height_(height),
-        scale_(static_cast<float>(scale_percent) / 100) {
+        scale_(scale_in_window(static_cast<float>(scale_percent) / 100, width, height)) {
     auto ui = PlayerUi::create(hidden_.get(), "ui", fonts_);
     REQUIRE(ui);
     ui_ = std::move(*ui);

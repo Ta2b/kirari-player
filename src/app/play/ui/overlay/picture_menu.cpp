@@ -174,7 +174,8 @@ struct Drawn {
   Overlay& o;
   PlaySettings& wanted;
   const SettingsChoices& choices;
-  float width = 0.0F;  // of the content
+  float width = 0.0F;    // of the content
+  float tallest = 0.0F;  // it can be without scrolling
 };
 
 void text_at(ImVec2 left_middle, std::string_view text, float size, ImVec4 color, bool strong = false) {
@@ -215,10 +216,10 @@ float line_height() {
   return 44.0F;
 }
 
-void stage_line(const Drawn& d, const Stage& stage) {
+void stage_line(const Drawn& d, const Stage& stage, float line) {
   const float u = theme::unit();
   const theme::Palette& c = theme::colors();
-  const float height = line_height() * u;
+  const float height = line * u;
   const float out = 8.0F * u;  // the lit background goes past the content
   const ImVec2 at = ImGui::GetCursorScreenPos();
   ImGui::PushID(stage.name);
@@ -289,7 +290,7 @@ void preset_list(const Drawn& d, float width) {
   ImGui::SetNextItemWidth(width * u);
   const ImVec2 gap = theme::look().item_gap;
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap.x * u, gap.y * u});
-  if (panel::themed_combo("##preset", shown, ImGuiComboFlags_HeightLarge)) {
+  if (panel::themed_combo("##preset", shown)) {
     preset_options(d.wanted, d.choices);
     ImGui::EndCombo();
   }
@@ -333,6 +334,10 @@ void settings_line(Overlay& o, float width, float height) {
           over ? c.on_item_hover : theme::accent_text());
 }
 
+constexpr float kTitle = 34.0F;  // the heights of the title and of the rule, in points
+constexpr float kRule = 9.0F;
+constexpr float kLastLine = 0.86F;  // "All settings", as a share of the other lines
+
 void rule(const Drawn& d, float out) {
   const float u = theme::unit();
   const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -340,19 +345,21 @@ void rule(const Drawn& d, float out) {
   ImGui::GetWindowDrawList()->AddRectFilled({at.x - out * u, y},
                                             {at.x + d.width + out * u, y + std::max(1.0F, u)},
                                             ImGui::GetColorU32(theme::colors().line));
-  ImGui::Dummy({0.0F, 9.0F * u});
+  ImGui::Dummy({0.0F, kRule * u});
 }
 
 void draw_lines(const Drawn& d) {
   const float u = theme::unit();
   const ImVec2 at = ImGui::GetCursorScreenPos();
   text_at({at.x, at.y + 14.0F * u}, i18n::tr("Picture enhancements"), 1.07F, theme::colors().text, true);
-  ImGui::Dummy({d.width, 34.0F * u});
-  for (const Stage& stage : stages(d.wanted, d.choices)) stage_line(d, stage);
-  saturation_line(d, line_height());
+  ImGui::Dummy({d.width, kTitle * u});
+  // In a low window the lines come closer before they have to scroll.
+  const float line = std::clamp((d.tallest / u - kTitle - kRule) / (8.0F + kLastLine), 30.0F, line_height());
+  for (const Stage& stage : stages(d.wanted, d.choices)) stage_line(d, stage, line);
+  saturation_line(d, line);
   rule(d, 0.0F);
-  preset_line(d, line_height(), kLinesList);
-  settings_line(d.o, d.width, line_height() * 0.86F);
+  preset_line(d, line, kLinesList);
+  settings_line(d.o, d.width, line * kLastLine);
 }
 
 // --- Tiles, as in Windows 11's quick settings ---
@@ -560,7 +567,15 @@ void settings_capsule(const Drawn& d, ImVec2 top, float height) {
 
 void draw_control_centre(const Drawn& d) {
   const float u = theme::unit();
-  const float gap = kTileGap * u;
+  const bool lens = theme::look().menus.on();
+  float slider = (lens ? 66.0F : 82.0F) * u;
+  const float foot = (lens ? 48.0F : 82.0F) * u;
+  const float last = lens ? 28.0F * u : 0.0F;
+  // In a low window the panes come closer before they have to scroll.
+  const float room = d.tallest - 3.0F * kControlTile * u - slider - foot - last;
+  const float gaps = lens ? 5.0F : 4.0F;
+  const float gap = std::floor(std::clamp(room / gaps, kTileGap * 0.5F * u, kTileGap * u));
+  slider -= std::clamp(gap * gaps - room, 0.0F, 14.0F * u);
   const ImVec2 from = ImGui::GetCursorScreenPos();
   const ImVec2 tile{(d.width - gap) * 0.5F, kControlTile * u};
   int index = 0;
@@ -573,11 +588,8 @@ void draw_control_centre(const Drawn& d) {
     ++index;
   }
   float y = from.y + 3.0F * (tile.y + gap);
-  const bool lens = theme::look().menus.on();
-  const float slider = (lens ? 66.0F : 82.0F) * u;
   control_slider(d, {from.x, y}, {d.width, slider});
   y += slider + gap;
-  const float foot = (lens ? 48.0F : 82.0F) * u;
   control_back(d, {from.x, y}, {from.x + d.width, y + foot}, 22.0F);
   const Drawn inside{
       .o = d.o, .wanted = d.wanted, .choices = d.choices, .width = d.width - 2.0F * kControlPad * u};
@@ -585,8 +597,8 @@ void draw_control_centre(const Drawn& d) {
   preset_line(inside, 36.0F, kControlList);
   float bottom = y + foot;
   if (lens) {
-    settings_capsule(d, {from.x, bottom + gap}, 28.0F * u);
-    bottom += gap + 28.0F * u;
+    settings_capsule(d, {from.x, bottom + gap}, last);
+    bottom += gap + last;
   } else {
     ImGui::SetCursorScreenPos({from.x + kControlPad * u, y + 42.0F * u});
     settings_line(d.o, inside.width, 34.0F);
@@ -669,14 +681,25 @@ void picture_menu(Overlay& o, float right, float edge) {
   ImGui::SetNextWindowSizeConstraints({width, 0.0F}, {width, tallest});
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {frame.pad.x * u, frame.pad.y * u});
   if (frame.bare) ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0F);
-  const bool open =
-      ImGui::BeginPopup(kPictureMenu, frame.bare ? ImGuiWindowFlags_NoBackground : ImGuiWindowFlags_None);
+  const bool open = ImGui::BeginPopup(
+      kPictureMenu,
+      frame.bare ? ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar : ImGuiWindowFlags_None);
   ImGui::PopStyleVar(frame.bare ? 2 : 1);
   if (!open) return;
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0F, 0.0F});
-  if (frame.bare) ImGui::GetWindowDrawList()->PushClipRectFullScreen();
+  if (frame.bare) {
+    // The shadows of its panes go past its edges, but not its lines when it scrolls in a low window.
+    const ImVec2 at = ImGui::GetWindowPos();
+    const bool scrolls = ImGui::GetScrollMaxY() > 0.0F;
+    ImGui::GetWindowDrawList()->PushClipRect(
+        {0.0F, scrolls ? at.y : 0.0F}, {o.screen.x, scrolls ? at.y + ImGui::GetWindowHeight() : o.screen.y});
+  }
   PlaySettings wanted = *o.look.settings;
-  frame.draw({.o = o, .wanted = wanted, .choices = *o.look.choices, .width = width - 2.0F * frame.pad.x * u});
+  frame.draw({.o = o,
+              .wanted = wanted,
+              .choices = *o.look.choices,
+              .width = width - 2.0F * frame.pad.x * u,
+              .tallest = tallest - 2.0F * frame.pad.y * u});
   if (frame.bare) ImGui::GetWindowDrawList()->PopClipRect();
   ImGui::PopStyleVar();
   ImGui::EndPopup();

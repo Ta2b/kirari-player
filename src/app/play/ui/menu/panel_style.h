@@ -57,6 +57,37 @@ class BoldIf {
   bool pushed_ = false;
 };
 
+// In a settings page (begin_page … end_page), each section is a titled box; elsewhere, a title and a rule.
+inline bool& page_open() {
+  return state().page_open;
+}
+inline bool& group_open() {
+  return state().group_open;
+}
+
+// A text between the groups of a page of rows stands in line with their titles.
+class PageInset {
+ public:
+  PageInset()
+      : inset_(ImGui::GetIO().UserData != nullptr && page_open() && !group_open() && wants_rows()
+                   ? page_inset()
+                   : 0.0F) {
+    if (inset_ <= 0.0F) return;
+    ImGui::Indent(inset_);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - inset_);
+  }
+  ~PageInset() {
+    if (inset_ <= 0.0F) return;
+    ImGui::PopTextWrapPos();
+    ImGui::Unindent(inset_);
+  }
+  PageInset(const PageInset&) = delete;
+  PageInset& operator=(const PageInset&) = delete;
+
+ private:
+  float inset_;
+};
+
 // A wrapped text, with French typography: every sentence that is written goes through here, or through note()
 // and tip(), never through ImGui::TextWrapped directly.
 inline void wrapped(const std::string& text) {
@@ -69,6 +100,7 @@ inline void wrapped(const char* text) {
 
 inline void note(const char* text) {
   const std::string shown = french_spaces(text);
+  const PageInset inset;
   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_secondary);
   ImGui::TextWrapped("%s", shown.c_str());
   ImGui::PopStyleColor();
@@ -138,8 +170,8 @@ inline bool begin_combo(const char* id, const char* preview, ImGuiComboFlags fla
   const ImVec2 at = ImGui::GetCursorScreenPos();
   const float room = width - 2.0F * ImGui::GetStyle().FramePadding.x - 18.0F * u;
   ImDrawList* list = ImGui::GetWindowDrawList();
-  const bool open =
-      ImGui::BeginCombo(id, ellipsize(shown, room).c_str(), flags | ImGuiComboFlags_NoArrowButton);
+  const bool open = ImGui::BeginCombo(id, ellipsize(shown, room).c_str(),
+                                      whole_list(flags) | ImGuiComboFlags_NoArrowButton);
   const ImVec2 middle{at.x + width - ImGui::GetStyle().FramePadding.x - 5.0F * u,
                       at.y + ImGui::GetFrameHeight() * 0.5F};
   list->AddTriangleFilled({middle.x - 5.0F * u, middle.y - 2.7F * u},
@@ -150,13 +182,6 @@ inline bool begin_combo(const char* id, const char* preview, ImGuiComboFlags fla
 
 // --- Pages and boxes ---
 
-// In a settings page (begin_page … end_page), each section is a titled box; elsewhere, a title and a rule.
-inline bool& page_open() {
-  return state().page_open;
-}
-inline bool& group_open() {
-  return state().group_open;
-}
 // A box's frame, its title placed in the top border, like Dolphin's QGroupBox: a thin rule with rounded
 // corners, like the rest of the interface, interrupted by the bold title.
 inline void frame_group(const char* title, ImVec2 min, ImVec2 max) {
@@ -296,15 +321,14 @@ inline void rename_row(const char* name) {
 
 // A field's label on the left, in a column as in Dolphin, and the field right after: returns the hidden
 // identifier to pass to the widget, `panel::begin_combo(panel::left(label).c_str(), …)`. The same in a box
-// and in the assistant. preview: the choice a list will show, for a row to give it more room when it is long.
-inline std::string left(const char* label, const char* preview = nullptr) {
+// and in the assistant. wanted: the width the widget asks for in a row, when it is more than the usual one.
+inline std::string left(const char* label, float wanted = 0.0F) {
   note_row(label);
   if (ImGui::GetIO().UserData == nullptr) return label;
   const std::string_view whole(label);
   const std::string shown = french_spaces(std::string(whole.substr(0, whole.find("##"))));
   if (rows_open()) {
     next_row();
-    const float wanted = preview != nullptr ? list_width(preview) : 0.0F;
     row_name(shown, std::max(field_width(), std::min(wanted, row_width() * 0.68F)));
     ImGui::SetNextItemWidth(-1.0F);
     return "##" + std::string(whole);
@@ -321,6 +345,19 @@ inline std::string left(const char* label, const char* preview = nullptr) {
 }
 inline std::string left(const std::string& label) {
   return left(label.c_str());
+}
+// That of a list, whose choice shown is preview.
+inline std::string left(const char* label, const char* preview) {
+  return left(label, list_width(preview));
+}
+// That of a slider whose value can be as long as longest: its rail keeps a length to aim on.
+inline std::string left_of_slider(const char* label, const std::string& longest) {
+  float value = 0.0F;
+  {
+    const BoldIf bold(true);  // as any value but the default is written
+    value = label_width(longest.c_str());
+  }
+  return left(label, value + ImGui::GetStyle().ItemSpacing.x + 120.0F * theme::unit());
 }
 // A combo box, its label on the left (left).
 inline bool combo(const char* label, const char* preview) {
@@ -341,7 +378,8 @@ inline bool group_reset(const char* name, const char* button_label) {
 // lighter: hovered just above it, the two lines made a single block. The hover of another line is neutral,
 // that of buttons and fields; the selected line keeps its accent and lightens clearly under the pointer.
 // Outside a popup window, ImGui's line as it is.
-inline bool option(const char* label, bool selected, ImGuiSelectableFlags flags = 0, ImVec2 size = {}) {
+inline bool option(const char* label, bool selected, ImGuiSelectableFlags flags = 0, ImVec2 size = {},
+                   ImVec4 ink = theme::colors().text) {
   if ((ImGui::GetCurrentWindow()->RootWindow->Flags & ImGuiWindowFlags_Popup) == 0)
     return ImGui::Selectable(label, selected, flags, size);
   // Hovered in the previous frame: a theme whose hover is white writes the line in black.
@@ -351,11 +389,15 @@ inline bool option(const char* label, bool selected, ImGuiSelectableFlags flags 
                                        : hovered && c.chosen_hover.x > 0.99F && c.chosen_hover.w > 0.99F
                                            ? c.on_item_hover
                                        : selected ? c.on_chosen
-                                                  : c.text);
+                                                  : ink);
   ImGui::PushStyleColor(ImGuiCol_HeaderHovered, selected ? c.chosen_hover : c.item_hover);
   ImGui::PushStyleColor(ImGuiCol_HeaderActive, selected ? c.chosen_hover : c.raised_active);
   const bool chosen = ImGui::Selectable(label, selected, flags, size);
   ImGui::PopStyleColor(3);
+  if (selected && ImGui::IsWindowAppearing()) {  // a long list opens at its choice, the arrows start there
+    ImGui::SetScrollHereY();
+    ImGui::SetItemDefaultFocus();
+  }
   if (selected && theme::look().mark == theme::Mark::Bar) {
     const ImVec2 lo = ImGui::GetItemRectMin();
     const float middle = (lo.y + ImGui::GetItemRectMax().y) * 0.5F;
@@ -576,6 +618,7 @@ inline void live_preview() {
 inline void advanced_header() {
   end_group();
   ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.8F));
+  const PageInset inset;
   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().text_secondary);
   ImGui::TextUnformatted(i18n::tr("Advanced"));
   ImGui::PopStyleColor();
@@ -586,29 +629,34 @@ inline void advanced_header() {
                                       {right, middle}, ImGui::GetColorU32(theme::colors().line));
 }
 
-// A badge: the text on a tinted rounded rectangle, on the last item's line. Green recommended, blue fast,
-// purple fine, amber heavy, red experimental. The measurements follow the font size, hence the interface
-// scale, and a badge that does not fit at the end of the line goes to the next one instead of being cut by
-// the panel's edge ("Recommen…").
-inline void badge(const char* text, ImVec4 color) {
+// A badge at the cursor: the text on a tinted rounded rectangle. Green recommended, blue fast, purple fine,
+// amber heavy, red experimental. The measurements follow the font size, hence the interface scale.
+inline ImVec2 badge_size(const char* text) {
   const ImVec2 size = ImGui::CalcTextSize(text);
+  return {size.x + 10.0F * theme::unit(), size.y + 2.0F * theme::unit()};
+}
+inline void badge_here(const char* text, ImVec4 color) {
+  const ImVec2 box = badge_size(text);
   const float unit = theme::unit();
-  const float pad = 5.0F * unit;
-  const float rim = 1.0F * unit;
-  const ImVec2 box{size.x + 2.0F * pad, size.y + 2.0F * rim};
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  ImDrawList* draw = ImGui::GetWindowDrawList();
+  draw->AddRectFilled(at, ImVec2(at.x + box.x, at.y + box.y),
+                      ImGui::GetColorU32(theme::with_alpha(color, 0.28F)), 4.0F * unit);
+  draw->AddText(ImVec2(at.x + 5.0F * unit, at.y + unit), ImGui::GetColorU32(color), text);
+  ImGui::Dummy(box);
+}
+
+// The same on the last item's line, in its middle (field or plain text). One that does not fit at the end of
+// the line goes to the next one instead of being cut by the panel's edge ("Recommen…").
+inline void badge(const char* text, ImVec4 color) {
+  const ImVec2 box = badge_size(text);
   const float line = ImGui::GetItemRectSize().y;
   ImGui::SameLine();
-  if (ImGui::GetContentRegionAvail().x < box.x) ImGui::NewLine();
-  ImVec2 at = ImGui::GetCursorScreenPos();
-  // Centred on the item it follows (field or plain text): the badge follows the middle of the label, not the
-  // top of the line.
-  at.y += (line - box.y) * 0.5F;
-  ImDrawList* draw = ImGui::GetWindowDrawList();
-  ImVec4 fill = color;
-  fill.w = 0.28F;
-  draw->AddRectFilled(at, ImVec2(at.x + box.x, at.y + box.y), ImGui::GetColorU32(fill), 4.0F * unit);
-  draw->AddText(ImVec2(at.x + pad, at.y + rim), ImGui::GetColorU32(color), text);
-  ImGui::Dummy(box);
+  if (ImGui::GetContentRegionAvail().x < box.x)
+    ImGui::NewLine();
+  else
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (line - box.y) * 0.5F);
+  badge_here(text, color);
 }
 
 }  // namespace kirari::app::play::panel
