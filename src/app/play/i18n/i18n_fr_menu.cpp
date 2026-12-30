@@ -298,9 +298,11 @@ constexpr std::array kMenuTexts{
           "La cadence à l'écran, en haut à gauche. Recommandé : désactivé."},
     Entry{
         "Size of the menus and the playback bar. Automatic follows the scale of the desktop, and enlarges a "
-        "large screen left at 100 % (1440p and up) on Linux. Recommended: Automatic.",
+        "large screen left at 100 % (1440p and up) on Linux. A small window keeps it smaller. Recommended: "
+        "Automatic.",
         "Taille des menus et de la barre de lecture. Automatique suit l'échelle du bureau, et agrandit un "
-        "grand écran laissé à 100 % (1440p et plus) sous Linux. Recommandé : automatique."},
+        "grand écran laissé à 100 % (1440p et plus) sous Linux. Une petite fenêtre la garde plus petite. "
+        "Recommandé : automatique."},
     Entry{"Plays the next episode of the folder at the end, and stops after the last one of the series. "
           "N: next file, Shift+N: previous, O: skip credits. Recommended: on.",
           "Lit l'épisode suivant du dossier à la fin, et s'arrête après le dernier de la série. "
@@ -434,10 +436,10 @@ constexpr std::array kMenuTexts{
     Entry{"How far the shadow falls from the letters. 0 %: no shadow. Recommended: 100 %.",
           "Distance de l'ombre aux lettres. 0 % : aucune ombre. Recommandé : 100 %."},
     Entry{"Interface font", "Police de l'interface"},
-    Entry{"Font of the menus and the playback bar, among those installed on this computer. A wide one cuts "
-          "more names. Recommended: the theme's, shipped with the player.",
-          "Police des menus et de la barre de lecture, parmi celles installées sur cet ordinateur. Une "
-          "police large coupe plus de noms. Recommandé : celle du thème, livrée avec le lecteur."},
+    Entry{"Font of the menus and the playback bar, among those installed on this computer. "
+          "Recommended: the theme's, shipped with the player.",
+          "Police des menus et de la barre de lecture, parmi celles installées sur cet ordinateur. "
+          "Recommandé : celle du thème, livrée avec le lecteur."},
     Entry{"Search a font", "Chercher une police"},
     Entry{"Reading the installed fonts…", "Lecture des polices installées…"},
     Entry{"No font with this name", "Aucune police de ce nom"},

@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-#include <imgui.h>
+#include <imgui_internal.h>
 
 #include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
@@ -143,8 +143,12 @@ struct Anchor {
   bool above = false;
 };
 Anchor place_below_item() {
-  const ImVec2 lo = ImGui::GetItemRectMin();
-  const ImVec2 hi = ImGui::GetItemRectMax();
+  // What the scroll shows of the item: under its hidden part, the arrow pointed at nothing.
+  ImVec2 lo = ImGui::GetItemRectMin();
+  ImVec2 hi = ImGui::GetItemRectMax();
+  const ImRect& seen = ImGui::GetCurrentWindow()->ClipRect;
+  lo.y = std::max(lo.y, seen.Min.y);
+  hi.y = std::max(std::min(hi.y, seen.Max.y), lo.y);
   const float arrow = ImGui::GetFontSize() * 0.5F;
   const ImGuiViewport* view = ImGui::GetMainViewport();
   const float top = view->WorkPos.y + arrow;
@@ -314,7 +318,9 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
   ImGui::PushTextWrapPos(ImGui::GetFontSize() * kTipWrapEm);
   write_tip(plain_name(title), parts, apply, unavailable, choices);
   ImGui::PopTextWrapPos();
-  shown_tip() = {.item = item, .height = ImGui::GetWindowHeight()};
+  // From its text, not the window's: that one is only known a frame later, once the tooltip shows.
+  const float written = ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y + kTipPadding.y * u;
+  shown_tip() = {.item = item, .height = std::ceil(written)};
   ImGui::EndTooltip();
   ImGui::PopStyleVar(2);
   draw_arrow(anchor);

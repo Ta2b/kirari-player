@@ -499,11 +499,10 @@ Design adwaita(AccentColor color) {
                      .lit = rgb(0x68686B),
                      .on_lit = kWhite};
   d.look.skip = {.fill = rgb(0x36363A, 0.96F),
-                 .edge = kNone,
+                 .edge = white(0.14F),
                  .ink = kWhite,
                  .lit = rgb(0x46464A),
                  .ink_lit = kWhite,
-                 .edge_width = 0.0F,
                  .round = 24.0F,
                  .text_size = 1.05F,
                  .pad = {24.0F, 13.0F}};

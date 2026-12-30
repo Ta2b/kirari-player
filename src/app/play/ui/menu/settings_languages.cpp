@@ -32,8 +32,11 @@ std::string language_label(std::string_view tag) {
 // A language to choose: `none_label` for the empty value (audio: "As in the file", subtitles: "None"; null:
 // no empty value), the original marked by the file if `original`, otherwise one of the menu's languages. id:
 // the list's, its label already written. True when the choice changes.
+std::string chosen_language(const char* none_label, std::string_view tag) {
+  return tag.empty() && none_label != nullptr ? none_label : language_label(tag);
+}
 bool language_list(const char* id, const char* none_label, std::string& tag, bool original) {
-  std::string current = tag.empty() && none_label != nullptr ? none_label : language_label(tag);
+  std::string current = chosen_language(none_label, tag);
   if (tag == media::kOriginalAudio && panel::list_width(current.c_str()) > ImGui::CalcItemWidth())
     current = i18n::tr("Original");  // the open list says who marks it
   if (!panel::begin_combo(id, current.c_str())) return false;
@@ -142,15 +145,36 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
   section(i18n::tr("Tracks, in order of preference"));
   if (!ImGui::BeginTable("##tracks", 4, ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX))
     return;
+  // Each column in proportion to its names: in a narrow panel, one of them would be cut beside a free place.
+  // When both still lack some, the choices are only numbered.
+  float audio = 1.0F;
+  float subtitles = 1.0F;
+  for (const media::LanguagePreset& preset : presets) {
+    const std::string heard = preset.audio == media::kOriginalAudio
+                                  ? i18n::tr("Original")
+                                  : chosen_language(i18n::tr("From the file"), preset.audio);
+    audio = std::max(audio, panel::list_width(heard.c_str()));
+    subtitles =
+        std::max(subtitles, panel::list_width(chosen_language(i18n::tr("None"), preset.subtitles).c_str()));
+  }
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float beside = panel::label_width(rank_title(0)) + 2.0F * ImGui::GetFrameHeight() +
+                       4.0F * theme::unit() + 6.0F * style.CellPadding.x;
+  const bool numbered = audio + subtitles + beside > ImGui::GetContentRegionAvail().x;
   ImGui::TableSetupColumn("##rank", ImGuiTableColumnFlags_WidthFixed);
-  ImGui::TableSetupColumn("##audio", ImGuiTableColumnFlags_WidthStretch, 1.3F);
-  ImGui::TableSetupColumn("##subtitles", ImGuiTableColumnFlags_WidthStretch, 1.0F);
+  ImGui::TableSetupColumn("##audio", ImGuiTableColumnFlags_WidthStretch, audio);
+  ImGui::TableSetupColumn("##subtitles", ImGuiTableColumnFlags_WidthStretch, subtitles);
   ImGui::TableSetupColumn("##order", ImGuiTableColumnFlags_WidthFixed);
   ImGui::TableNextRow();
-  ImGui::TableSetColumnIndex(1);
-  note(i18n::tr("Audio"));
-  ImGui::TableSetColumnIndex(2);
-  note(i18n::tr("Subtitles"));
+  // Over the names, which a list without a frame writes away from the column's edge.
+  const float over = theme::look().flat_lists ? style.FramePadding.x : 0.0F;
+  const auto heading = [&](int column, const char* name) {
+    ImGui::TableSetColumnIndex(column);
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + over);
+    note(name);
+  };
+  heading(1, i18n::tr("Audio"));
+  heading(2, i18n::tr("Subtitles"));
   bool any = false;
   for (std::size_t rank = 0; rank < presets.size(); ++rank) {
     ImGui::PushID(static_cast<int>(rank));
@@ -158,7 +182,7 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
     ImGui::TableNextRow();
     ImGui::TableSetColumnIndex(0);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(rank_title(rank));
+    ImGui::TextUnformatted(numbered ? std::to_string(rank + 1).c_str() : rank_title(rank));
     ImGui::TableSetColumnIndex(1);
     ImGui::SetNextItemWidth(-1.0F);
     bool changed = language_list("##audio", i18n::tr("From the file"), presets[rank].audio, true);

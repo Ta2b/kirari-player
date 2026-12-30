@@ -7,6 +7,7 @@
 
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/theme.h"
+#include "app/play/ui/window_tip.h"
 
 namespace kirari::app::play::panel {
 
@@ -25,7 +26,7 @@ bool icon_button(const char* id, Icon icon, ImVec2 centre, float side, const cha
   draw_icon(list, icon, box.GetCenter(), std::min(18.0F * theme::unit(), side * 0.72F),
             ImGui::GetColorU32(hovered ? theme::colors().on_item_hover : theme::colors().text));
   if (text != nullptr && *text != '\0' && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-    ImGui::SetTooltip("%s", text);
+    draw_tip_beside(text);
   return pressed;
 }
 

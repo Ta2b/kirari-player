@@ -370,6 +370,57 @@ TEST_CASE("Theme: a page of the settings opens at its top, whatever the last one
   }
 }
 
+// The popup on top; none: a test that opened nothing.
+ImGuiWindow& open_popup() {
+  const ImGuiContext& g = *ImGui::GetCurrentContext();
+  REQUIRE_FALSE(g.OpenPopupStack.empty());
+  ImGuiWindow* popup = g.OpenPopupStack.back().Window;
+  REQUIRE(popup != nullptr);
+  return *popup;
+}
+
+TEST_CASE("Theme: the list of themes shows them all, with the theme's margins", "[app][ui][theme]") {
+  const UiTheme theme = any_theme();
+  CAPTURE(label(theme));
+  ThemedPlayer player(1280, 720, 100, theme);
+  player.ui().open_settings();
+  player.play();
+  player.go(kPages.front());
+  player.press("##Theme");
+  const ImGuiWindow& list = open_popup();
+  CHECK(list.ScrollMax.y == 0.0F);
+  CHECK(list.WindowPadding.y > 0.0F);
+  // A menu or a tooltip opened from the settings has them too: their window has none in most themes.
+  CHECK(ImGui::GetStyle().WindowPadding.x > 0.0F);
+}
+
+TEST_CASE("Theme: in a low window, the settings take its height and show the current page's name",
+          "[app][ui][theme]") {
+  const UiTheme theme = any_theme();
+  CAPTURE(label(theme));
+  ThemedPlayer player(853, 480, 100, theme);
+  player.ui().open_settings();
+  player.play();
+  CHECK(ImGui::FindWindowByName("###settings")->Size.y >= 440.0F);
+  if (theme::look().nav != theme::Nav::List) return;
+  player.go(kPages.back());
+  player.play(4);
+  const ImGuiWindow& column = ThemedPlayer::settings_window("/##categories_");
+  CHECK(column.Scroll.y == column.ScrollMax.y);
+}
+
+TEST_CASE("Theme: the track menus are as wide as their longest name", "[app][ui][theme]") {
+  const UiTheme theme = any_theme();
+  CAPTURE(label(theme));
+  ThemedPlayer player(1280, 720, 100, theme);
+  const std::string name = "Japanese · FLAC 5.1 · Director's commentary with the whole cast";
+  player.ui().set_tracks(
+      {.audio = {{.index = 1, .label = name}, {.index = 2, .label = "English"}}, .audio_selected = 1});
+  player.play();
+  player.press("##audio");
+  CHECK(open_popup().Size.x > ImGui::CalcTextSize(name.c_str()).x);
+}
+
 TEST_CASE("Theme: the settings close by their button, wherever the theme puts it", "[app][ui][theme]") {
   const UiTheme theme = any_theme();
   for (const int width : {1440, 640}) {

@@ -15,7 +15,12 @@ void draw_slider(ImVec2 rail_min, ImVec2 rail_max, float ratio, float grab, bool
 // The width a list needs to show this choice whole.
 float list_width(const char* preview);
 
+// A list that fits in the window shows whole: nothing says that its last names are under a scroll.
+constexpr ImGuiComboFlags whole_list(ImGuiComboFlags flags) {
+  return (flags & ImGuiComboFlags_HeightMask_) == 0 ? flags | ImGuiComboFlags_HeightLarge : flags;
+}
+
 // A list as BeginCombo opens it, as wide as its current choice in a row. Closed by ImGui::EndCombo.
-bool themed_combo(const char* id, const std::string& preview, ImGuiComboFlags flags);
+bool themed_combo(const char* id, const std::string& preview, ImGuiComboFlags flags = 0);
 
 }  // namespace kirari::app::play::panel

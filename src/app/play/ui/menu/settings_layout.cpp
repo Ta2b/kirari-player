@@ -22,6 +22,7 @@
 #include "app/play/ui/motion.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/theme_icons.h"
+#include "app/play/ui/window_tip.h"
 
 namespace kirari::app::play {
 namespace {
@@ -133,6 +134,7 @@ constexpr float kRailName = 0.76F;    // of a category under its icon, in the te
 constexpr float kNameBefore = 12.0F;  // around the icon and the name of a page in the column, in points
 constexpr float kNameAfter = 6.0F;
 constexpr float kColumnPad = 8.0F;
+constexpr float kLeastPage = 380.0F;  // of the page, for a name and its control side by side
 
 float icon_room() {
   const theme::Look& look = theme::look();
@@ -175,9 +177,13 @@ SettingsPanel::Layout SettingsPanel::lay_out(float scale) const {
   out.header = look.header * scale;
   out.edge = look.screen_edge * scale;
   // Too narrow for the names beside a page: the icons alone, or a tighter column without icons.
-  out.compact = look.nav == theme::Nav::List && size.x < 640.0F * scale;
-  float side = std::max(look.side_width * scale, std::min(names_width(scale), size.x * 0.36F));
-  if (out.compact) side = (theme::has_icon(Icon::Apps) ? 56.0F : 130.0F) * scale + out.edge;
+  const float names = names_width(scale);
+  float side = std::max(look.side_width * scale, std::min(names, size.x * 0.36F));
+  out.compact = look.nav == theme::Nav::List &&
+                (size.x < 640.0F * scale || size.x - side < (kLeastPage + 2.0F * look.page_pad) * scale);
+  if (out.compact)
+    side = theme::has_icon(Icon::Apps) ? 56.0F * scale + out.edge
+                                       : std::max(130.0F * scale, std::min(names, size.x * 0.32F));
   out.page_left = out.left + side + (look.blocks ? 4.0F * scale : 0.0F);
   out.side_right = out.left + side;
   // What a setting does, in a pane of its own, when the page keeps enough room beside it.
@@ -195,7 +201,7 @@ SettingsPanel::Layout SettingsPanel::lay_out(float scale) const {
     const bool room = look.nav == theme::Nav::Rail ? size.y - rail > 84.0F * scale : !out.compact;
     if (!room) out.undo = theme::UndoAt::Header;
   }
-  if (out.undo == theme::UndoAt::Side) out.side_foot = (out.edge > 0.0F ? 76.0F : 46.0F) * scale;
+  if (out.undo == theme::UndoAt::Side) out.side_foot = (out.edge > 0.0F ? 82.0F : 46.0F) * scale;
   return out;
 }
 
@@ -289,7 +295,7 @@ void SettingsPanel::draw_list_item(int index, float width, float scale, bool com
     x += (look.tiles ? 22.0F * scale : size) + 11.0F * scale;
   }
   if (compact && icon) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", flat_name(index));
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) draw_tip_beside(flat_name(index));
     return;
   }
   const std::string name = ellipsize(flat_name(index), at.x + width - x - kNameAfter * scale);
@@ -348,6 +354,12 @@ bool SettingsPanel::draw_list_nav(const Layout& at, float scale) {
   }
   const float target = tops[static_cast<std::size_t>(page_)];
   if (!std::exchange(highlight_set_, true)) highlight_.value = target;
+  // The page opened by its number or by the history may be out of a low window's column.
+  if (const int last = std::exchange(listed_page_, page_); last != page_ || ImGui::IsWindowAppearing())
+    ImGui::ScrollToRect(
+        ImGui::GetCurrentWindow(),
+        {{0.0F, origin + target - 8.0F * scale}, {1.0F, origin + target + (look.side_item + 8.0F) * scale}},
+        ImGuiScrollFlags_KeepVisibleEdgeY);
   const float lit = origin + highlight_.step(target, ImGui::GetIO().DeltaTime, 380.0F, 0.85F);
   ImDrawList* list = ImGui::GetWindowDrawList();
   const ImVec2 min{ImGui::GetCursorScreenPos().x, lit};
@@ -417,7 +429,7 @@ void SettingsPanel::draw_rail_nav(const Layout& at, float scale) {
               22.0F * scale, ImGui::GetColorU32(theme::mix(c.text_secondary, c.on_chosen, hover_[index])));
     const std::string name = i18n::tr(page_at(first).category);
     if (!named) {
-      ImGui::SetItemTooltip("%s", name.c_str());
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) draw_tip_beside(name);
       continue;
     }
     const float size = ImGui::GetFontSize() * kRailName;

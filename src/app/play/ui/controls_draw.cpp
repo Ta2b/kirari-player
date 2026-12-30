@@ -187,14 +187,15 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
     const NextCardView card{.title = look.next_episode,
                             .image = look.next_image,
                             .clock = next_card_clock(view, look.next_starts, look.skips_in_us)};
-    const NextCardResult result = draw_next_card(card,
-                                                 {.right = right + (1.0F - card_shown) * 24.0F * s,
-                                                  .bottom = top - screen.y * kSubtitleRoom,
-                                                  .top = title_height(s),
-                                                  .scale = s,
-                                                  .alpha = card_shown,
-                                                  .inputs = due},
-                                                 actions);
+    const NextCardResult result =
+        draw_next_card(card,
+                       {.right = right - taken.side * s + (1.0F - card_shown) * 24.0F * s,
+                        .bottom = top - screen.y * kSubtitleRoom,
+                        .top = title_height(s),
+                        .scale = s,
+                        .alpha = card_shown,
+                        .inputs = due},
+                       actions);
     if (result.dismissed) controls.dismiss_next(look.next_episode);
     return {.hovered = result.hovered, .shown = true};
   }

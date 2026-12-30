@@ -12,6 +12,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/controls_icons.h"
 #include "app/play/ui/ellipsis.h"
+#include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/window_tip.h"
 #include "core/utf8_path.h"
 
@@ -65,17 +66,15 @@ void cover(Page& p, ImTextureData* texture, float aspect, const Rect& r, float r
 // "Remove from the list" and "Clear history", confirmed by a second click.
 void forget_menu(Page& p, std::size_t index) {
   if (!ImGui::BeginPopupContextItem("##forget")) return;
-  if (ImGui::Selectable(i18n::tr("Remove from the list"))) p.view.forget_recent = index;
+  if (panel::option(i18n::tr("Remove from the list"), false)) p.view.forget_recent = index;
   if (!p.view.confirm_forget_all) {
-    if (ImGui::Selectable(i18n::tr("Clear history"), false, ImGuiSelectableFlags_NoAutoClosePopups))
+    if (panel::option(i18n::tr("Clear history"), false, ImGuiSelectableFlags_NoAutoClosePopups))
       p.view.confirm_forget_all = true;
   } else {
-    ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
-    if (ImGui::Selectable(i18n::tr("Clear all positions?"))) {
+    if (panel::option(i18n::tr("Clear all positions?"), false, 0, {}, theme::colors().warn)) {
       p.view.forget_all = true;
       p.view.confirm_forget_all = false;
     }
-    ImGui::PopStyleColor();
   }
   ImGui::EndPopup();
 }

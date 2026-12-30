@@ -270,7 +270,9 @@ bool segments(const std::string& id, int& chosen, std::span<const Choice> choice
     const ImRect& box = placed[i].box;
     if (!track)
       draw_lone_part(list, box, on, i == 0, i + 1 == choices.size(),
-                     ImGui::GetColorU32(on ? lit : shape.rest));
+                     ImGui::GetColorU32(on    ? lit
+                                        : off ? theme::colors().raised
+                                              : shape.rest));
     if (placed[i].hovered && !on)
       list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.07F)),
                           shape.part * u);

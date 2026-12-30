@@ -34,6 +34,7 @@
 #include "app/play/ui/theme.h"
 #include "app/play/ui/theme_icons.h"
 #include "app/play/ui/ui_fonts.h"
+#include "app/play/ui/ui_scale.h"
 #include "core/log.h"
 #include "core/thread.h"
 
@@ -196,7 +197,10 @@ std::expected<std::unique_ptr<PlayerUi>, Refusal> PlayerUi::create(SDL_Window* w
 }
 
 void PlayerUi::apply_scale() {
-  const float scale = interface_scale(window_, running_.ui_scale);
+  int width = 0;
+  int height = 0;
+  SDL_GetWindowSizeInPixels(window_, &width, &height);
+  const float scale = scale_in_window(interface_scale(window_, running_.ui_scale), width, height);
   const StyledFor wanted{.scale = scale, .theme = running_.theme, .accent = running_.accent};
   if (styled_ == wanted) return;
   styled_ = wanted;

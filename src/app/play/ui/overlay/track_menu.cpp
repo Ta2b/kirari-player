@@ -14,6 +14,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/subtitle_link.h"
 #include "app/play/session/tracks.h"
+#include "app/play/ui/ellipsis.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/motion.h"
 #include "app/play/ui/theme.h"
@@ -33,7 +34,8 @@ void place_menu(const Overlay& o, float widest_label, float x, float edge, float
       std::clamp((below ? o.screen.y - edge : edge) - margin, ImGui::GetFrameHeight(), o.px(560.0F));
   x = corner > 0.0F ? std::max(x, margin + width) : std::min(x, o.screen.x - margin - width);
   ImGui::SetNextWindowPos({x, edge}, ImGuiCond_Always, {corner, below ? 0.0F : 1.0F});
-  ImGui::SetNextWindowSizeConstraints({narrowest, 0.0F}, {width, tallest});
+  // Its lines are drawn over items without a text: nothing in the menu asks for this width by itself.
+  ImGui::SetNextWindowSizeConstraints({width, 0.0F}, {width, tallest});
 }
 
 namespace {
@@ -82,10 +84,12 @@ bool line(const std::string& text, bool chosen, const std::string& aside = {},
     draw_icon(list, Icon::Check,
               {left + inset * 0.5F - 2.0F * theme::unit(), y + ImGui::GetFontSize() * 0.5F},
               16.0F * theme::unit(), ImGui::GetColorU32(ink));
-  list->AddText({left + inset, y}, ImGui::GetColorU32(ink), text.data(), text.data() + text.size());
+  const float after = aside.empty() ? 0.0F : ImGui::CalcTextSize(aside.c_str()).x + inset;
+  const std::string shown = ellipsize(text, width - inset - after - ImGui::GetStyle().ItemSpacing.x);
+  list->AddText({left + inset, y}, ImGui::GetColorU32(ink), shown.data(), shown.data() + shown.size());
   if (!aside.empty())
-    list->AddText({left + width - inset - ImGui::CalcTextSize(aside.c_str()).x, y},
-                  ImGui::GetColorU32(hovered ? ink : c.text_secondary), aside.c_str());
+    list->AddText({left + width - after, y}, ImGui::GetColorU32(hovered ? ink : c.text_secondary),
+                  aside.c_str());
   return pressed;
 }
 
@@ -158,18 +162,32 @@ void link_field(Overlay& o) {
 }
 
 // The lines under the tracks: what adds one, then the page of the settings.
+struct SubtitleLines {
+  const char* file = i18n::tr("Add a file…");
+  const char* link = i18n::tr("Add from a link…");
+  const char* settings = i18n::tr("Subtitle settings…");
+};
+
+float widest_subtitle_line() {
+  const SubtitleLines lines;
+  float widest = 0.0F;
+  for (const char* text : {lines.file, lines.link, lines.settings})
+    widest = std::max(widest, ImGui::CalcTextSize(text).x);
+  return widest + text_inset() + 16.0F * theme::unit();
+}
+
 void subtitle_lines(Overlay& o) {
+  const SubtitleLines lines;
   ImGui::PushID("file");
-  if (line(i18n::tr("Add a file…"), false)) o.actions.emplace_back(AddSubtitles{});
+  if (line(lines.file, false)) o.actions.emplace_back(AddSubtitles{});
   ImGui::PopID();
   ImGui::PushID("link");
-  if (line(i18n::tr("Add from a link…"), false, {}, ImGuiSelectableFlags_NoAutoClosePopups))
+  if (line(lines.link, false, {}, ImGuiSelectableFlags_NoAutoClosePopups))
     open_link_field(o.controls.subtitle_link());
   ImGui::PopID();
   // The style, the size and the position: looked for here first, where the track is chosen.
   ImGui::PushID("settings");
-  if (line(i18n::tr("Subtitle settings…"), false))
-    o.actions.emplace_back(ToggleSettings{.at = SettingsSpot::Subtitles});
+  if (line(lines.settings, false)) o.actions.emplace_back(ToggleSettings{.at = SettingsSpot::Subtitles});
   ImGui::PopID();
 }
 
@@ -195,7 +213,8 @@ void subtitle_menu(Overlay& o, float right, float bottom) {
     link.open = false;
     return;
   }
-  place_menu(o, link.open ? o.px(kLinkWidth) : widest_of(tracks.subtitles), right, bottom, 1.0F);
+  place_menu(o, link.open ? o.px(kLinkWidth) : std::max(widest_of(tracks.subtitles), widest_subtitle_line()),
+             right, bottom, 1.0F);
   if (!ImGui::BeginPopup(kSubtitleMenu)) return;
   if (ImGui::IsWindowAppearing()) link.open = false;
   push_line_gap();
@@ -223,7 +242,7 @@ void chapter_menu(Overlay& o, float left, float bottom) {
   float widest = 0.0F;
   for (const ChapterMark& chapter : o.view.chapters)
     widest = std::max(widest, ImGui::CalcTextSize((chapter.title + "    00:00:00").c_str()).x);
-  place_menu(o, widest + text_inset() + o.px(16.0F), left, bottom, 0.0F);
+  place_menu(o, widest + 2.0F * text_inset() + o.px(16.0F), left, bottom, 0.0F);
   if (!ImGui::BeginPopup(kChapterMenu)) return;
   push_line_gap();
   heading(i18n::tr("Chapters"));

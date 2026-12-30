@@ -60,9 +60,9 @@ void minimal(Page& p) {
   float x = left - 10.0F;
   x += open_button(p, x, foot, action(), i18n::tr("Open a video")) + 12.0F;
   x += settings_button(p, x, foot, action(), i18n::tr("Settings")) + 10.0F;
-  if (p.width > 560.0F)
-    write(p, x, foot + 20.0F, i18n::tr("or drop a file on this window."),
-          {.color = theme::rgb(0xFFFFFF, 0.78F)});
+  const Type hint{.color = theme::rgb(0xFFFFFF, 0.78F)};
+  const char* const drop = i18n::tr("or drop a file on this window.");
+  if (x + wide(drop, hint) + 24.0F <= p.width) write(p, x, foot + 20.0F, drop, hint);
 }
 
 }  // namespace kirari::app::play::home

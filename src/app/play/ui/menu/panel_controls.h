@@ -39,7 +39,7 @@ bool reset_on_right_click(T& value, const T& reference, const char* popup = null
   if (value == reference) return false;
   bool reset = false;
   if (ImGui::BeginPopupContextItem(popup)) {
-    if (ImGui::MenuItem(i18n::tr("Reset to default"))) {
+    if (option(i18n::tr("Reset to default"), false)) {
       value = reference;
       reset = true;
     }
@@ -130,14 +130,15 @@ struct Option {
 enum class Form { Buttons, List };
 
 // The names of a choice that fits nowhere as buttons, in a list.
-inline bool choice_list(const std::string& id, int& chosen, std::span<const Choice> choices) {
-  const GreyIfDisabled grey;
+inline bool choice_list(const char* label, int& chosen, std::span<const Choice> choices) {
   const auto text = [](const Choice& each) {
     return each.advised ? std::string(each.name) + i18n::tr(" (recommended)") : std::string(each.name);
   };
   const std::string shown =
       chosen >= 0 && !choices.empty() ? text(choices[static_cast<std::size_t>(chosen)]) : "";
-  if (!begin_combo(id.c_str(), shown.c_str(), ImGuiComboFlags_HeightLarge)) return false;
+  const std::string id = left(label, shown.c_str());
+  const GreyIfDisabled grey;
+  if (!begin_combo(id.c_str(), shown.c_str())) return false;
   bool changed = false;
   for (std::size_t i = 0; i < choices.size(); ++i) {
     const bool on = static_cast<int>(i) == chosen;
@@ -176,7 +177,7 @@ bool choice(const char* label, T& value, const std::type_identity_t<T>& referenc
     const Spot spot = form == Form::List ? Spot::Nowhere : spot_for(label, segments_least(names));
     if (spot == Spot::Nowhere) {
       const BoldIf bold(modified);
-      changed = choice_list(left(label), at, names);
+      changed = choice_list(label, at, names);
     } else {
       changed = labelled_segments(label, spot, at, names, modified);
     }

@@ -40,6 +40,7 @@ struct Reserve {
   float corner = 0.0F;  // at the bottom right, under "Skip opening" and the next episode's card
   float top = 0.0F;
   float right = 0.0F;  // from the window's right edge to what stands in that corner
+  float side = 0.0F;   // what the bar holds along that edge, higher up: the card stands beside it
 };
 // window: its size, in points.
 Reserve reserve(UiTheme theme, ImVec2 window);

@@ -64,7 +64,11 @@ void draw_heading(Overlay& o, float margin, float right, float bottom) {
   const SeriesHeading& heading = series_heading(o.look.title);
   // A low window gives the picture back: the letters shrink with it.
   const float large = std::clamp(o.screen.y / o.pen.scale / 810.0F, 0.6F, 1.15F);
-  const TextLook series{.size = 3.9F * large, .strong = true, .shadow = true};
+  TextLook series{.size = 3.9F * large, .strong = true, .shadow = true};
+  // A long name takes the whole width, then smaller letters, before it loses any.
+  const float room = right - margin;
+  const float written = std::max(text_width(heading.series, series), 1.0F);
+  series.size *= std::clamp(room / written, 0.55F, 1.0F);
   const TextLook episode{.size = 1.4F, .shadow = true};
   float y = bottom;
   if (!heading.episode.empty()) {
@@ -75,8 +79,10 @@ void draw_heading(Overlay& o, float margin, float right, float bottom) {
   y -= text_height(series) * 0.5F;
   // The strong letters are wider than those the cut is measured with.
   draw_text(o, {margin - o.px(2.0F), y},
-            ellipsize_title(heading.series, (right - margin) * 0.8F / (series.size * 1.08F)), series);
-  if (!heading.episode.empty()) draw_eyebrow(o, {margin, y - text_height(series) * 0.5F - o.px(6.0F)});
+            written * 0.55F <= room ? heading.series
+                                    : ellipsize_title(heading.series, room / (series.size * 1.08F)),
+            series);
+  if (!heading.episode.empty()) draw_eyebrow(o, {margin, y - text_height(series) * 0.5F - o.px(14.0F)});
 }
 
 }  // namespace

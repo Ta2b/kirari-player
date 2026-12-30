@@ -356,8 +356,11 @@ OutputState output_state(const OutputQuestion& asked) {
 
 void export_experimental_note() {
   if (!panel::wants_rows()) ImGui::Dummy({0.0F, ImGui::GetFontSize() * 0.3F});  // no row of tabs above it
+  {
+    const panel::PageInset inset;
+    panel::badge_here(i18n::tr("Experimental"), theme::colors().warn);
+  }
   note(i18n::tr("The export is not finished yet: a file can come out wrong or the export can stop."));
-  panel::badge(i18n::tr("Experimental"), theme::colors().warn);
 }
 
 namespace {

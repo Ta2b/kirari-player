@@ -330,8 +330,9 @@ class SettingsPanel {
   std::array<float, 2> page_from_{};     // where it comes from: (0, ±1) another category, (±1, 0) another tab
   Spring highlight_;  // the column's accent background, in rows: it slides, a touch elastic
   bool highlight_set_ = false;
-  Spring tab_left_;   // the line under the chosen tab, its two ends: it slides from one tab to
-  Spring tab_right_;  // the other, stretching (the leading end leaves before the trailing one)
+  int listed_page_ = -1;  // the page the column last brought into view
+  Spring tab_left_;       // the line under the chosen tab, its two ends: it slides from one tab to
+  Spring tab_right_;      // the other, stretching (the leading end leaves before the trailing one)
   int tab_category_ = -1;
   std::vector<float> hover_;  // the hover of each category, 0 to 1 (fade)
   int shown_page_ = -1;
