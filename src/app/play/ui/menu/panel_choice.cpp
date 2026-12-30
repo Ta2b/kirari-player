@@ -5,16 +5,16 @@
 #include <array>
 #include <cmath>
 #include <numbers>
-#include <string_view>
+#include <string>
+#include <unordered_map>
 
 #include <imgui_internal.h>
 
 #include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
-#include "app/play/ui/hover_ink.h"
-#include "app/play/ui/menu/panel_fields.h"
 #include "app/play/ui/menu/panel_rows.h"
 #include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/motion.h"
 #include "app/play/ui/theme.h"
 
 namespace kirari::app::play::panel {
@@ -27,24 +27,34 @@ constexpr float kRowShare = 0.62F;  // of a row, for a field beside its name
 constexpr float kSwatch = 20.0F;    // the side of a swatch, in points
 constexpr float kSwatchGap = 7.0F;
 
-bool boxed() {
-  return ImGui::GetIO().UserData != nullptr && group_open();
-}
-
 std::string shown_name(const char* label) {
   return french_spaces(std::string(label, ImGui::FindRenderedTextEnd(label)));
 }
 
-float gap() {
-  return theme::look().segments.fill ? 4.0F * theme::unit() : theme::look().segments.gap * theme::unit();
+bool greyed() {
+  return (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
 }
 
-// The widths of the buttons: equal when every name fits in its share, otherwise each as wide as its name and
-// an equal part of what is left.
+// What the track and the gaps take, beside the buttons.
+float around(std::size_t count) {
+  const theme::SegmentShape& shape = theme::look().segments;
+  return (2.0F * shape.pad + shape.gap * static_cast<float>(count - 1)) * theme::unit();
+}
+
+// The width of the control when each button has that of the widest name, its margins included.
+float even_width(std::span<const Choice> choices) {
+  float widest = 0.0F;
+  for (const Choice& each : choices) widest = std::max(widest, name_width(each));
+  return (widest + 2.0F * ImGui::GetStyle().FramePadding.x) * static_cast<float>(choices.size()) +
+         around(choices.size());
+}
+
+// The widths of the buttons: equal, which reads as one choice among equals, as long as the names keep a
+// margin; otherwise each as wide as its name and an equal part of what is left.
 std::array<float, kMostSegments> shares(std::span<const Choice> choices, float room) {
   std::array<float, kMostSegments> widths{};
   const auto count = static_cast<float>(choices.size());
-  const float free = room - gap() * (count - 1.0F);
+  const float free = room - around(choices.size());
   float names = 0.0F;
   float widest = 0.0F;
   for (std::size_t i = 0; i < choices.size(); ++i) {
@@ -58,8 +68,42 @@ std::array<float, kMostSegments> shares(std::span<const Choice> choices, float r
   return widths;
 }
 
-bool greyed() {
-  return (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
+ImDrawFlags corners(bool first, bool last) {
+  return (first ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_None) |
+         (last ? ImDrawFlags_RoundCornersRight : ImDrawFlags_None);
+}
+
+// The background of a part that stands alone (Material's connected buttons): the ends of the row are round,
+// the current choice is round on all its sides.
+void draw_lone_part(ImDrawList* list, const ImRect& box, bool on, bool first, bool last, ImU32 fill) {
+  const theme::SegmentShape& shape = theme::look().segments;
+  const float u = theme::unit();
+  const float round = std::min(shape.round * u, box.GetHeight() * 0.5F);
+  if (on || (first && last)) {
+    list->AddRectFilled(box.Min, box.Max, fill, round);
+    return;
+  }
+  const float middle = std::floor(box.GetCenter().x);
+  list->AddRectFilled(box.Min, {middle, box.Max.y}, fill, first ? round : shape.part * u,
+                      corners(true, false));
+  list->AddRectFilled({middle, box.Min.y}, box.Max, fill, last ? round : shape.part * u,
+                      corners(false, true));
+}
+
+// Where the background of the current choice is: it slides from one part to the next.
+struct Lit {
+  float left = 0.0F;
+  float right = 0.0F;
+};
+Lit slide(ImGuiID id, Lit target) {
+  static std::unordered_map<ImGuiID, Lit> known;
+  const auto [at, fresh] = known.try_emplace(id, target);
+  if (!fresh) {
+    const float dt = ImGui::GetIO().DeltaTime;
+    at->second.left = approach(at->second.left, target.left, dt, 26.0F);
+    at->second.right = approach(at->second.right, target.right, dt, 26.0F);
+  }
+  return at->second;
 }
 
 }  // namespace
@@ -67,7 +111,6 @@ bool greyed() {
 // --- Where the field goes ---
 
 Spot spot_for(const char* label, float least) {
-  if (!boxed()) return least <= ImGui::CalcItemWidth() ? Spot::Beside : Spot::Nowhere;
   if (rows_open()) {
     const float whole = row_width();
     if (least <= std::max(field_width(), whole * kRowShare)) return Spot::Beside;
@@ -80,8 +123,8 @@ Spot spot_for(const char* label, float least) {
 
 std::string field_at(const char* label, Spot spot, float least, bool modified) {
   const BoldIf bold(modified);
-  if (spot != Spot::Under || !boxed()) {
-    if (!boxed() || !rows_open()) return left(label);
+  if (spot != Spot::Under) {
+    if (!rows_open()) return left(label);
     note_row(label);
     next_row();
     row_name(shown_name(label), std::max(field_width(), least));
@@ -103,15 +146,15 @@ std::string field_at(const char* label, Spot spot, float least, bool modified) {
 }
 
 float field_room() {
-  return boxed() ? ImGui::GetContentRegionAvail().x : ImGui::CalcItemWidth();
+  return ImGui::GetContentRegionAvail().x;
 }
 
 // --- Buttons ---
 
 float segments_least(std::span<const Choice> choices) {
-  float width = gap() * static_cast<float>(choices.size() - 1);
+  float width = around(choices.size());
   for (const Choice& each : choices) width += name_width(each) + 2.0F * kLeastPad * theme::unit();
-  return width + 2.0F * theme::look().segments.pad * theme::unit();
+  return width;
 }
 
 float name_width(const Choice& choice) {
@@ -132,70 +175,112 @@ void advised_star(float right, float middle, ImVec4 color) {
   ImGui::LogText("%s", i18n::tr(" (recommended)"));
 }
 
+namespace {
+
+// The name of a choice in its button, with its star.
+void draw_name(const Choice& choice, const ImRect& box, bool on, bool greyed) {
+  const theme::SegmentShape& shape = theme::look().segments;
+  const char* const end = ImGui::FindRenderedTextEnd(choice.name);
+  const float height = ImGui::CalcTextSize(choice.name, end).y;
+  const float wide = name_width(choice);
+  const ImVec2 middle = box.GetCenter();
+  const ImVec4 rest = shape.off.w > 0.0F ? shape.off : theme::colors().text;
+  const ImVec4 ink = !choice.offered ? theme::colors().text_disabled : on && !greyed ? shape.on_lit : rest;
+  ImGui::GetWindowDrawList()->AddText(
+      {std::round(middle.x - wide * 0.5F), std::round(middle.y - height * 0.5F)}, ImGui::GetColorU32(ink),
+      choice.name, end);
+  ImGui::LogText(" [ %.*s ]", static_cast<int>(end - choice.name), choice.name);
+  if (choice.advised) advised_star(middle.x + wide * 0.5F, middle.y, on ? ink : theme::colors().good);
+}
+
+}  // namespace
+
 bool segments(const std::string& id, int& chosen, std::span<const Choice> choices, float room, bool whole) {
-  if (choices.size() > kMostSegments) choices = choices.first(kMostSegments);
-  if (!theme::look().segments.fill) return parts(id, chosen, choices, room, whole);
-  const std::array<float, kMostSegments> widths = shares(choices, room);
-  bool changed = false;
+  choices = choices.first(std::min(choices.size(), kMostSegments));
+  const theme::SegmentShape& shape = theme::look().segments;
+  const float u = theme::unit();
+  ImDrawList* list = ImGui::GetWindowDrawList();
+  const float height = ImGui::GetFrameHeight();
+  const float width = whole ? room : std::min(even_width(choices), room);
+  const std::array<float, kMostSegments> widths = shares(choices, width);
+  ImVec2 at = ImGui::GetCursorScreenPos();
+  if (rows_open()) at.x += room - width;
+  const bool off = greyed();
+  const ImVec4 lit = off ? theme::colors().raised_active : shape.lit;
+  const bool track = shape.track.w > 0.0F;
+  if (track) {
+    list->AddRectFilled(at, {at.x + width, at.y + height}, ImGui::GetColorU32(shape.track), shape.round * u);
+    if (theme::look().frame_edge > 0.0F)
+      list->AddRect(at, {at.x + width, at.y + height}, ImGui::GetColorU32(theme::colors().line),
+                    shape.round * u);
+  }
   ImGui::PushID(id.c_str());
-  const GreyIfDisabled grey;
-  // The current choice can be seen even when greyed, without an accent (GreyIfDisabled).
-  const ImVec4 lit =
-      greyed() ? theme::colors().raised_active : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
-  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0F, ImGui::GetStyle().FramePadding.y});
+  const ImGuiID group = ImGui::GetID("##lit");
+  bool changed = false;
+  struct Part {
+    ImRect box;
+    bool hovered = false;
+  };
+  std::array<Part, kMostSegments> placed{};
+  ImGui::SetCursorScreenPos(at);
   ImGui::BeginGroup();
+  float x = at.x + shape.pad * u;
   for (std::size_t i = 0; i < choices.size(); ++i) {
-    if (i > 0) ImGui::SameLine(0.0F, gap());
-    const bool on = static_cast<int>(i) == chosen;
+    ImGui::SetCursorScreenPos({x, at.y});
     ImGui::BeginDisabled(!choices[i].offered);
-    // The hovered current choice stays lit, a touch lighter: the common hover made it look turned off.
-    if (on) ImGui::PushStyleColor(ImGuiCol_Button, lit);
-    if (on) ImGui::PushStyleColor(ImGuiCol_ButtonHovered, inked(theme::mix(lit, theme::accent(), 0.3F)));
-    // Centred with its star, which ImGui does not know of.
-    const float free = widths[i] - label_width(choices[i].name);
-    const float before = (widths[i] - name_width(choices[i])) * 0.5F;
-    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, {free > 0.0F ? before / free : 0.5F, 0.5F});
-    if (ImGui::Button(choices[i].name, {widths[i], 0.0F}) && !on) {
+    if (ImGui::InvisibleButton(choices[i].name, {std::max(widths[i], 1.0F), height}) &&
+        static_cast<int>(i) != chosen) {
       chosen = static_cast<int>(i);
       changed = true;
     }
-    ImGui::PopStyleVar();
-    if (choices[i].advised)
-      advised_star(ImGui::GetItemRectMax().x - before,
-                   (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5F,
-                   on ? theme::colors().on_chosen : theme::colors().good);
-    if (on) ImGui::PopStyleColor(2);
     ImGui::EndDisabled();
+    placed[i] = {.box = {{x, at.y + shape.pad * u}, {x + widths[i], at.y + height - shape.pad * u}},
+                 .hovered = ImGui::IsItemHovered()};
+    x += widths[i] + shape.gap * u;
+  }
+  if (track && chosen >= 0) {
+    const ImRect& current = placed[static_cast<std::size_t>(chosen)].box;
+    // Relative to the control: a page that scrolls or slides does not set it moving.
+    const Lit where = slide(group, {.left = current.Min.x - at.x, .right = current.Max.x - at.x});
+    list->AddRectFilled({at.x + where.left, current.Min.y}, {at.x + where.right, current.Max.y},
+                        ImGui::GetColorU32(lit), shape.part * u);
+    if (shape.underline) {
+      const float middle = at.x + (where.left + where.right) * 0.5F;
+      list->AddRectFilled({middle - 8.0F * u, current.Max.y - 3.0F * u}, {middle + 8.0F * u, current.Max.y},
+                          ImGui::GetColorU32(off ? theme::colors().text_disabled : theme::accent()),
+                          1.5F * u);
+    }
+  }
+  for (std::size_t i = 0; i < choices.size(); ++i) {
+    const bool on = static_cast<int>(i) == chosen;
+    const ImRect& box = placed[i].box;
+    if (!track)
+      draw_lone_part(list, box, on, i == 0, i + 1 == choices.size(),
+                     ImGui::GetColorU32(on ? lit : shape.rest));
+    if (placed[i].hovered && !on)
+      list->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.07F)),
+                          shape.part * u);
+    draw_name(choices[i], box, on, off);
   }
   ImGui::EndGroup();
-  ImGui::PopStyleVar();
   ImGui::PopID();
   return changed;
 }
 
 bool labelled_segments(const char* label, Spot spot, int& chosen, std::span<const Choice> choices,
                        bool modified) {
-  const std::string id = field_at(label, spot, segments_least(choices), modified);
-  if (boxed()) return segments(id, chosen, choices, field_room(), spot == Spot::Under);
-  ImGui::BeginGroup();
-  const bool changed = segments("##" + id, chosen, choices, field_room(), true);
-  ImGui::SameLine(0.0F, ImGui::GetStyle().ItemInnerSpacing.x);
-  ImGui::AlignTextToFramePadding();
-  {
-    const BoldIf bold(modified);
-    ImGui::TextUnformatted(shown_name(label).c_str());
-  }
-  ImGui::EndGroup();
-  return changed;
+  // In a row, as wide as equal buttons ask, within the share of the row a field may take.
+  float width = segments_least(choices);
+  if (rows_open() && spot == Spot::Beside)
+    width = std::max(width, std::min(even_width(choices), row_width() * kRowShare));
+  const std::string id = field_at(label, spot, width, modified);
+  return segments(id, chosen, choices, field_room(), !rows_open() || spot == Spot::Under);
 }
 
 // --- Swatches ---
 
 int swatches(const char* label, std::span<const ImVec4> colors, int chosen, bool more, const char* said,
              bool modified) {
-  // Outside a box the name of the setting comes after its field: it takes the place of the colour's.
-  const std::string name = shown_name(label);
-  if (!boxed()) said = name.c_str();
   const float u = theme::unit();
   const float step = (kSwatch + kSwatchGap) * u;
   const std::size_t count = colors.size() + (more ? 1U : 0U);

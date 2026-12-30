@@ -177,7 +177,7 @@ void upscale_choice(PlaySettings& d, const SettingsChoices& choices) {
     engines[count] = {.value = value, .name = name, .text = texts[count], .advised = advised};
     ++count;
   };
-  add(kOff, i18n::tr("Off"), "", upscale_advised(std::nullopt, choices, card));
+  add(kOff, i18n::tr("Off##engine"), "", upscale_advised(std::nullopt, choices, card));
   // The other engines have no line style: their model says nothing of it, the setting does.
   const bool sharp = now == UpscaleEngine::AnimeJaNai ? is_sharp(current) : !d.natural_lines;
   for (const EngineEntry& entry : kEngines) {

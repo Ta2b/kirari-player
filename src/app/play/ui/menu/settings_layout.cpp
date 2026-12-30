@@ -15,6 +15,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/ellipsis.h"
 #include "app/play/ui/menu/page_list.h"
+#include "app/play/ui/menu/panel_choice.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/menu/strip_parts.h"
@@ -407,8 +408,8 @@ float SettingsPanel::draw_page_parts(const Layout& at, float scale) {
   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 11.0F * scale));
   const float height = ImGui::GetFrameHeight();
   ImGui::BeginChild("##pages", {at.page_right - at.page_left - 2.0F * margin - 8.0F * scale, height});
-  if (panel::parts("##parts", chosen, {names.data(), static_cast<std::size_t>(count)},
-                   ImGui::GetContentRegionAvail().x, true))
+  if (panel::segments("##parts", chosen, {names.data(), static_cast<std::size_t>(count)},
+                      ImGui::GetContentRegionAvail().x, true))
     go_to(first + chosen);
   ImGui::EndChild();
   ImGui::PopStyleVar();

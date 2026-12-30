@@ -12,7 +12,6 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/tracks.h"
-#include "app/play/ui/field_room.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/theme.h"
@@ -68,7 +67,6 @@ const char* rank_title(std::size_t rank) {
 
 void simple_languages(std::string& own, LanguageVersion& version,
                       std::vector<media::LanguagePreset>& presets) {
-  const FieldRoom room({i18n::tr("My language"), i18n::tr("I prefer")});
   const std::string& own_default = panel::defaults().own_language;
   bool own_changed = false;
   if (panel::group_open()) panel::cell();  // side by side in the menu

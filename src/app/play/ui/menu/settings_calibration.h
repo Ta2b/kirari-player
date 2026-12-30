@@ -23,10 +23,10 @@ struct CalibrationNote {
   std::string copied;  // the results "Copy the results" copied last: another measure is not copied yet
 };
 
-// The Calibration box. "Calibrate now" goes into actions (calibration_screen.h runs it); "Back to the
-// calibrated profile" changes d and returns true: it applies at once, without "Apply".
-bool calibration_section(PlaySettings& d, const SettingsChoices& choices, CalibrationNote& note,
-                         std::vector<Input>& actions);
+// The calibration, under the engine it measures. "Calibrate now" goes into actions (calibration_screen.h runs
+// it); "Back to the calibrated profile" changes d and returns true: it applies at once, without "Apply".
+bool calibration_rows(PlaySettings& d, const SettingsChoices& choices, CalibrationNote& note,
+                      std::vector<Input>& actions);
 
 // The models a trial of the profile was played with: the profile keeps those of its chosen chain; for the
 // other family, the Quality ones (finer) or those of the level a calibration takes, the estimated one.

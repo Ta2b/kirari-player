@@ -280,7 +280,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
       // what was asked for. The trials stack under Display.
       if (!calibration_) calibration_ = std::make_unique<CalibrationNote>();
       if (video_general_page(draft_, choices, actions, engine_draft_,
-                             [&] { return calibration_section(draft_, choices, *calibration_, actions); }) &&
+                             [&] { return calibration_rows(draft_, choices, *calibration_, actions); }) &&
           draft_ != running)
         confirm(running, draft_, choices, result);
       panel::advanced_header();

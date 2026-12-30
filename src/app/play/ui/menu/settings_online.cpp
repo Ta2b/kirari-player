@@ -154,7 +154,6 @@ void online_page(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
            "episode, before it compares episodes. Only the "
            "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
            "Recommended: off, it uses the Internet.")});
-  panel::next_box();
   section(i18n::tr("Discord"));
   panel::check(
       i18n::tr("Show what I watch"), d.discord, panel::defaults().discord,

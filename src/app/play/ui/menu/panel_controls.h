@@ -103,7 +103,9 @@ inline void slider_ends(const char* low, const char* high) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
   draw->AddText(font, size, ImVec2(lo.x, hi.y), color, low, low_end);
   if (right >= after_low) draw->AddText(font, size, ImVec2(right, hi.y), color, high, high_end);
-  ImGui::Dummy(ImVec2(0.0F, size));
+  // The small line belongs to its rail: the next setting comes as close as after another one.
+  const float tuck = rows_open() ? 0.0F : ImGui::GetStyle().ItemSpacing.y * 0.75F;
+  ImGui::Dummy(ImVec2(0.0F, std::max(size - tuck, 1.0F)));
 }
 
 // --- One choice among several ---

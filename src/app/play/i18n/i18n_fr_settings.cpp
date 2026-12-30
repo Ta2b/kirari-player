@@ -78,6 +78,7 @@ constexpr std::array kSettingsPages{
           "Les menus, la barre et les cartes paraissent et s'en vont d'un coup, sans fondu ni glissement. "
           "Recommandé : désactivé, sauf si le mouvement à l'écran vous gêne."},
     Entry{"Accent colour", "Couleur d'accent"},
+    Entry{"Accent", "Accent"},
     Entry{"Colour of the progress bar, of checked boxes and of chosen items. Green, amber and red stay for "
           "recommended choices, warnings and errors. Recommended: the theme's, the first one.",
           "Couleur de la barre de lecture, des cases cochées et des éléments choisis. Le vert, l'ambre et le "

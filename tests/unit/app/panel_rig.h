@@ -95,10 +95,12 @@ class PanelRig {
       frame(ImHashStr("##swatch", 0, ImHashData(&rank, sizeof(rank), ImHashStr(field.c_str(), 0, seed))));
     settle();
   }
-  // "Reset to default" in the right-click menu of the choice named label, when it has one.
-  void reset(const char* label) {
+  // "Reset to default" in the right-click menu of the choice named label, when it has one. under: the grid
+  // that holds it.
+  void reset(const char* label, const char* under = nullptr) {
     for (const ImGuiID seed : windows()) {
-      context_menu_ = ImHashStr((std::string(label) + "##reset").c_str(), 0, seed);
+      const ImGuiID parent = under != nullptr ? ImHashStr(under, 0, seed) : seed;
+      context_menu_ = ImHashStr((std::string(label) + "##reset").c_str(), 0, parent);
       frame();
       context_menu_ = 0;
       settle();                       // the menu is a window of its own from the next frame

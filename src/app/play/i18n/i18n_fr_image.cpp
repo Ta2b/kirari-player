@@ -143,7 +143,7 @@ constexpr std::array kImageTabs{
         "n'est pas mesuré. Impact sur la qualité : −0,26 à +0,46 dB en moyenne contre le calcul de chaque "
         "image "
         "(40 séquences d'une série), pas pire sur les longs panoramiques que sur les calmes. Recommandé : "
-        "désactivé. RIFE avec Garder les poses seulement."},
+        "désactivé. RIFE avec « Poses fixes » seulement."},
     Entry{
         "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
         "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE when the picture moves; on "
@@ -246,8 +246,8 @@ constexpr std::array kImageTabs{
           "VRR indisponible : activez G-Sync / FreeSync / Adaptive Sync pour éviter les saccades."},
     Entry{"Without VRR, motion may judder at a fixed refresh rate.",
           "Sans VRR, le mouvement peut saccader à fréquence fixe."},
-    Entry{"Off##stabilization", "Désactivée##stabilization"},
-    Entry{"Off##interpolation", "Désactivée##interpolation"},
+    Entry{"Off##stabilization", "Aucune##stabilization"},
+    Entry{"Off##engine", "Aucun##engine"},
     Entry{"Off##sharpness", "Désactivée##sharpness"},
     Entry{"Light", "Légère"},
     Entry{"Normal##stabilization", "Normale##stabilization"},

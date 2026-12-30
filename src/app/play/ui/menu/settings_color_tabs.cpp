@@ -90,18 +90,10 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
   const std::string_view reason = ungraded(d, source_hdr);
   ImGui::BeginDisabled(!reason.empty());
   render::GradeSettings& g = d.grade_values;
-  // Two sliders per row, as in Dolphin.
-  if (!panel::begin_grid("##couleurs")) {
-    ImGui::EndDisabled();
-    return;
-  }
-  panel::cell();
   percent_slider(i18n::tr("Saturation"), g.anime_saturation, panel::defaults().grade_values.anime_saturation,
                  i18n::tr("Color intensity. Recommended: 100 %."), reason);
-  panel::cell();
   percent_slider(i18n::tr("Contrast"), g.anime_contrast, panel::defaults().grade_values.anime_contrast,
                  i18n::tr("Gap between dark and bright areas. Recommended: 100 %."), reason);
-  panel::cell();
   {
     const panel::BoldIf bold(g.shadows != panel::defaults().grade_values.shadows);
     grade_slider(i18n::tr("Deep blacks"), g.shadows, render::grade_limits::kShadows);
@@ -112,7 +104,6 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
              i18n::tr("Makes dark scenes deeper and richer, less so in episodes that are dark throughout. "
                       "Lower it if shadows lose detail. Recommended: 0.50."),
              panel::Apply::Live, reason);
-  panel::end_grid();
   if (panel::button(i18n::tr("Defaults##couleurs"))) {
     const PlaySettings& defaults = panel::defaults();
     g.anime_saturation = defaults.grade_values.anime_saturation;
@@ -145,10 +136,10 @@ static void lut_section(PlaySettings& d, bool source_hdr) {
   section(i18n::tr("LUT"));
   const std::string_view reason = ungraded(d, source_hdr);
   ImGui::BeginDisabled(!reason.empty());
-  // One slider per row: in a half box, two side by side no longer had room for their value.
   // In bold away from the default, reset by a right click, like the other sliders.
   const PlaySettings& defaults = panel::defaults();
-  {
+  if (panel::begin_grid("##lut")) {
+    panel::cell();
     {
       const panel::BoldIf bold(d.look_contrast != defaults.look_contrast);
       const std::string contrast = panel::left(i18n::tr("LUT contrast"));
@@ -163,6 +154,7 @@ static void lut_section(PlaySettings& d, bool source_hdr) {
             "and "
             "closer to the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."),
         panel::Apply::Live, reason);
+    panel::cell();
     {
       const panel::BoldIf bold(d.look_highlight != defaults.look_highlight);
       const std::string highlight = panel::left(i18n::tr("LUT highlights"));
@@ -175,6 +167,7 @@ static void lut_section(PlaySettings& d, bool source_hdr) {
         i18n::tr("How much lights, sparks and skies shine. Higher makes them brighter; lower stays closer to "
                  "the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."),
         panel::Apply::Live, reason);
+    panel::end_grid();
   }
   if (panel::button(i18n::tr("Defaults##lut"))) {
     d.look_contrast = defaults.look_contrast;
@@ -201,85 +194,78 @@ bool grade_slider(const char* label, double& value, core::Range<double> range) {
 
 // --- Video > Image ---
 
-// Video > Image: the colours and the flash limiter (SDR as HDR), then the screen's peak, the surface white
-// and the bright lights, greyed in SDR output; in Advanced, the LUTs.
-
-void image_page(PlaySettings& d, const SettingsChoices& choices) {
-  colors_section(d, choices.source_hdr);
-  flashes_section(d);
-  panel::end_group();  // before the greyed HDR area: a box does not close in another area
-  if (!choices.hdr_output)
-    panel::wrapped(
-        i18n::tr("The output is SDR: the HDR settings below apply when it is HDR (Video > General)."));
-  ImGui::BeginDisabled(!choices.hdr_output);
+// The screen's peak, the surface white and the bright lights: greyed in SDR output, and the last two without
+// the anime grade, whose settings they are (the reason in the tooltip).
+static void brightness_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Brightness"));
-  // Two settings per row, as in Dolphin. The surface white and the bright lights are the anime grade's, and
-  // greyed without it, the reason in the tooltip.
-  if (panel::begin_grid("##luminosite")) {
-    panel::cell();
-    // A single slider: its left end, below the lowest adjustable peak, is "Auto", the peak the screen
-    // announces.
-    constexpr int kAutoNotch = limits::kTrueHdrPeak.lo - 100;
-    int peak = d.true_hdr_peak == 0 ? kAutoNotch : d.true_hdr_peak;
-    const std::string peak_id = panel::left(i18n::tr("Display peak"));
-    {
-      const panel::BoldIf bold(d.true_hdr_peak != 0);
-      const std::string automatic = i18n::tr_format("Auto ({} nits)", choices.auto_peak);
-      if (panel::slider_int(peak_id.c_str(), &peak, kAutoNotch, limits::kTrueHdrPeak.hi,
-                            d.true_hdr_peak == 0 ? automatic : i18n::tr_format("{} nits", d.true_hdr_peak),
-                            ImGuiSliderFlags_AlwaysClamp, automatic))
-        d.true_hdr_peak = peak < limits::kTrueHdrPeak.lo ? 0 : peak;
-    }
-    panel::live_preview();
-    panel::reset_on_right_click(d.true_hdr_peak, 0);
-    panel::tip(i18n::tr("Display peak"), display_peak_tip(choices.kde_session));
-    panel::slider_ends(i18n::tr("Auto"), i18n::tr("Bright"));
-    const std::string_view reason = ungraded(d, choices.source_hdr);
-    const PlaySettings& defaults = panel::defaults();
-    ImGui::BeginDisabled(!reason.empty());
-    panel::cell();
-    int white = d.white_level;
-    const std::string white_id = panel::left(i18n::tr("Surface white"));
-    {
-      const panel::BoldIf bold(white != defaults.white_level);
-      if (panel::slider_int(white_id.c_str(), &white, kWhiteLevel.lo, kWhiteLevel.hi,
-                            std::format("{} %", white)))
-        d.white_level = white;
-    }
-    panel::live_preview();
-    panel::reset_on_right_click(d.white_level, defaults.white_level);
-    panel::tip(i18n::tr("Surface white"),
-               i18n::tr("How bright white surfaces and skin are, in % of the display peak. The purest "
-                        "whites, those of lights, go up to half more. 40 % keeps colours dense. Higher is "
-                        "brighter but paler, and the brightest highlights clip at the peak. Lower makes the "
-                        "picture calmer, and spares OLED panels that dim large bright areas, but never goes "
-                        "below SDR white. Recommended: 40 %."),
-               panel::Apply::Live, reason);
-    panel::slider_ends(i18n::tr("Calm"), i18n::tr("Bright"));
-    ImGui::EndDisabled();
-    panel::cell();
-    panel::check(
-        i18n::tr("Bright lights (experimental)"), d.grade_values.emitters, defaults.grade_values.emitters,
-        {.body = i18n::tr("Makes lights, sparks and magic shine above the picture's white, up to the "
-                          "display peak. Experimental: skin and white areas are still often mistaken for "
-                          "lights and brightened. Recommended: off."),
-         .unavailable = reason});
-    panel::end_grid();
-    if (panel::button(i18n::tr("Defaults##hdr"))) {
-      d.true_hdr_peak = defaults.true_hdr_peak;
-      d.white_level = defaults.white_level;
-      d.grade_values.emitters = defaults.grade_values.emitters;
-    }
+  if (!choices.hdr_output) note(i18n::tr("For an HDR output (Video > General)."));
+  ImGui::BeginDisabled(!choices.hdr_output);
+  // A single slider: its left end, below the lowest adjustable peak, is "Auto", the peak the screen
+  // announces.
+  constexpr int kAutoNotch = limits::kTrueHdrPeak.lo - 100;
+  int peak = d.true_hdr_peak == 0 ? kAutoNotch : d.true_hdr_peak;
+  const std::string peak_id = panel::left(i18n::tr("Display peak"));
+  {
+    const panel::BoldIf bold(d.true_hdr_peak != 0);
+    const std::string automatic = i18n::tr_format("Auto ({} nits)", choices.auto_peak);
+    if (panel::slider_int(peak_id.c_str(), &peak, kAutoNotch, limits::kTrueHdrPeak.hi,
+                          d.true_hdr_peak == 0 ? automatic : i18n::tr_format("{} nits", d.true_hdr_peak),
+                          ImGuiSliderFlags_AlwaysClamp, automatic))
+      d.true_hdr_peak = peak < limits::kTrueHdrPeak.lo ? 0 : peak;
   }
-  panel::end_group();  // the box closes in the greyed area
+  panel::live_preview();
+  panel::reset_on_right_click(d.true_hdr_peak, 0);
+  panel::tip(i18n::tr("Display peak"), display_peak_tip(choices.kde_session));
+  panel::slider_ends(i18n::tr("Auto"), i18n::tr("Bright"));
+  const std::string_view reason = ungraded(d, choices.source_hdr);
+  const PlaySettings& defaults = panel::defaults();
+  ImGui::BeginDisabled(!reason.empty());
+  int white = d.white_level;
+  const std::string white_id = panel::left(i18n::tr("Surface white"));
+  {
+    const panel::BoldIf bold(white != defaults.white_level);
+    if (panel::slider_int(white_id.c_str(), &white, kWhiteLevel.lo, kWhiteLevel.hi,
+                          std::format("{} %", white)))
+      d.white_level = white;
+  }
+  panel::live_preview();
+  panel::reset_on_right_click(d.white_level, defaults.white_level);
+  panel::tip(i18n::tr("Surface white"),
+             i18n::tr("How bright white surfaces and skin are, in % of the display peak. The purest "
+                      "whites, those of lights, go up to half more. 40 % keeps colours dense. Higher is "
+                      "brighter but paler, and the brightest highlights clip at the peak. Lower makes the "
+                      "picture calmer, and spares OLED panels that dim large bright areas, but never goes "
+                      "below SDR white. Recommended: 40 %."),
+             panel::Apply::Live, reason);
+  panel::slider_ends(i18n::tr("Calm"), i18n::tr("Bright"));
   ImGui::EndDisabled();
+  panel::check(
+      i18n::tr("Bright lights (experimental)"), d.grade_values.emitters, defaults.grade_values.emitters,
+      {.body = i18n::tr("Makes lights, sparks and magic shine above the picture's white, up to the "
+                        "display peak. Experimental: skin and white areas are still often mistaken for "
+                        "lights and brightened. Recommended: off."),
+       .unavailable = reason});
+  if (panel::button(i18n::tr("Defaults##hdr"))) {
+    d.true_hdr_peak = defaults.true_hdr_peak;
+    d.white_level = defaults.white_level;
+    d.grade_values.emitters = defaults.grade_values.emitters;
+  }
+  ImGui::EndDisabled();
+}
 
-  panel::advanced_header();
+// Video > Image: the colours and the flash limiter (SDR as HDR) on one side, what an HDR screen adds on the
+// other; in Advanced, the LUTs.
+void image_page(PlaySettings& d, const SettingsChoices& choices) {
   if (panel::begin_boxes()) {
     panel::next_box();
-    lut_section(d, choices.source_hdr);
+    colors_section(d, choices.source_hdr);
+    flashes_section(d);
+    panel::next_box();
+    brightness_section(d, choices);
     panel::end_boxes();
   }
+  panel::advanced_header();
+  lut_section(d, choices.source_hdr);
 }
 
 }  // namespace kirari::app::play

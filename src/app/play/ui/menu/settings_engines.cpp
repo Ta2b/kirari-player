@@ -171,7 +171,7 @@ void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
 // --- Boxes ---
 
 void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu) {
-  section(i18n::tr("Engine"));
+  section(i18n::tr("Engine and calibration"));
   const std::optional<core::EngineId> in_use = choices.engine_in_use;
   // Without a video, the engine shown may stand in for the preferred one (engine_note): picking it is a
   // choice.

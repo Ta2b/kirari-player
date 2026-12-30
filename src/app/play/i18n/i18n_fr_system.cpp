@@ -8,7 +8,7 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kSystemPages{
-    Entry{"The theme's", "Celle du thème"},
+    Entry{"The theme's", "Celui du thème"},
     Entry{"Theme", "Thème"},
     Entry{"Look of the home screen, of the playback bar and of the menus. Classic is Kirari's own. The "
           "others follow "
@@ -50,9 +50,9 @@ constexpr std::array kSystemPages{
           "correctement, la version précédente revient."},
     Entry{"No check, no notification.", "Aucune vérification, aucune notification."},
     Entry{"How often Kirari asks for a new version, at launch. A version found during the session is only "
-          "announced. Recommended: Every launch.",
+          "announced. Recommended: at every launch.",
           "À quelle fréquence Kirari cherche une nouvelle version, au lancement. Une version trouvée pendant "
-          "la session est seulement annoncée. Recommandé : Au lancement."},
+          "la session est seulement annoncée. Recommandé : à chaque lancement."},
     Entry{"Kirari never looks for a new version", "Kirari ne cherche jamais de nouvelle version"},
     Entry{"Install now", "Installer maintenant"},
     Entry{"Kirari {} is downloaded: Restart to install puts it in place",
@@ -95,7 +95,8 @@ constexpr std::array kSystemPages{
     Entry{"Checking and preparing the new version", "Vérification et préparation de la nouvelle version"},
     Entry{"Kirari {} could not be installed", "Kirari {} n'a pas pu être installé"},
     Entry{"Kirari {} is ready", "Kirari {} est prêt"},
-    Entry{"Check for updates", "Vérification"},
+    Entry{"Check for updates", "Recherche de mises à jour"},
+    Entry{"Check every", "Vérifier chaque"},
     Entry{"The update is downloading", "La mise à jour se télécharge"},
     Entry{"cannot read", "lecture impossible"},
     Entry{"cannot replace", "remplacement impossible"},
@@ -155,7 +156,7 @@ constexpr std::array kSystemPages{
         "Au-dessus de la sortie de la lecture, libplacebo agrandit encore (EWA Lanczos) : fichier plus "
         "lourd, pas plus de détail."},
     Entry{"Add to \"Open with\"", "Ajouter à « Ouvrir avec »"},
-    Entry{"Every launch", "Au lancement"},
+    Entry{"Launch##check", "Lancement##check"},
     Entry{"At scene cuts and held drawings the previous frame repeats, so the file keeps a constant frame "
           "rate any editor reads.",
           "Aux coupes de scène et dessins tenus, l'image précédente est répétée : le fichier garde une "
@@ -178,7 +179,7 @@ constexpr std::array kSystemPages{
     Entry{"Choose the output file.", "Choisissez le fichier exporté."},
     Entry{"Codec", "Codec"},
     Entry{"Constant frame rate", "Cadence fixe"},
-    Entry{"Daily", "Chaque jour"},
+    Entry{"Day##check", "Jour##check"},
     Entry{"Automatic (dedicated card first)", "Automatique (la carte dédiée d'abord)"},
     Entry{"Default", "Par défaut"},
     Entry{"Default folder", "Dossier par défaut"},
@@ -283,7 +284,7 @@ constexpr std::array kSystemPages{
     Entry{"{}: the service refused this series, the list is not updated",
           "{} : le service refuse cette série, la liste n'est pas mise à jour"},
     Entry{"Back to Kirari. You can close this tab.", "Retour à Kirari. Vous pouvez fermer cet onglet."},
-    Entry{"Weekly", "Chaque semaine"},
+    Entry{"Week##check", "Semaine##check"},
     Entry{"Working…", "En cours…"},
     // The playback bars and the menu of the picture enhancements.
     Entry{"Picture enhancements", "Améliorations de l'image"},

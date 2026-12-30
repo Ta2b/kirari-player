@@ -99,9 +99,10 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
     ++count;
   }
   Preset chosen = d.preset;
-  if (panel::choice(i18n::tr("Quality preset"), chosen, panel::defaults().preset,
+  if (panel::choice(i18n::tr("Level"), chosen, panel::defaults().preset,
                     std::span<const panel::Option<Preset>>(presets.data(), count),
-                    {.body = i18n::tr(
+                    {.title = i18n::tr("Quality preset"),
+                     .body = i18n::tr(
                          "Sets upscaling and interpolation together, from Economy (light) to Quality. Ultra "
                          "is like Quality for anime, with a higher budget for faster videos. Auto picks the "
                          "level of this machine. Changing a setting by hand switches to Custom. "
@@ -355,15 +356,15 @@ bool video_general_page(PlaySettings& d, const SettingsChoices& choices, std::ve
                         std::optional<core::EngineId>& engine_draft,
                         const std::function<bool()>& calibration) {
   stages_note(choices, actions);
-  // The preset over the whole width, its levels in view, then the output next to the calibration and the
-  // engine. The colours are in Image, the FPS in General > On screen.
+  // The preset over the whole width, its levels in view, then the output next to the engine and its
+  // calibration. The colours are in Image, the FPS in General > On screen.
   bool applied = false;
   preset_section(d, choices);
   if (panel::begin_boxes()) {
     panel::next_box();
     output_section(d, choices);
-    engine_section(choices, engine_draft, d.gpu);
     panel::next_box();
+    engine_section(choices, engine_draft, d.gpu);
     applied = calibration();
     panel::end_boxes();
   }

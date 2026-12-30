@@ -26,8 +26,7 @@ enum class Spot { Beside, Under, Nowhere };
 Spot spot_for(const char* label, float least);
 
 // The label, in bold when the setting is modified, then the cursor where the field starts; the identifier of
-// the field. Outside a box (the assistant), nothing is written: the label comes after the field
-// (labelled_segments).
+// the field.
 std::string field_at(const char* label, Spot spot, float least, bool modified);
 // The width of the field at the cursor.
 float field_room();

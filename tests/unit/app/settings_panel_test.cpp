@@ -121,7 +121,7 @@ TEST_CASE("Menu: an interpolation level chosen again after Off reaches the video
   PanelRig menu(settings, playing(episode(), settings));
   menu.press("Interpolation", "##tabs");
   menu.choose("Version", "4.22 lite");
-  menu.choose("Engine", "Off##interpolation");
+  menu.choose("Engine", "Off##engine");
   CHECK(menu.running.rife_factor == 0);
   SECTION("the level waiting before: \"Apply\" reloads the video with it") {
     menu.choose("Engine", "RIFE");
@@ -265,7 +265,7 @@ TEST_CASE("Menu: the working resolution is that of the chain shown, with upscali
   choices.default_model = kDefaultModelFile;
   PanelRig menu(playing, choices);
   menu.page(1, "Upscaling");
-  menu.choose("Working resolution", "480p");
+  menu.choose("Resolution", "480p");
   menu.press(kApply);
   REQUIRE(menu.reopen);
   CHECK(menu.reopen->upscale == playing.upscale);
@@ -287,7 +287,7 @@ TEST_CASE("Menu: a right click takes back CUDA's precision and the interface's l
   // Tall enough for the box of the precision, at the bottom of its page, to be on screen.
   PanelRig menu(playing, choices, test::RigWindow{.size = {1912.0F, 3000.0F}});
   menu.page(1, "Upscaling");
-  menu.reset("Precision");
+  menu.reset("Precision", "##filter");
   menu.press(kApply);
   REQUIRE(menu.reopen);
   CHECK(menu.reopen->span_precision == PrecisionTier::Balanced);
@@ -313,7 +313,7 @@ TEST_CASE("Menu: the anime grade has its box, and greys its settings when it is 
   const auto move_all = [&menu] {
     menu.press("Defaults##couleurs");
     menu.press("Defaults##lut");
-    menu.press("Bright lights (experimental)", "##luminosite");
+    menu.press("Bright lights (experimental)");
   };
   move_all();
   CHECK(menu.running == settings);
@@ -467,7 +467,7 @@ TEST_CASE("Menu: a battery slow to answer does not hold the window's thread", "[
   const auto draw = [&] {
     ImGui::NewFrame();
     ImGui::Begin("Calibration box");
-    calibration_section(draft, SettingsChoices{}, note, actions);
+    calibration_rows(draft, SettingsChoices{}, note, actions);
     ImGui::End();
     ImGui::EndFrame();
   };
@@ -653,7 +653,7 @@ TEST_CASE("Menu: the strengths of the stabilization agree with it in French", "[
   menu.category(1);
   menu.press(i18n::tr("Upscaling"), "##tabs");
   const std::string shown = menu.text();
-  for (const char* name : {"Désactivée", "Légère", "Normale", "Forte"})
+  for (const char* name : {"Aucune", "Légère", "Normale", "Forte"})
     CHECK(shown.contains(std::format("[ {} ]", name)));
 }
 
@@ -780,7 +780,8 @@ TEST_CASE("Menu: a press on a button of AnimeJaNai changes its variant, not its 
 TEST_CASE("Menu: a press on a swatch takes its accent", "[app][settings][panel]") {
   PanelRig menu(PlaySettings{}, SettingsChoices{});
   menu.page(0, "Application");
-  menu.press_swatch("Accent colour", static_cast<int>(AccentColor::Violet));
+  // The theme's own colour, blue and violet: cyan is the theme's, shown once.
+  menu.press_swatch("Accent", 2);
   CHECK(menu.running.accent == AccentColor::Violet);
   CHECK(menu.text().contains("Violet"));
 }

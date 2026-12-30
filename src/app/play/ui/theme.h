@@ -120,7 +120,6 @@ struct SliderShape {
 
 // Two or three choices side by side. gap 0 and a track: one control cut in parts.
 struct SegmentShape {
-  bool fill = false;  // the parts share the whole width; otherwise each has its text's
   float gap = 8.0F;
   float pad = 0.0F;        // between the track's edge and the parts
   float round = 6.0F;      // of the track
@@ -130,6 +129,7 @@ struct SegmentShape {
   ImVec4 rest;
   ImVec4 lit;
   ImVec4 on_lit;
+  ImVec4 off = {};  // the names of the other parts, the text's colour without
 };
 
 // What floats over the video: "Skip opening", and the corners of the short messages.

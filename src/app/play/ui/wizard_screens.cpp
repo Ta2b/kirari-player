@@ -13,7 +13,6 @@
 #include "app/play/screen/host_facts.h"
 #include "app/play/ui/calibration_run.h"
 #include "app/play/ui/calibration_view.h"
-#include "app/play/ui/field_room.h"
 #include "app/play/ui/first_run_draw.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -45,7 +44,6 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
   note(view.tier_line);
   if (!view.display_line.empty()) note(view.display_line);
   // The interface language: the system's by default, confirmed here; applied live.
-  const FieldRoom room({i18n::tr("Interface language")});
   if (interface_language_choice(i18n::tr("Interface language"), wizard.interface_language,
                                 wizard.interface_language)) {
     const i18n::Language wanted = interface_language(wizard.interface_language);
@@ -76,7 +74,7 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
 void draw_watching(Wizard& wizard) {
   section(i18n::tr("Languages"));
   simple_languages(wizard.own_language, wizard.language_version, wizard.language_presets);
-  ImGui::Checkbox(i18n::tr("Show the exact track choices"), &wizard.advanced_languages);
+  panel::checkbox(i18n::tr("Show the exact track choices"), &wizard.advanced_languages);
   if (wizard.advanced_languages) track_choices(wizard.language_presets, wizard.language_version);
   section(i18n::tr("Openings and endings"));
   wish(i18n::tr("Offer to skip them"), wizard.skip_offer,
@@ -135,11 +133,8 @@ void draw_picture(Wizard& wizard) {
 
 void draw_comfort(Wizard& wizard) {
   section(i18n::tr("Look"));
-  {
-    const FieldRoom room({i18n::tr("Theme"), i18n::tr("Accent colour")});
-    theme_combo(wizard.theme);
-    accent_choice(wizard.accent);
-  }
+  theme_combo(wizard.theme);
+  accent_choice(wizard.accent);
   panel::check(i18n::tr("Reduce animations"), wizard.reduce_motion, false,
                {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
                                  "sliding. Recommended: off, unless motion on screen bothers you.")});

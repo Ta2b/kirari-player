@@ -150,16 +150,8 @@ void vulkan_precision(PlaySettings& d) {
                  .apply = panel::Apply::Restart});
 }
 
-}  // namespace
-
-// --- Upscaling tab ---
-
-void image_tab(PlaySettings& d, const SettingsChoices& choices) {
-  // The boxes in chain order: the reduction to the working height, stabilisation (before SPAN), upscaling,
-  // then the finish (sharpness, grain) on the displayed image.
-  if (!panel::begin_boxes()) return;
-  panel::next_box();
-  section(i18n::tr("Resolution"));
+// The height the chain works at, and what comes out of it.
+void working_resolution(PlaySettings& d, const SettingsChoices& choices) {
   // The source without reduction, with its height when it is known: "1080p", not "4K", which the output only
   // reaches when upscaled by SPAN.
   const auto label_of = [&](const HeightChoice& choice) {
@@ -174,7 +166,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   const int before = lines;
   const auto height = std::ranges::find(kHeights, lines, &HeightChoice::lines);
   const std::string height_label = height != kHeights.end() ? label_of(*height) : resolution_text(lines);
-  if (panel::combo(i18n::tr("Working resolution"), height_label.c_str(), lines != usual)) {
+  if (panel::combo(i18n::tr("Resolution"), height_label.c_str(), lines != usual)) {
     for (const HeightChoice& choice : kHeights) {
       if (panel::option(label_of(choice).c_str(), choice.lines == before)) lines = choice.lines;
     }
@@ -182,6 +174,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
     if (height == kHeights.end()) panel::option(height_label.c_str(), true);
     ImGui::EndCombo();
   }
+  panel::rename_row(i18n::tr("Working resolution"));
   panel::reset_on_right_click(lines, usual);
   // Without an upscaler installed, the menu shows Off: the height chosen under it makes it the setting.
   if (!upscaling && lines != before) d.upscale = false;
@@ -200,14 +193,22 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                          "Quality impact: the picture is less sharp. Recommended: Source.")),
       panel::Apply::Reload);
   if (choices.source_height > 0) output_notes(d, choices);
-  panel::next_box();
-  stability_section(d);
+}
+
+}  // namespace
+
+// --- Upscaling tab ---
+
+void image_tab(PlaySettings& d, const SettingsChoices& choices) {
+  // What enlarges the picture on one side; on the other what steadies it before and finishes it after.
+  if (!panel::begin_boxes()) return;
   panel::next_box();
   section(i18n::tr("Upscaling"));
   // Disabled greys out what only applies to upscaling.
   upscale_choice(d, choices);
   upscale_variant(d, choices);
   lines_choice(d, choices);
+  working_resolution(d, choices);
   panel::check(i18n::tr("Restore line art"), d.restore_lines, panel::defaults().restore_lines,
                {.body = i18n::tr(
                     "Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, "
@@ -220,6 +221,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   if (d.upscale && anime4k_size(d.model))
     note(i18n::tr("Anime4K: SDR sources only; an HDR source is upscaled by the display."));
   panel::next_box();
+  stability_section(d);
   section(i18n::tr("Finishing"));
   panel::slider(
       i18n::tr("Sharpness"), d.sharpness, panel::defaults().sharpness, limits::kSharpness.lo,
@@ -256,6 +258,8 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
     if (const auto mark = badge_of(filter)) name += " · " + std::string(badge_text(*mark));
     filters[static_cast<std::size_t>(i)] = {.value = filter, .name = name.c_str()};
   }
+  if (!panel::begin_grid("##filter")) return;
+  panel::cell();
   panel::choice(
       i18n::tr("Downscaler"), d.downscale, panel::defaults().downscale,
       std::span<const panel::Option<Downscale>>(filters),
@@ -264,6 +268,7 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
                         "Recommended: Hermite."),
        .unavailable = panel::unless(reduces, i18n::tr("the video is not shrunk"))},
       panel::Form::List);
+  panel::cell();
   // A single Precision control: the notches of our kernels under NVIDIA, the FP16 gate under Vulkan.
   const bool vulkan = !choices.engine_in_use || *choices.engine_in_use == core::EngineId::Vulkan;
   if (vulkan) {
@@ -273,6 +278,7 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
     precision_choice(d.span_precision, choices.span_tiers);
     ImGui::EndDisabled();
   }
+  panel::end_grid();
 }
 
 }  // namespace kirari::app::play

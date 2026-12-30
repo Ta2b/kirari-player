@@ -43,17 +43,26 @@ first line that fits:
 | The value | Its control |
 |---|---|
 | on or off | a checkbox, `panel::checkbox` |
-| one of two to nine short names | adjacent buttons, `panel::choice` |
+| one of two to nine short names | one segmented control, `panel::choice` |
 | an amount | a slider with its value; its ends are named when the number says little |
 | a colour | swatches of the usual ones, then "+" for any other (`color_field`) |
 | a long or open set (fonts, languages, devices, resolutions, the themes) | a list, `panel::choice` with `Form::List` |
 | a single value possible here | plain text, `panel::stated` |
 
-`panel::choice` puts the buttons beside the label, under it over the whole width when the names are too long, and
+`panel::choice` puts the choices beside the label, under it over the whole width when the names are too long, and
 turns them into a list only when they fit nowhere: a translation or a narrow window must not hide the choices. The
 star after a name is the recommended choice. Two settings that depend on each other stay in the same box, the main one
 first (engine, then its version), and a name never repeats the title of its box. The code: `panel_choice.*`,
 `panel_controls.h`.
+
+A page must also be calm to look at. What makes it so, to check on a capture of the whole page:
+
+- **one control per line, not a row of keys**: the choices share one track, in equal parts, and only the current one is
+  filled;
+- **one left edge for the fields of a box**: a name of one or two words, or it pushes the whole column to the right;
+- **two columns of the same height**: move a box to the other column rather than leave half of it empty, and give two
+  short settings one line (`panel::begin_grid`);
+- **no text that only repeats** a title, a control or the state it shows.
 
 ## What Dolphin does
 

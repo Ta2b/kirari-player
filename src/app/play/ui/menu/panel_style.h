@@ -294,11 +294,11 @@ inline void rename_row(const char* name) {
 }
 
 // A field's label on the left, in a column as in Dolphin, and the field right after: returns the hidden
-// identifier to pass to the widget, `panel::begin_combo(panel::left(label).c_str(), …)`. Outside a box (the
-// assistant), the label stays to the right of the field, as ImGui draws it.
+// identifier to pass to the widget, `panel::begin_combo(panel::left(label).c_str(), …)`. The same in a box
+// and in the assistant.
 inline std::string left(const char* label) {
   note_row(label);
-  if (ImGui::GetIO().UserData == nullptr || !group_open()) return label;
+  if (ImGui::GetIO().UserData == nullptr) return label;
   const std::string_view whole(label);
   const std::string shown = french_spaces(std::string(whole.substr(0, whole.find("##"))));
   if (rows_open()) {
@@ -366,7 +366,7 @@ inline void section(const char* title) {
     ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.5F));
     state().group_title = title;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-                        ImVec2(ImGui::GetStyle().WindowPadding.x + 2.0F, ImGui::GetFontSize() * 0.7F));
+                        ImVec2(ImGui::GetStyle().WindowPadding.x + 2.0F, ImGui::GetFontSize()));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0F * theme::unit());
     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::colors().surface);
     if (in_boxes())

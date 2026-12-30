@@ -188,7 +188,7 @@ void interpolation_choice(PlaySettings& d, const SettingsChoices& choices, bool 
     engines[count] = {.value = value, .name = name, .text = texts[count], .advised = advised};
     ++count;
   };
-  add(kOff, i18n::tr("Off##interpolation"), "", !card.interpolates);
+  add(kOff, i18n::tr("Off##engine"), "", !card.interpolates);
   for (const MotionEngine engine : {MotionEngine::DistilDrba, MotionEngine::Rife, MotionEngine::Gmfss}) {
     const auto here = [&](const InterpChoice& each) {
       return each.engine == engine && level_present(each, choices);

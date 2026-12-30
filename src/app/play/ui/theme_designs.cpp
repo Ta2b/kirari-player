@@ -114,13 +114,19 @@ Design classic(AccentColor color) {
                        .warn = rgb(0xFFC266)},
            .accent = accent,
            .look = {}};
-  d.look.segments.fill = true;
-  d.look.segments.rest = d.palette.raised;
-  d.look.segments.lit = accent.deep;
-  d.look.segments.on_lit = d.palette.text;
+  // The same field as a list, the current choice raised in it.
+  d.look.segments = {.gap = 0.0F,
+                     .pad = 3.0F,
+                     .round = 5.0F,
+                     .part = 4.0F,
+                     .track = d.palette.raised,
+                     .rest = {},
+                     .lit = accent.deep,
+                     .on_lit = d.palette.text,
+                     .off = d.palette.text_secondary};
   d.look.item_round = 5.0F;
   d.look.chevron = false;
-  d.look.panel_width = 980.0F;
+  d.look.panel_width = 1060.0F;
   d.look.skip = {.fill = with_alpha(d.palette.window, 0.92F),
                  .edge = with_alpha(d.palette.text, 0.9F),
                  .ink = d.palette.text,

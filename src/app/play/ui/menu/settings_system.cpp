@@ -160,14 +160,24 @@ void theme_combo(UiTheme& theme) {
 void accent_choice(AccentColor& color) {
   constexpr AccentColor kDefault = AccentColor::Theme;  // PlaySettings::accent
   std::array<ImVec4, kAccentColorCount> hues{};
-  for (int i = 0; i < kAccentColorCount; ++i)
-    hues[static_cast<std::size_t>(i)] =
-        theme::design_of(theme::current(), static_cast<AccentColor>(i)).accent.accent;
+  std::array<AccentColor, kAccentColorCount> colors{};
+  std::size_t count = 0;
+  int chosen = -1;
+  for (int i = 0; i < kAccentColorCount; ++i) {
+    const auto each = static_cast<AccentColor>(i);
+    const ImVec4 hue = theme::design_of(theme::current(), each).accent.accent;
+    // The theme's own colour again, under another name: two swatches nobody could tell apart.
+    if (each != color && i > 0 && ImGui::GetColorU32(hue) == ImGui::GetColorU32(hues[0])) continue;
+    if (each == color) chosen = static_cast<int>(count);
+    hues[count] = hue;
+    colors[count++] = each;
+  }
   // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): label returns a literal
   const char* const said = label(color).data();
-  const int pressed = panel::swatches(i18n::tr("Accent colour"), hues, static_cast<int>(color), false, said,
-                                      color != kDefault);
-  if (pressed >= 0) color = static_cast<AccentColor>(pressed);
+  const int pressed = panel::swatches(i18n::tr("Accent"), std::span<const ImVec4>(hues.data(), count), chosen,
+                                      false, said, color != kDefault);
+  if (pressed >= 0) color = colors[static_cast<std::size_t>(pressed)];
+  panel::rename_row(i18n::tr("Accent colour"));
   panel::reset_on_right_click(color, kDefault, "accent##reset");
   panel::tip(
       i18n::tr("Accent colour"),
@@ -232,17 +242,18 @@ void update_choices(PlaySettings& d) {
                                   "installing it. Nothing is downloaded or installed without it being shown. "
                                   "Recommended: Ask.")});
   const std::array<panel::Option<UpdateFrequency>, 3> frequencies{{
-      {.value = UpdateFrequency::Launch, .name = i18n::tr("Every launch")},
-      {.value = UpdateFrequency::Daily, .name = i18n::tr("Daily")},
-      {.value = UpdateFrequency::Weekly, .name = i18n::tr("Weekly")},
+      {.value = UpdateFrequency::Launch, .name = i18n::tr("Launch##check")},
+      {.value = UpdateFrequency::Daily, .name = i18n::tr("Day##check")},
+      {.value = UpdateFrequency::Weekly, .name = i18n::tr("Week##check")},
   }};
-  panel::choice(i18n::tr("Check for updates"), d.update_frequency, panel::defaults().update_frequency,
-                std::span(frequencies),
-                {.body = i18n::tr(
-                     "How often Kirari asks for a new version, at launch. A version found during the session "
-                     "is only announced. Recommended: Every launch."),
-                 .unavailable = panel::unless(d.update_mode != UpdateMode::Never,
-                                              i18n::tr("Kirari never looks for a new version"))});
+  panel::choice(
+      i18n::tr("Check every"), d.update_frequency, panel::defaults().update_frequency, std::span(frequencies),
+      {.title = i18n::tr("Check for updates"),
+       .body =
+           i18n::tr("How often Kirari asks for a new version, at launch. A version found during the session "
+                    "is only announced. Recommended: at every launch."),
+       .unavailable = panel::unless(d.update_mode != UpdateMode::Never,
+                                    i18n::tr("Kirari never looks for a new version"))});
 }
 
 // The installed version, the one available or ready, the last check. ready_here: "Restart to install"
