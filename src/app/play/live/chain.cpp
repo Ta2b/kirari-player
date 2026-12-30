@@ -345,7 +345,11 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
     apply_factor(to, wanted, now_us);
   else if (wanted.rife_auto && !r.rife_auto)
     controls.notify(motion_toast(wanted), now_us);
-  if (to.header_text) to.session.set_header({to.header_text(wanted)});
+  if (to.osd_lines) to.session.set_chain(to.osd_lines(wanted));
+  if (wanted.language != r.language) {  // the statistics' lines written at opening
+    to.session.set_tracks(to.pipeline.describe());
+    to.session.set_output(output_text(to.screen, wanted, to.source_hdr));
+  }
   apply_live_motion(to, wanted, now_us);
   if (wanted.downscale != r.downscale) {
     log_channel("app")->info("live downscale: {}", label(wanted.downscale));

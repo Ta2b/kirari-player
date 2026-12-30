@@ -51,12 +51,12 @@ void warn_span_fallback(spdlog::logger& log) {
 
 // --- Labels and gpu stage ---
 
-std::string_view ChainEngines::motion_name() const {
-  if (gmfss_use == GmfssUse::Only) return "GMFSS";
-  return use_drba() ? "DistilDRBA" : "RIFE";
+std::string ChainEngines::motion_label(const PlaySettings& settings) const {
+  const std::string text = motion_text(settings);
+  return text.empty() ? text : text + " · ";
 }
 
-std::string ChainEngines::motion_label(const PlaySettings& settings) const {
+std::string ChainEngines::motion_text(const PlaySettings& settings) const {
   if (settings.rife_factor < 2) return {};  // turned off during playback, its engine still loaded
   const bool gmfss = gmfss_use == GmfssUse::Only;
   const std::string cadence = settings.rife_auto ? i18n::tr("Auto") : factor_text(factor_of(settings));
@@ -64,28 +64,49 @@ std::string ChainEngines::motion_label(const PlaySettings& settings) const {
     const std::string_view implementation = backend_name == "cuda" ? i18n::tr(" · Direct CUDA")
                                             : drba_fused           ? i18n::tr(" fused")
                                                                    : "";
-    return std::format("DistilDRBA {}{} · ", cadence, implementation);
+    return std::format("DistilDRBA {}{}", cadence, implementation);
   }
-  if (gmfss) return std::format("GMFSS {} {} · ", label(gmfss_version), cadence);
+  if (gmfss) return std::format("GMFSS {} {}", label(gmfss_version), cadence);
   if ((rife || rife_motion) && rife_model) {
     const std::string_view implementation = rife_cuda_direct ? i18n::tr(" · Direct CUDA")
                                             : rife_fused     ? i18n::tr(" fused")
                                                              : "";
-    return std::format("RIFE {} · {}{} · ", cadence, core::to_utf8(rife_model->stem()), implementation);
+    return std::format("RIFE {} · {}{}", cadence, core::to_utf8(rife_model->stem()), implementation);
   }
   return {};
 }
 
 std::string ChainEngines::span_label(const PlaySettings& settings) const {
+  return std::format("{} · {}", upscaler_text(), sizes_text(settings));
+}
+
+ChainLines ChainEngines::osd_lines(const PlaySettings& settings) const {
+  const bool upscales = anime4k || model;
+  ChainLines lines{.upscaling = {{.fields = {{i18n::tr("Upscaling"),
+                                              upscales ? upscaler_text() : std::string(i18n::tr("none"))}}}},
+                   .interpolation = motion_text(settings)};
+  // Neither upscaled nor reduced: the track's own size.
+  if (upscales || reduced)
+    lines.upscaling.push_back({.fields = {{i18n::tr("Size"), sizes_text(settings)}}, .detail = true});
+  return lines;
+}
+
+std::string ChainEngines::sizes_text(const PlaySettings& settings) const {
   std::string sizes = source_size;
   if (reduced) sizes += std::format(" → {} {}x{}", label(settings.downscale), work.width, work.height);
+  const int scale = anime4k ? 2 : model ? factor : 1;
+  if (scale > 1) sizes += std::format(" → {}x{}", work.width * scale, work.height * scale);
+  return sizes;
+}
+
+std::string ChainEngines::upscaler_text() const {
   if (anime4k)
-    return std::format("Anime4K ×2 · {} · mode {} · libplacebo · {} → {}x{}", render::name(anime4k->size),
-                       render::name(anime4k->mode), sizes, work.width * 2, work.height * 2);
-  if (!model) return i18n::tr_format("no upscaling · {}", sizes);
-  return std::format("SPAN ×{} · {} {} · {} · {} → {}x{}", factor, core::to_utf8(model->path.stem()),
+    return std::format("Anime4K ×2 · {} · mode {} · libplacebo", render::name(anime4k->size),
+                       render::name(anime4k->mode));
+  if (!model) return i18n::tr("no upscaling");
+  return std::format("SPAN ×{} · {} {} · {}", factor, core::to_utf8(model->path.stem()),
                      span_variant ? std::string(variant_text(span_variant->kind)) : std::string("FP16"),
-                     backend_name, sizes, work.width * factor, work.height * factor);
+                     backend_name);
 }
 
 UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr<LiveSettings> live,

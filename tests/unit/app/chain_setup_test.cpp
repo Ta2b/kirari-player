@@ -95,8 +95,15 @@ TEST_CASE("the chain's header names the reduction filter that plays, not the ope
     settings.downscale = filter;
     CHECK(chain.span_label(settings).contains(std::format("3840x2160 → {} 1920x1080", label(filter))));
   }
+  CHECK(chain.osd_lines(settings).upscaling.back() ==
+        OsdLine{.fields = {{"Size", std::format("3840x2160 → {} 1920x1080", label(settings.downscale))}},
+                .detail = true});
   chain.reduced = false;
   CHECK_FALSE(chain.span_label(settings).contains(label(settings.downscale)));
+  // The statistics say the same, by parts.
+  const ChainLines lines = chain.osd_lines(settings);
+  CHECK(lines.upscaling == std::vector<OsdLine>{{.fields = {{"Upscaling", "none"}}}});
+  CHECK(lines.interpolation.empty());
 }
 
 TEST_CASE("the first frame reads the Debanding box and the reduction filter", "[app][chain]") {

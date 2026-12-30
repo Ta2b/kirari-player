@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <format>
 #include <mutex>
+#include <span>
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
@@ -22,7 +23,11 @@ namespace kirari::app::play {
 // --- Text ---
 
 std::string free_status_text(const core::FreeInfo& info) {
-  std::string text = i18n::tr_format("Fast · {:.0f} planned fps", info.fps);
+  return std::format("{} · {}", i18n::tr("Fast"), free_status_values(info));
+}
+
+std::string free_status_values(const core::FreeInfo& info) {
+  std::string text = i18n::tr_format("{:.0f} planned fps", info.fps);
   if (info.load_pct >= 0) text += i18n::tr_format(" · GPU limit {} %", info.load_pct);
   if (info.step_us > 0) text += i18n::tr(" · service gap ") + format_ms(info.step_us);
   if (info.pressure > 1.02) {
@@ -47,15 +52,23 @@ bool free_status_news(const core::FreeInfo& written, const core::FreeInfo& now) 
 
 // --- Counters and frame rates ---
 
-std::optional<std::string> ChainStats::rife() const {
-  if (!interpolates_ || live_.factor_now().num == 0) return std::nullopt;  // 0: turned off during playback
+std::vector<OsdLine> ChainStats::rife() const {
+  const Factor factor = live_.factor_now();
+  if (!interpolates_ || factor.num <= factor.den) return {};  // turned off during playback, or ×1
   const RifeCounts c = live_.counts();
-  std::string line =
-      i18n::tr_format("{} {}: {} pairs, {} interpolated, {} held drawings, {} cuts, {} late", engine_,
-                      live_.free_active() ? std::string(i18n::tr("free")) : factor_text(live_.factor_now()),
-                      c.pairs, c.interpolated, c.held, c.cuts, c.late);
-  if (live_.free_active()) line += " · " + free_status_text(live_.free_info(host_now_us()));
-  return line;
+  const bool fast = live_.free_active();
+  std::vector<OsdLine> lines{
+      {.fields = {{i18n::tr("Factor"), fast ? std::string(i18n::tr("free")) : factor_text(factor)},
+                  {i18n::tr("Pairs"), std::to_string(c.pairs)},
+                  {i18n::tr("Interpolated"), std::to_string(c.interpolated)},
+                  {i18n::tr("Held drawings"), std::to_string(c.held)},
+                  {i18n::tr("Cuts"), std::to_string(c.cuts)},
+                  {i18n::tr("Late"), std::to_string(c.late)}},
+       .detail = true}};
+  if (fast)
+    lines.push_back(
+        {.fields = {{i18n::tr("Fast"), free_status_values(live_.free_info(host_now_us()))}}, .detail = true});
+  return lines;
 }
 
 double ChainStats::output_fps() const {
@@ -88,28 +101,31 @@ namespace {
 
 // A card warning (thermal or power throttling, low clocks) that changes: one line in the log, not one per
 // reading. The report thus shows when the card throttled.
-void log_gpu_warning(const std::string& warning, const std::string& line) {
+void log_gpu_warning(const std::string& warning, std::span<const OsdLine> lines) {
   static std::mutex mutex;
   static std::string last;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables) : under mutex
   const std::scoped_lock lock(mutex);
   if (warning == last) return;
   last = warning;
-  if (!warning.empty()) log_channel("app")->warn("GPU: {} ({})", warning, line);
+  if (warning.empty()) return;
+  std::string state;
+  for (const OsdLine& line : lines) state += (state.empty() ? "" : " · ") + plain_text(line);
+  log_channel("app")->warn("GPU: {} ({})", warning, state);
 }
 
 }  // namespace
 
-std::optional<std::string> ChainStats::read_gpu() const {
+std::vector<OsdLine> ChainStats::read_gpu(bool memory_known) const {
   GpuTelemetry* const telemetry = telemetry_ != nullptr ? telemetry_->get() : nullptr;
-  if (telemetry == nullptr) return std::nullopt;
+  if (telemetry == nullptr) return {};
   const std::optional<GpuSample> sample = telemetry->sample(host_now_us());
-  if (!sample) return std::nullopt;
-  std::string line = telemetry_line(*sample);
+  if (!sample) return {};
+  std::vector<OsdLine> lines = telemetry_lines(*sample, !memory_known);
   const std::string warning = telemetry_warning(*sample);
-  log_gpu_warning(warning, line);
+  log_gpu_warning(warning, lines);
   note_gpu_range(*sample);
-  if (!warning.empty()) line += " · " + warning;
-  return line;
+  if (!warning.empty()) lines.push_back({.fields = {{{}, warning}}, .detail = true});
+  return lines;
 }
 
 bool ChainStats::note_memory(const gpu::KernelOps::DeviceMemory& memory) const {
@@ -130,10 +146,7 @@ void ChainStats::check_memory() const {
 std::optional<std::string> ChainStats::read_memory() const {
   const auto memory = kernels_.device_memory();
   if (!memory) return std::nullopt;
-  constexpr double kMiB = 1024.0 * 1024.0;
-  std::string text =
-      i18n::tr_format("video memory {:.0f} / {:.0f} MiB", static_cast<double>(memory->used) / kMiB,
-                      static_cast<double>(memory->total) / kMiB);
+  std::string text = video_memory_text(memory->used, memory->total);
   if (note_memory(*memory)) text += i18n::tr(" · full: the driver may spill into system memory");
   return text;
 }
@@ -148,11 +161,11 @@ void ChainStats::start_sampler() {
                        using std::chrono::milliseconds;
                        while (!stop.stop_requested()) {
                          auto memory = read_memory();
-                         auto gpu = read_gpu();
+                         auto gpu = read_gpu(memory.has_value());
                          {
                            const std::scoped_lock lock(sampled_mutex_);
                            memory_text_ = std::move(memory);
-                           gpu_text_ = std::move(gpu);
+                           gpu_lines_ = std::move(gpu);
                          }
                          // The hidden OSD reads nothing any more: the reading sleeps until it reappears.
                          if (!demand_.wait(stop, milliseconds(500), milliseconds(1000))) break;
@@ -195,11 +208,11 @@ std::optional<std::string> ChainStats::memory() {
   return memory_text_;
 }
 
-std::optional<std::string> ChainStats::gpu() {
+std::vector<OsdLine> ChainStats::gpu() {
   demand_.asked();
   start_sampler();
   const std::scoped_lock lock(sampled_mutex_);
-  return gpu_text_;
+  return gpu_lines_;
 }
 
 }  // namespace kirari::app::play

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <iterator>
 #include <string_view>
 
 #include "app/play/i18n/i18n.h"
@@ -16,7 +17,7 @@ namespace {
 // Time per frame as bars (▁ to █), from the oldest to the most recent: the top is twice the median, a missed
 // frame is visible at a glance.
 std::string frame_graph(const Window& times) {
-  constexpr std::size_t kBars = 48;
+  constexpr std::size_t kBars = 40;
   constexpr std::array<std::string_view, 8> kLevels{"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"};
   const std::int64_t median = times.median();
   const std::size_t count = std::min(kBars, times.count());
@@ -32,61 +33,108 @@ std::string frame_graph(const Window& times) {
 
 }  // namespace
 
-// The two frame lines: interval, render, skipped frames; smoothness, misses, lag and lock.
-void Session::frame_lines(std::vector<std::string>& lines) const {
-  const std::uint64_t skipped = config_.extra != nullptr ? config_.extra->skipped() : 0;
-  lines.push_back(i18n::tr_format(
-      "frame {} (σ {}) · render {} · skipped {}{}", format_ms(stats_.frame_interval.median()),
-      format_ms(static_cast<std::int64_t>(stats_.frame_interval.stddev())), format_ms(stats_.render.median()),
-      stats_.dropped, skipped > 0 ? i18n::tr_format(" (+ {} before compute)", skipped) : std::string()));
-  if (std::string graph = frame_graph(stats_.frame_interval); !graph.empty())
-    lines.push_back(i18n::tr_format("frame times {}", graph));
+// The file, where playback is in it and its chapter.
+void Session::file_lines(const StatsSettings& show, std::vector<OsdLine>& lines) const {
+  const bool named = show.all && !config_.file.empty();
+  if (named) lines.push_back({.fields = {{i18n::tr("File"), config_.file}}});
+  if (!show.all && !show.position) return;
+  const std::int64_t position = current_ ? content_us(*current_) : kNoPts;
+  OsdLine line{.fields = {{i18n::tr("Position"), std::format("{} / {}{}", format_position(position),
+                                                             format_position(config_.duration_us),
+                                                             paused_ ? i18n::tr(" · paused") : "")}},
+               .detail = named};
+  if (const auto chapter = position != kNoPts ? chapter_at(config_.chapters, position) : std::nullopt) {
+    const std::string title = chapter_title(config_.chapters[*chapter]).str();
+    const std::string rank = std::format("{}/{}", *chapter + 1, config_.chapters.size());
+    line.fields.push_back({i18n::tr("Chapter"), title.empty() ? rank : std::format("{} ({})", title, rank)});
+  }
+  lines.push_back(std::move(line));
+}
+
+// The models and their sizes, then what the interpolation counts.
+void Session::chain_lines(const StatsSettings& show, std::vector<OsdLine>& lines) const {
+  if (show.all || show.chain)
+    lines.insert(lines.end(), config_.chain.upscaling.begin(), config_.chain.upscaling.end());
+  std::vector<OsdLine> counters;
+  if (config_.extra != nullptr && (show.all || show.rife)) counters = config_.extra->rife();
+  const bool engine = (show.all || show.chain) && !config_.chain.interpolation.empty();
+  if (!engine && counters.empty()) return;
+  lines.push_back({.fields = {{i18n::tr("Interpolation"), config_.chain.interpolation}}});
+  std::ranges::move(counters, std::back_inserter(lines));
+}
+
+// The cadence, the missed and skipped frames, then the time per frame: median, spread, render and lag.
+void Session::frame_lines(std::vector<OsdLine>& lines) const {
   const std::int64_t period = pacing_period_us();
-  std::string synced;
-  if (speed_ != 1.0) {
-    synced = i18n::tr_format(" · locked to the display {:+.3f} %", (speed_ - 1.0) * 100.0);
-  }
-  lines.push_back(i18n::tr_format(
-      "smoothness {}{} fps · missed {}{} · p95 delay {}{}", format_fps(stats_.shown_fps),
-      period > 0 && !(config_.extra != nullptr && config_.extra->uncapped())
-          ? std::format(" / {}", format_fps(1e6 / static_cast<double>(period)))
-          : std::string(),
-      stats_.missing,
-      stats_.uninterpolated > 0 ? i18n::tr_format(" (+ {} cuts and held drawings)", stats_.uninterpolated)
-                                : std::string(),
-      format_ms(stats_.lag.percentile(95)), synced));
+  const bool targeted = period > 0 && !(config_.extra != nullptr && config_.extra->uncapped());
+  const std::string target =
+      targeted ? std::format(" / {}", format_fps(1e6 / static_cast<double>(period))) : std::string();
+  const std::uint64_t skipped = config_.extra != nullptr ? config_.extra->skipped() : 0;
+  lines.push_back(
+      {.fields = {{i18n::tr("Frame rate"), i18n::tr_format("{}{} fps", format_fps(stats_.shown_fps), target)},
+                  {i18n::tr("Missed"),
+                   std::format("{}{}", stats_.missing,
+                               stats_.uninterpolated > 0
+                                   ? i18n::tr_format(" (+ {} cuts and held drawings)", stats_.uninterpolated)
+                                   : std::string())},
+                  {i18n::tr("Skipped"),
+                   std::format(
+                       "{}{}", stats_.dropped,
+                       skipped > 0 ? i18n::tr_format(" (+ {} before compute)", skipped) : std::string())}},
+       .detail = true});
+  lines.push_back(
+      {.fields = {{i18n::tr("Frame time"),
+                   std::format("{} (σ {})", format_ms(stats_.frame_interval.median()),
+                               format_ms(static_cast<std::int64_t>(stats_.frame_interval.stddev())))},
+                  {i18n::tr("Render"), format_ms(stats_.render.median())},
+                  {i18n::tr("Delay (p95)"), format_ms(stats_.lag.percentile(95))}},
+       .detail = true});
+  if (std::string graph = frame_graph(stats_.frame_interval); !graph.empty())
+    lines.push_back({.fields = {{i18n::tr("Recent frames"), std::move(graph)}}, .detail = true});
 }
 
-// What the chain measures itself: interpolation, memory, GPU.
-void Session::extra_lines(const StatsSettings& show, std::vector<std::string>& lines) const {
-  if (show.all || show.rife) {
-    if (auto rife = config_.extra->rife()) lines.push_back(std::move(*rife));
+// The screen's output and refresh rate, then the frames it is given.
+void Session::display_lines(const StatsSettings& show, std::vector<OsdLine>& lines) const {
+  const bool frames = show.all || show.frames;
+  OsdLine head;
+  if ((show.all || show.output) && !config_.output.empty())
+    head.fields.push_back({i18n::tr("Display"), config_.output});
+  if (frames && config_.display_hz > 0.0) {
+    std::string rate = i18n::tr_format("{:.2f} Hz", config_.display_hz);
+    if (speed_ != 1.0) rate += i18n::tr_format(" · locked to the display {:+.3f} %", (speed_ - 1.0) * 100.0);
+    head.fields.push_back({i18n::tr("Refresh rate"), std::move(rate)});
   }
-  if (show.all || show.memory) {
-    if (auto memory = config_.extra->memory()) lines.push_back(std::move(*memory));
-    if (auto gpu = config_.extra->gpu()) lines.push_back(std::move(*gpu));
-  }
+  if (frames && head.fields.empty()) head.fields.push_back({i18n::tr("Display"), {}});
+  if (!head.fields.empty()) lines.push_back(std::move(head));
+  if (frames) frame_lines(lines);
 }
 
-std::vector<std::string> Session::osd_lines() const {
+// The card's load, then its video memory: alone when nothing else reads the card.
+void Session::card_lines(std::vector<OsdLine>& lines) const {
+  std::vector<OsdLine> card = config_.extra->gpu();
+  const bool read = !card.empty();
+  std::ranges::move(card, std::back_inserter(lines));
+  if (auto memory = config_.extra->memory())
+    lines.push_back({.fields = {{i18n::tr("Video memory"), std::move(*memory)}}, .detail = read});
+}
+
+std::vector<OsdLine> Session::osd_lines() const {
   const StatsSettings& show = show_stats_;
-  std::vector<std::string> lines;
+  std::vector<OsdLine> lines;
   // "Show FPS": the cadence shown alone, as in a game; the frame statistics already give it.
   if (show.fps && !show.all && !show.frames)
-    lines.push_back(std::format("{} FPS", format_fps(stats_.shown_fps)));
-  if (show.all || show.chain) lines.insert(lines.end(), config_.header.begin(), config_.header.end());
+    lines.push_back({.fields = {{{}, std::format("{} FPS", format_fps(stats_.shown_fps))}}});
+  file_lines(show, lines);
   if (show.all || show.tracks) lines.insert(lines.end(), config_.tracks.begin(), config_.tracks.end());
-  if ((show.all || show.output) && !config_.output.empty()) lines.push_back(config_.output);
-  if (show.all || show.frames) frame_lines(lines);
-  if (config_.extra != nullptr) extra_lines(show, lines);
-  if (show.all || show.position) {
-    const std::int64_t position = current_ ? content_us(*current_) : kNoPts;
-    lines.push_back(std::format("{} / {}{}", format_position(position), format_position(config_.duration_us),
-                                paused_ ? i18n::tr(" · paused") : ""));
-  }
+  chain_lines(show, lines);
+  display_lines(show, lines);
+  if (config_.extra != nullptr && (show.all || show.memory)) card_lines(lines);
   // Refusals (stage name, internal code, detail) are for the statistics and the log: overlaid on
   // the image, a transient refusal would stay there until the end of the episode.
-  if (show.all) lines.insert(lines.end(), refusals_.begin(), refusals_.end());
+  if (show.all && !refusals_.empty()) {
+    lines.push_back({.fields = {{i18n::tr("Errors"), {}}}});
+    for (const std::string& refusal : refusals_) lines.push_back({.fields = {{{}, refusal}}, .detail = true});
+  }
   return lines;
 }
 

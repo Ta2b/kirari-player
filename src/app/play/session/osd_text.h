@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "app/play/player/links.h"
+#include "app/play/session/osd_line.h"
 #include "core/types.h"
 #include "subs/ass_library.h"
 #include "subs/atlas_pool.h"
@@ -28,8 +29,7 @@ class OsdText {
 
   // The image of the lines at the output size; only recomputed if the text or the size change, at the pace of
   // the session (Session::refresh_osd). Empty: nothing to draw.
-  std::expected<const subs::SubtitleFrame*, Refusal> render(std::span<const std::string> lines,
-                                                            OutputSize size);
+  std::expected<const subs::SubtitleFrame*, Refusal> render(std::span<const OsdLine> lines, OutputSize size);
 
  private:
   OsdText(subs::AssLibrary library, subs::SubtitleRenderer renderer);
@@ -38,13 +38,13 @@ class OsdText {
   subs::SubtitleRenderer renderer_;
   std::unique_ptr<subs::AtlasPool> pool_;
   std::optional<subs::SubtitleTrack> track_;
-  std::vector<std::string> lines_;
+  std::vector<OsdLine> lines_;
   OutputSize size_;
   subs::SubtitleFrame frame_;
 };
 
 // The OSD's ASS script: a dialogue line of unlimited duration, at the top left, ASS special characters
-// neutralised.
-std::string osd_script(std::span<const std::string> lines, OutputSize size);
+// neutralised. The labels in bold, the details indented, a gap of half a line before each section.
+std::string osd_script(std::span<const OsdLine> lines, OutputSize size);
 
 }  // namespace kirari::app::play

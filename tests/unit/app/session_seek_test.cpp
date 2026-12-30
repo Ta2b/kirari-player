@@ -22,7 +22,7 @@ using test::ring_frame;
 
 struct SourceRate final : StatsSource {
   std::int64_t period_us = 41'667;
-  std::optional<std::string> rife() const override { return std::nullopt; }
+  std::vector<OsdLine> rife() const override { return {}; }
   std::optional<std::string> memory() override { return std::nullopt; }
   std::int64_t source_period_us() const override { return period_us; }
 };

@@ -80,7 +80,7 @@ TEST_CASE("Noted pairs: blue for a held drawing, red for a cut, the frame crispe
 }
 
 struct Verdicts final : StatsSource {
-  std::optional<std::string> rife() const override { return std::nullopt; }
+  std::vector<OsdLine> rife() const override { return {}; }
   std::optional<std::string> memory() override { return std::nullopt; }
   std::optional<PairVerdict> pair_verdict(const RingFrame& frame) const override {
     if (frame.epoch == 0 && frame.pts_us == 80'000) return PairVerdict::Held;

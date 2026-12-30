@@ -23,7 +23,7 @@ using test::ring_frame;
 constexpr std::int64_t kSourceUs = 41'708;  // 23,976 i/s
 
 struct Rates final : StatsSource {
-  std::optional<std::string> rife() const override { return std::nullopt; }
+  std::vector<OsdLine> rife() const override { return {}; }
   std::optional<std::string> memory() override { return std::nullopt; }
   std::int64_t output_period_us() const override { return kSourceUs / 2; }
   std::int64_t source_period_us() const override { return kSourceUs; }

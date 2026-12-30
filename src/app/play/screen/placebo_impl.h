@@ -137,7 +137,7 @@ class Overlays {
   // above, the OSD moves down below. tint: pair debugging (pair_marks.h), a veil and a frame applied with the
   // OSD.
   std::expected<Built, Refusal> build(const subs::SubtitleFrame* subtitles,
-                                      const std::span<const std::string>* osd, OsdText& text, OutputSize out,
+                                      const std::span<const OsdLine>* osd, OsdText& text, OutputSize out,
                                       int ui_bottom, int ui_top, const std::optional<PairTint>& tint = {});
 
  private:

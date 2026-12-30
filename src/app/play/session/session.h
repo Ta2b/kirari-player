@@ -68,11 +68,12 @@ static_assert(kMaxKeptSubtitles >= kMaxRingSlots);
 class StatsSource {
  public:
   virtual ~StatsSource() = default;
-  virtual std::optional<std::string> rife() const = 0;
+  // The interpolation counters, details of the "Interpolation" section; empty: no interpolation.
+  virtual std::vector<OsdLine> rife() const = 0;
   // Not const: the first read can start the thread that takes the measurement.
   virtual std::optional<std::string> memory() = 0;
-  // Clocks, power and temperature of the card (NVML); nothing without NVML or on another card.
-  virtual std::optional<std::string> gpu() { return std::nullopt; }
+  // Load, clocks, power and temperature of the card: a section and its details; empty without telemetry.
+  virtual std::vector<OsdLine> gpu() { return {}; }
   // Nominal period of the output frames (the source's, divided by RIFE's factor); 0: unknown. Without it, the
   // session does not count missed frames.
   virtual std::int64_t output_period_us() const { return 0; }
@@ -123,8 +124,9 @@ struct SessionConfig {
   std::optional<subs::VideoMatrix> video_matrix;  // VSFilter colors
   ViewerSubtitles viewer_subtitles;               // the size, place and style of the subtitles
   std::int64_t subtitle_delay_us = 0;             // > 0: subtitles later
-  std::vector<std::string> header;                // the chain: models, sizes, engine
-  std::vector<std::string> tracks;                // video, audio and subtitle tracks
+  std::string file;                               // the file's name
+  ChainLines chain;                               // models, sizes, engine
+  std::vector<OsdLine> tracks;                    // video, audio and subtitle tracks
   std::string output;                             // screen output (HDR10 or SDR)
   std::int64_t display_period_us = 0;             // screen refresh period; 0: measured
   double display_hz = 0.0;                        // the same refresh, exact; 0: unknown
@@ -235,9 +237,9 @@ class Session {
   double speed() const { return speed_; }  // playback speed applied (1: no lock)
   const StatsSettings& stats_settings() const { return show_stats_; }
   // The tracks and the output have changed (track chosen, HDR): read again at the next round.
-  void set_tracks(std::vector<std::string> tracks);
+  void set_tracks(std::vector<OsdLine> tracks);
   void set_output(std::string output);
-  void set_header(std::vector<std::string> header);
+  void set_chain(ChainLines chain);
   // One round: chooses the frame, then composes and presents only if something changed (new frame, subtitles,
   // OSD, interface, output size); nothing otherwise. Returns the slots. A refusal from the screen is returned
   // as is: the loop stops.
@@ -290,7 +292,7 @@ class Session {
   std::int64_t shown_target_us() const;
   // That target for what comes back to it later, a resync or a relaunch; kNoPts before any frame.
   std::int64_t kept_target_us() const;
-  std::vector<std::string> osd_lines() const;
+  std::vector<OsdLine> osd_lines() const;
   // The OSD lines recomposed at most every kOsdPeriodUs: true if they changed.
   bool refresh_osd(std::int64_t host_now);
   // What the playback bar shows: the position (the target of a seek in progress, otherwise the frame on
@@ -359,11 +361,15 @@ class Session {
   void retry_pending(std::int64_t host_now);  // refused seeks and clock commands, at the round that is theirs
   std::optional<cmd::SetVolume> pending_volume_;  // refused by the audio box, sent again by retry_pending
   std::optional<cmd::SetAudioDelay> pending_audio_delay_;
-  void resume();                                            // cmd::Play
-  void step_frame(int direction);                           // cmd::StepFrame
-  std::int64_t shown_source_us() const;                     // where the source on screen starts
-  void frame_lines(std::vector<std::string>& lines) const;  // the lines of the OSD's frames
-  void extra_lines(const StatsSettings& show, std::vector<std::string>& lines) const;  // the chain's
+  void resume();                         // cmd::Play
+  void step_frame(int direction);        // cmd::StepFrame
+  std::int64_t shown_source_us() const;  // where the source on screen starts
+  // The sections of the statistics (session_osd.cpp).
+  void file_lines(const StatsSettings& show, std::vector<OsdLine>& lines) const;
+  void chain_lines(const StatsSettings& show, std::vector<OsdLine>& lines) const;
+  void display_lines(const StatsSettings& show, std::vector<OsdLine>& lines) const;
+  void frame_lines(std::vector<OsdLine>& lines) const;
+  void card_lines(std::vector<OsdLine>& lines) const;
   struct ClockRetry {
     bool play = false;
     std::uint32_t epoch = 0;
@@ -541,7 +547,7 @@ class Session {
   std::int64_t ui_since_us_ = 0;                  // the first interface change not yet presented
   bool shown_ui_ = false;                         // the last presentation had an interface
   StatsSettings show_stats_;                      // displayed measurements
-  std::vector<std::string> osd_;                  // read again every kOsdPeriodUs
+  std::vector<OsdLine> osd_;                      // read again every kOsdPeriodUs
   std::optional<std::int64_t> osd_at_us_;         // nothing: to read again at the next round
   std::optional<std::int64_t> playing_since_us_;  // host instant of the first frame
   std::optional<std::int64_t> start_pts_;         // first frame chosen, clock not started yet
