@@ -156,6 +156,16 @@ void forget_withdrawn(UpdateState& state, std::string_view latest) {
   if (withdrawn(state.ready_version)) forget_ready(state);
 }
 
+void forget_other_channel(UpdateState& state, UpdateChannel channel) {
+  if (channel == UpdateChannel::Test) return;
+  const auto prerelease = [](const std::string& version) { return version.contains('-'); };
+  if (prerelease(state.fetched_version)) forget_fetched(state);
+  if (prerelease(state.ready_version)) forget_ready(state);
+  if (!prerelease(state.latest_version)) return;
+  state.latest_version.clear();
+  state.notes_url.clear();
+}
+
 void forget_installed_announce(UpdateState& state, std::string_view installed) {
   const auto newer = [&](const std::string& version) {
     const auto order = core::compare_versions(version, installed);
@@ -311,15 +321,16 @@ std::expected<void, Refusal> keep_check(const fs::path& file, const UpdateState&
 
 }  // namespace
 
-void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency frequency, bool may_check,
-                          std::int64_t now_unix, const std::stop_token& stop) {
+void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency frequency,
+                          UpdateChannel channel, bool may_check, std::int64_t now_unix,
+                          const std::stop_token& stop) {
   check_updates_if_due(file, mode, frequency, may_check, now_unix, stop, UpdateFetch(fetch_https),
-                       UpdateFetchPair(fetch_https_pair));
+                       UpdateFetchPair(fetch_https_pair), channel);
 }
 
 void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency frequency, bool may_check,
                           std::int64_t now_unix, const std::stop_token& stop, const UpdateFetch& get,
-                          const UpdateFetchPair& both) {
+                          const UpdateFetchPair& both, UpdateChannel channel) {
   if (!may_check) return;
   // An update.toml that cannot be read this time (antivirus) makes the check skip, rather than run without
   // the revoked keys.
@@ -332,24 +343,26 @@ void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency
   const UpdateState& before = *read;
   if (!update_due(before, mode, frequency, now_unix)) return;
   UpdateState after = before;
-  const auto message = run_update_check(after, stop, get, now_unix, both);
+  const auto message = run_update_check(after, stop, get, now_unix, both, channel);
   if (const auto kept = keep_check(file, before, after); !kept)
     log_channel("app")->warn("update.toml: {}", kept.error().detail);
   log_channel("app")->info("update: {}",  // i18n-ok: log
                            message ? *message : message.error().detail);
 }
 
-std::expected<std::string, Refusal> check_updates_now(const fs::path& file, const std::stop_token& stop) {
-  return check_updates_now(file, stop, UpdateFetch(fetch_https), UpdateFetchPair(fetch_https_pair));
+std::expected<std::string, Refusal> check_updates_now(const fs::path& file, UpdateChannel channel,
+                                                      const std::stop_token& stop) {
+  return check_updates_now(file, stop, UpdateFetch(fetch_https), UpdateFetchPair(fetch_https_pair), channel);
 }
 
 std::expected<std::string, Refusal> check_updates_now(const fs::path& file, const std::stop_token& stop,
-                                                      const UpdateFetch& get, const UpdateFetchPair& both) {
+                                                      const UpdateFetch& get, const UpdateFetchPair& both,
+                                                      UpdateChannel channel) {
   auto read = read_locked(file);
   if (!read) return std::unexpected(std::move(read.error()));
   const UpdateState before = std::move(*read);
   UpdateState after = before;
-  auto message = run_update_check(after, stop, get, core::unix_now_s(), both);
+  auto message = run_update_check(after, stop, get, core::unix_now_s(), both, channel);
   const auto kept = keep_check(file, before, after);
   if (!kept && message) return std::unexpected(kept.error());
   return message;

@@ -139,7 +139,7 @@ set -euo pipefail
 [ "$1" = api ] && shift
 write() { local n; n=$(($(cat "$GH_DIR.writes") + 1)); echo "$n" > "$GH_DIR.writes"; [ "$n" -le "${GH_STOP:-99}" ] || { echo "HTTP 502" >&2; exit 1; }; }
 case "$1" in
-  repos/o/r/releases/tags/v9.9.9) ls "$GH_DIR" | grep -v " ${GH_LATE:-nothing}\$" ;;
+  repos/o/r/releases/tags/*) ls "$GH_DIR" | grep -v " ${GH_LATE:-nothing}\$" ;;
   -X)
     id="${3##*/}"; old="$(ls "$GH_DIR" | grep "^$id ")"
     write
@@ -209,3 +209,53 @@ release "$work/late" && rm "$work/late/2 manifest.toml.sig" && mv "$work/late/4 
 GH_DIR="$work/late" swap finish o/r v9.9.9 "$work/late.dl" >/dev/null || fail "a new signature in place before its manifest is not finished"
 [ "$(swap state "$(downloaded "$work/late")")" = whole ] || fail "a new signature in place before its manifest stays without it"
 echo "test-signing: an interrupted swap of the manifest is finished"
+
+# The test channel (test-channel.sh): created by the first publication, moved forward by the next ones, the
+# final version after its pre-releases, never back. This gh adds the release commands to the one above.
+mkdir "$work/bin-channel"
+cat > "$work/bin-channel/gh" <<GH
+#!/usr/bin/env bash
+set -euo pipefail
+swap_gh="$work/bin/gh"
+GH
+cat >> "$work/bin-channel/gh" <<'GH'
+case "$1 ${2:-}" in
+  "release view")
+    [ -d "$GH_DIR" ] || { echo "release not found" >&2; exit 1; }
+    case "$*" in *"--json assets"*) ls "$GH_DIR" | sed 's/^[0-9]* //' ;; esac ;;
+  "release create")
+    [[ "$*" == *--prerelease*--latest=false* ]] || { echo "the test channel would become latest" >&2; exit 1; }
+    mkdir "$GH_DIR"; echo 0 > "$GH_DIR.writes" ;;
+  "release download") cp "$GH_DIR"/*" manifest.toml" "$7/manifest.toml" ;;
+  "release upload")
+    for file in "${@:7}"; do
+      rm -f "$GH_DIR"/*" ${file##*/}"
+      id="$(($(cat "$GH_DIR.ids" 2>/dev/null || echo 0) + 1))"; echo "$id" > "$GH_DIR.ids"
+      cp "$file" "$GH_DIR/$id ${file##*/}"
+    done ;;
+  *) exec "$swap_gh" "$@" ;;
+esac
+GH
+chmod +x "$work/bin-channel/gh"
+channel="$work/channel"
+publish() {  # version: signed, then given to the channel
+  rm -rf "$work/pub" && mkdir "$work/pub" && printf 'archive' > "$work/pub/kirari-linux-x64.tar.gz"
+  AJP_UPDATE_KEY="$work/active.pem" "$here/sign-manifest.sh" "$1" test "$work/pub" "https://example.invalid/v$1" >/dev/null
+  GH_DIR="$channel" PATH="$work/bin-channel:$PATH" KIRARI_UPDATE_PUBKEY="$active" KIRARI_UPDATE_PUBKEY_BACKUP="$backup" \
+    "$here/test-channel.sh" o/r "$1" "$work/pub" >/dev/null
+}
+while read -r version held; do
+  publish "$version" || fail "the test channel refuses $version"
+  [ "$(swap state "$(downloaded "$channel")")" = whole ] || fail "the test channel holds an unsigned manifest after $version"
+  grep -qx "version = \"$held\"" "$channel.dl/manifest.toml" || fail "the test channel does not hold $held after $version"
+  [ "$(ls "$channel" | wc -l)" = 2 ] || fail "the test channel keeps provisional files after $version: $(ls "$channel")"
+done <<'VERSIONS'
+1.2.0-rc.9 1.2.0-rc.9
+1.2.0-rc.10 1.2.0-rc.10
+1.2.0-rc.10 1.2.0-rc.10
+1.2.0-rc.9 1.2.0-rc.10
+1.2.0 1.2.0
+1.2.0-rc.11 1.2.0
+1.2.1-rc.1 1.2.1-rc.1
+VERSIONS
+echo "test-signing: the test channel follows the newest version"

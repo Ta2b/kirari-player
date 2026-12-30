@@ -340,8 +340,22 @@ TEST_CASE("updates: two threads changing update.toml lose nothing of each other'
   std::filesystem::remove(file);
 }
 
-TEST_CASE("updates: a single manifest, that of the latest release", "[updater]") {
+TEST_CASE("updates: the manifest of the latest release, or of the test channel", "[updater]") {
   CHECK(manifest_url("a/b") == "https://github.com/a/b/releases/latest/download/manifest.toml");
+  CHECK(manifest_url("a/b", UpdateChannel::Test) ==
+        "https://github.com/a/b/releases/download/test-channel/manifest.toml");
+  // Every way to check asks the chosen channel.
+  const kirari::test::ScratchDir dir("update-channel");
+  const fs::path file = dir / "update.toml";
+  std::vector<std::string> asked;
+  (void)check_updates_now(file, std::stop_token{}, signed_release(asked), {}, UpdateChannel::Test);
+  REQUIRE_FALSE(asked.empty());
+  CHECK(asked[0] == manifest_url(release_repo(), UpdateChannel::Test));
+  asked.clear();
+  check_updates_if_due(file, UpdateMode::Ask, UpdateFrequency::Launch, true, 5000, std::stop_token{},
+                       signed_release(asked), {}, UpdateChannel::Test);
+  REQUIRE_FALSE(asked.empty());
+  CHECK(asked[0] == manifest_url(release_repo(), UpdateChannel::Test));
   CHECK(releases_page("a/b") == "https://github.com/a/b/releases/latest");
 }
 
@@ -870,6 +884,26 @@ TEST_CASE("updates: a network failure is told as such, not as an unreadable file
   // A refusal without its own text keeps the family's sentence.
   CHECK(update_error(kirari::Refusal{kirari::RefusalCode::InsufficientSpace, "write: ENOSPC"}) ==
         visible_error(kirari::Refusal{kirari::RefusalCode::InsufficientSpace, ""}));
+}
+
+TEST_CASE("updates: back on Stable, a pre-release found under Test is forgotten", "[updater]") {
+  const UpdateState found{.latest_version = "0.14.0-rc.2",
+                          .notes_url = "https://github.com/a/b/releases/tag/v0.14.0-rc.2",
+                          .fetched_version = "0.14.0-rc.2",
+                          .fetched_path = "/d/k.tar.gz",
+                          .ready_version = "0.14.0-rc.1",
+                          .ready_path = "/k/.kirari-update/0.14.0-rc.1"};
+  UpdateState state = found;
+  forget_other_channel(state, UpdateChannel::Test);
+  CHECK(state == found);
+  forget_other_channel(state, UpdateChannel::Stable);
+  CHECK(state == UpdateState{});
+  // A final version is offered by both channels.
+  const UpdateState final_one{
+      .latest_version = "0.14.0", .fetched_version = "0.14.0", .ready_version = "0.14.0"};
+  state = final_one;
+  forget_other_channel(state, UpdateChannel::Stable);
+  CHECK(state == final_one);
 }
 
 TEST_CASE("updates: a release withdrawn from the manifest is not installed at closing", "[updater]") {

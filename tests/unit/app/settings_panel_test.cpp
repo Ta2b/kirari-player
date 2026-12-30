@@ -31,7 +31,9 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/user_keys.h"
+#include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
+#include "app/play/system/updater.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -759,6 +761,30 @@ TEST_CASE("Menu: a few short choices stay side by side as buttons, in both langu
   buttons({"Standard", "Sharper"});
   menu.page(1, i18n::tr("Interpolation"));
   buttons({"Steady", "Highest rate"});
+}
+
+TEST_CASE("Menu: back on Stable, or its defaults, a test version is no longer offered",
+          "[app][settings][panel]") {
+  const kirari::test::ScratchDir home("menu-channel");
+  const std::filesystem::path file = paths::update_state(home.path());
+  REQUIRE(save_update_state(file, {.latest_version = "99.0.0-rc.2"}));
+  PlaySettings playing;
+  playing.update_mode = UpdateMode::Never;  // no check: the change alone is judged
+  playing.update_channel = UpdateChannel::Test;
+  SettingsChoices choices = episode();
+  choices.place = {.executable = home / "kirari", .home = home.path(), .app_data = home.path()};
+  PanelRig menu(playing, choices);
+  menu.page(0, "Application");
+  REQUIRE(menu.text().contains("99.0.0-rc.2"));
+  SECTION("by its button") {
+    menu.choose("Versions offered", "Stable##channel");
+  }
+  SECTION("by a reset") {
+    menu.reset("Versions offered");
+  }
+  CHECK(menu.running.update_channel == UpdateChannel::Stable);
+  CHECK_FALSE(menu.text().contains("99.0.0-rc.2"));
+  CHECK(load_update_state(file).latest_version.empty());
 }
 
 TEST_CASE("Menu: a press on a button of AnimeJaNai changes its variant, not its lines",

@@ -140,6 +140,8 @@ struct DownloadWhen {
   // Asked by the user ("Install now"): without the wait after a failure, and a version refused here is tried
   // again.
   bool manual = false;
+  // The channel chosen in the settings: whose manifest names the file.
+  UpdateChannel channel = UpdateChannel::Stable;
 };
 
 // When update.toml announces a newer version and this copy updates itself, the manifest is fetched and

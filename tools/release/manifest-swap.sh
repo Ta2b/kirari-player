@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The swap of the manifest of the "latest" release for the one just signed again (watch.yml, job "manifest").
+# The swap of a manifest already published for a new one: signed again (watch.yml, job "manifest"), or the test
+# channel's at each release (test-channel.sh).
 # The new files are uploaded as manifest.toml.next and manifest.toml.sig.next, then each takes its place by a
 # deletion and a renaming: a run stopped between the two leaves a new manifest with the old signature, which
 # every player refuses, although its date of expiry is a good one.
@@ -51,5 +52,5 @@ case "${1:-} $#" in
       gh api -X PATCH "repos/$repo/releases/assets/$new" -f name="$name" >/dev/null
     done
     ;;
-  *) sed -n '2,13p' "$0"; exit 2 ;;
+  *) sed -n '2,14p' "$0"; exit 2 ;;
 esac
