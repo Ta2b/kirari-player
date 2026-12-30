@@ -337,6 +337,11 @@ where they pay off:
   They splat too (`nets/gmfss/splats.h`): an index of each motion gives the sources that reach a pixel and their
   weights, then the sums are made from it, in float, where the GridNet reads them. Before, atomics on integers added
   each source to four pixels of tensors that the graph then read.
+  A group makes the sums of whole lines, all the channels of its pixels, so that the list of sources is walked once for
+  64 channels instead of twice, and the splats run beside the IFNet, which they do not depend on: a barrier serves both
+  (`Recorder::beside`). On a T4 with matrices, 720p, 900 MHz asked: the sums of features 2.97 → 1.41 ms,
+  IFNet and splats together 5.51 → 3.92 ms, then 3.64 to 3.79 side by side. The GridNet, untouched, moves from 31 to
+  35 ms between the same runs, so the whole image says less. Not yet timed on a Radeon.
   Three things come from there and serve every network: InstanceNormalization by lines of 16 bytes, in one dispatch with
   the residual and the activations that follow it (`net/instance_norm.h`; in the encoder, on the T4: 111.5 → 5.3 ms),
   the convolution of an image stored in planes (`net/conv_planes.h`: 49.9 → 3.2 ms), and the LeakyRelu that the
