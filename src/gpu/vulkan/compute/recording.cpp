@@ -1,5 +1,6 @@
 #include "gpu/vulkan/compute/recording.h"
 
+#include <cstdlib>
 #include <algorithm>
 #include <cstring>
 #include <format>
@@ -145,12 +146,15 @@ void Recorder::touch(std::span<const BufferView> buffers, std::uintptr_t images,
   note(recording_->writes_, images);
 }
 
+bool lab_loose = false;
 void Recorder::barrier() {
   if (touched_.empty() && !touched_images_ && !touched_all_) return;
   const VkMemoryBarrier memory{
       .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = kWrites, .dstAccessMask = kReadsAndWrites};
-  context_->fn().vkCmdPipelineBarrier(recording_->command_buffer_, kWorkStages, kWorkStages, 0, 1, &memory, 0,
-                                      nullptr, 0, nullptr);
+  static const bool loose = std::getenv("KIRARI_AB_NO_BARRIER") != nullptr;
+  if (!(loose && lab_loose))
+    context_->fn().vkCmdPipelineBarrier(recording_->command_buffer_, kWorkStages, kWorkStages, 0, 1, &memory, 0,
+                                        nullptr, 0, nullptr);
   ++recording_->barriers_;
   touched_.clear();
   touched_images_ = false;

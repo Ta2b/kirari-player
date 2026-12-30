@@ -131,9 +131,7 @@ CardClock::~CardClock() {
 
 void CardClock::watch(const std::stop_token& stop) {
   const auto log = log_channel("app");
-  // LAB
-  const char* lab = std::getenv("KIRARI_AB_CLOCK_LET_GO_MS");
-  core::ClockHold rule(lab != nullptr ? std::atoll(lab) * 1000 : 0);
+  core::ClockHold rule;
   std::int64_t seen = moving_frames_.load(std::memory_order_relaxed);
   std::int64_t held_since_us = 0;
   std::int64_t held_us = 0;

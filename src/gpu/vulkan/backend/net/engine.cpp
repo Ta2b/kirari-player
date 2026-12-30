@@ -314,6 +314,7 @@ std::expected<BufferView, Refusal> NetEngine::root_view(lower::TensorId id,
 std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<const BufferView> inputs,
                                                                      std::span<const BufferView> outputs,
                                                                      QueryPool*& stamps) {
+  lab_loose = true;
   const std::span<const Dispatch> dispatches = run_dispatches();
   std::uint32_t buffers = 0;
   for (const Dispatch& d : dispatches) buffers += static_cast<std::uint32_t>(d.bindings.size());
@@ -352,6 +353,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<c
       if (auto ok = stamp(static_cast<std::uint32_t>((2 * k) + 1)); !ok) return std::unexpected(ok.error());
     }
   }
+  lab_loose = false;
   return recorder->finish();
 }
 

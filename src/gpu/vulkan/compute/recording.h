@@ -150,6 +150,7 @@ struct Reached {
   std::span<const BufferView> writes;
 };
 
+extern bool lab_loose;  // LAB
 class Recorder {
  public:
   // Refusal: those of DescriptorArena::create, VulkanCallFailed.
