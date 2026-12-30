@@ -99,7 +99,8 @@ are lowered by the shared import (`src/lower`); kernels of our own do the rest:
 - **the blocks**: a piece each, for the six frames of a window. One kernel makes the input of blocks 1 and 2 and their
   first convolution (`entry.h`): for block 2 at 1080p and full size, 200 MB less to write and to read back. On NVIDIA's
   matrices, their separable layers take one launch each, as under CUDA (`net/conv_separable.h`): a subgroup goes down a
-  strip with all the weights in its registers, and hands the sums of the 3 × 3 to the 1 × 1 without shared memory.
+  strip with all the weights in its registers, and hands the sums of the 3 × 3 to the 1 × 1 without shared memory. RADV's
+  matrices on RDNA 4 have a kernel of the same kind (`net_conv_separable_columns.comp`), whose taps stay in shared memory.
   On NVIDIA's cards without matrices, a group of 96 or 128 invocations does the same, an output pair each
   (`net_conv_held_separable_f16p.comp`): 210 → 73 µs for a layer of 48 channels at half size on the T4. Elsewhere they
   take two, the first of which reads each point once (`depthwise_run`, `net/conv_depthwise.h`);
@@ -127,7 +128,8 @@ setting asks for precision (68.8 dB at full size against the whole graph, 68.4 w
 
 Now, with matrices, on the player's queue ([`engines.md`](engines.md), "Scheduling"); the others on a compute-only one.
 
-On an R9700 (RADV, Mesa 26.3.3, nothing held back), the window takes 4.54 ms at full size and 1.71 at half size.
+On an R9700 (RADV, Mesa 26.3.3, nothing held back), the window takes 3.91 ms at full size and 1.43 at half size, against
+4.62 and 1.79 with two launches per separable layer; the encoder, by the kernel of NVIDIA's cards, 0.54 and 0.34.
 
 What remains against CUDA: the input of block 2, the head's and the blend. Against the whole graph, the image moves by
 0.0002 at most on average, 0.013 for the farthest value (L4 and T4, real scenes): the colours on ten bits and the
