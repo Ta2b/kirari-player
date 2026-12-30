@@ -52,6 +52,10 @@ std::expected<void, Refusal> validate(const RenderRequest& request) {
     return refuse(RefusalCode::FieldOutOfRange,
                   std::format("subtitles: dialogue position {}", t.line_position));
   }
+  // Under a tenth of a side, the margins would leave libass's range.
+  if (!t.shown.valid() || t.shown.width() < 0.1 || t.shown.height() < 0.1) {
+    return refuse(RefusalCode::FieldOutOfRange, "subtitles: part of the video shown");
+  }
   if (t.atlas_side < 1 || t.atlas_side > kMaxAtlasSide) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("subtitles: atlas side {}", t.atlas_side));
   }
@@ -79,6 +83,13 @@ struct VideoRect {
   int width = 0;
   int height = 0;
 };
+// The whole video on the output, by its margins: negative on a side where a part of it is left out.
+struct VideoMargins {
+  int left = 0;
+  int top = 0;
+  int right = 0;
+  int bottom = 0;
+};
 
 double pixel_aspect(const RenderTarget& target) {
   // The sources' SAR is a ratio of two positive integers (AVRational).
@@ -97,6 +108,33 @@ VideoRect fit(const RenderTarget& target) {
       .width = std::clamp(static_cast<int>(std::lround(shown_width * scale)), 1, std::max(target.width, 1)),
       .height = std::clamp(static_cast<int>(std::lround(target.video_height * scale)), 1,
                            std::max(target.height, 1))};
+}
+
+VideoMargins margins_of(const RenderTarget& target) {
+  if (target.video_width == 0) return {};
+  if (target.shown.whole()) {
+    const VideoRect rect = fit(target);
+    const int left = (target.width - rect.width) / 2;
+    const int top = (target.height - rect.height) / 2;
+    return {.left = left,
+            .top = top,
+            .right = target.width - rect.width - left,
+            .bottom = target.height - rect.height - top};
+  }
+  // What is shown fits the output, centered; the rest of the video spreads around it at the same scale.
+  const double width = target.video_width * pixel_aspect(target);
+  const double height = target.video_height;
+  const double scale = std::min(target.width / (width * target.shown.width()),
+                                target.height / (height * target.shown.height()));
+  const double left =
+      (target.width - width * target.shown.width() * scale) / 2.0 - target.shown.left * width * scale;
+  const double top =
+      (target.height - height * target.shown.height() * scale) / 2.0 - target.shown.top * height * scale;
+  const auto pixels = [](double value) { return static_cast<int>(std::lround(value)); };
+  return {.left = pixels(left),
+          .top = pixels(top),
+          .right = pixels(target.width - left - width * scale),
+          .bottom = pixels(target.height - top - height * scale)};
 }
 
 // --- Copying into the atlas ---
@@ -189,13 +227,10 @@ void SubtitleRenderer::configure(const SubtitleTrack& track, const RenderTarget&
   // shape: libass aligns the script on it. Without these margins, it spreads the script over the whole output
   // and deduces non-square pixels (output aspect / video aspect, 0.9 in 16:10 for 16:9): letters stretch and
   // \pos signs slide out of place.
-  const VideoRect shown =
-      video_known ? fit(target) : VideoRect{.width = target.width, .height = target.height};
-  const int left = (target.width - shown.width) / 2;
-  const int top = (target.height - shown.height) / 2;
-  ass_set_margins(renderer_.get(), top, target.height - shown.height - top, left,
-                  target.width - shown.width - left);
-  ass_set_use_margins(renderer_.get(), use_margins ? 1 : 0);
+  const VideoMargins margins = margins_of(target);
+  ass_set_margins(renderer_.get(), margins.top, margins.bottom, margins.left, margins.right);
+  // libass then places the lines without a position on the output, not on the video.
+  ass_set_use_margins(renderer_.get(), use_margins || !target.shown.whole() ? 1 : 0);
   // The script is written for the video's storage, which the screen stretches by its pixel shape: libass
   // compensates so that letters keep their proportions (1 for a square pixel). A text track (SRT, the
   // use_margins tracks) is not written for the storage: its letters stay square.
@@ -220,8 +255,9 @@ void SubtitleRenderer::place_lines(const ass_track& track, const RenderTarget& t
     position = std::max(position, static_cast<double>(target.line_lift) * 100.0);
   } else if (position < 0.0) {
     const double shown = target.video_width != 0 ? fit(target).height : target.height;
-    position =
-        -std::min(-position, lowest_line_position(track, now_ms, shown, use_margins ? target.height : shown));
+    position = -std::min(-position,
+                         lowest_line_position(track, now_ms, shown,
+                                              use_margins || !target.shown.whole() ? target.height : shown));
   }
   ass_set_line_position(renderer_.get(), position);
 }

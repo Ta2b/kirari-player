@@ -26,6 +26,7 @@
 #include "core/inbox.h"
 #include "core/messages.h"
 #include "core/ring.h"
+#include "core/shown_area.h"
 #include "core/types.h"
 #include "core/vblank_clock.h"
 #include "media/read_extent.h"
@@ -166,6 +167,7 @@ struct ShowRequest {
   int ui_bottom = 0;           // pixels taken at the bottom by the interface: the bottom subtitles move above
   int ui_top = 0;              // pixels taken at the top by the interface: the OSD moves below
   double sample_aspect = 1.0;  // the frame's pixel shape (SAR, width / height), stretched by this ratio
+  ShownArea area;              // the part of the frame shown, the rest left out (bar_trim.h)
   // Other presentations of the same frame will follow (fixed frame rate, VRR floor, interface or OSD that
   // change between two frames): the screen keeps the composed image and copies it again as long as it has not
   // changed (app/play/session/compose_key.h); false, it composes directly into the target.

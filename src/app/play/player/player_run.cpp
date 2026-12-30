@@ -665,6 +665,17 @@ struct LoopRunner {
     update_stall_relaunch(p.relaunch_tracks(), session.paused());
   }
 
+  // A source that changed size is no longer the picture the file was measured on, and a benchmark run
+  // measures the chain alone.
+  void follow_bars() {
+    p.bars.follow(p.options.file, chain.running.trim_bars && !p.resized && !p.options.bench_out);
+    if (const auto trimmed = p.bars.take_answer())
+      p.ui.controls().notify(
+          *trimmed ? i18n::ui_tr("Black bars trimmed") : i18n::ui_tr("No black bars found in this video"),
+          host_now_us());
+    session.set_shown_area(p.bars.area());
+  }
+
   void apply_auto() { apply_auto_mode(p, chain, session, motion_guard, screen_state); }
 
   void apply_floor() const {
@@ -775,6 +786,7 @@ struct LoopRunner {
     UiFrame ui_frame = p.ui.frame(host_now_us(), session.view(), actions);
     ui_frame.changed |= snapshot_now;
     for (const Input& input : std::exchange(actions, {})) apply(input, chain, host_now_us());
+    follow_bars();
     persist_periodic();
     auto record = session.tick(host_now_us(), ui_frame);
     if (!record) {

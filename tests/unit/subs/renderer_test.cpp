@@ -480,6 +480,36 @@ TEST_CASE("Rendering: with black bars, ASS stays on the frame, SRT goes down int
   CHECK(in_band.y1 > 420);
 }
 
+TEST_CASE("Rendering: with the video's own bars trimmed, signs follow the picture, dialogue stays on screen",
+          "[render]") {
+  // 640×360 with bars of 45 lines, shown without them on 640×270: the scale does not change.
+  const kirari::ShownArea area{.top = 0.125, .bottom = 0.875};
+  const kirari::subs::RenderTarget whole{
+      .width = 640, .height = 360, .video_width = 640, .video_height = 360};
+  kirari::subs::RenderTarget trimmed = whole;
+  trimmed.height = 270;
+  trimmed.shown = area;
+  Bench square(kirari::subs::test::square_script());
+  const Box before = draw(square.render_on(0.5, whole)).covered();
+  const Box after = draw(square.render_on(0.5, trimmed)).covered();
+  CHECK(after.x0 == before.x0);
+  CHECK(after.x1 == before.x1);
+  CHECK(after.y0 == before.y0 - 45);
+  CHECK(after.y1 == before.y1 - 45);
+  // The dialogue was in the bottom bar.
+  Bench dialogue(kirari::subs::test::reference_script());
+  CHECK(draw(dialogue.render_on(0.5, whole)).covered().y1 > 315);
+  const SubtitleFrame line = dialogue.render_on(0.5, trimmed);
+  REQUIRE_FALSE(line.rects.empty());
+  const Box box = draw(line).covered();
+  CHECK(box.y0 > 135);
+  CHECK(box.y1 < 270);
+  // Refused: a part that is none.
+  trimmed.shown = {.top = 0.6, .bottom = 0.4};
+  CHECK_FALSE(
+      dialogue.renderer.render(dialogue.track, {.pts_us = 500'000, .target = trimmed}, dialogue.pool));
+}
+
 TEST_CASE("Rendering: a window reduced to 0×0 is refused, without computing placement", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const RenderRequest request{.pts_us = 2'500'000,

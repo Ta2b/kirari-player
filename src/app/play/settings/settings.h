@@ -128,6 +128,8 @@ struct PlaySettings : ChainSettings {
   // export), and debanding of flat areas and gradients (the export too); live.
   FinalScaler final_scaler = FinalScaler::Default;
   bool deband = false;
+  // The black bars encoded in the picture left out on screen (live/bar_trim.h), not in the export; live.
+  bool trim_bars = false;
   // Sharpness after SPAN (render/sharpen.h), from 0 to 100 %; 0: the image is not touched. Live, [upscaling]
   // sharpness in play.toml.
   int sharpness = 0;

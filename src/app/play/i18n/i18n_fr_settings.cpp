@@ -254,6 +254,7 @@ constexpr std::array kSettingsPages{
     Entry{"Contrast", "Contraste"},
     Entry{"Custom", "Personnalisé"},
     Entry{"Debanding", "Débandage"},
+    Entry{"Trim black bars", "Rogner les bandes noires"},
     Entry{"Deep blacks", "Noirs profonds"},
     Entry{"Discard changes", "Abandonner les changements"},
     Entry{"Display {:.0f} Hz", "Écran {:.0f} Hz"},

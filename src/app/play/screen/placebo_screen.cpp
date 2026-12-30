@@ -38,6 +38,7 @@
 #include "core/log.h"
 #include "core/trace.h"
 #include "core/utf8_path.h"
+#include "render/fit_picture.h"
 
 namespace kirari::app::play {
 namespace {
@@ -459,6 +460,7 @@ ComposeState PlaceboScreen::Impl::compose_state(const pl_frame& target) const {
                       .sharpness = sharpness,
                       .anime4k = anime4k_key(),
                       .sar = sample_aspect,
+                      .area = area,
                       .transfer = static_cast<int>(target.color.transfer),
                       .primaries = static_cast<int>(target.color.primaries),
                       .max_luma = target.color.hdr.max_luma,
@@ -721,6 +723,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   s.target_color = target.color;
   const RingFrame* frame = request.frame;
   s.sample_aspect = request.sample_aspect;
+  s.area = request.area;
   // The marks of the frame about to be shown first: the grade before the warp is published from its grain.
   s.take_frame_marks(frame);
   s.ready_grade();
@@ -737,9 +740,9 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
     image.planes[0].component_mapping[2] = 2;
     image.repr = pl_color_repr_rgb;
     image.color = s.frame_color();
-    image.crop = {0, 0, static_cast<float>((*tex)->params.w), static_cast<float>((*tex)->params.h)};
-    pl_rect2df_aspect_set(&target.crop, pl_rect2df_aspect(&image.crop) * static_cast<float>(s.sample_aspect),
-                          0.0F);
+    const auto [x0, y0, x1, y1] = pixels_of(s.area, (*tex)->params.w, (*tex)->params.h);
+    image.crop = {x0, y0, x1, y1};
+    target.crop = render::fit_picture(image.crop, target.crop, static_cast<float>(s.sample_aspect));
   }
 
   auto overlays = s.overlays->build(request.subtitles, request.osd.empty() ? nullptr : &request.osd, *s.osd,

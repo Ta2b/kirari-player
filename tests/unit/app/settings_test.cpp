@@ -60,6 +60,7 @@ TEST_CASE("play.toml reads back identically what it wrote", "[app][settings]") {
   s.theme = UiTheme::Breeze;
   s.final_scaler = FinalScaler::EwaLanczosSharp;
   s.deband = true;
+  s.trim_bars = true;
   s.oled_black_steps = 3.5;
   s.oled_care = false;
   s.steady_cadence = true;

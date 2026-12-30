@@ -146,6 +146,8 @@ constexpr std::array kPlayer{
     Entry{"German", "Allemand"},
     Entry{"Grade off", "Étalonnage désactivé"},
     Entry{"Grade on", "Étalonnage activé"},
+    Entry{"Black bars trimmed", "Bandes noires rognées"},
+    Entry{"No black bars found in this video", "Aucune bande noire trouvée dans cette vidéo"},
     Entry{"Hindi", "Hindi"},
     Entry{"Indonesian", "Indonésien"},
     Entry{"Interface language", "Langue de l'interface"},

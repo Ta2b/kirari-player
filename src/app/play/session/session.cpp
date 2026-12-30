@@ -164,6 +164,12 @@ void Session::set_viewer_subtitles(const ViewerSubtitles& wanted) {
   redo_subtitles();
 }
 
+void Session::set_shown_area(const ShownArea& area) {
+  if (area == area_) return;
+  area_ = area;
+  request_present();
+}
+
 void Session::redo_subtitles() {
   // The answer of the frame on screen stays until its replacement arrives: no frame without subtitles. During
   // a jump, the next frame is the one the lines are for.
