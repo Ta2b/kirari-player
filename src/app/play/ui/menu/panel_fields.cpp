@@ -154,21 +154,64 @@ bool parts(const std::string& id, int& chosen, std::span<const char* const> name
   return changed;
 }
 
+namespace {
+
+// Material 3's: a thick rail cut on both sides of an upright handle, a dot where it ends.
+void draw_cut_slider(float left, float right, ImVec2 at, ImVec4 accent) {
+  const theme::SliderShape& shape = theme::look().slider;
+  const float u = theme::unit();
+  ImDrawList* list = ImGui::GetWindowDrawList();
+  const float half = shape.rail * u * 0.5F;
+  const float cut = (shape.knob_gap + shape.knob_width * 0.5F) * u;
+  const auto part = [&](float from, float to, ImVec4 color, bool first) {
+    if (to - from < 1.0F) return;
+    const ImVec2 min{from, at.y - half};
+    const ImVec2 max{to, at.y + half};
+    const float outer = std::min(half, (to - from) * 0.5F);
+    const float inner = std::min(2.0F * u, outer);
+    const float middle = std::floor((from + to) * 0.5F);
+    list->AddRectFilled(min, {middle, max.y}, ImGui::GetColorU32(color), first ? outer : inner,
+                        ImDrawFlags_RoundCornersLeft);
+    list->AddRectFilled({middle, min.y}, max, ImGui::GetColorU32(color), first ? inner : outer,
+                        ImDrawFlags_RoundCornersRight);
+  };
+  part(left, at.x - cut, accent, true);
+  part(at.x + cut, right, theme::colors().rail, false);
+  if (right - half > at.x + cut + 2.0F * u)
+    list->AddCircleFilled({right - half, at.y}, 2.0F * u, ImGui::GetColorU32(accent));
+  const float wide = shape.knob_width * u * 0.5F;
+  list->AddRectFilled({at.x - wide, at.y - shape.knob * u * 0.5F},
+                      {at.x + wide, at.y + shape.knob * u * 0.5F}, ImGui::GetColorU32(accent), wide);
+}
+
+}  // namespace
+
 void draw_slider(ImVec2 rail_min, ImVec2 rail_max, float ratio, float grab, bool hovered, bool held) {
   const theme::SliderShape& shape = theme::look().slider;
   const float u = theme::unit();
   const bool off = greyed();
-  const ImVec4 accent = off ? theme::colors().text_disabled : theme::accent();
+  const ImVec4 accent = off             ? theme::colors().text_disabled
+                        : shape.neutral ? theme::colors().text
+                                        : theme::accent();
   ImDrawList* list = ImGui::GetWindowDrawList();
   const float middle = std::round((rail_min.y + rail_max.y) * 0.5F);
   const float half = shape.rail * u * 0.5F;
   const float x = rail_min.x + grab * 0.5F + (rail_max.x - rail_min.x - grab) * std::clamp(ratio, 0.0F, 1.0F);
+  if (shape.knob_gap > 0.0F) return draw_cut_slider(rail_min.x, rail_max.x, {x, middle}, accent);
   list->AddRectFilled({rail_min.x, middle - half}, {rail_max.x, middle + half},
                       ImGui::GetColorU32(theme::colors().rail), half);
   if (shape.filled && x > rail_min.x + half * 2.0F)
     list->AddRectFilled({rail_min.x, middle - half}, {x, middle + half}, ImGui::GetColorU32(accent), half);
   const float grown = held ? 0.96F : hovered ? 1.08F : 1.0F;
   const float radius = shape.knob * u * 0.5F * (shape.inner > 0.0F ? 1.0F : grown);
+  if (shape.knob_width > 0.0F) {
+    const float wide = shape.knob_width * u * 0.5F * grown;
+    list->AddRectFilled({x - wide - 0.5F * u, middle - radius}, {x + wide + 0.5F * u, middle + radius + u},
+                        ImGui::GetColorU32({0, 0, 0, 0.30F}), radius);
+    list->AddRectFilled({x - wide, middle - radius}, {x + wide, middle + radius},
+                        ImGui::GetColorU32(shape.knob_color), radius);
+    return;
+  }
   if (!shape.accented)
     list->AddCircleFilled({x, middle + 0.5F * u}, radius + 0.5F * u, ImGui::GetColorU32({0, 0, 0, 0.30F}));
   list->AddCircleFilled({x, middle}, radius, ImGui::GetColorU32(shape.accented ? accent : shape.knob_color));

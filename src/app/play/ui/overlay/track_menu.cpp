@@ -14,6 +14,7 @@
 #include "app/play/session/tracks.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/theme.h"
+#include "app/play/ui/theme_icons.h"
 
 namespace kirari::app::play::overlay {
 
@@ -42,7 +43,9 @@ void push_line_gap() {
 }
 
 // How far the texts stand from the menu's edge: the accent bar of the current line stands before its text.
+// A tick has its own column.
 float text_inset() {
+  if (theme::look().menu_check) return 26.0F * theme::unit();
   return theme::current() == UiTheme::Classic ? 0.0F : 8.0F * theme::unit();
 }
 
@@ -58,16 +61,21 @@ void heading(const char* text) {
 // therefore drawn apart, without interpretation. aside: in grey at the right edge.
 bool line(const std::string& text, bool chosen, const std::string& aside = {}) {
   const float width = ImGui::GetContentRegionAvail().x;
-  const bool pressed = panel::option("##line", chosen);
+  const bool tick = theme::look().menu_check;
+  const bool pressed = panel::option("##line", chosen && !tick);
   if (chosen && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
   const theme::Palette& c = theme::colors();
   const bool hovered = ImGui::IsItemHovered();
-  const bool dark_ink = hovered && (!chosen || c.chosen_hover.w * c.chosen_hover.x > 0.99F);
-  const ImVec4 ink = dark_ink ? c.on_item_hover : chosen ? c.on_chosen : c.text;
+  const bool dark_ink = hovered && (!chosen || tick || c.chosen_hover.w * c.chosen_hover.x > 0.99F);
+  const ImVec4 ink = dark_ink ? c.on_item_hover : chosen && !tick ? c.on_chosen : c.text;
   const float y = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y - ImGui::GetFontSize()) * 0.5F;
   const float inset = text_inset();
   const float left = ImGui::GetItemRectMin().x + ImGui::GetStyle().ItemSpacing.x * 0.5F;
   ImDrawList* list = ImGui::GetWindowDrawList();
+  if (tick && chosen)
+    draw_icon(list, Icon::Check,
+              {left + inset * 0.5F - 2.0F * theme::unit(), y + ImGui::GetFontSize() * 0.5F},
+              16.0F * theme::unit(), ImGui::GetColorU32(ink));
   list->AddText({left + inset, y}, ImGui::GetColorU32(ink), text.data(), text.data() + text.size());
   if (!aside.empty())
     list->AddText({left + width - inset - ImGui::CalcTextSize(aside.c_str()).x, y},
@@ -80,7 +88,7 @@ float widest_of(const std::vector<TrackEntry>& entries) {
   for (const TrackEntry& entry : entries)
     widest =
         std::max(widest, ImGui::CalcTextSize(entry.label.data(), entry.label.data() + entry.label.size()).x);
-  return widest + 16.0F * theme::unit();
+  return widest + text_inset() + 16.0F * theme::unit();
 }
 
 void track_lines(const std::vector<TrackEntry>& entries, std::optional<int> selected,
@@ -135,7 +143,7 @@ void chapter_menu(Overlay& o, float left, float bottom) {
   float widest = 0.0F;
   for (const ChapterMark& chapter : o.view.chapters)
     widest = std::max(widest, ImGui::CalcTextSize((chapter.title + "    00:00:00").c_str()).x);
-  place_menu(o, widest + o.px(16.0F), left, bottom, 0.0F);
+  place_menu(o, widest + text_inset() + o.px(16.0F), left, bottom, 0.0F);
   if (!ImGui::BeginPopup(kChapterMenu)) return;
   push_line_gap();
   heading(i18n::tr("Chapters"));

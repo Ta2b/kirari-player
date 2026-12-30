@@ -179,17 +179,26 @@ void SettingsPanel::draw_backdrop(const Layout& at, float scale) const {
     list->AddLine({at.page_left, at.top + at.header}, {at.right, at.top + at.header}, line);
     return;
   }
-  if (look.side_inset > 0.0F) {
-    // A pane laid on the window, its rim lit from above.
-    const float in = look.side_inset * scale;
-    const float inner = std::max(round - in, 0.0F);
-    const Ends box{{at.left + in, at.top + in}, {at.side_right - in, at.bottom - in}};
+  if (look.panel.on()) {
     // Over glass, only what navigates is glass: the settings are read on a plain ground.
-    if (look.panel.on())
-      rounded_side(list, {{at.page_left, at.top}, {at.right, at.bottom}}, c.page, round,
-                   ImDrawFlags_RoundCornersRight);
-    list->AddRectFilled(box.min, box.max, ImGui::GetColorU32(c.side), inner);
-    list->AddRect(box.min, box.max, line, inner);
+    rounded_side(list, {{at.left, at.top}, {at.side_right, at.bottom}}, c.side, round,
+                 ImDrawFlags_RoundCornersLeft);
+    rounded_side(list, {{at.page_left, at.top}, {at.right, at.bottom}}, c.page, round,
+                 ImDrawFlags_RoundCornersRight);
+    list->AddLine({at.side_right, at.top}, {at.side_right, at.bottom}, line);
+  } else if (look.close == theme::Close::Caption) {
+    // WinUI's content layer: a lighter sheet on the window, rounded where it meets the title bar and the
+    // column.
+    const Ends sheet{{at.page_left, body}, {at.right, at.bottom}};
+    const float corner = 8.0F * scale;
+    list->PushClipRect(sheet.min, sheet.max, true);
+    list->AddRectFilled(sheet.min, {sheet.max.x, sheet.max.y - round}, ImGui::GetColorU32(c.page), corner,
+                        ImDrawFlags_RoundCornersTopLeft);
+    list->AddRectFilled({sheet.min.x, sheet.max.y - round}, sheet.max, ImGui::GetColorU32(c.page), round,
+                        ImDrawFlags_RoundCornersBottomRight);
+    list->AddRect(sheet.min, {sheet.max.x + corner, sheet.max.y + corner}, line, corner,
+                  ImDrawFlags_RoundCornersTopLeft, std::max(1.0F, scale));
+    list->PopClipRect();
   } else if (std::abs(c.side.x - c.page.x) > 0.001F) {
     const bool bar = at.bar > 0.0F;
     rounded_side(list, {{at.left, body}, {at.side_right, at.bottom}}, c.side, round,
@@ -248,6 +257,7 @@ void SettingsPanel::draw_list_item(int index, float width, float scale, bool com
     return;
   }
   const std::string name = ellipsize(flat_name(index), at.x + width - x - 6.0F * scale);
+  const TitleFont font(1.0F, on && look.chosen_strong);
   list->AddText({x, std::round(middle - ImGui::GetFontSize() * 0.5F)}, ImGui::GetColorU32(ink), name.c_str());
 }
 
@@ -275,18 +285,16 @@ void SettingsPanel::draw_side_title(const Layout& at, float scale) const {
 bool SettingsPanel::draw_list_nav(const Layout& at, float scale) {
   const theme::Look& look = theme::look();
   const theme::Palette& c = theme::colors();
-  const float in = look.side_inset * scale;
   // Under a title bar, the pages start at once.
   const float list_top = at.bar > 0.0F ? at.top + at.bar + 4.0F * scale : at.top + at.header;
-  if (at.bar <= 0.0F) drag_strip("##side_strip", {at.left + in, at.top + in}, {at.side_right, list_top});
+  if (at.bar <= 0.0F) drag_strip("##side_strip", {at.left, at.top}, {at.side_right, list_top});
   draw_side_title(at, scale);
   const bool closed = draw_side_close(at, scale);
   draw_side_undo(at, scale);
   const float pad = 8.0F * scale;
-  ImGui::SetCursorScreenPos({at.left + in + at.edge, list_top});
+  ImGui::SetCursorScreenPos({at.left + at.edge, list_top});
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, 4.0F * scale));
-  ImGui::BeginChild("##categories",
-                    {at.side_right - at.left - 2.0F * in - at.edge, at.bottom - list_top - in - at.side_foot},
+  ImGui::BeginChild("##categories", {at.side_right - at.left - at.edge, at.bottom - list_top - at.side_foot},
                     ImGuiChildFlags_AlwaysUseWindowPadding);
   ImGui::PopStyleVar();
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 2.0F * scale));
@@ -310,7 +318,6 @@ bool SettingsPanel::draw_list_nav(const Layout& at, float scale) {
   const ImVec2 max{min.x + width, lit + look.side_item * scale};
   const float round = ImGui::GetStyle().SelectableRounding;
   list->AddRectFilled(min, max, ImGui::GetColorU32(c.chosen), round);
-  if (look.mark == theme::Mark::Outline) list->AddRect(min, max, ImGui::GetColorU32(theme::accent()), round);
   if (look.mark == theme::Mark::Bar) {
     const float middle = (min.y + max.y) * 0.5F;
     list->AddRectFilled({min.x, middle - 8.0F * scale}, {min.x + 3.0F * scale, middle + 8.0F * scale},

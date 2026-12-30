@@ -1,5 +1,5 @@
-// macOS's playback bar, after QuickTime Player: a dark rounded pane floating over the video, the transport in
-// its middle; the title in a capsule of its own.
+// macOS's playback bar, after QuickTime Player before Liquid Glass: a dark rounded pane floating over the
+// video, the transport in its middle, and the title where the window has its own.
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -25,8 +25,8 @@ constexpr ImVec4 kLit = theme::rgb(0xFFFFFF, 0.14F);
 
 // Dark enough to read white on any picture.
 constexpr Panel kPane{.fill = theme::rgb(0x101014, 0.60F),
-                      .edge = theme::rgb(0xFFFFFF, 0.46F),
-                      .round = 30.0F,
+                      .edge = theme::rgb(0xFFFFFF, 0.30F),
+                      .round = 14.0F,
                       .shadow = 22.0F,
                       .lit = true};
 
@@ -41,33 +41,28 @@ float needed(const Overlay& o, const Acts& acts) {
   return o.px(2.0F * (std::max(left, right) + around + kPlay * 0.5F + kPad + 4.0F));
 }
 
-// The title and its chapter, at the top left.
-void draw_title_capsule(Overlay& o) {
-  const TextLook title{.size = 0.9F, .strong = true};
-  const float pad = o.px(18.0F);
-  const float left = o.px(16.0F);
-  const float top = o.px(14.0F);
-  const float height = o.px(40.0F);
-  const float room = o.screen.x - 2.0F * (left + pad);
-  const float chapter = chapter_width(o, {}, o.px(9.0F), 0.88F);
+// The title and its chapter in the middle of the top edge, as in a title bar.
+void draw_title(Overlay& o) {
+  shade(o, 0.0F, o.px(76.0F), {{0.0F, 0.62F}, {0.35F, 0.42F}, {0.7F, 0.15F}, {1.0F, 0.0F}});
+  const TextLook title{.size = 0.93F, .strong = true, .shadow = true};
+  const float cy = o.px(20.0F);
+  const float height = o.px(28.0F);
+  const float room = o.screen.x - o.px(40.0F);
+  const float pad = o.px(8.0F);
+  const float chapter = chapter_width(o, {}, pad, 0.88F);
   const bool both = chapter > 0.0F && room - chapter > o.px(160.0F);
   const std::string name = title_in(o, both ? room - chapter : room, title);
   if (name.empty()) return;
-  const float wide = text_width(name, title) + 2.0F * pad + (both ? chapter - o.px(6.0F) : 0.0F);
-  begin_zone(o, "##title", {left, top}, {left + wide, top + height});
-  o.pen.list->PushClipRectFullScreen();
-  Panel capsule = kPane;
-  capsule.round = 20.0F;
-  capsule.shadow = 12.0F;
-  draw_panel(o, o.pen.list, {left, top}, {left + wide, top + height}, capsule);
-  o.pen.list->PopClipRect();
-  const float written = draw_text(o, {left + pad, top + height * 0.5F}, name, title);
+  const float written = text_width(name, title);
+  const float wide = written + (both ? chapter : 0.0F);
+  const float left = std::round((o.screen.x - wide) * 0.5F);
+  begin_zone(o, "##title", {left, cy - height * 0.5F}, {left + wide, cy + height * 0.5F});
+  draw_text(o, {left, cy}, name, title);
   if (both) {
-    Face face{.size = 30.0F, .round = 15.0F, .lit = kLit};
-    face.ink = theme::rgb(0xFFFFFF, 0.72F);
-    // The menu of the chapters opens under the capsule: there is no room above.
-    chapter_button(o, {left + pad + written + o.px(4.0F), top + height * 0.5F}, chapter, face, o.px(9.0F),
-                   0.88F, top + height + o.px(8.0F));
+    Face face{.size = 26.0F, .round = 6.0F, .lit = kLit};
+    face.ink = theme::rgb(0xFFFFFF, 0.76F);
+    // The menu of the chapters opens under the title: there is no room above.
+    chapter_button(o, {left + written, cy}, chapter, face, pad, 0.88F, cy + height * 0.5F + o.px(8.0F));
   }
   end_zone(o);
 }
@@ -75,7 +70,7 @@ void draw_title_capsule(Overlay& o) {
 }  // namespace
 
 void draw_macos(Overlay& o) {
-  draw_title_capsule(o);
+  draw_title(o);
   const float wide = std::min(o.px(kWidest), o.screen.x - o.px(32.0F));
   const float left = (o.screen.x - wide) * 0.5F;
   const ImVec2 min{std::round(left), o.screen.y - o.px(kFoot + kHeight)};

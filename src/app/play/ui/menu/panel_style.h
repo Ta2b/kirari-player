@@ -482,7 +482,7 @@ bool dolphin_slider(const char* id, const std::string& value, const std::string&
     ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, mid - 1.5F * unit),
                                               ImVec2(at.x + width, mid + 1.5F * unit),
                                               ImGui::GetColorU32(ImGuiCol_FrameBgActive), 2.0F * unit);
-  const float grab = (classic ? 10.0F : theme::look().slider.knob) * unit;
+  const float grab = (classic ? 10.0F : theme::look().slider.grab()) * unit;
   ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
   ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0, 0, 0, 0));
   ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0, 0, 0, 0));

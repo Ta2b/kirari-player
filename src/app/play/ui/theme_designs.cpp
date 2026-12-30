@@ -136,7 +136,7 @@ Design fluent(AccentColor color) {
   const Accent accent = accent_from(Hues{.own = rgb(0x26B8FF), .blue = rgb(0x7A9DFF)}.of(color));
   Design d{.palette = {.window = rgb(0x202020),
                        .side = rgb(0x202020),
-                       .page = rgb(0x262626),
+                       .page = rgb(0x272727),
                        .popup = rgb(0x2C2C2C),
                        .surface = rgb(0x313131),
                        .raised = rgb(0x3D3D3D),
@@ -168,9 +168,11 @@ Design fluent(AccentColor color) {
                     .row_round = 4.0F,
                     .frame_edge = 1.0F,
                     .window_edge = 1.0F,
-                    .side_item = 34.0F,
-                    .header = 54.0F,
-                    .title = 2.0F,
+                    .side_item = 32.0F,
+                    .header = 62.0F,
+                    .title = 1.9F,
+                    .title_bar = 40.0F,
+                    .close = Close::Caption,
                     .undo = UndoAt::Side,
                     .row_least = 64.0F,
                     .row_gap = 4.0F,
@@ -178,6 +180,7 @@ Design fluent(AccentColor color) {
                     .describes = true}};
   d.look.list_least = 120.0F;
   d.look.block_names = true;
+  d.look.toggle_words = true;
   d.look.knob = {.width = 40.0F,
                  .height = 20.0F,
                  .border = 1.0F,
@@ -213,9 +216,9 @@ Design fluent(AccentColor color) {
                  .message_round = 6.0F};
   // Acrylic: a wide blur, a tint and a fine noise.
   d.look.bar = {.spread = 30.0F,
-                .shadow = 14.0F,
-                .tint = rgb(0x202020, 0.80F),
+                .tint = rgb(0x202020, 0.72F),
                 .saturation = 1.3F,
+                .brightest = 0.45F,
                 .grain = 0.02F,
                 .plain = rgb(0x202020, 0.92F),
                 .edge = white(0.10F)};
@@ -300,6 +303,7 @@ Design material(AccentColor color) {
                     .header = 68.0F,
                     .title = 2.0F,
                     .title_strong = false,
+                    .close = Close::Disc,
                     .undo = UndoAt::Side,
                     .page_pad = 16.0F,
                     .row_least = 64.0F,
@@ -317,7 +321,8 @@ Design material(AccentColor color) {
                  .edge = rgb(t.outline),
                  .knob = rgb(t.outline),
                  .knob_lit = rgb(t.on_primary)};
-  d.look.slider = {.rail = 4.0F, .knob = 16.0F, .filled = true};
+  d.look.menu_check = true;
+  d.look.slider = {.rail = 14.0F, .knob = 34.0F, .knob_width = 4.0F, .knob_gap = 6.0F};
   d.look.segments = {.gap = 2.0F,
                      .round = 18.0F,
                      .part = 8.0F,
@@ -403,10 +408,10 @@ Design minimal(AccentColor color) {
                  .lit = kWhite,
                  .ink_lit = kBlack,
                  .edge_width = 0.0F,
-                 .round = 0.0F,
+                 .round = 4.0F,
                  .text_size = 1.05F,
                  .pad = {16.0F, 12.0F},
-                 .message_round = 0.0F};
+                 .message_round = 4.0F};
   return d;
 }
 
@@ -476,6 +481,7 @@ Design adwaita(AccentColor color) {
                  .edge = kNone,
                  .knob = rgb(0xD8D8DB),
                  .knob_lit = kWhite};
+  d.look.menu_check = true;
   d.look.slider = {
       .rail = 8.0F, .knob = 20.0F, .filled = true, .accented = false, .knob_color = rgb(0xE8E8EA)};
   d.look.segments = {.gap = 2.0F,
@@ -501,26 +507,28 @@ Design adwaita(AccentColor color) {
 // --- Salon ---
 
 Design salon(AccentColor color) {
-  const Accent accent = accent_from(Hues{.own = rgb(0xE50914)}.of(color));
-  Design d{.palette = {.window = rgb(0x0B0C10),
-                       .side = rgb(0x0B0C10),
-                       .page = rgb(0x0B0C10),
-                       .popup = rgb(0x1B1D24),
+  // The red is for what was watched and for the logo: what is pressed or read is white.
+  Accent accent = accent_from(Hues{.own = rgb(0xE50914)}.of(color));
+  accent.text = kWhite;
+  Design d{.palette = {.window = rgb(0x000000),
+                       .side = rgb(0x000000),
+                       .page = rgb(0x000000),
+                       .popup = rgb(0x0C0C0C),
                        .surface = kNone,
-                       .raised = rgb(0x2A2C33),
-                       .raised_hover = rgb(0x3B3E47),
-                       .raised_active = rgb(0x4D505B),
-                       .rail = rgb(0x4D505B),
-                       .line = white(0.11F),
+                       .raised = rgb(0x262626),
+                       .raised_hover = rgb(0x3A3A3A),
+                       .raised_active = rgb(0x4D4D4D),
+                       .rail = rgb(0x4D4D4D),
+                       .line = white(0.18F),
                        .text = kWhite,
-                       .text_secondary = rgb(0xC3C6CF),
-                       .text_disabled = rgb(0x8E929E),
-                       .heading = rgb(0xC3C6CF),
+                       .text_secondary = rgb(0xC4C4C4),
+                       .text_disabled = rgb(0x919191),
+                       .heading = rgb(0xC4C4C4),
                        .chosen = white(0.16F),
                        .chosen_hover = white(0.24F),
                        .on_chosen = kWhite,
-                       .item_hover = white(0.10F),
-                       .on_item_hover = kWhite,
+                       .item_hover = kWhite,
+                       .on_item_hover = kBlack,
                        .good = rgb(0x5FD98A),
                        .warn = rgb(0xFFCF6B)},
            .accent = accent,
@@ -529,9 +537,9 @@ Design salon(AccentColor color) {
                     .place = Place::Full,
                     .toggle = Toggle::Switch,
                     .window_round = 16.0F,
-                    .popup_round = 12.0F,
+                    .popup_round = 10.0F,
                     .frame_round = 10.0F,
-                    .item_round = 10.0F,
+                    .item_round = 8.0F,
                     .group_round = 12.0F,
                     .row_round = 12.0F,
                     .frame_pad = {14.0F, 7.0F},
@@ -556,8 +564,10 @@ Design salon(AccentColor color) {
                  .track = white(0.28F),
                  .edge = kNone,
                  .knob = kWhite,
-                 .knob_lit = rgb(0x0B0C10)};
-  d.look.slider = {.rail = 6.0F, .knob = 20.0F, .filled = true, .accented = false, .knob_color = kWhite};
+                 .knob_lit = rgb(0x000000)};
+  d.look.menu_check = true;
+  d.look.slider = {
+      .rail = 6.0F, .knob = 20.0F, .filled = true, .accented = false, .neutral = true, .knob_color = kWhite};
   d.look.segments = {.gap = 2.0F,
                      .pad = 3.0F,
                      .round = 12.0F,
@@ -565,14 +575,14 @@ Design salon(AccentColor color) {
                      .track = white(0.10F),
                      .rest = kNone,
                      .lit = kWhite,
-                     .on_lit = rgb(0x0B0C10)};
+                     .on_lit = rgb(0x000000)};
   d.look.skip = {.fill = kWhite,
                  .edge = kNone,
-                 .ink = rgb(0x0B0C10),
-                 .lit = rgb(0xDADCE2),
-                 .ink_lit = rgb(0x0B0C10),
+                 .ink = rgb(0x000000),
+                 .lit = rgb(0xD9D9D9),
+                 .ink_lit = rgb(0x000000),
                  .edge_width = 0.0F,
-                 .round = 6.0F,
+                 .round = 30.0F,
                  .text_size = 1.25F,
                  .pad = {30.0F, 16.0F},
                  .message_round = 6.0F};
@@ -581,27 +591,28 @@ Design salon(AccentColor color) {
 
 // --- macOS ---
 
+// Sequoia, the last one before Liquid Glass: flat greys, small switches, round knobs.
 Design macos(AccentColor color) {
-  Accent accent = accent_from(Hues{.own = rgb(0x0091FF)}.of(color));
+  Accent accent = accent_from(Hues{.own = rgb(0x0A84FF)}.of(color));
   accent.on = color == AccentColor::Theme ? kWhite : accent.on;
-  Design d{.palette = {.window = rgb(0x1D1D20),
-                       .side = rgb(0x2B2B2F),
-                       .page = rgb(0x1D1D20),
-                       .popup = with_alpha(rgb(0x26262A), 0.97F),
-                       .surface = rgb(0x2A2A2D),
-                       .raised = rgb(0x3F3F42),
+  Design d{.palette = {.window = rgb(0x1E1E20),
+                       .side = rgb(0x2A2A2D),
+                       .page = rgb(0x1E1E20),
+                       .popup = with_alpha(rgb(0x2A2A2D), 0.98F),
+                       .surface = rgb(0x272729),
+                       .raised = rgb(0x414144),
                        .raised_hover = rgb(0x4E4E51),
                        .raised_active = rgb(0x5E5E61),
-                       .rail = rgb(0x5B5B5E),
-                       .line = white(0.14F),
+                       .rail = rgb(0x515154),
+                       .line = white(0.11F),
                        .text = kWhite,
-                       .text_secondary = white(0.70F),
-                       .text_disabled = white(0.52F),
+                       .text_secondary = white(0.66F),
+                       .text_disabled = white(0.50F),
                        .heading = kWhite,
                        .chosen = accent.deep,
                        .chosen_hover = mix(accent.deep, kWhite, 0.12F),
                        .on_chosen = kWhite,
-                       .item_hover = white(0.12F),
+                       .item_hover = white(0.10F),
                        .on_item_hover = kWhite,
                        .good = rgb(0x30D158),
                        .warn = rgb(0xFFD257)},
@@ -610,29 +621,82 @@ Design macos(AccentColor color) {
                     .rows = Rows::Cards,
                     .place = Place::Centre,
                     .toggle = Toggle::Switch,
-                    .window_round = 26.0F,
-                    .popup_round = 18.0F,
-                    .frame_round = 15.0F,
-                    .item_round = 11.0F,
-                    .group_round = 16.0F,
-                    .frame_pad = {13.0F, 6.0F},
+                    .window_round = 11.0F,
+                    .popup_round = 7.0F,
+                    .frame_round = 6.0F,
+                    .item_round = 5.0F,
+                    .group_round = 7.0F,
+                    .frame_pad = {10.0F, 4.0F},
                     .window_edge = 1.0F,
-                    .side_width = 236.0F,
-                    .side_item = 34.0F,
+                    .side_width = 222.0F,
+                    .side_item = 32.0F,
                     .header = 52.0F,
-                    .title = 1.6F,
+                    .title = 1.12F,
                     .close = Close::Lights,
-                    .row_least = 50.0F,
-                    .row_pad = 14.0F,
-                    .panel_width = 900.0F,
+                    .page_pad = 20.0F,
+                    .row_least = 44.0F,
+                    .row_pad = 12.0F,
+                    .panel_width = 860.0F,
                     .panel_height = 660.0F,
                     .describes = true}};
   d.look.updown = true;
+  d.look.flat_lists = true;
   d.look.tiles = true;
-  d.look.side_inset = 8.0F;
-  d.look.block_gap = 10.0F;
-  d.look.knob = {.width = 52.0F,
-                 .height = 26.0F,
+  d.look.page_trail = true;
+  d.look.block_gap = 12.0F;
+  d.look.knob = {.width = 32.0F,
+                 .height = 18.0F,
+                 .knob_off = 16.0F,
+                 .knob_on = 16.0F,
+                 .track = white(0.22F),
+                 .edge = kNone,
+                 .knob = rgb(0xD6D6D8),
+                 .knob_lit = kWhite};
+  d.look.menu_check = true;
+  d.look.slider = {
+      .rail = 4.0F, .knob = 18.0F, .filled = true, .accented = false, .knob_color = rgb(0xE6E6E8)};
+  d.look.segments = {.gap = 0.0F,
+                     .pad = 1.0F,
+                     .round = 6.0F,
+                     .part = 5.0F,
+                     .track = rgb(0x38383B),
+                     .rest = kNone,
+                     .lit = rgb(0x6A6A6E),
+                     .on_lit = kWhite};
+  d.look.skip = {.fill = rgb(0x1E1E20, 0.86F),
+                 .edge = white(0.18F),
+                 .ink = kWhite,
+                 .lit = rgb(0x46464A, 0.94F),
+                 .ink_lit = kWhite,
+                 .round = 8.0F,
+                 .text_size = 1.08F,
+                 .pad = {20.0F, 12.0F},
+                 .message_round = 10.0F};
+  return d;
+}
+
+// --- Glass ---
+
+// macOS 27: a window of one radius, its column over its whole height, capsules for what is pressed. What
+// floats over the video bends and blurs it. The text stays white, so the glass never lets through more light
+// than white text can stand on (WCAG contrast of 4.5).
+Design glass(AccentColor color) {
+  Design d = macos(color);
+  d.look.window_round = 18.0F;
+  d.look.popup_round = 14.0F;
+  d.look.frame_round = 14.0F;
+  d.look.item_round = 8.0F;
+  d.look.group_round = 13.0F;
+  d.look.frame_pad = {13.0F, 5.0F};
+  d.look.side_width = 232.0F;
+  d.look.side_item = 34.0F;
+  d.look.panel_width = 900.0F;
+  d.look.row_least = 48.0F;
+  d.look.row_pad = 14.0F;
+  d.look.capsules = true;
+  d.look.chosen_strong = true;
+  d.look.knob = {.width = 50.0F,
+                 .height = 24.0F,
                  .knob_off = 20.0F,
                  .knob_on = 20.0F,
                  .knob_width = 30.0F,
@@ -640,50 +704,45 @@ Design macos(AccentColor color) {
                  .edge = kNone,
                  .knob = kWhite,
                  .knob_lit = kWhite};
-  d.look.slider = {.rail = 6.0F, .knob = 18.0F, .filled = true, .accented = false, .knob_color = kWhite};
+  d.look.slider = {.rail = 5.0F,
+                   .knob = 16.0F,
+                   .knob_width = 24.0F,
+                   .filled = true,
+                   .accented = false,
+                   .knob_color = kWhite};
   d.look.segments = {.gap = 0.0F,
                      .pad = 2.0F,
                      .round = 16.0F,
                      .part = 14.0F,
-                     .track = rgb(0x3F3F42),
+                     .track = white(0.12F),
                      .rest = kNone,
-                     .lit = rgb(0x69696C),
+                     .lit = white(0.28F),
                      .on_lit = kWhite};
-  d.look.skip = {.fill = rgb(0x101014, 0.62F),
-                 .edge = white(0.36F),
-                 .ink = kWhite,
-                 .lit = rgb(0x4A4A52, 0.78F),
-                 .ink_lit = kWhite,
-                 .round = 24.0F,
-                 .text_size = 1.1F,
-                 .pad = {22.0F, 13.0F}};
-  return d;
-}
-
-// --- Glass ---
-
-// macOS's shapes, cut in glass: what floats over the video bends and blurs it. The text stays white, so the
-// glass never lets through more light than white text can stand on (WCAG contrast of 4.5).
-Design glass(AccentColor color) {
-  Design d = macos(color);
+  d.look.skip.fill = rgb(0x101014, 0.62F);
+  d.look.skip.edge = white(0.36F);
+  d.look.skip.lit = rgb(0x4A4A52, 0.78F);
+  d.look.skip.round = 24.0F;
+  d.look.skip.pad = {22.0F, 13.0F};
+  d.look.skip.message_round = 99.0F;
   constexpr ImVec4 kInk = rgb(0x141418);
-  d.look.bar = {.spread = 9.0F,
-                .lens = 20.0F,
-                .shadow = 22.0F,
+  d.look.bar = {.spread = 7.0F,
+                .lens = 18.0F,
+                .shadow = 18.0F,
                 .tint = with_alpha(kInk, 0.16F),
                 .saturation = 1.45F,
                 .brightest = 0.21F,
                 .rim = 1.0F,
                 .plain = rgb(0x101014, 0.60F)};
   d.look.menus = d.look.bar;
-  d.look.menus.spread = 16.0F;
-  d.look.menus.lens = 16.0F;
-  d.look.menus.tint = with_alpha(kInk, 0.42F);
+  d.look.menus.spread = 14.0F;
+  d.look.menus.lens = 18.0F;
+  d.look.menus.tint = with_alpha(kInk, 0.22F);
   d.look.menus.plain = rgb(0x26262A, 0.98F);
   d.look.panel = d.look.menus;
-  d.look.panel.spread = 30.0F;
-  d.look.panel.lens = 24.0F;
+  d.look.panel.spread = 34.0F;
+  d.look.panel.lens = 12.0F;
   d.look.panel.shadow = 44.0F;
+  d.look.panel.rim = 0.4F;  // its page covers most of it
   d.look.panel.tint = with_alpha(kInk, 0.55F);
   d.look.panel.plain = rgb(0x1D1D20);
   // Over a blurred picture, the steps are veils of white and not greys.
@@ -695,9 +754,7 @@ Design glass(AccentColor color) {
   d.palette.raised_hover = white(0.22F);
   d.palette.raised_active = white(0.30F);
   d.palette.rail = white(0.24F);
-  d.palette.line = white(0.16F);
-  d.look.segments.track = white(0.12F);
-  d.look.segments.lit = white(0.28F);
+  d.palette.line = white(0.14F);
   return d;
 }
 
@@ -731,7 +788,6 @@ Design breeze(AccentColor color) {
            .look = {.nav = Nav::List,
                     .rows = Rows::Cards,
                     .place = Place::Centre,
-                    .mark = Mark::Outline,
                     .toggle = Toggle::Switch,
                     .window_round = 6.0F,
                     .popup_round = 6.0F,
@@ -765,6 +821,7 @@ Design breeze(AccentColor color) {
                  .knob = rgb(0x31353A),
                  .knob_lit = rgb(0x31353A),
                  .ring = rgb(0xDFE3E6)};
+  d.look.menu_check = true;
   d.look.slider = {.rail = 6.0F,
                    .knob = 18.0F,
                    .filled = true,

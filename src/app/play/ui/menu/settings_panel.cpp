@@ -61,6 +61,7 @@ void SettingsPanel::open(const PlaySettings& running) {
   seen_ = running;
   history_.reset(running);
   engine_draft_.reset();
+  trail_.clear();
   if (calibration_) calibration_->copied.clear();
 }
 

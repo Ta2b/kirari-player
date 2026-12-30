@@ -11,6 +11,10 @@ General > Theme sets the whole interface: Classic (Kirari's own, the default), F
 Living room, macOS, Liquid Glass and Breeze. It applies live, like the accent and the font. What the menu says does not
 depend on it: one list of pages (`kPages`), one text per setting, nine ways to draw them.
 
+Each one follows a real interface, named at the top of `ui/theme.h`, of its bar (`ui/overlay`) and of its home page
+(`ui/home`): compare with that one before changing a shape. macOS is the version before Liquid Glass (15), Liquid
+Glass is 27.
+
 - `ui/theme.h` describes a theme: `Palette`, `Accent` and `Look` (where the panel opens and closes, where undo stands,
   the shape of a row, a switch, a slider, a list of pages). `theme_designs.cpp` holds the nine, one function each.
 - `ui/menu/panel_rows`, `panel_toggle` and `panel_fields` draw the rows, switches and fields from the `Look`,

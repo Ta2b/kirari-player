@@ -273,6 +273,37 @@ TEST_CASE("Theme: the settings close by their button, wherever the theme puts it
   }
 }
 
+TEST_CASE("Theme: Apple's two go back and forth through the pages seen", "[app][ui][theme]") {
+  const UiTheme theme = GENERATE(UiTheme::MacOS, UiTheme::Glass);
+  CAPTURE(label(theme));
+  ThemedPlayer player(1440, 810, 100, theme);
+  player.ui().open_settings();
+  player.play();
+  // A page is told by one of its groups, each a window of its own.
+  const auto shows = [](std::string_view group) {
+    return std::ranges::any_of(ImGui::GetCurrentContext()->Windows, [&](const ImGuiWindow* window) {
+      return window->WasActive && std::string_view(window->Name).contains(group);
+    });
+  };
+  player.press("Image");
+  REQUIRE(shows("/Colors"));
+  player.press("Subtitles");
+  REQUIRE(shows("/Placement"));
+  player.press("##back");
+  CHECK(shows("/Colors"));
+  player.press("##back");
+  CHECK_FALSE(shows("/Colors"));  // Video, where the menu opened
+  player.press("##back");         // nothing before it
+  player.press("##forth");
+  CHECK(shows("/Colors"));
+  // A page picked from the list starts a new way forth.
+  player.press("Export");
+  player.press("##forth");
+  CHECK_FALSE(shows("/Placement"));
+  player.press("##back");
+  CHECK(shows("/Colors"));
+}
+
 TEST_CASE("Theme: Material's bar ends beside its settings and comes back after them", "[app][ui][theme]") {
   ThemedPlayer player(1440, 810, 100, UiTheme::Material);
   const float whole = shown_window("##controls")->Size.x;
@@ -303,7 +334,7 @@ TEST_CASE("Theme: the menu of the picture enhancements is whole, and leads to it
   const ImGuiWindow* menu = ImGui::GetCurrentContext()->OpenPopupStack.front().Window;
   REQUIRE(menu != nullptr);
   CHECK(menu->Size.x - 2.0F * std::max(menu->WindowPadding.x, 18.0F) >= name + 168.0F + 8.0F);
-  // A name that runs over the next tile takes its glass away.
+  // A name that runs over the next tile takes its glass away; so do the lenses in the middle of the picture.
   CHECK(plan_glass(*ImGui::GetDrawData(), true).plain.empty());
 }
 
