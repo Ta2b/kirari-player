@@ -342,7 +342,7 @@ Acts available(const ControlsView& view, const UiLook& look) {
   }
   if (look.settings != nullptr && look.choices != nullptr) acts.add(Act::Picture);
   if (!look.tracks.audio.empty()) acts.add(Act::Audio);
-  if (!look.tracks.subtitles.empty()) acts.add(Act::Subtitles);
+  acts.add(Act::Subtitles);  // without a track too: its menu adds one
   return acts;
 }
 

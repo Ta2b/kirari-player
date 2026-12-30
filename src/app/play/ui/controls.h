@@ -9,6 +9,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -110,6 +111,18 @@ std::int64_t time_at(double fraction, std::int64_t duration_us);
 // frame, and when moving to the next episode while the card fades out. duration − kNoPts overflowed (seen
 // under UBSan, two chained episodes).
 std::int64_t remaining_us(std::int64_t position_us, std::int64_t duration_us);
+
+// The address typed in the subtitles' menu (overlay/track_menu.h).
+struct SubtitleLinkField {
+  bool open = false;   // the menu shows the field instead of the tracks
+  bool focus = false;  // it just opened: the keyboard goes to it
+  // Asked for, the keyboard is not there yet: ImGui gives it two frames later, which are to be drawn at once.
+  // Until then a letter of the address would be a shortcut of the player ("q" closes it).
+  bool waiting = false;
+  bool refused = false;  // Enter on something else than an https address: the menu says so
+  std::array<char, 2048> text{};
+  bool opening() const { return open && (focus || waiting); }
+};
 
 class Controls {
  public:
@@ -216,6 +229,7 @@ class Controls {
 
   // The springs of the bar's buttons, from one frame to the next (button_motion.h).
   ButtonMotions& buttons() { return buttons_; }
+  SubtitleLinkField& subtitle_link() { return subtitle_link_; }
 
  private:
   bool fading_in(std::int64_t now_us) const;
@@ -223,6 +237,7 @@ class Controls {
   bool fading(std::int64_t now_us, bool paused) const;
 
   ButtonMotions buttons_;
+  SubtitleLinkField subtitle_link_;
 
   std::optional<std::int64_t> active_at_;  // last activity; nothing: never shown
   std::int64_t shown_since_ = 0;           // start of the fade-in

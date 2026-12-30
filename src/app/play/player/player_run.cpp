@@ -204,6 +204,7 @@ void poll_chain_inputs(Player& p, Chain& chain, LoopWake& wake, const core::KeyM
   });
   if (!after_quit.empty()) push_forwarded_files(after_quit);
   follow_drop_check(p, chain);
+  if (const auto added = p.subtitle_add.take()) land_subtitles(chain, *added, host_now_us());
   follow_episodes(p, chain);
   // The online services (series, credits, Discord, lists) at a human pace: each round redid their
   // formatting, allocations and locks, up to a thousand times per second on the thread that presents.
@@ -879,6 +880,8 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .retry_cuda = p.cuda_set_aside ? std::function<void()>([&p] { forget_kept_refusals(p); })
                                               : std::function<void()>(),
                .episodes = &p.episodes,
+               .subtitle_add = &p.subtitle_add,
+               .linked_subtitles = paths::linked_subtitles(p.paths),
                .luts_dir = paths::luts(p.paths),
                .file = p.options.file,
                .video = p.video,

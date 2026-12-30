@@ -743,7 +743,8 @@ TEST_CASE("The track menu stays inside the window and opens on the chosen track"
     CHECK(menu->Pos.y >= 0.0F);
     CHECK(menu->Pos.y + menu->Size.y <= static_cast<float>(size.height));
     CHECK(menu->ScrollMax.y > 0.0F);
-    CHECK(menu->Scroll.y == menu->ScrollMax.y);  // the last of the 40 tracks is the chosen one
+    // The last of the 40 tracks is the chosen one: only the three lines under it may be left to scroll to.
+    CHECK(menu->ScrollMax.y - menu->Scroll.y <= 3.0F * ImGui::GetTextLineHeight());
   }
 }
 

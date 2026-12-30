@@ -23,6 +23,10 @@ inline constexpr std::string_view kVideoCodecKey = "video-codec";  // a codec th
 inline constexpr std::string_view kFileMissingKey = "file-missing";
 inline constexpr std::string_view kFolderKey = "folder";
 inline constexpr std::string_view kImageSubtitlesKey = "image-subtitles";
+// Subtitles added during playback (session/subtitle_link.h, player/subtitle_add.h).
+inline constexpr std::string_view kLinkUnreachableKey = "subtitle-link.unreachable";
+inline constexpr std::string_view kLinkNotSubtitlesKey = "subtitle-link.not-subtitles";
+inline constexpr std::string_view kNoFileDialogKey = "file-dialog";
 inline constexpr std::string_view kNoXdgMimeKey =
     "xdg-mime-missing";  // the tool that sets the default player
 inline constexpr std::string_view kAudioReplacedKey = "audio-replaced";
@@ -139,8 +143,19 @@ inline ErrorFamily error_family(RefusalCode code) {
   return ErrorFamily::Other;
 }
 
+// Those of subtitles added during playback; empty for the others.
+inline std::string added_subtitles_error(std::string_view key) {
+  if (key == kLinkUnreachableKey) return i18n::tr("the link does not answer or refuses the download");
+  if (key == kLinkNotSubtitlesKey)
+    return i18n::tr("the link must lead to the ASS, SRT or WebVTT file itself, not to a page or an archive");
+  if (key == kNoFileDialogKey)
+    return i18n::tr("the file dialog could not open: drop the file on the window instead");
+  return {};
+}
+
 // The refusals their key names, before their family; empty for the others.
 inline std::string keyed_error(std::string_view key) {
+  if (std::string added = added_subtitles_error(key); !added.empty()) return added;
   if (key == kDolbyVision5Key)
     return i18n::tr("Dolby Vision profile 5 is not supported (no HDR10 or SDR picture in this file)");
   if (key == kAudioOnlyKey) return i18n::tr("this file has sound only, no picture to play");

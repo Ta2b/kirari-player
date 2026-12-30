@@ -6,13 +6,16 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/session/subtitle_link.h"
 #include "app/play/session/tracks.h"
 #include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/motion.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/theme_icons.h"
 
@@ -34,6 +37,8 @@ void place_menu(const Overlay& o, float widest_label, float x, float edge, float
 }
 
 namespace {
+
+constexpr float kLinkWidth = 460.0F;  // an address read whole, or nearly; in points
 
 // The lines of a design system's menu are taller than ImGui's, which touch.
 void push_line_gap() {
@@ -59,10 +64,11 @@ void heading(const char* text) {
 
 // A line of a menu. Its text comes from the file: "##" in a Selectable would hide the rest of it. It is
 // therefore drawn apart, without interpretation. aside: in grey at the right edge.
-bool line(const std::string& text, bool chosen, const std::string& aside = {}) {
+bool line(const std::string& text, bool chosen, const std::string& aside = {},
+          ImGuiSelectableFlags flags = 0) {
   const float width = ImGui::GetContentRegionAvail().x;
   const bool tick = theme::look().menu_check;
-  const bool pressed = panel::option("##line", chosen && !tick);
+  const bool pressed = panel::option("##line", chosen && !tick, flags);
   if (chosen && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
   const theme::Palette& c = theme::colors();
   const bool hovered = ImGui::IsItemHovered();
@@ -100,6 +106,73 @@ void track_lines(const std::vector<TrackEntry>& entries, std::optional<int> sele
   }
 }
 
+// The address of a subtitle file, pasted here: the clipboard's when it holds one.
+void open_link_field(SubtitleLinkField& field) {
+  field = {.open = true, .focus = true};
+  note_motion();
+  const char* copied = ImGui::GetClipboardText();
+  const auto url = copied != nullptr ? subtitle_link(copied) : std::nullopt;
+  if (url && url->size() < field.text.size()) std::ranges::copy(*url, field.text.begin());
+}
+
+void link_field(Overlay& o) {
+  SubtitleLinkField& field = o.controls.subtitle_link();
+  heading(i18n::tr("Address of the subtitle file"));
+  if (std::exchange(field.focus, false)) {
+    ImGui::SetKeyboardFocusHere();
+    field.waiting = true;
+  }
+  if (ImGui::GetIO().WantTextInput) field.waiting = false;
+  if (field.waiting) note_motion();
+  const char* add = i18n::tr("Add");
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float room = std::min(o.px(kLinkWidth),
+                              o.screen.x - o.px(16.0F) - 2.0F * style.WindowPadding.x - style.ScrollbarSize);
+  ImGui::SetNextItemWidth(room - panel::button_width(add) - style.ItemSpacing.x);
+  const bool entered =
+      ImGui::InputTextWithHint("##link", "https://…", field.text.data(), field.text.size(),
+                               ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+  ImGui::SameLine();
+  const bool empty = field.text.front() == '\0';
+  ImGui::BeginDisabled(empty);
+  // ImGui's own: broken on several lines in the width of the list before it, panel::button would keep that
+  // width.
+  const bool clicked = ImGui::Button(add);
+  ImGui::EndDisabled();
+  if (entered || clicked) {
+    if (auto url = subtitle_link(field.text.data())) {
+      o.actions.emplace_back(AddSubtitles{.link = std::move(*url)});
+      ImGui::CloseCurrentPopup();
+    } else {  // to be corrected, and Enter took the keyboard away from the field
+      field.refused = field.focus = true;
+      note_motion();
+    }
+  }
+  // Here, not in the bar's message, which would stand over the field.
+  if (!field.refused) return;
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warn);
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + room);
+  ImGui::TextUnformatted(i18n::tr("The link must start with https://"));
+  ImGui::PopTextWrapPos();
+  ImGui::PopStyleColor();
+}
+
+// The lines under the tracks: what adds one, then the page of the settings.
+void subtitle_lines(Overlay& o) {
+  ImGui::PushID("file");
+  if (line(i18n::tr("Add a file…"), false)) o.actions.emplace_back(AddSubtitles{});
+  ImGui::PopID();
+  ImGui::PushID("link");
+  if (line(i18n::tr("Add from a link…"), false, {}, ImGuiSelectableFlags_NoAutoClosePopups))
+    open_link_field(o.controls.subtitle_link());
+  ImGui::PopID();
+  // The style, the size and the position: looked for here first, where the track is chosen.
+  ImGui::PushID("settings");
+  if (line(i18n::tr("Subtitle settings…"), false))
+    o.actions.emplace_back(ToggleSettings{.at = SettingsSpot::Subtitles});
+  ImGui::PopID();
+}
+
 }  // namespace
 
 void audio_menu(Overlay& o, float right, float bottom) {
@@ -117,22 +190,29 @@ void audio_menu(Overlay& o, float right, float bottom) {
 
 void subtitle_menu(Overlay& o, float right, float bottom) {
   const TrackMenu& tracks = o.look.tracks;
-  if (!ImGui::IsPopupOpen(kSubtitleMenu)) return;
-  place_menu(o, widest_of(tracks.subtitles), right, bottom, 1.0F);
+  SubtitleLinkField& link = o.controls.subtitle_link();
+  if (!ImGui::IsPopupOpen(kSubtitleMenu)) {
+    link.open = false;
+    return;
+  }
+  place_menu(o, link.open ? o.px(kLinkWidth) : widest_of(tracks.subtitles), right, bottom, 1.0F);
   if (!ImGui::BeginPopup(kSubtitleMenu)) return;
+  if (ImGui::IsWindowAppearing()) link.open = false;
   push_line_gap();
+  if (link.open) {
+    link_field(o);
+    ImGui::PopStyleVar();
+    ImGui::EndPopup();
+    return;
+  }
   heading(i18n::tr("Subtitles"));
   ImGui::PushID("none");
   if (line(i18n::tr("None"), !tracks.subtitle_selected)) o.actions.emplace_back(SelectSubtitles{});
   ImGui::PopID();
   track_lines(tracks.subtitles, tracks.subtitle_selected,
               [&](int track) { o.actions.emplace_back(SelectSubtitles{.track = track}); });
-  // The style, the size and the position: looked for here first, where the track is chosen.
   ImGui::Separator();
-  ImGui::PushID("settings");
-  if (line(i18n::tr("Subtitle settings…"), false))
-    o.actions.emplace_back(ToggleSettings{.at = SettingsSpot::Subtitles});
-  ImGui::PopID();
+  subtitle_lines(o);
   ImGui::PopStyleVar();
   ImGui::EndPopup();
 }

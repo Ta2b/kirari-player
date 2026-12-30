@@ -323,6 +323,9 @@ bool PlayerUi::handle_key(const SDL_Event& event, std::vector<Input>& actions) {
   // input before Enter is released, and ImGui, which never saw the release, would repeat Enter into the next
   // field. Likewise Ctrl+Z released Ctrl first.
   if (event.type == SDL_EVENT_KEY_UP && key != ImGuiKey_None) io.AddKeyEvent(key, false);
+  // A field that opens has the keyboard a few frames later, long ones on a slow card: neither it nor the
+  // player takes the keys struck meanwhile.
+  if (controls_.subtitle_link().opening() && popup_open()) return true;
   // Menu open, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z go to ImGui: settings_panel reads Undo and Redo there.
   const bool history_key = settings_open() && (key == ImGuiKey_Z || key == ImGuiKey_Y);
   if (history_key && event.type == SDL_EVENT_KEY_DOWN && (mod & SDL_KMOD_CTRL) != 0 && !text_input_) {

@@ -199,6 +199,8 @@ constexpr std::array kPlayer{
     Entry{"Subtitles", "Sous-titres"},
     Entry{"Subtitles (j)", "Sous-titres (j)"},
     Entry{"Subtitles off", "Sous-titres désactivés"},
+    Entry{"Downloading the subtitles…", "Téléchargement des sous-titres…"},
+    Entry{"No subtitles added: {}", "Aucun sous-titre ajouté : {}"},
     Entry{"Subtitles refused ({}): {}", "Sous-titres refusés ({}) : {}"},
     Entry{"Subtitles: {}", "Sous-titres : {}"},
     Entry{"Thai", "Thaï"},

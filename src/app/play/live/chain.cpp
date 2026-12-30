@@ -26,6 +26,7 @@
 #include "core/log.h"
 #include "core/overloaded.h"
 #include "core/utf8_path.h"
+#include "subs/subtitle_track.h"
 
 namespace kirari::app::play {
 
@@ -500,7 +501,11 @@ void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us) {
   if (drop.kind == DropKind::Subtitles) {
     auto added = to.pipeline.add_subtitle_file(drop.path);
     if (added) {
-      if (to.dropped_subtitles != nullptr) to.dropped_subtitles->push_back(drop.path);
+      if (to.dropped_subtitles != nullptr && !std::ranges::contains(*to.dropped_subtitles, drop.path))
+        to.dropped_subtitles->push_back(drop.path);
+      // Already on screen: read again, the file may have been corrected since.
+      if (to.pipeline.tracks().subtitle_selected == *added)
+        std::ignore = to.pipeline.select_subtitles(std::nullopt);
       switch_subtitles(to, *added, now_us);
       return;
     }
@@ -512,6 +517,16 @@ void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us) {
   }
   log_channel("app")->info("dropped file refused: {}", name);
   to.ui.controls().notify(i18n::ui_tr_format("Not a video or subtitles: {}", name), now_us);
+}
+
+void land_subtitles(Chain& to, const SubtitleAdd::File& added, std::int64_t now_us) {
+  if (added) {
+    const bool script = subs::external_script(*added);
+    take_drop(to, Dropped{.path = *added, .kind = script ? DropKind::Subtitles : DropKind::Other}, now_us);
+    return;
+  }
+  log_channel("app")->warn("subtitles to add: {}", added.error().detail);
+  to.ui.controls().notify(i18n::ui_tr_format("No subtitles added: {}", visible_error(added.error())), now_us);
 }
 
 void carry_session(Chain& to, StageMemory* stages, std::vector<std::filesystem::path>& dropped,
@@ -535,6 +550,32 @@ void carry_session(Chain& to, StageMemory* stages, std::vector<std::filesystem::
 // --- User actions ---
 
 namespace {
+
+// Only in a credits chapter, never a blind jump.
+void skip_credits(Chain& to, std::int64_t now_us) {
+  Controls& controls = to.ui.controls();
+  const ControlsView view = to.session.view();
+  const auto credits = credits_skip_target(view.chapters, view.chapter_us(), view.duration_us);
+  if (!credits) {
+    controls.notify(i18n::ui_tr("No credits chapter here"), now_us);
+    return;
+  }
+  std::int64_t target = *credits;
+  controls.notify(skipped_toast(view), now_us);
+  if (view.duration_us > 0) target = std::min(target, view.duration_us);
+  to.session.command(Command{cmd::Seek{.target_us = target}});
+  controls.activity(now_us);
+}
+
+void ask_subtitles(Chain& to, const AddSubtitles& add, std::int64_t now_us) {
+  if (to.subtitle_add == nullptr) return;
+  if (!add.link) {
+    to.subtitle_add->ask_file(to.screen.window(), to.file);
+    return;
+  }
+  to.ui.controls().notify(i18n::ui_tr("Downloading the subtitles…"), now_us);
+  to.subtitle_add->ask_link(*add.link, to.linked_subtitles);
+}
 
 void start_calibration(Chain& to) {
   log_channel("app")->info("bench requested: playback closes during the calibration");
@@ -681,26 +722,14 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
           [&](const VolumeStep& step) { apply_volume(step, to, now_us); },
           [&](const SelectAudio& select) { switch_audio(to, select.track, now_us); },
           [&](const SelectSubtitles& select) { switch_subtitles(to, select.track, now_us); },
+          [&](const AddSubtitles& add) { ask_subtitles(to, add, now_us); },
           [&](const CycleAudio&) {
             if (auto next = next_audio(to.pipeline.tracks())) switch_audio(to, *next, now_us);
           },
           [&](const CycleSubtitles&) { switch_subtitles(to, next_subtitle(to.pipeline.tracks()), now_us); },
           [&](const StepEpisode& step) { step_episode_from(to, step, now_us); },
           [&](const TakeScreenshot& shot) { screen.screenshot_next(shot.subtitles); },
-          [&](const SkipCredits&) {
-            const ControlsView view = session.view();
-            // Only in a credits chapter, never a blind jump.
-            const auto credits = credits_skip_target(view.chapters, view.chapter_us(), view.duration_us);
-            if (!credits) {
-              controls.notify(i18n::ui_tr("No credits chapter here"), now_us);
-              return;
-            }
-            std::int64_t target = *credits;
-            controls.notify(skipped_toast(view), now_us);
-            if (view.duration_us > 0) target = std::min(target, view.duration_us);
-            session.command(Command{cmd::Seek{.target_us = target}});
-            controls.activity(now_us);
-          },
+          [&](const SkipCredits&) { skip_credits(to, now_us); },
           [&](const StepChapter& step) { step_chapter(to, step.direction, now_us); },
           [&](const ToggleRemainingTime&) {
             PlaySettings wanted = to.running;

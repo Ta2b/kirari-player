@@ -5,8 +5,11 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <variant>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -106,6 +109,29 @@ class ThemedPlayer {
     for (const ImGuiID seed : seeds) activate(ImHashStr(name, 0, seed));
     play(12);
   }
+  // Presses a line of the menu the bar has open, by its identifier. quick: the button is down and up between
+  // two frames, a tap on a trackpad; ImGui spreads it over the frames due to that input, and the line answers
+  // in the last of them.
+  void press_line(const char* id, bool quick = false, int frames_after = 12) {
+    const ImGuiWindow* menu = ImGui::GetCurrentContext()->OpenPopupStack.back().Window;
+    REQUIRE(menu != nullptr);
+    activate(ImHashStr("##line", 0, ImHashStr(id, 0, menu->ID)), quick ? 2 : 0);
+    play(frames_after);
+  }
+  // A key pressed and released; true if the interface kept it from the player.
+  bool strike(SDL_Keycode key, SDL_Keymod mod = SDL_KMOD_NONE) {
+    bool kept = true;
+    for (const SDL_EventType type : {SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP}) {
+      SDL_Event event{};
+      event.type = type;
+      event.key.key = key;
+      event.key.mod = type == SDL_EVENT_KEY_DOWN ? mod : SDL_KMOD_NONE;
+      event.key.down = type == SDL_EVENT_KEY_DOWN;
+      if (!ui_->handle(event, now_, actions_)) kept = false;
+    }
+    play(12);
+    return kept;
+  }
   // Goes to this page of the settings the way the theme gives: a list of them all, or the categories first,
   // then tabs (Classic) or connected buttons (Material).
   void go(const SettingsPage& page) {
@@ -152,12 +178,13 @@ class ThemedPlayer {
   const UiFrame& last() const { return last_; }
 
  private:
-  void activate(ImGuiID item) {
+  void activate(ImGuiID item, int frames_before = 0) {
     SDL_Event moved{};
     moved.type = SDL_EVENT_MOUSE_MOTION;
     moved.motion.x = 1.0F;
     moved.motion.y = 1.0F;
     ui_->handle(moved, now_, actions_);
+    play(frames_before);
     ImGui::ActivateItemByID(item);
     play(1);
   }
@@ -399,6 +426,132 @@ TEST_CASE("Theme: the menu of the picture enhancements is whole, and leads to it
   CHECK(menu->Size.x - 2.0F * std::max(menu->WindowPadding.x, 18.0F) >= name + 168.0F + 8.0F);
   // A name that runs over the next tile takes its glass away; so do the lenses in the middle of the picture.
   CHECK(plan_glass(*ImGui::GetDrawData(), true).plain.empty());
+}
+
+TEST_CASE("Theme: a video without subtitles can be given some from the bar, by a file or a link",
+          "[app][ui][theme]") {
+  const UiTheme theme = any_theme();
+  const i18n::Language language = GENERATE(i18n::Language::English, i18n::Language::French);
+  i18n::set_language(language);
+  CAPTURE(label(theme));
+  float cut = 0.0F;
+  std::size_t sizes = 0;
+  std::vector<std::optional<std::string>> asked;
+  bool stays = false;
+  bool closes = false;
+  bool corrected = false;
+  for (const auto& [width, height, scale] : {std::tuple{1440, 810, 100}, std::tuple{640, 360, 100},
+                                             std::tuple{480, 270, 100}, std::tuple{960, 540, 200}}) {
+    ThemedPlayer player(width, height, scale, theme);
+    player.ui().set_tracks({});
+    test::draw_plain_lines();
+    const auto opened = [] { return !ImGui::GetCurrentContext()->OpenPopupStack.empty(); };
+    player.press("##subtitles");
+    if (!opened() && width != 1440) continue;  // a bar too narrow gives this button up (acts.cpp)
+    ++sizes;
+    if (!opened()) break;
+    cut = std::max(cut, test::cut_text());
+    player.press_line("file");
+    player.press("##subtitles");
+    if (!opened()) break;
+    static_cast<void>(SDL_SetClipboardText(" https://a.org/Show 01.srt\n"));
+    player.press_line("link");
+    stays = opened();
+    if (!stays) break;
+    cut = std::max(cut, test::cut_text());
+    player.press(i18n::tr("Add"));
+    closes = !opened();
+    // What is no address of a file: the menu says so under the field, whole.
+    static_cast<void>(SDL_SetClipboardText("http://a.org/1.srt"));
+    player.press("##subtitles");
+    player.press_line("link");
+    const float height_before = ImGui::GetCurrentContext()->OpenPopupStack.back().Window->Size.y;
+    player.strike(SDLK_V, SDL_KMOD_LCTRL);
+    player.strike(SDLK_RETURN);
+    corrected = opened() && ImGui::GetCurrentContext()->OpenPopupStack.back().Window->Size.y > height_before;
+    if (!corrected) break;
+    cut = std::max(cut, test::cut_text());
+    for (const Input& input : player.actions())
+      if (const auto* add = std::get_if<AddSubtitles>(&input)) asked.push_back(add->link);
+  }
+  i18n::set_language(i18n::Language::English);
+  CHECK(cut <= test::kWholeText);
+  CHECK(stays);
+  CHECK(closes);
+  CHECK(corrected);
+  const std::optional<std::string> link = "https://a.org/Show%2001.srt";
+  REQUIRE(asked.size() == 2 * sizes);
+  for (std::size_t i = 0; i < asked.size(); ++i) CHECK(asked[i] == (i % 2 == 0 ? std::nullopt : link));
+  CHECK(sizes >= 2);
+}
+
+TEST_CASE("The link of subtitles takes the keyboard while the video is paused: Enter adds, Escape closes",
+          "[app][ui][theme]") {
+  ThemedPlayer player(1280, 720, 100, UiTheme::Classic);
+  const auto opened = [] { return !ImGui::GetCurrentContext()->OpenPopupStack.empty(); };
+  REQUIRE(SDL_SetClipboardText("https://a.org/1.srt"));
+  const bool quick = GENERATE(false, true);
+  CAPTURE(quick);
+  player.press("##subtitles");
+  player.play(60);  // the menu at rest: no hover left to have frames drawn
+  player.press_line("link", quick);
+  REQUIRE(opened());
+  CHECK(player.strike(SDLK_Q));  // a letter of the address, not "quit"
+  CHECK(player.strike(SDLK_RETURN));
+  CHECK_FALSE(opened());
+  REQUIRE(player.actions().size() == 1);
+  REQUIRE(std::holds_alternative<AddSubtitles>(player.actions().front()));
+  CHECK(std::get<AddSubtitles>(player.actions().front()).link == "https://a.org/1.srt");
+  // The field gone, the keys go back to the player.
+  CHECK_FALSE(player.strike(SDLK_Q));
+  // Not even while the field opens, before ImGui gives it the keyboard; a menu closed then gives them back.
+  player.press("##subtitles");
+  player.press_line("link", quick, 0);
+  CHECK_FALSE(ImGui::GetIO().WantTextInput);
+  CHECK(player.strike(SDLK_Q));
+  CHECK(ImGui::GetIO().WantTextInput);
+  player.strike(SDLK_ESCAPE);
+  player.press("##subtitles");
+  player.press_line("link", quick, 0);
+  CHECK(player.strike(SDLK_ESCAPE));
+  CHECK_FALSE(player.strike(SDLK_Q));
+  // Escape closes the field alone; the menu opened again shows the tracks.
+  player.press("##subtitles");
+  player.press_line("link");
+  CHECK(player.strike(SDLK_ESCAPE));
+  CHECK_FALSE(opened());
+  player.press("##subtitles");
+  REQUIRE(opened());
+  CHECK_FALSE(ImGui::GetIO().WantTextInput);
+  CHECK(player.actions().size() == 1);
+  // Copied after the field opened, over something else than a link: Ctrl+V. Enter alone adds nothing.
+  REQUIRE(SDL_SetClipboardText("some text"));
+  player.press_line("link");
+  CHECK(player.strike(SDLK_RETURN));
+  CHECK(opened());
+  CHECK(player.actions().size() == 1);
+  REQUIRE(SDL_SetClipboardText("https://a.org/2.srt"));
+  CHECK(player.strike(SDLK_V, SDL_KMOD_LCTRL));
+  CHECK(player.strike(SDLK_RETURN));
+  CHECK_FALSE(opened());
+  REQUIRE(player.actions().size() == 2);
+  CHECK(std::get<AddSubtitles>(player.actions().back()).link == "https://a.org/2.srt");
+  // An address to correct stays in the field, which keeps the keyboard.
+  REQUIRE(SDL_SetClipboardText("http://a.org/3.srt"));
+  player.press("##subtitles");
+  player.play(60);
+  player.press_line("link", quick);
+  CHECK(player.strike(SDLK_V, SDL_KMOD_LCTRL));  // the first key of the field: ImGui has its shortcuts ready
+  REQUIRE(SDL_SetClipboardText(""));
+  CHECK(player.strike(SDLK_RETURN));
+  CHECK(opened());
+  CHECK(ImGui::GetIO().WantTextInput);
+  CHECK(player.actions().size() == 2);
+  CHECK(player.strike(SDLK_A, SDL_KMOD_LCTRL));
+  CHECK(player.strike(SDLK_C, SDL_KMOD_LCTRL));
+  char* copied = SDL_GetClipboardText();
+  CHECK(std::string_view(copied) == "http://a.org/3.srt");
+  SDL_free(copied);
 }
 
 TEST_CASE("Theme: the home screen cuts no text, with and without videos to resume", "[app][ui][theme]") {

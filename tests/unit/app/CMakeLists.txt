@@ -181,6 +181,7 @@ kirari_add_unit_tests(app
     stage_fallback_test.cpp
     stage_rig.cpp
     subtitle_lead_test.cpp
+    subtitle_link_test.cpp
     subtitle_queue_test.cpp
     subtitle_sync_test.cpp
     system_language_test.cpp
