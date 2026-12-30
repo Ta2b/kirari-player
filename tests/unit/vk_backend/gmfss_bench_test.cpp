@@ -35,6 +35,7 @@
 #include "gpu/vulkan/backend/io/kernel_ops.h"
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/nets/gmfss/chain.h"
 #include "gpu/vulkan/backend/nets/gmfss/flow_choice.h"
 #include "gpu/vulkan/backend/nets/gmfss/flow_steps.h"
 #include "gpu/vulkan/backend/nets/gmfss/flow_weights.h"
@@ -380,6 +381,49 @@ TEST_CASE("GMFSS: time of GMFlow's kernels at 1080p", "[.gmfss_flow_bench]") {
   }
   for (const GpuStageSummary& stage : backend->kernels()->gpu_profile())
     std::cout << std::format("  {:<40} {:8.3f} ms (median of {})\n", stage.name, stage.median_ms,
+                             stage.count);
+}
+
+// LAB: the peak of the units, from registers.
+TEST_CASE("Vulkan: peak of the matrix units", "[.peak_bench]") {
+  const TempDir dir("kirari-peak-bench");
+  const auto backend = make_backend(dir.path() / "cache");
+  StageClock* clock = static_cast<VulkanKernelOps&>(*backend->kernels()).clock();
+  if (clock == nullptr) SKIP("no timestamps on the compute queue");
+  const auto pipelines = require_value(PipelineCache::create(backend->context()));
+  const auto data = require_value(backend->alloc_tensor(TensorType::F32, {.dims = {1, 1, 16, 64}}));
+  const std::vector<float> values(1024, 0.001F);
+  write_tensor(*backend, data->tensor(), std::as_bytes(std::span(values)));
+  const BufferView view{
+      .buffer = detail::to_buffer(data->tensor().handle), .offset = data->tensor().offset, .size = 4096};
+  struct Push {
+    VkDeviceAddress data;
+    std::uint32_t turns, none;
+  };
+  const Push push{.data = address_of(backend->context(), view), .turns = 400, .none = 0};
+  std::vector<std::pair<std::string, std::unique_ptr<Recording>>> steps;
+  for (const auto& [name, mode] : {std::pair{"f16 products, f16 sums", 0U},
+                                   std::pair{"f16 products, f32 sums", 1U}, std::pair{"i8 products", 2U},
+                                   std::pair{"f16 packed fma", 3U}, std::pair{"f16 products in a row", 4U}}) {
+    Recorder recorder = require_value(Recorder::begin(backend->context(), backend->memory()));
+    require_ok(gmflow::Chain(recorder, *pipelines)
+                   .reach("lab_peak", std::array<std::uint32_t, 1>{mode},
+                          Reached{.reads = {}, .writes = std::span(&view, 1)}, push, {1024, 1, 1})
+                   .done());
+    steps.emplace_back(name, require_value(recorder.finish()));
+  }
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+  while (std::chrono::steady_clock::now() < until) {
+    for (int i = 0; i < 4; ++i)
+      for (const auto& [name, recording] : steps) {
+        const StageClock::Scope timed(clock, name);
+        require_ok(backend->queue().submit(*recording));
+      }
+    require_ok(backend->context().wait_on_host(backend->queue().last(), std::chrono::minutes(5)));
+  }
+  // 256 products, or 256 instructions, are 16 turns of the clock each at the announced peak, or one.
+  for (const GpuStageSummary& stage : backend->kernels()->gpu_profile())
+    std::cout << std::format("  peak {:<26} {:8.3f} ms (median of {})\n", stage.name, stage.median_ms,
                              stage.count);
 }
 

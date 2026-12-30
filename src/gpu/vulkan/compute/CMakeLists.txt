@@ -112,6 +112,7 @@ kirari_add_spirv(kirari_vk_compute
     "${glsl}/gmfss_sum_features.comp"
     "${glsl}/gmfss_sum_features_old.comp"
     "${glsl}/gmfss_sum_images.comp"
+    "${glsl}/lab_peak.comp"
     "${glsl}/rife_fused_tables.comp"
     "${glsl}/tfix_fused_blend.comp"
     "${glsl}/tfix_fused_carry.comp"

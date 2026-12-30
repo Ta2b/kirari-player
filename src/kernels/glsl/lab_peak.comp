@@ -1,0 +1,50 @@
+#version 450
+// LAB: what a card's units do from registers alone. MODE 0: products of float16 matrices in float16 sums; 1: in
+// float sums; 2: of bytes; 3: fused multiply-adds of packed float16; 4: the products of mode 0, each waiting
+// for the one before it.
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_buffer_reference2 : require
+#extension GL_KHR_shader_subgroup_basic : require
+layout(local_size_x = 256) in;
+layout(constant_id = 0) const uint MODE = 0;
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer Data { float v[]; };
+layout(push_constant) uniform Push { Data data; uint turns; uint none; } pc;
+
+#define PRODUCTS(T, S, AT, ST)                                                                     \
+  {                                                                                                \
+    coopmat<T, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a = coopmat<T, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>(T(seed)); \
+    coopmat<T, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b[4];                                      \
+    coopmat<S, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> s[4];                            \
+    [[unroll]] for (uint i = 0u; i < 4u; ++i) {                                                    \
+      b[i] = coopmat<T, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>(T(pc.data.v[i + 1u]));                \
+      s[i] = coopmat<S, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(S(0));                  \
+    }                                                                                              \
+    [[dont_unroll]] for (uint t = 0u; t < pc.turns; ++t)                                           \
+      [[unroll]] for (uint k = 0u; k < 4u; ++k)                                                    \
+        [[unroll]] for (uint i = 0u; i < 4u; ++i) {                                                \
+          const uint to = MODE == 4u ? 0u : i;                                                     \
+          s[to] = coopMatMulAdd(a, b[(i + k) & 3u], s[to]);                                        \
+        }                                                                                          \
+    [[unroll]] for (uint i = 0u; i < 4u; ++i) end += float(s[i][0]);                               \
+  }
+
+void main() {
+  const float seed = pc.data.v[0] + float(gl_LocalInvocationID.x >> 8u);
+  float end = 0.0;
+  if (MODE == 0u || MODE == 4u) PRODUCTS(float16_t, float16_t, 0, 0)
+  else if (MODE == 1u) PRODUCTS(float16_t, float, 0, 0)
+  else if (MODE == 2u) PRODUCTS(int8_t, int, 0, 0)
+  else {
+    f16vec2 s[8], a = f16vec2(seed), b = f16vec2(pc.data.v[1], pc.data.v[2]);
+    [[unroll]] for (uint i = 0u; i < 8u; ++i) s[i] = f16vec2(pc.data.v[i]);
+    [[dont_unroll]] for (uint t = 0u; t < pc.turns; ++t)
+      [[unroll]] for (uint k = 0u; k < 32u; ++k)
+        [[unroll]] for (uint i = 0u; i < 8u; ++i) s[i] = fma(s[i], a, b);
+    [[unroll]] for (uint i = 0u; i < 8u; ++i) end += float(s[i].x + s[i].y);
+  }
+  if (end == 12345.0) pc.data.v[gl_LocalInvocationID.x] = end;
+}
