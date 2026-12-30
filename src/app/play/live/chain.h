@@ -142,9 +142,10 @@ struct Chain {
   // did not read.
   std::optional<std::string> display_seen = connector_of(display);
   std::int64_t black_at_us = 0;
-  // The OSD's "chain" header for these settings, recomputed at each live change; empty: the header stays the
-  // opening's.
+  // The chain for these settings, recomputed at each live change: in one line for the report, and in the
+  // statistics; empty: the opening's stay.
   std::function<std::string(const PlaySettings&)> header_text;
+  std::function<ChainLines(const PlaySettings&)> osd_lines;
   bool source_hdr = false;  // the video is PQ or HLG: the grade does not retouch it like SDR
   gpu::KernelOps* kernels = nullptr;
   // Shot pre-analysis (chain_shots.h): the grade reads the light of the upcoming frame's shot instead of the

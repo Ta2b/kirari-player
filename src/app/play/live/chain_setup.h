@@ -20,6 +20,7 @@
 #include "app/play/live/stage_fallback.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player_engines.h"
+#include "app/play/session/osd_line.h"
 #include "app/play/settings/settings.h"
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/chain_shape.h"
@@ -208,17 +209,19 @@ struct ChainEngines {
   bool drba_by_shot = false;
   bool use_drba() const { return drba != nullptr && !drba_by_shot; }
   bool interpolates() const { return rife || rife_motion || use_drba() || gmfss_use == GmfssUse::Only; }
-  // "DistilDRBA", "GMFSS" or "RIFE", for the counters.
-  std::string_view motion_name() const;
   HeldExtras held_extras() const {
     return {.smooth_drawings = smooth_drawings && (rife_motion != nullptr || gmfss_use == GmfssUse::Only),
             .temporal_fix = temporal_fix != nullptr};
   }
   // "RIFE ×2 · rife_v4.25 · ", or nothing without interpolation.
   std::string motion_label(const PlaySettings& settings) const;
+  std::string motion_text(const PlaySettings& settings) const;  // without the separator
   // "SPAN ×2 · model · vulkan · 1920x1080 → 3840x2160", "Anime4K ×2 · M · mode A · …", or "without upscaling
   // · …".
   std::string span_label(const PlaySettings& settings) const;
+  std::string upscaler_text() const;                           // its first half: "SPAN ×2 · model · vulkan"
+  std::string sizes_text(const PlaySettings& settings) const;  // its second: "1920x1080 → 3840x2160"
+  ChainLines osd_lines(const PlaySettings& settings) const;    // the same, for the statistics
 
   // The gpu stage for source frames of width × height written into slots. clock nullptr: no pair skipped for
   // lateness (export).

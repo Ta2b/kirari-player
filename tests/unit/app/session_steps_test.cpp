@@ -26,7 +26,7 @@ constexpr std::int64_t kSourceUs = 41'708;  // 23,976 i/s
 struct Rates final : StatsSource {
   std::int64_t source_us = kSourceUs;
   std::int64_t output_us = kSourceUs / 2;
-  std::optional<std::string> rife() const override { return std::nullopt; }
+  std::vector<OsdLine> rife() const override { return {}; }
   std::optional<std::string> memory() override { return std::nullopt; }
   std::int64_t output_period_us() const override { return output_us; }
   std::int64_t source_period_us() const override { return source_us; }

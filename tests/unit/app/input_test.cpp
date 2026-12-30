@@ -117,6 +117,7 @@ TEST_CASE("Keys: core::fixed_key states exactly the keys read before [keys] (A24
   for (SDL_Keycode code = SDLK_BACKSPACE; code <= SDLK_UP; ++code) {
     if (code == SDLK_DELETE + 1) code = SDLK_CAPSLOCK;  // from characters to keys without a character
     if (code == SDLK_F11) continue;                     // full screen: a player shortcut outside fixed_key
+    if (code == SDLK_GRAVE) continue;                   // the console, likewise
     const auto key = key_of(code);
     if (!key) continue;
     SDL_Event down{};
@@ -179,6 +180,26 @@ TEST_CASE("Keys: releasing Shift in a burst of seeks does not start an exact see
   CHECK(seek->exact);
   CHECK(seek->delta_us == 0);
   CHECK_FALSE(input_of(right_up, keys));
+}
+
+TEST_CASE("Keys: the key under Escape opens the console, unless [keys] uses it", "[app][input]") {
+  SDL_Event down{};
+  down.type = SDL_EVENT_KEY_DOWN;
+  down.key.key = 0xB2;  // "²", its character in AZERTY
+  down.key.scancode = SDL_SCANCODE_GRAVE;
+  const auto opened = input_of(down, core::KeyMap::defaults());
+  REQUIRE(opened);
+  CHECK(std::holds_alternative<ToggleConsole>(*opened));
+  down.key.repeat = true;
+  CHECK_FALSE(input_of(down, core::KeyMap::defaults()));  // held, it does not flicker
+  down.key.repeat = false;
+
+  const core::KeysRead read = core::read_keys("[keys]\npause = \"`\"\n");
+  REQUIRE(read.ignored.empty());
+  down.key.key = SDLK_GRAVE;
+  const auto bound = input_of(down, read.map);
+  REQUIRE(bound);
+  CHECK(std::holds_alternative<Command>(*bound));
 }
 
 }  // namespace kirari::app::play

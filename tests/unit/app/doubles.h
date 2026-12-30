@@ -73,7 +73,7 @@ struct Shown {
   std::optional<RingFrame> frame;
   std::optional<std::int64_t> subtitles_pts;
   bool subtitles_drawn = false;  // they hold at least one rectangle
-  std::vector<std::string> osd;
+  std::vector<OsdLine> osd;
   bool ui = false;               // an interface was to be drawn
   std::optional<PairTint> tint;  // pair debugging (pair_marks.h)
   bool redraws = false;          // ShowRequest::redraws_expected: the kept composition

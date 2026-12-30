@@ -54,6 +54,9 @@ enum class SettingsSpot : std::uint8_t { Anywhere, Subtitles, Video, Upscaling, 
 struct ToggleSettings {
   SettingsSpot at = SettingsSpot::Anywhere;
 };
+// The console (ui/log_console.h): the key under Escape, whatever the layout writes on it ("`", "²", "^"), as
+// in mpv, when no key of [keys] has taken it.
+struct ToggleConsole {};
 // Next (+1) or previous (−1) episode of the folder (episodes.h): "n" and Shift + "n".
 struct StepEpisode {
   int direction = 1;
@@ -95,11 +98,11 @@ struct StartCalibration {};
 // "Retry": the refused or cancelled stages are forgotten, the chain reopens at the same place as it is
 // requested (stage_fallback.h).
 struct RetryStages {};
-using Input =
-    std::variant<Command, ToggleFullscreen, LeaveFullscreen, ToggleMute, VolumeStep, SelectAudio,
-                 SelectSubtitles, CycleAudio, CycleSubtitles, SubtitleDelayStep, StepChapter, StepEpisode,
-                 SkipCredits, TakeScreenshot, ToggleRemainingTime, ToggleSettings, ApplySettings,
-                 RestartPlayer, UseEngine, OpenWizard, StartExport, StartCalibration, RetryStages>;
+using Input = std::variant<Command, ToggleFullscreen, LeaveFullscreen, ToggleMute, VolumeStep, SelectAudio,
+                           SelectSubtitles, CycleAudio, CycleSubtitles, SubtitleDelayStep, StepChapter,
+                           StepEpisode, SkipCredits, TakeScreenshot, ToggleRemainingTime, ToggleSettings,
+                           ToggleConsole, ApplySettings, RestartPlayer, UseEngine, OpenWizard, StartExport,
+                           StartCalibration, RetryStages>;
 
 // The action of an SDL event, or nothing. Closing the window means cmd::Quit.
 std::optional<Input> input_of(const SDL_Event& event, const core::KeyMap& keys);

@@ -73,6 +73,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "app/play/ui/visible_error.h"
 #include "core/log.h"
 #include "core/log_file.h"
+#include "core/log_history.h"
 #include "core/log_redact.h"
 #include "core/thread.h"
 #include "core/thread_role.h"
@@ -623,6 +624,7 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
       sinks.push_back(kirari::redacting_sink(std::move(file_sink)));
   }
   const bool logs_to_file = sinks.size() > 1;
+  sinks.push_back(kirari::redacting_sink(kirari::log_history_sink(kirari::log_history())));
   kirari::install_log_sinks(std::move(sinks), debug ? spdlog::level::debug : spdlog::level::info,
                             /*asynchronous=*/true);  // 1.11
   log_open() = true;

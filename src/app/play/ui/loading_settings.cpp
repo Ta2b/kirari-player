@@ -47,6 +47,8 @@ void take_loading_inputs(PlayerUi& ui, std::vector<Input>& actions, LoadingChang
         [&]<typename T>(T& value) {
           if constexpr (std::is_same_v<T, ToggleSettings>) {
             ui.toggle_settings(value);
+          } else if constexpr (std::is_same_v<T, ToggleConsole>) {
+            ui.toggle_console();
           } else if constexpr (std::is_same_v<T, ApplySettings>) {
             if (value.reopen) {
               change.reopen = value.settings;
@@ -65,9 +67,10 @@ void take_loading_inputs(PlayerUi& ui, std::vector<Input>& actions, LoadingChang
             change.calibrate = true;
           }
           // A single return: MSVC considers unreachable a "return true" that follows an else branch.
-          return std::is_same_v<T, ToggleSettings> || std::is_same_v<T, ApplySettings> ||
-                 std::is_same_v<T, RestartPlayer> || std::is_same_v<T, UseEngine> ||
-                 std::is_same_v<T, OpenWizard> || std::is_same_v<T, StartCalibration>;
+          return std::is_same_v<T, ToggleSettings> || std::is_same_v<T, ToggleConsole> ||
+                 std::is_same_v<T, ApplySettings> || std::is_same_v<T, RestartPlayer> ||
+                 std::is_same_v<T, UseEngine> || std::is_same_v<T, OpenWizard> ||
+                 std::is_same_v<T, StartCalibration>;
         },
         input);
     if (!taken) kept.push_back(std::move(input));

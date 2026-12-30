@@ -8,6 +8,7 @@
 #include <utility>
 #include <variant>
 
+#include "app/play/i18n/i18n.h"
 #include "app/play/session/subtitle_fonts.h"
 #include "app/play/ui/ui_fonts.h"
 
@@ -35,15 +36,44 @@ std::string escaped(std::string_view line) {
   return out;
 }
 
+// No-break spaces: libass drops ordinary ones at the head of a line.
+constexpr std::string_view kIndent = "\u00A0\u00A0\u00A0\u00A0";
+// The ordinary space lets a line too long for the window break between two fields.
+constexpr std::string_view kFieldGap = "\u00A0\u00A0 ";
+
+std::string script_line(const OsdLine& line) {
+  std::string text(line.detail ? kIndent : std::string_view());
+  for (std::size_t i = 0; i < line.fields.size(); ++i) {
+    const OsdField& field = line.fields[i];
+    if (i > 0) text += kFieldGap;
+    if (!field.label.empty())
+      text += std::format("{{\\b1}}{}{}{{\\b0}} ", escaped(field.label), i18n::tr(":"));
+    text += escaped(field.value);
+  }
+  return text;
+}
+
 }  // namespace
 
-std::string osd_script(std::span<const std::string> lines, OutputSize size) {
+std::string plain_text(const OsdLine& line) {
+  std::string text;
+  for (const OsdField& field : line.fields) {
+    if (!text.empty()) text += " · ";
+    if (!field.label.empty()) text += std::format("{}{} ", field.label, i18n::tr(":"));
+    text += field.value;
+  }
+  return text;
+}
+
+std::string osd_script(std::span<const OsdLine> lines, OutputSize size) {
   const int font = std::max(12, size.height / 42);
   // A break between two lines, even empty ones: an empty line at the head stays a line break.
   std::string text;
   for (std::size_t i = 0; i < lines.size(); ++i) {
     if (i > 0) text += "\\N";
-    text += escaped(lines[i]);
+    // libass gives an empty line half the height of the others.
+    if (i > 0 && !lines[i].detail && !lines[i].fields.empty() && !lines[i - 1].fields.empty()) text += "\\N";
+    text += script_line(lines[i]);
   }
   // A translucent dark box behind the lines, the same in every theme: on a bright scene, an outline alone
   // left the digits unreadable. libass's BorderStyle 4, one box in the shadow's colour for the whole text, as
@@ -89,7 +119,7 @@ std::expected<std::unique_ptr<OsdText>, Refusal> OsdText::create() {
   return std::unique_ptr<OsdText>(new OsdText(std::move(*library), std::move(*renderer)));
 }
 
-std::expected<const subs::SubtitleFrame*, Refusal> OsdText::render(std::span<const std::string> lines,
+std::expected<const subs::SubtitleFrame*, Refusal> OsdText::render(std::span<const OsdLine> lines,
                                                                    OutputSize size) {
   if (size.width <= 0 || size.height <= 0) return nullptr;  // window minimised
   if (size != size_ || !std::ranges::equal(lines, lines_)) {

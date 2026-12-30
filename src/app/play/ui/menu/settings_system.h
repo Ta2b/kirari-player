@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
 #include "app/play/system/update_install.h"
@@ -79,6 +80,7 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
 // "Report a problem" (General > Application): the version, the card and the end of kirari.log, already
 // cleaned at writing (core/log_redact.h), copied to the clipboard; then the new issue page opens on the
 // .github/ISSUE_TEMPLATE/bug.yml template. Beside it, the folder of that log.
-void report_problem_section(const PlayerPlace& place, const std::string& gpu_name, std::string& last);
+void report_problem_section(const PlayerPlace& place, const std::string& gpu_name, std::string& last,
+                            std::vector<Input>& actions);
 
 }  // namespace kirari::app::play

@@ -240,15 +240,15 @@ std::vector<ChapterMark> with_themes(std::span<const ChapterMark> chapters, cons
   return out;
 }
 
+i18n::Translated chapter_title(const ChapterMark& chapter) {
+  if (chapter.found) return chapter.title == "Opening" ? i18n::ui_tr("Opening") : i18n::ui_tr("Ending");
+  return i18n::Translated::data(chapter.title);
+}
+
 i18n::Translated chapter_label(std::span<const ChapterMark> chapters, std::size_t index) {
   i18n::Translated label = i18n::ui_tr_format("Chapter {}/{}", index + 1, chapters.size());
   if (index >= chapters.size() || chapters[index].title.empty()) return label;
-  const ChapterMark& chapter = chapters[index];
-  if (chapter.found)
-    return label + i18n::Translated::data(" · ") +
-           (chapter.title == "Opening" ? i18n::ui_tr("Opening") : i18n::ui_tr("Ending"));
-  label = label + i18n::Translated::data(" · " + chapter.title);
-  return label;
+  return label + i18n::Translated::data(" · ") + chapter_title(chapters[index]);
 }
 
 }  // namespace kirari::app::play

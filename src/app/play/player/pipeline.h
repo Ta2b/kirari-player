@@ -116,7 +116,7 @@ class Pipeline {
   bool chapters_flattened() const { return chapters_flattened_; }
   // What the session must know about the file: duration, size, subtitles.
   SessionConfig session_config() const;
-  std::vector<std::string> describe() const;  // chosen tracks, for the OSD and the log
+  std::vector<OsdLine> describe() const;  // chosen tracks, for the OSD and the log
 
   // Tracks that can be chosen during playback.
   const TrackMenu& tracks() const { return menu_; }

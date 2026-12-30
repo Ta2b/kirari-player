@@ -50,7 +50,7 @@ TEST_CASE(
     "[app][stats]") {
   const LiveSettings live;
   CountingKernels kernels;
-  ChainStats stats(live, kernels, false, "RIFE", 24.0);
+  ChainStats stats(live, kernels, false, 24.0);
   static_cast<void>(stats.memory());  // the thread is born at the first call
   for (int i = 0; i < 200 && kernels.reads.load() == 0; ++i) std::this_thread::sleep_for(5ms);
   REQUIRE(kernels.reads.load() > 0);
@@ -65,11 +65,14 @@ TEST_CASE("ChainStats: no interpolation line once it is turned off, its engine s
           "[app][stats]") {
   LiveSettings live;
   CountingKernels kernels;
-  const ChainStats stats(live, kernels, true, "RIFE", 24.0);
+  const ChainStats stats(live, kernels, true, 24.0);
   live.set_rife_factor({.num = 2, .den = 1});
-  CHECK(stats.rife().value_or("").starts_with("RIFE ×2"));
+  REQUIRE_FALSE(stats.rife().empty());
+  CHECK(stats.rife()[0].fields[0] == OsdField{"Factor", "×2"});
+  live.set_rife_factor({.num = 1, .den = 1});
+  CHECK(stats.rife().empty());
   live.set_rife_factor({.num = 0, .den = 1});
-  CHECK_FALSE(stats.rife());
+  CHECK(stats.rife().empty());
 }
 
 // A slow reading in flight when the chain stops. stop() must wait for it: the backend is destroyed right
@@ -79,7 +82,7 @@ TEST_CASE("ChainStats: stop() waits for the sample in flight before releasing th
   const LiveSettings live;
   CountingKernels kernels;
   kernels.slow = 300ms;
-  ChainStats stats(live, kernels, false, "RIFE", 24.0);
+  ChainStats stats(live, kernels, false, 24.0);
   static_cast<void>(stats.memory());
   for (int i = 0; i < 200 && !kernels.reading.load(); ++i) std::this_thread::sleep_for(2ms);
   REQUIRE(kernels.reading.load());
@@ -91,8 +94,8 @@ TEST_CASE("ChainStats: stop() waits for the sample in flight before releasing th
 TEST_CASE("ChainStats: stop() without a started sample starts nothing", "[app][stats]") {
   const LiveSettings live;
   CountingKernels kernels;
-  ChainStats stats(live, kernels, false, "RIFE", 24.0);  // one read at opening
-  stats.stop();                                          // one at closing, for the log
+  ChainStats stats(live, kernels, false, 24.0);  // one read at opening
+  stats.stop();                                  // one at closing, for the log
   const int seen = kernels.reads.load();
   CHECK(seen == 2);
   static_cast<void>(stats.memory());
@@ -121,7 +124,7 @@ TEST_CASE("ChainStats: Fast at 165 Hz, the output period is that of a calm pair"
   for (std::uint32_t pair = 1; pair <= 8; ++pair) feed_pair(live, pair, 4'000, false, now);
   for (std::uint32_t pair = 9; pair <= 16; ++pair) feed_pair(live, pair, 9'000, true, now);
   CountingKernels kernels;
-  ChainStats stats(live, kernels, true, "RIFE", 23.976);
+  ChainStats stats(live, kernels, true, 23.976);
   CHECK(stats.output_period_us() == 6'061);  // 4.4 ms, rounded up to the vsync above
   const auto [heavy_step, gap] = live.free_step(now, true);
   CHECK(heavy_step == 9'900);  // 9 ms × 1.10: two vsyncs on the grid
