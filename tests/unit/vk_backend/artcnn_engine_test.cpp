@@ -256,7 +256,11 @@ TEST_CASE("ArtCNN's kernels: matrix units against the processor", "[vk_backend][
 TEST_CASE("ArtCNN: time of each kernel at 1920 × 1080", "[.artcnn_forms]") {
   NetRig rig = make_net_rig();
   DeviceProfile profile = profile_device(*rig.context);
-  if (std::getenv("KIRARI_AB_M") == nullptr) profile.matrix_thin = false;
+  if (std::getenv("KIRARI_AB_M") == nullptr) {
+    profile.matrix_thin = false;
+    profile.target.matrix_units = false;
+    std::cout << "resident " << vk::take_resident(profile, true, true) << "\n";
+  }
   constexpr Frame kFrame{1080, 1920};
   for (const std::uint32_t channels : {16U, 32U}) {
     const onnx::ArtcnnNative net = read_net(channels);
