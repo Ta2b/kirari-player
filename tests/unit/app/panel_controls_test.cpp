@@ -154,6 +154,42 @@ TEST_CASE("A button choice away from its default is reset by right-click", "[app
   CHECK_FALSE(open);
 }
 
+// Three buttons are one control: Tab goes from it to the next one, a checkbox here, whatever the choice. The
+// assistant is walked through that way.
+TEST_CASE("The Tab key stops once on a button choice, on the current one", "[app][panel]") {
+  const MenuFrame frame;
+  constexpr std::array<panel::Option<Mode>, 3> kOptions{{{.value = Mode::Auto, .name = "Auto"},
+                                                         {.value = Mode::On, .name = "On"},
+                                                         {.value = Mode::Off, .name = "Off"}}};
+  Mode mode = Mode::On;
+  bool after = false;
+  ImGuiIO& io = ImGui::GetIO();
+  io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+  const auto draw = [&] {
+    ImGui::NewFrame();
+    ImGui::SetNextWindowSize(ImVec2(700.0F, 400.0F));
+    ImGui::Begin("menu");
+    panel::choice<Mode>("HDR", mode, Mode::Auto, kOptions, {});
+    panel::toggle("after", after);
+    ImGui::End();
+    ImGui::Render();
+  };
+  const auto press = [&](ImGuiKey key) {
+    for (const bool down : {true, false}) {
+      io.AddKeyEvent(key, down);
+      for (int i = 0; i < 3; ++i) draw();
+    }
+  };
+  for (int i = 0; i < 3; ++i) draw();
+  press(ImGuiKey_Tab);
+  press(ImGuiKey_Space);
+  CHECK(mode == Mode::On);
+  press(ImGuiKey_Tab);
+  press(ImGuiKey_Space);
+  CHECK(mode == Mode::On);
+  CHECK(after);
+}
+
 TEST_CASE("A choice whose names do not fit in buttons becomes a list", "[app][panel]") {
   const Frame frame;
   constexpr std::array<panel::Option<Mode>, 3> kOptions{{{.value = Mode::Auto, .name = "Performance"},

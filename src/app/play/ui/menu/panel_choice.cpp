@@ -193,6 +193,15 @@ void draw_name(const Choice& choice, const ImRect& box, bool on, bool greyed) {
   if (choice.advised) advised_star(middle.x + wide * 0.5F, middle.y, on ? ink : theme::colors().good);
 }
 
+// The button the Tab key reaches: the current choice, or the first one offered when it is not.
+std::size_t tab_stop(std::span<const Choice> choices, int chosen) {
+  const auto current = static_cast<std::size_t>(std::max(chosen, 0));
+  if (current < choices.size() && choices[current].offered) return current;
+  for (std::size_t i = 0; i < choices.size(); ++i)
+    if (choices[i].offered) return i;
+  return 0;
+}
+
 }  // namespace
 
 bool segments(const std::string& id, int& chosen, std::span<const Choice> choices, float room, bool whole) {
@@ -225,14 +234,19 @@ bool segments(const std::string& id, int& chosen, std::span<const Choice> choice
   ImGui::SetCursorScreenPos(at);
   ImGui::BeginGroup();
   float x = at.x + shape.pad * u;
+  // One control, one stop of the Tab key: the current choice, and the arrows go to the others.
+  const std::size_t stop = tab_stop(choices, chosen);
   for (std::size_t i = 0; i < choices.size(); ++i) {
     ImGui::SetCursorScreenPos({x, at.y});
     ImGui::BeginDisabled(!choices[i].offered);
-    if (ImGui::InvisibleButton(choices[i].name, {std::max(widths[i], 1.0F), height}) &&
+    ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, i != stop);
+    if (ImGui::InvisibleButton(choices[i].name, {std::max(widths[i], 1.0F), height},
+                               ImGuiButtonFlags_EnableNav) &&
         static_cast<int>(i) != chosen) {
       chosen = static_cast<int>(i);
       changed = true;
     }
+    ImGui::PopItemFlag();
     ImGui::EndDisabled();
     placed[i] = {.box = {{x, at.y + shape.pad * u}, {x + widths[i], at.y + height - shape.pad * u}},
                  .hovered = ImGui::IsItemHovered()};
@@ -307,7 +321,10 @@ int swatches(const char* label, std::span<const ImVec4> colors, int chosen, bool
   for (std::size_t i = 0; i < count; ++i, x += step) {
     ImGui::SetCursorScreenPos({x, at.y});
     ImGui::PushID(static_cast<int>(i));
-    if (ImGui::InvisibleButton("##swatch", {kSwatch * u, tall})) pressed = static_cast<int>(i);
+    ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, i != static_cast<std::size_t>(std::max(chosen, 0)));
+    if (ImGui::InvisibleButton("##swatch", {kSwatch * u, tall}, ImGuiButtonFlags_EnableNav))
+      pressed = static_cast<int>(i);
+    ImGui::PopItemFlag();
     ImGui::PopID();
     const bool hovered = ImGui::IsItemHovered();
     const ImVec2 middle{x + radius, at.y + tall * 0.5F};
