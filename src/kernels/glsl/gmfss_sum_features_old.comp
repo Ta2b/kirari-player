@@ -1,0 +1,61 @@
+#version 450
+// The softmax splatting of GMFSS Fortuna Union from the index of a motion (gmfss_index.comp): the features of
+// a side, by pixel, summed and normalized in float, then written where the GridNet reads them, the channels of
+// the first side before those of the second one. Nearly all the time goes to bringing the features from the
+// memory: a group reads those of neighbouring pixels, four in a row for each one written, and the cache has
+// most of them. Reference: kernels/ref/gmfss.cpp (soft_splat).
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_control_flow_attributes : require
+#include "gmfss_reached.glsl"
+
+layout(local_size_x = 32, local_size_y = 4) in;
+
+const uint kWords = 4u;  // of eight channels, summed by an invocation
+
+layout(std430, binding = 4) readonly buffer Features { uvec4 v[]; } features;
+layout(std430, binding = 5) writeonly buffer Out { uvec4 v[]; } result;
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+  uint words;  // of a pixel, for a side
+  uint side;
+} pc;
+
+vec4 first_half(uvec4 v) {
+  return vec4(unpackHalf2x16(v.x), unpackHalf2x16(v.y));
+}
+vec4 second_half(uvec4 v) {
+  return vec4(unpackHalf2x16(v.z), unpackHalf2x16(v.w));
+}
+uvec4 packed(vec4 a, vec4 b) {
+  const f16vec4 first = f16vec4(a), second = f16vec4(b);
+  return uvec4(packFloat2x16(first.xy), packFloat2x16(first.zw), packFloat2x16(second.xy), packFloat2x16(second.zw));
+}
+
+void main() {
+  const uvec2 at = gl_GlobalInvocationID.xy;
+  if (at.x >= pc.width || at.y >= pc.height) return;
+  const uint pixels = pc.width * pc.height, pixel = at.y * pc.width + at.x, part = gl_WorkGroupID.z * kWords;
+  vec4 sums[2u * kWords];
+  [[unroll]] for (uint k = 0u; k < 2u * kWords; ++k) sums[k] = vec4(0.0);
+  float total = 0.0;
+  uint node = 0u;
+  const uint count = reaching(pixel);
+  for (uint rank = 0u; rank < count; ++rank) {
+    const Contribution one = contribution(pixels, pixel, rank, node);
+    const uint from = one.source * pc.words + part;
+    uvec4 v[kWords];
+    [[unroll]] for (uint k = 0u; k < kWords; ++k) v[k] = features.v[from + k];
+    [[unroll]] for (uint k = 0u; k < kWords; ++k) {
+      sums[2u * k] += one.weight * first_half(v[k]);
+      sums[2u * k + 1u] += one.weight * second_half(v[k]);
+    }
+    total += one.weight;
+  }
+  const float scale = normalized_by(total);
+  const uint to = (2u * pixel + pc.side) * pc.words + part;
+  [[unroll]] for (uint k = 0u; k < kWords; ++k)
+    result.v[to + k] = packed(scale * sums[2u * k], scale * sums[2u * k + 1u]);
+}

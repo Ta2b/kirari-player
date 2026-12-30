@@ -9,6 +9,7 @@
 //   kirari_vk_backend_tests "[.gmfss_fusion_bench_whole]"
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -38,10 +39,12 @@
 #include "gpu/vulkan/backend/nets/gmfss/flow_steps.h"
 #include "gpu/vulkan/backend/nets/gmfss/flow_weights.h"
 #include "gpu/vulkan/backend/nets/gmfss/gmflow_net.h"
+#include "gpu/vulkan/backend/nets/gmfss/splats.h"
 #include "gpu/vulkan/backend/sched/stage_clock.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
+#include "kernels/ref/half.h"
 #include "kernels/spec/gmfss.h"
 #include "lower/onnx_model.h"
 #include "net_rig.h"
@@ -377,6 +380,74 @@ TEST_CASE("GMFSS: time of GMFlow's kernels at 1080p", "[.gmfss_flow_bench]") {
   }
   for (const GpuStageSummary& stage : backend->kernels()->gpu_profile())
     std::cout << std::format("  {:<40} {:8.3f} ms (median of {})\n", stage.name, stage.median_ms,
+                             stage.count);
+}
+
+// LAB: the splats part by part at 720 lines, a slow pan with a little zoom.
+TEST_CASE("GMFSS: time of the splats", "[.gmfss_splats_bench]") {
+  const TempDir dir("kirari-splats-bench");
+  const auto backend = make_backend(dir.path() / "cache");
+  StageClock* clock = static_cast<VulkanKernelOps&>(*backend->kernels()).clock();
+  if (clock == nullptr) SKIP("no timestamps on the compute queue");
+  const auto pipelines = require_value(PipelineCache::create(backend->context()));
+  const Film film = kFilms[1];
+  std::vector<std::unique_ptr<TensorBuffer>> buffers;
+  const auto view = [&](int channels, int level, bool motion) {
+    const int h = film.h >> level, w = film.w >> level;
+    const Shape shape{.dims = {1, channels, h, w}};
+    buffers.push_back(require_value(backend->alloc_tensor(TensorType::F16, shape)));
+    const Tensor& t = buffers.back()->tensor();
+    std::vector<std::uint16_t> values(static_cast<std::size_t>(channels * h * w));
+    for (std::size_t i = 0; i < values.size(); ++i) {
+      const auto x = static_cast<float>(i % static_cast<std::size_t>(w)),
+                 at = static_cast<float>(i / static_cast<std::size_t>(h * w));
+      const float v = !motion     ? static_cast<float>(i % 97) / 97.F
+                      : at == 0.F ? 9.3F / static_cast<float>(1 << level) + 0.02F * x
+                      : at == 1.F ? 2.7F
+                                  : -0.5F;
+      values[i] = kernels::ref::float_to_half(v);
+    }
+    write_tensor(*backend, t, std::as_bytes(std::span(values)));
+    return BufferView{.buffer = detail::to_buffer(t.handle),
+                      .offset = t.offset,
+                      .size = static_cast<VkDeviceSize>(2 * values.size())};
+  };
+  const auto splats =
+      require_value(GmfssSplats::create(backend->context(), backend->memory(), film.h, film.w, true));
+  std::array<GmfssSplats::Side, 2> sides;
+  for (auto& side : sides) {
+    side.image = view(3, 0, false);
+    for (int level = 0; level < 3; ++level) {
+      side.features[static_cast<std::size_t>(level)] =
+          view(level == 0 ? kernels::kGmfssFeaturePlanes : kernels::gmfss_warped_channels(level + 1), level,
+               false);
+      side.motions[static_cast<std::size_t>(level)] = view(3, level, true);
+    }
+  }
+  std::vector<std::pair<std::string, std::unique_ptr<Recording>>> steps;
+  const auto record = [&](const std::string& name, const auto& write) {
+    Recorder recorder = require_value(Recorder::begin(backend->context(), backend->memory()));
+    require_ok(write(recorder));
+    steps.emplace_back(name, require_value(recorder.finish()));
+  };
+  record("instant", [&](Recorder& r) {
+    return splats->record_instant(r, *pipelines,
+                                  require_value(r.parameter(std::bit_cast<std::uint32_t>(0.4F))));
+  });
+  for (const auto& [name, part] :
+       {std::pair{"index", 1}, std::pair{"features", 2}, std::pair{"images", 3}, std::pair{"all", 0}})
+    record(name, [&, part = part](Recorder& r) { return splats->record(r, *pipelines, sides, part); });
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+  while (std::chrono::steady_clock::now() < until) {
+    for (int i = 0; i < 20; ++i)
+      for (const auto& [name, recording] : steps) {
+        const StageClock::Scope timed(clock, name);
+        require_ok(backend->queue().submit(*recording));
+      }
+    require_ok(backend->context().wait_on_host(backend->queue().last(), std::chrono::minutes(5)));
+  }
+  for (const GpuStageSummary& stage : backend->kernels()->gpu_profile())
+    std::cout << std::format("  splats {:<20} {:8.3f} ms (median of {})\n", stage.name, stage.median_ms,
                              stage.count);
 }
 

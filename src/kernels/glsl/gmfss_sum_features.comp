@@ -1,17 +1,22 @@
 #version 450
 // The softmax splatting of GMFSS Fortuna Union from the index of a motion (gmfss_index.comp): the features of
 // a side, by pixel, summed and normalized in float, then written where the GridNet reads them, the channels of
-// the first side before those of the second one. Nearly all the time goes to bringing the features from the
-// memory: a group reads those of neighbouring pixels, four in a row for each one written, and the cache has
-// most of them. Reference: kernels/ref/gmfss.cpp (soft_splat).
+// the first side before those of the second one. Reference: kernels/ref/gmfss.cpp (soft_splat).
+//
+// Nearly all the time goes to bringing the features from the memory. Eight invocations side by side therefore hold
+// the 64 channels of a pixel: together they read whole lines of the cache, where a pixel to an invocation
+// would make each access of a subgroup meet as many lines as it has lanes. A pixel mostly has four sources, those
+// that surround it: they come at once, the others one by one.
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_EXT_control_flow_attributes : require
 #include "gmfss_reached.glsl"
 
-layout(local_size_x = 32, local_size_y = 4) in;
+layout(local_size_x = 256) in;
 
-const uint kWords = 4u;  // of eight channels, summed by an invocation
+const uint kWords = 8u;  // of eight channels, one to an invocation
+const uint kAcross = 8u;  // pixels of a group, by four rows
+const uint kAtOnce = 4u;
 
 layout(std430, binding = 4) readonly buffer Features { uvec4 v[]; } features;
 layout(std430, binding = 5) writeonly buffer Out { uvec4 v[]; } result;
@@ -35,27 +40,33 @@ uvec4 packed(vec4 a, vec4 b) {
 }
 
 void main() {
-  const uvec2 at = gl_GlobalInvocationID.xy;
+  const uint id = gl_LocalInvocationID.x, word = gl_WorkGroupID.z * kWords + id % kWords;
+  const uvec2 at = gl_WorkGroupID.xy * uvec2(kAcross, 4u) + uvec2(id / kWords % kAcross, id / (kWords * kAcross));
   if (at.x >= pc.width || at.y >= pc.height) return;
-  const uint pixels = pc.width * pc.height, pixel = at.y * pc.width + at.x, part = gl_WorkGroupID.z * kWords;
-  vec4 sums[2u * kWords];
-  [[unroll]] for (uint k = 0u; k < 2u * kWords; ++k) sums[k] = vec4(0.0);
+  const uint pixels = pc.width * pc.height, pixel = at.y * pc.width + at.x;
+  const uint count = reaching(pixel);
+  vec4 first = vec4(0.0), second = vec4(0.0);
   float total = 0.0;
   uint node = 0u;
-  const uint count = reaching(pixel);
-  for (uint rank = 0u; rank < count; ++rank) {
-    const Contribution one = contribution(pixels, pixel, rank, node);
-    const uint from = one.source * pc.words + part;
-    uvec4 v[kWords];
-    [[unroll]] for (uint k = 0u; k < kWords; ++k) v[k] = features.v[from + k];
-    [[unroll]] for (uint k = 0u; k < kWords; ++k) {
-      sums[2u * k] += one.weight * first_half(v[k]);
-      sums[2u * k + 1u] += one.weight * second_half(v[k]);
+  Contribution around[kAtOnce];
+  uvec4 v[kAtOnce];
+  [[unroll]] for (uint rank = 0u; rank < kAtOnce; ++rank) around[rank] = contribution(pixels, pixel, rank, node);
+  [[unroll]] for (uint rank = 0u; rank < kAtOnce; ++rank)
+    v[rank] = features.v[(rank < count ? around[rank].source : pixel) * pc.words + word];
+  [[unroll]] for (uint rank = 0u; rank < kAtOnce; ++rank) {
+    if (rank < count) {
+      first += around[rank].weight * first_half(v[rank]);
+      second += around[rank].weight * second_half(v[rank]);
+      total += around[rank].weight;
     }
+  }
+  for (uint rank = kAtOnce; rank < count; ++rank) {
+    const Contribution one = contribution(pixels, pixel, rank, node);
+    const uvec4 more = features.v[one.source * pc.words + word];
+    first += one.weight * first_half(more);
+    second += one.weight * second_half(more);
     total += one.weight;
   }
   const float scale = normalized_by(total);
-  const uint to = (2u * pixel + pc.side) * pc.words + part;
-  [[unroll]] for (uint k = 0u; k < kWords; ++k)
-    result.v[to + k] = packed(scale * sums[2u * k], scale * sums[2u * k + 1u]);
+  result.v[(2u * pixel + pc.side) * pc.words + word] = packed(scale * first, scale * second);
 }

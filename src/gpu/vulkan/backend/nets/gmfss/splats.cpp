@@ -1,6 +1,7 @@
 #include "gpu/vulkan/backend/nets/gmfss/splats.h"
 
 #include <cstdint>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -19,7 +20,7 @@ constexpr VkDeviceSize kEntry = 2 * kWord;  // of the index: a source and its we
 constexpr std::uint32_t kWordChannels = 8;  // of the features, read by words of sixteen bytes
 
 // The groups of the shaders.
-constexpr std::uint32_t kSources = 256, kAcross = 32, kDown = 4, kPass = 32;
+constexpr std::uint32_t kSources = 256, kAcross = 32, kFeaturesAcross = 8, kDown = 4, kPass = 64;
 
 struct IndexPush {
   std::uint32_t width;
@@ -128,16 +129,18 @@ Done GmfssSplats::record_instant(Recorder& recorder, PipelineCache& pipelines, c
                      {}, {}, {1, 1, 1});
 }
 
-Done GmfssSplats::record(Recorder& recorder, PipelineCache& pipelines,
-                         const std::array<Side, 2>& sides) const {
-  if (auto ok = recorder.fill(counts_, 0); !ok) return ok;
+Done GmfssSplats::record(Recorder& recorder, PipelineCache& pipelines, const std::array<Side, 2>& sides,
+                         int part) const {
+  static const bool old = std::getenv("KIRARI_AB_SPLAT") != nullptr;  // LAB
+  if (part < 2)
+    if (auto ok = recorder.fill(counts_, 0); !ok) return ok;
   const auto size = [&](std::size_t level) {
     return std::array{static_cast<std::uint32_t>(width_ >> level),
                       static_cast<std::uint32_t>(height_ >> level)};
   };
   gmflow::Chain chain(recorder, pipelines);
   Apart indices;
-  for (std::uint32_t side = 0; side < 2; ++side) {
+  for (std::uint32_t side = 0; side < 2 && part < 2; ++side) {
     for (std::size_t level = 0; level < kLevels; ++level) {
       const auto [w, h] = size(level);
       const Index& to = index_[side][level];
@@ -148,17 +151,20 @@ Done GmfssSplats::record(Recorder& recorder, PipelineCache& pipelines,
     }
   }
   Apart sums;
-  for (std::uint32_t side = 0; side < 2; ++side) {
-    for (std::size_t level = 0; level < kLevels; ++level) {
+  for (std::uint32_t side = 0; side < 2 && part != 1; ++side) {
+    for (std::size_t level = 0; level < kLevels && part != 3; ++level) {
       const auto [w, h] = size(level);
       const auto channels = static_cast<std::uint32_t>(feature_channels(level));
       const Index& from = index_[side][level];
-      chain.run("gmfss_sum_features", {},
+      chain.run(old ? "gmfss_sum_features_old" : "gmfss_sum_features", {},
                 std::array{from.counts, from.listed, from.heads, from.chained, sides[side].features[level],
                            grid_[1 + level]},
                 FeaturesPush{.width = w, .height = h, .words = channels / kWordChannels, .side = side},
-                {groups_for(w, kAcross), groups_for(h, kDown), groups_for(channels, kPass)}, sums.next());
+                {groups_for(w, old ? 32 : kFeaturesAcross), groups_for(h, kDown),
+                 groups_for(channels, old ? 32 : kPass)},
+                sums.next());
     }
+    if (part == 2) continue;
     const auto [w, h] = size(0);
     const Index& from = index_[side][0];
     chain.run(

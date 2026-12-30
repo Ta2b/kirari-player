@@ -50,7 +50,8 @@ class GmfssSplats {
   // The instant t of [0, 1], a float, for what is recorded below: a recording of its own.
   Done record_instant(Recorder& recorder, PipelineCache& pipelines, const BufferView& t) const;
   // The index of the six motions at that instant, then the sums. The IFNet has written its image.
-  Done record(Recorder& recorder, PipelineCache& pipelines, const std::array<Side, 2>& sides) const;
+  Done record(Recorder& recorder, PipelineCache& pipelines, const std::array<Side, 2>& sides,
+              int part = 0) const;  // LAB: 1 index, 2 features, 3 images
 
  private:
   // The index of a motion.
