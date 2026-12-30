@@ -28,7 +28,7 @@ Acts shown_in(const Overlay& o) {
                                        static_cast<int>(!o.look.next_episode.empty()),
                            .chapters = !o.view.chapters.empty(),
                            .audio = !o.look.tracks.audio.empty(),
-                           .subtitles = !o.look.tracks.subtitles.empty(),
+                           .subtitles = true,  // its menu adds one when there is none
                            .clock = text_width(widest.position + " / " + widest.total, kClock) / o.pen.scale,
                            .position = text_width(widest.position, kClock) / o.pen.scale};
   const BarLayout row = bar_layout(o.screen.x / o.pen.scale, content);

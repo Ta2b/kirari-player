@@ -133,7 +133,8 @@ class Pipeline {
   // Changes the subtitle track (nothing: none). The session then reads the current position again through a
   // seek, so that subs receives the new track's packets. Refusals: TrackUnavailable, SubtitleBacklog.
   std::expected<void, Refusal> select_subtitles(std::optional<int> track);
-  // A subtitle file dropped on the window: added to the menu as an external track; returns its index.
+  // A subtitle file dropped on the window or added from the menu: an external track more in the menu, or the
+  // one this file already has; returns its index.
   // Refusals: TrackUnavailable (subtitles turned off, too many external tracks).
   std::expected<int, Refusal> add_subtitle_file(const std::filesystem::path& file);
 

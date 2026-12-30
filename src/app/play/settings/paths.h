@@ -35,6 +35,10 @@ inline std::filesystem::path shader_cache(const PlayerPaths& p) {
 inline std::filesystem::path shot_cache(const PlayerPaths& p) {
   return cache_root(p) / "plans";
 }
+// The subtitles downloaded from a link (session/subtitle_link.h), removed after some weeks.
+inline std::filesystem::path linked_subtitles(const PlayerPaths& p) {
+  return cache_root(p) / "linked-subtitles";
+}
 // The bench sequence (media/bench_clip.h), written at the first bench: in the local folder, it does not
 // travel with the roaming profile.
 inline std::filesystem::path bench_clip(const PlayerPaths& p) {

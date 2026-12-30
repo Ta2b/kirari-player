@@ -9,7 +9,6 @@
 #include <format>
 #include <iterator>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -19,7 +18,6 @@
 #include <variant>
 #include <vector>
 
-#include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
@@ -53,6 +51,7 @@
 #include "app/play/system/default_player.h"
 #include "app/play/ui/calibration_screen.h"
 #include "app/play/ui/engine_screen.h"
+#include "app/play/ui/file_pick.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_display.h"
 #include "app/play/ui/home_idle.h"
@@ -79,61 +78,15 @@ namespace {
 
 using core::Overloaded;
 
-// The dialog's answer, returned by SDL on another thread depending on the system. Shared with the callback:
-// the home screen can close before it.
-class FilePick {
- public:
-  bool open() const {
-    const std::scoped_lock lock(mutex_);
-    return open_;
-  }
-  std::optional<std::filesystem::path> take() {
-    const std::scoped_lock lock(mutex_);
-    return std::exchange(chosen_, std::nullopt);
-  }
-  // The dialog could not open (no portal nor zenity/kdialog, an error of the system's picker): once, true.
-  bool take_failure() {
-    const std::scoped_lock lock(mutex_);
-    return std::exchange(failed_, false);
-  }
-
-  // One dialog at a time, opened from the player's window, in the videos folder.
-  static void show(const std::shared_ptr<FilePick>& pick, SDL_Window* window) {
-    {
-      const std::scoped_lock lock(pick->mutex_);
-      if (pick->open_) return;
-      pick->open_ = true;
-    }
-    const char* videos = SDL_GetUserFolder(SDL_FOLDER_VIDEOS);
-    pick->start_in_ = videos != nullptr ? videos : "";
-    pick->filters_ = {{{.name = i18n::tr("Videos"), .pattern = video_dialog_pattern()},
-                       {.name = i18n::tr("All files"), .pattern = "*"}}};
-    SDL_ShowOpenFileDialog(&FilePick::answered, new std::shared_ptr<FilePick>(pick), window,
-                           pick->filters_.data(), static_cast<int>(pick->filters_.size()),
-                           pick->start_in_.empty() ? nullptr : pick->start_in_.c_str(), false);
-  }
-
- private:
-  static void SDLCALL answered(void* userdata, const char* const* files, int /*filter*/) {
-    const std::unique_ptr<std::shared_ptr<FilePick>> owner(static_cast<std::shared_ptr<FilePick>*>(userdata));
-    FilePick& pick = **owner;
-    const std::scoped_lock lock(pick.mutex_);
-    pick.open_ = false;
-    if (files == nullptr) {
-      log_channel("app")->warn("Open a video: {}", SDL_GetError());
-      pick.failed_ = true;
-    } else if (files[0] != nullptr) {
-      pick.chosen_ = core::path_from_utf8(files[0]);
-    }
-  }
-
-  mutable std::mutex mutex_;
-  bool open_ = false;
-  bool failed_ = false;
-  std::optional<std::filesystem::path> chosen_;
-  std::string start_in_;
-  std::array<SDL_DialogFileFilter, 2> filters_{};  // SDL reads them until the answer
-};
+// The videos folder, the videos first.
+void ask_video(const std::shared_ptr<FilePick>& pick, SDL_Window* window) {
+  const char* videos = SDL_GetUserFolder(SDL_FOLDER_VIDEOS);
+  FilePick::show(pick, window,
+                 {.kinds = {{{.name = i18n::tr("Videos"), .pattern = video_dialog_pattern()},
+                             {.name = i18n::tr("All files"), .pattern = "*"}}},
+                  .kind_count = 2,
+                  .start_in = core::path_from_utf8(videos != nullptr ? videos : "")});
+}
 
 // --- Settings and menu without a video ---
 
@@ -501,7 +454,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     view.dialog_open = pick->open();
     follow_output(h, display, running.hdr_mode);
     const ImDrawData* draw = h.ui.home(host_now_us(), view, actions);
-    if (std::exchange(view.open_file, false)) FilePick::show(pick, h.screen.window());
+    if (std::exchange(view.open_file, false)) ask_video(pick, h.screen.window());
     if (std::exchange(view.show_settings, false)) h.ui.open_settings();
     auto shown = h.screen.show(ShowRequest{.ui = draw});
     if (errors.ends(shown)) return std::unexpected(std::move(shown.error()));

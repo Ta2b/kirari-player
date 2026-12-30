@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <variant>
 
 #include <SDL3/SDL_events.h>
@@ -30,6 +31,11 @@ struct SelectAudio {
 };
 struct SelectSubtitles {
   std::optional<int> track;  // nothing: subtitles off
+};
+// Subtitles added from the bar's menu (player/subtitle_add.h): the system's dialog, or an https address
+// (subtitle_link).
+struct AddSubtitles {
+  std::optional<std::string> link;  // nothing: a file to choose
 };
 struct CycleAudio {};
 // Next (+1) or previous (−1) chapter: Page Up and Page Down, as in mpv.
@@ -97,8 +103,8 @@ struct StartCalibration {};
 struct RetryStages {};
 using Input =
     std::variant<Command, ToggleFullscreen, LeaveFullscreen, ToggleMute, VolumeStep, SelectAudio,
-                 SelectSubtitles, CycleAudio, CycleSubtitles, SubtitleDelayStep, StepChapter, StepEpisode,
-                 SkipCredits, TakeScreenshot, ToggleRemainingTime, ToggleSettings, ApplySettings,
+                 SelectSubtitles, AddSubtitles, CycleAudio, CycleSubtitles, SubtitleDelayStep, StepChapter,
+                 StepEpisode, SkipCredits, TakeScreenshot, ToggleRemainingTime, ToggleSettings, ApplySettings,
                  RestartPlayer, UseEngine, OpenWizard, StartExport, StartCalibration, RetryStages>;
 
 // The action of an SDL event, or nothing. Closing the window means cmd::Quit.

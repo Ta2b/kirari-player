@@ -14,7 +14,7 @@ kirari_add_module(app
     play/player/chain_teardown.cpp play/player/loop_watch.cpp play/player/player_run.cpp play/player/player_screenshots.cpp play/player/problem_report.cpp play/player/pumped_task.cpp
     play/player/relaunch_args.cpp play/player/relaunch_target.cpp play/player/resource_usage.cpp
     play/player/modal_repaint.cpp play/player/session_end.cpp play/player/single_instance.cpp
-    play/player/sleep_notice.cpp play/player/sleep_watch.cpp
+    play/player/sleep_notice.cpp play/player/sleep_watch.cpp play/player/subtitle_add.cpp
     play/player/wiring.cpp
     # session/: playback as seen from the main thread (frames, presentation, tracks, inputs)
     play/session/cadence_watch.cpp play/session/chapters.cpp play/session/edition_plan.cpp
@@ -24,7 +24,7 @@ kirari_add_module(app
     play/session/scripted_input.cpp play/session/session.cpp play/session/session_display.cpp
     play/session/session_osd.cpp play/session/session_steps.cpp play/session/session_subtitles.cpp
     play/session/subtitle_fonts.cpp play/session/subtitle_lead.cpp play/session/subtitle_queue.cpp
-    play/session/anilist.cpp play/session/animethemes.cpp play/session/aniskip.cpp play/session/series_lookup.cpp play/session/series_match.cpp play/session/series_folders.cpp play/session/list_sync.cpp play/session/list_accounts.cpp play/session/list_login.cpp play/session/list_client.cpp play/session/list_tracker.cpp play/session/list_news.cpp play/session/list_send.cpp play/session/list_numbering.cpp play/session/anilist_parts.cpp play/session/list_queue.cpp play/session/list_queue_store.cpp play/session/played_time.cpp play/session/list_login_job.cpp play/session/discord_presence.cpp play/session/episode_name.cpp play/session/extra_name.cpp play/session/theme_cache.cpp play/session/theme_finder.cpp play/session/theme_search.cpp play/session/tsv_store.cpp play/session/audio_read.cpp play/session/subtitle_sync.cpp play/session/tracks.cpp play/session/user_keys.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp"
+    play/session/anilist.cpp play/session/animethemes.cpp play/session/aniskip.cpp play/session/series_lookup.cpp play/session/series_match.cpp play/session/series_folders.cpp play/session/list_sync.cpp play/session/list_accounts.cpp play/session/list_login.cpp play/session/list_client.cpp play/session/list_tracker.cpp play/session/list_news.cpp play/session/list_send.cpp play/session/list_numbering.cpp play/session/anilist_parts.cpp play/session/list_queue.cpp play/session/list_queue_store.cpp play/session/played_time.cpp play/session/list_login_job.cpp play/session/discord_presence.cpp play/session/episode_name.cpp play/session/extra_name.cpp play/session/theme_cache.cpp play/session/theme_finder.cpp play/session/theme_search.cpp play/session/tsv_store.cpp play/session/audio_read.cpp play/session/subtitle_link.cpp play/session/subtitle_sync.cpp play/session/tracks.cpp play/session/user_keys.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold_italic.cpp" "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_italic.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_regular.cpp"
     # ui/menu, screen, player, engines: what surrounds the chain plan (src/chain, kirari::chain_plan)
@@ -51,7 +51,7 @@ kirari_add_module(app
     play/screen/wayland_activation.cpp play/screen/wayland_output.cpp play/screen/window_vrr.cpp
     # ui/: what is drawn (controls, home screen, wizard, visible errors)
     play/ui/build_progress.cpp play/ui/build_history.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/bar_layout.cpp play/ui/ellipsis.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp play/ui/theme.cpp play/ui/motion.cpp play/ui/window_motion.cpp play/ui/window_tip.cpp play/ui/hover_ink.cpp play/ui/button_motion.cpp
-    play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/screen_frame.cpp play/ui/wizard_screens.cpp play/ui/calibration_run.cpp play/ui/calibration_screen.cpp play/ui/home_screen.cpp play/ui/update_screen.cpp
+    play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/screen_frame.cpp play/ui/wizard_screens.cpp play/ui/calibration_run.cpp play/ui/calibration_screen.cpp play/ui/file_pick.cpp play/ui/home_screen.cpp play/ui/update_screen.cpp
     play/ui/home_display.cpp play/ui/home_recent.cpp play/ui/series_heading.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/card_button.cpp play/ui/next_card.cpp play/ui/series_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/calibration_view.cpp play/ui/ui.cpp play/ui/font_loader.cpp play/ui/ui_fonts.cpp
     play/ui/wizard.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
     play/ui/theme_designs.cpp play/ui/theme_icons.cpp play/ui/glass_shape.cpp play/ui/glass_windows.cpp

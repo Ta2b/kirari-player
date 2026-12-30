@@ -31,6 +31,7 @@
 #include "app/play/player/player.h"
 #include "app/play/player/player_machine.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/player/subtitle_add.h"
 #include "app/play/player/told_once.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/placebo_screen.h"
@@ -190,6 +191,7 @@ struct Player {
   // A video dropped during playback or a build, while the disk has not said yet whether it is one: it
   // survives the chain's reopenings, the current playback goes on meanwhile.
   DropCheck drop_check;
+  SubtitleAdd subtitle_add;  // subtitles asked for from the bar's menu, the answer still to come
   // The settings menu opened during the preparation (loading_settings.h): what it requested.
   LoadingChange loading;
   // Where the last opening of the chain was when it closed: the relaunch after a GPU loss resumes there.

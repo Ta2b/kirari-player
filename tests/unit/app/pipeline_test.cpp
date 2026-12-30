@@ -352,6 +352,13 @@ TEST_CASE("External subtitles: competing with the container, by their language (
                        [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
     REQUIRE(opened);
     CHECK((*opened)->tracks().subtitle_selected == kExternalSubtitleBase);
+    // The dialog opens in the video's folder: the file chosen there may be in the menu already.
+    const std::size_t listed = (*opened)->tracks().subtitles.size();
+    const auto respelled = std::filesystem::absolute(srt).parent_path() / "." / srt.filename();
+    CHECK((*opened)->add_subtitle_file(respelled) == kExternalSubtitleBase);
+    CHECK((*opened)->tracks().subtitles.size() == listed);
+    CHECK((*opened)->add_subtitle_file("/elsewhere/other.srt") == kExternalSubtitleBase + 1);
+    CHECK((*opened)->tracks().subtitles.size() == listed + 1);
   }
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
   std::filesystem::remove(srt);

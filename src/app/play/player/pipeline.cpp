@@ -7,6 +7,7 @@
 #include <format>
 #include <optional>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <tuple>
 #include <utility>
@@ -602,9 +603,25 @@ void Pipeline::show_subtitles(std::optional<int> index) {
   if (k < external_.size()) menu_.subtitle_file = external_[k].path;
 }
 
+namespace {
+
+// One spelling per file, without asking the disk: the video's neighbours are named from its folder, as it was
+// given, and a dialog answers a full path.
+std::filesystem::path spelled(const std::filesystem::path& file) {
+  std::error_code error;
+  const std::filesystem::path full = std::filesystem::absolute(file, error);
+  return (error ? file : full).lexically_normal();
+}
+
+}  // namespace
+
 std::expected<int, Refusal> Pipeline::add_subtitle_file(const std::filesystem::path& file) {
   if (!subs_inbox_)
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "no subtitles for this playback"});
+  if (const auto known = std::ranges::find(external_, spelled(file),
+                                           [](const ExternalSubtitle& one) { return spelled(one.path); });
+      known != external_.end())
+    return kExternalSubtitleBase + static_cast<int>(known - external_.begin());
   if (external_.size() >= kMaxExternalSubtitles)
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "too many external subtitles"});
   const int index = kExternalSubtitleBase + static_cast<int>(external_.size());
