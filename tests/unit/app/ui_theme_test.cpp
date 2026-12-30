@@ -176,6 +176,7 @@ class ThemedPlayer {
   }
   std::vector<Input>& actions() { return actions_; }
   PlayerUi& ui() { return *ui_; }
+  std::int64_t now() const { return now_; }
   const UiFrame& last() const { return last_; }
 
  private:
@@ -419,6 +420,22 @@ TEST_CASE("Theme: the track menus are as wide as their longest name", "[app][ui]
   player.play();
   player.press("##audio");
   CHECK(open_popup().Size.x > ImGui::CalcTextSize(name.c_str()).x);
+}
+
+TEST_CASE("Theme: a long message in a low window is not read over the buttons of the middle",
+          "[app][ui][theme]") {
+  const UiTheme theme = GENERATE(UiTheme::Adwaita, UiTheme::Glass);
+  CAPTURE(label(theme));
+  ThemedPlayer player(640, 360, 100, theme);
+  player.play();
+  const ImGuiWindow* transport = ImGui::FindWindowByName("##transport");
+  REQUIRE(transport != nullptr);
+  CHECK(transport->Active);
+  std::string message = "No subtitles added:";
+  for (int i = 0; i < 24; ++i) message += " to be read";
+  player.ui().controls().warn(i18n::Translated::data(message), player.now());
+  player.play();
+  CHECK_FALSE(transport->Active);
 }
 
 TEST_CASE("Theme: the settings close by their button, wherever the theme puts it", "[app][ui][theme]") {

@@ -163,7 +163,10 @@ void apply_style(ImGuiStyle& style) {
   slots[ImGuiCol_ResizeGrip] = with_alpha(accent(), classic ? 0.25F : 0.0F);
   slots[ImGuiCol_ResizeGripHovered] = with_alpha(accent(), 0.6F);
   slots[ImGuiCol_ResizeGripActive] = accent();
-  slots[ImGuiCol_TextSelectedBg] = with_alpha(accent_deep(), 0.85F);
+  // Material's deep tone is that of its fields: a selection would not show there.
+  const bool tonal = current() == UiTheme::Material;
+  slots[ImGuiCol_TextSelectedBg] =
+      with_alpha(tonal ? mix(accent_deep(), accent(), 0.3F) : accent_deep(), 0.85F);
   slots[ImGuiCol_NavCursor] = accent();
   mark_hover_colors(style);
 }

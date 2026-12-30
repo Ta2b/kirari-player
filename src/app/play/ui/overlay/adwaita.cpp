@@ -40,6 +40,7 @@ void draw_transport(Overlay& o, const Acts& shown, ImVec2 centre) {
   const float half = transport_width(o, shown) * 0.5F;
   // As wide as the buttons it carries: the outer ones may lie on a face as light as they are.
   round_shade(o, centre, {half + o.px(210.0F), std::min(o.px(250.0F), centre.y)}, 0.26F);
+  if (o.message_over(centre.y + o.px(kPlay * 0.5F))) return;
   begin_zone(o, "##transport", {centre.x - half, centre.y - o.px(kPlay * 0.5F)},
              {centre.x + half, centre.y + o.px(kPlay * 0.5F)});
   act_button(o, shown, Act::Play, centre, {.size = kPlay, .icon = 44.0F, .round = kPlay * 0.5F, .lit = kLit});

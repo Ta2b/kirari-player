@@ -19,6 +19,7 @@
 #include "app/play/ui/controls_icons.h"
 #include "app/play/ui/ellipsis.h"
 #include "app/play/ui/glass_windows.h"
+#include "app/play/ui/motion.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/overlay/overlay.h"
 #include "app/play/ui/theme.h"
@@ -256,7 +257,10 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
   const Pills pills = draw_pills(controls, view, look, screen, s, opacity, now_us, actions);
   held |= pills.hovered;
   controls.set_held(held);
+  const float reserved = controls.toast_reserve();
   draw_toast(controls, screen.x, screen.y, opacity, s, now_us, view.toast_slot);
+  // The bar drawn before it leaves it the place at the next frame (Overlay::message_over), paused or not.
+  if (controls.toast_reserve() != reserved) note_motion();
   return std::max({opacity, static_cast<float>(pills.shown), controls.toast_opacity(now_us)}) > 0.0F;
 }
 

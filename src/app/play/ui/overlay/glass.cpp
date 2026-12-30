@@ -133,6 +133,7 @@ void draw_transport(Overlay& o, const Acts& shown) {
   clear.brightest = std::max(clear.brightest, 0.30F);
   const float half = transport_width(o, shown) * 0.5F;
   const float tall = o.px(kPlay * 0.5F * scale);
+  if (o.message_over(centre.y + tall)) return;
   begin_zone(o, "##transport", {centre.x - half, centre.y - tall}, {centre.x + half, centre.y + tall});
   const auto lens = [&](Act act, float out, float size, float icon) {
     if (!shown.has(act)) return;
