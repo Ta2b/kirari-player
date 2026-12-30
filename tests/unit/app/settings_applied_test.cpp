@@ -188,6 +188,7 @@ TEST_CASE("Each menu setting is applied or announced", "[app][settings]") {
       {"span_precision", [](PlaySettings& s) { s.span_precision = PrecisionTier::Quality; }},
       {"final_scaler", [](PlaySettings& s) { s.final_scaler = FinalScaler::EwaLanczos; }},
       {"deband", [](PlaySettings& s) { s.deband = !s.deband; }},
+      {"trim_bars", [](PlaySettings& s) { s.trim_bars = !s.trim_bars; }},
       {"sharpness", [](PlaySettings& s) { s.sharpness = 40; }},
       {"grain", [](PlaySettings& s) { s.grain = 40; }},
       {"gpu", [](PlaySettings& s) { s.gpu = "A card"; }},

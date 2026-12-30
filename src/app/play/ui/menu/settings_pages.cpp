@@ -398,6 +398,11 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
       i18n::tr("Debanding"), d.deband, panel::defaults().deband,
       {.body = i18n::tr("Smooths visible steps in skies and dark gradients. Speed: minor cost. Quality "
                         "impact: minor; can soften fine grain. Recommended: off.")});
+  panel::check(i18n::tr("Trim black bars"), d.trim_bars, panel::defaults().trim_bars,
+               {.body = i18n::tr("Leaves out the black bars that are part of the video, so that the picture "
+                                 "fills more of an ultrawide screen or of the window. No change where the "
+                                 "screen itself needs bars. The export keeps them. Speed: no cost. "
+                                 "Recommended: off.")});
   const bool changed = below();
   panel::next_box();
   oled_section(d, choices);

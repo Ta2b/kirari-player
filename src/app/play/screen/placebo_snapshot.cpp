@@ -13,6 +13,7 @@
 
 #include "app/play/screen/placebo_impl.h"
 #include "core/utf8_path.h"
+#include "render/fit_picture.h"
 
 namespace kirari::app::play {
 
@@ -46,8 +47,7 @@ std::expected<std::vector<std::uint8_t>, Refusal> PlaceboScreen::Impl::render_of
                   : pl_color_space_srgb;
   sdr.crop = {0, 0, static_cast<float>(out.width), static_cast<float>(out.height)};
   if (image != nullptr)
-    pl_rect2df_aspect_set(&sdr.crop, pl_rect2df_aspect(&image->crop) * static_cast<float>(sample_aspect),
-                          0.0F);
+    sdr.crop = render::fit_picture(image->crop, sdr.crop, static_cast<float>(sample_aspect));
   const std::size_t bytes = pq ? 2 : 1;
   std::vector<std::uint8_t> pixels(static_cast<std::size_t>(out.width) *
                                    static_cast<std::size_t>(out.height) * 4 * bytes);

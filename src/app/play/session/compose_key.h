@@ -11,6 +11,7 @@
 #include "app/play/screen/final_scaler.h"
 #include "core/fnv1a.h"
 #include "core/ring.h"
+#include "core/shown_area.h"
 #include "media/flash_dimmer.h"
 #include "subs/subtitle_frame.h"
 
@@ -36,6 +37,7 @@ struct ComposeKey {
   int sharpness = 0;
   int anime4k = 0;  // 0: without Anime4K; otherwise its choice (anime4k_key, placebo_impl.h)
   double sar = 1.0;
+  ShownArea area;    // the part of the frame shown
   int transfer = 0;  // the target's (pl_color_transfer, pl_color_primaries)
   int primaries = 0;
   float max_luma = 0.0F;
@@ -70,6 +72,7 @@ struct ComposeState {
   int sharpness = 0;
   int anime4k = 0;
   double sar = 1.0;
+  ShownArea area;
   int transfer = 0;
   int primaries = 0;
   float max_luma = 0.0F;
@@ -102,6 +105,7 @@ inline ComposeKey compose_key(const RingFrame* frame, const subs::SubtitleFrame*
   key.sharpness = state.sharpness;
   key.anime4k = state.anime4k;
   key.sar = state.sar;
+  key.area = state.area;
   key.transfer = state.transfer;
   key.primaries = state.primaries;
   key.max_luma = state.max_luma;

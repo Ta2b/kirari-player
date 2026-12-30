@@ -98,7 +98,7 @@ kirari_add_unit_tests(app
     machine_calibration_test.cpp
     model_choice_test.cpp
     loop_watch_test.cpp
-    motion_cut_test.cpp
+    motion_cut_test.cpp bar_trim_test.cpp
     motion_model_test.cpp
     motion_test.cpp
     next_card_test.cpp

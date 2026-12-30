@@ -38,6 +38,7 @@
 #include "core/messages.h"
 #include "core/phase_trim.h"
 #include "core/ring.h"
+#include "core/shown_area.h"
 #include "core/vsync_index.h"
 #include "subs/subtitle_frame.h"
 #include "subs/subtitle_renderer.h"
@@ -203,6 +204,8 @@ class Session {
   // again.
   void set_viewer_subtitles(const ViewerSubtitles& wanted);
   void set_subtitle_delay(std::int64_t delay_us);
+  // The part of the picture on screen (bar_trim.h): the frame and its subtitles are placed again.
+  void set_shown_area(const ShownArea& area);
   // Displayed measurements, read again at the next round.
   void set_stats(const StatsSettings& stats);
   void set_steady_cadence(bool on) { config_.steady_cadence = on; }
@@ -484,7 +487,9 @@ class Session {
   // The next line was not known when asked for: the jump goes out as soon as it is, before this time.
   std::optional<std::int64_t> line_wanted_until_us_;
   OutputSize placed_size_;                                   // size of the last request
-  double placed_aspect_ = 0.0;                               // and its pixel shape
+  double placed_aspect_ = 0.0;                               // its pixel shape
+  ShownArea placed_area_;                                    // and the part of the picture shown
+  ShownArea area_;                                           // now (set_shown_area)
   PixelShape shape_{config_.video_sar, config_.stream_sar};  // of the frame on screen
   float line_lift_ = 0.0F;  // lift requested from libass (controls.h, line_lift)
   // The held image is presented again at equal intervals under the VRR floor: the wanted interval, 0 if

@@ -20,6 +20,7 @@
 #include "app/play/engines/span_variants.h"
 #include "app/play/export/screenshot_saver.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/live/bar_trim.h"
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_shots.h"
 #include "app/play/live/motion_cut.h"
@@ -163,6 +164,7 @@ struct Player {
   // Session shortcuts (Chain::kept): they survive the reopenings of this video's chain, and everything
   // playback writes to play.toml goes through with_kept_choices.
   KeptChoices kept;
+  BarTrim bars;         // the encoded black bars of the video, measured once for all its chains
   MotionMemory motion;  // interpolation cut for lack of a card, for this video (motion_cut.h)
   // Shot pre-analysis (chain_shots.h): the player's, which survives the chain's reopenings and the following
   // videos.

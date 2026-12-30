@@ -27,11 +27,13 @@ ViewerSubtitles viewer_subtitles(const PlaySettings& settings) {
 subs::RenderTarget Session::subtitle_target(OutputSize size) {
   placed_size_ = size;
   placed_aspect_ = shape_.shown();
+  placed_area_ = area_;
   return {.width = size.width,
           .height = size.height,
           .video_width = config_.video_width,
           .video_height = config_.video_height,
           .sample_aspect = placed_aspect_,
+          .shown = placed_area_,
           .video_matrix = config_.video_matrix,
           .font_scale = config_.viewer_subtitles.scale,
           .line_lift = line_lift_,
@@ -47,10 +49,11 @@ void Session::place_subtitles(const UiFrame& ui) {
   const OutputSize size = screen_.size();
   if (!config_.subtitles || size.width <= 0 || size.height <= 0) return;
   const float lift = line_lift(ui.draw != nullptr ? ui.bottom : 0, size.height);
-  const bool placed = size == placed_size_ && shape_.shown() == placed_aspect_;
+  const bool placed = size == placed_size_ && shape_.shown() == placed_aspect_ && area_ == placed_area_;
   if (lift == line_lift_ && (placed || placed_size_ == OutputSize{})) return;
   line_lift_ = lift;
   placed_aspect_ = shape_.shown();
+  placed_area_ = area_;
   placed_size_ = size;  // a single request per change, even if it must wait for an answer
   change_asked_us_ = kNoPts;
   if (current_) request_subtitles(content_us(*current_), current_->epoch, current_->between);

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/between.h"
+#include "core/shown_area.h"
 #include "core/types.h"
 #include "subs/ass_library.h"
 #include "subs/atlas_pool.h"
@@ -75,6 +76,9 @@ struct RenderTarget {
   int video_width = 0;  // 0: unknown, the output serves as storage
   int video_height = 0;
   double sample_aspect = 1.0;  // pixel shape of the video (SAR): the screen stretches it at display
+  // The part of the video on screen: signs stay on what they cover, and the dialogue the script puts in a
+  // black bar left out comes back on the picture.
+  ShownArea shown;
   std::optional<VideoMatrix> video_matrix;  // nullopt: unknown, script colors as is
   // Font scale (ass_set_font_scale, like mpv's sub-scale): kMinFontScale to kMaxFontScale.
   float font_scale = 1.0F;

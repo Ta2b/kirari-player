@@ -37,7 +37,7 @@ kirari_add_module(app
     play/live/chain_hdr.cpp play/live/chain_retreat.cpp play/live/chain_rife.cpp
     play/live/chain_setup.cpp play/live/chain_verdict.cpp play/live/chain_facts.cpp play/live/chain_shot_plan.cpp play/live/chain_shots.cpp
     play/live/chain_stats.cpp play/live/chain_temporal.cpp play/live/chain_upscaler.cpp
-    play/live/motion_cut.cpp play/live/stage_fallback.cpp
+    play/live/bar_trim.cpp play/live/motion_cut.cpp play/live/stage_fallback.cpp
     # screen/: the screen (libplacebo, Wayland, physical display, VRR)
     play/screen/display_contract.cpp play/screen/display_edid.cpp play/screen/display_follow.cpp
     play/screen/display_gpu.cpp play/screen/display_probe.cpp play/screen/look_catalog.cpp

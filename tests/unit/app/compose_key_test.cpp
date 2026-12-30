@@ -73,6 +73,7 @@ TEST_CASE("Composition key: changes with subtitles, size, grade, not with the OS
   CHECK(changed([](ComposeState& s) { ++s.grade_serial; }));
   CHECK(changed([](ComposeState& s) { s.final_scaler = FinalScaler::EwaLanczos; }));
   CHECK(changed([](ComposeState& s) { s.deband = true; }));
+  CHECK(changed([](ComposeState& s) { s.area.top = 0.13; }));
   CHECK(changed([](ComposeState& s) { s.sar = 4.0 / 3.0; }));
   CHECK(changed([](ComposeState& s) { s.crop = {0.0F, 60.0F, 1920.0F, 1020.0F}; }));
   CHECK(changed([](ComposeState& s) { s.transfer = 16; }));

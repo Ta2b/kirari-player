@@ -319,6 +319,15 @@ constexpr std::array kMenuTexts{
           "soften fine grain. Recommended: off.",
           "Lisse les marches visibles dans les ciels et les dégradés sombres. Vitesse : coût mineur. Impact "
           "sur la qualité : mineur ; peut adoucir un grain fin. Recommandé : désactivé."},
+    Entry{
+        "Leaves out the black bars that are part of the video, so that the picture fills more of an "
+        "ultrawide "
+        "screen or of the window. No change where the screen itself needs bars. The export keeps them. "
+        "Speed: "
+        "no cost. Recommended: off.",
+        "Retire les bandes noires qui font partie de la vidéo, pour que l'image remplisse mieux un écran "
+        "ultra-large ou la fenêtre. Aucun changement là où l'écran a lui-même besoin de bandes. L'export les "
+        "garde. Vitesse : sans coût. Recommandé : désactivé."},
     Entry{"On an OLED display, the bar fades after 20 s of pause. Recommended: on.",
           "Sur un écran OLED, la barre s'efface après 20 s de pause. Recommandé : activé."},
     Entry{

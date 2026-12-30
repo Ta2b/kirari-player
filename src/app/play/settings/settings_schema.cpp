@@ -359,6 +359,7 @@ std::vector<Entry> make_schema() {
       value("video", "raise_card_clock", A::Live, field(&P::card_clock)),
       named("video", "scaler", A::Live, field(&P::final_scaler), kFinalScalerCount),
       value("video", "deband", A::Live, field(&P::deband)),
+      value("video", "trim_black_bars", A::Live, field(&P::trim_bars)),
       named("video", "true_black", A::Live, field(&P::oled_black), kOledBlackCount),
       value("video", "true_black_threshold", A::Live, field(&P::oled_black_steps), 2),
       value("video", "hide_bar_when_paused", A::Live, field(&P::oled_care)),

@@ -572,6 +572,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
                                            // (display_follow.cpp)
   s.final_scaler = wanted.final_scaler;
   s.deband = wanted.deband;
+  s.trim_bars = wanted.trim_bars;
   s.sharpness = wanted.sharpness;
   s.grain = wanted.grain;
   s.autoplay_next = wanted.autoplay_next;

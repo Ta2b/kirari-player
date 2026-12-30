@@ -42,6 +42,7 @@
 #include "core/gpu_device.h"
 #include "core/ring.h"
 #include "core/sample_reservoir.h"
+#include "core/shown_area.h"
 #include "render/anime4k.h"
 #include "render/film_grain.h"
 #include "render/flash_dim.h"
@@ -257,6 +258,7 @@ struct PlaceboScreen::Impl {
   bool ui_failed = false;  // given up after kMaxUiFailures consecutive failures
   pl_color_space source{};
   double sample_aspect = 1.0;    // the video's SAR, for the frame's shape on screen
+  ShownArea area;                // the part of the frame shown (ShowRequest::area)
   OutputSize swapchain_size;     // the last size requested from pl_swapchain_resize
   AcquireStreak acquire_streak;  // consecutive images not shown (present_level.h)
   // Slow presentations (Radeon 860M laptop under Windows: full screen in slow motion, even without a video):

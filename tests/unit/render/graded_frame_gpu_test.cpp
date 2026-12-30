@@ -15,6 +15,7 @@
 #include <libplacebo/renderer.h>
 
 #include "grade_chain_support.h"
+#include "render/fit_picture.h"
 #include "render/flash_dim.h"
 #include "render/grade_curve.h"
 #include "render/graded_scale.h"
@@ -394,6 +395,21 @@ TEST_CASE("frame graded before the warp: an emitter enlarged keeps to its light"
     CHECK(nits_at(shown, kLarge - 40, kLarge)[1] == Catch::Approx(900.0).epsilon(0.01));
     CHECK(nits_at(shown, 40, kLarge)[1] == Catch::Approx(around).epsilon(0.02));
   }
+}
+
+TEST_CASE("A picture shown at its own size is put on whole points", "[render]") {
+  using kirari::render::fit_picture;
+  const auto same = [](const pl_rect2df& a, const pl_rect2df& b) { return pl_rect2d_eq(a, b); };
+  const pl_rect2df output{0.0F, 0.0F, 1280.0F, 720.0F};
+  // Its black bars trimmed, whatever the ratio of 1280 to 532 rounds to; an odd rest, half a point.
+  CHECK(same(fit_picture({0.0F, 94.0F, 1280.0F, 626.0F}, output, 1.0F), {0.0F, 94.0F, 1280.0F, 626.0F}));
+  CHECK(same(fit_picture({0.0F, 0.0F, 1280.0F, 533.0F}, output, 1.0F), {0.0F, 94.0F, 1280.0F, 627.0F}));
+  // Enlarged: libplacebo's own place.
+  pl_rect2df large{0.0F, 0.0F, 1720.0F, 720.0F};
+  const pl_rect2df image{0.0F, 94.0F, 1280.0F, 626.0F};
+  const pl_rect2df placed = fit_picture(image, large, 1.0F);
+  pl_rect2df_aspect_set(&large, pl_rect2df_aspect(&image), 0.0F);
+  CHECK(same(placed, large));
 }
 
 TEST_CASE("graded frame: enlarged only when neither side is reduced", "[render]") {
