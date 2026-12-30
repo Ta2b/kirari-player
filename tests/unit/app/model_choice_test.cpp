@@ -208,7 +208,7 @@ TEST_CASE("Derived model: one that no longer has its bytes is made again", "[app
   std::filesystem::last_write_time(*made, old);
   const auto kept = std::filesystem::last_write_time(*made);
   CHECK(derived_model(source, "trial", dir, derive) == *made);
-  CHECK(std::filesystem::last_write_time(*made) == kept);
+  CHECK((std::filesystem::last_write_time(*made) == kept));
   CHECK(derived_model(source, "trial", dir, derive) == *made);
   CHECK(calls == 4);
   // Nothing of a replaced source stays, its fingerprint included.

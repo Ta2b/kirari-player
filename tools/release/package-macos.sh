@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# macOS package of the player: Kirari.app (the player, its Vulkan backend, its libraries, MoltenVK and the
-# models), signed ad hoc, in kirari-macos-arm64.zip and kirari-macos-arm64.dmg (disk image), each with its
+# macOS package of the player: Kirari.app (the player, its Vulkan backend, its libraries, KosmicKrisp and the
+# models), signed ad hoc, in kirari-macos-arm64-beta.zip and kirari-macos-arm64-beta.dmg (disk image), each with its
 # SHA-256 sum.
 #
-#   KIRARI_DEPS_PREFIX=<prefix> tools/release/package-macos.sh [output-folder]
+#   KIRARI_DEPS_PREFIX=<prefix> [KIRARI_BUILD_TESTS=OFF] tools/release/package-macos.sh [output-folder]
 #
+# "beta" is only in the names of the files: the app is Kirari.app. KIRARI_BUILD_TESTS=OFF (quick release): the unit
+# tests are not compiled, the package is the same.
 # The prefix comes from tools/deps/macos-from-source.sh. dylibbundler (Homebrew) copies each non-system
 # library into Contents/Frameworks and rewrites the install paths.
 set -euo pipefail
@@ -19,7 +21,8 @@ brew install --quiet dylibbundler
 VERSION="$(sed -n 's/^  VERSION \([0-9.]*\)$/\1/p' "$ROOT/CMakeLists.txt")"
 SUFFIX=""
 case "${KIRARI_RELEASE_TAG:-}" in "v$VERSION"-*) SUFFIX="${KIRARI_RELEASE_TAG#"v$VERSION"}" ;; esac
-cmake --preset macos-release -S "$ROOT" -DKIRARI_VERSION_SUFFIX="$SUFFIX"
+cmake --preset macos-release -S "$ROOT" -DKIRARI_VERSION_SUFFIX="$SUFFIX" \
+  -DKIRARI_REQUIRE_OPTIONAL_DEPS=ON ${KIRARI_BUILD_TESTS:+-DKIRARI_BUILD_TESTS="$KIRARI_BUILD_TESTS"}
 cmake --build --preset macos-release
 BUILD="$ROOT/build/macos-release"
 
@@ -38,21 +41,21 @@ cp -R "$ROOT/data/luts" "$APP/Contents/Resources/luts"
 # Contents/Resources in an .app bundle (unless KIRARI_WITHOUT_MODELS).
 if [ -z "${KIRARI_WITHOUT_MODELS:-}" ]; then
   command -v 7z >/dev/null || command -v 7zz >/dev/null || brew install --quiet sevenzip
-  # The same weight inventory as the two public platforms, even for this package outside the CI target.
+  # The same weight inventory as the two other platforms.
   "$ROOT/tools/release/fetch-models.sh" --production "$APP/Contents/Resources/models"
 fi
 
-# The Vulkan loader and MoltenVK, opened at run time: copied by hand from the prefix, at the versions of
+# The Vulkan loader and KosmicKrisp, opened at run time: copied by hand from the prefix, at the versions of
 # macos-from-source.sh. The loader reads the drivers of Contents/Resources/vulkan/icd.d.
 cp -L "$KIRARI_DEPS_PREFIX/lib/libvulkan.1.dylib" "$APP/Contents/Frameworks/"
-cp "$KIRARI_DEPS_PREFIX/lib/libMoltenVK.dylib" "$APP/Contents/Frameworks/"
-cat > "$APP/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json" <<'JSON'
+cp "$KIRARI_DEPS_PREFIX/lib/libvulkan_kosmickrisp.dylib" "$APP/Contents/Frameworks/"
+cat > "$APP/Contents/Resources/vulkan/icd.d/kosmickrisp_icd.json" <<'JSON'
 {
-  "file_format_version": "1.0.0",
+  "file_format_version": "1.0.1",
   "ICD": {
-    "library_path": "../../../Frameworks/libMoltenVK.dylib",
-    "api_version": "1.4.0",
-    "is_portability_driver": true
+    "library_path": "../../../Frameworks/libvulkan_kosmickrisp.dylib",
+    "library_arch": "64",
+    "api_version": "1.4.0"
   }
 }
 JSON
@@ -60,9 +63,57 @@ JSON
 dylibbundler -of -b -cd -d "$APP/Contents/Frameworks" -p @executable_path/../Frameworks/ \
   -s "$KIRARI_DEPS_PREFIX/lib" -s "$BREW/lib" \
   -x "$APP/Contents/MacOS/kirari" -x "$APP/Contents/PlugIns/kirari_backend_vulkan.so" \
-  -x "$APP/Contents/Frameworks/libvulkan.1.dylib" -x "$APP/Contents/Frameworks/libMoltenVK.dylib"
+  -x "$APP/Contents/Frameworks/libvulkan.1.dylib" -x "$APP/Contents/Frameworks/libvulkan_kosmickrisp.dylib"
+# libplacebo names the loader by its full version: dylibbundler copies it a second time under that name. One loader
+# in the process, the one the player gives SDL.
+for lib in "$APP"/Contents/Frameworks/libvulkan.1.*.dylib; do
+  [ -e "$lib" ] || continue
+  for bin in "$APP/Contents/MacOS/kirari" "$APP"/Contents/PlugIns/*.so "$APP"/Contents/Frameworks/*.dylib; do
+    install_name_tool -change "@executable_path/../Frameworks/$(basename "$lib")" \
+      @executable_path/../Frameworks/libvulkan.1.dylib "$bin"
+  done
+  rm "$lib"
+done
+# The two copied by hand keep the install path of the prefix, and dylibbundler leaves the search paths of the
+# build machine in some libraries: neither exists on a user's Mac.
+for name in libvulkan.1.dylib libvulkan_kosmickrisp.dylib; do
+  install_name_tool -id "@executable_path/../Frameworks/$name" "$APP/Contents/Frameworks/$name"
+done
+for bin in "$APP/Contents/MacOS/kirari" "$APP"/Contents/PlugIns/*.so "$APP"/Contents/Frameworks/*.dylib; do
+  while IFS= read -r path; do
+    case "$path" in @*) ;; *) install_name_tool -delete_rpath "$path" "$bin" ;; esac
+  done < <(otool -l "$bin" | awk '/cmd LC_RPATH/ {found = 1} found && $1 == "path" {print $2; found = 0}')
+done
 # The backend module lives in PlugIns: its dependencies resolve from the executable.
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/kirari" 2>/dev/null || true
+
+# The licence texts of the libraries beside them (LGPL, copyright notices): those of the prefix
+# (macos-from-source.sh), then for each library taken from Homebrew the texts at the root of its formula. A library
+# without one stops the package.
+LICENSES="$APP/Contents/Resources/licenses"
+bad=0
+for name in ffmpeg libplacebo libass libunibreak sdl3 spdlog tomlplusplus imgui vulkan-loader mesa; do
+  cp -R "$KIRARI_DEPS_PREFIX/share/licenses/$name" "$LICENSES/$name" || bad=1
+done
+for lib in "$APP"/Contents/Frameworks/*.dylib; do
+  name="$(basename "$lib")"
+  [ ! -e "$KIRARI_DEPS_PREFIX/lib/$name" ] || continue
+  found=0
+  for source in "$BREW"/opt/*/lib/"$name"; do
+    [ -e "$source" ] || continue
+    keg="$(cd "$(dirname "$source")/.." && pwd -P)"
+    formula="$(basename "$(dirname "$keg")")"
+    while IFS= read -r text; do
+      mkdir -p "$LICENSES/$formula"
+      cp -L "$text" "$LICENSES/$formula/"
+      found=1
+    done < <(find "$keg" -maxdepth 1 \( -iname 'licen[sc]e*' -o -iname 'copying*' -o -iname 'copyright*' \
+      -o -iname 'lgpl*' \) ! -name '*.cfg')
+    break
+  done
+  [ "$found" = 1 ] || { echo "$name: no licence text found (not in the prefix, none in its formula)" >&2; bad=1; }
+done
+[ "$bad" = 0 ] || exit 1
 
 # The videos Kirari.app opens from the Finder ("Open With", then "Change All" to make it the default player;
 # Alternate rank: it takes nobody's place by itself). macOS declares neither .mkv nor .webm: the app imports
@@ -79,7 +130,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION:-0.2.0}</string>
   <key>CFBundleVersion</key><string>${VERSION:-0.2.0}</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleDocumentTypes</key>
   <array>
@@ -118,7 +169,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Signing. Without an identity, ad hoc: Gatekeeper asks for an opening by right-click. AJP_MACOS_IDENTITY
+# Signing. Without an identity, ad hoc: Gatekeeper refuses the first opening, which System Settings
+# > Privacy & Security > Open Anyway then allows. AJP_MACOS_IDENTITY
 # ("Developer ID Application: …", keychain already imported): Developer ID signature with the hardened runtime
 # and Apple's timestamp. KIRARI_NOTARY_KEY, AJP_NOTARY_KEY_ID and AJP_NOTARY_ISSUER (App Store Connect API
 # key, .p8 file): notarisation, then the ticket stapled to the app and to the image.
@@ -140,21 +192,22 @@ if [[ -n "${AJP_MACOS_IDENTITY:-}" && -n "${KIRARI_NOTARY_KEY:-}" ]]; then
   rm -f "$OUT/notarize.zip"
   xcrun stapler staple "$APP"
 fi
-(cd "$OUT" && rm -f kirari-macos-arm64.zip && ditto -c -k --keepParent Kirari.app kirari-macos-arm64.zip \
-  && shasum -a 256 kirari-macos-arm64.zip > kirari-macos-arm64.zip.sha256)
+(cd "$OUT" && rm -f kirari-macos-arm64-beta.zip && ditto -c -k --norsrc --noextattr --noqtn --noacl --keepParent Kirari.app \
+    kirari-macos-arm64-beta.zip \
+  && shasum -a 256 kirari-macos-arm64-beta.zip > kirari-macos-arm64-beta.zip.sha256)
 # Disk image: Kirari.app and a shortcut to Applications, to drag (same signature as the zip).
 DMG_STAGE="$(mktemp -d)"
 cp -R "$APP" "$DMG_STAGE/"
 ln -s /Applications "$DMG_STAGE/Applications"
-(cd "$OUT" && rm -f kirari-macos-arm64.dmg \
-  && hdiutil create -volname "Kirari Player" -srcfolder "$DMG_STAGE" -ov -format UDZO kirari-macos-arm64.dmg)
+(cd "$OUT" && rm -f kirari-macos-arm64-beta.dmg \
+  && hdiutil create -volname "Kirari Player" -srcfolder "$DMG_STAGE" -ov -format UDZO kirari-macos-arm64-beta.dmg)
 rm -rf "$DMG_STAGE"
 if [[ -n "${AJP_MACOS_IDENTITY:-}" ]]; then
-  codesign --force --timestamp --sign "$AJP_MACOS_IDENTITY" "$OUT/kirari-macos-arm64.dmg"
+  codesign --force --timestamp --sign "$AJP_MACOS_IDENTITY" "$OUT/kirari-macos-arm64-beta.dmg"
   if [[ -n "${KIRARI_NOTARY_KEY:-}" ]]; then
-    notarize "$OUT/kirari-macos-arm64.dmg"
-    xcrun stapler staple "$OUT/kirari-macos-arm64.dmg"
+    notarize "$OUT/kirari-macos-arm64-beta.dmg"
+    xcrun stapler staple "$OUT/kirari-macos-arm64-beta.dmg"
   fi
 fi
-(cd "$OUT" && shasum -a 256 kirari-macos-arm64.dmg > kirari-macos-arm64.dmg.sha256)
-echo "Package: $OUT/kirari-macos-arm64.zip and kirari-macos-arm64.dmg"
+(cd "$OUT" && shasum -a 256 kirari-macos-arm64-beta.dmg > kirari-macos-arm64-beta.dmg.sha256)
+echo "Package: $OUT/kirari-macos-arm64-beta.zip and kirari-macos-arm64-beta.dmg"

@@ -24,7 +24,7 @@ TEST_CASE("engine queue: engines on a compute family outside libplacebo's pools 
           "[app][screen][queues]") {
   // RADV, AMD under Windows: graphics family of one queue, compute of four, transfer of two.
   const std::array families{family(kGraphics, 1), family(kCompute, 4), family(kTransfer, 2)};
-  const EngineQueueChoice engines = choose_engine_queue(families, 0, 2);
+  const EngineQueueChoice engines = choose_engine_queue(families, 0);
   CHECK(engines.family == 1);
   CHECK(engines.index == 1);
   CHECK_FALSE(engines.shared);
@@ -35,7 +35,7 @@ TEST_CASE("engine queue: engines on a compute family outside libplacebo's pools 
 TEST_CASE("engine queue: a compute family of one queue is shared, and still needs the pool",
           "[app][screen][queues]") {
   const std::array families{family(kGraphics, 1), family(kCompute, 1)};
-  const EngineQueueChoice engines = choose_engine_queue(families, 0, 1);
+  const EngineQueueChoice engines = choose_engine_queue(families, 0);
   CHECK(engines.family == 1);
   CHECK(engines.index == 0);
   CHECK(engines.shared);
@@ -46,7 +46,7 @@ TEST_CASE("engine queue: on NVIDIA the engines stay in the graphics family", "[a
   // RTX: graphics 16 queues, transfer 2, compute 8.
   const std::array families{family(kGraphics, 16), family(kTransfer, 2), family(kCompute, 8)};
   CHECK(compute_family(families, 0) == 2);
-  const EngineQueueChoice engines = choose_engine_queue(families, 0, 1);
+  const EngineQueueChoice engines = choose_engine_queue(families, 0);
   CHECK(engines.family == 0);
   CHECK(engines.index == 1);
   CHECK_FALSE(engines.shared);
@@ -56,7 +56,7 @@ TEST_CASE("engine queue: on NVIDIA the engines stay in the graphics family", "[a
 TEST_CASE("engine queue: a single general family keeps everything on it", "[app][screen][queues]") {
   // lavapipe: one family.
   const std::array families{family(kGraphics, 1)};
-  const EngineQueueChoice engines = choose_engine_queue(families, 0, 0);
+  const EngineQueueChoice engines = choose_engine_queue(families, 0);
   CHECK(engines.family == 0);
   CHECK(engines.shared);
   CHECK_FALSE(needs_compute_pool(engines, families, 0));

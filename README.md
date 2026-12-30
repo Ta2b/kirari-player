@@ -47,9 +47,10 @@ Download the latest build from the [Releases](https://github.com/Ta2b/kirari-pla
 |---|---|
 | **Windows 10 / 11 (x64)** | `kirari-windows-x64-setup.exe` (installer) or `kirari-windows-x64.zip` (portable) |
 | **Linux (x64)** | `kirari-linux-x86_64.AppImage` or `kirari-linux-x64.tar.gz` |
+| **macOS 26+ (Apple Silicon), beta** | `kirari-macos-arm64-beta.dmg` or `kirari-macos-arm64-beta.zip`, from the release after 0.13.2-rc.13 |
 
 - **GPU drivers:** update your graphics driver before first launch. Native CUDA kernels (NVIDIA RTX) require **NVIDIA driver 580.65+ on Linux** or **580.88+ on Windows** (CUDA 13 minimum); older drivers automatically fall back to Vulkan.
-- **macOS:** currently unmaintained and no longer published.
+- **macOS (beta):** Kirari runs on Vulkan through KosmicKrisp, shipped in the app. The app is not signed by an Apple developer account: macOS refuses its first opening, then **System Settings > Privacy & Security > Open Anyway** allows it. It tells you about a new version but does not install it itself.
 
 On first launch, a short setup wizard asks for your preferred languages and quality preferences, or keeps the recommended ones, then offers three ways to fit your PC: measure what it plays smoothly (usually one to two minutes), take the settings estimated for your card, or set everything yourself. Nothing is measured without your go-ahead; **Video > General > Calibrate now** measures again whenever you like, and Kirari tells you when a new card or engine, or an update that changes the engines, makes the last measure out of date. During playback, press **`p`** for settings, **`Tab`** for live stats, or run `kirari --help` for CLI options.
 

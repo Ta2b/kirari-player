@@ -76,7 +76,7 @@ std::vector<media::HwApi> decoder_attempts(std::string_view backend, bool shared
   if (backend == "cuda") return {media::HwApi::Cuda, media::HwApi::Software};
   std::vector<media::HwApi> attempts;
 #if defined(__APPLE__)
-  // The chip's media block: MoltenVK does not offer Vulkan Video.
+  // The chip's media block: KosmicKrisp does not offer Vulkan Video.
   attempts.push_back(media::HwApi::VideoToolbox);
 #endif
   if (shared_vulkan) attempts.push_back(media::HwApi::Vulkan);

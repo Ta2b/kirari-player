@@ -201,8 +201,9 @@ jobs:
           # The current manifest, already in the folder, and its archives: each is checked against it before
           # being signed again.
           gh release download "$TAG" -R "$KIRARI_RELEASE_REPO" -D "$dir" \
-            -p kirari-linux-x64.tar.gz -p kirari-windows-x64.zip -p kirari-macos-arm64.zip \
-            -p kirari-linux-x86_64.AppImage -p kirari-windows-x64-setup.exe --skip-existing
+            -p kirari-linux-x64.tar.gz -p kirari-windows-x64.zip -p kirari-macos-arm64-beta.zip \
+            -p kirari-linux-x86_64.AppImage -p kirari-windows-x64-setup.exe -p kirari-macos-arm64-beta.dmg \
+            --skip-existing
           key="$RUNNER_TEMP/kirari-update-key.pem"
           trap 'rm -f "$key"' EXIT
           # PEM normalised and checked against the player's public key (damaged paste, base64: update-key.sh).

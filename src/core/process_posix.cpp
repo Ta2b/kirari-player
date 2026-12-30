@@ -112,7 +112,7 @@ class SpawnSetup {
  public:
   SpawnSetup(int output, const std::filesystem::path& working_dir) {
     ::posix_spawn_file_actions_init(&actions_);
-    if (!working_dir.empty()) ::posix_spawn_file_actions_addchdir_np(&actions_, working_dir.c_str());
+    if (!working_dir.empty()) ::posix_spawn_file_actions_addchdir(&actions_, working_dir.c_str());
     ::posix_spawn_file_actions_addopen(&actions_, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
     ::posix_spawn_file_actions_adddup2(&actions_, output, STDOUT_FILENO);
     ::posix_spawn_file_actions_adddup2(&actions_, output, STDERR_FILENO);

@@ -1,5 +1,5 @@
 // The process's resources in the log: the contract is in resource_usage.h; here, reading them under Linux
-// (/proc/self) and Windows, and the thread that samples them every 5 minutes.
+// (/proc/self), Windows and macOS, and the thread that samples them every 5 minutes.
 #include "app/play/player/resource_usage.h"
 
 #include <atomic>
@@ -21,6 +21,14 @@
 
 #if defined(__GLIBC__)
 #include <malloc.h>
+#endif
+
+#ifdef __APPLE__
+#include <libproc.h>
+#include <mach/mach.h>
+#include <sys/proc_info.h>
+#include <unistd.h>
+#include <vector>
 #endif
 
 #ifdef _WIN32
@@ -92,6 +100,24 @@ ProcessResources process_resources() {
       if (entry.th32OwnerProcessID == GetCurrentProcessId()) ++threads;
     CloseHandle(snapshot);
     out.threads = threads;
+  }
+#elif defined(__APPLE__)
+  // Anonymous memory and its compressed part, as under Linux: the footprint would count the buffers of the
+  // GPU, which shares the memory.
+  task_vm_info_data_t memory{};
+  mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+  // NOLINTNEXTLINE(*-reinterpret-cast)
+  if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&memory), &count) ==
+      KERN_SUCCESS)
+    out.resident_bytes = memory.internal + memory.compressed;
+  proc_taskinfo task{};
+  if (proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &task, sizeof(task)) == static_cast<int>(sizeof(task)))
+    out.threads = task.pti_threadnum;
+  // Without a buffer, an estimate with room to spare; with one, what is there.
+  if (const int room = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, nullptr, 0); room > 0) {
+    std::vector<proc_fdinfo> fds(static_cast<std::size_t>(room) / sizeof(proc_fdinfo));
+    const int got = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, fds.data(), room);
+    if (got > 0) out.handles = got / static_cast<int>(sizeof(proc_fdinfo));
   }
 #endif
   return out;

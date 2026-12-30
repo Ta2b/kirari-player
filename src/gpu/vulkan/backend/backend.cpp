@@ -491,6 +491,7 @@ void VulkanBackend::take_f16_dot2(std::optional<bool> bench) {
   }
   const bool extension = context_->caps().enabled.mixed_float_dot;
   const bool glsl = bench == true && !extension && profile_.driver == DriverKind::AmdProprietary;
+  const bool apple = !extension && profile_.driver == DriverKind::KosmicKrisp;
   if (!vk::take_f16_dot2(profile_, extension, glsl)) {
     if (bench == true)
       log(BackendLogLevel::Warn,
@@ -499,9 +500,10 @@ void VulkanBackend::take_f16_dot2(std::optional<bool> bench) {
     return;
   }
   log(BackendLogLevel::Info,
-      glsl ? "Conv in paired float16 products in GLSL, fusion left to the compiler "
-             "AMD (KIRARI_AB_VK_F16_DOT2=1)"
-           : "Conv in paired float16 products (VK_VALVE_shader_mixed_float_dot_product)");
+      apple  ? "Conv in float16 pairs with float sums"
+      : glsl ? "Conv in paired float16 products in GLSL, fusion left to the compiler "
+               "AMD (KIRARI_AB_VK_F16_DOT2=1)"
+             : "Conv in paired float16 products (VK_VALVE_shader_mixed_float_dot_product)");
 }
 
 void VulkanBackend::take_artcnn(std::optional<bool> bench) {

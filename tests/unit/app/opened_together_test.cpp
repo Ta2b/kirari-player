@@ -198,31 +198,45 @@ TEST_CASE("Opened together: a series goes on by itself, then the next video open
 TEST_CASE("Opened together: a season passed to the player asks the disk once, for its first episode",
           "[app][drop]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
-  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
-  std::atomic<int> asked = 0;
-  DropCheck check([&asked](const std::filesystem::path&, const std::filesystem::path&) {
-    ++asked;
-    return std::expected<bool, Refusal>(true);
-  });
-  // A round of the loop between two arrivals, as during a playback.
-  std::optional<DropCheck::Answer> answer;
-  for (const char* const file :
-       {"/season/ep4.mkv", "/season/ep1.mkv", "/season/ep12.mkv", "/season/ep3.mkv"}) {
-    REQUIRE(push_forwarded_files({file}));
-    SDL_Event event;
-    while (SDL_PollEvent(&event))
-      if (auto drop = dropped(event)) check.start(drop->path, "/films/current.mkv");
-    CHECK_FALSE(check.take());
-    std::this_thread::sleep_for(20ms);
+  // The question leaves 150 ms after the last video that takes the place: a machine that takes longer between
+  // two arrivals is not the gesture tested here, which starts
+  // again.
+  bool in_time = false;
+  for (int attempt = 0; attempt < 50 && !in_time; ++attempt) {
+    forget_gesture();
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    std::atomic<int> asked = 0;
+    DropCheck check([&asked](const std::filesystem::path&, const std::filesystem::path&) {
+      ++asked;
+      return std::expected<bool, Refusal>(true);
+    });
+    const auto start = std::chrono::steady_clock::now();
+    // A round of the loop between two arrivals, as during a playback.
+    std::optional<DropCheck::Answer> answer;
+    for (const char* const file :
+         {"/season/ep4.mkv", "/season/ep1.mkv", "/season/ep12.mkv", "/season/ep3.mkv"}) {
+      REQUIRE(push_forwarded_files({file}));
+      SDL_Event event;
+      while (SDL_PollEvent(&event))
+        if (auto drop = dropped(event)) check.start(drop->path, "/films/current.mkv");
+      if (!answer) answer = check.take();
+      // Not a sleep: a loaded Mac makes one of 20 ms last 40 to 140, at every attempt.
+      const auto next = std::chrono::steady_clock::now() + 5ms;
+      while (std::chrono::steady_clock::now() < next) std::this_thread::yield();
+    }
+    if (std::chrono::steady_clock::now() - start >= 150ms) continue;
+    in_time = true;
+    CHECK_FALSE(answer);
+    const auto until = std::chrono::steady_clock::now() + 10s;
+    while (!answer && std::chrono::steady_clock::now() < until) {
+      answer = check.take();
+      std::this_thread::sleep_for(1ms);
+    }
+    REQUIRE(answer);
+    CHECK(answer->video == std::filesystem::path("/season/ep1.mkv"));
+    CHECK(asked == 1);
   }
-  const auto until = std::chrono::steady_clock::now() + 10s;
-  while (!answer && std::chrono::steady_clock::now() < until) {
-    answer = check.take();
-    std::this_thread::sleep_for(1ms);
-  }
-  REQUIRE(answer);
-  CHECK(answer->video == std::filesystem::path("/season/ep1.mkv"));
-  CHECK(asked == 1);
+  REQUIRE(in_time);
   SDL_Quit();
 }
 
