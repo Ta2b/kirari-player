@@ -593,6 +593,18 @@ void apply_volume(const Input& key, Chain& to, std::int64_t now_us) {
   to.dirty = true;
 }
 
+void step_delay(Chain& to, const SubtitleDelayStep& step, std::int64_t now_us) {
+  PlaySettings wanted = to.running;
+  if (step.audio) {
+    wanted.audio_delay_ms =
+        std::clamp(wanted.audio_delay_ms + step.delta_ms, limits::kAudioDelayMs.lo, limits::kAudioDelayMs.hi);
+  } else {
+    wanted.subtitle_delay_ms = std::clamp(wanted.subtitle_delay_ms + step.delta_ms,
+                                          limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi);
+  }
+  apply_live(to, wanted, now_us);
+}
+
 }  // namespace
 
 // A keyboard or interface action. The bar also appears after a keyboard seek.
@@ -661,17 +673,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             }
           },
           [&](const ToggleMute& mute) { apply_volume(mute, to, now_us); },
-          [&](const SubtitleDelayStep& step) {
-            PlaySettings wanted = to.running;
-            if (step.audio) {
-              wanted.audio_delay_ms = std::clamp(wanted.audio_delay_ms + step.delta_ms,
-                                                 limits::kAudioDelayMs.lo, limits::kAudioDelayMs.hi);
-            } else {
-              wanted.subtitle_delay_ms = std::clamp(wanted.subtitle_delay_ms + step.delta_ms,
-                                                    limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi);
-            }
-            apply_live(to, wanted, now_us);
-          },
+          [&](const SubtitleDelayStep& step) { step_delay(to, step, now_us); },
           [&](const VolumeStep& step) { apply_volume(step, to, now_us); },
           [&](const SelectAudio& select) { switch_audio(to, select.track, now_us); },
           [&](const SelectSubtitles& select) { switch_subtitles(to, select.track, now_us); },
@@ -702,6 +704,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             apply_live(to, wanted, now_us);
           },
           [&](const ToggleSettings& menu) { to.ui.toggle_settings(menu); },
+          [&](const ToggleConsole&) { to.ui.toggle_console(); },
           [&](const ApplySettings& apply) {
             follow_menu(to.kept, to.running, apply.settings);
             if (must_reopen(to, apply)) {

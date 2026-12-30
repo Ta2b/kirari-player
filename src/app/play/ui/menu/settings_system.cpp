@@ -404,7 +404,8 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
 
 // --- Report a problem ---
 
-void report_problem_section(const PlayerPlace& place, const std::string& gpu_name, std::string& last) {
+void report_problem_section(const PlayerPlace& place, const std::string& gpu_name, std::string& last,
+                            std::vector<Input>& actions) {
   section(i18n::tr("Report a problem"));
   if (panel::button(i18n::tr("Copy the report and open the page"))) {
     // The detailed GPU fact the player noted (VRAM, Resizable BAR, matrix units) stays; the name alone only
@@ -424,7 +425,14 @@ void report_problem_section(const PlayerPlace& place, const std::string& gpu_nam
       "start and the end of the log (and of the one before it after a crash, an error or a restart, "
       "otherwise of the last session that crashed, up to three sessions back), with only the file names of "
       "your videos, then opens the report page. Paste the report there."));
-  // Where the messages that end in "see log" lead. The path as it is: SDL opens a folder without a file://
+  // The console, for the messages that end in "see log"; the folder, for the files of the sessions before.
+  panel::same_line_if_fits(i18n::tr("Open the console"));
+  if (panel::button(i18n::tr("Open the console"))) actions.emplace_back(ToggleConsole{});
+  panel::tip(
+      i18n::tr("Open the console"),
+      i18n::tr("Shows the messages and the errors of the player as they come, to read or copy them. The "
+               "key under Escape opens and closes it too."));
+  // The path as it is: SDL opens a folder without a file://
   // address, whose accents Windows would read in the system's code page.
   if (const std::string folder = core::to_utf8(report_log_file().parent_path()); !folder.empty()) {
     panel::same_line_if_fits(i18n::tr("Open the log folder"));

@@ -244,6 +244,7 @@ void PlayerUi::begin_frame(std::int64_t now_us) {
   follow_font();
   set_reduced_motion(running_.reduce_motion);
   begin_motion_frame();
+  console_drawn_ = false;
   ImGuiIO& io = ImGui::GetIO();
   int width = 0;
   int height = 0;
@@ -310,6 +311,11 @@ bool PlayerUi::handle_key(const SDL_Event& event, std::vector<Input>& actions) {
   // the whole panel and throw away the settings waiting for "Apply".
   if (escapes_popup(event)) {
     close_popups_ = input_pending_ = true;
+    return true;
+  }
+  if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && console_drawn_ &&
+      console_.is_open()) {
+    toggle_console();
     return true;
   }
   const ImGuiKey key = imgui_key(event.key.key);
@@ -396,7 +402,8 @@ void PlayerUi::handle_wheel(const SDL_Event& event, std::int64_t now_us, std::ve
   ImGuiIO& io = ImGui::GetIO();
   controls_.activity(now_us);
   input_pending_ = true;
-  if (screen_ || (over_ui() && (panel_.is_open() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)))) {
+  if (screen_ || (over_ui() && (panel_.is_open() || console_.is_open() ||
+                                ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)))) {
     // Scrolling a menu, like ImGui's SDL3 backend: SDL counts horizontal as positive to the right, ImGui to
     // the left. A touchpad's "natural" direction is kept as the system gives it, as are the notch fractions
     // of two-finger gestures (smooth scrolling); Shift + wheel scrolls horizontally (ImGui, outside macOS).
@@ -539,7 +546,17 @@ bool PlayerUi::redraw_asked(std::int64_t now_us) const {
          panel_gone || motion_noted();
 }
 
+// What asks for frames of its own, bar hidden or not. The card: only while it slides and once more to settle
+// or clear it, at most every kUiFrameUs; still, it is drawn with whatever else recomposes, and an input on it
+// recomposes like any other. The console: when it opens, and as lines come.
+bool PlayerUi::overlay_due(std::int64_t now_us) const {
+  const std::int64_t since = now_us - last_frame_us_;
+  if (lists_ && series_card_.due(now_us) && since >= kUiFrameUs) return true;
+  return console_.due() && since >= kBusyFrameUs;
+}
+
 void PlayerUi::hide_cursor(bool hide) {
+  hide = hide && !console_.is_open();
   if (hide == cursor_hidden_) return;
   if (hide) {
     SDL_HideCursor();
@@ -571,13 +588,9 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
       skip_.follow(now_us, view, skip_choice, controls_.shown(now_us, view.paused), actions);
   const bool card_shown =
       lists_ && series_card_.follow(now_us, lists_->question(), panel_.is_open() || look_.keep_visible);
-  // The card asks for frames only while it slides and once more to settle or clear it, at most every
-  // kUiFrameUs; still, it is drawn with whatever else recomposes, and an input on it recomposes like any
-  // other.
-  const bool card_due = lists_ && series_card_.due(now_us) && now_us - last_frame_us_ >= kUiFrameUs;
   if (input_pending_) last_input_us_ = now_us;
   panel_.set_playing(true);
-  if (!offer_due && !card_due && !controls_.needs_frame(now_us, view, redraw_asked(now_us)))
+  if (!offer_due && !overlay_due(now_us) && !controls_.needs_frame(now_us, view, redraw_asked(now_us)))
     return UiFrame{.draw = draw_, .changed = false, .serial = serial_, .bottom = bottom_, .top = top_};
   settle_ = input_pending_ ? kSettleFrames : std::max(settle_ - 1, 0);
   input_pending_ = false;
@@ -610,6 +623,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     draw_panel_over_video(now_us, view, actions);
     drawn = true;
   }
+  drawn |= draw_console(now_us);
   hover_waiting_ = ImGui::IsAnyItemHovered();
   end_frame(now_us);
   ++serial_;
@@ -653,6 +667,13 @@ void PlayerUi::draw_panel_over_video(std::int64_t now_us, const ControlsView& vi
   look_.keep_visible = panel_.is_open();  // closed by its cross
 }
 
+bool PlayerUi::draw_console(std::int64_t now_us) {
+  if (!console_.is_open()) return false;
+  if (console_.draw(look_.scale)) controls_.notify(i18n::ui_tr("Lines copied"), now_us);
+  console_drawn_ = true;
+  return true;
+}
+
 bool PlayerUi::draw_series_card(std::int64_t now_us) {
   const float s = look_.scale;
   // Always below the title's place: it does not jump when the bar appears.
@@ -681,6 +702,7 @@ const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& 
     if (result.reopen) actions->emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions->emplace_back(RestartPlayer{.settings = *result.restart});
   }
+  static_cast<void>(draw_console(now_us));
   end_frame(now_us);
   follow_text_input();  // a menu field open during preparation receives the letters, not the
                         // shortcuts
@@ -755,6 +777,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
     if (result.reopen) actions.emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions.emplace_back(RestartPlayer{.settings = *result.restart});
   }
+  static_cast<void>(draw_console(now_us));
   view.behind = view.behind || popup_open();
   draw_message(controls_, look_.scale, now_us, panel_.toast_slot());
   end_frame(now_us);
@@ -835,6 +858,11 @@ void PlayerUi::toggle_settings() {
   // Opened from the keyboard, bar hidden: otherwise no frame is drawn before the mouse moves, and the menu
   // does not appear.
   controls_.set_held(look_.keep_visible);
+  input_pending_ = true;
+}
+
+void PlayerUi::toggle_console() {
+  console_.toggle();
   input_pending_ = true;
 }
 
