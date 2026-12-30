@@ -40,14 +40,20 @@ TEST_CASE("OSD line and underclocking warning", "[app][telemetry]") {
               .gpu_percent = 93,
               .pcie_generation = 4,
               .pcie_width = 16};
-  CHECK(telemetry_line(s) == "GPU 2520 / 3105 MHz · P2 · 188 / 285 W · 61 °C · 93 % · PCIe 4 x16");
+  const std::vector<OsdLine> lines = telemetry_lines(s, true);
+  REQUIRE(lines.size() == 2);  // the video memory was not read
+  CHECK(lines[0] ==
+        OsdLine{
+            .fields = {{"Carte graphique", "93 %"}, {"Température", "61 °C"}, {"Puissance", "188 / 285 W"}}});
+  CHECK(lines[1] ==
+        OsdLine{.fields = {{"Horloge", "2520 / 3105 MHz (P2)"}, {"PCIe", "4 x16"}}, .detail = true});
   CHECK(telemetry_warning(s).empty());
   s.sm_mhz = 1200;
   CHECK(telemetry_warning(s).find("horloges basses") != std::string::npos);
   s.gpu_percent = 30;  // lightly loaded: lowering the clock is normal
   CHECK(telemetry_warning(s).empty());
   s.throttle = 0x4;
-  CHECK(telemetry_line(s).ends_with(" · limite de puissance"));
+  CHECK(telemetry_lines(s, true)[1].fields.back() == OsdField{"Bridée", "limite de puissance"});
 }
 
 }  // namespace
@@ -85,7 +91,9 @@ TEST_CASE("OSD line with video memory", "[app][telemetry]") {
   kirari::app::play::FrenchUi french;
   const GpuSample s{
       .sm_mhz = 2900, .sm_max_mhz = 2900, .gpu_percent = 50, .vram_used_mib = 7373, .vram_total_mib = 16384};
-  CHECK(telemetry_line(s) == "GPU 2900 / 2900 MHz · 50 % · VRAM 7,2 / 16,0 Go");
+  CHECK(telemetry_lines(s, true).back() ==
+        OsdLine{.fields = {{"Mémoire vidéo", "7,2 / 16,0 Go"}}, .detail = true});
+  CHECK(telemetry_lines(s, false).size() == 2);  // given by the chain's own reading
 }
 
 TEST_CASE("OSD line in English: unit, decimal point and heat translated (A11-10, A11-14)",
@@ -96,9 +104,11 @@ TEST_CASE("OSD line in English: unit, decimal point and heat translated (A11-10,
                     .vram_used_mib = 7373,
                     .vram_total_mib = 16384,
                     .throttle = 0x20};  // software thermal slowdown
-  CHECK(telemetry_line(s) == "GPU 2900 / 2900 MHz · 50 % · VRAM 7.2 / 16.0 GB · heat");
+  const std::vector<OsdLine> lines = telemetry_lines(s, true);
+  CHECK(lines[1].fields.back() == OsdField{"Throttled", "heat"});
+  CHECK(lines[2].fields.back() == OsdField{"Video memory", "7.2 / 16.0 GB"});
   kirari::app::play::FrenchUi french;
-  CHECK(telemetry_line(s) == "GPU 2900 / 2900 MHz · 50 % · VRAM 7,2 / 16,0 Go · chaleur");
+  CHECK(telemetry_lines(s, true)[1].fields.back() == OsdField{"Bridée", "chaleur"});
 }
 
 }  // namespace kirari::app::play
@@ -142,7 +152,10 @@ TEST_CASE("Windows counters: LUID, load per engine and card memory", "[app][tele
 TEST_CASE("OSD line without a clock: load and memory alone", "[app][telemetry]") {
   FrenchUi french;
   const GpuSample s{.gpu_percent = 64, .vram_used_mib = 2048, .vram_total_mib = 4096};
-  CHECK(telemetry_line(s) == "GPU 64 % · VRAM 2,0 / 4,0 Go");
+  const std::vector<OsdLine> lines = telemetry_lines(s, true);
+  REQUIRE(lines.size() == 2);
+  CHECK(lines[0] == OsdLine{.fields = {{"Carte graphique", "64 %"}}});
+  CHECK(lines[1] == OsdLine{.fields = {{"Mémoire vidéo", "2,0 / 4,0 Go"}}, .detail = true});
 }
 
 }  // namespace

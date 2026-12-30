@@ -120,7 +120,7 @@ constexpr std::int64_t kSmoothUs = 8'342;  // the output's period with interpola
 struct Periods final : StatsSource {
   explicit Periods(std::int64_t output) : output_us(output) {}
   std::int64_t output_us;
-  std::optional<std::string> rife() const override { return std::nullopt; }
+  std::vector<OsdLine> rife() const override { return {}; }
   std::optional<std::string> memory() override { return std::nullopt; }
   std::int64_t output_period_us() const override { return output_us; }
   std::int64_t source_period_us() const override { return kSourceUs; }

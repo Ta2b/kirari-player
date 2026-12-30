@@ -19,6 +19,7 @@
 #include <string_view>
 #include <utility>
 
+#include "app/play/session/osd_line.h"
 #include "app/play/session/present_level.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/run/pair_marks.h"
@@ -161,7 +162,7 @@ struct ScreenTiming {
 struct ShowRequest {
   const RingFrame* frame = nullptr;                // nullptr: nothing yet, black image
   const subs::SubtitleFrame* subtitles = nullptr;  // nullptr: no subtitle
-  std::span<const std::string> osd;                // OSD lines, top left
+  std::span<const OsdLine> osd;                    // OSD lines, top left
   const ImDrawData* ui = nullptr;                  // interface (playback bar, menus), on top of everything
   std::uint64_t ui_serial = 0;  // UiFrame::serial: the interface kept as long as it does not change; 0: drawn
   int ui_bottom = 0;           // pixels taken at the bottom by the interface: the bottom subtitles move above

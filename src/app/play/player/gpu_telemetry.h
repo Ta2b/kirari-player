@@ -17,7 +17,9 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
+#include "app/play/session/osd_line.h"
 #include "core/gpu_device.h"
 
 namespace kirari::app::play {
@@ -51,8 +53,11 @@ std::string nvml_uuid_text(const DeviceUuid& uuid);
 // by "+"; empty: none. Idle and application clocks are normal and do not count.
 std::string throttle_text(std::uint64_t mask);
 
-// The OSD line: "GPU 2 520 / 3 105 MHz · P2 · 188 / 285 W · 61 °C · 93 % · PCIe 4 x16".
-std::string telemetry_line(const GpuSample& sample);
+// The card in the statistics: a section, its load, temperature and power, then its clock and its PCIe link.
+// What was not read is left out. memory: with the video memory.
+std::vector<OsdLine> telemetry_lines(const GpuSample& sample, bool memory);
+// "7.2 / 12.0 GB", with the interface's decimal separator.
+std::string video_memory_text(std::uint64_t used_bytes, std::uint64_t total_bytes);
 
 // A warning when the card is underclocked while it is loaded (SM clock under 70 % of the maximum at more than
 // 80 % load); empty otherwise. Throttling can already be read in the line.

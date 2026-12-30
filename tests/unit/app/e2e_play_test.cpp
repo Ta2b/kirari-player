@@ -445,7 +445,7 @@ TEST_CASE("End to end: a source that changes size plays to its end", "[.e2e][app
   INFO(run.output);
   CHECK(run.code == 0);
   CHECK(count_of(run.output, "the source changed size") == 1);
-  CHECK(run.output.contains("640x360 (software)"));
+  CHECK(run.output.contains("Resolution: 640x360"));
   CHECK(last_pts_us(stats) >= 5'900'000);
 }
 
@@ -480,7 +480,7 @@ TEST_CASE("End to end: a size change where the timestamps start over", "[.e2e][a
   INFO(run.output);
   CHECK(run.code == 0);
   CHECK(count_of(run.output, "the source changed size") == 1);
-  CHECK(run.output.contains("640x360 (software)"));
+  CHECK(run.output.contains("Resolution: 640x360"));
   CHECK(last_pts_us(stats) >= 3'900'000);
 }
 
@@ -646,7 +646,7 @@ TEST_CASE("End to end: a clip with sound and subtitles plays in step", "[.e2e][a
     }
     INFO(run.output);
     CHECK(run.code == 0);
-    CHECK(run.output.contains("audio aac"));
+    CHECK(run.output.contains("Audio: aac"));
     CHECK_FALSE(run.output.contains("playing without sound"));
     // The sound's clock ran: the picture followed it there.
     REQUIRE(shown_ms >= from_ms);

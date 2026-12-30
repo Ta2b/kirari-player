@@ -189,13 +189,13 @@ void Session::set_stats(const StatsSettings& stats) {
   osd_at_us_.reset();
 }
 
-void Session::set_tracks(std::vector<std::string> tracks) {
+void Session::set_tracks(std::vector<OsdLine> tracks) {
   config_.tracks = std::move(tracks);
   osd_at_us_.reset();
 }
 
-void Session::set_header(std::vector<std::string> header) {
-  config_.header = std::move(header);
+void Session::set_chain(ChainLines chain) {
+  config_.chain = std::move(chain);
   osd_at_us_.reset();
 }
 
@@ -708,7 +708,7 @@ void Session::request_changes(const ClockSnapshot& now, std::int64_t host_now) {
 
 bool Session::refresh_osd(std::int64_t host_now) {
   if (osd_at_us_ && host_now - *osd_at_us_ < kOsdPeriodUs) return false;
-  std::vector<std::string> lines = osd_lines();
+  std::vector<OsdLine> lines = osd_lines();
   const bool changed = lines != osd_;
   osd_ = std::move(lines);
   osd_at_us_ = host_now;

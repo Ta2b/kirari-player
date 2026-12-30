@@ -13,6 +13,7 @@
 
 extern "C" {
 #include <libavcodec/codec_par.h>
+#include <libavutil/pixdesc.h>
 }
 
 #include "app/play/i18n/i18n.h"
@@ -39,10 +40,11 @@ namespace {
 constexpr std::size_t kHighRatePackets = 1536;
 
 // kind: already translated, so that the i18n test sees each literal.
-std::string track_text(std::string_view kind, const media::TrackInfo& track) {
-  std::string text = std::format("{} {}", kind, track.codec);
-  if (!track.language.empty()) text += std::format(" {}", track.language);
-  if (!track.title.empty()) text += std::format(" \"{}\"", track.title);
+// "flac · jpn · "Stereo"": the codec, then what the container says of the track.
+std::string track_text(const media::TrackInfo& track) {
+  std::string text = track.codec;
+  if (!track.language.empty()) text += std::format(" · {}", track.language);
+  if (!track.title.empty()) text += std::format(" · \"{}\"", track.title);
   return text;
 }
 
@@ -650,20 +652,36 @@ SessionConfig Pipeline::session_config() const {
   };
 }
 
-std::vector<std::string> Pipeline::describe() const {
-  std::vector<std::string> lines;
+std::vector<OsdLine> Pipeline::describe() const {
   // The names of the hardware decoders are the same in every language.
   const std::string_view decoder =
       decoder_api_ == media::HwApi::Software ? i18n::tr("software") : media::name(decoder_api_);
-  lines.push_back(std::format("{} {}x{} ({})", track_text(i18n::tr("video"), video_track_),
-                              video_track_.width, video_track_.height, decoder));
+  std::vector<OsdLine> lines;
+  lines.push_back({.fields = {{i18n::tr("Video"), track_text(video_track_)},
+                              {i18n::tr("Decoder"), std::string(decoder)}}});
+  std::string size = std::format("{}x{}", video_track_.width, video_track_.height);
   if (video_track_.decoded_crop())
-    lines.front() +=
+    size +=
         i18n::tr_format("; decoder crop {}x{}", video_track_.decoded_width(), video_track_.decoded_height());
-  lines.push_back(audio_track_ ? track_text(i18n::tr("audio"), *audio_track_)
-                               : i18n::tr("audio: none, host clock"));
-  lines.push_back(subtitle_track_ ? track_text(i18n::tr("subtitles"), *subtitle_track_)
-                                  : i18n::tr("subtitles: none"));
+  OsdLine picture{.fields = {{i18n::tr("Resolution"), std::move(size)}}, .detail = true};
+  if (const auto rate = video_track_.frame_rate; rate.num > 0 && rate.den > 0)
+    picture.fields.push_back(
+        {i18n::tr("Frame rate"), i18n::tr_format("{:.3f} fps", static_cast<double>(rate.num) / rate.den)});
+  if (const char* format =
+          video_track_.parameters
+              ? av_get_pix_fmt_name(static_cast<AVPixelFormat>(video_track_.parameters->av().format))
+              : nullptr)
+    picture.fields.push_back({i18n::tr("Format"), format});
+  lines.push_back(std::move(picture));
+  OsdLine audio{.fields = {{i18n::tr("Audio"),
+                            audio_track_ ? track_text(*audio_track_) : i18n::tr("none, host clock")}}};
+  if (audio_track_ && audio_track_->channels > 0)
+    audio.fields.push_back({i18n::tr("Channels"), std::to_string(audio_track_->channels)});
+  if (audio_track_ && audio_track_->sample_rate > 0)
+    audio.fields.push_back({i18n::tr("Sample rate"), std::format("{} Hz", audio_track_->sample_rate)});
+  lines.push_back(std::move(audio));
+  lines.push_back({.fields = {{i18n::tr("Subtitles"),
+                               subtitle_track_ ? track_text(*subtitle_track_) : i18n::tr("none")}}});
   return lines;
 }
 

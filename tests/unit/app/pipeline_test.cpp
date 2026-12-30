@@ -359,9 +359,9 @@ TEST_CASE("External subtitles: competing with the container, by their language (
 
 TEST_CASE("The statistics name software decoding in the interface's language", "[app][pipeline]") {
   Playing playing;
-  CHECK(playing.pipeline->describe().front().contains("(software)"));
+  CHECK(plain_text(playing.pipeline->describe().front()).ends_with("Decoder: software"));
   const FrenchUi french;
-  CHECK(playing.pipeline->describe().front().contains("(logiciel)"));
+  CHECK(plain_text(playing.pipeline->describe().front()).ends_with("logiciel"));
 }
 
 // An external index kept from another opening (a file dropped from elsewhere, the previous episode) no longer
