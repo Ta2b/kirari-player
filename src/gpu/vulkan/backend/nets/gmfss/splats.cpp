@@ -146,7 +146,7 @@ std::vector<Recorder::Piece> GmfssSplats::pieces(PipelineCache& pipelines,
           const Index& from = index_[side][level];
           // The bands and the sides write apart.
           return gmflow::Chain(r, pipelines)
-              .run("gmfss_sum_features", {},
+              .run(old ? "gmfss_sum_features_old" : "gmfss_sum_features", {},
                    std::array{from.counts, from.listed, from.heads, from.chained, features, grid_[1 + level]},
                    FeaturesPush{.width = w,
                                 .height = h,
