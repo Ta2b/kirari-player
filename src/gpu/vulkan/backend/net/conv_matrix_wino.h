@@ -61,8 +61,7 @@ std::uint32_t matrix_wino_teams(const WinoLayer& layer, std::uint32_t columns, s
                                 std::uint32_t units);
 
 // The candidates, added to out, the usually best one first: tuning {output columns of a tile, rows of 16
-// tiles per group, Target::matrix_columns_held or 2 (KEEPS of the shader)}, then the teams where there are
-// several.
+// tiles per group, Target::matrix_columns_held}, then the teams where there are several.
 void add_matrix_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                                 std::vector<KernelChoice>& out);
 

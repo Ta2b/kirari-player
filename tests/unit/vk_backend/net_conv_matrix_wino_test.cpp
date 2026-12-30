@@ -268,10 +268,10 @@ TEST_CASE("Matrix Winograd: constants, grid, module and subgroup of the dispatch
   CHECK(d.shader == "net_conv_matrix_wino_f16");
   CHECK(d.subgroup == 32U);
   // 30 TILE_W, 31 the invocations (three tiles of 16 outputs), 32 BATCH, 33 and 34 DepthToSpace (2, CRD), 35
-  // COLUMNS_HELD, 36 to 40 no gate, 41 SPLIT, 42 PARTS, 43 TEAMS, 44 KEEPS.
-  REQUIRE(d.constants.size() == 45U);
+  // COLUMNS_HELD, 36 to 40 no gate, 41 SPLIT, 42 PARTS, 43 TEAMS.
+  REQUIRE(d.constants.size() == 44U);
   CHECK(std::vector<std::uint32_t>(d.constants.begin() + 30, d.constants.end()) ==
-        std::vector<std::uint32_t>{2, 96, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0});
+        std::vector<std::uint32_t>{2, 96, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1});
   // 17 columns in groups of 32, 11 rows in groups of 8, two images.
   CHECK(d.groups == std::array<std::uint32_t, 3>{1, 2, 2});
   target.subgroup_size = 32;
@@ -397,15 +397,6 @@ TEST_CASE("Matrix Winograd: more inputs than outputs, a part of them after the o
        {.variant = "matrix_wino_acc16", .tuning = {4, 1, w.held}},
        {.variant = "matrix_wino", .tuning = {2, 1, w.held}}}};
   check_layer(w, {.cin = 96, .cout = 32, .end = End::Leaky, .h = 9, .w = 66, .leaky_input = true}, settings);
-  check_layer(w, {.cin = 90, .cout = 48, .end = End::Relu, .h = 9, .w = 66}, settings);
-}
-
-TEST_CASE("Matrix Winograd: windows that an invocation reads once", "[vk_backend][net][conv][matrix_wino]") {
-  WinoRig w = wino_rig();
-  const std::array<vk::net::KernelChoice, 2> settings{
-      {{.variant = "matrix_wino_acc16", .tuning = {4, 1, 2 * w.held}},
-       {.variant = "matrix_wino_acc16", .tuning = {2, 1, 2 * w.held}}}};
-  check_layer(w, {.cin = 64, .cout = 64, .end = End::Leaky, .h = 9, .w = 130, .leaky_input = true}, settings);
   check_layer(w, {.cin = 90, .cout = 48, .end = End::Relu, .h = 9, .w = 66}, settings);
 }
 

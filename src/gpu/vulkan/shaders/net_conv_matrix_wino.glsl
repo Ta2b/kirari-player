@@ -42,9 +42,6 @@ layout(constant_id = 41) const uint SPLIT = 0;
 // than it writes has the shared memory and the lanes of one that reads as many.
 layout(constant_id = 42) const uint PARTS = 1;
 layout(constant_id = 43) const uint TEAMS = 1;  // groups that share the output channels of the same tiles
-// 1, under SPLIT: an invocation keeps its window from the first stage to the last, 36 reads for 16 pixels instead of 84.
-layout(constant_id = 44) const uint KEEPS = 0;
-#define KIRARI_KEEPS_WINDOW (KEEPS == 1u)
 #include "net_conv_gate.glsl"
 #include "net_band.glsl"
 // The first row that the group reads, and its place in the input.
