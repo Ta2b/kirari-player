@@ -293,7 +293,11 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
       !ok)
     return std::unexpected(ok.error());
   if (split && !request.head_fixed) fixed_part_as_nhwc(graph);
-  if (request.paired_branches) (void)lower::pair_branches(graph);
+  // The kernels that run by bands of rows gain more by waves than a layer by a neighbour.
+  if (request.branches && target.matrix_wino)
+    lower::run_by_size(graph);
+  else if (request.branches)
+    (void)lower::pair_branches(graph);
   return graph;
 }
 
@@ -442,7 +446,7 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
       request.output_channels > 0 ? std::format("|outputs{}", request.output_channels) : std::string(),
       request.tail_dropped ? "|notail" : "",
       request.output_phase_group > 0 ? std::format("|phases{}", request.output_phase_group) : std::string(),
-      request.nhwc_output ? "|nhwc_out" : "", request.paired_branches ? "|paired" : "");
+      request.nhwc_output ? "|nhwc_out" : "", request.branches ? "|branches" : "");
   return core::fnv1a(std::as_bytes(std::span(text)));
 }
 

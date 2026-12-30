@@ -104,9 +104,11 @@ namespace {
 // (PACKED and store_gated of the shader)?
 bool stores_packs(const lower::Graph& graph, const lower::Node& node) {
   const lower::Epilogue& e = std::get<lower::ConvAttrs>(node.attrs).epilogue;
-  const lower::Tensor& y = graph.tensors[node.outputs[0]];
-  return y.type == lower::DataType::F16 && y.layout == lower::Layout::Nhwc16 && y.dims[1] % kSide == 0 &&
-         e.space <= 1 && !e.residual && e.act != lower::Activation::PRelu;
+  const auto by_packs = [](const lower::Tensor& t) {
+    return t.type == lower::DataType::F16 && t.layout == lower::Layout::Nhwc16 && t.dims[1] % kSide == 0;
+  };
+  return by_packs(graph.tensors[node.outputs[0]]) && e.space <= 1 && e.act != lower::Activation::PRelu &&
+         (!e.residual || e.gate || by_packs(graph.tensors[node.inputs[lower::kConvResidual]]));
 }
 
 // Does it write the 4 × 4 values that each pixel has in the three planes of an image (PLANES of the shader)?
@@ -262,10 +264,10 @@ std::expected<void, Refusal> Lowerer::conv_matrix_wino(std::size_t index, const 
                     .row_bytes = outputs.w * c * 2,
                     .group_rows = group_rows,
                     .last_node = static_cast<std::uint32_t>(conv->gate.value_or(index))};
-  if (conv->gate) {
+  // The residual, that of the gate where there is one: read where the output is written, by the same lane.
+  if (conv->gate || std::get<lower::ConvAttrs>(n.attrs).epilogue.residual)
     band.sources[1] = {.tensor = last.inputs[lower::kConvResidual], .binding = 4, .in_place = true};
-    band.unwritten = n.outputs[0];
-  }
+  if (conv->gate) band.unwritten = n.outputs[0];
   emit_wino(index, std::move(*conv), acc16 ? "net_conv_matrix_wino_acc16" : "net_conv_matrix_wino_f16",
             std::move(weights), std::move(biases), band.push.words(),
             {detail::div_up(outputs.w, detail::kSide * columns), detail::div_up(outputs.h, group_rows),

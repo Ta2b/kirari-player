@@ -246,8 +246,9 @@ uint output_row(uint n, uint row, const Rows tensor, uint group_place) {
   return n * HOUT + min(band_place(group_place + row - first_row(), tensor.rows), HOUT - 1u);
 }
 
-// The pack v of the lane, for the pixel (row, x) of the image n; line: the place of its row in the output.
-void store_pack(f16vec2 v[4], uint n, uint row, uint x, uint line) {
+// The pack v of the lane, for the pixel (row, x) of the image n; line and other_line: the place of its row in the
+// output and in the residual.
+void store_pack(f16vec2 v[4], uint n, uint row, uint x, uint line, uint other_line) {
   const uint pack = own_tile() * 2u + MATRIX_HALF;
   if (PHASES > 1u) {
     const uint phase = pack / PHASE_PACKS;
@@ -256,7 +257,7 @@ void store_pack(f16vec2 v[4], uint n, uint row, uint x, uint line) {
     return;
   }
   if (RESIDUAL == 1u) {
-    const uvec4 other = res4.v[((n * HOUT + row) * WOUT + x) * (CRP / 8u) + pack];
+    const uvec4 other = res4.v[(other_line + x) * (CRP / 8u) + pack];
     [[unroll]] for (uint k = 0u; k < 4u; ++k) v[k] += unpackFloat2x16(other[k]);
   }
   dst4.v[(line + x) * (CYP / 8u) + pack] = activated(v);
@@ -267,17 +268,19 @@ void store_outputs(uint n, uint x0, MatrixSums y[TILE_H][MAX_W][BATCH]) {
   vec2 own_bias[4];
   lane_bias(own_first, own_bias);
   const uint place = band_row(first_row(), band.dst);
+  const uint other_place = band_row(first_row(), band.src[1]);
   [[unroll]] for (uint r = 0u; r < BATCH * TILE_H; ++r) {
     const uint row = first_row() + r;
     if (row >= band.to) continue;
     const uint line = output_row(n, row, band.dst, place) * WOUT;
+    const uint other_line = output_row(n, row, band.src[1], other_place) * WOUT;
     [[unroll]] for (uint c = 0u; c < TILE_W; ++c) {
       f16vec2 v[4];
       lane_outputs(y[r % TILE_H][c][r / TILE_H], own_bias, own_first, BIAS_ROW, MATRIX_GROUP * MATRIX_Q, v);
       const uint x = x0 + MATRIX_PIXEL * TILE_W + c;
       if (x < WOUT) {
         if (PACKED) {
-          store_pack(v, n, row, x, line);
+          store_pack(v, n, row, x, line, other_line);
         } else if (PLANES) {
           const uint first = (own_tile() * HOUT + row) * 4u + MATRIX_HALF * 2u;
           const uvec4 two = activated(v);

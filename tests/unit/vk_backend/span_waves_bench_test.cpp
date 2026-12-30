@@ -58,6 +58,7 @@ TEST_CASE("SPAN: time of an image at 1080p by its kernels and in waves", "[.span
 }
 
 // LAB
+#include "lower/memory_plan.h"
 #include "backend_rig.h"
 #include "onnx/gmfss_fusion_pieces.h"
 TEST_CASE("lab grid dump", "[.grid_dump]") {
@@ -78,10 +79,10 @@ TEST_CASE("lab grid dump", "[.grid_dump]") {
   t.max_shared_memory = 65536;
   t.max_workgroup_invocations = 1024;
   t.compute_units = 64;
-  for (const bool paired : {true, false}) {
+  for (const bool paired : {true}) {
     vk::net::BuildRequest request{.onnx = grid, .model_id = "grid", .model_sha256 = "",
                                   .input_shape = {1, 3, 384, 640}, .fp16 = true, .nhwc_input = true};
-    request.paired_branches = paired;
+    request.branches = paired;
     const kirari::lower::Graph graph = require_value(vk::net::prepare_graph(request, t));
     const auto choices = require_value(vk::net::default_choices(graph, t));
     const auto program = require_value(vk::net::lower(graph, choices, t));
@@ -96,11 +97,26 @@ TEST_CASE("lab grid dump", "[.grid_dump]") {
           const auto& x = graph.tensors[b.index];
           std::cout << " t" << b.index << "[" << x.dims[1] << "," << x.dims[2] << "]";
         }
+      if (n.op == kirari::lower::OpKind::Conv) {
+        const auto& e = std::get<kirari::lower::ConvAttrs>(n.attrs).epilogue;
+        std::cout << " res" << e.residual << " act" << int(e.act) << " a" << e.alpha;
+      }
+      for (const auto& b : d.bindings) if (b.kind == vk::net::BindingKind::Ring) std::cout << " r" << b.index;
       std::cout << " |";
       for (auto o : n.outputs) std::cout << " >t" << o;
       std::cout << "\n";
     }
     for (const auto& g : program.together) std::cout << "together " << g.first << "-" << g.last << "\n";
-    std::cout << "wave trials " << require_value(vk::net::wave_trials(graph, choices, t)).size() << "\n";
+    const auto trials = require_value(vk::net::wave_trials(graph, choices, t));
+    std::cout << "wave trials " << trials.size() << "\n";
+    for (const auto& w : trials) {
+      std::cout << "waves " << w.waves << " dispatches " << w.program.dispatches.size() << " rings";
+      for (auto b : w.program.rings) std::cout << " " << b / 1e6;
+      std::cout << " arena " << require_value(kirari::lower::plan_memory(graph, 256, w.program.aliases, w.program.together)).arena_bytes / 1e6 << "\n";
+      std::vector<int> count(graph.nodes.size());
+      for (const auto& d : w.program.dispatches) ++count[d.node];
+      for (auto c : count) std::cout << c << " ";
+      std::cout << "\n";
+    }
   }
 }

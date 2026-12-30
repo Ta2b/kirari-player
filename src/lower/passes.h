@@ -57,6 +57,11 @@ int constant_nodes_first(Graph& graph);
 // layers are short beside the wait between two of them.
 int pair_branches(Graph& graph);
 
+// The nodes of a network with branches by runs that write tensors of the same size, as long as they can be:
+// what waves (gpu/vulkan/backend/net/wave_program.h) go through. The constant ones keep their place at the
+// head.
+void run_by_size(Graph& graph);
+
 // Removes the nodes none of whose outputs reaches a graph output, then the orphan tensors.
 int eliminate_dead_code(Graph& graph);
 

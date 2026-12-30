@@ -48,7 +48,7 @@ class ClockHold {
       return false;
     }
     if (low_since_us_ == kNever) low_since_us_ = now_us;
-    if (now_us - low_since_us_ < (was_held_ ? kConfirmUs : kFirstConfirmUs)) return false;
+    if (now_us - low_since_us_ < (was_held_ || let_go_us_ > 0 ? kConfirmUs : kFirstConfirmUs)) return false;
     low_since_us_ = kNever;
     held_ = was_held_ = true;
     held_since_us_ = now_us;

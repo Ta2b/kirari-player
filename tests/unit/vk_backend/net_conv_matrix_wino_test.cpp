@@ -576,6 +576,67 @@ TEST_CASE("Matrix Winograd: the rings of the waves change nothing to the output"
   release_pipelines(w.rig);
 }
 
+// Residual blocks at two sizes, the second one half of the first.
+kirari::lower::Graph two_sizes() {
+  using namespace kirari::lower::test;
+  constexpr std::int64_t kChannels = 64;
+  ModelBuilder m;
+  std::size_t seed = 91;
+  const auto conv = [&](const std::string& in, const std::string& out, std::int64_t cin, std::int64_t cout,
+                        std::int64_t side, std::int64_t stride) {
+    add_weight(m, "w_" + out, {cout, cin, side, side}, true, ++seed, side == 3 ? 0.1F : 0.2F);
+    add_weight(m, "b_" + out, {cout}, true, ++seed, 0.5F);
+    m.node("Conv", {in, "w_" + out, "b_" + out}, {out},
+           {attr_ints("pads", {side / 2, side / 2, side / 2, side / 2}),
+            attr_ints("strides", {stride, stride})});
+  };
+  const auto block = [&](const std::string& in, const std::string& out) {
+    conv(in, "f" + out, kChannels, kChannels, 3, 1);
+    m.node("LeakyRelu", {"f" + out}, {"r" + out}, {attr_float("alpha", 0.2F)});
+    conv("r" + out, "g" + out, kChannels, kChannels, 3, 1);
+    m.node("Add", {"g" + out, in}, {out});
+  };
+  m.input("x", {1, kLayerInputs, 160, 38}, kirari::lower::onnx::kFloat16);
+  conv("x", "a0", kLayerInputs, kChannels, 1, 1);
+  block("a0", "a1");
+  block("a1", "a2");
+  conv("a2", "b0", kChannels, kChannels, 3, 2);
+  block("b0", "b1");
+  conv("a2", "y", kChannels, 12, 1, 1);
+  conv("b1", "z", kChannels, 12, 1, 1);
+  m.output("y", kirari::lower::onnx::kFloat16);
+  m.output("z", kirari::lower::onnx::kFloat16);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  return graph;
+}
+
+TEST_CASE("Matrix Winograd: chains of two sizes in waves, their residuals in the rings",
+          "[vk_backend][net][conv][matrix_wino][waves]") {
+  WinoRig w = wino_rig();
+  const kirari::lower::Graph graph = two_sizes();
+  const std::vector<vk::net::KernelChoice> choices = wino_choices(graph, w.rig.target);
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F16, {1, kLayerInputs, 160, 38}, 93)}};
+  const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
+  // Four layers of the first size, two of the second, whose tensors are four times smaller.
+  for (const auto& [waves, turns] : {std::pair{3U, 3U * 4U + 2U}, std::pair{6U, 6U * 4U + 2U * 2U}}) {
+    INFO(waves << " waves");
+    vk::net::Program program = require_value(vk::net::lower(graph, choices, w.rig.target, waves));
+    CHECK(std::ranges::count_if(program.dispatches, [](const vk::net::Dispatch& d) {
+            return d.shader.starts_with("net_conv_matrix_wino");
+          }) == turns);
+    CHECK(std::ranges::count_if(program.together, [](const auto& t) { return !t.elsewhere.empty(); }) ==
+          (waves == 3U ? 1 : 2));
+    if (!w.as_shipped) emulate(w.rig, program);
+    const auto got = run_program(w.rig, graph, std::move(program), inputs, std::chrono::seconds(120));
+    require_close(got[0], want[0], kReducedSums, "the first size");
+    require_close(got[1], want[1], kReducedSums, "the second size");
+  }
+  release_pipelines(w.rig);
+}
+
 TEST_CASE("Matrix Winograd: a whole SPAN by columns against the interpreter",
           "[vk_backend][net][conv][matrix_wino][waves][ends]") {
   const std::int64_t channels = GENERATE(64, 48);

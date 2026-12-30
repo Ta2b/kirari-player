@@ -1,5 +1,6 @@
-// The nodes of a network with branches two by two (pair_branches), and the places apart of the layers that a
-// card then runs at the same time (convs_side_by_side): the interpreter gives the same image, bit for bit.
+// The nodes of a network with branches two by two (pair_branches) or by runs of the same size (run_by_size),
+// and the places apart of the layers that a card then runs at the same time (convs_side_by_side): the
+// interpreter gives the same image, bit for bit.
 #include <algorithm>
 #include <cstddef>
 #include <string>
@@ -74,6 +75,35 @@ TEST_CASE("order: the layers of two branches two by two, the longest one first",
   }
 }
 
+TEST_CASE("order: the layers by runs of the same size, those that change it between them", "[lower][order]") {
+  ModelBuilder m;
+  m.input("x", {1, 4, 8, 8});
+  std::size_t seed = 1;
+  const auto conv = [&](const std::string& in, const std::string& out, std::int64_t stride) {
+    m.weight("w" + out, {4, 4, 1, 1}, sequence(16, -1, 1, seed++))
+        .node("Conv", {in, "w" + out}, {out}, {attr_ints("strides", {stride, stride})});
+  };
+  // Column by column, as GMFSS's grid: a layer of each row, then the one below.
+  conv("x", "a1", 1);
+  conv("a1", "b0", 2);
+  conv("b0", "b1", 1);
+  conv("a1", "a2", 1);
+  conv("a2", "c0", 2);
+  m.node("Add", {"b1", "c0"}, {"b2"});
+  conv("a2", "a3", 1);
+  conv("b2", "b3", 1);
+  m.output("a3").output("b3");
+  Graph graph = build(m);
+  const std::vector<NamedValue> x = {{"x", random_floats({1, 4, 8, 8}, 9)}};
+  const auto before = execute(graph, x);
+  run_by_size(graph);
+  CHECK(outputs_in_order(graph) == std::vector<std::string>{"a1", "a2", "a3", "b0", "c0", "b1", "b2", "b3"});
+  const auto after = execute(graph, x);
+  REQUIRE(after.size() == 2);
+  for (std::size_t k = 0; k < after.size(); ++k)
+    CHECK(max_abs_diff(after[k].value.f, before[k].value.f) == 0.0F);
+}
+
 TEST_CASE("order: a chain keeps its order, the constant nodes their place", "[lower][order]") {
   ModelBuilder m;
   m.input("x", {1, 4, 4, 4})
@@ -88,4 +118,6 @@ TEST_CASE("order: a chain keeps its order, the constant nodes their place", "[lo
   CHECK(pair_branches(graph) == 0);
   CHECK(outputs_in_order(graph) == order);
   CHECK(convs_side_by_side(graph).empty());
+  run_by_size(graph);
+  CHECK(outputs_in_order(graph) == order);
 }
