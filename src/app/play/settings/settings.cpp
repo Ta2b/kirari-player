@@ -309,18 +309,6 @@ std::string_view name(OledBlack mode) {
   return "auto";
 }
 
-std::string_view label(OledBlack mode) {
-  switch (mode) {
-    case OledBlack::Auto:
-      return i18n::tr("Auto (from the display)");
-    case OledBlack::On:
-      return i18n::tr("On");
-    case OledBlack::Off:
-      return i18n::tr("Off");
-  }
-  return i18n::tr("Auto (from the display)");
-}
-
 std::string_view name(Downscale filter) {
   return kDownscales[static_cast<std::size_t>(filter)].key;
 }

@@ -224,8 +224,16 @@ void stage_line(const Drawn& d, const Stage& stage) {
   ImGui::PushID(stage.name);
   ImGui::BeginDisabled(!stage.usable);
   if (ImGui::InvisibleButton("##line", {d.width, height})) stage.flip(d.wanted);
-  const bool over =
-      hover_back({at.x - out, at.y}, {at.x + d.width + out, at.y + height}, theme::look().item_round * u);
+  // A white line would hide a white switch: the pointer only veils it then.
+  const bool veiled = theme::look().toggle == theme::Toggle::Switch && c.item_hover.w > 0.9F;
+  const bool hovered = ImGui::IsItemHovered();
+  ImGui::GetWindowDrawList()->AddRectFilled(
+      {at.x - out, at.y}, {at.x + d.width + out, at.y + height},
+      ImGui::GetColorU32(!hovered ? ImVec4{}
+                         : veiled ? theme::with_alpha(c.item_hover, 0.12F)
+                                  : c.item_hover),
+      theme::look().item_round * u);
+  const bool over = hovered && !veiled;
   const ImVec4 ink = over ? c.on_item_hover : c.text;
   const ImVec4 quiet = over ? c.on_item_hover : c.text_secondary;
   const float cy = at.y + height * 0.5F;
@@ -236,7 +244,7 @@ void stage_line(const Drawn& d, const Stage& stage) {
   const float left = at.x + d.width - toggle.x;
   text_at({left - 16.0F * u - ImGui::CalcTextSize(stage.state.c_str()).x * 0.94F, cy}, stage.state, 0.94F,
           quiet);
-  panel::draw_toggle(list, {left, cy - toggle.y * 0.5F}, ImGui::GetItemID(), stage.on, over);
+  panel::draw_toggle(list, {left, cy - toggle.y * 0.5F}, ImGui::GetItemID(), stage.on, hovered);
   ImGui::EndDisabled();
   ImGui::PopID();
 }
@@ -258,7 +266,7 @@ void saturation_line(const Drawn& d, float height) {
   text_at({at.x + d.width - ImGui::CalcTextSize(shown.c_str()).x, cy}, shown, 1.0F, c.text_secondary);
   ImGui::SetCursorScreenPos({left, at.y});
   ImGui::InvisibleButton("##saturation", {std::max(right - left, 1.0F), height * u});
-  const float grab = theme::look().slider.knob * u;
+  const float grab = theme::look().slider.grab() * u;
   if (ImGui::IsItemActive()) {
     const float t = std::clamp(
         (ImGui::GetIO().MousePos.x - left - grab * 0.5F) / std::max(right - left - grab, 1.0F), 0.0F, 1.0F);
@@ -297,6 +305,11 @@ void preset_line(const Drawn& d, float height, float width) {
   const float u = theme::unit();
   const ImVec2 at = ImGui::GetCursorScreenPos();
   text_at({at.x, at.y + height * u * 0.5F}, i18n::tr("Quality preset"), 1.0F, theme::colors().text);
+  // Without a frame, the list ends where its text does.
+  if (theme::look().flat_lists)
+    width =
+        std::min(width, ImGui::CalcTextSize(preset_text(d.wanted, d.wanted.preset, d.choices).c_str()).x / u +
+                            2.0F * theme::look().frame_pad.x + 24.0F);
   ImGui::SetCursorScreenPos(
       {at.x + d.width - width * u, at.y + std::floor((height * u - ImGui::GetFrameHeight()) * 0.5F)});
   preset_list(d, width);
@@ -464,9 +477,14 @@ void control_tile(const Drawn& d, const Stage& stage, ImVec2 at, ImVec2 size) {
   hover_back(at, end, size.y * 0.5F);
   ImDrawList* list = ImGui::GetWindowDrawList();
   const ImVec2 disc{at.x + size.y * 0.5F, at.y + size.y * 0.5F};
-  list->AddCircleFilled(disc, 22.0F * u,
-                        ImGui::GetColorU32(stage.on ? theme::accent() : ImVec4(1.0F, 1.0F, 1.0F, 0.18F)));
-  draw_icon(list, stage.icon, disc, 24.0F * u, ImGui::GetColorU32(stage.on ? theme::on_accent() : c.text));
+  // On glass, what is on turns white and its glyph takes the accent; before, the disc took it.
+  const bool lens = theme::look().menus.on();
+  const ImVec4 lit = lens ? ImVec4(1.0F, 1.0F, 1.0F, 1.0F) : theme::accent();
+  const ImVec4 glyph = lens ? theme::accent_deep() : theme::on_accent();
+  list->AddCircleFilled(disc, (lens ? 20.0F : 22.0F) * u,
+                        ImGui::GetColorU32(stage.on ? lit : ImVec4(1.0F, 1.0F, 1.0F, 0.18F)));
+  draw_icon(list, stage.icon, disc, (lens ? 22.0F : 24.0F) * u,
+            ImGui::GetColorU32(stage.on ? glyph : c.text));
   const float x = at.x + kControlText * u;
   text_at({x, disc.y - 8.0F * u}, stage.name, kControlName, c.text, true);
   text_at({x, disc.y + 9.0F * u}, stage.state, 0.84F, c.text);
@@ -474,20 +492,27 @@ void control_tile(const Drawn& d, const Stage& stage, ImVec2 at, ImVec2 size) {
   ImGui::PopID();
 }
 
-// The whole track is the rail, as wide as the menu.
+// The rail in a control's pane: the whole height of it, as wide as the menu, or on glass a thin line without
+// a knob, its value beside the name.
 void control_slider(const Drawn& d, ImVec2 at, ImVec2 size) {
+  const bool lens = theme::look().menus.on();
   const float u = theme::unit();
   const theme::Palette& c = theme::colors();
   control_back(d, at, {at.x + size.x, at.y + size.y}, 26.0F);
   const core::Range<int> range = render::grade_limits::kAnimePercent;
   int& value = d.wanted.grade_values.anime_saturation;
   ImGui::BeginDisabled(!d.wanted.grade || d.choices.source_hdr);
-  const float pad = 13.0F * u;
+  const float pad = (lens ? 20.0F : 13.0F) * u;
   text_at({at.x + pad, at.y + 20.0F * u}, i18n::tr("Saturation"), 0.95F, c.text, true);
-  const ImVec2 min{at.x + pad, at.y + 36.0F * u};
-  const ImVec2 max{at.x + size.x - pad, at.y + size.y - pad};
+  ImVec2 min{at.x + pad, at.y + 36.0F * u};
+  ImVec2 max{at.x + size.x - pad, at.y + size.y - (lens ? 8.0F * u : pad)};
   ImGui::SetCursorScreenPos(min);
   ImGui::InvisibleButton("##saturation", {max.x - min.x, max.y - min.y});
+  if (lens) {
+    const float middle = std::round((min.y + max.y) * 0.5F) - 2.0F * u;
+    min.y = middle - 4.0F * u;
+    max.y = middle + 4.0F * u;
+  }
   if (ImGui::IsItemActive()) {
     const float t = std::clamp((ImGui::GetIO().MousePos.x - min.x) / (max.x - min.x), 0.0F, 1.0F);
     const int asked = range.lo + static_cast<int>(std::lround(t * static_cast<float>(range.hi - range.lo)));
@@ -504,10 +529,33 @@ void control_slider(const Drawn& d, ImVec2 at, ImVec2 size) {
   list->PopClipRect();
   const std::string shown = std::format("{} %", value);
   const float wide = ImGui::CalcTextSize(shown.c_str()).x;
+  if (lens) {
+    text_at({max.x - wide * 0.95F, at.y + 20.0F * u}, shown, 0.95F, c.text_secondary);
+    ImGui::EndDisabled();
+    return;
+  }
   const float text_x = max.x - 12.0F * u - wide;
   text_at({text_x, (min.y + max.y) * 0.5F}, shown, 1.0F,
           x > text_x ? theme::rgb(0x1C1C20) : theme::with_alpha(c.text, 0.86F), true);
   ImGui::EndDisabled();
+}
+
+// "All settings" in a capsule of its own under the others, as Control Centre ends on "Edit Controls".
+void settings_capsule(const Drawn& d, ImVec2 top, float height) {
+  const float u = theme::unit();
+  const char* text = i18n::tr("All settings");
+  constexpr float kText = 0.92F;
+  const float wide = ImGui::CalcTextSize(text).x * kText;
+  const ImVec2 min{std::round(top.x + (d.width - wide) * 0.5F - 16.0F * u), top.y};
+  const ImVec2 max{min.x + wide + 32.0F * u, top.y + height};
+  control_back(d, min, max, height * 0.5F / u);
+  ImGui::SetCursorScreenPos(min);
+  if (ImGui::InvisibleButton("##all", {max.x - min.x, height})) {
+    d.o.actions.emplace_back(ToggleSettings{.at = SettingsSpot::Video});
+    ImGui::CloseCurrentPopup();
+  }
+  hover_back(min, max, height * 0.5F);
+  text_at({min.x + 16.0F * u, min.y + height * 0.5F}, text, kText, theme::colors().text);
 }
 
 void draw_control_centre(const Drawn& d) {
@@ -525,17 +573,25 @@ void draw_control_centre(const Drawn& d) {
     ++index;
   }
   float y = from.y + 3.0F * (tile.y + gap);
-  control_slider(d, {from.x, y}, {d.width, 82.0F * u});
-  y += 82.0F * u + gap;
-  const float foot = 82.0F * u;
+  const bool lens = theme::look().menus.on();
+  const float slider = (lens ? 66.0F : 82.0F) * u;
+  control_slider(d, {from.x, y}, {d.width, slider});
+  y += slider + gap;
+  const float foot = (lens ? 48.0F : 82.0F) * u;
   control_back(d, {from.x, y}, {from.x + d.width, y + foot}, 22.0F);
   const Drawn inside{
       .o = d.o, .wanted = d.wanted, .choices = d.choices, .width = d.width - 2.0F * kControlPad * u};
   ImGui::SetCursorScreenPos({from.x + kControlPad * u, y + 6.0F * u});
   preset_line(inside, 36.0F, kControlList);
-  ImGui::SetCursorScreenPos({from.x + kControlPad * u, y + 42.0F * u});
-  settings_line(d.o, inside.width, 34.0F);
-  ImGui::SetCursorScreenPos({from.x, y + foot});
+  float bottom = y + foot;
+  if (lens) {
+    settings_capsule(d, {from.x, bottom + gap}, 28.0F * u);
+    bottom += gap + 28.0F * u;
+  } else {
+    ImGui::SetCursorScreenPos({from.x + kControlPad * u, y + 42.0F * u});
+    settings_line(d.o, inside.width, 34.0F);
+  }
+  ImGui::SetCursorScreenPos({from.x, bottom});
   ImGui::Dummy({0.0F, 0.0F});
 }
 

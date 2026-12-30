@@ -311,6 +311,28 @@ std::expected<BufferView, Refusal> NetEngine::root_view(lower::TensorId id,
 
 // --- Recording and profile ---
 
+std::expected<void, Refusal> NetEngine::record_one(Recorder& recorder, std::size_t k,
+                                                   std::span<const BufferView> inputs,
+                                                   std::span<const BufferView> outputs) const {
+  const Dispatch& dispatch = run_dispatches()[k];
+  std::vector<BufferView> views;
+  views.reserve(dispatch.bindings.size());
+  for (const Binding& b : dispatch.bindings) {
+    auto view = resolve(b, inputs, outputs);
+    if (!view) return std::unexpected(view.error());
+    views.push_back(*view);
+  }
+  return record_dispatch(recorder, context_, *pipelines_[constant_dispatches_ + k], dispatch, views);
+}
+
+std::expected<void, Refusal> NetEngine::record_in(Recorder& recorder, std::span<const BufferView> inputs,
+                                                  std::span<const BufferView> outputs) const {
+  if (auto ok = check_views(inputs, outputs); !ok) return ok;
+  for (std::size_t k = 0; k < run_dispatches().size(); ++k)
+    if (auto ok = record_one(recorder, k, inputs, outputs); !ok) return ok;
+  return {};
+}
+
 std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<const BufferView> inputs,
                                                                      std::span<const BufferView> outputs,
                                                                      QueryPool*& stamps) {
@@ -334,20 +356,11 @@ std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<c
       stamps->fn().write(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stamps->handle(), index);
     });
   };
-  std::vector<BufferView> views;
   for (std::size_t k = 0; k < dispatches.size(); ++k) {
-    const Dispatch& d = dispatches[k];
-    views.clear();
-    for (const Binding& b : d.bindings) {
-      auto view = resolve(b, inputs, outputs);
-      if (!view) return std::unexpected(view.error());
-      views.push_back(*view);
-    }
     if (stamps != nullptr) {
       if (auto ok = stamp(static_cast<std::uint32_t>(2 * k)); !ok) return std::unexpected(ok.error());
     }
-    if (auto ok = record_dispatch(*recorder, context_, *pipelines_[constant_dispatches_ + k], d, views); !ok)
-      return std::unexpected(ok.error());
+    if (auto ok = record_one(*recorder, k, inputs, outputs); !ok) return std::unexpected(ok.error());
     if (stamps != nullptr) {
       if (auto ok = stamp(static_cast<std::uint32_t>((2 * k) + 1)); !ok) return std::unexpected(ok.error());
     }

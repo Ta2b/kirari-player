@@ -161,7 +161,7 @@ constexpr std::array kPlayer{
           "Réutiliser l'image du milieu sur les longs panoramiques : oui"},
     Entry{"Reuse the middle frame on long pans: off",
           "Réutiliser l'image du milieu sur les longs panoramiques : non"},
-    Entry{"Keep poses: on", "Garder les poses (RIFE)"},
+    Entry{"Keep poses: on", "Poses fixes (RIFE)"},
     Entry{"Frame pacing: steady", "Cadence : stable"},
     Entry{"Frame pacing: highest rate", "Cadence : maximale"},
     Entry{"Korean", "Coréen"},

@@ -105,7 +105,8 @@ bool toggle(const char* label, bool& value) {
   const char* end = ImGui::FindRenderedTextEnd(label);
   const ImVec2 text = ImGui::CalcTextSize(label, end);
   const float tall = std::max(text.y, ImGui::GetFrameHeight());
-  const bool pressed = ImGui::InvisibleButton(label, {size.x + (end == label ? 0.0F : gap + text.x), tall});
+  const bool pressed = ImGui::InvisibleButton(label, {size.x + (end == label ? 0.0F : gap + text.x), tall},
+                                              ImGuiButtonFlags_EnableNav);
   if (pressed) {
     value = !value;
     ImGui::MarkItemEdited(ImGui::GetItemID());

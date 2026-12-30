@@ -14,18 +14,15 @@ constexpr std::array kSettingsPages{
     Entry{"Display peak", "Pic de l'écran"},
     Entry{"SPAN off", "SPAN coupé"},
     Entry{"Apply", "Appliquer"},
-    Entry{"System ({})", "Système ({})"},
+    Entry{"System", "Système"},
+    Entry{"The language of this computer: {}.", "La langue de cet ordinateur : {}."},
     Entry{"System follows the language of the computer when the player has it, English otherwise. The "
           "change shows at once. Recommended: System.",
           "Système suit la langue de l'ordinateur quand le lecteur l'a, l'anglais sinon. Le changement "
           "se voit tout de suite. Recommandé : Système."},
-    Entry{"HEVC 10-bit", "HEVC 10 bits"},
-    Entry{"AV1 10-bit", "AV1 10 bits"},
-    Entry{"H.264 8-bit", "H.264 8 bits"},
-    Entry{"FFV1 4:2:0 10-bit, lossless codec", "FFV1 4:2:0 10 bits, sans perte du codec"},
-    Entry{"Very high quality", "Très haute qualité"},
-    Entry{"High quality", "Haute qualité"},
-    Entry{"Standard quality", "Qualité standard"},
+    Entry{"Very high##quality", "Très haute##quality"},
+    Entry{"High##quality", "Haute##quality"},
+    Entry{"this codec loses nothing", "ce codec ne perd rien"},
     Entry{"Calibration done: no setting held the target, the lightest is kept ({}).",
           "Calibration terminée : aucun réglage ne tient la cadence visée, le plus léger est gardé ({})."},
     Entry{"working resolution {}p instead of {}p", "résolution de travail {}p au lieu de {}p"},
@@ -75,17 +72,18 @@ constexpr std::array kSettingsPages{
     Entry{"All statistics ({})", "Toutes les statistiques ({})"},
     Entry{"Application", "Application"},
     Entry{"Audio language", "Langue audio"},
-    Entry{"Auto (from the display)", "Auto (selon l'écran)"},
     Entry{"Reduce animations", "Réduire les animations"},
     Entry{"Menus, the bar and the cards appear and go at once, without fading or sliding. Recommended: off, "
           "unless motion on screen bothers you.",
           "Les menus, la barre et les cartes paraissent et s'en vont d'un coup, sans fondu ni glissement. "
           "Recommandé : désactivé, sauf si le mouvement à l'écran vous gêne."},
     Entry{"Accent colour", "Couleur d'accent"},
+    Entry{"Accent", "Accent"},
     Entry{"Colour of the progress bar, of checked boxes and of chosen items. Green, amber and red stay for "
-          "recommended choices, warnings and errors. Recommended: the theme's.",
-          "Couleur de la barre de progression, des cases cochées et des choix faits. Le vert, l'ambre et le "
-          "rouge restent au recommandé, aux avertissements et aux erreurs. Recommandé : celle du thème."},
+          "recommended choices, warnings and errors. Recommended: the theme's, the first one.",
+          "Couleur de la barre de lecture, des cases cochées et des éléments choisis. Le vert, l'ambre et le "
+          "rouge restent aux choix recommandés, aux avertissements et aux erreurs. Recommandé : celle du "
+          "thème, la première."},
     Entry{"Cyan", "Cyan"},
     Entry{"Blue", "Bleu"},
     Entry{"Violet", "Violet"},
@@ -155,15 +153,15 @@ constexpr std::array kSettingsPages{
           "AniSkip ; rien d'autre ne sort de l'ordinateur. Recommandé : désactivé, il passe par Internet."},
     Entry{"Ask AnimeThemes", "Demander à AnimeThemes"},
     Entry{
-        "When the chapters and AniSkip do not give them, the player downloads the opening and ending music "
+        "Finds them by their music, when the chapters and AniSkip do not give them. The player downloads the "
+        "opening and ending of the series from AnimeThemes (a few MB each) and looks for them in the sound "
         "of "
-        "the series from AnimeThemes (a few MB each) and finds it in the sound of the episode, before it "
-        "compares episodes. Only the series title (to "
+        "the episode, before it compares episodes. Only the series title (to "
         "AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. Recommended: off, it uses "
         "the Internet.",
-        "Quand les chapitres et AniSkip ne les donnent pas, le lecteur télécharge la musique de l'opening et "
-        "de l'ending de la série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de "
-        "l'épisode, avant de comparer les épisodes. Seuls le "
+        "Les retrouve par leur musique, quand les chapitres et AniSkip ne les donnent pas. Le lecteur "
+        "télécharge l'opening et l'ending de la série depuis AnimeThemes (quelques Mo chacun) et les cherche "
+        "dans le son de l'épisode, avant de comparer les épisodes. Seuls le "
         "titre de la série (vers AniList) et son numéro MyAnimeList (vers AnimeThemes) sortent de "
         "l'ordinateur. Recommandé : désactivé, il passe par Internet."},
     Entry{"Show what I watch", "Montrer ce que je regarde"},
@@ -177,13 +175,13 @@ constexpr std::array kSettingsPages{
           "tard. Recommandé : désactivé, vos amis le voient."},
     Entry{"Anime lists", "Listes d'anime"},
     Entry{"Update my AniList list", "Mettre à jour ma liste AniList"},
-    Entry{"When you reach 85% of an episode, having watched at least 2 minutes of it (less if it is short), "
-          "its number goes to your AniList list (never backwards: an episode watched again changes nothing). "
-          "Each series of a folder is asked once, on a small card at the top left. Recommended: off, it uses "
+    Entry{"At 85% of an episode, its number goes to your AniList list. At least 2 minutes of it must have "
+          "been watched (less if it is short), and an episode watched again changes nothing. Each series of "
+          "a folder is asked once, on a small card at the top left. Recommended: off, it uses "
           "the Internet.",
-          "Quand vous arrivez à 85 % d'un épisode, après en avoir regardé au moins 2 minutes (moins s'il est "
-          "court), son numéro part dans votre liste AniList (jamais en arrière : un épisode revu ne change "
-          "rien). Chaque série d'un dossier est demandée une fois, sur une petite carte en haut à gauche. "
+          "À 85 % d'un épisode, son numéro part dans votre liste AniList. Il faut en avoir regardé au moins "
+          "2 minutes (moins s'il est court), et un épisode revu ne change rien. Chaque série d'un dossier "
+          "est demandée une fois, sur une petite carte en haut à gauche. "
           "Recommandé : désactivé, il passe par Internet."},
     Entry{"Connect AniList first.", "Connectez d'abord AniList."},
     Entry{"Update my MyAnimeList list", "Mettre à jour ma liste MyAnimeList"},

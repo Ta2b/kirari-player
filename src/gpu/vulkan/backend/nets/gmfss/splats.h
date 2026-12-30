@@ -9,6 +9,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "core/types.h"
 #include "gpu/vulkan/compute/buffer.h"
@@ -49,8 +50,11 @@ class GmfssSplats {
 
   // The instant t of [0, 1], a float, for what is recorded below: a recording of its own.
   Done record_instant(Recorder& recorder, PipelineCache& pipelines, const BufferView& t) const;
-  // The index of the six motions at that instant, then the sums. The IFNet has written its image.
-  Done record(Recorder& recorder, PipelineCache& pipelines, const std::array<Side, 2>& sides) const;
+  // The index of the six motions at that instant, then the sums of the features, by bands of rows: in small
+  // pieces, for Recorder::beside. These splats and pipelines must outlive them.
+  std::vector<Recorder::Piece> pieces(PipelineCache& pipelines, const std::array<Side, 2>& sides) const;
+  // The sums of the images, once the pieces are recorded and the IFNet has written its image.
+  Done record_images(Recorder& recorder, PipelineCache& pipelines, const std::array<Side, 2>& sides) const;
 
  private:
   // The index of a motion.
@@ -64,6 +68,10 @@ class GmfssSplats {
   GmfssSplats(int height, int width, bool images_by_pixel)
       : height_(height), width_(width), images_by_pixel_(images_by_pixel) {}
   Done allocate(VkContext& context, MemoryAllocator& memory);
+  // The width and the height of a level.
+  std::array<std::uint32_t, 2> size(std::size_t level) const {
+    return {static_cast<std::uint32_t>(width_ >> level), static_cast<std::uint32_t>(height_ >> level)};
+  }
 
   int height_;
   int width_;

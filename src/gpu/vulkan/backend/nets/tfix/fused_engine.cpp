@@ -352,9 +352,10 @@ Done TfixFusedEngine::submit_piece(BackendQueue& queue, std::size_t piece, const
   return queue.submit(**recording);
 }
 
-Done TfixFusedEngine::submit_encoder(BackendQueue& queue, std::span<const BufferView> io) {
+Done TfixFusedEngine::submit_encoder(BackendQueue& queue, StageClock* clock, std::span<const BufferView> io) {
   auto steps = steps_for(io);
   if (!steps) return std::unexpected(std::move(steps.error()));
+  const StageClock::Scope timed(clock, "TemporalFix, image");
   const auto& recorded = (*steps)->steps;
   if (encoder_.buffer) return queue.submit(*recorded[0]);
   if (auto ok = queue.submit(*recorded[0]); !ok) return ok;
@@ -364,7 +365,28 @@ Done TfixFusedEngine::submit_encoder(BackendQueue& queue, std::span<const Buffer
   return queue.submit(*recorded[1]);
 }
 
-Done TfixFusedEngine::submit_window(BackendQueue& queue, std::span<const BufferView> io) {
+Done TfixFusedEngine::submit_head(BackendQueue& queue, StageClock* clock,
+                                  std::span<const std::unique_ptr<Recording>> steps) {
+  const std::int64_t points = kernels::tfix_level(2, size_.height, size_.width).plane();
+  if (kernels::tfix_hwc(hwc_, kernels::kTfixOwnHead)) {
+    // By turns: the input of the head, then the head.
+    for (std::size_t i = 0; i < steps.size(); ++i) {
+      const StageClock::Scope timed(clock, i % 2 == 0 ? "TemporalFix, head, input" : "TemporalFix, head");
+      if (auto ok = queue.submit(*steps[i]); !ok) return ok;
+    }
+    return {};
+  }
+  const StageClock::Scope timed(clock, "TemporalFix, head");
+  for (std::size_t k = 0; k < steps.size(); ++k) {
+    if (auto ok = queue.submit(*steps[k]); !ok) return ok;
+    const BufferView in = zone(layout_.conf_in, kernels::tfix_conf_in(size_.height, size_.width, hwc_));
+    const std::size_t out = layout_.conf_out + (k * kernels::tfix_conf_out(size_.height, size_.width));
+    if (auto ok = submit_piece(queue, kTfixLevels, in, zone(out, points)); !ok) return ok;
+  }
+  return {};
+}
+
+Done TfixFusedEngine::submit_window(BackendQueue& queue, StageClock* clock, std::span<const BufferView> io) {
   auto steps = steps_for(io);
   if (!steps) return std::unexpected(std::move(steps.error()));
   const auto& recorded = (*steps)->steps;
@@ -373,27 +395,25 @@ Done TfixFusedEngine::submit_window(BackendQueue& queue, std::span<const BufferV
     const kernels::TfixDims x = kernels::tfix_block_in(b, size_.height, size_.width, hwc_);
     const kernels::TfixDims y = kernels::tfix_block_y(b, size_.height, size_.width);
     const int channels = kernels::tfix_in_ld(x.channels, kernels::tfix_hwc(hwc_, 1U << i));
-    if (auto ok = queue.submit(*recorded[i]); !ok) return ok;
+    {
+      const StageClock::Scope timed(clock, std::format("TemporalFix, block {}, input", b + 1));
+      if (auto ok = queue.submit(*recorded[i]); !ok) return ok;
+    }
+    const StageClock::Scope timed(clock, std::format("TemporalFix, block {}, layers", b + 1));
     if (auto ok =
             submit_piece(queue, i, zone(layout_.x[i], std::int64_t{kTfixSupports} * channels * x.plane()),
                          zone(layout_.y[i], kTfixSupports * y.elements()));
         !ok)
       return ok;
   }
-  const std::int64_t points = kernels::tfix_level(2, size_.height, size_.width).plane();
-  const bool own_head = kernels::tfix_hwc(hwc_, kernels::kTfixOwnHead);
-  for (std::size_t i = kTfixLevels; i + 1 < recorded.size(); ++i) {
-    const std::size_t k = i - kTfixLevels;
-    if (auto ok = queue.submit(*recorded[i]); !ok) return ok;
-    if (own_head) continue;
-    const BufferView in = zone(layout_.conf_in, kernels::tfix_conf_in(size_.height, size_.width, hwc_));
-    const std::size_t out = layout_.conf_out + (k * kernels::tfix_conf_out(size_.height, size_.width));
-    if (auto ok = submit_piece(queue, kTfixLevels, in, zone(out, points)); !ok) return ok;
-  }
+  const auto head = std::span(recorded).subspan(kTfixLevels);
+  if (auto ok = submit_head(queue, clock, head.first(head.size() - 1)); !ok) return ok;
+  const StageClock::Scope timed(clock, "TemporalFix, end");
   return queue.submit(*recorded.back());
 }
 
-std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, StageClock* clock,
+                                                      std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
   steps_.forget_destroyed(retired_);
   const int scale = size_.half ? 2 : 1;
@@ -420,7 +440,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::
     if (!rgb) return std::unexpected(rgb.error());
     auto out = view_of(outputs[0], packed, "kept buffer");
     if (!out) return std::unexpected(out.error());
-    return submit_encoder(queue, std::array<BufferView, 15>{*rgb, *out});
+    return submit_encoder(queue, clock, std::array<BufferView, 15>{*rgb, *out});
   }
   if (inputs.size() != 2 * static_cast<std::size_t>(kTfixFrames) || outputs.size() != 1)
     return refuse(RefusalCode::InputMismatch, "fused TemporalFix: window, 14 inputs and 1 output");
@@ -436,7 +456,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::
   auto out = view_of(outputs[0], image, "output");
   if (!out) return std::unexpected(out.error());
   io[14] = *out;
-  return submit_window(queue, io);
+  return submit_window(queue, clock, io);
 }
 
 }  // namespace kirari::gpu::vk

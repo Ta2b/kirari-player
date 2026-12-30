@@ -23,6 +23,7 @@ struct RowState {
   float alpha = 1.0F;    // the page's opacity: a greyed control does not grey its row
   // The name of the setting, for the line that describes it.
   bool named = false;
+  bool above = false;  // its control is under it, over the whole width
   float text_left = 0.0F;
   float text_width = 0.0F;
   float text_bottom = 0.0F;

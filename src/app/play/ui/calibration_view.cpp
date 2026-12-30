@@ -1,10 +1,12 @@
-// The calibration screen's drawing and words (calibration_view.h): one centred window, its three stages.
+// The calibration screen's drawing and words (calibration_view.h): one column, its two stages.
 #include "app/play/ui/calibration_view.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <string>
+#include <vector>
 
 #include <imgui.h>
 
@@ -13,12 +15,14 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/updater.h"
-#include "app/play/ui/first_run_draw.h"
 #include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/screen_frame.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/visible_error.h"
 
 namespace kirari::app::play {
+
+using panel::note;
 
 // --- Words ---
 
@@ -226,13 +230,6 @@ void draw_copy_results(const std::string& report, bool& copied) {
 
 namespace {
 
-// The main button, in the accent colour like the assistant's.
-bool primary(const char* label, float tall) {
-  const bool pressed = accent_button(label, tall);
-  ImGui::SetItemDefaultFocus();  // on the keyboard, Enter goes from the main button
-  return pressed;
-}
-
 // A trial line: its chain, its verdict and what it reached.
 void trial_line(const CandidateTrial& trial) {
   const bool read = trial.lost_percent >= 0.0 && trial.target_fps > 0.0;
@@ -257,76 +254,66 @@ void trial_line(const CandidateTrial& trial) {
   ImGui::PopTextWrapPos();
 }
 
-bool escape_pressed() {
-  return ImGui::IsKeyPressed(ImGuiKey_Escape, false);
-}
-
-void draw_running(CalibrationView& view, float tall) {
-  draw_calibration_progress(view.progress);
-  ImGui::Spacing();
-  if (view.stopping) {
-    ImGui::BeginDisabled();
-    ImGui::Button(i18n::tr("Stopping…"), {0.0F, tall});
-    ImGui::EndDisabled();
-  } else if (ImGui::Button(i18n::tr("Stop"), {0.0F, tall})) {
-    view.stop = true;
+void draw_running(CalibrationView& view) {
+  {
+    const GroupCard card("##measure");
+    draw_calibration_progress(view.progress);
   }
-  ImGui::SameLine();
-  note(i18n::tr("Stop saves nothing: the settings stay as they were."));
   note(i18n::tr("For an exact measure, leave games and other heavy applications closed until the end."));
+  note(i18n::tr("Stop saves nothing: the settings stay as they were."));
+  const std::array buttons{
+      ScreenButton{.label = i18n::tr(view.stopping ? "Stopping…" : "Stop"), .enabled = !view.stopping}};
+  if (screen_buttons(buttons) == 0) view.stop = true;
 }
 
-void draw_done(CalibrationView& view, float tall) {
-  ImGui::PushStyleColor(ImGuiCol_Text, view.failed ? theme::colors().warn : theme::colors().good);
-  panel::wrapped(view.headline);
-  ImGui::PopStyleColor();
-  ImGui::Spacing();
-  for (const StageVerdict& stage : view.verdicts) {
-    ImGui::TextColored(stage.kept ? theme::colors().good : theme::colors().warn, "%s",
-                       stage.kept ? i18n::tr("Kept") : i18n::tr("Removed"));
-    ImGui::SameLine();
-    ImGui::TextUnformatted(stage.name.c_str());
-    if (!stage.detail.empty()) note(stage.detail);
-  }
-  if (!view.note.empty()) {
-    ImGui::Spacing();
-    note(view.note);
+void draw_done(CalibrationView& view) {
+  {
+    const GroupCard card("##kept");
+    ImGui::PushStyleColor(ImGuiCol_Text, view.failed ? theme::colors().warn : theme::colors().good);
+    panel::wrapped(view.headline);
+    ImGui::PopStyleColor();
+    for (const StageVerdict& stage : view.verdicts) {
+      ImGui::TextColored(stage.kept ? theme::colors().good : theme::colors().warn, "%s",
+                         stage.kept ? i18n::tr("Kept") : i18n::tr("Removed"));
+      ImGui::SameLine();
+      ImGui::TextUnformatted(stage.name.c_str());
+      if (!stage.detail.empty()) note(stage.detail);
+    }
+    if (!view.note.empty()) note(view.note);
   }
   if (profile_saved(view))
     note(
         i18n::tr("Everything stays editable in the settings: Video > General > Calibration brings this "
                  "profile back."));
-  ImGui::Spacing();
-  // Escape leaves by the choice that keeps the user's own settings; the running measure has no such key, so
-  // that an Escape meant for full screen does not throw minutes of measure away.
-  if (apply_offered(view)) {
-    if (primary(i18n::tr("Apply the calibrated profile"), tall)) view.close = true;
-    panel::same_line_if_fits(i18n::tr("Keep my settings"));
-    if (ImGui::Button(i18n::tr("Keep my settings"), {0.0F, tall}) || escape_pressed()) view.keep_mine = true;
-  } else if (primary(i18n::tr("Continue"), tall) || escape_pressed()) {
-    view.close = true;
-  }
-  if (view.offer_without_steady) {
-    panel::same_line_if_fits(i18n::tr("Measure without stabilization"));
-    ImGui::BeginDisabled(view.on_battery);  // no measure starts on battery
-    if (ImGui::Button(i18n::tr("Measure without stabilization"), {0.0F, tall})) view.without_steady = true;
-    ImGui::EndDisabled();
+  if (view.offer_without_steady)
     note(
         i18n::tr("Stabilization costs the card a lot: without it, the stage removed above may fit. About one "
                  "more minute."));
-  }
-  if (!view.report.empty()) {
-    ImGui::Spacing();
-    draw_copy_results(view.report, view.copied);
-  }
+  if (!view.report.empty()) draw_copy_results(view.report, view.copied);
+
+  const bool apply = apply_offered(view);
+  std::vector<ScreenButton> buttons;
+  if (view.offer_without_steady)
+    buttons.push_back({.label = i18n::tr("Measure without stabilization"),
+                       .enabled = !view.on_battery});  // no measure starts on battery
+  const int without_steady = view.offer_without_steady ? 0 : -1;
+  if (apply) buttons.push_back({.label = i18n::tr("Keep my settings")});
+  const int main = static_cast<int>(buttons.size());
+  buttons.push_back(
+      {.label = i18n::tr(apply ? "Apply the calibrated profile" : "Continue"), .primary = true});
+  const int pressed = screen_buttons(buttons);
+  // Escape leaves by the choice that keeps the user's own settings; the running measure has no such key, so
+  // that an Escape meant for full screen does not throw minutes of measure away.
+  const bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+  if (pressed >= 0 && pressed == without_steady) view.without_steady = true;
+  if (pressed == main || (escape && !apply)) view.close = true;
+  if (apply && (pressed == main - 1 || escape)) view.keep_mine = true;
 }
 
 }  // namespace
 
 void draw_calibration_progress(const CalibrationProgress& progress) {
-  ImGui::PushStyleColor(ImGuiCol_PlotHistogram, theme::accent());
-  ImGui::ProgressBar(std::clamp(progress.fraction, 0.0F, 1.0F), {-1.0F, 0.0F}, "");  // the time says it
-  ImGui::PopStyleColor();
+  screen_bar(std::clamp(progress.fraction, 0.0F, 1.0F));
   // Past the usual duration: the time spent, and what "Stop" keeps.
   const int minutes = progress.elapsed_s / 60;
   const int seconds = progress.elapsed_s % 60;
@@ -347,29 +334,17 @@ void draw_calibration_progress(const CalibrationProgress& progress) {
 }
 
 void draw_calibration(CalibrationView& view, float scale) {
-  const ImGuiIO& io = ImGui::GetIO();
-  const float pad = 24.0F * scale;
-  // A fixed width, the height of what the stage shows: the trial lines lengthen it as they come.
-  const float width = std::min(680.0F * scale, io.DisplaySize.x - (2.0F * pad));
-  ImGui::SetNextWindowPos({io.DisplaySize.x * 0.5F, io.DisplaySize.y * 0.5F}, ImGuiCond_Always, {0.5F, 0.5F});
-  ImGui::SetNextWindowSizeConstraints({width, 0.0F}, {width, io.DisplaySize.y - (2.0F * pad)});
-  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
-                                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
-  const char* title = view.stage == CalibrationStage::Running ? i18n::tr("Calibrating Kirari for this PC")
-                                                              : i18n::tr("Calibration of Kirari for this PC");
-  // One window whatever the stage: the title changes, not the window (###).
-  if (ImGui::Begin(std::format("{}###calibration", title).c_str(), nullptr, kFlags)) {
-    const float tall = ImGui::GetFrameHeight() * 1.4F;
-    switch (view.stage) {
-      case CalibrationStage::Running:
-        draw_running(view, tall);
-        break;
-      case CalibrationStage::Done:
-        draw_done(view, tall);
-        break;
-    }
+  // Its height is that of what the stage shows: the trial lines lengthen it as they come. One window whatever
+  // the stage: the title changes, not the window.
+  if (begin_screen("###calibration", {}, scale)) {
+    const bool running = view.stage == CalibrationStage::Running;
+    screen_title(i18n::tr(running ? "Calibrating Kirari for this PC" : "Calibration of Kirari for this PC"));
+    if (running)
+      draw_running(view);
+    else
+      draw_done(view);
   }
-  ImGui::End();
+  end_screen();
 }
 
 }  // namespace kirari::app::play

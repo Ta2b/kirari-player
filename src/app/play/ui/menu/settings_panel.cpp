@@ -61,6 +61,7 @@ void SettingsPanel::open(const PlaySettings& running) {
   seen_ = running;
   history_.reset(running);
   engine_draft_.reset();
+  trail_.clear();
   if (calibration_) calibration_->copied.clear();
 }
 
@@ -279,7 +280,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
       // what was asked for. The trials stack under Display.
       if (!calibration_) calibration_ = std::make_unique<CalibrationNote>();
       if (video_general_page(draft_, choices, actions, engine_draft_,
-                             [&] { return calibration_section(draft_, choices, *calibration_, actions); }) &&
+                             [&] { return calibration_rows(draft_, choices, *calibration_, actions); }) &&
           draft_ != running)
         confirm(running, draft_, choices, result);
       panel::advanced_header();
@@ -459,6 +460,7 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
     }
     toast_slot_ = {.left = hi.x + gap, .top = lo.y, .right = right, .bottom = hi.y};
   } else if (exports_from(page_)) {
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 8.0F * theme::unit());  // off the page that scrolls above
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x -
                          panel::button_width(export_button_label(*export_)));
     ImGui::BeginDisabled(choices.preparing);
@@ -556,8 +558,8 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
   // During a video, the panel moves by its title and resizes by all its edges, within the window minus a
   // margin. Its place, as shares of the window (panel_size.h), comes back at each opening and follows the
   // window when it changes size. The first time: on the right, under the title, above the playback bar.
-  // Classic, without a video: a fixed place on the right, which leaves on the left that of the screen's card
-  // (home_view.cpp: 420 points at least), and the place chosen during a video stays intact.
+  // Classic, without a video: a fixed place on the right, which leaves on the left that of the home page
+  // (home_view.h: 420 points at least), and the place chosen during a video stays intact.
   const ImGuiIO& io = ImGui::GetIO();
   const bool fixed = backdrop == PanelBackdrop::Screen && theme::current() == UiTheme::Classic;
   const float pad = 18.0F * scale;
@@ -655,6 +657,7 @@ void SettingsPanel::draw_sliding_page(const PlaySettings& running, const Setting
                  : from_category != category_of(page_) ? std::array{0.0F, sign}
                                                        : std::array{sign, 0.0F};
     page_motion_.restart(now);
+    ImGui::SetNextWindowScroll({0.0F, 0.0F});  // one window for all the pages: each one opens at its top
   }
   const float page_in = page_motion_.amount(now);
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * page_in);

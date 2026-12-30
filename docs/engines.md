@@ -337,6 +337,11 @@ where they pay off:
   They splat too (`nets/gmfss/splats.h`): an index of each motion gives the sources that reach a pixel and their
   weights, then the sums are made from it, in float, where the GridNet reads them. Before, atomics on integers added
   each source to four pixels of tensors that the graph then read.
+  A group makes the sums of whole lines, all the channels of its pixels, so that the list of sources is walked once for
+  64 channels instead of twice, and the splats run beside the IFNet, which they do not depend on: a barrier serves both
+  (`Recorder::beside`). On a T4 with matrices, 720p, 900 MHz asked: the sums of features 2.97 → 1.41 ms,
+  IFNet and splats together 5.51 → 3.92 ms, then 3.64 to 3.79 side by side. The GridNet, untouched, moves from 31 to
+  35 ms between the same runs, so the whole image says less. Not yet timed on a Radeon.
   Three things come from there and serve every network: InstanceNormalization by lines of 16 bytes, in one dispatch with
   the residual and the activations that follow it (`net/instance_norm.h`; in the encoder, on the T4: 111.5 → 5.3 ms),
   the convolution of an image stored in planes (`net/conv_planes.h`: 49.9 → 3.2 ms), and the LeakyRelu that the
@@ -388,6 +393,8 @@ where they pay off:
     Tried on the T4 and dropped: the cells of a wide layer shared between teams of lanes that hold the same weights (3 %
     of the layer), the lanes' kernel with its weights in a uniform buffer (13.7 ms), the first kernel without shared
     memory, each product reading its weight there (the same time with 16 channels, 3.5 ms with 32).
+    Tried on an R9700 without its matrices and dropped: the whole network of 16 channels in a single dispatch, about 5.8
+    million cycles against 4.5 for the five kernels, an estimate, for the clock rose during the test.
   - The graph also stays for the GTX 10, whose float16 is slow, for Intel, where the kernel would spill its registers,
     and as the reference of the verdict: there, the color difference, its ×2 bilinear resize, the clips and the final
     add run in one pass (`fuse_luma_chroma`, `net_luma_chroma.comp`), 9 dispatches in all.
@@ -610,7 +617,9 @@ in shared memory, as `cN_wino` does; the network then reads and writes a fifth l
   225; its attention, 63 → 52. A pair of GMFSS Fortuna Union at 720p goes from 10.3 to 9.2 ms, a created image from 8.7
   to 7.9. Two or four groups in one, to share the reads of the weights, lose 24 and 40 %.
 - **Tried and dropped**: two groups for the output channels of 128 → 128 at 192 × 320, 92 → 80 µs alone on the R9700,
-  but slower on each of the eight such layers of GMFSS's grid when both are timed in turn at 1.73 GHz.
+  but slower on each of the eight such layers of GMFSS's grid when both are timed in turn at 1.73 GHz. An invocation
+  that keeps its window between the stages of `SPLIT`, 36 reads for 16 pixels instead of 84: 283 and 279 µs for 64 → 64
+  at 540 × 960, 231 and 247 for 128 → 128 at 270 × 480.
 - **On NVIDIA cards it loses to `cN_wino`**, at 900 MHz and 540 × 960: 64 → 64 in 2.64 ms against 2.96 here on a T4, 1.05
   against 1.14 on an L4; 48 → 48 in 1.69 against 1.93, and 0.56 against 0.74. Each group reads its weights again, 0.8 to
   1.2 KB per pixel. Only SPAN's first layer gains (12 → 64 on an L4: 0.54 ms, 0.39 here), and the whole network does not.
@@ -761,7 +770,8 @@ a layer takes it when the 1 × 1 may do so, which the strict gate refuses. It re
 driver checks the bounds of every access through a binding, four instructions each time. On an L4, the layers of 64
 channels take 0.038 ms instead of 0.100 at 120 × 68, those of 48 channels 0.071 instead of 0.200 at 240 × 135, where
 CUDA takes 0.065; 0.087 and 0.197 on a T4. Eight groups per compute unit are the best number on the L4, or within
-0.2 µs of it, from 60 × 34 to 240 × 136.
+0.2 µs of it, from 60 × 34 to 240 × 136. RADV on RDNA 4 has its own (`net_conv_separable_columns.comp`), where a lane
+computes the 3 × 3 of the eight channels that it holds of each matrix.
 
 What the first two give up, and where they run:
 
@@ -826,6 +836,12 @@ Vulkan does not give the size of the cache: when a network is built, the backend
 (`tune/wave_choice.h`). The end-to-end gate judges it against the first; if it refuses it, layers go back to the
 kernels of the first, a quarter of them more each time, from the input on, once float sums where they had float16 ones
 are not enough. The log gives each time.
+
+GMFSS's GridNet has nothing to gain by them on an R9700 (RADV, Mesa 26.3.3). Its layers put in runs of the same size,
+every run in waves and its residuals in the rings: at 720 lines, 5.79 ms in one wave, 6.73 in three, against 5.70 in the
+order of its branches; at 1080 lines, 9.94 and 9.73 against 10.34, one pass each. Without any barrier between the
+layers, a wrong image but the least time that an order may reach, the grid takes 4.88 ms at 720 lines, whatever the
+waves: memory is not what bounds it. Dropped.
 
 - Forms: float16 sums, reduced precision; the strict gate never sees them. What whole networks lose: "Fidelity of the
   Winograd and resident kernels".
@@ -917,6 +933,11 @@ back on still shots. Over the same minute, one run of each, nothing presented: 9
 motion, a pair at p95 in 19.5 then 12.0 ms, 123 then 193 W on average, 46 then 48 W on held drawings. Held all along, it
 takes 149 W on them. "Raise the card's clock in motion" (Video > General > Advanced) turns it off. Discrete Radeons under
 Linux only.
+Tried and dropped: the clock held for 0.3 to 2.4 s at a time, then given back, for the governor often goes to 2.7 GHz
+once free. Over the same 20 s of the whole chain, GMFSS at 720p, SPAN and TemporalFix: 5 % more clock on average, 74.0
+new images per second against 74.9; a first pass of another form had given 77.9 against 75.1.
+Auto's margin at 3 % instead of 10 % (`FreeRate::kMargin`), same 20 s in the order A B B A: 74.5 and 77.9 new images per
+second against 75.0 and 74.1, within the scatter of a pass; the margin stays.
 
 ## SPAN reuse on held drawings
 
@@ -927,7 +948,7 @@ the measurement's step), at most `kMaxInRow` (24) frames in a row, two without a
 grade before the warp is done in place on that output: another grade setting ends the run, the light of the scene does
 not (`same_settings`, `src/chain/run/source_grade.h`).
 Each reused frame skips a SPAN pass (its times on an RTX 4070 Ti are above, under Vulkan and CUDA) without
-changing the picture; the playback total is not measured. The Upscaling panel says so. In playback, a reused frame
+changing the picture; the playback total is not measured. In playback, a reused frame
 already on screen is not even written. The exception is an AV1 source whose grain the display puts back
 ([`av1-grain.md`](av1-grain.md)): the frame is then copied to a slot from the kept output, still without a SPAN pass,
 because grain left on a held drawing would freeze with it.

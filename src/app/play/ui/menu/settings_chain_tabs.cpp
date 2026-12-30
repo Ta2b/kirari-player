@@ -46,7 +46,7 @@ void output_notes(const PlaySettings& draft, const SettingsChoices& choices) {
   const PlaySettings d = fit_upscaling(draft, choices.source_hdr);
   const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
   const bool doubles = span_runs(d, choices.source_height);
-  note(doubles ? i18n::tr_format("Output: {} (SPAN ×2).", resolution_text(work * 2))
+  note(doubles ? i18n::tr_format("Output: {} (×2).", resolution_text(work * 2))
                : i18n::tr_format("Output: {} (no upscaling).", resolution_text(work)));
   const int asked =
       d.work_height > 0 ? std::min(d.work_height, choices.source_height) : choices.source_height;
@@ -64,9 +64,10 @@ void stability_section(PlaySettings& d) {
     levels[static_cast<std::size_t>(i)] = {.value = level, .name = i18n::tr(label(level).data())};
   }
   panel::choice(
-      i18n::tr("Temporal stabilization"), d.temporal_fix, panel::defaults().temporal_fix,
+      i18n::tr("Strength"), d.temporal_fix, panel::defaults().temporal_fix,
       std::span<const panel::Option<TemporalFix>>(levels),
-      {.body = i18n::tr(
+      {.title = i18n::tr("Temporal stabilization"),
+       .body = i18n::tr(
            "Removes the shimmer from one frame to the next (fizzling lines, crawling textures, "
            "flickering grain) by comparing each frame with the three before and the three after. "
            "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
@@ -87,114 +88,70 @@ void stability_section(PlaySettings& d) {
                 "4070 Ti); the whole stage at this size is not measured. For a card with time to spare.")},
   }};
   panel::choice(
-      i18n::tr("Stabilization size"), d.temporal_fix_full, panel::defaults().temporal_fix_full,
-      std::span(sizes),
-      {.body = i18n::tr("The size at which the stabilization works."),
+      i18n::tr("Size"), d.temporal_fix_full, panel::defaults().temporal_fix_full, std::span(sizes),
+      {.title = i18n::tr("Stabilization size"),
+       .body = i18n::tr("The size at which the stabilization works."),
        .apply = panel::Apply::Reload,
        .unavailable = panel::unless(d.temporal_fix != TemporalFix::Off, i18n::tr("stabilization is off"))});
 }
 
-}  // namespace
+// --- Precision ---
 
-// --- Precision notch ---
-
-// The precision notch selector: "Balanced · FP16", "Quality · FP16 · f32 sums". It only shows the notches
-// this machine provides for this network (Balanced always is) and nothing at all when Balanced is the only
-// one: a notch that is not an option does not appear, neither greyed nor "missing". A notch chosen in
-// play.toml then no longer available reads as "Balanced": the chain takes it.
-bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& support) {
-  if (!support.quality) return false;
-  const auto text = [](PrecisionTier t) {
-    return std::format("{} · {}", i18n::tr_view(label(t)), i18n::tr_view(precision_text(t)));
-  };
-  const PrecisionTier base = panel::defaults().span_precision;
-  const std::string shown = text(support.effective(tier));
-  bool changed = false;
-  if (panel::combo(title, shown.c_str(), support.effective(tier) != base)) {
-    for (int i = 0; i < kPrecisionTierCount; ++i) {
-      const auto candidate = static_cast<PrecisionTier>(i);
-      if (!support.has(candidate)) continue;
-      if (panel::option(text(candidate).c_str(), candidate == support.effective(tier)) && candidate != tier) {
-        tier = candidate;
-        changed = true;
-      }
-    }
-    ImGui::EndCombo();
+// The levels of our kernels this machine provides for this network: nothing when Balance is the only one. A
+// level chosen in play.toml then no longer available reads as Balance: the chain takes it.
+void precision_choice(PrecisionTier& tier, const TierSupport& support) {
+  std::array<std::string, kPrecisionTierCount> names;
+  std::array<panel::Option<PrecisionTier>, kPrecisionTierCount> tiers{};
+  for (int i = 0; i < kPrecisionTierCount; ++i) {
+    const auto at = static_cast<std::size_t>(i);
+    const auto each = static_cast<PrecisionTier>(i);
+    names[at] = i18n::tr_view(label(each));
+    tiers[at] = {.value = each, .name = names[at].c_str(), .text = i18n::tr_view(precision_text(each))};
   }
-  changed = panel::reset_on_right_click(tier, base) || changed;
-  panel::tip(
-      title,
-      i18n::tr("Quality sums in full precision (FP32) instead of FP16, with the same weights. Against "
+  PrecisionTier chosen = support.effective(tier);
+  if (panel::choice(
+          i18n::tr("Precision"), chosen, panel::defaults().span_precision,
+          std::span<const panel::Option<PrecisionTier>>(tiers),
+          {.body = i18n::tr(
+               "Quality sums in full precision (FP32) instead of FP16, with the same weights. Against "
                "the exact model, AnimeJaNai then gives 78 to 82 dB, instead of 74 to 78: no difference "
                "shows, the rounding of a 10-bit screen alone is worth 71 dB. Speed: about twice the "
                "time per frame on an RTX 30 or later, three times on an RTX 20 (1080p to 4K, measured "
                "on an L4 and a T4, the chips of the RTX 4070 Ti and of the RTX 2080). Recommended: "
                "Balance."),
-      panel::Apply::Reload);
-  return changed;
+           .apply = panel::Apply::Reload}))
+    tier = chosen;
 }
 
-namespace {
-
-// The precision under Vulkan, in the same list as NVIDIA's notches: Balanced lets the engine's gate take
-// FP16 where the loss cannot be seen (fast_precision, gpu::kStrictPrecision); Quality keeps full precision,
-// except for ArtCNN's activations, in FP16 at both (vulkan/backend/net/build.cpp: its FP32 form cannot follow
-// a 24 fps source, docs/engines.md). Returns true if the choice changed.
-bool vulkan_precision(PlaySettings& d) {
-  const std::string balanced =
-      std::format("{} · {}", i18n::tr_view(label(PrecisionTier::Balanced)), i18n::tr("FP16 where invisible"));
-  const std::string quality = std::format("{} · FP32", i18n::tr_view(label(PrecisionTier::Quality)));
-  const std::string& shown = d.fast_precision ? balanced : quality;
-  bool changed = false;
-  bool open = false;
-  {
-    const panel::BoldIf bold(d.fast_precision != panel::defaults().fast_precision);
-    open = panel::begin_combo(panel::left(i18n::tr("Precision")).c_str(), shown.c_str());
-  }
-  const auto pick = [&](const std::string& text, bool selected, bool fast) {
-    if (!panel::option(text.c_str(), selected) || selected) return;
-    d.fast_precision = fast;
-    changed = true;
-  };
-  if (open) {
-    pick(balanced, d.fast_precision, true);
-    pick(quality, !d.fast_precision, false);
-    ImGui::EndCombo();
-  }
-  if (d.fast_precision != panel::defaults().fast_precision && ImGui::BeginPopupContextItem()) {
-    if (ImGui::MenuItem(i18n::tr("Reset to default"))) {
-      d.fast_precision = panel::defaults().fast_precision;
-      changed = true;
-    }
-    ImGui::EndPopup();
-  }
-  const std::array<panel::ChoiceLine, 2> lines{{
-      {.name = balanced,
+// The precision under Vulkan, with the names of NVIDIA's levels: Balance lets the engine's gate take FP16
+// where the loss cannot be seen (fast_precision, gpu::kStrictPrecision); Quality keeps full precision, except
+// for ArtCNN's activations, in FP16 at both (vulkan/backend/net/build.cpp: its FP32 form cannot follow a 24
+// fps source, docs/engines.md).
+void vulkan_precision(PlaySettings& d) {
+  const std::string balance(i18n::tr_view(label(PrecisionTier::Balanced)));
+  const std::string quality(i18n::tr_view(label(PrecisionTier::Quality)));
+  const std::array<panel::Option<bool>, 2> levels{{
+      {.value = true,
+       .name = balance.c_str(),
        .text = i18n::tr("Reduced precision where the player finds no visible difference (60 dB or more "
                         "against the full computation), full precision elsewhere. The gain depends on the "
                         "card and the network; the log gives the loss and the gain of what was reduced. "
                         "ArtCNN is the exception: its intermediate values are always in FP16. "
                         "Recommended.")},
-      {.name = quality,
+      {.value = false,
+       .name = quality.c_str(),
        .text = i18n::tr("Full precision everywhere, except for ArtCNN's intermediate values, which stay in "
                         "FP16: in FP32 it takes 18.8 ms per 3 × 3 layer at 1080p (RTX 4070 Ti) and cannot "
                         "follow the video. Only if you see banding or artifacts.")},
   }};
-  panel::tip(i18n::tr("Precision"), i18n::tr("How precisely the Vulkan engine computes the networks."),
-             panel::Apply::Restart, {}, std::span<const panel::ChoiceLine>(lines));
-  return changed;
+  panel::choice(i18n::tr("Precision"), d.fast_precision, panel::defaults().fast_precision,
+                std::span<const panel::Option<bool>>(levels),
+                {.body = i18n::tr("How precisely the Vulkan engine computes the networks."),
+                 .apply = panel::Apply::Restart});
 }
 
-}  // namespace
-
-// --- Upscaling tab ---
-
-void image_tab(PlaySettings& d, const SettingsChoices& choices) {
-  // The boxes in chain order: the reduction to the working height, stabilisation (before SPAN), upscaling,
-  // then the finish (sharpness, grain) on the displayed image.
-  if (!panel::begin_boxes()) return;
-  panel::next_box();
-  section(i18n::tr("Resolution"));
+// The height the chain works at, and what comes out of it.
+void working_resolution(PlaySettings& d, const SettingsChoices& choices) {
   // The source without reduction, with its height when it is known: "1080p", not "4K", which the output only
   // reaches when upscaled by SPAN.
   const auto label_of = [&](const HeightChoice& choice) {
@@ -209,7 +166,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   const int before = lines;
   const auto height = std::ranges::find(kHeights, lines, &HeightChoice::lines);
   const std::string height_label = height != kHeights.end() ? label_of(*height) : resolution_text(lines);
-  if (panel::combo(i18n::tr("Working resolution"), height_label.c_str(), lines != usual)) {
+  if (panel::combo(i18n::tr("Resolution"), height_label.c_str(), lines != usual)) {
     for (const HeightChoice& choice : kHeights) {
       if (panel::option(label_of(choice).c_str(), choice.lines == before)) lines = choice.lines;
     }
@@ -217,6 +174,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
     if (height == kHeights.end()) panel::option(height_label.c_str(), true);
     ImGui::EndCombo();
   }
+  panel::rename_row(i18n::tr("Working resolution"));
   panel::reset_on_right_click(lines, usual);
   // Without an upscaler installed, the menu shows Off: the height chosen under it makes it the setting.
   if (!upscaling && lines != before) d.upscale = false;
@@ -235,14 +193,22 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                          "Quality impact: the picture is less sharp. Recommended: Source.")),
       panel::Apply::Reload);
   if (choices.source_height > 0) output_notes(d, choices);
-  panel::next_box();
-  stability_section(d);
+}
+
+}  // namespace
+
+// --- Upscaling tab ---
+
+void image_tab(PlaySettings& d, const SettingsChoices& choices) {
+  // What enlarges the picture on one side; on the other what steadies it before and finishes it after.
+  if (!panel::begin_boxes(1.3F)) return;  // four engines side by side
   panel::next_box();
   section(i18n::tr("Upscaling"));
   // Disabled greys out what only applies to upscaling.
-  upscale_combo(d, choices);
+  upscale_choice(d, choices);
   upscale_variant(d, choices);
   lines_choice(d, choices);
+  working_resolution(d, choices);
   panel::check(i18n::tr("Restore line art"), d.restore_lines, panel::defaults().restore_lines,
                {.body = i18n::tr(
                     "Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, "
@@ -254,15 +220,8 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                 .unavailable = panel::unless(upscale_on(d, choices), i18n::tr("upscaling is off"))});
   if (d.upscale && anime4k_size(d.model))
     note(i18n::tr("Anime4K: SDR sources only; an HDR source is upscaled by the display."));
-  // SPAN reuse on held drawings (chain/run/upscale_reuse.h), always on and only on an identical input; the
-  // moving tiles are off in playback (upscale_tiles.h, docs/engines.md).
-  if (d.upscale && !anime4k_size(d.model))
-    note(i18n::tr(
-        "On a held drawing, the upscaled frame is reused (up to 24 in a row) only while its input is "
-        "identical to the last one upscaled (no 16 × 16 block differs by 1/256 of a level): each reuse "
-        "skips a SPAN pass without changing the picture. A frame is "
-        "never reused in part, tile by tile."));
   panel::next_box();
+  stability_section(d);
   section(i18n::tr("Finishing"));
   panel::slider(
       i18n::tr("Sharpness"), d.sharpness, panel::defaults().sharpness, limits::kSharpness.lo,
@@ -299,22 +258,27 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
     if (const auto mark = badge_of(filter)) name += " · " + std::string(badge_text(*mark));
     filters[static_cast<std::size_t>(i)] = {.value = filter, .name = name.c_str()};
   }
+  if (!panel::begin_grid("##filter")) return;
+  panel::cell();
   panel::choice(
       i18n::tr("Downscaler"), d.downscale, panel::defaults().downscale,
       std::span<const panel::Option<Downscale>>(filters),
       {.body = i18n::tr("How the video is shrunk to the working resolution. Hermite keeps lines clean, "
                         "with no halos; Spline36 keeps a little more detail. Quality impact: minor. "
                         "Recommended: Hermite."),
-       .unavailable = panel::unless(reduces, i18n::tr("the video is not shrunk"))});
+       .unavailable = panel::unless(reduces, i18n::tr("the video is not shrunk"))},
+      panel::Form::List);
+  panel::cell();
   // A single Precision control: the notches of our kernels under NVIDIA, the FP16 gate under Vulkan.
   const bool vulkan = !choices.engine_in_use || *choices.engine_in_use == core::EngineId::Vulkan;
   if (vulkan) {
     vulkan_precision(d);
   } else if (choices.span_tiers.quality && !anime4k_size(d.model)) {
     ImGui::BeginDisabled(!upscale_on(d, choices));
-    precision_combo(i18n::tr("Precision"), d.span_precision, choices.span_tiers);
+    precision_choice(d.span_precision, choices.span_tiers);
     ImGui::EndDisabled();
   }
+  panel::end_grid();
 }
 
 }  // namespace kirari::app::play

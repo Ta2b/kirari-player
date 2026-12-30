@@ -1,8 +1,8 @@
-// The home page of macOS's themes, after Apple TV's "Up Next": the last video large, the others around it,
-// each with its name in a capsule; glass on the video's own colours in Liquid Glass, plain in macOS.
+// The home page of macOS's themes, after the row of the videos in progress in Apple's TV app: the last video
+// large, the others around it, what is left of each written at the foot of its image. Glass is for what
+// floats over the page, the two capsules at the top; plain in macOS.
 #include <algorithm>
 #include <array>
-#include <numbers>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/glass_windows.h"
@@ -40,25 +40,30 @@ Push capsule_button(bool strong) {
           .ink = kWhite};
 }
 
-// How far the video was watched, around the play sign.
-void ring(Page& p, std::size_t index, float x, float y, float radius) {
-  const float share = std::max(p.videos()[index].progress, 0.0F);
-  const ImVec2 centre = p.at(x, y);
-  const float r = radius * p.unit;
-  const float thick = std::max(1.5F, 2.5F * p.unit);
-  constexpr float kTop = -0.5F * std::numbers::pi_v<float>;
-  p.list->AddCircleFilled(centre, r, ImGui::GetColorU32(theme::rgb(0x000000, 0.34F)));
-  p.list->AddCircle(centre, r - thick * 0.5F, ImGui::GetColorU32(theme::rgb(0xFFFFFF, 0.28F)), 0, thick);
-  if (share > 0.0F) {
-    p.list->PathArcTo(centre, r - thick * 0.5F, kTop, kTop + share * 2.0F * std::numbers::pi_v<float>);
-    p.list->PathStroke(ImGui::GetColorU32(kWhite), ImDrawFlags_None, thick);
+// The foot of an image: its title, then the play sign, how far it was watched and what is left, on one line.
+void foot_of(Page& p, std::size_t index, const Rect& card, bool large) {
+  const RecentRow& row = p.videos()[index];
+  const float round = large ? 18.0F : 12.0F;
+  const float shade = std::min(card.h, large ? 150.0F : 92.0F);
+  fade(p, {card.x, card.bottom() - shade, card.w, shade}, 0.0F, 0.78F, round, ImDrawFlags_RoundCornersBottom);
+  const float in = large ? 20.0F : 14.0F;
+  const float line = card.bottom() - in - 4.0F;
+  const Type left{.size = large ? 14.0F : 12.0F, .color = theme::rgb(0xFFFFFF, 0.92F), .strong = true};
+  icon(p, Icon::Play, card.x + in + 6.0F, line, large ? 17.0F : 14.0F, kWhite);
+  const float bar = card.x + in + (large ? 24.0F : 20.0F);
+  const float length = large ? 96.0F : 40.0F;
+  float x = bar;
+  if (row.progress >= 0.0F) {
+    progress(p, index, {bar, line - 2.5F, length, 5.0F}, theme::rgb(0xFFFFFF, 0.34F), kWhite, 2.5F);
+    x += length + 10.0F;
   }
-  icon(p, Icon::Play, x + radius * 0.04F, y, radius * 0.95F, kWhite);
+  write(p, x, line, cut(row.remaining, card.right() - in - x, left), left);
+  const Type title{.size = large ? 22.0F : 14.0F, .color = kWhite, .strong = true};
+  write(p, card.x + in, line - (large ? 28.0F : 21.0F), cut(row.title, card.w - 2.0F * in, title), title);
 }
 
 struct Tile {
   Rect card;
-  Rect cap;
   bool large = false;
 };
 
@@ -68,13 +73,7 @@ std::vector<Tile> layout(const Page& p, float left, float top, float width) {
   std::vector<Tile> tiles;
   const float column = (width - 3.0F * kGap) / 4.0F;
   const float small = column * 0.66F;
-  const auto add = [&](Rect card, bool large) {
-    const float in = large ? 14.0F : 8.0F;
-    const float cap = large ? 68.0F : 48.0F;
-    tiles.push_back({.card = card,
-                     .cap = {card.x + in, card.bottom() - in - cap, card.w - 2.0F * in, cap},
-                     .large = large});
-  };
+  const auto add = [&](Rect card, bool large) { tiles.push_back({.card = card, .large = large}); };
   if (count <= 2 || p.width < 700.0F) {
     const float each = count == 1 || p.width < 700.0F ? std::min(width, 720.0F) : (width - kGap) * 0.5F;
     float x = left + (count == 1 || p.width < 700.0F ? (width - each) * 0.5F : 0.0F);
@@ -130,11 +129,11 @@ void glass(Page& p) {
   const float top = std::max((p.height - tall) * 0.5F + 28.0F, 124.0F);
   const std::vector<Tile> tiles = layout(p, left, top, width);
 
-  // The images first, then every pane, then what is written on them: a pane reads what is under all of them.
+  // The images first, then the panes: they read what is under both.
   std::array<Hit, 5> hits{};
   for (std::size_t k = 0; k < tiles.size(); ++k) {
     const Tile& tile = tiles[k];
-    const float round = tile.large ? 30.0F : 24.0F;
+    const float round = tile.large ? 18.0F : 12.0F;
     hits.at(k) = video(p, k, tile.card);
     still(p, k, tile.card, round);
     if (hits.at(k).lit()) fill(p, tile.card, theme::rgb(0xFFFFFF, 0.08F), round);
@@ -150,25 +149,17 @@ void glass(Page& p) {
   const Rect brand{14.0F, 14.0F, wide("Kirari", name) + 58.0F, kCapsule};
   pane(p, corner, kCapsule * 0.5F);
   pane(p, brand, kCapsule * 0.5F);
-  for (const Tile& tile : tiles) pane(p, tile.cap, tile.large ? 24.0F : 17.0F);
 
   draw_logo(p, brand.x + 12.0F, brand.y + 9.0F, 22.0F, 5.0F);
   write(p, brand.x + 42.0F, brand.middle(), "Kirari", name);
   open_button(p, corner.x + 3.0F, corner.y + 3.0F, open, label);
   settings_button(p, corner.right() - 3.0F - push_width(gear, {}), corner.y + 3.0F, gear, {});
-  write(p, left + 4.0F, top - 38.0F, i18n::tr("Up next"), {.size = 34.0F, .color = kWhite, .strong = true});
+  write(p, left + 4.0F, top - 30.0F, i18n::tr("Continue watching"),
+        {.size = 26.0F, .color = kWhite, .strong = true});
   for (std::size_t k = 0; k < tiles.size(); ++k) {
-    const Tile& tile = tiles[k];
-    const RecentRow& row = p.videos()[k];
-    const float disc = tile.large ? 21.0F : 16.0F;
-    const Type title{.size = tile.large ? 20.0F : 14.0F, .color = kWhite, .strong = true};
-    const float x = tile.cap.x + (tile.large ? 20.0F : 14.0F);
-    const float room = tile.cap.w - 2.0F * disc - (tile.large ? 52.0F : 34.0F);
-    write(p, x, tile.cap.middle() - (tile.large ? 11.0F : 9.0F), cut(row.title, room, title), title);
-    write(p, x, tile.cap.middle() + (tile.large ? 14.0F : 10.0F), row.remaining,
-          {.size = tile.large ? 14.0F : 12.0F, .color = theme::rgb(0xFFFFFF, 0.90F)});
-    ring(p, k, tile.cap.right() - disc - (tile.large ? 14.0F : 8.0F), tile.cap.middle(), disc);
-    cross(p, k, tile.card.right() - 24.0F, tile.card.y + 24.0F, hits.at(k));
+    const Rect& card = tiles[k].card;
+    foot_of(p, k, card, tiles[k].large);
+    cross(p, k, card.right() - 24.0F, card.y + 24.0F, hits.at(k));
   }
   const float foot = tiles.back().card.bottom() > top + tall ? tiles.back().card.bottom() : top + tall;
   write(p, left + 4.0F, foot + 28.0F, i18n::tr("Drop a file on this window to open it."),

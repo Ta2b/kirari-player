@@ -60,27 +60,6 @@ void strong_middle_checkbox(PlaySettings& d) {
 
 // --- Chain state and levels ---
 
-std::string motion_description(const InterpChoice& choice) {
-  switch (choice.level) {
-    case InterpLevel::DistilDrba:
-      return i18n::tr(
-          "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
-          "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE when the picture moves; "
-          "on calm scenes, up to ×5. One frame of delay.");
-    case InterpLevel::Rife422Lite:
-      // Which RIFE suits this card is said once, by the list's advice line (card_advice.h).
-      return i18n::tr("The lightest RIFE, with fine lines.");
-    case InterpLevel::Rife425:
-      return i18n::tr("The most precise RIFE, slightly heavier than RIFE 4.22 lite.");
-    case InterpLevel::GmfssUnion:
-      return i18n::tr(
-          "The finest in-between frames, with the cleanest lines on large motion. Very heavy, meant for "
-          "strong graphics cards: on a mid-range card it may not keep up in real time (a message says so), "
-          "where DistilDRBA does.");
-  }
-  return {};
-}
-
 // The real state of DistilDRBA in the open chain: fused or whole, motion variant, and why it is not fused
 // when the checkbox is ticked.
 void drba_state_notes(const PlaySettings& d, const SettingsChoices& choices) {
@@ -111,21 +90,6 @@ void rife_state_notes(const PlaySettings& d, const SettingsChoices& choices) {
 void fused_state_notes(const PlaySettings& d, const SettingsChoices& choices) {
   drba_state_notes(d, choices);
   rife_state_notes(d, choices);
-}
-
-// The model's name in the list: the models by their name, not by level.
-std::string level_name(InterpLevel level) {
-  switch (level) {
-    case InterpLevel::DistilDrba:
-      return std::string("DistilDRBA v2 lite");
-    case InterpLevel::Rife422Lite:
-      return std::string("RIFE 4.22 lite");
-    case InterpLevel::Rife425:
-      return std::string("RIFE 4.25");
-    case InterpLevel::GmfssUnion:
-      return std::string("GMFSS");
-  }
-  return {};
 }
 
 bool gmfss_available(const SettingsChoices& choices) {
@@ -173,96 +137,122 @@ bool level_present(const InterpChoice& choice, const SettingsChoices& choices) {
   return true;
 }
 
-// The levels of the Interpolation list; choosing a level when it is off turns it on.
-template <class Text>
-void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting, bool on,
-                 std::optional<InterpLevel> level_now, const Text& level_text) {
-  for (const InterpChoice& choice : kInterpLevels) {
-    if (!level_present(choice, choices)) continue;
-    std::string item = level_text(choice);
-    if (choice.engine == MotionEngine::Gmfss && choices.slow_networks) item += i18n::tr(" (too slow here)");
-    if (panel::option(item.c_str(), on && level_now == choice.level)) {
-      d.motion_engine = choice.engine;
-      if (choice.engine == MotionEngine::Rife)
-        d.rife_model =
-            choice.rife_model == choices.default_rife_model ? std::string() : std::string(choice.rife_model);
-      if (!on) {
-        // During playback, the Auto; at export, ×2 until the multiplier is set.
-        d.rife_auto = !exporting;
-        d.rife_factor = exporting ? 2 : kAutoFactor;
-        d.rife_factor_den = 1;
-      }
-    }
-  }
+// --- The engine and its version ---
+
+// Interpolation on, at a chosen engine: the Auto during playback, ×2 at export until the multiplier is set.
+void turn_on(PlaySettings& d, bool exporting) {
+  d.rife_auto = !exporting;
+  d.rife_factor = exporting ? 2 : kAutoFactor;
+  d.rife_factor_den = 1;
+}
+void turn_off(PlaySettings& d) {
+  d.rife_auto = false;
+  d.rife_factor = 0;
+  d.rife_factor_den = 1;
 }
 
-// --- Interpolation list and GMFSS ---
-
-// The list marks what its tooltip advises (interpolation_level_advice).
-std::string marked_level(const InterpChoice& choice, const CardAdvice& card) {
-  std::string text = level_name(choice.level);
-  if (card.interpolates && choice.engine == MotionEngine::Rife && choice.rife_model == card.rife_model)
-    text += i18n::tr(" (recommended)");
-  return text;
-}
-std::string marked_off(bool advised) {
-  std::string text = i18n::tr("Off##interpolation");
-  if (advised) text.insert(text.find("##"), i18n::tr(" (recommended)"));
-  return text;
-}
-
-// Interpolation: Off or a level, at the top of the tab. A level turns on the Auto during playback (a fixed
-// factor at export); Off keeps the level for the next time.
-void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
-  const bool chosen_here =
+// The RIFE model that applies: the default one stands for a name this machine does not have.
+const std::string& rife_now(const PlaySettings& d, const SettingsChoices& choices) {
+  const bool here =
       choices.default_rife_model.empty() || std::ranges::contains(choices.rife_models, d.rife_model);
-  const std::string& rife_now = chosen_here ? d.rife_model : choices.default_rife_model;
-  const std::optional<InterpLevel> level_now = interp_level(d.motion_engine, rife_now);
-  const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
-  const bool on = now.num > now.den;
+  return here ? d.rife_model : choices.default_rife_model;
+}
+
+const char* engine_description(MotionEngine engine) {
+  switch (engine) {
+    case MotionEngine::DistilDrba:
+      return i18n::tr(
+          "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
+          "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE when the picture moves; "
+          "on calm scenes, up to ×5. One frame of delay.");
+    case MotionEngine::Gmfss:
+      return i18n::tr(
+          "The finest in-between frames, with the cleanest lines on large motion. Very heavy, meant for "
+          "strong graphics cards: on a mid-range card it may not keep up in real time (a message says so), "
+          "where DistilDRBA does.");
+    default:
+      return i18n::tr("Follows the motion from one frame to the next, with fine lines: the all-rounder.");
+  }
+}
+
+// Off or an engine, at the top of the tab. An engine keeps its version for the next time it is chosen, as Off
+// keeps the engine.
+void interpolation_choice(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
+  constexpr int kOff = -1;
   const CardAdvice card = card_advice(d, choices, exporting);
-  const auto level_text = [&card](const InterpChoice& choice) { return marked_level(choice, card); };
-  const std::string off_text = marked_off(!card.interpolates);
-  std::string shown = level_now ? std::string() : rife_label(rife_now);
-  if (d.motion_engine != MotionEngine::Rife && !level_now) shown = std::string(label(d.motion_engine));
-  for (const InterpChoice& choice : kInterpLevels) {
-    if (level_now == choice.level) shown = level_text(choice);
+  std::array<std::string, 4> texts;
+  std::array<panel::Option<int>, 4> engines{};
+  std::size_t count = 0;
+  const auto add = [&](int value, const char* name, std::string text, bool advised) {
+    texts[count] = std::move(text);
+    engines[count] = {.value = value, .name = name, .text = texts[count], .advised = advised};
+    ++count;
+  };
+  add(kOff, i18n::tr("Off##engine"), "", !card.interpolates);
+  for (const MotionEngine engine : {MotionEngine::DistilDrba, MotionEngine::Rife, MotionEngine::Gmfss}) {
+    const auto here = [&](const InterpChoice& each) {
+      return each.engine == engine && level_present(each, choices);
+    };
+    if (!std::ranges::any_of(kInterpLevels, here)) continue;
+    std::string text = engine_description(engine);
+    if (engine == MotionEngine::Gmfss && choices.slow_networks)
+      text += std::string(" ") + i18n::tr("Too slow for playback on this card.");
+    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): label returns a literal
+    add(static_cast<int>(engine), label(engine).data(), std::move(text),
+        card.interpolates && engine == MotionEngine::Rife);
   }
-  const bool available = choices.interpolates() && (!exporting || anime_rate(choices.source_fps));
-  if (!on || !available ||
-      (!choices.rife_available && !choices.rife_loaded && d.motion_engine != MotionEngine::Gmfss))
-    shown = off_text;
-  ImGui::BeginDisabled(!available);
-  if (panel::combo(i18n::tr("Interpolation"), shown.c_str())) {
-    if (panel::option(off_text.c_str(), !on)) {
-      d.rife_auto = false;
-      d.rife_factor = 0;
-      d.rife_factor_den = 1;
-    }
-    level_items(d, choices, exporting, on, level_now, level_text);
-    ImGui::EndCombo();
+  const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
+  const bool rate_fits = !exporting || anime_rate(choices.source_fps);
+  const bool found = choices.rife_available || choices.rife_loaded || d.motion_engine == MotionEngine::Gmfss;
+  const bool on = now.num > now.den && choices.interpolates() && rate_fits && found;
+  int chosen = on ? static_cast<int>(d.motion_engine) : kOff;
+  const int before = chosen;
+  if (!panel::choice(
+          i18n::tr("Engine"), chosen, before, std::span<const panel::Option<int>>(engines.data(), count),
+          {.title = i18n::tr("Interpolation"),
+           .body = std::string(i18n::tr(
+                       "Adds frames between the video's own frames for smoother motion, as many as the "
+                       "display and the graphics card allow. From lightest to heaviest; each engine has its "
+                       "strengths, the heaviest is not best everywhere.")) +
+                   " " + advice_line(card, Advised::InterpolationLevel),
+           .apply = panel::Apply::Reload,
+           .unavailable = !choices.interpolates()
+                              ? i18n::tr("no interpolation model found")
+                              : panel::unless(rate_fits, i18n::tr("not an anime frame rate"))}))
+    return;
+  if (chosen == kOff) return turn_off(d);
+  d.motion_engine = static_cast<MotionEngine>(chosen);
+  if (now.num <= now.den) turn_on(d, exporting);
+}
+
+// The version of RIFE: shown when this machine has a choice to make.
+void rife_version_choice(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
+  const CardAdvice card = card_advice(d, choices, exporting);
+  std::vector<panel::Option<std::string_view>> versions;
+  for (const InterpChoice& each : kInterpLevels) {
+    if (each.engine != MotionEngine::Rife || !level_present(each, choices)) continue;
+    const bool lite = each.level == InterpLevel::Rife422Lite;
+    versions.push_back(
+        {.value = each.rife_model,
+         .name = lite ? "4.22 lite" : "4.25",
+         // Which one suits this card is said once, by the advice line (card_advice.h).
+         .text = lite ? i18n::tr("The lightest RIFE, with fine lines.")
+                      : i18n::tr("The most precise RIFE, slightly heavier than RIFE 4.22 lite."),
+         .advised = card.interpolates && each.rife_model == card.rife_model});
   }
-  ImGui::EndDisabled();
-  // Each offered level, explained in the list's tooltip, from the lightest to the heaviest.
-  std::vector<std::string> names;
-  std::vector<std::string> texts;
-  for (const InterpChoice& choice : kInterpLevels) {
-    if (!level_present(choice, choices)) continue;
-    names.push_back(level_name(choice.level));
-    texts.push_back(motion_description(choice));
-    if (choice.level == InterpLevel::GmfssUnion && choices.gmfss_versions.size() > 1)
-      texts.back() += std::string(" ") + i18n::tr("Its version is chosen below.");
-  }
-  std::vector<panel::ChoiceLine> lines;
-  lines.reserve(names.size());
-  for (std::size_t i = 0; i < names.size(); ++i) lines.push_back({.name = names[i], .text = texts[i]});
-  const std::string body =
-      std::string(
-          i18n::tr("Adds frames between the video's own frames for smoother motion, as many as the "
-                   "display and the graphics card allow. Listed roughly from lightest to heaviest; each "
-                   "model has its strengths, the heaviest is not best everywhere.")) +
-      " " + advice_line(card, Advised::InterpolationLevel);
-  panel::tip(i18n::tr("Interpolation"), body, panel::Apply::Reload, {}, lines);
+  // A model put in the folder by hand is named, and gives way to the two others.
+  const std::string& current = rife_now(d, choices);
+  std::string_view chosen = current.empty() ? std::string_view(choices.default_rife_model) : current;
+  const std::string other = rife_label(current);
+  if (!std::ranges::contains(versions, chosen, &panel::Option<std::string_view>::value))
+    versions.push_back({.value = chosen, .name = other.c_str()});
+  if (versions.size() < 2) return;
+  if (panel::choice(i18n::tr("Version"), chosen, std::string_view(chosen),
+                    std::span<const panel::Option<std::string_view>>(versions),
+                    {.body = i18n::tr("The RIFE network that draws the in-between frames.") +
+                             std::string(" ") + advice_line(card, Advised::InterpolationLevel),
+                     .apply = panel::Apply::Reload}))
+    d.rife_model = chosen == choices.default_rife_model ? std::string() : std::string(chosen);
 }
 
 // --- GMFSS version ---
@@ -281,39 +271,33 @@ const char* version_description(GmfssVersion version) {
   return "";
 }
 
-// The version of GMFSS, under the list that names it: shown when there is a choice to make.
-void gmfss_version_combo(PlaySettings& d, const SettingsChoices& choices) {
-  if (d.motion_engine != MotionEngine::Gmfss || choices.gmfss_versions.size() < 2) return;
-  const GmfssVersion reference = panel::defaults().gmfss_version;
-  const auto text = [](GmfssVersion version) { return std::string(label(version)); };
-  bool open = false;
-  {
-    const panel::BoldIf bold(d.gmfss_version != reference);
-    open = panel::begin_combo(panel::left(i18n::tr("GMFSS version")).c_str(), text(d.gmfss_version).c_str());
+// The version of GMFSS, under the engine: shown when there is a choice to make.
+void gmfss_version_choice(PlaySettings& d, const SettingsChoices& choices) {
+  if (choices.gmfss_versions.size() < 2) return;
+  std::vector<panel::Option<GmfssVersion>> versions;
+  versions.reserve(choices.gmfss_versions.size());
+  for (const GmfssVersion version : choices.gmfss_versions) {
+    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): label returns a literal
+    const char* const name = label(version).data();
+    versions.push_back({.value = version, .name = name, .text = version_description(version)});
   }
-  if (open) {
-    for (const GmfssVersion version : choices.gmfss_versions)
-      if (panel::option(text(version).c_str(), version == d.gmfss_version)) d.gmfss_version = version;
-    ImGui::EndCombo();
-  }
-  panel::reset_on_right_click(d.gmfss_version, reference);
-  std::vector<std::string> names;
-  names.reserve(choices.gmfss_versions.size());
-  for (const GmfssVersion version : choices.gmfss_versions) names.push_back(text(version));
-  std::vector<panel::ChoiceLine> lines;
-  lines.reserve(names.size());
-  for (std::size_t i = 0; i < names.size(); ++i)
-    lines.push_back({.name = names[i], .text = version_description(choices.gmfss_versions[i])});
-  panel::tip(i18n::tr("GMFSS version"),
-             i18n::tr("The networks that follow the motion and draw the in-between frames. Playback resumes "
-                      "at the same spot, to compare them on one scene. Recommended: Fortuna Union, or "
-                      "NeuFlow v2 if the card can't keep up."),
-             panel::Apply::Reload, {}, lines);
+  panel::choice(i18n::tr("Version"), d.gmfss_version, panel::defaults().gmfss_version,
+                std::span<const panel::Option<GmfssVersion>>(versions),
+                {.body = i18n::tr("The networks that follow the motion and draw the in-between frames. "
+                                  "Playback resumes at the same spot, to compare them on one scene. "
+                                  "Recommended: Fortuna Union, or NeuFlow v2 if the card can't keep up."),
+                 .apply = panel::Apply::Reload});
+}
+
+// The version of the engine in service, of those that have several.
+void version_choice(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
+  if (d.motion_engine == MotionEngine::Rife) rife_version_choice(d, choices, exporting);
+  if (d.motion_engine == MotionEngine::Gmfss) gmfss_version_choice(d, choices);
 }
 
 // --- Held drawings ---
 
-// Held drawings (two, three frames per drawing) with RIFE and GMFSS: one list for two checkboxes that
+// Held drawings (two, three frames per drawing) with RIFE and GMFSS: one choice for two checkboxes that
 // excluded each other, "Keep poses" (keep_poses) and "Smooth held drawings" (smooth_drawings, which wins).
 enum class HeldDrawings : std::uint8_t { Keep, Smooth, Plain };
 
@@ -327,49 +311,25 @@ void set_held(PlaySettings& d, HeldDrawings held) {
   d.smooth_drawings = held == HeldDrawings::Smooth;
 }
 
-const char* held_label(HeldDrawings held) {
-  switch (held) {
-    case HeldDrawings::Keep:
-      return i18n::tr("Keep poses");
-    case HeldDrawings::Smooth:
-      return i18n::tr("Smooth");
-    case HeldDrawings::Plain:
-      return i18n::tr("Plain warp");
-  }
-  return i18n::tr("Keep poses");
-}
-
-void held_drawings_combo(PlaySettings& d) {
-  const HeldDrawings now = held_of(d);
-  const HeldDrawings reference = held_of(panel::defaults());
-  const bool chosen_here = treats_held_drawings(d.motion_engine);
-  ImGui::BeginDisabled(!chosen_here);
-  bool open = false;
-  {
-    const panel::BoldIf bold(now != reference);
-    open = panel::begin_combo(panel::left(i18n::tr("Held drawings")).c_str(), held_label(now));
-  }
-  if (open) {
-    for (const HeldDrawings held : {HeldDrawings::Keep, HeldDrawings::Smooth, HeldDrawings::Plain})
-      if (panel::option(held_label(held), held == now)) set_held(d, held);
-    ImGui::EndCombo();
-  }
-  ImGui::EndDisabled();
-  HeldDrawings chosen = now;
-  if (chosen_here && panel::reset_on_right_click(chosen, reference)) set_held(d, chosen);
-  const std::array<panel::ChoiceLine, 3> lines{{
-      {held_label(HeldDrawings::Keep),
+void held_drawings_choice(PlaySettings& d) {
+  const std::array<panel::Option<HeldDrawings>, 3> ways{{
+      {HeldDrawings::Keep, i18n::tr("Keep poses"),
        i18n::tr("Characters animated on twos keep their rhythm while the background moves. Speed: slightly "
                 "faster (held poses skip a pass).")},
-      {held_label(HeldDrawings::Smooth),
+      {HeldDrawings::Smooth, i18n::tr("Smooth"),
        i18n::tr("A drawing held for 2 to 6 frames glides into the next one. Changes the timing of the "
                 "animation and reads more frames ahead.")},
-      {held_label(HeldDrawings::Plain), i18n::tr("Every frame is interpolated the same way.")},
+      {HeldDrawings::Plain, i18n::tr("Plain warp"), i18n::tr("Every frame is interpolated the same way.")},
   }};
-  panel::tip(i18n::tr("Held drawings"),
-             i18n::tr("How RIFE and GMFSS treat drawings held for several frames. Recommended: Keep "
-                      "poses."),
-             panel::Apply::Reload, panel::unless(chosen_here, i18n::tr("RIFE and GMFSS only")), lines);
+  HeldDrawings held = held_of(d);
+  if (panel::choice(
+          i18n::tr("Held drawings"), held, held_of(panel::defaults()), std::span(ways),
+          {.body = i18n::tr("How RIFE and GMFSS treat drawings held for several frames. Recommended: Keep "
+                            "poses."),
+           .apply = panel::Apply::Reload,
+           .unavailable =
+               panel::unless(treats_held_drawings(d.motion_engine), i18n::tr("RIFE and GMFSS only"))}))
+    set_held(d, held);
 }
 
 // --- Limit, VRR and cadence ---
@@ -438,19 +398,17 @@ void vrr_notes(const SettingsChoices& choices) {
 
 // A fixed factor during playback (command line): the line shows it and brings it back to the Auto. In Auto,
 // nothing: the Auto targets the presentation instants (core/free_rate.h), without another mode.
-void fixed_combo(PlaySettings& d) {
-  const std::string shown = i18n::tr_format("Fixed ({})", factor_text(factor_of(d)));
-  if (panel::begin_combo(panel::left(i18n::tr("Mode")).c_str(), shown.c_str())) {
-    if (panel::option(i18n::tr("Auto"), false)) {
-      d.rife_auto = true;
-      d.rife_factor = kAutoFactor;
-      d.rife_factor_den = 1;
-    }
-    ImGui::EndCombo();
-  }
-  panel::tip(i18n::tr("Mode"),
-             i18n::tr("Auto renders each frame for the moment it is shown and repeats the "
-                      "previous one when the graphics card falls behind. Recommended: Auto."));
+void fixed_choice(PlaySettings& d) {
+  const std::string fixed = i18n::tr_format("Fixed ({})", factor_text(factor_of(d)));
+  const std::array<panel::Option<bool>, 2> modes{
+      {{.value = true, .name = i18n::tr("Auto")}, {.value = false, .name = fixed.c_str()}}};
+  if (!panel::choice(
+          i18n::tr("Mode"), d.rife_auto, true, std::span<const panel::Option<bool>>(modes),
+          {.body = i18n::tr("Auto renders each frame for the moment it is shown and repeats the "
+                            "previous one when the graphics card falls behind. Recommended: Auto.")}))
+    return;
+  d.rife_factor = kAutoFactor;
+  d.rife_factor_den = 1;
 }
 
 // In Auto, cutting interpolation when the card does not keep up (motion_cut.h); greyed with a fixed factor.
@@ -463,7 +421,7 @@ void keep_up_checkbox(PlaySettings& d) {
 }
 
 // In Auto, the cadence when the card does not hold each refresh (FreeInputs::steady).
-void pacing_combo(PlaySettings& d) {
+void pacing_choice(PlaySettings& d) {
   const std::array<panel::Option<bool>, 2> modes{{
       {true, i18n::tr("Steady"),
        i18n::tr("Each frame stays on screen for the same number of refreshes: a lower but even rate, for "
@@ -479,21 +437,19 @@ void pacing_combo(PlaySettings& d) {
 // During playback. "Off" is a fixed factor of zero: the pacing stays there, greyed, for when it is on again.
 void playback_rate(PlaySettings& d, const SettingsChoices& choices, bool on) {
   if (d.rife_auto || !on)
-    pacing_combo(d);
+    pacing_choice(d);
   else
-    fixed_combo(d);
+    fixed_choice(d);
   ImGui::BeginDisabled(!d.rife_auto);
   fps_limit_row(d, choices);
   ImGui::EndDisabled();
   keep_up_checkbox(d);
 }
 
-// The export's multiplier: always fixed, independent of the screen.
-void multiplier_combo(PlaySettings& d, double source_fps) {
-  // A combo box rather than one button per factor: ×1.5 then ×2 to ×8 fit on one line. The list stops at
-  // ×8; play.toml and the command line take up to ×10 (limits::kRifeFactor).
-  constexpr std::array<Factor, 9> kFactors{{{.num = 0, .den = 1},
-                                            {.num = 3, .den = 2},
+// The export's multiplier: always fixed, independent of the screen. The row stops at ×8; play.toml and the
+// command line take up to ×10 (limits::kRifeFactor), shown when it is the current one.
+void multiplier_choice(PlaySettings& d, double source_fps) {
+  constexpr std::array<Factor, 8> kFactors{{{.num = 3, .den = 2},
                                             {.num = 2, .den = 1},
                                             {.num = 3, .den = 1},
                                             {.num = 4, .den = 1},
@@ -501,30 +457,29 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
                                             {.num = 6, .den = 1},
                                             {.num = 7, .den = 1},
                                             {.num = 8, .den = 1}}};
-  const auto factor_label = [](Factor factor) {
-    if (factor.num <= factor.den) return std::string(i18n::tr("Off"));
-    std::string text = factor_text(factor);
-    if (factor == Factor{.num = kDefaultRifeFactor, .den = 1}) text += i18n::tr(" (recommended)");
-    return text;
+  std::array<std::string, kFactors.size() + 1> names;
+  std::array<panel::Option<Factor>, kFactors.size() + 1> factors{};
+  std::size_t count = 0;
+  const auto add = [&](Factor factor) {
+    names[count] = factor_text(factor);
+    factors[count] = {.value = factor,
+                      .name = names[count].c_str(),
+                      .advised = factor == Factor{.num = kDefaultRifeFactor, .den = 1}};
+    ++count;
   };
-  const Factor now = export_factor(d, source_fps);
-  const std::string factor_shown = factor_label(now);
-  if (panel::begin_combo(panel::left(i18n::tr("Multiplier")).c_str(), factor_shown.c_str())) {
-    for (const Factor factor : kFactors) {
-      const bool chosen = now == factor || (factor.num == 0 && now.num <= now.den);
-      if (panel::option(factor_label(factor).c_str(), chosen)) {
-        d.rife_factor = factor.num;
-        d.rife_factor_den = factor.den;
-        d.rife_auto = false;
-      }
-    }
-    ImGui::EndCombo();
-  }
-  panel::tip(
-      i18n::tr("Multiplier"),
-      i18n::tr("How many frames the export makes for each source frame: ×2 doubles the frame rate. Export "
-               "skips no frame: a moving pair costs one pass per created frame. Recommended: ×3 (72 fps from "
-               "24)."));
+  for (const Factor factor : kFactors) add(factor);
+  Factor chosen = export_factor(d, source_fps);
+  if (chosen.num > chosen.den && !std::ranges::contains(kFactors, chosen)) add(chosen);
+  if (!panel::choice(
+          i18n::tr("Multiplier"), chosen, Factor(chosen),
+          std::span<const panel::Option<Factor>>(factors.data(), count),
+          {.body = i18n::tr("How many frames the export makes for each source frame: ×2 doubles the frame "
+                            "rate. Export skips no frame: a moving pair costs one pass per created frame. "
+                            "Recommended: ×3 (72 fps from 24).")}))
+    return;
+  d.rife_factor = chosen.num;
+  d.rife_factor_den = chosen.den;
+  d.rife_auto = false;
 }
 
 }  // namespace
@@ -579,24 +534,24 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
   const bool on = now.num > now.den && choices.interpolates();
   // Two boxes, as in Dolphin: what interpolation makes (model, held drawings, motion), then the cadence and
   // what happens if the card does not keep up. Off, everything else is greyed.
-  if (panel::begin_boxes()) {
+  if (panel::begin_boxes(1.3F)) {  // the models side by side
     panel::next_box();
     section(i18n::tr("Interpolation"));
     // The chain only turns it on at an anime frame rate (source_fit.h): the choice stays, for the next video.
     if (choices.source_fps > 0.0 && motion_off_for_rate(d, choices.source_fps))
       note(i18n::tr_format("Off for this video: {:.2f} fps is not an anime frame rate (23.976 to 30).",
                            choices.source_fps));
-    interpolation_combo(d, choices, exporting);
+    interpolation_choice(d, choices, exporting);
     ImGui::BeginDisabled(!on);
-    gmfss_version_combo(d, choices);
-    held_drawings_combo(d);
+    version_choice(d, choices, exporting);
+    held_drawings_choice(d);
     cubic_warp_checkbox(d);
     ImGui::EndDisabled();
     panel::next_box();
     section(i18n::tr("Frame rate"));
     ImGui::BeginDisabled(!on);
     if (exporting) {
-      multiplier_combo(d, choices.source_fps);
+      multiplier_choice(d, choices.source_fps);
     } else {
       playback_rate(d, choices, on);
     }

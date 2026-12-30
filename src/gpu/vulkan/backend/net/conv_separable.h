@@ -20,9 +20,14 @@ namespace kirari::gpu::vk::net::detail {
 // registers hold the 64 weights of an invocation.
 bool held_separable(const Target& target);
 
+// Whether the card has a kernel for such layers: that one, the lanes of NVIDIA's driver
+// (Target::matrix_lanes), or those of RADV on RDNA 4, which hold half a column each
+// (net_conv_separable_columns.comp).
+bool separable_layers(const Target& target);
+
 // The 1 × 1 Conv that ends a separable layer begun by the node: a depthwise Conv that depthwise_run suits;
 // the only reader of its output, from C channels to C, by sixteens up to 64, whose residual is the input of
-// the node. Nothing otherwise, or on a card without Target::matrix_lanes.
+// the node. Nothing otherwise, or on a card without separable_layers.
 std::optional<std::size_t> separable_end(const lower::Graph& graph, std::size_t node, const Target& target,
                                          std::span<const lower::Alias> aliases);
 

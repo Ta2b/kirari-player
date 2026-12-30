@@ -275,18 +275,6 @@ TEST_CASE("Export: \"export\" from --keys starts the export of the current chain
   CHECK(sixty->output == dir.path / "clip [kirari 2560x1440 60fps].mkv");
 }
 
-TEST_CASE("Export: codec and quality label", "[app][export]") {
-  {
-    kirari::app::play::FrenchUi french;
-    CHECK(std::string_view(codec_label(exporter::Codec::Lossless)) ==
-          "FFV1 4:2:0 10 bits, sans perte du codec");
-    CHECK(std::string_view(quality_label(exporter::Quality::High)) == "Haute qualité");
-  }
-  // The interface in English: no more "Très haute" in the quality list.
-  CHECK(std::string_view(quality_label(exporter::Quality::Standard)) == "Standard quality");
-  CHECK(std::string_view(codec_label(exporter::Codec::Lossless)) == "FFV1 4:2:0 10-bit, lossless codec");
-}
-
 TEST_CASE("Export: throughput profile with several compute lanes, previous depth otherwise",
           "[app][export]") {
   kirari::app::play::FrenchUi french;

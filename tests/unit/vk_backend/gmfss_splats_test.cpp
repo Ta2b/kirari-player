@@ -149,7 +149,11 @@ void play(NetRig& rig, const Pushed& pushed, const std::vector<double>& middle, 
     const auto word = r.parameter(std::bit_cast<std::uint32_t>(t));
     return word ? splats.record_instant(r, *rig.pipelines, *word) : Done(std::unexpected(word.error()));
   });
-  run_recorded(rig, [&](Recorder& r) { return splats.record(r, *rig.pipelines, pushed.sides); });
+  run_recorded(rig, [&](Recorder& r) -> Done {
+    r.beside(splats.pieces(*rig.pipelines, pushed.sides));
+    if (auto ok = r.settle(); !ok) return ok;
+    return splats.record_images(r, *rig.pipelines, pushed.sides);
+  });
 }
 
 std::vector<PlaneF> splatted(const std::vector<PlaneF>& planes, const kernels::ref::SplatMotion& motion,

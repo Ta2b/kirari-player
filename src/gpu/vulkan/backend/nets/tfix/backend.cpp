@@ -9,6 +9,7 @@
 #include "core/sha256.h"
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/net/conv_separable.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/nets/tfix/encoder.h"
 #include "gpu/vulkan/backend/nets/tfix/entry.h"
@@ -101,12 +102,13 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
     if (!request) return std::unexpected(std::move(request.error()));
     // Strict gate: TemporalFix precedes SPAN, which magnifies a drift. Except, unless the setting asks for
     // precision, where the kernels that add up in float16 are the fast ones: the blocks of a window on
-    // NVIDIA's matrices, whose separable layers take one launch (net_conv_separable_f16.comp), as under CUDA,
-    // which brings a block from 80 to 68 dB of the float computation and the image, on real frames, from 76.8
-    // to 76.6 (L4); and every piece without matrices, for the weights kept in registers
-    // (net/conv_held_wino.h, net/conv_held_stride.h).
+    // the matrices of net::detail::separable_layers, whose separable layers take one launch
+    // (net_conv_separable_f16.comp), as under CUDA, which brings a block from 80 to 68 dB of the float
+    // computation and the image, on real frames, from 76.8 to 76.6 (L4); and every piece without matrices,
+    // for the weights kept in registers (net/conv_held_wino.h, net/conv_held_stride.h).
     const net::Target& target = profile_.target;
-    const bool half_sums = target.matrix_units ? window && target.matrix_lanes : target.resident;
+    const bool half_sums =
+        target.matrix_units ? window && net::detail::separable_layers(target) : target.resident;
     request->strict = options_.strict_precision || !half_sums;
     // The blocks and the head of the window read their input in Nhwc16 where the build decides so (with
     // matrices, or on NVIDIA's driver), written that way by tfix_fused_first, _glue and _conf instead of

@@ -65,6 +65,7 @@ constexpr std::array kMessages{
           "user.toml est invalide (ligne {}) : raccourcis par défaut"},
     Entry{"user.toml cannot be read: default shortcuts",
           "user.toml ne peut pas être lu : raccourcis par défaut"},
+    Entry{"Step {} of {}", "Étape {} sur {}"},
     Entry{"Step {} of {}: {}", "Étape {} sur {} : {}"},
     Entry{"Test {} could not start: {}", "L'essai {} n'a pas pu démarrer : {}"},
     Entry{"Test {} produced nothing: it ended without readable measurements{}{}",
@@ -84,9 +85,7 @@ constexpr std::array kMessages{
     Entry{"The search for a finer picture is left to the next optimization: the engines were just built.",
           "La recherche d'une image plus fine est remise à la prochaine optimisation : les moteurs viennent "
           "d'être construits."},
-    Entry{
-        "Upscaling, interpolation and HDR for anime: adjust the settings here before playback.",
-        "Agrandissement, interpolation et HDR pour les animes : réglez les paramètres ici avant la lecture."},
+    Entry{"Upscaling, interpolation and HDR for anime", "Agrandissement, interpolation et HDR pour l'anime"},
     Entry{"Kirari stopped responding inside the graphics driver and will close. Start it again: it will "
           "present "
           "frames without presentation feedback on this driver.",
@@ -192,7 +191,6 @@ constexpr std::array kMessages{
     Entry{"Clear all positions?", "Effacer toutes les positions ?"},
     Entry{"Keep", "Garder"},
     Entry{"preparing engines and first measurement", "préparation des moteurs et première mesure"},
-    Entry{"q: quit", "q : quitter"},
     Entry{"↑ ↓ then Enter: resume, q: quit", "↑ ↓ puis Entrée : reprendre, q : quitter"},
     Entry{"registry: HKCU\\{} (error {})", "registre : HKCU\\{} (erreur {})"},
     Entry{"registry: HKCU\\{}: {} (error {})", "registre : HKCU\\{} : {} (erreur {})"},

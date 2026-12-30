@@ -8,7 +8,7 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kSystemPages{
-    Entry{"The theme's", "Celle du thème"},
+    Entry{"The theme's", "Celui du thème"},
     Entry{"Theme", "Thème"},
     Entry{"Look of the home screen, of the playback bar and of the menus. Classic is Kirari's own. The "
           "others follow "
@@ -33,8 +33,8 @@ constexpr std::array kSystemPages{
     Entry{"Point at a setting to read what it does.", "Pointez un réglage pour lire ce qu'il fait."},
     Entry{"Close", "Fermer"},
     Entry{"The last update attempt failed: {}", "La dernière tentative de mise à jour a échoué : {}"},
-    Entry{"Install automatically", "Installer d'office"},
-    Entry{"Ask before installing", "Demander d'abord"},
+    Entry{"Install##update", "Installer##update"},
+    Entry{"Ask##update", "Demander##update"},
     Entry{"Skip this version", "Ignorer cette version"},
     Entry{"Remind me later", "Me le rappeler plus tard"},
     Entry{
@@ -50,9 +50,10 @@ constexpr std::array kSystemPages{
           "correctement, la version précédente revient."},
     Entry{"No check, no notification.", "Aucune vérification, aucune notification."},
     Entry{"How often Kirari asks for a new version, at launch. A version found during the session is only "
-          "announced. Recommended: At every launch.",
-          "À quelle fréquence Kirari cherche une nouvelle version, au démarrage. Une version trouvée pendant "
-          "la session est seulement annoncée. Recommandé : À chaque lancement."},
+          "announced. Recommended: at every launch.",
+          "À quelle fréquence Kirari cherche une nouvelle version, au lancement. Une version trouvée pendant "
+          "la session est seulement annoncée. Recommandé : à chaque lancement."},
+    Entry{"Kirari never looks for a new version", "Kirari ne cherche jamais de nouvelle version"},
     Entry{"Install now", "Installer maintenant"},
     Entry{"Kirari {} is downloaded: Restart to install puts it in place",
           "Kirari {} est téléchargé : Redémarrer pour installer le met en place"},
@@ -60,9 +61,9 @@ constexpr std::array kSystemPages{
           "Kirari {} est prêt : Paramètres > Général > Application > Redémarrer pour installer"},
     Entry{"New version", "Nouvelle version"},
     Entry{"Kirari checks for a new version and verifies its signature before installing it. Nothing is "
-          "downloaded or installed without it being shown. Recommended: Ask before installing.",
+          "downloaded or installed without it being shown. Recommended: Ask.",
           "Kirari cherche une nouvelle version et vérifie sa signature avant de l'installer. Rien n'est "
-          "téléchargé ni installé sans que ce soit affiché. Recommandé : Demander d'abord."},
+          "téléchargé ni installé sans que ce soit affiché. Recommandé : Demander."},
     Entry{"Available: {} (skipped)", "Disponible : {} (version ignorée)"},
     Entry{"Kirari checks for a new version in the background, then offers it on a screen at the next "
           "launch: Install now, Skip this version or Remind me later.",
@@ -94,7 +95,8 @@ constexpr std::array kSystemPages{
     Entry{"Checking and preparing the new version", "Vérification et préparation de la nouvelle version"},
     Entry{"Kirari {} could not be installed", "Kirari {} n'a pas pu être installé"},
     Entry{"Kirari {} is ready", "Kirari {} est prêt"},
-    Entry{"Check for updates", "Vérification"},
+    Entry{"Check for updates", "Recherche de mises à jour"},
+    Entry{"Check every", "Vérifier chaque"},
     Entry{"The update is downloading", "La mise à jour se télécharge"},
     Entry{"cannot read", "lecture impossible"},
     Entry{"cannot replace", "remplacement impossible"},
@@ -154,7 +156,7 @@ constexpr std::array kSystemPages{
         "Au-dessus de la sortie de la lecture, libplacebo agrandit encore (EWA Lanczos) : fichier plus "
         "lourd, pas plus de détail."},
     Entry{"Add to \"Open with\"", "Ajouter à « Ouvrir avec »"},
-    Entry{"At every launch", "À chaque lancement"},
+    Entry{"Launch##check", "Lancement##check"},
     Entry{"At scene cuts and held drawings the previous frame repeats, so the file keeps a constant frame "
           "rate any editor reads.",
           "Aux coupes de scène et dessins tenus, l'image précédente est répétée : le fichier garde une "
@@ -177,7 +179,7 @@ constexpr std::array kSystemPages{
     Entry{"Choose the output file.", "Choisissez le fichier exporté."},
     Entry{"Codec", "Codec"},
     Entry{"Constant frame rate", "Cadence fixe"},
-    Entry{"Daily", "Chaque jour"},
+    Entry{"Day##check", "Jour##check"},
     Entry{"Automatic (dedicated card first)", "Automatique (la carte dédiée d'abord)"},
     Entry{"Default", "Par défaut"},
     Entry{"Default folder", "Dossier par défaut"},
@@ -282,7 +284,7 @@ constexpr std::array kSystemPages{
     Entry{"{}: the service refused this series, the list is not updated",
           "{} : le service refuse cette série, la liste n'est pas mise à jour"},
     Entry{"Back to Kirari. You can close this tab.", "Retour à Kirari. Vous pouvez fermer cet onglet."},
-    Entry{"Weekly", "Chaque semaine"},
+    Entry{"Week##check", "Semaine##check"},
     Entry{"Working…", "En cours…"},
     // The playback bars and the menu of the picture enhancements.
     Entry{"Picture enhancements", "Améliorations de l'image"},
@@ -291,12 +293,14 @@ constexpr std::array kSystemPages{
     // The home pages.
     Entry{"Earlier", "Plus tôt"},
     Entry{"Sound and text", "Son et texte"},
-    Entry{"Up next", "À suivre"},
+    Entry{"Home", "Accueil"},
     Entry{"Resume", "Reprendre"},
     Entry{"Start over", "Depuis le début"},
     Entry{"Places", "Emplacements"},
     Entry{"All videos", "Toutes les vidéos"},
     Entry{"Watch videos", "Regarder des vidéos"},
+    Entry{"Previous page", "Page précédente"},
+    Entry{"Next page", "Page suivante"},
     Entry{"Drag and drop videos here", "Glissez vos vidéos ici"},
     Entry{"Open a video, or drop a file on this window.",
           "Ouvrez une vidéo, ou glissez un fichier sur cette fenêtre."},

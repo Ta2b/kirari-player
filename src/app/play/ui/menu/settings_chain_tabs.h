@@ -16,8 +16,5 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices);
 void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exporting = false);
 // GMFSS and the trials.
 void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool exporting = false);
-// A network's precision notch, among those this machine provides; nothing when Balanced is the only one. True
-// if the choice changed.
-bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& support);
 
 }  // namespace kirari::app::play

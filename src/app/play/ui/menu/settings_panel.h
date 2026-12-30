@@ -301,6 +301,7 @@ class SettingsPanel {
   bool draw_side_close(const Layout& at, float scale) const;
   bool draw_header(const Layout& at, float scale);
   void draw_undo_pair(ImVec2 undo_at, ImVec2 redo_at, float side, ImU32 rest = 0);
+  float draw_trail(float left, float middle, float scale);
   void draw_side_undo(const Layout& at, float scale);
   void draw_foot(const Layout& at, float scale);
   float draw_page_parts(const Layout& at, float scale);
@@ -344,8 +345,10 @@ class SettingsPanel {
   int page_ = 3;  // the displayed tab (settings_panel.cpp: kPages); Video > General at opening
   int select_tab_ =
       3;  // the tab the row must select at the next frame (page_ at opening); -1: the clicked one
-  float alpha_ = 1.0F;  // the panel's opacity: it fades out while a live slider is held
-  PanelSize size_;      // the place chosen during a video; the home screen does not change it
+  std::vector<int> trail_;    // the pages seen since the menu opened (theme::Look::page_trail)
+  std::size_t trail_at_ = 0;  // the current one, after going back
+  float alpha_ = 1.0F;        // the panel's opacity: it fades out while a live slider is held
+  PanelSize size_;            // the place chosen during a video; the home screen does not change it
   PanelBackdrop backdrop_ = PanelBackdrop::Video;  // that of the previous frame
   UiTheme placed_ = UiTheme::Classic;              // the theme size_ is for
   std::array<float, 2> page_margins_{};            // of the page of the themes that have their own layout

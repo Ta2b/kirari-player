@@ -2,6 +2,8 @@
 #include "app/play/ui/menu/settings_languages.h"
 
 #include <algorithm>
+#include <array>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -10,10 +12,9 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/tracks.h"
-#include "app/play/ui/ellipsis.h"
-#include "app/play/ui/field_room.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/theme.h"
 
 namespace kirari::app::play {
 
@@ -29,15 +30,13 @@ std::string language_label(std::string_view tag) {
 }
 
 // A language to choose: `none_label` for the empty value (audio: "As in the file", subtitles: "None"; null:
-// no empty value), the original marked by the file if `original`, otherwise one of the menu's languages. True
-// when the choice changes.
-bool language_combo(const char* label, const char* none_label, std::string& tag, bool original) {
+// no empty value), the original marked by the file if `original`, otherwise one of the menu's languages. id:
+// the list's, its label already written. True when the choice changes.
+bool language_list(const char* id, const char* none_label, std::string& tag, bool original) {
   std::string current = tag.empty() && none_label != nullptr ? none_label : language_label(tag);
-  if (!panel::group_open()) {
-    const float arrow_and_margins = ImGui::GetFrameHeight() + (2.0F * ImGui::GetStyle().FramePadding.x);
-    current = ellipsize(std::move(current), ImGui::CalcItemWidth() - arrow_and_margins);
-  }
-  if (!panel::combo(label, current.c_str())) return false;
+  if (tag == media::kOriginalAudio && panel::list_width(current.c_str()) > ImGui::CalcItemWidth())
+    current = i18n::tr("Original");  // the open list says who marks it
+  if (!panel::begin_combo(id, current.c_str())) return false;
   const std::string before = tag;
   if (none_label != nullptr && panel::option(none_label, tag.empty())) tag.clear();
   if (original && panel::option(i18n::tr("Original (marked by the file)"), tag == media::kOriginalAudio))
@@ -48,18 +47,6 @@ bool language_combo(const char* label, const char* none_label, std::string& tag,
   }
   ImGui::EndCombo();
   return tag != before;
-}
-
-const char* version_label(LanguageVersion version) {
-  switch (version) {
-    case LanguageVersion::Original:
-      return i18n::tr("Original version, subtitled");
-    case LanguageVersion::Dubbed:
-      return i18n::tr("Dubbed in my language");
-    case LanguageVersion::Custom:
-      return i18n::tr("Custom (Advanced)");
-  }
-  return "";
 }
 
 const char* rank_title(std::size_t rank) {
@@ -82,33 +69,36 @@ const char* rank_title(std::size_t rank) {
 
 void simple_languages(std::string& own, LanguageVersion& version,
                       std::vector<media::LanguagePreset>& presets) {
-  const FieldRoom room({i18n::tr("My language"), i18n::tr("I prefer")});
   const std::string& own_default = panel::defaults().own_language;
   bool own_changed = false;
+  if (panel::group_open()) panel::cell();  // side by side in the menu
   {
     const panel::BoldIf bold(own != own_default);
-    own_changed = language_combo(i18n::tr("My language"), nullptr, own, false);
+    own_changed = language_list(panel::left(i18n::tr("My language")).c_str(), nullptr, own, false);
   }
   own_changed = panel::reset_on_right_click(own, own_default) || own_changed;
   panel::tip(
       i18n::tr("My language"),
       i18n::tr("The language of your subtitles, or of the dub. Recommended: the default, which is the system "
                "language if the list has it, otherwise English."));
+  if (panel::group_open()) panel::cell();
   LanguageVersion picked = version;
   constexpr LanguageVersion kDefaultVersion = LanguageVersion::Original;
-  if (panel::combo(i18n::tr("I prefer"), version_label(version), version != kDefaultVersion)) {
-    for (const LanguageVersion choice : {LanguageVersion::Original, LanguageVersion::Dubbed}) {
-      if (panel::option(version_label(choice), choice == version)) picked = choice;
-    }
-    ImGui::EndCombo();
-  }
-  panel::reset_on_right_click(picked, kDefaultVersion);
-  panel::tip(
-      i18n::tr("I prefer"),
-      i18n::tr("Original version: the audio the file marks as original, else Japanese, else Chinese, "
-               "with subtitles in your language, else Japanese with English subtitles, else your dub.\n"
-               "Dubbed: your language without subtitles, else the original version.\n"
-               "Recommended: original version."));
+  const std::array<panel::Option<LanguageVersion>, 3> versions{{
+      {.value = LanguageVersion::Original,
+       .name = i18n::tr("Original, subtitled"),
+       .text =
+           i18n::tr("The audio the file marks as original, else Japanese, else Chinese, with subtitles in "
+                    "your language, else Japanese with English subtitles, else your dub.")},
+      {.value = LanguageVersion::Dubbed,
+       .name = i18n::tr("Dubbed"),
+       .text = i18n::tr("The audio in your language without subtitles, else the original version.")},
+      {.value = LanguageVersion::Custom, .name = i18n::tr("Custom")},
+  }};
+  // The third one is a state, not a choice: the tracks set one by one in Advanced.
+  panel::choice(i18n::tr("I prefer"), picked, kDefaultVersion,
+                std::span(versions).first(version == LanguageVersion::Custom ? 3 : 2),
+                {.body = i18n::tr("Which tracks play when a file opens. Recommended: original version.")});
   if (picked != version || (own_changed && version != LanguageVersion::Custom)) {
     version = picked;
     presets = language_presets_for(own, version);
@@ -118,71 +108,76 @@ void simple_languages(std::string& own, LanguageVersion& version,
         i18n::tr("Tracks chosen one by one in Advanced. Pick a version to go back to the automatic choice."));
 }
 
+namespace {
+
+// The two arrows that move a choice up or down without entering everything again.
+bool move_arrows(std::vector<media::LanguagePreset>& presets, std::size_t rank, std::size_t filled) {
+  const float side = ImGui::GetFrameHeight();
+  bool moved = false;
+  const auto arrow = [&](const char* id, ImGuiDir direction, int step, const char* name, const char* what) {
+    ImGui::BeginDisabled(!can_move_choice(rank, step, filled));
+    if (ImGui::ArrowButtonEx(id, direction, {side, side})) {
+      std::swap(presets[rank], presets[rank + static_cast<std::size_t>(step)]);
+      moved = true;
+    }
+    panel::tip(name, what);
+    ImGui::EndDisabled();
+  };
+  arrow("##up", ImGuiDir_Up, -1, i18n::tr("Move up"), i18n::tr("Tries this choice before the one above it."));
+  ImGui::SameLine(0.0F, 4.0F * theme::unit());
+  arrow("##down", ImGuiDir_Down, 1, i18n::tr("Move down"),
+        i18n::tr("Tries this choice after the one below it."));
+  return moved;
+}
+
+}  // namespace
+
+// The five choices in one table, a line each: their order is read from top to bottom.
 void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& version) {
-  // The five choices shown, even when the file keeps fewer: the kept list only changes on a choice, otherwise
+  // The five lines shown, even when the file keeps fewer: the kept list only changes on a choice, otherwise
   // opening the page would count as a change ("Undo" would light up).
   std::vector<media::LanguagePreset> presets = kept;
   presets.resize(limits::kLanguagePresets);
   const std::size_t filled = std::min(kept.size(), presets.size());
+  section(i18n::tr("Tracks, in order of preference"));
+  if (!ImGui::BeginTable("##tracks", 4, ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX))
+    return;
+  ImGui::TableSetupColumn("##rank", ImGuiTableColumnFlags_WidthFixed);
+  ImGui::TableSetupColumn("##audio", ImGuiTableColumnFlags_WidthStretch, 1.3F);
+  ImGui::TableSetupColumn("##subtitles", ImGuiTableColumnFlags_WidthStretch, 1.0F);
+  ImGui::TableSetupColumn("##order", ImGuiTableColumnFlags_WidthFixed);
+  ImGui::TableNextRow();
+  ImGui::TableSetColumnIndex(1);
+  note(i18n::tr("Audio"));
+  ImGui::TableSetColumnIndex(2);
+  note(i18n::tr("Subtitles"));
   bool any = false;
-  // The five choices in boxes two by two.
-  if (!panel::begin_boxes()) return;
   for (std::size_t rank = 0; rank < presets.size(); ++rank) {
     ImGui::PushID(static_cast<int>(rank));
-    panel::next_box();
-    section(rank_title(rank));
-    const ImVec2 rule_min = ImGui::GetItemRectMin();  // without boxes (the assistant), the title's rule
-    const ImVec2 rule_max = ImGui::GetItemRectMax();
-    const bool boxed = panel::group_open();
-    const FieldRoom room({i18n::tr("Audio language"), i18n::tr("Subtitle language")});
-    bool changed =
-        language_combo(i18n::tr("Audio language"), i18n::tr("From the file"), presets[rank].audio, true);
+    panel::note_row(rank_title(rank));
+    ImGui::TableNextRow();
+    ImGui::TableSetColumnIndex(0);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(rank_title(rank));
+    ImGui::TableSetColumnIndex(1);
+    ImGui::SetNextItemWidth(-1.0F);
+    bool changed = language_list("##audio", i18n::tr("From the file"), presets[rank].audio, true);
     panel::tip(
         i18n::tr("Audio language"),
         i18n::tr("Picked when a file opens: the first choice whose audio and subtitles are both in the "
                  "file. Change the current track from the bar."));
-    changed |=
-        language_combo(i18n::tr("Subtitle language"), i18n::tr("None"), presets[rank].subtitles, false);
+    ImGui::TableSetColumnIndex(2);
+    ImGui::SetNextItemWidth(-1.0F);
+    changed |= language_list("##subtitles", i18n::tr("None"), presets[rank].subtitles, false);
     panel::tip(i18n::tr("Subtitle language"),
                i18n::tr("Picked when a file opens. Change the current track from the bar."));
-    panel::end_group();  // the section's box opens its own child window: it closes before PopID
-    // Reordering without entering everything again: two arrows placed on the box's top rule, on the right, as
-    // its title is on the left, or at the end of the title's line without boxes; they take no line.
-    const float side = ImGui::GetFrameHeight() * 0.8F;
-    const ImGuiStyle& style = ImGui::GetStyle();
-    const ImVec2 box_min = ImGui::GetItemRectMin();
-    const ImVec2 box_max = ImGui::GetItemRectMax();
-    const ImVec2 after = ImGui::GetCursorScreenPos();
-    const float both = (2.0F * side) + style.ItemSpacing.x;
-    const float title_y = rule_min.y - style.ItemSpacing.y - (ImGui::GetFontSize() * 0.5F);
-    ImGui::SetCursorScreenPos(
-        boxed ? ImVec2(box_max.x - both - (10.0F * side / 16.0F), box_min.y - (side * 0.5F))
-              : ImVec2(rule_max.x - both, title_y - (side * 0.5F)));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0F, 0.0F});
-    ImGui::BeginDisabled(!can_move_choice(rank, -1, filled));
-    if (ImGui::ArrowButtonEx("##up", ImGuiDir_Up, {side, side})) {
-      std::swap(presets[rank], presets[rank - 1]);
-      changed = true;
-    }
-    panel::tip(i18n::tr("Move up"), i18n::tr("Tries this choice before the one above it."));
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!can_move_choice(rank, 1, filled));
-    if (ImGui::ArrowButtonEx("##down", ImGuiDir_Down, {side, side})) {
-      std::swap(presets[rank], presets[rank + 1]);
-      changed = true;
-    }
-    panel::tip(i18n::tr("Move down"), i18n::tr("Tries this choice after the one below it."));
-    ImGui::EndDisabled();
-    ImGui::PopStyleVar();
-    // The cursor goes back under the box or the fields, as if the arrows were not there.
-    ImGui::SetCursorScreenPos({after.x, box_max.y});
-    ImGui::Dummy({0.0F, 0.0F});
+    ImGui::TableSetColumnIndex(3);
+    changed |= move_arrows(presets, rank, filled);
     if (changed) version = LanguageVersion::Custom;
     any |= changed;
     ImGui::PopID();
   }
-  panel::end_boxes();
+  ImGui::EndTable();
   if (any) kept = without_padding(std::move(presets));
 }
 
@@ -198,11 +193,11 @@ std::vector<media::LanguagePreset> without_padding(std::vector<media::LanguagePr
 }
 
 void languages_page(PlaySettings& d) {
-  if (!panel::begin_boxes()) return;
-  panel::next_box();
   section(i18n::tr("Languages"));
-  simple_languages(d.own_language, d.language_version, d.language_presets);
-  panel::end_boxes();
+  if (panel::begin_grid("##languages")) {
+    simple_languages(d.own_language, d.language_version, d.language_presets);
+    panel::end_grid();
+  }
   panel::advanced_header();
   track_choices(d.language_presets, d.language_version);
 }

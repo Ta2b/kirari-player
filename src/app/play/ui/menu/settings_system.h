@@ -61,13 +61,12 @@ void take_finished(SystemNote& last);
 void take_finished(UpdateNote& note);
 // The Interface box: language, size, font, accent, animations, taken live.
 void language_section(PlaySettings& d, FontPicker& fonts);
-// The interface language list: System (the computer's), English, Français. code: the setting ("system", "en",
-// "fr"); empty shows as System. modified: written in bold, like the menu's settings away from their default.
-// True when another one is chosen.
-bool interface_language_combo(const char* label, std::string& code, bool modified = false);
+// The interface language: System (the computer's), English, Français. code: the setting ("system", "en",
+// "fr"); empty shows as System. True when another one is chosen.
+bool interface_language_choice(const char* label, std::string& code, const std::string& reference);
 // The theme and the accent colour, taken live (the menu and the assistant).
 void theme_combo(UiTheme& theme);
-void accent_combo(AccentColor& color);
+void accent_choice(AccentColor& color);
 // playing: a video is open behind the menu; a download then goes slowly, and the unpacking waits for the
 // closing.
 void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, UpdateNote& note);

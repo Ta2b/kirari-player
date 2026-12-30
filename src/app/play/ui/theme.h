@@ -4,10 +4,11 @@
 // behind.
 //
 // References: Classic is Kirari's own, drawn from its logo (navy steps, a cyan accent); Fluent, Windows 11's
-// Media Player and Settings (WinUI 3 brushes); Material, Material 3 expressive, its tonal palettes computed
-// from each accent; Minimal, mpv's uosc; Adwaita, GNOME's Showtime and preferences (libadwaita named
-// colours); Salon, a television interface read from three metres; MacOS, Apple's QuickTime Player
-// before its glass; Glass, Apple's Liquid Glass; Breeze, KDE's Breeze Dark.
+// Media Player and WinUI 3's settings pages; Material, Material 3 expressive and YouTube's player, its tonal
+// palettes computed from each accent; Minimal, mpv's uosc; Adwaita, GNOME's Showtime and preferences
+// (libadwaita named colours); Salon, Netflix on a television since its 2025 redesign; MacOS, macOS 15: its
+// QuickTime Player, System Settings and Control Centre; Glass, macOS 27's Liquid Glass: the player of the TV
+// app, System Settings and Control Centre; Breeze, KDE's Breeze Dark.
 //
 // Saturated colours and opaque backgrounds everywhere: a player is watched in the dark, next to a bright
 // image.
@@ -76,11 +77,11 @@ enum class Rows : std::uint8_t {
 };
 // Of the menu over a video. Edge: a sheet over the whole height at the right, the bar beside it.
 enum class Place : std::uint8_t { Side, Edge, Centre, Full };
-enum class Mark : std::uint8_t { Fill, Bar, Outline };  // of the current item, besides its background
+enum class Mark : std::uint8_t { Fill, Bar };  // of the current item, besides its background
 enum class Toggle : std::uint8_t { Box, Switch, Dot };
 // What closes the menu: a cross at the right of its strip, bare or on a disc, macOS's lights over the column,
-// an arrow before its title, or the cross of a window's title bar.
-enum class Close : std::uint8_t { Cross, Disc, Lights, Back, Window };
+// an arrow before its title, or the cross of a window's title bar, KWin's or Windows'.
+enum class Close : std::uint8_t { Cross, Disc, Lights, Back, Window, Caption };
 // Where undo and redo stand: at either end of the page's strip, under the column, or under the page.
 enum class UndoAt : std::uint8_t { Header, Start, Side, Foot };
 
@@ -104,17 +105,21 @@ struct SwitchShape {
 struct SliderShape {
   float rail = 3.0F;
   float knob = 10.0F;
-  float inner = 0.0F;    // the accent disc in the middle of the knob
-  bool filled = false;   // the rail takes the accent up to the knob
-  bool accented = true;  // the knob takes the accent
-  float edge = 0.0F;     // the knob's outline
-  ImVec4 knob_color;     // when it does not take the accent
+  float knob_width = 0.0F;  // 0: a disc
+  float knob_gap = 0.0F;    // the rail stops this far from the knob, on both sides
+  float inner = 0.0F;       // the accent disc in the middle of the knob
+  bool filled = false;      // the rail takes the accent up to the knob
+  bool accented = true;     // the knob takes the accent
+  bool neutral = false;     // filled in the text's colour, not in the accent
+  float edge = 0.0F;        // the knob's outline
+  ImVec4 knob_color;        // when it does not take the accent
   ImVec4 knob_edge;
+
+  float grab() const { return knob_width > 0.0F ? knob_width : knob; }
 };
 
 // Two or three choices side by side. gap 0 and a track: one control cut in parts.
 struct SegmentShape {
-  bool fill = false;  // the parts share the whole width; otherwise each has its text's
   float gap = 8.0F;
   float pad = 0.0F;        // between the track's edge and the parts
   float round = 6.0F;      // of the track
@@ -124,6 +129,7 @@ struct SegmentShape {
   ImVec4 rest;
   ImVec4 lit;
   ImVec4 on_lit;
+  ImVec4 off = {};  // the names of the other parts, the text's colour without
 };
 
 // What floats over the video: "Skip opening", and the corners of the short messages.
@@ -205,17 +211,21 @@ struct Look {
   bool tips_beside = false;   // the tooltip's text in a pane at the right (Full)
   bool blocks = false;        // the column and the page are two blocks, nothing between them
   bool strong_headings = true;
-  bool chevron = true;       // of the lists: a chevron from the icon font, not ImGui's arrow
-  bool updown = false;       // the chevron points both ways
-  bool flat_lists = false;   // a list shows its frame under the pointer only
-  float list_least = 0.0F;   // the least width of a list in a row
-  float group_edge = 0.0F;   // the outline of a group of rows
-  bool tiles = false;        // the pages' icons on coloured tiles
-  float side_inset = 0.0F;   // the column is a pane laid in the window, this far from its edges
-  bool list_rules = false;   // rules between the blocks of pages
-  bool block_names = false;  // or their names
-  float block_gap = 0.0F;    // or a blank
-  float scrim = 0.0F;        // how much the video darkens behind the menu
+  bool chevron = true;         // of the lists: a chevron from the icon font, not ImGui's arrow
+  bool updown = false;         // the chevron points both ways
+  bool flat_lists = false;     // a list shows its frame under the pointer only
+  float list_least = 0.0F;     // the least width of a list in a row
+  float group_edge = 0.0F;     // the outline of a group of rows
+  bool tiles = false;          // the pages' icons on coloured tiles
+  bool chosen_strong = false;  // the current page's name in the weight of the titles
+  bool page_trail = false;     // buttons back and forth through the pages seen, before the title
+  bool capsules = false;       // the buttons of the strip gathered in capsules
+  bool menu_check = false;     // a tick before the current line of a menu over the video, not a background
+  bool toggle_words = false;   // "On" or "Off" beside a switch
+  bool list_rules = false;     // rules between the blocks of pages
+  bool block_names = false;    // or their names
+  float block_gap = 0.0F;      // or a blank
+  float scrim = 0.0F;          // how much the video darkens behind the menu
   // What the picture shows through: the playback bar's panels, the lists and menus, the settings window.
   Pane bar;
   Pane menus;

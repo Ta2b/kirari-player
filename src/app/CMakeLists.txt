@@ -50,9 +50,9 @@ kirari_add_module(app
     play/screen/placebo_wayland.cpp play/screen/ring_watcher.cpp play/screen/system_peak.cpp play/screen/vulkan_share.cpp
     play/screen/wayland_activation.cpp play/screen/wayland_output.cpp play/screen/window_vrr.cpp
     # ui/: what is drawn (controls, home screen, wizard, visible errors)
-    play/ui/build_progress.cpp play/ui/build_history.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/bar_layout.cpp play/ui/ellipsis.cpp play/ui/field_room.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp play/ui/theme.cpp play/ui/motion.cpp play/ui/window_motion.cpp play/ui/window_tip.cpp play/ui/hover_ink.cpp play/ui/button_motion.cpp
-    play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/wizard_screens.cpp play/ui/calibration_run.cpp play/ui/calibration_screen.cpp play/ui/home_screen.cpp play/ui/update_screen.cpp
-    play/ui/home_display.cpp play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/series_heading.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/card_button.cpp play/ui/next_card.cpp play/ui/series_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/calibration_view.cpp play/ui/ui.cpp play/ui/font_loader.cpp play/ui/ui_fonts.cpp
+    play/ui/build_progress.cpp play/ui/build_history.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/bar_layout.cpp play/ui/ellipsis.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp play/ui/theme.cpp play/ui/motion.cpp play/ui/window_motion.cpp play/ui/window_tip.cpp play/ui/hover_ink.cpp play/ui/button_motion.cpp
+    play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/screen_frame.cpp play/ui/wizard_screens.cpp play/ui/calibration_run.cpp play/ui/calibration_screen.cpp play/ui/home_screen.cpp play/ui/update_screen.cpp
+    play/ui/home_display.cpp play/ui/home_recent.cpp play/ui/series_heading.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/card_button.cpp play/ui/next_card.cpp play/ui/series_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/calibration_view.cpp play/ui/ui.cpp play/ui/font_loader.cpp play/ui/ui_fonts.cpp
     play/ui/wizard.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
     play/ui/theme_designs.cpp play/ui/theme_icons.cpp play/ui/glass_shape.cpp play/ui/glass_windows.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Inter.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Roboto.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Geist.cpp"
@@ -63,7 +63,7 @@ kirari_add_module(app
     "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_breeze.cpp"
     # ui/home/: the home page of each theme
     play/ui/home/home_page.cpp play/ui/home/home_stills.cpp play/ui/home/home_fluent.cpp play/ui/home/home_material.cpp
-    play/ui/home/home_minimal.cpp play/ui/home/home_adwaita.cpp play/ui/home/home_salon.cpp play/ui/home/home_glass.cpp
+    play/ui/home/home_minimal.cpp play/ui/home/home_adwaita.cpp play/ui/home/home_classic.cpp play/ui/home/home_salon.cpp play/ui/home/home_glass.cpp
     play/ui/home/home_breeze.cpp
     # ui/overlay/: the playback bar of each theme
     play/ui/overlay/acts.cpp play/ui/overlay/overlay.cpp play/ui/overlay/parts.cpp
@@ -72,7 +72,7 @@ kirari_add_module(app
     play/ui/overlay/adwaita.cpp play/ui/overlay/salon.cpp play/ui/overlay/breeze.cpp play/ui/overlay/macos.cpp play/ui/overlay/glass.cpp
     # ui/menu/: the settings menu
     play/ui/menu/close_button.cpp play/ui/menu/color_field.cpp play/ui/menu/font_field.cpp play/ui/menu/panel_size.cpp
-    play/ui/menu/panel_fields.cpp play/ui/menu/panel_rows.cpp play/ui/menu/panel_tip.cpp play/ui/menu/panel_toggle.cpp
+    play/ui/menu/panel_choice.cpp play/ui/menu/panel_fields.cpp play/ui/menu/panel_rows.cpp play/ui/menu/panel_tip.cpp play/ui/menu/panel_toggle.cpp
     play/ui/menu/settings_calibration.cpp
     play/ui/menu/settings_chain_tabs.cpp play/ui/menu/settings_color_tabs.cpp play/ui/menu/settings_engines.cpp
     play/ui/menu/settings_export.cpp play/ui/menu/settings_history.cpp play/ui/menu/settings_languages.cpp

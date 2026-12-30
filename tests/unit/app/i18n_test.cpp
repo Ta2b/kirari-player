@@ -282,7 +282,7 @@ TEST_CASE("i18n: every name kept in a table of the interface has its French", "[
   for (const i18n::Entry& entry : i18n::french_entries()) known.insert(entry.english);
   // The products keep their name; tr() does not receive them.
   const std::set<std::string_view> products{"Anime4K", "ArtCNN", "AnimeJaNai"};
-  std::set<std::string_view> tables{"kPages", "kLanguages", "kHeights", "kModes", "kFrequencies", "kEngines"};
+  std::set<std::string_view> tables{"kPages", "kLanguages", "kHeights", "kEngines"};
   for (const auto& file : interface_sources()) {
     const std::string code = without_comments(read_file(file));
     const std::string path = file.generic_string();
@@ -333,14 +333,14 @@ TEST_CASE("i18n: a recommended choice has in French the name its list gives it",
   CHECK(checked > 0);
 }
 
-// "Interpolation : Désactivée": the settings whose French name is feminine have their own key.
+// "Netteté : Désactivée", "Moteur : Aucun": the settings whose French name asks for another word have their
+// own key.
 TEST_CASE("i18n: in French, a choice agrees with the setting it belongs to", "[i18n]") {
   const FrenchUi french;
   CHECK(i18n::tr_view("Off") == "Désactivé");
-  for (const std::string_view setting : {"interpolation", "sharpness", "stabilization"}) {
-    INFO(setting);
-    CHECK(i18n::tr_view("Off##" + std::string(setting)) == "Désactivée##" + std::string(setting));
-  }
+  CHECK(i18n::tr_view("Off##sharpness") == "Désactivée##sharpness");
+  CHECK(i18n::tr_view("Off##stabilization") == "Aucune##stabilization");
+  CHECK(i18n::tr_view("Off##engine") == "Aucun##engine");
 }
 
 TEST_CASE("i18n: comments are left out of the scan, literals are kept whole", "[i18n]") {
