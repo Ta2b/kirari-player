@@ -41,6 +41,7 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
                   const std::optional<ListAccount>& account) {
   ImGui::PushID(static_cast<int>(service));
   const bool anilist = service == ListService::AniList;
+  if (panel::rows_open()) panel::next_row();
   if (account) {
     note(i18n::tr_format("Connected as {}.", account->user));
     panel::same_line_if_fits(i18n::tr("Disconnect"));
@@ -71,7 +72,10 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
       lists.job->cancel();
     }
   } else {
-    if (panel::button(anilist ? i18n::tr("Connect AniList") : i18n::tr("Connect MyAnimeList"))) {
+    const char* connect = anilist ? i18n::tr("Connect AniList") : i18n::tr("Connect MyAnimeList");
+    if (panel::rows_open())
+      panel::row_name(anilist ? "AniList" : "MyAnimeList", panel::button_width(connect));
+    if (panel::button(connect)) {
       if (anilist) {
         lists.anilist_opened = true;
         SDL_OpenURL(anilist_login_url().c_str());
@@ -80,7 +84,7 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
       }
     }
     panel::tip(
-        anilist ? i18n::tr("Connect AniList") : i18n::tr("Connect MyAnimeList"),
+        connect,
         i18n::tr("Opens the page of the service in your browser, where you allow Kirari to update your "
                  "list. Kirari keeps the key it gets in its settings folder, readable by your account "
                  "only; Disconnect forgets it."));
@@ -105,12 +109,12 @@ void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   panel::check(
       i18n::tr("Update my AniList list"), d.anilist_list, panel::defaults().anilist_list,
       {.body = i18n::tr(
-           "When you reach 85% of an episode, having watched at least 2 minutes of it (less if it is "
-           "short), its number goes to your AniList list (never backwards: an episode watched again changes "
-           "nothing). Each series of a folder is asked once, on a small card at the top left. Recommended: "
+           "At 85% of an episode, its number goes to your AniList list. At least 2 minutes of it must have "
+           "been watched (less if it is short), and an episode watched again changes nothing. Each series of "
+           "a folder is asked once, on a small card at the top left. Recommended: "
            "off, it uses the Internet."),
        .unavailable = accounts.anilist ? std::string_view() : i18n::tr("Connect AniList first.")});
-  ImGui::Spacing();
+  if (!panel::rows_open()) ImGui::Spacing();
   account_line(ListService::MyAnimeList, lists, state, accounts.mal);
   panel::check(i18n::tr("Update my MyAnimeList list"), d.mal_list, panel::defaults().mal_list,
                {.body = i18n::tr("The same for MyAnimeList, with the series found on AniList. Recommended: "
@@ -149,9 +153,9 @@ void online_page(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   panel::check(
       i18n::tr("Ask AnimeThemes"), d.animethemes, panel::defaults().animethemes,
       {.body = i18n::tr(
-           "When the chapters and AniSkip do not give them, the player downloads the opening and ending "
-           "music of the series from AnimeThemes (a few MB each) and finds it in the sound of the "
-           "episode, before it compares episodes. Only the "
+           "Finds them by their music, when the chapters and AniSkip do not give them. The player "
+           "downloads the opening and ending of the series from AnimeThemes (a few MB each) and looks for "
+           "them in the sound of the episode, before it compares episodes. Only the "
            "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
            "Recommended: off, it uses the Internet.")});
   section(i18n::tr("Discord"));

@@ -153,15 +153,15 @@ constexpr std::array kSettingsPages{
           "AniSkip ; rien d'autre ne sort de l'ordinateur. Recommandé : désactivé, il passe par Internet."},
     Entry{"Ask AnimeThemes", "Demander à AnimeThemes"},
     Entry{
-        "When the chapters and AniSkip do not give them, the player downloads the opening and ending music "
+        "Finds them by their music, when the chapters and AniSkip do not give them. The player downloads the "
+        "opening and ending of the series from AnimeThemes (a few MB each) and looks for them in the sound "
         "of "
-        "the series from AnimeThemes (a few MB each) and finds it in the sound of the episode, before it "
-        "compares episodes. Only the series title (to "
+        "the episode, before it compares episodes. Only the series title (to "
         "AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. Recommended: off, it uses "
         "the Internet.",
-        "Quand les chapitres et AniSkip ne les donnent pas, le lecteur télécharge la musique de l'opening et "
-        "de l'ending de la série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de "
-        "l'épisode, avant de comparer les épisodes. Seuls le "
+        "Les retrouve par leur musique, quand les chapitres et AniSkip ne les donnent pas. Le lecteur "
+        "télécharge l'opening et l'ending de la série depuis AnimeThemes (quelques Mo chacun) et les cherche "
+        "dans le son de l'épisode, avant de comparer les épisodes. Seuls le "
         "titre de la série (vers AniList) et son numéro MyAnimeList (vers AnimeThemes) sortent de "
         "l'ordinateur. Recommandé : désactivé, il passe par Internet."},
     Entry{"Show what I watch", "Montrer ce que je regarde"},
@@ -175,13 +175,13 @@ constexpr std::array kSettingsPages{
           "tard. Recommandé : désactivé, vos amis le voient."},
     Entry{"Anime lists", "Listes d'anime"},
     Entry{"Update my AniList list", "Mettre à jour ma liste AniList"},
-    Entry{"When you reach 85% of an episode, having watched at least 2 minutes of it (less if it is short), "
-          "its number goes to your AniList list (never backwards: an episode watched again changes nothing). "
-          "Each series of a folder is asked once, on a small card at the top left. Recommended: off, it uses "
+    Entry{"At 85% of an episode, its number goes to your AniList list. At least 2 minutes of it must have "
+          "been watched (less if it is short), and an episode watched again changes nothing. Each series of "
+          "a folder is asked once, on a small card at the top left. Recommended: off, it uses "
           "the Internet.",
-          "Quand vous arrivez à 85 % d'un épisode, après en avoir regardé au moins 2 minutes (moins s'il est "
-          "court), son numéro part dans votre liste AniList (jamais en arrière : un épisode revu ne change "
-          "rien). Chaque série d'un dossier est demandée une fois, sur une petite carte en haut à gauche. "
+          "À 85 % d'un épisode, son numéro part dans votre liste AniList. Il faut en avoir regardé au moins "
+          "2 minutes (moins s'il est court), et un épisode revu ne change rien. Chaque série d'un dossier "
+          "est demandée une fois, sur une petite carte en haut à gauche. "
           "Recommandé : désactivé, il passe par Internet."},
     Entry{"Connect AniList first.", "Connectez d'abord AniList."},
     Entry{"Update my MyAnimeList list", "Mettre à jour ma liste MyAnimeList"},

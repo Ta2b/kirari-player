@@ -56,7 +56,7 @@ bool reset_on_right_click(T& value, const T& reference, const char* popup = null
 // lists choice does not cover (computed choices, extra entries). Followed by reset_on_right_click.
 inline bool combo(const char* label, const char* preview, bool modified, ImGuiComboFlags flags = 0) {
   const BoldIf bold(modified);
-  return begin_combo(left(label).c_str(), preview, flags);
+  return begin_combo(left(label, preview).c_str(), preview, flags);
 }
 
 // The reason for greying when ok is false, otherwise nothing: Tip::unavailable.
@@ -74,7 +74,7 @@ inline bool check(const char* label, bool& value, bool reference, const Tip& tip
   {
     const BoldIf bold(value != reference);
     const GreyIfDisabled grey;
-    changed = rows_open() ? switch_row(label, value) : checkbox(label, &value);
+    changed = checkbox(label, &value);
   }
   ImGui::EndDisabled();
   if (!disabled) changed = reset_on_right_click(value, reference) || changed;
@@ -103,9 +103,13 @@ inline void slider_ends(const char* low, const char* high) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
   draw->AddText(font, size, ImVec2(lo.x, hi.y), color, low, low_end);
   if (right >= after_low) draw->AddText(font, size, ImVec2(right, hi.y), color, high, high_end);
+  if (rows_open()) {  // beside the name and its description, which may already be lower
+    float& next = ImGui::GetCurrentWindow()->DC.CursorPos.y;
+    next = std::max(next, hi.y + size + ImGui::GetStyle().ItemSpacing.y);
+    return;
+  }
   // The small line belongs to its rail: the next setting comes as close as after another one.
-  const float tuck = rows_open() ? 0.0F : ImGui::GetStyle().ItemSpacing.y * 0.75F;
-  ImGui::Dummy(ImVec2(0.0F, std::max(size - tuck, 1.0F)));
+  ImGui::Dummy(ImVec2(0.0F, std::max(size - ImGui::GetStyle().ItemSpacing.y * 0.75F, 1.0F)));
 }
 
 // --- One choice among several ---

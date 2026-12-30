@@ -88,17 +88,33 @@ void draw_slider(ImVec2 rail_min, ImVec2 rail_max, float ratio, float grab, bool
   }
 }
 
+namespace {
+
+float list_sign() {
+  return (theme::look().updown ? 12.0F : 16.0F) * theme::unit();
+}
+
+float around_list() {
+  return 2.0F * ImGui::GetStyle().FramePadding.x + list_sign() + 6.0F * theme::unit();
+}
+
+}  // namespace
+
+float list_width(const char* preview) {
+  return std::ceil(ImGui::CalcTextSize(preview, nullptr, true).x + around_list());
+}
+
 bool themed_combo(const char* id, const std::string& preview, ImGuiComboFlags flags) {
   const theme::Look& look = theme::look();
   const float u = theme::unit();
   const ImGuiStyle& style = ImGui::GetStyle();
-  const float sign = look.updown ? 12.0F * u : 16.0F * u;
-  const float around = 2.0F * style.FramePadding.x + sign + 6.0F * u;
+  const float sign = list_sign();
+  const float around = around_list();
   ImGuiWindow* window = ImGui::GetCurrentWindow();
   float width = ImGui::CalcItemWidth();
   if (rows_open() && ImGui::GetCurrentTable() == nullptr) {  // in a table, it fills its cell
     const float room = std::max(ImGui::GetContentRegionAvail().x, 1.0F);
-    width = std::min(std::max(ImGui::CalcTextSize(preview.c_str()).x + around, look.list_least * u), room);
+    width = std::min(std::max(list_width(preview.c_str()), look.list_least * u), room);
     ImGui::SetCursorScreenPos({window->DC.CursorPos.x + room - width, window->DC.CursorPos.y});
   }
   const std::string shown = ellipsize(preview, width - around);

@@ -12,6 +12,9 @@ namespace kirari::app::play::panel {
 // ImGui's own grab, half of which the knob keeps from each end.
 void draw_slider(ImVec2 rail_min, ImVec2 rail_max, float ratio, float grab, bool hovered, bool held);
 
+// The width a list needs to show this choice whole.
+float list_width(const char* preview);
+
 // A list as BeginCombo opens it, as wide as its current choice in a row. Closed by ImGui::EndCombo.
 bool themed_combo(const char* id, const std::string& preview, ImGuiComboFlags flags);
 

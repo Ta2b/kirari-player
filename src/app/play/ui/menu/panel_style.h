@@ -112,6 +112,7 @@ inline bool button(const char* label) {
   return ImGui::Button(label_width(label) <= room + kPixel ? label : broken_label(label, room).c_str());
 }
 inline bool checkbox(const char* label, bool* value) {
+  if (rows_open()) return switch_row(label, *value);
   const float room = ImGui::GetContentRegionAvail().x - toggle_size().x -
                      ImGui::GetStyle().ItemInnerSpacing.x - 2.0F * theme::unit();
   const std::string shown = label_width(label) <= room + kPixel ? label : broken_label(label, room);
@@ -295,15 +296,16 @@ inline void rename_row(const char* name) {
 
 // A field's label on the left, in a column as in Dolphin, and the field right after: returns the hidden
 // identifier to pass to the widget, `panel::begin_combo(panel::left(label).c_str(), …)`. The same in a box
-// and in the assistant.
-inline std::string left(const char* label) {
+// and in the assistant. preview: the choice a list will show, for a row to give it more room when it is long.
+inline std::string left(const char* label, const char* preview = nullptr) {
   note_row(label);
   if (ImGui::GetIO().UserData == nullptr) return label;
   const std::string_view whole(label);
   const std::string shown = french_spaces(std::string(whole.substr(0, whole.find("##"))));
   if (rows_open()) {
     next_row();
-    row_name(shown, field_width());
+    const float wanted = preview != nullptr ? list_width(preview) : 0.0F;
+    row_name(shown, std::max(field_width(), std::min(wanted, row_width() * 0.68F)));
     ImGui::SetNextItemWidth(-1.0F);
     return "##" + std::string(whole);
   }
@@ -322,7 +324,17 @@ inline std::string left(const std::string& label) {
 }
 // A combo box, its label on the left (left).
 inline bool combo(const char* label, const char* preview) {
-  return begin_combo(left(label).c_str(), preview);
+  return begin_combo(left(label, preview).c_str(), preview);
+}
+
+// The button that brings a whole group back to its defaults. In rows, a row of its own that says so: under
+// the last setting, it looked like that setting's.
+inline bool group_reset(const char* name, const char* button_label) {
+  if (rows_open()) {
+    next_row();
+    row_name(french_spaces(name), button_width(button_label));
+  }
+  return button(button_label);
 }
 
 // A line of a combo box (ImGui::Selectable). ImGui's hover took the accent tint of the selected line, barely

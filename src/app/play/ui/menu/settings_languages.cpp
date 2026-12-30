@@ -33,7 +33,9 @@ std::string language_label(std::string_view tag) {
 // no empty value), the original marked by the file if `original`, otherwise one of the menu's languages. id:
 // the list's, its label already written. True when the choice changes.
 bool language_list(const char* id, const char* none_label, std::string& tag, bool original) {
-  const std::string current = tag.empty() && none_label != nullptr ? none_label : language_label(tag);
+  std::string current = tag.empty() && none_label != nullptr ? none_label : language_label(tag);
+  if (tag == media::kOriginalAudio && panel::list_width(current.c_str()) > ImGui::CalcItemWidth())
+    current = i18n::tr("Original");  // the open list says who marks it
   if (!panel::begin_combo(id, current.c_str())) return false;
   const std::string before = tag;
   if (none_label != nullptr && panel::option(none_label, tag.empty())) tag.clear();
@@ -141,14 +143,14 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
   if (!ImGui::BeginTable("##tracks", 4, ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX))
     return;
   ImGui::TableSetupColumn("##rank", ImGuiTableColumnFlags_WidthFixed);
-  ImGui::TableSetupColumn("##audio", ImGuiTableColumnFlags_WidthStretch);
-  ImGui::TableSetupColumn("##subtitles", ImGuiTableColumnFlags_WidthStretch);
+  ImGui::TableSetupColumn("##audio", ImGuiTableColumnFlags_WidthStretch, 1.3F);
+  ImGui::TableSetupColumn("##subtitles", ImGuiTableColumnFlags_WidthStretch, 1.0F);
   ImGui::TableSetupColumn("##order", ImGuiTableColumnFlags_WidthFixed);
   ImGui::TableNextRow();
   ImGui::TableSetColumnIndex(1);
-  note(i18n::tr("Audio language"));
+  note(i18n::tr("Audio"));
   ImGui::TableSetColumnIndex(2);
-  note(i18n::tr("Subtitle language"));
+  note(i18n::tr("Subtitles"));
   bool any = false;
   for (std::size_t rank = 0; rank < presets.size(); ++rank) {
     ImGui::PushID(static_cast<int>(rank));

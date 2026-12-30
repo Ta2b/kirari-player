@@ -194,6 +194,9 @@ constexpr std::array kMenuTexts{
           "davantage ; plus bas, ils restent proches de la source. 0 : le rendu de référence ; −100 : "
           "aucun ; 100 : doublés. Recommandé : 0."},
     Entry{"Defaults##couleurs", "Par défaut##couleurs"},
+    Entry{"Reset the colors", "Remettre les couleurs"},
+    Entry{"Reset the brightness", "Remettre la luminosité"},
+    Entry{"Reset the LUTs", "Remettre les LUT"},
     Entry{"For an HDR output (Video > General).", "Pour une sortie HDR (Vidéo > Général)."},
     Entry{"Image", "Image"},
     Entry{"LUT", "LUT"},
@@ -364,6 +367,10 @@ constexpr std::array kMenuTexts{
           "s'arrêtent au bord de l'image. Les lignes que le fichier place ailleurs, comme les panneaux, ne "
           "bougent pas. Recommandé : 0 %, la place que donne le fichier."},
     Entry{"Reset the placement", "Remettre le placement"},
+    Entry{"Defaults##placement", "Par défaut##placement"},
+    Entry{"Defaults##style", "Par défaut##style"},
+    Entry{"Original", "Originale"},
+    Entry{"Picture chain", "Chaîne d'image"},
     Entry{"Style", "Style"},
     Entry{"Reset the style", "Remettre le style"},
     Entry{"Apply to", "Appliquer à"},

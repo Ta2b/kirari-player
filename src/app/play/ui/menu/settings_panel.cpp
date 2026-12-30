@@ -460,6 +460,7 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
     }
     toast_slot_ = {.left = hi.x + gap, .top = lo.y, .right = right, .bottom = hi.y};
   } else if (exports_from(page_)) {
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 8.0F * theme::unit());  // off the page that scrolls above
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x -
                          panel::button_width(export_button_label(*export_)));
     ImGui::BeginDisabled(choices.preparing);
@@ -656,6 +657,7 @@ void SettingsPanel::draw_sliding_page(const PlaySettings& running, const Setting
                  : from_category != category_of(page_) ? std::array{0.0F, sign}
                                                        : std::array{sign, 0.0F};
     page_motion_.restart(now);
+    ImGui::SetNextWindowScroll({0.0F, 0.0F});  // one window for all the pages: each one opens at its top
   }
   const float page_in = page_motion_.amount(now);
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * page_in);

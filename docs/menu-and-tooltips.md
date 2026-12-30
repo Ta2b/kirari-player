@@ -64,6 +64,8 @@ A page must also be calm to look at. What makes it so, to check on a capture of 
 - **one left edge for the fields of a box**: a name of one or two words, or it pushes the whole column to the right;
 - **two columns of the same height**: move a box to the other column rather than leave half of it empty, and give two
   short settings one line (`panel::begin_grid`);
+- **every control at the same edge in the themes with rows**: switches included, and what resets a whole group has a
+  line of its own (`panel::group_reset`), or it reads as the last setting's;
 - **no text that only repeats** a title, a control or the state it shows.
 
 ## What Dolphin does
