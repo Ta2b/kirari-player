@@ -7,7 +7,8 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-constexpr std::array kSettingsPages{
+// to_array, not std::array's deduction: clang folds that one and stops at 256 entries.
+constexpr auto kSettingsPages = std::to_array<Entry>({
     Entry{" · RIFE (auto Instant)", " · RIFE (auto Instantané)"},
     Entry{" · no interpolation", " · sans interpolation"},
     Entry{" · Quality models", " · modèles de Qualité"},
@@ -479,7 +480,7 @@ constexpr std::array kSettingsPages{
         "endroit."},
     Entry{"Meanwhile, Auto plays the settings estimated for this card.",
           "En attendant, Auto joue les réglages estimés pour cette carte."},
-};
+});
 
 }  // namespace
 
