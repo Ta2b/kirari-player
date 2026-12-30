@@ -36,6 +36,7 @@
 #include "gpu/vulkan/backend/nets/tfix/head.h"
 #include "gpu/vulkan/backend/nets/tfix/steps.h"
 #include "gpu/vulkan/backend/sched/queue.h"
+#include "gpu/vulkan/backend/sched/stage_clock.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/image.h"
@@ -105,7 +106,8 @@ class TfixFusedEngine final : public Engine {
   // The encoder: the work image → the kept buffer. The window: the seven images then the seven kept buffers →
   // the middle image. The kernel recordings are made at the first pass of these tensors, then replayed.
   // Refusal: InputMismatch (tensor of unexpected type or shape), those of the recordings and of the queue.
-  std::expected<void, Refusal> enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+  // clock: that of the steps, which their timestamps slow down; null outside a profile by dispatch.
+  std::expected<void, Refusal> enqueue(BackendQueue& queue, StageClock* clock, std::span<const Tensor> inputs,
                                        std::span<const Tensor> outputs);
 
  private:
@@ -133,8 +135,10 @@ class TfixFusedEngine final : public Engine {
   std::expected<std::unique_ptr<Steps>, Refusal> make_steps(std::span<const BufferView> io);
   Done add_encoder_steps(Steps& steps);
   Done add_window_steps(Steps& steps);
-  Done submit_encoder(BackendQueue& queue, std::span<const BufferView> io);
-  Done submit_window(BackendQueue& queue, std::span<const BufferView> io);
+  Done submit_encoder(BackendQueue& queue, StageClock* clock, std::span<const BufferView> io);
+  Done submit_window(BackendQueue& queue, StageClock* clock, std::span<const BufferView> io);
+  // The confidence of the supports, by the recordings `steps`.
+  Done submit_head(BackendQueue& queue, StageClock* clock, std::span<const std::unique_ptr<Recording>> steps);
   Done submit_piece(BackendQueue& queue, std::size_t piece, const BufferView& in, const BufferView& out);
   BufferView zone(std::size_t offset, std::int64_t elements) const;
 

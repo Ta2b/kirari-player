@@ -197,7 +197,7 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
     const StageClock::Scope role(clock, kTemporalFixRole);
     const StageClock::Scope timed(
         clock, tfix->window() ? "fused TemporalFix, window" : "fused TemporalFix, encoder");
-    return tfix->enqueue(*queue, inputs, outputs);
+    return tfix->enqueue(*queue, steps, inputs, outputs);
   }
   if (artcnn != nullptr) {
     const StageClock::Scope role(clock, kUpscaleRole);

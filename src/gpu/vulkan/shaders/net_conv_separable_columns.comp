@@ -1,0 +1,195 @@
+#version 450
+// The separable residual layer of TemporalFix's blocks in one launch (net/conv_separable.h), on the cards whose lanes
+// each hold half a column of a matrix (net_matrix_columns.glsl, COLUMNS_HELD): Mesa's RADV on RDNA 4. The layer and its
+// sums are those of net_conv_separable_f16.comp, for NVIDIA's cards: y = LeakyRelu(x + P(D(x)) + b), where D is a 3 × 3
+// per channel and P a 1 × 1, on cooperative matrices with float16 sums.
+//
+// A subgroup works alone and goes down a strip of sixteen points, a row per step. A lane computes D for a point and
+// eight channels of each sixteen, those that it holds of the matrices: nothing is shared, neither before P nor after.
+// It keeps in its registers the sums of D(x) in progress and P. The taps, which sixteen lanes read, are in shared
+// memory: held, they would take 144 registers for 64 channels.
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+
+layout(local_size_x = 32) in;                // a subgroup, required by the host
+layout(constant_id = 0) const uint C = 64u;  // channels, by sixteens
+const uint SIXTEENS = C / 16u, LINES = C / 8u;
+
+// Eight channels of a point, Nhwc16.
+layout(std430, binding = 0) readonly buffer X { uvec4 v[]; } x;
+// P: tiles of 16 × 16 by rows, [sixteen outputs][sixteen inputs].
+layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 2) readonly buffer Taps { uvec4 v[]; } taps;  // [tap of D, then b][eight channels]
+layout(std430, binding = 3) writeonly buffer Y { uvec4 v[]; } y_out;
+layout(push_constant) uniform Push {
+  uint images;
+  uint height;
+  uint width;
+  float slope;
+} pc;
+// Not read: that the functions of the include name.
+layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+
+const uint COLUMNS_HELD = 1u;
+#define KIRARI_MATRIX_ACC16
+#ifdef KIRARI_MATRIX_EMULATED
+shared uvec4 scratch[SIXTEENS * 32u];
+#endif
+#include "net_matrix_columns.glsl"
+
+shared uvec4 tap[9u * LINES];
+uint line_of(uint i) { return 2u * i + MATRIX_HALF; }
+
+// --- The strips ---
+
+// The strips of all the images follow each other in one list, each of the rows of its image and one more, where the last
+// one is completed.
+int strip, y, strips;
+uint centre, before, after;      // the lines of the point and of its neighbours, in the image's row 0
+uint before_mask, after_mask;    // zeros for a neighbour outside the image
+bool inside;
+
+void enter_strip() {
+  const int s = max(strip, 0), image = s / strips, width = int(pc.width);
+  const int column = (s - image * strips) * 16 + int(MATRIX_PIXEL), at = min(column, width - 1);
+  inside = column < width;
+  centre = (uint(image) * pc.height * pc.width + uint(at)) * LINES + MATRIX_HALF;
+  before = at > 0 ? centre - LINES : centre;
+  after = at + 1 < width ? centre + LINES : centre;
+  before_mask = at > 0 ? ~0u : 0u;
+  after_mask = at + 1 < width ? ~0u : 0u;
+}
+void next_row() {
+  if (++y == int(pc.height) + 1) {
+    y = 0;
+    ++strip;
+    enter_strip();
+  }
+}
+
+// --- A row ---
+
+const uint PAIRS = 4u * SIXTEENS;  // of halves that a lane holds of a point
+f16vec2 middle[PAIRS], last[PAIRS];  // the sums of the rows y and y - 1 of D(x), without what is below them
+f16vec2 full[PAIRS];                 // those of the row y - 1, complete
+
+// The row y of x goes into the sums of three rows of D(x).
+void take_row() {
+  if (strip < 0 || y == int(pc.height)) {
+    [[unroll]] for (uint h = 0u; h < PAIRS; ++h) {
+      full[h] = last[h];
+      last[h] = middle[h];
+      middle[h] = f16vec2(0.0);
+    }
+    return;
+  }
+  const uint row = uint(y) * pc.width * LINES;
+  uvec4 seen[3u * SIXTEENS];
+  [[unroll]] for (uint i = 0u; i < SIXTEENS; ++i) {
+    seen[3u * i] = x.v[before + row + 2u * i];
+    seen[3u * i + 1u] = x.v[centre + row + 2u * i];
+    seen[3u * i + 2u] = x.v[after + row + 2u * i];
+  }
+  [[unroll]] for (uint i = 0u; i < SIXTEENS; ++i) {
+    seen[3u * i] &= before_mask;
+    seen[3u * i + 2u] &= after_mask;
+    f16vec2 a[4], b[4], c[4];
+    [[unroll]] for (uint w = 0u; w < 4u; ++w) {
+      a[w] = last[4u * i + w];
+      b[w] = middle[4u * i + w];
+      c[w] = f16vec2(0.0);
+    }
+    [[unroll]] for (uint dx = 0u; dx < 3u; ++dx) {
+      const uvec4 top = tap[dx * LINES + line_of(i)], mid = tap[(3u + dx) * LINES + line_of(i)],
+                  low = tap[(6u + dx) * LINES + line_of(i)];
+      [[unroll]] for (uint w = 0u; w < 4u; ++w) {
+        const f16vec2 e = unpackFloat2x16(seen[3u * i + dx][w]);
+        a[w] = fma(unpackFloat2x16(low[w]), e, a[w]);
+        b[w] = fma(unpackFloat2x16(mid[w]), e, b[w]);
+        c[w] = fma(unpackFloat2x16(top[w]), e, c[w]);
+      }
+    }
+    [[unroll]] for (uint w = 0u; w < 4u; ++w) {
+      full[4u * i + w] = a[w];
+      last[4u * i + w] = b[w];
+      middle[4u * i + w] = c[w];
+    }
+  }
+}
+
+// The complete row through P, without the bias.
+MatrixWeights held[SIXTEENS * SIXTEENS];
+MatrixSums sums[SIXTEENS];
+void through_p() {
+  MatrixValues a[SIXTEENS];
+  [[unroll]] for (uint i = 0u; i < SIXTEENS; ++i) {
+    uvec4 line;
+    [[unroll]] for (uint w = 0u; w < 4u; ++w) line[w] = packFloat2x16(full[4u * i + w]);
+#ifdef KIRARI_MATRIX_EMULATED
+    scratch[i * 32u + MATRIX_LINE] = line;
+    a[i] = i * 32u;
+#else
+    a[i] = lane_values(line);
+#endif
+  }
+#ifdef KIRARI_MATRIX_EMULATED
+  barrier();
+#endif
+  [[unroll]] for (uint j = 0u; j < SIXTEENS; ++j) sums[j] = matrix_sums(0.0);
+  KIRARI_PRODUCTS_LOOP for (uint i = 0u; i < SIXTEENS; ++i)
+    [[unroll]] for (uint j = 0u; j < SIXTEENS; ++j) sums[j] = matrix_multiply_add(held[j * SIXTEENS + i], a[i], sums[j]);
+#ifdef KIRARI_MATRIX_EMULATED
+  barrier();
+#endif
+}
+
+void main() {
+  const int rows = int(pc.height) + 1;
+  strips = int((pc.width + 15u) / 16u);
+  // The rows of the list shared out between the groups; a group first takes the two rows before its own.
+  const int all = rows * strips * int(pc.images), groups = int(gl_NumWorkGroups.x), group = int(gl_WorkGroupID.x);
+  const int start = group * (all / groups) + min(group, all % groups);
+  const int count = all / groups + (group < all % groups ? 1 : 0);
+  if (count == 0) return;
+  [[dont_unroll]] for (uint t = gl_LocalInvocationIndex; t < 9u * LINES; t += MATRIX_LANES) tap[t] = taps.v[t];
+  f16vec2 added[PAIRS];
+  [[unroll]] for (uint i = 0u; i < SIXTEENS; ++i) {
+    const uvec4 b = taps.v[9u * LINES + line_of(i)];
+    [[unroll]] for (uint w = 0u; w < 4u; ++w) added[4u * i + w] = unpackFloat2x16(b[w]);
+  }
+  [[unroll]] for (uint i = 0u; i < SIXTEENS * SIXTEENS; ++i) held[i] = matrix_weights(i);
+  [[unroll]] for (uint h = 0u; h < PAIRS; ++h) middle[h] = last[h] = f16vec2(0.0);
+  strip = (start - 2 + rows) / rows - 1;
+  y = start - 2 - strip * rows;
+  enter_strip();
+  barrier();
+
+  const float16_t slope = float16_t(pc.slope);
+  [[dont_unroll]] for (int n = 0; n < count + 2; ++n) {
+    take_row();
+    const bool whole = n >= 2 && y > 0;
+    const uint to = centre + uint(max(y, 1) - 1) * pc.width * LINES;
+    const bool written = inside;
+    next_row();
+    if (!whole) continue;
+    uvec4 own[SIXTEENS];
+    [[unroll]] for (uint i = 0u; i < SIXTEENS; ++i) own[i] = x.v[to + 2u * i];
+    through_p();
+    [[unroll]] for (uint i = 0u; i < SIXTEENS; ++i) {
+      uvec4 v;
+      [[unroll]] for (uint w = 0u; w < 4u; ++w) {
+        const f16vec2 s = f16vec2(MATRIX_SUM(sums[i], 2u * w), MATRIX_SUM(sums[i], 2u * w + 1u)) +
+                          added[4u * i + w] + unpackFloat2x16(own[i][w]);
+        v[w] = packFloat2x16(max(s, s * slope));
+      }
+      if (written) y_out.v[to + 2u * i] = v;
+    }
+  }
+}
