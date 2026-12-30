@@ -179,6 +179,45 @@ TEST_CASE("execution: a barrier between dependent commands only", "[vk_compute][
   CHECK(max_abs_diff(download_rgb(rig, middle), download_rgb(rig, aside)) == 0.0F);
 }
 
+TEST_CASE("execution: pieces go beside the commands that wait", "[vk_compute][execution]") {
+  Rig rig = make_rig();
+  const kernels::RgbImage image = synthetic_rgb(24, 20, 3, 0.0F, 1000.0F);
+  const kernels::RgbImage other = synthetic_rgb(24, 20, 4, 0.0F, 1000.0F);
+  TensorBuffer src = upload_rgb(rig, image, Precision::F32);
+  TensorBuffer src2 = upload_rgb(rig, other, Precision::F32);
+  TensorBuffer middle = tensor_target(rig, 24, 20, 3, Precision::F32);
+  TensorBuffer dst = tensor_target(rig, 24, 20, 3, Precision::F32);
+  TensorBuffer aside = tensor_target(rig, 24, 20, 3, Precision::F32);
+  TensorBuffer back = tensor_target(rig, 24, 20, 3, Precision::F32);
+  const auto piece = [&](TransferOp op, const TensorView& from, const TensorView& to) {
+    return [&rig, op, from, to](Recorder& r) { return transfer(rig, r, op, from, to); };
+  };
+  // Three dispatches in a row, and two pieces of which the second one reads what the first one writes: the
+  // two barriers of the row are enough.
+  const auto row = [&](std::vector<Recorder::Piece> pieces) {
+    return record(rig, [&, pieces](Recorder& r) -> Done {
+      r.beside(pieces);
+      if (auto ok = transfer(rig, r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
+      if (auto ok = transfer(rig, r, TransferOp::PqEotf, middle.view, dst.view); !ok) return ok;
+      if (auto ok = transfer(rig, r, TransferOp::PqInverseEotf, dst.view, middle.view); !ok) return ok;
+      return r.settle();
+    });
+  };
+  const Recorder::Piece away = piece(TransferOp::PqInverseEotf, src2.view, aside.view);
+  const Recorder::Piece home = piece(TransferOp::PqEotf, aside.view, back.view);
+  const std::unique_ptr<Recording> both = row({away, home});
+  CHECK(both->dispatches() == 5);
+  CHECK(both->barriers() == 2);
+  run(rig, *both);
+  CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1000.0F * 1e-3F);
+  CHECK(max_abs_diff(download_rgb(rig, back), other) <= 1000.0F * 1e-3F);
+  // More pieces than barriers: settle records the last one, which waits for the one before it.
+  const std::unique_ptr<Recording> more =
+      row({away, home, piece(TransferOp::PqInverseEotf, back.view, aside.view)});
+  CHECK(more->dispatches() == 6);
+  CHECK(more->barriers() == 3);
+}
+
 TEST_CASE("execution: the readonly bindings read in the SPIR-V", "[vk_compute][execution][no_device]") {
   // transfer: readonly source (0), writeonly destination (1).
   CHECK(spirv_readonly_bindings(transfer_spirv()) == 0b01U);

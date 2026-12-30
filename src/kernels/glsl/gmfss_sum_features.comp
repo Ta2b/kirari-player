@@ -26,6 +26,7 @@ layout(push_constant) uniform Push {
   uint height;
   uint words;  // of a pixel, for a side
   uint side;
+  uint first;  // row of the dispatch
 } pc;
 
 vec4 first_half(uvec4 v) {
@@ -41,7 +42,8 @@ uvec4 packed(vec4 a, vec4 b) {
 
 void main() {
   const uint id = gl_LocalInvocationID.x, word = gl_WorkGroupID.z * kWords + id % kWords;
-  const uvec2 at = gl_WorkGroupID.xy * uvec2(kAcross, 4u) + uvec2(id / kWords % kAcross, id / (kWords * kAcross));
+  const uvec2 at = uvec2(0u, pc.first) + gl_WorkGroupID.xy * uvec2(kAcross, 4u) +
+                   uvec2(id / kWords % kAcross, id / (kWords * kAcross));
   if (at.x >= pc.width || at.y >= pc.height) return;
   const uint pixels = pc.width * pc.height, pixel = at.y * pc.width + at.x;
   const uint count = reaching(pixel);

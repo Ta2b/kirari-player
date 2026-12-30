@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <cstdlib>
 #include <format>
 #include <tuple>
 
@@ -38,11 +39,9 @@ std::expected<std::unique_ptr<GmfssFusionEngine>, Refusal> GmfssFusionEngine::cr
   // The first image would ask the driver for the pipelines one after the other.
   pipelines.rehearse([&] {
     std::ignore = engine->instant();
-    std::ignore = engine->ifnet_->record();
     std::ignore = engine->make_steps(std::array<BufferView, kInputs>{});
   });
   engine->instants_.clear();
-  if (auto ok = engine->ifnet_->record(); !ok) return std::unexpected(ok.error());
   return engine;
 }
 
@@ -77,15 +76,19 @@ std::expected<std::unique_ptr<GmfssFusionEngine::Steps>, Refusal> GmfssFusionEng
     std::ranges::copy(own.subspan(kFeatures, GmfssSplats::kLevels), sides[side].features.begin());
     std::ranges::copy(own.subspan(kMotions, GmfssSplats::kLevels), sides[side].motions.begin());
   }
-  auto texels = gmfss_recording(context_, memory_, [&](Recorder& r) {
-    return ifnet_->record_images(r, sides[0].image, sides[1].image);
+  // The IFNet's layers are small, and each waits for the one before it: the splats of the features, which
+  // need nothing from it, go beside them.
+  auto recording = gmfss_recording(context_, memory_, [&](Recorder& r) -> Done {
+    const bool apart = std::getenv("KIRARI_AB_APART") != nullptr;  // LAB
+    if (!apart) r.beside(splats_->pieces(pipelines_, sides));
+    if (auto ok = ifnet_->record_images(r, sides[0].image, sides[1].image); !ok) return ok;
+    if (auto ok = ifnet_->record(r); !ok) return ok;
+    if (apart) r.beside(splats_->pieces(pipelines_, sides));
+    if (auto ok = r.settle(); !ok) return ok;
+    return splats_->record_images(r, pipelines_, sides);
   });
-  if (!texels) return std::unexpected(std::move(texels.error()));
-  made->texels = std::move(*texels);
-  auto splats =
-      gmfss_recording(context_, memory_, [&](Recorder& r) { return splats_->record(r, pipelines_, sides); });
-  if (!splats) return std::unexpected(std::move(splats.error()));
-  made->splats = std::move(*splats);
+  if (!recording) return std::unexpected(std::move(recording.error()));
+  made->recording = std::move(*recording);
   return made;
 }
 
@@ -137,14 +140,9 @@ std::expected<void, Refusal> GmfssFusionEngine::enqueue(BackendQueue& queue, Sta
   const auto time = instant();
   if (!time) return std::unexpected(time.error());
   if (auto ok = queue.submit(**time); !ok) return ok;
-  if (auto ok = queue.submit(*steps->texels); !ok) return ok;
   {
-    const StageClock::Scope timed(clock, "GMFSS fusion, IFNet");
-    if (auto ok = ifnet_->submit(queue); !ok) return ok;
-  }
-  {
-    const StageClock::Scope timed(clock, "GMFSS fusion, splats");
-    if (auto ok = queue.submit(*steps->splats); !ok) return ok;
+    const StageClock::Scope timed(clock, "GMFSS fusion, IFNet and splats");
+    if (auto ok = queue.submit(*steps->recording); !ok) return ok;
   }
   auto grid = grid_->net().recording(splats_->grid(), std::span(&*image, 1));
   if (!grid) return std::unexpected(grid.error());

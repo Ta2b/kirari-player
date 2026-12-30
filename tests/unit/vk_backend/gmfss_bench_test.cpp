@@ -434,9 +434,18 @@ TEST_CASE("GMFSS: time of the splats", "[.gmfss_splats_bench]") {
     return splats->record_instant(r, *pipelines,
                                   require_value(r.parameter(std::bit_cast<std::uint32_t>(0.4F))));
   });
-  for (const auto& [name, part] :
-       {std::pair{"index", 1}, std::pair{"features", 2}, std::pair{"images", 3}, std::pair{"all", 0}})
-    record(name, [&, part = part](Recorder& r) { return splats->record(r, *pipelines, sides, part); });
+  const auto some = [&](const std::string& name, std::size_t first, std::size_t last) {
+    record(name, [&](Recorder& r) {
+      auto pieces = splats->pieces(*pipelines, sides);
+      last = std::min(last, pieces.size());
+      r.beside({pieces.begin() + static_cast<std::ptrdiff_t>(first),
+                pieces.begin() + static_cast<std::ptrdiff_t>(last)});
+      return r.settle();
+    });
+  };
+  some("index", 0, 7);
+  some("features", 7, 100);
+  record("images", [&](Recorder& r) { return splats->record_images(r, *pipelines, sides); });
   const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
   while (std::chrono::steady_clock::now() < until) {
     for (int i = 0; i < 20; ++i)

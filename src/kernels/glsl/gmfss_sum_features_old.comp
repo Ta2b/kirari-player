@@ -21,6 +21,7 @@ layout(push_constant) uniform Push {
   uint height;
   uint words;  // of a pixel, for a side
   uint side;
+  uint first;
 } pc;
 
 vec4 first_half(uvec4 v) {
@@ -35,7 +36,7 @@ uvec4 packed(vec4 a, vec4 b) {
 }
 
 void main() {
-  const uvec2 at = gl_GlobalInvocationID.xy;
+  const uvec2 at = gl_GlobalInvocationID.xy + uvec2(0u, pc.first);
   if (at.x >= pc.width || at.y >= pc.height) return;
   const uint pixels = pc.width * pc.height, pixel = at.y * pc.width + at.x, part = gl_WorkGroupID.z * kWords;
   vec4 sums[2u * kWords];

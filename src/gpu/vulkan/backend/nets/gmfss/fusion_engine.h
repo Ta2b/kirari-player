@@ -82,15 +82,11 @@ class GmfssFusionEngine final : public Engine {
                                        std::span<const Tensor> outputs);
 
  private:
-  // What a set of tensors has of its own: the texels of its half images, and the splats.
+  // What a set of tensors replays up to the GridNet: the texels of its half images, the IFNet and the splats.
   struct Steps {
     std::array<BufferView, kInputs> io{};
-    std::unique_ptr<Recording> texels;
-    std::unique_ptr<Recording> splats;
-    void retire(RetiredRecordings& retired) {
-      retired.retire(std::move(texels));
-      retired.retire(std::move(splats));
-    }
+    std::unique_ptr<Recording> recording;
+    void retire(RetiredRecordings& retired) { retired.retire(std::move(recording)); }
   };
 
   GmfssFusionEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)

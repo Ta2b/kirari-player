@@ -21,7 +21,6 @@
 #include "gpu/vulkan/backend/nets/kernel_weights.h"
 #include "gpu/vulkan/backend/nets/rife/ends.h"
 #include "gpu/vulkan/backend/nets/rife/held.h"
-#include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
@@ -65,13 +64,11 @@ class GmfssIfnet {
       int height, int width, std::array<Block, kBlocks> blocks, const BufferView& time,
       const BufferView& image);
 
-  // Makes the recordings that every image replays; while the pipelines are rehearsed, takes note of theirs.
-  Done record();
   // The texels of the half images a and b, in planes: a recording of the caller's, before submit.
   Done record_images(Recorder& recorder, const BufferView& a, const BufferView& b) const {
     return record_ifnet_texels(pipelines_, recorder, textures_, a, b);
   }
-  Done submit(BackendQueue& queue);
+  Done record(Recorder& recorder) const;
 
  private:
   struct Layer {
@@ -109,8 +106,6 @@ class GmfssIfnet {
   BufferView image_;
   std::array<Layer, kBlocks> layers_;
   std::optional<Buffer> work_;
-  // Before each block, then after the last one.
-  std::array<std::unique_ptr<Recording>, kBlocks + 1> between_;
 };
 
 }  // namespace kirari::gpu::vk
