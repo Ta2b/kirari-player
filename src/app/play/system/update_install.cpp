@@ -588,8 +588,8 @@ std::expected<Fetched, Refusal> fetch_release(const fs::path& state_file, const 
                                               const InstallPlace& place, const DownloadWhen& when,
                                               const std::stop_token& stop, const UpdateFetch& fetch_manifest,
                                               const PackageFetch& fetch_package_file, std::string& tried) {
-  auto checked =
-      check_for_update(stop, fetch_manifest, update_public_keys(state.revoked_keys), installed_version());
+  auto checked = check_for_update(stop, fetch_manifest, update_public_keys(state.revoked_keys),
+                                  installed_version(), {}, when.channel);
   if (!checked) return std::unexpected(checked.error());
   // The revocations of a verified manifest are kept now, not at the next check (up to a week away).
   if (!checked->revoked_keys.empty())

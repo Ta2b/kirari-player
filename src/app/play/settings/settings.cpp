@@ -589,6 +589,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.seek_previews = wanted.seek_previews;
   s.update_mode = wanted.update_mode;
   s.update_frequency = wanted.update_frequency;
+  s.update_channel = wanted.update_channel;
   s.language = wanted.language;
   // "My language" and the version wait with the choices they made; alone (choices set one by one), they
   // change no track.

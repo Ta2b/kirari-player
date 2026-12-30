@@ -706,6 +706,12 @@ TEST_CASE("updates: mode and frequency read and written by their name (P5.29)", 
   CHECK(parse_settings(written)->update_frequency == UpdateFrequency::Weekly);
   CHECK(parse_settings("[general]\nupdate_mode = \"never\"\n")->update_mode == UpdateMode::Never);
   CHECK_FALSE(parse_settings("[general]\nupdate_frequency = \"hourly\"\n"));
+  // Test versions only for who chose them; a file from before the choice stays on the stable ones.
+  CHECK(read->update_channel == UpdateChannel::Stable);
+  const auto test = parse_settings("[general]\nupdate_channel = \"test\"\n");
+  REQUIRE(test);
+  CHECK(test->update_channel == UpdateChannel::Test);
+  CHECK(parse_settings(format_settings(*test))->update_channel == UpdateChannel::Test);
 }
 
 }  // namespace

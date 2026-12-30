@@ -221,8 +221,9 @@ const UpdateState& page_state(UpdateNote& note, const std::filesystem::path& fil
   return *note.state;
 }
 
-// The mode, then the frequency of the checks; the frequency means nothing in "Never".
-void update_choices(PlaySettings& d) {
+// The mode, the frequency of the checks, which means nothing in "Never", then the versions offered. busy: a
+// check or a download runs, for the channel it started with.
+void update_choices(PlaySettings& d, bool busy) {
   section(i18n::tr("Updates"));
   const std::array<panel::Option<UpdateMode>, 3> modes{{
       {.value = UpdateMode::Ask,
@@ -254,6 +255,30 @@ void update_choices(PlaySettings& d) {
                     "is only announced. Recommended: at every launch."),
        .unavailable = panel::unless(d.update_mode != UpdateMode::Never,
                                     i18n::tr("Kirari never looks for a new version"))});
+  const std::array<panel::Option<UpdateChannel>, 2> channels{{
+      {.value = UpdateChannel::Stable,
+       .name = i18n::tr("Stable##channel"),
+       .text = i18n::tr("The finished versions only.")},
+      {.value = UpdateChannel::Test,
+       .name = i18n::tr("Test##channel"),
+       .text = i18n::tr("The test versions (rc) too, published more often and before they are finished: they "
+                        "may have more defects.")},
+  }};
+  panel::choice(i18n::tr("Versions offered"), d.update_channel, panel::defaults().update_channel,
+                std::span(channels),
+                {.body = i18n::tr("The versions Kirari looks for. Back on Stable, the test version installed "
+                                  "stays until a newer stable one comes out. Recommended: Stable."),
+                 .unavailable = panel::unless(!busy, i18n::tr("Working…"))});
+}
+
+// "Check now", and a change of channel.
+void start_check(const std::filesystem::path& state_file, UpdateChannel channel, UpdateNote& result) {
+  result.pending = start_task<std::string>(
+      "settings", [state_file, channel, stop = result.stop] -> std::expected<std::string, Refusal> {
+        return check_updates_now(state_file, channel, stop->get_token());
+      });
+  result.text.clear();
+  result.refused = false;
 }
 
 // The installed version, the one available or ready, the last check. ready_here: "Restart to install"
@@ -341,9 +366,17 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   // updater.h finds the version, update_install.h downloads it and the closing installs it.
   if (!result.install) result.install = launch_install_place(place.executable);
   result.playing->store(playing);
+  const UpdateChannel before = d.update_channel;
+  update_choices(d, result.pending != nullptr);
+  if (d.update_channel != before) {
+    // What the other channel left is not offered here; the answer of this one comes at once.
+    std::ignore = change_update_state(
+        state_file, [channel = d.update_channel](UpdateState& s) { forget_other_channel(s, channel); });
+    result.read_at = {};
+    if (d.update_mode != UpdateMode::Never) start_check(state_file, d.update_channel, result);
+  }
   const UpdateState& state = page_state(result, state_file);
   const bool self_updating = result.install->kind != InstallKind::Elsewhere;
-  update_choices(d);
   if (!self_updating)
     note(i18n::tr(
         "This copy of Kirari is installed by your system, or in a folder Kirari cannot write to: the "
@@ -355,14 +388,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
 
   const bool busy = result.pending != nullptr;
   ImGui::BeginDisabled(busy);
-  if (panel::button(i18n::tr("Check now"))) {
-    result.pending = start_task<std::string>(
-        "settings", [state_file, stop = result.stop] -> std::expected<std::string, Refusal> {
-          return check_updates_now(state_file, stop->get_token());
-        });
-    result.text.clear();
-    result.refused = false;
-  }
+  if (panel::button(i18n::tr("Check now"))) start_check(state_file, d.update_channel, result);
   // Asked here, the download may begin during a video (slowly); "Restart to install" follows once it is
   // ready.
   if (!state.latest_version.empty() && installs_here && !ready_here && !blocked_here(*result.install)) {
@@ -370,11 +396,12 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
     if (panel::button(i18n::tr("Install now"))) {
       result.pending = start_task<std::string>(
           "settings",
-          [state_file, playing = result.playing, target = *result.install,
+          [state_file, playing = result.playing, target = *result.install, channel = d.update_channel,
            stop = result.stop] -> std::expected<std::string, Refusal> {
-            auto done = download_update(state_file, target,
-                                        {.playing = [playing] { return playing->load(); }, .manual = true},
-                                        stop->get_token());
+            auto done = download_update(
+                state_file, target,
+                {.playing = [playing] { return playing->load(); }, .manual = true, .channel = channel},
+                stop->get_token());
             // Said on the video too: the user may have closed the menu meanwhile.
             if (done && installs_at_close(load_update_state(state_file), target)) announce_ready_here();
             return done;

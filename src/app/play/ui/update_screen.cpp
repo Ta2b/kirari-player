@@ -246,12 +246,12 @@ Dialog installing(const std::string& version) {
 // Downloads and prepares the version, then asks the closing to install it (UpdateState::install_asked) and
 // the player to restart. asked: the user chose it now (download_update's manual).
 LaunchUpdate install(OfferWindow& window, const UpdateScreen& s, UpdateNews& news, const InstallPlace& place,
-                     const std::string& version, bool asked) {
+                     const std::string& version, UpdateChannel channel, bool asked) {
   const std::filesystem::path state_file = paths::update_state(s.paths.data);
   const Outcome got = run_work(
       window,
-      [state_file, place, asked](const std::stop_token& stop) {
-        return download_update(state_file, place, {.manual = asked}, stop);
+      [state_file, place, channel, asked](const std::stop_token& stop) {
+        return download_update(state_file, place, {.manual = asked, .channel = channel}, stop);
       },
       [&version] { return installing(version); });
   if (got.end == End::Closed) return LaunchUpdate::Closed;
@@ -333,6 +333,9 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
   if (s.relaunched) return LaunchUpdate::Go;
   // No check here: the updates thread checks in the background (update_thread.h), so the first image never
   // waits for the network. Only a version an earlier check found is offered.
+  // A check that ended after a return to Stable may have left a pre-release there.
+  std::ignore = change_update_state(
+      state_file, [channel = saved->update_channel](UpdateState& st) { forget_other_channel(st, channel); });
   const UpdateState state = load_update_state(state_file);
   const InstallPlace place = launch_install_place(s.paths.executable);
   // Everything else (a copy installed by the system, a version in trial, skipped or put off) waits for
@@ -345,7 +348,7 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
       return LaunchUpdate::Go;
     case LaunchStep::Install:
       news.offered.store(true);
-      return install(window, s, news, place, state.latest_version, false);
+      return install(window, s, news, place, state.latest_version, saved->update_channel, false);
     case LaunchStep::Offer:
       break;
   }
@@ -368,7 +371,7 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
     case Answer::Install:
       break;
   }
-  return install(window, s, news, place, state.latest_version, true);
+  return install(window, s, news, place, state.latest_version, saved->update_channel, true);
 }
 
 }  // namespace kirari::app::play

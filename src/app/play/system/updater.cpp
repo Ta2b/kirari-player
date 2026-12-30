@@ -309,7 +309,9 @@ std::string_view installed_version() {
   return KIRARI_VERSION;
 }
 
-std::string manifest_url(std::string_view repo) {
+std::string manifest_url(std::string_view repo, UpdateChannel channel) {
+  if (channel == UpdateChannel::Test)
+    return std::format("https://github.com/{}/releases/download/{}/manifest.toml", repo, kTestChannelTag);
   return std::format("https://github.com/{}/releases/latest/download/manifest.toml", repo);
 }
 
@@ -401,8 +403,8 @@ std::vector<std::string>::const_iterator verified_signer(const fs::path& dir,
 
 std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop, const UpdateFetch& fetch,
                                                      const std::vector<std::string>& keys,
-                                                     std::string_view installed,
-                                                     const UpdateFetchPair& both) {
+                                                     std::string_view installed, const UpdateFetchPair& both,
+                                                     UpdateChannel channel) {
   if (keys.empty())
     return refuse(RefusalCode::LibraryUnavailable,
                   i18n::tr("this package has no signing key: updates cannot be verified"));
@@ -416,7 +418,7 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
       fs::remove_all(dir, ignored);
     }
   } cleanup{dir};
-  const std::string url = manifest_url(release_repo());
+  const std::string url = manifest_url(release_repo(), channel);
   // The manifest and its signature are fetched in two requests: if the release changes between the two
   // (manifest from the old one, signature from the new one), the signature is wrong. A second attempt redoes
   // both. A missing signature (404) reads as a wrong signature.
@@ -479,10 +481,10 @@ void keep_revoked_keys(std::vector<std::string>& kept, std::vector<std::string> 
 
 std::expected<std::string, Refusal> run_update_check(UpdateState& state, const std::stop_token& stop,
                                                      const UpdateFetch& fetch, std::int64_t now_unix,
-                                                     const UpdateFetchPair& both) {
+                                                     const UpdateFetchPair& both, UpdateChannel channel) {
   state.last_attempt_unix = now_unix;
-  auto checked =
-      check_for_update(stop, fetch, update_public_keys(state.revoked_keys), installed_version(), both);
+  auto checked = check_for_update(stop, fetch, update_public_keys(state.revoked_keys), installed_version(),
+                                  both, channel);
   // The check counts when the server has answered and we have read it: a verified manifest (even refused
   // afterwards: expired, unreadable), or a release without a manifest (404). Without an answer, or cut off
   // before the signature (no network, cancellation at closing, wrong signature), only the attempt is noted
