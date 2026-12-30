@@ -91,6 +91,7 @@ kirari_add_unit_tests(app
     list_numbering_test.cpp
     live_settings_test.cpp
     loading_settings_test.cpp
+    log_console_test.cpp
     logo_test.cpp
     look_v2_test.cpp
     loop_wait_test.cpp

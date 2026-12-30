@@ -1,5 +1,9 @@
 # Support: where the log and crash dumps are
 
+The console (the key under Escape, or "Open the console" beside "Report a problem") shows the last 2,000 lines of the
+log as they come, over the video, the home screen or a preparation: everything, or the warnings and errors alone, and
+"Copy" puts the lines shown on the clipboard. They are cleaned up like the file. It takes no command.
+
 The "Report a problem" button (General > Application) copies a cleaned-up report (paths reduced to the file name,
 home folder replaced): version, system, card, driver, engine, **settings changed** from the default, then the log's
 opening and its end (the middle is left out past about 50 KB), and those of the previous session when it crashed,

@@ -346,7 +346,11 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
     apply_factor(to, wanted, now_us);
   else if (wanted.rife_auto && !r.rife_auto)
     controls.notify(motion_toast(wanted), now_us);
-  if (to.header_text) to.session.set_header({to.header_text(wanted)});
+  if (to.osd_lines) to.session.set_chain(to.osd_lines(wanted));
+  if (wanted.language != r.language) {  // the statistics' lines written at opening
+    to.session.set_tracks(to.pipeline.describe());
+    to.session.set_output(output_text(to.screen, wanted, to.source_hdr));
+  }
   apply_live_motion(to, wanted, now_us);
   if (wanted.downscale != r.downscale) {
     log_channel("app")->info("live downscale: {}", label(wanted.downscale));
@@ -634,6 +638,18 @@ void apply_volume(const Input& key, Chain& to, std::int64_t now_us) {
   to.dirty = true;
 }
 
+void step_delay(Chain& to, const SubtitleDelayStep& step, std::int64_t now_us) {
+  PlaySettings wanted = to.running;
+  if (step.audio) {
+    wanted.audio_delay_ms =
+        std::clamp(wanted.audio_delay_ms + step.delta_ms, limits::kAudioDelayMs.lo, limits::kAudioDelayMs.hi);
+  } else {
+    wanted.subtitle_delay_ms = std::clamp(wanted.subtitle_delay_ms + step.delta_ms,
+                                          limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi);
+  }
+  apply_live(to, wanted, now_us);
+}
+
 }  // namespace
 
 // A keyboard or interface action. The bar also appears after a keyboard seek.
@@ -702,17 +718,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             }
           },
           [&](const ToggleMute& mute) { apply_volume(mute, to, now_us); },
-          [&](const SubtitleDelayStep& step) {
-            PlaySettings wanted = to.running;
-            if (step.audio) {
-              wanted.audio_delay_ms = std::clamp(wanted.audio_delay_ms + step.delta_ms,
-                                                 limits::kAudioDelayMs.lo, limits::kAudioDelayMs.hi);
-            } else {
-              wanted.subtitle_delay_ms = std::clamp(wanted.subtitle_delay_ms + step.delta_ms,
-                                                    limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi);
-            }
-            apply_live(to, wanted, now_us);
-          },
+          [&](const SubtitleDelayStep& step) { step_delay(to, step, now_us); },
           [&](const VolumeStep& step) { apply_volume(step, to, now_us); },
           [&](const SelectAudio& select) { switch_audio(to, select.track, now_us); },
           [&](const SelectSubtitles& select) { switch_subtitles(to, select.track, now_us); },
@@ -731,6 +737,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             apply_live(to, wanted, now_us);
           },
           [&](const ToggleSettings& menu) { to.ui.toggle_settings(menu); },
+          [&](const ToggleConsole&) { to.ui.toggle_console(); },
           [&](const ApplySettings& apply) {
             follow_menu(to.kept, to.running, apply.settings);
             if (must_reopen(to, apply)) {

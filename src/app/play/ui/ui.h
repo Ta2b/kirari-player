@@ -26,6 +26,7 @@
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home/home_stills.h"
 #include "app/play/ui/home_view.h"
+#include "app/play/ui/log_console.h"
 #include "app/play/ui/logo.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/settings_panel.h"
@@ -133,6 +134,7 @@ class PlayerUi {
   void set_black_status(std::string status);  // true black line, Video > General (Display)
   void toggle_settings();
   void toggle_settings(const ToggleSettings& asked);
+  void toggle_console();
   void open_settings();
   // The same with the home screen, if its theme shows a card and the window is wide enough for both.
   void open_beside_home();
@@ -178,6 +180,7 @@ class PlayerUi {
   void begin_frame(std::int64_t now_us);
   // One more frame is requested: input, a tooltip waiting, a pause in progress, a menu animating.
   bool redraw_asked(std::int64_t now_us) const;
+  bool overlay_due(std::int64_t now_us) const;
   void route_clicks(std::int64_t now_us, std::vector<Input>& actions);
   void follow_text_input();
   SkipOffer skip_;          // "Skip opening" and the automatic skip
@@ -218,6 +221,9 @@ class PlayerUi {
     bool operator==(const StyledFor&) const = default;
   };
   StyledFor styled_;
+  LogConsole console_;
+  bool console_drawn_ = false;  // in the last composed frame: a screen of its own leaves it out
+  bool draw_console();          // true if it is on screen
   SettingsPanel panel_;
   bool panel_drawn_ = false;  // the panel was in the last composed frame
   PlaySettings running_;

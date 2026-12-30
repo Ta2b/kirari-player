@@ -100,6 +100,8 @@ EpisodeThemes keep_missing(EpisodeThemes themes, MissingThemes missing);
 // colours them, "Skip opening" and the chapter buttons follow them like real chapters. Their kinds are read.
 std::vector<ChapterMark> with_themes(std::span<const ChapterMark> chapters, const EpisodeThemes& themes);
 
+// The title to show, that of a theme found by the search translated; empty: untitled.
+i18n::Translated chapter_title(const ChapterMark& chapter);
 // "Chapter 3/12 · Opening", or "Chapter 3/12" without a title.
 i18n::Translated chapter_label(std::span<const ChapterMark> chapters, std::size_t index);
 

@@ -110,32 +110,42 @@ std::string take_gpu_range_text() {
                      r.min_mhz, r.max_mhz, r.min_c, r.max_c);
 }
 
-std::string telemetry_line(const GpuSample& s) {
-  // Windows counters (AMD, Intel) only give the load and video memory.
-  const bool clocks = s.sm_mhz > 0;
-  // An unknown maximum clock (NVML call failed) is not a "/ 0".
-  std::string line = !clocks            ? std::format("GPU {} %", s.gpu_percent)
-                     : s.sm_max_mhz > 0 ? std::format("GPU {} / {} MHz", s.sm_mhz, s.sm_max_mhz)
-                                        : std::format("GPU {} MHz", s.sm_mhz);
-  if (s.pstate >= 0) line += std::format(" · P{}", s.pstate);
+std::string video_memory_text(std::uint64_t used_bytes, std::uint64_t total_bytes) {
+  constexpr double kGiB = 1024.0 * 1024.0 * 1024.0;
+  return i18n::tr_format("{:.1f} / {:.1f} GB", static_cast<double>(used_bytes) / kGiB,
+                         static_cast<double>(total_bytes) / kGiB);
+}
+
+std::vector<OsdLine> telemetry_lines(const GpuSample& s, bool memory) {
+  OsdLine card{.fields = {{i18n::tr("Graphics card"), std::format("{} %", s.gpu_percent)}}};
+  if (s.temperature_c > 0)
+    card.fields.push_back({i18n::tr("Temperature"), std::format("{} °C", s.temperature_c)});
   if (s.power_limit_mw > 0)
-    line += std::format(" · {} / {} W", s.power_mw / 1000, s.power_limit_mw / 1000);
+    card.fields.push_back(
+        {i18n::tr("Power"), std::format("{} / {} W", s.power_mw / 1000, s.power_limit_mw / 1000)});
   else if (s.power_mw > 0)
-    line += std::format(" · {} W", s.power_mw / 1000);
-  if (clocks) {
-    if (s.temperature_c > 0) line += std::format(" · {} °C", s.temperature_c);  // 0: not read
-    line += std::format(" · {} %", s.gpu_percent);
+    card.fields.push_back({i18n::tr("Power"), std::format("{} W", s.power_mw / 1000)});
+  OsdLine details{.detail = true};
+  // Windows counters (AMD, Intel) only give the load and video memory. An unknown maximum clock (NVML call
+  // failed) is not a "/ 0".
+  if (s.sm_mhz > 0) {
+    std::string clock = s.sm_max_mhz > 0 ? std::format("{} / {} MHz", s.sm_mhz, s.sm_max_mhz)
+                                         : std::format("{} MHz", s.sm_mhz);
+    if (s.pstate >= 0) clock += std::format(" (P{})", s.pstate);
+    details.fields.push_back({i18n::tr("Clock"), std::move(clock)});
   }
-  if (s.pcie_generation > 0) line += std::format(" · PCIe {} x{}", s.pcie_generation, s.pcie_width);
-  if (s.vram_total_mib > 0) {
-    std::string vram = std::format("{:.1f} / {:.1f}", static_cast<double>(s.vram_used_mib) / 1024.0,
-                                   static_cast<double>(s.vram_total_mib) / 1024.0);
-    // The interface language's decimal comma and unit: "7,2 / 12,0 Go", "7.2 / 12.0 GB".
-    std::ranges::replace(vram, '.', i18n::decimal_point());
-    line += std::format(" · VRAM {} {}", vram, i18n::tr("GB"));
-  }
-  if (const std::string why = throttle_text(s.throttle); !why.empty()) line += " · " + why;
-  return line;
+  if (s.pcie_generation > 0)
+    details.fields.push_back({"PCIe", std::format("{} x{}", s.pcie_generation, s.pcie_width)});
+  if (std::string why = throttle_text(s.throttle); !why.empty())
+    details.fields.push_back({i18n::tr("Throttled"), std::move(why)});
+  std::vector<OsdLine> lines{std::move(card)};
+  if (!details.fields.empty()) lines.push_back(std::move(details));
+  if (memory && s.vram_total_mib > 0)
+    lines.push_back(
+        {.fields = {{i18n::tr("Video memory"), video_memory_text(std::uint64_t{s.vram_used_mib} << 20U,
+                                                                 std::uint64_t{s.vram_total_mib} << 20U)}},
+         .detail = true});
+  return lines;
 }
 
 DpmClocks parse_amdgpu_dpm(std::string_view text) {

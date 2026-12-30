@@ -479,8 +479,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
 }
 
 SessionConfig make_session_config(Player& p, const PlaySettings& settings, const PlayOptions& options,
-                                  const Pipeline& pipeline, const ChainColor& color, ChainStats& chain_stats,
-                                  std::int64_t start_us) {
+                                  const Pipeline& pipeline, const ChainEngines& c, const ChainColor& color,
+                                  ChainStats& chain_stats, std::int64_t start_us) {
   const auto log = log_channel("app");
   const PlaceboScreen& out = p.screen;
   SessionConfig config = pipeline.session_config();
@@ -491,7 +491,8 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
   config.measure_after_us = options.bench_out ? kBenchWarmupUs : 0;
   config.fullscreen_after_us = options.fullscreen_after_us;
   config.vsync_index = true;
-  config.header = {color.label_text};
+  config.file = core::to_utf8(options.file.filename());
+  config.chain = c.osd_lines(settings);
   config.tracks = pipeline.describe();
   prepare_screen(p, settings, grade_of(settings, color.auto_peak, {}, {}, color.source_hdr));
   config.output = output_text(out, settings, color.source_hdr);
@@ -509,7 +510,7 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
     live->auto_written(frame.pair.value, frame.submitted_us, done_us, frame.repeated);
   };
   log->info("{}", color.label_text);
-  for (const std::string& line : config.tracks) log->info("{}", line);
+  for (const OsdLine& line : config.tracks) log->info("{}", plain_text(line));
   log->info("{}", config.output);
   return config;
 }
@@ -890,6 +891,7 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                      return std::format("{}{}{}", c.motion_label(s), s.hdr_native ? "HDR · " : "",
                                         c.span_label(s));
                    },
+               .osd_lines = [&c](const PlaySettings& s) { return c.osd_lines(s); },
                .source_hdr = color.source_hdr,
                .kernels = c.backend->kernels(),
                .shots = p.shots,
@@ -1109,10 +1111,10 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
 
   // --- Session and chain ---
   const LateTelemetry telemetry(p.screen.device());  // opened on its thread
-  ChainStats chain_stats(*color.live, *c.backend->kernels(), c.interpolates(), std::string(c.motion_name()),
-                         fps_of(p.video.frame_rate), &telemetry);
+  ChainStats chain_stats(*color.live, *c.backend->kernels(), c.interpolates(), fps_of(p.video.frame_rate),
+                         &telemetry);
   SessionConfig session_config =
-      make_session_config(p, settings, options, **pipeline, color, chain_stats, start_us);
+      make_session_config(p, settings, options, **pipeline, c, color, chain_stats, start_us);
   const std::int64_t bench_period_us = session_config.display_period_us;
   Session session(std::move(session_config), (*pipeline)->stages(), p.screen, (*pipeline)->clock());
   if (start_paused) session.command(cmd::Pause{});

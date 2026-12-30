@@ -106,7 +106,8 @@ check at opening, is shared between the processors by `in_parallel()` (`core/par
 ## Log
 
 spdlog through `kirari::core_log`: a module logs through `log_channel("<module>")`; `app` installs the sinks before
-starting the threads; a backend writes through `BackendInit::log`.
+starting the threads; a backend writes through `BackendInit::log`. The last lines stay in memory (`log_history.h`) for
+the console (`ui/log_console.h`).
 
 ## Code rules
 

@@ -67,7 +67,7 @@ TEST_CASE("Measured period: a 25 fps frame on 200 Hz leaves on time, not one fra
 }  // namespace
 struct OutputRate final : StatsSource {
   std::int64_t period_us = 0;
-  std::optional<std::string> rife() const override { return std::nullopt; }
+  std::vector<OsdLine> rife() const override { return {}; }
   std::optional<std::string> memory() override { return std::nullopt; }
   std::int64_t output_period_us() const override { return period_us; }
 };

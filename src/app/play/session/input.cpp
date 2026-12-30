@@ -104,6 +104,13 @@ std::optional<Input> fullscreen_shortcut(const SDL_KeyboardEvent& event) {
   return std::nullopt;
 }
 
+// The key under Escape by its place, or the "`" of a layout that writes it elsewhere.
+std::optional<Input> console_shortcut(const SDL_KeyboardEvent& event) {
+  if ((event.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI | SDL_KMOD_SHIFT)) != 0) return std::nullopt;
+  if (event.scancode == SDL_SCANCODE_GRAVE || event.key == SDLK_GRAVE) return ToggleConsole{};
+  return std::nullopt;
+}
+
 // The key that started the seek burst; releasing another one (Shift, Ctrl) does not end it.
 SDL_Scancode& held_seek_key() {
   static SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
@@ -199,6 +206,7 @@ std::optional<Input> input_of(const SDL_Event& event, const core::KeyMap& keys) 
     if (auto fixed = fixed_input(event.key)) return fixed;
   }
   if (bound) return *bound;
+  if (auto console = console_shortcut(event.key)) return console;
   return fullscreen_shortcut(event.key);
 }
 

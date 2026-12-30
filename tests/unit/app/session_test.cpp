@@ -511,7 +511,7 @@ TEST_CASE("Subtitles: each vsync of the shown frame has its subtitles, ring full
 
 namespace {
 struct PeriodSource final : StatsSource {
-  std::optional<std::string> rife() const override { return std::nullopt; }
+  std::vector<OsdLine> rife() const override { return {}; }
   std::optional<std::string> memory() override { return std::nullopt; }
   std::int64_t source_period_us() const override { return 41'708; }
 };
@@ -682,9 +682,13 @@ TEST_CASE("Fixed cadence: the frame is re-presented at each display period", "[a
   CHECK(rig.shown_pts() == 0);
 }
 
+// Lines of the chain, as the statistics receive them.
+const OsdLine kSpan{.fields = {{"Agrandissement", "SPAN ×2"}}};
+const OsdLine kPairs{.fields = {{"Paires", "3"}}, .detail = true};
+
 TEST_CASE("Statistics hidden by default; refusals only go to the statistics", "[app][session]") {
   kirari::app::play::FrenchUi french;
-  Rig rig(SessionConfig{.header = {"SPAN ×2"}});
+  Rig rig(SessionConfig{.chain = {.upscaling = {kSpan}}});
   rig.session.handle(ring_frame(0, 0));
   rig.tick();
   CHECK(rig.screen.shown.back().osd.empty());
@@ -693,7 +697,7 @@ TEST_CASE("Statistics hidden by default; refusals only go to the statistics", "[
   rig.session.command(cmd::ToggleOsd{});
   rig.tick();
   REQUIRE_FALSE(rig.screen.shown.back().osd.empty());
-  CHECK(rig.screen.shown.back().osd[0] == "SPAN ×2");
+  CHECK(rig.screen.shown.back().osd[1] == kSpan);  // after the position
   rig.session.command(cmd::ToggleOsd{});
   rig.session.handle(StageRefusal{.stage = "audio", .refusal = {RefusalCode::AudioDecodeFailed, "paquet"}});
   rig.screen.now_us += 300'000;
@@ -703,7 +707,8 @@ TEST_CASE("Statistics hidden by default; refusals only go to the statistics", "[
   rig.screen.now_us += 300'000;
   rig.tick();
   REQUIRE_FALSE(rig.screen.shown.back().osd.empty());
-  CHECK(rig.screen.shown.back().osd.back() == "audio: AudioDecodeFailed paquet");
+  CHECK(rig.screen.shown.back().osd.back() ==
+        OsdLine{.fields = {{"", "audio: AudioDecodeFailed paquet"}}, .detail = true});
 }
 
 // The digits cannot be read faster, and each new text costs a libass render and an upload.
@@ -714,7 +719,7 @@ TEST_CASE("C24-08: statistics that change on every frame are renewed every 250 m
   rig.session.handle(ring_frame(0, 0));
   rig.tick();
   REQUIRE_FALSE(rig.screen.shown.back().osd.empty());  // the first text: at once
-  std::vector<std::string> text = rig.screen.shown.back().osd;
+  std::vector<OsdLine> text = rig.screen.shown.back().osd;
   std::int64_t renewed_at_us = rig.screen.now_us;
   int renewed = 0;
   for (int i = 1; i <= 60; ++i) {
@@ -739,28 +744,37 @@ TEST_CASE("C24-08: statistics that change on every frame are renewed every 250 m
 TEST_CASE("Measurements show one by one, in the OSD's order", "[app][session]") {
   kirari::app::play::FrenchUi french;
   struct Extra final : StatsSource {
-    std::optional<std::string> rife() const override { return "RIFE : 3 paires"; }
+    std::vector<OsdLine> rife() const override { return {kPairs}; }
     std::optional<std::string> memory() override { return std::nullopt; }
   } extra;
-  Rig rig(SessionConfig{
-      .header = {"SPAN ×2"}, .tracks = {"audio aac jpn"}, .output = "sortie HDR10", .extra = &extra});
+  Rig rig(SessionConfig{.file = "e01.mkv",
+                        .chain = {.upscaling = {kSpan}, .interpolation = "RIFE ×2"},
+                        .tracks = {OsdLine{.fields = {{"Audio", "aac"}}}},
+                        .output = "sortie HDR10",
+                        .extra = &extra});
   rig.session.handle(ring_frame(0, 0));
   rig.tick();
   CHECK(rig.screen.shown.back().osd.empty());
   rig.screen.now_us += kOverlayHoldUs;  // held frame: the OSD presents on its own (overlay_hold.h)
   rig.session.set_stats(StatsSettings{.rife = true, .output = true});
   rig.tick();
-  REQUIRE(rig.screen.shown.back().osd.size() == 2);
-  CHECK(rig.screen.shown.back().osd[0] == "sortie HDR10");
-  CHECK(rig.screen.shown.back().osd[1] == "RIFE : 3 paires");
+  REQUIRE(rig.screen.shown.back().osd.size() == 3);
+  CHECK(rig.screen.shown.back().osd[0] == OsdLine{.fields = {{"Interpolation", "RIFE ×2"}}});
+  CHECK(rig.screen.shown.back().osd[1] == kPairs);
+  CHECK(rig.screen.shown.back().osd[2] == OsdLine{.fields = {{"Affichage", "sortie HDR10"}}});
   rig.session.set_stats(StatsSettings{.all = true});
-  rig.session.set_tracks({"audio flac eng"});
+  rig.session.set_tracks({OsdLine{.fields = {{"Audio", "flac"}}}});
   rig.tick();
   const auto& all = rig.screen.shown.back().osd;
-  REQUIRE(all.size() == 7);  // chain, track, output, frames, smoothness, RIFE, position (no memory)
-  CHECK(all[1] == "audio flac eng");
-  CHECK(all[4].starts_with("fluidité"));
-  CHECK(all[5] == "RIFE : 3 paires");
+  // File, position, track, upscaling, interpolation and its pairs, display and its two lines (no memory).
+  REQUIRE(all.size() == 9);
+  CHECK(all[0] == OsdLine{.fields = {{"Fichier", "e01.mkv"}}});
+  CHECK(all[1].detail);
+  CHECK(all[2] == OsdLine{.fields = {{"Audio", "flac"}}});
+  CHECK(all[3] == kSpan);
+  CHECK(all[5] == kPairs);
+  CHECK(all[6] == OsdLine{.fields = {{"Affichage", "sortie HDR10"}}});
+  CHECK(all[7].fields[0].label == "Images par seconde");
 }
 
 TEST_CASE("The subtitle size goes into the requests, the frame on screen is requested again",
@@ -872,16 +886,18 @@ TEST_CASE("Playback duration and deferred full screen", "[app][session]") {
 
 TEST_CASE("The OSD states the time per frame and the skipped frames", "[app][session]") {
   kirari::app::play::FrenchUi french;
-  Rig rig(SessionConfig{.header = {"SPAN ×2"}, .stats = {.all = true}});
+  Rig rig(SessionConfig{.stats = {.all = true}});
   rig.session.handle(ring_frame(0, 0));
   rig.tick();
   const auto& osd = rig.screen.shown.back().osd;
-  REQUIRE(osd.size() >= 4);
-  CHECK(osd[0] == "SPAN ×2");
-  CHECK(osd[1].find("sautées 0") != std::string::npos);
+  REQUIRE(osd.size() == 4);
+  CHECK(osd[0].fields[0].value.starts_with("00:00:00.000"));
+  CHECK_FALSE(osd[0].detail);  // no file name above it
+  CHECK(osd[1] == OsdLine{.fields = {{"Affichage", ""}}});
   // Without a known output period, neither target nor miss.
-  CHECK(osd[2] == "fluidité 0,0 FPS · manquées 0 · retard p95 0,0 ms");
-  CHECK(osd[3].starts_with("00:00:00.000"));
+  CHECK(osd[2] == OsdLine{.fields = {{"Images par seconde", "0,0 FPS"}, {"Manquées", "0"}, {"Sautées", "0"}},
+                          .detail = true});
+  CHECK(osd[3].fields.back() == OsdField{"Retard (p95)", "0,0 ms"});
 }
 
 TEST_CASE("Smoothness: missed frames are read in the pts gap", "[app][session]") {
@@ -1043,7 +1059,7 @@ TEST_CASE("Smoothness: 165 Hz held, in motion as on a held drawing, read as 165"
 // A chain whose output frame rate is set during the test.
 struct OutputRate final : StatsSource {
   double fps = 24000.0 / 1001.0 * 2.5;  // 23.976 fps ×5/2: 59.94 fps
-  std::optional<std::string> rife() const override { return std::nullopt; }
+  std::vector<OsdLine> rife() const override { return {}; }
   std::optional<std::string> memory() override { return std::nullopt; }
   double output_fps() const override { return fps; }
 };
