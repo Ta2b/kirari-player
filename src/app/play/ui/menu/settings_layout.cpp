@@ -213,6 +213,10 @@ void SettingsPanel::draw_backdrop(const Layout& at, float scale) const {
   const ImU32 line = ImGui::GetColorU32(c.line);
   const float body = at.top + at.bar;
   if (look.blocks) {
+    // Without a video, what shows through the blocks is the home page: words behind words.
+    if (backdrop_ == PanelBackdrop::Screen)
+      list->AddRectFilled({at.left, at.top}, {at.right, at.bottom},
+                          ImGui::GetColorU32(theme::with_alpha(c.page, 1.0F)), round);
     rounded_side(list, {{at.left, at.top}, {at.side_right, at.bottom}}, c.side, round,
                  ImDrawFlags_RoundCornersAll);
     rounded_side(list, {{at.page_left, at.top}, {at.right, at.bottom}}, c.page, round,
