@@ -7,7 +7,8 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-constexpr std::array kWizardTexts{
+// to_array, not std::array's deduction: clang folds that one and stops at 256 entries.
+constexpr auto kWizardTexts = std::to_array<Entry>({
     Entry{"Kirari checks for a new version in the background and offers it at the next launch: Install now, "
           "Skip this version or Remind me later. Settings > General > Application can also install updates "
           "without asking. Recommended: on.",
@@ -436,7 +437,7 @@ constexpr std::array kWizardTexts{
           "measures again with yours.",
           "Il a été mesuré avec un autre réglage de stabilisation. Calibrer maintenant, dans Vidéo > "
           "Général, mesure à nouveau avec le vôtre."},
-};
+});
 
 }  // namespace
 
