@@ -18,6 +18,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/settings_panel.h"
+#include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
 
 namespace kirari::app::play::test {
@@ -33,6 +34,9 @@ class PanelRig {
  public:
   PanelRig(PlaySettings playing, SettingsChoices offered, std::optional<RigWindow> window = std::nullopt)
       : running(std::move(playing)), choices(std::move(offered)) {
+    // The theme is the process's: an interface drawn by an earlier test may have left one whose pages are
+    // elsewhere.
+    theme::set_theme(UiTheme::Classic, AccentColor::Theme);
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
