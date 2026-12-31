@@ -114,6 +114,10 @@ float unit() {
   return ImGui::GetStyle().FontScaleDpi;
 }
 
+float text_size(float share) {
+  return std::round(ImGui::GetFontSize() * share);
+}
+
 void apply_style(ImGuiStyle& style) {
   const Palette& c = colors();
   const bool classic = current() == UiTheme::Classic;

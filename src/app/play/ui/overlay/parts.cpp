@@ -164,7 +164,7 @@ void draw_panel(const Overlay& o, ImDrawList* list, ImVec2 min, ImVec2 max, cons
 // --- Texts ---
 
 float text_height(const TextLook& look) {
-  return ImGui::GetFontSize() * look.size;
+  return theme::text_size(look.size);
 }
 
 float text_width(std::string_view text, const TextLook& look) {

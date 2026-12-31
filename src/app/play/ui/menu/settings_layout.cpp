@@ -432,7 +432,7 @@ void SettingsPanel::draw_rail_nav(const Layout& at, float scale) {
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) draw_tip_beside(name);
       continue;
     }
-    const float size = ImGui::GetFontSize() * kRailName;
+    const float size = theme::text_size(kRailName);
     const float wide = ImGui::GetFont()->CalcTextSizeA(size, 1e6F, 0.0F, name.c_str()).x;
     list->AddText(ImGui::GetFont(), size, {std::round(centre.x - wide * 0.5F), centre.y + 20.0F * scale},
                   ImGui::GetColorU32(on ? c.text : c.text_secondary), name.c_str());

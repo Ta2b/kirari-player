@@ -40,7 +40,7 @@ void draw_title(const Pen& pen, std::string_view title, float width) {
   if (title.empty()) return;
   const float pad = 18.0F * pen.scale;
   constexpr float kTitleScale = 1.1F;
-  const float size = ImGui::GetFontSize() * kTitleScale;
+  const float size = theme::text_size(kTitleScale);
   // Cut with "…", not mid-glyph by the clip; ellipsize_title measures at the font's own size.
   const std::string shown = ellipsize_title(std::string(title), (width - 2.0F * pad) / kTitleScale);
   pen.list->PushClipRect({pad, 0.0F}, {width - pad, size * 3.0F});

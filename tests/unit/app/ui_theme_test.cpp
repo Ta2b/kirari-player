@@ -24,6 +24,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/home_view.h"
 #include "app/play/ui/menu/page_list.h"
+#include "app/play/ui/motion.h"
 #include "app/play/ui/overlay/acts.h"
 #include "app/play/ui/overlay/overlay.h"
 #include "app/play/ui/theme.h"
@@ -86,6 +87,7 @@ class ThemedPlayer {
   ~ThemedPlayer() {
     ui_.reset();
     theme::set_theme(UiTheme::Classic, AccentColor::Theme);  // that of the other tests
+    set_reduced_motion(false);
     SDL_DestroyWindow(window_);
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
     SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
@@ -97,6 +99,11 @@ class ThemedPlayer {
     settings_.theme = theme;
     ui_->set_running(settings_);
     play();
+  }
+  // Everything where its movement ends.
+  void stand_still() {
+    settings_.reduce_motion = true;
+    wear(settings_.theme);
   }
   // Long enough for the fades to settle; paused, the bar stays.
   void play(int frames = 20) {
@@ -118,6 +125,28 @@ class ThemedPlayer {
     REQUIRE(menu != nullptr);
     activate(ImHashStr("##line", 0, ImHashStr(id, 0, menu->ID)), quick ? 2 : 0);
     play(frames_after);
+  }
+  // The pointer brought onto the button of the bar of this name: the bar's window, or that of the middle.
+  bool hover(const char* name) {
+    std::vector<ImRect> places;
+    std::vector<ImGuiID> wanted;
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+      if (!window->WasActive) continue;
+      places.push_back(window->Rect());
+      wanted.push_back(ImHashStr(name, 0, window->ID));
+    }
+    for (const ImRect& place : places) {
+      for (float y = place.Min.y + 8.0F; y < place.Max.y; y += 16.0F) {
+        for (float x = place.Min.x + 8.0F; x < place.Max.x; x += 24.0F) {
+          point(x, y);
+          play(1);
+          if (std::ranges::find(wanted, ImGui::GetCurrentContext()->HoveredId) == wanted.end()) continue;
+          play(4);
+          return true;
+        }
+      }
+    }
+    return false;
   }
   // A key pressed and released; true if the interface kept it from the player.
   bool strike(SDL_Keycode key, SDL_Keymod mod = SDL_KMOD_NONE) {
@@ -180,12 +209,15 @@ class ThemedPlayer {
   const UiFrame& last() const { return last_; }
 
  private:
-  void activate(ImGuiID item, int frames_before = 0) {
+  void point(float x, float y) {
     SDL_Event moved{};
     moved.type = SDL_EVENT_MOUSE_MOTION;
-    moved.motion.x = 1.0F;
-    moved.motion.y = 1.0F;
+    moved.motion.x = x;
+    moved.motion.y = y;
     ui_->handle(moved, now_, actions_);
+  }
+  void activate(ImGuiID item, int frames_before = 0) {
+    point(1.0F, 1.0F);
     play(frames_before);
     ImGui::ActivateItemByID(item);
     play(1);
@@ -209,6 +241,41 @@ const ImGuiWindow* shown_window(std::string_view name) {
   for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
     if (window->WasActive && !window->Hidden && std::string_view(window->Name) == name) return window;
   return nullptr;
+}
+
+struct Letters {
+  int drawn = 0;
+  int blurred = 0;  // stretched, or between two pixels
+};
+
+// The letters and icons of the last frame: each is a rectangle of the atlas, whose texels must fall on as
+// many whole pixels for the texture's filter to leave them as FreeType drew them.
+Letters letters() {
+  Letters found;
+  for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists) {
+    for (const ImDrawCmd& cmd : list->CmdBuffer) {
+      const ImTextureData* tex = cmd.TexRef._TexData;
+      if (cmd.UserCallback != nullptr || tex != ImGui::GetIO().Fonts->TexData) continue;
+      for (unsigned i = cmd.IdxOffset; i + 5 < cmd.IdxOffset + cmd.ElemCount; ++i) {
+        const ImDrawIdx* index = &list->IdxBuffer[static_cast<int>(i)];
+        const unsigned first = index[0];
+        if (index[1] != first + 1 || index[2] != first + 2 || index[3] != first || index[4] != first + 2 ||
+            index[5] != first + 3)
+          continue;
+        const ImDrawVert& from = list->VtxBuffer[static_cast<int>(cmd.VtxOffset + first)];
+        const ImDrawVert& to = list->VtxBuffer[static_cast<int>(cmd.VtxOffset + first + 2)];
+        const float wide = (to.uv.x - from.uv.x) * static_cast<float>(tex->Width);
+        const float tall = (to.uv.y - from.uv.y) * static_cast<float>(tex->Height);
+        if (wide < 0.9F || tall < 0.9F) continue;  // a plain shape: one white texel
+        const auto apart = [](float a, float b) { return std::abs(a - b) > 0.02F; };
+        ++found.drawn;
+        if (apart(to.pos.x - from.pos.x, wide) || apart(to.pos.y - from.pos.y, tall) ||
+            apart(from.pos.x, std::round(from.pos.x)) || apart(from.pos.y, std::round(from.pos.y)))
+          ++found.blurred;
+      }
+    }
+  }
+  return found;
 }
 
 // The texels beside a glyph belong to nobody: the drawing blends them with its edge.
@@ -668,6 +735,56 @@ TEST_CASE("Theme: the home screen cuts no text, with and without videos to resum
     }
   }
   i18n::set_language(i18n::Language::English);
+}
+
+TEST_CASE("Theme: every letter and icon falls on whole pixels, at the size it was rasterized",
+          "[app][ui][theme]") {
+  const UiTheme theme = any_theme();
+  const int scale = GENERATE(100, 125, 150);
+  CAPTURE(label(theme), scale);
+  ThemedPlayer player(1920, 1080, scale, theme);
+  player.stand_still();
+  const auto sharp = [] {
+    const Letters found = letters();
+    CHECK(found.drawn > 20);
+    CHECK(found.blurred == 0);
+  };
+  sharp();
+  if (theme::has_icon(Icon::Play)) {
+    REQUIRE(player.hover("##play"));
+    sharp();
+  }
+  player.ui().open_settings();
+  player.play();
+  for (const SettingsPage& page : settings_pages()) {
+    CAPTURE(page.name);
+    player.go(page);
+    player.play();
+    sharp();
+  }
+  HomeView home;
+  home.recent.push_back({.file = "/videos/1.mkv", .title = "A Series - 01", .progress = 0.5F});
+  player.press("#CLOSE");
+  player.rest(home);
+  sharp();
+}
+
+TEST_CASE("Theme: without a video, the settings take the window's height, and keep their place over one",
+          "[app][ui][theme]") {
+  const UiTheme theme = any_theme();
+  CAPTURE(label(theme));
+  ThemedPlayer player(1280, 720, 125, theme);
+  player.stand_still();
+  player.ui().open_settings();
+  player.play();
+  const ImGuiWindow& menu = *ImGui::FindWindowByName("###settings");
+  const ImRect over_video = menu.Rect();
+  HomeView home;
+  player.rest(home);
+  CHECK(menu.Size.y >= 720.0F - 2.0F * 18.0F * 1.25F - 1.0F);
+  player.play();
+  CHECK(menu.Pos.y == over_video.Min.y);
+  CHECK(menu.Size.y == over_video.GetHeight());
 }
 
 TEST_CASE("Theme: changed during playback, it brings its font and its icons at once", "[app][ui][theme]") {

@@ -88,7 +88,7 @@ inline bool check(const char* label, bool& value, bool reference, const Tip& tip
 inline void slider_ends(const char* low, const char* high) {
   const ImVec2 lo = ImGui::GetItemRectMin();
   const ImVec2 hi = ImGui::GetItemRectMax();
-  const float size = ImGui::GetFontSize() * 0.8F;
+  const float size = theme::text_size(0.8F);
   ImFont* font = ImGui::GetFont();
   const ImU32 color = ImGui::GetColorU32(ImGuiCol_TextDisabled);
   const char* low_end = ImGui::FindRenderedTextEnd(low);

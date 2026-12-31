@@ -391,7 +391,7 @@ void act_button(Overlay& o, const Acts& shown, Act act, ImVec2 centre, const Fac
   }
   const float icon = o.px(face.icon);
   draw_act_icon(o, act, centre, icon, theme::mix(face.ink, face.ink_lit, lit),
-                1.0F + face.grown * m.hover.value - 0.10F * m.press.value, m);
+                1.0F + whole_growth(icon, face.grown) * m.hover.value - 0.10F * m.press.value, m);
   const TrackMenu& tracks = o.look.tracks;
   if (act == Act::Subtitles) {
     if (face.underline && tracks.subtitle_selected) {
