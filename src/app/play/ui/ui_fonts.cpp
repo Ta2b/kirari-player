@@ -204,6 +204,7 @@ std::vector<FontFile> find_fonts() {
 bool add_fallback(ImFontAtlas& atlas, FontFile& file) {
   ImFontConfig config;
   config.MergeMode = true;
+  config.PixelSnapH = true;
   // fontconfig stores the named instance number in a variable font's index (bits 16 and up): only the face
   // counts.
   config.FontNo = static_cast<ImU32>(std::max(file.index, 0)) & 0xFFFFU;
@@ -217,6 +218,7 @@ bool add_fallback(ImFontAtlas& atlas, FontFile& file) {
 ImFont* add_memory(ImFontAtlas& atlas, std::string_view bytes, unsigned face, unsigned flags, bool merge) {
   ImFontConfig config;
   config.MergeMode = merge;
+  config.PixelSnapH = true;  // a letter that starts between two pixels is blurred by the texture's filter
   config.FontNo = face;
   config.FontDataOwnedByAtlas = false;
   config.FontLoaderFlags = flags;

@@ -68,7 +68,11 @@ bool has_icon(Icon icon);
 }  // namespace theme
 
 // The icon centred on `centre`, in a square of `size` pixels. grown, around 1: the size of a hover or of a
-// press, which only stretches the glyph already rasterized. Nothing if the theme does not have it.
+// press. Nothing if the theme does not have it.
 void draw_icon(ImDrawList* list, Icon icon, ImVec2 centre, float size, ImU32 color, float grown = 1.0F);
+
+// The growth nearest to `share` that adds whole pixels on each side of an icon of `size` pixels: one that
+// stays, under the pointer, is then as sharp as at rest.
+float whole_growth(float size, float share);
 
 }  // namespace kirari::app::play

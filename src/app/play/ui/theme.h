@@ -270,6 +270,9 @@ ImVec4 card_fill();
 
 // The interface's scale: a point in pixels. ImGui's font size does not tell it, each theme having its own.
 float unit();
+// A share of ImGui's current font size, in whole pixels: ImGui rasterizes at whole sizes only, and would
+// stretch the letters to reach any other, which blurs them.
+float text_size(float share);
 
 // --- Colour helpers ---
 

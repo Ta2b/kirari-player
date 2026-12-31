@@ -180,7 +180,7 @@ struct Drawn {
 
 void text_at(ImVec2 left_middle, std::string_view text, float size, ImVec4 color, bool strong = false) {
   ImFont* font = strong ? theme::strong_font() : ImGui::GetFont();
-  const float height = ImGui::GetFontSize() * size;
+  const float height = theme::text_size(size);
   ImGui::GetWindowDrawList()->AddText(font, height,
                                       {std::round(left_middle.x), std::round(left_middle.y - height * 0.5F)},
                                       ImGui::GetColorU32(color), text.data(), text.data() + text.size());
@@ -624,7 +624,7 @@ float preset_room(float list) {
 float longest_name(ImFont* font, float size) {
   float widest = 0.0F;
   for (const Stage& stage : stages({}, {}))
-    widest = std::max(widest, font->CalcTextSizeA(ImGui::GetFontSize() * size, FLT_MAX, 0.0F, stage.name).x);
+    widest = std::max(widest, font->CalcTextSizeA(theme::text_size(size), FLT_MAX, 0.0F, stage.name).x);
   return widest / theme::unit();
 }
 

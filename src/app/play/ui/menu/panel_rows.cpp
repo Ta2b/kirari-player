@@ -264,7 +264,7 @@ bool describe_row(std::string_view text, bool greyed) {
   if (!rows_open() || !rows.named || !theme::look().describes) return false;
   rows.named = false;
   const std::string line = french_spaces(std::string(first_sentence(text)));
-  const float size = ImGui::GetFontSize() * kDescription;
+  const float size = theme::text_size(kDescription);
   ImFont* font = ImGui::GetFont();
   const ImVec2 taken =
       font->CalcTextSizeA(size, FLT_MAX, rows.text_width, line.data(), line.data() + line.size());

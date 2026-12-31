@@ -261,6 +261,7 @@ class SettingsPanel {
                          std::vector<Input>& actions, Result& result, bool& delay_held, bool& sub_delay_held,
                          float footer, float scale, std::int64_t now);
   void grow(bool fixed, float appeared) const;
+  PanelSize& size_here() { return backdrop_ == PanelBackdrop::Screen ? home_size_ : size_; }
   void draw_scrim(float shown, PanelBackdrop backdrop) const;
   float banner_height(float width, float scale) const;
   void draw_window_title() const;
@@ -349,9 +350,10 @@ class SettingsPanel {
   std::vector<int> trail_;    // the pages seen since the menu opened (theme::Look::page_trail)
   std::size_t trail_at_ = 0;  // the current one, after going back
   float alpha_ = 1.0F;        // the panel's opacity: it fades out while a live slider is held
-  PanelSize size_;            // the place chosen during a video; the home screen does not change it
+  PanelSize size_;            // the place chosen during a video
+  PanelSize home_size_;       // and that chosen without one, where neither title nor bar takes any room
   PanelBackdrop backdrop_ = PanelBackdrop::Video;  // that of the previous frame
-  UiTheme placed_ = UiTheme::Classic;              // the theme size_ is for
+  UiTheme placed_ = UiTheme::Classic;              // the theme both places are for
   std::array<float, 2> page_margins_{};            // of the page of the themes that have their own layout
   float page_width_ = 0.0F;                        // 0: what is left in the window (Classic)
   int explained_page_ = -1;                        // the page of what is explained beside the settings

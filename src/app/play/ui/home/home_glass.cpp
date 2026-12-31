@@ -51,7 +51,9 @@ void foot_of(Page& p, std::size_t index, const Rect& card, bool large) {
   const Type left{.size = large ? 14.0F : 12.0F, .color = theme::rgb(0xFFFFFF, 0.92F), .strong = true};
   icon(p, Icon::Play, card.x + in + 6.0F, line, large ? 17.0F : 14.0F, kWhite);
   const float bar = card.x + in + (large ? 24.0F : 20.0F);
-  const float length = large ? 96.0F : 40.0F;
+  // Shorter, before a wide font cuts the time left.
+  const float beside = card.right() - in - bar - 10.0F - wide(row.remaining, left);
+  const float length = std::clamp(beside, 24.0F, large ? 96.0F : 40.0F);
   float x = bar;
   if (row.progress >= 0.0F) {
     progress(p, index, {bar, line - 2.5F, length, 5.0F}, theme::rgb(0xFFFFFF, 0.34F), kWhite, 2.5F);

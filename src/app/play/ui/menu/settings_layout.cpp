@@ -213,6 +213,10 @@ void SettingsPanel::draw_backdrop(const Layout& at, float scale) const {
   const ImU32 line = ImGui::GetColorU32(c.line);
   const float body = at.top + at.bar;
   if (look.blocks) {
+    // Without a video, what shows through the blocks is the home page: words behind words.
+    if (backdrop_ == PanelBackdrop::Screen)
+      list->AddRectFilled({at.left, at.top}, {at.right, at.bottom},
+                          ImGui::GetColorU32(theme::with_alpha(c.page, 1.0F)), round);
     rounded_side(list, {{at.left, at.top}, {at.side_right, at.bottom}}, c.side, round,
                  ImDrawFlags_RoundCornersAll);
     rounded_side(list, {{at.page_left, at.top}, {at.right, at.bottom}}, c.page, round,
@@ -432,7 +436,7 @@ void SettingsPanel::draw_rail_nav(const Layout& at, float scale) {
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) draw_tip_beside(name);
       continue;
     }
-    const float size = ImGui::GetFontSize() * kRailName;
+    const float size = theme::text_size(kRailName);
     const float wide = ImGui::GetFont()->CalcTextSizeA(size, 1e6F, 0.0F, name.c_str()).x;
     list->AddText(ImGui::GetFont(), size, {std::round(centre.x - wide * 0.5F), centre.y + 20.0F * scale},
                   ImGui::GetColorU32(on ? c.text : c.text_secondary), name.c_str());

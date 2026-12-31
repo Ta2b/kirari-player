@@ -558,15 +558,18 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
   // During a video, the panel moves by its title and resizes by all its edges, within the window minus a
   // margin. Its place, as shares of the window (panel_size.h), comes back at each opening and follows the
   // window when it changes size. The first time: on the right, under the title, above the playback bar.
-  // Classic, without a video: a fixed place on the right, which leaves on the left that of the home page
-  // (home_view.h: 420 points at least), and the place chosen during a video stays intact.
+  // Without a video, nothing to leave free above or below: the whole height, and a place of its own, so that
+  // the one chosen during a video stays intact. Classic's is fixed there, on the right, and leaves on the
+  // left that of the home page (home_view.h: 420 points at least).
   const ImGuiIO& io = ImGui::GetIO();
-  const bool fixed = backdrop == PanelBackdrop::Screen && theme::current() == UiTheme::Classic;
+  const bool alone = backdrop == PanelBackdrop::Screen;
+  const bool fixed = alone && theme::current() == UiTheme::Classic;
   const float pad = 18.0F * scale;
   const PanelArea area{std::max(320.0F * scale, io.DisplaySize.x - 2.0F * pad),
                        std::max(240.0F * scale, io.DisplaySize.y - 2.0F * pad)};
   const theme::Look& look = theme::look();
-  if (std::exchange(placed_, theme::current()) != theme::current()) size_ = {};  // each theme has its place
+  if (std::exchange(placed_, theme::current()) != theme::current())
+    size_ = home_size_ = {};  // each theme has its place
   const float first_width = std::min(look.panel_width * scale, area.width);
   // A sheet over the whole height leaves the bar enough room beside it, or stays over it.
   const bool sheet = look.place == theme::Place::Edge && area.width - first_width > kBesideSheet * scale;
@@ -580,7 +583,10 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
   // In a low window, the bar leaves its place: over it, a page shows more than two settings.
   if (!sheet && first.height < 340.0F * scale)
     first = {.x = first.x, .width = first.width, .height = area.height};
-  if (sheet) first.height = area.height;
+  if (sheet || alone) {
+    first.y = 0.0F;
+    first.height = area.height;
+  }
   if (look.place == theme::Place::Centre) {
     first.height = std::min(look.panel_height * scale, area.height);
     first.x = (area.width - first.width) * 0.5F;
@@ -597,9 +603,9 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
     return kFlags | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
   }
   const PanelRect wanted = fixed ? fixed_panel(area, first_width, 520.0F * scale, 600.0F * scale - pad)
-                                 : size_.target(area, first, least);
+                                 : size_here().target(area, first, least);
   const ImGuiCond imposed =
-      fixed || switched || size_.area_changed() ? ImGuiCond_Always : ImGuiCond_Appearing;
+      fixed || switched || size_here().area_changed() ? ImGuiCond_Always : ImGuiCond_Appearing;
   ImGui::SetNextWindowPos({pad + wanted.x, pad + wanted.y}, imposed);
   ImGui::SetNextWindowSize({wanted.width, wanted.height}, imposed);
   if (!fixed) {
@@ -741,10 +747,10 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     span_ = {.left = ImGui::GetWindowPos().x, .right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth()};
     window_ = ImGui::GetCurrentWindow();
     if (!fixed && theme::look().place != theme::Place::Full)
-      size_.observe({.x = ImGui::GetWindowPos().x - pad,
-                     .y = ImGui::GetWindowPos().y - pad,
-                     .width = ImGui::GetWindowWidth(),
-                     .height = ImGui::GetWindowHeight()});
+      size_here().observe({.x = ImGui::GetWindowPos().x - pad,
+                           .y = ImGui::GetWindowPos().y - pad,
+                           .width = ImGui::GetWindowWidth(),
+                           .height = ImGui::GetWindowHeight()});
     // The state from before the frame's widgets: copied only when it has changed, not at each frame.
     if (before_ != draft_) before_ = draft_;
     task_drawn_ = task_running();

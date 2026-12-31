@@ -194,13 +194,13 @@ void icon(Page& p, Icon which, float x, float y, float size, ImVec4 color) {
 // --- Texts ---
 
 float wide(std::string_view text, const Type& type) {
-  const float size = ImGui::GetFontSize() * share_of(type.size);
+  const float size = theme::text_size(share_of(type.size));
   return font_of(type)->CalcTextSizeA(size, FLT_MAX, 0.0F, text.data(), text.data() + text.size()).x /
          theme::unit();
 }
 
 float write(Page& p, float x, float y, std::string_view text, const Type& type) {
-  const float size = ImGui::GetFontSize() * share_of(type.size);
+  const float size = theme::text_size(share_of(type.size));
   const ImVec2 at = p.at(x, y);
   p.list->AddText(font_of(type), size, {std::round(at.x), std::round(at.y - size * 0.5F)}, paint(type.color),
                   text.data(), text.data() + text.size());
