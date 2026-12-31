@@ -55,7 +55,7 @@ kirari_add_module(app
     play/ui/home_display.cpp play/ui/home_recent.cpp play/ui/series_heading.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/card_button.cpp play/ui/next_card.cpp play/ui/series_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/calibration_view.cpp play/ui/ui.cpp play/ui/font_loader.cpp play/ui/ui_fonts.cpp play/ui/log_console.cpp
     play/ui/wizard.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
     play/ui/theme_designs.cpp play/ui/theme_icons.cpp play/ui/glass_shape.cpp play/ui/glass_windows.cpp
-    "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Inter.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Roboto.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Geist.cpp"
+    "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Inter.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_InterBold.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Roboto.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Geist.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_Figtree.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_fonts_NotoSans.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_fluent.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_material.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_minimal.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_icons_adwaita.cpp"
@@ -122,7 +122,7 @@ add_custom_command(
   COMMENT "Embeds third_party/inter/Inter-Regular.ttf"
   VERBATIM)
 # The fonts and the icons of the themes (theme_fonts.h), embedded byte for byte.
-foreach(kirari_font IN ITEMS "fonts;Inter;kFontInterTitles" "fonts;Roboto;kFontRoboto" "fonts;Geist;kFontGeist" "fonts;Figtree;kFontFigtree"
+foreach(kirari_font IN ITEMS "fonts;Inter;kFontInterTitles" "fonts;InterBold;kFontInterBold" "fonts;Roboto;kFontRoboto" "fonts;Geist;kFontGeist" "fonts;Figtree;kFontFigtree"
                              "fonts;NotoSans;kFontNotoSans" "icons;fluent;kIconsFluent" "icons;material;kIconsMaterial"
                              "icons;minimal;kIconsMinimal" "icons;adwaita;kIconsAdwaita" "icons;salon;kIconsSalon"
                              "icons;glass;kIconsGlass" "icons;breeze;kIconsBreeze")

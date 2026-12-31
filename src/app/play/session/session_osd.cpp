@@ -175,6 +175,7 @@ ShowRequest Session::show_request(const UiFrame& ui, const subs::SubtitleFrame* 
                      .ui_serial = shown ? ui.serial : 0,
                      .ui_bottom = shown ? ui.bottom : 0,
                      .ui_top = shown ? ui.top : 0,
+                     .ui_scale = ui.scale,
                      .sample_aspect = shape_.shown(),
                      .area = area_,
                      .redraws_expected = repeats_expected(shown || !osd_.empty()),

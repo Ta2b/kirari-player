@@ -169,7 +169,7 @@ std::expected<void, Refusal> Overlays::add_tint(const PairTint& tint, OutputSize
 std::expected<Overlays::Built, Refusal> Overlays::build(const subs::SubtitleFrame* subtitles,
                                                         const std::span<const OsdLine>* osd, OsdText& text,
                                                         OutputSize out, int ui_bottom, int ui_top,
-                                                        const std::optional<PairTint>& tint) {
+                                                        float ui_scale, const std::optional<PairTint>& tint) {
   count_ = 0;
   if (subtitles != nullptr) {
     if (auto added = add(subtitles_, *subtitles, out, ui_bottom); !added)
@@ -177,7 +177,7 @@ std::expected<Overlays::Built, Refusal> Overlays::build(const subs::SubtitleFram
   }
   const auto subtitle_count = static_cast<std::size_t>(count_);
   if (osd != nullptr) {
-    auto frame = text.render(*osd, out);
+    auto frame = text.render(*osd, out, ui_scale);
     if (!frame) return std::unexpected(std::move(frame.error()));
     if (*frame != nullptr) {
       if (auto added = add(osd_, **frame, out); !added) return std::unexpected(std::move(added.error()));

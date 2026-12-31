@@ -167,6 +167,7 @@ struct ShowRequest {
   std::uint64_t ui_serial = 0;  // UiFrame::serial: the interface kept as long as it does not change; 0: drawn
   int ui_bottom = 0;           // pixels taken at the bottom by the interface: the bottom subtitles move above
   int ui_top = 0;              // pixels taken at the top by the interface: the OSD moves below
+  float ui_scale = 1.0F;       // UiFrame::scale: the OSD follows the interface's size
   double sample_aspect = 1.0;  // the frame's pixel shape (SAR, width / height), stretched by this ratio
   ShownArea area;              // the part of the frame shown, the rest left out (bar_trim.h)
   // Other presentations of the same frame will follow (fixed frame rate, VRR floor, interface or OSD that
@@ -189,6 +190,7 @@ struct UiFrame {
   std::uint64_t serial = 0;      // number of draw's recomposition, which grows with each one
   int bottom = 0;                // pixels taken at the bottom of the screen (visible bar), 0 otherwise
   int top = 0;                   // pixels taken at the top (visible title), 0 otherwise
+  float scale = 1.0F;            // the interface's, in this window (ui_scale.h)
   std::int64_t input_at_us = 0;  // the oldest entry this recomposition shows; 0: none
 };
 

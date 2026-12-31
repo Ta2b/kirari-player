@@ -16,5 +16,5 @@ for provenance in third_party/gandhi-sans/PROVENANCE.md third_party/inter/PROVEN
     checked=$((checked + 1))
   done < <(sed -n 's/^  - `\([^`]*\)`: `\([0-9a-f]\{64\}\)`$/\1 \2/p' "$provenance")
 done
-[ "$checked" -ge 31 ] || { echo "::error::only $checked files found in the PROVENANCE.md files" >&2; exit 1; }
+[ "$checked" -ge 32 ] || { echo "::error::only $checked files found in the PROVENANCE.md files" >&2; exit 1; }
 echo "third_party: $checked files match their PROVENANCE.md"

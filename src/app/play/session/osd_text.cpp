@@ -2,6 +2,7 @@
 #include "app/play/session/osd_text.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <span>
@@ -10,6 +11,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/subtitle_fonts.h"
+#include "app/play/ui/theme_fonts.h"
 #include "app/play/ui/ui_fonts.h"
 
 namespace kirari::app::play {
@@ -46,8 +48,11 @@ std::string script_line(const OsdLine& line) {
   for (std::size_t i = 0; i < line.fields.size(); ++i) {
     const OsdField& field = line.fields[i];
     if (i > 0) text += kFieldGap;
-    if (!field.label.empty())
-      text += std::format("{{\\b1}}{}{}{{\\b0}} ", escaped(field.label), i18n::tr(":"));
+    if (!field.label.empty()) {
+      const bool section = i == 0 && !line.detail;
+      text += std::format("{{\\b1}}{}{}{}{}{{\\b0}} ", section ? "{\\u1}" : "", escaped(field.label),
+                          section ? "{\\u0}" : "", i18n::tr(":"));
+    }
     text += escaped(field.value);
   }
   return text;
@@ -65,8 +70,15 @@ std::string plain_text(const OsdLine& line) {
   return text;
 }
 
-std::string osd_script(std::span<const OsdLine> lines, OutputSize size) {
-  const int font = std::max(12, size.height / 42);
+int osd_font_size(int height, float scale) {
+  constexpr float kAtScaleOne = 18.0F;  // 15 pixels of Inter
+  constexpr int kLeast = 12;
+  constexpr int kMostLines = 34;  // more than all the statistics at once
+  return std::max(kLeast, std::min(static_cast<int>(std::lround(kAtScaleOne * scale)), height / kMostLines));
+}
+
+std::string osd_script(std::span<const OsdLine> lines, OutputSize size, float scale) {
+  const int font = osd_font_size(size.height, scale);
   // A break between two lines, even empty ones: an empty line at the head stays a line break.
   std::string text;
   for (std::size_t i = 0; i < lines.size(); ++i) {
@@ -113,6 +125,9 @@ std::expected<std::unique_ptr<OsdText>, Refusal> OsdText::create() {
   // could come from two fonts of different sizes.
   if (auto added = library->add_font("Inter-Regular.ttf", std::as_bytes(std::span(kUiFontTtf))); !added)
     return std::unexpected(std::move(added.error()));
+  // Its bold: the one libass draws from the Regular can hardly be told from it.
+  if (auto added = library->add_font("InterBold.ttf", std::as_bytes(std::span(kFontInterBold))); !added)
+    return std::unexpected(std::move(added.error()));
   auto renderer =
       subs::SubtitleRenderer::create(*library, subs::RendererOptions{.default_font = bundled_cjk_font()});
   if (!renderer) return std::unexpected(std::move(renderer.error()));
@@ -120,14 +135,15 @@ std::expected<std::unique_ptr<OsdText>, Refusal> OsdText::create() {
 }
 
 std::expected<const subs::SubtitleFrame*, Refusal> OsdText::render(std::span<const OsdLine> lines,
-                                                                   OutputSize size) {
+                                                                   OutputSize size, float scale) {
   if (size.width <= 0 || size.height <= 0) return nullptr;  // window minimised
-  if (size != size_ || !std::ranges::equal(lines, lines_)) {
-    auto track = subs::SubtitleTrack::from_ass(library_, osd_script(lines, size));
+  if (size != size_ || scale != scale_ || !std::ranges::equal(lines, lines_)) {
+    auto track = subs::SubtitleTrack::from_ass(library_, osd_script(lines, size, scale));
     if (!track) return std::unexpected(std::move(track.error()));
     track_.emplace(std::move(*track));
     lines_.assign(lines.begin(), lines.end());
     size_ = size;
+    scale_ = scale;
     renderer_.forget();
     frame_ = {};
     auto outcome = renderer_.render(
