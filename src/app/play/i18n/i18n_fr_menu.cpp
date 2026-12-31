@@ -296,13 +296,14 @@ constexpr std::array kMenuTexts{
           "désactivé."},
     Entry{"The frame rate on screen, top left. Recommended: off.",
           "La cadence à l'écran, en haut à gauche. Recommandé : désactivé."},
-    Entry{
-        "Size of the menus and the playback bar. Automatic follows the scale of the desktop, and enlarges a "
-        "large screen left at 100 % (1440p and up) on Linux. A small window keeps it smaller. Recommended: "
-        "Automatic.",
-        "Taille des menus et de la barre de lecture. Automatique suit l'échelle du bureau, et agrandit un "
-        "grand écran laissé à 100 % (1440p et plus) sous Linux. Une petite fenêtre la garde plus petite. "
-        "Recommandé : automatique."},
+    Entry{"Size of the menus, the playback bar and the statistics. Automatic follows the scale of the "
+          "desktop, and enlarges a "
+          "large screen left at 100 % (1440p and up) on Linux. A small window keeps it smaller. Recommended: "
+          "Automatic.",
+          "Taille des menus, de la barre de lecture et des statistiques. Automatique suit l'échelle du "
+          "bureau, et agrandit un "
+          "grand écran laissé à 100 % (1440p et plus) sous Linux. Une petite fenêtre la garde plus petite. "
+          "Recommandé : automatique."},
     Entry{"Plays the next episode of the folder at the end, and stops after the last one of the series. "
           "N: next file, Shift+N: previous, O: skip credits. Recommended: on.",
           "Lit l'épisode suivant du dossier à la fin, et s'arrête après le dernier de la série. "

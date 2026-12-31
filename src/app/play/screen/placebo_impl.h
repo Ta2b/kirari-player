@@ -134,11 +134,12 @@ class Overlays {
     std::span<const pl_overlay> osd;
   };
   // ui_bottom, ui_top: pixels taken at the bottom and top by the interface; the bottom subtitles move up
-  // above, the OSD moves down below. tint: pair debugging (pair_marks.h), a veil and a frame applied with the
-  // OSD.
+  // above, the OSD moves down below. ui_scale: the size of the OSD. tint: pair debugging (pair_marks.h), a
+  // veil and a frame applied with the OSD.
   std::expected<Built, Refusal> build(const subs::SubtitleFrame* subtitles,
                                       const std::span<const OsdLine>* osd, OsdText& text, OutputSize out,
-                                      int ui_bottom, int ui_top, const std::optional<PairTint>& tint = {});
+                                      int ui_bottom, int ui_top, float ui_scale,
+                                      const std::optional<PairTint>& tint = {});
 
  private:
   struct Layer {

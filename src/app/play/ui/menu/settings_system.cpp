@@ -126,7 +126,8 @@ void ui_scale_combo(int& percent) {
   panel::rename_row(i18n::tr("Interface size"));
   panel::reset_on_right_click(percent, 0);
   panel::tip(i18n::tr("Interface size"),
-             i18n::tr("Size of the menus and the playback bar. Automatic follows the scale of the desktop, "
+             i18n::tr("Size of the menus, the playback bar and the statistics. Automatic follows the scale "
+                      "of the desktop, "
                       "and enlarges a large screen left at 100 % (1440p and up) on Linux. A small window "
                       "keeps it smaller. Recommended: Automatic."));
 }

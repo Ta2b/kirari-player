@@ -9,6 +9,7 @@ namespace kirari::app::play {
 
 // Variable fonts cut to Latin, Greek and Cyrillic, their weights as named instances.
 extern const std::string_view kFontInterTitles;  // the titles of the themes in Inter
+extern const std::string_view kFontInterBold;    // the labels of the on-screen statistics (osd_text.cpp)
 extern const std::string_view kFontRoboto;       // Material
 extern const std::string_view kFontGeist;        // Minimal
 extern const std::string_view kFontFigtree;      // Salon

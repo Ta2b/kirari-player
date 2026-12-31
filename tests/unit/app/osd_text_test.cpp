@@ -34,7 +34,7 @@ std::vector<kirari::app::play::OsdLine> values(const std::vector<std::string>& t
 // The text of these lines in the script, without their indent.
 std::string value_text(const std::vector<std::string>& texts) {
   std::string text =
-      dialogue_text(kirari::app::play::osd_script(values(texts), {.width = 1920, .height = 1080}));
+      dialogue_text(kirari::app::play::osd_script(values(texts), {.width = 1920, .height = 1080}, 1.0F));
   constexpr std::string_view kNoBreakSpace = "\u00A0";
   for (std::size_t at = 0; (at = text.find(kNoBreakSpace, at)) != std::string::npos;)
     text.erase(at, kNoBreakSpace.size());
@@ -61,7 +61,7 @@ TEST_CASE("OSD: ASS script", "[app][osd]") {
     CHECK(value_text({"C:\\Videos\\new\\a.mkv"}) == "C:∖Videos∖new∖a.mkv");
   }
   SECTION("long lines wrap at the window's width (WrapStyle 0)") {
-    CHECK(osd_script(values(std::vector<std::string>{"a"}), kSize).contains("WrapStyle: 0"));
+    CHECK(osd_script(values(std::vector<std::string>{"a"}), kSize, 1.0F).contains("WrapStyle: 0"));
   }
   SECTION("labels in bold, details indented, a gap before each section after the first") {
     const std::vector<OsdLine> lines{
@@ -69,9 +69,9 @@ TEST_CASE("OSD: ASS script", "[app][osd]") {
         {.fields = {{"Size", "1080p"}}, .detail = true},
         {.fields = {{"Audio", "flac"}}},
     };
-    CHECK(dialogue_text(osd_script(lines, kSize)) ==
-          "{\\b1}Video:{\\b0} hevc\u00A0\u00A0 {\\b1}Decoder:{\\b0} nvdec\\N"
-          "\u00A0\u00A0\u00A0\u00A0{\\b1}Size:{\\b0} 1080p\\N\\N{\\b1}Audio:{\\b0} flac");
+    CHECK(dialogue_text(osd_script(lines, kSize, 1.0F)) ==
+          "{\\b1}{\\u1}Video{\\u0}:{\\b0} hevc\u00A0\u00A0 {\\b1}Decoder:{\\b0} nvdec\\N"
+          "\u00A0\u00A0\u00A0\u00A0{\\b1}Size:{\\b0} 1080p\\N\\N{\\b1}{\\u1}Audio{\\u0}:{\\b0} flac");
     CHECK(plain_text(lines[0]) == "Video: hevc · Decoder: nvdec");
     const FrenchUi french;
     CHECK(plain_text(lines[1]) == "Size\u00A0: 1080p");
@@ -86,7 +86,7 @@ TEST_CASE("OSD: the lines given are the lines drawn", "[app][osd]") {
   REQUIRE(osd);
   const auto width = [&](std::string line) {
     const std::vector<std::string> lines{std::move(line)};
-    const auto frame = (*osd)->render(values(lines), kSize);
+    const auto frame = (*osd)->render(values(lines), kSize, 1.0F);
     REQUIRE(frame);
     REQUIRE(*frame != nullptr);
     int right = 0;
@@ -110,7 +110,7 @@ TEST_CASE("OSD: the boxes behind the lines do not overlap", "[app][osd]") {
       {.fields = {{"Resolution", "1920x1080"}}, .detail = true},
       {.fields = {{"Upscaling", "SPAN"}}},
   };
-  const auto drawn = (*osd)->render(lines, kSize);
+  const auto drawn = (*osd)->render(lines, kSize, 1.0F);
   REQUIRE(drawn);
   REQUIRE(*drawn != nullptr);
   std::vector<kirari::subs::SubtitleRect> boxes;
@@ -141,10 +141,40 @@ TEST_CASE("OSD: all the statistics fit in the window's height", "[app][osd]") {
     lines.push_back(head);
     lines.insert(lines.end(), static_cast<std::size_t>(details), detail);
   }
-  const auto drawn = (*osd)->render(lines, kSize);
+  const auto drawn = (*osd)->render(lines, kSize, 2.0F);
   REQUIRE(drawn);
   REQUIRE(*drawn != nullptr);
   int bottom = 0;
   for (const auto& rect : (*drawn)->rects) bottom = std::max(bottom, rect.dst_y + rect.src.height);
   CHECK(bottom < kSize.height * 9 / 10);  // the window's title goes above
+}
+
+TEST_CASE("OSD: the size of the text follows the interface's, as far as the window holds it", "[app][osd]") {
+  using kirari::app::play::osd_font_size;
+  CHECK(osd_font_size(1440, 1.0F) == 18);
+  CHECK(osd_font_size(1440, 1.5F) == 27);
+  CHECK(osd_font_size(2160, 2.0F) == 36);
+  CHECK(osd_font_size(720, 2.0F) == 21);  // every statistic still fits
+  CHECK(osd_font_size(360, 1.0F) == 12);
+}
+
+// With metrics of its own, the bold would be drawn smaller than the text beside it; without a bold font,
+// libass would embolden the regular one.
+TEST_CASE("OSD: a scale of its own redraws the text, the labels wider than the values", "[app][osd]") {
+  using namespace kirari::app::play;
+  constexpr OutputSize kSize{.width = 1920, .height = 1080};
+  const auto osd = OsdText::create();
+  REQUIRE(osd);
+  const auto extent = [&](const OsdField& field, float scale) {
+    const std::vector<OsdLine> lines{{.fields = {field}, .detail = true}};
+    const auto frame = (*osd)->render(lines, kSize, scale);
+    REQUIRE(frame);
+    REQUIRE(*frame != nullptr);
+    int right = 0;
+    for (const auto& rect : (*frame)->rects) right = std::max(right, rect.dst_x + rect.src.width);
+    return right;
+  };
+  const std::string text(40, 'n');
+  CHECK(extent({"", text}, 1.5F) > extent({"", text}, 1.0F) * 13 / 10);
+  CHECK(extent({text, ""}, 1.0F) > extent({"", text + ": "}, 1.0F));
 }

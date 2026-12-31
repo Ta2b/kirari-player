@@ -602,7 +602,12 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   if (input_pending_) last_input_us_ = now_us;
   panel_.set_playing(true);
   if (!offer_due && !overlay_due(now_us) && !controls_.needs_frame(now_us, view, redraw_asked(now_us)))
-    return UiFrame{.draw = draw_, .changed = false, .serial = serial_, .bottom = bottom_, .top = top_};
+    return UiFrame{.draw = draw_,
+                   .changed = false,
+                   .serial = serial_,
+                   .bottom = bottom_,
+                   .top = top_,
+                   .scale = look_.scale};
   settle_ = input_pending_ ? kSettleFrames : std::max(settle_ - 1, 0);
   input_pending_ = false;
   screen_ = false;
@@ -653,6 +658,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
                  .serial = serial_,
                  .bottom = bottom_,
                  .top = top_,
+                 .scale = look_.scale,
                  .input_at_us = std::exchange(input_at_us_, 0)};
 }
 

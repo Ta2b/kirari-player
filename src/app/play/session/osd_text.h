@@ -27,9 +27,11 @@ class OsdText {
   OsdText& operator=(const OsdText&) = delete;
   ~OsdText();
 
-  // The image of the lines at the output size; only recomputed if the text or the size change, at the pace of
+  // The image of the lines at the output size; only recomputed if the text, the size or the scale
+  // change, at the pace of
   // the session (Session::refresh_osd). Empty: nothing to draw.
-  std::expected<const subs::SubtitleFrame*, Refusal> render(std::span<const OsdLine> lines, OutputSize size);
+  std::expected<const subs::SubtitleFrame*, Refusal> render(std::span<const OsdLine> lines, OutputSize size,
+                                                            float scale);
 
  private:
   OsdText(subs::AssLibrary library, subs::SubtitleRenderer renderer);
@@ -40,11 +42,16 @@ class OsdText {
   std::optional<subs::SubtitleTrack> track_;
   std::vector<OsdLine> lines_;
   OutputSize size_;
+  float scale_ = 1.0F;
   subs::SubtitleFrame frame_;
 };
 
 // The OSD's ASS script: a dialogue line of unlimited duration, at the top left, ASS special characters
-// neutralised. The labels in bold, the details indented, a gap of half a line before each section.
-std::string osd_script(std::span<const OsdLine> lines, OutputSize size);
+// neutralised. The labels in bold, those of the sections underlined, the details indented, a gap of half a
+// line before each section.
+std::string osd_script(std::span<const OsdLine> lines, OutputSize size, float scale);
+// The size of its text, in ASS units (ascent and descent): the interface's scale (ui_scale.h), held back in a
+// window too low for every statistic.
+int osd_font_size(int height, float scale);
 
 }  // namespace kirari::app::play
