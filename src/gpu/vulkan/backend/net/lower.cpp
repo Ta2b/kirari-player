@@ -281,6 +281,7 @@ std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const Kern
   if (choice.variant == detail::kDepthwiseRun) return conv_depthwise(index, choice);
   if (choice.variant.starts_with(detail::kMatrixWino)) return conv_matrix_wino(index, choice);
   if (choice.variant == detail::kWindowI8) return conv_window_i8(index);
+  if (choice.variant == detail::kWindowI8F16) return conv_window_i8_f16(index);
   if (choice.variant.starts_with(detail::kWindow) || choice.variant.starts_with(detail::kEnlarge))
     return conv_window_matrix(index, choice);
   if (choice.variant.starts_with(detail::kLaneWino)) return conv_lane_wino(index, choice);

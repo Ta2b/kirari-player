@@ -106,12 +106,12 @@ void main() {
     EACH(i, kWeightsEach) put_line(kLanes * i + (id & ~31u), id & 31u, pc.weights.v[id + kLanes * i]);
     barrier();
     EACH(n, 8u) {
-      SUMS16 sums = SUMS16(0.0hf);
+      SUMS sums = SUMS(0.0);
       EACH(k, 8u) {
         sums = coopMatMulAdd(block_factor((8u * n + k) * kBlock), tokens[k], sums);
       }
       float bias[8];
-      halves16_out(sums, query_f[n]);
+      halves_out(sums, query_f[n]);
       line_values(pc.weights.v[64u * kBlock + 2u * n + lower_half()], bias);
       EACH(e, 8u) query_f[n][e] += bias[e];
     }
@@ -139,12 +139,12 @@ void main() {
     barrier();
     const FACTOR_B tokens[8] = query;
     EACH(n, 8u) {
-      SUMS16 sums = SUMS16(0.0hf);
+      SUMS sums = SUMS(0.0);
       EACH(k, 8u) {
         sums = coopMatMulAdd(block_factor((8u * n + k) * kBlock), tokens[k], sums);
       }
       float values[8], bias[8];
-      halves16_out(sums, values);
+      halves_out(sums, values);
       line_values(pc.weights.v[64u * kBlock + 2u * n + lower_half()], bias);
       EACH(e, 8u) values[e] += bias[e];
       query[n] = factor_of(values);
@@ -182,11 +182,11 @@ void main() {
         top = max(top, score[h][e]);
       }
 #else
-      SUMS16 scores = SUMS16(0.0hf);
+      SUMS scores = SUMS(0.0);
       EACH(k, 8u) {
         scores = coopMatMulAdd(block_factor(place * kPlace + (k * kHalfTiles + h) * kBlock), query[k], scores);
       }
-      halves16_out(scores, score[h]);
+      halves_out(scores, score[h]);
       EACH(e, 8u) {
         const bool there = group * kKeys + 16u * h + 8u * lower_half() + e < pc.plane;
         score[h][e] = there ? score[h][e] * kScale : -1e30;

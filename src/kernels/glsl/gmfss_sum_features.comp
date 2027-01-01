@@ -18,8 +18,8 @@ const uint kWords = 8u;  // of eight channels, one to an invocation
 const uint kAcross = 8u;  // pixels of a group, by four rows
 const uint kAtOnce = 4u;
 
-layout(std430, binding = 4) readonly buffer Features { uvec4 v[]; } features;
-layout(std430, binding = 5) writeonly buffer Out { uvec4 v[]; } result;
+layout(std430, binding = 4) readonly restrict buffer Features { uvec4 v[]; } features;
+layout(std430, binding = 5) writeonly restrict buffer Out { uvec4 v[]; } result;
 
 layout(push_constant) uniform Push {
   uint width;

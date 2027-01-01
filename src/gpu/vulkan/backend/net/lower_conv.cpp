@@ -542,6 +542,8 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
     add_winograd_candidates(target, cout_g, packed, out);
   if (!matrix_first) out.insert(out.end(), matrix.begin(), matrix.end());
   if (conv) add_trailing_candidates(graph, node, target, out);
+  if (conv && detail::window_i8_f16_eligible(graph, node, target))
+    out.push_back({.variant = std::string(detail::kWindowI8F16)});
   return out;
 }
 

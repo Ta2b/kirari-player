@@ -71,7 +71,7 @@ set(KIRARI_SPIRV_OPT_APART net_conv_window_f16 net_conv_window_acc16
     rife_fused_finish_matrix_f16 gmflow_global_matrix gmflow_global_matrix_by8 gmflow_mlp_matrix
     gmflow_mlp_matrix_by8 gmflow_global_columns gmflow_global_columns_bytes gmflow_mlp_columns
     gmflow_mlp_columns_bytes gmflow_local_columns gmflow_attention_columns gmflow_attention_columns_bytes
-    net_mat_mul_matrix_f16 net_mat_mul_matrix_acc16 net_conv_window_i8
+    net_mat_mul_matrix_f16 net_mat_mul_matrix_acc16 net_conv_window_i8 net_conv_window_i8_f16
     net_conv_ends_columns_c48_s0 net_conv_ends_columns_c48_s3 net_conv_ends_columns_c64_s0
     net_conv_ends_columns_c64_s3
     rife_fused_encode_matrix rife_fused_encode_matrix_by8 rife_fused_motion_matrix rife_fused_motion_matrix_by8

@@ -135,16 +135,16 @@ void main() {
     if (slice + 1u < kSlices) PUT((slice + 1u) & 1u)
     ASK(min(slice + 2u, kSlices - 1u))
     const uint place = (slice & 1u) * kPlace;
-    SUMS16 hidden = SUMS16(0.0hf);
+    SUMS hidden = SUMS(0.0);
     EACH(k, 16u) {
       hidden = coopMatMulAdd(block_factor(place + k * kBlock), inputs[k], hidden);
     }
     float units[8];
-    halves16_out(hidden, units);
+    halves_out(hidden, units);
     EACH(e, 8u) units[e] = gelu(units[e]);
     const FACTOR_B active_ = factor_of(units);
     EACH(n, 8u) {
-      outputs[n] += SUMS(coopMatMulAdd(block_factor(place + (16u + n) * kBlock), active_, SUMS16(0.0hf)));
+      outputs[n] = coopMatMulAdd(block_factor(place + (16u + n) * kBlock), active_, outputs[n]);
     }
     barrier();
   }

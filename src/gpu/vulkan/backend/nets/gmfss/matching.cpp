@@ -52,7 +52,7 @@ std::expected<GmflowMatching, Refusal> GmflowMatching::create(VkContext& context
       return refuse(RefusalCode::FeatureUnavailable, "GMFlow on matrix units: not on this card or driver");
     // The subgroups of a group share the keys that it brings.
     if (!matrices->matrix_lanes)
-      units = Units{.shader = matrices->matrix_bytes ? "gmflow_global_columns_bytes" : "gmflow_global_columns",
+      units = Units{.shader = "gmflow_global_columns",
                     .queries = 4 * kernels::gmflow::kTile,
                     .columns = columns == MatrixColumns::Held ? 1U : 0U};
     else

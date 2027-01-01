@@ -57,8 +57,8 @@ const uint kLinesEach = 512u / kLanes, kWeightLines = 64u * kBlock, kWeightsEach
   EACH(i, kWeightsEach) put_line(kLanes * i + (id & ~31u), id & 31u, pc.weights.v[(from) + id + kLanes * i]);
 
 // The 128 channels of the sixteen tokens of `from` by the matrix that is in shared memory: a part of the outputs.
-SUMS16 project(FACTOR_B from[8], uint part) {
-  SUMS16 sums = SUMS16(0.0hf);
+SUMS project(FACTOR_B from[8], uint part) {
+  SUMS sums = SUMS(0.0);
   EACH(k, 8u) {
     sums = coopMatMulAdd(block_factor((8u * part + k) * kBlock), from[k], sums);
   }
@@ -115,7 +115,7 @@ void main() {
     EACH(k, 8u) coopMatLoad(tokens[k], pc.queries.v, row * 16u + 2u * k, 16, BY_COLUMNS);
     barrier();
     float values[8][8];
-    EACH(n, 8u) halves16_out(project(tokens, n), values[n]);
+    EACH(n, 8u) halves_out(project(tokens, n), values[n]);
 #ifdef KIRARI_KEY_BYTES
     float largest = 1.0 / 256.0;
     EACH(n, 8u) EACH(e, 8u) largest = max(largest, abs(values[n][e]));
@@ -162,11 +162,11 @@ void main() {
       }
       EACH(e, 8u) top = max(top, score[h][e]);
 #else
-      SUMS16 scores = SUMS16(0.0hf);
+      SUMS scores = SUMS(0.0);
       EACH(k, 8u) {
         scores = coopMatMulAdd(block_factor(place + (2u * k + h) * kBlock), query[k], scores);
       }
-      halves16_out(scores, score[h]);
+      halves_out(scores, score[h]);
       EACH(e, 8u) {
         if (tile * 32u + 16u * h + 8u * lower_half() + e >= job.w) score[h][e] = -1e30;  // the padding
         top = max(top, score[h][e]);
@@ -193,7 +193,7 @@ void main() {
       }
       const FACTOR_B weight = factor_of(score[h]);
       EACH(n, 8u) {
-        sums[n] += SUMS(coopMatMulAdd(block_factor(place + kValuesAt + (2u * n + h) * kBlock), weight, SUMS16(0.0hf)));
+        sums[n] = coopMatMulAdd(block_factor(place + kValuesAt + (2u * n + h) * kBlock), weight, sums[n]);
       }
     }
     barrier();
@@ -211,7 +211,7 @@ void main() {
   }
   barrier();
   float merged[8][8];
-  EACH(n, 8u) halves16_out(project(mean, n), merged[n]);
+  EACH(n, 8u) halves_out(project(mean, n), merged[n]);
   const vec2 norm = norm_of(merged, pc.epsilon);
   if ((sub >> 1u) >= job.y) return;
   EACH(n, 8u) {

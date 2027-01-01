@@ -8,8 +8,8 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-layout(std430, binding = 0) readonly buffer Sums { float v[]; } sums;
-layout(std430, binding = 1) writeonly buffer Out { KIRARI_TENSOR v[]; } splatted;
+layout(std430, binding = 0) readonly restrict buffer Sums { float v[]; } sums;
+layout(std430, binding = 1) writeonly restrict buffer Out { KIRARI_TENSOR v[]; } splatted;
 
 layout(push_constant) uniform Push {
   uint width;
@@ -23,6 +23,7 @@ void main() {
   if (x >= pc.width || y >= pc.height) return;
   uint plane = pc.width * pc.height;
   uint i = y * pc.width + x;
-  float weight = sums.v[pc.planes * plane + i] + KIRARI_GMFSS_NORMALIZE_EPSILON;
-  for (uint p = 0u; p < pc.planes; ++p) splatted.v[p * plane + i] = KIRARI_TENSOR(sums.v[p * plane + i] / weight);
+  float inv_weight = 1.0 / (sums.v[pc.planes * plane + i] + KIRARI_GMFSS_NORMALIZE_EPSILON);
+  for (uint p = 0u; p < pc.planes; ++p)
+    splatted.v[p * plane + i] = KIRARI_TENSOR(sums.v[p * plane + i] * inv_weight);
 }

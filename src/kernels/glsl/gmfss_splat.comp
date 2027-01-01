@@ -17,14 +17,14 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-layout(std430, binding = 0) readonly buffer Source { KIRARI_TENSOR v[]; } source;
-layout(std430, binding = 1) readonly buffer Motion { KIRARI_TENSOR v[]; } motion;
+layout(std430, binding = 0) readonly restrict buffer Source { KIRARI_TENSOR v[]; } source;
+layout(std430, binding = 1) readonly restrict buffer Motion { KIRARI_TENSOR v[]; } motion;
 #ifdef KIRARI_ATOMIC_FLOAT
-layout(std430, binding = 2) buffer Sums { float v[]; } sums;
+layout(std430, binding = 2) restrict buffer Sums { float v[]; } sums;
 #else
-layout(std430, binding = 2) buffer Sums { uint v[]; } sums;
+layout(std430, binding = 2) restrict buffer Sums { uint v[]; } sums;
 #endif
-layout(std430, binding = 3) readonly buffer Params { float s; } params;
+layout(std430, binding = 3) readonly restrict buffer Params { float s; } params;
 
 layout(push_constant) uniform Push {
   uint width;
@@ -55,7 +55,7 @@ void main() {
   float z = float(motion.v[2u * plane + i]);
   // NaN: the lower bound, like fmaxf.
   float bounded = z > -KIRARI_GMFSS_METRIC_LIMIT ? min(z, KIRARI_GMFSS_METRIC_LIMIT) : -KIRARI_GMFSS_METRIC_LIMIT;
-  float scale = exp(s * bounded);
+  float scale = exp2(s * bounded * 1.4426950408889634);
   float tx = float(x) + s * float(motion.v[i]);
   float ty = float(y) + s * float(motion.v[plane + i]);
   if (!(tx > -1.0 && tx < float(pc.width) && ty > -1.0 && ty < float(pc.height))) return;
@@ -67,13 +67,25 @@ void main() {
   float north = float(y0 + 1) - ty;
   ivec2 corners[4] = ivec2[4](ivec2(x0, y0), ivec2(x0 + 1, y0), ivec2(x0, y0 + 1), ivec2(x0 + 1, y0 + 1));
   float shares[4] = float[4](west * north, east * north, west * south, east * south);
+  uint out_idx[4];
+  float w[4];
+  uint count = 0u;
   for (uint k = 0u; k < 4u; ++k) {
     ivec2 c = corners[k];
     if (c.x < 0 || c.x >= int(pc.width) || c.y < 0 || c.y >= int(pc.height)) continue;
     float share = scale * shares[k];
     if (share == 0.0) continue;  // a corner without a share: nothing to add
-    uint o = uint(c.y) * pc.width + uint(c.x);
-    for (uint p = 0u; p < pc.planes; ++p) add(p * plane + o, float(source.v[p * plane + i]) * share);
-    add(pc.planes * plane + o, share);
+    out_idx[count] = uint(c.y) * pc.width + uint(c.x);
+    w[count] = share;
+    ++count;
+  }
+  if (count == 0u) return;
+  uint w_base = pc.planes * plane;
+  for (uint k = 0u; k < count; ++k) add(w_base + out_idx[k], w[k]);
+  // Load each source channel once and splat across the valid destination corners.
+  for (uint p = 0u; p < pc.planes; ++p) {
+    float src = float(source.v[p * plane + i]);
+    uint base = p * plane;
+    for (uint k = 0u; k < count; ++k) add(base + out_idx[k], src * w[k]);
   }
 }
