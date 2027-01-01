@@ -66,6 +66,18 @@ set(KIRARI_SPIRV_OPT_APART net_conv_window_f16 net_conv_window_acc16
     net_conv_c96_wino_f32 net_conv_matrix_wino_f16 net_conv_matrix_wino_acc16 net_conv_resident_wino_f16
     net_conv_resident_wino_f16_by8 net_conv_resident_wino_acc16 net_conv_resident_wino_acc16_by8
     tfix_fused_head_columns tfix_fused_head_matrix tfix_fused_head_matrix_by8
+    # Sums of cooperative matrices in float16 folded into float ones: shaderc 2023.8's glslc -O crashes on them.
+    drba_fused_glue_conv_matrix drba_fused_glue_conv_matrix_f16 rife_fused_finish_matrix
+    rife_fused_finish_matrix_f16 gmflow_global_matrix gmflow_global_matrix_by8 gmflow_mlp_matrix
+    gmflow_mlp_matrix_by8 gmflow_global_columns gmflow_global_columns_bytes gmflow_mlp_columns
+    gmflow_mlp_columns_bytes gmflow_local_columns gmflow_attention_columns gmflow_attention_columns_bytes
+    net_mat_mul_matrix_f16 net_mat_mul_matrix_acc16 net_conv_window_i8
+    net_conv_ends_columns_c48_s0 net_conv_ends_columns_c48_s3 net_conv_ends_columns_c64_s0
+    net_conv_ends_columns_c64_s3
+    rife_fused_encode_matrix rife_fused_encode_matrix_by8 rife_fused_motion_matrix rife_fused_motion_matrix_by8
+    rife_fused_tables_matrix rife_fused_tables_matrix_by8 rife_fused_glue_matrix rife_fused_glue_matrix_by8
+    gmfss_ifnet_tables_matrix gmfss_ifnet_tables_matrix_by8 gmfss_ifnet_entry_matrix
+    gmfss_ifnet_entry_matrix_by8 drba_fused_found_matrix drba_fused_found_matrix_by8
     CACHE INTERNAL "Shaders optimized by spirv-opt outside glslc")
 # The kernels of ArtCNN for matrix units, optimised apart too, with passes of their own: every loop over a table
 # of matrices is unrolled, then every table split, so that no matrix is chosen at run time; -O leaves some of
