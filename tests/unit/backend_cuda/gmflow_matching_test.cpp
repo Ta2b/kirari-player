@@ -156,9 +156,9 @@ TEST_CASE("Native GMFlow: global matching and propagation of tokens that 8 bits 
       REQUIRE(v.net->match(nullptr, tokens.get(), scratch.get(), out.get()) == cudaSuccess);
       check_node(named((name + "gmflow.global_match").c_str(), size), out.read(), matched, 1e-9);
       REQUIRE(v.net->propagate(nullptr, tokens.get(), flow.get(), scratch.get(), out.get()) == cudaSuccess);
-      // In halves, the offsets round the projections.
+      // In halves, the FP16 projection and INT8 global_propagate round the projections.
       check_node(named((name + "gmflow.global_propagate").c_str(), size), out.read(), propagated,
-                 v.exact ? 1e-9 : 3e-6);
+                 v.exact ? 1e-9 : 5e-4);
       static_cast<void>(scratch.read());
     }
   }

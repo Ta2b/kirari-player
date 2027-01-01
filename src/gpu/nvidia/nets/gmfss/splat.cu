@@ -258,27 +258,28 @@ struct Reached {
   __device__ __forceinline__ void each(F&& f) const {
     if (crowded()) return;
     const Entry* listed = index.listed + pixel;
-    int node = count > kListed ? index.heads[pixel] : 0;
+    int node = count > kListed ? __ldg(index.heads + pixel) : 0;
 #pragma unroll 1
     for (unsigned rank = 0; rank < count; ++rank) {
       int source;
       float weight;
       if (rank < kListed) {
-        source = listed->source;
-        weight = listed->weight;
+        const uint2 e = __ldg(reinterpret_cast<const uint2*>(listed));
+        source = static_cast<int>(e.x);
+        weight = __uint_as_float(e.y);
         listed += pixels;
       } else {
-        const Entry e = index.chained[node];
+        const uint2 e = __ldg(reinterpret_cast<const uint2*>(index.chained + node));
         source = node / 4;
-        weight = e.weight;
-        node = e.source;
+        weight = __uint_as_float(e.y);
+        node = static_cast<int>(e.x);
       }
       f(source, weight);
     }
   }
 };
 __device__ __forceinline__ Reached reached(const Index& index, int pixels, int pixel) {
-  return {index, pixels, pixel, index.counts[pixel]};
+  return {index, pixels, pixel, __ldg(index.counts + pixel)};
 }
 __device__ __forceinline__ float normalized_by(float weight) {
   return 1.F / (weight + kernels::kGmfssNormalizeEpsilon);
@@ -330,7 +331,7 @@ __global__ void sum_features(const FeatureParams p) {
   r.each([&](int source, float w) {
     uint4 v[kPass];
 #pragma unroll
-    for (int g = 0; g < kPass; ++g) v[g] = reinterpret_cast<const uint4*>(from + g * plane)[source];
+    for (int g = 0; g < kPass; ++g) v[g] = __ldg(reinterpret_cast<const uint4*>(from + g * plane) + source);
 #pragma unroll
     for (int g = 0; g < kPass; ++g) {
       const std::uint32_t words[4] = {v[g].x, v[g].y, v[g].z, v[g].w};
@@ -384,9 +385,9 @@ __global__ void sum_images(const ImageParams p) {
     float3 sum{};
     float weight = 0.F;
     r.each([&](int source, float w) {
-      sum.x = fmaf(__half2float(from[source]), w, sum.x);
-      sum.y = fmaf(__half2float(from[pixels + source]), w, sum.y);
-      sum.z = fmaf(__half2float(from[2 * pixels + source]), w, sum.z);
+      sum.x = fmaf(__half2float(__ldg(from + source)), w, sum.x);
+      sum.y = fmaf(__half2float(__ldg(from + pixels + source)), w, sum.y);
+      sum.z = fmaf(__half2float(__ldg(from + 2 * pixels + source)), w, sum.z);
       weight += w;
     });
     if (r.crowded()) {
@@ -397,8 +398,8 @@ __global__ void sum_images(const ImageParams p) {
     const float scale = normalized_by(weight);
     image[side] = make_float3(sum.x * scale, sum.y * scale, sum.z * scale);
   }
-  const float r = __half2float(p.middle[pixel]), g = __half2float(p.middle[pixels + pixel]),
-              b = __half2float(p.middle[2 * pixels + pixel]);
+  const float r = __half2float(__ldg(p.middle + pixel)), g = __half2float(__ldg(p.middle + pixels + pixel)),
+              b = __half2float(__ldg(p.middle + 2 * pixels + pixel));
   char* const to = p.out.pixel(y, x);
   *reinterpret_cast<uint4*>(to) =
       make_uint4(ptx::half2_bits(image[0].x, image[0].y), ptx::half2_bits(image[0].z, r),

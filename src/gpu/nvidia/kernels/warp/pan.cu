@@ -11,10 +11,11 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-__device__ float pan_luma(const __half* img, int plane, int width, int x, int y) {
+__device__ __forceinline__ float pan_luma(const __half* img, int plane, int width, int x, int y) {
   const int i = y * width + x;
-  return kernels::kPanLumaR * __half2float(img[i]) + kernels::kPanLumaG * __half2float(img[plane + i]) +
-         kernels::kPanLumaB * __half2float(img[2 * plane + i]);
+  return kernels::kPanLumaR * __half2float(__ldg(img + i)) +
+         kernels::kPanLumaG * __half2float(__ldg(img + plane + i)) +
+         kernels::kPanLumaB * __half2float(__ldg(img + 2 * plane + i));
 }
 
 __device__ float pan_luma_bilinear(const __half* img, int plane, int width, int height, float x, float y) {
@@ -41,12 +42,22 @@ __device__ int pan_point(int i, int n) {
 
 constexpr int kPanSide = 16;
 constexpr int kPanThreads = kPanSide * kPanSide;
+constexpr int kPanWarps = kPanThreads / 32;
 constexpr int kPanPerThread = kernels::kPanGrid * kernels::kPanGrid / kPanThreads;
 
+__device__ __forceinline__ float pan_warp_sum(float v) {
+#pragma unroll
+  for (int offset = 16; offset > 0; offset >>= 1) v += __shfl_down_sync(0xffffffffU, v, offset);
+  return v;
+}
+
 __global__ void __launch_bounds__(kPanThreads) pan_global(WarpBlendParams p, float* out) {
-  __shared__ float sums[5][kPanThreads];
+  __shared__ float hessian[3][kPanWarps];
+  __shared__ float rhs[2][kPanWarps];
   __shared__ float shift[3];
+  __shared__ float inv[3];
   const int tid = static_cast<int>(threadIdx.y * blockDim.x + threadIdx.x);
+  const int warp = tid >> 5, lane = tid & 31;
   const auto* a = static_cast<const __half*>(p.a);
   const auto* b = static_cast<const __half*>(p.b);
   const int plane = p.width * p.height;
@@ -55,6 +66,7 @@ __global__ void __launch_bounds__(kPanThreads) pan_global(WarpBlendParams p, flo
   float gy[kPanPerThread];
   int px[kPanPerThread];
   int py[kPanPerThread];
+  float h0 = 0.0F, h1 = 0.0F, h2 = 0.0F;
   for (int k = 0; k < kPanPerThread; ++k) {
     const int q = tid + k * kPanThreads;
     px[k] = pan_point(q % kernels::kPanGrid, p.width);
@@ -64,48 +76,71 @@ __global__ void __launch_bounds__(kPanThreads) pan_global(WarpBlendParams p, flo
             (pan_luma(a, plane, p.width, px[k] + 1, py[k]) - pan_luma(a, plane, p.width, px[k] - 1, py[k]));
     gy[k] = 0.5F *
             (pan_luma(a, plane, p.width, px[k], py[k] + 1) - pan_luma(a, plane, p.width, px[k], py[k] - 1));
+    h0 += gx[k] * gx[k];
+    h1 += gx[k] * gy[k];
+    h2 += gy[k] * gy[k];
   }
-  if (tid == 0) {
-    shift[0] = 0.0F;
-    shift[1] = 0.0F;
-    shift[2] = 0.0F;
+  h0 = pan_warp_sum(h0);
+  h1 = pan_warp_sum(h1);
+  h2 = pan_warp_sum(h2);
+  if (lane == 0) {
+    hessian[0][warp] = h0;
+    hessian[1][warp] = h1;
+    hessian[2][warp] = h2;
   }
   __syncthreads();
-  for (int it = 0; it < kernels::kPanIterations; ++it) {
-    const float dx = shift[0];
-    const float dy = shift[1];
-    float s[5] = {0.0F, 0.0F, 0.0F, 0.0F, 0.0F};
-    for (int k = 0; k < kPanPerThread; ++k) {
-      const float r = pan_luma_bilinear(b, plane, p.width, p.height, static_cast<float>(px[k]) + dx,
-                                        static_cast<float>(py[k]) + dy) -
-                      la[k];
-      s[0] += gx[k] * gx[k];
-      s[1] += gx[k] * gy[k];
-      s[2] += gy[k] * gy[k];
-      s[3] += gx[k] * r;
-      s[4] += gy[k] * r;
+  if (tid == 0) {
+    float sxx = 0.0F, sxy = 0.0F, syy = 0.0F;
+#pragma unroll
+    for (int w = 0; w < kPanWarps; ++w) {
+      sxx += hessian[0][w];
+      sxy += hessian[1][w];
+      syy += hessian[2][w];
     }
-    for (int c = 0; c < 5; ++c) sums[c][tid] = s[c];
-    __syncthreads();
-    for (int h = kPanThreads / 2; h > 0; h >>= 1) {
-      if (tid < h)
-        for (int c = 0; c < 5; ++c) sums[c][tid] += sums[c][tid + h];
+    const float det = sxx * syy - sxy * sxy;
+    const bool valid = det > kernels::kPanDetRatio * (sxx + syy) * (sxx + syy) && det > 0.0F;
+    shift[0] = 0.0F;
+    shift[1] = 0.0F;
+    shift[2] = valid ? 1.0F : 0.0F;
+    if (valid) {
+      const float rdet = 1.0F / det;
+      inv[0] = syy * rdet;
+      inv[1] = -sxy * rdet;
+      inv[2] = sxx * rdet;
+    }
+  }
+  __syncthreads();
+  if (shift[2] >= 0.5F) {
+    for (int it = 0; it < kernels::kPanIterations; ++it) {
+      const float dx = shift[0];
+      const float dy = shift[1];
+      float bx = 0.0F, by = 0.0F;
+      for (int k = 0; k < kPanPerThread; ++k) {
+        const float r = pan_luma_bilinear(b, plane, p.width, p.height, static_cast<float>(px[k]) + dx,
+                                          static_cast<float>(py[k]) + dy) -
+                        la[k];
+        bx += gx[k] * r;
+        by += gy[k] * r;
+      }
+      bx = pan_warp_sum(bx);
+      by = pan_warp_sum(by);
+      if (lane == 0) {
+        rhs[0][warp] = bx;
+        rhs[1][warp] = by;
+      }
+      __syncthreads();
+      if (tid == 0) {
+        float sxr = 0.0F, syr = 0.0F;
+#pragma unroll
+        for (int w = 0; w < kPanWarps; ++w) {
+          sxr += rhs[0][w];
+          syr += rhs[1][w];
+        }
+        shift[0] = dx - (inv[0] * sxr + inv[1] * syr);
+        shift[1] = dy - (inv[1] * sxr + inv[2] * syr);
+      }
       __syncthreads();
     }
-    if (tid == 0) {
-      const float sxx = sums[0][0];
-      const float sxy = sums[1][0];
-      const float syy = sums[2][0];
-      const float det = sxx * syy - sxy * sxy;
-      const bool valid = det > kernels::kPanDetRatio * (sxx + syy) * (sxx + syy) && det > 0.0F;
-      if (valid) {
-        shift[0] = dx - (syy * sums[3][0] - sxy * sums[4][0]) / det;
-        shift[1] = dy - (sxx * sums[4][0] - sxy * sums[3][0]) / det;
-      }
-      shift[2] = valid ? 1.0F : 0.0F;
-    }
-    __syncthreads();
-    if (shift[2] < 0.5F) break;
   }
   if (tid == 0) {
     out[0] = shift[0];

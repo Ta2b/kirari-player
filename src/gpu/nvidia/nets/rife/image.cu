@@ -10,15 +10,17 @@
 namespace kirari::gpu::cuda::rife {
 namespace {
 
-constexpr int kThreads = 256;
+constexpr int kBlockW = 32, kBlockH = 8;
+constexpr int kThreads = kBlockW * kBlockH;
 
 template <kernels::RifeWarp Warp>
 __global__ void __launch_bounds__(kThreads) image(const ImageParams p) {
   using warp::rounded;
-  const int i = static_cast<int>(blockIdx.x * kThreads + threadIdx.x);
+  const int x = static_cast<int>(blockIdx.x * kBlockW + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * kBlockH + threadIdx.y);
+  if (x >= p.width || y >= p.height) return;
   const int plane = p.height * p.width;
-  if (i >= plane) return;
-  const int y = i / p.width, x = i % p.width;
+  const int i = y * p.width + x;
   const warp::Bounds window{p.window.x, p.window.y, p.window.x + p.window.width,
                             p.window.y + p.window.height};
   const float4 flow = warp::flow_point(static_cast<const uint2*>(p.motion.flow), static_cast<unsigned>(i));
@@ -47,11 +49,13 @@ __global__ void __launch_bounds__(kThreads) image(const ImageParams p) {
 }  // namespace
 
 cudaError_t launch_image(const ImageParams& params, cudaStream_t stream) {
-  const auto blocks = static_cast<unsigned>((params.height * params.width + kThreads - 1) / kThreads);
+  const dim3 block(kBlockW, kBlockH);
+  const dim3 grid(static_cast<unsigned>((params.width + kBlockW - 1) / kBlockW),
+                  static_cast<unsigned>((params.height + kBlockH - 1) / kBlockH));
   if (params.warp == kernels::RifeWarp::CatmullRom)
-    image<kernels::RifeWarp::CatmullRom><<<blocks, kThreads, 0, stream>>>(params);
+    image<kernels::RifeWarp::CatmullRom><<<grid, block, 0, stream>>>(params);
   else
-    image<kernels::RifeWarp::Bilinear><<<blocks, kThreads, 0, stream>>>(params);
+    image<kernels::RifeWarp::Bilinear><<<grid, block, 0, stream>>>(params);
   return cudaGetLastError();
 }
 

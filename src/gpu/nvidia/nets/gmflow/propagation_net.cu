@@ -42,7 +42,7 @@ __global__ void __launch_bounds__(kThreads) projection_kernel(ProjectionParams p
   gp::cp_async_commit();
   gp::cp_async_wait<0>();
   __syncthreads();
-  cn::Frag<cn::Acc::kF32> acc[2 * kPairs];
+  cn::Frag<cn::Acc::kF16> acc[2 * kPairs];
 #pragma unroll
   for (int nt = 0; nt < 2 * kPairs; ++nt) acc[nt].clear();
   const std::uint32_t base =

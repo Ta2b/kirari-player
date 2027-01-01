@@ -60,7 +60,7 @@ cudaError_t Pointwise::run(cudaStream_t stream, const void* in, void* out) const
                           .cin = cin_};
   const dim3 grid(static_cast<unsigned>((width_ + gb::kTW - 1) / gb::kTW),
                   static_cast<unsigned>((height_ + kHigh - 1) / kHigh), static_cast<unsigned>(cout_ / kTile));
-  gb::conv_kernel<kTile, kTile, 1, 1, kRows, gb::In::kPlain, gb::Acc::kF32>
+  gb::conv_kernel<kTile, kTile, 1, 1, kRows, gb::In::kPlain, gb::Acc::kF16>
       <<<grid, gb::kThreads, kShared, stream>>>(params);
   return cudaGetLastError();
 }

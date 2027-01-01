@@ -180,6 +180,55 @@ struct Worker {
     const std::uint32_t at[3] = {row(t - 2) + mine, row(t - 1) + mine, row(t) + mine};
 #pragma unroll
     for (int f = 0; f < kPhases; ++f) begin(sum[f], start);
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
+    if constexpr (A == Acc::kF32) {
+      int n_base = 0;
+#pragma unroll
+      for (int tap = 0; tap < 9; ++tap) {
+        const int r = tap / 3, c = tap % 3;
+        std::uint32_t part[kPhases][2] = {};
+#pragma unroll
+        for (int i = 0; i < S::kMine; ++i) {
+          std::uint32_t a[4];
+          ptx::ldmatrix4(a, at[r] + static_cast<std::uint32_t>(2 * i * S::kPiece + c * 16));
+          int n = n_base;
+#pragma unroll
+          for (int f = 0; f < kPhases; ++f)
+            if (reads(f, r, c)) {
+              ptx::mma_f16(part[f], a, b[i][n].x, b[i][n].y);
+              ++n;
+            }
+        }
+#pragma unroll
+        for (int f = 0; f < kPhases; ++f)
+          if (reads(f, r, c)) {
+            const float2 lo = ptx::unpack_half2(part[f][0]), hi = ptx::unpack_half2(part[f][1]);
+            sum[f].r[0] += lo.x;
+            sum[f].r[1] += lo.y;
+            sum[f].r[2] += hi.x;
+            sum[f].r[3] += hi.y;
+            ++n_base;
+          }
+      }
+    } else {
+#pragma unroll
+      for (int i = 0; i < S::kMine; ++i) {
+        int n = 0;
+#pragma unroll
+        for (int tap = 0; tap < 9; ++tap) {
+          const int r = tap / 3, c = tap % 3;
+          std::uint32_t a[4];
+          ptx::ldmatrix4(a, at[r] + static_cast<std::uint32_t>(2 * i * S::kPiece + c * 16));
+#pragma unroll
+          for (int f = 0; f < kPhases; ++f)
+            if (reads(f, r, c)) {
+              sum[f].mma(a, b[i][n].x, b[i][n].y);
+              ++n;
+            }
+        }
+      }
+    }
+#else
 #pragma unroll
     for (int i = 0; i < S::kMine; ++i) {
       int n = 0;
@@ -196,6 +245,7 @@ struct Worker {
           }
       }
     }
+#endif
   }
   // Whether a phase reads the neighbour (r, c) out of 3 × 3.
   __host__ __device__ static constexpr bool reads(int phase, int r, int c) {

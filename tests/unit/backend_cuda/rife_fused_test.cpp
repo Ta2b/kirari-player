@@ -52,9 +52,10 @@ constexpr RifeFusedPlan kV422{.blocks = 4, .reduce = {8, 4, 2, 1}};
 // The largest NMSE of the output of an assembly: the texture units round positions to 1/256 of a texel, which
 // leaves up to 9e-6 on white noise, the hardest image there is; f16 sums add less than 1e-6 to it.
 constexpr double kAssembly = 1.2e-5;
-// Of a head: by Winograd in f16, then of the direct products in f32, whose outputs are rounded to f16 anyway.
+// Of a head: by Winograd in f16, then of the direct products (f16 per tap accumulated in f32 on sm_80+, f32 on
+// sm_75), whose outputs are rounded to f16 anyway.
 constexpr double head_tolerance(int inputs) {
-  return inputs < 96 ? 2e-6 : 2e-7;
+  return inputs < 96 ? 2e-6 : 5e-7;
 }
 // Of the created image, warped on white noise by a flow rounded to f16: 74.5 dB on an L4.
 constexpr double kImageDb = 70.0;

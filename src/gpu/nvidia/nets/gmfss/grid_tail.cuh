@@ -90,6 +90,27 @@ struct Worker {
                                        const std::uint32_t (&w)[kRowTaps][kColTaps][kIn][2],
                                        std::uint32_t v) const {
     Frag sum[kRowTaps] = {{{0.F, 0.F, 0.F, 0.F}}, late[2], late[1], late[0]};
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
+#pragma unroll
+    for (int c = 0; c < kColTaps; ++c) {
+      std::uint32_t a[kIn][4];
+#pragma unroll
+      for (int k = 0; k < kIn; ++k)
+        ptx::ldmatrix4(a[k],
+                       v + static_cast<std::uint32_t>(at(16 * frag + (lane & 15) + c, 2 * k + (lane >> 4))));
+#pragma unroll
+      for (int r = 0; r < kRowTaps; ++r) {
+        std::uint32_t acc[2] = {0U, 0U};
+#pragma unroll
+        for (int k = 0; k < kIn; ++k) ptx::mma_f16(acc, a[k], w[r][c][k][0], w[r][c][k][1]);
+        const float2 lo = ptx::unpack_half2(acc[0]), hi = ptx::unpack_half2(acc[1]);
+        sum[r].r[0] += lo.x;
+        sum[r].r[1] += lo.y;
+        sum[r].r[2] += hi.x;
+        sum[r].r[3] += hi.y;
+      }
+    }
+#else
 #pragma unroll
     for (int k = 0; k < kIn; ++k)
 #pragma unroll
@@ -100,6 +121,7 @@ struct Worker {
 #pragma unroll
         for (int r = 0; r < kRowTaps; ++r) sum[r].mma(a, w[r][c][k]);
       }
+#endif
     done = sum[3];
     late[0] = sum[2];
     late[1] = sum[1];

@@ -806,6 +806,34 @@ struct Multiplier {
   template <int Dy>
   __device__ __forceinline__ void add(Out& o, const Parts& a, const Held& w) const {
     const auto tap = [&](Sums& sum, const std::uint32_t (&in)[S::kSixteens][4], int dx) {
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
+      if constexpr (A == Acc::kF32) {
+#pragma unroll
+        for (int n = 0; n < S::kTiles; ++n) {
+          std::uint32_t part[2] = {0U, 0U};
+#pragma unroll
+          for (int k = 0; k < S::kSixteens; ++k) {
+            const uint2 b = weight(w, Dy, dx, k, n);
+            ptx::mma_f16(part, in[k], b.x, b.y);
+          }
+          const float2 lo = ptx::unpack_half2(part[0]), hi = ptx::unpack_half2(part[1]);
+          sum[n].r[0] += lo.x;
+          sum[n].r[1] += lo.y;
+          sum[n].r[2] += hi.x;
+          sum[n].r[3] += hi.y;
+        }
+      } else {
+#pragma unroll
+        for (int k = 0; k < S::kSixteens; ++k)
+#pragma unroll
+          for (int n = 0; n < S::kTiles; ++n) {
+            const uint2 b = weight(w, Dy, dx, k, n);
+            sum[n].mma(in[k], b.x, b.y);
+          }
+#pragma unroll
+        for (int n = 0; n < S::kTiles; ++n) sum[n].promote();
+      }
+#else
 #pragma unroll
       for (int k = 0; k < S::kSixteens; ++k)
 #pragma unroll
@@ -815,6 +843,7 @@ struct Multiplier {
         }
 #pragma unroll
       for (int n = 0; n < S::kTiles; ++n) sum[n].promote();
+#endif
     };
     tap(o.own, a.even, 1);
     tap(o.after, a.odd, 2);

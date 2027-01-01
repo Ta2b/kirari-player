@@ -13,6 +13,8 @@ namespace kirari::gpu::cuda {
 namespace {
 
 constexpr int kThreads = 256;
+constexpr int kBlockW = 32;
+constexpr int kBlockH = 8;
 constexpr int kSides = 2;
 constexpr int kRgb = 3;
 constexpr int kAxes = 2;
@@ -34,24 +36,30 @@ bool usable_size(int height, int width) {
          height <= std::numeric_limits<int>::max() / 24 / width;
 }
 
-__device__ float half_sample(const __half* src, int w, int x, int y) {
+__device__ __forceinline__ float half_sample(const __half* src, int w, int x, int y) {
   const __half* a = src + 2 * (y * w + x);
   const __half* b = a + w;
-  return warp::lerp2(__half2float(a[0]), __half2float(a[1]), __half2float(b[0]), __half2float(b[1]),
-                     {0, 1, .5F}, {0, 1, .5F});
+  return warp::lerp2(__half2float(__ldg(a)), __half2float(__ldg(a + 1)), __half2float(__ldg(b)),
+                     __half2float(__ldg(b + 1)), {0, 1, .5F}, {0, 1, .5F});
 }
 
 // Resize(0.5) of the whole images. GMFlow and the fusion receive the same half images.
-__global__ void reduce_rgb(Images in, int h, int w, __half* out0, __half* out1, __half* copy) {
-  const int i = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int side = static_cast<int>(blockIdx.y);
+__global__ void __launch_bounds__(kThreads) reduce_rgb(Images in, int h, int w, __half* out0, __half* out1,
+                                                       __half* copy) {
+  const int x = static_cast<int>(blockIdx.x * kBlockW + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * kBlockH + threadIdx.y);
+  if (x >= w || y >= h) return;
+  const int side = static_cast<int>(blockIdx.z);
   const int plane = h * w;
-  if (i >= kRgb * plane) return;
-  const int c = i / plane, p = i % plane;
-  const __half value = __float2half_rn(half_sample(in.rgb[side] + c * 4 * plane, 2 * w, p % w, p / w));
+  const int p = y * w + x;
   __half* dest = side == 0 ? out0 : out1;
-  dest[i] = value;
-  copy[side * kRgb * plane + i] = value;
+#pragma unroll
+  for (int c = 0; c < kRgb; ++c) {
+    const int i = c * plane + p;
+    const __half value = __float2half_rn(half_sample(in.rgb[side] + c * 4 * plane, 2 * w, x, y));
+    dest[i] = value;
+    copy[side * kRgb * plane + i] = value;
+  }
 }
 
 __global__ void flow_l1(const float* from, int h, int w, __half* flow0, __half* flow1) {
@@ -122,10 +130,10 @@ __device__ ZeroTap grid_tap(int x, int y, float2 f, int h, int w) {
   return tap;
 }
 
-__device__ float sample(const __half* from, const ZeroTap& t) {
+__device__ __forceinline__ float sample(const __half* from, const ZeroTap& t) {
   float values[4];
 #pragma unroll
-  for (int i = 0; i < 4; ++i) values[i] = t.at[i] < 0 ? 0.F : __half2float(from[t.at[i]]);
+  for (int i = 0; i < 4; ++i) values[i] = t.at[i] < 0 ? 0.F : __half2float(__ldg(from + t.at[i]));
   return warp::rounded(warp::lerp2(values[0], values[1], values[2], values[3], {0, 1, t.wx}, {0, 1, t.wy}));
 }
 
@@ -134,13 +142,14 @@ __device__ float half_norm(float2 f) {
 }
 
 // Concat of the original model's 14 planes with the same FP16 roundings at the interfaces.
-__global__ void metric_inputs(Images images, Flows f, int h, int w, __half* out) {
-  const int p = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+__global__ void __launch_bounds__(kThreads) metric_inputs(Images images, Flows f, int h, int w, __half* out) {
+  const int x = static_cast<int>(blockIdx.x * kBlockW + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * kBlockH + threadIdx.y);
+  if (x >= w || y >= h) return;
   const int plane = h * w;
-  if (p >= plane) return;
-  const int x = p % w, y = p / w;
-  const float2 a = make_float2(__half2float(f.xy[0][p]), __half2float(f.xy[0][plane + p]));
-  const float2 b = make_float2(__half2float(f.xy[1][p]), __half2float(f.xy[1][plane + p]));
+  const int p = y * w + x;
+  const float2 a = make_float2(__half2float(__ldg(f.xy[0] + p)), __half2float(__ldg(f.xy[0] + plane + p)));
+  const float2 b = make_float2(__half2float(__ldg(f.xy[1] + p)), __half2float(__ldg(f.xy[1] + plane + p)));
   constexpr float kAlpha = .01000213623046875F;  // the FP16 value of 0.01 in the ONNX
   const float bound = warp::rounded(.5F + warp::rounded(kAlpha * warp::rounded(half_norm(a) + half_norm(b))));
   const float hx = warp::rounded(.5F * static_cast<float>(w - 1));
@@ -154,7 +163,7 @@ __global__ void metric_inputs(Images images, Flows f, int h, int w, __half* out)
     float error = 0.F;
 #pragma unroll
     for (int c = 0; c < kRgb; ++c) {
-      const __half rgb = images.rgb[side][c * plane + p];
+      const __half rgb = __ldg(images.rgb[side] + c * plane + p);
       out[(kRgb * side + c) * plane + p] = rgb;
       const float remote = sample(images.rgb[other] + c * plane, photometric);
       error += fabsf(warp::rounded(__half2float(rgb) - remote));
@@ -181,8 +190,10 @@ cudaError_t launch_gmfss_pair_flow_input(cudaStream_t stream, const void* frames
   auto* input = static_cast<__half*>(gmflow_images);
   const int plane = height * width;
   const Images images{{src, src + kRgb * 4 * plane}};
-  reduce_rgb<<<dim3(blocks_for(kRgb * plane), kSides), kThreads, 0, stream>>>(images, height, width, first,
-                                                                              second, input);
+  const dim3 block(kBlockW, kBlockH);
+  const dim3 grid(static_cast<unsigned>((width + kBlockW - 1) / kBlockW),
+                  static_cast<unsigned>((height + kBlockH - 1) / kBlockH), kSides);
+  reduce_rgb<<<grid, block, 0, stream>>>(images, height, width, first, second, input);
   return cudaGetLastError();
 }
 
@@ -207,8 +218,11 @@ cudaError_t launch_gmfss_pair_flow_output(cudaStream_t stream, const float* flow
   if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
   const Images images{
       {static_cast<const __half*>(half_images[0]), static_cast<const __half*>(half_images[1])}};
-  metric_inputs<<<blocks_for(plane), kThreads, 0, stream>>>(images, levels, height, width,
-                                                            static_cast<__half*>(metric_input));
+  const dim3 block(kBlockW, kBlockH);
+  const dim3 metric_grid(static_cast<unsigned>((width + kBlockW - 1) / kBlockW),
+                         static_cast<unsigned>((height + kBlockH - 1) / kBlockH));
+  metric_inputs<<<metric_grid, block, 0, stream>>>(images, levels, height, width,
+                                                   static_cast<__half*>(metric_input));
   return cudaGetLastError();
 }
 

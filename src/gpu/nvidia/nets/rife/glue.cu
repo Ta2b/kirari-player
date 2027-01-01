@@ -123,8 +123,8 @@ const Make* make_for(const RifeNativeConv& conv, int reduce, int before) {
                                            make<1, 2, 16, Acc::kF16>(),
                                            make<8, 0, 48, Acc::kF32, Net::kPlain>(2),
                                            make<4, 8, 64, Acc::kF32, Net::kPlain>(),
-                                           make<2, 4, 48, Acc::kF32, Net::kPlain>(),
-                                           make<1, 2, 32, Acc::kF32, Net::kPlain>()};
+                                           make<2, 4, 48, Acc::kF16, Net::kPlain>(),
+                                           make<1, 2, 32, Acc::kF16, Net::kPlain>()};
   const auto found = std::ranges::find_if(kMakes, [&](const Make& m) {
     return m.reduce == reduce && m.before == before && m.inputs == conv.cin && m.outputs == conv.cout;
   });

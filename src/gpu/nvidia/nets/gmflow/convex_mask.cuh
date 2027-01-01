@@ -137,10 +137,10 @@ class ConvexWarp {
 #pragma unroll
     for (int n = 0; n < kLogitTiles; n += 2) {
       const uint4 v = ptx::lds128(shared_ + kOffsetsAt + (static_cast<std::uint32_t>(2 * n) + quarter_) * 16);
-      logits_[n][0] = logits_[n][2] = __uint_as_float(v.x);
-      logits_[n][1] = logits_[n][3] = __uint_as_float(v.y);
-      logits_[n + 1][0] = logits_[n + 1][2] = __uint_as_float(v.z);
-      logits_[n + 1][1] = logits_[n + 1][3] = __uint_as_float(v.w);
+      const std::uint32_t lo = ptx::half2_bits(__uint_as_float(v.x), __uint_as_float(v.y));
+      const std::uint32_t hi = ptx::half2_bits(__uint_as_float(v.z), __uint_as_float(v.w));
+      logits_[n][0] = logits_[n][1] = lo;
+      logits_[n + 1][0] = logits_[n + 1][1] = hi;
     }
 #pragma unroll
     for (int k = 0; k < kHiddenTiles / 2; ++k) {
@@ -149,8 +149,8 @@ class ConvexWarp {
 #pragma unroll
       for (int n = 0; n < kLogitTiles; n += 2) {
         const uint4 w = weights(0U, k * kNeighbors + n / 2);
-        ptx::mma_f32(logits_[n], a, w.x, w.y);
-        ptx::mma_f32(logits_[n + 1], a, w.z, w.w);
+        ptx::mma_f16(logits_[n], a, w.x, w.y);
+        ptx::mma_f16(logits_[n + 1], a, w.z, w.w);
       }
     }
   }
@@ -160,7 +160,10 @@ class ConvexWarp {
     float x[kFactor], y[kFactor];
 #pragma unroll
     for (int i = 0; i < kFactor; ++i) {
-      const auto logit = [&](int tap) { return logits_[2 * tap + i / 2][2 * r + i % 2]; };
+      const auto logit = [&](int tap) {
+        const float2 p = ptx::unpack_half2(logits_[2 * tap + i / 2][r]);
+        return (i & 1) == 0 ? p.x : p.y;
+      };
       float peak = logit(0);
 #pragma unroll
       for (int tap = 1; tap < kNeighbors; ++tap) peak = fmaxf(peak, logit(tap));
@@ -202,7 +205,7 @@ class ConvexWarp {
   bool there_[2];
   float2 flow_[2][kNeighbors];
   std::uint32_t hidden_[kHiddenTiles][2];
-  float logits_[kLogitTiles][4];
+  std::uint32_t logits_[kLogitTiles][2];
 };
 
 // --- The block ---

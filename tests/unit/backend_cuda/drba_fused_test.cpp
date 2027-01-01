@@ -49,8 +49,8 @@ constexpr std::size_t kImages = drba::kImages, kColours = 3, kChannels = kernels
 
 // The largest NMSE of the output of an assembly: positions to 1/256 of a texel on white noise, as in RIFE's.
 constexpr double kAssembly = 1.2e-5;
-// Of what is rounded to f16 once, at its end.
-constexpr double kDirect = 2e-7;
+// Of what is rounded to f16 once, at its end (f16 per tap accumulated in f32 on sm_80+).
+constexpr double kDirect = 5e-7;
 // Of the created image, warped on white noise.
 constexpr double kImageDb = 70.0;
 
