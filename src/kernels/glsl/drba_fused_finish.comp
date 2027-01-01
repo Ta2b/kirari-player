@@ -14,9 +14,9 @@ layout(local_size_x = 16, local_size_y = 8) in;
 
 const uint S = 4u;  // the reduction of block 2 (kernels/spec/drba_fused.h)
 
-layout(std430, binding = 2) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;
-layout(std430, binding = 3) readonly buffer Pair12 { KIRARI_TENSOR v[]; } pair12;
-layout(std430, binding = 4) writeonly buffer Out { KIRARI_TENSOR v[]; } image;  // 3 planes
+layout(std430, binding = 2) readonly restrict buffer Pair01 { KIRARI_TENSOR v[]; } pair01;
+layout(std430, binding = 3) readonly restrict buffer Pair12 { KIRARI_TENSOR v[]; } pair12;
+layout(std430, binding = 4) writeonly restrict buffer Out { KIRARI_TENSOR v[]; } image;  // 3 planes
 
 layout(push_constant) uniform Push {
   uint height;
@@ -35,8 +35,8 @@ struct Enlarge {
 
 Enlarge enlarge(uint px, uint py, uint zh, uint zw) {
   float inv = 1.0 / float(S);
-  precise float sy = (float(py) + 0.5) * inv - 0.5;
-  precise float sx = (float(px) + 0.5) * inv - 0.5;
+  float sy = (float(py) + 0.5) * inv - 0.5;
+  float sx = (float(px) + 0.5) * inv - 0.5;
   sy = min(max(sy, 0.0), float(zh - 1u));
   sx = min(max(sx, 0.0), float(zw - 1u));
   Enlarge e;
@@ -95,10 +95,10 @@ void main() {
   [[unroll]] for (uint k = 0u; k < 5u; ++k) {
     const uint at = k * kCells;
     // The order of bilinear_blend: the two rows of points first, then the vertical.
-    precise float upper = tile[at + y0 + x0] * (1.0 - e.wx) + tile[at + y0 + x1] * e.wx;
-    precise float lower = tile[at + y1 + x0] * (1.0 - e.wx) + tile[at + y1 + x1] * e.wx;
+    float upper = tile[at + y0 + x0] * (1.0 - e.wx) + tile[at + y0 + x1] * e.wx;
+    float lower = tile[at + y1 + x0] * (1.0 - e.wx) + tile[at + y1 + x1] * e.wx;
     [[unroll]] for (uint j = 0u; j < 2u; ++j) {
-      precise float v = upper * (1.0 - wy[j]) + lower * wy[j];
+      float v = upper * (1.0 - wy[j]) + lower * wy[j];
       r[j][k] = rounded(v);
     }
   }
@@ -109,7 +109,7 @@ void main() {
     // r[k] is a float16 and S a power of two: r[k] × S is exact, with no rounding to redo.
     float flow[4];
     [[unroll]] for (uint k = 0u; k < 4u; ++k) flow[k] = r[j][k] * float(S);
-    float sig = rounded(1.0 / (1.0 + exp(-r[j][4])));
+    float sig = rounded(1.0 / (1.0 + exp2(-r[j][4] * 1.4426950408889634)));
     const bool before = drba_side(float(pair01.v[6u * plane])) == 0u;
     float rest = rounded(1.0 - sig);
     float warped[6];

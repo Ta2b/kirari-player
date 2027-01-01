@@ -22,6 +22,8 @@ struct Features {
   bool shader_float16 = false;        // fp16 compute (networks)
   bool shader_int16 = false;
   bool shader_int8 = false;
+  // VK_KHR_shader_integer_dot_product / Vulkan 1.3 shaderIntegerDotProduct (4x s8->s32 dot products).
+  bool integer_dot_product = false;
   // The kernels that reach their buffers by address (GL_EXT_buffer_reference): address_of, buffer.h. They
   // count on these addresses in 64-bit integers: with shaderInt64, or not at all.
   bool buffer_device_address = false;

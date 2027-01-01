@@ -25,7 +25,7 @@ float net_erf(float x) {
   float a = abs(x);
   float t = 1.0 / (1.0 + 0.3275911 * a);
   float p = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
-  float r = 1.0 - p * exp(-a * a);
+  float r = 1.0 - p * exp2(-a * a * 1.4426950408889634);
   return x < 0.0 ? -r : r;
 }
 
@@ -34,7 +34,7 @@ float net_activate(uint act, float v, float alpha, float lo, float hi, float slo
   // Same bits, without the wait for a comparison.
   if (act == kActLeaky) return alpha >= 0.0 && alpha <= 1.0 ? max(v, v * alpha) : (v < 0.0 ? v * alpha : v);
   if (act == kActPrelu) return v < 0.0 ? v * slope : v;
-  if (act == kActSigmoid) return 1.0 / (1.0 + exp(-v));
+  if (act == kActSigmoid) return 1.0 / (1.0 + exp2(-v * 1.4426950408889634));
   if (act == kActReciprocal) return 1.0 / v;
   if (act == kActAbs) return abs(v);
   if (act == kActNeg) return -v;

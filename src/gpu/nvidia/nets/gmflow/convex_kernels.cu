@@ -7,6 +7,7 @@
 #include <limits>
 #include <math_constants.h>
 
+#include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/nets/gmflow/convex_math.h"
 #include "gpu/nvidia/nets/gmflow/kernels.h"
 
@@ -54,8 +55,8 @@ __global__ void __launch_bounds__(kThreads)
   if (sub < kNeighbors) {
     const int neighbor = grid.neighbor(cell, sub);
     if (neighbor >= 0) {
-      neighbor_x = kFactor * side_flow[2 * neighbor];
-      neighbor_y = kFactor * side_flow[2 * neighbor + 1];
+      neighbor_x = kFactor * __ldg(side_flow + 2 * neighbor);
+      neighbor_y = kFactor * __ldg(side_flow + 2 * neighbor + 1);
     }
   }
 
@@ -63,16 +64,17 @@ __global__ void __launch_bounds__(kThreads)
   float peak = -CUDART_INF_F;
 #pragma unroll
   for (int tap = 0; tap < kNeighbors; ++tap) {
-    values[tap] = __half2float(logits[mask_channel(tap, sub)]);
+    values[tap] = __half2float(__ldg(logits + mask_channel(tap, sub)));
     peak = fmaxf(peak, values[tap]);
   }
+  constexpr float kLog2E = 1.442695041F;
   float denominator = 0.F;
 #pragma unroll
   for (int tap = 0; tap < kNeighbors; ++tap) {
-    values[tap] = expf(values[tap] - peak);
+    values[tap] = ptx::exp2_fast(kLog2E * (values[tap] - peak));
     denominator += values[tap];
   }
-  const float inverse = 1.F / denominator;
+  const float inverse = ptx::inverse_fast(denominator);
   float x = 0.F, y = 0.F;
 #pragma unroll
   for (int tap = 0; tap < kNeighbors; ++tap) {

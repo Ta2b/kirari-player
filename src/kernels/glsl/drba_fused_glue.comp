@@ -8,63 +8,75 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-layout(std430, binding = 1) writeonly buffer XFixed { uvec4 v[]; } x_fixed;  // eight FP16 at a time
-layout(std430, binding = 2) writeonly buffer XMoving { uvec4 v[]; } x_moving;
+layout(std430, binding = 1) writeonly restrict buffer XFixed { uvec4 v[]; } x_fixed;  // eight FP16 at a time
+layout(std430, binding = 2) writeonly restrict buffer XMoving { uvec4 v[]; } x_moving;
 #define KIRARI_SAMPLED_AT 3
 #include "drba_fused_glue.glsl"
+
+uvec4 pack8(float a, float b, float c, float d, float e, float f, float g, float h) {
+  return uvec4(packHalf2x16(vec2(a, b)), packHalf2x16(vec2(c, d)),
+               packHalf2x16(vec2(e, f)), packHalf2x16(vec2(g, h)));
+}
 
 void main() {
   const uvec2 o = gl_GlobalInvocationID.xy;
   if (o.x >= pc.width || o.y >= pc.height) return;
   const uint pixel = o.y * pc.width + o.x;
   const vec2 centre = vec2(o) + 0.5;
+  const vec4 e21 = encoding_at(2u, 1u, centre);
+  // Stream channels directly into uvec4 packs to avoid 112 live float registers.
   // Channels 0 to 8, the colours, 9 to 56, the encodings.
   if (COLD == 1u) {
-    float x[48];
-    [[unroll]] for (uint n = 0u; n < 3u; ++n) {
-      const vec3 color = color_at(n, centre);
-      [[unroll]] for (uint c = 0u; c < 3u; ++c) x[3u * n + c] = color[c];
-    }
-    [[unroll]] for (uint c = 0u; c < 39u; c += 4u) {
-      const vec4 four = encoding_at(c / 16u, c % 16u / 4u, centre);
-      [[unroll]] for (uint i = 0u; i < 4u; ++i)
-        if (c + i < 39u) x[9u + c + i] = four[i];
-    }
-    [[unroll]] for (uint q = 0u; q < 6u; ++q)
-      x_fixed.v[pixel * 6u + q] =
-          uvec4(packHalf2x16(vec2(x[8u * q], x[8u * q + 1u])), packHalf2x16(vec2(x[8u * q + 2u], x[8u * q + 3u])),
-                packHalf2x16(vec2(x[8u * q + 4u], x[8u * q + 5u])),
-                packHalf2x16(vec2(x[8u * q + 6u], x[8u * q + 7u])));
+    const uint base = pixel * 6u;
+    const vec3 c0 = color_at(0u, centre);
+    const vec3 c1 = color_at(1u, centre);
+    const vec3 c2 = color_at(2u, centre);
+    x_fixed.v[base + 0u] = pack8(c0.r, c0.g, c0.b, c1.r, c1.g, c1.b, c2.r, c2.g);
+    float carry = c2.b;
+    vec4 a = encoding_at(0u, 0u, centre), b = encoding_at(0u, 1u, centre);
+    x_fixed.v[base + 1u] = pack8(carry, a.x, a.y, a.z, a.w, b.x, b.y, b.z);
+    carry = b.w;
+    a = encoding_at(0u, 2u, centre); b = encoding_at(0u, 3u, centre);
+    x_fixed.v[base + 2u] = pack8(carry, a.x, a.y, a.z, a.w, b.x, b.y, b.z);
+    carry = b.w;
+    a = encoding_at(1u, 0u, centre); b = encoding_at(1u, 1u, centre);
+    x_fixed.v[base + 3u] = pack8(carry, a.x, a.y, a.z, a.w, b.x, b.y, b.z);
+    carry = b.w;
+    a = encoding_at(1u, 2u, centre); b = encoding_at(1u, 3u, centre);
+    x_fixed.v[base + 4u] = pack8(carry, a.x, a.y, a.z, a.w, b.x, b.y, b.z);
+    carry = b.w;
+    a = encoding_at(2u, 0u, centre);
+    x_fixed.v[base + 5u] = pack8(carry, a.x, a.y, a.z, a.w, e21.x, e21.y, e21.z);
   }
   // Channels 48 to 108, then three zeros.
-  float x[64];
-  [[unroll]] for (uint c = 36u; c < 48u; c += 4u) {
-    const vec4 four = encoding_at(2u, c % 16u / 4u, centre);
-    [[unroll]] for (uint i = 0u; i < 4u; ++i)
-      if (c + i >= 39u) x[c + i - 39u] = four[i];
+  const uint mbase = pixel * 8u;
+  {
+    const vec4 m1 = encoding_at(2u, 2u, centre);
+    const vec4 m2 = encoding_at(2u, 3u, centre);
+    x_moving.v[mbase + 0u] = pack8(e21.w, m1.x, m1.y, m1.z, m1.w, m2.x, m2.y, m2.z);
+    const float carry0 = m2.w;
+    const float half_tau = x_half_tau();
+    const uint img0 = 1u, img1 = drba_side(half_tau);
+    const vec4 flow = x_flow(centre);
+    const vec2 at0 = centre + flow.xy, at1 = centre + flow.zw;
+    const vec3 c0 = color_at(img0, at0), c1 = color_at(img1, at1);
+    vec4 a = encoding_at(img0, 0u, at0);
+    x_moving.v[mbase + 1u] = pack8(carry0, c0.r, c0.g, c0.b, c1.r, c1.g, c1.b, a.x);
+    vec3 carry = a.yzw;
+    vec4 b = encoding_at(img0, 1u, at0), c = encoding_at(img0, 2u, at0);
+    x_moving.v[mbase + 2u] = pack8(carry.x, carry.y, carry.z, b.x, b.y, b.z, b.w, c.x);
+    carry = c.yzw;
+    b = encoding_at(img0, 3u, at0); c = encoding_at(img1, 0u, at1);
+    x_moving.v[mbase + 3u] = pack8(carry.x, carry.y, carry.z, b.x, b.y, b.z, b.w, c.x);
+    carry = c.yzw;
+    b = encoding_at(img1, 1u, at1); c = encoding_at(img1, 2u, at1);
+    x_moving.v[mbase + 4u] = pack8(carry.x, carry.y, carry.z, b.x, b.y, b.z, b.w, c.x);
+    carry = c.yzw;
+    b = encoding_at(img1, 3u, at1);
+    x_moving.v[mbase + 5u] = pack8(carry.x, carry.y, carry.z, b.x, b.y, b.z, b.w, 2.0 * half_tau);
+    const float found[9] = x_found(centre);
+    x_moving.v[mbase + 6u] =
+        pack8(found[0], found[1], found[2], found[3], found[4], found[5], found[6], found[7]);
+    x_moving.v[mbase + 7u] = pack8(found[8], flow.x, flow.y, flow.z, flow.w, 0.0, 0.0, 0.0);
   }
-  const float half_tau = x_half_tau();
-  const uint images[2] = uint[2](1u, drba_side(half_tau));
-  const vec4 flow = x_flow(centre);
-  [[unroll]] for (uint n = 0u; n < 2u; ++n) {
-    const vec2 at = centre + (n == 0u ? flow.xy : flow.zw);
-    const vec3 color = color_at(images[n], at);
-    [[unroll]] for (uint c = 0u; c < 3u; ++c) x[9u + 3u * n + c] = color[c];
-    [[unroll]] for (uint q = 0u; q < 4u; ++q) {
-      const vec4 four = encoding_at(images[n], q, at);
-      [[unroll]] for (uint i = 0u; i < 4u; ++i) x[15u + 16u * n + 4u * q + i] = four[i];
-    }
-  }
-  x[47] = 2.0 * half_tau;
-  const float found[9] = x_found(centre);
-  [[unroll]] for (uint c = 0u; c < 9u; ++c) x[48u + c] = found[c];
-  [[unroll]] for (uint c = 0u; c < 4u; ++c) x[57u + c] = flow[c];
-  x[61] = 0.0;
-  x[62] = 0.0;
-  x[63] = 0.0;
-  [[unroll]] for (uint q = 0u; q < 8u; ++q)
-    x_moving.v[pixel * 8u + q] =
-        uvec4(packHalf2x16(vec2(x[8u * q], x[8u * q + 1u])), packHalf2x16(vec2(x[8u * q + 2u], x[8u * q + 3u])),
-              packHalf2x16(vec2(x[8u * q + 4u], x[8u * q + 5u])),
-              packHalf2x16(vec2(x[8u * q + 6u], x[8u * q + 7u])));
 }

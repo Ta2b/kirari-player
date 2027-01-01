@@ -61,9 +61,9 @@ const uint GATE_Q = GATE == 1u ? TILE_W * OUT_PACKS * LANES : 1u;
 
 // The transformed weights, then W1: [pack of input channels][subgroup], then those of a lane, OUTS uvec4 of
 // float16 pairs.
-layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;
-layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;  // of the Conv, by OUT_PACKS, then b1
-layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
+layout(std430, binding = 1) readonly restrict buffer Weights { uvec4 v[]; } weights;
+layout(std430, binding = 2) readonly restrict buffer Bias { float v[]; } bias;  // of the Conv, by OUT_PACKS, then b1
+layout(std430, binding = 3) readonly restrict buffer Slope { float v[]; } slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
 // The same by eight channels, or by four.

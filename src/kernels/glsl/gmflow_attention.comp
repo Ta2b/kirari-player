@@ -17,14 +17,14 @@ layout(local_size_x = 64) in;
 
 layout(constant_id = 0) const bool kSelf = true;
 
-layout(std430, binding = 0) readonly buffer Tokens { uvec4 v[]; } tokens;  // of the queries
-layout(std430, binding = 1) readonly buffer Keys { uvec4 v[]; } keys;      // and of the values
-layout(std430, binding = 2) writeonly buffer Out { uvec4 v[]; } result;
+layout(std430, binding = 0) readonly restrict buffer Tokens { uvec4 v[]; } tokens;  // of the queries
+layout(std430, binding = 1) readonly restrict buffer Keys { uvec4 v[]; } keys;      // and of the values
+layout(std430, binding = 2) writeonly restrict buffer Out { uvec4 v[]; } result;
 // The matrix of the queries, that of the merge, gamma and beta.
-layout(std430, binding = 3) readonly buffer Weights { uvec4 v[]; } weights;
+layout(std430, binding = 3) readonly restrict buffer Weights { uvec4 v[]; } weights;
 // Per group, in an image: the first token of a region, its columns and rows, the first of the group's
 // queries among its tokens.
-layout(std430, binding = 4) readonly buffer Jobs { uvec4 v[]; } jobs;
+layout(std430, binding = 4) readonly restrict buffer Jobs { uvec4 v[]; } jobs;
 
 layout(push_constant) uniform Push {
   uint width;    // of an image, in tokens
@@ -35,63 +35,77 @@ layout(push_constant) uniform Push {
 } pc;
 
 const uint kMatrix = 128u * kLines;
+const uint kTile = 16u;
 
 shared uvec4 sums[gl_WorkGroupSize.x * kLines];
+shared uvec4 key_tile[kTile * kLines];
 
 void main() {
   const uvec4 job = jobs.v[gl_WorkGroupID.x];
   const uint columns = job.y, rows = job.z, me = job.w + gl_LocalInvocationID.x;
-  if (me >= columns * rows) return;
+  const bool valid = me < columns * rows;
   const uint image = gl_WorkGroupID.y;
   const uint token = (image * pc.plane + job.x + me / columns * pc.width + me % columns) * kLines;
   const uint first = (image + pc.further) % pc.images * pc.plane + job.x;
 
-  vec2 projected[kPairs];
-  EACH_PAIR(n) projected[n] = vec2(0.0);
-#define TOKEN(i) tokens.v[token + i]
-  GMFLOW_PROJECT(projected, TOKEN, weights.v, 0u)
   f16vec2 query[kPairs], sum[kPairs];
-  EACH_PAIR(n) { query[n] = f16vec2(projected[n]); sum[n] = f16vec2(0.0); }
-
   const uint mine = gl_LocalInvocationID.x * kLines;
-  EACH_LINE(i) sums[mine + i] = uvec4(0u);
+  if (valid) {
+    vec2 projected[kPairs];
+    EACH_PAIR(n) projected[n] = vec2(0.0);
+#define TOKEN(i) tokens.v[token + i]
+    GMFLOW_PROJECT(projected, TOKEN, weights.v, 0u)
+    EACH_PAIR(n) { query[n] = f16vec2(projected[n]); sum[n] = f16vec2(0.0); }
+    EACH_LINE(i) sums[mine + i] = uvec4(0u);
+  }
   float reference = -1024.0, total = 0.0, held = 0.0;  // held: what the sums in shared memory lack of the scale
   [[dont_unroll]] for (uint row = 0u; row < rows; ++row) {
-    [[dont_unroll]] for (uint column = 0u; column < columns; ++column) {
-      const uint at = (first + row * pc.width + column) * kLines;
-      uvec4 key[kLines];
-      EACH_LINE(i) key[i] = keys.v[at + i];
-      float score = 0.0;
-      EACH_WORD(part) {
-        f16vec2 near = f16vec2(0.0), far = f16vec2(0.0);
-        EACH_WORD(n) {
-          const uint i = 4u * part + n;
-          near = fma(query[4u * i], halves(key[i].x), near);
-          far = fma(query[4u * i + 1u], halves(key[i].y), far);
-          near = fma(query[4u * i + 2u], halves(key[i].z), near);
-          far = fma(query[4u * i + 3u], halves(key[i].w), far);
+    const uint row_base = first + row * pc.width;
+    [[dont_unroll]] for (uint col0 = 0u; col0 < columns; col0 += kTile) {
+      const uint tile_n = min(kTile, columns - col0);
+      const uint load_count = tile_n * kLines;
+      for (uint idx = gl_LocalInvocationID.x; idx < load_count; idx += 64u)
+        key_tile[idx] = keys.v[(row_base + col0) * kLines + idx];
+      barrier();
+      if (valid) {
+        [[dont_unroll]] for (uint t = 0u; t < tile_n; ++t) {
+          uvec4 key[kLines];
+          EACH_LINE(i) key[i] = key_tile[t * kLines + i];
+          float score = 0.0;
+          EACH_WORD(part) {
+            f16vec2 near = f16vec2(0.0), far = f16vec2(0.0);
+            EACH_WORD(n) {
+              const uint i = 4u * part + n;
+              near = fma(query[4u * i], halves(key[i].x), near);
+              far = fma(query[4u * i + 1u], halves(key[i].y), far);
+              near = fma(query[4u * i + 2u], halves(key[i].z), near);
+              far = fma(query[4u * i + 3u], halves(key[i].w), far);
+            }
+            score += dot(vec2(near), vec2(1.0)) + dot(vec2(far), vec2(1.0));
+          }
+          if (score > reference) {
+            const float rise = ceil(score + 6.0 - reference);
+            const float16_t by = float16_t(exp2(-rise));
+            reference += rise;
+            held -= rise;
+            total *= exp2(-rise);
+            EACH_PAIR(n) sum[n] *= by;
+          }
+          const float share = exp2(score - reference);
+          total += share;
+          const f16vec2 weight = f16vec2(share);
+          EACH_LINE(i) EACH_WORD(j) sum[4u * i + j] = fma(weight, halves(key[i][j]), sum[4u * i + j]);
         }
-        score += dot(vec2(near), vec2(1.0)) + dot(vec2(far), vec2(1.0));
       }
-      if (score > reference) {
-        const float rise = ceil(score + 6.0 - reference);
-        const float16_t by = float16_t(exp2(-rise));
-        reference += rise;
-        held -= rise;
-        total *= exp2(-rise);
-        EACH_PAIR(n) sum[n] *= by;
-      }
-      const float share = exp2(score - reference);
-      total += share;
-      const f16vec2 weight = f16vec2(share);
-      EACH_LINE(i) EACH_WORD(j) sum[4u * i + j] = fma(weight, halves(key[i][j]), sum[4u * i + j]);
+      barrier();
     }
-    if ((row & 1u) == 1u || row + 1u == rows) {
+    if (valid && ((row & 1u) == 1u || row + 1u == rows)) {
       const float by = exp2(held);
       held = 0.0;
       GMFLOW_GATHER(sums[mine + i_], sum, by)
     }
   }
+  if (!valid) return;
 
   vec2 merged[kPairs];
   EACH_PAIR(n) merged[n] = vec2(0.0);

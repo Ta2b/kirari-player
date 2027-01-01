@@ -184,6 +184,7 @@ DeviceProfile profile_device(const VkContext& context) {
       .storage_alignment =
           static_cast<std::uint32_t>(std::max<VkDeviceSize>(caps.min_storage_buffer_alignment, 4))};
   profile.target.matrix_i8_columns = profile.matrix_bytes;
+  profile.target.integer_dot_product = f.integer_dot_product && f.shader_int8;
   // driverVersion is encoded differently by each vendor: it goes in raw, with a readable driverInfo.
   profile.stable_key = stable_key_of(caps, profile.driver);
   profile.driver_build = std::format("{}:{:08x}", caps.driver_info, caps.driver_version);

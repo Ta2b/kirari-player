@@ -10,38 +10,60 @@ layout(local_size_x = 64) in;
 
 layout(constant_id = 0) const bool kPropagation = false;
 
-layout(std430, binding = 0) readonly buffer Tokens { uvec4 v[]; } tokens;  // of both images
-layout(std430, binding = 1) writeonly buffer Out { vec2 v[]; } result;      // from a to b, then from b to a
-layout(std430, binding = 2) readonly buffer Flow { vec2 v[]; } flow;
-layout(std430, binding = 3) readonly buffer Weights { uvec4 v[]; } weights;  // the queries' matrix, their bias
+layout(std430, binding = 0) readonly restrict buffer Tokens { uvec4 v[]; } tokens;  // of both images
+layout(std430, binding = 1) writeonly restrict buffer Out { vec2 v[]; } result;      // from a to b, then from b to a
+layout(std430, binding = 2) readonly restrict buffer Flow { vec2 v[]; } flow;
+layout(std430, binding = 3) readonly restrict buffer Weights { uvec4 v[]; } weights;  // the queries' matrix, their bias
 
 layout(push_constant) uniform Push {
   uint width;
   uint plane;
 } pc;
 
+const uint kTile = 16u;
+shared uvec4 key_tile[kTile * kLines];
+shared vec2 val_tile[kTile];
+
 void main() {
   const uint token = gl_GlobalInvocationID.x, side = gl_WorkGroupID.y;
-  if (token >= pc.plane) return;
+  const bool valid = token < pc.plane;
   const uint own = (side * pc.plane + token) * kLines;
   const uint keys = (kPropagation ? side : 1u - side) * pc.plane;
   vec2 query[kPairs];
+  if (valid) {
 #define TOKEN(i) tokens.v[own + i]
-  if (kPropagation) {
-    EACH_LINE(i) {
-      const uvec4 line = weights.v[128u * kLines + i];
-      EACH_WORD(j) query[4u * i + j] = vec2(halves(line[j]));
+    if (kPropagation) {
+      EACH_LINE(i) {
+        const uvec4 line = weights.v[128u * kLines + i];
+        EACH_WORD(j) query[4u * i + j] = vec2(halves(line[j]));
+      }
+      GMFLOW_PROJECT(query, TOKEN, weights.v, 0u)
+    } else {
+      EACH_LINE(i) { const uvec4 line = TOKEN(i); EACH_WORD(j) query[4u * i + j] = vec2(halves(line[j])); }
     }
-    GMFLOW_PROJECT(query, TOKEN, weights.v, 0u)
-  } else {
-    EACH_LINE(i) { const uvec4 line = TOKEN(i); EACH_WORD(j) query[4u * i + j] = vec2(halves(line[j])); }
   }
   Average mean = no_average();
-  [[dont_unroll]] for (uint key = 0u; key < pc.plane; ++key) {
-#define KEY(i) tokens.v[(keys + key) * kLines + (i)]
-    GMFLOW_SCORE(score, query, KEY)
-    weigh(mean, score, kPropagation ? flow.v[keys + key] : vec2(key % pc.width, key / pc.width));
+  [[dont_unroll]] for (uint base = 0u; base < pc.plane; base += kTile) {
+    const uint tile_n = min(kTile, pc.plane - base);
+    const uint load_count = tile_n * kLines;
+    for (uint idx = gl_LocalInvocationID.x; idx < load_count; idx += 64u)
+      key_tile[idx] = tokens.v[(keys + base) * kLines + idx];
+    if (gl_LocalInvocationID.x < tile_n) {
+      const uint k = base + gl_LocalInvocationID.x;
+      val_tile[gl_LocalInvocationID.x] = kPropagation ? flow.v[keys + k] : vec2(k % pc.width, k / pc.width);
+    }
+    barrier();
+    if (valid) {
+      [[dont_unroll]] for (uint t = 0u; t < tile_n; ++t) {
+#define KEY(i) key_tile[t * kLines + (i)]
+        GMFLOW_SCORE(score, query, KEY)
+        weigh(mean, score, val_tile[t]);
+      }
+    }
+    barrier();
   }
-  const vec2 value = mean.sum / mean.total;
-  result.v[side * pc.plane + token] = kPropagation ? value : value - vec2(token % pc.width, token / pc.width);
+  if (valid) {
+    const vec2 value = mean.sum / mean.total;
+    result.v[side * pc.plane + token] = kPropagation ? value : value - vec2(token % pc.width, token / pc.width);
+  }
 }

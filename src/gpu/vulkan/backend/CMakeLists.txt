@@ -170,6 +170,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_window_f16.comp"
     "${shaders}/net_conv_window_i8.comp"
     "${shaders}/net_conv_window_i8_f16.comp"
+    "${shaders}/net_conv_dot4_i8_f16.comp"
     "${shaders}/net_quantize_i8.comp"
     "${shaders}/net_dequantize_i8.comp"
     "${shaders}/net_conv_wino_f16.comp"

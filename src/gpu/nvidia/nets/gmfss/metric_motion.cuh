@@ -11,10 +11,20 @@ struct MotionPlanes {
   __half* metric[2][3];  // the third plane of motion{k}_{l}
 };
 
+__device__ __forceinline__ float tanh_fast(float x) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 750
+  float r;
+  asm("tanh.approx.f32 %0, %1;" : "=f"(r) : "f"(x));
+  return r;
+#else
+  return tanhf(x);
+#endif
+}
+
 // The metric of side side at pixel (y, x): tanh rounded to FP16, then × 10 rounded, like the pair's Tanh and
 // Mul in FP16.
 __device__ __forceinline__ float metric_at(const __half* m, int w, int y, int x, int side) {
-  const __half t = __float2half(tanhf(__half2float(m[(static_cast<long>(y) * w + x) * 8 + side])));
+  const __half t = __float2half(tanh_fast(__half2float(__ldg(m + (static_cast<long>(y) * w + x) * 8 + side))));
   return __half2float(__float2half(__half2float(t) * onnx::kGmfssMetricScale));
 }
 

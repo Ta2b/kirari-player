@@ -1,0 +1,153 @@
+#version 450
+// Portable non-matrix dynamic INT8 4x s8->s32 dot product (VK_KHR_shader_integer_dot_product / dotPacked4x8EXT)
+// 2D convolution on FP16 Nhwc16 tensors. Works across RDNA 1/2/3/4, Pascal/Turing/Ampere/Ada, and Intel Xe
+// without cooperative matrices or subgroup size constraints.
+// Reads standard FP16 activations, quantizes each 16-channel pixel tile once per (ic, kh) row into LDS,
+// and computes 4 output channels per thread using the same pre-quantized per-channel INT8 weight layout as
+// net_conv_window_i8_f16.comp (halving weight VRAM bandwidth vs FP16).
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#extension GL_EXT_integer_dot_product : require
+
+layout(local_size_x = 64) in;
+
+layout(constant_id = 0) const uint HIN = 16u;
+layout(constant_id = 1) const uint WIN = 16u;
+layout(constant_id = 2) const uint HOUT = 16u;
+layout(constant_id = 3) const uint WOUT = 16u;
+layout(constant_id = 4) const uint CIN = 64u;
+layout(constant_id = 5) const uint COUT = 64u;
+layout(constant_id = 6) const uint KH = 3u;
+layout(constant_id = 7) const uint KW = 3u;
+layout(constant_id = 8) const uint SH = 1u;
+layout(constant_id = 9) const uint SW = 1u;
+layout(constant_id = 10) const uint DH = 1u;
+layout(constant_id = 11) const uint DW = 1u;
+layout(constant_id = 12) const uint PT = 1u;
+layout(constant_id = 13) const uint PL = 1u;
+layout(constant_id = 14) const uint ACT = 0u;
+layout(constant_id = 15) const uint ALPHA_BITS = 0u;
+layout(constant_id = 16) const uint LO_BITS = 0u;
+layout(constant_id = 17) const uint HI_BITS = 0u;
+
+// 8 float16_t channels per uvec4 (Nhwc16: 2 uvec4 per pixel per ic_tile).
+layout(std430, binding = 0) readonly restrict buffer Source { uvec4 v[]; } source;
+// [COUT/16][CIN/16][KH*KW][16 rows of 16 int8_t].
+layout(std430, binding = 1) readonly restrict buffer Weights { uvec4 v[]; } weights;
+// Per-output-channel weight scale (max_abs / 127.0).
+layout(std430, binding = 2) readonly restrict buffer WScale { float v[]; } w_scale;
+layout(std430, binding = 3) readonly restrict buffer Bias { float v[]; } bias;
+// 4 float16_t channels per uvec2 (Nhwc16: 4 uvec2 per pixel per oc_tile).
+layout(std430, binding = 4) writeonly restrict buffer Dst { uvec2 v[]; } dst;
+
+shared uvec4 x_lds[24];
+shared float x_scale[24];
+
+float activate(float v) {
+  if (ACT == 1u) return max(v, 0.0);
+  if (ACT == 2u) return v < 0.0 ? v * uintBitsToFloat(ALPHA_BITS) : v;
+  if (ACT == 4u) return 1.0 / (1.0 + exp2(-v * 1.4426950408889634));
+  if (ACT == 5u) return tanh(clamp(v, -15.0, 15.0));
+  if (ACT == 6u) return min(max(v, uintBitsToFloat(LO_BITS)), uintBitsToFloat(HI_BITS));
+  return v;
+}
+
+uint quant4(float v0, float v1, float v2, float v3, float inv) {
+  const ivec4 q = ivec4(clamp(roundEven(vec4(v0, v1, v2, v3) * inv), vec4(-127.0), vec4(127.0))) & ivec4(0xFF);
+  return uint(q.x) | (uint(q.y) << 8u) | (uint(q.z) << 16u) | (uint(q.w) << 24u);
+}
+
+void load_quant_pixel(uint slot, uint n, uint ih, uint iw, uint ic, uint tiles_c, bool row_ok) {
+  const bool inside = row_ok && iw < WIN;
+  const uint base = ((n * HIN + ih) * WIN + iw) * (tiles_c * 2u) + ic * 2u;
+  const uvec4 raw0 = inside ? source.v[base] : uvec4(0u);
+  const uvec4 raw1 = inside ? source.v[base + 1u] : uvec4(0u);
+  const vec2 p0 = unpackHalf2x16(raw0.x);
+  const vec2 p1 = unpackHalf2x16(raw0.y);
+  const vec2 p2 = unpackHalf2x16(raw0.z);
+  const vec2 p3 = unpackHalf2x16(raw0.w);
+  const vec2 p4 = unpackHalf2x16(raw1.x);
+  const vec2 p5 = unpackHalf2x16(raw1.y);
+  const vec2 p6 = unpackHalf2x16(raw1.z);
+  const vec2 p7 = unpackHalf2x16(raw1.w);
+  float mx0 = max(max(max(abs(p0.x), abs(p0.y)), max(abs(p1.x), abs(p1.y))),
+                  max(max(abs(p2.x), abs(p2.y)), max(abs(p3.x), abs(p3.y))));
+  float mx1 = max(max(max(abs(p4.x), abs(p4.y)), max(abs(p5.x), abs(p5.y))),
+                  max(max(abs(p6.x), abs(p6.y)), max(abs(p7.x), abs(p7.y))));
+  const float mx = max(max(mx0, mx1), 1.0 / 256.0);
+  const float inv = 127.0 / mx;
+  x_lds[slot] = uvec4(quant4(p0.x, p0.y, p1.x, p1.y, inv), quant4(p2.x, p2.y, p3.x, p3.y, inv),
+                      quant4(p4.x, p4.y, p5.x, p5.y, inv), quant4(p6.x, p6.y, p7.x, p7.y, inv));
+  x_scale[slot] = mx * (1.0 / 127.0);
+}
+
+void main() {
+  const uint lane = gl_LocalInvocationIndex;
+  const uint pixel = lane & 15u;
+  const uint oc_group = lane >> 4u;  // 0..3 (4 output channels per thread)
+  const uint tiles_c = CIN / 16u;
+  const uint tiles_o = COUT / 16u;
+  const uint x0 = gl_WorkGroupID.x * 16u;
+  const uint y = gl_WorkGroupID.y;
+  const uint oc_tile = gl_WorkGroupID.z % tiles_o;
+  const uint n = gl_WorkGroupID.z / tiles_o;
+  const uint x = x0 + pixel;
+  const uint taps = KH * KW;
+
+  float acc[4] = float[4](0.0, 0.0, 0.0, 0.0);
+
+  for (uint ic = 0u; ic < tiles_c; ++ic) {
+    for (uint kh = 0u; kh < KH; ++kh) {
+      const uint ih = y * SH + kh * DH - PT;
+      const bool row_ok = ih < HIN;
+      if (SW == 1u && DW == 1u && KW <= 7u) {
+        const uint span = 16u + KW - 1u;
+        if (lane < span) load_quant_pixel(lane, n, ih, x0 + lane - PL, ic, tiles_c, row_ok);
+        barrier();
+        [[unroll]] for (uint kw = 0u; kw < KW; ++kw) {
+          const uvec4 xv = x_lds[pixel + kw];
+          const float xs = x_scale[pixel + kw];
+          const uint w_base = ((oc_tile * tiles_c + ic) * taps + kh * KW + kw) * 16u + oc_group * 4u;
+          [[unroll]] for (uint c = 0u; c < 4u; ++c) {
+            const uvec4 wv = weights.v[w_base + c];
+            int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
+            s += dotPacked4x8EXT(int(xv.y), int(wv.y));
+            s += dotPacked4x8EXT(int(xv.z), int(wv.z));
+            s += dotPacked4x8EXT(int(xv.w), int(wv.w));
+            acc[c] = fma(float(s), xs, acc[c]);
+          }
+        }
+        barrier();
+      } else {
+        for (uint kw = 0u; kw < KW; ++kw) {
+          if (lane < 16u) load_quant_pixel(lane, n, ih, (x0 + lane) * SW + kw * DW - PL, ic, tiles_c, row_ok);
+          barrier();
+          const uvec4 xv = x_lds[pixel];
+          const float xs = x_scale[pixel];
+          const uint w_base = ((oc_tile * tiles_c + ic) * taps + kh * KW + kw) * 16u + oc_group * 4u;
+          [[unroll]] for (uint c = 0u; c < 4u; ++c) {
+            const uvec4 wv = weights.v[w_base + c];
+            int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
+            s += dotPacked4x8EXT(int(xv.y), int(wv.y));
+            s += dotPacked4x8EXT(int(xv.z), int(wv.z));
+            s += dotPacked4x8EXT(int(xv.w), int(wv.w));
+            acc[c] = fma(float(s), xs, acc[c]);
+          }
+          barrier();
+        }
+      }
+    }
+  }
+
+  if (x < WOUT) {
+    float vals[4];
+    [[unroll]] for (uint c = 0u; c < 4u; ++c) {
+      const uint oc = oc_tile * 16u + oc_group * 4u + c;
+      vals[c] = activate(fma(acc[c], w_scale.v[oc], bias.v[oc]));
+    }
+    const uint to = ((n * HOUT + y) * WOUT + x) * (tiles_o * 4u) + oc_tile * 4u + oc_group;
+    dst.v[to] = uvec2(packHalf2x16(vec2(vals[0], vals[1])), packHalf2x16(vec2(vals[2], vals[3])));
+  }
+}

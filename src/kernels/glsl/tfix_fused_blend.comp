@@ -15,8 +15,8 @@ layout(rgba16f, binding = 1) writeonly uniform image2D change;
 #define KIRARI_IMAGES_AT 2
 #else
 // Halves by twos.
-layout(std430, binding = 1) readonly buffer Rgb { uint v[]; } rgb;
-layout(std430, binding = 2) writeonly buffer Stable { uint v[]; } stable;
+layout(std430, binding = 1) readonly restrict buffer Rgb { uint v[]; } rgb;
+layout(std430, binding = 2) writeonly restrict buffer Stable { uint v[]; } stable;
 #define KIRARI_IMAGES_AT 3
 #endif
 layout(binding = KIRARI_IMAGES_AT) uniform sampler2D image_0;
@@ -45,7 +45,7 @@ vec4 support(int k, vec2 at) {
 }
 
 float sigmoid(float v) {
-  return 1.0 / (1.0 + exp(-v));
+  return 1.0 / (1.0 + exp2(-v * 1.4426950408889634));
 }
 
 void main() {

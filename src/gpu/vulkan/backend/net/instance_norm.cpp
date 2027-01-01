@@ -131,10 +131,14 @@ std::expected<bool, Refusal> Lowerer::instance_norm(std::size_t index, const Bou
          std::move(bindings), push, groups);
   };
   const std::array<std::uint32_t, 3> by_run{runs->runs, x.desc.n, 1};
-  step(0, {x.binding, none, none, none, none, work}, by_run);
-  step(1, {x.binding, scale->binding, bias.binding, none, none, work},
-       {detail::div_up(std::uint64_t{x.desc.n} * x.desc.cp, std::uint64_t{256}), 1, 1});
-  step(2, {x.binding, none, none, residual.binding, to.binding, work}, by_run);
+  if (runs->runs == 1) {
+    step(3, {x.binding, scale->binding, bias.binding, residual.binding, to.binding, work}, by_run);
+  } else {
+    step(0, {x.binding, none, none, none, none, work}, by_run);
+    step(1, {x.binding, scale->binding, bias.binding, none, none, work},
+         {detail::div_up(std::uint64_t{x.desc.n} * x.desc.cp, std::uint64_t{256}), 1, 1});
+    step(2, {x.binding, none, none, residual.binding, to.binding, work}, by_run);
+  }
   absorb(index, tail.nodes);
   return true;
 }

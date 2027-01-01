@@ -63,6 +63,13 @@ void read_link(const VkBaseInStructure& link, Features& f) {
       const auto& v13 = reinterpret_cast<const VkPhysicalDeviceVulkan13Features&>(link);
       f.subgroup_size_control = f.subgroup_size_control || yes(v13.subgroupSizeControl);
       f.compute_full_subgroups = f.compute_full_subgroups || yes(v13.computeFullSubgroups);
+      f.integer_dot_product = f.integer_dot_product || yes(v13.shaderIntegerDotProduct);
+      break;
+    }
+    case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_INTEGER_DOT_PRODUCT_FEATURES_KHR: {
+      const auto& idot =
+          reinterpret_cast<const VkPhysicalDeviceShaderIntegerDotProductFeaturesKHR&>(link);
+      f.integer_dot_product = f.integer_dot_product || yes(idot.shaderIntegerDotProduct);
       break;
     }
     case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES: {
@@ -238,6 +245,12 @@ Features available_features(const InstanceFunctions& fn, VkPhysicalDevice device
   VkPhysicalDeviceShaderAtomicFloatFeaturesEXT atomic{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT, .pNext = v12.pNext};
   if (has_extension(extensions, VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME)) v12.pNext = &atomic;
+  VkPhysicalDeviceShaderIntegerDotProductFeaturesKHR idot{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_INTEGER_DOT_PRODUCT_FEATURES_KHR,
+      .pNext = v12.pNext};
+  if (api_version < VK_API_VERSION_1_3 &&
+      has_extension(extensions, VK_KHR_SHADER_INTEGER_DOT_PRODUCT_EXTENSION_NAME))
+    v12.pNext = &idot;
   VkPhysicalDeviceFeatures2 all{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &v11};
   fn.vkGetPhysicalDeviceFeatures2(device, &all);
   return features_from_chain(&all);
@@ -280,7 +293,7 @@ std::string describe(const DeviceCaps& caps) {
   if (f.buffer_device_address) matrices += ", buffer addresses";
   const auto flag = [](bool on, const char* name) { return on ? std::format(", {}", name) : std::string{}; };
   return std::format(
-      "{} ({} {}), Vulkan {}, device {}{}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
+      "{} ({} {}), Vulkan {}, device {}{}{}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
       "invocations, "
       "shared {} B, buffer {} B{}{}",
       caps.device_name, caps.driver_name, caps.driver_info, version_text(caps.api_version), model_text(caps),
@@ -288,6 +301,7 @@ std::string describe(const DeviceCaps& caps) {
       flag(f.timeline_semaphore, "timeline"), flag(f.storage_buffer_16bit, "16-bit storage"),
       flag(f.shader_float16, "fp16"), flag(caps.float16_to_nearest, "fp16 rounded to nearest"),
       flag(f.shader_int16, "int16"), flag(f.shader_int8, "int8"),
+      flag(f.integer_dot_product, "int8 dot4"),
       flag(f.subgroup_size_control, "subgroup control"), flag(f.compute_full_subgroups, "full subgroups"),
       caps.subgroup_size, caps.max_push_constants, caps.max_workgroup_invocations, caps.max_shared_memory,
       caps.max_storage_buffer_range,

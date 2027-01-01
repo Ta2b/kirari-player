@@ -18,7 +18,7 @@ f16vec2 saturated_pair(vec2 v, float low) { return clamp(f16vec2(v), f16vec2(low
 // absolute, enough for a factor. Beyond 10 it is 1 in float, and further its exponential would overflow, which
 // GLSL leaves undefined.
 vec2 gate_factors(f16vec2 sums) {
-  if (G_ACT == kActTanh) return 1.0 - 2.0 / (exp(2.0 * vec2(min(sums, f16vec2(10.0)))) + 1.0);
+  if (G_ACT == kActTanh) return 1.0 - 2.0 / (exp2(2.8853900817779268 * vec2(min(sums, f16vec2(10.0)))) + 1.0);
   const vec2 x = vec2(sums);
   return vec2(net_activate(G_ACT, x.x, G_ALPHA, G_LO, G_HI, 0.0),
               net_activate(G_ACT, x.y, G_ALPHA, G_LO, G_HI, 0.0));

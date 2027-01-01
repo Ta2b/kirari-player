@@ -544,6 +544,8 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   if (conv) add_trailing_candidates(graph, node, target, out);
   if (conv && detail::window_i8_f16_eligible(graph, node, target))
     out.push_back({.variant = std::string(detail::kWindowI8F16)});
+  if (conv && !target.matrix_i8_columns && detail::dot4_i8_f16_eligible(graph, node, target))
+    out.push_back({.variant = std::string(detail::kDot4I8F16)});
   return out;
 }
 

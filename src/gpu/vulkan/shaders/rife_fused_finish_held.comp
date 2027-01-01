@@ -115,7 +115,7 @@ void main() {
     take_point(1u, p + 1);
     own = now;
     const vec4 flow[2] = vec4[2](flow_of(0u, mine), flow_of(1u, mine));
-    const vec2 sigmoid = 1.0 / (1.0 + exp(-vec2(mine[4])));
+    const vec2 sigmoid = 1.0 / (1.0 + exp2(-vec2(mine[4]) * 1.4426950408889634));
     const uint to = y * pc.width + x;
     if (MOTION == 1u) {
       take_point(2u, p + 1);

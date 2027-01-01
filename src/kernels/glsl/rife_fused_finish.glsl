@@ -52,7 +52,7 @@ float plane_cubic(uint p, FusedTap t) {
 // mask before its sigmoid).
 void finish_pixel(uint x, uint y, uint i, uint plane, float z[5]) {
   const vec4 fl = flow_at(vec2(x, y) + 0.5) + vec4(z[0], z[1], z[2], z[3]);
-  float sig = rounded(1.0 / (1.0 + exp(-z[4])));
+  float sig = rounded(1.0 / (1.0 + exp2(-z[4] * 1.4426950408889634)));
   if (MOTION == 1u) {
     [[unroll]] for (uint k = 0u; k < 4u; ++k) image.v[k * plane + i] = KIRARI_TENSOR(fl[k]);
     mask.v[i] = KIRARI_TENSOR(sig);

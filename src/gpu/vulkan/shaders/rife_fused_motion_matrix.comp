@@ -31,7 +31,7 @@ void write(uint o, uint tile, uvec4 values, Spot at) {
     [[unroll]] for (int e = 0; e < 4; ++e) {
       const ivec2 p = corner_pixel(at) + ivec2(2 * (e % 2), 2 * int(MATRIX_LANE % 2u) + e / 2);
       if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, size))) continue;
-      const vec2 mask = 1.0 / (1.0 + exp(-unpackHalf2x16(values[e])));
+      const vec2 mask = 1.0 / (1.0 + exp2(-unpackHalf2x16(values[e]) * 1.4426950408889634));
       mask_plane.v[(p.y * size.x + p.x) / 2] = packFloat2x16(f16vec2(mask));
     }
     return;

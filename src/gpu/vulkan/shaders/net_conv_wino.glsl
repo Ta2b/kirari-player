@@ -72,12 +72,12 @@ KIRARI_NET_BUFFER(0, src, readonly)
 layout(std430, binding = 0) readonly buffer SourceU { uint v[]; } src_u;  // two float16 per uint
 layout(std430, binding = 0) readonly buffer SourceQ { uvec4 v[]; } src_q;  // eight float16
 #ifdef KIRARI_CONV_PACKED
-layout(std430, binding = 1) readonly buffer Weights { f16vec4 w[]; } weights;
+layout(std430, binding = 1) readonly restrict buffer Weights { f16vec4 w[]; } weights;
 #else
-layout(std430, binding = 1) readonly buffer Weights { vec4 w[]; } weights;
+layout(std430, binding = 1) readonly restrict buffer Weights { vec4 w[]; } weights;
 #endif
-layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
-layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
+layout(std430, binding = 2) readonly restrict buffer Bias { float v[]; } bias;
+layout(std430, binding = 3) readonly restrict buffer Slope { float v[]; } slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
 layout(std430, binding = 5) writeonly buffer DestinationQ { f16vec4 v[]; } dst_q;  // four float16

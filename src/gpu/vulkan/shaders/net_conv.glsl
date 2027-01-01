@@ -64,7 +64,7 @@ const bool VEC = TX == 1u && LX == 1u && GROUPS == 1u;
 layout(constant_id = 36) const uint FLUSH = 0;
 const uint VEC_FLUSH = FLUSH == 0u ? 1u : FLUSH / 8u;  // uvec4 read between two flushes
 const uint SCALAR_FLUSH = FLUSH == 0u ? 16u : FLUSH;
-layout(std430, binding = 1) readonly buffer Weights { f16vec4 w[]; } weights;
+layout(std430, binding = 1) readonly restrict buffer Weights { f16vec4 w[]; } weights;
 const uint CINGW = CING;  // input channels of one weight tap
 vec4 weight4(uint row, uint ci, uint q) {
   return vec4(weights.w[row + ci * QUADS + q]);
@@ -75,7 +75,7 @@ vec4 weight4(uint row, uint ci, uint q) {
 // outputs of quad q, the even channel in the low half of each word, the odd one in the high half. Rearranged
 // in the kernel, uniform weights cost as many scalar instructions as products; a last channel apart, a branch
 // and a read wait per quad (ACO, navi21).
-layout(std430, binding = 1) readonly buffer Weights { uvec2 w[]; } weights;
+layout(std430, binding = 1) readonly restrict buffer Weights { uvec2 w[]; } weights;
 const uint CINGW = (CING + 1u) & ~1u;
 // The pairs (ci, ci + 1) of quad q, ci even, read as they are.
 uvec4 weight_pairs(uint row, uint ci, uint q) {
@@ -93,14 +93,14 @@ vec4 dot2_quad(f16vec2 a, uvec4 w, vec4 acc) {
               fdot2_mix(a, unpackFloat2x16(w.z), acc.z), fdot2_mix(a, unpackFloat2x16(w.w), acc.w));
 }
 #else
-layout(std430, binding = 1) readonly buffer Weights { vec4 w[]; } weights;
+layout(std430, binding = 1) readonly restrict buffer Weights { vec4 w[]; } weights;
 const uint CINGW = CING;
 vec4 weight4(uint row, uint ci, uint q) {
   return weights.w[row + ci * QUADS + q];
 }
 #endif
-layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
-layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
+layout(std430, binding = 2) readonly restrict buffer Bias { float v[]; } bias;
+layout(std430, binding = 3) readonly restrict buffer Slope { float v[]; } slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
 layout(std430, binding = 6) writeonly buffer Partial { float v[]; } partial;

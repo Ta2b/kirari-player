@@ -9,6 +9,7 @@
 //      of a tensor, Relu.
 // Reference: lower/op_matrix.cpp (eval_normalize).
 #extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #define KIRARI_NET_F16
 #include "net_tensor.glsl"
@@ -23,13 +24,13 @@ layout(constant_id = 4) const bool FIRST_RELU = false;
 layout(constant_id = 5) const bool RESIDUAL = false;
 layout(constant_id = 6) const bool LAST_RELU = false;
 
-layout(std430, binding = 0) readonly buffer Src { uvec4 v[]; } src;
+layout(std430, binding = 0) readonly restrict buffer Src { uvec4 v[]; } src;
 KIRARI_NET_BUFFER(1, scale, readonly)
 KIRARI_NET_BUFFER(2, bias, readonly)
-layout(std430, binding = 3) readonly buffer Residual { uvec4 v[]; } residual;
-layout(std430, binding = 4) writeonly buffer Dst { uvec4 v[]; } dst;
+layout(std430, binding = 3) readonly restrict buffer Residual { uvec4 v[]; } residual;
+layout(std430, binding = 4) writeonly restrict buffer Dst { uvec4 v[]; } dst;
 // Of each image, run and channel: the two sums; then of each image and channel: the factor and the term.
-layout(std430, binding = 5) buffer Work { vec2 v[]; } work;
+layout(std430, binding = 5) restrict buffer Work { vec2 v[]; } work;
 
 layout(push_constant) uniform Push {
   uint images;
@@ -46,7 +47,7 @@ shared vec2 partial[256 * 8];
 
 vec4 low(uvec4 line) { return vec4(unpackHalf2x16(line.x), unpackHalf2x16(line.y)); }
 vec4 high(uvec4 line) { return vec4(unpackHalf2x16(line.z), unpackHalf2x16(line.w)); }
-vec4 relu(vec4 v) { return mix(vec4(0.0), v, greaterThan(v, vec4(0.0))); }
+vec4 relu(vec4 v) { return max(v, vec4(0.0)); }
 
 uint sums_at(uint image, uint run) { return (image * pc.runs + run) * pc.across * 8u; }
 uint factors_at(uint image) { return (pc.images * pc.runs + image) * pc.across * 8u; }
@@ -68,10 +69,10 @@ void sums() {
     const vec4 a = low(line) - from[0], b = high(line) - from[1];
     sum[0] += a;
     sum[1] += b;
-    square[0] += a * a;
-    square[1] += b * b;
+    square[0] = fma(a, a, square[0]);
+    square[1] = fma(b, b, square[1]);
   }
-  for (uint e = 0u; e < 8u; ++e) partial[lane * 8u + e] = vec2(sum[e >> 2u][e & 3u], square[e >> 2u][e & 3u]);
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) partial[lane * 8u + e] = vec2(sum[e >> 2u][e & 3u], square[e >> 2u][e & 3u]);
   barrier();
   const uint to = sums_at(gl_WorkGroupID.y, gl_WorkGroupID.x);
   for (uint c = lane; c < pc.across * 8u; c += 256u) {
@@ -92,7 +93,7 @@ void factors() {
   if (c < pc.channels) {
     const uvec4 origin = src.v[image * pc.lines + c / 8u];
     const float from = (c % 8u < 4u ? low(origin) : high(origin))[c % 4u];
-    factor.x = KIRARI_LOAD(scale, TS, c) / sqrt(max(total.y - total.x * total.x, 0.0) + pc.epsilon);
+    factor.x = KIRARI_LOAD(scale, TS, c) * inversesqrt(max(total.y - total.x * total.x, 0.0) + pc.epsilon);
     factor.y = -(from + total.x) * factor.x;
     if (BIAS) factor.y += KIRARI_LOAD(bias, TB, c);
   }
@@ -102,14 +103,77 @@ void factors() {
 void apply_() {
   const uint at = factors_at(gl_WorkGroupID.y) + gl_LocalInvocationIndex % pc.across * 8u;
   mat2x4 by, plus;
-  for (uint e = 0u; e < 8u; ++e) {
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) {
     const vec2 factor = work.v[at + e];
     by[e >> 2u][e & 3u] = factor.x;
     plus[e >> 2u][e & 3u] = factor.y;
   }
   EACH_LINE(l) {
     const uvec4 line = src.v[l];
-    mat2x4 y = mat2x4(low(line) * by[0] + plus[0], high(line) * by[1] + plus[1]);
+    mat2x4 y = mat2x4(fma(low(line), by[0], plus[0]), fma(high(line), by[1], plus[1]));
+    if (FIRST_RELU) y = mat2x4(relu(y[0]), relu(y[1]));
+    if (RESIDUAL) {
+      const uvec4 other = residual.v[l];
+      y += mat2x4(low(other), high(other));
+    }
+    if (LAST_RELU) y = mat2x4(relu(y[0]), relu(y[1]));
+    const f16vec4 a = to_half4(y[0]), b = to_half4(y[1]);
+    dst.v[l] = uvec4(packFloat2x16(a.xy), packFloat2x16(a.zw), packFloat2x16(b.xy), packFloat2x16(b.zw));
+  }
+}
+
+void single_pass() {
+  const uint lane = gl_LocalInvocationIndex;
+  const uint image = gl_WorkGroupID.y;
+  const uint stored = pc.across * 8u;
+  const uvec4 origin = src.v[image * pc.lines + lane % pc.across];
+  const vec4 from[2] = vec4[2](low(origin), high(origin));
+  vec4 sum[2] = vec4[2](vec4(0.0), vec4(0.0)), square[2] = sum;
+  {
+    EACH_LINE(l) {
+      const uvec4 line = src.v[l];
+      const vec4 a = low(line) - from[0], b = high(line) - from[1];
+      sum[0] += a;
+      sum[1] += b;
+      square[0] = fma(a, a, square[0]);
+      square[1] = fma(b, b, square[1]);
+    }
+  }
+  [[unroll]] for (uint e = 0u; e < 8u; ++e)
+    partial[lane * 8u + e] = vec2(sum[e >> 2u][e & 3u], square[e >> 2u][e & 3u]);
+  barrier();
+  // Stage factors in registers before overwriting partial so shared memory stays at 16 KB (across <= 256 -> <= 8 items/lane).
+  vec2 my_factors[8];
+  const float inv_count = 1.0 / float(pc.lines / pc.across);
+  uint k = 0u;
+  for (uint c = lane; c < stored; c += 256u, ++k) {
+    vec2 total = vec2(0.0);
+    for (uint l = c / 8u; l < 256u; l += pc.across) total += partial[l * 8u + c % 8u];
+    total *= inv_count;
+    vec2 factor = vec2(0.0);
+    if (c < pc.channels) {
+      const uvec4 orig = src.v[image * pc.lines + c / 8u];
+      const float f0 = (c % 8u < 4u ? low(orig) : high(orig))[c % 4u];
+      factor.x = KIRARI_LOAD(scale, TS, c) * inversesqrt(max(total.y - total.x * total.x, 0.0) + pc.epsilon);
+      factor.y = -(f0 + total.x) * factor.x;
+      if (BIAS) factor.y += KIRARI_LOAD(bias, TB, c);
+    }
+    my_factors[k] = factor;
+  }
+  barrier();
+  k = 0u;
+  for (uint c = lane; c < stored; c += 256u, ++k) partial[c] = my_factors[k];
+  barrier();
+  const uint at = lane % pc.across * 8u;
+  mat2x4 by, plus;
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) {
+    const vec2 factor = partial[at + e];
+    by[e >> 2u][e & 3u] = factor.x;
+    plus[e >> 2u][e & 3u] = factor.y;
+  }
+  EACH_LINE(l) {
+    const uvec4 line = src.v[l];
+    mat2x4 y = mat2x4(fma(low(line), by[0], plus[0]), fma(high(line), by[1], plus[1]));
     if (FIRST_RELU) y = mat2x4(relu(y[0]), relu(y[1]));
     if (RESIDUAL) {
       const uvec4 other = residual.v[l];
@@ -123,6 +187,7 @@ void apply_() {
 
 void main() {
   if (STEP == 0u) sums();
-  if (STEP == 1u) factors();
-  if (STEP == 2u) apply_();
+  else if (STEP == 1u) factors();
+  else if (STEP == 2u) apply_();
+  else if (STEP == 3u) single_pass();
 }

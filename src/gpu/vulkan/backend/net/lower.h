@@ -226,6 +226,8 @@ class Lowerer {
   std::expected<void, Refusal> conv_window_i8(std::size_t index);
   // Dynamic on-the-fly INT8 WMMA 2D convolution on FP16 Nhwc16 tensors (net/conv_window_i8.cpp).
   std::expected<void, Refusal> conv_window_i8_f16(std::size_t index);
+  // Portable non-matrix dynamic INT8 dotPacked4x8EXT 2D convolution on FP16 Nhwc16 tensors.
+  std::expected<void, Refusal> conv_dot4_i8_f16(std::size_t index);
   // Symmetric INT8 quantization/dequantization of Nhwc16 activations.
   std::expected<void, Refusal> quantize(std::size_t index);
   std::expected<void, Refusal> dequantize(std::size_t index);

@@ -83,19 +83,24 @@ __device__ float luma_of(Rgb e) {
   return __fadd_rn(__fadd_rn(__fmul_rn(0.2126F, e.r), __fmul_rn(0.7152F, e.g)), __fmul_rn(0.0722F, e.b));
 }
 
+__device__ __forceinline__ float fast_pow(float x, float e) {
+  return x > 0.0F ? ptx::exp2_fast(e * ptx::log2_fast(x)) : 0.0F;
+}
+
 __device__ float pq_eotf(float signal) {
-  const float p = powf(fminf(fmaxf(signal, 0.0F), 1.0F), 1.0F / kPqM2);
-  return powf(fmaxf(p - kPqC1, 0.0F) / (kPqC2 - kPqC3 * p), 1.0F / kPqM1) * kPqPeak;
+  const float p = fast_pow(fminf(fmaxf(signal, 0.0F), 1.0F), 1.0F / kPqM2);
+  return fast_pow(fmaxf(p - kPqC1, 0.0F) / (kPqC2 - kPqC3 * p), 1.0F / kPqM1) * kPqPeak;
 }
 
 __device__ float pq_inverse_eotf(float nits) {
-  const float ym = powf(fminf(fmaxf(nits, 0.0F), kPqPeak) / kPqPeak, kPqM1);
-  return powf((kPqC1 + kPqC2 * ym) / (1.0F + kPqC3 * ym), kPqM2);
+  const float ym = fast_pow(fminf(fmaxf(nits, 0.0F), kPqPeak) / kPqPeak, kPqM1);
+  return fast_pow((kPqC1 + kPqC2 * ym) / (1.0F + kPqC3 * ym), kPqM2);
 }
 
 __device__ float hlg_inverse_oetf(float v) {
-  if (v <= 0.5F) return v * v / 3.0F;
-  return (expf((v - kHlgC) / kHlgA) + kHlgB) / 12.0F;
+  if (v <= 0.5F) return v * v * (1.0F / 3.0F);
+  constexpr float kLog2E = 1.442695041F;
+  return (ptx::exp2_fast(kLog2E * ((v - kHlgC) / kHlgA)) + kHlgB) * (1.0F / 12.0F);
 }
 
 // frame_nits: the signal in cd/m², in the source's primaries.
@@ -104,11 +109,11 @@ __device__ Rgb nits_of(Rgb e, int transfer) {
   if (transfer == 2) {
     const Rgb s{hlg_inverse_oetf(e.r), hlg_inverse_oetf(e.g), hlg_inverse_oetf(e.b)};
     const float ys = kKr2020 * s.r + (1.0F - kKr2020 - kKb2020) * s.g + kKb2020 * s.b;
-    const float gain = ys > 0.0F ? fs::kHlgPeakNits * powf(ys, kHlgGamma - 1.0F) : 0.0F;
+    const float gain = ys > 0.0F ? fs::kHlgPeakNits * fast_pow(ys, kHlgGamma - 1.0F) : 0.0F;
     return {gain * s.r, gain * s.g, gain * s.b};
   }
-  return {powf(e.r, kBt1886Gamma) * fs::kSdrWhiteNits, powf(e.g, kBt1886Gamma) * fs::kSdrWhiteNits,
-          powf(e.b, kBt1886Gamma) * fs::kSdrWhiteNits};
+  return {fast_pow(e.r, kBt1886Gamma) * fs::kSdrWhiteNits, fast_pow(e.g, kBt1886Gamma) * fs::kSdrWhiteNits,
+          fast_pow(e.b, kBt1886Gamma) * fs::kSdrWhiteNits};
 }
 
 __device__ float maxrgb_of(Rgb n) {
@@ -278,7 +283,6 @@ __global__ void __launch_bounds__(kThreads) frame_stats_count(FrameStatsParams p
     atomicAdd(&c.hist_maxrgb[bin_of(code, kLinearBins)], 1U);
     atomicAdd(&c.hist_i[bin_of(ictcp_i(n2020), kLinearBins)], 1U);
     zone = ((gy - y0) * kZoneSide / fh) * kZoneSide + (gx - x0) * kZoneSide / fw;
-    atomicAdd(&c.zone_count[zone], 1U);
     skin = is_skin(e);
     s0 = luma;
     s1 = fmaxf(0.0F, e.b - fmaxf(e.r, e.g));
@@ -314,8 +318,13 @@ __global__ void __launch_bounds__(kThreads) frame_stats_count(FrameStatsParams p
   }
 #pragma unroll
   for (unsigned z = 0U; z < kZoneCount; ++z) {
-    const float wz = ptx::warp_sum_down(zone == z ? luma : 0.0F);
-    if (lane == 0U) warp_partials[5U + z][warp] = wz;
+    const bool in_zone = zone == z;
+    const float wz = ptx::warp_sum_down(in_zone ? luma : 0.0F);
+    const unsigned zmask = __ballot_sync(0xffffffffU, in_zone);
+    if (lane == 0U) {
+      warp_partials[5U + z][warp] = wz;
+      if (zmask != 0U) atomicAdd(&c.zone_count[z], static_cast<unsigned>(__popc(zmask)));
+    }
   }
   __syncthreads();
 

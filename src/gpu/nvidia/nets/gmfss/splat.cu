@@ -11,6 +11,7 @@
 #include <string>
 
 #include "gpu/nvidia/kernels/conv/resident.cuh"
+#include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/nets/gmfss/splat.h"
 #include "kernels/spec/gmfss.h"
 
@@ -133,8 +134,8 @@ __device__ __forceinline__ Landing land(const Motion& m, int source) {
   Landing to;
   if (source >= m.pixels) return to;
   const int y = source / m.width, x = source - y * m.width;
-  const float tx = static_cast<float>(x) + m.s * __half2float(m.planes[source]),
-              ty = static_cast<float>(y) + m.s * __half2float(m.planes[m.pixels + source]);
+  const float tx = static_cast<float>(x) + m.s * __half2float(__ldg(m.planes + source)),
+              ty = static_cast<float>(y) + m.s * __half2float(__ldg(m.planes + m.pixels + source));
   if (!(tx > -1.F && ty > -1.F && tx < static_cast<float>(m.width) && ty < static_cast<float>(m.height)))
     return to;
   to.in = true;
@@ -145,7 +146,10 @@ __device__ __forceinline__ Landing land(const Motion& m, int source) {
   to.west = static_cast<float>(to.left + 1) - tx;
   to.north = static_cast<float>(to.top + 1) - ty;
   constexpr float kLimit = kernels::kGmfssMetricLimit;
-  to.factor = expf(m.s * fminf(fmaxf(__half2float(m.planes[2 * m.pixels + source]), -kLimit), kLimit));
+  constexpr float kLog2E = 1.442695041F;
+  to.factor = ptx::exp2_fast(kLog2E * m.s *
+                             fminf(fmaxf(__half2float(__ldg(m.planes + 2 * m.pixels + source)), -kLimit),
+                                   kLimit));
   return to;
 }
 

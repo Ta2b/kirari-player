@@ -30,7 +30,7 @@ Landing land(ivec2 at, vec3 motion, float s, ivec2 size) {
   // NaN: the lower bound, like fmaxf.
   const float metric =
       motion.z > -KIRARI_GMFSS_METRIC_LIMIT ? min(motion.z, KIRARI_GMFSS_METRIC_LIMIT) : -KIRARI_GMFSS_METRIC_LIMIT;
-  to.factor = exp(s * metric);
+  to.factor = exp2(s * metric * 1.4426950408889634);
   return to;
 }
 

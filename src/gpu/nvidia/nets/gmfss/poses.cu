@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/nets/gmfss/poses.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/poses.h"
@@ -22,7 +23,7 @@ __device__ __forceinline__ float read(const void* planes, int at) {
 
 __device__ __forceinline__ float length_at(const void* motion, int at, int plane) {
   const float fx = read(motion, at), fy = read(motion, plane + at);
-  return sqrtf(fx * fx + fy * fy);
+  return ptx::sqrt_fast(fmaf(fx, fx, fy * fy));
 }
 
 __device__ __forceinline__ float ratio_at(const PoseRatiosParams& p, int x, int y) {

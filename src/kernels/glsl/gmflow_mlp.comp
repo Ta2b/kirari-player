@@ -10,11 +10,11 @@
 
 layout(local_size_x = 64) in;
 
-layout(std430, binding = 0) readonly buffer Tokens { uvec4 v[]; } tokens;
-layout(std430, binding = 1) readonly buffer Message { uvec4 v[]; } message;
-layout(std430, binding = 2) writeonly buffer Out { uvec4 v[]; } result;
+layout(std430, binding = 0) readonly restrict buffer Tokens { uvec4 v[]; } tokens;
+layout(std430, binding = 1) readonly restrict buffer Message { uvec4 v[]; } message;
+layout(std430, binding = 2) writeonly restrict buffer Out { uvec4 v[]; } result;
 // Unit after unit, the weights of its 256 inputs then those of the 128 outputs; then gamma and beta.
-layout(std430, binding = 3) readonly buffer Weights { uvec4 v[]; } weights;
+layout(std430, binding = 3) readonly restrict buffer Weights { uvec4 v[]; } weights;
 
 layout(push_constant) uniform Push {
   uint count;  // tokens
@@ -25,6 +25,7 @@ layout(push_constant) uniform Push {
 const uint kRun = 32u;
 
 shared uvec4 sums[gl_WorkGroupSize.x * kLines];
+shared uvec4 w_tile[3u * kLines];
 
 // The GELU, x · (1 + erf(x / √2)) / 2, to 1e-5: x or 0, less |x| · (1 - erf) / 2, a power of two.
 float gelu(float v) {
@@ -38,42 +39,52 @@ float gelu(float v) {
 
 void main() {
   const uint token = gl_GlobalInvocationID.x * kLines;
-  if (gl_GlobalInvocationID.x >= pc.count) return;
+  const bool valid = gl_GlobalInvocationID.x < pc.count;
   f16vec2 x[kPairs], m[kPairs], sum[kPairs];
-  EACH_LINE(i) {
-    const uvec4 a = tokens.v[token + i], b = message.v[token + i];
-    EACH_WORD(j) {
-      x[4u * i + j] = halves(a[j]);
-      m[4u * i + j] = halves(b[j]);
-      sum[4u * i + j] = f16vec2(0.0);
-    }
-  }
   const uint mine = gl_LocalInvocationID.x * kLines;
-  EACH_LINE(i) sums[mine + i] = uvec4(0u);
+  if (valid) {
+    EACH_LINE(i) {
+      const uvec4 a = tokens.v[token + i], b = message.v[token + i];
+      EACH_WORD(j) {
+        x[4u * i + j] = halves(a[j]);
+        m[4u * i + j] = halves(b[j]);
+        sum[4u * i + j] = f16vec2(0.0);
+      }
+    }
+    EACH_LINE(i) sums[mine + i] = uvec4(0u);
+  }
   [[dont_unroll]] for (uint first = 0u; first < pc.hidden; first += kRun) {
     [[dont_unroll]] for (uint unit = first; unit < first + kRun; ++unit) {
       const uint at = unit * 3u * kLines;
-      float input_sum = 0.0;
-      EACH_WORD(part) {
-        f16vec2 near = f16vec2(0.0), far = f16vec2(0.0);
-        EACH_WORD(n) {
-          const uint i = 4u * part + n;
-          const uvec4 a = weights.v[at + i], b = weights.v[at + kLines + i];
-          EACH_WORD(j) {
-            near = fma(x[4u * i + j], halves(a[j]), near);
-            far = fma(m[4u * i + j], halves(b[j]), far);
+      if (gl_LocalInvocationID.x < 3u * kLines) w_tile[gl_LocalInvocationID.x] = weights.v[at + gl_LocalInvocationID.x];
+      barrier();
+      if (valid) {
+        float input_sum = 0.0;
+        EACH_WORD(part) {
+          f16vec2 near = f16vec2(0.0), far = f16vec2(0.0);
+          EACH_WORD(n) {
+            const uint i = 4u * part + n;
+            const uvec4 a = w_tile[i], b = w_tile[kLines + i];
+            EACH_WORD(j) {
+              near = fma(x[4u * i + j], halves(a[j]), near);
+              far = fma(m[4u * i + j], halves(b[j]), far);
+            }
           }
+          input_sum += dot(vec2(near), vec2(1.0)) + dot(vec2(far), vec2(1.0));
         }
-        input_sum += dot(vec2(near), vec2(1.0)) + dot(vec2(far), vec2(1.0));
+        const f16vec2 value = f16vec2(gelu(input_sum));
+        EACH_LINE(i) {
+          const uvec4 c = w_tile[2u * kLines + i];
+          EACH_WORD(j) sum[4u * i + j] = fma(value, halves(c[j]), sum[4u * i + j]);
+        }
       }
-      const f16vec2 value = f16vec2(gelu(input_sum));
-      EACH_LINE(i) {
-        const uvec4 c = weights.v[at + 2u * kLines + i];
-        EACH_WORD(j) sum[4u * i + j] = fma(value, halves(c[j]), sum[4u * i + j]);
-      }
+      barrier();
     }
-    GMFLOW_GATHER(sums[mine + i_], sum, 1.0)
+    if (valid) {
+      GMFLOW_GATHER(sums[mine + i_], sum, 1.0)
+    }
   }
+  if (!valid) return;
   vec2 mixed[kPairs];
   EACH_LINE(i) { const uvec4 line = sums[mine + i]; EACH_WORD(j) mixed[4u * i + j] = unpackHalf2x16(line[j]); }
   Norm norm;

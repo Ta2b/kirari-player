@@ -293,3 +293,86 @@ TEST_CASE("Dynamic INT8 Conv on FP16 Nhwc16 (hardware s8->s32 WMMA) matches refe
   INFO("window_i8_f16 worst=" << worst);
   CHECK(worst <= 0.04F);
 }
+
+TEST_CASE("Portable non-matrix dynamic INT8 Conv (dotPacked4x8EXT) matches reference",
+          "[vk_backend][net][int8]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  if (!rig.target.integer_dot_product)
+    SKIP("Device does not advertise VK_KHR_shader_integer_dot_product");
+
+  constexpr std::int64_t kC = 64, kH = 4, kW = 18;
+  const Dims img{1, kC, kH, kW};
+  Graph g;
+  const TensorId x = kirari::lower::add_tensor(g, Tensor{.name = "x",
+                                                         .kind = TensorKind::Input,
+                                                         .type = DataType::F16,
+                                                         .dims = img,
+                                                         .known = true,
+                                                         .layout = Layout::Nhwc16});
+  g.inputs.push_back(x);
+
+  std::vector<float> w_vals(static_cast<std::size_t>(kC * kC * 3 * 3), 0.0F);
+  for (std::size_t i = 0; i < w_vals.size(); ++i)
+    w_vals[i] = static_cast<float>(static_cast<int>((i * 7 + 3) % 19) - 9) * 0.01F;
+  const TensorId w = kirari::lower::add_tensor(
+      g, Tensor{.name = "w",
+                .kind = TensorKind::Constant,
+                .type = DataType::F16,
+                .dims = {kC, kC, 3, 3},
+                .known = true,
+                .value = Value{.type = DataType::F16, .dims = {kC, kC, 3, 3}, .f = std::move(w_vals)}});
+  std::vector<float> b_vals(static_cast<std::size_t>(kC), 0.0F);
+  for (std::size_t c = 0; c < kC; ++c) b_vals[c] = (static_cast<float>(c) - 31.5F) * 0.005F;
+  const TensorId b = kirari::lower::add_tensor(
+      g, Tensor{.name = "b",
+                .kind = TensorKind::Constant,
+                .type = DataType::F16,
+                .dims = {kC},
+                .known = true,
+                .value = Value{.type = DataType::F16, .dims = {kC}, .f = std::move(b_vals)}});
+  const TensorId y = act(g, "y", DataType::F16, img);
+  g.nodes.push_back(Node{.name = "conv0",
+                         .op = OpKind::Conv,
+                         .attrs = ConvAttrs{.kernel = {3, 3}, .strides = {1, 1}, .dilations = {1, 1},
+                                            .pads = {1, 1, 1, 1}, .group = 1,
+                                            .epilogue = {.act = kirari::lower::Activation::Relu}},
+                         .inputs = {x, w, b},
+                         .outputs = {y}});
+  g.outputs.push_back(y);
+  require_ok(kirari::lower::validate(g));
+
+  const std::vector<vk::net::KernelChoice> choice{{.variant = std::string(vk::net::detail::kDot4I8F16)}};
+  auto program = require_value(vk::net::lower(g, choice, rig.target));
+
+  std::vector<float> in_vals(static_cast<std::size_t>(kC * kH * kW));
+  for (std::size_t i = 0; i < in_vals.size(); ++i)
+    in_vals[i] = static_cast<float>(static_cast<int>((i * 11 + 5) % 41) - 20) * 0.03F;
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", Value{.type = DataType::F16, .dims = img, .f = in_vals}}};
+  std::vector<float> in_nhwc(in_vals.size());
+  for (std::int64_t c = 0; c < kC; ++c)
+    for (std::int64_t yy = 0; yy < kH; ++yy)
+      for (std::int64_t xx = 0; xx < kW; ++xx)
+        in_nhwc[static_cast<std::size_t>((yy * kW + xx) * kC + c)] =
+            in_vals[static_cast<std::size_t>((c * kH + yy) * kW + xx)];
+  const std::vector<kirari::lower::NamedValue> device_inputs{
+      {"x", Value{.type = DataType::F16, .dims = img, .f = in_nhwc}}};
+
+  const auto got = run_program(rig, g, std::move(program), device_inputs);
+  const auto ref = require_value(kirari::lower::run(g, inputs));
+  const std::size_t n = ref[0].value.f.size();
+  REQUIRE(got[0].f.size() == n);
+
+  std::vector<float> got_nchw(n);
+  for (std::int64_t c = 0; c < kC; ++c)
+    for (std::int64_t yy = 0; yy < kH; ++yy)
+      for (std::int64_t xx = 0; xx < kW; ++xx)
+        got_nchw[static_cast<std::size_t>((c * kH + yy) * kW + xx)] =
+            got[0].f[static_cast<std::size_t>((yy * kW + xx) * kC + c)];
+
+  float worst = 0.0F;
+  for (std::size_t i = 0; i < n; ++i) worst = std::max(worst, std::fabs(got_nchw[i] - ref[0].value.f[i]));
+  INFO("dot4_i8_f16 worst=" << worst);
+  CHECK(worst <= 0.04F);
+}

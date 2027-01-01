@@ -65,7 +65,7 @@ float tuning_input(lower::DataType type, std::uint64_t index);
 inline bool low_precision(const KernelChoice& c) {
   return c.variant.ends_with("_acc16") || c.variant.ends_with("_f16p") ||
          (c.variant.starts_with('c') && c.variant.ends_with("_wino")) || c.variant == "relay" ||
-         c.variant == "block_end" || c.variant == "window_i8_f16";
+         c.variant == "block_end" || c.variant == "window_i8_f16" || c.variant == "dot4_i8_f16";
 }
 
 // The variants whose result rounds more than float16 storage with float sums: the reduced precision ones, and
