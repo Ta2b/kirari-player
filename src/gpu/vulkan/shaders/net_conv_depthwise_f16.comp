@@ -16,10 +16,10 @@ layout(local_size_x_id = 31) in;
 #include "net_conv_shape.glsl"
 layout(constant_id = 30) const uint RUN = 8;  // output columns of an invocation
 
-layout(std430, binding = 0) readonly buffer Source { uvec2 v[]; } src;      // four channels
-layout(std430, binding = 1) readonly buffer Weights { vec4 v[]; } weights;  // per quad: nine taps, the bias
-layout(std430, binding = 2) readonly buffer Residual { uvec2 v[]; } res;
-layout(std430, binding = 3) writeonly buffer Destination { f16vec4 v[]; } dst;
+layout(std430, binding = 0) readonly restrict buffer Source { uvec2 v[]; } src;      // four channels
+layout(std430, binding = 1) readonly restrict buffer Weights { vec4 v[]; } weights;  // per quad: nine taps, the bias
+layout(std430, binding = 2) readonly restrict buffer Residual { uvec2 v[]; } res;
+layout(std430, binding = 3) writeonly restrict buffer Destination { f16vec4 v[]; } dst;
 
 const uint QUADS = (COUT + 3u) / 4u;
 const uint STRIPS = (WOUT + RUN - 1u) / RUN;

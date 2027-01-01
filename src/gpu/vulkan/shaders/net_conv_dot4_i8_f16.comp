@@ -2,9 +2,8 @@
 // Portable non-matrix dynamic INT8 4x s8->s32 dot product (VK_KHR_shader_integer_dot_product / dotPacked4x8EXT)
 // 2D convolution on FP16 Nhwc16 tensors. Works across RDNA 1/2/3/4, Pascal/Turing/Ampere/Ada, and Intel Xe
 // without cooperative matrices or subgroup size constraints.
-// Reads standard FP16 activations, quantizes each 16-channel pixel tile once per (ic, kh) row into LDS,
-// and computes 4 output channels per thread using the same pre-quantized per-channel INT8 weight layout as
-// net_conv_window_i8_f16.comp (halving weight VRAM bandwidth vs FP16).
+// Computes 2 output tiles (32 channels) per workgroup from a single quantized row tile in LDS (2x less input
+// VRAM traffic, 2x less dynamic quantization, 2x fewer barriers), with fused residual add and PReLU support.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_EXT_shader_16bit_storage : require
@@ -31,6 +30,7 @@ layout(constant_id = 14) const uint ACT = 0u;
 layout(constant_id = 15) const uint ALPHA_BITS = 0u;
 layout(constant_id = 16) const uint LO_BITS = 0u;
 layout(constant_id = 17) const uint HI_BITS = 0u;
+layout(constant_id = 18) const uint RESIDUAL = 0u;
 
 // 8 float16_t channels per uvec4 (Nhwc16: 2 uvec4 per pixel per ic_tile).
 layout(std430, binding = 0) readonly restrict buffer Source { uvec4 v[]; } source;
@@ -41,13 +41,16 @@ layout(std430, binding = 2) readonly restrict buffer WScale { float v[]; } w_sca
 layout(std430, binding = 3) readonly restrict buffer Bias { float v[]; } bias;
 // 4 float16_t channels per uvec2 (Nhwc16: 4 uvec2 per pixel per oc_tile).
 layout(std430, binding = 4) writeonly restrict buffer Dst { uvec2 v[]; } dst;
+layout(std430, binding = 5) readonly restrict buffer Residual { uvec2 v[]; } res;
+layout(std430, binding = 6) readonly restrict buffer Slope { float v[]; } slope;
 
 shared uvec4 x_lds[24];
 shared float x_scale[24];
 
-float activate(float v) {
+float activate(float v, uint oc) {
   if (ACT == 1u) return max(v, 0.0);
   if (ACT == 2u) return v < 0.0 ? v * uintBitsToFloat(ALPHA_BITS) : v;
+  if (ACT == 3u) return v < 0.0 ? v * slope.v[oc] : v;
   if (ACT == 4u) return 1.0 / (1.0 + exp2(-v * 1.4426950408889634));
   if (ACT == 5u) return tanh(clamp(v, -15.0, 15.0));
   if (ACT == 6u) return min(max(v, uintBitsToFloat(LO_BITS)), uintBitsToFloat(HI_BITS));
@@ -83,20 +86,42 @@ void load_quant_pixel(uint slot, uint n, uint ih, uint iw, uint ic, uint tiles_c
   x_scale[slot] = mx * (1.0 / 127.0);
 }
 
+void write_tile(uint oc_tile, uint n, uint y, uint x, uint oc_group, uint tiles_o, float acc[4]) {
+  const uint to = ((n * HOUT + y) * WOUT + x) * (tiles_o * 4u) + oc_tile * 4u + oc_group;
+  uvec2 rv = uvec2(0u);
+  if (RESIDUAL == 1u) rv = res.v[to];
+  const vec2 r0 = RESIDUAL == 1u ? unpackHalf2x16(rv.x) : vec2(0.0);
+  const vec2 r1 = RESIDUAL == 1u ? unpackHalf2x16(rv.y) : vec2(0.0);
+  const float rvals[4] = float[4](r0.x, r0.y, r1.x, r1.y);
+  float vals[4];
+  [[unroll]] for (uint c = 0u; c < 4u; ++c) {
+    const uint oc = oc_tile * 16u + oc_group * 4u + c;
+    float v = fma(acc[c], w_scale.v[oc], bias.v[oc]);
+    if (RESIDUAL == 1u) v += rvals[c];
+    vals[c] = activate(v, oc);
+  }
+  dst.v[to] = uvec2(packHalf2x16(vec2(vals[0], vals[1])), packHalf2x16(vec2(vals[2], vals[3])));
+}
+
 void main() {
   const uint lane = gl_LocalInvocationIndex;
   const uint pixel = lane & 15u;
-  const uint oc_group = lane >> 4u;  // 0..3 (4 output channels per thread)
+  const uint oc_group = lane >> 4u;  // 0..3 (4 output channels per thread per tile)
   const uint tiles_c = CIN / 16u;
   const uint tiles_o = COUT / 16u;
+  const uint pairs_o = (tiles_o + 1u) / 2u;
   const uint x0 = gl_WorkGroupID.x * 16u;
   const uint y = gl_WorkGroupID.y;
-  const uint oc_tile = gl_WorkGroupID.z % tiles_o;
-  const uint n = gl_WorkGroupID.z / tiles_o;
+  const uint pair_o = gl_WorkGroupID.z % pairs_o;
+  const uint n = gl_WorkGroupID.z / pairs_o;
+  const uint oc_tile0 = pair_o * 2u;
+  const uint oc_tile1 = oc_tile0 + 1u;
+  const bool has_tile1 = oc_tile1 < tiles_o;
   const uint x = x0 + pixel;
   const uint taps = KH * KW;
 
-  float acc[4] = float[4](0.0, 0.0, 0.0, 0.0);
+  float acc0[4] = float[4](0.0, 0.0, 0.0, 0.0);
+  float acc1[4] = float[4](0.0, 0.0, 0.0, 0.0);
 
   for (uint ic = 0u; ic < tiles_c; ++ic) {
     for (uint kh = 0u; kh < KH; ++kh) {
@@ -109,14 +134,28 @@ void main() {
         [[unroll]] for (uint kw = 0u; kw < KW; ++kw) {
           const uvec4 xv = x_lds[pixel + kw];
           const float xs = x_scale[pixel + kw];
-          const uint w_base = ((oc_tile * tiles_c + ic) * taps + kh * KW + kw) * 16u + oc_group * 4u;
-          [[unroll]] for (uint c = 0u; c < 4u; ++c) {
-            const uvec4 wv = weights.v[w_base + c];
-            int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
-            s += dotPacked4x8EXT(int(xv.y), int(wv.y));
-            s += dotPacked4x8EXT(int(xv.z), int(wv.z));
-            s += dotPacked4x8EXT(int(xv.w), int(wv.w));
-            acc[c] = fma(float(s), xs, acc[c]);
+          const uint tap = kh * KW + kw;
+          {
+            const uint w_base = ((oc_tile0 * tiles_c + ic) * taps + tap) * 16u + oc_group * 4u;
+            [[unroll]] for (uint c = 0u; c < 4u; ++c) {
+              const uvec4 wv = weights.v[w_base + c];
+              int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
+              s += dotPacked4x8EXT(int(xv.y), int(wv.y));
+              s += dotPacked4x8EXT(int(xv.z), int(wv.z));
+              s += dotPacked4x8EXT(int(xv.w), int(wv.w));
+              acc0[c] = fma(float(s), xs, acc0[c]);
+            }
+          }
+          if (has_tile1) {
+            const uint w_base = ((oc_tile1 * tiles_c + ic) * taps + tap) * 16u + oc_group * 4u;
+            [[unroll]] for (uint c = 0u; c < 4u; ++c) {
+              const uvec4 wv = weights.v[w_base + c];
+              int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
+              s += dotPacked4x8EXT(int(xv.y), int(wv.y));
+              s += dotPacked4x8EXT(int(xv.z), int(wv.z));
+              s += dotPacked4x8EXT(int(xv.w), int(wv.w));
+              acc1[c] = fma(float(s), xs, acc1[c]);
+            }
           }
         }
         barrier();
@@ -126,14 +165,28 @@ void main() {
           barrier();
           const uvec4 xv = x_lds[pixel];
           const float xs = x_scale[pixel];
-          const uint w_base = ((oc_tile * tiles_c + ic) * taps + kh * KW + kw) * 16u + oc_group * 4u;
-          [[unroll]] for (uint c = 0u; c < 4u; ++c) {
-            const uvec4 wv = weights.v[w_base + c];
-            int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
-            s += dotPacked4x8EXT(int(xv.y), int(wv.y));
-            s += dotPacked4x8EXT(int(xv.z), int(wv.z));
-            s += dotPacked4x8EXT(int(xv.w), int(wv.w));
-            acc[c] = fma(float(s), xs, acc[c]);
+          const uint tap = kh * KW + kw;
+          {
+            const uint w_base = ((oc_tile0 * tiles_c + ic) * taps + tap) * 16u + oc_group * 4u;
+            [[unroll]] for (uint c = 0u; c < 4u; ++c) {
+              const uvec4 wv = weights.v[w_base + c];
+              int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
+              s += dotPacked4x8EXT(int(xv.y), int(wv.y));
+              s += dotPacked4x8EXT(int(xv.z), int(wv.z));
+              s += dotPacked4x8EXT(int(xv.w), int(wv.w));
+              acc0[c] = fma(float(s), xs, acc0[c]);
+            }
+          }
+          if (has_tile1) {
+            const uint w_base = ((oc_tile1 * tiles_c + ic) * taps + tap) * 16u + oc_group * 4u;
+            [[unroll]] for (uint c = 0u; c < 4u; ++c) {
+              const uvec4 wv = weights.v[w_base + c];
+              int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
+              s += dotPacked4x8EXT(int(xv.y), int(wv.y));
+              s += dotPacked4x8EXT(int(xv.z), int(wv.z));
+              s += dotPacked4x8EXT(int(xv.w), int(wv.w));
+              acc1[c] = fma(float(s), xs, acc1[c]);
+            }
           }
           barrier();
         }
@@ -142,12 +195,7 @@ void main() {
   }
 
   if (x < WOUT) {
-    float vals[4];
-    [[unroll]] for (uint c = 0u; c < 4u; ++c) {
-      const uint oc = oc_tile * 16u + oc_group * 4u + c;
-      vals[c] = activate(fma(acc[c], w_scale.v[oc], bias.v[oc]));
-    }
-    const uint to = ((n * HOUT + y) * WOUT + x) * (tiles_o * 4u) + oc_tile * 4u + oc_group;
-    dst.v[to] = uvec2(packHalf2x16(vec2(vals[0], vals[1])), packHalf2x16(vec2(vals[2], vals[3])));
+    write_tile(oc_tile0, n, y, x, oc_group, tiles_o, acc0);
+    if (has_tile1) write_tile(oc_tile1, n, y, x, oc_group, tiles_o, acc1);
   }
 }

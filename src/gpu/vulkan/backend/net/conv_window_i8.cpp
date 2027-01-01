@@ -27,6 +27,8 @@ std::uint32_t act_code(lower::Activation act) {
       return 1U;
     case lower::Activation::LeakyRelu:
       return 2U;
+    case lower::Activation::PRelu:
+      return 3U;
     case lower::Activation::Sigmoid:
       return 4U;
     case lower::Activation::Tanh:
@@ -65,15 +67,22 @@ bool window_i8_f16_eligible(const lower::Graph& graph, const lower::Node& node, 
   if (node.op != lower::OpKind::Conv) return false;
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
   if (attrs == nullptr || attrs->group != 1) return false;
-  if (attrs->epilogue.residual || attrs->epilogue.gate || attrs->epilogue.space != 0 ||
-      attrs->epilogue.act == lower::Activation::PRelu || attrs->in_slope != 1.0F)
-    return false;
+  if (attrs->epilogue.gate || attrs->epilogue.space != 0 || attrs->in_slope != 1.0F) return false;
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
   const lower::Tensor& y = graph.tensors[node.outputs[0]];
   if (!x.known || !y.known || x.dims.size() != 4 || y.dims.size() != 4) return false;
   if (x.type != lower::DataType::F16 || y.type != lower::DataType::F16) return false;
   if (x.layout != lower::Layout::Nhwc16 || y.layout != lower::Layout::Nhwc16) return false;
   if (x.dims[1] < 64 || y.dims[1] < 64 || x.dims[1] % 16 != 0 || y.dims[1] % 16 != 0) return false;
+  if (attrs->epilogue.residual) {
+    if (node.inputs.size() <= lower::kConvResidual) return false;
+    const lower::Tensor& r = graph.tensors[node.inputs[lower::kConvResidual]];
+    if (!r.known || r.type != lower::DataType::F16 || r.layout != lower::Layout::Nhwc16 || r.dims != y.dims)
+      return false;
+  }
+  if (attrs->epilogue.act == lower::Activation::PRelu &&
+      constant_input(graph, node, lower::kConvSlope) == nullptr)
+    return false;
   return constant_input(graph, node, lower::kConvW) != nullptr;
 }
 
@@ -82,15 +91,22 @@ bool dot4_i8_f16_eligible(const lower::Graph& graph, const lower::Node& node, co
   if (node.op != lower::OpKind::Conv) return false;
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
   if (attrs == nullptr || attrs->group != 1) return false;
-  if (attrs->epilogue.residual || attrs->epilogue.gate || attrs->epilogue.space != 0 ||
-      attrs->epilogue.act == lower::Activation::PRelu || attrs->in_slope != 1.0F)
-    return false;
+  if (attrs->epilogue.gate || attrs->epilogue.space != 0 || attrs->in_slope != 1.0F) return false;
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
   const lower::Tensor& y = graph.tensors[node.outputs[0]];
   if (!x.known || !y.known || x.dims.size() != 4 || y.dims.size() != 4) return false;
   if (x.type != lower::DataType::F16 || y.type != lower::DataType::F16) return false;
   if (x.layout != lower::Layout::Nhwc16 || y.layout != lower::Layout::Nhwc16) return false;
-  if (x.dims[1] < 64 || y.dims[1] < 64 || x.dims[1] % 16 != 0 || y.dims[1] % 16 != 0) return false;
+  if (x.dims[1] < 32 || y.dims[1] < 32 || x.dims[1] % 16 != 0 || y.dims[1] % 16 != 0) return false;
+  if (attrs->epilogue.residual) {
+    if (node.inputs.size() <= lower::kConvResidual) return false;
+    const lower::Tensor& r = graph.tensors[node.inputs[lower::kConvResidual]];
+    if (!r.known || r.type != lower::DataType::F16 || r.layout != lower::Layout::Nhwc16 || r.dims != y.dims)
+      return false;
+  }
+  if (attrs->epilogue.act == lower::Activation::PRelu &&
+      constant_input(graph, node, lower::kConvSlope) == nullptr)
+    return false;
   return constant_input(graph, node, lower::kConvW) != nullptr;
 }
 
@@ -201,6 +217,17 @@ std::expected<void, Refusal> Lowerer::conv_window_i8_f16(std::size_t index) {
   if (!y) return std::unexpected(y.error());
   auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
+  Binding res_bind{};
+  if (attrs->epilogue.residual) {
+    auto r = bind(n.inputs[lower::kConvResidual]);
+    if (!r) return std::unexpected(r.error());
+    res_bind = r->binding;
+  }
+  Binding slope_bind{};
+  if (attrs->epilogue.act == lower::Activation::PRelu) {
+    slope_bind = {.kind = BindingKind::Blob,
+                  .index = add_blob(channel_floats(constant_input(graph_, n, lower::kConvSlope), y->desc.c))};
+  }
   const lower::Tensor* weights = constant_input(graph_, n, lower::kConvW);
   detail::WindowI8Weights packed = detail::window_i8_weights(*weights, 1.0F);
   const Binding w_bind{.kind = BindingKind::Blob, .index = add_blob(std::move(packed.bytes))};
@@ -226,10 +253,12 @@ std::expected<void, Refusal> Lowerer::conv_window_i8_f16(std::size_t index) {
       detail::act_code(attrs->epilogue.act),
       std::bit_cast<std::uint32_t>(attrs->epilogue.alpha),
       std::bit_cast<std::uint32_t>(attrs->epilogue.lo),
-      std::bit_cast<std::uint32_t>(attrs->epilogue.hi)};
-  const std::array<std::uint32_t, 3> groups{detail::div_up(y->desc.w, 16U), y->desc.h, x->desc.n * tiles_o};
-  emit(index, "net_conv_window_i8_f16", constants, {x->binding, w_bind, s_bind, b_bind, y->binding}, {},
-       groups);
+      std::bit_cast<std::uint32_t>(attrs->epilogue.hi),
+      attrs->epilogue.residual ? 1U : 0U};
+  const std::array<std::uint32_t, 3> groups{detail::div_up(y->desc.w, 16U), y->desc.h,
+                                            x->desc.n * detail::div_up(tiles_o, 2U)};
+  emit(index, "net_conv_window_i8_f16", constants,
+       {x->binding, w_bind, s_bind, b_bind, y->binding, res_bind, slope_bind}, {}, groups);
   if (target_.subgroup_size != 32U) program_.dispatches.back().subgroup = 32U;
   return {};
 }
@@ -245,6 +274,17 @@ std::expected<void, Refusal> Lowerer::conv_dot4_i8_f16(std::size_t index) {
   if (!y) return std::unexpected(y.error());
   auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
+  Binding res_bind{};
+  if (attrs->epilogue.residual) {
+    auto r = bind(n.inputs[lower::kConvResidual]);
+    if (!r) return std::unexpected(r.error());
+    res_bind = r->binding;
+  }
+  Binding slope_bind{};
+  if (attrs->epilogue.act == lower::Activation::PRelu) {
+    slope_bind = {.kind = BindingKind::Blob,
+                  .index = add_blob(channel_floats(constant_input(graph_, n, lower::kConvSlope), y->desc.c))};
+  }
   const lower::Tensor* weights = constant_input(graph_, n, lower::kConvW);
   detail::WindowI8Weights packed = detail::window_i8_weights(*weights, 1.0F);
   const Binding w_bind{.kind = BindingKind::Blob, .index = add_blob(std::move(packed.bytes))};
@@ -270,10 +310,12 @@ std::expected<void, Refusal> Lowerer::conv_dot4_i8_f16(std::size_t index) {
       detail::act_code(attrs->epilogue.act),
       std::bit_cast<std::uint32_t>(attrs->epilogue.alpha),
       std::bit_cast<std::uint32_t>(attrs->epilogue.lo),
-      std::bit_cast<std::uint32_t>(attrs->epilogue.hi)};
-  const std::array<std::uint32_t, 3> groups{detail::div_up(y->desc.w, 16U), y->desc.h, x->desc.n * tiles_o};
-  emit(index, "net_conv_dot4_i8_f16", constants, {x->binding, w_bind, s_bind, b_bind, y->binding}, {},
-       groups);
+      std::bit_cast<std::uint32_t>(attrs->epilogue.hi),
+      attrs->epilogue.residual ? 1U : 0U};
+  const std::array<std::uint32_t, 3> groups{detail::div_up(y->desc.w, 16U), y->desc.h,
+                                            x->desc.n * detail::div_up(tiles_o, 2U)};
+  emit(index, "net_conv_dot4_i8_f16", constants,
+       {x->binding, w_bind, s_bind, b_bind, y->binding, res_bind, slope_bind}, {}, groups);
   return {};
 }
 

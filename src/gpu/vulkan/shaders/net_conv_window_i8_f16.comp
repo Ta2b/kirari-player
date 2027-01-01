@@ -1,8 +1,8 @@
 #version 450
 // Dynamic on-the-fly INT8 16x16x16 s8->s32 WMMA 2D convolution on FP16 Nhwc16 tensors (RDNA 4 / RADV).
-// Reads standard FP16 activations, quantizes each 16-channel pixel tile dynamically in registers/LDS,
-// multiplies against pre-quantized per-channel INT8 weights (halving weight VRAM bandwidth), and accumulates
-// scaled results directly in FP32 registers (COLUMNS_HELD layout).
+// Computes 2 output tiles (32 channels) per workgroup from a single quantized row tile in LDS (2x less input
+// VRAM traffic, 2x less dynamic quantization, 2x fewer barriers), supports fused residual add and PReLU, and
+// accumulates scaled results directly in FP32 registers (COLUMNS_HELD layout).
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_EXT_shader_16bit_storage : require
@@ -32,6 +32,7 @@ layout(constant_id = 14) const uint ACT = 0u;
 layout(constant_id = 15) const uint ALPHA_BITS = 0u;
 layout(constant_id = 16) const uint LO_BITS = 0u;
 layout(constant_id = 17) const uint HI_BITS = 0u;
+layout(constant_id = 18) const uint RESIDUAL = 0u;
 
 // 8 float16_t channels per uvec4 (Nhwc16: 2 uvec4 per pixel per ic_tile).
 layout(std430, binding = 0) readonly restrict buffer Source { uvec4 v[]; } source;
@@ -42,15 +43,18 @@ layout(std430, binding = 2) readonly restrict buffer WScale { float v[]; } w_sca
 layout(std430, binding = 3) readonly restrict buffer Bias { float v[]; } bias;
 // 8 float16_t channels per uvec4 (Nhwc16: 2 uvec4 per pixel per oc_tile).
 layout(std430, binding = 4) writeonly restrict buffer Dst { uvec4 v[]; } dst;
+layout(std430, binding = 5) readonly restrict buffer Residual { uvec4 v[]; } res;
+layout(std430, binding = 6) readonly restrict buffer Slope { float v[]; } slope;
 
 shared uvec4 x_lds[24];
 shared float x_scale[24];
 
-float activate(float v) {
+float activate(float v, uint oc) {
   if (ACT == 1u) return max(v, 0.0);
   if (ACT == 2u) return v < 0.0 ? v * uintBitsToFloat(ALPHA_BITS) : v;
+  if (ACT == 3u) return v < 0.0 ? v * slope.v[oc] : v;
   if (ACT == 4u) return 1.0 / (1.0 + exp2(-v * 1.4426950408889634));
-  if (ACT == 5u) return tanh(v);
+  if (ACT == 5u) return tanh(clamp(v, -15.0, 15.0));
   if (ACT == 6u) return min(max(v, uintBitsToFloat(LO_BITS)), uintBitsToFloat(HI_BITS));
   return v;
 }
@@ -82,58 +86,106 @@ void load_quant_pixel(uint slot, uint n, uint ih, uint iw, uint ic, uint tiles_c
   }
 }
 
+void write_tile(uint oc_tile, uint n, uint y, uint x, uint half_id, uint tiles_o, float acc_f[8]) {
+  float vals[8];
+  const uint to = ((n * HOUT + y) * WOUT + x) * (tiles_o * 2u) + oc_tile * 2u + half_id;
+  uvec4 rv = uvec4(0u);
+  if (RESIDUAL == 1u) rv = res.v[to];
+  const vec2 r0 = RESIDUAL == 1u ? unpackHalf2x16(rv.x) : vec2(0.0);
+  const vec2 r1 = RESIDUAL == 1u ? unpackHalf2x16(rv.y) : vec2(0.0);
+  const vec2 r2 = RESIDUAL == 1u ? unpackHalf2x16(rv.z) : vec2(0.0);
+  const vec2 r3 = RESIDUAL == 1u ? unpackHalf2x16(rv.w) : vec2(0.0);
+  const float rvals[8] = float[8](r0.x, r0.y, r1.x, r1.y, r2.x, r2.y, r3.x, r3.y);
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) {
+    const uint oc = oc_tile * 16u + 8u * half_id + e;
+    float v = fma(acc_f[e], w_scale.v[oc], bias.v[oc]);
+    if (RESIDUAL == 1u) v += rvals[e];
+    vals[e] = activate(v, oc);
+  }
+  dst.v[to] = uvec4(packHalf2x16(vec2(vals[0], vals[1])), packHalf2x16(vec2(vals[2], vals[3])),
+                    packHalf2x16(vec2(vals[4], vals[5])), packHalf2x16(vec2(vals[6], vals[7])));
+}
+
 void main() {
   const uint lane = gl_LocalInvocationIndex;
   const uint pixel = lane & 15u;
   const uint half_id = lane >> 4u;
   const uint tiles_c = CIN / 16u;
   const uint tiles_o = COUT / 16u;
+  const uint pairs_o = (tiles_o + 1u) / 2u;
   const uint x0 = gl_WorkGroupID.x * 16u;
   const uint y = gl_WorkGroupID.y;
-  const uint oc_tile = gl_WorkGroupID.z % tiles_o;
-  const uint n = gl_WorkGroupID.z / tiles_o;
+  const uint pair_o = gl_WorkGroupID.z % pairs_o;
+  const uint n = gl_WorkGroupID.z / pairs_o;
+  const uint oc_tile0 = pair_o * 2u;
+  const uint oc_tile1 = oc_tile0 + 1u;
+  const bool has_tile1 = oc_tile1 < tiles_o;
   const uint x = x0 + pixel;
   const uint taps = KH * KW;
 
-  float acc_f[8];
-  [[unroll]] for (uint e = 0u; e < 8u; ++e) acc_f[e] = 0.0;
+  float acc0[8];
+  float acc1[8];
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) {
+    acc0[e] = 0.0;
+    acc1[e] = 0.0;
+  }
 
   for (uint ic = 0u; ic < tiles_c; ++ic) {
     for (uint kh = 0u; kh < KH; ++kh) {
       const uint ih = y * SH + kh * DH - PT;
       const bool row_ok = ih < HIN;
       if (SW == 1u && DW == 1u && KW <= 7u) {
-        // Tile 16 + (KW - 1) input pixels once per (ic, kh) row and reuse across all kw taps.
         load_quant_pixel(pixel, n, ih, x0 + pixel - PL, ic, tiles_c, row_ok, half_id);
         if (KW > 1u && pixel < KW - 1u)
           load_quant_pixel(16u + pixel, n, ih, x0 + 16u + pixel - PL, ic, tiles_c, row_ok, half_id);
         barrier();
         [[unroll]] for (uint kw = 0u; kw < KW; ++kw) {
-          const uint w_base = ((oc_tile * tiles_c + ic) * taps + kh * KW + kw) * 16u;
-          coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> w_mat;
           coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> x_mat;
-          coopMatLoad(w_mat, weights.v, w_base, 1u, gl_CooperativeMatrixLayoutRowMajor);
           coopMatLoad(x_mat, x_lds, kw, 1u, gl_CooperativeMatrixLayoutColumnMajor);
-          coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> part =
-              coopMatMulAdd(w_mat, x_mat, coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0));
           const float xs = x_scale[pixel + kw];
-          [[unroll]] for (uint e = 0u; e < 8u; ++e) acc_f[e] = fma(float(part[e]), xs, acc_f[e]);
+          const uint tap = kh * KW + kw;
+          {
+            const uint w_base = ((oc_tile0 * tiles_c + ic) * taps + tap) * 16u;
+            coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> w_mat;
+            coopMatLoad(w_mat, weights.v, w_base, 1u, gl_CooperativeMatrixLayoutRowMajor);
+            coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> part =
+                coopMatMulAdd(w_mat, x_mat, coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0));
+            [[unroll]] for (uint e = 0u; e < 8u; ++e) acc0[e] = fma(float(part[e]), xs, acc0[e]);
+          }
+          if (has_tile1) {
+            const uint w_base = ((oc_tile1 * tiles_c + ic) * taps + tap) * 16u;
+            coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> w_mat;
+            coopMatLoad(w_mat, weights.v, w_base, 1u, gl_CooperativeMatrixLayoutRowMajor);
+            coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> part =
+                coopMatMulAdd(w_mat, x_mat, coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0));
+            [[unroll]] for (uint e = 0u; e < 8u; ++e) acc1[e] = fma(float(part[e]), xs, acc1[e]);
+          }
         }
         barrier();
       } else {
         for (uint kw = 0u; kw < KW; ++kw) {
           load_quant_pixel(pixel, n, ih, x * SW + kw * DW - PL, ic, tiles_c, row_ok, half_id);
           barrier();
-
-          const uint w_base = ((oc_tile * tiles_c + ic) * taps + kh * KW + kw) * 16u;
-          coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> w_mat;
           coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> x_mat;
-          coopMatLoad(w_mat, weights.v, w_base, 1u, gl_CooperativeMatrixLayoutRowMajor);
           coopMatLoad(x_mat, x_lds, 0u, 1u, gl_CooperativeMatrixLayoutColumnMajor);
-          coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> part =
-              coopMatMulAdd(w_mat, x_mat, coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0));
           const float xs = x_scale[pixel];
-          [[unroll]] for (uint e = 0u; e < 8u; ++e) acc_f[e] = fma(float(part[e]), xs, acc_f[e]);
+          const uint tap = kh * KW + kw;
+          {
+            const uint w_base = ((oc_tile0 * tiles_c + ic) * taps + tap) * 16u;
+            coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> w_mat;
+            coopMatLoad(w_mat, weights.v, w_base, 1u, gl_CooperativeMatrixLayoutRowMajor);
+            coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> part =
+                coopMatMulAdd(w_mat, x_mat, coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0));
+            [[unroll]] for (uint e = 0u; e < 8u; ++e) acc0[e] = fma(float(part[e]), xs, acc0[e]);
+          }
+          if (has_tile1) {
+            const uint w_base = ((oc_tile1 * tiles_c + ic) * taps + tap) * 16u;
+            coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> w_mat;
+            coopMatLoad(w_mat, weights.v, w_base, 1u, gl_CooperativeMatrixLayoutRowMajor);
+            coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> part =
+                coopMatMulAdd(w_mat, x_mat, coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0));
+            [[unroll]] for (uint e = 0u; e < 8u; ++e) acc1[e] = fma(float(part[e]), xs, acc1[e]);
+          }
           barrier();
         }
       }
@@ -141,13 +193,7 @@ void main() {
   }
 
   if (x < WOUT) {
-    float vals[8];
-    [[unroll]] for (uint e = 0u; e < 8u; ++e) {
-      const uint oc = oc_tile * 16u + 8u * half_id + e;
-      vals[e] = activate(fma(acc_f[e], w_scale.v[oc], bias.v[oc]));
-    }
-    const uint to = ((n * HOUT + y) * WOUT + x) * (tiles_o * 2u) + oc_tile * 2u + half_id;
-    dst.v[to] = uvec4(packHalf2x16(vec2(vals[0], vals[1])), packHalf2x16(vec2(vals[2], vals[3])),
-                      packHalf2x16(vec2(vals[4], vals[5])), packHalf2x16(vec2(vals[6], vals[7])));
+    write_tile(oc_tile0, n, y, x, half_id, tiles_o, acc0);
+    if (has_tile1) write_tile(oc_tile1, n, y, x, half_id, tiles_o, acc1);
   }
 }

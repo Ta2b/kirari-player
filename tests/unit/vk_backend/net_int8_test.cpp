@@ -376,3 +376,114 @@ TEST_CASE("Portable non-matrix dynamic INT8 Conv (dotPacked4x8EXT) matches refer
   INFO("dot4_i8_f16 worst=" << worst);
   CHECK(worst <= 0.04F);
 }
+
+TEST_CASE("Dynamic INT8 Convs (WMMA and dotPacked4x8EXT) with Residual and PReLU match reference",
+          "[vk_backend][net][int8]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  const vk::DeviceProfile profile = vk::profile_device(*rig.context);
+  if (profile.matrix_columns == vk::MatrixColumns::Held) rig.target.matrix_columns_held = true;
+  if (!rig.target.integer_dot_product) SKIP("Device does not advertise integer dot product");
+
+  constexpr std::int64_t kC = 64, kH = 4, kW = 18;
+  const Dims img{1, kC, kH, kW};
+  Graph g;
+  const TensorId x = kirari::lower::add_tensor(g, Tensor{.name = "x",
+                                                         .kind = TensorKind::Input,
+                                                         .type = DataType::F16,
+                                                         .dims = img,
+                                                         .known = true,
+                                                         .layout = Layout::Nhwc16});
+  const TensorId r = kirari::lower::add_tensor(g, Tensor{.name = "r",
+                                                         .kind = TensorKind::Input,
+                                                         .type = DataType::F16,
+                                                         .dims = img,
+                                                         .known = true,
+                                                         .layout = Layout::Nhwc16});
+  g.inputs.push_back(x);
+  g.inputs.push_back(r);
+
+  std::vector<float> w_vals(static_cast<std::size_t>(kC * kC * 3 * 3), 0.0F);
+  for (std::size_t i = 0; i < w_vals.size(); ++i)
+    w_vals[i] = static_cast<float>(static_cast<int>((i * 7 + 3) % 19) - 9) * 0.01F;
+  const TensorId w = kirari::lower::add_tensor(
+      g, Tensor{.name = "w",
+                .kind = TensorKind::Constant,
+                .type = DataType::F16,
+                .dims = {kC, kC, 3, 3},
+                .known = true,
+                .value = Value{.type = DataType::F16, .dims = {kC, kC, 3, 3}, .f = std::move(w_vals)}});
+  std::vector<float> b_vals(static_cast<std::size_t>(kC), 0.0F);
+  for (std::size_t c = 0; c < kC; ++c) b_vals[c] = (static_cast<float>(c) - 31.5F) * 0.005F;
+  const TensorId b = kirari::lower::add_tensor(
+      g, Tensor{.name = "b",
+                .kind = TensorKind::Constant,
+                .type = DataType::F16,
+                .dims = {kC},
+                .known = true,
+                .value = Value{.type = DataType::F16, .dims = {kC}, .f = std::move(b_vals)}});
+  std::vector<float> s_vals(static_cast<std::size_t>(kC), 0.0F);
+  for (std::size_t c = 0; c < kC; ++c) s_vals[c] = 0.05F + 0.002F * static_cast<float>(c);
+  const TensorId s = kirari::lower::add_tensor(
+      g, Tensor{.name = "s",
+                .kind = TensorKind::Constant,
+                .type = DataType::F16,
+                .dims = {kC},
+                .known = true,
+                .value = Value{.type = DataType::F16, .dims = {kC}, .f = std::move(s_vals)}});
+  const TensorId y = act(g, "y", DataType::F16, img);
+  g.nodes.push_back(Node{.name = "conv0",
+                         .op = OpKind::Conv,
+                         .attrs = ConvAttrs{.kernel = {3, 3}, .strides = {1, 1}, .dilations = {1, 1},
+                                            .pads = {1, 1, 1, 1}, .group = 1,
+                                            .epilogue = {.residual = true,
+                                                         .act = kirari::lower::Activation::PRelu}},
+                         .inputs = {x, w, b, r, s},
+                         .outputs = {y}});
+  g.outputs.push_back(y);
+  require_ok(kirari::lower::validate(g));
+
+  std::vector<float> in_vals(static_cast<std::size_t>(kC * kH * kW));
+  std::vector<float> res_vals(static_cast<std::size_t>(kC * kH * kW));
+  for (std::size_t i = 0; i < in_vals.size(); ++i) {
+    in_vals[i] = static_cast<float>(static_cast<int>((i * 11 + 5) % 41) - 20) * 0.03F;
+    res_vals[i] = static_cast<float>(static_cast<int>((i * 13 + 7) % 31) - 15) * 0.02F;
+  }
+  const auto to_nhwc = [&](const std::vector<float>& nchw) {
+    std::vector<float> nhwc(nchw.size());
+    for (std::int64_t c = 0; c < kC; ++c)
+      for (std::int64_t yy = 0; yy < kH; ++yy)
+        for (std::int64_t xx = 0; xx < kW; ++xx)
+          nhwc[static_cast<std::size_t>((yy * kW + xx) * kC + c)] =
+              nchw[static_cast<std::size_t>((c * kH + yy) * kW + xx)];
+    return nhwc;
+  };
+  const std::vector<kirari::lower::NamedValue> ref_inputs{
+      {"x", Value{.type = DataType::F16, .dims = img, .f = in_vals}},
+      {"r", Value{.type = DataType::F16, .dims = img, .f = res_vals}}};
+  const std::vector<kirari::lower::NamedValue> dev_inputs{
+      {"x", Value{.type = DataType::F16, .dims = img, .f = to_nhwc(in_vals)}},
+      {"r", Value{.type = DataType::F16, .dims = img, .f = to_nhwc(res_vals)}}};
+  const auto ref = require_value(kirari::lower::run(g, ref_inputs));
+  const std::size_t n = ref[0].value.f.size();
+
+  for (const std::string_view variant : {vk::net::detail::kWindowI8F16, vk::net::detail::kDot4I8F16}) {
+    if (variant == vk::net::detail::kWindowI8F16 &&
+        (!rig.target.matrix_i8_columns || !rig.target.matrix_columns_held))
+      continue;
+    const std::vector<vk::net::KernelChoice> choice{{.variant = std::string(variant)}};
+    auto program = require_value(vk::net::lower(g, choice, rig.target));
+    const auto got = run_program(rig, g, std::move(program), dev_inputs);
+    REQUIRE(got[0].f.size() == n);
+    float worst = 0.0F;
+    for (std::int64_t c = 0; c < kC; ++c)
+      for (std::int64_t yy = 0; yy < kH; ++yy)
+        for (std::int64_t xx = 0; xx < kW; ++xx) {
+          const auto src = static_cast<std::size_t>((yy * kW + xx) * kC + c);
+          const auto dst = static_cast<std::size_t>((c * kH + yy) * kW + xx);
+          worst = std::max(worst, std::fabs(got[0].f[src] - ref[0].value.f[dst]));
+        }
+    INFO(variant << " residual+PReLU worst=" << worst);
+    CHECK(worst <= 0.04F);
+  }
+}

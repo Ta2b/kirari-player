@@ -315,14 +315,21 @@ std::expected<void, Refusal> NetEngine::record_one(Recorder& recorder, std::size
                                                    std::span<const BufferView> inputs,
                                                    std::span<const BufferView> outputs) const {
   const Dispatch& dispatch = run_dispatches()[k];
-  std::vector<BufferView> views;
-  views.reserve(dispatch.bindings.size());
-  for (const Binding& b : dispatch.bindings) {
-    auto view = resolve(b, inputs, outputs);
-    if (!view) return std::unexpected(view.error());
-    views.push_back(*view);
+  const std::size_t n = dispatch.bindings.size();
+  std::array<BufferView, 16> small;
+  std::vector<BufferView> heap;
+  BufferView* views = small.data();
+  if (n > small.size()) {
+    heap.resize(n);
+    views = heap.data();
   }
-  return record_dispatch(recorder, context_, *pipelines_[constant_dispatches_ + k], dispatch, views);
+  for (std::size_t i = 0; i < n; ++i) {
+    auto view = resolve(dispatch.bindings[i], inputs, outputs);
+    if (!view) return std::unexpected(view.error());
+    views[i] = *view;
+  }
+  return record_dispatch(recorder, context_, *pipelines_[constant_dispatches_ + k], dispatch,
+                         std::span(views, n));
 }
 
 std::expected<void, Refusal> NetEngine::record_in(Recorder& recorder, std::span<const BufferView> inputs,
