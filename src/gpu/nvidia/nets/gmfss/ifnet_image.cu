@@ -13,7 +13,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-constexpr int kThreads = 256;
+constexpr int kThreads = 256, kBlockW = 32, kBlockH = 8;
 
 unsigned blocks_for(int threads) {
   return static_cast<unsigned>((threads + kThreads - 1) / kThreads);
@@ -51,9 +51,10 @@ struct Warped {
 __global__ void __launch_bounds__(kThreads) image(const Warped p) {
   using warp::rounded;
   const int width = p.pair.width, height = p.pair.height, plane = height * width;
-  const int i = static_cast<int>(blockIdx.x * kThreads + threadIdx.x);
-  if (i >= plane) return;
-  const int y = i / width, x = i - y * width;
+  const int x = static_cast<int>(blockIdx.x * kBlockW + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * kBlockH + threadIdx.y);
+  if (x >= width || y >= height) return;
+  const int i = y * width + x;
   // The motion: that of the last block at the pixel, those of the others enlarged there.
   float sum[5] = {};
   const auto add = [&](int j, int at, float weight) {
@@ -83,7 +84,9 @@ __global__ void __launch_bounds__(kThreads) image(const Warped p) {
   const warp::Bounds all{0, 0, width, height};
   const warp::Tap taps[2] = {warp::tap_at(x, y, sum[0], sum[1], all),
                              warp::tap_at(x, y, sum[2], sum[3], all)};
-  const float alpha = rounded(1.F / (1.F + expf(-sum[4]))), beta = rounded(1.F - alpha);
+  constexpr float kLog2e = 1.4426950408889634F;
+  const float alpha = rounded(ptx::inverse_fast(1.F + ptx::exp2_fast(-kLog2e * sum[4]))),
+              beta = rounded(1.F - alpha);
 #pragma unroll
   for (int c = 0; c < 3; ++c) {
     const auto of = [&](int n) {
@@ -104,8 +107,10 @@ cudaError_t keep_pair(const IfnetPair& pair, const rife::Encoded& a, const rife:
 }
 
 cudaError_t warp_pair(const IfnetPair& pair, const IfnetMotion& motion, void* out, cudaStream_t stream) {
-  image<<<blocks_for(pair.height * pair.width), kThreads, 0, stream>>>(
-      {.pair = pair, .motion = motion, .out = static_cast<__half*>(out)});
+  const dim3 block(kBlockW, kBlockH);
+  const dim3 grid(static_cast<unsigned>((pair.width + kBlockW - 1) / kBlockW),
+                  static_cast<unsigned>((pair.height + kBlockH - 1) / kBlockH));
+  image<<<grid, block, 0, stream>>>({.pair = pair, .motion = motion, .out = static_cast<__half*>(out)});
   return cudaGetLastError();
 }
 

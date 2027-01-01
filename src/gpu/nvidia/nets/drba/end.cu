@@ -15,7 +15,7 @@ namespace {
 
 constexpr int kScale = kernels::kDrbaFusedReduce;
 constexpr float kStep = 1.F / kScale;
-constexpr int kTwos = 32;  // of a block: pairs of columns
+constexpr int kTwos = 128;  // of a block: pairs of columns (4 warps/block)
 
 // The four values of a flow, in pixels of the image, then the mask.
 struct Values {

@@ -41,10 +41,10 @@ __global__ void __launch_bounds__(kFirstThreads) first(const FirstParams p) {
   if (pixel >= p.height * p.width) return;
   const int y = pixel / p.width, x = pixel - y * p.width;
   const int strip = x / assembly::kAcross, column = x - strip * assembly::kAcross;
-  const int slice = two / 4 / p.tiles, tile = two / 4 - slice * p.tiles;
+  const int slice = (two >> 2) / p.tiles, tile = (two >> 2) - slice * p.tiles;
   const uint2 kept =
       __ldg(p.fixed + assembly::kept_at(slice, strip, y, tile, assembly::strips(p.width), p.height, p.tiles) +
-            column % 8 * 4 + two % 4);
+            (column & 7) * 4 + (two & 3));
   const float2 sum = ptx::unpack_half2(column < 8 ? kept.x : kept.y);
   const float2 weight =
       __ldg(reinterpret_cast<const float2*>(p.instant) + ((y == 0 ? 2 : 0) + (x == 0 ? 1 : 0)) * twos + two);

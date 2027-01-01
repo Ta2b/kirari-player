@@ -61,11 +61,11 @@ TEST_CASE("Native GMFlow: local matching and propagation against the softmax in 
       const std::vector<float> targets(
           in.query.begin() + static_cast<std::ptrdiff_t>(kDirections * size.area() * kModel), in.query.end());
       check_node(named("gmflow.local_match", size), out.read(),
-                 among_neighbours(size, in.query, targets, in.flow, 4, false), 1e-10);
+                 among_neighbours(size, in.query, targets, in.flow, 4, false), 2e-6);
       REQUIRE(gpu::cuda::launch_gmflow_local_propagate(nullptr, queries.get(), keys.get(), flow.get(),
                                                        size.height, size.width, out.get()) == cudaSuccess);
       check_node(named("gmflow.local_propagate", size), out.read(),
-                 among_neighbours(size, in.query, in.keys, in.flow, 1, true), 1e-10);
+                 among_neighbours(size, in.query, in.keys, in.flow, 1, true), 2e-6);
     }
 }
 

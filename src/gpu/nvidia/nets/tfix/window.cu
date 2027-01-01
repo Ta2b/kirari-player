@@ -13,26 +13,22 @@ using conv_native::align256;
 
 // --- The middle frame ---
 
-constexpr int kThreads = 256;
+constexpr int kBlockW = 32, kBlockH = 8;
+constexpr int kThreads = kBlockW * kBlockH;
 
 struct CentreParams {
   const Table* table = nullptr;
   Centre levels[2];  // NOLINT(modernize-avoid-c-arrays): read in the kernel
-  int before = 0;    // the blocks of the first one
 };
 
-int blocks_of(const Centre& c) {
-  return (c.height * (c.width + 2) + kThreads - 1) / kThreads;
-}
-
 __global__ void __launch_bounds__(kThreads) centre(const CentreParams p) {
-  const bool second = static_cast<int>(blockIdx.x) >= p.before;
+  const bool second = blockIdx.z != 0;
   const auto of = [&](auto Centre::* field) { return second ? p.levels[1].*field : p.levels[0].*field; };
   const Level* const level = p.table->frames[kernels::kTfixCenter].levels + (second ? 1 : 0);
-  const int i =
-      (static_cast<int>(blockIdx.x) - (second ? p.before : 0)) * kThreads + static_cast<int>(threadIdx.x);
-  const int columns = of(&Centre::width) + 2, y = i / columns, x = i - y * columns;
-  if (y >= of(&Centre::height)) return;
+  const int x = static_cast<int>(blockIdx.x * kBlockW + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * kBlockH + threadIdx.y);
+  const int columns = of(&Centre::width) + 2;
+  if (x >= columns || y >= of(&Centre::height)) return;
   // The textures give zeros outside the image.
   const float px = static_cast<float>(x) - .5F, py = static_cast<float>(y) + .5F;
   const Texel colours = texel(__ldg(&level->colours), px, py),
@@ -82,9 +78,12 @@ cudaError_t launch_centre(const Places& places, cudaStream_t stream) {
   p.table = places.table;
   p.levels[0] = places.centre[0];
   p.levels[1] = places.centre[1];
-  p.before = blocks_of(p.levels[0]);
-  const int blocks = p.before + blocks_of(p.levels[1]);
-  centre<<<static_cast<unsigned>(blocks), kThreads, 0, stream>>>(p);
+  const int max_cols = max(p.levels[0].width, p.levels[1].width) + 2;
+  const int max_h = max(p.levels[0].height, p.levels[1].height);
+  const dim3 block(kBlockW, kBlockH);
+  const dim3 grid(static_cast<unsigned>((max_cols + kBlockW - 1) / kBlockW),
+                  static_cast<unsigned>((max_h + kBlockH - 1) / kBlockH), 2);
+  centre<<<grid, block, 0, stream>>>(p);
   return cudaGetLastError();
 }
 

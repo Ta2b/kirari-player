@@ -64,7 +64,7 @@ __global__ void shift_planes(const __half* from, __half* to, int height, int wid
   const long plane = static_cast<long>(height) * width;
   const long at = static_cast<long>(y) * width + x, src = static_cast<long>(sy) * width + sx;
 #pragma unroll
-  for (int c = 0; c < 3; ++c) to[c * plane + at] = from[c * plane + src];
+  for (int c = 0; c < 3; ++c) to[c * plane + at] = __ldg(from + c * plane + src);
 }
 
 template <int C, sn::Acc A>

@@ -284,6 +284,77 @@ struct Worker {
   // lane % 16.
   __device__ __forceinline__ void products(Sums& sum, const Held& b, int dy, std::uint32_t row) const {
     const std::uint32_t mine = row + static_cast<std::uint32_t>((lane >> 4) * S::kPiece + (lane & 15) * 16);
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
+    if constexpr (A == Acc::kF32) {
+#pragma unroll
+      for (int dx = 0; dx < 3; ++dx) {
+        const int tap = 3 * dy + dx;
+        std::uint32_t part[S::kMine][2] = {};
+#pragma unroll
+        for (int i = 0; i < S::kInputs; ++i) {
+          std::uint32_t a[4];
+          ptx::ldmatrix4(
+              a, mine + static_cast<std::uint32_t>((dx == 1 ? S::kParity : dx * 8) + 2 * i * S::kPiece));
+#pragma unroll
+          for (int m = 0; m < S::kMine; ++m)
+            ptx::mma_f16(part[m], a, b.wide[m][i][tap].x, b.wide[m][i][tap].y);
+        }
+#pragma unroll
+        for (int m = 0; m < S::kMine; ++m) {
+          const float2 lo = ptx::unpack_half2(part[m][0]), hi = ptx::unpack_half2(part[m][1]);
+          sum[m][0].r[0] += lo.x;
+          sum[m][0].r[1] += lo.y;
+          sum[m][0].r[2] += hi.x;
+          sum[m][0].r[3] += hi.y;
+        }
+      }
+      if constexpr (S::kLeft) {
+        static_assert(S::kChains == 1);
+        const std::uint32_t left =
+            row + static_cast<std::uint32_t>(2 * S::kInputs * S::kPiece + (lane & 15) * 16);
+        std::uint32_t sides[4], middle[2];
+        ptx::ldmatrix4(sides, left + static_cast<std::uint32_t>((lane >> 4) * 16));
+        ptx::ldmatrix2(middle, left + S::kParity);
+#pragma unroll
+        for (int m = 0; m < S::kMine; ++m) {
+          std::uint32_t part[2] = {0U, 0U};
+          ptx::mma_f16(part, sides, b.sides[m][dy].x, b.sides[m][dy].y);
+          ptx::mma_f16(part, middle, b.middle[m][dy]);
+          const float2 lo = ptx::unpack_half2(part[0]), hi = ptx::unpack_half2(part[1]);
+          sum[m][0].r[0] += lo.x;
+          sum[m][0].r[1] += lo.y;
+          sum[m][0].r[2] += hi.x;
+          sum[m][0].r[3] += hi.y;
+        }
+      }
+    } else {
+#pragma unroll
+      for (int i = 0; i < S::kInputs; ++i)
+#pragma unroll
+        for (int dx = 0; dx < 3; ++dx) {
+          std::uint32_t a[4];
+          ptx::ldmatrix4(
+              a, mine + static_cast<std::uint32_t>((dx == 1 ? S::kParity : dx * 8) + 2 * i * S::kPiece));
+          const int tap = 3 * dy + dx;
+#pragma unroll
+          for (int m = 0; m < S::kMine; ++m)
+            sum[m][(3 * i + tap) % S::kChains].mma(a, b.wide[m][i][tap].x, b.wide[m][i][tap].y);
+        }
+      if constexpr (S::kLeft) {
+        static_assert(S::kChains == 1);
+        const std::uint32_t left =
+            row + static_cast<std::uint32_t>(2 * S::kInputs * S::kPiece + (lane & 15) * 16);
+        std::uint32_t sides[4], middle[2];
+        ptx::ldmatrix4(sides, left + static_cast<std::uint32_t>((lane >> 4) * 16));
+        ptx::ldmatrix2(middle, left + S::kParity);
+#pragma unroll
+        for (int m = 0; m < S::kMine; ++m) {
+          sum[m][0].mma(sides, b.sides[m][dy].x, b.sides[m][dy].y);
+          sum[m][0].mma(middle, b.middle[m][dy]);
+        }
+      }
+    }
+#else
 #pragma unroll
     for (int i = 0; i < S::kInputs; ++i)
 #pragma unroll
@@ -309,6 +380,7 @@ struct Worker {
         sum[m][0].mma(middle, b.middle[m][dy]);
       }
     }
+#endif
   }
   // By pixel, then by eight outputs: a lane has two outputs of the pixels lane / 4 and lane / 4 + 8.
   __device__ __forceinline__ void write(int u, const Sums& sum, const Bias& bias) const {

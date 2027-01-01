@@ -80,31 +80,39 @@ __global__ void __launch_bounds__(256) block_end_kernel(EndParams p) {
   const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;
   if (i >= p.pixels * groups) return;
   const int c0 = static_cast<int>(i % groups) * 8;
-  const uint4 a = *reinterpret_cast<const uint4*>(p.in + i * 8);
-  const uint4 b = *reinterpret_cast<const uint4*>(p.skip + i * 8);
-  const std::uint32_t av[4] = {a.x, a.y, a.z, a.w}, bv[4] = {b.x, b.y, b.z, b.w};
+  const uint4 a = __ldg(reinterpret_cast<const uint4*>(p.in + i * 8));
+  const uint4 b = __ldg(reinterpret_cast<const uint4*>(p.skip + i * 8));
+  const __half2* const ha = reinterpret_cast<const __half2*>(&a);
+  const __half2* const hb = reinterpret_cast<const __half2*>(&b);
   std::uint32_t w[4];
 #pragma unroll
-  for (int j = 0; j < 8; ++j) {
-    __half2 ha, hb;
-    *reinterpret_cast<std::uint32_t*>(&ha) = av[j / 2];
-    *reinterpret_cast<std::uint32_t*>(&hb) = bv[j / 2];
-    const float x = __half2float((j & 1) != 0 ? __high2half(ha) : __low2half(ha));
-    const float y = __half2float((j & 1) != 0 ? __high2half(hb) : __low2half(hb));
-    const float2 ca = coef[0][c0 + j], cb = coef[1][c0 + j];
-    float xa = (x - ca.x) * ca.y, yb = (y - cb.x) * cb.y;
-    if (p.in_relu) xa = fmaxf(xa, 0.F);
-    if (p.skip_relu) yb = fmaxf(yb, 0.F);
+  for (int j = 0; j < 4; ++j) {
+    const float2 fa = __half22float2(ha[j]);
+    const float2 fb = __half22float2(hb[j]);
+    const float2 ca0 = coef[0][c0 + 2 * j], cb0 = coef[1][c0 + 2 * j];
+    const float2 ca1 = coef[0][c0 + 2 * j + 1], cb1 = coef[1][c0 + 2 * j + 1];
+    float xa0 = (fa.x - ca0.x) * ca0.y, yb0 = (fb.x - cb0.x) * cb0.y;
+    float xa1 = (fa.y - ca1.x) * ca1.y, yb1 = (fb.y - cb1.x) * cb1.y;
+    if (p.in_relu) {
+      xa0 = fmaxf(xa0, 0.F);
+      xa1 = fmaxf(xa1, 0.F);
+    }
+    if (p.skip_relu) {
+      yb0 = fmaxf(yb0, 0.F);
+      yb1 = fmaxf(yb1, 0.F);
+    }
     // In Half, the InorRelu and Inor outputs before the AddRelu residual: the roundings of the former
     // TensorRT path.
-    if (p.in_stats != nullptr) xa = __half2float(__float2half_rn(xa));
-    if (p.skip_stats != nullptr) yb = __half2float(__float2half_rn(yb));
-    const __half h = __float2half_rn(fmaxf(xa + yb, 0.F));
-    if ((j & 1) == 0) {
-      w[j / 2] = __half_as_ushort(h);
-    } else {
-      w[j / 2] |= static_cast<std::uint32_t>(__half_as_ushort(h)) << 16U;
+    if (p.in_stats != nullptr) {
+      xa0 = __half2float(__float2half_rn(xa0));
+      xa1 = __half2float(__float2half_rn(xa1));
     }
+    if (p.skip_stats != nullptr) {
+      yb0 = __half2float(__float2half_rn(yb0));
+      yb1 = __half2float(__float2half_rn(yb1));
+    }
+    const __half2 out2 = __floats2half2_rn(fmaxf(xa0 + yb0, 0.F), fmaxf(xa1 + yb1, 0.F));
+    w[j] = *reinterpret_cast<const std::uint32_t*>(&out2);
   }
   *reinterpret_cast<uint4*>(p.out + i * 8) = make_uint4(w[0], w[1], w[2], w[3]);
 }

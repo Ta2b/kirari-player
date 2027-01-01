@@ -22,10 +22,10 @@ namespace {
 
 namespace cuda = gpu::cuda;
 
-// The largest NMSE, on random numbers: sums in f16, then in f32, where the rounding of the output counts the
-// most.
+// The largest NMSE, on random numbers: sums in f16, then f16 per tap accumulated in f32 on sm_80+ (f32 on
+// sm_75), where the rounding of the output counts the most.
 constexpr double tolerance(int inputs) {
-  return inputs <= 32 ? 2e-6 : 2e-7;
+  return inputs <= 32 ? 2e-6 : 5e-7;
 }
 
 // The layer from images of height × width, with the gaps of the output.

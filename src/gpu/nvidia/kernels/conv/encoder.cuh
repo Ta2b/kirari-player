@@ -327,6 +327,30 @@ struct Worker {
     if (has.put) put(n, Net::pixels(s.next));
     First sum[2];
     clear(sum);
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
+    std::uint32_t part[2][2] = {{0U, 0U}, {0U, 0U}};
+#pragma unroll
+    for (int k = 0; k < 3; ++k) {
+      if (has.two) add(s.same[0][0], s.rows[0], b, 0, 2, k);
+      if (has.three) add(s.same[1][0], s.rows[1], b, 1, 2, k);
+      if (has.one && k < 2) {
+#pragma unroll
+        for (int e = 0; e < 2; ++e)
+          ptx::mma_f16(part[e], s.pixels[k], b[kOneAt + 4 * k + 2 * e], b[kOneAt + 4 * k + 2 * e + 1]);
+      }
+    }
+    if (has.one) {
+#pragma unroll
+      for (int e = 0; e < 2; ++e) {
+        const float2 lo = ptx::unpack_half2(part[e][0]), hi = ptx::unpack_half2(part[e][1]);
+        sum[e].r[0] = lo.x;
+        sum[e].r[1] = lo.y;
+        sum[e].r[2] = hi.x;
+        sum[e].r[3] = hi.y;
+      }
+      leave(sum, b, 0, kept(0), row(0, n));
+    }
+#else
 #pragma unroll
     for (int k = 0; k < 3; ++k) {
       if (has.two) add(s.same[0][0], s.rows[0], b, 0, 2, k);
@@ -338,6 +362,7 @@ struct Worker {
       }
     }
     if (has.one) leave(sum, b, 0, kept(0), row(0, n));
+#endif
 #pragma unroll
     for (int layer = 0; layer < 2; ++layer) {
       if (!(layer == 0 ? has.two : has.three)) continue;

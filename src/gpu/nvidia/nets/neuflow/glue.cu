@@ -31,11 +31,14 @@ Both both(const std::array<const void*, 2>& from) {
 
 // --- Images ---
 
-// The mean of the side × side pixels at (y, x).
+// The mean of the side × side pixels at (y, x). side and width are even, x is aligned to side.
 __device__ __forceinline__ float mean(const __half* plane, int width, int side, int y, int x) {
   float sum = 0.F;
   for (int j = 0; j < side; ++j)
-    for (int i = 0; i < side; ++i) sum += __half2float(plane[(y + j) * width + x + i]);
+    for (int i = 0; i < side; i += 2) {
+      const float2 v = __half22float2(__ldg(reinterpret_cast<const __half2*>(plane + (y + j) * width + x + i)));
+      sum += v.x + v.y;
+    }
   return sum / static_cast<float>(side * side);
 }
 
@@ -49,7 +52,7 @@ __global__ void cells_kernel(const __half* image, int height, int width, __half*
   __half* const out = pixels + static_cast<std::int64_t>(cell) * onnx::kNeuflowCells8;
   for (int c = lane; c < onnx::kNeuflowCells8; c += kLanes) {
     const int pixel = c / 3;
-    out[c] = image[c % 3 * plane + (y + pixel / kNeuflowFactor) * w + x + pixel % kNeuflowFactor];
+    out[c] = __ldg(image + c % 3 * plane + (y + pixel / kNeuflowFactor) * w + x + pixel % kNeuflowFactor);
   }
   for (int c = lane; c < kPooled; c += kLanes) {
     float value = 0.F;
@@ -90,7 +93,7 @@ __global__ void fold_kernel(const uint4* fine, int height, int width, uint4* fol
   const int y = at / (2 * width), x = at % (2 * width);
   const int cell = y / 2 * width + x / 2, place = y % 2 * 2 + x % 2;
   folded[(static_cast<std::int64_t>(cell) * 4 + place) * kEights + eight] =
-      fine[static_cast<std::int64_t>(at) * kEights + eight];
+      __ldg(fine + static_cast<std::int64_t>(at) * kEights + eight);
 }
 
 // --- Attention ---
@@ -105,7 +108,7 @@ __global__ void tokens_kernel(Both coarse, int height, int width, __half2* token
   const float column = static_cast<float>(cell % width) - .5F * static_cast<float>(width);
   tokens[static_cast<std::int64_t>(image) * height * width * kPairs + at] =
       pair + 1 == kPairs ? __floats2half2_rn(row, column)
-                         : reinterpret_cast<const __half2*>(coarse[image])[at];
+                         : __ldg(reinterpret_cast<const __half2*>(coarse[image]) + at);
 }
 
 // A LayerNorm of 192 values, a warp for each token: the six of a lane.
@@ -116,22 +119,25 @@ struct Norm {
 };
 __device__ __forceinline__ void normalise(const __half* from, const Norm& norm, int lane,
                                           float (&out)[kMine]) {
+  const auto* const pairs = reinterpret_cast<const std::uint32_t*>(from + lane * kMine);
   float sum = 0.F, square = 0.F;
 #pragma unroll
-  for (int i = 0; i < kMine; ++i) {
-    out[i] = __half2float(from[lane * kMine + i]);
-    sum += out[i];
+  for (int p = 0; p < kMine / 2; ++p) {
+    const float2 v = ptx::unpack_half2(__ldg(pairs + p));
+    out[2 * p] = v.x;
+    out[2 * p + 1] = v.y;
+    sum += v.x + v.y;
   }
-  const float centre = ptx::warp_sum(sum) / static_cast<float>(kNeuflowTokens);
+  const float centre = ptx::warp_sum(sum) * (1.F / static_cast<float>(kNeuflowTokens));
 #pragma unroll
   for (int i = 0; i < kMine; ++i) {
     out[i] -= centre;
-    square += out[i] * out[i];
+    square = fmaf(out[i], out[i], square);
   }
-  const float inverse = rsqrtf(ptx::warp_sum(square) / static_cast<float>(kNeuflowTokens) + 1e-5F);
+  const float inverse = rsqrtf(ptx::warp_sum(square) * (1.F / static_cast<float>(kNeuflowTokens)) + 1e-5F);
 #pragma unroll
   for (int i = 0; i < kMine; ++i)
-    out[i] = fmaf(out[i] * inverse, norm.gain[lane * kMine + i], norm.offset[lane * kMine + i]);
+    out[i] = fmaf(out[i] * inverse, __ldg(norm.gain + lane * kMine + i), __ldg(norm.offset + lane * kMine + i));
 }
 
 __global__ void join_kernel(const __half* tokens, const __half* message, Norm norm, int count,
@@ -142,11 +148,13 @@ __global__ void join_kernel(const __half* tokens, const __half* message, Norm no
   const std::int64_t at = static_cast<std::int64_t>(token) * kNeuflowTokens;
   float values[kMine];
   normalise(message + at, norm, lane, values);
+  const auto* const tok_pairs = reinterpret_cast<const std::uint32_t*>(tokens + at + lane * kMine);
+  auto* const out_a = reinterpret_cast<std::uint32_t*>(joined + 2 * at + lane * kMine);
+  auto* const out_b = reinterpret_cast<std::uint32_t*>(joined + 2 * at + kNeuflowTokens + lane * kMine);
 #pragma unroll
-  for (int i = 0; i < kMine; ++i) {
-    const int c = lane * kMine + i;
-    joined[2 * at + c] = tokens[at + c];
-    joined[2 * at + kNeuflowTokens + c] = __float2half_rn(values[i]);
+  for (int p = 0; p < kMine / 2; ++p) {
+    out_a[p] = __ldg(tok_pairs + p);
+    out_b[p] = ptx::half2_bits(values[2 * p], values[2 * p + 1]);
   }
 }
 
@@ -157,10 +165,11 @@ __global__ void add_kernel(const __half* update, Norm norm, int count, __half* t
   const std::int64_t at = static_cast<std::int64_t>(token) * kNeuflowTokens;
   float values[kMine];
   normalise(update + at, norm, lane, values);
+  auto* const tok_pairs = reinterpret_cast<std::uint32_t*>(tokens + at + lane * kMine);
 #pragma unroll
-  for (int i = 0; i < kMine; ++i) {
-    __half& to = tokens[at + lane * kMine + i];
-    to = __float2half_rn(__half2float(to) + values[i]);
+  for (int p = 0; p < kMine / 2; ++p) {
+    const float2 cur = ptx::unpack_half2(tok_pairs[p]);
+    tok_pairs[p] = ptx::half2_bits(cur.x + values[2 * p], cur.y + values[2 * p + 1]);
   }
 }
 
@@ -178,8 +187,9 @@ __global__ void leave_kernel(const __half* tokens, const float* scale, const flo
   const int token = thread / kLanes, lane = thread % kLanes;
   if (token >= count) return;
   for (int c = lane; c < kNeuflowTokens; c += kLanes) {
-    const float value =
-        fmaf(__half2float(tokens[static_cast<std::int64_t>(token) * kNeuflowTokens + c]), scale[c], shift[c]);
+    const float value = fmaf(
+        __half2float(__ldg(tokens + static_cast<std::int64_t>(token) * kNeuflowTokens + c)),
+        __ldg(scale + c), __ldg(shift + c));
     if (c < kNeuflowContext)
       context[static_cast<std::int64_t>(token) * kNeuflowContext + c] = __float2half_rn(fmaxf(value, 0.F));
     else
@@ -217,17 +227,18 @@ __global__ void descend_kernel(DescentParams p) {
 #pragma unroll
   for (int i = 0; i < 2; ++i) {
     const int c = lane + i * kLanes;
-    const __half value = fine[c];
+    const __half value = __ldg(fine + c);
     p.out_context[to * 2 * kNeuflowContext + c] =
         __hgt(value, __float2half_rn(0.F)) ? value : __float2half_rn(0.F);
-    p.out_context[to * 2 * kNeuflowContext + kNeuflowContext + c] = p.context[coarse * kNeuflowContext + c];
+    p.out_context[to * 2 * kNeuflowContext + kNeuflowContext + c] =
+        __ldg(p.context + coarse * kNeuflowContext + c);
   }
 #pragma unroll
   for (int i = 0; i < 4; ++i) {
     const int c = lane + i * kLanes;
-    p.out_features[to * 2 * kNeuflowFeatures + c] = fine[kNeuflowContext + c];
+    p.out_features[to * 2 * kNeuflowFeatures + c] = __ldg(fine + kNeuflowContext + c);
     p.out_features[to * 2 * kNeuflowFeatures + kNeuflowFeatures + c] =
-        p.features[coarse * kNeuflowFeatures + c];
+        __ldg(p.features + coarse * kNeuflowFeatures + c);
   }
   if (lane != 0) return;
   const float2 flow = corrected(p.flow[coarse], p.last[side] + static_cast<std::int64_t>(from) * p.stride);
@@ -264,19 +275,21 @@ __global__ void expand_kernel(const __half* logits, const float2* flow, int heig
   float2 mine = make_float2(0.F, 0.F);
   if (lane < kAround) {
     const int y = row + lane / 3 - 1, x = column + lane % 3 - 1;
-    if (y >= 0 && y < height && x >= 0 && x < width) mine = flow[at + y * width + x];
+    if (y >= 0 && y < height && x >= 0 && x < width) mine = __ldg(flow + at + y * width + x);
   }
   const __half* const from = logits + (at + cell) * kAround * kPixels + pixel;
   float weights[kAround], peak = -CUDART_INF_F;
 #pragma unroll
   for (int tap = 0; tap < kAround; ++tap) {
-    weights[tap] = __half2float(from[tap * kPixels]);
+    weights[tap] = __half2float(__ldg(from + tap * kPixels));
     peak = fmaxf(peak, weights[tap]);
   }
+  constexpr float kLog2e = 1.4426950408889634F;
+  const float neg_peak = -peak * kLog2e;
   float total = 0.F, x = 0.F, y = 0.F;
 #pragma unroll
   for (int tap = 0; tap < kAround; ++tap) {
-    const float weight = expf(weights[tap] - peak);
+    const float weight = ptx::exp2_fast(fmaf(weights[tap], kLog2e, neg_peak));
     total += weight;
     x = fmaf(weight, __shfl_sync(0xffffffffU, mine.x, tap), x);
     y = fmaf(weight, __shfl_sync(0xffffffffU, mine.y, tap), y);
@@ -285,7 +298,7 @@ __global__ void expand_kernel(const __half* logits, const float2* flow, int heig
   const std::int64_t plane = static_cast<std::int64_t>(cells) * kPixels;
   float* const to = out + 2 * side * plane + (row * kNeuflowFactor + pixel / kNeuflowFactor) * across +
                     column * kNeuflowFactor + pixel % kNeuflowFactor;
-  const float gain = static_cast<float>(kNeuflowFactor) / total;
+  const float gain = static_cast<float>(kNeuflowFactor) * ptx::inverse_fast(total);
   to[0] = gain * x;
   to[plane] = gain * y;
 }

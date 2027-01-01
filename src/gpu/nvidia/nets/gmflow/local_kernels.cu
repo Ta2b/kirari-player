@@ -66,7 +66,7 @@ __device__ __forceinline__ void call(std::uint32_t to, const __half* tokens, con
 
 // Adds to the token of half h of the products the neighbours of a row, `down` rows below it.
 template <bool kPropagation>
-__device__ __forceinline__ void add(Share& share, const cn::Frag<cn::Acc::kF32> (&scores)[kAcross / 8], int h,
+__device__ __forceinline__ void add(Share& share, const cn::Frag<cn::Acc::kF16> (&scores)[kAcross / 8], int h,
                                     const Params& p, const float2* flow, int x0, int y, int down) {
   constexpr int kRadius = kPropagation ? 1 : 4;
   const int lane = static_cast<int>(threadIdx.x) & 31, t = lane & 3;
@@ -83,12 +83,13 @@ __device__ __forceinline__ void add(Share& share, const cn::Frag<cn::Acc::kF32> 
     across[i] = static_cast<float>(right);
     top = fmaxf(top, score[i]);
   }
-  const float next = fmaxf(share.top, ptx::quad_max(top)), before = exp2f(share.top - next);
+  const float next = fmaxf(share.top, ptx::quad_max(top));
+  const float before = share.top == -INFINITY ? 0.F : ptx::exp2_fast(share.top - next);
   share.top = next;
   float total = 0.F, x = 0.F, y_sum = 0.F;
 #pragma unroll
   for (int i = 0; i < kAcross / 4; ++i) {
-    const float weight = exp2f(score[i] - next);
+    const float weight = score[i] == -INFINITY ? 0.F : ptx::exp2_fast(score[i] - next);
     total += weight;
     if constexpr (kPropagation) {
       const int nx = x0 - kRadius + i / 2 * 8 + 2 * t + i % 2;
@@ -153,7 +154,7 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
       const std::uint32_t tile =
           shared + static_cast<std::uint32_t>(s % kBuffers * kStageBytes +
                                               ((r * kAcross + (lane & 7)) * gp::kLds + (lane >> 3) * 8) * 2);
-      cn::Frag<cn::Acc::kF32> scores[kAcross / 8];
+      cn::Frag<cn::Acc::kF16> scores[kAcross / 8];
 #pragma unroll
       for (auto& one : scores) one.clear();
 #pragma unroll
@@ -175,13 +176,13 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
   }
 #pragma unroll
   for (int h = 0; h < 2; ++h) {
-    const float total = ptx::quad_sum(share[h].denominator);
-    float2 result = make_float2(ptx::quad_sum(share[h].x) / total, ptx::quad_sum(share[h].y) / total);
+    const float inv_total = ptx::inverse_fast(ptx::quad_sum(share[h].denominator));
+    float2 result = make_float2(ptx::quad_sum(share[h].x) * inv_total, ptx::quad_sum(share[h].y) * inv_total);
     const int x = x0 + (lane >> 2) + 8 * h, y = y0 + warp;
     if ((lane & 3) != 0 || !p.has(x, y)) continue;
     const auto at = static_cast<std::int64_t>(y) * p.width + x;
     if constexpr (!kPropagation) {
-      const float2 initial = flow[at];
+      const float2 initial = __ldg(flow + at);
       result.x += initial.x;
       result.y += initial.y;
     }
