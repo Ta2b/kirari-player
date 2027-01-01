@@ -86,7 +86,7 @@ uvec4 image_inputs(const uint step_, const bool inside, uint at, uint x, uint y)
   sums = matrix_multiply_add(held[tile], MATRIX_GROUP * 32u, sums); \
   barrier();
 #else
-#define ENDS_MULTIPLY(tile, given, sums) sums = matrix_multiply_add(held[tile], lane_values(given), sums);
+#define ENDS_MULTIPLY(tile, given, sums) sums += MatrixFloats(coopMatMulAdd(held[tile], lane_values(given), MatrixHalves(0.0hf)));
 #endif
 
 void main() {

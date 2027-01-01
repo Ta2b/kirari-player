@@ -5,6 +5,9 @@
 #extension GL_GOOGLE_include_directive : require
 #define KIRARI_SHARED_LINES 2048  // [8 parts of the channels][16 keys] blocks, a key to a row; or the weights
 #include "gmflow_columns.glsl"
+#ifdef KIRARI_KEY_BYTES
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#endif
 
 layout(constant_id = 1) const bool kPropagation = false;
 
@@ -23,6 +26,18 @@ layout(push_constant) uniform Push {
 const uint kKeys = 64u, kHalfTiles = kKeys / 16u, kPlace = kKeys * 16u;
 const uint kLinesEach = kPlace / kLanes, kWeightsEach = 64u * kBlock / kLanes;
 shared vec2 vectors[2u * kKeys];   // what a key brings: its place, or its flow
+#ifdef KIRARI_KEY_BYTES
+// INT8 16x16x16 s8->s32 matching for RDNA 4 (kColumns == true): 1 uvec4 pad per slice avoids LDS bank conflicts.
+#define KEY coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
+#define QUERY coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
+#define SCORES coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+const uint kSlice = kKeys + 1u, kBytePlace = 8u * kSlice;
+shared float key_scales[2u * kKeys];
+void put_words(uint line, uvec4 v) {
+  places[2u * line] = v.xy;
+  places[2u * line + 1u] = v.zw;
+}
+#endif
 
 const float kScale = 1.4426950408889634 / 11.313708498984761;  // log2(e) / √128: the weights are powers of two
 
@@ -34,6 +49,38 @@ void main() {
 
   uvec4 next[kLinesEach];
   vec2 next_vector;
+#ifdef KIRARI_KEY_BYTES
+  const uint key_local = id >> 2u, chunk = id & 3u;
+#define ASK(group)                                                                                   \
+  {                                                                                                  \
+    const uint key_global = min((group) * kKeys + key_local, pc.plane - 1u);                         \
+    EACH(i, 4u) next[i] = pc.tokens.v[(others + key_global) * 16u + 4u * chunk + i];                 \
+    if (id < kKeys) {                                                                                \
+      const uint key_ = min((group) * kKeys + id, pc.plane - 1u);                                    \
+      next_vector = kPropagation ? pc.flow.v[others + key_] : vec2(key_ % pc.width, key_ / pc.width); \
+    }                                                                                                \
+  }
+#define PUT(place)                                                                                   \
+  {                                                                                                  \
+    f16vec2 top_ = f16vec2(0.0hf);                                                                   \
+    EACH(i, 4u) EACH(j, 4u) top_ = max(top_, abs(halves(next[i][j])));                               \
+    float largest_ = max(float(max(top_.x, top_.y)), 1.0 / 256.0);                                   \
+    largest_ = max(largest_, subgroupShuffleXor(largest_, 1u));                                      \
+    largest_ = max(largest_, subgroupShuffleXor(largest_, 2u));                                      \
+    const float16_t to_b_ = float16_t(127.0 / largest_);                                             \
+    EACH(s, 2u) {                                                                                    \
+      uvec4 packed_;                                                                                 \
+      EACH(j, 4u) {                                                                                  \
+        const uvec4 src_ = next[2u * s + (j >> 1u)];                                                 \
+        const uint lo_ = (j & 1u) * 2u;                                                              \
+        packed_[j] = bytes_of(halves(src_[lo_]), halves(src_[lo_ + 1u]), to_b_);                     \
+      }                                                                                              \
+      put_words((place) * kBytePlace + (2u * chunk + s) * kSlice + key_local, packed_);              \
+    }                                                                                                \
+    if (chunk == 0u) key_scales[(place) * kKeys + key_local] = largest_ / 127.0;                     \
+    if (id < kKeys) vectors[(place) * kKeys + id] = next_vector;                                     \
+  }
+#else
 #define ASK(group)                                                                                   \
   {                                                                                                  \
     EACH(i, kLinesEach) next[i] =                                                                    \
@@ -47,8 +94,40 @@ void main() {
                                  (id >> 4u) * 2u + (id & 1u), next[i]);                              \
     if (id < kKeys) vectors[(place) * kKeys + id] = next_vector;                                     \
   }
+#endif
 
   // --- The queries ---
+#ifdef KIRARI_KEY_BYTES
+  float query_f[8][8];
+  EACH(k, 8u) line_values(pc.tokens.v[from * 16u + 2u * k + lower_half()], query_f[k]);
+  if (kPropagation) {
+    FACTOR_B tokens[8];
+    EACH(k, 8u) tokens[k] = factor_of(query_f[k]);
+    EACH(i, kWeightsEach) put_line(kLanes * i + (id & ~31u), id & 31u, pc.weights.v[id + kLanes * i]);
+    barrier();
+    EACH(n, 8u) {
+      SUMS16 sums = SUMS16(0.0hf);
+      EACH(k, 8u) {
+        sums = coopMatMulAdd(block_factor((8u * n + k) * kBlock), tokens[k], sums);
+      }
+      float bias[8];
+      halves16_out(sums, query_f[n]);
+      line_values(pc.weights.v[64u * kBlock + 2u * n + lower_half()], bias);
+      EACH(e, 8u) query_f[n][e] += bias[e];
+    }
+    barrier();
+  }
+  float largest_q = 1.0 / 256.0;
+  EACH(n, 8u) EACH(e, 8u) largest_q = max(largest_q, abs(query_f[n][e]));
+  largest_q = max(largest_q, other_half(largest_q));
+  const float by_query = (largest_q / 127.0) * kScale;
+  const float to_byte = 127.0 / largest_q;
+  QUERY query[8];
+  EACH(n, 8u) {
+    query[n] = QUERY(int8_t(0));
+    EACH(e, 8u) query[n][e] = int8_t(int(roundEven(query_f[n][e] * to_byte)));
+  }
+#else
   FACTOR_B query[8];
   EACH(k, 8u) {
     float values[8];
@@ -60,18 +139,19 @@ void main() {
     barrier();
     const FACTOR_B tokens[8] = query;
     EACH(n, 8u) {
-      SUMS sums = SUMS(0.0);
+      SUMS16 sums = SUMS16(0.0hf);
       EACH(k, 8u) {
         sums = coopMatMulAdd(block_factor((8u * n + k) * kBlock), tokens[k], sums);
       }
       float values[8], bias[8];
-      halves_out(sums, values);
+      halves16_out(sums, values);
       line_values(pc.weights.v[64u * kBlock + 2u * n + lower_half()], bias);
       EACH(e, 8u) values[e] += bias[e];
       query[n] = factor_of(values);
     }
     barrier();
   }
+#endif
   ASK(0u)
   PUT(0u)
   ASK(min(1u, groups - 1u))
@@ -88,16 +168,31 @@ void main() {
     float score[kHalfTiles][8];
     const float before = top;
     EACH(h, kHalfTiles) {
-      SUMS scores = SUMS(0.0);
+#ifdef KIRARI_KEY_BYTES
+      SCORES scores = SCORES(0);
+      EACH(k, 8u) {
+        KEY key;
+        coopMatLoad(key, places, 2u * (place * kBytePlace + k * kSlice + 16u * h), 2, BY_ROWS);
+        scores = coopMatMulAdd(key, query[k], scores);
+      }
+      EACH(e, 8u) {
+        const uint kidx = 16u * h + 8u * lower_half() + e;
+        const bool there = group * kKeys + kidx < pc.plane;
+        score[h][e] = there ? float(scores[e]) * (by_query * key_scales[place * kKeys + kidx]) : -1e30;
+        top = max(top, score[h][e]);
+      }
+#else
+      SUMS16 scores = SUMS16(0.0hf);
       EACH(k, 8u) {
         scores = coopMatMulAdd(block_factor(place * kPlace + (k * kHalfTiles + h) * kBlock), query[k], scores);
       }
-      halves_out(scores, score[h]);
+      halves16_out(scores, score[h]);
       EACH(e, 8u) {
         const bool there = group * kKeys + 16u * h + 8u * lower_half() + e < pc.plane;
         score[h][e] = there ? score[h][e] * kScale : -1e30;
         top = max(top, score[h][e]);
       }
+#endif
     }
     const float by = exp2(before - top);
     total *= by;

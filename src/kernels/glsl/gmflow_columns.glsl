@@ -41,6 +41,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Wor
 #define FACTOR_A coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
 #define FACTOR_B coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
 #define SUMS coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+#define SUMS16 coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
 #define BY_ROWS gl_CooperativeMatrixLayoutRowMajor
 #define BY_COLUMNS gl_CooperativeMatrixLayoutColumnMajor
 
@@ -87,6 +88,28 @@ void halves_out(SUMS sums, out float values[8]) {
     values[e] = a[e];
     values[e + 4u] = b[e];
   }
+}
+void halves16_out(SUMS16 sums, out float values[8]) {
+  if (kColumns) {
+    EACH(e, 8u) values[e] = float(sums[e]);
+    return;
+  }
+  settle();
+  coopMatStore(sums, crossing, gl_SubgroupID * 64u, 2, BY_COLUMNS);
+  settle();
+  const uint at = gl_SubgroupID * 64u + column() * 2u + lower_half();
+  const uvec4 packed = floatBitsToUint(crossing[at]);
+  EACH(j, 4u) {
+    const vec2 pair = unpackHalf2x16(packed[j]);
+    values[2u * j] = pair.x;
+    values[2u * j + 1u] = pair.y;
+  }
+}
+// Four values times `by`, rounded to 8 bits: a half on top of 1.5 * 2^10 has the integer in its low byte.
+uint bytes_of(f16vec2 a, f16vec2 b, float16_t by) {
+  const uint low = packFloat2x16(fma(a, f16vec2(by), f16vec2(1536.0)));
+  const uint high = packFloat2x16(fma(b, f16vec2(by), f16vec2(1536.0)));
+  return (low & 0xFFu) | (low >> 8u & 0xFF00u) | (high << 16u & 0xFF0000u) | (high << 8u & 0xFF000000u);
 }
 SUMS sums_of(float values[8]) {
   SUMS sums = SUMS(0.0);

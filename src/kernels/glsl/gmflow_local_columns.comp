@@ -69,10 +69,10 @@ void main() {
     if (y < 0 || y >= size.y) continue;
     EACH(h, kHalves) {
       if (row < 2u * h || row > 2u * h + 1u + 2u * uint(kRadius)) continue;
-      SUMS scores = SUMS(0.0);
+      SUMS16 scores = SUMS16(0.0hf);
       EACH(k, 8u) scores = coopMatMulAdd(key[k], query[h][k], scores);
       float score[8];
-      halves_out(scores, score);
+      halves16_out(scores, score);
       const ivec2 first = ivec2(left + int(8u * lower_half()), y) - place[h];
       const float before = top[h];
       EACH(e, 8u) {
