@@ -34,7 +34,7 @@ vec3 pixel(uvec2 at) {
   const vec2 centre = vec2(at) + 0.5;
   const vec4 flow = flow_at(centre) + texelFetch(flows_whole, ivec2(at), 0);
   const float mask = mask_at(centre) + texelFetch(masks_whole, ivec2(at), 0).r;
-  const float share = rounded(1.0 / (1.0 + exp(-mask))), rest = rounded(1.0 - share);
+  const float share = rounded(1.0 / (1.0 + exp2(-mask * 1.4426950408889634))), rest = rounded(1.0 - share);
   const vec3 a = moved(image_a, at, flow.xy), b = moved(image_b, at, flow.zw);
   vec3 v;
   [[unroll]] for (uint c = 0u; c < 3u; ++c) {

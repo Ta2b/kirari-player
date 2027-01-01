@@ -60,8 +60,10 @@ std::expected<void, Refusal> Lowerer::mat_mul_matrix(std::size_t index) {
     return detail::refuse_node(RefusalCode::ShapeInvalid, n, "matrix_product: too many groups");
   std::vector<std::uint32_t> push;
   for (const Bound& t : *factors) detail::put(push, t.desc);
-  emit(index, "net_mat_mul_matrix_f16", {y.desc.h, a.desc.w, y.desc.w}, {a.binding, b.binding, y.binding},
-       push, groups);
+  // Full-rate float16_t accumulation stays within tolerance up to 128 inner terms; larger reductions keep FP32.
+  const bool acc16 = target_.matrix_f16_acc && a.desc.w <= 128u;
+  emit(index, acc16 ? "net_mat_mul_matrix_acc16" : "net_mat_mul_matrix_f16",
+       {y.desc.h, a.desc.w, y.desc.w}, {a.binding, b.binding, y.binding}, push, groups);
   if (target_.subgroup_size != detail::kSubgroup) program_.dispatches.back().subgroup = detail::kSubgroup;
   return {};
 }

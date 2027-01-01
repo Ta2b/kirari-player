@@ -32,22 +32,24 @@ void main() {
   const int plane = size.x * size.y, first = int(gl_WorkGroupID.z) * plane, place = at.y * size.x + at.x;
   const uint own = uint(first + place) * kLines;
   const int keys = kPropagation ? first : first + 2 * plane;
-  vec2 query[kPairs];
+  f16vec2 query[kPairs];
   float outside = 0.0;  // the score of a neighbour outside, less what the scores leave out
 #define TOKEN(i) tokens.v[own + i]
   if (kPropagation) {
     const uint kBias = 128u * kLines, kKeys = kBias + kLines;
+    vec2 qtmp[kPairs];
     EACH_LINE(i) {
       const uvec4 bias = weights.v[kBias + i], line = TOKEN(i), more = weights.v[kKeys + i];
       EACH_WORD(j) {
-        query[4u * i + j] = vec2(halves(bias[j]));
+        qtmp[4u * i + j] = vec2(halves(bias[j]));
         outside -= dot(unpackHalf2x16(line[j]), unpackHalf2x16(more[j]));
       }
     }
     outside = (outside - uintBitsToFloat(weights.v[kKeys + kLines].x)) * kScale;
-    GMFLOW_PROJECT(query, TOKEN, weights.v, 0u)
+    GMFLOW_PROJECT(qtmp, TOKEN, weights.v, 0u)
+    [[unroll]] for (uint i = 0u; i < kPairs; ++i) query[i] = f16vec2(qtmp[i]);
   } else {
-    EACH_LINE(i) { const uvec4 line = TOKEN(i); EACH_WORD(j) query[4u * i + j] = vec2(halves(line[j])); }
+    EACH_LINE(i) { const uvec4 line = TOKEN(i); EACH_WORD(j) query[4u * i + j] = halves(line[j]); }
   }
   const int radius = kPropagation ? 1 : 4;
   Average mean = no_average();
@@ -60,7 +62,7 @@ void main() {
       }
       const int key = to.y * size.x + to.x;
 #define KEY(i) tokens.v[uint(keys + key) * kLines + (i)]
-      GMFLOW_SCORE(score, query, KEY)
+      GMFLOW_SCORE_F16(score, query, KEY)
       weigh(mean, score, kPropagation ? flow.v[first + key] : vec2(right, down));
     }
   }

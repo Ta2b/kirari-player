@@ -64,6 +64,7 @@ shared uvec4 scratch[WINDOW_AT + 4u * TEAMS * CORNERS];
 #else
 shared uvec4 scratch[CORNERS_AT + TEAMS * CORNERS];
 #endif
+#define KIRARI_MATRIX_ACC16
 #include "net_matrix.glsl"
 
 // The tiles of the weights of each layer, and those that a subgroup keeps.

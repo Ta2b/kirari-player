@@ -47,4 +47,22 @@ void weigh(inout Average mean, float score, vec2 value) {
   }                                                                                 \
   score *= kScale;
 
+// Same dot product keeping query and partial sums in packed f16vec2 (half register footprint on non-coopmat GPUs).
+#define GMFLOW_SCORE_F16(score, query, LINE)                                        \
+  float score = 0.0;                                                                \
+  [[unroll]] for (uint part_ = 0u; part_ < 4u; ++part_) {                           \
+    f16vec2 near_ = f16vec2(0.0), far_ = f16vec2(0.0);                              \
+    EACH_WORD(i_) {                                                                 \
+      const uvec4 line_ = LINE(4u * part_ + i_);                                    \
+      const uint first_ = 4u * (4u * part_ + i_);                                   \
+      near_ = fma(query[first_], halves(line_.x), near_);                           \
+      far_ = fma(query[first_ + 1u], halves(line_.y), far_);                        \
+      near_ = fma(query[first_ + 2u], halves(line_.z), near_);                      \
+      far_ = fma(query[first_ + 3u], halves(line_.w), far_);                        \
+    }                                                                               \
+    const vec2 sum_ = vec2(near_) + vec2(far_);                                     \
+    score += sum_.x + sum_.y;                                                       \
+  }                                                                                 \
+  score *= kScale;
+
 #endif  // KIRARI_GMFLOW_MATCH_GLSL

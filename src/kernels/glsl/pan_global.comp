@@ -83,54 +83,69 @@ void main() {
     gx[k] = 0.5 * (luma_a(px[k] + 1u, py[k]) - luma_a(px[k] - 1u, py[k]));
     gy[k] = 0.5 * (luma_a(px[k], py[k] + 1u) - luma_a(px[k], py[k] - 1u));
   }
+  // The Hessian (sxx, sxy, syy) is invariant across Newton-Raphson iterations: reduce it once.
+  float h0 = 0.0, h1 = 0.0, h2 = 0.0;
+  for (uint k = 0u; k < PER_THREAD; ++k) {
+    h0 += gx[k] * gx[k];
+    h1 += gx[k] * gy[k];
+    h2 += gy[k] * gy[k];
+  }
+  sums[0][tid] = h0;
+  sums[1][tid] = h1;
+  sums[2][tid] = h2;
+  barrier();
+  for (uint h = THREADS / 2u; h > 0u; h >>= 1u) {
+    if (tid < h) {
+      sums[0][tid] += sums[0][tid + h];
+      sums[1][tid] += sums[1][tid + h];
+      sums[2][tid] += sums[2][tid + h];
+    }
+    barrier();
+  }
+  const float sxx = sums[0][0];
+  const float sxy = sums[1][0];
+  const float syy = sums[2][0];
+  const float det = sxx * syy - sxy * sxy;
+  const bool valid = det > KIRARI_PAN_DET_RATIO * (sxx + syy) * (sxx + syy) && det > 0.0;
+  if (!valid) {
+    if (tid == 0u) {
+      result.v[0] = 0.0;
+      result.v[1] = 0.0;
+      result.v[2] = 0.0;
+    }
+    return;
+  }
   if (tid == 0u) {
     shift[0] = 0.0;
     shift[1] = 0.0;
-    shift[2] = 0.0;
+    shift[2] = 1.0;
   }
   barrier();
   for (int it = 0; it < KIRARI_PAN_ITERATIONS; ++it) {
     float dx = shift[0];
     float dy = shift[1];
-    float s0 = 0.0;
-    float s1 = 0.0;
-    float s2 = 0.0;
     float s3 = 0.0;
     float s4 = 0.0;
     for (uint k = 0u; k < PER_THREAD; ++k) {
       float r = luma_b_bilinear(float(px[k]) + dx, float(py[k]) + dy) - la[k];
-      s0 += gx[k] * gx[k];
-      s1 += gx[k] * gy[k];
-      s2 += gy[k] * gy[k];
       s3 += gx[k] * r;
       s4 += gy[k] * r;
     }
-    sums[0][tid] = s0;
-    sums[1][tid] = s1;
-    sums[2][tid] = s2;
     sums[3][tid] = s3;
     sums[4][tid] = s4;
     barrier();
     for (uint h = THREADS / 2u; h > 0u; h >>= 1u) {
       if (tid < h) {
-        for (uint c = 0u; c < 5u; ++c) sums[c][tid] += sums[c][tid + h];
+        sums[3][tid] += sums[3][tid + h];
+        sums[4][tid] += sums[4][tid + h];
       }
       barrier();
     }
     if (tid == 0u) {
-      float sxx = sums[0][0];
-      float sxy = sums[1][0];
-      float syy = sums[2][0];
-      float det = sxx * syy - sxy * sxy;
-      bool valid = det > KIRARI_PAN_DET_RATIO * (sxx + syy) * (sxx + syy) && det > 0.0;
-      if (valid) {
-        shift[0] = dx - (syy * sums[3][0] - sxy * sums[4][0]) / det;
-        shift[1] = dy - (sxx * sums[4][0] - sxy * sums[3][0]) / det;
-      }
-      shift[2] = valid ? 1.0 : 0.0;
+      shift[0] = dx - (syy * sums[3][0] - sxy * sums[4][0]) / det;
+      shift[1] = dy - (sxx * sums[4][0] - sxy * sums[3][0]) / det;
     }
     barrier();
-    if (shift[2] < 0.5) break;
   }
   if (tid == 0u) {
     result.v[0] = shift[0];

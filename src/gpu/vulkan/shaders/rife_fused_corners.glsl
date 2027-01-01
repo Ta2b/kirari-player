@@ -57,6 +57,7 @@ const uint GIVEN_AT = 2u * ROW;
 const uint OWN_AT = GIVEN_AT + 2u * GIVEN;
 shared uvec4 scratch[OWN_AT + 32u * OUTS * SHARES];
 #define MATRIX_INPUT_STRIDE PITCH
+#define KIRARI_MATRIX_ACC16
 #include "net_matrix.glsl"
 
 // The first tile of outputs of the subgroup, whether it multiplies the features below the corners, and its tiles of

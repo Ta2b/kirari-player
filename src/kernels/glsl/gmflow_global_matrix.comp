@@ -54,21 +54,21 @@ const float kScale = 1.4426950408889634 / 11.313708498984761;  // log2(e) / √1
 // The scores of a tile of keys: C, 32 queries by 32 keys, in [half of the queries][half of the keys]. Among
 // the products, the softmax of the scores L of the tile before: the weight of a value is 2^(score - top), top
 // being the largest score so far, which the sums follow.
-#define LARGEST(L, m)                                             \
-  TWO(r) {                                                        \
-    float top_ = -1e9;                                            \
-    TWO(h) FOUR(e) top_ = max(top_, OF_A(L[m][h], 4u * r + e));   \
-    top_ = max(top_ * kScale, top[m][r]);                         \
-    const float by_ = exp2(top[m][r] - top_);                     \
-    top[m][r] = top_;                                             \
-    total[m][r] *= by_;                                           \
-    sum[m][r] *= by_;                                             \
+#define LARGEST(L, m)                                                  \
+  TWO(r) {                                                             \
+    float top_ = -1e9;                                                 \
+    TWO(h) FOUR(e) top_ = max(top_, float(OF_A(L[m][h], 4u * r + e))); \
+    top_ = max(top_ * kScale, top[m][r]);                              \
+    const float by_ = exp2(top[m][r] - top_);                          \
+    top[m][r] = top_;                                                  \
+    total[m][r] *= by_;                                                \
+    sum[m][r] *= by_;                                                  \
   }
-#define WEIGH(L, m, h)                                                         \
-  TWO(r) FOUR(e) {                                                             \
-    const float w_ = exp2(fma(OF_A(L[m][h], 4u * r + e), kScale, -top[m][r])); \
-    total[m][r] += w_;                                                         \
-    sum[m][r] = fma(vec2(w_), value[4u * (h) + e], sum[m][r]);                 \
+#define WEIGH(L, m, h)                                                                \
+  TWO(r) FOUR(e) {                                                                    \
+    const float w_ = exp2(fma(float(OF_A(L[m][h], 4u * r + e)), kScale, -top[m][r])); \
+    total[m][r] += w_;                                                                \
+    sum[m][r] = fma(vec2(w_), value[4u * (h) + e], sum[m][r]);                        \
   }
 #define SOFTMAX(L, t)             \
   if ((t) == 0u) LARGEST(L, 0u)   \
@@ -80,7 +80,7 @@ const float kScale = 1.4426950408889634 / 11.313708498984761;  // log2(e) / √1
 #define NOTHING(L, t)
 #define COMPARE(place, C, L, AMONG)                                                 \
   {                                                                                 \
-    TWO(m) TWO(h) { CLEAR(float, C[m][h]) }                                         \
+    TWO(m) TWO(h) { CLEAR(float16_t, C[m][h]) }                                     \
     EIGHT(t) {                                                                      \
       TWO(h) {                                                                      \
         FACTOR_B b_;                                                                \
@@ -124,8 +124,8 @@ void main() {
     }
     Line weights = pc.weights + int(lane);
     EIGHT(n) {
-      SUMS(float) y[2];
-      TWO(m) { CLEAR(float, y[m]) }
+      SUMS(float16_t) y[2];
+      TWO(m) { CLEAR(float16_t, y[m]) }
       EIGHT(k) {
         FACTOR_B w;
         TILE(OF_B, w, (weights + int((8u * n + k) * 32u)).v)
@@ -134,7 +134,7 @@ void main() {
       TWO(h) {
         const vec2 bias = vec2(halves((Word(pc.weights + int(64u * 32u + 2u * n + h)) + int(quad)).v));
         TWO(m) TWO(r) TWO(e)
-          OF_A(query[m][n], 4u * r + 2u * h + e) = float16_t(OF_A(y[m], 4u * r + 2u * h + e) + bias[e]);
+          OF_A(query[m][n], 4u * r + 2u * h + e) = float16_t(float(OF_A(y[m], 4u * r + 2u * h + e)) + bias[e]);
       }
     }
   } else {
@@ -153,8 +153,8 @@ void main() {
     total[m][r] = 0.0;
     sum[m][r] = vec2(0.0);
   }
-  SUMS(float) even[2][2];
-  SUMS(float) odd[2][2];
+  SUMS(float16_t) even[2][2];
+  SUMS(float16_t) odd[2][2];
   PUT(0u)
   ASK(1u)
   barrier();
@@ -188,7 +188,7 @@ void main() {
   // Of the last tile, the keys that the image has.
   const uint left = pc.plane - (tiles - 1u) * 32u;
   if (left < 32u) TWO(m) TWO(h) EIGHT(e)
-    if (16u * h + key_of(e) >= left) OF_A(even[m][h], e) = -1e9;
+    if (16u * h + key_of(e) >= left) OF_A(even[m][h], e) = float16_t(-65504.0);
   EIGHT(t) { SOFTMAX(even, t) }
 
   // --- The four lanes that share a query ---

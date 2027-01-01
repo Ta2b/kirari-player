@@ -171,6 +171,10 @@ void main() {
     }
     barrier();
     if (!inside) continue;
+    // Inner 9-tap products run in full-rate float16_t and fold into FP32 acc per slice.
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> part[3];
+    [[unroll]] for (uint j = 0u; j < 3u; ++j)
+      part[j] = coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0.0);
     [[unroll]] for (uint tap = 0u; tap < 9u; ++tap) {
       const uint ky = tap / 3u;
       const uint kx = tap % 3u;
@@ -181,9 +185,11 @@ void main() {
       [[unroll]] for (uint j = 0u; j < 3u; ++j) {
         coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
         coopMatLoad(b, weights.w, k * kCout + 16u * j, kCout, gl_CooperativeMatrixLayoutRowMajor);
-        acc[j] = coopMatMulAdd(a, b, acc[j]);
+        part[j] = coopMatMulAdd(a, b, part[j]);
       }
     }
+    [[unroll]] for (uint j = 0u; j < 3u; ++j)
+      acc[j] += coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(part[j]);
     // The sums of the fixed channels, kept for the other instants of these images.
     if (COLD == 1u && s == kFixedSlices - 1u) {
       [[unroll]] for (uint j = 0u; j < 3u; ++j)

@@ -39,7 +39,7 @@ void main() {
     float total = 0.0;
     vec2 sum = vec2(0.0);
     [[unroll]] for (int tap = 0; tap < 9; ++tap) {
-      const float by = exp(share[tap] - peak);
+      const float by = exp2((share[tap] - peak) * 1.4426950408889634);
       total += by;
       sum += by * around[tap];
     }

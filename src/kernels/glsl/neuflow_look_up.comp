@@ -22,10 +22,14 @@ const float kStateLimit = 4.0;
 
 layout(std430, binding = 0) readonly buffer Features { uvec4 v[]; } features;
 layout(std430, binding = 1) readonly buffer Context { float16_t v[]; } context;
+layout(std430, binding = 1) readonly buffer ContextV { uvec4 v[]; } context_v;
 layout(std430, binding = 2) readonly buffer Start { float v[]; } start;     // in planes
 layout(std430, binding = 3) readonly buffer Last { float16_t v[]; } last;  // the flow's correction, the state
+layout(std430, binding = 3) readonly buffer LastU { uint v[]; } last_u;
 layout(std430, binding = 4) buffer Flow { vec2 v[]; } flow;
 layout(std430, binding = 5) writeonly buffer Out { float16_t v[]; } moving;
+layout(std430, binding = 5) writeonly buffer OutV { uvec4 v[]; } moving_v;
+layout(std430, binding = 5) writeonly buffer OutU { uint v[]; } moving_u;
 
 layout(push_constant) uniform Push {
   uint width;
@@ -36,11 +40,13 @@ f16vec2 halves(uint v) {
   return unpackFloat2x16(v);
 }
 
-// The product of a cell's channels by those of cell k: float16 along a line, float from line to line.
-float product(uvec4 own[kLines], uint k) {
+const uint kChunk = 4u;  // 4 uvec4 (32 channels) per pass to reduce register pressure
+
+// Partial dot product of kChunk uvec4 lines from a cell's channels against cell k.
+float product_chunk(uvec4 own[kChunk], uint k, uint base_line) {
   float sum = 0.0;
-  [[unroll]] for (uint i = 0u; i < kLines; ++i) {
-    const uvec4 other = features.v[k * kLines + i];
+  [[unroll]] for (uint i = 0u; i < kChunk; ++i) {
+    const uvec4 other = features.v[k * kLines + base_line + i];
     f16vec2 run = halves(own[i].x) * halves(other.x);
     run = fma(halves(own[i].y), halves(other.y), run);
     run = fma(halves(own[i].z), halves(other.z), run);
@@ -63,23 +69,29 @@ void main() {
   const vec2 to = clamp(vec2(at) + led, vec2(-2 * kAcross), vec2(size + 2 * kAcross));
   const vec2 low = floor(to), part = to - low;
   const ivec2 corner = ivec2(low) - kRadius;
-  uvec4 own[kLines];
-  [[unroll]] for (uint i = 0u; i < kLines; ++i) own[i] = features.v[here * kLines + i];
 
   const uint out_at = here * kMoving, others = (1u - side) * plane;
-  float above[kSide];
-  [[dont_unroll]] for (int r = 0; r < kAcross; ++r) {
-    const int y = corner.y + r;
-    float row[kAcross];
-    [[unroll]] for (int c = 0; c < kAcross; ++c) row[c] = 0.0;
-    if (y >= 0 && y < size.y) {
+  float grid[kAcross][kAcross];
+  [[unroll]] for (int r = 0; r < kAcross; ++r)
+    [[unroll]] for (int c = 0; c < kAcross; ++c) grid[r][c] = 0.0;
+
+  [[dont_unroll]] for (uint base = 0u; base < kLines; base += kChunk) {
+    uvec4 own[kChunk];
+    [[unroll]] for (uint i = 0u; i < kChunk; ++i) own[i] = features.v[here * kLines + base + i];
+    [[dont_unroll]] for (int r = 0; r < kAcross; ++r) {
+      const int y = corner.y + r;
+      if (y < 0 || y >= size.y) continue;
       [[unroll]] for (int c = 0; c < kAcross; ++c) {
         const int x = corner.x + c;
-        if (x >= 0 && x < size.x) row[c] = kScale * product(own, others + uint(y * size.x + x));
+        if (x >= 0 && x < size.x) grid[r][c] += product_chunk(own, others + uint(y * size.x + x), base);
       }
     }
+  }
+
+  float above[kSide];
+  [[unroll]] for (int r = 0; r < kAcross; ++r) {
     [[unroll]] for (int i = 0; i < kSide; ++i) {
-      const float across = mix(row[i], row[i + 1], part.x);
+      const float across = mix(kScale * grid[r][i], kScale * grid[r][i + 1], part.x);
       // Column by column, as the network orders the places around.
       if (r > 0) moving.v[out_at + uint(i * kSide + r - 1)] = float16_t(mix(above[i], across, part.y));
       above[i] = across;
@@ -87,12 +99,29 @@ void main() {
   }
 
   uint next = out_at + uint(kSide * kSide);
-  [[unroll]] for (uint c = 0u; c < kContext; ++c) moving.v[next + c] = context.v[here * kContext + c];
+  const uint ctx_base = here * (kContext / 8u);
+  // next is out_at + 81 (odd half offset): copy context and state via packed uint where aligned.
+  [[unroll]] for (uint c = 0u; c < kContext / 8u; ++c) {
+    const uvec4 v = context_v.v[ctx_base + c];
+    const uint dst = next + 8u * c;
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+      const f16vec2 p = halves(v[k]);
+      moving.v[dst + 2u * k] = p.x;
+      moving.v[dst + 2u * k + 1u] = p.y;
+    }
+  }
   next += kContext;
-  [[unroll]] for (uint c = 0u; c < kContext; ++c)
-    moving.v[next + c] =
-        kFirst ? float16_t(0.0)
-               : float16_t(clamp(float(last.v[here * kLast + 2u + c]), -kStateLimit, kStateLimit));
+  const uint last_base = (here * kLast + 2u) / 2u;
+  [[unroll]] for (uint c = 0u; c < kContext / 2u; ++c) {
+    if (kFirst) {
+      moving.v[next + 2u * c] = float16_t(0.0);
+      moving.v[next + 2u * c + 1u] = float16_t(0.0);
+    } else {
+      const f16vec2 p = clamp(halves(last_u.v[last_base + c]), f16vec2(-kStateLimit), f16vec2(kStateLimit));
+      moving.v[next + 2u * c] = p.x;
+      moving.v[next + 2u * c + 1u] = p.y;
+    }
+  }
   next += kContext;
   moving.v[next] = float16_t(led.x);
   moving.v[next + 1u] = float16_t(led.y);

@@ -139,16 +139,22 @@ void ask_tokens(uint pass) {
       ADD_PRODUCT(hidden[tile % kSlice], v, w)                                   \
     }                                                                            \
   }
+// W2 products of a slice accumulate in full-rate float16_t and fold into FP32 outputs across slices.
 #define W2()                                                                     \
-  EIGHT(t) {                                                                     \
-    const uvec4 now[2] = ready;                                                  \
-    step(t);                                                                     \
-    TWO(i) {                                                                     \
-      const uint tile = 2u * t + i;                                              \
-      FACTOR_B w;                                                                \
-      TILE(OF_B, w, now[i])                                                      \
-      ADD_PRODUCT(outputs[tile & 7u], active_[tile >> 3u], w)                    \
+  {                                                                              \
+    SUMS(float16_t) part[8];                                                     \
+    EIGHT(n) { CLEAR(float16_t, part[n]) }                                       \
+    EIGHT(t) {                                                                   \
+      const uvec4 now[2] = ready;                                                \
+      step(t);                                                                   \
+      TWO(i) {                                                                   \
+        const uint tile = 2u * t + i;                                            \
+        FACTOR_B w;                                                              \
+        TILE(OF_B, w, now[i])                                                    \
+        ADD_PRODUCT(part[tile & 7u], active_[tile >> 3u], w)                     \
+      }                                                                          \
     }                                                                            \
+    EIGHT(n) EIGHT(e) OF_A(outputs[n], e) += float(OF_A(part[n], e));            \
   }
 
 // max(v, 0) - |v| 2^P(|v|): 9e-6 at most from the GELU.

@@ -45,6 +45,7 @@ const uint HELD = 9u * KT * OUTS;           // and of weights
 const uint ROW = 2u * SAMPLED;
 const uint OWN_AT = 4u * KT * ROW;
 shared uvec4 scratch[OWN_AT + 32u * (gl_WorkGroupSize.x / 32u)];
+#define KIRARI_MATRIX_ACC16
 #include "net_matrix.glsl"
 
 // The tiles of the weights of the subgroup, and how many go through the shared memory at once.

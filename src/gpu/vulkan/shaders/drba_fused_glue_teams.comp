@@ -71,6 +71,7 @@ uint place_of(int t, uint row, uint x) {
 const uint B_COLS = 0u;
 #define MATRIX_INPUT_STRIDE PITCH
 #define MATRIX_WEIGHTS_BY_LANES
+#define KIRARI_MATRIX_ACC16
 #include "net_matrix.glsl"
 
 // --- Waiting ---

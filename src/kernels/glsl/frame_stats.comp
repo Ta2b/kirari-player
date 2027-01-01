@@ -43,7 +43,8 @@ shared uint hist_maxrgb[LINEAR_BINS];
 shared uint hist_i[LINEAR_BINS];
 shared uint zone_count[ZONES];
 shared uint tallies[4];
-shared float reduce[256];
+// One batched reduction across all SUMS channels (21 * 256 * 4 = 21.5 KB): 8 barriers total instead of 21 * 10.
+shared float reduce[SUMS][256];
 
 float unit(float v) {
   return v > 0.0 ? min(v, 1.0) : 0.0;  // NaN included
@@ -128,18 +129,18 @@ bool is_skin(vec3 e) {
          sat <= KIRARI_FS_SKIN_SAT_HI;
 }
 
-// The sum of all threads' values, returned to all.
-float total(float mine) {
+// Batched sum of all SUMS channels across the 256 threads in a single 8-step tree.
+void total_all(const float mine[SUMS], out float out_totals[SUMS]) {
   uint tid = gl_LocalInvocationIndex;
-  reduce[tid] = mine;
+  for (uint s = 0u; s < SUMS; ++s) reduce[s][tid] = mine[s];
   barrier();
   for (uint step = 128u; step > 0u; step >>= 1u) {
-    if (tid < step) reduce[tid] += reduce[tid + step];
+    if (tid < step) {
+      for (uint s = 0u; s < SUMS; ++s) reduce[s][tid] += reduce[s][tid + step];
+    }
     barrier();
   }
-  float sum = reduce[0];
-  barrier();
-  return sum;
+  for (uint s = 0u; s < SUMS; ++s) out_totals[s] = reduce[s][0];
 }
 
 void main() {
@@ -181,6 +182,7 @@ void main() {
   float kb = sdr ? KIRARI_KB_BT709 : KIRARI_KB_BT2020;
   float sums[SUMS];
   for (uint s = 0u; s < SUMS; ++s) sums[s] = 0.0;
+  uint t_bright = 0u, t_highlight = 0u, t_skin = 0u;
   for (uint p = tid; p < fw * fh; p += 256u) {
     uint gx = x0 + p % fw, gy = y0 + p / fw;
     vec3 e = encoded(gx, gy);
@@ -195,9 +197,8 @@ void main() {
     uint zone = ((gy - y0) * uint(KIRARI_FS_ZONES) / fh) * uint(KIRARI_FS_ZONES) + (gx - x0) * uint(KIRARI_FS_ZONES) / fw;
     atomicAdd(zone_count[zone], 1u);
     sums[5u + zone] += luma;
-    atomicAdd(tallies[0], 1u);
     if (maxrgb > KIRARI_FS_BRIGHT_NITS) {
-      atomicAdd(tallies[1], 1u);
+      ++t_bright;
       float around = 0.0;
       for (int dy = -1; dy <= 1; ++dy) {
         for (int dx = -1; dx <= 1; ++dx) {
@@ -207,18 +208,21 @@ void main() {
           around += maxrgb_of(nx, ny);
         }
       }
-      if (maxrgb >= KIRARI_FS_ISOLATED_RATIO * (around / 8.0)) atomicAdd(tallies[2], 1u);
+      if (maxrgb >= KIRARI_FS_ISOLATED_RATIO * (around / 8.0)) ++t_highlight;
     }
-    if (is_skin(e)) atomicAdd(tallies[3], 1u);
+    if (is_skin(e)) ++t_skin;
     sums[0] += luma;
     sums[1] += max(0.0, e.b - max(e.r, e.g));
     sums[2] += max(max(e.r, e.g), e.b) - min(min(e.r, e.g), e.b);
     sums[3] += kr * n.r + (1.0 - kr - kb) * n.g + kb * n.b;
     sums[4] += maxrgb;
   }
+  if (tid == 0u) tallies[0] = fw * fh;
+  if (t_bright != 0u) atomicAdd(tallies[1], t_bright);
+  if (t_highlight != 0u) atomicAdd(tallies[2], t_highlight);
+  if (t_skin != 0u) atomicAdd(tallies[3], t_skin);
   float totals[SUMS];
-  for (uint s = 0u; s < SUMS; ++s) totals[s] = total(sums[s]);
-  barrier();
+  total_all(sums, totals);
   for (uint i = tid; i < LUMA_BINS; i += 256u) counts.v[AT_LUMA + i] = hist_luma[i];
   for (uint i = tid; i < LINEAR_BINS; i += 256u) {
     counts.v[AT_MAXRGB + i] = hist_maxrgb[i];

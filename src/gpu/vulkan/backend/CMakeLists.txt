@@ -247,6 +247,7 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_c64_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=64"
     "net_conv_window_acc16|${shaders}/net_conv_window_f16.comp|KIRARI_MATRIX_ACC16"
     "net_conv_matrix_wino_acc16|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_ACC16"
+    "net_mat_mul_matrix_acc16|${shaders}/net_mat_mul_matrix_f16.comp|KIRARI_MATRIX_ACC16"
     # Target::relay: SPAN's blocks with their weights in registers, one module per width (net/conv_relay.h,
     # kRelayChannels) and per form of net/matrix_form.h.
     "net_conv_relay_c48|${shaders}/net_conv_relay.comp|KIRARI_RELAY_CHANNELS=48"
