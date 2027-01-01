@@ -1,4 +1,5 @@
 // Element-wise operations: binary with broadcasting, activations, Clip, Cast.
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <format>
