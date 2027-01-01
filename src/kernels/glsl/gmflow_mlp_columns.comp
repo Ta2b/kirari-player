@@ -105,7 +105,7 @@ void main() {
     EACH(n, 8u) {
       KEY w2;
       coopMatLoad(w2, places, 2u * (place + (16u + n) * 16u), 2, BY_ROWS);
-      const SCORES part = coopMatMulAdd(w2, active_, SCORES(0));
+      SCORES part = coopMatMulAdd(w2, active_, SCORES(0));
       const vec4 sw2_0 = uintBitsToFloat(words(place + kScaleW2At + 4u * n + 2u * lower_half()));
       const vec4 sw2_1 = uintBitsToFloat(words(place + kScaleW2At + 4u * n + 2u * lower_half() + 1u));
       EACH(j, 4u) {

@@ -62,10 +62,14 @@ TensorId act(Graph& g, std::string name, DataType type, Dims dims) {
                                              .layout = Layout::Nhwc16});
 }
 
-void run_int8_conv_case(bool out_i8) {
+void run_int8_conv_case(bool out_i8, bool emulated) {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  rig.target.matrix_i8_columns = true;
+  if (emulated) {
+    rig.target.matrix_i8_columns = true;
+  } else if (!rig.target.matrix_i8_columns) {
+    SKIP("Device does not advertise hardware s8->s32 cooperative matrices");
+  }
 
   constexpr std::int64_t kC = 16, kH = 4, kW = 18;
   constexpr float kInScale = 0.02F;
@@ -138,14 +142,16 @@ void run_int8_conv_case(bool out_i8) {
   REQUIRE(choices[1].variant == vk::net::detail::kWindowI8);
   auto program = require_value(vk::net::lower(g, choices, rig.target));
 
-  for (vk::net::Dispatch& d : program.dispatches) {
-    if (d.shader != "net_conv_window_i8") continue;
-    d.subgroup = 0;
-    (void)require_value(rig.pipelines->get({.shader = d.shader,
-                                            .constants = d.constants,
-                                            .buffers = static_cast<std::uint32_t>(d.bindings.size()),
-                                            .push_bytes = static_cast<std::uint32_t>(4 * d.push.size()),
-                                            .spirv = spirv::words("net_conv_window_i8_emulated")}));
+  if (emulated) {
+    for (vk::net::Dispatch& d : program.dispatches) {
+      if (d.shader != "net_conv_window_i8") continue;
+      d.subgroup = 0;
+      (void)require_value(rig.pipelines->get({.shader = d.shader,
+                                              .constants = d.constants,
+                                              .buffers = static_cast<std::uint32_t>(d.bindings.size()),
+                                              .push_bytes = static_cast<std::uint32_t>(4 * d.push.size()),
+                                              .spirv = spirv::words("net_conv_window_i8_emulated")}));
+    }
   }
 
   // The device reads the Nhwc16 input as stored (16 channels: plain NHWC); the reference reads NCHW.
@@ -181,9 +187,19 @@ void run_int8_conv_case(bool out_i8) {
 }  // namespace
 
 TEST_CASE("Native INT8 Conv (I8 -> I8) matches reference interpreter", "[vk_backend][net][int8]") {
-  run_int8_conv_case(true);
+  run_int8_conv_case(true, /*emulated=*/true);
 }
 
 TEST_CASE("Native INT8 Conv (I8 -> F16) matches reference interpreter", "[vk_backend][net][int8]") {
-  run_int8_conv_case(false);
+  run_int8_conv_case(false, /*emulated=*/true);
+}
+
+TEST_CASE("Native INT8 Conv (hardware s8->s32 WMMA, I8 -> I8) matches reference interpreter",
+          "[vk_backend][net][int8]") {
+  run_int8_conv_case(true, /*emulated=*/false);
+}
+
+TEST_CASE("Native INT8 Conv (hardware s8->s32 WMMA, I8 -> F16) matches reference interpreter",
+          "[vk_backend][net][int8]") {
+  run_int8_conv_case(false, /*emulated=*/false);
 }

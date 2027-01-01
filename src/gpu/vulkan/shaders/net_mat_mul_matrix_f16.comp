@@ -87,7 +87,7 @@ void multiply(uint step) {
     [[unroll]] for (uint j = 0u; j < 4u; ++j) {
       HALVES(gl_MatrixUseB) b;
       LOAD(b, place + B_AT + 16u * k * B_ROW + 2u * j, B_ROW);
-      const HALVES(gl_MatrixUseAccumulator) part =
+      HALVES(gl_MatrixUseAccumulator) part =
           coopMatMulAdd(a, b, HALVES(gl_MatrixUseAccumulator)(0.0));
       sums[j] += Sums(part);
     }
