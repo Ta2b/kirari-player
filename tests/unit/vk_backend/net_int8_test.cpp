@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iostream>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -143,18 +144,35 @@ void run_int8_conv_case(bool out_i8) {
     (void)require_value(rig.pipelines->get({.shader = d.shader,
                                             .constants = d.constants,
                                             .buffers = static_cast<std::uint32_t>(d.bindings.size()),
+                                            .push_bytes = static_cast<std::uint32_t>(4 * d.push.size()),
                                             .spirv = spirv::words("net_conv_window_i8_emulated")}));
   }
 
-  const auto got = run_program(rig, g, program, inputs);
+  // The device reads the Nhwc16 input as stored (16 channels: plain NHWC); the reference reads NCHW.
+  std::vector<float> in_nhwc(in_vals.size());
+  for (std::int64_t c = 0; c < kC; ++c)
+    for (std::int64_t yy = 0; yy < kH; ++yy)
+      for (std::int64_t xx = 0; xx < kW; ++xx)
+        in_nhwc[static_cast<std::size_t>((yy * kW + xx) * kC + c)] =
+            in_vals[static_cast<std::size_t>((c * kH + yy) * kW + xx)];
+  const std::vector<kirari::lower::NamedValue> device_inputs{
+      {"x", Value{.type = DataType::F32, .dims = img, .f = in_nhwc}}};
+
+  const auto got = run_program(rig, g, program, device_inputs);
   const auto ref = require_value(kirari::lower::run(g, inputs));
   const std::size_t n = ref[0].value.f.size();
   REQUIRE(got[0].f.size() == n);
 
+  // The device writes the Nhwc16 output as stored (16 channels: plain NHWC); the reference is NCHW.
+  std::vector<float> got_nchw(n);
+  for (std::int64_t c = 0; c < kC; ++c)
+    for (std::int64_t yy = 0; yy < kH; ++yy)
+      for (std::int64_t xx = 0; xx < kW; ++xx)
+        got_nchw[static_cast<std::size_t>((c * kH + yy) * kW + xx)] =
+            got[0].f[static_cast<std::size_t>((yy * kW + xx) * kC + c)];
+
   float worst = 0.0F;
-  for (std::size_t i = 0; i < n; ++i) {
-    worst = std::max(worst, std::fabs(got[0].f[i] - ref[0].value.f[i]));
-  }
+  for (std::size_t i = 0; i < n; ++i) worst = std::max(worst, std::fabs(got_nchw[i] - ref[0].value.f[i]));
   // Tolerance accounts for per-channel INT8 weight quantization (~1/127 of weight range) + FP16 output.
   INFO("out_i8=" << out_i8 << " worst=" << worst);
   CHECK(worst <= (out_i8 ? kOutScale + 0.02F : 0.03F));
