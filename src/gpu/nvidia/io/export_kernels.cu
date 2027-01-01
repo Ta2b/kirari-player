@@ -46,14 +46,40 @@ __device__ inline Yuv to_yuv(const YuvWriteParams& p, const __half* rgb, std::si
   return {.y = y, .u = (b - y) / (2.0F * (1.0F - p.kb)), .v = (r - y) / (2.0F * (1.0F - p.kr))};
 }
 
+// Each block of 32 × 8 threads has one warp per row (32 chroma cols = 64 luma pixels). For standard
+// downscale taps (span <= 96), each warp cooperatively converts its source row span into SMEM once and
+// reuses (u, v) across all horizontal taps with only __syncwarp() (no __syncthreads()).
+constexpr int kTileCols = 96;
+
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) yuv_rows(YuvWriteParams p) {
+  __shared__ float2 uv_tile[kBlockY][kTileCols];
   const int cw = p.width / 2;
-  const int cx = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+  const int tx = static_cast<int>(threadIdx.x);
+  const int ty = static_cast<int>(threadIdx.y);
+  const int cx0 = static_cast<int>(blockIdx.x * blockDim.x);
+  const int cx = cx0 + tx;
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if (cx >= cw || y >= p.height) return;
+  if (y >= p.height || cx0 >= cw) return;
   const auto* rgb = static_cast<const __half*>(p.rgb);
   const std::size_t plane = static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height);
   const std::size_t row = static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width);
+
+  const int cx_last = min(cx0 + kBlockX, cw) - 1;
+  const int xi_min = p.x_start[cx0];
+  const int xi_max = p.x_start[cx_last] + p.x_taps;
+  const int span = xi_max - xi_min;
+  const bool tiled = span > 0 && span <= kTileCols;
+  if (tiled) {
+#pragma unroll 1
+    for (int k = tx; k < span; k += kBlockX) {
+      const int xi = mirror_index(xi_min + k, p.width);
+      const Yuv c = to_yuv(p, rgb, plane, row + static_cast<std::size_t>(xi));
+      uv_tile[ty][k] = make_float2(c.u, c.v);
+    }
+    __syncwarp();
+  }
+  if (cx >= cw) return;
+
   // The luma of the two pixels of the column pair.
   const int x = 2 * cx;
   const Yuv left = to_yuv(p, rgb, plane, row + static_cast<std::size_t>(x));
@@ -72,11 +98,20 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) yuv_rows(Yuv
   const float* w = p.x_weights + static_cast<std::size_t>(cx) * static_cast<std::size_t>(p.x_taps);
   float su = 0.0F;
   float sv = 0.0F;
-  for (int t = 0; t < p.x_taps; ++t) {
-    const int xi = mirror_index(start + t, p.width);
-    const Yuv c = to_yuv(p, rgb, plane, row + static_cast<std::size_t>(xi));
-    su += w[t] * c.u;
-    sv += w[t] * c.v;
+  if (tiled) {
+    const int base = start - xi_min;
+    for (int t = 0; t < p.x_taps; ++t) {
+      const float2 c = uv_tile[ty][base + t];
+      su += w[t] * c.x;
+      sv += w[t] * c.y;
+    }
+  } else {
+    for (int t = 0; t < p.x_taps; ++t) {
+      const int xi = mirror_index(start + t, p.width);
+      const Yuv c = to_yuv(p, rgb, plane, row + static_cast<std::size_t>(xi));
+      su += w[t] * c.u;
+      sv += w[t] * c.v;
+    }
   }
   p.rows[static_cast<std::size_t>(y) * static_cast<std::size_t>(cw) + static_cast<std::size_t>(cx)] =
       make_float2(su, sv);

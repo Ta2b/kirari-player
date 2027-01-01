@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -86,18 +87,40 @@ Words projection(const onnx::GmflowAttentionLayer& self, const onnx::GmflowAtten
   return out;
 }
 // What the self-attention multiplies its results by, in the order that its norm has left them.
-Words next_queries(const onnx::GmflowAttentionLayer& cross, bool async) {
+// On sm_80+ (async), packed directly as m16n8k32 INT8 B-fragments ([8 n16][4 k32][32 lanes] uint4) with a
+// uniform per-matrix scale returned in `out_scale` (cancelled in `score` at zero runtime cost).
+Words next_queries(const onnx::GmflowAttentionLayer& cross, bool async, float& out_scale) {
   const std::vector<float> of = queries(cross);
   Words out;
+  out_scale = 1.F;
   if (!async) {
     for (int n = 0; n < kModel / 16; ++n)
       for (int k = 0; k < kModel / 16; ++k)
         put(out, n, k, [&](int to, int in) { return of[at(to * kModel + channel(in))]; });
     return out;
   }
-  for (int to = 0; to < kModel; ++to)
-    for (int n = 0; n < kModel; n += 2)
-      out.push_back(halves(of[at(to * kModel + channel(n))], of[at(to * kModel + channel(n + 1))]));
+  float peak = 0.F;
+  for (float v : of) peak = std::max(peak, std::abs(v));
+  out_scale = peak > 0.F ? (127.F / peak) : 1.F;
+  const auto q8 = [&](float v) -> std::uint32_t {
+    return static_cast<std::uint8_t>(std::clamp(static_cast<long>(std::lround(v * out_scale)), -127L, 127L));
+  };
+  const auto pack4 = [&](int to, int k0) -> std::uint32_t {
+    const float* const row = of.data() + at(to * kModel);
+    return q8(row[channel(k0 + 0)]) | (q8(row[channel(k0 + 1)]) << 8U) |
+           (q8(row[channel(k0 + 8)]) << 16U) | (q8(row[channel(k0 + 9)]) << 24U);
+  };
+  out.reserve(at((kModel / 16) * (kModel / 32) * 32 * 4));
+  for (int n16 = 0; n16 < kModel / 16; ++n16)
+    for (int k32 = 0; k32 < kModel / 32; ++k32)
+      for (int lane = 0; lane < 32; ++lane) {
+        const int g = lane / 4, t = lane % 4;
+        const int to0 = n16 * 16 + g, to1 = to0 + 8, k0 = k32 * 32 + 2 * t;
+        out.push_back(pack4(to0, k0));
+        out.push_back(pack4(to0, k0 + 16));
+        out.push_back(pack4(to1, k0));
+        out.push_back(pack4(to1, k0 + 16));
+      }
   return out;
 }
 
@@ -133,9 +156,71 @@ void put_stage(Words& out, const Stage& s, const onnx::GmflowMlpLayer& from, boo
 struct Attention {
   DeviceBuffer projection, next_queries;
   std::array<DeviceBuffer, 2> norm;  // self, cross
+  float next_scale = 1.F;
 };
+// Packed INT8 stages for sm_80+ DenseInt8Warp: 3 stages per slice (2 for W1, 1 for W2), 8 KB each.
+// W1 uses per-output-channel scales (w1_scales[1024]); W2 uses a uniform matrix scale cancelled in epsilon.
+void pack_dense_int8(Words& out, std::vector<float>& w1_scales, float& w2_scale,
+                     const onnx::GmflowMlpLayer& from) {
+  w1_scales.resize(at(kHidden));
+  for (int to = 0; to < kHidden; ++to) {
+    float peak = 0.F;
+    for (int k = 0; k < 2 * kModel; ++k) peak = std::max(peak, std::abs(from.w1[at(to * 2 * kModel + k)]));
+    w1_scales[at(to)] = peak > 0.F ? (peak / 127.F) : 1.F;
+  }
+  float peak2 = 0.F;
+  for (float v : from.w2) peak2 = std::max(peak2, std::abs(v));
+  w2_scale = peak2 > 0.F ? (peak2 / 127.F) : 1.F;
+  const float inv2 = 1.F / w2_scale;
+  const auto q8 = [](float v) -> std::uint32_t {
+    return static_cast<std::uint8_t>(std::clamp(static_cast<long>(std::lround(v)), -127L, 127L));
+  };
+  out.clear();
+  out.reserve(at((kHidden / kSlice) * kInt8Stages * (kStageBytes / 4)));
+  for (int s = 0; s < kHidden / kSlice; ++s) {
+    // Stage 0 (x: k=0..127) and Stage 1 (message: k=128..255)
+    for (int half = 0; half < 2; ++half)
+      for (int k32 = 0; k32 < 4; ++k32)
+        for (int n16 = 0; n16 < kSlice / 16; ++n16)
+          for (int lane = 0; lane < 32; ++lane) {
+            const int g = lane / 4, t = lane % 4;
+            const auto pack4 = [&](int to_local, int k0) -> std::uint32_t {
+              const int to = s * kSlice + to_local;
+              const float inv1 = 1.F / w1_scales[at(to)];
+              const float* const row = from.w1.data() + at(to * 2 * kModel);
+              // Tokens come from ldmatrix4 on linear INT8 rows: 4 consecutive channels per lane.
+              return q8(row[k0 + 0] * inv1) | (q8(row[k0 + 1] * inv1) << 8U) |
+                     (q8(row[k0 + 2] * inv1) << 16U) | (q8(row[k0 + 3] * inv1) << 24U);
+            };
+            const int k0 = half * kModel + k32 * 32 + 4 * t;
+            const int to0 = n16 * 16 + g, to1 = to0 + 8;
+            out.push_back(pack4(to0, k0));
+            out.push_back(pack4(to0, k0 + 16));
+            out.push_back(pack4(to1, k0));
+            out.push_back(pack4(to1, k0 + 16));
+          }
+    // Stage 2 (W2: h 64 -> outputs 128)
+    for (int k32 = 0; k32 < 2; ++k32)
+      for (int n16 = 0; n16 < kModel / 16; ++n16)
+        for (int lane = 0; lane < 32; ++lane) {
+          const int g = lane / 4, t = lane % 4;
+          const auto pack4 = [&](int to_phys, int k0) -> std::uint32_t {
+            const float* const row = from.w2.data() + at(channel(to_phys) * kHidden + s * kSlice);
+            return q8(row[k0 + 0] * inv2) | (q8(row[k0 + 1] * inv2) << 8U) |
+                   (q8(row[k0 + 8] * inv2) << 16U) | (q8(row[k0 + 9] * inv2) << 24U);
+          };
+          const int k0 = k32 * 32 + 2 * t;
+          const int to0 = n16 * 16 + g, to1 = to0 + 8;
+          out.push_back(pack4(to0, k0));
+          out.push_back(pack4(to0, k0 + 16));
+          out.push_back(pack4(to1, k0));
+          out.push_back(pack4(to1, k0 + 16));
+        }
+  }
+}
+
 struct Dense {
-  DeviceBuffer weights, norm;
+  DeviceBuffer weights, w1_scale, norm;
   float epsilon = 0.F;
 };
 
@@ -211,7 +296,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
       const onnx::GmflowAttentionLayer &self = attention.layers[2 * i], &cross = attention.layers[2 * i + 1];
       Attention& to = attention_[i];
       for (const cudaError_t e : {send(to.projection, projection(self, cross, attention.centres[i])),
-                                  send(to.next_queries, next_queries(cross, async_)),
+                                  send(to.next_queries, next_queries(cross, async_, to.next_scale)),
                                   send(to.norm[0], half_norm(self)), send(to.norm[1], half_norm(cross))})
         if (e != cudaSuccess) return e;
     }
@@ -219,12 +304,22 @@ class ResidentTransformer final : public GmflowTransformerNet {
     for (std::size_t i = 0; i < dense_.size(); ++i) {
       const onnx::GmflowMlpLayer& from = mlp.layers[i];
       Words stages, norm;
-      for (int place = 0; place < (kHidden / kSlice + 1) * kStages; ++place)
-        put_stage(stages, stored_at(place), from, async_);
+      float w2_scale = 1.F;
+      if (async_) {
+        std::vector<float> w1_scales;
+        pack_dense_int8(stages, w1_scales, w2_scale, from);
+        if (const auto e = dense_[i].w1_scale.upload(w1_scales.data(), w1_scales.size() * sizeof(float));
+            e != cudaSuccess)
+          return e;
+        dense_[i].epsilon = from.epsilon / (w2_scale * w2_scale);
+      } else {
+        for (int place = 0; place < (kHidden / kSlice + 1) * kStages; ++place)
+          put_stage(stages, stored_at(place), from, async_);
+        dense_[i].epsilon = from.epsilon;
+      }
       put_norm(norm, from.gamma, from.beta);
       if (const auto e = send(dense_[i].weights, stages); e != cudaSuccess) return e;
       if (const auto e = send(dense_[i].norm, norm); e != cudaSuccess) return e;
-      dense_[i].epsilon = from.epsilon;
     }
     return cudaSuccess;
   }
@@ -295,7 +390,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
                              .out = cross != 0 ? message : out,
                              .next = q,
                              .next_weights = a.next_queries.as<const uint4>(),
-                             .score = score_,
+                             .score = (cross == 0 && async_) ? (score_ * 64.F / a.next_scale) : score_,
                              .order = order,
                              .blocks = table<Block>(t.at[0]),
                              .jobs = table<Job>(t.at[1]),
@@ -326,6 +421,7 @@ class ResidentTransformer final : public GmflowTransformerNet {
                                                                        .blocks = table<Block>(parts_.at[0]),
                                                                        .parts = table<Part>(parts_.at[1]),
                                                                        .weights = d.weights.as<const uint4>(),
+                                                                       .w1_scale = d.w1_scale.as<const float>(),
                                                                        .norm = d.norm.as<const uint4>(),
                                                                        .left = left(),
                                                                        .tokens = images_ * tokens_,

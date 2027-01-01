@@ -27,7 +27,8 @@ struct DenseParams {
   const uint4* message;  // as x
   const Block* blocks;   // first and last: parts
   const Part* parts;     // pass: 128 tokens; steps: slices of the hidden layer
-  const uint4* weights;  // stages, as stored_at: [4 ticks][4 times 2 n8 tiles][32 lanes]
+  const uint4* weights;  // stages, as stored_at (sm_75) or INT8 stages (sm_80+)
+  const float* w1_scale; // sm_80+: [1024] per-output-channel scale for W1
   const uint4* norm;
   Handover left;
   int tokens;  // any number: the last pass may have fewer than 128
@@ -39,6 +40,8 @@ struct DenseParams {
 // shared memory, has a longer one: its warps, which are held up more often, may be further apart.
 inline constexpr std::uint32_t kStageBytes = 8192;
 inline constexpr int kRing = kAsync ? 4 : 7, kAsked = kAsync ? 3 : 5;
+// sm_80+ INT8 stage counts: 2 stages for W1 (x then message), 1 stage for W2 (3 stages/slice, 8 KB each).
+inline constexpr int kInt8FirstStages = 2, kInt8LastStages = 1, kInt8Stages = kInt8FirstStages + kInt8LastStages;
 // A warp goes to the next stage once all have done the turns before, but these last ones.
 inline constexpr unsigned kLate = kAsync ? 0 : 1;
 // The weights that a lane reads at a time, by sixteen bytes, for the products of a tick; the ticks of a
@@ -47,13 +50,18 @@ inline constexpr int kRead = kAsync ? 4 : 2, kTicks = 16 / kRead;
 // The quarter of the tokens read where the products that follow need none: the last one to be replaced. The
 // first ones may be on their way for the next pass.
 inline constexpr int kIdle = kFirstStages - 1;
-// Shared memory: the ring, the norm, the counts of the turns, then the tokens, but on an RTX 20.
+// Shared memory: the ring, the norm, the tokens (512-byte aligned for swizzle XOR; 32 KB INT8 on sm_80+,
+// absent on RTX 20), per-token scales (512 B on sm_80+), then the counts of the turns.
 inline constexpr std::uint32_t kRingBytes = kRing * kStageBytes, kDenseNorm = kRingBytes,
-                               kDenseTurns = kDenseNorm + kNormBytes, kDenseTokens = kDenseTurns + 16;
+                               kDenseTokens = kDenseNorm + kNormBytes,
+                               kDenseTokScale = kDenseTokens + (kAsync ? kGroup * 256 : 0),
+                               kDenseTurns = kDenseTokScale + (kAsync ? kGroup * 4 : 0);
 // async: kAsync of the card.
 constexpr std::uint32_t dense_bytes(bool async) {
-  return (async ? 4 * kStageBytes + kGroup * 512 : 7 * kStageBytes) + kNormBytes + 16;
+  return (async ? 4 * kStageBytes + kGroup * 256 + kGroup * 4 : 7 * kStageBytes) + kNormBytes + 16;
 }
+static_assert(!kAsync || (kDenseTokens & 511U) == 0U);
+static_assert(kDenseTurns + 16 == dense_bytes(kAsync));
 // The channel of [x, message] that is the input k of W1 on an RTX 20, where a lane multiplies the sixteen
 // bytes of a row that it has loaded: two inputs of each half of two tiles of sixteen.
 constexpr int loaded_channel(int k) {
@@ -390,9 +398,269 @@ class DenseWarp {
 
 // --- The block ---
 
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
+// sm_80+ INT8 IMMA.16832.S8 MLP: 2x faster weights & Tensor Core throughput with ~10x better accuracy than
+// FP8 E4M3. Each slice of 64 hidden channels is 3 contiguous 8 KB stages (2 for W1, 1 for W2).
+class DenseInt8Warp {
+ public:
+  __device__ __forceinline__ DenseInt8Warp(const DenseParams& p, const Block& block, std::uint32_t shared)
+      : p_(p), shared_(shared), last_(block.last), turns_(shared + kDenseTurns), asked_(block.first) {}
+
+  __device__ __forceinline__ Part part_at(int i) const {
+    const int4 v = __ldg(reinterpret_cast<const int4*>(p_.parts + i));
+    return {v.x, v.y, v.z};
+  }
+
+  __device__ __forceinline__ void begin() {
+    find();
+    if (threadIdx.x < kNormBytes / 16)
+      ptx::cp_async16(shared_ + kDenseNorm + threadIdx.x * 16, p_.norm + threadIdx.x, true);
+    if (threadIdx.x == 0) ptx::sts128(shared_ + kDenseTurns, make_uint4(0, 0, 0, 0));
+#pragma unroll
+    for (int i = 0; i < kAsked; ++i) advance();
+    ptx::cp_async_wait<1>();
+    barrier();
+    read(-1, 0);
+  }
+
+  __device__ __forceinline__ void read_tokens(int k32) {
+    const unsigned lane = threadIdx.x & 31, row = threadIdx.x / 32 * 16 + lane % 16;
+    ptx::ldmatrix4(ready_.tokens, swizzled(shared_ + kDenseTokens + row * 256, row, lane / 16) ^
+                                      static_cast<std::uint32_t>(k32 << 5));
+  }
+
+  // Loads and quantizes 128 tokens × 256 FP16 ([x, message]) into 32 KB swizzled INT8 SMEM with per-token
+  // scale in kDenseTokScale. Each 16-lane half-warp handles one entire token (fully coalesced).
+  __device__ __forceinline__ void load_tokens(int pass) const {
+    const unsigned warp = threadIdx.x / 32, lane = threadIdx.x & 31;
+    const unsigned half_id = lane >> 4, chunk = lane & 15;
+#pragma unroll
+    for (int step = 0; step < 8; ++step) {
+      const unsigned row = warp * 16 + static_cast<unsigned>(step) * 2 + half_id;
+      const int tok = pass * kGroup + static_cast<int>(row);
+      const bool ok = tok < p_.tokens;
+      const std::int64_t off = static_cast<std::int64_t>(tok) * 16 + chunk;
+      const uint4 vx = ok ? __ldg(p_.x + off) : make_uint4(0U, 0U, 0U, 0U);
+      const uint4 vm = ok ? __ldg(p_.message + off) : make_uint4(0U, 0U, 0U, 0U);
+      __half2 top = __hmax2(__hmax2(size(vx.x), size(vx.y)), __hmax2(size(vx.z), size(vx.w)));
+      top = __hmax2(top, __hmax2(__hmax2(size(vm.x), size(vm.y)), __hmax2(size(vm.z), size(vm.w))));
+      top = __hmax2(top, __hmax2(low(top, top), high(top, top)));
+#pragma unroll
+      for (int m = 8; m >= 1; m >>= 1) top = __hmax2(top, other(top, m));
+      const __half2 by = to_bytes(top);
+      const __half2 by_dup = low(by, by);
+      const uint2 qx = make_uint2(bytes(vx.x, vx.y, by_dup), bytes(vx.z, vx.w, by_dup));
+      const uint2 qm = make_uint2(bytes(vm.x, vm.y, by_dup), bytes(vm.z, vm.w, by_dup));
+      const std::uint32_t tx = swizzled(shared_ + kDenseTokens + row * 256, row, chunk >> 1) + ((chunk & 1) << 3);
+      const std::uint32_t tm =
+          swizzled(shared_ + kDenseTokens + row * 256, row, 8 + (chunk >> 1)) + ((chunk & 1) << 3);
+      asm volatile("st.shared.v2.u32 [%0], {%1,%2};\n" ::"r"(tx), "r"(qx.x), "r"(qx.y) : "memory");
+      asm volatile("st.shared.v2.u32 [%0], {%1,%2};\n" ::"r"(tm), "r"(qm.x), "r"(qm.y) : "memory");
+      if (chunk == 0) {
+        const float inv = __low2float(by);
+        const float s = ptx::inverse_fast(inv);
+        asm volatile("st.shared.f32 [%0], %1;\n" ::"r"(shared_ + kDenseTokScale + row * 4), "f"(s) : "memory");
+      }
+    }
+  }
+
+  // Computes slice `slice` of [x, message] · W1 -> GELU -> INT8 h_s8[2][4] + h_scale[2].
+  __device__ __forceinline__ void enter_and_gelu(int slice, std::uint32_t (&h_s8)[2][4], float (&h_scale)[2]) {
+    std::uint32_t acc[8][4] = {};
+#pragma unroll
+    for (int t = 0; t < kInt8FirstStages * kTicks; ++t) {
+      const Operands now = tick(t, t + 1 < kInt8FirstStages * kTicks ? t + 1 : -1);
+      const int k32 = t;
+#pragma unroll
+      for (int i = 0; i < 4; ++i) {
+        ptx::mma_s8(acc[2 * i], now.tokens, now.w[i].x, now.w[i].y);
+        ptx::mma_s8(acc[2 * i + 1], now.tokens, now.w[i].z, now.w[i].w);
+      }
+      (void)k32;
+    }
+    const unsigned warp = threadIdx.x / 32, lane = threadIdx.x & 31;
+    const unsigned g = lane >> 2, t = lane & 3;
+    float ts[2];
+    asm volatile("ld.shared.f32 %0, [%1];\n" : "=f"(ts[0]) : "r"(shared_ + kDenseTokScale + (warp * 16 + g) * 4));
+    asm volatile("ld.shared.f32 %0, [%1];\n"
+                 : "=f"(ts[1])
+                 : "r"(shared_ + kDenseTokScale + (warp * 16 + g + 8) * 4));
+    std::uint32_t h16[8][2];
+    __half2 top[2] = {resident::as_half2(0U), resident::as_half2(0U)};
+#pragma unroll
+    for (int nt = 0; nt < 8; ++nt) {
+      const float2 ws = __ldg(reinterpret_cast<const float2*>(p_.w1_scale + slice * kSlice + nt * 8 + t * 2));
+#pragma unroll
+      for (int r = 0; r < 2; ++r) {
+        const float v0 = static_cast<float>(static_cast<int>(acc[nt][2 * r])) * ts[r] * ws.x;
+        const float v1 = static_cast<float>(static_cast<int>(acc[nt][2 * r + 1])) * ts[r] * ws.y;
+        const std::uint32_t g16 = gmflow_mlp::gelu_half2(ptx::half2_bits(v0, v1));
+        h16[nt][r] = g16;
+        top[r] = __hmax2(top[r], size(g16));
+      }
+    }
+    __half2 both = __hmax2(low(top[0], top[1]), high(top[0], top[1]));
+    both = __hmax2(both, other(both, 1));
+    both = __hmax2(both, other(both, 2));
+    const __half2 by = to_bytes(both), of_row[2] = {low(by, by), high(by, by)};
+    const float2 inv = __half22float2(by);
+    h_scale[0] = ptx::inverse_fast(inv.x);
+    h_scale[1] = ptx::inverse_fast(inv.y);
+#pragma unroll
+    for (int k = 0; k < 2; ++k) {
+      h_s8[k][0] = bytes(h16[4 * k + 0][0], h16[4 * k + 1][0], of_row[0]);
+      h_s8[k][1] = bytes(h16[4 * k + 0][1], h16[4 * k + 1][1], of_row[1]);
+      h_s8[k][2] = bytes(h16[4 * k + 2][0], h16[4 * k + 3][0], of_row[0]);
+      h_s8[k][3] = bytes(h16[4 * k + 2][1], h16[4 * k + 3][1], of_row[1]);
+    }
+  }
+
+  // to += (h_s8 · W2) * h_scale for one slice (1 stage = 4 ticks).
+  __device__ __forceinline__ void leave(Outputs& to, const std::uint32_t (&h_s8)[2][4],
+                                        const float (&h_scale)[2], int next_k32) {
+#pragma unroll
+    for (int t = 0; t < kInt8LastStages * kTicks; ++t) {
+      const Operands now = tick(t, t + 1 < kInt8LastStages * kTicks ? -1 : next_k32);
+      const int k = t / 2, half = t & 1;
+#pragma unroll
+      for (int i = 0; i < 4; ++i) {
+        std::uint32_t acc0[4] = {}, acc1[4] = {};
+        ptx::mma_s8(acc0, h_s8[k], now.w[i].x, now.w[i].y);
+        ptx::mma_s8(acc1, h_s8[k], now.w[i].z, now.w[i].w);
+        const int n0 = 8 * half + 2 * i;
+        to.all[n0][0].add(make_float2(static_cast<float>(static_cast<int>(acc0[0])) * h_scale[0],
+                                      static_cast<float>(static_cast<int>(acc0[1])) * h_scale[0]));
+        to.all[n0][1].add(make_float2(static_cast<float>(static_cast<int>(acc0[2])) * h_scale[1],
+                                      static_cast<float>(static_cast<int>(acc0[3])) * h_scale[1]));
+        to.all[n0 + 1][0].add(make_float2(static_cast<float>(static_cast<int>(acc1[0])) * h_scale[0],
+                                          static_cast<float>(static_cast<int>(acc1[1])) * h_scale[0]));
+        to.all[n0 + 1][1].add(make_float2(static_cast<float>(static_cast<int>(acc1[2])) * h_scale[1],
+                                          static_cast<float>(static_cast<int>(acc1[3])) * h_scale[1]));
+      }
+    }
+  }
+
+  __device__ __forceinline__ void write(const Outputs& o, int pass) const {
+    const unsigned lane = threadIdx.x & 31;
+    const int first = pass * kGroup + static_cast<int>(threadIdx.x / 32 * 16 + lane / 4);
+    uint4* to[2];
+    uint4 x[2][4];
+#pragma unroll
+    for (int r = 0; r < 2; ++r) {
+      to[r] = p_.x + static_cast<std::int64_t>(min(first + 8 * r, p_.tokens - 1)) * 16 + (lane & 3);
+#pragma unroll
+      for (int c = 0; c < 4; ++c) x[r][c] = to[r][4 * c];
+    }
+#pragma unroll
+    for (int r = 0; r < 2; ++r) {
+      const auto pair = [&](int n) { return o.all[n][r].floats(); };
+      Statistics row;
+      row.clear();
+#pragma unroll
+      for (int n = 0; n < 16; ++n) row.add(pair(n));
+      const Moments of = row.moments(p_.epsilon);
+#pragma unroll
+      for (int c = 0; c < 4; ++c) {
+        const uint4 v = normalized(pair, of, shared_ + kDenseNorm + (lane & 3) * 64, c, x[r][c]);
+        if (first + 8 * r < p_.tokens) to[r][4 * c] = v;
+      }
+    }
+  }
+
+ private:
+  struct Operands {
+    std::uint32_t tokens[4];
+    uint4 w[kRead];
+  };
+
+  __device__ __forceinline__ void advance() {
+    const bool more = asked_ < last_;
+    const std::uint32_t to = place_of(kAsked);
+    ptx::cp_async16(to, from_, more);
+    ptx::cp_async16(to + kStageBytes / 2, from_ + kStageBytes / 32, more);
+    ptx::cp_async_commit();
+    at_ = in_ring(at_ + kStageBytes);
+    if (more && --left_ == 0) {
+      ++asked_;
+      if (asked_ < last_) find();
+    } else if (more) {
+      from_ += kStageBytes / 16;
+    }
+  }
+  __device__ __forceinline__ static std::uint32_t in_ring(std::uint32_t at) {
+    return at < kRingBytes ? at : at - kRingBytes;
+  }
+  __device__ __forceinline__ std::uint32_t place_of(int i) const {
+    return shared_ + in_ring(at_ + static_cast<std::uint32_t>(i) * kStageBytes) + threadIdx.x * 16;
+  }
+  __device__ __forceinline__ void find() {
+    const Part part = part_at(asked_);
+    left_ = (part.to - part.from) * kInt8Stages;
+    from_ = p_.weights + static_cast<std::int64_t>(part.from * kInt8Stages) * (kStageBytes / 16) + threadIdx.x;
+  }
+  __device__ __forceinline__ void read(int k32, int t) {
+    const unsigned lane = threadIdx.x & 31;
+    if (k32 >= 0) read_tokens(k32);
+    const std::uint32_t w = shared_ + at_ + lane * 16;
+#pragma unroll
+    for (int i = 0; i < kRead; ++i)
+      ready_.w[i] = ptx::lds128(w + static_cast<std::uint32_t>(kRead * t + i) * 512);
+  }
+  __device__ __forceinline__ Operands tick(int t, int next_k32) {
+    const Operands now = ready_;
+    const int left = kTicks - 1 - t % kTicks;
+    if (left == 1) turns_.look();
+    if (left == 0) {
+      turns_.wait();
+      ptx::cp_async_wait<0>();
+      turns_.done();
+      advance();
+    }
+    read(next_k32, (t + 1) % kTicks);
+    return now;
+  }
+
+  const DenseParams& p_;
+  std::uint32_t shared_;
+  int last_;
+  Turns<kThreads, kLate> turns_;
+  std::uint32_t at_ = kRingBytes - kAsked * kStageBytes;
+  int asked_, left_ = 0;
+  const uint4* from_ = nullptr;
+  Operands ready_;
+};
+#endif
+
 static __global__ void __launch_bounds__(kThreads, 1) dense(DenseParams p) {
   extern __shared__ unsigned char memory[];
   const Block block = p.blocks[blockIdx.x];
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
+  DenseInt8Warp warp(p, block, ptx::smem_u32(memory));
+  warp.begin();
+  for (int i = block.first; i < block.last; ++i) {
+    const Part part = warp.part_at(i);
+    warp.load_tokens(part.pass);
+    barrier();
+    warp.read_tokens(0);
+    Outputs o;
+    o.clear();
+    for (int slice = part.from; slice < part.to; ++slice) {
+      std::uint32_t h_s8[2][4];
+      float h_scale[2];
+      warp.enter_and_gelu(slice, h_s8, h_scale);
+      warp.leave(o, h_s8, h_scale, slice + 1 < part.to ? 0 : -1);
+    }
+    if (i == block.first && block.gives != 0) {
+      o.give(p.left);
+      if (i + 1 < block.last) barrier();
+      continue;
+    }
+    if (i + 1 == block.last)
+      for (int sm = block.take; sm < block.take + block.takes; ++sm) o.take(p.left, sm);
+    warp.write(o, part.pass);
+    if (i + 1 < block.last) barrier();
+  }
+#else
   DenseWarp warp(p, block, ptx::smem_u32(memory));
   warp.begin();
   Part part = warp.part_at(block.first), coming = part;
@@ -431,6 +699,7 @@ static __global__ void __launch_bounds__(kThreads, 1) dense(DenseParams p) {
       for (int sm = block.take; sm < block.take + block.takes; ++sm) o.take(p.left, sm);
     warp.write(o, part.pass);
   }
+#endif
 }
 
 }  // namespace kirari::gpu::cuda::gmflow

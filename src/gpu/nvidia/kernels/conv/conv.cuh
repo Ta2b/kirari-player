@@ -151,15 +151,17 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], con
 #pragma unroll
     for (int sub = 0; sub < kSub; ++sub) {
       uint4 next[kNP];
-#pragma unroll
-      for (int np = 0; np < kNP; ++np) next[np] = b[np];
-      if (sub + 1 < kSub)
+      const bool more_sub = (sub + 1 < kSub);
+      const bool more_tap = !more_sub && (tap + 1 < KH * KH);
+      if (more_sub)
         fetch(next, tap, sub + 1);
-      else if (tap + 1 < KH * KH)
+      else if (more_tap)
         fetch(next, tap + 1, 0);
       step(b, dy, col0, sub);
+      if (more_sub || more_tap) {
 #pragma unroll
-      for (int np = 0; np < kNP; ++np) b[np] = next[np];
+        for (int np = 0; np < kNP; ++np) b[np] = next[np];
+      }
     }
     promote();
   }

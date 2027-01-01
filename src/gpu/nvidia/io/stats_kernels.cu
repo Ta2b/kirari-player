@@ -6,6 +6,7 @@
 
 #include "gpu/nvidia/io/ordered_sum.cuh"
 #include "gpu/nvidia/io/stats_kernels.h"
+#include "gpu/nvidia/kernels/ptx.cuh"
 #include "kernels/spec/color.h"
 #include "kernels/spec/frame_stats.h"
 #include "kernels/spec/transfer.h"
@@ -132,14 +133,17 @@ __device__ bool is_skin(Rgb e) {
   return hue >= fs::kSkinHueLo && hue <= fs::kSkinHueHi && sat >= fs::kSkinSatLo && sat <= fs::kSkinSatHi;
 }
 
-// Point (gx, gy) of the frame [x0, x1) × [y0, y1): bright, counted in tallies[1], and clearly brighter than
-// its eight neighbours (clamped to the frame), in tallies[2]; the same values, in the same order, as when
-// each neighbour was recomputed.
-__device__ void count_bright_at(const float* grid, unsigned gx, unsigned gy, unsigned x0, unsigned y0,
-                                unsigned x1, unsigned y1, unsigned* tallies) {
+// Point (gx, gy) of the frame [x0, x1) × [y0, y1): bright and clearly brighter than its eight neighbours
+// (clamped to the frame). Returns (bright, isolated) flags for warp-ballot counting.
+__device__ void bright_flags_at(const float* grid, unsigned gx, unsigned gy, unsigned x0, unsigned y0,
+                                unsigned x1, unsigned y1, bool& bright, bool& isolated) {
   const float maxrgb = grid[gy * kGw + gx];
-  if (!(maxrgb > fs::kBrightNits)) return;
-  atomicAdd(&tallies[1], 1U);
+  if (!(maxrgb > fs::kBrightNits)) {
+    bright = false;
+    isolated = false;
+    return;
+  }
+  bright = true;
   float around = 0.0F;
   for (int dy = -1; dy <= 1; ++dy) {
     for (int dx = -1; dx <= 1; ++dx) {
@@ -149,20 +153,25 @@ __device__ void count_bright_at(const float* grid, unsigned gx, unsigned gy, uns
       around += grid[static_cast<unsigned>(ny) * kGw + static_cast<unsigned>(nx)];
     }
   }
-  if (maxrgb >= fs::kIsolatedRatio * (around / 8.0F)) atomicAdd(&tallies[2], 1U);
+  isolated = maxrgb >= fs::kIsolatedRatio * (around / 8.0F);
 }
 
 // The grid's work: one point per thread, over kBlocks blocks, instead of a single block that went through it
 // alone (one SM out of the whole card). Two passes: the first traces the frame (maximum lumas per column and
-// per row) and keeps the maxRGB of each point; the second counts and sums inside the frame.
+// per row) and keeps the encoded RGB, luma, linear nits and maxRGB of each point; the second counts and sums
+// inside the frame without recomputing powf/sampling.
 constexpr unsigned kPoints = kGw * kGh;
 constexpr unsigned kBlocks = (kPoints + kThreads - 1U) / kThreads;
+constexpr unsigned kWarps = kThreads / 32U;
+static_assert(kGw % 32U == 0U && kThreads % 32U == 0U);
 
 // The working memory, after the counts (FrameCounts) in the same device buffer.
 struct Scratch {
   unsigned column_max[kGw];
   unsigned row_max[kGh];
   float maxrgb_grid[kPoints];      // the maxRGB in cd/m² of each point
+  float4 enc_luma[kPoints];        // {e.r, e.g, e.b, luma}
+  float4 nits_rgb[kPoints];        // {n.r, n.g, n.b, 0}
   float partials[kBlocks][kSums];  // the sums of each block (FrameStatsParams::ordered)
 };
 constexpr std::size_t kScratchAt = (sizeof(kernels::FrameCounts) + 255U) / 256U * 256U;
@@ -171,8 +180,8 @@ __device__ Scratch& scratch_of(const FrameStatsParams& p) {
   return *reinterpret_cast<Scratch*>(static_cast<std::byte*>(p.counts) + kScratchAt);
 }
 
-// First pass: luma of each column and row (a positive float compares like its bits), and the maxRGB of each
-// point, which the search for isolated bright points reads back with its eight neighbours.
+// First pass: luma of each column and row (a positive float compares like its bits), and the encoded/nits
+// values of each point, which the second pass reads back directly.
 __global__ void __launch_bounds__(kThreads) frame_stats_trace(FrameStatsParams p) {
   const unsigned q = blockIdx.x * kThreads + threadIdx.x;
   if (q >= kPoints) return;
@@ -180,10 +189,18 @@ __global__ void __launch_bounds__(kThreads) frame_stats_trace(FrameStatsParams p
   const unsigned gx = q % kGw;
   const unsigned gy = q / kGw;
   const Rgb e = encoded(p, gx, gy);
-  const unsigned bits = __float_as_uint(luma_of(e));
+  const float luma = luma_of(e);
+  const unsigned bits = __float_as_uint(luma);
   atomicMax(&scratch.column_max[gx], bits);
-  atomicMax(&scratch.row_max[gy], bits);
-  scratch.maxrgb_grid[q] = maxrgb_of(nits_of(e, p.transfer));
+  // kGw is a multiple of 32: all lanes in a warp share the same row gy.
+  unsigned row_bits = bits;
+#pragma unroll
+  for (int m = 16; m >= 1; m >>= 1) row_bits = max(row_bits, __shfl_xor_sync(0xffffffffU, row_bits, m));
+  if ((threadIdx.x & 31U) == 0U) atomicMax(&scratch.row_max[gy], row_bits);
+  const Rgb n = nits_of(e, p.transfer);
+  scratch.enc_luma[q] = make_float4(e.r, e.g, e.b, luma);
+  scratch.nits_rgb[q] = make_float4(n.r, n.g, n.b, 0.0F);
+  scratch.maxrgb_grid[q] = maxrgb_of(n);
 }
 
 // The frame without the black bars, from the maximum lumas: each block recomputes it (two hundred reads), the
@@ -212,51 +229,15 @@ struct BlockCounts {
   unsigned tallies[4];
 };
 
-// The point of rank q of the frame: its bins, its counts and its sums.
-__device__ void count_point(const FrameStatsParams& p, const float* grid, unsigned q, BlockCounts& c,
-                            float* sums) {
-  const unsigned x0 = c.frame[0], x1 = c.frame[1], y0 = c.frame[2], y1 = c.frame[3];
-  const unsigned fw = x1 - x0, fh = y1 - y0;
-  const bool sdr = p.transfer == 0;
-  const float kr = sdr ? kKr709 : kKr2020;
-  const float kb = sdr ? kKb709 : kKb2020;
-  {
-    const unsigned gx = x0 + q % fw;
-    const unsigned gy = y0 + q / fw;
-    const Rgb e = encoded(p, gx, gy);
-    const float luma = luma_of(e);
-    const Rgb n = nits_of(e, p.transfer);
-    const float maxrgb = maxrgb_of(n);
-    const Rgb n2020 = sdr ? Rgb{kM00 * n.r + kM01 * n.g + kM02 * n.b, kM10 * n.r + kM11 * n.g + kM12 * n.b,
-                                kM20 * n.r + kM21 * n.g + kM22 * n.b}
-                          : n;
-    atomicAdd(&c.hist_luma[bin_of(luma, kLumaBins)], 1U);
-    const float code = p.transfer == 1 ? fmaxf(fmaxf(e.r, e.g), e.b) : pq_inverse_eotf(maxrgb);
-    atomicAdd(&c.hist_maxrgb[bin_of(code, kLinearBins)], 1U);
-    atomicAdd(&c.hist_i[bin_of(ictcp_i(n2020), kLinearBins)], 1U);
-    const unsigned zone = ((gy - y0) * kZoneSide / fh) * kZoneSide + (gx - x0) * kZoneSide / fw;
-    atomicAdd(&c.zone_count[zone], 1U);
-    // Variable index: the zone's sum goes through an unrolled loop (registers, no stack).
-#pragma unroll
-    for (unsigned z = 0U; z < kZoneCount; ++z) {
-      if (z == zone) sums[5U + z] += luma;
-    }
-    atomicAdd(&c.tallies[0], 1U);
-    if (is_skin(e)) atomicAdd(&c.tallies[3], 1U);
-    sums[0] += luma;
-    sums[1] += fmaxf(0.0F, e.b - fmaxf(e.r, e.g));
-    sums[2] += fmaxf(fmaxf(e.r, e.g), e.b) - fminf(fminf(e.r, e.g), e.b);
-    sums[3] += kr * n.r + (1.0F - kr - kb) * n.g + kb * n.b;
-    sums[4] += maxrgb;
-    count_bright_at(grid, gx, gy, x0, y0, x1, y1, c.tallies);
-  }
-}
-
+// Second pass: the point of rank q of the frame for each thread; histograms in shared memory, tallies via
+// warp ballots, and floating sums via warp shuffles + one single barrier before writing to FrameCounts.
 __global__ void __launch_bounds__(kThreads) frame_stats_count(FrameStatsParams p) {
   __shared__ BlockCounts c;
-  __shared__ float reduce[kThreads];
+  __shared__ float warp_partials[kSums][kWarps];
   const Scratch& scratch = scratch_of(p);
   const unsigned tid = threadIdx.x;
+  const unsigned warp = tid >> 5U;
+  const unsigned lane = tid & 31U;
   for (unsigned i = tid; i < kLumaBins; i += kThreads) c.hist_luma[i] = 0U;
   for (unsigned i = tid; i < kLinearBins; i += kThreads) {
     c.hist_maxrgb[i] = 0U;
@@ -266,28 +247,88 @@ __global__ void __launch_bounds__(kThreads) frame_stats_count(FrameStatsParams p
   if (tid < 4U) c.tallies[tid] = 0U;
   if (tid == 0U) frame_bounds(scratch, c.frame);
   __syncthreads();
-  float sums[kSums];
-#pragma unroll
-  for (unsigned s = 0U; s < kSums; ++s) sums[s] = 0.0F;
+
+  const unsigned x0 = c.frame[0], x1 = c.frame[1], y0 = c.frame[2], y1 = c.frame[3];
+  const unsigned fw = x1 - x0, fh = y1 - y0;
   const unsigned q = blockIdx.x * kThreads + tid;
-  if (q < (c.frame[1] - c.frame[0]) * (c.frame[3] - c.frame[2]))
-    count_point(p, scratch.maxrgb_grid, q, c, sums);
-  // Sum of each count over the block, by a tree in shared memory, then over the frame.
+  const bool active = q < fw * fh;
+
+  float s0 = 0.0F, s1 = 0.0F, s2 = 0.0F, s3 = 0.0F, s4 = 0.0F, luma = 0.0F;
+  unsigned zone = kZoneCount;
+  bool bright = false, isolated = false, skin = false;
+
+  if (active) {
+    const unsigned gx = x0 + q % fw;
+    const unsigned gy = y0 + q / fw;
+    const unsigned idx = gy * kGw + gx;
+    const float4 el = scratch.enc_luma[idx];
+    const float4 nr = scratch.nits_rgb[idx];
+    const Rgb e{el.x, el.y, el.z};
+    luma = el.w;
+    const Rgb n{nr.x, nr.y, nr.z};
+    const float maxrgb = scratch.maxrgb_grid[idx];
+    const bool sdr = p.transfer == 0;
+    const float kr = sdr ? kKr709 : kKr2020;
+    const float kb = sdr ? kKb709 : kKb2020;
+    const Rgb n2020 = sdr ? Rgb{kM00 * n.r + kM01 * n.g + kM02 * n.b, kM10 * n.r + kM11 * n.g + kM12 * n.b,
+                                kM20 * n.r + kM21 * n.g + kM22 * n.b}
+                          : n;
+    atomicAdd(&c.hist_luma[bin_of(luma, kLumaBins)], 1U);
+    const float code = p.transfer == 1 ? fmaxf(fmaxf(e.r, e.g), e.b) : pq_inverse_eotf(maxrgb);
+    atomicAdd(&c.hist_maxrgb[bin_of(code, kLinearBins)], 1U);
+    atomicAdd(&c.hist_i[bin_of(ictcp_i(n2020), kLinearBins)], 1U);
+    zone = ((gy - y0) * kZoneSide / fh) * kZoneSide + (gx - x0) * kZoneSide / fw;
+    atomicAdd(&c.zone_count[zone], 1U);
+    skin = is_skin(e);
+    s0 = luma;
+    s1 = fmaxf(0.0F, e.b - fmaxf(e.r, e.g));
+    s2 = fmaxf(fmaxf(e.r, e.g), e.b) - fminf(fminf(e.r, e.g), e.b);
+    s3 = kr * n.r + (1.0F - kr - kb) * n.g + kb * n.b;
+    s4 = maxrgb;
+    bright_flags_at(scratch.maxrgb_grid, gx, gy, x0, y0, x1, y1, bright, isolated);
+  }
+
+  const unsigned b0 = __ballot_sync(0xffffffffU, active);
+  const unsigned b1 = __ballot_sync(0xffffffffU, bright);
+  const unsigned b2 = __ballot_sync(0xffffffffU, isolated);
+  const unsigned b3 = __ballot_sync(0xffffffffU, skin);
+  if (lane == 0U) {
+    if (b0 != 0U) atomicAdd(&c.tallies[0], static_cast<unsigned>(__popc(b0)));
+    if (b1 != 0U) atomicAdd(&c.tallies[1], static_cast<unsigned>(__popc(b1)));
+    if (b2 != 0U) atomicAdd(&c.tallies[2], static_cast<unsigned>(__popc(b2)));
+    if (b3 != 0U) atomicAdd(&c.tallies[3], static_cast<unsigned>(__popc(b3)));
+  }
+
+  // Warp-level reductions for all 21 sums, then one single barrier.
+  const float w0 = ptx::warp_sum_down(s0);
+  const float w1 = ptx::warp_sum_down(s1);
+  const float w2 = ptx::warp_sum_down(s2);
+  const float w3 = ptx::warp_sum_down(s3);
+  const float w4 = ptx::warp_sum_down(s4);
+  if (lane == 0U) {
+    warp_partials[0][warp] = w0;
+    warp_partials[1][warp] = w1;
+    warp_partials[2][warp] = w2;
+    warp_partials[3][warp] = w3;
+    warp_partials[4][warp] = w4;
+  }
+#pragma unroll
+  for (unsigned z = 0U; z < kZoneCount; ++z) {
+    const float wz = ptx::warp_sum_down(zone == z ? luma : 0.0F);
+    if (lane == 0U) warp_partials[5U + z][warp] = wz;
+  }
+  __syncthreads();
+
   auto* out = static_cast<unsigned*>(p.counts);
   auto* out_sums = reinterpret_cast<float*>(out);
+  if (tid < kSums) {
+    float total = 0.0F;
 #pragma unroll
-  for (unsigned s = 0U; s < kSums; ++s) {
-    reduce[tid] = sums[s];
-    __syncthreads();
-    for (unsigned step = kThreads / 2U; step > 0U; step >>= 1U) {
-      if (tid < step) reduce[tid] += reduce[tid + step];
-      __syncthreads();
-    }
-    if (tid == 0U && p.ordered)
-      scratch_of(p).partials[blockIdx.x][s] = reduce[0];
-    else if (tid == 0U && reduce[0] != 0.0F)
-      atomicAdd(&out_sums[s < 5U ? kAtSums + s : kAtZoneSum + (s - 5U)], reduce[0]);
-    __syncthreads();
+    for (unsigned w = 0U; w < kWarps; ++w) total += warp_partials[tid][w];
+    if (p.ordered)
+      scratch_of(p).partials[blockIdx.x][tid] = total;
+    else if (total != 0.0F)
+      atomicAdd(&out_sums[tid < 5U ? kAtSums + tid : kAtZoneSum + (tid - 5U)], total);
   }
   const auto add = [](unsigned* to, unsigned v) {
     if (v != 0U) atomicAdd(to, v);

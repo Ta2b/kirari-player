@@ -52,8 +52,8 @@ std::vector<double> run(const GmflowTransformerNet& net, const Tokens& x) {
 TEST_CASE("Native GMFlow: six blocks at random weights against the same ones in double",
           "[backend_cuda][cuda][gmfss][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
-  // They compare the queries and the keys in 8 bits.
-  constexpr double kNmse = 2e-4;
+  // Queries, keys, cross-query projection and MLP weights use 8-bit Tensor Cores on sm_80+.
+  constexpr double kNmse = 6e-4;
   Network network = gmflow::random_network({1, 4});
   // At the eighth, the whole image, or its quarters once shifted; at the quarter, windows of twelve tokens;
   // then windows of an odd height, those of 1080p at the quarter.

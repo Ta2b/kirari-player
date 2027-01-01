@@ -58,8 +58,9 @@ struct QueryTile {
     scale[1][0] = __uint_as_float(v.z);
     scale[1][1] = __uint_as_float(v.w);
   }
-  // Writes a tile. score: of a query by a key.
-  __device__ __forceinline__ static void write(uint4* tiles, int tile, const Rows& rows, float score) {
+  // Writes a tile. row_score[m][r]: scale factor per row (m=0: rows <16, m=1: >=16; r=0: g, r=1: g+8).
+  __device__ __forceinline__ static void write(uint4* tiles, int tile, const Rows& rows,
+                                               const float (&row_score)[2][2]) {
     const unsigned lane = threadIdx.x & 31;
     uint4* const to = tiles + static_cast<std::int64_t>(tile) * (kPackedBytes / 16);
     float scales[4];
@@ -75,8 +76,8 @@ struct QueryTile {
       both = __hmax2(both, other(both, 2));
       const __half2 by = to_bytes(both), of_row[2] = {low(by, by), high(by, by)};
       const float2 inverse = __half22float2(by);
-      scales[2 * m] = score * ptx::inverse_fast(inverse.x);
-      scales[2 * m + 1] = score * ptx::inverse_fast(inverse.y);
+      scales[2 * m] = row_score[m][0] * ptx::inverse_fast(inverse.x);
+      scales[2 * m + 1] = row_score[m][1] * ptx::inverse_fast(inverse.y);
 #pragma unroll
       for (int c = 0; c < 4; ++c) {
         const auto four = [&](int half, int r) {
@@ -88,6 +89,10 @@ struct QueryTile {
     if (lane % 4 == 0)
       to[kPackedScales + lane / 4] = make_uint4(__float_as_uint(scales[0]), __float_as_uint(scales[1]),
                                                 __float_as_uint(scales[2]), __float_as_uint(scales[3]));
+  }
+  __device__ __forceinline__ static void write(uint4* tiles, int tile, const Rows& rows, float score) {
+    const float same[2][2] = {{score, score}, {score, score}};
+    write(tiles, tile, rows, same);
   }
 };
 

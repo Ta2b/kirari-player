@@ -131,8 +131,9 @@ __device__ __forceinline__ void load_halo(std::uint32_t shared, const Params& p,
     const auto dst = shared + static_cast<std::uint32_t>((pixel * kStride<C> + c) * 2);
     if constexpr (L1Input) {
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
-      asm volatile("cp.async.ca.shared.global [%0], [%1], 16, %2;" ::"r"(dst), "l"(from),
-                   "r"(valid ? 16 : 0));
+      asm volatile("cp.async.ca.shared.global [%0], [%1], 16, %2;\n" ::"r"(dst), "l"(from),
+                   "r"(valid ? 16 : 0)
+                   : "memory");
 #else
       cp_async16(dst, from, valid);  // sm_75: no cp.async, the synchronous copy of native.cuh
 #endif
@@ -197,7 +198,6 @@ __device__ __forceinline__ void store_transform(__half* s, const Params& p,
     const auto base_w = smem_u32(s + kWidth * kHeight * kStride<C>);
     for (int k = tid; k < C * C / 8; k += kWorkers<C>)
       cp_async16(base_w + static_cast<unsigned>(16 * k), p.w1 + k, true);
-    cp_async_wait_all();
   }
   const int g = lane >> 2, t = lane & 3;
 #pragma unroll
@@ -225,6 +225,7 @@ __device__ __forceinline__ void store_transform(__half* s, const Params& p,
         put(at + kWidth * kStride<C>, b.x - d.x - e.x, b.y - d.y - e.y);
       }
   }
+  if constexpr (Gate) cp_async_wait_all();
 }
 
 // Two half-precision words per lane, eight channels apart, become a contiguous uint2. The exchange keeps the

@@ -56,9 +56,9 @@ inline constexpr std::uint32_t kPlaces = 2 * kStreams, kKeyBytes = kTile * 128, 
 inline constexpr std::uint32_t kKeysAt = kPlaces * kTileBytes, kScalesAt = kKeysAt + kPlaces * kKeyBytes,
                                kNormAt = kScalesAt + kPlaces * kScaleBytes, kHalfNormBytes = 2 * 128 * 2,
                                kRelayAt = kNormAt + kHalfNormBytes, kNextAt = kRelayAt + 256;
-// async: kAsync of the card. Without it, the weights of the next queries are read where they are.
+// async: kAsync of the card. On sm_80+, next_weights are packed INT8 (16 KB instead of 32 KB).
 constexpr std::uint32_t attention_bytes(bool self, bool async) {
-  return kNextAt + (self && async ? 128 * 256 : 0);
+  return kNextAt + (self && async ? 128 * 128 : 0);
 }
 
 // --- The relay ---
@@ -139,14 +139,12 @@ class AttentionWarp {
     sit(block_.first);
     ptx::cp_async_wait_all();
     barrier();
-    // Only the end of a pass reads them: they come with the tiles of the second turn.
+    // Only the end of a pass reads them: they come with the tiles of the second turn (16 KB packed INT8).
     if constexpr (kSelf && kAsync)
 #pragma unroll
-      for (unsigned i = 0; i < 8; ++i) {
-        const unsigned row = threadIdx.x / 16 + 16 * i, chunk = threadIdx.x % 16;
-        ptx::cp_async16(swizzled(shared_ + kNextAt + row * 256, row, chunk),
-                        p_.next_weights + row * 16 + chunk, true);
-      }
+      for (unsigned i = 0; i < 4; ++i)
+        ptx::cp_async16(shared_ + kNextAt + (threadIdx.x + i * kThreads) * 16,
+                        p_.next_weights + threadIdx.x + i * kThreads, true);
   }
 
   // gives: its sums go to the block that ends these queries.
@@ -449,43 +447,109 @@ class AttentionWarp {
   // The next queries: the product of the 32 rows that close() has left. The weights are read kAhead ticks
   // ahead: from shared memory, or from the global one, which takes longer.
   __device__ __forceinline__ void leave_queries() {
-    constexpr int kAhead = kAsync ? 1 : 8;
-    const unsigned lane = threadIdx.x & 31, row = (lane & 7) + (lane >> 4) * 8;
-    const std::uint32_t weights = swizzled(shared_ + kNextAt + row * 256, row, lane >> 3 & 1);
-    Operands coming[kAhead];
-    const auto read = [&](std::uint32_t from, int tick) {
-      if constexpr (kAsync) {
-        ptx::ldmatrix4(coming[0].of, (from + static_cast<std::uint32_t>(tick / 8) * 16 * 256) ^
-                                         static_cast<std::uint32_t>(2 * (tick % 8) << 4));
-      } else {
-        const uint4 v = ptx::ldg128(p_.next_weights + tick * 32 + lane);
-        coming[tick % kAhead] = {{v.x, v.y, v.z, v.w}};
-      }
-    };
     Rows q;
 #pragma unroll
     for (int m = 0; m < 2; ++m)
 #pragma unroll
       for (int n = 0; n < 16; ++n) q[m][n][0] = q[m][n][1] = 0;
-    std::uint32_t before = 0U, last = 0U;  // as in compare()
+    if constexpr (kAsync) {
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
+      const unsigned lane = threadIdx.x & 31;
+      const std::uint32_t weights = shared_ + kNextAt + lane * 16;
+      // Quantize a_.o[m][0..15] to INT8 in-place in a_.o[m][0..7] (saves 32 registers vs a copy).
+      float row_score[2][2];
 #pragma unroll
-    for (int tick = 0; tick < kAhead; ++tick) read(weights, tick);
+      for (int m = 0; m < 2; ++m) {
+        __half2 top[2] = {size(a_.o[m][0][0]), size(a_.o[m][0][1])};
 #pragma unroll
-    for (int tick = 0; tick < 64; ++tick) {
-      const int n = tick / 8, k = tick % 8;
-      const Operands now = coming[tick % kAhead];
-      if (tick + kAhead < 64) read(weights ^ pin(before, p_.zero), tick + kAhead);
+        for (int n = 1; n < 16; ++n)
 #pragma unroll
-      for (int half = 0; half < kHalves; ++half)
+          for (int r = 0; r < 2; ++r) top[r] = __hmax2(top[r], size(a_.o[m][n][r]));
+        __half2 both = __hmax2(low(top[0], top[1]), high(top[0], top[1]));
+        both = __hmax2(both, other(both, 1));
+        both = __hmax2(both, other(both, 2));
+        const __half2 by = to_bytes(both), of_row[2] = {low(by, by), high(by, by)};
+        const float2 inv = __half22float2(by);
+        row_score[m][0] = p_.score * ptx::inverse_fast(inv.x);
+        row_score[m][1] = p_.score * ptx::inverse_fast(inv.y);
 #pragma unroll
-        for (int j = 0; j < 2; ++j)
+        for (int k = 0; k < 4; ++k) {
+          const std::uint32_t b0 = bytes(a_.o[m][4 * k + 0][0], a_.o[m][4 * k + 1][0], of_row[0]);
+          const std::uint32_t b1 = bytes(a_.o[m][4 * k + 0][1], a_.o[m][4 * k + 1][1], of_row[1]);
+          const std::uint32_t b2 = bytes(a_.o[m][4 * k + 2][0], a_.o[m][4 * k + 3][0], of_row[0]);
+          const std::uint32_t b3 = bytes(a_.o[m][4 * k + 2][1], a_.o[m][4 * k + 3][1], of_row[1]);
+          a_.o[m][2 * k + 0][0] = b0;
+          a_.o[m][2 * k + 0][1] = b1;
+          a_.o[m][2 * k + 1][0] = b2;
+          a_.o[m][2 * k + 1][1] = b3;
+        }
+      }
+      uint4 coming = ptx::lds128(weights);
+      std::uint32_t before = 0U, last = 0U;
+      constexpr float kUnscale = 1.F / 64.F;
 #pragma unroll
-          for (int m = 0; m < 2; ++m)
-            multiply(q[m][2 * n + j], a_.o[m], k, now.of[2 * j], now.of[2 * j + 1], half);
-      before = last;
-      last = q[1][2 * n + 1][1];
+      for (int n = 0; n < 8; ++n) {
+        std::uint32_t acc[2][2][4] = {};
+#pragma unroll
+        for (int k = 0; k < 4; ++k) {
+          const int tick = 4 * n + k;
+          const uint4 now = coming;
+          if (tick < 31)
+            coming =
+                ptx::lds128((weights + static_cast<std::uint32_t>((tick + 1) * 512)) ^ pin(before, p_.zero));
+          const std::uint32_t a0[4] = {a_.o[0][2 * k + 0][0], a_.o[0][2 * k + 0][1], a_.o[0][2 * k + 1][0],
+                                       a_.o[0][2 * k + 1][1]};
+          const std::uint32_t a1[4] = {a_.o[1][2 * k + 0][0], a_.o[1][2 * k + 0][1], a_.o[1][2 * k + 1][0],
+                                       a_.o[1][2 * k + 1][1]};
+          ptx::mma_s8(acc[0][0], a0, now.x, now.y);
+          ptx::mma_s8(acc[0][1], a0, now.z, now.w);
+          ptx::mma_s8(acc[1][0], a1, now.x, now.y);
+          ptx::mma_s8(acc[1][1], a1, now.z, now.w);
+          before = last;
+          last = acc[1][1][3];
+        }
+#pragma unroll
+        for (int m = 0; m < 2; ++m)
+#pragma unroll
+          for (int j = 0; j < 2; ++j) {
+            q[m][2 * n + j][0] = as_word(__floats2half2_rn(
+                static_cast<float>(static_cast<int>(acc[m][j][0])) * kUnscale,
+                static_cast<float>(static_cast<int>(acc[m][j][1])) * kUnscale));
+            q[m][2 * n + j][1] = as_word(__floats2half2_rn(
+                static_cast<float>(static_cast<int>(acc[m][j][2])) * kUnscale,
+                static_cast<float>(static_cast<int>(acc[m][j][3])) * kUnscale));
+          }
+      }
+      QueryTile::write(p_.next, mine_.query, q, row_score);
+#endif
+    } else {
+      constexpr int kAhead = 8;
+      const unsigned lane = threadIdx.x & 31;
+      Operands coming[kAhead];
+      const auto read = [&](int tick) {
+        const uint4 v = ptx::ldg128(p_.next_weights + tick * 32 + lane);
+        coming[tick % kAhead] = {{v.x, v.y, v.z, v.w}};
+      };
+      std::uint32_t before = 0U, last = 0U;
+#pragma unroll
+      for (int tick = 0; tick < kAhead; ++tick) read(tick);
+#pragma unroll
+      for (int tick = 0; tick < 64; ++tick) {
+        const int n = tick / 8, k = tick % 8;
+        const Operands now = coming[tick % kAhead];
+        if (tick + kAhead < 64) read(tick + kAhead);
+#pragma unroll
+        for (int half = 0; half < kHalves; ++half)
+#pragma unroll
+          for (int j = 0; j < 2; ++j)
+#pragma unroll
+            for (int m = 0; m < 2; ++m)
+              multiply(q[m][2 * n + j], a_.o[m], k, now.of[2 * j], now.of[2 * j + 1], half);
+        before = last;
+        last = q[1][2 * n + 1][1];
+      }
+      QueryTile::write(p_.next, mine_.query, q, p_.score);
     }
-    QueryTile::write(p_.next, mine_.query, q, p_.score);
   }
 
   const AttentionParams& p_;

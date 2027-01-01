@@ -344,6 +344,71 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest(Inges
   store_rgb(p, x, y, rgb_at(p, x, y));
 }
 
+// Single-pass fused 4:2:0 chroma resampling + YUV->RGB conversion in shared memory: eliminates the
+// intermediate chroma_rows VRAM round-trip of ingest_chroma_rows + ingest on the common same-size path.
+constexpr int kFusedW = 32;
+constexpr int kFusedH = 16;
+constexpr int kFusedTY = 8;
+constexpr int kMaxFusedYTaps = 12;
+constexpr int kMaxFusedCy = 24;
+
+__global__ void __launch_bounds__(kFusedW* kFusedTY) ingest_420_fused(IngestParams p) {
+  __shared__ float2 tile[kMaxFusedCy][kFusedW];
+  __shared__ int cy_range[2];
+  const int x0 = static_cast<int>(blockIdx.x) * kFusedW;
+  const int y0 = static_cast<int>(blockIdx.y) * kFusedH;
+  const int y_last = min(y0 + kFusedH, p.height) - 1;
+  const int tx = static_cast<int>(threadIdx.x);
+  const int ty = static_cast<int>(threadIdx.y);
+  if (ty == 0 && tx < 16) {
+    const int yr = min(y0 + tx, y_last);
+    int lo = p.y_start[yr];
+    int hi = lo;
+#pragma unroll
+    for (int m = 8; m >= 1; m >>= 1) {
+      lo = min(lo, __shfl_xor_sync(0x0000ffffU, lo, m));
+      hi = max(hi, __shfl_xor_sync(0x0000ffffU, hi, m));
+    }
+    if (tx == 0) {
+      cy_range[0] = lo;
+      cy_range[1] = hi + p.y_taps;
+    }
+  }
+  __syncthreads();
+  const int cy_first = cy_range[0];
+  const int num_cy = min(cy_range[1] - cy_first, kMaxFusedCy);
+  const int x = x0 + tx;
+  if (x < p.width) {
+    for (int r = ty; r < num_cy; r += kFusedTY) {
+      tile[r][tx] = chroma_row(p, x, mirror_index(cy_first + r, p.chroma_height));
+    }
+  }
+  __syncthreads();
+  if (x >= p.width) return;
+  const float kg = 1.0F - p.kr - p.kb;
+  const float rc = 2.0F * (1.0F - p.kr);
+  const float bc = 2.0F * (1.0F - p.kb);
+  const float g_cb = (2.0F * p.kb * (1.0F - p.kb)) / kg;
+  const float g_cr = (2.0F * p.kr * (1.0F - p.kr)) / kg;
+#pragma unroll 1
+  for (int y = y0 + ty; y <= y_last; y += kFusedTY) {
+    const float* w = p.y_weights + static_cast<std::size_t>(y) * static_cast<std::size_t>(p.y_taps);
+    const int base = p.y_start[y] - cy_first;
+    float cb_raw = 0.0F;
+    float cr_raw = 0.0F;
+#pragma unroll 1
+    for (int j = 0; j < p.y_taps; ++j) {
+      const float2 v = tile[base + j][tx];
+      cb_raw += w[j] * v.x;
+      cr_raw += w[j] * v.y;
+    }
+    const float luma = (sample(p.luma, p.luma_pitch, x, y, p.sixteen_bits) - p.yoff) / p.yscale;
+    const float cb = (cb_raw - p.coff) / p.cscale;
+    const float cr = (cr_raw - p.coff) / p.cscale;
+    store_rgb(p, x, y, make_float3(luma + rc * cr, luma - (g_cb * cb + g_cr * cr), luma + bc * cb));
+  }
+}
+
 // At the image's size, debanded in the same pass: the five points of the debanding cross (deband_kernels.cuh)
 // are converted here, rounded to FP16 as if they had been written by ingest then read back by deband; no more
 // work buffer or second pass. Heavy kernel (5 rgb_at).
@@ -498,6 +563,17 @@ cudaError_t launch_ingest(const IngestParams& given, cudaStream_t stream) {
   IngestParams params = given;
   const bool same = params.out_width == params.width && params.out_height == params.height;
   if (!params.deband || !same) params.chroma_full = nullptr;
+  if (same && !params.deband && params.chroma_layout == kChroma420 && params.y_taps <= kMaxFusedYTaps &&
+      params.chroma_height * 2 >= params.height - 1 && params.chroma_height * 2 <= params.height + 2) {
+    if (params.x_start == nullptr || params.x_weights == nullptr || params.x_taps < 1 ||
+        params.y_start == nullptr || params.y_weights == nullptr || params.y_taps < 1 ||
+        params.chroma_width < 1 || params.chroma_height < 1)
+      return cudaErrorInvalidValue;
+    const dim3 tiles(static_cast<unsigned>((params.width + kFusedW - 1) / kFusedW),
+                     static_cast<unsigned>((params.height + kFusedH - 1) / kFusedH));
+    ingest_420_fused<<<tiles, dim3(kFusedW, kFusedTY), 0, stream>>>(params);
+    return cudaGetLastError();
+  }
   const dim3 out = grid_for(params.out_width, params.out_height);
   if (const cudaError_t e = launch_chroma(params, stream); e != cudaSuccess) return e;
   if (same) {
