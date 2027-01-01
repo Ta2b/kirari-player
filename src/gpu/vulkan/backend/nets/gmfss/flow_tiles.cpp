@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <span>
 
 #include "gpu/vulkan/backend/device/matrix_lanes.h"
@@ -146,6 +149,27 @@ void put_blocks(Halves& to, std::span<const float> matrix) {
 void put_values(Halves& to, std::span<const float> values) {
   for (const float v : values) to.push_back(float_to_half(v));
 }
+void put_floats(Halves& to, std::span<const float> values) {
+  for (const float v : values) {
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &v, sizeof(bits));
+    to.push_back(static_cast<std::uint16_t>(bits & 0xFFFFU));
+    to.push_back(static_cast<std::uint16_t>(bits >> 16U));
+  }
+}
+template <class Value>
+void put_byte_block(Halves& to, const std::array<float, kSide>& inv_scales, const Value& value) {
+  for (std::size_t row = 0; row < kSide; ++row) {
+    const float inv = inv_scales[row];
+    const auto q = [&](std::size_t column) {
+      return static_cast<std::uint8_t>(static_cast<std::int8_t>(
+          std::clamp<int>(static_cast<int>(std::lround(value(row, column) * inv)), -127, 127)));
+    };
+    for (std::size_t column = 0; column < kSide; column += 2) {
+      to.push_back(static_cast<std::uint16_t>(q(column) | (static_cast<std::uint16_t>(q(column + 1)) << 8U)));
+    }
+  }
+}
 
 }  // namespace
 
@@ -173,6 +197,47 @@ Halves mlp_blocks(const onnx::GmflowMlpLayer& layer) {
       put_block(out, [&](std::size_t row, std::size_t column) {
         return layer.w2[(o + row) * kHidden + unit + column];
       });
+  }
+  put_values(out, layer.gamma);
+  put_values(out, layer.beta);
+  return out;
+}
+
+Halves mlp_byte_blocks(const onnx::GmflowMlpLayer& layer) {
+  constexpr std::size_t kHidden = kTiledHidden;
+  constexpr std::size_t kSliceLines = 420;  // 256 W1 + 128 W2 + 4 scale_w1 + 32 scale_w2 (uvec4 lines)
+  Halves out;
+  out.reserve((kHidden / kSide * kSliceLines + 32) * 8);
+  for (std::size_t unit = 0; unit < kHidden; unit += kSide) {
+    std::array<float, kSide> scale_w1{}, inv_w1{};
+    for (std::size_t r = 0; r < kSide; ++r) {
+      float max_abs = 1.0F / 256.0F;
+      const std::size_t base = (unit + r) * 2 * kChannels;
+      for (std::size_t c = 0; c < 2 * kChannels; ++c) max_abs = std::max(max_abs, std::abs(layer.w1[base + c]));
+      scale_w1[r] = max_abs / 127.0F;
+      inv_w1[r] = 127.0F / max_abs;
+    }
+    for (std::size_t i = 0; i < 2 * kChannels; i += kSide)
+      put_byte_block(out, inv_w1, [&](std::size_t row, std::size_t column) {
+        return layer.w1[(unit + row) * 2 * kChannels + i + column];
+      });
+    std::array<float, kChannels> scale_w2{}, inv_w2{};
+    for (std::size_t o = 0; o < kChannels; ++o) {
+      float max_abs = 1.0F / 256.0F;
+      const std::size_t base = o * kHidden + unit;
+      for (std::size_t c = 0; c < kSide; ++c) max_abs = std::max(max_abs, std::abs(layer.w2[base + c]));
+      scale_w2[o] = max_abs / 127.0F;
+      inv_w2[o] = 127.0F / max_abs;
+    }
+    for (std::size_t o = 0; o < kChannels; o += kSide) {
+      std::array<float, kSide> inv_slice{};
+      for (std::size_t r = 0; r < kSide; ++r) inv_slice[r] = inv_w2[o + r];
+      put_byte_block(out, inv_slice, [&](std::size_t row, std::size_t column) {
+        return layer.w2[(o + row) * kHidden + unit + column];
+      });
+    }
+    put_floats(out, scale_w1);
+    put_floats(out, scale_w2);
   }
   put_values(out, layer.gamma);
   put_values(out, layer.beta);

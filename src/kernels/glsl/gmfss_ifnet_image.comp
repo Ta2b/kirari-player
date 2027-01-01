@@ -8,7 +8,7 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;  // two pixels of a row each
 
-layout(std430, binding = 0) writeonly buffer Image { uint v[]; } image;  // three planes, halves by pairs
+layout(std430, binding = 0) writeonly restrict buffer Image { uint v[]; } image;  // three planes, halves by pairs
 #define KIRARI_SAMPLED_AT 1
 #include "gmfss_ifnet.glsl"
 // Of the last block, a texel per pixel.

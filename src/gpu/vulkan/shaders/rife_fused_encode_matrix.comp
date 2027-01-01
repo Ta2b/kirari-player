@@ -33,12 +33,12 @@ layout(constant_id = 1) const uint SPLIT = 1;   // subgroups that share the laye
 layout(constant_id = 2) const uint B_COLS = 0;  // 1: the tiles of the weights stored in columns
 
 // The image, three planes of halves.
-layout(std430, binding = 0) readonly buffer Image { float16_t v[]; } image_planes;
+layout(std430, binding = 0) readonly restrict buffer Image { float16_t v[]; } image_planes;
 // The tiles of the weights, [input][output]: two for the first layer, whose inputs are the 27 values of its window,
 // then five that count for nothing; nine for each of the next two, by taps; four for the last one, by features.
-layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 1) readonly restrict buffer Weights { float16_t v[]; } weights;
 // The biases of the four layers, then the slope of the LeakyRelu, between 0 and 1.
-layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 2) readonly restrict buffer Bias { float v[]; } bias;
 layout(r32ui, binding = 3) writeonly uniform uimage2D colors;  // read back as A2B10G10R10
 layout(rgba16f, binding = 4) writeonly uniform image2D encoding;
 #define KIRARI_FIRST_AT 5

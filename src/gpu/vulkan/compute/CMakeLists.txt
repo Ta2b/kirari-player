@@ -137,6 +137,7 @@ kirari_add_spirv(kirari_vk_compute
   # On RDNA 4: queries and keys compared in 8 bits.
     "gmflow_attention_columns_bytes|${glsl}/gmflow_attention_columns.comp|KIRARI_KEY_BYTES"
     "gmflow_global_columns_bytes|${glsl}/gmflow_global_columns.comp|KIRARI_KEY_BYTES"
+    "gmflow_mlp_columns_bytes|${glsl}/gmflow_mlp_columns.comp|KIRARI_MLP_BYTES"
   # GMFSS splat with the native atomic float addition (VK_EXT_shader_atomic_float).
     "gmfss_splat_atomic|${glsl}/gmfss_splat.comp|KIRARI_ATOMIC_FLOAT"
     "gmfss_splat_atomic_f16|${glsl}/gmfss_splat.comp|KIRARI_ATOMIC_FLOAT,KIRARI_TENSOR_F16"

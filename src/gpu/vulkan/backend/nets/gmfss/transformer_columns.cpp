@@ -91,7 +91,7 @@ Done ColumnTransformer::take(VkContext& context, MemoryAllocator& memory, const 
     if (attention.layers[2 * block + 1].shifted != shifted_[block])
       return refuse(RefusalCode::ModelMismatch, "GMFlow on matrix units: two cuts in a block");
     if (bytes_) all.add(centres_[block], gmflow::halves_of(attention.centres[block]));
-    all.add(mlp_[block], gmflow::mlp_blocks(mlp.layers[block]));
+    all.add(mlp_[block], bytes_ ? gmflow::mlp_byte_blocks(mlp.layers[block]) : gmflow::mlp_blocks(mlp.layers[block]));
     mlp_epsilon_[block] = mlp.layers[block].epsilon;
   }
   gmflow::add_tables(all, scales_, sizes, shifted_, kQueryTiles, gmflow::KeysBy::Tokens);
@@ -134,7 +134,7 @@ Done ColumnTransformer::record(Recorder& recorder, PipelineCache& pipelines, std
     attention(2 * block, zones.tokens, zones.turned, false);
     attention(2 * block + 1, zones.turned, zones.message, true);
     const BufferView& places = s.moves(shifted_, block);
-    chain.reach("gmflow_mlp_columns", std::array<std::uint32_t, 1>{held_},
+    chain.reach(bytes_ ? "gmflow_mlp_columns_bytes" : "gmflow_mlp_columns", std::array<std::uint32_t, 1>{held_},
                 Reached{.reads = std::array{zones.turned, zones.message, mlp_[block], places},
                         .writes = std::array{zones.tokens}},
                 MlpPush{.tokens = at(zones.turned),

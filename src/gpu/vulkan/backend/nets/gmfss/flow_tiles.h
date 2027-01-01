@@ -38,6 +38,7 @@ Halves global_tiles(const onnx::GmflowPropagation& projections);
 // bias.
 Halves attention_blocks(const onnx::GmflowAttentionLayer& layer, float scale);
 Halves mlp_blocks(const onnx::GmflowMlpLayer& layer);
+Halves mlp_byte_blocks(const onnx::GmflowMlpLayer& layer);
 Halves global_blocks(const onnx::GmflowPropagation& projections);
 
 // The groups' work in an attention, the longest regions first: the first tile of queries, how many (queries

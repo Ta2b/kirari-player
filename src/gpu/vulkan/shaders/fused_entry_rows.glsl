@@ -28,9 +28,9 @@ layout(constant_id = 5) const uint B_COLS = 0;  // 1: the tiles of the weights s
 layout(std430, binding = 1) writeonly buffer Head { float16_t v[]; } head;
 layout(std430, binding = 1) writeonly buffer Head4 { uvec4 v[]; } head4;
 // The tiles of the weights: [tap][input channels / 16][output channels / 16].
-layout(std430, binding = 2) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 2) readonly restrict buffer Weights { float16_t v[]; } weights;
 // The biases, sixteen times, a row after the other, then the slope of the LeakyRelu, between 0 and 1.
-layout(std430, binding = 3) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 3) readonly restrict buffer Bias { float v[]; } bias;
 
 const uint COLUMNS = gl_WorkGroupSize.x / (32u * SHARES);  // tiles of sixteen columns of a strip
 const uint ACROSS = 16u * COLUMNS;

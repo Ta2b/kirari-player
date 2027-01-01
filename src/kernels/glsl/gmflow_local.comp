@@ -14,12 +14,12 @@ layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(constant_id = 0) const bool kPropagation = false;
 
-layout(std430, binding = 0) readonly buffer Tokens { uvec4 v[]; } tokens;  // a, b, b onto a, a onto b
-layout(std430, binding = 1) writeonly buffer Out { vec2 v[]; } result;
-layout(std430, binding = 2) readonly buffer Flow { vec2 v[]; } flow;
+layout(std430, binding = 0) readonly restrict buffer Tokens { uvec4 v[]; } tokens;  // a, b, b onto a, a onto b
+layout(std430, binding = 1) writeonly restrict buffer Out { vec2 v[]; } result;
+layout(std430, binding = 2) readonly restrict buffer Flow { vec2 v[]; } flow;
 // The queries' matrix, their bias, then what the bias of the keys adds to the scores: the weights of the
 // token's 128 channels and, on one more line, a constant.
-layout(std430, binding = 3) readonly buffer Weights { uvec4 v[]; } weights;
+layout(std430, binding = 3) readonly restrict buffer Weights { uvec4 v[]; } weights;
 
 layout(push_constant) uniform Push {
   uint width;

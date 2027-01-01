@@ -38,15 +38,15 @@ const uint IMAGE_STEPS = 7u;  // 2 × 2 values of three planes at nine places
 const uint READS = 27u;       // of a lane: two of these values each
 const uint STEPS = IMAGE_STEPS + SOURCES * KT;
 
-layout(std430, binding = 0) readonly buffer Image { uint v[]; } image;  // two values of a row of a plane
+layout(std430, binding = 0) readonly restrict buffer Image { uint v[]; } image;  // two values of a row of a plane
 // Tiles of 16 × 16 by rows of outputs, [sixteen of outputs][step].
-layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
-layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
-layout(std430, binding = 3) writeonly buffer Dst4 { uvec4 v[]; } dst4;
+layout(std430, binding = 1) readonly restrict buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 2) readonly restrict buffer Bias { float v[]; } bias;
+layout(std430, binding = 3) writeonly restrict buffer Dst4 { uvec4 v[]; } dst4;
 #if KIRARI_ENDS_SOURCES == 3
-layout(std430, binding = 4) readonly buffer First4 { uvec4 v[]; } first4;
-layout(std430, binding = 5) readonly buffer Second4 { uvec4 v[]; } second4;
-layout(std430, binding = 6) readonly buffer Third4 { uvec4 v[]; } third4;
+layout(std430, binding = 4) readonly restrict buffer First4 { uvec4 v[]; } first4;
+layout(std430, binding = 5) readonly restrict buffer Second4 { uvec4 v[]; } second4;
+layout(std430, binding = 6) readonly restrict buffer Third4 { uvec4 v[]; } third4;
 uvec4 source4(const uint k, uint at) { return k == 0u ? first4.v[at] : k == 1u ? second4.v[at] : third4.v[at]; }
 #else
 uvec4 source4(const uint k, uint at) { return uvec4(0u); }

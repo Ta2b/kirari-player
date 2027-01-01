@@ -10,9 +10,9 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-layout(std430, binding = 0) readonly buffer ImageA { KIRARI_TENSOR v[]; } a;
-layout(std430, binding = 1) readonly buffer ImageB { KIRARI_TENSOR v[]; } b;
-layout(std430, binding = 2) writeonly buffer Result { float v[]; } result;
+layout(std430, binding = 0) readonly restrict buffer ImageA { KIRARI_TENSOR v[]; } a;
+layout(std430, binding = 1) readonly restrict buffer ImageB { KIRARI_TENSOR v[]; } b;
+layout(std430, binding = 2) writeonly restrict buffer Result { float v[]; } result;
 
 layout(push_constant) uniform Push {
   uint width;

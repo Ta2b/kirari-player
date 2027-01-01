@@ -23,11 +23,11 @@ layout(constant_id = 0) const uint C = 64u;  // channels, by sixteens
 const uint SIXTEENS = C / 16u, LINES = C / 8u;
 
 // Eight channels of a point, Nhwc16.
-layout(std430, binding = 0) readonly buffer X { uvec4 v[]; } x;
+layout(std430, binding = 0) readonly restrict buffer X { uvec4 v[]; } x;
 // P: tiles of 16 × 16 by rows, [sixteen outputs][sixteen inputs].
-layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 1) readonly restrict buffer Weights { float16_t v[]; } weights;
 layout(std430, binding = 2) readonly buffer Taps { uvec4 v[]; } taps;  // [tap of D, then b][eight channels]
-layout(std430, binding = 3) writeonly buffer Y { uvec4 v[]; } y_out;
+layout(std430, binding = 3) writeonly restrict buffer Y { uvec4 v[]; } y_out;
 layout(push_constant) uniform Push {
   uint images;
   uint height;

@@ -21,9 +21,9 @@ layout(constant_id = 0) const uint ROWS = 64;     // of the product
 layout(constant_id = 1) const uint TERMS = 32;    // of its sums
 layout(constant_id = 2) const uint COLUMNS = 64;  // both multiples of four
 
-layout(std430, binding = 0) readonly buffer Lhs { uvec2 v[]; } lhs;  // four values
-layout(std430, binding = 1) readonly buffer Rhs { uvec2 v[]; } rhs;
-layout(std430, binding = 2) writeonly buffer Product { uvec2 v[]; } dst;
+layout(std430, binding = 0) readonly restrict buffer Lhs { uvec2 v[]; } lhs;  // four values
+layout(std430, binding = 1) readonly restrict buffer Rhs { uvec2 v[]; } rhs;
+layout(std430, binding = 2) writeonly restrict buffer Product { uvec2 v[]; } dst;
 
 layout(push_constant) uniform Push {
   TDesc a;

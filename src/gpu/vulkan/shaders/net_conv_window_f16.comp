@@ -54,10 +54,10 @@ const uint WINDOW = ((ROWS - 1u) * SH + KH) * ACROSS;  // its pixels
 const uint SUMS = ROWS * PHASES;
 
 // [input channels / 16][phase][tap][output channels / 16], tiles of 16 outputs × 16 inputs
-layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 1) readonly restrict buffer Weights { float16_t v[]; } weights;
 // 16 identical rows: the bias of the output channels.
-layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
-layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } source;
+layout(std430, binding = 2) readonly restrict buffer Bias { float v[]; } bias;
+layout(std430, binding = 0) readonly restrict buffer Source { uvec4 v[]; } source;
 // The tensors, by eight channels.
 layout(std430, binding = 4) readonly buffer Res { uvec4 v[]; } res;
 layout(std430, binding = 5) writeonly buffer Dst { uvec4 v[]; } dst;

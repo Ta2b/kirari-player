@@ -21,12 +21,12 @@ layout(local_size_x = 256) in;
 
 // The sums of the 48 fixed channels, bias included: [output row][column, with a stride of the width rounded to
 // 16][48].
-layout(std430, binding = 1) buffer Cache { float v[]; } cache;
-layout(std430, binding = 2) writeonly buffer Out { uvec4 v[]; } head;  // 48 channels: 6 × 16 bytes per pixel
+layout(std430, binding = 1) restrict buffer Cache { float v[]; } cache;
+layout(std430, binding = 2) writeonly restrict buffer Out { uvec4 v[]; } head;  // 48 channels: 6 × 16 bytes per pixel
 // B: [tap ky·3 + kx][channel, 112, in the order of the slices][output, 48] in float16 (drba_glue_conv_matrix).
-layout(std430, binding = 3) readonly buffer Weights { float16_t w[]; } weights;
+layout(std430, binding = 3) readonly restrict buffer Weights { float16_t w[]; } weights;
 // The 48 biases repeated over 16 rows (the starting sums), then the LeakyRelu's negative slope.
-layout(std430, binding = 4) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 4) readonly restrict buffer Bias { float v[]; } bias;
 #define KIRARI_SAMPLED_AT 5
 #include "drba_fused_glue.glsl"
 

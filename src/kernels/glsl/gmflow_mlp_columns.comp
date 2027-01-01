@@ -9,6 +9,20 @@
 #extension GL_GOOGLE_include_directive : require
 #define KIRARI_SHARED_LINES 1536  // two slices of weights
 #include "gmflow_columns.glsl"
+#ifdef KIRARI_MLP_BYTES
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#define KEY coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
+#define QUERY coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
+#define SCORES coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+const uint kBytePlace = 420u, kScaleW1At = 384u, kScaleW2At = 388u;
+void put_words(uint line, uvec4 v) {
+  places[2u * line] = v.xy;
+  places[2u * line + 1u] = v.zw;
+}
+uvec4 words(uint line) {
+  return uvec4(places[2u * line], places[2u * line + 1u]);
+}
+#endif
 
 layout(push_constant) uniform Push {
   Lines tokens;   // x, by rows of sixteen lines
@@ -32,6 +46,77 @@ float gelu(float v) {
 void main() {
   const uint id = gl_LocalInvocationID.x;
   const uint row = (gl_WorkGroupID.x * kSubgroups + gl_SubgroupID) * 16u;
+#ifdef KIRARI_MLP_BYTES
+  // INT8 16x16x16 s8->s32 MLP path for RDNA 4 (kColumns == true).
+  uvec4 next0, next1;
+#define ASK(slice)                                                                   \
+  {                                                                                  \
+    next0 = pc.weights.v[(slice) * kBytePlace + id];                                 \
+    if (id < kBytePlace - kLanes) next1 = pc.weights.v[(slice) * kBytePlace + kLanes + id]; \
+  }
+#define PUT(place)                                                                   \
+  {                                                                                  \
+    put_words((place) * kBytePlace + id, next0);                                     \
+    if (id < kBytePlace - kLanes) put_words((place) * kBytePlace + kLanes + id, next1); \
+  }
+  ASK(0u)
+  PUT(0u)
+  ASK(1u)
+  float in_f[16][8];
+  EACH(k, 8u) {
+    line_values(pc.tokens.v[(row + column()) * 16u + 2u * k + lower_half()], in_f[k]);
+    line_values(pc.message.v[(row + column()) * 16u + 2u * k + lower_half()], in_f[8u + k]);
+  }
+  float largest_in = 1.0 / 256.0;
+  EACH(k, 16u) EACH(e, 8u) largest_in = max(largest_in, abs(in_f[k][e]));
+  largest_in = max(largest_in, other_half(largest_in));
+  const float by_in = largest_in / 127.0, to_in = 127.0 / largest_in;
+  QUERY inputs[16];
+  EACH(k, 16u) {
+    inputs[k] = QUERY(int8_t(0));
+    EACH(e, 8u) inputs[k][e] = int8_t(int(roundEven(in_f[k][e] * to_in)));
+  }
+  float mixed[8][8];
+  EACH(n, 8u) EACH(e, 8u) mixed[n][e] = 0.0;
+  barrier();
+  [[dont_unroll]] for (uint slice = 0u; slice < kSlices; ++slice) {
+    if (slice + 1u < kSlices) PUT((slice + 1u) & 1u)
+    ASK(min(slice + 2u, kSlices - 1u))
+    const uint place = (slice & 1u) * kBytePlace;
+    SCORES hidden = SCORES(0);
+    EACH(k, 16u) {
+      KEY w1;
+      coopMatLoad(w1, places, 2u * (place + k * 16u), 2, BY_ROWS);
+      hidden = coopMatMulAdd(w1, inputs[k], hidden);
+    }
+    const vec4 sw1_0 = uintBitsToFloat(words(place + kScaleW1At + 2u * lower_half()));
+    const vec4 sw1_1 = uintBitsToFloat(words(place + kScaleW1At + 1u + 2u * lower_half()));
+    float units[8];
+    EACH(j, 4u) {
+      units[j] = gelu(float(hidden[j]) * (by_in * sw1_0[j]));
+      units[4u + j] = gelu(float(hidden[4u + j]) * (by_in * sw1_1[j]));
+    }
+    float largest_a = 1.0 / 256.0;
+    EACH(e, 8u) largest_a = max(largest_a, abs(units[e]));
+    largest_a = max(largest_a, other_half(largest_a));
+    const float by_a = largest_a / 127.0, to_a = 127.0 / largest_a;
+    QUERY active_ = QUERY(int8_t(0));
+    EACH(e, 8u) active_[e] = int8_t(int(roundEven(units[e] * to_a)));
+    EACH(n, 8u) {
+      KEY w2;
+      coopMatLoad(w2, places, 2u * (place + (16u + n) * 16u), 2, BY_ROWS);
+      const SCORES part = coopMatMulAdd(w2, active_, SCORES(0));
+      const vec4 sw2_0 = uintBitsToFloat(words(place + kScaleW2At + 4u * n + 2u * lower_half()));
+      const vec4 sw2_1 = uintBitsToFloat(words(place + kScaleW2At + 4u * n + 2u * lower_half() + 1u));
+      EACH(j, 4u) {
+        mixed[n][j] += float(part[j]) * (by_a * sw2_0[j]);
+        mixed[n][4u + j] += float(part[4u + j]) * (by_a * sw2_1[j]);
+      }
+    }
+    barrier();
+  }
+  const uint weights_tail = kSlices * kBytePlace;
+#else
   uvec4 next[kLinesEach];
 #define ASK(slice) EACH(i, kLinesEach) next[i] = pc.weights.v[(slice) * kPlace + id + kLanes * i];
 #define PUT(place) EACH(i, kLinesEach) put_line((place) * kPlace + kLanes * i + (id & ~31u), id & 31u, next[i]);
@@ -66,13 +151,15 @@ void main() {
 
   float mixed[8][8];
   EACH(n, 8u) halves_out(outputs[n], mixed[n]);
+  const uint weights_tail = kSlices * kPlace;
+#endif
   const vec2 norm = norm_of(mixed, pc.epsilon);
   const uint to = pc.places.v[row + column()];
   if (to == kNowhere) return;
   EACH(n, 8u) {
     const uint line = 2u * n + lower_half();
     pc.result.v[to * 16u + line] =
-        normed(mixed[n], norm, pc.weights.v[kSlices * kPlace + line], pc.weights.v[kSlices * kPlace + 16u + line],
+        normed(mixed[n], norm, pc.weights.v[weights_tail + line], pc.weights.v[weights_tail + 16u + line],
                pc.tokens.v[(row + column()) * 16u + line]);
   }
 }

@@ -35,19 +35,19 @@ layout(constant_id = 4) const uint FEEDERS = 1;  // 1 or 2
 layout(constant_id = 5) const uint SPREAD = 1;   // texels of an encoding per point of X, each way, for the fixed part
 
 // The sums of the fixed part in float16: [sixteen channels][strip][row][lane], each lane's own eight.
-layout(std430, binding = 1) buffer Kept { uvec4 v[]; } kept;
+layout(std430, binding = 1) restrict buffer Kept { uvec4 v[]; } kept;
 // The output, COUT halves per pixel.
 #ifdef KIRARI_MATRIX_EMULATED
-layout(std430, binding = 2) writeonly buffer Head { uint v[]; } head;
+layout(std430, binding = 2) writeonly restrict buffer Head { uint v[]; } head;
 #else
-layout(std430, binding = 2) writeonly buffer Head { uvec2 v[]; } head;
+layout(std430, binding = 2) writeonly restrict buffer Head { uvec2 v[]; } head;
 #endif
 // Tiles of 16 × 16 in the order of the lanes: [sixteen outputs][tap][sixteen channels of X], the outputs of a tile
 // numbered as channel_of says.
 layout(std430, binding = 3) readonly buffer Weights { float16_t v[]; } weights;
 layout(std430, binding = 3) readonly buffer WeightLanes { uvec4 v[]; } weight_lanes;
 // The biases of the channels, then the slope of the LeakyRelu, between 0 and 1.
-layout(std430, binding = 4) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 4) readonly restrict buffer Bias { float v[]; } bias;
 #define KIRARI_SAMPLED_AT 5
 #include "drba_fused_glue.glsl"
 

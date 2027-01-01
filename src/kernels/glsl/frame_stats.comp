@@ -10,8 +10,8 @@
 
 layout(local_size_x = 256) in;
 
-layout(std430, binding = 0) readonly buffer Rgb { KIRARI_TENSOR v[]; } rgb;
-layout(std430, binding = 1) writeonly buffer Counts { uint v[]; } counts;
+layout(std430, binding = 0) readonly restrict buffer Rgb { KIRARI_TENSOR v[]; } rgb;
+layout(std430, binding = 1) writeonly restrict buffer Counts { uint v[]; } counts;
 
 layout(push_constant) uniform Push {
   uint width;

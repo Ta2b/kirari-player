@@ -73,10 +73,10 @@ const uint OUTPUT_Q = (GATE == 1u ? GATE_ROWS * TILE_W : 1u) * GROUP_NT * MATRIX
 const uint BIAS_ROW = (1u + GATE) * NT * 16u;
 
 // The transformed weights, then the tiles of W1: [input channels / 16][output channels / 16].
-layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 1) readonly restrict buffer Weights { float16_t v[]; } weights;
 // 16 identical rows: the bias of the Conv, padded to NT × 16, then b1.
-layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
-layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
+layout(std430, binding = 2) readonly restrict buffer Bias { float v[]; } bias;
+layout(std430, binding = 3) readonly restrict buffer Slope { float v[]; } slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
 // The same by eight channels (GATE).

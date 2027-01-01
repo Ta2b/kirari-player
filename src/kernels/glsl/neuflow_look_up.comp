@@ -20,13 +20,13 @@ const float kScale = 0.08838834764831845;  // 1 / √128
 const uint kContext = 64u, kLast = 80u, kMoving = 224u;  // channels of a cell, padding included
 const float kStateLimit = 4.0;
 
-layout(std430, binding = 0) readonly buffer Features { uvec4 v[]; } features;
+layout(std430, binding = 0) readonly restrict buffer Features { uvec4 v[]; } features;
 layout(std430, binding = 1) readonly buffer Context { float16_t v[]; } context;
 layout(std430, binding = 1) readonly buffer ContextV { uvec4 v[]; } context_v;
-layout(std430, binding = 2) readonly buffer Start { float v[]; } start;     // in planes
+layout(std430, binding = 2) readonly restrict buffer Start { float v[]; } start;     // in planes
 layout(std430, binding = 3) readonly buffer Last { float16_t v[]; } last;  // the flow's correction, the state
 layout(std430, binding = 3) readonly buffer LastU { uint v[]; } last_u;
-layout(std430, binding = 4) buffer Flow { vec2 v[]; } flow;
+layout(std430, binding = 4) restrict buffer Flow { vec2 v[]; } flow;
 layout(std430, binding = 5) writeonly buffer Out { float16_t v[]; } moving;
 layout(std430, binding = 5) writeonly buffer OutV { uvec4 v[]; } moving_v;
 layout(std430, binding = 5) writeonly buffer OutU { uint v[]; } moving_u;

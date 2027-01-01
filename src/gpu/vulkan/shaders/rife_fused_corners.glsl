@@ -31,10 +31,10 @@ layout(constant_id = 3) const uint OUTS = 1;    // tiles of outputs of a subgrou
 layout(constant_id = 4) const uint SPLIT = 1;   // subgroups that share them: 1 or 2
 layout(constant_id = 5) const uint B_COLS = 0;  // 1: the tiles of the weights stored in columns
 
-layout(std430, binding = 0) readonly buffer Feature { uvec4 v[]; } feature;
+layout(std430, binding = 0) readonly restrict buffer Feature { uvec4 v[]; } feature;
 // The tiles of the weights: [tile of outputs][feature above, below][left, right][input channels / 16].
-layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
-layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;  // of the TILES tiles, sixteen times
+layout(std430, binding = 1) readonly restrict buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 2) readonly restrict buffer Bias { float v[]; } bias;  // of the TILES tiles, sixteen times
 
 layout(push_constant) uniform Push {
   uint f_height;  // of the features
