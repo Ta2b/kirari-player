@@ -46,6 +46,8 @@ bool layout_free(OpKind op) {
     case OpKind::SpaceToDepth:
     case OpKind::AveragePool:
     case OpKind::InstanceNormalization:
+    case OpKind::QuantizeLinear:
+    case OpKind::DequantizeLinear:
       return true;
     default:
       return false;

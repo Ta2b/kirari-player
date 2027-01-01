@@ -30,7 +30,7 @@ std::expected<void, Refusal> check_input(const Tensor& tensor, const Value& valu
         std::format("{}: {} given for {}", tensor.name, format_dims(value.dims), format_dims(tensor.dims))});
   }
   if (value_size(value) != element_count(value.dims) ||
-      (value.type == DataType::I64 ? !value.f.empty() : !value.i.empty())) {
+      ((value.type == DataType::I64 || value.type == DataType::I8) ? !value.f.empty() : !value.i.empty())) {
     return invalid(std::format("{}: data of a size other than the shape", tensor.name));
   }
   return {};

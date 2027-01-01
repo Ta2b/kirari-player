@@ -235,6 +235,10 @@ struct PassStats {
   int constants = 0;
 };
 
+// Symmetric INT8 Q/DQ fusion: folds constant DequantizeLinear weights into FP32 constants and fuses
+// DequantizeLinear(x_i8, s_x) -> Conv -> [QuantizeLinear(y, s_y)] into native I8 convolutions.
+int fuse_int8_convs(Graph& graph);
+
 // All passes, in order. Requires known shapes (infer_shapes). Refuses a graph of too many nodes once its
 // constants are folded (kMaxFusedNodes): the fusions would hold up the opening of the video.
 std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& options = {});

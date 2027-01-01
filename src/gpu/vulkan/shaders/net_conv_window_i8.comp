@@ -1,0 +1,172 @@
+#version 450
+// Native INT8-in-VRAM 2D convolution on Nhwc16 tensors (group = 1, CIN % 16 == 0, COUT % 16 == 0).
+// Hardware path uses 16x16x16 s8->s32 cooperative matrices (RDNA 4 / RADV); KIRARI_MATRIX_EMULATED runs
+// the exact int32 reference loop for CPU/NVIDIA parity testing.
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#ifndef KIRARI_MATRIX_EMULATED
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+#endif
+
+layout(local_size_x = 32) in;
+
+layout(constant_id = 0) const uint HIN = 16u;
+layout(constant_id = 1) const uint WIN = 16u;
+layout(constant_id = 2) const uint HOUT = 16u;
+layout(constant_id = 3) const uint WOUT = 16u;
+layout(constant_id = 4) const uint CIN = 16u;
+layout(constant_id = 5) const uint COUT = 16u;
+layout(constant_id = 6) const uint KH = 3u;
+layout(constant_id = 7) const uint KW = 3u;
+layout(constant_id = 8) const uint SH = 1u;
+layout(constant_id = 9) const uint SW = 1u;
+layout(constant_id = 10) const uint DH = 1u;
+layout(constant_id = 11) const uint DW = 1u;
+layout(constant_id = 12) const uint PT = 1u;
+layout(constant_id = 13) const uint PL = 1u;
+layout(constant_id = 14) const uint ACT = 0u;
+layout(constant_id = 15) const uint ALPHA_BITS = 0u;
+layout(constant_id = 16) const uint LO_BITS = 0u;
+layout(constant_id = 17) const uint HI_BITS = 0u;
+layout(constant_id = 18) const uint OUT_I8 = 1u;
+layout(constant_id = 19) const uint COLUMNS_HELD = 0u;
+
+layout(push_constant) uniform Push {
+  float inv_out_scale;
+} pc;
+
+// 16 int8_t channels per uvec4 (Nhwc16).
+layout(std430, binding = 0) readonly restrict buffer Source { uvec4 v[]; } source;
+// [COUT/16][CIN/16][KH*KW][16 rows of 16 int8_t].
+layout(std430, binding = 1) readonly restrict buffer Weights { uvec4 v[]; } weights;
+// Pre-multiplied input_scale * weight_scale[oc].
+layout(std430, binding = 2) readonly restrict buffer EffScale { float v[]; } eff_scale;
+layout(std430, binding = 3) readonly restrict buffer Bias { float v[]; } bias;
+// 16 int8_t (OUT_I8 == 1) or 8 float16_t (OUT_I8 == 0) per uvec4.
+layout(std430, binding = 4) writeonly restrict buffer Dst { uvec4 v[]; } dst;
+
+shared uvec4 x_lds[16];
+#ifndef KIRARI_MATRIX_EMULATED
+shared int acc_lds[256];
+#else
+shared uvec2 emu_out[32];
+#endif
+
+float activate(float v) {
+  if (ACT == 1u) return max(v, 0.0);
+  if (ACT == 2u) return v < 0.0 ? v * uintBitsToFloat(ALPHA_BITS) : v;
+  if (ACT == 4u) return 1.0 / (1.0 + exp2(-v * 1.4426950408889634));
+  if (ACT == 5u) return tanh(v);
+  if (ACT == 6u) return min(max(v, uintBitsToFloat(LO_BITS)), uintBitsToFloat(HI_BITS));
+  return v;
+}
+
+uint quant4(float v0, float v1, float v2, float v3, float inv) {
+  const ivec4 q = ivec4(clamp(roundEven(vec4(v0, v1, v2, v3) * inv), vec4(-127.0), vec4(127.0))) & ivec4(0xFF);
+  return uint(q.x) | (uint(q.y) << 8u) | (uint(q.z) << 16u) | (uint(q.w) << 24u);
+}
+
+void main() {
+  const uint lane = gl_LocalInvocationIndex;
+  const uint pixel = lane & 15u;
+  const uint half_id = lane >> 4u;
+  const uint tiles_c = CIN / 16u;
+  const uint tiles_o = COUT / 16u;
+  const uint x0 = gl_WorkGroupID.x * 16u;
+  const uint y = gl_WorkGroupID.y;
+  const uint oc_tile = gl_WorkGroupID.z % tiles_o;
+  const uint n = gl_WorkGroupID.z / tiles_o;
+  const uint x = x0 + pixel;
+  const uint taps = KH * KW;
+
+#ifndef KIRARI_MATRIX_EMULATED
+  coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc =
+      coopmat<int, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0);
+#else
+  int acc[8];
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) acc[e] = 0;
+#endif
+
+  for (uint ic = 0u; ic < tiles_c; ++ic) {
+    for (uint kh = 0u; kh < KH; ++kh) {
+      const uint ih = y * SH + kh * DH - PT;
+      for (uint kw = 0u; kw < KW; ++kw) {
+        const uint iw = x * SW + kw * DW - PL;
+        if (lane < 16u) {
+          const bool inside = ih < HIN && iw < WIN;
+          x_lds[lane] = inside ? source.v[((n * HIN + ih) * WIN + iw) * tiles_c + ic] : uvec4(0u);
+        }
+        barrier();
+        const uint w_base = ((oc_tile * tiles_c + ic) * taps + kh * KW + kw) * 16u;
+#ifndef KIRARI_MATRIX_EMULATED
+        coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> w_mat;
+        coopmat<int8_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> x_mat;
+        coopMatLoad(w_mat, weights.v, w_base, 1u, gl_CooperativeMatrixLayoutRowMajor);
+        coopMatLoad(x_mat, x_lds, 0u, 1u, gl_CooperativeMatrixLayoutColumnMajor);
+        acc = coopMatMulAdd(w_mat, x_mat, acc);
+#else
+        const uvec4 xv = x_lds[pixel];
+        [[unroll]] for (uint e = 0u; e < 8u; ++e) {
+          const uvec4 wv = weights.v[w_base + 8u * half_id + e];
+          int sum = acc[e];
+          [[unroll]] for (uint j = 0u; j < 4u; ++j) {
+            [[unroll]] for (uint b = 0u; b < 4u; ++b) {
+              const int w_byte = bitfieldExtract(int(wv[j]), int(8u * b), 8);
+              const int x_byte = bitfieldExtract(int(xv[j]), int(8u * b), 8);
+              sum += w_byte * x_byte;
+            }
+          }
+          acc[e] = sum;
+        }
+#endif
+        barrier();
+      }
+    }
+  }
+
+  float vals[8];
+#ifndef KIRARI_MATRIX_EMULATED
+  if (COLUMNS_HELD == 1u) {
+    [[unroll]] for (uint e = 0u; e < 8u; ++e) {
+      const uint oc = oc_tile * 16u + 8u * half_id + e;
+      vals[e] = activate(fma(float(acc[e]), eff_scale.v[oc], bias.v[oc]));
+    }
+  } else {
+    coopMatStore(acc, acc_lds, 0u, 16u, gl_CooperativeMatrixLayoutColumnMajor);
+    barrier();
+    [[unroll]] for (uint e = 0u; e < 8u; ++e) {
+      const uint oc = oc_tile * 16u + 8u * half_id + e;
+      vals[e] = activate(fma(float(acc_lds[pixel * 16u + 8u * half_id + e]), eff_scale.v[oc], bias.v[oc]));
+    }
+  }
+#else
+  [[unroll]] for (uint e = 0u; e < 8u; ++e) {
+    const uint oc = oc_tile * 16u + 8u * half_id + e;
+    vals[e] = activate(fma(float(acc[e]), eff_scale.v[oc], bias.v[oc]));
+  }
+#endif
+
+  if (OUT_I8 == 1u) {
+    const uvec2 lo = uvec2(quant4(vals[0], vals[1], vals[2], vals[3], pc.inv_out_scale),
+                           quant4(vals[4], vals[5], vals[6], vals[7], pc.inv_out_scale));
+#ifndef KIRARI_MATRIX_EMULATED
+    const uvec2 hi = subgroupShuffleXor(lo, 16u);
+#else
+    emu_out[lane] = lo;
+    barrier();
+    const uvec2 hi = emu_out[lane ^ 16u];
+#endif
+    if (half_id == 0u && x < WOUT) {
+      dst.v[((n * HOUT + y) * WOUT + x) * tiles_o + oc_tile] = uvec4(lo, hi);
+    }
+  } else if (x < WOUT) {
+    const uint to = ((n * HOUT + y) * WOUT + x) * (tiles_o * 2u) + oc_tile * 2u + half_id;
+    dst.v[to] = uvec4(packHalf2x16(vec2(vals[0], vals[1])), packHalf2x16(vec2(vals[2], vals[3])),
+                      packHalf2x16(vec2(vals[4], vals[5])), packHalf2x16(vec2(vals[6], vals[7])));
+  }
+}

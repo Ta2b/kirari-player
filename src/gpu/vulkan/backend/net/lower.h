@@ -222,6 +222,11 @@ class Lowerer {
   std::expected<void, Refusal> conv_matrix_wino(std::size_t index, const KernelChoice& choice);
   // window and enlarge variants, a window of the input per group on matrices (net/conv_window.cpp).
   std::expected<void, Refusal> conv_window_matrix(std::size_t index, const KernelChoice& choice);
+  // Native INT8-in-VRAM 2D convolution on Nhwc16 tensors (net/conv_window_i8.cpp).
+  std::expected<void, Refusal> conv_window_i8(std::size_t index);
+  // Symmetric INT8 quantization/dequantization of Nhwc16 activations.
+  std::expected<void, Refusal> quantize(std::size_t index);
+  std::expected<void, Refusal> dequantize(std::size_t index);
   // lane_wino variants, the same Winograd with one tile per lane (net/conv_lane_wino.cpp).
   std::expected<void, Refusal> conv_lane_wino(std::size_t index, const KernelChoice& choice);
   // The kernels of SPAN's blocks with their weights in registers (net/conv_relay.cpp).

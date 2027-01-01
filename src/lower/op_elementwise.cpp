@@ -265,4 +265,68 @@ Evaluated eval_unary(const Node& node, std::span<const Value* const> in, std::sp
   return std::vector<Value>{std::move(out)};
 }
 
+Inferred infer_quantize(const Node& node, std::span<const Operand> in) {
+  if (!present(in, 0) || !present(in, 1)) return graph_error(node, "input and scale expected");
+  if (auto ok = expect_float(node, in[0], "the input"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[1], "the scale"); !ok) return std::unexpected(ok.error());
+  if (element_count(*in[1].dims) != 1) return graph_error(node, "only scalar quantization scale is supported");
+  if (present(in, 2) && in[2].type != DataType::I8)
+    return graph_error(node, "only INT8 zero_point is supported");
+  return std::vector<OutputInfo>{{.type = DataType::I8, .dims = *in[0].dims}};
+}
+
+Evaluated eval_quantize(const Node& node, std::span<const Value* const> in,
+                        std::span<const OutputInfo> outs) {
+  const Value& x = *in[0];
+  const float scale = in[1]->f[0];
+  if (!(scale > 0.0F) || !std::isfinite(scale)) return graph_error(node, "quantization scale must be > 0");
+  if (in.size() > 2 && in[2] != nullptr) {
+    if (std::any_of(in[2]->i.begin(), in[2]->i.end(), [](std::int64_t z) { return z != 0; }))
+      return graph_error(node, "only symmetric quantization (zero_point = 0) is supported");
+  }
+  const float inv = 1.0F / scale;
+  Value out = make_output(outs[0]);
+  for (std::size_t k = 0; k < x.f.size(); ++k) {
+    const float q = std::nearbyint(x.f[k] * inv);
+    out.i[k] = static_cast<std::int64_t>(std::clamp(q, -127.0F, 127.0F));
+  }
+  return std::vector<Value>{std::move(out)};
+}
+
+Inferred infer_dequantize(const Node& node, std::span<const Operand> in) {
+  if (!present(in, 0) || !present(in, 1)) return graph_error(node, "input and scale expected");
+  if (in[0].type != DataType::I8) return graph_error(node, "DequantizeLinear expects an I8 input");
+  if (auto ok = expect_float(node, in[1], "the scale"); !ok) return std::unexpected(ok.error());
+  const std::size_t scales = element_count(*in[1].dims);
+  if (scales != 1 && (in[0].dims->empty() || scales != static_cast<std::size_t>((*in[0].dims)[0])))
+    return graph_error(node, "only scalar or axis-0 per-channel scale is supported");
+  if (present(in, 2) && in[2].type != DataType::I8)
+    return graph_error(node, "only INT8 zero_point is supported");
+  return std::vector<OutputInfo>{{.type = DataType::F32, .dims = *in[0].dims}};
+}
+
+Evaluated eval_dequantize(const Node& node, std::span<const Value* const> in,
+                          std::span<const OutputInfo> outs) {
+  const Value& x = *in[0];
+  const Value& s = *in[1];
+  if (in.size() > 2 && in[2] != nullptr) {
+    if (std::any_of(in[2]->i.begin(), in[2]->i.end(), [](std::int64_t z) { return z != 0; }))
+      return graph_error(node, "only symmetric dequantization (zero_point = 0) is supported");
+  }
+  Value out = make_output(outs[0]);
+  if (s.f.size() == 1) {
+    const float scale = s.f[0];
+    for (std::size_t k = 0; k < x.i.size(); ++k) out.f[k] = static_cast<float>(x.i[k]) * scale;
+  } else {
+    const std::size_t channels = s.f.size();
+    const std::size_t stride = x.i.size() / channels;
+    for (std::size_t c = 0; c < channels; ++c) {
+      const float scale = s.f[c];
+      for (std::size_t j = 0; j < stride; ++j)
+        out.f[c * stride + j] = static_cast<float>(x.i[c * stride + j]) * scale;
+    }
+  }
+  return std::vector<Value>{std::move(out)};
+}
+
 }  // namespace kirari::lower::detail

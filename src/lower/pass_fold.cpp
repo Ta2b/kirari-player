@@ -25,7 +25,10 @@ std::uint64_t folded_bytes(const Graph& graph, const Node& node) {
   std::uint64_t bytes = 0;
   for (const TensorId id : node.outputs) {
     const Tensor& t = graph.tensors[id];
-    bytes += element_count(t.dims) * (t.type == DataType::I64 ? sizeof(std::int64_t) : sizeof(float));
+    const std::uint64_t width = t.type == DataType::I64 ? sizeof(std::int64_t)
+                              : t.type == DataType::I8 ? sizeof(std::int8_t)
+                                                       : sizeof(float);
+    bytes += element_count(t.dims) * width;
   }
   return bytes;
 }
@@ -65,8 +68,9 @@ bool absent_or_all(const Graph& graph, const Node& node, std::size_t index, Pred
   if (!has_input(node, index)) return true;
   const Value* value = constant_operand(graph, node, index);
   if (value == nullptr) return false;
-  return value->type == DataType::I64 ? std::ranges::all_of(value->i, pred)
-                                      : std::ranges::all_of(value->f, pred);
+  return (value->type == DataType::I64 || value->type == DataType::I8)
+             ? std::ranges::all_of(value->i, pred)
+             : std::ranges::all_of(value->f, pred);
 }
 
 // Values all 0 or 1: a constant that has only those, or the output of a comparison or of a logic operator,

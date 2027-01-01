@@ -17,12 +17,13 @@ namespace kirari::lower::onnx {
 
 // TensorProto.DataType values read by the decoder; the others are refused.
 inline constexpr std::int32_t kFloat = 1;
+inline constexpr std::int32_t kInt8 = 3;
 inline constexpr std::int32_t kInt32 = 6;
 inline constexpr std::int32_t kInt64 = 7;
 inline constexpr std::int32_t kBool = 9;  // types and Cast only: lived as I64, 0 or 1
 inline constexpr std::int32_t kFloat16 = 10;
 
-// A decoded TensorProto. Floats (FLOAT, FLOAT16) go into floats, integers (INT64, INT32) into ints; the
+// A decoded TensorProto. Floats (FLOAT, FLOAT16) go into floats, integers (INT64, INT32, INT8) into ints; the
 // conversion from FLOAT16 is exact.
 struct Tensor {
   std::string name;

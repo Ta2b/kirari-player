@@ -226,7 +226,19 @@ void eval_rim(const Value& x, const Value& rim, const Window& win, const ConvAtt
 Inferred infer_conv(const Node& node, std::span<const Operand> in) {
   auto attrs = attrs_of<ConvAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
-  if (auto ok = check_weights(node, in); !ok) return std::unexpected(ok.error());
+  const bool quant_in = (*attrs)->in_scale > 0.0F;
+  const bool quant_out = (*attrs)->out_scale > 0.0F;
+  if (quant_in) {
+    for (std::size_t k = 0; k < 2; ++k) {
+      if (auto ok = expect_rank(node, *in[k].dims, 4, k == 0 ? "the input" : "the weights"); !ok)
+        return std::unexpected(ok.error());
+    }
+    if (in[kConvX].type != DataType::I8) return graph_error(node, "quantized Conv expects an I8 input");
+    if (auto ok = expect_float(node, in[kConvW], "the weights"); !ok) return std::unexpected(ok.error());
+  } else {
+    if (auto ok = check_weights(node, in); !ok) return std::unexpected(ok.error());
+  }
+  if (quant_out && !quant_in) return graph_error(node, "out_scale requires in_scale");
   const Dims& x = *in[kConvX].dims;
   const Dims& w = *in[kConvW].dims;
   const std::int64_t group = (*attrs)->group;
@@ -262,7 +274,8 @@ Inferred infer_conv(const Node& node, std::span<const Operand> in) {
     out = {out[0], m / (b * b), out[2] * b, out[3] * b};
   }
   if (auto ok = check_rim(node, in, **attrs, *win, out); !ok) return std::unexpected(ok.error());
-  return std::vector<OutputInfo>{{.type = in[kConvX].type, .dims = std::move(out)}};
+  const DataType out_type = quant_out ? DataType::I8 : (quant_in ? in[kConvW].type : in[kConvX].type);
+  return std::vector<OutputInfo>{{.type = out_type, .dims = std::move(out)}};
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -276,8 +289,16 @@ Evaluated eval_conv(const Node& node, std::span<const Value* const> in, std::spa
 
   const Epilogue& e = (*attrs)->epilogue;
   const float in_slope = (*attrs)->in_slope;
-  Value out = make_output({.type = outs[0].type, .dims = conv_result_dims(outs[0].dims, e)});
-  const Dims& od = out.dims;
+  const float in_scale = (*attrs)->in_scale;
+  const float out_scale = (*attrs)->out_scale;
+  const bool quant_in = in_scale > 0.0F;
+  const bool quant_out = out_scale > 0.0F;
+  const Dims out_dims = conv_result_dims(outs[0].dims, e);
+  Value acc = make_value(DataType::F32, out_dims);
+  const auto load_x = [&](std::size_t pos) {
+    return quant_in ? static_cast<float>(x.i[pos]) * in_scale : x.f[pos];
+  };
+  const Dims& od = acc.dims;
   const std::int64_t c_group = x.dims[1] / (*attrs)->group;
   const std::int64_t m_group = od[1] / (*attrs)->group;
   for (std::int64_t n = 0; n < od[0]; ++n) {
@@ -293,8 +314,8 @@ Evaluated eval_conv(const Node& node, std::span<const Value* const> in, std::spa
               for (std::int64_t ow = 0; ow < od[3]; ++ow) {
                 const std::int64_t iw = (ow * win->strides[1]) - win->pads[1] + (kw * win->dilations[1]);
                 if (iw < 0 || iw >= x.dims[3]) continue;
-                const float v = x.f[at4(x.dims, n, first_c + c, ih, iw)];
-                out.f[at4(od, n, m, oh, ow)] += weight * (v < 0.0F ? v * in_slope : v);
+                const float v = load_x(at4(x.dims, n, first_c + c, ih, iw));
+                acc.f[at4(od, n, m, oh, ow)] += weight * (v < 0.0F ? v * in_slope : v);
               }
             }
           }
@@ -302,19 +323,30 @@ Evaluated eval_conv(const Node& node, std::span<const Value* const> in, std::spa
       }
     }
   }
-  if (in.size() > kConvB && in[kConvB] != nullptr) add_per_channel(out, *in[kConvB]);
+  if (in.size() > kConvB && in[kConvB] != nullptr) add_per_channel(acc, *in[kConvB]);
 
   // Epilogue: residual, then activation, then gate, element by element (the gate keeps x's shape: same
   // index), then the fused DepthToSpace.
   const auto plane_size = static_cast<std::size_t>(od[2] * od[3]);
-  for (std::size_t k = 0; k < out.f.size(); ++k) {
-    float value = out.f[k];
+  for (std::size_t k = 0; k < acc.f.size(); ++k) {
+    float value = acc.f[k];
     if (e.residual) value += in[kConvResidual]->f[k];
     const std::size_t channel = (k / plane_size) % static_cast<std::size_t>(od[1]);
     const float slope = e.act == Activation::PRelu ? in[kConvSlope]->f[channel] : 0.0F;
-    out.f[k] = epilogue(e, value, slope);
-    if (e.gate) out.f[k] *= x.f[k] + in[kConvResidual]->f[k];
+    acc.f[k] = epilogue(e, value, slope);
+    if (e.gate) acc.f[k] *= load_x(k) + in[kConvResidual]->f[k];
   }
+  if (quant_out) {
+    const float inv = 1.0F / out_scale;
+    Value out = make_output(outs[0]);
+    for (std::size_t k = 0; k < acc.f.size(); ++k) {
+      const float q = std::nearbyint(acc.f[k] * inv);
+      out.i[k] = static_cast<std::int64_t>(std::clamp(q, -127.0F, 127.0F));
+    }
+    return std::vector<Value>{std::move(out)};
+  }
+  Value out = make_value(outs[0].type, od);
+  out.f = std::move(acc.f);
   if (e.space != 0) {
     Value image =
         gather_elements(out, outs[0], depth_to_space_source(od, outs[0].dims, e.space, e.space_mode));

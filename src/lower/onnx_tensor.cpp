@@ -33,6 +33,8 @@ struct RawTensor {
 
 std::size_t element_size(std::int32_t data_type) {
   switch (data_type) {
+    case kInt8:
+      return 1;
     case kFloat:
     case kInt32:
       return 4;
@@ -68,6 +70,11 @@ std::expected<void, Refusal> decode_raw(Tensor& tensor, Bytes raw, std::size_t c
       tensor.floats.resize(count);
       kernels::ref::halves_to_floats(numbers<std::uint16_t>(raw), tensor.floats);
       break;
+    case kInt8: {
+      const auto bytes = numbers<std::int8_t>(raw);
+      tensor.ints.assign(bytes.begin(), bytes.end());
+      break;
+    }
     case kInt32: {
       const auto words = numbers<std::int32_t>(raw);
       tensor.ints.assign(words.begin(), words.end());
@@ -101,9 +108,18 @@ std::expected<void, Refusal> decode_half_words(Tensor& tensor, const std::vector
   return {};
 }
 
-// int32_data according to the tensor's type: FLOAT16 patterns or INT32 values.
+// int32_data according to the tensor's type: FLOAT16 patterns, INT32, or INT8 values.
 std::expected<void, Refusal> decode_int32_data(Tensor& tensor, std::vector<std::int64_t>& words) {
   if (tensor.data_type == kFloat16) return decode_half_words(tensor, words);
+  if (tensor.data_type == kInt8) {
+    for (const std::int64_t word : words) {
+      if (word < std::numeric_limits<std::int8_t>::min() || word > std::numeric_limits<std::int8_t>::max()) {
+        return proto::malformed(std::format("tensor {}: INT8 value {} out of range", tensor.name, word));
+      }
+    }
+    tensor.ints = std::move(words);
+    return {};
+  }
   if (tensor.data_type != kInt32) return {};
   if (auto ok = check_int32_words(tensor, words); !ok) return ok;
   tensor.ints = std::move(words);

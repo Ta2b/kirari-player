@@ -147,6 +147,8 @@ struct Target {
   bool matrix_wino = false;
   bool matrix_float_pace = false;
   bool matrix_columns_held = false;
+  // Native INT8-in-VRAM 16x16x16 s8->s32 convolutions (net/conv_window_i8.h): RDNA 4 / RADV.
+  bool matrix_i8_columns = false;
   // The other Convs on the same matrices, a window of the input per group (net/conv_window.h), taken with
   // matrix_wino, or alone (device/profile.h, take_matrix_window).
   bool matrix_window = false;

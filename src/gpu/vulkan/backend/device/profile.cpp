@@ -183,6 +183,7 @@ DeviceProfile profile_device(const VkContext& context) {
       .max_workgroup_count_x = caps.max_workgroup_count[0],
       .storage_alignment =
           static_cast<std::uint32_t>(std::max<VkDeviceSize>(caps.min_storage_buffer_alignment, 4))};
+  profile.target.matrix_i8_columns = profile.matrix_bytes;
   // driverVersion is encoded differently by each vendor: it goes in raw, with a readable driverInfo.
   profile.stable_key = stable_key_of(caps, profile.driver);
   profile.driver_build = std::format("{}:{:08x}", caps.driver_info, caps.driver_version);
@@ -199,6 +200,7 @@ void drop_matrices(DeviceProfile& profile) {
   net::Target& t = profile.target;
   t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_f16_sums_wide = t.matrix_by_eight = false;
   t.matrix_lanes = false;
+  t.matrix_i8_columns = false;
   profile.matrix_m8_lanes = t.matrix_m8 = 0;
   profile.matrix_thin = false;
   profile.stable_key += ":sans-matrices";

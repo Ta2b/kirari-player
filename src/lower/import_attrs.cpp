@@ -415,6 +415,8 @@ std::expected<DataType, Refusal> data_type_of(std::int32_t onnx_type, std::strin
       return DataType::F32;
     case onnx::kFloat16:
       return DataType::F16;
+    case onnx::kInt8:
+      return DataType::I8;
     case onnx::kInt64:
     case onnx::kInt32:
     case onnx::kBool:  // held as 0 or 1 (CastAttrs::boolean)
@@ -422,7 +424,7 @@ std::expected<DataType, Refusal> data_type_of(std::int32_t onnx_type, std::strin
     default:
       return std::unexpected(
           Refusal{RefusalCode::OnnxUnsupported,
-                  std::format("{}: ONNX type {} outside F32, F16, I64", where, onnx_type)});
+                  std::format("{}: ONNX type {} outside F32, F16, I64, I8", where, onnx_type)});
   }
 }
 

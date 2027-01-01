@@ -230,6 +230,9 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
       .input_nhwc_external = nhwc_input,
       .output_nhwc_external = nhwc_output,
       .float16 = fp16};
+  // Symmetric INT8 Q/DQ fusion runs before optimize() so folded weights participate in bias/activation
+  // fusion and Nhwc16 layout propagation sees native I8 convolutions directly.
+  (void)lower::fuse_int8_convs(graph);
   if (auto ok = lower::optimize(graph, options); !ok) return std::unexpected(ok.error());
   const bool has_f16 = std::ranges::any_of(
       graph.tensors, [](const lower::Tensor& t) { return t.type == lower::DataType::F16; });

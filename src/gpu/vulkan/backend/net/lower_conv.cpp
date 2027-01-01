@@ -25,6 +25,7 @@
 #include "gpu/vulkan/backend/net/conv_resident.h"
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
 #include "gpu/vulkan/backend/net/conv_window.h"
+#include "gpu/vulkan/backend/net/conv_window_i8.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
@@ -493,6 +494,8 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   const lower::Node& node = graph.nodes[index];
   if (node.op != lower::OpKind::Conv && node.op != lower::OpKind::ConvTranspose)
     return other_candidates(graph, node, target);
+  if (node.op == lower::OpKind::Conv && detail::window_i8_eligible(graph, node, target))
+    return std::vector<KernelChoice>{{.variant = std::string(detail::kWindowI8)}};
   // Depthwise Conv: the per-channel variant alone. The direct kernel, one channel per workgroup, reads 2
   // bytes per pixel there and computes a quad for one channel: TemporalFix at 1080p, RTX 4070 Ti, 64 channels
   // at 6 × 120 × 68 at 257 µs, 48 at 6 × 240 × 135 at 578.

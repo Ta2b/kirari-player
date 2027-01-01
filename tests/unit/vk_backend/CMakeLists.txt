@@ -61,6 +61,7 @@ kirari_add_unit_tests(vk_backend DEVICE
     net_lowering_recipes_test.cpp
     net_gate_test.cpp
     net_gmfss_test.cpp
+    net_int8_test.cpp
     neuflow_kernels_test.cpp
     neuflow_pieces_test.cpp
     net_hoist_test.cpp
@@ -144,6 +145,7 @@ kirari_add_spirv(kirari_vk_backend_tests
     "matrix_wino_acc16_emulated|${shaders}/net_conv_matrix_wino_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
     "window_emulated|${shaders}/net_conv_window_f16.comp|KIRARI_MATRIX_EMULATED"
     "window_acc16_emulated|${shaders}/net_conv_window_f16.comp|KIRARI_MATRIX_EMULATED,KIRARI_MATRIX_ACC16"
+    "net_conv_window_i8_emulated|${shaders}/net_conv_window_i8.comp|KIRARI_MATRIX_EMULATED"
     "net_conv_ends_columns_c48_s0_emulated|${shaders}/net_conv_ends_columns.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_ENDS_SOURCES=0,KIRARI_MATRIX_EMULATED"
     "net_conv_ends_columns_c48_s3_emulated|${shaders}/net_conv_ends_columns.comp|KIRARI_RELAY_CHANNELS=48,KIRARI_ENDS_SOURCES=3,KIRARI_MATRIX_EMULATED"
     "net_conv_ends_columns_c64_s0_emulated|${shaders}/net_conv_ends_columns.comp|KIRARI_RELAY_CHANNELS=64,KIRARI_ENDS_SOURCES=0,KIRARI_MATRIX_EMULATED"

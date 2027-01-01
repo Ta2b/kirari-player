@@ -37,8 +37,9 @@ std::string tensor_line(const Tensor& tensor) {
   // An activation's type and shape only exist after infer_shapes.
   if (tensor.kind == TensorKind::Activation && !tensor.known)
     return std::format("{} (to infer)", tensor.name);
-  return std::format("{} {} {}{}", tensor.name, name(tensor.type), format_dims(tensor.dims),
-                     tensor.layout == Layout::Nhwc16 ? " NHWC16" : "");
+  return std::format("{} {} {}{}{}", tensor.name, name(tensor.type), format_dims(tensor.dims),
+                     tensor.layout == Layout::Nhwc16 ? " NHWC16" : "",
+                     tensor.quant.scale > 0.0F ? std::format(" q={:g}", tensor.quant.scale) : "");
 }
 
 // Salient parameters of a node: kernel and epilogue of a Conv, block of a rearrangement…
@@ -58,6 +59,8 @@ std::string node_params(const Graph& graph, const Node& node) {
                          conv->epilogue.space);
     }
     if (node.inputs.size() > kConvRim) out += " +rim";
+    if (conv->in_scale > 0.0F) out += std::format(" qin={:g}", conv->in_scale);
+    if (conv->out_scale > 0.0F) out += std::format(" qout={:g}", conv->out_scale);
     return out;
   }
   if (const auto* block = std::get_if<BlockAttrs>(&node.attrs)) {

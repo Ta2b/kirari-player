@@ -1,0 +1,171 @@
+// End-to-end test of the native INT8-in-VRAM Vulkan path:
+// net_quantize_i8 -> net_conv_window_i8_emulated (I8->I8 and I8->F16) -> net_dequantize_i8 vs lower::run().
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "gpu/vulkan/backend/net/conv_window_i8.h"
+#include "gpu/vulkan/backend/net/lower.h"
+#include "kirari_vk_backend_tests_spirv.h"
+#include "lower/graph.h"
+#include "lower/interpreter.h"
+#include "lower/ir.h"
+#include "lower/passes.h"
+#include "net_rig.h"
+
+using namespace kirari::gpu;
+using namespace kirari::gpu::vk::test;
+using kirari::lower::ConvAttrs;
+using kirari::lower::DataType;
+using kirari::lower::Dims;
+using kirari::lower::Graph;
+using kirari::lower::Layout;
+using kirari::lower::Node;
+using kirari::lower::OpKind;
+using kirari::lower::Tensor;
+using kirari::lower::TensorId;
+using kirari::lower::TensorKind;
+using kirari::lower::Value;
+
+namespace {
+
+TensorId const_f32(Graph& g, std::string name, Dims dims, std::vector<float> vals) {
+  Value val{.type = DataType::F32, .dims = dims, .f = std::move(vals)};
+  return kirari::lower::add_tensor(g, Tensor{.name = std::move(name),
+                                             .kind = TensorKind::Constant,
+                                             .type = DataType::F32,
+                                             .dims = std::move(dims),
+                                             .known = true,
+                                             .value = std::move(val)});
+}
+
+TensorId const_i8(Graph& g, std::string name, Dims dims, std::vector<std::int64_t> vals) {
+  Value val{.type = DataType::I8, .dims = dims, .i = std::move(vals)};
+  return kirari::lower::add_tensor(g, Tensor{.name = std::move(name),
+                                             .kind = TensorKind::Constant,
+                                             .type = DataType::I8,
+                                             .dims = std::move(dims),
+                                             .known = true,
+                                             .value = std::move(val)});
+}
+
+TensorId act(Graph& g, std::string name, DataType type, Dims dims) {
+  return kirari::lower::add_tensor(g, Tensor{.name = std::move(name),
+                                             .kind = TensorKind::Activation,
+                                             .type = type,
+                                             .dims = std::move(dims),
+                                             .known = true,
+                                             .layout = Layout::Nhwc16});
+}
+
+void run_int8_conv_case(bool out_i8) {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  rig.target.matrix_i8_columns = true;
+
+  constexpr std::int64_t kC = 16, kH = 4, kW = 18;
+  constexpr float kInScale = 0.02F;
+  constexpr float kOutScale = 0.05F;
+  const Dims img{1, kC, kH, kW};
+
+  Graph g;
+  const TensorId x = kirari::lower::add_tensor(g, Tensor{.name = "x",
+                                                         .kind = TensorKind::Input,
+                                                         .type = DataType::F32,
+                                                         .dims = img,
+                                                         .known = true,
+                                                         .layout = Layout::Nhwc16});
+  g.inputs.push_back(x);
+
+  const TensorId sx = const_f32(g, "sx", {1}, {kInScale});
+  const TensorId zx = const_i8(g, "zx", {1}, {0});
+  const TensorId qx = act(g, "qx", DataType::I8, img);
+  const TensorId dqx = act(g, "dqx", DataType::F32, img);
+  g.nodes.push_back(Node{.name = "q_in", .op = OpKind::QuantizeLinear, .attrs = kirari::lower::NoAttrs{},
+                         .inputs = {x, sx, zx}, .outputs = {qx}});
+  g.nodes.push_back(Node{.name = "dq_in", .op = OpKind::DequantizeLinear, .attrs = kirari::lower::NoAttrs{},
+                         .inputs = {qx, sx, zx}, .outputs = {dqx}});
+
+  std::vector<float> w_vals(static_cast<std::size_t>(kC * kC * 3 * 3), 0.0F);
+  for (std::size_t i = 0; i < w_vals.size(); ++i)
+    w_vals[i] = static_cast<float>(static_cast<int>((i * 7 + 3) % 19) - 9) * 0.01F;
+  const TensorId w = const_f32(g, "w", {kC, kC, 3, 3}, std::move(w_vals));
+  std::vector<float> b_vals(static_cast<std::size_t>(kC), 0.0F);
+  for (std::size_t c = 0; c < kC; ++c) b_vals[c] = (static_cast<float>(c) - 7.5F) * 0.02F;
+  const TensorId b = const_f32(g, "b", {kC}, std::move(b_vals));
+
+  const TensorId y_raw = act(g, "y_raw", DataType::F32, img);
+  g.nodes.push_back(Node{.name = "conv0",
+                         .op = OpKind::Conv,
+                         .attrs = ConvAttrs{.kernel = {3, 3}, .strides = {1, 1}, .dilations = {1, 1},
+                                            .pads = {1, 1, 1, 1}, .group = 1,
+                                            .epilogue = {.act = kirari::lower::Activation::Relu}},
+                         .inputs = {dqx, w, b},
+                         .outputs = {y_raw}});
+
+  if (out_i8) {
+    const TensorId sy = const_f32(g, "sy", {1}, {kOutScale});
+    const TensorId zy = const_i8(g, "zy", {1}, {0});
+    const TensorId qy = act(g, "qy", DataType::I8, img);
+    const TensorId dqy = act(g, "dqy", DataType::F32, img);
+    g.nodes.push_back(Node{.name = "q_out", .op = OpKind::QuantizeLinear, .attrs = kirari::lower::NoAttrs{},
+                           .inputs = {y_raw, sy, zy}, .outputs = {qy}});
+    g.nodes.push_back(Node{.name = "dq_out", .op = OpKind::DequantizeLinear, .attrs = kirari::lower::NoAttrs{},
+                           .inputs = {qy, sy, zy}, .outputs = {dqy}});
+    g.outputs.push_back(dqy);
+  } else {
+    g.outputs.push_back(y_raw);
+  }
+
+  REQUIRE(kirari::lower::fuse_int8_convs(g) >= 1);
+  if (!out_i8) {
+    // Set output to F16 to exercise I8 -> F16 epilogue path.
+    g.tensors[g.nodes[1].outputs[0]].type = DataType::F16;
+  }
+  require_ok(kirari::lower::validate(g));
+
+  std::vector<float> in_vals(static_cast<std::size_t>(kC * kH * kW));
+  for (std::size_t i = 0; i < in_vals.size(); ++i)
+    in_vals[i] = static_cast<float>(static_cast<int>((i * 11 + 5) % 41) - 20) * 0.03F;
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", Value{.type = DataType::F32, .dims = img, .f = in_vals}}};
+
+  const auto choices = require_value(vk::net::default_choices(g, rig.target));
+  REQUIRE(choices[1].variant == vk::net::detail::kWindowI8);
+  auto program = require_value(vk::net::lower(g, choices, rig.target));
+
+  for (vk::net::Dispatch& d : program.dispatches) {
+    if (d.shader != "net_conv_window_i8") continue;
+    d.subgroup = 0;
+    (void)require_value(rig.pipelines->get({.shader = d.shader,
+                                            .constants = d.constants,
+                                            .buffers = static_cast<std::uint32_t>(d.bindings.size()),
+                                            .spirv = spirv::words("net_conv_window_i8_emulated")}));
+  }
+
+  const auto got = run_program(rig, g, program, inputs);
+  const auto ref = require_value(kirari::lower::run(g, inputs));
+  const std::size_t n = ref[0].value.f.size();
+  REQUIRE(got[0].f.size() == n);
+
+  float worst = 0.0F;
+  for (std::size_t i = 0; i < n; ++i) {
+    worst = std::max(worst, std::fabs(got[0].f[i] - ref[0].value.f[i]));
+  }
+  // Tolerance accounts for per-channel INT8 weight quantization (~1/127 of weight range) + FP16 output.
+  INFO("out_i8=" << out_i8 << " worst=" << worst);
+  CHECK(worst <= (out_i8 ? kOutScale + 0.02F : 0.03F));
+}
+
+}  // namespace
+
+TEST_CASE("Native INT8 Conv (I8 -> I8) matches reference interpreter", "[vk_backend][net][int8]") {
+  run_int8_conv_case(true);
+}
+
+TEST_CASE("Native INT8 Conv (I8 -> F16) matches reference interpreter", "[vk_backend][net][int8]") {
+  run_int8_conv_case(false);
+}

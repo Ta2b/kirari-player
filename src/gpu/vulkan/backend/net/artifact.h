@@ -89,8 +89,8 @@ namespace kirari::gpu::vk::net {
 // their residual (net/in_place.h); 76: a separable layer in one launch without matrices
 // (net/conv_separable.h), and the duels of the weights kept in registers run again; 77: those of the last
 // layers into an image twice as large (net/conv_held_wino.h); 78: a separable layer in one launch on the
-// matrices of RADV (net/conv_separable.h)
-inline constexpr std::uint32_t kArtifactVersion = 78;
+// matrices of RADV (net/conv_separable.h); 79: native symmetric INT8 Q/DQ tensors and convolutions
+inline constexpr std::uint32_t kArtifactVersion = 79;
 
 struct ShaderHash {
   std::string shader;

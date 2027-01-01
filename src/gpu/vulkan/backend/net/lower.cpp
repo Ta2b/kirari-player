@@ -25,6 +25,7 @@
 #include "gpu/vulkan/backend/net/conv_resident_matrix.h"
 #include "gpu/vulkan/backend/net/conv_resident_wino.h"
 #include "gpu/vulkan/backend/net/conv_window.h"
+#include "gpu/vulkan/backend/net/conv_window_i8.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 #include "gpu/vulkan/backend/net/in_place.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
@@ -279,6 +280,7 @@ std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const Kern
   if (choice.variant == detail::kHeldStride) return conv_held_stride(index, choice);
   if (choice.variant == detail::kDepthwiseRun) return conv_depthwise(index, choice);
   if (choice.variant.starts_with(detail::kMatrixWino)) return conv_matrix_wino(index, choice);
+  if (choice.variant == detail::kWindowI8) return conv_window_i8(index);
   if (choice.variant.starts_with(detail::kWindow) || choice.variant.starts_with(detail::kEnlarge))
     return conv_window_matrix(index, choice);
   if (choice.variant.starts_with(detail::kLaneWino)) return conv_lane_wino(index, choice);
@@ -344,6 +346,10 @@ std::expected<void, Refusal> Lowerer::plain_node(std::size_t index) {
       return expand(index);
     case lower::OpKind::AveragePool:
       return average_pool(index);
+    case lower::OpKind::QuantizeLinear:
+      return quantize(index);
+    case lower::OpKind::DequantizeLinear:
+      return dequantize(index);
     default:
       return transformer(index);
   }
@@ -578,6 +584,42 @@ std::expected<void, Refusal> Lowerer::average_pool(std::size_t index) {
   push.insert(push.end(), {win->kh, win->kw, win->sh, win->sw, win->pt, win->pl,
                            attrs != nullptr && attrs->count_include_pad ? 1U : 0U});
   emit_linear(index, *name, {x->type, y->type}, {x->binding, y->binding}, push, count_of(y->desc));
+  return {};
+}
+
+std::expected<void, Refusal> Lowerer::quantize(std::size_t index) {
+  const lower::Node& n = graph_.nodes[index];
+  auto x = bind(n.inputs[0]);
+  if (!x) return std::unexpected(x.error());
+  auto y = bind(n.outputs[0]);
+  if (!y) return std::unexpected(y.error());
+  auto s = const_floats(graph_, n, 1);
+  if (!s || s->size() != 1 || !((*s)[0] > 0.0F))
+    return refuse_node(RefusalCode::ShapeInvalid, n, "scalar positive quantization scale expected");
+  if (x->desc.order != 1 || y->desc.order != 1 || x->desc.cp % 16 != 0)
+    return refuse_node(RefusalCode::ShapeInvalid, n, "QuantizeLinear requires Nhwc16 aligned to 16");
+  const std::uint32_t packs = x->desc.n * x->desc.h * x->desc.w * (x->desc.cp / 16U);
+  std::vector<std::uint32_t> push{packs};
+  put_f(push, 1.0F / (*s)[0]);
+  emit_linear(index, "net_quantize_i8", {x->type}, {x->binding, y->binding}, push, packs);
+  return {};
+}
+
+std::expected<void, Refusal> Lowerer::dequantize(std::size_t index) {
+  const lower::Node& n = graph_.nodes[index];
+  auto x = bind(n.inputs[0]);
+  if (!x) return std::unexpected(x.error());
+  auto y = bind(n.outputs[0]);
+  if (!y) return std::unexpected(y.error());
+  auto s = const_floats(graph_, n, 1);
+  if (!s || s->size() != 1 || !((*s)[0] > 0.0F))
+    return refuse_node(RefusalCode::ShapeInvalid, n, "scalar positive dequantization scale expected");
+  if (x->desc.order != 1 || y->desc.order != 1 || x->desc.cp % 16 != 0)
+    return refuse_node(RefusalCode::ShapeInvalid, n, "DequantizeLinear requires Nhwc16 aligned to 16");
+  const std::uint32_t packs = x->desc.n * x->desc.h * x->desc.w * (x->desc.cp / 16U);
+  std::vector<std::uint32_t> push{packs};
+  put_f(push, (*s)[0]);
+  emit_linear(index, "net_dequantize_i8", {y->type}, {x->binding, y->binding}, push, packs);
   return {};
 }
 

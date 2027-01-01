@@ -14,12 +14,16 @@ std::string_view name(DataType type) {
       return "F16";
     case DataType::I64:
       return "I64";
+    case DataType::I8:
+      return "I8";
   }
   return "?";
 }
 
 std::size_t element_size(DataType type) {
   switch (type) {
+    case DataType::I8:
+      return 1;
     case DataType::F16:
       return 2;
     case DataType::F32:
@@ -48,7 +52,7 @@ std::string format_dims(const Dims& dims) {
 Value make_value(DataType type, Dims dims) {
   Value value{.type = type, .dims = std::move(dims)};
   const std::size_t count = element_count(value.dims);
-  if (type == DataType::I64) {
+  if (type == DataType::I64 || type == DataType::I8) {
     value.i.assign(count, 0);
   } else {
     value.f.assign(count, 0.0F);
@@ -57,7 +61,7 @@ Value make_value(DataType type, Dims dims) {
 }
 
 std::size_t value_size(const Value& value) {
-  return value.type == DataType::I64 ? value.i.size() : value.f.size();
+  return (value.type == DataType::I64 || value.type == DataType::I8) ? value.i.size() : value.f.size();
 }
 
 std::int64_t align_up(std::int64_t value, std::int64_t alignment) {
@@ -256,7 +260,7 @@ bool coherent_constant(const Tensor& tensor) {
   const Value& value = tensor.value;
   if (!tensor.known || value.type != tensor.type || value.dims != tensor.dims || !bounded_dims(tensor.dims))
     return false;
-  const bool integer = value.type == DataType::I64;
+  const bool integer = value.type == DataType::I64 || value.type == DataType::I8;
   return value_size(value) == element_count(value.dims) && (integer ? value.f.empty() : value.i.empty());
 }
 

@@ -159,7 +159,14 @@ std::optional<Collapsed> collapse_axes(const lower::Dims& dims, const std::vecto
 }
 
 std::uint32_t type_code(const lower::Graph& graph, lower::TensorId id) {
-  return graph.tensors[id].type == lower::DataType::F16 ? 1U : 0U;
+  switch (graph.tensors[id].type) {
+    case lower::DataType::F16:
+      return 1U;
+    case lower::DataType::I8:
+      return 2U;
+    default:
+      return 0U;
+  }
 }
 
 std::expected<std::uint32_t, Refusal> axis4(const lower::Node& node, std::int64_t axis, std::size_t rank) {

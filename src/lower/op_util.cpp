@@ -71,7 +71,8 @@ std::expected<Dims, Refusal> broadcast_dims(const Node& node, const Dims& a, con
 }
 
 std::expected<void, Refusal> expect_float(const Node& node, const Operand& operand, std::string_view what) {
-  if (operand.type == DataType::I64) return graph_error(node, std::format("{} must be floating", what));
+  if (operand.type == DataType::I64 || operand.type == DataType::I8)
+    return graph_error(node, std::format("{} must be floating", what));
   return {};
 }
 

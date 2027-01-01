@@ -13,8 +13,10 @@ namespace kirari::lower::detail {
   Evaluated eval_##fn(const Node&, std::span<const Value* const>, std::span<const OutputInfo>)
 
 // op_elementwise.cpp
-KIRARI_IR_OP(binary);  // Add, Sub, Mul, Div, Mod, PRelu
-KIRARI_IR_OP(unary);   // Relu, LeakyRelu, Sigmoid, Tanh, Clip, Reciprocal, Abs, Neg, Identity, Cast
+KIRARI_IR_OP(binary);      // Add, Sub, Mul, Div, Mod, PRelu
+KIRARI_IR_OP(unary);       // Relu, LeakyRelu, Sigmoid, Tanh, Clip, Reciprocal, Abs, Neg, Identity, Cast
+KIRARI_IR_OP(quantize);    // QuantizeLinear (symmetric INT8, zero_point = 0)
+KIRARI_IR_OP(dequantize);  // DequantizeLinear (symmetric INT8, zero_point = 0)
 
 // op_window.cpp
 KIRARI_IR_OP(conv);

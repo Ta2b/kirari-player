@@ -17,11 +17,16 @@
 
 namespace kirari::lower {
 
-enum class DataType : std::uint8_t { F32, F16, I64 };
+enum class DataType : std::uint8_t { F32, F16, I64, I8 };
 
 using Dims = std::vector<std::int64_t>;
 
-// A tensor's values in row order, over the logical ONNX shape (NCHW). F32 and F16 live in f, I64 in i.
+// Quantization parameters for DataType::I8 tensors (symmetric, zero_point = 0).
+struct QuantSpec {
+  float scale = 0.0F;
+};
+
+// A tensor's values in row order, over the logical ONNX shape (NCHW). F32 and F16 live in f, I64 and I8 in i.
 // Imported F16 constants are representable in F16; computed values are not necessarily: the interpreter
 // always computes in FP32 and only a Cast to F16 rounds.
 struct Value {
@@ -45,6 +50,7 @@ struct Tensor {
   bool known = false;  // all dimensions are known
   Value value;         // constants only
   Layout layout = Layout::Nchw;
+  QuantSpec quant;     // scale > 0 for quantized I8 tensors
 };
 
 using TensorId = std::uint32_t;
@@ -116,9 +122,12 @@ enum class OpKind : std::uint8_t {
   // End of luma models wrapped in RGB (tools/upscale/wrap_luma_rgb.py, ArtCNN), fused by fuse_luma_chroma,
   // the only one to set its LumaChromaAttrs: a node of this name read from a file is refused.
   LumaChroma,
+  // Native symmetric INT8 quantization (zero_point = 0) for Q/DQ models.
+  QuantizeLinear,
+  DequantizeLinear,
 };
 // The last OpKind value: the bound of reloaded artifacts (gpu/vulkan/backend/net/artifact.cpp).
-inline constexpr OpKind kLastOpKind = OpKind::LumaChroma;
+inline constexpr OpKind kLastOpKind = OpKind::DequantizeLinear;
 
 enum class AutoPad : std::uint8_t { NotSet, SameUpper, SameLower, Valid };
 
@@ -186,6 +195,9 @@ struct ConvAttrs {
   // Slope of the LeakyRelu that x goes through as the Conv reads it (fuse_input_activations), below 1; 1:
   // none. The residual and the gate read their tensors without it.
   float in_slope = 1.0F;
+  // Symmetric INT8 quantization scales fused from Q/DQ nodes (0: floating-point).
+  float in_scale = 0.0F;
+  float out_scale = 0.0F;
 };
 
 struct ConvTransposeAttrs {

@@ -181,6 +181,7 @@ void fields(Ar& ar, S& t)
   ar(t.known);
   ar(t.value);
   ar(t.layout);
+  ar(t.quant.scale);
 }
 
 template <class Ar, class S>
@@ -203,7 +204,7 @@ void attr_fields(Ar& ar, S& a) {
   using A = std::remove_const_t<S>;
   if constexpr (std::is_same_v<A, lower::ConvAttrs>) {
     ar(a.kernel), ar(a.strides), ar(a.dilations), ar(a.pads), ar(a.auto_pad), ar(a.group), ar(a.epilogue);
-    ar(a.in_slope);
+    ar(a.in_slope), ar(a.in_scale), ar(a.out_scale);
   } else if constexpr (std::is_same_v<A, lower::ConvTransposeAttrs>) {
     ar(a.kernel), ar(a.strides), ar(a.dilations), ar(a.pads), ar(a.output_padding), ar(a.output_shape);
     ar(a.auto_pad), ar(a.group);
