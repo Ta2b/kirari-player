@@ -294,7 +294,8 @@ bool take_matrix_window(DeviceProfile& profile) {
 
 bool take_matrix_resident(DeviceProfile& profile, bool forced) {
   const net::Target& t = profile.target;
-  if (profile.driver != DriverKind::NvidiaProprietary && !forced) return false;
+  if (profile.driver != DriverKind::NvidiaProprietary && profile.driver != DriverKind::Radv && !forced)
+    return false;
   if (!t.matrix_units || !t.f16_math || net::detail::matrix_subgroup(t) != 32) return false;
   set_lowering_recipe(profile, &net::Target::matrix_resident, "matrices-registres");
   return true;

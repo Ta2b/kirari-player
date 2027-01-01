@@ -46,6 +46,20 @@ namespace {
 constexpr std::size_t kSumBytes = sizeof(std::uint64_t);
 constexpr std::size_t kHeaderBytes = 16 + VK_UUID_SIZE;  // VkPipelineCacheHeaderVersionOne
 
+// True when the SPIR-V module declares OpCapability CooperativeMatrixKHR (opcode 17, operand 6022).
+bool spirv_uses_coopmat(std::span<const std::uint32_t> words) {
+  constexpr std::uint32_t kOpCapability = 17U;
+  constexpr std::uint32_t kCapCooperativeMatrixKHR = 6022U;
+  for (std::size_t i = 5; i < words.size();) {
+    const std::uint32_t word_count = words[i] >> 16U;
+    const std::uint32_t opcode = words[i] & 0xFFFFU;
+    if (word_count == 0U || i + word_count > words.size() || opcode != kOpCapability) break;
+    if (word_count >= 2U && words[i + 1U] == kCapCooperativeMatrixKHR) return true;
+    i += word_count;
+  }
+  return false;
+}
+
 std::uint32_t word_at(std::span<const std::byte> bytes, std::size_t at) {
   std::uint32_t word = 0;
   std::memcpy(&word, bytes.data() + at, sizeof(word));
@@ -293,10 +307,11 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
       .stage =
           {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
            .pNext = chosen ? &required : nullptr,
-           // The shaders with a required subgroup size assume full subgroups (group a multiple of the size,
-           // checked by the choice of kernels): we require it from the driver instead of hoping for it.
+           // Require full subgroups whenever subgroup size is fixed or the shader uses cooperative matrices
+           // (satisfies VUID-RuntimeSpirv-OpTypeCooperativeMatrixKHR-10770 across all drivers).
            .flags =
-               desc.subgroup_size != 0
+               (desc.subgroup_size != 0 ||
+                (caps.enabled.compute_full_subgroups && spirv_uses_coopmat(desc.spirv)))
                    ? VkPipelineShaderStageCreateFlags{VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT}
                    : VkPipelineShaderStageCreateFlags{0},
            .stage = VK_SHADER_STAGE_COMPUTE_BIT,

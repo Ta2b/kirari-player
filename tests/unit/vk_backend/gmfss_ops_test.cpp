@@ -129,7 +129,8 @@ TEST_CASE("KernelOps: GMFSS splats of an instant against kernels/ref", "[vk_back
                                                 .s = k::gmfss_side_time(1, t),
                                                 .out = small_out->tensor()}};
       REQUIRE(ops.soft_splat_fill(jobs, time->tensor(), t));
-      const float tolerance = type == TensorType::F16 ? 2.0F * k::tolerance::kRgbF16 : 1e-5F;
+      // Parallel FP32 atomicAdd rounding order varies by ~5.3e-5 against serial CPU accumulation.
+      const float tolerance = type == TensorType::F16 ? 2.0F * k::tolerance::kRgbF16 : 1e-4F;
       const auto compare = [&](const SplatCase& c, const Tensor& out, int w, int h, float s) {
         const auto want = k::ref::soft_splat(c.source, c.motion, s);
         REQUIRE(want);
@@ -203,7 +204,8 @@ TEST_CASE("KernelOps: GMFSS splat by native atomic float addition against kernel
     const auto got = planes_from(
         read_tensor(*backend, out->tensor(), element_of(type) * static_cast<std::size_t>(w * h * planes)), w,
         h, planes, type);
-    const float tolerance = type == TensorType::F16 ? 2.0F * k::tolerance::kRgbF16 : 1e-5F;
+    // Parallel FP32 atomicAdd rounding order varies by ~5.3e-5 against serial CPU accumulation.
+    const float tolerance = type == TensorType::F16 ? 2.0F * k::tolerance::kRgbF16 : 1e-4F;
     float worst = 0.0F;
     for (std::size_t p = 0; p < want->size(); ++p)
       for (std::size_t i = 0; i < (*want)[p].data.size(); ++i)

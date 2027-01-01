@@ -109,19 +109,24 @@ float glass_rim = glass_form.y > 0.0 ? 1.0 - clamp(-glass_d / glass_form.y, 0.0,
 // and the refracted ray. The blue bends a little more than the red. The rim is less frosted than the middle,
 // which is what lets the bending show.
 constexpr const char* kPaneLight = R"(
-float glass_slope = glass_rim * glass_rim * glass_rim / pow(max(1.0 - pow(glass_rim, 4.0), 1e-3), 0.75);
-float glass_in = atan(glass_slope);
-vec2 glass_bend = -glass_n * glass_form.y * 1.15 * tan(glass_in - asin(sin(glass_in) / 1.5));
-vec2 glass_red = glass_at + glass_bend * 0.95;
-vec2 glass_green = glass_at + glass_bend;
-vec2 glass_blue = glass_at + glass_bend * 1.05;
-vec3 glass_soft = vec3(textureLod(glass_blurred, glass_red * glass_scale.zw, 0.0).r,
-                       textureLod(glass_blurred, glass_green * glass_scale.zw, 0.0).g,
-                       textureLod(glass_blurred, glass_blue * glass_scale.zw, 0.0).b);
-vec3 glass_clear = vec3(textureLod(glass_sharp, glass_red * glass_scale.xy, 0.0).r,
-                        textureLod(glass_sharp, glass_green * glass_scale.xy, 0.0).g,
-                        textureLod(glass_sharp, glass_blue * glass_scale.xy, 0.0).b);
-vec3 glass_c = mix(glass_soft, glass_clear, 0.55 * smoothstep(0.15, 0.85, glass_rim));
+vec3 glass_c;
+if (glass_rim > 0.0) {
+  float glass_slope = glass_rim * glass_rim * glass_rim / pow(max(1.0 - pow(glass_rim, 4.0), 1e-3), 0.75);
+  float glass_in = atan(glass_slope);
+  vec2 glass_bend = -glass_n * glass_form.y * 1.15 * tan(glass_in - asin(sin(glass_in) / 1.5));
+  vec2 glass_red = glass_at + glass_bend * 0.95;
+  vec2 glass_green = glass_at + glass_bend;
+  vec2 glass_blue = glass_at + glass_bend * 1.05;
+  vec3 glass_soft = vec3(textureLod(glass_blurred, glass_red * glass_scale.zw, 0.0).r,
+                         textureLod(glass_blurred, glass_green * glass_scale.zw, 0.0).g,
+                         textureLod(glass_blurred, glass_blue * glass_scale.zw, 0.0).b);
+  vec3 glass_clear = vec3(textureLod(glass_sharp, glass_red * glass_scale.xy, 0.0).r,
+                          textureLod(glass_sharp, glass_green * glass_scale.xy, 0.0).g,
+                          textureLod(glass_sharp, glass_blue * glass_scale.xy, 0.0).b);
+  glass_c = mix(glass_soft, glass_clear, 0.55 * smoothstep(0.15, 0.85, glass_rim));
+} else {
+  glass_c = textureLod(glass_blurred, glass_at * glass_scale.zw, 0.0).rgb;
+}
 const vec3 glass_luma = vec3(0.2126, 0.7152, 0.0722);
 glass_c = clamp(mix(vec3(dot(glass_c, glass_luma)), glass_c, glass_tone.y), 0.0, 1.0);
 float glass_y = dot(pow(glass_c, vec3(2.2)), glass_luma);

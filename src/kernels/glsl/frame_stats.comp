@@ -58,30 +58,28 @@ vec3 encoded(uint gx, uint gy) {
   return vec3(unit(float(rgb.v[i])), unit(float(rgb.v[plane + i])), unit(float(rgb.v[2u * plane + i])));
 }
 
+float fast_pow(float x, float p) {
+  return x > 0.0 ? exp2(p * log2(x)) : 0.0;
+}
+
 float luma_of(vec3 e) {
-  precise float y = KIRARI_LUMA_709_R * e.r + KIRARI_LUMA_709_G * e.g + KIRARI_LUMA_709_B * e.b;
-  return y;
+  return KIRARI_LUMA_709_R * e.r + KIRARI_LUMA_709_G * e.g + KIRARI_LUMA_709_B * e.b;
 }
 
 float pq_eotf(float signal) {
-  precise float p = pow(bounded(signal, 0.0, 1.0), 1.0 / KIRARI_PQ_M2);
-  precise float y = pow(max(p - KIRARI_PQ_C1, 0.0) / (KIRARI_PQ_C2 - KIRARI_PQ_C3 * p), 1.0 / KIRARI_PQ_M1);
+  float p = fast_pow(bounded(signal, 0.0, 1.0), 1.0 / KIRARI_PQ_M2);
+  float y = fast_pow(max(p - KIRARI_PQ_C1, 0.0) / (KIRARI_PQ_C2 - KIRARI_PQ_C3 * p), 1.0 / KIRARI_PQ_M1);
   return y * KIRARI_PQ_PEAK_NITS;
 }
 
 float pq_inverse_eotf(float nits) {
-  precise float ym = pow(bounded(nits, 0.0, KIRARI_PQ_PEAK_NITS) / KIRARI_PQ_PEAK_NITS, KIRARI_PQ_M1);
-  precise float e = pow((KIRARI_PQ_C1 + KIRARI_PQ_C2 * ym) / (1.0 + KIRARI_PQ_C3 * ym), KIRARI_PQ_M2);
-  return e;
+  float ym = fast_pow(bounded(nits, 0.0, KIRARI_PQ_PEAK_NITS) / KIRARI_PQ_PEAK_NITS, KIRARI_PQ_M1);
+  return fast_pow((KIRARI_PQ_C1 + KIRARI_PQ_C2 * ym) / (1.0 + KIRARI_PQ_C3 * ym), KIRARI_PQ_M2);
 }
 
 float hlg_inverse_oetf(float v) {
-  if (v <= 0.5) {
-    precise float low = v * v / 3.0;
-    return low;
-  }
-  precise float high = (exp((v - KIRARI_HLG_C) / KIRARI_HLG_A) + KIRARI_HLG_B) / 12.0;
-  return high;
+  if (v <= 0.5) return v * v / 3.0;
+  return (exp((v - KIRARI_HLG_C) / KIRARI_HLG_A) + KIRARI_HLG_B) / 12.0;
 }
 
 // frame_nits (kernels/ref/frame_stats.cpp): the signal in cd/m², in the source's primaries.
@@ -89,12 +87,13 @@ vec3 nits_of(vec3 e) {
   if (pc.transfer == 1u) return vec3(pq_eotf(e.r), pq_eotf(e.g), pq_eotf(e.b));
   if (pc.transfer == 2u) {
     vec3 scene = vec3(hlg_inverse_oetf(e.r), hlg_inverse_oetf(e.g), hlg_inverse_oetf(e.b));
-    precise float ys = KIRARI_KR_BT2020 * scene.r + (1.0 - KIRARI_KR_BT2020 - KIRARI_KB_BT2020) * scene.g +
-                       KIRARI_KB_BT2020 * scene.b;
-    precise float gain = ys > 0.0 ? KIRARI_FS_HLG_PEAK_NITS * pow(ys, KIRARI_HLG_GAMMA_AT_1000 - 1.0) : 0.0;
+    float ys = KIRARI_KR_BT2020 * scene.r + (1.0 - KIRARI_KR_BT2020 - KIRARI_KB_BT2020) * scene.g +
+               KIRARI_KB_BT2020 * scene.b;
+    float gain = ys > 0.0 ? KIRARI_FS_HLG_PEAK_NITS * fast_pow(ys, KIRARI_HLG_GAMMA_AT_1000 - 1.0) : 0.0;
     return gain * scene;
   }
-  return vec3(pow(e.r, KIRARI_BT1886_GAMMA), pow(e.g, KIRARI_BT1886_GAMMA), pow(e.b, KIRARI_BT1886_GAMMA)) *
+  return vec3(fast_pow(e.r, KIRARI_BT1886_GAMMA), fast_pow(e.g, KIRARI_BT1886_GAMMA),
+              fast_pow(e.b, KIRARI_BT1886_GAMMA)) *
          KIRARI_FS_SDR_WHITE_NITS;
 }
 
@@ -104,16 +103,15 @@ vec3 nits_of(vec3 e) {
 float maxrgb_of(uint gx, uint gy) {
   vec3 e = encoded(gx, gy);
   if (pc.transfer == 1u) return pq_eotf(max(max(e.r, e.g), e.b));
-  if (pc.transfer == 0u) return pow(max(max(e.r, e.g), e.b), KIRARI_BT1886_GAMMA) * KIRARI_FS_SDR_WHITE_NITS;
+  if (pc.transfer == 0u) return fast_pow(max(max(e.r, e.g), e.b), KIRARI_BT1886_GAMMA) * KIRARI_FS_SDR_WHITE_NITS;
   vec3 n = nits_of(e);
   return max(max(n.r, n.g), n.b);
 }
 
 float ictcp_i(vec3 n) {
-  precise float l = (1688.0 * n.r + 2146.0 * n.g + 262.0 * n.b) / 4096.0;
-  precise float m = (683.0 * n.r + 2951.0 * n.g + 462.0 * n.b) / 4096.0;
-  precise float i = 0.5 * pq_inverse_eotf(l) + 0.5 * pq_inverse_eotf(m);
-  return i;
+  float l = (1688.0 * n.r + 2146.0 * n.g + 262.0 * n.b) / 4096.0;
+  float m = (683.0 * n.r + 2951.0 * n.g + 462.0 * n.b) / 4096.0;
+  return 0.5 * pq_inverse_eotf(l) + 0.5 * pq_inverse_eotf(m);
 }
 
 uint bin_of(float v, uint bins) {
@@ -182,6 +180,8 @@ void main() {
   float kb = sdr ? KIRARI_KB_BT709 : KIRARI_KB_BT2020;
   float sums[SUMS];
   for (uint s = 0u; s < SUMS; ++s) sums[s] = 0.0;
+  uint my_zone_count[ZONES];
+  for (uint z = 0u; z < ZONES; ++z) my_zone_count[z] = 0u;
   uint t_bright = 0u, t_highlight = 0u, t_skin = 0u;
   for (uint p = tid; p < fw * fh; p += 256u) {
     uint gx = x0 + p % fw, gy = y0 + p / fw;
@@ -195,7 +195,7 @@ void main() {
     atomicAdd(hist_maxrgb[bin_of(code, LINEAR_BINS)], 1u);
     atomicAdd(hist_i[bin_of(ictcp_i(n2020), LINEAR_BINS)], 1u);
     uint zone = ((gy - y0) * uint(KIRARI_FS_ZONES) / fh) * uint(KIRARI_FS_ZONES) + (gx - x0) * uint(KIRARI_FS_ZONES) / fw;
-    atomicAdd(zone_count[zone], 1u);
+    my_zone_count[zone] += 1u;
     sums[5u + zone] += luma;
     if (maxrgb > KIRARI_FS_BRIGHT_NITS) {
       ++t_bright;
@@ -216,6 +216,9 @@ void main() {
     sums[2] += max(max(e.r, e.g), e.b) - min(min(e.r, e.g), e.b);
     sums[3] += kr * n.r + (1.0 - kr - kb) * n.g + kb * n.b;
     sums[4] += maxrgb;
+  }
+  for (uint z = 0u; z < ZONES; ++z) {
+    if (my_zone_count[z] != 0u) atomicAdd(zone_count[z], my_zone_count[z]);
   }
   if (tid == 0u) tallies[0] = fw * fh;
   if (t_bright != 0u) atomicAdd(tallies[1], t_bright);

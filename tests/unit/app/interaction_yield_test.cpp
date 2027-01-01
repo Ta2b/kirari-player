@@ -13,14 +13,21 @@ TEST_CASE("Interaction first: resizing suspends interpolation for a moment", "[a
   CHECK_FALSE(y.tick(1'100'000 + kResizeYieldUs, 1280, 720, false, 0));
 }
 
-TEST_CASE("Interaction first: the menu only suspends a struggling playback", "[app][yield]") {
+TEST_CASE("Interaction first: the menu only suspends during sustained frame misses", "[app][yield]") {
   InteractionYield y;
   CHECK_FALSE(y.tick(1'000'000, 1920, 1080, false, 0));
-  CHECK_FALSE(y.tick(1'100'000, 1920, 1080, true, 0));  // smooth playback: nothing changes
+  CHECK_FALSE(y.tick(1'100'000, 1920, 1080, true, 0));   // smooth playback: nothing changes
   CHECK_FALSE(y.tick(1'200'000, 1920, 1080, false, 0));
-  CHECK_FALSE(y.tick(1'300'000, 1920, 1080, false, 3));  // three missed frames
-  CHECK(y.tick(1'400'000, 1920, 1080, true, 3));         // menu open: suspended
-  // Held as long as the menu stays open, even when nothing is missing any more.
-  CHECK(y.tick(1'400'000 + 2 * kStruggleRecentUs, 1920, 1080, true, 3));
-  CHECK_FALSE(y.tick(1'400'000 + 2 * kStruggleRecentUs + 1, 1920, 1080, false, 3));  // closed: resumed
+  // 1-2 transient missed frames do not suspend interpolation when opening the menu.
+  CHECK_FALSE(y.tick(1'300'000, 1920, 1080, false, 2));
+  CHECK_FALSE(y.tick(1'350'000, 1920, 1080, true, 2));
+  CHECK_FALSE(y.tick(1'400'000, 1920, 1080, false, 2));
+  // Reaching kStruggleMisses within kStruggleWindowUs suspends while the menu is open.
+  CHECK_FALSE(y.tick(1'500'000, 1920, 1080, false, 3));
+  CHECK(y.tick(1'600'000, 1920, 1080, true, 3));
+  // Automatically resumes once no misses occur for kStruggleWindowUs, even with the menu still open.
+  CHECK_FALSE(y.tick(1'500'000 + kStruggleWindowUs, 1920, 1080, true, 3));
+  // Closing the menu immediately resumes even right after a burst of misses.
+  CHECK(y.tick(1'600'000 + kStruggleWindowUs, 1920, 1080, true, 6));
+  CHECK_FALSE(y.tick(1'600'000 + kStruggleWindowUs + 1, 1920, 1080, false, 6));
 }

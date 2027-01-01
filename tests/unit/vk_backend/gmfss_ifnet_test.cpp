@@ -220,16 +220,18 @@ class Chain {
               });
       }
     }
-    net::Target holding = rig_.target;
-    holding.resident = holding.nvidia_tiles = true;
-    const std::optional<RifeHeldEndCut> own = rife_held_end_cut(holding, channels);
-    if (own && rig_.target.f16_math && rig_.context->caps().subgroup_shuffle) {
-      const TakenWeights weights = uploaded(rig_, rife_held_end_weights(tail), channels);
-      for (const std::uint32_t groups : {1U, 7U, 500U, own->fives})
-        check(std::format("weights in registers, {} groups", groups), [&](Recorder& r) {
-          return record_ifnet_found_held(*rig_.pipelines, r, textures_, block, left.view(), weights,
-                                         {.fours = 0, .fives = groups});
-        });
+    if (rig_.target.matrix_lanes) {
+      net::Target holding = rig_.target;
+      holding.resident = holding.nvidia_tiles = true;
+      const std::optional<RifeHeldEndCut> own = rife_held_end_cut(holding, channels);
+      if (own && rig_.target.f16_math && rig_.context->caps().subgroup_shuffle) {
+        const TakenWeights weights = uploaded(rig_, rife_held_end_weights(tail), channels);
+        for (const std::uint32_t groups : {1U, 7U, 500U, own->fives})
+          check(std::format("weights in registers, {} groups", groups), [&](Recorder& r) {
+            return record_ifnet_found_held(*rig_.pipelines, r, textures_, block, left.view(), weights,
+                                           {.fours = 0, .fives = groups});
+          });
+      }
     }
     // The one of the other devices last, whose texels are exact.
     const std::vector<double> exact = halves_of(y);

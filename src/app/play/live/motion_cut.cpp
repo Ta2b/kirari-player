@@ -13,11 +13,8 @@
 
 namespace kirari::app::play {
 
-i18n::Translated cut_notice(const OpenedChain& opened) {
-  return opened.gmfss ? i18n::ui_tr(
-                            "Interpolation off: GMFSS is too heavy for this graphics card; "
-                            "try DistilDRBA")
-                      : i18n::ui_tr("Interpolation off: the graphics card cannot keep up");
+i18n::Translated cut_notice(const OpenedChain& /*opened*/) {
+  return i18n::ui_tr("Interpolation off: the graphics card cannot keep up");
 }
 
 void MotionGuard::turn_off(Chain& chain) {
@@ -48,27 +45,10 @@ bool MotionGuard::held(Chain& chain) {
   return true;
 }
 
-// A loaded GMFSS that does not hold one interpolated frame per pair for about 10 s (the same rule as the
-// cut-off, counted even when "Turn off if the card cannot keep up" is off): say so once per video, without
-// cutting anything or changing the choice. GMFSS still produces a few interpolated frames while dropping
-// frames on screen: the cut-off, which waits until it produces none, would not trigger.
-void MotionGuard::watch_gmfss(Chain& chain, bool counting, std::int64_t now_us) {
-  if (memory_.gmfss_told || !chain.opened.gmfss) return;
-  if (!gmfss_watch_.note(now_us, chain.live.motion_tally(), counting)) return;
-  memory_.gmfss_told = true;
-  log_channel("app")->warn("GMFSS has not kept up with the cadence for {} s ({})", gmfss_watch_.behind(),
-                           free_status_text(chain.live.free_info(now_us)));
-  chain.ui.controls().warn(
-      i18n::ui_tr("GMFSS is too heavy for this graphics card at this frame rate: DistilDRBA keeps up"),
-      now_us);
-}
-
 bool MotionGuard::watch(Chain& chain, bool room, std::int64_t now_us) {
-  if (memory_.cut) return false;
-  const bool active =
+  if (memory_.cut || !chain.running.auto_off) return false;
+  const bool counting =
       chain.live.free_active() && !chain.session.view().paused && !chain.live.hidden() && room;
-  if (!chain.running.auto_off) watch_gmfss(chain, active, now_us);  // otherwise the cut-off says it
-  const bool counting = chain.running.auto_off && active;
   if (!watch_.note(now_us, chain.live.motion_tally(), counting)) return false;
   log_channel("app")->warn("interpolation off: less than one interpolated frame per pair for {} s ({})",
                            watch_.behind(), free_status_text(chain.live.free_info(now_us)));

@@ -9,27 +9,33 @@
 
 namespace kirari::app::play {
 
-inline constexpr std::int64_t kResizeYieldUs = 500'000;       // after the last size change
-inline constexpr std::int64_t kStruggleRecentUs = 2'000'000;  // a frame missed since: playback is struggling
+inline constexpr std::int64_t kResizeYieldUs = 500'000;      // after the last size change
+inline constexpr std::int64_t kStruggleWindowUs = 1'000'000;  // sliding window for sustained frame misses
+inline constexpr std::int64_t kStruggleMisses = 3;            // missed frames within window to trigger yield
 
 class InteractionYield {
  public:
   // One round: the window's size, the menu, and the total of missed frames (FrameStats::missing). Returns
   // true when interpolation must be suspended.
   bool tick(std::int64_t now_us, int width, int height, bool menu_open, std::int64_t missing) {
-    if (missing > missing_) missed_at_ = now_us;
+    if (window_start_us_ == 0 || now_us - window_start_us_ >= kStruggleWindowUs) {
+      window_start_us_ = now_us;
+      window_misses_ = 0;
+    }
+    if (missing > missing_) {
+      window_misses_ += missing - missing_;
+      if (window_misses_ >= kStruggleMisses) struggled_at_ = now_us;
+    }
     missing_ = missing;
     if (width != width_ || height != height_) {
       if (width_ != 0 || height_ != 0) resized_at_ = now_us;
       width_ = width;
       height_ = height;
     }
-    const bool struggling = missed_at_ != 0 && now_us - missed_at_ < kStruggleRecentUs;
-    if (menu_open && !menu_open_) menu_latched_ = struggling;  // decided at opening, held until closing
-    if (!menu_open) menu_latched_ = false;
-    menu_open_ = menu_open;
+    const bool struggling = struggled_at_ != 0 && now_us - struggled_at_ < kStruggleWindowUs;
+    const bool menu_yield = menu_open && struggling;
     const bool resizing = resized_at_ != 0 && now_us - resized_at_ < kResizeYieldUs;
-    return resizing || menu_latched_;
+    return resizing || menu_yield;
   }
 
  private:
@@ -37,9 +43,9 @@ class InteractionYield {
   int height_ = 0;
   std::int64_t resized_at_ = 0;
   std::int64_t missing_ = 0;
-  std::int64_t missed_at_ = 0;
-  bool menu_open_ = false;
-  bool menu_latched_ = false;
+  std::int64_t window_start_us_ = 0;
+  std::int64_t window_misses_ = 0;
+  std::int64_t struggled_at_ = 0;
 };
 
 }  // namespace kirari::app::play

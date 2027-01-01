@@ -163,12 +163,12 @@ TEST_CASE("motion cut: a reopening keeps the cut unless the chain it judged chan
   CHECK_FALSE(interpolation_choice(idle) == alone);
 }
 
-TEST_CASE("motion cut: the message names GMFSS only when GMFSS ran", "[app][motion_cut]") {
+TEST_CASE("motion cut: the message never suggests switching to DistilDRBA", "[app][motion_cut]") {
   OpenedChain opened;
-  opened.rife_loaded = true;  // GMFSS chosen but refused: RIFE plays
-  CHECK_FALSE(cut_notice(opened).str().contains("GMFSS"));
+  opened.rife_loaded = true;
+  CHECK_FALSE(cut_notice(opened).str().contains("DistilDRBA"));
   opened.gmfss = true;
-  CHECK(cut_notice(opened).str().contains("GMFSS"));
+  CHECK_FALSE(cut_notice(opened).str().contains("DistilDRBA"));
 }
 
 TEST_CASE("motion cut: it holds until asked again or until the choice changes", "[app][motion_cut]") {

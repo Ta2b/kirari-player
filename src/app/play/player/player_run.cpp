@@ -290,7 +290,7 @@ void yield_tick(InteractionYield& interaction, Chain& chain, bool menu_open, std
   if (window == nullptr) return;
   int w = 0, h = 0;
   SDL_GetWindowSizeInPixels(window, &w, &h);
-  const bool yield = interaction.tick(host_now_us(), w, h, menu_open, missing);
+  const bool yield = interaction.tick(host_now_us(), w, h, menu_open && chain.running.auto_off, missing);
   if (yield != chain.live.yielding())
     log_channel("app")->info("interface first: interpolation {}", yield ? "suspended" : "resumed");
   chain.live.set_yield(yield);

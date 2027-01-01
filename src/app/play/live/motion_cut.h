@@ -89,14 +89,13 @@ struct Chain;
 // What the guard keeps from one opening of a video's chain to the next (Player::motion).
 struct MotionMemory {
   std::optional<InterpolationChoice> cut;  // interpolation turned off, under this choice
-  bool gmfss_told = false;                 // MotionGuard::watch_gmfss has spoken
 };
 
 // The cut-off still holds under these settings.
 inline bool cut_holds(const MotionMemory& memory, const PlaySettings& running) {
   return memory.cut && *memory.cut == interpolation_choice(running);
 }
-// What the screen says of the cut-off: it names GMFSS only when GMFSS is what ran.
+// What the screen says of the cut-off.
 i18n::Translated cut_notice(const OpenedChain& opened);
 
 // run_chain's guard (motion_cut.cpp): MotionWatch on the chain's counters, the cut-off and its return.
@@ -114,12 +113,9 @@ class MotionGuard {
  private:
   // Interpolation off in this chain, which plays SPAN alone, and the panel says so.
   void turn_off(Chain& chain);
-  // GMFSS that does not hold the frame rate (gmfss_watch_): one message per video, the choice kept.
-  void watch_gmfss(Chain& chain, bool counting, std::int64_t now_us);
   MotionMemory& memory_;
   bool off_ = false;  // turn_off was applied to this chain, not only to an earlier one
   MotionWatch watch_;
-  MotionWatch gmfss_watch_;
 };
 
 }  // namespace kirari::app::play

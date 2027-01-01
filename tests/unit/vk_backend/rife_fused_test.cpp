@@ -170,7 +170,7 @@ net::Target holding(const NetRig& rig) {
 void compare_held_end(NetRig& rig, const Buffer& input, const RifeTextures& textures, const Buffer& feature,
                       const net::ConvTail& tail, bool motion, const std::vector<double>& wanted,
                       const std::vector<double>& wanted_mask) {
-  if (!rig.target.f16_math || !rig.context->caps().subgroup_shuffle) return;
+  if (!rig.target.f16_math || !rig.context->caps().subgroup_shuffle || !rig.target.matrix_lanes) return;
   const std::optional<RifeHeldEndCut> own = rife_held_end_cut(holding(rig), tail.in_channels);
   REQUIRE(own);
   const TakenWeights weights = uploaded(rig, rife_held_end_weights(tail), tail.in_channels);
@@ -437,6 +437,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   CHECK(score >= 55.0);
   // The same with the weights of the Conv in registers, whose sums are in float16.
   for (const int channels : {16, 32}) {
+    if (!rig.target.matrix_lanes) break;
     const std::optional<RifeHeldGlueCut> own = rife_held_glue_cut(holding(rig), channels);
     if (!rig.target.f16_math || !rig.context->caps().subgroup_shuffle || !own) continue;
     const net::ConvHead held = channels == 16 ? head : random_head(28, channels);
@@ -549,6 +550,8 @@ TEST_CASE("Fused RIFE: the end of a block that holds its weights follows the Con
           "[vk_backend][rife_fused]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
+  if (!rig.target.matrix_lanes)
+    SKIP("held-weight shaders require NVIDIA subgroup lane layout");
   if (!rig.target.f16_math || !rig.context->caps().subgroup_shuffle)
     SKIP("no packed halves, or no shuffle between the invocations of a subgroup");
   // A last strip that is short, or not; one group, several, more groups than rows.
