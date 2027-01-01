@@ -90,9 +90,16 @@ class ResidentBody final : public SpanFp8Body {
       const auto& gate = weights.attention[b];
       if (!put(conv_[b][0], conv[0].bias, C, sn::resident::pack<C, false>(conv[0].weights)) ||
           !put(conv_[b][1], conv[1].bias, C, sn::resident::pack<C, false>(conv[1].weights)) ||
-          !put(conv_[b][2], conv[2].bias, C, sn::resident::pack<C, true>(conv[2].weights)) ||
-          !put(gate_[b], gate.bias, C, sn::resident::pack_gate<C>(gate.weights)))
+          !put(conv_[b][2], conv[2].bias, C, sn::resident::pack<C, true>(conv[2].weights)))
         return false;
+      if constexpr (C == 64) {
+        std::vector<std::uint32_t> gw;
+        std::vector<float> gb_and_scale;
+        sn::resident::pack_gate_int8_64(gate.weights, gate.bias, gw, gb_and_scale);
+        if (!put(gate_[b], gb_and_scale.data(), static_cast<int>(gb_and_scale.size()), gw)) return false;
+      } else {
+        if (!put(gate_[b], gate.bias, C, sn::resident::pack_gate<C>(gate.weights))) return false;
+      }
     }
     status = SpanFp8Status::Ok;
     return true;

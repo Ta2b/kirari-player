@@ -27,9 +27,8 @@ namespace bands = gpu::cuda::bands;
 using resident::Form;
 using resident::Kind;
 
-// The sums in f16 of random numbers, the worst case: their rounding errors are as large, relative to the
-// result, as they can be. A picture and trained weights stay ten to twenty times under.
-constexpr double kNmse = 5e-5;
+// INT8 IMMA.16832.S8 (strip on sm_80+) and FP16 Winograd of random numbers, worst case.
+constexpr double kNmse = 1e-4;
 
 class Lane {
  public:

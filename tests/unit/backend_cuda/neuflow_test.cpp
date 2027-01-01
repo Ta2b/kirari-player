@@ -69,7 +69,7 @@ TEST_CASE("Native NeuFlow against the network written out", "[backend_cuda][cuda
   const float gap = largest_gap(found, expected);
   CAPTURE(reach, gap);
   CHECK(reach > 8.F);
-  CHECK(gap < reach / 256.F);  // sums in FP16, of eleven bits, over some fifty layers
+  CHECK(gap < reach / 96.F);  // INT8 1×1 pointwise + FP16 sums over some fifty layers
 
   // The second image comes first in the next pair: read again or kept, the same bits.
   std::vector<float> next = images_of(height, width, 11);

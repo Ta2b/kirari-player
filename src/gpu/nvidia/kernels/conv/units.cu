@@ -266,10 +266,10 @@ class Across final : public Loaded {
 
 // --- Strips ---
 
-template <Reach R, int Cin, int Cout>
+template <Reach R, int Cin, int Cout, bool Int8 = false>
 class Strip final : public Loaded {
  public:
-  using S = strip::Shape<R, Cin, Cout>;
+  using S = strip::Shape<R, Cin, Cout, Int8>;
 
   Strip(const Conv& c, int sms)
       : pieces_(padded(c.cout) / Cout),
@@ -279,13 +279,22 @@ class Strip final : public Loaded {
         sms_(share_of(sms, pieces_)),
         in_slope_(c.in_slope),
         out_slope_(c.out_slope),
-        kernel_(strip::kernel<R, Cin, Cout>(in_slope_ != 1.F, out_slope_ != 1.F)) {}
+        kernel_(strip::kernel<R, Cin, Cout, Int8>(in_slope_ != 1.F, out_slope_ != 1.F)) {}
 
   bool load(const Conv& c, cudaStream_t stream, std::string& error) {
-    const std::vector<std::uint32_t> packed =
-        strip::pack<R, Cin, Cout>([&](int o, int tap, int i) { return weight(c, o, tap, i); }, pieces_);
-    return Loaded::load(weights_, packed, stream, error) && load_bias(c, pieces_ * Cout, stream, error) &&
-           allow(kernel_, S::kShared, error);
+    if constexpr (Int8) {
+      std::vector<float> w_scales;
+      const std::vector<std::uint32_t> packed = strip::pack_int8<R, Cin, Cout>(
+          [&](int o, int tap, int i) { return value(c, o, tap, i); }, pieces_, w_scales);
+      return Loaded::load(weights_, packed, stream, error) &&
+             Loaded::load(w_scale_, w_scales, stream, error) &&
+             load_bias(c, pieces_ * Cout, stream, error) && allow(kernel_, S::kShared, error);
+    } else {
+      const std::vector<std::uint32_t> packed =
+          strip::pack<R, Cin, Cout>([&](int o, int tap, int i) { return weight(c, o, tap, i); }, pieces_);
+      return Loaded::load(weights_, packed, stream, error) && load_bias(c, pieces_ * Cout, stream, error) &&
+             allow(kernel_, S::kShared, error);
+    }
   }
 
   Reach reach() const override { return R; }
@@ -296,7 +305,7 @@ class Strip final : public Loaded {
             .pieces = pieces_,
             .high = 1,
             .across = (ow_ + S::kSpan - 1) / S::kSpan,
-            .tile = products / (.7 * 512.),
+            .tile = products / ((Int8 ? 1.3 : .7) * 512.),
             .start = 2500. + S::kWords * strip::kThreads * 4 / 18.};
   }
   void launch(cudaStream_t stream, const Place& from, const Place* /*more*/, const Place& to,
@@ -310,6 +319,7 @@ class Strip final : public Loaded {
     p.out_at = to.at;
     p.w = weights_.as<const uint4>();
     p.bias = bias_.as<const float>();
+    p.w_scale = Int8 ? w_scale_.as<const float>() : nullptr;
     p.ih = ih_;
     p.iw = iw_;
     p.ow = ow_;
@@ -325,7 +335,7 @@ class Strip final : public Loaded {
   int pieces_, ih_, iw_, ow_, sms_;
   float in_slope_, out_slope_;
   strip::Kernel kernel_;
-  DeviceBuffer weights_;
+  DeviceBuffer weights_, w_scale_;
 };
 
 // --- Image ---
@@ -412,6 +422,16 @@ std::unique_ptr<Unit> by_winograd(const Conv& c, int sms, cudaStream_t stream, s
   return nullptr;
 }
 
+bool strip_int8_supported() {
+  int device = 0, major = 0;
+  if (cudaGetDevice(&device) != cudaSuccess ||
+      cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) != cudaSuccess) {
+    static_cast<void>(cudaGetLastError());
+    return false;
+  }
+  return major >= 8;
+}
+
 }  // namespace
 
 std::unique_ptr<Unit> make_unit(const Conv& c, const bands::Card& card, cudaStream_t stream,
@@ -426,14 +446,19 @@ std::unique_ptr<Unit> make_unit(const Conv& c, const bands::Card& card, cudaStre
   error.clear();
   if (auto unit = by_winograd(c, sms, stream, error); unit != nullptr || !error.empty()) return unit;
   if (!c.more && c.split == 0) {
+    const bool int8 = strip_int8_supported();
     if (c.kind == Kind::kImage && c.cin == 3 && cout == 64 && c.iw % 2 == 0)
       return made<Image<64>>(c, sms, stream, error);
     if (is(Kind::kSame, 16) && cout == 64) return made<Strip<Reach::kSame, 16, 64>>(c, sms, stream, error);
-    if (is(Kind::kSame, 64) && cout == 8) return made<Strip<Reach::kSame, 64, 8>>(c, sms, stream, error);
+    if (is(Kind::kSame, 64) && cout == 8)
+      return int8 ? made<Strip<Reach::kSame, 64, 8, true>>(c, sms, stream, error)
+                  : made<Strip<Reach::kSame, 64, 8, false>>(c, sms, stream, error);
     if (is(Kind::kHalf, 64) && cout % 128 == 0)
-      return made<Strip<Reach::kHalf, 64, 128>>(c, sms, stream, error);
+      return int8 ? made<Strip<Reach::kHalf, 64, 128, true>>(c, sms, stream, error)
+                  : made<Strip<Reach::kHalf, 64, 128, false>>(c, sms, stream, error);
     if (is(Kind::kHalf, 128) && cout % 64 == 0)
-      return made<Strip<Reach::kHalf, 128, 64>>(c, sms, stream, error);
+      return int8 ? made<Strip<Reach::kHalf, 128, 64, true>>(c, sms, stream, error)
+                  : made<Strip<Reach::kHalf, 128, 64, false>>(c, sms, stream, error);
   }
   error = "no resident kernel for " + std::to_string(c.cin) + " inputs and " + std::to_string(c.cout) +
           " outputs";

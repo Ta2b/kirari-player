@@ -19,8 +19,9 @@ class Pointwise {
   cudaError_t run(cudaStream_t stream, const void* in, void* out) const;
 
  private:
-  DeviceBuffer weights_, bias_;
+  DeviceBuffer weights_, bias_, w_scale_;
   int cin_ = 0, cout_ = 0, height_ = 0, width_ = 0;
+  bool int8_ = false;
 };
 
 }  // namespace kirari::gpu::cuda::neuflow

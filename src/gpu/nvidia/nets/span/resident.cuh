@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <vector>
@@ -219,18 +221,30 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
     ask(1);
   }
   // The outputs of the 1×1 advance in two groups: the hyperbolic tangents of the first, as long as its
-  // products, are taken during those of the second. A step: sixteen inputs for a group.
-  static constexpr int kSteps = 2 * S::kInner, kFirst = S::kInner - 2;  // sixteens of outputs in the first
-  __device__ __forceinline__ static constexpr int width(int step) { return step < S::kInner ? kFirst : 2; }
+  // products, are taken during those of the second. On C == 64, the 1×1 uses INT8 IMMA.16832.S8 (4 steps).
+  static constexpr bool kInt8Gate = Gate && C == 64;
+  static constexpr int kSteps = kInt8Gate ? 4 : 2 * S::kInner;
+  static constexpr int kFirst = kInt8Gate ? 2 : S::kInner - 2;
+  __device__ __forceinline__ static constexpr int width(int step) {
+    if constexpr (kInt8Gate) return 2;
+    return step < S::kInner ? kFirst : 2;
+  }
   __device__ __forceinline__ static constexpr int output(int step, int i) {
+    if constexpr (kInt8Gate) return (step >= 2 ? 2 : 0) + i;
     return step < S::kInner ? i : kFirst + i;
   }
   // The weights of a step, asked for two steps ahead, those of the first two while the 3×3 goes on.
   __device__ __forceinline__ void ask(int step) {
     const uint4* const own = p.w1 + self().lane;
+    if constexpr (kInt8Gate) {
+      const int k32 = step & 1, base_n = step >= 2 ? 2 : 0;
 #pragma unroll
-    for (int i = 0; i < width(step); ++i)
-      ahead[step & 1][i] = __ldg(own + (step % S::kInner * S::kInner + output(step, i)) * 32);
+      for (int i = 0; i < 2; ++i) ahead[step & 1][i] = __ldg(own + (k32 * 4 + base_n + i) * 32);
+    } else {
+#pragma unroll
+      for (int i = 0; i < width(step); ++i)
+        ahead[step & 1][i] = __ldg(own + (step % S::kInner * S::kInner + output(step, i)) * 32);
+    }
   }
   __device__ __forceinline__ void close(std::uint32_t m, int2 at) {
     const Self me = self();
@@ -244,6 +258,89 @@ struct Block : winograd::Worker<C, Block<C, Gate>, Params> {
     const int x = at.x + 4 * me.warp + (g & 1), y = at.y + (g >> 1);
     char* const to = p.out + pixel_at(p.out_ring, x, y) + 8 * t;
     const bool written = y >= p.y0 && y < p.y1;
+    if constexpr (kInt8Gate) {
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
+      const auto abs2 = [](std::uint32_t v) { return winograd::as_half2(v & 0x7fff7fffU); };
+      __half2 top[2] = {__float2half2_rn(0.F), __float2half2_rn(0.F)};
+#pragma unroll
+      for (int k = 0; k < 4; ++k) {
+        top[0] = __hmax2(top[0], __hmax2(abs2(a[k][0]), abs2(a[k][2])));
+        top[1] = __hmax2(top[1], __hmax2(abs2(a[k][1]), abs2(a[k][3])));
+      }
+      float sv[2];
+      __half2 inv_v[2];
+#pragma unroll
+      for (int r = 0; r < 2; ++r) {
+        const float2 tf = __half22float2(top[r]);
+        const float peak = fmaxf(ptx::quad_max(fmaxf(tf.x, tf.y)), 1.F / 256.F);
+        sv[r] = peak * (1.F / 126.5F);
+        inv_v[r] = __float2half2_rn(126.5F * ptx::inverse_fast(peak));
+      }
+      const __half2 qbias = __float2half2_rn(1536.F);
+      const auto q4 = [&](std::uint32_t lo, std::uint32_t hi, __half2 inv) -> std::uint32_t {
+        return __byte_perm(winograd::as_word(__hfma2(winograd::as_half2(lo), inv, qbias)),
+                           winograd::as_word(__hfma2(winograd::as_half2(hi), inv, qbias)), 0x6420);
+      };
+      std::uint32_t a8[2][4];
+#pragma unroll
+      for (int k32 = 0; k32 < 2; ++k32) {
+        a8[k32][0] = q4(a[2 * k32][0], a[2 * k32 + 1][0], inv_v[0]);
+        a8[k32][1] = q4(a[2 * k32][1], a[2 * k32 + 1][1], inv_v[1]);
+        a8[k32][2] = q4(a[2 * k32][2], a[2 * k32 + 1][2], inv_v[0]);
+        a8[k32][3] = q4(a[2 * k32][3], a[2 * k32 + 1][3], inv_v[1]);
+      }
+      const auto finish_i8 = [&](int np, const std::uint32_t (&acc0)[4], const std::uint32_t (&acc1)[4]) {
+        std::uint32_t ar[4];
+        ldmatrix4(ar, m + S::pixel(lane & 7, kPieces * (lane >> 3 & 1) + 2 * np + (lane >> 4)));
+        const uint2 b1w =
+            lds64_words(base + S::kBias + S::kLine + static_cast<std::uint32_t>(32 * np + 8 * t));
+        const float2 bf0 = __half22float2(winograd::as_half2(b1w.x));
+        const float2 bf1 = __half22float2(winograd::as_half2(b1w.y));
+        const float* const wsp = p.b1 + 64 + 16 * np + 4 * t;
+        const float ws00 = __ldg(wsp + 0), ws01 = __ldg(wsp + 1);
+        const float ws10 = __ldg(wsp + 2), ws11 = __ldg(wsp + 3);
+        uint2 done[2];
+#pragma unroll
+        for (int h = 0; h < 2; ++h) {
+          const uint2 skip = lds64_words(m + S::pixel(g, kPieces * h + 2 * np + (t >> 1)) +
+                                         static_cast<std::uint32_t>(kBeside * S::kPlane + ((t & 1) << 3)));
+          const std::uint32_t s0 = winograd::as_word(
+              ptx::to_half2(fmaf(static_cast<float>(static_cast<int>(acc0[2 * h + 0])) * sv[h], ws00, bf0.x),
+                            fmaf(static_cast<float>(static_cast<int>(acc0[2 * h + 1])) * sv[h], ws01, bf0.y)));
+          const std::uint32_t s1 = winograd::as_word(
+              ptx::to_half2(fmaf(static_cast<float>(static_cast<int>(acc1[2 * h + 0])) * sv[h], ws10, bf1.x),
+                            fmaf(static_cast<float>(static_cast<int>(acc1[2 * h + 1])) * sv[h], ws11, bf1.y)));
+          done[h] = make_uint2(resident::close(ar[h], skip.x, s0),
+                               resident::close(ar[2 + h], skip.y, s1));
+        }
+#pragma unroll
+        for (int h = 0; h < 2; ++h)
+          if (written && x + 2 * h < p.fw)
+            *reinterpret_cast<uint2*>(to + 32 * np + 2 * h * S::kLine) = done[h];
+      };
+#pragma unroll
+      for (int grp = 0; grp < 2; ++grp) {
+        std::uint32_t acc[2][2][4] = {};
+#pragma unroll
+        for (int k32 = 0; k32 < 2; ++k32) {
+          const int step = grp * 2 + k32;
+#pragma unroll
+          for (int i = 0; i < 2; ++i) {
+            ptx::mma_s8(acc[i][0], a8[k32], ahead[step & 1][i].x, ahead[step & 1][i].y);
+            ptx::mma_s8(acc[i][1], a8[k32], ahead[step & 1][i].z, ahead[step & 1][i].w);
+          }
+          if (step + 2 < 4) ask(step + 2);
+          if (step == 0) {
+            ptx::cp_async_wait<0>();
+            __syncwarp();
+          }
+        }
+#pragma unroll
+        for (int i = 0; i < 2; ++i) finish_i8(grp * 2 + i, acc[i][0], acc[i][1]);
+      }
+#endif
+      return;
+    }
     Frag<Acc::kF16> d[S::kInner][2];
     const auto finish = [&](int np) {
       // The stores alone are conditional: branches around the whole computation would keep the pairs apart.
@@ -326,6 +423,49 @@ inline std::vector<std::uint32_t> pack_gate(const std::uint16_t* w) {
   for (int o = 0; o < C; ++o)
     for (int i = 0; i < C; ++i) turned[o * C + i] = w[order(o) * C + order(i)];
   return span_native::pack(turned.data(), C, 1, C);
+}
+
+// INT8 packed 1×1 gate weights for C == 64: [k32=0..1][n16=0..3][lane=0..31] uint4, matching the K
+// order of Block<64, true>::close(). Returns packed weights and [b1[0..63], w_scale[0..63]].
+inline void pack_gate_int8_64(const std::uint16_t* w, const float* bias,
+                              std::vector<std::uint32_t>& out_w, std::vector<float>& out_b_and_scale) {
+  using winograd::order;
+  constexpr int C = 64;
+  std::vector<float> turned(static_cast<std::size_t>(C) * C);
+  out_b_and_scale.assign(2 * C, 0.F);
+  for (int o = 0; o < C; ++o) {
+    out_b_and_scale[static_cast<std::size_t>(o)] = bias[o];
+    float peak = 0.F;
+    for (int i = 0; i < C; ++i) {
+      const float v = __half2float(__ushort_as_half(w[order(o) * C + order(i)]));
+      turned[static_cast<std::size_t>(o * C + i)] = v;
+      peak = std::max(peak, std::abs(v));
+    }
+    out_b_and_scale[static_cast<std::size_t>(C + o)] = peak > 0.F ? (peak / 127.F) : 1.F;
+  }
+  const auto q8 = [&](int o, int i) -> std::uint32_t {
+    const float v = turned[static_cast<std::size_t>(o * C + i)] /
+                    out_b_and_scale[static_cast<std::size_t>(C + o)];
+    return static_cast<std::uint8_t>(std::clamp(static_cast<long>(std::lround(v)), -127L, 127L));
+  };
+  out_w.clear();
+  out_w.reserve(2 * 4 * 32 * 4);
+  for (int k32 = 0; k32 < 2; ++k32)
+    for (int n16 = 0; n16 < 4; ++n16)
+      for (int lane = 0; lane < 32; ++lane) {
+        const int g = lane >> 2, t = lane & 3;
+        const int o0 = n16 * 16 + 4 * (g >> 1) + (g & 1);
+        const int o1 = o0 + 2;
+        const int kb = k32 * 32;
+        const auto p4 = [&](int o, int off) -> std::uint32_t {
+          return q8(o, kb + off + 2 * t) | (q8(o, kb + off + 2 * t + 1) << 8U) |
+                 (q8(o, kb + off + 16 + 2 * t) << 16U) | (q8(o, kb + off + 16 + 2 * t + 1) << 24U);
+        };
+        out_w.push_back(p4(o0, 0));
+        out_w.push_back(p4(o0, 8));
+        out_w.push_back(p4(o1, 0));
+        out_w.push_back(p4(o1, 8));
+      }
 }
 
 }  // namespace kirari::gpu::cuda::span_native::resident
