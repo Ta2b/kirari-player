@@ -1094,11 +1094,20 @@ class VulkanRingBridge {
 class MetalKernelOps final : public KernelOps {
  public:
   MetalKernelOps(MetalContext* ctx, VulkanRingBridge* vk_ring) : ctx_(ctx), vk_ring_(vk_ring) {}
+  ~MetalKernelOps() override { release_held(); }
+
+  void release_held() {
+    for (auto& cb : held_vt_cbs_) wait_slot_cb(cb);
+    for (auto& f : held_vt_frames_) f.reset();
+    for (auto& cb : ingest_host_cb_) wait_slot_cb(cb);
+    for (auto& cb : ring_stage_cb_) wait_slot_cb(cb);
+  }
 
   std::expected<void, Refusal> dispatch_simple(std::string_view kernel,
                                                std::span<const std::pair<void*, std::uint64_t>> bufs,
                                                const void* params, std::size_t param_bytes,
-                                               MTLSize threads, MTLSize tg, bool wait_done = false) {
+                                               MTLSize threads, MTLSize tg, bool wait_done = false,
+                                               RetainedObj* out_cb = nullptr) {
     auto pso_res = ctx_->pipeline_for(kernel);
     if (!pso_res) return std::unexpected(pso_res.error());
     @autoreleasepool {
@@ -1121,7 +1130,11 @@ class MetalKernelOps final : public KernelOps {
       [cb encodeSignalEvent:ctx_->impl()->timeline value:sig];
       [cb commit];
       ctx_->impl()->last_submitted = sig;
-      if (wait_done) [cb waitUntilCompleted];
+      if (wait_done) {
+        [cb waitUntilCompleted];
+      } else if (out_cb != nullptr) {
+        *out_cb = RetainedObj((__bridge_retained void*)cb);
+      }
       return {};
     }
   }
@@ -1222,6 +1235,13 @@ class MetalKernelOps final : public KernelOps {
               [cb encodeSignalEvent:ctx_->impl()->timeline value:sig];
               [cb commit];
               ctx_->impl()->last_submitted = sig;
+              // Retain the VideoToolbox frame until this command buffer completes so the IOSurface
+              // cannot be recycled while Metal is still sampling it.
+              const std::size_t vt_slot = held_vt_cursor_;
+              held_vt_cursor_ = (held_vt_cursor_ + 1u) % kHeldVtFrames;
+              wait_slot_cb(held_vt_cbs_[vt_slot]);
+              held_vt_frames_[vt_slot] = frame.data;
+              held_vt_cbs_[vt_slot] = RetainedObj((__bridge_retained void*)cb);
               CFRelease(y_cv);
               CFRelease(uv_cv);
               CVMetalTextureCacheFlush(ctx_->impl()->texture_cache, 0);
@@ -1353,7 +1373,8 @@ class MetalKernelOps final : public KernelOps {
         }};
       }
       return dispatch_simple("ingest_yuv_to_rgb_f16", bufs, &ip, sizeof(ip),
-                             MTLSizeMake(dst_w, dst_h, 1), MTLSizeMake(16, 16, 1));
+                             MTLSizeMake(dst_w, dst_h, 1), MTLSizeMake(16, 16, 1),
+                             /*wait_done=*/false, &ingest_host_cb_[h_slot]);
     }
   }
 
@@ -1554,6 +1575,13 @@ class MetalKernelOps final : public KernelOps {
   std::expected<void*, Refusal> ring_target_metal_buffer(std::size_t stage_idx, std::size_t bytes,
                                                          bool& is_zero_copy) {
     is_zero_copy = false;
+    wait_slot_cb(ring_stage_cb_[stage_idx]);
+    if (bytes > vk_zero_copy_cap_[stage_idx]) {
+      // Release any existing Metal wrapper before Vulkan unmaps and reallocates the staging buffer.
+      vk_zero_copy_buf_[stage_idx].reset();
+      vk_zero_copy_ptr_[stage_idx] = nullptr;
+      vk_zero_copy_cap_[stage_idx] = 0;
+    }
     if (auto ok = vk_ring_->ensure_capacity(stage_idx, bytes); !ok) return std::unexpected(ok.error());
     void* mapped = vk_ring_->mapped(stage_idx);
     const std::size_t cap = vk_ring_->capacity(stage_idx);
@@ -1843,7 +1871,7 @@ class MetalKernelOps final : public KernelOps {
           {reinterpret_cast<void*>(rgb.handle), rgb.offset},
       }};
       return dispatch_simple("read_ring_rgba16", bufs, &rp, sizeof(rp), MTLSizeMake(w, h, 1),
-                             MTLSizeMake(16, 16, 1));
+                             MTLSizeMake(16, 16, 1), /*wait_done=*/false, &ring_stage_cb_[stage_idx]);
     }
 
     if (slot.memory.value != 0) {
@@ -2373,6 +2401,10 @@ class MetalKernelOps final : public KernelOps {
 
   MetalContext* ctx_;
   VulkanRingBridge* vk_ring_ = nullptr;
+  static constexpr std::size_t kHeldVtFrames = static_cast<std::size_t>(kMaxIngestHeldFrames);
+  std::array<std::shared_ptr<const FrameData>, kHeldVtFrames> held_vt_frames_;
+  std::array<RetainedObj, kHeldVtFrames> held_vt_cbs_;
+  std::size_t held_vt_cursor_ = 0;
   static constexpr std::size_t kIngestHostSlots = 2;
   std::array<std::array<RetainedObj, 3>, kIngestHostSlots> ingest_host_stage_;
   std::array<std::array<std::size_t, 3>, kIngestHostSlots> ingest_host_bytes_{};
@@ -2382,6 +2414,7 @@ class MetalKernelOps final : public KernelOps {
   std::array<void*, VulkanRingBridge::kStages> vk_zero_copy_ptr_{};
   std::array<std::size_t, VulkanRingBridge::kStages> vk_zero_copy_cap_{};
   std::array<RetainedObj, VulkanRingBridge::kStages> ring_stage_buf_;
+  std::array<RetainedObj, VulkanRingBridge::kStages> ring_stage_cb_;
   std::array<std::size_t, VulkanRingBridge::kStages> ring_stage_bytes_{};
   std::size_t ring_stage_cursor_ = 0;
   RetainedObj splat_num_buf_;
@@ -2773,9 +2806,9 @@ class MetalBackendImpl final : public Backend {
         const bool can_wino = ctx_->caps().simdgroup_half8x8 && plain_epilogue && ca.group == 1 &&
                               kh == 3 && kw == 3 && sh == 1 && sw == 1 && dh == 1 && dw == 1 && pt == 1 &&
                               pl == 1 && (c_in % 8 == 0) && (c_out % 8 == 0) && h_in == h_out &&
-                              w_in == w_out && h_in >= 4 && w_in >= 4;
+                              w_in == w_out && h_in >= 4 && w_in >= 4 && !w_t.value.f.empty();
         const bool can_dw = plain_epilogue && ca.group == c_in && c_in == c_out && c_in > 1 &&
-                            r_tid == lower::kNoTensor && !is_nhwc[x_tid];
+                            r_tid == lower::kNoTensor && !w_t.value.f.empty();
         const bool can_dot4 = !strict_precision_ && plain_epilogue && ca.group == 1 && sh == 1 && sw == 1 &&
                               dh == 1 && dw == 1 && (c_in % 16 == 0) && (c_out % 16 == 0) && kw <= 9 &&
                               !w_t.value.f.empty() && (ca.in_scale > 0.0F);
@@ -3821,6 +3854,7 @@ class MetalBackendImpl final : public Backend {
   void drain() override {
     ctx_->wait_ticket(ctx_->impl()->last_submitted, 5'000'000'000ULL);
     if (vk_ring_ != nullptr) vk_ring_->wait_idle();
+    ops_.release_held();
   }
 
  private:
