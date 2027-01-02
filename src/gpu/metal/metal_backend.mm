@@ -144,11 +144,29 @@ inline std::uint64_t hash_key(std::string_view a, std::string_view b, const Shap
   return h;
 }
 
+constexpr std::uint32_t align8(std::uint32_t v) {
+  return (v + 7u) & ~7u;
+}
+constexpr std::int64_t align8_i64(std::int64_t v) {
+  return (v + 7) & ~std::int64_t{7};
+}
+
 // --- Parameter structs (must match MSL structs identically) ---
 struct ConvParams {
   std::uint32_t h_in, w_in, h_out, w_out, c_in, c_out, kh, kw, sh, sw, dh, dw, pt, pl, act;
   float alpha, lo, hi;
   std::uint32_t has_residual;
+  std::uint32_t c_in_real, c_out_real;
+  float in_slope;
+  std::uint32_t has_gate, space;
+};
+struct Conv1x1Params {
+  std::uint32_t pixels, c_in_pad, c_out_pad, c_in_real, c_out_real, act;
+  float alpha, lo, hi, in_slope;
+  std::uint32_t has_residual, has_gate;
+};
+struct BinaryVec4Params {
+  std::uint32_t count, op;
 };
 struct DepthwiseParams {
   std::uint32_t h_in, w_in, h_out, w_out, channels, kh, kw, sh, sw, dh, dw, pt, pl, act;
@@ -159,6 +177,9 @@ struct WinogradParams {
   std::uint32_t h, w, c_in, c_out, act;
   float alpha, lo, hi;
   std::uint32_t has_residual;
+  std::uint32_t c_in_real, c_out_real;
+  float in_slope;
+  std::uint32_t has_gate;
 };
 struct DirectConvParams {
   std::uint32_t n, c_in, h_in, w_in, c_out, h_out, w_out, kh, kw, sh, sw, dh, dw, pt, pl, groups, act;
@@ -333,8 +354,10 @@ struct TileExpandParams {
 std::vector<std::uint16_t> pack_conv_weights_simdgroup_f16(const lower::Value& w, std::int64_t c_out,
                                                            std::int64_t c_in, std::int64_t kh,
                                                            std::int64_t kw) {
-  const std::int64_t tiles_o = c_out / 8;
-  const std::int64_t tiles_c = c_in / 8;
+  const std::int64_t c_out_pad = align8_i64(c_out);
+  const std::int64_t c_in_pad = align8_i64(c_in);
+  const std::int64_t tiles_o = c_out_pad / 8;
+  const std::int64_t tiles_c = c_in_pad / 8;
   const std::int64_t taps = kh * kw;
   std::vector<std::uint16_t> out(static_cast<std::size_t>(tiles_o * tiles_c * taps * 64), 0);
   for (std::int64_t ot = 0; ot < tiles_o; ++ot) {
@@ -345,8 +368,10 @@ std::vector<std::uint16_t> pack_conv_weights_simdgroup_f16(const lower::Value& w
           const std::size_t dst_base = static_cast<std::size_t>((ot * tiles_c + it) * taps + tap) * 64;
           for (std::int64_t oc8 = 0; oc8 < 8; ++oc8) {
             const std::int64_t oc = ot * 8 + oc8;
+            if (oc >= c_out) continue;
             for (std::int64_t ic8 = 0; ic8 < 8; ++ic8) {
               const std::int64_t ic = it * 8 + ic8;
+              if (ic >= c_in) continue;
               const std::size_t src_idx =
                   static_cast<std::size_t>(((oc * c_in + ic) * kh + r) * kw + c);
               out[dst_base + static_cast<std::size_t>(oc8 * 8 + ic8)] =
@@ -395,11 +420,13 @@ std::pair<std::vector<std::int8_t>, std::vector<float>> pack_conv_weights_dot4_i
   return {std::move(out), std::move(scales)};
 }
 
-// Winograd F(2x2, 3x3) filter transform G * W * G^T packed as [16][COUT/8][CIN/8][8 oc][8 ic] half.
+// Winograd F(2x2, 3x3) filter transform G * W * G^T packed as [16][COUT_PAD/8][CIN_PAD/8][8 oc][8 ic] half.
 std::vector<std::uint16_t> pack_winograd_f2x2_weights(const lower::Value& w, std::int64_t c_out,
                                                       std::int64_t c_in) {
-  const std::int64_t tiles_o = c_out / 8;
-  const std::int64_t tiles_c = c_in / 8;
+  const std::int64_t c_out_pad = align8_i64(c_out);
+  const std::int64_t c_in_pad = align8_i64(c_in);
+  const std::int64_t tiles_o = c_out_pad / 8;
+  const std::int64_t tiles_c = c_in_pad / 8;
   std::vector<std::uint16_t> out(static_cast<std::size_t>(16 * tiles_o * tiles_c * 64), 0);
   for (std::int64_t oc = 0; oc < c_out; ++oc) {
     const std::int64_t ot = oc / 8;
@@ -2587,8 +2614,12 @@ class MetalBackendImpl final : public Backend {
     for (lower::TensorId tid : graph->inputs) engine->inputs.push_back(graph->tensors[tid].name);
     for (lower::TensorId tid : graph->outputs) engine->outputs.push_back(graph->tensors[tid].name);
 
+    struct NhwcSlot {
+      void* buf = nullptr;
+      std::uint32_t c_pad = 0;
+    };
     std::unordered_map<lower::TensorId, void*> buf_map;
-    std::unordered_map<lower::TensorId, void*> nhwc_buf;
+    std::unordered_map<lower::TensorId, NhwcSlot> nhwc_buf;
     std::unordered_map<lower::TensorId, lower::TensorId> io_alias;
     std::unordered_map<lower::TensorId, bool> needs_nchw;
     auto retain_buf = [&](const void* data, std::size_t bytes) -> void* {
@@ -2659,21 +2690,25 @@ class MetalBackendImpl final : public Backend {
       const auto dw = static_cast<std::uint32_t>(ca.dilations[1]);
       const auto pt = static_cast<std::uint32_t>(ca.pads[0]);
       const auto pl = static_cast<std::uint32_t>(ca.pads[1]);
+      const bool no_space = ca.epilogue.space <= 1;
       const bool plain_epilogue =
           !ca.epilogue.gate && ca.epilogue.space == 0 && ca.in_slope >= 1.0F;
-      const bool can_wino = ctx_->caps().simdgroup_half8x8 && plain_epilogue && ca.group == 1 &&
+      const bool can_wino = ctx_->caps().simdgroup_half8x8 && no_space && ca.group == 1 &&
                             kh == 3 && kw == 3 && sh == 1 && sw == 1 && dh == 1 && dw == 1 && pt == 1 &&
-                            pl == 1 && (c_in % 8 == 0) && (c_out % 8 == 0) && h_in == h_out &&
-                            w_in == w_out && h_in >= 4 && w_in >= 4 && !w_t.value.f.empty();
+                            pl == 1 && c_in >= 8 && c_out >= 8 && h_in == h_out && w_in == w_out &&
+                            h_in >= 4 && w_in >= 4 && !w_t.value.f.empty();
+      const bool can_1x1 = ctx_->caps().simdgroup_half8x8 && no_space && ca.group == 1 &&
+                           kh == 1 && kw == 1 && sh == 1 && sw == 1 && dh == 1 && dw == 1 && pt == 0 &&
+                           pl == 0 && c_in >= 1 && c_out >= 1 && !w_t.value.f.empty();
       const bool can_dw = plain_epilogue && ca.group == c_in && c_in == c_out && c_in > 1 &&
                           r_tid == lower::kNoTensor && !w_t.value.f.empty();
       const bool can_dot4 = !strict_precision_ && plain_epilogue && ca.group == 1 && sh == 1 && sw == 1 &&
                             dh == 1 && dw == 1 && (c_in % 16 == 0) && (c_out % 16 == 0) && kw <= 9 &&
                             !w_t.value.f.empty() && (ca.in_scale > 0.0F);
-      const bool can_sg = ctx_->caps().simdgroup_half8x8 && plain_epilogue && ca.group == 1 && sh <= 2 &&
-                          sw <= 2 && dh == 1 && dw == 1 && (c_in % 8 == 0) && (c_out % 8 == 0) &&
+      const bool can_sg = ctx_->caps().simdgroup_half8x8 && no_space && ca.group == 1 && sh <= 2 &&
+                          sw <= 2 && dh == 1 && dw == 1 && c_in >= 1 && c_out >= 1 &&
                           kw <= 7 && !w_t.value.f.empty();
-      return can_wino || can_dot4 || can_sg || can_dw;
+      return can_wino || can_1x1 || can_dot4 || can_sg || can_dw;
     };
 
     for (lower::TensorId out_tid : graph->outputs) needs_nchw[out_tid] = true;
@@ -2734,17 +2769,19 @@ class MetalBackendImpl final : public Backend {
       return b;
     };
 
-    auto ensure_nhwc = [&](lower::TensorId tid, std::uint32_t n, std::uint32_t c, std::uint32_t h,
-                           std::uint32_t w) -> void* {
+    auto ensure_nhwc = [&](lower::TensorId tid, std::uint32_t n, std::uint32_t c_real,
+                           std::uint32_t c_pad, std::uint32_t h, std::uint32_t w) -> void* {
       auto it = nhwc_buf.find(tid);
-      if (it != nhwc_buf.end() && it->second != nullptr) return it->second;
+      if (it != nhwc_buf.end() && it->second.buf != nullptr && it->second.c_pad == c_pad) {
+        return it->second.buf;
+      }
       auto get_nchw = [&](lower::TensorId id) -> void* {
         if (id == lower::kNoTensor) return dummy;
         auto bit = buf_map.find(resolve_alias(id));
         return bit != buf_map.end() && bit->second != nullptr ? bit->second : dummy;
       };
-      void* dst_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n) * h * w * c * 2);
-      LayoutParams lp{n, c, c, h, w, 1};
+      void* dst_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n) * h * w * c_pad * 2);
+      LayoutParams lp{n, c_real, c_pad, h, w, 1};
       push_dispatch(
           DispatchNode{.kernel = "layout_convert_f16",
                        .buffers = {get_nchw(tid), dst_nhwc},
@@ -2752,14 +2789,14 @@ class MetalBackendImpl final : public Backend {
                        .params = pack_bytes(lp),
                        .grid_x = w,
                        .grid_y = h,
-                       .grid_z = n * c,
+                       .grid_z = n * c_pad,
                        .tg_x = 16,
                        .tg_y = 16,
                        .tg_z = 1,
                        .use_threads_dispatch = true},
           {tid, lower::kNoTensor});
       // Do not cache graph inputs in nhwc_buf because their contents change on every enqueue().
-      if (!is_graph_input(resolve_alias(tid))) nhwc_buf[tid] = dst_nhwc;
+      if (!is_graph_input(resolve_alias(tid))) nhwc_buf[tid] = NhwcSlot{dst_nhwc, c_pad};
       return dst_nhwc;
     };
 
@@ -2849,51 +2886,71 @@ class MetalBackendImpl final : public Backend {
         const auto pl = static_cast<std::uint32_t>(ca.pads[1]);
         const auto act = activation_code(ca.epilogue.act);
 
-        std::vector<float> bias_f(c_out, 0.0F);
+        const auto c_in_pad = align8(c_in);
+        const auto c_out_pad = align8(c_out);
+        std::vector<float> bias_f(c_out_pad, 0.0F);
         if (b_tid != lower::kNoTensor && !graph->tensors[b_tid].value.f.empty()) {
-          bias_f = graph->tensors[b_tid].value.f;
+          const auto& src_b = graph->tensors[b_tid].value.f;
+          const std::size_t copy_n = std::min(src_b.size(), static_cast<std::size_t>(c_out));
+          std::copy_n(src_b.begin(), copy_n, bias_f.begin());
         }
         void* bias_buf = retain_buf(bias_f.data(), bias_f.size() * sizeof(float));
-        void* slope_buf = s_tid != lower::kNoTensor && !graph->tensors[s_tid].value.f.empty()
-                              ? retain_buf(graph->tensors[s_tid].value.f.data(),
-                                           graph->tensors[s_tid].value.f.size() * sizeof(float))
-                              : dummy;
+        void* slope_buf = dummy;
+        if (s_tid != lower::kNoTensor && !graph->tensors[s_tid].value.f.empty()) {
+          const auto& src_s = graph->tensors[s_tid].value.f;
+          std::vector<float> slope_f(std::max<std::size_t>(src_s.size(), c_out_pad), 0.0F);
+          std::copy(src_s.begin(), src_s.end(), slope_f.begin());
+          slope_buf = retain_buf(slope_f.data(), slope_f.size() * sizeof(float));
+        }
 
         // Optimal Metal kernel selection:
-        // 1. Winograd F(2x2, 3x3) on simdgroup_half8x8 (M1-M5)
-        // 2. Depthwise fused NHWC FP16
-        // 3. Dynamic INT8 dot4 (halved unified-memory weight bandwidth)
-        // 4. simdgroup_half8x8 tiled Conv2D
-        // 5. General direct Conv2D (groups/dilation/stride/gate/fused DepthToSpace)
+        // 1. Winograd F(2x2, 3x3) on 2x simdgroup_half8x8 (M1-M5), align-8 padded, fused epilogues
+        // 2. Dedicated 1x1 pointwise on 4x simdgroup_half8x8 (16 px x 32 ch), zero halo
+        // 3. Depthwise fused NHWC FP16
+        // 4. Dynamic INT8 dot4 (halved unified-memory weight bandwidth)
+        // 5. simdgroup_half8x8 v2 (4 sg/TG: 2 rows x 32 ch, stride 1-2, kw <= 7, align-8 padded)
+        // 6. General direct Conv2D (groups/dilation/fused DepthToSpace)
+        const bool no_space = ca.epilogue.space <= 1;
         const bool plain_epilogue =
             !ca.epilogue.gate && ca.epilogue.space == 0 && ca.in_slope >= 1.0F;
-        const bool can_wino = ctx_->caps().simdgroup_half8x8 && plain_epilogue && ca.group == 1 &&
+        const bool can_wino = ctx_->caps().simdgroup_half8x8 && no_space && ca.group == 1 &&
                               kh == 3 && kw == 3 && sh == 1 && sw == 1 && dh == 1 && dw == 1 && pt == 1 &&
-                              pl == 1 && (c_in % 8 == 0) && (c_out % 8 == 0) && h_in == h_out &&
-                              w_in == w_out && h_in >= 4 && w_in >= 4 && !w_t.value.f.empty();
+                              pl == 1 && c_in >= 8 && c_out >= 8 && h_in == h_out && w_in == w_out &&
+                              h_in >= 4 && w_in >= 4 && !w_t.value.f.empty();
+        const bool can_1x1 = ctx_->caps().simdgroup_half8x8 && no_space && ca.group == 1 &&
+                             kh == 1 && kw == 1 && sh == 1 && sw == 1 && dh == 1 && dw == 1 && pt == 0 &&
+                             pl == 0 && c_in >= 1 && c_out >= 1 && !w_t.value.f.empty();
         const bool can_dw = plain_epilogue && ca.group == c_in && c_in == c_out && c_in > 1 &&
                             r_tid == lower::kNoTensor && !w_t.value.f.empty();
         const bool can_dot4 = !strict_precision_ && plain_epilogue && ca.group == 1 && sh == 1 && sw == 1 &&
                               dh == 1 && dw == 1 && (c_in % 16 == 0) && (c_out % 16 == 0) && kw <= 9 &&
                               !w_t.value.f.empty() && (ca.in_scale > 0.0F);
-        const bool can_sg = ctx_->caps().simdgroup_half8x8 && plain_epilogue && ca.group == 1 && sh <= 2 &&
-                            sw <= 2 && dh == 1 && dw == 1 && (c_in % 8 == 0) && (c_out % 8 == 0) &&
+        const bool can_sg = ctx_->caps().simdgroup_half8x8 && no_space && ca.group == 1 && sh <= 2 &&
+                            sw <= 2 && dh == 1 && dw == 1 && c_in >= 1 && c_out >= 1 &&
                             kw <= 7 && !w_t.value.f.empty();
 
-        if (can_wino || can_dot4 || can_sg) {
-          void* x_nhwc = ensure_nhwc(x_tid, n, c_in, h_in, w_in);
-          void* y_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n) * h_out * w_out * c_out * 2);
-          void* r_nhwc = r_tid != lower::kNoTensor ? ensure_nhwc(r_tid, n, c_out, h_out, w_out) : dummy;
+        if (can_wino || can_1x1 || can_dot4 || can_sg) {
+          const std::uint32_t use_c_in = can_dot4 ? c_in : c_in_pad;
+          const std::uint32_t use_c_out = can_dot4 ? c_out : c_out_pad;
+          void* x_nhwc = ensure_nhwc(x_tid, n, c_in, use_c_in, h_in, w_in);
+          void* y_nhwc =
+              retain_buf(nullptr, static_cast<std::size_t>(n) * h_out * w_out * use_c_out * 2);
+          void* r_nhwc =
+              r_tid != lower::kNoTensor ? ensure_nhwc(r_tid, n, c_out, use_c_out, h_out, w_out) : dummy;
 
           const std::uint32_t has_res = (ca.epilogue.residual && r_tid != lower::kNoTensor) ? 1u : 0u;
+          const std::uint32_t has_gate =
+              ca.epilogue.gate ? (r_tid != lower::kNoTensor ? 2u : 1u) : 0u;
           if (can_wino) {
             auto wt = pack_winograd_f2x2_weights(w_t.value, c_out, c_in);
             void* w_buf = retain_buf(wt.data(), wt.size() * sizeof(std::uint16_t));
             WinogradParams wp{h_in,          w_in,
-                              c_in,          c_out,
+                              c_in_pad,      c_out_pad,
                               act,           ca.epilogue.alpha,
                               ca.epilogue.lo, ca.epilogue.hi,
-                              has_res};
+                              has_res,       c_in,
+                              c_out,         ca.in_slope,
+                              has_gate};
             const std::uint32_t tiles_w = div_up(w_in, 2u);
             const std::uint32_t tiles_h = div_up(h_in, 2u);
             push_dispatch(
@@ -2903,8 +2960,31 @@ class MetalBackendImpl final : public Backend {
                              .params = pack_bytes(wp),
                              .grid_x = div_up(tiles_w, 8u),
                              .grid_y = tiles_h,
-                             .grid_z = n * (c_out / 8u),
-                             .tg_x = 32,
+                             .grid_z = n * div_up(c_out_pad / 8u, 2u),
+                             .tg_x = 64,
+                             .tg_y = 1,
+                             .tg_z = 1,
+                             .use_threads_dispatch = false},
+                {});
+          } else if (can_1x1) {
+            auto wf = pack_conv_weights_simdgroup_f16(w_t.value, c_out, c_in, 1, 1);
+            void* w_buf = retain_buf(wf.data(), wf.size() * sizeof(std::uint16_t));
+            const std::uint32_t pixels = n * h_out * w_out;
+            Conv1x1Params p1{pixels,        c_in_pad,
+                             c_out_pad,     c_in,
+                             c_out,         act,
+                             ca.epilogue.alpha, ca.epilogue.lo,
+                             ca.epilogue.hi, ca.in_slope,
+                             has_res,       has_gate};
+            push_dispatch(
+                DispatchNode{.kernel = "conv_1x1_simdgroup_f16",
+                             .buffers = {x_nhwc, w_buf, bias_buf, r_nhwc, slope_buf, y_nhwc},
+                             .offsets = {0, 0, 0, 0, 0, 0},
+                             .params = pack_bytes(p1),
+                             .grid_x = div_up(pixels, 16u),
+                             .grid_y = div_up(c_out_pad / 8u, 4u),
+                             .grid_z = 1u,
+                             .tg_x = 128,
                              .tg_y = 1,
                              .tg_z = 1,
                              .use_threads_dispatch = false},
@@ -2922,7 +3002,9 @@ class MetalBackendImpl final : public Backend {
                           pt,            pl,
                           act,           ca.epilogue.alpha,
                           ca.epilogue.lo, ca.epilogue.hi,
-                          has_res};
+                          has_res,       c_in,
+                          c_out,         1.0F,
+                          0u,            1u};
             push_dispatch(
                 DispatchNode{.kernel = "conv_dot4_i8_f16",
                              .buffers = {x_nhwc, w_buf, sc_buf, bias_buf, r_nhwc, slope_buf, y_nhwc},
@@ -2941,31 +3023,33 @@ class MetalBackendImpl final : public Backend {
             void* w_buf = retain_buf(wf.data(), wf.size() * sizeof(std::uint16_t));
             ConvParams cp{h_in,          w_in,
                           h_out,         w_out,
-                          c_in,          c_out,
+                          c_in_pad,      c_out_pad,
                           kh,            kw,
                           sh,            sw,
                           dh,            dw,
                           pt,            pl,
                           act,           ca.epilogue.alpha,
                           ca.epilogue.lo, ca.epilogue.hi,
-                          has_res};
+                          has_res,       c_in,
+                          c_out,         ca.in_slope,
+                          has_gate,      1u};
             push_dispatch(
                 DispatchNode{.kernel = "conv_simdgroup_f16",
                              .buffers = {x_nhwc, w_buf, bias_buf, r_nhwc, slope_buf, y_nhwc},
                              .offsets = {0, 0, 0, 0, 0, 0},
                              .params = pack_bytes(cp),
                              .grid_x = div_up(w_out, 8u),
-                             .grid_y = h_out,
-                             .grid_z = n * div_up(c_out / 8u, 2u),
-                             .tg_x = 32,
+                             .grid_y = div_up(h_out, 2u),
+                             .grid_z = n * div_up(c_out_pad / 8u, 4u),
+                             .tg_x = 128,
                              .tg_y = 1,
                              .tg_z = 1,
                              .use_threads_dispatch = false},
                 {});
           }
-          nhwc_buf[out_tid] = y_nhwc;
+          nhwc_buf[out_tid] = NhwcSlot{y_nhwc, use_c_out};
           if (needs_nchw[out_tid]) {
-            LayoutParams ly{n, c_out, c_out, h_out, w_out, 0};
+            LayoutParams ly{n, c_out, use_c_out, h_out, w_out, 0};
             push_dispatch(
                 DispatchNode{.kernel = "layout_convert_f16",
                              .buffers = {y_nhwc, get_buf(out_tid)},
@@ -2983,7 +3067,7 @@ class MetalBackendImpl final : public Backend {
         } else if (can_dw) {
           auto wd = pack_depthwise_weights_nhwc_f16(w_t.value, c_in, kh, kw);
           void* w_buf = retain_buf(wd.data(), wd.size() * sizeof(std::uint16_t));
-          void* x_nhwc = ensure_nhwc(x_tid, n, c_in, h_in, w_in);
+          void* x_nhwc = ensure_nhwc(x_tid, n, c_in, c_in, h_in, w_in);
           void* y_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n) * h_out * w_out * c_out * 2);
           DepthwiseParams dp{h_in,           w_in,
                              h_out,          w_out,
@@ -3007,7 +3091,7 @@ class MetalBackendImpl final : public Backend {
                            .tg_z = 1,
                            .use_threads_dispatch = true},
               {});
-          nhwc_buf[out_tid] = y_nhwc;
+          nhwc_buf[out_tid] = NhwcSlot{y_nhwc, c_out};
           if (needs_nchw[out_tid]) {
             LayoutParams ly{n, c_out, c_out, h_out, w_out, 0};
             push_dispatch(

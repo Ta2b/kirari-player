@@ -230,3 +230,92 @@ kernel void softmax_f16(
     dst[base + c] = half(e * inv_sum);
   }
 }
+
+// Vectorized half4 elementwise kernel for 4x UMA memory bandwidth on Apple Silicon.
+// Processes 4 contiguous half values per thread; safe for arbitrary count (handles tail).
+kernel void elementwise_vec4_f16(
+    device const half* a [[buffer(0)]],
+    device const half* b [[buffer(1)]],
+    device half* dst [[buffer(2)]],
+    constant ElementwiseParams& p [[buffer(3)]],
+    uint tid [[thread_position_in_grid]]) {
+  const uint base = tid * 4u;
+  if (base >= p.count) return;
+  if (base + 3u < p.count) {
+    const float4 x = float4(reinterpret_cast<device const half4*>(a)[tid]);
+    float4 y = x;
+    if (p.op == 0u) y = x + float4(reinterpret_cast<device const half4*>(b)[tid]);
+    else if (p.op == 1u) y = x * float4(reinterpret_cast<device const half4*>(b)[tid]);
+    else if (p.op == 2u) y = max(x, 0.0f);
+    else if (p.op == 3u) y = select(x, x * p.alpha, x < 0.0f);
+    else if (p.op == 4u) y = 1.0f / (1.0f + fast::exp2(-x * 1.4426950408889634f));
+    else if (p.op == 5u) y = x / (1.0f + fast::exp2(-x * 1.4426950408889634f));
+    else if (p.op == 6u) {
+      y.x = fast_tanh_f32(x.x);
+      y.y = fast_tanh_f32(x.y);
+      y.z = fast_tanh_f32(x.z);
+      y.w = fast_tanh_f32(x.w);
+    } else if (p.op == 8u) {
+      y = x;
+    } else if (p.op == 9u) {
+      y = abs(x);
+    } else if (p.op == 10u) {
+      y = -x;
+    } else if (p.op == 11u) {
+      y = 1.0f / x;
+    }
+    reinterpret_cast<device half4*>(dst)[tid] = half4(y);
+    return;
+  }
+  for (uint i = base; i < p.count; ++i) {
+    const float x = float(a[i]);
+    float y = x;
+    if (p.op == 0u) y = x + float(b[i]);
+    else if (p.op == 1u) y = x * float(b[i]);
+    else if (p.op == 2u) y = max(x, 0.0f);
+    else if (p.op == 3u) y = x < 0.0f ? x * p.alpha : x;
+    else if (p.op == 4u) y = 1.0f / (1.0f + fast::exp2(-x * 1.4426950408889634f));
+    else if (p.op == 5u) y = x / (1.0f + fast::exp2(-x * 1.4426950408889634f));
+    else if (p.op == 6u) y = fast_tanh_f32(x);
+    else if (p.op == 8u) y = x;
+    else if (p.op == 9u) y = abs(x);
+    else if (p.op == 10u) y = -x;
+    else if (p.op == 11u) y = 1.0f / x;
+    dst[i] = half(y);
+  }
+}
+
+struct BinaryVec4Params {
+  uint count;
+  uint op;  // 0=add, 1=sub, 2=mul, 3=div
+};
+
+// Vectorized half4 binary kernel for same-shape non-broadcast Add/Sub/Mul/Div.
+kernel void binary_vec4_f16(
+    device const half* a [[buffer(0)]],
+    device const half* b [[buffer(1)]],
+    device half* dst [[buffer(2)]],
+    constant BinaryVec4Params& p [[buffer(3)]],
+    uint tid [[thread_position_in_grid]]) {
+  const uint base = tid * 4u;
+  if (base >= p.count) return;
+  if (base + 3u < p.count) {
+    const float4 va = float4(reinterpret_cast<device const half4*>(a)[tid]);
+    const float4 vb = float4(reinterpret_cast<device const half4*>(b)[tid]);
+    float4 y = va + vb;
+    if (p.op == 1u) y = va - vb;
+    else if (p.op == 2u) y = va * vb;
+    else if (p.op == 3u) y = va / vb;
+    reinterpret_cast<device half4*>(dst)[tid] = half4(y);
+    return;
+  }
+  for (uint i = base; i < p.count; ++i) {
+    const float va = float(a[i]);
+    const float vb = float(b[i]);
+    float y = va + vb;
+    if (p.op == 1u) y = va - vb;
+    else if (p.op == 2u) y = va * vb;
+    else if (p.op == 3u) y = va / vb;
+    dst[i] = half(y);
+  }
+}

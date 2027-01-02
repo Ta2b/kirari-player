@@ -10,6 +10,7 @@ enable_language(OBJCXX)
 
 set(metal_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv_simdgroup_f16.metal"
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv_1x1_f16.metal"
     "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv_dot4_i8_f16.metal"
     "${CMAKE_CURRENT_SOURCE_DIR}/kernels/depthwise_f16.metal"
     "${CMAKE_CURRENT_SOURCE_DIR}/kernels/winograd_f16.metal"
