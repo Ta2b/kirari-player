@@ -13,7 +13,12 @@ ARG DEBIAN_FRONTEND=noninteractive
 COPY tools/release/versions.env tools/ci/requirements/meson.txt tools/ci/requirements/cmake.txt /kirari/
 # What the runner image provides (gcc-13, git, curl, sudo, pip, a CMake) then the workflow's lists.
 RUN . /kirari/versions.env && apt-get update -qq && apt-get install -y -qq --no-install-recommends \
-      ca-certificates curl gpg git file xz-utils zstd unzip sudo make jq python-is-python3 \
+      ca-certificates curl gpg \
+ && mkdir -p /etc/apt/keyrings \
+ && curl -fsSL https://packages.lunarg.com/lunarg-signing-key-pub.asc > /etc/apt/keyrings/lunarg.asc \
+ && echo "deb [signed-by=/etc/apt/keyrings/lunarg.asc] https://packages.lunarg.com/vulkan noble main" > /etc/apt/sources.list.d/lunarg-vulkan-noble.list \
+ && apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+      git file xz-utils zstd unzip sudo make jq python-is-python3 \
       gcc g++ gcc-13 g++-13 python3 python3-pip python3-venv ccache \
       $APT_BUILD $APT_PLAYER $APT_TESTS clang-20 clang-tidy-20 clang-format-20 libclang-rt-20-dev \
  && rm -rf /var/lib/apt/lists/*

@@ -11,6 +11,11 @@
 set -euo pipefail
 
 sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -print -delete
+# Official LunarG Vulkan SDK repository for Ubuntu 24.04 (Noble): newer shaderc/glslc (2025.2+),
+# glslang-tools (15.x), spirv-tools, and libvulkan-dev (1.4.x) than Ubuntu's frozen 2023.8 packages.
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo tee /etc/apt/keyrings/lunarg.asc >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/lunarg.asc] https://packages.lunarg.com/vulkan noble main" | sudo tee /etc/apt/sources.list.d/lunarg-vulkan-noble.list >/dev/null
 retries=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30)
 if [[ -n "${KIRARI_APT_ARCHIVES:-}" ]]; then
   mkdir -p "$KIRARI_APT_ARCHIVES/partial"

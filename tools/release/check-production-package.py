@@ -31,8 +31,8 @@ PLAYER_FILES = {
     "linux": {"kirari", "kirari-package.txt", "kirari-files.txt", "LICENSE", "THIRD_PARTY_NOTICES.md"},
     "windows": {"kirari.exe", "kirari-package.txt", "kirari-files.txt", "LICENSE", "THIRD_PARTY_NOTICES.md"},
     # In the names of MACOS_FOLDERS. No package kind nor file list: a Mac copy does not replace itself.
-    "macos": {"kirari", "Info.plist", "licenses/LICENSE", "licenses/THIRD_PARTY_NOTICES.md", "lib/libvulkan.1.dylib",
-              "lib/libvulkan_kosmickrisp.dylib", "vulkan/icd.d/kosmickrisp_icd.json"},
+    "macos": {"kirari", "Info.plist", "kirari_metal.metallib", "licenses/LICENSE", "licenses/THIRD_PARTY_NOTICES.md",
+              "lib/libvulkan.1.dylib", "lib/libvulkan_kosmickrisp.dylib", "vulkan/icd.d/kosmickrisp_icd.json"},
 }
 PLAYER_DIRS = {"linux": {"luts", "lib", "fonts", "licenses"}, "windows": {"luts", "licenses"},
                "macos": {"luts", "lib", "licenses"}}
@@ -143,8 +143,8 @@ def check(entries, platform, without_models, without_cuda=False):
     # Vulkan everywhere, and the native CUDA module shipped in the archive: it only links cudart statically
     # and the driver's libcuda, no NVIDIA file.
     vulkan = {"kirari_backend_vulkan." + suffix}
-    modules = vulkan if platform == "macos" else vulkan | {"kirari_backend_cuda." + suffix}
-    wanted_modules = vulkan if without_cuda else modules
+    modules = (vulkan | {"kirari_backend_metal." + suffix}) if platform == "macos" else vulkan | {"kirari_backend_cuda." + suffix}
+    wanted_modules = modules if platform == "macos" else (vulkan if without_cuda else modules)
     seen = set()
     actual = set()
     for name, entry_kind in entries:
