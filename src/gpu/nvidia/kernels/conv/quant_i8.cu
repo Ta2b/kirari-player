@@ -31,13 +31,7 @@ __device__ __forceinline__ std::uint32_t pack_i8x4(std::int8_t a, std::int8_t b,
 }
 
 __device__ __forceinline__ float tanh_fast(float x) {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 750
-  float r;
-  asm("tanh.approx.f32 %0, %1;" : "=f"(r) : "f"(x));
-  return r;
-#else
-  return tanhf(x);
-#endif
+  return ptx::tanh_fast(x);
 }
 
 __device__ __forceinline__ float activate_i8(float v, QuantAct act, float alpha, float lo, float hi,

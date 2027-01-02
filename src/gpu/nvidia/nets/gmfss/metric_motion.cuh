@@ -3,6 +3,7 @@
 #include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
 
+#include "gpu/nvidia/kernels/ptx.cuh"
 #include "onnx/gmfss_pair_grid.h"
 
 namespace kirari::gpu::cuda::gmfss_metric {
@@ -12,13 +13,7 @@ struct MotionPlanes {
 };
 
 __device__ __forceinline__ float tanh_fast(float x) {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 750
-  float r;
-  asm("tanh.approx.f32 %0, %1;" : "=f"(r) : "f"(x));
-  return r;
-#else
-  return tanhf(x);
-#endif
+  return ptx::tanh_fast(x);
 }
 
 // The metric of side side at pixel (y, x): tanh rounded to FP16, then × 10 rounded, like the pair's Tanh and

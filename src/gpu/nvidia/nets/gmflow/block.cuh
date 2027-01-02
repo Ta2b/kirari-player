@@ -107,7 +107,7 @@ struct Statistics {
   // Of a row, whose values four threads have added.
   __device__ __forceinline__ Moments moments(float epsilon) const {
     const float mean = ptx::quad_sum(sum) * (1.F / 128.F);
-    return {mean, rsqrtf(fmaf(ptx::quad_sum(squares), 1.F / 128.F, fmaf(-mean, mean, epsilon)))};
+    return {mean, ptx::rsqrt_fast(fmaf(ptx::quad_sum(squares), 1.F / 128.F, fmaf(-mean, mean, epsilon)))};
   }
 };
 

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "gpu/nvidia/device_buffer.h"
+#include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/kernels/conv/net.h"
 #include "gpu/nvidia/nets/gmflow/backbone_units.h"
 #include "gpu/nvidia/nets/gmflow/net.h"
@@ -49,7 +50,7 @@ __global__ void norm_stats_kernel(const float* sums, float2* stats, int parts, i
     }
     const float m = s * inv_count;
     const float var = fmaxf(s2 * inv_count - m * m, 0.F);
-    stats[c] = make_float2(m, rsqrtf(var + eps));
+    stats[c] = make_float2(m, ptx::rsqrt_fast(var + eps));
   }
 }
 

@@ -134,7 +134,8 @@ __device__ __forceinline__ void normalise(const __half* from, const Norm& norm, 
     out[i] -= centre;
     square = fmaf(out[i], out[i], square);
   }
-  const float inverse = rsqrtf(ptx::warp_sum(square) * (1.F / static_cast<float>(kNeuflowTokens)) + 1e-5F);
+  const float inverse =
+      ptx::rsqrt_fast(ptx::warp_sum(square) * (1.F / static_cast<float>(kNeuflowTokens)) + 1e-5F);
 #pragma unroll
   for (int i = 0; i < kMine; ++i)
     out[i] = fmaf(out[i] * inverse, __ldg(norm.gain + lane * kMine + i), __ldg(norm.offset + lane * kMine + i));
