@@ -5,6 +5,7 @@
 #include <cuda_fp16.h>
 #include <limits>
 
+#include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/gmflow/kernels.h"
 #include "onnx/gmflow_attention.h"
@@ -44,7 +45,8 @@ __global__ void position_kernel(Grid g, int count, __half* table) {
   const int j = axis < g.wh ? axis : axis - g.wh;
   const int n = axis < g.wh ? g.wh : g.ww;
   constexpr float kTurn = 6.283185307179586F;
-  const float frequency = powf(10000.F, 2.F * static_cast<float>(c / 2) / kAxisChannels);
+  constexpr float kLog2Of10000 = 13.287712379549449F;
+  const float frequency = ptx::exp2_fast(kLog2Of10000 * (2.F * static_cast<float>(c / 2) / kAxisChannels));
   const float angle = ((static_cast<float>(j) + 1.F) / (static_cast<float>(n) + 1e-6F)) * kTurn / frequency;
   table[i] = __float2half_rn(c % 2 == 0 ? sinf(angle) : cosf(angle));
 }
@@ -57,7 +59,8 @@ __device__ __forceinline__ float2 expanded_flow(const float2* flow, Grid g, int 
   const int x0 = static_cast<int>(px), y0 = static_cast<int>(py);
   const int x1 = min(x0 + 1, w - 1), y1 = min(y0 + 1, h - 1);
   const warp::Axis ax{x0, x1, px - static_cast<float>(x0)}, ay{y0, y1, py - static_cast<float>(y0)};
-  const float2 a = flow[y0 * w + x0], b = flow[y0 * w + x1], c = flow[y1 * w + x0], d = flow[y1 * w + x1];
+  const float2 a = __ldg(flow + y0 * w + x0), b = __ldg(flow + y0 * w + x1),
+               c = __ldg(flow + y1 * w + x0), d = __ldg(flow + y1 * w + x1);
   return make_float2(2.F * warp::lerp2(a.x, b.x, c.x, d.x, ax, ay),
                      2.F * warp::lerp2(a.y, b.y, c.y, d.y, ax, ay));
 }
@@ -98,7 +101,7 @@ __device__ __forceinline__ uint4 warp_pack(const __half* image, int c, const Zer
   for (int corner = 0; corner < 4; ++corner) {
     if (tap.weight[corner] == 0.F) continue;
     const auto at = static_cast<std::int64_t>(tap.index[corner]) * kChannels + c;
-    const auto raw = *reinterpret_cast<const uint4*>(image + at);
+    const auto raw = __ldg(reinterpret_cast<const uint4*>(image + at));
     const auto* halfs = reinterpret_cast<const __half2*>(&raw);
 #pragma unroll
     for (int i = 0; i < kPack / 2; ++i) {
@@ -149,11 +152,11 @@ __global__ void __launch_bounds__(kThreads)
     if (pixel >= plane) return;
     const auto at = Decimate ? 4 * static_cast<std::int64_t>(y) * g.width + 2 * static_cast<std::int64_t>(x)
                              : static_cast<std::int64_t>(pixel);
-    value = *reinterpret_cast<const uint4*>(image + at * kChannels + c);
+    value = __ldg(reinterpret_cast<const uint4*>(image + at * kChannels + c));
   }
   const int axis = c < kAxisChannels ? y % g.wh : g.wh + x % g.ww;
   const auto pos_index = static_cast<std::int64_t>(axis) * kAxisChannels + c % kAxisChannels;
-  const auto pos = *reinterpret_cast<const uint4*>(positions + pos_index);
+  const auto pos = __ldg(reinterpret_cast<const uint4*>(positions + pos_index));
   const auto* add = reinterpret_cast<const __half2*>(&pos);
   auto* dst = reinterpret_cast<__half2*>(&value);
 #pragma unroll

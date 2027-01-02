@@ -128,7 +128,7 @@ __device__ __forceinline__ void accumulate_s8(Row& row, const std::uint32_t (&sc
     top = fmaxf(top, fmaxf(s[2 * nt], s[2 * nt + 1]));
   }
   const float next = fmaxf(row.max_score, ptx::quad_max(top));
-  const float alpha = exp2f(row.max_score - next);
+  const float alpha = row.max_score == -INFINITY ? 0.F : ptx::exp2_fast(row.max_score - next);
   row.max_score = next;
   row.denominator *= alpha;
   row.x *= alpha;
@@ -137,8 +137,8 @@ __device__ __forceinline__ void accumulate_s8(Row& row, const std::uint32_t (&sc
   for (int nt = 0; nt < 8; ++nt) {
     const int key0 = 8 * nt + 2 * t;
     const float4 v = *reinterpret_cast<const float4*>(values + key0);
-    const float w0 = exp2f(s[2 * nt] - next);
-    const float w1 = exp2f(s[2 * nt + 1] - next);
+    const float w0 = key0 < left ? ptx::exp2_fast(s[2 * nt] - next) : 0.F;
+    const float w1 = key0 + 1 < left ? ptx::exp2_fast(s[2 * nt + 1] - next) : 0.F;
     row.denominator += w0 + w1;
     row.x += w0 * v.x + w1 * v.z;
     row.y += w0 * v.y + w1 * v.w;
@@ -184,7 +184,7 @@ __device__ __forceinline__ void accumulate(Row& row, const cn::Frag<cn::Acc::kF3
     top = fmaxf(top, fmaxf(s[2 * nt], s[2 * nt + 1]));
   }
   const float next = fmaxf(row.max_score, ptx::quad_max(top));
-  const float alpha = exp2f(row.max_score - next);
+  const float alpha = row.max_score == -INFINITY ? 0.F : ptx::exp2_fast(row.max_score - next);
   row.max_score = next;
   row.denominator *= alpha;
   row.x *= alpha;
@@ -193,8 +193,8 @@ __device__ __forceinline__ void accumulate(Row& row, const cn::Frag<cn::Acc::kF3
   for (int nt = 0; nt < 8; ++nt) {
     const int key0 = 8 * nt + 2 * t;
     const float4 v = *reinterpret_cast<const float4*>(values + key0);
-    const float w0 = exp2f(s[2 * nt] - next);
-    const float w1 = exp2f(s[2 * nt + 1] - next);
+    const float w0 = key0 < left ? ptx::exp2_fast(s[2 * nt] - next) : 0.F;
+    const float w1 = key0 + 1 < left ? ptx::exp2_fast(s[2 * nt + 1] - next) : 0.F;
     row.denominator += w0 + w1;
     row.x += w0 * v.x + w1 * v.z;
     row.y += w0 * v.y + w1 * v.w;
@@ -317,7 +317,8 @@ __global__ void __launch_bounds__(gp::kThreads) global_kernel(Params p) {
     const float ny = ptx::quad_sum(row[h].y);
     const int token = first + 16 * warp + (lane >> 2) + 8 * h;
     if ((lane & 3) != 0 || token >= p.tokens) continue;
-    float2 flow = make_float2(nx / denom, ny / denom);
+    const float inv_denom = ptx::inverse_fast(denom);
+    float2 flow = make_float2(nx * inv_denom, ny * inv_denom);
     if constexpr (!kPropagation) {
       const float2 origin = coords(token, p.width);
       flow.x -= origin.x;

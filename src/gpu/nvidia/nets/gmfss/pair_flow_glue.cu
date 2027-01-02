@@ -6,6 +6,7 @@
 #include <cuda_fp16.h>
 #include <limits>
 
+#include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/gmfss/pair_flow_glue.h"
 
@@ -138,7 +139,7 @@ __device__ __forceinline__ float sample(const __half* from, const ZeroTap& t) {
 }
 
 __device__ float half_norm(float2 f) {
-  return warp::rounded(sqrtf(f.x * f.x + f.y * f.y));
+  return warp::rounded(ptx::sqrt_fast(f.x * f.x + f.y * f.y));
 }
 
 // Concat of the original model's 14 planes with the same FP16 roundings at the interfaces.

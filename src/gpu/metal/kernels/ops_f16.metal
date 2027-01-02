@@ -1,0 +1,211 @@
+// Core FP16 elementwise, bilinear grid_sample, single-pass instance_norm, and fast exp2 softmax kernels
+// for the native Metal 3/4 Apple Silicon backend.
+#include <metal_stdlib>
+using namespace metal;
+
+struct ElementwiseParams {
+  uint count;
+  uint op;  // 0=add, 1=mul, 2=relu, 3=leaky, 4=sigmoid, 5=silu, 6=tanh, 7=gelu
+  float alpha;
+};
+
+static inline float fast_tanh_f32(float x) {
+  const float e = fast::exp2(clamp(x, -10.0f, 10.0f) * 2.8853900817779268f);
+  return (e - 1.0f) / (e + 1.0f);
+}
+
+kernel void elementwise_f16(
+    device const half* a [[buffer(0)]],
+    device const half* b [[buffer(1)]],
+    device half* dst [[buffer(2)]],
+    constant ElementwiseParams& p [[buffer(3)]],
+    uint tid [[thread_position_in_grid]]) {
+  if (tid >= p.count) return;
+  const float x = float(a[tid]);
+  float y = x;
+  if (p.op == 0u) y = x + float(b[tid]);
+  else if (p.op == 1u) y = x * float(b[tid]);
+  else if (p.op == 2u) y = max(x, 0.0f);
+  else if (p.op == 3u) y = x < 0.0f ? x * p.alpha : x;
+  else if (p.op == 4u) y = 1.0f / (1.0f + fast::exp2(-x * 1.4426950408889634f));
+  else if (p.op == 5u) y = x / (1.0f + fast::exp2(-x * 1.4426950408889634f));
+  else if (p.op == 6u) y = fast_tanh_f32(x);
+  else if (p.op == 7u) {
+    const float inner = 0.7978845608f * (x + 0.044715f * x * x * x);
+    y = 0.5f * x * (1.0f + fast_tanh_f32(inner));
+  }
+  dst[tid] = half(y);
+}
+
+struct InstanceNormParams {
+  uint n;
+  uint c;
+  uint hw;
+  float eps;
+  uint relu;
+};
+
+// Single-pass InstanceNormalization for NCHW FP16 tensors using simd_sum + threadgroup reduction.
+kernel void instance_norm_f16(
+    device const half* src [[buffer(0)]],
+    device const float* gamma [[buffer(1)]],
+    device const float* beta [[buffer(2)]],
+    device half* dst [[buffer(3)]],
+    constant InstanceNormParams& p [[buffer(4)]],
+    uint2 gid [[threadgroup_position_in_grid]],
+    uint tid [[thread_index_in_threadgroup]],
+    uint sg_id [[simdgroup_index_in_threadgroup]],
+    uint lane [[thread_index_in_simdgroup]]) {
+  const uint nc = gid.x;
+  if (nc >= p.n * p.c) return;
+  const uint ch = nc % p.c;
+  const ulong base = ulong(nc) * p.hw;
+
+  float sum = 0.0f;
+  float sum_sq = 0.0f;
+  for (uint i = tid; i < p.hw; i += 256u) {
+    const float v = float(src[base + i]);
+    sum += v;
+    sum_sq = fma(v, v, sum_sq);
+  }
+  sum = simd_sum(sum);
+  sum_sq = simd_sum(sum_sq);
+
+  threadgroup float sg_sum[8];
+  threadgroup float sg_sq[8];
+  if (lane == 0u) {
+    sg_sum[sg_id] = sum;
+    sg_sq[sg_id] = sum_sq;
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+
+  threadgroup float mean_sh;
+  threadgroup float inv_std_sh;
+  if (tid == 0u) {
+    float ts = 0.0f;
+    float tq = 0.0f;
+    for (uint s = 0u; s < 8u; ++s) {
+      ts += sg_sum[s];
+      tq += sg_sq[s];
+    }
+    const float inv_n = 1.0f / float(p.hw);
+    const float mean = ts * inv_n;
+    const float var = max(tq * inv_n - mean * mean, 0.0f);
+    mean_sh = mean;
+    inv_std_sh = rsqrt(var + p.eps);
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+
+  const float mean = mean_sh;
+  const float scale = gamma[ch] * inv_std_sh;
+  const float bias = beta[ch];
+  for (uint i = tid; i < p.hw; i += 256u) {
+    float v = fma(float(src[base + i]) - mean, scale, bias);
+    if (p.relu != 0u) v = max(v, 0.0f);
+    dst[base + i] = half(v);
+  }
+}
+
+struct GridSampleParams {
+  uint n;
+  uint c;
+  uint h_in;
+  uint w_in;
+  uint h_out;
+  uint w_out;
+  uint align_corners;
+};
+
+kernel void grid_sample_f16(
+    device const half* src [[buffer(0)]],
+    device const float2* flow [[buffer(1)]],
+    device half* dst [[buffer(2)]],
+    constant GridSampleParams& p [[buffer(3)]],
+    uint3 gid [[thread_position_in_grid]]) {
+  const uint ox = gid.x;
+  const uint oy = gid.y;
+  const uint c = gid.z % p.c;
+  const uint n = gid.z / p.c;
+  if (ox >= p.w_out || oy >= p.h_out) return;
+
+  const ulong f_off = (ulong(n) * p.h_out + oy) * p.w_out + ox;
+  const float2 f = flow[f_off];
+  const float fx = float(ox) + f.x;
+  const float fy = float(oy) + f.y;
+  const int x0 = int(floor(fx));
+  const int y0 = int(floor(fy));
+  const float wx = fx - float(x0);
+  const float wy = fy - float(y0);
+  const ulong plane = (ulong(n) * p.c + c) * p.h_in * p.w_in;
+
+  float acc = 0.0f;
+  for (int dy = 0; dy < 2; ++dy) {
+    const int iy = y0 + dy;
+    if (iy < 0 || uint(iy) >= p.h_in) continue;
+    const float ry = dy == 0 ? (1.0f - wy) : wy;
+    for (int dx = 0; dx < 2; ++dx) {
+      const int ix = x0 + dx;
+      if (ix < 0 || uint(ix) >= p.w_in) continue;
+      const float rx = dx == 0 ? (1.0f - wx) : wx;
+      acc = fma(float(src[plane + uint(iy) * p.w_in + uint(ix)]), rx * ry, acc);
+    }
+  }
+  const ulong d_off = ((ulong(n) * p.c + c) * p.h_out + oy) * p.w_out + ox;
+  dst[d_off] = half(acc);
+  (void)p.align_corners;
+}
+
+struct SoftmaxParams {
+  uint rows;
+  uint cols;
+};
+
+kernel void softmax_f16(
+    device const half* src [[buffer(0)]],
+    device half* dst [[buffer(1)]],
+    constant SoftmaxParams& p [[buffer(2)]],
+    uint row [[threadgroup_position_in_grid]],
+    uint tid [[thread_index_in_threadgroup]],
+    uint sg_id [[simdgroup_index_in_threadgroup]],
+    uint lane [[thread_index_in_simdgroup]]) {
+  if (row >= p.rows) return;
+  const ulong base = ulong(row) * p.cols;
+
+  float local_max = -INFINITY;
+  for (uint c = tid; c < p.cols; c += 256u) {
+    local_max = max(local_max, float(src[base + c]));
+  }
+  local_max = simd_max(local_max);
+  threadgroup float sg_val[8];
+  if (lane == 0u) sg_val[sg_id] = local_max;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  threadgroup float row_max;
+  if (tid == 0u) {
+    float m = -INFINITY;
+    for (uint s = 0u; s < 8u; ++s) m = max(m, sg_val[s]);
+    row_max = m;
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+
+  const float mx = row_max;
+  float local_sum = 0.0f;
+  for (uint c = tid; c < p.cols; c += 256u) {
+    local_sum += fast::exp2((float(src[base + c]) - mx) * 1.4426950408889634f);
+  }
+  local_sum = simd_sum(local_sum);
+  if (lane == 0u) sg_val[sg_id] = local_sum;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  threadgroup float inv_sum_sh;
+  if (tid == 0u) {
+    float s = 0.0f;
+    for (uint i = 0u; i < 8u; ++i) s += sg_val[i];
+    inv_sum_sh = 1.0f / s;
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+
+  const float inv_sum = inv_sum_sh;
+  for (uint c = tid; c < p.cols; c += 256u) {
+    const float e = fast::exp2((float(src[base + c]) - mx) * 1.4426950408889634f);
+    dst[base + c] = half(e * inv_sum);
+  }
+}
