@@ -8,7 +8,6 @@
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_EXT_shader_16bit_storage : require
 #extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
-#extension GL_EXT_integer_dot_product : require
 
 layout(local_size_x = 64) in;
 
@@ -55,6 +54,15 @@ float activate(float v, uint oc) {
   if (ACT == 5u) return tanh(clamp(v, -15.0, 15.0));
   if (ACT == 6u) return min(max(v, uintBitsToFloat(LO_BITS)), uintBitsToFloat(HI_BITS));
   return v;
+}
+
+int dot4_s8(uint a, uint b) {
+  const int ai = int(a);
+  const int bi = int(b);
+  return bitfieldExtract(ai, 0, 8) * bitfieldExtract(bi, 0, 8) +
+         bitfieldExtract(ai, 8, 8) * bitfieldExtract(bi, 8, 8) +
+         bitfieldExtract(ai, 16, 8) * bitfieldExtract(bi, 16, 8) +
+         bitfieldExtract(ai, 24, 8) * bitfieldExtract(bi, 24, 8);
 }
 
 uint quant4(float v0, float v1, float v2, float v3, float inv) {
@@ -141,10 +149,10 @@ void main() {
             const uint w_base = ((oc_tile0 * tiles_c + ic) * taps + tap) * 16u + oc_group * 4u;
             [[unroll]] for (uint c = 0u; c < 4u; ++c) {
               const uvec4 wv = weights.v[w_base + c];
-              int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
-              s += dotPacked4x8EXT(int(xv.y), int(wv.y));
-              s += dotPacked4x8EXT(int(xv.z), int(wv.z));
-              s += dotPacked4x8EXT(int(xv.w), int(wv.w));
+              int s = dot4_s8(xv.x, wv.x);
+              s += dot4_s8(xv.y, wv.y);
+              s += dot4_s8(xv.z, wv.z);
+              s += dot4_s8(xv.w, wv.w);
               acc0[c] = fma(float(s), xs, acc0[c]);
             }
           }
@@ -152,10 +160,10 @@ void main() {
             const uint w_base = ((oc_tile1 * tiles_c + ic) * taps + tap) * 16u + oc_group * 4u;
             [[unroll]] for (uint c = 0u; c < 4u; ++c) {
               const uvec4 wv = weights.v[w_base + c];
-              int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
-              s += dotPacked4x8EXT(int(xv.y), int(wv.y));
-              s += dotPacked4x8EXT(int(xv.z), int(wv.z));
-              s += dotPacked4x8EXT(int(xv.w), int(wv.w));
+              int s = dot4_s8(xv.x, wv.x);
+              s += dot4_s8(xv.y, wv.y);
+              s += dot4_s8(xv.z, wv.z);
+              s += dot4_s8(xv.w, wv.w);
               acc1[c] = fma(float(s), xs, acc1[c]);
             }
           }
@@ -173,10 +181,10 @@ void main() {
             const uint w_base = ((oc_tile0 * tiles_c + ic) * taps + tap) * 16u + oc_group * 4u;
             [[unroll]] for (uint c = 0u; c < 4u; ++c) {
               const uvec4 wv = weights.v[w_base + c];
-              int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
-              s += dotPacked4x8EXT(int(xv.y), int(wv.y));
-              s += dotPacked4x8EXT(int(xv.z), int(wv.z));
-              s += dotPacked4x8EXT(int(xv.w), int(wv.w));
+              int s = dot4_s8(xv.x, wv.x);
+              s += dot4_s8(xv.y, wv.y);
+              s += dot4_s8(xv.z, wv.z);
+              s += dot4_s8(xv.w, wv.w);
               acc0[c] = fma(float(s), xs, acc0[c]);
             }
           }
@@ -184,10 +192,10 @@ void main() {
             const uint w_base = ((oc_tile1 * tiles_c + ic) * taps + tap) * 16u + oc_group * 4u;
             [[unroll]] for (uint c = 0u; c < 4u; ++c) {
               const uvec4 wv = weights.v[w_base + c];
-              int s = dotPacked4x8EXT(int(xv.x), int(wv.x));
-              s += dotPacked4x8EXT(int(xv.y), int(wv.y));
-              s += dotPacked4x8EXT(int(xv.z), int(wv.z));
-              s += dotPacked4x8EXT(int(xv.w), int(wv.w));
+              int s = dot4_s8(xv.x, wv.x);
+              s += dot4_s8(xv.y, wv.y);
+              s += dot4_s8(xv.z, wv.z);
+              s += dot4_s8(xv.w, wv.w);
               acc1[c] = fma(float(s), xs, acc1[c]);
             }
           }
