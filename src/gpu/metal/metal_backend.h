@@ -1,4 +1,5 @@
-// Native Metal 3/4 context, pipeline cache, and indirect command graph for Apple Silicon.
+// Native Metal 3/4 context, pipeline cache, indirect command graph, and Backend implementation
+// for Apple Silicon (M1-M5).
 // Provides zero-copy VideoToolbox CVMetalTextureCache ingest, MTLSharedEvent timeline sync,
 // MTLHeap resident ring allocation, and MTLIndirectCommandBuffer graph replay.
 #pragma once
@@ -6,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -72,11 +74,17 @@ class MetalContext {
   std::expected<std::uint64_t, Refusal> submit_indirect_graph(void* icb, std::uint32_t dispatch_count,
                                                               std::uint64_t wait_value = 0);
 
+  // Opaque access to the Objective-C implementation for MetalBackend / MetalKernelOps.
+  struct Impl;
+  Impl* impl() const { return impl_; }
+
  private:
   MetalContext() = default;
-  struct Impl;
   Impl* impl_ = nullptr;
   MetalCapabilities caps_;
 };
+
+// Creates a full kirari::gpu::Backend backed by native Metal 3/4 on Apple Silicon.
+std::expected<std::unique_ptr<Backend>, Refusal> create_metal_backend(const BackendInit& init);
 
 }  // namespace kirari::gpu::metal

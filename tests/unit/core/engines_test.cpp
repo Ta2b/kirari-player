@@ -49,12 +49,15 @@ TEST_CASE("Engines: AMD and Intel go through Vulkan, the only one offered", "[en
   }
 }
 
-TEST_CASE("Engines: Mac, Vulkan alone recommended", "[engines]") {
-  SystemInfo system{.os = Os::MacOs, .gpus = {GpuInfo{.vendor = GpuVendor::Apple, .name = "M3"}}};
+TEST_CASE("Engines: Mac, Vulkan and Metal offered", "[engines]") {
+  SystemInfo system{.os = Os::MacOs, .gpus = {GpuInfo{.vendor = GpuVendor::Apple, .name = "M4 Pro"}}};
   auto offers = recommend_engines(system);
-  CHECK(offers.size() == 1);
+  CHECK(offers.size() == 2);
   CHECK_FALSE(find(offers, EngineId::Cuda));
+  REQUIRE(find(offers, EngineId::Vulkan));
+  REQUIRE(find(offers, EngineId::Metal));
   CHECK(find(offers, EngineId::Vulkan)->recommended);
+  CHECK(find(offers, EngineId::Metal)->preselected);
 }
 
 TEST_CASE("Engines: without a recognized GPU, Vulkan alone is recommended", "[engines]") {

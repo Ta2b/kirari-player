@@ -122,6 +122,10 @@ FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const 
         row.usable = true;
         row.status = i18n::tr("bundled with the player");
         break;
+      case core::EngineId::Metal:
+        row.usable = true;
+        row.status = i18n::tr("Native Metal 3/4 on Apple Silicon");
+        break;
       case core::EngineId::Cuda:
         row.usable = here.on_cuda;
         row.status = here.on_cuda ? i18n::tr("bundled with the player") : i18n::tr("not in this build");
@@ -194,7 +198,8 @@ std::optional<core::EngineId> engine_to_open(const GpuFacts& gpu, const EnginesH
                                              const core::Settings& engines) {
   const std::optional<core::EngineId> preferred =
       engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)];
-  return !preferred || plays_on_cuda(gpu, here, engines) ? preferred : core::EngineId::Vulkan;
+  if (!preferred || preferred == core::EngineId::Metal || plays_on_cuda(gpu, here, engines)) return preferred;
+  return core::EngineId::Vulkan;
 }
 
 Tier wizard_tier(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& engines) {
@@ -203,7 +208,8 @@ Tier wizard_tier(const GpuFacts& gpu, const EnginesHere& here, const core::Setti
 
 PlaySettings within_engines(PlaySettings settings, const core::Settings& engines,
                             std::vector<std::string>& notes) {
-  const bool inference = chosen(engines, core::EngineId::Cuda) || chosen(engines, core::EngineId::Vulkan);
+  const bool inference = chosen(engines, core::EngineId::Cuda) || chosen(engines, core::EngineId::Metal) ||
+                         chosen(engines, core::EngineId::Vulkan);
   // Anime4K needs no network engine (anime4k_choice.h): its upscaling stays.
   const bool shaders = anime4k_size(settings.model).has_value();
   if (!inference && ((settings.upscale && !shaders) || settings.rife_factor >= 2)) {
@@ -228,6 +234,8 @@ std::string_view engine_label(core::EngineId id) {
   switch (id) {
     case core::EngineId::Vulkan:
       return "Vulkan";
+    case core::EngineId::Metal:
+      return "Metal";
     case core::EngineId::Cuda:
       return "CUDA";
   }

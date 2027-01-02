@@ -41,6 +41,7 @@ struct SystemInfo {
 // (docs/engines.md).
 enum class EngineId : std::uint8_t {
   Vulkan,
+  Metal,
   Cuda,
 };
 

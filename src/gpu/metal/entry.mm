@@ -1,0 +1,51 @@
+// Entry points of the native Metal module (gpu/backend.h). No exception crosses the C boundary:
+// a failure becomes nullptr and a refusal in init->refusal.
+#include <format>
+#include <string>
+
+#include "gpu/backend.h"
+#include "gpu/guarded_backend.h"
+#include "gpu/metal/metal_backend.h"
+#include "gpu/module_logs.h"
+
+namespace {
+
+void tell(const kirari::gpu::BackendInit* init, kirari::Refusal refusal) {
+  if (init != nullptr && init->refusal != nullptr) *init->refusal = std::move(refusal);
+}
+
+}  // namespace
+
+extern "C" KIRARI_BACKEND_EXPORT int kirari_backend_abi() noexcept {
+  return kirari::gpu::kBackendAbi;
+}
+
+extern "C" KIRARI_BACKEND_EXPORT std::uint64_t kirari_backend_layout() noexcept {
+  return kirari::gpu::kBackendLayout;
+}
+
+extern "C" KIRARI_BACKEND_EXPORT kirari::gpu::Backend* kirari_backend_create(
+    int abi, const kirari::gpu::BackendInit* init) noexcept {
+  if (init == nullptr) return nullptr;
+  if (abi != kirari::gpu::kBackendAbi) {
+    tell(init, {kirari::RefusalCode::AbiMismatch,
+                std::format("metal backend: ABI {} requested, {} provided", abi, kirari::gpu::kBackendAbi)});
+    return nullptr;
+  }
+  try {
+    kirari::gpu::route_module_logs(init->log);
+    auto backend = kirari::gpu::metal::create_metal_backend(*init);
+    if (!backend) {
+      tell(init, std::move(backend.error()));
+      return nullptr;
+    }
+    return new kirari::gpu::GuardedBackend(std::move(*backend));  // NOLINT(cppcoreguidelines-owning-memory)
+  } catch (...) {
+    tell(init, kirari::refusal_from_exception(kirari::RefusalCode::LibraryUnavailable, "backend metal"));
+    return nullptr;
+  }
+}
+
+extern "C" KIRARI_BACKEND_EXPORT void kirari_backend_destroy(kirari::gpu::Backend* backend) noexcept {
+  delete backend;
+}

@@ -134,9 +134,9 @@ TEST_CASE("Settings: writing then reading back returns the same values", "[setti
 
 TEST_CASE("Settings: the old engines migrate to the Vulkan and CUDA pair", "[settings]") {
   const std::string old =
-      "version = 1\n[engines]\nchosen = [\"metal\", \"cuda\", \"tensorrt\", \"zml\"]\n"
+      "version = 1\n[engines]\nchosen = [\"hip\", \"cuda\", \"tensorrt\", \"zml\"]\n"
       "installed = [\"coreml\", \"cuda\", \"hip\", \"slang\", \"triton\"]\n"
-      "preferred = { upscale = \"cuda\", interpolate = \"metal\" }\n";
+      "preferred = { upscale = \"cuda\", interpolate = \"hip\" }\n";
   std::vector<std::string> skipped;
   const auto settings = parse_settings(old, &skipped);
   REQUIRE(settings);
@@ -148,12 +148,26 @@ TEST_CASE("Settings: the old engines migrate to the Vulkan and CUDA pair", "[set
   const auto text = format_settings(*settings, old);
   REQUIRE(text);
   CHECK(text->find("\"tensorrt\"") == std::string::npos);
-  CHECK(text->find("\"metal\"") == std::string::npos);
+  CHECK(text->find("\"hip\"") == std::string::npos);
   CHECK(text->find("\"coreml\"") == std::string::npos);
   CHECK(text->find("\"zml\"") == std::string::npos);
   const auto reread = parse_settings(*text);
   REQUIRE(reread);
   CHECK(*reread == *settings);
+}
+
+TEST_CASE("Settings: Metal is preserved as an active engine alongside Vulkan", "[settings]") {
+  const std::string with_metal =
+      "version = 1\n[engines]\nchosen = [\"vulkan\", \"metal\"]\n"
+      "installed = [\"vulkan\", \"metal\"]\n"
+      "preferred = { upscale = \"metal\" }\n";
+  std::vector<std::string> skipped;
+  const auto settings = parse_settings(with_metal, &skipped);
+  REQUIRE(settings);
+  CHECK(skipped.empty());
+  CHECK(settings->chosen_engines == std::vector{EngineId::Vulkan, EngineId::Metal});
+  CHECK(settings->installed_engines == std::vector{EngineId::Vulkan, EngineId::Metal});
+  CHECK(settings->preferred[static_cast<std::size_t>(Usage::Upscale)] == EngineId::Metal);
 }
 
 TEST_CASE("Settings: a wrong value is set aside alone, the file holds (P2.21)", "[settings]") {

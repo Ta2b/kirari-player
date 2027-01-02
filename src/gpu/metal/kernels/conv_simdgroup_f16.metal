@@ -130,6 +130,7 @@ kernel void conv_simdgroup_f16(
         dst[off] = out_tile[idx];
       }
     }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
     (void)sg_id;
   }
 }

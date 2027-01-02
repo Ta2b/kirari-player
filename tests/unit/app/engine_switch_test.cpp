@@ -27,12 +27,13 @@ constexpr std::size_t usage(core::Usage u) {
 
 TEST_CASE("A library's engine is read from its name", "[app][engine_switch]") {
   CHECK(engine_of_library("base/kirari_backend_cuda.so") == core::EngineId::Cuda);
+  CHECK(engine_of_library("base/kirari_backend_metal.so") == core::EngineId::Metal);
   CHECK(engine_of_library("C:/kirari/kirari_backend_vulkan.dll") == core::EngineId::Vulkan);
   // MIGraphX and OpenVINO, retired: an old library belongs to no engine.
   CHECK_FALSE(engine_of_library("build/libkirari_backend_migraphx.so").has_value());
   CHECK_FALSE(engine_of_library("base/kirari_backend_openvino.dll").has_value());
   // The retired engines (core::retired_engine): their old libraries belong to no engine.
-  for (const auto* retired : {"coreml", "metal", "tensorrt", "zml", "hip", "slang", "triton", "directml",
+  for (const auto* retired : {"coreml", "tensorrt", "zml", "hip", "slang", "triton", "directml",
                               "rtx_video_sdk", "maxine_vfx"}) {
     const std::string path = std::string("base/kirari_backend_") + retired + ".so";
     CHECK_FALSE(engine_of_library(path));

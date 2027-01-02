@@ -1,5 +1,6 @@
 # Native Metal 3/4 backend for Apple Silicon (M1-M5).
-# Opt-in on macOS via -DKIRARI_WITH_METAL=ON (docs/metal-backend-plan.md).
+# Built as a runtime-loaded plugin (kirari_backend_metal.so) alongside kirari_metal.metallib so Metal
+# appears next to Vulkan in the Backend selector on macOS.
 
 if(NOT APPLE)
   message(FATAL_ERROR "kirari_backend_metal requires macOS / Apple Silicon")
@@ -12,7 +13,9 @@ set(metal_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv_dot4_i8_f16.metal"
     "${CMAKE_CURRENT_SOURCE_DIR}/kernels/depthwise_f16.metal"
     "${CMAKE_CURRENT_SOURCE_DIR}/kernels/winograd_f16.metal"
-    "${CMAKE_CURRENT_SOURCE_DIR}/kernels/ops_f16.metal")
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernels/ops_f16.metal"
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv_extra_f16.metal"
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernels/io_f16.metal")
 
 set(metal_airs "")
 foreach(shader IN LISTS metal_shaders)
@@ -33,17 +36,27 @@ add_custom_command(
   DEPENDS ${metal_airs}
   COMMENT "Metal library kirari_metal.metallib")
 
-add_library(kirari_backend_metal SHARED
+add_custom_target(kirari_metal_lib DEPENDS "${metallib}")
+
+add_library(kirari_backend_metal MODULE
   metal_backend.mm
-  "${metallib}")
+  entry.mm)
+add_dependencies(kirari_backend_metal kirari_metal_lib)
 
 set_target_properties(kirari_backend_metal PROPERTIES
+  PREFIX ""
+  SUFFIX ".so"
   OBJCXX_STANDARD 20
   OBJCXX_STANDARD_REQUIRED ON
-  POSITION_INDEPENDENT_CODE ON)
+  POSITION_INDEPENDENT_CODE ON
+  KIRARI_METALLIB "${metallib}")
 
 target_include_directories(kirari_backend_metal PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_metal PRIVATE
+  kirari::gpu
+  kirari::lower
+  kirari::core
+  kirari::core_log
   "-framework Metal"
   "-framework Foundation"
   "-framework CoreVideo")

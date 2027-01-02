@@ -935,6 +935,10 @@ int run_player(int argc, char** argv, kirari::app::play::SessionEnd& session_end
 #ifdef KIRARI_BACKEND_CUDA
   paths.backends.emplace_back(KIRARI_BACKEND_CUDA);
 #endif
+  beside("metal");
+#ifdef KIRARI_BACKEND_METAL
+  paths.backends.emplace_back(KIRARI_BACKEND_METAL);
+#endif
   beside("vulkan");
 #ifdef KIRARI_BACKEND_VULKAN
   paths.backends.emplace_back(KIRARI_BACKEND_VULKAN);

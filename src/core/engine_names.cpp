@@ -8,13 +8,14 @@
 namespace kirari::core {
 namespace {
 
-constexpr std::array<std::pair<std::string_view, EngineId>, 2> kEngineNames{{
+constexpr std::array<std::pair<std::string_view, EngineId>, 3> kEngineNames{{
     {"vulkan", EngineId::Vulkan},
+    {"metal", EngineId::Metal},
     {"cuda", EngineId::Cuda},
 }};
 // The retired engines (engines.h), and the SDKs of RTX HDR, retired: an old file still names them.
-constexpr std::array<std::string_view, 11> kRetiredEngines{
-    "migraphx", "openvino", "directml", "rtx_video_sdk", "maxine_vfx", "metal",
+constexpr std::array<std::string_view, 10> kRetiredEngines{
+    "migraphx", "openvino", "directml", "rtx_video_sdk", "maxine_vfx",
     "coreml",   "zml",      "hip",      "slang",         "triton"};
 
 }  // namespace

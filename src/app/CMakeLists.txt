@@ -279,7 +279,7 @@ set(kirari_local_targets)
 if(KIRARI_WITH_CUDA AND NOT TARGET kirari_backend_cuda)
   message(FATAL_ERROR "KIRARI_WITH_CUDA: the kirari_backend_cuda target is missing")
 endif()
-foreach(runtime cuda vulkan)
+foreach(runtime cuda metal vulkan)
   if(TARGET kirari_backend_${runtime})
     string(TOUPPER "${runtime}" upper)
     if(KIRARI_DEV_BACKEND_PATHS)
@@ -291,6 +291,12 @@ foreach(runtime cuda vulkan)
       "-Dsource=$<TARGET_FILE:kirari_backend_${runtime}>"
       "-Ddestination=$<TARGET_FILE_DIR:kirari>/$<TARGET_FILE_NAME:kirari_backend_${runtime}>"
       -P "${PROJECT_SOURCE_DIR}/cmake/StageLocalAsset.cmake")
+    if(runtime STREQUAL "metal")
+      list(APPEND kirari_local_commands COMMAND "${CMAKE_COMMAND}"
+        "-Dsource=$<TARGET_PROPERTY:kirari_backend_metal,KIRARI_METALLIB>"
+        "-Ddestination=$<TARGET_FILE_DIR:kirari>/kirari_metal.metallib"
+        -P "${PROJECT_SOURCE_DIR}/cmake/StageLocalAsset.cmake")
+    endif()
   endif()
 endforeach()
 if(kirari_local_commands)

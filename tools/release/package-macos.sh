@@ -32,6 +32,12 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/PlugIns" "$APP/Contents/Frameworks
   "$APP/Contents/Resources/vulkan/icd.d"
 cp "$BUILD/src/app/kirari" "$APP/Contents/MacOS/kirari"
 cp "$BUILD/src/gpu/vulkan/backend/kirari_backend_vulkan.so" "$APP/Contents/PlugIns/"
+if [ -f "$BUILD/src/gpu/metal/kirari_backend_metal.so" ]; then
+  cp "$BUILD/src/gpu/metal/kirari_backend_metal.so" "$APP/Contents/PlugIns/"
+fi
+if [ -f "$BUILD/src/gpu/metal/kirari_metal.metallib" ]; then
+  cp "$BUILD/src/gpu/metal/kirari_metal.metallib" "$APP/Contents/PlugIns/"
+fi
 mkdir -p "$APP/Contents/Resources/licenses"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/licenses/"
 cp "$ROOT/third_party/theme-icons/LICENSES.txt" "$APP/Contents/Resources/licenses/theme-icons.txt"

@@ -179,8 +179,8 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
   const core::EngineId shown = draft.value_or(in_use.value_or(core::EngineId::Vulkan));
   const char* const what = i18n::tr(
       "What runs upscaling and interpolation. CUDA runs our own kernels on NVIDIA RTX cards, "
-      "the fastest there, with nothing to build. Vulkan works on every graphics card. "
-      "Recommended: CUDA on NVIDIA RTX, Vulkan elsewhere.");
+      "the fastest there, with nothing to build. Metal runs native Metal 3/4 kernels on Apple Silicon. "
+      "Vulkan works on every graphics card. Recommended: CUDA on NVIDIA RTX, Vulkan/Metal elsewhere.");
   if (choices.switchable.size() < 2) {
     panel::stated(i18n::tr("Backend"), engine_label(shown));
     panel::tip(i18n::tr("Backend"), what);

@@ -93,14 +93,19 @@ TEST_CASE("Under Windows, TensorRT checked, without a DirectML offer", "[app][fi
   CHECK(view.engines.size() == 2);
 }
 
-TEST_CASE("On Mac, only Vulkan is offered", "[app][first_run]") {
+TEST_CASE("On Mac, Vulkan and Metal are both offered", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts m2{.name = "Apple M2", .vendor = GpuVendor::Apple, .vram_bytes = 16 * kGiB};
   const FirstRunView view = first_run_view(m2, EnginesHere{.os = core::Os::MacOs});
-  REQUIRE(view.engines.size() == 1);
-  CHECK(view.engines.front().offer.id == core::EngineId::Vulkan);
-  CHECK(view.engines.front().chosen);
-  CHECK(view.engines.front().usable);
+  REQUIRE(view.engines.size() == 2);
+  const EngineRow* on_vk = row_of(view, core::EngineId::Vulkan);
+  const EngineRow* on_metal = row_of(view, core::EngineId::Metal);
+  REQUIRE(on_vk != nullptr);
+  REQUIRE(on_metal != nullptr);
+  CHECK(on_vk->chosen);
+  CHECK(on_vk->usable);
+  CHECK(on_metal->chosen);
+  CHECK(on_metal->usable);
 }
 
 TEST_CASE("AMD matrix units: dedicated RDNA3 and RDNA4, and Strix Halo", "[app][first_run]") {

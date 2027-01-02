@@ -13,8 +13,9 @@ namespace kirari::app::play {
 namespace {
 
 // The network engines, in the tab's order, and the word of their library.
-constexpr std::array<std::pair<std::string_view, core::EngineId>, 2> kLibraries{{
+constexpr std::array<std::pair<std::string_view, core::EngineId>, 3> kLibraries{{
     {"vulkan", core::EngineId::Vulkan},
+    {"metal", core::EngineId::Metal},
     {"cuda", core::EngineId::Cuda},
 }};
 constexpr std::size_t usage(core::Usage u) {
