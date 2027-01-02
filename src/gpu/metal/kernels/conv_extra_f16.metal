@@ -112,7 +112,8 @@ kernel void conv_direct_f16(
     const ulong x_off = p.in_nhwc != 0u
                             ? ((ulong(batch) * p.h_out + oy) * p.w_out + ox) * p.c_out + oc
                             : lin_off;
-    acc *= float(src[x_off]) + float(residual[x_off]);
+    const float r_val = p.has_gate == 2u ? float(residual[x_off]) : 0.0f;
+    acc *= float(src[x_off]) + r_val;
   }
 
   if (p.space > 1u) {
@@ -330,7 +331,7 @@ kernel void layer_norm_f16(
 
 struct BinaryParams {
   uint count;
-  uint op;  // 0=add, 1=sub, 2=mul, 3=div
+  uint op;  // 0=add, 1=sub, 2=mul, 3=div, 4=pow
   uint b_stride_mode;  // 0=full, 1=scalar, 2=channel_broadcast (hw)
   uint c;
   uint hw;
@@ -353,6 +354,14 @@ kernel void binary_f16(
   else if (p.op == 1u) r = av - bv;
   else if (p.op == 2u) r = av * bv;
   else if (p.op == 3u) r = av / bv;
+  else if (p.op == 4u) {
+    if (av < 0.0f && floor(bv) == bv) {
+      const float pabs = pow(-av, bv);
+      r = (int(bv) & 1) != 0 ? -pabs : pabs;
+    } else {
+      r = pow(max(av, 0.0f), bv);
+    }
+  }
   dst[tid] = half(r);
 }
 
@@ -707,4 +716,158 @@ kernel void cast_f16_to_f32(
     constant CastParams& p [[buffer(2)]],
     uint tid [[thread_position_in_grid]]) {
   if (tid < p.count) dst[tid] = float(src[tid]);
+}
+
+struct SliceParams {
+  uint in_dims[4];
+  uint out_dims[4];
+  int starts[4];
+  int steps[4];
+};
+
+kernel void slice_f16(
+    device const half* src [[buffer(0)]],
+    device half* dst [[buffer(1)]],
+    constant SliceParams& p [[buffer(2)]],
+    uint tid [[thread_position_in_grid]]) {
+  const ulong total = ulong(p.out_dims[0]) * p.out_dims[1] * p.out_dims[2] * p.out_dims[3];
+  if (ulong(tid) >= total) return;
+  uint rem = tid;
+  const uint o3 = rem % p.out_dims[3]; rem /= p.out_dims[3];
+  const uint o2 = rem % p.out_dims[2]; rem /= p.out_dims[2];
+  const uint o1 = rem % p.out_dims[1]; rem /= p.out_dims[1];
+  const uint o0 = rem;
+  const uint i0 = uint(p.starts[0] + int(o0) * p.steps[0]);
+  const uint i1 = uint(p.starts[1] + int(o1) * p.steps[1]);
+  const uint i2 = uint(p.starts[2] + int(o2) * p.steps[2]);
+  const uint i3 = uint(p.starts[3] + int(o3) * p.steps[3]);
+  const ulong s_off = ((ulong(i0) * p.in_dims[1] + i1) * p.in_dims[2] + i2) * p.in_dims[3] + i3;
+  dst[tid] = src[s_off];
+}
+
+struct TransposeParams {
+  uint rank;
+  uint count;
+  uint in_strides[6];
+  uint out_dims[6];
+  uint perm[6];
+};
+
+kernel void transpose_f16(
+    device const half* src [[buffer(0)]],
+    device half* dst [[buffer(1)]],
+    constant TransposeParams& p [[buffer(2)]],
+    uint tid [[thread_position_in_grid]]) {
+  if (tid >= p.count) return;
+  uint rem = tid;
+  ulong s_off = 0ul;
+  for (int d = int(p.rank) - 1; d >= 0; --d) {
+    const uint dim = p.out_dims[d];
+    const uint idx = rem % dim;
+    rem /= dim;
+    s_off += ulong(idx) * p.in_strides[p.perm[d]];
+  }
+  dst[tid] = src[s_off];
+}
+
+struct AvgPoolParams {
+  uint n;
+  uint c;
+  uint h_in;
+  uint w_in;
+  uint h_out;
+  uint w_out;
+  uint kh;
+  uint kw;
+  uint sh;
+  uint sw;
+  uint pt;
+  uint pl;
+  uint count_include_pad;
+};
+
+kernel void avg_pool2d_f16(
+    device const half* src [[buffer(0)]],
+    device half* dst [[buffer(1)]],
+    constant AvgPoolParams& p [[buffer(2)]],
+    uint3 gid [[thread_position_in_grid]]) {
+  const uint ox = gid.x;
+  const uint oy = gid.y;
+  const uint ch = gid.z % p.c;
+  const uint batch = gid.z / p.c;
+  if (ox >= p.w_out || oy >= p.h_out || batch >= p.n) return;
+  const ulong plane = (ulong(batch) * p.c + ch) * p.h_in * p.w_in;
+  float sum = 0.0f;
+  uint cnt = 0u;
+  for (uint kh = 0u; kh < p.kh; ++kh) {
+    const int iy = int(oy * p.sh + kh) - int(p.pt);
+    const bool vy = iy >= 0 && iy < int(p.h_in);
+    for (uint kw = 0u; kw < p.kw; ++kw) {
+      const int ix = int(ox * p.sw + kw) - int(p.pl);
+      if (vy && ix >= 0 && ix < int(p.w_in)) {
+        sum += float(src[plane + uint(iy) * p.w_in + uint(ix)]);
+        ++cnt;
+      } else if (p.count_include_pad != 0u) {
+        ++cnt;
+      }
+    }
+  }
+  dst[((ulong(batch) * p.c + ch) * p.h_out + oy) * p.w_out + ox] =
+      half(cnt > 0u ? (sum / float(cnt)) : 0.0f);
+}
+
+struct ReduceParams {
+  uint outer;
+  uint reduce_dim;
+  uint inner;
+  uint mode;  // 0=mean, 1=sum, 2=l2
+};
+
+kernel void reduce_f16(
+    device const half* src [[buffer(0)]],
+    device half* dst [[buffer(1)]],
+    constant ReduceParams& p [[buffer(2)]],
+    uint tid [[thread_position_in_grid]]) {
+  const uint total = p.outer * p.inner;
+  if (tid >= total) return;
+  const uint o = tid / p.inner;
+  const uint i = tid % p.inner;
+  const ulong base = ulong(o) * p.reduce_dim * p.inner + i;
+  float acc = 0.0f;
+  for (uint r = 0u; r < p.reduce_dim; ++r) {
+    const float v = float(src[base + ulong(r) * p.inner]);
+    if (p.mode == 2u) acc = fma(v, v, acc);
+    else acc += v;
+  }
+  if (p.mode == 0u) acc /= float(max(p.reduce_dim, 1u));
+  else if (p.mode == 2u) acc = sqrt(acc);
+  dst[tid] = half(acc);
+}
+
+struct TileExpandParams {
+  uint rank;
+  uint count;
+  uint in_dims[6];
+  uint in_strides[6];
+  uint out_dims[6];
+};
+
+// General ND broadcast (Expand) and modulo repeat (Tile) kernel.
+kernel void tile_expand_f16(
+    device const half* src [[buffer(0)]],
+    device half* dst [[buffer(1)]],
+    constant TileExpandParams& p [[buffer(2)]],
+    uint tid [[thread_position_in_grid]]) {
+  if (tid >= p.count) return;
+  uint rem = tid;
+  ulong s_off = 0ul;
+  for (int d = int(p.rank) - 1; d >= 0; --d) {
+    const uint od = p.out_dims[d];
+    const uint id = p.in_dims[d];
+    const uint idx = rem % od;
+    rem /= od;
+    const uint sidx = id == 1u ? 0u : (idx % id);
+    s_off += ulong(sidx) * p.in_strides[d];
+  }
+  dst[tid] = src[s_off];
 }

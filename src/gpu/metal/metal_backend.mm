@@ -252,6 +252,40 @@ struct PairDiffParams {
 struct FlowMaxParams {
   std::uint32_t plane_width, plane_height, area_x, area_y, area_width, area_height;
 };
+struct WarpBlendPosesParams {
+  std::uint32_t w, h, fw, fh;
+  std::int32_t win_x, win_y, win_w, win_h;
+  float t;
+  std::uint32_t has_prev, catmull_rom;
+};
+struct FillConstParams {
+  std::uint32_t count;
+  float value;
+};
+struct SliceParams {
+  std::uint32_t in_dims[4];
+  std::uint32_t out_dims[4];
+  std::int32_t starts[4];
+  std::int32_t steps[4];
+};
+struct TransposeParams {
+  std::uint32_t rank, count;
+  std::uint32_t in_strides[6];
+  std::uint32_t out_dims[6];
+  std::uint32_t perm[6];
+};
+struct AvgPoolParams {
+  std::uint32_t n, c, h_in, w_in, h_out, w_out, kh, kw, sh, sw, pt, pl, count_include_pad;
+};
+struct ReduceParams {
+  std::uint32_t outer, reduce_dim, inner, mode;
+};
+struct TileExpandParams {
+  std::uint32_t rank, count;
+  std::uint32_t in_dims[6];
+  std::uint32_t in_strides[6];
+  std::uint32_t out_dims[6];
+};
 
 // Host weight packing helpers.
 std::vector<std::uint16_t> pack_conv_weights_simdgroup_f16(const lower::Value& w, std::int64_t c_out,
@@ -626,6 +660,7 @@ class MetalTensorBuffer final : public TensorBuffer {
 
 struct DispatchNode {
   std::string kernel;
+  void* pso = nullptr;  // cached from MetalContext::pipeline_for during load()
   std::vector<void*> buffers;  // non-owning pointers into owned_buffers or IO sentinel slots
   std::vector<std::uint64_t> offsets;
   std::vector<std::byte> params;
@@ -703,6 +738,7 @@ class VulkanRingBridge {
                     load(vkUnmapMemory_, "vkUnmapMemory") &&
                     load(vkCmdCopyBufferToImage_, "vkCmdCopyBufferToImage") &&
                     load(vkCmdCopyImageToBuffer_, "vkCmdCopyImageToBuffer") &&
+                    load(vkCmdPipelineBarrier_, "vkCmdPipelineBarrier") &&
                     load(vkQueueSubmit_, "vkQueueSubmit");
     if (!ok) return;
 
@@ -718,12 +754,16 @@ class VulkanRingBridge {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
         .commandPool = pool_,
         .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-        .commandBufferCount = 1,
+        .commandBufferCount = static_cast<std::uint32_t>(kStages),
     };
-    if (vkAllocateCommandBuffers_(device_, &cb_info, &cmd_) != VK_SUCCESS) return;
+    std::array<VkCommandBuffer, kStages> cmds{};
+    if (vkAllocateCommandBuffers_(device_, &cb_info, cmds.data()) != VK_SUCCESS) return;
 
     VkFenceCreateInfo fence_info{.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-    if (vkCreateFence_(device_, &fence_info, nullptr, &fence_) != VK_SUCCESS) return;
+    for (std::size_t s = 0; s < kStages; ++s) {
+      stages_[s].cmd = cmds[s];
+      if (vkCreateFence_(device_, &fence_info, nullptr, &stages_[s].fence) != VK_SUCCESS) return;
+    }
 
     vkGetPhysicalDeviceMemoryProperties_(phys_, &mem_props_);
     valid_ = true;
@@ -732,8 +772,12 @@ class VulkanRingBridge {
   ~VulkanRingBridge() {
     if (device_ == nullptr) return;
     wait_idle();
-    destroy_buffer();
-    if (fence_ != VK_NULL_HANDLE && vkDestroyFence_ != nullptr) vkDestroyFence_(device_, fence_, nullptr);
+    for (std::size_t s = 0; s < kStages; ++s) {
+      destroy_buffer(s);
+      if (stages_[s].fence != VK_NULL_HANDLE && vkDestroyFence_ != nullptr) {
+        vkDestroyFence_(device_, stages_[s].fence, nullptr);
+      }
+    }
     if (pool_ != VK_NULL_HANDLE && vkDestroyCommandPool_ != nullptr) {
       vkDestroyCommandPool_(device_, pool_, nullptr);
     }
@@ -742,8 +786,10 @@ class VulkanRingBridge {
   VulkanRingBridge(const VulkanRingBridge&) = delete;
   VulkanRingBridge& operator=(const VulkanRingBridge&) = delete;
 
+  static constexpr std::size_t kStages = 2;
+
   bool valid() const { return valid_; }
-  void* mapped() const { return mapped_; }
+  void* mapped(std::size_t stage) const { return stages_[stage % kStages].mapped; }
 
   template <typename Handle>
   static Handle handle_from_u64(std::uint64_t bits) {
@@ -754,18 +800,25 @@ class VulkanRingBridge {
     }
   }
 
-  void wait_idle() {
-    if (!submitted_ || fence_ == VK_NULL_HANDLE) return;
-    vkWaitForFences_(device_, 1, &fence_, VK_TRUE, 5'000'000'000ULL);
-    vkResetFences_(device_, 1, &fence_);
-    submitted_ = false;
+  void wait_stage(std::size_t stage) {
+    Stage& st = stages_[stage % kStages];
+    if (!st.submitted || st.fence == VK_NULL_HANDLE) return;
+    vkWaitForFences_(device_, 1, &st.fence, VK_TRUE, 5'000'000'000ULL);
+    vkResetFences_(device_, 1, &st.fence);
+    st.submitted = false;
   }
 
-  std::expected<void, Refusal> ensure_capacity(std::size_t bytes) {
+  void wait_idle() {
+    for (std::size_t s = 0; s < kStages; ++s) wait_stage(s);
+  }
+
+  std::expected<void, Refusal> ensure_capacity(std::size_t stage, std::size_t bytes) {
     if (!valid_) return refuse(RefusalCode::DeviceMismatch, "metal vk_ring: bridge unavailable");
-    if (capacity_ >= bytes && buffer_ != VK_NULL_HANDLE) return {};
-    wait_idle();
-    destroy_buffer();
+    const std::size_t s = stage % kStages;
+    Stage& st = stages_[s];
+    if (st.capacity >= bytes && st.buffer != VK_NULL_HANDLE) return {};
+    wait_stage(s);
+    destroy_buffer(s);
 
     VkBufferCreateInfo bi{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
@@ -773,16 +826,16 @@ class VulkanRingBridge {
         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
-    if (vkCreateBuffer_(device_, &bi, nullptr, &buffer_) != VK_SUCCESS) {
+    if (vkCreateBuffer_(device_, &bi, nullptr, &st.buffer) != VK_SUCCESS) {
       return refuse(RefusalCode::GpuMemoryExhausted, "metal vk_ring: vkCreateBuffer failed");
     }
     VkMemoryRequirements req{};
-    vkGetBufferMemoryRequirements_(device_, buffer_, &req);
+    vkGetBufferMemoryRequirements_(device_, st.buffer, &req);
     const std::uint32_t mem_idx = find_memory_type(
         req.memoryTypeBits,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     if (mem_idx == UINT32_MAX) {
-      destroy_buffer();
+      destroy_buffer(s);
       return refuse(RefusalCode::GpuMemoryExhausted, "metal vk_ring: no host-visible coherent memory");
     }
     VkMemoryAllocateInfo ai{
@@ -790,46 +843,57 @@ class VulkanRingBridge {
         .allocationSize = req.size,
         .memoryTypeIndex = mem_idx,
     };
-    if (vkAllocateMemory_(device_, &ai, nullptr, &memory_) != VK_SUCCESS) {
-      destroy_buffer();
+    if (vkAllocateMemory_(device_, &ai, nullptr, &st.memory) != VK_SUCCESS) {
+      destroy_buffer(s);
       return refuse(RefusalCode::GpuMemoryExhausted, "metal vk_ring: vkAllocateMemory failed");
     }
-    if (vkBindBufferMemory_(device_, buffer_, memory_, 0) != VK_SUCCESS ||
-        vkMapMemory_(device_, memory_, 0, bytes, 0, &mapped_) != VK_SUCCESS) {
-      destroy_buffer();
+    if (vkBindBufferMemory_(device_, st.buffer, st.memory, 0) != VK_SUCCESS ||
+        vkMapMemory_(device_, st.memory, 0, bytes, 0, &st.mapped) != VK_SUCCESS) {
+      destroy_buffer(s);
       return refuse(RefusalCode::VulkanCallFailed, "metal vk_ring: bind/map staging buffer failed");
     }
-    capacity_ = bytes;
+    st.capacity = bytes;
     return {};
   }
 
-  std::expected<void, Refusal> copy_to_image(VkImage image, std::uint32_t w, std::uint32_t h,
-                                             VkSemaphore sem, std::uint64_t wait_val,
+  std::expected<void, Refusal> copy_to_image(std::size_t stage, VkImage image, std::uint32_t w,
+                                             std::uint32_t h, VkSemaphore sem, std::uint64_t wait_val,
                                              std::uint64_t signal_val) {
-    return submit_copy(true, image, w, h, sem, wait_val, signal_val);
+    return submit_copy(stage, true, image, w, h, sem, wait_val, signal_val);
   }
 
-  std::expected<void, Refusal> copy_from_image(VkImage image, std::uint32_t w, std::uint32_t h,
-                                               VkSemaphore sem, std::uint64_t wait_val,
+  std::expected<void, Refusal> copy_from_image(std::size_t stage, VkImage image, std::uint32_t w,
+                                               std::uint32_t h, VkSemaphore sem, std::uint64_t wait_val,
                                                std::uint64_t signal_val) {
-    return submit_copy(false, image, w, h, sem, wait_val, signal_val);
+    return submit_copy(stage, false, image, w, h, sem, wait_val, signal_val);
   }
 
  private:
-  void destroy_buffer() {
-    if (mapped_ != nullptr && memory_ != VK_NULL_HANDLE && vkUnmapMemory_ != nullptr) {
-      vkUnmapMemory_(device_, memory_);
-      mapped_ = nullptr;
+  struct Stage {
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    VkFence fence = VK_NULL_HANDLE;
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    void* mapped = nullptr;
+    std::size_t capacity = 0;
+    bool submitted = false;
+  };
+
+  void destroy_buffer(std::size_t s) {
+    Stage& st = stages_[s];
+    if (st.mapped != nullptr && st.memory != VK_NULL_HANDLE && vkUnmapMemory_ != nullptr) {
+      vkUnmapMemory_(device_, st.memory);
+      st.mapped = nullptr;
     }
-    if (buffer_ != VK_NULL_HANDLE && vkDestroyBuffer_ != nullptr) {
-      vkDestroyBuffer_(device_, buffer_, nullptr);
-      buffer_ = VK_NULL_HANDLE;
+    if (st.buffer != VK_NULL_HANDLE && vkDestroyBuffer_ != nullptr) {
+      vkDestroyBuffer_(device_, st.buffer, nullptr);
+      st.buffer = VK_NULL_HANDLE;
     }
-    if (memory_ != VK_NULL_HANDLE && vkFreeMemory_ != nullptr) {
-      vkFreeMemory_(device_, memory_, nullptr);
-      memory_ = VK_NULL_HANDLE;
+    if (st.memory != VK_NULL_HANDLE && vkFreeMemory_ != nullptr) {
+      vkFreeMemory_(device_, st.memory, nullptr);
+      st.memory = VK_NULL_HANDLE;
     }
-    capacity_ = 0;
+    st.capacity = 0;
   }
 
   std::uint32_t find_memory_type(std::uint32_t type_bits, VkMemoryPropertyFlags required) const {
@@ -842,21 +906,29 @@ class VulkanRingBridge {
     return UINT32_MAX;
   }
 
-  std::expected<void, Refusal> submit_copy(bool buf_to_img, VkImage image, std::uint32_t w, std::uint32_t h,
-                                           VkSemaphore sem, std::uint64_t wait_val,
-                                           std::uint64_t signal_val) {
-    if (!valid_ || buffer_ == VK_NULL_HANDLE) {
+  std::expected<void, Refusal> submit_copy(std::size_t stage, bool buf_to_img, VkImage image,
+                                           std::uint32_t w, std::uint32_t h, VkSemaphore sem,
+                                           std::uint64_t wait_val, std::uint64_t signal_val) {
+    Stage& st = stages_[stage % kStages];
+    if (!valid_ || st.buffer == VK_NULL_HANDLE) {
       return refuse(RefusalCode::DeviceMismatch, "metal vk_ring: staging buffer not ready");
     }
-    wait_idle();
-    vkResetCommandBuffer_(cmd_, 0);
+    wait_stage(stage);
+    vkResetCommandBuffer_(st.cmd, 0);
     VkCommandBufferBeginInfo begin{
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
-    if (vkBeginCommandBuffer_(cmd_, &begin) != VK_SUCCESS) {
+    if (vkBeginCommandBuffer_(st.cmd, &begin) != VK_SUCCESS) {
       return refuse(RefusalCode::VulkanCallFailed, "metal vk_ring: vkBeginCommandBuffer failed");
     }
+    const VkImageSubresourceRange full_range{
+        .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+        .baseMipLevel = 0,
+        .levelCount = 1,
+        .baseArrayLayer = 0,
+        .layerCount = 1,
+    };
     VkBufferImageCopy region{
         .bufferOffset = 0,
         .bufferRowLength = 0,
@@ -867,11 +939,67 @@ class VulkanRingBridge {
         .imageExtent = {w, h, 1},
     };
     if (buf_to_img) {
-      vkCmdCopyBufferToImage_(cmd_, buffer_, image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+      VkImageMemoryBarrier pre{
+          .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+          .srcAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+          .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+          .oldLayout = VK_IMAGE_LAYOUT_GENERAL,
+          .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+          .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+          .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+          .image = image,
+          .subresourceRange = full_range,
+      };
+      vkCmdPipelineBarrier_(st.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
+                            nullptr, 0, nullptr, 1, &pre);
+      vkCmdCopyBufferToImage_(st.cmd, st.buffer, image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+      VkImageMemoryBarrier post{
+          .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+          .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+          .dstAccessMask =
+              VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT,
+          .oldLayout = VK_IMAGE_LAYOUT_GENERAL,
+          .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+          .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+          .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+          .image = image,
+          .subresourceRange = full_range,
+      };
+      vkCmdPipelineBarrier_(
+          st.cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+          VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
+              VK_PIPELINE_STAGE_TRANSFER_BIT,
+          0, 0, nullptr, 0, nullptr, 1, &post);
     } else {
-      vkCmdCopyImageToBuffer_(cmd_, image, VK_IMAGE_LAYOUT_GENERAL, buffer_, 1, &region);
+      VkImageMemoryBarrier pre{
+          .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+          .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_WRITE_BIT |
+                           VK_ACCESS_TRANSFER_WRITE_BIT,
+          .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+          .oldLayout = VK_IMAGE_LAYOUT_GENERAL,
+          .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+          .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+          .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+          .image = image,
+          .subresourceRange = full_range,
+      };
+      vkCmdPipelineBarrier_(st.cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
+                            nullptr, 0, nullptr, 1, &pre);
+      vkCmdCopyImageToBuffer_(st.cmd, image, VK_IMAGE_LAYOUT_GENERAL, st.buffer, 1, &region);
+      VkBufferMemoryBarrier post{
+          .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+          .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+          .dstAccessMask = VK_ACCESS_HOST_READ_BIT,
+          .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+          .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+          .buffer = st.buffer,
+          .offset = 0,
+          .size = VK_WHOLE_SIZE,
+      };
+      vkCmdPipelineBarrier_(st.cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr,
+                            1, &post, 0, nullptr);
     }
-    if (vkEndCommandBuffer_(cmd_) != VK_SUCCESS) {
+    if (vkEndCommandBuffer_(st.cmd) != VK_SUCCESS) {
       return refuse(RefusalCode::VulkanCallFailed, "metal vk_ring: vkEndCommandBuffer failed");
     }
 
@@ -892,18 +1020,18 @@ class VulkanRingBridge {
         .pWaitSemaphores = has_wait ? &sem : nullptr,
         .pWaitDstStageMask = has_wait ? &wait_stage : nullptr,
         .commandBufferCount = 1,
-        .pCommandBuffers = &cmd_,
+        .pCommandBuffers = &st.cmd,
         .signalSemaphoreCount = has_sig ? 1u : 0u,
         .pSignalSemaphores = has_sig ? &sem : nullptr,
     };
     if (lock_queue_ != nullptr) lock_queue_(queue_ctx_, queue_family_, queue_index_);
-    const VkResult res = vkQueueSubmit_(queue_, 1, &submit, fence_);
+    const VkResult res = vkQueueSubmit_(queue_, 1, &submit, st.fence);
     if (unlock_queue_ != nullptr) unlock_queue_(queue_ctx_, queue_family_, queue_index_);
     if (res != VK_SUCCESS) {
       return refuse(RefusalCode::VulkanCallFailed,
                     std::format("metal vk_ring: vkQueueSubmit failed ({})", static_cast<int>(res)));
     }
-    submitted_ = true;
+    st.submitted = true;
     return {};
   }
 
@@ -912,12 +1040,7 @@ class VulkanRingBridge {
   VkDevice device_ = VK_NULL_HANDLE;
   VkQueue queue_ = VK_NULL_HANDLE;
   VkCommandPool pool_ = VK_NULL_HANDLE;
-  VkCommandBuffer cmd_ = VK_NULL_HANDLE;
-  VkFence fence_ = VK_NULL_HANDLE;
-  VkBuffer buffer_ = VK_NULL_HANDLE;
-  VkDeviceMemory memory_ = VK_NULL_HANDLE;
-  void* mapped_ = nullptr;
-  std::size_t capacity_ = 0;
+  std::array<Stage, kStages> stages_{};
   std::uint32_t queue_family_ = 0;
   std::uint32_t queue_index_ = 0;
   QueueLock lock_queue_ = nullptr;
@@ -925,7 +1048,6 @@ class VulkanRingBridge {
   void* queue_ctx_ = nullptr;
   VkPhysicalDeviceMemoryProperties mem_props_{};
   bool valid_ = false;
-  bool submitted_ = false;
 
   PFN_vkGetPhysicalDeviceMemoryProperties vkGetPhysicalDeviceMemoryProperties_ = nullptr;
   PFN_vkGetDeviceQueue vkGetDeviceQueue_ = nullptr;
@@ -949,6 +1071,7 @@ class VulkanRingBridge {
   PFN_vkUnmapMemory vkUnmapMemory_ = nullptr;
   PFN_vkCmdCopyBufferToImage vkCmdCopyBufferToImage_ = nullptr;
   PFN_vkCmdCopyImageToBuffer vkCmdCopyImageToBuffer_ = nullptr;
+  PFN_vkCmdPipelineBarrier vkCmdPipelineBarrier_ = nullptr;
   PFN_vkQueueSubmit vkQueueSubmit_ = nullptr;
 };
 
@@ -1141,6 +1264,10 @@ class MetalKernelOps final : public KernelOps {
   }
 
   std::expected<void, Refusal> rife_crop(const Tensor& padded, const Tensor& out) override {
+    if (padded.handle == 0 || out.handle == 0 || padded.type != TensorType::F16 ||
+        out.type != TensorType::F16) {
+      return refuse(RefusalCode::FormatUnsupported, "metal rife_crop: expects F16 tensors");
+    }
     const auto g = kernels::rife_window(static_cast<int>(out.shape.dims[3]),
                                         static_cast<int>(out.shape.dims[2]),
                                         static_cast<int>(padded.shape.dims[3]),
@@ -1163,6 +1290,10 @@ class MetalKernelOps final : public KernelOps {
 
   std::expected<void, Refusal> run_rife_input(const Tensor& a, const Tensor& b, float t,
                                               const Tensor& input, std::uint32_t mode) {
+    if (a.handle == 0 || b.handle == 0 || input.handle == 0 || a.type != TensorType::F16 ||
+        b.type != TensorType::F16 || input.type != TensorType::F16) {
+      return refuse(RefusalCode::FormatUnsupported, "metal rife_input: expects F16 tensors");
+    }
     const auto g = kernels::rife_window(static_cast<int>(a.shape.dims[3]),
                                         static_cast<int>(a.shape.dims[2]),
                                         static_cast<int>(input.shape.dims[3]),
@@ -1205,6 +1336,12 @@ class MetalKernelOps final : public KernelOps {
 
   std::expected<void, Refusal> warp_blend(const Tensor& a, const Tensor& b, const Motion& motion, float t,
                                           const Tensor& out) override {
+    if (a.handle == 0 || b.handle == 0 || motion.flow.handle == 0 || motion.mask.handle == 0 ||
+        out.handle == 0 || a.type != TensorType::F16 || b.type != TensorType::F16 ||
+        motion.flow.type != TensorType::F16 || motion.mask.type != TensorType::F16 ||
+        out.type != TensorType::F16) {
+      return refuse(RefusalCode::FormatUnsupported, "metal warp_blend: expects F16 tensors");
+    }
     WarpBlendParams wp{
         .w = static_cast<std::uint32_t>(out.shape.dims[3]),
         .h = static_cast<std::uint32_t>(out.shape.dims[2]),
@@ -1229,17 +1366,64 @@ class MetalKernelOps final : public KernelOps {
                            MTLSizeMake(wp.w, wp.h, 1), MTLSizeMake(16, 16, 1));
   }
 
-  std::expected<void*, Refusal> ensure_ring_stage(std::size_t bytes) {
-    if (ring_stage_buf_.ptr != nullptr && ring_stage_bytes_ >= bytes) return ring_stage_buf_.ptr;
+  std::expected<void, Refusal> warp_blend_poses(const Tensor& a, const Tensor& b, const Motion& motion,
+                                                const Motion* previous, float t,
+                                                const Tensor& out) override {
+    if (a.handle == 0 || b.handle == 0 || motion.flow.handle == 0 || motion.mask.handle == 0 ||
+        out.handle == 0 || a.type != TensorType::F16 || b.type != TensorType::F16 ||
+        motion.flow.type != TensorType::F16 || motion.mask.type != TensorType::F16 ||
+        out.type != TensorType::F16) {
+      return refuse(RefusalCode::FormatUnsupported, "metal warp_blend_poses: expects F16 tensors");
+    }
+    if (previous != nullptr) {
+      if (previous->flow.handle == 0 || previous->flow.type != TensorType::F16 ||
+          previous->flow.shape.dims != motion.flow.shape.dims ||
+          previous->area.x != motion.area.x || previous->area.y != motion.area.y ||
+          previous->area.width != motion.area.width || previous->area.height != motion.area.height) {
+        return refuse(RefusalCode::ShapeInvalid,
+                      "metal warp_blend_poses: incompatible previous motion");
+      }
+    }
+    WarpBlendPosesParams wp{
+        .w = static_cast<std::uint32_t>(out.shape.dims[3]),
+        .h = static_cast<std::uint32_t>(out.shape.dims[2]),
+        .fw = static_cast<std::uint32_t>(motion.flow.shape.dims[3]),
+        .fh = static_cast<std::uint32_t>(motion.flow.shape.dims[2]),
+        .win_x = motion.area.x,
+        .win_y = motion.area.y,
+        .win_w = motion.area.width,
+        .win_h = motion.area.height,
+        .t = t,
+        .has_prev = previous != nullptr ? 1u : 0u,
+        .catmull_rom = motion.warp == kernels::RifeWarp::CatmullRom ? 1u : 0u,
+    };
+    void* prev_buf = previous != nullptr ? reinterpret_cast<void*>(previous->flow.handle)
+                                         : (__bridge void*)ctx_->impl()->dummy_buffer;
+    const std::uint64_t prev_off = previous != nullptr ? previous->flow.offset : 0u;
+    const std::array<std::pair<void*, std::uint64_t>, 6> bufs = {{
+        {reinterpret_cast<void*>(a.handle), a.offset},
+        {reinterpret_cast<void*>(b.handle), b.offset},
+        {reinterpret_cast<void*>(motion.flow.handle), motion.flow.offset},
+        {reinterpret_cast<void*>(motion.mask.handle), motion.mask.offset},
+        {prev_buf, prev_off},
+        {reinterpret_cast<void*>(out.handle), out.offset},
+    }};
+    return dispatch_simple("warp_blend_poses_f16", bufs, &wp, sizeof(wp),
+                           MTLSizeMake(wp.w, wp.h, 1), MTLSizeMake(16, 16, 1));
+  }
+
+  std::expected<void*, Refusal> ensure_ring_stage(std::size_t stage, std::size_t bytes) {
+    const std::size_t s = stage % VulkanRingBridge::kStages;
+    if (ring_stage_buf_[s].ptr != nullptr && ring_stage_bytes_[s] >= bytes) return ring_stage_buf_[s].ptr;
     @autoreleasepool {
       id<MTLBuffer> buf = [ctx_->impl()->device newBufferWithLength:bytes
                                                             options:MTLResourceStorageModeShared];
       if (buf == nil) {
         return refuse(RefusalCode::GpuMemoryExhausted, "metal write_ring: staging buffer alloc failed");
       }
-      ring_stage_buf_ = RetainedObj((__bridge_retained void*)buf);
-      ring_stage_bytes_ = bytes;
-      return ring_stage_buf_.ptr;
+      ring_stage_buf_[s] = RetainedObj((__bridge_retained void*)buf);
+      ring_stage_bytes_[s] = bytes;
+      return ring_stage_buf_[s].ptr;
     }
   }
 
@@ -1254,9 +1438,11 @@ class MetalKernelOps final : public KernelOps {
     RingParams rp{.w = w, .h = h, .stride_pixels = w};
 
     if (slot.image != 0 && vk_ring_ != nullptr && vk_ring_->valid()) {
-      auto stage = ensure_ring_stage(bytes);
+      const std::size_t stage_idx = ring_stage_cursor_;
+      ring_stage_cursor_ = (ring_stage_cursor_ + 1u) % VulkanRingBridge::kStages;
+      auto stage = ensure_ring_stage(stage_idx, bytes);
       if (!stage) return std::unexpected(stage.error());
-      if (auto ok = vk_ring_->ensure_capacity(bytes); !ok) return ok;
+      if (auto ok = vk_ring_->ensure_capacity(stage_idx, bytes); !ok) return ok;
       const std::array<std::pair<void*, std::uint64_t>, 2> bufs = {{
           {reinterpret_cast<void*>(rgb.handle), rgb.offset},
           {stage.value(), 0},
@@ -1266,13 +1452,14 @@ class MetalKernelOps final : public KernelOps {
           !ok) {
         return ok;
       }
-      vk_ring_->wait_idle();
+      // Wait only on this ring stage slot so the previous frame's Vulkan copy overlaps.
+      vk_ring_->wait_stage(stage_idx);
       @autoreleasepool {
         id<MTLBuffer> mb = (__bridge id<MTLBuffer>)stage.value();
-        std::memcpy(vk_ring_->mapped(), [mb contents], bytes);
+        std::memcpy(vk_ring_->mapped(stage_idx), [mb contents], bytes);
       }
-      return vk_ring_->copy_to_image(VulkanRingBridge::handle_from_u64<VkImage>(slot.image), w, h,
-                                     VulkanRingBridge::handle_from_u64<VkSemaphore>(slot.semaphore),
+      return vk_ring_->copy_to_image(stage_idx, VulkanRingBridge::handle_from_u64<VkImage>(slot.image), w,
+                                     h, VulkanRingBridge::handle_from_u64<VkSemaphore>(slot.semaphore),
                                      sync.wait_value, sync.signal_value);
     }
 
@@ -1300,20 +1487,22 @@ class MetalKernelOps final : public KernelOps {
     RingParams rp{.w = w, .h = h, .stride_pixels = w};
 
     if (slot.image != 0 && vk_ring_ != nullptr && vk_ring_->valid()) {
-      auto stage = ensure_ring_stage(bytes);
+      const std::size_t stage_idx = ring_stage_cursor_;
+      ring_stage_cursor_ = (ring_stage_cursor_ + 1u) % VulkanRingBridge::kStages;
+      auto stage = ensure_ring_stage(stage_idx, bytes);
       if (!stage) return std::unexpected(stage.error());
-      if (auto ok = vk_ring_->ensure_capacity(bytes); !ok) return ok;
+      if (auto ok = vk_ring_->ensure_capacity(stage_idx, bytes); !ok) return ok;
       if (auto ok = vk_ring_->copy_from_image(
-              VulkanRingBridge::handle_from_u64<VkImage>(slot.image), w, h,
+              stage_idx, VulkanRingBridge::handle_from_u64<VkImage>(slot.image), w, h,
               VulkanRingBridge::handle_from_u64<VkSemaphore>(slot.semaphore), sync.wait_value,
               sync.signal_value);
           !ok) {
         return ok;
       }
-      vk_ring_->wait_idle();
+      vk_ring_->wait_stage(stage_idx);
       @autoreleasepool {
         id<MTLBuffer> mb = (__bridge id<MTLBuffer>)stage.value();
-        std::memcpy([mb contents], vk_ring_->mapped(), bytes);
+        std::memcpy([mb contents], vk_ring_->mapped(stage_idx), bytes);
       }
       const std::array<std::pair<void*, std::uint64_t>, 2> bufs = {{
           {stage.value(), 0},
@@ -1338,6 +1527,10 @@ class MetalKernelOps final : public KernelOps {
 
   std::expected<void, Refusal> gmfss_frames(const Tensor& a, const Tensor& b,
                                             const Tensor& frames) override {
+    if (a.handle == 0 || b.handle == 0 || frames.handle == 0 || a.type != TensorType::F16 ||
+        b.type != TensorType::F16 || frames.type != TensorType::F16) {
+      return refuse(RefusalCode::FormatUnsupported, "metal gmfss_frames: expects F16 tensors");
+    }
     const auto g = kernels::rife_window(static_cast<int>(a.shape.dims[3]),
                                         static_cast<int>(a.shape.dims[2]),
                                         static_cast<int>(frames.shape.dims[3]),
@@ -1357,6 +1550,123 @@ class MetalKernelOps final : public KernelOps {
     }};
     return dispatch_simple("gmfss_frames_f16", bufs, &rp, sizeof(rp),
                            MTLSizeMake(rp.pad_w, rp.pad_h, 1), MTLSizeMake(16, 16, 1));
+  }
+
+  std::expected<void, Refusal> soft_splat_fill(std::span<const SplatJob> jobs, const Tensor& time,
+                                               float t) override {
+    auto splat_pso_res = ctx_->pipeline_for("soft_splat_f16");
+    if (!splat_pso_res) return std::unexpected(splat_pso_res.error());
+    auto resolve_pso_res = ctx_->pipeline_for("soft_splat_resolve_f16");
+    if (!resolve_pso_res) return std::unexpected(resolve_pso_res.error());
+    void* fill_pso_ptr = nullptr;
+    if (time.handle != 0) {
+      if (time.type != TensorType::F16) {
+        return refuse(RefusalCode::FormatUnsupported, "metal soft_splat_fill: time tensor must be F16");
+      }
+      auto fill_pso_res = ctx_->pipeline_for("fill_constant_f16");
+      if (!fill_pso_res) return std::unexpected(fill_pso_res.error());
+      fill_pso_ptr = fill_pso_res.value();
+    }
+
+    std::size_t max_num_bytes = 0;
+    std::size_t max_den_bytes = 0;
+    for (const auto& j : jobs) {
+      if (j.source.handle == 0 || j.motion.handle == 0 || j.out.handle == 0 ||
+          j.source.type != TensorType::F16 || j.motion.type != TensorType::F16 ||
+          j.out.type != TensorType::F16 || j.source.shape.dims.size() != 4) {
+        return refuse(RefusalCode::InputMismatch, "metal soft_splat_fill: invalid job tensors");
+      }
+      const std::size_t c = static_cast<std::size_t>(std::max<std::int64_t>(j.source.shape.dims[1], 1));
+      const std::size_t h = static_cast<std::size_t>(std::max<std::int64_t>(j.source.shape.dims[2], 1));
+      const std::size_t w = static_cast<std::size_t>(std::max<std::int64_t>(j.source.shape.dims[3], 1));
+      max_num_bytes = std::max(max_num_bytes, c * h * w * sizeof(std::int32_t));
+      max_den_bytes = std::max(max_den_bytes, h * w * sizeof(std::uint32_t));
+    }
+
+    @autoreleasepool {
+      if (max_num_bytes > splat_num_bytes_) {
+        id<MTLBuffer> b = [ctx_->impl()->device newBufferWithLength:max_num_bytes
+                                                            options:MTLResourceStorageModePrivate];
+        if (b == nil) {
+          return refuse(RefusalCode::GpuMemoryExhausted, "metal soft_splat_fill: num buffer alloc failed");
+        }
+        splat_num_buf_ = RetainedObj((__bridge_retained void*)b);
+        splat_num_bytes_ = max_num_bytes;
+      }
+      if (max_den_bytes > splat_den_bytes_) {
+        id<MTLBuffer> b = [ctx_->impl()->device newBufferWithLength:max_den_bytes
+                                                            options:MTLResourceStorageModePrivate];
+        if (b == nil) {
+          return refuse(RefusalCode::GpuMemoryExhausted, "metal soft_splat_fill: den buffer alloc failed");
+        }
+        splat_den_buf_ = RetainedObj((__bridge_retained void*)b);
+        splat_den_bytes_ = max_den_bytes;
+      }
+
+      id<MTLComputePipelineState> splat_pso = (__bridge id<MTLComputePipelineState>)splat_pso_res.value();
+      id<MTLComputePipelineState> resolve_pso = (__bridge id<MTLComputePipelineState>)resolve_pso_res.value();
+      id<MTLCommandBuffer> cb = [ctx_->impl()->queue commandBuffer];
+      if (cb == nil) {
+        return refuse(RefusalCode::DeviceLost, "metal soft_splat_fill: commandBuffer failed");
+      }
+
+      for (const auto& j : jobs) {
+        const std::uint32_t c = static_cast<std::uint32_t>(j.source.shape.dims[1]);
+        const std::uint32_t h = static_cast<std::uint32_t>(j.source.shape.dims[2]);
+        const std::uint32_t w = static_cast<std::uint32_t>(j.source.shape.dims[3]);
+        const std::size_t num_bytes = static_cast<std::size_t>(c) * h * w * sizeof(std::int32_t);
+        const std::size_t den_bytes = static_cast<std::size_t>(h) * w * sizeof(std::uint32_t);
+        id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
+        [blit fillBuffer:splat_num_buf_.as_buffer() range:NSMakeRange(0, num_bytes) value:0];
+        [blit fillBuffer:splat_den_buf_.as_buffer() range:NSMakeRange(0, den_bytes) value:0];
+        [blit endEncoding];
+
+        const SoftSplatParams sp{.c = c, .h = h, .w = w, .s = j.s};
+        id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+        [enc setComputePipelineState:splat_pso];
+        [enc setBuffer:(__bridge id<MTLBuffer>)reinterpret_cast<void*>(j.source.handle)
+                offset:j.source.offset
+               atIndex:0];
+        [enc setBuffer:(__bridge id<MTLBuffer>)reinterpret_cast<void*>(j.motion.handle)
+                offset:j.motion.offset
+               atIndex:1];
+        [enc setBuffer:splat_num_buf_.as_buffer() offset:0 atIndex:2];
+        [enc setBuffer:splat_den_buf_.as_buffer() offset:0 atIndex:3];
+        [enc setBytes:&sp length:sizeof(sp) atIndex:4];
+        [enc dispatchThreads:MTLSizeMake(w, h, 1) threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
+
+        [enc setComputePipelineState:resolve_pso];
+        [enc setBuffer:splat_num_buf_.as_buffer() offset:0 atIndex:0];
+        [enc setBuffer:splat_den_buf_.as_buffer() offset:0 atIndex:1];
+        [enc setBuffer:(__bridge id<MTLBuffer>)reinterpret_cast<void*>(j.out.handle)
+                offset:j.out.offset
+               atIndex:2];
+        [enc setBytes:&sp length:sizeof(sp) atIndex:3];
+        [enc dispatchThreads:MTLSizeMake(w, h, c) threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
+        [enc endEncoding];
+      }
+
+      if (time.handle != 0) {
+        std::uint64_t count = 1;
+        for (std::int64_t d : time.shape.dims) count *= static_cast<std::uint64_t>(std::max<std::int64_t>(d, 1));
+        const FillConstParams fp{.count = static_cast<std::uint32_t>(count), .value = t};
+        id<MTLComputePipelineState> fill_pso = (__bridge id<MTLComputePipelineState>)fill_pso_ptr;
+        id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+        [enc setComputePipelineState:fill_pso];
+        [enc setBuffer:(__bridge id<MTLBuffer>)reinterpret_cast<void*>(time.handle)
+                offset:time.offset
+               atIndex:0];
+        [enc setBytes:&fp length:sizeof(fp) atIndex:1];
+        [enc dispatchThreads:MTLSizeMake(fp.count, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+        [enc endEncoding];
+      }
+
+      const std::uint64_t sig = ctx_->next_ticket();
+      [cb encodeSignalEvent:ctx_->impl()->timeline value:sig];
+      [cb commit];
+      ctx_->impl()->last_submitted = sig;
+      return {};
+    }
   }
 
   std::expected<void, Refusal> write_tensor(const Tensor& tensor,
@@ -1692,8 +2002,13 @@ class MetalKernelOps final : public KernelOps {
 
   MetalContext* ctx_;
   VulkanRingBridge* vk_ring_ = nullptr;
-  RetainedObj ring_stage_buf_;
-  std::size_t ring_stage_bytes_ = 0;
+  std::array<RetainedObj, VulkanRingBridge::kStages> ring_stage_buf_;
+  std::array<std::size_t, VulkanRingBridge::kStages> ring_stage_bytes_{};
+  std::size_t ring_stage_cursor_ = 0;
+  RetainedObj splat_num_buf_;
+  RetainedObj splat_den_buf_;
+  std::size_t splat_num_bytes_ = 0;
+  std::size_t splat_den_bytes_ = 0;
   float pair_levels_ = 219.0F;
   kernels::Coefficients pair_k_ = kernels::coefficients(kernels::Matrix::Bt709);
   std::array<PairSlot, kPendingReadbacks + 1> pair_slots_;
@@ -1797,7 +2112,9 @@ class MetalBackendImpl final : public Backend {
     for (lower::TensorId tid : graph->outputs) engine->outputs.push_back(graph->tensors[tid].name);
 
     std::unordered_map<lower::TensorId, void*> buf_map;
-    std::unordered_map<lower::TensorId, bool> is_nhwc;
+    std::unordered_map<lower::TensorId, void*> nhwc_buf;
+    std::unordered_map<lower::TensorId, lower::TensorId> io_alias;
+    std::unordered_map<lower::TensorId, bool> needs_nchw;
     auto retain_buf = [&](const void* data, std::size_t bytes) -> void* {
       @autoreleasepool {
         id<MTLBuffer> b = ctx_->impl()->make_private_or_shared_buffer(data, bytes);
@@ -1808,6 +2125,21 @@ class MetalBackendImpl final : public Backend {
     };
     void* dummy = (__bridge void*)ctx_->impl()->dummy_buffer;
 
+    auto is_graph_input = [&](lower::TensorId tid) {
+      return std::find(graph->inputs.begin(), graph->inputs.end(), tid) != graph->inputs.end();
+    };
+    auto is_graph_output = [&](lower::TensorId tid) {
+      return std::find(graph->outputs.begin(), graph->outputs.end(), tid) != graph->outputs.end();
+    };
+    auto resolve_alias = [&](lower::TensorId tid) -> lower::TensorId {
+      for (std::size_t depth = 0; depth < 64; ++depth) {
+        auto it = io_alias.find(tid);
+        if (it == io_alias.end() || it->second == tid) break;
+        tid = it->second;
+      }
+      return tid;
+    };
+
     // Upload constant tensors & allocate activation buffers.
     for (std::size_t i = 0; i < graph->tensors.size(); ++i) {
       const auto tid = static_cast<lower::TensorId>(i);
@@ -1815,17 +2147,74 @@ class MetalBackendImpl final : public Backend {
       if (t.kind == lower::TensorKind::Input || t.kind == lower::TensorKind::Activation) {
         std::size_t elems = 1;
         for (auto d : t.dims) elems *= static_cast<std::size_t>(std::max<std::int64_t>(d, 1));
-        if (std::find(graph->inputs.begin(), graph->inputs.end(), tid) != graph->inputs.end() ||
-            std::find(graph->outputs.begin(), graph->outputs.end(), tid) != graph->outputs.end()) {
+        if (is_graph_input(tid) || is_graph_output(tid)) {
           buf_map[tid] = nullptr;  // patched from enqueue() inputs/outputs
         } else {
           buf_map[tid] = retain_buf(nullptr, elems * sizeof(std::uint16_t));
         }
-        is_nhwc[tid] = false;
       } else if (t.kind == lower::TensorKind::Constant && !t.value.f.empty()) {
         auto halfs = float_vec_to_half(t.value.f);
         buf_map[tid] = retain_buf(halfs.data(), halfs.size() * sizeof(std::uint16_t));
-        is_nhwc[tid] = false;
+      }
+    }
+
+    // Classify Conv nodes that execute natively in NHWC so we can keep activations in NHWC across
+    // consecutive convolutions and avoid redundant NCHW <-> NHWC round-trips.
+    auto conv_is_nhwc = [&](const lower::Node& node) -> bool {
+      if (node.op != lower::OpKind::Conv || node.outputs.empty()) return false;
+      const auto& ca = std::get<lower::ConvAttrs>(node.attrs);
+      const auto& x_t = graph->tensors[node.inputs[lower::kConvX]];
+      const auto& w_t = graph->tensors[node.inputs[lower::kConvW]];
+      const auto r_tid =
+          node.inputs.size() > lower::kConvResidual ? node.inputs[lower::kConvResidual] : lower::kNoTensor;
+      const auto cdims = lower::conv_result_dims(graph->tensors[node.outputs[0]].dims, ca.epilogue);
+      const auto c_in = static_cast<std::uint32_t>(x_t.dims[1]);
+      const auto h_in = static_cast<std::uint32_t>(x_t.dims[2]);
+      const auto w_in = static_cast<std::uint32_t>(x_t.dims[3]);
+      const auto c_out = static_cast<std::uint32_t>(cdims[1]);
+      const auto h_out = static_cast<std::uint32_t>(cdims[2]);
+      const auto w_out = static_cast<std::uint32_t>(cdims[3]);
+      const auto kh = static_cast<std::uint32_t>(w_t.dims[2]);
+      const auto kw = static_cast<std::uint32_t>(w_t.dims[3]);
+      const auto sh = static_cast<std::uint32_t>(ca.strides[0]);
+      const auto sw = static_cast<std::uint32_t>(ca.strides[1]);
+      const auto dh = static_cast<std::uint32_t>(ca.dilations[0]);
+      const auto dw = static_cast<std::uint32_t>(ca.dilations[1]);
+      const auto pt = static_cast<std::uint32_t>(ca.pads[0]);
+      const auto pl = static_cast<std::uint32_t>(ca.pads[1]);
+      const bool plain_epilogue =
+          !ca.epilogue.gate && ca.epilogue.space == 0 && ca.in_slope >= 1.0F;
+      const bool can_wino = ctx_->caps().simdgroup_half8x8 && plain_epilogue && ca.group == 1 &&
+                            kh == 3 && kw == 3 && sh == 1 && sw == 1 && dh == 1 && dw == 1 && pt == 1 &&
+                            pl == 1 && (c_in % 8 == 0) && (c_out % 8 == 0) && h_in == h_out &&
+                            w_in == w_out && h_in >= 4 && w_in >= 4;
+      const bool can_dw = plain_epilogue && ca.group == c_in && c_in == c_out && c_in > 1 &&
+                          r_tid == lower::kNoTensor;
+      const bool can_dot4 = !strict_precision_ && plain_epilogue && ca.group == 1 && sh == 1 && sw == 1 &&
+                            dh == 1 && dw == 1 && (c_in % 16 == 0) && (c_out % 16 == 0) && kw <= 9 &&
+                            !w_t.value.f.empty() && (ca.in_scale > 0.0F);
+      const bool can_sg = ctx_->caps().simdgroup_half8x8 && plain_epilogue && ca.group == 1 && sh == 1 &&
+                          sw == 1 && dh == 1 && dw == 1 && (c_in % 8 == 0) && (c_out % 8 == 0) &&
+                          kw <= 7 && !w_t.value.f.empty();
+      return can_wino || can_dot4 || can_sg || can_dw;
+    };
+
+    for (lower::TensorId out_tid : graph->outputs) needs_nchw[out_tid] = true;
+    for (const auto& node : graph->nodes) {
+      if (conv_is_nhwc(node)) continue;
+      for (lower::TensorId in_tid : node.inputs) {
+        if (in_tid != lower::kNoTensor) needs_nchw[in_tid] = true;
+      }
+    }
+    // Propagate needs_nchw backward through alias ops so NHWC outputs consumed by Identity/Cast->NCHW
+    // still convert to NCHW when needed.
+    for (auto it = graph->nodes.rbegin(); it != graph->nodes.rend(); ++it) {
+      const auto& node = *it;
+      if ((node.op == lower::OpKind::Identity || node.op == lower::OpKind::Reshape ||
+           node.op == lower::OpKind::Squeeze || node.op == lower::OpKind::Unsqueeze ||
+           node.op == lower::OpKind::Cast) &&
+          !node.outputs.empty() && !node.inputs.empty() && node.inputs[0] != lower::kNoTensor) {
+        if (needs_nchw[node.outputs[0]]) needs_nchw[node.inputs[0]] = true;
       }
     }
 
@@ -1850,9 +2239,11 @@ class MetalBackendImpl final : public Backend {
     auto push_dispatch = [&](DispatchNode d, const std::vector<lower::TensorId>& tids) {
       const std::size_t di = engine->dispatches.size();
       for (std::size_t a = 0; a < tids.size(); ++a) {
+        if (tids[a] == lower::kNoTensor) continue;
+        const lower::TensorId resolved = resolve_alias(tids[a]);
         bool is_out = false;
         std::size_t slot = 0;
-        if (tids[a] != lower::kNoTensor && find_io_slot(tids[a], is_out, slot)) {
+        if (find_io_slot(resolved, is_out, slot)) {
           engine->io_patches.push_back(
               {.dispatch_idx = di, .arg_idx = a, .is_output = is_out, .io_slot = slot});
         }
@@ -1866,16 +2257,91 @@ class MetalBackendImpl final : public Backend {
       return b;
     };
 
+    auto ensure_nhwc = [&](lower::TensorId tid, std::uint32_t n, std::uint32_t c, std::uint32_t h,
+                           std::uint32_t w) -> void* {
+      auto it = nhwc_buf.find(tid);
+      if (it != nhwc_buf.end() && it->second != nullptr) return it->second;
+      auto get_nchw = [&](lower::TensorId id) -> void* {
+        if (id == lower::kNoTensor) return dummy;
+        auto bit = buf_map.find(resolve_alias(id));
+        return bit != buf_map.end() && bit->second != nullptr ? bit->second : dummy;
+      };
+      void* dst_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n) * h * w * c * 2);
+      LayoutParams lp{n, c, c, h, w, 1};
+      push_dispatch(
+          DispatchNode{.kernel = "layout_convert_f16",
+                       .buffers = {get_nchw(tid), dst_nhwc},
+                       .offsets = {0, 0},
+                       .params = pack_bytes(lp),
+                       .grid_x = w,
+                       .grid_y = h,
+                       .grid_z = n * c,
+                       .tg_x = 16,
+                       .tg_y = 16,
+                       .tg_z = 1,
+                       .use_threads_dispatch = true},
+          {tid, lower::kNoTensor});
+      // Do not cache graph inputs in nhwc_buf because their contents change on every enqueue().
+      if (!is_graph_input(resolve_alias(tid))) nhwc_buf[tid] = dst_nhwc;
+      return dst_nhwc;
+    };
+
     // Compile each graph node into optimal native Metal dispatches.
     for (const auto& node : graph->nodes) {
       if (node.outputs.empty()) continue;
-      const auto out_tid = node.outputs[0];
-      const auto& out_t = graph->tensors[out_tid];
       auto get_buf = [&](lower::TensorId id) -> void* {
         if (id == lower::kNoTensor) return dummy;
-        auto it = buf_map.find(id);
+        auto it = buf_map.find(resolve_alias(id));
         return it != buf_map.end() && it->second != nullptr ? it->second : dummy;
       };
+
+      // Handle multi-output Split before the single-output path.
+      if (node.op == lower::OpKind::Split) {
+        const auto& sa = std::get<lower::SplitAttrs>(node.attrs);
+        const auto a_tid = node.inputs[0];
+        const auto& a_t = graph->tensors[a_tid];
+        if (a_t.dims.size() > 4) {
+          return refuse(RefusalCode::ShapeInvalid, "metal load: Split supports rank <= 4");
+        }
+        const std::size_t rank = a_t.dims.size();
+        const std::int64_t norm_axis = sa.axis < 0 ? sa.axis + static_cast<std::int64_t>(rank) : sa.axis;
+        if (norm_axis < 0 || norm_axis >= static_cast<std::int64_t>(rank)) {
+          return refuse(RefusalCode::ShapeInvalid, "metal load: Split axis out of range");
+        }
+        const std::size_t ax = static_cast<std::size_t>(norm_axis);
+        std::uint32_t offset = 0;
+        for (lower::TensorId o_tid : node.outputs) {
+          const auto& o_t = graph->tensors[o_tid];
+          SliceParams sp{};
+          for (std::size_t d = 0; d < 4; ++d) {
+            sp.in_dims[d] = d < rank ? static_cast<std::uint32_t>(std::max<std::int64_t>(a_t.dims[d], 1)) : 1u;
+            sp.out_dims[d] = d < rank ? static_cast<std::uint32_t>(std::max<std::int64_t>(o_t.dims[d], 1)) : 1u;
+            sp.starts[d] = 0;
+            sp.steps[d] = 1;
+          }
+          sp.starts[ax] = static_cast<std::int32_t>(offset);
+          const std::uint32_t count =
+              sp.out_dims[0] * sp.out_dims[1] * sp.out_dims[2] * sp.out_dims[3];
+          push_dispatch(
+              DispatchNode{.kernel = "slice_f16",
+                           .buffers = {get_buf(a_tid), get_buf(o_tid)},
+                           .offsets = {0, 0},
+                           .params = pack_bytes(sp),
+                           .grid_x = count,
+                           .grid_y = 1,
+                           .grid_z = 1,
+                           .tg_x = 256,
+                           .tg_y = 1,
+                           .tg_z = 1,
+                           .use_threads_dispatch = true},
+              {a_tid, o_tid});
+          offset += sp.out_dims[ax];
+        }
+        continue;
+      }
+
+      const auto out_tid = node.outputs[0];
+      const auto& out_t = graph->tensors[out_tid];
 
       if (node.op == lower::OpKind::Conv) {
         const auto& ca = std::get<lower::ConvAttrs>(node.attrs);
@@ -1938,41 +2404,9 @@ class MetalBackendImpl final : public Backend {
                             kw <= 7 && !w_t.value.f.empty();
 
         if (can_wino || can_dot4 || can_sg) {
-          // Convert NCHW input -> NHWC scratch.
-          void* x_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n * h_in * w_in * c_in) * 2);
-          void* y_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n * h_out * w_out * c_out) * 2);
-          void* r_nhwc = dummy;
-          if (r_tid != lower::kNoTensor) {
-            r_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n * h_out * w_out * c_out) * 2);
-            LayoutParams lr{n, c_out, c_out, h_out, w_out, 1};
-            push_dispatch(
-                DispatchNode{.kernel = "layout_convert_f16",
-                             .buffers = {get_buf(r_tid), r_nhwc},
-                             .offsets = {0, 0},
-                             .params = pack_bytes(lr),
-                             .grid_x = w_out,
-                             .grid_y = h_out,
-                             .grid_z = n * c_out,
-                             .tg_x = 16,
-                             .tg_y = 16,
-                             .tg_z = 1,
-                             .use_threads_dispatch = true},
-                {r_tid, lower::kNoTensor});
-          }
-          LayoutParams lx{n, c_in, c_in, h_in, w_in, 1};
-          push_dispatch(
-              DispatchNode{.kernel = "layout_convert_f16",
-                           .buffers = {get_buf(x_tid), x_nhwc},
-                           .offsets = {0, 0},
-                           .params = pack_bytes(lx),
-                           .grid_x = w_in,
-                           .grid_y = h_in,
-                           .grid_z = n * c_in,
-                           .tg_x = 16,
-                           .tg_y = 16,
-                           .tg_z = 1,
-                           .use_threads_dispatch = true},
-              {x_tid, lower::kNoTensor});
+          void* x_nhwc = ensure_nhwc(x_tid, n, c_in, h_in, w_in);
+          void* y_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n) * h_out * w_out * c_out * 2);
+          void* r_nhwc = r_tid != lower::kNoTensor ? ensure_nhwc(r_tid, n, c_out, h_out, w_out) : dummy;
 
           if (can_wino) {
             auto wt = pack_winograd_f2x2_weights(w_t.value, c_out, c_in);
@@ -2051,39 +2485,28 @@ class MetalBackendImpl final : public Backend {
                              .use_threads_dispatch = false},
                 {});
           }
-          LayoutParams ly{n, c_out, c_out, h_out, w_out, 0};
-          push_dispatch(
-              DispatchNode{.kernel = "layout_convert_f16",
-                           .buffers = {y_nhwc, get_buf(out_tid)},
-                           .offsets = {0, 0},
-                           .params = pack_bytes(ly),
-                           .grid_x = w_out,
-                           .grid_y = h_out,
-                           .grid_z = n * c_out,
-                           .tg_x = 16,
-                           .tg_y = 16,
-                           .tg_z = 1,
-                           .use_threads_dispatch = true},
-              {lower::kNoTensor, out_tid});
+          nhwc_buf[out_tid] = y_nhwc;
+          if (needs_nchw[out_tid]) {
+            LayoutParams ly{n, c_out, c_out, h_out, w_out, 0};
+            push_dispatch(
+                DispatchNode{.kernel = "layout_convert_f16",
+                             .buffers = {y_nhwc, get_buf(out_tid)},
+                             .offsets = {0, 0},
+                             .params = pack_bytes(ly),
+                             .grid_x = w_out,
+                             .grid_y = h_out,
+                             .grid_z = n * c_out,
+                             .tg_x = 16,
+                             .tg_y = 16,
+                             .tg_z = 1,
+                             .use_threads_dispatch = true},
+                {lower::kNoTensor, out_tid});
+          }
         } else if (can_dw) {
           auto wd = pack_depthwise_weights_nhwc_f16(w_t.value, c_in, kh, kw);
           void* w_buf = retain_buf(wd.data(), wd.size() * sizeof(std::uint16_t));
-          void* x_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n * h_in * w_in * c_in) * 2);
-          void* y_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n * h_out * w_out * c_out) * 2);
-          LayoutParams lx{n, c_in, c_in, h_in, w_in, 1};
-          push_dispatch(
-              DispatchNode{.kernel = "layout_convert_f16",
-                           .buffers = {get_buf(x_tid), x_nhwc},
-                           .offsets = {0, 0},
-                           .params = pack_bytes(lx),
-                           .grid_x = w_in,
-                           .grid_y = h_in,
-                           .grid_z = n * c_in,
-                           .tg_x = 16,
-                           .tg_y = 16,
-                           .tg_z = 1,
-                           .use_threads_dispatch = true},
-              {x_tid, lower::kNoTensor});
+          void* x_nhwc = ensure_nhwc(x_tid, n, c_in, h_in, w_in);
+          void* y_nhwc = retain_buf(nullptr, static_cast<std::size_t>(n) * h_out * w_out * c_out * 2);
           DepthwiseParams dp{h_in,           w_in,
                              h_out,          w_out,
                              c_in,           kh,
@@ -2092,7 +2515,7 @@ class MetalBackendImpl final : public Backend {
                              dw,             pt,
                              pl,             act,
                              ca.epilogue.alpha, ca.epilogue.lo,
-                             ca.epilogue.hi, r_tid != lower::kNoTensor ? 1u : 0u};
+                             ca.epilogue.hi, 0u};
           push_dispatch(
               DispatchNode{.kernel = "depthwise_f16",
                            .buffers = {x_nhwc, w_buf, bias_buf, dummy, slope_buf, y_nhwc},
@@ -2106,49 +2529,55 @@ class MetalBackendImpl final : public Backend {
                            .tg_z = 1,
                            .use_threads_dispatch = true},
               {});
-          LayoutParams ly{n, c_out, c_out, h_out, w_out, 0};
-          push_dispatch(
-              DispatchNode{.kernel = "layout_convert_f16",
-                           .buffers = {y_nhwc, get_buf(out_tid)},
-                           .offsets = {0, 0},
-                           .params = pack_bytes(ly),
-                           .grid_x = w_out,
-                           .grid_y = h_out,
-                           .grid_z = n * c_out,
-                           .tg_x = 16,
-                           .tg_y = 16,
-                           .tg_z = 1,
-                           .use_threads_dispatch = true},
-              {lower::kNoTensor, out_tid});
+          nhwc_buf[out_tid] = y_nhwc;
+          if (needs_nchw[out_tid]) {
+            LayoutParams ly{n, c_out, c_out, h_out, w_out, 0};
+            push_dispatch(
+                DispatchNode{.kernel = "layout_convert_f16",
+                             .buffers = {y_nhwc, get_buf(out_tid)},
+                             .offsets = {0, 0},
+                             .params = pack_bytes(ly),
+                             .grid_x = w_out,
+                             .grid_y = h_out,
+                             .grid_z = n * c_out,
+                             .tg_x = 16,
+                             .tg_y = 16,
+                             .tg_z = 1,
+                             .use_threads_dispatch = true},
+                {lower::kNoTensor, out_tid});
+          }
         } else {
-          DirectConvParams dc{n,
-                              c_in,
-                              h_in,
-                              w_in,
-                              c_out,
-                              h_out,
-                              w_out,
-                              kh,
-                              kw,
-                              sh,
-                              sw,
-                              dh,
-                              dw,
-                              pt,
-                              pl,
-                              static_cast<std::uint32_t>(ca.group),
-                              act,
-                              ca.epilogue.alpha,
-                              ca.epilogue.lo,
-                              ca.epilogue.hi,
-                              ca.in_slope,
-                              r_tid != lower::kNoTensor ? 1u : 0u,
-                              ca.epilogue.gate ? 1u : 0u,
-                              b_tid != lower::kNoTensor ? 1u : 0u,
-                              static_cast<std::uint32_t>(ca.epilogue.space),
-                              ca.epilogue.space_mode == lower::BlockMode::Crd ? 1u : 0u,
-                              0u,
-                              0u};
+        const std::uint32_t has_res = (ca.epilogue.residual && r_tid != lower::kNoTensor) ? 1u : 0u;
+        const std::uint32_t has_gate =
+            ca.epilogue.gate ? (r_tid != lower::kNoTensor ? 2u : 1u) : 0u;
+        DirectConvParams dc{n,
+                            c_in,
+                            h_in,
+                            w_in,
+                            c_out,
+                            h_out,
+                            w_out,
+                            kh,
+                            kw,
+                            sh,
+                            sw,
+                            dh,
+                            dw,
+                            pt,
+                            pl,
+                            static_cast<std::uint32_t>(ca.group),
+                            act,
+                            ca.epilogue.alpha,
+                            ca.epilogue.lo,
+                            ca.epilogue.hi,
+                            ca.in_slope,
+                            has_res,
+                            has_gate,
+                            b_tid != lower::kNoTensor ? 1u : 0u,
+                            static_cast<std::uint32_t>(ca.epilogue.space),
+                            ca.epilogue.space_mode == lower::BlockMode::Crd ? 1u : 0u,
+                            0u,
+                            0u};
           push_dispatch(
               DispatchNode{.kernel = "conv_direct_f16",
                            .buffers = {get_buf(x_tid), get_buf(w_tid), bias_buf, get_buf(r_tid), slope_buf,
@@ -2316,10 +2745,38 @@ class MetalBackendImpl final : public Backend {
         else if (node.op == lower::OpKind::Cos) uop = 5u;
         else if (node.op == lower::OpKind::Erf) uop = 6u;
         else if (node.op == lower::OpKind::Pow) {
-          uop = 7u;
-          if (node.inputs.size() > 1 && node.inputs[1] != lower::kNoTensor &&
-              !graph->tensors[node.inputs[1]].value.f.empty()) {
-            lo = graph->tensors[node.inputs[1]].value.f[0];
+          const auto e_tid = node.inputs.size() > 1 ? node.inputs[1] : lower::kNoTensor;
+          if (e_tid != lower::kNoTensor && !graph->tensors[e_tid].value.f.empty()) {
+            uop = 7u;
+            lo = graph->tensors[e_tid].value.f[0];
+          } else if (e_tid != lower::kNoTensor) {
+            std::uint32_t b_mode = 0u;
+            std::uint32_t e_count = 1;
+            for (auto d : graph->tensors[e_tid].dims) {
+              e_count *= static_cast<std::uint32_t>(std::max<std::int64_t>(d, 1));
+            }
+            if (e_count == 1) b_mode = 1u;
+            else if (e_count != count && out_t.dims.size() == 4) b_mode = 2u;
+            const std::uint32_t c = out_t.dims.size() == 4 ? static_cast<std::uint32_t>(out_t.dims[1]) : 1u;
+            const std::uint32_t hw =
+                out_t.dims.size() == 4 ? static_cast<std::uint32_t>(out_t.dims[2] * out_t.dims[3]) : 1u;
+            BinaryParams bp{count, 4u, b_mode, c, hw};
+            push_dispatch(
+                DispatchNode{.kernel = "binary_f16",
+                             .buffers = {get_buf(a_tid), get_buf(e_tid), get_buf(out_tid)},
+                             .offsets = {0, 0, 0},
+                             .params = pack_bytes(bp),
+                             .grid_x = count,
+                             .grid_y = 1,
+                             .grid_z = 1,
+                             .tg_x = 256,
+                             .tg_y = 1,
+                             .tg_z = 1,
+                             .use_threads_dispatch = true},
+                {a_tid, e_tid, out_tid});
+            continue;
+          } else {
+            return refuse(RefusalCode::InputMismatch, "metal load: Pow missing exponent input");
           }
         } else if (node.op == lower::OpKind::PRelu) {
           uop = 8u;
@@ -2450,21 +2907,33 @@ class MetalBackendImpl final : public Backend {
                          .use_threads_dispatch = true},
             {a_tid, out_tid});
       } else if (node.op == lower::OpKind::Concat) {
+        const auto& ca = std::get<lower::AxisAttrs>(node.attrs);
+        const std::size_t rank = out_t.dims.size();
+        const std::int64_t norm_axis = ca.axis < 0 ? ca.axis + static_cast<std::int64_t>(rank) : ca.axis;
+        if (norm_axis < 0 || norm_axis >= static_cast<std::int64_t>(rank)) {
+          return refuse(RefusalCode::ShapeInvalid, "metal load: Concat axis out of range");
+        }
+        const std::size_t ax = static_cast<std::size_t>(norm_axis);
+        std::uint32_t outer = 1, inner = 1;
+        for (std::size_t d = 0; d < ax; ++d) {
+          outer *= static_cast<std::uint32_t>(std::max<std::int64_t>(out_t.dims[d], 1));
+        }
+        for (std::size_t d = ax + 1; d < rank; ++d) {
+          inner *= static_cast<std::uint32_t>(std::max<std::int64_t>(out_t.dims[d], 1));
+        }
+        const auto c_out = static_cast<std::uint32_t>(std::max<std::int64_t>(out_t.dims[ax], 1));
         std::uint32_t c_offset = 0;
-        const auto c_out = static_cast<std::uint32_t>(out_t.dims[1]);
-        const auto n = static_cast<std::uint32_t>(out_t.dims[0]);
-        const auto hw = static_cast<std::uint32_t>(out_t.dims[2] * out_t.dims[3]);
         for (lower::TensorId in_id : node.inputs) {
-          const auto c_in = static_cast<std::uint32_t>(graph->tensors[in_id].dims[1]);
-          CopySliceParams cp{n, c_in, c_out, c_offset, hw};
+          const auto c_in = static_cast<std::uint32_t>(std::max<std::int64_t>(graph->tensors[in_id].dims[ax], 1));
+          CopySliceParams cp{outer, c_in, c_out, c_offset, inner};
           push_dispatch(
               DispatchNode{.kernel = "concat_copy_ch_f16",
                            .buffers = {get_buf(in_id), get_buf(out_tid)},
                            .offsets = {0, 0},
                            .params = pack_bytes(cp),
-                           .grid_x = hw,
+                           .grid_x = inner,
                            .grid_y = c_in,
-                           .grid_z = n,
+                           .grid_z = outer,
                            .tg_x = 64,
                            .tg_y = 1,
                            .tg_z = 1,
@@ -2472,6 +2941,252 @@ class MetalBackendImpl final : public Backend {
               {in_id, out_tid});
           c_offset += c_in;
         }
+      } else if (node.op == lower::OpKind::Slice) {
+        const auto a_tid = node.inputs[0];
+        const auto& a_t = graph->tensors[a_tid];
+        if (a_t.dims.size() > 4) {
+          return refuse(RefusalCode::ShapeInvalid, "metal load: Slice supports rank <= 4");
+        }
+        const std::size_t rank = a_t.dims.size();
+        SliceParams sp{};
+        for (std::size_t d = 0; d < 4; ++d) {
+          sp.in_dims[d] = d < rank ? static_cast<std::uint32_t>(std::max<std::int64_t>(a_t.dims[d], 1)) : 1u;
+          sp.out_dims[d] = d < rank ? static_cast<std::uint32_t>(std::max<std::int64_t>(out_t.dims[d], 1)) : 1u;
+          sp.starts[d] = 0;
+          sp.steps[d] = 1;
+        }
+        const auto& starts = node.inputs.size() > 1 && node.inputs[1] != lower::kNoTensor
+                                 ? graph->tensors[node.inputs[1]].value.i
+                                 : std::vector<std::int64_t>{};
+        const auto& axes = node.inputs.size() > 3 && node.inputs[3] != lower::kNoTensor
+                               ? graph->tensors[node.inputs[3]].value.i
+                               : std::vector<std::int64_t>{};
+        const auto& steps = node.inputs.size() > 4 && node.inputs[4] != lower::kNoTensor
+                                ? graph->tensors[node.inputs[4]].value.i
+                                : std::vector<std::int64_t>{};
+        for (std::size_t i = 0; i < starts.size(); ++i) {
+          std::int64_t ax = i < axes.size() ? axes[i] : static_cast<std::int64_t>(i);
+          if (ax < 0) ax += static_cast<std::int64_t>(rank);
+          if (ax < 0 || ax >= static_cast<std::int64_t>(rank)) continue;
+          const std::size_t uax = static_cast<std::size_t>(ax);
+          const std::int64_t dim = static_cast<std::int64_t>(sp.in_dims[uax]);
+          const std::int64_t step = i < steps.size() ? steps[i] : 1;
+          std::int64_t st = starts[i];
+          if (st < 0) st += dim;
+          st = std::clamp<std::int64_t>(st, 0, step < 0 ? dim - 1 : dim);
+          sp.starts[uax] = static_cast<std::int32_t>(st);
+          sp.steps[uax] = static_cast<std::int32_t>(step);
+        }
+        const std::uint32_t count =
+            sp.out_dims[0] * sp.out_dims[1] * sp.out_dims[2] * sp.out_dims[3];
+        push_dispatch(
+            DispatchNode{.kernel = "slice_f16",
+                         .buffers = {get_buf(a_tid), get_buf(out_tid)},
+                         .offsets = {0, 0},
+                         .params = pack_bytes(sp),
+                         .grid_x = count,
+                         .grid_y = 1,
+                         .grid_z = 1,
+                         .tg_x = 256,
+                         .tg_y = 1,
+                         .tg_z = 1,
+                         .use_threads_dispatch = true},
+            {a_tid, out_tid});
+      } else if (node.op == lower::OpKind::Transpose) {
+        const auto& ta = std::get<lower::TransposeAttrs>(node.attrs);
+        const auto a_tid = node.inputs[0];
+        const auto& a_t = graph->tensors[a_tid];
+        const std::size_t rank = a_t.dims.size();
+        if (rank == 0 || rank > 6) {
+          return refuse(RefusalCode::ShapeInvalid, "metal load: Transpose supports 1 <= rank <= 6");
+        }
+        TransposeParams tp{};
+        tp.rank = static_cast<std::uint32_t>(rank);
+        std::uint32_t stride = 1;
+        for (std::size_t i = rank; i-- > 0;) {
+          tp.in_strides[i] = stride;
+          stride *= static_cast<std::uint32_t>(std::max<std::int64_t>(a_t.dims[i], 1));
+        }
+        std::uint32_t count = 1;
+        for (std::size_t d = 0; d < rank; ++d) {
+          tp.out_dims[d] = static_cast<std::uint32_t>(std::max<std::int64_t>(out_t.dims[d], 1));
+          count *= tp.out_dims[d];
+          tp.perm[d] = d < ta.perm.size() ? static_cast<std::uint32_t>(ta.perm[d])
+                                          : static_cast<std::uint32_t>(rank - 1 - d);
+        }
+        tp.count = count;
+        push_dispatch(
+            DispatchNode{.kernel = "transpose_f16",
+                         .buffers = {get_buf(a_tid), get_buf(out_tid)},
+                         .offsets = {0, 0},
+                         .params = pack_bytes(tp),
+                         .grid_x = count,
+                         .grid_y = 1,
+                         .grid_z = 1,
+                         .tg_x = 256,
+                         .tg_y = 1,
+                         .tg_z = 1,
+                         .use_threads_dispatch = true},
+            {a_tid, out_tid});
+      } else if (node.op == lower::OpKind::AveragePool) {
+        const auto& pa = std::get<lower::PoolAttrs>(node.attrs);
+        const auto a_tid = node.inputs[0];
+        const auto& a_t = graph->tensors[a_tid];
+        AvgPoolParams ap{
+            static_cast<std::uint32_t>(a_t.dims[0]),
+            static_cast<std::uint32_t>(a_t.dims[1]),
+            static_cast<std::uint32_t>(a_t.dims[2]),
+            static_cast<std::uint32_t>(a_t.dims[3]),
+            static_cast<std::uint32_t>(out_t.dims[2]),
+            static_cast<std::uint32_t>(out_t.dims[3]),
+            static_cast<std::uint32_t>(pa.kernel[0]),
+            static_cast<std::uint32_t>(pa.kernel[1]),
+            static_cast<std::uint32_t>(pa.strides[0]),
+            static_cast<std::uint32_t>(pa.strides[1]),
+            static_cast<std::uint32_t>(pa.pads[0]),
+            static_cast<std::uint32_t>(pa.pads[1]),
+            pa.count_include_pad ? 1u : 0u,
+        };
+        push_dispatch(
+            DispatchNode{.kernel = "avg_pool2d_f16",
+                         .buffers = {get_buf(a_tid), get_buf(out_tid)},
+                         .offsets = {0, 0},
+                         .params = pack_bytes(ap),
+                         .grid_x = ap.w_out,
+                         .grid_y = ap.h_out,
+                         .grid_z = ap.n * ap.c,
+                         .tg_x = 16,
+                         .tg_y = 16,
+                         .tg_z = 1,
+                         .use_threads_dispatch = true},
+            {a_tid, out_tid});
+      } else if (node.op == lower::OpKind::ReduceMean || node.op == lower::OpKind::ReduceSum ||
+                 node.op == lower::OpKind::ReduceL2) {
+        const auto a_tid = node.inputs[0];
+        const auto& a_t = graph->tensors[a_tid];
+        const std::size_t rank = a_t.dims.size();
+        const std::uint32_t mode = node.op == lower::OpKind::ReduceMean
+                                       ? 0u
+                                       : (node.op == lower::OpKind::ReduceSum ? 1u : 2u);
+        std::vector<std::size_t> red_axes;
+        if (node.inputs.size() > 1 && node.inputs[1] != lower::kNoTensor &&
+            !graph->tensors[node.inputs[1]].value.i.empty()) {
+          for (std::int64_t ax : graph->tensors[node.inputs[1]].value.i) {
+            if (ax < 0) ax += static_cast<std::int64_t>(rank);
+            if (ax >= 0 && ax < static_cast<std::int64_t>(rank)) {
+              red_axes.push_back(static_cast<std::size_t>(ax));
+            }
+          }
+        } else {
+          const auto& ra = std::get<lower::ReduceAttrs>(node.attrs);
+          if (!ra.noop_with_empty_axes) {
+            for (std::size_t d = 0; d < rank; ++d) red_axes.push_back(d);
+          }
+        }
+        std::sort(red_axes.begin(), red_axes.end());
+        red_axes.erase(std::unique(red_axes.begin(), red_axes.end()), red_axes.end());
+        if (red_axes.empty()) {
+          std::uint32_t count = 1;
+          for (auto d : out_t.dims) count *= static_cast<std::uint32_t>(std::max<std::int64_t>(d, 1));
+          ElementwiseParams ep{count, 8u, 0.0F};
+          push_dispatch(
+              DispatchNode{.kernel = "elementwise_f16",
+                           .buffers = {get_buf(a_tid), dummy, get_buf(out_tid)},
+                           .offsets = {0, 0, 0},
+                           .params = pack_bytes(ep),
+                           .grid_x = count,
+                           .grid_y = 1,
+                           .grid_z = 1,
+                           .tg_x = 256,
+                           .tg_y = 1,
+                           .tg_z = 1,
+                           .use_threads_dispatch = true},
+              {a_tid, lower::kNoTensor, out_tid});
+        } else {
+          std::vector<std::int64_t> cur_dims = a_t.dims;
+          void* cur_buf = get_buf(a_tid);
+          lower::TensorId cur_tid = a_tid;
+          for (std::size_t idx = 0; idx < red_axes.size(); ++idx) {
+            const std::size_t ax = red_axes[idx];
+            const bool last = (idx + 1 == red_axes.size());
+            std::uint32_t outer = 1, inner = 1;
+            for (std::size_t d = 0; d < ax; ++d) {
+              outer *= static_cast<std::uint32_t>(std::max<std::int64_t>(cur_dims[d], 1));
+            }
+            for (std::size_t d = ax + 1; d < cur_dims.size(); ++d) {
+              inner *= static_cast<std::uint32_t>(std::max<std::int64_t>(cur_dims[d], 1));
+            }
+            const auto rdim = static_cast<std::uint32_t>(std::max<std::int64_t>(cur_dims[ax], 1));
+            // For ReduceL2 across multiple axes, square-sum intermediate steps and sqrt on the last step.
+            const std::uint32_t step_mode = (mode == 2u && idx > 0) ? 1u : mode;
+            const std::uint32_t out_count = outer * inner;
+            void* dst_buf = last ? get_buf(out_tid)
+                                 : retain_buf(nullptr, static_cast<std::size_t>(out_count) * 2);
+            const std::vector<lower::TensorId> patch_tids =
+                last ? std::vector<lower::TensorId>{cur_tid, out_tid}
+                     : std::vector<lower::TensorId>{cur_tid, lower::kNoTensor};
+            ReduceParams rp{outer, rdim, inner, step_mode};
+            push_dispatch(
+                DispatchNode{.kernel = "reduce_f16",
+                             .buffers = {cur_buf, dst_buf},
+                             .offsets = {0, 0},
+                             .params = pack_bytes(rp),
+                             .grid_x = out_count,
+                             .grid_y = 1,
+                             .grid_z = 1,
+                             .tg_x = 256,
+                             .tg_y = 1,
+                             .tg_z = 1,
+                             .use_threads_dispatch = true},
+                patch_tids);
+            cur_dims[ax] = 1;
+            cur_buf = dst_buf;
+            cur_tid = lower::kNoTensor;
+          }
+        }
+      } else if (node.op == lower::OpKind::Tile || node.op == lower::OpKind::Expand) {
+        const auto a_tid = node.inputs[0];
+        const auto& a_t = graph->tensors[a_tid];
+        const std::size_t out_rank = out_t.dims.size();
+        const std::size_t in_rank = a_t.dims.size();
+        if (out_rank == 0 || out_rank > 6 || in_rank > out_rank) {
+          return refuse(RefusalCode::ShapeInvalid, "metal load: Tile/Expand supports rank <= 6");
+        }
+        TileExpandParams tp{};
+        tp.rank = static_cast<std::uint32_t>(out_rank);
+        std::vector<std::uint32_t> raw_strides(in_rank, 1u);
+        std::uint32_t stride = 1;
+        for (std::size_t i = in_rank; i-- > 0;) {
+          raw_strides[i] = stride;
+          stride *= static_cast<std::uint32_t>(std::max<std::int64_t>(a_t.dims[i], 1));
+        }
+        const std::size_t pad = out_rank - in_rank;
+        std::uint32_t count = 1;
+        for (std::size_t d = 0; d < out_rank; ++d) {
+          tp.out_dims[d] = static_cast<std::uint32_t>(std::max<std::int64_t>(out_t.dims[d], 1));
+          count *= tp.out_dims[d];
+          if (d < pad) {
+            tp.in_dims[d] = 1u;
+            tp.in_strides[d] = 0u;
+          } else {
+            tp.in_dims[d] = static_cast<std::uint32_t>(std::max<std::int64_t>(a_t.dims[d - pad], 1));
+            tp.in_strides[d] = raw_strides[d - pad];
+          }
+        }
+        tp.count = count;
+        push_dispatch(
+            DispatchNode{.kernel = "tile_expand_f16",
+                         .buffers = {get_buf(a_tid), get_buf(out_tid)},
+                         .offsets = {0, 0},
+                         .params = pack_bytes(tp),
+                         .grid_x = count,
+                         .grid_y = 1,
+                         .grid_z = 1,
+                         .tg_x = 256,
+                         .tg_y = 1,
+                         .tg_z = 1,
+                         .use_threads_dispatch = true},
+            {a_tid, out_tid});
       } else if (node.op == lower::OpKind::Resize) {
         const auto& ra = std::get<lower::ResizeAttrs>(node.attrs);
         const auto a_tid = node.inputs[0];
@@ -2506,9 +3221,15 @@ class MetalBackendImpl final : public Backend {
         const auto a_tid = node.inputs[0];
         const auto& a_t = graph->tensors[a_tid];
         std::int32_t pt = 0, pl = 0;
-        if (node.inputs.size() > 1 && graph->tensors[node.inputs[1]].value.i.size() >= 8) {
+        if (node.inputs.size() > 1 && node.inputs[1] != lower::kNoTensor &&
+            graph->tensors[node.inputs[1]].value.i.size() >= 8) {
           pt = static_cast<std::int32_t>(graph->tensors[node.inputs[1]].value.i[2]);
           pl = static_cast<std::int32_t>(graph->tensors[node.inputs[1]].value.i[3]);
+        }
+        float pad_val = 0.0F;
+        if (node.inputs.size() > 2 && node.inputs[2] != lower::kNoTensor &&
+            !graph->tensors[node.inputs[2]].value.f.empty()) {
+          pad_val = graph->tensors[node.inputs[2]].value.f[0];
         }
         PadParams pp{
             static_cast<std::uint32_t>(a_t.dims[0]),
@@ -2520,7 +3241,7 @@ class MetalBackendImpl final : public Backend {
             pt,
             pl,
             pa.mode == lower::PadMode::Reflect ? 1u : (pa.mode == lower::PadMode::Edge ? 2u : 0u),
-            0.0F,
+            pad_val,
         };
         push_dispatch(
             DispatchNode{.kernel = "pad_f16",
@@ -2569,14 +3290,45 @@ class MetalBackendImpl final : public Backend {
                  node.op == lower::OpKind::Squeeze || node.op == lower::OpKind::Unsqueeze ||
                  node.op == lower::OpKind::Cast) {
         if (!node.inputs.empty() && node.inputs[0] != lower::kNoTensor) {
-          std::uint32_t count = 1;
-          for (auto d : out_t.dims) count *= static_cast<std::uint32_t>(std::max<std::int64_t>(d, 1));
-          ElementwiseParams ep{count, 0u, 0.0F};
-          // Keep simple alias when possible; emit elementwise copy only if external IO boundary.
-          buf_map[out_tid] = buf_map[node.inputs[0]];
-          (void)ep;
+          const lower::TensorId in_tid = node.inputs[0];
+          const lower::TensorId root_in = resolve_alias(in_tid);
+          if (is_graph_output(out_tid)) {
+            std::uint32_t count = 1;
+            for (auto d : out_t.dims) count *= static_cast<std::uint32_t>(std::max<std::int64_t>(d, 1));
+            ElementwiseParams ep{count, 8u, 0.0F};
+            push_dispatch(
+                DispatchNode{.kernel = "elementwise_f16",
+                             .buffers = {get_buf(root_in), dummy, get_buf(out_tid)},
+                             .offsets = {0, 0, 0},
+                             .params = pack_bytes(ep),
+                             .grid_x = count,
+                             .grid_y = 1,
+                             .grid_z = 1,
+                             .tg_x = 256,
+                             .tg_y = 1,
+                             .tg_z = 1,
+                             .use_threads_dispatch = true},
+                {root_in, lower::kNoTensor, out_tid});
+          } else {
+            buf_map[out_tid] = buf_map[root_in];
+            io_alias[out_tid] = root_in;
+            if ((node.op == lower::OpKind::Identity || node.op == lower::OpKind::Cast) &&
+                nhwc_buf.contains(in_tid)) {
+              nhwc_buf[out_tid] = nhwc_buf[in_tid];
+            }
+          }
         }
+      } else {
+        return refuse(RefusalCode::FormatUnsupported,
+                      std::format("metal load: unsupported op {}", static_cast<int>(node.op)));
       }
+    }
+
+    // Pre-resolve and cache MTLComputePipelineState for every dispatch to avoid per-frame map lookups.
+    for (auto& d : engine->dispatches) {
+      auto pso_res = ctx_->pipeline_for(d.kernel);
+      if (!pso_res) return std::unexpected(pso_res.error());
+      d.pso = pso_res.value();
     }
 
     if (ctx_->caps().indirect_command_buffers && !engine->dispatches.empty()) {
@@ -2610,7 +3362,17 @@ class MetalBackendImpl final : public Backend {
       return refuse(RefusalCode::InputMismatch, "metal enqueue: IO tensor count mismatch");
     }
 
-    // Patch IO tensor handles for this call.
+    // Validate IO types and patch tensor handles for this call.
+    for (std::size_t i = 0; i < engine->inputs.size(); ++i) {
+      if (inputs[i].type != TensorType::F16) {
+        return refuse(RefusalCode::FormatUnsupported, "metal enqueue: expected F16 input tensor");
+      }
+    }
+    for (std::size_t i = 0; i < engine->outputs.size(); ++i) {
+      if (outputs[i].type != TensorType::F16) {
+        return refuse(RefusalCode::FormatUnsupported, "metal enqueue: expected F16 output tensor");
+      }
+    }
     for (const auto& p : engine->io_patches) {
       const Tensor& t = p.is_output ? outputs[p.io_slot] : inputs[p.io_slot];
       engine->dispatches[p.dispatch_idx].buffers[p.arg_idx] = reinterpret_cast<void*>(t.handle);
@@ -2622,12 +3384,7 @@ class MetalBackendImpl final : public Backend {
       if (cb == nil) return refuse(RefusalCode::DeviceLost, "metal enqueue: commandBuffer failed");
       id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
       for (const auto& d : engine->dispatches) {
-        auto pso_res = ctx_->pipeline_for(d.kernel);
-        if (!pso_res) {
-          [enc endEncoding];
-          return std::unexpected(pso_res.error());
-        }
-        id<MTLComputePipelineState> pso = (__bridge id<MTLComputePipelineState>)pso_res.value();
+        id<MTLComputePipelineState> pso = (__bridge id<MTLComputePipelineState>)d.pso;
         [enc setComputePipelineState:pso];
         for (std::size_t i = 0; i < d.buffers.size(); ++i) {
           id<MTLBuffer> b = d.buffers[i] != nullptr ? (__bridge id<MTLBuffer>)d.buffers[i]

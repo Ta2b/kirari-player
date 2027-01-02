@@ -5,13 +5,22 @@ using namespace metal;
 
 struct ElementwiseParams {
   uint count;
-  uint op;  // 0=add, 1=mul, 2=relu, 3=leaky, 4=sigmoid, 5=silu, 6=tanh, 7=gelu
+  uint op;  // 0=add, 1=mul, 2=relu, 3=leaky, 4=sigmoid, 5=silu, 6=tanh, 7=gelu, 8=copy, 9=abs, 10=neg, 11=recip, 12=sin, 13=cos, 14=erf
   float alpha;
 };
 
 static inline float fast_tanh_f32(float x) {
   const float e = fast::exp2(clamp(x, -10.0f, 10.0f) * 2.8853900817779268f);
   return (e - 1.0f) / (e + 1.0f);
+}
+
+static inline float fast_erf_ops_f32(float x) {
+  const float sign = x < 0.0f ? -1.0f : 1.0f;
+  const float ax = abs(x);
+  const float t = 1.0f / (1.0f + 0.3275911f * ax);
+  const float poly =
+      ((((1.061405429f * t - 1.453152027f) * t + 1.421413741f) * t - 0.284496736f) * t + 0.254829592f) * t;
+  return sign * (1.0f - poly * fast::exp2(-ax * ax * 1.4426950408889634f));
 }
 
 kernel void elementwise_f16(
@@ -33,6 +42,20 @@ kernel void elementwise_f16(
   else if (p.op == 7u) {
     const float inner = 0.7978845608f * (x + 0.044715f * x * x * x);
     y = 0.5f * x * (1.0f + fast_tanh_f32(inner));
+  } else if (p.op == 8u) {
+    y = x;
+  } else if (p.op == 9u) {
+    y = abs(x);
+  } else if (p.op == 10u) {
+    y = -x;
+  } else if (p.op == 11u) {
+    y = 1.0f / x;
+  } else if (p.op == 12u) {
+    y = sin(x);
+  } else if (p.op == 13u) {
+    y = cos(x);
+  } else if (p.op == 14u) {
+    y = fast_erf_ops_f32(x);
   }
   dst[tid] = half(y);
 }
