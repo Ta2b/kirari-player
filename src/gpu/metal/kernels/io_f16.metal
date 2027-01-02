@@ -162,13 +162,88 @@ kernel void ingest_yuv_to_rgb_f16(
   dst_rgb[2ul * plane + off] = half(rgb.z);
 }
 
+struct IngestTexParams {
+  uint src_w;
+  uint src_h;
+  uint dst_w;
+  uint dst_h;
+  uint matrix;    // 0=BT.601, 1=BT.709, 2=BT.2020 NCL
+  uint range;     // 0=limited, 1=full
+  uint is_10bit;  // P010 stores 10-bit code in top bits (0xFFC0 = 65472)
+};
+
+// Zero-copy VideoToolbox CVPixelBuffer (IOSurface -> MTLTexture) ingest to planar FP16 RGB.
+kernel void ingest_yuv_tex_to_rgb_f16(
+    texture2d<float, access::sample> y_tex [[texture(0)]],
+    texture2d<float, access::sample> uv_tex [[texture(1)]],
+    device half* dst_rgb [[buffer(0)]],
+    constant IngestTexParams& p [[buffer(1)]],
+    uint2 gid [[thread_position_in_grid]]) {
+  if (gid.x >= p.dst_w || gid.y >= p.dst_h) return;
+  constexpr sampler lin_s(coord::normalized, filter::linear, address::clamp_to_edge);
+  const float norm_scale = p.is_10bit != 0u ? (65535.0f / 65472.0f) : 1.0f;
+  const float scale_x = float(p.src_w) / float(p.dst_w);
+  const float scale_y = float(p.src_h) / float(p.dst_h);
+  const float sx = (float(gid.x) + 0.5f) * scale_x;
+  const float sy = (float(gid.y) + 0.5f) * scale_y;
+  const float2 uv_coord = float2(sx / float(p.src_w), sy / float(p.src_h));
+
+  float y_val;
+  if (p.dst_w < p.src_w || p.dst_h < p.src_h) {
+    const float x_lo = max(0.0f, float(gid.x) * scale_x);
+    const float x_hi = min(float(p.src_w), float(gid.x + 1u) * scale_x);
+    const float y_lo = max(0.0f, float(gid.y) * scale_y);
+    const float y_hi = min(float(p.src_h), float(gid.y + 1u) * scale_y);
+    const uint ix0 = uint(floor(x_lo));
+    const uint ix1 = min(p.src_w - 1u, uint(max(int(ceil(x_hi)) - 1, 0)));
+    const uint iy0 = uint(floor(y_lo));
+    const uint iy1 = min(p.src_h - 1u, uint(max(int(ceil(y_hi)) - 1, 0)));
+    float y_sum = 0.0f;
+    float w_sum = 0.0f;
+    for (uint iy = iy0; iy <= iy1; ++iy) {
+      const float wy = max(0.0f, min(y_hi, float(iy + 1u)) - max(y_lo, float(iy)));
+      for (uint ix = ix0; ix <= ix1; ++ix) {
+        const float wx = max(0.0f, min(x_hi, float(ix + 1u)) - max(x_lo, float(ix)));
+        const float w = wx * wy;
+        y_sum = fma(y_tex.read(uint2(ix, iy)).r, w, y_sum);
+        w_sum += w;
+      }
+    }
+    y_val = (w_sum > 0.0f ? (y_sum / w_sum) : y_tex.sample(lin_s, uv_coord).r) * norm_scale;
+  } else {
+    y_val = y_tex.sample(lin_s, uv_coord).r * norm_scale;
+  }
+  const float2 uv_val = uv_tex.sample(lin_s, uv_coord).rg * norm_scale;
+  const float3 rgb = yuv_to_rgb_vec(y_val, uv_val.x, uv_val.y, p.matrix, p.range);
+  const ulong plane = ulong(p.dst_h) * p.dst_w;
+  const ulong off = ulong(gid.y) * p.dst_w + gid.x;
+  dst_rgb[off] = half(rgb.x);
+  dst_rgb[plane + off] = half(rgb.y);
+  dst_rgb[2ul * plane + off] = half(rgb.z);
+}
+
 struct ResampleParams {
   uint in_w;
   uint in_h;
   uint out_w;
   uint out_h;
   uint channels;
+  uint filter;  // 0=Bilinear, 1=Area, 2=Spline36
 };
+
+static inline float spline36_weight(float x) {
+  x = abs(x);
+  if (x < 1.0f) return ((13.0f / 11.0f * x - 453.0f / 209.0f) * x - 3.0f / 209.0f) * x + 1.0f;
+  if (x < 2.0f) {
+    x -= 1.0f;
+    return ((-6.0f / 11.0f * x + 270.0f / 209.0f) * x - 156.0f / 209.0f) * x;
+  }
+  if (x < 3.0f) {
+    x -= 2.0f;
+    return ((1.0f / 11.0f * x - 45.0f / 209.0f) * x + 26.0f / 209.0f) * x;
+  }
+  return 0.0f;
+}
 
 kernel void resample_f16(
     device const half* src [[buffer(0)]],
@@ -176,20 +251,70 @@ kernel void resample_f16(
     constant ResampleParams& p [[buffer(2)]],
     uint3 gid [[thread_position_in_grid]]) {
   if (gid.x >= p.out_w || gid.y >= p.out_h || gid.z >= p.channels) return;
-  const float fx = clamp((float(gid.x) + 0.5f) * float(p.in_w) / float(p.out_w) - 0.5f, 0.0f, float(p.in_w - 1u));
-  const float fy = clamp((float(gid.y) + 0.5f) * float(p.in_h) / float(p.out_h) - 0.5f, 0.0f, float(p.in_h - 1u));
-  const uint x0 = uint(floor(fx));
-  const uint y0 = uint(floor(fy));
-  const uint x1 = min(x0 + 1u, p.in_w - 1u);
-  const uint y1 = min(y0 + 1u, p.in_h - 1u);
-  const float wx = fx - float(x0);
-  const float wy = fy - float(y0);
   const ulong s_plane = ulong(gid.z) * p.in_h * p.in_w;
-  const float v00 = float(src[s_plane + y0 * p.in_w + x0]);
-  const float v01 = float(src[s_plane + y0 * p.in_w + x1]);
-  const float v10 = float(src[s_plane + y1 * p.in_w + x0]);
-  const float v11 = float(src[s_plane + y1 * p.in_w + x1]);
-  const float res = mix(mix(v00, v01, wx), mix(v10, v11, wx), wy);
+  const float scale_x = float(p.in_w) / float(p.out_w);
+  const float scale_y = float(p.in_h) / float(p.out_h);
+  float res = 0.0f;
+  if (p.filter == 1u) {
+    // Exact box-area mean over the output pixel's footprint.
+    const float x_lo = max(0.0f, float(gid.x) * scale_x);
+    const float x_hi = min(float(p.in_w), float(gid.x + 1u) * scale_x);
+    const float y_lo = max(0.0f, float(gid.y) * scale_y);
+    const float y_hi = min(float(p.in_h), float(gid.y + 1u) * scale_y);
+    const uint ix0 = uint(floor(x_lo));
+    const uint ix1 = min(p.in_w - 1u, uint(max(int(ceil(x_hi)) - 1, 0)));
+    const uint iy0 = uint(floor(y_lo));
+    const uint iy1 = min(p.in_h - 1u, uint(max(int(ceil(y_hi)) - 1, 0)));
+    float sum = 0.0f;
+    float w_sum = 0.0f;
+    for (uint iy = iy0; iy <= iy1; ++iy) {
+      const float wy = max(0.0f, min(y_hi, float(iy + 1u)) - max(y_lo, float(iy)));
+      for (uint ix = ix0; ix <= ix1; ++ix) {
+        const float wx = max(0.0f, min(x_hi, float(ix + 1u)) - max(x_lo, float(ix)));
+        const float w = wx * wy;
+        sum = fma(float(src[s_plane + iy * p.in_w + ix]), w, sum);
+        w_sum += w;
+      }
+    }
+    res = w_sum > 0.0f ? (sum / w_sum) : 0.0f;
+  } else if (p.filter == 2u) {
+    // 6x6 separable Spline36 kernel matching kernels/spec/resample.h.
+    const float fx = (float(gid.x) + 0.5f) * scale_x - 0.5f;
+    const float fy = (float(gid.y) + 0.5f) * scale_y - 0.5f;
+    const int x0 = int(floor(fx));
+    const int y0 = int(floor(fy));
+    float w_sum = 0.0f;
+    float acc = 0.0f;
+    for (int dy = -2; dy <= 3; ++dy) {
+      const uint sy = uint(clamp(y0 + dy, 0, int(p.in_h) - 1));
+      const float wy = spline36_weight(fy - float(y0 + dy));
+      float row = 0.0f;
+      float rw = 0.0f;
+      for (int dx = -2; dx <= 3; ++dx) {
+        const uint sx = uint(clamp(x0 + dx, 0, int(p.in_w) - 1));
+        const float wx = spline36_weight(fx - float(x0 + dx));
+        row = fma(float(src[s_plane + sy * p.in_w + sx]), wx, row);
+        rw += wx;
+      }
+      acc = fma(row, wy, acc);
+      w_sum += rw * wy;
+    }
+    res = w_sum != 0.0f ? (acc / w_sum) : 0.0f;
+  } else {
+    const float fx = clamp((float(gid.x) + 0.5f) * scale_x - 0.5f, 0.0f, float(p.in_w - 1u));
+    const float fy = clamp((float(gid.y) + 0.5f) * scale_y - 0.5f, 0.0f, float(p.in_h - 1u));
+    const uint x0 = uint(floor(fx));
+    const uint y0 = uint(floor(fy));
+    const uint x1 = min(x0 + 1u, p.in_w - 1u);
+    const uint y1 = min(y0 + 1u, p.in_h - 1u);
+    const float wx = fx - float(x0);
+    const float wy = fy - float(y0);
+    const float v00 = float(src[s_plane + y0 * p.in_w + x0]);
+    const float v01 = float(src[s_plane + y0 * p.in_w + x1]);
+    const float v10 = float(src[s_plane + y1 * p.in_w + x0]);
+    const float v11 = float(src[s_plane + y1 * p.in_w + x1]);
+    res = mix(mix(v00, v01, wx), mix(v10, v11, wx), wy);
+  }
   dst[(ulong(gid.z) * p.out_h + gid.y) * p.out_w + gid.x] = half(res);
 }
 
@@ -704,4 +829,173 @@ kernel void fill_constant_f16(
     constant FillConstParams& p [[buffer(1)]],
     uint tid [[thread_position_in_grid]]) {
   if (tid < p.count) dst[tid] = half(p.value);
+}
+
+static inline ushort to_u16_unorm(float v) {
+  return ushort(clamp(rint(clamp(v, 0.0f, 1.0f) * 65535.0f), 0.0f, 65535.0f));
+}
+
+// Fused warp + blend + RGBA16 UNORM ring write (eliminates intermediate RGB F16 frame).
+kernel void warp_blend_ring_rgba16(
+    device const half* a [[buffer(0)]],
+    device const half* b [[buffer(1)]],
+    device const half* flow [[buffer(2)]],
+    device const half* mask [[buffer(3)]],
+    device ushort4* dst_rgba [[buffer(4)]],
+    constant WarpBlendParams& p [[buffer(5)]],
+    uint2 gid [[thread_position_in_grid]]) {
+  if (gid.x >= p.w || gid.y >= p.h) return;
+  const float sx = float(p.w) / float(p.win_w);
+  const float sy = float(p.h) / float(p.win_h);
+  const float u = (float(gid.x) + 0.5f) / sx - 0.5f;
+  const float v = (float(gid.y) + 0.5f) / sy - 0.5f;
+  const ulong f_plane = ulong(p.fh) * p.fw;
+
+  float f0x = sample_plane_win_bilin(flow, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u, v);
+  float f0y = sample_plane_win_bilin(flow + f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u, v);
+  float f1x = sample_plane_win_bilin(flow + 2ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u, v);
+  float f1y = sample_plane_win_bilin(flow + 3ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u, v);
+  float m = clamp(sample_plane_win_bilin(mask, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u, v), 0.0f, 1.0f);
+
+  if (p.at_instant == 0u && abs(p.t - 0.5f) > 1e-4f) {
+    const float u2 = u - ((1.0f - p.t) * f0x + p.t * f1x);
+    const float v2 = v - ((1.0f - p.t) * f0y + p.t * f1y);
+    const float dx = sample_plane_win_bilin(flow + 2ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2) -
+                     sample_plane_win_bilin(flow, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2);
+    const float dy = sample_plane_win_bilin(flow + 3ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2) -
+                     sample_plane_win_bilin(flow + f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2);
+    f0x = -p.t * dx;
+    f0y = -p.t * dy;
+    f1x = (1.0f - p.t) * dx;
+    f1y = (1.0f - p.t) * dy;
+    const float mm = clamp(sample_plane_win_bilin(mask, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2),
+                           1e-4f, 1.0f - 1e-4f);
+    const float logit = log(mm / (1.0f - mm)) + 2.591f * log((1.0f - p.t) / p.t);
+    m = 1.0f / (1.0f + fast::exp2(-logit * 1.4426950408889634f));
+  }
+
+  const float ax = float(gid.x) + sx * f0x;
+  const float ay = float(gid.y) + sy * f0y;
+  const float bx = float(gid.x) + sx * f1x;
+  const float by = float(gid.y) + sy * f1y;
+  const ulong img_plane = ulong(p.h) * p.w;
+  float rgb[3];
+  for (uint c = 0u; c < 3u; ++c) {
+    const device half* ap = a + ulong(c) * img_plane;
+    const device half* bp = b + ulong(c) * img_plane;
+    const float av = p.catmull_rom != 0u ? sample_plane_catmull(ap, p.w, p.h, ax, ay)
+                                         : sample_plane_bilin(ap, p.w, p.h, ax, ay);
+    const float bv = p.catmull_rom != 0u ? sample_plane_catmull(bp, p.w, p.h, bx, by)
+                                         : sample_plane_bilin(bp, p.w, p.h, bx, by);
+    rgb[c] = mix(bv, av, m);
+  }
+  dst_rgba[ulong(gid.y) * p.w + gid.x] = ushort4(to_u16_unorm(rgb[0]), to_u16_unorm(rgb[1]), to_u16_unorm(rgb[2]), 65535);
+}
+
+// Fused DRBA pose-keeping warp + blend + RGBA16 UNORM ring write.
+kernel void warp_blend_poses_ring_rgba16(
+    device const half* a [[buffer(0)]],
+    device const half* b [[buffer(1)]],
+    device const half* flow [[buffer(2)]],
+    device const half* mask [[buffer(3)]],
+    device const half* prev_flow [[buffer(4)]],
+    device ushort4* dst_rgba [[buffer(5)]],
+    constant WarpBlendPosesParams& p [[buffer(6)]],
+    uint2 gid [[thread_position_in_grid]]) {
+  if (gid.x >= p.w || gid.y >= p.h) return;
+  const float sx = float(p.w) / float(p.win_w);
+  const float sy = float(p.h) / float(p.win_h);
+  const float u = (float(gid.x) + 0.5f) / sx - 0.5f;
+  const float v = (float(gid.y) + 0.5f) / sy - 0.5f;
+  const ulong f_plane = ulong(p.fh) * p.fw;
+
+  const float f0x_u = sample_plane_win_bilin(flow, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u, v);
+  const float f0y_u = sample_plane_win_bilin(flow + f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u, v);
+  const float f1x_u = sample_plane_win_bilin(flow + 2ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u, v);
+  const float f1y_u = sample_plane_win_bilin(flow + 3ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u, v);
+
+  float tp = p.t;
+  for (int k = 0; k < 2; ++k) {
+    const float u2 = u - ((1.0f - tp) * f0x_u + tp * f1x_u);
+    const float v2 = v - ((1.0f - tp) * f0y_u + tp * f1y_u);
+    const float dx = sample_plane_win_bilin(flow + 2ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2) -
+                     sample_plane_win_bilin(flow, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2);
+    const float dy = sample_plane_win_bilin(flow + 3ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2) -
+                     sample_plane_win_bilin(flow + f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2);
+    float before = 0.0f;
+    if (p.has_prev != 0u) {
+      const float pax = u - tp * dx;
+      const float pay = v - tp * dy;
+      float qx = pax;
+      float qy = pay;
+      for (int step = 0; step < 2; ++step) {
+        const float nx = pax - sample_plane_win_bilin(prev_flow + 2ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, qx, qy);
+        const float ny = pay - sample_plane_win_bilin(prev_flow + 3ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, qx, qy);
+        qx = nx;
+        qy = ny;
+      }
+      const float pdx = sample_plane_win_bilin(prev_flow + 2ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, qx, qy) -
+                        sample_plane_win_bilin(prev_flow, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, qx, qy);
+      const float pdy = sample_plane_win_bilin(prev_flow + 3ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, qx, qy) -
+                        sample_plane_win_bilin(prev_flow + f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, qx, qy);
+      before = length(float2(pdx, pdy));
+    }
+    const float now = length(float2(dx, dy));
+    const float r = (before + 0.01f) / (before + now + 0.02f);
+    const float pt = p.t < 0.5f ? (2.0f * p.t * r) : (1.0f - 2.0f * (1.0f - p.t) * r);
+    tp = clamp(pt, 1e-3f, 1.0f - 1e-3f);
+  }
+
+  const float u2 = u - ((1.0f - tp) * f0x_u + tp * f1x_u);
+  const float v2 = v - ((1.0f - tp) * f0y_u + tp * f1y_u);
+  const float tx = sample_plane_win_bilin(flow + 2ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2) -
+                   sample_plane_win_bilin(flow, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2);
+  const float ty = sample_plane_win_bilin(flow + 3ul * f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2) -
+                   sample_plane_win_bilin(flow + f_plane, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2);
+  const float mm = clamp(sample_plane_win_bilin(mask, p.fw, p.fh, p.win_x, p.win_y, p.win_w, p.win_h, u2, v2),
+                         1e-4f, 1.0f - 1e-4f);
+  const float logit = log(mm / (1.0f - mm)) + 2.591f * log((1.0f - tp) / tp);
+  const float m = 1.0f / (1.0f + fast::exp2(-logit * 1.4426950408889634f));
+
+  const float ax = float(gid.x) + sx * (-tp * tx);
+  const float ay = float(gid.y) + sy * (-tp * ty);
+  const float bx = float(gid.x) + sx * ((1.0f - tp) * tx);
+  const float by = float(gid.y) + sy * ((1.0f - tp) * ty);
+  const ulong img_plane = ulong(p.h) * p.w;
+  float rgb[3];
+  for (uint c = 0u; c < 3u; ++c) {
+    const device half* ap = a + ulong(c) * img_plane;
+    const device half* bp = b + ulong(c) * img_plane;
+    const float av = p.catmull_rom != 0u ? sample_plane_catmull(ap, p.w, p.h, ax, ay)
+                                         : sample_plane_bilin(ap, p.w, p.h, ax, ay);
+    const float bv = p.catmull_rom != 0u ? sample_plane_catmull(bp, p.w, p.h, bx, by)
+                                         : sample_plane_bilin(bp, p.w, p.h, bx, by);
+    rgb[c] = mix(bv, av, m);
+  }
+  dst_rgba[ulong(gid.y) * p.w + gid.x] = ushort4(to_u16_unorm(rgb[0]), to_u16_unorm(rgb[1]), to_u16_unorm(rgb[2]), 65535);
+}
+
+struct FrameStatsSampleParams {
+  uint w;
+  uint h;
+  uint grid_w;
+  uint grid_h;
+};
+
+// Samples the exact kGridW x kGridH analysis points into a tiny planar FP32 buffer for async readback.
+kernel void frame_stats_sample_f16(
+    device const half* src [[buffer(0)]],
+    device float* dst_rgb [[buffer(1)]],
+    constant FrameStatsSampleParams& p [[buffer(2)]],
+    uint2 gid [[thread_position_in_grid]]) {
+  if (gid.x >= p.grid_w || gid.y >= p.grid_h) return;
+  const uint sx = min(((2u * gid.x + 1u) * p.w) / (2u * p.grid_w), p.w - 1u);
+  const uint sy = min(((2u * gid.y + 1u) * p.h) / (2u * p.grid_h), p.h - 1u);
+  const ulong s_plane = ulong(p.h) * p.w;
+  const ulong d_plane = ulong(p.grid_h) * p.grid_w;
+  const ulong s_off = ulong(sy) * p.w + sx;
+  const ulong d_off = ulong(gid.y) * p.grid_w + gid.x;
+  dst_rgb[d_off] = float(src[s_off]);
+  dst_rgb[d_plane + d_off] = float(src[s_plane + s_off]);
+  dst_rgb[2ul * d_plane + d_off] = float(src[2ul * s_plane + s_off]);
 }

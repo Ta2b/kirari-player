@@ -621,7 +621,7 @@ static inline float grid_sample_fetch(device const half* src, ulong plane, uint 
 
 kernel void grid_sample_ex_f16(
     device const half* src [[buffer(0)]],
-    device const float* grid [[buffer(1)]],
+    device const half* grid [[buffer(1)]],
     device half* dst [[buffer(2)]],
     constant GridSampleExParams& p [[buffer(3)]],
     uint3 gid [[thread_position_in_grid]]) {
@@ -635,12 +635,12 @@ kernel void grid_sample_ex_f16(
   const ulong hw_out = ulong(p.h_out) * p.w_out;
   if (p.grid_nchw != 0u) {
     const ulong base = ulong(batch) * 2ul * hw_out + oy * p.w_out + ox;
-    gx = grid[base];
-    gy = grid[base + hw_out];
+    gx = float(grid[base]);
+    gy = float(grid[base + hw_out]);
   } else {
     const ulong base = ((ulong(batch) * p.h_out + oy) * p.w_out + ox) * 2ul;
-    gx = grid[base];
-    gy = grid[base + 1ul];
+    gx = float(grid[base]);
+    gy = float(grid[base + 1ul]);
   }
 
   const float fx = unnorm_grid(gx, p.w_in, p.align_corners);
@@ -820,7 +820,7 @@ struct ReduceParams {
   uint outer;
   uint reduce_dim;
   uint inner;
-  uint mode;  // 0=mean, 1=sum, 2=l2
+  uint mode;  // 0=mean, 1=sum, 2=l2, 3=sum_sq, 4=sqrt_sum
 };
 
 kernel void reduce_f16(
@@ -836,11 +836,11 @@ kernel void reduce_f16(
   float acc = 0.0f;
   for (uint r = 0u; r < p.reduce_dim; ++r) {
     const float v = float(src[base + ulong(r) * p.inner]);
-    if (p.mode == 2u) acc = fma(v, v, acc);
+    if (p.mode == 2u || p.mode == 3u) acc = fma(v, v, acc);
     else acc += v;
   }
   if (p.mode == 0u) acc /= float(max(p.reduce_dim, 1u));
-  else if (p.mode == 2u) acc = sqrt(acc);
+  else if (p.mode == 2u || p.mode == 4u) acc = sqrt(acc);
   dst[tid] = half(acc);
 }
 
