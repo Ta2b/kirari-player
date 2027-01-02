@@ -56,13 +56,13 @@ kernel void conv_simdgroup_f16(
   const uint taps = p.kh * p.kw;
   const uint x0 = gid.x * 8u;
   const uint y = gid.y;
+  if (y >= p.h_out) return;
   const uint oc_tile0 = (gid.z % ((tiles_o + 1u) >> 1u)) * 2u;
   const uint oc_tile1 = oc_tile0 + 1u;
   const bool has_tile1 = oc_tile1 < tiles_o;
   const uint n = gid.z / ((tiles_o + 1u) >> 1u);
 
   threadgroup half x_tile[16 * 8];  // Up to 8 + 7 halo pixels x 8 channels
-  threadgroup half out_tile[8 * 8];
 
   simdgroup_float8x8 acc0 = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
   simdgroup_float8x8 acc1 = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
@@ -77,8 +77,12 @@ kernel void conv_simdgroup_f16(
         const uint ch = idx & 7u;
         const int iw = int(x0 + px * p.sw) - int(p.pl);
         const bool ok = row_ok && iw >= 0 && uint(iw) < p.w_in;
-        const ulong base = ((ulong(n) * p.h_in + uint(ih)) * p.w_in + uint(iw)) * p.c_in + ic * 8u + ch;
-        x_tile[idx] = ok ? src[base] : half(0.0h);
+        if (ok) {
+          const ulong base = ((ulong(n) * p.h_in + uint(ih)) * p.w_in + uint(iw)) * p.c_in + ic * 8u + ch;
+          x_tile[idx] = src[base];
+        } else {
+          x_tile[idx] = half(0.0h);
+        }
       }
       threadgroup_barrier(mem_flags::mem_threadgroup);
       for (uint kw = 0u; kw < p.kw; ++kw) {
@@ -116,18 +120,7 @@ kernel void conv_simdgroup_f16(
         const ulong off = ((ulong(n) * p.h_out + y) * p.w_out + ox) * p.c_out + oc;
         float v = f_tile[idx] + bias[oc];
         if (p.has_residual != 0u) v += float(residual[off]);
-        out_tile[idx] = half(activate_val(v, p, slope, oc));
-      }
-    }
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-    for (uint idx = tid; idx < 64u; idx += 32u) {
-      const uint px = idx >> 3u;
-      const uint ch = idx & 7u;
-      const uint ox = x0 + px;
-      if (ox < p.w_out) {
-        const uint oc = oc_tile * 8u + ch;
-        const ulong off = ((ulong(n) * p.h_out + y) * p.w_out + ox) * p.c_out + oc;
-        dst[off] = out_tile[idx];
+        dst[off] = half(activate_val(v, p, slope, oc));
       }
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);

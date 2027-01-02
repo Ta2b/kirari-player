@@ -84,19 +84,24 @@ kernel void conv_dot4_i8_f16(
       if (tid < span) {
         const int iw = int(x0 + tid * p.sw) - int(p.pl);
         const bool ok = row_ok && iw >= 0 && uint(iw) < p.w_in;
-        float vals[16];
-        float mx = 1.0f / 256.0f;
-        const ulong base = ((ulong(n) * p.h_in + uint(ih)) * p.w_in + uint(iw)) * p.c_in + ic * 16u;
-        for (uint c = 0u; c < 16u; ++c) {
-          const float v = ok ? float(src[base + c]) : 0.0f;
-          vals[c] = v;
-          mx = max(mx, abs(v));
-        }
-        const float inv = 127.0f / mx;
-        x_scale[tid] = mx * (1.0f / 127.0f);
-        for (uint q = 0u; q < 4u; ++q) {
-          x_lds[tid * 4u + q] = char4(quant_s8(vals[4u * q], inv), quant_s8(vals[4u * q + 1u], inv),
-                                      quant_s8(vals[4u * q + 2u], inv), quant_s8(vals[4u * q + 3u], inv));
+        if (ok) {
+          float vals[16];
+          float mx = 1.0f / 256.0f;
+          const ulong base = ((ulong(n) * p.h_in + uint(ih)) * p.w_in + uint(iw)) * p.c_in + ic * 16u;
+          for (uint c = 0u; c < 16u; ++c) {
+            const float v = float(src[base + c]);
+            vals[c] = v;
+            mx = max(mx, abs(v));
+          }
+          const float inv = 127.0f / mx;
+          x_scale[tid] = mx * (1.0f / 127.0f);
+          for (uint q = 0u; q < 4u; ++q) {
+            x_lds[tid * 4u + q] = char4(quant_s8(vals[4u * q], inv), quant_s8(vals[4u * q + 1u], inv),
+                                        quant_s8(vals[4u * q + 2u], inv), quant_s8(vals[4u * q + 3u], inv));
+          }
+        } else {
+          x_scale[tid] = 0.0f;
+          for (uint q = 0u; q < 4u; ++q) x_lds[tid * 4u + q] = char4(0);
         }
       }
       threadgroup_barrier(mem_flags::mem_threadgroup);

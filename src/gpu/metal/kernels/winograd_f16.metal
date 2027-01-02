@@ -55,9 +55,10 @@ kernel void winograd_f2x2_f16(
   // 16 transformed planes x 8 tiles x 8 channels in threadgroup memory.
   threadgroup half x_t[16 * 8 * 8];
   threadgroup float acc_f[16 * 8 * 8];
-
-  for (uint i = tid; i < 16u * 64u; i += 32u) acc_f[i] = 0.0f;
-  threadgroup_barrier(mem_flags::mem_threadgroup);
+  simdgroup_float8x8 acc[16];
+  for (uint pt = 0u; pt < 16u; ++pt) {
+    acc[pt] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+  }
 
   for (uint ic = 0u; ic < tiles_c; ++ic) {
     // Transform 8 input 4x4 patches across 8 channels (4 threads per tile x 8 tiles = 32 lanes).
@@ -76,8 +77,12 @@ kernel void winograd_f2x2_f16(
         for (uint c = 0u; c < 4u; ++c) {
           const int ix = x0 + int(c);
           const bool ok = ry && ix >= 0 && uint(ix) < p.w;
-          const ulong off = ((ulong(n) * p.h + uint(iy)) * p.w + uint(ix)) * p.c_in + ch;
-          d[r][c] = ok ? float(src[off]) : 0.0f;
+          if (ok) {
+            const ulong off = ((ulong(n) * p.h + uint(iy)) * p.w + uint(ix)) * p.c_in + ch;
+            d[r][c] = float(src[off]);
+          } else {
+            d[r][c] = 0.0f;
+          }
         }
       }
       // B^T * d * B for F(2x2, 3x3).
@@ -104,13 +109,15 @@ kernel void winograd_f2x2_f16(
       simdgroup_half8x8 wm;
       const ulong w_off = ulong((pt * tiles_o + oc_tile) * tiles_c + ic) * 64ul;
       simdgroup_load(wm, w_trans + w_off, 8, ulong2(0), true);
-      simdgroup_float8x8 am;
-      simdgroup_load(am, acc_f + pt * 64u, 8);
-      simdgroup_multiply_accumulate(am, xm, wm, am);
-      simdgroup_store(am, acc_f + pt * 64u, 8);
+      simdgroup_multiply_accumulate(acc[pt], xm, wm, acc[pt]);
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
   }
+
+  for (uint pt = 0u; pt < 16u; ++pt) {
+    simdgroup_store(acc[pt], acc_f + pt * 64u, 8);
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
 
   // Inverse transform A^T * M * A -> 2x2 output pixels for each of the 8 tiles.
   const uint local_t = tid >> 2u;

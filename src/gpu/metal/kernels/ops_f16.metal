@@ -220,7 +220,7 @@ kernel void softmax_f16(
   if (tid == 0u) {
     float s = 0.0f;
     for (uint i = 0u; i < 8u; ++i) s += sg_val[i];
-    tg_stats[1] = 1.0f / s;
+    tg_stats[1] = 1.0f / max(s, 1e-12f);
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
 

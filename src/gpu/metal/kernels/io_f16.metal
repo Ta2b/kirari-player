@@ -345,11 +345,18 @@ kernel void rife_input_f16(
 
   const bool inside = gid.x >= p.left && gid.x < p.left + p.img_w &&
                       gid.y >= p.top && gid.y < p.top + p.img_h;
-  const ulong src_plane = ulong(p.img_h) * p.img_w;
-  const ulong src_off = ulong(gid.y - p.top) * p.img_w + (gid.x - p.left);
-  for (uint c = 0u; c < 3u; ++c) {
-    dst[ulong(c) * plane + off] = inside ? a[ulong(c) * src_plane + src_off] : half(0.0h);
-    dst[ulong(c + 3u) * plane + off] = inside ? b[ulong(c) * src_plane + src_off] : half(0.0h);
+  if (inside) {
+    const ulong src_plane = ulong(p.img_h) * p.img_w;
+    const ulong src_off = ulong(gid.y - p.top) * p.img_w + (gid.x - p.left);
+    for (uint c = 0u; c < 3u; ++c) {
+      dst[ulong(c) * plane + off] = a[ulong(c) * src_plane + src_off];
+      dst[ulong(c + 3u) * plane + off] = b[ulong(c) * src_plane + src_off];
+    }
+  } else {
+    for (uint c = 0u; c < 3u; ++c) {
+      dst[ulong(c) * plane + off] = half(0.0h);
+      dst[ulong(c + 3u) * plane + off] = half(0.0h);
+    }
   }
 
   if (p.mode == 0u && p.planes == 11u) {
