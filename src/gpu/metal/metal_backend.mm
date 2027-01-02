@@ -76,9 +76,11 @@ std::string pipeline_cache_key(std::string_view name, std::span<const MetalFunct
 std::filesystem::path locate_metallib_beside_plugin() {
   Dl_info info{};
   if (dladdr(reinterpret_cast<const void*>(&create_metal_backend), &info) != 0 && info.dli_fname != nullptr) {
-    std::filesystem::path dir = std::filesystem::path(info.dli_fname).parent_path();
-    auto candidate = dir / "kirari_metal.metallib";
-    if (std::filesystem::exists(candidate)) return candidate;
+    const std::filesystem::path dir = std::filesystem::path(info.dli_fname).parent_path();
+    const auto beside = dir / "kirari_metal.metallib";
+    if (std::filesystem::exists(beside)) return beside;
+    const auto resources = dir.parent_path() / "Resources" / "kirari_metal.metallib";
+    if (std::filesystem::exists(resources)) return resources;
   }
   return {};
 }

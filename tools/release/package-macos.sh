@@ -36,7 +36,8 @@ if [ -f "$BUILD/src/gpu/metal/kirari_backend_metal.so" ]; then
   cp "$BUILD/src/gpu/metal/kirari_backend_metal.so" "$APP/Contents/PlugIns/"
 fi
 if [ -f "$BUILD/src/gpu/metal/kirari_metal.metallib" ]; then
-  cp "$BUILD/src/gpu/metal/kirari_metal.metallib" "$APP/Contents/PlugIns/"
+  # Contents/PlugIns may only contain signed Mach-O binaries; resources such as .metallib belong in Resources.
+  cp "$BUILD/src/gpu/metal/kirari_metal.metallib" "$APP/Contents/Resources/"
 fi
 mkdir -p "$APP/Contents/Resources/licenses"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/licenses/"
@@ -66,9 +67,14 @@ cat > "$APP/Contents/Resources/vulkan/icd.d/kosmickrisp_icd.json" <<'JSON'
 }
 JSON
 
+metal_bundle_args=()
+if [ -f "$APP/Contents/PlugIns/kirari_backend_metal.so" ]; then
+  metal_bundle_args=(-x "$APP/Contents/PlugIns/kirari_backend_metal.so")
+fi
 dylibbundler -of -b -cd -d "$APP/Contents/Frameworks" -p @executable_path/../Frameworks/ \
   -s "$KIRARI_DEPS_PREFIX/lib" -s "$BREW/lib" \
   -x "$APP/Contents/MacOS/kirari" -x "$APP/Contents/PlugIns/kirari_backend_vulkan.so" \
+  "${metal_bundle_args[@]}" \
   -x "$APP/Contents/Frameworks/libvulkan.1.dylib" -x "$APP/Contents/Frameworks/libvulkan_kosmickrisp.dylib"
 # libplacebo names the loader by its full version: dylibbundler copies it a second time under that name. One loader
 # in the process, the one the player gives SDL.
