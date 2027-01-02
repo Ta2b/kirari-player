@@ -45,37 +45,54 @@ int place(int cells, int side, int cell, int point) {
   return ((side * cells + cell) * kPoints + point) * kPacks;
 }
 
-// What a lane holds: its weights, by input channels then by rows of taps. The first layer leaves room after
-// its own for what the same lanes need to carry pixels: the biases of the layer that they read, and the sums
-// that the last layer has begun, per column, column of taps and row.
-const int kHeld = 96, kBias = 75, kLater = 79;
-f16vec2 held[kHeld];
+// Per-lane weight count (in f16vec2 pairs): 25*3=75 for layer 1 (followed by 4 bias pairs at kBias=75 and
+// 12 accumulator slots at kLater=79), 32*3=96 for layer 2. Layer weights are streamed from L0/L1/L2 cache
+// per 8-channel group instead of pinning all 96 VGPRs across the entire loop.
+const int kHeld = 96, kBias = 75;
+f16vec2 bias_held[4];
+f16vec2 later_held[12];
 // The sums that a lane has begun, per cell: of the row that the next one completes, then of this next one.
 f16vec2 begun[2 * kFirst];
 
 // --- Multiplying ---
 
 // The row that a mover left in `columns`: with it, the sums of the row before are complete.
-#define KIRARI_MULTIPLY(columns, sums, CELLS, CHANNELS)                          \
-  [[unroll]] for (int c = 0; c < CELLS; ++c) {                                   \
-    const int at = place(CELLS, from, c, point);                                 \
-    f16vec2 done = begun[2 * c], here = begun[2 * c + 1], after = f16vec2(0.0);  \
-    [[unroll]] for (int g = 0; g < (CHANNELS + 7) / 8; ++g) {                    \
-      const uvec4 v = columns[at + g];                                           \
-      [[unroll]] for (int e = 0; e < 8; ++e) {                                   \
-        const int i = 8 * g + e;                                                 \
-        if (i < CHANNELS) {                                                      \
-          const f16vec2 two = unpackFloat2x16(v[e / 2]);                         \
-          const f16vec2 d = e % 2 == 0 ? two.xx : two.yy;                        \
-          done = fma(d, held[3 * i + 2], done);                                  \
-          here = fma(d, held[3 * i + 1], here);                                  \
-          after = fma(d, held[3 * i], after);                                    \
-        }                                                                        \
-      }                                                                          \
-    }                                                                            \
-    begun[2 * c] = here;                                                         \
-    begun[2 * c + 1] = after;                                                    \
-    sums[place(CELLS, to, c, point) + pair / 4][pair % 4] = packFloat2x16(done); \
+#define KIRARI_MULTIPLY(columns, sums, CELLS, CHANNELS)                                \
+  {                                                                                    \
+    f16vec2 done[CELLS], after[CELLS];                                                 \
+    [[unroll]] for (int c = 0; c < CELLS; ++c) {                                       \
+      done[c] = begun[2 * c];                                                          \
+      after[c] = f16vec2(0.0);                                                         \
+    }                                                                                  \
+    [[unroll]] for (int g = 0; g < (CHANNELS + 7) / 8; ++g) {                          \
+      f16vec2 w[24];                                                                   \
+      const int w_base = lane * (kHeld / 4) + g * 6;                                   \
+      [[unroll]] for (int j = 0; j < 6; ++j) {                                         \
+        if (g * 24 + j * 4 < CHANNELS * 3) {                                           \
+          const uvec4 wv = weights.v[w_base + j];                                      \
+          [[unroll]] for (int q = 0; q < 4; ++q)                                       \
+            w[4 * j + q] = unpackFloat2x16(wv[q]);                                     \
+        }                                                                              \
+      }                                                                                \
+      [[unroll]] for (int c = 0; c < CELLS; ++c) {                                     \
+        const uvec4 v = columns[place(CELLS, from, c, point) + g];                     \
+        [[unroll]] for (int e = 0; e < 8; ++e) {                                       \
+          const int i = 8 * g + e;                                                     \
+          if (i < CHANNELS) {                                                          \
+            const f16vec2 two = unpackFloat2x16(v[e / 2]);                             \
+            const f16vec2 d = e % 2 == 0 ? two.xx : two.yy;                            \
+            done[c] = fma(d, w[3 * e + 2], done[c]);                                   \
+            begun[2 * c + 1] = fma(d, w[3 * e + 1], begun[2 * c + 1]);                 \
+            after[c] = fma(d, w[3 * e], after[c]);                                     \
+          }                                                                            \
+        }                                                                              \
+      }                                                                                \
+    }                                                                                  \
+    [[unroll]] for (int c = 0; c < CELLS; ++c) {                                       \
+      begun[2 * c] = begun[2 * c + 1];                                                 \
+      begun[2 * c + 1] = after[c];                                                     \
+      sums[place(CELLS, to, c, point) + pair / 4][pair % 4] = packFloat2x16(done[c]);  \
+    }                                                                                  \
   }
 
 // --- Winograd ---
@@ -115,7 +132,7 @@ void to_pixels(uvec4 m[6], int e, bool right, out f16vec2 even, out f16vec2 odd)
   const f16vec2 by_even = f16vec2(right ? vec2(kNear * kA2, kFar * kB2) : vec2(kNear, kFar));
   const f16vec2 by_odd = f16vec2(right ? vec2(kNear * kA2 * kA, kFar * kB2 * kB) : vec2(kNear * kA, kFar * kB));
   const f16vec2 by_end = f16vec2(right ? vec2(0.0, 1.0) : vec2(kMiddle, 0.0));  // the points 0 and infinity
-  const f16vec2 bias = held[kBias + e];
+  const f16vec2 bias = bias_held[e];
   even = leaky(fma(by_even.yy, s2, fma(by_even.xx, s1, fma(by_end.xx, at[0], bias))));
   odd = leaky(fma(by_odd.yy, d2, fma(by_odd.xx, d1, fma(by_end.yy, at[5], bias))));
 }
@@ -208,15 +225,15 @@ void finish(int from, int to, int who, Place p) {
     [[unroll]] for (int r = 0; r < 3; ++r)
       w[r] = last[(3 * r + k) * kPacks + g];
     [[unroll]] for (int x = 0; x < 2; ++x) {
-      const int i = kLater + 2 * (3 * x + k);
-      f16vec2 done = held[i], here = held[i + 1], after = f16vec2(0.0);
+      const int i = 2 * (3 * x + k);
+      f16vec2 done = later_held[i], here = later_held[i + 1], after = f16vec2(0.0);
       [[unroll]] for (int e = 0; e < 4; ++e) {
         done = fma(v[x][e], unpackFloat2x16(w[2][e]), done);
         here = fma(v[x][e], unpackFloat2x16(w[1][e]), here);
         after = fma(v[x][e], unpackFloat2x16(w[0][e]), after);
       }
-      held[i] = here;
-      held[i + 1] = after;
+      later_held[i] = here;
+      later_held[i + 1] = after;
       part[x][k] = done.x + done.y;
     }
   }
@@ -249,11 +266,17 @@ void main() {
   const int lane = int(gl_LocalInvocationIndex);
   const bool second = lane >= kLayer;
   const int point = lane % kLayer / kPairs, pair = lane % kPairs;
-  [[unroll]] for (int i = 0; i < kHeld / 4; ++i) {
-    const uvec4 v = weights.v[lane * (kHeld / 4) + i];
-    [[unroll]] for (int e = 0; e < 4; ++e)
-      held[4 * i + e] = unpackFloat2x16(v[e]);
+  if (!second) {
+    // kBias = 75 -> element 3 of word 18, elements 0..2 of word 19.
+    const uvec4 bw0 = weights.v[lane * (kHeld / 4) + kBias / 4];
+    const uvec4 bw1 = weights.v[lane * (kHeld / 4) + kBias / 4 + 1];
+    bias_held[0] = unpackFloat2x16(bw0.w);
+    bias_held[1] = unpackFloat2x16(bw1.x);
+    bias_held[2] = unpackFloat2x16(bw1.y);
+    bias_held[3] = unpackFloat2x16(bw1.z);
   }
+  [[unroll]] for (int i = 0; i < 12; ++i)
+    later_held[i] = f16vec2(0.0);
   [[unroll]] for (int i = 0; i < 2 * kFirst; ++i)
     begun[i] = f16vec2(0.0);
   if (lane < last.length()) last[lane] = weights.v[2 * kLayer * (kHeld / 4) + lane];
