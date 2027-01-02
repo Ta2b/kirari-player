@@ -28,13 +28,13 @@ layout(binding = 5) uniform sampler2D luma_plane;
 layout(binding = 6) uniform sampler2D chroma_plane;
 #else
 #define KIRARI_FIRST_TABLE 1
-layout(std430, binding = 0) readonly buffer Frame { uint words[]; } frame;
+layout(std430, binding = 0) readonly restrict buffer Frame { uint words[]; } frame;
 #endif
 // The tables of the chroma's two passes: 4:4:4 binds them without reading them.
-layout(std430, binding = KIRARI_FIRST_TABLE) readonly buffer StartX { int start[]; } x_starts;
-layout(std430, binding = KIRARI_FIRST_TABLE + 1) readonly buffer WeightsX { float w[]; } x_weights;
-layout(std430, binding = KIRARI_FIRST_TABLE + 2) readonly buffer StartY { int start[]; } y_starts;
-layout(std430, binding = KIRARI_FIRST_TABLE + 3) readonly buffer WeightsY { float w[]; } y_weights;
+layout(std430, binding = KIRARI_FIRST_TABLE) readonly restrict buffer StartX { int start[]; } x_starts;
+layout(std430, binding = KIRARI_FIRST_TABLE + 1) readonly restrict buffer WeightsX { float w[]; } x_weights;
+layout(std430, binding = KIRARI_FIRST_TABLE + 2) readonly restrict buffer StartY { int start[]; } y_starts;
+layout(std430, binding = KIRARI_FIRST_TABLE + 3) readonly restrict buffer WeightsY { float w[]; } y_weights;
 layout(std430, binding = KIRARI_FIRST_TABLE + 4) writeonly buffer Rgb { KIRARI_TENSOR v[]; } rgb;
 layout(std430, binding = KIRARI_FIRST_TABLE + 4) writeonly buffer RgbFours { KIRARI_TENSOR4 v[]; } rgb_fours;
 

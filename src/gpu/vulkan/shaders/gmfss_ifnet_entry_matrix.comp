@@ -15,7 +15,7 @@
 // Subgroups of 32 invocations required by the host.
 layout(local_size_x_id = 0) in;
 
-layout(std430, binding = 0) readonly buffer Time { float16_t v[]; } time;
+layout(std430, binding = 0) readonly restrict buffer Time { float16_t v[]; } time;
 #define KIRARI_SAMPLED_AT 4
 #include "gmfss_ifnet.glsl"
 #include "fused_points.glsl"

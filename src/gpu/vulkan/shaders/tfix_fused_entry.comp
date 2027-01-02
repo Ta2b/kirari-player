@@ -86,12 +86,16 @@ void store_seen(int n, Place p, Seen v) {
 
 // --- Multiplying ---
 
-// The weights of a lane: two rows of taps for a pair of outputs, or one for two pairs, by columns of taps then by
-// inputs. Then its biases.
+// Per-lane weight count (in f16vec2 pairs): two rows of taps for a pair of outputs, or one for two pairs,
+// by columns of taps then by inputs, followed by biases. Streamed from L0/L1/L2 cache instead of pinning
+// all 160 VGPRs across the entire loop.
 const int kSet = 3 * kInputs, kHeld = 2 * kSet + 4;
-f16vec2 held[kHeld];
 // Per column: the sums that the step completes, and those that it begins, or the ones of the second pair.
 f16vec2 done[4], begun[4];
+
+f16vec2 weight_at(int own, int idx) {
+  return unpackFloat2x16(weights.v[own * (kHeld / 4) + idx / 4][idx % 4]);
+}
 
 struct Words {
   uvec4 v[3];
@@ -108,22 +112,22 @@ Words words_of(int q) {
 
 // The point q of the team: the middle column of taps for an odd one, or the last one for the column before it and the
 // first one for the column after it.
-void multiply(int q, Words w) {
+void multiply(int own, int q, Words w) {
   [[unroll]] for (int i = 0; i < kInputs; ++i) {
     const f16vec2 two = unpackFloat2x16(i < 24 ? w.v[i / 8][i / 2 % 4] : w.last);
     const f16vec2 d = i % 2 == 0 ? two.xx : two.yy;
     if (q % 2 == 1) {
-      done[q / 2] = fma(d, held[kInputs + i], done[q / 2]);
-      begun[q / 2] = fma(d, held[kSet + kInputs + i], begun[q / 2]);
+      done[q / 2] = fma(d, weight_at(own, kInputs + i), done[q / 2]);
+      begun[q / 2] = fma(d, weight_at(own, kSet + kInputs + i), begun[q / 2]);
       continue;
     }
     if (q > 0) {
-      done[q / 2 - 1] = fma(d, held[2 * kInputs + i], done[q / 2 - 1]);
-      begun[q / 2 - 1] = fma(d, held[kSet + 2 * kInputs + i], begun[q / 2 - 1]);
+      done[q / 2 - 1] = fma(d, weight_at(own, 2 * kInputs + i), done[q / 2 - 1]);
+      begun[q / 2 - 1] = fma(d, weight_at(own, kSet + 2 * kInputs + i), begun[q / 2 - 1]);
     }
     if (q < OWN) {
-      done[q / 2] = fma(d, held[i], done[q / 2]);
-      begun[q / 2] = fma(d, held[kSet + i], begun[q / 2]);
+      done[q / 2] = fma(d, weight_at(own, i), done[q / 2]);
+      begun[q / 2] = fma(d, weight_at(own, kSet + i), begun[q / 2]);
     }
   }
 }
@@ -133,11 +137,7 @@ void multiply(int q, Words w) {
 void main() {
   const int lane = int(gl_LocalInvocationIndex), team = lane / LANES, own = lane % LANES;
   const bool middle = own >= PAIRS;
-  [[unroll]] for (int i = 0; i < kHeld / 4; ++i) {
-    const uvec4 v = weights.v[own * (kHeld / 4) + i];
-    [[unroll]] for (int e = 0; e < 4; ++e) held[4 * i + e] = unpackFloat2x16(v[e]);
-  }
-  const f16vec2 bias = held[2 * kSet];
+  const f16vec2 bias = weight_at(own, 2 * kSet);
   const float16_t slope = float16_t(numbers.slope);
   columns = (s.lw[s.level] + 1) / 2;
   rows = (s.lh[s.level] + 1) / 2;
@@ -194,7 +194,7 @@ void main() {
     [[unroll]] for (int q = 0; q <= OWN; ++q) {
       const Words ahead = w;
       if (q < OWN) w = words_of(q + 1);
-      multiply(q, ahead);
+      multiply(own, q, ahead);
       if (q == OWN / 3) {
         store_found(n + 1, next, f);
         v = seen_at(nearest(next), 2.0 * f.first.xy);

@@ -13,10 +13,10 @@ layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(constant_id = 0) const bool kByPixel = false;
 
-layout(std430, binding = 0) readonly buffer ImageA { float16_t v[]; } image_a;
-layout(std430, binding = 1) readonly buffer ImageB { float16_t v[]; } image_b;
-layout(std430, binding = 2) readonly buffer Fine { vec2 v[]; } fine;
-layout(std430, binding = 3) writeonly buffer Out { float16_t v[]; } result;
+layout(std430, binding = 0) readonly restrict buffer ImageA { float16_t v[]; } image_a;
+layout(std430, binding = 1) readonly restrict buffer ImageB { float16_t v[]; } image_b;
+layout(std430, binding = 2) readonly restrict buffer Fine { vec2 v[]; } fine;
+layout(std430, binding = 3) writeonly restrict buffer Out { float16_t v[]; } result;
 
 layout(push_constant) uniform Push {
   uint width;

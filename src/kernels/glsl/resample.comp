@@ -31,12 +31,12 @@ layout(constant_id = 2) const uint TALL = 8u;  // rows a group renders
 layout(constant_id = 3) const uint ROWS = 8u;  // rows of the source that it reads at most
 const uint SIDE = gl_WorkGroupSize.x;
 
-layout(std430, binding = 0) readonly buffer Source { KIRARI_SOURCE v[]; } src;
-layout(std430, binding = 1) readonly buffer StartX { int start[]; } x_starts;
-layout(std430, binding = 2) readonly buffer WeightsX { float w[]; } x_weights;
-layout(std430, binding = 3) readonly buffer StartY { int start[]; } y_starts;
-layout(std430, binding = 4) readonly buffer WeightsY { float w[]; } y_weights;
-layout(std430, binding = 5) writeonly buffer Target { KIRARI_TARGET v[]; } dst;
+layout(std430, binding = 0) readonly restrict buffer Source { KIRARI_SOURCE v[]; } src;
+layout(std430, binding = 1) readonly restrict buffer StartX { int start[]; } x_starts;
+layout(std430, binding = 2) readonly restrict buffer WeightsX { float w[]; } x_weights;
+layout(std430, binding = 3) readonly restrict buffer StartY { int start[]; } y_starts;
+layout(std430, binding = 4) readonly restrict buffer WeightsY { float w[]; } y_weights;
+layout(std430, binding = 5) writeonly restrict buffer Target { KIRARI_TARGET v[]; } dst;
 
 layout(push_constant) uniform Push {
   uint src_width;

@@ -29,7 +29,7 @@ layout(local_size_x = 512) in;  // subgroups of 32, required by the host
 
 layout(constant_id = 1) const int BATCH = 6;  // supports of a launch, from s.support on
 
-layout(std430, binding = 0) readonly buffer Input { uvec4 v[]; } given;  // kernels::kTfixOwnHead
+layout(std430, binding = 0) readonly restrict buffer Input { uvec4 v[]; } given;  // kernels::kTfixOwnHead
 // Tiles of 16 × 16 in the order of the lanes. Of the first two layers, [layer][outputs / 16][point of the rows]
 // [point of the columns][inputs / 16]; of the last one, [inputs / 16], a tap of row dy and column dx in the output
 // 4 dx + dy. The outputs of a tile are numbered as leave() writes them. Then the biases, [pack]: those of the second
@@ -37,7 +37,7 @@ layout(std430, binding = 0) readonly buffer Input { uvec4 v[]; } given;  // kern
 // hold what the 25th channel adds, the time, the same in the whole image and nothing outside.
 layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
 layout(std430, binding = 1) readonly buffer WeightLanes { uvec4 v[]; } weight_lanes;
-layout(std430, binding = 2) readonly buffer Numbers { float bend, bias; } numbers;  // of bent(), of the last layer
+layout(std430, binding = 2) readonly restrict buffer Numbers { float bend, bias; } numbers;  // of bent(), of the last layer
 const uint kHeld = 8u * POINTS, kLast = 4u * kHeld, kBiases = (kLast + 2u) * 32u;
 
 const int kUseful = 28;  // columns of a strip
@@ -56,7 +56,7 @@ const uint AT_4 = AT_3 + 2u * TURN_3, TURN_4 = 2u * 32u, TURNS_4 = 4u;
 const uint SCRATCH_Q = AT_4 + TURNS_4 * TURN_4;
 #ifdef KIRARI_MATRIX_EMULATED
 #define KIRARI_MATRIX_BUFFERED  // more than a CPU driver shares
-layout(std430, binding = 3) coherent buffer Scratch { uvec4 v[]; } scratch_memory;
+layout(std430, binding = 3) coherent restrict buffer Scratch { uvec4 v[]; } scratch_memory;
 #define scratch scratch_memory.v
 #define BASE (gl_WorkGroupID.x * SCRATCH_Q)
 #else

@@ -7,10 +7,10 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-layout(std430, binding = 0) readonly buffer Before { KIRARI_TENSOR v[]; } before;
-layout(std430, binding = 1) readonly buffer FromA { KIRARI_TENSOR v[]; } from_a;
-layout(std430, binding = 2) readonly buffer FromB { KIRARI_TENSOR v[]; } from_b;
-layout(std430, binding = 3) writeonly buffer Ratios { KIRARI_TENSOR v[]; } ratios;
+layout(std430, binding = 0) readonly restrict buffer Before { KIRARI_TENSOR v[]; } before;
+layout(std430, binding = 1) readonly restrict buffer FromA { KIRARI_TENSOR v[]; } from_a;
+layout(std430, binding = 2) readonly restrict buffer FromB { KIRARI_TENSOR v[]; } from_b;
+layout(std430, binding = 3) writeonly restrict buffer Ratios { KIRARI_TENSOR v[]; } ratios;
 
 layout(push_constant) uniform Push {
   uint width;

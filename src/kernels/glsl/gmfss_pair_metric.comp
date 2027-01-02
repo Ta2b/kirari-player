@@ -7,8 +7,8 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-layout(std430, binding = 0) readonly buffer Metric { float16_t v[]; } metric;  // two planes, a side each
-layout(std430, binding = 1) writeonly buffer Motion { float16_t v[]; } motion;
+layout(std430, binding = 0) readonly restrict buffer Metric { float16_t v[]; } metric;  // two planes, a side each
+layout(std430, binding = 1) writeonly restrict buffer Motion { float16_t v[]; } motion;
 
 layout(push_constant) uniform Push {
   uint width;  // of the level
