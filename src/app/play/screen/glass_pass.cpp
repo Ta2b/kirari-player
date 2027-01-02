@@ -117,16 +117,17 @@ if (glass_rim > 0.0) {
   vec2 glass_red = glass_at + glass_bend * 0.95;
   vec2 glass_green = glass_at + glass_bend;
   vec2 glass_blue = glass_at + glass_bend * 1.05;
-  vec3 glass_soft = vec3(textureLod(glass_blurred, glass_red * glass_scale.zw, 0.0).r,
-                         textureLod(glass_blurred, glass_green * glass_scale.zw, 0.0).g,
-                         textureLod(glass_blurred, glass_blue * glass_scale.zw, 0.0).b);
-  vec3 glass_clear = vec3(textureLod(glass_sharp, glass_red * glass_scale.xy, 0.0).r,
-                          textureLod(glass_sharp, glass_green * glass_scale.xy, 0.0).g,
-                          textureLod(glass_sharp, glass_blue * glass_scale.xy, 0.0).b);
+  vec3 glass_soft = vec3(textureLod(glass_blurred, clamp(glass_red * glass_scale.zw, 0.0, 1.0), 0.0).r,
+                         textureLod(glass_blurred, clamp(glass_green * glass_scale.zw, 0.0, 1.0), 0.0).g,
+                         textureLod(glass_blurred, clamp(glass_blue * glass_scale.zw, 0.0, 1.0), 0.0).b);
+  vec3 glass_clear = vec3(textureLod(glass_sharp, clamp(glass_red * glass_scale.xy, 0.0, 1.0), 0.0).r,
+                          textureLod(glass_sharp, clamp(glass_green * glass_scale.xy, 0.0, 1.0), 0.0).g,
+                          textureLod(glass_sharp, clamp(glass_blue * glass_scale.xy, 0.0, 1.0), 0.0).b);
   glass_c = mix(glass_soft, glass_clear, 0.55 * smoothstep(0.15, 0.85, glass_rim));
 } else {
-  glass_c = textureLod(glass_blurred, glass_at * glass_scale.zw, 0.0).rgb;
+  glass_c = textureLod(glass_blurred, clamp(glass_at * glass_scale.zw, 0.0, 1.0), 0.0).rgb;
 }
+if (any(isnan(glass_c)) || any(isinf(glass_c))) glass_c = vec3(0.0);
 const vec3 glass_luma = vec3(0.2126, 0.7152, 0.0722);
 glass_c = clamp(mix(vec3(dot(glass_c, glass_luma)), glass_c, glass_tone.y), 0.0, 1.0);
 float glass_y = dot(pow(glass_c, vec3(2.2)), glass_luma);
@@ -195,8 +196,8 @@ bool GlassPass::readable(pl_tex picture, const pl_frame& target) {
 }
 
 std::expected<void, Refusal> GlassPass::make_levels(pl_tex like) {
-  constexpr auto kNeeded =
-      static_cast<pl_fmt_caps>(PL_FMT_CAP_SAMPLEABLE | PL_FMT_CAP_RENDERABLE | PL_FMT_CAP_LINEAR);
+  constexpr auto kNeeded = static_cast<pl_fmt_caps>(PL_FMT_CAP_SAMPLEABLE | PL_FMT_CAP_RENDERABLE |
+                                                    PL_FMT_CAP_LINEAR | PL_FMT_CAP_BLITTABLE);
   pl_tex_params params{};
   for (const char* name : {"rgba16", "rgba16f", "rgba8"}) {
     const pl_fmt format = pl_find_named_fmt(gpu_, name);
@@ -208,13 +209,17 @@ std::expected<void, Refusal> GlassPass::make_levels(pl_tex like) {
     return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "glass: texture format"});
   params.sampleable = true;
   params.renderable = true;
+  params.blit_dst = true;
   params.debug_tag = "kirari glass";
   for (std::size_t k = 0; k < levels_.size(); ++k) {
     const int divisor = 2 << k;
     params.w = std::max((like->params.w + divisor - 1) / divisor, 1);
     params.h = std::max((like->params.h + divisor - 1) / divisor, 1);
+    const bool fresh = levels_[k] == nullptr || levels_[k]->params.w != params.w ||
+                       levels_[k]->params.h != params.h || levels_[k]->params.format != params.format;
     if (!pl_tex_recreate(gpu_, &levels_[k], &params))
       return std::unexpected(pass_failed("pl_tex_recreate (glass)"));
+    if (fresh) pl_tex_clear(gpu_, levels_[k], std::array<float, 4>{0.0F, 0.0F, 0.0F, 1.0F}.data());
   }
   return {};
 }
