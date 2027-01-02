@@ -417,3 +417,94 @@ kernel void soft_splat_resolve_f16(
   const uint d = den[idx];
   dst[ulong(gid.z) * plane + idx] = d > 0u ? half(float(num[ulong(gid.z) * plane + idx]) / float(d)) : half(0.0h);
 }
+
+struct PairDiffParams {
+  uint w;
+  uint h;
+  uint blocks_x;
+  float kr;
+  float kb;
+  float levels;
+};
+
+kernel void rgb_pair_diff_f16(
+    device const half* a [[buffer(0)]],
+    device const half* b [[buffer(1)]],
+    device float* block_sums [[buffer(2)]],
+    device uint* block_scores [[buffer(3)]],
+    device atomic_uint* worst_block [[buffer(4)]],
+    constant PairDiffParams& p [[buffer(5)]],
+    uint2 tgid [[threadgroup_position_in_grid]],
+    uint2 tid2 [[thread_position_in_threadgroup]],
+    uint tid [[thread_index_in_threadgroup]],
+    uint simd_lane [[thread_index_in_simdgroup]],
+    uint simd_id [[simdgroup_index_in_threadgroup]]) {
+  threadgroup float tg_sums[8];
+  if (tid < 8u) tg_sums[tid] = 0.0f;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+
+  const uint x = tgid.x * 16u + tid2.x;
+  const uint y = tgid.y * 16u + tid2.y;
+  float diff = 0.0f;
+  if (x < p.w && y < p.h) {
+    const ulong plane = ulong(p.h) * p.w;
+    const ulong off = ulong(y) * p.w + x;
+    const float kg = 1.0f - p.kr - p.kb;
+    const float ya = p.kr * float(a[off]) + kg * float(a[plane + off]) + p.kb * float(a[2ul * plane + off]);
+    const float yb = p.kr * float(b[off]) + kg * float(b[plane + off]) + p.kb * float(b[2ul * plane + off]);
+    diff = fabs(ya - yb);
+  }
+  const float s_sum = simd_sum(diff);
+  if (simd_lane == 0u && simd_id < 8u) tg_sums[simd_id] = s_sum;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+
+  if (tid == 0u) {
+    float total = 0.0f;
+    for (uint i = 0u; i < 8u; ++i) total += tg_sums[i];
+    const uint bw = min(16u, p.w - tgid.x * 16u);
+    const uint bh = min(16u, p.h - tgid.y * 16u);
+    const uint n = max(1u, bw * bh);
+    const uint blk = tgid.y * p.blocks_x + tgid.x;
+    block_sums[blk] = total;
+    const uint score = uint((total / float(n)) * p.levels * 256.0f);
+    block_scores[blk] = score;
+    atomic_fetch_max_explicit(worst_block, score, memory_order_relaxed);
+  }
+}
+
+struct FlowMaxParams {
+  uint plane_width;
+  uint plane_height;
+  uint area_x;
+  uint area_y;
+  uint area_width;
+  uint area_height;
+};
+
+kernel void flow_max_f16(
+    device const half* flow [[buffer(0)]],
+    device atomic_uint* result [[buffer(1)]],
+    constant FlowMaxParams& p [[buffer(2)]],
+    uint2 gid [[thread_position_in_grid]],
+    uint tid [[thread_index_in_threadgroup]]) {
+  threadgroup atomic_uint group_bins[256];
+  atomic_store_explicit(&group_bins[tid], 0u, memory_order_relaxed);
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+
+  if (gid.x < p.area_width && gid.y < p.area_height) {
+    float m = 0.0f;
+    const ulong plane = ulong(p.plane_width) * p.plane_height;
+    const ulong i = ulong(p.area_y + gid.y) * p.plane_width + (p.area_x + gid.x);
+    for (uint c = 0u; c < 4u; ++c) {
+      const float v = fabs(float(flow[ulong(c) * plane + i]));
+      m = v > m ? v : m;  // NaN never wins
+    }
+    const float scaled = m * 4.0f;  // 1 / kFlowBinStep (0.25)
+    const uint bin = scaled >= 255.0f ? 255u : uint(scaled);
+    atomic_fetch_add_explicit(&group_bins[bin], 1u, memory_order_relaxed);
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+
+  const uint count = atomic_load_explicit(&group_bins[tid], memory_order_relaxed);
+  if (count != 0u) atomic_fetch_add_explicit(result + tid, count, memory_order_relaxed);
+}

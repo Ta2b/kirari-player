@@ -32,6 +32,10 @@
 #include <vector>
 
 #include "core/log.h"
+#include "kernels/ref/frame_stats.h"
+#include "kernels/ref/half.h"
+#include "kernels/spec/color.h"
+#include "kernels/spec/detect.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/warp.h"
 #include "lower/import.h"
@@ -240,6 +244,13 @@ struct RingParams {
 struct SoftSplatParams {
   std::uint32_t c, h, w;
   float s;
+};
+struct PairDiffParams {
+  std::uint32_t w, h, blocks_x;
+  float kr, kb, levels;
+};
+struct FlowMaxParams {
+  std::uint32_t plane_width, plane_height, area_x, area_y, area_width, area_height;
 };
 
 // Host weight packing helpers.
@@ -1071,6 +1082,15 @@ class MetalKernelOps final : public KernelOps {
       ip.range = frame.color.range == ColorRange::Full ? 1u : 0u;
       ip.is_10bit = is_10bit ? 1u : 0u;
       ip.is_planar = is_planar ? 1u : 0u;
+      const kernels::Matrix km =
+          frame.color.matrix == ColorMatrix::Bt601
+              ? kernels::Matrix::Bt601
+              : (frame.color.matrix == ColorMatrix::Bt2020Ncl ? kernels::Matrix::Bt2020Ncl
+                                                             : kernels::Matrix::Bt709);
+      const kernels::Range kr =
+          frame.color.range == ColorRange::Full ? kernels::Range::Full : kernels::Range::Limited;
+      pair_k_ = kernels::coefficients(km);
+      pair_levels_ = kernels::pair_levels(kr);
 
       void* dum = (__bridge void*)ctx_->impl()->dummy_buffer;
       std::array<std::pair<void*, std::uint64_t>, 7> bufs{};
@@ -1387,6 +1407,154 @@ class MetalKernelOps final : public KernelOps {
     }
   }
 
+  std::expected<PairScores, Refusal> scores_now(const Tensor& a, const Tensor& b) override {
+    PairSlot& slot = pair_slots_[kPendingReadbacks];
+    if (auto ok = pair_launch(slot, a, b); !ok) return std::unexpected(std::move(ok.error()));
+    return pair_read(slot);
+  }
+
+  std::expected<std::uint64_t, Refusal> scores_start(const Tensor& a, const Tensor& b) override {
+    const std::uint64_t ticket = pair_tickets_ + 1;
+    PairSlot& slot = pair_slots_[ticket % kPendingReadbacks];
+    if (auto ok = pair_launch(slot, a, b); !ok) return std::unexpected(std::move(ok.error()));
+    pair_tickets_ = ticket;
+    slot.ticket = ticket;
+    return ticket;
+  }
+
+  std::expected<PairScores, Refusal> scores_take(std::uint64_t ticket) override {
+    PairSlot& slot = pair_slots_[ticket % kPendingReadbacks];
+    if (ticket == 0 || slot.ticket != ticket || slot.sums_buf.ptr == nullptr ||
+        slot.scores_buf.ptr == nullptr || slot.worst_buf.ptr == nullptr) {
+      return refuse(RefusalCode::SequenceOrder, std::format("metal scores_take: ticket {} stale", ticket));
+    }
+    auto scores = pair_read(slot);
+    if (scores) slot.ticket = 0;
+    return scores;
+  }
+
+  std::expected<float, Refusal> flow_max_now(const Motion& motion) override {
+    return flow_max_start(motion).and_then([&](std::uint64_t ticket) { return flow_max_take(ticket); });
+  }
+
+  std::expected<std::uint64_t, Refusal> flow_max_start(const Motion& motion) override {
+    const Tensor& flow = motion.flow;
+    if (flow.handle == 0 || flow.type != TensorType::F16 || flow.shape.dims.size() != 4 ||
+        flow.shape.dims[1] != 4 || flow.shape.dims[2] <= 0 || flow.shape.dims[3] <= 0) {
+      return refuse(RefusalCode::ShapeInvalid, "metal flow_max_start: expected 1x4xHxW F16 flow tensor");
+    }
+    const auto plane_h = static_cast<std::int32_t>(flow.shape.dims[2]);
+    const auto plane_w = static_cast<std::int32_t>(flow.shape.dims[3]);
+    if (motion.area.width <= 0 || motion.area.height <= 0 || motion.area.x < 0 || motion.area.y < 0 ||
+        motion.area.x + motion.area.width > plane_w || motion.area.y + motion.area.height > plane_h) {
+      return refuse(RefusalCode::ShapeInvalid, "metal flow_max_start: area outside flow plane");
+    }
+    auto pso_res = ctx_->pipeline_for("flow_max_f16");
+    if (!pso_res) return std::unexpected(pso_res.error());
+    const std::uint64_t ticket = flow_tickets_ + 1;
+    FlowSlot& slot = flow_slots_[ticket % kPendingReadbacks];
+    @autoreleasepool {
+      wait_slot_cb(slot.cb);
+      const std::size_t bin_bytes = static_cast<std::size_t>(kernels::kFlowBins) * sizeof(std::uint32_t);
+      if (slot.bins_buf.ptr == nullptr) {
+        id<MTLBuffer> buf = [ctx_->impl()->device newBufferWithLength:bin_bytes
+                                                              options:MTLResourceStorageModeShared];
+        if (buf == nil) {
+          return refuse(RefusalCode::GpuMemoryExhausted, "metal flow_max_start: bins buffer alloc failed");
+        }
+        slot.bins_buf = RetainedObj((__bridge_retained void*)buf);
+      }
+      std::memset([slot.bins_buf.as_buffer() contents], 0, bin_bytes);
+      const auto area_w = static_cast<std::uint32_t>(motion.area.width);
+      const auto area_h = static_cast<std::uint32_t>(motion.area.height);
+      const FlowMaxParams fp{
+          .plane_width = static_cast<std::uint32_t>(plane_w),
+          .plane_height = static_cast<std::uint32_t>(plane_h),
+          .area_x = static_cast<std::uint32_t>(motion.area.x),
+          .area_y = static_cast<std::uint32_t>(motion.area.y),
+          .area_width = area_w,
+          .area_height = area_h,
+      };
+      id<MTLComputePipelineState> pso = (__bridge id<MTLComputePipelineState>)pso_res.value();
+      id<MTLCommandBuffer> cb = [ctx_->impl()->queue commandBuffer];
+      if (cb == nil) return refuse(RefusalCode::DeviceLost, "metal flow_max_start: commandBuffer failed");
+      id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+      [enc setComputePipelineState:pso];
+      [enc setBuffer:(__bridge id<MTLBuffer>)reinterpret_cast<void*>(flow.handle)
+              offset:flow.offset
+             atIndex:0];
+      [enc setBuffer:slot.bins_buf.as_buffer() offset:0 atIndex:1];
+      [enc setBytes:&fp length:sizeof(fp) atIndex:2];
+      [enc dispatchThreadgroups:MTLSizeMake((area_w + 15u) / 16u, (area_h + 15u) / 16u, 1)
+          threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
+      [enc endEncoding];
+      const std::uint64_t sig = ctx_->next_ticket();
+      [cb encodeSignalEvent:ctx_->impl()->timeline value:sig];
+      [cb commit];
+      ctx_->impl()->last_submitted = sig;
+      slot.cb = RetainedObj((__bridge_retained void*)cb);
+      slot.ticket = ticket;
+      slot.points = static_cast<std::uint64_t>(area_w) * static_cast<std::uint64_t>(area_h);
+      flow_tickets_ = ticket;
+      return ticket;
+    }
+  }
+
+  std::expected<float, Refusal> flow_max_take(std::uint64_t ticket) override {
+    FlowSlot& slot = flow_slots_[ticket % kPendingReadbacks];
+    if (ticket == 0 || slot.ticket != ticket || slot.bins_buf.ptr == nullptr) {
+      return refuse(RefusalCode::SequenceOrder, std::format("metal flow_max_take: ticket {} stale", ticket));
+    }
+    @autoreleasepool {
+      wait_slot_cb(slot.cb);
+      slot.ticket = 0;
+      std::array<unsigned int, kernels::kFlowBins> bins{};
+      std::memcpy(bins.data(), [slot.bins_buf.as_buffer() contents], sizeof(bins));
+      return kernels::flow_percentile(bins.data(), static_cast<unsigned long long>(slot.points));
+    }
+  }
+
+  std::expected<std::uint64_t, Refusal> frame_stats_start(const Tensor& rgb,
+                                                          kernels::FrameTransfer transfer) override {
+    if (rgb.handle == 0 || rgb.type != TensorType::F16 || rgb.shape.dims.size() != 4 ||
+        rgb.shape.dims[1] != 3 || rgb.shape.dims[2] < 2 || rgb.shape.dims[3] < 2) {
+      return refuse(RefusalCode::ShapeInvalid, "metal frame_stats_start: expected 1x3xHxW F16 RGB tensor");
+    }
+    const auto h = static_cast<int>(rgb.shape.dims[2]);
+    const auto w = static_cast<int>(rgb.shape.dims[3]);
+    const std::size_t plane_elems = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
+    std::vector<std::uint16_t> raw(plane_elems * 3U);
+    if (auto ok = read_tensor(rgb, std::as_writable_bytes(std::span(raw))); !ok) {
+      return std::unexpected(std::move(ok.error()));
+    }
+    kernels::RgbImage image(w, h);
+    for (std::size_t c = 0; c < 3; ++c) {
+      kernels::ref::halves_to_floats(std::span(raw).subspan(c * plane_elems, plane_elems),
+                                     std::span(image.planes[c].data));
+    }
+    const auto counts = kernels::ref::frame_counts(image, transfer);
+    if (!counts) {
+      return refuse(RefusalCode::ShapeInvalid, "metal frame_stats_start: frame_counts failed");
+    }
+    const std::uint64_t ticket = stats_tickets_ + 1;
+    StatsSlot& slot = stats_slots_[ticket % kPendingReadbacks];
+    slot.stats = kernels::ref::frame_stats_of(*counts);
+    slot.ticket = ticket;
+    stats_tickets_ = ticket;
+    return ticket;
+  }
+
+  std::expected<std::optional<kernels::FrameStats>, Refusal> frame_stats_take(
+      std::uint64_t ticket) override {
+    StatsSlot& slot = stats_slots_[ticket % kPendingReadbacks];
+    if (ticket == 0 || slot.ticket != ticket) {
+      return refuse(RefusalCode::SequenceOrder,
+                    std::format("metal frame_stats_take: ticket {} stale", ticket));
+    }
+    slot.ticket = 0;
+    return std::optional<kernels::FrameStats>(slot.stats);
+  }
+
   std::optional<DeviceMemory> device_memory() override {
     DeviceMemory m;
     m.total = ctx_->caps().recommended_working_set_bytes;
@@ -1397,10 +1565,143 @@ class MetalKernelOps final : public KernelOps {
   std::expected<void, Refusal> health() override { return {}; }
 
  private:
+  struct PairSlot {
+    std::uint64_t ticket = 0;
+    RetainedObj cb;
+    RetainedObj sums_buf;
+    RetainedObj scores_buf;
+    RetainedObj worst_buf;
+    std::size_t cap_blocks = 0;
+    std::uint32_t blocks = 0;
+    std::uint32_t blocks_x = 0;
+    float levels = 219.0F;
+    double area = 0.0;
+  };
+  struct FlowSlot {
+    std::uint64_t ticket = 0;
+    RetainedObj cb;
+    RetainedObj bins_buf;
+    std::uint64_t points = 0;
+  };
+  struct StatsSlot {
+    std::uint64_t ticket = 0;
+    kernels::FrameStats stats{};
+  };
+
+  static void wait_slot_cb(RetainedObj& cb_obj) {
+    if (cb_obj.ptr != nullptr) {
+      id<MTLCommandBuffer> cb = (__bridge id<MTLCommandBuffer>)cb_obj.ptr;
+      [cb waitUntilCompleted];
+      cb_obj.reset();
+    }
+  }
+
+  std::expected<void, Refusal> pair_launch(PairSlot& slot, const Tensor& a, const Tensor& b) {
+    if (a.handle == 0 || b.handle == 0 || a.type != TensorType::F16 || b.type != TensorType::F16 ||
+        a.shape.dims.size() != 4 || b.shape.dims.size() != 4 || a.shape.dims[1] != 3 ||
+        b.shape.dims[1] != 3 || a.shape.dims[2] != b.shape.dims[2] ||
+        a.shape.dims[3] != b.shape.dims[3] || a.shape.dims[2] <= 0 || a.shape.dims[3] <= 0) {
+      return refuse(RefusalCode::ShapeInvalid,
+                    "metal scores_start: expected two matching 1x3xHxW F16 RGB tensors");
+    }
+    auto pso_res = ctx_->pipeline_for("rgb_pair_diff_f16");
+    if (!pso_res) return std::unexpected(pso_res.error());
+    const auto w = static_cast<std::uint32_t>(a.shape.dims[3]);
+    const auto h = static_cast<std::uint32_t>(a.shape.dims[2]);
+    const std::uint32_t blocks_x = (w + 15u) / 16u;
+    const std::uint32_t blocks_y = (h + 15u) / 16u;
+    const std::uint32_t blocks = blocks_x * blocks_y;
+    @autoreleasepool {
+      wait_slot_cb(slot.cb);
+      if (slot.cap_blocks < blocks) {
+        const std::size_t bytes = static_cast<std::size_t>(blocks) * sizeof(float);
+        id<MTLBuffer> sums = [ctx_->impl()->device newBufferWithLength:bytes
+                                                               options:MTLResourceStorageModeShared];
+        id<MTLBuffer> scores = [ctx_->impl()->device newBufferWithLength:bytes
+                                                                 options:MTLResourceStorageModeShared];
+        if (sums == nil || scores == nil) {
+          return refuse(RefusalCode::GpuMemoryExhausted, "metal scores_start: block buffer alloc failed");
+        }
+        slot.sums_buf = RetainedObj((__bridge_retained void*)sums);
+        slot.scores_buf = RetainedObj((__bridge_retained void*)scores);
+        slot.cap_blocks = blocks;
+      }
+      if (slot.worst_buf.ptr == nullptr) {
+        id<MTLBuffer> worst = [ctx_->impl()->device newBufferWithLength:sizeof(std::uint32_t)
+                                                                options:MTLResourceStorageModeShared];
+        if (worst == nil) {
+          return refuse(RefusalCode::GpuMemoryExhausted, "metal scores_start: worst buffer alloc failed");
+        }
+        slot.worst_buf = RetainedObj((__bridge_retained void*)worst);
+      }
+      *static_cast<std::uint32_t*>([slot.worst_buf.as_buffer() contents]) = 0U;
+      const PairDiffParams pp{
+          .w = w,
+          .h = h,
+          .blocks_x = blocks_x,
+          .kr = pair_k_.kr,
+          .kb = pair_k_.kb,
+          .levels = pair_levels_,
+      };
+      id<MTLComputePipelineState> pso = (__bridge id<MTLComputePipelineState>)pso_res.value();
+      id<MTLCommandBuffer> cb = [ctx_->impl()->queue commandBuffer];
+      if (cb == nil) return refuse(RefusalCode::DeviceLost, "metal scores_start: commandBuffer failed");
+      id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+      [enc setComputePipelineState:pso];
+      [enc setBuffer:(__bridge id<MTLBuffer>)reinterpret_cast<void*>(a.handle) offset:a.offset atIndex:0];
+      [enc setBuffer:(__bridge id<MTLBuffer>)reinterpret_cast<void*>(b.handle) offset:b.offset atIndex:1];
+      [enc setBuffer:slot.sums_buf.as_buffer() offset:0 atIndex:2];
+      [enc setBuffer:slot.scores_buf.as_buffer() offset:0 atIndex:3];
+      [enc setBuffer:slot.worst_buf.as_buffer() offset:0 atIndex:4];
+      [enc setBytes:&pp length:sizeof(pp) atIndex:5];
+      [enc dispatchThreadgroups:MTLSizeMake(blocks_x, blocks_y, 1)
+          threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
+      [enc endEncoding];
+      const std::uint64_t sig = ctx_->next_ticket();
+      [cb encodeSignalEvent:ctx_->impl()->timeline value:sig];
+      [cb commit];
+      ctx_->impl()->last_submitted = sig;
+      slot.cb = RetainedObj((__bridge_retained void*)cb);
+      slot.blocks = blocks;
+      slot.blocks_x = blocks_x;
+      slot.levels = pair_levels_;
+      slot.area = static_cast<double>(w) * static_cast<double>(h);
+      return {};
+    }
+  }
+
+  std::expected<PairScores, Refusal> pair_read(PairSlot& slot) {
+    if (slot.sums_buf.ptr == nullptr || slot.scores_buf.ptr == nullptr || slot.worst_buf.ptr == nullptr) {
+      return refuse(RefusalCode::SequenceOrder, "metal pair_read: measurement never started");
+    }
+    @autoreleasepool {
+      wait_slot_cb(slot.cb);
+      const auto* sums = static_cast<const float*>([slot.sums_buf.as_buffer() contents]);
+      const auto* scores = static_cast<const std::uint32_t*>([slot.scores_buf.as_buffer() contents]);
+      double total = 0.0;
+      for (std::uint32_t i = 0; i < slot.blocks; ++i) total += static_cast<double>(sums[i]);
+      const std::uint32_t worst = *static_cast<const std::uint32_t*>([slot.worst_buf.as_buffer() contents]);
+      std::vector<std::uint32_t> blocks(scores, scores + slot.blocks);
+      return PairScores{.scene_score = kernels::pair_scene_score(total, slot.levels, slot.area),
+                        .worst_block = worst,
+                        .identical = total == 0.0,
+                        .blocks = std::move(blocks),
+                        .blocks_x = slot.blocks_x};
+    }
+  }
+
   MetalContext* ctx_;
   VulkanRingBridge* vk_ring_ = nullptr;
   RetainedObj ring_stage_buf_;
   std::size_t ring_stage_bytes_ = 0;
+  float pair_levels_ = 219.0F;
+  kernels::Coefficients pair_k_ = kernels::coefficients(kernels::Matrix::Bt709);
+  std::array<PairSlot, kPendingReadbacks + 1> pair_slots_;
+  std::array<FlowSlot, kPendingReadbacks> flow_slots_;
+  std::array<StatsSlot, kPendingReadbacks> stats_slots_;
+  std::uint64_t pair_tickets_ = 0;
+  std::uint64_t flow_tickets_ = 0;
+  std::uint64_t stats_tickets_ = 0;
 };
 
 class MetalBackendImpl final : public Backend {

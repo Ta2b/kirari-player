@@ -56,6 +56,7 @@ target_compile_definitions(kirari_backend_metal PRIVATE VK_NO_PROTOTYPES)
 target_include_directories(kirari_backend_metal PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_metal PRIVATE
   kirari::gpu
+  kirari::kernels
   kirari::lower
   kirari::core
   kirari::core_log
