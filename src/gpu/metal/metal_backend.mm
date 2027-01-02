@@ -37,12 +37,16 @@
 #include "kernels/ref/half.h"
 #include "kernels/spec/color.h"
 #include "kernels/spec/detect.h"
+#include "kernels/spec/drba_fused.h"
 #include "kernels/spec/frame_stats.h"
 #include "kernels/spec/rife.h"
+#include "kernels/spec/rife_fused.h"
 #include "kernels/spec/warp.h"
 #include "lower/import.h"
 #include "lower/ir.h"
 #include "lower/passes.h"
+#include "onnx/drba_split.h"
+#include "onnx/rife_split.h"
 #include "lower/shape.h"
 
 namespace kirari::gpu::metal {
@@ -167,6 +171,33 @@ struct Conv1x1Params {
 };
 struct BinaryVec4Params {
   std::uint32_t count, op;
+};
+struct DrbaReduceParams {
+  std::uint32_t src_h, src_w, dst_h, dst_w, src_plane_off;
+};
+struct DrbaPrepX0Params {
+  std::uint32_t full_h, full_w, enc_h, enc_w, out_h, out_w;
+};
+struct DrbaStepGlueParams {
+  std::uint32_t full_h, full_w, enc_h, enc_w, out_h, out_w, y_h, y_w;
+};
+struct DrbaFinishParams {
+  std::uint32_t full_h, full_w, y_h, y_w, motion;
+};
+struct RifePrepX0Params {
+  std::uint32_t full_h, full_w, out_h, out_w;
+};
+struct RifeAccumFlowParams {
+  std::uint32_t full_h, full_w, y_h, y_w;
+  float scale;
+  std::uint32_t reset;
+};
+struct RifeStepGlueParams {
+  std::uint32_t full_h, full_w, out_h, out_w, y_h, y_w;
+  float reduce;
+};
+struct RifeFinishParams {
+  std::uint32_t full_h, full_w, y_h, y_w, motion, cubic;
 };
 struct DepthwiseParams {
   std::uint32_t h_in, w_in, h_out, w_out, channels, kh, kw, sh, sw, dh, dw, pt, pl, act;
@@ -3227,23 +3258,88 @@ class MetalBackendImpl final : public Backend {
                                      : (node.op == lower::OpKind::Sub
                                             ? 1u
                                             : (node.op == lower::OpKind::Mul ? 2u : 3u));
-        BinaryParams bp{};
-        if (!fill_binary_params(out_t.dims, a_t.dims, b_t.dims, op, bp)) {
-          return refuse(RefusalCode::ShapeInvalid, "metal load: binary op supports rank <= 6");
+        const bool same_shape = (a_t.dims == b_t.dims && a_t.dims == out_t.dims);
+        auto ait = nhwc_buf.find(a_tid);
+        auto bit = nhwc_buf.find(b_tid);
+        const bool both_nhwc = same_shape && a_t.dims.size() == 4 && ait != nhwc_buf.end() &&
+                               bit != nhwc_buf.end() && ait->second.buf != nullptr &&
+                               bit->second.buf != nullptr && ait->second.c_pad == bit->second.c_pad &&
+                               (op != 3u || ait->second.c_pad == static_cast<std::uint32_t>(out_t.dims[1]));
+        if (both_nhwc) {
+          const auto n = static_cast<std::uint32_t>(out_t.dims[0]);
+          const auto c_real = static_cast<std::uint32_t>(out_t.dims[1]);
+          const auto h = static_cast<std::uint32_t>(out_t.dims[2]);
+          const auto w = static_cast<std::uint32_t>(out_t.dims[3]);
+          const std::uint32_t c_pad = ait->second.c_pad;
+          const std::uint32_t count = n * h * w * c_pad;
+          void* y_nhwc = retain_buf(nullptr, static_cast<std::size_t>(count) * 2);
+          BinaryVec4Params bp4{count, op};
+          push_dispatch(
+              DispatchNode{.kernel = "binary_vec4_f16",
+                           .buffers = {ait->second.buf, bit->second.buf, y_nhwc},
+                           .offsets = {0, 0, 0},
+                           .params = pack_bytes(bp4),
+                           .grid_x = div_up(count, 4u),
+                           .grid_y = 1,
+                           .grid_z = 1,
+                           .tg_x = 256,
+                           .tg_y = 1,
+                           .tg_z = 1,
+                           .use_threads_dispatch = true},
+              {});
+          nhwc_buf[out_tid] = NhwcSlot{y_nhwc, c_pad};
+          if (needs_nchw[out_tid]) {
+            LayoutParams ly{n, c_real, c_pad, h, w, 0};
+            push_dispatch(
+                DispatchNode{.kernel = "layout_convert_f16",
+                             .buffers = {y_nhwc, get_buf(out_tid)},
+                             .offsets = {0, 0},
+                             .params = pack_bytes(ly),
+                             .grid_x = w,
+                             .grid_y = h,
+                             .grid_z = n * c_real,
+                             .tg_x = 16,
+                             .tg_y = 16,
+                             .tg_z = 1,
+                             .use_threads_dispatch = true},
+                {lower::kNoTensor, out_tid});
+          }
+        } else if (same_shape) {
+          std::uint32_t count = 1;
+          for (auto d : out_t.dims) count *= static_cast<std::uint32_t>(std::max<std::int64_t>(d, 1));
+          BinaryVec4Params bp4{count, op};
+          push_dispatch(
+              DispatchNode{.kernel = "binary_vec4_f16",
+                           .buffers = {get_buf(a_tid), get_buf(b_tid), get_buf(out_tid)},
+                           .offsets = {0, 0, 0},
+                           .params = pack_bytes(bp4),
+                           .grid_x = div_up(count, 4u),
+                           .grid_y = 1,
+                           .grid_z = 1,
+                           .tg_x = 256,
+                           .tg_y = 1,
+                           .tg_z = 1,
+                           .use_threads_dispatch = true},
+              {a_tid, b_tid, out_tid});
+        } else {
+          BinaryParams bp{};
+          if (!fill_binary_params(out_t.dims, a_t.dims, b_t.dims, op, bp)) {
+            return refuse(RefusalCode::ShapeInvalid, "metal load: binary op supports rank <= 6");
+          }
+          push_dispatch(
+              DispatchNode{.kernel = "binary_f16",
+                           .buffers = {get_buf(a_tid), get_buf(b_tid), get_buf(out_tid)},
+                           .offsets = {0, 0, 0},
+                           .params = pack_bytes(bp),
+                           .grid_x = bp.count,
+                           .grid_y = 1,
+                           .grid_z = 1,
+                           .tg_x = 256,
+                           .tg_y = 1,
+                           .tg_z = 1,
+                           .use_threads_dispatch = true},
+              {a_tid, b_tid, out_tid});
         }
-        push_dispatch(
-            DispatchNode{.kernel = "binary_f16",
-                         .buffers = {get_buf(a_tid), get_buf(b_tid), get_buf(out_tid)},
-                         .offsets = {0, 0, 0},
-                         .params = pack_bytes(bp),
-                         .grid_x = bp.count,
-                         .grid_y = 1,
-                         .grid_z = 1,
-                         .tg_x = 256,
-                         .tg_y = 1,
-                         .tg_z = 1,
-                         .use_threads_dispatch = true},
-            {a_tid, b_tid, out_tid});
       } else if (node.op == lower::OpKind::Relu || node.op == lower::OpKind::LeakyRelu ||
                  node.op == lower::OpKind::Sigmoid || node.op == lower::OpKind::Tanh) {
         const auto a_tid = node.inputs[0];
@@ -3259,20 +3355,62 @@ class MetalBackendImpl final : public Backend {
         } else if (node.op == lower::OpKind::Tanh) {
           op = 6u;
         }
-        ElementwiseParams ep{count, op, alpha};
-        push_dispatch(
-            DispatchNode{.kernel = "elementwise_f16",
-                         .buffers = {get_buf(a_tid), dummy, get_buf(out_tid)},
-                         .offsets = {0, 0, 0},
-                         .params = pack_bytes(ep),
-                         .grid_x = count,
-                         .grid_y = 1,
-                         .grid_z = 1,
-                         .tg_x = 256,
-                         .tg_y = 1,
-                         .tg_z = 1,
-                         .use_threads_dispatch = true},
-            {a_tid, lower::kNoTensor, out_tid});
+        auto ait = nhwc_buf.find(a_tid);
+        if (out_t.dims.size() == 4 && ait != nhwc_buf.end() && ait->second.buf != nullptr) {
+          const auto n = static_cast<std::uint32_t>(out_t.dims[0]);
+          const auto c_real = static_cast<std::uint32_t>(out_t.dims[1]);
+          const auto h = static_cast<std::uint32_t>(out_t.dims[2]);
+          const auto w = static_cast<std::uint32_t>(out_t.dims[3]);
+          const std::uint32_t c_pad = ait->second.c_pad;
+          const std::uint32_t nhwc_count = n * h * w * c_pad;
+          void* y_nhwc = retain_buf(nullptr, static_cast<std::size_t>(nhwc_count) * 2);
+          ElementwiseParams ep{nhwc_count, op, alpha};
+          push_dispatch(
+              DispatchNode{.kernel = "elementwise_vec4_f16",
+                           .buffers = {ait->second.buf, dummy, y_nhwc},
+                           .offsets = {0, 0, 0},
+                           .params = pack_bytes(ep),
+                           .grid_x = div_up(nhwc_count, 4u),
+                           .grid_y = 1,
+                           .grid_z = 1,
+                           .tg_x = 256,
+                           .tg_y = 1,
+                           .tg_z = 1,
+                           .use_threads_dispatch = true},
+              {});
+          nhwc_buf[out_tid] = NhwcSlot{y_nhwc, c_pad};
+          if (needs_nchw[out_tid]) {
+            LayoutParams ly{n, c_real, c_pad, h, w, 0};
+            push_dispatch(
+                DispatchNode{.kernel = "layout_convert_f16",
+                             .buffers = {y_nhwc, get_buf(out_tid)},
+                             .offsets = {0, 0},
+                             .params = pack_bytes(ly),
+                             .grid_x = w,
+                             .grid_y = h,
+                             .grid_z = n * c_real,
+                             .tg_x = 16,
+                             .tg_y = 16,
+                             .tg_z = 1,
+                             .use_threads_dispatch = true},
+                {lower::kNoTensor, out_tid});
+          }
+        } else {
+          ElementwiseParams ep{count, op, alpha};
+          push_dispatch(
+              DispatchNode{.kernel = "elementwise_vec4_f16",
+                           .buffers = {get_buf(a_tid), dummy, get_buf(out_tid)},
+                           .offsets = {0, 0, 0},
+                           .params = pack_bytes(ep),
+                           .grid_x = div_up(count, 4u),
+                           .grid_y = 1,
+                           .grid_z = 1,
+                           .tg_x = 256,
+                           .tg_y = 1,
+                           .tg_z = 1,
+                           .use_threads_dispatch = true},
+              {a_tid, lower::kNoTensor, out_tid});
+        }
       } else if (node.op == lower::OpKind::Abs || node.op == lower::OpKind::Neg ||
                  node.op == lower::OpKind::Clip || node.op == lower::OpKind::Reciprocal ||
                  node.op == lower::OpKind::Sin || node.op == lower::OpKind::Cos ||

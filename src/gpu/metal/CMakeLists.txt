@@ -16,7 +16,8 @@ set(metal_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/kernels/winograd_f16.metal"
     "${CMAKE_CURRENT_SOURCE_DIR}/kernels/ops_f16.metal"
     "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv_extra_f16.metal"
-    "${CMAKE_CURRENT_SOURCE_DIR}/kernels/io_f16.metal")
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernels/io_f16.metal"
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernels/fused_glue_f16.metal")
 
 set(metal_airs "")
 foreach(shader IN LISTS metal_shaders)
@@ -59,6 +60,7 @@ target_link_libraries(kirari_backend_metal PRIVATE
   kirari::gpu
   kirari::kernels
   kirari::lower
+  kirari::onnx
   kirari::core
   kirari::core_log
   kirari::dep::vulkan
