@@ -5,6 +5,10 @@ add_subdirectory(span_fp8)
 if(KIRARI_WITH_CUDA)
   add_subdirectory(nvidia)
 endif()
+option(KIRARI_WITH_METAL "Build native Metal 3/4 backend on Apple Silicon" OFF)
+if(APPLE AND KIRARI_WITH_METAL)
+  add_subdirectory(metal)
+endif()
 
 kirari_add_module(gpu DEPS kirari::core kirari::core_log kirari::kernels)
 

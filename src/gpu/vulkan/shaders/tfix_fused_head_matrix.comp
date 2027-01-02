@@ -36,11 +36,11 @@ layout(local_size_x = 128) in;  // subgroups of 32, required by the host
 layout(constant_id = 1) const int BATCH = 6;     // supports of a launch, from s.support on
 layout(constant_id = 2) const uint B_COLS = 0u;  // 1: the tiles of the weights stored in columns
 
-layout(std430, binding = 0) readonly buffer Input { uvec4 v[]; } given;  // kernels::kTfixOwnHead
+layout(std430, binding = 0) readonly restrict buffer Input { uvec4 v[]; } given;  // kernels::kTfixOwnHead
 // Tiles of 16 × 16. Of the first two layers, [layer][outputs / 16][point of the columns][point of the rows]
 // [inputs / 16]; of the last one, [inputs / 16], a tap of row dy and column dx in the output 4 dx + dy; then the
 // biases, [layer][outputs / 16], the same row sixteen times.
-layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
+layout(std430, binding = 1) readonly restrict buffer Weights { float16_t v[]; } weights;
 layout(std430, binding = 2) readonly buffer Numbers { float slope, bias; } numbers;  // bias: the last layer's
 const uint kHeld = 32u, kLast = 4u * kHeld, kBiases = kLast + 2u;
 

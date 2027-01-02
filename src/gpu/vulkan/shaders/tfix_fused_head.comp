@@ -23,9 +23,9 @@ layout(local_size_x = 192) in;
 
 layout(constant_id = 1) const int BATCH = 6;  // supports of a launch, from s.support on
 
-layout(std430, binding = 0) readonly buffer Input { uvec4 v[]; } given;              // kernels::kTfixOwnHead
-layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;          // of each lane, then `last`
-layout(std430, binding = 2) readonly buffer Numbers { float slope, bias; } numbers;  // bias: the last layer's
+layout(std430, binding = 0) readonly restrict buffer Input { uvec4 v[]; } given;              // kernels::kTfixOwnHead
+layout(std430, binding = 1) readonly restrict buffer Weights { uvec4 v[]; } weights;          // of each lane, then `last`
+layout(std430, binding = 2) readonly restrict buffer Numbers { float slope, bias; } numbers;  // bias: the last layer's
 
 const int kUseful = 26;             // columns of a strip
 const int kFirst = 8, kSecond = 7;  // cells of four columns that a layer computes, to have those of the next
@@ -147,16 +147,19 @@ void clear_outside(inout uvec4 v[6], Place p, int x0) {
   }
 }
 
-// The input of the first layer, for a cell and a pack.
-void take_input(int to, int who, Place p) {
+// The input of the first layer, for a cell and a pack. Split so global loads overlap Layer 2 FMAs.
+void load_input(int who, Place p, out uvec4 v[6]) {
   const int cell = who / kPacks, g = who % kPacks, width = s.lw[2], height = s.lh[2];
   const int x0 = p.strip * kUseful - 3 + 4 * cell;
   const int support = min(p.support, BATCH - 1), row = (support * height + min(p.row, height - 1)) * width;
-  uvec4 v[6];
   [[unroll]] for (int x = 0; x < 6; ++x) {
     v[x] = given.v[s.conf_in / 8u + uint((row + clamp(x0 + x, 0, width - 1)) * 3 + min(g, 2))];
     if (g == 3) v[x] = uvec4(packFloat2x16(f16vec2(kTime[s.support + support], 0.0)), 0u, 0u, 0u);
   }
+}
+void store_input(int to, int who, Place p, inout uvec4 v[6]) {
+  const int cell = who / kPacks, g = who % kPacks;
+  const int x0 = p.strip * kUseful - 3 + 4 * cell;
   clear_outside(v, p, x0);
   to_points(v);
   [[unroll]] for (int i = 0; i < kPoints; ++i)
@@ -271,9 +274,12 @@ void main() {
   for (int t = 0; t < count + kOutput; ++t) {
     const int to = t & 1, from = 1 - to;
     if (second) {
+      uvec4 in_v[6];
+      if (lane < kLayer + kFirst * kPacks)
+        load_input(lane - kLayer, p, in_v);
       KIRARI_MULTIPLY(columns2, sums2, kSecond, 32)
       if (lane < kLayer + kFirst * kPacks)
-        take_input(to, lane - kLayer, p);
+        store_input(to, lane - kLayer, p, in_v);
       else if (lane >= kLayer + 32 && lane < kLayer + 32 + kUseful && t >= kOutput)
         give_output(from, lane - kLayer - 32, p);
     } else {

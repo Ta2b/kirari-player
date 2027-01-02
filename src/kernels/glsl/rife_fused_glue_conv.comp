@@ -14,11 +14,11 @@ layout(local_size_x = 256) in;
 // Output channels of the Conv: 16 or 32.
 layout(constant_id = 3) const uint COUT = 16;
 
-layout(std430, binding = 1) writeonly buffer Out { uvec2 v[]; } head;  // COUT / 4 8-byte words per pixel
+layout(std430, binding = 1) writeonly restrict buffer Out { uvec2 v[]; } head;  // COUT / 4 8-byte words per pixel
 // [tap][pair of input channels][output]: the weights of the pair (rife_glue_conv_params).
-layout(std430, binding = 2) readonly buffer Weights { uvec4 v[]; } weights;
+layout(std430, binding = 2) readonly restrict buffer Weights { uvec4 v[]; } weights;
 // The bias, then the LeakyRelu's negative slope.
-layout(std430, binding = 3) readonly buffer Bias { vec4 v[]; } bias;
+layout(std430, binding = 3) readonly restrict buffer Bias { vec4 v[]; } bias;
 #define KIRARI_SAMPLED_AT 4
 #include "rife_fused_glue.glsl"
 

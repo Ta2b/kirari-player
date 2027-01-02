@@ -44,8 +44,8 @@ layout(std430, binding = 4) writeonly restrict buffer Dst { uvec2 v[]; } dst;
 layout(std430, binding = 5) readonly restrict buffer Residual { uvec2 v[]; } res;
 layout(std430, binding = 6) readonly restrict buffer Slope { float v[]; } slope;
 
-shared uvec4 x_lds[24];
-shared float x_scale[24];
+shared uvec4 x_lds[48];
+shared float x_scale[48];
 
 float activate(float v, uint oc) {
   if (ACT == 1u) return max(v, 0.0);
@@ -123,17 +123,19 @@ void main() {
   float acc0[4] = float[4](0.0, 0.0, 0.0, 0.0);
   float acc1[4] = float[4](0.0, 0.0, 0.0, 0.0);
 
+  uint buf = 0u;
   for (uint ic = 0u; ic < tiles_c; ++ic) {
     for (uint kh = 0u; kh < KH; ++kh) {
       const uint ih = y * SH + kh * DH - PT;
       const bool row_ok = ih < HIN;
       if (SW == 1u && DW == 1u && KW <= 7u) {
+        const uint base_lds = buf * 24u;
         const uint span = 16u + KW - 1u;
-        if (lane < span) load_quant_pixel(lane, n, ih, x0 + lane - PL, ic, tiles_c, row_ok);
+        if (lane < span) load_quant_pixel(base_lds + lane, n, ih, x0 + lane - PL, ic, tiles_c, row_ok);
         barrier();
         [[unroll]] for (uint kw = 0u; kw < KW; ++kw) {
-          const uvec4 xv = x_lds[pixel + kw];
-          const float xs = x_scale[pixel + kw];
+          const uvec4 xv = x_lds[base_lds + pixel + kw];
+          const float xs = x_scale[base_lds + pixel + kw];
           const uint tap = kh * KW + kw;
           {
             const uint w_base = ((oc_tile0 * tiles_c + ic) * taps + tap) * 16u + oc_group * 4u;
@@ -158,13 +160,14 @@ void main() {
             }
           }
         }
-        barrier();
+        buf ^= 1u;
       } else {
         for (uint kw = 0u; kw < KW; ++kw) {
-          if (lane < 16u) load_quant_pixel(lane, n, ih, (x0 + lane) * SW + kw * DW - PL, ic, tiles_c, row_ok);
+          const uint base_lds = buf * 24u;
+          if (lane < 16u) load_quant_pixel(base_lds + lane, n, ih, (x0 + lane) * SW + kw * DW - PL, ic, tiles_c, row_ok);
           barrier();
-          const uvec4 xv = x_lds[pixel];
-          const float xs = x_scale[pixel];
+          const uvec4 xv = x_lds[base_lds + pixel];
+          const float xs = x_scale[base_lds + pixel];
           const uint tap = kh * KW + kw;
           {
             const uint w_base = ((oc_tile0 * tiles_c + ic) * taps + tap) * 16u + oc_group * 4u;
@@ -188,7 +191,7 @@ void main() {
               acc1[c] = fma(float(s), xs, acc1[c]);
             }
           }
-          barrier();
+          buf ^= 1u;
         }
       }
     }

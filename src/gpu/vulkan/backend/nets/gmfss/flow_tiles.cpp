@@ -205,20 +205,30 @@ Halves mlp_blocks(const onnx::GmflowMlpLayer& layer) {
 
 Halves mlp_byte_blocks(const onnx::GmflowMlpLayer& layer) {
   constexpr std::size_t kHidden = kTiledHidden;
-  constexpr std::size_t kSliceLines = 420;  // 256 W1 + 128 W2 + 4 scale_w1 + 32 scale_w2 (uvec4 lines)
+  constexpr std::size_t kSliceLines = 424;  // 256 W1 + 128 W2 + 4 scale_w1_tok + 4 scale_w1_msg + 32 scale_w2
   Halves out;
   out.reserve((kHidden / kSide * kSliceLines + 32) * 8);
   for (std::size_t unit = 0; unit < kHidden; unit += kSide) {
-    std::array<float, kSide> scale_w1{}, inv_w1{};
+    std::array<float, kSide> scale_w1_tok{}, inv_w1_tok{};
+    std::array<float, kSide> scale_w1_msg{}, inv_w1_msg{};
     for (std::size_t r = 0; r < kSide; ++r) {
-      float max_abs = 1.0F / 256.0F;
+      float max_t = 1.0F / 256.0F;
+      float max_m = 1.0F / 256.0F;
       const std::size_t base = (unit + r) * 2 * kChannels;
-      for (std::size_t c = 0; c < 2 * kChannels; ++c) max_abs = std::max(max_abs, std::abs(layer.w1[base + c]));
-      scale_w1[r] = max_abs / 127.0F;
-      inv_w1[r] = 127.0F / max_abs;
+      for (std::size_t c = 0; c < kChannels; ++c) max_t = std::max(max_t, std::abs(layer.w1[base + c]));
+      for (std::size_t c = kChannels; c < 2 * kChannels; ++c)
+        max_m = std::max(max_m, std::abs(layer.w1[base + c]));
+      scale_w1_tok[r] = max_t / 127.0F;
+      inv_w1_tok[r] = 127.0F / max_t;
+      scale_w1_msg[r] = max_m / 127.0F;
+      inv_w1_msg[r] = 127.0F / max_m;
     }
-    for (std::size_t i = 0; i < 2 * kChannels; i += kSide)
-      put_byte_block(out, inv_w1, [&](std::size_t row, std::size_t column) {
+    for (std::size_t i = 0; i < kChannels; i += kSide)
+      put_byte_block(out, inv_w1_tok, [&](std::size_t row, std::size_t column) {
+        return layer.w1[(unit + row) * 2 * kChannels + i + column];
+      });
+    for (std::size_t i = kChannels; i < 2 * kChannels; i += kSide)
+      put_byte_block(out, inv_w1_msg, [&](std::size_t row, std::size_t column) {
         return layer.w1[(unit + row) * 2 * kChannels + i + column];
       });
     std::array<float, kChannels> scale_w2{}, inv_w2{};
@@ -236,7 +246,8 @@ Halves mlp_byte_blocks(const onnx::GmflowMlpLayer& layer) {
         return layer.w2[(o + row) * kHidden + unit + column];
       });
     }
-    put_floats(out, scale_w1);
+    put_floats(out, scale_w1_tok);
+    put_floats(out, scale_w1_msg);
     put_floats(out, scale_w2);
   }
   put_values(out, layer.gamma);
