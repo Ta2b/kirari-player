@@ -101,11 +101,14 @@ TEST_CASE("Chain verdict: a wrong network refuses the chain, and the refusal is 
   CHECK(first.refused_index == 1U);
   CHECK(bench.reference_calls == 1);  // one reference instance for both networks
   CHECK(bench.native_calls == 2);
-  // Kept: the next opening runs nothing, even with the check turned off.
-  const ChainJudgement again = judge_networks(bench.file, bench.networks, false, runs);
+  // Check enabled: reads the cached refusal without running anything again.
+  const ChainJudgement again = judge_networks(bench.file, bench.networks, true, runs);
   CHECK(again.check == KernelCheck::Refused);
   CHECK(again.networks[1].cached);
   CHECK(again.refused_index == 1U);
+  // Check disabled: ignores cached refusals and skips judging entirely.
+  const ChainJudgement disabled = judge_networks(bench.file, bench.networks, false, runs);
+  CHECK(disabled.check == KernelCheck::Skipped);
   CHECK(bench.reference_calls == 1);
   CHECK(bench.native_calls == 2);
 }

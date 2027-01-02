@@ -145,6 +145,8 @@ ChainJudgement judge_networks(const std::filesystem::path& file, std::span<const
                               bool enabled, const VerdictRuns& runs, std::time_t now) {
   ChainJudgement result;
   result.networks.resize(networks.size());
+  // When kernel checks are disabled, do not read or enforce cached refusals.
+  if (!enabled) return concluded(std::move(result));
   const std::vector<std::size_t> pending = read_kept(file, networks, now, result);
   // A verdict that cannot be written is only redone at the next opening: said in the log, not a refusal.
   const auto keep = [&](std::size_t i, const KernelVerdictRecord& record) {
@@ -152,8 +154,7 @@ ChainJudgement judge_networks(const std::filesystem::path& file, std::span<const
     if (auto kept = keep_verdict(file, networks[i].key, record); !kept && result.not_kept.empty())
       result.not_kept = kept.error().detail;
   };
-  // A kept refusal is an image known to be wrong: it is not served again, whatever the setting.
-  if (!result.refused.empty() || pending.empty() || !enabled) return concluded(std::move(result));
+  if (!result.refused.empty() || pending.empty()) return concluded(std::move(result));
 
   auto references = runs.reference(pending);
   if (!references || references->size() != pending.size()) {

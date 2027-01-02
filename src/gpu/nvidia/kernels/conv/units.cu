@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -16,7 +15,6 @@
 #include "gpu/nvidia/kernels/conv/across_layer.cuh"
 #include "gpu/nvidia/kernels/conv/image.cuh"
 #include "gpu/nvidia/kernels/conv/net.h"
-#include "gpu/nvidia/kernels/conv/quant_i8.h"
 #include "gpu/nvidia/kernels/conv/strip.cuh"
 #include "gpu/nvidia/kernels/conv/winograd_double.cuh"
 #include "gpu/nvidia/kernels/conv/winograd_layer.cuh"
@@ -435,140 +433,6 @@ bool strip_int8_supported() {
   return major >= 8;
 }
 
-bool fp8_supported() {
-  int device = 0, major = 0, minor = 0;
-  if (cudaGetDevice(&device) != cudaSuccess ||
-      cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) != cudaSuccess ||
-      cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device) != cudaSuccess) {
-    static_cast<void>(cudaGetLastError());
-    return false;
-  }
-  return major > 8 || (major == 8 && minor >= 9);
-}
-
-// IEEE-754 float32 to finite FP8 E4M3 (max 448.0, round-to-nearest-even) for host weight packing.
-std::uint8_t float_to_e4m3(float x) {
-  std::uint32_t bits = 0;
-  std::memcpy(&bits, &x, sizeof(bits));
-  const auto sign = static_cast<std::uint8_t>((bits >> 24U) & 0x80U);
-  const float ax = std::fabs(x);
-  if (!(ax > 0.0F)) return sign;
-  if (ax >= 448.0F) return static_cast<std::uint8_t>(sign | 0x7EU);
-  const int exp = static_cast<int>((bits >> 23U) & 0xFFU) - 127;
-  const std::uint32_t mant = bits & 0x7FFFFFU;
-  if (exp < -6) {
-    // Subnormal E4M3: value = (m / 8) * 2^-6 = m * 2^-9.
-    const int m = std::clamp(static_cast<int>(std::nearbyint(ax * 512.0F)), 0, 7);
-    return static_cast<std::uint8_t>(sign | static_cast<std::uint8_t>(m));
-  }
-  const int e = exp + 7;
-  const std::uint32_t top = mant >> 20U;
-  const std::uint32_t rem = mant & 0xFFFFFU;
-  const bool round_up = rem > 0x80000U || (rem == 0x80000U && (top & 1U) != 0U);
-  std::uint32_t m = top + (round_up ? 1U : 0U);
-  int ef = e;
-  if (m == 8U) {
-    m = 0U;
-    ++ef;
-  }
-  if (ef > 15 || (ef == 15 && m > 6U)) return static_cast<std::uint8_t>(sign | 0x7EU);
-  return static_cast<std::uint8_t>(sign | static_cast<std::uint8_t>((ef << 3) | static_cast<int>(m)));
-}
-
-// Fallback Unit routed through conv_nhwc16_fp8_f16 (sm_89+) or conv_nhwc16_i8_f16 (sm_80+).
-class DirectQuant final : public Loaded {
- public:
-  DirectQuant(const Conv& c, bool use_fp8)
-      : kind_(c.kind),
-        cin_(c.cin),
-        cout_(c.cout),
-        ih_(c.ih),
-        iw_(c.iw),
-        ow_(c.ow),
-        use_fp8_(use_fp8) {}
-
-  bool load(const Conv& c, cudaStream_t stream, std::string& error) {
-    const int tiles_o = cout_ / 16;
-    const int tiles_c = cin_ / 16;
-    std::vector<float> scales(static_cast<std::size_t>(cout_), 1.0F);
-    std::vector<std::uint8_t> packed(static_cast<std::size_t>(tiles_o * tiles_c * 9 * 256), 0U);
-    for (int oc = 0; oc < cout_; ++oc) {
-      float max_abs = 1.0F / 256.0F;
-      for (int t = 0; t < 9; ++t)
-        for (int ic = 0; ic < cin_; ++ic) max_abs = std::max(max_abs, std::fabs(value(c, oc, t, ic)));
-      scales[static_cast<std::size_t>(oc)] = use_fp8_ ? (max_abs / 448.0F) : (max_abs / 127.0F);
-    }
-    for (int ot = 0; ot < tiles_o; ++ot) {
-      for (int ic = 0; ic < tiles_c; ++ic) {
-        for (int t = 0; t < 9; ++t) {
-          const auto dst_tile = static_cast<std::size_t>(((ot * tiles_c + ic) * 9 + t) * 256);
-          for (int r = 0; r < 16; ++r) {
-            const int oc = ot * 16 + r;
-            const float inv = 1.0F / scales[static_cast<std::size_t>(oc)];
-            for (int col = 0; col < 16; ++col) {
-              const float v = value(c, oc, t, ic * 16 + col) * inv;
-              packed[dst_tile + static_cast<std::size_t>(r * 16 + col)] =
-                  use_fp8_ ? float_to_e4m3(v)
-                           : static_cast<std::uint8_t>(static_cast<std::int8_t>(
-                                 std::clamp<int>(static_cast<int>(std::lround(v)), -127, 127)));
-            }
-          }
-        }
-      }
-    }
-    if (!Loaded::load(weights_, packed, stream, error) || !Loaded::load(scales_, scales, stream, error) ||
-        !load_bias(c, cout_, stream, error))
-      return false;
-    return true;
-  }
-
-  Reach reach() const override { return kind_ == Kind::kHalf ? Reach::kHalf : Reach::kSame; }
-  bands::Cost cost() const override {
-    const int oh = kind_ == Kind::kHalf ? ih_ / 2 : ih_;
-    return {.launches = 1,
-            .pieces = 1,
-            .high = 1,
-            .across = (ow_ + 15) / 16,
-            .tile = static_cast<double>(oh) * (cin_ / 16.0) * (cout_ / 16.0),
-            .start = 2500.0};
-  }
-  void launch(cudaStream_t stream, const Place& from, const Place* /*more*/, const Place& to,
-              bands::Rows rows) const override {
-    const int stride = kind_ == Kind::kHalf ? 2 : 1;
-    ConvI8Params p;
-    p.n = 1;
-    p.h_in = ih_;
-    p.w_in = iw_;
-    p.h_out = rows.count();
-    p.w_out = ow_;
-    p.c_in = cin_;
-    p.c_out = cout_;
-    p.kh = 3;
-    p.kw = 3;
-    p.sh = stride;
-    p.sw = stride;
-    p.pt = 1;
-    p.pl = 1;
-    void* y = to.data + static_cast<std::size_t>(rows.from) * static_cast<std::size_t>(to.at.row);
-    if (use_fp8_) {
-      static_cast<void>(conv_nhwc16_fp8_f16(from.data, weights_.as<const std::uint8_t>(),
-                                            scales_.as<const float>(), bias_.as<const float>(), nullptr,
-                                            nullptr, y, p, stream));
-    } else {
-      static_cast<void>(conv_nhwc16_i8_f16(from.data, weights_.as<const std::int8_t>(),
-                                           scales_.as<const float>(), bias_.as<const float>(), nullptr,
-                                           nullptr, y, p, stream));
-    }
-  }
-
- private:
-  Kind kind_;
-  int cin_, cout_, ih_, iw_, ow_;
-  bool use_fp8_;
-  DeviceBuffer weights_;
-  DeviceBuffer scales_;
-};
-
 }  // namespace
 
 std::unique_ptr<Unit> make_unit(const Conv& c, const bands::Card& card, cudaStream_t stream,
@@ -596,13 +460,6 @@ std::unique_ptr<Unit> make_unit(const Conv& c, const bands::Card& card, cudaStre
     if (is(Kind::kHalf, 128) && cout % 64 == 0)
       return int8 ? made<Strip<Reach::kHalf, 128, 64, true>>(c, sms, stream, error)
                   : made<Strip<Reach::kHalf, 128, 64, false>>(c, sms, stream, error);
-    if ((c.kind == Kind::kSame || c.kind == Kind::kHalf) && c.cin >= 64 && c.cout >= 64 &&
-        (c.cin & 15) == 0 && (c.cout & 15) == 0 && c.in_slope == 1.F && c.out_slope == 1.F && int8) {
-      const bool use_fp8 = fp8_supported() && (c.cin & 31) == 0;
-      auto unit = std::make_unique<DirectQuant>(c, use_fp8);
-      if (!unit->load(c, stream, error)) return nullptr;
-      return unit;
-    }
   }
   error = "no resident kernel for " + std::to_string(c.cin) + " inputs and " + std::to_string(c.cout) +
           " outputs";

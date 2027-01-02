@@ -441,11 +441,11 @@ inline void pack_gate_int8_64(const std::uint16_t* w, const float* bias,
       turned[static_cast<std::size_t>(o * C + i)] = v;
       peak = std::max(peak, std::abs(v));
     }
-    out_b_and_scale[static_cast<std::size_t>(C + o)] = peak > 0.F ? (peak / 127.F) : 1.F;
+    out_b_and_scale[static_cast<std::size_t>(C + order(o))] = peak > 0.F ? (peak / 127.F) : 1.F;
   }
   const auto q8 = [&](int o, int i) -> std::uint32_t {
     const float v = turned[static_cast<std::size_t>(o * C + i)] /
-                    out_b_and_scale[static_cast<std::size_t>(C + o)];
+                    out_b_and_scale[static_cast<std::size_t>(C + order(o))];
     return static_cast<std::uint8_t>(std::clamp(static_cast<long>(std::lround(v)), -127L, 127L));
   };
   out_w.clear();
@@ -454,8 +454,8 @@ inline void pack_gate_int8_64(const std::uint16_t* w, const float* bias,
     for (int n16 = 0; n16 < 4; ++n16)
       for (int lane = 0; lane < 32; ++lane) {
         const int g = lane >> 2, t = lane & 3;
-        const int o0 = n16 * 16 + 4 * (g >> 1) + (g & 1);
-        const int o1 = o0 + 2;
+        const int o0 = n16 * 16 + g;
+        const int o1 = o0 + 8;
         const int kb = k32 * 32;
         const auto p4 = [&](int o, int off) -> std::uint32_t {
           return q8(o, kb + off + 2 * t) | (q8(o, kb + off + 2 * t + 1) << 8U) |

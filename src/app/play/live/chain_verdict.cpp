@@ -532,6 +532,13 @@ std::expected<VerdictShots, Refusal> cuda_pass(const ChainEngines& c, const Judg
 ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
                                  const PlaySettings& settings) {
   if (c.backend_name != "cuda") return {};
+  const bool enabled = p.options.kernel_check && settings.kernel_check;
+  if (!enabled) {
+    log_channel("app")->info("kernel verdict: skipped (\"Check the kernels\" is off)");
+    note_report_fact("Kernel verdict", "skipped (kernel check off)");
+    p.add_notice(i18n::ui_tr("The CUDA kernels are not checked: \"Check the kernels\" is off"));
+    return {};
+  }
   if (const auto crashed = cached_verdict(p.paths.engines / kVerdictFile, crash_key(p, c));
       crashed && (crashed->state == VerdictState::Crashed || crashed->state == VerdictState::LostTwice)) {
     const bool twice = crashed->state == VerdictState::LostTwice;
@@ -604,7 +611,6 @@ ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const 
               return measure_shots(reference, shots);
             });
       }};
-  const bool enabled = p.options.kernel_check && settings.kernel_check;
   ChainJudgement result = judge_networks(p.paths.engines / kVerdictFile, networks, enabled, runs);
   log_judgement(judged, result);
   note_verdict_fact(judged, result);

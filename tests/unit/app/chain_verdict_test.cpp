@@ -173,12 +173,14 @@ TEST_CASE(
       StageFailure{.refusal = {RefusalCode::BuilderFailed, "SPAN refused"}, .stage = ChainStage::Upscale}));
   const int reference_before = reference_calls;
   const int native_before = native_calls;
-  // The next opening on this card: refused from the cache, without running anything, even check turned off.
-  for (const bool enabled : {true, false}) {
-    const ChainJudgement again = judge_networks(file, networks, enabled, runs);
-    CHECK(again.check == KernelCheck::Refused);
-    CHECK(moves_to_vulkan(again));
-  }
+  // Check enabled: refused from the cache without running anything.
+  const ChainJudgement again = judge_networks(file, networks, true, runs);
+  CHECK(again.check == KernelCheck::Refused);
+  CHECK(moves_to_vulkan(again));
+  // Check disabled: ignores cached refusals and skips judging.
+  const ChainJudgement skipped = judge_networks(file, networks, false, runs);
+  CHECK(skipped.check == KernelCheck::Skipped);
+  CHECK_FALSE(moves_to_vulkan(skipped));
   CHECK(reference_calls == reference_before);
   CHECK(native_calls == native_before);
   // A judgement that passes, or that judged nothing, keeps CUDA.

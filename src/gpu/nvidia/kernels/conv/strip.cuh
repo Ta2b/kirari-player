@@ -468,6 +468,7 @@ __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
     ptx::cp_async_wait<S::kAhead - 1>();
   else
     ptx::cp_async_wait<0>();
+  if constexpr (Int8) __syncthreads();
   worker.activate(copies, 0);
   __syncthreads();
 
@@ -490,6 +491,7 @@ __global__ void __launch_bounds__(kThreads, 1) convolution(Params p) {
       ptx::cp_async_wait<S::kAhead - 1>();
     else
       ptx::cp_async_wait<0>();
+    if constexpr (Int8) __syncthreads();
     if (s + 1 < stages) worker.activate(copies, next);
     __syncthreads();
     slot = next;

@@ -431,51 +431,8 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   return true;
 }
 
-// The chain released and moved to Vulkan after a refused verdict (chain_verdict.h): the round starts again
-// there. Without Vulkan to take it over, the refused stage goes (prepare_chain remembers it and prepares
-// the chain without it, "Retry" brings it back); a refusal no stage carries (the ingestion, a kept crash)
-// leaves the CUDA chain, said on screen.
-std::optional<StageFailure> moved_to_vulkan(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                            const ChainVerdict& refused) {
-  if (auto moved = move_chain_to_vulkan(p, init, c, refused.judgement); !moved) {
-    const auto log = log_channel("app");
-    const i18n::Translated said =
-        refused.stage
-            ? i18n::ui_tr(
-                  "Our CUDA kernels were refused on this card and Vulkan cannot take over: playing "
-                  "without the refused stage (see log)")
-            : i18n::ui_tr("Our CUDA kernels were refused on this card and Vulkan cannot take over (see log)");
-    p.add_notice(said);
-    if (refused.stage) {
-      log->warn("kernel verdict: no Vulkan to take over ({}); {} goes", moved.error().detail,
-                refused.judgement.refused);
-      return refused.stage;
-    }
-    log->warn("kernel verdict: no Vulkan to take over ({}); the CUDA chain stays", moved.error().detail);
-    return std::nullopt;
-  }
-  return moved_to_vulkan_failure();
-}
-
-// SPAN, then a refusal of its kernels already kept on this card: the other networks are not loaded under CUDA
-// for nothing.
-std::expected<bool, StageFailure> load_judged_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                                   const PlaySettings& settings) {
-  auto loaded = load_span(p, init, c, settings);
-  if (!loaded || !*loaded || !span_refusal_kept(p, init, c)) return loaded;
-  const std::string label = std::format("SPAN {}x{} (verdict kept)", c.work.width, c.work.height);
-  const ChainVerdict kept{
-      .judgement = {.check = KernelCheck::Refused, .refused = label},
-      .stage = StageFailure{
-          .refusal = {.code = RefusalCode::FeatureUnavailable,
-                      .detail = std::format("kernel verdict: {} refused, no Vulkan to take over", label)},
-          .stage = ChainStage::Upscale}};
-  if (auto moved = moved_to_vulkan(p, init, c, kept)) return std::unexpected(std::move(*moved));
-  return true;
-}
-
-// The loaded chain refused as a whole: GMFSS alone without any engine, or a native network that the verdict
-// refuses against the Vulkan reference (the chain then moves to Vulkan).
+// When kernel checks are enabled, run the verdict for diagnostics; never silently switch an explicitly
+// selected CUDA chain to Vulkan.
 std::optional<StageFailure> loaded_chain_refused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                                  const PlaySettings& settings, bool gmfss_only) {
   if (gmfss_only && !c.interpolates())
@@ -485,7 +442,10 @@ std::optional<StageFailure> loaded_chain_refused(Player& p, const gpu::BackendIn
         .error();
   const ChainVerdict judged = check_chain_kernels(p, init, c, settings);
   if (!moves_to_vulkan(judged.judgement)) return std::nullopt;
-  return moved_to_vulkan(p, init, c, judged);
+  log_channel("app")->warn("kernel verdict: {} refused, staying on CUDA as selected",
+                           judged.judgement.refused);
+  p.add_notice(i18n::ui_tr("CUDA kernel verdict warning: staying on CUDA (see log)"));
+  return std::nullopt;
 }
 
 // --- DistilDRBA ---
@@ -650,6 +610,8 @@ std::expected<BackendLibrary::Instance, StageFailure> open_backend(Player& p, co
   auto backend = run_pumped<BackendLibrary::Instance>(  // the window pumped
       "backend", [library = p.library, init] { return BackendLibrary::create(library, init); });
   if (backend) return std::move(*backend);
+  if (p.engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda)
+    return stage_refused(std::move(backend.error()), std::nullopt);
   const std::filesystem::path refused = p.library->path();
   backend = other_backend(p, init, backend.error());
   if (!backend) return stage_refused(std::move(backend.error()), std::nullopt);
@@ -730,12 +692,8 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   // one in playback: the relaunch, or the next launch, plays this chain under Vulkan instead of losing the
   // device again before any verdict.
   const KernelVerdictKey crash_at = preparation_crash_key(p, c);
-  if (preparation_crash_kept(p, crash_at)) {
-    const ChainVerdict kept{.judgement = {.check = KernelCheck::Refused,
-                                          .crashed = true,
-                                          .refused = "a device loss while loading the CUDA chain (kept)"}};
-    if (auto moved = moved_to_vulkan(p, init, c, kept)) return std::unexpected(std::move(*moved));
-  }
+  if (p.options.kernel_check && settings.kernel_check && preparation_crash_kept(p, crash_at))
+    log->warn("kernel verdict: a prior device loss while loading CUDA was recorded; staying on CUDA");
   Prepared loaded = load_engines(p, init, c, settings, wanted);
   if (!loaded) static_cast<void>(keep_preparation_loss(p, crash_at, loaded.error().refusal));
   return loaded;
@@ -747,7 +705,7 @@ Prepared load_engines(Player& p, const gpu::BackendInit& init, ChainEngines& c, 
   const bool shots_drba = wanted.shots_drba;
   const bool want_gmfss_only = wanted.gmfss_only;
   if (c.model) {
-    auto upscaled = load_judged_span(p, init, c, settings);
+    auto upscaled = load_span(p, init, c, settings);
     if (!upscaled) return std::unexpected(std::move(upscaled.error()));
     if (!*upscaled) return std::nullopt;
   }
