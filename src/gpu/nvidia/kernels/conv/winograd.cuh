@@ -427,57 +427,6 @@ struct Worker {
     }
   }
 
-  // Ada sm_89+ / Blackwell sm_120+ FP8 E4M3 (QMMA.16832.F16.E4M3) variant of multiply() for C == 64:
-  // packs pairs of k steps (k = 0,1 and k = 2,3) via cvt_f16x2_to_e4m3x2 to halve MMA instructions.
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 890
-  template <int From, int To>
-  __device__ __forceinline__ void multiply_fp8(std::uint32_t v) const {
-    static_assert(S::kInner % 2 == 0, "FP8 K=32 requires even kInner");
-    constexpr bool kApart = Own::kSums == 2;
-    const Self me = self();
-    v += static_cast<std::uint32_t>(me.warp * kOwn * S::kPlane);
-    std::uint32_t a0[4], a1[4], acc[Own::kSums][S::kOut][2];
-    const auto fetch_into = [&](std::uint32_t (&dst)[4], int q, int k) {
-      ptx::ldmatrix4(dst, v + static_cast<std::uint32_t>(S::in(me.lane & 15, 2 * k + (me.lane >> 4)) +
-                                                         q * S::kPlane));
-    };
-    const auto store = [&](int q, int np, std::uint32_t after) {
-      const auto& sums = acc[q % Own::kSums];
-      const std::uint32_t none = after & static_cast<std::uint32_t>(me.warp >> 3);
-      const std::uint32_t to = (v | none) + static_cast<std::uint32_t>(S::out(me.lane >> 2, np) +
-                                                                       (me.lane & 3) * 8 + q * S::kPlane);
-      sts64(to, sums[2 * np][0], sums[2 * np + 1][0]);
-      sts64(to + 8 * S::kLine, sums[2 * np][1], sums[2 * np + 1][1]);
-    };
-#pragma unroll
-    for (int q = From; q < To; ++q) {
-      auto& sums = acc[q % Own::kSums];
-#pragma unroll
-      for (int k = 0; k < S::kInner; k += 2) {
-        fetch_into(a0, q, k);
-        fetch_into(a1, q, k + 1);
-        const std::uint32_t af[4]{
-            ptx::cvt_f16x2_to_e4m3x2(a0[0], a0[1]),
-            ptx::cvt_f16x2_to_e4m3x2(a0[2], a0[3]),
-            ptx::cvt_f16x2_to_e4m3x2(a1[0], a1[1]),
-            ptx::cvt_f16x2_to_e4m3x2(a1[2], a1[3]),
-        };
-#pragma unroll
-        for (int nt = 0; nt < S::kOut; ++nt) {
-          if (k == 0) sums[nt][0] = sums[nt][1] = 0U;
-          const std::uint32_t bf0 = ptx::cvt_f16x2_to_e4m3x2(b[q][k][nt][0], b[q][k][nt][1]);
-          const std::uint32_t bf1 = ptx::cvt_f16x2_to_e4m3x2(b[q][k + 1][nt][0], b[q][k + 1][nt][1]);
-          ptx::mma_fp8_f16(sums[nt], af, bf0, bf1);
-          if (kApart && k == 0 && q > From && nt % 2 == 1) store(q - 1, nt / 2, sums[nt - 1][0]);
-        }
-      }
-      if (!kApart || q == To - 1)
-#pragma unroll
-        for (int np = 0; np < S::kOut / 2; ++np) store(q, np, 0U);
-    }
-  }
-#endif
-
   // --- Outputs ---
   // Where the lane finds the points of its cell, 8 bytes in each plane.
   __device__ __forceinline__ static std::uint32_t sums(std::uint32_t m, Self me) {
