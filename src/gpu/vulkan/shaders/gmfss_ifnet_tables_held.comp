@@ -11,9 +11,9 @@
 layout(local_size_x_id = 1) in;
 layout(constant_id = 0) const uint TEAMS = 2;
 
-layout(std430, binding = 0) readonly buffer Feature { uvec4 v[]; } feature;  // F in Nhwc16
-layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;  // rife_held_end_weights
-layout(std430, binding = 2) readonly buffer Bias { vec2 v[]; } bias;
+layout(std430, binding = 0) readonly restrict buffer Feature { uvec4 v[]; } feature;  // F in Nhwc16
+layout(std430, binding = 1) readonly restrict buffer Weights { uvec4 v[]; } weights;  // rife_held_end_weights
+layout(std430, binding = 2) readonly restrict buffer Bias { vec2 v[]; } bias;
 #define KIRARI_TABLES_AT 3
 #include "gmfss_ifnet_tables.glsl"
 

@@ -334,7 +334,7 @@ Displacement estimated(vec4 at_uv, float weight, float t) {
     float mm = bounded(weight, KIRARI_MASK_EPSILON, 1.0 - KIRARI_MASK_EPSILON);
     float w = slow_fade(length(at_uv.zw - at_uv.xy));
     precise float z = w * log(mm / (1.0 - mm)) + (1.0 - w) * log((1.0 - t) / t);
-    weight = 1.0 / (1.0 + exp(-z));
+    weight = 1.0 / (1.0 + exp2(-z * 1.4426950408889634));
   }
   return Displacement(at_uv, weight);
 }

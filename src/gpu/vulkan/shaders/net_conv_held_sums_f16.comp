@@ -77,8 +77,8 @@ layout(std430, binding = 0) readonly buffer SourceUnits { Unit v[]; } residual;
 // of a tile numbered as channel_in_row says.
 layout(std430, binding = 1) readonly buffer Weights { float16_t v[]; } weights;
 layout(std430, binding = 1) readonly buffer WeightLanes { uvec4 v[]; } weight_lanes;
-layout(std430, binding = 2) readonly buffer Bias { vec4 v[]; } bias;
-layout(std430, binding = 3) writeonly buffer Result { Unit v[]; } dst;
+layout(std430, binding = 2) readonly restrict buffer Bias { vec4 v[]; } bias;
+layout(std430, binding = 3) writeonly restrict buffer Result { Unit v[]; } dst;
 
 shared uvec4 scratch[WINDOW * ROW_Q];
 const uint B_COLS = 0u;

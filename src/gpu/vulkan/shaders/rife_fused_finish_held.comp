@@ -18,12 +18,12 @@ layout(local_size_x = 128) in;
 const uint SIDE = 4u;
 layout(constant_id = 0) const uint MOTION = 0;
 
-layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
-layout(std430, binding = 1) readonly buffer Feature { uvec4 v[]; } feature;  // F in Nhwc16, h/4 × w/4
-layout(std430, binding = 2) writeonly buffer Image { uint v[]; } image;      // two pixels per word
-layout(std430, binding = 3) writeonly buffer Mask { uint v[]; } mask;
-layout(std430, binding = 4) readonly buffer Weights { uvec4 v[]; } weights;  // rife_held_end_weights
-layout(std430, binding = 5) readonly buffer Bias { vec2 v[]; } bias;
+layout(std430, binding = 0) readonly restrict buffer Input { KIRARI_TENSOR v[]; } input_planes;
+layout(std430, binding = 1) readonly restrict buffer Feature { uvec4 v[]; } feature;  // F in Nhwc16, h/4 × w/4
+layout(std430, binding = 2) writeonly restrict buffer Image { uint v[]; } image;      // two pixels per word
+layout(std430, binding = 3) writeonly restrict buffer Mask { uint v[]; } mask;
+layout(std430, binding = 4) readonly restrict buffer Weights { uvec4 v[]; } weights;  // rife_held_end_weights
+layout(std430, binding = 5) readonly restrict buffer Bias { vec2 v[]; } bias;
 #define KIRARI_FLOWS_AT 6
 #include "rife_fused_flow.glsl"
 

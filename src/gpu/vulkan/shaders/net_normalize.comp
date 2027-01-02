@@ -85,20 +85,22 @@ void main() {
   float first = group_combine(lane, acc, MODE == 0u);
   float centre = MODE == 0u ? first : first / float(total);
   // Second pass: sum of the exponentials or of the squared differences.
+  const float kLog2E = 1.4426950408889634;
   acc = 0.0;
   for (uint r = lane; r < total; r += 256u) {
     uvec4 p = member(o, extent, r);
     float d = KIRARI_LOAD(src, TX, t_index(pc.x, p.x, p.y, p.z, p.w)) - centre;
-    acc += MODE == 0u ? exp(d) : d * d;
+    acc += MODE == 0u ? exp2(d * kLog2E) : d * d;
   }
   float second = group_combine(lane, acc, false);
-  float inv = 1.0 / sqrt(second / float(total) + pc.epsilon);
+  float inv = inversesqrt(second / float(total) + pc.epsilon);
+  float inv_second = MODE == 0u ? 1.0 / second : 0.0;
   for (uint r = lane; r < total; r += 256u) {
     uvec4 p = member(o, extent, r);
     float d = KIRARI_LOAD(src, TX, t_index(pc.x, p.x, p.y, p.z, p.w)) - centre;
     float v;
     if (MODE == 0u) {
-      v = exp(d) / second;
+      v = exp2(d * kLog2E) * inv_second;
     } else {
       v = d * inv * KIRARI_LOAD(scale, TS, MODE == 2u ? p[CHANNEL] : broadcast_index(pc.s, p));
       if (BIAS != 0u) v += KIRARI_LOAD(bias, TB, MODE == 2u ? p[CHANNEL] : broadcast_index(pc.b, p));

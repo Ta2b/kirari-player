@@ -18,10 +18,10 @@ layout(local_size_x_id = 1) in;
 layout(constant_id = 1) const uint LANES = 192;  // 32 for eight output channels
 layout(constant_id = 3) const uint ROUNDS = 1;
 
-layout(std430, binding = 1) buffer Kept { uint v[]; } kept;  // the sums of the images, biases included, as the output
-layout(std430, binding = 2) writeonly buffer Head { uint v[]; } head;        // Nhwc16, two channels per word
-layout(std430, binding = 3) readonly buffer Weights { uvec4 v[]; } weights;  // [four registers][invocation]
-layout(std430, binding = 4) readonly buffer Bias { float v[]; } bias;        // then the slope of the LeakyRelu
+layout(std430, binding = 1) restrict buffer Kept { uint v[]; } kept;  // the sums of the images, biases included, as the output
+layout(std430, binding = 2) writeonly restrict buffer Head { uint v[]; } head;        // Nhwc16, two channels per word
+layout(std430, binding = 3) readonly restrict buffer Weights { uvec4 v[]; } weights;  // [four registers][invocation]
+layout(std430, binding = 4) readonly restrict buffer Bias { float v[]; } bias;        // then the slope of the LeakyRelu
 #define KIRARI_SAMPLED_AT 5
 #include "drba_fused_glue.glsl"  // COLD: the part of the images
 

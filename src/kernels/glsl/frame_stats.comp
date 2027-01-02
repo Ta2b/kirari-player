@@ -79,7 +79,7 @@ float pq_inverse_eotf(float nits) {
 
 float hlg_inverse_oetf(float v) {
   if (v <= 0.5) return v * v / 3.0;
-  return (exp((v - KIRARI_HLG_C) / KIRARI_HLG_A) + KIRARI_HLG_B) / 12.0;
+  return (exp2(((v - KIRARI_HLG_C) / KIRARI_HLG_A) * 1.4426950408889634) + KIRARI_HLG_B) / 12.0;
 }
 
 // frame_nits (kernels/ref/frame_stats.cpp): the signal in cd/m², in the source's primaries.

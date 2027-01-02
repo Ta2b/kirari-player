@@ -35,8 +35,8 @@ const uint C = KIRARI_RELAY_CHANNELS;           // 64 or 48
 // two of the last 16.
 layout(std430, binding = 0) readonly buffer Source4 { uvec4 v[]; } src4;
 layout(std430, binding = 0) readonly buffer Source2 { uvec2 v[]; } src2;
-layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights;  // [product][lane]
-layout(std430, binding = 2) readonly buffer Bias { f16vec2 v[]; } bias;      // of a lane, by output matrix
+layout(std430, binding = 1) readonly restrict buffer Weights { uvec4 v[]; } weights;  // [product][lane]
+layout(std430, binding = 2) readonly restrict buffer Bias { f16vec2 v[]; } bias;      // of a lane, by output matrix
 layout(std430, binding = 3) readonly buffer Residual4 { uvec4 v[]; } res4;
 layout(std430, binding = 3) readonly buffer Residual2 { uvec2 v[]; } res2;
 layout(std430, binding = 4) buffer Dst4 { uvec4 v[]; } dst4;
