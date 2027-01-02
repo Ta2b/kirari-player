@@ -46,11 +46,12 @@ add_dependencies(kirari_backend_metal kirari_metal_lib)
 set_target_properties(kirari_backend_metal PROPERTIES
   PREFIX ""
   SUFFIX ".so"
-  OBJCXX_STANDARD 20
+  OBJCXX_STANDARD 23
   OBJCXX_STANDARD_REQUIRED ON
   POSITION_INDEPENDENT_CODE ON
   KIRARI_METALLIB "${metallib}")
 
+target_compile_options(kirari_backend_metal PRIVATE -fobjc-arc)
 target_include_directories(kirari_backend_metal PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_metal PRIVATE
   kirari::gpu

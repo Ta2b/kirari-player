@@ -305,8 +305,7 @@ kernel void layer_norm_f16(
     sg_q[sg_id] = sq;
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
-  threadgroup float mean_sh;
-  threadgroup float inv_std_sh;
+  threadgroup float tg_stats[2];
   if (tid == 0u) {
     float ts = 0.0f;
     float tq = 0.0f;
@@ -317,12 +316,12 @@ kernel void layer_norm_f16(
     const float inv_n = 1.0f / float(p.cols);
     const float m = ts * inv_n;
     const float v = max(tq * inv_n - m * m, 0.0f);
-    mean_sh = m;
-    inv_std_sh = rsqrt(v + p.eps);
+    tg_stats[0] = m;
+    tg_stats[1] = rsqrt(v + p.eps);
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
-  const float m = mean_sh;
-  const float inv_std = inv_std_sh;
+  const float m = tg_stats[0];
+  const float inv_std = tg_stats[1];
   for (uint i = tid; i < p.cols; i += 256u) {
     const float b = p.has_bias != 0u ? beta[i] : 0.0f;
     dst[base + i] = half(fma((float(src[base + i]) - m) * inv_std, gamma[i], b));

@@ -92,9 +92,11 @@ void main() {
     if (slice + 1u < kSlices) PUT((slice + 1u) & 1u)
     ASK(min(slice + 2u, kSlices - 1u))
     const uint place = (slice & 1u) * kBytePlace;
-    SCORES h_tok = SCORES(0), h_msg = SCORES(0);
+    SCORES h_tok = SCORES(0);
+    SCORES h_msg = SCORES(0);
     EACH(k, 8u) {
-      KEY w1t, w1m;
+      KEY w1t;
+      KEY w1m;
       coopMatLoad(w1t, places, 2u * (place + k * 16u), 2, BY_ROWS);
       h_tok = coopMatMulAdd(w1t, inputs[k], h_tok);
       coopMatLoad(w1m, places, 2u * (place + (8u + k) * 16u), 2, BY_ROWS);

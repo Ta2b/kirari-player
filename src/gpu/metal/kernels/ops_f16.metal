@@ -79,8 +79,7 @@ kernel void instance_norm_f16(
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
 
-  threadgroup float mean_sh;
-  threadgroup float inv_std_sh;
+  threadgroup float tg_stats[2];
   if (tid == 0u) {
     float ts = 0.0f;
     float tq = 0.0f;
@@ -91,13 +90,13 @@ kernel void instance_norm_f16(
     const float inv_n = 1.0f / float(p.hw);
     const float mean = ts * inv_n;
     const float var = max(tq * inv_n - mean * mean, 0.0f);
-    mean_sh = mean;
-    inv_std_sh = rsqrt(var + p.eps);
+    tg_stats[0] = mean;
+    tg_stats[1] = rsqrt(var + p.eps);
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
 
-  const float mean = mean_sh;
-  const float scale = gamma[ch] * inv_std_sh;
+  const float mean = tg_stats[0];
+  const float scale = gamma[ch] * tg_stats[1];
   const float bias = beta[ch];
   for (uint i = tid; i < p.hw; i += 256u) {
     float v = fma(float(src[base + i]) - mean, scale, bias);
@@ -179,15 +178,15 @@ kernel void softmax_f16(
   threadgroup float sg_val[8];
   if (lane == 0u) sg_val[sg_id] = local_max;
   threadgroup_barrier(mem_flags::mem_threadgroup);
-  threadgroup float row_max;
+  threadgroup float tg_stats[2];
   if (tid == 0u) {
     float m = -INFINITY;
     for (uint s = 0u; s < 8u; ++s) m = max(m, sg_val[s]);
-    row_max = m;
+    tg_stats[0] = m;
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
 
-  const float mx = row_max;
+  const float mx = tg_stats[0];
   float local_sum = 0.0f;
   for (uint c = tid; c < p.cols; c += 256u) {
     local_sum += fast::exp2((float(src[base + c]) - mx) * 1.4426950408889634f);
@@ -195,15 +194,14 @@ kernel void softmax_f16(
   local_sum = simd_sum(local_sum);
   if (lane == 0u) sg_val[sg_id] = local_sum;
   threadgroup_barrier(mem_flags::mem_threadgroup);
-  threadgroup float inv_sum_sh;
   if (tid == 0u) {
     float s = 0.0f;
     for (uint i = 0u; i < 8u; ++i) s += sg_val[i];
-    inv_sum_sh = 1.0f / s;
+    tg_stats[1] = 1.0f / s;
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
 
-  const float inv_sum = inv_sum_sh;
+  const float inv_sum = tg_stats[1];
   for (uint c = tid; c < p.cols; c += 256u) {
     const float e = fast::exp2((float(src[base + c]) - mx) * 1.4426950408889634f);
     dst[base + c] = half(e * inv_sum);
