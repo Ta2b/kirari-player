@@ -52,12 +52,14 @@ set_target_properties(kirari_backend_metal PROPERTIES
   KIRARI_METALLIB "${metallib}")
 
 target_compile_options(kirari_backend_metal PRIVATE -fobjc-arc)
+target_compile_definitions(kirari_backend_metal PRIVATE VK_NO_PROTOTYPES)
 target_include_directories(kirari_backend_metal PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_metal PRIVATE
   kirari::gpu
   kirari::lower
   kirari::core
   kirari::core_log
+  kirari::dep::vulkan
   "-framework Metal"
   "-framework Foundation"
   "-framework CoreVideo")

@@ -4,6 +4,11 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 
+#ifndef VK_NO_PROTOTYPES
+#define VK_NO_PROTOTYPES
+#endif
+#include <vulkan/vulkan.h>
+
 #include "gpu/metal/metal_backend.h"
 
 #include <dlfcn.h>
@@ -21,6 +26,7 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -639,14 +645,310 @@ class MetalEngine final : public Engine {
   std::span<const std::string> output_names() const override { return outputs; }
 };
 
+class VulkanRingBridge {
+ public:
+  explicit VulkanRingBridge(const VulkanDevice* vd) {
+    if (vd == nullptr || vd->instance == nullptr || vd->physical_device == nullptr ||
+        vd->device == nullptr || vd->get_instance_proc_addr == nullptr) {
+      return;
+    }
+    auto gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(vd->get_instance_proc_addr);
+    instance_ = static_cast<VkInstance>(vd->instance);
+    phys_ = static_cast<VkPhysicalDevice>(vd->physical_device);
+    device_ = static_cast<VkDevice>(vd->device);
+    queue_family_ = vd->compute.family;
+    queue_index_ = vd->compute.index;
+    lock_queue_ = vd->lock_queue;
+    unlock_queue_ = vd->unlock_queue;
+    queue_ctx_ = vd->queue_context;
+
+    auto gdpa = reinterpret_cast<PFN_vkGetDeviceProcAddr>(gipa(instance_, "vkGetDeviceProcAddr"));
+    vkGetPhysicalDeviceMemoryProperties_ = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
+        gipa(instance_, "vkGetPhysicalDeviceMemoryProperties"));
+    if (gdpa == nullptr || vkGetPhysicalDeviceMemoryProperties_ == nullptr) return;
+
+    auto load = [&](auto& fn, const char* name) {
+      fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(gdpa(device_, name));
+      return fn != nullptr;
+    };
+    const bool ok = load(vkGetDeviceQueue_, "vkGetDeviceQueue") &&
+                    load(vkCreateCommandPool_, "vkCreateCommandPool") &&
+                    load(vkDestroyCommandPool_, "vkDestroyCommandPool") &&
+                    load(vkAllocateCommandBuffers_, "vkAllocateCommandBuffers") &&
+                    load(vkBeginCommandBuffer_, "vkBeginCommandBuffer") &&
+                    load(vkEndCommandBuffer_, "vkEndCommandBuffer") &&
+                    load(vkResetCommandBuffer_, "vkResetCommandBuffer") &&
+                    load(vkCreateFence_, "vkCreateFence") &&
+                    load(vkDestroyFence_, "vkDestroyFence") &&
+                    load(vkWaitForFences_, "vkWaitForFences") &&
+                    load(vkResetFences_, "vkResetFences") &&
+                    load(vkCreateBuffer_, "vkCreateBuffer") &&
+                    load(vkDestroyBuffer_, "vkDestroyBuffer") &&
+                    load(vkGetBufferMemoryRequirements_, "vkGetBufferMemoryRequirements") &&
+                    load(vkAllocateMemory_, "vkAllocateMemory") &&
+                    load(vkFreeMemory_, "vkFreeMemory") &&
+                    load(vkBindBufferMemory_, "vkBindBufferMemory") &&
+                    load(vkMapMemory_, "vkMapMemory") &&
+                    load(vkUnmapMemory_, "vkUnmapMemory") &&
+                    load(vkCmdCopyBufferToImage_, "vkCmdCopyBufferToImage") &&
+                    load(vkCmdCopyImageToBuffer_, "vkCmdCopyImageToBuffer") &&
+                    load(vkQueueSubmit_, "vkQueueSubmit");
+    if (!ok) return;
+
+    vkGetDeviceQueue_(device_, queue_family_, queue_index_, &queue_);
+    VkCommandPoolCreateInfo pool_info{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
+        .queueFamilyIndex = queue_family_,
+    };
+    if (vkCreateCommandPool_(device_, &pool_info, nullptr, &pool_) != VK_SUCCESS) return;
+
+    VkCommandBufferAllocateInfo cb_info{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = pool_,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1,
+    };
+    if (vkAllocateCommandBuffers_(device_, &cb_info, &cmd_) != VK_SUCCESS) return;
+
+    VkFenceCreateInfo fence_info{.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    if (vkCreateFence_(device_, &fence_info, nullptr, &fence_) != VK_SUCCESS) return;
+
+    vkGetPhysicalDeviceMemoryProperties_(phys_, &mem_props_);
+    valid_ = true;
+  }
+
+  ~VulkanRingBridge() {
+    if (device_ == nullptr) return;
+    wait_idle();
+    destroy_buffer();
+    if (fence_ != VK_NULL_HANDLE && vkDestroyFence_ != nullptr) vkDestroyFence_(device_, fence_, nullptr);
+    if (pool_ != VK_NULL_HANDLE && vkDestroyCommandPool_ != nullptr) {
+      vkDestroyCommandPool_(device_, pool_, nullptr);
+    }
+  }
+
+  VulkanRingBridge(const VulkanRingBridge&) = delete;
+  VulkanRingBridge& operator=(const VulkanRingBridge&) = delete;
+
+  bool valid() const { return valid_; }
+  void* mapped() const { return mapped_; }
+
+  template <typename Handle>
+  static Handle handle_from_u64(std::uint64_t bits) {
+    if constexpr (std::is_pointer_v<Handle>) {
+      return reinterpret_cast<Handle>(static_cast<std::uintptr_t>(bits));
+    } else {
+      return static_cast<Handle>(bits);
+    }
+  }
+
+  void wait_idle() {
+    if (!submitted_ || fence_ == VK_NULL_HANDLE) return;
+    vkWaitForFences_(device_, 1, &fence_, VK_TRUE, 5'000'000'000ULL);
+    vkResetFences_(device_, 1, &fence_);
+    submitted_ = false;
+  }
+
+  std::expected<void, Refusal> ensure_capacity(std::size_t bytes) {
+    if (!valid_) return refuse(RefusalCode::DeviceMismatch, "metal vk_ring: bridge unavailable");
+    if (capacity_ >= bytes && buffer_ != VK_NULL_HANDLE) return {};
+    wait_idle();
+    destroy_buffer();
+
+    VkBufferCreateInfo bi{
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = bytes,
+        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+    };
+    if (vkCreateBuffer_(device_, &bi, nullptr, &buffer_) != VK_SUCCESS) {
+      return refuse(RefusalCode::GpuMemoryExhausted, "metal vk_ring: vkCreateBuffer failed");
+    }
+    VkMemoryRequirements req{};
+    vkGetBufferMemoryRequirements_(device_, buffer_, &req);
+    const std::uint32_t mem_idx = find_memory_type(
+        req.memoryTypeBits,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (mem_idx == UINT32_MAX) {
+      destroy_buffer();
+      return refuse(RefusalCode::GpuMemoryExhausted, "metal vk_ring: no host-visible coherent memory");
+    }
+    VkMemoryAllocateInfo ai{
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = req.size,
+        .memoryTypeIndex = mem_idx,
+    };
+    if (vkAllocateMemory_(device_, &ai, nullptr, &memory_) != VK_SUCCESS) {
+      destroy_buffer();
+      return refuse(RefusalCode::GpuMemoryExhausted, "metal vk_ring: vkAllocateMemory failed");
+    }
+    if (vkBindBufferMemory_(device_, buffer_, memory_, 0) != VK_SUCCESS ||
+        vkMapMemory_(device_, memory_, 0, bytes, 0, &mapped_) != VK_SUCCESS) {
+      destroy_buffer();
+      return refuse(RefusalCode::VulkanCallFailed, "metal vk_ring: bind/map staging buffer failed");
+    }
+    capacity_ = bytes;
+    return {};
+  }
+
+  std::expected<void, Refusal> copy_to_image(VkImage image, std::uint32_t w, std::uint32_t h,
+                                             VkSemaphore sem, std::uint64_t wait_val,
+                                             std::uint64_t signal_val) {
+    return submit_copy(true, image, w, h, sem, wait_val, signal_val);
+  }
+
+  std::expected<void, Refusal> copy_from_image(VkImage image, std::uint32_t w, std::uint32_t h,
+                                               VkSemaphore sem, std::uint64_t wait_val,
+                                               std::uint64_t signal_val) {
+    return submit_copy(false, image, w, h, sem, wait_val, signal_val);
+  }
+
+ private:
+  void destroy_buffer() {
+    if (mapped_ != nullptr && memory_ != VK_NULL_HANDLE && vkUnmapMemory_ != nullptr) {
+      vkUnmapMemory_(device_, memory_);
+      mapped_ = nullptr;
+    }
+    if (buffer_ != VK_NULL_HANDLE && vkDestroyBuffer_ != nullptr) {
+      vkDestroyBuffer_(device_, buffer_, nullptr);
+      buffer_ = VK_NULL_HANDLE;
+    }
+    if (memory_ != VK_NULL_HANDLE && vkFreeMemory_ != nullptr) {
+      vkFreeMemory_(device_, memory_, nullptr);
+      memory_ = VK_NULL_HANDLE;
+    }
+    capacity_ = 0;
+  }
+
+  std::uint32_t find_memory_type(std::uint32_t type_bits, VkMemoryPropertyFlags required) const {
+    for (std::uint32_t i = 0; i < mem_props_.memoryTypeCount; ++i) {
+      if ((type_bits & (1u << i)) != 0u &&
+          (mem_props_.memoryTypes[i].propertyFlags & required) == required) {
+        return i;
+      }
+    }
+    return UINT32_MAX;
+  }
+
+  std::expected<void, Refusal> submit_copy(bool buf_to_img, VkImage image, std::uint32_t w, std::uint32_t h,
+                                           VkSemaphore sem, std::uint64_t wait_val,
+                                           std::uint64_t signal_val) {
+    if (!valid_ || buffer_ == VK_NULL_HANDLE) {
+      return refuse(RefusalCode::DeviceMismatch, "metal vk_ring: staging buffer not ready");
+    }
+    wait_idle();
+    vkResetCommandBuffer_(cmd_, 0);
+    VkCommandBufferBeginInfo begin{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+    };
+    if (vkBeginCommandBuffer_(cmd_, &begin) != VK_SUCCESS) {
+      return refuse(RefusalCode::VulkanCallFailed, "metal vk_ring: vkBeginCommandBuffer failed");
+    }
+    VkBufferImageCopy region{
+        .bufferOffset = 0,
+        .bufferRowLength = 0,
+        .bufferImageHeight = 0,
+        .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = 0, .baseArrayLayer = 0,
+                             .layerCount = 1},
+        .imageOffset = {0, 0, 0},
+        .imageExtent = {w, h, 1},
+    };
+    if (buf_to_img) {
+      vkCmdCopyBufferToImage_(cmd_, buffer_, image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+    } else {
+      vkCmdCopyImageToBuffer_(cmd_, image, VK_IMAGE_LAYOUT_GENERAL, buffer_, 1, &region);
+    }
+    if (vkEndCommandBuffer_(cmd_) != VK_SUCCESS) {
+      return refuse(RefusalCode::VulkanCallFailed, "metal vk_ring: vkEndCommandBuffer failed");
+    }
+
+    const bool has_wait = (sem != VK_NULL_HANDLE && wait_val > 0);
+    const bool has_sig = (sem != VK_NULL_HANDLE && signal_val > 0);
+    VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    VkTimelineSemaphoreSubmitInfo tl{
+        .sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO,
+        .waitSemaphoreValueCount = has_wait ? 1u : 0u,
+        .pWaitSemaphoreValues = has_wait ? &wait_val : nullptr,
+        .signalSemaphoreValueCount = has_sig ? 1u : 0u,
+        .pSignalSemaphoreValues = has_sig ? &signal_val : nullptr,
+    };
+    VkSubmitInfo submit{
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+        .pNext = (has_wait || has_sig) ? &tl : nullptr,
+        .waitSemaphoreCount = has_wait ? 1u : 0u,
+        .pWaitSemaphores = has_wait ? &sem : nullptr,
+        .pWaitDstStageMask = has_wait ? &wait_stage : nullptr,
+        .commandBufferCount = 1,
+        .pCommandBuffers = &cmd_,
+        .signalSemaphoreCount = has_sig ? 1u : 0u,
+        .pSignalSemaphores = has_sig ? &sem : nullptr,
+    };
+    if (lock_queue_ != nullptr) lock_queue_(queue_ctx_, queue_family_, queue_index_);
+    const VkResult res = vkQueueSubmit_(queue_, 1, &submit, fence_);
+    if (unlock_queue_ != nullptr) unlock_queue_(queue_ctx_, queue_family_, queue_index_);
+    if (res != VK_SUCCESS) {
+      return refuse(RefusalCode::VulkanCallFailed,
+                    std::format("metal vk_ring: vkQueueSubmit failed ({})", static_cast<int>(res)));
+    }
+    submitted_ = true;
+    return {};
+  }
+
+  VkInstance instance_ = VK_NULL_HANDLE;
+  VkPhysicalDevice phys_ = VK_NULL_HANDLE;
+  VkDevice device_ = VK_NULL_HANDLE;
+  VkQueue queue_ = VK_NULL_HANDLE;
+  VkCommandPool pool_ = VK_NULL_HANDLE;
+  VkCommandBuffer cmd_ = VK_NULL_HANDLE;
+  VkFence fence_ = VK_NULL_HANDLE;
+  VkBuffer buffer_ = VK_NULL_HANDLE;
+  VkDeviceMemory memory_ = VK_NULL_HANDLE;
+  void* mapped_ = nullptr;
+  std::size_t capacity_ = 0;
+  std::uint32_t queue_family_ = 0;
+  std::uint32_t queue_index_ = 0;
+  QueueLock lock_queue_ = nullptr;
+  QueueLock unlock_queue_ = nullptr;
+  void* queue_ctx_ = nullptr;
+  VkPhysicalDeviceMemoryProperties mem_props_{};
+  bool valid_ = false;
+  bool submitted_ = false;
+
+  PFN_vkGetPhysicalDeviceMemoryProperties vkGetPhysicalDeviceMemoryProperties_ = nullptr;
+  PFN_vkGetDeviceQueue vkGetDeviceQueue_ = nullptr;
+  PFN_vkCreateCommandPool vkCreateCommandPool_ = nullptr;
+  PFN_vkDestroyCommandPool vkDestroyCommandPool_ = nullptr;
+  PFN_vkAllocateCommandBuffers vkAllocateCommandBuffers_ = nullptr;
+  PFN_vkBeginCommandBuffer vkBeginCommandBuffer_ = nullptr;
+  PFN_vkEndCommandBuffer vkEndCommandBuffer_ = nullptr;
+  PFN_vkResetCommandBuffer vkResetCommandBuffer_ = nullptr;
+  PFN_vkCreateFence vkCreateFence_ = nullptr;
+  PFN_vkDestroyFence vkDestroyFence_ = nullptr;
+  PFN_vkWaitForFences vkWaitForFences_ = nullptr;
+  PFN_vkResetFences vkResetFences_ = nullptr;
+  PFN_vkCreateBuffer vkCreateBuffer_ = nullptr;
+  PFN_vkDestroyBuffer vkDestroyBuffer_ = nullptr;
+  PFN_vkGetBufferMemoryRequirements vkGetBufferMemoryRequirements_ = nullptr;
+  PFN_vkAllocateMemory vkAllocateMemory_ = nullptr;
+  PFN_vkFreeMemory vkFreeMemory_ = nullptr;
+  PFN_vkBindBufferMemory vkBindBufferMemory_ = nullptr;
+  PFN_vkMapMemory vkMapMemory_ = nullptr;
+  PFN_vkUnmapMemory vkUnmapMemory_ = nullptr;
+  PFN_vkCmdCopyBufferToImage vkCmdCopyBufferToImage_ = nullptr;
+  PFN_vkCmdCopyImageToBuffer vkCmdCopyImageToBuffer_ = nullptr;
+  PFN_vkQueueSubmit vkQueueSubmit_ = nullptr;
+};
+
 class MetalKernelOps final : public KernelOps {
  public:
-  explicit MetalKernelOps(MetalContext* ctx) : ctx_(ctx) {}
+  MetalKernelOps(MetalContext* ctx, VulkanRingBridge* vk_ring) : ctx_(ctx), vk_ring_(vk_ring) {}
 
   std::expected<void, Refusal> dispatch_simple(std::string_view kernel,
                                                std::span<const std::pair<void*, std::uint64_t>> bufs,
                                                const void* params, std::size_t param_bytes,
-                                               MTLSize threads, MTLSize tg) {
+                                               MTLSize threads, MTLSize tg, bool wait_done = false) {
     auto pso_res = ctx_->pipeline_for(kernel);
     if (!pso_res) return std::unexpected(pso_res.error());
     @autoreleasepool {
@@ -669,6 +971,7 @@ class MetalKernelOps final : public KernelOps {
       [cb encodeSignalEvent:ctx_->impl()->timeline value:sig];
       [cb commit];
       ctx_->impl()->last_submitted = sig;
+      if (wait_done) [cb waitUntilCompleted];
       return {};
     }
   }
@@ -686,25 +989,73 @@ class MetalKernelOps final : public KernelOps {
       return refuse(RefusalCode::ShapeInvalid, "metal ingest: zero frame dimensions");
     }
 
-    const bool is_10bit = (frame.format == PixelFormat::P010 || frame.format == PixelFormat::Yuv420p10);
-    const bool is_planar = (frame.format == PixelFormat::Yuv420p || frame.format == PixelFormat::Yuv420p10);
+    bool is_10bit = (frame.format == PixelFormat::P010 || frame.format == PixelFormat::Yuv420p10);
+    bool is_planar = (frame.format == PixelFormat::Yuv420p || frame.format == PixelFormat::Yuv420p10);
     if (!is_10bit && frame.format != PixelFormat::Nv12 && frame.format != PixelFormat::Yuv420p) {
       return refuse(RefusalCode::FormatUnsupported, "metal ingest: unsupported pixel format");
     }
 
-    if (frame.data->memory() != FrameMemory::Host) {
+    const FrameMemory mem = frame.data->memory();
+    if (mem != FrameMemory::Host && mem != FrameMemory::VideoToolbox) {
       return refuse(RefusalCode::FormatUnsupported,
-                    "metal ingest: expected Host frame (VideoToolbox zero-copy path TBD on macOS)");
+                    "metal ingest: expected Host or VideoToolbox frame");
     }
 
     @autoreleasepool {
-      const auto p0 = frame.data->host_plane(0);
-      const auto p1 = frame.data->host_plane(1);
-      const auto p2 = is_planar ? frame.data->host_plane(2) : std::span<const std::byte>{};
-      id<MTLBuffer> b0 = ctx_->impl()->make_private_or_shared_buffer(p0.data(), p0.size());
-      id<MTLBuffer> b1 = ctx_->impl()->make_private_or_shared_buffer(p1.data(), p1.size());
-      id<MTLBuffer> b2 = is_planar ? ctx_->impl()->make_private_or_shared_buffer(p2.data(), p2.size())
-                                   : ctx_->impl()->dummy_buffer;
+      id<MTLBuffer> b0 = nil;
+      id<MTLBuffer> b1 = nil;
+      id<MTLBuffer> b2 = ctx_->impl()->dummy_buffer;
+      std::size_t y_stride_bytes = 0;
+      std::size_t c_stride_bytes = 0;
+
+      if (mem == FrameMemory::Host) {
+        const auto p0 = frame.data->host_plane(0);
+        const auto p1 = frame.data->host_plane(1);
+        const auto p2 = is_planar ? frame.data->host_plane(2) : std::span<const std::byte>{};
+        b0 = ctx_->impl()->make_private_or_shared_buffer(p0.data(), p0.size());
+        b1 = ctx_->impl()->make_private_or_shared_buffer(p1.data(), p1.size());
+        if (is_planar) b2 = ctx_->impl()->make_private_or_shared_buffer(p2.data(), p2.size());
+        y_stride_bytes = frame.data->host_stride(0);
+        c_stride_bytes = frame.data->host_stride(1);
+      } else {
+        CVPixelBufferRef pb = reinterpret_cast<CVPixelBufferRef>(frame.data->native_plane(0));
+        if (pb == nullptr) {
+          return refuse(RefusalCode::InputMismatch, "metal ingest: null CVPixelBuffer");
+        }
+        const OSType cv_fmt = CVPixelBufferGetPixelFormatType(pb);
+        if (cv_fmt == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange ||
+            cv_fmt == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange) {
+          is_10bit = true;
+          is_planar = false;
+        } else if (cv_fmt == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
+                   cv_fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange) {
+          is_10bit = false;
+          is_planar = false;
+        }
+        if (CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) {
+          return refuse(RefusalCode::VendorCallFailed, "metal ingest: CVPixelBufferLockBaseAddress failed");
+        }
+        const std::size_t planes = CVPixelBufferGetPlaneCount(pb);
+        if (planes < 2) {
+          CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+          return refuse(RefusalCode::FormatUnsupported, "metal ingest: expected bi-planar CVPixelBuffer");
+        }
+        const void* p0_ptr = CVPixelBufferGetBaseAddressOfPlane(pb, 0);
+        const void* p1_ptr = CVPixelBufferGetBaseAddressOfPlane(pb, 1);
+        y_stride_bytes = CVPixelBufferGetBytesPerRowOfPlane(pb, 0);
+        c_stride_bytes = CVPixelBufferGetBytesPerRowOfPlane(pb, 1);
+        const std::size_t p0_bytes = y_stride_bytes * CVPixelBufferGetHeightOfPlane(pb, 0);
+        const std::size_t p1_bytes = c_stride_bytes * CVPixelBufferGetHeightOfPlane(pb, 1);
+        b0 = ctx_->impl()->make_private_or_shared_buffer(p0_ptr, p0_bytes);
+        b1 = ctx_->impl()->make_private_or_shared_buffer(p1_ptr, p1_bytes);
+        if (is_planar && planes >= 3) {
+          const void* p2_ptr = CVPixelBufferGetBaseAddressOfPlane(pb, 2);
+          const std::size_t p2_bytes =
+              CVPixelBufferGetBytesPerRowOfPlane(pb, 2) * CVPixelBufferGetHeightOfPlane(pb, 2);
+          b2 = ctx_->impl()->make_private_or_shared_buffer(p2_ptr, p2_bytes);
+        }
+        CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+      }
 
       IngestParams ip{};
       ip.src_w = src_w;
@@ -712,8 +1063,8 @@ class MetalKernelOps final : public KernelOps {
       ip.dst_w = dst_w;
       ip.dst_h = dst_h;
       const std::size_t elem_bytes = is_10bit ? 2 : 1;
-      ip.y_stride_elems = static_cast<std::uint32_t>(frame.data->host_stride(0) / elem_bytes);
-      ip.c_stride_elems = static_cast<std::uint32_t>(frame.data->host_stride(1) / elem_bytes);
+      ip.y_stride_elems = static_cast<std::uint32_t>(y_stride_bytes / elem_bytes);
+      ip.c_stride_elems = static_cast<std::uint32_t>(c_stride_bytes / elem_bytes);
       ip.matrix = frame.color.matrix == ColorMatrix::Bt601
                       ? 0u
                       : (frame.color.matrix == ColorMatrix::Bt2020Ncl ? 2u : 1u);
@@ -858,42 +1209,111 @@ class MetalKernelOps final : public KernelOps {
                            MTLSizeMake(wp.w, wp.h, 1), MTLSizeMake(16, 16, 1));
   }
 
-  std::expected<void, Refusal> write_ring(const Tensor& rgb, const RingSlotDesc& slot,
-                                          const RingWrite& /*sync*/) override {
-    if (slot.format != RingFormat::Rgba16Unorm || slot.memory.value == 0) {
-      return refuse(RefusalCode::FormatUnsupported,
-                    "metal write_ring: requires shared Rgba16Unorm ring buffer");
+  std::expected<void*, Refusal> ensure_ring_stage(std::size_t bytes) {
+    if (ring_stage_buf_.ptr != nullptr && ring_stage_bytes_ >= bytes) return ring_stage_buf_.ptr;
+    @autoreleasepool {
+      id<MTLBuffer> buf = [ctx_->impl()->device newBufferWithLength:bytes
+                                                            options:MTLResourceStorageModeShared];
+      if (buf == nil) {
+        return refuse(RefusalCode::GpuMemoryExhausted, "metal write_ring: staging buffer alloc failed");
+      }
+      ring_stage_buf_ = RetainedObj((__bridge_retained void*)buf);
+      ring_stage_bytes_ = bytes;
+      return ring_stage_buf_.ptr;
     }
-    RingParams rp{
-        .w = static_cast<std::uint32_t>(slot.width),
-        .h = static_cast<std::uint32_t>(slot.height),
-        .stride_pixels = static_cast<std::uint32_t>(slot.width),
-    };
-    const std::array<std::pair<void*, std::uint64_t>, 2> bufs = {{
-        {reinterpret_cast<void*>(rgb.handle), rgb.offset},
-        {reinterpret_cast<void*>(slot.memory.value), slot.memory_offset},
-    }};
-    return dispatch_simple("write_ring_rgba16", bufs, &rp, sizeof(rp),
-                           MTLSizeMake(rp.w, rp.h, 1), MTLSizeMake(16, 16, 1));
   }
 
-  std::expected<void, Refusal> read_ring(const RingSlotDesc& slot, const RingWrite& /*sync*/,
-                                         const Tensor& rgb) override {
-    if (slot.format != RingFormat::Rgba16Unorm || slot.memory.value == 0) {
-      return refuse(RefusalCode::FormatUnsupported,
-                    "metal read_ring: requires shared Rgba16Unorm ring buffer");
+  std::expected<void, Refusal> write_ring(const Tensor& rgb, const RingSlotDesc& slot,
+                                          const RingWrite& sync) override {
+    if (slot.format != RingFormat::Rgba16Unorm) {
+      return refuse(RefusalCode::FormatUnsupported, "metal write_ring: requires Rgba16Unorm slot");
     }
-    RingParams rp{
-        .w = static_cast<std::uint32_t>(slot.width),
-        .h = static_cast<std::uint32_t>(slot.height),
-        .stride_pixels = static_cast<std::uint32_t>(slot.width),
-    };
-    const std::array<std::pair<void*, std::uint64_t>, 2> bufs = {{
-        {reinterpret_cast<void*>(slot.memory.value), slot.memory_offset},
-        {reinterpret_cast<void*>(rgb.handle), rgb.offset},
-    }};
-    return dispatch_simple("read_ring_rgba16", bufs, &rp, sizeof(rp),
-                           MTLSizeMake(rp.w, rp.h, 1), MTLSizeMake(16, 16, 1));
+    const std::uint32_t w = static_cast<std::uint32_t>(slot.width);
+    const std::uint32_t h = static_cast<std::uint32_t>(slot.height);
+    const std::size_t bytes = static_cast<std::size_t>(w) * h * 8u;
+    RingParams rp{.w = w, .h = h, .stride_pixels = w};
+
+    if (slot.image != 0 && vk_ring_ != nullptr && vk_ring_->valid()) {
+      auto stage = ensure_ring_stage(bytes);
+      if (!stage) return std::unexpected(stage.error());
+      if (auto ok = vk_ring_->ensure_capacity(bytes); !ok) return ok;
+      const std::array<std::pair<void*, std::uint64_t>, 2> bufs = {{
+          {reinterpret_cast<void*>(rgb.handle), rgb.offset},
+          {stage.value(), 0},
+      }};
+      if (auto ok = dispatch_simple("write_ring_rgba16", bufs, &rp, sizeof(rp), MTLSizeMake(w, h, 1),
+                                    MTLSizeMake(16, 16, 1), /*wait_done=*/true);
+          !ok) {
+        return ok;
+      }
+      vk_ring_->wait_idle();
+      @autoreleasepool {
+        id<MTLBuffer> mb = (__bridge id<MTLBuffer>)stage.value();
+        std::memcpy(vk_ring_->mapped(), [mb contents], bytes);
+      }
+      return vk_ring_->copy_to_image(VulkanRingBridge::handle_from_u64<VkImage>(slot.image), w, h,
+                                     VulkanRingBridge::handle_from_u64<VkSemaphore>(slot.semaphore),
+                                     sync.wait_value, sync.signal_value);
+    }
+
+    if (slot.memory.value != 0) {
+      const std::array<std::pair<void*, std::uint64_t>, 2> bufs = {{
+          {reinterpret_cast<void*>(rgb.handle), rgb.offset},
+          {reinterpret_cast<void*>(slot.memory.value), slot.memory_offset},
+      }};
+      return dispatch_simple("write_ring_rgba16", bufs, &rp, sizeof(rp), MTLSizeMake(w, h, 1),
+                             MTLSizeMake(16, 16, 1));
+    }
+
+    return refuse(RefusalCode::FormatUnsupported,
+                  "metal write_ring: requires shared Rgba16Unorm buffer or Vulkan ring bridge");
+  }
+
+  std::expected<void, Refusal> read_ring(const RingSlotDesc& slot, const RingWrite& sync,
+                                         const Tensor& rgb) override {
+    if (slot.format != RingFormat::Rgba16Unorm) {
+      return refuse(RefusalCode::FormatUnsupported, "metal read_ring: requires Rgba16Unorm slot");
+    }
+    const std::uint32_t w = static_cast<std::uint32_t>(slot.width);
+    const std::uint32_t h = static_cast<std::uint32_t>(slot.height);
+    const std::size_t bytes = static_cast<std::size_t>(w) * h * 8u;
+    RingParams rp{.w = w, .h = h, .stride_pixels = w};
+
+    if (slot.image != 0 && vk_ring_ != nullptr && vk_ring_->valid()) {
+      auto stage = ensure_ring_stage(bytes);
+      if (!stage) return std::unexpected(stage.error());
+      if (auto ok = vk_ring_->ensure_capacity(bytes); !ok) return ok;
+      if (auto ok = vk_ring_->copy_from_image(
+              VulkanRingBridge::handle_from_u64<VkImage>(slot.image), w, h,
+              VulkanRingBridge::handle_from_u64<VkSemaphore>(slot.semaphore), sync.wait_value,
+              sync.signal_value);
+          !ok) {
+        return ok;
+      }
+      vk_ring_->wait_idle();
+      @autoreleasepool {
+        id<MTLBuffer> mb = (__bridge id<MTLBuffer>)stage.value();
+        std::memcpy([mb contents], vk_ring_->mapped(), bytes);
+      }
+      const std::array<std::pair<void*, std::uint64_t>, 2> bufs = {{
+          {stage.value(), 0},
+          {reinterpret_cast<void*>(rgb.handle), rgb.offset},
+      }};
+      return dispatch_simple("read_ring_rgba16", bufs, &rp, sizeof(rp), MTLSizeMake(w, h, 1),
+                             MTLSizeMake(16, 16, 1));
+    }
+
+    if (slot.memory.value != 0) {
+      const std::array<std::pair<void*, std::uint64_t>, 2> bufs = {{
+          {reinterpret_cast<void*>(slot.memory.value), slot.memory_offset},
+          {reinterpret_cast<void*>(rgb.handle), rgb.offset},
+      }};
+      return dispatch_simple("read_ring_rgba16", bufs, &rp, sizeof(rp), MTLSizeMake(w, h, 1),
+                             MTLSizeMake(16, 16, 1));
+    }
+
+    return refuse(RefusalCode::FormatUnsupported,
+                  "metal read_ring: requires shared Rgba16Unorm buffer or Vulkan ring bridge");
   }
 
   std::expected<void, Refusal> gmfss_frames(const Tensor& a, const Tensor& b,
@@ -978,13 +1398,18 @@ class MetalKernelOps final : public KernelOps {
 
  private:
   MetalContext* ctx_;
+  VulkanRingBridge* vk_ring_ = nullptr;
+  RetainedObj ring_stage_buf_;
+  std::size_t ring_stage_bytes_ = 0;
 };
 
 class MetalBackendImpl final : public Backend {
  public:
-  MetalBackendImpl(std::unique_ptr<MetalContext> ctx, std::filesystem::path cache_dir, bool strict_precision)
+  MetalBackendImpl(std::unique_ptr<MetalContext> ctx, std::unique_ptr<VulkanRingBridge> vk_ring,
+                   std::filesystem::path cache_dir, bool strict_precision)
       : ctx_(std::move(ctx)),
-        ops_(ctx_.get()),
+        vk_ring_(std::move(vk_ring)),
+        ops_(ctx_.get(), vk_ring_.get()),
         cache_dir_(std::move(cache_dir)),
         strict_precision_(strict_precision) {}
 
@@ -1953,10 +2378,14 @@ class MetalBackendImpl final : public Backend {
     return {};
   }
 
-  void drain() override { ctx_->wait_ticket(ctx_->impl()->last_submitted, 5'000'000'000ULL); }
+  void drain() override {
+    ctx_->wait_ticket(ctx_->impl()->last_submitted, 5'000'000'000ULL);
+    if (vk_ring_ != nullptr) vk_ring_->wait_idle();
+  }
 
  private:
   std::unique_ptr<MetalContext> ctx_;
+  std::unique_ptr<VulkanRingBridge> vk_ring_;
   MetalKernelOps ops_;
   std::filesystem::path cache_dir_;
   bool strict_precision_ = false;
@@ -1968,9 +2397,13 @@ std::expected<std::unique_ptr<Backend>, Refusal> create_metal_backend(const Back
   const auto metallib = locate_metallib_beside_plugin();
   auto ctx = MetalContext::create(metallib.string());
   if (!ctx) return std::unexpected(ctx.error());
+  std::unique_ptr<VulkanRingBridge> vk_ring;
+  if (init.render != nullptr && init.render->vulkan.has_value()) {
+    vk_ring = std::make_unique<VulkanRingBridge>(&*init.render->vulkan);
+  }
   const bool strict = (init.trials & kStrictPrecision) != 0U;
-  return std::make_unique<MetalBackendImpl>(std::unique_ptr<MetalContext>(ctx.value()), init.cache_dir,
-                                            strict);
+  return std::make_unique<MetalBackendImpl>(std::unique_ptr<MetalContext>(ctx.value()), std::move(vk_ring),
+                                            init.cache_dir, strict);
 }
 
 }  // namespace kirari::gpu::metal
