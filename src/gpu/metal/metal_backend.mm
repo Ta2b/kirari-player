@@ -189,8 +189,42 @@ struct ElementwiseParams {
   float alpha;
 };
 struct BinaryParams {
-  std::uint32_t count, op, b_stride_mode, c, hw;
+  std::uint32_t rank, count, op;
+  std::uint32_t out_dims[6];
+  std::uint32_t a_dims[6];
+  std::uint32_t a_strides[6];
+  std::uint32_t b_dims[6];
+  std::uint32_t b_strides[6];
 };
+
+inline bool fill_binary_params(const lower::Dims& out_d, const lower::Dims& a_d, const lower::Dims& b_d,
+                               std::uint32_t op, BinaryParams& bp) {
+  const std::size_t rank = out_d.size();
+  if (rank == 0 || rank > 6 || a_d.size() > rank || b_d.size() > rank) return false;
+  bp = {};
+  bp.rank = static_cast<std::uint32_t>(rank);
+  bp.op = op;
+  std::uint32_t count = 1;
+  for (std::size_t d = 0; d < rank; ++d) {
+    bp.out_dims[d] = static_cast<std::uint32_t>(std::max<std::int64_t>(out_d[d], 1));
+    count *= bp.out_dims[d];
+  }
+  bp.count = count;
+  auto fill_side = [&](const lower::Dims& src, std::uint32_t dims[6], std::uint32_t strides[6]) {
+    const std::size_t pad = rank - src.size();
+    std::uint32_t s = 1;
+    for (std::size_t d = rank; d-- > 0;) {
+      const std::uint32_t dim =
+          d < pad ? 1u : static_cast<std::uint32_t>(std::max<std::int64_t>(src[d - pad], 1));
+      dims[d] = dim;
+      strides[d] = s;
+      s *= dim;
+    }
+  };
+  fill_side(a_d, bp.a_dims, bp.a_strides);
+  fill_side(b_d, bp.b_dims, bp.b_strides);
+  return true;
+}
 struct UnaryParams {
   std::uint32_t count, op;
   float lo, hi;
@@ -2466,15 +2500,30 @@ class MetalBackendImpl final : public Backend {
     if (!graph) return std::unexpected(graph.error());
 
     std::vector<lower::InputShape> in_shapes;
-    if (!graph->inputs.empty()) {
-      in_shapes.push_back({.name = graph->tensors[graph->inputs[0]].name,
-                           .dims = {shapes.opt.dims[0], shapes.opt.dims[1], shapes.opt.dims[2],
-                                    shapes.opt.dims[3]}});
+    for (lower::TensorId id : graph->inputs) {
+      const auto& input = graph->tensors[id];
+      if (graph->inputs.size() == 1) {
+        in_shapes.push_back({.name = input.name,
+                             .dims = {shapes.opt.dims[0], shapes.opt.dims[1], shapes.opt.dims[2],
+                                      shapes.opt.dims[3]}});
+        break;
+      }
+      lower::Dims dims = input.dims;
+      if (dims.size() == 4) {
+        for (const std::size_t k : {std::size_t{2}, std::size_t{3}}) {
+          if (dims[k] < 0 && shapes.opt.dims[k] > 0) dims[k] = shapes.opt.dims[k];
+        }
+      }
+      in_shapes.push_back({.name = input.name, .dims = std::move(dims)});
     }
     if (auto ok = lower::infer_shapes(*graph, in_shapes); !ok) return std::unexpected(ok.error());
     lower::OptimizeOptions opt;
     opt.float16 = true;
+    opt.transpose_conv_channels = 256;
+    opt.transpose_phases = true;
+    opt.transpose_phases_min_pixels = 0;
     if (auto ok = lower::optimize(*graph, opt); !ok) return std::unexpected(ok.error());
+    if (lower::fold_float_casts(*graph) > 0) (void)lower::eliminate_dead_code(*graph);
 
     const auto key_hash = hash_key(model.id, model.sha256, shapes.opt);
     const std::string key = std::format("metal_{}_{:016x}", model.id, key_hash);
@@ -2509,15 +2558,30 @@ class MetalBackendImpl final : public Backend {
     auto graph = lower::load_onnx_file(onnx_str);
     if (!graph) return std::unexpected(graph.error());
     std::vector<lower::InputShape> in_shapes;
-    if (!graph->inputs.empty() && opt_shape.dims[0] > 0) {
-      in_shapes.push_back({.name = graph->tensors[graph->inputs[0]].name,
-                           .dims = {opt_shape.dims[0], opt_shape.dims[1], opt_shape.dims[2],
-                                    opt_shape.dims[3]}});
+    for (lower::TensorId id : graph->inputs) {
+      const auto& input = graph->tensors[id];
+      if (graph->inputs.size() == 1 && opt_shape.dims[0] > 0) {
+        in_shapes.push_back({.name = input.name,
+                             .dims = {opt_shape.dims[0], opt_shape.dims[1], opt_shape.dims[2],
+                                      opt_shape.dims[3]}});
+        break;
+      }
+      lower::Dims dims = input.dims;
+      if (dims.size() == 4) {
+        for (const std::size_t k : {std::size_t{2}, std::size_t{3}}) {
+          if (dims[k] < 0 && opt_shape.dims[k] > 0) dims[k] = opt_shape.dims[k];
+        }
+      }
+      in_shapes.push_back({.name = input.name, .dims = std::move(dims)});
     }
     if (auto ok = lower::infer_shapes(*graph, in_shapes); !ok) return std::unexpected(ok.error());
     lower::OptimizeOptions opt;
     opt.float16 = true;
+    opt.transpose_conv_channels = 256;
+    opt.transpose_phases = true;
+    opt.transpose_phases_min_pixels = 0;
     if (auto ok = lower::optimize(*graph, opt); !ok) return std::unexpected(ok.error());
+    if (lower::fold_float_casts(*graph) > 0) (void)lower::eliminate_dead_code(*graph);
 
     auto engine = std::make_unique<MetalEngine>();
     for (lower::TensorId tid : graph->inputs) engine->inputs.push_back(graph->tensors[tid].name);
@@ -2606,8 +2670,8 @@ class MetalBackendImpl final : public Backend {
       const bool can_dot4 = !strict_precision_ && plain_epilogue && ca.group == 1 && sh == 1 && sw == 1 &&
                             dh == 1 && dw == 1 && (c_in % 16 == 0) && (c_out % 16 == 0) && kw <= 9 &&
                             !w_t.value.f.empty() && (ca.in_scale > 0.0F);
-      const bool can_sg = ctx_->caps().simdgroup_half8x8 && plain_epilogue && ca.group == 1 && sh == 1 &&
-                          sw == 1 && dh == 1 && dw == 1 && (c_in % 8 == 0) && (c_out % 8 == 0) &&
+      const bool can_sg = ctx_->caps().simdgroup_half8x8 && plain_epilogue && ca.group == 1 && sh <= 2 &&
+                          sw <= 2 && dh == 1 && dw == 1 && (c_in % 8 == 0) && (c_out % 8 == 0) &&
                           kw <= 7 && !w_t.value.f.empty();
       return can_wino || can_dot4 || can_sg || can_dw;
     };
@@ -2812,8 +2876,8 @@ class MetalBackendImpl final : public Backend {
         const bool can_dot4 = !strict_precision_ && plain_epilogue && ca.group == 1 && sh == 1 && sw == 1 &&
                               dh == 1 && dw == 1 && (c_in % 16 == 0) && (c_out % 16 == 0) && kw <= 9 &&
                               !w_t.value.f.empty() && (ca.in_scale > 0.0F);
-        const bool can_sg = ctx_->caps().simdgroup_half8x8 && plain_epilogue && ca.group == 1 && sh == 1 &&
-                            sw == 1 && dh == 1 && dw == 1 && (c_in % 8 == 0) && (c_out % 8 == 0) &&
+        const bool can_sg = ctx_->caps().simdgroup_half8x8 && plain_epilogue && ca.group == 1 && sh <= 2 &&
+                            sw <= 2 && dh == 1 && dw == 1 && (c_in % 8 == 0) && (c_out % 8 == 0) &&
                             kw <= 7 && !w_t.value.f.empty();
 
         if (can_wino || can_dot4 || can_sg) {
@@ -3072,29 +3136,23 @@ class MetalBackendImpl final : public Backend {
                  node.op == lower::OpKind::Mul || node.op == lower::OpKind::Div) {
         const auto a_tid = node.inputs[0];
         const auto b_tid = node.inputs[1];
-        std::uint32_t count = 1;
-        for (auto d : out_t.dims) count *= static_cast<std::uint32_t>(std::max<std::int64_t>(d, 1));
-        std::uint32_t b_mode = 0u;
+        const auto& a_t = graph->tensors[a_tid];
         const auto& b_t = graph->tensors[b_tid];
-        std::uint32_t b_count = 1;
-        for (auto d : b_t.dims) b_count *= static_cast<std::uint32_t>(std::max<std::int64_t>(d, 1));
-        if (b_count == 1) b_mode = 1u;
-        else if (b_count != count && out_t.dims.size() == 4) b_mode = 2u;
         const std::uint32_t op = node.op == lower::OpKind::Add
                                      ? 0u
                                      : (node.op == lower::OpKind::Sub
                                             ? 1u
                                             : (node.op == lower::OpKind::Mul ? 2u : 3u));
-        const std::uint32_t c = out_t.dims.size() == 4 ? static_cast<std::uint32_t>(out_t.dims[1]) : 1u;
-        const std::uint32_t hw =
-            out_t.dims.size() == 4 ? static_cast<std::uint32_t>(out_t.dims[2] * out_t.dims[3]) : 1u;
-        BinaryParams bp{count, op, b_mode, c, hw};
+        BinaryParams bp{};
+        if (!fill_binary_params(out_t.dims, a_t.dims, b_t.dims, op, bp)) {
+          return refuse(RefusalCode::ShapeInvalid, "metal load: binary op supports rank <= 6");
+        }
         push_dispatch(
             DispatchNode{.kernel = "binary_f16",
                          .buffers = {get_buf(a_tid), get_buf(b_tid), get_buf(out_tid)},
                          .offsets = {0, 0, 0},
                          .params = pack_bytes(bp),
-                         .grid_x = count,
+                         .grid_x = bp.count,
                          .grid_y = 1,
                          .grid_z = 1,
                          .tg_x = 256,
@@ -3164,23 +3222,17 @@ class MetalBackendImpl final : public Backend {
             uop = 7u;
             lo = graph->tensors[e_tid].value.f[0];
           } else if (e_tid != lower::kNoTensor) {
-            std::uint32_t b_mode = 0u;
-            std::uint32_t e_count = 1;
-            for (auto d : graph->tensors[e_tid].dims) {
-              e_count *= static_cast<std::uint32_t>(std::max<std::int64_t>(d, 1));
+            BinaryParams bp{};
+            if (!fill_binary_params(out_t.dims, graph->tensors[a_tid].dims, graph->tensors[e_tid].dims, 4u,
+                                    bp)) {
+              return refuse(RefusalCode::ShapeInvalid, "metal load: Pow supports rank <= 6");
             }
-            if (e_count == 1) b_mode = 1u;
-            else if (e_count != count && out_t.dims.size() == 4) b_mode = 2u;
-            const std::uint32_t c = out_t.dims.size() == 4 ? static_cast<std::uint32_t>(out_t.dims[1]) : 1u;
-            const std::uint32_t hw =
-                out_t.dims.size() == 4 ? static_cast<std::uint32_t>(out_t.dims[2] * out_t.dims[3]) : 1u;
-            BinaryParams bp{count, 4u, b_mode, c, hw};
             push_dispatch(
                 DispatchNode{.kernel = "binary_f16",
                              .buffers = {get_buf(a_tid), get_buf(e_tid), get_buf(out_tid)},
                              .offsets = {0, 0, 0},
                              .params = pack_bytes(bp),
-                             .grid_x = count,
+                             .grid_x = bp.count,
                              .grid_y = 1,
                              .grid_z = 1,
                              .tg_x = 256,

@@ -62,7 +62,8 @@ kernel void conv_simdgroup_f16(
   const bool has_tile1 = oc_tile1 < tiles_o;
   const uint n = gid.z / ((tiles_o + 1u) >> 1u);
 
-  threadgroup half x_tile[16 * 8];  // Up to 8 + 7 halo pixels x 8 channels
+  threadgroup half x_tile[24 * 8];  // Up to 7 * sw + kw (21 for sw=2, kw=7) pixels x 8 channels
+  threadgroup half x_strided[8 * 8];
 
   simdgroup_float8x8 acc0 = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
   simdgroup_float8x8 acc1 = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
@@ -71,11 +72,11 @@ kernel void conv_simdgroup_f16(
     for (uint kh = 0u; kh < p.kh; ++kh) {
       const int ih = int(y * p.sh + kh * p.dh) - int(p.pt);
       const bool row_ok = ih >= 0 && uint(ih) < p.h_in;
-      const uint span = 8u + p.kw - 1u;
+      const uint span = 7u * p.sw + p.kw;
       for (uint idx = tid; idx < span * 8u; idx += 32u) {
         const uint px = idx >> 3u;
         const uint ch = idx & 7u;
-        const int iw = int(x0 + px * p.sw) - int(p.pl);
+        const int iw = int(x0 * p.sw + px) - int(p.pl);
         const bool ok = row_ok && iw >= 0 && uint(iw) < p.w_in;
         if (ok) {
           const ulong base = ((ulong(n) * p.h_in + uint(ih)) * p.w_in + uint(iw)) * p.c_in + ic * 8u + ch;
@@ -87,7 +88,17 @@ kernel void conv_simdgroup_f16(
       threadgroup_barrier(mem_flags::mem_threadgroup);
       for (uint kw = 0u; kw < p.kw; ++kw) {
         simdgroup_half8x8 x_mat;
-        simdgroup_load(x_mat, x_tile + kw * 8u, 8);
+        if (p.sw == 1u) {
+          simdgroup_load(x_mat, x_tile + kw * 8u, 8);
+        } else {
+          for (uint idx = tid; idx < 64u; idx += 32u) {
+            const uint p_i = idx >> 3u;
+            const uint ch = idx & 7u;
+            x_strided[idx] = x_tile[(p_i * p.sw + kw) * 8u + ch];
+          }
+          threadgroup_barrier(mem_flags::mem_threadgroup);
+          simdgroup_load(x_mat, x_strided, 8);
+        }
         const uint tap = kh * p.kw + kw;
         {
           const ulong w_off = ulong((oc_tile0 * tiles_c + ic) * taps + tap) * 64ul;
@@ -101,6 +112,7 @@ kernel void conv_simdgroup_f16(
           simdgroup_load(w_mat, weights + w_off, 8, ulong2(0), true);
           simdgroup_multiply_accumulate(acc1, x_mat, w_mat, acc1);
         }
+        if (p.sw != 1u) threadgroup_barrier(mem_flags::mem_threadgroup);
       }
       threadgroup_barrier(mem_flags::mem_threadgroup);
     }

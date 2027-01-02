@@ -330,13 +330,17 @@ kernel void layer_norm_f16(
 }
 
 struct BinaryParams {
+  uint rank;
   uint count;
   uint op;  // 0=add, 1=sub, 2=mul, 3=div, 4=pow
-  uint b_stride_mode;  // 0=full, 1=scalar, 2=channel_broadcast (hw)
-  uint c;
-  uint hw;
+  uint out_dims[6];
+  uint a_dims[6];
+  uint a_strides[6];
+  uint b_dims[6];
+  uint b_strides[6];
 };
 
+// General ND broadcast binary operator (up to rank 6, full ONNX broadcasting semantics).
 kernel void binary_f16(
     device const half* a [[buffer(0)]],
     device const half* b [[buffer(1)]],
@@ -344,10 +348,17 @@ kernel void binary_f16(
     constant BinaryParams& p [[buffer(3)]],
     uint tid [[thread_position_in_grid]]) {
   if (tid >= p.count) return;
-  const float av = float(a[tid]);
-  uint bi = tid;
-  if (p.b_stride_mode == 1u) bi = 0u;
-  else if (p.b_stride_mode == 2u) bi = (tid / p.hw) % p.c;
+  uint rem = tid;
+  ulong ai = 0ul;
+  ulong bi = 0ul;
+  for (int d = int(p.rank) - 1; d >= 0; --d) {
+    const uint dim = p.out_dims[d];
+    const uint idx = rem % dim;
+    rem /= dim;
+    ai += ulong(p.a_dims[d] == 1u ? 0u : idx) * p.a_strides[d];
+    bi += ulong(p.b_dims[d] == 1u ? 0u : idx) * p.b_strides[d];
+  }
+  const float av = float(a[ai]);
   const float bv = float(b[bi]);
   float r = av;
   if (p.op == 0u) r = av + bv;

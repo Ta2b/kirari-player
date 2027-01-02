@@ -512,6 +512,12 @@ pl_vulkan_swapchain_params swapchain_params(const ScreenImpl& impl, SwapMode mod
   override_swapchain_depth(params, *impl.channel);
   params.present_flags = present_flags(impl.present_level, impl.present_caps);
   params.allow_suboptimal = true;
+#ifdef __APPLE__
+  // Prefer Apple's native RGBA16Float EDR swapchain format over packed 10-bit formats
+  // that exhibit fullscreen HDR scanout corruption under KosmicKrisp.
+  params.color_bits = 16;
+  params.alpha_bits = 8;
+#endif
   return params;
 }
 
