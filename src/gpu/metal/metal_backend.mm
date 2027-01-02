@@ -2539,8 +2539,8 @@ class MetalBackendImpl final : public Backend {
     c.device_name = ctx_->caps().device_name;
     c.driver_version = ctx_->caps().metal4_tensors ? "Metal 4" : "Metal 3";
     c.span_fp16_cutlass = false;
-    c.rife_fused = false;
-    c.drba_fused = false;
+    c.rife_fused = true;
+    c.drba_fused = true;
     c.gmfss = false;
     c.lanes = 1;
     c.ring_targets = (vk_ring_ != nullptr && vk_ring_->valid());
@@ -2552,6 +2552,42 @@ class MetalBackendImpl final : public Backend {
   std::expected<Artifact, Refusal> build(const ModelSpec& model, const ShapeSet& shapes,
                                          Progress& progress) override {
     if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "metal build cancelled");
+    if (onnx::is_drba_fused_manifest(model.onnx_path)) {
+      auto manifest = onnx::load_drba_manifest(model.onnx_path);
+      if (!manifest) return std::unexpected(std::move(manifest.error()));
+      if (manifest->pieces.size() != static_cast<std::size_t>(kernels::kDrbaFusedBlocks + 1)) {
+        return refuse(RefusalCode::InputMismatch, "metal drba_fused: manifest must have 4 pieces");
+      }
+      const auto key_hash = hash_key(model.id, model.sha256, shapes.opt);
+      const std::string key = std::format("metal_drba_fused_{}_{:016x}", model.id, key_hash);
+      std::error_code ec;
+      std::filesystem::create_directories(cache_dir_, ec);
+      const std::filesystem::path artifact_path = cache_dir_ / (key + ".kmetal");
+      const bool reused = std::filesystem::exists(artifact_path);
+      std::ofstream out(artifact_path, std::ios::trunc);
+      if (!out) return refuse(RefusalCode::CacheIo, "Cannot write Metal drba_fused artifact");
+      out << "kirari-metal-drba-fused-1\n" << model.onnx_path.string() << "\n";
+      if (progress.report) progress.report(1.0F, "Metal fused DistilDRBA ready");
+      return Artifact{.cache_key = key, .path = artifact_path, .reused = reused, .reduced = {}};
+    }
+    if (onnx::is_rife_fused_manifest(model.onnx_path)) {
+      auto manifest = onnx::load_rife_manifest(model.onnx_path);
+      if (!manifest) return std::unexpected(std::move(manifest.error()));
+      if (manifest->pieces.size() != static_cast<std::size_t>(manifest->plan.blocks + 1)) {
+        return refuse(RefusalCode::InputMismatch, "metal rife_fused: manifest piece count mismatch");
+      }
+      const auto key_hash = hash_key(model.id, model.sha256, shapes.opt);
+      const std::string key = std::format("metal_rife_fused_{}_{:016x}", model.id, key_hash);
+      std::error_code ec;
+      std::filesystem::create_directories(cache_dir_, ec);
+      const std::filesystem::path artifact_path = cache_dir_ / (key + ".kmetal");
+      const bool reused = std::filesystem::exists(artifact_path);
+      std::ofstream out(artifact_path, std::ios::trunc);
+      if (!out) return refuse(RefusalCode::CacheIo, "Cannot write Metal rife_fused artifact");
+      out << "kirari-metal-rife-fused-1\n" << model.onnx_path.string() << "\n";
+      if (progress.report) progress.report(1.0F, "Metal fused RIFE ready");
+      return Artifact{.cache_key = key, .path = artifact_path, .reused = reused, .reduced = {}};
+    }
     if (progress.report) progress.report(0.1F, "Importing ONNX for Metal");
 
     auto graph = lower::load_onnx_file(model.onnx_path);
@@ -2602,16 +2638,513 @@ class MetalBackendImpl final : public Backend {
     return Artifact{.cache_key = key, .path = artifact_path, .reused = reused, .reduced = {}};
   }
 
+  struct MetalDrbaFusedEngine final : public Engine {
+    enum class Hint : std::uint8_t { Cold, Same, Follows };
+    int height = 0;
+    int width = 0;
+    std::unique_ptr<MetalEngine> encoder;
+    std::array<std::unique_ptr<MetalEngine>, kernels::kDrbaFusedBlocks> blocks;
+    std::array<RetainedObj, 3> reduced_img;
+    std::array<RetainedObj, 3> encoded;
+    RetainedObj x_buf;
+    std::array<RetainedObj, 2> y_buf;
+    void* pso_reduce = nullptr;
+    void* pso_prep_x0 = nullptr;
+    void* pso_step_glue = nullptr;
+    void* pso_finish = nullptr;
+    unsigned first = 0;
+    bool warm = false;
+    Hint hint = Hint::Cold;
+    std::vector<std::string> inputs{"pair01", "pair12"};
+    std::vector<std::string> outputs{"out"};
+
+    std::span<const std::string> input_names() const override { return inputs; }
+    std::span<const std::string> output_names() const override { return outputs; }
+    void next_times_only() override {
+      if (warm) hint = Hint::Same;
+    }
+    void next_pair_follows() override {
+      if (warm) hint = Hint::Follows;
+    }
+  };
+
+  struct MetalRifeFusedEngine final : public Engine {
+    enum class Hint : std::uint8_t { Cold, Same, Follows };
+    int height = 0;
+    int width = 0;
+    kernels::RifeFusedPlan plan{};
+    bool motion = false;
+    bool cubic = false;
+    std::unique_ptr<MetalEngine> encoder;
+    std::vector<std::unique_ptr<MetalEngine>> blocks;
+    std::array<RetainedObj, 2> encoded;
+    RetainedObj x_buf;
+    RetainedObj y_buf;
+    RetainedObj flow_acc;
+    void* pso_prep_x0 = nullptr;
+    void* pso_accum = nullptr;
+    void* pso_step_glue = nullptr;
+    void* pso_finish = nullptr;
+    unsigned first = 0;
+    bool warm = false;
+    Hint hint = Hint::Cold;
+    std::vector<std::string> inputs{"input"};
+    std::vector<std::string> outputs;
+
+    std::span<const std::string> input_names() const override { return inputs; }
+    std::span<const std::string> output_names() const override { return outputs; }
+    void next_times_only() override {
+      if (warm) hint = Hint::Same;
+    }
+    void next_pair_follows() override {
+      if (warm) hint = Hint::Follows;
+    }
+  };
+
+  static void encode_metal_engine(id<MTLComputeCommandEncoder> enc, MetalEngine& engine,
+                                  id<MTLBuffer> dummy_buf,
+                                  std::span<const std::pair<void*, std::uint64_t>> inputs,
+                                  std::span<const std::pair<void*, std::uint64_t>> outputs) {
+    for (const auto& p : engine.io_patches) {
+      const auto& io = p.is_output ? outputs[p.io_slot] : inputs[p.io_slot];
+      engine.dispatches[p.dispatch_idx].buffers[p.arg_idx] = io.first;
+      engine.dispatches[p.dispatch_idx].offsets[p.arg_idx] = io.second;
+    }
+    for (const auto& d : engine.dispatches) {
+      id<MTLComputePipelineState> pso = (__bridge id<MTLComputePipelineState>)d.pso;
+      [enc setComputePipelineState:pso];
+      for (std::size_t i = 0; i < d.buffers.size(); ++i) {
+        id<MTLBuffer> b = d.buffers[i] != nullptr ? (__bridge id<MTLBuffer>)d.buffers[i] : dummy_buf;
+        [enc setBuffer:b offset:d.offsets[i] atIndex:i];
+      }
+      if (!d.params.empty()) {
+        [enc setBytes:d.params.data() length:d.params.size() atIndex:d.buffers.size()];
+      }
+      if (d.use_threads_dispatch) {
+        [enc dispatchThreads:MTLSizeMake(d.grid_x, d.grid_y, d.grid_z)
+            threadsPerThreadgroup:MTLSizeMake(d.tg_x, d.tg_y, d.tg_z)];
+      } else {
+        [enc dispatchThreadgroups:MTLSizeMake(d.grid_x, d.grid_y, d.grid_z)
+            threadsPerThreadgroup:MTLSizeMake(d.tg_x, d.tg_y, d.tg_z)];
+      }
+    }
+  }
+
+  static void encode_glue(id<MTLComputeCommandEncoder> enc, void* pso_ptr, id<MTLBuffer> dummy_buf,
+                          std::span<const std::pair<void*, std::uint64_t>> bufs, const void* params,
+                          std::size_t params_bytes, MTLSize grid, MTLSize tg) {
+    id<MTLComputePipelineState> pso = (__bridge id<MTLComputePipelineState>)pso_ptr;
+    [enc setComputePipelineState:pso];
+    for (std::size_t i = 0; i < bufs.size(); ++i) {
+      id<MTLBuffer> b = bufs[i].first != nullptr ? (__bridge id<MTLBuffer>)bufs[i].first : dummy_buf;
+      [enc setBuffer:b offset:bufs[i].second atIndex:i];
+    }
+    if (params != nullptr && params_bytes > 0) {
+      [enc setBytes:params length:params_bytes atIndex:bufs.size()];
+    }
+    [enc dispatchThreads:grid threadsPerThreadgroup:tg];
+  }
+
+  std::expected<std::unique_ptr<Engine>, Refusal> load_drba_fused(const std::string& manifest_str) {
+    const std::filesystem::path manifest_path(manifest_str);
+    auto manifest = onnx::load_drba_manifest(manifest_path);
+    if (!manifest) return std::unexpected(std::move(manifest.error()));
+    const int h = manifest->height;
+    const int w = manifest->width;
+    const auto dir = manifest_path.parent_path();
+
+    auto e = std::make_unique<MetalDrbaFusedEngine>();
+    e->height = h;
+    e->width = w;
+
+    const Shape enc_shape{.dims = {1, 3, h / kernels::kDrbaFusedReduce, w / kernels::kDrbaFusedReduce}};
+    auto enc_eng = compile_onnx_to_metal_engine((dir / manifest->pieces[0]).string(), enc_shape);
+    if (!enc_eng) return std::unexpected(std::move(enc_eng.error()));
+    e->encoder = std::move(*enc_eng);
+
+    std::size_t max_x_bytes = 0;
+    std::size_t max_y_bytes = 0;
+    for (int k = 0; k < kernels::kDrbaFusedBlocks; ++k) {
+      const auto x = kernels::drba_fused_x(k, h, w);
+      const auto y = kernels::drba_fused_y(k, h, w);
+      const Shape x_shape{.dims = {1, x.channels, x.height, x.width}};
+      auto blk = compile_onnx_to_metal_engine((dir / manifest->pieces[static_cast<std::size_t>(k + 1)]).string(),
+                                              x_shape);
+      if (!blk) return std::unexpected(std::move(blk.error()));
+      e->blocks[static_cast<std::size_t>(k)] = std::move(*blk);
+      max_x_bytes = std::max(max_x_bytes, static_cast<std::size_t>(x.elements()) * 2);
+      max_y_bytes = std::max(max_y_bytes, static_cast<std::size_t>(y.elements()) * 2);
+    }
+
+    auto p0 = ctx_->pipeline_for("drba_reduce_rgb_f16");
+    auto p1 = ctx_->pipeline_for("drba_prep_x0_f16");
+    auto p2 = ctx_->pipeline_for("drba_step_glue_f16");
+    auto p3 = ctx_->pipeline_for("drba_finish_f16");
+    if (!p0) return std::unexpected(p0.error());
+    if (!p1) return std::unexpected(p1.error());
+    if (!p2) return std::unexpected(p2.error());
+    if (!p3) return std::unexpected(p3.error());
+    e->pso_reduce = *p0;
+    e->pso_prep_x0 = *p1;
+    e->pso_step_glue = *p2;
+    e->pso_finish = *p3;
+
+    const std::size_t enc_h = static_cast<std::size_t>(h / kernels::kDrbaFusedReduce);
+    const std::size_t enc_w = static_cast<std::size_t>(w / kernels::kDrbaFusedReduce);
+    @autoreleasepool {
+      for (int i = 0; i < 3; ++i) {
+        e->reduced_img[i] = RetainedObj((__bridge_retained void*)ctx_->impl()->make_private_buffer(
+            3 * enc_h * enc_w * 2));
+        e->encoded[i] = RetainedObj((__bridge_retained void*)ctx_->impl()->make_private_buffer(
+            static_cast<std::size_t>(kernels::kDrbaFusedEncodeChannels) * enc_h * enc_w * 2));
+      }
+      e->x_buf = RetainedObj((__bridge_retained void*)ctx_->impl()->make_private_buffer(max_x_bytes));
+      e->y_buf[0] = RetainedObj((__bridge_retained void*)ctx_->impl()->make_private_buffer(max_y_bytes));
+      e->y_buf[1] = RetainedObj((__bridge_retained void*)ctx_->impl()->make_private_buffer(max_y_bytes));
+    }
+    return e;
+  }
+
+  std::expected<std::unique_ptr<Engine>, Refusal> load_rife_fused(const std::string& manifest_str) {
+    const std::filesystem::path manifest_path(manifest_str);
+    auto manifest = onnx::load_rife_manifest(manifest_path);
+    if (!manifest) return std::unexpected(std::move(manifest.error()));
+    const int h = manifest->height;
+    const int w = manifest->width;
+    const auto dir = manifest_path.parent_path();
+
+    auto e = std::make_unique<MetalRifeFusedEngine>();
+    e->height = h;
+    e->width = w;
+    e->plan = manifest->plan;
+    e->motion = (manifest->output == onnx::RifeFusedOutput::Motion);
+    e->cubic = (manifest->output == onnx::RifeFusedOutput::ImageCubic);
+    e->outputs = e->motion ? std::vector<std::string>{"flow", "mask"} : std::vector<std::string>{"output"};
+
+    const Shape enc_shape{.dims = {1, 3, h, w}};
+    auto enc_eng = compile_onnx_to_metal_engine((dir / manifest->pieces[0]).string(), enc_shape);
+    if (!enc_eng) return std::unexpected(std::move(enc_eng.error()));
+    e->encoder = std::move(*enc_eng);
+
+    std::size_t max_x_bytes = 0;
+    std::size_t max_y_bytes = 0;
+    e->blocks.reserve(static_cast<std::size_t>(e->plan.blocks));
+    for (int k = 0; k < e->plan.blocks; ++k) {
+      const auto x = kernels::rife_fused_x(e->plan, k, h, w);
+      const auto y = kernels::rife_fused_y(e->plan, k, h, w);
+      const Shape x_shape{.dims = {1, x.channels, x.height, x.width}};
+      auto blk = compile_onnx_to_metal_engine((dir / manifest->pieces[static_cast<std::size_t>(k + 1)]).string(),
+                                              x_shape);
+      if (!blk) return std::unexpected(std::move(blk.error()));
+      e->blocks.push_back(std::move(*blk));
+      max_x_bytes = std::max(max_x_bytes, static_cast<std::size_t>(x.elements()) * 2);
+      max_y_bytes = std::max(max_y_bytes, static_cast<std::size_t>(y.elements()) * 2);
+    }
+
+    auto p0 = ctx_->pipeline_for("rife_prep_x0_f16");
+    auto p1 = ctx_->pipeline_for("rife_accum_flow_f16");
+    auto p2 = ctx_->pipeline_for("rife_step_glue_f16");
+    auto p3 = ctx_->pipeline_for("rife_finish_f16");
+    if (!p0) return std::unexpected(p0.error());
+    if (!p1) return std::unexpected(p1.error());
+    if (!p2) return std::unexpected(p2.error());
+    if (!p3) return std::unexpected(p3.error());
+    e->pso_prep_x0 = *p0;
+    e->pso_accum = *p1;
+    e->pso_step_glue = *p2;
+    e->pso_finish = *p3;
+
+    const std::size_t area = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
+    @autoreleasepool {
+      e->encoded[0] = RetainedObj((__bridge_retained void*)ctx_->impl()->make_private_buffer(4 * area * 2));
+      e->encoded[1] = RetainedObj((__bridge_retained void*)ctx_->impl()->make_private_buffer(4 * area * 2));
+      e->x_buf = RetainedObj((__bridge_retained void*)ctx_->impl()->make_private_buffer(max_x_bytes));
+      e->y_buf = RetainedObj((__bridge_retained void*)ctx_->impl()->make_private_buffer(max_y_bytes));
+      e->flow_acc =
+          RetainedObj((__bridge_retained void*)ctx_->impl()->make_private_buffer(4 * area * sizeof(float)));
+    }
+    return e;
+  }
+
+  std::expected<void, Refusal> enqueue_drba_fused(MetalDrbaFusedEngine& e,
+                                                  std::span<const Tensor> inputs,
+                                                  std::span<Tensor> outputs) {
+    if (inputs.size() != 2 || (outputs.size() != 1 && outputs.size() != 2)) {
+      return refuse(RefusalCode::InputMismatch, "metal drba_fused: 2 inputs and 1 or 2 outputs expected");
+    }
+    const auto hint = e.hint;
+    e.hint = MetalDrbaFusedEngine::Hint::Cold;
+    const auto h = static_cast<std::uint32_t>(e.height);
+    const auto w = static_cast<std::uint32_t>(e.width);
+    const auto eh = h / static_cast<std::uint32_t>(kernels::kDrbaFusedReduce);
+    const auto ew = w / static_cast<std::uint32_t>(kernels::kDrbaFusedReduce);
+    const std::pair<void*, std::uint64_t> p01{reinterpret_cast<void*>(inputs[0].handle), inputs[0].offset};
+    const std::pair<void*, std::uint64_t> p12{reinterpret_cast<void*>(inputs[1].handle), inputs[1].offset};
+    const std::pair<void*, std::uint64_t> out0{reinterpret_cast<void*>(outputs[0].handle), outputs[0].offset};
+    const std::pair<void*, std::uint64_t> out1 =
+        outputs.size() == 2 ? std::pair<void*, std::uint64_t>{reinterpret_cast<void*>(outputs[1].handle),
+                                                              outputs[1].offset}
+                            : std::pair<void*, std::uint64_t>{(__bridge void*)ctx_->impl()->dummy_buffer, 0};
+
+    @autoreleasepool {
+      id<MTLBuffer> dummy_buf = ctx_->impl()->dummy_buffer;
+      id<MTLCommandBuffer> cb = [ctx_->impl()->queue commandBuffer];
+      if (cb == nil) return refuse(RefusalCode::DeviceLost, "metal drba_fused: commandBuffer failed");
+      id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+
+      const auto encode_slot = [&](unsigned slot, const std::pair<void*, std::uint64_t>& src,
+                                   std::uint32_t plane_off) {
+        const DrbaReduceParams rp{h, w, eh, ew, plane_off};
+        const std::array<std::pair<void*, std::uint64_t>, 2> rbufs{{src, {e.reduced_img[slot].ptr, 0}}};
+        encode_glue(enc, e.pso_reduce, dummy_buf, rbufs, &rp, sizeof(rp), MTLSizeMake(ew, eh, 3),
+                    MTLSizeMake(16, 16, 1));
+        const std::array<std::pair<void*, std::uint64_t>, 1> ein{{{e.reduced_img[slot].ptr, 0}}};
+        const std::array<std::pair<void*, std::uint64_t>, 1> eout{{{e.encoded[slot].ptr, 0}}};
+        encode_metal_engine(enc, *e.encoder, dummy_buf, ein, eout);
+      };
+
+      if (hint == MetalDrbaFusedEngine::Hint::Cold) {
+        e.first = 0;
+        encode_slot(0, p01, 0u);
+        encode_slot(1, p01, 3u);
+        encode_slot(2, p12, 3u);
+        e.warm = true;
+      } else if (hint == MetalDrbaFusedEngine::Hint::Follows) {
+        e.first = (e.first + 1u) % 3u;
+        encode_slot((e.first + 2u) % 3u, p12, 3u);
+      }
+
+      const unsigned s0 = e.first;
+      const unsigned s1 = (e.first + 1u) % 3u;
+      const unsigned s2 = (e.first + 2u) % 3u;
+      const auto x0_d = kernels::drba_fused_x(0, e.height, e.width);
+      const DrbaPrepX0Params xp{h, w, eh, ew, static_cast<std::uint32_t>(x0_d.height),
+                                static_cast<std::uint32_t>(x0_d.width)};
+      const std::array<std::pair<void*, std::uint64_t>, 8> x0_bufs{{
+          {e.reduced_img[s0].ptr, 0},
+          {e.reduced_img[s1].ptr, 0},
+          {e.reduced_img[s2].ptr, 0},
+          {e.encoded[s0].ptr, 0},
+          {e.encoded[s1].ptr, 0},
+          {e.encoded[s2].ptr, 0},
+          p01,
+          {e.x_buf.ptr, 0},
+      }};
+      encode_glue(enc, e.pso_prep_x0, dummy_buf, x0_bufs, &xp, sizeof(xp),
+                  MTLSizeMake(xp.out_w, xp.out_h, 1), MTLSizeMake(16, 16, 1));
+      const std::array<std::pair<void*, std::uint64_t>, 1> x_in{{{e.x_buf.ptr, 0}}};
+      const std::array<std::pair<void*, std::uint64_t>, 1> y0_out{{{e.y_buf[0].ptr, 0}}};
+      encode_metal_engine(enc, *e.blocks[0], dummy_buf, x_in, y0_out);
+
+      for (int k = 1; k < kernels::kDrbaFusedBlocks; ++k) {
+        const auto xk = kernels::drba_fused_x(k, e.height, e.width);
+        const auto yp = kernels::drba_fused_y(k - 1, e.height, e.width);
+        const DrbaStepGlueParams gp{
+            h,
+            w,
+            eh,
+            ew,
+            static_cast<std::uint32_t>(xk.height),
+            static_cast<std::uint32_t>(xk.width),
+            static_cast<std::uint32_t>(yp.height),
+            static_cast<std::uint32_t>(yp.width),
+        };
+        const std::array<std::pair<void*, std::uint64_t>, 9> gbufs{{
+            {e.reduced_img[s0].ptr, 0},
+            {e.reduced_img[s1].ptr, 0},
+            {e.reduced_img[s2].ptr, 0},
+            {e.encoded[s0].ptr, 0},
+            {e.encoded[s1].ptr, 0},
+            {e.encoded[s2].ptr, 0},
+            {e.y_buf[(k - 1) & 1].ptr, 0},
+            p01,
+            {e.x_buf.ptr, 0},
+        }};
+        encode_glue(enc, e.pso_step_glue, dummy_buf, gbufs, &gp, sizeof(gp),
+                    MTLSizeMake(gp.out_w, gp.out_h, 1), MTLSizeMake(16, 16, 1));
+        const std::array<std::pair<void*, std::uint64_t>, 1> yk_out{{{e.y_buf[k & 1].ptr, 0}}};
+        encode_metal_engine(enc, *e.blocks[static_cast<std::size_t>(k)], dummy_buf, x_in, yk_out);
+      }
+
+      const auto yl = kernels::drba_fused_y(kernels::kDrbaFusedBlocks - 1, e.height, e.width);
+      const DrbaFinishParams fp{
+          h,
+          w,
+          static_cast<std::uint32_t>(yl.height),
+          static_cast<std::uint32_t>(yl.width),
+          outputs.size() == 2 ? 1u : 0u,
+      };
+      const std::array<std::pair<void*, std::uint64_t>, 5> fbufs{{
+          p01,
+          p12,
+          {e.y_buf[(kernels::kDrbaFusedBlocks - 1) & 1].ptr, 0},
+          out0,
+          out1,
+      }};
+      encode_glue(enc, e.pso_finish, dummy_buf, fbufs, &fp, sizeof(fp), MTLSizeMake(w, h, 1),
+                  MTLSizeMake(16, 16, 1));
+      [enc endEncoding];
+      const std::uint64_t sig = ctx_->next_ticket();
+      [cb encodeSignalEvent:ctx_->impl()->timeline value:sig];
+      [cb commit];
+      ctx_->impl()->last_submitted = sig;
+      return {};
+    }
+  }
+
+  std::expected<void, Refusal> enqueue_rife_fused(MetalRifeFusedEngine& e,
+                                                  std::span<const Tensor> inputs,
+                                                  std::span<Tensor> outputs) {
+    if (inputs.size() != 1 || outputs.size() < e.outputs.size()) {
+      return refuse(RefusalCode::InputMismatch, "metal rife_fused: IO tensor count mismatch");
+    }
+    const auto hint = e.hint;
+    e.hint = MetalRifeFusedEngine::Hint::Cold;
+    const auto h = static_cast<std::uint32_t>(e.height);
+    const auto w = static_cast<std::uint32_t>(e.width);
+    const std::uint64_t img_bytes = static_cast<std::uint64_t>(3) * h * w * 2;
+    const std::pair<void*, std::uint64_t> inp{reinterpret_cast<void*>(inputs[0].handle), inputs[0].offset};
+    const std::pair<void*, std::uint64_t> out0{reinterpret_cast<void*>(outputs[0].handle), outputs[0].offset};
+    const std::pair<void*, std::uint64_t> out1 =
+        (e.motion && outputs.size() >= 2)
+            ? std::pair<void*, std::uint64_t>{reinterpret_cast<void*>(outputs[1].handle), outputs[1].offset}
+            : std::pair<void*, std::uint64_t>{(__bridge void*)ctx_->impl()->dummy_buffer, 0};
+
+    @autoreleasepool {
+      id<MTLBuffer> dummy_buf = ctx_->impl()->dummy_buffer;
+      id<MTLCommandBuffer> cb = [ctx_->impl()->queue commandBuffer];
+      if (cb == nil) return refuse(RefusalCode::DeviceLost, "metal rife_fused: commandBuffer failed");
+      id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+
+      const auto encode_img = [&](unsigned slot, std::uint64_t plane_byte_off) {
+        const std::array<std::pair<void*, std::uint64_t>, 1> ein{{{inp.first, inp.second + plane_byte_off}}};
+        const std::array<std::pair<void*, std::uint64_t>, 1> eout{{{e.encoded[slot].ptr, 0}}};
+        encode_metal_engine(enc, *e.encoder, dummy_buf, ein, eout);
+      };
+
+      if (hint == MetalRifeFusedEngine::Hint::Cold) {
+        e.first = 0;
+        encode_img(0, 0);
+        encode_img(1, img_bytes);
+        e.warm = true;
+      } else if (hint == MetalRifeFusedEngine::Hint::Follows) {
+        e.first ^= 1u;
+        encode_img(e.first ^ 1u, img_bytes);
+      }
+
+      const unsigned sA = e.first;
+      const unsigned sB = e.first ^ 1u;
+      const auto x0_d = kernels::rife_fused_x(e.plan, 0, e.height, e.width);
+      const RifePrepX0Params xp{h, w, static_cast<std::uint32_t>(x0_d.height),
+                                static_cast<std::uint32_t>(x0_d.width)};
+      const std::array<std::pair<void*, std::uint64_t>, 4> x0_bufs{{
+          inp,
+          {e.encoded[sA].ptr, 0},
+          {e.encoded[sB].ptr, 0},
+          {e.x_buf.ptr, 0},
+      }};
+      encode_glue(enc, e.pso_prep_x0, dummy_buf, x0_bufs, &xp, sizeof(xp),
+                  MTLSizeMake(xp.out_w, xp.out_h, 1), MTLSizeMake(16, 16, 1));
+      const std::array<std::pair<void*, std::uint64_t>, 1> x_in{{{e.x_buf.ptr, 0}}};
+      const std::array<std::pair<void*, std::uint64_t>, 1> y_out{{{e.y_buf.ptr, 0}}};
+      encode_metal_engine(enc, *e.blocks[0], dummy_buf, x_in, y_out);
+
+      for (int k = 1; k < e.plan.blocks; ++k) {
+        const auto yp = kernels::rife_fused_y(e.plan, k - 1, e.height, e.width);
+        const RifeAccumFlowParams ap{
+            h,
+            w,
+            static_cast<std::uint32_t>(yp.height),
+            static_cast<std::uint32_t>(yp.width),
+            static_cast<float>(e.plan.reduce[static_cast<std::size_t>(k - 1)]),
+            k == 1 ? 1u : 0u,
+        };
+        const std::array<std::pair<void*, std::uint64_t>, 2> abufs{{
+            {e.y_buf.ptr, 0},
+            {e.flow_acc.ptr, 0},
+        }};
+        encode_glue(enc, e.pso_accum, dummy_buf, abufs, &ap, sizeof(ap), MTLSizeMake(w, h, 1),
+                    MTLSizeMake(16, 16, 1));
+
+        const auto xk = kernels::rife_fused_x(e.plan, k, e.height, e.width);
+        const RifeStepGlueParams gp{
+            h,
+            w,
+            static_cast<std::uint32_t>(xk.height),
+            static_cast<std::uint32_t>(xk.width),
+            static_cast<std::uint32_t>(yp.height),
+            static_cast<std::uint32_t>(yp.width),
+            static_cast<float>(e.plan.reduce[static_cast<std::size_t>(k)]),
+        };
+        const std::array<std::pair<void*, std::uint64_t>, 6> gbufs{{
+            inp,
+            {e.encoded[sA].ptr, 0},
+            {e.encoded[sB].ptr, 0},
+            {e.y_buf.ptr, 0},
+            {e.flow_acc.ptr, 0},
+            {e.x_buf.ptr, 0},
+        }};
+        encode_glue(enc, e.pso_step_glue, dummy_buf, gbufs, &gp, sizeof(gp),
+                    MTLSizeMake(gp.out_w, gp.out_h, 1), MTLSizeMake(16, 16, 1));
+        encode_metal_engine(enc, *e.blocks[static_cast<std::size_t>(k)], dummy_buf, x_in, y_out);
+      }
+
+      const auto yl = kernels::rife_fused_y(e.plan, e.plan.blocks - 1, e.height, e.width);
+      const RifeFinishParams fp{
+          h,
+          w,
+          static_cast<std::uint32_t>(yl.height),
+          static_cast<std::uint32_t>(yl.width),
+          e.motion ? 1u : 0u,
+          e.cubic ? 1u : 0u,
+      };
+      const std::array<std::pair<void*, std::uint64_t>, 5> fbufs{{
+          inp,
+          {e.y_buf.ptr, 0},
+          {e.flow_acc.ptr, 0},
+          out0,
+          out1,
+      }};
+      encode_glue(enc, e.pso_finish, dummy_buf, fbufs, &fp, sizeof(fp), MTLSizeMake(w, h, 1),
+                  MTLSizeMake(16, 16, 1));
+      [enc endEncoding];
+      const std::uint64_t sig = ctx_->next_ticket();
+      [cb encodeSignalEvent:ctx_->impl()->timeline value:sig];
+      [cb commit];
+      ctx_->impl()->last_submitted = sig;
+      return {};
+    }
+  }
+
   std::expected<std::unique_ptr<Engine>, Refusal> load(const Artifact& artifact) override {
     std::ifstream in(artifact.path);
     if (!in) return refuse(RefusalCode::CacheIo, "Cannot open Metal artifact manifest");
     std::string magic, onnx_str, sha;
     Shape opt_shape;
-    if (!std::getline(in, magic) || magic != "kirari-metal-1" || !std::getline(in, onnx_str) ||
-        !std::getline(in, sha) ||
+    if (!std::getline(in, magic)) {
+      return refuse(RefusalCode::ModelMismatch, "Corrupt Metal artifact manifest");
+    }
+    if (magic == "kirari-metal-drba-fused-1") {
+      if (!std::getline(in, onnx_str)) {
+        return refuse(RefusalCode::ModelMismatch, "Corrupt Metal drba_fused manifest");
+      }
+      return load_drba_fused(onnx_str);
+    }
+    if (magic == "kirari-metal-rife-fused-1") {
+      if (!std::getline(in, onnx_str)) {
+        return refuse(RefusalCode::ModelMismatch, "Corrupt Metal rife_fused manifest");
+      }
+      return load_rife_fused(onnx_str);
+    }
+    if (magic != "kirari-metal-1" || !std::getline(in, onnx_str) || !std::getline(in, sha) ||
         !(in >> opt_shape.dims[0] >> opt_shape.dims[1] >> opt_shape.dims[2] >> opt_shape.dims[3])) {
       return refuse(RefusalCode::ModelMismatch, "Corrupt Metal artifact manifest");
     }
+    return compile_onnx_to_metal_engine(onnx_str, opt_shape);
+  }
+
+  std::expected<std::unique_ptr<MetalEngine>, Refusal> compile_onnx_to_metal_engine(
+      const std::string& onnx_str, const Shape& opt_shape) {
 
     auto graph = lower::load_onnx_file(onnx_str);
     if (!graph) return std::unexpected(graph.error());
@@ -4045,6 +4578,12 @@ class MetalBackendImpl final : public Backend {
 
   std::expected<void, Refusal> enqueue(Engine& base_engine, std::span<const Tensor> inputs,
                                        std::span<Tensor> outputs) override {
+    if (auto* drba = dynamic_cast<MetalDrbaFusedEngine*>(&base_engine); drba != nullptr) {
+      return enqueue_drba_fused(*drba, inputs, outputs);
+    }
+    if (auto* rife = dynamic_cast<MetalRifeFusedEngine*>(&base_engine); rife != nullptr) {
+      return enqueue_rife_fused(*rife, inputs, outputs);
+    }
     auto* engine = dynamic_cast<MetalEngine*>(&base_engine);
     if (engine == nullptr) return refuse(RefusalCode::DeviceMismatch, "metal enqueue: foreign engine");
     if (inputs.size() < engine->inputs.size() || outputs.size() < engine->outputs.size()) {
